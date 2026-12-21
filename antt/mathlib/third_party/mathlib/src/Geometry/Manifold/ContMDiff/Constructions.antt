@@ -1,1353 +1,1353 @@
--- Copyright (c) 2020 Sébastien Gouëzel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel, Floris van Doorn, Michael Rothgang
--- Modified by Anthropic, 2026-12-13
---
--- # Smoothness of standard maps associated to the product of manifolds
---
--- This file contains results about smoothness of standard maps associated to products and sums
--- (disjoint unions) of smooth manifolds:
--- - if `f` and `g` are C^n, so is their point-wise product.
--- - the component projections from a product of manifolds are smooth.
--- - functions into a product (*pi type*) are C^n iff their components are
--- - if `M` and `N` are manifolds modeled over the same space, `Sum.inl` and `Sum.inr` are
---   C^n, as are `Sum.elim`, `Sum.map` and `Sum.swap`.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        (Sum.elim f g (⟦ OpenPartialHomeomorph.symm e ⟧ʰ z)))
+                        (Sum.elim f g (⟦ OpenPartialHomeomorph.symm e ⟧ʰ z)))
+                      (ext_chart_at J (f x)).to_fun
+                      (ext_chart_at J (g x)).to_fun
+                      λ a. in_eq (r _))
+                      λ a. in_eq (r _))
+                    (ChartedSpace.sum-chart_at-inl {H = H} x) in
+                    (ChartedSpace.sum-chart_at-inr {M = M} x) in
+                    (Filter.univ-mem' {f = 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ y}
+                    (Filter.univ-mem' {f = 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ y}
+                    (ModelWithCorners.right_inv I (hy ⬝₁)))))
+                    (r _))
+                    (r _))
+                    (rw q at (ContMDiffAt.iff.0 (ContMDiff.unfold hf x)).1)
+                    (rw q at (ContMDiffAt.iff.0 (ContMDiff.unfold hg x)).1)
+                    (λ e.
+                    (λ e.
+                    sum-chart_at-inr_apply ∙ OpenPartialHomeomorph.right_inv (chart_at H x) (hy ⬝₀))
+                  ((ext_chart_at ⦃gE = gE⦄ I x).to_fun x)}
+                  ap
+                  ap
+                  ap (ModelWithCorners.to_fun' I) (
+                  ap (ModelWithCorners.to_fun' I) (sym sum-chart_at-inl_apply) in
+                  ap (ModelWithCorners.to_fun' I) (sym sum-chart_at-inr_apply) in
+                  ap ⟦ OpenPartialHomeomorph.symm (chart_at H x) ⟧ʰ (ModelWithCorners.left_inv I _)
+                  ContDiffWithinAt.congr_of_EventuallyEq
+                  ContDiffWithinAt.congr_of_EventuallyEq
+                  simp (e, j, OpenPartialHomeomorph.right_inv c (hy ⬝₀))
+                  ∙ ModelWithCorners.right_inv I (hy ⬝₁))))
+                  ∙ OpenPartialHomeomorph.left_inv (chart_at H x) (mem_chart_source H x)))))
+                ((ext_chart_at ⦃gE = gE⦄ I x).to_fun x)}
+                (mem_chart_source (Hi i) (x i))))))
+                ContMDiffAt.iff.1 (Continuous.continuous_at c,
+                ContMDiffAt.iff.1 (Continuous.continuous_at c,
+                let q : (ext_chart_at I x).to_fun x ≡ y =
+                let q : (ext_chart_at I x).to_fun x ≡ y =
+                let r = λ (z : H).
+                let r = λ (z : H).
+                let y = (ext_chart_at I (Sum.inl-at {β = M'} x)).to_fun (Sum.inl x) in
+                let y = (ext_chart_at I (Sum.inr-at {α = M} x)).to_fun (Sum.inr x) in
+                {f = 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x)}
+                {f = 𝓝⟨◌⟩ (Set.range (ModelWithCorners.to_fun' I))
+                × ContMDiffAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) x)
+                × ContMDiffWithinAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s x)
+                λ y. in_all λ hy. in_eq (
+                λ y. in_all λ hy. in_eq (
+              (ContMDiffOn.unfold h.0 x hx, ContMDiffOn.unfold h.1 x hx))
+              (Filter.univ-mem'
+              (Filter.univ-mem'
+              (mem_chart_source H x)) in
+              (mem_chart_source H x)) in
+              (ModelWithCorners.left_inv (Ii i) _)
+              (Prod.map f g) u (x, y))
+              ContMDiff I (ModelWithCorners.prod (𝓘 𝕜 F₁) (𝓘 𝕜 F₂)) ⦃chaH'M' = c⦄ n f
+              ContMDiffAt I (ModelWithCorners.prod (𝓘 𝕜 F₁) (𝓘 𝕜 F₂)) ⦃chaH'M' = c⦄ n f x
+              ContMDiffWithinAt I (ModelWithCorners.prod (𝓘 𝕜 F₁) (𝓘 𝕜 F₂)) ⦃chaH'M' = c⦄ n f s x
+              m
+              OpenPartialHomeomorph.left_inv c (mem_chart_source H x), j x)))
+              sum-chart_at-inr_apply
+              {f = 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x)} m
+              {f = 𝓝⟨◌⟩ (Set.range (ModelWithCorners.to_fun' I))
+              × ContMDiffAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) x)
+              × ContMDiffWithinAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s x)
+              λ x hx. ContMDiffWithinAt.pi-module_iff.0 (ContMDiffOn.unfold ⦃chaH'M' = _⦄ h x hx) i,
+              λ x hx. ContMDiffWithinAt.pi-module_iff.1 λ i. ContMDiffOn.unfold (h i) x hx)
+              ↔ ContMDiff I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) × ContMDiff I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f))
+              ↔ ContMDiffAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) x
+              ↔ ContMDiffWithinAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s x
+              ∙ ap ⟦ chart_at H x ⟧ʰ (
+              ∩ Set.range (ModelWithCorners.to_fun' I)
+            (ap (ModelWithCorners.to_fun' I) (
+            (ContMDiffWithinAt.prod_iff f).1
+            (Filter.mp_mem
+            (Filter.mp_mem
+            (Function.comp Sum.inl-at (PartialEquiv.symm (ext_chart_at I x)).to_fun) y in
+            (in_and (((hy ⬝₀) ⬝₀) ⬝ i ⬝ Set.mem-univ i) (((hy ⬝₀) ⬝₁) ⬝ i ⬝ Set.mem-univ i)))
+            (ModelWithCorners.prod (ModelWithCorners.prod I I') J)
+            (ModelWithCorners.prod I (ModelWithCorners.prod I' J))
+            (ModelWithCorners.prod I J)
+            (ModelWithCorners.prod I J)
+            (ModelWithCorners.prod I J)
+            (ModelWithCorners.prod I' J')
+            (ModelWithCorners.prod I' J')
+            (ModelWithCorners.prod I' J')
+            (Prod.map f g)
+            (Prod.map f g)
+            (Prod.map f g)
+            (s ×ˢ r)
+            (s ×ˢ r)
+            (simp (e, ModelWithCorners.left_inv I (⟦ c ⟧ʰ x),
+            (x, y)
+            (x, y)
+            (λ c.
+            (λ c.
+            (λ c.
+            (λ c. ContMDiffOn I (ModelWithCorners.prod (𝓘 𝕜 F₁) (𝓘 𝕜 F₂)) ⦃chaH'M' = c⦄ n f s ↔ P)
+            (λ x. (f x, g x))
+            (λ x. (f x, g x))
+            (λ x. (f x, g x))
+            (𝓘 𝕜 ((i : ι) → Ei i))
+            (𝓘 𝕜 (E' × F'))
+            (𝓘 𝕜 (E' × F'))
+            (𝓘 𝕜 (E' × F'))
+            (𝓘 𝕜 (E' × F'))
+            ap ⟦ OpenPartialHomeomorph.symm (chart_at (Hi i) (x i)) ⟧ʰ
+            charted_space_self-prod (prod_iff f))
+            charted_space_self-prod (prod_iff f))
+            charted_space_self-prod (prod_iff f))
+            charted_space_self-prod (prod_iff f))
+            ContDiffWithinAt.pi.1 λ i. ((B i).0 (h i)).1))
+            ContMDiff I m ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f
+            ContMDiffAt I m ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f x
+            ContMDiffWithinAt (ModelWithCorners.prod I J) (ModelWithCorners.prod I' J') n
+            ContMDiffWithinAt I m ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f s x
+            fold
+            fold λ x hx. ((ContMDiffWithinAt.prod_iff f).0 (ContMDiffOn.unfold h x hx)).1),
+            fold ⦃chaH'M' = _⦄
+            n
+            n
+            n
+            n
+            n
+            n
+            n
+            n
+            n φ s x
+            OpenPartialHomeomorph.extend-image-target-mem-nhds (chart_at H x) {I = I}
+            OpenPartialHomeomorph.extend-image-target-mem-nhds {𝕜 = 𝕜} c {I = I}
+            p
+            s
+            s x
+            x
+            {M' = M × (M' × N)}
+            | Sum.inl x ↦
+            | Sum.inr x ↦
+            × ContMDiffAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) x
+            × ContMDiffOn I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s
+            × ContMDiffWithinAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s x
+            × ContMDiffWithinAt I J' n ((λ a. a.1) ∘ f) s x
+            λ (x : (M × M') × N). (x.0.0, (x.0.1, x.1))
+            λ (x : M). (f x, g x)
+            ↔ ContMDiff I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) × ContMDiff I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f))
+            ↔ ContMDiffAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) x
+            ↔ ContMDiffWithinAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s x
+            ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x) =
+            ∙ OpenPartialHomeomorph.left_inv (chart_at (Hi i) (x i))
+            ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄
+            ⦃chaH'M' = charted_space_self (E' × F')⦄
+            ⦃chaH'M' = charted_space_self (E' × F')⦄
+            ⦃chaH'M' = charted_space_self (E' × F')⦄
+            ⦃chaH'M' = charted_space_self (E' × F')⦄
+          (comp p hg cont_mdiff_within_at-snd MapsTo.snd-prod)
+          (ContinuousWithinAt.prod_mk a.0 b.0, ContDiffWithinAt.prod_mk a.1 b.1)
+          (ContMDiffWithinAt.prod_map (ContMDiffWithinAt.univ.1 hf) (ContMDiffWithinAt.univ.1 hg)))
+          (h : ContMDiff I J n (Sum.inl-at {β = N'} ∘ f))
+          (h : ContMDiff I J n (Sum.inr-at {α = N} ∘ g))
+          (Iff.and ContMDiffWithinAt.univ ContMDiffWithinAt.univ))
+          (ModelWithCorners.prod I J)
+          (ModelWithCorners.prod I' J')
+          (ModelWithCorners.symm I).to_fun ⁻¹' c.target ∩ Set.range (ModelWithCorners.to_fun' I) in
+          (Prod.map f g)
+          (s ×ˢ r)
+          (subst
+          (subst
+          (subst
+          (subst
+          (subst (λ u. ContMDiffWithinAt _ J n h t u) (sym e) ha) fa ga st
+          (sym model_with_corners_self-prod)
+          (sym model_with_corners_self-prod)
+          (sym model_with_corners_self-prod)
+          (sym model_with_corners_self-prod)
+          (λ m.
+          (λ m.
+          (λ m.
+          (λ u.
+          ]
+          ap ⟦ chart_at (Hi i) (x i) ⟧ʰ (
+          ContDiffWithinAt.congr_of_EventuallyEq ContDiffWithinAt.id
+          ContDiffWithinAt.congr_of_EventuallyEq ContDiffWithinAt.id
+          ContDiffWithinAt.pi.1 λ i. (simp iff at (h i)).1))
+          ContMDiffOn I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s
+          ContMDiffWithinAt.prod_mk (ContMDiffOn.unfold hf x hx) (ContMDiffOn.unfold hg x hx)
+          elim p as (ContMDiffAt I J n (Sum.elim f g)) [
+          Function.comp (ext_chart_at I (Sum.inl-at {β = M'} x)).to_fun
+          Injective.extend_apply (Sum.inl-Injective {β = M'}) ⟦ c ⟧ʰ λ _. Classical.arbitrary H in
+          let c = Continuous.sum_elim (continuous hf) (continuous hg) in
+          n
+          OpenPartialHomeomorph.extend OpenPartialHomeomorph.lift_open_embedding
+          OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
+          PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
+          PartialEquiv.right_inv (ext_chart_at (Ii i) (x i))
+          PartialHomeomorph.symm Set Sum.elim ext_chart_at ◌∈ᵖ◌
+          rw (← ModelWithCorners.image-eq I) (
+          rw (← ModelWithCorners.image-eq) (
+          Set.univ-prod-univ
+          {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+          {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+          {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+          {g : M' → N'} (hf : ContMDiff I J n f) (hg : ContMDiff I J n g)
+          {g : M' → N} (hf : ContMDiff I J n f) (hg : ContMDiff I J n g)
+          {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄
+          {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄
+          {H' : Type ℓ₇} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₈} ⦃cN : Coded N⦄
+          {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+          {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {f : M → N}
+          {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {f : M → N}
+          {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+          {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+          {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+          {M' : Type ℓ₄} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
+          {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
+          {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
+          {N : Type ℓ₈} ⦃cN : Coded N⦄ {N' : Type ℓ₉} ⦃cN' : Coded N'⦄ ⦃tN : TopologicalSpace N⦄
+          {N : Type ℓ₈} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaH'N : ChartedSpace H' N⦄
+          {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {f : M → N}
+          {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {f : M → N} {g : M' → N'}
+          {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {g : M' → N'}
+          {N' : Type ℓ₈} ⦃cN' : Coded N'⦄ ⦃tN : TopologicalSpace N⦄ ⦃tN' : TopologicalSpace N'⦄
+          {N' : Type ℓ₈} ⦃cN' : Coded N'⦄ ⦃tN : TopologicalSpace N⦄ ⦃tN' : TopologicalSpace N'⦄
+          {N' : Type ℓ₉} ⦃cN' : Coded N'⦄ ⦃tN : TopologicalSpace N⦄ ⦃tN' : TopologicalSpace N'⦄
+          × ContMDiffOn I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s in
+          λ h.
+          λ h. A.1 (ContinuousWithinAt.pi.1 λ i. ((B i).0 (h i)).0,
+          λ h. fold λ x hx.
+          λ h. fold ⦃chaH'M' = _⦄ λ x. ContMDiffAt.pi-module_iff.1 λ i. ContMDiff.unfold (h i) x)
+          λ h. sum_map h.0 h.1)
+          → ContMDiff I I n (Sum.swap {α = M} {β = M'})
+          → ContMDiff I J n (Sum.elim f g)
+          → ContMDiff I J n (Sum.map f g)
+          → ContMDiff I J n (Sum.map f g) ↔ ContMDiff I J n f × ContMDiff I J n g
+          → ContMDiff I J n f
+          → ContMDiff I J n g
+          ↔ ((i : ι) → ContMDiff I (Ii i) n λ (x : M). f x i)
+          ↔ ((i : ι) → ContMDiff I (𝓘 𝕜 (Ei i)) n λ (x : M). φ x i)
+          ↔ ((i : ι) → ContMDiffAt I (Ii i) n (λ x. f x i) x)
+          ↔ ((i : ι) → ContMDiffAt I (𝓘 𝕜 (Ei i)) n (λ x. φ x i) x)
+          ↔ ((i : ι) → ContMDiffOn I (Ii i) n (λ x. f x i) s)
+          ↔ ((i : ι) → ContMDiffOn I (𝓘 𝕜 (Ei i)) n (λ x. φ x i) s)
+          ↔ ((i : ι) → ContMDiffWithinAt I (Ii i) n (λ x. f x i) s x)
+          ↔ ((i : ι) → ContMDiffWithinAt I (𝓘 𝕜 (Ei i)) n (λ x. φ x i) s x)
+          ↔ ContMDiff I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) × ContMDiff I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f)
+          ↔ ContMDiff I I' n ((λ a. a.0) ∘ f) × ContMDiff I J' n ((λ a. a.1) ∘ f)
+          ↔ ContMDiffAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) x
+          ↔ ContMDiffAt I I' n ((λ a. a.0) ∘ f) x × ContMDiffAt I J' n ((λ a. a.1) ∘ f) x
+          ↔ ContMDiffOn I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s
+          ↔ ContMDiffOn I I' n ((λ a. a.0) ∘ f) s × ContMDiffOn I J' n ((λ a. a.1) ∘ f) s
+          ↔ ContMDiffWithinAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s x
+          ↔ ContMDiffWithinAt I I' n ((λ a. a.0) ∘ f) s x
+          ⦃cE' = cE'⦄ ⦃cH' = cH'⦄ ⦃cM' = cM'⦄ ⦃cF = cF⦄ ⦃cG = cG⦄ ⦃cN = cN⦄)
+          ⦃cH' = cH'⦄ ⦃cM' = cM'⦄ ⦃cF = cF⦄ ⦃cG = cG⦄ ⦃cN = cN⦄)
+          ⦃cH' = cH'⦄ ⦃cM' = cM'⦄ ⦃cF = cF⦄ ⦃cG = cG⦄ ⦃cN = cN⦄)
+          ⦃chaH'N : ChartedSpace H' N⦄ ⦃chaH'N' : ChartedSpace H' N'⦄ {I : ModelWithCorners 𝕜 E H}
+          ⦃chaH'N : ChartedSpace H' N⦄ ⦃chaH'N' : ChartedSpace H' N'⦄ {I : ModelWithCorners 𝕜 E H}
+          ⦃chaH'N : ChartedSpace H' N⦄ ⦃chaH'N' : ChartedSpace H' N'⦄ {I : ModelWithCorners 𝕜 E H}
+          ⦃tN' : TopologicalSpace N'⦄ ⦃chaH'N : ChartedSpace H' N⦄ ⦃chaH'N' : ChartedSpace H' N'⦄
+        (ap (ModelWithCorners.to_fun' (Ii i)) (
+        (e : (f x, g x) ≡ y) (st : MapsTo (λ x. (f x, g x)) s t)
+        (fa : ContMDiffAt I I' n f x) (ga : ContMDiffAt I J' n g x)
+        (fa : ContMDiffAt I I' n f x) (ga : ContMDiffAt I J' n g x) (e : (f x, g x) ≡ y)
+        (fa : ContMDiffOn (ModelWithCorners.prod I I') J n (Function.uncurry f) s)
+        (fa : ContMDiffOn (ModelWithCorners.prod I I') J n (Function.uncurry f) s)
+        (fa : ContMDiffOn (ModelWithCorners.prod I I') J n (Function.uncurry f) s) {y : M'}
+        (fa : ContMDiffOn (ModelWithCorners.prod I I') J n (Function.uncurry f) s) {y : M'}
+        (fa : ContMDiffWithinAt I I' n f s x) (ga : ContMDiffWithinAt I J' n g s x)
+        (fa : ContMDiffWithinAt I I' n f s x) (ga : ContMDiffWithinAt I J' n g s x)
+        (ha : ContMDiffAt (ModelWithCorners.prod I' J') J n h (f x, g x))
+        (ha : ContMDiffWithinAt (ModelWithCorners.prod I' J') J n h t (f x, g x))
+        (ha : ContMDiffWithinAt (ModelWithCorners.prod I' J') J n h t y)
+        (hf : ContMDiff I (𝓘 𝕜 E') n f) (hg : ContMDiff I (𝓘 𝕜 F') n g)
+        (hf : ContMDiff I I' n f) (hg : ContMDiff I J' n g)
+        (hf : ContMDiffAt I (𝓘 𝕜 E') n f x) (hg : ContMDiffAt I (𝓘 𝕜 F') n g x)
+        (hf : ContMDiffAt I I' n f p.0) (hg : ContMDiffAt J J' n g p.1)
+        (hf : ContMDiffAt I I' n f x) (hg : ContMDiffAt I J' n g x)
+        (hf : ContMDiffAt I I' n f x) (hg : ContMDiffAt J J' n g y)
+        (hf : ContMDiffOn I (𝓘 𝕜 E') n f s) (hg : ContMDiffOn I (𝓘 𝕜 F') n g s)
+        (hf : ContMDiffOn I I' n f s) (hg : ContMDiffOn I J' n g s)
+        (hf : ContMDiffWithinAt I (𝓘 𝕜 E') n f s x) (hg : ContMDiffWithinAt I (𝓘 𝕜 F') n g s x)
+        (hg : ContMDiffWithinAt J J' n g r p.1)
+        (hg : ContMDiffWithinAt J J' n g r y)
+        (iff ⦃chaH'M' = charted_space_self (Prod E' F')⦄).1
+        (PartialEquiv.map-source (ext_chart_at I p.0) (mem-ext_chart_at-source {I = I} p.0))))
+        (PartialEquiv.map-source (ext_chart_at J p.1) (mem-ext_chart_at-source {I = J} p.1))))
+        (st : MapsTo (λ x. (f x, g x)) s t)
+        (λ h i.
+        (λ h i. (B i).1 (ContinuousWithinAt.pi.0 (A.0 h).0 i, ContDiffWithinAt.pi.0 (A.0 h).1 i),
+        (λ h i. fold λ x. ContMDiffAt.pi-module_iff.0 (ContMDiff.unfold ⦃chaH'M' = _⦄ h x) i,
+        (λ h. (fold λ x hx. ((ContMDiffWithinAt.prod_iff f).0 (ContMDiffOn.unfold h x hx)).0,
+        (λ y hy.
+        ContDiffWithinAt.prod_mk (simp iff at hf).1 (simp iff at hg).1)
+        ContMDiffAt.iff.1 (Continuous.continuous_at Continuous.inl,
+        ContMDiffAt.iff.1 (Continuous.continuous_at Continuous.inr,
+        ContMDiffWithinAt.prod_mk-space (ContMDiffOn.unfold hf x hx) (ContMDiffOn.unfold hg x hx)
+        ext_chart_at
+        fold λ x hx.
+        Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.of_target_univ
+        Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.of_target_univ
+        Iff.trans (ContMDiffWithinAt.prod_iff f)
+        let A = iff ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄ in
+        let a = iff.0 hf in
+        let b = iff.0 hg in
+        let B = λ (i : ι). iff in
+        let c = chart_at H x in
+        let e = ChartedSpace.sum-chart_at-inl ⦃chaHM' = chaHM'⦄ x in
+        let g = λ (y : E).
+        let instance ix = Nonempty.of_ChartedSpace {H = H} x in
+        let j =
+        let m : (ModelWithCorners.symm I).to_fun ⁻¹' (chart_at H x).target
+        let m : nbhd ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x) =
+        let nbhd =
+        let P =
+        model_with_corners_self
+        ModelWithCorners.symm ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
+        OpenPartialHomeomorph.extend OpenPartialHomeomorph.lift_open_embedding
+        OpenPartialHomeomorph.extend OpenPartialHomeomorph.refl PartialEquiv.IsImage.restr
+        OpenPartialHomeomorph.extend OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun'
+        OpenPartialHomeomorph.prod PartialEquiv.prod PartialEquiv.trans PartialEquiv.trans'
+        OpenPartialHomeomorph.refl OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun'
+        OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
+        PartialEquiv.IsImage.restr PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm
+        PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans
+        PartialEquiv.pi PartialEquiv.trans PartialEquiv.trans' Pi.map ext_chart_at
+        PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans
+        PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
+        PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm ext_chart_at
+        PartialEquiv.trans' ext_chart_at model_with_corners_self
+        PartialEquiv.trans' PartialHomeomorph.symm Set Set.inter ext_chart_at ◌∈ᵖ◌
+        PartialHomeomorph.symm Set Set.inter ext_chart_at ◌∈ᵖ◌
+        prod_mk (comp p hf cont_mdiff_within_at-fst MapsTo.fst-prod)
+        subst
+        subst
+        subst
+        subst
+        subst (λ m. ContMDiffOn I m ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f s ↔ P)
+        Up.Constructions.ContMDiffAt.comp₂ (subst (λ u. ContMDiffAt _ J n h u) (sym e) ha) fa ga
+        Up.Constructions.ContMDiffAt.curry_left ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cH = cH⦄ ⦃cM = cM⦄ ⦃cE' = cE'⦄
+        Up.Constructions.ContMDiffAt.curry_right ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cH = cH⦄ ⦃cM = cM⦄ ⦃cE' = cE'⦄
+        Up.Constructions.ContMDiffWithinAt.comp₂
+        Up.Constructions.ContMDiffWithinAt.curry_left ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cH = cH⦄ ⦃cM = cM⦄
+        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+        {Ei : ι → Type ℓ₆} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+        {Ei : ι → Type ℓ₆} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+        {Ei : ι → Type ℓ₆} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+        {Ei : ι → Type ℓ₈} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+        {f : M → (i : ι) → Mi i}
+        {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
+        {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
+        {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
+        {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
+        {F' : Type ℓ₆} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
+        {F' : Type ℓ₆} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
+        {F' : Type ℓ₆} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
+        {F' : Type ℓ₆} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
+        {F₁ : Type ℓ₅} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
+        {F₁ : Type ℓ₅} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
+        {F₁ : Type ℓ₅} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
+        {F₁ : Type ℓ₅} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
+        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+        {g : M → N'} (hf : ContMDiffWithinAt I I' n f s x) (hg : ContMDiffWithinAt I J' n g s x)
+        {g : N → N'} {r : Set N} {y : N} (hf : ContMDiffWithinAt I I' n f s x)
+        {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃}
+        {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃}
+        {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃}
+        {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃}
+        {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
+        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
+        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
+        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} (f : M → F₁ × F₂)
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {f : M → E'} {g : M → F'}
+        {I : ModelWithCorners 𝕜 E H} {s : Set M} {n : WithTop ℕ∞} (f : M → F₁ × F₂)
+        {I : ModelWithCorners 𝕜 E H} {s : Set M} {n : WithTop ℕ∞} {f : M → E'} {g : M → F'}
+        {I : ModelWithCorners 𝕜 E H} {s : Set M} {n : WithTop ℕ∞} {φ : M → (i : ι) → Ei i}
+        {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M} {n : WithTop ℕ∞} (f : M → F₁ × F₂)
+        {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M} {n : WithTop ℕ∞} {f : M → E'} {g : M → F'}
+        {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M} {n : WithTop ℕ∞} {φ : M → (i : ι) → Ei i}
+        {I : ModelWithCorners 𝕜 E H} {x : M} {n : WithTop ℕ∞} (f : M → F₁ × F₂)
+        {I : ModelWithCorners 𝕜 E H} {x : M} {n : WithTop ℕ∞} {f : M → E'} {g : M → F'}
+        {I : ModelWithCorners 𝕜 E H} {x : M} {n : WithTop ℕ∞} {φ : M → (i : ι) → Ei i}
+        {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞}
+        {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {n : WithTop ℕ∞} {g : N → N'} {p : M × N}
+        {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {s : Set M} {n : WithTop ℕ∞} {g : N → N'}
+        {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {s : Set M} {x : M} {n : WithTop ℕ∞}
+        {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {x : M} {n : WithTop ℕ∞} {g : N → N'} {y : N}
+        {J' : ModelWithCorners 𝕜 F' G'} {n : WithTop ℕ∞} (f : M → M' × N')
+        {J' : ModelWithCorners 𝕜 F' G'} {n : WithTop ℕ∞} {f : M → M'} {g : M → N'}
+        {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {n : WithTop ℕ∞} (f : M → M' × N')
+        {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {n : WithTop ℕ∞} {f : M → M'} {g : M → N'}
+        {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {x : M} {n : WithTop ℕ∞} (f : M → M' × N')
+        {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {x : M} {n : WithTop ℕ∞} {f : M → M'}
+        {J' : ModelWithCorners 𝕜 F' G'} {x : M} {n : WithTop ℕ∞} (f : M → M' × N')
+        {J' : ModelWithCorners 𝕜 F' G'} {x : M} {n : WithTop ℕ∞} {f : M → M'} {g : M → N'}
+        {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
+        {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
+        {Mi : ι → Type ℓ₆} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₇}
+        {Mi : ι → Type ℓ₆} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₇}
+        {Mi : ι → Type ℓ₆} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₇}
+        {n : WithTop ℕ∞} {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {f : M → (i : ι) → Mi i}
+        {n : WithTop ℕ∞} {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {f : M → (i : ι) → Mi i}
+        {n : WithTop ℕ∞} {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {f : M → (i : ι) → Mi i}
+        {r : Set N} {p : M × N} (hf : ContMDiffWithinAt I I' n f s p.0)
+        {s : Set (M × M')}
+        {s : Set (M × M')}
+        {t : Set (M' × N')}
+        {x : M} {n : WithTop ℕ∞} {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)}
+        {x : M} {s : Set (M × M')}
+        {x : M} {s : Set (M × M')}
+        {y : M' × N'} (ha : ContMDiffAt (ModelWithCorners.prod I' J') J n h y)
+        {y : M' × N'} {t : Set (M' × N')}
+        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {Ei : ι → Type ℓ₆}
+        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₆}
+        {φ : M → (i : ι) → Ei i}
+        λ h. fold λ x hx. ContMDiffWithinAt.pi_iff.1 λ i. ContMDiffOn.unfold (h i) x hx)
+        λ h. fold λ x. ContMDiffAt.pi_iff.1 λ i. ContMDiff.unfold (h i) x)
+        λ h. iff.1 (ContinuousWithinAt.pi.1 λ i. (simp iff at (h i)).0,
+        → ContMDiff
+        → ContMDiff I
+        → ContMDiff I (ModelWithCorners.pi Ii) n f
+        → ContMDiff I (ModelWithCorners.prod I' J') n f
+        → ContMDiff I (ModelWithCorners.prod I' J') {M' = M' × N'} n λ (x : M). (f x, g x)
+        → ContMDiff I (𝓘 𝕜 ((i : ι) → Ei i)) ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄ n φ
+        → ContMDiff I (𝓘 𝕜 (F₁ × F₂)) ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f
+        → ContMDiff I I n (Sum.inl-at {α = M} {β = M'})
+        → ContMDiff I I n (Sum.inr-at {α = M} {β = M'})
+        → ContMDiff I J n λ (x : M). f x y
+        → ContMDiff I J n λ (x : M). f x y
+        → ContMDiff I' J n (f x)
+        → ContMDiff I' J n (f x)
+        → ContMDiffAt
+        → ContMDiffAt (ModelWithCorners.prod I J) (ModelWithCorners.prod I' J') n (Prod.map f g) p
+        → ContMDiffAt I
+        → ContMDiffAt I (ModelWithCorners.pi Ii) n f x
+        → ContMDiffAt I (ModelWithCorners.prod I' J') n f x
+        → ContMDiffAt I (ModelWithCorners.prod I' J') {M' = M' × N'} n (λ x. (f x, g x)) x
+        → ContMDiffAt I (𝓘 𝕜 ((i : ι) → Ei i)) ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄ n φ x
+        → ContMDiffAt I (𝓘 𝕜 (F₁ × F₂)) ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f x
+        → ContMDiffAt I J n (λ x. h (f x, g x)) x
+        → ContMDiffAt I J n (λ x. h (f x, g x)) x
+        → ContMDiffOn I
+        → ContMDiffOn I (ModelWithCorners.pi Ii) n f s
+        → ContMDiffOn I (ModelWithCorners.prod I' J') n f s
+        → ContMDiffOn I (ModelWithCorners.prod I' J') {M' = M' × N'} n (λ x. (f x, g x)) s
+        → ContMDiffOn I (𝓘 𝕜 ((i : ι) → Ei i)) ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄ n φ s
+        → ContMDiffOn I (𝓘 𝕜 (F₁ × F₂)) ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f s
+        → ContMDiffOn I J n (λ (x : M). f x y) (set_of λ x. （ x ， y ） ∈ᵖ s)
+        → ContMDiffOn I J n (λ (x : M). f x y) (set_of λ x. （ x ， y ） ∈ᵖ s)
+        → ContMDiffOn I' J n (f x) (set_of λ y. （ x ， y ） ∈ᵖ s)
+        → ContMDiffOn I' J n (f x) (set_of λ y. （ x ， y ） ∈ᵖ s)
+        → ContMDiffWithinAt
+        → ContMDiffWithinAt
+        → ContMDiffWithinAt I
+        → ContMDiffWithinAt I
+        → ContMDiffWithinAt I (ModelWithCorners.pi Ii) n f s x
+        → ContMDiffWithinAt I (ModelWithCorners.prod I' J') n f s x
+        → ContMDiffWithinAt I (ModelWithCorners.prod I' J') {M' = M' × N'} n (λ x. (f x, g x)) s x
+        → ContMDiffWithinAt I (𝓘 𝕜 (F₁ × F₂)) ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f s x
+        → ContMDiffWithinAt I J n (λ x. h (f x, g x)) s x
+        → ContMDiffWithinAt I J n (λ x. h (f x, g x)) s x
+        ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₇}
+        ⦃cEi : (a : ι) → Coded (Ei a)⦄ ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄
+        ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ where
+        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {I : ModelWithCorners 𝕜 E H}
+        ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {I : ModelWithCorners 𝕜 E H} {s : Set M}
+        ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {I : ModelWithCorners 𝕜 E H} {s : Set M}
+        ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {I : ModelWithCorners 𝕜 E H} {x : M}
+        ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₈} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+        ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₈} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+        ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₈} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+        ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅}
+        ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄ {E' : Type ℓ₆}
+        ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₇} ⦃cHi : (a : ι) → Coded (Hi a)⦄
+        ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
+        ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
+        ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
+        ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
+        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
+        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
+        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
+        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
+        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
+        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
+        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
+        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
+        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
+        ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+        ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+        ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+        ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
+        ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
+        ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
+        ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
+      (fa : ContMDiffAt (ModelWithCorners.prod I I') J n (Function.uncurry f) (x, y)) where
+      (fa : ContMDiffWithinAt (ModelWithCorners.prod I I') J n (Function.uncurry f) s (x, y)) where
+      (hf : ContMDiff J (ModelWithCorners.prod I I') n f)
+      (hf : ContMDiff J (ModelWithCorners.prod I I') n f)
+      (hg : ContMDiffOn J J' n g r)
+      (PartialEquiv.right_inv (ext_chart_at I p.0)
+      (PartialEquiv.right_inv (ext_chart_at J p.1)
+      (λ _ hy. PartialEquiv.right_inv (ext_chart_at I p.0) (in_and (hy ⬝₀ ⬝₀ ⬝₀) (hy ⬝₀ ⬝₁ ⬝₀)))
+      (λ _ hy. PartialEquiv.right_inv (ext_chart_at J p.1) (in_and (hy ⬝₀ ⬝₀ ⬝₁) (hy ⬝₀ ⬝₁ ⬝₁)))
+      comp, comp-ContMDiffWithinAt, const, id
+      ContDiffWithinAt.congr (ContDiffWithinAt.apply 𝕜 Ei i _ _)
+      ext_chart_at ◌∈ᵖ◌
+      extend
+      extend-image-target-mem-nhds
+      fold λ p. ContMDiffAt.prod_map' (ContMDiff.unfold hf p.0) (ContMDiff.unfold hg p.1)
+      lift_open_embedding, pi, prod
+      of_ContMDiff-inl {f} h = fold λ x. ContMDiff.unfold (comp (sum_elim id (const {c = f x})) h) x
+      of_ContMDiff-inr {g} h = fold λ x. ContMDiff.unfold (comp (sum_elim (const {c = g x}) id) h) x
+      OpenPartialHomeomorph.extend OpenPartialHomeomorph.pi OpenPartialHomeomorph.symm
+      OpenPartialHomeomorph.to_fun' PartialEquiv.pi PartialEquiv.restr PartialEquiv.symm
+      PartialEquiv.trans PartialEquiv.trans' ext_chart_at
+      PartialEquiv.trans PartialEquiv.trans' ext_chart_at
+      PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm Pi.map Set Set.inter Set.pi
+      pub of_ContMDiff-inl {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+      pub of_ContMDiff-inr {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+      pub sum-map {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
+      pub sum_elim {ℓ₈} :
+      pub sum_map {ℓ₈ ℓ₉} :
+      pub swap {ℓ₄ ℓ₅} :
+      sum-map = (λ h. (of_ContMDiff-inl (comp h inl), of_ContMDiff-inr (comp h inr)),
+      sum_elim {I} {n} {J} {f} {g} hf hg = fold λ p.
+      sum_map hf hg = sum_elim (comp inl hf) (comp inr hg)
+      swap = sum_elim inr inl
+      symm, to_fun'
+      to_open_partial_homeomorph, to_open_partial_homeomorph_of_image_eq
+      unfolding EventuallyEqᵖ Eventuallyᵖ ModelWithCorners.symm ModelWithCorners.to_fun'
+      unfolding Sum.elim
+      unfolding Sum.elim
+      unfolding Sum.map
+      unfolding Sum.map
+      unfolding Sum.swap
+      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
+      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
+      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
+      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
+      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
+      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
+      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
+      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
+      {g : M → N'} {x : M} where
+      {g : N → N'} (hf : ContMDiff I I' n f) (hg : ContMDiff J J' n g)
+      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
+      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
+      {I : ModelWithCorners 𝕜 E H} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {s : Set (M × N)}
+      {I : ModelWithCorners 𝕜 E H} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {s : Set (M × N)}
+      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
+      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
+      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
+      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
+      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
+      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
+      {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {i : ι}
+      {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {i : ι} {s : Set ((i : ι) → Mi i)}
+      {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {i : ι} {s : Set ((i : ι) → Mi i)}
+      {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {i : ι} {x : (i : ι) → Mi i}
+      {J : ModelWithCorners 𝕜 F G} {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {n : WithTop ℕ∞}
+      {J : ModelWithCorners 𝕜 F G} {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {s : Set M}
+      {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : M → M' → N} where
+      {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : M → M' → N} where
+      {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : M → M' → N} {x : M} {y : M'}
+      {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : M → M' → N} {x : M} {y : M'}
+      {J' : ModelWithCorners 𝕜 F' G'} {n : WithTop ℕ∞} {h : M' × N' → N} {f : M → M'} {g : M → N'}
+      {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {n : WithTop ℕ∞} {h : M' × N' → N} {f : M → M'}
+      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+      {n : WithTop ℕ∞} {g : N → N'} {r : Set N} (hf : ContMDiffOn I I' n f s)
+      {N' : Type ℓ₁₃} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
+      {N' : Type ℓ₁₃} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
+      {s : Set (M × M')}
+      {s : Set N} {x : N} (hf : ContMDiffWithinAt J (ModelWithCorners.prod I I') n f s x)
+      {s : Set N} {x : N} (hf : ContMDiffWithinAt J (ModelWithCorners.prod I I') n f s x)
+      {x : (i : ι) → Mi i}
+      {x : M} where
+      {x : N} (hf : ContMDiffAt J (ModelWithCorners.prod I I') n f x)
+      {x : N} (hf : ContMDiffAt J (ModelWithCorners.prod I I') n f x)
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+      → (ext_chart_at I (Sum.inl-at {β = M'} x)).to_fun (Sum.inl y) ≡ (ext_chart_at I x).to_fun y
+      → (ext_chart_at I (Sum.inr-at {α = M} x)).to_fun (Sum.inr y) ≡ (ext_chart_at I x).to_fun y
+      → ContMDiff (ModelWithCorners.pi Ii) (Ii i) n λ (x : (i : ι) → Mi i). x i
+      → ContMDiff (ModelWithCorners.prod I J) (ModelWithCorners.prod I' J') n (Prod.map f g)
+      → ContMDiff J I n λ (x : N). (f x).0
+      → ContMDiff J I' n λ (x : N). (f x).1
+      → ContMDiffAt (ModelWithCorners.pi Ii) (Ii i) n (λ x. x i) x
+      → ContMDiffAt J I n (λ x. (f x).0) x
+      → ContMDiffAt J I' n (λ x. (f x).1) x
+      → ContMDiffOn
+      → ContMDiffOn (ModelWithCorners.pi Ii) (Ii i) n (λ x. x i) s
+      → ContMDiffOn (ModelWithCorners.prod I J) I n (λ a. a.0) s
+      → ContMDiffOn (ModelWithCorners.prod I J) J n (λ a. a.1) s
+      → ContMDiffWithinAt (ModelWithCorners.pi Ii) (Ii i) n (λ x. x i) s x
+      → ContMDiffWithinAt J I n (λ x. (f x).0) s x
+      → ContMDiffWithinAt J I' n (λ x. (f x).1) s x
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+      ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      ⦃chaGN : ChartedSpace G N⦄ where
+      ⦃chaGN : ChartedSpace G N⦄ where
+      ⦃chaGN : ChartedSpace G N⦄ {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄
+      ⦃chaGN : ChartedSpace G N⦄ {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄
+      ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {n : WithTop ℕ∞}
+      ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {n : WithTop ℕ∞}
+      ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {n : WithTop ℕ∞}
+      ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {n : WithTop ℕ∞}
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₅} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+      ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₅} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+      ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₅} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+      ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₅} ⦃cEi : (a : ι) → Coded (Ei a)⦄
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄
+      ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄
+      ⦃ftι : Fintype ι⦄ where
+      ⦃ftι : Fintype ι⦄ where
+      ⦃ftι : Fintype ι⦄ where
+      ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₃} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₄}
+      ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₃} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₄}
+      ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₃} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₄}
+      ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₃} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₄}
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ where
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ where
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ where
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ where
+      ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+      ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+      ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+      ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
+      ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄
+      ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
+      ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄
+      ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄
+      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+      ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
+      ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
+      ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
+      ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
+      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
+      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
+      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
+      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
+      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
+      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
+      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
+      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄
+      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄
+      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+    -- `comp₂`, with a separate argument for point equality.
+    -- `comp₂`, with a separate argument for point equality.
+    -- `ContMDiffAt.comp` for a function of two arguments.
+    -- `ContMDiffWithinAt.comp` for a function of two arguments.
+    -- Curried C^n functions are C^n in the first coordinate.
+    -- Curried C^n functions are C^n in the first coordinate.
+    -- Curried C^n functions are C^n in the first coordinate.
+    -- Curried C^n functions are C^n in the first coordinate.
+    -- Curried C^n functions are C^n in the second coordinate.
+    -- Curried C^n functions are C^n in the second coordinate.
+    -- Curried C^n functions are C^n in the second coordinate.
+    -- Curried C^n functions are C^n in the second coordinate.
+    -- The product map of two C^n functions within a set at a point is C^n
+    -- within the product set at the product point.
+    along_fst = search (
+    along_fst = search (
+    along_fst fa = curry_left fa
+    along_fst fa = grind (nat_arith, curry_left)
+    along_snd = curry_right
+    along_snd = search (
+    along_snd fa = curry_right fa
+    along_snd fa = curry_right fa
+    chart_at, charted_space_self, charted_space_self-prod, mem_chart_source, pi_charted_space,
+    ChartedSpace, ChartedSpace-sum, ModelPi-topological_space, ModelProd-topological_space,
+    Coded, Prod, ap, in_all, in_and, in_eq, logic, subst, sym, Π_coded, Σ_coded, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    comp₂ ha fa ga = comp x ha (prod_mk fa ga)
+    comp₂ ha fa ga st = comp x ha (prod_mk fa ga) st
+    comp₂_of_eq ha fa ga e =
+    comp₂_of_eq {t} ha fa ga e st =
+    ContDiffWithinAt.congr cont_diff_within_at-fst
+    ContDiffWithinAt.congr cont_diff_within_at-snd
+    continuous_within_at-snd, 𝓝⟨◌⟩
+    ContMDiff, ContMDiffAt, ContMDiffAtᵖ, ContMDiffOn, ContMDiffWithinAt, ContMDiffᵖ
+    curry_left = comp₂ fa id const
+    curry_left = comp₂ fa id const (MapsTo.fold {t = s} λ _ h. h)
+    curry_left fa {y} = fold λ x m. ContMDiffWithinAt.along_fst (ContMDiffOn.unfold fa (x, y) m)
+    curry_left fa {y} = fold λ x. ContMDiffAt.along_fst (ContMDiff.unfold fa (x, y))
+    curry_right = comp₂ fa const id
+    curry_right = comp₂ fa const id (MapsTo.fold {t = s} λ _ h. h)
+    curry_right {x} fa = fold λ y m. ContMDiffWithinAt.along_snd (ContMDiffOn.unfold fa (x, y) m)
+    curry_right {x} fa = fold λ y. ContMDiffAt.along_snd (ContMDiff.unfold fa (x, y))
+    EventuallyEqᵖ, Eventuallyᵖ, Filter-has_membership, PseudoMetricSpace-to_uniform_space,
+    Finite-of_fintype, Fintype, MapsTo, MapsToᵖ, Set, Sum-coded, WithTop, set_of, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌,
+    inl {M'} ⦃chaHM'⦄ {I} = in_all λ x.
+    inr {I} = fold λ x.
+    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    mod _ {ℓ₂ ℓ₃} {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    ModelWithCorners, model_with_corners_self, model_with_corners_self-prod, 𝓘
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedSpace,
+    OpenPartialHomeomorph.extend OpenPartialHomeomorph.prod PartialEquiv.prod PartialEquiv.symm
+    OpenPartialHomeomorph.extend OpenPartialHomeomorph.prod PartialEquiv.prod PartialEquiv.symm
+    PartialEquiv.trans PartialEquiv.trans' Set Set.inter Set.prod ext_chart_at ◌∈ᵖ◌
+    PartialEquiv.trans PartialEquiv.trans' Set Set.inter Set.prod ext_chart_at ◌∈ᵖ◌
+    pi-module_iff =
+    pi-module_iff =
+    pi-module_iff = simp (ContMDiffWithinAt.pi-module_iff, logic) tt
+    pi-module_iff {Ei} =
+    pi_iff = (λ h i. fold λ x hx. ContMDiffWithinAt.pi_iff.0 (ContMDiffOn.unfold h x hx) i,
+    pi_iff = (λ h i. fold λ x. ContMDiffAt.pi_iff.0 (ContMDiff.unfold h x) i,
+    pi_iff = simp (ContMDiffWithinAt.pi_iff, logic) tt
+    pi_iff {x} {Ii} = (λ h i. ContMDiffAt.comp-ContMDiffWithinAt x (ContMDiffAt.apply {Ii = Ii}) h,
+    prod-module_iff {F₁} {F₂} {I} {n} f =
+    prod-module_iff {F₁} {F₂} {I} {s} {n} f =
+    prod-module_iff {F₁} {F₂} {I} {s} {x} {n} f =
+    prod-module_iff {F₁} {F₂} {I} {x} {n} f =
+    prod_assoc = prod_mk (fst cont_mdiff-fst) (prod_mk (snd cont_mdiff-fst) cont_mdiff-snd)
+    prod_charted_space, sum-chart_at-inl_apply, sum-chart_at-inr_apply
+    prod_iff f =
+    prod_iff f = (λ h. (fst h, snd h), λ h. prod_mk h.0 h.1)
+    prod_iff f = (λ h. (fst h, snd h), λ h. prod_mk h.0 h.1)
+    prod_iff f = Iff.trans (Iff.symm ContMDiffWithinAt.univ) (
+    prod_map hf hg = prod_map' hf hg
+    prod_map {I} {I'} {J} {J'} {f} {x} {n} {g} {y} hf hg = ContMDiffWithinAt.univ.0 (
+    prod_map' hf hg = prod_map hf hg
+    prod_map' {p} hf hg =
+    prod_mk hf hg =
+    prod_mk hf hg = ContMDiffWithinAt.prod_mk hf hg
+    prod_mk hf hg = fold λ x. ContMDiffAt.prod_mk (ContMDiff.unfold hf x) (ContMDiff.unfold hg x)
+    prod_mk hf hg = iff.1 (ContinuousWithinAt.prod_mk (simp iff at hf).0 (simp iff at hg).0,
+    prod_mk-space hf hg = ContMDiffWithinAt.prod_mk-space hf hg
+    prod_mk-space hf hg = fold ⦃chaH'M' = _⦄ λ x hx.
+    prod_mk-space hf hg = in_all λ x. ContMDiffAt.prod_mk-space (hf ⬝ x) (hg ⬝ x)
+    prod_mk-space {F'} hf hg =
+    pub along_fst :
+    pub along_fst : (fa : ContMDiff (ModelWithCorners.prod I I') J n (Function.uncurry f)) {y : M'}
+    pub along_fst : ContMDiffAt I J n (λ x. f x y) x
+    pub along_fst : ContMDiffWithinAt I J n (λ x. f x y) (set_of λ x. （ x ， y ） ∈ᵖ s) x
+    pub along_snd :
+    pub along_snd : ContMDiffAt I' J n (f x) y
+    pub along_snd : ContMDiffWithinAt I' J n (f x) (set_of λ y. （ x ， y ） ∈ᵖ s) y
+    pub along_snd : {x : M} (fa : ContMDiff (ModelWithCorners.prod I I') J n (Function.uncurry f))
+    pub comp₂ :
+    pub comp₂ :
+    pub comp₂_of_eq :
+    pub comp₂_of_eq :
+    pub curry_left :
+    pub curry_left : (fa : ContMDiff (ModelWithCorners.prod I I') J n (Function.uncurry f)) {y : M'}
+    pub curry_left : ContMDiffAt I J n (λ x. f x y) x
+    pub curry_left : ContMDiffWithinAt I J n (λ x. f x y) (set_of λ x. （ x ， y ） ∈ᵖ s) x
+    pub curry_right :
+    pub curry_right : ContMDiffAt I' J n (f x) y
+    pub curry_right : ContMDiffWithinAt I' J n (f x) (set_of λ y. （ x ， y ） ∈ᵖ s) y
+    pub curry_right : {x : M} (fa : ContMDiff (ModelWithCorners.prod I I') J n (Function.uncurry f))
+    pub inl {ℓ₅} :
+    pub inr {ℓ₅} :
+    pub pi-module_iff {ℓ₅ ℓ₆} :
+    pub pi-module_iff {ℓ₆} :
+    pub pi-module_iff {ℓ₆} :
+    pub pi-module_iff {ℓ₆} :
+    pub pi_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+    pub pi_iff {ℓ₆ ℓ₇ ℓ₈} :
+    pub pi_iff {ℓ₆ ℓ₇ ℓ₈} :
+    pub pi_iff {ℓ₆ ℓ₇ ℓ₈} :
+    pub prod-module_iff {ℓ₅ ℓ₆} :
+    pub prod-module_iff {ℓ₅ ℓ₆} :
+    pub prod-module_iff {ℓ₅ ℓ₆} :
+    pub prod-module_iff {ℓ₅ ℓ₆} :
+    pub prod_assoc {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+    pub prod_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+    pub prod_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+    pub prod_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+    pub prod_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+    pub prod_map {ℓ₁₁ ℓ₁₂ ℓ₁₃} :
+    pub prod_map {ℓ₁₁ ℓ₁₂ ℓ₁₃} :
+    pub prod_map' {ℓ₁₁ ℓ₁₂ ℓ₁₃} :
+    pub prod_map' {ℓ₁₁ ℓ₁₂ ℓ₁₃} :
+    pub prod_mk {ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+    pub prod_mk {ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+    pub prod_mk {ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+    pub prod_mk {ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+    pub prod_mk-space {ℓ₆} :
+    pub prod_mk-space {ℓ₆} :
+    pub prod_mk-space {ℓ₆} :
+    pub prod_mk-space {ℓ₆} :
+    SeminormedAddCommGroup-to_pseudo_metric_space
+    TopologicalSpace, UniformSpace-to_topological_space, continuous_within_at-fst,
+    unfolding ContMDiffAtᵖ
+    unfolding ContMDiffAtᵖ
+    unfolding ContMDiffAtᵖ
+    unfolding ContMDiffAtᵖ
+    unfolding ContMDiffᵖ
+    unfolding ContMDiffᵖ EventuallyEqᵖ Eventuallyᵖ ModelWithCorners.symm ModelWithCorners.to_fun'
+    unfolding DFunLike.coe Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
+    unfolding DFunLike.coe Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
+    unfolding EventuallyEqᵖ Eventuallyᵖ ModelWithCorners.symm ModelWithCorners.to_fun'
+    unfolding Function.uncurry
+    unfolding Function.uncurry
+    unfolding Function.uncurry Set ◌∈ᵖ◌
+    unfolding Function.uncurry Set ◌∈ᵖ◌
+    unfolding ModelWithCorners.pi OpenPartialHomeomorph.extend OpenPartialHomeomorph.pi
+    unfolding ModelWithCorners.prod ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
+    unfolding Set ◌∈ᵖ◌
+    unfolding Set ◌∈ᵖ◌
+    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞}
+    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞}
+    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {p : M × N}
+    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {p : M × N}
+    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {s : Set (M × N)} {p : M × N}
+    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {s : Set (M × N)} {p : M × N}
+    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+    → ContMDiff (ModelWithCorners.prod I J) I n λ (a : M × N). a.0
+    → ContMDiff (ModelWithCorners.prod I J) J n λ (a : M × N). a.1
+    → ContMDiffAt (ModelWithCorners.prod I J) I n (λ a. a.0) p
+    → ContMDiffAt (ModelWithCorners.prod I J) J n (λ a. a.1) p
+    → ContMDiffWithinAt (ModelWithCorners.prod I J) I n (λ a. a.0) s p
+    → ContMDiffWithinAt (ModelWithCorners.prod I J) J n (λ a. a.1) s p
+    ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
+    ⦃chaHM' : ChartedSpace H M'⦄ {I : ModelWithCorners 𝕜 E H} where
+    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
+    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
+    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
+    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
+    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
+    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
+    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    （◌，◌）
+  apply = ContMDiffWithinAt.apply
+  apply = fold λ _ _. ContMDiffWithinAt.apply
+  apply = fold λ _. ContMDiffAt.apply
+  apply {𝕜} {Hi} {Ei} {Ii} {i} {x} = iff'.1 (Continuous.continuous_within_at (Continuous.apply i),
+  ext_chart_at-inl_apply = ap (ModelWithCorners.to_fun' I) sum-chart_at-inl_apply
+  ext_chart_at-inr_apply = ap (ModelWithCorners.to_fun' I) sum-chart_at-inr_apply
+  fst = fold λ _ _. cont_mdiff_within_at-fst
+  fst hf = comp cont_mdiff-fst hf
+  fst {f} {s} {x} hf = comp x cont_mdiff_within_at-fst hf (MapsTo.image f s)
+  fst {x} hf = comp x cont_mdiff_at-fst hf
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₁} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
+  prod_map hf hg =
+  prod_map hf hg = prod_mk (comp hf fst MapsTo.fst-prod) (comp hg snd MapsTo.snd-prod)
+  pub apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub ext_chart_at-inl_apply : {x y : M}
+  pub ext_chart_at-inr_apply : {x y : M'}
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffWithinAt use id, prod_mk
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt use congr, congr_of_EventuallyEq
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffWithinAt use apply, pi
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use inl-at, inr-at
+  pub from mathlib.Core.Prelude.Function use comp
+  pub from mathlib.Data.Set.Operations.MapsTo use fold, image
+  pub from mathlib.Data.Set.Operations.Set use mem-univ, range
+  pub from mathlib.Data.Set.Prod.MapsTo use fst-prod, snd-prod
+  pub from mathlib.Data.Set.Prod.Set use univ-prod-univ
+  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiff use comp, const, id
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt use
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffOn use comp
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffWithinAt use comp, const, id
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiff use continuous, fold, «unfold»
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffAt use iff
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffOn use fold, «unfold»
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffWithinAt use iff, iff', univ
+  pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
+  pub from mathlib.Topology.Constructions.Continuous use apply
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use inl, inr, sum_elim
+  pub from mathlib.Topology.Continuous.Continuous use continuous_at
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_within_at
+  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use left_inv, right_inv
+  pub fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+  pub fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+  pub fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+  pub fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  pub prod_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} :
+  pub prod_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} :
+  pub snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+  pub snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+  pub snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+  pub snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  snd = fold λ _ _. cont_mdiff_within_at-snd
+  snd hf = comp cont_mdiff-snd hf
+  snd {f} {s} {x} hf = comp x cont_mdiff_within_at-snd hf (MapsTo.image f s)
+  snd {x} hf = comp x cont_mdiff_at-snd hf
+  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim», map, swap
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use pi, prod
+  unfoldable pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use refl
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use refl
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.Homeomorph use
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
+  unfolding ContMDiffAtᵖ
+  unfolding MapsToᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding ModelWithCorners.pi ModelWithCorners.symm ModelWithCorners.to_fun'
+  unfolding ModelWithCorners.to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.to_fun'
+  unfolding ModelWithCorners.to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.to_fun'
+--
+--
+--   C^n, as are `Sum.elim`, `Sum.map` and `Sum.swap`.
+-- # Smoothness of standard maps associated to the product of manifolds
+-- ### Regularity of functions with codomain `(i : _) → M i`
+-- (disjoint unions) of smooth manifolds:
+-- - functions into a product (*pi type*) are C^n iff their components are
+-- - if `f` and `g` are C^n, so is their point-wise product.
+-- - if `M` and `N` are manifolds modeled over the same space, `Sum.inl` and `Sum.inr` are
+-- - the component projections from a product of manifolds are smooth.
+-- Authors: Sébastien Gouëzel, Floris van Doorn, Michael Rothgang
+-- Copyright (c) 2020 Sébastien Gouëzel. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file contains results about smoothness of standard maps associated to products and sums
+cont_mdiff-fst = ContMDiff.fold λ x. cont_mdiff_at-fst
+cont_mdiff-snd = ContMDiff.fold λ x. cont_mdiff_at-snd
+cont_mdiff_at-fst = cont_mdiff_within_at-fst
+cont_mdiff_at-snd = cont_mdiff_within_at-snd
+cont_mdiff_within_at-fst {I} {p} = ContMDiffWithinAt.iff'.1 (continuous_within_at-fst,
+cont_mdiff_within_at-snd {J} {p} = ContMDiffWithinAt.iff'.1 (continuous_within_at-snd,
 from mathlib.Analysis.Calculus.ContDiff.Comp use cont_diff_within_at-fst, cont_diff_within_at-snd
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Geometry.Manifold.ChartedSpace use
+from mathlib.Geometry.Manifold.ContMDiff.Defs use
+from mathlib.Geometry.Manifold.IsManifold.Basic use
+from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use ext_chart_at, mem-ext_chart_at-source
+from mathlib.Instances.Parts.Analysis use normed_products, sets
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Solve.Omega use nat_arith
+from mathlib.Topology.OpenPartialHomeomorph.Defs use ⟦◌⟧ʰ
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+mod ContDiffWithinAt where
+mod Continuous where
+mod Function where
+mod Homeomorph where
+mod MapsTo where
+mod OpenPartialHomeomorph where
+mod Set where
+mod Sum where
+pub cont_mdiff-fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+pub cont_mdiff-snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+pub cont_mdiff_at-fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+pub cont_mdiff_at-snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+pub cont_mdiff_within_at-fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+pub cont_mdiff_within_at-snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+pub mod ContMDiff where
+pub mod ContMDiff where
+pub mod ContMDiff where
+pub mod ContMDiff where
+pub mod ContMDiff where
+pub mod ContMDiff where
+pub mod ContMDiff where
+pub mod ContMDiff where
+pub mod ContMDiff where
+pub mod ContMDiff where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffOn where
+pub mod ContMDiffOn where
+pub mod ContMDiffOn where
+pub mod ContMDiffOn where
+pub mod ContMDiffOn where
+pub mod ContMDiffOn where
+pub mod ContMDiffOn where
+pub mod ContMDiffOn where
+pub mod ContMDiffOn where
+pub mod ContMDiffWithinAt where
+pub mod ContMDiffWithinAt where
+pub mod ContMDiffWithinAt where
+pub mod ContMDiffWithinAt where
+pub mod ContMDiffWithinAt where
+pub mod ContMDiffWithinAt where
+pub mod ContMDiffWithinAt where
+pub mod ContMDiffWithinAt where
+pub mod ContMDiffWithinAt where
+pub mod ContMDiffWithinAt where
+unfolding ContMDiffAtᵖ
+unfolding ContMDiffAtᵖ
+unfolding ModelWithCorners.prod ModelWithCorners.symm ModelWithCorners.to_fun'
+unfolding ModelWithCorners.prod ModelWithCorners.symm ModelWithCorners.to_fun'
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.Nonempty.Classical
 use mathlib.Core.Core.Prod
-from mathlib.Data.ENat.Defs use ℕ∞
-from mathlib.Geometry.Manifold.ChartedSpace use
-    ChartedSpace, ChartedSpace-sum, ModelPi-topological_space, ModelProd-topological_space,
-    chart_at, charted_space_self, charted_space_self-prod, mem_chart_source, pi_charted_space,
-    prod_charted_space, sum-chart_at-inl_apply, sum-chart_at-inr_apply
 use mathlib.Geometry.Manifold.ChartedSpace.ChartedSpace
 use mathlib.Geometry.Manifold.ChartedSpace.Nonempty
 use mathlib.Geometry.Manifold.ContMDiff as Up
-from mathlib.Geometry.Manifold.ContMDiff.Defs use
-    ContMDiff, ContMDiffAt, ContMDiffAtᵖ, ContMDiffOn, ContMDiffWithinAt, ContMDiffᵖ
-from mathlib.Geometry.Manifold.IsManifold.Basic use
-    ModelWithCorners, model_with_corners_self, model_with_corners_self-prod, 𝓘
 use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
-from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use ext_chart_at, mem-ext_chart_at-source
-from mathlib.Instances.Parts.Analysis use normed_products, sets
 use mathlib.Logic.Equiv.Defs.Equiv
 use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
 use mathlib.Logic.Function.Basic.Injective
 use mathlib.Logic.Function.Defs.Pi
 use mathlib.Order.Filter.Defs.Filter
-from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedSpace,
-    SeminormedAddCommGroup-to_pseudo_metric_space
-from mathlib.Prelude.Base use
-    Coded, Prod, ap, in_all, in_and, in_eq, logic, subst, sym, Π_coded, Σ_coded, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
-from mathlib.Prelude.Basic use
-    Finite-of_fintype, Fintype, MapsTo, MapsToᵖ, Set, Sum-coded, WithTop, set_of, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌,
-    （◌，◌）
-from mathlib.Prelude.Topology use
-    EventuallyEqᵖ, Eventuallyᵖ, Filter-has_membership, PseudoMetricSpace-to_uniform_space,
-    TopologicalSpace, UniformSpace-to_topological_space, continuous_within_at-fst,
-    continuous_within_at-snd, 𝓝⟨◌⟩
-from mathlib.Solve.Omega use nat_arith
 use mathlib.Topology.ContinuousOn.ContinuousWithinAt
-from mathlib.Topology.OpenPartialHomeomorph.Defs use ⟦◌⟧ʰ
 use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
 use std.Logic.Iff
-mod ContDiffWithinAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffWithinAt use id, prod_mk
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt use congr, congr_of_EventuallyEq
-  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffWithinAt use apply, pi
-pub mod ContMDiff where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiff use comp, const, id
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiff use continuous, fold, «unfold»
-pub mod ContMDiffAt where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt use
-      comp, comp-ContMDiffWithinAt, const, id
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffAt use iff
-pub mod ContMDiffOn where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffOn use comp
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffOn use fold, «unfold»
-pub mod ContMDiffWithinAt where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffWithinAt use comp, const, id
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffWithinAt use iff, iff', univ
-mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use apply
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use inl, inr, sum_elim
-  pub from mathlib.Topology.Continuous.Continuous use continuous_at
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_within_at
-mod Function where
-  pub from mathlib.Core.Prelude.Function use comp
-  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
-mod Homeomorph where
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use refl
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.Homeomorph use
-      to_open_partial_homeomorph, to_open_partial_homeomorph_of_image_eq
-mod MapsTo where
-  pub from mathlib.Data.Set.Operations.MapsTo use fold, image
-  pub from mathlib.Data.Set.Prod.MapsTo use fst-prod, snd-prod
-mod OpenPartialHomeomorph where
-  pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
-      extend-image-target-mem-nhds
-  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use left_inv, right_inv
-  unfoldable pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
-      extend
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use refl
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
-      lift_open_embedding, pi, prod
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-      symm, to_fun'
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-univ, range
-  pub from mathlib.Data.Set.Prod.Set use univ-prod-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi, prod
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at
-  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim», map, swap
-
-pub mod ContMDiffWithinAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
-      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ where
-    pub prod_mk {ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
-        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
-        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-        {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {x : M} {n : WithTop ℕ∞} {f : M → M'}
-        {g : M → N'} (hf : ContMDiffWithinAt I I' n f s x) (hg : ContMDiffWithinAt I J' n g s x)
-        → ContMDiffWithinAt I (ModelWithCorners.prod I' J') {M' = M' × N'} n (λ x. (f x, g x)) s x
-    unfolding ModelWithCorners.prod ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
-        OpenPartialHomeomorph.prod PartialEquiv.prod PartialEquiv.trans PartialEquiv.trans'
-        ext_chart_at
-    prod_mk hf hg = iff.1 (ContinuousWithinAt.prod_mk (simp iff at hf).0 (simp iff at hg).0,
-        ContDiffWithinAt.prod_mk (simp iff at hf).1 (simp iff at hg).1)
-
-    pub prod_mk-space {ℓ₆} :
-        {F' : Type ℓ₆} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
-        {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M} {n : WithTop ℕ∞} {f : M → E'} {g : M → F'}
-        (hf : ContMDiffWithinAt I (𝓘 𝕜 E') n f s x) (hg : ContMDiffWithinAt I (𝓘 𝕜 F') n g s x)
-        → ContMDiffWithinAt I
-            (𝓘 𝕜 (E' × F'))
-            ⦃chaH'M' = charted_space_self (E' × F')⦄
-            n
-            (λ x. (f x, g x))
-            s x
-    unfolding DFunLike.coe Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.of_target_univ
-        OpenPartialHomeomorph.extend OpenPartialHomeomorph.refl PartialEquiv.IsImage.restr
-        PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans
-        PartialEquiv.trans' ext_chart_at model_with_corners_self
-    prod_mk-space {F'} hf hg =
-        let a = iff.0 hf in
-        let b = iff.0 hg in
-        (iff ⦃chaH'M' = charted_space_self (Prod E' F')⦄).1
-          (ContinuousWithinAt.prod_mk a.0 b.0, ContDiffWithinAt.prod_mk a.1 b.1)
-
-pub mod ContMDiffAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
-      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ where
-    pub prod_mk {ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
-        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
-        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-        {J' : ModelWithCorners 𝕜 F' G'} {x : M} {n : WithTop ℕ∞} {f : M → M'} {g : M → N'}
-        (hf : ContMDiffAt I I' n f x) (hg : ContMDiffAt I J' n g x)
-        → ContMDiffAt I (ModelWithCorners.prod I' J') {M' = M' × N'} n (λ x. (f x, g x)) x
-    unfolding ContMDiffAtᵖ
-    prod_mk hf hg = ContMDiffWithinAt.prod_mk hf hg
-
-    pub prod_mk-space {ℓ₆} :
-        {F' : Type ℓ₆} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
-        {I : ModelWithCorners 𝕜 E H} {x : M} {n : WithTop ℕ∞} {f : M → E'} {g : M → F'}
-        (hf : ContMDiffAt I (𝓘 𝕜 E') n f x) (hg : ContMDiffAt I (𝓘 𝕜 F') n g x)
-        → ContMDiffAt I
-            (𝓘 𝕜 (E' × F'))
-            ⦃chaH'M' = charted_space_self (E' × F')⦄
-            n
-            (λ x. (f x, g x))
-            x
-    unfolding ContMDiffAtᵖ
-    prod_mk-space hf hg = ContMDiffWithinAt.prod_mk-space hf hg
-
-pub mod ContMDiffOn where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
-      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ where
-    pub prod_mk {ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
-        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
-        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-        {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {n : WithTop ℕ∞} {f : M → M'} {g : M → N'}
-        (hf : ContMDiffOn I I' n f s) (hg : ContMDiffOn I J' n g s)
-        → ContMDiffOn I (ModelWithCorners.prod I' J') {M' = M' × N'} n (λ x. (f x, g x)) s
-    prod_mk hf hg =
-        fold λ x hx.
-          ContMDiffWithinAt.prod_mk (ContMDiffOn.unfold hf x hx) (ContMDiffOn.unfold hg x hx)
-
-    pub prod_mk-space {ℓ₆} :
-        {F' : Type ℓ₆} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
-        {I : ModelWithCorners 𝕜 E H} {s : Set M} {n : WithTop ℕ∞} {f : M → E'} {g : M → F'}
-        (hf : ContMDiffOn I (𝓘 𝕜 E') n f s) (hg : ContMDiffOn I (𝓘 𝕜 F') n g s)
-        → ContMDiffOn I
-            (𝓘 𝕜 (E' × F'))
-            ⦃chaH'M' = charted_space_self (E' × F')⦄
-            n
-            (λ x. (f x, g x))
-            s
-    prod_mk-space hf hg = fold ⦃chaH'M' = _⦄ λ x hx.
-        ContMDiffWithinAt.prod_mk-space (ContMDiffOn.unfold hf x hx) (ContMDiffOn.unfold hg x hx)
-
-pub mod ContMDiff where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
-      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ where
-    pub prod_mk {ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
-        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
-        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-        {J' : ModelWithCorners 𝕜 F' G'} {n : WithTop ℕ∞} {f : M → M'} {g : M → N'}
-        (hf : ContMDiff I I' n f) (hg : ContMDiff I J' n g)
-        → ContMDiff I (ModelWithCorners.prod I' J') {M' = M' × N'} n λ (x : M). (f x, g x)
-    prod_mk hf hg = fold λ x. ContMDiffAt.prod_mk (ContMDiff.unfold hf x) (ContMDiff.unfold hg x)
-
-    pub prod_mk-space {ℓ₆} :
-        {F' : Type ℓ₆} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
-        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {f : M → E'} {g : M → F'}
-        (hf : ContMDiff I (𝓘 𝕜 E') n f) (hg : ContMDiff I (𝓘 𝕜 F') n g)
-        → ContMDiff I
-            (𝓘 𝕜 (E' × F'))
-            ⦃chaH'M' = charted_space_self (E' × F')⦄
-            n
-            λ (x : M). (f x, g x)
-    unfolding ContMDiffᵖ
-    prod_mk-space hf hg = in_all λ x. ContMDiffAt.prod_mk-space (hf ⬝ x) (hg ⬝ x)
-
-pub cont_mdiff_within_at-fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
-    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {s : Set (M × N)} {p : M × N}
-    → ContMDiffWithinAt (ModelWithCorners.prod I J) I n (λ a. a.0) s p
-unfolding ModelWithCorners.prod ModelWithCorners.symm ModelWithCorners.to_fun'
-    OpenPartialHomeomorph.extend OpenPartialHomeomorph.prod PartialEquiv.prod PartialEquiv.symm
-    PartialEquiv.trans PartialEquiv.trans' Set Set.inter Set.prod ext_chart_at ◌∈ᵖ◌
-cont_mdiff_within_at-fst {I} {p} = ContMDiffWithinAt.iff'.1 (continuous_within_at-fst,
-    ContDiffWithinAt.congr cont_diff_within_at-fst
-      (λ _ hy. PartialEquiv.right_inv (ext_chart_at I p.0) (in_and (hy ⬝₀ ⬝₀ ⬝₀) (hy ⬝₀ ⬝₁ ⬝₀)))
-      (PartialEquiv.right_inv (ext_chart_at I p.0)
-        (PartialEquiv.map-source (ext_chart_at I p.0) (mem-ext_chart_at-source {I = I} p.0))))
-
-pub mod ContMDiffWithinAt where
-  pub fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
-      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
-      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
-      {s : Set N} {x : N} (hf : ContMDiffWithinAt J (ModelWithCorners.prod I I') n f s x)
-      → ContMDiffWithinAt J I n (λ x. (f x).0) s x
-  fst {f} {s} {x} hf = comp x cont_mdiff_within_at-fst hf (MapsTo.image f s)
-
-pub cont_mdiff_at-fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
-    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {p : M × N}
-    → ContMDiffAt (ModelWithCorners.prod I J) I n (λ a. a.0) p
-unfolding ContMDiffAtᵖ
-cont_mdiff_at-fst = cont_mdiff_within_at-fst
-
-pub mod ContMDiffOn where
-  pub fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
-      ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄
-      {I : ModelWithCorners 𝕜 E H} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {s : Set (M × N)}
-      → ContMDiffOn (ModelWithCorners.prod I J) I n (λ a. a.0) s
-  fst = fold λ _ _. cont_mdiff_within_at-fst
-
-pub cont_mdiff-fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
-    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞}
-    → ContMDiff (ModelWithCorners.prod I J) I n λ (a : M × N). a.0
-cont_mdiff-fst = ContMDiff.fold λ x. cont_mdiff_at-fst
-
-pub mod ContMDiffAt where
-  pub fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
-      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
-      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
-      {x : N} (hf : ContMDiffAt J (ModelWithCorners.prod I I') n f x)
-      → ContMDiffAt J I n (λ x. (f x).0) x
-  fst {x} hf = comp x cont_mdiff_at-fst hf
-
-pub mod ContMDiff where
-  pub fst {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
-      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
-      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
-      (hf : ContMDiff J (ModelWithCorners.prod I I') n f)
-      → ContMDiff J I n λ (x : N). (f x).0
-  fst hf = comp cont_mdiff-fst hf
-
-pub cont_mdiff_within_at-snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
-    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {s : Set (M × N)} {p : M × N}
-    → ContMDiffWithinAt (ModelWithCorners.prod I J) J n (λ a. a.1) s p
-unfolding ModelWithCorners.prod ModelWithCorners.symm ModelWithCorners.to_fun'
-    OpenPartialHomeomorph.extend OpenPartialHomeomorph.prod PartialEquiv.prod PartialEquiv.symm
-    PartialEquiv.trans PartialEquiv.trans' Set Set.inter Set.prod ext_chart_at ◌∈ᵖ◌
-cont_mdiff_within_at-snd {J} {p} = ContMDiffWithinAt.iff'.1 (continuous_within_at-snd,
-    ContDiffWithinAt.congr cont_diff_within_at-snd
-      (λ _ hy. PartialEquiv.right_inv (ext_chart_at J p.1) (in_and (hy ⬝₀ ⬝₀ ⬝₁) (hy ⬝₀ ⬝₁ ⬝₁)))
-      (PartialEquiv.right_inv (ext_chart_at J p.1)
-        (PartialEquiv.map-source (ext_chart_at J p.1) (mem-ext_chart_at-source {I = J} p.1))))
-
-pub mod ContMDiffWithinAt where
-  pub snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
-      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
-      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
-      {s : Set N} {x : N} (hf : ContMDiffWithinAt J (ModelWithCorners.prod I I') n f s x)
-      → ContMDiffWithinAt J I' n (λ x. (f x).1) s x
-  snd {f} {s} {x} hf = comp x cont_mdiff_within_at-snd hf (MapsTo.image f s)
-
-pub cont_mdiff_at-snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
-    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {p : M × N}
-    → ContMDiffAt (ModelWithCorners.prod I J) J n (λ a. a.1) p
-unfolding ContMDiffAtᵖ
-cont_mdiff_at-snd = cont_mdiff_within_at-snd
-
-pub mod ContMDiffOn where
-  pub snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
-      ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄
-      {I : ModelWithCorners 𝕜 E H} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {s : Set (M × N)}
-      → ContMDiffOn (ModelWithCorners.prod I J) J n (λ a. a.1) s
-  snd = fold λ _ _. cont_mdiff_within_at-snd
-
-pub cont_mdiff-snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₇}
-    ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-    {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞}
-    → ContMDiff (ModelWithCorners.prod I J) J n λ (a : M × N). a.1
-cont_mdiff-snd = ContMDiff.fold λ x. cont_mdiff_at-snd
-
-pub mod ContMDiffAt where
-  pub snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
-      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
-      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
-      {x : N} (hf : ContMDiffAt J (ModelWithCorners.prod I I') n f x)
-      → ContMDiffAt J I' n (λ x. (f x).1) x
-  snd {x} hf = comp x cont_mdiff_at-snd hf
-
-pub mod ContMDiff where
-  pub snd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
-      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
-      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : N → M × M'}
-      (hf : ContMDiff J (ModelWithCorners.prod I I') n f)
-      → ContMDiff J I' n λ (x : N). (f x).1
-  snd hf = comp cont_mdiff-snd hf
-
-pub mod ContMDiffWithinAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
-    pub prod_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
-        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
-        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-        {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {x : M} {n : WithTop ℕ∞} (f : M → M' × N')
-        → ContMDiffWithinAt I (ModelWithCorners.prod I' J') n f s x
-          ↔ ContMDiffWithinAt I I' n ((λ a. a.0) ∘ f) s x
-            × ContMDiffWithinAt I J' n ((λ a. a.1) ∘ f) s x
-    prod_iff f = (λ h. (fst h, snd h), λ h. prod_mk h.0 h.1)
-
-    pub prod-module_iff {ℓ₅ ℓ₆} :
-        {F₁ : Type ℓ₅} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
-        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-        {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M} {n : WithTop ℕ∞} (f : M → F₁ × F₂)
-        → ContMDiffWithinAt I (𝓘 𝕜 (F₁ × F₂)) ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f s x
-          ↔ ContMDiffWithinAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s x
-            × ContMDiffWithinAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s x
-    prod-module_iff {F₁} {F₂} {I} {s} {x} {n} f =
-        subst
-          (λ m.
-            ContMDiffWithinAt I m ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f s x
-            ↔ ContMDiffWithinAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s x
-              × ContMDiffWithinAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s x)
-          (sym model_with_corners_self-prod)
-          (subst
-            (λ c.
-              ContMDiffWithinAt I (ModelWithCorners.prod (𝓘 𝕜 F₁) (𝓘 𝕜 F₂)) ⦃chaH'M' = c⦄ n f s x
-              ↔ ContMDiffWithinAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s x
-                × ContMDiffWithinAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s x)
-            charted_space_self-prod (prod_iff f))
-
-pub mod ContMDiffAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
-    pub prod_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
-        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
-        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-        {J' : ModelWithCorners 𝕜 F' G'} {x : M} {n : WithTop ℕ∞} (f : M → M' × N')
-        → ContMDiffAt I (ModelWithCorners.prod I' J') n f x
-          ↔ ContMDiffAt I I' n ((λ a. a.0) ∘ f) x × ContMDiffAt I J' n ((λ a. a.1) ∘ f) x
-    prod_iff f = Iff.trans (Iff.symm ContMDiffWithinAt.univ) (
-        Iff.trans (ContMDiffWithinAt.prod_iff f)
-          (Iff.and ContMDiffWithinAt.univ ContMDiffWithinAt.univ))
-
-    pub prod-module_iff {ℓ₅ ℓ₆} :
-        {F₁ : Type ℓ₅} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
-        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-        {I : ModelWithCorners 𝕜 E H} {x : M} {n : WithTop ℕ∞} (f : M → F₁ × F₂)
-        → ContMDiffAt I (𝓘 𝕜 (F₁ × F₂)) ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f x
-          ↔ ContMDiffAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) x
-            × ContMDiffAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) x
-    prod-module_iff {F₁} {F₂} {I} {x} {n} f =
-        subst
-          (λ m.
-            ContMDiffAt I m ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f x
-            ↔ ContMDiffAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) x
-              × ContMDiffAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) x)
-          (sym model_with_corners_self-prod)
-          (subst
-            (λ c.
-              ContMDiffAt I (ModelWithCorners.prod (𝓘 𝕜 F₁) (𝓘 𝕜 F₂)) ⦃chaH'M' = c⦄ n f x
-              ↔ ContMDiffAt I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) x
-                × ContMDiffAt I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) x)
-            charted_space_self-prod (prod_iff f))
-
-pub mod ContMDiffOn where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
-    pub prod_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
-        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
-        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-        {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {n : WithTop ℕ∞} (f : M → M' × N')
-        → ContMDiffOn I (ModelWithCorners.prod I' J') n f s
-          ↔ ContMDiffOn I I' n ((λ a. a.0) ∘ f) s × ContMDiffOn I J' n ((λ a. a.1) ∘ f) s
-    prod_iff f =
-        (λ h. (fold λ x hx. ((ContMDiffWithinAt.prod_iff f).0 (ContMDiffOn.unfold h x hx)).0,
-            fold λ x hx. ((ContMDiffWithinAt.prod_iff f).0 (ContMDiffOn.unfold h x hx)).1),
-          λ h. fold λ x hx.
-            (ContMDiffWithinAt.prod_iff f).1
-              (ContMDiffOn.unfold h.0 x hx, ContMDiffOn.unfold h.1 x hx))
-
-    pub prod-module_iff {ℓ₅ ℓ₆} :
-        {F₁ : Type ℓ₅} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
-        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-        {I : ModelWithCorners 𝕜 E H} {s : Set M} {n : WithTop ℕ∞} (f : M → F₁ × F₂)
-        → ContMDiffOn I (𝓘 𝕜 (F₁ × F₂)) ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f s
-          ↔ ContMDiffOn I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s
-            × ContMDiffOn I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s
-    prod-module_iff {F₁} {F₂} {I} {s} {n} f =
-        let P =
-          ContMDiffOn I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) s
-          × ContMDiffOn I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f) s in
-        subst (λ m. ContMDiffOn I m ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f s ↔ P)
-          (sym model_with_corners_self-prod)
-          (subst
-            (λ c. ContMDiffOn I (ModelWithCorners.prod (𝓘 𝕜 F₁) (𝓘 𝕜 F₂)) ⦃chaH'M' = c⦄ n f s ↔ P)
-            charted_space_self-prod (prod_iff f))
-
-pub mod ContMDiff where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
-    pub prod_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F' : Type ℓ₈} ⦃cF' : Coded F'⦄
-        ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄
-        ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₀} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-        ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-        {J' : ModelWithCorners 𝕜 F' G'} {n : WithTop ℕ∞} (f : M → M' × N')
-        → ContMDiff I (ModelWithCorners.prod I' J') n f
-          ↔ ContMDiff I I' n ((λ a. a.0) ∘ f) × ContMDiff I J' n ((λ a. a.1) ∘ f)
-    prod_iff f = (λ h. (fst h, snd h), λ h. prod_mk h.0 h.1)
-
-    pub prod-module_iff {ℓ₅ ℓ₆} :
-        {F₁ : Type ℓ₅} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
-        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} (f : M → F₁ × F₂)
-        → ContMDiff I (𝓘 𝕜 (F₁ × F₂)) ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f
-          ↔ ContMDiff I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) × ContMDiff I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f)
-    prod-module_iff {F₁} {F₂} {I} {n} f =
-        subst
-          (λ m.
-            ContMDiff I m ⦃chaH'M' = charted_space_self (F₁ × F₂)⦄ n f
-            ↔ ContMDiff I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) × ContMDiff I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f))
-          (sym model_with_corners_self-prod)
-          (subst
-            (λ c.
-              ContMDiff I (ModelWithCorners.prod (𝓘 𝕜 F₁) (𝓘 𝕜 F₂)) ⦃chaH'M' = c⦄ n f
-              ↔ ContMDiff I (𝓘 𝕜 F₁) n ((λ a. a.0) ∘ f) × ContMDiff I (𝓘 𝕜 F₂) n ((λ a. a.1) ∘ f))
-            charted_space_self-prod (prod_iff f))
-
-    pub prod_assoc {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
-        ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
-        ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-        {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞}
-        → ContMDiff
-            (ModelWithCorners.prod (ModelWithCorners.prod I I') J)
-            (ModelWithCorners.prod I (ModelWithCorners.prod I' J))
-            {M' = M × (M' × N)}
-            n
-            λ (x : (M × M') × N). (x.0.0, (x.0.1, x.1))
-    prod_assoc = prod_mk (fst cont_mdiff-fst) (prod_mk (snd cont_mdiff-fst) cont_mdiff-snd)
-
-pub mod ContMDiffWithinAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
-      ⦃chaGN : ChartedSpace G N⦄ {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄
-      ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄
-      {N' : Type ℓ₁₃} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
-      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
-      {J' : ModelWithCorners 𝕜 F' G'} {s : Set M} {n : WithTop ℕ∞} {h : M' × N' → N} {f : M → M'}
-      {g : M → N'} {x : M} where
-    -- `ContMDiffWithinAt.comp` for a function of two arguments.
-    pub comp₂ :
-        {t : Set (M' × N')}
-        (ha : ContMDiffWithinAt (ModelWithCorners.prod I' J') J n h t (f x, g x))
-        (fa : ContMDiffWithinAt I I' n f s x) (ga : ContMDiffWithinAt I J' n g s x)
-        (st : MapsTo (λ x. (f x, g x)) s t)
-        → ContMDiffWithinAt I J n (λ x. h (f x, g x)) s x
-    comp₂ ha fa ga st = comp x ha (prod_mk fa ga) st
-
-    -- `comp₂`, with a separate argument for point equality.
-    pub comp₂_of_eq :
-        {y : M' × N'} {t : Set (M' × N')}
-        (ha : ContMDiffWithinAt (ModelWithCorners.prod I' J') J n h t y)
-        (fa : ContMDiffWithinAt I I' n f s x) (ga : ContMDiffWithinAt I J' n g s x)
-        (e : (f x, g x) ≡ y) (st : MapsTo (λ x. (f x, g x)) s t)
-        → ContMDiffWithinAt I J n (λ x. h (f x, g x)) s x
-    comp₂_of_eq {t} ha fa ga e st =
-        Up.Constructions.ContMDiffWithinAt.comp₂
-          (subst (λ u. ContMDiffWithinAt _ J n h t u) (sym e) ha) fa ga st
-
-pub mod ContMDiffAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
-      ⦃chaGN : ChartedSpace G N⦄ {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄
-      ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄
-      {N' : Type ℓ₁₃} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
-      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
-      {J' : ModelWithCorners 𝕜 F' G'} {n : WithTop ℕ∞} {h : M' × N' → N} {f : M → M'} {g : M → N'}
-      {x : M} where
-    -- `ContMDiffAt.comp` for a function of two arguments.
-    pub comp₂ :
-        (ha : ContMDiffAt (ModelWithCorners.prod I' J') J n h (f x, g x))
-        (fa : ContMDiffAt I I' n f x) (ga : ContMDiffAt I J' n g x)
-        → ContMDiffAt I J n (λ x. h (f x, g x)) x
-    comp₂ ha fa ga = comp x ha (prod_mk fa ga)
-
-    -- `comp₂`, with a separate argument for point equality.
-    pub comp₂_of_eq :
-        {y : M' × N'} (ha : ContMDiffAt (ModelWithCorners.prod I' J') J n h y)
-        (fa : ContMDiffAt I I' n f x) (ga : ContMDiffAt I J' n g x) (e : (f x, g x) ≡ y)
-        → ContMDiffAt I J n (λ x. h (f x, g x)) x
-    comp₂_of_eq ha fa ga e =
-        Up.Constructions.ContMDiffAt.comp₂ (subst (λ u. ContMDiffAt _ J n h u) (sym e) ha) fa ga
-
-pub mod ContMDiffWithinAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
-      ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : M → M' → N} {x : M} {y : M'}
-      {s : Set (M × M')}
-      (fa : ContMDiffWithinAt (ModelWithCorners.prod I I') J n (Function.uncurry f) s (x, y)) where
-    -- Curried C^n functions are C^n in the first coordinate.
-    pub curry_left : ContMDiffWithinAt I J n (λ x. f x y) (set_of λ x. （ x ， y ） ∈ᵖ s) x
-    unfolding Function.uncurry Set ◌∈ᵖ◌
-    curry_left = comp₂ fa id const (MapsTo.fold {t = s} λ _ h. h)
-
-    pub along_fst : ContMDiffWithinAt I J n (λ x. f x y) (set_of λ x. （ x ， y ） ∈ᵖ s) x
-    along_fst = search (
-        Up.Constructions.ContMDiffWithinAt.curry_left ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cH = cH⦄ ⦃cM = cM⦄
-          ⦃cE' = cE'⦄ ⦃cH' = cH'⦄ ⦃cM' = cM'⦄ ⦃cF = cF⦄ ⦃cG = cG⦄ ⦃cN = cN⦄)
-
-    -- Curried C^n functions are C^n in the second coordinate.
-    pub curry_right : ContMDiffWithinAt I' J n (f x) (set_of λ y. （ x ， y ） ∈ᵖ s) y
-    unfolding Function.uncurry Set ◌∈ᵖ◌
-    curry_right = comp₂ fa const id (MapsTo.fold {t = s} λ _ h. h)
-
-    pub along_snd : ContMDiffWithinAt I' J n (f x) (set_of λ y. （ x ， y ） ∈ᵖ s) y
-    along_snd = curry_right
-
-pub mod ContMDiffAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
-      ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : M → M' → N} {x : M} {y : M'}
-      (fa : ContMDiffAt (ModelWithCorners.prod I I') J n (Function.uncurry f) (x, y)) where
-    -- Curried C^n functions are C^n in the first coordinate.
-    pub curry_left : ContMDiffAt I J n (λ x. f x y) x
-    unfolding Function.uncurry
-    curry_left = comp₂ fa id const
-
-    pub along_fst : ContMDiffAt I J n (λ x. f x y) x
-    along_fst = search (
-        Up.Constructions.ContMDiffAt.curry_left ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cH = cH⦄ ⦃cM = cM⦄ ⦃cE' = cE'⦄
-          ⦃cH' = cH'⦄ ⦃cM' = cM'⦄ ⦃cF = cF⦄ ⦃cG = cG⦄ ⦃cN = cN⦄)
-
-    -- Curried C^n functions are C^n in the second coordinate.
-    pub curry_right : ContMDiffAt I' J n (f x) y
-    unfolding Function.uncurry
-    curry_right = comp₂ fa const id
-
-    pub along_snd : ContMDiffAt I' J n (f x) y
-    along_snd = search (
-        Up.Constructions.ContMDiffAt.curry_right ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cH = cH⦄ ⦃cM = cM⦄ ⦃cE' = cE'⦄
-          ⦃cH' = cH'⦄ ⦃cM' = cM'⦄ ⦃cF = cF⦄ ⦃cG = cG⦄ ⦃cN = cN⦄)
-
-pub mod ContMDiffOn where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
-      ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : M → M' → N} where
-    -- Curried C^n functions are C^n in the first coordinate.
-    pub curry_left :
-        {s : Set (M × M')}
-        (fa : ContMDiffOn (ModelWithCorners.prod I I') J n (Function.uncurry f) s) {y : M'}
-        → ContMDiffOn I J n (λ (x : M). f x y) (set_of λ x. （ x ， y ） ∈ᵖ s)
-    unfolding Set ◌∈ᵖ◌
-    curry_left fa {y} = fold λ x m. ContMDiffWithinAt.along_fst (ContMDiffOn.unfold fa (x, y) m)
-
-    pub along_fst :
-        {s : Set (M × M')}
-        (fa : ContMDiffOn (ModelWithCorners.prod I I') J n (Function.uncurry f) s) {y : M'}
-        → ContMDiffOn I J n (λ (x : M). f x y) (set_of λ x. （ x ， y ） ∈ᵖ s)
-    along_fst fa = curry_left fa
-
-    -- Curried C^n functions are C^n in the second coordinate.
-    pub curry_right :
-        {x : M} {s : Set (M × M')}
-        (fa : ContMDiffOn (ModelWithCorners.prod I I') J n (Function.uncurry f) s)
-        → ContMDiffOn I' J n (f x) (set_of λ y. （ x ， y ） ∈ᵖ s)
-    unfolding Set ◌∈ᵖ◌
-    curry_right {x} fa = fold λ y m. ContMDiffWithinAt.along_snd (ContMDiffOn.unfold fa (x, y) m)
-
-    pub along_snd :
-        {x : M} {s : Set (M × M')}
-        (fa : ContMDiffOn (ModelWithCorners.prod I I') J n (Function.uncurry f) s)
-        → ContMDiffOn I' J n (f x) (set_of λ y. （ x ， y ） ∈ᵖ s)
-    along_snd fa = curry_right fa
-
-pub mod ContMDiff where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
-      ⦃chaGN : ChartedSpace G N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {J : ModelWithCorners 𝕜 F G} {n : WithTop ℕ∞} {f : M → M' → N} where
-    -- Curried C^n functions are C^n in the first coordinate.
-    pub curry_left : (fa : ContMDiff (ModelWithCorners.prod I I') J n (Function.uncurry f)) {y : M'}
-        → ContMDiff I J n λ (x : M). f x y
-    curry_left fa {y} = fold λ x. ContMDiffAt.along_fst (ContMDiff.unfold fa (x, y))
-
-    pub along_fst : (fa : ContMDiff (ModelWithCorners.prod I I') J n (Function.uncurry f)) {y : M'}
-        → ContMDiff I J n λ (x : M). f x y
-    along_fst fa = grind (nat_arith, curry_left)
-
-    -- Curried C^n functions are C^n in the second coordinate.
-    pub curry_right : {x : M} (fa : ContMDiff (ModelWithCorners.prod I I') J n (Function.uncurry f))
-        → ContMDiff I' J n (f x)
-    curry_right {x} fa = fold λ y. ContMDiffAt.along_snd (ContMDiff.unfold fa (x, y))
-
-    pub along_snd : {x : M} (fa : ContMDiff (ModelWithCorners.prod I I') J n (Function.uncurry f))
-        → ContMDiff I' J n (f x)
-    along_snd fa = curry_right fa
-
-pub mod ContMDiffWithinAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
-      ⦃chaGN : ChartedSpace G N⦄ where
-    -- The product map of two C^n functions within a set at a point is C^n
-    -- within the product set at the product point.
-    pub prod_map' {ℓ₁₁ ℓ₁₂ ℓ₁₃} :
-        {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
-        {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃}
-        ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
-        {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {s : Set M} {n : WithTop ℕ∞} {g : N → N'}
-        {r : Set N} {p : M × N} (hf : ContMDiffWithinAt I I' n f s p.0)
-        (hg : ContMDiffWithinAt J J' n g r p.1)
-        → ContMDiffWithinAt
-            (ModelWithCorners.prod I J)
-            (ModelWithCorners.prod I' J')
-            n
-            (Prod.map f g)
-            (s ×ˢ r)
-            p
-    prod_map' {p} hf hg =
-        prod_mk (comp p hf cont_mdiff_within_at-fst MapsTo.fst-prod)
-          (comp p hg cont_mdiff_within_at-snd MapsTo.snd-prod)
-
-    pub prod_map {ℓ₁₁ ℓ₁₂ ℓ₁₃} :
-        {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
-        {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃}
-        ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
-        {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {s : Set M} {x : M} {n : WithTop ℕ∞}
-        {g : N → N'} {r : Set N} {y : N} (hf : ContMDiffWithinAt I I' n f s x)
-        (hg : ContMDiffWithinAt J J' n g r y)
-        → ContMDiffWithinAt
-            (ModelWithCorners.prod I J)
-            (ModelWithCorners.prod I' J')
-            n
-            (Prod.map f g)
-            (s ×ˢ r)
-            (x, y)
-    prod_map hf hg = prod_map' hf hg
-
-pub mod ContMDiffAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {F : Type ℓ₈} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
-      ⦃chaGN : ChartedSpace G N⦄ where
-    pub prod_map {ℓ₁₁ ℓ₁₂ ℓ₁₃} :
-        {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
-        {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃}
-        ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
-        {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {x : M} {n : WithTop ℕ∞} {g : N → N'} {y : N}
-        (hf : ContMDiffAt I I' n f x) (hg : ContMDiffAt J J' n g y)
-        → ContMDiffAt
-            (ModelWithCorners.prod I J)
-            (ModelWithCorners.prod I' J')
-            n
-            (Prod.map f g)
-            (x, y)
-    prod_map {I} {I'} {J} {J'} {f} {x} {n} {g} {y} hf hg = ContMDiffWithinAt.univ.0 (
-        subst
-          (λ u.
-            ContMDiffWithinAt (ModelWithCorners.prod I J) (ModelWithCorners.prod I' J') n
-              (Prod.map f g) u (x, y))
-          Set.univ-prod-univ
-          (ContMDiffWithinAt.prod_map (ContMDiffWithinAt.univ.1 hf) (ContMDiffWithinAt.univ.1 hg)))
-
-    pub prod_map' {ℓ₁₁ ℓ₁₂ ℓ₁₃} :
-        {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄
-        {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃}
-        ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄ ⦃chaG'N' : ChartedSpace G' N'⦄
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G}
-        {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {n : WithTop ℕ∞} {g : N → N'} {p : M × N}
-        (hf : ContMDiffAt I I' n f p.0) (hg : ContMDiffAt J J' n g p.1)
-        → ContMDiffAt (ModelWithCorners.prod I J) (ModelWithCorners.prod I' J') n (Prod.map f g) p
-    prod_map' hf hg = prod_map hf hg
-
-pub mod ContMDiffOn where
-  pub prod_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
-      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
-      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄
-      ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄
-      ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-      ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {J : ModelWithCorners 𝕜 F G} {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {s : Set M}
-      {n : WithTop ℕ∞} {g : N → N'} {r : Set N} (hf : ContMDiffOn I I' n f s)
-      (hg : ContMDiffOn J J' n g r)
-      → ContMDiffOn
-          (ModelWithCorners.prod I J)
-          (ModelWithCorners.prod I' J')
-          n
-          (Prod.map f g)
-          (s ×ˢ r)
-  unfolding MapsToᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  prod_map hf hg = prod_mk (comp hf fst MapsTo.fst-prod) (comp hg snd MapsTo.snd-prod)
-
-pub mod ContMDiff where
-  pub prod_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      {F : Type ℓ₈} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type ℓ₉}
-      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ {N : Type ℓ₁₀} ⦃cN : Coded N⦄
-      ⦃tN : TopologicalSpace N⦄ ⦃chaGN : ChartedSpace G N⦄ {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄
-      ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ {G' : Type ℓ₁₂} ⦃cG' : Coded G'⦄
-      ⦃tG' : TopologicalSpace G'⦄ {N' : Type ℓ₁₃} ⦃cN' : Coded N'⦄ ⦃tN' : TopologicalSpace N'⦄
-      ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {J : ModelWithCorners 𝕜 F G} {J' : ModelWithCorners 𝕜 F' G'} {f : M → M'} {n : WithTop ℕ∞}
-      {g : N → N'} (hf : ContMDiff I I' n f) (hg : ContMDiff J J' n g)
-      → ContMDiff (ModelWithCorners.prod I J) (ModelWithCorners.prod I' J') n (Prod.map f g)
-  prod_map hf hg =
-      fold λ p. ContMDiffAt.prod_map' (ContMDiff.unfold hf p.0) (ContMDiff.unfold hg p.1)
-
--- ### Regularity of functions with codomain `(i : _) → M i`
-
-pub mod ContMDiffWithinAt where
-  pub apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₃} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₄}
-      ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₅} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-      ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-      ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
-      ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {n : WithTop ℕ∞}
-      {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {i : ι} {s : Set ((i : ι) → Mi i)}
-      {x : (i : ι) → Mi i}
-      → ContMDiffWithinAt (ModelWithCorners.pi Ii) (Ii i) n (λ x. x i) s x
-  unfolding ModelWithCorners.pi ModelWithCorners.symm ModelWithCorners.to_fun'
-      OpenPartialHomeomorph.extend OpenPartialHomeomorph.pi OpenPartialHomeomorph.symm
-      OpenPartialHomeomorph.to_fun' PartialEquiv.pi PartialEquiv.restr PartialEquiv.symm
-      PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm Pi.map Set Set.inter Set.pi
-      ext_chart_at ◌∈ᵖ◌
-  apply {𝕜} {Hi} {Ei} {Ii} {i} {x} = iff'.1 (Continuous.continuous_within_at (Continuous.apply i),
-      ContDiffWithinAt.congr (ContDiffWithinAt.apply 𝕜 Ei i _ _)
-        (λ y hy.
-          PartialEquiv.right_inv (ext_chart_at (Ii i) (x i))
-            (in_and (((hy ⬝₀) ⬝₀) ⬝ i ⬝ Set.mem-univ i) (((hy ⬝₀) ⬝₁) ⬝ i ⬝ Set.mem-univ i)))
-        (ap (ModelWithCorners.to_fun' (Ii i)) (
-          ap ⟦ chart_at (Hi i) (x i) ⟧ʰ (
-            ap ⟦ OpenPartialHomeomorph.symm (chart_at (Hi i) (x i)) ⟧ʰ
-              (ModelWithCorners.left_inv (Ii i) _)
-            ∙ OpenPartialHomeomorph.left_inv (chart_at (Hi i) (x i))
-                (mem_chart_source (Hi i) (x i))))))
-
-pub mod ContMDiffAt where
-  pub apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₃} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₄}
-      ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₅} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-      ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-      ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
-      ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {n : WithTop ℕ∞}
-      {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {i : ι} {x : (i : ι) → Mi i}
-      → ContMDiffAt (ModelWithCorners.pi Ii) (Ii i) n (λ x. x i) x
-  unfolding ContMDiffAtᵖ
-  apply = ContMDiffWithinAt.apply
-
-pub mod ContMDiffOn where
-  pub apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₃} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₄}
-      ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₅} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-      ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-      ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
-      ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {n : WithTop ℕ∞}
-      {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {i : ι} {s : Set ((i : ι) → Mi i)}
-      → ContMDiffOn (ModelWithCorners.pi Ii) (Ii i) n (λ x. x i) s
-  apply = fold λ _ _. ContMDiffWithinAt.apply
-
-pub mod ContMDiff where
-  pub apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₃} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₄}
-      ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₅} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-      ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-      ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
-      ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {n : WithTop ℕ∞}
-      {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {i : ι}
-      → ContMDiff (ModelWithCorners.pi Ii) (Ii i) n λ (x : (i : ι) → Mi i). x i
-  apply = fold λ _. ContMDiffAt.apply
-
-pub mod ContMDiffWithinAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ where
-    pub pi_iff {ℓ₆ ℓ₇ ℓ₈} :
-        {Mi : ι → Type ℓ₆} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₇}
-        ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₈} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-        ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
-        ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {I : ModelWithCorners 𝕜 E H} {s : Set M}
-        {x : M} {n : WithTop ℕ∞} {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)}
-        {f : M → (i : ι) → Mi i}
-        → ContMDiffWithinAt I (ModelWithCorners.pi Ii) n f s x
-          ↔ ((i : ι) → ContMDiffWithinAt I (Ii i) n (λ x. f x i) s x)
-    unfolding ModelWithCorners.pi OpenPartialHomeomorph.extend OpenPartialHomeomorph.pi
-        PartialEquiv.pi PartialEquiv.trans PartialEquiv.trans' Pi.map ext_chart_at
-    pi_iff {x} {Ii} = (λ h i. ContMDiffAt.comp-ContMDiffWithinAt x (ContMDiffAt.apply {Ii = Ii}) h,
-        λ h. iff.1 (ContinuousWithinAt.pi.1 λ i. (simp iff at (h i)).0,
-          ContDiffWithinAt.pi.1 λ i. (simp iff at (h i)).1))
-
-    pub pi-module_iff {ℓ₆} :
-        {Ei : ι → Type ℓ₆} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-        {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M} {n : WithTop ℕ∞} {φ : M → (i : ι) → Ei i}
-        → ContMDiffWithinAt I
-            (𝓘 𝕜 ((i : ι) → Ei i))
-            ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄
-            n φ s x
-          ↔ ((i : ι) → ContMDiffWithinAt I (𝓘 𝕜 (Ei i)) n (λ x. φ x i) s x)
-    unfolding DFunLike.coe Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.of_target_univ
-        ModelWithCorners.symm ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
-        OpenPartialHomeomorph.refl OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun'
-        PartialEquiv.IsImage.restr PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm
-        PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm ext_chart_at
-        model_with_corners_self
-    pi-module_iff {Ei} =
-        let A = iff ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄ in
-        let B = λ (i : ι). iff in
-        (λ h i. (B i).1 (ContinuousWithinAt.pi.0 (A.0 h).0 i, ContDiffWithinAt.pi.0 (A.0 h).1 i),
-          λ h. A.1 (ContinuousWithinAt.pi.1 λ i. ((B i).0 (h i)).0,
-            ContDiffWithinAt.pi.1 λ i. ((B i).0 (h i)).1))
-
-pub mod ContMDiffOn where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ where
-    pub pi_iff {ℓ₆ ℓ₇ ℓ₈} :
-        {Mi : ι → Type ℓ₆} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₇}
-        ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₈} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-        ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
-        ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {I : ModelWithCorners 𝕜 E H} {s : Set M}
-        {n : WithTop ℕ∞} {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {f : M → (i : ι) → Mi i}
-        → ContMDiffOn I (ModelWithCorners.pi Ii) n f s
-          ↔ ((i : ι) → ContMDiffOn I (Ii i) n (λ x. f x i) s)
-    pi_iff = (λ h i. fold λ x hx. ContMDiffWithinAt.pi_iff.0 (ContMDiffOn.unfold h x hx) i,
-        λ h. fold λ x hx. ContMDiffWithinAt.pi_iff.1 λ i. ContMDiffOn.unfold (h i) x hx)
-
-    pub pi-module_iff {ℓ₆} :
-        {Ei : ι → Type ℓ₆} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-        {I : ModelWithCorners 𝕜 E H} {s : Set M} {n : WithTop ℕ∞} {φ : M → (i : ι) → Ei i}
-        → ContMDiffOn I (𝓘 𝕜 ((i : ι) → Ei i)) ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄ n φ s
-          ↔ ((i : ι) → ContMDiffOn I (𝓘 𝕜 (Ei i)) n (λ x. φ x i) s)
-    pi-module_iff =
-        (λ h i.
-            fold
-              λ x hx. ContMDiffWithinAt.pi-module_iff.0 (ContMDiffOn.unfold ⦃chaH'M' = _⦄ h x hx) i,
-          λ h.
-            fold ⦃chaH'M' = _⦄
-              λ x hx. ContMDiffWithinAt.pi-module_iff.1 λ i. ContMDiffOn.unfold (h i) x hx)
-
-pub mod ContMDiffAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ where
-    pub pi_iff {ℓ₆ ℓ₇ ℓ₈} :
-        {Mi : ι → Type ℓ₆} ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₇}
-        ⦃cHi : (a : ι) → Coded (Hi a)⦄ {Ei : ι → Type ℓ₈} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-        ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
-        ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {I : ModelWithCorners 𝕜 E H} {x : M}
-        {n : WithTop ℕ∞} {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {f : M → (i : ι) → Mi i}
-        → ContMDiffAt I (ModelWithCorners.pi Ii) n f x
-          ↔ ((i : ι) → ContMDiffAt I (Ii i) n (λ x. f x i) x)
-    unfolding ContMDiffAtᵖ
-    pi_iff = simp (ContMDiffWithinAt.pi_iff, logic) tt
-
-    pub pi-module_iff {ℓ₆} :
-        {Ei : ι → Type ℓ₆} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-        {I : ModelWithCorners 𝕜 E H} {x : M} {n : WithTop ℕ∞} {φ : M → (i : ι) → Ei i}
-        → ContMDiffAt I (𝓘 𝕜 ((i : ι) → Ei i)) ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄ n φ x
-          ↔ ((i : ι) → ContMDiffAt I (𝓘 𝕜 (Ei i)) n (λ x. φ x i) x)
-    unfolding ContMDiffAtᵖ
-    pi-module_iff = simp (ContMDiffWithinAt.pi-module_iff, logic) tt
-
-pub mod ContMDiff where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
-    pub pi_iff {ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {Mi : ι → Type ℓ₆}
-        ⦃cMi : (a : ι) → Coded (Mi a)⦄ {Hi : ι → Type ℓ₇} ⦃cHi : (a : ι) → Coded (Hi a)⦄
-        {Ei : ι → Type ℓ₈} ⦃cEi : (a : ι) → Coded (Ei a)⦄
-        ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄ ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄
-        ⦃tHi : (i : ι) → TopologicalSpace (Hi i)⦄ ⦃tMi : (i : ι) → TopologicalSpace (Mi i)⦄
-        ⦃chaHiMi : (i : ι) → ChartedSpace (Hi i) (Mi i)⦄ {I : ModelWithCorners 𝕜 E H}
-        {n : WithTop ℕ∞} {Ii : (i : ι) → ModelWithCorners 𝕜 (Ei i) (Hi i)} {f : M → (i : ι) → Mi i}
-        → ContMDiff I (ModelWithCorners.pi Ii) n f
-          ↔ ((i : ι) → ContMDiff I (Ii i) n λ (x : M). f x i)
-    pi_iff = (λ h i. fold λ x. ContMDiffAt.pi_iff.0 (ContMDiff.unfold h x) i,
-        λ h. fold λ x. ContMDiffAt.pi_iff.1 λ i. ContMDiff.unfold (h i) x)
-
-    pub pi-module_iff {ℓ₅ ℓ₆} :
-        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {Ei : ι → Type ℓ₆}
-        ⦃cEi : (a : ι) → Coded (Ei a)⦄ ⦃gEi : (i : ι) → NormedAddCommGroup (Ei i)⦄
-        ⦃n𝕜Ei : (i : ι) → NormedSpace 𝕜 (Ei i)⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
-        {φ : M → (i : ι) → Ei i}
-        → ContMDiff I (𝓘 𝕜 ((i : ι) → Ei i)) ⦃chaH'M' = charted_space_self ((i : ι) → Ei i)⦄ n φ
-          ↔ ((i : ι) → ContMDiff I (𝓘 𝕜 (Ei i)) n λ (x : M). φ x i)
-    pi-module_iff =
-        (λ h i. fold λ x. ContMDiffAt.pi-module_iff.0 (ContMDiff.unfold ⦃chaH'M' = _⦄ h x) i,
-          λ h. fold ⦃chaH'M' = _⦄ λ x. ContMDiffAt.pi-module_iff.1 λ i. ContMDiff.unfold (h i) x)
-
-    pub inl {ℓ₅} :
-        {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
-        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
-        → ContMDiff I I n (Sum.inl-at {α = M} {β = M'})
-    unfolding ContMDiffᵖ EventuallyEqᵖ Eventuallyᵖ ModelWithCorners.symm ModelWithCorners.to_fun'
-        OpenPartialHomeomorph.extend OpenPartialHomeomorph.lift_open_embedding
-        OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
-        PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-        PartialHomeomorph.symm Set Set.inter ext_chart_at ◌∈ᵖ◌
-    inl {M'} ⦃chaHM'⦄ {I} = in_all λ x.
-        let instance ix = Nonempty.of_ChartedSpace {H = H} x in
-        let c = chart_at H x in
-        let j =
-          Injective.extend_apply (Sum.inl-Injective {β = M'}) ⟦ c ⟧ʰ λ _. Classical.arbitrary H in
-        let e = ChartedSpace.sum-chart_at-inl ⦃chaHM' = chaHM'⦄ x in
-        let g = λ (y : E).
-          Function.comp (ext_chart_at I (Sum.inl-at {β = M'} x)).to_fun
-            (Function.comp Sum.inl-at (PartialEquiv.symm (ext_chart_at I x)).to_fun) y in
-        let nbhd =
-          (ModelWithCorners.symm I).to_fun ⁻¹' c.target ∩ Set.range (ModelWithCorners.to_fun' I) in
-        let m : nbhd ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x) =
-          rw (← ModelWithCorners.image-eq) (
-            OpenPartialHomeomorph.extend-image-target-mem-nhds {𝕜 = 𝕜} c {I = I}
-              (mem_chart_source H x)) in
-        ContMDiffAt.iff.1 (Continuous.continuous_at Continuous.inl,
-          ContDiffWithinAt.congr_of_EventuallyEq ContDiffWithinAt.id
-            (Filter.mp_mem
-              {f = 𝓝⟨◌⟩ (Set.range (ModelWithCorners.to_fun' I))
-                ((ext_chart_at ⦃gE = gE⦄ I x).to_fun x)}
-              m
-              (Filter.univ-mem'
-                {f = 𝓝⟨◌⟩ (Set.range (ModelWithCorners.to_fun' I))
-                  ((ext_chart_at ⦃gE = gE⦄ I x).to_fun x)}
-                λ y. in_all λ hy. in_eq (
-                  simp (e, j, OpenPartialHomeomorph.right_inv c (hy ⬝₀))
-                    (ModelWithCorners.right_inv I (hy ⬝₁)))))
-            (simp (e, ModelWithCorners.left_inv I (⟦ c ⟧ʰ x),
-              OpenPartialHomeomorph.left_inv c (mem_chart_source H x), j x)))
-
-    pub inr {ℓ₅} :
-        {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
-        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
-        → ContMDiff I I n (Sum.inr-at {α = M} {β = M'})
-    unfolding EventuallyEqᵖ Eventuallyᵖ ModelWithCorners.symm ModelWithCorners.to_fun'
-        OpenPartialHomeomorph.extend OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun'
-        PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans
-        PartialEquiv.trans' PartialHomeomorph.symm Set Set.inter ext_chart_at ◌∈ᵖ◌
-    inr {I} = fold λ x.
-        let m : (ModelWithCorners.symm I).to_fun ⁻¹' (chart_at H x).target
-              ∩ Set.range (ModelWithCorners.to_fun' I)
-            ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x) =
-          rw (← ModelWithCorners.image-eq I) (
-            OpenPartialHomeomorph.extend-image-target-mem-nhds (chart_at H x) {I = I}
-              (mem_chart_source H x)) in
-        ContMDiffAt.iff.1 (Continuous.continuous_at Continuous.inr,
-          ContDiffWithinAt.congr_of_EventuallyEq ContDiffWithinAt.id
-            (Filter.mp_mem
-              {f = 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x)} m
-              (Filter.univ-mem'
-                {f = 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x)}
-                λ y. in_all λ hy. in_eq (
-                  ap (ModelWithCorners.to_fun' I) (
-                    sum-chart_at-inr_apply ∙ OpenPartialHomeomorph.right_inv (chart_at H x) (hy ⬝₀))
-                  ∙ ModelWithCorners.right_inv I (hy ⬝₁))))
-            (ap (ModelWithCorners.to_fun' I) (
-              sum-chart_at-inr_apply
-              ∙ ap ⟦ chart_at H x ⟧ʰ (
-                  ap ⟦ OpenPartialHomeomorph.symm (chart_at H x) ⟧ʰ (ModelWithCorners.left_inv I _)
-                  ∙ OpenPartialHomeomorph.left_inv (chart_at H x) (mem_chart_source H x)))))
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-    ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
-    ⦃chaHM' : ChartedSpace H M'⦄ {I : ModelWithCorners 𝕜 E H} where
-  pub ext_chart_at-inl_apply : {x y : M}
-      → (ext_chart_at I (Sum.inl-at {β = M'} x)).to_fun (Sum.inl y) ≡ (ext_chart_at I x).to_fun y
-  unfolding ModelWithCorners.to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.to_fun'
-      PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-  ext_chart_at-inl_apply = ap (ModelWithCorners.to_fun' I) sum-chart_at-inl_apply
-
-  pub ext_chart_at-inr_apply : {x y : M'}
-      → (ext_chart_at I (Sum.inr-at {α = M} x)).to_fun (Sum.inr y) ≡ (ext_chart_at I x).to_fun y
-  unfolding ModelWithCorners.to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.to_fun'
-      PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-  ext_chart_at-inr_apply = ap (ModelWithCorners.to_fun' I) sum-chart_at-inr_apply
-
-pub mod ContMDiff where
-  mod _ {ℓ₁} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-        ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅}
-        ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄ {E' : Type ℓ₆}
-        ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₇}
-        ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ where
-      pub sum_elim {ℓ₈} :
-          {N : Type ℓ₈} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaH'N : ChartedSpace H' N⦄
-          {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {f : M → N}
-          {g : M' → N} (hf : ContMDiff I J n f) (hg : ContMDiff I J n g)
-          → ContMDiff I J n (Sum.elim f g)
-      unfolding EventuallyEqᵖ Eventuallyᵖ ModelWithCorners.symm ModelWithCorners.to_fun'
-          OpenPartialHomeomorph.extend OpenPartialHomeomorph.lift_open_embedding
-          OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
-          PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-          PartialHomeomorph.symm Set Sum.elim ext_chart_at ◌∈ᵖ◌
-      sum_elim {I} {n} {J} {f} {g} hf hg = fold λ p.
-          let c = Continuous.sum_elim (continuous hf) (continuous hg) in
-          elim p as (ContMDiffAt I J n (Sum.elim f g)) [
-            | Sum.inl x ↦
-                let y = (ext_chart_at I (Sum.inl-at {β = M'} x)).to_fun (Sum.inl x) in
-                let q : (ext_chart_at I x).to_fun x ≡ y =
-                  ap (ModelWithCorners.to_fun' I) (sym sum-chart_at-inl_apply) in
-                let r = λ (z : H).
-                  ap
-                    (λ e.
-                      (ext_chart_at J (f x)).to_fun
-                        (Sum.elim f g (⟦ OpenPartialHomeomorph.symm e ⟧ʰ z)))
-                    (ChartedSpace.sum-chart_at-inl {H = H} x) in
-                ContMDiffAt.iff.1 (Continuous.continuous_at c,
-                  ContDiffWithinAt.congr_of_EventuallyEq
-                    (rw q at (ContMDiffAt.iff.0 (ContMDiff.unfold hf x)).1)
-                    (Filter.univ-mem' {f = 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ y}
-                      λ a. in_eq (r _))
-                    (r _))
-            | Sum.inr x ↦
-                let y = (ext_chart_at I (Sum.inr-at {α = M} x)).to_fun (Sum.inr x) in
-                let q : (ext_chart_at I x).to_fun x ≡ y =
-                  ap (ModelWithCorners.to_fun' I) (sym sum-chart_at-inr_apply) in
-                let r = λ (z : H).
-                  ap
-                    (λ e.
-                      (ext_chart_at J (g x)).to_fun
-                        (Sum.elim f g (⟦ OpenPartialHomeomorph.symm e ⟧ʰ z)))
-                    (ChartedSpace.sum-chart_at-inr {M = M} x) in
-                ContMDiffAt.iff.1 (Continuous.continuous_at c,
-                  ContDiffWithinAt.congr_of_EventuallyEq
-                    (rw q at (ContMDiffAt.iff.0 (ContMDiff.unfold hg x)).1)
-                    (Filter.univ-mem' {f = 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ y}
-                      λ a. in_eq (r _))
-                    (r _))
-          ]
-
-      pub sum_map {ℓ₈ ℓ₉} :
-          {N : Type ℓ₈} ⦃cN : Coded N⦄ {N' : Type ℓ₉} ⦃cN' : Coded N'⦄ ⦃tN : TopologicalSpace N⦄
-          ⦃tN' : TopologicalSpace N'⦄ ⦃chaH'N : ChartedSpace H' N⦄ ⦃chaH'N' : ChartedSpace H' N'⦄
-          {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {f : M → N}
-          {g : M' → N'} (hf : ContMDiff I J n f) (hg : ContMDiff I J n g)
-          → ContMDiff I J n (Sum.map f g)
-      unfolding Sum.map
-      sum_map hf hg = sum_elim (comp inl hf) (comp inr hg)
-
-    mod _ {ℓ₂ ℓ₃} {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
-      pub of_ContMDiff-inl {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-          {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
-          {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-          {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄
-          {N' : Type ℓ₈} ⦃cN' : Coded N'⦄ ⦃tN : TopologicalSpace N⦄ ⦃tN' : TopologicalSpace N'⦄
-          ⦃chaH'N : ChartedSpace H' N⦄ ⦃chaH'N' : ChartedSpace H' N'⦄ {I : ModelWithCorners 𝕜 E H}
-          {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {f : M → N}
-          (h : ContMDiff I J n (Sum.inl-at {β = N'} ∘ f))
-          → ContMDiff I J n f
-      unfolding Sum.elim
-      of_ContMDiff-inl {f} h = fold λ x. ContMDiff.unfold (comp (sum_elim id (const {c = f x})) h) x
-
-      pub of_ContMDiff-inr {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-          {M' : Type ℓ₄} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
-          {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-          {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄
-          {N' : Type ℓ₈} ⦃cN' : Coded N'⦄ ⦃tN : TopologicalSpace N⦄ ⦃tN' : TopologicalSpace N'⦄
-          ⦃chaH'N : ChartedSpace H' N⦄ ⦃chaH'N' : ChartedSpace H' N'⦄ {I : ModelWithCorners 𝕜 E H}
-          {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {g : M' → N'}
-          (h : ContMDiff I J n (Sum.inr-at {α = N} ∘ g))
-          → ContMDiff I J n g
-      unfolding Sum.elim
-      of_ContMDiff-inr {g} h = fold λ x. ContMDiff.unfold (comp (sum_elim (const {c = g x}) id) h) x
-
-      pub sum-map {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-          {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
-          {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
-          {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-          {H' : Type ℓ₇} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₈} ⦃cN : Coded N⦄
-          {N' : Type ℓ₉} ⦃cN' : Coded N'⦄ ⦃tN : TopologicalSpace N⦄ ⦃tN' : TopologicalSpace N'⦄
-          ⦃chaH'N : ChartedSpace H' N⦄ ⦃chaH'N' : ChartedSpace H' N'⦄ {I : ModelWithCorners 𝕜 E H}
-          {n : WithTop ℕ∞} {J : ModelWithCorners 𝕜 E' H'} {f : M → N} {g : M' → N'}
-          → ContMDiff I J n (Sum.map f g) ↔ ContMDiff I J n f × ContMDiff I J n g
-      unfolding Sum.map
-      sum-map = (λ h. (of_ContMDiff-inl (comp h inl), of_ContMDiff-inr (comp h inr)),
-          λ h. sum_map h.0 h.1)
-
-      pub swap {ℓ₄ ℓ₅} :
-          {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
-          {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄
-          {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
-          → ContMDiff I I n (Sum.swap {α = M} {β = M'})
-      unfolding Sum.swap
-      swap = sum_elim inr inl

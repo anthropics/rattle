@@ -1,16 +1,16 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+
+
+
 
 -- A bare `elim [ … ]` that is not flat, as an argument, in a definition with no pattern.
+-- Copyright 2026 Anthropic PBC
 -- FAULTS: m1t m1 m1p
--- WATCH: f
+-- SPDX-License-Identifier: Apache-2.0
 -- TRUE: ok
-
+-- WATCH: f
 abbrev at : (W → ℕ) → W → ℕ
-at g x = g x
-
 abbrev f : W → ℕ
+at g x = g x
 f = at (elim [ w (mk a b) ↦ a ])
-
 ok : Id ℕ (f (w (mk zero n1))) zero
 ok = refl

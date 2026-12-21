@@ -1,15 +1,123 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- Runs in which the machine makes no trouble of its own. `FairRuns.antt` shows that there are some.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          ≡ some (record it { arguments = call.request.arguments })))
+        runs_out step ≡ true
+        × (outside.sets_back (bare_reply request result) ≡ false)
+        × (row.allows trace (bare_reply request result) ≡ true)
+        → (state : State) (other : StepBy program threads w me thread state)
+        → ¬ (runs_out other ≡ false)
+      (awake : is_asleep w me ≡ false) (step : StepBy program threads w me thread after)
+      (found : get_elem? threads me ≡ some thread) (awake : is_asleep w me ≡ false)
+      (how : Outcome) (events : List Event) → CanReach program outside Goal (halted how events)
+      (it : OrdinaryStep program outside threads w me thread)
+      (step : StepBy program threads w me thread after) : Type 0 where
+      (threads : List Thread) (w : World) (me : ThreadId) (thread : Thread)
+      outside.may_hang request ≡ false
+      {thread : Thread} {after : State} (found : get_elem? threads me ≡ some thread)
+      {thread : Thread} {after : State} → StepBy program threads w me thread after → Bool
+      {thread : Thread} {after : State} → StepBy program threads w me thread after → List Message
+      λ threads _. (v : Value) × (get_elem? threads t ≡ some (at_node (root (next v)) callers))
+      → (result : ℤ) × (fits (signed_word program.declarations.target) result ≡ true)
+      → CanReach program outside Goal (running threads (awaken t w))
+      → CanReach program outside Goal (running threads w)
+      → CanReach program outside Goal (running threads w)
+      → CanReach program outside Goal (running threads w)
+      → CanReach program outside Goal (running threads w)
+      → CanReach program outside Goal it.0
+      → get_elem? threads t ≡ some thread
+      → Goal threads w
+      → has_ended me thread ≡ false
+      → is_asleep w t ≡ true
+      → is_blocked w t ≡ false
+      → missed_writes (schedules threads w me thread found awake step) ≡ own_misses step
+      → ¬ (WaitsByTable program thread)
+      ≡ some call.row)
+    (after : State) × (step : StepBy program threads w me thread after) × IsOrdinary outside step
+    (header list : Bytes) (name : String) (operands : List Value) (row : SystemCall)
+    (it : Footprint) (sent : List (List ℕ)) (trace : List Event)
+    (operands : List Value) × (it : Footprint) × (program.system_calls call.request.name
+    : State → Type 0 where
+    Buffer, Event, Exchange, Footprint, OpenCall, SystemCall, SystemRequest
+    CanReach program outside
+    IsFromTable program call
+    map (λ (it : List ℕ). length it) sent ≡ map (λ (it : Buffer). it.size) buffers
+    Outcome, State, StepBy, awaken, exhausts, halted, has_ended, is_asleep, is_blocked, performs,
+    Program → (outside : Outside) → List Thread → World → ThreadId → Thread → Type 0
+    pub no_setback : own_setback outside step ≡ false
+    pub reads_latest : own_misses step ≡ []
+    pub runs_out_last :
+    running, schedules, spawn_fails, violates
+    × ((header : Bytes) × (list : Bytes) × (call.row.footprint header list operands
+    × FitsBuffers it.sent call.request.sent
+    → FitsBuffers it.sent sent
+    → let request : SystemRequest = record { name = name; arguments = it.arguments; sent = sent } in
+    → program.system_calls name ≡ some row
+    → row.footprint header list operands ≡ some it
+  -- A thread that has ended has no step but running out, so it must not count.
+  -- Its own tree waits for a reply with no request. MIR has no such node, but nothing proves that.
+  -- The machine refuses a frame, a table, a mapping or a thread.
+  abbrev pub own_misses :
+  abbrev pub runs_out :
+  arrived : (threads : List Thread) (w : World)
+  goes_on :
+  has_halted :
+  invents_a_call : (threads : List Thread) (w : World) (t : ThreadId) (thread : Thread)
+  own_misses (performs request _ _ choice _ _ _) = passed_over w request choice
+  own_misses _ = []
+  pub record IsOrdinary {thread : Thread} {after : State} (outside : Outside)
+  pub scheduled_misses :
+  runs_out (exhausts _ _) = true
+  runs_out (performs request _ _ choice _ _ _) = declines request choice
+  runs_out (spawn_fails _ _ _) = true
+  runs_out (violates request _ _ choice _) = declines request choice
+  runs_out _ = false
+  scheduled_misses _ _ (performs _ _ _ _ _ _ _) = refl
+  scheduled_misses _ _ _ = refl
+  times_out : (threads : List Thread) (w : World) (t : ThreadId)
 --
+-- a call that can't hang may answer with no setback, as with the end of a file or a byte written.
+-- A platform need only be able to fail, and then no run that keeps calling it is quiet. So we ask that
 -- Any step may overflow the stack, so every program has a run that ends. An ordinary run ends that
+-- Copyright 2026 Anthropic PBC
+-- Every request opens such a call, by `opens_from_table`.
+-- Runs in which the machine makes no trouble of its own. `FairRuns.antt` shows that there are some.
+-- Some ordinary run from this state halts or gets to the goal. A sleeper stays asleep until it is
+-- Some ordinary run halts, or gets thread t back to this caller.
+-- SPDX-License-Identifier: Apache-2.0
 -- way only if it has to.
+-- woken or times out.
+abbrev pub bare_reply : SystemRequest → (result : ℤ) → Exchange
+abbrev pub declines : (request : Request) → RequestChoice request → Bool
+abbrev pub Ends : Program → Outside → State → Type 0
+abbrev pub FitsBuffers : List Buffer → (sent : List (List ℕ)) → Type 0
+abbrev pub GetsBack : Program → Outside → ThreadId → Caller → List Caller → State → Type 0
+abbrev pub HasQuietAnswers : Program → Outside → Type 0
+abbrev pub IsFromTable : Program → OpenCall → Type 0
+abbrev pub OrdinaryStep :
+abbrev pub WaitsByTable : Program → Thread → Type 0
+bare_reply request result = record { request = request; received = []; result = result }
+declines (plain (map_pages _)) none = true
+declines _ _ = false
+Ends program outside = CanReach program outside λ _ _. ⊥
+FitsBuffers buffers sent =
+from native.List use get_elem?, length
 from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from RattleDenotation.Operations use Request, await_reply, on_world, plain
 from RattleDenotation.Platform use
-    Buffer, Event, Exchange, Footprint, OpenCall, SystemCall, SystemRequest
 from RattleDenotation.Program use Program
 from RattleIntegers.Integer use ℤ
 from RattleLanguage.Bytes use Bytes
@@ -19,8 +127,6 @@ from RattleLanguage.Value use Value, fits
 from RattleMachine.Fairness use missed_writes, passed_over
 from RattleMachine.History use Message
 from RattleMachine.Machine use
-    Outcome, State, StepBy, awaken, exhausts, halted, has_ended, is_asleep, is_blocked, performs,
-    running, schedules, spawn_fails, violates
 from RattleMachine.Thread use Caller, Thread, at_node
 from RattleMachine.World use RequestChoice, World
 from RattleMemory.Memory use ThreadId
@@ -28,122 +134,16 @@ from RattleSep.Conclusion use own_setback
 from RattleTrees.Node use op
 from RattleTrees.Tree use root
 from RattleTriples.Outside use Outside
-from native.List use get_elem?, length
 from std.Bool use Bool, false, true
 from std.List use List, [], map
 from std.Logic use inl
 from std.Option use none, some
 from std.Path use refl, ◌≡◌
-
-abbrev pub declines : (request : Request) → RequestChoice request → Bool
-declines (plain (map_pages _)) none = true
-declines _ _ = false
-
-mod _ {program : Program} {threads : List Thread} {w : World} {me : ThreadId} where
-  -- The machine refuses a frame, a table, a mapping or a thread.
-  abbrev pub runs_out :
-      {thread : Thread} {after : State} → StepBy program threads w me thread after → Bool
-  runs_out (exhausts _ _) = true
-  runs_out (spawn_fails _ _ _) = true
-  runs_out (performs request _ _ choice _ _ _) = declines request choice
-  runs_out (violates request _ _ choice _) = declines request choice
-  runs_out _ = false
-
-  abbrev pub own_misses :
-      {thread : Thread} {after : State} → StepBy program threads w me thread after → List Message
-  own_misses (performs request _ _ choice _ _ _) = passed_over w request choice
-  own_misses _ = []
-
-  pub scheduled_misses :
-      {thread : Thread} {after : State} (found : get_elem? threads me ≡ some thread)
-      (awake : is_asleep w me ≡ false) (step : StepBy program threads w me thread after)
-      → missed_writes (schedules threads w me thread found awake step) ≡ own_misses step
-  scheduled_misses _ _ (performs _ _ _ _ _ _ _) = refl
-  scheduled_misses _ _ _ = refl
-
-  pub record IsOrdinary {thread : Thread} {after : State} (outside : Outside)
-      (step : StepBy program threads w me thread after) : Type 0 where
-    pub no_setback : own_setback outside step ≡ false
-    pub reads_latest : own_misses step ≡ []
-    pub runs_out_last :
-        runs_out step ≡ true
-        → (state : State) (other : StepBy program threads w me thread state)
-        → ¬ (runs_out other ≡ false)
-
-abbrev pub FitsBuffers : List Buffer → (sent : List (List ℕ)) → Type 0
-FitsBuffers buffers sent =
-    map (λ (it : List ℕ). length it) sent ≡ map (λ (it : Buffer). it.size) buffers
-
-abbrev pub bare_reply : SystemRequest → (result : ℤ) → Exchange
-bare_reply request result = record { request = request; received = []; result = result }
-
--- A platform need only be able to fail, and then no run that keeps calling it is quiet. So we ask that
--- a call that can't hang may answer with no setback, as with the end of a file or a byte written.
-abbrev pub HasQuietAnswers : Program → Outside → Type 0
-HasQuietAnswers program outside =
-    (header list : Bytes) (name : String) (operands : List Value) (row : SystemCall)
-    (it : Footprint) (sent : List (List ℕ)) (trace : List Event)
-    → program.system_calls name ≡ some row
-    → row.footprint header list operands ≡ some it
-    → FitsBuffers it.sent sent
-    → let request : SystemRequest = record { name = name; arguments = it.arguments; sent = sent } in
-      outside.may_hang request ≡ false
-      → (result : ℤ) × (fits (signed_word program.declarations.target) result ≡ true)
-        × (row.allows trace (bare_reply request result) ≡ true)
-        × (outside.sets_back (bare_reply request result) ≡ false)
-
--- Every request opens such a call, by `opens_from_table`.
-abbrev pub IsFromTable : Program → OpenCall → Type 0
-IsFromTable program call =
-    (operands : List Value) × (it : Footprint) × (program.system_calls call.request.name
-      ≡ some call.row)
-    × ((header : Bytes) × (list : Bytes) × (call.row.footprint header list operands
-          ≡ some (record it { arguments = call.request.arguments })))
-    × FitsBuffers it.sent call.request.sent
-
-abbrev pub WaitsByTable : Program → Thread → Type 0
-WaitsByTable program (at_node (op (inl (on_world (await_reply call))) _) _) =
-    IsFromTable program call
-WaitsByTable _ _ = Unit {0}
-
-abbrev pub OrdinaryStep :
-    Program → (outside : Outside) → List Thread → World → ThreadId → Thread → Type 0
-OrdinaryStep program outside threads w me thread =
-    (after : State) × (step : StepBy program threads w me thread after) × IsOrdinary outside step
-
--- Some ordinary run from this state halts or gets to the goal. A sleeper stays asleep until it is
--- woken or times out.
-pub data CanReach (program : Program) (outside : Outside) (Goal : List Thread → World → Type 0)
-    : State → Type 0 where
-  has_halted :
-      (how : Outcome) (events : List Event) → CanReach program outside Goal (halted how events)
-  arrived : (threads : List Thread) (w : World)
-      → Goal threads w
-      → CanReach program outside Goal (running threads w)
-  -- Its own tree waits for a reply with no request. MIR has no such node, but nothing proves that.
-  invents_a_call : (threads : List Thread) (w : World) (t : ThreadId) (thread : Thread)
-      → get_elem? threads t ≡ some thread
-      → ¬ (WaitsByTable program thread)
-      → CanReach program outside Goal (running threads w)
-  -- A thread that has ended has no step but running out, so it must not count.
-  goes_on :
-      (threads : List Thread) (w : World) (me : ThreadId) (thread : Thread)
-      (found : get_elem? threads me ≡ some thread) (awake : is_asleep w me ≡ false)
-      (it : OrdinaryStep program outside threads w me thread)
-      → has_ended me thread ≡ false
-      → CanReach program outside Goal it.0
-      → CanReach program outside Goal (running threads w)
-  times_out : (threads : List Thread) (w : World) (t : ThreadId)
-      → is_asleep w t ≡ true
-      → is_blocked w t ≡ false
-      → CanReach program outside Goal (running threads (awaken t w))
-      → CanReach program outside Goal (running threads w)
-
-abbrev pub Ends : Program → Outside → State → Type 0
-Ends program outside = CanReach program outside λ _ _. ⊥
-
--- Some ordinary run halts, or gets thread t back to this caller.
-abbrev pub GetsBack : Program → Outside → ThreadId → Caller → List Caller → State → Type 0
 GetsBack program outside t next callers =
-    CanReach program outside
-      λ threads _. (v : Value) × (get_elem? threads t ≡ some (at_node (root (next v)) callers))
+HasQuietAnswers program outside =
+IsFromTable program call =
+mod _ {program : Program} {threads : List Thread} {w : World} {me : ThreadId} where
+OrdinaryStep program outside threads w me thread =
+pub data CanReach (program : Program) (outside : Outside) (Goal : List Thread → World → Type 0)
+WaitsByTable _ _ = Unit {0}
+WaitsByTable program (at_node (op (inl (on_world (await_reply call))) _) _) =

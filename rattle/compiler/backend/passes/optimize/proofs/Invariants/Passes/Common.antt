@@ -1,21 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Common {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from native.List use drop
-from std.List use ◌++◌
-from std.Path use ◌≡◌
 
-abbrev pub passes-common-extend : (generics : _) → goal.passes-common-extend-given {0} generics
-passes-common-extend generics = record {
-  items = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.items-end → at ≤ now.items-end)
-        now.index
-        λ items-at.
           (now.table.old ++ drop items-at now.more.now)
           ≡ (now.args.table.old ++ drop now.args.start now.more.now);
+        now.index
+        λ items-at.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.items-end → at ≤ now.items-end)
+  items = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub passes-common-extend : (generics : _) → goal.passes-common-extend-given {0} generics
+from native.List use drop
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+mod Common {𝓁} ⦃this_target : ThisTarget⦄ where
+passes-common-extend generics = record {
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.mir_optimizer.crate.given {𝓁} as goal
 }

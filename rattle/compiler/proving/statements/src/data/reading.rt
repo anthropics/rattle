@@ -1,13 +1,588 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        .apply(at_binders(self.own("any")))
+                        .apply(at_binders(self.own("cases"))),
+                        .apply(Term::Local(own)),
+                    "any",
+                    && self.is_between(ty) => logic("by_cases")
+                    (Some(Some(left)), Some(Some(right))) => Some(Term::pair(left, right)),
+                    .apply(member(description, "decode")?);
+                    .apply(self.ends())
+                    .apply(self.own_value())
+                    .apply(self.reader(&ty, &readers)?)
+                    .apply(Term::lambda("_", body));
+                    .draft(),
+                    _ => None,
+                    any,
+                    let any = Library::Contracts.cite(member.item().path(), "any");
+                    let ty = self.field_type(leaf)?;
+                    Library::Contracts,
+                    None => logic("recursively")
+                    None => reader,
+                    own,
+                    reader = reader.apply(reader_of(argument, readers));
+                    self.define_cases("layer-cases", true, stated)?;
+                    self.define_equation("layer-cases", stated)?;
+                    self.over(*it, "layer-cases", readers)
+                    self.reader_binders()?.0,
+                    Some(apply_all(any, locals(0, depth)))
+                    Some(applying) => reader.pass_to(applying.draft()),
+                    Some(list(Vec::new()))
+                    Some(logic("None"))
+                    Some(position) => self.all_readers(binders.len()).apply(position),
+                    Some(self.reader(&ty, readers)?.apply(logic("no_model")))
+                    stated,
+                    types.push(Draft::Wanted(Wanted::ValueType(field.clone())));
+                    values.pop();
+                    values.pop();
+                    || self.is_recursive() && (self.is_tied(ty) || self.is_between(ty)) => {
+                &format!("{}-decode", slot.name),
+                &format!("{}-read", slot.name),
+                &ty.arguments(),
+                )
+                );
+                .apply(
+                .apply(cases);
+                .apply(reader_of(element, readers)),
+                .apply(reader_of(target, readers)),
+                .apply(reader_of(target, readers)),
+                .apply(self.ends())
+                .apply(self.reader(&ty, readers)?)
+                .apply(self.variant_reader(variant.0, &variant.1, &readers, binders.len())?)
+                .apply(Term::lambda("_", body));
+                .count()
+                .draft()
+                .draft()
+                .draft()
+                .draft(),
+                .filter(|it| selection.has(it.sort))
+                .iter()
+                .saturating_add(1),
+                .scope
+                .slots()
+                .then(values)
+                .with("the-declarations", logic("Declarations"))
+                .with("the-ends", logic("Ends")),
+                binders.push(&slot.name, logic("ℕ"));
+                body = logic("holds_of_field")
+                claim = claim.apply(Term::Local(*parameter));
+                claim = claim.apply(Term::Local(bounds));
+                claim,
+                Err(Error::MissingGhostMember) => Err(Error::MissingAny),
+                for argument in &self.type_arguments(ty)? {
+                for field in &ty.arguments().values {
+                found => found,
+                if !self.between.is_empty() {
+                if it.id() == self.id()
+                if let Some(own) = readers.own
+                it.item(),
+                let (any, own) = (self.any_value(&readers, binders.len())?, self.own_value());
+                let decode = logic("decoding")
+                let mut reader = self.cite_with_values(ty, "read")?.draft();
+                let mut types: Vec<Draft<'r, 'a>> = Vec::new();
+                let read: Draft<'r, 'a> = logic("read_tuple").draft().apply(draft_list(types));
+                let ty = self.field_type(*field)?;
+                locals(depth, variant.fields().len()),
+                logic("at_any_ends").apply(Term::Local(*level)),
+                logic("by_cases").apply(at_binders(self.own("cases")))
+                logic("Reader").apply(self.terms.variable(slot)),
+                match self.given_reader(ty)? {
+                match self.position_among_several(self.id()) {
+                parameters.push(binders.len());
+                parameters.push(types);
+                parts_reader(first, ty.others(), readers).pass_to(read)
+                Piece::Leaf => {
+                Piece::List => {
+                Piece::Member(_, member) => {
+                Piece::Option => {
+                Piece::Pair => match (values.pop(), values.pop()) {
+                readers,
+                return Err(Error::Unsupported(Feature::FamilyBesideOpaque));
+                return Err(Error::Unsupported(Feature::RecursiveType));
+                return Ok(reader.apply(logic("no_model")));
+                return Some(*level);
+                self.decoders(&readers).into_lets(decode.apply(self.ends()))
+                self.define_cases("cases", false, stated)?;
+                self.define_cases("cases", true, stated)?;
+                self.define_equation("cases", stated)?;
+                self.define_unfolding(stated)?;
+                self.written.define(
+                Term::project(self.terms.source(ty)?, "decode")
+                ty = ty.apply(Term::Local(*parameter));
+                types = types.saturating_add(1);
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                },
+            "holds",
+            "read",
+            &last.1,
+            &readers,
+            ));
+            );
+            );
+            )?,
+            .apply(self.ends())
+            .apply(Term::Local(0));
+            .as_data()
+            .cite(it.item(), part)
+            .define(stated, Library::Contracts, part, Named::new(), ty, body);
+            .draft();
+            .ok_or(Error::Unsupported(Feature::RecursiveType))?;
+            // Each other type variable has a reader.
+            0,
+            _ => Err(Error::NeedsModel),
+            _ => Err(Error::Unsupported(Feature::RecursiveType)),
+            _ => return Err(Error::Unsupported(Feature::OtherType)),
+            _ => {
+            _ if self.is_recursive() => {
+            binders,
+            binders,
+            binders,
+            binders.len(),
+            binders.push(
+            binders.push("Self-bounds", ty);
+            binders.push("Self-read", self.inner_reader_type());
+            body = logic("a_field")
+            body,
+            cases = logic("next_case")
+            cases,
+            each.push(body);
+            for field in fields.iter().rev() {
+            for parameter in &parameters {
+            for parameter in &parameters {
+            Form::Array(element, _) => logic("list_reader")
+            Form::Function { .. } => logic("read_code").draft(),
+            Form::Other(HeadRef::Named(_)) => {
+            Form::Other(HeadRef::Named(it))
+            Form::Other(HeadRef::Named(it))
+            Form::Other(HeadRef::Named(it)) if !is_data(it.item()) => self.draft_opaque_reader(
+            Form::Other(HeadRef::Plain(Head::Dyn)) => logic("read_dyn").apply(self.ends()).draft(),
+            Form::Other(HeadRef::Plain(Head::Scalar(_) | Head::Never | Head::Pointer { .. })) =>
+            Form::Reference(Access::Shared, target) => logic("read_ref")
+            Form::Reference(Access::Unique | Access::Pinned, target) => logic("read_mut")
+            Form::Tuple(first) => {
+            Form::Variable(_) | Form::Assumed(_) => {
+            if let Some(reader) = if_stated(self.variant_reader(variant, &fields, readers, depth))?
+            if self.takes_members() {
+            if slot.sort == Sort::Type {
+            if ty.shape() == Shape::Variable(*slot) {
+            last.0,
+            let mut body = logic("holding").apply(apply_all(
+            let mut claim = self.own(&format!("invariant-{}", variant.name()));
+            let mut ty = self.own("Bounds");
+            let ty = self.field_type(*field)?;
+            let value = match piece {
+            Library::Contracts,
+            Library::Contracts,
+            Library::Contracts,
+            Library::Contracts.cite(ty.item(), part),
+            locals(0, readers.parameters.len().saturating_add(2)),
+            locals(1, self.type_slots().len()),
+            logic("Cases").apply(self.own_value()),
+            logic("OfModels"),
+            Meaning::BuiltIn(name) => at_binders(logic(&format!("{name}-read"))),
+            Meaning::Empty => ignoring(1, Named::new().into_record()),
+            Meaning::Model(description) => match member(description, "any") {
+            Meaning::Owns(description) => {
+            Meaning::Unseen => Term::lambda("model", logic("unseen").apply(Term::Innermost(0))),
+            Named::new()
+            names.push(
+            None => apply_all(self.own("read"), locals(0, count)),
+            own: None,
+            parameters: Vec::new(),
+            part,
+            reader = reader.apply(reader_of(&self.terms.scope.follow(&slot.path, at)?, readers));
+            readers.own = Some(binders.len());
+            readers.parameters.push((slot.index, binders.len()));
+            return Err(Error::Unsupported(Feature::OtherType));
+            return Err(Error::Unsupported(Feature::RecursiveType));
+            return Ok(self.at_member(ty, Term::Local(level)).draft());
+            return readers.own;
+            return self.smallest_value(readers, depth);
+            Selection::Types
+            Selection::Values
+            self.define_holds(stated)?;
+            self.own(&format!("make-{}", variant.name())),
+            self.own_reader_type(),
+            self.terms
+            Some(_position) => self.all_readers(count),
+            Some(Some(value)) => Ok(value),
+            stated,
+            stated,
+            stated,
+            term = term.apply(self.terms.value_type(&argument)?);
+            term = term.apply(Term::Local(*level));
+            Term::let_in("Self-read", own, body),
+            value = value.apply(self.smallest_field(&ids, *field, readers, depth)?);
+            values.push(value);
+            Wanted::Agreement(ty, both) => self.0.draft_agreement(ty, *both).draft(),
+            Wanted::Reader(ty, readers) => self.0.draft_reader(ty, *readers).draft(),
+            Wanted::ValueType(ty) => self.0.terms.value_type(ty).draft(),
+            {
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            } else if slot.sort == Sort::Const {
+            },
+            };
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        )
+        )
+        ));
+        );
+        );
+        );
+        );
+        );
+        )?);
+        apply_all(self.read_values(), locals(1, self.type_slots().len()))
+        at: &crate::Arguments<'a>,
+        depth: usize,
+        depth: usize,
+        drafts::write(&mut Reading(self, PhantomData), reader_of(ty, readers))
+        earlier.push(last);
+        field: TypeRef<'a>,
+        fields = fields.pass_to(next);
+        fields: &[TypeRef<'a>],
+        for (_, level) in &readers.parameters {
+        for (slot, (_, level)) in self.type_slots().iter().zip(readers.parameters.iter()) {
+        for (slot, level) in &readers.parameters {
+        for (variant, fields) in self.ty.variants() {
+        for (variant, fields) in self.ty.variants() {
+        for argument in self.type_arguments(ty)? {
+        for field in fields {
+        for field in fields.iter().rev() {
+        for slot in &crate::scope::Scope::new(item)?.slots_of(Sort::Type) {
+        for slot in &self.type_slots() {
+        for slot in self.terms.scope.slots() {
+        for variant in earlier.iter().rev() {
+        ids: &[ItemId],
+        if is_data(self.written.item) {
+        if is_open {
+        if let Some(level) = self.variable_for(ty, readers) {
+        if self.has_invariant_by_variant() {
+        if self.is_self(ty) || self.is_tied(ty) {
+        if self.ring.is_some() {
+        if self.takes_members() {
+        is_open: bool,
+        item: ItemRef<'a>,
+        last = field;
+        let (_, readers) = self.reader_binders()?;
+        let (binders, readers) = self.reader_binders()?;
+        let (ids, variants) = (ring.ids(), self.ty.variants());
+        let (mut binders, mut readers) = self.reader_binders()?;
+        let (mut binders, mut readers) = self.reader_binders()?;
+        let (mut parameters, mut types) = (Vec::new(), 0usize);
+        let (variant, fields) = variants.get(smallest).ok_or(Error::NeedsModel)?;
+        let [earlier @ .., last] = variants.as_slice() else {
+        let at_binders = |term: Term| apply_all(term, locals(0, binders.len()));
+        let body = logic("by_variant").apply(first).apply(list(each.collect()));
+        let body = match self.meaning {
+        let bounds = binders.len();
+        let count = binders.len();
+        let depth = binders.len().saturating_add(1);
+        let first = each.next().ok_or(Error::Unsupported(Feature::OtherType))?;
+        let it = ty
+        let make = apply_all(
+        let make = self.own(&format!("make-{}", variant.name()));
+        let mut binders = self.value_binders()?;
+        let mut body = self.making(variant, depth);
+        let mut cases = logic("last_case").apply(self.variant_reader(
+        let mut each = each.into_iter();
+        let mut each = Vec::new();
+        let mut names = Named::new();
+        let mut pieces = pieces_of(ids, field).ok_or(Error::NeedsModel)?;
+        let mut reader = crate::terms::apply_named(read, values)
+        let mut readers = Readers::none();
+        let mut term = apply_all(
+        let mut term = Library::Contracts
+        let mut value = apply_all(make, locals(1, self.type_slots().len()));
+        let mut values: Vec<Option<Term>> = Vec::new();
+        let next: Draft<'r, 'a> = logic("next_part").draft().apply(reader_of(field, readers));
+        let own = match self.position_among_several(self.id()) {
+        let read = at_levels(Library::Contracts.cite(item, "read"), &at.levels).apply(Term::Local(
+        let ring = self.ring.as_ref().ok_or(Error::NeedsModel)?;
+        let selection = self.selection();
+        let selection = self.selection();
+        let smallest = ring.member(self.id()).ok_or(Error::NeedsModel)?.smallest;
+        let Some(it) = ty.as_data() else {
+        let values = self.terms.bind(selection, 1)?;
+        let values = self.terms.instantiate(item, at, Selection::Values)?;
+        let variants = self.ty.variants();
+        logic("making").apply(apply_all(make, locals(depth, variant.fields().len())))
+        logic("Reader").apply(self.own_value())
+        match &wanted {
+        match self.meaning {
+        match values.pop() {
+        names
+        None
+        Ok(
+        Ok(())
+        Ok(())
+        Ok((binders, readers))
+        Ok(body)
+        Ok(match ty.form() {
+        Ok(reader)
+        Ok(term.apply(self.ends()))
+        Ok(value)
+        part: &str,
+        Readers {
+        readers.own = Some(binders.len());
+        readers: &'r Readers,
+        readers: &'r Readers,
+        readers: &Readers,
+        readers: &Readers,
+        self.define_agreement(stated)
+        self.over(self.ty, part, readers)
+        self.reader(ty, &readers)
+        self.terms.scope.slots_of(Sort::Type)
+        self.terms.scope.type_arguments(it, &ty.arguments())
+        self.written
+        self.written.define(
+        self.written.define(
+        self.written.define(
+        stated: &mut Stated,
+        term
+        Term::Local(
+        ty: &Value<'a>,
+        variant: &Variant,
+        while let Some((piece, leaf)) = pieces.pop() {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        })
+        };
+        };
+        };
+        };
+    ) -> Result<(), Error> {
+    ) -> Result<Draft<'r, 'a>, Error> {
+    ) -> Result<Draft<'r, 'a>, Error> {
+    ) -> Result<Term, Error> {
+    ) -> Result<Term, Error> {
+    /// `(D : Declarations) (T : Type 0) .. (ends : Ends)`
+    /// `a_field r λ x. .. making (make x ..)`, under `depth` variables.
+    /// `X-holds D T .. ends T-read ..`, which reads each field as `X-read` does.
+    /// `X-read D T .. ends T-read ..`
+    /// `Y-part D values.. ends`, for a struct or an enum `Y`.
+    /// A definition of a type that has the same parameters.
+    /// A reader of each variant's fields. With `is_open` they also take the readers that are being tied.
+    /// An `impl Owns` reads a parameter's model with `T-decode`.
+    /// An opaque type's reader also takes its bounds' associated types.
+    /// An opaque type's reader also takes its constants.
+    /// Each list and option in it is empty.
+    /// Of each type parameter, with its slot.
+    /// Of the type itself, inside its own fields. In a ring of several, it is of each by its position.
+    /// The const parameters follow the readers.
+    /// What a recursive type's reader gives for a model that no value has.
+    Agreement(Value<'a>, &'r Agreeing),
+    Draft::Wanted(Wanted::Reader(ty.clone(), readers))
+    fields
+    first: &Value<'a>,
+    fn any_value(&mut self, readers: &Readers, depth: usize) -> Result<Term, Error> {
+    fn at_readers(&self, part: &str, readers: &Readers) -> Term {
+    fn cite_with_values(&mut self, ty: &Value<'a>, part: &str) -> Result<Term, Error> {
+    fn decoders(&self, readers: &Readers) -> Named {
+    fn define_cases(
+    fn define_holds(&mut self, stated: &mut Stated) -> Result<(), Error> {
+    fn draft(&mut self, wanted: Wanted<'r, 'a>) -> Draft<'r, 'a> {
+    fn draft_opaque_reader<'r>(
+    fn draft_reader<'r>(
+    fn ends(&self) -> Term {
+    fn making(&self, variant: &Variant, depth: usize) -> Term {
+    fn none() -> Self {
+    fn over(&self, ty: types::DataRef<'_>, part: &str, readers: &Readers) -> Term {
+    fn own_reader_type(&self) -> Term {
+    fn own_value(&self) -> Term {
+    fn reader(&mut self, ty: &Value<'a>, readers: &Readers) -> Result<Term, Error> {
+    fn reader_binders(&mut self) -> Result<(Named, Readers), Error> {
+    fn selection(&self) -> Selection {
+    fn smallest_field(
+    fn smallest_value(&mut self, readers: &Readers, depth: usize) -> Result<Term, Error> {
+    fn type_arguments(&mut self, ty: &Value<'a>) -> Result<Vec<Value<'a>>, Error> {
+    fn value_binders(&mut self) -> Result<Named, Error> {
+    fn variable_for(&self, ty: &Value<'a>, readers: &Readers) -> Option<usize> {
+    fn variant_reader(
+    for field in earlier.into_iter().rev() {
+    for field in others {
+    left: Readers,
+    let (mut earlier, mut last) = (Vec::new(), first);
+    let mut fields = logic("last_part").draft().apply(reader_of(last, readers));
+    limit: usize,
+    others: &[Value<'a>],
+    own: Option<usize>,
+    parameters: Vec<(usize, usize)>,
+    pub(crate) fn define_reader(&mut self, stated: &mut Stated) -> Result<(), Error> {
+    pub(crate) fn type_slots(&self) -> Vec<Slot> {
+    pub(super) fn define_plain(&self, part: &str, ty: Term, body: Term, stated: &mut Stated) {
+    pub(super) fn open_reader(&mut self, ty: &Value<'a>) -> Result<Term, Error> {
+    Reader(Value<'a>, &'r Readers),
+    readers: &'r Readers,
+    right: Readers,
+    type After = ();
+    type Error = Error;
+    type Wanted = Wanted<'r, 'a>;
+    ValueType(Value<'a>),
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+) -> Draft<'r, 'a> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! How a value is read off its model.
 //!
 //! A type's reader takes its parameters' readers, so it mentions no lifetime and no name.
-
+//! How a value is read off its model.
+/// For a tuple's fields.
+/// The variables that hold readers.
+/// Two sets of readers that agree on models below a limit. The proof for a pair is the variable after it.
+enum Wanted<'r, 'a> {
+fn parts_reader<'r, 'a>(
+fn reader_of<'r, 'a>(ty: &Value<'a>, readers: &'r Readers) -> Draft<'r, 'a> {
+impl Readers {
+impl<'d, 'r, 'w, 'a> Writer for Reading<'d, 'r, 'w, 'a> {
+impl<'w, 'a> Data<'w, 'a> {
 mod agreeing;
 mod together;
-
+pub(crate) use together::note_carriers;
+struct Agreeing {
+struct Readers {
+struct Reading<'d, 'r, 'w, 'a>(&'d mut Data<'w, 'a>, PhantomData<&'r Readers>);
+type Draft<'r, 'a> = drafts::Draft<Wanted<'r, 'a>, (), Error>;
+use antt::Term;
+use base::ItemId;
 use crate::data::rings::{Piece, pieces_of};
 use crate::data::values::locals;
 use crate::data::{Data, Meaning, ignoring, member};
@@ -18,589 +593,14 @@ use crate::stating::Stated;
 use crate::terms::Selection;
 use crate::writing::draft_list;
 use crate::{Error, Feature, if_stated};
-use antt::Term;
-use base::ItemId;
 use drafts::{Part, Writer};
 use std::marker::PhantomData;
-pub(crate) use together::note_carriers;
 use types::{Access, Head, HeadRef, ItemRef, TypeRef, Variant};
-
-/// The variables that hold readers.
-#[derive(Clone, Drop)]
-struct Readers {
-    /// Of each type parameter, with its slot.
-    parameters: Vec<(usize, usize)>,
-    /// Of the type itself, inside its own fields. In a ring of several, it is of each by its position.
-    own: Option<usize>,
 }
-
-/// Two sets of readers that agree on models below a limit. The proof for a pair is the variable after it.
-#[derive(Drop)]
-struct Agreeing {
-    limit: usize,
-    left: Readers,
-    right: Readers,
 }
-
-#[derive(Drop)]
-enum Wanted<'r, 'a> {
-    Reader(Value<'a>, &'r Readers),
-    ValueType(Value<'a>),
-    Agreement(Value<'a>, &'r Agreeing),
 }
-
-type Draft<'r, 'a> = drafts::Draft<Wanted<'r, 'a>, (), Error>;
-
-#[derive(Drop)]
-struct Reading<'d, 'r, 'w, 'a>(&'d mut Data<'w, 'a>, PhantomData<&'r Readers>);
-
-impl<'d, 'r, 'w, 'a> Writer for Reading<'d, 'r, 'w, 'a> {
-    type Wanted = Wanted<'r, 'a>;
-
-    type After = ();
-
-    type Error = Error;
-
-    fn draft(&mut self, wanted: Wanted<'r, 'a>) -> Draft<'r, 'a> {
-        match &wanted {
-            Wanted::Reader(ty, readers) => self.0.draft_reader(ty, *readers).draft(),
-            Wanted::ValueType(ty) => self.0.terms.value_type(ty).draft(),
-            Wanted::Agreement(ty, both) => self.0.draft_agreement(ty, *both).draft(),
-        }
-    }
 }
-
-fn reader_of<'r, 'a>(ty: &Value<'a>, readers: &'r Readers) -> Draft<'r, 'a> {
-    Draft::Wanted(Wanted::Reader(ty.clone(), readers))
 }
-
-impl<'w, 'a> Data<'w, 'a> {
-    /// `X-read D T .. ends T-read ..`
-    pub(crate) fn define_reader(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        let (binders, readers) = self.reader_binders()?;
-        let at_binders = |term: Term| apply_all(term, locals(0, binders.len()));
-
-        let body = match self.meaning {
-            Meaning::BuiltIn(name) => at_binders(logic(&format!("{name}-read"))),
-            Meaning::Owns(description) => {
-                let decode = logic("decoding")
-                    .apply(self.own_value())
-                    .apply(member(description, "decode")?);
-                self.decoders(&readers).into_lets(decode.apply(self.ends()))
-            }
-            Meaning::Empty => ignoring(1, Named::new().into_record()),
-            Meaning::Unseen => Term::lambda("model", logic("unseen").apply(Term::Innermost(0))),
-            _ if self.is_recursive() => {
-                self.define_cases("cases", true, stated)?;
-                self.define_equation("cases", stated)?;
-                self.define_unfolding(stated)?;
-
-                let (any, own) = (self.any_value(&readers, binders.len())?, self.own_value());
-                self.written.define(
-                    stated,
-                    Library::Contracts,
-                    "any",
-                    self.reader_binders()?.0,
-                    own,
-                    any,
-                );
-                match self.position_among_several(self.id()) {
-                    Some(position) => self.all_readers(binders.len()).apply(position),
-                    None => logic("recursively")
-                        .apply(at_binders(self.own("any")))
-                        .apply(at_binders(self.own("cases"))),
-                }
-            }
-            _ => {
-                if !self.between.is_empty() {
-                    self.define_cases("layer-cases", true, stated)?;
-                    self.define_equation("layer-cases", stated)?;
-                }
-                self.define_cases("cases", false, stated)?;
-                logic("by_cases").apply(at_binders(self.own("cases")))
-            }
-        };
-
-        self.written.define(
-            stated,
-            Library::Contracts,
-            "read",
-            binders,
-            self.own_reader_type(),
-            body,
-        );
-        if self.has_invariant_by_variant() {
-            self.define_holds(stated)?;
-        }
-        self.define_agreement(stated)
-    }
-
-    /// `X-holds D T .. ends T-read ..`, which reads each field as `X-read` does.
-    /// The const parameters follow the readers.
-    fn define_holds(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        let (mut binders, mut readers) = self.reader_binders()?;
-        let count = binders.len();
-
-        let (mut parameters, mut types) = (Vec::new(), 0usize);
-        for slot in self.terms.scope.slots() {
-            if slot.sort == Sort::Type {
-                types = types.saturating_add(1);
-                parameters.push(types);
-            } else if slot.sort == Sort::Const {
-                parameters.push(binders.len());
-                binders.push(&slot.name, logic("ℕ"));
-            }
-        }
-        let bounds = binders.len();
-        if self.takes_members() {
-            let mut ty = self.own("Bounds");
-            for parameter in &parameters {
-                ty = ty.apply(Term::Local(*parameter));
-            }
-            binders.push("Self-bounds", ty);
-        }
-        readers.own = Some(binders.len());
-        let depth = binders.len().saturating_add(1);
-
-        let mut each = Vec::new();
-        for (variant, fields) in self.ty.variants() {
-            let mut claim = self.own(&format!("invariant-{}", variant.name()));
-            for parameter in &parameters {
-                claim = claim.apply(Term::Local(*parameter));
-            }
-            if self.takes_members() {
-                claim = claim.apply(Term::Local(bounds));
-            }
-
-            let mut body = logic("holding").apply(apply_all(
-                claim,
-                locals(depth, variant.fields().len()),
-            ));
-            for field in fields.iter().rev() {
-                let ty = self.field_type(*field)?;
-                body = logic("holds_of_field")
-                    .apply(self.reader(&ty, &readers)?)
-                    .apply(Term::lambda("_", body));
-            }
-            each.push(body);
-        }
-
-        let mut each = each.into_iter();
-        let first = each.next().ok_or(Error::Unsupported(Feature::OtherType))?;
-        let body = logic("by_variant").apply(first).apply(list(each.collect()));
-
-        let own = match self.position_among_several(self.id()) {
-            Some(_position) => self.all_readers(count),
-            None => apply_all(self.own("read"), locals(0, count)),
-        };
-        self.written.define(
-            stated,
-            Library::Contracts,
-            "holds",
-            binders,
-            logic("OfModels"),
-            Term::let_in("Self-read", own, body),
-        );
-        Ok(())
-    }
-
-    pub(super) fn open_reader(&mut self, ty: &Value<'a>) -> Result<Term, Error> {
-        let (_, readers) = self.reader_binders()?;
-        self.reader(ty, &readers)
-    }
-
-    /// An opaque type's reader also takes its bounds' associated types.
-    fn draft_opaque_reader<'r>(
-        &mut self,
-        item: ItemRef<'a>,
-        at: &crate::Arguments<'a>,
-        readers: &'r Readers,
-    ) -> Result<Draft<'r, 'a>, Error> {
-        let values = self.terms.instantiate(item, at, Selection::Values)?;
-        let read = at_levels(Library::Contracts.cite(item, "read"), &at.levels).apply(Term::Local(
-            0,
-        ));
-        let mut reader = crate::terms::apply_named(read, values)
-            .apply(self.ends())
-            .draft();
-
-        for slot in &crate::scope::Scope::new(item)?.slots_of(Sort::Type) {
-            reader = reader.apply(reader_of(&self.terms.scope.follow(&slot.path, at)?, readers));
-        }
-        Ok(reader)
-    }
-
-    /// A reader of each variant's fields. With `is_open` they also take the readers that are being tied.
-    fn define_cases(
-        &mut self,
-        part: &str,
-        is_open: bool,
-        stated: &mut Stated,
-    ) -> Result<(), Error> {
-        let (mut binders, mut readers) = self.reader_binders()?;
-        if is_open {
-            readers.own = Some(binders.len());
-            binders.push("Self-read", self.inner_reader_type());
-        }
-
-        let variants = self.ty.variants();
-        let [earlier @ .., last] = variants.as_slice() else {
-            return Err(Error::Unsupported(Feature::OtherType));
-        };
-        let mut cases = logic("last_case").apply(self.variant_reader(
-            last.0,
-            &last.1,
-            &readers,
-            binders.len(),
-        )?);
-        for variant in earlier.iter().rev() {
-            cases = logic("next_case")
-                .apply(self.variant_reader(variant.0, &variant.1, &readers, binders.len())?)
-                .apply(cases);
-        }
-
-        self.written.define(
-            stated,
-            Library::Contracts,
-            part,
-            binders,
-            logic("Cases").apply(self.own_value()),
-            cases,
-        );
-        Ok(())
-    }
-
-    /// `a_field r λ x. .. making (make x ..)`, under `depth` variables.
-    fn variant_reader(
-        &mut self,
-        variant: &Variant,
-        fields: &[TypeRef<'a>],
-        readers: &Readers,
-        depth: usize,
-    ) -> Result<Term, Error> {
-        let mut body = self.making(variant, depth);
-        for field in fields.iter().rev() {
-            let ty = self.field_type(*field)?;
-            body = logic("a_field")
-                .apply(self.reader(&ty, readers)?)
-                .apply(Term::lambda("_", body));
-        }
-        Ok(body)
-    }
-
-    fn making(&self, variant: &Variant, depth: usize) -> Term {
-        let make = apply_all(
-            self.own(&format!("make-{}", variant.name())),
-            locals(1, self.type_slots().len()),
-        );
-        logic("making").apply(apply_all(make, locals(depth, variant.fields().len())))
-    }
-
-    /// What a recursive type's reader gives for a model that no value has.
-    fn any_value(&mut self, readers: &Readers, depth: usize) -> Result<Term, Error> {
-        if self.ring.is_some() {
-            return self.smallest_value(readers, depth);
-        }
-        for (variant, fields) in self.ty.variants() {
-            if let Some(reader) = if_stated(self.variant_reader(variant, &fields, readers, depth))?
-            {
-                return Ok(reader.apply(logic("no_model")));
-            }
-        }
-
-        match self.meaning {
-            Meaning::Model(description) => match member(description, "any") {
-                Err(Error::MissingGhostMember) => Err(Error::MissingAny),
-                found => found,
-            },
-            _ => Err(Error::Unsupported(Feature::RecursiveType)),
-        }
-    }
-
-    fn smallest_value(&mut self, readers: &Readers, depth: usize) -> Result<Term, Error> {
-        let ring = self.ring.as_ref().ok_or(Error::NeedsModel)?;
-        let (ids, variants) = (ring.ids(), self.ty.variants());
-        let smallest = ring.member(self.id()).ok_or(Error::NeedsModel)?.smallest;
-        let (variant, fields) = variants.get(smallest).ok_or(Error::NeedsModel)?;
-        let make = self.own(&format!("make-{}", variant.name()));
-
-        let mut value = apply_all(make, locals(1, self.type_slots().len()));
-        for field in fields {
-            value = value.apply(self.smallest_field(&ids, *field, readers, depth)?);
-        }
-        Ok(value)
-    }
-
-    /// Each list and option in it is empty.
-    fn smallest_field(
-        &mut self,
-        ids: &[ItemId],
-        field: TypeRef<'a>,
-        readers: &Readers,
-        depth: usize,
-    ) -> Result<Term, Error> {
-        let mut pieces = pieces_of(ids, field).ok_or(Error::NeedsModel)?;
-        let mut values: Vec<Option<Term>> = Vec::new();
-        while let Some((piece, leaf)) = pieces.pop() {
-            let value = match piece {
-                Piece::Leaf => {
-                    let ty = self.field_type(leaf)?;
-                    Some(self.reader(&ty, readers)?.apply(logic("no_model")))
-                }
-                Piece::Member(_, member) => {
-                    let any = Library::Contracts.cite(member.item().path(), "any");
-                    Some(apply_all(any, locals(0, depth)))
-                }
-                Piece::List => {
-                    values.pop();
-                    Some(list(Vec::new()))
-                }
-                Piece::Option => {
-                    values.pop();
-                    Some(logic("None"))
-                }
-                Piece::Pair => match (values.pop(), values.pop()) {
-                    (Some(Some(left)), Some(Some(right))) => Some(Term::pair(left, right)),
-                    _ => None,
-                },
-            };
-            values.push(value);
-        }
-
-        match values.pop() {
-            Some(Some(value)) => Ok(value),
-            _ => Err(Error::NeedsModel),
-        }
-    }
-
-    fn reader(&mut self, ty: &Value<'a>, readers: &Readers) -> Result<Term, Error> {
-        drafts::write(&mut Reading(self, PhantomData), reader_of(ty, readers))
-    }
-
-    fn draft_reader<'r>(
-        &mut self,
-        ty: &Value<'a>,
-        readers: &'r Readers,
-    ) -> Result<Draft<'r, 'a>, Error> {
-        if let Some(level) = self.variable_for(ty, readers) {
-            return Ok(self.at_member(ty, Term::Local(level)).draft());
-        }
-
-        Ok(match ty.form() {
-            // Each other type variable has a reader.
-            Form::Variable(_) | Form::Assumed(_) => {
-                return Err(Error::Unsupported(Feature::FamilyBesideOpaque));
-            }
-            Form::Reference(Access::Shared, target) => logic("read_ref")
-                .draft()
-                .apply(reader_of(target, readers)),
-            Form::Reference(Access::Unique | Access::Pinned, target) => logic("read_mut")
-                .draft()
-                .apply(self.ends())
-                .apply(reader_of(target, readers)),
-            Form::Array(element, _) => logic("list_reader")
-                .draft()
-                .apply(reader_of(element, readers)),
-            Form::Function { .. } => logic("read_code").draft(),
-            Form::Tuple(first) => {
-                let mut types: Vec<Draft<'r, 'a>> = Vec::new();
-                for field in &ty.arguments().values {
-                    types.push(Draft::Wanted(Wanted::ValueType(field.clone())));
-                }
-                let read: Draft<'r, 'a> = logic("read_tuple").draft().apply(draft_list(types));
-                parts_reader(first, ty.others(), readers).pass_to(read)
-            }
-
-            Form::Other(HeadRef::Plain(Head::Dyn)) => logic("read_dyn").apply(self.ends()).draft(),
-            Form::Other(HeadRef::Plain(Head::Scalar(_) | Head::Never | Head::Pointer { .. })) =>
-                Term::project(self.terms.source(ty)?, "decode")
-                    .apply(self.ends())
-                    .draft(),
-            Form::Other(HeadRef::Named(it))
-                if let Some(own) = readers.own
-                    && self.is_between(ty) => logic("by_cases")
-                .apply(
-                    self.over(*it, "layer-cases", readers)
-                        .apply(Term::Local(own)),
-                )
-                .draft(),
-            Form::Other(HeadRef::Named(it))
-                if it.id() == self.id()
-                    || self.is_recursive() && (self.is_tied(ty) || self.is_between(ty)) => {
-                return Err(Error::Unsupported(Feature::RecursiveType));
-            }
-            Form::Other(HeadRef::Named(it)) if !is_data(it.item()) => self.draft_opaque_reader(
-                it.item(),
-                &ty.arguments(),
-                readers,
-            )?,
-            Form::Other(HeadRef::Named(_)) => {
-                let mut reader = self.cite_with_values(ty, "read")?.draft();
-                for argument in &self.type_arguments(ty)? {
-                    reader = reader.apply(reader_of(argument, readers));
-                }
-                match self.given_reader(ty)? {
-                    Some(applying) => reader.pass_to(applying.draft()),
-                    None => reader,
-                }
-            }
-            _ => return Err(Error::Unsupported(Feature::OtherType)),
-        })
-    }
-
-    pub(super) fn define_plain(&self, part: &str, ty: Term, body: Term, stated: &mut Stated) {
-        self.written
-            .define(stated, Library::Contracts, part, Named::new(), ty, body);
-    }
-
-    fn variable_for(&self, ty: &Value<'a>, readers: &Readers) -> Option<usize> {
-        if self.is_self(ty) || self.is_tied(ty) {
-            return readers.own;
-        }
-        for (slot, level) in &readers.parameters {
-            if ty.shape() == Shape::Variable(*slot) {
-                return Some(*level);
-            }
-        }
-        None
-    }
-
-    /// `Y-part D values.. ends`, for a struct or an enum `Y`.
-    fn cite_with_values(&mut self, ty: &Value<'a>, part: &str) -> Result<Term, Error> {
-        let Some(it) = ty.as_data() else {
-            return Err(Error::Unsupported(Feature::RecursiveType));
-        };
-
-        let mut term = Library::Contracts
-            .cite(it.item(), part)
-            .apply(Term::Local(0));
-        for argument in self.type_arguments(ty)? {
-            term = term.apply(self.terms.value_type(&argument)?);
-        }
-        Ok(term.apply(self.ends()))
-    }
-
-    fn type_arguments(&mut self, ty: &Value<'a>) -> Result<Vec<Value<'a>>, Error> {
-        let it = ty
-            .as_data()
-            .ok_or(Error::Unsupported(Feature::RecursiveType))?;
-        self.terms.scope.type_arguments(it, &ty.arguments())
-    }
-
-    /// `(D : Declarations) (T : Type 0) .. (ends : Ends)`
-    fn value_binders(&mut self) -> Result<Named, Error> {
-        let selection = self.selection();
-        let values = self.terms.bind(selection, 1)?;
-        Ok(
-            Named::new()
-                .with("the-declarations", logic("Declarations"))
-                .then(values)
-                .with("the-ends", logic("Ends")),
-        )
-    }
-
-    fn reader_binders(&mut self) -> Result<(Named, Readers), Error> {
-        let mut binders = self.value_binders()?;
-        let mut readers = Readers::none();
-
-        for slot in &self.type_slots() {
-            readers.parameters.push((slot.index, binders.len()));
-            binders.push(
-                &format!("{}-read", slot.name),
-                logic("Reader").apply(self.terms.variable(slot)),
-            );
-        }
-        Ok((binders, readers))
-    }
-
-    /// An `impl Owns` reads a parameter's model with `T-decode`.
-    fn decoders(&self, readers: &Readers) -> Named {
-        let mut names = Named::new();
-        for (slot, (_, level)) in self.type_slots().iter().zip(readers.parameters.iter()) {
-            names.push(
-                &format!("{}-decode", slot.name),
-                logic("at_any_ends").apply(Term::Local(*level)),
-            );
-        }
-        names
-    }
-
-    fn at_readers(&self, part: &str, readers: &Readers) -> Term {
-        self.over(self.ty, part, readers)
-    }
-
-    /// A definition of a type that has the same parameters.
-    fn over(&self, ty: types::DataRef<'_>, part: &str, readers: &Readers) -> Term {
-        let mut term = apply_all(
-            Library::Contracts.cite(ty.item(), part),
-            locals(0, readers.parameters.len().saturating_add(2)),
-        );
-        for (_, level) in &readers.parameters {
-            term = term.apply(Term::Local(*level));
-        }
-        term
-    }
-
-    pub(crate) fn type_slots(&self) -> Vec<Slot> {
-        self.terms.scope.slots_of(Sort::Type)
-    }
-
-    fn ends(&self) -> Term {
-        let selection = self.selection();
-        Term::Local(
-            self.terms
-                .scope
-                .slots()
-                .iter()
-                .filter(|it| selection.has(it.sort))
-                .count()
-                .saturating_add(1),
-        )
-    }
-
-    /// An opaque type's reader also takes its constants.
-    fn selection(&self) -> Selection {
-        if is_data(self.written.item) {
-            Selection::Types
-        } else {
-            Selection::Values
-        }
-    }
-
-    fn own_value(&self) -> Term {
-        apply_all(self.read_values(), locals(1, self.type_slots().len()))
-    }
-
-    fn own_reader_type(&self) -> Term {
-        logic("Reader").apply(self.own_value())
-    }
 }
-
-impl Readers {
-    fn none() -> Self {
-        Readers {
-            parameters: Vec::new(),
-            own: None,
-        }
-    }
 }
-
-/// For a tuple's fields.
-fn parts_reader<'r, 'a>(
-    first: &Value<'a>,
-    others: &[Value<'a>],
-    readers: &'r Readers,
-) -> Draft<'r, 'a> {
-    let (mut earlier, mut last) = (Vec::new(), first);
-    for field in others {
-        earlier.push(last);
-        last = field;
-    }
-
-    let mut fields = logic("last_part").draft().apply(reader_of(last, readers));
-    for field in earlier.into_iter().rev() {
-        let next: Draft<'r, 'a> = logic("next_part").draft().apply(reader_of(field, readers));
-        fields = fields.pass_to(next);
-    }
-    fields
 }

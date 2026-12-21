@@ -1,34 +1,34 @@
+
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+  eq : {n : ℕ} → Bal n n n
+  false : Bool
+  fs : {n : ℕ} → Fin n → Fin (suc n)
+  fz : {n : ℕ} → Fin (suc n)
+  grew : Avl (suc n) → Ins n
+  leaf : Avl zero
+  lh : {n : ℕ} → Bal (suc n) (suc n) n
+  nil : Vec A zero
+  node : {l r h : ℕ} → Bal h l r → Avl l → ℕ → Avl r → Avl (suc h)
+  rh : {n : ℕ} → Bal (suc n) n (suc n)
+  same : Avl n → Ins n
+  suc : ℕ → ℕ
+  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)
+  true : Bool
+  zero : ℕ
+  z≤ : {n : ℕ} → Le zero n
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-abbrev pub the : (A : Type 0) → A → A
-the A x = x
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Bool : Type 0 where
-  true : Bool
-  false : Bool
-pub data ⊥ : Type 0 where
 abbrev pub plus : ℕ → ℕ → ℕ
-plus zero n = n
+abbrev pub the : (A : Type 0) → A → A
 plus (suc m) n = suc (plus m n)
-pub data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-pub data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-pub data Le : ℕ → ℕ → Type 0 where
-  z≤ : {n : ℕ} → Le zero n
-  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)
-pub data Bal : ℕ → ℕ → ℕ → Type 0 where
-  lh : {n : ℕ} → Bal (suc n) (suc n) n
-  eq : {n : ℕ} → Bal n n n
-  rh : {n : ℕ} → Bal (suc n) n (suc n)
+plus zero n = n
 pub data Avl : ℕ → Type 0 where
-  leaf : Avl zero
-  node : {l r h : ℕ} → Bal h l r → Avl l → ℕ → Avl r → Avl (suc h)
+pub data Bal : ℕ → ℕ → ℕ → Type 0 where
+pub data Bool : Type 0 where
+pub data Fin : ℕ → Type 0 where
 pub data Ins (n : ℕ) : Type 0 where
-  same : Avl n → Ins n
-  grew : Avl (suc n) → Ins n
+pub data Le : ℕ → ℕ → Type 0 where
+pub data Vec (A : Type 0) : ℕ → Type 0 where
+pub data ℕ : Type 0 where
+pub data ⊥ : Type 0 where
+the A x = x

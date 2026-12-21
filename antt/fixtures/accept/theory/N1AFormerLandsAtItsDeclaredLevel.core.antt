@@ -1,12 +1,12 @@
--- expect: accept
--- theory: N1, D7
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row N1: a former lands in Type ℓ at the DECLARED ℓ, which may lie
--- above the fields' levels (theory.md, D7).
 
-data Up {u} (A : Type u) : Type (u + 1) where
+
   up : A → Up A
-
-row {u} : (A : Type u) → Type (u + 1)
+-- above the fields' levels (theory.md, D7).
+-- Copyright 2026 Anthropic PBC
+-- docs/kernel/theory-data.md, row N1: a former lands in Type ℓ at the DECLARED ℓ, which may lie
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- theory: N1, D7
+data Up {u} (A : Type u) : Type (u + 1) where
 row = λ A. Up {u} A
+row {u} : (A : Type u) → Type (u + 1)

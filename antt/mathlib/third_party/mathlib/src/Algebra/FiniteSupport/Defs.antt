@@ -1,77 +1,77 @@
--- Copyright (c) 2026 Michael Stoll. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Stoll
--- Modified by Anthropic, 2026-12-13
---
--- # Finite (multiplicative) support
---
--- We define a new predicate `HasFiniteMulSupport` (and its additivized version) on functions. The
--- relevant API lemmas are provided in `mathlib.Algebra.FiniteSupport.Basic`.
 
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Prelude.Base use Coded, El, One, Zero, eq-true, refl, Ω, ⊤ᵖ, 𝟘, 𝟙, ◌≡◌
 
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, Finiteᵖ
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use empty
 
-unfoldable pub HasFiniteMulSupportᵖ {ℓ κ} : {α : Type ℓ} {M : Type κ} ⦃oneM : One M⦄ (f : α → M) → Ω
-HasFiniteMulSupportᵖ f = Set.Finiteᵖ (Function.mul_support f)
 
--- The function `f` has finite multiplicative support.
-abbrev pub HasFiniteMulSupport {ℓ κ} : {α : Type ℓ} {M : Type κ} ⦃oneM : One M⦄ (f : α → M) → Type 0
-HasFiniteMulSupport f = El (HasFiniteMulSupportᵖ f)
 
-pub mod HasFiniteMulSupport where
-  mod _ {ℓ κ} {α : Type ℓ} {M : Type κ} ⦃oneM : One M⦄ {f : α → M} where
-    pub fold : (h : Set.Finite (Function.mul_support f)) → HasFiniteMulSupport f
-    unfolding HasFiniteMulSupportᵖ
-    fold h = h
 
-    pub «unfold» : (h : HasFiniteMulSupport f) → Set.Finite (Function.mul_support f)
-    unfolding HasFiniteMulSupportᵖ
-    «unfold» h = h
 
-  pub eq_1 {ℓ κ} :
+
+
+
+
+
+
+
+
       {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃oneM : One M⦄ (f : α → M)
+      → HasFiniteMulSupport {M = M} λ (_ : α). 𝟙
       → HasFiniteMulSupportᵖ f ≡ Set.Finiteᵖ (Function.mul_support f)
-  unfolding HasFiniteMulSupportᵖ
-  eq_1 f = refl
-
-unfoldable pub HasFiniteSupportᵖ {ℓ κ} : {α : Type ℓ} {M : Type κ} ⦃zeroM : Zero M⦄ (f : α → M) → Ω
-HasFiniteSupportᵖ f = Set.Finiteᵖ (Function.support f)
-
--- The function `f` has finite support.
-abbrev pub HasFiniteSupport {ℓ κ} : {α : Type ℓ} {M : Type κ} ⦃zeroM : Zero M⦄ (f : α → M) → Type 0
-HasFiniteSupport f = El (HasFiniteSupportᵖ f)
-
-pub mod HasFiniteSupport where
-  mod _ {ℓ κ} {α : Type ℓ} {M : Type κ} ⦃zeroM : Zero M⦄ {f : α → M} where
-    pub fold : (h : Set.Finite (Function.support f)) → HasFiniteSupport f
-    unfolding HasFiniteSupportᵖ
+      → HasFiniteMulSupportᵖ {M = M} (λ (_ : α). 𝟙) ≡ ⊤ᵖ
+      → HasFiniteSupport {M = M} λ (_ : α). 𝟘
+    (HasFiniteSupport, HasFiniteSupport.zero, HasFiniteMulSupport, HasFiniteMulSupport.one)
     fold h = h
-
+    fold h = h
+    pub fold : (h : Set.Finite (Function.mul_support f)) → HasFiniteMulSupport f
+    pub fold : (h : Set.Finite (Function.support f)) → HasFiniteSupport f
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use empty
+    pub «unfold» : (h : HasFiniteMulSupport f) → Set.Finite (Function.mul_support f)
     pub «unfold» : (h : HasFiniteSupport f) → Set.Finite (Function.support f)
+    unfolding HasFiniteMulSupportᵖ
+    unfolding HasFiniteMulSupportᵖ
+    unfolding HasFiniteSupportᵖ
     unfolding HasFiniteSupportᵖ
     «unfold» h = h
-
+    «unfold» h = h
+  eq_1 f = refl
+  mod _ {ℓ κ} {α : Type ℓ} {M : Type κ} ⦃oneM : One M⦄ {f : α → M} where
+  mod _ {ℓ κ} {α : Type ℓ} {M : Type κ} ⦃zeroM : Zero M⦄ {f : α → M} where
+  one {α} {M} = rw (← Function.mul_support-fun-one {M = M}) at (Set.Finite.empty {α = α})
+  oneᵖ = eq-true one
+  pub eq_1 {ℓ κ} :
+  pub from mathlib.Basic.Finite.Defs.Set use Finite, Finiteᵖ
+  pub mod Finite where
+  pub one {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃oneM : One M⦄
+  pub oneᵖ {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃oneM : One M⦄
   pub zero {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃zeroM : Zero M⦄
-      → HasFiniteSupport {M = M} λ (_ : α). 𝟘
+  unfolding HasFiniteMulSupportᵖ
+  unfolding HasFiniteMulSupportᵖ
   unfolding HasFiniteSupportᵖ
   zero {α} {M} = rw (← Function.support-fun-zero {M = M}) at (Set.Finite.empty {α = α})
-
-pub mod HasFiniteMulSupport where
-  pub one {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃oneM : One M⦄
-      → HasFiniteMulSupport {M = M} λ (_ : α). 𝟙
-  unfolding HasFiniteMulSupportᵖ
-  one {α} {M} = rw (← Function.mul_support-fun-one {M = M}) at (Set.Finite.empty {α = α})
-
-  pub oneᵖ {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃oneM : One M⦄
-      → HasFiniteMulSupportᵖ {M = M} (λ (_ : α). 𝟙) ≡ ⊤ᵖ
-  oneᵖ = eq-true one
-
+--
+--
+-- # Finite (multiplicative) support
+-- Authors: Michael Stoll
+-- Copyright (c) 2026 Michael Stoll. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- relevant API lemmas are provided in `mathlib.Algebra.FiniteSupport.Basic`.
+-- The function `f` has finite multiplicative support.
+-- The function `f` has finite support.
+-- We define a new predicate `HasFiniteMulSupport` (and its additivized version) on functions. The
 -- ── rulesets
+abbrev pub HasFiniteMulSupport {ℓ κ} : {α : Type ℓ} {M : Type κ} ⦃oneM : One M⦄ (f : α → M) → Type 0
+abbrev pub HasFiniteSupport {ℓ κ} : {α : Type ℓ} {M : Type κ} ⦃zeroM : Zero M⦄ (f : α → M) → Type 0
+from mathlib.Prelude.Base use Coded, El, One, Zero, eq-true, refl, Ω, ⊤ᵖ, 𝟘, 𝟙, ◌≡◌
+HasFiniteMulSupport f = El (HasFiniteMulSupportᵖ f)
+HasFiniteMulSupportᵖ f = Set.Finiteᵖ (Function.mul_support f)
+HasFiniteSupport f = El (HasFiniteSupportᵖ f)
+HasFiniteSupportᵖ f = Set.Finiteᵖ (Function.support f)
+mod Set where
+pub mod HasFiniteMulSupport where
+pub mod HasFiniteMulSupport where
+pub mod HasFiniteSupport where
 pub ruleset fun_prop =
-    (HasFiniteSupport, HasFiniteSupport.zero, HasFiniteMulSupport, HasFiniteMulSupport.one)
+unfoldable pub HasFiniteMulSupportᵖ {ℓ κ} : {α : Type ℓ} {M : Type κ} ⦃oneM : One M⦄ (f : α → M) → Ω
+unfoldable pub HasFiniteSupportᵖ {ℓ κ} : {α : Type ℓ} {M : Type κ} ⦃zeroM : Zero M⦄ (f : α → M) → Ω
+use mathlib.Algebra.Notation.Support.Function

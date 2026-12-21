@@ -1,612 +1,612 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
--- Modified by Anthropic, 2026-12-13
---
--- # The category of frames
---
--- This file defines `Frm`, the category of frames.
---
--- ## References
---
--- * [nLab, *Frm*](https://ncatlab.org/nlab/show/Frm)
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget⟨◌⟩
-use mathlib.CategoryTheory.Elementwise.Iso
-from mathlib.Instances.Parts.Order use basics, class_codes, lattices
-from mathlib.Order.Category.Lat use
-    Lat, Lat-carrier, Lat-carrier-type, Lat-category, Lat-coded, Lat-concrete_category, Lat-str
-use mathlib.Order.Category.Lat.Lat
-use mathlib.Order.CompleteBooleanAlgebra.CompleteBooleanAlgebra
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Hom.Bounded use map-top
-from mathlib.Order.Hom.BoundedLattice use
-    BoundedLatticeHomClass-to_lattice_hom_class, InfTopHomClass-to_inf_hom_class,
-    InfTopHomClass-to_top_hom_class, SupBotHomClass-to_sup_hom_class
-use mathlib.Order.Hom.BoundedLattice.InfTopHom
-from mathlib.Order.Hom.CompleteLattice use
-    CompleteLatticeHomClass-to_frame_hom_class, CompleteLatticeHomClass-tos_inf_hom_class, FrameHom,
-    FrameHom-coded, FrameHom-frame_hom_class, FrameHom-fun_like, FrameHom-fun_like-coe,
-    FrameHomClass-to_bounded_lattice_hom_class, FrameHomClass-tos_sup_hom_class,
-    OrderIsoClass-to_complete_lattice_hom_class, SInfHomClass-to_inf_top_hom_class,
-    SSupHomClass-to_sup_bot_hom_class, coe_tc_frame_hom_of_frame_hom_class-map-inf',
-    coe_tc_frame_hom_of_frame_hom_class-map-s_sup', coe_tc_frame_hom_of_frame_hom_class-map-top',
-    map-s_sup
-from mathlib.Order.Hom.CompleteLattice.FrameHom use mk as FrameHom-mk
-from mathlib.Order.Hom.Lattice use LatticeHom, LatticeHomClass-to_inf_hom_class, map-inf, map-sup
-use mathlib.Order.Hom.Lattice.InfHom
-use mathlib.Order.Hom.Lattice.LatticeHom
-use mathlib.Order.Hom.Lattice.SupHom
-from mathlib.Prelude.Base use
-    Coded, CoeFun, CoeType, Le, Lt, PUnit, U, Unwrap, Wrap, ap, codes, enc, in_all, in_eq, in_refl,
-    law, recode, refl, ⇑, ⇓, ↥₁◌, ◌↔◌, ◌≐◌, ◌≡◌, ◌⊓◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' (OrderIso.symm e);
+                      to_fun = ⟦ OrderIso.symm e ⟧;
+                    map_top'' = in_eq (map-top (OrderIso.symm e));
+                    to_inf_hom = record {
+                    };
+                  (coe_tc_frame_hom_of_frame_hom_class-map-s_sup' (OrderIso.symm e))))
+                  (in_eq (map-top (OrderIso.symm e))))
+                  (in_eq (map-top e)))
+                  (InfHom.mk ⟦ OrderIso.symm e ⟧ (mk-symm-map-inf e))
+                  (record {
+                  (record { to_fun = ⟦ e ⟧; map_inf'' = recode (map-inf {α = ↥₁ α} {β = ↥₁ β} e) })
+                  map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' (OrderIso.symm e);
+                  map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' e;
+                  to_fun = ⟦ e ⟧;
+                  to_fun = ⟦ OrderIso.symm e ⟧;
+                  })
+                (InfTopHom.mk
+                (InfTopHom.mk
+                (mk-symm_map-s_sup e))
+                (recode (map-s_sup {α = ↥₁ α} {β = ↥₁ β} e)))
+                FrameHom-mk
+                map_top'' = in_eq (map-top (OrderIso.symm e));
+                map_top'' = in_eq (map-top e);
+                to_inf_hom = record {
+                to_inf_hom = record {
+                };
+                };
+              (coe_tc_frame_hom_of_frame_hom_class-map-s_sup' (OrderIso.symm e))))
+              (record {
+              FrameHom-mk
+              FrameHom-mk
+              map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' e;
+              map_s_sup'' = coe_tc_frame_hom_of_frame_hom_class-map-s_sup' e;
+              to_fun = ⟦ e ⟧;
+              to_inf_top_hom = record {
+              })
+              };
+            FrameHom-mk
+            Lat-carrier LatticeHom.comp SupHom.comp in
+            LatticeHom.id in
+            map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' (OrderIso.symm e);
+            map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' e;
+            map_top'' = in_eq (map-top e);
+            to_fun = ⟦ e ⟧;
+            to_fun = ⟦ OrderIso.symm e ⟧;
+            to_inf_hom = record {
+            }))
+            };
+            ≫ mk-cast (of_hom (record {
+            ≫ mk-cast_inv (of_hom (
+          (FrameHom.ext λ a. let h = OrderIso.apply_symm_apply e a in unfold Frm-carrier Set in h))
+          (FrameHom.ext λ a. let h = OrderIso.symm_apply_apply e a in unfold Frm-carrier Set in h))
+          InfHom.comp InfHom.id InfTopHom.comp InfTopHom.id in
+          InfHom.comp InfHom.id InfTopHom.comp InfTopHom.id in
+          map_s_sup'' = coe_tc_frame_hom_of_frame_hom_class-map-s_sup' e;
+          map_sup'' = λ a b. in_eq (map-sup {F = FrameHom (↥₁ X) (↥₁ Y)} (Hom.hom (⇓ f)) a b);
+          map_top'' = coe_tc_frame_hom_of_frame_hom_class-map-top' (OrderIso.symm e);
+          map_top'' = coe_tc_frame_hom_of_frame_hom_class-map-top' e;
+          to_fun = ⟦ Hom.hom (⇓ f) ⟧;
+          to_inf_hom = record {
+          to_inf_hom = record {
+          to_inf_top_hom = record {
+          unfold CategoryStruct-comp DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp
+          unfold CategoryStruct-id DFunLike.coe FrameHom.id InfHom.id InfTopHom.id Lat-carrier
+          };
+          };
+          };
+          λ _ _ _ _ _. in_refl;
+          λ _. in_refl;
+          ≐ 𝟙ˡ α
+          ≐ 𝟙ˡ β
+          ≡ of_hom (
+          ≡ of_hom (
+        (λ x₁ x₂. FrameHom (↥₁ x₁) (↥₁ x₂))
+        (λ x₁ x₂. LatticeHom (↥₁ x₁) (↥₁ x₂))
+        in_all λ _. in_all λ _. in_refl;
+        InfHom.comp InfTopHom.comp InfTopHom.id
+        InfHom.comp InfTopHom.comp InfTopHom.id
+        map_inf'' = λ a b. in_eq (map-inf {F = FrameHom (↥₁ X) (↥₁ Y)} (Hom.hom (⇓ f)) a b);
+        map_s_sup'' = coe_tc_frame_hom_of_frame_hom_class-map-s_sup' (OrderIso.symm e);
+        map_s_sup'' = coe_tc_frame_hom_of_frame_hom_class-map-s_sup' e;
+        to_inf_top_hom = record {
+        to_inf_top_hom = record {
+        to_sup_hom = record {
+        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe FrameHom.comp FrameHom.id
+        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe FrameHom.comp FrameHom.id
+        unfold CategoryStruct-comp DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp in
+        unfold CategoryStruct-id DFunLike.coe FrameHom.id InfHom.id InfTopHom.id in
+        unfold DFunLike.coe FrameHom.id InfHom.id InfTopHom.id Lat-carrier LatticeHom.id in in_refl;
+        {a b : Frm {ℓ}} (x : b ⟶ a) → of ⟨ ↥₁ b ⟩ ⟶ record { carrier = ⟨ ↥₁ a ⟩; str = Frm-str a }
+        {a b : Frm {ℓ}} (x : of ⟨ ↥₁ a ⟩ ⟶ record { carrier = ⟨ ↥₁ b ⟩; str = Frm-str b }) → a ⟶ b
+        {a b : Frm {ℓ}} (x : of ⟨ ↥₁ b ⟩ ⟶ record { carrier = ⟨ ↥₁ a ⟩; str = Frm-str a }) → b ⟶ a
+        }))
+        };
+        };
+        };
+        λ _ _ _ _ _ _ _. in_refl;
+        λ _ _ _. in_refl;
+        λ _ _ _. in_refl;
+        → mk-cast (of_hom (record {
+        → mk-cast_inv (of_hom (
+        → mk-inv-cast (mk e).inv
+        → Quiver.Hom-cast_frm (mk e).hom
+        → ⟦ OrderIso.symm e ⟧ (a ⊓ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊓ ⟦ OrderIso.symm e ⟧ b
+        → ⟦ OrderIso.symm e ⟧ (s_sup s) ≐ s_sup (⟦ OrderIso.symm e ⟧ '' s)
+        ↥₁◌
+        ↥₁◌
+        ⌜ Frm {ℓ} ⌝
+        ⌜ Lat ⌝
+        ⦃cCD = Lat.carrier_coded⦄
+        ⦃cFD = Lat.hom_coded⦄
+        ⦃flFD = Lat.hom_fun_like⦄
+      (g : FrameHom Y Z)
+      (x : BoundedOrder a.carrier.carrier ⦃leα = la.to_le⦄)
+      (x : OrderBot a.carrier.carrier ⦃leα = la.to_le⦄)
+      (x : OrderTop a.carrier.carrier ⦃leα = la.to_le⦄)
+      carrier = ⟨ PUnit ⟩;
+      comp = λ _ _ _ f g. ⇑ (Hom.mk_internal (FrameHom.comp (⇓ g).hom' (⇓ f).hom'));
+      ConcreteCategory ⌜ Frm {ℓ} ⌝ (λ x₁ x₂. FrameHom (↥₁ x₁) (↥₁ x₂)) ↥₁◌
+      ConcreteCategory.hom_ext ⦃cFC = hom_coded⦄ ⦃flFC = _⦄ ⦃conCFC = concrete_category {ℓ}⦄ f g w
+      HasForget₂
+      himp_bot' = unfold Frm-carrier in x.himp_bot';
+      hom = mk-cast (of_hom (record {
+      hom_inv_id' = mk-hom-inv-id e;
+      id = λ X. ⇑ (Hom.mk_internal (FrameHom.id (↥₁ X)));
+      inv = mk-cast_inv (of_hom (record {
+      inv_hom_id' = mk-inv-hom-id e;
+      le_himp_iff' = unfold Frm-carrier in x.le_himp_iff';
+      map = λ X Y f. Lat.of_hom (record {
+      map_comp' =
+      map_id' =
+      obj = λ X. Lat.of (↥₁ X);
+      Root.Iso.hom-inv-id_apply e {F = λ A B. FrameHom (↥₁ A) (↥₁ B)} {carrier = λ A. ↥₁ A} x
+      Root.Iso.inv-hom-id_apply e {F = λ A B. FrameHom (↥₁ A) (↥₁ B)} {carrier = λ A. ↥₁ A} s
+      str = (CompleteBooleanAlgebra.to_complete_distrib_lattice {α = PUnit}).to_frame;
+      to_compl = Compl.via_carrier_frame x.to_compl;
+      to_complete_lattice = CompleteLattice.via_carrier_frame x.to_complete_lattice;
+      to_himp = HImp.via_carrier_frame x.to_himp;
+      to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
+      {a : Frm {ℓ}} (x : CompleteLattice a.carrier.carrier) → CompleteLattice (↥₁ a)
+      {a : Frm {ℓ}} (x : Lattice a.carrier.carrier) → Lattice (↥₁ a)
+      {a : Frm {ℓ}} (x : PartialOrder a.carrier.carrier) → PartialOrder (↥₁ a)
+      {a : Frm {ℓ}} (x : SemilatticeSup a.carrier.carrier) → SemilatticeSup (↥₁ a)
+      {a : Frm {ℓ}} (x : SupSet a.carrier.carrier) → SupSet (↥₁ a)
+      {a : Frm {ℓ}} {la : CompleteLattice a.carrier.carrier}
+      {a : Frm {ℓ}} {la : CompleteLattice a.carrier.carrier}
+      {a : Frm {ℓ}} {la : CompleteLattice a.carrier.carrier}
+      {a b : Frm {ℓ}} (x : a ⟶ b) → Frm.of ⟨ ↥₁ a ⟩ ⟶ record { carrier = ⟨ ↥₁ b ⟩; str = Frm-str b }
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type ℓ} ⦃cZ : Coded Z⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃frameX : Order.Frame X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃frameX : Order.Frame X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃frameX : Order.Frame X⦄
+      {X Y Z : Frm {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X) → ⟦ f ≫ g ⟧ x ≡ ⟦ g ⟧ (⟦ f ⟧ x)
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃frameα₁ : Order.Frame α₁⦄
+      }));
+      }));
+      });
+      → BoundedOrder (↥₁ a) ⦃leα = (Lattice.via_carrier_order_bot' la.to_lattice).to_le⦄
+      → FrameHom (↥₁ (Frm.of ⟨ α₁ ⟩)) (↥₁ (Frm.of ⟨ α₂ ⟩))
+      → Hom.hom (⇓ (f ≫ g)) ≡ FrameHom.comp (Hom.hom (⇓ g)) (Hom.hom (⇓ f))
+      → Hom.hom (⇓ (of_hom f)) ≡ FrameHom.cast_of f
+      → of ⟨ X ⟩ ⟶ Frm.of ⟨ Y ⟩
+      → of_hom (FrameHom.comp g f) ≡ of_hom f ≫ of_hom g
+      → of_hom (FrameHom.id X) ≡ 𝟙ˡ (Frm.of ⟨ X ⟩)
+      → OrderBot (↥₁ a) ⦃leα = (Lattice.via_carrier_order_bot' la.to_lattice).to_le⦄
+      → OrderTop (↥₁ a) ⦃leα = (Lattice.via_carrier_order_bot' la.to_lattice).to_le⦄
+      → ⟦ (⇓ (f ≫ g)).hom' ⟧ x ≐ ⟦ (⇓ g).hom' ⟧ (⟦ (⇓ f).hom' ⟧ x)
+      → ⟦ of_hom f ⟧ (carrier-wrap x) ≡ carrier-wrap (⟦ f ⟧ x)
+      ⦃frameX : Order.Frame X⦄ ⦃frameY : Order.Frame Y⦄ ⦃frameZ : Order.Frame Z⦄ (f : FrameHom X Y)
+      ⦃frameY : Order.Frame Y⦄ (f : FrameHom X Y)
+      ⦃frameY : Order.Frame Y⦄ (f : FrameHom X Y)
+      ⦃frameY : Order.Frame Y⦄ (f : FrameHom X Y) (x : X)
+      ⦃frameα₂ : Order.Frame α₂⦄ (x : FrameHom α₁ α₂)
+    -- Constructs an isomorphism of frames from an order isomorphism between them.
+    -- The underlying `FrameHom`.
+    -- Turn a morphism in `Frm` back into a `FrameHom`.
+    abbrev pub hom {ℓ} : {X Y : Frm {ℓ}} (f : Hom X Y) → FrameHom (↥₁ X) (↥₁ Y)
+    abbrev pub mk_internal {ℓ} : {X Y : Frm {ℓ}} (hom' : FrameHom (↥₁ X) (↥₁ Y)) → Hom X Y
+    abbrev pub via_frm_carrier {ℓ} : {a : Frm {ℓ}} (x : Frame a.carrier.carrier) → Frame (↥₁ a)
+    Arrow = ↥₁ X → ↥₁ Y;
+    assoc' =
     Bot, BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Compl,
+    bot_le' = unfold Frm-carrier in x.bot_le';
+    BoundedLatticeHomClass-to_lattice_hom_class, InfTopHomClass-to_inf_hom_class,
+    carrier-type as Frm-carrier-type, carrier-wrap-cast as Frm-carrier-wrap-cast,
+    carrier-unwrap-cast as Frm-carrier-unwrap-cast
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory,
+    coded = hlevel (codes, carrier-coded, FrameHom.coded)
+    Coded, CoeFun, CoeType, Le, Lt, PUnit, U, Unwrap, Wrap, ap, codes, enc, in_all, in_eq, in_refl,
+    coe_tc_frame_hom_of_frame_hom_class-map-s_sup', coe_tc_frame_hom_of_frame_hom_class-map-top',
+    comp_apply' = unfold law in enc (concrete_category-comp_apply {ℓ});
+    comp_id' =
     CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteLattice,
     CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
     CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_lattice,
+    CompleteLatticeHomClass-to_frame_hom_class, CompleteLatticeHomClass-tos_inf_hom_class, FrameHom,
     CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set, FunLike, HImp,
-    InfSet, Inhabited, Lattice, Order-Frame-coded, Order-Frame-to_complete_lattice, OrderBot,
-    OrderBot-to_bot, OrderIso-equiv_like, OrderIso-fun_like, OrderIso-fun_like-coe,
-    OrderIso-order_iso_class, OrderTop, OrderTop-to_top, PUnit-complete_boolean_algebra,
-    PartialOrder, Preorder, RelIso-coded, SemilatticeInf-to_min, SemilatticeSup, Set,
-    Set-Unwrap-cast, Set-wrap-cast, SupSet, Top, id, s_inf, s_sup, ⊤, ⊥ₒ, ◌''◌, ◌ᶜ, ◌⇨◌, ◌∘◌, ◌≃o◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory,
     ConcreteCategory-of_hom, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
-    TypeCat-Fun-concrete_category-coe, types, 𝟙ˡ, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≫◌, ◌⟶◌, ◌⥤◌
-pub mod FrameHom where
-  pub from mathlib.Order.Hom.CompleteLattice.FrameHom use coded, ext, fun_like
-  unfoldable pub from mathlib.Order.Hom.CompleteLattice.FrameHom use comp, id
-
-pub mod Order where
-  pub from mathlib.Order.CompleteBooleanAlgebra.Order use Frame
-
-  pub mod Frame where
-    pub from mathlib.Order.CompleteBooleanAlgebra.Order.Frame use coded
-
-mod Root where
-  pub mod Iso where
-    pub from mathlib.CategoryTheory.Elementwise.Iso use hom-inv-id_apply, inv-hom-id_apply
-
--- The category of frames.
-pub record Frm {ℓ} : Type (ℓ + 1) where
-  -- The underlying frame.
-  pub carrier : U {ℓ}
-  pub str : Order.Frame carrier.carrier
-
-pub mod Frm where
-  instance pub coded {ℓ} : Coded (Frm {ℓ})
-  coded = hlevel (codes, Order.Frame.coded)
-
-  abbrev pub of {ℓ} : (carrier : U {ℓ}) ⦃str : Order.Frame carrier.carrier⦄ → Frm {ℓ}
-  of carrier ⦃str⦄ = record { carrier = carrier; str = str }
-
-pub from Frm use coded as Frm-coded
-
-unfoldable pub Frm-carrier {ℓ} : (f : Frm {ℓ}) → Type ℓ
-Frm-carrier f = f.carrier.carrier
-
-pub mod Frm where
-  instance unfoldable abbrev pub carrier-coded {ℓ} : {f : Frm {ℓ}} → Coded (Frm-carrier f)
-  unfolding Frm-carrier
-  carrier-coded {f} = f.carrier.coded
-
-  instance abbrev pub carrier-type {ℓ} : CoeType (Frm {ℓ})
-  carrier-type = record { sort = λ f. Frm-carrier f }
-
-  unfoldable abbrev pub carrier-wrap {ℓ} : {f : Frm {ℓ}} (x : f.carrier.carrier) → ↥₁ f
-  unfolding Frm-carrier
-  carrier-wrap x = x
-
-  instance abbrev pub carrier-wrap-cast {ℓ} : {f : Frm {ℓ}} → Wrap (↥₁ f)
-  carrier-wrap-cast {f} = record { Inner = f.carrier.carrier; fn = carrier-wrap }
-
-  unfoldable abbrev pub carrier-unwrap {ℓ} : {f : Frm {ℓ}} (x : ↥₁ f) → f.carrier.carrier
-  unfolding Frm-carrier
-  carrier-unwrap x = x
-
-  instance abbrev pub carrier-unwrap-cast {ℓ} : {f : Frm {ℓ}} → Unwrap (↥₁ f)
-  carrier-unwrap-cast {f} = record { Inner = f.carrier.carrier; fn = carrier-unwrap }
-
-unfoldable pub from Frm use carrier-coded as Frm-carrier-coded
-pub from Frm use
-    carrier-type as Frm-carrier-type, carrier-wrap-cast as Frm-carrier-wrap-cast,
-    carrier-unwrap-cast as Frm-carrier-unwrap-cast
-
-pub mod Compl where
-  abbrev pub via_carrier_frame {ℓ} : {a : Frm {ℓ}} (x : Compl a.carrier.carrier) → Compl (↥₁ a)
-  via_carrier_frame x = record { compl = λ a. ⇑ (◌ᶜ ⦃complα = x⦄ (⇓ a)) }
-
-pub mod HImp where
-  abbrev pub via_carrier_frame {ℓ} : {a : Frm {ℓ}} (x : HImp a.carrier.carrier) → HImp (↥₁ a)
-  via_carrier_frame x = record { himp = λ a a''. ⇑ (◌⇨◌ ⦃hiα = x⦄ (⇓ a) (⇓ a'')) }
-
-pub mod InfSet where
-  abbrev pub via_carrier_carrier {ℓ} : {a : Frm {ℓ}} (x : InfSet a.carrier.carrier) → InfSet (↥₁ a)
-  via_carrier_carrier x = record { s_inf = λ a. ⇑ (s_inf ⦃i = x⦄ (⇑ λ a''. ⇓ a (⇑ a''))) }
-
-pub mod SupSet where
-  abbrev pub via_carrier_of_carrier {ℓ} :
-      {a : Frm {ℓ}} (x : SupSet a.carrier.carrier) → SupSet (↥₁ a)
-  via_carrier_of_carrier x = record { s_sup = λ a. ⇑ (s_sup ⦃i = x⦄ (⇑ λ a''. ⇓ a (⇑ a''))) }
-
-pub mod Le where
-  abbrev pub via_carrier_carrier {ℓ} : {a : Frm {ℓ}} (x : Le a.carrier.carrier) → Le (↥₁ a)
-  via_carrier_carrier x = record { le = λ a a''. x.le (⇓ a) (⇓ a'') }
-
-pub mod Lt where
-  abbrev pub via_carrier_frm {ℓ} : {a : Frm {ℓ}} (x : Lt a.carrier.carrier) → Lt (↥₁ a)
-  via_carrier_frm x = record { lt = λ a a''. x.lt (⇓ a) (⇓ a'') }
-
-pub mod Preorder where
-  abbrev pub via_frm_carrier {ℓ} : {a : Frm {ℓ}} (x : Preorder a.carrier.carrier) → Preorder (↥₁ a)
-  via_frm_carrier x = record {
-    to_le = Le.via_carrier_carrier x.to_le;
-    to_lt = Lt.via_carrier_frm x.to_lt;
-    le_refl' = unfold Frm-carrier in x.le_refl';
-    le_trans' = unfold Frm-carrier in x.le_trans';
-    lt_iff_le_not_ge' = unfold Frm-carrier in x.lt_iff_le_not_ge';
-  }
-
-pub mod PartialOrder where
-  abbrev pub via_carrier_frm {ℓ} :
-      {a : Frm {ℓ}} (x : PartialOrder a.carrier.carrier) → PartialOrder (↥₁ a)
-  via_carrier_frm x = record {
-    to_preorder = Preorder.via_frm_carrier x.to_preorder;
-    le_antisymm' = unfold Frm-carrier in x.le_antisymm';
-  }
-
-pub mod SemilatticeSup where
-  abbrev pub via_carrier_lattice_fifth {ℓ} :
-      {a : Frm {ℓ}} (x : SemilatticeSup a.carrier.carrier) → SemilatticeSup (↥₁ a)
-  via_carrier_lattice_fifth x = record {
-    to_partial_order = PartialOrder.via_carrier_frm x.to_partial_order;
-    sup = λ a a''. ⇑ (x.sup (⇓ a) (⇓ a''));
-    le_sup_left' = unfold Frm-carrier in x.le_sup_left';
-    le_sup_right' = unfold Frm-carrier in x.le_sup_right';
-    sup_le' = unfold Frm-carrier in x.sup_le';
-  }
-
-pub mod Lattice where
-  abbrev pub via_carrier_order_bot' {ℓ} :
-      {a : Frm {ℓ}} (x : Lattice a.carrier.carrier) → Lattice (↥₁ a)
-  via_carrier_order_bot' x = record {
-    to_semilattice_sup = SemilatticeSup.via_carrier_lattice_fifth x.to_semilattice_sup;
+    default = record {
+    ext hom' i = record { hom' = hom' i }
+    ext_iff = (ap λ s. s.hom', ext)
+    fn = λ x. ⟦ hom⟨ concrete_category ⟩ x ⟧;
+    forget_comp' =
+    forget₂ = record {
+    FrameHom-coded, FrameHom-frame_hom_class, FrameHom-fun_like, FrameHom-fun_like-coe,
+    FrameHomClass-to_bounded_lattice_hom_class, FrameHomClass-tos_sup_hom_class,
+    Frm.of_hom-id, Frm.hom-id, Frm.forget-map, Frm.Iso.mk-hom, Frm.coe-comp)
+    hom = λ _ _ a. (⇓ a).hom';
+    hom {X} {Y} f = hom⟨ concrete_category ⟩ (⇑ {F = X ⟶ Y} f)
+    hom_of_hom' = unfold law in λ _ _ _. in_refl;
+    id_apply' =
+    id_comp' =
     inf = λ a a''. ⇑ (x.inf (⇓ a) (⇓ a''));
     inf_le_left' = unfold Frm-carrier in x.inf_le_left';
     inf_le_right' = unfold Frm-carrier in x.inf_le_right';
-    le_inf' = unfold Frm-carrier in x.le_inf';
-  }
-
-pub mod Bot where
-  abbrev pub via_frm_carrier {ℓ} : {a : Frm {ℓ}} (x : Bot a.carrier.carrier) → Bot (↥₁ a)
-  via_frm_carrier x = record { bot = ⇑ (⊥ₒ ⦃botα = x⦄) }
-
-pub mod OrderBot where
-  abbrev pub via_frm_carrier {ℓ} :
-      {a : Frm {ℓ}} {la : CompleteLattice a.carrier.carrier}
-      (x : OrderBot a.carrier.carrier ⦃leα = la.to_le⦄)
-      → OrderBot (↥₁ a) ⦃leα = (Lattice.via_carrier_order_bot' la.to_lattice).to_le⦄
-  via_frm_carrier x = record {
-    to_bot = Bot.via_frm_carrier x.to_bot;
-    bot_le' = unfold Frm-carrier in x.bot_le';
-  }
-
-pub mod Top where
-  abbrev pub via_carrier_order_top_frm {ℓ} : {a : Frm {ℓ}} (x : Top a.carrier.carrier) → Top (↥₁ a)
-  via_carrier_order_top_frm x = record { top = ⇑ (⊤ ⦃topα = x⦄) }
-
-pub mod OrderTop where
-  abbrev pub via_frm_carrier {ℓ} :
-      {a : Frm {ℓ}} {la : CompleteLattice a.carrier.carrier}
-      (x : OrderTop a.carrier.carrier ⦃leα = la.to_le⦄)
-      → OrderTop (↥₁ a) ⦃leα = (Lattice.via_carrier_order_bot' la.to_lattice).to_le⦄
-  via_frm_carrier x = record {
-    to_top = Top.via_carrier_order_top_frm x.to_top;
-    le_top' = unfold Frm-carrier in x.le_top';
-  }
-
-pub mod BoundedOrder where
-  abbrev pub via_frm_carrier {ℓ} :
-      {a : Frm {ℓ}} {la : CompleteLattice a.carrier.carrier}
-      (x : BoundedOrder a.carrier.carrier ⦃leα = la.to_le⦄)
-      → BoundedOrder (↥₁ a) ⦃leα = (Lattice.via_carrier_order_bot' la.to_lattice).to_le⦄
-  via_frm_carrier {la} x = record {
-    to_order_top = OrderTop.via_frm_carrier {la = la} x.to_order_top;
-    to_order_bot = OrderBot.via_frm_carrier {la = la} x.to_order_bot;
-  }
-
-pub mod CompleteLattice where
-  abbrev pub via_carrier_frame {ℓ} :
-      {a : Frm {ℓ}} (x : CompleteLattice a.carrier.carrier) → CompleteLattice (↥₁ a)
-  via_carrier_frame x = record {
-    to_lattice = Lattice.via_carrier_order_bot' x.to_lattice;
-    to_sup_set = SupSet.via_carrier_of_carrier x.to_sup_set;
-    is_lub_s_sup' = unfold Frm-carrier Set in x.is_lub_s_sup';
-    to_inf_set = InfSet.via_carrier_carrier x.to_inf_set;
-    is_glb_s_inf' = unfold Frm-carrier Set in x.is_glb_s_inf';
-    to_bounded_order = BoundedOrder.via_frm_carrier {la = x} x.to_bounded_order;
-  }
-
-pub mod Order where
-  pub mod Frame where
-    abbrev pub via_frm_carrier {ℓ} : {a : Frm {ℓ}} (x : Frame a.carrier.carrier) → Frame (↥₁ a)
-    via_frm_carrier x = record {
-      to_complete_lattice = CompleteLattice.via_carrier_frame x.to_complete_lattice;
-      to_himp = HImp.via_carrier_frame x.to_himp;
-      le_himp_iff' = unfold Frm-carrier in x.le_himp_iff';
-      to_compl = Compl.via_carrier_frame x.to_compl;
-      himp_bot' = unfold Frm-carrier in x.himp_bot';
-    }
-
-instance abbrev pub Frm-str {ℓ} : (f : Frm {ℓ}) → Order.Frame (↥₁ f)
-Frm-str f = Order.Frame.via_frm_carrier f.str
-
-pub mod Frm where
-  -- The type of morphisms in `Frm`.
-  pub record Hom {ℓ} (X Y : Frm {ℓ}) : Type ℓ where
-    -- The underlying `FrameHom`.
-    pub hom' : FrameHom (↥₁ X) (↥₁ Y)
-
-  pub mod Hom where
+    InfSet, Inhabited, Lattice, Order-Frame-coded, Order-Frame-to_complete_lattice, OrderBot,
+    InfTopHomClass-to_top_hom_class, SupBotHomClass-to_sup_hom_class
     instance pub coded {ℓ} : {X Y : Frm {ℓ}} → Coded (Hom X Y)
-    coded = hlevel (codes, carrier-coded, FrameHom.coded)
-
-    abbrev pub mk_internal {ℓ} : {X Y : Frm {ℓ}} (hom' : FrameHom (↥₁ X) (↥₁ Y)) → Hom X Y
-    mk_internal hom' = record { hom' = hom' }
-
-    pub ext {ℓ} : {X Y : Frm {ℓ}} {x y : Hom X Y} (hom' : x.hom' ≡ y.hom') → x ≡ y
-    ext hom' i = record { hom' = hom' i }
-
-    pub ext_iff {ℓ} : {X Y : Frm {ℓ}} {x y : Hom X Y} → x ≡ y ↔ x.hom' ≡ y.hom'
-    ext_iff = (ap λ s. s.hom', ext)
-
-  from Hom use coded as Hom-coded
-
-  instance abbrev pub category {ℓ} : Category {ℓ + 1, ℓ} Frm
-  category = record {
-    to_category_struct = record {
-      to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-      id = λ X. ⇑ (Hom.mk_internal (FrameHom.id (↥₁ X)));
-      comp = λ _ _ _ f g. ⇑ (Hom.mk_internal (FrameHom.comp (⇓ g).hom' (⇓ f).hom'));
-    };
-    id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe FrameHom.comp FrameHom.id
-          InfHom.comp InfHom.id InfTopHom.comp InfTopHom.id in
-        λ _ _ _. in_refl;
-    comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe FrameHom.comp FrameHom.id
-          InfHom.comp InfHom.id InfTopHom.comp InfTopHom.id in
-        λ _ _ _. in_refl;
-    assoc' =
-        unfold CategoryStruct-comp DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp in
-        λ _ _ _ _ _ _ _. in_refl;
-  }
-
-  pub concrete_category-comp_apply {ℓ} : (X Y Z : Frm {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X)
-      → ⟦ (⇓ (f ≫ g)).hom' ⟧ x ≐ ⟦ (⇓ g).hom' ⟧ (⟦ (⇓ f).hom' ⟧ x)
-  unfolding CategoryStruct-comp DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp
-  concrete_category-comp_apply _ _ _ _ _ _ = in_refl
-
-  instance abbrev pub concrete_category {ℓ} :
-      ConcreteCategory ⌜ Frm {ℓ} ⌝ (λ x₁ x₂. FrameHom (↥₁ x₁) (↥₁ x₂)) ↥₁◌
-  concrete_category = record {
-    hom = λ _ _ a. (⇓ a).hom';
-    of_hom = λ _ _ a. ⇑ (Hom.mk_internal a);
-    hom_of_hom' = unfold law in λ _ _ _. in_refl;
-    of_hom_hom' = unfold law in λ _ _ _. in_refl;
-    id_apply' =
-        unfold CategoryStruct-id DFunLike.coe FrameHom.id InfHom.id InfTopHom.id in
-        in_all λ _. in_all λ _. in_refl;
-    comp_apply' = unfold law in enc (concrete_category-comp_apply {ℓ});
-  }
-
-  pub mod Hom where
-    -- Turn a morphism in `Frm` back into a `FrameHom`.
-    abbrev pub hom {ℓ} : {X Y : Frm {ℓ}} (f : Hom X Y) → FrameHom (↥₁ X) (↥₁ Y)
-    hom {X} {Y} f = hom⟨ concrete_category ⟩ (⇑ {F = X ⟶ Y} f)
-
-pub from Frm.Hom use coded as Frm-Hom-coded
-pub from Frm use category as Frm-category, concrete_category as Frm-concrete_category
-
-pub mod FrameHom where
-  unfoldable abbrev pub cast_of {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃frameα₁ : Order.Frame α₁⦄
-      ⦃frameα₂ : Order.Frame α₂⦄ (x : FrameHom α₁ α₂)
-      → FrameHom (↥₁ (Frm.of ⟨ α₁ ⟩)) (↥₁ (Frm.of ⟨ α₂ ⟩))
-  unfolding Frm-carrier Set
-  cast_of x = x
-
-pub mod Frm where
-  -- View a `FrameHom` as a morphism in `Frm`.
-  abbrev pub of_hom {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃frameX : Order.Frame X⦄
-      ⦃frameY : Order.Frame Y⦄ (f : FrameHom X Y)
-      → of ⟨ X ⟩ ⟶ Frm.of ⟨ Y ⟩
-  of_hom f = ConcreteCategory-of_hom ⌜ Frm ⌝ ↥₁◌ ⦃i = concrete_category⦄ (FrameHom.cast_of f)
-
-  instance abbrev pub concrete_category-coe {ℓ} : {X Y : Frm {ℓ}} → CoeFun (X ⟶ Y)
-  concrete_category-coe {X} {Y} = record {
-    Arrow = ↥₁ X → ↥₁ Y;
-    fn = λ x. ⟦ hom⟨ concrete_category ⟩ x ⟧;
-  }
-
-  pub coe-id {ℓ} : {X : Frm {ℓ}} → ⟦ 𝟙ˡ X ⟧ ≡ id
-  unfolding CategoryStruct-id DFunLike.coe FrameHom.id InfTopHom.id
-  coe-id = refl
-
-  pub coe-comp {ℓ} : {X Y Z : Frm {ℓ}} {f : X ⟶ Y} {g : Y ⟶ Z} → ⟦ f ≫ g ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
-  unfolding CategoryStruct-comp DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp
-  coe-comp = refl
-
-  abbrev pub forget {ℓ} : ⌜ Frm {ℓ} ⌝ ⥤ ⌜ U {ℓ} ⌝
-  forget = forget⟨ concrete_category ⟩
-
-  pub forget-map {ℓ} : {X Y : Frm {ℓ}} (f : X ⟶ Y) → ⟦ forget $₁ f ⟧ ≡ ⟦ f ⟧
-  unfolding DFunLike.coe
-  forget-map f = refl
-
-  abbrev pub hom_coded {ℓ} : (x x' : Frm {ℓ}) → Coded (FrameHom (↥₁ x) (↥₁ x'))
-  hom_coded _ _ = FrameHom.coded
-
-  pub ext {ℓ} : {X Y : Frm {ℓ}} {f g : X ⟶ Y} (w : (x : ↥₁ X) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
-  ext {f} {g} w =
-      ConcreteCategory.hom_ext ⦃cFC = hom_coded⦄ ⦃flFC = _⦄ ⦃conCFC = concrete_category {ℓ}⦄ f g w
-
-  pub ext_iff {ℓ} : {X Y : Frm {ℓ}} {f g : X ⟶ Y} → f ≡ g ↔ ((x : ↥₁ X) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
-  ext_iff = (λ h. rw (← h) λ _. refl, ext)
-
-  pub coe_of {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃frameX : Order.Frame X⦄ → ⟨ ↥₁ (of ⟨ X ⟩) ⟩ ≡ ⟨ X ⟩
-  unfolding Frm-carrier
-  coe_of X = refl
-
-  pub hom-id {ℓ} : {X : Frm {ℓ}} → Hom.hom (⇓ (𝟙ˡ X)) ≡ FrameHom.id (↥₁ X)
-  unfolding CategoryStruct-id
-  hom-id = refl
-
-  pub id_apply {ℓ} : (X : Frm {ℓ}) (x : ↥₁ X) → ⟦ 𝟙ˡ X ⟧ x ≡ x
-  id_apply X x = simp coe-id refl
-
-  pub hom-comp {ℓ} : {X Y Z : Frm {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z)
-      → Hom.hom (⇓ (f ≫ g)) ≡ FrameHom.comp (Hom.hom (⇓ g)) (Hom.hom (⇓ f))
-  unfolding CategoryStruct-comp
-  hom-comp f g = refl
-
-  pub comp_apply {ℓ} :
-      {X Y Z : Frm {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X) → ⟦ f ≫ g ⟧ x ≡ ⟦ g ⟧ (⟦ f ⟧ x)
-  comp_apply f g x = simp coe-comp refl
-
-  pub hom_ext {ℓ} : {X Y : Frm {ℓ}} {f g : X ⟶ Y} (hf : Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)) → f ≡ g
-  hom_ext {f} {g} hf i = ⇑ (Hom.ext {x = ⇓ f} {y = ⇓ g} hf i)
-
-  pub hom_ext_iff {ℓ} : {X Y : Frm {ℓ}} {f g : X ⟶ Y} → f ≡ g ↔ Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)
-  hom_ext_iff = (λ h i. Hom.hom (⇓ (h i)), hom_ext)
-
-  pub hom-of_hom {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃frameX : Order.Frame X⦄
-      ⦃frameY : Order.Frame Y⦄ (f : FrameHom X Y)
-      → Hom.hom (⇓ (of_hom f)) ≡ FrameHom.cast_of f
-  hom-of_hom f = refl
-
-pub from Frm use concrete_category-coe as Frm-concrete_category-coe
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_frm {ℓ} :
-      {a b : Frm {ℓ}} (x : a ⟶ b) → Frm.of ⟨ ↥₁ a ⟩ ⟶ record { carrier = ⟨ ↥₁ b ⟩; str = Frm-str b }
-  unfolding Frm-carrier Set
-  Hom-cast_frm x = x
-
-pub mod Frm where
-  pub of_hom-hom {ℓ} : {X Y : Frm {ℓ}} (f : X ⟶ Y) → of_hom (Hom.hom (⇓ f)) ≡ Quiver.Hom-cast_frm f
-  unfolding Quiver.Hom-cast_frm
-  of_hom-hom f = refl
-
-  pub of_hom-id {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃frameX : Order.Frame X⦄
-      → of_hom (FrameHom.id X) ≡ 𝟙ˡ (Frm.of ⟨ X ⟩)
-  unfolding CategoryStruct-id FrameHom.cast_of
-  of_hom-id = refl
-
-  pub of_hom-comp {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type ℓ} ⦃cZ : Coded Z⦄
-      ⦃frameX : Order.Frame X⦄ ⦃frameY : Order.Frame Y⦄ ⦃frameZ : Order.Frame Z⦄ (f : FrameHom X Y)
-      (g : FrameHom Y Z)
-      → of_hom (FrameHom.comp g f) ≡ of_hom f ≫ of_hom g
-  unfolding CategoryStruct-comp FrameHom.cast_of
-  of_hom-comp f g = refl
-
-  pub of_hom_apply {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃frameX : Order.Frame X⦄
-      ⦃frameY : Order.Frame Y⦄ (f : FrameHom X Y) (x : X)
-      → ⟦ of_hom f ⟧ (carrier-wrap x) ≡ carrier-wrap (⟦ f ⟧ x)
-  unfolding FrameHom.cast_of
-  of_hom_apply f x = refl
-
-  pub inv-hom_apply {ℓ} : {X Y : Frm {ℓ}} (e : X ≅ Y) (x : ↥₁ X) → ⟦ e.inv ⟧ (⟦ e.hom ⟧ x) ≡ x
-  inv-hom_apply e x =
-      Root.Iso.hom-inv-id_apply e {F = λ A B. FrameHom (↥₁ A) (↥₁ B)} {carrier = λ A. ↥₁ A} x
-
-  pub hom-inv_apply {ℓ} : {X Y : Frm {ℓ}} (e : X ≅ Y) (s : ↥₁ Y) → ⟦ e.hom ⟧ (⟦ e.inv ⟧ s) ≡ s
-  hom-inv_apply e s =
-      Root.Iso.inv-hom-id_apply e {F = λ A B. FrameHom (↥₁ A) (↥₁ B)} {carrier = λ A. ↥₁ A} s
-
-  instance abbrev pub inhabited {ℓ} : Inhabited (Frm {ℓ})
-  inhabited = record {
-    default = record {
-      carrier = ⟨ PUnit ⟩;
-      str = (CompleteBooleanAlgebra.to_complete_distrib_lattice {α = PUnit}).to_frame;
-    };
-  }
-
-  abbrev pub hom_fun_like {ℓ} : (x x' : Frm {ℓ}) → FunLike (FrameHom (↥₁ x) (↥₁ x')) (↥₁ x) (↥₁ x')
-  hom_fun_like _ _ = FrameHom.fun_like
-
-  instance abbrev pub has_forget_to_lat {ℓ} :
-      HasForget₂
-        ⌜ Frm {ℓ} ⌝
-        (λ x₁ x₂. FrameHom (↥₁ x₁) (↥₁ x₂))
-        ↥₁◌
-        ⌜ Lat ⌝
-        (λ x₁ x₂. LatticeHom (↥₁ x₁) (↥₁ x₂))
-        ⦃cFD = Lat.hom_coded⦄
-        ↥₁◌
-        ⦃cCD = Lat.carrier_coded⦄
-        ⦃flFD = Lat.hom_fun_like⦄
-  has_forget_to_lat = record {
-    forget₂ = record {
-      obj = λ X. Lat.of (↥₁ X);
-      map = λ X Y f. Lat.of_hom (record {
-        to_sup_hom = record {
-          to_fun = ⟦ Hom.hom (⇓ f) ⟧;
-          map_sup'' = λ a b. in_eq (map-sup {F = FrameHom (↥₁ X) (↥₁ Y)} (Hom.hom (⇓ f)) a b);
-        };
-        map_inf'' = λ a b. in_eq (map-inf {F = FrameHom (↥₁ X) (↥₁ Y)} (Hom.hom (⇓ f)) a b);
-      });
-      map_id' =
-          unfold CategoryStruct-id DFunLike.coe FrameHom.id InfHom.id InfTopHom.id Lat-carrier
-            LatticeHom.id in
-          λ _. in_refl;
-      map_comp' =
-          unfold CategoryStruct-comp DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp
-            Lat-carrier LatticeHom.comp SupHom.comp in
-          λ _ _ _ _ _. in_refl;
-    };
-    forget_comp' =
-        unfold DFunLike.coe FrameHom.id InfHom.id InfTopHom.id Lat-carrier LatticeHom.id in in_refl;
-  }
-
-  pub mod Iso where
-    pub mk-symm-map-inf {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β) (a b : ↥₁ β)
-        → ⟦ OrderIso.symm e ⟧ (a ⊓ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊓ ⟦ OrderIso.symm e ⟧ b
-    mk-symm-map-inf {α} {β} e = recode (map-inf {α = ↥₁ β} {β = ↥₁ α} (OrderIso.symm e))
-
-    pub mk-symm_map-s_sup {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β) (s : Set (↥₁ β))
-        → ⟦ OrderIso.symm e ⟧ (s_sup s) ≐ s_sup (⟦ OrderIso.symm e ⟧ '' s)
-    mk-symm_map-s_sup {α} {β} e = recode (map-s_sup {α = ↥₁ β} {β = ↥₁ α} (OrderIso.symm e))
-
-    unfoldable abbrev pub mk-cast {ℓ} :
-        {a b : Frm {ℓ}} (x : of ⟨ ↥₁ a ⟩ ⟶ record { carrier = ⟨ ↥₁ b ⟩; str = Frm-str b }) → a ⟶ b
-    unfolding Frm-carrier Set
-    mk-cast x = x
-
-    unfoldable abbrev pub mk-cast_inv {ℓ} :
-        {a b : Frm {ℓ}} (x : of ⟨ ↥₁ b ⟩ ⟶ record { carrier = ⟨ ↥₁ a ⟩; str = Frm-str a }) → b ⟶ a
-    unfolding Frm-carrier Set
-    mk-cast_inv x = x
-
-    pub mk-hom-inv-id {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
-        → mk-cast (of_hom (record {
-          to_inf_top_hom = record {
-            to_inf_hom = record {
-              to_fun = ⟦ e ⟧;
-              map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' e;
-            };
-            map_top'' = in_eq (map-top e);
-          };
-          map_s_sup'' = coe_tc_frame_hom_of_frame_hom_class-map-s_sup' e;
-        }))
-            ≫ mk-cast_inv (of_hom (
-                FrameHom-mk
-                  (record {
-                    to_inf_hom = record {
-                      to_fun = ⟦ OrderIso.symm e ⟧;
-                      map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' (OrderIso.symm e);
-                    };
-                    map_top'' = in_eq (map-top (OrderIso.symm e));
-                  })
-                  (coe_tc_frame_hom_of_frame_hom_class-map-s_sup' (OrderIso.symm e))))
-          ≐ 𝟙ˡ α
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe FrameHom.comp FrameHom.id
-        InfHom.comp InfTopHom.comp InfTopHom.id
-    mk-hom-inv-id e = in_eq (hom_ext
-          (FrameHom.ext λ a. let h = OrderIso.symm_apply_apply e a in unfold Frm-carrier Set in h))
-
-    pub mk-inv-hom-id {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
-        → mk-cast_inv (of_hom (
-            FrameHom-mk
-              (record {
-                to_inf_hom = record {
-                  to_fun = ⟦ OrderIso.symm e ⟧;
-                  map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' (OrderIso.symm e);
-                };
-                map_top'' = in_eq (map-top (OrderIso.symm e));
-              })
-              (coe_tc_frame_hom_of_frame_hom_class-map-s_sup' (OrderIso.symm e))))
-            ≫ mk-cast (of_hom (record {
-              to_inf_top_hom = record {
-                to_inf_hom = record {
-                  to_fun = ⟦ e ⟧;
-                  map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' e;
-                };
-                map_top'' = in_eq (map-top e);
-              };
-              map_s_sup'' = coe_tc_frame_hom_of_frame_hom_class-map-s_sup' e;
-            }))
-          ≐ 𝟙ˡ β
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe FrameHom.comp FrameHom.id
-        InfHom.comp InfTopHom.comp InfTopHom.id
-    mk-inv-hom-id e = in_eq (hom_ext
-          (FrameHom.ext λ a. let h = OrderIso.apply_symm_apply e a in unfold Frm-carrier Set in h))
-
-    -- Constructs an isomorphism of frames from an order isomorphism between them.
-    unfoldable pub mk {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β) → α ≅ β
-    unfolding FrameHom.comp FrameHom.id InfHom.comp InfHom.id InfTopHom.comp InfTopHom.id
+    is_glb_s_inf' = unfold Frm-carrier Set in x.is_glb_s_inf';
+    is_lub_s_sup' = unfold Frm-carrier Set in x.is_lub_s_sup';
+    Lat, Lat-carrier, Lat-carrier-type, Lat-category, Lat-coded, Lat-concrete_category, Lat-str
+    law, recode, refl, ⇑, ⇓, ↥₁◌, ◌↔◌, ◌≐◌, ◌≡◌, ◌⊓◌, ⟦◌⟧, ⟨◌⟩
+    le_antisymm' = unfold Frm-carrier in x.le_antisymm';
+    le_inf' = unfold Frm-carrier in x.le_inf';
+    le_refl' = unfold Frm-carrier in x.le_refl';
+    le_sup_left' = unfold Frm-carrier in x.le_sup_left';
+    le_sup_right' = unfold Frm-carrier in x.le_sup_right';
+    le_top' = unfold Frm-carrier in x.le_top';
+    le_trans' = unfold Frm-carrier in x.le_trans';
+    lt_iff_le_not_ge' = unfold Frm-carrier in x.lt_iff_le_not_ge';
+    map-s_sup
     mk e = record {
-      hom = mk-cast (of_hom (record {
-        to_inf_top_hom = record {
-          to_inf_hom = record {
-            to_fun = ⟦ e ⟧;
-            map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' e;
-          };
-          map_top'' = coe_tc_frame_hom_of_frame_hom_class-map-top' e;
-        };
-        map_s_sup'' = coe_tc_frame_hom_of_frame_hom_class-map-s_sup' e;
-      }));
-      inv = mk-cast_inv (of_hom (record {
-        to_inf_top_hom = record {
-          to_inf_hom = record {
-            to_fun = ⟦ OrderIso.symm e ⟧;
-            map_inf'' = coe_tc_frame_hom_of_frame_hom_class-map-inf' (OrderIso.symm e);
-          };
-          map_top'' = coe_tc_frame_hom_of_frame_hom_class-map-top' (OrderIso.symm e);
-        };
-        map_s_sup'' = coe_tc_frame_hom_of_frame_hom_class-map-s_sup' (OrderIso.symm e);
-      }));
-      hom_inv_id' = mk-hom-inv-id e;
-      inv_hom_id' = mk-inv-hom-id e;
-    }
-
-    unfoldable abbrev pub mk-inv-cast {ℓ} :
-        {a b : Frm {ℓ}} (x : b ⟶ a) → of ⟨ ↥₁ b ⟩ ⟶ record { carrier = ⟨ ↥₁ a ⟩; str = Frm-str a }
-    unfolding Frm-carrier Set
-    mk-inv-cast x = x
-
-    pub mk-inv {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
-        → mk-inv-cast (mk e).inv
-          ≡ of_hom (
-              FrameHom-mk
-                (InfTopHom.mk
-                  (InfHom.mk ⟦ OrderIso.symm e ⟧ (mk-symm-map-inf e))
-                  (in_eq (map-top (OrderIso.symm e))))
-                (mk-symm_map-s_sup e))
-    unfolding mk mk-inv-cast
-    mk-inv e = refl
-
-    pub mk-hom {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
-        → Quiver.Hom-cast_frm (mk e).hom
-          ≡ of_hom (
-              FrameHom-mk
-                (InfTopHom.mk
-                  (record { to_fun = ⟦ e ⟧; map_inf'' = recode (map-inf {α = ↥₁ α} {β = ↥₁ β} e) })
-                  (in_eq (map-top e)))
-                (recode (map-s_sup {α = ↥₁ α} {β = ↥₁ β} e)))
-    unfolding mk Quiver.Hom-cast_frm
+    mk-cast x = x
+    mk-cast_inv x = x
     mk-hom e = refl
-
-pub from Frm use inhabited as Frm-inhabited, has_forget_to_lat as Frm-has_forget_to_lat
-
+    mk-hom-inv-id e = in_eq (hom_ext
+    mk-inv e = refl
+    mk-inv-cast x = x
+    mk-inv-hom-id e = in_eq (hom_ext
+    mk-symm-map-inf {α} {β} e = recode (map-inf {α = ↥₁ β} {β = ↥₁ α} (OrderIso.symm e))
+    mk-symm_map-s_sup {α} {β} e = recode (map-s_sup {α = ↥₁ β} {β = ↥₁ α} (OrderIso.symm e))
+    mk_internal hom' = record { hom' = hom' }
+    of_hom = λ _ _ a. ⇑ (Hom.mk_internal a);
+    of_hom_hom' = unfold law in λ _ _ _. in_refl;
+    OrderBot-to_bot, OrderIso-equiv_like, OrderIso-fun_like, OrderIso-fun_like-coe,
+    OrderIso-order_iso_class, OrderTop, OrderTop-to_top, PUnit-complete_boolean_algebra,
+    OrderIsoClass-to_complete_lattice_hom_class, SInfHomClass-to_inf_top_hom_class,
+    PartialOrder, Preorder, RelIso-coded, SemilatticeInf-to_min, SemilatticeSup, Set,
+    pub ext {ℓ} : {X Y : Frm {ℓ}} {x y : Hom X Y} (hom' : x.hom' ≡ y.hom') → x ≡ y
+    pub ext_iff {ℓ} : {X Y : Frm {ℓ}} {x y : Hom X Y} → x ≡ y ↔ x.hom' ≡ y.hom'
+    pub from mathlib.CategoryTheory.Elementwise.Iso use hom-inv-id_apply, inv-hom-id_apply
+    pub from mathlib.Order.CompleteBooleanAlgebra.Order.Frame use coded
+    pub hom' : FrameHom (↥₁ X) (↥₁ Y)
+    pub mk-hom {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
+    pub mk-hom-inv-id {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
+    pub mk-inv {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
+    pub mk-inv-hom-id {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
+    pub mk-symm-map-inf {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β) (a b : ↥₁ β)
+    pub mk-symm_map-s_sup {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β) (s : Set (↥₁ β))
+    Set-Unwrap-cast, Set-wrap-cast, SupSet, Top, id, s_inf, s_sup, ⊤, ⊥ₒ, ◌''◌, ◌ᶜ, ◌⇨◌, ◌∘◌, ◌≃o◌
+    SSupHomClass-to_sup_bot_hom_class, coe_tc_frame_hom_of_frame_hom_class-map-inf',
+    sup = λ a a''. ⇑ (x.sup (⇓ a) (⇓ a''));
+    sup_le' = unfold Frm-carrier in x.sup_le';
+    to_bot = Bot.via_frm_carrier x.to_bot;
+    to_bounded_order = BoundedOrder.via_frm_carrier {la = x} x.to_bounded_order;
+    to_category_struct = record {
+    to_inf_set = InfSet.via_carrier_carrier x.to_inf_set;
+    to_lattice = Lattice.via_carrier_order_bot' x.to_lattice;
+    to_le = Le.via_carrier_carrier x.to_le;
+    to_lt = Lt.via_carrier_frm x.to_lt;
+    to_order_bot = OrderBot.via_frm_carrier {la = la} x.to_order_bot;
+    to_order_top = OrderTop.via_frm_carrier {la = la} x.to_order_top;
+    to_partial_order = PartialOrder.via_carrier_frm x.to_partial_order;
+    to_preorder = Preorder.via_frm_carrier x.to_preorder;
+    to_semilattice_sup = SemilatticeSup.via_carrier_lattice_fifth x.to_semilattice_sup;
+    to_sup_set = SupSet.via_carrier_of_carrier x.to_sup_set;
+    to_top = Top.via_carrier_order_top_frm x.to_top;
+    TypeCat-Fun-concrete_category-coe, types, 𝟙ˡ, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≫◌, ◌⟶◌, ◌⥤◌
+    unfoldable abbrev pub mk-cast {ℓ} :
+    unfoldable abbrev pub mk-cast_inv {ℓ} :
+    unfoldable abbrev pub mk-inv-cast {ℓ} :
+    unfoldable pub mk {ℓ} : {α β : Frm {ℓ}} (e : ↥₁ α ≃o ↥₁ β) → α ≅ β
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe FrameHom.comp FrameHom.id
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe FrameHom.comp FrameHom.id
+    unfolding FrameHom.comp FrameHom.id InfHom.comp InfHom.id InfTopHom.comp InfTopHom.id
+    unfolding Frm-carrier Set
+    unfolding Frm-carrier Set
+    unfolding Frm-carrier Set
+    unfolding mk mk-inv-cast
+    unfolding mk Quiver.Hom-cast_frm
+    via_frm_carrier x = record {
+    }
+    }
+    };
+    };
+    };
+  -- The type of morphisms in `Frm`.
+  -- The underlying frame.
+  -- View a `FrameHom` as a morphism in `Frm`.
+  abbrev pub forget {ℓ} : ⌜ Frm {ℓ} ⌝ ⥤ ⌜ U {ℓ} ⌝
+  abbrev pub hom_coded {ℓ} : (x x' : Frm {ℓ}) → Coded (FrameHom (↥₁ x) (↥₁ x'))
+  abbrev pub hom_fun_like {ℓ} : (x x' : Frm {ℓ}) → FunLike (FrameHom (↥₁ x) (↥₁ x')) (↥₁ x) (↥₁ x')
+  abbrev pub of {ℓ} : (carrier : U {ℓ}) ⦃str : Order.Frame carrier.carrier⦄ → Frm {ℓ}
+  abbrev pub of_hom {ℓ} :
+  abbrev pub via_carrier_carrier {ℓ} : {a : Frm {ℓ}} (x : InfSet a.carrier.carrier) → InfSet (↥₁ a)
+  abbrev pub via_carrier_carrier {ℓ} : {a : Frm {ℓ}} (x : Le a.carrier.carrier) → Le (↥₁ a)
+  abbrev pub via_carrier_frame {ℓ} :
+  abbrev pub via_carrier_frame {ℓ} : {a : Frm {ℓ}} (x : Compl a.carrier.carrier) → Compl (↥₁ a)
+  abbrev pub via_carrier_frame {ℓ} : {a : Frm {ℓ}} (x : HImp a.carrier.carrier) → HImp (↥₁ a)
+  abbrev pub via_carrier_frm {ℓ} :
+  abbrev pub via_carrier_frm {ℓ} : {a : Frm {ℓ}} (x : Lt a.carrier.carrier) → Lt (↥₁ a)
+  abbrev pub via_carrier_lattice_fifth {ℓ} :
+  abbrev pub via_carrier_of_carrier {ℓ} :
+  abbrev pub via_carrier_order_bot' {ℓ} :
+  abbrev pub via_carrier_order_top_frm {ℓ} : {a : Frm {ℓ}} (x : Top a.carrier.carrier) → Top (↥₁ a)
+  abbrev pub via_frm_carrier {ℓ} :
+  abbrev pub via_frm_carrier {ℓ} :
+  abbrev pub via_frm_carrier {ℓ} :
+  abbrev pub via_frm_carrier {ℓ} : {a : Frm {ℓ}} (x : Bot a.carrier.carrier) → Bot (↥₁ a)
+  abbrev pub via_frm_carrier {ℓ} : {a : Frm {ℓ}} (x : Preorder a.carrier.carrier) → Preorder (↥₁ a)
+  carrier-coded {f} = f.carrier.coded
+  carrier-type = record { sort = λ f. Frm-carrier f }
+  carrier-unwrap x = x
+  carrier-unwrap-cast {f} = record { Inner = f.carrier.carrier; fn = carrier-unwrap }
+  carrier-wrap x = x
+  carrier-wrap-cast {f} = record { Inner = f.carrier.carrier; fn = carrier-wrap }
+  cast_of x = x
+  category = record {
+  coded = hlevel (codes, Order.Frame.coded)
+  coe-comp = refl
+  coe-id = refl
+  coe_of X = refl
+  comp_apply f g x = simp coe-comp refl
+  concrete_category = record {
+  concrete_category-coe {X} {Y} = record {
+  concrete_category-comp_apply _ _ _ _ _ _ = in_refl
+  ext {f} {g} w =
+  ext_iff = (λ h. rw (← h) λ _. refl, ext)
+  forget = forget⟨ concrete_category ⟩
+  forget-map f = refl
+  from Hom use coded as Hom-coded
+  has_forget_to_lat = record {
+  Hom-cast_frm x = x
+  hom-comp f g = refl
+  hom-id = refl
+  hom-inv_apply e s =
+  hom-of_hom f = refl
+  hom_coded _ _ = FrameHom.coded
+  hom_ext {f} {g} hf i = ⇑ (Hom.ext {x = ⇓ f} {y = ⇓ g} hf i)
+  hom_ext_iff = (λ h i. Hom.hom (⇓ (h i)), hom_ext)
+  hom_fun_like _ _ = FrameHom.fun_like
+  id_apply X x = simp coe-id refl
+  inhabited = record {
+  instance abbrev pub carrier-type {ℓ} : CoeType (Frm {ℓ})
+  instance abbrev pub carrier-unwrap-cast {ℓ} : {f : Frm {ℓ}} → Unwrap (↥₁ f)
+  instance abbrev pub carrier-wrap-cast {ℓ} : {f : Frm {ℓ}} → Wrap (↥₁ f)
+  instance abbrev pub category {ℓ} : Category {ℓ + 1, ℓ} Frm
+  instance abbrev pub concrete_category {ℓ} :
+  instance abbrev pub concrete_category-coe {ℓ} : {X Y : Frm {ℓ}} → CoeFun (X ⟶ Y)
+  instance abbrev pub has_forget_to_lat {ℓ} :
+  instance abbrev pub inhabited {ℓ} : Inhabited (Frm {ℓ})
+  instance pub coded {ℓ} : Coded (Frm {ℓ})
+  instance unfoldable abbrev pub carrier-coded {ℓ} : {f : Frm {ℓ}} → Coded (Frm-carrier f)
+  inv-hom_apply e x =
+  of carrier ⦃str⦄ = record { carrier = carrier; str = str }
+  of_hom f = ConcreteCategory-of_hom ⌜ Frm ⌝ ↥₁◌ ⦃i = concrete_category⦄ (FrameHom.cast_of f)
+  of_hom-comp f g = refl
+  of_hom-hom f = refl
+  of_hom-id = refl
+  of_hom_apply f x = refl
+  pub carrier : U {ℓ}
+  pub coe-comp {ℓ} : {X Y Z : Frm {ℓ}} {f : X ⟶ Y} {g : Y ⟶ Z} → ⟦ f ≫ g ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
+  pub coe-id {ℓ} : {X : Frm {ℓ}} → ⟦ 𝟙ˡ X ⟧ ≡ id
+  pub coe_of {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃frameX : Order.Frame X⦄ → ⟨ ↥₁ (of ⟨ X ⟩) ⟩ ≡ ⟨ X ⟩
+  pub comp_apply {ℓ} :
+  pub concrete_category-comp_apply {ℓ} : (X Y Z : Frm {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X)
+  pub ext {ℓ} : {X Y : Frm {ℓ}} {f g : X ⟶ Y} (w : (x : ↥₁ X) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
+  pub ext_iff {ℓ} : {X Y : Frm {ℓ}} {f g : X ⟶ Y} → f ≡ g ↔ ((x : ↥₁ X) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
+  pub forget-map {ℓ} : {X Y : Frm {ℓ}} (f : X ⟶ Y) → ⟦ forget $₁ f ⟧ ≡ ⟦ f ⟧
+  pub from mathlib.Order.CompleteBooleanAlgebra.Order use Frame
+  pub from mathlib.Order.Hom.CompleteLattice.FrameHom use coded, ext, fun_like
+  pub hom-comp {ℓ} : {X Y Z : Frm {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z)
+  pub hom-id {ℓ} : {X : Frm {ℓ}} → Hom.hom (⇓ (𝟙ˡ X)) ≡ FrameHom.id (↥₁ X)
+  pub hom-inv_apply {ℓ} : {X Y : Frm {ℓ}} (e : X ≅ Y) (s : ↥₁ Y) → ⟦ e.hom ⟧ (⟦ e.inv ⟧ s) ≡ s
+  pub hom-of_hom {ℓ} :
+  pub hom_ext {ℓ} : {X Y : Frm {ℓ}} {f g : X ⟶ Y} (hf : Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)) → f ≡ g
+  pub hom_ext_iff {ℓ} : {X Y : Frm {ℓ}} {f g : X ⟶ Y} → f ≡ g ↔ Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)
+  pub id_apply {ℓ} : (X : Frm {ℓ}) (x : ↥₁ X) → ⟦ 𝟙ˡ X ⟧ x ≡ x
+  pub inv-hom_apply {ℓ} : {X Y : Frm {ℓ}} (e : X ≅ Y) (x : ↥₁ X) → ⟦ e.inv ⟧ (⟦ e.hom ⟧ x) ≡ x
+  pub mod Frame where
+  pub mod Frame where
+  pub mod Hom where
+  pub mod Hom where
+  pub mod Iso where
+  pub mod Iso where
+  pub of_hom-comp {ℓ} :
+  pub of_hom-hom {ℓ} : {X Y : Frm {ℓ}} (f : X ⟶ Y) → of_hom (Hom.hom (⇓ f)) ≡ Quiver.Hom-cast_frm f
+  pub of_hom-id {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃frameX : Order.Frame X⦄
+  pub of_hom_apply {ℓ} :
+  pub record Hom {ℓ} (X Y : Frm {ℓ}) : Type ℓ where
+  pub str : Order.Frame carrier.carrier
+  unfoldable abbrev pub carrier-unwrap {ℓ} : {f : Frm {ℓ}} (x : ↥₁ f) → f.carrier.carrier
+  unfoldable abbrev pub carrier-wrap {ℓ} : {f : Frm {ℓ}} (x : f.carrier.carrier) → ↥₁ f
+  unfoldable abbrev pub cast_of {ℓ} :
+  unfoldable abbrev pub Hom-cast_frm {ℓ} :
+  unfoldable pub from mathlib.Order.Hom.CompleteLattice.FrameHom use comp, id
+  unfolding CategoryStruct-comp
+  unfolding CategoryStruct-comp DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp
+  unfolding CategoryStruct-comp DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp
+  unfolding CategoryStruct-comp FrameHom.cast_of
+  unfolding CategoryStruct-id
+  unfolding CategoryStruct-id DFunLike.coe FrameHom.id InfTopHom.id
+  unfolding CategoryStruct-id FrameHom.cast_of
+  unfolding DFunLike.coe
+  unfolding FrameHom.cast_of
+  unfolding Frm-carrier
+  unfolding Frm-carrier
+  unfolding Frm-carrier
+  unfolding Frm-carrier
+  unfolding Frm-carrier Set
+  unfolding Frm-carrier Set
+  unfolding Quiver.Hom-cast_frm
+  via_carrier_carrier x = record { le = λ a a''. x.le (⇓ a) (⇓ a'') }
+  via_carrier_carrier x = record { s_inf = λ a. ⇑ (s_inf ⦃i = x⦄ (⇑ λ a''. ⇓ a (⇑ a''))) }
+  via_carrier_frame x = record {
+  via_carrier_frame x = record { compl = λ a. ⇑ (◌ᶜ ⦃complα = x⦄ (⇓ a)) }
+  via_carrier_frame x = record { himp = λ a a''. ⇑ (◌⇨◌ ⦃hiα = x⦄ (⇓ a) (⇓ a'')) }
+  via_carrier_frm x = record {
+  via_carrier_frm x = record { lt = λ a a''. x.lt (⇓ a) (⇓ a'') }
+  via_carrier_lattice_fifth x = record {
+  via_carrier_of_carrier x = record { s_sup = λ a. ⇑ (s_sup ⦃i = x⦄ (⇑ λ a''. ⇓ a (⇑ a''))) }
+  via_carrier_order_bot' x = record {
+  via_carrier_order_top_frm x = record { top = ⇑ (⊤ ⦃topα = x⦄) }
+  via_frm_carrier x = record {
+  via_frm_carrier x = record {
+  via_frm_carrier x = record {
+  via_frm_carrier x = record { bot = ⇑ (⊥ₒ ⦃botα = x⦄) }
+  via_frm_carrier {la} x = record {
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+--
+--
+--
+--
+-- # The category of frames
+-- ## References
+-- * [nLab, *Frm*](https://ncatlab.org/nlab/show/Frm)
+-- Authors: Yaël Dillies
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The category of frames.
+-- This file defines `Frm`, the category of frames.
 -- ── rulesets
+Frm-carrier f = f.carrier.carrier
+Frm-str f = Order.Frame.via_frm_carrier f.str
+from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget⟨◌⟩
+from mathlib.Instances.Parts.Order use basics, class_codes, lattices
+from mathlib.Order.Category.Lat use
+from mathlib.Order.Hom.Bounded use map-top
+from mathlib.Order.Hom.BoundedLattice use
+from mathlib.Order.Hom.CompleteLattice use
+from mathlib.Order.Hom.CompleteLattice.FrameHom use mk as FrameHom-mk
+from mathlib.Order.Hom.Lattice use LatticeHom, LatticeHomClass-to_inf_hom_class, map-inf, map-sup
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+instance abbrev pub Frm-str {ℓ} : (f : Frm {ℓ}) → Order.Frame (↥₁ f)
+mod Root where
+pub from Frm use
+pub from Frm use category as Frm-category, concrete_category as Frm-concrete_category
+pub from Frm use coded as Frm-coded
+pub from Frm use concrete_category-coe as Frm-concrete_category-coe
+pub from Frm use inhabited as Frm-inhabited, has_forget_to_lat as Frm-has_forget_to_lat
+pub from Frm.Hom use coded as Frm-Hom-coded
+pub mod Bot where
+pub mod BoundedOrder where
+pub mod Compl where
+pub mod CompleteLattice where
+pub mod FrameHom where
+pub mod FrameHom where
+pub mod Frm where
+pub mod Frm where
+pub mod Frm where
+pub mod Frm where
+pub mod Frm where
+pub mod HImp where
+pub mod InfSet where
+pub mod Lattice where
+pub mod Le where
+pub mod Lt where
+pub mod Order where
+pub mod Order where
+pub mod OrderBot where
+pub mod OrderTop where
+pub mod PartialOrder where
+pub mod Preorder where
+pub mod Quiver where
+pub mod SemilatticeSup where
+pub mod SupSet where
+pub mod Top where
+pub record Frm {ℓ} : Type (ℓ + 1) where
 pub ruleset simps = (Frm.of_hom-hom, Frm.hom-comp, Frm.of_hom-comp, Frm.Iso.mk-inv, Frm.coe-id,
-    Frm.of_hom-id, Frm.hom-id, Frm.forget-map, Frm.Iso.mk-hom, Frm.coe-comp)
+unfoldable pub Frm-carrier {ℓ} : (f : Frm {ℓ}) → Type ℓ
+unfoldable pub from Frm use carrier-coded as Frm-carrier-coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+use mathlib.CategoryTheory.Elementwise.Iso
+use mathlib.Order.Category.Lat.Lat
+use mathlib.Order.CompleteBooleanAlgebra.CompleteBooleanAlgebra
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.Hom.BoundedLattice.InfTopHom
+use mathlib.Order.Hom.Lattice.InfHom
+use mathlib.Order.Hom.Lattice.LatticeHom
+use mathlib.Order.Hom.Lattice.SupHom

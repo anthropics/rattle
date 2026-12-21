@@ -1,97 +1,97 @@
+
+
+
+
+
+
+
+
+
+                return body;
+            .add(ExprKind::Finally(lent, cleanup), unit, self.cx.span(body))
+            Access::Pinned
+            Access::Unique
+            Grows self.old.cx self.new.cx
+            HasExpr self.old.cx lender.value
+            if has_no_body {
+            Lender { value, statement },
+            otherwise: None,
+            pattern: self.bind_name(name, self.cx.ty(reference)),
+            return cleanup;
+            return self.reject_type(span, ty, Error::NoSuchField(ty));
+            self.cx.add_subpatterns(&[(0, parameter)]),
+            self.cx.span(lender.value),
+            self.cx.ty(lender.value),
+            self.cx.unit(),
+            value: Some(reference),
+            written: None,
+            }
+            × HasExpr self.new.cx result.1.value
+            × HasExpr self.old.cx body
+            × HasRun self.new.cx Column.subpatterns result.0
+            × HasStatement self.new.cx result.1.statement
+            × HasStatement self.old.cx lender.statement
+        (
+        )
+        );
+        // An array of unknown length has no fields, so core's impl drops its elements.
+        ensures {
+        ensures { Builds self.old.cx self.new.cx result }
+        if !matches!(self.cx.head(ty), Head::Named(_) | Head::Tuple | Head::Array) {
+        if has_no_body {
+        let (parameter, value) = self.unnamed(name.span(), ty, true);
+        let (ty, span, unit) = (
+        let access = if is_pinned {
+        let cleanup = self.cx.add(ExprKind::Unpack(lender.value), unit, span);
+        let ended = self.ending_temporaries(body);
+        let lent = self.cx.add(ExprKind::Block(statements, ended), unit, self.cx.span(body));
+        let reference = self.borrow(access, value);
+        let statement = Statement::Let {
+        let statements = self.cx.add_statements(&[lender.statement]);
+        requires {
+        requires { HasTy self.old.cx ty }
+        self.cx
+        }
+        }
+        }
+        }
+        } else {
+        };
+        };
+    /// Binds `self`, and gives the method's parameters and the statement that lends its value.
+    /// Runs the body, and then drops each field. With no body, nothing is borrowed.
+    pub(crate) fn lend_self(&mut self, name: Ident<'src>, ty: Ty, is_pinned: bool) -> (Run, Lender)
+    pub(crate) fn then_drop_fields(&mut self, lender: Lender, body: Expr, has_no_body: bool) -> Expr
+    statement: Statement,
+    value: Expr,
+    {
+    {
+    }
+    }
+  from Rattle.typeck.specs.Ids use Builds, Column, Grows, HasExpr, HasRun, HasStatement, HasTy
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! A borrowing destructor, `fn drop(&mut self) { body }`, is sugar for this:
 //!
-//! ```text
-//! fn drop(mut value) {
-//!     do {
-//!         let self = &mut value;
 //!         body
-//!     } finally {
+//!         let self = &mut value;
 //!         unpack value, so that its fields are then dropped where they are
+//!     do {
 //!     }
-//! }
+//!     } finally {
 //! ```
-
+//! ```text
+//! A borrowing destructor, `fn drop(&mut self) { body }`, is sugar for this:
+//! fn drop(mut value) {
+//! }
+/// The value that is being dropped, and `let self = &mut value;`.
 ghost {
-  from Rattle.typeck.specs.Ids use Builds, Column, Grows, HasExpr, HasRun, HasStatement, HasTy
-};
-
+impl<'src> Checker<'src> {
+pub(crate) struct Lender {
 use crate::checker::Checker;
 use crate::{Error, Expr, ExprKind, Run, Statement};
 use syntax::Ident;
 use types::{Access, Head, Ty};
-
-impl<'src> Checker<'src> {
-    /// Binds `self`, and gives the method's parameters and the statement that lends its value.
-    pub(crate) fn lend_self(&mut self, name: Ident<'src>, ty: Ty, is_pinned: bool) -> (Run, Lender)
-        requires { HasTy self.old.cx ty }
-        ensures {
-            Grows self.old.cx self.new.cx
-            × HasRun self.new.cx Column.subpatterns result.0
-            × HasExpr self.new.cx result.1.value
-            × HasStatement self.new.cx result.1.statement
-        }
-    {
-        let (parameter, value) = self.unnamed(name.span(), ty, true);
-        let access = if is_pinned {
-            Access::Pinned
-        } else {
-            Access::Unique
-        };
-        let reference = self.borrow(access, value);
-        let statement = Statement::Let {
-            pattern: self.bind_name(name, self.cx.ty(reference)),
-            written: None,
-            value: Some(reference),
-            otherwise: None,
-        };
-        (
-            self.cx.add_subpatterns(&[(0, parameter)]),
-            Lender { value, statement },
-        )
-    }
-
-    /// Runs the body, and then drops each field. With no body, nothing is borrowed.
-    pub(crate) fn then_drop_fields(&mut self, lender: Lender, body: Expr, has_no_body: bool) -> Expr
-        requires {
-            HasExpr self.old.cx lender.value
-            × HasStatement self.old.cx lender.statement
-            × HasExpr self.old.cx body
-        }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let (ty, span, unit) = (
-            self.cx.ty(lender.value),
-            self.cx.span(lender.value),
-            self.cx.unit(),
-        );
-
-        // An array of unknown length has no fields, so core's impl drops its elements.
-        if !matches!(self.cx.head(ty), Head::Named(_) | Head::Tuple | Head::Array) {
-            if has_no_body {
-                return body;
-            }
-            return self.reject_type(span, ty, Error::NoSuchField(ty));
-        }
-
-        let cleanup = self.cx.add(ExprKind::Unpack(lender.value), unit, span);
-        if has_no_body {
-            return cleanup;
-        }
-
-        let ended = self.ending_temporaries(body);
-        let statements = self.cx.add_statements(&[lender.statement]);
-        let lent = self.cx.add(ExprKind::Block(statements, ended), unit, self.cx.span(body));
-        self.cx
-            .add(ExprKind::Finally(lent, cleanup), unit, self.cx.span(body))
-    }
 }
-
-/// The value that is being dropped, and `let self = &mut value;`.
-#[derive(Clone, Copy)]
-pub(crate) struct Lender {
-    value: Expr,
-    statement: Statement,
 }
+};

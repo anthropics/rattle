@@ -1,1826 +1,1826 @@
--- Copyright (c) 2017 Kenny Lau. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau, Mario Carneiro, Johannes Hölzl, Chris Hughes, Jens Wagemaker, Jon Eugster
--- Modified by Anthropic, 2026-12-13
---
--- # Units (i.e., invertible elements) of a monoid
---
--- An element of a `Monoid` is a unit if it has a two-sided inverse.
---
--- ## Main declarations
---
--- * `Units M`: the group of units (i.e., invertible elements) of a monoid.
--- * `IsUnit x`: a predicate asserting that `x` is a unit (i.e., invertible element) of a monoid.
---
--- For both declarations, there is an additive counterpart: `AddUnits` and `IsAddUnit`.
--- See also `Prime`, `Associated`, and `Irreducible` in
--- `mathlib.Algebra.GroupWithZero.Associated`.
---
--- ## Notation
---
--- We provide `M ˣ` as notation for `Units M`, resembling the notation `R ˣ` for the units of a
--- ring, which is common in mathematics.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, -⟨◌+1⟩, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-use mathlib.Algebra.Group.Commute.Defs.AddCommute
-use mathlib.Algebra.Group.Commute.Defs.Commute
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddGroup, AddGroup-to_sub_neg_monoid, CommGroup, Group, Group-to_div_inv_monoid,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      rw (← Commute.mul-pow (Commute-coe-inv a)) (in_eq (rw (mul-inv, one-pow)));
+                      rw (← Commute.mul-pow (Commute-inv-coe a)) (in_eq (rw (inv-mul, one-pow)));
+                      unfold law in
+                      unfold law in
+                  inv = (a ⁻¹).val ^ n;
+                  inv_val' =
+                  val = a.val ^ n;
+                  val_inv' =
+                rw (← Commute.mul-pow (Commute-coe-inv a)) (in_eq (rw (mul-inv, one-pow)));
+                rw (← Commute.mul-pow (Commute-inv-coe a)) (in_eq (rw (inv-mul, one-pow)));
+                unfold law in
+                unfold law in
+                }⦄ ⟭
+                ⦃npM = NPow.mk λ n a. record {
+              (h1 : El (x.0 * x.1 ≡ᵖ 𝟙)) (h2 : El (x.1 * x.0 ≡ᵖ 𝟙))
+              (h1 : El (x.0 + x.1 ≡ᵖ 𝟘)) (h2 : El (x.1 + x.0 ≡ᵖ 𝟘))
+              (in_eq refl))
+              (n + 1)
+              (λ _ _. AddUnits α)
+              (λ _ _. α ˣ)
+              (λ n a. a ^ n)
+              (↑ℤ (suc n))
+              (↑ℤ (suc n))
+              a
+              a ◌•◌
+              in_refl)
+              rw (← Commute.mul-pow (Commute-coe-inv a)) (in_eq (rw (mul-inv, one-pow))))
+              rw (← Commute.mul-pow (Commute-inv-coe a)) (in_eq (rw (inv-mul, one-pow))))
+              sym (one-mul u'.inv)
+              sym (zero-add u'.neg)
+              λ n a. (a ^ suc n) ⁻¹) ⁻¹
+              λ n a. - (suc n • a)
+              → record { val = x.0; inv = x.1; val_inv' = h1; inv_val' = h2 } ≡ u')
+              → record { val = x.0; neg = x.1; val_neg' = h1; neg_val' = h2 } ≡ u')
+              ∙ add-zero v.neg
+              ∙ add_assoc v.neg u'.val u'.neg
+              ∙ ap (v.inv *◌) (Units.val-inv u')
+              ∙ ap (v.neg +◌) (out_eq u'.val_neg')
+              ∙ ap (◌* u'.inv) (sym (Units.inv-val v) ∙ ap (v.inv *◌) (sym e))
+              ∙ ap (◌+ u'.neg) (sym (out_eq v.neg_val') ∙ ap (v.neg +◌) (sym e))
+              ∙ mul-one v.inv
+              ∙ mul_assoc v.inv u'.val u'.inv
+            ((a ⁻¹).val ^ₙ 0)
+            (a.val ^ₙ 0)
+            (ap₂ (λ a b. (a, b)) e p) (λ h1 h2. refl) v.val_inv' v.inv_val')
+            (ap₂ (λ a b. (a, b)) e p) (λ h1 h2. refl) v.val_neg' v.neg_val')
+            (u'.inv, (rw (← out_eq hu) (Units.val-inv u'), rw (← out_eq hu) (Units.inv-val u'))),
+            (u'.neg, (rw (← out_eq hu) (dec u'.val_neg'), rw (← out_eq hu) (dec u'.neg_val'))),
+            (unfold law in
+            (unfold law in
+            (λ (x : α × α).
+            (λ (x : α × α).
+            * a
+            ^⟬ NPow.to_pow
+            in_ex (record { val = x; inv = b; val_inv' = in_eq hb.0; inv_val' = in_eq hb.1 })
+            in_ex (record { val = x; neg = b; val_neg' = in_eq hb.0; neg_val' = in_eq hb.1 })
+            inv = (a ⁻¹).val ^ n;
+            inv_val' =
+            val = a.val ^ n;
+            val-add (- u) v
+            val-add v (- u)
+            val-mul (u ⁻¹) v
+            val-mul v (u ⁻¹)
+            val_inv' =
+            ∙ add-zero a)),
+            ∙ add_assoc a u.val (- u).val
+            ∙ ap ((- u).val +◌) (out_eq hv)
+            ∙ ap ((u ⁻¹).val *◌) (out_eq hv)
+            ∙ ap (a *◌) (mul-inv u)
+            ∙ ap (a +◌) (add-neg u)
+            ∙ ap (◌* (u ⁻¹).val) (out_eq hv)
+            ∙ ap (◌* a) (inv-mul u)
+            ∙ ap (◌+ (- u).val) (out_eq hv)
+            ∙ ap (◌+ a) (neg-add u)
+            ∙ mul-one a)),
+            ∙ mul_assoc a u.val (u ⁻¹).val
+            ∙ one-mul a)),
+            ∙ sym (add_assoc (- u).val u.val a)
+            ∙ sym (mul_assoc (u ⁻¹).val u.val a)
+            ∙ zero-add a)),
+          (AddUnits.add-neg_cancel_left (add_unit' h) b)
+          add-neg a))
+          add-neg b))
+          in_eq (
+          in_eq (
+          in_eq (
+          in_eq (
+          inv = a ⁻¹;
+          inv_val' = in_eq (inv-mul_cancel a);
+          neg = - a;
+          neg_val' = in_eq (neg-add_cancel a);
+          obtain p λ b hb. obtain q λ c hc. ∣ (b, (hb, rw (left_inv-eq_right_inv hc hb) at hc)) ∣₁)
+          obtain p λ b hb. obtain q λ c hc. ∣ (b, (hb, rw (left_neg-eq_right_neg hc hb) at hc)) ∣₁)
+          p : u'.inv ≡ v.inv
+          p : u'.neg ≡ v.neg
+          p =
+          p =
+          subst
+          subst
+          unfold law in λ a. rw (Units.inv-mul-eq_iff_eq-mulᵖ, IsUnit.unit_spec, mul-one a) in_refl;
+          val = a;
+          val = a;
+          val_inv' = in_eq (mul-inv_cancel a);
+          val_neg' = in_eq (add-neg_cancel a);
+          }
+          λ e. obtain e λ b hb.
+          λ e. obtain e λ b hb.
+          λ x hx. obtain e₂ λ y hy. in_ex (x * y) (in_eq (Units.val-mul x y ∙ ap₂ ◌*◌ hx hy))
+          ≐ (div_inv_monoid-cases_int
+          ≐ - sub_neg_add_monoid-cases_int
+          ≐ record {
+          ≐ 𝟙
+        ((Classical.choose h) ⁻¹).val in_refl
+        (- Classical.choose h).val in_refl
+        (record {
+        (record {
+        (record { val = 𝟘; neg = 𝟘; val_neg' = in_eq (zero-add 𝟘); neg_val' = in_eq (zero-add 𝟘) })
+        (record { val = 𝟙; inv = 𝟙; val_inv' = in_eq (one-mul 𝟙); inv_val' = in_eq (one-mul 𝟙) })
+        (λ h. ∥∥₁_map (out_ex h) λ (u', hu).
+        (λ h. ∥∥₁_map (out_ex h) λ (u', hu).
+        (λ t. record { val = t.0; inv = t.1.0; val_inv' = t.1.1.0; inv_val' = t.1.1.1 })
+        (λ t. record { val = t.0; neg = t.1.0; val_neg' = t.1.1.0; neg_val' = t.1.1.1 })
+        decidable_of_iff' (x.val ≡ᵖ x'.val) (iff_by (eqv (ext_iff {u = x} {v = x'})))
+        div-eq-mul-inv {G = α}, mul_assoc {G = α})
+        div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
+        in_eq (rw (← AddCommute.add-nsmul (AddCommute-coe-neg a) n, add-neg a, nsmul-zero n));
+        in_eq (rw (← AddCommute.add-nsmul (AddCommute-neg-coe a) n, neg-add a, nsmul-zero n));
+        in_refl
+        in_refl
+        in_refl
+        in_refl
+        IsAddUnit.add (is_add_unit u))
+        IsUnit.mul (is_unit u))
+        let e : ∥ ((u' : AddUnits M) × u'.val ≡ a) ∥₁ = dec h in
+        let e : ∥ ((u' : AddUnits M) × u'.val ≡ a) ∥₁ = dec h in
+        let e : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h in
+        let e : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h in
+        let e : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h in
+        let e₁ : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h₁ in
+        let e₂ : ∥ ((u' : M ˣ) × u'.val ≡ b) ∥₁ = dec h₂ in
+        let Units-val-Injective = val-Injective {α = α} in
+        obtain e λ u' hu. rw (← hu, Units.eq-one u') Units.val-one
+        obtain e λ u' hu. ∣ (u'.inv, rw (← hu) (out_eq u'.inv_val')) ∣₁
+        obtain e λ u' hu. ∣ (u'.inv, rw (← hu) (out_eq u'.val_inv')) ∣₁
+        obtain e λ u' hu. ∣ (u'.neg, rw (← hu) (out_eq u'.neg_val')) ∣₁
+        obtain e λ u' hu. ∣ (u'.neg, rw (← hu) (out_eq u'.val_neg')) ∣₁
+        obtain e₁
+        rw (add_assoc a.val (- b).val (b.val + (- a).val), neg-add_cancel_left b (- a).val,
+        rw (add_assoc b.val (- a).val (a.val + (- b).val), neg-add_cancel_left a (- b).val,
+        rw (AddUnits.val-neg-eq-neg-val (add_unit' h)) at
+        rw (mul_assoc _, ← mul_assoc u₁.inv u₁.val u₂.val, inv-val, one-mul u₂.val, inv-val) in_refl
+        rw (mul_assoc _, ← mul_assoc u₂.val u₂.inv u₁.inv, val-inv, one-mul u₁.inv, val-inv) in_refl
+        search (Units-val-Injective, Injective.eq_iff)
+        to_div = record { div = DivInvMonoid.div' ⦃invG = inv_of_is_unit h⦄ };
+        to_inv = inv_of_is_unit h;
+        to_monoid = hM.to_monoid;
+        to_zpow = record { zpow = zpow_rec ⦃invG = inv_of_is_unit h⦄ npow_rec };
+        unfold law in λ a. rw (Units.inv-mul-eq_iff_eq-mulᵖ, IsUnit.unit_spec, mul-one a) in_refl;
+        where
+        where
+        zpow = λ n a. Int.cases_on {motive = λ _. α ˣ} n (a ^◌) λ a'. (a ^ suc a') ⁻¹;
+        zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
+        zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
+        zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
+        zsmul = λ n a. Int.cases_on {motive = λ _. AddUnits α} n (◌• a) λ a'. - (suc a' • a);
+        })
+        })
+        λ (p, q).
+        λ (p, q).
+        λ _. Id.refl
+        λ _. Id.refl
+        λ u' hu. fold (∣ (n • u', AddUnits.val-nsmul-eq-nsmul-val u' n ∙ ap (λ z. n • z) hu) ∣₁)
+        λ u' hu. rw (← out_eq hu, ← AddUnits.val-neg-eq-neg-val u') (AddUnits.neg-add u')
+        λ w. IsAddUnit.add w (is_add_unit u))
+        λ w. IsUnit.mul w (is_unit u))
+        λ x h. rw (← h) (obtain («unfold» h₂) λ y h. rw (← h) (fold (∣ (x + y, refl) ∣₁)))
+        λ z hz. iff_exists_inv.1 (∣ (y * z, sym (mul_assoc x y z) ∙ hz) ∣₁)
+        λ z hz. iff_exists_neg.1 (∣ (y + z, sym (add_assoc x y z) ∙ hz) ∣₁)
+        → (record { val = x; inv = y; val_inv' = h₁; inv_val' = h₂ }) ⁻¹ ≡ mk y x h₂ h₁
+        → a
+        → add_unit (add ha hb) ≡ add_unit ha + add_unit hb
+        → div_inv_monoid-cases_int (λ _ _. α ˣ) -⟨ n +1⟩ a (λ n a. a ^ n) (λ n a. (a ^ suc n) ⁻¹)
+        → mk
+        → sub_neg_add_monoid-cases_int (λ _ _. AddUnits α) -⟨ n +1⟩ a ◌•◌ (λ n a. - (suc n • a))
+        ⦃dfmM : IsDedekindFiniteMonoid M⦄ {b : M} (a : M) (h : a * b ≡ 𝟙) → IsUnit b
+        ⦃mM : AddMonoid M⦄ (h : (a : M) → IsAddUnit a → a ≡ 𝟘) → Subsingleton (AddUnits M)
+        ⦃mα : Monoid α⦄ ⦃dfmα : IsDedekindFiniteMonoid α⦄ (a b : α) (hab : a * b ≐ 𝟙) → α ˣ
+      (a : M) (h : a + b ≡ 𝟘)
+      (b : M) (h : a + b ≡ 𝟘)
+      (b : α) where
+      (h : a * b ≐ 𝟙)
+      (h : a * b ≡ 𝟙)
+      (hb : IsAddUnit b) where
+      (hi : inv ≐ (u ⁻¹).val)
+      (hu : IsAddUnit (x + y))
+      (hu : IsAddUnit (x + y))
+      (hu : IsUnit (x * y))
+      (hu : IsUnit (x * y))
+      (hv : val ≐ u.val) (neg : α) (hi : neg ≐ (- u).val) where
+      (h₁ : (n : ℕ) (a : AddUnits α) → motive (Int.of_nat n) a)
+      (h₁ : (n : ℕ) (a : α ˣ) → motive (Int.of_nat n) a)
+      (h₂ : (n : ℕ) (a : AddUnits α) → motive -⟨ n +1⟩ a)
+      (h₂ : (n : ℕ) (a : α ˣ) → motive -⟨ n +1⟩ a)
+      (h₂ : y * u.val ≐ 𝟙)
+      (h₂ : y + u.val ≐ 𝟘)
+      (inv : α) (hi : inv ≐ (u ⁻¹).val) where
+      (neg : α) (hi : neg ≐ (- u).val)
+      (neg_val : neg + val ≐ 𝟘)
+      (u : AddUnits M)
+      (λ h. obtain (out_ex h) λ v hv. in_ex ((- u) + v) (
+      (λ h. obtain (out_ex h) λ v hv. in_ex (u ⁻¹ * v) (
+      (λ h. obtain (out_ex h) λ v hv. in_ex (v * u ⁻¹) (
+      (λ h. obtain (out_ex h) λ v hv. in_ex (v + (- u)) (
+      add-neg_cancel_left h, sub-eq-add-neg a b)
+      AddUnits.copy (Classical.choose h) a (in_eq (sym (out_eq (Classical.choose_spec h))))
+      by_fields (_ × (_ × (_ × _))) (λ s. (s.val, (s.inv, (s.val_inv', s.inv_val'))))
+      by_fields (_ × (_ × (_ × _))) (λ s. (s.val, (s.neg, (s.val_neg', s.neg_val'))))
+      div_eq_mul_inv' = div_inv_monoid-div-eq-mul-inv;
+      div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
+      h : (u' v : AddUnits α) → u'.val ≡ v.val → u' ≡ v
+      h : (u' v : α ˣ) → u'.val ≡ v.val → u' ≡ v
+      h u' v e = sym (
+      h u' v e = sym (
+      Iff.trans iff_exists (λ h. obtain h λ b hb. (∣ (b, hb.0) ∣₁, ∣ (b, hb.1) ∣₁),
+      Iff.trans iff_exists (λ h. obtain h λ b hb. (∣ (b, hb.0) ∣₁, ∣ (b, hb.1) ∣₁),
+      in_ex
+      in_ex
+      in_ex
+      in_ex
+      Int.cases_on {motive = λ x. motive x a} n (λ a'. h₁ a' a) λ a'. h₂ a' a
+      Int.cases_on {motive = λ x. motive x a} n (λ a'. h₁ a' a) λ a'. h₂ a' a
+      inv = (a ⁻¹).val ^ n;
+      inv = b.val * (a ⁻¹).val;
+      inv = b;
+      inv = u₂.inv * u₁.inv;
+      inv = 𝟙;
+      inv_mul_cancel' =
+      inv_val' = has_div-inv-val a b;
+      inv_val' = has_mul-inv-val u₁ u₂;
+      inv_val' = in_eq (mul-eq-one_symm (dec hab));
+      inv_val' = monoid-inv-val n a;
+      inv_val' = unfold law in in_eq (one-mul 𝟙);
+      let e : u'.val ≡ a = out_eq hu in
+      let e : u'.val ≡ a = out_eq hu in
+      let e : u'.val ≡ a = out_eq hu in
+      let e : u'.val ≡ a = out_eq hu in rw (← e, ← Units.val-inv-eq-inv-val u') (Units.mul-inv u')
+      let e : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h in
+      mul_assoc' = unfold mul npow in λ x x' x''. in_eq (ext (mul_assoc x.val x'.val x''.val));
+      mul_comm' = unfold computes in λ x x'. in_eq (ext (mul_comm x.val x'.val));
+      mul_one' = (mul_one_class {α = α}).mul_one';
+      neg = - a;
+      neg = b.val + (- a).val;
+      neg = b;
+      neg = neg;
+      neg = u₂.neg + u₁.neg;
+      neg = 𝟘;
+      neg_val' = has_add-neg-val u₁ u₂;
+      neg_val' = has_sub-neg-val a b;
+      neg_val' = in_eq (add-eq-zero_symm (dec hab));
+      neg_val' = in_eq (neg-add_cancel h);
+      neg_val' = in_eq (rw (out_eq hv, out_eq hi) (dec u.neg_val'));
+      neg_val' = unfold law in in_eq (zero-add 𝟘);
+      npow_succ' = unfold npow in monoid-npow-succ;
+      npow_zero' = unfold npow in monoid-npow-zero;
+      obtain (iff_exists_inv'.0 hu) λ z hz. iff_exists_inv'.1 (∣ (z * x, mul_assoc z x y ∙ hz) ∣₁)
+      obtain (iff_exists_inv.0 hu)
+      obtain (iff_exists_neg'.0 hu) λ z hz. iff_exists_neg'.1 (∣ (z + x, add_assoc z x y ∙ hz) ∣₁)
+      obtain (iff_exists_neg.0 hu)
+      obtain (out_ex h)
+      obtain (out_ex h) λ u' hu. rw (← out_eq hu, ← Units.val-inv-eq-inv-val u') (Units.inv-mul u')
+      obtain («unfold» h)
+      obtain («unfold» h₁)
+      obtain e λ u' hu. in_ex (u' ^ n) (in_eq (Units.val-pow-eq-pow-val u' n ∙ ap (λ z. z ^ n) hu))
+      one_mul' = (mul_one_class {α = α}).one_mul';
+      rw (← e, ← AddUnits.val-neg-eq-neg-val u') (AddUnits.add-neg u')
+      rw (← e, ← Units.val-inv-eq-inv-val u') (Units.is_unit (u' ⁻¹))
+      rw (← e, ← Units.val-inv-eq-inv-val u') (Units.mul-inv_cancel_left u' b)
+      sub_eq_add_neg' = sub_neg_add_monoid-sub-eq-add-neg;
+      to_add_monoid = add_monoid;
+      to_div = has_div;
+      to_div = record { div = DivInvMonoid.div' ⦃invG = inv_of_is_unit h⦄ };
+      to_div_inv_monoid = record {
+      to_group = group;
+      to_inv = has_inv;
+      to_inv = inv_of_is_unit h;
+      to_monoid = hM;
+      to_monoid = monoid;
+      to_mul = (mul_one_class {α = α}).to_mul;
+      to_neg = has_neg;
+      to_npow = record { npow = npow };
+      to_one = (mul_one_class {α = α}).to_one;
+      to_sub = has_sub;
+      to_zpow = record {
+      to_zpow = record { zpow = zpow_rec ⦃invG = inv_of_is_unit h⦄ npow_rec };
+      to_zsmul = record {
+      Units.copy (Classical.choose h) a (in_eq (sym (out_eq (Classical.choose_spec h))))
+      val = a.val * (b ⁻¹).val;
+      val = a.val + (- b).val;
+      val = a.val ^ n;
+      val = a;
+      val = a;
+      val = a;
+      val = u₁.val * u₂.val;
+      val = u₁.val + u₂.val;
+      val = val;
+      val = 𝟘;
+      val = 𝟙;
+      val_inv' = hab;
+      val_inv' = has_div-val-inv a b;
+      val_inv' = has_mul-val-inv u₁ u₂;
+      val_inv' = monoid-val-inv n a;
+      val_inv' = unfold law in in_eq (one-mul 𝟙);
+      val_neg' = hab;
+      val_neg' = has_add-val-neg u₁ u₂;
+      val_neg' = has_sub-val-neg a b;
+      val_neg' = in_eq (add-neg_cancel h);
+      val_neg' = in_eq (rw (out_eq hv, out_eq hi) (dec u.val_neg'));
+      val_neg' = unfold law in in_eq (zero-add 𝟘);
+      zpow_neg'' = div_inv_monoid-zpow_neg;
+      zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
+      zpow_succ'' = unfold Int.computes in λ _ _. in_eq (simp (pow-succ {M = α ˣ} _));
+      zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
+      zpow_zero'' = unfold Int.computes in λ _. in_eq (simp (pow-zero {M = α ˣ} _));
+      zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
+      zsmul_neg'' = sub_neg_add_monoid-zsmul_neg;
+      zsmul_succ'' = unfold Int.computes in λ _ _. in_eq (simp (succ-nsmul {M = AddUnits α} _));
+      zsmul_zero'' = unfold Int.computes in λ _. in_eq (simp (zero-nsmul {M = AddUnits α} _));
+      {a : M} where
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (a : M) (u : AddUnits M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (u : AddUnits M) (a : M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (u : AddUnits M) → IsAddUnit u.val
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : AddUnits M} (h : IsAddUnit a.val)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} (h : IsAddUnit a) → AddUnits M
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {a : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {b : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {x y : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {x y : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {x y : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃ssM : Subsingleton (AddUnits M)⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃ssM : Subsingleton (AddUnits M)⦄ {a : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃ssM : Subsingleton (AddUnits M)⦄ {a : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (a : M) (u : M ˣ) → IsUnit (a * u.val) ↔ IsUnit a
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (u : M ˣ) (a : M) → IsUnit (u.val * a) ↔ IsUnit a
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M ˣ} (h : IsUnit a.val) → unit h ≡ a
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (h : IsUnit a) → (unit h).val ≡ a
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (h : IsUnit a) → a * ((unit h) ⁻¹).val ≡ 𝟙
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (n : ℕ) → IsUnit a → IsUnit (a ^ n)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {a : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {a : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {a : M} (b : M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {x y : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {x y : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {x y : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃ssM : Subsingleton (M ˣ)⦄ (u : M ˣ) → u ≡ 𝟙
+      {M : Type ℓ} ⦃mM : AddMonoid M⦄ (x : M) ⦃h : Decidable (∃ᵖ λ (u : AddUnits M). u.val ≡ᵖ x)⦄
+      {M : Type ℓ} ⦃mM : Monoid M⦄ (x : M) ⦃h : Decidable (∃ᵖ λ (u : M ˣ). u.val ≡ᵖ x)⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → AddCommGroup (AddUnits α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) (b : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) {b c : α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) → a.val + (- a).val ≡ 𝟘
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) → AddCommute (- a).val a.val
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) → AddCommute a.val (- a).val
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a b : α) (h₁ : a + b ≐ 𝟘) (h₂ : b + a ≐ 𝟘)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (u : AddUnits α) (val : α) (hv : val ≐ u.val)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (u : AddUnits α) (y : α) (h₁ : u.val + y ≐ 𝟘)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (x y : α) (h₁ : x + y ≐ 𝟘) (h₂ : y + x ≐ 𝟘)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {u : AddUnits α} {a : α} (h : u.val ≡ a)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {u v : AddUnits α} (huv : u.val ≡ v.val)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → AddGroup (AddUnits α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → AddMonoid (AddUnits α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → AddZeroClass (AddUnits α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Coded (AddUnits α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Injective λ (a : AddUnits α). a.val
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Zero (AddUnits α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → ℕ → AddUnits α → AddUnits α
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃dα : DecidableEq α⦄ → DecidableEq (AddUnits α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionCommMonoid α⦄ {a : α} (h : IsUnit a) (b : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionCommMonoid α⦄ {c : α} (h : IsUnit c) (a b : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ (u : α ˣ) → (u ⁻¹).val ≡ u.val ⁻¹
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) (b : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) → IsUnit (a ⁻¹)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) → α ˣ
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} → IsUnit a → a * a ⁻¹ ≡ 𝟙
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} → IsUnit a → a ⁻¹ * a ≡ 𝟙
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a b : α} (ha : IsUnit a) (hb : IsUnit b)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) (b : α) → (a ⁻¹).val * (a.val * b) ≡ b
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) (b : α) → a.val * ((a ⁻¹).val * b) ≡ b
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) (n : ℕ) → (a ^ n).val ≡ a.val ^ n
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → a.inv ≡ (a ⁻¹).val
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → Commute (a ⁻¹).val a.val
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → Commute a.val (a ⁻¹).val
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a b : α) (h₁ : a * b ≐ 𝟙) (h₂ : b * a ≐ 𝟙)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (u : α ˣ) (val : α) (hv : val ≐ u.val) (inv : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (u : α ˣ) (y : α) (h₁ : u.val * y ≐ 𝟙)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {u v : α ˣ} (huv : u.val ≡ v.val) → u ≡ v
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → MulOneClass (α ˣ)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃dfmα : IsDedekindFiniteMonoid α⦄ {a b : α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ (u : AddUnits α) → (- u).val ≡ - u.val
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ (u₁ u₂ : AddUnits α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} → IsAddUnit a → - a + a ≡ 𝟘
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} → IsAddUnit a → a + - a ≡ 𝟘
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {b : α} (h : IsAddUnit b) (a : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {c : α} (h : IsAddUnit c) (a b : α)
+      {α : Type ℓ} ⦃mα : AddMonoid α⦄ (motive : ℤ → AddUnits α → Type κ) (n : ℤ) (a : AddUnits α)
+      {α : Type ℓ} ⦃mα : AddMonoid α⦄ (val neg : α) (val_neg : val + neg ≐ 𝟘)
+      {α : Type ℓ} ⦃mα : Monoid α⦄ (motive : ℤ → α ˣ → Type κ) (n : ℤ) (a : α ˣ)
+      {α : Type ℓ} ⦃mα : Monoid α⦄ (val inv : α) (val_inv : val * inv ≐ 𝟙) (inv_val : inv * val ≐ 𝟙)
+      };
+      };
+      };
+      → ((a ^ n) ⁻¹).val ≡ (a ⁻¹).val ^ n
+      → (- a).val + (a.val + b) ≡ b
+      → (- a).val + b ≡ c ↔ b ≡ a.val + c
+      → (- add_unit' h).val ≡ - a
+      → (- u).val + a ≡ 𝟘
+      → (a ⁻¹).val * b ≡ c ↔ b ≡ a.val * c
+      → (a ⁻¹).val * b ≡ᵖ c ≡ b ≡ᵖ a.val * c
+      → (mk a b h₁ h₂).val ≡ a
+      → (mk a b h₁ h₂).val ≡ a
+      → (mk_of_mul_eq_one a b h).val ≡ a
+      → (u₁ - u₂).val ≡ u₁.val - u₂.val
+      → - record { val = x; neg = y; val_neg' = h₁; neg_val' = h₂ } ≡ mk y x h₂ h₁
+      → a * (a ⁻¹ * b) ≡ b
+      → a + c - (b + c) ≡ a - b
+      → a / (a * b) ≡ b ⁻¹
+      → a ≡ 𝟘
+      → add_unit (neg h) ≡ - add_unit h
+      → add_unit h ≡ a
+      → AddUnits α
+      → b - (a + b) ≡ - a
+      → c * a / (c * b) ≡ a / b
+      → copy u val hv neg hi ≡ u
+      → Decidable (IsAddUnitᵖ x)
+      → Decidable (IsUnitᵖ x)
+      → IsAddUnit (a + b)
+      → IsAddUnit (a + u.val) ↔ IsAddUnit a
+      → IsAddUnit (n • a)
+      → IsAddUnit (u.val + a) ↔ IsAddUnit a
+      → IsAddUnit (x + y) ↔ IsAddUnit x × IsAddUnit y
+      → IsAddUnit a
+      → IsAddUnit a
+      → IsAddUnit a
+      → IsAddUnit a
+      → IsAddUnit a ↔ a ≡ 𝟘
+      → IsAddUnit a ↔ ∃ (λ (b : M). a + b ≡ 𝟘) × ∃ λ (c : M). c + a ≡ 𝟘
+      → IsAddUnit b
+      → IsAddUnit b
+      → IsAddUnit x
+      → IsAddUnit y
+      → IsUnit (x * y) ↔ IsUnit x × IsUnit y
+      → IsUnit a
+      → IsUnit a ↔ ∃ (λ (b : M). a * b ≡ 𝟙) × ∃ λ (c : M). c * a ≡ 𝟙
+      → IsUnit a ↔ ∃ λ (b : M). a * b ≡ 𝟙
+      → IsUnit a ↔ ∃ λ (b : M). b * a ≡ 𝟙
+      → IsUnit x
+      → IsUnit y
+      → motive n a
+      → motive n a
+      → record { val = u.val; inv = y; val_inv' = h₁; inv_val' = h₂ } ≡ u
+      → record { val = u.val; neg = y; val_neg' = h₁; neg_val' = h₂ } ≡ u
+      → u ≡ v
+      → u ≡ 𝟘
+      → unit (div ha hb) ≡ unit ha / unit hb
+      → Units α
+      → α ˣ
+      ⦃dfamα : IsDedekindFiniteAddMonoid α⦄ where
+    -- `mul u v`.
+    -- `α`. See also `to_add_units`.
+    -- additive monoid which is an additive unit. As opposed to `add_unit`, the negation comes from
+    -- Additive units of an additive monoid are inhabited because `𝟘` is an additive unit.
+    -- Additive units of an additive monoid form a `SubNegMonoid`.
+    -- Additive units of an additive monoid have an induced addition.
+    -- Additive units of an additive monoid have subtraction.
+    -- Copy an additive unit, with its value and negation replaced by equal ones.
+    -- For `a, b` in a Dedekind-finite additive monoid such that `a + b ≡ 𝟘`, makes an additive unit
+    -- For `a, b` in a Dedekind-finite monoid such that `a * b ≡ 𝟙`, makes a unit out of `a`.
+    -- out of `a`.
+    -- See `IsAddUnit.iff_exists_and_exists` for a similar lemma with two existentials.
+    -- See `IsUnit.iff_exists_and_exists` for a similar lemma with two existentials.
+    -- The element of the additive group of additive units, corresponding to an element of an
+    -- the negation on `α`. This is useful to transfer properties of negation in `AddUnits α` to
+    -- The product, the power and the quotient of units have shut names: `u * v` computes to
+    -- Units have decidable equality if the base `Monoid` has decidable equality.
+    -- Units of a commutative monoid form a commutative group.
+    -- Units of a monoid form a `DivInvMonoid`.
+    -- Units of a monoid have an induced multiplication.
+    -- Units of a monoid have division
+    add u₁ u₂ = record {
+    Add, Coded, Div, El, Inv, Mul, Neg, One, Sub, Zero, ap, ap₂, by_fields, code_of, dec, enc,
     add-neg_cancel, inv-mul_cancel, mul-inv_cancel, neg-add_cancel
-from mathlib.Algebra.Group.DivInvMonoid use
+    add-neg_cancel_left =
+    add-neg_cancel_left a b = grind (add-neg, zero-add, add_assoc)
+    add-neg_of_eq h = grind add-neg
+    add-sub-add_left {c} h a b = rw (add_comm c a, add_comm c b, add-sub-add_right h)
+    add-val-neg = AddUnits.add-neg (add_unit h)
+    add_assoc' = unfold add nsmul in λ x x' x''. in_eq (ext (add_assoc x.val x'.val x''.val));
+    add_comm' = unfold computes in λ x x'. in_eq (ext (add_comm x.val x'.val));
+    add_comm, mul_assoc, mul_comm
+    add_unit' = record {
+    add_unit-add ha hb = AddUnits.ext refl
+    add_unit-nsmul h n = AddUnits.ext refl
+    add_unit-sub = AddUnits.ext (sym (AddUnits.val-sub-eq-sub-val (add_unit ha) (add_unit hb)))
+    add_unit-zero h = AddUnits.ext refl
+    add_unit_spec h = refl
+    add_zero' = unfold add in λ u. in_eq (ext (add-zero u.val));
+    add_zero' = unfold law in add_zero_class.add_zero';
+    AddCommGroup, AddGroup, AddGroup-to_sub_neg_monoid, CommGroup, Group, Group-to_div_inv_monoid,
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid,
+    AddCommSemigroup-to_add_comm_magma, AddCommute, AddCommuteᵖ, AddSemiconjByᵖ,
+    AddMonoid-to_add, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
+    AddMonoid-to_zero, AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero,
+    AddSemigroup-to_add, CommSemigroup-to_comm_magma, Commute, Commuteᵖ, SemiconjByᵖ, add_assoc,
+    AddUnits-of_IsAddUnit h = of_forall_eq 𝟘 λ u'. AddUnits.ext (h u'.val (AddUnits.is_add_unit u'))
+    AddUnits.val-eq-zero, divp_self, IsAddUnit.add-val-neg, divp-mul_cancel, IsUnit.val-inv-mul,
+    AddUnits.val-neg-eq-neg-val, AddUnits.val-sub-eq-sub-val, AddUnits.add-neg_cancel_left,
+    comm_group = record {
+    comm_group-mul_comm x x' = in_eq (ext (mul_comm x.val x'.val))
+    CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, IsDedekindFiniteAddMonoid,
+    copy = record {
+    copy-eq = ext (dec hv)
+    decidable_eq x x' =
+    decide = decide (∃ᵖ λ (u : AddUnits M). u.val ≡ᵖ x);
+    decide = decide (∃ᵖ λ (u : M ˣ). u.val ≡ᵖ x);
+    div a b = record {
+    div {b} ha hb = rw (div-eq-mul-inv a b) (mul ha (inv hb))
+    div-mul_cancel_right h a = simp (mul-inv_cancel_left, mul-inv_rev, div-eq-mul-inv)
+    div_inv_monoid = record {
+    div_inv_monoid-div-eq-mul-inv _ _ = in_refl
+    div_inv_monoid-zpow_neg _ _ = unfold Int.computes in in_refl
+    div_self = simp (mul-inv_cancel, div-eq-mul-inv)
     DivInvMonoid, DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
     DivisionCommMonoid, DivisionCommMonoid-to_comm_monoid, DivisionCommMonoid-to_division_monoid,
     DivisionMonoid, DivisionMonoid-to_div_inv_monoid, SubNegMonoid, SubNegMonoid-to_add_monoid,
+    eq-one h =
+    eq-true, eqv, iff_by, in_eq, in_ex, in_refl, law, logicᵖ, obtain, of_true, out_eq, out_ex, refl,
+    exists_left_inv h =
+    exists_neg =
+    exists_neg' =
+    exists_right_inv {a} h =
+    ext_iff = (ap λ w. w.val, ext)
+    ext_iff = (ap λ w. w.val, ext)
+    ext_iffᵖ {u} {v} = eqv (ext_iff {u = u} {v = v})
+    fold h = enc h
+    fold h = enc h
+    has_add = record { add = add }
+    has_add-neg-val u₁ u₂ = in_eq (rw (add_assoc, ← add_assoc u₁.neg, neg-val, zero-add, neg-val))
+    has_add-val-neg u₁ u₂ = in_eq (rw (add_assoc, ← add_assoc u₂.val, val-neg, zero-add, val-neg))
+    has_div = record { div = div }
+    has_div-inv-val a b = of_true (simp (mul-inv, inv-mul_cancel_left, mul_assoc, logicᵖ))
+    has_div-val-inv a b = of_true (simp (mul-inv, inv-mul_cancel_left, mul_assoc, logicᵖ))
+    has_mul = record { mul = mul }
+    has_mul-inv-val u₁ u₂ =
+    has_mul-val-inv u₁ u₂ =
+    has_sub = record { sub = sub }
+    has_sub-neg-val a b = in_eq (
+    has_sub-val-neg a b = in_eq (
+    iff_eq-one = grind (eq-one, one)
+    iff_exists {x} =
+    iff_exists {x} =
+    iff_exists_neg = (exists_neg, λ e. obtain e of_add-eq-zero)
+    iff_exists_neg' = (exists_neg', λ e. obtain e of_add-eq-zero_right)
+    inhabited = record { default = 𝟘 }
+    instance abbrev pub comm_group : CommGroup (α ˣ)
+    instance abbrev pub decidable_eq : ⦃dα : DecidableEq α⦄ → DecidableEq (α ˣ)
+    instance abbrev pub div_inv_monoid : DivInvMonoid (α ˣ)
+    instance abbrev pub has_add : Add (AddUnits α)
+    instance abbrev pub has_div : Div (α ˣ)
+    instance abbrev pub has_mul : Mul (α ˣ)
+    instance abbrev pub has_sub : Sub (AddUnits α)
+    instance abbrev pub inhabited : Inhabited (AddUnits α)
+    instance abbrev pub monoid : Monoid (α ˣ)
+    instance abbrev pub sub_neg_add_monoid : SubNegMonoid (AddUnits α)
+    inv = a ⁻¹;
+    inv = inv;
+    inv = inv;
+    inv = λ u. record { val = u.inv; inv = u.val; val_inv' = u.inv_val'; inv_val' = u.val_inv' };
+    inv-eq_of_mul-eq-one_right, mul-inv_rev, neg-add_rev, neg-eq_of_add-eq-zero_right,
+    inv-mk x y h₁ h₂ = refl
+    inv-mul_cancel_left b = Units.inv-mul_cancel_left (unit' h) b
+    inv-mul_of_eq = grind inv-mul
+    inv-val = out_eq u.inv_val'
+    inv_mul_cancel' =
+    inv_mul_cancel' = unfold computes in λ u. in_eq (ext (inv-val u));
+    inv_val' = in_eq (inv-mul_cancel h);
+    inv_val' = inv_val;
+    inv_val' = rw (out_eq hv, out_eq hi) (in_eq (inv-val u));
+    IsAddUnit.add-neg_cancel_left, AddUnits.IsAddUnit-AddUnits-add, one-divp,
+    IsAddUnit.add_unit_of_val-AddUnits, divp-one)
+    IsAddUnit.val-neg-add, IsUnit.unit-one, AddUnits.mk-val, IsUnit.unit_of_val-Units,
+    IsDedekindFiniteMonoid, Monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_npow,
+    IsUnit.mul-inv_cancel_left, IsAddUnit.add-neg_cancel, IsAddUnit.neg-add_cancel,
+    IsUnit.one, IsUnit.oneᵖ, AddUnits.is_add_unit, IsUnit.mul_iff, Units.mul-inv_cancel_left,
+    left_inv-eq_right_inv, left_neg-eq_right_neg, mul-eq-one_symm, mul-one, nsmul-zero, one-mul,
+    mk_of_add_eq_zero a b hab = record {
+    mk_of_mul_eq_one a b hab = record {
+    monoid = record {
+    monoid-inv-val n a = grind (nat_arith, inv-mul, Commute-inv-coe, Commute.mul-pow, one-pow)
+    monoid-npow-succ _ _ = in_eq (ext (simp pow-succ))
+    monoid-npow-zero _ = in_eq (ext (simp pow-zero))
+    Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass,
+    monoid-val-inv n a = grind (nat_arith, mul-inv, Commute-coe-inv, Commute.mul-pow, one-pow)
+    mul u₁ u₂ = record {
+    mul {b} h₁ h₂ =
+    mul-div-mul_right h a b = simp (mul-inv_cancel_left {α = α}, mul-inv_rev {G = α},
+    mul-inv_of_eq = grind mul-inv
+    mul_comm' = hM.mul_comm';
+    mul_left_iff ha = Units.IsUnit-Units-mul (unit ha) b
+    mul_one' = unfold mul in λ u. in_eq (ext (mul-one u.val));
+    mul_right_iff hb = Units.IsUnit-mul-Units a (unit hb)
+    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, add-eq-zero_symm, add-zero,
+    neg = n • (- a).val;
+    neg = neg;
+    neg = rw (AddUnits.val-neg-eq-neg-val (add_unit' h)) at (AddUnits.is_add_unit (- add_unit' h))
+    neg = λ u. record { val = u.neg; neg = u.val; val_neg' = u.neg_val'; neg_val' = u.val_neg' };
+    neg-add = simp neg-val
+    neg-add_cancel_left = AddUnits.neg-add_cancel_left (add_unit' h) b
+    neg-eq-val-neg = refl
+    neg-nsmul-eq-nsmul-neg = refl
+    neg-val = dec u.neg_val'
+    neg_add_cancel' = unfold computes in λ u. in_eq (ext (neg-val u));
+    neg_val' =
+    neg_val' = neg_val;
+    npow n a = record {
+    nsmul_succ' = unfold add nsmul in λ n a. in_eq (ext (succ-nsmul a.val n));
+    nsmul_zero' = unfold nsmul in λ a. in_eq (ext (zero-nsmul a.val));
+    of_mul-eq-one_right a h = grind (of_mul-eq-one, mul-eq-one_symm)
+    one = record {
+    one-pow, pow-succ, pow-zero, succ-nsmul, zero-add, zero-nsmul
+    one_mul' = unfold mul in λ u. in_eq (ext (one-mul u.val));
+    pub add-neg_cancel_left : (a : AddUnits α) (b : α) → a.val + ((- a).val + b) ≡ b
+    pub add-neg_cancel_left : a + (- a + b) ≡ b
+    pub add-neg_of_eq : {u : AddUnits α} {a : α} (h : u.val ≡ a) → a + (- u).val ≡ 𝟘
+    pub add-sub-add_left : {c : α} (h : IsAddUnit c) (a b : α) → c + a - (c + b) ≡ a - b
+    pub add-val-neg : a + (- add_unit h).val ≡ 𝟘
+    pub add_unit-add : {b : M} (ha : IsAddUnit a) (hb : IsAddUnit b)
+    pub add_unit-nsmul : (h : IsAddUnit a) (n : ℕ) → add_unit (nsmul n h) ≡ n • add_unit h
+    pub add_unit-sub : add_unit sub ≡ add_unit ha - add_unit hb
+    pub add_unit-zero : (h : IsAddUnit {M = M} 𝟘) → add_unit h ≡ 𝟘
+    pub add_unit_spec : {a : M} (h : IsAddUnit a) → (add_unit h).val ≡ a
+    pub AddUnits-of_IsAddUnit :
+    pub comm_group-mul_comm : (x x' : α ˣ) → x * x' ≐ x' * x
+    pub copy-eq : copy u val hv inv hi ≡ u
+    pub div : {b : α} (ha : IsUnit a) (hb : IsUnit b) → IsUnit (a / b)
+    pub div-mul_cancel_right : {b : α} (h : IsUnit b) (a : α) → b / (a * b) ≡ a ⁻¹
+    pub div_inv_monoid-div-eq-mul-inv : (a b : α ˣ) → a / b ≐ a * b ⁻¹
+    pub div_inv_monoid-zpow_neg : (n : ℕ) (a : α ˣ)
+    pub div_self : a / a ≡ 𝟙
+    pub eq-one : IsUnit a → a ≡ 𝟙
+    pub exists_left_inv : (h : IsUnit a) → ∃ λ (b : M). b * a ≡ 𝟙
+    pub exists_neg : ∃ λ (b : M). a + b ≡ 𝟘
+    pub exists_neg' : ∃ λ (b : M). b + a ≡ 𝟘
+    pub exists_right_inv : {a : M} (h : IsUnit a) → ∃ λ (b : M). a * b ≡ 𝟙
+    pub ext_iff : {u v : AddUnits α} → u ≡ v ↔ u.val ≡ v.val
+    pub ext_iff : {u v : α ˣ} → u ≡ v ↔ u.val ≡ v.val
+    pub ext_iffᵖ : {u v : α ˣ} → u ≡ᵖ v ≡ u.val ≡ᵖ v.val
+    pub fold : {a : M} (h : ∃ λ (u : AddUnits M). u.val ≡ a) → IsAddUnit a
+    pub fold : {a : M} (h : ∃ λ (u : M ˣ). u.val ≡ a) → IsUnit a
+    pub has_add-neg-val : (u₁ u₂ : AddUnits α) → u₂.neg + u₁.neg + (u₁.val + u₂.val) ≐ 𝟘
+    pub has_add-val-neg : (u₁ u₂ : AddUnits α) → u₁.val + u₂.val + (u₂.neg + u₁.neg) ≐ 𝟘
+    pub has_div-inv-val : (a b : α ˣ) → b.val * (a ⁻¹).val * (a.val * (b ⁻¹).val) ≐ 𝟙
+    pub has_div-val-inv : (a b : α ˣ) → a.val * (b ⁻¹).val * (b.val * (a ⁻¹).val) ≐ 𝟙
+    pub has_mul-inv-val : (u₁ u₂ : α ˣ) → u₂.inv * u₁.inv * (u₁.val * u₂.val) ≐ 𝟙
+    pub has_mul-val-inv : (u₁ u₂ : α ˣ) → u₁.val * u₂.val * (u₂.inv * u₁.inv) ≐ 𝟙
+    pub has_sub-neg-val : (a b : AddUnits α) → b.val + (- a).val + (a.val + (- b).val) ≐ 𝟘
+    pub has_sub-val-neg : (a b : AddUnits α) → a.val + (- b).val + (b.val + (- a).val) ≐ 𝟘
+    pub iff_eq-one : IsUnit a ↔ a ≡ 𝟙
+    pub iff_exists : {x : M} → IsAddUnit x ↔ ∃ λ (b : M). x + b ≡ 𝟘 × b + x ≡ 𝟘
+    pub iff_exists : {x : M} → IsUnit x ↔ ∃ λ (b : M). x * b ≡ 𝟙 × b * x ≡ 𝟙
+    pub iff_exists_neg : IsAddUnit a ↔ ∃ λ (b : M). a + b ≡ 𝟘
+    pub iff_exists_neg' : IsAddUnit a ↔ ∃ λ (b : M). b + a ≡ 𝟘
+    pub inv-mk : (x y : α) (h₁ : x * y ≐ 𝟙) (h₂ : y * x ≐ 𝟙)
+    pub inv-mul_cancel_left : (b : α) → a ⁻¹ * (a * b) ≡ b
+    pub inv-mul_of_eq : (u ⁻¹).val * a ≡ 𝟙
+    pub inv-val : u.inv * u.val ≡ 𝟙
+    pub monoid-inv-val : (n : ℕ) (a : α ˣ) → (a ⁻¹).val ^ n * a.val ^ n ≐ 𝟙
+    pub monoid-npow-succ : (n : ℕ) (a : α ˣ)
+    pub monoid-npow-zero : (a : α ˣ)
+    pub monoid-val-inv : (n : ℕ) (a : α ˣ) → a.val ^ n * (a ⁻¹).val ^ n ≐ 𝟙
+    pub mul : {b : M} → IsUnit a → IsUnit b → IsUnit (a * b)
+    pub mul-div-mul_right : {c : α} (h : IsUnit c) (a b : α) → a * c / (b * c) ≡ a / b
+    pub mul-inv_of_eq : a * (u ⁻¹).val ≡ 𝟙
+    pub mul_left_iff : (ha : IsUnit a) → IsUnit (a * b) ↔ IsUnit b
+    pub mul_right_iff : (hb : IsUnit b) → IsUnit (a * b) ↔ IsUnit a
+    pub neg : IsAddUnit (- a)
+    pub neg-add : (- a).val + a.val ≡ 𝟘
+    pub neg-add_cancel_left : - a + (a + b) ≡ b
+    pub neg-eq-val-neg : a.neg ≡ (- a).val
+    pub neg-nsmul-eq-nsmul-neg : (- (n • a)).val ≡ n • (- a).val
+    pub neg-val : u.neg + u.val ≡ 𝟘
+    pub of_mul-eq-one_right :
+    pub sub : IsAddUnit (a - b)
+    pub sub-add_cancel_left : {a : α} (h : IsAddUnit a) (b : α) → a - (a + b) ≡ - b
+    pub sub_neg_add_monoid-sub-eq-add-neg : (a b : AddUnits α) → a - b ≐ a + - b
+    pub sub_neg_add_monoid-zsmul_neg : (n : ℕ) (a : AddUnits α)
+    pub sub_self : a - a ≡ 𝟘
+    pub unit-inv : (h : IsUnit a) → unit (inv h) ≡ (unit h) ⁻¹
+    pub unit-mul : {a b : M} (ha : IsUnit a) (hb : IsUnit b) → unit (mul ha hb) ≡ unit ha * unit hb
+    pub unit-one : (h : IsUnit {M = M} 𝟙) → unit h ≡ 𝟙
+    pub unit-pow : (n : ℕ) → unit (pow n h) ≡ unit h ^ n
+    pub Units-of_IsUnit : ⦃mM : Monoid M⦄ (h : (a : M) → IsUnit a → a ≡ 𝟙) → Subsingleton (M ˣ)
+    pub val-add : (a b : AddUnits α) → (a + b).val ≡ a.val + b.val
+    pub val-add_unit' : add_unit'.val ≡ a
+    pub val-copy : (copy u val hv inv hi).val ≡ val
+    pub val-copy : copy.val ≡ val
+    pub val-div-eq-div-val : ⦃mα : DivisionMonoid α⦄ (u₁ u₂ : α ˣ) → (u₁ / u₂).val ≡ u₁.val / u₂.val
+    pub val-eq-one : {a : α ˣ} → a.val ≡ 𝟙 ↔ a ≡ 𝟙
+    pub val-eq-oneᵖ : {a : α ˣ} → a.val ≡ᵖ 𝟙 ≡ a ≡ᵖ 𝟙
+    pub val-eq-zero : {a : AddUnits α} → a.val ≡ 𝟘 ↔ a ≡ 𝟘
+    pub val-inv : u.val * u.inv ≡ 𝟙
+    pub val-inv-copy : ((copy u val hv inv hi) ⁻¹).val ≡ inv
+    pub val-inv-mul : ((unit h) ⁻¹).val * a ≡ 𝟙
+    pub val-inv-unit' : ((unit' h) ⁻¹).val ≡ a ⁻¹
+    pub val-mk_of_add_eq_zero : {a b : α} (h : a + b ≐ 𝟘) → (mk_of_add_eq_zero a b h).val ≡ a
+    pub val-mul : (a b : α ˣ) → (a * b).val ≡ a.val * b.val
+    pub val-neg : u.val + u.neg ≡ 𝟘
+    pub val-neg-add : (- add_unit h).val + a ≡ 𝟘
+    pub val-neg-copy : (- copy).val ≡ neg
+    pub val-nsmul-eq-nsmul-val : (n • a).val ≡ n • a.val
+    pub val-one : (𝟙 {α = α ˣ}).val ≡ 𝟙
+    pub val-unit' : (unit' h).val ≡ a
+    pub val-zero : (𝟘 {α = AddUnits α}).val ≡ 𝟘
+    pub val_inj : {a b : AddUnits α} → a.val ≡ b.val ↔ a ≡ b
+    pub val_inj : {a b : α ˣ} → a.val ≡ b.val ↔ a ≡ b
+    pub val_injᵖ : {a b : α ˣ} → a.val ≡ᵖ b.val ≡ a ≡ᵖ b
+    pub «unfold» : {a : M} (h : IsAddUnit a) → ∃ λ (u : AddUnits M). u.val ≡ a
+    pub «unfold» : {a : M} (h : IsUnit a) → ∃ λ (u : M ˣ). u.val ≡ a
+    reflects_decide' = unfold IsAddUnitᵖ in h.reflects_decide';
+    reflects_decide' = unfold IsUnitᵖ in h.reflects_decide';
+    sub = rw (sub-eq-add-neg a b) (add ha (neg hb))
+    sub a b = record {
+    sub-add_cancel_left {a} h b = rw (add_comm a b, sub-add_cancel_right h)
+    sub-eq-add-neg, zpow_rec
+    sub_neg_add_monoid = record {
+    sub_neg_add_monoid-sub-eq-add-neg a b = in_refl
+    sub_neg_add_monoid-zsmul_neg _ _ = unfold Int.computes in in_refl
+    sub_self = simp (add-neg_cancel, sub-eq-add-neg)
     SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubtractionCommMonoid,
+    subst, suc, sym, Ω, ℕ, ℤ, ∃, ∃_reads, ∃ᵖ, ∥∥₁_map, ≡_reads, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
     SubtractionCommMonoid-to_add_comm_monoid, SubtractionCommMonoid-to_subtraction_monoid,
     SubtractionMonoid, SubtractionMonoid-to_sub_neg_monoid, ZSMul-to_smul, div-eq-mul-inv,
-    inv-eq_of_mul-eq-one_right, mul-inv_rev, neg-add_rev, neg-eq_of_add-eq-zero_right,
-    sub-eq-add-neg, zpow_rec
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+    to_add = add_zero_class.to_add;
+    to_add = has_add;
+    to_add_group = add_group;
+    to_div_inv_monoid = div_inv_monoid;
+    to_div_inv_monoid = record {
+    to_group = record {
+    to_mul = has_mul;
+    to_nsmul = record { nsmul = nsmul };
+    to_one = has_one;
+    to_sub_neg_monoid = sub_neg_add_monoid;
+    to_zero = add_zero_class.to_zero;
+    to_zero = has_zero;
+    unfoldable pub add : AddUnits α → AddUnits α → AddUnits α
+    unfoldable pub add_unit' : AddUnits α
+    unfoldable pub copy : AddUnits α
+    unfoldable pub div : α ˣ → α ˣ → α ˣ
+    unfoldable pub mk_of_add_eq_zero : (a b : α) (hab : a + b ≐ 𝟘) → AddUnits α
+    unfoldable pub mk_of_mul_eq_one :
+    unfoldable pub mul : α ˣ → α ˣ → α ˣ
+    unfoldable pub npow : ℕ → α ˣ → α ˣ
+    unfoldable pub sub : AddUnits α → AddUnits α → AddUnits α
+    unfolding add
+    unfolding add_unit'
+    unfolding add_unit'
+    unfolding add_unit'
+    unfolding add_unit'
+    unfolding AddUnits.copy add_unit
+    unfolding AddUnits.copy add_unit
+    unfolding AddUnits.copy add_unit
+    unfolding AddUnits.copy add_unit
+    unfolding AddUnits.copy add_unit
+    unfolding AddUnits.copy add_unit
+    unfolding AddUnits.copy add_unit
+    unfolding computes
+    unfolding computes
+    unfolding computes
+    unfolding computes
+    unfolding copy
+    unfolding copy
+    unfolding copy
+    unfolding copy
+    unfolding copy
+    unfolding IsAddUnitᵖ
+    unfolding IsAddUnitᵖ
+    unfolding IsAddUnitᵖ
+    unfolding IsAddUnitᵖ
+    unfolding IsAddUnitᵖ
+    unfolding IsUnitᵖ
+    unfolding IsUnitᵖ
+    unfolding IsUnitᵖ
+    unfolding IsUnitᵖ
+    unfolding IsUnitᵖ
+    unfolding IsUnitᵖ
+    unfolding IsUnitᵖ
+    unfolding mk_of_add_eq_zero
+    unfolding mul
+    unfolding mul
+    unfolding nsmul
+    unfolding nsmul
+    unfolding unit Units.copy
+    unfolding unit Units.copy
+    unfolding unit Units.copy
+    unfolding unit Units.copy
+    unfolding unit Units.copy
+    unfolding unit Units.copy
+    unfolding unit Units.copy
+    unfolding unit'
+    unfolding unit'
+    unfolding unit'
+    unit-inv h = Units.ext (sym (Units.val-inv-eq-inv-val (unit h)))
+    unit-mul ha hb = Units.ext refl
+    unit-one h = Units.ext refl
+    unit-pow n = Units.ext refl
+    Units-of_IsUnit h = of_forall_eq 𝟙 λ u'. Units.ext (h u'.val (Units.is_unit u'))
+    Units.inv-mul, IsUnit.inv-mul_cancel, Units.inv-mul_cancel_left, IsAddUnit.add_unit-zero,
+    Units.is_unit, Units.is_unitᵖ, Units.mul-inv, Units.val-inv-eq-inv-val, IsUnit.mul-inv_cancel,
+    Units.IsUnit-mul-Units, Units.mk-val, divp-inv, IsAddUnit.zero, Units.val-eq-one,
+    Units.IsUnit-Units-mul, IsUnit.iff_eq-one, IsAddUnit.add_iff, AddUnits.IsAddUnit-add-AddUnits,
+    Units.val-div-eq-div-val, mul-divp_cancel, IsAddUnit.iff_eq-zero, IsUnit.mul-val-inv,
+    Units.val-eq-oneᵖ, IsAddUnit.neg-add_cancel_left, IsUnit.inv-mul_cancel_left,
+    val = a;
+    val = n • a.val;
+    val = val;
+    val = val;
+    val = val;
+    val-add a b = refl
+    val-add_unit' = refl
+    val-copy = refl
+    val-copy = refl
+    val-div-eq-div-val u₁ u₂ = simp (val-inv-eq-inv-val, div-eq-mul-inv)
+    val-eq-one = rw (← val-one) val_inj
+    val-eq-oneᵖ {a} = eqv (val-eq-one {a = a})
+    val-eq-zero {a} = rw val-zero at (val_inj {a = a} {b = 𝟘})
+    val-inv = out_eq u.val_inv'
+    val-inv-copy = refl
+    val-inv-mul = Units.mul-inv (unit h ⁻¹)
+    val-inv-unit' = refl
+    val-mk_of_add_eq_zero h = refl
+    val-mul a b = refl
+    val-neg = dec u.val_neg'
+    val-neg-add = AddUnits.add-neg (- add_unit h)
+    val-neg-copy = refl
+    val-nsmul-eq-nsmul-val = refl
+    val-one = refl
+    val-unit' = refl
+    val-zero = refl
+    val_inj =
+    val_inj = Injective.eq_iff val-Injective
+    val_injᵖ {a} {b} = eqv (val_inj {a = a} {b = b})
+    val_inv' = in_eq (mul-inv_cancel h);
+    val_inv' = rw (out_eq hv, out_eq hi) (in_eq (out_eq u.val_inv'));
+    val_inv' = val_inv;
+    val_neg' =
+    val_neg' = val_neg;
+    where
+    where
+    zero = record {
+    zero_add' = unfold add in λ u. in_eq (ext (zero-add u.val));
+    zero_add' = unfold law in add_zero_class.zero_add';
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (h : (a : M) → IsUnit a) → Inv M
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ (a : α) (u : α ˣ) → a /ₚ u ≡ a / u.val
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+    };
+    «unfold» h = dec h
+    «unfold» h = dec h
+    ◌^ₙ◌, ◌^◌, ◌^⟬◌⟭◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+  -- ### `IsUnit` predicate
+  -- `AddUnits M` is a bundled version of `IsAddUnit`.
+  -- `inv` is the left inverse of `val` in the base `Monoid`.
+  -- `inv` is the right inverse of `val` in the base `Monoid`.
+  -- `IsAddUnit x` is decidable if we can decide if `x` comes from `AddUnits M`.
+  -- `IsAddUnit.add_unit'` instead.
+  -- `IsUnit x` is decidable if we can decide if `x` comes from `M ˣ`.
+  -- `M ˣ` is a bundled version of `IsUnit`.
+  -- `neg` is the left additive inverse of `val` in the base `AddMonoid`.
+  -- `neg` is the right additive inverse of `val` in the base `AddMonoid`.
+  -- Addition of a `u : AddUnits M` on the left doesn't affect `IsAddUnit`.
+  -- Addition of a `u : AddUnits M` on the right doesn't affect `IsAddUnit`.
+  -- Additive units have decidable equality
+  -- Additive units of an additive commutative monoid form
+  -- Additive units of an additive monoid form an additive group.
+  -- Additive units of an additive monoid have a zero.
+  -- Additive units of an additive monoid have an addition and an additive identity.
+  -- an additive commutative group.
+  -- An element `a : M` of a `Monoid` is a unit if it has a two-sided inverse.
+  -- An element `a : M` of an `AddMonoid` is an additive unit if it has a two-sided additive
+  -- Constructs a `CommGroup` structure on a `CommMonoid` consisting only of units.
+  -- Constructs a `Group` structure on a `Monoid` consisting only of units.
+  -- Copy a unit.
+  -- if the base `AddMonoid` has decidable equality.
+  -- inverse. The actual definition says that `a` is equal to some `u : AddUnits M`, where
+  -- Multiplication by a `u : M ˣ` on the left doesn't affect `IsUnit`.
+  -- Multiplication by a `u : M ˣ` on the right doesn't affect `IsUnit`.
+  -- of an additive monoid which is an additive unit. When `α` is a `SubtractionMonoid`, use
+  -- opposed to `unit`, the inverse comes from the inversion on `α`. This is useful to transfer
+  -- properties of inversion in `Units α` to `α`. See also `to_units`.
+  -- See `iff_exists` for a similar lemma with one existential.
+  -- See `iff_exists` for a similar lemma with one existential.
+  -- The actual definition says that `a` is equal to some `u : M ˣ`, where
+  -- The additive inverse of an additive unit in an `AddMonoid`.
+  -- The additive inverse value of `val` in the base `AddMonoid`.
+  -- The element of the additive group of additive units, corresponding to an element
+  -- The element of the group of units, corresponding to an element of a monoid which is a unit.
+  -- The element of the group of units, corresponding to an element of a monoid which is a unit. As
+  -- The inverse of a unit in a `Monoid`.
+  -- The inverse value of `val` in the base `Monoid`.
+  -- The same for additive units.
+  -- The underlying value in the base `AddMonoid`.
+  -- The underlying value in the base `Monoid`.
+  -- To unfold this name is to unfold the operations on units.
+  -- Units of a monoid are inhabited because `𝟙` is a unit.
+  -- Units of a monoid form a group.
+  -- Units of a monoid have a multiplication and multiplicative identity.
+  -- Units of a monoid have a unit
+  -- When `α` is a `DivisionMonoid`, use `IsUnit.unit'` instead.
+  abbrev pub comm_group_of_is_unit : ⦃hM : CommMonoid M⦄ (h : (a : M) → IsUnit a) → CommGroup M
+  abbrev pub div_inv_monoid-cases_int {ℓ κ} :
+  abbrev pub group_of_is_unit : ⦃hM : Monoid M⦄ (h : (a : M) → IsUnit a) → Group M
+  abbrev pub IsAddUnit : M → Type 0
+  abbrev pub IsUnit : M → Type 0
+  abbrev pub mk {ℓ} :
+  abbrev pub mk {ℓ} :
+  abbrev pub sub_neg_add_monoid-cases_int {ℓ κ} :
+  add h₁ h₂ =
+  add-neg a = simp val-neg
+  add-neg_cancel {a} h = obtain (out_ex h) λ u' hu.
+  add-sub-add_right {c} h a b = rw (sub-eq-add-neg (a + c), neg-add_rev b c, add_assoc a c,
+  add_comm_group = record {
+  add_group = record {
+  add_iff = (λ h. (of_add-IsAddUnit_left h, of_add-IsAddUnit_right h), λ h. add h.0 h.1)
+  add_monoid = record {
+  add_unit {a} h =
+  add_unit-neg h = AddUnits.ext (sym (AddUnits.val-neg-eq-neg-val (add_unit h)))
+  add_unit_of_val-AddUnits h = AddUnits.ext refl
+  add_zero_class = record {
+  AddCommute-coe-neg a = of_true (simp (add-neg, neg-add, logicᵖ))
+  AddCommute-neg-coe a = search (AddCommute-coe-neg, AddCommute.symm)
+  coded =
+  coded =
+  comm_group_of_is_unit ⦃hM⦄ h = record {
+  Commute-coe-inv a = of_true (simp (inv-mul, mul-inv, logicᵖ))
+  Commute-inv-coe a = search (Commute-coe-inv, Commute.symm)
+  computes = tt
+  computes = tt
+  copy u val hv inv hi = record {
+  copy-eq u val hv neg hi = ext (dec hv)
+  decidable {M} x ⦃h⦄ = record {
+  decidable {M} x ⦃h⦄ = record {
+  decidable_eq x x' = decidable_of_iff' (x.val ≡ᵖ x'.val) (iff_by (eqv (ext_iff {u = x} {v = x'})))
+  div-mul_cancel_left h b = rw (mul_comm, div-mul_cancel_right)
+  div_inv_monoid-cases_int motive n a h₁ h₂ =
+  divp-divp-eq-divp-mul x u₁ u₂ = mul_assoc x (u₁ ⁻¹).val (u₂ ⁻¹).val
+  divp-inv u = refl
+  divp-mul_cancel a u = rw (mul_assoc a (u ⁻¹).val u.val, Units.inv-mul u, mul-one a)
+  divp-one a = mul-one a
+  divp_assoc a b u = mul_assoc a b _
+  divp_self u = Units.mul-inv u
+  eq-one u = Subsingleton.elim u 𝟙
+  eq-zero h = obtain («unfold» h) λ u' hu. rw (← hu, AddUnits.eq-zero u') AddUnits.val-zero
+  eq-zero u = Subsingleton.elim u 𝟘
+  ext {u} {v} huv = Injective.unfold val-Injective u v huv
+  ext {u} {v} huv = Injective.unfold val-Injective u v huv
+  group = record {
+  group_of_is_unit ⦃hM⦄ h = record {
+  has_inv = record {
+  has_neg = record {
+  has_one = record {
+  has_zero = record {
+  iff_eq-zero = (eq-zero, λ e. rw e zero)
+  iff_exists_and_exists =
+  iff_exists_and_exists =
+  iff_exists_inv = (exists_right_inv, λ e. obtain e of_mul-eq-one)
+  iff_exists_inv' = (exists_left_inv, λ e. obtain e of_mul-eq-one_right)
+  inhabited = record { default = 𝟙 }
+  instance abbrev pub add_comm_group {ℓ} :
+  instance abbrev pub add_group {ℓ} :
+  instance abbrev pub add_monoid {ℓ} :
+  instance abbrev pub add_zero_class {ℓ} :
+  instance abbrev pub coded {ℓ} :
+  instance abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Coded (Units α)
+  instance abbrev pub decidable {ℓ} :
+  instance abbrev pub decidable {ℓ} :
+  instance abbrev pub decidable_eq {ℓ} :
+  instance abbrev pub group {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Group (α ˣ)
+  instance abbrev pub has_inv {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → Inv (α ˣ)
+  instance abbrev pub has_neg {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → Neg (AddUnits α)
+  instance abbrev pub has_one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → One (α ˣ)
+  instance abbrev pub has_zero {ℓ} :
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Inhabited (α ˣ)
+  instance abbrev pub mul_one_class {ℓ} :
+  inv {a} h = obtain (out_ex h) λ u' hu.
+  inv-eq-one-divp u = simp one-divp
+  inv-eq-val-inv a = refl
+  inv-mul a = simp inv-val
+  inv-mul-eq_iff_eq-mul a = grind (mul-inv_cancel_left, inv-mul_cancel_left)
+  inv-mul-eq_iff_eq-mulᵖ a {b} {c} = eqv (inv-mul-eq_iff_eq-mul a {b = b} {c = c})
+  inv-mul_cancel h =
+  inv-mul_cancel_left a b = grind (inv-mul, one-mul, mul_assoc)
+  inv-pow-eq-pow-inv a n = refl
+  is_add_unit a =
+  is_add_unit u = in_ex u in_refl
+  is_unit a =
+  is_unit u = in_ex u in_refl
+  is_unitᵖ u = eq-true (is_unit u)
+  IsAddUnit a = El (IsAddUnitᵖ a)
+  IsAddUnit-add-AddUnits a u =
+  IsAddUnit-AddUnits-add u a =
+  IsAddUnitᵖ a = code_of (∃ λ (u : AddUnits M). u.val ≡ a)
+  IsUnit a = El (IsUnitᵖ a)
+  IsUnit-mul-Units a u =
+  IsUnit-Units-mul u a =
+  IsUnitᵖ a = code_of (∃ λ (u : M ˣ). u.val ≡ a)
+  mk val inv val_inv inv_val = record {
+  mk val neg val_neg neg_val = record {
+  mk-val u y h₁ h₂ = ext refl
+  mk-val u y h₁ h₂ = search ext
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} (h : IsAddUnit a) where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} (h : IsAddUnit a) where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (h : IsUnit a) where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a b : M} where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃ssM : Subsingleton (M ˣ)⦄ {a : M} where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) (n : ℕ) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (u : AddUnits α) (val : α)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (u : AddUnits α) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (u : α ˣ) (val : α) (hv : val ≐ u.val)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (u : α ˣ) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {u : α ˣ} {a : α} (h : u.val ≡ a) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionCommMonoid α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a b : α} (ha : IsAddUnit a)
+  mul-div-mul_left h a b = grind (mul-div-mul_right, mul_comm)
+  mul-divp_cancel a u = mul_assoc a u.val (u ⁻¹).val ∙ rw (Units.mul-inv u, mul-one a)
+  mul-inv a = simp val-inv
+  mul-inv_cancel {a} h = obtain (out_ex h) λ u' hu.
+  mul-inv_cancel_left a b = grind (mul-inv, one-mul, mul_assoc)
+  mul-inv_cancel_left {a} h b = obtain (out_ex h) λ u' hu.
+  mul-val-inv h = Units.mul-inv (unit h)
+  mul_iff = grind (of_mul-IsUnit_left, mul, of_mul-IsUnit_right)
+  mul_one_class = record {
+  neg-add-eq_iff_eq-add a = grind (neg-add_cancel_left, add-neg_cancel_left)
+  neg-add_cancel h =
+  neg-add_cancel_left a b = grind (neg-add, zero-add, add_assoc)
+  neg-add_of_eq h = grind neg-add
+  neg-mk x y h₁ h₂ = refl
+  nsmul n a = record {
+  nsmul n h =
+  of_add-eq-zero {a} b h = in_ex (AddUnits.mk_of_add_eq_zero a b (in_eq h)) in_refl
+  of_add-eq-zero_right a h = grind (of_add-eq-zero, add-eq-zero_symm)
+  of_add-IsAddUnit_left {x} {y} hu =
+  of_add-IsAddUnit_right {x} {y} hu =
+  of_mul-eq-one {a} b h = in_ex (Units.mk_of_mul_eq_one a b (in_eq h)) in_refl
+  of_mul-IsUnit_left {x} {y} hu =
+  of_mul-IsUnit_right {x} {y} hu =
+  one =
+  one-divp u = one-mul _
+  oneᵖ = eq-true one
+  pow {M} {a} n h =
+  pub add {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a b : M}
+  pub add-neg {ℓ} :
+  pub add-neg_cancel {ℓ} :
+  pub add-sub-add_right {ℓ} :
+  pub add_iff {ℓ} :
+  pub add_unit-neg {ℓ} :
+  pub add_unit_of_val-AddUnits {ℓ} :
+  pub AddCommute-coe-neg {ℓ} :
+  pub AddCommute-neg-coe {ℓ} :
+  pub Commute-coe-inv {ℓ} :
+  pub Commute-inv-coe {ℓ} :
+  pub copy-eq {ℓ} :
+  pub div-mul_cancel_left {ℓ} :
+  pub divp-divp-eq-divp-mul : (x : α) (u₁ u₂ : α ˣ) → x /ₚ u₁ /ₚ u₂ ≡ x /ₚ (u₂ * u₁)
+  pub divp-inv : {a : α} (u : α ˣ) → a /ₚ u ⁻¹ ≡ a * u.val
+  pub divp-mul_cancel : (a : α) (u : α ˣ) → a /ₚ u * u.val ≡ a
+  pub divp-one : (a : α) → a /ₚ 𝟙 {α = α ˣ} ≡ a
+  pub divp_assoc : (a b : α) (u : α ˣ) → a * b /ₚ u ≡ a * (b /ₚ u)
+  pub divp_self : (u : α ˣ) → u.val /ₚ u ≡ 𝟙
+  pub eq-one {ℓ} :
+  pub eq-zero {ℓ} :
+  pub eq-zero {ℓ} :
+  pub ext {ℓ} :
+  pub ext {ℓ} :
+  pub from mathlib.Algebra.Arithmetic.Int use cases_on
+  pub from mathlib.Base.Int.Int use of_nat
+  pub from mathlib.Batteries.Logic.Subsingleton use of_forall_eq
+  pub from mathlib.Core.Core.Subsingleton use «elim»
+  pub iff_eq-zero {ℓ} :
+  pub iff_exists_and_exists {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M}
+  pub iff_exists_and_exists {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M}
+  pub iff_exists_inv {ℓ} :
+  pub iff_exists_inv' {ℓ} :
+  pub inv : α
+  pub inv {ℓ} :
+  pub inv-eq-one-divp : (u : α ˣ) → (u ⁻¹).val ≡ 𝟙 /ₚ u
+  pub inv-eq-val-inv {ℓ} :
+  pub inv-mul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → (a ⁻¹).val * a.val ≡ 𝟙
+  pub inv-mul-eq_iff_eq-mul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) {b c : α}
+  pub inv-mul-eq_iff_eq-mulᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) {b c : α}
+  pub inv-mul_cancel {ℓ} :
+  pub inv-mul_cancel_left {ℓ} :
+  pub inv-pow-eq-pow-inv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) (n : ℕ)
+  pub inv_val' : inv * val ≐ 𝟙
+  pub is_add_unit {ℓ} :
+  pub is_add_unit {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ (a : α) → IsAddUnit a
+  pub is_unit {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (u : M ˣ) → IsUnit u.val
+  pub is_unit {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (a : α) → IsUnit a
+  pub is_unitᵖ {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (u : M ˣ) → IsUnitᵖ u.val ≡ ⊤ᵖ
+  pub IsAddUnit-add-AddUnits {ℓ} :
+  pub IsAddUnit-AddUnits-add {ℓ} :
+  pub IsUnit-mul-Units {ℓ} :
+  pub IsUnit-Units-mul {ℓ} :
+  pub mk-val {ℓ} :
+  pub mk-val {ℓ} :
+  pub mul-div-mul_left {ℓ} :
+  pub mul-divp_cancel : (a : α) (u : α ˣ) → a * u.val /ₚ u ≡ a
+  pub mul-inv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → a.val * (a ⁻¹).val ≡ 𝟙
+  pub mul-inv_cancel {ℓ} :
+  pub mul-inv_cancel_left {ℓ} :
+  pub mul-inv_cancel_left {ℓ} :
+  pub mul-val-inv {ℓ} :
+  pub mul_iff {ℓ} :
+  pub neg : α
+  pub neg-add-eq_iff_eq-add {ℓ} :
+  pub neg-add_cancel {ℓ} :
+  pub neg-add_cancel_left {ℓ} :
+  pub neg-add_of_eq {ℓ} :
+  pub neg-mk {ℓ} :
+  pub neg_val' : neg + val ≐ 𝟘
+  pub nsmul {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} (n : ℕ)
+  pub of_add-eq-zero {ℓ} :
+  pub of_add-eq-zero_right {ℓ} :
+  pub of_add-IsAddUnit_left {ℓ} :
+  pub of_add-IsAddUnit_right {ℓ} :
+  pub of_mul-eq-one {ℓ} :
+  pub of_mul-IsUnit_left {ℓ} :
+  pub of_mul-IsUnit_right {ℓ} :
+  pub one {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → IsUnit {M = M} 𝟙
+  pub one-divp : (u : α ˣ) → 𝟙 /ₚ u ≡ (u ⁻¹).val
+  pub oneᵖ {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → IsUnitᵖ {M = M} 𝟙 ≡ ⊤ᵖ
+  pub pow {ℓ} :
+  pub sub-add_cancel_right {ℓ} :
+  pub unit-div {ℓ} :
+  pub unit_of_val-Units {ℓ} :
+  pub unit_spec {ℓ} :
+  pub val : α
+  pub val : α
+  pub val-div-eq-divp : (u₁ u₂ : α ˣ) → (u₁ / u₂).val ≡ u₁.val /ₚ u₂
+  pub val-Injective {ℓ} :
+  pub val-Injective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Injective λ (a : α ˣ). a.val
+  pub val-inv-eq-inv-val {ℓ} :
+  pub val-mk {ℓ} :
+  pub val-mk {ℓ} :
+  pub val-mk_of_mul_eq_one {ℓ} :
+  pub val-neg-add_unit' {ℓ} :
+  pub val-neg-eq-neg-val {ℓ} :
+  pub val-pow-eq-pow-val {ℓ} :
+  pub val-sub-eq-sub-val {ℓ} :
+  pub val_inv' : val * inv ≐ 𝟙
+  pub val_neg' : val + neg ≐ 𝟘
+  pub zero {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ → IsAddUnit {M = M} 𝟘
+  sub-add_cancel_right {b} h a = rw (sub-eq-add-neg b, neg-add_rev a b, add-neg_cancel_left h)
+  sub_neg_add_monoid-cases_int motive n a h₁ h₂ =
+  unfoldable pub add_unit {ℓ} :
+  unfoldable pub computes : Unit {0}
+  unfoldable pub computes : Unit {0}
+  unfoldable pub copy {ℓ} :
+  unfoldable pub from mathlib.Base.Int.Int use computes
+  unfoldable pub IsAddUnitᵖ : M → Ω
+  unfoldable pub IsUnitᵖ : M → Ω
+  unfoldable pub nsmul {ℓ} :
+  unfoldable pub unit {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (h : IsUnit a) → M ˣ
+  unfoldable pub unit' {ℓ} :
+  unfolding add nsmul sub
+  unfolding add_unit'
+  unfolding AddCommuteᵖ AddSemiconjByᵖ
+  unfolding AddUnits.computes
+  unfolding AddUnits.copy add_unit
+  unfolding AddUnits.copy add_unit
+  unfolding AddUnits.mk_of_add_eq_zero IsAddUnitᵖ
+  unfolding Commuteᵖ SemiconjByᵖ
+  unfolding computes
+  unfolding computes
+  unfolding computes
+  unfolding copy
+  unfolding divp
+  unfolding divp
+  unfolding divp
+  unfolding divp
+  unfolding divp
+  unfolding divp
+  unfolding divp
+  unfolding divp Units.computes
+  unfolding divp Units.computes
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding IsAddUnitᵖ
+  unfolding IsAddUnitᵖ
+  unfolding IsAddUnitᵖ
+  unfolding IsAddUnitᵖ
+  unfolding IsAddUnitᵖ
+  unfolding IsAddUnitᵖ
+  unfolding IsAddUnitᵖ
+  unfolding IsAddUnitᵖ AddUnits.computes
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ
+  unfolding IsUnitᵖ Units.computes
+  unfolding IsUnitᵖ Units.mk_of_mul_eq_one
+  unfolding mk_of_mul_eq_one
+  unfolding mul npow div
+  unfolding unit Units.copy
+  unfolding unit Units.copy
+  unfolding unit Units.copy
+  unfolding unit Units.copy
+  unit {a} h =
+  unit' {a} h = record {
+  unit-div ha hb = Units.ext (sym (Units.val-div-eq-div-val (unit ha) (unit hb)))
+  unit_of_val-Units h = Units.ext refl
+  unit_spec h = refl
+  val-div-eq-divp u₁ u₂ = refl
+  val-Injective {α} = enc h
+  val-Injective {α} = enc h
+  val-inv-eq-inv-val u = grind (mul-inv, inv-eq_of_mul-eq-one_right)
+  val-mk a b h₁ h₂ = refl
+  val-mk a b h₁ h₂ = refl
+  val-mk_of_mul_eq_one h = refl
+  val-neg-add_unit' h = refl
+  val-neg-eq-neg-val u = grind (add-neg, neg-eq_of_add-eq-zero_right)
+  val-pow-eq-pow-val a n = refl
+  val-sub-eq-sub-val u₁ u₂ = rw (sub-eq-add-neg u₁.val u₂.val, ← val-neg-eq-neg-val u₂) refl
+  zero =
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+--
+--
+--
+--
+--
+--
+--
+--
+--
+-- # Units (i.e., invertible elements) of a monoid
+-- ## Main declarations
+-- ## Notation
+-- * `IsUnit x`: a predicate asserting that `x` is a unit (i.e., invertible element) of a monoid.
+-- * `Units M`: the group of units (i.e., invertible elements) of a monoid.
+-- `mathlib.Algebra.GroupWithZero.Associated`.
+-- An element of a `Monoid` is a unit if it has a two-sided inverse.
+-- An element of a `Monoid` is a unit if it has a two-sided inverse. This version bundles the
+-- An element of an `AddMonoid` is a unit if it has a two-sided additive inverse. This version
+-- Authors: Kenny Lau, Mario Carneiro, Johannes Hölzl, Chris Hughes, Jens Wagemaker, Jon Eugster
+-- bundles the inverse element. For a predicate see `AddUnits.is_add_unit`.
+-- Constructs an inv operation for a `Monoid` consisting only of units.
+-- Copyright (c) 2017 Kenny Lau. All rights reserved.
+-- For both declarations, there is an additive counterpart: `AddUnits` and `IsAddUnit`.
+-- in `DivisionRing` it is not totalized at zero.
+-- inverse element. For a predicate see `IsUnit`.
+-- Modified by Anthropic, 2026-12-13
+-- Partial division, denoted `a /ₚ u`. It is defined when the
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ring, which is common in mathematics.
+-- second argument is invertible, and unlike the division operator
+-- See also `Prime`, `Associated`, and `Irreducible` in
+-- Units of a `Monoid`, bundled version. Notation: `α ˣ`.
+-- Units of an `AddMonoid`, bundled version.
+-- We provide `M ˣ` as notation for `Units M`, resembling the notation `R ˣ` for the units of a
+-- ── rulesets
+abbrev pub inv_of_is_unit {ℓ} :
+abbrev pub ◌/ₚ◌ {ℓ} : {α : Type ℓ} {mα : Monoid α} → α → (b : ◌ˣ α ⦃mα = mα⦄) → α
+abbrev pub ◌ˣ {ℓ} : (α : Type ℓ) ⦃mα : Monoid α⦄ → Type ℓ
+divp a u = a * (u ⁻¹).val
+divp-eq-div a u = rw (div-eq-mul-inv a u.val, Units.val-inv-eq-inv-val u)
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, -⟨◌+1⟩, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Defs use
+from mathlib.Algebra.Group.DivInvMonoid use
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid,
-    AddMonoid-to_add, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
-    AddMonoid-to_zero, AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero,
-    CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, IsDedekindFiniteAddMonoid,
-    IsDedekindFiniteMonoid, Monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_npow,
-    Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass,
-    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, add-eq-zero_symm, add-zero,
-    left_inv-eq_right_inv, left_neg-eq_right_neg, mul-eq-one_symm, mul-one, nsmul-zero, one-mul,
-    one-pow, pow-succ, pow-zero, succ-nsmul, zero-add, zero-nsmul
-use mathlib.Algebra.Group.Monoid.NPow
 from mathlib.Algebra.Group.Semigroup use
-    AddCommSemigroup-to_add_comm_magma, AddCommute, AddCommuteᵖ, AddSemiconjByᵖ,
-    AddSemigroup-to_add, CommSemigroup-to_comm_magma, Commute, Commuteᵖ, SemiconjByᵖ, add_assoc,
-    add_comm, mul_assoc, mul_comm
-use mathlib.Core.Classical.Classical
 from mathlib.Core.Core use Subsingleton
 from mathlib.Core.Data.Function use Injective, Injectiveᵖ
-use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Data.Zero use npow_rec
 from mathlib.Core.Prelude use Decidable, DecidableEq, Inhabited, decide, has_hsmul
 from mathlib.Core.PropLemmas use decidable_of_iff'
 from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Add, Coded, Div, El, Inv, Mul, Neg, One, Sub, Zero, ap, ap₂, by_fields, code_of, dec, enc,
-    eq-true, eqv, iff_by, in_eq, in_ex, in_refl, law, logicᵖ, obtain, of_true, out_eq, out_ex, refl,
-    subst, suc, sym, Ω, ℕ, ℤ, ∃, ∃_reads, ∃ᵖ, ∥∥₁_map, ≡_reads, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
-    ◌^ₙ◌, ◌^◌, ◌^⟬◌⟭◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
 from mathlib.Solve.Omega use nat_arith
-use std.Logic.Iff
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on
-  pub from mathlib.Base.Int.Int use of_nat
-  unfoldable pub from mathlib.Base.Int.Int use computes
-pub mod Subsingleton where
-  pub from mathlib.Batteries.Logic.Subsingleton use of_forall_eq
-  pub from mathlib.Core.Core.Subsingleton use «elim»
-
--- Units of a `Monoid`, bundled version. Notation: `α ˣ`.
---
--- An element of a `Monoid` is a unit if it has a two-sided inverse. This version bundles the
--- inverse element. For a predicate see `IsUnit`.
-pub record Units {ℓ} (α : Type ℓ) ⦃mα : Monoid α⦄ : Type ℓ where
-  -- The underlying value in the base `Monoid`.
-  pub val : α
-  -- The inverse value of `val` in the base `Monoid`.
-  pub inv : α
-  -- `inv` is the right inverse of `val` in the base `Monoid`.
-  pub val_inv' : val * inv ≐ 𝟙
-  -- `inv` is the left inverse of `val` in the base `Monoid`.
-  pub inv_val' : inv * val ≐ 𝟙
-
-pub mod Units where
-  instance abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Coded (Units α)
-  coded =
-      by_fields (_ × (_ × (_ × _))) (λ s. (s.val, (s.inv, (s.val_inv', s.inv_val'))))
-        (λ t. record { val = t.0; inv = t.1.0; val_inv' = t.1.1.0; inv_val' = t.1.1.1 })
-        λ _. Id.refl
-
-  abbrev pub mk {ℓ} :
-      {α : Type ℓ} ⦃mα : Monoid α⦄ (val inv : α) (val_inv : val * inv ≐ 𝟙) (inv_val : inv * val ≐ 𝟙)
-      → Units α
-  mk val inv val_inv inv_val = record {
-    val = val;
-    inv = inv;
-    val_inv' = val_inv;
-    inv_val' = inv_val;
-  }
-
-pub from Units use coded as Units-coded
-
 infixl 1024 ◌ˣ
-abbrev pub ◌ˣ {ℓ} : (α : Type ℓ) ⦃mα : Monoid α⦄ → Type ℓ
-◌ˣ α = Units α
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (u : α ˣ) where
-    pub val-inv : u.val * u.inv ≡ 𝟙
-    val-inv = out_eq u.val_inv'
-
-    pub inv-val : u.inv * u.val ≡ 𝟙
-    inv-val = out_eq u.inv_val'
-
--- Units of an `AddMonoid`, bundled version.
---
--- An element of an `AddMonoid` is a unit if it has a two-sided additive inverse. This version
--- bundles the inverse element. For a predicate see `AddUnits.is_add_unit`.
-pub record AddUnits {ℓ} (α : Type ℓ) ⦃mα : AddMonoid α⦄ : Type ℓ where
-  -- The underlying value in the base `AddMonoid`.
-  pub val : α
-  -- The additive inverse value of `val` in the base `AddMonoid`.
-  pub neg : α
-  -- `neg` is the right additive inverse of `val` in the base `AddMonoid`.
-  pub val_neg' : val + neg ≐ 𝟘
-  -- `neg` is the left additive inverse of `val` in the base `AddMonoid`.
-  pub neg_val' : neg + val ≐ 𝟘
-
-pub mod AddUnits where
-  instance abbrev pub coded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Coded (AddUnits α)
-  coded =
-      by_fields (_ × (_ × (_ × _))) (λ s. (s.val, (s.neg, (s.val_neg', s.neg_val'))))
-        (λ t. record { val = t.0; neg = t.1.0; val_neg' = t.1.1.0; neg_val' = t.1.1.1 })
-        λ _. Id.refl
-
-  abbrev pub mk {ℓ} :
-      {α : Type ℓ} ⦃mα : AddMonoid α⦄ (val neg : α) (val_neg : val + neg ≐ 𝟘)
-      (neg_val : neg + val ≐ 𝟘)
-      → AddUnits α
-  mk val neg val_neg neg_val = record {
-    val = val;
-    neg = neg;
-    val_neg' = val_neg;
-    neg_val' = neg_val;
-  }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (u : AddUnits α) where
-    pub val-neg : u.val + u.neg ≡ 𝟘
-    val-neg = dec u.val_neg'
-
-    pub neg-val : u.neg + u.val ≡ 𝟘
-    neg-val = dec u.neg_val'
-
-pub from AddUnits use coded as AddUnits-coded
-
-pub mod Units where
-  -- The inverse of a unit in a `Monoid`.
-  instance abbrev pub has_inv {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → Inv (α ˣ)
-  has_inv = record {
-    inv = λ u. record { val = u.inv; inv = u.val; val_inv' = u.inv_val'; inv_val' = u.val_inv' };
-  }
-
-pub from Units use has_inv as Units-has_inv
-
-pub mod AddUnits where
-  -- The additive inverse of an additive unit in an `AddMonoid`.
-  instance abbrev pub has_neg {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → Neg (AddUnits α)
-  has_neg = record {
-    neg = λ u. record { val = u.neg; neg = u.val; val_neg' = u.neg_val'; neg_val' = u.val_neg' };
-  }
-
-  pub val-mk {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a b : α) (h₁ : a + b ≐ 𝟘) (h₂ : b + a ≐ 𝟘)
-      → (mk a b h₁ h₂).val ≡ a
-  val-mk a b h₁ h₂ = refl
-
-pub from AddUnits use has_neg as AddUnits-has_neg
-
-pub mod Units where
-  pub val-mk {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a b : α) (h₁ : a * b ≐ 𝟙) (h₂ : b * a ≐ 𝟙)
-      → (mk a b h₁ h₂).val ≡ a
-  val-mk a b h₁ h₂ = refl
-
-pub mod AddUnits where
-  pub val-Injective {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Injective λ (a : AddUnits α). a.val
-  unfolding Injectiveᵖ
-  val-Injective {α} = enc h
-    where
-      h : (u' v : AddUnits α) → u'.val ≡ v.val → u' ≡ v
-      h u' v e = sym (
-          subst
-            (λ (x : α × α).
-              (h1 : El (x.0 + x.1 ≡ᵖ 𝟘)) (h2 : El (x.1 + x.0 ≡ᵖ 𝟘))
-              → record { val = x.0; neg = x.1; val_neg' = h1; neg_val' = h2 } ≡ u')
-            (ap₂ (λ a b. (a, b)) e p) (λ h1 h2. refl) v.val_neg' v.neg_val')
-        where
-          p : u'.neg ≡ v.neg
-          p =
-              sym (zero-add u'.neg)
-              ∙ ap (◌+ u'.neg) (sym (out_eq v.neg_val') ∙ ap (v.neg +◌) (sym e))
-              ∙ add_assoc v.neg u'.val u'.neg
-              ∙ ap (v.neg +◌) (out_eq u'.val_neg')
-              ∙ add-zero v.neg
-
-pub mod Units where
-  pub val-Injective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Injective λ (a : α ˣ). a.val
-  unfolding Injectiveᵖ
-  val-Injective {α} = enc h
-    where
-      h : (u' v : α ˣ) → u'.val ≡ v.val → u' ≡ v
-      h u' v e = sym (
-          subst
-            (λ (x : α × α).
-              (h1 : El (x.0 * x.1 ≡ᵖ 𝟙)) (h2 : El (x.1 * x.0 ≡ᵖ 𝟙))
-              → record { val = x.0; inv = x.1; val_inv' = h1; inv_val' = h2 } ≡ u')
-            (ap₂ (λ a b. (a, b)) e p) (λ h1 h2. refl) v.val_inv' v.inv_val')
-        where
-          p : u'.inv ≡ v.inv
-          p =
-              sym (one-mul u'.inv)
-              ∙ ap (◌* u'.inv) (sym (Units.inv-val v) ∙ ap (v.inv *◌) (sym e))
-              ∙ mul_assoc v.inv u'.val u'.inv
-              ∙ ap (v.inv *◌) (Units.val-inv u')
-              ∙ mul-one v.inv
-
-pub mod AddUnits where
-  pub ext {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {u v : AddUnits α} (huv : u.val ≡ v.val)
-      → u ≡ v
-  ext {u} {v} huv = Injective.unfold val-Injective u v huv
-
-pub mod Units where
-  pub ext {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {u v : α ˣ} (huv : u.val ≡ v.val) → u ≡ v
-  ext {u} {v} huv = Injective.unfold val-Injective u v huv
-
-pub mod AddUnits where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
-    pub ext_iff : {u v : AddUnits α} → u ≡ v ↔ u.val ≡ v.val
-    ext_iff = (ap λ w. w.val, ext)
-
-    pub val_inj : {a b : AddUnits α} → a.val ≡ b.val ↔ a ≡ b
-    val_inj = Injective.eq_iff val-Injective
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
-    pub ext_iff : {u v : α ˣ} → u ≡ v ↔ u.val ≡ v.val
-    ext_iff = (ap λ w. w.val, ext)
-
-    pub ext_iffᵖ : {u v : α ˣ} → u ≡ᵖ v ≡ u.val ≡ᵖ v.val
-    ext_iffᵖ {u} {v} = eqv (ext_iff {u = u} {v = v})
-
-    pub val_inj : {a b : α ˣ} → a.val ≡ b.val ↔ a ≡ b
-    val_inj =
-        let Units-val-Injective = val-Injective {α = α} in
-        search (Units-val-Injective, Injective.eq_iff)
-
-    pub val_injᵖ : {a b : α ˣ} → a.val ≡ᵖ b.val ≡ a ≡ᵖ b
-    val_injᵖ {a} {b} = eqv (val_inj {a = a} {b = b})
-
-    -- Units have decidable equality if the base `Monoid` has decidable equality.
-    instance abbrev pub decidable_eq : ⦃dα : DecidableEq α⦄ → DecidableEq (α ˣ)
-    decidable_eq x x' =
-        decidable_of_iff' (x.val ≡ᵖ x'.val) (iff_by (eqv (ext_iff {u = x} {v = x'})))
-
-pub from Units use decidable_eq as Units-decidable_eq
-
-pub mod AddUnits where
-  -- Additive units have decidable equality
-  -- if the base `AddMonoid` has decidable equality.
-  instance abbrev pub decidable_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃dα : DecidableEq α⦄ → DecidableEq (AddUnits α)
-  decidable_eq x x' = decidable_of_iff' (x.val ≡ᵖ x'.val) (iff_by (eqv (ext_iff {u = x} {v = x'})))
-
-pub from AddUnits use decidable_eq as AddUnits-decidable_eq
-
-pub mod Units where
-  pub mk-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (u : α ˣ) (y : α) (h₁ : u.val * y ≐ 𝟙)
-      (h₂ : y * u.val ≐ 𝟙)
-      → record { val = u.val; inv = y; val_inv' = h₁; inv_val' = h₂ } ≡ u
-  mk-val u y h₁ h₂ = search ext
-
-pub mod AddUnits where
-  pub mk-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (u : AddUnits α) (y : α) (h₁ : u.val + y ≐ 𝟘)
-      (h₂ : y + u.val ≐ 𝟘)
-      → record { val = u.val; neg = y; val_neg' = h₁; neg_val' = h₂ } ≡ u
-  mk-val u y h₁ h₂ = ext refl
-
-pub mod Units where
-  -- Copy a unit.
-  unfoldable pub copy {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (u : α ˣ) (val : α) (hv : val ≐ u.val) (inv : α)
-      (hi : inv ≐ (u ⁻¹).val)
-      → α ˣ
-  copy u val hv inv hi = record {
-    val = val;
-    inv = inv;
-    val_inv' = rw (out_eq hv, out_eq hi) (in_eq (out_eq u.val_inv'));
-    inv_val' = rw (out_eq hv, out_eq hi) (in_eq (inv-val u));
-  }
-
-pub mod AddUnits where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (u : AddUnits α) (val : α)
-      (hv : val ≐ u.val) (neg : α) (hi : neg ≐ (- u).val) where
-    -- Copy an additive unit, with its value and negation replaced by equal ones.
-    unfoldable pub copy : AddUnits α
-    copy = record {
-      val = val;
-      neg = neg;
-      val_neg' = in_eq (rw (out_eq hv, out_eq hi) (dec u.val_neg'));
-      neg_val' = in_eq (rw (out_eq hv, out_eq hi) (dec u.neg_val'));
-    }
-
-    pub val-neg-copy : (- copy).val ≡ neg
-    unfolding copy
-    val-neg-copy = refl
-
-    pub val-copy : copy.val ≡ val
-    unfolding copy
-    val-copy = refl
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (u : α ˣ) (val : α) (hv : val ≐ u.val)
-      (inv : α) (hi : inv ≐ (u ⁻¹).val) where
-    pub val-inv-copy : ((copy u val hv inv hi) ⁻¹).val ≡ inv
-    unfolding copy
-    val-inv-copy = refl
-
-    pub val-copy : (copy u val hv inv hi).val ≡ val
-    unfolding copy
-    val-copy = refl
-
-    pub copy-eq : copy u val hv inv hi ≡ u
-    unfolding copy
-    copy-eq = ext (dec hv)
-
-pub mod AddUnits where
-  pub copy-eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (u : AddUnits α) (val : α) (hv : val ≐ u.val)
-      (neg : α) (hi : neg ≐ (- u).val)
-      → copy u val hv neg hi ≡ u
-  unfolding copy
-  copy-eq u val hv neg hi = ext (dec hv)
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
-    pub has_mul-val-inv : (u₁ u₂ : α ˣ) → u₁.val * u₂.val * (u₂.inv * u₁.inv) ≐ 𝟙
-    has_mul-val-inv u₁ u₂ =
-        rw (mul_assoc _, ← mul_assoc u₂.val u₂.inv u₁.inv, val-inv, one-mul u₁.inv, val-inv) in_refl
-
-    pub has_mul-inv-val : (u₁ u₂ : α ˣ) → u₂.inv * u₁.inv * (u₁.val * u₂.val) ≐ 𝟙
-    has_mul-inv-val u₁ u₂ =
-        rw (mul_assoc _, ← mul_assoc u₁.inv u₁.val u₂.val, inv-val, one-mul u₂.val, inv-val) in_refl
-
-    -- The product, the power and the quotient of units have shut names: `u * v` computes to
-    -- `mul u v`.
-    unfoldable pub mul : α ˣ → α ˣ → α ˣ
-    mul u₁ u₂ = record {
-      val = u₁.val * u₂.val;
-      inv = u₂.inv * u₁.inv;
-      val_inv' = has_mul-val-inv u₁ u₂;
-      inv_val' = has_mul-inv-val u₁ u₂;
-    }
-
-    -- Units of a monoid have an induced multiplication.
-    instance abbrev pub has_mul : Mul (α ˣ)
-    has_mul = record { mul = mul }
-
-pub from Units use has_mul as Units-has_mul
-
-pub mod AddUnits where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
-    pub has_add-val-neg : (u₁ u₂ : AddUnits α) → u₁.val + u₂.val + (u₂.neg + u₁.neg) ≐ 𝟘
-    has_add-val-neg u₁ u₂ = in_eq (rw (add_assoc, ← add_assoc u₂.val, val-neg, zero-add, val-neg))
-
-    pub has_add-neg-val : (u₁ u₂ : AddUnits α) → u₂.neg + u₁.neg + (u₁.val + u₂.val) ≐ 𝟘
-    has_add-neg-val u₁ u₂ = in_eq (rw (add_assoc, ← add_assoc u₁.neg, neg-val, zero-add, neg-val))
-
-    unfoldable pub add : AddUnits α → AddUnits α → AddUnits α
-    add u₁ u₂ = record {
-      val = u₁.val + u₂.val;
-      neg = u₂.neg + u₁.neg;
-      val_neg' = has_add-val-neg u₁ u₂;
-      neg_val' = has_add-neg-val u₁ u₂;
-    }
-
-    -- Additive units of an additive monoid have an induced addition.
-    instance abbrev pub has_add : Add (AddUnits α)
-    has_add = record { add = add }
-
-pub from AddUnits use has_add as AddUnits-has_add
-
-pub mod Units where
-  -- Units of a monoid have a unit
-  instance abbrev pub has_one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → One (α ˣ)
-  has_one = record {
-    one = record {
-      val = 𝟙;
-      inv = 𝟙;
-      val_inv' = unfold law in in_eq (one-mul 𝟙);
-      inv_val' = unfold law in in_eq (one-mul 𝟙);
-    };
-  }
-
-pub from Units use has_one as Units-has_one
-
-pub mod AddUnits where
-  -- Additive units of an additive monoid have a zero.
-  instance abbrev pub has_zero {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Zero (AddUnits α)
-  has_zero = record {
-    zero = record {
-      val = 𝟘;
-      neg = 𝟘;
-      val_neg' = unfold law in in_eq (zero-add 𝟘);
-      neg_val' = unfold law in in_eq (zero-add 𝟘);
-    };
-  }
-
-pub from AddUnits use has_zero as AddUnits-has_zero
-
-pub mod Units where
-  -- Units of a monoid have a multiplication and multiplicative identity.
-  instance abbrev pub mul_one_class {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → MulOneClass (α ˣ)
-  mul_one_class = record {
-    to_one = has_one;
-    to_mul = has_mul;
-    one_mul' = unfold mul in λ u. in_eq (ext (one-mul u.val));
-    mul_one' = unfold mul in λ u. in_eq (ext (mul-one u.val));
-  }
-
-pub from Units use mul_one_class as Units-mul_one_class
-
-pub mod AddUnits where
-  -- Additive units of an additive monoid have an addition and an additive identity.
-  instance abbrev pub add_zero_class {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → AddZeroClass (AddUnits α)
-  add_zero_class = record {
-    to_zero = has_zero;
-    to_add = has_add;
-    zero_add' = unfold add in λ u. in_eq (ext (zero-add u.val));
-    add_zero' = unfold add in λ u. in_eq (ext (add-zero u.val));
-  }
-
-pub from AddUnits use add_zero_class as AddUnits-add_zero_class
-
-pub mod Units where
-  -- Units of a monoid are inhabited because `𝟙` is a unit.
-  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Inhabited (α ˣ)
-  inhabited = record { default = 𝟙 }
-
-pub from Units use inhabited as Units-inhabited
-
-pub mod AddUnits where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
-    -- Additive units of an additive monoid are inhabited because `𝟘` is an additive unit.
-    instance abbrev pub inhabited : Inhabited (AddUnits α)
-    inhabited = record { default = 𝟘 }
-
-    pub val-add : (a b : AddUnits α) → (a + b).val ≡ a.val + b.val
-    unfolding add
-    val-add a b = refl
-
-    pub val-zero : (𝟘 {α = AddUnits α}).val ≡ 𝟘
-    val-zero = refl
-
-    pub val-eq-zero : {a : AddUnits α} → a.val ≡ 𝟘 ↔ a ≡ 𝟘
-    val-eq-zero {a} = rw val-zero at (val_inj {a = a} {b = 𝟘})
-
-pub from AddUnits use inhabited as AddUnits-inhabited
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
-    pub val-mul : (a b : α ˣ) → (a * b).val ≡ a.val * b.val
-    unfolding mul
-    val-mul a b = refl
-
-    pub val-one : (𝟙 {α = α ˣ}).val ≡ 𝟙
-    val-one = refl
-
-    pub val-eq-one : {a : α ˣ} → a.val ≡ 𝟙 ↔ a ≡ 𝟙
-    val-eq-one = rw (← val-one) val_inj
-
-    pub val-eq-oneᵖ : {a : α ˣ} → a.val ≡ᵖ 𝟙 ≡ a ≡ᵖ 𝟙
-    val-eq-oneᵖ {a} = eqv (val-eq-one {a = a})
-
-    pub inv-mk : (x y : α) (h₁ : x * y ≐ 𝟙) (h₂ : y * x ≐ 𝟙)
-        → (record { val = x; inv = y; val_inv' = h₁; inv_val' = h₂ }) ⁻¹ ≡ mk y x h₂ h₁
-    inv-mk x y h₁ h₂ = refl
-
-pub mod AddUnits where
-  pub neg-mk {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (x y : α) (h₁ : x + y ≐ 𝟘) (h₂ : y + x ≐ 𝟘)
-      → - record { val = x; neg = y; val_neg' = h₁; neg_val' = h₂ } ≡ mk y x h₂ h₁
-  neg-mk x y h₁ h₂ = refl
-
-pub mod Units where
-  pub inv-eq-val-inv {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → a.inv ≡ (a ⁻¹).val
-  inv-eq-val-inv a = refl
-
-pub mod AddUnits where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) where
-    pub neg-eq-val-neg : a.neg ≡ (- a).val
-    neg-eq-val-neg = refl
-
-    pub neg-add : (- a).val + a.val ≡ 𝟘
-    neg-add = simp neg-val
-
-pub mod Units where
-  pub inv-mul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → (a ⁻¹).val * a.val ≡ 𝟙
-  inv-mul a = simp inv-val
-
-pub mod AddUnits where
-  pub add-neg {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) → a.val + (- a).val ≡ 𝟘
-  add-neg a = simp val-neg
-
-pub mod Units where
-  pub mul-inv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → a.val * (a ⁻¹).val ≡ 𝟙
-  mul-inv a = simp val-inv
-
-pub mod AddUnits where
-  pub AddCommute-coe-neg {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) → AddCommute a.val (- a).val
-  unfolding AddCommuteᵖ AddSemiconjByᵖ
-  AddCommute-coe-neg a = of_true (simp (add-neg, neg-add, logicᵖ))
-
-pub mod Units where
-  pub Commute-coe-inv {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → Commute a.val (a ⁻¹).val
-  unfolding Commuteᵖ SemiconjByᵖ
-  Commute-coe-inv a = of_true (simp (inv-mul, mul-inv, logicᵖ))
-
-pub mod AddUnits where
-  pub AddCommute-neg-coe {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) → AddCommute (- a).val a.val
-  AddCommute-neg-coe a = search (AddCommute-coe-neg, AddCommute.symm)
-
-pub mod Units where
-  pub Commute-inv-coe {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) → Commute (a ⁻¹).val a.val
-  Commute-inv-coe a = search (Commute-coe-inv, Commute.symm)
-
-pub mod AddUnits where
-  pub neg-add_of_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {u : AddUnits α} {a : α} (h : u.val ≡ a)
-      → (- u).val + a ≡ 𝟘
-  neg-add_of_eq h = grind neg-add
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {u : α ˣ} {a : α} (h : u.val ≡ a) where
-    pub inv-mul_of_eq : (u ⁻¹).val * a ≡ 𝟙
-    inv-mul_of_eq = grind inv-mul
-
-    pub mul-inv_of_eq : a * (u ⁻¹).val ≡ 𝟙
-    mul-inv_of_eq = grind mul-inv
-
-pub mod AddUnits where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
-    pub add-neg_of_eq : {u : AddUnits α} {a : α} (h : u.val ≡ a) → a + (- u).val ≡ 𝟘
-    add-neg_of_eq h = grind add-neg
-
-    pub add-neg_cancel_left : (a : AddUnits α) (b : α) → a.val + ((- a).val + b) ≡ b
-    add-neg_cancel_left a b = grind (add-neg, zero-add, add_assoc)
-
-pub mod Units where
-  pub mul-inv_cancel_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) (b : α) → a.val * ((a ⁻¹).val * b) ≡ b
-  mul-inv_cancel_left a b = grind (mul-inv, one-mul, mul_assoc)
-
-pub mod AddUnits where
-  pub neg-add_cancel_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) (b : α)
-      → (- a).val + (a.val + b) ≡ b
-  neg-add_cancel_left a b = grind (neg-add, zero-add, add_assoc)
-
-pub mod Units where
-  pub inv-mul_cancel_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) (b : α) → (a ⁻¹).val * (a.val * b) ≡ b
-  inv-mul_cancel_left a b = grind (inv-mul, one-mul, mul_assoc)
-
-pub mod AddUnits where
-  pub neg-add-eq_iff_eq-add {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) {b c : α}
-      → (- a).val + b ≡ c ↔ b ≡ a.val + c
-  neg-add-eq_iff_eq-add a = grind (neg-add_cancel_left, add-neg_cancel_left)
-
-pub mod Units where
-  pub inv-mul-eq_iff_eq-mul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) {b c : α}
-      → (a ⁻¹).val * b ≡ c ↔ b ≡ a.val * c
-  inv-mul-eq_iff_eq-mul a = grind (mul-inv_cancel_left, inv-mul_cancel_left)
-
-pub mod AddUnits where
-  unfoldable pub nsmul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → ℕ → AddUnits α → AddUnits α
-  nsmul n a = record {
-    val = n • a.val;
-    neg = n • (- a).val;
-    val_neg' =
-        in_eq (rw (← AddCommute.add-nsmul (AddCommute-coe-neg a) n, add-neg a, nsmul-zero n));
-    neg_val' =
-        in_eq (rw (← AddCommute.add-nsmul (AddCommute-neg-coe a) n, neg-add a, nsmul-zero n));
-  }
-
-  instance abbrev pub add_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → AddMonoid (AddUnits α)
-  add_monoid = record {
-    to_zero = add_zero_class.to_zero;
-    to_add = add_zero_class.to_add;
-    add_assoc' = unfold add nsmul in λ x x' x''. in_eq (ext (add_assoc x.val x'.val x''.val));
-    zero_add' = unfold law in add_zero_class.zero_add';
-    add_zero' = unfold law in add_zero_class.add_zero';
-    to_nsmul = record { nsmul = nsmul };
-    nsmul_zero' = unfold nsmul in λ a. in_eq (ext (zero-nsmul a.val));
-    nsmul_succ' = unfold add nsmul in λ n a. in_eq (ext (succ-nsmul a.val n));
-  }
-
-pub from AddUnits use add_monoid as AddUnits-add_monoid
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
-    pub monoid-val-inv : (n : ℕ) (a : α ˣ) → a.val ^ n * (a ⁻¹).val ^ n ≐ 𝟙
-    monoid-val-inv n a = grind (nat_arith, mul-inv, Commute-coe-inv, Commute.mul-pow, one-pow)
-
-    pub monoid-inv-val : (n : ℕ) (a : α ˣ) → (a ⁻¹).val ^ n * a.val ^ n ≐ 𝟙
-    monoid-inv-val n a = grind (nat_arith, inv-mul, Commute-inv-coe, Commute.mul-pow, one-pow)
-
-    pub monoid-npow-zero : (a : α ˣ)
-        → mk
-            (a.val ^ₙ 0)
-            ((a ⁻¹).val ^ₙ 0)
-            (unfold law in
-              rw (← Commute.mul-pow (Commute-coe-inv a)) (in_eq (rw (mul-inv, one-pow))))
-            (unfold law in
-              rw (← Commute.mul-pow (Commute-inv-coe a)) (in_eq (rw (inv-mul, one-pow))))
-          ≐ 𝟙
-    monoid-npow-zero _ = in_eq (ext (simp pow-zero))
-
-    pub monoid-npow-succ : (n : ℕ) (a : α ˣ)
-        → a
-            ^⟬ NPow.to_pow
-                ⦃npM = NPow.mk λ n a. record {
-                  val = a.val ^ n;
-                  inv = (a ⁻¹).val ^ n;
-                  val_inv' =
-                      unfold law in
-                      rw (← Commute.mul-pow (Commute-coe-inv a)) (in_eq (rw (mul-inv, one-pow)));
-                  inv_val' =
-                      unfold law in
-                      rw (← Commute.mul-pow (Commute-inv-coe a)) (in_eq (rw (inv-mul, one-pow)));
-                }⦄ ⟭
-              (n + 1)
-          ≐ record {
-            val = a.val ^ n;
-            inv = (a ⁻¹).val ^ n;
-            val_inv' =
-                unfold law in
-                rw (← Commute.mul-pow (Commute-coe-inv a)) (in_eq (rw (mul-inv, one-pow)));
-            inv_val' =
-                unfold law in
-                rw (← Commute.mul-pow (Commute-inv-coe a)) (in_eq (rw (inv-mul, one-pow)));
-          }
-            * a
-    unfolding mul
-    monoid-npow-succ _ _ = in_eq (ext (simp pow-succ))
-
-    unfoldable pub npow : ℕ → α ˣ → α ˣ
-    npow n a = record {
-      val = a.val ^ n;
-      inv = (a ⁻¹).val ^ n;
-      val_inv' = monoid-val-inv n a;
-      inv_val' = monoid-inv-val n a;
-    }
-
-    instance abbrev pub monoid : Monoid (α ˣ)
-    monoid = record {
-      to_one = (mul_one_class {α = α}).to_one;
-      to_mul = (mul_one_class {α = α}).to_mul;
-      mul_assoc' = unfold mul npow in λ x x' x''. in_eq (ext (mul_assoc x.val x'.val x''.val));
-      one_mul' = (mul_one_class {α = α}).one_mul';
-      mul_one' = (mul_one_class {α = α}).mul_one';
-      to_npow = record { npow = npow };
-      npow_zero' = unfold npow in monoid-npow-zero;
-      npow_succ' = unfold npow in monoid-npow-succ;
-    }
-
-    pub has_div-val-inv : (a b : α ˣ) → a.val * (b ⁻¹).val * (b.val * (a ⁻¹).val) ≐ 𝟙
-    has_div-val-inv a b = of_true (simp (mul-inv, inv-mul_cancel_left, mul_assoc, logicᵖ))
-
-    pub has_div-inv-val : (a b : α ˣ) → b.val * (a ⁻¹).val * (a.val * (b ⁻¹).val) ≐ 𝟙
-    has_div-inv-val a b = of_true (simp (mul-inv, inv-mul_cancel_left, mul_assoc, logicᵖ))
-
-    unfoldable pub div : α ˣ → α ˣ → α ˣ
-    div a b = record {
-      val = a.val * (b ⁻¹).val;
-      inv = b.val * (a ⁻¹).val;
-      val_inv' = has_div-val-inv a b;
-      inv_val' = has_div-inv-val a b;
-    }
-
-    -- Units of a monoid have division
-    instance abbrev pub has_div : Div (α ˣ)
-    has_div = record { div = div }
-
-pub from Units use monoid as Units-monoid, has_div as Units-has_div
-
-pub mod AddUnits where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
-    pub has_sub-val-neg : (a b : AddUnits α) → a.val + (- b).val + (b.val + (- a).val) ≐ 𝟘
-    has_sub-val-neg a b = in_eq (
-        rw (add_assoc a.val (- b).val (b.val + (- a).val), neg-add_cancel_left b (- a).val,
-          add-neg a))
-
-    pub has_sub-neg-val : (a b : AddUnits α) → b.val + (- a).val + (a.val + (- b).val) ≐ 𝟘
-    has_sub-neg-val a b = in_eq (
-        rw (add_assoc b.val (- a).val (a.val + (- b).val), neg-add_cancel_left a (- b).val,
-          add-neg b))
-
-    unfoldable pub sub : AddUnits α → AddUnits α → AddUnits α
-    sub a b = record {
-      val = a.val + (- b).val;
-      neg = b.val + (- a).val;
-      val_neg' = has_sub-val-neg a b;
-      neg_val' = has_sub-neg-val a b;
-    }
-
-    -- Additive units of an additive monoid have subtraction.
-    instance abbrev pub has_sub : Sub (AddUnits α)
-    has_sub = record { sub = sub }
-
-pub from AddUnits use has_sub as AddUnits-has_sub
-
-pub mod Units where
-  -- To unfold this name is to unfold the operations on units.
-  unfoldable pub computes : Unit {0}
-  unfolding mul npow div
-  computes = tt
-
-unfoldable pub from Units use computes as Units-computes
-
-pub mod AddUnits where
-  -- The same for additive units.
-  unfoldable pub computes : Unit {0}
-  unfolding add nsmul sub
-  computes = tt
-
-unfoldable pub from AddUnits use computes as AddUnits-computes
-
-pub mod Units where
-  abbrev pub div_inv_monoid-cases_int {ℓ κ} :
-      {α : Type ℓ} ⦃mα : Monoid α⦄ (motive : ℤ → α ˣ → Type κ) (n : ℤ) (a : α ˣ)
-      (h₁ : (n : ℕ) (a : α ˣ) → motive (Int.of_nat n) a)
-      (h₂ : (n : ℕ) (a : α ˣ) → motive -⟨ n +1⟩ a)
-      → motive n a
-  div_inv_monoid-cases_int motive n a h₁ h₂ =
-      Int.cases_on {motive = λ x. motive x a} n (λ a'. h₁ a' a) λ a'. h₂ a' a
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
-    pub div_inv_monoid-div-eq-mul-inv : (a b : α ˣ) → a / b ≐ a * b ⁻¹
-    unfolding computes
-    div_inv_monoid-div-eq-mul-inv _ _ = in_refl
-
-    pub div_inv_monoid-zpow_neg : (n : ℕ) (a : α ˣ)
-        → div_inv_monoid-cases_int (λ _ _. α ˣ) -⟨ n +1⟩ a (λ n a. a ^ n) (λ n a. (a ^ suc n) ⁻¹)
-          ≐ (div_inv_monoid-cases_int
-              (λ _ _. α ˣ)
-              (↑ℤ (suc n))
-              a
-              (λ n a. a ^ n)
-              λ n a. (a ^ suc n) ⁻¹) ⁻¹
-    div_inv_monoid-zpow_neg _ _ = unfold Int.computes in in_refl
-
-    -- Units of a monoid form a `DivInvMonoid`.
-    instance abbrev pub div_inv_monoid : DivInvMonoid (α ˣ)
-    div_inv_monoid = record {
-      to_monoid = monoid;
-      to_inv = has_inv;
-      to_div = has_div;
-      to_zpow = record {
-        zpow = λ n a. Int.cases_on {motive = λ _. α ˣ} n (a ^◌) λ a'. (a ^ suc a') ⁻¹;
-      };
-      div_eq_mul_inv' = div_inv_monoid-div-eq-mul-inv;
-      zpow_zero'' = unfold Int.computes in λ _. in_eq (simp (pow-zero {M = α ˣ} _));
-      zpow_succ'' = unfold Int.computes in λ _ _. in_eq (simp (pow-succ {M = α ˣ} _));
-      zpow_neg'' = div_inv_monoid-zpow_neg;
-    }
-
-pub from Units use div_inv_monoid as Units-div_inv_monoid
-
-pub mod AddUnits where
-  abbrev pub sub_neg_add_monoid-cases_int {ℓ κ} :
-      {α : Type ℓ} ⦃mα : AddMonoid α⦄ (motive : ℤ → AddUnits α → Type κ) (n : ℤ) (a : AddUnits α)
-      (h₁ : (n : ℕ) (a : AddUnits α) → motive (Int.of_nat n) a)
-      (h₂ : (n : ℕ) (a : AddUnits α) → motive -⟨ n +1⟩ a)
-      → motive n a
-  sub_neg_add_monoid-cases_int motive n a h₁ h₂ =
-      Int.cases_on {motive = λ x. motive x a} n (λ a'. h₁ a' a) λ a'. h₂ a' a
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
-    pub sub_neg_add_monoid-sub-eq-add-neg : (a b : AddUnits α) → a - b ≐ a + - b
-    unfolding computes
-    sub_neg_add_monoid-sub-eq-add-neg a b = in_refl
-
-    pub sub_neg_add_monoid-zsmul_neg : (n : ℕ) (a : AddUnits α)
-        → sub_neg_add_monoid-cases_int (λ _ _. AddUnits α) -⟨ n +1⟩ a ◌•◌ (λ n a. - (suc n • a))
-          ≐ - sub_neg_add_monoid-cases_int
-              (λ _ _. AddUnits α)
-              (↑ℤ (suc n))
-              a ◌•◌
-              λ n a. - (suc n • a)
-    sub_neg_add_monoid-zsmul_neg _ _ = unfold Int.computes in in_refl
-
-    -- Additive units of an additive monoid form a `SubNegMonoid`.
-    instance abbrev pub sub_neg_add_monoid : SubNegMonoid (AddUnits α)
-    sub_neg_add_monoid = record {
-      to_add_monoid = add_monoid;
-      to_neg = has_neg;
-      to_sub = has_sub;
-      to_zsmul = record {
-        zsmul = λ n a. Int.cases_on {motive = λ _. AddUnits α} n (◌• a) λ a'. - (suc a' • a);
-      };
-      sub_eq_add_neg' = sub_neg_add_monoid-sub-eq-add-neg;
-      zsmul_zero'' = unfold Int.computes in λ _. in_eq (simp (zero-nsmul {M = AddUnits α} _));
-      zsmul_succ'' = unfold Int.computes in λ _ _. in_eq (simp (succ-nsmul {M = AddUnits α} _));
-      zsmul_neg'' = sub_neg_add_monoid-zsmul_neg;
-    }
-
-pub from AddUnits use sub_neg_add_monoid as AddUnits-sub_neg_add_monoid
-
-pub mod Units where
-  -- Units of a monoid form a group.
-  instance abbrev pub group {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Group (α ˣ)
-  group = record {
-    to_div_inv_monoid = div_inv_monoid;
-    inv_mul_cancel' = unfold computes in λ u. in_eq (ext (inv-val u));
-  }
-
-pub from Units use group as Units-group
-
-pub mod AddUnits where
-  -- Additive units of an additive monoid form an additive group.
-  instance abbrev pub add_group {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → AddGroup (AddUnits α)
-  add_group = record {
-    to_sub_neg_monoid = sub_neg_add_monoid;
-    neg_add_cancel' = unfold computes in λ u. in_eq (ext (neg-val u));
-  }
-
-pub from AddUnits use add_group as AddUnits-add_group
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ where
-    pub comm_group-mul_comm : (x x' : α ˣ) → x * x' ≐ x' * x
-    unfolding computes
-    comm_group-mul_comm x x' = in_eq (ext (mul_comm x.val x'.val))
-
-    -- Units of a commutative monoid form a commutative group.
-    instance abbrev pub comm_group : CommGroup (α ˣ)
-    comm_group = record {
-      to_group = group;
-      mul_comm' = unfold computes in λ x x'. in_eq (ext (mul_comm x.val x'.val));
-    }
-
-pub from Units use comm_group as Units-comm_group
-
-pub mod AddUnits where
-  -- Additive units of an additive commutative monoid form
-  -- an additive commutative group.
-  instance abbrev pub add_comm_group {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → AddCommGroup (AddUnits α)
-  add_comm_group = record {
-    to_add_group = add_group;
-    add_comm' = unfold computes in λ x x'. in_eq (ext (add_comm x.val x'.val));
-  }
-
-pub from AddUnits use add_comm_group as AddUnits-add_comm_group
-
-pub mod Units where
-  pub val-pow-eq-pow-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) (n : ℕ) → (a ^ n).val ≡ a.val ^ n
-  unfolding computes
-  val-pow-eq-pow-val a n = refl
-
-pub mod AddUnits where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddUnits α) (n : ℕ) where
-    pub val-nsmul-eq-nsmul-val : (n • a).val ≡ n • a.val
-    unfolding nsmul
-    val-nsmul-eq-nsmul-val = refl
-
-    pub neg-nsmul-eq-nsmul-neg : (- (n • a)).val ≡ n • (- a).val
-    unfolding nsmul
-    neg-nsmul-eq-nsmul-neg = refl
-
-pub mod Units where
-  pub inv-pow-eq-pow-inv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) (n : ℕ)
-      → ((a ^ n) ⁻¹).val ≡ (a ⁻¹).val ^ n
-  unfolding computes
-  inv-pow-eq-pow-inv a n = refl
-
-pub mod AddUnits where
-  pub val-neg-eq-neg-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ (u : AddUnits α) → (- u).val ≡ - u.val
-  val-neg-eq-neg-val u = grind (add-neg, neg-eq_of_add-eq-zero_right)
-
-pub mod Units where
-  pub val-inv-eq-inv-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ (u : α ˣ) → (u ⁻¹).val ≡ u.val ⁻¹
-  val-inv-eq-inv-val u = grind (mul-inv, inv-eq_of_mul-eq-one_right)
-
-pub mod AddUnits where
-  pub val-sub-eq-sub-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ (u₁ u₂ : AddUnits α)
-      → (u₁ - u₂).val ≡ u₁.val - u₂.val
-  unfolding computes
-  val-sub-eq-sub-val u₁ u₂ = rw (sub-eq-add-neg u₁.val u₂.val, ← val-neg-eq-neg-val u₂) refl
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub val-div-eq-div-val : ⦃mα : DivisionMonoid α⦄ (u₁ u₂ : α ˣ) → (u₁ / u₂).val ≡ u₁.val / u₂.val
-    unfolding computes
-    val-div-eq-div-val u₁ u₂ = simp (val-inv-eq-inv-val, div-eq-mul-inv)
-
-    -- For `a, b` in a Dedekind-finite monoid such that `a * b ≡ 𝟙`, makes a unit out of `a`.
-    unfoldable pub mk_of_mul_eq_one :
-        ⦃mα : Monoid α⦄ ⦃dfmα : IsDedekindFiniteMonoid α⦄ (a b : α) (hab : a * b ≐ 𝟙) → α ˣ
-    mk_of_mul_eq_one a b hab = record {
-      val = a;
-      inv = b;
-      val_inv' = hab;
-      inv_val' = in_eq (mul-eq-one_symm (dec hab));
-    }
-
-pub mod AddUnits where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄
-      ⦃dfamα : IsDedekindFiniteAddMonoid α⦄ where
-    -- For `a, b` in a Dedekind-finite additive monoid such that `a + b ≡ 𝟘`, makes an additive unit
-    -- out of `a`.
-    unfoldable pub mk_of_add_eq_zero : (a b : α) (hab : a + b ≐ 𝟘) → AddUnits α
-    mk_of_add_eq_zero a b hab = record {
-      val = a;
-      neg = b;
-      val_neg' = hab;
-      neg_val' = in_eq (add-eq-zero_symm (dec hab));
-    }
-
-    pub val-mk_of_add_eq_zero : {a b : α} (h : a + b ≐ 𝟘) → (mk_of_add_eq_zero a b h).val ≡ a
-    unfolding mk_of_add_eq_zero
-    val-mk_of_add_eq_zero h = refl
-
-pub mod Units where
-  pub val-mk_of_mul_eq_one {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃dfmα : IsDedekindFiniteMonoid α⦄ {a b : α}
-      (h : a * b ≐ 𝟙)
-      → (mk_of_mul_eq_one a b h).val ≡ a
-  unfolding mk_of_mul_eq_one
-  val-mk_of_mul_eq_one h = refl
-
--- Partial division, denoted `a /ₚ u`. It is defined when the
--- second argument is invertible, and unlike the division operator
--- in `DivisionRing` it is not totalized at zero.
-unfoldable pub divp {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → α → (u : α ˣ) → α
-divp a u = a * (u ⁻¹).val
-
 infixl 70 ◌/ₚ◌
-abbrev pub ◌/ₚ◌ {ℓ} : {α : Type ℓ} {mα : Monoid α} → α → (b : ◌ˣ α ⦃mα = mα⦄) → α
-◌/ₚ◌ {mα} a b = divp ⦃mα = mα⦄ a b
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
-  pub divp_self : (u : α ˣ) → u.val /ₚ u ≡ 𝟙
-  unfolding divp
-  divp_self u = Units.mul-inv u
-
-  pub divp-one : (a : α) → a /ₚ 𝟙 {α = α ˣ} ≡ a
-  unfolding divp
-  divp-one a = mul-one a
-
-  pub divp_assoc : (a b : α) (u : α ˣ) → a * b /ₚ u ≡ a * (b /ₚ u)
-  unfolding divp
-  divp_assoc a b u = mul_assoc a b _
-
-  pub divp-inv : {a : α} (u : α ˣ) → a /ₚ u ⁻¹ ≡ a * u.val
-  unfolding divp
-  divp-inv u = refl
-
-  pub divp-mul_cancel : (a : α) (u : α ˣ) → a /ₚ u * u.val ≡ a
-  unfolding divp
-  divp-mul_cancel a u = rw (mul_assoc a (u ⁻¹).val u.val, Units.inv-mul u, mul-one a)
-
-  pub mul-divp_cancel : (a : α) (u : α ˣ) → a * u.val /ₚ u ≡ a
-  unfolding divp
-  mul-divp_cancel a u = mul_assoc a u.val (u ⁻¹).val ∙ rw (Units.mul-inv u, mul-one a)
-
-  pub divp-divp-eq-divp-mul : (x : α) (u₁ u₂ : α ˣ) → x /ₚ u₁ /ₚ u₂ ≡ x /ₚ (u₂ * u₁)
-  unfolding divp Units.computes
-  divp-divp-eq-divp-mul x u₁ u₂ = mul_assoc x (u₁ ⁻¹).val (u₂ ⁻¹).val
-
-  pub one-divp : (u : α ˣ) → 𝟙 /ₚ u ≡ (u ⁻¹).val
-  unfolding divp
-  one-divp u = one-mul _
-
-  pub inv-eq-one-divp : (u : α ˣ) → (u ⁻¹).val ≡ 𝟙 /ₚ u
-  inv-eq-one-divp u = simp one-divp
-
-  pub val-div-eq-divp : (u₁ u₂ : α ˣ) → (u₁ / u₂).val ≡ u₁.val /ₚ u₂
-  unfolding divp Units.computes
-  val-div-eq-divp u₁ u₂ = refl
-
-mod _ {ℓ} {M : Type ℓ} ⦃mM : Monoid M⦄ where
-  -- ### `IsUnit` predicate
-
-  unfoldable pub IsUnitᵖ : M → Ω
-  IsUnitᵖ a = code_of (∃ λ (u : M ˣ). u.val ≡ a)
-
-  -- An element `a : M` of a `Monoid` is a unit if it has a two-sided inverse.
-  -- The actual definition says that `a` is equal to some `u : M ˣ`, where
-  -- `M ˣ` is a bundled version of `IsUnit`.
-  abbrev pub IsUnit : M → Type 0
-  IsUnit a = El (IsUnitᵖ a)
-
-mod _ {ℓ} {M : Type ℓ} ⦃mM : AddMonoid M⦄ where
-  unfoldable pub IsAddUnitᵖ : M → Ω
-  IsAddUnitᵖ a = code_of (∃ λ (u : AddUnits M). u.val ≡ a)
-
-  -- An element `a : M` of an `AddMonoid` is an additive unit if it has a two-sided additive
-  -- inverse. The actual definition says that `a` is equal to some `u : AddUnits M`, where
-  -- `AddUnits M` is a bundled version of `IsAddUnit`.
-  abbrev pub IsAddUnit : M → Type 0
-  IsAddUnit a = El (IsAddUnitᵖ a)
-
-pub mod IsUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub fold : {a : M} (h : ∃ λ (u : M ˣ). u.val ≡ a) → IsUnit a
-    unfolding IsUnitᵖ
-    fold h = enc h
-
-    pub «unfold» : {a : M} (h : IsUnit a) → ∃ λ (u : M ˣ). u.val ≡ a
-    unfolding IsUnitᵖ
-    «unfold» h = dec h
-
-    -- See `IsUnit.iff_exists_and_exists` for a similar lemma with two existentials.
-    pub iff_exists : {x : M} → IsUnit x ↔ ∃ λ (b : M). x * b ≡ 𝟙 × b * x ≡ 𝟙
-    unfolding IsUnitᵖ
-    iff_exists {x} =
-        (λ h. ∥∥₁_map (out_ex h) λ (u', hu).
-            (u'.inv, (rw (← out_eq hu) (Units.val-inv u'), rw (← out_eq hu) (Units.inv-val u'))),
-          λ e. obtain e λ b hb.
-            in_ex (record { val = x; inv = b; val_inv' = in_eq hb.0; inv_val' = in_eq hb.1 })
-              (in_eq refl))
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ where
-    pub «unfold» : {a : M} (h : IsAddUnit a) → ∃ λ (u : AddUnits M). u.val ≡ a
-    unfolding IsAddUnitᵖ
-    «unfold» h = dec h
-
-    pub fold : {a : M} (h : ∃ λ (u : AddUnits M). u.val ≡ a) → IsAddUnit a
-    unfolding IsAddUnitᵖ
-    fold h = enc h
-
-    -- See `IsAddUnit.iff_exists_and_exists` for a similar lemma with two existentials.
-    pub iff_exists : {x : M} → IsAddUnit x ↔ ∃ λ (b : M). x + b ≡ 𝟘 × b + x ≡ 𝟘
-    unfolding IsAddUnitᵖ
-    iff_exists {x} =
-        (λ h. ∥∥₁_map (out_ex h) λ (u', hu).
-            (u'.neg, (rw (← out_eq hu) (dec u'.val_neg'), rw (← out_eq hu) (dec u'.neg_val'))),
-          λ e. obtain e λ b hb.
-            in_ex (record { val = x; neg = b; val_neg' = in_eq hb.0; neg_val' = in_eq hb.1 })
-              in_refl)
-
-pub mod IsUnit where
-  -- See `iff_exists` for a similar lemma with one existential.
-  pub iff_exists_and_exists {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M}
-      → IsUnit a ↔ ∃ (λ (b : M). a * b ≡ 𝟙) × ∃ λ (c : M). c * a ≡ 𝟙
-  iff_exists_and_exists =
-      Iff.trans iff_exists (λ h. obtain h λ b hb. (∣ (b, hb.0) ∣₁, ∣ (b, hb.1) ∣₁),
-        λ (p, q).
-          obtain p λ b hb. obtain q λ c hc. ∣ (b, (hb, rw (left_inv-eq_right_inv hc hb) at hc)) ∣₁)
-
-pub mod IsAddUnit where
-  -- See `iff_exists` for a similar lemma with one existential.
-  pub iff_exists_and_exists {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M}
-      → IsAddUnit a ↔ ∃ (λ (b : M). a + b ≡ 𝟘) × ∃ λ (c : M). c + a ≡ 𝟘
-  iff_exists_and_exists =
-      Iff.trans iff_exists (λ h. obtain h λ b hb. (∣ (b, hb.0) ∣₁, ∣ (b, hb.1) ∣₁),
-        λ (p, q).
-          obtain p λ b hb. obtain q λ c hc. ∣ (b, (hb, rw (left_neg-eq_right_neg hc hb) at hc)) ∣₁)
-
-pub mod Units where
-  pub is_unit {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (u : M ˣ) → IsUnit u.val
-  unfolding IsUnitᵖ
-  is_unit u = in_ex u in_refl
-
-pub mod AddUnits where
-  pub is_add_unit {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (u : AddUnits M) → IsAddUnit u.val
-  unfolding IsAddUnitᵖ
-  is_add_unit u = in_ex u in_refl
-
-pub mod Units where
-  pub is_unitᵖ {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (u : M ˣ) → IsUnitᵖ u.val ≡ ⊤ᵖ
-  is_unitᵖ u = eq-true (is_unit u)
-
-pub mod IsUnit where
-  pub one {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → IsUnit {M = M} 𝟙
-  unfolding IsUnitᵖ
-  one =
-      in_ex
-        (record { val = 𝟙; inv = 𝟙; val_inv' = in_eq (one-mul 𝟙); inv_val' = in_eq (one-mul 𝟙) })
-        in_refl
-
-pub mod IsAddUnit where
-  pub zero {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ → IsAddUnit {M = M} 𝟘
-  unfolding IsAddUnitᵖ
-  zero =
-      in_ex
-        (record { val = 𝟘; neg = 𝟘; val_neg' = in_eq (zero-add 𝟘); neg_val' = in_eq (zero-add 𝟘) })
-        in_refl
-
-pub mod IsUnit where
-  pub oneᵖ {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → IsUnitᵖ {M = M} 𝟙 ≡ ⊤ᵖ
-  oneᵖ = eq-true one
-
-pub mod IsAddUnit where
-  pub of_add-eq-zero {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {a : M}
-      (b : M) (h : a + b ≡ 𝟘)
-      → IsAddUnit a
-  unfolding AddUnits.mk_of_add_eq_zero IsAddUnitᵖ
-  of_add-eq-zero {a} b h = in_ex (AddUnits.mk_of_add_eq_zero a b (in_eq h)) in_refl
-
-pub mod IsUnit where
-  pub of_mul-eq-one {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {a : M} (b : M)
-      (h : a * b ≡ 𝟙)
-      → IsUnit a
-  unfolding IsUnitᵖ Units.mk_of_mul_eq_one
-  of_mul-eq-one {a} b h = in_ex (Units.mk_of_mul_eq_one a b (in_eq h)) in_refl
-
-pub mod IsAddUnit where
-  pub of_add-eq-zero_right {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {b : M}
-      (a : M) (h : a + b ≡ 𝟘)
-      → IsAddUnit b
-  of_add-eq-zero_right a h = grind (of_add-eq-zero, add-eq-zero_symm)
-
-pub mod IsUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub of_mul-eq-one_right :
-        ⦃dfmM : IsDedekindFiniteMonoid M⦄ {b : M} (a : M) (h : a * b ≡ 𝟙) → IsUnit b
-    of_mul-eq-one_right a h = grind (of_mul-eq-one, mul-eq-one_symm)
-
-    pub exists_right_inv : {a : M} (h : IsUnit a) → ∃ λ (b : M). a * b ≡ 𝟙
-    unfolding IsUnitᵖ
-    exists_right_inv {a} h =
-        let e : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h in
-        obtain e λ u' hu. ∣ (u'.inv, rw (← hu) (out_eq u'.val_inv')) ∣₁
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} (h : IsAddUnit a) where
-    pub exists_neg : ∃ λ (b : M). a + b ≡ 𝟘
-    unfolding IsAddUnitᵖ
-    exists_neg =
-        let e : ∥ ((u' : AddUnits M) × u'.val ≡ a) ∥₁ = dec h in
-        obtain e λ u' hu. ∣ (u'.neg, rw (← hu) (out_eq u'.val_neg')) ∣₁
-
-    pub exists_neg' : ∃ λ (b : M). b + a ≡ 𝟘
-    unfolding IsAddUnitᵖ
-    exists_neg' =
-        let e : ∥ ((u' : AddUnits M) × u'.val ≡ a) ∥₁ = dec h in
-        obtain e λ u' hu. ∣ (u'.neg, rw (← hu) (out_eq u'.neg_val')) ∣₁
-
-pub mod IsUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} where
-    pub exists_left_inv : (h : IsUnit a) → ∃ λ (b : M). b * a ≡ 𝟙
-    unfolding IsUnitᵖ
-    exists_left_inv h =
-        let e : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h in
-        obtain e λ u' hu. ∣ (u'.inv, rw (← hu) (out_eq u'.inv_val')) ∣₁
-
-    pub mul : {b : M} → IsUnit a → IsUnit b → IsUnit (a * b)
-    unfolding IsUnitᵖ
-    mul {b} h₁ h₂ =
-        let e₁ : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h₁ in
-        let e₂ : ∥ ((u' : M ˣ) × u'.val ≡ b) ∥₁ = dec h₂ in
-        obtain e₁
-          λ x hx. obtain e₂ λ y hy. in_ex (x * y) (in_eq (Units.val-mul x y ∙ ap₂ ◌*◌ hx hy))
-
-pub mod IsAddUnit where
-  pub add {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a b : M}
-      → IsAddUnit a
-      → IsAddUnit b
-      → IsAddUnit (a + b)
-  unfolding AddUnits.computes
-  add h₁ h₂ =
-      obtain («unfold» h₁)
-        λ x h. rw (← h) (obtain («unfold» h₂) λ y h. rw (← h) (fold (∣ (x + y, refl) ∣₁)))
-
-pub mod IsUnit where
-  pub pow {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (n : ℕ) → IsUnit a → IsUnit (a ^ n)
-  unfolding IsUnitᵖ
-  pow {M} {a} n h =
-      let e : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h in
-      obtain e λ u' hu. in_ex (u' ^ n) (in_eq (Units.val-pow-eq-pow-val u' n ∙ ap (λ z. z ^ n) hu))
-
-pub mod IsAddUnit where
-  pub nsmul {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} (n : ℕ)
-      → IsAddUnit a
-      → IsAddUnit (n • a)
-  nsmul n h =
-      obtain («unfold» h)
-        λ u' hu. fold (∣ (n • u', AddUnits.val-nsmul-eq-nsmul-val u' n ∙ ap (λ z. n • z) hu) ∣₁)
-
-pub mod Subsingleton where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub Units-of_IsUnit : ⦃mM : Monoid M⦄ (h : (a : M) → IsUnit a → a ≡ 𝟙) → Subsingleton (M ˣ)
-    Units-of_IsUnit h = of_forall_eq 𝟙 λ u'. Units.ext (h u'.val (Units.is_unit u'))
-
-    pub AddUnits-of_IsAddUnit :
-        ⦃mM : AddMonoid M⦄ (h : (a : M) → IsAddUnit a → a ≡ 𝟘) → Subsingleton (AddUnits M)
-    AddUnits-of_IsAddUnit h = of_forall_eq 𝟘 λ u'. AddUnits.ext (h u'.val (AddUnits.is_add_unit u'))
-
-pub mod AddUnits where
-  pub eq-zero {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃ssM : Subsingleton (AddUnits M)⦄
-      (u : AddUnits M)
-      → u ≡ 𝟘
-  eq-zero u = Subsingleton.elim u 𝟘
-
-pub mod Units where
-  pub eq-one {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃ssM : Subsingleton (M ˣ)⦄ (u : M ˣ) → u ≡ 𝟙
-  eq-one u = Subsingleton.elim u 𝟙
-
-pub mod IsAddUnit where
-  pub eq-zero {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃ssM : Subsingleton (AddUnits M)⦄ {a : M}
-      → IsAddUnit a
-      → a ≡ 𝟘
-  eq-zero h = obtain («unfold» h) λ u' hu. rw (← hu, AddUnits.eq-zero u') AddUnits.val-zero
-
-pub mod IsUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃ssM : Subsingleton (M ˣ)⦄ {a : M} where
-    pub eq-one : IsUnit a → a ≡ 𝟙
-    unfolding IsUnitᵖ
-    eq-one h =
-        let e : ∥ ((u' : M ˣ) × u'.val ≡ a) ∥₁ = dec h in
-        obtain e λ u' hu. rw (← hu, Units.eq-one u') Units.val-one
-
-    pub iff_eq-one : IsUnit a ↔ a ≡ 𝟙
-    iff_eq-one = grind (eq-one, one)
-
-pub mod IsAddUnit where
-  pub iff_eq-zero {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃ssM : Subsingleton (AddUnits M)⦄ {a : M}
-      → IsAddUnit a ↔ a ≡ 𝟘
-  iff_eq-zero = (eq-zero, λ e. rw e zero)
-
-pub mod IsUnit where
-  pub iff_exists_inv {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {a : M}
-      → IsUnit a ↔ ∃ λ (b : M). a * b ≡ 𝟙
-  iff_exists_inv = (exists_right_inv, λ e. obtain e of_mul-eq-one)
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄
-      {a : M} where
-    pub iff_exists_neg : IsAddUnit a ↔ ∃ λ (b : M). a + b ≡ 𝟘
-    iff_exists_neg = (exists_neg, λ e. obtain e of_add-eq-zero)
-
-    pub iff_exists_neg' : IsAddUnit a ↔ ∃ λ (b : M). b + a ≡ 𝟘
-    iff_exists_neg' = (exists_neg', λ e. obtain e of_add-eq-zero_right)
-
-pub mod IsUnit where
-  pub iff_exists_inv' {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {a : M}
-      → IsUnit a ↔ ∃ λ (b : M). b * a ≡ 𝟙
-  iff_exists_inv' = (exists_left_inv, λ e. obtain e of_mul-eq-one_right)
-
-pub mod Units where
-  -- Multiplication by a `u : M ˣ` on the right doesn't affect `IsUnit`.
-  pub IsUnit-mul-Units {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (a : M) (u : M ˣ) → IsUnit (a * u.val) ↔ IsUnit a
-  unfolding IsUnitᵖ
-  IsUnit-mul-Units a u =
-      (λ h. obtain (out_ex h) λ v hv. in_ex (v * u ⁻¹) (
-          in_eq (
-            val-mul v (u ⁻¹)
-            ∙ ap (◌* (u ⁻¹).val) (out_eq hv)
-            ∙ mul_assoc a u.val (u ⁻¹).val
-            ∙ ap (a *◌) (mul-inv u)
-            ∙ mul-one a)),
-        λ w. IsUnit.mul w (is_unit u))
-
-pub mod AddUnits where
-  -- Addition of a `u : AddUnits M` on the right doesn't affect `IsAddUnit`.
-  pub IsAddUnit-add-AddUnits {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (a : M) (u : AddUnits M)
-      → IsAddUnit (a + u.val) ↔ IsAddUnit a
-  unfolding IsAddUnitᵖ
-  IsAddUnit-add-AddUnits a u =
-      (λ h. obtain (out_ex h) λ v hv. in_ex (v + (- u)) (
-          in_eq (
-            val-add v (- u)
-            ∙ ap (◌+ (- u).val) (out_eq hv)
-            ∙ add_assoc a u.val (- u).val
-            ∙ ap (a +◌) (add-neg u)
-            ∙ add-zero a)),
-        λ w. IsAddUnit.add w (is_add_unit u))
-
-pub mod Units where
-  -- Multiplication by a `u : M ˣ` on the left doesn't affect `IsUnit`.
-  pub IsUnit-Units-mul {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (u : M ˣ) (a : M) → IsUnit (u.val * a) ↔ IsUnit a
-  unfolding IsUnitᵖ
-  IsUnit-Units-mul u a =
-      (λ h. obtain (out_ex h) λ v hv. in_ex (u ⁻¹ * v) (
-          in_eq (
-            val-mul (u ⁻¹) v
-            ∙ ap ((u ⁻¹).val *◌) (out_eq hv)
-            ∙ sym (mul_assoc (u ⁻¹).val u.val a)
-            ∙ ap (◌* a) (inv-mul u)
-            ∙ one-mul a)),
-        IsUnit.mul (is_unit u))
-
-pub mod AddUnits where
-  -- Addition of a `u : AddUnits M` on the left doesn't affect `IsAddUnit`.
-  pub IsAddUnit-AddUnits-add {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (u : AddUnits M) (a : M)
-      → IsAddUnit (u.val + a) ↔ IsAddUnit a
-  unfolding IsAddUnitᵖ
-  IsAddUnit-AddUnits-add u a =
-      (λ h. obtain (out_ex h) λ v hv. in_ex ((- u) + v) (
-          in_eq (
-            val-add (- u) v
-            ∙ ap ((- u).val +◌) (out_eq hv)
-            ∙ sym (add_assoc (- u).val u.val a)
-            ∙ ap (◌+ a) (neg-add u)
-            ∙ zero-add a)),
-        IsAddUnit.add (is_add_unit u))
-
-pub mod IsUnit where
-  pub of_mul-IsUnit_left {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {x y : M}
-      (hu : IsUnit (x * y))
-      → IsUnit x
-  of_mul-IsUnit_left {x} {y} hu =
-      obtain (iff_exists_inv.0 hu)
-        λ z hz. iff_exists_inv.1 (∣ (y * z, sym (mul_assoc x y z) ∙ hz) ∣₁)
-
-pub mod IsAddUnit where
-  pub of_add-IsAddUnit_left {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {x y : M}
-      (hu : IsAddUnit (x + y))
-      → IsAddUnit x
-  of_add-IsAddUnit_left {x} {y} hu =
-      obtain (iff_exists_neg.0 hu)
-        λ z hz. iff_exists_neg.1 (∣ (y + z, sym (add_assoc x y z) ∙ hz) ∣₁)
-
-pub mod IsUnit where
-  pub of_mul-IsUnit_right {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {x y : M}
-      (hu : IsUnit (x * y))
-      → IsUnit y
-  of_mul-IsUnit_right {x} {y} hu =
-      obtain (iff_exists_inv'.0 hu) λ z hz. iff_exists_inv'.1 (∣ (z * x, mul_assoc z x y ∙ hz) ∣₁)
-
-pub mod IsAddUnit where
-  pub of_add-IsAddUnit_right {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {x y : M}
-      (hu : IsAddUnit (x + y))
-      → IsAddUnit y
-  of_add-IsAddUnit_right {x} {y} hu =
-      obtain (iff_exists_neg'.0 hu) λ z hz. iff_exists_neg'.1 (∣ (z + x, add_assoc z x y ∙ hz) ∣₁)
-
-pub mod IsUnit where
-  pub mul_iff {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dfmM : IsDedekindFiniteMonoid M⦄ {x y : M}
-      → IsUnit (x * y) ↔ IsUnit x × IsUnit y
-  mul_iff = grind (of_mul-IsUnit_left, mul, of_mul-IsUnit_right)
-
-pub mod IsAddUnit where
-  pub add_iff {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dfamM : IsDedekindFiniteAddMonoid M⦄ {x y : M}
-      → IsAddUnit (x + y) ↔ IsAddUnit x × IsAddUnit y
-  add_iff = (λ h. (of_add-IsAddUnit_left h, of_add-IsAddUnit_right h), λ h. add h.0 h.1)
-
-pub mod IsUnit where
-  -- The element of the group of units, corresponding to an element of a monoid which is a unit.
-  -- When `α` is a `DivisionMonoid`, use `IsUnit.unit'` instead.
-  unfoldable pub unit {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (h : IsUnit a) → M ˣ
-  unfolding IsUnitᵖ Units.computes
-  unit {a} h =
-      Units.copy (Classical.choose h) a (in_eq (sym (out_eq (Classical.choose_spec h))))
-        ((Classical.choose h) ⁻¹).val in_refl
-
-pub mod IsAddUnit where
-  -- The element of the additive group of additive units, corresponding to an element
-  -- of an additive monoid which is an additive unit. When `α` is a `SubtractionMonoid`, use
-  -- `IsAddUnit.add_unit'` instead.
-  unfoldable pub add_unit {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} (h : IsAddUnit a) → AddUnits M
-  unfolding IsAddUnitᵖ AddUnits.computes
-  add_unit {a} h =
-      AddUnits.copy (Classical.choose h) a (in_eq (sym (out_eq (Classical.choose_spec h))))
-        (- Classical.choose h).val in_refl
-
-pub mod IsUnit where
-  pub unit_of_val-Units {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M ˣ} (h : IsUnit a.val) → unit h ≡ a
-  unfolding unit Units.copy
-  unit_of_val-Units h = Units.ext refl
-
-pub mod IsAddUnit where
-  pub add_unit_of_val-AddUnits {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : AddUnits M} (h : IsAddUnit a.val)
-      → add_unit h ≡ a
-  unfolding AddUnits.copy add_unit
-  add_unit_of_val-AddUnits h = AddUnits.ext refl
-
-pub mod IsUnit where
-  pub unit_spec {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (h : IsUnit a) → (unit h).val ≡ a
-  unfolding unit Units.copy
-  unit_spec h = refl
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ where
-    pub add_unit_spec : {a : M} (h : IsAddUnit a) → (add_unit h).val ≡ a
-    unfolding AddUnits.copy add_unit
-    add_unit_spec h = refl
-
-    pub add_unit-zero : (h : IsAddUnit {M = M} 𝟘) → add_unit h ≡ 𝟘
-    unfolding AddUnits.copy add_unit
-    add_unit-zero h = AddUnits.ext refl
-
-pub mod IsUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub unit-one : (h : IsUnit {M = M} 𝟙) → unit h ≡ 𝟙
-    unfolding unit Units.copy
-    unit-one h = Units.ext refl
-
-    pub unit-mul : {a b : M} (ha : IsUnit a) (hb : IsUnit b) → unit (mul ha hb) ≡ unit ha * unit hb
-    unfolding unit Units.copy
-    unit-mul ha hb = Units.ext refl
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} where
-    pub add_unit-add : {b : M} (ha : IsAddUnit a) (hb : IsAddUnit b)
-        → add_unit (add ha hb) ≡ add_unit ha + add_unit hb
-    unfolding AddUnits.copy add_unit
-    add_unit-add ha hb = AddUnits.ext refl
-
-    pub add_unit-nsmul : (h : IsAddUnit a) (n : ℕ) → add_unit (nsmul n h) ≡ n • add_unit h
-    unfolding AddUnits.copy add_unit
-    add_unit-nsmul h n = AddUnits.ext refl
-
-pub mod IsUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (h : IsUnit a) where
-    pub unit-pow : (n : ℕ) → unit (pow n h) ≡ unit h ^ n
-    unfolding unit Units.copy
-    unit-pow n = Units.ext refl
-
-    pub val-inv-mul : ((unit h) ⁻¹).val * a ≡ 𝟙
-    unfolding unit Units.copy
-    val-inv-mul = Units.mul-inv (unit h ⁻¹)
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {a : M} (h : IsAddUnit a) where
-    pub val-neg-add : (- add_unit h).val + a ≡ 𝟘
-    unfolding AddUnits.copy add_unit
-    val-neg-add = AddUnits.add-neg (- add_unit h)
-
-    pub add-val-neg : a + (- add_unit h).val ≡ 𝟘
-    unfolding AddUnits.copy add_unit
-    add-val-neg = AddUnits.add-neg (add_unit h)
-
-pub mod IsUnit where
-  pub mul-val-inv {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} (h : IsUnit a) → a * ((unit h) ⁻¹).val ≡ 𝟙
-  unfolding unit Units.copy
-  mul-val-inv h = Units.mul-inv (unit h)
-
-  -- `IsUnit x` is decidable if we can decide if `x` comes from `M ˣ`.
-  instance abbrev pub decidable {ℓ} :
-      {M : Type ℓ} ⦃mM : Monoid M⦄ (x : M) ⦃h : Decidable (∃ᵖ λ (u : M ˣ). u.val ≡ᵖ x)⦄
-      → Decidable (IsUnitᵖ x)
-  decidable {M} x ⦃h⦄ = record {
-    decide = decide (∃ᵖ λ (u : M ˣ). u.val ≡ᵖ x);
-    reflects_decide' = unfold IsUnitᵖ in h.reflects_decide';
-  }
-
-pub from IsUnit use decidable as IsUnit-decidable
-
-pub mod IsAddUnit where
-  -- `IsAddUnit x` is decidable if we can decide if `x` comes from `AddUnits M`.
-  instance abbrev pub decidable {ℓ} :
-      {M : Type ℓ} ⦃mM : AddMonoid M⦄ (x : M) ⦃h : Decidable (∃ᵖ λ (u : AddUnits M). u.val ≡ᵖ x)⦄
-      → Decidable (IsAddUnitᵖ x)
-  decidable {M} x ⦃h⦄ = record {
-    decide = decide (∃ᵖ λ (u : AddUnits M). u.val ≡ᵖ x);
-    reflects_decide' = unfold IsAddUnitᵖ in h.reflects_decide';
-  }
-
-pub from IsAddUnit use decidable as IsAddUnit-decidable
-
-pub mod IsUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a b : M} where
-    pub mul_left_iff : (ha : IsUnit a) → IsUnit (a * b) ↔ IsUnit b
-    unfolding unit Units.copy
-    mul_left_iff ha = Units.IsUnit-Units-mul (unit ha) b
-
-    pub mul_right_iff : (hb : IsUnit b) → IsUnit (a * b) ↔ IsUnit a
-    unfolding unit Units.copy
-    mul_right_iff hb = Units.IsUnit-mul-Units a (unit hb)
-
-  pub inv-mul_cancel {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} → IsUnit a → a ⁻¹ * a ≡ 𝟙
-  unfolding IsUnitᵖ
-  inv-mul_cancel h =
-      obtain (out_ex h) λ u' hu. rw (← out_eq hu, ← Units.val-inv-eq-inv-val u') (Units.inv-mul u')
-
-pub mod IsAddUnit where
-  pub neg-add_cancel {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} → IsAddUnit a → - a + a ≡ 𝟘
-  unfolding IsAddUnitᵖ
-  neg-add_cancel h =
-      obtain (out_ex h)
-        λ u' hu. rw (← out_eq hu, ← AddUnits.val-neg-eq-neg-val u') (AddUnits.neg-add u')
-
-pub mod IsUnit where
-  pub mul-inv_cancel {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} → IsUnit a → a * a ⁻¹ ≡ 𝟙
-  unfolding IsUnitᵖ
-  mul-inv_cancel {a} h = obtain (out_ex h) λ u' hu.
-      let e : u'.val ≡ a = out_eq hu in rw (← e, ← Units.val-inv-eq-inv-val u') (Units.mul-inv u')
-
-pub mod IsAddUnit where
-  pub add-neg_cancel {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} → IsAddUnit a → a + - a ≡ 𝟘
-  unfolding IsAddUnitᵖ
-  add-neg_cancel {a} h = obtain (out_ex h) λ u' hu.
-      let e : u'.val ≡ a = out_eq hu in
-      rw (← e, ← AddUnits.val-neg-eq-neg-val u') (AddUnits.add-neg u')
-
-pub mod IsUnit where
-  -- The element of the group of units, corresponding to an element of a monoid which is a unit. As
-  -- opposed to `unit`, the inverse comes from the inversion on `α`. This is useful to transfer
-  -- properties of inversion in `Units α` to `α`. See also `to_units`.
-  unfoldable pub unit' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) → α ˣ
-  unit' {a} h = record {
-    val = a;
-    inv = a ⁻¹;
-    val_inv' = in_eq (mul-inv_cancel h);
-    inv_val' = in_eq (inv-mul_cancel h);
-  }
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a) where
-    -- The element of the additive group of additive units, corresponding to an element of an
-    -- additive monoid which is an additive unit. As opposed to `add_unit`, the negation comes from
-    -- the negation on `α`. This is useful to transfer properties of negation in `AddUnits α` to
-    -- `α`. See also `to_add_units`.
-    unfoldable pub add_unit' : AddUnits α
-    add_unit' = record {
-      val = a;
-      neg = - a;
-      val_neg' = in_eq (add-neg_cancel h);
-      neg_val' = in_eq (neg-add_cancel h);
-    }
-
-    pub val-add_unit' : add_unit'.val ≡ a
-    unfolding add_unit'
-    val-add_unit' = refl
-
-pub mod IsUnit where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) where
-    pub val-unit' : (unit' h).val ≡ a
-    unfolding unit'
-    val-unit' = refl
-
-    pub val-inv-unit' : ((unit' h) ⁻¹).val ≡ a ⁻¹
-    unfolding unit'
-    val-inv-unit' = refl
-
-pub mod IsAddUnit where
-  pub val-neg-add_unit' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a)
-      → (- add_unit' h).val ≡ - a
-  unfolding add_unit'
-  val-neg-add_unit' h = refl
-
-pub mod IsUnit where
-  pub mul-inv_cancel_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) (b : α)
-      → a * (a ⁻¹ * b) ≡ b
-  unfolding IsUnitᵖ
-  mul-inv_cancel_left {a} h b = obtain (out_ex h) λ u' hu.
-      let e : u'.val ≡ a = out_eq hu in
-      rw (← e, ← Units.val-inv-eq-inv-val u') (Units.mul-inv_cancel_left u' b)
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a)
-      (b : α) where
-    pub add-neg_cancel_left : a + (- a + b) ≡ b
-    unfolding add_unit'
-    add-neg_cancel_left =
-        rw (AddUnits.val-neg-eq-neg-val (add_unit' h)) at
-          (AddUnits.add-neg_cancel_left (add_unit' h) b)
-
-    pub neg-add_cancel_left : - a + (a + b) ≡ b
-    unfolding add_unit'
-    neg-add_cancel_left = AddUnits.neg-add_cancel_left (add_unit' h) b
-
-pub mod IsUnit where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) where
-    pub inv-mul_cancel_left : (b : α) → a ⁻¹ * (a * b) ≡ b
-    unfolding unit'
-    inv-mul_cancel_left b = Units.inv-mul_cancel_left (unit' h) b
-
-    pub div_self : a / a ≡ 𝟙
-    div_self = simp (mul-inv_cancel, div-eq-mul-inv)
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a) where
-    pub sub_self : a - a ≡ 𝟘
-    sub_self = simp (add-neg_cancel, sub-eq-add-neg)
-
-    pub neg : IsAddUnit (- a)
-    unfolding add_unit'
-    neg = rw (AddUnits.val-neg-eq-neg-val (add_unit' h)) at (AddUnits.is_add_unit (- add_unit' h))
-
-pub mod IsUnit where
-  pub inv {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (h : IsUnit a) → IsUnit (a ⁻¹)
-  unfolding IsUnitᵖ
-  inv {a} h = obtain (out_ex h) λ u' hu.
-      let e : u'.val ≡ a = out_eq hu in
-      rw (← e, ← Units.val-inv-eq-inv-val u') (Units.is_unit (u' ⁻¹))
-
-pub mod IsAddUnit where
-  pub add_unit-neg {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (h : IsAddUnit a)
-      → add_unit (neg h) ≡ - add_unit h
-  unfolding AddUnits.copy add_unit
-  add_unit-neg h = AddUnits.ext (sym (AddUnits.val-neg-eq-neg-val (add_unit h)))
-
-pub mod IsUnit where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} where
-    pub unit-inv : (h : IsUnit a) → unit (inv h) ≡ (unit h) ⁻¹
-    unfolding unit Units.copy
-    unit-inv h = Units.ext (sym (Units.val-inv-eq-inv-val (unit h)))
-
-    pub div : {b : α} (ha : IsUnit a) (hb : IsUnit b) → IsUnit (a / b)
-    div {b} ha hb = rw (div-eq-mul-inv a b) (mul ha (inv hb))
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a b : α} (ha : IsAddUnit a)
-      (hb : IsAddUnit b) where
-    pub sub : IsAddUnit (a - b)
-    sub = rw (sub-eq-add-neg a b) (add ha (neg hb))
-
-    pub add_unit-sub : add_unit sub ≡ add_unit ha - add_unit hb
-    unfolding AddUnits.copy add_unit
-    add_unit-sub = AddUnits.ext (sym (AddUnits.val-sub-eq-sub-val (add_unit ha) (add_unit hb)))
-
-pub mod IsUnit where
-  pub unit-div {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a b : α} (ha : IsUnit a) (hb : IsUnit b)
-      → unit (div ha hb) ≡ unit ha / unit hb
-  unfolding unit Units.copy
-  unit-div ha hb = Units.ext (sym (Units.val-div-eq-div-val (unit ha) (unit hb)))
-
-pub mod IsAddUnit where
-  pub sub-add_cancel_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {b : α} (h : IsAddUnit b) (a : α)
-      → b - (a + b) ≡ - a
-  sub-add_cancel_right {b} h a = rw (sub-eq-add-neg b, neg-add_rev a b, add-neg_cancel_left h)
-
-pub mod IsUnit where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ where
-    pub div-mul_cancel_right : {b : α} (h : IsUnit b) (a : α) → b / (a * b) ≡ a ⁻¹
-    div-mul_cancel_right h a = simp (mul-inv_cancel_left, mul-inv_rev, div-eq-mul-inv)
-
-    pub mul-div-mul_right : {c : α} (h : IsUnit c) (a b : α) → a * c / (b * c) ≡ a / b
-    mul-div-mul_right h a b = simp (mul-inv_cancel_left {α = α}, mul-inv_rev {G = α},
-        div-eq-mul-inv {G = α}, mul_assoc {G = α})
-
-pub mod IsAddUnit where
-  pub add-sub-add_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {c : α} (h : IsAddUnit c) (a b : α)
-      → a + c - (b + c) ≡ a - b
-  add-sub-add_right {c} h a b = rw (sub-eq-add-neg (a + c), neg-add_rev b c, add_assoc a c,
-      add-neg_cancel_left h, sub-eq-add-neg a b)
-
-pub mod IsUnit where
-  pub div-mul_cancel_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionCommMonoid α⦄ {a : α} (h : IsUnit a) (b : α)
-      → a / (a * b) ≡ b ⁻¹
-  div-mul_cancel_left h b = rw (mul_comm, div-mul_cancel_right)
-
-pub mod IsAddUnit where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionCommMonoid α⦄ where
-    pub sub-add_cancel_left : {a : α} (h : IsAddUnit a) (b : α) → a - (a + b) ≡ - b
-    sub-add_cancel_left {a} h b = rw (add_comm a b, sub-add_cancel_right h)
-
-    pub add-sub-add_left : {c : α} (h : IsAddUnit c) (a b : α) → c + a - (c + b) ≡ a - b
-    add-sub-add_left {c} h a b = rw (add_comm c a, add_comm c b, add-sub-add_right h)
-
-pub mod IsUnit where
-  pub mul-div-mul_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionCommMonoid α⦄ {c : α} (h : IsUnit c) (a b : α)
-      → c * a / (c * b) ≡ a / b
-  mul-div-mul_left h a b = grind (mul-div-mul_right, mul_comm)
-
-pub divp-eq-div {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ (a : α) (u : α ˣ) → a /ₚ u ≡ a / u.val
-unfolding divp
-divp-eq-div a u = rw (div-eq-mul-inv a u.val, Units.val-inv-eq-inv-val u)
-
-pub mod Group where
-  pub is_unit {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (a : α) → IsUnit a
-  unfolding IsUnitᵖ
-  is_unit a =
-      in_ex
-        (record {
-          val = a;
-          inv = a ⁻¹;
-          val_inv' = in_eq (mul-inv_cancel a);
-          inv_val' = in_eq (inv-mul_cancel a);
-        })
-        in_refl
-
-pub mod AddGroup where
-  pub is_add_unit {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ (a : α) → IsAddUnit a
-  unfolding IsAddUnitᵖ
-  is_add_unit a =
-      in_ex
-        (record {
-          val = a;
-          neg = - a;
-          val_neg' = in_eq (add-neg_cancel a);
-          neg_val' = in_eq (neg-add_cancel a);
-        })
-        in_refl
-
--- Constructs an inv operation for a `Monoid` consisting only of units.
-abbrev pub inv_of_is_unit {ℓ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (h : (a : M) → IsUnit a) → Inv M
 inv_of_is_unit h = record { inv = λ a. ((IsUnit.unit (h a)) ⁻¹).val }
-
-pub mod Units where
-  pub inv-mul-eq_iff_eq-mulᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α ˣ) {b c : α}
-      → (a ⁻¹).val * b ≡ᵖ c ≡ b ≡ᵖ a.val * c
-  inv-mul-eq_iff_eq-mulᵖ a {b} {c} = eqv (inv-mul-eq_iff_eq-mul a {b = b} {c = c})
-
 mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-  -- Constructs a `Group` structure on a `Monoid` consisting only of units.
-  abbrev pub group_of_is_unit : ⦃hM : Monoid M⦄ (h : (a : M) → IsUnit a) → Group M
-  group_of_is_unit ⦃hM⦄ h = record {
-    to_div_inv_monoid = record {
-      to_monoid = hM;
-      to_inv = inv_of_is_unit h;
-      to_div = record { div = DivInvMonoid.div' ⦃invG = inv_of_is_unit h⦄ };
-      to_zpow = record { zpow = zpow_rec ⦃invG = inv_of_is_unit h⦄ npow_rec };
-      div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
-      zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
-      zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
-      zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
-    };
-    inv_mul_cancel' =
-        unfold law in λ a. rw (Units.inv-mul-eq_iff_eq-mulᵖ, IsUnit.unit_spec, mul-one a) in_refl;
-  }
-
-  -- Constructs a `CommGroup` structure on a `CommMonoid` consisting only of units.
-  abbrev pub comm_group_of_is_unit : ⦃hM : CommMonoid M⦄ (h : (a : M) → IsUnit a) → CommGroup M
-  comm_group_of_is_unit ⦃hM⦄ h = record {
-    to_group = record {
-      to_div_inv_monoid = record {
-        to_monoid = hM.to_monoid;
-        to_inv = inv_of_is_unit h;
-        to_div = record { div = DivInvMonoid.div' ⦃invG = inv_of_is_unit h⦄ };
-        to_zpow = record { zpow = zpow_rec ⦃invG = inv_of_is_unit h⦄ npow_rec };
-        div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
-        zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
-        zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
-        zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
-      };
-      inv_mul_cancel' =
-          unfold law in λ a. rw (Units.inv-mul-eq_iff_eq-mulᵖ, IsUnit.unit_spec, mul-one a) in_refl;
-    };
-    mul_comm' = hM.mul_comm';
-  }
-
--- ── rulesets
+mod _ {ℓ} {M : Type ℓ} ⦃mM : AddMonoid M⦄ where
+mod _ {ℓ} {M : Type ℓ} ⦃mM : Monoid M⦄ where
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+mod Int where
+pub divp-eq-div {ℓ} :
+pub from AddUnits use add_comm_group as AddUnits-add_comm_group
+pub from AddUnits use add_group as AddUnits-add_group
+pub from AddUnits use add_monoid as AddUnits-add_monoid
+pub from AddUnits use add_zero_class as AddUnits-add_zero_class
+pub from AddUnits use coded as AddUnits-coded
+pub from AddUnits use decidable_eq as AddUnits-decidable_eq
+pub from AddUnits use has_add as AddUnits-has_add
+pub from AddUnits use has_neg as AddUnits-has_neg
+pub from AddUnits use has_sub as AddUnits-has_sub
+pub from AddUnits use has_zero as AddUnits-has_zero
+pub from AddUnits use inhabited as AddUnits-inhabited
+pub from AddUnits use sub_neg_add_monoid as AddUnits-sub_neg_add_monoid
+pub from IsAddUnit use decidable as IsAddUnit-decidable
+pub from IsUnit use decidable as IsUnit-decidable
+pub from Units use coded as Units-coded
+pub from Units use comm_group as Units-comm_group
+pub from Units use decidable_eq as Units-decidable_eq
+pub from Units use div_inv_monoid as Units-div_inv_monoid
+pub from Units use group as Units-group
+pub from Units use has_inv as Units-has_inv
+pub from Units use has_mul as Units-has_mul
+pub from Units use has_one as Units-has_one
+pub from Units use inhabited as Units-inhabited
+pub from Units use monoid as Units-monoid, has_div as Units-has_div
+pub from Units use mul_one_class as Units-mul_one_class
+pub mod AddGroup where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod Group where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsAddUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod IsUnit where
+pub mod Subsingleton where
+pub mod Subsingleton where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub mod Units where
+pub record AddUnits {ℓ} (α : Type ℓ) ⦃mα : AddMonoid α⦄ : Type ℓ where
+pub record Units {ℓ} (α : Type ℓ) ⦃mα : Monoid α⦄ : Type ℓ where
 pub ruleset simps = (AddUnits.neg-add, AddUnits.neg-add_cancel_left, AddUnits.add-neg,
-    AddUnits.val-neg-eq-neg-val, AddUnits.val-sub-eq-sub-val, AddUnits.add-neg_cancel_left,
-    Units.is_unit, Units.is_unitᵖ, Units.mul-inv, Units.val-inv-eq-inv-val, IsUnit.mul-inv_cancel,
-    Units.inv-mul, IsUnit.inv-mul_cancel, Units.inv-mul_cancel_left, IsAddUnit.add_unit-zero,
-    IsUnit.one, IsUnit.oneᵖ, AddUnits.is_add_unit, IsUnit.mul_iff, Units.mul-inv_cancel_left,
-    IsUnit.mul-inv_cancel_left, IsAddUnit.add-neg_cancel, IsAddUnit.neg-add_cancel,
-    IsAddUnit.add-neg_cancel_left, AddUnits.IsAddUnit-AddUnits-add, one-divp,
-    Units.IsUnit-Units-mul, IsUnit.iff_eq-one, IsAddUnit.add_iff, AddUnits.IsAddUnit-add-AddUnits,
-    Units.IsUnit-mul-Units, Units.mk-val, divp-inv, IsAddUnit.zero, Units.val-eq-one,
-    Units.val-eq-oneᵖ, IsAddUnit.neg-add_cancel_left, IsUnit.inv-mul_cancel_left,
-    AddUnits.val-eq-zero, divp_self, IsAddUnit.add-val-neg, divp-mul_cancel, IsUnit.val-inv-mul,
-    Units.val-div-eq-div-val, mul-divp_cancel, IsAddUnit.iff_eq-zero, IsUnit.mul-val-inv,
-    IsAddUnit.val-neg-add, IsUnit.unit-one, AddUnits.mk-val, IsUnit.unit_of_val-Units,
-    IsAddUnit.add_unit_of_val-AddUnits, divp-one)
+unfoldable pub divp {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → α → (u : α ˣ) → α
+unfoldable pub from AddUnits use computes as AddUnits-computes
+unfoldable pub from Units use computes as Units-computes
+unfolding divp
+use mathlib.Algebra.Group.Commute.Defs.AddCommute
+use mathlib.Algebra.Group.Commute.Defs.Commute
+use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+use mathlib.Algebra.Group.Monoid.NPow
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Injective
+use std.Logic.Iff
+◌/ₚ◌ {mα} a b = divp ⦃mα = mα⦄ a b
+◌ˣ α = Units α

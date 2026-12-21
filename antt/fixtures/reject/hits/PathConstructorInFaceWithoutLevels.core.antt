@@ -1,11 +1,11 @@
--- expect: reject [LevelArity] T
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- In a face an earlier constructor with dimensions is "the constant `c{ℓ̄}` applied to exactly the declaration's
--- parameter variables in order" (docs/kernel/hits.md, "This stage", Faces). T has one level parameter and seg is given none.
--- Twin: accept/hits/PathConstructorInFaceWithoutLevelsTwin.
 
-data T {α} (A : Type α) : Type α where
+  ln : (i : 𝕀) → T A [i = 0 ↦ seg A i]
   pt : T A
   seg : (i : 𝕀) → T A [i = 0 ↦ pt | i = 1 ↦ pt]
-  ln : (i : 𝕀) → T A [i = 0 ↦ seg A i]
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [LevelArity] T
+-- In a face an earlier constructor with dimensions is "the constant `c{ℓ̄}` applied to exactly the declaration's
+-- parameter variables in order" (docs/kernel/hits.md, "This stage", Faces). T has one level parameter and seg is given none.
+-- SPDX-License-Identifier: Apache-2.0
+-- Twin: accept/hits/PathConstructorInFaceWithoutLevelsTwin.
+data T {α} (A : Type α) : Type α where

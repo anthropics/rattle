@@ -1,253 +1,253 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    (statements::tuple_id(ty.children().len()), Vec::new())
+                    instances("each_locally").apply(quote_id(id)).apply(uses)
+                    uses
+                && let Some(uses) = self.rule_uses(id, &levels)
+                .apply(passes),
+                .apply(quote_bool(self.level_count(id) > 0))
+                .apply(self.data_type(id)?.apply(logic("no_layout")))
+                .apply(self.ownership(ty)?)
+                .apply(self.relied_on(id))
+                .apply(self.relied_on(ty)),
+                .apply(self.stated_rule(id)?)
+                .apply(self.stated_rule(ty)?)
+                _ => continue,
+                HeadRef::Named(it) => (it.id(), levels_of(ty)),
+                HeadRef::Named(it) if self.closure(it.id()).is_some() => (it.id(), Vec::new()),
+                HeadRef::Plain(Head::Never) => (statements::never_id(), Vec::new()),
+                HeadRef::Plain(Head::Tuple) if ty.children().len() > 0 => {
+                held.push((id, Vec::new()));
+                lists.extend(self.rule_uses(id, &[]));
+                lists.push(if self.level_count(item.id()) > 0 {
+                lists.push(uses);
+                rules.push((group, uses));
+                self.add_rule(hidden, 0, &[], &mut groups);
+                }
+                } else {
+                });
+            && item.types().iter().any(|ty| ty.head() == Head::Never)
+            && let Some(option) = self.items().lang(LangItem::Option)
+            .apply(self.cells(it))
+            .apply(self.relied_on(it.id()))
+            _ => None,
+            _ => None,
+            for (_, uses) in self.rules_beside(id, None) {
+            groups.append(&mut self.groups(&self.static_uses(option)));
+            groups.push((Group::Rule(ty, number), uses));
+            held.push(match &ty.head_ref() {
+            if (seen.insert(id) || !levels.is_empty())
+            if let Use::Rule(hidden) = *it {
+            if matches!(group, Group::Rule(..)) && seen.insert(group) {
+            if self.level_count(id) == 0 {
+            if self.level_count(id) > 0 {
+            ItemKind::Type(it) if it.proof_view() == ProofView::Custom => Some(item),
+            KindRef::Type(ty) => statements::future_rule(self.summaries(), ty),
+            let passes = Term::lambda("_", linking("refl"));
+            let proof = Library::Theorems.cite(self.krate(), &statements::rule_goal(item));
+            linking("rule_by_fields")
+            linking("rule_item")
+            lists = self.rules_of_fields(item);
+            None
+            None => Some(of_type(self.items().find(id)?, "type")),
+            return None;
+            return Some(linking("proved_read_only_rule").apply(it.mir()));
+            return Some(linking("rule_by_goal").apply(rule).apply(proof));
+            return Some(linking("rule_by_goal").apply(rule).apply(proof));
+            return Some(linking("rule_by_goal").apply(rule).apply(proof));
+            return Some(never_type());
+            return Some(of_tuple("tuple_rule", id, 0));
+            return Some(of_tuple("tuple_rule", id, arity));
+            return Some(rule);
+            return Some(rule);
+            return Some(self.with_cells("proved_cells_rule", it).apply(passes));
+            self.add_rule(statements::never_id(), 0, &[], &mut groups);
+            self.rule_use(ty)
+            self.type_rule(it.id())
+            Some(arity) => Some(of_tuple("tuple_type", id, arity)),
+            Some(linking("read_only_rule").apply(it.mir()))
+            Some(self.with_cells("cells_rule", it))
+            {
+            || self.has_cells(id)
+            || self.has_rule(id) && self.ownership(id).is_some()
+            }
+            }
+            }
+            }
+            }
+            }
+            });
+        )
+        )
+        // An `impl Owns` may hold an `Option` that no field has.
+        for (group, uses) in groups {
+        for (id, levels) in held {
+        for (it, _) in &uses {
+        for id in crate::mentions::inner_to(item).0 {
+        for ty in item.types() {
+        groups.append(&mut self.meanings(&self.asked_beside(id), linked));
+        if id == statements::never_id() {
+        if id == statements::never_id() {
+        if let Some((rule, _)) = self.future_rule(ty) {
+        if let Some((rule, proof)) = self.future_rule(id) {
+        if let Some(arity) = tuple_arity(id) {
+        if let Some(item) = self.closed().find(id)
+        if let Some(item) = self.with_rule_goal(id) {
+        if let Some(proof) = self.linked_rule_proof(id) {
+        if let Some(rule) = self.linked_rule(id) {
+        if let Some(uses) = self.rule_uses(ty, levels) {
+        if self.has_cells(id) {
+        if self.has_cells(id) || self.with_rule_goal(id).is_some() {
+        if self.is_own(id) && self.is_unstated(id) {
+        if self.is_unstated(ty) || self.is_defined_elsewhere(ty) {
+        if self.read_only(id).is_some() {
+        if self.read_only(it.id()).is_some() {
+        if self.with_rule_goal(id).is_some()
+        let (mut lists, mut seen) = (Vec::new(), BTreeSet::new());
+        let (mut rules, mut seen) = (Vec::new(), BTreeSet::new());
+        let id = it.id();
+        let item = self.closed().find(id)?;
+        let mut groups = self.groups(&uses);
+        let mut held = Vec::new();
+        let mut lists = Vec::new();
+        let passes = Term::lambda("_", Term::lambda("_", linking("refl")));
+        let rule = at_levels(self.stated_rule(ty)?, levels);
+        let rule = self.type_rule(id)?;
+        let uses = self.static_uses(id);
+        linking("joined").apply(list(lists))
+        linking(head)
+        lists
+        match item.get().kind() {
+        match self.closed().find(id)?.kind() {
+        match tuple_arity(id) {
+        rules
+        self.read_only(id).is_some()
+        self.stated_rule(ty).is_some()
+        self.summaries().marker_rule(id)?;
+        Some(
+        Some(
+        Some(list(vec![logic("rule_use").apply(rule)]))
+        Some(logic("rule_use").apply(self.stated_rule(ty)?))
+        Some(of_type(self.items().find(id)?, "threads-rule"))
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if let Some(item) = self.closed().find(id) {
+        } else if self.has_cells(it.id()) {
+        } else {
+        } else {
+    /// A list of its one `marker_rule`.
+    /// In a type with further levels, ids don't compute, so each rule has its declaration's id for a key.
+    /// The logic's `DataType`, given its MIR.
+    /// The logic's `ProvedRule`.
+    /// The logic's `StatedRule`, if this crate knows one for the type.
+    /// The logic's `TypeRule` for a type.
+    /// The logic's `Use`, for a type that another crate hides or defines.
+    /// The rules of all the types that a declaration leads to. With no instance, they are at any levels.
+    /// The same for any declaration.
+    /// The type, if it has an `impl Owns`.
+    /// The uses that its goal takes its rules from. Only a type's fields say which ones they need.
+    /// Whether one of the crate's declarations has a rule to prove.
+    Declared, Group, Groups, Instance, Library, Plan, Use, at_levels, instances, linking,
+    fn data_type(&self, id: ItemId) -> Option<Term> {
+    fn future_rule(&self, id: ItemId) -> Option<(Term, Term)> {
+    fn relied_on(&self, id: ItemId) -> Term {
+    fn rules_of_fields(&self, item: ItemRef<'a>) -> Vec<Term> {
+    fn stated_rule(&self, id: ItemId) -> Option<Term> {
+    fn with_cells(&self, head: &str, it: &Declared) -> Term {
+    fn with_rule_goal(&self, id: ItemId) -> Option<ItemRef<'a>> {
+    linking(head).apply(quote_id(id)).apply(quote_index(arity))
+    never_type,
+    pub fn declared_rule(&self, it: &Declared) -> Option<Term> {
+    pub fn has_rule(&self, ty: ItemId) -> bool {
+    pub fn owes_rule(&self, id: ItemId) -> bool {
+    pub fn proved_rule(&self, it: &Declared) -> Option<Term> {
+    pub fn rule_uses(&self, ty: ItemId, levels: &[Level]) -> Option<Term> {
+    pub fn rules_beside(&self, id: ItemId, linked: Option<Instance>) -> Groups {
+    pub fn type_rule(&self, ty: ItemId) -> Option<Term> {
+    pub(crate) fn add_rule(&self, ty: ItemId, number: u64, levels: &[Level], groups: &mut Groups) {
+    pub(crate) fn hidden_rule(&self, ty: ItemId) -> Option<Term> {
+    pub(crate) fn rule_use(&self, ty: ItemId) -> Option<Term> {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The rules for `Send` and `Sync`, as uses and as what a crate proves. A static that nobody describes has a
 //! type of its own, and so a rule.
-
+fn of_tuple(head: &str, id: ItemId, arity: u32) -> Term {
+impl<'a> Plan<'a> {
+use antt::Term;
+use base::ItemId;
 use crate::levels::levels_of;
 use crate::uses::{of_type, tuple_arity};
 use crate::{
-    Declared, Group, Groups, Instance, Library, Plan, Use, at_levels, instances, linking,
-    never_type,
-};
-use antt::Term;
-use base::ItemId;
 use quote::{quote_id, quote_index};
 use statements::{list, logic, quote_bool};
 use std::collections::BTreeSet;
 use types::{Head, HeadRef, ItemKind, ItemRef, KindRef, LangItem, Level, ProofView};
-
-impl<'a> Plan<'a> {
-    /// The logic's `StatedRule`, if this crate knows one for the type.
-    fn stated_rule(&self, id: ItemId) -> Option<Term> {
-        if id == statements::never_id() {
-            return Some(of_tuple("tuple_rule", id, 0));
-        }
-        if let Some(arity) = tuple_arity(id) {
-            return Some(of_tuple("tuple_rule", id, arity));
-        }
-        if let Some(rule) = self.linked_rule(id) {
-            return Some(rule);
-        }
-
-        self.summaries().marker_rule(id)?;
-        if self.is_own(id) && self.is_unstated(id) {
-            return None;
-        }
-        Some(of_type(self.items().find(id)?, "threads-rule"))
-    }
-
-    pub fn has_rule(&self, ty: ItemId) -> bool {
-        self.stated_rule(ty).is_some()
-    }
-
-    /// A list of its one `marker_rule`.
-    pub fn rule_uses(&self, ty: ItemId, levels: &[Level]) -> Option<Term> {
-        let rule = at_levels(self.stated_rule(ty)?, levels);
-        Some(list(vec![logic("rule_use").apply(rule)]))
-    }
-
-    /// The logic's `Use`, for a type that another crate hides or defines.
-    pub(crate) fn hidden_rule(&self, ty: ItemId) -> Option<Term> {
-        if self.is_unstated(ty) || self.is_defined_elsewhere(ty) {
-            self.rule_use(ty)
-        } else {
-            None
-        }
-    }
-
-    pub(crate) fn rule_use(&self, ty: ItemId) -> Option<Term> {
-        Some(logic("rule_use").apply(self.stated_rule(ty)?))
-    }
-
-    pub(crate) fn add_rule(&self, ty: ItemId, number: u64, levels: &[Level], groups: &mut Groups) {
-        if let Some(uses) = self.rule_uses(ty, levels) {
-            groups.push((Group::Rule(ty, number), uses));
-        }
-    }
-
-    /// Whether one of the crate's declarations has a rule to prove.
-    pub fn owes_rule(&self, id: ItemId) -> bool {
-        self.read_only(id).is_some()
-            || self.has_cells(id)
-            || self.has_rule(id) && self.ownership(id).is_some()
-    }
-
-    /// The rules of all the types that a declaration leads to. With no instance, they are at any levels.
-    pub fn rules_beside(&self, id: ItemId, linked: Option<Instance>) -> Groups {
-        let uses = self.static_uses(id);
-        let mut groups = self.groups(&uses);
-        for (it, _) in &uses {
-            if let Use::Rule(hidden) = *it {
-                self.add_rule(hidden, 0, &[], &mut groups);
-            }
-        }
-        // An `impl Owns` may hold an `Option` that no field has.
-        if self.with_rule_goal(id).is_some()
-            && let Some(option) = self.items().lang(LangItem::Option)
-        {
-            groups.append(&mut self.groups(&self.static_uses(option)));
-        }
-        if let Some(item) = self.closed().find(id)
-            && item.types().iter().any(|ty| ty.head() == Head::Never)
-        {
-            self.add_rule(statements::never_id(), 0, &[], &mut groups);
-        }
-        groups.append(&mut self.meanings(&self.asked_beside(id), linked));
-
-        let (mut rules, mut seen) = (Vec::new(), BTreeSet::new());
-        for (group, uses) in groups {
-            if matches!(group, Group::Rule(..)) && seen.insert(group) {
-                rules.push((group, uses));
-            }
-        }
-        rules
-    }
-
-    /// The uses that its goal takes its rules from. Only a type's fields say which ones they need.
-    fn relied_on(&self, id: ItemId) -> Term {
-        let mut lists = Vec::new();
-        if self.has_cells(id) || self.with_rule_goal(id).is_some() {
-            for (_, uses) in self.rules_beside(id, None) {
-                lists.push(uses);
-            }
-            if self.level_count(id) > 0 {
-                lists.extend(self.rule_uses(id, &[]));
-            }
-        } else if let Some(item) = self.closed().find(id) {
-            lists = self.rules_of_fields(item);
-        }
-        linking("joined").apply(list(lists))
-    }
-
-    /// In a type with further levels, ids don't compute, so each rule has its declaration's id for a key.
-    fn rules_of_fields(&self, item: ItemRef<'a>) -> Vec<Term> {
-        let mut held = Vec::new();
-        for ty in item.types() {
-            held.push(match &ty.head_ref() {
-                HeadRef::Named(it) if self.closure(it.id()).is_some() => (it.id(), Vec::new()),
-                HeadRef::Named(it) => (it.id(), levels_of(ty)),
-                HeadRef::Plain(Head::Tuple) if ty.children().len() > 0 => {
-                    (statements::tuple_id(ty.children().len()), Vec::new())
-                }
-                HeadRef::Plain(Head::Never) => (statements::never_id(), Vec::new()),
-                _ => continue,
-            });
-        }
-        for id in crate::mentions::inner_to(item).0 {
-            if self.level_count(id) == 0 {
-                held.push((id, Vec::new()));
-            }
-        }
-
-        let (mut lists, mut seen) = (Vec::new(), BTreeSet::new());
-        for (id, levels) in held {
-            if (seen.insert(id) || !levels.is_empty())
-                && let Some(uses) = self.rule_uses(id, &levels)
-            {
-                lists.push(if self.level_count(item.id()) > 0 {
-                    instances("each_locally").apply(quote_id(id)).apply(uses)
-                } else {
-                    uses
-                });
-            }
-        }
-        lists
-    }
-
-    /// The type, if it has an `impl Owns`.
-    fn with_rule_goal(&self, id: ItemId) -> Option<ItemRef<'a>> {
-        let item = self.closed().find(id)?;
-        match item.get().kind() {
-            ItemKind::Type(it) if it.proof_view() == ProofView::Custom => Some(item),
-            _ => None,
-        }
-    }
-
-    /// The logic's `TypeRule` for a type.
-    pub fn type_rule(&self, ty: ItemId) -> Option<Term> {
-        if let Some((rule, _)) = self.future_rule(ty) {
-            return Some(rule);
-        }
-        Some(
-            linking("rule_item")
-                .apply(self.ownership(ty)?)
-                .apply(self.stated_rule(ty)?)
-                .apply(self.relied_on(ty)),
-        )
-    }
-
-    /// The same for any declaration.
-    pub fn declared_rule(&self, it: &Declared) -> Option<Term> {
-        if self.read_only(it.id()).is_some() {
-            Some(linking("read_only_rule").apply(it.mir()))
-        } else if self.has_cells(it.id()) {
-            Some(self.with_cells("cells_rule", it))
-        } else {
-            self.type_rule(it.id())
-        }
-    }
-
-    /// The logic's `ProvedRule`.
-    pub fn proved_rule(&self, it: &Declared) -> Option<Term> {
-        let id = it.id();
-        if self.read_only(id).is_some() {
-            return Some(linking("proved_read_only_rule").apply(it.mir()));
-        }
-        if self.has_cells(id) {
-            let passes = Term::lambda("_", linking("refl"));
-            return Some(self.with_cells("proved_cells_rule", it).apply(passes));
-        }
-
-        if let Some((rule, proof)) = self.future_rule(id) {
-            return Some(linking("rule_by_goal").apply(rule).apply(proof));
-        }
-
-        let rule = self.type_rule(id)?;
-        if let Some(proof) = self.linked_rule_proof(id) {
-            return Some(linking("rule_by_goal").apply(rule).apply(proof));
-        }
-        if let Some(item) = self.with_rule_goal(id) {
-            let proof = Library::Theorems.cite(self.krate(), &statements::rule_goal(item));
-            return Some(linking("rule_by_goal").apply(rule).apply(proof));
-        }
-
-        let passes = Term::lambda("_", Term::lambda("_", linking("refl")));
-        Some(
-            linking("rule_by_fields")
-                .apply(self.data_type(id)?.apply(logic("no_layout")))
-                .apply(self.stated_rule(id)?)
-                .apply(self.relied_on(id))
-                .apply(quote_bool(self.level_count(id) > 0))
-                .apply(passes),
-        )
-    }
-
-    fn future_rule(&self, id: ItemId) -> Option<(Term, Term)> {
-        match self.closed().find(id)?.kind() {
-            KindRef::Type(ty) => statements::future_rule(self.summaries(), ty),
-            _ => None,
-        }
-    }
-
-    fn with_cells(&self, head: &str, it: &Declared) -> Term {
-        linking(head)
-            .apply(self.cells(it))
-            .apply(self.relied_on(it.id()))
-    }
-
-    /// The logic's `DataType`, given its MIR.
-    fn data_type(&self, id: ItemId) -> Option<Term> {
-        if id == statements::never_id() {
-            return Some(never_type());
-        }
-        match tuple_arity(id) {
-            Some(arity) => Some(of_tuple("tuple_type", id, arity)),
-            None => Some(of_type(self.items().find(id)?, "type")),
-        }
-    }
 }
-
-fn of_tuple(head: &str, id: ItemId, arity: u32) -> Term {
-    linking(head).apply(quote_id(id)).apply(quote_index(arity))
 }
+};

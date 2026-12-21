@@ -1,8 +1,45 @@
+
+
+
+
+
+
+
+                behaves.pool_is_low λ i is_index. (behaves.has_pool i is_index).0),
+              constants_lie frame bytes at_entry is_placed is_sane held constants
+            refl);
+            ≡ some (pool_byte constants i))
+          (has_pool constants _ (
+          is_sane.has_image _ _ found ∙ same_byte constants i))
+          → i < 8 * length constants
+          → scene.host.setting.image.bytes (scene.constants + pool_header + i)
+        ((is_sane.image_is_apart address in_image).0, is_placed.is_inside, at_entry.is_on_stack)
+        (rw found tt, rw (is_outside_area _ (ap is_some found)) tt,
+        let found = in_image i is_index in
+      given = λ frame held bytes at_entry is_placed is_sane.
+      grind_qf only
+      λ i is_index.
+      → ((i : ℕ)
+      → in_range (range frame.base scene.area) address ≡ false
+      → is_some (scene.host.setting.image.bytes address) ≡ true
+      → Lie constants (memory_of (caller_space frame) held bytes)
+      → scene.constants + pool_header + 8 * length constants < 2 ^ 47
+    (code : Code) (it : Relocated lines constants code)
+    (is_placed : IsPlaced frame) (is_sane : IsSane scene.host.setting bytes) where
+    (names : Names) (floats : Floats) (f : Fun) (lines : List Line) (constants : List ℕ)
+    let behaves = relocated_behaves it linked x86 entry is_loaded in
+    record {
+    }
+    → IsProvided names floats (pool_address it) f code (Assumed constants floats)
+  -- The area is on the stack, and the image isn't.
+  constants_lie : (held : Held) (constants : List ℕ)
+  constants_lie _ constants is_low in_image = (omega only is_low,
+  is_outside_area : (address : ℕ)
+  is_outside_area address in_image =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The pool is in the function's own code, which is read-only and apart from the stack.
-
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
 from Rattle.assumed.specs.Assumed use Assumed, HasPool
 from Rattle.o3_bytes.specs.Lemmas.Theorem use relocated_behaves
@@ -19,53 +56,16 @@ from Rattle.wide_run.specs.Little use bytes_of
 from Rattle.wide_run.specs.Run use Bytes, Floats, Fun, Mem
 from RattleLanguage.Bytes use in_range, range
 from RattleLanguage.Options use is_some
-from native.List use length
 from std.Bool use false, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use ap, refl, ◌∙◌, ◌≡◌
-
+has_pool (_ ∷ _) _ lie = lie
 has_pool : (constants : List ℕ) (memory : Mem) → Lie constants memory → HasPool constants memory
 has_pool [] _ _ = tt
-has_pool (_ ∷ _) _ lie = lie
-
-same_byte : (constants : List ℕ) (i : ℕ) → pool_byte constants i ≡ byte_at constants i
-unfolding bytes_of
-same_byte _ _ = refl
-
 mod _ {scene : Scene} (frame : Frame scene) (bytes : Bytes) (at_entry : IsAtEntry frame)
-    (is_placed : IsPlaced frame) (is_sane : IsSane scene.host.setting bytes) where
-  -- The area is on the stack, and the image isn't.
-  is_outside_area : (address : ℕ)
-      → is_some (scene.host.setting.image.bytes address) ≡ true
-      → in_range (range frame.base scene.area) address ≡ false
-  is_outside_area address in_image =
-      grind_qf only
-        ((is_sane.image_is_apart address in_image).0, is_placed.is_inside, at_entry.is_on_stack)
-
-  constants_lie : (held : Held) (constants : List ℕ)
-      → scene.constants + pool_header + 8 * length constants < 2 ^ 47
-      → ((i : ℕ)
-          → i < 8 * length constants
-          → scene.host.setting.image.bytes (scene.constants + pool_header + i)
-            ≡ some (pool_byte constants i))
-      → Lie constants (memory_of (caller_space frame) held bytes)
-  constants_lie _ constants is_low in_image = (omega only is_low,
-      λ i is_index.
-        let found = in_image i is_index in
-        (rw found tt, rw (is_outside_area _ (ap is_some found)) tt,
-          is_sane.has_image _ _ found ∙ same_byte constants i))
-
 pub relocated_provides :
-    (names : Names) (floats : Floats) (f : Fun) (lines : List Line) (constants : List ℕ)
-    (code : Code) (it : Relocated lines constants code)
-    → IsProvided names floats (pool_address it) f code (Assumed constants floats)
 relocated_provides _ _ _ _ constants _ it linked x86 entry is_loaded =
-    let behaves = relocated_behaves it linked x86 entry is_loaded in
-    record {
-      given = λ frame held bytes at_entry is_placed is_sane.
-          (has_pool constants _ (
-              constants_lie frame bytes at_entry is_placed is_sane held constants
-                behaves.pool_is_low λ i is_index. (behaves.has_pool i is_index).0),
-            refl);
-    }
+same_byte : (constants : List ℕ) (i : ℕ) → pool_byte constants i ≡ byte_at constants i
+same_byte _ _ = refl
+unfolding bytes_of

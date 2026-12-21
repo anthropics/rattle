@@ -1,10 +1,97 @@
+
+
+
+
+
+
+
+
+
+
+
+                &impls,
+                &mut buffers,
+                definitions,
+                errors,
+                file: location.file,
+                function,
+                location.id,
+                nanoseconds,
+                span: location.item.span(),
+                text,
+            && has_body(definitions, location.id)
+            );
+            all.push(Checked {
+            let (errors, nanoseconds) = check(
+            let text = krate.text(location.file);
+            });
+        "the item is there",
+        &mut buffers.inference,
+        &mut buffers.scratch,
+        &solver,
+        body.block(),
+        errors.push(format!("{error:?}"));
+        function,
+        if let ItemKind::Function(function) = location.item.kind()
+        inference: Inference::new(),
+        panic!("the items are closed");
+        scope,
+        scratch: typeck::Scratch::new(),
+        syntax::Input::source(text),
+        {
+        }
+    (errors, nanoseconds)
+    );
+    );
+    /// Each as `Debug` prints it.
+    all
+    buffers.inference.clear();
+    buffers: &mut Buffers,
+    definitions: &Definitions,
+    for (_, error) in found.as_slice() {
+    for location in &resolved.locations {
+    function: Function<'_>,
+    id: ItemId,
+    impls: &Impls,
+    inference: Inference,
+    let (_, found) = typeck::check(
+    let body = parse_body(written.as_str()).expect("the body parses");
+    let definitions = &resolved.definitions;
+    let impls = Impls::new(definitions.items());
+    let items = definitions.items();
+    let mut all = Vec::new();
+    let mut buffers = Buffers {
+    let mut errors = Vec::new();
+    let nanoseconds = start.elapsed().as_nanos();
+    let scope = BodyScope::new(definitions, id, &mut buffers.inference.inner).expect(
+    let Some(solver) = Solver::new(items, impls, &mut buffers.inference, id) else {
+    let start = Instant::now();
+    let written = function.body().expect("the function has a body");
+    matches!(definitions.items().get(id).kind(), types::ItemKind::Function(it) if it.has_body())
+    pub errors: Vec<String>,
+    pub file: usize,
+    pub nanoseconds: u128,
+    pub span: Span,
+    scratch: typeck::Scratch,
+    text: &str,
+    }
+    }
+    };
+    };
+#![targets("x86_64-linux")]
+#[derive(Drop)]
+#[derive(Drop)]
+#[unconfined]
+#[unconfined]
+) -> (Vec<String>, u128) {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Checks each function of a crate, for `cases/`.
-
-#![targets("x86_64-linux")]
-
+fn check(
+fn has_body(definitions: &Definitions, id: ItemId) -> bool {
+pub fn check_functions(krate: &Crate, resolved: &Resolved<'_>) -> Vec<Checked> {
+pub struct Checked {
+struct Buffers {
 use base::{ItemId, Span};
 use crate_loader::Crate;
 use expecting::ExpectInItems;
@@ -13,95 +100,8 @@ use std::time::Instant;
 use syntax::{Function, ItemKind, parse_body};
 use traits::{Impls, Solver};
 use types::Inference;
-
-#[derive(Drop)]
-pub struct Checked {
-    pub file: usize,
-    pub span: Span,
-    /// Each as `Debug` prints it.
-    pub errors: Vec<String>,
-    pub nanoseconds: u128,
 }
-
-#[unconfined]
-pub fn check_functions(krate: &Crate, resolved: &Resolved<'_>) -> Vec<Checked> {
-    let definitions = &resolved.definitions;
-    let impls = Impls::new(definitions.items());
-    let mut buffers = Buffers {
-        inference: Inference::new(),
-        scratch: typeck::Scratch::new(),
-    };
-
-    let mut all = Vec::new();
-    for location in &resolved.locations {
-        if let ItemKind::Function(function) = location.item.kind()
-            && has_body(definitions, location.id)
-        {
-            let text = krate.text(location.file);
-            let (errors, nanoseconds) = check(
-                definitions,
-                &impls,
-                &mut buffers,
-                location.id,
-                text,
-                function,
-            );
-            all.push(Checked {
-                file: location.file,
-                span: location.item.span(),
-                errors,
-                nanoseconds,
-            });
-        }
-    }
-    all
 }
-
-#[derive(Drop)]
-struct Buffers {
-    inference: Inference,
-    scratch: typeck::Scratch,
 }
-
-fn has_body(definitions: &Definitions, id: ItemId) -> bool {
-    matches!(definitions.items().get(id).kind(), types::ItemKind::Function(it) if it.has_body())
 }
-
-#[unconfined]
-fn check(
-    definitions: &Definitions,
-    impls: &Impls,
-    buffers: &mut Buffers,
-    id: ItemId,
-    text: &str,
-    function: Function<'_>,
-) -> (Vec<String>, u128) {
-    let written = function.body().expect("the function has a body");
-    let body = parse_body(written.as_str()).expect("the body parses");
-    let items = definitions.items();
-
-    let start = Instant::now();
-    buffers.inference.clear();
-    let scope = BodyScope::new(definitions, id, &mut buffers.inference.inner).expect(
-        "the item is there",
-    );
-    let Some(solver) = Solver::new(items, impls, &mut buffers.inference, id) else {
-        panic!("the items are closed");
-    };
-    let (_, found) = typeck::check(
-        scope,
-        &solver,
-        &mut buffers.inference,
-        &mut buffers.scratch,
-        syntax::Input::source(text),
-        function,
-        body.block(),
-    );
-    let nanoseconds = start.elapsed().as_nanos();
-
-    let mut errors = Vec::new();
-    for (_, error) in found.as_slice() {
-        errors.push(format!("{error:?}"));
-    }
-    (errors, nanoseconds)
 }

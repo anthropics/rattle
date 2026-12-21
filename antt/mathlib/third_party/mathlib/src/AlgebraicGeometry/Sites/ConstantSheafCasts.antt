@@ -1,14 +1,28 @@
--- Copyright (c) 2026 Christian Merten. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
--- Modified by Anthropic, 2026-12-13
---
--- Casts for `mathlib.AlgebraicGeometry.Sites.ConstantSheaf`.
 
+
+            ⋙ (yoneda (TopCat.category {ℓ ⊔ κ})).obj (TopCat.of ⟨ ULift {κ, ℓ} α ⟩)).obj
+            ⋙ Functor.op (TopCat.ulift_functor {κ, ℓ})
+          (TopCat.ulift_functor {ℓ, κ}).obj (record { carrier = ⟨ α ⟩; str = tα }))
+          a).carrier
+        →ᶜ ↥₁ ((TopCat.ulift_functor {ℓ, κ}).obj (record { carrier = ⟨ α ⟩; str = tα })))
+        ⟶⟨ TopCat.category ⟩
+      ≃ ((Functor.op (Scheme.forget_to_top {κ})
+      ≃ (TopCat.ulift_functor {κ, ℓ}).obj (Scheme.forget_to_top.obj a.unop)
+    (x : (↥₁ ((TopCat.ulift_functor {κ, ℓ}).obj (Scheme.forget_to_top.obj a.unop))
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {a : (Scheme {κ}) ᵒᵖ}
+    → (ULift {ℓ, κ} (↥ˢ a.unop) →ᶜ ULift {κ, ℓ} α)
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use category
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use of
+  pub from mathlib.Topology.Category.TopCat.ULift.TopCat use ulift_functor
+--
+-- Authors: Christian Merten
+-- Casts for `mathlib.AlgebraicGeometry.Sites.ConstantSheaf`.
+-- Copyright (c) 2026 Christian Merten. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+continuous_map_presheaf-Iso-ULift-cast x = x
 from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded, ↥ˢ◌
-use mathlib.AlgebraicGeometry.Scheme.Scheme
 from mathlib.Base.Std.Lifts use ULift
-use mathlib.CategoryTheory.Opposites.Functor
 from mathlib.CategoryTheory.Yoneda use yoneda
 from mathlib.Instances.Parts.Category use categories
 from mathlib.Instances.Parts.TopCat use opens
@@ -20,21 +34,7 @@ from mathlib.Prelude.Topology use TopologicalSpace, ULift-topological_space, ◌
 from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
 from std.Equiv use ◌≃◌
 mod TopCat where
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use of
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use category
-  pub from mathlib.Topology.Category.TopCat.ULift.TopCat use ulift_functor
-
 unfoldable abbrev pub continuous_map_presheaf-Iso-ULift-cast {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {a : (Scheme {κ}) ᵒᵖ}
-    (x : (↥₁ ((TopCat.ulift_functor {κ, ℓ}).obj (Scheme.forget_to_top.obj a.unop))
-        →ᶜ ↥₁ ((TopCat.ulift_functor {ℓ, κ}).obj (record { carrier = ⟨ α ⟩; str = tα })))
-      ≃ (TopCat.ulift_functor {κ, ℓ}).obj (Scheme.forget_to_top.obj a.unop)
-        ⟶⟨ TopCat.category ⟩
-          (TopCat.ulift_functor {ℓ, κ}).obj (record { carrier = ⟨ α ⟩; str = tα }))
-    → (ULift {ℓ, κ} (↥ˢ a.unop) →ᶜ ULift {κ, ℓ} α)
-      ≃ ((Functor.op (Scheme.forget_to_top {κ})
-            ⋙ Functor.op (TopCat.ulift_functor {κ, ℓ})
-            ⋙ (yoneda (TopCat.category {ℓ ⊔ κ})).obj (TopCat.of ⟨ ULift {κ, ℓ} α ⟩)).obj
-          a).carrier
 unfolding Set TopCat-carrier
-continuous_map_presheaf-Iso-ULift-cast x = x
+use mathlib.AlgebraicGeometry.Scheme.Scheme
+use mathlib.CategoryTheory.Opposites.Functor

@@ -1,246 +1,246 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            Box::new(part.cite("Hidden")),
+                            Box::new(ty),
+                            Name::new(""),
+                        );
+                        definition.ty = Term::InstancePi(
+                        keys.push(part.key.clone());
+                        let ty = std::mem::replace(&mut definition.ty, Term::Number(0));
+                    ..
+                    beside,
+                    found.push((*number, taken.clone()));
+                    has_grown = true;
+                    has_lemma,
+                    hash(library, &definition.name),
+                    IdVec::from_vec(keys),
+                    if let Some(part) = self.parts.get(*number) {
+                    key(library, definition.name.as_str()),
+                    parts,
+                    reached.extend(taken.iter().copied());
+                    self.hashes.insert(it.hash, 0);
+                    self.taken.insert(it.own.clone(), parts);
+                    }
+                && !matches!(&self.own, Some(own) if own.real.contains_key(&number))
+                && let Some(taken) = self.taken.get(&part.key)
+                && part.krate.as_str() != krate
+                ));
+                beside: cited,
+                cited.push((hash(library, name), key(library, name.as_str())));
+                Citer {
+                definitions,
+                for number in parts.iter().rev() {
+                has_lemma,
+                hash: hash(library, &definition.name),
+                hiding: self,
+                if let Some(number) = self.numbers.get(&key(&library, reader)) {
+                if parts.len() > self.taken_by_key(it.hash, &it.own).len() {
+                if reached.contains(reader) {
+                keys.reverse();
+                let library = statements::Library::Contracts.path(part.krate.as_str());
+                let mut keys = Vec::new();
+                let parts = self.unknown_parts_of(it);
+                library,
+                own: key(library, definition.name.as_str()),
+                parts,
+                parts.push(number);
+                taking.push(Named::new(
+                }
+                }
+                }
+                }
+                },
+            && let Some(number) = self.numbers.get(&citations.own)
+            && let Some(own) = &self.own
+            && let Some(parts) = self.taken.get(key)
+            ) = supplier;
+            all.push(Citations {
+            for (reader, taken) in &own.reader_laws {
+            for it in citations {
+            for name in &beside.names {
+            for_each_global(definition, &mut supplier);
+            generated.add(definition);
+            has_grown = false;
+            hiding,
+            if let Some(parts) = self.taken_by_global(library, &definition.name) {
+            if let Some(reader) = reader_of(part.name.as_str())
+            if number < self.parts.len()
+            let mut cited = Vec::new();
+            let mut supplier = Supplier(Citer::new(self, library));
+            let Supplier(
+            library,
+            mut definitions,
+            pieces.push(Piece {
+            reached.extend(self.taken_by_key(*hash, key).iter().copied());
+            reached.insert(*number);
+            return parts.as_slice();
+            return Vec::new();
+            return Vec::new();
+            {
+            {
+            }
+            }
+            }
+            }
+            }
+            }
+            });
+            });
+        &[]
+        &mut self,
+        &mut self,
+        (definitions, citations)
+        all
+        citations: &[Citations],
+        definitions: Vec<Definition>,
+        for (hash, key) in &citations.beside {
+        for definition in definitions {
+        for definitions in into_pieces(all, DEFINITIONS_PER_TASK) {
+        for mut definition in definitions {
+        for number in reached {
+        for part in &self.parts {
+        found
+        generated: &mut Module,
+        generated: &mut Module,
+        if citations.has_lemma
+        if self.changes_nothing() {
+        if self.changes_nothing() {
+        if self.hashes.get(citations.hash).is_some()
+        if self.hashes.get(hash).is_some()
+        let (definitions, citations) = (parallel::concat(definitions), parallel::concat(citations));
+        let (definitions, citations) = parallel::unzip(run_all(pool, pieces));
+        let citations = hiding.supply_all(library, &mut definitions);
+        let citations = self.supply_all(library, &mut definitions);
+        let mut all = Vec::new();
+        let mut definitions = generated.take_definitions();
+        let mut found = Vec::new();
+        let mut has_grown = true;
+        let mut parts = Vec::new();
+        let mut pieces = Vec::new();
+        let mut reached = citations.parts.clone();
+        let mut taking = Vec::new();
+        let Piece {
+        let pieces = self.pieces(library, generated.take_definitions());
+        library: &ItemPath,
+        library: &ItemPath,
+        parts
+        pieces
+        pool: &Pool,
+        self.bind_parts(library, definitions, &citations, generated)
+        self.bind_parts(library, definitions, &citations, generated)
+        self.find_taken(citations);
+        self.parts.is_empty() && self.restated.is_empty()
+        taking
+        while has_grown {
+        {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } = self;
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    ) -> Vec<Taking> {
+    ) -> Vec<Taking> {
+    /// As far as `taken` has them so far. An author's proof is offered the law of each reader that its citer
+    /// Each reader of another crate than this that has a law, with the parts which that takes.
+    /// It changes nothing in `self`, so the order of the definitions doesn't matter.
+    /// Puts the definitions back, and returns those that take any part.
+    /// takes.
+    /// The definitions of its own library that it cites, each after its hash.
+    /// The parts that the others take.
+    /// The same as `add`, but it leaves the module for the caller to add.
+    /// The same, with the pool's help.
+    /// Whether it cites an author's proof.
+    beside: Vec<(ItemId, Key)>,
+    definitions: Vec<Definition>,
+    fn bind_parts(
+    fn changes_nothing(&self) -> bool {
+    fn find_taken(&mut self, citations: &[Citations]) {
+    fn pieces<'a>(&'a self, library: &'a ItemPath, all: Vec<Definition>) -> Vec<Piece<'a>> {
+    fn run(self) -> (Vec<Definition>, Vec<Citations>) {
+    fn supply_all(&self, library: &ItemPath, definitions: &mut [Definition]) -> Vec<Citations> {
+    fn taken_by_key(&self, hash: ItemId, key: &Key) -> &[usize] {
+    fn unknown_parts_of(&self, citations: &Citations) -> Numbers {
+    has_lemma: bool,
+    hash: ItemId,
+    hiding: &'a Hiding,
+    library: &'a ItemPath,
+    own: Key,
+    parts: BTreeSet<usize>,
+    pub fn rewrite(&mut self, library: &ItemPath, generated: &mut Module) -> Vec<Taking> {
+    pub fn rewrite_on(
+    pub(super) fn reader_laws(&self, krate: &str) -> Vec<(usize, Numbers)> {
+    type Output = (Vec<Definition>, Vec<Citations>);
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Finds the unknown parts that each definition of a module takes.
-
-use super::visitors::{Citer, Supplier, for_each_global};
-use super::{Hiding, Key, Numbers, Taking, hash, key};
-use crate::contracts::reader_laws::reader_of;
+/// Some of a module's definitions. They have their real parts once they have their citations.
+/// What decides which parts a definition takes.
+impl Hiding {
+impl Job for Piece<'_> {
+struct Citations {
+struct Piece<'a> {
 use antt::{Definition, Module, Term};
 use base::{IdVec, ItemId, ItemPath, Name};
 use codegen::Named;
+use crate::contracts::reader_laws::reader_of;
 use limits::DEFINITIONS_PER_TASK;
 use parallel::{Job, into_pieces, run_all};
 use pool::Pool;
 use std::collections::BTreeSet;
-
-/// What decides which parts a definition takes.
-#[derive(Drop)]
-struct Citations {
-    hash: ItemId,
-    own: Key,
-    /// The definitions of its own library that it cites, each after its hash.
-    beside: Vec<(ItemId, Key)>,
-    /// The parts that the others take.
-    parts: BTreeSet<usize>,
-    /// Whether it cites an author's proof.
-    has_lemma: bool,
+use super::visitors::{Citer, Supplier, for_each_global};
+use super::{Hiding, Key, Numbers, Taking, hash, key};
 }
-
-/// Some of a module's definitions. They have their real parts once they have their citations.
-#[derive(Drop)]
-struct Piece<'a> {
-    hiding: &'a Hiding,
-    library: &'a ItemPath,
-    definitions: Vec<Definition>,
 }
-
-impl Job for Piece<'_> {
-    type Output = (Vec<Definition>, Vec<Citations>);
-
-    #[never_panics]
-    fn run(self) -> (Vec<Definition>, Vec<Citations>) {
-        let Piece {
-            hiding,
-            library,
-            mut definitions,
-        } = self;
-        let citations = hiding.supply_all(library, &mut definitions);
-        (definitions, citations)
-    }
 }
-
-impl Hiding {
-    /// The same as `add`, but it leaves the module for the caller to add.
-    #[never_panics]
-    pub fn rewrite(&mut self, library: &ItemPath, generated: &mut Module) -> Vec<Taking> {
-        if self.changes_nothing() {
-            return Vec::new();
-        }
-        let mut definitions = generated.take_definitions();
-        let citations = self.supply_all(library, &mut definitions);
-        self.bind_parts(library, definitions, &citations, generated)
-    }
-
-    /// The same, with the pool's help.
-    #[never_panics]
-    pub fn rewrite_on(
-        &mut self,
-        library: &ItemPath,
-        generated: &mut Module,
-        pool: &Pool,
-    ) -> Vec<Taking> {
-        if self.changes_nothing() {
-            return Vec::new();
-        }
-        let pieces = self.pieces(library, generated.take_definitions());
-        let (definitions, citations) = parallel::unzip(run_all(pool, pieces));
-        let (definitions, citations) = (parallel::concat(definitions), parallel::concat(citations));
-        self.bind_parts(library, definitions, &citations, generated)
-    }
-
-    #[never_panics]
-    fn changes_nothing(&self) -> bool {
-        self.parts.is_empty() && self.restated.is_empty()
-    }
-
-    #[never_panics]
-    fn pieces<'a>(&'a self, library: &'a ItemPath, all: Vec<Definition>) -> Vec<Piece<'a>> {
-        let mut pieces = Vec::new();
-        for definitions in into_pieces(all, DEFINITIONS_PER_TASK) {
-            pieces.push(Piece {
-                hiding: self,
-                library,
-                definitions,
-            });
-        }
-        pieces
-    }
-
-    /// It changes nothing in `self`, so the order of the definitions doesn't matter.
-    #[never_panics]
-    fn supply_all(&self, library: &ItemPath, definitions: &mut [Definition]) -> Vec<Citations> {
-        let mut all = Vec::new();
-        for definition in definitions {
-            let mut supplier = Supplier(Citer::new(self, library));
-            for_each_global(definition, &mut supplier);
-
-            let Supplier(
-                Citer {
-                    beside,
-                    parts,
-                    has_lemma,
-                    ..
-                },
-            ) = supplier;
-            let mut cited = Vec::new();
-            for name in &beside.names {
-                cited.push((hash(library, name), key(library, name.as_str())));
-            }
-            all.push(Citations {
-                hash: hash(library, &definition.name),
-                own: key(library, definition.name.as_str()),
-                beside: cited,
-                parts,
-                has_lemma,
-            });
-        }
-        all
-    }
-
-    /// Puts the definitions back, and returns those that take any part.
-    #[never_panics]
-    fn bind_parts(
-        &mut self,
-        library: &ItemPath,
-        definitions: Vec<Definition>,
-        citations: &[Citations],
-        generated: &mut Module,
-    ) -> Vec<Taking> {
-        self.find_taken(citations);
-
-        let mut taking = Vec::new();
-        for mut definition in definitions {
-            if let Some(parts) = self.taken_by_global(library, &definition.name) {
-                let mut keys = Vec::new();
-                for number in parts.iter().rev() {
-                    if let Some(part) = self.parts.get(*number) {
-                        let ty = std::mem::replace(&mut definition.ty, Term::Number(0));
-                        definition.ty = Term::InstancePi(
-                            Name::new(""),
-                            Box::new(part.cite("Hidden")),
-                            Box::new(ty),
-                        );
-                        keys.push(part.key.clone());
-                    }
-                }
-                keys.reverse();
-                taking.push(Named::new(
-                    hash(library, &definition.name),
-                    key(library, definition.name.as_str()),
-                    IdVec::from_vec(keys),
-                ));
-            }
-            generated.add(definition);
-        }
-        taking
-    }
-
-    /// Each reader of another crate than this that has a law, with the parts which that takes.
-    #[never_panics]
-    pub(super) fn reader_laws(&self, krate: &str) -> Vec<(usize, Numbers)> {
-        let mut found = Vec::new();
-        for part in &self.parts {
-            if let Some(reader) = reader_of(part.name.as_str())
-                && part.krate.as_str() != krate
-                && let Some(taken) = self.taken.get(&part.key)
-            {
-                let library = statements::Library::Contracts.path(part.krate.as_str());
-                if let Some(number) = self.numbers.get(&key(&library, reader)) {
-                    found.push((*number, taken.clone()));
-                }
-            }
-        }
-        found
-    }
-
-    #[never_panics]
-    fn find_taken(&mut self, citations: &[Citations]) {
-        let mut has_grown = true;
-        while has_grown {
-            has_grown = false;
-            for it in citations {
-                let parts = self.unknown_parts_of(it);
-                if parts.len() > self.taken_by_key(it.hash, &it.own).len() {
-                    self.hashes.insert(it.hash, 0);
-                    self.taken.insert(it.own.clone(), parts);
-                    has_grown = true;
-                }
-            }
-        }
-    }
-
-    #[never_panics]
-    fn taken_by_key(&self, hash: ItemId, key: &Key) -> &[usize] {
-        if self.hashes.get(hash).is_some()
-            && let Some(parts) = self.taken.get(key)
-        {
-            return parts.as_slice();
-        }
-        &[]
-    }
-
-    /// As far as `taken` has them so far. An author's proof is offered the law of each reader that its citer
-    /// takes.
-    #[never_panics]
-    fn unknown_parts_of(&self, citations: &Citations) -> Numbers {
-        let mut reached = citations.parts.clone();
-        if self.hashes.get(citations.hash).is_some()
-            && let Some(number) = self.numbers.get(&citations.own)
-        {
-            reached.insert(*number);
-        }
-        for (hash, key) in &citations.beside {
-            reached.extend(self.taken_by_key(*hash, key).iter().copied());
-        }
-        if citations.has_lemma
-            && let Some(own) = &self.own
-        {
-            for (reader, taken) in &own.reader_laws {
-                if reached.contains(reader) {
-                    reached.extend(taken.iter().copied());
-                }
-            }
-        }
-
-        let mut parts = Vec::new();
-        for number in reached {
-            if number < self.parts.len()
-                && !matches!(&self.own, Some(own) if own.real.contains_key(&number))
-            {
-                parts.push(number);
-            }
-        }
-        parts
-    }
 }

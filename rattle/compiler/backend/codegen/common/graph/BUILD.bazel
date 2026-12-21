@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "o3_graph",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    threads = 4,
-    deps = [
+
         "//compiler/backend/abi/layout",
         "//compiler/backend/abi/tables/recipes",
         "//compiler/backend/codegen/baseline/refinement:x64_refinement",
@@ -26,11 +16,21 @@ rattle_library(
         "//compiler/mir",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "o3_graph_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":o3_graph",
+    deps = [
+    logic = "//compiler:backend_logic",
+    name = "o3_graph",
+    name = "o3_graph_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 4,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

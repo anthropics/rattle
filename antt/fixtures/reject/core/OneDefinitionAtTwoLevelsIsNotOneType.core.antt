@@ -1,15 +1,15 @@
--- expect: reject [BoundaryMismatch] bad
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+
+
 -- c {ℓ̄} unfolds to its body at ℓ̄ (docs/kernel/core.md "Universes"): N {0} is (X : Type 0) →
--- Type 1 and N {1} is (X : Type 1) → Type 1. Both live in Type 2, and their domains differ.
 -- Comparing two references to one definition by their (here empty) spines is a shortcut that is
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [BoundaryMismatch] bad
 -- sound only when the level arguments agree ("Glued evaluation and
--- type-directed conversion").
+-- SPDX-License-Identifier: Apache-2.0
 -- Twin: accept/core/OneDefinitionAtTwoLevelsIsNotOneTypeTwin.core.antt.
-
-N {α} : Type ((α + 1) ⊔ 2)
-N = (X : Type α) → Type 1
-
+-- Type 1 and N {1} is (X : Type 1) → Type 1. Both live in Type 2, and their domains differ.
+-- type-directed conversion").
 bad : Path (Type 2) (N {0}) (N {1})
 bad = ⟨_⟩ N {0}
+N = (X : Type α) → Type 1
+N {α} : Type ((α + 1) ⊔ 2)

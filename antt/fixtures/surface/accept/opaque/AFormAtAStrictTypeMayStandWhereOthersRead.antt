@@ -1,66 +1,66 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- No one has to open a field whose type has one element at most (docs/elaborator/s3 §3.1).
-pub data N : Type 0 where
-  z : N
 
-pub record El (p : Type 0) : Type 0 where
-  pub out : ¬ ¬ p
 
-unfoldable pub f : N → N
-f n = n
 
-unfoldable pub k : N → N → N
-k m n = n
 
-pub record R : Type 0 where
+
+
+
+
+
+
+
+
+
+
+
+
+    (record { g = k m; law = unfold k in λ a. record { out = λ (c : ¬ Id N (k m a) a). c refl } }, m)
+    let h = k m in
+    record r { law = λ a. unfold f in record { out = λ (c : ¬ Id N a a). c refl } })
+    record { g = h; law = unfold k in λ a. record { out = λ (c : ¬ Id N (h a) a). c refl } }
+  abbrev pub in_a_block : R
+  all = λ j. unfold f in λ c. c refl;
+  in_a_block = record { g = f; law = unfold f in λ a. record { out = λ c. c refl } }
+  law = _;
+  pub all : N → ¬ ¬ Id N (f a) a
   pub g : N → N
   pub law : (a : N) → El (Id N (g a) a)
-
-abbrev pub r : R
-r = record { g = f; law = unfold f in λ a. record { out = λ c. c refl } }
-
-unfoldable pub under_a_binder : R
-under_a_binder = record { g = f; law = λ a. unfold f in record { out = λ (c : ¬ Id N a a). c refl } }
-
-abbrev pub with_a_parameter : N → R × N
-with_a_parameter m =
-    (record { g = k m; law = unfold k in λ a. record { out = λ (c : ¬ Id N (k m a) a). c refl } }, m)
-
-abbrev pub under_a_let : N → R
-under_a_let m =
-    let h = k m in
-    record { g = h; law = unfold k in λ a. record { out = λ (c : ¬ Id N (h a) a). c refl } }
-
-abbrev pub leaves_some_out : {A : Type 0} → A → N → R × R
-leaves_some_out x = λ m. (record { g = f; law = unfold f in λ a. record { out = λ c. c refl } },
-    record r { law = λ a. unfold f in record { out = λ (c : ¬ Id N a a). c refl } })
-
-pub record T (a : N) : Type 0 where
-  pub law : ¬ ¬ Id N (f a) a
-  pub all : N → ¬ ¬ Id N (f a) a
-  pub same : (j : N) → Id (¬ ¬ Id N (f a) a) law (all j)
-
-abbrev pub solved_from_a_later_field : (a : N) → T a
-solved_from_a_later_field a = record {
-  law = _;
-  all = λ j. unfold f in λ c. c refl;
-  same = λ j. refl;
-}
-
-mod _ (unused : N) where
-  abbrev pub in_a_block : R
-  in_a_block = record { g = f; law = unfold f in λ a. record { out = λ c. c refl } }
-
-abbrev pub Both : Type 0 → Type 0 → Type 0
-Both A B = (A → B) × (B → A)
-
-pub record S : Type 0 where
   pub law : Both (El (Id N (f z) z)) (El (Id N z z))
-
+  pub law : ¬ ¬ Id N (f a) a
+  pub out : ¬ ¬ p
+  pub same : (j : N) → Id (¬ ¬ Id N (f a) a) law (all j)
+  same = λ j. refl;
+  z : N
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- No one has to open a field whose type has one element at most (docs/elaborator/s3 §3.1).
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub Both : Type 0 → Type 0 → Type 0
 abbrev pub by_its_arguments : S
-by_its_arguments = record { law = unfold f in (λ x. x, λ x. x) }
-
+abbrev pub leaves_some_out : {A : Type 0} → A → N → R × R
+abbrev pub r : R
+abbrev pub solved_from_a_later_field : (a : N) → T a
+abbrev pub under_a_let : N → R
+abbrev pub with_a_parameter : N → R × N
 any_other : (l : (a : N) → El (Id N (f a) a)) → Id R r (record { g = f; law = l })
 any_other l = refl
+Both A B = (A → B) × (B → A)
+by_its_arguments = record { law = unfold f in (λ x. x, λ x. x) }
+f n = n
+k m n = n
+leaves_some_out x = λ m. (record { g = f; law = unfold f in λ a. record { out = λ c. c refl } },
+mod _ (unused : N) where
+pub data N : Type 0 where
+pub record El (p : Type 0) : Type 0 where
+pub record R : Type 0 where
+pub record S : Type 0 where
+pub record T (a : N) : Type 0 where
+r = record { g = f; law = unfold f in λ a. record { out = λ c. c refl } }
+solved_from_a_later_field a = record {
+under_a_binder = record { g = f; law = λ a. unfold f in record { out = λ (c : ¬ Id N a a). c refl } }
+under_a_let m =
+unfoldable pub f : N → N
+unfoldable pub k : N → N → N
+unfoldable pub under_a_binder : R
+with_a_parameter m =
+}

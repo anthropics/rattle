@@ -1,247 +1,247 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                below.push(id);
+                has_grown = add_marks(summaries, function.id(), kept, &below) || has_grown;
+                kept = both(kept, summaries.required(id)?);
+                left_out.push(method);
+                let id = implementation.id().child(method.item().name());
+                || by_marks && method.is_marked_total
+                || by_marks && method.never_panics
+                || method.says_only_when_it_ends()),
+                || method.says_only_when_it_panics()),
+            && !unassumed_by_inherited(summaries, *function).is_empty()
+            && (method.keeps_defaults
+            && (method.keeps_defaults
+            continue;
+            continue;
+            if !is_among(&left_out, method) {
+            if let Some(kept) = summaries.unless_failed(function.id(), kept) {
+            if method.id() == function.id() || !left_out.is_empty() && method.get().has_body() {
+            inherited.push(*function);
+            kept.allowance
+            kept.allowance.or(allowance_of(method))
+            let kept = kept_by(summaries, *function, &mut below);
+            let mut below = Vec::new();
+            None => Allowance::Unrestricted,
+            pending.push(argument.clone());
+            pending.push(terms.scope.part(witness, index)?);
+            return Ok(nothing);
+            return true;
+            return;
+            seen.push(witness);
+            Some(id) => allowance_of(summaries.required(id)?),
+            || seen.iter().any(|it| it.is_same_shape(&witness))
+            || terms.is_marker(&witness)?
+            }
+            }
+            }
+        && !summary.has_guarantees
+        && (summary.never_panics || allowance_of(summary).restricts())
+        && function.get().has_body()
+        && let (Some(declared), Some(summary)) = (items.find(id), summaries.find(id))
+        && let KindRef::Function(default) = &declared.kind()
+        .get()
+        .inherited_default(function.id());
+        .item()
+        .items()
+        // If the first comes up again, all of its methods count.
+        _ => function,
+        add_witnesses(&mut terms, &witness, of, &mut pending)?;
+        allowance: Allowance::Unrestricted,
+        allowance: if does_nothing(method) {
+        allowance: match default {
+        below.push(id);
+        ends: false,
+        ends: kept.ends
+        ends: matches!(default, Some(id) if summaries.required(id)?.is_marked_total),
+        for function in &inherited {
+        for method in methods {
+        for method in of.methods() {
+        give_allowance(&mut summary, text.as_str());
+        if !has_grown {
+        if is_empty_drop(implementation.item().lang()) {
+        if left_out.is_empty() {
+        if let KindRef::Function(function) = &located.item.kind()
+        if let PartRef::Witness(_) = part {
+        if matches!(witness.shape(), Shape::Assumed(_))
+        if other.id() == method.id() {
+        if terms.scope.stated_trait(argument)?.is_some() {
+        index = index.saturating_add(1);
+        left = left.checked_sub(1).ok_or(Limit::ImpliedBounds)?;
+        left_out = Vec::new();
+        let (of, _) = terms.scope.bound_of(&witness)?;
+        let mut has_grown = false;
+        let mut methods = plain_methods(of);
+        let Some(implementation) = witness.as_impl() else {
+        let text = inherited_text(summaries, kept.allowance, below);
+        methods.append(&mut crate::counted_methods(summaries, of));
+        never_panics: false,
+        never_panics: kept.never_panics
+        never_panics: matches!(default, Some(id) if summaries.required(id)?.never_panics),
+        None => Vec::new(),
+        Ok(Some(it)) => it,
+        return false;
+        return Ok(nothing);
+        return Ok(nothing);
+        return unassumed_methods(*default, summary);
+        Some(summary) => unassumed_methods(outer, summary),
+        {
+        {
+        || is_restricted && !allowance_of(&summary).restricts();
+        || kept.never_panics && !summary.never_panics
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        },
+        },
+        };
+    // One may rest on another, so this repeats until no mark is added.
+    allowance: Allowance,
+    below: &mut Vec<ItemId>,
+    ends: bool,
+    false
+    for argument in &witness.arguments().values {
+    for located in all {
+    for other in methods {
+    for part in &of.parts() {
+    function: FunctionRef<'_>,
+    function: FunctionRef<'a>,
+    if is_restricted {
+    if let OwnerRef::Trait(of, _) = &function.owner()
+    if let Some(id) = default {
+    if let Some(id) = items.get().inherited_default(function.id())
+    is_new
+    Kept {
+    left_out
+    let by_marks = !method.has_guarantees;
+    let default = function
+    let is_new = kept.ends && !summary.is_marked_total
+    let is_restricted = kept.allowance.restricts();
+    let items = function.item().items();
+    let mut index = 0u32;
+    let mut inherited = Vec::new();
+    let mut kept = Kept {
+    let mut left = owner.item().items().get().limits().max_implied_bounds;
+    let mut left_out = unassumed_by_inherited(summaries, function);
+    let mut left_out = Vec::new();
+    let mut pending = vec![terms.scope.witness_of(it, own)];
+    let mut seen: Vec<Value<'_>> = Vec::new();
+    let mut terms = Terms::new(owner.item())?;
+    let nothing = Kept {
+    let outer = match crate::scope::implicit::enclosing_function(function.item()) {
+    let own = terms.scope.own();
+    let OwnerRef::Impl(owner) = &function.owner() else {
+    let Some(it) = owner.with_trait() else {
+    let Some(mut summary) = summaries.find(id).cloned() else {
+    loop {
+    match summaries.find(outer.id()) {
+    matches!(lang, Some(LangItem::DropForCopy | LangItem::DropForMut))
+    never_panics: bool,
+    of: TraitRef<'a>,
+    Ok(())
+    Ok(kept)
+    pending: &mut Vec<Value<'a>>,
+    summaries.insert(id, summary);
+    summaries: &Summaries,
+    summaries: &Summaries,
+    summary.is_marked_total = summary.is_marked_total || kept.ends;
+    summary.may_be_total = summary.may_be_total || kept.ends;
+    summary.never_panics = summary.never_panics || kept.never_panics;
+    terms: &mut Terms<'a>,
+    Vec::new()
+    while let Some(witness) = pending.pop() {
+    witness: &Value<'a>,
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+    };
+    };
+    };
+#[derive(Clone, Copy)]
+) -> Result<(), Error> {
+) -> Result<Kept, Error> {
+) -> Vec<FunctionRef<'a>> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Default bodies that are `#[total]` or `#[never_panics]`, or that have an allowance.
 //!
-//! Such a body can't assume that it ends itself. So its bound on `Self` has only the trait's required methods
 //! and the defaults before it, and it keeps what those keep.
-
-use super::plain_methods;
+//! Default bodies that are `#[total]` or `#[never_panics]`, or that have an allowance.
+//! Such a body can't assume that it ends itself. So its bound on `Self` has only the trait's required methods
+/// `below` gains the default, and each method that it rests on.
+/// Gives each function that calls such a default the marks that all the methods it rests on have.
+/// The methods of its own trait that a function doesn't assume.
+/// The same, of the default that an impl's function calls. It is empty for any other function.
+/// The same, or for a closure's method those of the function that it is in.
+/// These two impls have a spec in place of a mark.
+/// Those of an impl's own bounds, and of its trait's.
+fn add_marks(summaries: &mut Summaries, id: ItemId, kept: Kept, below: &[ItemId]) -> bool {
+fn add_witnesses<'a>(
+fn both(kept: Kept, method: &Summary) -> Kept {
+fn is_empty_drop(lang: Option<LangItem>) -> bool {
+fn kept_by(
+pub fn is_among(methods: &[FunctionRef<'_>], method: FunctionRef<'_>) -> bool {
+pub fn unassumed_by_inherited<'a>(
+pub fn unassumed_in<'a>(summaries: &Summaries, function: FunctionRef<'a>) -> Vec<FunctionRef<'a>> {
+pub fn unassumed_methods<'a>(function: FunctionRef<'a>, summary: &Summary) -> Vec<FunctionRef<'a>> {
+pub(crate) fn mark_inherited(all: &[Located<'_>], summaries: &mut Summaries) {
+struct Kept {
+use base::ItemId;
 use crate::functions::allowances::{give_allowance, inherited_text};
 use crate::scope::{Shape, Value};
 use crate::stating::Located;
 use crate::terms::Terms;
 use crate::{Allowance, Error, Summaries, Summary, allowance_of, does_nothing};
-use base::ItemId;
 use limits::Limit;
+use super::plain_methods;
 use types::{FunctionRef, KindRef, LangItem, OwnerRef, PartRef, TraitRef};
-
-/// The methods of its own trait that a function doesn't assume.
-pub fn unassumed_methods<'a>(function: FunctionRef<'a>, summary: &Summary) -> Vec<FunctionRef<'a>> {
-    let mut left_out = Vec::new();
-    if let OwnerRef::Trait(of, _) = &function.owner()
-        && (summary.never_panics || allowance_of(summary).restricts())
-        && !summary.has_guarantees
-        && function.get().has_body()
-    {
-        for method in of.methods() {
-            if method.id() == function.id() || !left_out.is_empty() && method.get().has_body() {
-                left_out.push(method);
-            }
-        }
-    }
-    left_out
 }
-
-/// The same, or for a closure's method those of the function that it is in.
-pub fn unassumed_in<'a>(summaries: &Summaries, function: FunctionRef<'a>) -> Vec<FunctionRef<'a>> {
-    let outer = match crate::scope::implicit::enclosing_function(function.item()) {
-        Ok(Some(it)) => it,
-        _ => function,
-    };
-    match summaries.find(outer.id()) {
-        Some(summary) => unassumed_methods(outer, summary),
-        None => Vec::new(),
-    }
 }
-
-/// The same, of the default that an impl's function calls. It is empty for any other function.
-pub fn unassumed_by_inherited<'a>(
-    summaries: &Summaries,
-    function: FunctionRef<'a>,
-) -> Vec<FunctionRef<'a>> {
-    let items = function.item().items();
-    if let Some(id) = items.get().inherited_default(function.id())
-        && let (Some(declared), Some(summary)) = (items.find(id), summaries.find(id))
-        && let KindRef::Function(default) = &declared.kind()
-    {
-        return unassumed_methods(*default, summary);
-    }
-    Vec::new()
 }
-
-pub fn is_among(methods: &[FunctionRef<'_>], method: FunctionRef<'_>) -> bool {
-    for other in methods {
-        if other.id() == method.id() {
-            return true;
-        }
-    }
-    false
 }
-
-#[derive(Clone, Copy)]
-struct Kept {
-    ends: bool,
-    never_panics: bool,
-    allowance: Allowance,
 }
-
-/// Gives each function that calls such a default the marks that all the methods it rests on have.
-pub(crate) fn mark_inherited(all: &[Located<'_>], summaries: &mut Summaries) {
-    let mut inherited = Vec::new();
-    for located in all {
-        if let KindRef::Function(function) = &located.item.kind()
-            && !unassumed_by_inherited(summaries, *function).is_empty()
-        {
-            inherited.push(*function);
-        }
-    }
-
-    // One may rest on another, so this repeats until no mark is added.
-    loop {
-        let mut has_grown = false;
-        for function in &inherited {
-            let mut below = Vec::new();
-            let kept = kept_by(summaries, *function, &mut below);
-            if let Some(kept) = summaries.unless_failed(function.id(), kept) {
-                has_grown = add_marks(summaries, function.id(), kept, &below) || has_grown;
-            }
-        }
-        if !has_grown {
-            return;
-        }
-    }
 }
-
-fn add_marks(summaries: &mut Summaries, id: ItemId, kept: Kept, below: &[ItemId]) -> bool {
-    let Some(mut summary) = summaries.find(id).cloned() else {
-        return false;
-    };
-    let is_restricted = kept.allowance.restricts();
-    let is_new = kept.ends && !summary.is_marked_total
-        || kept.never_panics && !summary.never_panics
-        || is_restricted && !allowance_of(&summary).restricts();
-    if is_restricted {
-        let text = inherited_text(summaries, kept.allowance, below);
-        give_allowance(&mut summary, text.as_str());
-    }
-
-    summary.is_marked_total = summary.is_marked_total || kept.ends;
-    summary.may_be_total = summary.may_be_total || kept.ends;
-    summary.never_panics = summary.never_panics || kept.never_panics;
-    summaries.insert(id, summary);
-    is_new
 }
-
-/// `below` gains the default, and each method that it rests on.
-fn kept_by(
-    summaries: &Summaries,
-    function: FunctionRef<'_>,
-    below: &mut Vec<ItemId>,
-) -> Result<Kept, Error> {
-    let nothing = Kept {
-        ends: false,
-        never_panics: false,
-        allowance: Allowance::Unrestricted,
-    };
-    let OwnerRef::Impl(owner) = &function.owner() else {
-        return Ok(nothing);
-    };
-    let Some(it) = owner.with_trait() else {
-        return Ok(nothing);
-    };
-
-    let mut terms = Terms::new(owner.item())?;
-    let own = terms.scope.own();
-    let mut pending = vec![terms.scope.witness_of(it, own)];
-    let mut left_out = unassumed_by_inherited(summaries, function);
-
-    let default = function
-        .item()
-        .items()
-        .get()
-        .inherited_default(function.id());
-    let mut kept = Kept {
-        ends: matches!(default, Some(id) if summaries.required(id)?.is_marked_total),
-        never_panics: matches!(default, Some(id) if summaries.required(id)?.never_panics),
-        allowance: match default {
-            Some(id) => allowance_of(summaries.required(id)?),
-            None => Allowance::Unrestricted,
-        },
-    };
-    if let Some(id) = default {
-        below.push(id);
-    }
-    let mut left = owner.item().items().get().limits().max_implied_bounds;
-    let mut seen: Vec<Value<'_>> = Vec::new();
-    while let Some(witness) = pending.pop() {
-        if matches!(witness.shape(), Shape::Assumed(_))
-            || terms.is_marker(&witness)?
-            || seen.iter().any(|it| it.is_same_shape(&witness))
-        {
-            continue;
-        }
-        left = left.checked_sub(1).ok_or(Limit::ImpliedBounds)?;
-        let Some(implementation) = witness.as_impl() else {
-            return Ok(nothing);
-        };
-        if is_empty_drop(implementation.item().lang()) {
-            continue;
-        }
-
-        let (of, _) = terms.scope.bound_of(&witness)?;
-        let mut methods = plain_methods(of);
-        methods.append(&mut crate::counted_methods(summaries, of));
-        for method in methods {
-            if !is_among(&left_out, method) {
-                let id = implementation.id().child(method.item().name());
-                kept = both(kept, summaries.required(id)?);
-                below.push(id);
-            }
-        }
-        add_witnesses(&mut terms, &witness, of, &mut pending)?;
-        // If the first comes up again, all of its methods count.
-        if left_out.is_empty() {
-            seen.push(witness);
-        }
-        left_out = Vec::new();
-    }
-    Ok(kept)
 }
-
-/// These two impls have a spec in place of a mark.
-fn is_empty_drop(lang: Option<LangItem>) -> bool {
-    matches!(lang, Some(LangItem::DropForCopy | LangItem::DropForMut))
 }
-
-fn both(kept: Kept, method: &Summary) -> Kept {
-    let by_marks = !method.has_guarantees;
-    Kept {
-        ends: kept.ends
-            && (method.keeps_defaults
-                || by_marks && method.is_marked_total
-                || method.says_only_when_it_panics()),
-        never_panics: kept.never_panics
-            && (method.keeps_defaults
-                || by_marks && method.never_panics
-                || method.says_only_when_it_ends()),
-        allowance: if does_nothing(method) {
-            kept.allowance
-        } else {
-            kept.allowance.or(allowance_of(method))
-        },
-    }
 }
-
-/// Those of an impl's own bounds, and of its trait's.
-fn add_witnesses<'a>(
-    terms: &mut Terms<'a>,
-    witness: &Value<'a>,
-    of: TraitRef<'a>,
-    pending: &mut Vec<Value<'a>>,
-) -> Result<(), Error> {
-    for argument in &witness.arguments().values {
-        if terms.scope.stated_trait(argument)?.is_some() {
-            pending.push(argument.clone());
-        }
-    }
-
-    let mut index = 0u32;
-    for part in &of.parts() {
-        if let PartRef::Witness(_) = part {
-            pending.push(terms.scope.part(witness, index)?);
-        }
-        index = index.saturating_add(1);
-    }
-    Ok(())
 }

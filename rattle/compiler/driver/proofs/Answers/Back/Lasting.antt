@@ -1,121 +1,121 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Lasting {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.base.contracts {𝓁} use name-Name-read-Hidden, source-SourceFile-read-Hidden
-from Rattle.codegen.contracts {𝓁} use unit-Unit-read-Hidden
-use Rattle.driver.crate.needs {𝓁} as goal
-from Rattle.driver.specs.Inputs use HasBatch
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.contracts {𝓁} use packed-PackedFunction-read-Hidden
-from Rattle.std.contracts {𝓁} use
+
+
+
+
+
+
+
+
+
+
+
+
+                  (rw batch-item (batches batch-loop.index _ batch-test)),
+                (rw batch-item (batches batch-loop.index _ batch-test))
+                All-push (HasBatch inputs) _ _ (has inputs batches)
+              All-push (HasBatch inputs) _ _ (batch-loop.holds inputs batches)
+              made.push-else-get-2.ensures.value)
+              rw (length-append, length-append) (omega only count))
+            (rw known.deref.ensures.value known.all_batches-batches.ensures.value))))
+            (λ inputs batches.
+            λ inputs batches.
+          known.among-touched.ensures.value _
+          rw (made.wanted-is, made.runs-is, made.push-else-get.ensures.value,
+          rw (taken.found-is, taken.push.ensures.value)
+          ∷ known.borrow-next.new =
+          ∷ known.borrow-next.new =
+        (rw known.deref.ensures.value known.all_batches.ensures.value))
+        known.mir-now.ensures.inputs)
+        rw known.deref-6.ensures.value (
+      (known.among-ids.ensures.value _ (
+      (known.of-gaps.ensures.has _ (rw known.deref-3.ensures.value known.all_batches.ensures.value))
+      (known.of-gaps.ensures.has _ (rw known.deref.ensures.value known.all_batches.ensures.value))
+      (rw known.deref.ensures.value known.all_batches-batches.ensures.value))
+      known.among-ids.ensures.value _
+      loops.counted_item batch-loop batch-same batch-steps known.in-Some.field-0.now in
+      loops.counted_item batch-loop batch-same batch-steps known.in-Some.field-0.now in
+      rw known.in-Some.is at known.next.ensures.value.lower in
+      rw known.in-Some.is at known.next.ensures.value.lower in
+      | inl kept ↦ rw (kept.wanted-is, kept.runs-is) (has, count)
+      | inl taken ↦
+      | inr left ↦ rw left.found-is batch-loop.holds
+      | inr made ↦
+    ])
+    ])
     collections-hash_map-map-HashMap-kept_invariants-Hidden,
     collections-hash_map-map-HashMap-read-Hidden, string-String-read-Hidden
-from Rattle.types.contracts {𝓁} use table-Table-read-Hidden
-from RattleLemmas.Proofs.Quantifiers use All-push
-from RattleLemmas.Proofs.Rules use common_steps
-from native.List use length-append
-from std.List use ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ◌≡◌
-
-pub back-lasting-add_read-layouts-preserved : goal.back-lasting-add_read-layouts-preserved-goal
-back-lasting-add_read-layouts-preserved known = grind (usual, common_steps)
-
-pub back-lasting-add_read-headers-preserved : goal.back-lasting-add_read-headers-preserved-goal
-back-lasting-add_read-headers-preserved known = grind (usual, common_steps)
-
-pub back-lasting-among-loop-batch-preserved : goal.back-lasting-among-loop-batch-preserved-goal
-back-lasting-among-loop-batch-preserved known =
-    let batch-same : known.into_iter.result ≡ known.args.batches.now = grind_qf in
-    let batch-loop = known.loop-batch.invariant in
-    let batch-steps : known.loop-batch.batch-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let batch-test = loops.counted_inside batch-loop batch-same batch-steps in
-    let batch-item =
-      loops.counted_item batch-loop batch-same batch-steps known.in-Some.field-0.now in
-    loops.counted_step batch-loop batch-steps (elim known.if-contains.branch [
-      | inl taken ↦
-          rw (taken.found-is, taken.push.ensures.value)
-            λ inputs batches.
-              All-push (HasBatch inputs) _ _ (batch-loop.holds inputs batches)
-                (rw batch-item (batches batch-loop.index _ batch-test))
-      | inr left ↦ rw left.found-is batch-loop.holds
-    ])
-
-pub back-lasting-check_edited-mir-now-requires :
     goal.back-lasting-check_edited-mir-now-requires-goal
-back-lasting-check_edited-mir-now-requires known = rw known.deref-3.ensures.value (
-    known.among-touched.ensures.value _
-      (rw known.deref.ensures.value known.all_batches-batches.ensures.value))
-
-pub back-lasting-check_edited-returns : goal.back-lasting-check_edited-returns-goal
-back-lasting-check_edited-returns known =
-    rw (known.build_items.ensures.value, known.report_all.ensures.value,
-        known.mir-now.ensures.inputs)
-      (known.among-ids.ensures.value _ (
-        rw known.deref-6.ensures.value (
-          known.among-touched.ensures.value _
-            (rw known.deref.ensures.value known.all_batches-batches.ensures.value))))
-
-pub back-lasting-has_same_exports-mir-checked-requires :
     goal.back-lasting-has_same_exports-mir-checked-requires-goal
-back-lasting-has_same_exports-mir-checked-requires known =
+    goal.back-lasting-impl-Linked-first_read-callees-preserved-goal
+    goal.back-lasting-impl-Linked-first_read-layouts-preserved-goal
+    goal.back-lasting-impl-MadeFrom-new_layouts-new-preserved-goal
+    goal.back-lasting-take_edited-mir-made-requires-goal
+    known.among-touched.ensures.value _
+    let (has, count) = batch-loop.holds in
+    let batch-item =
+    let batch-item =
+    let batch-loop = known.loop-batch.invariant in
+    let batch-loop = known.loop-batch.invariant in
+    let batch-same : known.into_iter.result ≡ known.args.batches.now = grind_qf in
+    let batch-same : known.into_iter.result ≡ known.args.batches.now = grind_qf in
+    let batch-steps : known.loop-batch.batch-iterator ≡ known.in-Some.field-0.now
+    let batch-steps : known.loop-batch.batch-iterator ≡ known.in-Some.field-0.now
+    let batch-test = loops.counted_inside batch-loop batch-same batch-steps in
+    let batch-test = loops.counted_inside batch-loop batch-same batch-steps in
+    loops.counted_step batch-loop batch-steps (elim known.after-match-get.branch [
+    loops.counted_step batch-loop batch-steps (elim known.if-contains.branch [
+    rw (known.build_items.ensures.value, known.report_all.ensures.value,
+    rw known.deref-2.ensures.value
     rw known.deref-2.ensures.value (
-      known.among-ids.ensures.value _
-        (rw known.deref.ensures.value known.all_batches.ensures.value))
-
-pub back-lasting-impl-Gaps-T-of-loop-batch-preserved :
+    rw known.deref-4.ensures.value
+    → goal.back-lasting-impl-Gaps-T-of-loop-batch-preserved-goal
     ⦃hidden-0 : string-String-read-Hidden⦄ ⦃hidden-1 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-2 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-3 : name-Name-read-Hidden⦄ ⦃hidden-4 : source-SourceFile-read-Hidden⦄
     ⦃hidden-5 : table-Table-read-Hidden⦄ ⦃hidden-6 : packed-PackedFunction-read-Hidden⦄
     ⦃hidden-7 : unit-Unit-read-Hidden⦄
-    → goal.back-lasting-impl-Gaps-T-of-loop-batch-preserved-goal
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+back-lasting-add_read-headers-preserved known = grind (usual, common_steps)
+back-lasting-add_read-layouts-preserved known = grind (usual, common_steps)
+back-lasting-among-loop-batch-preserved known =
+back-lasting-check_edited-mir-now-requires known = rw known.deref-3.ensures.value (
+back-lasting-check_edited-returns known =
+back-lasting-has_same_exports-mir-checked-requires known =
 back-lasting-impl-Gaps-T-of-loop-batch-preserved generics known =
-    let batch-same : known.into_iter.result ≡ known.args.batches.now = grind_qf in
-    let batch-loop = known.loop-batch.invariant in
-    let batch-steps : known.loop-batch.batch-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let batch-test = loops.counted_inside batch-loop batch-same batch-steps in
-    let batch-item =
-      loops.counted_item batch-loop batch-same batch-steps known.in-Some.field-0.now in
-    let (has, count) = batch-loop.holds in
-    loops.counted_step batch-loop batch-steps (elim known.after-match-get.branch [
-      | inl kept ↦ rw (kept.wanted-is, kept.runs-is) (has, count)
-      | inr made ↦
-          rw (made.wanted-is, made.runs-is, made.push-else-get.ensures.value,
-              made.push-else-get-2.ensures.value)
-            (λ inputs batches.
-                All-push (HasBatch inputs) _ _ (has inputs batches)
-                  (rw batch-item (batches batch-loop.index _ batch-test)),
-              rw (length-append, length-append) (omega only count))
-    ])
-
-pub back-lasting-impl-Linked-first_read-callees-preserved :
-    goal.back-lasting-impl-Linked-first_read-callees-preserved-goal
 back-lasting-impl-Linked-first_read-callees-preserved known = grind (usual, common_steps)
-
-pub back-lasting-impl-Linked-first_read-layouts-preserved :
-    goal.back-lasting-impl-Linked-first_read-layouts-preserved-goal
 back-lasting-impl-Linked-first_read-layouts-preserved known = grind (usual, common_steps)
-
-pub back-lasting-impl-MadeFrom-new_layouts-new-preserved :
-    goal.back-lasting-impl-MadeFrom-new_layouts-new-preserved-goal
 back-lasting-impl-MadeFrom-new_layouts-new-preserved known = grind (usual, common_steps)
-
-pub back-lasting-take_edited-mir-made-requires :
-    goal.back-lasting-take_edited-mir-made-requires-goal
 back-lasting-take_edited-mir-made-requires known =
-    rw known.deref-2.ensures.value
-      (known.of-gaps.ensures.has _ (rw known.deref.ensures.value known.all_batches.ensures.value))
-
-pub back-lasting-update_edited-code-requires : goal.back-lasting-update_edited-code-requires-goal
 back-lasting-update_edited-code-requires known =
-    rw known.deref-4.ensures.value
-      (known.of-gaps.ensures.has _ (rw known.deref-3.ensures.value known.all_batches.ensures.value))
+from native.List use length-append
+from Prim.Native.Nat use ◌-◌
+from Rattle.base.contracts {𝓁} use name-Name-read-Hidden, source-SourceFile-read-Hidden
+from Rattle.codegen.contracts {𝓁} use unit-Unit-read-Hidden
+from Rattle.driver.specs.Inputs use HasBatch
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.mir.contracts {𝓁} use packed-PackedFunction-read-Hidden
+from Rattle.std.contracts {𝓁} use
+from Rattle.types.contracts {𝓁} use table-Table-read-Hidden
+from RattleGenerated.Prelude use ThisTarget
+from RattleLemmas.Proofs.Quantifiers use All-push
+from RattleLemmas.Proofs.Rules use common_steps
+from std.List use ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
+mod Lasting {𝓁} ⦃this_target : ThisTarget⦄ where
+pub back-lasting-add_read-headers-preserved : goal.back-lasting-add_read-headers-preserved-goal
+pub back-lasting-add_read-layouts-preserved : goal.back-lasting-add_read-layouts-preserved-goal
+pub back-lasting-among-loop-batch-preserved : goal.back-lasting-among-loop-batch-preserved-goal
+pub back-lasting-check_edited-mir-now-requires :
+pub back-lasting-check_edited-returns : goal.back-lasting-check_edited-returns-goal
+pub back-lasting-has_same_exports-mir-checked-requires :
+pub back-lasting-impl-Gaps-T-of-loop-batch-preserved :
+pub back-lasting-impl-Linked-first_read-callees-preserved :
+pub back-lasting-impl-Linked-first_read-layouts-preserved :
+pub back-lasting-impl-MadeFrom-new_layouts-new-preserved :
+pub back-lasting-take_edited-mir-made-requires :
+pub back-lasting-update_edited-code-requires : goal.back-lasting-update_edited-code-requires-goal
+use Rattle.driver.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops

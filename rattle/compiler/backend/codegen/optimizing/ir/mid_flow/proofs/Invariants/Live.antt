@@ -1,155 +1,155 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Live {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Uses
-pub mod Summary
-pub mod Entries
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.Edges use edge_count
-from Rattle.mid.specs.TheConstants use REGS
-use Rattle.mid_flow.crate.given {𝓁} as goal
-from Rattle.mid_flow.specs.Crossing use Crossing, NumbersStay, RegsBelow
-from Rattle.mid_flow.specs.Sets use LiveSized
-from native.List use get_or
-from std.Bool use false
-from std.Path use ◌≡◌
 
-abbrev pub live-impl-Live-clear_returns : goal.live-impl-Live-clear_returns-given {0}
-live-impl-Live-clear_returns = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
-}
 
-abbrev pub live-impl-Live-fill_exits : goal.live-impl-Live-fill_exits-given {0}
-live-impl-Live-fill_exits = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
-}
 
-abbrev pub live-impl-Live-find_crossing : goal.live-impl-Live-find_crossing-given {0}
-live-impl-Live-find_crossing = record {
-  loop-r = λ now.
-      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
-        λ r-at.
-          (r-at ≤ now.f.now.nregs)
-          × LiveSized now.self.old
-          × ((q : ℕ) → q < r-at → get_or now.self.old.crosses q false ≡ false);
-  loop-i = λ now.
-      (now.i ≤ now.g.now.norder)
-      × LiveSized now.self.old
-      × Crossing now.self.old now.f.now.nregs
-      × (now.self.old.lists.nblocks ≤ now.i);
-  loop-i-measure = λ now. now.g.norder - now.i;
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ now.block.now.insts.len)
-          × LiveSized now.self.old
-          × Crossing now.self.old now.f.now.nregs
-          × (now.self.old.lists.nblocks ≤ now.i);
-}
 
-abbrev pub live-impl-Live-gather : goal.live-impl-Live-gather-given {0}
-live-impl-Live-gather = record {
-  loop-w = λ now.
-      loops.Ranged now.w-initial (λ at. now.w-initial ≤ now.w-end → at ≤ now.w-end) now.w
-        λ w-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
-  loop-w-2 = λ now.
-      loops.Ranged now.w-initial (λ at. now.w-initial ≤ now.w-end → at ≤ now.w-end) now.w
-        λ w-2-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
-}
 
-abbrev pub live-impl-Live-is_due : goal.live-impl-Live-is_due-given {0}
-live-impl-Live-is_due = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ edge_count now.term.now)
-          × LiveSized now.self.old
-          × NumbersStay now.self-initial.old now.self.old;
-}
 
-abbrev pub live-impl-Live-is_live_in : goal.live-impl-Live-is_live_in-given {0}
-live-impl-Live-is_live_in = record {
-  loop-link = λ now. now.link < now.self.now.entries.nrows;
-  loop-link-measure = λ now. now.link;
-}
 
-abbrev pub live-impl-Live-mark_all_live : goal.live-impl-Live-mark_all_live-given {0}
-live-impl-Live-mark_all_live = record {
-  loop-n = λ now.
-      loops.Ranged now.n-initial (λ at. now.n-initial ≤ now.n-end → at ≤ now.n-end) now.n
-        λ n-at.
-          (n-at ≤ now.self.old.count)
-          × LiveSized now.self.old
-          × NumbersStay now.self-initial.old now.self.old
-          × (now.self.old.count ≤ REGS);
-}
 
-abbrev pub live-impl-Live-next_live_in : goal.live-impl-Live-next_live_in-given {0}
-live-impl-Live-next_live_in = record {
-  loop-link = λ now. now.link < now.self.now.entries.nrows;
-  loop-link-measure = λ now. now.link;
-}
 
-abbrev pub live-impl-Live-number_exposed : goal.live-impl-Live-number_exposed-given {0}
-live-impl-Live-number_exposed = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ now.self-initial.old.regs.len)
-          × (now.self.old.regs ≡ now.self-initial.old.regs)
-          × LiveSized now.self.old
-          × ((n : ℕ)
+
+
+
+
               → Crossing now.self-initial.old n
-              → RegsBelow now.self-initial.old.regs n
               → Crossing now.self.old n)
-          × (now.self.old.lists.nblocks ≡ now.self-initial.old.lists.nblocks);
-}
-
-abbrev pub live-impl-Live-pass_all : goal.live-impl-Live-pass_all-given {0}
-live-impl-Live-pass_all = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
+              → RegsBelow now.self-initial.old.regs n
           (k-at ≤ edge_count now.term.now)
+          (k-at ≤ edge_count now.term.now)
+          (k-at ≤ now.block.now.insts.len)
+          (k-at ≤ now.self-initial.old.regs.len)
+          (n-at ≤ now.self.old.count)
+          (r-at ≤ now.f.now.nregs)
+          × ((n : ℕ)
+          × ((q : ℕ) → q < r-at → get_or now.self.old.crosses q false ≡ false);
+          × (now.self.old.count ≤ REGS);
+          × (now.self.old.lists.nblocks ≡ now.self-initial.old.lists.nblocks);
+          × (now.self.old.lists.nblocks ≤ now.i);
+          × (now.self.old.regs ≡ now.self-initial.old.regs)
+          × (now.stride ≡ now.self.old.stride);
+          × Crossing now.self.old now.f.now.nregs
+          × LiveSized now.self.old
+          × LiveSized now.self.old
+          × LiveSized now.self.old
+          × LiveSized now.self.old
+          × LiveSized now.self.old
           × LiveSized now.self.old
           × NumbersStay now.self-initial.old now.self.old
-          × (now.stride ≡ now.self.old.stride);
-}
-
-abbrev pub live-impl-Live-propagate : goal.live-impl-Live-propagate-given {0}
-live-impl-Live-propagate = record {
-  loop-i = λ now.
+          × NumbersStay now.self-initial.old now.self.old
+          × NumbersStay now.self-initial.old now.self.old;
+        λ i-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
+        λ i-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
+        λ k-at.
+        λ k-at.
+        λ k-at.
+        λ k-at.
+        λ k-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
+        λ k-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
+        λ n-at.
+        λ r-at.
+        λ w-2-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
+        λ w-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
+        λ w-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
       (now.i ≤ now.g.now.norder)
-      × LiveSized now.self.old
-      × NumbersStay now.self-initial.old now.self.old;
-  loop-i-measure = λ now. now.i;
-}
-
-abbrev pub live-impl-Live-settle : goal.live-impl-Live-settle-given {0}
-live-impl-Live-settle = record {
-  loop-passes = λ now.
+      (now.i ≤ now.g.now.norder)
       (now.passes ≤ now.g.now.norder + 3)
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+      loops.Ranged now.n-initial (λ at. now.n-initial ≤ now.n-end → at ≤ now.n-end) now.n
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+      loops.Ranged now.w-initial (λ at. now.w-initial ≤ now.w-end → at ≤ now.w-end) now.w
+      loops.Ranged now.w-initial (λ at. now.w-initial ≤ now.w-end → at ≤ now.w-end) now.w
+      loops.Ranged now.w-initial (λ at. now.w-initial ≤ now.w-end → at ≤ now.w-end) now.w
+      × (now.self.old.lists.nblocks ≤ now.i);
+      × Crossing now.self.old now.f.now.nregs
+      × LiveSized now.self.old
+      × LiveSized now.self.old
       × LiveSized now.self.old
       × NumbersStay now.args.self.old now.self.old;
-  loop-passes-measure = λ now. (now.g.norder + 3) - now.passes;
-}
-
-abbrev pub live-impl-Live-take_passed : goal.live-impl-Live-take_passed-given {0}
-live-impl-Live-take_passed = record {
+      × NumbersStay now.self-initial.old now.self.old;
+  loop-i = λ now.
+  loop-i = λ now.
+  loop-i = λ now.
+  loop-i = λ now.
+  loop-i-measure = λ now. now.g.norder - now.i;
+  loop-i-measure = λ now. now.i;
   loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
+  loop-k = λ now.
+  loop-k = λ now.
+  loop-k = λ now.
+  loop-k = λ now.
+  loop-k = λ now.
+  loop-link = λ now. now.link < now.self.now.entries.nrows;
+  loop-link = λ now. now.link < now.self.now.entries.nrows;
+  loop-link-measure = λ now. now.link;
+  loop-link-measure = λ now. now.link;
+  loop-n = λ now.
+  loop-passes = λ now.
+  loop-passes-measure = λ now. (now.g.norder + 3) - now.passes;
+  loop-r = λ now.
   loop-w = λ now.
-      loops.Ranged now.w-initial (λ at. now.w-initial ≤ now.w-end → at ≤ now.w-end) now.w
-        λ w-at. LiveSized now.self.old × NumbersStay now.args.self.old now.self.old;
+  loop-w = λ now.
+  loop-w-2 = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub live-impl-Live-clear_returns : goal.live-impl-Live-clear_returns-given {0}
+abbrev pub live-impl-Live-fill_exits : goal.live-impl-Live-fill_exits-given {0}
+abbrev pub live-impl-Live-find_crossing : goal.live-impl-Live-find_crossing-given {0}
+abbrev pub live-impl-Live-gather : goal.live-impl-Live-gather-given {0}
+abbrev pub live-impl-Live-is_due : goal.live-impl-Live-is_due-given {0}
+abbrev pub live-impl-Live-is_live_in : goal.live-impl-Live-is_live_in-given {0}
+abbrev pub live-impl-Live-mark_all_live : goal.live-impl-Live-mark_all_live-given {0}
+abbrev pub live-impl-Live-next_live_in : goal.live-impl-Live-next_live_in-given {0}
+abbrev pub live-impl-Live-number_exposed : goal.live-impl-Live-number_exposed-given {0}
+abbrev pub live-impl-Live-pass_all : goal.live-impl-Live-pass_all-given {0}
+abbrev pub live-impl-Live-propagate : goal.live-impl-Live-propagate-given {0}
+abbrev pub live-impl-Live-settle : goal.live-impl-Live-settle-given {0}
+abbrev pub live-impl-Live-take_passed : goal.live-impl-Live-take_passed-given {0}
+from native.List use get_or
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.mid.specs.Edges use edge_count
+from Rattle.mid.specs.TheConstants use REGS
+from Rattle.mid_flow.specs.Crossing use Crossing, NumbersStay, RegsBelow
+from Rattle.mid_flow.specs.Sets use LiveSized
+from RattleGenerated.Prelude use ThisTarget
+from std.Bool use false
+from std.Path use ◌≡◌
+live-impl-Live-clear_returns = record {
+live-impl-Live-fill_exits = record {
+live-impl-Live-find_crossing = record {
+live-impl-Live-gather = record {
+live-impl-Live-is_due = record {
+live-impl-Live-is_live_in = record {
+live-impl-Live-mark_all_live = record {
+live-impl-Live-next_live_in = record {
+live-impl-Live-number_exposed = record {
+live-impl-Live-pass_all = record {
+live-impl-Live-propagate = record {
+live-impl-Live-settle = record {
+live-impl-Live-take_passed = record {
+mod Live {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Entries
+pub mod Summary
+pub mod Uses
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.mid_flow.crate.given {𝓁} as goal
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

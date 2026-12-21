@@ -1,8 +1,23 @@
+
+
+
+
+
+        (word_is result (of_bool (test f condition x y)))
+    (f : Float) (x y : ℕ)
+    (op.kind ≡ Kind.ToFloat) × (op.width ≡ width) × IsBits b op.a bits
+    let op = op_at (program_of b) value in
+    → (x < 256 ^ width) × (y < 256 ^ width)
+    → Reaches old new [ float_is width left x, float_is width right y ]
+    → width ≡ bytes_of f
+-- Comparisons of floats.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Comparisons of floats.
-
+-- The float is made from a constant.
+abbrev pub Answers : (old new : Builder) (result : ℕ) → FloatCond → (width left right : ℕ) → Type 0
+abbrev pub IsLiteral : Builder → (value width bits : ℕ) → Type 0
+abbrev pub order : (or_equal : Bool) → FloatCond
+Answers old new result condition width left right =
 from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
 from Rattle.flat.specs.Adding use IsBits
 from Rattle.flat.specs.Internal.Scalars use Reaches, bytes_of, float_is, word_is
@@ -17,20 +32,5 @@ from RattleLemmas.Widths use of_bool
 from std.Bool use Bool, cond
 from std.List use [], ◌∷◌
 from std.Path use ◌≡◌
-
-abbrev pub order : (or_equal : Bool) → FloatCond
-order or_equal = cond or_equal FloatCond.Le FloatCond.Lt
-
--- The float is made from a constant.
-abbrev pub IsLiteral : Builder → (value width bits : ℕ) → Type 0
 IsLiteral b value width bits =
-    let op = op_at (program_of b) value in
-    (op.kind ≡ Kind.ToFloat) × (op.width ≡ width) × IsBits b op.a bits
-
-abbrev pub Answers : (old new : Builder) (result : ℕ) → FloatCond → (width left right : ℕ) → Type 0
-Answers old new result condition width left right =
-    (f : Float) (x y : ℕ)
-    → width ≡ bytes_of f
-    → (x < 256 ^ width) × (y < 256 ^ width)
-    → Reaches old new [ float_is width left x, float_is width right y ]
-        (word_is result (of_bool (test f condition x y)))
+order or_equal = cond or_equal FloatCond.Le FloatCond.Lt

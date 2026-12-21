@@ -1,13 +1,13 @@
-error: an impl is `unsafe` exactly when its trait is, it has `#[may_dangle]`, or it is a foreign type's `Drop`
- --> unsafe_impls.rt:8:15
-  |
-8 | impl Owns for Owner {}
-  |               ^^^^^
 
-error: an impl is `unsafe` exactly when its trait is, it has `#[may_dangle]`, or it is a foreign type's `Drop`
-  --> unsafe_impls.rt:12:23
+
    |
-12 | unsafe impl Model for Modeled {}
    |                       ^^^^^^^
-
+  --> unsafe_impls.rt:12:23
+  |
+  |               ^^^^^
+ --> unsafe_impls.rt:8:15
+12 | unsafe impl Model for Modeled {}
+8 | impl Owns for Owner {}
+error: an impl is `unsafe` exactly when its trait is, it has `#[may_dangle]`, or it is a foreign type's `Drop`
+error: an impl is `unsafe` exactly when its trait is, it has `#[may_dangle]`, or it is a foreign type's `Drop`
 found 2 errors

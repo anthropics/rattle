@@ -1,17 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_binary")
-load("//tests:defs.bzl", "verdict_test")
 
-rattle_binary(
-    name = "verified",
-    proves_on_build = False,
-    tags = ["manual"],
-    const_eval = True,
-    logic = "//compiler:logic",
-    proof_megabytes = 17000,
-    deps = [
+
         "//compiler/backend/bodies:mir_library",
         "//compiler/backend/build:backend",
         "//compiler/backend/codegen",
@@ -31,10 +20,21 @@ rattle_binary(
         "//compiler/resolve",
         "//library/std",
     ],
-)
-
-verdict_test(
+    const_eval = True,
+    deps = [
+    logic = "//compiler:logic",
+    name = "verified",
     name = "verified_verdict_test",
-    tags = ["manual"],
     program = ":verified",
+    proof_megabytes = 17000,
+    proves_on_build = False,
+    tags = ["manual"],
+    tags = ["manual"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_binary")
+load("//tests:defs.bzl", "verdict_test")
+rattle_binary(
+verdict_test(

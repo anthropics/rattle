@@ -1,19 +1,19 @@
-error: no bound in scope and no impl shows what this type needs
-  --> assumed.rt:20:15
-   |
-20 | struct Unsent(Pool<Task<(u8, Local)>>);
-   |               ^^^^
 
-error: no bound in scope and no impl shows what this type needs
-  --> assumed.rt:24:13
-   |
-24 | struct Held(Pool<Task<Holder<Local>>>);
-   |             ^^^^
 
-error: no bound in scope and no impl shows what this type needs
-  --> assumed.rt:26:34
+
    |
-26 | struct Projected(<Task<Local> as Job>::Out);
+   |
+   |
    |                                  ^^^
-
+   |               ^^^^
+   |             ^^^^
+  --> assumed.rt:20:15
+  --> assumed.rt:24:13
+  --> assumed.rt:26:34
+20 | struct Unsent(Pool<Task<(u8, Local)>>);
+24 | struct Held(Pool<Task<Holder<Local>>>);
+26 | struct Projected(<Task<Local> as Job>::Out);
+error: no bound in scope and no impl shows what this type needs
+error: no bound in scope and no impl shows what this type needs
+error: no bound in scope and no impl shows what this type needs
 found 3 errors

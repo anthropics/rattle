@@ -1,29 +1,29 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
+
+
+
+
+      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : AddMonoid α} ⦃dα : DecidableEq α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : Monoid α} ⦃dα : DecidableEq α⦄
+      → let instance imα = mα in DecidableEq (AddUnits α)
+      → let instance imα = mα in DecidableEq (α ˣ)
+  decidable_eq' {mα} = AddUnits.decidable_eq ⦃mα = mα⦄
+  decidable_eq' {mα} = Units.decidable_eq ⦃mα = mα⦄
+  instance abbrev pub decidable_eq' {ℓ} :
+  instance abbrev pub decidable_eq' {ℓ} :
+  pub from mathlib.Algebra.Group.Units.Defs.AddUnits use decidable_eq
+  pub from mathlib.Algebra.Group.Units.Defs.Units use decidable_eq
 -- `Decidable` for the `all_` sets; `Decidable.antt` says why.
+-- Copyright 2026 Anthropic PBC
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apache-2.0
 from mathlib.Algebra.Group.Monoid use AddMonoid, Monoid
 from mathlib.Algebra.Group.Units.Defs use AddUnits, ◌ˣ
 from mathlib.Core.Prelude use DecidableEq
 from mathlib.Prelude.Base use Coded
-pub mod AddUnits where
-  pub from mathlib.Algebra.Group.Units.Defs.AddUnits use decidable_eq
-pub mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use decidable_eq
-
-pub mod Units where
-  instance abbrev pub decidable_eq' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : Monoid α} ⦃dα : DecidableEq α⦄
-      → let instance imα = mα in DecidableEq (α ˣ)
-  decidable_eq' {mα} = Units.decidable_eq ⦃mα = mα⦄
-
-pub from Units use decidable_eq' as Units-decidable_eq'
-
-pub mod AddUnits where
-  instance abbrev pub decidable_eq' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : AddMonoid α} ⦃dα : DecidableEq α⦄
-      → let instance imα = mα in DecidableEq (AddUnits α)
-  decidable_eq' {mα} = AddUnits.decidable_eq ⦃mα = mα⦄
-
 pub from AddUnits use decidable_eq' as AddUnits-decidable_eq'
+pub from Units use decidable_eq' as Units-decidable_eq'
+pub mod AddUnits where
+pub mod AddUnits where
+pub mod Units where
+pub mod Units where

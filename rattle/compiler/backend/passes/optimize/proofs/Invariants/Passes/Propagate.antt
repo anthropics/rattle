@@ -1,51 +1,51 @@
+
+
+
+
+            ≡ forget_all now.args.locals (facts_of now.args.facts.old.events));
+        (later : List Event) × (now.facts.old.events ≡ later ++ now.args.facts.old.events)
+        × (forget_all now.locals (facts_of now.facts.old.events)
+      taken_from now.arm (arms_left now.branch) now.bits
+      ≡ taken_by (arms_left now.args.branch) now.bits;
+    count : now.facts.old.count ≡ now.args.facts.old.count;
+    learns :
+    left : Lists (below now.args.facts.old.count) now.locals;
+    typed : IfFactsIn now.args.facts.old λ count. FactsIn count now.facts.old;
+  arms = λ now.
+  keys = λ now. find (eqb now.bits) now.keys ≡ find (eqb now.bits) now.args.keys;
+  locals = λ now. record {
+  };
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Propagate {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Lanes
-pub mod Lending
-pub mod Unnamed
-pub mod Turns
-pub mod Rvalues
-pub mod Rebuilding
-pub mod Places
-pub mod Facts
-pub mod Elements
-pub mod Bodies
+abbrev pub passes-propagate-forget : goal.passes-propagate-forget-given {0}
+abbrev pub passes-propagate-has_key : goal.passes-propagate-has_key-given {0}
+abbrev pub passes-propagate-taken : goal.passes-propagate-taken-given {0}
+from native.Bool use eqb
 from Prim.Native.Nat use ◌-◌
-use Rattle.mir_optimizer.crate.given {𝓁} as goal
 from Rattle.mir_optimizer.specs.Propagating.Facts use facts_of, forget_all
 from Rattle.mir_optimizer.specs.Propagating.Propagation use arms_left, taken_by, taken_from
 from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use FactsIn, IfFactsIn
 from Rattle.mir_optimizer.specs.Traversal.Scoping use Lists, below
 from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateFactsEvent use Event
+from RattleGenerated.Prelude use ThisTarget
 from RattleLanguage.Options use find
-from native.Bool use eqb
 from std.List use List, ◌++◌
 from std.Path use ◌≡◌
-
-abbrev pub passes-propagate-forget : goal.passes-propagate-forget-given {0}
+mod Propagate {𝓁} ⦃this_target : ThisTarget⦄ where
 passes-propagate-forget = record {
-  locals = λ now. record {
-    learns :
-        (later : List Event) × (now.facts.old.events ≡ later ++ now.args.facts.old.events)
-        × (forget_all now.locals (facts_of now.facts.old.events)
-            ≡ forget_all now.args.locals (facts_of now.args.facts.old.events));
-    count : now.facts.old.count ≡ now.args.facts.old.count;
-    left : Lists (below now.args.facts.old.count) now.locals;
-    typed : IfFactsIn now.args.facts.old λ count. FactsIn count now.facts.old;
-  };
-}
-
-abbrev pub passes-propagate-has_key : goal.passes-propagate-has_key-given {0}
 passes-propagate-has_key = record {
-  keys = λ now. find (eqb now.bits) now.keys ≡ find (eqb now.bits) now.args.keys;
-}
-
-abbrev pub passes-propagate-taken : goal.passes-propagate-taken-given {0}
 passes-propagate-taken = record {
-  arms = λ now.
-      taken_from now.arm (arms_left now.branch) now.bits
-      ≡ taken_by (arms_left now.args.branch) now.bits;
+pub mod Bodies
+pub mod Elements
+pub mod Facts
+pub mod Lanes
+pub mod Lending
+pub mod Places
+pub mod Rebuilding
+pub mod Rvalues
+pub mod Turns
+pub mod Unnamed
+use Rattle.mir_optimizer.crate.given {𝓁} as goal
+}
+}
 }

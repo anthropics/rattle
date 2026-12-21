@@ -1,8 +1,19 @@
+
+
+
+
+
+
+    (is_pattern format word ≡ true) × (bits ≡ only_if (not (nan_bits format word)) word)
+    (word < 2 ^ 64) × (word ≡ pointer.address) × Public pointer.provenance
+-- A scalar as the word that a register has for it.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A scalar as the word that a register has for it.
-
+-- The word is the scalar, extended to 64 bits.
+abbrev pub IsWordSized : IntTy → Type 0
+abbrev pub Represents : (Public : Provenance → Type 0) (word : ℕ) → Value → Type 0
+abbrev pub scalar_of : Value → Option Scalar
+abbrev pub to_word : ℤ → ℕ
 from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
 from Rattle.assembler.specs.Machine use bit
 from Rattle.x64_refinement.specs.Internal.Frame use Scalar, a_bool, a_float, an_int
@@ -15,32 +26,21 @@ from RattleLanguage.Value use Provenance, Value, bool, fits, float, int, maybe_n
 from std.Bool use not, true
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
-
-abbrev pub IsWordSized : IntTy → Type 0
-IsWordSized u128 = ⊥
-IsWordSized i128 = ⊥
 IsWordSized _ = Unit
-
--- The word is the scalar, extended to 64 bits.
-abbrev pub Represents : (Public : Provenance → Type 0) (word : ℕ) → Value → Type 0
-Represents _ word (bool b) = word ≡ bit b
-Represents _ word (int ty n) = (fits ty n ≡ true) × (word ≡ modulo n (2 ^ 64)) × IsWordSized ty
-Represents _ word (float format bits) = (is_pattern format bits ≡ true) × (word ≡ bits)
-Represents _ word (maybe_nan format bits) =
-    (is_pattern format word ≡ true) × (bits ≡ only_if (not (nan_bits format word)) word)
-Represents Public word (ptr pointer) =
-    (word < 2 ^ 64) × (word ≡ pointer.address) × Public pointer.provenance
+IsWordSized i128 = ⊥
+IsWordSized u128 = ⊥
 Represents _ _ _ = ⊥
-
-abbrev pub scalar_of : Value → Option Scalar
+Represents _ word (bool b) = word ≡ bit b
+Represents _ word (float format bits) = (is_pattern format bits ≡ true) × (word ≡ bits)
+Represents _ word (int ty n) = (fits ty n ≡ true) × (word ≡ modulo n (2 ^ 64)) × IsWordSized ty
+Represents _ word (maybe_nan format bits) =
+Represents Public word (ptr pointer) =
 scalar_of (bool _) = some a_bool
-scalar_of (int u128 _) = none
+scalar_of (float format _) = some (a_float format)
 scalar_of (int i128 _) = none
 scalar_of (int ty _) = some (an_int ty)
-scalar_of (float format _) = some (a_float format)
+scalar_of (int u128 _) = none
 scalar_of (maybe_nan format _) = some (a_float format)
 scalar_of (ptr _) = some (an_int u64)
 scalar_of _ = none
-
-abbrev pub to_word : ℤ → ℕ
 to_word n = modulo n (2 ^ 64)

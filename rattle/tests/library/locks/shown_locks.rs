@@ -1,29 +1,29 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A lock passes a hole's options on to its value.
 
-use std::fmt::Debug;
-use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
 
-fn show(lock: &impl Debug) {
-    println!("{lock:?} {lock:02x?} {lock:#?}");
-}
 
-fn main() {
+
+
+
     let (mutex, rw_lock) = (Mutex::new(vec![10u8]), RwLock::new(255u8));
-    show(&mutex);
-    show(&rw_lock);
-
     let _guards = (mutex.lock().unwrap(), rw_lock.write().unwrap());
-    show(&mutex);
-    show(&rw_lock);
-
     let mutex: Arc<Mutex<dyn Debug>> = Arc::new(Mutex::new(11));
     let rw_lock: Arc<RwLock<dyn Debug>> = Arc::new(RwLock::new(12));
-    show(&mutex);
-    show(&rw_lock);
-
-    show(&OnceLock::<u8>::new());
+    println!("{lock:?} {lock:02x?} {lock:#?}");
     show(&LazyLock::new(|| 13));
+    show(&mutex);
+    show(&mutex);
+    show(&mutex);
+    show(&OnceLock::<u8>::new());
+    show(&rw_lock);
+    show(&rw_lock);
+    show(&rw_lock);
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A lock passes a hole's options on to its value.
+fn main() {
+fn show(lock: &impl Debug) {
+use std::fmt::Debug;
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
+}
 }

@@ -1,8 +1,8 @@
--- expect: reject [TypeMismatch] claim
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- `IsScalar 55296` computes to `⊥`, which `tt` does not inhabit.
-from Prim.Native.Char use Char, char
 
+-- `IsScalar 55296` computes to `⊥`, which `tt` does not inhabit.
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [TypeMismatch] claim
+-- SPDX-License-Identifier: Apache-2.0
 claim : Char
 claim = char 55296 tt
+from Prim.Native.Char use Char, char

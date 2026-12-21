@@ -1,38 +1,38 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod SupertraitArguments {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
-from Rattle.elaborate.crate.needs {𝓁} use
-    emit-values-supertrait_arguments-instantiate-requires-goal,
-    emit-values-supertrait_arguments-loop-position-preserved-goal
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
 
-pub emit-values-supertrait_arguments-instantiate-requires :
-    emit-values-supertrait_arguments-instantiate-requires-goal
-emit-values-supertrait_arguments-instantiate-requires known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let position-starts = position-loop.starts in
-    let position-stays = position-loop.stays in
-    let extended = bridge.appended known.extend_from_slice.ensures.value in
-    let resized = bridge.resized known.resize.ensures.value in
-    (grind, grind usual, grind (usual, elements), grind, grind (usual, common_steps))
 
-pub emit-values-supertrait_arguments-loop-position-preserved :
-    emit-values-supertrait_arguments-loop-position-preserved-goal
-emit-values-supertrait_arguments-loop-position-preserved known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let position-starts = position-loop.starts in
-    let position-stays = position-loop.stays in
-    loops.ranged_at (known.loop-position.position + 1) (first_of (grind_qf, grind usual)) (record {
+          grind (usual, elements));
+      holds = first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
       starts = omega;
       stays = grind_qf;
-      holds = first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements));
+    (grind, grind usual, grind (usual, elements), grind, grind (usual, common_steps))
+    emit-values-supertrait_arguments-instantiate-requires-goal
+    emit-values-supertrait_arguments-instantiate-requires-goal,
+    emit-values-supertrait_arguments-loop-position-preserved-goal
+    emit-values-supertrait_arguments-loop-position-preserved-goal
+    let extended = bridge.appended known.extend_from_slice.ensures.value in
+    let position-holds = position-loop.holds in
+    let position-holds = position-loop.holds in
+    let position-loop = known.loop-position.invariant in
+    let position-loop = known.loop-position.invariant in
+    let position-starts = position-loop.starts in
+    let position-starts = position-loop.starts in
+    let position-stays = position-loop.stays in
+    let position-stays = position-loop.stays in
+    let resized = bridge.resized known.resize.ensures.value in
+    loops.ranged_at (known.loop-position.position + 1) (first_of (grind_qf, grind usual)) (record {
     })
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+emit-values-supertrait_arguments-instantiate-requires known =
+emit-values-supertrait_arguments-loop-position-preserved known =
+from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.elaborate.crate.needs {𝓁} use
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from RattleGenerated.Prelude use ThisTarget
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+mod SupertraitArguments {𝓁} ⦃this_target : ThisTarget⦄ where
+pub emit-values-supertrait_arguments-instantiate-requires :
+pub emit-values-supertrait_arguments-loop-position-preserved :
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.goal_lemmas.specs.Loops as loops

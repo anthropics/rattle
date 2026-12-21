@@ -1,137 +1,137 @@
+
+
+
+
+
+
+
+
+
+
+
+
+                        self.unconditional.push(closure);
+                    if let Some(closure) = closure_of(&self.owners, function) {
+                    let mut found = self.outermost_in(body.table(), witness);
+                    self.leaving.append(&mut found);
+                    }
+                _ => continue,
+                _ => {}
+                let mut found = self.outermost_in(table, ty);
+                None => pending.extend_from_slice(table.children_at(ty)),
+                self.unconditional.append(&mut found);
+                Some(closure) => found.push(closure),
+                Some(is_seen) if !*is_seen && table.has(ty) => *is_seen = true,
+                Statement::Assign(_, Rvalue::ToTable(witness, _)) => {
+                Statement::Note(Note::Prove(_)) => {
+                uses.add_witnesses(marker, body.table());
+                }
+                }
+            && let Some(body) = closure.ty.get().body()
+            && let Some(most) = uses.allow(closure.ty.id())
+            _ => None,
+            Head::Impl(id) => closure_of(&self.owners, id),
+            Head::Named(id) if self.owners.iter().any(|it| it.1 == id) => Some(id),
+            if let Some(marker) = marker {
+            if table.head_at(ty) == Head::BuiltIn(unconditional) {
+            leaving: Vec::new(),
+            let method = listed(function.items(), body)?;
+            let ty = Ty::from_index(position);
+            match *body.statement(Point::from_index(index)) {
+            match seen.get_mut(ty.index() as usize) {
+            match self.closure_at(table.head_at(ty)) {
+            None
+            owners: closures_of_items(solved.item),
+            Some(Inferred::Post)
+            Some(Inferred::PreAndPost)
+            statements::note_inferred(*closure, method, most, summaries);
+            unconditional: Vec::new(),
+            uses.add_statements(*id, body);
+            }
+            }
+            }
+            }
+            }
+        for ((id, _), &body) in solved.item.bodies().iter().zip(solved.ranged.iter()) {
+        for index in 0..body.on_cancel().end().index() {
+        for position in 0..table.len() {
+        found
+        if !closure.ty.item().is_public()
+        if self.leaving.contains(&closure) || closure_of(&self.owners, pointee).is_some() {
+        let (mut found, mut pending) = (Vec::new(), vec![whole]);
+        let items = function.items().get();
+        let marker = items.lang(LangItem::Unconditional);
+        let mut seen = vec![false; table.len() as usize];
+        let mut uses = Uses {
+        let pointee = closure.child(body::CLOSURE_AS_FUNCTION);
+        match head {
+        return Ok(());
+        uses
+        while let Some(ty) = pending.pop() {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if self.unconditional.contains(&closure) {
+        } else {
+        };
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    /// Each impl and function of a closure, with that closure.
+    /// The closures that a type or a witness mentions, but not those that they capture.
+    /// The closures that become a pointer or a `dyn`.
+    /// Those that are passed as `Unconditional`. Also those with a `prove!`, which a false `pre` would prove.
+    closures: &[Closure<'_>],
+    fn add_statements(&mut self, function: ItemId, body: Ranged<'_>) {
+    fn add_witnesses(&mut self, unconditional: ItemId, table: &Table) {
+    fn allow(&self, closure: ItemId) -> Option<Inferred> {
+    fn closure_at(&self, head: Head) -> Option<ItemId> {
+    fn of(function: ItemRef<'_>, solved: &SolvedItem<'_>) -> Self {
+    fn outermost_in(&self, table: &Table, whole: Ty) -> Vec<ItemId> {
+    for closure in closures {
+    function: ItemRef<'_>,
+    if !matches!(function.kind(), KindRef::Function(_)) || function.get().constant().is_some() {
+    leaving: Vec<ItemId>,
+    let uses = Uses::of(function, solved);
+    Ok(())
+    owners: Vec<(ItemId, ItemId)>,
+    solved: &SolvedItem<'_>,
+    summaries: &mut Summaries,
+    unconditional: Vec<ItemId>,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[never_panics]
+) -> Result<(), Vec<Error>> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Decides how much of a closure's contract may be read off its body, by how the closure is used.
-
-use super::unused::{closure_of, closures_of_items};
+/// A closure that may leave its function has only what is written.
+impl Uses {
+pub(super) fn note(
+struct Uses {
+use base::ItemId;
+use body::{Note, Point, Ranged, Rvalue, Statement};
 use crate::Error;
 use crate::generated::SolvedItem;
 use crate::headers::listed;
-use base::ItemId;
-use body::{Note, Point, Ranged, Rvalue, Statement};
 use statements::{Closure, Inferred, Summaries};
+use super::unused::{closure_of, closures_of_items};
 use types::{Head, ItemRef, KindRef, LangItem, Table, Ty};
-
-/// A closure that may leave its function has only what is written.
-#[never_panics]
-pub(super) fn note(
-    function: ItemRef<'_>,
-    closures: &[Closure<'_>],
-    solved: &SolvedItem<'_>,
-    summaries: &mut Summaries,
-) -> Result<(), Vec<Error>> {
-    if !matches!(function.kind(), KindRef::Function(_)) || function.get().constant().is_some() {
-        return Ok(());
-    }
-
-    let uses = Uses::of(function, solved);
-    for closure in closures {
-        if !closure.ty.item().is_public()
-            && let Some(body) = closure.ty.get().body()
-            && let Some(most) = uses.allow(closure.ty.id())
-        {
-            let method = listed(function.items(), body)?;
-            statements::note_inferred(*closure, method, most, summaries);
-        }
-    }
-    Ok(())
 }
-
-#[derive(Drop)]
-struct Uses {
-    /// Each impl and function of a closure, with that closure.
-    owners: Vec<(ItemId, ItemId)>,
-    /// The closures that become a pointer or a `dyn`.
-    leaving: Vec<ItemId>,
-    /// Those that are passed as `Unconditional`. Also those with a `prove!`, which a false `pre` would prove.
-    unconditional: Vec<ItemId>,
 }
-
-impl Uses {
-    #[never_panics]
-    fn of(function: ItemRef<'_>, solved: &SolvedItem<'_>) -> Self {
-        let items = function.items().get();
-        let mut uses = Uses {
-            owners: closures_of_items(solved.item),
-            leaving: Vec::new(),
-            unconditional: Vec::new(),
-        };
-
-        let marker = items.lang(LangItem::Unconditional);
-        for ((id, _), &body) in solved.item.bodies().iter().zip(solved.ranged.iter()) {
-            uses.add_statements(*id, body);
-            if let Some(marker) = marker {
-                uses.add_witnesses(marker, body.table());
-            }
-        }
-        uses
-    }
-
-    #[never_panics]
-    fn allow(&self, closure: ItemId) -> Option<Inferred> {
-        let pointee = closure.child(body::CLOSURE_AS_FUNCTION);
-        if self.leaving.contains(&closure) || closure_of(&self.owners, pointee).is_some() {
-            None
-        } else if self.unconditional.contains(&closure) {
-            Some(Inferred::Post)
-        } else {
-            Some(Inferred::PreAndPost)
-        }
-    }
-
-    #[never_panics]
-    fn add_statements(&mut self, function: ItemId, body: Ranged<'_>) {
-        for index in 0..body.on_cancel().end().index() {
-            match *body.statement(Point::from_index(index)) {
-                Statement::Assign(_, Rvalue::ToTable(witness, _)) => {
-                    let mut found = self.outermost_in(body.table(), witness);
-                    self.leaving.append(&mut found);
-                }
-                Statement::Note(Note::Prove(_)) => {
-                    if let Some(closure) = closure_of(&self.owners, function) {
-                        self.unconditional.push(closure);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    #[never_panics]
-    fn add_witnesses(&mut self, unconditional: ItemId, table: &Table) {
-        for position in 0..table.len() {
-            let ty = Ty::from_index(position);
-            if table.head_at(ty) == Head::BuiltIn(unconditional) {
-                let mut found = self.outermost_in(table, ty);
-                self.unconditional.append(&mut found);
-            }
-        }
-    }
-
-    /// The closures that a type or a witness mentions, but not those that they capture.
-    #[never_panics]
-    fn outermost_in(&self, table: &Table, whole: Ty) -> Vec<ItemId> {
-        let (mut found, mut pending) = (Vec::new(), vec![whole]);
-        let mut seen = vec![false; table.len() as usize];
-        while let Some(ty) = pending.pop() {
-            match seen.get_mut(ty.index() as usize) {
-                Some(is_seen) if !*is_seen && table.has(ty) => *is_seen = true,
-                _ => continue,
-            }
-            match self.closure_at(table.head_at(ty)) {
-                Some(closure) => found.push(closure),
-                None => pending.extend_from_slice(table.children_at(ty)),
-            }
-        }
-        found
-    }
-
-    #[never_panics]
-    fn closure_at(&self, head: Head) -> Option<ItemId> {
-        match head {
-            Head::Impl(id) => closure_of(&self.owners, id),
-            Head::Named(id) if self.owners.iter().any(|it| it.1 == id) => Some(id),
-            _ => None,
-        }
-    }
 }

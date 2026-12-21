@@ -1,8 +1,53 @@
+
+
+
+
+
+            (arrived (by_stub && is_less) abort tested) =
+          out = λ _ cpu shown. Runs.arrives (overflows cpu (record { is_at = shown.rip }));
+          ∙ rw (has_limit, has_difference, compares_exactly word amount limit low small near))
+        (by_answer _ refl))
+        (less_is_signed _ _ (fits.0 number) (fits.0 limit_register)
+        | false ↦ λ not_less. rw stays (rest (grind_qf only not_less) flags)
+        | true ↦ λ _. record {
+        }
+        → (flags : Flags)
+        → Leads it readable writable Goal (cond is_less abort (it.address (suc (suc line))))
+        → Leads it readable writable Goal (it.address (suc (suc line))) (set_flags core flags))
+        → ltb word (limit + amount) ≡ is_less
+      (compares _ _ (register number) (register limit_register))
+      (leads_by_branch by_stub Cond.L abort (it.address (suc (suc line))) _ branches fits
+      ] in
+      compares_here (by_stub, branches) fits has_limit has_difference (low, small, near) rest =
+      elim [
+    (line number word amount limit : ℕ) (core : Core)
+    leads_by_line line _ tested compares_here fits
+    let abort = it.linked.address (Symbol.Runtime Runtime.Overflow) in
+    let by_answer : (is_less : Bool)
+    let flags = compared (core.gpr number) (core.gpr limit_register) in
+    let stays : by_stub && false ≡ false = grind_qf only in
+    let tested : Core = set_flags core flags in
+    operation (Op.Alu AluOp.Cmp Width.W64 (register number) (Rm.Reg (register limit_register)))
+    {it : Setup} {readable writable : ℕ → Bool} {Goal : Cpu Registers → Type 0}
+    → ((cpu : Cpu Registers) → Overflows (frame it) cpu → Goal cpu)
+    → (limit + amount ≤ word
+    → BehavesAt it (suc line) abort_if_less
+    → BehavesAt it line (compare number)
+    → core.gpr limit_register ≡ limit
+    → core.gpr number ≡ lowered_by word amount
+    → IsWellFormed core
+    → Leads it readable writable Goal (it.address line) core
+    → word < 2 ^ 47 × amount < 2 ^ 47 × limit < 2 ^ 48
+-- Comparing an address on the stack with the limit.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Comparing an address on the stack with the limit.
-
+-- The register has `word` less `amount`.
+abbrev pub abort_if_less : Line
+abbrev pub compare : (number : ℕ) → Line
+abort_if_less = branch_to Cond.L (symbol (Symbol.Runtime Runtime.Overflow))
+compare number =
+comparing_leads {it} {readable} {writable} {Goal} line number word amount limit core overflows
+from native.Bool use ltb
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.machine.types use Width
 from Rattle.o3_bytes.specs.Behaves use arrived
@@ -22,51 +67,6 @@ from Rattle.x64.types use AluOp, Cond, Op-Type as Op, Rm
 from Rattle.x86_processor.specs.Instruction use Registers
 from RattleFunction.Processor use Cpu
 from RattleLemmas.Processor use IsWellFormed, set_flags
-from native.Bool use ltb
 from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.Path use refl, ◌∙◌, ◌≡◌
-
-abbrev pub compare : (number : ℕ) → Line
-compare number =
-    operation (Op.Alu AluOp.Cmp Width.W64 (register number) (Rm.Reg (register limit_register)))
-
-abbrev pub abort_if_less : Line
-abort_if_less = branch_to Cond.L (symbol (Symbol.Runtime Runtime.Overflow))
-
--- The register has `word` less `amount`.
 pub comparing_leads :
-    {it : Setup} {readable writable : ℕ → Bool} {Goal : Cpu Registers → Type 0}
-    (line number word amount limit : ℕ) (core : Core)
-    → ((cpu : Cpu Registers) → Overflows (frame it) cpu → Goal cpu)
-    → BehavesAt it line (compare number)
-    → BehavesAt it (suc line) abort_if_less
-    → IsWellFormed core
-    → core.gpr limit_register ≡ limit
-    → core.gpr number ≡ lowered_by word amount
-    → word < 2 ^ 47 × amount < 2 ^ 47 × limit < 2 ^ 48
-    → (limit + amount ≤ word
-        → (flags : Flags)
-        → Leads it readable writable Goal (it.address (suc (suc line))) (set_flags core flags))
-    → Leads it readable writable Goal (it.address line) core
-comparing_leads {it} {readable} {writable} {Goal} line number word amount limit core overflows
-      compares_here (by_stub, branches) fits has_limit has_difference (low, small, near) rest =
-    let flags = compared (core.gpr number) (core.gpr limit_register) in
-    let tested : Core = set_flags core flags in
-    let abort = it.linked.address (Symbol.Runtime Runtime.Overflow) in
-    let stays : by_stub && false ≡ false = grind_qf only in
-    let by_answer : (is_less : Bool)
-        → ltb word (limit + amount) ≡ is_less
-        → Leads it readable writable Goal (cond is_less abort (it.address (suc (suc line))))
-            (arrived (by_stub && is_less) abort tested) =
-      elim [
-        | true ↦ λ _. record {
-          out = λ _ cpu shown. Runs.arrives (overflows cpu (record { is_at = shown.rip }));
-        }
-        | false ↦ λ not_less. rw stays (rest (grind_qf only not_less) flags)
-      ] in
-    leads_by_line line _ tested compares_here fits
-      (compares _ _ (register number) (register limit_register))
-      (leads_by_branch by_stub Cond.L abort (it.address (suc (suc line))) _ branches fits
-        (less_is_signed _ _ (fits.0 number) (fits.0 limit_register)
-          ∙ rw (has_limit, has_difference, compares_exactly word amount limit low small near))
-        (by_answer _ refl))

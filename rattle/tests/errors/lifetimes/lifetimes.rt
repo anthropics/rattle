@@ -1,29 +1,29 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-// Each of these would check if the lifetime that it writes were ignored.
 
-#[derive(Clone, Copy)]
-struct Holder<'a>(&'a u8);
 
-impl<'a> Holder<'a> {
-    fn new(held: &'a u8) -> Self {
+
+
+
+
         Self(held)
-    }
-}
-
-fn in_constructor(short: &u8) {
-    Holder::<'static>(short);
-}
-
-fn in_call(short: &u8) {
-    Holder::<'static>::new(short);
-}
-
-fn in_pattern(short: Holder<'_>) {
-    let Holder::<'static>(held) = short;
-}
-
-fn in_closure(short: &u8) {
     (|held: &'static u8| *held)(short);
+    fn new(held: &'a u8) -> Self {
+    Holder::<'static>(short);
+    Holder::<'static>::new(short);
+    let Holder::<'static>(held) = short;
+    }
+#[derive(Clone, Copy)]
+// Copyright 2026 Anthropic PBC
+// Each of these would check if the lifetime that it writes were ignored.
+// SPDX-License-Identifier: Apache-2.0
+fn in_call(short: &u8) {
+fn in_closure(short: &u8) {
+fn in_constructor(short: &u8) {
+fn in_pattern(short: Holder<'_>) {
+impl<'a> Holder<'a> {
+struct Holder<'a>(&'a u8);
+}
+}
+}
+}
 }

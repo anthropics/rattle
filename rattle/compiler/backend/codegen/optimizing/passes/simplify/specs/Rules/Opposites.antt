@@ -1,7 +1,18 @@
+
+
+              → operand ρ' g ≡ of_bool (not (test ρ' t))))
+              → Under fs area ρ ρ' ε m
+          × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+        → Has sc g
+        → Knows fs sc out v
+        → TestHas sc t
+    LiveTest out t
+    × ((fs : List Fact) (sc : ℕ → Bool)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- the flag is 1 just where the test fails
 -- What walk/words/flips.rt finds behind a flag.
+abbrev pub OppositeOf : Func → Values → Operand → Option Test → Type 0
 from Prim.Native.Nat use ℕ
 from Rattle.mid.specs.Meaning use Regs, operand, test
 from Rattle.mid.types use Func, Operand, Test-Type as Test
@@ -16,16 +27,5 @@ from std.Bool use Bool, not
 from std.List use List
 from std.Option use Option
 from std.Path use ◌≡◌
-
--- the flag is 1 just where the test fails
-abbrev pub OppositeOf : Func → Values → Operand → Option Test → Type 0
-OppositeOf out v g Option.none = Unit {0}
 OppositeOf out v g (Option.some t) =
-    LiveTest out t
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → Knows fs sc out v
-        → Has sc g
-        → TestHas sc t
-          × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-              → Under fs area ρ ρ' ε m
-              → operand ρ' g ≡ of_bool (not (test ρ' t))))
+OppositeOf out v g Option.none = Unit {0}

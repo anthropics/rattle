@@ -1,155 +1,155 @@
+
+
+
+
+
+
+
+
+
+
+
+            (is_gone waiting.now)
+            (is_gone waiting.now)
+            [ named.now ]
+            before.count before.room
+            before.count before.room declarations.now it.count it.room
+            it.count it.room
+          Measures items.now
+          Measures items.now
+          Measures items.now (is_gone waiting.now) 0 0 (declarations_in units.now) it.count it.room
+        (program : Declarations)
+        (program : Declarations)
+        (program : Declarations)
+        add_item(items, named);
+        add_items(&mut items, unit.declarations());
+        count: before.count.checked_add(1)?,
+        hidden = measure_all(unit.declarations(), waiting, items, hidden)?;
+        hidden = measure_one(named, waiting, items, hidden)?;
+        IfSome result λ it.
+        IfSome result λ it.
+        IfSome result λ it.
+        items.insert(named.id(), &declaration);
+        parameter_count: 0,
+        return None;
+        return None;
+        return Some(before);
+        return Some(before);
+        room: before.room.checked_add(own)?,
+        terms: item.terms.clone(),
+        → AreDeclared program (declarations_in units.now)
+        → AreDeclared program [ named.now ]
+        → AreDeclared program declarations.now
+        → Includes program items.new
+        → Includes program items.new
+        → Includes program items.old
+        → Includes program items.old
+        → Includes program result
+        → program.limits ≡ limits
+    before: Hidden,
+    before: Hidden,
+    declarations: &[Named<PackedDeclaration>],
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures { IfSome result (HasRoom items.now (static_of item.now)) }
+    for named in declarations {
+    for named in declarations {
+    for unit in units {
+    for unit in units {
+    if !layouts.terms_have_values() {
+    if !matches!(declaration, Declaration::Static(_)) {
+    if is_used(waiting, it.id) {
+    if layout.align() == 0 {
+    items
+    items: &ItemMap,
+    items: &ItemMap,
+    layout.size().checked_add(layout.align())
+    let declaration = named.item().get();
+    let Declaration::Static(it) = named.item().get() else {
+    let generics = Generics {
+    let layout = layouts.layout(layouts.shape(item.ty)?);
+    let layouts = Layouts::new(&generics, &mut source).ok()?;
+    let mut hidden = before;
+    let mut hidden = Hidden { count: 0, room: 0 };
+    let mut items = ItemMap::new(limits);
+    let mut source = items;
+    let own = room_of(&it, items)?;
+    named: &Named<PackedDeclaration>,
+    pub count: u64,
+    pub room: u64,
+    Some(Hidden {
+    Some(hidden)
+    Some(hidden)
+    waiting: &Waiting<'_>,
+    waiting: &Waiting<'_>,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    })
+    };
+    };
+#[derive(Clone, Copy)]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[partial]
+#[partial]
+#[partial]
+#[partial]
+) -> Option<Hidden>
+) -> Option<Hidden>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! How much room the hidden statics take.
-
+/// Its size, and room to align it.
+fn add_item(items: &mut ItemMap, named: &Named<PackedDeclaration>)
+fn add_items(items: &mut ItemMap, declarations: &[Named<PackedDeclaration>])
+fn measure_all(
+fn measure_one(
+fn room_of(item: &Static<'_>, items: &ItemMap) -> Option<u64>
 ghost { from Rattle.layout.specs.Internal.Memos use Includes };
 ghost { from Rattle.mir.specs.Items use static_of };
 ghost { from Rattle.pruning.specs.Shown use AreDeclared, HasRoom, Measures, declarations_in };
 ghost { from Rattle.pruning.specs.Walk use is_gone };
 ghost { from RattleLanguage.Types use Declarations };
 ghost { from RattleLemmas.Options use IfSome };
-
+pub(crate) fn items_of(units: &[Unit], limits: CompilationConfig) -> ItemMap
+pub(crate) fn measure(units: &[Unit], waiting: &Waiting<'_>, items: &ItemMap) -> Option<Hidden>
+pub(crate) struct Hidden {
+use codegen::{Named, Unit};
 use crate::emptying::is_used;
 use crate::walk::Waiting;
-use codegen::{Named, Unit};
 use layout::{ItemMap, Layouts};
 use limits::CompilationConfig;
 use mir::{Declaration, Generics, PackedDeclaration, Static};
-
-#[derive(Clone, Copy)]
-pub(crate) struct Hidden {
-    pub count: u64,
-    pub room: u64,
-}
-
-pub(crate) fn items_of(units: &[Unit], limits: CompilationConfig) -> ItemMap
-    ensures {
-        (program : Declarations)
-        → program.limits ≡ limits
-        → AreDeclared program (declarations_in units.now)
-        → Includes program result
-    }
 {
-    let mut items = ItemMap::new(limits);
-    for unit in units {
-        add_items(&mut items, unit.declarations());
-    }
-    items
-}
-
-fn add_items(items: &mut ItemMap, declarations: &[Named<PackedDeclaration>])
-    ensures {
-        (program : Declarations)
-        → AreDeclared program declarations.now
-        → Includes program items.old
-        → Includes program items.new
-    }
 {
-    for named in declarations {
-        add_item(items, named);
-    }
-}
-
-fn add_item(items: &mut ItemMap, named: &Named<PackedDeclaration>)
-    ensures {
-        (program : Declarations)
-        → AreDeclared program [ named.now ]
-        → Includes program items.old
-        → Includes program items.new
-    }
 {
-    let declaration = named.item().get();
-    if !matches!(declaration, Declaration::Static(_)) {
-        items.insert(named.id(), &declaration);
-    }
-}
-
-#[partial]
-#[never_panics]
-pub(crate) fn measure(units: &[Unit], waiting: &Waiting<'_>, items: &ItemMap) -> Option<Hidden>
-    ensures {
-        IfSome result λ it.
-          Measures items.now (is_gone waiting.now) 0 0 (declarations_in units.now) it.count it.room
-    }
 {
-    let mut hidden = Hidden { count: 0, room: 0 };
-    for unit in units {
-        hidden = measure_all(unit.declarations(), waiting, items, hidden)?;
-    }
-    Some(hidden)
-}
-
-#[partial]
-#[never_panics]
-fn measure_all(
-    declarations: &[Named<PackedDeclaration>],
-    waiting: &Waiting<'_>,
-    items: &ItemMap,
-    before: Hidden,
-) -> Option<Hidden>
-    ensures {
-        IfSome result λ it.
-          Measures items.now
-            (is_gone waiting.now)
-            before.count before.room declarations.now it.count it.room
-    }
 {
-    let mut hidden = before;
-    for named in declarations {
-        hidden = measure_one(named, waiting, items, hidden)?;
-    }
-    Some(hidden)
-}
-
-#[partial]
-#[never_panics]
-fn measure_one(
-    named: &Named<PackedDeclaration>,
-    waiting: &Waiting<'_>,
-    items: &ItemMap,
-    before: Hidden,
-) -> Option<Hidden>
-    ensures {
-        IfSome result λ it.
-          Measures items.now
-            (is_gone waiting.now)
-            before.count before.room
-            [ named.now ]
-            it.count it.room
-    }
 {
-    let Declaration::Static(it) = named.item().get() else {
-        return Some(before);
-    };
-    if is_used(waiting, it.id) {
-        return Some(before);
-    }
-    let own = room_of(&it, items)?;
-    Some(Hidden {
-        count: before.count.checked_add(1)?,
-        room: before.room.checked_add(own)?,
-    })
-}
-
-/// Its size, and room to align it.
-#[partial]
-#[never_panics]
-fn room_of(item: &Static<'_>, items: &ItemMap) -> Option<u64>
-    ensures { IfSome result (HasRoom items.now (static_of item.now)) }
 {
-    let generics = Generics {
-        parameter_count: 0,
-        terms: item.terms.clone(),
-    };
-    let mut source = items;
-    let layouts = Layouts::new(&generics, &mut source).ok()?;
-    if !layouts.terms_have_values() {
-        return None;
-    }
-    let layout = layouts.layout(layouts.shape(item.ty)?);
-    if layout.align() == 0 {
-        return None;
-    }
-    layout.size().checked_add(layout.align())
+}
+}
+}
+}
+}
+}
+}
 }

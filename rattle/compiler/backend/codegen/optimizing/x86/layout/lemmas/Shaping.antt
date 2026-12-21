@@ -1,7 +1,99 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        → (r.first + r.len ≤ f.ncases) × ¬ (b.n ≡ i.n) × ¬ (b.n ≡ x.n) × ¬ (b.n ≡ 4) × ¬ (x.n ≡ 4))
+        → t ≡ Term.Table i b x r
+      (Each-snoc P (take k (rows ats r)) (get_or ats (r.first + k) (At.Gpr 0)) h p)
+    (x : Loc) → OneOf [ 0, 2, 3 ] (tag_of (the_type {𝓁}) x) → false ≡ is_vector x
+    (x : Loc) → OneOf [ 2, 3 ] (tag_of (the_type {𝓁}) x) → false ≡ is_register x
+    by : (v : Bool) → eqb a b ≡ v → not v ≡ true → ⊥
+    by : (v : Bool) → ltb k i ≡ v → P k
+    by false e = let same : k ≡ i = omega (le_of_Passes-not-ltb k i (rw e tt)) in rw same p
+    by false r u = subst Passes r (rw e (Passes-eqb_self b))
+    by true e = old k (lt_of_Passes-ltb k i (rw e tt))
+    by true r u = subst Passes (sym u) tt
+    Passes-eqb_self, le_of_Passes-not-ltb, lt_of_Passes-ltb, not_listed
+    rw (next_row ats r room k (At.Gpr 0) small)
+    {A : Type 0} (P : A → Type 0) (xs : List A) (x : A) → Each P xs → P x → Each P (xs ++ x ∷ [])
+    {d a d' a' : Loc} → Path LowInst (Inst.Move d a) (Inst.Move d' a') → (d ≡ d') × (a ≡ a')
+    → ((d a : Loc) → x ≡ Inst.Move d a → Passes (self_move d a) ⊎ MoveOk d a)
+    → ((i b x : Reg) (r : Run)
+    → ((k : ℕ) → k < edge_count t → (edge_at f t k).id < f.nblocks)
+    → CasesFit t
+    → Each P (take (k + 1) (rows ats r))
+    → Each P (take (k + 1) xs)
+    → Each P (take k (rows ats r))
+    → Each P (take k xs)
+    → EndFits f t
+    → InstOk f s n x
+    → k < length xs
+    → k < r.len
+    → NotCall {𝓁} x
+    → OneOf [ 0, 1, 2, 4, 5 ] (tag_of (term_type {𝓁} (record { Denot = _; tag = λ _. 0 })) t)
+    → OneOf [ 0, 1, 2, 4, 5 ] (tag_of (term_type {𝓁} (record { Denot = _; tag = λ _. 0 })) t)
+    → P (get_or ats (r.first + k) (At.Gpr 0))
+    → P (get_or xs k d)
+    → r.first + r.len ≤ length ats
+    → Rooms f s n x
+    → t ≡ Term.Table i b x r
+    → ⊥
+  where
+  where
+-- a location that is no general register spares rsp
+-- a test of difference that passed
+-- an instruction that is no call, from what the checks of its locations found
+-- Copyright 2026 Anthropic PBC
+-- one more element of a table that is read in order
+-- one more word of a run
+-- SPDX-License-Identifier: Apache-2.0
+-- what block_fits finds of a block's end
+-- what holds of the rows below i, and of row i
 -- What the tests of shape find.
+abbrev move_parts : LowInst → Loc × Loc
+abbrev pub NotCall {𝓁 ≥ 1} : LowInst → Type 0
+beq_same false false e = refl
+beq_same false true e = absurd (subst Passes (sym e) tt)
+beq_same true false e = absurd (subst Passes (sym e) tt)
+beq_same true true e = refl
+call_none s (Inst.Address d at) h = tt
+call_none s (Inst.Call g) h = absurd (not_listed [ 0, 1, 2, 4, 5 ] 3 tt h)
+call_none s (Inst.Havoc d) h = tt
+call_none s (Inst.Move d a) h = tt
+call_none s (Inst.Op o) h = tt
+call_none s Inst.Nop h = tt
+cases_none (Term.Jcc k a b) h = tt
+cases_none (Term.JccEither k k' a b) h = tt
+cases_none (Term.Jmp l) h = tt
+cases_none (Term.Table i b x r) h = absurd (not_listed [ 0, 1, 2, 4, 5 ] 3 tt h)
+cases_none Term.Ret h = tt
+cases_none Term.Trap h = tt
+Each-read P xs k d long h p = Each-next P xs k (get_or xs k d) (get_or_of xs k d long) h p
+Each-snoc P (y ∷ ys) x h p = (h.0, Each-snoc P ys x h.1 p)
+Each-snoc P [] x h p = (p, tt)
+end_fits f (Term.Jcc k a b) e tab = (e 0 omega, e 1 omega)
+end_fits f (Term.JccEither k k' a b) e tab = (e 0 omega, e 1 omega)
+end_fits f (Term.Jmp l) e tab = e 0 omega
+end_fits f (Term.Table i b x r) e tab = let g = tab i b x r refl in (g.0, e, g.1, g.2, g.3, g.4)
+end_fits f Term.Ret e tab = tt
+end_fits f Term.Trap e tab = tt
+from native.Bool use eqb, ltb
+from native.List use get_or, length, take
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.block_order.specs.Shape use self_move
 from Rattle.ids.specs.Rows use rows
@@ -21,147 +113,55 @@ from Rattle.x64_layout.specs.View use EndFits
 from Rattle.x64_layout_theory.specs.Laid use Each
 from Rattle.x64_layout_theory.specs.Lemmas.Building use Each-next, get_or_of
 from RattleLemmas.Proofs.Tests use
-    Passes-eqb_self, le_of_Passes-not-ltb, lt_of_Passes-ltb, not_listed
 from RattleLemmas.Tests use OneOf, Passes
-from native.Bool use eqb, ltb
-from native.List use get_or, length, take
 from std.Bool use Bool, beq, false, not, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ⊎_elim, ◌⊎◌
 from std.Path use Path, ap, refl, subst, sym, ◌≡◌
-
--- a test of difference that passed
-pub ne_of : (a b : ℕ) → not (eqb a b) ≡ true → ¬ (a ≡ b)
-ne_of a b t e = by (eqb a b) refl t
-  where
-    by : (v : Bool) → eqb a b ≡ v → not v ≡ true → ⊥
-    by true r u = subst Passes (sym u) tt
-    by false r u = subst Passes r (rw e (Passes-eqb_self b))
-
-pub ne_false : (a b : ℕ) → eqb a b ≡ false → ¬ (a ≡ b)
+Inst-ok f s n (Inst.Address d at) h r m = r
+Inst-ok f s n (Inst.Call g) h r m = absurd (not_listed [ 0, 1, 2, 4, 5 ] 3 tt h)
+Inst-ok f s n (Inst.Havoc d) h r m = r
+Inst-ok f s n (Inst.Move d a) h r m = (r, m d a refl)
+Inst-ok f s n (Inst.Op o) h r m = r
+Inst-ok f s n Inst.Nop h r m = r
+Move-same e = (ap (λ x. (move_parts x).0) e, ap (λ x. (move_parts x).1) e)
+move_parts (Inst.Address d at) = (Loc.In 0, Loc.In 0)
+move_parts (Inst.Call g) = (Loc.In 0, Loc.In 0)
+move_parts (Inst.Havoc d) = (Loc.In 0, Loc.In 0)
+move_parts (Inst.Move d a) = (d, a)
+move_parts (Inst.Op o) = (Loc.In 0, Loc.In 0)
+move_parts Inst.Nop = (Loc.In 0, Loc.In 0)
 ne_false a b t e = subst Passes t (rw e (Passes-eqb_self b))
-
-pub Each-snoc :
-    {A : Type 0} (P : A → Type 0) (xs : List A) (x : A) → Each P xs → P x → Each P (xs ++ x ∷ [])
-Each-snoc P [] x h p = (p, tt)
-Each-snoc P (y ∷ ys) x h p = (h.0, Each-snoc P ys x h.1 p)
-
--- one more word of a run
-pub run_step : (P : At → Type 0) (ats : List At) (r : Run) (k : ℕ)
-    → r.first + r.len ≤ length ats
-    → k < r.len
-    → Each P (take k (rows ats r))
-    → P (get_or ats (r.first + k) (At.Gpr 0))
-    → Each P (take (k + 1) (rows ats r))
-run_step P ats r k room small h p =
-    rw (next_row ats r room k (At.Gpr 0) small)
-      (Each-snoc P (take k (rows ats r)) (get_or ats (r.first + k) (At.Gpr 0)) h p)
-
--- one more element of a table that is read in order
-pub Each-read : {A : Type 0} (P : A → Type 0) (xs : List A) (k : ℕ) (d : A)
-    → k < length xs
-    → Each P (take k xs)
-    → P (get_or xs k d)
-    → Each P (take (k + 1) xs)
-Each-read P xs k d long h p = Each-next P xs k (get_or xs k d) (get_or_of xs k d long) h p
-
--- a location that is no general register spares rsp
-pub not_gpr {𝓁 ≥ 1} : (x : Loc) → OneOf [ 1, 2, 3 ] (tag_of (the_type {𝓁}) x) → NotRsp x
-not_gpr (Loc.Xmm y) h = tt
+ne_of a b t e = by (eqb a b) refl t
+no_table t h e = not_listed [ 0, 1, 2, 4, 5 ] 3 tt (rw e at h)
+not_gpr (Loc.Gpr r) h = absurd (⊎_elim (λ e. omega) (⊎_elim (λ e. omega) λ e. omega) h)
 not_gpr (Loc.In k) h = tt
 not_gpr (Loc.Out k) h = tt
-not_gpr (Loc.Gpr r) h = absurd (⊎_elim (λ e. omega) (⊎_elim (λ e. omega) λ e. omega) h)
-
-pub not_vector {𝓁 ≥ 1} :
-    (x : Loc) → OneOf [ 0, 2, 3 ] (tag_of (the_type {𝓁}) x) → false ≡ is_vector x
+not_gpr (Loc.Xmm y) h = tt
+not_register (Loc.Gpr r) h = absurd (⊎_elim (λ e. omega) (λ e. omega) h)
+not_register (Loc.In k) h = refl
+not_register (Loc.Out k) h = refl
+not_register (Loc.Xmm y) h = absurd (⊎_elim (λ e. omega) (λ e. omega) h)
 not_vector (Loc.Gpr r) h = refl
 not_vector (Loc.In k) h = refl
 not_vector (Loc.Out k) h = refl
 not_vector (Loc.Xmm y) h = absurd (⊎_elim (λ e. omega) (⊎_elim (λ e. omega) λ e. omega) h)
-
-pub not_register {𝓁 ≥ 1} :
-    (x : Loc) → OneOf [ 2, 3 ] (tag_of (the_type {𝓁}) x) → false ≡ is_register x
-not_register (Loc.In k) h = refl
-not_register (Loc.Out k) h = refl
-not_register (Loc.Gpr r) h = absurd (⊎_elim (λ e. omega) (λ e. omega) h)
-not_register (Loc.Xmm y) h = absurd (⊎_elim (λ e. omega) (λ e. omega) h)
-
-pub beq_same : (a b : Bool) → beq a b ≡ true → a ≡ b
-beq_same true true e = refl
-beq_same true false e = absurd (subst Passes (sym e) tt)
-beq_same false true e = absurd (subst Passes (sym e) tt)
-beq_same false false e = refl
-
-abbrev pub NotCall {𝓁 ≥ 1} : LowInst → Type 0
 NotCall x = OneOf [ 0, 1, 2, 4, 5 ] (tag_of (inst_type {𝓁} (record { Denot = _; tag = λ _. 0 })) x)
-
+pub beq_same : (a b : Bool) → beq a b ≡ true → a ≡ b
 pub call_none {𝓁 ≥ 1} : (s : Signatures) (x : LowInst) → NotCall {𝓁} x → CallFits s x
-call_none s Inst.Nop h = tt
-call_none s (Inst.Op o) h = tt
-call_none s (Inst.Move d a) h = tt
-call_none s (Inst.Havoc d) h = tt
-call_none s (Inst.Address d at) h = tt
-call_none s (Inst.Call g) h = absurd (not_listed [ 0, 1, 2, 4, 5 ] 3 tt h)
-
--- an instruction that is no call, from what the checks of its locations found
-pub Inst-ok {𝓁 ≥ 1} : (f : Func) (s : Signatures) (n : ℕ) (x : LowInst)
-    → NotCall {𝓁} x
-    → Rooms f s n x
-    → ((d a : Loc) → x ≡ Inst.Move d a → Passes (self_move d a) ⊎ MoveOk d a)
-    → InstOk f s n x
-Inst-ok f s n Inst.Nop h r m = r
-Inst-ok f s n (Inst.Op o) h r m = r
-Inst-ok f s n (Inst.Havoc d) h r m = r
-Inst-ok f s n (Inst.Address d at) h r m = r
-Inst-ok f s n (Inst.Move d a) h r m = (r, m d a refl)
-Inst-ok f s n (Inst.Call g) h r m = absurd (not_listed [ 0, 1, 2, 4, 5 ] 3 tt h)
-
-abbrev move_parts : LowInst → Loc × Loc
-move_parts (Inst.Move d a) = (d, a)
-move_parts Inst.Nop = (Loc.In 0, Loc.In 0)
-move_parts (Inst.Op o) = (Loc.In 0, Loc.In 0)
-move_parts (Inst.Call g) = (Loc.In 0, Loc.In 0)
-move_parts (Inst.Havoc d) = (Loc.In 0, Loc.In 0)
-move_parts (Inst.Address d at) = (Loc.In 0, Loc.In 0)
-
-pub Move-same :
-    {d a d' a' : Loc} → Path LowInst (Inst.Move d a) (Inst.Move d' a') → (d ≡ d') × (a ≡ a')
-Move-same e = (ap (λ x. (move_parts x).0) e, ap (λ x. (move_parts x).1) e)
-
--- what block_fits finds of a block's end
-pub end_fits : (f : Func) (t : LowTerm)
-    → ((k : ℕ) → k < edge_count t → (edge_at f t k).id < f.nblocks)
-    → ((i b x : Reg) (r : Run)
-        → t ≡ Term.Table i b x r
-        → (r.first + r.len ≤ f.ncases) × ¬ (b.n ≡ i.n) × ¬ (b.n ≡ x.n) × ¬ (b.n ≡ 4) × ¬ (x.n ≡ 4))
-    → EndFits f t
-end_fits f (Term.Jmp l) e tab = e 0 omega
-end_fits f (Term.Jcc k a b) e tab = (e 0 omega, e 1 omega)
-end_fits f (Term.JccEither k k' a b) e tab = (e 0 omega, e 1 omega)
-end_fits f (Term.Table i b x r) e tab = let g = tab i b x r refl in (g.0, e, g.1, g.2, g.3, g.4)
-end_fits f Term.Ret e tab = tt
-end_fits f Term.Trap e tab = tt
-
 pub cases_none {𝓁 ≥ 1} : (t : LowTerm)
-    → OneOf [ 0, 1, 2, 4, 5 ] (tag_of (term_type {𝓁} (record { Denot = _; tag = λ _. 0 })) t)
-    → CasesFit t
-cases_none (Term.Jmp l) h = tt
-cases_none (Term.Jcc k a b) h = tt
-cases_none (Term.JccEither k k' a b) h = tt
-cases_none Term.Ret h = tt
-cases_none Term.Trap h = tt
-cases_none (Term.Table i b x r) h = absurd (not_listed [ 0, 1, 2, 4, 5 ] 3 tt h)
-
+pub Each-read : {A : Type 0} (P : A → Type 0) (xs : List A) (k : ℕ) (d : A)
+pub Each-snoc :
+pub end_fits : (f : Func) (t : LowTerm)
+pub Inst-ok {𝓁 ≥ 1} : (f : Func) (s : Signatures) (n : ℕ) (x : LowInst)
+pub Move-same :
+pub ne_false : (a b : ℕ) → eqb a b ≡ false → ¬ (a ≡ b)
+pub ne_of : (a b : ℕ) → not (eqb a b) ≡ true → ¬ (a ≡ b)
 pub no_table {𝓁 ≥ 1} : {i b x : Reg} {r : Run} (t : LowTerm)
-    → OneOf [ 0, 1, 2, 4, 5 ] (tag_of (term_type {𝓁} (record { Denot = _; tag = λ _. 0 })) t)
-    → t ≡ Term.Table i b x r
-    → ⊥
-no_table t h e = not_listed [ 0, 1, 2, 4, 5 ] 3 tt (rw e at h)
-
--- what holds of the rows below i, and of row i
+pub not_gpr {𝓁 ≥ 1} : (x : Loc) → OneOf [ 1, 2, 3 ] (tag_of (the_type {𝓁}) x) → NotRsp x
+pub not_register {𝓁 ≥ 1} :
+pub not_vector {𝓁 ≥ 1} :
 pub rows_step : (P : ℕ → Type 0) (i : ℕ) → ((k : ℕ) → k < i → P k) → P i → (k : ℕ) → k < i + 1 → P k
+pub run_step : (P : At → Type 0) (ats : List At) (r : Run) (k : ℕ)
 rows_step P i old p k h = by (ltb k i) refl
-  where
-    by : (v : Bool) → ltb k i ≡ v → P k
-    by true e = old k (lt_of_Passes-ltb k i (rw e tt))
-    by false e = let same : k ≡ i = omega (le_of_Passes-not-ltb k i (rw e tt)) in rw same p
+run_step P ats r k room small h p =

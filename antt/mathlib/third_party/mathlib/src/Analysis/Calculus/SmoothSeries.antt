@@ -1,535 +1,535 @@
--- Copyright (c) 2022 Sébastien Gouëzel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
--- Modified by Anthropic, 2026-12-13
---
--- # Smoothness of series
---
--- We show that series of functions are differentiable, or smooth, when each individual
--- function in the series is and additionally suitable uniform summable bounds are satisfied.
---
--- More specifically,
--- * `Differentiable.tsum` ensures that a series of differentiable functions is differentiable.
--- * `ContDiff.tsum` ensures that a series of C^n functions is C^n.
---
--- We also give versions of these statements which are localized to a set.
 
-use mathlib.Algebra.Order.Monoid.Canonical.Defs.CanonicallyOrderedAdd
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-nat_cast
-use mathlib.Algebra.Order.SuccPred.Basic.Order
-use mathlib.Analysis.Calculus as Up
-from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff
-from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries use
-    fderiv-iterated_fderiv, iterated_fderiv, norm-iterated_fderiv-zero
-from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
-from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable, HasFDerivAt, fderiv
-from mathlib.Analysis.Calculus.MeanValue use Convex-path_connected_space
-use mathlib.Analysis.Calculus.UniformLimitsDeriv.Cauchy
-use mathlib.Analysis.Normed.Group.FunctionSeries.Continuous
-use mathlib.Analysis.Normed.Module.Basic.NormedSpace
-from mathlib.Analysis.Normed.Module.Convex use NormedSpace-path_connected_space
-from mathlib.Analysis.Normed.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-has_op_norm', ContinuousMultilinearMap-normed_space',
-    ContinuousMultilinearMap-seminormed_add_comm_group
-from mathlib.Analysis.Normed.Module.Multilinear.Curry use
-    continuous_multilinear_curry_fin0, continuous_multilinear_curry_left_equiv
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-use mathlib.Analysis.RcLike.Basic.IsRcLikeNormedField
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Data.ENat.Basic.ENat
-from mathlib.Data.ENat.Defs use ℕ∞
-from mathlib.Data.Finset.Basic use Finset-is_directed_subset
-use mathlib.Data.Finset.Range.Finset
-from mathlib.Instances.Parts.Analysis use
-    algebras, basics, class_codes, continuous_linear_maps, extended_naturals, fields, finsets,
-    inner_product_spaces, orders, real_line
-from mathlib.Order.Filter.Cofinite use cofinite
-use mathlib.Order.WithBot.WithTop
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            (continuous_multilinear_curry_left_equiv 𝕜 (λ _. E) F)
+                            (iterated_fderiv 𝕜 (m + 1) (f n) x)))
+                          LinearIsometryEquiv.norm-map
+                        (h'f _ _ _ (e m hm)))))
+                        (sym (
+                      (Differentiable-iterated_fderiv (d m hm) (hf n))))
+                      (subst (λ r. r ≤ v (m + 1) n)
+                      (sym (fun_ext⁻ (fderiv-iterated_fderiv {𝕜 = 𝕜} {E = E} {F = F} {n = m}) x))
+                    subst (λ y. ‖ y ‖ ≤ v (m + 1) n)
+                  (λ n x. DifferentiableAt.has_fderiv_at (Differentiable.differentiable_at
+                  λ n x.
+                  λ n x. h'f _ _ _ hm),
+                (Continuous.tsum (λ i. Continuous-iterated_fderiv (c m hm) (hf i)) (hv m hm)
+                (Differentiable.tsum (hv _ (e m hm))
+                gd m hm i ⬝ k ⬝ Finset.mem-range-succ_iff.1 (ENat.nat_cast-le-nat_cast.0 hk) ⬝ x))
+              (Eventually.mono (h'f 0 z0) λ i hi. rw norm-iterated_fderiv-zero at (hi ⬝ x))
+              (hg' n z hz))
+              (λ k hk. Summable.subtype (hv k (le_trans hk hm)) λ i. i ∉ᵖ T m hm)
+              fun_ext λ y. tsum-eq-zero_of_not-Summable λ s. n (∣ (y, s) ∣₁) in
+              h'f k (le_trans (ENat.nat_cast-le-nat_cast.1 (Finset.mem-range-succ_iff.0 hk)) hm))
+              subst (λ g. Continuous g) (sym (iterated_fderiv-tsum hf hv h'f hm))
+              subst (λ g. Differentiable 𝕜 g) (sym (iterated_fderiv-tsum hf hv h'f (le_of_lt hm)))
+              λ k i x hk.
+            (Eventually.all_Finset (Finset.range (suc m))).1 λ k hk.
+            (Summable.of_Summable-HasFDerivAt_of_IsPreconnected hu hs h's hf hf' hx₀ hf0 hy) in
+            k ∈ᵖ Finset.range (suc m) →ᵖ ∀ᵖ λ (x : E). ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ᵖ v k i
+            let e : (λ (y : E). ∑' λ (k : α). f k y) ≡ (λ (_ : E). 𝟘) =
+            obtain h λ x₀ hf0. HasFDerivAt.differentiable_at (HasFDerivAt.tsum hu hf hf' hf0 x))
+            out_not i.1 ((Set.Finite.mem-to_finset (ht m hm)).1 (rw Set.mem-of_pred-eq (in_not n)))
+            rw e (const 𝟘)
+            subst (λ r. r ≤ u n) (sym (ContinuousLinearMap.norm-to_span_singleton (g' n z)))
+            Summable.of_norm_bounded_Eventually (hv 0 z0)
+            Up.SmoothSeries.ContDiff.tsum {v = λ k i. v k i.0} (λ i. hfm m hm i.0)
+            λ m hm.
+          (IsPreconnected.univ ⦃i = Connected.ConnectedSpace-to_preconnected_space⦄)
+          (Nat.lt-succ_self k))
+          (PathConnectedSpace.connected_space).is_preconnected_univ' (λ n x _. hf n x)
+          (Summable.of_norm_bounded (hv k hle) λ n. h'f k n 𝟘 hle))
+          (Summable.of_norm_bounded hu λ n. hg' n y hy) in
+          (TendstoUniformlyOn.uniform_cauchy_seq_on (TendstoUniformlyOn.tsum hu hf'))
+          (λ h. fold λ x.
+          (λ m hm.
+          (λ n x _. hf' n x) (Set.mem-univ x₀) hf0 (Set.mem-univ x)
+          (λ n x. rw (LinearIsometryEquiv.norm-map L) at (h'f (suc k) n x hk))
+          (λ n z _. hg n z) (λ n z _. hg' n z) (Set.mem-univ _) hg0 (Set.mem-univ _)
+          (λ n z hz.
+          (λ n z hz. HasDerivAt.iff_HasFDerivAt.0 (hg n z hz))
+          (λ n z hz. rw (ContinuousLinearMap.norm-to_span_singleton (g' n z)) (hg' n z hz)) hy₀ hg0
+          (λ n. ContDiff.Differentiable-iterated_fderiv (WithTop.coe-lt-coe.1 hlt) (hf n))
+          (λ t y hy. HasFDerivAt.fun-sum λ i _. hf i y hy) hx₀ hx (iff_CauchySeq-Finset.0 hf0))
+          add (sum λ i _. hfm m hm i) (
+          hy
+          hy₀ hg0 hy in
+          Summable.has_sum
+          λ n y. rw (ContinuousLinearMap.norm-to_span_singleton (g' n y)) (hg' n y)
+          λ n.
+          → Tendsto (λ (t : Finset α). ∑∈ t λ n. f n x) at_top (𝓝 ∑' λ (n : α). f n x) =
+          → x ∈ s
+          → ℕ↑ k ≤ N
+          → ∀ᶠ cofinite λ (i : α). ∀ᵖ λ (x : E). ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ᵖ v k i)
+        ((Nat.cast-lt {α = ℕ∞} ⦃almα = CanonicallyOrderedAdd.to_add_left_mono⦄).1
+        (fderiv-tsum (hv (suc k) hk)
+        (h'f : (k : ℕ)
+        (h't : IsPreconnected t) (hg : (n : α) (y : 𝕜) → y ∈ t → HasDerivAt (g n) (g' n y) y)
+        (hf : (n : α) (x : E) → HasFDerivAt (f n) (f' n x) x)
+        (hf : (n : α) (x : E) → HasFDerivAt (f n) (f' n x) x)
+        (hf : (n : α) (x : E) → x ∈ s → HasFDerivAt (f n) (f' n x) x)
+        (hf' : (n : α) (x : E) → x ∈ s → ‖ f' n x ‖ ≤ u n) (hx₀ : x₀ ∈ s)
+        (hf' : (n : α) (x : E) → ‖ f' n x ‖ ≤ u n)
+        (hf' : (n : α) (x : E) → ‖ f' n x ‖ ≤ u n) (hf0 : Summableᵘ λ (n : α). f n x₀) (x : E)
+        (hf0 : Summableᵘ λ (x : α). f x x₀) (hx : x ∈ s)
+        (hg : (n : α) (y : 𝕜) → HasDerivAt (g n) (g' n y) y)
+        (hg' : (n : α) (y : 𝕜) → y ∈ t → ‖ g' n y ‖ ≤ u n) (hy₀ : y₀ ∈ t)
+        (hg' : (n : α) (y : 𝕜) → ‖ g' n y ‖ ≤ u n)
+        (hg' : (n : α) (y : 𝕜) → ‖ g' n y ‖ ≤ u n) (hg0 : Summableᵘ λ (n : α). g n y₀) (y : 𝕜)
+        (hg0 : Summableᵘ λ (x : α). g x y₀) (hy : y ∈ t)
+        (hs : IsOpen s) (h's : IsPreconnected s)
+        (IsPreconnected.univ ⦃i = Connected.ConnectedSpace-to_preconnected_space⦄) (λ n z _. hg n z)
+        (PathConnectedSpace.connected_space).is_preconnected_univ' (λ n x _. hf n x)
+        (λ n x _. hf' n x) (Set.mem-univ x₀) hf0 (Set.mem-univ x)
+        (λ n y. DifferentiableAt.has_fderiv_at (Differentiable.differentiable_at (hf n))) hf' hf0 x)
+        (λ n z _. hg' n z) (Set.mem-univ _) hg0 (Set.mem-univ _)
+        A hx
+        by_em (∥ ((x₀ : E) × Summableᵘ λ n. f n x₀) ∥₁)
+        c : (m : ℕ) → ℕ↑ m ≤ N → ◌≤◌ (ℕ↑ m) (↑⊤ N)
+        c m h = WithTop.coe-le-coe.1 h
+        Cauchy.map_of_UniformCauchySeqOn-fderiv hs h's
+        ContinuousLinearMap.map-tsum (⟦ ContinuousLinearMap.smul_right_l 𝕜 𝕜 F ⟧ 𝟙)
+        d : (m : ℕ) → ℕ↑ m < N → ◌<◌ (ℕ↑ m) (↑⊤ N)
+        d m h = WithTop.coe-lt-coe.1 h
+        e : (m : ℕ) → ℕ↑ m < N → ℕ↑ (m + 1) ≤ N
+        e m h = subst (λ t. t ≤ N) (sym (Nat.cast-succ m)) (Order.add-one-le_of_lt h)
+        gd : (m : ℕ) (hm : ℕ↑ m ≤ N) (i : Subtype λ (i : α). i ∉ᵖ T m hm) → El (good m i.0)
+        gd m hm i = suppose_not λ n.
+        good : ℕ → α → Ω
+        good m i = ∀ᵖ λ (k : ℕ).
+        HasFDerivAt.tsum_of_IsPreconnected hu ht h't (λ n z hz. iff_HasFDerivAt.0 (hg n z hz))
+        hfm : (m : ℕ) → ℕ↑ m ≤ N → (i : α) → ContDiff 𝕜 (↑⊤ (ℕ↑ m)) (f i)
+        hfm m hm i = of_le (hf i) (WithTop.coe-le-coe.1 hm)
+        hg0 y)
+        hk in
+        ht : (m : ℕ) → ℕ↑ m ≤ N → Set.Finite (set_of λ (i : α). ¬ᵖ good m i)
+        ht m hm = Eventually.cofinite.0 (
+        iff_Continuous-Differentiable.1
+        let instance in𝕜E = NormedSpace.restrict_scalars ℝ 𝕜 E in
+        let instance irlnf𝕜 = IsRcLikeNormedField.rclike 𝕜 in
+        of_Summable-HasDerivAt_of_IsPreconnected hu IsOpen.univ
+        of_Summable-HasFDerivAt_of_IsPreconnected hu ht h't
+        of_Summable-HasFDerivAt_of_IsPreconnected hu IsOpen.univ
+        rw (fun_ext λ x. sym (Summable.sum-add-tsum-Subtype-compl (summ x) (T m hm))) (
+        summ : (x : E) → Summableᵘ λ (i : α). f i x
+        summ x =
+        T : (m : ℕ) → ℕ↑ m ≤ N → Finset α
+        T m hm = Set.Finite.to_finset (ht m hm)
+        tsum hu (λ n y. HasDerivAt.iff_HasFDerivAt.0 (hg n y))
+        z0 : ℕ↑ 0 ≤ N
+        z0 = rw ENat.nat_cast-zero zero-le
+        {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+        {f : α → E → F} {f' : α → E → E →L⟨ 𝕜 ⟩ F} (hu : Summableᵘ u)
+        {f : α → E → F} {f' : α → E → E →L⟨ 𝕜 ⟩ F} {s : Set E} {x₀ x : E} (hu : Summableᵘ u)
+        {f : α → E → F} {f' : α → E → E →L⟨ 𝕜 ⟩ F} {x₀ : E} (hu : Summableᵘ u)
+        {g g' : α → 𝕜 → F} (hu : Summableᵘ u) (hg : (n : α) (y : 𝕜) → HasDerivAt (g n) (g' n y) y)
+        {g g' : α → 𝕜 → F} {t : Set 𝕜} {y₀ y : 𝕜} (hu : Summableᵘ u) (ht : IsOpen t)
+        {g g' : α → 𝕜 → F} {y₀ : 𝕜} (hu : Summableᵘ u)
+        λ _ hy.
+        → ContDiff 𝕜 (↑⊤ N) λ (x : E). ∑' λ (i : α). f i x
+        → ContDiff 𝕜 (↑⊤ N) λ (x : E). ∑' λ (i : α). f i x
+        → Differentiable 𝕜 λ (y : E). ∑' λ (n : α). f n y
+        → Differentiable 𝕜 λ (z : 𝕜). ∑' λ (n : α). g n z
+        → Summableᵘ λ (n : α). f n x
+        → Summableᵘ λ (n : α). f n x
+        → Summableᵘ λ (n : α). g n y
+        → Summableᵘ λ (n : α). g n y
+        ∑' λ (n : α). iterated_fderiv 𝕜 k (f n) x
+        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+        ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+        ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+        ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      (continuous_multilinear_curry_fin0 𝕜 E F)))
+      (h's : IsPreconnected s) (hf : (n : α) (x : E) → x ∈ s → HasFDerivAt (f n) (f' n x) x)
+      (hf : (n : α) (x : E) → HasFDerivAt (f n) (f' n x) x)
+      (hf' : (n : α) (x : E) → x ∈ s → ‖ f' n x ‖ ≤ u n) (hx₀ : x₀ ∈ s)
+      (hf' : (n : α) (x : E) → ‖ f' n x ‖ ≤ u n) (hf0 : Summableᵘ λ (n : α). f n x₀) (x : E)
+      (hf' : (n : α) (x : E) → ‖ fderiv 𝕜 (f n) x ‖ ≤ u n) (hf0 : Summableᵘ λ (n : α). f n x₀)
+      (hf' : (n : α) (x : E) → ‖ fderiv 𝕜 (f n) x ‖ ≤ u n) (hf0 : Summableᵘ λ (n : α). f n x₀)
+      (hf0 : Summableᵘ λ (n : α). f n x₀) (hx : x ∈ s)
+      (hg : (n : α) (y : 𝕜) → y ∈ t → HasDerivAt (g n) (g' n y) y)
+      (hg' : (n : α) (y : 𝕜) → y ∈ t → ‖ g' n y ‖ ≤ u n) (hy₀ : y₀ ∈ t)
+      (hg' : (n : α) (y : 𝕜) → ‖ deriv (g n) y ‖ ≤ u n) (hg0 : Summableᵘ λ (n : α). g n y₀)
+      (hg' : (n : α) (y : 𝕜) → ‖ deriv (g n) y ‖ ≤ u n) (hg0 : Summableᵘ λ (n : α). g n y₀) (y : 𝕜)
+      (hg' : (n : α) (y : 𝕜) → ‖ g' n y ‖ ≤ u n) (hg0 : Summableᵘ λ (n : α). g n y₀) (y : 𝕜)
+      (hg0 : Summableᵘ λ (n : α). g n y₀) (hy : y ∈ t)
+      (hu : Summableᵘ u) (hg : (n : α) (y : 𝕜) → HasDerivAt (g n) (g' n y) y)
+      (hv : (k : ℕ) → ℕ↑ k ≤ N → Summableᵘ (v k)) where
+      (x : E)
+      Continuous-iterated_fderiv, Differentiable-iterated_fderiv, iff_Continuous-Differentiable,
+      ContinuousLinearMap.smul_right_lₗ ContinuousLinearMap.smul_rightₗ
+      ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.mk_continuous₂_of_exists
+      HasDerivAt.tsum hu (λ n z. DifferentiableAt.has_deriv_at (Differentiable.unfold (hg n) z)) hg'
+      HasFDerivAt.tsum hu
+      id, smul_right, smul_rightₗ, to_span_singleton
+      iff_CauchySeq-Finset, subtype, sum-add-tsum-Subtype-compl
+      iff_forall_Nat-le, of_le
+      iff_HasFDerivAt.1 (subst (λ D. HasFDerivAt (λ z. ∑' λ (n : α). g n z) D y) (sym e) h)
+      let A : (x : E)
+      let e =
+      let h =
+      let instance in𝕜E = NormedSpace.restrict_scalars ℝ 𝕜 E in
+      let instance irlnf𝕜 = IsRcLikeNormedField.rclike 𝕜 in
+      LinearIsometryEquiv.symm (continuous_multilinear_curry_left_equiv 𝕜 {n = k} (λ _. E) F) in
+      LinearMap.to_span_singleton
+      lt_of_lt_of_le
+      mk_continuous₂_of_exists
+      of_norm_bounded, of_norm_bounded_Eventually
+      of_TendstoUniformlyOn hs (TendstoUniformlyOn.tsum hu hf') (λ _ y hy. fun-sum λ n _. hf n y hy)
+      smul_right_l, smul_right_lₗ
+      tsum_of_IsPreconnected hu IsOpen.univ
+      tsum_of_IsPreconnected hu IsOpen.univ
+      uniform_cauchy_seq_on
+      where
+      where
+      {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+      {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+      {f : α → E → F} {x₀ : E} (hu : Summableᵘ u) (hf : (n : α) → Differentiable 𝕜 (f n))
+      {f : α → E → F} {x₀ : E} (hu : Summableᵘ u) (hf : (n : α) → Differentiable 𝕜 (f n))
+      {f' : α → E → E →L⟨ 𝕜 ⟩ F} {s : Set E} {x₀ x : E} (hu : Summableᵘ u) (hs : IsOpen s)
+      {f' : α → E → E →L⟨ 𝕜 ⟩ F} {x₀ : E} (hu : Summableᵘ u)
+      {g : α → 𝕜 → F} {y₀ : 𝕜} (hu : Summableᵘ u) (hg : (n : α) → Differentiable 𝕜 (g n))
+      {g : α → 𝕜 → F} {y₀ : 𝕜} (hu : Summableᵘ u) (hg : (n : α) → Differentiable 𝕜 (g n))
+      {v : ℕ → α → ℝ} {N : ℕ∞} (hf : (i : α) → ContDiff 𝕜 (↑⊤ N) (f i))
+      {y₀ y : 𝕜} (hu : Summableᵘ u) (ht : IsOpen t) (h't : IsPreconnected t)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type μ} ⦃cF : Coded F⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type μ} ⦃cF : Coded F⦄
+      → deriv (λ (y : 𝕜). ∑' λ (n : α). g n y) ≡ λ y. ∑' λ (n : α). deriv (g n) y
+      → deriv (λ z. ∑' λ (n : α). g n z) y ≡ ∑' λ (n : α). deriv (g n) y
+      → fderiv 𝕜 (λ (y : E). ∑' λ (n : α). f n y) ≡ λ x. ∑' λ (n : α). fderiv 𝕜 (f n) x
+      → fderiv 𝕜 (λ y. ∑' λ (n : α). f n y) x ≡ ∑' λ (n : α). fderiv 𝕜 (f n) x
+      → HasDerivAt (λ z. ∑' λ (n : α). g n z) (∑' λ (n : α). g' n y) y
+      → HasDerivAt (λ z. ∑' λ (n : α). g n z) (∑' λ (n : α). g' n y) y
+      → HasFDerivAt (λ y. ∑' λ (n : α). f n y) (∑' λ (n : α). f' n x) x
+      → HasFDerivAt (λ y. ∑' λ (n : α). f n y) (∑' λ (n : α). f' n x) x
+      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ} {f : α → E → F}
+      ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ} {f : α → E → F}
+      ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ} {g g' : α → 𝕜 → F} {t : Set 𝕜}
+      ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ} {g g' : α → 𝕜 → F} {y₀ : 𝕜}
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : α → E → F}
+      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
+      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    (h'f : (k : ℕ) (i : α) (x : E) → ℕ↑ k ≤ N → ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ v k i) {k : ℕ}
+    (h'f : (k : ℕ) (i : α) (x : E) → ℕ↑ k ≤ N → ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ v k i) {k : ℕ}
+    (hf : (i : α) → ContDiff 𝕜 (↑⊤ N) (f i)) (hv : (k : ℕ) → ℕ↑ k ≤ N → Summableᵘ (v k))
+    (hf : (i : α) → ContDiff 𝕜 (↑⊤ N) (f i)) (hv : (k : ℕ) → ℕ↑ k ≤ N → Summableᵘ (v k))
+    (hk : ℕ↑ k ≤ N)
+    (hk : ℕ↑ k ≤ N) (x : E)
+    -- ### Differentiability
+    -- bound on the derivatives, then the series converges everywhere on the set.
+    -- bound on the derivatives, then the series converges everywhere on the set.
+    -- Consider a series of functions `∑' λ i. f i x`. Assume that each individual function `f i` is
+    -- Consider a series of functions `∑' λ i. f i x`. Assume that each individual function `f i` is
+    -- Consider a series of functions `∑' λ n. f n x` on a preconnected open set. If the series
+    -- Consider a series of functions `∑' λ n. f n x` on a preconnected open set. If the series
+    -- Consider a series of functions `∑' λ n. f n x`. If all functions in the series are
+    -- Consider a series of functions `∑' λ n. f n x`. If all functions in the series are
+    -- Consider a series of functions `∑' λ n. f n x`. If the series converges at a point, and all
+    -- Consider a series of functions `∑' λ n. f n x`. If the series converges at a point, and all
+    -- converges at a point, and all functions in the series are differentiable with a summable
+    -- converges at a point, and all functions in the series are differentiable with a summable
+    -- differentiable with a summable bound on the derivatives, then the series is differentiable.
+    -- differentiable with a summable bound on the derivatives, then the series is differentiable.
+    -- for each `k ≤ N` (except maybe for finitely many `i`s). Then the series is also C^N.
+    -- for each `k ≤ N`. Then the series is also C^N.
+    -- functions in the series are differentiable with a summable bound on the derivatives, then the
+    -- functions in the series are differentiable with a summable bound on the derivatives, then the
+    -- Note that our assumptions do not ensure the pointwise convergence, but if there is no
+    -- Note that our assumptions do not ensure the pointwise convergence, but if there is no
+    -- of class C^N, and moreover there is a uniform summable upper bound on the `k`-th derivative
+    -- of class C^N, and moreover there is a uniform summable upper bound on the `k`-th derivative
+    -- pointwise convergence then the series is zero everywhere so the result still holds.
+    -- pointwise convergence then the series is zero everywhere so the result still holds.
+    -- series converges everywhere.
+    -- series converges everywhere.
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
     AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid, AddZero-to_zero, Algebra-id,
+    algebras, basics, class_codes, continuous_linear_maps, extended_naturals, fields, finsets,
+    ap (λ g x. ContinuousLinearMap.uncurry_left (fderiv 𝕜 g x)) (iterated_fderiv-tsum hf hv h'f hle)
+    CauchySeqᵖ, Cauchyᵖ, CompleteSpace, Continuous, EMetricSpace-to_pseudo_emetric_space, IsOpen,
+    Coded, El, Subtype, ap, by_em, fun_ext, fun_ext⁻, in_not, obtain, out_not, subst, suc,
     CommMonoid-to_monoid, CommRing-to_comm_monoid, DivisionRing-to_ring, Field-to_comm_ring,
-    Nat-has_add, Nat-has_le, Nat-has_lt, NegZeroClass-to_zero, Pi-has_add, Pi-has_zero,
-    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, is_bot_zero_class, zero-le, ℕ↑, ∑∈
-from mathlib.Prelude.Analysis use
+    continuous_multilinear_curry_fin0, continuous_multilinear_curry_left_equiv
+    continuous_multilinear_curry_left_equiv iterated_fderiv
+    ContinuousLinearMap-complete_space_of_sequential_space, ContinuousLinearMap-t2_space,
+    ContinuousLinearMap-uniform_space
+    ContinuousMultilinearMap-add_comm_monoid, ContinuousMultilinearMap-smul_comm_class
+    ContinuousMultilinearMap-complete_space_of_sequential_space,
+    ContinuousMultilinearMap-continuous_const_smul, ContinuousMultilinearMap-t2_space
+    ContinuousMultilinearMap-has_op_norm', ContinuousMultilinearMap-normed_space',
+    ContinuousMultilinearMap-seminormed_add_comm_group
     DenselyNormedField-to_normed_field, IsRcLikeNormedField,
+    fderiv-iterated_fderiv, iterated_fderiv, norm-iterated_fderiv-zero
+    Fin-countable, Fin-fintype, Finset, Finset-inhabited_finset, LinearOrder-to_partial_order,
+    HasSumᵖ, Summableᵘ, tsum-eq-zero_of_not-Summable, ∑'◌
+    inner_product_spaces, orders, real_line
+    le_trans, lt_of_lt_of_le, nonempty_of_inhabited, set_of, ↑⊤◌
+    let hle : ℕ↑ k ≤ N = le_of_lt hlt in
+    let hlt : ℕ↑ k < N =
+    let L =
+    LinearIsometryEquiv.symm LinearIsometryEquiv.to_continuous_linear_equiv
+    LinearIsometryEquiv.to_continuous_linear_equiv (LinearIsometryEquiv.symm
+    LinearIsometryEquiv.to_linear_isometry continuous_multilinear_curry_fin0
+    Nat-has_add, Nat-has_le, Nat-has_lt, NegZeroClass-to_zero, Pi-has_add, Pi-has_zero,
+    Nat-preorder, Set, Set-has_membership, WithTop-coded, WithTop-preorder, i_inf, le_of_lt,
     NonUnitalNormedCommRing-to_non_unital_normed_ring,
     NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
     NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
     NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
     NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedSpace, Real-add_comm_group,
-    Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedRing-to_pseudo_metric_space, ℝ, ‖◌‖
-from mathlib.Prelude.Base use
-    Coded, El, Subtype, ap, by_em, fun_ext, fun_ext⁻, in_not, obtain, out_not, subst, suc,
-    suppose_not, sym, zero, Ω, ℕ, ∀ᵖ, 𝟘, 𝟙, ¬ᵖ◌, ◌+◌, ◌<◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Fin-countable, Fin-fintype, Finset, Finset-inhabited_finset, LinearOrder-to_partial_order,
-    Nat-preorder, Set, Set-has_membership, WithTop-coded, WithTop-preorder, i_inf, le_of_lt,
-    le_trans, lt_of_lt_of_le, nonempty_of_inhabited, set_of, ↑⊤◌
-from mathlib.Prelude.Topology use
-    CauchySeqᵖ, Cauchyᵖ, CompleteSpace, Continuous, EMetricSpace-to_pseudo_emetric_space, IsOpen,
+    of_Summable-HasDerivAt hu hg hg' hg0 y =
+    of_Summable-HasDerivAt_of_IsPreconnected {g'} hu ht h't hg hg' hy₀ hg0 hy =
+    of_Summable-HasFDerivAt {E} {x₀} hu hf hf' hf0 x =
+    of_Summable-HasFDerivAt_of_IsPreconnected hu hs h's hf hf' hx₀ hf0 hx = iff_CauchySeq-Finset.1 (
     Pi-topological_space, Real-is_uniform_add_group, Tendsto,
-    TopologicalSpace-first_countable_topology_forall, at_top,
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use mem-to_finset, to_finset
+    pub of_Summable-HasDerivAt {μ} :
+    pub of_Summable-HasDerivAt_of_IsPreconnected {μ} :
+    pub of_Summable-HasFDerivAt {μ ν} :
+    pub of_Summable-HasFDerivAt_of_IsPreconnected {μ ν} :
+    pub tsum : (h'f : (k : ℕ) (i : α) (x : E) → ℕ↑ k ≤ N → ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ v k i)
+    pub tsum {μ ν} :
+    pub tsum' {μ} :
+    pub tsum_of_Eventually :
+    Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space,
+    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    SeminormedRing-to_pseudo_metric_space, ℝ, ‖◌‖
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, is_bot_zero_class, zero-le, ℕ↑, ∑∈
     separately_continuous_mul_of_continuous_mul, ∀ᶠ, ◌→L⟨◌⟩◌, 𝓝◌
-from mathlib.Topology.Algebra.InfiniteSum.Defs use
-    HasSumᵖ, Summableᵘ, tsum-eq-zero_of_not-Summable, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.Module.ContinuousLinearEquiv
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.Algebra.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-add_comm_monoid, ContinuousMultilinearMap-smul_comm_class
-from mathlib.Topology.Algebra.Module.Multilinear.Topology use
-    ContinuousMultilinearMap-complete_space_of_sequential_space,
-    ContinuousMultilinearMap-continuous_const_smul, ContinuousMultilinearMap-t2_space
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-complete_space_of_sequential_space, ContinuousLinearMap-t2_space,
-    ContinuousLinearMap-uniform_space
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-use mathlib.Topology.Connected.Basic as Connected
-from mathlib.Topology.Connected.Basic use IsPreconnected
-use mathlib.Topology.Connected.Basic.IsPreconnected
-from mathlib.Topology.Connected.PathConnected use PathConnectedSpace-connected_space
-use mathlib.Topology.Connected.PathConnected.PathConnectedSpace
-pub mod ContDiff where
+    suppose_not, sym, zero, Ω, ℕ, ∀ᵖ, 𝟘, 𝟙, ¬ᵖ◌, ◌+◌, ◌<◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌,
+    TopologicalSpace-first_countable_topology_forall, at_top,
+    tsum h'f =
+    tsum {E} {f} hu hf hf' =
+    tsum' {g'} hu hg hg' =
+    tsum_of_Eventually h'f = iff_forall_Nat-le.1 λ m hm.
+    unfolding CauchySeqᵖ Cauchyᵖ
+    {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν}
+    {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν}
+    → iterated_fderiv 𝕜 k (λ (y : E). ∑' λ (n : α). f n y) ≡ λ x.
+    → iterated_fderiv 𝕜 k (λ y. ∑' λ (n : α). f n y) x ≡ ∑' λ (n : α). iterated_fderiv 𝕜 k (f n) x
+    ∙ ap (λ g x. ContinuousLinearMap.uncurry_left (g x))
+    ∙ fun_ext λ x. ContinuousLinearEquiv.map-tsum (LinearIsometryEquiv.to_continuous_linear_equiv L)
+    ◌≤◌, ◌⬝◌, ⟦◌⟧
+    ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+    ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+    ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : α → E → F} {v : ℕ → α → ℝ} {N : ℕ∞}
+    ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : α → E → F} {v : ℕ → α → ℝ} {N : ℕ∞}
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+  -- Consider a series of functions `∑' λ n. f n x` on a preconnected open set. If the series
+  -- Consider a series of functions `∑' λ n. f n x` on a preconnected open set. If the series
+  -- Consider a series of functions `∑' λ n. f n x`. If the series converges at a point, and all
+  -- Consider a series of functions `∑' λ n. f n x`. If the series converges at a point, and all
+  -- converges at a point, and all functions in the series are differentiable with a summable bound
+  -- converges at a point, and all functions in the series are differentiable with a summable bound
+  -- functions in the series are differentiable with a summable bound on the derivatives, then the
+  -- functions in the series are differentiable with a summable bound on the derivatives, then the
+  -- of the derivatives.
+  -- of the derivatives.
+  -- on the derivatives, then the series is differentiable on the set and its derivative is the sum
+  -- on the derivatives, then the series is differentiable on the set and its derivative is the sum
+  -- series is differentiable and its derivative is the sum of the derivatives.
+  -- series is differentiable and its derivative is the sum of the derivatives.
+  deriv-tsum hu hg hg' hg0 = fun_ext (deriv-tsum_apply hu hg hg' hg0)
+  deriv-tsum_apply hu hg hg' hg0 y = HasDerivAt.deriv (
+  fderiv-tsum hu hf hf' hf0 = fun_ext (fderiv-tsum_apply hu hf hf' hf0)
+  fderiv-tsum_apply hu hf hf' hf0 x = HasFDerivAt.fderiv (
+  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ where
+  pub deriv-tsum {μ} :
+  pub deriv-tsum_apply {μ} :
+  pub fderiv-tsum {μ ν} :
+  pub fderiv-tsum_apply {μ ν} :
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
   pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use
-      Continuous-iterated_fderiv, Differentiable-iterated_fderiv, iff_Continuous-Differentiable,
-      iff_forall_Nat-le, of_le
   pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff use add, sum
-mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Module.Multilinear.Curry.ContinuousLinearMap use uncurry_left
-  pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use norm-to_span_singleton
-  pub from mathlib.Topology.Algebra.InfiniteSum.Module.ContinuousLinearMap use map-tsum
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
-      smul_right_l, smul_right_lₗ
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      id, smul_right, smul_rightₗ, to_span_singleton
-pub mod Differentiable where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, iff_HasFDerivAt
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt use fun-sum
   pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use differentiable_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use has_fderiv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use differentiable_at, fderiv
   pub from mathlib.Analysis.Calculus.FDeriv.Const.Differentiable use const
   pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold, «unfold»
-mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use has_fderiv_at
-mod Eventually where
+  pub from mathlib.Analysis.Calculus.UniformLimitsDeriv.HasFDerivAt use of_TendstoUniformlyOn
+  pub from mathlib.Analysis.Normed.Group.FunctionSeries.TendstoUniformlyOn use tsum
+  pub from mathlib.Analysis.Normed.Group.InfiniteSum.Summable use
+  pub from mathlib.Analysis.Normed.Module.Multilinear.Curry.ContinuousLinearMap use uncurry_left
+  pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use norm-to_span_singleton
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-univ
   pub from mathlib.Order.Filter.Basic.Eventually use mono
   pub from mathlib.Order.Filter.Cofinite.Eventually use cofinite
   pub from mathlib.Order.Filter.Finite.Eventually use all_Finset
-pub mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, iff_HasFDerivAt
-pub mod HasFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt use fun-sum
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use differentiable_at, fderiv
-  pub from mathlib.Analysis.Calculus.UniformLimitsDeriv.HasFDerivAt use of_TendstoUniformlyOn
-mod IsOpen where
-  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
-mod LinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
-      mk_continuous₂_of_exists
-  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
-
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-univ
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use mem-to_finset, to_finset
-
-pub mod Summable where
-  pub from mathlib.Analysis.Normed.Group.InfiniteSum.Summable use
-      of_norm_bounded, of_norm_bounded_Eventually
   pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum
   pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use
-      iff_CauchySeq-Finset, subtype, sum-add-tsum-Subtype-compl
-
-mod TendstoUniformlyOn where
-  pub from mathlib.Analysis.Normed.Group.FunctionSeries.TendstoUniformlyOn use tsum
+  pub from mathlib.Topology.Algebra.InfiniteSum.Module.ContinuousLinearMap use map-tsum
+  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
   pub from mathlib.Topology.UniformSpace.UniformConvergence.TendstoUniformlyOn use
-      uniform_cauchy_seq_on
-
-pub mod Summable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ where
-    -- ### Differentiability
-
-    -- Consider a series of functions `∑' λ n. f n x` on a preconnected open set. If the series
-    -- converges at a point, and all functions in the series are differentiable with a summable
-    -- bound on the derivatives, then the series converges everywhere on the set.
-    pub of_Summable-HasFDerivAt_of_IsPreconnected {μ ν} :
-        {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-        {f : α → E → F} {f' : α → E → E →L⟨ 𝕜 ⟩ F} {s : Set E} {x₀ x : E} (hu : Summableᵘ u)
-        (hs : IsOpen s) (h's : IsPreconnected s)
-        (hf : (n : α) (x : E) → x ∈ s → HasFDerivAt (f n) (f' n x) x)
-        (hf' : (n : α) (x : E) → x ∈ s → ‖ f' n x ‖ ≤ u n) (hx₀ : x₀ ∈ s)
-        (hf0 : Summableᵘ λ (x : α). f x x₀) (hx : x ∈ s)
-        → Summableᵘ λ (n : α). f n x
-    unfolding CauchySeqᵖ Cauchyᵖ
-    of_Summable-HasFDerivAt_of_IsPreconnected hu hs h's hf hf' hx₀ hf0 hx = iff_CauchySeq-Finset.1 (
-        Cauchy.map_of_UniformCauchySeqOn-fderiv hs h's
-          (TendstoUniformlyOn.uniform_cauchy_seq_on (TendstoUniformlyOn.tsum hu hf'))
-          (λ t y hy. HasFDerivAt.fun-sum λ i _. hf i y hy) hx₀ hx (iff_CauchySeq-Finset.0 hf0))
-
-    -- Consider a series of functions `∑' λ n. f n x` on a preconnected open set. If the series
-    -- converges at a point, and all functions in the series are differentiable with a summable
-    -- bound on the derivatives, then the series converges everywhere on the set.
-    pub of_Summable-HasDerivAt_of_IsPreconnected {μ} :
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-        {g g' : α → 𝕜 → F} {t : Set 𝕜} {y₀ y : 𝕜} (hu : Summableᵘ u) (ht : IsOpen t)
-        (h't : IsPreconnected t) (hg : (n : α) (y : 𝕜) → y ∈ t → HasDerivAt (g n) (g' n y) y)
-        (hg' : (n : α) (y : 𝕜) → y ∈ t → ‖ g' n y ‖ ≤ u n) (hy₀ : y₀ ∈ t)
-        (hg0 : Summableᵘ λ (x : α). g x y₀) (hy : y ∈ t)
-        → Summableᵘ λ (n : α). g n y
-    of_Summable-HasDerivAt_of_IsPreconnected {g'} hu ht h't hg hg' hy₀ hg0 hy =
-        of_Summable-HasFDerivAt_of_IsPreconnected hu ht h't
-          (λ n z hz. HasDerivAt.iff_HasFDerivAt.0 (hg n z hz))
-          (λ n z hz. rw (ContinuousLinearMap.norm-to_span_singleton (g' n z)) (hg' n z hz)) hy₀ hg0
-          hy
-
-pub mod HasFDerivAt where
-  -- Consider a series of functions `∑' λ n. f n x` on a preconnected open set. If the series
-  -- converges at a point, and all functions in the series are differentiable with a summable bound
-  -- on the derivatives, then the series is differentiable on the set and its derivative is the sum
-  -- of the derivatives.
-  pub tsum_of_IsPreconnected {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ} {f : α → E → F}
-      {f' : α → E → E →L⟨ 𝕜 ⟩ F} {s : Set E} {x₀ x : E} (hu : Summableᵘ u) (hs : IsOpen s)
-      (h's : IsPreconnected s) (hf : (n : α) (x : E) → x ∈ s → HasFDerivAt (f n) (f' n x) x)
-      (hf' : (n : α) (x : E) → x ∈ s → ‖ f' n x ‖ ≤ u n) (hx₀ : x₀ ∈ s)
-      (hf0 : Summableᵘ λ (n : α). f n x₀) (hx : x ∈ s)
-      → HasFDerivAt (λ y. ∑' λ (n : α). f n y) (∑' λ (n : α). f' n x) x
-  unfolding HasSumᵖ SummationFilter.unconditional at_top i_inf
-  tsum_of_IsPreconnected {α} {E} {f} {s} hu hs h's hf hf' hx₀ hf0 hx =
-      let A : (x : E)
-          → x ∈ s
-          → Tendsto (λ (t : Finset α). ∑∈ t λ n. f n x) at_top (𝓝 ∑' λ (n : α). f n x) =
-        λ _ hy.
-          Summable.has_sum
-            (Summable.of_Summable-HasFDerivAt_of_IsPreconnected hu hs h's hf hf' hx₀ hf0 hy) in
-      of_TendstoUniformlyOn hs (TendstoUniformlyOn.tsum hu hf') (λ _ y hy. fun-sum λ n _. hf n y hy)
-        A hx
-
-pub mod HasDerivAt where
-  -- Consider a series of functions `∑' λ n. f n x` on a preconnected open set. If the series
-  -- converges at a point, and all functions in the series are differentiable with a summable bound
-  -- on the derivatives, then the series is differentiable on the set and its derivative is the sum
-  -- of the derivatives.
-  pub tsum_of_IsPreconnected {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ} {g g' : α → 𝕜 → F} {t : Set 𝕜}
-      {y₀ y : 𝕜} (hu : Summableᵘ u) (ht : IsOpen t) (h't : IsPreconnected t)
-      (hg : (n : α) (y : 𝕜) → y ∈ t → HasDerivAt (g n) (g' n y) y)
-      (hg' : (n : α) (y : 𝕜) → y ∈ t → ‖ g' n y ‖ ≤ u n) (hy₀ : y₀ ∈ t)
-      (hg0 : Summableᵘ λ (n : α). g n y₀) (hy : y ∈ t)
-      → HasDerivAt (λ z. ∑' λ (n : α). g n z) (∑' λ (n : α). g' n y) y
-  unfolding ContinuousLinearMap.id ContinuousLinearMap.smul_right ContinuousLinearMap.smul_right_l
-      ContinuousLinearMap.smul_right_lₗ ContinuousLinearMap.smul_rightₗ
-      ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.mk_continuous₂_of_exists
-      LinearMap.to_span_singleton
-  tsum_of_IsPreconnected {α} {𝕜} {F} {u} {g} {g'} {y} hu ht h't hg hg' hy₀ hg0 hy =
-      let e =
-        ContinuousLinearMap.map-tsum (⟦ ContinuousLinearMap.smul_right_l 𝕜 𝕜 F ⟧ 𝟙)
-          (Summable.of_norm_bounded hu λ n. hg' n y hy) in
-      let h =
-        HasFDerivAt.tsum_of_IsPreconnected hu ht h't (λ n z hz. iff_HasFDerivAt.0 (hg n z hz))
-          (λ n z hz.
-            subst (λ r. r ≤ u n) (sym (ContinuousLinearMap.norm-to_span_singleton (g' n z)))
-              (hg' n z hz))
-          hy₀ hg0 hy in
-      iff_HasFDerivAt.1 (subst (λ D. HasFDerivAt (λ z. ∑' λ (n : α). g n z) D y) (sym e) h)
-
-pub mod Summable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ where
-    -- Consider a series of functions `∑' λ n. f n x`. If the series converges at a point, and all
-    -- functions in the series are differentiable with a summable bound on the derivatives, then the
-    -- series converges everywhere.
-    pub of_Summable-HasFDerivAt {μ ν} :
-        {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-        {f : α → E → F} {f' : α → E → E →L⟨ 𝕜 ⟩ F} {x₀ : E} (hu : Summableᵘ u)
-        (hf : (n : α) (x : E) → HasFDerivAt (f n) (f' n x) x)
-        (hf' : (n : α) (x : E) → ‖ f' n x ‖ ≤ u n) (hf0 : Summableᵘ λ (n : α). f n x₀) (x : E)
-        → Summableᵘ λ (n : α). f n x
-    of_Summable-HasFDerivAt {E} {x₀} hu hf hf' hf0 x =
-        let instance irlnf𝕜 = IsRcLikeNormedField.rclike 𝕜 in
-        let instance in𝕜E = NormedSpace.restrict_scalars ℝ 𝕜 E in
-        of_Summable-HasFDerivAt_of_IsPreconnected hu IsOpen.univ
-          (PathConnectedSpace.connected_space).is_preconnected_univ' (λ n x _. hf n x)
-          (λ n x _. hf' n x) (Set.mem-univ x₀) hf0 (Set.mem-univ x)
-
-    -- Consider a series of functions `∑' λ n. f n x`. If the series converges at a point, and all
-    -- functions in the series are differentiable with a summable bound on the derivatives, then the
-    -- series converges everywhere.
-    pub of_Summable-HasDerivAt {μ} :
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-        {g g' : α → 𝕜 → F} {y₀ : 𝕜} (hu : Summableᵘ u)
-        (hg : (n : α) (y : 𝕜) → HasDerivAt (g n) (g' n y) y)
-        (hg' : (n : α) (y : 𝕜) → ‖ g' n y ‖ ≤ u n) (hg0 : Summableᵘ λ (n : α). g n y₀) (y : 𝕜)
-        → Summableᵘ λ (n : α). g n y
-    of_Summable-HasDerivAt hu hg hg' hg0 y =
-        of_Summable-HasDerivAt_of_IsPreconnected hu IsOpen.univ
-          (IsPreconnected.univ ⦃i = Connected.ConnectedSpace-to_preconnected_space⦄)
-          (λ n z _. hg n z) (λ n z _. hg' n z) (Set.mem-univ _) hg0 (Set.mem-univ _)
-
-pub mod HasFDerivAt where
-  -- Consider a series of functions `∑' λ n. f n x`. If the series converges at a point, and all
-  -- functions in the series are differentiable with a summable bound on the derivatives, then the
-  -- series is differentiable and its derivative is the sum of the derivatives.
+  pub mod Finite where
   pub tsum {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ} {f : α → E → F}
-      {f' : α → E → E →L⟨ 𝕜 ⟩ F} {x₀ : E} (hu : Summableᵘ u)
-      (hf : (n : α) (x : E) → HasFDerivAt (f n) (f' n x) x)
-      (hf' : (n : α) (x : E) → ‖ f' n x ‖ ≤ u n) (hf0 : Summableᵘ λ (n : α). f n x₀) (x : E)
-      → HasFDerivAt (λ y. ∑' λ (n : α). f n y) (∑' λ (n : α). f' n x) x
-  tsum {𝕜} {E} {x₀} hu hf hf' hf0 x =
-      let instance irlnf𝕜 = IsRcLikeNormedField.rclike 𝕜 in
-      let instance in𝕜E = NormedSpace.restrict_scalars ℝ 𝕜 E in
-      tsum_of_IsPreconnected hu IsOpen.univ
-        (PathConnectedSpace.connected_space).is_preconnected_univ' (λ n x _. hf n x)
-        (λ n x _. hf' n x) (Set.mem-univ x₀) hf0 (Set.mem-univ x)
-
-pub mod HasDerivAt where
-  -- Consider a series of functions `∑' λ n. f n x`. If the series converges at a point, and all
-  -- functions in the series are differentiable with a summable bound on the derivatives, then the
-  -- series is differentiable and its derivative is the sum of the derivatives.
   pub tsum {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ} {g g' : α → 𝕜 → F} {y₀ : 𝕜}
-      (hu : Summableᵘ u) (hg : (n : α) (y : 𝕜) → HasDerivAt (g n) (g' n y) y)
-      (hg' : (n : α) (y : 𝕜) → ‖ g' n y ‖ ≤ u n) (hg0 : Summableᵘ λ (n : α). g n y₀) (y : 𝕜)
-      → HasDerivAt (λ z. ∑' λ (n : α). g n z) (∑' λ (n : α). g' n y) y
+  pub tsum_of_IsPreconnected {ℓ κ μ ν} :
+  pub tsum_of_IsPreconnected {ℓ κ μ} :
   tsum hu hg hg' hg0 y =
-      tsum_of_IsPreconnected hu IsOpen.univ
-        (IsPreconnected.univ ⦃i = Connected.ConnectedSpace-to_preconnected_space⦄) (λ n z _. hg n z)
-        (λ n z _. hg' n z) (Set.mem-univ _) hg0 (Set.mem-univ _)
-
-pub mod Differentiable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ where
-    -- Consider a series of functions `∑' λ n. f n x`. If all functions in the series are
-    -- differentiable with a summable bound on the derivatives, then the series is differentiable.
-    -- Note that our assumptions do not ensure the pointwise convergence, but if there is no
-    -- pointwise convergence then the series is zero everywhere so the result still holds.
-    pub tsum {μ ν} :
-        {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-        {f : α → E → F} {f' : α → E → E →L⟨ 𝕜 ⟩ F} (hu : Summableᵘ u)
-        (hf : (n : α) (x : E) → HasFDerivAt (f n) (f' n x) x)
-        (hf' : (n : α) (x : E) → ‖ f' n x ‖ ≤ u n)
-        → Differentiable 𝕜 λ (y : E). ∑' λ (n : α). f n y
-    tsum {E} {f} hu hf hf' =
-        by_em (∥ ((x₀ : E) × Summableᵘ λ n. f n x₀) ∥₁)
-          (λ h. fold λ x.
-            obtain h λ x₀ hf0. HasFDerivAt.differentiable_at (HasFDerivAt.tsum hu hf hf' hf0 x))
-          λ n.
-            let e : (λ (y : E). ∑' λ (k : α). f k y) ≡ (λ (_ : E). 𝟘) =
-              fun_ext λ y. tsum-eq-zero_of_not-Summable λ s. n (∣ (y, s) ∣₁) in
-            rw e (const 𝟘)
-
-    -- Consider a series of functions `∑' λ n. f n x`. If all functions in the series are
-    -- differentiable with a summable bound on the derivatives, then the series is differentiable.
-    -- Note that our assumptions do not ensure the pointwise convergence, but if there is no
-    -- pointwise convergence then the series is zero everywhere so the result still holds.
-    pub tsum' {μ} :
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-        {g g' : α → 𝕜 → F} (hu : Summableᵘ u) (hg : (n : α) (y : 𝕜) → HasDerivAt (g n) (g' n y) y)
-        (hg' : (n : α) (y : 𝕜) → ‖ g' n y ‖ ≤ u n)
-        → Differentiable 𝕜 λ (z : 𝕜). ∑' λ (n : α). g n z
-    tsum' {g'} hu hg hg' =
-        tsum hu (λ n y. HasDerivAt.iff_HasFDerivAt.0 (hg n y))
-          λ n y. rw (ContinuousLinearMap.norm-to_span_singleton (g' n y)) (hg' n y)
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ where
-  pub fderiv-tsum_apply {μ ν} :
-      {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-      {f : α → E → F} {x₀ : E} (hu : Summableᵘ u) (hf : (n : α) → Differentiable 𝕜 (f n))
-      (hf' : (n : α) (x : E) → ‖ fderiv 𝕜 (f n) x ‖ ≤ u n) (hf0 : Summableᵘ λ (n : α). f n x₀)
-      (x : E)
-      → fderiv 𝕜 (λ y. ∑' λ (n : α). f n y) x ≡ ∑' λ (n : α). fderiv 𝕜 (f n) x
-  fderiv-tsum_apply hu hf hf' hf0 x = HasFDerivAt.fderiv (
-      HasFDerivAt.tsum hu
-        (λ n y. DifferentiableAt.has_fderiv_at (Differentiable.differentiable_at (hf n))) hf' hf0 x)
-
-  pub deriv-tsum_apply {μ} :
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-      {g : α → 𝕜 → F} {y₀ : 𝕜} (hu : Summableᵘ u) (hg : (n : α) → Differentiable 𝕜 (g n))
-      (hg' : (n : α) (y : 𝕜) → ‖ deriv (g n) y ‖ ≤ u n) (hg0 : Summableᵘ λ (n : α). g n y₀) (y : 𝕜)
-      → deriv (λ z. ∑' λ (n : α). g n z) y ≡ ∑' λ (n : α). deriv (g n) y
-  deriv-tsum_apply hu hg hg' hg0 y = HasDerivAt.deriv (
-      HasDerivAt.tsum hu (λ n z. DifferentiableAt.has_deriv_at (Differentiable.unfold (hg n) z)) hg'
-        hg0 y)
-
-  pub fderiv-tsum {μ ν} :
-      {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-      {f : α → E → F} {x₀ : E} (hu : Summableᵘ u) (hf : (n : α) → Differentiable 𝕜 (f n))
-      (hf' : (n : α) (x : E) → ‖ fderiv 𝕜 (f n) x ‖ ≤ u n) (hf0 : Summableᵘ λ (n : α). f n x₀)
-      → fderiv 𝕜 (λ (y : E). ∑' λ (n : α). f n y) ≡ λ x. ∑' λ (n : α). fderiv 𝕜 (f n) x
-  fderiv-tsum hu hf hf' hf0 = fun_ext (fderiv-tsum_apply hu hf hf' hf0)
-
-  pub deriv-tsum {μ} :
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : α → ℝ}
-      {g : α → 𝕜 → F} {y₀ : 𝕜} (hu : Summableᵘ u) (hg : (n : α) → Differentiable 𝕜 (g n))
-      (hg' : (n : α) (y : 𝕜) → ‖ deriv (g n) y ‖ ≤ u n) (hg0 : Summableᵘ λ (n : α). g n y₀)
-      → deriv (λ (y : 𝕜). ∑' λ (n : α). g n y) ≡ λ y. ∑' λ (n : α). deriv (g n) y
-  deriv-tsum hu hg hg' hg0 = fun_ext (deriv-tsum_apply hu hg hg' hg0)
-
+  tsum {𝕜} {E} {x₀} hu hf hf' hf0 x =
+  tsum_of_IsPreconnected {α} {E} {f} {s} hu hs h's hf hf' hx₀ hf0 hx =
+  tsum_of_IsPreconnected {α} {𝕜} {F} {u} {g} {g'} {y} hu ht h't hg hg' hy₀ hg0 hy =
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+  unfolding ContinuousLinearMap.id ContinuousLinearMap.smul_right ContinuousLinearMap.smul_right_l
+  unfolding HasSumᵖ SummationFilter.unconditional at_top i_inf
+--
+--
+--
+--
+-- # Smoothness of series
 -- ### Higher smoothness
-
+-- * `ContDiff.tsum` ensures that a series of C^n functions is C^n.
+-- * `Differentiable.tsum` ensures that a series of differentiable functions is differentiable.
+-- Authors: Sébastien Gouëzel
 -- Consider a series of C^n functions, with summable uniform bounds on the successive
--- derivatives. Then the iterated derivative of the sum is the sum of the iterated derivative.
-pub iterated_fderiv-tsum {ℓ κ μ ν} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν}
-    ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : α → E → F} {v : ℕ → α → ℝ} {N : ℕ∞}
-    (hf : (i : α) → ContDiff 𝕜 (↑⊤ N) (f i)) (hv : (k : ℕ) → ℕ↑ k ≤ N → Summableᵘ (v k))
-    (h'f : (k : ℕ) (i : α) (x : E) → ℕ↑ k ≤ N → ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ v k i) {k : ℕ}
-    (hk : ℕ↑ k ≤ N)
-    → iterated_fderiv 𝕜 k (λ (y : E). ∑' λ (n : α). f n y) ≡ λ x.
-        ∑' λ (n : α). iterated_fderiv 𝕜 k (f n) x
-unfolding DFunLike.coe LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.of_bounds
-    LinearIsometryEquiv.symm LinearIsometryEquiv.to_continuous_linear_equiv
-    LinearIsometryEquiv.to_linear_isometry continuous_multilinear_curry_fin0
-    continuous_multilinear_curry_left_equiv iterated_fderiv
-iterated_fderiv-tsum {𝕜} {E} {F} _ _ _ {k = zero} _ = fun_ext λ x. ContinuousLinearEquiv.map-tsum (
-    LinearIsometryEquiv.to_continuous_linear_equiv (LinearIsometryEquiv.symm
-      (continuous_multilinear_curry_fin0 𝕜 E F)))
-iterated_fderiv-tsum {𝕜} {E} {F} {f} {v} {N} hf hv h'f {k = suc k} hk =
-    let hlt : ℕ↑ k < N =
-      lt_of_lt_of_le
-        ((Nat.cast-lt {α = ℕ∞} ⦃almα = CanonicallyOrderedAdd.to_add_left_mono⦄).1
-          (Nat.lt-succ_self k))
-        hk in
-    let hle : ℕ↑ k ≤ N = le_of_lt hlt in
-    let L =
-      LinearIsometryEquiv.symm (continuous_multilinear_curry_left_equiv 𝕜 {n = k} (λ _. E) F) in
-    ap (λ g x. ContinuousLinearMap.uncurry_left (fderiv 𝕜 g x)) (iterated_fderiv-tsum hf hv h'f hle)
-    ∙ ap (λ g x. ContinuousLinearMap.uncurry_left (g x))
-        (fderiv-tsum (hv (suc k) hk)
-          (λ n. ContDiff.Differentiable-iterated_fderiv (WithTop.coe-lt-coe.1 hlt) (hf n))
-          (λ n x. rw (LinearIsometryEquiv.norm-map L) at (h'f (suc k) n x hk))
-          (Summable.of_norm_bounded (hv k hle) λ n. h'f k n 𝟘 hle))
-    ∙ fun_ext λ x. ContinuousLinearEquiv.map-tsum (LinearIsometryEquiv.to_continuous_linear_equiv L)
-
 -- Consider a series of smooth functions, with summable uniform bounds on the successive
+-- Copyright (c) 2022 Sébastien Gouëzel. All rights reserved.
 -- derivatives. Then the iterated derivative of the sum is the sum of the iterated derivative.
-pub iterated_fderiv-tsum_apply {ℓ κ μ ν} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν}
-    ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : α → E → F} {v : ℕ → α → ℝ} {N : ℕ∞}
-    (hf : (i : α) → ContDiff 𝕜 (↑⊤ N) (f i)) (hv : (k : ℕ) → ℕ↑ k ≤ N → Summableᵘ (v k))
-    (h'f : (k : ℕ) (i : α) (x : E) → ℕ↑ k ≤ N → ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ v k i) {k : ℕ}
-    (hk : ℕ↑ k ≤ N) (x : E)
-    → iterated_fderiv 𝕜 k (λ y. ∑' λ (n : α). f n y) x ≡ ∑' λ (n : α). iterated_fderiv 𝕜 k (f n) x
+-- derivatives. Then the iterated derivative of the sum is the sum of the iterated derivative.
+-- function in the series is and additionally suitable uniform summable bounds are satisfied.
+-- Modified by Anthropic, 2026-12-13
+-- More specifically,
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We also give versions of these statements which are localized to a set.
+-- We show that series of functions are differentiable, or smooth, when each individual
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-nat_cast
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff
+from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries use
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable, HasFDerivAt, fderiv
+from mathlib.Analysis.Calculus.MeanValue use Convex-path_connected_space
+from mathlib.Analysis.Normed.Module.Convex use NormedSpace-path_connected_space
+from mathlib.Analysis.Normed.Module.Multilinear.Basic use
+from mathlib.Analysis.Normed.Module.Multilinear.Curry use
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Data.Finset.Basic use Finset-is_directed_subset
+from mathlib.Instances.Parts.Analysis use
+from mathlib.Order.Filter.Cofinite use cofinite
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.InfiniteSum.Defs use
+from mathlib.Topology.Algebra.Module.Multilinear.Basic use
+from mathlib.Topology.Algebra.Module.Multilinear.Topology use
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
+from mathlib.Topology.Connected.Basic use IsPreconnected
+from mathlib.Topology.Connected.PathConnected use PathConnectedSpace-connected_space
+iterated_fderiv-tsum {𝕜} {E} {F} _ _ _ {k = zero} _ = fun_ext λ x. ContinuousLinearEquiv.map-tsum (
+iterated_fderiv-tsum {𝕜} {E} {F} {f} {v} {N} hf hv h'f {k = suc k} hk =
 iterated_fderiv-tsum_apply hf hv h'f hk x = fun_ext⁻ (iterated_fderiv-tsum hf hv h'f hk) x
-
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ where
+mod ContinuousLinearMap where
+mod DifferentiableAt where
+mod Eventually where
+mod IsOpen where
+mod LinearMap where
+mod Nat where
+mod Set where
+mod TendstoUniformlyOn where
+pub iterated_fderiv-tsum {ℓ κ μ ν} :
+pub iterated_fderiv-tsum_apply {ℓ κ μ ν} :
 pub mod ContDiff where
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃cplF : CompleteSpace F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : α → E → F}
-      {v : ℕ → α → ℝ} {N : ℕ∞} (hf : (i : α) → ContDiff 𝕜 (↑⊤ N) (f i))
-      (hv : (k : ℕ) → ℕ↑ k ≤ N → Summableᵘ (v k)) where
-    -- Consider a series of functions `∑' λ i. f i x`. Assume that each individual function `f i` is
-    -- of class C^N, and moreover there is a uniform summable upper bound on the `k`-th derivative
-    -- for each `k ≤ N`. Then the series is also C^N.
-    pub tsum : (h'f : (k : ℕ) (i : α) (x : E) → ℕ↑ k ≤ N → ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ v k i)
-        → ContDiff 𝕜 (↑⊤ N) λ (x : E). ∑' λ (i : α). f i x
-    tsum h'f =
-        iff_Continuous-Differentiable.1
-          (λ m hm.
-              subst (λ g. Continuous g) (sym (iterated_fderiv-tsum hf hv h'f hm))
-                (Continuous.tsum (λ i. Continuous-iterated_fderiv (c m hm) (hf i)) (hv m hm)
-                  λ n x. h'f _ _ _ hm),
-            λ m hm.
-              subst (λ g. Differentiable 𝕜 g) (sym (iterated_fderiv-tsum hf hv h'f (le_of_lt hm)))
-                (Differentiable.tsum (hv _ (e m hm))
-                  (λ n x. DifferentiableAt.has_fderiv_at (Differentiable.differentiable_at
-                      (Differentiable-iterated_fderiv (d m hm) (hf n))))
-                  λ n x.
-                    subst (λ y. ‖ y ‖ ≤ v (m + 1) n)
-                      (sym (fun_ext⁻ (fderiv-iterated_fderiv {𝕜 = 𝕜} {E = E} {F = F} {n = m}) x))
-                      (subst (λ r. r ≤ v (m + 1) n)
-                        (sym (
-                          LinearIsometryEquiv.norm-map
-                            (continuous_multilinear_curry_left_equiv 𝕜 (λ _. E) F)
-                            (iterated_fderiv 𝕜 (m + 1) (f n) x)))
-                        (h'f _ _ _ (e m hm)))))
-      where
-        c : (m : ℕ) → ℕ↑ m ≤ N → ◌≤◌ (ℕ↑ m) (↑⊤ N)
-        c m h = WithTop.coe-le-coe.1 h
-
-        d : (m : ℕ) → ℕ↑ m < N → ◌<◌ (ℕ↑ m) (↑⊤ N)
-        d m h = WithTop.coe-lt-coe.1 h
-
-        e : (m : ℕ) → ℕ↑ m < N → ℕ↑ (m + 1) ≤ N
-        e m h = subst (λ t. t ≤ N) (sym (Nat.cast-succ m)) (Order.add-one-le_of_lt h)
-
-    -- Consider a series of functions `∑' λ i. f i x`. Assume that each individual function `f i` is
-    -- of class C^N, and moreover there is a uniform summable upper bound on the `k`-th derivative
-    -- for each `k ≤ N` (except maybe for finitely many `i`s). Then the series is also C^N.
-    pub tsum_of_Eventually :
-        (h'f : (k : ℕ)
-          → ℕ↑ k ≤ N
-          → ∀ᶠ cofinite λ (i : α). ∀ᵖ λ (x : E). ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ᵖ v k i)
-        → ContDiff 𝕜 (↑⊤ N) λ (x : E). ∑' λ (i : α). f i x
-    tsum_of_Eventually h'f = iff_forall_Nat-le.1 λ m hm.
-        rw (fun_ext λ x. sym (Summable.sum-add-tsum-Subtype-compl (summ x) (T m hm))) (
-          add (sum λ i _. hfm m hm i) (
-            Up.SmoothSeries.ContDiff.tsum {v = λ k i. v k i.0} (λ i. hfm m hm i.0)
-              (λ k hk. Summable.subtype (hv k (le_trans hk hm)) λ i. i ∉ᵖ T m hm)
-              λ k i x hk.
-                gd m hm i ⬝ k ⬝ Finset.mem-range-succ_iff.1 (ENat.nat_cast-le-nat_cast.0 hk) ⬝ x))
-      where
-        good : ℕ → α → Ω
-        good m i = ∀ᵖ λ (k : ℕ).
-            k ∈ᵖ Finset.range (suc m) →ᵖ ∀ᵖ λ (x : E). ‖ iterated_fderiv 𝕜 k (f i) x ‖ ≤ᵖ v k i
-
-        z0 : ℕ↑ 0 ≤ N
-        z0 = rw ENat.nat_cast-zero zero-le
-
-        hfm : (m : ℕ) → ℕ↑ m ≤ N → (i : α) → ContDiff 𝕜 (↑⊤ (ℕ↑ m)) (f i)
-        hfm m hm i = of_le (hf i) (WithTop.coe-le-coe.1 hm)
-
-        ht : (m : ℕ) → ℕ↑ m ≤ N → Set.Finite (set_of λ (i : α). ¬ᵖ good m i)
-        ht m hm = Eventually.cofinite.0 (
-            (Eventually.all_Finset (Finset.range (suc m))).1 λ k hk.
-              h'f k (le_trans (ENat.nat_cast-le-nat_cast.1 (Finset.mem-range-succ_iff.0 hk)) hm))
-
-        T : (m : ℕ) → ℕ↑ m ≤ N → Finset α
-        T m hm = Set.Finite.to_finset (ht m hm)
-
-        summ : (x : E) → Summableᵘ λ (i : α). f i x
-        summ x =
-            Summable.of_norm_bounded_Eventually (hv 0 z0)
-              (Eventually.mono (h'f 0 z0) λ i hi. rw norm-iterated_fderiv-zero at (hi ⬝ x))
-
-        gd : (m : ℕ) (hm : ℕ↑ m ≤ N) (i : Subtype λ (i : α). i ∉ᵖ T m hm) → El (good m i.0)
-        gd m hm i = suppose_not λ n.
-            out_not i.1 ((Set.Finite.mem-to_finset (ht m hm)).1 (rw Set.mem-of_pred-eq (in_not n)))
+pub mod ContDiff where
+pub mod Differentiable where
+pub mod Differentiable where
+pub mod HasDerivAt where
+pub mod HasDerivAt where
+pub mod HasDerivAt where
+pub mod HasFDerivAt where
+pub mod HasFDerivAt where
+pub mod HasFDerivAt where
+pub mod Summable where
+pub mod Summable where
+pub mod Summable where
+unfolding DFunLike.coe LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.of_bounds
+use mathlib.Algebra.Order.Monoid.Canonical.Defs.CanonicallyOrderedAdd
+use mathlib.Algebra.Order.SuccPred.Basic.Order
+use mathlib.Analysis.Calculus as Up
+use mathlib.Analysis.Calculus.UniformLimitsDeriv.Cauchy
+use mathlib.Analysis.Normed.Group.FunctionSeries.Continuous
+use mathlib.Analysis.Normed.Module.Basic.NormedSpace
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
+use mathlib.Analysis.RcLike.Basic.IsRcLikeNormedField
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Data.ENat.Basic.ENat
+use mathlib.Data.Finset.Range.Finset
+use mathlib.Order.WithBot.WithTop
+use mathlib.Topology.Algebra.InfiniteSum.Module.ContinuousLinearEquiv
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+use mathlib.Topology.Connected.Basic as Connected
+use mathlib.Topology.Connected.Basic.IsPreconnected
+use mathlib.Topology.Connected.PathConnected.PathConnectedSpace

@@ -1,20 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+    h : ℕ
+    h : ℕ
+    h = zero
+    h = zero
+  where
+  where
 -- C1 with a `where` block on each clause, which the bodies do not use: a block must not hide a misplaced clause.
+-- Copyright 2026 Anthropic PBC
 -- FAULTS: m2t m2
--- WATCH: f
+-- SPDX-License-Identifier: Apache-2.0
 -- TRUE: ok
-
+-- WATCH: f
 abbrev f : Bool → Bool
-f true = false
-  where
-    h : ℕ
-    h = zero
 f false = true
-  where
-    h : ℕ
-    h = zero
-
+f true = false
 ok : Id Bool (f true) false
 ok = refl

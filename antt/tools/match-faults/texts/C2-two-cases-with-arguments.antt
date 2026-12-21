@@ -1,14 +1,14 @@
+
+
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
--- The same with two more arguments.
 -- FAULTS: m2t m2
--- WATCH: f
+-- SPDX-License-Identifier: Apache-2.0
+-- The same with two more arguments.
 -- TRUE: ok
-
+-- WATCH: f
 abbrev f : Bool → ℕ → ℕ → ℕ
-f true a b = a
 f false a b = b
-
+f true a b = a
 ok : Id ℕ (f true zero n1) zero
 ok = refl

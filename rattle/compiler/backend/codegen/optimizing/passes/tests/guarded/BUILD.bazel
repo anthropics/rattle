@@ -1,15 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
 
-# Not proved, so run it only in a sandbox.
-printing_test(
-    name = "o3_guarded_tests",
-    const_eval = True,
-    in_source = True,
-    proved = False,
-    deps = [
         "//compiler/backend/codegen/common/graph:o3_graph",
         "//compiler/backend/codegen/optimizing/ir/ids",
         "//compiler/backend/codegen/optimizing/ir/low:wide_low",
@@ -20,4 +10,14 @@ printing_test(
         "//compiler/backend/x86/machine",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    in_source = True,
+    name = "o3_guarded_tests",
+    proved = False,
+# Copyright 2026 Anthropic PBC
+# Not proved, so run it only in a sandbox.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//compiler/test-harness:defs.bzl", "printing_test")
+printing_test(

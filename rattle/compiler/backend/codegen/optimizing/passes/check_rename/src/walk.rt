@@ -1,21 +1,672 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                a2: l,
+                a2: l,
+                a2: l,
+                a: lhs,
+                a: lhs,
+                a: lhs,
+                addr: at,
+                addr: at,
+                addr_parts(addr, at),
+                addr_parts(addr, at),
+                addr_parts(addr, at),
+                b2: r,
+                b2: r,
+                b2: r,
+                b: rhs,
+                b: rhs,
+                b: rhs,
+                cond: c,
+                d,
+                d,
+                dst,
+                dst,
+                dst: d,
+                dst: d,
+                dst: d,
+                dst: d,
+                dst: d,
+                dst: d,
+                from,
+                from: o,
+                insts::same_addr_shape(addr, at),
+                lhs: l,
+                lhs: l,
+                lhs: l,
+                op: o,
+                op: o,
+                return false;
+                return false;
+                return false;
+                return false;
+                return false;
+                return false;
+                return false;
+                return false;
+                return false;
+                return false;
+                return false;
+                rhs: r,
+                rhs: r,
+                rhs: r,
+                s: t,
+                same_access(w, o, addr, at),
+                same_access(w, o, addr, at),
+                src,
+                src: from,
+                src: r,
+                src: r,
+                st,
+                st,
+                st,
+                test: other,
+                Val::Entry { .. } => {}
+                Val::Local { .. } | Val::Const { .. } => st.differ = true,
+                w: o,
+                w: o,
+                w: o,
+                w: o,
+                w: v,
+            );
+            );
+            );
+            _ => st.differ = true,
+            _ => st.differ = true,
+            _ => st.differ = true,
+            _ => st.differ = true,
+            args: args2,
+            callee: callee2,
+            cases: run,
+            count += 1;
+            dst,
+            dst,
+            else {
+            else {
+            else {
+            else {
+            else {
+            else {
+            else {
+            else {
+            end_branch(st, entries, source.nblocks, test, yes, no, term2)
+            Inst::Havoc { dst } => match st.after.get(loc(dst)) {
+            let Inst::AssumeFits {
+            let Inst::Bin {
+            let Inst::Havoc { dst: d } = *b else {
+            let Inst::Lanes {
+            let Inst::Lea { dst: d, addr: at } = *b else {
+            let Inst::Load {
+            let Inst::Set {
+            let Inst::Store {
+            let Inst::Zext {
+            let Test::Int {
+            let Test::Int { cond, w, lhs, rhs } = test else {
+            let val = value(side, src);
+            let x = Two {
+            let x = Two {
+            let x = Two {
+            lhs,
+            lhs,
+            on,
+            op,
+            op,
+            otherwise: rest,
+            Otherwise::Goto { .. } => st.differ = true,
+            Otherwise::Goto { to: to2 } => edge(st, entries, nblocks, to, to2),
+            Otherwise::Stuck => st.differ = true,
+            Otherwise::Stuck => {}
+            read_all(st, source, target, args, args2);
+            read_one(st, same_width(from, o), src, r, dst, d);
+            read_one(st, same_width(w, o), src, r, dst, d);
+            read_store(
+            read_two(
+            read_two(
+            read_two(st, insts::same_lanes(op, o, w, v), x, dst, d);
+            read_two(st, same_cond(cond, c, w, o), x, dst, d);
+            read_two(st, same_op(op, o, s, t), x, dst, d);
+            results: results2,
+            return;
+            rhs,
+            rhs,
+            s,
+            side.set(loc(dst), val);
+            source.operands[(run.first + k) as usize],
+            source.results[(run.first + k) as usize],
+            st,
+            st,
+            st.differ |= callee.id != callee2.id;
+            target.operands[(run2.first + k) as usize],
+            target.results[(run2.first + k) as usize],
+            Term::Jump { to: to2 } => edge(st, entries, source.nblocks, to, to2),
+            Term::Return { values: values2 } => read_all(st, source, target, values, values2),
+            Term::Stuck => {}
+            true
+            true
+            true
+            true
+            true
+            true
+            true
+            true
+            true
+            true
+            w,
+            write(st, dst, d);
+            write_all(st, source, target, results, results2);
+            } = *b
+            } = *b
+            } = *b
+            } = *b
+            } = *b
+            } = *b
+            } = *b
+            } = other
+            },
+            };
+            };
+            };
+            };
+            };
+            };
+            };
+            };
+            };
+            };
+            };
+            };
+            };
+            };
+          (ids (rows source.now.results run))
+          (ids (rows target.now.results run2))
+        (ys.first + ahead) as usize,
+        );
+        );
+        // No proof needs this. It keeps the trap that ends a run which is not proved.
+        0
+        _ => false,
+        _ => false,
+        a2: base_of(b.base),
+        a2: lhs_of(b),
+        a: base_of(a.base),
+        a: lhs_of(a),
+        after: loc(target),
+        args,
+        b2: index_of(b.index),
+        b2: rhs_of(b),
+        b: index_of(a.index),
+        b: rhs_of(a),
+        Base::Area => Operand::Imm { bits: 0 },
+        Base::Reg { reg } => Operand::Reg { reg },
+        before: loc(source),
+        callee,
+        cases: run2,
+        edge(st, entries, source.nblocks, case.to, case2.to);
+        Ended st.old st.new entries.now (end_of source.now term.now) (end_of target.now term2.now)
+        enter(st, source, target, xs, ys)
+        if let Inst::Call {
+        if let Inst::Havoc { .. } = f.insts[(rows.first + k) as usize] {
+        Index::None => Operand::Imm { bits: 0 },
+        Index::Scaled { reg, .. } => Operand::Reg { reg },
+        Inst::AssumeFits { w, dst, src } => {
+        Inst::Bin {
+        Inst::Havoc { dst } => {
+        Inst::Lanes {
+        Inst::Lea { dst, addr } => {
+        Inst::Load { w, dst, addr } => {
+        Inst::Move { dst, src } => {
+        Inst::Nop => true,
+        Inst::Set { test, dst } => {
+        Inst::Store { w, addr, src } => {
+        Inst::Zext { from, dst, src } => {
+        insts::same_test_shape(test, test2),
+        let case = source.cases[(run.first + k) as usize];
+        let case2 = target.cases[(run2.first + k) as usize];
+        match target.insts[(rows.first + k) as usize] {
+        no: no2,
+        on: on2,
+        Operand::Imm { bits } => Val::Const { value: bits },
+        Operand::Reg { reg } => side.get(loc(reg)),
+        otherwise: rest2,
+        Otherwise::Goto { to } => match target {
+        Otherwise::Stuck => match target {
+        paired(st, source, target, x, y);
+        read(
+        read(st, p.reads[k].source, p.reads[k].target);
+        ReadList st.old st.new (rows source.now.operands run) (rows target.now.operands run2)
+        reg: machine::Reg { n: reg.id },
+        results,
+        return;
+        return;
+        return;
+        return;
+        return;
+        return;
+        return;
+        row += 1;
+        source,
+        st,
+        st,
+        st.differ = true;
+        st.differ = true;
+        st.differ = true;
+        st.differ = true;
+        st.differ = true;
+        st.differ = true;
+        st.differ |= case.key != case2.key;
+        StateFit st.old
+        StateFit st.old × (x_start ≤ x_end) × (x_end ≤ INSTS) × (y_start ≤ y_end) × (y_end ≤ INSTS)
+        target,
+        Term::Branch { test, yes, no } => {
+        Term::Jump { to } => match *term2 {
+        Term::Return { values } => match *term2 {
+        Term::Stuck => match *term2 {
+        Term::Switch {
+        test: test2,
+        Test::Float { lhs, .. } => Operand::Reg { reg: lhs },
+        Test::Float { rhs, .. } => Operand::Reg { reg: rhs },
+        Test::Int { lhs, .. } => lhs,
+        Test::Int { rhs, .. } => rhs,
+        test_parts(test, test2),
+        write(
+        write(st, source, target);
+        WroteList st.old st.new
+        x = skip(&mut st.before, source, x + 1, x_end);
+        x_end,
+        xs.first as usize,
+        y = skip(&mut st.after, target, y + 1, y_end);
+        y_end,
+        yes: yes2,
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } = target.insts[y]
+        } => end_switch(st, entries, source, target, on, run, rest, term2),
+        } => {
+        } => {
+        },
+        },
+        },
+        },
+        },
+        × (block.id < BLOCKS)
+        × (steady.now.len ≤ steady_rows)
+        × EntriesOk entries.now source.now.nblocks
+    );
+    );
+    // Only the start of the function may run `enter`, which `ENTRY` begins with, so no edge may
+    // reach it.
+    a == b
+    a == b && s == t
+    a == b && w == v
+    a2: Operand,
+    a: Operand,
+    Addr, Base, BinOp, Cond, Func, INSTS, Index, Inst, LISTS, Operand, Otherwise, Reg, Term, Test,
+    ahead
+    b2: Operand,
+    b: Operand,
+    block: Label,
+    Bodied, BranchEnd, CasesGo, Common, EdgeGo, Ended, Entered, FreeStep, Gets, Havocked, Lined,
+    body(st, source, target, block, row.insts, row2.insts);
+    cases(st, entries, source, target, run, run2);
+    count
+    edge(st, entries, nblocks, no, no2);
+    edge(st, entries, nblocks, yes, yes2);
+    else {
+    else {
+    end(st, entries, source, target, &row.term, &row2.term);
+    ensures {
+    ensures {
+    ensures {
+    ensures { Bodied st.old st.new source.now target.now block xs ys }
+    ensures { BranchEnd st.old st.new entries.now nblocks test yes no term2.now }
+    ensures { CasesGo st.old st.new entries.now source.now target.now run run2 }
+    ensures { Common st.old st.new a.now b.now result }
+    ensures { EdgeGo st.old st.new entries.now nblocks to to2 }
+    ensures { Entered st.old st.new source.now target.now ys result }
+    ensures { FreeStep side.old side.new inst.now result }
+    ensures { Gets side.old side.new operand result }
+    ensures { Havocked st.old st.new target.now rows.first count }
+    ensures { Lined st.old st.new source.now target.now x_start x_end y_start y_end result }
+    ensures { OtherGo st.old st.new entries.now nblocks source target }
+    ensures { PairedLines st.old st.new source.now target.now x y }
+    ensures { ReadOps st.old st.new source target }
+    ensures { result ≡ addr_two a b }
+    ensures { result ≡ base a }
+    ensures { result ≡ gpr reg.id }
+    ensures { result ≡ index a }
+    ensures { result ≡ lhs a }
+    ensures { result ≡ rhs a }
+    ensures { result ≡ test_two a b }
+    ensures { result ≡ true → (a ≡ b) × (s ≡ t) }
+    ensures { result ≡ true → (a ≡ b) × (w ≡ v) }
+    ensures { result ≡ true → (w ≡ v) × ((k : ℕ) → addr_shape k a ≡ addr_shape k b) }
+    ensures { result ≡ true → a ≡ b }
+    ensures { result ≤ rows.len }
+    ensures { RunsAlike result run run2 }
+    ensures { Skipped side.old side.new f.now from result end }
+    ensures { SwitchEnd st.old st.new entries.now source.now target.now on run rest term2.now }
+    ensures { Took st.old st.new (pairs_one alike src src2 dst dst2) }
+    ensures { Took st.old st.new (pairs_pair alike x) }
+    ensures { Took st.old st.new (pairs_store alike x src src2) }
+    ensures { Took st.old st.new (pairs_two alike x dst dst2) }
+    ensures { Took st.old st.new p.now }
+    ensures { Walked result st.old st.new entries.now steady.now source.now target.now block }
+    ensures { WrotePair st.old st.new (pair_of source target) }
+    entries: &Entries,
+    entries: &Entries,
+    entries: &Entries,
+    entries: &Entries,
+    for k in 0..count {
+    for k in 0..p.nreads {
+    for k in 0..rows.len {
+    for k in 0..run.len {
+    for k in 0..run.len {
+    for k in 0..run.len {
+    if !run::within(xs, INSTS) || !run::within(ys, INSTS) {
+    if !same_runs(run, run2) {
+    if !same_runs(run, run2) {
+    if !same_runs(run, run2) {
+    if common(st, &source.insts[x], &target.insts[y]) {
+    if let Inst::Call {
+    if let Written::Both { source, target } = p.write {
+    insts::pair(&mut p, &source.insts[x], &target.insts[y]);
+    let a = value(&mut st.before, source);
+    let ahead = if all > own { all - own } else { 0 };
+    let ahead = if block.id == ENTRY.id {
+    let all = havocs(target, ys);
+    let b = value(&mut st.after, target);
+    let mut count = 0;
+    let mut p = Pairs::new();
+    let mut row = from;
+    let mut x = skip(&mut st.before, source, x_start, x_end);
+    let mut y = skip(&mut st.after, target, y_start, y_end);
+    let own = havocs(source, xs);
+    let row = &source.blocks[block.id as usize];
+    let row2 = &target.blocks[block.id as usize];
+    let Term::Branch {
+    let Term::Switch {
+    let x_end = (xs.first + xs.len) as usize;
+    let y = lines(
+    let y_end = (ys.first + ys.len) as usize;
+    Loc::Gpr {
+    match *a {
+    match *inst {
+    match *term {
+    match a {
+    match a {
+    match a {
+    match a {
+    match operand {
+    match source {
+    nblocks: usize,
+    nblocks: usize,
+    no: Label,
+    on: Reg,
+    OtherGo, PairedLines, PairsRoom, ReadList, ReadOps, RunsAlike, Skipped, SwitchEnd, Took, Walked,
+    otherwise(st, entries, source.nblocks, rest, rest2);
+    pass_havocs(st, target, ys, ahead);
+    read(st, Operand::Reg { reg: on }, Operand::Reg { reg: on2 });
+    read(st, Operand::Reg { reg: src }, Operand::Reg { reg: src2 });
+    read(st, src, src2);
+    read(st, x.a, x.a2);
+    read(st, x.a, x.a2);
+    read(st, x.a, x.a2);
+    read(st, x.b, x.b2);
+    read(st, x.b, x.b2);
+    read(st, x.b, x.b2);
+    read_pair(
+    requires {
+    requires {
+    requires { rows.first + rows.len ≤ INSTS }
+    requires { SideFit side.old }
+    requires { SideFit side.old }
+    requires { SideFit side.old × (from ≤ end) × (end ≤ INSTS) }
+    requires { StateFit st.old }
+    requires { StateFit st.old }
+    requires { StateFit st.old }
+    requires { StateFit st.old }
+    requires { StateFit st.old }
+    requires { StateFit st.old }
+    requires { StateFit st.old }
+    requires { StateFit st.old }
+    requires { StateFit st.old }
+    requires { StateFit st.old }
+    requires { StateFit st.old × (rows.first + count ≤ INSTS) }
+    requires { StateFit st.old × (x < INSTS) × (y < INSTS) }
+    requires { StateFit st.old × (xs.first + xs.len ≤ INSTS) × (ys.first + ys.len ≤ INSTS) }
+    requires { StateFit st.old × EntriesOk entries.now nblocks }
+    requires { StateFit st.old × EntriesOk entries.now nblocks }
+    requires { StateFit st.old × EntriesOk entries.now nblocks }
+    requires { StateFit st.old × EntriesOk entries.now source.now.nblocks }
+    requires { StateFit st.old × EntriesOk entries.now source.now.nblocks }
+    requires { StateFit st.old × EntriesOk entries.now source.now.nblocks }
+    requires { StateFit st.old × PairsRoom p.now }
+    rest: Otherwise,
+    row
+    run.len == run2.len && run::within(run, LISTS) && run::within(run2, LISTS)
+    run: Run,
+    source: &Func,
+    source: &Func,
+    source: &Func,
+    source: Otherwise,
+    st.agree(a, b);
+    st.differ |= !alike;
+    st.differ |= !alike;
+    st.differ |= !alike;
+    st.differ |= !alike;
+    st.differ |= !p.alike;
+    st.differ |= to.id == ENTRY.id;
+    st.differ |= x < x_end || y < y_end;
+    st.edge(entries, nblocks, to, to2);
+    st.is_sound()
+    st.keep(steady);
+    st.start(block);
+    st.taken = y as u32 - ys.first;
+    st.write(Pair {
+    st: &mut State,
+    st: &mut State,
+    st: &mut State,
+    st: &mut State,
+    st: &mut State,
+    steady: &Steady,
+    take(st, &p);
+    target: &Func,
+    target: &Func,
+    target: &Func,
+    target: Otherwise,
+    term2: &Term,
+    term2: &Term,
+    test: Test,
+    Two {
+    Two {
+    w == v && insts::same_addr_shape(a, b)
+    while row < end && step_if_unpaired(side, &f.insts[row]) {
+    while x < x_end && y < y_end && st.is_sound() {
+    write(st, dst, dst2);
+    write(st, dst, dst2);
+    write_all(st, source, target, source.params, target.params);
+    WroteList, addr_two, gpr, ids, pair_of, pairs_one, pairs_pair, pairs_store, pairs_two, test_two
+    x_end: usize,
+    x_start: usize,
+    y
+    y_end: usize,
+    y_start: usize,
+    yes: Label,
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } = *term2
+    } = *term2
+    } = source.insts[x]
+    } else {
+    });
+    };
+    };
+    };
+  from Rattle.check_rename.specs.Tracks use
+#[derive(Clone, Copy)]
+#[inline(always)]
+)
+)
+)
+) -> bool
+) -> usize
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! One block of both functions, from its start to the blocks that follow.
-
+/// A line that reads a register and writes one.
+/// A line that reads two operands and writes a register.
+/// A store: reads the parts of its address, and then what it stores.
+/// Adds to `st.needs` what must hold at the block's start for the two functions to do the same
+/// equations are enough, or a table has no room.
+/// Gives the parameters their words, passes the havocs that the target begins with, and returns how
+/// In an equation a register goes by the general register of its number.
+/// in it and to meet the steady equations and those of the block that follows. False where no
+/// is.
+/// many they are: those of its block 0 that the source's lacks.
+/// Passes the first `count` rows of the run, and raises `differ` unless each is a havoc of a
+/// Reads two operands, with no write.
+/// Reads two runs of operands in turn.
+/// register that is no parameter. What it leaves counts as what the register held at the start.
+/// saves about 1 in 200 of the instructions of an optimized build.
+/// Takes the free instructions from row `from` on, and returns the row after them.
+/// Takes the instruction where it is one that either function may have alone, and says whether it
+/// Takes the two runs of rows side by side, and returns the row of the target where it stopped.
+/// Takes two lines of the commonest kinds, where they are of one kind, with no list of pairs. That
+/// The operands of a line in each function.
+/// The parts of two addresses.
+/// The two operands of two tests.
+/// Whether the two runs are of one length and lie in their tables.
+/// Writes two runs of results in turn.
+fn addr_parts(a: Addr, b: Addr) -> Two
+fn base_of(a: Base) -> Operand
+fn body(st: &mut State, source: &Func, target: &Func, block: Label, xs: Run, ys: Run)
+fn cases(st: &mut State, entries: &Entries, source: &Func, target: &Func, run: Run, run2: Run)
+fn common(st: &mut State, a: &Inst, b: &Inst) -> bool
+fn edge(st: &mut State, entries: &Entries, nblocks: usize, to: Label, to2: Label)
+fn end(st: &mut State, entries: &Entries, source: &Func, target: &Func, term: &Term, term2: &Term)
+fn end_branch(
+fn end_switch(
+fn enter(st: &mut State, source: &Func, target: &Func, xs: Run, ys: Run) -> u32
+fn havocs(f: &Func, rows: Run) -> u32
+fn index_of(a: Index) -> Operand
+fn lhs_of(a: Test) -> Operand
+fn lines(
+fn otherwise(
+fn paired(st: &mut State, source: &Func, target: &Func, x: usize, y: usize)
+fn pass_havocs(st: &mut State, target: &Func, rows: Run, count: u32)
+fn read(st: &mut State, source: Operand, target: Operand)
+fn read_all(st: &mut State, source: &Func, target: &Func, run: Run, run2: Run)
+fn read_one(st: &mut State, alike: bool, src: Reg, src2: Reg, dst: Reg, dst2: Reg)
+fn read_pair(st: &mut State, alike: bool, x: Two)
+fn read_store(st: &mut State, alike: bool, x: Two, src: Operand, src2: Operand)
+fn read_two(st: &mut State, alike: bool, x: Two, dst: Reg, dst2: Reg)
+fn rhs_of(a: Test) -> Operand
+fn same_access(w: Width, v: Width, a: Addr, b: Addr) -> bool
+fn same_cond(a: Cond, b: Cond, w: Width, v: Width) -> bool
+fn same_op(a: BinOp, b: BinOp, s: Size, t: Size) -> bool
+fn same_runs(run: Run, run2: Run) -> bool
+fn same_width(a: Width, b: Width) -> bool
+fn skip(side: &mut Side, f: &Func, from: usize, end: usize) -> usize
+fn step_if_unpaired(side: &mut Side, inst: &Inst) -> bool
+fn take(st: &mut State, p: &Pairs)
+fn test_parts(a: Test, b: Test) -> Two
+fn value(side: &mut Side, operand: Operand) -> Val
+fn write(st: &mut State, source: Reg, target: Reg)
+fn write_all(st: &mut State, source: &Func, target: &Func, run: Run, run2: Run)
 ghost {
-  from Rattle.check_rename.specs.Tracks use
-    Bodied, BranchEnd, CasesGo, Common, EdgeGo, Ended, Entered, FreeStep, Gets, Havocked, Lined,
-    OtherGo, PairedLines, PairsRoom, ReadList, ReadOps, RunsAlike, Skipped, SwitchEnd, Took, Walked,
-    WroteList, addr_two, gpr, ids, pair_of, pairs_one, pairs_pair, pairs_store, pairs_two, test_two
-};
 ghost { from Rattle.equation_func.specs.Keeping use steady_rows };
 ghost { from Rattle.equation_func.specs.Views use EntriesOk, SideFit, StateFit, WrotePair };
 ghost { from Rattle.ids.specs.Rows use rows };
 ghost { from Rattle.mid.specs.Graph use end_of };
 ghost { from Rattle.mid.specs.TheConstants use BLOCKS, INSTS };
 ghost { from Rattle.simplify_theory.specs.Uses use addr_shape, base, index, lhs, rhs };
-
+pub fn loc(reg: Reg) -> Loc
+pub fn walk(
+struct Two {
 use equation::{Pair, Val};
 use equation_func::equations::Entries;
 use equation_func::state::{Side, State};
@@ -23,737 +674,86 @@ use equation_func::steady::Steady;
 use ids::{ENTRY, Label, Run};
 use machine::{Size, Width};
 use mid::{
-    Addr, Base, BinOp, Cond, Func, INSTS, Index, Inst, LISTS, Operand, Otherwise, Reg, Term, Test,
-};
 use mid_pairs::insts;
 use mid_pairs::pairs::{Pairs, Written};
 use support::run;
 use wide_low::Loc;
-
-/// In an equation a register goes by the general register of its number.
-pub fn loc(reg: Reg) -> Loc
-    ensures { result ≡ gpr reg.id }
 {
-    Loc::Gpr {
-        reg: machine::Reg { n: reg.id },
-    }
-}
-
-fn value(side: &mut Side, operand: Operand) -> Val
-    requires { SideFit side.old }
-    ensures { Gets side.old side.new operand result }
 {
-    match operand {
-        Operand::Reg { reg } => side.get(loc(reg)),
-        Operand::Imm { bits } => Val::Const { value: bits },
-    }
-}
-
-fn read(st: &mut State, source: Operand, target: Operand)
-    requires { StateFit st.old }
-    ensures { ReadOps st.old st.new source target }
 {
-    let a = value(&mut st.before, source);
-    let b = value(&mut st.after, target);
-    st.agree(a, b);
-}
-
-fn write(st: &mut State, source: Reg, target: Reg)
-    requires { StateFit st.old }
-    ensures { WrotePair st.old st.new (pair_of source target) }
 {
-    st.write(Pair {
-        before: loc(source),
-        after: loc(target),
-    });
-}
-
-/// Whether the two runs are of one length and lie in their tables.
-fn same_runs(run: Run, run2: Run) -> bool
-    ensures { RunsAlike result run run2 }
 {
-    run.len == run2.len && run::within(run, LISTS) && run::within(run2, LISTS)
-}
-
-/// Reads two runs of operands in turn.
-fn read_all(st: &mut State, source: &Func, target: &Func, run: Run, run2: Run)
-    requires { StateFit st.old }
-    ensures {
-        ReadList st.old st.new (rows source.now.operands run) (rows target.now.operands run2)
-    }
 {
-    if !same_runs(run, run2) {
-        st.differ = true;
-        return;
-    }
-    for k in 0..run.len {
-        read(
-            st,
-            source.operands[(run.first + k) as usize],
-            target.operands[(run2.first + k) as usize],
-        );
-    }
-}
-
-/// Writes two runs of results in turn.
-fn write_all(st: &mut State, source: &Func, target: &Func, run: Run, run2: Run)
-    requires { StateFit st.old }
-    ensures {
-        WroteList st.old st.new
-          (ids (rows source.now.results run))
-          (ids (rows target.now.results run2))
-    }
 {
-    if !same_runs(run, run2) {
-        st.differ = true;
-        return;
-    }
-    for k in 0..run.len {
-        write(
-            st,
-            source.results[(run.first + k) as usize],
-            target.results[(run2.first + k) as usize],
-        );
-    }
-}
-
-/// Takes the instruction where it is one that either function may have alone, and says whether it
-/// is.
-fn step_if_unpaired(side: &mut Side, inst: &Inst) -> bool
-    requires { SideFit side.old }
-    ensures { FreeStep side.old side.new inst.now result }
 {
-    match *inst {
-        Inst::Nop => true,
-        Inst::Move { dst, src } => {
-            let val = value(side, src);
-            side.set(loc(dst), val);
-            true
-        }
-        _ => false,
-    }
-}
-
-/// Takes the free instructions from row `from` on, and returns the row after them.
-#[inline(always)]
-fn skip(side: &mut Side, f: &Func, from: usize, end: usize) -> usize
-    requires { SideFit side.old × (from ≤ end) × (end ≤ INSTS) }
-    ensures { Skipped side.old side.new f.now from result end }
 {
-    let mut row = from;
-    while row < end && step_if_unpaired(side, &f.insts[row]) {
-        row += 1;
-    }
-    row
-}
-
-fn take(st: &mut State, p: &Pairs)
-    requires { StateFit st.old × PairsRoom p.now }
-    ensures { Took st.old st.new p.now }
 {
-    st.differ |= !p.alike;
-    for k in 0..p.nreads {
-        read(st, p.reads[k].source, p.reads[k].target);
-    }
-    if let Written::Both { source, target } = p.write {
-        write(st, source, target);
-    }
-}
-
-/// The operands of a line in each function.
-#[derive(Clone, Copy)]
-struct Two {
-    a: Operand,
-    a2: Operand,
-    b: Operand,
-    b2: Operand,
-}
-
-/// A line that reads two operands and writes a register.
-fn read_two(st: &mut State, alike: bool, x: Two, dst: Reg, dst2: Reg)
-    requires { StateFit st.old }
-    ensures { Took st.old st.new (pairs_two alike x dst dst2) }
 {
-    st.differ |= !alike;
-    read(st, x.a, x.a2);
-    read(st, x.b, x.b2);
-    write(st, dst, dst2);
-}
-
-/// Reads two operands, with no write.
-fn read_pair(st: &mut State, alike: bool, x: Two)
-    requires { StateFit st.old }
-    ensures { Took st.old st.new (pairs_pair alike x) }
 {
-    st.differ |= !alike;
-    read(st, x.a, x.a2);
-    read(st, x.b, x.b2);
-}
-
-/// A store: reads the parts of its address, and then what it stores.
-fn read_store(st: &mut State, alike: bool, x: Two, src: Operand, src2: Operand)
-    requires { StateFit st.old }
-    ensures { Took st.old st.new (pairs_store alike x src src2) }
 {
-    st.differ |= !alike;
-    read(st, x.a, x.a2);
-    read(st, x.b, x.b2);
-    read(st, src, src2);
-}
-
-fn base_of(a: Base) -> Operand
-    ensures { result ≡ base a }
 {
-    match a {
-        Base::Reg { reg } => Operand::Reg { reg },
-        Base::Area => Operand::Imm { bits: 0 },
-    }
-}
-
-fn index_of(a: Index) -> Operand
-    ensures { result ≡ index a }
 {
-    match a {
-        Index::Scaled { reg, .. } => Operand::Reg { reg },
-        Index::None => Operand::Imm { bits: 0 },
-    }
-}
-
-/// The parts of two addresses.
-fn addr_parts(a: Addr, b: Addr) -> Two
-    ensures { result ≡ addr_two a b }
 {
-    Two {
-        a: base_of(a.base),
-        a2: base_of(b.base),
-        b: index_of(a.index),
-        b2: index_of(b.index),
-    }
-}
-
-fn lhs_of(a: Test) -> Operand
-    ensures { result ≡ lhs a }
 {
-    match a {
-        Test::Int { lhs, .. } => lhs,
-        Test::Float { lhs, .. } => Operand::Reg { reg: lhs },
-    }
-}
-
-fn rhs_of(a: Test) -> Operand
-    ensures { result ≡ rhs a }
 {
-    match a {
-        Test::Int { rhs, .. } => rhs,
-        Test::Float { rhs, .. } => Operand::Reg { reg: rhs },
-    }
-}
-
-/// The two operands of two tests.
-fn test_parts(a: Test, b: Test) -> Two
-    ensures { result ≡ test_two a b }
 {
-    Two {
-        a: lhs_of(a),
-        a2: lhs_of(b),
-        b: rhs_of(a),
-        b2: rhs_of(b),
-    }
-}
-
-/// A line that reads a register and writes one.
-fn read_one(st: &mut State, alike: bool, src: Reg, src2: Reg, dst: Reg, dst2: Reg)
-    requires { StateFit st.old }
-    ensures { Took st.old st.new (pairs_one alike src src2 dst dst2) }
 {
-    st.differ |= !alike;
-    read(st, Operand::Reg { reg: src }, Operand::Reg { reg: src2 });
-    write(st, dst, dst2);
-}
-
-fn same_op(a: BinOp, b: BinOp, s: Size, t: Size) -> bool
-    ensures { result ≡ true → (a ≡ b) × (s ≡ t) }
 {
-    a == b && s == t
-}
-
-fn same_width(a: Width, b: Width) -> bool
-    ensures { result ≡ true → a ≡ b }
 {
-    a == b
-}
-
-fn same_cond(a: Cond, b: Cond, w: Width, v: Width) -> bool
-    ensures { result ≡ true → (a ≡ b) × (w ≡ v) }
 {
-    a == b && w == v
-}
-
-fn same_access(w: Width, v: Width, a: Addr, b: Addr) -> bool
-    ensures { result ≡ true → (w ≡ v) × ((k : ℕ) → addr_shape k a ≡ addr_shape k b) }
 {
-    w == v && insts::same_addr_shape(a, b)
-}
-
-/// Takes two lines of the commonest kinds, where they are of one kind, with no list of pairs. That
-/// saves about 1 in 200 of the instructions of an optimized build.
-fn common(st: &mut State, a: &Inst, b: &Inst) -> bool
-    requires { StateFit st.old }
-    ensures { Common st.old st.new a.now b.now result }
 {
-    match *a {
-        Inst::Bin {
-            op,
-            s,
-            dst,
-            lhs,
-            rhs,
-        } => {
-            let Inst::Bin {
-                op: o,
-                s: t,
-                dst: d,
-                lhs: l,
-                rhs: r,
-            } = *b
-            else {
-                return false;
-            };
-            let x = Two {
-                a: lhs,
-                a2: l,
-                b: rhs,
-                b2: r,
-            };
-            read_two(st, same_op(op, o, s, t), x, dst, d);
-            true
-        }
-        Inst::Lanes {
-            op,
-            w,
-            dst,
-            lhs,
-            rhs,
-        } => {
-            let Inst::Lanes {
-                op: o,
-                w: v,
-                dst: d,
-                lhs: l,
-                rhs: r,
-            } = *b
-            else {
-                return false;
-            };
-            let x = Two {
-                a: lhs,
-                a2: l,
-                b: rhs,
-                b2: r,
-            };
-            read_two(st, insts::same_lanes(op, o, w, v), x, dst, d);
-            true
-        }
-        Inst::Zext { from, dst, src } => {
-            let Inst::Zext {
-                from: o,
-                dst: d,
-                src: r,
-            } = *b
-            else {
-                return false;
-            };
-            read_one(st, same_width(from, o), src, r, dst, d);
-            true
-        }
-        Inst::AssumeFits { w, dst, src } => {
-            let Inst::AssumeFits {
-                w: o,
-                dst: d,
-                src: r,
-            } = *b
-            else {
-                return false;
-            };
-            read_one(st, same_width(w, o), src, r, dst, d);
-            true
-        }
-        Inst::Load { w, dst, addr } => {
-            let Inst::Load {
-                w: o,
-                dst: d,
-                addr: at,
-            } = *b
-            else {
-                return false;
-            };
-            read_two(
-                st,
-                same_access(w, o, addr, at),
-                addr_parts(addr, at),
-                dst,
-                d,
-            );
-            true
-        }
-        Inst::Store { w, addr, src } => {
-            let Inst::Store {
-                w: o,
-                addr: at,
-                src: from,
-            } = *b
-            else {
-                return false;
-            };
-            read_store(
-                st,
-                same_access(w, o, addr, at),
-                addr_parts(addr, at),
-                src,
-                from,
-            );
-            true
-        }
-        Inst::Lea { dst, addr } => {
-            let Inst::Lea { dst: d, addr: at } = *b else {
-                return false;
-            };
-            read_two(
-                st,
-                insts::same_addr_shape(addr, at),
-                addr_parts(addr, at),
-                dst,
-                d,
-            );
-            true
-        }
-        Inst::Havoc { dst } => {
-            let Inst::Havoc { dst: d } = *b else {
-                return false;
-            };
-            write(st, dst, d);
-            true
-        }
-        Inst::Set { test, dst } => {
-            let Test::Int { cond, w, lhs, rhs } = test else {
-                return false;
-            };
-            let Inst::Set {
-                test: other,
-                dst: d,
-            } = *b
-            else {
-                return false;
-            };
-            let Test::Int {
-                cond: c,
-                w: o,
-                lhs: l,
-                rhs: r,
-            } = other
-            else {
-                return false;
-            };
-            let x = Two {
-                a: lhs,
-                a2: l,
-                b: rhs,
-                b2: r,
-            };
-            read_two(st, same_cond(cond, c, w, o), x, dst, d);
-            true
-        }
-        _ => false,
-    }
-}
-
-fn paired(st: &mut State, source: &Func, target: &Func, x: usize, y: usize)
-    requires { StateFit st.old × (x < INSTS) × (y < INSTS) }
-    ensures { PairedLines st.old st.new source.now target.now x y }
 {
-    if let Inst::Call {
-        callee,
-        args,
-        results,
-    } = source.insts[x]
-    {
-        if let Inst::Call {
-            callee: callee2,
-            args: args2,
-            results: results2,
-        } = target.insts[y]
-        {
-            st.differ |= callee.id != callee2.id;
-            read_all(st, source, target, args, args2);
-            write_all(st, source, target, results, results2);
-            return;
-        }
-    }
-    if common(st, &source.insts[x], &target.insts[y]) {
-        return;
-    }
-    let mut p = Pairs::new();
-    insts::pair(&mut p, &source.insts[x], &target.insts[y]);
-    take(st, &p);
-}
-
-/// Passes the first `count` rows of the run, and raises `differ` unless each is a havoc of a
-/// register that is no parameter. What it leaves counts as what the register held at the start.
-fn pass_havocs(st: &mut State, target: &Func, rows: Run, count: u32)
-    requires { StateFit st.old × (rows.first + count ≤ INSTS) }
-    ensures { Havocked st.old st.new target.now rows.first count }
 {
-    for k in 0..count {
-        match target.insts[(rows.first + k) as usize] {
-            Inst::Havoc { dst } => match st.after.get(loc(dst)) {
-                Val::Entry { .. } => {}
-                Val::Local { .. } | Val::Const { .. } => st.differ = true,
-            },
-            _ => st.differ = true,
-        }
-    }
-}
-
-fn havocs(f: &Func, rows: Run) -> u32
-    requires { rows.first + rows.len ≤ INSTS }
-    ensures { result ≤ rows.len }
 {
-    let mut count = 0;
-    for k in 0..rows.len {
-        if let Inst::Havoc { .. } = f.insts[(rows.first + k) as usize] {
-            count += 1;
-        }
-    }
-    count
-}
-
-/// Gives the parameters their words, passes the havocs that the target begins with, and returns how
-/// many they are: those of its block 0 that the source's lacks.
-fn enter(st: &mut State, source: &Func, target: &Func, xs: Run, ys: Run) -> u32
-    requires { StateFit st.old × (xs.first + xs.len ≤ INSTS) × (ys.first + ys.len ≤ INSTS) }
-    ensures { Entered st.old st.new source.now target.now ys result }
 {
-    write_all(st, source, target, source.params, target.params);
-    let own = havocs(source, xs);
-    let all = havocs(target, ys);
-    let ahead = if all > own { all - own } else { 0 };
-    pass_havocs(st, target, ys, ahead);
-    ahead
-}
-
-/// Takes the two runs of rows side by side, and returns the row of the target where it stopped.
-fn lines(
-    st: &mut State,
-    source: &Func,
-    target: &Func,
-    x_start: usize,
-    x_end: usize,
-    y_start: usize,
-    y_end: usize,
-) -> usize
-    requires {
-        StateFit st.old × (x_start ≤ x_end) × (x_end ≤ INSTS) × (y_start ≤ y_end) × (y_end ≤ INSTS)
-    }
-    ensures { Lined st.old st.new source.now target.now x_start x_end y_start y_end result }
 {
-    let mut x = skip(&mut st.before, source, x_start, x_end);
-    let mut y = skip(&mut st.after, target, y_start, y_end);
-    while x < x_end && y < y_end && st.is_sound() {
-        paired(st, source, target, x, y);
-        x = skip(&mut st.before, source, x + 1, x_end);
-        y = skip(&mut st.after, target, y + 1, y_end);
-    }
-    st.differ |= x < x_end || y < y_end;
-    y
-}
-
-fn body(st: &mut State, source: &Func, target: &Func, block: Label, xs: Run, ys: Run)
-    requires { StateFit st.old }
-    ensures { Bodied st.old st.new source.now target.now block xs ys }
 {
-    if !run::within(xs, INSTS) || !run::within(ys, INSTS) {
-        st.differ = true;
-        return;
-    }
-    let ahead = if block.id == ENTRY.id {
-        enter(st, source, target, xs, ys)
-    } else {
-        0
-    };
-    let x_end = (xs.first + xs.len) as usize;
-    let y_end = (ys.first + ys.len) as usize;
-    let y = lines(
-        st,
-        source,
-        target,
-        xs.first as usize,
-        x_end,
-        (ys.first + ahead) as usize,
-        y_end,
-    );
-    st.taken = y as u32 - ys.first;
-}
-
-fn edge(st: &mut State, entries: &Entries, nblocks: usize, to: Label, to2: Label)
-    requires { StateFit st.old × EntriesOk entries.now nblocks }
-    ensures { EdgeGo st.old st.new entries.now nblocks to to2 }
 {
-    // Only the start of the function may run `enter`, which `ENTRY` begins with, so no edge may
-    // reach it.
-    st.differ |= to.id == ENTRY.id;
-    st.edge(entries, nblocks, to, to2);
-}
-
-fn cases(st: &mut State, entries: &Entries, source: &Func, target: &Func, run: Run, run2: Run)
-    requires { StateFit st.old × EntriesOk entries.now source.now.nblocks }
-    ensures { CasesGo st.old st.new entries.now source.now target.now run run2 }
 {
-    if !same_runs(run, run2) {
-        st.differ = true;
-        return;
-    }
-    for k in 0..run.len {
-        let case = source.cases[(run.first + k) as usize];
-        let case2 = target.cases[(run2.first + k) as usize];
-        st.differ |= case.key != case2.key;
-        edge(st, entries, source.nblocks, case.to, case2.to);
-    }
-}
-
-fn otherwise(
-    st: &mut State,
-    entries: &Entries,
-    nblocks: usize,
-    source: Otherwise,
-    target: Otherwise,
-)
-    requires { StateFit st.old × EntriesOk entries.now nblocks }
-    ensures { OtherGo st.old st.new entries.now nblocks source target }
 {
-    match source {
-        Otherwise::Stuck => match target {
-            Otherwise::Stuck => {}
-            Otherwise::Goto { .. } => st.differ = true,
-        },
-        Otherwise::Goto { to } => match target {
-            Otherwise::Goto { to: to2 } => edge(st, entries, nblocks, to, to2),
-            Otherwise::Stuck => st.differ = true,
-        },
-    }
-}
-
-fn end_branch(
-    st: &mut State,
-    entries: &Entries,
-    nblocks: usize,
-    test: Test,
-    yes: Label,
-    no: Label,
-    term2: &Term,
-)
-    requires { StateFit st.old × EntriesOk entries.now nblocks }
-    ensures { BranchEnd st.old st.new entries.now nblocks test yes no term2.now }
 {
-    let Term::Branch {
-        test: test2,
-        yes: yes2,
-        no: no2,
-    } = *term2
-    else {
-        st.differ = true;
-        return;
-    };
-    read_pair(
-        st,
-        insts::same_test_shape(test, test2),
-        test_parts(test, test2),
-    );
-    edge(st, entries, nblocks, yes, yes2);
-    edge(st, entries, nblocks, no, no2);
-}
-
-fn end_switch(
-    st: &mut State,
-    entries: &Entries,
-    source: &Func,
-    target: &Func,
-    on: Reg,
-    run: Run,
-    rest: Otherwise,
-    term2: &Term,
-)
-    requires { StateFit st.old × EntriesOk entries.now source.now.nblocks }
-    ensures { SwitchEnd st.old st.new entries.now source.now target.now on run rest term2.now }
 {
-    let Term::Switch {
-        on: on2,
-        cases: run2,
-        otherwise: rest2,
-    } = *term2
-    else {
-        st.differ = true;
-        return;
-    };
-    read(st, Operand::Reg { reg: on }, Operand::Reg { reg: on2 });
-    cases(st, entries, source, target, run, run2);
-    otherwise(st, entries, source.nblocks, rest, rest2);
-}
-
-fn end(st: &mut State, entries: &Entries, source: &Func, target: &Func, term: &Term, term2: &Term)
-    requires { StateFit st.old × EntriesOk entries.now source.now.nblocks }
-    ensures {
-        Ended st.old st.new entries.now (end_of source.now term.now) (end_of target.now term2.now)
-    }
 {
-    match *term {
-        Term::Jump { to } => match *term2 {
-            Term::Jump { to: to2 } => edge(st, entries, source.nblocks, to, to2),
-            _ => st.differ = true,
-        },
-        Term::Branch { test, yes, no } => {
-            end_branch(st, entries, source.nblocks, test, yes, no, term2)
-        }
-        Term::Switch {
-            on,
-            cases: run,
-            otherwise: rest,
-        } => end_switch(st, entries, source, target, on, run, rest, term2),
-        Term::Return { values } => match *term2 {
-            Term::Return { values: values2 } => read_all(st, source, target, values, values2),
-            _ => st.differ = true,
-        },
-        // No proof needs this. It keeps the trap that ends a run which is not proved.
-        Term::Stuck => match *term2 {
-            Term::Stuck => {}
-            _ => st.differ = true,
-        },
-    }
-}
-
-/// Adds to `st.needs` what must hold at the block's start for the two functions to do the same
-/// in it and to meet the steady equations and those of the block that follows. False where no
-/// equations are enough, or a table has no room.
-pub fn walk(
-    st: &mut State,
-    entries: &Entries,
-    steady: &Steady,
-    source: &Func,
-    target: &Func,
-    block: Label,
-) -> bool
-    requires {
-        StateFit st.old
-        × EntriesOk entries.now source.now.nblocks
-        × (block.id < BLOCKS)
-        × (steady.now.len ≤ steady_rows)
-    }
-    ensures { Walked result st.old st.new entries.now steady.now source.now target.now block }
 {
-    st.start(block);
-    let row = &source.blocks[block.id as usize];
-    let row2 = &target.blocks[block.id as usize];
-    body(st, source, target, block, row.insts, row2.insts);
-    st.keep(steady);
-    end(st, entries, source, target, &row.term, &row2.term);
-    st.is_sound()
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

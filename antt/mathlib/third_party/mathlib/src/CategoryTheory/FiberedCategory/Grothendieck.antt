@@ -1,74 +1,632 @@
--- Copyright (c) 2025 Calle Sönne. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Calle Sönne, Fernando Chu, Christian Merten
--- Modified by Anthropic, 2026-12-13
---
--- # The Grothendieck construction gives a fibered category
---
--- In this file we show that the Grothendieck construction applied to a pseudofunctor `F`
--- gives a fibered category over the base category.
---
--- We also provide a `HasFibers` instance to ∫ᶜ F, such that the fiber over `S` is the
--- category F(S).
---
--- ## References
--- [Vistoli2008] "Notes on Grothendieck Topologies, Fibered Categories and Descent Theory" by
--- Angelo Vistoli
 
-use mathlib.Basic.ExistsUnique.ExistsUnique
-from mathlib.CategoryTheory.Bicategory.Basic use Homᶜ, λᵇ⟨◌⟩, ◌≅ᵇ⟨◌⟩◌, ◌≫ᵇ⟨◌⟩◌, ◌⟶ᵇ⟨◌⟩◌, 𝟙ᵇ⟨◌⟩
-from mathlib.CategoryTheory.Bicategory.Functor.Prelax use ◌$₂◌
-use mathlib.CategoryTheory.Bicategory.Functor.Prelax.PrelaxFunctor
-from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor use
-    Pseudofunctor, Pseudofunctor-map_comp
-from mathlib.CategoryTheory.Bicategory.Grothendieck use
-    Pseudofunctor-CoGrothendieck-category, Pseudofunctor-CoGrothendieck-category_struct,
-    Pseudofunctor-CoGrothendieck-coded
-from mathlib.CategoryTheory.Bicategory.LocallyDiscrete use
-    LocallyDiscrete-category_struct, LocallyDiscrete-coded, LocallyDiscreteᵇ,
-    locally_discrete_bicategory, locally_discrete_bicategory-strict
-use mathlib.CategoryTheory.Bicategory.LocallyDiscrete.LocallyDiscrete
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Cat use
-    Cat-Hom-category, Cat-bicategory, Cat-coded, Cat-quiver, Cat-str
-use mathlib.CategoryTheory.Category.Cat.Cat
-from mathlib.CategoryTheory.ConcreteCategory.Bundled use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            (Cat.Hom.to_nat_iso (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀)))) Y)⦄⦄⦄).0
+                            (F.obj m) (F.obj m)⦄
+                            (Quiver.Hom-to_loc (f ᵒᵖ₁))
+                            (Quiver.Hom-to_loc (f ᵒᵖ₁))
+                            (Quiver.Hom-to_loc (g ᵒᵖ₁))).hom).to_nat_trans).app
+                            (Quiver.Hom-to_loc (g ᵒᵖ₁))).inv).to_nat_trans).app
+                            ⦃𝒞 = Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))⦄ ⦃cD = _⦄
+                            ⦃𝒟 = Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))⦄
+                          ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app b);
+                          (F.map_id m))
+                          (Pseudofunctor-map_comp F
+                          (Pseudofunctor-map_comp F
+                          (Quiver.Hom-to_loc (f ᵒᵖ₁))
+                          (Quiver.Hom-to_loc (f ᵒᵖ₁))
+                          (Quiver.Hom-to_loc (g ᵒᵖ₁))).hom).to_nat_trans).app
+                          (Quiver.Hom-to_loc (g ᵒᵖ₁))).inv).to_nat_trans).app
+                          NatIso.inv_app_is_iso ⦃cC = _⦄
+                          ⦃𝒞 = mathlib.CategoryTheory.Bicategory.Basic.Bicategory-hom_category
+                        ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app c);
+                        ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app c);
+                        (domain_cartesian_lift ⦃c𝒮 = _⦄ ⦃cat𝒮 = cat𝒮⦄ {F = F} a f).fiber,
+                        (Pseudofunctor-map_comp F
+                        (Pseudofunctor-map_comp F
+                        (Quiver.Hom-to_loc (g ᵒᵖ₁))).hom).to_nat_trans).app
+                        (⇓
+                        (⇓
+                        Iso.hom-inv-id ⦃cC = Quiver.Hom-coded⦄
+                        rw (Cat.Hom.to_nat_iso-inv (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀)))) at (
+                      (ap (λ (z : X ⟶ᵇ⟨ bic ⟩ X). F.to_prefunctor $q z) p))))
+                      (Cat.Hom₂.id-app Fm Y) in
+                      (domain_cartesian_lift ⦃c𝒮 = _⦄ ⦃cat𝒮 = cat𝒮⦄ {F = F} a f).fiber,
+                      (Pseudofunctor-map_comp F (Quiver.Hom-to_loc (f ᵒᵖ₁))
+                      (⇓
+                      (⇓
+                      a
+                      a
+                      Category.assoc ⦃c_obj = (F.obj m).α.coded⦄ ⦃i = K⦄ e1 H b
+                      Category.assoc,
+                      Category.comp-id ⦃c_obj = (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded⦄)
+                      Category.id-comp, canc1 a' g,
+                      Functor.map-id ⦃cC = (F.obj (LocallyDiscrete.mk (R ᵒᵖ₀))).α.coded⦄ _
+                      {h = hYS}).1
+                      φ
+                      ∙ ap (◌≫◌ ⦃catC = cs⦄ e1) kab
+                      ∙ Category.comp-id ⦃c_obj = (F.obj m).α.coded⦄ ⦃i = K⦄ e1))) ∣₁
+                      ≫ Quiver.Hom-cast_mk {a = F} {b = S} {c = a}
+                      ⦃isof = unfold Quiver.Hom-cast_mk in
+                    ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app Y))
+                    (eqh ⦃cC = cX⦄ ⦃𝒞 = C⦄ _ q)))) in
+                    (h : Functor.IsHomLift (forget F) a'.base S a' _ ((⇓ χ).base ≫ f) φ'')
+                    (heq_of_eq refl)))) ∣₁)
+                    (φ ≫ ψ)
+                    (⇓
+                    a
+                    a
+                    Category.assoc, canc2 a' (Quiver.Hom-unwrap ⦃cV = _⦄ χ).base,
+                    Category.comp-id {obj = 𝒮}, Category.id-comp {obj = 𝒮})) in
+                    Category.comp-id ⦃c_obj = (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded⦄)
+                    Category.comp-id ⦃c_obj = (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded⦄,
+                    Category.id-comp, Category.id-comp,
+                    eq_to_hom_refl _ (in_eq (sym (IsHomLift.codomain_eq p (g ≫ f) φ'))),
+                    Functor.map-id ⦃cC = (F.obj (LocallyDiscrete.mk (R ᵒᵖ₀))).α.coded⦄ _
+                    refl
+                    rw (← Cat.Hom₂.comp-app (F.map_id m).hom (F.map_id m).inv Y,
+                    ψ
+                    → χ ≡ hom_cartesian_lift f (⇓ χ).base φ'' ⦃hlF = h⦄)
+                    ≫ Quiver.Hom-cast_mk {a = F} {b = S} {c = a}
+                    ≫ Quiver.Hom-cast_mk {a = F} {b = S} {c = b}
+                    ⦃hf = IsSplitMono.of_iso _
+                  ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app b)
+                  (eq_rec-heq_iff {motive = λ x _. ↥ᴮ F.obj (LocallyDiscrete.mk (x ᵒᵖ₀))}
+                  (h : Functor.IsHomLift (forget F) a'.base S a' _ (g' ≫ f) φ')
+                  (in_eq (IsHomLift.codomain_eq (forget F) (𝟙⟨ cat𝒮 ⟩ S) φ ⦃hlp = hl⦄)))
+                  (in_eq (sym (IsHomLift.domain-eq (forget F) (𝟙⟨ cat𝒮 ⟩ S) φ ⦃hlp = hl⦄))))
+                  (out_eq (hχ ⬝₁)) hφ'
+                  (Quiver.Hom-cast_mk {a = F}
+                  (record { as' = record { unop = (domain_cartesian_lift a f).base } })) ⟩
+                  (rw (eq_to_hom-app ⦃𝒞 = C⦄ ⦃cD = cX⦄ ⦃𝒟 = C⦄ _ c)
+                  (sym (Cat.Hom₂.eq_to_hom-to_nat_trans (in_eq
+                  (sym (strip _ _ _ _ (IsHomLift.fac (forget F) g χ ⦃hlp = dec (hχ ⬝₀)⦄)))
+                  (λ φ''.
+                  (⇓ (⇓ (F.map_id (record { as' = record { unop = S } })).inv).to_nat_trans).app b);
+                  a);
+                  base = 𝟙⟨ cat𝒮 ⟩ S;
+                  Cat.bicategory-cast_hom_self Functor.cast_bundled_from_cat_of
+                  Cat.Hom.category-cast_comp_hom Cat.Hom.category-cast_comp_nat_trans
+                  Cat.Hom.category-cast_id_hom Cat.Hom.category-cast_id_nat_trans
+                  Category.assoc ⦃c_obj = (F.obj m).α.coded⦄ ⦃i = K⦄ φf (◌≫◌ ⦃catC = cs⦄ e1 H) b
+                  category_struct-comp-fiber-cast category_struct-comp-fiber-cast_comp_obj
+                  fiber =
+                  Functor.cast_to_cat_of NatTrans.cast_base_comp_source
+                  he (uniq a' χ))
+                  let kab : ◌≫◌ ⦃catC = cs⦄ a b ≡ 𝟙ᶜ ⦃catC = cs⦄ Y0 =
+                  NatTrans.cast_map_comp_id_left category_struct-cast_comp_obj
+                  rw ((F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded, Category.assoc,
+                  rw ((F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded, etr _ _, etr _ _,
+                  simp (eq_to_hom_refl _ (in_eq (IsHomLift.domain-eq p (g ≫ f) φ')),
+                  whisker_right-map_id-inv-app-cast Quiver.Hom-cast_mk Quiver.Hom-cast_cat in
+                  → χ ≡ hom_cartesian_lift f g' φ' ⦃hlF = h⦄)
+                  ∙ ap (◌≫◌ ⦃catC = cs⦄ φf) (
+                  ≫ (⇓
+                  ≫ (⇓
+                  ≫ᵇ⟨ LocallyDiscreteᵇ (catα ᵒᵖᶜ) ⟩ Quiver.Hom-to_loc (a₇ ᵒᵖ₁)))).obj
+                  ≫ᵇ⟨ LocallyDiscreteᵇ (catα ᵒᵖᶜ) ⟩ Quiver.Hom-to_loc (a₇ ᵒᵖ₁)))).obj
+                  ⟶⟨ CoGrothendieckᶜ {ℓ, κ, μ, ν} F ⟩ record { base = S; fiber = b }}
+                  ⦃c_obj = Bundled.α-coded {s = F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))}⦄)
+                  ⦃monof = IsSplitMono.mono _
+                ((⇓ χ).base ≫ f)
+                (Category.id-comp
+                (eq_to_hom_refl S
+                (eq_to_hom_refl S
+                (forget F)
+                (in_eq (fac a' g φ' hφ')))
+                (record {
+                (rw (ι-map-fiber F S f, ι-map-fiber F S g) at e ∙ er _ _)
+                (subst
+                (subst (λ w. (⇓ w).app c ≫ E ≡ I)
+                (sym (PrelaxFunctor.map₂-eq_to_hom F.to_prelax_functor u _ (in_eq p)))
+                (λ g'.
+                (χ ≫ cartesian_lift a f))
+                (⇓
+                a'.base S a' _
+                a₁.to_prefunctor $q Quiver.Hom-to_loc (a₅ ᵒᵖ₁)
+                base = 𝟙⟨ cat𝒮 ⟩ S;
+                base = 𝟙⟨ cat𝒮 ⟩ S;
+                ext (rw (out_eq hYS)) (
+                fiber =
+                fiber =
+                gen a' χ g φ'
+                hb
+                in_eq (simp (h, op-comp {f = g} {g = f}, Quiver.Hom-comp-to_loc)))
+                in_refl;
+                K _ _ _ _ m n w hv L)
+                let h : (⇓ φ').base ≡ g ≫ f = via (IsHomLift.fac' p (g ≫ f) φ') (
+                let p = forget F in
+                unfold Bundled-α CategoryStruct-id Quiver.Hom-to_loc in
+                unfold hom_cartesian_lift-cast category_struct-cast_comp_obj in
+                unfold hom_cartesian_lift-cast category_struct-cast_comp_obj in
+                {F = record { base = S; fiber = a }
+                })
+                ≡ 𝟙⟨ Cat.str (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))) ⟩ _
+                ≡ 𝟙⟨ Cat.str (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))) ⟩ _
+                ≫ᵇ⟨ Cat.bicategory {μ, ν} ⟩ a₁.to_prefunctor $q Quiver.Hom-to_loc (a₇ ᵒᵖ₁))).obj
+                ⟶⟨ CoGrothendieckᶜ {ℓ, κ, μ, ν} F ⟩ record { base = S; fiber = c }}
+              $q (Quiver.Hom-to_loc (a₅ ᵒᵖ₁)
+              $q (Quiver.Hom-to_loc (a₅ ᵒᵖ₁)
+              $q 𝟙ᵇ⟨ LocallyDiscreteᵇ (catα ᵒᵖᶜ) ⟩ (LocallyDiscrete.mk (b ᵒᵖ₀)))).obj
+              (a' : CoGrothendieck F)
+              (a' : CoGrothendieck F)
+              (a' : CoGrothendieck F) (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
+              (cancel_Mono
+              (cartesian_lift a f)
+              (Cat.Hom₂.id-app (F.to_prefunctor $q V) c) in
+              (domain_cartesian_lift a f)
+              (domain_cartesian_lift a f)
+              (domain_cartesian_lift a f).fiber;
+              (domain_cartesian_lift {F = a₁} a₄ a₅).fiber
+              (f g : X ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ Y)
+              (forget F)
+              (forget F)
+              (Functor.Fiber.fiber_inclusion cat𝒮 category) heq)
+              (Functor.Fiber.induced_functor {F = ι F S} (in_eq (comp-const F S)))
+              (Functor.Fiber.induced_functor {F = ι F S} (in_eq (comp-const F S)))
+              (Functor.Fiber.induced_functor {F = ι F S} (in_eq (comp-const F S)))
+              (Functor.Fiber.induced_functor {F = ι F S} (in_eq (comp-const F S)))
+              (G $₁ (CategoryStruct-comp ψ εc)) in
+              (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
+              (Gψ : y1 ⟶⟨ 𝒞 ⟩ y2) (Gε : y2 ⟶⟨ 𝒞 ⟩ y3) (Gψε : y1 ⟶⟨ 𝒞 ⟩ y3) (l : y2 ⟶⟨ 𝒞 ⟩ m0)
+              (h : Functor.IsHomLift
+              (h : Functor.IsHomLift (forget F) a'.base S a' _ (g ≫ f) φ')
+              (h : m0 ⟶⟨ 𝒞 ⟩ y3) (i : y3 ⟶⟨ 𝒞 ⟩ m0) (e : m0 ⟶⟨ 𝒞 ⟩ y2)
+              (hom_cartesian_lift f g φ')
+              (in_and (enc (is_hom_lift_hom_cartesian_lift a f {g = g} ⦃hlF = hφ'⦄))
+              (in_eq (ap (λ h. (⇓ (F.to_prefunctor $q Quiver.Hom-to_loc (h ᵒᵖ₁))).obj Y) hf)) in
+              (p : y ≐ y)
+              (Quiver.Hom-cast_mk {a = F} {b = S} {c = a} {d = b} (ε.app b)) εc (G $₁ ψ) (G $₁ εc)
+              (record {
+              (record { base = S; fiber = a })
+              (X Y : ↥ᴮ F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))
+              (φ' : a' ⟶ˢ⟨ category_struct ⟩ record { base = S; fiber = a })
+              (φ' : a' ⟶ˢ⟨ category_struct ⟩ record { base = S; fiber = a })
+              (φ' : x0 ⟶⟨ 𝒞 ⟩ x1) (ψ' : x1 ⟶⟨ 𝒞 ⟩ x2) (εb : x1 ⟶⟨ 𝒞 ⟩ y1) (εc : x2 ⟶⟨ 𝒞 ⟩ y2)
+              (χ : a' ⟶ˢ⟨ category_struct ⟩ domain_cartesian_lift {F = F} a f)
+              (χ : a' ⟶ˢ⟨ category_struct ⟩ domain_cartesian_lift {F = F} a f)
+              a'.base R a'
+              a.to_prefunctor
+              a₁.to_prefunctor
+              a₁.to_prefunctor
+              a₄)
+              Category.assoc (φ' ≫ εb) (Gψ ≫ l) e, Category.assoc Gψ l e, le, Category.comp-id Gψ,
+              Category.assoc Gψ (l ≫ h) i, Category.assoc l h i, hi, Category.comp-id l,
+              Category.assoc φ' εb Gψ, n)
+              e
+              f
+              g
+              Hom.ext (ι F S $₁ g) φ (sym hf)
+              Hom.ext _ φ' (strip _ _ _ _ (IsHomLift.fac (forget F) (g ≫ f) φ' ⦃hlp = h⦄))
+              Hom.ext χ _ refl
+              Injective.unfold (Functor.Fiber.fiber_inclusion-obj_inj {p = forget F}) _ Y (
+              let e : eq_to_hom (𝒞 ˢᵗ) p ≡ 𝟙⟨ 𝒞 ⟩ y = eq_to_hom_refl y p in
+              let e1 : eq_to_hom (cat𝒮 ˢᵗ) p ≡ 𝟙⟨ cat𝒮 ⟩ X = eq_to_hom_refl X p in
+              let e2 : eq_to_hom (cat𝒮 ˢᵗ) q ≡ 𝟙⟨ cat𝒮 ⟩ Y = eq_to_hom_refl Y q in
+              R S
+              rw e (Category.comp-id k)
+              simp
+              subst
+              subst (λ z. (⇓ (⇓ z).to_nat_trans).app c ≫ E ≡ I)
+              unfold Bundled-α Cat.Hom.cast_functor_bundled_str Cat.Hom.category-cast
+              {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ {x y : C} (k : x ⟶⟨ 𝒞 ⟩ y)
+              {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ {x y : C} (p : x ≐ y) (q : y ≐ x)
+              {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ {x0 x1 x2 y1 y2 y3 m0 : C}
+              {F = record { base = S; fiber = a }
+              })
+              })
+              λ χ hχ.
+              φ
+              → (h : Functor.IsHomLift (forget F) a'.base S a' _ (g ≫ f) φ')
+              → (φ' ≫ ψ') ≫ εc ≡ ((φ' ≫ εb) ≫ Gψε ≫ i) ≫ e
+              → (⇓
+              → (⇓
+              → (⇓ χ).base ≡ g
+              → eq_to_hom (𝒞 ˢᵗ) p ≫ eq_to_hom (𝒞 ˢᵗ) q ≡ 𝟙⟨ 𝒞 ⟩ x
+              → eq_to_hom catC p ≡ 𝟙ᶜ X
+              → f ≡ g
+              → Gε ≡ l ≫ h
+              → Gψε ≡ Gψ ≫ Gε
+              → h ≫ i ≡ 𝟙⟨ 𝒞 ⟩ m0
+              → hom_cartesian_lift f g φ' ⦃hlF = h⦄ ≫ cartesian_lift a f ≡ φ'
+              → k ≫ eq_to_hom (𝒞 ˢᵗ) p ≡ k
+              → l ≫ e ≡ 𝟙⟨ 𝒞 ⟩ y2
+              → u ≡ eq_to_hom (cat𝒮 ˢᵗ) p ≫ v ≫ eq_to_hom (cat𝒮 ˢᵗ) q
+              → u ≡ v
+              → εb ≫ Gψ ≡ ψ' ≫ εc
+              → ι F S $₁ f ≡ ι F S $₁ g
+              → χ ≡ hom_cartesian_lift f (⇓ χ).base (χ ≫ cartesian_lift a f) ⦃hlF = h⦄
+              → χ ≡ hom_cartesian_lift f g φ' ⦃hlF = h⦄
+              → χ ≫ cartesian_lift a f ≡ φ'
+              ∙ ap₂ (λ (s : X ⟶⟨ cat𝒮 ⟩ X) (t : Y ⟶⟨ cat𝒮 ⟩ Y). s ≫ v ≫ t) e1 e2
+              ∙ Category.comp-id v
+              ∙ Category.id-comp (v ≫ 𝟙⟨ cat𝒮 ⟩ Y)
+              ≡ I =
+              ≫ Quiver.Hom-cast_mk {a = F} (
+              ≫ Quiver.Hom-cast_mk {a = F} {c = a}
+              ≫ ⇑ (record {
+              ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ Y =
+              ⦃hlp = Functor.Fiber.is_hom_lift_id_map_fiber_inclusion f⦄ in
+            (forget F)
+            (forget F)
+            (full_fiber_induced_functor F S) (ess_surj_fiber_induced_functor F S)
+            (g ≫ f)
+            (g ≫ f)
+            (recode (comp-const F)) (is_equivalence_fiber_induced F)
+            (record { base = S; fiber = a })
+            (record { base = S; fiber = a })
+            (λ S. Cat.str (F.obj (record { as' = record { unop = S } }))) (ι F)
+            (⇓ (
+            (⇓ (a₁.to_prefunctor $q Quiver.Hom-to_loc (a₇ ᵒᵖ₁))).obj
+            (⇓ φ').fiber
+            a'.base S a'
+            a'.base S a'
+            ap (λ (z : V ≅ᵇ⟨ bic ⟩ u). z.inv) (Bicategory.Strict.left_unitor-eq_to_iso u)
+            a₄
+            a₄
+            d)
+            eq_to_hom (Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ˢᵗ)
+            ExistsUnique.intro (hom_cartesian_lift f g φ' ⦃hlF = hφ'⦄)
+            fac
+            Functor.congr_map ⦃𝒞 = Functor.Fiber.fiber_category⦄
+            Functor.Fiber.hom_ext (
+            Hom.ext _ _ (sym (Category.comp-id (𝟙⟨ cat𝒮 ⟩ S)))
+            IsHomLift.fac (forget F) (𝟙⟨ cat𝒮 ⟩ S) φ
+            key ⦃cC = cX⦄ ⦃𝒞 = C⦄ {m0 = M0} φ ψ
+            let fib = obj_Y.fiber in
+            let fib_S = Eq.rec {motive = λ x _. ↥ᴮ F.obj (LocallyDiscrete.mk (x ᵒᵖ₀))} fib hYS in
+            let hYS : obj_Y.base ≐ S = Y.1 in
+            let obj_Y = (Functor.Fiber.fiber_inclusion cat𝒮 category {p = forget F}).obj Y in
+            rw (← Cat.Hom₂.comp-app A.hom A.inv c, Iso.hom-inv-id A)
+            rw e1 (
+            unfold Bundled-α CategoryStruct-id Quiver.Hom-to_loc in
+            unfold Bundled-α CategoryStruct-id Quiver.Hom-to_loc in a in
+            λ _.
+            λ X Y f. in_eq (rw (Category.id-comp, Category.comp-id))
+            φ'⦄
+            φ'⦄
+            ∙ ap₂ (λ u v. u ≫ (Quiver.Hom-unwrap φ).base ≫ v)
+            ∙ Category.comp-id (Quiver.Hom-unwrap φ).base) in
+            ∙ Category.id-comp ((Quiver.Hom-unwrap φ).base ≫ 𝟙⟨ cat𝒮 ⟩ S)
+            ∙ eq_to_iso-inv ⦃𝒞 = Homᶜ bic X X⦄ (in_eq r) in
+            ∣ (cartesian_lift a.fiber f, IsStronglyCartesian-hom_cartesian_lift a.fiber f) ∣₁) ∣₁
+            ∣ (fib_S,
+            ≐ ⇑
+            ≡ φ
+            ≫ eq_to_hom (Cat.str (F.obj (record { as' = record { unop = a'.base } })) ˢᵗ) (
+            ≫ hom_cartesian_lift-cast {a₄ = a} {a₅ = f} {a₆ = a'} {a₇ = g} (
+            𝟙⟨ Cat.str (F.obj
+          (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) (f : R ⟶⟨ cat𝒮 ⟩ S)
+          (a b c : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))))
+          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν}))
+          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮)
+          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮)
+          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮)
+          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮)
+          (X : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) → (⇓ comp_iso.hom).app X ≡ 𝟙⟨ cat𝒮 ⟩ S
+          (X : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) → (⇓ comp_iso.inv).app X ≡ 𝟙⟨ cat𝒮 ⟩ S
+          (φ : a ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ b)
+          (φ : a ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ b)
+          (φ : a ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ b)
+          (φ' : a' ⟶ˢ⟨ CoGrothendieckˢ F ⟩ record { base = S; fiber = a })
+          (ψ : b ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ c)
+          (⇓ (
+          (⇓ (a.to_prefunctor $q Hom-to_loc ((𝟙⟨ catα ⟩ b) ᵒᵖ₁))).obj d
+          base = 𝟙⟨ cat𝒮 ⟩ S;
+          canc1 : (a' : CoGrothendieck F) (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
+          canc1 a' g = rw (← Cat.Hom₂.comp-app, Iso.hom-inv-id, Cat.Hom₂.id-app)
+          canc2 : (a' : CoGrothendieck F) (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
+          canc2 a' g = rw (← Cat.Hom₂.comp-app, Iso.inv-hom-id, Cat.Hom₂.id-app)
+          eqh :
+          eqh {x = x} p q = eq_to_hom_trans p q ∙ eq_to_hom_refl x (in_eq (out_eq p ∙ out_eq q))
+          er :
+          er ⦃𝒞⦄ {y} k p =
+          etr : {C : Type μ} ⦃cC : Coded C⦄ ⦃catC : CategoryStruct {μ, ν} C⦄ (X : C) (p : X ≐ X)
+          etr X p = eq_to_hom_refl X p
+          ext, ext_iff
+          fac :
+          fac a' g φ' h =
+          fiber =
+          Functor.IsEquivalence.mk ⦃𝒟 = _⦄ (faithful_fiber_induced_functor F S)
+          Functor.IsStronglyCartesian.mk λ a' g φ' hφ'.
+          gen :
+          gen a' χ g φ' hb he =
+          go :
+          go X Y f g h = obtain ((Hom.ext_iff _ _).0 h) λ hfg e.
+          HasFibers.of_defaults (λ S. ↥ᴮ (F.obj (record { as' = record { unop = S } })))
+          in_eq (
+          Injective.fold λ f g heq. go X Y f g (
+          IsHomLift.map (forget F) (hom_cartesian_lift f g φ')
+          key :
+          key φ' ψ' εb εc Gψ Gε Gψε l h i e m n w hi le = rw (Category.assoc φ' ψ' εc, m, w,
+          let a = (⇓ (⇓ (F.map_id m).hom).to_nat_trans).app Y in
+          let A = Pseudofunctor-map_comp F (𝟙ᵇ⟨ bic ⟩ X) u in
+          let b = (⇓ (⇓ (F.map_id m).inv).to_nat_trans).app Y in
+          let bic = locally_discrete_bicategory (𝒮 ᵒᵖ) in
+          let C = Cat.str (F.obj X) in
+          let cs = K ˢᵗ in
+          let cX = Bundled.α-coded {s = F.obj X} in
+          let E = eq_to_hom (C ˢᵗ) q in
+          let e1 =
+          let e1 =
+          let fac =
+          let Fm = F.to_prefunctor $q Quiver.Hom-to_loc ((𝟙⟨ cat𝒮 ⟩ S) ᵒᵖ₁) in
+          let g = (Quiver.Hom-unwrap φ).fiber ≫ e1 ≫ H in
+          let G = (⇓ (F.to_prefunctor $q u)).to_functor in
+          let H : (⇓ (F.to_prefunctor $q Quiver.Hom-to_loc ((𝟙⟨ cat𝒮 ⟩ S) ᵒᵖ₁))).obj Y
+          let hf : (Quiver.Hom-unwrap φ).base ≡ 𝟙⟨ cat𝒮 ⟩ S = sym (
+          let hl = Functor.Fiber.is_hom_lift_id_map_fiber_inclusion f in
+          let hv : (⇓ (⇓ A.hom).to_nat_trans).app c ≫ (⇓ (⇓ A.inv).to_nat_trans).app c ≡ 𝟙⟨ C ⟩ M0 =
+          let I = 𝟙⟨ C ⟩ ((⇓ (F.to_prefunctor $q u)).obj c) in
+          let K =
+          let K = Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) in
+          let L : (⇓ (⇓ (F.to_prelax_functor_struct $₂ (λᵇ⟨ bic ⟩ u).inv)).to_nat_trans).app c ≫ E
+          let m = Functor.map-comp ⦃cC = cX⦄ ⦃𝒞 = C⦄ ⦃𝒟 = C⦄ G ψ εc in
+          let m = LocallyDiscrete.mk (S ᵒᵖ₀) in
+          let M0 = (⇓ (F.to_prefunctor $q V)).obj c in
+          let n = sym (NatTrans.naturality ⦃cC = cX⦄ ⦃𝒞 = C⦄ ⦃cD = cX⦄ ⦃𝒟 = C⦄ ε ψ) in
+          let p = sym r in
+          let q = in_eq (ap (λ (z : X ⟶ᵇ⟨ bic ⟩ X). (⇓ (F.to_prefunctor $q z)).obj c) r) in
+          let r = Bicategory.Strict.id-comp {ℓ, κ, κ} u in
+          let u = Quiver.Hom-to_loc ((𝟙⟨ cat𝒮 ⟩ S) ᵒᵖ₁) in
+          let V = 𝟙ᵇ⟨ bic ⟩ X ≫ᵇ⟨ bic ⟩ u in
+          let w = whisker_right-map_id-inv-app ⦃bicB = bic⦄ F u c in
+          let X = LocallyDiscrete.mk (S ᵒᵖ₀) in
+          let Y0 = (⇓ Fm).obj Y in
+          let ε = ⇓ (⇓ (F.map_id X).inv).to_nat_trans in
+          let εc = Quiver.Hom-cast_mk {a = F} {b = S} {c = b} {d = c} (ε.app c) in
+          let φ = Functor.Fiber.fiber_inclusion cat𝒮 category $₁ f in
+          let φf = (Quiver.Hom-unwrap φ).fiber in
+          Nat.sub Quiver.Hom-to_loc
+          NatIso.of_components (λ _. eq_to_iso cat𝒮 in_refl)
+          strip : {X Y : 𝒮} (u v : X ⟶⟨ cat𝒮 ⟩ Y) (p : X ≐ X) (q : Y ≐ Y)
+          strip {X} {Y} u v p q e =
+          Surjective.fold λ Y.
+          uniq :
+          uniq a' χ h =
+          {a b : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))}
+          {a b : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))}
+          {a' : CoGrothendieck F} (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
+          {a' : CoGrothendieck F} {φ' : a' ⟶ˢ⟨ CoGrothendieckˢ F ⟩ record { base = S; fiber = a }}
+          {g : a'.base ⟶⟨ cat𝒮 ⟩ R}
+          {R S : 𝒮} (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) (f : R ⟶⟨ cat𝒮 ⟩ S)
+          {R S : 𝒮} (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) (f : R ⟶⟨ cat𝒮 ⟩ S)
+          {R S : 𝒮} {a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))} (f : R ⟶⟨ cat𝒮 ⟩ S)
+          ι ⋙ forget F ≅ᶠ (Functor.const (Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) cat𝒮).obj S
+          ι ⋙ forget F ≡ (Functor.const (Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) cat𝒮).obj S
+          → (⇓ (ι $₁ φ)).base ≡ 𝟙⟨ cat𝒮 ⟩ S
+          → (⇓ (ι $₁ φ)).fiber
+          → a' ⟶ˢ⟨ CoGrothendieckˢ F ⟩ domain_cartesian_lift a f
+          → domain_cartesian_lift a f ⟶ˢ⟨ CoGrothendieckˢ F ⟩ record { base = S; fiber = a }
+          → Functor.EssSurj ⦃𝒟 = Functor.Fiber.fiber_category {p = forget F}⦄
+          → Functor.Faithful ⦃𝒟 = Functor.Fiber.fiber_category {p = forget F}⦄
+          → Functor.Full ⦃𝒟 = Functor.Fiber.fiber_category {p = forget F}⦄
+          → Functor.IsEquivalence ⦃𝒟 = Functor.Fiber.fiber_category {p = forget F}⦄
+          → Functor.IsHomLift
+          → Functor.IsHomLift
+          → Functor.IsStronglyCartesian (forget F) f (cartesian_lift a f)
+          → HasFibers {ℓ, ℓ ⊔ μ, κ, ν ⊔ κ, μ, ν} (forget F)
+          → ⇑
+          ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) → (f : R ⟶⟨ cat𝒮 ⟩ S) → CoGrothendieck F
+          ∣ (domain_cartesian_lift a.fiber f,
+          ∣ (g,
+          ⟶⟨ Cat.str (a₁.obj (LocallyDiscrete.mk (a₆.base ᵒᵖ₀))) ⟩
+          ⟶⟨ Cat.str (a₁.obj (LocallyDiscrete.mk (a₆.base ᵒᵖ₀))) ⟩
+          ⦃hlF : Functor.IsHomLift
+          ⦃hlF : Functor.IsHomLift
+        (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮) where
+        (x : (⇓ (
+        base = f;
+        base = g;
+        base = R;
+        category, category_struct, ext, forget
+        category_struct-cast_comp_obj, category_struct-comp-fiber-cast,
+        category_struct-comp-fiber-cast_comp_obj
+        fiber =
+        fiber =
+        fiber = (⇓ (F.to_prefunctor $q Quiver.Hom-to_loc (f ᵒᵖ₁))).obj a;
+        fiber_category, fiber_inclusion, fiber_inclusion-obj_inj, hom_ext, induced_functor,
+        id-comp, left_unitor-eq_to_iso
+        is_hom_lift_id_map_fiber_inclusion
+        map = λ a b φ. ⇑ (record {
+        map_comp' = ι-map-comp;
+        map_id' =
+        obj = λ a. record { base = S; fiber = a };
+        of_exists_IsStronglyCartesian
+        where
+        where
+        where
+        {a₁ : Pseudofunctor (LocallyDiscreteᵇ (catα ᵒᵖᶜ)) (Cat.bicategory {μ, ν})} {a₂ a₃ : α}
+        {a₄ : ↥ᴮ (a₁.obj (LocallyDiscrete.mk (a₃ ᵒᵖ₀)))} {a₅ : a₂ ⟶⟨ catα ⟩ a₃}
+        {a₆ : CoGrothendieck a₁} {a₇ : a₆.base ⟶⟨ catα ⟩ a₂}
+        {F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})} where
+        {F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})} {R S : 𝒮} where
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
+        });
+        → (⇓ (
+        ⟶⟨ Cat.str (a.obj (LocallyDiscrete.mk (b ᵒᵖ₀))) ⟩
+        ⟶⟨ Cat.str (a.obj (LocallyDiscrete.mk (b ᵒᵖ₀))) ⟩
+      (x : (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ (a.obj (LocallyDiscrete.mk (b ᵒᵖ₀))))).obj d
+      -- `HasFibers` instance for ∫ᶜ F, where the fiber over `S` is the category F(S).
+      -- Given some lift `φ'` of `g ≫ f`, the canonical map from the domain of `φ'` to the domain of
+      -- The Cartesian lift of `f`.
+      -- the Cartesian lift of `f`.
+      -- The domain of the Cartesian lift of `f`.
+      -- The functor `Pseudofunctor.CoGrothendieck.forget F` from ∫ᶜ F to `𝒮` is a fibered category.
+      -- The inclusion map from F(S) into ∫ᶜ F.
+      -- The natural isomorphism encoding `Pseudofunctor.CoGrothendieck.comp-const`.
+      abbrev pub cartesian_lift : (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) (f : R ⟶⟨ cat𝒮 ⟩ S)
+      abbrev pub domain_cartesian_lift :
+      abbrev pub hom_cartesian_lift :
+      abbrev pub ι : Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⥤ CoGrothendieckᶜ F
+      cartesian_lift a f = ⇑ (record {
+      cast_base_comp_source
+      cast_bundled_from_cat_of, cast_to_cat_of
+      cast_map_comp_id_left
+      CoGrothendieck, CoGrothendieckˢ, CoGrothendieckᶜ
+      comp-const = refl
+      comp_iso =
+      comp_iso-hom-app X = Eq.rec_refl U U-coded _ (λ (x : U) _. x.carrier) _ _
+      comp_iso-inv-app X = Eq.rec_refl U U-coded _ (λ (x : U) _. x.carrier) _ _
+      domain_cartesian_lift a f = record {
+      ess_surj_fiber_induced_functor as CoGrothendieck-ess_surj_fiber_induced_functor,
+      ess_surj_fiber_induced_functor F S = Functor.EssSurj.of_surj ⦃𝒟 = _⦄ (
+      faithful_fiber_induced_functor as CoGrothendieck-faithful_fiber_induced_functor,
+      faithful_fiber_induced_functor F S = Functor.Faithful.mk ⦃𝒟 = _⦄ λ X Y.
+      full_fiber_induced_functor as CoGrothendieck-full_fiber_induced_functor,
+      full_fiber_induced_functor F S = Functor.Full.mk ⦃𝒟 = _⦄ λ X Y. Surjective.fold λ f.
+      has_fibers_forget as CoGrothendieck-has_fibers_forget
+      has_fibers_forget F =
+      hom_cartesian_lift {R} {S} {a} f {a'} g φ' = ⇑ (record {
+      instance abbrev pub has_fibers_forget {μ ν} :
+      instance pub ess_surj_fiber_induced_functor {μ ν} :
+      instance pub faithful_fiber_induced_functor {μ ν} :
+      instance pub full_fiber_induced_functor {μ ν} :
+      instance pub is_equivalence_fiber_induced {μ ν} :
+      instance pub is_fibered_forget : Functor.IsFibered (forget F)
+      instance pub is_hom_lift_cartesian_lift :
+      is_equivalence_fiber_induced as CoGrothendieck-is_equivalence_fiber_induced,
+      is_equivalence_fiber_induced F S =
+      is_fibered_forget = Functor.IsFibered.of_exists_IsStronglyCartesian λ a R f.
+      is_fibered_forget as CoGrothendieck-is_fibered_forget
+      is_hom_lift_cartesian_lift a f = IsHomLift.map (forget F) (cartesian_lift a f)
+      is_hom_lift_cartesian_lift as CoGrothendieck-is_hom_lift_cartesian_lift,
+      is_hom_lift_hom_cartesian_lift a f {φ'} {g} =
+      IsStronglyCartesian-hom_cartesian_lift {R} {S} a f =
+      pub comp-const :
+      pub comp_iso-hom-app :
+      pub comp_iso-inv-app :
+      pub from mathlib.CategoryTheory.Bicategory.Grothendieck.Pseudofunctor.CoGrothendieck.Hom use
+      pub is_hom_lift_hom_cartesian_lift :
+      pub IsStronglyCartesian-hom_cartesian_lift :
+      pub ι-map-base :
+      pub ι-map-comp :
+      pub ι-map-fiber :
+      pub ι-obj-base : (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) → (ι.obj a).base ≡ S
+      pub ι-obj-fiber : (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) → (ι.obj a).fiber ≡ a
+      unfoldable pub comp_iso :
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp CategoryStruct-id Nat.Subtype.denumerable Nat.pow Nat.pred
+      unfolding Eq.mpr comp_iso eq_to_hom eq_to_iso
+      unfolding Eq.mpr comp_iso eq_to_hom eq_to_iso
+      unfolding eq_to_iso
+      whisker_right-map_id-inv-app
+      whisker_right-map_id-inv-app-cast
+      {a : Pseudofunctor (LocallyDiscreteᵇ (catα ᵒᵖᶜ)) (Cat.bicategory {μ, ν})} {b : α}
+      {c d : ↥ᴮ (a.obj (LocallyDiscrete.mk (b ᵒᵖ₀)))}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
+      }
+      }
+      })
+      })
+      ι = record {
+      ι-map-base φ = refl
+      ι-map-comp a b c φ ψ =
+      ι-map-fiber φ = refl
+      ι-obj-base a = refl
+      ι-obj-fiber a = refl
+      → d
+    (Pseudofunctor.CoGrothendieck.comp_iso-inv-app, Pseudofunctor.CoGrothendieck.comp_iso-hom-app)
     Bundled-coded, Bundled-α, Bundled-α-coded, ↥ᴮ◌
-use mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled
-from mathlib.CategoryTheory.EpiMono use IsSplitMono-mono, IsSplitMono-of_iso
-use mathlib.CategoryTheory.EpiMono.IsSplitMono
-from mathlib.CategoryTheory.EqToHom use
-    eq_to_hom, eq_to_hom-app, eq_to_hom_refl, eq_to_hom_trans, eq_to_iso, eq_to_iso-inv
-from mathlib.CategoryTheory.FiberedCategory.HasFibers use HasFibers
-use mathlib.CategoryTheory.FiberedCategory.HasFibers.HasFibers
-from mathlib.CategoryTheory.FiberedCategory.HomLift use Functor-IsHomLift-encodes
-use mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.Combinatorics.Quiver.Prefunctor use ◌$q◌
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Base use basics, class_codes
-from mathlib.Prelude.Base use
-    Coded, U, U-coded, ap, ap₂, dec, enc, heq_of_eq, in_and, in_eq, in_refl, obtain, out_eq, recode,
-    refl, subst, sym, via, ⇑, ⇓, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁
-from mathlib.Prelude.Basic use Opposite-coded, eq_rec-heq_iff, ◌ᵒᵖ, ◌ᵒᵖ₀
-from mathlib.Prelude.Category use
+    Cat-Hom-category, Cat-bicategory, Cat-coded, Cat-quiver, Cat-str
     Category, Category-coded, Category-opposite, Category-to_category_struct, CategoryStruct,
     CategoryStruct-comp, CategoryStruct-id, CategoryStruct-opposite, Functor-coded,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, cancel_Mono, op-comp, 𝟙ᶜ, ◌$₁◌,
-    ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-
-mod Bicategory where
-  pub mod Strict where
+    Coded, U, U-coded, ap, ap₂, dec, enc, heq_of_eq, in_and, in_eq, in_refl, obtain, out_eq, recode,
+    eq_to_hom, eq_to_hom-app, eq_to_hom_refl, eq_to_hom_trans, eq_to_iso, eq_to_iso-inv
+    ess_surj_fiber_induced_functor as Pseudofunctor-CoGrothendieck-ess_surj_fiber_induced_functor,
+    faithful_fiber_induced_functor as Pseudofunctor-CoGrothendieck-faithful_fiber_induced_functor,
+    full_fiber_induced_functor as Pseudofunctor-CoGrothendieck-full_fiber_induced_functor,
+    has_fibers_forget as Pseudofunctor-CoGrothendieck-has_fibers_forget
+    hom_cartesian_lift-cast x = x
+    is_equivalence_fiber_induced as Pseudofunctor-CoGrothendieck-is_equivalence_fiber_induced,
+    is_fibered_forget as Pseudofunctor-CoGrothendieck-is_fibered_forget
+    is_hom_lift_cartesian_lift as Pseudofunctor-CoGrothendieck-is_hom_lift_cartesian_lift,
+    locally_discrete_bicategory, locally_discrete_bicategory-strict
+    LocallyDiscrete-category_struct, LocallyDiscrete-coded, LocallyDiscreteᵇ,
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄
+    mod _ {ℓ κ} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ where
+    Pseudofunctor, Pseudofunctor-map_comp
+    Pseudofunctor-CoGrothendieck-category, Pseudofunctor-CoGrothendieck-category_struct,
+    Pseudofunctor-CoGrothendieck-coded
+    pub from mathlib.CategoryTheory.Bicategory.Grothendieck.Pseudofunctor.CoGrothendieck use
     pub from mathlib.CategoryTheory.Bicategory.Strict.Basic.Bicategory.Strict use
-        id-comp, left_unitor-eq_to_iso
-
-mod Eq where
+    pub from mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence use mk
+    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use of_surj
+    pub from mathlib.CategoryTheory.FiberedCategory.Cartesian.Functor.IsStronglyCartesian use mk
+    pub from mathlib.CategoryTheory.FiberedCategory.Fiber.Functor.Fiber use
+    pub from mathlib.CategoryTheory.FiberedCategory.Fibered.Functor.IsFibered use
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
+    pub mod Hom where
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, cancel_Mono, op-comp, 𝟙ᶜ, ◌$₁◌,
+    refl, subst, sym, via, ⇑, ⇓, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁
+    unfoldable abbrev pub hom_cartesian_lift-cast {ℓ κ μ ν} :
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+    unfoldable pub from mathlib.CategoryTheory.Bicategory.Grothendieck.Pseudofunctor.CoGrothendieck use
+    unfolding Bundled-α CategoryStruct-comp
+    ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+  from CoGrothendieck use
+  from CoGrothendieck use
+  Hom-cast_mk x = x
   pub from mathlib.Base.Primitives.Eq use rec, rec_refl
-  unfoldable pub from mathlib.Core.Core.Eq use mpr
-
-mod Functor where
+  pub from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor.Pseudofunctor use
+  pub from mathlib.CategoryTheory.Bicategory.Grothendieck.Pseudofunctor use
+  pub from mathlib.CategoryTheory.Bicategory.LocallyDiscrete.Quiver use Hom-comp-to_loc
   pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
   pub from mathlib.CategoryTheory.EssentialImage.Functor use EssSurj
   pub from mathlib.CategoryTheory.FiberedCategory.Cartesian.Functor use IsStronglyCartesian
@@ -77,645 +635,87 @@ mod Functor where
   pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp, map-id
   pub from mathlib.CategoryTheory.Functor.Const.Functor use const
   pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
-  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Functor use
-      cast_bundled_from_cat_of, cast_to_cat_of
-
-  pub mod EssSurj where
-    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use of_surj
-
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
-
-  pub mod Fiber where
-    pub from mathlib.CategoryTheory.FiberedCategory.Fiber.Functor.Fiber use
-        fiber_category, fiber_inclusion, fiber_inclusion-obj_inj, hom_ext, induced_functor,
-        is_hom_lift_id_map_fiber_inclusion
-
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
-
-  pub mod IsEquivalence where
-    pub from mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence use mk
-
-  pub mod IsFibered where
-    pub from mathlib.CategoryTheory.FiberedCategory.Fibered.Functor.IsFibered use
-        of_exists_IsStronglyCartesian
-
-  pub mod IsStronglyCartesian where
-    pub from mathlib.CategoryTheory.FiberedCategory.Cartesian.Functor.IsStronglyCartesian use mk
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-mod NatTrans where
   pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
-  unfoldable pub from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor.NatTrans use
-      cast_map_comp_id_left
-  unfoldable pub from mathlib.CategoryTheory.Bicategory.Grothendieck.NatTrans use
-      cast_base_comp_source
-
-pub mod Pseudofunctor where
-  pub from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor.Pseudofunctor use
-      whisker_right-map_id-inv-app
-  pub from mathlib.CategoryTheory.Bicategory.Grothendieck.Pseudofunctor use
-      CoGrothendieck, CoGrothendieckˢ, CoGrothendieckᶜ
-  unfoldable pub from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor.Pseudofunctor use
-      whisker_right-map_id-inv-app-cast
-
-  pub mod CoGrothendieck where
-    pub from mathlib.CategoryTheory.Bicategory.Grothendieck.Pseudofunctor.CoGrothendieck use
-        category, category_struct, ext, forget
-    unfoldable pub from mathlib.CategoryTheory.Bicategory.Grothendieck.Pseudofunctor.CoGrothendieck use
-        category_struct-cast_comp_obj, category_struct-comp-fiber-cast,
-        category_struct-comp-fiber-cast_comp_obj
-
-    pub mod Hom where
-      pub from mathlib.CategoryTheory.Bicategory.Grothendieck.Pseudofunctor.CoGrothendieck.Hom use
-          ext, ext_iff
-
-pub mod Quiver where
-  pub from mathlib.CategoryTheory.Bicategory.LocallyDiscrete.Quiver use Hom-comp-to_loc
   pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded, Hom-unwrap
-  unfoldable pub from mathlib.CategoryTheory.Bicategory.LocallyDiscrete.Quiver use Hom-to_loc
-  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Quiver use Hom-cast_cat
-
-pub mod Pseudofunctor where
   pub mod CoGrothendieck where
-    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄
-        {F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})} {R S : 𝒮} where
-      -- The domain of the Cartesian lift of `f`.
-      abbrev pub domain_cartesian_lift :
-          ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) → (f : R ⟶⟨ cat𝒮 ⟩ S) → CoGrothendieck F
-      domain_cartesian_lift a f = record {
-        base = R;
-        fiber = (⇓ (F.to_prefunctor $q Quiver.Hom-to_loc (f ᵒᵖ₁))).obj a;
-      }
-
-      -- The Cartesian lift of `f`.
-      abbrev pub cartesian_lift : (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) (f : R ⟶⟨ cat𝒮 ⟩ S)
-          → domain_cartesian_lift a f ⟶ˢ⟨ CoGrothendieckˢ F ⟩ record { base = S; fiber = a }
-      cartesian_lift a f = ⇑ (record {
-        base = f;
-        fiber =
-            𝟙⟨ Cat.str (F.obj
-                  (record { as' = record { unop = (domain_cartesian_lift a f).base } })) ⟩
-              (domain_cartesian_lift a f).fiber;
-      })
-
-      instance pub is_hom_lift_cartesian_lift :
-          (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) (f : R ⟶⟨ cat𝒮 ⟩ S)
-          → Functor.IsHomLift
-              (forget F)
-              R S
-              (domain_cartesian_lift a f)
-              (record { base = S; fiber = a })
-              f
-              (cartesian_lift a f)
-      is_hom_lift_cartesian_lift a f = IsHomLift.map (forget F) (cartesian_lift a f)
-
-    unfoldable abbrev pub hom_cartesian_lift-cast {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
-        {a₁ : Pseudofunctor (LocallyDiscreteᵇ (catα ᵒᵖᶜ)) (Cat.bicategory {μ, ν})} {a₂ a₃ : α}
-        {a₄ : ↥ᴮ (a₁.obj (LocallyDiscrete.mk (a₃ ᵒᵖ₀)))} {a₅ : a₂ ⟶⟨ catα ⟩ a₃}
-        {a₆ : CoGrothendieck a₁} {a₇ : a₆.base ⟶⟨ catα ⟩ a₂}
-        (x : (⇓ (
-              a₁.to_prefunctor
-              $q (Quiver.Hom-to_loc (a₅ ᵒᵖ₁)
-                  ≫ᵇ⟨ LocallyDiscreteᵇ (catα ᵒᵖᶜ) ⟩ Quiver.Hom-to_loc (a₇ ᵒᵖ₁)))).obj
-            a₄
-          ⟶⟨ Cat.str (a₁.obj (LocallyDiscrete.mk (a₆.base ᵒᵖ₀))) ⟩
-            (⇓ (
-                a₁.to_prefunctor $q Quiver.Hom-to_loc (a₅ ᵒᵖ₁)
-                ≫ᵇ⟨ Cat.bicategory {μ, ν} ⟩ a₁.to_prefunctor $q Quiver.Hom-to_loc (a₇ ᵒᵖ₁))).obj
-              a₄)
-        → (⇓ (
-              a₁.to_prefunctor
-              $q (Quiver.Hom-to_loc (a₅ ᵒᵖ₁)
-                  ≫ᵇ⟨ LocallyDiscreteᵇ (catα ᵒᵖᶜ) ⟩ Quiver.Hom-to_loc (a₇ ᵒᵖ₁)))).obj
-            a₄
-          ⟶⟨ Cat.str (a₁.obj (LocallyDiscrete.mk (a₆.base ᵒᵖ₀))) ⟩
-            (⇓ (a₁.to_prefunctor $q Quiver.Hom-to_loc (a₇ ᵒᵖ₁))).obj
-              (domain_cartesian_lift {F = a₁} a₄ a₅).fiber
-    unfolding Bundled-α CategoryStruct-comp
-    hom_cartesian_lift-cast x = x
-
-    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄
-        {F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})} where
-      -- Given some lift `φ'` of `g ≫ f`, the canonical map from the domain of `φ'` to the domain of
-      -- the Cartesian lift of `f`.
-      abbrev pub hom_cartesian_lift :
-          {R S : 𝒮} {a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))} (f : R ⟶⟨ cat𝒮 ⟩ S)
-          {a' : CoGrothendieck F} (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
-          (φ' : a' ⟶ˢ⟨ CoGrothendieckˢ F ⟩ record { base = S; fiber = a })
-          ⦃hlF : Functor.IsHomLift
-            (forget F)
-            a'.base S a'
-            (record { base = S; fiber = a })
-            (g ≫ f)
-            φ'⦄
-          → a' ⟶ˢ⟨ CoGrothendieckˢ F ⟩ domain_cartesian_lift a f
-      hom_cartesian_lift {R} {S} {a} f {a'} g φ' = ⇑ (record {
-        base = g;
-        fiber =
-            (⇓ φ').fiber
-            ≫ eq_to_hom (Cat.str (F.obj (record { as' = record { unop = a'.base } })) ˢᵗ) (
-                let p = forget F in
-                let h : (⇓ φ').base ≡ g ≫ f = via (IsHomLift.fac' p (g ≫ f) φ') (
-                  simp (eq_to_hom_refl _ (in_eq (IsHomLift.domain-eq p (g ≫ f) φ')),
-                    eq_to_hom_refl _ (in_eq (sym (IsHomLift.codomain_eq p (g ≫ f) φ'))),
-                    Category.comp-id {obj = 𝒮}, Category.id-comp {obj = 𝒮})) in
-                in_eq (simp (h, op-comp {f = g} {g = f}, Quiver.Hom-comp-to_loc)))
-            ≫ hom_cartesian_lift-cast {a₄ = a} {a₅ = f} {a₆ = a'} {a₇ = g} (
-                (⇓
-                    (⇓
-                      (Pseudofunctor-map_comp F (Quiver.Hom-to_loc (f ᵒᵖ₁))
-                        (Quiver.Hom-to_loc (g ᵒᵖ₁))).hom).to_nat_trans).app
-                  a);
-      })
-
-      pub is_hom_lift_hom_cartesian_lift :
-          {R S : 𝒮} (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) (f : R ⟶⟨ cat𝒮 ⟩ S)
-          {a' : CoGrothendieck F} {φ' : a' ⟶ˢ⟨ CoGrothendieckˢ F ⟩ record { base = S; fiber = a }}
-          {g : a'.base ⟶⟨ cat𝒮 ⟩ R}
-          ⦃hlF : Functor.IsHomLift
-            (forget F)
-            a'.base S a'
-            (record { base = S; fiber = a })
-            (g ≫ f)
-            φ'⦄
-          → Functor.IsHomLift
-              (forget F)
-              a'.base R a'
-              (domain_cartesian_lift a f)
-              g
-              (hom_cartesian_lift f g φ')
-      is_hom_lift_hom_cartesian_lift a f {φ'} {g} =
-          IsHomLift.map (forget F) (hom_cartesian_lift f g φ')
-
-      pub IsStronglyCartesian-hom_cartesian_lift :
-          {R S : 𝒮} (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) (f : R ⟶⟨ cat𝒮 ⟩ S)
-          → Functor.IsStronglyCartesian (forget F) f (cartesian_lift a f)
-      unfolding CategoryStruct-comp
-      IsStronglyCartesian-hom_cartesian_lift {R} {S} a f =
-          Functor.IsStronglyCartesian.mk λ a' g φ' hφ'.
-            ExistsUnique.intro (hom_cartesian_lift f g φ' ⦃hlF = hφ'⦄)
-              (in_and (enc (is_hom_lift_hom_cartesian_lift a f {g = g} ⦃hlF = hφ'⦄))
-                (in_eq (fac a' g φ' hφ')))
-              λ χ hχ.
-                gen a' χ g φ'
-                  (sym (strip _ _ _ _ (IsHomLift.fac (forget F) g χ ⦃hlp = dec (hχ ⬝₀)⦄)))
-                  (out_eq (hχ ⬝₁)) hφ'
-        where
-          strip : {X Y : 𝒮} (u v : X ⟶⟨ cat𝒮 ⟩ Y) (p : X ≐ X) (q : Y ≐ Y)
-              → u ≡ eq_to_hom (cat𝒮 ˢᵗ) p ≫ v ≫ eq_to_hom (cat𝒮 ˢᵗ) q
-              → u ≡ v
-          strip {X} {Y} u v p q e =
-              let e1 : eq_to_hom (cat𝒮 ˢᵗ) p ≡ 𝟙⟨ cat𝒮 ⟩ X = eq_to_hom_refl X p in
-              let e2 : eq_to_hom (cat𝒮 ˢᵗ) q ≡ 𝟙⟨ cat𝒮 ⟩ Y = eq_to_hom_refl Y q in
-              e
-              ∙ ap₂ (λ (s : X ⟶⟨ cat𝒮 ⟩ X) (t : Y ⟶⟨ cat𝒮 ⟩ Y). s ≫ v ≫ t) e1 e2
-              ∙ Category.id-comp (v ≫ 𝟙⟨ cat𝒮 ⟩ Y)
-              ∙ Category.comp-id v
-
-          etr : {C : Type μ} ⦃cC : Coded C⦄ ⦃catC : CategoryStruct {μ, ν} C⦄ (X : C) (p : X ≐ X)
-              → eq_to_hom catC p ≡ 𝟙ᶜ X
-          etr X p = eq_to_hom_refl X p
-
-          canc1 : (a' : CoGrothendieck F) (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
-              → (⇓
-                      (⇓
-                        (Pseudofunctor-map_comp F
-                          (Quiver.Hom-to_loc (f ᵒᵖ₁))
-                          (Quiver.Hom-to_loc (g ᵒᵖ₁))).hom).to_nat_trans).app
-                    a
-                  ≫ (⇓
-                        (⇓
-                          (Pseudofunctor-map_comp F
-                            (Quiver.Hom-to_loc (f ᵒᵖ₁))
-                            (Quiver.Hom-to_loc (g ᵒᵖ₁))).inv).to_nat_trans).app
-                      a
-                ≡ 𝟙⟨ Cat.str (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))) ⟩ _
-          canc1 a' g = rw (← Cat.Hom₂.comp-app, Iso.hom-inv-id, Cat.Hom₂.id-app)
-
-          canc2 : (a' : CoGrothendieck F) (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
-              → (⇓
-                      (⇓
-                        (Pseudofunctor-map_comp F
-                          (Quiver.Hom-to_loc (f ᵒᵖ₁))
-                          (Quiver.Hom-to_loc (g ᵒᵖ₁))).inv).to_nat_trans).app
-                    a
-                  ≫ (⇓
-                        (⇓
-                          (Pseudofunctor-map_comp F
-                            (Quiver.Hom-to_loc (f ᵒᵖ₁))
-                            (Quiver.Hom-to_loc (g ᵒᵖ₁))).hom).to_nat_trans).app
-                      a
-                ≡ 𝟙⟨ Cat.str (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))) ⟩ _
-          canc2 a' g = rw (← Cat.Hom₂.comp-app, Iso.inv-hom-id, Cat.Hom₂.id-app)
-
-          fac :
-              (a' : CoGrothendieck F) (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
-              (φ' : a' ⟶ˢ⟨ category_struct ⟩ record { base = S; fiber = a })
-              (h : Functor.IsHomLift (forget F) a'.base S a' _ (g ≫ f) φ')
-              → hom_cartesian_lift f g φ' ⦃hlF = h⦄ ≫ cartesian_lift a f ≡ φ'
-          fac a' g φ' h =
-              Hom.ext _ φ' (strip _ _ _ _ (IsHomLift.fac (forget F) (g ≫ f) φ' ⦃hlp = h⦄))
-                unfold hom_cartesian_lift-cast category_struct-cast_comp_obj in
-                  rw ((F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded, Category.assoc,
-                      Category.assoc,
-                      Functor.map-id ⦃cC = (F.obj (LocallyDiscrete.mk (R ᵒᵖ₀))).α.coded⦄ _
-                        (domain_cartesian_lift ⦃c𝒮 = _⦄ ⦃cat𝒮 = cat𝒮⦄ {F = F} a f).fiber,
-                      Category.id-comp, canc1 a' g,
-                      Category.comp-id ⦃c_obj = (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded⦄)
-                    refl
-
-          uniq :
-              (a' : CoGrothendieck F)
-              (χ : a' ⟶ˢ⟨ category_struct ⟩ domain_cartesian_lift {F = F} a f)
-              (h : Functor.IsHomLift
-                (forget F)
-                a'.base S a' _
-                ((⇓ χ).base ≫ f)
-                (χ ≫ cartesian_lift a f))
-              → χ ≡ hom_cartesian_lift f (⇓ χ).base (χ ≫ cartesian_lift a f) ⦃hlF = h⦄
-          uniq a' χ h =
-              Hom.ext χ _ refl
-                unfold hom_cartesian_lift-cast category_struct-cast_comp_obj in
-                  rw ((F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded, etr _ _, etr _ _,
-                    Functor.map-id ⦃cC = (F.obj (LocallyDiscrete.mk (R ᵒᵖ₀))).α.coded⦄ _
-                      (domain_cartesian_lift ⦃c𝒮 = _⦄ ⦃cat𝒮 = cat𝒮⦄ {F = F} a f).fiber,
-                    Category.id-comp, Category.id-comp,
-                    Category.comp-id ⦃c_obj = (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded⦄,
-                    Category.assoc, canc2 a' (Quiver.Hom-unwrap ⦃cV = _⦄ χ).base,
-                    Category.comp-id ⦃c_obj = (F.obj (LocallyDiscrete.mk (a'.base ᵒᵖ₀))).α.coded⦄)
-
-          gen :
-              (a' : CoGrothendieck F)
-              (χ : a' ⟶ˢ⟨ category_struct ⟩ domain_cartesian_lift {F = F} a f)
-              (g : a'.base ⟶⟨ cat𝒮 ⟩ R)
-              (φ' : a' ⟶ˢ⟨ category_struct ⟩ record { base = S; fiber = a })
-              → (⇓ χ).base ≡ g
-              → χ ≫ cartesian_lift a f ≡ φ'
-              → (h : Functor.IsHomLift (forget F) a'.base S a' _ (g ≫ f) φ')
-              → χ ≡ hom_cartesian_lift f g φ' ⦃hlF = h⦄
-          gen a' χ g φ' hb he =
-              subst
-                (λ g'.
-                  (h : Functor.IsHomLift (forget F) a'.base S a' _ (g' ≫ f) φ')
-                  → χ ≡ hom_cartesian_lift f g' φ' ⦃hlF = h⦄)
-                hb
-                (subst
-                  (λ φ''.
-                    (h : Functor.IsHomLift (forget F) a'.base S a' _ ((⇓ χ).base ≫ f) φ'')
-                    → χ ≡ hom_cartesian_lift f (⇓ χ).base φ'' ⦃hlF = h⦄)
-                  he (uniq a' χ))
-
-      -- The functor `Pseudofunctor.CoGrothendieck.forget F` from ∫ᶜ F to `𝒮` is a fibered category.
-      instance pub is_fibered_forget : Functor.IsFibered (forget F)
-      is_fibered_forget = Functor.IsFibered.of_exists_IsStronglyCartesian λ a R f.
-          ∣ (domain_cartesian_lift a.fiber f,
-            ∣ (cartesian_lift a.fiber f, IsStronglyCartesian-hom_cartesian_lift a.fiber f) ∣₁) ∣₁
-
-  from CoGrothendieck use
-      is_hom_lift_cartesian_lift as CoGrothendieck-is_hom_lift_cartesian_lift,
-      is_fibered_forget as CoGrothendieck-is_fibered_forget
-
-pub from Pseudofunctor.CoGrothendieck use
-    is_hom_lift_cartesian_lift as Pseudofunctor-CoGrothendieck-is_hom_lift_cartesian_lift,
-    is_fibered_forget as Pseudofunctor-CoGrothendieck-is_fibered_forget
-
-pub mod Quiver where
+  pub mod CoGrothendieck where
+  pub mod CoGrothendieck where
+  pub mod EssSurj where
+  pub mod Faithful where
+  pub mod Fiber where
+  pub mod Full where
+  pub mod IsEquivalence where
+  pub mod IsFibered where
+  pub mod IsStronglyCartesian where
+  pub mod Strict where
+  pub mod Subtype where
   unfoldable abbrev pub Hom-cast_mk {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
-      {a : Pseudofunctor (LocallyDiscreteᵇ (catα ᵒᵖᶜ)) (Cat.bicategory {μ, ν})} {b : α}
-      {c d : ↥ᴮ (a.obj (LocallyDiscrete.mk (b ᵒᵖ₀)))}
-      (x : (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ (a.obj (LocallyDiscrete.mk (b ᵒᵖ₀))))).obj d
-        ⟶⟨ Cat.str (a.obj (LocallyDiscrete.mk (b ᵒᵖ₀))) ⟩
-          (⇓ (
-              a.to_prefunctor
-              $q 𝟙ᵇ⟨ LocallyDiscreteᵇ (catα ᵒᵖᶜ) ⟩ (LocallyDiscrete.mk (b ᵒᵖ₀)))).obj
-            d)
-      → d
-        ⟶⟨ Cat.str (a.obj (LocallyDiscrete.mk (b ᵒᵖ₀))) ⟩
-          (⇓ (a.to_prefunctor $q Hom-to_loc ((𝟙⟨ catα ⟩ b) ᵒᵖ₁))).obj d
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor.NatTrans use
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor.Pseudofunctor use
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Grothendieck.NatTrans use
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.LocallyDiscrete.Quiver use Hom-to_loc
+  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Functor use
+  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Quiver use Hom-cast_cat
+  unfoldable pub from mathlib.Core.Core.Eq use mpr
   unfolding Bundled-α CategoryStruct-id Hom-to_loc
-  Hom-cast_mk x = x
-
-pub mod Pseudofunctor where
-  pub mod CoGrothendieck where
-    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄
-        (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮) where
-      pub ι-map-comp :
-          (a b c : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))))
-          (φ : a ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ b)
-          (ψ : b ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ c)
-          → ⇑
-              {F = record { base = S; fiber = a }
-                ⟶⟨ CoGrothendieckᶜ {ℓ, κ, μ, ν} F ⟩ record { base = S; fiber = c }}
-              (record {
-                base = 𝟙⟨ cat𝒮 ⟩ S;
-                fiber =
-                    (φ ≫ ψ)
-                    ≫ Quiver.Hom-cast_mk {a = F} {b = S} {c = a}
-                        ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app c);
-              })
-            ≐ ⇑
-                {F = record { base = S; fiber = a }
-                  ⟶⟨ CoGrothendieckᶜ {ℓ, κ, μ, ν} F ⟩ record { base = S; fiber = b }}
-                (record {
-                  base = 𝟙⟨ cat𝒮 ⟩ S;
-                  fiber =
-                      φ
-                      ≫ Quiver.Hom-cast_mk {a = F} {b = S} {c = a}
-                          ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app b);
-                })
-              ≫ ⇑ (record {
-                base = 𝟙⟨ cat𝒮 ⟩ S;
-                fiber =
-                    ψ
-                    ≫ Quiver.Hom-cast_mk {a = F} {b = S} {c = b}
-                        ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app c);
-              })
-      unfolding CategoryStruct-comp CategoryStruct-id Nat.Subtype.denumerable Nat.pow Nat.pred
-          Nat.sub Quiver.Hom-to_loc
-      ι-map-comp a b c φ ψ =
-          let X = LocallyDiscrete.mk (S ᵒᵖ₀) in
-          let bic = locally_discrete_bicategory (𝒮 ᵒᵖ) in
-          let u = Quiver.Hom-to_loc ((𝟙⟨ cat𝒮 ⟩ S) ᵒᵖ₁) in
-          let G = (⇓ (F.to_prefunctor $q u)).to_functor in
-          let ε = ⇓ (⇓ (F.map_id X).inv).to_nat_trans in
-          let C = Cat.str (F.obj X) in
-          let cX = Bundled.α-coded {s = F.obj X} in
-          let εc = Quiver.Hom-cast_mk {a = F} {b = S} {c = b} {d = c} (ε.app c) in
-          let r = Bicategory.Strict.id-comp {ℓ, κ, κ} u in
-          let p = sym r in
-          let V = 𝟙ᵇ⟨ bic ⟩ X ≫ᵇ⟨ bic ⟩ u in
-          let M0 = (⇓ (F.to_prefunctor $q V)).obj c in
-          let A = Pseudofunctor-map_comp F (𝟙ᵇ⟨ bic ⟩ X) u in
-          let q = in_eq (ap (λ (z : X ⟶ᵇ⟨ bic ⟩ X). (⇓ (F.to_prefunctor $q z)).obj c) r) in
-          let E = eq_to_hom (C ˢᵗ) q in
-          let I = 𝟙⟨ C ⟩ ((⇓ (F.to_prefunctor $q u)).obj c) in
-          let hv : (⇓ (⇓ A.hom).to_nat_trans).app c ≫ (⇓ (⇓ A.inv).to_nat_trans).app c ≡ 𝟙⟨ C ⟩ M0 =
-            rw (← Cat.Hom₂.comp-app A.hom A.inv c, Iso.hom-inv-id A)
-              (Cat.Hom₂.id-app (F.to_prefunctor $q V) c) in
-          let e1 =
-            ap (λ (z : V ≅ᵇ⟨ bic ⟩ u). z.inv) (Bicategory.Strict.left_unitor-eq_to_iso u)
-            ∙ eq_to_iso-inv ⦃𝒞 = Homᶜ bic X X⦄ (in_eq r) in
-          let L : (⇓ (⇓ (F.to_prelax_functor_struct $₂ (λᵇ⟨ bic ⟩ u).inv)).to_nat_trans).app c ≫ E
-              ≡ I =
-            rw e1 (
-              subst (λ z. (⇓ (⇓ z).to_nat_trans).app c ≫ E ≡ I)
-                (sym (PrelaxFunctor.map₂-eq_to_hom F.to_prelax_functor u _ (in_eq p)))
-                (subst (λ w. (⇓ w).app c ≫ E ≡ I)
-                  (sym (Cat.Hom₂.eq_to_hom-to_nat_trans (in_eq
-                      (ap (λ (z : X ⟶ᵇ⟨ bic ⟩ X). F.to_prefunctor $q z) p))))
-                  (rw (eq_to_hom-app ⦃𝒞 = C⦄ ⦃cD = cX⦄ ⦃𝒟 = C⦄ _ c)
-                    (eqh ⦃cC = cX⦄ ⦃𝒞 = C⦄ _ q)))) in
-          let m = Functor.map-comp ⦃cC = cX⦄ ⦃𝒞 = C⦄ ⦃𝒟 = C⦄ G ψ εc in
-          let n = sym (NatTrans.naturality ⦃cC = cX⦄ ⦃𝒞 = C⦄ ⦃cD = cX⦄ ⦃𝒟 = C⦄ ε ψ) in
-          let w = whisker_right-map_id-inv-app ⦃bicB = bic⦄ F u c in
-          let K =
-            key ⦃cC = cX⦄ ⦃𝒞 = C⦄ {m0 = M0} φ ψ
-              (Quiver.Hom-cast_mk {a = F} {b = S} {c = a} {d = b} (ε.app b)) εc (G $₁ ψ) (G $₁ εc)
-              (G $₁ (CategoryStruct-comp ψ εc)) in
-          in_eq (
-            Hom.ext _ _ (sym (Category.comp-id (𝟙⟨ cat𝒮 ⟩ S)))
-              unfold Bundled-α Cat.Hom.cast_functor_bundled_str Cat.Hom.category-cast
-                  Cat.Hom.category-cast_comp_hom Cat.Hom.category-cast_comp_nat_trans
-                  Cat.Hom.category-cast_id_hom Cat.Hom.category-cast_id_nat_trans
-                  Cat.bicategory-cast_hom_self Functor.cast_bundled_from_cat_of
-                  Functor.cast_to_cat_of NatTrans.cast_base_comp_source
-                  NatTrans.cast_map_comp_id_left category_struct-cast_comp_obj
-                  category_struct-comp-fiber-cast category_struct-comp-fiber-cast_comp_obj
-                  whisker_right-map_id-inv-app-cast Quiver.Hom-cast_mk Quiver.Hom-cast_cat in
-                K _ _ _ _ m n w hv L)
-        where
-          eqh :
-              {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ {x y : C} (p : x ≐ y) (q : y ≐ x)
-              → eq_to_hom (𝒞 ˢᵗ) p ≫ eq_to_hom (𝒞 ˢᵗ) q ≡ 𝟙⟨ 𝒞 ⟩ x
-          eqh {x = x} p q = eq_to_hom_trans p q ∙ eq_to_hom_refl x (in_eq (out_eq p ∙ out_eq q))
-
-          key :
-              {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ {x0 x1 x2 y1 y2 y3 m0 : C}
-              (φ' : x0 ⟶⟨ 𝒞 ⟩ x1) (ψ' : x1 ⟶⟨ 𝒞 ⟩ x2) (εb : x1 ⟶⟨ 𝒞 ⟩ y1) (εc : x2 ⟶⟨ 𝒞 ⟩ y2)
-              (Gψ : y1 ⟶⟨ 𝒞 ⟩ y2) (Gε : y2 ⟶⟨ 𝒞 ⟩ y3) (Gψε : y1 ⟶⟨ 𝒞 ⟩ y3) (l : y2 ⟶⟨ 𝒞 ⟩ m0)
-              (h : m0 ⟶⟨ 𝒞 ⟩ y3) (i : y3 ⟶⟨ 𝒞 ⟩ m0) (e : m0 ⟶⟨ 𝒞 ⟩ y2)
-              → Gψε ≡ Gψ ≫ Gε
-              → εb ≫ Gψ ≡ ψ' ≫ εc
-              → Gε ≡ l ≫ h
-              → h ≫ i ≡ 𝟙⟨ 𝒞 ⟩ m0
-              → l ≫ e ≡ 𝟙⟨ 𝒞 ⟩ y2
-              → (φ' ≫ ψ') ≫ εc ≡ ((φ' ≫ εb) ≫ Gψε ≫ i) ≫ e
-          key φ' ψ' εb εc Gψ Gε Gψε l h i e m n w hi le = rw (Category.assoc φ' ψ' εc, m, w,
-              Category.assoc Gψ (l ≫ h) i, Category.assoc l h i, hi, Category.comp-id l,
-              Category.assoc (φ' ≫ εb) (Gψ ≫ l) e, Category.assoc Gψ l e, le, Category.comp-id Gψ,
-              Category.assoc φ' εb Gψ, n)
-
-      -- The inclusion map from F(S) into ∫ᶜ F.
-      abbrev pub ι : Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⥤ CoGrothendieckᶜ F
-      ι = record {
-        obj = λ a. record { base = S; fiber = a };
-        map = λ a b φ. ⇑ (record {
-          base = 𝟙⟨ cat𝒮 ⟩ S;
-          fiber =
-              φ
-              ≫ Quiver.Hom-cast_mk {a = F} (
-                  (⇓ (⇓ (F.map_id (record { as' = record { unop = S } })).inv).to_nat_trans).app b);
-        });
-        map_id' =
-            unfold Bundled-α CategoryStruct-id Quiver.Hom-to_loc in
-            λ _.
-              simp
-                (Category.id-comp
-                  ⦃c_obj = Bundled.α-coded {s = F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))}⦄)
-                in_refl;
-        map_comp' = ι-map-comp;
-      }
-
-      pub ι-map-fiber :
-          {a b : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))}
-          (φ : a ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ b)
-          → (⇓ (ι $₁ φ)).fiber
-            ≡ φ
-              ≫ Quiver.Hom-cast_mk {a = F} {c = a}
-                  ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app b)
-      ι-map-fiber φ = refl
-
-      pub ι-obj-base : (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) → (ι.obj a).base ≡ S
-      ι-obj-base a = refl
-
-      pub ι-map-base :
-          {a b : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))}
-          (φ : a ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ b)
-          → (⇓ (ι $₁ φ)).base ≡ 𝟙⟨ cat𝒮 ⟩ S
-      ι-map-base φ = refl
-
-      pub ι-obj-fiber : (a : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) → (ι.obj a).fiber ≡ a
-      ι-obj-fiber a = refl
-
-      -- The natural isomorphism encoding `Pseudofunctor.CoGrothendieck.comp-const`.
-      unfoldable pub comp_iso :
-          ι ⋙ forget F ≅ᶠ (Functor.const (Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) cat𝒮).obj S
-      unfolding eq_to_iso
-      comp_iso =
-          NatIso.of_components (λ _. eq_to_iso cat𝒮 in_refl)
-            λ X Y f. in_eq (rw (Category.id-comp, Category.comp-id))
-
-      pub comp_iso-inv-app :
-          (X : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) → (⇓ comp_iso.inv).app X ≡ 𝟙⟨ cat𝒮 ⟩ S
-      unfolding Eq.mpr comp_iso eq_to_hom eq_to_iso
-      comp_iso-inv-app X = Eq.rec_refl U U-coded _ (λ (x : U) _. x.carrier) _ _
-
-      pub comp_iso-hom-app :
-          (X : ↥ᴮ (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) → (⇓ comp_iso.hom).app X ≡ 𝟙⟨ cat𝒮 ⟩ S
-      unfolding Eq.mpr comp_iso eq_to_hom eq_to_iso
-      comp_iso-hom-app X = Eq.rec_refl U U-coded _ (λ (x : U) _. x.carrier) _ _
-
-      pub comp-const :
-          ι ⋙ forget F ≡ (Functor.const (Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))) cat𝒮).obj S
-      comp-const = refl
-
-    mod _ {ℓ κ} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ where
-      instance pub full_fiber_induced_functor {μ ν} :
-          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮)
-          → Functor.Full ⦃𝒟 = Functor.Fiber.fiber_category {p = forget F}⦄
-              (Functor.Fiber.induced_functor {F = ι F S} (in_eq (comp-const F S)))
-      full_fiber_induced_functor F S = Functor.Full.mk ⦃𝒟 = _⦄ λ X Y. Surjective.fold λ f.
-          let φ = Functor.Fiber.fiber_inclusion cat𝒮 category $₁ f in
-          let fac =
-            IsHomLift.fac (forget F) (𝟙⟨ cat𝒮 ⟩ S) φ
-              ⦃hlp = Functor.Fiber.is_hom_lift_id_map_fiber_inclusion f⦄ in
-          let hl = Functor.Fiber.is_hom_lift_id_map_fiber_inclusion f in
-          let hf : (Quiver.Hom-unwrap φ).base ≡ 𝟙⟨ cat𝒮 ⟩ S = sym (
-            fac
-            ∙ ap₂ (λ u v. u ≫ (Quiver.Hom-unwrap φ).base ≫ v)
-                (eq_to_hom_refl S
-                  (in_eq (sym (IsHomLift.domain-eq (forget F) (𝟙⟨ cat𝒮 ⟩ S) φ ⦃hlp = hl⦄))))
-                (eq_to_hom_refl S
-                  (in_eq (IsHomLift.codomain_eq (forget F) (𝟙⟨ cat𝒮 ⟩ S) φ ⦃hlp = hl⦄)))
-            ∙ Category.id-comp ((Quiver.Hom-unwrap φ).base ≫ 𝟙⟨ cat𝒮 ⟩ S)
-            ∙ Category.comp-id (Quiver.Hom-unwrap φ).base) in
-          let m = LocallyDiscrete.mk (S ᵒᵖ₀) in
-          let a = (⇓ (⇓ (F.map_id m).hom).to_nat_trans).app Y in
-          let b = (⇓ (⇓ (F.map_id m).inv).to_nat_trans).app Y in
-          let H : (⇓ (F.to_prefunctor $q Quiver.Hom-to_loc ((𝟙⟨ cat𝒮 ⟩ S) ᵒᵖ₁))).obj Y
-              ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ Y =
-            unfold Bundled-α CategoryStruct-id Quiver.Hom-to_loc in a in
-          let Fm = F.to_prefunctor $q Quiver.Hom-to_loc ((𝟙⟨ cat𝒮 ⟩ S) ᵒᵖ₁) in
-          let Y0 = (⇓ Fm).obj Y in
-          let e1 =
-            eq_to_hom (Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ˢᵗ)
-              (in_eq (ap (λ h. (⇓ (F.to_prefunctor $q Quiver.Hom-to_loc (h ᵒᵖ₁))).obj Y) hf)) in
-          let g = (Quiver.Hom-unwrap φ).fiber ≫ e1 ≫ H in
-          let K = Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) in
-          let cs = K ˢᵗ in
-          let φf = (Quiver.Hom-unwrap φ).fiber in
-          ∣ (g,
-            Functor.Fiber.hom_ext (
-              Hom.ext (ι F S $₁ g) φ (sym hf)
-                unfold Bundled-α CategoryStruct-id Quiver.Hom-to_loc in
-                  let kab : ◌≫◌ ⦃catC = cs⦄ a b ≡ 𝟙ᶜ ⦃catC = cs⦄ Y0 =
-                    rw (← Cat.Hom₂.comp-app (F.map_id m).hom (F.map_id m).inv Y,
-                        Iso.hom-inv-id ⦃cC = Quiver.Hom-coded⦄
-                          ⦃𝒞 = mathlib.CategoryTheory.Bicategory.Basic.Bicategory-hom_category
-                            (F.obj m) (F.obj m)⦄
-                          (F.map_id m))
-                      (Cat.Hom₂.id-app Fm Y) in
-                  Category.assoc ⦃c_obj = (F.obj m).α.coded⦄ ⦃i = K⦄ φf (◌≫◌ ⦃catC = cs⦄ e1 H) b
-                  ∙ ap (◌≫◌ ⦃catC = cs⦄ φf) (
-                      Category.assoc ⦃c_obj = (F.obj m).α.coded⦄ ⦃i = K⦄ e1 H b
-                      ∙ ap (◌≫◌ ⦃catC = cs⦄ e1) kab
-                      ∙ Category.comp-id ⦃c_obj = (F.obj m).α.coded⦄ ⦃i = K⦄ e1))) ∣₁
-
-      instance pub faithful_fiber_induced_functor {μ ν} :
-          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮)
-          → Functor.Faithful ⦃𝒟 = Functor.Fiber.fiber_category {p = forget F}⦄
-              (Functor.Fiber.induced_functor {F = ι F S} (in_eq (comp-const F S)))
-      faithful_fiber_induced_functor F S = Functor.Faithful.mk ⦃𝒟 = _⦄ λ X Y.
-          Injective.fold λ f g heq. go X Y f g (
-            Functor.congr_map ⦃𝒞 = Functor.Fiber.fiber_category⦄
-              (Functor.Fiber.fiber_inclusion cat𝒮 category) heq)
-        where
-          er :
-              {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ {x y : C} (k : x ⟶⟨ 𝒞 ⟩ y)
-              (p : y ≐ y)
-              → k ≫ eq_to_hom (𝒞 ˢᵗ) p ≡ k
-          er ⦃𝒞⦄ {y} k p =
-              let e : eq_to_hom (𝒞 ˢᵗ) p ≡ 𝟙⟨ 𝒞 ⟩ y = eq_to_hom_refl y p in
-              rw e (Category.comp-id k)
-
-          go :
-              (X Y : ↥ᴮ F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))
-              (f g : X ⟶⟨ Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀))) ⟩ Y)
-              → ι F S $₁ f ≡ ι F S $₁ g
-              → f ≡ g
-          go X Y f g h = obtain ((Hom.ext_iff _ _).0 h) λ hfg e.
-              (cancel_Mono
-                  (Quiver.Hom-cast_mk {a = F}
-                    ((⇓ (⇓ (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀))).inv).to_nat_trans).app Y))
-                  ⦃monof = IsSplitMono.mono _
-                    ⦃hf = IsSplitMono.of_iso _
-                      ⦃isof = unfold Quiver.Hom-cast_mk in
-                        rw (Cat.Hom.to_nat_iso-inv (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀)))) at (
-                          NatIso.inv_app_is_iso ⦃cC = _⦄
-                            ⦃𝒞 = Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))⦄ ⦃cD = _⦄
-                            ⦃𝒟 = Cat.str (F.obj (LocallyDiscrete.mk (S ᵒᵖ₀)))⦄
-                            (Cat.Hom.to_nat_iso (F.map_id (LocallyDiscrete.mk (S ᵒᵖ₀)))) Y)⦄⦄⦄).0
-                (rw (ι-map-fiber F S f, ι-map-fiber F S g) at e ∙ er _ _)
-
-      instance pub ess_surj_fiber_induced_functor {μ ν} :
-          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮)
-          → Functor.EssSurj ⦃𝒟 = Functor.Fiber.fiber_category {p = forget F}⦄
-              (Functor.Fiber.induced_functor {F = ι F S} (in_eq (comp-const F S)))
-      ess_surj_fiber_induced_functor F S = Functor.EssSurj.of_surj ⦃𝒟 = _⦄ (
-          Surjective.fold λ Y.
-            let obj_Y = (Functor.Fiber.fiber_inclusion cat𝒮 category {p = forget F}).obj Y in
-            let hYS : obj_Y.base ≐ S = Y.1 in
-            let fib = obj_Y.fiber in
-            let fib_S = Eq.rec {motive = λ x _. ↥ᴮ F.obj (LocallyDiscrete.mk (x ᵒᵖ₀))} fib hYS in
-            ∣ (fib_S,
-              Injective.unfold (Functor.Fiber.fiber_inclusion-obj_inj {p = forget F}) _ Y (
-                ext (rw (out_eq hYS)) (
-                  (eq_rec-heq_iff {motive = λ x _. ↥ᴮ F.obj (LocallyDiscrete.mk (x ᵒᵖ₀))}
-                      {h = hYS}).1
-                    (heq_of_eq refl)))) ∣₁)
-
-      instance pub is_equivalence_fiber_induced {μ ν} :
-          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν})) (S : 𝒮)
-          → Functor.IsEquivalence ⦃𝒟 = Functor.Fiber.fiber_category {p = forget F}⦄
-              (Functor.Fiber.induced_functor {F = ι F S} (in_eq (comp-const F S)))
-      is_equivalence_fiber_induced F S =
-          Functor.IsEquivalence.mk ⦃𝒟 = _⦄ (faithful_fiber_induced_functor F S)
-            (full_fiber_induced_functor F S) (ess_surj_fiber_induced_functor F S)
-
-      -- `HasFibers` instance for ∫ᶜ F, where the fiber over `S` is the category F(S).
-      instance abbrev pub has_fibers_forget {μ ν} :
-          (F : Pseudofunctor (LocallyDiscreteᵇ (cat𝒮 ᵒᵖᶜ)) (Cat.bicategory {μ, ν}))
-          → HasFibers {ℓ, ℓ ⊔ μ, κ, ν ⊔ κ, μ, ν} (forget F)
-      has_fibers_forget F =
-          HasFibers.of_defaults (λ S. ↥ᴮ (F.obj (record { as' = record { unop = S } })))
-            (λ S. Cat.str (F.obj (record { as' = record { unop = S } }))) (ι F)
-            (recode (comp-const F)) (is_equivalence_fiber_induced F)
-
-  from CoGrothendieck use
-      full_fiber_induced_functor as CoGrothendieck-full_fiber_induced_functor,
-      faithful_fiber_induced_functor as CoGrothendieck-faithful_fiber_induced_functor,
-      ess_surj_fiber_induced_functor as CoGrothendieck-ess_surj_fiber_induced_functor,
-      is_equivalence_fiber_induced as CoGrothendieck-is_equivalence_fiber_induced,
-      has_fibers_forget as CoGrothendieck-has_fibers_forget
-
-pub from Pseudofunctor.CoGrothendieck use
-    full_fiber_induced_functor as Pseudofunctor-CoGrothendieck-full_fiber_induced_functor,
-    faithful_fiber_induced_functor as Pseudofunctor-CoGrothendieck-faithful_fiber_induced_functor,
-    ess_surj_fiber_induced_functor as Pseudofunctor-CoGrothendieck-ess_surj_fiber_induced_functor,
-    is_equivalence_fiber_induced as Pseudofunctor-CoGrothendieck-is_equivalence_fiber_induced,
-    has_fibers_forget as Pseudofunctor-CoGrothendieck-has_fibers_forget
-
+--
+--
+--
+--
+-- # The Grothendieck construction gives a fibered category
+-- ## References
+-- [Vistoli2008] "Notes on Grothendieck Topologies, Fibered Categories and Descent Theory" by
+-- Angelo Vistoli
+-- Authors: Calle Sönne, Fernando Chu, Christian Merten
+-- category F(S).
+-- Copyright (c) 2025 Calle Sönne. All rights reserved.
+-- gives a fibered category over the base category.
+-- In this file we show that the Grothendieck construction applied to a pseudofunctor `F`
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We also provide a `HasFibers` instance to ∫ᶜ F, such that the fiber over `S` is the
 -- ── rulesets
-pub ruleset unmarked = (Pseudofunctor.CoGrothendieck.is_hom_lift_hom_cartesian_lift)
-
+from mathlib.CategoryTheory.Bicategory.Basic use Homᶜ, λᵇ⟨◌⟩, ◌≅ᵇ⟨◌⟩◌, ◌≫ᵇ⟨◌⟩◌, ◌⟶ᵇ⟨◌⟩◌, 𝟙ᵇ⟨◌⟩
+from mathlib.CategoryTheory.Bicategory.Functor.Prelax use ◌$₂◌
+from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor use
+from mathlib.CategoryTheory.Bicategory.Grothendieck use
+from mathlib.CategoryTheory.Bicategory.LocallyDiscrete use
+from mathlib.CategoryTheory.Category.Cat use
+from mathlib.CategoryTheory.ConcreteCategory.Bundled use
+from mathlib.CategoryTheory.EpiMono use IsSplitMono-mono, IsSplitMono-of_iso
+from mathlib.CategoryTheory.EqToHom use
+from mathlib.CategoryTheory.FiberedCategory.HasFibers use HasFibers
+from mathlib.CategoryTheory.FiberedCategory.HomLift use Functor-IsHomLift-encodes
+from mathlib.Combinatorics.Quiver.Prefunctor use ◌$q◌
+from mathlib.Instances.Parts.Base use basics, class_codes
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Opposite-coded, eq_rec-heq_iff, ◌ᵒᵖ, ◌ᵒᵖ₀
+from mathlib.Prelude.Category use
+mod Bicategory where
+mod Eq where
+mod Functor where
+mod Nat where
+mod NatTrans where
+pub from Pseudofunctor.CoGrothendieck use
+pub from Pseudofunctor.CoGrothendieck use
+pub mod Pseudofunctor where
+pub mod Pseudofunctor where
+pub mod Pseudofunctor where
+pub mod Quiver where
+pub mod Quiver where
 pub ruleset simps =
-    (Pseudofunctor.CoGrothendieck.comp_iso-inv-app, Pseudofunctor.CoGrothendieck.comp_iso-hom-app)
+pub ruleset unmarked = (Pseudofunctor.CoGrothendieck.is_hom_lift_hom_cartesian_lift)
+use mathlib.Basic.ExistsUnique.ExistsUnique
+use mathlib.CategoryTheory.Bicategory.Functor.Prelax.PrelaxFunctor
+use mathlib.CategoryTheory.Bicategory.LocallyDiscrete.LocallyDiscrete
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Category.Cat.Cat
+use mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
+use mathlib.CategoryTheory.FiberedCategory.HasFibers.HasFibers
+use mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective

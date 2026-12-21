@@ -1,77 +1,77 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A search goes a level at a time, so that threads can share each level.
 
-use base::{ItemId, ItemIndex};
 
-#[derive(Drop)]
-pub struct Reached {
-    ids: ItemIndex,
-    added: Vec<ItemId>,
-}
 
-impl Reached {
-    #[never_panics]
-    pub fn with_capacity(capacity: usize) -> Self {
-        let mut ids = ItemIndex::new();
-        ids.reserve(capacity);
-        Reached {
-            ids,
-            added: Vec::new(),
-        }
-    }
 
-    #[never_panics]
-    pub fn of(ids: &[ItemId]) -> Self {
-        let mut reached = Reached::with_capacity(ids.len());
-        for &id in ids {
-            reached.insert(id);
-        }
-        reached
-    }
 
-    #[total]
-    pub fn contains(&self, id: ItemId) -> bool {
-        self.ids.get(id).is_some()
-    }
 
-    /// A task calls this on what it found, so that little is left for [`Self::add`].
-    #[never_panics]
-    pub fn keep_new(&self, ids: &mut Vec<ItemId>) {
-        let mut seen = Reached::with_capacity(ids.len() / 2);
-        let mut kept = Vec::with_capacity(ids.len() / 2);
-        for &id in ids.as_slice() {
-            if seen.insert(id) && !self.contains(id) {
+
+
+
                 kept.push(id);
-            }
-        }
-        *ids = kept;
-    }
-
-    /// Those that are new also go in `level`.
-    #[never_panics]
-    pub fn add(&mut self, ids: &[ItemId], level: &mut Vec<ItemId>) {
-        for &id in ids {
-            if self.insert(id) {
                 level.push(id);
                 self.added.push(id);
-            }
-        }
-    }
-
-    /// Each that [`Self::add`] found new.
-    #[never_panics]
-    pub fn added(&self) -> &[ItemId] {
-        &self.added
-    }
-
-    #[never_panics]
-    fn insert(&mut self, id: ItemId) -> bool {
-        let is_new = !self.contains(id);
-        if is_new {
+            added: Vec::new(),
+            ids,
+            if seen.insert(id) && !self.contains(id) {
+            if self.insert(id) {
+            reached.insert(id);
             self.ids.insert(id, 0);
-        }
+            }
+            }
+        &self.added
+        *ids = kept;
+        for &id in ids {
+        for &id in ids {
+        for &id in ids.as_slice() {
+        ids.reserve(capacity);
+        if is_new {
         is_new
+        let is_new = !self.contains(id);
+        let mut ids = ItemIndex::new();
+        let mut kept = Vec::with_capacity(ids.len() / 2);
+        let mut reached = Reached::with_capacity(ids.len());
+        let mut seen = Reached::with_capacity(ids.len() / 2);
+        reached
+        Reached {
+        self.ids.get(id).is_some()
+        }
+        }
+        }
+        }
+        }
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[total]
+    /// A task calls this on what it found, so that little is left for [`Self::add`].
+    /// Each that [`Self::add`] found new.
+    /// Those that are new also go in `level`.
+    added: Vec<ItemId>,
+    fn insert(&mut self, id: ItemId) -> bool {
+    ids: ItemIndex,
+    pub fn add(&mut self, ids: &[ItemId], level: &mut Vec<ItemId>) {
+    pub fn added(&self) -> &[ItemId] {
+    pub fn contains(&self, id: ItemId) -> bool {
+    pub fn keep_new(&self, ids: &mut Vec<ItemId>) {
+    pub fn of(ids: &[ItemId]) -> Self {
+    pub fn with_capacity(capacity: usize) -> Self {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A search goes a level at a time, so that threads can share each level.
+impl Reached {
+pub struct Reached {
+use base::{ItemId, ItemIndex};
+}
 }

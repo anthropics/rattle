@@ -1,46 +1,46 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What a check of a file's syntax finds. The parser skips each item in a function's body, so the
-//! check has to parse that item on its own, and then the items that are nested in it.
 
-use crate::error::Error;
-use base::Span;
-use syntax::TokenBuf;
 
-#[derive(Drop)]
-pub enum Finding {
-    Error(Span, Error),
-    /// An item in a body, which is yet to be checked.
-    Item(Span, TokenBuf),
-    /// Something has a syntax error, which is left to the pass that reads it.
-    Unread,
-}
 
-/// Gives findings in order. Those of a nested item come where the item was.
-#[derive(Drop)]
-pub struct Findings {
-    /// In reverse order.
-    pending: Vec<Finding>,
-}
 
-impl Findings {
-    pub fn new(mut found: Vec<Finding>) -> Self {
-        found.reverse();
+
+
+
         Findings { pending: found }
-    }
-
-    pub fn next(&mut self) -> Option<Finding> {
-        self.pending.pop()
-    }
-
-    /// Puts `found` before all that is pending.
-    pub fn enter(&mut self, mut found: Vec<Finding>) {
+        found.reverse();
         found.reverse();
         self.pending.append(&mut found);
-    }
-}
-
-pub fn shifted(origin: u32, span: Span) -> Span {
+        self.pending.pop()
+    /// An item in a body, which is yet to be checked.
+    /// In reverse order.
+    /// Puts `found` before all that is pending.
+    /// Something has a syntax error, which is left to the pass that reads it.
+    Error(Span, Error),
+    Item(Span, TokenBuf),
+    pending: Vec<Finding>,
+    pub fn enter(&mut self, mut found: Vec<Finding>) {
+    pub fn new(mut found: Vec<Finding>) -> Self {
+    pub fn next(&mut self) -> Option<Finding> {
     Span::new(origin.saturating_add(span.start()), span.len())
+    Unread,
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! check has to parse that item on its own, and then the items that are nested in it.
+//! What a check of a file's syntax finds. The parser skips each item in a function's body, so the
+/// Gives findings in order. Those of a nested item come where the item was.
+impl Findings {
+pub enum Finding {
+pub fn shifted(origin: u32, span: Span) -> Span {
+pub struct Findings {
+use base::Span;
+use crate::error::Error;
+use syntax::TokenBuf;
+}
+}
+}
 }

@@ -1,14 +1,146 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+                return true;
+            are_halves: false,
+            build::push(out, f.insts[row as usize]);
+            dst,
+            dst,
+            high: low,
+            if recipe_for(set, op, w).is_some() {
+            k += 1;
+            k += rows;
+            lhs,
+            lhs,
+            low,
+            op,
+            op,
+            rhs,
+            rhs,
+            w,
+            w,
+            }
+        && avoids(high.lhs, low.dst)
+        && avoids(high.rhs, low.dst)
+        && low.w == high.w
+        _ => None,
+        are_halves: is_low_half(f, low.dst),
+        block(f, Label { id: b as u32 }, out, set);
+        high,
+        if let Inst::Lanes { op, w, .. } = f.insts[row] {
+        if rows > 0 {
+        Inst::Lanes {
+        let alone = Lines {
+        let made = recipes::write(out, recipe, &alone);
+        let row = insts.first + k;
+        let rows = compose_at(f, out, row, insts.first + insts.len, set);
+        low,
+        None
+        Operand::Imm { .. } => true,
+        Operand::Reg { reg } => reg.id != dst.id,
+        return 0;
+        return 0;
+        return 1;
+        return None;
+        Sized f.now
+        Sized f.now
+        Some(high)
+        steps::hand_over(out, low.dst, made.low);
+        }
+        }
+        } => Some(Line {
+        } else {
+        }),
+        };
+        × (end ≤ f.now.ninsts)
+        × (first < end)
+        × (label.id < f.now.nblocks)
+        × (out.old.full ≡ false → Tabled f.now out.old)
+        × (out.old.full ≡ false → Tabled f.now out.old)
+        × Shaped f.now
+        × Shaped f.now
+        × Sized out.old
+        × Sized out.old
+    !out.full
+    (reg.id as usize) < REGS && f.classes[reg.id as usize] == Class::Low
+    2
+    build::start(out, label);
+    copy_tables(f, out);
+    ensures { IsAt f.now row result }
+    ensures { IsBeside f.now low row end result }
+    ensures { Sized out.new × (result ≡ true → Expanded (graph f.now) (graph out.new)) }
+    ensures { Sized out.new × Filled f.now out.old out.new label.id }
+    ensures { Sized out.new × TookLines f.now out.old out.new first end result }
+    ensures { T result → Avoids word dst }
+    false
+    for b in 0..f.nblocks {
+    for row in 0..f.ninsts {
+    if lanes::same(low.op, high.op)
+    if row >= end {
+    let both = Lines {
+    let high = line_at(f, row)?;
+    let insts = f.blocks[label.id as usize].insts;
+    let made = recipes::write(out, recipe, &both);
+    let mut k = 0;
+    let Some(high) = line_beside(f, low, first + 1, end) else {
+    let Some(low) = line_at(f, first) else {
+    let Some(recipe) = recipe_for(set, low.op, low.w) else {
+    match f.insts[row as usize] {
+    match word {
+    requires {
+    requires {
+    requires { Sized f.now }
+    requires { Sized f.now }
+    requires { Sized f.now × (end ≤ f.now.ninsts) }
+    requires { Sized f.now × (row < f.now.ninsts) }
+    requires { Sized f.now × Shaped f.now × Sized out.old }
+    same_end(f, label, out);
+    steps::hand_over(out, high.dst, made.high);
+    steps::hand_over(out, low.dst, made.low);
+    while k < insts.len {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    };
+    };
+    };
+    };
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A step before `simplify`: an operation on lanes that the machine lacks becomes several that it
 //! has, or that another round of this step composes. Two neighboring lines go together, so that
 //! their steps stand side by side as the lines did.
-
-mod narrowing;
-mod recipes;
-mod steps;
-
+/// 0 if the line stays as it is.
+/// A choice by `Uge` at 64 bits takes the most: to a test, its opposite, that swapped, and `Sgt`.
+/// The line in this row, if it does what `low` does and doesn't read its result.
+/// The line in this row, if it is on lanes.
+/// Whether `compose` would change a line.
+/// Writes `f` to `out`, with such lines composed. Returns whether `out` is whole.
+/// Writes the line at row `first`, and the next if it goes along. Gives how many rows that was, or
+fn avoids(word: Operand, dst: Reg) -> bool
+fn block(f: &Func, label: Label, out: &mut Func, set: &LaneSet)
+fn compose_at(f: &Func, out: &mut Func, first: u32, end: u32, set: &LaneSet) -> u32
+fn is_low_half(f: &Func, reg: Reg) -> bool
+fn line_at(f: &Func, row: u32) -> Option<Line>
+fn line_beside(f: &Func, low: Line, row: u32, end: u32) -> Option<Line>
 ghost { from Rattle.expand.specs.Composed use Avoids, IsAt, IsBeside, TookLines };
 ghost { from Rattle.expand_theory.specs.Expanded use Expanded };
 ghost { from Rattle.expand_theory.specs.Running use Filled, Tabled };
@@ -16,7 +148,12 @@ ghost { from Rattle.mid.specs.Graph use graph };
 ghost { from Rattle.mid.specs.Grown use Sized };
 ghost { from Rattle.mid.specs.Shape use Shaped };
 ghost { from RattleLemmas.Tests use Passes as T };
-
+mod narrowing;
+mod recipes;
+mod steps;
+pub const ROUNDS: u32 = 4;
+pub fn compose(f: &Func, out: &mut Func, set: &LaneSet) -> bool
+pub fn is_wanted(f: &Func, set: &LaneSet) -> bool
 use crate::copy_tables;
 use crate::known::same_end;
 use ids::{Class, Label};
@@ -24,156 +161,19 @@ use mid::{Func, Inst, LaneSet, Operand, REGS, Reg};
 use mid_func::{build, lanes};
 use recipes::recipe_for;
 use steps::{Line, Lines};
-
-/// A choice by `Uge` at 64 bits takes the most: to a test, its opposite, that swapped, and `Sgt`.
-pub const ROUNDS: u32 = 4;
-
-/// The line in this row, if it is on lanes.
-fn line_at(f: &Func, row: u32) -> Option<Line>
-    requires { Sized f.now × (row < f.now.ninsts) }
-    ensures { IsAt f.now row result }
 {
-    match f.insts[row as usize] {
-        Inst::Lanes {
-            op,
-            w,
-            dst,
-            lhs,
-            rhs,
-        } => Some(Line {
-            op,
-            w,
-            dst,
-            lhs,
-            rhs,
-        }),
-        _ => None,
-    }
+{
+{
+{
+{
+{
+{
+{
 }
-
-fn avoids(word: Operand, dst: Reg) -> bool
-    ensures { T result → Avoids word dst }
-{
-    match word {
-        Operand::Reg { reg } => reg.id != dst.id,
-        Operand::Imm { .. } => true,
-    }
 }
-
-/// The line in this row, if it does what `low` does and doesn't read its result.
-fn line_beside(f: &Func, low: Line, row: u32, end: u32) -> Option<Line>
-    requires { Sized f.now × (end ≤ f.now.ninsts) }
-    ensures { IsBeside f.now low row end result }
-{
-    if row >= end {
-        return None;
-    }
-    let high = line_at(f, row)?;
-    if lanes::same(low.op, high.op)
-        && low.w == high.w
-        && avoids(high.lhs, low.dst)
-        && avoids(high.rhs, low.dst)
-    {
-        Some(high)
-    } else {
-        None
-    }
 }
-
-fn is_low_half(f: &Func, reg: Reg) -> bool
-    requires { Sized f.now }
-{
-    (reg.id as usize) < REGS && f.classes[reg.id as usize] == Class::Low
 }
-
-/// Writes the line at row `first`, and the next if it goes along. Gives how many rows that was, or
-/// 0 if the line stays as it is.
-fn compose_at(f: &Func, out: &mut Func, first: u32, end: u32, set: &LaneSet) -> u32
-    requires {
-        Sized f.now
-        × Shaped f.now
-        × Sized out.old
-        × (out.old.full ≡ false → Tabled f.now out.old)
-        × (first < end)
-        × (end ≤ f.now.ninsts)
-    }
-    ensures { Sized out.new × TookLines f.now out.old out.new first end result }
-{
-    let Some(low) = line_at(f, first) else {
-        return 0;
-    };
-    let Some(recipe) = recipe_for(set, low.op, low.w) else {
-        return 0;
-    };
-    let Some(high) = line_beside(f, low, first + 1, end) else {
-        let alone = Lines {
-            low,
-            high: low,
-            are_halves: false,
-        };
-        let made = recipes::write(out, recipe, &alone);
-        steps::hand_over(out, low.dst, made.low);
-        return 1;
-    };
-    let both = Lines {
-        low,
-        high,
-        are_halves: is_low_half(f, low.dst),
-    };
-    let made = recipes::write(out, recipe, &both);
-    steps::hand_over(out, low.dst, made.low);
-    steps::hand_over(out, high.dst, made.high);
-    2
 }
-
-fn block(f: &Func, label: Label, out: &mut Func, set: &LaneSet)
-    requires {
-        Sized f.now
-        × Shaped f.now
-        × Sized out.old
-        × (label.id < f.now.nblocks)
-        × (out.old.full ≡ false → Tabled f.now out.old)
-    }
-    ensures { Sized out.new × Filled f.now out.old out.new label.id }
-{
-    let insts = f.blocks[label.id as usize].insts;
-    build::start(out, label);
-    let mut k = 0;
-    while k < insts.len {
-        let row = insts.first + k;
-        let rows = compose_at(f, out, row, insts.first + insts.len, set);
-        if rows > 0 {
-            k += rows;
-        } else {
-            build::push(out, f.insts[row as usize]);
-            k += 1;
-        }
-    }
-    same_end(f, label, out);
 }
-
-/// Whether `compose` would change a line.
-pub fn is_wanted(f: &Func, set: &LaneSet) -> bool
-    requires { Sized f.now }
-{
-    for row in 0..f.ninsts {
-        if let Inst::Lanes { op, w, .. } = f.insts[row] {
-            if recipe_for(set, op, w).is_some() {
-                return true;
-            }
-        }
-    }
-    false
 }
-
-/// Writes `f` to `out`, with such lines composed. Returns whether `out` is whole.
-pub fn compose(f: &Func, out: &mut Func, set: &LaneSet) -> bool
-    requires { Sized f.now × Shaped f.now × Sized out.old }
-    ensures { Sized out.new × (result ≡ true → Expanded (graph f.now) (graph out.new)) }
-{
-    copy_tables(f, out);
-    for b in 0..f.nblocks {
-        block(f, Label { id: b as u32 }, out, set);
-    }
-    !out.full
 }

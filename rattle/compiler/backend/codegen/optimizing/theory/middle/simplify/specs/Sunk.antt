@@ -1,9 +1,87 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+          → ((r : ℕ) → stale l r ≡ false → T r ≡ false) × All (λ j. Among j P) (owed l))
+          → Successor c.1 l
+        w d a)
+      (results : List ℕ)
+      (T : Stale) × (P : List Inst) × Sinks T P (stale b) (owed b) c.0 c'.0
+      {S S' : Stale} {O O' : List Inst} {xs ys : List Line} (g : ℕ) (args : List Operand)
+      × ((l : ℕ)
+      × (c'.1 ≡ c.1)
+      × Fresh T (end_inputs c.1)
+      → ((r : Reg) → ¬ (i ≡ Inst.Havoc r))
+      → ((r : ℕ) → S' r ≡ false → (S r ≡ false) × ¬ (r ≡ d))
+      → ((r : ℕ) → S' r ≡ false → (S r ≡ false) ⊎ (output i ≡ some r))
+      → ((r : ℕ) → S' r ≡ false → (S r ≡ false) ⊎ (output i ≡ some r))
+      → ((r : ℕ) → S' r ≡ false → (S r ≡ false) ⊎ Among r results)
+      → (c' : Code) × (get_elem? G'.blocks b ≡ some c') × SunkCode stale owed b c c'
+      → All (OfReg λ s. ¬ (s ≡ d)) (inputs i)
+      → All (Outlasts O (call g args results)) O'
+      → All (Outlasts O (plain i)) O'
+      → All (Outlasts O (plain i)) O'
+      → Among i O
+      → Fresh S (inputs i)
+      → Fresh S (inputs i)
+      → Fresh S args
+      → get_elem? G.blocks b ≡ some c
+      → output i ≡ some d
+      → Sinks T P S O (call g args results ∷ xs) (call g args results ∷ ys)
+      → Sinks T P S O (plain i ∷ xs) (plain i ∷ ys)
+      → Sinks T P S O (plain i ∷ xs) ys
+      → Sinks T P S O xs (plain i ∷ ys)
+      → Sinks T P S' (i ∷ O') xs ys
+      → Sinks T P S' O xs ys
+      → Sinks T P S' O' xs ys
+      → Sinks T P S' O' xs ys
+    (w : Width) × (d : Reg) × (a : Addr) × (x : Width) × (b : Addr) × (v : Operand) × (j ≡ Inst.Load
+    : Stale → List Inst → List Line → List Line → Type 0 where
+    Among j O
+    × ((d : ℕ) → output i ≡ some d → Spares j d)
+    × ((Quiet (plain j) ⊎ Passes j i) ⊎ (i ≡ Inst.Nop) ⊎ ((d : ℕ) × (output i ≡ some d)))
+    × (i ≡ Inst.Store x b v)
+    × Clear x b w a
+  abbrev pub SunkCode : ℕ → Code → Code → Type 0
+  calls :
+  done : Sinks T P T P [] []
+  leaves : {S S' : Stale} {O O' : List Inst} {xs ys : List Line} (i : Inst) (d : ℕ)
+  pays : {S S' : Stale} {O : List Inst} {xs ys : List Line} (i : Inst)
+  pub area : G'.area ≡ G.area
+  pub blocks : (b : ℕ) (c : Code)
+  pub first : owed 0 ≡ []
+  pub owed : ℕ → List Inst
+  pub params : G'.params ≡ G.params
+  pub stale : ℕ → Stale
+  stays : {S S' : Stale} {O O' : List Inst} {xs ys : List Line} (i : Inst)
+  SunkCode b c c' =
 -- A line that writes one register moves down to the blocks that need it. The source runs it where
--- it stood, and its register is then stale in the target, which reads no stale register. The line
+-- Copyright 2026 Anthropic PBC
+-- from S stale and O owed, the lines of the source and of the target lead to where T is stale and P
 -- is owed for as long as it would give the same word again, and the target may pay it then.
+-- it stood, and its register is then stale in the target, which reads no stale register. The line
+-- j is owed after the line too: the line leaves its registers alone, and what j reads of memory
+-- j loads bytes that i, a store, leaves alone
+-- owed
+-- SPDX-License-Identifier: Apache-2.0
+-- the instruction neither reads nor writes the register
+-- the registers on which the two sides may differ
+-- what is stale and owed where each block begins
+abbrev pub Among : {A : Type 0} → A → List A → Type 0
+abbrev pub Fresh : Stale → List Operand → Type 0
+abbrev pub Outlasts : List Inst → Line → Inst → Type 0
+abbrev pub Passes : Inst → Inst → Type 0
+abbrev pub Spares : Inst → ℕ → Type 0
+abbrev pub Stale : Type 0
+Among x xs = (k : ℕ) × (get_elem? xs k ≡ some x)
+Fresh S = All (OfReg λ r. S r ≡ false)
+from native.List use get_elem?
 from Prim.Native.Nat use ℕ
 from Rattle.machine.types use Width
 from Rattle.mid.specs.Graph use Code, Graph, Line, call, plain
@@ -12,94 +90,16 @@ from Rattle.mid.types use Addr, Inst, Operand, Reg-Type as Reg
 from Rattle.simplify_theory.specs.Dropped use Clear
 from Rattle.simplify_theory.specs.Fused use Quiet
 from Rattle.simplify_theory.specs.Uses use All, OfReg, end_inputs, inputs, output
-from native.List use get_elem?
 from std.Bool use Bool, false
 from std.List use List, [], ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Option use some
 from std.Path use ◌≡◌
-
--- the registers on which the two sides may differ
-abbrev pub Stale : Type 0
-Stale = ℕ → Bool
-
-abbrev pub Among : {A : Type 0} → A → List A → Type 0
-Among x xs = (k : ℕ) × (get_elem? xs k ≡ some x)
-
-abbrev pub Fresh : Stale → List Operand → Type 0
-Fresh S = All (OfReg λ r. S r ≡ false)
-
--- the instruction neither reads nor writes the register
-abbrev pub Spares : Inst → ℕ → Type 0
-Spares j r = All (OfReg λ s. ¬ (s ≡ r)) (inputs j) × ¬ (output j ≡ some r)
-
--- j loads bytes that i, a store, leaves alone
-abbrev pub Passes : Inst → Inst → Type 0
-Passes j i =
-    (w : Width) × (d : Reg) × (a : Addr) × (x : Width) × (b : Addr) × (v : Operand) × (j ≡ Inst.Load
-        w d a)
-    × (i ≡ Inst.Store x b v)
-    × Clear x b w a
-
--- j is owed after the line too: the line leaves its registers alone, and what j reads of memory
-abbrev pub Outlasts : List Inst → Line → Inst → Type 0
-Outlasts O (plain i) j =
-    Among j O
-    × ((d : ℕ) → output i ≡ some d → Spares j d)
-    × ((Quiet (plain j) ⊎ Passes j i) ⊎ (i ≡ Inst.Nop) ⊎ ((d : ℕ) × (output i ≡ some d)))
-Outlasts O (call g args results) j = Among j O × All (Spares j) results × Quiet (plain j)
-
--- from S stale and O owed, the lines of the source and of the target lead to where T is stale and P
--- owed
-pub data Sinks (T : Stale) (P : List Inst)
-    : Stale → List Inst → List Line → List Line → Type 0 where
-  done : Sinks T P T P [] []
-  stays : {S S' : Stale} {O O' : List Inst} {xs ys : List Line} (i : Inst)
-      → Fresh S (inputs i)
-      → All (Outlasts O (plain i)) O'
-      → ((r : ℕ) → S' r ≡ false → (S r ≡ false) ⊎ (output i ≡ some r))
-      → Sinks T P S' O' xs ys
-      → Sinks T P S O (plain i ∷ xs) (plain i ∷ ys)
-  calls :
-      {S S' : Stale} {O O' : List Inst} {xs ys : List Line} (g : ℕ) (args : List Operand)
-      (results : List ℕ)
-      → Fresh S args
-      → All (Outlasts O (call g args results)) O'
-      → ((r : ℕ) → S' r ≡ false → (S r ≡ false) ⊎ Among r results)
-      → Sinks T P S' O' xs ys
-      → Sinks T P S O (call g args results ∷ xs) (call g args results ∷ ys)
-  leaves : {S S' : Stale} {O O' : List Inst} {xs ys : List Line} (i : Inst) (d : ℕ)
-      → output i ≡ some d
-      → ((r : Reg) → ¬ (i ≡ Inst.Havoc r))
-      → All (OfReg λ s. ¬ (s ≡ d)) (inputs i)
-      → All (Outlasts O (plain i)) O'
-      → ((r : ℕ) → S' r ≡ false → (S r ≡ false) × ¬ (r ≡ d))
-      → Sinks T P S' (i ∷ O') xs ys
-      → Sinks T P S O (plain i ∷ xs) ys
-  pays : {S S' : Stale} {O : List Inst} {xs ys : List Line} (i : Inst)
-      → Among i O
-      → Fresh S (inputs i)
-      → ((r : ℕ) → S' r ≡ false → (S r ≡ false) ⊎ (output i ≡ some r))
-      → Sinks T P S' O xs ys
-      → Sinks T P S O xs (plain i ∷ ys)
-
--- what is stale and owed where each block begins
 mod _ (stale : ℕ → Stale) (owed : ℕ → List Inst) where
-  abbrev pub SunkCode : ℕ → Code → Code → Type 0
-  SunkCode b c c' =
-      (T : Stale) × (P : List Inst) × Sinks T P (stale b) (owed b) c.0 c'.0
-      × (c'.1 ≡ c.1)
-      × Fresh T (end_inputs c.1)
-      × ((l : ℕ)
-          → Successor c.1 l
-          → ((r : ℕ) → stale l r ≡ false → T r ≡ false) × All (λ j. Among j P) (owed l))
-
+Outlasts O (call g args results) j = Among j O × All (Spares j) results × Quiet (plain j)
+Outlasts O (plain i) j =
+Passes j i =
+pub data Sinks (T : Stale) (P : List Inst)
 pub record Sunk (G G' : Graph) : Type 0 where
-  pub stale : ℕ → Stale
-  pub owed : ℕ → List Inst
-  pub first : owed 0 ≡ []
-  pub params : G'.params ≡ G.params
-  pub area : G'.area ≡ G.area
-  pub blocks : (b : ℕ) (c : Code)
-      → get_elem? G.blocks b ≡ some c
-      → (c' : Code) × (get_elem? G'.blocks b ≡ some c') × SunkCode stale owed b c c'
+Spares j r = All (OfReg λ s. ¬ (s ≡ r)) (inputs j) × ¬ (output j ≡ some r)
+Stale = ℕ → Bool

@@ -1,9 +1,55 @@
+
+
+
+
+
+
+
+
+
+
+              let instance mapping = os.mapping in
+              rc_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃C = rcs⦄ (an_allocator allocator),
+            λ R S _ inner joins. join_proved ⦃R = R⦄ ⦃S = S⦄ inner joins,
+            λ R S os runtime rcs allocator.
+            λ R S runtime cells. cell_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃C = cells⦄,
+          (apart (all.joins & joins & no_more)
+          (apart (cells & no_more)
+          (hosted all.host (rcs & allocator_seen all.allocator & no_more)
+          tt)))),
+        plain_main main (λ _. tt) (λ _. refl) (λ _. (refl, itself)) λ _ _. itself)
+      ((proved,
+      (IsStatus 1))
+      (λ (T : Name). (marks_with their_impls T).is_send)
+      (λ _. pre) λ _. post
+      [ Ref [] (Cell Byte), Rc Byte, Cell (Rc Byte), Mutex NoInvariant (Rc Byte) ]
+      add_emp ⨾ mono (add_emp ⨾ mono (give₁ (alike it.pre pre)) (give₁ (alike it.post post))) itself
+      let (_, (joins, (cells, (rcs, _)))) = all.sees in
+      let alike = alike_by their_rules each in
+      → AllLinkable (is_joined test).crates × RunsMain (with_heap (is_joined test))
+      → Declared (numbered_function 600) (row_of returns_one)
+      → Linkable test
+      → Q ⊢ mean (fsent it.pre it.post) ∗ Q
+      → Threadless (known_by_rules their_rules each) it.post
+      → Threadless (known_by_rules their_rules each) it.pre
+    contract parameters result (Unit {0}) (λ _. arguments) (λ _. any_caller partial_fold) (λ _. [])
+    executable little64 [ test, join_crate, cell_crate, rc_crate ] 600 (int_type u8) partial_fold
+    map
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    ≡ [ false, false, false, false ]
+  linked_with_join test all proved main =
+  pub linked_with_join : (test : Crate) (all : OverHeap (is_joined test))
+  pub sends : {Q : Assertion} (each : FollowsEach S.mark their_rules) (it : Side)
+  sends each it pre post =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the tests of cells on two threads link with.
-
-mod CellLink {𝓁} where
+abbrev pub anywhere : List Concrete → Concrete → List Value → Formula → (Value → Formula) → Contract
+abbrev pub idler : Pointer → Side
+abbrev pub is_joined : Crate → Executable
+abbrev pub their_impls : List Earned
+abbrev pub their_rules : Rules
+anywhere parameters result arguments pre post =
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
 from RattleContracts.Crate {𝓁} use Crate
 from RattleContracts.Forms.RunsMain {0, 𝓁} use RunsMain
@@ -37,7 +83,6 @@ from RattleOwnership.Marking {𝓁} use Rules, Threadless
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use Declared
 from RattleOwnership.Values use int_type
 from RattleSpecs.Contract {𝓁} use the_logic
@@ -49,56 +94,11 @@ from RattleTypes.Marking {𝓁} use FollowsEach
 from std.Bool use false
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Path use refl, ◌≡◌
-
-abbrev pub anywhere : List Concrete → Concrete → List Value → Formula → (Value → Formula) → Contract
-anywhere parameters result arguments pre post =
-    contract parameters result (Unit {0}) (λ _. arguments) (λ _. any_caller partial_fold) (λ _. [])
-      (λ _. pre) λ _. post
-
-abbrev pub idler : Pointer → Side
 idler p = side 602 p ftrue ftrue
-
-abbrev pub their_impls : List Earned
-their_impls = cell_impls ++ mutex_impls
-
-abbrev pub is_joined : Crate → Executable
 is_joined test = with_own_impls their_impls (
-    executable little64 [ test, join_crate, cell_crate, rc_crate ] 600 (int_type u8) partial_fold
-      (IsStatus 1))
-
-abbrev pub their_rules : Rules
-their_rules = rules_with (heap_impls ++ their_impls)
-
-these_stay :
-    map
-      (λ (T : Name). (marks_with their_impls T).is_send)
-      [ Ref [] (Cell Byte), Rc Byte, Cell (Rc Byte), Mutex NoInvariant (Rc Byte) ]
-    ≡ [ false, false, false, false ]
-these_stay = refl
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub sends : {Q : Assertion} (each : FollowsEach S.mark their_rules) (it : Side)
-      → Threadless (known_by_rules their_rules each) it.pre
-      → Threadless (known_by_rules their_rules each) it.post
-      → Q ⊢ mean (fsent it.pre it.post) ∗ Q
-  sends each it pre post =
-      let alike = alike_by their_rules each in
-      add_emp ⨾ mono (add_emp ⨾ mono (give₁ (alike it.pre pre)) (give₁ (alike it.post post))) itself
-
-  pub linked_with_join : (test : Crate) (all : OverHeap (is_joined test))
-      → Linkable test
-      → Declared (numbered_function 600) (row_of returns_one)
-      → AllLinkable (is_joined test).crates × RunsMain (with_heap (is_joined test))
-  linked_with_join test all proved main =
-      let (_, (joins, (cells, (rcs, _)))) = all.sees in
-      ((proved,
-          (apart (all.joins & joins & no_more)
-            λ R S _ inner joins. join_proved ⦃R = R⦄ ⦃S = S⦄ inner joins,
-          (apart (cells & no_more)
-            λ R S runtime cells. cell_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃C = cells⦄,
-          (hosted all.host (rcs & allocator_seen all.allocator & no_more)
-            λ R S os runtime rcs allocator.
-              let instance mapping = os.mapping in
-              rc_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃C = rcs⦄ (an_allocator allocator),
-          tt)))),
-        plain_main main (λ _. tt) (λ _. refl) (λ _. (refl, itself)) λ _ _. itself)
+mod CellLink {𝓁} where
+their_impls = cell_impls ++ mutex_impls
+their_rules = rules_with (heap_impls ++ their_impls)
+these_stay :
+these_stay = refl

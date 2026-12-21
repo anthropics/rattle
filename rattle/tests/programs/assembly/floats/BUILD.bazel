@@ -1,17 +1,17 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# It needs a processor with AVX-512.
-program_test(
+
+    interpret = False,
     name = "floats",
+    name = "floats.v3",
     processor = "x86-64-v4+vbmi2+vnni+vpopcntdq",
     status = 7,
-)
-
-program_test(
-    name = "floats.v3",
-    interpret = False,
     status = 7,
+# Copyright 2026 Anthropic PBC
+# It needs a processor with AVX-512.
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//tests:defs.bzl", "program_test")
+program_test(
+program_test(

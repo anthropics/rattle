@@ -1,585 +1,585 @@
--- Copyright (c) 2024 David Loeffler. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Giulio Caflisch, David Loeffler, Yu Shao, Weijie Jiang, BeiBei Xiong
--- Modified by Anthropic, 2026-12-13
---
--- # Forward difference operators and Newton series
---
--- We define the forward difference operator, sending `f` to the function `λ x. f (x + h) - f x` for
--- a given `h` (for any additive semigroup, taking values in an abelian group).
---
--- We prove two key formulae about this operator:
---
--- * `shift-eq-sum-fwd_diff-iter`: the **Gregory-Newton formula**, expressing `f (y + n • h)` as a
---   linear combination of forward differences of `f` at `y`, for `n : ℕ`;
--- * `fwd_diff-iter-eq-sum-shift`: formula expressing the `n`-th forward difference of `f` at `y` as
---   a linear combination of `f (y + k • h)` for 0 ≤ k ≤ n.
---
--- We also prove some auxiliary results about iterated forward differences of the function
--- `λ n. Nat.choose n k`.
 
-from mathlib.Algebra.Arithmetic.Int use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            ⦃i = CommRing.to_comm_semiring {α = R} ⦃s = rR⦄⦄⦄⦄⦄⦄
+                          ⦃i = CommSemiring-to_semiring {R = R}
+                        ⦃i = Semiring-to_monoid {α = R}
+                      ⦃npM = Monoid-to_npow {M = R}
+                    x'' i)
+                    λ i _. Pi.smul_apply (⟦ coeff P ⟧ i) (◌^ i) x ∙ smul-eq-mul _ _)
+                    ∑∈ (Finset.range n) (λ k. Nat.choose n (k + 1) • (fwd_diff h ^⟨ k ⟩) f y) + t)
+                    ⦃i = NPow.to_pow {M = R}
+                  (rw (Nat.choose-succ_self n, zero-nsmul) refl)
+                  (λ t.
+                  ◌^◌ {α = R}
+                ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m)) f)
+                ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m)) f)
+                ((- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m)) f)
+                ((fwd_diff 𝟙 ^⟨ nat_degree P ⟩) λ x. eval x P),
+                (λ x''.
+                Finset.sum_apply x (Finset.range (nat_degree P + 1)) (λ i. ⟦ coeff P ⟧ i • (◌^ i))
+                rw (one-pow, mul-one {M = R} _, mul_comm {G = R} _, nsmul-eq-mul {α = R} _) refl)
+                x)
+                ∙ Finset.sum_congr refl
+              (e x))
+              (Finset.range (nat_degree P))
+              (Finset.sum_congr refl λ i _.
+              (fun_ext⁻ (fwd_diff-iter-choose (k + 1) n) 0 ∙ Nat.cast-zero)
+              (fwd_diff_aux-shiftₗ-pow_apply h f m y)
+              (LinearMap.map-smul (fwd_diff_aux-shiftₗ M G h ^ m)
+              (Module.End.int_cast_apply {R = ℤ} {N₁ = M → G}
+              (Module.End.mul_apply (fwd_diff_aux-shiftₗ M G h ^ m)
+              (λ k. (fwd_diff {G = R} 𝟙 ^⟨ nat_degree P ⟩) (⟦ coeff P ⟧ k • (◌^ k)))
+              (⟦ coeff P ⟧ (nat_degree P) • (◌^ nat_degree P)))
+              (⟦ fwd_diff_aux-shiftₗ M G h ^ m ⟧ f) y
+              Finset.sum-const-zero))
+              Function.iterate-add_apply (fwd_diff 𝟙) (j + 1) (nat_degree P) λ x. eval x P,
+              Function.iterate-succ_apply (fwd_diff 𝟙) j
+              fwd_diff-iter-degree-eq-factorial)
+              fwd_diff-iter-eq-sum-shift {G = R} 𝟙 (λ _. 𝟘) j x,
+              Pi.smul_apply {α = ℕ} {M = λ _. R} _
+              y
+              y
+              λ (x : ℕ). smul-zero {A = R} ((-# 1) ^ (j - x) * ↑ℤ (Nat.choose j x)),
+              ∙ add-zero _))
+              ∙ ap
+              ∙ ap (Nat.choose n k •◌) (Module.End.pow_apply _ k f))
+              ∙ LinearMap.map-smul_of_tower (fwd_diff_aux-fwd_diffₗ M G h ^ k) (Nat.choose n k) f
+            (ap ⟦ fwd_diff_aux-fwd_diffₗ M G h ^ k ⟧ refl
+            (by_abel (reify vectors) tt)
+            (Finset.sum-range-succ (λ k. Nat.choose n (k + 1) • (fwd_diff h ^⟨ k ⟩) f y) n
+            (mul_assoc (fwd_diff_aux-shiftₗ M G h ^ m) ((- 𝟙) ^ (n - m)) (ℕ↑ (Nat.choose n m)))
+            (nat_degree P)
+            (simp (fwd_diff-const 𝟙 (leading_coeff P * ℕ↑ ((nat_degree P) !)),
+            (λ m. fwd_diff_aux-shiftₗ M G h ^ m * (- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m)) f)
+            (◌+ (fwd_diff {G = R} 𝟙 ^⟨ nat_degree P ⟩)
+            eval-eq-sum-range x
+            Finset.sum_apply {M = λ _. R} x _ _
+            fwd_diff-iter-const-smul 𝟙 (⟦ coeff P ⟧ i) (◌^ i) (nat_degree P)
+            h2
+            rw (ite-eq_right λ q. ne_of_lt hnm (out_eq q), e)
+            rw (← hmn, ite-eq_left in_refl) (fun_ext⁻ (fwd_diff-iter-choose 0 m) 0 ∙ Nat.cast-one))
+            y)
+            ∑∈
+            ∙ ap (⟦ coeff P ⟧ i •◌) (fwd_diff-iter-pow-eq-zero_of_lt (Finset.mem-range.0 hi))
+            ∙ Finset.sum_congr refl λ i _.
+            ∙ smul-zero {M = R} _
+            ∙ sym (
+            ≡ ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m)) • f (y + m • h)
+            ≡ (- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m)
+            ≡ (λ x. ℕ↑ (Nat.choose x 0)) =
+            ≡ 𝟘
+          (fun_ext⁻
+          (fun_ext⁻ (z k (ℕ↑ 1)) 0))
+          (LinearMap.sum_apply {σ₁₂ = RingHom.id ℤ} (Finset.range (n + 1))
+          (λ hmn.
+          (λ k _. add-smul (Nat.choose n k) (Nat.choose n (k + 1)) ((fwd_diff h ^⟨ k ⟩) f y))
+          (λ m. ⟦ fwd_diff_aux-shiftₗ M G h ^ m * (- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m) ⟧ f)
+          add-pow x 𝟙 (n + 1)
+          ap (λ T. ⟦ T ⟧ f y)
+          fun_ext λ x. ap (ℕ↑ {R = R}) (Nat.choose-zero_right x) in
+          fwd_diff-iter-choose 0 m in
+          fwd_diff-iter-pow-eq-zero_of_lt (Finset.mem-range.0 hk), nsmul-eq-mul {α = R → R} _,
+          Int.cast-nat_cast {R = Module.End ℤ (M → G)} (Nat.choose n m),
+          Int.cast-nat_cast {R = Module.End ℤ (M → G)} 1,
+          Int.cast-neg {R = Module.End ℤ (M → G)} (ℤ# 1),
+          Int.cast-pow {R = Module.End ℤ (M → G)} (- ℤ# 1) (n - m),
+          mul-zero {M₀ = R → R} _))
+          Nat.cast-one {R = Module.End ℤ (M → G)})
+          nsmul-eq-mul {α = R → R} _, ← Nat.cast-mul {α = R → R} (n + 1) (n !))
+          rw (h, add_comm (nat_degree P) (j + 1),
+          rw (sub-smul r s b, smul-sub s a b, smul-sub (r - s) a b, sub-smul r s a, sub-smul r s b)
+          sym (add-sub_cancel_right (fwd_diff_aux-fwd_diffₗ M G h) 𝟙)
+          unfold fwd_diff_aux-shiftₗ in
+          y
+          λ hnm. obtain (Nat.exists_eq-add_of_lt hnm) λ k e.
+          → ℤ↑ {R = Module.End ℤ (M → G)} ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m))
+          → ⟦ fwd_diff_aux-shiftₗ M G h ^ m * (- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m) ⟧ f y
+          ∙ ap (((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m)) •◌)
+          ∙ ap (λ g. ⟦ fwd_diff_aux-shiftₗ M G h ^ m ⟧ g y)
+          ∙ ap (λ T. ⟦ fwd_diff_aux-shiftₗ M G h ^ m ⟧ (⟦ T ⟧ f) y) (sym (E m))
+          ∙ ap₂ ◌+◌
+          ∙ Finset.sum-range-succ _ (n + 1)
+          ∙ fun_ext⁻
+          ∙ fun_ext⁻
+          ∙ Pi.smul_apply ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m))
+          ∙ sub-eq-add-neg (fwd_diff_aux-fwd_diffₗ M G h + 𝟙) 𝟙
+          ≡ ∑∈ (Finset.range (n + 1)) λ i. ◌•◌ {α = R} (Nat.choose (n + 1) i) (x ^ i)
+        (Finset.sum-eq-zero λ k hk. rw (fwd_diff-iter-const-smul 𝟙 {R = ℕ} _ _ n,
+        (Finset.sum_congr refl λ k _. rw (add_right_comm y _ m) refl)
+        (fwd_diff-iter-const-smul 𝟙 {R = ℕ} _ _ n)
+        (map-sum {N = M → G} (fwd_diff_aux-fwd_diffₗ M G h ^ n) f s)
+        (P : R [X]) → (fwd_diff 𝟙 ^⟨ nat_degree P + 1 ⟩) (λ x. eval x P) ≡ 𝟘
+        add-sub_cancel_right {G = R} _, nsmul-eq-mul {α = R → R} _, mul_comm {G = R → R} _,
+        ap (fwd_diff {G = R} 𝟙 ^⟨ nat_degree P ⟩) h1
+        ap (λ m. (fwd_diff (ℕ# 1) ^⟨ k ⟩) λ x. ℕ↑ (Nat.choose x m)) e
+        ap (◌- x ^ (n + 1)) (
+        Finset.sum-range-succ, Nat.choose_self, the (Nat.cast-one {R = R}),
+        Finset.sum_apply {ι = ℕ} {α = R} {M = λ _. R} _) in
+        Finset.sum_congr refl
+        Function.iterate-succ_apply (fwd_diff (ℕ# 1)) (suc k) (λ _. g)
+        fwd_diff 𝟙 (λ (r : R). r ^ (n + 1))
+        fwd_diff-iter-pow-eq-zero_of_lt (omega only (nat_arith, h, Finset.mem-range.0 m)),
+        h1 : (λ x. eval x P) ≡ ∑∈ (Finset.range (nat_degree P + 1)) λ i. ⟦ coeff P ⟧ i • ◌^ i
+        h1 = fun_ext λ x.
+        h2 :
+        h2 = Finset.sum-eq-zero λ i hi.
+        let c : (fwd_diff (ℕ# 1) ^⟨ m ⟩) (λ x. ℕ↑ {R = R} (Nat.choose x m))
+        let c2 : (λ x. ℕ↑ (Nat.choose x 0)) ≡ (λ _. ℕ↑ 1) =
+        let h : m + k + 1 ≡ k + 1 + m = omega nat_arith in
+        nsmul-zero {M = R → R} _))
+        obtain (Nat.exists_eq-add_of_lt hP) λ j h.
+        or_elim r
+        refl)
+        rw (ite-eq_right λ q. ne_of_gt hmn (out_eq q), e, h, Function.iterate-add_apply, c, c2)
+        simp (one-pow (n - k), mul-one (fwd_diff_aux-fwd_diffₗ M G h ^ k))
+        u x
+        {P : R [X]} {n : ℕ} (hP : nat_degree P < n) → (fwd_diff 𝟙 ^⟨ n ⟩) (λ x. eval x P) ≡ 𝟘
+        → (fwd_diff 𝟙 ^⟨ nat_degree P ⟩) (λ x. eval x P) ≡ leading_coeff P • ℕ↑ ((nat_degree P) !)
+        → (x + 𝟙) ^ (n + 1) - x ^ (n + 1)
+        → x ^ (n + 1) * 𝟙 ^ ((n + 1) - (n + 1)) * ℕ↑ (Nat.choose (n + 1) (n + 1)) ≡ x ^ (n + 1)
+        ∙ add-sub_cancel_right {G = R} _ _
+        ∙ ap
+        ∙ ap (fwd_diff (ℕ# 1) ^⟨ suc k ⟩) (fwd_diff-const (ℕ# 1) g)
+        ∙ ap (λ t. ∑∈ (Finset.range (suc n)) (λ k. Nat.choose n k • (fwd_diff h ^⟨ k ⟩) f y) + t)
+        ∙ ap (⟦ coeff P ⟧ (nat_degree P) •◌) fwd_diff-iter-eq-factorial
+        ∙ ap f (rw (add-nsmul h k 1, one-smul ℕ h, add_assoc) refl))
+        ∙ Finset.sum-add_distrib
+        ∙ Finset.sum-range-succ _ (nat_degree P)
+        ∙ fwd_diff-iter-choose (j + 1) k)
+        ∙ fwd_diff-iter-const-smul 𝟙 (⟦ coeff P ⟧ (nat_degree P)) (◌^ nat_degree P) (nat_degree P)
+        ∙ fwd_diff-iter-finset_sum 𝟙 (Finset.range (nat_degree P + 1)) (λ i. ⟦ coeff P ⟧ i • (◌^ i))
+        ∙ fwd_diff_aux-shiftₗ_apply h f (y + k • h)
+        ∙ sym (
+        ∙ z k 𝟘
+        ∙ zero-add _
+        ≡ ∑∈ (Finset.range (n + 1)) λ i. ◌•◌ {α = R → R} (Nat.choose (n + 1) i) λ (r : R). r ^ i
+        ≡ ∑∈ (Finset.range (n + 1)) λ k. ((-# 1) ^ (n - k) * ↑ℤ (Nat.choose n k)) • f (y + k • h)
+      (f : M → G) (a : M) → ⟦ fwd_diff_aux-fwd_diffₗ ⟧ f a ≡ fwd_diff h f a
+      (f : M → G) (m y : M) → fwd_diff h (λ r. f (r + m)) y ≡ fwd_diff h f (y + m)
+      (Finset.sum-eq-zero λ i m. rw (fwd_diff-iter-const-smul {M = R} {G = R} _ {R = ℕ} _,
+      (Function.iterate-succ_apply {α = R → R} (fwd_diff 𝟙) n (◌^ j), t, fwd_diff-iter-finset_sum _)
+      (fwd_diff_aux-shiftₗ-pow_apply h (⟦ fwd_diff_aux-shiftₗ M G h ⟧ f) k y
+      (n : ℕ) → ⟦ fwd_diff_aux-fwd_diffₗ M G h ^ n ⟧ ≡ fwd_diff h ^⟨ n ⟩
+      (λ hmn. obtain (Nat.exists_eq-add_of_lt hmn) λ k e.
+      add_comm {G = M} x h, AddChar.map-add-eq-mul φ h x, pow-succ {M = R}, mul_assoc {G = R},
+      ap (fwd_diff 𝟙 ^⟨ n ⟩) e
+      ap (λ F. (F ^⟨ n ⟩) f y) (sym (fwd_diff_aux-coe-fwd_diffₗ h))
+      ap₂ (λ a b. a - b) (Pi.smul_apply r f (x + h)) (Pi.smul_apply r f x)
+      aux : (r s : R) (a b : G) → r • a - s • b ≡ (r - s) • b + s • (a - b) + (r - s) • (a - b)
+      aux r s a b =
+      choose-succ_self, choose-succ_self_right, choose-zero_right, choose_self
+      comm : Commute (fwd_diff_aux-shiftₗ M G h) (- 𝟙)
+      comm = Commute.neg_right (Commute.one_right (fwd_diff_aux-shiftₗ M G h))
+      E : (m : ℕ)
+      E m = rw (Int.cast-mul {α = Module.End ℤ (M → G)} ((- ℤ# 1) ^ (n - m)) (ℕ↑ (Nat.choose n m)),
+      fun_ext λ _. simp (add-pow {R = R} _, one-pow {M = R}, mul-one {M = R} _,
+      fwd_diff-AddChar-eq φ (x + h) h n, fwd_diff-AddChar-eq φ x h n, ← mul-sub {α = R},
+      L_eq : fwd_diff_aux-fwd_diffₗ M G h ≡ fwd_diff_aux-shiftₗ M G h + - 𝟙
+      L_eq =
+      let e : (λ r. P k * r ^ k) ≡ P k • (λ r. r ^ k) = refl in
+      Module.End.pow_apply (fwd_diff_aux-fwd_diffₗ M G h) n x
+      rw (Up.ForwardDiff.fwd_diff-iter-eq-sum-shift, Up.ForwardDiff.fwd_diff-iter-eq-sum-shift)
+      simp fwd_diff_aux-coe-fwd_diffₗ-pow at
+      sub-mul {α = R}, one-mul {M = R})
+      subst (λ F. F (f + g) ≡ F f + F g) (fwd_diff_aux-coe-fwd_diffₗ-pow h n) (map-add _ f g)
+      sum-add_distrib, sum-eq-zero, sum-range-succ, sum_congr
+      sym (fwd_diff_aux-shiftₗ-pow_apply h f n y)
+      term : (m : ℕ)
+      term m =
+      where
+      {R : Type μ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃actRG : DistribMulAction R G⦄ (r : R) (f : M → G)
+      {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃modRG : Module R G⦄ (f : M → R) (g : G)
+      {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃modRG : Module R G⦄ (f : M → R) (g : M → G)
+      {α : Type μ} ⦃cα : Coded α⦄ (s : Finset α) (f : α → M → G) (n : ℕ)
+      λ r.
+      → (fwd_diff h ^⟨ n ⟩) (f + g) ≡ (fwd_diff h ^⟨ n ⟩) f + (fwd_diff h ^⟨ n ⟩) g
+      → (fwd_diff h ^⟨ n ⟩) (λ r. f (r + m)) y ≡ (fwd_diff h ^⟨ n ⟩) f (y + m)
+      → (fwd_diff h ^⟨ n ⟩) (∑∈ s f) ≡ ∑∈ s λ k. (fwd_diff h ^⟨ n ⟩) (f k)
+      → (fwd_diff h ^⟨ n ⟩) f y
+      → f (y + n • h) ≡ ∑∈ (Finset.range (n + 1)) λ k. Nat.choose n k • (fwd_diff h ^⟨ k ⟩) f y
+      → fwd_diff h (f • g) ≡ fwd_diff h f • g + f • fwd_diff h g + fwd_diff h f • fwd_diff h g
+      → fwd_diff h (r • f) ≡ r • fwd_diff h f
+      → fwd_diff h (λ y. f y • g) ≡ fwd_diff h f • λ _. g
+      → fwd_diff h (∑∈ s f) ≡ ∑∈ s λ k. fwd_diff h (f k)
+      ∙ ap (λ F. (F ^⟨ n ⟩) x) fwd_diff_aux-coe-fwd_diffₗ
+      ∙ ap (λ g. ⟦ g ⟧ f y) (Commute.add-pow (Commute.one_right (fwd_diff_aux-fwd_diffₗ M G h)) n)
+      ∙ ap (λ T. ⟦ T ^ n ⟧ f y) L_eq
+      ∙ ap (λ T. ⟦ T ⟧ f y) (Commute.add-pow comm n)
+      ∙ ap (∑∈ (Finset.range (n + 1))) (fun_ext term)
+      ∙ ap₂ ◌+◌ (sum-range-shift-eq-sum-fwd_diff-iter h f y n) (shift-eq-sum-fwd_diff-iter h f n y))
+      ∙ Finset.sum_apply y (Finset.range (n + 1))
+      ∙ Finset.sum_apply y _ _
+      ∙ Finset.sum_congr refl λ k _.
+      ∙ fun_ext⁻
+      ∙ fun_ext⁻ (Finset.sum_apply f _ _) y
+      ∙ fun_ext⁻ (fun_ext⁻ (LinearMap.coe-sum _ _) f) y
+      ∙ fwd_diff-iter-const-smul 𝟙 (P k) (λ r. r ^ k) n
+      ∙ smul-eq-zero_of_right (P k) (fwd_diff-iter-pow-eq-zero_of_lt (Finset.mem-range.0 hk))
+      ∙ sym (fun_ext⁻ (Module.End.pow_apply (fwd_diff_aux-fwd_diffₗ M G h) n f) y)
+      ∙ sym (Pi.smul_apply r (fwd_diff h f) x)
+      ∙ sym (smul-sub r (f (x + h)) (f x))
+      ≡ ∑∈ (Finset.range n) λ k. Nat.choose n (k + 1) • (fwd_diff h ^⟨ k ⟩) f y
+    (Finset.sum-range-succ (λ k. f (y + k • h)) n
+    (M : Type ℓ) ⦃cM : Coded M⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
+    (φ : AddChar M R) (x h : M) (n : ℕ)
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, add-sub_cancel_right,
+    AddCommMagma-to_add, AddSemigroup-to_add, Commute, Semigroup-to_mul, add_assoc, add_comm,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, Monoid,
+    ap (fwd_diff 𝟙 ^⟨ n ⟩) (sym (Finset.sum-fn (Finset.range n) λ k r. P k * r ^ k))
+    basics, linear_maps, modules, naturals, number_modules, orders, rings
+    Coded, ap, ap₂, enc, fun_ext, fun_ext⁻, in_refl, obtain, or_elim, out_eq, recode, refl, subst,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring,
+    DistribMulAction, SMulZeroClass-to_smul, smul-eq-zero_of_right, smul-sub, smul-zero
+    e : (x : R)
+    e : suc k + j ≡ k + (j + 1)
+    e = omega nat_arith
+    e x = simp (one-pow {M = R}, Nat.choose_self, the (Nat.cast-one {R = R}), mul-one {M = R})
+    Finset, Finsupp-fun_like-coe, LinearOrder-to_partial_order, ite-eq_left, ite-eq_right,
+    Finset.sum-range-zero _ ∙ sym (Finset.sum-range-zero _)
+    Function.iterate-succ_apply' _ k _
+    fwd_diff-const, fwd_diff-smul-const)
+    fwd_diff-iter-const-smul, fwd_diff-iter-finset_sum, fwd_diff-finset_sum, fwd_diff-iter-add,
+    fwd_diff-iter-degree-add-one-eq-zero P = fwd_diff-iter-eq-zero_of_degree-lt (Nat.lt-succ_self _)
+    fwd_diff-iter-degree-eq-factorial P =
+    fwd_diff-iter-eq-zero_of_degree-lt {P} hP = fun_ext λ x.
+    fwd_diff-iter-finset_sum 𝟙 _ _ n
     has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, ℤ#, ℤ↑, ↑ℤ◌
+    let t : fwd_diff 𝟙 (λ (r : R). r ^ j) ≡ ∑∈ (Finset.range j) λ i. Nat.choose j i • (◌^ i) =
+    lt_trichotomy, ne_of_gt, ne_of_lt, if◌then◌else◌
+    map_smul'' = unfold DFunLike.coe in enc (fwd_diff-const-smul {G = G} h {R = ℤ});
+    Monoid-to_npow, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, add-nsmul, add-zero, mul-one,
+    mul-sub, nsmul-eq-mul, sub-mul
+    mul_assoc, mul_comm
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, ZSMul-to_smul,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group, Ring,
+    nsmul-zero, one-mul, one-pow, pow-add, pow-one, pow-succ, pow-zero, zero-add, zero-nsmul
+    or_elim (lt_trichotomy m n)
+    pub fwd_diff-iter-degree-add-one-eq-zero :
+    pub fwd_diff-iter-degree-eq-factorial : (P : R [X])
+    pub fwd_diff-iter-eq-zero_of_degree-lt :
+    Ring-to_add_comm_group, Ring-to_non_assoc_ring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    rw
+    rw (fun_ext⁻ (Function.iterate-succ_apply' (fwd_diff h) n ⟦ φ ⟧) x,
+    rw (fwd_diff-const-smul h r f) (fwd_diff-iter-const-smul h r (fwd_diff h f) n)
+    rw (fwd_diff_aux-fwd_diffₗ_apply M G h f y, sub-add_cancel)
+    rw (Nat.cast-add {R = R} (Nat.choose n j) (Nat.choose n (j + 1)), add-sub_cancel_right {G = R})
+    rw (pow-add (fwd_diff_aux-shiftₗ M G h) k 1, pow-one (fwd_diff_aux-shiftₗ M G h))
+    rw (pow-zero (fwd_diff_aux-shiftₗ M G h), zero-nsmul h, add-zero y) refl
+    sub-add_cancel, sub_self
+    sub-eq-add-neg
+    suc, sym, zero, ℕ, ℕ#, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+    t :
+    t = fun_ext λ x.
+    to_add_hom = record { to_fun = fwd_diff h; map_add'' = recode (fwd_diff-add {G = G} h) };
+    u : (x : R)
+    u x =
+    unfolding leading_coeff
+    where
+    where
+    z (suc k) g =
+    z : (k : ℕ) (g : R) → (fwd_diff (ℕ# 1) ^⟨ suc k ⟩) (λ _. g) ≡ λ _. 𝟘
+    z zero g = fun_ext⁻ (Function.iterate-one (fwd_diff (ℕ# 1))) (λ _. g) ∙ fwd_diff-const (ℕ# 1) g
+    {M : Type ℓ} {G : Type κ} ⦃mM : AddCommMonoid M⦄ ⦃gG : AddCommGroup G⦄ (h : M) (f : M → G)
+    {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
+    {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
+    {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
+    {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
+    {M : Type ℓ} ⦃cM : Coded M⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mM : AddCommMonoid M⦄ ⦃rR : Ring R⦄
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {j n : ℕ} (h : j < n)
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : ℕ} (P : ℕ → R)
+    → (fwd_diff h ^⟨ n ⟩) (r • f) ≡ r • (fwd_diff h ^⟨ n ⟩) f
+    → (fwd_diff h ^⟨ n ⟩) ⟦ φ ⟧ x ≡ (⟦ φ ⟧ h - 𝟙) ^ n * ⟦ φ ⟧ x
+    → (fwd_diff {G = R} (ℕ# 1) ^⟨ k ⟩) (λ x. ℕ↑ (Nat.choose x (k + j))) ≡ λ x. ℕ↑ (Nat.choose x j)
+    → (fwd_diff {G = R} (ℕ# 1) ^⟨ n ⟩) (λ x. ℕ↑ (Nat.choose x m)) 0 ≡ (if n ≡ᵖ m then 𝟙 else 𝟘)
+    → (fwd_diff {G = R} 𝟙 ^⟨ n ⟩) (◌^ j) ≡ 𝟘
+    → (fwd_diff {G = R} 𝟙 ^⟨ n ⟩) (◌^ n) ≡ ℕ↑ (n !)
+    → (fwd_diff 𝟙 ^⟨ n ⟩) (λ r. ∑∈ (Finset.range n) λ k. P k * r ^ k) ≡ 𝟘
+    → fwd_diff {G = R} 1 (λ (x : ℕ). ℕ↑ (Nat.choose x (j + 1))) ≡ λ x. ℕ↑ (Nat.choose x j)
+    → G
+    → M
+    → Module.End ℤ (M → G)
+    → ∑∈ (Finset.range n) (λ k. f (y + k • h))
+    → ⟦ fwd_diff_aux-shiftₗ M G h ^ k ⟧ f y ≡ f (y + k • h)
+    → ⟦ fwd_diff_aux-shiftₗ M G h ⟧ f y ≡ f (y + h)
+    ∙ add_comm _ _
+    ∙ ap (fwd_diff (ℕ# 1)) (
+    ∙ ap₂ ◌+◌
+    ∙ Finset.sum-eq-zero λ k hk.
+    ∙ Finset.sum-range-succ _ n
+    ∙ fwd_diff-choose j
+    ∙ fwd_diff-iter-finset_sum 𝟙 (Finset.range n) (λ k r. P k * r ^ k) n
+    ∙ rw (zero-add {M = R → R} _, fwd_diff-iter-eq-factorial {n = n}, Nat.choose-succ_self_right,
+    ∙ sym (
+    ⦃actRG : DistribMulAction R G⦄ (r : R) (f : M → G) (n : ℕ)
+    ⦃gG : AddCommGroup G⦄ (h : M)
+    ⦃gG : AddCommGroup G⦄ (h : M) (f : M → G) (k : ℕ) (y : M)
+    ⦃gG : AddCommGroup G⦄ (h : M) (f : M → G) (y : M)
+    ⦃gG : AddCommGroup G⦄ (h : M) (f : M → G) (y : M) (n : ℕ)
+    ⦃gG : AddCommGroup G⦄ (h : M) where
+    ⦃gG : AddCommGroup G⦄ (h : M) where
+    ⦃gG : AddCommGroup G⦄ (h : M) where
+    ⦃gG : AddCommGroup G⦄ (h : M) where
+    ⦃gG : AddCommGroup G⦄ (h : M) {R : Type μ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄
+  --
+  -- ## Forward-difference and shift operators as linear endomorphisms
+  -- **Gregory-Newton formula** expressing `f (y + n • h)` in terms of the iterated forward
+  -- 0 ≤ k ≤ n.
+  -- annoying to use, as the source and target types of the maps have to be specified each time, so
+  -- bundled as `ℤ`-linear endomorphisms. These are useful for certain proofs; but they are slightly
+  -- differences of `f` at `y`.
+  -- Express the `n`-th forward difference of `f` at `y` in terms of the values `f (y + k)`, for
+  -- Linear-endomorphism version of the forward difference operator.
+  -- This section contains versions of the forward-difference operator and the shift operator
+  -- we also provide the un-bundled version.
+  fwd_diff-add f g = simp (add-sub-add_comm {α = M → G})
+  fwd_diff-comp-add f m y = fwd_diff-iter-comp-add f m 1 y
+  fwd_diff-const g = simp sub_self
+  fwd_diff-const-smul r f = fun_ext λ x.
+  fwd_diff-finset_sum s f = map-sum (fwd_diff_aux-fwd_diffₗ M G h) f s
+  fwd_diff-iter-add f g n =
+  fwd_diff-iter-comp-add f m n y =
+  fwd_diff-iter-eq-sum-shift f n y =
+  fwd_diff-iter-finset_sum s f n =
+  fwd_diff-smul {R} f g = fun_ext λ y. aux (f (y + h)) (f y) (g (y + h)) (g y)
+  fwd_diff-smul-const f g = fun_ext λ y. sym (sub-smul (f (y + h)) (f y) g)
+  fwd_diff_aux-coe-fwd_diffₗ = refl
+  fwd_diff_aux-coe-fwd_diffₗ-pow n = fun_ext λ x.
+  fwd_diff_aux-fwd_diffₗ = record {
+  fwd_diff_aux-fwd_diffₗ_apply f a = refl
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use exists_eq-add_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero, sum-range-zero
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum-fn, sum_apply
+  pub from mathlib.Algebra.Group.Commute.Defs.Commute use one_right
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul, map-smul_of_tower
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use coe-sum, sum_apply
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval
+  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use eval-eq-sum-range
+  pub from mathlib.Algebra.Ring.Commute.Commute use neg_right
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul, cast-pow
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use
+  pub from mathlib.Data.Nat.Choose.Sum.Commute use add-pow
+  pub fwd_diff-add : (f g : M → G) → fwd_diff h (f + g) ≡ fwd_diff h f + fwd_diff h g
+  pub fwd_diff-comp-add :
+  pub fwd_diff-const : (g : G) → fwd_diff h (λ _. g) ≡ λ _. 𝟘
+  pub fwd_diff-const-smul {μ} :
+  pub fwd_diff-finset_sum {μ} : {α : Type μ} ⦃cα : Coded α⦄ (s : Finset α) (f : α → M → G)
+  pub fwd_diff-iter-add : (f g : M → G) (n : ℕ)
+  pub fwd_diff-iter-comp-add : (f : M → G) (m : M) (n : ℕ) (y : M)
+  pub fwd_diff-iter-eq-sum-shift : (f : M → G) (n : ℕ) (y : M)
+  pub fwd_diff-iter-finset_sum {μ} :
+  pub fwd_diff-smul {μ} :
+  pub fwd_diff-smul-const {μ} :
+  pub fwd_diff_aux-coe-fwd_diffₗ : ⟦ fwd_diff_aux-fwd_diffₗ M G h ⟧ ≡ fwd_diff h
+  pub fwd_diff_aux-coe-fwd_diffₗ-pow :
+  pub fwd_diff_aux-fwd_diffₗ_apply :
+  pub shift-eq-sum-fwd_diff-iter : (f : M → G) (n : ℕ) (y : M)
+  shift-eq-sum-fwd_diff-iter f n y =
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff
+  unfoldable pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
+  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+  unfoldable pub fwd_diff_aux-fwd_diffₗ : Module.End ℤ (M → G)
+  unfolding DFunLike.coe fwd_diff fwd_diff_aux-fwd_diffₗ
+  unfolding DFunLike.coe fwd_diff fwd_diff_aux-fwd_diffₗ
+  unfolding DFunLike.coe fwd_diff_aux-fwd_diffₗ
+  unfolding DFunLike.coe fwd_diff_aux-fwd_diffₗ fwd_diff_aux-shiftₗ
+  unfolding fwd_diff
+  unfolding fwd_diff
+  unfolding fwd_diff
+  unfolding fwd_diff
+  unfolding fwd_diff
+  unfolding Nat.iterate fwd_diff
+  where
+  where
+  where
+  }
+--
+--
+--
+--
+--
+--
+--
+--   `∑∈ (Finset.range n) (λ k. f (y + k • h))` in terms of iterated forward differences.
+--   a linear combination of `f (y + k • h)` for 0 ≤ k ≤ n.
+--   explicit sums over `range n`).
+--   linear combination of forward differences of `f` at `y`, for `n : ℕ`;
+--   The `n`-th forward difference of a polynomial of degree `< n` is zero (formulated using
+--   The `n`-th forward difference of the function `λ x. x ^ j` is zero if `j < n`;
+--   The `n`-th forward difference of the function `λ x. x ^ n` is the constant function `n !`;
+-- # Forward difference operators and Newton series
+-- ## Forward differences of polynomials
+-- * `fwd_diff-iter-eq-factorial` :
+-- * `fwd_diff-iter-eq-sum-shift`: formula expressing the `n`-th forward difference of `f` at `y` as
+-- * `fwd_diff-iter-pow-eq-zero_of_lt` :
+-- * `fwd_diff-iter-sum-mul-pow-eq-zero` :
+-- * `shift-eq-sum-fwd_diff-iter`: the **Gregory-Newton formula**, expressing `f (y + n • h)` as a
+-- * `sum-range-shift-eq-sum-fwd_diff-iter` : A summation formula expressing
+-- `λ n. Nat.choose n k`.
+-- a given `h` (for any additive semigroup, taking values in an abelian group).
+-- A summation formula expressing `∑∈ (Finset.range n) (λ k. f (y + k • h))` in terms of iterated
+-- Authors: Giulio Caflisch, David Loeffler, Yu Shao, Weijie Jiang, BeiBei Xiong
+-- Copyright (c) 2024 David Loeffler. All rights reserved.
+-- Forward difference operator, `fwd_diff h f n ≡ f (n + h) - f n`.
+-- forward differences.
+-- Linear-endomorphism version of the shift-by-1 operator.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- sums over `range n`).
+-- The `n`-th forward difference of `λ x. x ^ n` is the constant function `n !`.
+-- The `n`-th forward difference of a polynomial of degree `< n` is zero (formulated using explicit
+-- The `n`-th forward difference of the function `λ x. x ^ j` is zero if `j < n`.
+-- We also prove some auxiliary results about iterated forward differences of the function
+-- We define the forward difference operator, sending `f` to the function `λ x. f (x + h) - f x` for
+-- We prove formulae about the forward difference operator applied to polynomials:
+-- We prove two key formulae about this operator:
+-- ── rulesets
+from mathlib.Algebra.Arithmetic.Int use
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, -#◌
 from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈
-use mathlib.Algebra.Group as Up
 from mathlib.Algebra.Group.Action.Defs use one-smul, smul-eq-mul
 from mathlib.Algebra.Group.Action.Pi use Function-has_smul, Pi-smul'
 from mathlib.Algebra.Group.AddChar use AddChar, AddChar-fun_like-coe
-use mathlib.Algebra.Group.AddChar.AddChar
 from mathlib.Algebra.Group.Basic use add-sub-add_comm, add_right_comm
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, add-sub_cancel_right,
-    sub-add_cancel, sub_self
 from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, ZSMul-to_smul,
-    sub-eq-add-neg
 from mathlib.Algebra.Group.Hom.Defs use map-add
 from mathlib.Algebra.Group.Int.Defs use Int-add_monoid, Int-monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, Monoid,
-    Monoid-to_npow, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, add-nsmul, add-zero, mul-one,
-    nsmul-zero, one-mul, one-pow, pow-add, pow-one, pow-succ, pow-zero, zero-add, zero-nsmul
-use mathlib.Algebra.Group.Monoid.NPow
 from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group, Pi-add_comm_monoid, Pi-comm_magma
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddSemigroup-to_add, Commute, Semigroup-to_mul, add_assoc, add_comm,
-    mul_assoc, mul_comm
 from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction, SMulZeroClass-to_smul, smul-eq-zero_of_right, smul-sub, smul-zero
 from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-smul_zero_class
 from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup, mul-zero
 from mathlib.Algebra.GroupWithZero.Pi use Pi-mul_zero_class
 from mathlib.Algebra.Module.Defs use Module, add-smul, sub-smul
 from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-has_neg
 from mathlib.Algebra.Module.LinearMap.End use Module-End-has_mul, Module-End-monoid
-use mathlib.Algebra.Module.LinearMap.End.Module
-use mathlib.Algebra.Notation.Pi.Defs.Pi
 from mathlib.Algebra.Polynomial.Basic use ◌[X]
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group, Ring,
-    Ring-to_add_comm_group, Ring-to_non_assoc_ring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    mul-sub, nsmul-eq-mul, sub-mul
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
 from mathlib.Algebra.Ring.Int.Defs use Int-semiring
 from mathlib.Algebra.Ring.Pi use Pi-add_monoid_with_one, Pi-non_assoc_semiring
 from mathlib.Base.Encode use the
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Data.Nat.Choose.Sum use add-pow
 from mathlib.Data.Nat.Factorial.Basic use ◌!
 from mathlib.Instances.Parts.Data use
-    basics, linear_maps, modules, naturals, number_modules, orders, rings
 from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, enc, fun_ext, fun_ext⁻, in_refl, obtain, or_elim, out_eq, recode, refl, subst,
-    suc, sym, zero, ℕ, ℕ#, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finset, Finsupp-fun_like-coe, LinearOrder-to_partial_order, ite-eq_left, ite-eq_right,
-    lt_trichotomy, ne_of_gt, ne_of_lt, if◌then◌else◌
 from mathlib.Solve.Omega use nat_arith
 from mathlib.SolverAdapter.Abel use by_abel
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Vectors use vectors
-mod Commute where
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use one_right
-  pub from mathlib.Algebra.Ring.Commute.Commute use neg_right
-  pub from mathlib.Data.Nat.Choose.Sum.Commute use add-pow
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-eq-zero, sum-range-succ, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero, sum-range-zero
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum-fn, sum_apply
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-mod Int where
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul, cast-pow
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul, map-smul_of_tower
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use coe-sum, sum_apply
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use exists_eq-add_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use
-      choose-succ_self, choose-succ_self_right, choose-zero_right, choose_self
-  unfoldable pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval
-  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use eval-eq-sum-range
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff
-
--- Forward difference operator, `fwd_diff h f n ≡ f (n + h) - f n`.
-unfoldable pub fwd_diff {ℓ κ} :
-    {M : Type ℓ} {G : Type κ} ⦃mM : AddCommMonoid M⦄ ⦃gG : AddCommGroup G⦄ (h : M) (f : M → G)
-    → M
-    → G
 fwd_diff h f a = f (a + h) - f a
-
-mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃gG : AddCommGroup G⦄ (h : M) where
-  pub fwd_diff-add : (f g : M → G) → fwd_diff h (f + g) ≡ fwd_diff h f + fwd_diff h g
-  unfolding fwd_diff
-  fwd_diff-add f g = simp (add-sub-add_comm {α = M → G})
-
-  pub fwd_diff-const : (g : G) → fwd_diff h (λ _. g) ≡ λ _. 𝟘
-  unfolding fwd_diff
-  fwd_diff-const g = simp sub_self
-
-  pub fwd_diff-smul {μ} :
-      {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃modRG : Module R G⦄ (f : M → R) (g : M → G)
-      → fwd_diff h (f • g) ≡ fwd_diff h f • g + f • fwd_diff h g + fwd_diff h f • fwd_diff h g
-  unfolding fwd_diff
-  fwd_diff-smul {R} f g = fun_ext λ y. aux (f (y + h)) (f y) (g (y + h)) (g y)
-    where
-      aux : (r s : R) (a b : G) → r • a - s • b ≡ (r - s) • b + s • (a - b) + (r - s) • (a - b)
-      aux r s a b =
-          rw (sub-smul r s b, smul-sub s a b, smul-sub (r - s) a b, sub-smul r s a, sub-smul r s b)
-            (by_abel (reify vectors) tt)
-
-  pub fwd_diff-const-smul {μ} :
-      {R : Type μ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃actRG : DistribMulAction R G⦄ (r : R) (f : M → G)
-      → fwd_diff h (r • f) ≡ r • fwd_diff h f
-  unfolding fwd_diff
-  fwd_diff-const-smul r f = fun_ext λ x.
-      ap₂ (λ a b. a - b) (Pi.smul_apply r f (x + h)) (Pi.smul_apply r f x)
-      ∙ sym (smul-sub r (f (x + h)) (f x))
-      ∙ sym (Pi.smul_apply r (fwd_diff h f) x)
-
-  pub fwd_diff-smul-const {μ} :
-      {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃modRG : Module R G⦄ (f : M → R) (g : G)
-      → fwd_diff h (λ y. f y • g) ≡ fwd_diff h f • λ _. g
-  unfolding fwd_diff
-  fwd_diff-smul-const f g = fun_ext λ y. sym (sub-smul (f (y + h)) (f y) g)
-
-mod _ {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃gG : AddCommGroup G⦄ (h : M) where
-  -- ## Forward-difference and shift operators as linear endomorphisms
-  --
-  -- This section contains versions of the forward-difference operator and the shift operator
-  -- bundled as `ℤ`-linear endomorphisms. These are useful for certain proofs; but they are slightly
-  -- annoying to use, as the source and target types of the maps have to be specified each time, so
-  -- we also provide the un-bundled version.
-
-  -- Linear-endomorphism version of the forward difference operator.
-  unfoldable pub fwd_diff_aux-fwd_diffₗ : Module.End ℤ (M → G)
-  fwd_diff_aux-fwd_diffₗ = record {
-    to_add_hom = record { to_fun = fwd_diff h; map_add'' = recode (fwd_diff-add {G = G} h) };
-    map_smul'' = unfold DFunLike.coe in enc (fwd_diff-const-smul {G = G} h {R = ℤ});
-  }
-
-  pub fwd_diff_aux-fwd_diffₗ_apply :
-      (f : M → G) (a : M) → ⟦ fwd_diff_aux-fwd_diffₗ ⟧ f a ≡ fwd_diff h f a
-  unfolding DFunLike.coe fwd_diff fwd_diff_aux-fwd_diffₗ
-  fwd_diff_aux-fwd_diffₗ_apply f a = refl
-
-mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃gG : AddCommGroup G⦄ (h : M) where
-  pub fwd_diff_aux-coe-fwd_diffₗ : ⟦ fwd_diff_aux-fwd_diffₗ M G h ⟧ ≡ fwd_diff h
-  unfolding DFunLike.coe fwd_diff fwd_diff_aux-fwd_diffₗ
-  fwd_diff_aux-coe-fwd_diffₗ = refl
-
-  pub fwd_diff_aux-coe-fwd_diffₗ-pow :
-      (n : ℕ) → ⟦ fwd_diff_aux-fwd_diffₗ M G h ^ n ⟧ ≡ fwd_diff h ^⟨ n ⟩
-  fwd_diff_aux-coe-fwd_diffₗ-pow n = fun_ext λ x.
-      Module.End.pow_apply (fwd_diff_aux-fwd_diffₗ M G h) n x
-      ∙ ap (λ F. (F ^⟨ n ⟩) x) fwd_diff_aux-coe-fwd_diffₗ
-
--- Linear-endomorphism version of the shift-by-1 operator.
-unfoldable pub fwd_diff_aux-shiftₗ {ℓ κ} :
-    (M : Type ℓ) ⦃cM : Coded M⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃gG : AddCommGroup G⦄ (h : M)
-    → Module.End ℤ (M → G)
-fwd_diff_aux-shiftₗ M G h = fwd_diff_aux-fwd_diffₗ M G h + 𝟙
-
-pub fwd_diff_aux-shiftₗ_apply {ℓ κ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃gG : AddCommGroup G⦄ (h : M) (f : M → G) (y : M)
-    → ⟦ fwd_diff_aux-shiftₗ M G h ⟧ f y ≡ f (y + h)
-unfolding DFunLike.coe fwd_diff fwd_diff_aux-shiftₗ
-fwd_diff_aux-shiftₗ_apply {M} {G} h f y =
-    rw (fwd_diff_aux-fwd_diffₗ_apply M G h f y, sub-add_cancel)
-
-pub fwd_diff_aux-shiftₗ-pow_apply {ℓ κ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃gG : AddCommGroup G⦄ (h : M) (f : M → G) (k : ℕ) (y : M)
-    → ⟦ fwd_diff_aux-shiftₗ M G h ^ k ⟧ f y ≡ f (y + k • h)
-unfolding DFunLike.coe
-fwd_diff_aux-shiftₗ-pow_apply {M} {G} h f zero y =
-    rw (pow-zero (fwd_diff_aux-shiftₗ M G h), zero-nsmul h, add-zero y) refl
-fwd_diff_aux-shiftₗ-pow_apply {M} {G} h f (suc k) y =
-    rw (pow-add (fwd_diff_aux-shiftₗ M G h) k 1, pow-one (fwd_diff_aux-shiftₗ M G h))
-      (fwd_diff_aux-shiftₗ-pow_apply h (⟦ fwd_diff_aux-shiftₗ M G h ⟧ f) k y
-        ∙ fwd_diff_aux-shiftₗ_apply h f (y + k • h)
-        ∙ ap f (rw (add-nsmul h k 1, one-smul ℕ h, add_assoc) refl))
-
-pub fwd_diff-iter-const-smul {ℓ κ μ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃gG : AddCommGroup G⦄ (h : M) {R : Type μ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄
-    ⦃actRG : DistribMulAction R G⦄ (r : R) (f : M → G) (n : ℕ)
-    → (fwd_diff h ^⟨ n ⟩) (r • f) ≡ r • (fwd_diff h ^⟨ n ⟩) f
-unfolding Nat.iterate
-fwd_diff-iter-const-smul h r f zero = refl
-fwd_diff-iter-const-smul h r f (suc n) =
-    rw (fwd_diff-const-smul h r f) (fwd_diff-iter-const-smul h r (fwd_diff h f) n)
-
-mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃gG : AddCommGroup G⦄ (h : M) where
-  pub fwd_diff-finset_sum {μ} : {α : Type μ} ⦃cα : Coded α⦄ (s : Finset α) (f : α → M → G)
-      → fwd_diff h (∑∈ s f) ≡ ∑∈ s λ k. fwd_diff h (f k)
-  unfolding DFunLike.coe fwd_diff_aux-fwd_diffₗ
-  fwd_diff-finset_sum s f = map-sum (fwd_diff_aux-fwd_diffₗ M G h) f s
-
-  pub fwd_diff-iter-add : (f g : M → G) (n : ℕ)
-      → (fwd_diff h ^⟨ n ⟩) (f + g) ≡ (fwd_diff h ^⟨ n ⟩) f + (fwd_diff h ^⟨ n ⟩) g
-  fwd_diff-iter-add f g n =
-      subst (λ F. F (f + g) ≡ F f + F g) (fwd_diff_aux-coe-fwd_diffₗ-pow h n) (map-add _ f g)
-
-  pub fwd_diff-iter-finset_sum {μ} :
-      {α : Type μ} ⦃cα : Coded α⦄ (s : Finset α) (f : α → M → G) (n : ℕ)
-      → (fwd_diff h ^⟨ n ⟩) (∑∈ s f) ≡ ∑∈ s λ k. (fwd_diff h ^⟨ n ⟩) (f k)
-  fwd_diff-iter-finset_sum s f n =
-      simp fwd_diff_aux-coe-fwd_diffₗ-pow at
-        (map-sum {N = M → G} (fwd_diff_aux-fwd_diffₗ M G h ^ n) f s)
-
-  -- Express the `n`-th forward difference of `f` at `y` in terms of the values `f (y + k)`, for
-  -- 0 ≤ k ≤ n.
-  pub fwd_diff-iter-eq-sum-shift : (f : M → G) (n : ℕ) (y : M)
-      → (fwd_diff h ^⟨ n ⟩) f y
-        ≡ ∑∈ (Finset.range (n + 1)) λ k. ((-# 1) ^ (n - k) * ↑ℤ (Nat.choose n k)) • f (y + k • h)
-  fwd_diff-iter-eq-sum-shift f n y =
-      ap (λ F. (F ^⟨ n ⟩) f y) (sym (fwd_diff_aux-coe-fwd_diffₗ h))
-      ∙ sym (fun_ext⁻ (Module.End.pow_apply (fwd_diff_aux-fwd_diffₗ M G h) n f) y)
-      ∙ ap (λ T. ⟦ T ^ n ⟧ f y) L_eq
-      ∙ ap (λ T. ⟦ T ⟧ f y) (Commute.add-pow comm n)
-      ∙ fun_ext⁻
-          (LinearMap.sum_apply {σ₁₂ = RingHom.id ℤ} (Finset.range (n + 1))
-            (λ m. fwd_diff_aux-shiftₗ M G h ^ m * (- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m)) f)
-          y
-      ∙ Finset.sum_apply y (Finset.range (n + 1))
-          (λ m. ⟦ fwd_diff_aux-shiftₗ M G h ^ m * (- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m) ⟧ f)
-      ∙ ap (∑∈ (Finset.range (n + 1))) (fun_ext term)
-    where
-      L_eq : fwd_diff_aux-fwd_diffₗ M G h ≡ fwd_diff_aux-shiftₗ M G h + - 𝟙
-      L_eq =
-          unfold fwd_diff_aux-shiftₗ in
-          sym (add-sub_cancel_right (fwd_diff_aux-fwd_diffₗ M G h) 𝟙)
-          ∙ sub-eq-add-neg (fwd_diff_aux-fwd_diffₗ M G h + 𝟙) 𝟙
-
-      comm : Commute (fwd_diff_aux-shiftₗ M G h) (- 𝟙)
-      comm = Commute.neg_right (Commute.one_right (fwd_diff_aux-shiftₗ M G h))
-
-      E : (m : ℕ)
-          → ℤ↑ {R = Module.End ℤ (M → G)} ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m))
-            ≡ (- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m)
-      E m = rw (Int.cast-mul {α = Module.End ℤ (M → G)} ((- ℤ# 1) ^ (n - m)) (ℕ↑ (Nat.choose n m)),
-          Int.cast-pow {R = Module.End ℤ (M → G)} (- ℤ# 1) (n - m),
-          Int.cast-neg {R = Module.End ℤ (M → G)} (ℤ# 1),
-          Int.cast-nat_cast {R = Module.End ℤ (M → G)} 1,
-          Int.cast-nat_cast {R = Module.End ℤ (M → G)} (Nat.choose n m),
-          Nat.cast-one {R = Module.End ℤ (M → G)})
-
-      term : (m : ℕ)
-          → ⟦ fwd_diff_aux-shiftₗ M G h ^ m * (- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m) ⟧ f y
-            ≡ ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m)) • f (y + m • h)
-      term m =
-          ap (λ T. ⟦ T ⟧ f y)
-            (mul_assoc (fwd_diff_aux-shiftₗ M G h ^ m) ((- 𝟙) ^ (n - m)) (ℕ↑ (Nat.choose n m)))
-          ∙ fun_ext⁻
-              (Module.End.mul_apply (fwd_diff_aux-shiftₗ M G h ^ m)
-                ((- 𝟙) ^ (n - m) * ℕ↑ (Nat.choose n m)) f)
-              y
-          ∙ ap (λ T. ⟦ fwd_diff_aux-shiftₗ M G h ^ m ⟧ (⟦ T ⟧ f) y) (sym (E m))
-          ∙ ap (λ g. ⟦ fwd_diff_aux-shiftₗ M G h ^ m ⟧ g y)
-              (Module.End.int_cast_apply {R = ℤ} {N₁ = M → G}
-                ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m)) f)
-          ∙ fun_ext⁻
-              (LinearMap.map-smul (fwd_diff_aux-shiftₗ M G h ^ m)
-                ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m)) f)
-              y
-          ∙ Pi.smul_apply ((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m))
-              (⟦ fwd_diff_aux-shiftₗ M G h ^ m ⟧ f) y
-          ∙ ap (((- ℤ# 1) ^ (n - m) * ℕ↑ (Nat.choose n m)) •◌)
-              (fwd_diff_aux-shiftₗ-pow_apply h f m y)
-
-  pub fwd_diff-iter-comp-add : (f : M → G) (m : M) (n : ℕ) (y : M)
-      → (fwd_diff h ^⟨ n ⟩) (λ r. f (r + m)) y ≡ (fwd_diff h ^⟨ n ⟩) f (y + m)
-  fwd_diff-iter-comp-add f m n y =
-      rw (Up.ForwardDiff.fwd_diff-iter-eq-sum-shift, Up.ForwardDiff.fwd_diff-iter-eq-sum-shift)
-        (Finset.sum_congr refl λ k _. rw (add_right_comm y _ m) refl)
-
-  pub fwd_diff-comp-add :
-      (f : M → G) (m y : M) → fwd_diff h (λ r. f (r + m)) y ≡ fwd_diff h f (y + m)
-  unfolding Nat.iterate fwd_diff
-  fwd_diff-comp-add f m y = fwd_diff-iter-comp-add f m 1 y
-
-  -- **Gregory-Newton formula** expressing `f (y + n • h)` in terms of the iterated forward
-  -- differences of `f` at `y`.
-  pub shift-eq-sum-fwd_diff-iter : (f : M → G) (n : ℕ) (y : M)
-      → f (y + n • h) ≡ ∑∈ (Finset.range (n + 1)) λ k. Nat.choose n k • (fwd_diff h ^⟨ k ⟩) f y
-  unfolding DFunLike.coe fwd_diff_aux-fwd_diffₗ fwd_diff_aux-shiftₗ
-  shift-eq-sum-fwd_diff-iter f n y =
-      sym (fwd_diff_aux-shiftₗ-pow_apply h f n y)
-      ∙ ap (λ g. ⟦ g ⟧ f y) (Commute.add-pow (Commute.one_right (fwd_diff_aux-fwd_diffₗ M G h)) n)
-      ∙ fun_ext⁻ (fun_ext⁻ (LinearMap.coe-sum _ _) f) y
-      ∙ fun_ext⁻ (Finset.sum_apply f _ _) y
-      ∙ Finset.sum_apply y _ _
-      ∙ Finset.sum_congr refl λ k _.
-        simp (one-pow (n - k), mul-one (fwd_diff_aux-fwd_diffₗ M G h ^ k))
-          (fun_ext⁻
-            (ap ⟦ fwd_diff_aux-fwd_diffₗ M G h ^ k ⟧ refl
-              ∙ LinearMap.map-smul_of_tower (fwd_diff_aux-fwd_diffₗ M G h ^ k) (Nat.choose n k) f
-              ∙ ap (Nat.choose n k •◌) (Module.End.pow_apply _ k f))
-            y)
-
-pub fwd_diff-choose {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (j : ℕ)
-    → fwd_diff {G = R} 1 (λ (x : ℕ). ℕ↑ (Nat.choose x (j + 1))) ≡ λ x. ℕ↑ (Nat.choose x j)
-unfolding Nat.choose fwd_diff
-fwd_diff-choose {R} j = fun_ext λ n.
-    rw (Nat.cast-add {R = R} (Nat.choose n j) (Nat.choose n (j + 1)), add-sub_cancel_right {G = R})
-
-pub fwd_diff-iter-choose {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (j k : ℕ)
-    → (fwd_diff {G = R} (ℕ# 1) ^⟨ k ⟩) (λ x. ℕ↑ (Nat.choose x (k + j))) ≡ λ x. ℕ↑ (Nat.choose x j)
-unfolding Nat.iterate
-fwd_diff-iter-choose j zero = rw (zero-add j) refl
-fwd_diff-iter-choose j (suc k) =
-    Function.iterate-succ_apply' _ k _
-    ∙ ap (fwd_diff (ℕ# 1)) (
-        ap (λ m. (fwd_diff (ℕ# 1) ^⟨ k ⟩) λ x. ℕ↑ (Nat.choose x m)) e
-        ∙ fwd_diff-iter-choose (j + 1) k)
-    ∙ fwd_diff-choose j
-  where
-    e : suc k + j ≡ k + (j + 1)
-    e = omega nat_arith
-
-pub fwd_diff-iter-choose-zero {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (m n : ℕ)
-    → (fwd_diff {G = R} (ℕ# 1) ^⟨ n ⟩) (λ x. ℕ↑ (Nat.choose x m)) 0 ≡ (if n ≡ᵖ m then 𝟙 else 𝟘)
-unfolding Nat.choose
-fwd_diff-iter-choose-zero {R} m n =
-    or_elim (lt_trichotomy m n)
-      (λ hmn. obtain (Nat.exists_eq-add_of_lt hmn) λ k e.
-        let h : m + k + 1 ≡ k + 1 + m = omega nat_arith in
-        let c : (fwd_diff (ℕ# 1) ^⟨ m ⟩) (λ x. ℕ↑ {R = R} (Nat.choose x m))
-            ≡ (λ x. ℕ↑ (Nat.choose x 0)) =
-          fwd_diff-iter-choose 0 m in
-        let c2 : (λ x. ℕ↑ (Nat.choose x 0)) ≡ (λ _. ℕ↑ 1) =
-          fun_ext λ x. ap (ℕ↑ {R = R}) (Nat.choose-zero_right x) in
-        rw (ite-eq_right λ q. ne_of_gt hmn (out_eq q), e, h, Function.iterate-add_apply, c, c2)
-          (fun_ext⁻ (z k (ℕ↑ 1)) 0))
-      λ r.
-        or_elim r
-          (λ hmn.
-            rw (← hmn, ite-eq_left in_refl) (fun_ext⁻ (fwd_diff-iter-choose 0 m) 0 ∙ Nat.cast-one))
-          λ hnm. obtain (Nat.exists_eq-add_of_lt hnm) λ k e.
-            rw (ite-eq_right λ q. ne_of_lt hnm (out_eq q), e)
-              (fun_ext⁻ (fwd_diff-iter-choose (k + 1) n) 0 ∙ Nat.cast-zero)
-  where
-    z : (k : ℕ) (g : R) → (fwd_diff (ℕ# 1) ^⟨ suc k ⟩) (λ _. g) ≡ λ _. 𝟘
-    z zero g = fun_ext⁻ (Function.iterate-one (fwd_diff (ℕ# 1))) (λ _. g) ∙ fwd_diff-const (ℕ# 1) g
-    z (suc k) g =
-        Function.iterate-succ_apply (fwd_diff (ℕ# 1)) (suc k) (λ _. g)
-        ∙ ap (fwd_diff (ℕ# 1) ^⟨ suc k ⟩) (fwd_diff-const (ℕ# 1) g)
-        ∙ z k 𝟘
-
-pub fwd_diff-AddChar-eq {ℓ κ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mM : AddCommMonoid M⦄ ⦃rR : Ring R⦄
-    (φ : AddChar M R) (x h : M) (n : ℕ)
-    → (fwd_diff h ^⟨ n ⟩) ⟦ φ ⟧ x ≡ (⟦ φ ⟧ h - 𝟙) ^ n * ⟦ φ ⟧ x
-unfolding Nat.iterate fwd_diff
-fwd_diff-AddChar-eq {M} {R} φ x h zero = rw (pow-zero {M = R}, one-mul {M = R})
 fwd_diff-AddChar-eq {M} {R} φ x h (suc n) =
-    rw (fun_ext⁻ (Function.iterate-succ_apply' (fwd_diff h) n ⟦ φ ⟧) x,
-      fwd_diff-AddChar-eq φ (x + h) h n, fwd_diff-AddChar-eq φ x h n, ← mul-sub {α = R},
-      add_comm {G = M} x h, AddChar.map-add-eq-mul φ h x, pow-succ {M = R}, mul_assoc {G = R},
-      sub-mul {α = R}, one-mul {M = R})
-
--- ## Forward differences of polynomials
---
--- We prove formulae about the forward difference operator applied to polynomials:
---
--- * `fwd_diff-iter-pow-eq-zero_of_lt` :
---   The `n`-th forward difference of the function `λ x. x ^ j` is zero if `j < n`;
--- * `fwd_diff-iter-eq-factorial` :
---   The `n`-th forward difference of the function `λ x. x ^ n` is the constant function `n !`;
--- * `fwd_diff-iter-sum-mul-pow-eq-zero` :
---   The `n`-th forward difference of a polynomial of degree `< n` is zero (formulated using
---   explicit sums over `range n`).
--- * `sum-range-shift-eq-sum-fwd_diff-iter` : A summation formula expressing
---   `∑∈ (Finset.range n) (λ k. f (y + k • h))` in terms of iterated forward differences.
-
--- The `n`-th forward difference of the function `λ x. x ^ j` is zero if `j < n`.
-pub fwd_diff-iter-pow-eq-zero_of_lt {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {j n : ℕ} (h : j < n)
-    → (fwd_diff {G = R} 𝟙 ^⟨ n ⟩) (◌^ j) ≡ 𝟘
-unfolding fwd_diff
+fwd_diff-AddChar-eq {M} {R} φ x h zero = rw (pow-zero {M = R}, one-mul {M = R})
+fwd_diff-choose {R} j = fun_ext λ n.
+fwd_diff-iter-choose j (suc k) =
+fwd_diff-iter-choose j zero = rw (zero-add j) refl
+fwd_diff-iter-choose-zero {R} m n =
+fwd_diff-iter-const-smul h r f (suc n) =
+fwd_diff-iter-const-smul h r f zero = refl
+fwd_diff-iter-eq-factorial {R} ⦃rR⦄ {n = suc n} = rw t (
+fwd_diff-iter-eq-factorial {R} ⦃rR⦄ {n = zero} = simp (pow-zero, the (Nat.cast-one {R = R → R}))
 fwd_diff-iter-pow-eq-zero_of_lt {n = zero} h = absurd (omega only (nat_arith, h))
 fwd_diff-iter-pow-eq-zero_of_lt {R} {j} {n = suc n} h =
-    let t : fwd_diff 𝟙 (λ (r : R). r ^ j) ≡ ∑∈ (Finset.range j) λ i. Nat.choose j i • (◌^ i) =
-      fun_ext λ _. simp (add-pow {R = R} _, one-pow {M = R}, mul-one {M = R} _,
-        Finset.sum-range-succ, Nat.choose_self, the (Nat.cast-one {R = R}),
-        add-sub_cancel_right {G = R} _, nsmul-eq-mul {α = R → R} _, mul_comm {G = R → R} _,
-        Finset.sum_apply {ι = ℕ} {α = R} {M = λ _. R} _) in
-    rw
-      (Function.iterate-succ_apply {α = R → R} (fwd_diff 𝟙) n (◌^ j), t, fwd_diff-iter-finset_sum _)
-      (Finset.sum-eq-zero λ i m. rw (fwd_diff-iter-const-smul {M = R} {G = R} _ {R = ℕ} _,
-        fwd_diff-iter-pow-eq-zero_of_lt (omega only (nat_arith, h, Finset.mem-range.0 m)),
-        nsmul-zero {M = R → R} _))
-
--- The `n`-th forward difference of `λ x. x ^ n` is the constant function `n !`.
-pub fwd_diff-iter-eq-factorial {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : ℕ}
-    → (fwd_diff {G = R} 𝟙 ^⟨ n ⟩) (◌^ n) ≡ ℕ↑ (n !)
-unfolding Nat.factorial Nat.iterate fwd_diff
-fwd_diff-iter-eq-factorial {R} ⦃rR⦄ {n = zero} = simp (pow-zero, the (Nat.cast-one {R = R → R}))
-fwd_diff-iter-eq-factorial {R} ⦃rR⦄ {n = suc n} = rw t (
-    fwd_diff-iter-finset_sum 𝟙 _ _ n
-    ∙ Finset.sum-range-succ _ n
-    ∙ ap₂ ◌+◌
-        (Finset.sum-eq-zero λ k hk. rw (fwd_diff-iter-const-smul 𝟙 {R = ℕ} _ _ n,
-          fwd_diff-iter-pow-eq-zero_of_lt (Finset.mem-range.0 hk), nsmul-eq-mul {α = R → R} _,
-          mul-zero {M₀ = R → R} _))
-        (fwd_diff-iter-const-smul 𝟙 {R = ℕ} _ _ n)
-    ∙ rw (zero-add {M = R → R} _, fwd_diff-iter-eq-factorial {n = n}, Nat.choose-succ_self_right,
-          nsmul-eq-mul {α = R → R} _, ← Nat.cast-mul {α = R → R} (n + 1) (n !))
-        refl)
-  where
-    e : (x : R)
-        → x ^ (n + 1) * 𝟙 ^ ((n + 1) - (n + 1)) * ℕ↑ (Nat.choose (n + 1) (n + 1)) ≡ x ^ (n + 1)
-    e x = simp (one-pow {M = R}, Nat.choose_self, the (Nat.cast-one {R = R}), mul-one {M = R})
-
-    u : (x : R)
-        → (x + 𝟙) ^ (n + 1) - x ^ (n + 1)
-          ≡ ∑∈ (Finset.range (n + 1)) λ i. ◌•◌ {α = R} (Nat.choose (n + 1) i) (x ^ i)
-    u x =
-        ap (◌- x ^ (n + 1)) (
-          add-pow x 𝟙 (n + 1)
-          ∙ Finset.sum-range-succ _ (n + 1)
-          ∙ ap₂ ◌+◌
-              (Finset.sum_congr refl λ i _.
-                rw (one-pow, mul-one {M = R} _, mul_comm {G = R} _, nsmul-eq-mul {α = R} _) refl)
-              (e x))
-        ∙ add-sub_cancel_right {G = R} _ _
-
-    t :
-        fwd_diff 𝟙 (λ (r : R). r ^ (n + 1))
-        ≡ ∑∈ (Finset.range (n + 1)) λ i. ◌•◌ {α = R → R} (Nat.choose (n + 1) i) λ (r : R). r ^ i
-    t = fun_ext λ x.
-        u x
-        ∙ sym (
-            Finset.sum_apply {M = λ _. R} x _ _
-            ∙ Finset.sum_congr refl λ i _.
-              Pi.smul_apply {α = ℕ} {M = λ _. R} _
-                (λ x''.
-                  ◌^◌ {α = R}
-                    ⦃i = NPow.to_pow {M = R}
-                      ⦃npM = Monoid-to_npow {M = R}
-                        ⦃i = Semiring-to_monoid {α = R}
-                          ⦃i = CommSemiring-to_semiring {R = R}
-                            ⦃i = CommRing.to_comm_semiring {α = R} ⦃s = rR⦄⦄⦄⦄⦄⦄
-                    x'' i)
-                x)
-
-pub mod Polynomial where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub fwd_diff-iter-degree-eq-factorial : (P : R [X])
-        → (fwd_diff 𝟙 ^⟨ nat_degree P ⟩) (λ x. eval x P) ≡ leading_coeff P • ℕ↑ ((nat_degree P) !)
-    unfolding leading_coeff
-    fwd_diff-iter-degree-eq-factorial P =
-        ap (fwd_diff {G = R} 𝟙 ^⟨ nat_degree P ⟩) h1
-        ∙ fwd_diff-iter-finset_sum 𝟙 (Finset.range (nat_degree P + 1)) (λ i. ⟦ coeff P ⟧ i • (◌^ i))
-            (nat_degree P)
-        ∙ Finset.sum-range-succ _ (nat_degree P)
-        ∙ ap
-            (◌+ (fwd_diff {G = R} 𝟙 ^⟨ nat_degree P ⟩)
-              (⟦ coeff P ⟧ (nat_degree P) • (◌^ nat_degree P)))
-            h2
-        ∙ zero-add _
-        ∙ fwd_diff-iter-const-smul 𝟙 (⟦ coeff P ⟧ (nat_degree P)) (◌^ nat_degree P) (nat_degree P)
-        ∙ ap (⟦ coeff P ⟧ (nat_degree P) •◌) fwd_diff-iter-eq-factorial
-      where
-        h1 : (λ x. eval x P) ≡ ∑∈ (Finset.range (nat_degree P + 1)) λ i. ⟦ coeff P ⟧ i • ◌^ i
-        h1 = fun_ext λ x.
-            eval-eq-sum-range x
-            ∙ sym (
-                Finset.sum_apply x (Finset.range (nat_degree P + 1)) (λ i. ⟦ coeff P ⟧ i • (◌^ i))
-                ∙ Finset.sum_congr refl
-                    λ i _. Pi.smul_apply (⟦ coeff P ⟧ i) (◌^ i) x ∙ smul-eq-mul _ _)
-
-        h2 :
-            ∑∈
-              (Finset.range (nat_degree P))
-              (λ k. (fwd_diff {G = R} 𝟙 ^⟨ nat_degree P ⟩) (⟦ coeff P ⟧ k • (◌^ k)))
-            ≡ 𝟘
-        h2 = Finset.sum-eq-zero λ i hi.
-            fwd_diff-iter-const-smul 𝟙 (⟦ coeff P ⟧ i) (◌^ i) (nat_degree P)
-            ∙ ap (⟦ coeff P ⟧ i •◌) (fwd_diff-iter-pow-eq-zero_of_lt (Finset.mem-range.0 hi))
-            ∙ smul-zero {M = R} _
-
-    pub fwd_diff-iter-eq-zero_of_degree-lt :
-        {P : R [X]} {n : ℕ} (hP : nat_degree P < n) → (fwd_diff 𝟙 ^⟨ n ⟩) (λ x. eval x P) ≡ 𝟘
-    fwd_diff-iter-eq-zero_of_degree-lt {P} hP = fun_ext λ x.
-        obtain (Nat.exists_eq-add_of_lt hP) λ j h.
-          rw (h, add_comm (nat_degree P) (j + 1),
-              Function.iterate-add_apply (fwd_diff 𝟙) (j + 1) (nat_degree P) λ x. eval x P,
-              Function.iterate-succ_apply (fwd_diff 𝟙) j
-                ((fwd_diff 𝟙 ^⟨ nat_degree P ⟩) λ x. eval x P),
-              fwd_diff-iter-degree-eq-factorial)
-            (simp (fwd_diff-const 𝟙 (leading_coeff P * ℕ↑ ((nat_degree P) !)),
-              fwd_diff-iter-eq-sum-shift {G = R} 𝟙 (λ _. 𝟘) j x,
-              λ (x : ℕ). smul-zero {A = R} ((-# 1) ^ (j - x) * ↑ℤ (Nat.choose j x)),
-              Finset.sum-const-zero))
-
-    pub fwd_diff-iter-degree-add-one-eq-zero :
-        (P : R [X]) → (fwd_diff 𝟙 ^⟨ nat_degree P + 1 ⟩) (λ x. eval x P) ≡ 𝟘
-    fwd_diff-iter-degree-add-one-eq-zero P = fwd_diff-iter-eq-zero_of_degree-lt (Nat.lt-succ_self _)
-
--- The `n`-th forward difference of a polynomial of degree `< n` is zero (formulated using explicit
--- sums over `range n`).
-pub fwd_diff-iter-sum-mul-pow-eq-zero {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : ℕ} (P : ℕ → R)
-    → (fwd_diff 𝟙 ^⟨ n ⟩) (λ r. ∑∈ (Finset.range n) λ k. P k * r ^ k) ≡ 𝟘
 fwd_diff-iter-sum-mul-pow-eq-zero {n} P =
-    ap (fwd_diff 𝟙 ^⟨ n ⟩) (sym (Finset.sum-fn (Finset.range n) λ k r. P k * r ^ k))
-    ∙ fwd_diff-iter-finset_sum 𝟙 (Finset.range n) (λ k r. P k * r ^ k) n
-    ∙ Finset.sum-eq-zero λ k hk.
-      let e : (λ r. P k * r ^ k) ≡ P k • (λ r. r ^ k) = refl in
-      ap (fwd_diff 𝟙 ^⟨ n ⟩) e
-      ∙ fwd_diff-iter-const-smul 𝟙 (P k) (λ r. r ^ k) n
-      ∙ smul-eq-zero_of_right (P k) (fwd_diff-iter-pow-eq-zero_of_lt (Finset.mem-range.0 hk))
-
--- A summation formula expressing `∑∈ (Finset.range n) (λ k. f (y + k • h))` in terms of iterated
--- forward differences.
-pub sum-range-shift-eq-sum-fwd_diff-iter {ℓ κ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃gG : AddCommGroup G⦄ (h : M) (f : M → G) (y : M) (n : ℕ)
-    → ∑∈ (Finset.range n) (λ k. f (y + k • h))
-      ≡ ∑∈ (Finset.range n) λ k. Nat.choose n (k + 1) • (fwd_diff h ^⟨ k ⟩) f y
-unfolding Nat.choose
-sum-range-shift-eq-sum-fwd_diff-iter h f y zero =
-    Finset.sum-range-zero _ ∙ sym (Finset.sum-range-zero _)
-sum-range-shift-eq-sum-fwd_diff-iter h f y (suc n) =
-    (Finset.sum-range-succ (λ k. f (y + k • h)) n
-      ∙ ap₂ ◌+◌ (sum-range-shift-eq-sum-fwd_diff-iter h f y n) (shift-eq-sum-fwd_diff-iter h f n y))
-    ∙ add_comm _ _
-    ∙ sym (
-        Finset.sum_congr refl
-          (λ k _. add-smul (Nat.choose n k) (Nat.choose n (k + 1)) ((fwd_diff h ^⟨ k ⟩) f y))
-        ∙ Finset.sum-add_distrib
-        ∙ ap (λ t. ∑∈ (Finset.range (suc n)) (λ k. Nat.choose n k • (fwd_diff h ^⟨ k ⟩) f y) + t)
-            (Finset.sum-range-succ (λ k. Nat.choose n (k + 1) • (fwd_diff h ^⟨ k ⟩) f y) n
-              ∙ ap
-                  (λ t.
-                    ∑∈ (Finset.range n) (λ k. Nat.choose n (k + 1) • (fwd_diff h ^⟨ k ⟩) f y) + t)
-                  (rw (Nat.choose-succ_self n, zero-nsmul) refl)
-              ∙ add-zero _))
-
--- ── rulesets
+fwd_diff_aux-shiftₗ M G h = fwd_diff_aux-fwd_diffₗ M G h + 𝟙
+fwd_diff_aux-shiftₗ-pow_apply {M} {G} h f (suc k) y =
+fwd_diff_aux-shiftₗ-pow_apply {M} {G} h f zero y =
+fwd_diff_aux-shiftₗ_apply {M} {G} h f y =
+mod _ {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
+mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
+mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
+mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mM : AddCommMonoid M⦄
+mod Commute where
+mod Finset where
+mod Int where
+mod LinearMap where
+mod Nat where
+pub fwd_diff-AddChar-eq {ℓ κ} :
+pub fwd_diff-choose {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (j : ℕ)
+pub fwd_diff-iter-choose {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (j k : ℕ)
+pub fwd_diff-iter-choose-zero {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (m n : ℕ)
+pub fwd_diff-iter-const-smul {ℓ κ μ} :
+pub fwd_diff-iter-eq-factorial {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : ℕ}
+pub fwd_diff-iter-pow-eq-zero_of_lt {ℓ} :
+pub fwd_diff-iter-sum-mul-pow-eq-zero {ℓ} :
+pub fwd_diff_aux-shiftₗ-pow_apply {ℓ κ} :
+pub fwd_diff_aux-shiftₗ_apply {ℓ κ} :
+pub mod Polynomial where
+pub mod Polynomial where
 pub ruleset simps = (fwd_diff-const-smul, fwd_diff-add, fwd_diff_aux-fwd_diffₗ_apply,
-    fwd_diff-iter-const-smul, fwd_diff-iter-finset_sum, fwd_diff-finset_sum, fwd_diff-iter-add,
-    fwd_diff-const, fwd_diff-smul-const)
+pub sum-range-shift-eq-sum-fwd_diff-iter {ℓ κ} :
+sum-range-shift-eq-sum-fwd_diff-iter h f y (suc n) =
+sum-range-shift-eq-sum-fwd_diff-iter h f y zero =
+unfoldable pub fwd_diff {ℓ κ} :
+unfoldable pub fwd_diff_aux-shiftₗ {ℓ κ} :
+unfolding DFunLike.coe
+unfolding DFunLike.coe fwd_diff fwd_diff_aux-shiftₗ
+unfolding fwd_diff
+unfolding Nat.choose
+unfolding Nat.choose
+unfolding Nat.choose fwd_diff
+unfolding Nat.factorial Nat.iterate fwd_diff
+unfolding Nat.iterate
+unfolding Nat.iterate
+unfolding Nat.iterate fwd_diff
+use mathlib.Algebra.Group as Up
+use mathlib.Algebra.Group.AddChar.AddChar
+use mathlib.Algebra.Group.Monoid.NPow
+use mathlib.Algebra.Module.LinearMap.End.Module
+use mathlib.Algebra.Notation.Pi.Defs.Pi
+use mathlib.Algebra.Ring.Defs.CommRing
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Logic.Function.Iterate.Function

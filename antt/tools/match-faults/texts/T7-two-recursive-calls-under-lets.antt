@@ -1,17 +1,17 @@
+
+
+
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
--- Two calls under `let`s, which have one value at the leaf under the fault.
 -- FAULTS: m5a
--- WATCH: f
+-- SPDX-License-Identifier: Apache-2.0
 -- TRUE: ok
-
-abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
-same i = ℕ
-
+-- Two calls under `let`s, which have one value at the leaf under the fault.
+-- WATCH: f
 abbrev f : ℕ → ℕ → ℕ → ℕ
-f zero a b = a
+abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
 f (suc n) a b = let y = f n a b in let z = f n b b in rw same z
-
+f zero a b = a
 ok : Id ℕ (f n1 n1 zero) zero
 ok = refl
+same i = ℕ

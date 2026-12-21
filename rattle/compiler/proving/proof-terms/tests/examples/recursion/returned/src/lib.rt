@@ -1,48 +1,48 @@
+
+
+
+
+
+
+
+
+
+
+
+        *self
+        let _later = first();
+        let _later = second();
+        self.0.get()
+    fn get(&self) -> u32 {
+    fn get(&self) -> u32 {
+    fn get(&self) -> u32;
+    if n == 0 { 0u32 } else { wrapped(n - 1).get() }
+    if n == 0 { 1u32 } else { is_odd(n - 1).get() }
+    pub async fn first() {
+    pub async fn second() {
+    Wrapper(is_even(n))
+    }
+    }
+    }
+    }
+#![dialect(Rust)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Functions that return an `impl Trait`, and call each other.
-
-#![dialect(Rust)]
-
-pub trait Number {
-    fn get(&self) -> u32;
-}
-
-impl Number for u32 {
-    fn get(&self) -> u32 {
-        *self
-    }
-}
-
-struct Wrapper<T>(T);
-
-impl<T: Number> Number for Wrapper<T> {
-    fn get(&self) -> u32 {
-        self.0.get()
-    }
-}
-
-pub fn is_even(n: u32) -> impl Number {
-    if n == 0 { 1u32 } else { is_odd(n - 1).get() }
-}
-
-pub fn is_odd(n: u32) -> impl Number {
-    if n == 0 { 0u32 } else { wrapped(n - 1).get() }
-}
-
 /// Only this one hides a type that has another of them in it.
-fn wrapped(n: u32) -> impl Number {
-    Wrapper(is_even(n))
-}
-
 /// These can't be proved, which doesn't stop the rest.
+fn wrapped(n: u32) -> impl Number {
+impl Number for u32 {
+impl<T: Number> Number for Wrapper<T> {
+pub fn is_even(n: u32) -> impl Number {
+pub fn is_odd(n: u32) -> impl Number {
 pub mod futures {
-    pub async fn first() {
-        let _later = second();
-    }
-
-    pub async fn second() {
-        let _later = first();
-    }
+pub trait Number {
+struct Wrapper<T>(T);
+}
+}
+}
+}
+}
+}
 }

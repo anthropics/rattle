@@ -1,219 +1,219 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Universe levels, as a scope's values have them.
 
-use super::Arguments;
-use base::checked;
-use types::{Head, HeadRef, ItemRef, TypeRef};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum LevelVariable {
-    Logic,
-    /// One of the further levels of the scope's item.
-    Further(u32),
-    /// One that is being inferred.
-    Unknown(u32),
-    /// A witness's, until it is fitted to its bound. If nothing decides it, it is the logic's.
-    Unfitted,
-}
 
-/// The greatest of a number and of some variables, each with a number added.
-#[derive(Clone, Debug, Drop, PartialEq)]
-pub struct Level {
-    /// It is 0 unless it is greater than each number that is added.
-    constant: u32,
-    /// In the order of the variables, each once.
-    terms: Vec<(LevelVariable, u32)>,
-}
 
-impl Level {
-    pub fn number(constant: u32) -> Self {
-        Level {
-            constant,
-            terms: Vec::new(),
-        }
-    }
 
-    pub fn variable(variable: LevelVariable) -> Self {
-        Level {
-            constant: 0,
-            terms: vec![(variable, 0)],
-        }
-    }
 
-    pub fn logic() -> Self {
-        Level::variable(LevelVariable::Logic)
-    }
 
-    /// A level of the scope's own item.
-    pub fn own(written: types::Level) -> Self {
-        if let Some(unknown) = written.as_inferred() {
-            return Level::variable(LevelVariable::Unknown(unknown));
-        }
 
-        let mut level = Level::number(written.constant());
-        if let Some(added) = written.above_logic() {
-            level.include(LevelVariable::Logic, added);
-        }
-        for index in 0..limits::MAX_LEVELS {
-            if let Some(added) = written.above_declared(index) {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    None => level.include(LevelVariable::Logic, added),
+                    Some(argument) => level = level.max(&argument.plus(added)),
+                _ => unwritten_level(&head),
                 level.include(LevelVariable::Further(index), added);
-            }
-        }
-        level
-    }
-
-    pub fn constant(&self) -> u32 {
-        self.constant
-    }
-
-    /// Each variable, with what is added to it.
-    pub fn terms(&self) -> &[(LevelVariable, u32)] {
-        &self.terms
-    }
-
-    /// Its one term, if it has nothing else.
-    pub fn only_term(&self) -> Option<(LevelVariable, u32)> {
-        match self.terms.as_slice() {
+                LevelVariable::Further(index) => match self.levels.get(index as usize) {
+                LevelVariable::Further(index) => types::Level::declared(index)?,
+                LevelVariable::Logic | LevelVariable::Unfitted => types::Level::LOGIC,
+                LevelVariable::Unknown(_) => return None,
+                other => level.include(other, added),
+                replaced = replaced.max(&new.plus(added));
+                replaced.include(variable, added);
+                Some(Some(written)) => self.level(*written),
+                },
             [only] if self.constant == 0 => Some(*only),
             _ => None,
-        }
-    }
-
-    pub fn mentions(&self, variable: LevelVariable) -> bool {
-        self.terms.iter().any(|it| it.0 == variable)
-    }
-
-    pub fn is_fitted(&self) -> bool {
-        !self.mentions(LevelVariable::Unfitted)
-    }
-
-    pub fn plus(&self, more: u32) -> Self {
-        let mut sum = Level::number(self.constant.saturating_add(more));
-        for &(variable, added) in &self.terms {
-            sum.include(variable, added.saturating_add(more));
-        }
-        sum
-    }
-
-    /// The level that is this much less, if each of its parts shows that there is one.
-    pub fn minus(&self, less: u32) -> Option<Self> {
-        let mut difference = Level::number(self.constant.saturating_sub(less));
-        if self.terms.is_empty() && self.constant < less {
-            return None;
-        }
-        for &(variable, added) in &self.terms {
-            difference.include(variable, added.checked_sub(less)?);
-        }
-        Some(difference)
-    }
-
-    pub fn max(&self, other: &Level) -> Self {
-        let mut greater = Level::number(self.constant.max(other.constant));
-        for &(variable, added) in self.terms.iter().chain(other.terms.iter()) {
-            greater.include(variable, added);
-        }
-        greater
-    }
-
-    pub fn replacing(&self, old: LevelVariable, new: &Level) -> Self {
-        let mut replaced = Level::number(self.constant);
-        for &(variable, added) in &self.terms {
-            if variable == old {
-                replaced = replaced.max(&new.plus(added));
-            } else {
-                replaced.include(variable, added);
-            }
-        }
-        replaced
-    }
-
-    pub fn without(&self, old: LevelVariable) -> Self {
-        let mut rest = self.clone();
-        rest.terms.retain(|it| it.0 != old);
-        rest
-    }
-
-    /// As a header has it. There is none while it has an unknown, or past the limits.
-    pub fn in_header(&self) -> Option<types::Level> {
-        let mut written = types::Level::number(self.constant)?;
-        for &(variable, added) in &self.terms {
-            let term = match variable {
-                LevelVariable::Logic | LevelVariable::Unfitted => types::Level::LOGIC,
-                LevelVariable::Further(index) => types::Level::declared(index)?,
-                LevelVariable::Unknown(_) => return None,
-            };
-            written = written.max(term.plus(added)?);
-        }
-        Some(written)
-    }
-
-    fn include(&mut self, variable: LevelVariable, added: u32) {
-        if self.constant <= added {
-            self.constant = 0;
-        }
-        let position = self.terms.partition_point(|it| it.0 < variable);
-        match self.terms.get_mut(position) {
-            Some(found) if found.0 == variable => found.1 = found.1.max(added),
             _ => self.terms.insert(position, (variable, added)),
-        }
-    }
-}
-
-impl Arguments<'_> {
-    /// A further level that has no argument is the logic's.
-    pub fn level(&self, written: types::Level) -> Level {
-        let own = Level::own(written);
-        let mut level = Level::number(own.constant);
-        for &(variable, added) in &own.terms {
-            match variable {
-                LevelVariable::Further(index) => match self.levels.get(index as usize) {
-                    Some(argument) => level = level.max(&argument.plus(added)),
-                    None => level.include(LevelVariable::Logic, added),
-                },
-                other => level.include(other, added),
-            }
-        }
-        level
-    }
-
-    /// Those of a header's type, at these arguments.
-    pub(crate) fn levels_of(&self, ty: TypeRef<'_>) -> Vec<Level> {
-        let (head, mut levels) = (ty.head_ref(), Vec::new());
-        for index in 0..level_count(&head) {
+            constant,
+            constant: 0,
+            difference.include(variable, added.checked_sub(less)?);
+            greater.include(variable, added);
+            if let Some(added) = written.above_declared(index) {
+            if variable == old {
+            let term = match variable {
+            level.include(LevelVariable::Logic, added);
             levels.push(match ty.levels().get(index) {
-                Some(Some(written)) => self.level(*written),
-                _ => unwritten_level(&head),
+            match variable {
+            return Level::variable(LevelVariable::Unknown(unknown));
+            return None;
+            self.constant = 0;
+            Some(found) if found.0 == variable => found.1 = found.1.max(added),
+            sum.include(variable, added.saturating_add(more));
+            terms: vec![(variable, 0)],
+            terms: Vec::new(),
+            written = written.max(term.plus(added)?);
+            }
+            }
+            }
+            } else {
             });
-        }
-        levels
-    }
-}
-
-/// How many levels a type, a bound or a witness has. A built-in witness has its trait's.
-pub fn level_count(head: &HeadRef<'_>) -> usize {
-    match head {
-        HeadRef::Named(it) => it.item().generics().levels().len(),
-        HeadRef::Impl(it) => it.item().generics().levels().len(),
-        HeadRef::Bound { of, .. } | HeadRef::BuiltIn(of) => of.item().generics().levels().len(),
-        HeadRef::Plain(head) => matches!(head, Head::Function { .. }) as usize,
-    }
-}
-
-/// What each of them is where none is given.
-pub fn unwritten_level(head: &HeadRef<'_>) -> Level {
-    match head {
-        HeadRef::Impl(_) | HeadRef::BuiltIn(_) => Level::variable(LevelVariable::Unfitted),
+            };
+        !self.mentions(LevelVariable::Unfitted)
+        &self.terms
         _ => Level::logic(),
-    }
-}
-
-/// The item's further levels, as its own scope has them.
-pub fn own_levels(item: ItemRef<'_>) -> Vec<Level> {
-    let mut levels = Vec::new();
-    for index in 0..checked::to_u32(item.generics().levels().len()) {
+        for &(variable, added) in &own.terms {
+        for &(variable, added) in &self.terms {
+        for &(variable, added) in &self.terms {
+        for &(variable, added) in &self.terms {
+        for &(variable, added) in &self.terms {
+        for &(variable, added) in self.terms.iter().chain(other.terms.iter()) {
+        for index in 0..level_count(&head) {
+        for index in 0..limits::MAX_LEVELS {
+        greater
+        HeadRef::Bound { of, .. } | HeadRef::BuiltIn(of) => of.item().generics().levels().len(),
+        HeadRef::Impl(_) | HeadRef::BuiltIn(_) => Level::variable(LevelVariable::Unfitted),
+        HeadRef::Impl(it) => it.item().generics().levels().len(),
+        HeadRef::Named(it) => it.item().generics().levels().len(),
+        HeadRef::Plain(head) => matches!(head, Head::Function { .. }) as usize,
+        if let Some(added) = written.above_logic() {
+        if let Some(unknown) = written.as_inferred() {
+        if self.constant <= added {
+        if self.terms.is_empty() && self.constant < less {
+        let (head, mut levels) = (ty.head_ref(), Vec::new());
+        let mut difference = Level::number(self.constant.saturating_sub(less));
+        let mut greater = Level::number(self.constant.max(other.constant));
+        let mut level = Level::number(own.constant);
+        let mut level = Level::number(written.constant());
+        let mut replaced = Level::number(self.constant);
+        let mut rest = self.clone();
+        let mut sum = Level::number(self.constant.saturating_add(more));
+        let mut written = types::Level::number(self.constant)?;
+        let own = Level::own(written);
+        let position = self.terms.partition_point(|it| it.0 < variable);
+        level
+        level
+        Level {
+        Level {
+        Level::variable(LevelVariable::Logic)
+        levels
         levels.push(Level::variable(LevelVariable::Further(index)));
-    }
+        match self.terms.as_slice() {
+        match self.terms.get_mut(position) {
+        replaced
+        rest
+        rest.terms.retain(|it| it.0 != old);
+        self.constant
+        self.terms.iter().any(|it| it.0 == variable)
+        Some(difference)
+        Some(written)
+        sum
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    /// A further level that has no argument is the logic's.
+    /// A level of the scope's own item.
+    /// A witness's, until it is fitted to its bound. If nothing decides it, it is the logic's.
+    /// As a header has it. There is none while it has an unknown, or past the limits.
+    /// Each variable, with what is added to it.
+    /// In the order of the variables, each once.
+    /// It is 0 unless it is greater than each number that is added.
+    /// Its one term, if it has nothing else.
+    /// One of the further levels of the scope's item.
+    /// One that is being inferred.
+    /// The level that is this much less, if each of its parts shows that there is one.
+    /// Those of a header's type, at these arguments.
+    constant: u32,
+    fn include(&mut self, variable: LevelVariable, added: u32) {
+    for index in 0..checked::to_u32(item.generics().levels().len()) {
+    Further(u32),
+    let mut levels = Vec::new();
     levels
+    Logic,
+    match head {
+    match head {
+    pub fn constant(&self) -> u32 {
+    pub fn in_header(&self) -> Option<types::Level> {
+    pub fn is_fitted(&self) -> bool {
+    pub fn level(&self, written: types::Level) -> Level {
+    pub fn logic() -> Self {
+    pub fn max(&self, other: &Level) -> Self {
+    pub fn mentions(&self, variable: LevelVariable) -> bool {
+    pub fn minus(&self, less: u32) -> Option<Self> {
+    pub fn number(constant: u32) -> Self {
+    pub fn only_term(&self) -> Option<(LevelVariable, u32)> {
+    pub fn own(written: types::Level) -> Self {
+    pub fn plus(&self, more: u32) -> Self {
+    pub fn replacing(&self, old: LevelVariable, new: &Level) -> Self {
+    pub fn terms(&self) -> &[(LevelVariable, u32)] {
+    pub fn variable(variable: LevelVariable) -> Self {
+    pub fn without(&self, old: LevelVariable) -> Self {
+    pub(crate) fn levels_of(&self, ty: TypeRef<'_>) -> Vec<Level> {
+    terms: Vec<(LevelVariable, u32)>,
+    Unfitted,
+    Unknown(u32),
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, Drop, PartialEq)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Universe levels, as a scope's values have them.
+/// How many levels a type, a bound or a witness has. A built-in witness has its trait's.
+/// The greatest of a number and of some variables, each with a number added.
+/// The item's further levels, as its own scope has them.
+/// What each of them is where none is given.
+impl Arguments<'_> {
+impl Level {
+pub enum LevelVariable {
+pub fn level_count(head: &HeadRef<'_>) -> usize {
+pub fn own_levels(item: ItemRef<'_>) -> Vec<Level> {
+pub fn unwritten_level(head: &HeadRef<'_>) -> Level {
+pub struct Level {
+use base::checked;
+use super::Arguments;
+use types::{Head, HeadRef, ItemRef, TypeRef};
+}
+}
+}
+}
+}
+}
 }

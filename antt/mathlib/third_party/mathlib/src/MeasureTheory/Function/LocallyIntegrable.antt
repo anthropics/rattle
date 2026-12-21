@@ -1,1553 +1,1553 @@
--- Copyright (c) 2022 Floris van Doorn. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Floris van Doorn
--- Modified by Anthropic, 2026-12-13
---
--- # Locally integrable functions
---
--- A function is called *locally integrable* (`LocallyIntegrable`) if it is integrable
--- on a neighborhood of every point. More generally, it is *locally integrable on `s`* if it is
--- locally integrable on a neighborhood within `s` of any point of `s`.
---
--- This file contains properties of locally integrable functions, and integrability results
--- on compact sets.
---
--- ## Main statements
---
--- * `Continuous.locally_integrable`: A continuous function is locally integrable.
--- * `ContinuousOn.locally_integrable_on`: A function which is continuous on `s` is locally
---   integrable on `s`.
 
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Analysis.Normed.Field.Basic use
-    NontriviallyNormedField, NormedField, NormedField-to_field, NormedField-to_norm
-from mathlib.Analysis.Normed.Group.Bounded use IsBounded-iff_forall_norm-le
-from mathlib.Analysis.Normed.Group.Defs use
-    ContinuousENorm, ENormedAddCommMonoid-to_eseminormed_add_comm_monoid, ESeminormedAddCommMonoid,
-    ESeminormedAddCommMonoid-to_add_comm_monoid, ESeminormedAddCommMonoid-to_eseminormed_add_monoid,
-    ESeminormedAddMonoid, ESeminormedAddMonoid-to_add_monoid, NormedAddCommGroup,
-    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
-    NormedAddGroup-to_seminormed_add_group, SeminormedAddCommGroup-to_pseudo_metric_space,
-    enorm-ne-top, norm, ‖◌‖, ‖◌‖ₑ
-from mathlib.Analysis.Normed.Group.Real use
-    EnnReal-enormed_add_comm_monoid, Real-normed_add_comm_group
-from mathlib.Analysis.Normed.Module.Basic use NormedSpace
-from mathlib.Analysis.Normed.MulAction use NormSMulClass, NormSMulClass-to_is_bounded_smul
-from mathlib.Analysis.Normed.Ring.Basic use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NormedRing, NormedRing-to_ring, NormedRing-to_seminormed_ring, RingHomIsometric
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.EnnReal.Basic use ℝ≥0∞, ∞
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-from mathlib.Basic.Real.Basic use Real-has_le, Real-lattice, Real-preorder
-use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Measure use
-    basics, complete_lattices, extended_reals, fields, functions, measures, modules, normed_spaces,
-    order_duals, order_topologies, separation, sets
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
-use mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral.HasFiniteIntegral
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
-from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp
-from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
-use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
-from mathlib.MeasureTheory.Integral.IntegrableOn use
-    IntegrableAtFilter, IntegrableAtFilterᵖ, IntegrableOn, IntegrableOnᵖ, integrable_on-union
-use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableAtFilter
-from mathlib.MeasureTheory.Measure.Filter use ae_mono
-from mathlib.MeasureTheory.Measure.Restrict use
-    ae-restrict-mem, ae-restrict_iff', ae-restrict_of_ae, ae-restrict_of_forall_mem
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasureOnCompacts, IsLocallyFiniteMeasure, Restrict-is_finite_measure
-use mathlib.MeasureTheory.Measure.Typeclasses.Finite.Restrict
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
-use mathlib.Order.BoundedOrder.Basic.Ne
-from mathlib.Order.Directed use SemilatticeInf-is_codirected_order
-use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Filter.Basic.EventuallyEq
-from mathlib.Order.Interval.Set.UnorderedInterval use Ι, ⟦⟦◌，◌⟧⟧
-from mathlib.Order.Max use
-    NoMaxOrder, NoMinOrder, OrderDual-no_min_order, no_bot_order_of_no_min_order
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            λ y hy. dec (in_and (Set.Subset.unfold hKU y (dec (hy ⬝₁))) (hy ⬝₀))))
+                          Set.Subset.fold
+                        (dec (
+                        (IsCompact.inter_left hK hZ))) ∣₁)))
+                      (hbot, LocallyIntegrableOn.mono_Set hlocal (Set.Iic.subset-Iio.1 q.0)),
+                      (IntegrableOn.mono_Set ht.1 hu.1.1))) ∣₁))
+                      (nhds_within-le-nhds {a = x} ⬝ U ⬝ IsOpen.mem-nhds hU hx')))
+                      hf' (Z ∩ K)
+                      rw (← hu) (Set.Subset.unfold (Set.subset-insert ∅ T) v hv) in
+                      Set.inter_comm, Set.inter-compl_self)
+                      λ n h. Set.mem-i_union_of_mem n (rw (← h) at k),
+                    IntegrableOn.empty)) ∣₁),
+                    let r : v ∈ Set.range u =
+                    mono p.1 q.1 le_rfl))
+                    obtain (simp Set.mem-range at r)
+                    rw (Measure.restrict-restrict (IsOpen.measurable_set hu.0))
+                    λ _. simp (Set.mem-preimage, Homeomorph.symm_apply_apply) Iff.rfl)
+                    λ a ha. hC (f a) (Set.mem-image_of_mem f (Set.Subset.unfold h's a ha)))
+                    λ hy. le_trans (hC (f y) (Set.mem-image_of_mem f (dec hy))) (le-abs_self C)))
+                    ← Measure.restrict-restrict (IsOpen.measurable_set q.0))
+                    ∣ (Z ∩ K, (inter-mem-nhds_within Z (mem-interior_iff_mem-nhds.0 hxK),
+                  (Iic_iff_IntegrableAtFilter-at_bot.1
+                  (IntegrableAtFilter.fold (
+                  (IntegrableAtFilter.sup_iff.1 h.0),
+                  (IntegrableOn-IsCompact hf hK))
+                  (IntegrableOn-IsCompact hf hK))
+                  (IntegrableOn.mono_Set ht.1 hu.0)))) ∣₁)
+                  (IsCompact.image_of_ContinuousOn hK hf)))
+                  (Measure.restrict_mono (le_refl u') h)))) ∣₁)
+                  (nhds_within-inter_of_mem (dec
+                  (Set.ext {a = ⟦ e ⟧ ⁻¹' ⟦ k ⟧ ⁻¹' U} {b = U}
+                  (simp (Set.mem-i_union, exists_prop, ∥∥₁_congr) at (Set.Subset.unfold sT x hx))
+                  Eventually.mono (ae-restrict-mem hs)
+                  h'U))) ∣₁))
+                  in_all
+                  IsCompact.icc))
+                  p.1))))
+                  rw (Measure.restrict-restrict (IsOpen.measurable_set hs.is_open_compl'),
+                  λ v (hv, k).
+                  ∣ (u', (IsOpen.mem-nhds hu.0 hu.1.0,
+                ((Integrable.indicator_iff (IsCompact.measurable_set hK)).1
+                ((Integrable.indicator_iff (IsCompact.measurable_set hK)).1
+                (ae_mono (Measure.restrict_mono Set.inter-subset_left (le_refl μ)))))) ∣₁)
+                (AeMeasurable.restrict_of_MonotoneOn ⦃borelα = BorelSpace.mk in_refl⦄ h's hmono))
+                (Continuous.MemLp-top_of_HasCompactSupport hg h'g μ)))
+                (Continuous.MemLp-top_of_HasCompactSupport hg h'g μ)))
+                (integrable_on-union.1
+                (IntegrableOn.mono (LocallyIntegrable.IntegrableOn-IsCompact hloc q.0) q.1 le_rfl,
+                (IsGreatest.icc ab) (ne_of_lt (lt_of_le_of_lt (measure_mono h.1.1) hUU.1))
+                (mem-nhds_within.1 (∣ (u', (q.0, (q.1.0, Set.inter-subset_left))) ∣₁))
+                ae_of_all μ λ y.
+                h.1))
+                HasFiniteIntegral.of_bounded ⦃fmμ = Restrict.is_finite_measure μ ⦃hs = this⦄⦄ (
+                hp))) ∣₁)
+                hU,
+                hU,
+                LocallyIntegrableOn.IntegrableOn-IsCompact-subset hp.1 Set.Icc.subset-Iic_self
+                MeasurableSet.icc)) ∣₁)
+                obtain
+                obtain (mem-nhds_within.0 ht.0) λ u' hu. IntegrableAtFilter.fold (
+                rw
+                rw
+                rw (← Measure.restrict-restrict (IsOpen.measurable_set hu.1.0))
+                rw (← Measure.restrict-restrict (IsOpen.measurable_set q.0),
+                self_mem-nhds_within,
+                Set.Iio-subset-Iic-union-Ioo le_rfl)
+                ∣ (s ᶜ, (IsOpen.mem-nhds hs.is_open_compl' (in_not h),
+                ⦃omβ = BorelSpace.opens_measurable ⦃borelα = BorelSpace.mk in_refl⦄⦄
+              ((ae-restrict_iff' h's).1 (
+              (AeMeasurable.aestrongly_measurable
+              (Bornology.IsBounded.exists_norm-le (IsCompact.is_bounded
+              (ContinuousAt.preimage-mem-nhds (Continuous.continuous_at (Homeomorph.continuous e))
+              (ContinuousAt.preimage-mem-nhds (Continuous.continuous_at (Homeomorph.continuous k))
+              (Filter.inter-mem
+              (integrable_on-union.1 (mono hsp.1 (enc hsub) (le_rfl {α = Measure X}),
+              (IntegrableAtFilter.Filter-mono cocompact-le-at_bot-at_top
+              (IntegrableOn.map-equiv (Homeomorph.to_measurable_equiv e)).0 h'U)) ∣₁),
+              (IntegrableOn.map-equiv (Homeomorph.to_measurable_equiv e)).1 (
+              (IsCompact.IsGreatest-s_sup hs h) (ne_of_lt (IsCompact.measure-lt-top hs))
+              (IsCompact.measurable_set hs)
+              (nhds_within-le-nhds ⬝ v ⬝ IsOpen.mem-nhds o xv,
+              (rw Measure.restrict-empty MemLp.measure-zero))
+              (Set.Subset.fold λ x hx.
+              (λ h. obtain (IntegrableAtFilter.unfold («unfold» hf x h)) λ t ht.
+              ap (◌•◌ {M = 𝕜} _) (image-eq-zero_of_not_mem-tsupport hx) ∙ smul-zero {M = 𝕜} _) in
+              EventuallyEq.Filter-mono h
+              Integrable.smul_of_top_left
+              Integrable.smul_of_top_right
+              integrable_on-union.1
+              IntegrableOn.mono_measure' (IntegrableOn.mono_Set p.1 q.1.1) (
+              let h : u n ∈ insert (∅ {α = Set X}) T = rw hu (Set.mem-range_self n) in
+              let hx' = dec ((rw e at hx) ⬝₀) in
+              mono
+              mono_exponent ⦃fmμ = Restrict.is_finite_measure μ ⦃hs = Fact.mk h'U⦄⦄ (restrict U hf)
+              MonotoneOn.IntegrableOn-of_measure-ne-top (monotone_on hmono _) (IsLeast.icc ab)
+              obtain (exists_IsCompact-subset hU hx') λ K (hK, (hxK, hKU)).
+              rw (Set.inter_comm s u') (
+              Set.Iic.subset-Iic-union-Icc (le_rfl {α = Measure X}))
+              Set.mem-insert_iff.0 h in
+              × (s ⊆ ⋃∈ T (λ (u : Set X). u) × ((u : Set X) → u ∈ T → IntegrableOn f (u ∩ s) μ)))
+              λ _ hx. ap_left ◌•◌ (image-eq-zero_of_not_mem-tsupport hx) ∙ zero-smul 𝕜 _) in
+              λ C hC.
+              λ h. IntegrableAtFilter.fold (
+              λ n. or_elim (m n) (λ h. rw (h, Set.empty-inter) IntegrableOn.empty) (hT (u n))))) ∣₁
+              λ x hx. (IntegrableAtFilter.smul_iff c).1 (Or.imp (λ e. e) (λ g. «unfold» g x hx) h))
+              λ x hx. Root.Or.resolve_left ((IntegrableAtFilter.smul_iff c).0 («unfold» h x hx)) n),
+              ∣ (u, (u_open, (x_mem, IntegrableOn.mono_Set h't u_sub))) ∣₁ in
+              ∣ (v, (o, (Set.Subset.rfl, IntegrableOn.mono_Set hu vu))) ∣₁)) ∣₁
+            (ae-restrict_of_forall_mem hA λ x hx. hC x (hAK ⬝ x ⬝ hx))
+            (ae-restrict_of_forall_mem hA λ x hx. hC x (hAK ⬝ x ⬝ hx))
+            (ae-restrict_of_forall_mem hA λ x hx. hC x (hAK ⬝ x ⬝ hx))
+            (ae-restrict_of_forall_mem hA λ x hx. hC x (Set.Subset.unfold hAK x hx))
+            (continuous_on hf))
+            (ContinuousOn.aestrongly_measurable (ContinuousOn.mono hf hAK) hA)
+            (ContinuousOn.aestrongly_measurable (ContinuousOn.mono hg hAK) hA)
+            (enc (zero {ε'' = ε'''} {μ = μ})) λ i hi. enc (hf i hi))
+            (Eq.mpr⁰ (ap_left Integrableᵖ (Set.indicator-smul _ g f)) (
+            (Eq.mpr⁰ (ap_left Integrableᵖ (Set.indicator-smul_left _ f g)) (
+            (Iff.trans (LocallyIntegrableOn.smul_iff c) (Iff.or Iff.rfl LocallyIntegrableOn.univ))
+            (IntegrableAtFilter.Filter-mono cocompact-le-at_bot h.0, h.1))
+            (IntegrableAtFilter.fold (∣ (Set.Iio a, (self_mem-nhds_within, h)) ∣₁),
+            (IsOpen.union o o', (Set.union-subset-union su tv, IntegrableOn.union hu hv))) ∣₁)
+            (rw (← map-nhds-Subtype-val x) at (LocallyIntegrableOn.unfold h x.0 x.1)))
+            (rw Set.bi_union-image hT,
+            (u, (uo, (Set.eq-univ_of_univ-subset uu, λ n. rw Set.inter-univ at (hu n))))
+            («unfold» h (x, hx))),
+            (λ a b ha hb. enc (add {μ = μ} {f = a} {g = b} (dec ha) (dec hb)))
+            (λ v a. obtain {P = λ w. w ∈ T × c w ≡ v} (dec a) λ w (_, e). rw (← e) (h w).0,
+            by_em (x ∈ s)
+            fold
+            fold
+            Function.support-subset_iff'.1
+            Function.support-subset_iff'.1 λ _ hx.
+            iff_IntegrableAtFilter-cocompact.1
+            Integrable.congr (IntegrableOn.mono_Set p.1 Set.inter-subset_right) (
+            Integrable.mono_enorm p.1 (AeStronglyMeasurable.restrict hg) (ae-restrict_of_ae h))) ∣₁)
+            let hf' = rw e at hf in
+            let hsub : (x : X) → x ∈ Set.Iic a' → x ∈ s = ha' in
+            let m : (n : ℕ) → u n ≡ ∅ ∨₁ u n ∈ T = λ n.
+            locally_integrable hf),
+            locally_integrable_on h)),
+            MemLp-of_measure-ne-top hmono (IsCompact.IsLeast-s_inf hs h)
+            MemLp.mono (MemLp.top-const C)
+            mono
+            obtain
+            obtain (mem-nhds_iff.0 ux) λ v (vu, (o, xv)). ∣ (v,
+            obtain (mem-nhds_lt_iff_exists_Ioo-subset.0 p.0) λ u' q.
+            obtain (mem-nhds_within.0 ht) λ u (u_open, (x_mem, u_sub)).
+            one_iff_Integrable.0 (
+            rw (← hyx) (MonotoneOn.unfold hmono a ha'.0 y hy (dec (ha'.1 ⬝ y ⬝ hy)))) in
+            rw (← hyx) (MonotoneOn.unfold hmono y hy b hb'.0 (dec (hb'.1 ⬝ y ⬝ hy)))) in
+            rw (← Set.compl-union_self s) (
+            subst (λ t. MemLp f p (Measure.restrict μ t)) (sym e)
+            × (IntegrableAtFilter f (𝓝< a) μ × LocallyIntegrableOn f (Set.Iio a) μ)
+            λ U hU. IntegrableAtFilter.fold (∣ (U, (hU.0, Integrable.enorm hU.1)) ∣₁)
+            λ v a. obtain {P = λ w. w ∈ T × c w ≡ v} (dec a) λ w (_, e). rw (← e) (h w).1.1)))) ∣₁
+            ∣ (s ∩ u', (inter-mem-nhds_within s (IsOpen.mem-nhds hu.1.0 hu.1.1),
+            ∣ (Set.Icc a b, (h.1.0,
+            ∣ (u' ∩ s,
+            ∣ (u, (λ n. or_elim (m n) (λ h. rw h IsOpen.empty) (o (u n)),
+            ∣ (⟦ e ⟧ ⁻¹' U,
+            ∣ (⟦ k ⟧ ⁻¹' U,
+          ((n : ℕ) → IsOpen (u n)) × (s ⊆ ⋃ u × ((n : ℕ) → IntegrableOn f (u n ∩ s) μ))
+          ((n : ℕ) → IsOpen (u n)) × (⋃ u ≡ Set.univ × ((n : ℕ) → IntegrableOn f (u n) μ))
+          (Continuous.continuous_on hg) (IsOpen.is_locally_closed IsOpen.univ))
+          (Continuous.continuous_on hg) (IsOpen.is_locally_closed IsOpen.univ))
+          (h : (x : X) → x ∈ s → IntegrableAtFilter f (𝓝⟨ s ⟩ x) μ) → LocallyIntegrableOn f s μ
+          (h : LocallyIntegrableOn f s μ) (x : X) → x ∈ s → IntegrableAtFilter f (𝓝⟨ s ⟩ x) μ
+          (h'g : HasCompactSupport g)
+          (h'g : HasCompactSupport g)
+          (hf : (i : ι) → i ∈ s → LocallyIntegrable (f i) μ)
+          (hf : (i : ι) → i ∈ s → LocallyIntegrable (f i) μ)
+          (hf : LocallyIntegrableOn f s μ) {t : Set X} (hst : t ⊆ s) → LocallyIntegrableOn f t μ
+          (Iff.trans LocallyIntegrableOn.neg_iff LocallyIntegrableOn.univ)
+          (Integrable.mono (out_and k).1 (AeStronglyMeasurable.restrict hg) (ae-restrict_of_ae h)))
+          (IsBounded-iff_forall_norm-le.0 (Metric.IsBounded-of_BddAbove_of_BddBelow habove hbelow))
+          (locally_integrable_on hf Set.univ) (Continuous.continuous_on hg))
+          (locally_integrable_on hf Set.univ) (Continuous.continuous_on hg))
+          (LocallyIntegrableOn.aestrongly_measurable (LocallyIntegrableOn.univ.1 hf))
+          (LocallyIntegrableOn.mono_enorm (LocallyIntegrableOn.univ.1 hf) hg h)
+          (MeasurableEmbedding.IntegrableAtFilter-iff_comap (MeasurableEmbedding.Subtype-coe hs)).0
+          (MeasurableEmbedding.IntegrableAtFilter-iff_comap (MeasurableEmbedding.Subtype-coe hs)).1
+          (rw (Measure.restrict_apply MeasurableSet.univ, Set.univ-inter s) hs) le-top
+          (λ e.
+          (λ s t a b. obtain a λ u (o, (su, hu)). obtain b λ v (o', (tv, hv)). ∣ (u ∪ v,
+          (λ s t hst a. obtain a λ u (o, (tu, hu)). ∣ (u, (o, (le_trans {a = s} hst tu, hu))) ∣₁)
+          (λ u' v' hu hv. integrable_on-union.1 (hu, hv))
+          (λ u' v' huv hv. IntegrableOn.mono_Set hv huv)
+          (λ x hx. absurd (hx (Set.mem-univ x)))
+          (∣ (∅, (IsOpen.empty, (Set.Subset.rfl, IntegrableOn.empty))) ∣₁)
+          ContinuousOn.IntegrableOn-IsCompact' hcf (IsClosed.measurable_set (IsClosed.tsupport f))
+          dec (Set.Subset.fold λ y hy. Set.mem-i_union_of_mem (y, hy) (h (y, hy)).1.0) in
+          enc w)
+          Finset.sum_induction f (λ g. El (LocallyIntegrableᵖ g μ))
+          Iff.trans (Iff.symm LocallyIntegrableOn.univ)
+          iff_IntegrableAtFilter-cocompact.1
+          in_all₂ λ x x'. obtain {P = λ y. y ∈ s × f y ≡ x} (dec x') λ y (hy, hyx).
+          in_all₂ λ x x'. obtain {P = λ y. y ∈ s × f y ≡ x} (dec x') λ y (hy, hyx).
+          Integrable.bdd_mul hg' (ContinuousOn.aestrongly_measurable (ContinuousOn.mono hg hAK) hA)
+          Integrable.bdd_smul hg C
+          Integrable.mul_bdd hg (ContinuousOn.aestrongly_measurable (ContinuousOn.mono hg' hAK) hA)
+          Integrable.smul_bdd hf C
+          IntegrableAtFilter.Filter-mono (nhds_within_mono x hst) («unfold» hf x (hst ⬝ x ⬝ hx))
+          IntegrableAtFilter.fold (
+          IntegrableAtFilter.fold (
+          let ab : a ≤ b = le_trans (out_and h.0).0 (out_and h.0).1 in
+          let hK : IsCompact (tsupport g) = h'g in
+          let hK : IsCompact (tsupport g) = h'g in
+          let hT : s ⊆ ⋃∈ T c = rw hT_un this' in
+          let k = Homeomorph.symm e in
+          let this : Fact (⟦ μ ⟧ s <ᵖ ∞) = Fact.mk (Ne.lt-top mus) in
+          let this = Set.indicator-eq_self.1 (
+          let this = Set.indicator-eq_self.1 (
+          let w : ∥ ((s : Set X) × (s ∈ 𝓝 x × IntegrableOn f s μ)) ∥₁ = ∣ (K, (p.1, hf K p.0)) ∣₁ in
+          locally_integrable_on h),
+          obtain ((Filter.mem-at_bot_sets ⦃neα = Nonempty.intro a⦄).0 hsp.0) λ a' ha'.
+          obtain (Filter.mem-cocompact'.0 p.0) λ t q. IntegrableOn.univ.0 (
+          obtain (IntegrableAtFilter.unfold (h ⬝ ⟦ k ⟧ x)) λ U (hU, h'U). IntegrableAtFilter.fold (
+          obtain (IntegrableAtFilter.unfold («unfold» hf x hx))
+          obtain (IntegrableAtFilter.unfold («unfold» hf x' (dec hx))) λ _ (ht, h't).
+          obtain (mem-nhds_iff.0 ht.0) λ u' hu. IntegrableAtFilter.fold (
+          obtain (mem-nhds_within.0 p.0) λ u' q. IntegrableAtFilter.fold (
+          of_LocallyIntegrable-restrict)
+          rw (← Set.i_union-inter) (sym (Set.inter-eq_right.1 su)) in
+          rw e
+          Set.Countable T
+          subst (λ x. Integrable x μ) this
+          subst (λ x. Integrable x μ) this
+          {f : X → E} (hf : LocallyIntegrable f μ) {g : X → 𝕜} (hg : Continuous g)
+          {f : X → 𝕜} (hf : LocallyIntegrable f μ) {g : X → E} (hg : Continuous g)
+          {p = λ x. ∃ λ (u : Set X). IsOpen u × (x ⊆ u × IntegrableOn f u μ)}
+          {t : Set X} (hst : t ⊆ s) (hf : LocallyIntegrableOn f s μ) → LocallyIntegrableOn f t μ
+          {μ : Measure X} (s : Finset ι) {f : ι → X → ε'''}
+          {μ : Measure X} (s : Finset ι) {f : ι → X → ε'''}
+          {μ : Measure X} {f : X → E} (hf : LocallyIntegrable f μ) (c : 𝕜)
+          × (((u : Set X) → u ∈ T → IsOpen u)
+          × (IntegrableAtFilter f (𝓝> a) μ × LocallyIntegrableOn f (Set.Ioi a) μ)
+          λ (hbot, (hn, hlocal)). obtain (IntegrableAtFilter.unfold hn) λ s p.
+          λ (u, (uo, (uu, hu))).
+          λ C hC.
+          λ h.
+          λ h.
+          λ h.
+          λ U h. in_ex U (in_and (out_and h).0 (Integrable.norm (out_and h).1))
+          λ u hu.
+          λ x _. obtain (IntegrableAtFilter.unfold (hf ⬝ x)) λ _ (ux, hu).
+          λ x hx. ∥∥₁_map (out_ex («unfold» hf x hx)) λ (t, h). (t, ((out_and h).0, (out_and h).1))
+          λ x. dec (Classical.choose_spec (enc (this x))) in
+          → Integrable (λ x. f x • g x) μ
+          → Integrable (λ x. g x • f x) μ
+          → LocallyIntegrable (c • f) μ
+          → LocallyIntegrable (c • f) μ ↔ c ≡ 𝟘 ∨₁ LocallyIntegrable f μ
+          → LocallyIntegrable (λ a. ∑∈ s λ i. f i a) μ
+          → LocallyIntegrable (∑∈ s f) μ
+          ↔ (IntegrableAtFilter f at_bot μ × IntegrableAtFilter f at_top μ) × LocallyIntegrable f μ
+          ↔ IntegrableAtFilter f at_bot μ
+          ↔ IntegrableAtFilter f at_top μ × LocallyIntegrableOn f (Set.Ici a) μ
+          ∣ (c '' T, (Set.Countable.image hT_count c,
+          ∣ (s ∩ t, (Filter.inter-mem self_mem-nhds_within p.0,
+          ∣ (t, (p.0,
+          ∣ (U, (hU,
+          ⦃ciX = OrderDual.compact_icc_space ⦃oα = _⦄⦄
+          ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {μ : Measure X} {f : X → E} (c : 𝕜)
+          ⦃g𝕜 : NormedAddCommGroup 𝕜⦄ ⦃smz𝕜E : SMulZeroClass 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄
+          ⦃oE = OrderDual.conditionally_complete_linear_order E ⦃oα = oE⦄⦄
+          ⦃oE = OrderDual.conditionally_complete_linear_order E ⦃oα = oE⦄⦄
+          ⦃oE = OrderDual.conditionally_complete_linear_order E ⦃oα = oE⦄⦄
+          ⦃otE = OrderDual.order_topology ⦃oα = _⦄⦄
+          ⦃otE = OrderDual.order_topology ⦃oα = _⦄⦄
+          ⦃otE = OrderDual.order_topology ⦃oα = _⦄⦄ hanti ha hb hs h's
+        (c : E)
+        (h : ∀ᵐ μ λ (x : X). ‖ g x ‖ₑ ≤ᵖ ‖ f x ‖ₑ)
+        (h : ∀ᵐ μ λ (x : X). ‖ g x ‖ₑ ≤ᵖ ‖ f x ‖ₑ)
+        (h's : MeasurableSet s)
+        (h's : MeasurableSet s)
+        (hA : MeasurableSet A) (hAK : A ⊆ K)
+        (hanti : AntitoneOn f s)
+        (hanti : AntitoneOn f s) {a b : X} (ha : IsLeast s a) (hb : IsGreatest s b)
+        (hb : IsGreatest s b) (hs : ⟦ μ ⟧ s ≢ ∞) (h's : MeasurableSet s)
+        (hb : IsGreatest s b) (hs : ⟦ μ ⟧ s ≢ ∞) (h's : MeasurableSet s)
+        (hcf : HasCompactSupport f)
+        (hf : ContinuousOn f K) {g : X → E} (hg : IntegrableOn g A μ) (hK : IsCompact K)
+        (hf : IntegrableOn f A μ) {g : X → E} (hg : ContinuousOn g K) (hA : MeasurableSet A)
+        (hf : LocallyIntegrable f (Measure.restrict μ s)) → LocallyIntegrableOn f s μ
+        (hf : LocallyIntegrable f μ) (hk : IsCompact k)
+        (hf : LocallyIntegrable f μ) {g : X → ε'} (hg : AeStronglyMeasurable g μ)
+        (hf : LocallyIntegrableOn f s μ)
+        (hf : LocallyIntegrableOn f s μ)
+        (hf : LocallyIntegrableOn f s μ)
+        (hf : LocallyIntegrableOn f s μ)
+        (hf : LocallyIntegrableOn f s μ) (h : Measure.restrict ν s ≤ Measure.restrict μ s)
+        (hf : LocallyIntegrableOn f s μ) (hs : IsCompact s)
+        (hf : LocallyIntegrableOn f s μ) {t : Set X} (hst : t ⊆ s) (ht : IsCompact t)
+        (hg : AeStronglyMeasurable g μ) (h : ∀ᵐ μ λ (x : X). ‖ g x ‖ ≤ᵖ ‖ f x ‖)
+        (hg : AeStronglyMeasurable g μ) (h : ∀ᵐ μ λ (x : X). ‖ g x ‖ ≤ᵖ ‖ f x ‖)
+        (hg : Continuous g) (hf : LocallyIntegrable f μ)
+        (hg : Continuous g) (hf : LocallyIntegrable f μ)
+        (hg' : ContinuousOn g' K) (hA : MeasurableSet A) (hK : IsCompact K) (hAK : A ⊆ K)
+        (hg' : ContinuousOn g' K) (hK : IsCompact K)
+        (hg' : IntegrableOn g' A μ) (hK : IsCompact K) (hA : MeasurableSet A) (hAK : A ⊆ K)
+        (hg' : IntegrableOn g' K μ) (hK : IsCompact K)
+        (hK : IsCompact K) (h'K : MeasurableSet K) (hf : ContinuousOn f K)
+        (hK : IsCompact K) (hAK : A ⊆ K)
+        (hmono : MonotoneOn f s)
+        (hmono : MonotoneOn f s) {a b : X} (ha : IsLeast s a) (hb : IsGreatest s b)
+        (hs : IsClosed s) → LocallyIntegrableOn f s μ ↔ LocallyIntegrable f (Measure.restrict μ s)
+        (hs : IsLocallyClosed s) (hf : LocallyIntegrableOn f s μ) (hg : ContinuousOn g s)
+        (hs : IsLocallyClosed s) (hf : LocallyIntegrableOn f s μ) (hg : ContinuousOn g s)
+        (hs : MeasurableSet s) (h's : s ⊆ K) (mus : ⟦ μ ⟧ s ≢ ∞)
+        (hs : ⟦ μ ⟧ s ≢ ∞) (h's : MeasurableSet s)
+        (hs : ⟦ μ ⟧ s ≢ ∞) (h's : MeasurableSet s)
+        (IntegrableOn.iff_Integrable_of_support-subset (subset-tsupport f)).0 (
+        (λ h. (IntegrableAtFilter.fold (∣ (Set.Iio a, (Filter.Iio-mem-at_bot a, h)) ∣₁),
+        (λ h. by_em (c ≡ 𝟘) or_inl λ n. or_inr (
+        (λ hf. ((integrable_at_filter hf at_bot, integrable_at_filter hf at_top),
+        (λ hf. LocallyIntegrable.fold λ x.
+        ContinuousOn-mul_of_subset hg hg' hK (IsCompact.measurable_set hK) Set.Subset.rfl
+        ContinuousOn-smul_of_subset hf hg hK (IsCompact.measurable_set hK) Set.Subset.rfl
+        enc (MemLp.one_iff_Integrable.0 (MemLp-of_measure-ne-top hmono ha hb hs h's))
+        Iff.trans (Iff.symm LocallyIntegrableOn.univ)
+        Iic_iff_IntegrableAtFilter-at_bot ⦃oX = OrderDual.linear_order X ⦃oα = oX⦄⦄
+        in_and (AeStronglyMeasurable-of_subset-IsCompact hf hK hs h's)
+        in_and (out_and k).0
+        IntegrableAtFilter.fold (
+        IntegrableAtFilter.fold (
+        IntegrableAtFilter.fold (
+        IntegrableOn.ContinuousOn-mul (ContinuousOn.mono hg hk) ((iff hs).0 hf k hk hc) hc
+        IntegrableOn.ContinuousOn-smul ((iff hs).0 hf k hk hc) (ContinuousOn.mono hg hk) hc
+        IntegrableOn.mul-ContinuousOn ((iff hs).0 hf k hk hc) (ContinuousOn.mono hg hk) hc
+        IntegrableOn.smul-ContinuousOn ((iff hs).0 hf k hk hc) (ContinuousOn.mono hg hk) hc
+        IsCompact.induction_on hk
+        IsCompact.induction_on hs {p = λ t. El (IntegrableOnᵖ f t μ)} IntegrableOn.empty
+        let c = λ (x : ↥ s). Classical.choose (enc (this x)) in
+        let h : (x : ↥ s) → IsOpen (c x) × (x.0 ∈ c x × IntegrableOn f (c x ∩ s) μ) =
+        let ha' = IsLeast.unfold ha in
+        let habove : BddAbove (f '' s) = in_ex (f b) (
+        let hb' = IsGreatest.unfold hb in
+        let hbelow : BddBelow (f '' s) = in_ex (f a) (
+        let instance igE = borel E in
+        let this : (x : ↥ s) → ∃ λ u. IsOpen u × (x.0 ∈ u × IntegrableOn f (u ∩ s) μ) = λ (x', hx).
+        let this : s ≡ ⋃ λ (n : ℕ). u n ∩ s =
+        let this' : s ⊆ ⋃ c =
+        LocallyIntegrableOn.ContinuousOn-mul (locally_integrable_on hf Set.univ)
+        LocallyIntegrableOn.ContinuousOn-smul (IsOpen.is_locally_closed IsOpen.univ)
+        LocallyIntegrableOn.mul-ContinuousOn (locally_integrable_on hf Set.univ)
+        LocallyIntegrableOn.smul-ContinuousOn (IsOpen.is_locally_closed IsOpen.univ)
+        LocallyIntegrableOn.univ.0
+        LocallyIntegrableOn.univ.0 (LocallyIntegrableOn.mono (LocallyIntegrableOn.univ.1 hf) hg h)
+        MemLp.mono_exponent_of_measure-support-ne-top (MemLp-top hmono ha hb h's)
+        MemLp.one_iff_Integrable.0 (MemLp-of_measure-ne-top hanti ha hb hs h's)
+        MonotoneOn.MemLp-IsCompact ⦃oX = oX⦄
+        MonotoneOn.MemLp-of_measure-ne-top ⦃oX = oX⦄
+        MonotoneOn.MemLp-top ⦃oX = oX⦄
+        mul-ContinuousOn_of_subset hg hg' (IsCompact.measurable_set hK) hK (Set.Subset.refl K)
+        obtain
+        obtain (exists_Icc-mem-subset_of_mem-nhds hUU.0) λ a r. obtain r λ b h.
+        obtain (IntegrableAtFilter.unfold (LocallyIntegrable.unfold hf x)) λ t ht.
+        obtain (IntegrableAtFilter.unfold («unfold» hf x hx)) λ t p.
+        obtain (IsCompact.exists_bound_of_ContinuousOn hK hf) λ C hC.
+        obtain (IsCompact.exists_bound_of_ContinuousOn hK hg') λ C hC.
+        obtain (IsCompact.exists_bound_of_ContinuousOn hK hg) λ C hC.
+        obtain (IsCompact.exists_bound_of_ContinuousOn hK hg) λ C hC.
+        obtain (out_ex («unfold» hf t ht))
+        obtain (Set.Countable.exists_eq-range (Set.Countable.insert ∅ c) (Set.insert-Nonempty ∅ T))
+        obtain (TopologicalSpace.IsOpen-i_union-Countable c λ x. (h x).0) λ T (hT_count, hT_un).
+        or_elim (Set.eq-empty-or-Nonempty s)
+        rw Measure.restrict-univ at
+        rw this (AeStronglyMeasurable.i_union_iff.1 λ i. Integrable.aestrongly_measurable (hu i))
+        search (IntegrableOn-of_subset-IsCompact, IsCompact.measure-ne-top, Set.Subset.rfl)
+        search (locally_integrable_on, LocallyIntegrableOn.IntegrableOn-IsCompact)
+        smul-ContinuousOn_of_subset hf hg (IsCompact.measurable_set hK) hK (Set.Subset.refl K)
+        unfold OrderDual.coded Set in
+        {a b : X} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : ContinuousOn f (Set.Icc a b))
+        {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+        {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+        {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+        {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃msX : MeasurableSpace X⦄
+        {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃msX : MeasurableSpace X⦄
+        {f : X → E} (hanti : AntitoneOn f s) {a b : X} (ha : IsLeast s a) (hb : IsGreatest s b)
+        {f : X → E} (hmono : MonotoneOn f s) {a b : X} (ha : IsLeast s a) (hb : IsGreatest s b)
+        {f : X → E} {a b : X} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : Continuous f) where
+        {f : X → ε} {μ : Measure X}
+        {f : X → ε} {μ ν : Measure X} {s : Set X} (h : ν ≤ μ) (hf : LocallyIntegrableOn f s μ)
+        {f : X → ε} {μ ν : Measure X} {s : Set X} (hf : LocallyIntegrableOn f s μ) (h : ν ≤ μ)
+        {f : X → 𝕜} (hf : IntegrableOn f K μ) {g : X → E} (hg : ContinuousOn g K) (hK : IsCompact K)
+        {f g : X → ε} {μ : Measure X} {s : Set X} (h : f =ᵐ⟨ Measure.restrict μ s ⟩ g)
+        {g : X → E} (hg : IntegrableOn g K μ) {f : X → 𝕜} (hf : ContinuousOn f K) (hK : IsCompact K)
+        {k : Set X} (hk : IsCompact k)
+        {p : ℝ≥0∞} {f : X → E} (hanti : AntitoneOn f s) {a b : X} (ha : IsLeast s a)
+        {p : ℝ≥0∞} {f : X → E} (hmono : MonotoneOn f s) {a b : X} (ha : IsLeast s a)
+        {p : ℝ≥0∞} {f : X → E} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hs : IsCompact s)
+        {p : ℝ≥0∞} {f : X → E} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hs : IsCompact s)
+        {s : Set X} (hf : LocallyIntegrableOn f s μ) {g : X → ε'} (hg : AeStronglyMeasurable g μ)
+        {s : Set X} (hs : IsLocallyClosed s)
+        {s : Set X} where
+        {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+        {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+        {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+        {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+        {ε : Type ℓ₂} ⦃cε : Coded ε⦄ {ε' : Type ℓ₃} ⦃cε' : Coded ε'⦄ ⦃msX : MeasurableSpace X⦄
+        {ε : Type ℓ₂} ⦃cε : Coded ε⦄ {ε' : Type ℓ₃} ⦃cε' : Coded ε'⦄ ⦃msX : MeasurableSpace X⦄
+        {ε'' : Type κ} ⦃cε'' : Coded ε''⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+        {μ : Measure X}
+        {μ : Measure X} (hf : LocallyIntegrable f μ)
+        {μ : Measure X} where
+        {μ : Measure X} {A K : Set X} {g g' : X → R} (hg : ContinuousOn g K)
+        {μ : Measure X} {A K : Set X} {g g' : X → R} (hg : IntegrableOn g A μ)
+        {μ : Measure X} {f : X → E} (hf : LocallyIntegrable f μ) {g : X → F}
+        {μ : Measure X} {f : X → E} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : Continuous f)
+        {μ : Measure X} {f : X → ε''}
+        {μ : Measure X} {K : Set X} {f : X → E} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄
+        {μ : Measure X} {s : Set X} (hf : LocallyIntegrableOn f s μ)
+        {μ : Measure X} {s : Set X} {f : X → E} (hf : LocallyIntegrableOn f s μ) {g : X → F}
+        {μ : Measure X} {s K : Set X} {f : X → E} (hf : ContinuousOn f K) (hK : IsCompact K)
+        {μ ν : Measure X} (h : ν ≤ μ) (hf : LocallyIntegrable f μ) → LocallyIntegrable f ν
+        {μ ν : Measure X} (hf : LocallyIntegrable f μ) (h : ν ≤ μ) → LocallyIntegrable f ν
+        λ (hc, hloc). obtain (IntegrableAtFilter.unfold hc) λ s p.
+        λ h.
+        λ h. fold λ x hx. IntegrableAtFilter.neg_iff.1 («unfold» h x hx))
+        λ h. fold λ x.
+        λ h. in_all λ x.
+        λ hf. fold λ x hx. obtain₂ (IsLocallyClosed.unfold hs) λ U Z (hU, (hZ, e)).
+        λ hf. fold λ x. obtain (exists_IsCompact-mem-nhds x) λ K p.
+        λ hp. obtain (IntegrableAtFilter.unfold hp.0) λ s hsp.
+        λ U r. in_ex U (in_and (out_and r).0 (IntegrableOn.indicator (out_and r).1 hs))
+        λ x _. IntegrableAtFilter.Filter-mono nhds_within-le-nhds («unfold» hf x)
+        λ x hx. IntegrableAtFilter-comp L (LocallyIntegrableOn.unfold hf x hx)
+        → AeStronglyMeasurable f (Measure.restrict μ s)
+        → AeStronglyMeasurable f μ
+        → Integrable f μ
+        → Integrable f μ
+        → Integrable f μ ↔ IntegrableAtFilter f (cocompact X) μ × LocallyIntegrable f μ
+        → Integrable f μ ↔ IntegrableAtFilter f at_bot μ × LocallyIntegrable f μ
+        → IntegrableOn (λ x. f x • g x) A μ
+        → IntegrableOn (λ x. f x • g x) A μ
+        → IntegrableOn (λ x. f x • g x) K μ
+        → IntegrableOn (λ x. f x • g x) K μ
+        → IntegrableOn (λ x. g x * g' x) A μ
+        → IntegrableOn (λ x. g x * g' x) A μ
+        → IntegrableOn (λ x. g x * g' x) K μ
+        → IntegrableOn (λ x. g x * g' x) K μ
+        → IntegrableOn f (Set.Icc a b) μ
+        → IntegrableOn f (Set.Ici a) μ
+        → IntegrableOn f (Set.Iio a) μ
+        → IntegrableOn f K μ
+        → IntegrableOn f K μ
+        → IntegrableOn f k μ
+        → IntegrableOn f s μ
+        → IntegrableOn f s μ
+        → IntegrableOn f s μ
+        → IntegrableOn f s μ
+        → IntegrableOn f s μ
+        → IntegrableOn f s μ
+        → IntegrableOn f t μ
+        → LocallyIntegrable (f - g) μ
+        → LocallyIntegrable (λ _. c) μ
+        → LocallyIntegrable (λ _. c) μ
+        → LocallyIntegrable (λ x. f x • g x) μ
+        → LocallyIntegrable (λ x. g x • f x) μ
+        → LocallyIntegrable f μ ↔ ((k : Set X) → IsCompact k → IntegrableOn f k μ)
+        → LocallyIntegrable g μ
+        → LocallyIntegrable g μ
+        → LocallyIntegrable g μ
+        → LocallyIntegrable g μ
+        → LocallyIntegrableOn (f - g) s μ
+        → LocallyIntegrableOn (λ _. c) s μ
+        → LocallyIntegrableOn (λ _. c) s μ
+        → LocallyIntegrableOn (λ x. f x • g x) s μ
+        → LocallyIntegrableOn (λ x. g x • f x) s μ
+        → LocallyIntegrableOn (λ x. ‖ f x ‖) s μ
+        → LocallyIntegrableOn f K μ
+        → LocallyIntegrableOn f s μ ↔ ((k : Set X) → k ⊆ s → IsCompact k → IntegrableOn f k μ)
+        → LocallyIntegrableOn f s ν
+        → LocallyIntegrableOn f s ν
+        → LocallyIntegrableOn f s ν
+        → LocallyIntegrableOn g s μ
+        → LocallyIntegrableOn g s μ
+        → LocallyIntegrableOn g s μ
+        → MemLp f p (Measure.restrict μ s)
+        → MemLp f p (Measure.restrict μ s)
+        → MemLp f p (Measure.restrict μ s)
+        → MemLp f p (Measure.restrict μ s)
+        → MemLp f ∞ (Measure.restrict μ s)
+        → MemLp f ∞ (Measure.restrict μ s)
+        → ∃ λ (T : Set (Set X)).
+        → ∃ λ (u : Set X). IsOpen u × (k ⊆ u × IntegrableOn f u μ)
+        → ∃ λ (u : ℕ → Set X).
+        → ∃ λ (u : ℕ → Set X).
+        ↔ IntegrableAtFilter f at_bot μ × LocallyIntegrableOn f (Set.Iic a) μ
+        ↔ IntegrableAtFilter f at_top μ
+        ↔ LocallyIntegrableOn f s μ
+        ∥∥₁_map (LocallyIntegrableOn.exists_Nat-IntegrableOn (locally_integrable_on hf Set.univ))
+        ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ {μ : Measure X} {f : X → E} {g : X → 𝕜} {s : Set X}
+        ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ {μ : Measure X} {f : X → 𝕜} {g : X → E} {s : Set X}
+        ⦃caε''' : ContinuousAdd ε'''⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄ where
+        ⦃ciX = OrderDual.compact_icc_space ⦃oα = oX.to_preorder⦄ ⦃ciα = ciX⦄⦄
+        ⦃cε''' : Coded ε'''⦄ ⦃tε''' : TopologicalSpace ε'''⦄ ⦃mε''' : ESeminormedAddCommMonoid ε'''⦄
+        ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hK : IsCompact K) (hf : ContinuousOn f K)
+        ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hs : IsCompact s) (hanti : AntitoneOn f s)
+        ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hs : IsCompact s) (hmono : MonotoneOn f s)
+        ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} {s : Set X} {f : X → E}
+        ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} {s : Set X} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄
+        ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (c : E)
+        ⦃gE : NormedAddCommGroup E⦄ {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄ where
+        ⦃gE : NormedAddCommGroup E⦄ {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄
+        ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (hf : ContinuousOn f K) (hK : MeasurableSet K)
+        ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {c : ε} (hc : ‖ c ‖ₑ ≢ ∞)
+        ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {c : ε} (hc : ‖ c ‖ₑ ≢ ∞)
+        ⦃mod𝕜E : Module 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ ⦃omX : OpensMeasurableSpace X⦄
+        ⦃nmoX : NoMinOrder X⦄ ⦃otX : OrderTopology X⦄ {f : X → ε} {μ : Measure X} {a : X}
+        ⦃nmoX = OrderDual.no_min_order ⦃ltα = oX.to_lt⦄⦄
+        ⦃oE = OrderDual.conditionally_complete_linear_order E ⦃oα = oE⦄⦄
+        ⦃omX : OpensMeasurableSpace X⦄ {f : X → ε} {μ ν : Measure X} {s : Set X}
+        ⦃otE = OrderDual.order_topology ⦃oα = _⦄⦄ (dual_right ⦃oα = _⦄ ⦃oβ = _⦄ hanti)
+        ⦃otX = OrderDual.order_topology ⦃oα = oX.to_preorder⦄ ⦃t = otX⦄⦄
+        ⦃oX : LinearOrder X⦄ ⦃oX' : OrderTop X⦄ ⦃ciX : CompactIccSpace X⦄ {f : X → ε}
+        ⦃oX : Preorder X⦄ ⦃ciX : CompactIccSpace X⦄ ⦃t2X : T2Space X⦄ {μ : Measure X} {f : X → E}
+        ⦃oX' = OrderDual.order_top X ⦃leα = _⦄⦄ ⦃ciX = OrderDual.compact_icc_space ⦃oα = _⦄⦄
+        ⦃pmε : PseudoMetrizableSpace ε⦄ {f : X → ε} {μ : Measure X} (hf : LocallyIntegrable f μ)
+        ⦃pmε : PseudoMetrizableSpace ε⦄ {f : X → ε} {μ : Measure X} {k : Set X}
+        ⦃pmε : PseudoMetrizableSpace ε⦄ {f : X → ε} {μ : Measure X} {s : Set X}
+        ⦃pmε : PseudoMetrizableSpace ε⦄ {f : X → ε} {μ : Measure X} {s : Set X}
+        ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃lcX : LocallyCompactSpace X⦄ {f : X → ε} {μ : Measure X}
+        ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃lcX : LocallyCompactSpace X⦄ {f : X → ε} {μ : Measure X}
+        ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃sctX : SecondCountableTopology X⦄ {f : X → ε}
+        ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃sctX : SecondCountableTopology X⦄ {f : X → ε}
+        ⦃pmε'' : PseudoMetrizableSpace ε''⦄ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄
+        ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {A K : Set X} {f : X → 𝕜}
+        ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {f : X → 𝕜} {g : X → E}
+        ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {K : Set X} {f : X → E}
+        ⦃scteXE : SecondCountableTopologyEither X E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+        ⦃scteX𝕜 : SecondCountableTopologyEither X 𝕜⦄ {μ : Measure X} {A K : Set X} {f : X → 𝕜}
+        ⦃scteX𝕜 : SecondCountableTopologyEither X 𝕜⦄ {μ : Measure X} {f : X → E} {g : X → 𝕜}
+        ⦃scteX𝕜 : SecondCountableTopologyEither X 𝕜⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+        ⦃sctX : SecondCountableTopology X⦄ {f : X → ε} {μ : Measure X} (hf : LocallyIntegrable f μ)
+        ⦃sctX : SecondCountableTopology X⦄ {f : X → ε} {μ : Measure X} {s : Set X}
+        ⦃sctX : SecondCountableTopology X⦄ {f : X → ε} {μ : Measure X} {s : Set X}
+        ⦃t2X : T2Space X⦄ {μ : Measure X} where
+        ⦃t2X : T2Space X⦄ {μ : Measure X} {K : Set X} {f : X → E}
+        ⦃t2X : T2Space X⦄ {μ : Measure X} {K : Set X} {g g' : X → R} (hg : ContinuousOn g K)
+        ⦃t2X : T2Space X⦄ {μ : Measure X} {K : Set X} {g g' : X → R} (hg : IntegrableOn g K μ)
+        ⦃t2X : T2Space X⦄ ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {K : Set X}
+        ⦃t2X : T2Space X⦄ ⦃scteX𝕜 : SecondCountableTopologyEither X 𝕜⦄ {μ : Measure X} {K : Set X}
+        ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
+        ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
+        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε} {s : Set X}
+        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε} {μ : Measure X}
+        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {μ : Measure X}
+        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {μ : Measure X} {s : Set X}
+        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ ⦃pmε : PseudoMetrizableSpace ε⦄
+        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ ⦃pmε : PseudoMetrizableSpace ε⦄
+        ⦃tε' : TopologicalSpace ε'⦄ ⦃cenε' : ContinuousENorm ε'⦄ {f : X → ε} {μ : Measure X}
+        ⦃tε' : TopologicalSpace ε'⦄ ⦃cenε' : ContinuousENorm ε'⦄ {f : X → ε} {μ : Measure X}
+        ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
+      (hf : LocallyIntegrableOn f s μ) (hg : LocallyIntegrableOn g s μ)
+      (hg : ContinuousOn g s) (hs : IsLocallyClosed s) where
+      (hg : LocallyIntegrable g μ)
+      (λ h. (IntegrableAtFilter.fold (∣ (Set.Iic a, (Filter.Iic-mem-at_bot a, h)) ∣₁),
+      (λ h. in_all λ x. obtain (IntegrableAtFilter.unfold (h ⬝ ⟦ e ⟧ x)) λ U (hU, h'U).
+      (λ h. LocallyIntegrableOn.fold λ x hx. rw (← map-nhds-Subtype-val (x, hx)) (
+      -- If `f` is locally integrable and `g` is continuous with compact support,
+      -- If `f` is locally integrable and `g` is continuous with compact support,
+      -- then `f • g` is integrable.
+      -- then `g • f` is integrable.
+      aestrongly_measurable
+      aestrongly_measurable, bdd_mul, bdd_smul, congr, enorm, mono, mono_enorm, mul_bdd, norm,
+      AeStronglyMeasurable-of_subset-IsCompact, aestrongly_measurable, integrable_at-nhds_within
+      conditionally_complete_linear_order
+      empty, iff_Integrable_of_support-subset, indicator, map-equiv, mono, mono_Set, mono_measure',
+      empty-inter, eq-empty-or-Nonempty, eq-univ_of_univ-subset, inter-eq_right, inter-subset_left,
+      enorm hf = fold λ x hx.
+      finset_sum s {f} hf = rw (← fun_ext λ a. sym (Finset.sum_apply a s f)) at (finset_sum' s hf)
+      finset_sum' {μ} s {f} hf = dec (
+      fold h = enc h
+      iff_IntegrableAtFilter-at_bot ⦃oX = OrderDual.linear_order X ⦃oα = oX⦄⦄
+      Iio_iff_IntegrableAtFilter-at_bot-nhds_within ⦃oX = OrderDual.linear_order X ⦃oα = oX⦄⦄
+      image_of_ContinuousOn, induction_on, inter_left
+      indicator_iff, integrable_at_filter
+      Integrable-smul_left_of_HasCompactSupport {f} hf {g} hg h'g =
+      Integrable-smul_right_of_HasCompactSupport {f} hf {g} hg h'g =
+      IntegrableAtFilter-comp
+      IntegrableAtFilter-iff_comap
+      IntegrableOn-u_icc = IntegrableOn-Icc hf
+      IntegrableOn-u_ioc = IntegrableOn-Ioc hf
+      inter-subset_right, inter-univ, inter_comm, union-subset-union, univ-inter
+      LocallyIntegrableOn.fold
+      LocallyIntegrableOn.fold
+      LocallyIntegrableOn.fold λ x hx. in_ex s (in_and self_mem-nhds_within hf)
+      measure-lt-top, measure-ne-top
+      measure-zero, mono, restrict, top-const, top-const-enorm
+      mem-image_of_mem, mem-preimage, mem-range, mem-range_self, mem-univ, range
+      MemLp-top_of_HasCompactSupport
+      mono_exponent, mono_exponent_of_measure-support-ne-top
+      mono_Set hf hst = fold λ x hx.
+      mono_Set-gcongr hst hf = mono_Set hf hst
+      Monotone.locally_integrable ⦃oX = oX⦄
+      obtain (Measure.FiniteAtFilter.unfold (Measure.finite_at-nhds μ x)) λ U (hU, h'U).
+      obtain (Measure.FiniteAtFilter.unfold (Measure.finite_at-nhds μ x)) λ U hUU.
+      obtain (out_ex («unfold» hf x))
+      pub enorm : (hf : LocallyIntegrableOn f s μ) → LocallyIntegrableOn (λ x. ‖ f x ‖ₑ) s μ
+      pub finset_sum :
+      pub finset_sum' :
+      pub fold :
+      pub Integrable-smul_left_of_HasCompactSupport :
+      pub Integrable-smul_right_of_HasCompactSupport :
+      pub IntegrableOn-u_icc : IntegrableOn f ⟦⟦ a ， b ⟧⟧ μ
+      pub IntegrableOn-u_ioc : IntegrableOn f (Ι a b) μ
+      pub mono_Set :
+      pub mono_Set-gcongr :
+      pub smul :
+      pub smul_iff :
+      pub «unfold» :
+      restrict, restrict-empty, restrict-restrict, restrict-univ, restrict_apply, restrict_mono
+      restrict_of_MonotoneOn
+      smul hf c = fold λ x. IntegrableAtFilter.smul («unfold» hf x) c
+      smul_bdd, smul_of_top_left, smul_of_top_right
+      smul_iff c =
+      to_measurable_equiv
+      unfolding HasCompactSupportᵖ
+      unfolding HasCompactSupportᵖ
+      unfolding IntegrableOnᵖ Integrableᵖ
+      unfolding LocallyIntegrableOnᵖ
+      unfolding LocallyIntegrableOnᵖ
+      unfolding Set.Icc Set.u_icc
+      unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+      unfolding Set.u_ioc
+      union, univ
+      {a b : X} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : Continuous f) where
+      {a b : X} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
+      {f : X → E} where
+      {f : X → E} where
+      {f : X → H} (L : H →SL⟨ σ ⟩ E) (hf : LocallyIntegrableOn f s μ)
+      {f : X → ε} where
+      {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄ ⦃msX : MeasurableSpace X⦄
+      {X : Type ℓ₁} ⦃cX : Coded X⦄ {Y : Type ℓ₂} ⦃cY : Coded Y⦄ {ε'' : Type ℓ₃} ⦃cε'' : Coded ε''⦄
+      {X : Type ℓ₁} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ {E : Type ℓ₂}
+      {μ : Measure X}
+      {μ : Measure X} (hf : Integrable f μ)
+      {μ : Measure X} (hf : LocallyIntegrable f μ) (s : Set X)
+      {μ : Measure X} where
+      {μ : Measure X} {a : X}
+      {μ : Measure X} {f : X → E} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (hanti : Antitone f)
+      {μ : Measure X} {f : X → E} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (hmono : Monotone f)
+      {μ : Measure X} {f : X → ε''} (hf : LocallyIntegrable f μ) {s : Set X} (hs : MeasurableSet s)
+      {μ : Measure X} {f g : X → R} (hg : Continuous g) (hf : LocallyIntegrable f μ) where
+      {μ : Measure X} {f g : X → R} {s : Set X} (hf : LocallyIntegrableOn f s μ)
+      {μ : Measure X} {s : Set X} (hf : IntegrableOn f s μ)
+      {μ : Measure X} {s : Set X} (hs : MeasurableSet s)
+      {μ : Measure X} {s : Set X} where
+      {μ : Measure X} {s : Set X} where
+      {μ : Measure X} {s : Set X} {f : X → E} where
+      {μ : Measure X} {s : Set X} {f : X → E} where
+      {μ : Measure X} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {p : ℝ≥0∞} (hf : MemLp f p μ) (hp : 𝟙 ≤ p)
+      «unfold» h = dec h
+      λ h. fold λ x _. rw (nhds_within-univ x) (h ⬝ x))
+      → Integrable f μ ↔ IntegrableAtFilter f at_top μ × LocallyIntegrable f μ
+      → IntegrableOn f (Set.Iic a) μ
+      → IntegrableOn f (Set.Ioi a) μ
+      → IntegrableOn f ⟦⟦ a ， b ⟧⟧ μ
+      → LocallyIntegrable (f + g) μ
+      → LocallyIntegrable (Set.indicator s f) μ
+      → LocallyIntegrable (λ (x : ↥ s). f x.0) (Measure.comap (λ s. s.0) μ)
+      → LocallyIntegrable f (Measure.map ⟦ e ⟧ μ) ↔ LocallyIntegrable (f ∘ ⟦ e ⟧) μ
+      → LocallyIntegrable f μ
+      → LocallyIntegrable f μ
+      → LocallyIntegrable f μ
+      → LocallyIntegrable f μ
+      → LocallyIntegrable f μ
+      → LocallyIntegrableOn (f + g) s μ
+      → LocallyIntegrableOn (⟦ L ⟧ ∘ f) s μ
+      → LocallyIntegrableOn f s μ
+      → LocallyIntegrableOn f s μ
+      → LocallyIntegrableOn f Set.univ μ ↔ LocallyIntegrable f μ
+      ⦃borelX : BorelSpace X⦄ ⦃borelY : BorelSpace Y⦄ (e : X ≃ₜ Y) {f : Y → ε''} {μ : Measure X}
+      ⦃caε'' : ContinuousAdd ε''⦄ {μ : Measure X} {f g : X → ε''} (hf : LocallyIntegrable f μ)
+      ⦃caε'' : ContinuousAdd ε''⦄ {μ : Measure X} {s : Set X} {f g : X → ε''}
+      ⦃cE : Coded E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ {𝕜 : Type ℓ₄} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type ℓ₅}
+      ⦃ciX : CompactIccSpace X⦄ {f : X → ε} {μ : Measure X}
+      ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {μ : Measure X} {s : Set X}
+      ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄ where
+      ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃nsm𝕜E : NormSMulClass 𝕜 E⦄ where
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜'E : NormedSpace 𝕜' E⦄ ⦃gH : NormedAddCommGroup H⦄
+      ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (hf : Continuous f)
+      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ where
+      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ {𝕜 : Type ℓ₃}
+      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msY : MeasurableSpace Y⦄
+      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄
+      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄
+      ⦃mε'' : ESeminormedAddMonoid ε''⦄ {μ : Measure X} where
+      ⦃mε'' : ESeminormedAddMonoid ε''⦄ {μ : Measure X} where
+      ⦃nmoX : NoMaxOrder X⦄ ⦃otX : OrderTopology X⦄ {f : X → ε} {μ : Measure X} {a : X}
+      ⦃n𝕜H : NormedSpace 𝕜 H⦄ {μ : Measure X} {s : Set X} {σ : 𝕜 →+* 𝕜'} ⦃rhiσ : RingHomIsometric σ⦄
+      ⦃omX : OpensMeasurableSpace X⦄ {f : X → ε} {μ : Measure X} {s : Set X} where
+      ⦃omX : OpensMeasurableSpace X⦄ {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄
+      ⦃omX : OpensMeasurableSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {𝕜 : Type ℓ₃}
+      ⦃omX : OpensMeasurableSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {𝕜 : Type ℓ₃}
+      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
+      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
+      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
+      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
+      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
+      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
+      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
+      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
+      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
+      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
+      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
+      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
+      ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄ ⦃t2X : T2Space X⦄ {μ : Measure X} {f : X → E}
+      ⦃oX : Preorder X⦄ ⦃ciX : CompactIccSpace X⦄ ⦃t2X : T2Space X⦄ {μ : Measure X} {f : X → E}
+      ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄
+      ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄ where
+      ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄ {f : X → ε}
+      ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃oX : LinearOrder X⦄ ⦃oX' : OrderBot X⦄
+      ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {f : X → E}
+      ⦃scteXR : SecondCountableTopologyEither X R⦄ where
+      ⦃t2X : T2Space X⦄ ⦃rR : NormedRing R⦄ ⦃scteXR : SecondCountableTopologyEither X R⦄
+      ⦃t2X : T2Space X⦄ ⦃rR : NormedRing R⦄ ⦃scteXR : SecondCountableTopologyEither X R⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} {f : X → E} where
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} {s : Set X}
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄ where
+      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄ where
+      ⦃tX : TopologicalSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄ ⦃rR : NormedRing R⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ where
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ where
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ where
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
+      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
+      ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
+    (s : Set X) (μ : Measure X) where
+    (μ : Measure X) where
+    -- `s ⊆ K` of finite measure.
+    -- `s` is closed.)
+    -- A continuous function with compact support is integrable on the whole space.
+    -- A function `f` continuous on a compact set `K` is integrable on this set with respect to any
+    -- A function `f` continuous on a set `K` is locally integrable on this set with respect
+    -- assuming `s` closed, see `of_LocallyIntegrable-restrict`.
+    -- compact set.
+    -- each set `u n ∩ s`.
+    -- each set `u ∩ s`.
+    -- If `f` is continuous on a compact set `K`, then it is integrable on any measurable subset
+    -- If `f` is locally integrable with respect to `Measure.restrict μ s`, it is locally integrable
+    -- If `s` is closed, being locally integrable on `s` w.r.t. `μ` is equivalent to being locally
+    -- If `s` is locally closed (e.g. open or closed), then `f` is locally integrable on `s` iff it
+    -- If a function `f` is locally integrable on a set `s` in a second countable topological space,
+    -- If a function `f` is locally integrable on a set `s` in a second countable topological space,
+    -- If a function is locally integrable in a second countable topological space,
+    -- If a function is locally integrable on a compact set, then it is integrable on that set.
+    -- If a function is locally integrable, then it is integrable on an open neighborhood of any
+    -- If a function is locally integrable, then it is integrable on any compact set.
+    -- integrable with respect to `Measure.restrict μ s`. For the one-way implication without
+    -- is integrable on every compact subset contained in `s`.
+    -- locally finite measure.
+    -- on `s`. (See `LocallyIntegrableOn.iff_LocallyIntegrable-restrict` for an iff statement when
+    -- then there exist countably many open sets `u` covering `s` such that `f` is integrable on
+    -- then there exists a sequence of open sets `u n` covering `s` such that `f` is integrable on
+    -- then there exists a sequence of open sets covering the space on which it is integrable.
+    -- to any locally finite measure.
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
     AddSemigroup-to_add, AddZero-to_zero, Function-has_smul, Module, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, Pi-add_comm_monoid, SMulZeroClass, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, le-abs_self, smul-zero, zero-smul, ∑∈, ◌→+*◌
-from mathlib.Prelude.Base use
-    Coded, El, El-reads, ap, ap_left, by_em, code_of, dec, enc, fun_ext, in_all, in_and, in_ex,
-    in_not, in_refl, insert, obtain, obtain₂, or_elim, or_inl, or_inr, out_all, out_and, out_ex,
-    subst, sym, Π_reads, Ω, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_congr, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌,
-    ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
+    ae-restrict-mem, ae-restrict_iff', ae-restrict_of_ae, ae-restrict_of_forall_mem
+    aestrongly_measurable hf =
+    aestrongly_measurable {s} hf = obtain (exists_Nat-IntegrableOn hf) λ u (_, (su, hu)).
     Antitone, AntitoneOn, AntitoneOnᵖ, BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ,
+    basics, complete_lattices, extended_reals, fields, functions, measures, modules, normed_spaces,
+    BorelSpace, MeasurableSet, MeasurableSpace, Measure, OpensMeasurableSpace,
     ChainCompletePartialOrder-to_partial_order, ConditionallyCompleteLinearOrder,
+    cocompact, exists_Icc-mem-subset_of_mem-nhds, exists_IsCompact-mem-nhds, map-nhds-Subtype-val,
+    Coded, El, El-reads, ap, ap_left, by_em, code_of, dec, enc, fun_ext, in_all, in_and, in_ex,
+    CompactIccSpace, OrderDual-compact_icc_space, cocompact-le-at_bot, cocompact-le-at_bot-at_top
     ConditionallyCompleteLinearOrder-to_linear_order,
     ConditionallyCompletePartialOrderSup-to_partial_order, Fact, Finset, Finset-set_like,
-    IsGreatest, IsLeast, LinearOrder, LinearOrder-to_partial_order, Monotone, MonotoneOn,
-    MonotoneOnᵖ, Nat-countable, OrderBot, OrderDual, OrderDual-conditionally_complete_linear_order,
-    OrderDual-order_top, OrderTop, Preorder, SemilatticeInf-to_partial_order, Set, exists_prop,
-    le-top, le_refl, le_rfl, le_trans, lower_bounds, lt_of_le_of_lt, ne_of_lt, upper_bounds, ⋃∈, ⋃◌,
-    ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆◌
-from mathlib.Prelude.Measure use
-    BorelSpace, MeasurableSet, MeasurableSpace, Measure, OpensMeasurableSpace,
-    SecondCountableTopologyEither, ae_of_all, borel, ∀ᵐ, ◌=ᵐ⟨◌⟩◌
-from mathlib.Prelude.Topology use
+    congr hf h = fold λ x. IntegrableAtFilter.congr («unfold» hf x) h
+    congr {μ} {s} h hf = fold λ x hx. obtain (IntegrableAtFilter.unfold («unfold» hf x hx)) λ t p.
+    congr-gcongr h hf = congr hf h
+    const c = grind (const-enorm, enorm-ne-top)
+    const c = grind (const-enorm, enorm-ne-top)
+    const-enorm hc = grind (LocallyIntegrable.locally_integrable_on, LocallyIntegrable.const-enorm)
+    const-enorm hc = MemLp.locally_integrable (MemLp.top-const-enorm hc) le-top
     Continuous, ContinuousAdd, ContinuousLinearMap-fun_like-coe, ContinuousOn,
+    Continuous-mul = LocallyIntegrableOn.univ.0 (
+    Continuous-smul hg hf = LocallyIntegrableOn.univ.0 (
+    ContinuousENorm, ENormedAddCommMonoid-to_eseminormed_add_comm_monoid, ESeminormedAddCommMonoid,
+    ContinuousOn-mul = (iff hs).1 λ k hk hc.
+    ContinuousOn-mul hg hg' hK =
+    ContinuousOn-mul_of_subset hg hg' hK hA hAK =
+    ContinuousOn-smul hg hf hK =
+    ContinuousOn-smul hs hf hg = (iff hs).1 λ k hk hc.
+    ContinuousOn-smul_of_subset hf hg hK hA hAK =
     EMetricSpace-to_pseudo_emetric_space, Filter-has_membership, IsClosed, IsCompact,
-    IsLocallyClosed, IsOpen, LocallyCompactSpace, OrderTopology, PseudoMetrizableSpace,
-    SecondCountableTopology, Subtype-topological_space, T2Space, TopologicalSpace, at_bot, at_top,
-    cocompact, exists_Icc-mem-subset_of_mem-nhds, exists_IsCompact-mem-nhds, map-nhds-Subtype-val,
-    mem-interior_iff_mem-nhds, mem-nhds_iff, nhds_within_mono, ◌→SL⟨◌⟩◌, 𝓝<◌, 𝓝>◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.Topology.Algebra.Support use
+    EnnReal-enormed_add_comm_monoid, Real-normed_add_comm_group
+    enorm-ne-top, norm, ‖◌‖, ‖◌‖ₑ
+    ESeminormedAddCommMonoid-to_add_comm_monoid, ESeminormedAddCommMonoid-to_eseminormed_add_monoid,
+    ESeminormedAddMonoid, ESeminormedAddMonoid-to_add_monoid, NormedAddCommGroup,
+    exists_Countable-IntegrableOn {f} {μ} {s} hf =
+    exists_Nat-IntegrableOn hf =
+    exists_Nat-IntegrableOn hf = obtain (exists_Countable-IntegrableOn hf) λ T (c, (o, (sT, hT))).
+    fold h = in_all h
     HasCompactSupport, HasCompactSupportᵖ, image-eq-zero_of_not_mem-tsupport, subset-tsupport,
-    tsupport
-use mathlib.Topology.Bases.TopologicalSpace
-from mathlib.Topology.Compactness.LocallyCompact use exists_IsCompact-subset
-use mathlib.Topology.Continuous.ContinuousAt
-use mathlib.Topology.Defs.Basic.IsLocallyClosed
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul
-use mathlib.Topology.MetricSpace.Bounded.Metric
-from mathlib.Topology.NhdsWithin use
+    Ici_iff_IntegrableAtFilter-at_top =
+    iff hs = (λ hf _. IntegrableOn-IsCompact-subset hf,
+    iff {f} {μ} = (λ hf k. IntegrableOn-IsCompact hf,
+    iff_IntegrableAtFilter-at_bot = (λ hf. (integrable_at_filter hf at_bot, locally_integrable hf),
+    iff_IntegrableAtFilter-at_bot-at_top =
+    iff_IntegrableAtFilter-cocompact = (λ hf. (integrable_at_filter hf _, locally_integrable hf),
+    iff_LocallyIntegrable-restrict hs =
+    Iio_iff_IntegrableAtFilter-at_bot-nhds_within {a} =
+    in_not, in_refl, insert, obtain, obtain₂, or_elim, or_inl, or_inr, out_all, out_and, out_ex,
+    Integrable-of_HasCompactSupport {f} hf hcf =
+    IntegrableAtFilter, IntegrableAtFilterᵖ, IntegrableOn, IntegrableOnᵖ, integrable_on-union
+    IntegrableOn-Icc = search (ContinuousOn.IntegrableOn-Icc, continuous_on)
+    IntegrableOn-Icc hf = search (IntegrableOn-IsCompact, IsCompact.icc)
+    IntegrableOn-Ioc = IntegrableOn.mono_Set IntegrableOn-Icc Set.Ioc.subset-Icc_self
+    IntegrableOn-IsCompact hf hk =
+    IntegrableOn-IsCompact hK hf = search (IntegrableOn-IsCompact', IsCompact.measurable_set)
+    IntegrableOn-IsCompact hs hanti = MemLp.one_iff_Integrable.0 (MemLp-IsCompact hs hanti)
+    IntegrableOn-IsCompact hs hmono = MemLp.one_iff_Integrable.0 (MemLp-IsCompact hs hmono)
+    IntegrableOn-IsCompact {f} {μ} hf hs =
+    IntegrableOn-IsCompact' hK h'K hf =
+    IntegrableOn-IsCompact-subset hf hst ht = search (mono_Set, IntegrableOn-IsCompact)
+    IntegrableOn-nhds-IsCompact {f} {μ} hf hk =
+    IntegrableOn-of_measure-ne-top hanti ha hb hs h's =
+    IntegrableOn-of_measure-ne-top hmono ha hb hs h's =
+    IntegrableOn-of_subset-IsCompact {μ} {s} {f} hf hK hs h's mus =
     inter-mem-nhds_within, mem-nhds_within, nhds_within-inter_of_mem, nhds_within-le-nhds,
+    IsFiniteMeasureOnCompacts, IsLocallyFiniteMeasure, Restrict-is_finite_measure
+    IsGreatest, IsLeast, LinearOrder, LinearOrder-to_partial_order, Monotone, MonotoneOn,
+    IsLocallyClosed, IsOpen, LocallyCompactSpace, OrderTopology, PseudoMetrizableSpace,
+    le-top, le_refl, le_rfl, le_trans, lower_bounds, lt_of_le_of_lt, ne_of_lt, upper_bounds, ⋃∈, ⋃◌,
+    locally_integrable_on hf hK = LocallyIntegrableOn.fold λ x. integrable_at-nhds_within hf hK
+    LocallyIntegrable.congr-gcongr, LocallyIntegrable.mono_measure-gcongr,
+    LocallyIntegrable.neg_iff, LocallyIntegrable.smul_iff)
+    LocallyIntegrableOn.mono_measure-gcongr)
+    mem-interior_iff_mem-nhds, mem-nhds_iff, nhds_within_mono, ◌→SL⟨◌⟩◌, 𝓝<◌, 𝓝>◌, 𝓝◌, 𝓝⟨◌⟩
+    MemLp-IsCompact =
+    MemLp-IsCompact {p} {f} hs hmono =
+    MemLp-of_measure-ne-top hanti ha hb hs h's =
+    MemLp-of_measure-ne-top hmono ha hb hs h's =
+    MemLp-top =
+    MemLp-top {f} hmono {a} {b} ha hb h's =
+    mod _ {κ} {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+    mod _ {κ} {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+    mod _ {ℓ₂ ℓ₃} {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+    mod _ {ℓ₂ ℓ₃} {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+    mod _ {ℓ₂ ℓ₃} ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ {ε''' : Type ℓ₂}
+    mod _ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄ ⦃t2X : T2Space X⦄ {μ : Measure X}
+    mono hf hg h =
+    mono hf hg h = fold λ x hx. obtain (out_ex («unfold» hf x hx)) λ U k. in_ex U (
+    mono_enorm hf hg h =
+    mono_enorm hf hg h = fold λ x hx. obtain (IntegrableAtFilter.unfold («unfold» hf x hx)) λ t p.
+    mono_measure hf h = fold λ x hx. IntegrableAtFilter.mono_measure («unfold» hf x hx) h
+    mono_measure hf h = fold λ x. IntegrableAtFilter.mono_measure («unfold» hf x) h
+    mono_measure' {s} hf h = fold λ x hx.
+    mono_measure-gcongr h hf = mono_measure hf h
+    mono_measure-gcongr h hf = mono_measure hf h
+    MonotoneOnᵖ, Nat-countable, OrderBot, OrderDual, OrderDual-conditionally_complete_linear_order,
+    mul-Continuous = LocallyIntegrableOn.univ.0 (
+    mul-ContinuousOn = (iff hs).1 λ k hk hc.
+    mul-ContinuousOn {K} hg hg' hK =
+    mul-ContinuousOn_of_subset hg hg' hA hK hAK =
+    neg hf = fold λ x hx. IntegrableAtFilter.neg («unfold» hf x hx)
+    neg hf = fold λ x. IntegrableAtFilter.neg («unfold» hf x)
+    neg_iff =
+    neg_iff = (λ h. fold λ x hx. IntegrableAtFilter.neg_iff.0 («unfold» h x hx),
+    NegZeroClass-to_zero, Pi-add_comm_monoid, SMulZeroClass, SMulZeroClass-to_smul,
     nhds_within-univ, self_mem-nhds_within
-from mathlib.Topology.Order.Compact use
-    CompactIccSpace, OrderDual-compact_icc_space, cocompact-le-at_bot, cocompact-le-at_bot-at_top
-from mathlib.Topology.Order.LeftRightNhds use mem-nhds_lt_iff_exists_Ioo-subset
-from mathlib.Topology.Order.Real use EnnReal-topological_space
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-use std.Logic.Or
-mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.AeMeasurable use
-      restrict_of_MonotoneOn
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeMeasurable use
-      aestrongly_measurable
-pub mod Antitone where
-  pub from mathlib.Order.Monotone.Basic.Antitone use dual_right
-
-mod Bornology where
-  pub mod IsBounded where
+    NoMaxOrder, NoMinOrder, OrderDual-no_min_order, no_bot_order_of_no_min_order
+    NontriviallyNormedField, NormedField, NormedField-to_field, NormedField-to_norm
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    norm hf = fold λ t ht.
+    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
+    NormedAddGroup-to_seminormed_add_group, SeminormedAddCommGroup-to_pseudo_metric_space,
+    NormedRing, NormedRing-to_ring, NormedRing-to_seminormed_ring, RingHomIsometric
+    of_LocallyIntegrable-restrict hf = fold λ x _.
+    order_duals, order_topologies, separation, sets
+    OrderDual-order_top, OrderTop, Preorder, SemilatticeInf-to_partial_order, Set, exists_prop,
+    pub aestrongly_measurable :
+    pub aestrongly_measurable :
+    pub congr :
+    pub congr : {g : X → ε} {μ : Measure X} (hf : LocallyIntegrable f μ) (h : f =ᵐ⟨ μ ⟩ g)
+    pub congr-gcongr : {g : X → ε} {μ : Measure X} (h : f =ᵐ⟨ μ ⟩ g) (hf : LocallyIntegrable f μ)
+    pub const {κ} :
+    pub const {κ} :
+    pub const-enorm {κ} :
+    pub const-enorm {κ} :
+    pub Continuous-mul : LocallyIntegrable (λ x. g x * f x) μ
+    pub Continuous-smul :
+    pub ContinuousOn-mul :
+    pub ContinuousOn-mul : LocallyIntegrableOn (λ x. g x * f x) s μ
+    pub ContinuousOn-mul_of_subset :
+    pub ContinuousOn-smul :
+    pub ContinuousOn-smul :
+    pub ContinuousOn-smul_of_subset :
+    pub exists_Countable-IntegrableOn :
+    pub exists_Nat-IntegrableOn :
+    pub exists_Nat-IntegrableOn :
+    pub fold : (h : (x : X) → IntegrableAtFilter f (𝓝 x) μ) → LocallyIntegrable f μ
     pub from mathlib.Analysis.Normed.Group.Bounded.Bornology.IsBounded use exists_norm-le
-
-pub mod Continuous where
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.Continuous use
-      MemLp-top_of_HasCompactSupport
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Continuous use integrable_at-nhds
-  pub from mathlib.Topology.Continuous.Continuous use continuous_at
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
-
-pub mod ContinuousLinearMap where
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.ContinuousLinearMap use
-      IntegrableAtFilter-comp
-
-pub mod ContinuousOn where
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.ContinuousOn use
-      AeStronglyMeasurable-of_subset-IsCompact, aestrongly_measurable, integrable_at-nhds_within
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use mono
-
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
-
-mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use mem-at_bot_sets
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Filter use Iic-mem-at_bot, Iio-mem-at_bot
-  pub from mathlib.Order.Filter.Defs.Filter use inter-mem
-  pub from mathlib.Topology.Compactness.Compact.Filter use mem-cocompact'
-
-mod Finset where
+    pub from mathlib.Core.Prelude.Or use resolve_left
+    pub from mathlib.Data.Set.Basic.Set.Subset use refl, rfl
+    pub from mathlib.Data.Set.Countable.Set.Countable use exists_eq-range, image, insert
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use zero
+    pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Measure.FiniteAtFilter use «unfold»
+    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use subset-Iic_self
+    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iio
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use subset-Icc_self
+    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Iic use subset-Iic-union-Icc
+    pub Ici_iff_IntegrableAtFilter-at_top : {f : X → ε} {μ : Measure X} {a : X}
+    pub iff :
+    pub iff :
+    pub iff_IntegrableAtFilter-at_bot {κ} :
+    pub iff_IntegrableAtFilter-at_bot-at_top {κ} :
+    pub iff_IntegrableAtFilter-cocompact {κ} :
+    pub iff_LocallyIntegrable-restrict :
+    pub Iio_iff_IntegrableAtFilter-at_bot-nhds_within :
+    pub Integrable-of_HasCompactSupport :
+    pub IntegrableOn-Icc :
+    pub IntegrableOn-Icc : IntegrableOn f (Set.Icc a b) μ
+    pub IntegrableOn-Ioc : IntegrableOn f (Set.Ioc a b) μ
+    pub IntegrableOn-IsCompact :
+    pub IntegrableOn-IsCompact :
+    pub IntegrableOn-IsCompact :
+    pub IntegrableOn-IsCompact :
+    pub IntegrableOn-IsCompact :
+    pub IntegrableOn-IsCompact' :
+    pub IntegrableOn-IsCompact-subset :
+    pub IntegrableOn-nhds-IsCompact :
+    pub IntegrableOn-of_measure-ne-top :
+    pub IntegrableOn-of_measure-ne-top :
+    pub IntegrableOn-of_subset-IsCompact :
+    pub locally_integrable_on :
+    pub MemLp-IsCompact :
+    pub MemLp-IsCompact :
+    pub MemLp-of_measure-ne-top :
+    pub MemLp-of_measure-ne-top :
+    pub MemLp-top :
+    pub MemLp-top :
+    pub mono {ℓ₂ ℓ₃} :
+    pub mono {ℓ₂ ℓ₃} :
+    pub mono_enorm {ℓ₂ ℓ₃} :
+    pub mono_enorm {ℓ₂ ℓ₃} :
+    pub mono_measure :
+    pub mono_measure :
+    pub mono_measure' :
+    pub mono_measure-gcongr :
+    pub mono_measure-gcongr :
+    pub mul-Continuous : LocallyIntegrable (λ x. f x * g x) μ
+    pub mul-ContinuousOn :
+    pub mul-ContinuousOn : LocallyIntegrableOn (λ x. f x * g x) s μ
+    pub mul-ContinuousOn_of_subset :
+    pub neg : (hf : LocallyIntegrable f μ) → LocallyIntegrable (- f) μ
+    pub neg : (hf : LocallyIntegrableOn f s μ) → LocallyIntegrableOn (- f) s μ
+    pub neg_iff : LocallyIntegrable (- f) μ ↔ LocallyIntegrable f μ
+    pub neg_iff : LocallyIntegrableOn (- f) s μ ↔ LocallyIntegrableOn f s μ
+    pub norm {κ} :
+    pub of_LocallyIntegrable-restrict :
+    pub smul : (hf : LocallyIntegrableOn f s μ) (c : 𝕜) → LocallyIntegrableOn (c • f) s μ
+    pub smul-Continuous :
+    pub smul-ContinuousOn :
+    pub smul-ContinuousOn :
+    pub smul-ContinuousOn_of_subset :
+    pub smul_iff : (c : 𝕜) → LocallyIntegrableOn (c • f) s μ ↔ c ≡ 𝟘 ∨₁ LocallyIntegrableOn f s μ
+    pub sub : {g : X → E} (hf : LocallyIntegrable f μ) (hg : LocallyIntegrable g μ)
+    pub sub : {g : X → E} (hf : LocallyIntegrableOn f s μ) (hg : LocallyIntegrableOn g s μ)
+    pub zero : LocallyIntegrable {ε = ε''} (λ _. 𝟘) μ
+    pub zero : {s : Set X} → LocallyIntegrableOn {ε = ε''} (λ _. 𝟘) s μ
+    pub «unfold» : (h : LocallyIntegrable f μ) (x : X) → IntegrableAtFilter f (𝓝 x) μ
+    SecondCountableTopology, Subtype-topological_space, T2Space, TopologicalSpace, at_bot, at_top,
+    SecondCountableTopologyEither, ae_of_all, borel, ∀ᵐ, ◌=ᵐ⟨◌⟩◌
+    Semifield-to_comm_semiring, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
+    smul hf c = fold λ x hx. IntegrableAtFilter.smul («unfold» hf x hx) c
+    smul-Continuous hg hf = LocallyIntegrableOn.univ.0 (
+    smul-ContinuousOn hs hf hg = (iff hs).1 λ k hk hc.
+    smul-ContinuousOn {K} hf hg hK =
+    smul-ContinuousOn_of_subset hf hg hA hK hAK =
+    smul_iff c =
+    sub hf hg = fold λ x hx. IntegrableAtFilter.sub («unfold» hf x hx) («unfold» hg x hx)
+    sub hf hg = fold λ x. IntegrableAtFilter.sub («unfold» hf x) («unfold» hg x)
+    SubNegMonoid-to_sub, le-abs_self, smul-zero, zero-smul, ∑∈, ◌→+*◌
+    subst, sym, Π_reads, Ω, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_congr, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌,
+    tsupport
+    unfolding AntitoneOnᵖ DFunLike.coe Equiv.refl MonotoneOnᵖ OrderDual.of_dual Set ◌≤ᵖ◌
+    unfolding AntitoneOnᵖ DFunLike.coe Equiv.refl MonotoneOnᵖ OrderDual.of_dual Set ◌≤ᵖ◌
+    unfolding AntitoneOnᵖ DFunLike.coe Equiv.refl MonotoneOnᵖ OrderDual.of_dual Set ◌≤ᵖ◌
+    unfolding BddAboveᵖ BddBelowᵖ Set Set.Nonemptyᵖ Set.image lower_bounds upper_bounds ◌∈ᵖ◌ norm
+    unfolding HasCompactSupportᵖ
+    unfolding IntegrableAtFilterᵖ
+    unfolding IntegrableAtFilterᵖ IntegrableOnᵖ
+    unfolding IntegrableAtFilterᵖ IntegrableOnᵖ
+    unfolding IntegrableAtFilterᵖ ∃ᵖ
+    unfolding IntegrableOnᵖ
+    unfolding IntegrableOnᵖ
+    unfolding IntegrableOnᵖ
+    unfolding IntegrableOnᵖ
+    unfolding IntegrableOnᵖ Integrableᵖ
+    unfolding IntegrableOnᵖ Integrableᵖ
+    unfolding IntegrableOnᵖ Integrableᵖ
+    unfolding IntegrableOnᵖ Integrableᵖ
+    unfolding IntegrableOnᵖ Integrableᵖ Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+    unfolding IntegrableOnᵖ Integrableᵖ Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+    unfolding IntegrableOnᵖ Integrableᵖ Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+    unfolding IntegrableOnᵖ Integrableᵖ ◌≤ᵖ◌
+    unfolding IntegrableOnᵖ Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
+    unfolding IntegrableOnᵖ ◌≤ᵖ◌
+    unfolding LocallyIntegrableᵖ
+    unfolding LocallyIntegrableᵖ
+    unfolding LocallyIntegrableᵖ ◌≤ᵖ◌
+    unfolding Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
+    unfolding Set.Iio Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
+    unfolding ◌≤ᵖ◌
+    zero = search (Integrable.locally_integrable, Root.Integrable.zero)
+    zero = search (LocallyIntegrable.locally_integrable_on, LocallyIntegrable.zero)
+    {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+    {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+    {μ : Measure X} (h : f =ᵐ⟨ μ ⟩ g)
+    {μ : Measure X} {s : Set X} (h : f =ᵐ⟨ Measure.restrict μ s ⟩ g)
+    «unfold» h = out_all h
+    → LocallyIntegrable f μ ↔ LocallyIntegrable g μ
+    → LocallyIntegrableOn f s μ ↔ LocallyIntegrableOn g s μ
+    ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆◌
+    ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ (f : X → ε)
+    ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ (f : X → ε)
+    ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f g : X → ε}
+    ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f g : X → ε}
+  --
+  -- `Measure.restrict μ s`. For example, `λ (x : ℝ). 𝟙 / x` is locally integrable on `Set.Ioo 𝟘 𝟙`
+  -- A continuous function `f` is locally integrable with respect to any locally finite measure.
+  -- A function `f : X → E` is *locally integrable on s*, for `s ⊆ X`, if for every `x ∈ s` there is
+  -- A function `f : X → ε` is *locally integrable* if it is integrable on a neighborhood of every
+  -- a neighborhood of `x` within `s` on which `f` is integrable.
+  -- Lebesgue measure restricted to `Set.Ioo 𝟘 𝟙`.
+  -- Note that this is, in general, strictly weaker than local integrability with respect to
+  -- point. In particular, it is integrable on all compact sets,
+  -- see `LocallyIntegrable.IntegrableOn-IsCompact`.
+  -- with respect to the Lebesgue measure, but it is *not* locally integrable with respect to the
+  abbrev pub LocallyIntegrable : Type 0
+  abbrev pub LocallyIntegrableOn : Type 0
+  add hf hg = fold λ x hx. IntegrableAtFilter.add («unfold» hf x hx) («unfold» hg x hx)
+  add hf hg = fold λ x. IntegrableAtFilter.add («unfold» hf x) («unfold» hg x)
+  comap hs =
+  iff_IntegrableAtFilter-at_top {X} ⦃oX⦄ =
+  Iic_iff_IntegrableAtFilter-at_bot {X} {a} =
+  indicator hf hs = fold λ x.
+  IntegrableOn-u_icc hf = IntegrableOn-Icc hf
+  Ioi_iff_IntegrableAtFilter-at_top-nhds_within {X} ⦃oX⦄ ⦃ciX⦄ ⦃nmoX⦄ ⦃otX⦄ =
+  locally_integrable hf = LocallyIntegrable.fold (integrable_at-nhds hf)
+  locally_integrable hf = LocallyIntegrable.fold λ x. integrable_at_filter hf (𝓝 x)
+  locally_integrable {E} ⦃oX⦄ ⦃oE⦄ hanti =
+  locally_integrable {μ} hf hp = LocallyIntegrable.fold λ x.
+  locally_integrable {μ} hmono = LocallyIntegrable.fold λ x.
+  locally_integrable_on hf s =
+  locally_integrable_on {s} hf =
+  LocallyIntegrable = El LocallyIntegrableᵖ
+  LocallyIntegrableOn = El LocallyIntegrableOnᵖ
+  LocallyIntegrableOn-comp L hf =
+  LocallyIntegrableOnᵖ = code_of ((x : X) → x ∈ s → IntegrableAtFilter f (𝓝⟨ s ⟩ x) μ)
+  LocallyIntegrableᵖ = code_of ((x : X) → IntegrableAtFilter f (𝓝 x) μ)
+  map-Homeomorph e =
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+  mod _ {ℓ₁} {X : Type ℓ₁} ⦃cX : Coded X⦄ where
+  mod _ {ℓ₁} {X : Type ℓ₁} ⦃cX : Coded X⦄ where
+  mod _ {ℓ₁} {X : Type ℓ₁} ⦃cX : Coded X⦄ where
+  pub add {ℓ κ} :
+  pub add {ℓ κ} :
+  pub comap {ℓ κ} :
   pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum_induction
   pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
-
-mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use continuous, symm, symm_apply_apply
-  unfoldable pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Homeomorph use
-      to_measurable_equiv
-
-pub mod Integrable where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
-      aestrongly_measurable, bdd_mul, bdd_smul, congr, enorm, mono, mono_enorm, mul_bdd, norm,
-      smul_bdd, smul_of_top_left, smul_of_top_right
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use
-      indicator_iff, integrable_at_filter
-
-pub mod IntegrableOn where
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn use
-      empty, iff_Integrable_of_support-subset, indicator, map-equiv, mono, mono_Set, mono_measure',
-      union, univ
-
-mod IsClosed where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use measurable_set
-  pub from mathlib.Topology.Algebra.Support.IsClosed use tsupport
-
-mod IsCompact where
-  pub from mathlib.Analysis.Normed.Group.Bounded.IsCompact use exists_bound_of_ContinuousOn
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsCompact use measurable_set
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsCompact use
-      measure-lt-top, measure-ne-top
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use
-      image_of_ContinuousOn, induction_on, inter_left
-  pub from mathlib.Topology.MetricSpace.Bounded.IsCompact use is_bounded
-  pub from mathlib.Topology.Order.Compact.IsCompact use IsGreatest-s_sup, IsLeast-s_inf, icc
-
-mod IsGreatest where
-  pub from mathlib.Order.Bounds.Basic.IsGreatest use icc
-  pub from mathlib.Order.Bounds.Defs.IsGreatest use «unfold»
-
-mod IsLeast where
-  pub from mathlib.Order.Bounds.Basic.IsLeast use icc
-  pub from mathlib.Order.Bounds.Defs.IsLeast use «unfold»
-
-mod IsOpen where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
-  pub from mathlib.Topology.Basic.IsOpen use empty, is_locally_closed, union
-  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
-
-mod MeasurableEmbedding where
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.MeasurableEmbedding use
-      IntegrableAtFilter-iff_comap
-  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use Subtype-coe
-
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use icc
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use univ
-
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Comap.Measure use comap
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
-      restrict, restrict-empty, restrict-restrict, restrict-univ, restrict_apply, restrict_mono
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Measure use finite_at-nhds
-
-  pub mod FiniteAtFilter where
-    pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Measure.FiniteAtFilter use «unfold»
-
-pub mod MemLp where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MemLp use one_iff_Integrable
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use
-      measure-zero, mono, restrict, top-const, top-const-enorm
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.CompareExp.MemLp use
-      mono_exponent, mono_exponent_of_measure-support-ne-top
-
-pub mod Monotone where
-  pub from mathlib.Order.Monotone.Defs.Monotone use monotone_on
-
-pub mod MonotoneOn where
-  pub from mathlib.Order.Monotone.Defs.MonotoneOn use «unfold»
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod OrderDual where
-  pub from mathlib.Order.BoundedOrder.Basic.OrderDual use order_top
-  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.OrderDual use
-      conditionally_complete_linear_order
-  pub from mathlib.Order.Max.OrderDual use no_min_order
-  pub from mathlib.Order.OrderDual.OrderDual use linear_order
-  pub from mathlib.Topology.Order.Basic.OrderDual use order_topology
-  pub from mathlib.Topology.Order.Compact.OrderDual use compact_icc_space
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use coded, of_dual, to_dual
-
-mod Set where
   pub from mathlib.Algebra.Module.Basic.Set use indicator-smul, indicator-smul_left
   pub from mathlib.Algebra.Notation.Indicator.Set use indicator, indicator-eq_self
+  pub from mathlib.Analysis.Normed.Group.Bounded.IsCompact use exists_bound_of_ContinuousOn
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+  pub from mathlib.Base.Primitives.Nonempty use intro
   pub from mathlib.Data.Set.Basic.Set use
-      empty-inter, eq-empty-or-Nonempty, eq-univ_of_univ-subset, inter-eq_right, inter-subset_left,
-      inter-subset_right, inter-univ, inter_comm, union-subset-union, univ-inter
   pub from mathlib.Data.Set.Countable.Set use Countable
   pub from mathlib.Data.Set.Defs.Set use ext, univ
   pub from mathlib.Data.Set.Insert.Set use insert-Nonempty, mem-insert_iff, subset-insert
   pub from mathlib.Data.Set.Lattice.Image.Set use bi_union-image
   pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-inter, mem-i_union_of_mem
   pub from mathlib.Data.Set.Operations.Set use
-      mem-image_of_mem, mem-preimage, mem-range, mem-range_self, mem-univ, range
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use measurable_set
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsCompact use measurable_set
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.AeMeasurable use
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use icc
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MemLp use one_iff_Integrable
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.Continuous use
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.CompareExp.MemLp use
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeMeasurable use
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Continuous use integrable_at-nhds
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.ContinuousLinearMap use
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.ContinuousOn use
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn use
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.MeasurableEmbedding use
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use univ
+  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use Subtype-coe
+  pub from mathlib.MeasureTheory.Measure.Comap.Measure use comap
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsCompact use
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Measure use finite_at-nhds
   pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-union_self, inter-compl_self
+  pub from mathlib.Order.BoundedOrder.Basic.OrderDual use order_top
+  pub from mathlib.Order.Bounds.Basic.IsGreatest use icc
+  pub from mathlib.Order.Bounds.Basic.IsLeast use icc
+  pub from mathlib.Order.Bounds.Defs.IsGreatest use «unfold»
+  pub from mathlib.Order.Bounds.Defs.IsLeast use «unfold»
+  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.OrderDual use
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use mem-at_bot_sets
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Filter use Iic-mem-at_bot, Iio-mem-at_bot
+  pub from mathlib.Order.Filter.Defs.Filter use inter-mem
   pub from mathlib.Order.Interval.Set.Defs.Set use Ioc
   pub from mathlib.Order.Interval.Set.LinearOrder.Set use Iio-subset-Iic-union-Ioo
+  pub from mathlib.Order.Max.OrderDual use no_min_order
+  pub from mathlib.Order.Monotone.Basic.Antitone use dual_right
+  pub from mathlib.Order.Monotone.Defs.Monotone use monotone_on
+  pub from mathlib.Order.Monotone.Defs.MonotoneOn use «unfold»
+  pub from mathlib.Order.OrderDual.OrderDual use linear_order
   pub from mathlib.Order.SetNotation.Set use mem-i_union
+  pub from mathlib.Topology.Algebra.Support.IsClosed use tsupport
+  pub from mathlib.Topology.Basic.IsOpen use empty, is_locally_closed, union
+  pub from mathlib.Topology.Compactness.Compact.Filter use mem-cocompact'
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+  pub from mathlib.Topology.Continuous.Continuous use continuous_at
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use mono
+  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use continuous, symm, symm_apply_apply
+  pub from mathlib.Topology.MetricSpace.Bounded.IsCompact use is_bounded
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Order.Basic.OrderDual use order_topology
+  pub from mathlib.Topology.Order.Compact.IsCompact use IsGreatest-s_sup, IsLeast-s_inf, icc
+  pub from mathlib.Topology.Order.Compact.OrderDual use compact_icc_space
+  pub iff_IntegrableAtFilter-at_top {ℓ κ} :
+  pub Iic_iff_IntegrableAtFilter-at_bot {ℓ κ} :
+  pub indicator {ℓ κ} :
+  pub IntegrableOn-u_icc {ℓ κ} :
+  pub Ioi_iff_IntegrableAtFilter-at_top-nhds_within {ℓ κ} :
+  pub locally_integrable {ℓ κ} :
+  pub locally_integrable {ℓ κ} :
+  pub locally_integrable {ℓ κ} :
+  pub locally_integrable {ℓ κ} :
+  pub locally_integrable {ℓ κ} :
+  pub locally_integrable_on {ℓ κ} :
+  pub locally_integrable_on {ℓ κ} :
+  pub LocallyIntegrableOn-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub map-Homeomorph {ℓ₁ ℓ₂ ℓ₃} :
+  pub mod Countable where
+  pub mod FiniteAtFilter where
+  pub mod Icc where
+  pub mod Iic where
+  pub mod Integrable where
+  pub mod Ioc where
+  pub mod IsBounded where
+  pub mod Or where
+  pub mod Subset where
+  pub univ {ℓ κ} :
   unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image, inter
+  unfoldable pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Homeomorph use
   unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Iic, Iio, Ioi
   unfoldable pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc, u_ioc
-
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use exists_eq-range, image, insert
-
-  pub mod Icc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use subset-Iic_self
-
-  pub mod Iic where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iio
-    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Iic use subset-Iic-union-Icc
-
-  pub mod Ioc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use subset-Icc_self
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use refl, rfl
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Root where
-  pub mod Integrable where
-    pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use zero
-
-  pub mod Or where
-    pub from mathlib.Core.Prelude.Or use resolve_left
-
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-    ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ (f : X → ε)
-    (s : Set X) (μ : Measure X) where
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use coded, of_dual, to_dual
   unfoldable pub LocallyIntegrableOnᵖ : Ω
-  LocallyIntegrableOnᵖ = code_of ((x : X) → x ∈ s → IntegrableAtFilter f (𝓝⟨ s ⟩ x) μ)
-
-  -- A function `f : X → E` is *locally integrable on s*, for `s ⊆ X`, if for every `x ∈ s` there is
-  -- a neighborhood of `x` within `s` on which `f` is integrable.
-  --
-  -- Note that this is, in general, strictly weaker than local integrability with respect to
-  -- `Measure.restrict μ s`. For example, `λ (x : ℝ). 𝟙 / x` is locally integrable on `Set.Ioo 𝟘 𝟙`
-  -- with respect to the Lebesgue measure, but it is *not* locally integrable with respect to the
-  -- Lebesgue measure restricted to `Set.Ioo 𝟘 𝟙`.
-  abbrev pub LocallyIntegrableOn : Type 0
-  LocallyIntegrableOn = El LocallyIntegrableOnᵖ
-
-pub mod LocallyIntegrableOn where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    mod _ {κ} {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε} {s : Set X}
-        {μ : Measure X} where
-      pub fold :
-          (h : (x : X) → x ∈ s → IntegrableAtFilter f (𝓝⟨ s ⟩ x) μ) → LocallyIntegrableOn f s μ
-      unfolding LocallyIntegrableOnᵖ
-      fold h = enc h
-
-      pub «unfold» :
-          (h : LocallyIntegrableOn f s μ) (x : X) → x ∈ s → IntegrableAtFilter f (𝓝⟨ s ⟩ x) μ
-      unfolding LocallyIntegrableOnᵖ
-      «unfold» h = dec h
-
-    mod _ {κ} {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε} {μ : Measure X}
-        {s : Set X} where
-      pub mono_Set :
-          (hf : LocallyIntegrableOn f s μ) {t : Set X} (hst : t ⊆ s) → LocallyIntegrableOn f t μ
-      unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-      mono_Set hf hst = fold λ x hx.
-          IntegrableAtFilter.Filter-mono (nhds_within_mono x hst) («unfold» hf x (hst ⬝ x ⬝ hx))
-
-      pub mono_Set-gcongr :
-          {t : Set X} (hst : t ⊆ s) (hf : LocallyIntegrableOn f s μ) → LocallyIntegrableOn f t μ
-      mono_Set-gcongr hst hf = mono_Set hf hst
-
-      pub enorm : (hf : LocallyIntegrableOn f s μ) → LocallyIntegrableOn (λ x. ‖ f x ‖ₑ) s μ
-      unfolding IntegrableOnᵖ Integrableᵖ
-      enorm hf = fold λ x hx.
-          obtain (IntegrableAtFilter.unfold («unfold» hf x hx))
-            λ U hU. IntegrableAtFilter.fold (∣ (U, (hU.0, Integrable.enorm hU.1)) ∣₁)
-
-    pub norm {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} {s : Set X} {f : X → E}
-        (hf : LocallyIntegrableOn f s μ)
-        → LocallyIntegrableOn (λ x. ‖ f x ‖) s μ
-    unfolding IntegrableAtFilterᵖ IntegrableOnᵖ
-    norm hf = fold λ t ht.
-        obtain (out_ex («unfold» hf t ht))
-          λ U h. in_ex U (in_and (out_and h).0 (Integrable.norm (out_and h).1))
-
-  mod _ {ℓ₁} {X : Type ℓ₁} ⦃cX : Coded X⦄ where
-    pub mono_enorm {ℓ₂ ℓ₃} :
-        {ε : Type ℓ₂} ⦃cε : Coded ε⦄ {ε' : Type ℓ₃} ⦃cε' : Coded ε'⦄ ⦃msX : MeasurableSpace X⦄
-        ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
-        ⦃tε' : TopologicalSpace ε'⦄ ⦃cenε' : ContinuousENorm ε'⦄ {f : X → ε} {μ : Measure X}
-        {s : Set X} (hf : LocallyIntegrableOn f s μ) {g : X → ε'} (hg : AeStronglyMeasurable g μ)
-        (h : ∀ᵐ μ λ (x : X). ‖ g x ‖ₑ ≤ᵖ ‖ f x ‖ₑ)
-        → LocallyIntegrableOn g s μ
-    unfolding IntegrableOnᵖ Integrableᵖ
-    mono_enorm hf hg h = fold λ x hx. obtain (IntegrableAtFilter.unfold («unfold» hf x hx)) λ t p.
-        IntegrableAtFilter.fold (
-          ∣ (t, (p.0,
-            Integrable.mono_enorm p.1 (AeStronglyMeasurable.restrict hg) (ae-restrict_of_ae h))) ∣₁)
-
-    pub mono {ℓ₂ ℓ₃} :
-        {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃msX : MeasurableSpace X⦄
-        ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
-        {μ : Measure X} {s : Set X} {f : X → E} (hf : LocallyIntegrableOn f s μ) {g : X → F}
-        (hg : AeStronglyMeasurable g μ) (h : ∀ᵐ μ λ (x : X). ‖ g x ‖ ≤ᵖ ‖ f x ‖)
-        → LocallyIntegrableOn g s μ
-    unfolding IntegrableAtFilterᵖ IntegrableOnᵖ
-    mono hf hg h = fold λ x hx. obtain (out_ex («unfold» hf x hx)) λ U k. in_ex U (
-        in_and (out_and k).0
-          (Integrable.mono (out_and k).1 (AeStronglyMeasurable.restrict hg) (ae-restrict_of_ae h)))
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ where
-    pub mono_measure' :
-        ⦃omX : OpensMeasurableSpace X⦄ {f : X → ε} {μ ν : Measure X} {s : Set X}
-        (hf : LocallyIntegrableOn f s μ) (h : Measure.restrict ν s ≤ Measure.restrict μ s)
-        → LocallyIntegrableOn f s ν
-    mono_measure' {s} hf h = fold λ x hx.
-        obtain (IntegrableAtFilter.unfold («unfold» hf x hx)) λ t p.
-          obtain (mem-nhds_within.0 p.0) λ u' q. IntegrableAtFilter.fold (
-            ∣ (u' ∩ s,
-              (Filter.inter-mem
-                (mem-nhds_within.1 (∣ (u', (q.0, (q.1.0, Set.inter-subset_left))) ∣₁))
-                self_mem-nhds_within,
-              IntegrableOn.mono_measure' (IntegrableOn.mono_Set p.1 q.1.1) (
-                rw (← Measure.restrict-restrict (IsOpen.measurable_set q.0),
-                    ← Measure.restrict-restrict (IsOpen.measurable_set q.0))
-                  (Measure.restrict_mono (le_refl u') h)))) ∣₁)
-
-    pub mono_measure :
-        {f : X → ε} {μ ν : Measure X} {s : Set X} (hf : LocallyIntegrableOn f s μ) (h : ν ≤ μ)
-        → LocallyIntegrableOn f s ν
-    mono_measure hf h = fold λ x hx. IntegrableAtFilter.mono_measure («unfold» hf x hx) h
-
-    pub mono_measure-gcongr :
-        {f : X → ε} {μ ν : Measure X} {s : Set X} (h : ν ≤ μ) (hf : LocallyIntegrableOn f s μ)
-        → LocallyIntegrableOn f s ν
-    mono_measure-gcongr h hf = mono_measure hf h
-
-    pub congr :
-        {f g : X → ε} {μ : Measure X} {s : Set X} (h : f =ᵐ⟨ Measure.restrict μ s ⟩ g)
-        (hf : LocallyIntegrableOn f s μ)
-        → LocallyIntegrableOn g s μ
-    unfolding IntegrableOnᵖ Integrableᵖ
-    congr {μ} {s} h hf = fold λ x hx. obtain (IntegrableAtFilter.unfold («unfold» hf x hx)) λ t p.
-        IntegrableAtFilter.fold (
-          ∣ (s ∩ t, (Filter.inter-mem self_mem-nhds_within p.0,
-            Integrable.congr (IntegrableOn.mono_Set p.1 Set.inter-subset_right) (
-              EventuallyEq.Filter-mono h
-                (ae_mono (Measure.restrict_mono Set.inter-subset_left (le_refl μ)))))) ∣₁)
-
-pub locally_integrable_on_congr {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-    ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f g : X → ε}
-    {μ : Measure X} {s : Set X} (h : f =ᵐ⟨ Measure.restrict μ s ⟩ g)
-    → LocallyIntegrableOn f s μ ↔ LocallyIntegrableOn g s μ
-locally_integrable_on_congr h = search (LocallyIntegrableOn.congr, EventuallyEq.symm)
-
-pub mod IntegrableOn where
-  pub locally_integrable_on {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
-      {μ : Measure X} {s : Set X} (hf : IntegrableOn f s μ)
-      → LocallyIntegrableOn f s μ
-  unfolding IntegrableAtFilterᵖ
-  locally_integrable_on {s} hf =
-      LocallyIntegrableOn.fold λ x hx. in_ex s (in_and self_mem-nhds_within hf)
-
-pub mod LocallyIntegrableOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ where
-    -- If a function is locally integrable on a compact set, then it is integrable on that set.
-    pub IntegrableOn-IsCompact :
-        ⦃pmε : PseudoMetrizableSpace ε⦄ {f : X → ε} {μ : Measure X} {s : Set X}
-        (hf : LocallyIntegrableOn f s μ) (hs : IsCompact s)
-        → IntegrableOn f s μ
-    unfolding IntegrableAtFilterᵖ
-    IntegrableOn-IsCompact {f} {μ} hf hs =
-        IsCompact.induction_on hs {p = λ t. El (IntegrableOnᵖ f t μ)} IntegrableOn.empty
-          (λ u' v' huv hv. IntegrableOn.mono_Set hv huv)
-          (λ u' v' hu hv. integrable_on-union.1 (hu, hv))
-          λ x hx. ∥∥₁_map (out_ex («unfold» hf x hx)) λ (t, h). (t, ((out_and h).0, (out_and h).1))
-
-    pub IntegrableOn-IsCompact-subset :
-        ⦃pmε : PseudoMetrizableSpace ε⦄ {f : X → ε} {μ : Measure X} {s : Set X}
-        (hf : LocallyIntegrableOn f s μ) {t : Set X} (hst : t ⊆ s) (ht : IsCompact t)
-        → IntegrableOn f t μ
-    IntegrableOn-IsCompact-subset hf hst ht = search (mono_Set, IntegrableOn-IsCompact)
-
-    -- If a function `f` is locally integrable on a set `s` in a second countable topological space,
-    -- then there exist countably many open sets `u` covering `s` such that `f` is integrable on
-    -- each set `u ∩ s`.
-    pub exists_Countable-IntegrableOn :
-        ⦃sctX : SecondCountableTopology X⦄ {f : X → ε} {μ : Measure X} {s : Set X}
-        (hf : LocallyIntegrableOn f s μ)
-        → ∃ λ (T : Set (Set X)).
-          Set.Countable T
-          × (((u : Set X) → u ∈ T → IsOpen u)
-              × (s ⊆ ⋃∈ T (λ (u : Set X). u) × ((u : Set X) → u ∈ T → IntegrableOn f (u ∩ s) μ)))
-    unfolding Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_Countable-IntegrableOn {f} {μ} {s} hf =
-        let this : (x : ↥ s) → ∃ λ u. IsOpen u × (x.0 ∈ u × IntegrableOn f (u ∩ s) μ) = λ (x', hx).
-          obtain (IntegrableAtFilter.unfold («unfold» hf x' (dec hx))) λ _ (ht, h't).
-            obtain (mem-nhds_within.0 ht) λ u (u_open, (x_mem, u_sub)).
-              ∣ (u, (u_open, (x_mem, IntegrableOn.mono_Set h't u_sub))) ∣₁ in
-        let c = λ (x : ↥ s). Classical.choose (enc (this x)) in
-        let h : (x : ↥ s) → IsOpen (c x) × (x.0 ∈ c x × IntegrableOn f (c x ∩ s) μ) =
-          λ x. dec (Classical.choose_spec (enc (this x))) in
-        let this' : s ⊆ ⋃ c =
-          dec (Set.Subset.fold λ y hy. Set.mem-i_union_of_mem (y, hy) (h (y, hy)).1.0) in
-        obtain (TopologicalSpace.IsOpen-i_union-Countable c λ x. (h x).0) λ T (hT_count, hT_un).
-          let hT : s ⊆ ⋃∈ T c = rw hT_un this' in
-          ∣ (c '' T, (Set.Countable.image hT_count c,
-            (λ v a. obtain {P = λ w. w ∈ T × c w ≡ v} (dec a) λ w (_, e). rw (← e) (h w).0,
-            (rw Set.bi_union-image hT,
-            λ v a. obtain {P = λ w. w ∈ T × c w ≡ v} (dec a) λ w (_, e). rw (← e) (h w).1.1)))) ∣₁
-
-    -- If a function `f` is locally integrable on a set `s` in a second countable topological space,
-    -- then there exists a sequence of open sets `u n` covering `s` such that `f` is integrable on
-    -- each set `u n ∩ s`.
-    pub exists_Nat-IntegrableOn :
-        ⦃sctX : SecondCountableTopology X⦄ {f : X → ε} {μ : Measure X} {s : Set X}
-        (hf : LocallyIntegrableOn f s μ)
-        → ∃ λ (u : ℕ → Set X).
-          ((n : ℕ) → IsOpen (u n)) × (s ⊆ ⋃ u × ((n : ℕ) → IntegrableOn f (u n ∩ s) μ))
-    unfolding ◌≤ᵖ◌
-    exists_Nat-IntegrableOn hf = obtain (exists_Countable-IntegrableOn hf) λ T (c, (o, (sT, hT))).
-        obtain (Set.Countable.exists_eq-range (Set.Countable.insert ∅ c) (Set.insert-Nonempty ∅ T))
-          λ u hu.
-            let m : (n : ℕ) → u n ≡ ∅ ∨₁ u n ∈ T = λ n.
-              let h : u n ∈ insert (∅ {α = Set X}) T = rw hu (Set.mem-range_self n) in
-              Set.mem-insert_iff.0 h in
-            ∣ (u, (λ n. or_elim (m n) (λ h. rw h IsOpen.empty) (o (u n)),
-              (Set.Subset.fold λ x hx.
-                obtain
-                  (simp (Set.mem-i_union, exists_prop, ∥∥₁_congr) at (Set.Subset.unfold sT x hx))
-                  λ v (hv, k).
-                    let r : v ∈ Set.range u =
-                      rw (← hu) (Set.Subset.unfold (Set.subset-insert ∅ T) v hv) in
-                    obtain (simp Set.mem-range at r)
-                      λ n h. Set.mem-i_union_of_mem n (rw (← h) at k),
-              λ n. or_elim (m n) (λ h. rw (h, Set.empty-inter) IntegrableOn.empty) (hT (u n))))) ∣₁
-
-    pub aestrongly_measurable :
-        ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃sctX : SecondCountableTopology X⦄ {f : X → ε}
-        {μ : Measure X} {s : Set X} (hf : LocallyIntegrableOn f s μ)
-        → AeStronglyMeasurable f (Measure.restrict μ s)
-    unfolding IntegrableOnᵖ
-    aestrongly_measurable {s} hf = obtain (exists_Nat-IntegrableOn hf) λ u (_, (su, hu)).
-        let this : s ≡ ⋃ λ (n : ℕ). u n ∩ s =
-          rw (← Set.i_union-inter) (sym (Set.inter-eq_right.1 su)) in
-        rw this (AeStronglyMeasurable.i_union_iff.1 λ i. Integrable.aestrongly_measurable (hu i))
-
-    -- If `s` is locally closed (e.g. open or closed), then `f` is locally integrable on `s` iff it
-    -- is integrable on every compact subset contained in `s`.
-    pub iff :
-        ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃lcX : LocallyCompactSpace X⦄ {f : X → ε} {μ : Measure X}
-        {s : Set X} (hs : IsLocallyClosed s)
-        → LocallyIntegrableOn f s μ ↔ ((k : Set X) → k ⊆ s → IsCompact k → IntegrableOn f k μ)
-    unfolding Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    iff hs = (λ hf _. IntegrableOn-IsCompact-subset hf,
-        λ hf. fold λ x hx. obtain₂ (IsLocallyClosed.unfold hs) λ U Z (hU, (hZ, e)).
-          rw e
-            let hf' = rw e at hf in
-              let hx' = dec ((rw e at hx) ⬝₀) in
-              obtain (exists_IsCompact-subset hU hx') λ K (hK, (hxK, hKU)).
-                rw
-                  (nhds_within-inter_of_mem (dec
-                      (nhds_within-le-nhds {a = x} ⬝ U ⬝ IsOpen.mem-nhds hU hx')))
-                  (IntegrableAtFilter.fold (
-                    ∣ (Z ∩ K, (inter-mem-nhds_within Z (mem-interior_iff_mem-nhds.0 hxK),
-                      hf' (Z ∩ K)
-                        (dec (
-                          Set.Subset.fold
-                            λ y hy. dec (in_and (Set.Subset.unfold hKU y (dec (hy ⬝₁))) (hy ⬝₀))))
-                        (IsCompact.inter_left hK hZ))) ∣₁)))
-
-pub mod ContinuousLinearMap where
-  pub LocallyIntegrableOn-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {X : Type ℓ₁} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ {𝕜 : Type ℓ₄} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type ℓ₅}
-      ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜'E : NormedSpace 𝕜' E⦄ ⦃gH : NormedAddCommGroup H⦄
-      ⦃n𝕜H : NormedSpace 𝕜 H⦄ {μ : Measure X} {s : Set X} {σ : 𝕜 →+* 𝕜'} ⦃rhiσ : RingHomIsometric σ⦄
-      {f : X → H} (L : H →SL⟨ σ ⟩ E) (hf : LocallyIntegrableOn f s μ)
-      → LocallyIntegrableOn (⟦ L ⟧ ∘ f) s μ
-  LocallyIntegrableOn-comp L hf =
-      LocallyIntegrableOn.fold
-        λ x hx. IntegrableAtFilter-comp L (LocallyIntegrableOn.unfold hf x hx)
-
-pub mod LocallyIntegrableOn where
-  pub add {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
-      ⦃caε'' : ContinuousAdd ε''⦄ {μ : Measure X} {s : Set X} {f g : X → ε''}
-      (hf : LocallyIntegrableOn f s μ) (hg : LocallyIntegrableOn g s μ)
-      → LocallyIntegrableOn (f + g) s μ
-  add hf hg = fold λ x hx. IntegrableAtFilter.add («unfold» hf x hx) («unfold» hg x hx)
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} {s : Set X}
-      {f : X → E} where
-    pub sub : {g : X → E} (hf : LocallyIntegrableOn f s μ) (hg : LocallyIntegrableOn g s μ)
-        → LocallyIntegrableOn (f - g) s μ
-    sub hf hg = fold λ x hx. IntegrableAtFilter.sub («unfold» hf x hx) («unfold» hg x hx)
-
-    pub neg : (hf : LocallyIntegrableOn f s μ) → LocallyIntegrableOn (- f) s μ
-    neg hf = fold λ x hx. IntegrableAtFilter.neg («unfold» hf x hx)
-
-    pub neg_iff : LocallyIntegrableOn (- f) s μ ↔ LocallyIntegrableOn f s μ
-    neg_iff = (λ h. fold λ x hx. IntegrableAtFilter.neg_iff.0 («unfold» h x hx),
-        λ h. fold λ x hx. IntegrableAtFilter.neg_iff.1 («unfold» h x hx))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ {𝕜 : Type ℓ₃}
-      ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {μ : Measure X} {s : Set X}
-      {f : X → E} where
-    pub smul : (hf : LocallyIntegrableOn f s μ) (c : 𝕜) → LocallyIntegrableOn (c • f) s μ
-    smul hf c = fold λ x hx. IntegrableAtFilter.smul («unfold» hf x hx) c
-
-    pub smul_iff : (c : 𝕜) → LocallyIntegrableOn (c • f) s μ ↔ c ≡ 𝟘 ∨₁ LocallyIntegrableOn f s μ
-    smul_iff c =
-        (λ h. by_em (c ≡ 𝟘) or_inl λ n. or_inr (
-            fold
-              λ x hx. Root.Or.resolve_left ((IntegrableAtFilter.smul_iff c).0 («unfold» h x hx)) n),
-          λ h.
-            fold
-              λ x hx. (IntegrableAtFilter.smul_iff c).1 (Or.imp (λ e. e) (λ g. «unfold» g x hx) h))
-
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-    ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ (f : X → ε)
-    (μ : Measure X) where
   unfoldable pub LocallyIntegrableᵖ : Ω
-  LocallyIntegrableᵖ = code_of ((x : X) → IntegrableAtFilter f (𝓝 x) μ)
-
-  -- A function `f : X → ε` is *locally integrable* if it is integrable on a neighborhood of every
-  -- point. In particular, it is integrable on all compact sets,
-  -- see `LocallyIntegrable.IntegrableOn-IsCompact`.
-  abbrev pub LocallyIntegrable : Type 0
-  LocallyIntegrable = El LocallyIntegrableᵖ
-
-pub mod LocallyIntegrable where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
-      {μ : Measure X} where
-    pub fold : (h : (x : X) → IntegrableAtFilter f (𝓝 x) μ) → LocallyIntegrable f μ
-    unfolding LocallyIntegrableᵖ
-    fold h = in_all h
-
-    pub «unfold» : (h : LocallyIntegrable f μ) (x : X) → IntegrableAtFilter f (𝓝 x) μ
-    unfolding LocallyIntegrableᵖ
-    «unfold» h = out_all h
-
-  pub comap {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
-      {μ : Measure X} {s : Set X} (hs : MeasurableSet s)
-      → LocallyIntegrable (λ (x : ↥ s). f x.0) (Measure.comap (λ s. s.0) μ)
-        ↔ LocallyIntegrableOn f s μ
-  comap hs =
-      (λ h. LocallyIntegrableOn.fold λ x hx. rw (← map-nhds-Subtype-val (x, hx)) (
-          (MeasurableEmbedding.IntegrableAtFilter-iff_comap (MeasurableEmbedding.Subtype-coe hs)).1
-            («unfold» h (x, hx))),
-        λ h. fold λ x.
-          (MeasurableEmbedding.IntegrableAtFilter-iff_comap (MeasurableEmbedding.Subtype-coe hs)).0
-            (rw (← map-nhds-Subtype-val x) at (LocallyIntegrableOn.unfold h x.0 x.1)))
-
-pub mod LocallyIntegrableOn where
-  pub univ {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
-      {μ : Measure X}
-      → LocallyIntegrableOn f Set.univ μ ↔ LocallyIntegrable f μ
-  unfolding LocallyIntegrableᵖ
-  univ = (λ h. in_all λ x. rw (nhds_within-univ x) at («unfold» h x (Set.mem-univ x)),
-      λ h. fold λ x _. rw (nhds_within-univ x) (h ⬝ x))
-
-pub mod LocallyIntegrable where
-  pub locally_integrable_on {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
-      {μ : Measure X} (hf : LocallyIntegrable f μ) (s : Set X)
-      → LocallyIntegrableOn f s μ
-  locally_integrable_on hf s =
-      LocallyIntegrableOn.fold
-        λ x _. IntegrableAtFilter.Filter-mono nhds_within-le-nhds («unfold» hf x)
-
-pub mod Integrable where
-  pub locally_integrable {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
-      {μ : Measure X} (hf : Integrable f μ)
-      → LocallyIntegrable f μ
-  locally_integrable hf = LocallyIntegrable.fold λ x. integrable_at_filter hf (𝓝 x)
-
-pub mod LocallyIntegrable where
-  mod _ {ℓ₁} {X : Type ℓ₁} ⦃cX : Coded X⦄ where
-    pub mono_enorm {ℓ₂ ℓ₃} :
-        {ε : Type ℓ₂} ⦃cε : Coded ε⦄ {ε' : Type ℓ₃} ⦃cε' : Coded ε'⦄ ⦃msX : MeasurableSpace X⦄
-        ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
-        ⦃tε' : TopologicalSpace ε'⦄ ⦃cenε' : ContinuousENorm ε'⦄ {f : X → ε} {μ : Measure X}
-        (hf : LocallyIntegrable f μ) {g : X → ε'} (hg : AeStronglyMeasurable g μ)
-        (h : ∀ᵐ μ λ (x : X). ‖ g x ‖ₑ ≤ᵖ ‖ f x ‖ₑ)
-        → LocallyIntegrable g μ
-    mono_enorm hf hg h =
-        LocallyIntegrableOn.univ.0
-          (LocallyIntegrableOn.mono_enorm (LocallyIntegrableOn.univ.1 hf) hg h)
-
-    pub mono {ℓ₂ ℓ₃} :
-        {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃msX : MeasurableSpace X⦄
-        ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
-        {μ : Measure X} {f : X → E} (hf : LocallyIntegrable f μ) {g : X → F}
-        (hg : AeStronglyMeasurable g μ) (h : ∀ᵐ μ λ (x : X). ‖ g x ‖ ≤ᵖ ‖ f x ‖)
-        → LocallyIntegrable g μ
-    mono hf hg h =
-        LocallyIntegrableOn.univ.0 (LocallyIntegrableOn.mono (LocallyIntegrableOn.univ.1 hf) hg h)
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
-      {f : X → ε} where
-    pub mono_measure :
-        {μ ν : Measure X} (hf : LocallyIntegrable f μ) (h : ν ≤ μ) → LocallyIntegrable f ν
-    mono_measure hf h = fold λ x. IntegrableAtFilter.mono_measure («unfold» hf x) h
-
-    pub mono_measure-gcongr :
-        {μ ν : Measure X} (h : ν ≤ μ) (hf : LocallyIntegrable f μ) → LocallyIntegrable f ν
-    mono_measure-gcongr h hf = mono_measure hf h
-
-    pub congr : {g : X → ε} {μ : Measure X} (hf : LocallyIntegrable f μ) (h : f =ᵐ⟨ μ ⟩ g)
-        → LocallyIntegrable g μ
-    congr hf h = fold λ x. IntegrableAtFilter.congr («unfold» hf x) h
-
-    pub congr-gcongr : {g : X → ε} {μ : Measure X} (h : f =ᵐ⟨ μ ⟩ g) (hf : LocallyIntegrable f μ)
-        → LocallyIntegrable g μ
-    congr-gcongr h hf = congr hf h
-
-pub locally_integrable_congr {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-    ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f g : X → ε}
-    {μ : Measure X} (h : f =ᵐ⟨ μ ⟩ g)
-    → LocallyIntegrable f μ ↔ LocallyIntegrable g μ
-locally_integrable_congr h = search (LocallyIntegrable.congr, EventuallyEq.symm)
-
-pub mod LocallyIntegrableOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
-      ⦃omX : OpensMeasurableSpace X⦄ {f : X → ε} {μ : Measure X} {s : Set X} where
-    -- If `f` is locally integrable with respect to `Measure.restrict μ s`, it is locally integrable
-    -- on `s`. (See `LocallyIntegrableOn.iff_LocallyIntegrable-restrict` for an iff statement when
-    -- `s` is closed.)
-    pub of_LocallyIntegrable-restrict :
-        (hf : LocallyIntegrable f (Measure.restrict μ s)) → LocallyIntegrableOn f s μ
-    unfolding IntegrableOnᵖ
-    of_LocallyIntegrable-restrict hf = fold λ x _.
-        obtain (IntegrableAtFilter.unfold (LocallyIntegrable.unfold hf x)) λ t ht.
-          obtain (mem-nhds_iff.0 ht.0) λ u' hu. IntegrableAtFilter.fold (
-            ∣ (s ∩ u', (inter-mem-nhds_within s (IsOpen.mem-nhds hu.1.0 hu.1.1),
-              rw (Set.inter_comm s u') (
-                rw (← Measure.restrict-restrict (IsOpen.measurable_set hu.1.0))
-                  (IntegrableOn.mono_Set ht.1 hu.0)))) ∣₁)
-
-    -- If `s` is closed, being locally integrable on `s` w.r.t. `μ` is equivalent to being locally
-    -- integrable with respect to `Measure.restrict μ s`. For the one-way implication without
-    -- assuming `s` closed, see `of_LocallyIntegrable-restrict`.
-    pub iff_LocallyIntegrable-restrict :
-        (hs : IsClosed s) → LocallyIntegrableOn f s μ ↔ LocallyIntegrable f (Measure.restrict μ s)
-    unfolding IntegrableOnᵖ Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
-    iff_LocallyIntegrable-restrict hs =
-        (λ hf. LocallyIntegrable.fold λ x.
-            by_em (x ∈ s)
-              (λ h. obtain (IntegrableAtFilter.unfold («unfold» hf x h)) λ t ht.
-                obtain (mem-nhds_within.0 ht.0) λ u' hu. IntegrableAtFilter.fold (
-                  ∣ (u', (IsOpen.mem-nhds hu.0 hu.1.0,
-                    rw (Measure.restrict-restrict (IsOpen.measurable_set hu.0))
-                      (IntegrableOn.mono_Set ht.1 hu.1.1))) ∣₁))
-              λ h. IntegrableAtFilter.fold (
-                ∣ (s ᶜ, (IsOpen.mem-nhds hs.is_open_compl' (in_not h),
-                  rw (Measure.restrict-restrict (IsOpen.measurable_set hs.is_open_compl'),
-                      Set.inter_comm, Set.inter-compl_self)
-                    IntegrableOn.empty)) ∣₁),
-          of_LocallyIntegrable-restrict)
-
-pub mod LocallyIntegrable where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ where
-    -- If a function is locally integrable, then it is integrable on any compact set.
-    pub IntegrableOn-IsCompact :
-        ⦃pmε : PseudoMetrizableSpace ε⦄ {f : X → ε} {μ : Measure X} {k : Set X}
-        (hf : LocallyIntegrable f μ) (hk : IsCompact k)
-        → IntegrableOn f k μ
-    IntegrableOn-IsCompact hf hk =
-        search (locally_integrable_on, LocallyIntegrableOn.IntegrableOn-IsCompact)
-
-    -- If a function is locally integrable, then it is integrable on an open neighborhood of any
-    -- compact set.
-    pub IntegrableOn-nhds-IsCompact :
-        ⦃pmε : PseudoMetrizableSpace ε⦄ {f : X → ε} {μ : Measure X} (hf : LocallyIntegrable f μ)
-        {k : Set X} (hk : IsCompact k)
-        → ∃ λ (u : Set X). IsOpen u × (k ⊆ u × IntegrableOn f u μ)
-    unfolding LocallyIntegrableᵖ ◌≤ᵖ◌
-    IntegrableOn-nhds-IsCompact {f} {μ} hf hk =
-        IsCompact.induction_on hk
-          {p = λ x. ∃ λ (u : Set X). IsOpen u × (x ⊆ u × IntegrableOn f u μ)}
-          (∣ (∅, (IsOpen.empty, (Set.Subset.rfl, IntegrableOn.empty))) ∣₁)
-          (λ s t hst a. obtain a λ u (o, (tu, hu)). ∣ (u, (o, (le_trans {a = s} hst tu, hu))) ∣₁)
-          (λ s t a b. obtain a λ u (o, (su, hu)). obtain b λ v (o', (tv, hv)). ∣ (u ∪ v,
-            (IsOpen.union o o', (Set.union-subset-union su tv, IntegrableOn.union hu hv))) ∣₁)
-          λ x _. obtain (IntegrableAtFilter.unfold (hf ⬝ x)) λ _ (ux, hu).
-            obtain (mem-nhds_iff.0 ux) λ v (vu, (o, xv)). ∣ (v,
-              (nhds_within-le-nhds ⬝ v ⬝ IsOpen.mem-nhds o xv,
-              ∣ (v, (o, (Set.Subset.rfl, IntegrableOn.mono_Set hu vu))) ∣₁)) ∣₁
-
-    pub iff :
-        ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃lcX : LocallyCompactSpace X⦄ {f : X → ε} {μ : Measure X}
-        → LocallyIntegrable f μ ↔ ((k : Set X) → IsCompact k → IntegrableOn f k μ)
-    unfolding IntegrableAtFilterᵖ ∃ᵖ
-    iff {f} {μ} = (λ hf k. IntegrableOn-IsCompact hf,
-        λ hf. fold λ x. obtain (exists_IsCompact-mem-nhds x) λ K p.
-          let w : ∥ ((s : Set X) × (s ∈ 𝓝 x × IntegrableOn f s μ)) ∥₁ = ∣ (K, (p.1, hf K p.0)) ∣₁ in
-          enc w)
-
-    pub aestrongly_measurable :
-        ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃sctX : SecondCountableTopology X⦄ {f : X → ε}
-        {μ : Measure X} (hf : LocallyIntegrable f μ)
-        → AeStronglyMeasurable f μ
-    aestrongly_measurable hf =
-        rw Measure.restrict-univ at
-          (LocallyIntegrableOn.aestrongly_measurable (LocallyIntegrableOn.univ.1 hf))
-
-    -- If a function is locally integrable in a second countable topological space,
-    -- then there exists a sequence of open sets covering the space on which it is integrable.
-    pub exists_Nat-IntegrableOn :
-        ⦃sctX : SecondCountableTopology X⦄ {f : X → ε} {μ : Measure X} (hf : LocallyIntegrable f μ)
-        → ∃ λ (u : ℕ → Set X).
-          ((n : ℕ) → IsOpen (u n)) × (⋃ u ≡ Set.univ × ((n : ℕ) → IntegrableOn f (u n) μ))
-    exists_Nat-IntegrableOn hf =
-        ∥∥₁_map (LocallyIntegrableOn.exists_Nat-IntegrableOn (locally_integrable_on hf Set.univ))
-          λ (u, (uo, (uu, hu))).
-            (u, (uo, (Set.eq-univ_of_univ-subset uu, λ n. rw Set.inter-univ at (hu n))))
-
-pub mod MemLp where
-  pub locally_integrable {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {f : X → ε}
-      {μ : Measure X} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {p : ℝ≥0∞} (hf : MemLp f p μ) (hp : 𝟙 ≤ p)
-      → LocallyIntegrable f μ
-  unfolding IntegrableOnᵖ
-  locally_integrable {μ} hf hp = LocallyIntegrable.fold λ x.
-      obtain (Measure.FiniteAtFilter.unfold (Measure.finite_at-nhds μ x)) λ U (hU, h'U).
-        IntegrableAtFilter.fold (
-          ∣ (U, (hU,
-            one_iff_Integrable.0 (
-              mono_exponent ⦃fmμ = Restrict.is_finite_measure μ ⦃hs = Fact.mk h'U⦄⦄ (restrict U hf)
-                hp))) ∣₁)
-
-pub mod LocallyIntegrable where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    pub const-enorm {κ} :
-        {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {μ : Measure X}
-        ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {c : ε} (hc : ‖ c ‖ₑ ≢ ∞)
-        → LocallyIntegrable (λ _. c) μ
-    const-enorm hc = MemLp.locally_integrable (MemLp.top-const-enorm hc) le-top
-
-    pub const {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (c : E)
-        → LocallyIntegrable (λ _. c) μ
-    const c = grind (const-enorm, enorm-ne-top)
-
-pub mod LocallyIntegrableOn where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    pub const-enorm {κ} :
-        {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ {μ : Measure X} {s : Set X}
-        ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {c : ε} (hc : ‖ c ‖ₑ ≢ ∞)
-        → LocallyIntegrableOn (λ _. c) s μ
-    const-enorm hc = grind (LocallyIntegrable.locally_integrable_on, LocallyIntegrable.const-enorm)
-
-    pub const {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} {s : Set X} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄
-        (c : E)
-        → LocallyIntegrableOn (λ _. c) s μ
-    const c = grind (const-enorm, enorm-ne-top)
-
-pub mod LocallyIntegrable where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄
-      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄
-      ⦃mε'' : ESeminormedAddMonoid ε''⦄ {μ : Measure X} where
-    pub zero : LocallyIntegrable {ε = ε''} (λ _. 𝟘) μ
-    zero = search (Integrable.locally_integrable, Root.Integrable.zero)
-
-pub mod LocallyIntegrableOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄
-      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄
-      ⦃mε'' : ESeminormedAddMonoid ε''⦄ {μ : Measure X} where
-    pub zero : {s : Set X} → LocallyIntegrableOn {ε = ε''} (λ _. 𝟘) s μ
-    zero = search (LocallyIntegrable.locally_integrable_on, LocallyIntegrable.zero)
-
-pub mod LocallyIntegrable where
-  pub indicator {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
-      {μ : Measure X} {f : X → ε''} (hf : LocallyIntegrable f μ) {s : Set X} (hs : MeasurableSet s)
-      → LocallyIntegrable (Set.indicator s f) μ
-  unfolding IntegrableAtFilterᵖ
-  indicator hf hs = fold λ x.
-      obtain (out_ex («unfold» hf x))
-        λ U r. in_ex U (in_and (out_and r).0 (IntegrableOn.indicator (out_and r).1 hs))
-
-  pub map-Homeomorph {ℓ₁ ℓ₂ ℓ₃} :
-      {X : Type ℓ₁} ⦃cX : Coded X⦄ {Y : Type ℓ₂} ⦃cY : Coded Y⦄ {ε'' : Type ℓ₃} ⦃cε'' : Coded ε''⦄
-      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msY : MeasurableSpace Y⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
-      ⦃borelX : BorelSpace X⦄ ⦃borelY : BorelSpace Y⦄ (e : X ≃ₜ Y) {f : Y → ε''} {μ : Measure X}
-      → LocallyIntegrable f (Measure.map ⟦ e ⟧ μ) ↔ LocallyIntegrable (f ∘ ⟦ e ⟧) μ
-  unfolding DFunLike.coe Homeomorph.to_measurable_equiv LocallyIntegrableᵖ
-  map-Homeomorph e =
-      (λ h. in_all λ x. obtain (IntegrableAtFilter.unfold (h ⬝ ⟦ e ⟧ x)) λ U (hU, h'U).
-          IntegrableAtFilter.fold (
-            ∣ (⟦ e ⟧ ⁻¹' U,
-              (ContinuousAt.preimage-mem-nhds (Continuous.continuous_at (Homeomorph.continuous e))
-                hU,
-              (IntegrableOn.map-equiv (Homeomorph.to_measurable_equiv e)).0 h'U)) ∣₁),
-        λ h. in_all λ x.
-          let k = Homeomorph.symm e in
-          obtain (IntegrableAtFilter.unfold (h ⬝ ⟦ k ⟧ x)) λ U (hU, h'U). IntegrableAtFilter.fold (
-            ∣ (⟦ k ⟧ ⁻¹' U,
-              (ContinuousAt.preimage-mem-nhds (Continuous.continuous_at (Homeomorph.continuous k))
-                hU,
-              (IntegrableOn.map-equiv (Homeomorph.to_measurable_equiv e)).1 (
-                rw
-                  (Set.ext {a = ⟦ e ⟧ ⁻¹' ⟦ k ⟧ ⁻¹' U} {b = U}
-                    λ _. simp (Set.mem-preimage, Homeomorph.symm_apply_apply) Iff.rfl)
-                  h'U))) ∣₁))
-
-  pub add {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε'' : Type κ} ⦃cε'' : Coded ε''⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
-      ⦃caε'' : ContinuousAdd ε''⦄ {μ : Measure X} {f g : X → ε''} (hf : LocallyIntegrable f μ)
-      (hg : LocallyIntegrable g μ)
-      → LocallyIntegrable (f + g) μ
-  add hf hg = fold λ x. IntegrableAtFilter.add («unfold» hf x) («unfold» hg x)
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ {μ : Measure X} {f : X → E} where
-    pub sub : {g : X → E} (hf : LocallyIntegrable f μ) (hg : LocallyIntegrable g μ)
-        → LocallyIntegrable (f - g) μ
-    sub hf hg = fold λ x. IntegrableAtFilter.sub («unfold» hf x) («unfold» hg x)
-
-    pub neg : (hf : LocallyIntegrable f μ) → LocallyIntegrable (- f) μ
-    neg hf = fold λ x. IntegrableAtFilter.neg («unfold» hf x)
-
-    pub neg_iff : LocallyIntegrable (- f) μ ↔ LocallyIntegrable f μ
-    neg_iff =
-        Iff.trans (Iff.symm LocallyIntegrableOn.univ)
-          (Iff.trans LocallyIntegrableOn.neg_iff LocallyIntegrableOn.univ)
-
-  mod _ {ℓ₁} {X : Type ℓ₁} ⦃cX : Coded X⦄ where
-    mod _ {ℓ₂ ℓ₃} {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃gE : NormedAddCommGroup E⦄ {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄ where
-      pub smul :
-          ⦃g𝕜 : NormedAddCommGroup 𝕜⦄ ⦃smz𝕜E : SMulZeroClass 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄
-          {μ : Measure X} {f : X → E} (hf : LocallyIntegrable f μ) (c : 𝕜)
-          → LocallyIntegrable (c • f) μ
-      smul hf c = fold λ x. IntegrableAtFilter.smul («unfold» hf x) c
-
-      pub smul_iff :
-          ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {μ : Measure X} {f : X → E} (c : 𝕜)
-          → LocallyIntegrable (c • f) μ ↔ c ≡ 𝟘 ∨₁ LocallyIntegrable f μ
-      smul_iff c =
-          Iff.trans (Iff.symm LocallyIntegrableOn.univ)
-            (Iff.trans (LocallyIntegrableOn.smul_iff c) (Iff.or Iff.rfl LocallyIntegrableOn.univ))
-
-    mod _ {ℓ₂ ℓ₃} ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ {ε''' : Type ℓ₂}
-        ⦃cε''' : Coded ε'''⦄ ⦃tε''' : TopologicalSpace ε'''⦄ ⦃mε''' : ESeminormedAddCommMonoid ε'''⦄
-        ⦃caε''' : ContinuousAdd ε'''⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄ where
-      pub finset_sum' :
-          {μ : Measure X} (s : Finset ι) {f : ι → X → ε'''}
-          (hf : (i : ι) → i ∈ s → LocallyIntegrable (f i) μ)
-          → LocallyIntegrable (∑∈ s f) μ
-      finset_sum' {μ} s {f} hf = dec (
-          Finset.sum_induction f (λ g. El (LocallyIntegrableᵖ g μ))
-            (λ a b ha hb. enc (add {μ = μ} {f = a} {g = b} (dec ha) (dec hb)))
-            (enc (zero {ε'' = ε'''} {μ = μ})) λ i hi. enc (hf i hi))
-
-      pub finset_sum :
-          {μ : Measure X} (s : Finset ι) {f : ι → X → ε'''}
-          (hf : (i : ι) → i ∈ s → LocallyIntegrable (f i) μ)
-          → LocallyIntegrable (λ a. ∑∈ s λ i. f i a) μ
-      finset_sum s {f} hf = rw (← fun_ext λ a. sym (Finset.sum_apply a s f)) at (finset_sum' s hf)
-
-    mod _ {ℓ₂ ℓ₃} {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃gE : NormedAddCommGroup E⦄ {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ ⦃omX : OpensMeasurableSpace X⦄
-        ⦃t2X : T2Space X⦄ {μ : Measure X} where
-      -- If `f` is locally integrable and `g` is continuous with compact support,
-      -- then `g • f` is integrable.
-      pub Integrable-smul_left_of_HasCompactSupport :
-          {f : X → E} (hf : LocallyIntegrable f μ) {g : X → 𝕜} (hg : Continuous g)
-          (h'g : HasCompactSupport g)
-          → Integrable (λ x. g x • f x) μ
-      unfolding HasCompactSupportᵖ
-      Integrable-smul_left_of_HasCompactSupport {f} hf {g} hg h'g =
-          let hK : IsCompact (tsupport g) = h'g in
-          let this = Set.indicator-eq_self.1 (
-            Function.support-subset_iff'.1
-              λ _ hx. ap_left ◌•◌ (image-eq-zero_of_not_mem-tsupport hx) ∙ zero-smul 𝕜 _) in
-          subst (λ x. Integrable x μ) this
-            (Eq.mpr⁰ (ap_left Integrableᵖ (Set.indicator-smul _ g f)) (
-              Integrable.smul_of_top_right
-                ((Integrable.indicator_iff (IsCompact.measurable_set hK)).1
-                  (IntegrableOn-IsCompact hf hK))
-                (Continuous.MemLp-top_of_HasCompactSupport hg h'g μ)))
-
-      -- If `f` is locally integrable and `g` is continuous with compact support,
-      -- then `f • g` is integrable.
-      pub Integrable-smul_right_of_HasCompactSupport :
-          {f : X → 𝕜} (hf : LocallyIntegrable f μ) {g : X → E} (hg : Continuous g)
-          (h'g : HasCompactSupport g)
-          → Integrable (λ x. f x • g x) μ
-      unfolding HasCompactSupportᵖ
-      Integrable-smul_right_of_HasCompactSupport {f} hf {g} hg h'g =
-          let hK : IsCompact (tsupport g) = h'g in
-          let this = Set.indicator-eq_self.1 (
-            Function.support-subset_iff'.1 λ _ hx.
-              ap (◌•◌ {M = 𝕜} _) (image-eq-zero_of_not_mem-tsupport hx) ∙ smul-zero {M = 𝕜} _) in
-          subst (λ x. Integrable x μ) this
-            (Eq.mpr⁰ (ap_left Integrableᵖ (Set.indicator-smul_left _ f g)) (
-              Integrable.smul_of_top_left
-                ((Integrable.indicator_iff (IsCompact.measurable_set hK)).1
-                  (IntegrableOn-IsCompact hf hK))
-                (Continuous.MemLp-top_of_HasCompactSupport hg h'g μ)))
-
-pub mod Integrable where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    pub iff_IntegrableAtFilter-cocompact {κ} :
-        {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ ⦃pmε : PseudoMetrizableSpace ε⦄
-        {f : X → ε} {μ : Measure X}
-        → Integrable f μ ↔ IntegrableAtFilter f (cocompact X) μ × LocallyIntegrable f μ
-    iff_IntegrableAtFilter-cocompact = (λ hf. (integrable_at_filter hf _, locally_integrable hf),
-        λ (hc, hloc). obtain (IntegrableAtFilter.unfold hc) λ s p.
-          obtain (Filter.mem-cocompact'.0 p.0) λ t q. IntegrableOn.univ.0 (
-            rw (← Set.compl-union_self s) (
-              integrable_on-union.1
-                (IntegrableOn.mono (LocallyIntegrable.IntegrableOn-IsCompact hloc q.0) q.1 le_rfl,
-                  p.1))))
-
-    pub iff_IntegrableAtFilter-at_bot-at_top {κ} :
-        {ε'' : Type κ} ⦃cε'' : Coded ε''⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tε'' : TopologicalSpace ε''⦄ ⦃mε'' : ESeminormedAddMonoid ε''⦄
-        ⦃pmε'' : PseudoMetrizableSpace ε''⦄ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄
-        {μ : Measure X} {f : X → ε''}
-        → Integrable f μ
-          ↔ (IntegrableAtFilter f at_bot μ × IntegrableAtFilter f at_top μ) × LocallyIntegrable f μ
-    iff_IntegrableAtFilter-at_bot-at_top =
-        (λ hf. ((integrable_at_filter hf at_bot, integrable_at_filter hf at_top),
-            locally_integrable hf),
-          λ h.
-            iff_IntegrableAtFilter-cocompact.1
-              (IntegrableAtFilter.Filter-mono cocompact-le-at_bot-at_top
-                  (IntegrableAtFilter.sup_iff.1 h.0),
-                h.1))
-
-    pub iff_IntegrableAtFilter-at_bot {κ} :
-        {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ ⦃pmε : PseudoMetrizableSpace ε⦄
-        ⦃oX : LinearOrder X⦄ ⦃oX' : OrderTop X⦄ ⦃ciX : CompactIccSpace X⦄ {f : X → ε}
-        {μ : Measure X}
-        → Integrable f μ ↔ IntegrableAtFilter f at_bot μ × LocallyIntegrable f μ
-    iff_IntegrableAtFilter-at_bot = (λ hf. (integrable_at_filter hf at_bot, locally_integrable hf),
-        λ h.
-          iff_IntegrableAtFilter-cocompact.1
-            (IntegrableAtFilter.Filter-mono cocompact-le-at_bot h.0, h.1))
-
-  pub iff_IntegrableAtFilter-at_top {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
-      ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃oX : LinearOrder X⦄ ⦃oX' : OrderBot X⦄
-      ⦃ciX : CompactIccSpace X⦄ {f : X → ε} {μ : Measure X}
-      → Integrable f μ ↔ IntegrableAtFilter f at_top μ × LocallyIntegrable f μ
-  unfolding OrderDual Set Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
-  iff_IntegrableAtFilter-at_top {X} ⦃oX⦄ =
-      iff_IntegrableAtFilter-at_bot ⦃oX = OrderDual.linear_order X ⦃oα = oX⦄⦄
-        ⦃oX' = OrderDual.order_top X ⦃leα = _⦄⦄ ⦃ciX = OrderDual.compact_icc_space ⦃oα = _⦄⦄
-
-pub mod IntegrableOn where
-  pub Iic_iff_IntegrableAtFilter-at_bot {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
-      ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄ {f : X → ε}
-      {μ : Measure X} {a : X}
-      → IntegrableOn f (Set.Iic a) μ
-        ↔ IntegrableAtFilter f at_bot μ × LocallyIntegrableOn f (Set.Iic a) μ
-  unfolding Set.Iic Set.Subsetᵖ Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Iic_iff_IntegrableAtFilter-at_bot {X} {a} =
-      (λ h. (IntegrableAtFilter.fold (∣ (Set.Iic a, (Filter.Iic-mem-at_bot a, h)) ∣₁),
-          locally_integrable_on h),
-        λ hp. obtain (IntegrableAtFilter.unfold hp.0) λ s hsp.
-          obtain ((Filter.mem-at_bot_sets ⦃neα = Nonempty.intro a⦄).0 hsp.0) λ a' ha'.
-            let hsub : (x : X) → x ∈ Set.Iic a' → x ∈ s = ha' in
-            mono
-              (integrable_on-union.1 (mono hsp.1 (enc hsub) (le_rfl {α = Measure X}),
-                LocallyIntegrableOn.IntegrableOn-IsCompact-subset hp.1 Set.Icc.subset-Iic_self
-                  IsCompact.icc))
-              Set.Iic.subset-Iic-union-Icc (le_rfl {α = Measure X}))
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
-      ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄ where
-    pub Ici_iff_IntegrableAtFilter-at_top : {f : X → ε} {μ : Measure X} {a : X}
-        → IntegrableOn f (Set.Ici a) μ
-          ↔ IntegrableAtFilter f at_top μ × LocallyIntegrableOn f (Set.Ici a) μ
-    unfolding Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
-    Ici_iff_IntegrableAtFilter-at_top =
-        unfold OrderDual.coded Set in
-        Iic_iff_IntegrableAtFilter-at_bot ⦃oX = OrderDual.linear_order X ⦃oα = oX⦄⦄
-          ⦃ciX = OrderDual.compact_icc_space ⦃oα = _⦄⦄
-
-    pub Iio_iff_IntegrableAtFilter-at_bot-nhds_within :
-        ⦃nmoX : NoMinOrder X⦄ ⦃otX : OrderTopology X⦄ {f : X → ε} {μ : Measure X} {a : X}
-        → IntegrableOn f (Set.Iio a) μ
-          ↔ IntegrableAtFilter f at_bot μ
-            × (IntegrableAtFilter f (𝓝< a) μ × LocallyIntegrableOn f (Set.Iio a) μ)
-    unfolding Set.Iio Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
-    Iio_iff_IntegrableAtFilter-at_bot-nhds_within {a} =
-        (λ h. (IntegrableAtFilter.fold (∣ (Set.Iio a, (Filter.Iio-mem-at_bot a, h)) ∣₁),
-            (IntegrableAtFilter.fold (∣ (Set.Iio a, (self_mem-nhds_within, h)) ∣₁),
-            locally_integrable_on h)),
-          λ (hbot, (hn, hlocal)). obtain (IntegrableAtFilter.unfold hn) λ s p.
-            obtain (mem-nhds_lt_iff_exists_Ioo-subset.0 p.0) λ u' q.
-              mono
-                (integrable_on-union.1
-                  (Iic_iff_IntegrableAtFilter-at_bot.1
-                      (hbot, LocallyIntegrableOn.mono_Set hlocal (Set.Iic.subset-Iio.1 q.0)),
-                    mono p.1 q.1 le_rfl))
-                Set.Iio-subset-Iic-union-Ioo le_rfl)
-
-  pub Ioi_iff_IntegrableAtFilter-at_top-nhds_within {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄
-      ⦃pmε : PseudoMetrizableSpace ε⦄ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄
-      ⦃nmoX : NoMaxOrder X⦄ ⦃otX : OrderTopology X⦄ {f : X → ε} {μ : Measure X} {a : X}
-      → IntegrableOn f (Set.Ioi a) μ
-        ↔ IntegrableAtFilter f at_top μ
-          × (IntegrableAtFilter f (𝓝> a) μ × LocallyIntegrableOn f (Set.Ioi a) μ)
-  unfolding OrderDual Set Set.Ici Set.Iic Set.Iio Set.Ioi at_bot at_top ◌<ᵖ◌ ◌≤ᵖ◌
-  Ioi_iff_IntegrableAtFilter-at_top-nhds_within {X} ⦃oX⦄ ⦃ciX⦄ ⦃nmoX⦄ ⦃otX⦄ =
-      Iio_iff_IntegrableAtFilter-at_bot-nhds_within ⦃oX = OrderDual.linear_order X ⦃oα = oX⦄⦄
-        ⦃ciX = OrderDual.compact_icc_space ⦃oα = oX.to_preorder⦄ ⦃ciα = ciX⦄⦄
-        ⦃nmoX = OrderDual.no_min_order ⦃ltα = oX.to_lt⦄⦄
-        ⦃otX = OrderDual.order_topology ⦃oα = oX.to_preorder⦄ ⦃t = otX⦄⦄
-
-pub mod Continuous where
-  -- A continuous function `f` is locally integrable with respect to any locally finite measure.
-  pub locally_integrable {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄
-      ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {f : X → E}
-      ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (hf : Continuous f)
-      → LocallyIntegrable f μ
-  locally_integrable hf = LocallyIntegrable.fold (integrable_at-nhds hf)
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄ where
-    -- A function `f` continuous on a set `K` is locally integrable on this set with respect
-    -- to any locally finite measure.
-    pub locally_integrable_on :
-        ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {K : Set X} {f : X → E}
-        ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (hf : ContinuousOn f K) (hK : MeasurableSet K)
-        → LocallyIntegrableOn f K μ
-    locally_integrable_on hf hK = LocallyIntegrableOn.fold λ x. integrable_at-nhds_within hf hK
-
-    -- If `f` is continuous on a compact set `K`, then it is integrable on any measurable subset
-    -- `s ⊆ K` of finite measure.
-    pub IntegrableOn-of_subset-IsCompact :
-        {μ : Measure X} {s K : Set X} {f : X → E} (hf : ContinuousOn f K) (hK : IsCompact K)
-        (hs : MeasurableSet s) (h's : s ⊆ K) (mus : ⟦ μ ⟧ s ≢ ∞)
-        → IntegrableOn f s μ
-    unfolding IntegrableOnᵖ Integrableᵖ ◌≤ᵖ◌
-    IntegrableOn-of_subset-IsCompact {μ} {s} {f} hf hK hs h's mus =
-        in_and (AeStronglyMeasurable-of_subset-IsCompact hf hK hs h's)
-          let this : Fact (⟦ μ ⟧ s <ᵖ ∞) = Fact.mk (Ne.lt-top mus) in
-            obtain
-              (Bornology.IsBounded.exists_norm-le (IsCompact.is_bounded
-                  (IsCompact.image_of_ContinuousOn hK hf)))
-              λ C hC.
-                HasFiniteIntegral.of_bounded ⦃fmμ = Restrict.is_finite_measure μ ⦃hs = this⦄⦄ (
-                  Eventually.mono (ae-restrict-mem hs)
-                    λ a ha. hC (f a) (Set.mem-image_of_mem f (Set.Subset.unfold h's a ha)))
-
-    -- A function `f` continuous on a compact set `K` is integrable on this set with respect to any
-    -- locally finite measure.
-    pub IntegrableOn-IsCompact' :
-        {μ : Measure X} {K : Set X} {f : X → E} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄
-        (hK : IsCompact K) (h'K : MeasurableSet K) (hf : ContinuousOn f K)
-        → IntegrableOn f K μ
-    IntegrableOn-IsCompact' hK h'K hf =
-        search (IntegrableOn-of_subset-IsCompact, IsCompact.measure-ne-top, Set.Subset.rfl)
-
-    pub IntegrableOn-IsCompact :
-        ⦃t2X : T2Space X⦄ {μ : Measure X} {K : Set X} {f : X → E}
-        ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hK : IsCompact K) (hf : ContinuousOn f K)
-        → IntegrableOn f K μ
-    IntegrableOn-IsCompact hK hf = search (IntegrableOn-IsCompact', IsCompact.measurable_set)
-
-    pub IntegrableOn-Icc :
-        ⦃oX : Preorder X⦄ ⦃ciX : CompactIccSpace X⦄ ⦃t2X : T2Space X⦄ {μ : Measure X} {f : X → E}
-        {a b : X} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : ContinuousOn f (Set.Icc a b))
-        → IntegrableOn f (Set.Icc a b) μ
-    IntegrableOn-Icc hf = search (IntegrableOn-IsCompact, IsCompact.icc)
-
-pub mod Continuous where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄
-      ⦃oX : Preorder X⦄ ⦃ciX : CompactIccSpace X⦄ ⦃t2X : T2Space X⦄ {μ : Measure X} {f : X → E}
-      {a b : X} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : Continuous f) where
-    pub IntegrableOn-Icc : IntegrableOn f (Set.Icc a b) μ
-    IntegrableOn-Icc = search (ContinuousOn.IntegrableOn-Icc, continuous_on)
-
-    pub IntegrableOn-Ioc : IntegrableOn f (Set.Ioc a b) μ
-    IntegrableOn-Ioc = IntegrableOn.mono_Set IntegrableOn-Icc Set.Ioc.subset-Icc_self
-
-pub mod ContinuousOn where
-  pub IntegrableOn-u_icc {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄
-      ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄ ⦃t2X : T2Space X⦄ {μ : Measure X} {f : X → E}
-      {a b : X} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
-      → IntegrableOn f ⟦⟦ a ， b ⟧⟧ μ
-  unfolding Set.u_icc
-  IntegrableOn-u_icc hf = IntegrableOn-Icc hf
-
-pub mod Continuous where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃omX : OpensMeasurableSpace X⦄ where
-    mod _ ⦃oX : LinearOrder X⦄ ⦃ciX : CompactIccSpace X⦄ ⦃t2X : T2Space X⦄ {μ : Measure X}
-        {f : X → E} {a b : X} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : Continuous f) where
-      pub IntegrableOn-u_icc : IntegrableOn f ⟦⟦ a ， b ⟧⟧ μ
-      unfolding Set.Icc Set.u_icc
-      IntegrableOn-u_icc = IntegrableOn-Icc hf
-
-      pub IntegrableOn-u_ioc : IntegrableOn f (Ι a b) μ
-      unfolding Set.u_ioc
-      IntegrableOn-u_ioc = IntegrableOn-Ioc hf
-
-    -- A continuous function with compact support is integrable on the whole space.
-    pub Integrable-of_HasCompactSupport :
-        {μ : Measure X} {f : X → E} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hf : Continuous f)
-        (hcf : HasCompactSupport f)
-        → Integrable f μ
-    unfolding HasCompactSupportᵖ
-    Integrable-of_HasCompactSupport {f} hf hcf =
-        (IntegrableOn.iff_Integrable_of_support-subset (subset-tsupport f)).0 (
-          ContinuousOn.IntegrableOn-IsCompact' hcf (IsClosed.measurable_set (IsClosed.tsupport f))
-            (continuous_on hf))
-
-pub mod MonotoneOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
-      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
-      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
-      {μ : Measure X} {s : Set X} where
-    pub MemLp-top :
-        {f : X → E} (hmono : MonotoneOn f s) {a b : X} (ha : IsLeast s a) (hb : IsGreatest s b)
-        (h's : MeasurableSet s)
-        → MemLp f ∞ (Measure.restrict μ s)
-    unfolding BddAboveᵖ BddBelowᵖ Set Set.Nonemptyᵖ Set.image lower_bounds upper_bounds ◌∈ᵖ◌ norm
-    MemLp-top {f} hmono {a} {b} ha hb h's =
-        let instance igE = borel E in
-        let ha' = IsLeast.unfold ha in
-        let hb' = IsGreatest.unfold hb in
-        let hbelow : BddBelow (f '' s) = in_ex (f a) (
-          in_all₂ λ x x'. obtain {P = λ y. y ∈ s × f y ≡ x} (dec x') λ y (hy, hyx).
-            rw (← hyx) (MonotoneOn.unfold hmono a ha'.0 y hy (dec (ha'.1 ⬝ y ⬝ hy)))) in
-        let habove : BddAbove (f '' s) = in_ex (f b) (
-          in_all₂ λ x x'. obtain {P = λ y. y ∈ s × f y ≡ x} (dec x') λ y (hy, hyx).
-            rw (← hyx) (MonotoneOn.unfold hmono y hy b hb'.0 (dec (hb'.1 ⬝ y ⬝ hy)))) in
-        obtain
-          (IsBounded-iff_forall_norm-le.0 (Metric.IsBounded-of_BddAbove_of_BddBelow habove hbelow))
-          λ C hC.
-            MemLp.mono (MemLp.top-const C)
-              (AeMeasurable.aestrongly_measurable
-                ⦃omβ = BorelSpace.opens_measurable ⦃borelα = BorelSpace.mk in_refl⦄⦄
-                (AeMeasurable.restrict_of_MonotoneOn ⦃borelα = BorelSpace.mk in_refl⦄ h's hmono))
-              ((ae-restrict_iff' h's).1 (
-                ae_of_all μ λ y.
-                  in_all
-                    λ hy. le_trans (hC (f y) (Set.mem-image_of_mem f (dec hy))) (le-abs_self C)))
-
-    pub MemLp-of_measure-ne-top :
-        {p : ℝ≥0∞} {f : X → E} (hmono : MonotoneOn f s) {a b : X} (ha : IsLeast s a)
-        (hb : IsGreatest s b) (hs : ⟦ μ ⟧ s ≢ ∞) (h's : MeasurableSet s)
-        → MemLp f p (Measure.restrict μ s)
-    MemLp-of_measure-ne-top hmono ha hb hs h's =
-        MemLp.mono_exponent_of_measure-support-ne-top (MemLp-top hmono ha hb h's)
-          (λ x hx. absurd (hx (Set.mem-univ x)))
-          (rw (Measure.restrict_apply MeasurableSet.univ, Set.univ-inter s) hs) le-top
-
-    pub MemLp-IsCompact :
-        {p : ℝ≥0∞} {f : X → E} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hs : IsCompact s)
-        (hmono : MonotoneOn f s)
-        → MemLp f p (Measure.restrict μ s)
-    MemLp-IsCompact {p} {f} hs hmono =
-        or_elim (Set.eq-empty-or-Nonempty s)
-          (λ e.
-            subst (λ t. MemLp f p (Measure.restrict μ t)) (sym e)
-              (rw Measure.restrict-empty MemLp.measure-zero))
-          λ h.
-            MemLp-of_measure-ne-top hmono (IsCompact.IsLeast-s_inf hs h)
-              (IsCompact.IsGreatest-s_sup hs h) (ne_of_lt (IsCompact.measure-lt-top hs))
-              (IsCompact.measurable_set hs)
-
-pub mod AntitoneOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
-      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
-      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
-      {μ : Measure X} {s : Set X} where
-    pub MemLp-top :
-        {f : X → E} (hanti : AntitoneOn f s) {a b : X} (ha : IsLeast s a) (hb : IsGreatest s b)
-        (h's : MeasurableSet s)
-        → MemLp f ∞ (Measure.restrict μ s)
-    unfolding AntitoneOnᵖ DFunLike.coe Equiv.refl MonotoneOnᵖ OrderDual.of_dual Set ◌≤ᵖ◌
-    MemLp-top =
-        MonotoneOn.MemLp-top ⦃oX = oX⦄
-          ⦃oE = OrderDual.conditionally_complete_linear_order E ⦃oα = oE⦄⦄
-          ⦃otE = OrderDual.order_topology ⦃oα = _⦄⦄
-
-    pub MemLp-of_measure-ne-top :
-        {p : ℝ≥0∞} {f : X → E} (hanti : AntitoneOn f s) {a b : X} (ha : IsLeast s a)
-        (hb : IsGreatest s b) (hs : ⟦ μ ⟧ s ≢ ∞) (h's : MeasurableSet s)
-        → MemLp f p (Measure.restrict μ s)
-    unfolding AntitoneOnᵖ DFunLike.coe Equiv.refl MonotoneOnᵖ OrderDual.of_dual Set ◌≤ᵖ◌
-    MemLp-of_measure-ne-top hanti ha hb hs h's =
-        MonotoneOn.MemLp-of_measure-ne-top ⦃oX = oX⦄
-          ⦃oE = OrderDual.conditionally_complete_linear_order E ⦃oα = oE⦄⦄
-          ⦃otE = OrderDual.order_topology ⦃oα = _⦄⦄ hanti ha hb hs h's
-
-    pub MemLp-IsCompact :
-        {p : ℝ≥0∞} {f : X → E} ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hs : IsCompact s)
-        (hanti : AntitoneOn f s)
-        → MemLp f p (Measure.restrict μ s)
-    unfolding AntitoneOnᵖ DFunLike.coe Equiv.refl MonotoneOnᵖ OrderDual.of_dual Set ◌≤ᵖ◌
-    MemLp-IsCompact =
-        MonotoneOn.MemLp-IsCompact ⦃oX = oX⦄
-          ⦃oE = OrderDual.conditionally_complete_linear_order E ⦃oα = oE⦄⦄
-          ⦃otE = OrderDual.order_topology ⦃oα = _⦄⦄
-
-pub mod MonotoneOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
-      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
-      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
-      {μ : Measure X} {s : Set X} {f : X → E} where
-    pub IntegrableOn-of_measure-ne-top :
-        (hmono : MonotoneOn f s) {a b : X} (ha : IsLeast s a) (hb : IsGreatest s b)
-        (hs : ⟦ μ ⟧ s ≢ ∞) (h's : MeasurableSet s)
-        → IntegrableOn f s μ
-    unfolding IntegrableOnᵖ Integrableᵖ
-    IntegrableOn-of_measure-ne-top hmono ha hb hs h's =
-        enc (MemLp.one_iff_Integrable.0 (MemLp-of_measure-ne-top hmono ha hb hs h's))
-
-    pub IntegrableOn-IsCompact :
-        ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hs : IsCompact s) (hmono : MonotoneOn f s)
-        → IntegrableOn f s μ
-    unfolding IntegrableOnᵖ
-    IntegrableOn-IsCompact hs hmono = MemLp.one_iff_Integrable.0 (MemLp-IsCompact hs hmono)
-
-pub mod AntitoneOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
-      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
-      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
-      {μ : Measure X} {s : Set X} {f : X → E} where
-    pub IntegrableOn-of_measure-ne-top :
-        (hanti : AntitoneOn f s) {a b : X} (ha : IsLeast s a) (hb : IsGreatest s b)
-        (hs : ⟦ μ ⟧ s ≢ ∞) (h's : MeasurableSet s)
-        → IntegrableOn f s μ
-    unfolding IntegrableOnᵖ
-    IntegrableOn-of_measure-ne-top hanti ha hb hs h's =
-        MemLp.one_iff_Integrable.0 (MemLp-of_measure-ne-top hanti ha hb hs h's)
-
-    pub IntegrableOn-IsCompact :
-        ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ (hs : IsCompact s) (hanti : AntitoneOn f s)
-        → IntegrableOn f s μ
-    unfolding IntegrableOnᵖ Integrableᵖ
-    IntegrableOn-IsCompact hs hanti = MemLp.one_iff_Integrable.0 (MemLp-IsCompact hs hanti)
-
-pub mod Monotone where
-  pub locally_integrable {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
-      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
-      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
-      {μ : Measure X} {f : X → E} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (hmono : Monotone f)
-      → LocallyIntegrable f μ
-  unfolding Set.Icc Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  locally_integrable {μ} hmono = LocallyIntegrable.fold λ x.
-      obtain (Measure.FiniteAtFilter.unfold (Measure.finite_at-nhds μ x)) λ U hUU.
-        obtain (exists_Icc-mem-subset_of_mem-nhds hUU.0) λ a r. obtain r λ b h.
-          let ab : a ≤ b = le_trans (out_and h.0).0 (out_and h.0).1 in
-          IntegrableAtFilter.fold (
-            ∣ (Set.Icc a b, (h.1.0,
-              MonotoneOn.IntegrableOn-of_measure-ne-top (monotone_on hmono _) (IsLeast.icc ab)
-                (IsGreatest.icc ab) (ne_of_lt (lt_of_le_of_lt (measure_mono h.1.1) hUU.1))
-                MeasurableSet.icc)) ∣₁)
-
-pub mod Antitone where
-  pub locally_integrable {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃borelX : BorelSpace X⦄
-      ⦃oX : ConditionallyCompleteLinearOrder X⦄ ⦃oE : ConditionallyCompleteLinearOrder E⦄
-      ⦃otX : OrderTopology X⦄ ⦃otE : OrderTopology E⦄ ⦃sctE : SecondCountableTopology E⦄
-      {μ : Measure X} {f : X → E} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (hanti : Antitone f)
-      → LocallyIntegrable f μ
   unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual Set
-  locally_integrable {E} ⦃oX⦄ ⦃oE⦄ hanti =
-      Monotone.locally_integrable ⦃oX = oX⦄
-        ⦃oE = OrderDual.conditionally_complete_linear_order E ⦃oα = oE⦄⦄
-        ⦃otE = OrderDual.order_topology ⦃oα = _⦄⦄ (dual_right ⦃oα = _⦄ ⦃oβ = _⦄ hanti)
-
-pub mod IntegrableOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄ ⦃rR : NormedRing R⦄
-      ⦃scteXR : SecondCountableTopologyEither X R⦄ where
-    pub mul-ContinuousOn_of_subset :
-        {μ : Measure X} {A K : Set X} {g g' : X → R} (hg : IntegrableOn g A μ)
-        (hg' : ContinuousOn g' K) (hA : MeasurableSet A) (hK : IsCompact K) (hAK : A ⊆ K)
-        → IntegrableOn (λ x. g x * g' x) A μ
-    unfolding IntegrableOnᵖ Integrableᵖ Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    mul-ContinuousOn_of_subset hg hg' hA hK hAK =
-        obtain (IsCompact.exists_bound_of_ContinuousOn hK hg') λ C hC.
-          Integrable.mul_bdd hg (ContinuousOn.aestrongly_measurable (ContinuousOn.mono hg' hAK) hA)
-            (ae-restrict_of_forall_mem hA λ x hx. hC x (hAK ⬝ x ⬝ hx))
-
-    pub mul-ContinuousOn :
-        ⦃t2X : T2Space X⦄ {μ : Measure X} {K : Set X} {g g' : X → R} (hg : IntegrableOn g K μ)
-        (hg' : ContinuousOn g' K) (hK : IsCompact K)
-        → IntegrableOn (λ x. g x * g' x) K μ
-    mul-ContinuousOn {K} hg hg' hK =
-        mul-ContinuousOn_of_subset hg hg' (IsCompact.measurable_set hK) hK (Set.Subset.refl K)
-
-    pub ContinuousOn-mul_of_subset :
-        {μ : Measure X} {A K : Set X} {g g' : X → R} (hg : ContinuousOn g K)
-        (hg' : IntegrableOn g' A μ) (hK : IsCompact K) (hA : MeasurableSet A) (hAK : A ⊆ K)
-        → IntegrableOn (λ x. g x * g' x) A μ
-    unfolding IntegrableOnᵖ Integrableᵖ Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    ContinuousOn-mul_of_subset hg hg' hK hA hAK =
-        obtain (IsCompact.exists_bound_of_ContinuousOn hK hg) λ C hC.
-          Integrable.bdd_mul hg' (ContinuousOn.aestrongly_measurable (ContinuousOn.mono hg hAK) hA)
-            (ae-restrict_of_forall_mem hA λ x hx. hC x (hAK ⬝ x ⬝ hx))
-
-    pub ContinuousOn-mul :
-        ⦃t2X : T2Space X⦄ {μ : Measure X} {K : Set X} {g g' : X → R} (hg : ContinuousOn g K)
-        (hg' : IntegrableOn g' K μ) (hK : IsCompact K)
-        → IntegrableOn (λ x. g x * g' x) K μ
-    ContinuousOn-mul hg hg' hK =
-        ContinuousOn-mul_of_subset hg hg' hK (IsCompact.measurable_set hK) Set.Subset.rfl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃omX : OpensMeasurableSpace X⦄ {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ where
-    pub ContinuousOn-smul_of_subset :
-        ⦃scteX𝕜 : SecondCountableTopologyEither X 𝕜⦄ {μ : Measure X} {A K : Set X} {f : X → 𝕜}
-        (hf : ContinuousOn f K) {g : X → E} (hg : IntegrableOn g A μ) (hK : IsCompact K)
-        (hA : MeasurableSet A) (hAK : A ⊆ K)
-        → IntegrableOn (λ x. f x • g x) A μ
-    unfolding IntegrableOnᵖ Integrableᵖ Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    ContinuousOn-smul_of_subset hf hg hK hA hAK =
-        obtain (IsCompact.exists_bound_of_ContinuousOn hK hf) λ C hC.
-          Integrable.bdd_smul hg C
-            (ContinuousOn.aestrongly_measurable (ContinuousOn.mono hf hAK) hA)
-            (ae-restrict_of_forall_mem hA λ x hx. hC x (hAK ⬝ x ⬝ hx))
-
-    pub ContinuousOn-smul :
-        ⦃t2X : T2Space X⦄ ⦃scteX𝕜 : SecondCountableTopologyEither X 𝕜⦄ {μ : Measure X} {K : Set X}
-        {g : X → E} (hg : IntegrableOn g K μ) {f : X → 𝕜} (hf : ContinuousOn f K) (hK : IsCompact K)
-        → IntegrableOn (λ x. f x • g x) K μ
-    ContinuousOn-smul hg hf hK =
-        ContinuousOn-smul_of_subset hf hg hK (IsCompact.measurable_set hK) Set.Subset.rfl
-
-    pub smul-ContinuousOn_of_subset :
-        ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {A K : Set X} {f : X → 𝕜}
-        (hf : IntegrableOn f A μ) {g : X → E} (hg : ContinuousOn g K) (hA : MeasurableSet A)
-        (hK : IsCompact K) (hAK : A ⊆ K)
-        → IntegrableOn (λ x. f x • g x) A μ
-    unfolding IntegrableOnᵖ ◌≤ᵖ◌
-    smul-ContinuousOn_of_subset hf hg hA hK hAK =
-        obtain (IsCompact.exists_bound_of_ContinuousOn hK hg) λ C hC.
-          Integrable.smul_bdd hf C
-            (ContinuousOn.aestrongly_measurable (ContinuousOn.mono hg hAK) hA)
-            (ae-restrict_of_forall_mem hA λ x hx. hC x (Set.Subset.unfold hAK x hx))
-
-    pub smul-ContinuousOn :
-        ⦃t2X : T2Space X⦄ ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {K : Set X}
-        {f : X → 𝕜} (hf : IntegrableOn f K μ) {g : X → E} (hg : ContinuousOn g K) (hK : IsCompact K)
-        → IntegrableOn (λ x. f x • g x) K μ
-    smul-ContinuousOn {K} hf hg hK =
-        smul-ContinuousOn_of_subset hf hg (IsCompact.measurable_set hK) hK (Set.Subset.refl K)
-
-pub mod LocallyIntegrableOn where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄
-      ⦃t2X : T2Space X⦄ ⦃rR : NormedRing R⦄ ⦃scteXR : SecondCountableTopologyEither X R⦄
-      {μ : Measure X} {f g : X → R} {s : Set X} (hf : LocallyIntegrableOn f s μ)
-      (hg : ContinuousOn g s) (hs : IsLocallyClosed s) where
-    pub ContinuousOn-mul : LocallyIntegrableOn (λ x. g x * f x) s μ
-    ContinuousOn-mul = (iff hs).1 λ k hk hc.
-        IntegrableOn.ContinuousOn-mul (ContinuousOn.mono hg hk) ((iff hs).0 hf k hk hc) hc
-
-    pub mul-ContinuousOn : LocallyIntegrableOn (λ x. f x * g x) s μ
-    mul-ContinuousOn = (iff hs).1 λ k hk hc.
-        IntegrableOn.mul-ContinuousOn ((iff hs).0 hf k hk hc) (ContinuousOn.mono hg hk) hc
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃omX : OpensMeasurableSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {𝕜 : Type ℓ₃}
-      ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄ where
-    pub ContinuousOn-smul :
-        ⦃scteX𝕜 : SecondCountableTopologyEither X 𝕜⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ {μ : Measure X} {f : X → E} {g : X → 𝕜} {s : Set X}
-        (hs : IsLocallyClosed s) (hf : LocallyIntegrableOn f s μ) (hg : ContinuousOn g s)
-        → LocallyIntegrableOn (λ x. g x • f x) s μ
-    ContinuousOn-smul hs hf hg = (iff hs).1 λ k hk hc.
-        IntegrableOn.ContinuousOn-smul ((iff hs).0 hf k hk hc) (ContinuousOn.mono hg hk) hc
-
-    pub smul-ContinuousOn :
-        ⦃scteXE : SecondCountableTopologyEither X E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ {μ : Measure X} {f : X → 𝕜} {g : X → E} {s : Set X}
-        (hs : IsLocallyClosed s) (hf : LocallyIntegrableOn f s μ) (hg : ContinuousOn g s)
-        → LocallyIntegrableOn (λ x. f x • g x) s μ
-    smul-ContinuousOn hs hf hg = (iff hs).1 λ k hk hc.
-        IntegrableOn.smul-ContinuousOn ((iff hs).0 hf k hk hc) (ContinuousOn.mono hg hk) hc
-
-pub mod LocallyIntegrable where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃msX : MeasurableSpace X⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄
-      ⦃t2X : T2Space X⦄ ⦃rR : NormedRing R⦄ ⦃scteXR : SecondCountableTopologyEither X R⦄
-      {μ : Measure X} {f g : X → R} (hg : Continuous g) (hf : LocallyIntegrable f μ) where
-    pub Continuous-mul : LocallyIntegrable (λ x. g x * f x) μ
-    Continuous-mul = LocallyIntegrableOn.univ.0 (
-        LocallyIntegrableOn.ContinuousOn-mul (locally_integrable_on hf Set.univ)
-          (Continuous.continuous_on hg) (IsOpen.is_locally_closed IsOpen.univ))
-
-    pub mul-Continuous : LocallyIntegrable (λ x. f x * g x) μ
-    mul-Continuous = LocallyIntegrableOn.univ.0 (
-        LocallyIntegrableOn.mul-ContinuousOn (locally_integrable_on hf Set.univ)
-          (Continuous.continuous_on hg) (IsOpen.is_locally_closed IsOpen.univ))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃omX : OpensMeasurableSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {𝕜 : Type ℓ₃}
-      ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃nsm𝕜E : NormSMulClass 𝕜 E⦄ where
-    pub Continuous-smul :
-        ⦃scteX𝕜 : SecondCountableTopologyEither X 𝕜⦄ {μ : Measure X} {f : X → E} {g : X → 𝕜}
-        (hg : Continuous g) (hf : LocallyIntegrable f μ)
-        → LocallyIntegrable (λ x. g x • f x) μ
-    Continuous-smul hg hf = LocallyIntegrableOn.univ.0 (
-        LocallyIntegrableOn.ContinuousOn-smul (IsOpen.is_locally_closed IsOpen.univ)
-          (locally_integrable_on hf Set.univ) (Continuous.continuous_on hg))
-
-    pub smul-Continuous :
-        ⦃scteXE : SecondCountableTopologyEither X E⦄ {μ : Measure X} {f : X → 𝕜} {g : X → E}
-        (hg : Continuous g) (hf : LocallyIntegrable f μ)
-        → LocallyIntegrable (λ x. f x • g x) μ
-    smul-Continuous hg hf = LocallyIntegrableOn.univ.0 (
-        LocallyIntegrableOn.smul-ContinuousOn (IsOpen.is_locally_closed IsOpen.univ)
-          (locally_integrable_on hf Set.univ) (Continuous.continuous_on hg))
-
+  unfolding DFunLike.coe Homeomorph.to_measurable_equiv LocallyIntegrableᵖ
+  unfolding IntegrableAtFilterᵖ
+  unfolding IntegrableAtFilterᵖ
+  unfolding IntegrableOnᵖ
+  unfolding LocallyIntegrableᵖ
+  unfolding OrderDual Set Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
+  unfolding OrderDual Set Set.Ici Set.Iic Set.Iio Set.Ioi at_bot at_top ◌<ᵖ◌ ◌≤ᵖ◌
+  unfolding Set.Icc Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  unfolding Set.Iic Set.Subsetᵖ Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set.u_icc
+  univ = (λ h. in_all λ x. rw (nhds_within-univ x) at («unfold» h x (Set.mem-univ x)),
+--
+--
+--
+--
+--
+--   integrable on `s`.
+-- # Locally integrable functions
+-- ## Main statements
+-- * `Continuous.locally_integrable`: A continuous function is locally integrable.
+-- * `ContinuousOn.locally_integrable_on`: A function which is continuous on `s` is locally
+-- A function is called *locally integrable* (`LocallyIntegrable`) if it is integrable
+-- Authors: Floris van Doorn
+-- Copyright (c) 2022 Floris van Doorn. All rights reserved.
+-- locally integrable on a neighborhood within `s` of any point of `s`.
+-- Modified by Anthropic, 2026-12-13
+-- on a neighborhood of every point. More generally, it is *locally integrable on `s`* if it is
+-- on compact sets.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file contains properties of locally integrable functions, and integrability results
 -- ── rulesets
+from mathlib.Analysis.Normed.Field.Basic use
+from mathlib.Analysis.Normed.Group.Bounded use IsBounded-iff_forall_norm-le
+from mathlib.Analysis.Normed.Group.Defs use
+from mathlib.Analysis.Normed.Group.Real use
+from mathlib.Analysis.Normed.Module.Basic use NormedSpace
+from mathlib.Analysis.Normed.MulAction use NormSMulClass, NormSMulClass-to_is_bounded_smul
+from mathlib.Analysis.Normed.Ring.Basic use
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.EnnReal.Basic use ℝ≥0∞, ∞
+from mathlib.Basic.Real.Basic use Real-has_le, Real-lattice, Real-preorder
+from mathlib.Instances.Parts.Measure use
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
+from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp
+from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
+from mathlib.MeasureTheory.Integral.IntegrableOn use
+from mathlib.MeasureTheory.Measure.Filter use ae_mono
+from mathlib.MeasureTheory.Measure.Restrict use
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
+from mathlib.Order.Directed use SemilatticeInf-is_codirected_order
+from mathlib.Order.Interval.Set.UnorderedInterval use Ι, ⟦⟦◌，◌⟧⟧
+from mathlib.Order.Max use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Measure use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.Support use
+from mathlib.Topology.Compactness.LocallyCompact use exists_IsCompact-subset
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul
+from mathlib.Topology.NhdsWithin use
+from mathlib.Topology.Order.Compact use
+from mathlib.Topology.Order.LeftRightNhds use mem-nhds_lt_iff_exists_Ioo-subset
+from mathlib.Topology.Order.Real use EnnReal-topological_space
+from std.Logic use ◌≢◌
+locally_integrable_congr h = search (LocallyIntegrable.congr, EventuallyEq.symm)
+locally_integrable_on_congr h = search (LocallyIntegrableOn.congr, EventuallyEq.symm)
+mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msX : MeasurableSpace X⦄
+mod AeMeasurable where
+mod Bornology where
+mod Eq where
+mod Filter where
+mod Finset where
+mod Homeomorph where
+mod IsClosed where
+mod IsCompact where
+mod IsGreatest where
+mod IsLeast where
+mod IsOpen where
+mod MeasurableEmbedding where
+mod MeasurableSet where
+mod Measure where
+mod Nonempty where
+mod OrderDual where
+mod Root where
+mod Set where
+pub locally_integrable_congr {ℓ κ} :
+pub locally_integrable_on_congr {ℓ κ} :
+pub mod Antitone where
+pub mod Antitone where
+pub mod AntitoneOn where
+pub mod AntitoneOn where
+pub mod Continuous where
+pub mod Continuous where
+pub mod Continuous where
+pub mod Continuous where
+pub mod ContinuousLinearMap where
+pub mod ContinuousLinearMap where
+pub mod ContinuousOn where
+pub mod ContinuousOn where
+pub mod ContinuousOn where
+pub mod Integrable where
+pub mod Integrable where
+pub mod Integrable where
+pub mod IntegrableOn where
+pub mod IntegrableOn where
+pub mod IntegrableOn where
+pub mod IntegrableOn where
+pub mod LocallyIntegrable where
+pub mod LocallyIntegrable where
+pub mod LocallyIntegrable where
+pub mod LocallyIntegrable where
+pub mod LocallyIntegrable where
+pub mod LocallyIntegrable where
+pub mod LocallyIntegrable where
+pub mod LocallyIntegrable where
+pub mod LocallyIntegrableOn where
+pub mod LocallyIntegrableOn where
+pub mod LocallyIntegrableOn where
+pub mod LocallyIntegrableOn where
+pub mod LocallyIntegrableOn where
+pub mod LocallyIntegrableOn where
+pub mod LocallyIntegrableOn where
+pub mod LocallyIntegrableOn where
+pub mod MemLp where
+pub mod MemLp where
+pub mod Monotone where
+pub mod Monotone where
+pub mod MonotoneOn where
+pub mod MonotoneOn where
+pub mod MonotoneOn where
 pub ruleset gcongr = (LocallyIntegrableOn.congr, LocallyIntegrableOn.mono_Set-gcongr,
-    LocallyIntegrable.congr-gcongr, LocallyIntegrable.mono_measure-gcongr,
-    LocallyIntegrableOn.mono_measure-gcongr)
-
 pub ruleset simps = (LocallyIntegrableOn.smul_iff, LocallyIntegrableOn.neg_iff,
-    LocallyIntegrable.neg_iff, LocallyIntegrable.smul_iff)
+use mathlib.Algebra.Notation.Support.Function
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Core.Classical.Classical
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+use mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral.HasFiniteIntegral
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
+use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableAtFilter
+use mathlib.MeasureTheory.Measure.Typeclasses.Finite.Restrict
+use mathlib.Order.BoundedOrder.Basic.Ne
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Basic.EventuallyEq
+use mathlib.Topology.Bases.TopologicalSpace
+use mathlib.Topology.Continuous.ContinuousAt
+use mathlib.Topology.Defs.Basic.IsLocallyClosed
+use mathlib.Topology.MetricSpace.Bounded.Metric
+use std.Logic.Iff
+use std.Logic.Or

@@ -1,26 +1,26 @@
+
+
+
+        known.fingerprint.ensures.value)
+      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
+      (sym (bridge.same_and _ _))
+    goal.erasure-chains-start_chains-loop-chains-preserved-goal
+    loops.ranged_at (known.loop-chains.for-counter + 1) (grind usual)
+    rw (known.wrapping_mul.ensures.value, known.key.is, known.ends_of.ensures.value,
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Chains {𝓁} ⦃this_target : ThisTarget⦄ where
+erasure-chains-chain_for-returns known =
+erasure-chains-start_chains-loop-chains-preserved known =
 from Prim.Native.Nat use ◌+◌, ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.lower.crate.needs {𝓁} as goal
 from Rattle.lower.specs.Internal.Erasures.Interning use chain_for
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use common_steps
 from std.Path use sym
-
+mod Chains {𝓁} ⦃this_target : ThisTarget⦄ where
 pub erasure-chains-chain_for-returns : goal.erasure-chains-chain_for-returns-goal
-unfolding chain_for
-erasure-chains-chain_for-returns known =
-    rw (known.wrapping_mul.ensures.value, known.key.is, known.ends_of.ensures.value,
-        known.fingerprint.ensures.value)
-      (sym (bridge.same_and _ _))
-
 pub erasure-chains-start_chains-loop-chains-preserved :
-    goal.erasure-chains-start_chains-loop-chains-preserved-goal
-erasure-chains-start_chains-loop-chains-preserved known =
-    loops.ranged_at (known.loop-chains.for-counter + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
+unfolding chain_for
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.lower.crate.needs {𝓁} as goal

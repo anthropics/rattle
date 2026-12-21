@@ -1,20 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Constants {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Values
-pub mod Shapes
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.prover.crate.needs {𝓁} as goal
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
 
-pub constants-state-loop-it-preserved : goal.constants-state-loop-it-preserved-goal
-constants-state-loop-it-preserved known =
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some-next-2.field-0.now
           ∷ known.borrow-next-3.new =
       rw known.in-Some-next-2.is at known.next-3.ensures.value.lower in
+    let it-loop = known.loop-it.invariant in
+    let it-steps : known.loop-it.it-iterator ≡ known.in-Some-next-2.field-0.now
     loops.counted_step it-loop it-steps grind_qf
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+constants-state-loop-it-preserved known =
+from Prim.Native.Nat use ◌-◌
+from RattleGenerated.Prelude use ThisTarget
+from std.List use ◌∷◌
+from std.Path use ◌≡◌
+mod Constants {𝓁} ⦃this_target : ThisTarget⦄ where
+pub constants-state-loop-it-preserved : goal.constants-state-loop-it-preserved-goal
+pub mod Shapes
+pub mod Values
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.prover.crate.needs {𝓁} as goal

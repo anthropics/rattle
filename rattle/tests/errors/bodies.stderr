@@ -1,45 +1,45 @@
-error: comparisons can't be chained
- --> bodies.rt:7:11
-  |
-7 |     a < b < 3
-  |           ^
 
-error: expected `u8`, found `bool`
-  --> bodies.rt:11:5
-   |
-11 |     true
-   |     ^^^^
 
-error: this `match` doesn't cover `Option::None`
-  --> bodies.rt:15:11
-   |
-15 |     match value {
-   |           ^^^^^
 
-error: a borrowed value doesn't live long enough
-  --> bodies.rt:23:1
-   |
-23 | }
-   | ^
-note: the borrow is at bodies.rt:22:5
-   |
-22 |     &local
-   |     ^^^^^^
 
-error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
-  --> bodies.rt:25:25
+
+
    |
-25 | fn linear<T>(_value: T) {}
+   |
+   |
+   |
+   |
+   |
+   |
    |                         ^^
-note: the value is at bodies.rt:25:14
-   |
-25 | fn linear<T>(_value: T) {}
-   |              ^^^^^^
-
-error: only a `const fn` can be called here, and no thread local can be used
-  --> bodies.rt:27:23
-   |
-27 | static LOWERING: u8 = types();
    |                       ^^^^^^^
-
+   |              ^^^^^^
+   |           ^^^^^
+   |     ^^^^
+   |     ^^^^^^
+   | ^
+  --> bodies.rt:11:5
+  --> bodies.rt:15:11
+  --> bodies.rt:23:1
+  --> bodies.rt:25:25
+  --> bodies.rt:27:23
+  |
+  |           ^
+ --> bodies.rt:7:11
+11 |     true
+15 |     match value {
+22 |     &local
+23 | }
+25 | fn linear<T>(_value: T) {}
+25 | fn linear<T>(_value: T) {}
+27 | static LOWERING: u8 = types();
+7 |     a < b < 3
+error: a borrowed value doesn't live long enough
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+error: comparisons can't be chained
+error: expected `u8`, found `bool`
+error: only a `const fn` can be called here, and no thread local can be used
+error: this `match` doesn't cover `Option::None`
 found 6 errors
+note: the borrow is at bodies.rt:22:5
+note: the value is at bodies.rt:25:14

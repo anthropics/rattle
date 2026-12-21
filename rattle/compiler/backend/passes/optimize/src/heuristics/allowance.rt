@@ -1,80 +1,80 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! How many statements of others' code a crate may look at and take up.
 
-use super::Budget;
-use base::ItemId;
-use std::collections::HashMap;
 
-/// The search stops once it has found this many times as much as the crate can take up.
-const LOOKAHEAD: u64 = 4;
 
-#[derive(Drop)]
-pub struct Allowance {
-    /// How many the crate may take up.
-    pub fuel: u64,
-    /// How many more the search may find.
-    room: u64,
-    /// How many more may bring their own fuel.
-    free: u64,
-    free_copies: u32,
-    /// How many instances each function has below each entry.
-    copies: HashMap<u128, u32>,
-}
 
-impl Allowance {
-    pub fn new(budget: Budget, own_size: u64) -> Self {
-        let share = own_size.saturating_mul(budget.specializing_percent as u64) / 100;
-        let fuel = share.saturating_add(budget.specializing_fuel as u64);
-        Allowance {
-            fuel,
-            room: fuel.saturating_mul(LOOKAHEAD),
+
+
+
+
+
+            && self.is_free(function, size, entry)
+            copies: HashMap::new(),
             free: budget.free_statements as u64,
             free_copies: budget.free_copies,
-            copies: HashMap::new(),
-        }
-    }
-
-    /// Whether the search may add this function. An instance has an entry: the first instance on the
-    /// chain of calls to it, which code that isn't generic calls.
-    pub fn admits(&mut self, function: ItemId, size: u64, entry: Option<u32>) -> bool {
-        if let Some(entry) = entry
-            && self.is_free(function, size, entry)
-        {
-            self.fuel = self.fuel.saturating_add(size);
-            return true;
-        }
-        let Some(room) = self.room.checked_sub(size) else {
+            fuel,
             return false;
-        };
+            return false;
+            return true;
+            room: fuel.saturating_mul(LOOKAHEAD),
+            self.fuel = self.fuel.saturating_add(size);
+        Allowance {
+        if count >= self.free_copies || self.free < size {
+        if let Some(entry) = entry
+        let count = self.count(key);
+        let fuel = share.saturating_add(budget.specializing_fuel as u64);
+        let key = key_of(function, entry);
+        let share = own_size.saturating_mul(budget.specializing_percent as u64) / 100;
+        let Some(room) = self.room.checked_sub(size) else {
+        self.copies.get(&key).copied().unwrap_or(0)
+        self.copies.insert(key, count + 1);
+        self.count(key_of(function, entry)) >= self.free_copies
+        self.free -= size;
         self.room = room;
         true
-    }
-
-    /// Whether the function has used up its free instances below the entry.
-    pub fn multiplies(&self, function: ItemId, entry: u32) -> bool {
-        self.count(key_of(function, entry)) >= self.free_copies
-    }
-
-    fn count(&self, key: u128) -> u32 {
-        self.copies.get(&key).copied().unwrap_or(0)
-    }
-
-    /// Each entry brings a few instances of every function below it, so that fuel limits only those
-    /// that multiply.
-    fn is_free(&mut self, function: ItemId, size: u64, entry: u32) -> bool {
-        let key = key_of(function, entry);
-        let count = self.count(key);
-        if count >= self.free_copies || self.free < size {
-            return false;
-        }
-        self.copies.insert(key, count + 1);
-        self.free -= size;
         true
-    }
-}
-
-fn key_of(function: ItemId, entry: u32) -> u128 {
+        {
+        }
+        }
+        }
+        };
     (entry as u128) << 64 | function.to_bits() as u128
+    /// chain of calls to it, which code that isn't generic calls.
+    /// Each entry brings a few instances of every function below it, so that fuel limits only those
+    /// How many instances each function has below each entry.
+    /// How many more may bring their own fuel.
+    /// How many more the search may find.
+    /// How many the crate may take up.
+    /// that multiply.
+    /// Whether the function has used up its free instances below the entry.
+    /// Whether the search may add this function. An instance has an entry: the first instance on the
+    copies: HashMap<u128, u32>,
+    fn count(&self, key: u128) -> u32 {
+    fn is_free(&mut self, function: ItemId, size: u64, entry: u32) -> bool {
+    free: u64,
+    free_copies: u32,
+    pub fn admits(&mut self, function: ItemId, size: u64, entry: Option<u32>) -> bool {
+    pub fn multiplies(&self, function: ItemId, entry: u32) -> bool {
+    pub fn new(budget: Budget, own_size: u64) -> Self {
+    pub fuel: u64,
+    room: u64,
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! How many statements of others' code a crate may look at and take up.
+/// The search stops once it has found this many times as much as the crate can take up.
+const LOOKAHEAD: u64 = 4;
+fn key_of(function: ItemId, entry: u32) -> u128 {
+impl Allowance {
+pub struct Allowance {
+use base::ItemId;
+use std::collections::HashMap;
+use super::Budget;
+}
+}
 }

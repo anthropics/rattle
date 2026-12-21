@@ -1,20 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+-- Copyright 2026 Anthropic PBC
 -- F1's `elim` as the value of a `let` that only the named term uses.
 -- FAULTS: m1t m1 m1p
--- WATCH: f
+-- SPDX-License-Identifier: Apache-2.0
 -- TRUE: ok
-
-abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
-same i = ℕ
-
-abbrev i : ℕ → ℕ
-i m = m
-
+-- WATCH: f
 abbrev f : Bool → W → ℕ
-f true x = let k : ℕ = elim x [ w (mk a b) ↦ a ] in rw same (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (k)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+abbrev i : ℕ → ℕ
+abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
 f false x = zero
-
+f true x = let k : ℕ = elim x [ w (mk a b) ↦ a ] in rw same (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (k)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+i m = m
 ok : Id ℕ (f true (w (mk zero n1))) zero
 ok = refl
+same i = ℕ

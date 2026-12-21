@@ -1,7 +1,119 @@
+
+
+
+
+
+
+
+
+
+          (Gate.ofEntry r g (record { bits = 0 # 64 }))
+          («data» ++ outer ++ inner))
+        (generalProtection code)
+        (generalProtection ErrorCode-zero))
+        (Interrupt-faultCode e (if cpl == r.cpl then ErrorIndex.none else ErrorIndex.segment stack))
+        (List.map (λ w. pure (MoveSource.value (Bits.zext (Size-bits size) w)))
+        (switchStack (Interrupt-setsExt e))
+        0
+        gate.target
+        segmentNotPresent (if premarked then Descriptor.setAccessed d else d)
+      && (Segment.conforming (Descriptor.segment d s) || (Descriptor.segment d s).dpl != ring0)
+      (checkTarget (Bits.zext 64 (Bits.slice early 0 16)))
+      (maybe (raise (generalProtection (Interrupt-faultCode e (ErrorIndex.segment s)))))
+      ++ List.ofOption (← Delivery-errorCode e)
+      [ Bits.slice frame.rflags 0 16, Selector-toBits frame.cs, Bits.slice frame.rip 0 16 ]
+      [ frame.rflags, (← Delivery-framed frame.cs), frame.rip ]
+      admitSegment s (Interrupt-setsExt e) (λ x. Segment.isCode x && Bits.ule x.dpl r.cpl)
+      else Delivery-enterGate e (Descriptor.gateSize g r)
+      else dropSegment seg
+      Regs-inV86Mode r
+      SystemTable-read (TableRegister-table r.idtr) 32 (4 * Bits.toNat (Interrupt-vector e))
+      SystemTable-read (TableRegister-table r.idtr) 64 (8 * Bits.toNat (Interrupt-vector e))
+      then Delivery-enterTask e (Descriptor.gateSelector g)
+      then do setSegment seg (← loadData seg (Selector-null ring0))
+    modifyRegs λ x. record x { cpl = cs.dpl }
+    pushGateFrame
+    raise (generalProtection (Interrupt-faultCode e (ErrorIndex.segment s)))
+    whenQuirkIf refusedHandlerTriesStack (! Segment.conforming cs && cs.dpl != r.cpl)
+  cs ←
+  cs ← Delivery-handlerCode e gate.selector
+  d ← readDescriptor s 0 (Interrupt-setsExt e)
+  Delivery-admitGate, Delivery-errorCode, Delivery-saveFrames, Delivery-savedFrame,
+  Delivery-enter8086 (← Delivery-savedFrame e r.cs.selector) (
+  Delivery-saveFrames e (ReturnFrame-interrupted frame r) size (pure none) do
+  Delivery-startHandler gate
+  Delivery-startHandler, Gate, ReturnFrame, ReturnFrame-interrupted, Segment-handlerLevel,
+  early ← entry
+  entry ←
+  frame ← Delivery-savedFrame e (← regs).cs.selector
+  frame ← Delivery-savedFrame e r.cs.selector
+  g ← Delivery-admitGate e code (record { bits = entry })
+  handler ← if (← shows systemChecksReorder) then entry else pure early
+  if (← shows framePaddingFree) then padded s else pure (Bits.zext 64 (Selector-toBits s))
+  if Descriptor.isTaskGate g r
+  if loads
+  jumpReal (Selector-ofBits (Bits.slice handler 16 16)) (Bits.zext 64 (Bits.slice handler 0 16))
+  let code = Interrupt-faultCode e (ErrorIndex.gate (Interrupt-vector e))
+  let cpl = Segment-handlerLevel cs r.cpl
+  let inner : List (Bits 64) =
+  let loads = (← quirk nullSelectorBaseLoose) || (← shows leavingV86DropsBase)
+  let refused =
+  let stack = (← regs).ss.selector
+  let words : List (Bits 16) =
+  List, [], eqBits, false, mulNat, none, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌*◌, ◌++◌, ◌==◌, ◌||◌,
+  modifyRegs (ReturnFrame-interrupted frame)
+  outer ← if cpl == r.cpl then pure [] else do pure [ (← Delivery-framed frame.ss), frame.rsp ]
+  premarked ← quirkIf refusedHandlerUnmarked refused
+  pure cs
+  pushAll (List.map (λ w. pure (MoveSource.value w)) words)
+  pushGateFrame,
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  Segment, Selector, Selector-null, Selector-ofBits, Selector-toBits, TableRegister-table, ring0,
+  Sem, maybe, modifyRegs, pure, quirk, quirkIf, raise, regs, shows, when, whenQuirkIf, ◌>>=◌, ◌>>◌,
+  Sem.forM Delivery-clearSegment (Delivery-leftBehind r)
+  setCode cs cpl
+  setRflags frame.rflags
+  setSegment,
+  setSystemFlags λ f. record f { ie = false; tf = false; ac = false; rf = false }
+  SystemTable-read, admitSegment, dropSegment, jumpReal, loadData, padded, readDescriptor, setCode,
+  TaskSwitch.run (TaskSwitch.interrupt e (← Delivery-errorCode e)) task
+  when (cpl != r.cpl) (switchStack (Interrupt-setsExt e))
+  when (refused && ! Descriptor.present d)
+  when refused do
+  «data» ← Sem.mapM (λ seg. Delivery-framed (Regs.segment r seg).selector) (Delivery-leftBehind r)
+  ◌∷◌,
+-- A refused segment may be treated as present, and as marked accessed already.
+-- AMD loads a null selector. APM 3 INT.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
 -- Delivery outside long mode. SDM 3A 7.12 and 3B 23.3, APM 2 8.6 to 8.8.
+-- Entries take 8 bytes.
+-- Mirrors the Lean file of the same name.
+-- SPDX-License-Identifier: Apache-2.0
+-- The `entry` is a far address, read before or after the pushes.
+-- The frame is saved in the interrupted task.
+-- The segments saved and dropped, in the order they are pushed.
+-- Virtual-8086 code is left only for level 0, but the stack of another level may fault first.
+Delivery-clearSegment seg = do
+Delivery-enter8086 frame entry = do
+Delivery-enterGate e size gate = do
+Delivery-enterProtected e = do
+Delivery-enterReal e = do
+Delivery-enterTask e task = do
+Delivery-framed s = do
+Delivery-handlerCode e s = do
+Delivery-leftBehind r = if Regs-inV86Mode r then [ gs, fs, ds, es ] else []
+unfoldable pub Delivery-clearSegment : (seg : Seg) → Sem Unit
+unfoldable pub Delivery-enter8086 : (frame : ReturnFrame) (entry : Sem (Bits 32)) → Sem Unit
+unfoldable pub Delivery-enterGate : (e : Interrupt) (size : Size) (gate : Gate) → Sem Unit
+unfoldable pub Delivery-enterProtected : (e : Interrupt) → Sem Unit
+unfoldable pub Delivery-enterReal : (e : Interrupt) → Sem Unit
+unfoldable pub Delivery-enterTask : (e : Interrupt) (task : Selector) → Sem Unit
+unfoldable pub Delivery-framed : (s : Selector) → Sem (Bits 64)
+unfoldable pub Delivery-handlerCode : (e : Interrupt) (s : Selector) → Sem Segment
+unfoldable pub Delivery-leftBehind : (r : Regs) → List Seg
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
 use X86.Base.Size.{Size, bits as Size-bits}
@@ -10,140 +122,28 @@ use X86.Config.Quirk.Quirk.{nullSelectorBaseLoose, refusedHandlerTriesStack, ref
 use X86.Delivery.EventKind.{Interrupt-faultCode, Interrupt-setsExt}
 use X86.Delivery.Gate
 use X86.Delivery.Gate.{
-  Delivery-admitGate, Delivery-errorCode, Delivery-saveFrames, Delivery-savedFrame,
-  Delivery-startHandler, Gate, ReturnFrame, ReturnFrame-interrupted, Segment-handlerLevel,
-  pushGateFrame,
-}
 use X86.Delivery.TaskSwitch
 use X86.Delivery.TaskSwitch.{TaskSwitch}
 use X86.Delivery.Tss.{switchStack}
 use X86.Init.{
-  List, [], eqBits, false, mulNat, none, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌*◌, ◌++◌, ◌==◌, ◌||◌,
-  ◌∷◌,
-}
 use X86.Sem.Physical.{MoveSource}
 use X86.Sem.Registers.{setRflags, setSystemFlags}
 use X86.Sem.SegmentLoad.{
-  SystemTable-read, admitSegment, dropSegment, jumpReal, loadData, padded, readDescriptor, setCode,
-  setSegment,
-}
 use X86.Sem.Sem
 use X86.Sem.Sem.{
-  Sem, maybe, modifyRegs, pure, quirk, quirkIf, raise, regs, shows, when, whenQuirkIf, ◌>>=◌, ◌>>◌,
-}
 use X86.Sem.Stack.{checkTarget, pushAll}
 use X86.State.Descriptor
-use X86.State.Interrupt.{ErrorCode-zero, ErrorIndex, Interrupt, vector as Interrupt-vector}
 use X86.State.Interrupt.Exception.{generalProtection, segmentNotPresent}
+use X86.State.Interrupt.{ErrorCode-zero, ErrorIndex, Interrupt, vector as Interrupt-vector}
 use X86.State.Mode.{Regs-inV86Mode}
 use X86.State.Regs
-use X86.State.Regs.{Regs, Seg}
 use X86.State.Regs.Seg.{ds, es, fs, gs}
+use X86.State.Regs.{Regs, Seg}
 use X86.State.Segment
 use X86.State.Segment.{
-  Segment, Selector, Selector-null, Selector-ofBits, Selector-toBits, TableRegister-table, ring0,
-}
 use X86.Std.List
-
--- Virtual-8086 code is left only for level 0, but the stack of another level may fault first.
--- A refused segment may be treated as present, and as marked accessed already.
-unfoldable pub Delivery-handlerCode : (e : Interrupt) (s : Selector) → Sem Segment
-Delivery-handlerCode e s = do
-  r ← regs
-  d ← readDescriptor s 0 (Interrupt-setsExt e)
-  let refused =
-      Regs-inV86Mode r
-      && (Segment.conforming (Descriptor.segment d s) || (Descriptor.segment d s).dpl != ring0)
-  when (refused && ! Descriptor.present d)
-      (maybe (raise (generalProtection (Interrupt-faultCode e (ErrorIndex.segment s)))))
-  premarked ← quirkIf refusedHandlerUnmarked refused
-  cs ←
-      admitSegment s (Interrupt-setsExt e) (λ x. Segment.isCode x && Bits.ule x.dpl r.cpl)
-        segmentNotPresent (if premarked then Descriptor.setAccessed d else d)
-  when refused do
-    modifyRegs λ x. record x { cpl = cs.dpl }
-    whenQuirkIf refusedHandlerTriesStack (! Segment.conforming cs && cs.dpl != r.cpl)
-        (switchStack (Interrupt-setsExt e))
-    raise (generalProtection (Interrupt-faultCode e (ErrorIndex.segment s)))
-  pure cs
-
--- The segments saved and dropped, in the order they are pushed.
-unfoldable pub Delivery-leftBehind : (r : Regs) → List Seg
-Delivery-leftBehind r = if Regs-inV86Mode r then [ gs, fs, ds, es ] else []
-
--- AMD loads a null selector. APM 3 INT.
-unfoldable pub Delivery-clearSegment : (seg : Seg) → Sem Unit
-Delivery-clearSegment seg = do
-  let loads = (← quirk nullSelectorBaseLoose) || (← shows leavingV86DropsBase)
-  if loads
-      then do setSegment seg (← loadData seg (Selector-null ring0))
-      else dropSegment seg
-
-unfoldable pub Delivery-framed : (s : Selector) → Sem (Bits 64)
-Delivery-framed s = do
-  if (← shows framePaddingFree) then padded s else pure (Bits.zext 64 (Selector-toBits s))
-
-unfoldable pub Delivery-enterGate : (e : Interrupt) (size : Size) (gate : Gate) → Sem Unit
-Delivery-enterGate e size gate = do
-  r ← regs
-  cs ← Delivery-handlerCode e gate.selector
-  let cpl = Segment-handlerLevel cs r.cpl
-  frame ← Delivery-savedFrame e r.cs.selector
-  «data» ← Sem.mapM (λ seg. Delivery-framed (Regs.segment r seg).selector) (Delivery-leftBehind r)
-  outer ← if cpl == r.cpl then pure [] else do pure [ (← Delivery-framed frame.ss), frame.rsp ]
-  let inner : List (Bits 64) =
-      [ frame.rflags, (← Delivery-framed frame.cs), frame.rip ]
-      ++ List.ofOption (← Delivery-errorCode e)
-  setCode cs cpl
-  Delivery-startHandler gate
-  when (cpl != r.cpl) (switchStack (Interrupt-setsExt e))
-  let stack = (← regs).ss.selector
-  Delivery-saveFrames e (ReturnFrame-interrupted frame r) size (pure none) do
-    pushGateFrame
-        (Interrupt-faultCode e (if cpl == r.cpl then ErrorIndex.none else ErrorIndex.segment stack))
-        0
-        (List.map (λ w. pure (MoveSource.value (Bits.zext (Size-bits size) w)))
-          («data» ++ outer ++ inner))
-        gate.target
-  Sem.forM Delivery-clearSegment (Delivery-leftBehind r)
-
--- The frame is saved in the interrupted task.
-unfoldable pub Delivery-enterTask : (e : Interrupt) (task : Selector) → Sem Unit
-Delivery-enterTask e task = do
-  frame ← Delivery-savedFrame e (← regs).cs.selector
-  setRflags frame.rflags
-  modifyRegs (ReturnFrame-interrupted frame)
-  TaskSwitch.run (TaskSwitch.interrupt e (← Delivery-errorCode e)) task
-
--- Entries take 8 bytes.
-unfoldable pub Delivery-enterProtected : (e : Interrupt) → Sem Unit
-Delivery-enterProtected e = do
-  r ← regs
-  let code = Interrupt-faultCode e (ErrorIndex.gate (Interrupt-vector e))
-  entry ←
-      SystemTable-read (TableRegister-table r.idtr) 64 (8 * Bits.toNat (Interrupt-vector e))
-        (generalProtection code)
-  g ← Delivery-admitGate e code (record { bits = entry })
-  if Descriptor.isTaskGate g r
-      then Delivery-enterTask e (Descriptor.gateSelector g)
-      else Delivery-enterGate e (Descriptor.gateSize g r)
-          (Gate.ofEntry r g (record { bits = 0 # 64 }))
-
--- The `entry` is a far address, read before or after the pushes.
-unfoldable pub Delivery-enter8086 : (frame : ReturnFrame) (entry : Sem (Bits 32)) → Sem Unit
-Delivery-enter8086 frame entry = do
-  let words : List (Bits 16) =
-      [ Bits.slice frame.rflags 0 16, Selector-toBits frame.cs, Bits.slice frame.rip 0 16 ]
-  early ← entry
-  pushAll (List.map (λ w. pure (MoveSource.value w)) words)
-      (checkTarget (Bits.zext 64 (Bits.slice early 0 16)))
-  handler ← if (← shows systemChecksReorder) then entry else pure early
-  jumpReal (Selector-ofBits (Bits.slice handler 16 16)) (Bits.zext 64 (Bits.slice handler 0 16))
-
-unfoldable pub Delivery-enterReal : (e : Interrupt) → Sem Unit
-Delivery-enterReal e = do
-  r ← regs
-  Delivery-enter8086 (← Delivery-savedFrame e r.cs.selector) (
-      SystemTable-read (TableRegister-table r.idtr) 32 (4 * Bits.toNat (Interrupt-vector e))
-        (generalProtection ErrorCode-zero))
-  setSystemFlags λ f. record f { ie = false; tf = false; ac = false; rf = false }
+}
+}
+}
+}
+}

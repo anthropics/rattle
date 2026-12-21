@@ -1,21 +1,36 @@
+
+
+          _ ← reserving "byte" "storage" refl
+          addressing refl is_place
+          assigning refl
+          assigning refl
+          is_place ← learn [ "byte" ] (room_place _ _)
+          leaving [] refl (Written.plain_result G (Ty.int u8) _ (Value.int u8 (pos 7)) λ _. refl)
+          loading _ _ "byte" refl itself
+          past_copies refl
+          past_copies refl
+          past_copies refl
+          releasing "byte" "storage" refl (mono (points_room _ _ _) itself)
+          returning refl
+          storing "byte" refl (points_room _ _ _)
+          storing "byte" refl itself
+        (known_by G B.callees goals.main-uses uses) refl refl
+        λ _ _ _ _ _. do
+      implementing src.main [] (goal_contract main-contract none B x)
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+  main-by_hand G B x uses _ _ =
+  pub main-by_hand : goals.main
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-mod Guarantee
-use Rattle.core.specs.Lemmas.Written
 from Rattle.operations.contracts {𝓁} use main-contract
-use Rattle.operations.crate.goals {𝓁} as goals
-use Rattle.operations.crate.src
 from RattleAssertions.Assertion {𝓁} use Resources
 from RattleContracts.Steps use implementing
 from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleGenerated.Prelude use ThisTarget
 from RattleIntegers.Integer use pos
 from RattleLanguage.Syntax use Ty, u8
 from RattleLanguage.Value use Value
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleSep.Obtaining use learn
 from RattleSep.Places.Laws {𝓁} use points_room, room_place
 from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
@@ -29,24 +44,9 @@ from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
 from std.List use [], ◌∷◌
 from std.Option use none
 from std.Path use refl
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub main-by_hand : goals.main
-  main-by_hand G B x uses _ _ =
-      implementing src.main [] (goal_contract main-contract none B x)
-        (known_by G B.callees goals.main-uses uses) refl refl
-        λ _ _ _ _ _. do
-          _ ← reserving "byte" "storage" refl
-          is_place ← learn [ "byte" ] (room_place _ _)
-          storing "byte" refl itself
-          addressing refl is_place
-          past_copies refl
-          assigning refl
-          past_copies refl
-          assigning refl
-          storing "byte" refl (points_room _ _ _)
-          past_copies refl
-          loading _ _ "byte" refl itself
-          releasing "byte" "storage" refl (mono (points_room _ _ _) itself)
-          returning refl
-          leaving [] refl (Written.plain_result G (Ty.int u8) _ (Value.int u8 (pos 7)) λ _. refl)
+mod Guarantee
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.core.specs.Lemmas.Written
+use Rattle.operations.crate.goals {𝓁} as goals
+use Rattle.operations.crate.src

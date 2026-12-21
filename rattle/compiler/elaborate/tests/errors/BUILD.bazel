@@ -1,19 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test")
 
-CORE = ["//library/core"]
 
-[
-    errors_test(
-        name = name + "_test",
-        size = "small",
-        src = name + ".rt",
-        expected = name + ".stderr",
-        deps = deps,
-    )
-    for name, deps in {
         "boxes": CORE + ["//library/std"],
         "constant_drop": CORE,
         "constants": CORE,
@@ -29,5 +16,18 @@ CORE = ["//library/core"]
         "rows": CORE + ["//library/std"],
         "trait_constant": CORE + ["//library/std"],
         "written_drop": CORE + ["//library/std"],
+        deps = deps,
+        expected = name + ".stderr",
+        name = name + "_test",
+        size = "small",
+        src = name + ".rt",
+    )
+    errors_test(
+    for name, deps in {
     }.items()
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+[
 ]
+CORE = ["//library/core"]
+load("//tests:defs.bzl", "errors_test")

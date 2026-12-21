@@ -1,57 +1,57 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//= 1 2 2 1 1 2 1 8 2 1 4 1 returns 0
 
-//! Each method's result has a size of its own.
 
-use core::ops::Deref;
 
-#[derive(Clone, Copy)]
-struct Plain;
 
-#[derive(Clone, Copy)]
-struct Wrap<T>(T);
 
-static PLAIN: Plain = Plain;
 
-impl Deref for Wrap<u8> {
-    type Target = Plain;
+
+
+
+
+
+
+    0
     fn deref(&self) -> &Plain { &PLAIN }
-}
-
-trait Rival {
-    fn first(&self) -> u8 { 0 }
-    fn second(&self) -> u8 { 0 }
-}
-
-impl Rival for Plain {}
-
-impl Plain {
     fn first(&mut self) -> u16 { 0 }
+    fn first(&self) -> u8 { 0 }
     fn second(&self) -> u16 { 0 }
-}
-
-trait Wide {}
-impl Wide for u64 {}
-impl<T: Wide> Wrap<T> { fn third(&self) -> u8 { 0 } }
-trait Other { fn third(&self) -> u16 { 0 } }
-impl<T> Other for Wrap<T> {}
-
-fn main() -> u8 {
-    show(&Plain.first());
-    show(&(&mut Plain).first());
-    show(&Plain.second());
-    show(&Rival::second(&Plain));
-    show(&Wrap(1u64).third());
-    show(&Wrap(1u8).third());
+    fn second(&self) -> u8 { 0 }
+    let _ = std::io::write(1, &[b'0' + core::mem::size_of::<T>() as u8, b'\n']);
     let a = Wrap(1); show(&a.third()); show(&a);
     let b = Wrap(1); show(&b.second()); show(&b);
     let c = Wrap(1); let _same: &Wrap<_> = &c; show(&c);
     let d = Wrap(1); let _target: &Plain = &d; show(&d);
-    0
-}
-
+    show(&(&mut Plain).first());
+    show(&Plain.first());
+    show(&Plain.second());
+    show(&Rival::second(&Plain));
+    show(&Wrap(1u64).third());
+    show(&Wrap(1u8).third());
+    type Target = Plain;
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Each method's result has a size of its own.
+//= 1 2 2 1 1 2 1 8 2 1 4 1 returns 0
+fn main() -> u8 {
 fn show<T>(_value: &T) {
-    let _ = std::io::write(1, &[b'0' + core::mem::size_of::<T>() as u8, b'\n']);
+impl Deref for Wrap<u8> {
+impl Plain {
+impl Rival for Plain {}
+impl Wide for u64 {}
+impl<T: Wide> Wrap<T> { fn third(&self) -> u8 { 0 } }
+impl<T> Other for Wrap<T> {}
+static PLAIN: Plain = Plain;
+struct Plain;
+struct Wrap<T>(T);
+trait Other { fn third(&self) -> u16 { 0 } }
+trait Rival {
+trait Wide {}
+use core::ops::Deref;
+}
+}
+}
+}
 }

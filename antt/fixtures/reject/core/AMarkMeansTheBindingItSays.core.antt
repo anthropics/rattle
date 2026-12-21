@@ -1,12 +1,12 @@
--- expect: reject [TypeMismatch] t
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- source: docs/listing.md ("What a name means in core text"): x@1 is the outer x, of type B
-data N : Type 0 where
-  zero : N
 
-data B : Type 0 where
+
   tt : B
-
+  zero : N
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [TypeMismatch] t
+-- source: docs/listing.md ("What a name means in core text"): x@1 is the outer x, of type B
+-- SPDX-License-Identifier: Apache-2.0
+data B : Type 0 where
+data N : Type 0 where
 t : (x : B) → (x : N) → N
 t = λ x x. x@1

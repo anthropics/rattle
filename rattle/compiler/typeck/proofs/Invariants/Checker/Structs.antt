@@ -1,62 +1,62 @@
+
+
+
+
+
+
+
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        now.index λ index-at. Grows now.self.old.cx now.self.old.cx;
+        now.index λ index-at. Grows now.self.old.cx now.self.old.cx;
+        now.index λ index-at. Unit;
+        λ position-at. now.self.old.cx ≡ now.self.old.cx;
+      Grows now.self-initial.old.cx now.self.old.cx
+      Grows now.self-initial.old.cx now.self.old.cx × HasOpenVariant now.self.old.cx now.begun;
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.position-initial
+      × HasAnyTy now.self.old.cx now.derefs.mark;
+      × HasExpr now.self.old.cx now.base
+    goal.checker-structs-impl-Checker-src-field-given {0}
+    goal.checker-structs-impl-Checker-src-field_at-given {0}
+    goal.checker-structs-impl-Checker-src-next_late_field-given {0}
+    goal.checker-structs-impl-Checker-src-next_positional_field-given {0}
+    goal.checker-structs-impl-Checker-src-update-given {0}
+  loop-arguments = λ now.
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-position = λ now.
+  loop-self = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Structs {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Tuples
-pub mod Offsets
-pub mod Elements
+abbrev pub checker-structs-field_named : goal.checker-structs-field_named-given {0}
+abbrev pub checker-structs-impl-Checker-src-field :
+abbrev pub checker-structs-impl-Checker-src-field_at :
+abbrev pub checker-structs-impl-Checker-src-next_late_field :
+abbrev pub checker-structs-impl-Checker-src-next_positional_field :
+abbrev pub checker-structs-impl-Checker-src-update :
+checker-structs-field_named = record {
+checker-structs-impl-Checker-src-field = record {
+checker-structs-impl-Checker-src-field_at = record {
+checker-structs-impl-Checker-src-next_late_field = record {
+checker-structs-impl-Checker-src-next_positional_field = record {
+checker-structs-impl-Checker-src-update = record {
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.typeck.crate.given {𝓁} as goal
 from Rattle.typeck.specs.Forms use HasOpenVariant
 from Rattle.typeck.specs.Ids use Grows, HasAnyTy, HasExpr
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use ◌≡◌
-
-abbrev pub checker-structs-field_named : goal.checker-structs-field_named-given {0}
-checker-structs-field_named = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+mod Structs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Elements
+pub mod Offsets
+pub mod Tuples
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.typeck.crate.given {𝓁} as goal
 }
-
-abbrev pub checker-structs-impl-Checker-src-field :
-    goal.checker-structs-impl-Checker-src-field-given {0}
-checker-structs-impl-Checker-src-field = record {
-  loop-self = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx
-      × HasExpr now.self.old.cx now.base
-      × HasAnyTy now.self.old.cx now.derefs.mark;
 }
-
-abbrev pub checker-structs-impl-Checker-src-field_at :
-    goal.checker-structs-impl-Checker-src-field_at-given {0}
-checker-structs-impl-Checker-src-field_at = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Grows now.self.old.cx now.self.old.cx;
 }
-
-abbrev pub checker-structs-impl-Checker-src-next_late_field :
-    goal.checker-structs-impl-Checker-src-next_late_field-given {0}
-checker-structs-impl-Checker-src-next_late_field = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. now.self.old.cx ≡ now.self.old.cx;
 }
-
-abbrev pub checker-structs-impl-Checker-src-next_positional_field :
-    goal.checker-structs-impl-Checker-src-next_positional_field-given {0}
-checker-structs-impl-Checker-src-next_positional_field = record {
-  loop-arguments = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx × HasOpenVariant now.self.old.cx now.begun;
 }
-
-abbrev pub checker-structs-impl-Checker-src-update :
-    goal.checker-structs-impl-Checker-src-update-given {0}
-checker-structs-impl-Checker-src-update = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Grows now.self.old.cx now.self.old.cx;
 }

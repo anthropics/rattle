@@ -1,139 +1,139 @@
--- Copyright (c) 2021 Kexing Ying. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kexing Ying
--- Modified by Anthropic, 2026-12-13
---
--- # Vector-valued measures
---
--- This file defines vector-valued measures, which are σ-additive functions from a set to an
--- additive monoid `M` such that it maps the empty set and non-measurable sets to zero. In the case
--- that `M ≡ ℝ`, we called the vector measure a signed measure and write `SignedMeasure α`.
--- Similarly, when `M ≡ ℂ`, we call the measure a complex measure and write `ComplexMeasure α`
--- (defined in `mathlib.MeasureTheory.Measure.Complex`).
---
--- ## Main definitions
---
--- * `VectorMeasure` is a vector-valued, σ-additive function that maps the empty
---   and non-measurable sets to zero.
--- * `SignedMeasure` is a real-valued vector measure.
---
--- ## Implementation notes
---
--- We require all non-measurable sets to be mapped to zero in order for the extensionality lemma
--- to only compare the underlying functions for measurable sets.
---
--- We use `HasSum` instead of `tsum` in the definition of vector measures in comparison to `Measure`
--- since this provides summability.
---
--- ## Tags
---
--- vector measure, signed measure, complex measure
 
-from mathlib.Algebra.Group.Monoid use AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-add_comm_monoid, ℝ
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Topology use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          → ((i : ℕ) → MeasurableSet (f i))
+          → ((i : ℕ) → MeasurableSet (f i))
+          → HasSumᵘ (λ (i : ℕ). measure_of' (f i)) (measure_of' (⋃ f)))
+          → HasSumᵘ (λ (i : ℕ). v (f i)) (v (⋃ f)))
+          → Pairwise (Disjointᵖ on f)
+          → Pairwise (Disjointᵖ on f)
+        (h₃ : (f : ℕ → Set α)
+        (m_i_union' : (f : ℕ → Set α)
+        (measure_of' : Set α → M) (empty' : measure_of' ∅ ≐ 𝟘)
+        (not_measurable' : (i : Set α) → ¬ MeasurableSet i → measure_of' i ≐ 𝟘)
+        (s : VectorMeasure α M) {i : Set α} → ¬ MeasurableSet i → s.measure_of' i ≡ 𝟘
+        (v : Set α → M) (h₁ : v ∅ ≐ 𝟘) (h₂ : (i : Set α) → ¬ MeasurableSet i → v i ≐ 𝟘)
+        → ((i : ℕ) → MeasurableSet (f i))
+        → HasSumᵘ (λ (i : ℕ). s.measure_of' (f i)) (s.measure_of' (⋃ f))
+        → Pairwise (Disjointᵖ on f)
+        → VectorMeasure α M
+        → ⟦ mk v h₁ h₂ h₃ ⟧ ≡ v
+      empty'' = empty';
+      empty'' = rw (back h i) v.empty'';
+      m_i_union'' = m_i_union';
+      m_i_union'' = rw (back h i) v.m_i_union'';
+      measure_of' = h i;
+      measure_of' = measure_of';
+      not_measurable'' = not_measurable';
+      not_measurable'' = rw (back h i) v.not_measurable'';
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ → Coded (SignedMeasure α)
+      → ((i : ℕ) → MeasurableSet (f i))
+      → HasSumᵘ (λ (i : ℕ). measure_of' (f i)) (measure_of' (⋃ f))
+      → Pairwise {α = ℕ} (Disjointᵖ on f)
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
+    abbrev pub mk :
     add_monoids, basics, complete_lattices, metric_spaces, sets
+    coded = hlevel (codes, Set.coded)
+    coe-mk v h₁ h₂ h₃ = refl
+    ConditionallyCompletePartialOrderSup-to_partial_order, Disjointᵖ, FunLike, Injective, Pairwise,
+    empty' s = dec s.empty''
+    fun_like = record { coe' = λ a. a.measure_of'; coe_injective' = fun_like-coe-Injective }
+    fun_like as VectorMeasure-fun_like, fun_like-coe as VectorMeasure-fun_like-coe
+    fun_like-coe = record { Arrow = Set α → M; fn = DFunLike.coe {β = λ _. M} }
+    fun_like-coe-Injective = Injective.fold λ v _ h i. record {
+    instance abbrev pub fun_like : FunLike (VectorMeasure α M) (Set α) M
+    instance abbrev pub fun_like-coe : CoeFun (VectorMeasure α M)
+    instance pub coded : Coded (VectorMeasure α M)
+    m-i_union' s {f} = s.m_i_union'' f
+    mk measure_of' empty' not_measurable' m_i_union' = record {
+    not_measurable' s {i} h = out_eq (s.not_measurable'' i h)
+    pub coe-mk :
+    pub empty' : (s : VectorMeasure α M) → s.measure_of' ∅ ≡ 𝟘
+    pub fun_like-coe-Injective : Injective λ (a : VectorMeasure α M). a.measure_of'
+    pub m-i_union' : (s : VectorMeasure α M) {f : ℕ → Set α}
+    pub not_measurable' :
+    Set, ⋃◌, ◌on◌
+    unfolding DFunLike.coe
+    }
+    }
+    ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ : Type (ℓ ⊔ κ) where
+  -- Non-measurable sets have measure zero
+  -- The empty set has measure zero
+  -- The measure is σ-additive
+  -- The measure of sets
+  abbrev pub coded {ℓ} :
+  coded = VectorMeasure.coded
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
+  pub empty'' : measure_of' ∅ ≐ 𝟘
+  pub m_i_union'' : (f : ℕ → Set α)
+  pub measure_of' : Set α → M
+  pub not_measurable'' : (i : Set α) → ¬ MeasurableSet i → measure_of' i ≐ 𝟘
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   and non-measurable sets to zero.
+-- # Vector-valued measures
+-- ## Implementation notes
+-- ## Main definitions
+-- ## Tags
+-- (defined in `mathlib.MeasureTheory.Measure.Complex`).
+-- * `SignedMeasure` is a real-valued vector measure.
+-- * `VectorMeasure` is a vector-valued, σ-additive function that maps the empty
+-- A `SignedMeasure` is an `ℝ`-vector measure.
+-- A vector measure on a measurable space `α` is a σ-additive `M`-valued function (for some `M`
+-- additive monoid `M` such that it maps the empty set and non-measurable sets to zero. In the case
+-- an additive monoid) such that the empty set and non-measurable sets are mapped to zero.
+-- Authors: Kexing Ying
+-- Copyright (c) 2021 Kexing Ying. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Similarly, when `M ≡ ℂ`, we call the measure a complex measure and write `ComplexMeasure α`
+-- since this provides summability.
+-- that `M ≡ ℝ`, we called the vector measure a signed measure and write `SignedMeasure α`.
+-- This file defines vector-valued measures, which are σ-additive functions from a set to an
+-- to only compare the underlying functions for measurable sets.
+-- vector measure, signed measure, complex measure
+-- We require all non-measurable sets to be mapped to zero in order for the extensionality lemma
+-- We use `HasSum` instead of `tsum` in the definition of vector measures in comparison to `Measure`
+-- ── rulesets
+abbrev pub SignedMeasure {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ → Type ℓ
+from mathlib.Algebra.Group.Monoid use AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero
+from mathlib.Basic.Real.Basic use Real-add_comm_monoid, ℝ
+from mathlib.Instances.Parts.Topology use
 from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSet, MeasurableSpace
 from mathlib.Prelude.Base use Coded, CoeFun, back, codes, dec, out_eq, refl, ℕ, ∅, 𝟘, ◌≐◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ConditionallyCompletePartialOrderSup-to_partial_order, Disjointᵖ, FunLike, Injective, Pairwise,
-    Set, ⋃◌, ◌on◌
 from mathlib.Prelude.Topology use Real-pseudo_metric_space, TopologicalSpace
 from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
-
--- A vector measure on a measurable space `α` is a σ-additive `M`-valued function (for some `M`
--- an additive monoid) such that the empty set and non-measurable sets are mapped to zero.
-pub record VectorMeasure {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (M : Type κ)
-    ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ : Type (ℓ ⊔ κ) where
-  -- The measure of sets
-  pub measure_of' : Set α → M
-  -- The empty set has measure zero
-  pub empty'' : measure_of' ∅ ≐ 𝟘
-  -- Non-measurable sets have measure zero
-  pub not_measurable'' : (i : Set α) → ¬ MeasurableSet i → measure_of' i ≐ 𝟘
-  -- The measure is σ-additive
-  pub m_i_union'' : (f : ℕ → Set α)
-      → ((i : ℕ) → MeasurableSet (f i))
-      → Pairwise {α = ℕ} (Disjointᵖ on f)
-      → HasSumᵘ (λ (i : ℕ). measure_of' (f i)) (measure_of' (⋃ f))
-
-pub mod VectorMeasure where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
-    instance pub coded : Coded (VectorMeasure α M)
-    coded = hlevel (codes, Set.coded)
-
-    abbrev pub mk :
-        (measure_of' : Set α → M) (empty' : measure_of' ∅ ≐ 𝟘)
-        (not_measurable' : (i : Set α) → ¬ MeasurableSet i → measure_of' i ≐ 𝟘)
-        (m_i_union' : (f : ℕ → Set α)
-          → ((i : ℕ) → MeasurableSet (f i))
-          → Pairwise (Disjointᵖ on f)
-          → HasSumᵘ (λ (i : ℕ). measure_of' (f i)) (measure_of' (⋃ f)))
-        → VectorMeasure α M
-    mk measure_of' empty' not_measurable' m_i_union' = record {
-      measure_of' = measure_of';
-      empty'' = empty';
-      not_measurable'' = not_measurable';
-      m_i_union'' = m_i_union';
-    }
-
-    pub not_measurable' :
-        (s : VectorMeasure α M) {i : Set α} → ¬ MeasurableSet i → s.measure_of' i ≡ 𝟘
-    not_measurable' s {i} h = out_eq (s.not_measurable'' i h)
-
-    pub empty' : (s : VectorMeasure α M) → s.measure_of' ∅ ≡ 𝟘
-    empty' s = dec s.empty''
-
-    pub m-i_union' : (s : VectorMeasure α M) {f : ℕ → Set α}
-        → ((i : ℕ) → MeasurableSet (f i))
-        → Pairwise (Disjointᵖ on f)
-        → HasSumᵘ (λ (i : ℕ). s.measure_of' (f i)) (s.measure_of' (⋃ f))
-    m-i_union' s {f} = s.m_i_union'' f
-
-pub from VectorMeasure use coded as VectorMeasure-coded
-
--- A `SignedMeasure` is an `ℝ`-vector measure.
-abbrev pub SignedMeasure {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ → Type ℓ
-SignedMeasure α = VectorMeasure α ℝ
-
-pub mod SignedMeasure where
-  abbrev pub coded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ → Coded (SignedMeasure α)
-  coded = VectorMeasure.coded
-
-pub mod VectorMeasure where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
-    pub fun_like-coe-Injective : Injective λ (a : VectorMeasure α M). a.measure_of'
-    fun_like-coe-Injective = Injective.fold λ v _ h i. record {
-      measure_of' = h i;
-      empty'' = rw (back h i) v.empty'';
-      not_measurable'' = rw (back h i) v.not_measurable'';
-      m_i_union'' = rw (back h i) v.m_i_union'';
-    }
-
-    instance abbrev pub fun_like : FunLike (VectorMeasure α M) (Set α) M
-    fun_like = record { coe' = λ a. a.measure_of'; coe_injective' = fun_like-coe-Injective }
-
-    instance abbrev pub fun_like-coe : CoeFun (VectorMeasure α M)
-    fun_like-coe = record { Arrow = Set α → M; fn = DFunLike.coe {β = λ _. M} }
-
-    pub coe-mk :
-        (v : Set α → M) (h₁ : v ∅ ≐ 𝟘) (h₂ : (i : Set α) → ¬ MeasurableSet i → v i ≐ 𝟘)
-        (h₃ : (f : ℕ → Set α)
-          → ((i : ℕ) → MeasurableSet (f i))
-          → Pairwise (Disjointᵖ on f)
-          → HasSumᵘ (λ (i : ℕ). v (f i)) (v (⋃ f)))
-        → ⟦ mk v h₁ h₂ h₃ ⟧ ≡ v
-    unfolding DFunLike.coe
-    coe-mk v h₁ h₂ h₃ = refl
-
 pub from VectorMeasure use
-    fun_like as VectorMeasure-fun_like, fun_like-coe as VectorMeasure-fun_like-coe
-
--- ── rulesets
+pub from VectorMeasure use coded as VectorMeasure-coded
+pub mod SignedMeasure where
+pub mod VectorMeasure where
+pub mod VectorMeasure where
+pub record VectorMeasure {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (M : Type κ)
 pub ruleset simps = (VectorMeasure.coe-mk)
+SignedMeasure α = VectorMeasure α ℝ
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Defs.Set

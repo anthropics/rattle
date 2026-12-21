@@ -1,393 +1,393 @@
--- Copyright (c) 2025 Etienne Marion. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Etienne Marion
--- Modified by Anthropic, 2026-12-13
---
--- # Results about strongly measurable functions
---
--- In measure theory it is often assumed that some space is a `PolishSpace`, i.e. a separable and
--- completely metrizable topological space, because it ensures a nice interaction between the
--- topology and the measurable space structure. Moreover a strongly measurable function whose
--- codomain is a metric space is measurable and has a separable range (see
--- `StronglyMeasurable.iff_Measurable-IsSeparable`). Therefore if the codomain is also complete, by
--- corestricting the function to the closure of its range, some results about measurable functions
--- can be extended to strongly measurable functions without assuming separability on the codomain.
--- The purpose of this file is to collect those results.
 
-from mathlib.Instances.Parts.Topology use add_monoids, basics, metric_spaces, product_spaces, sets
-from mathlib.Logic.Equiv.List use Finset-countable
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
-from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
-    AeStronglyMeasurable, AeStronglyMeasurableᵖ
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    Subtype-measurable_space, measurable-Subtype-coe
-from mathlib.MeasureTheory.MeasurableSpace.Instances use Prop-measurable_space
-use mathlib.Order.Filter.Basic.Eventually
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                              λ i. (Set.mem-i_union).1 (∣ (i, dec (in_ex x in_refl)) ∣₁)))
+                            Eventually.of_forall
+                          mem-closure_of_Tendsto ⦃neb = cpmE⦄ hc (
+                        (Tendsto.Subtype-rng.1 hc),
+                        mem_closure (f n x) (Set.mem-i_union.1 (∣ (n, dec (in_ex x in_refl)) ∣₁))))
+                      (λ n. (f n x,
+                      in_ex (c,
+                      l (𝓝 c)}
+                      Tendsto.lim_under-eq ⦃nef = hl⦄ hc in
+                    let e : Filter.lim_under l (λ i. f i x.0) ≡ _ =
+                    lim_under_of_not-Tendsto λ y. hx (in_exists y)) in
+                    mem_closure (f i x) (Set.mem-i_union.1 (∣ (i, dec (in_ex x in_refl)) ∣₁))) =
+                    rw e hc))
+                    Tendstoᵖ
+                    λ _. Classical.choice hE =
+                    λ x. obtain (out_ex x) λ c hc. in_ex c.0 (Tendsto.Subtype-rng.0 hc)))
+                  (λ x'. obtain (out_ex x') λ c hc.
+                  (↔_mpr Tendsto.pi-nhds λ x. obtain (out_ex x.1) λ _ hc.
+                  {q = ∃ᵖ λ (c : S').
+                  λ hx. rw (Function.extend-val_apply' hx,
+                (MeasurableEmbedding.Subtype-coe (MeasurableSet-exists_Tendsto {l = l} hf))
+                (of_Tendsto l ⦃neu = hl⦄ (λ i. comp-Measurable (hf i) measurable-Subtype-coe)
+                by_em (x ∈ S) (λ hx. rw (Function.extend-val_apply hx))
+                const)
+                propext
+                λ i _. comp-Measurable (h i) (Measurable.Subtype-coe Measurable.id'))
+                λ i _. comp-Measurable (h i) (Measurable.Subtype-coe Measurable.id'))
+                → Measurable λ (x : X). (f i x,
+                ≡ Function.extend (λ (s : ↥ S). s.0) (λ s. Filter.lim_under l λ i. f i s.0)
+              (Eventually.of_forall (Tendsto.apply_nhds (Multipliable.has_prod hm))))
+              (Eventually.of_forall (Tendsto.apply_nhds (Summable.has_sum hm))))
+              (MeasurableSet.exists_Tendsto ⦃cpmγ = this'⦄ ⦃sctγ = this⦄ mg)
+              (Multipliable.has_prod hm))
+              (Summable.has_sum hm))
+              (λ (x : X).
+              (λ (x : X). mathlib.Topology.Algebra.InfiniteSum.Defs.tprod_along (λ i. f i x) L)
+              (λ (x : X). mathlib.Topology.Algebra.InfiniteSum.Defs.tsum_along (λ i. f i x) L)
+              (λ s. Finset.AeStronglyMeasurable-prod s λ i _. h i)
+              (λ s. Finset.AeStronglyMeasurable-sum s λ i _. h i)
+              Finset.StronglyMeasurable-fun-prod s
+              Finset.StronglyMeasurable-fun-sum s
+              fun_ext λ x.
+              Measurable.const))
+              MeasurableEmbedding.StronglyMeasurable-extend
+              λ _ h_eq. in_eq (tprod_congr (dec h_eq)))) ∣₁)
+              λ _ h_eq. in_eq (tsum_congr (dec h_eq)))) ∣₁)
+              λ i. Measurable.Subtype-mk (measurable ⦃borelβ = BorelSpace.intro refl⦄ (hf i)) in
+            (StronglyMeasurable.tprod λ i. (x i).0,
+            (StronglyMeasurable.tsum λ i. (x i).0,
+            (Tendsto.pi-nhds.1 λ e. Multipliable.has_prod e.1))
+            (Tendsto.pi-nhds.1 λ e. Summable.has_sum e.1))
+            (TopologicalSpace.IsSeparable.i_union λ (i : ι). IsSeparable-range (hf i))) in
+            (λ s.
+            (λ s.
+            Eventually.mono {f = ae μ} (ae-all_iff.1 λ i. (x i).1)
+            Eventually.mono {f = ae μ} (ae-all_iff.1 λ i. (x i).1)
+            let instance mE = IsCompletelyMetrizableSpace.metrizable_space {X = E} in
+            let mem_closure = Set.Subset.unfold (subset-closure) in
+            let mg : (i : ι)
+            let S : Set X = set_of λ x. ∃ᵖ λ (c : E). Tendstoᵖ (λ i. f i x) l (𝓝 c) in
+            let S = ⋃ λ (i : ι). Set.range (f i) in
+            let S' = ↥ (closure S) in
+            let this : (λ x. Filter.lim_under l λ i. f i x)
+            let this : SecondCountableTopology S' = UniformSpace.second_countable_of_separable S' in
+            let this' = IsClosed.is_completely_pseudo_metrizable_space IsClosed.closure in
+            mathlib.Topology.Algebra.InfiniteSum.Defs.tprod_along (λ i. Classical.choose (h i) x) L,
+            mathlib.Topology.Algebra.InfiniteSum.Defs.tsum_along (λ i. Classical.choose (h i) x) L,
+            of_Tendsto L.filter (λ s. Finset.StronglyMeasurable-prod s λ i _. h i)
+            of_Tendsto L.filter (λ s. Finset.StronglyMeasurable-sum s λ i _. h i)
+            of_Tendsto-ae L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
+            of_Tendsto-ae L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
+            rw this (
+            simp
+            simp (Tendsto.botᵖ, exists_const_iffᵖ, and-true, MeasurableSet.set_of_pred)
+            unfold HasProdᵖ in
+            unfold HasProdᵖ in
+            unfold HasSumᵖ in
+            unfold HasSumᵖ in
+            → StronglyMeasurable (Classical.choose (h i)) × f i =ᵐ⟨ μ ⟩ Classical.choose (h i) =
+            → StronglyMeasurable (Classical.choose (h i)) × f i =ᵐ⟨ μ ⟩ Classical.choose (h i) =
+            ≡ (λ _. 𝟘) =
+            ≡ (λ _. 𝟙) =
+          (of_Tendsto L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
+          (of_Tendsto L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
+          (rw h0 const)
+          (rw h0 const)
+          (λ h. rw h (
+          (λ hm.
+          (λ hm.
+          (λ hm.
+          (λ hm.
+          (λ s. Finset.StronglyMeasurable-fun-prod s λ i _. h i) (Tendsto.pi-nhds.1 h')
+          (λ s. Finset.StronglyMeasurable-fun-sum s λ i _. h i) (Tendsto.pi-nhds.1 h')
+          fun_ext λ (_, hx). tprod-eq-one_of_not-Multipliable (out_not hx) in
+          fun_ext λ (_, hx). tsum-eq-zero_of_not-Summable (out_not hx) in
+          MeasurableSet-exists_Tendsto λ s. Finset.StronglyMeasurable-fun-prod s λ i _. h i in
+          MeasurableSet-exists_Tendsto λ s. Finset.StronglyMeasurable-fun-sum s λ i _. h i in
+          TopologicalSpace.IsSeparable.closure
+          λ cpmE.
+          λ hl.
+          λ hm. rw (tprod-eq-one_of_not-Multipliable hm) one
+          λ hm. rw (tprod-eq-one_of_not-Multipliable hm) one
+          λ hm. rw (tsum-eq-zero_of_not-Summable hm) Root.AeStronglyMeasurable.zero
+          λ hm. rw (tsum-eq-zero_of_not-Summable hm) Root.StronglyMeasurable.zero
+          λ i. out_and (Classical.choose_spec (h i)) in
+          λ i. out_and (Classical.choose_spec (h i)) in
+          ∣ (λ x.
+          ∣ (λ x.
+        (h : (i : ι) → AeStronglyMeasurable (f i) μ)
+        (h : (i : ι) → AeStronglyMeasurable (f i) μ)
+        (h : (i : ι) → AeStronglyMeasurable (f i) μ)
+        (h : (i : ι) → AeStronglyMeasurable (f i) μ)
+        (h : (i : ι) → StronglyMeasurable (f i))
+        (h : (i : ι) → StronglyMeasurable (f i))
+        (h : (i : ι) → StronglyMeasurable (f i))
+        (h : (i : ι) → StronglyMeasurable (f i))
+        (h : (i : ι) → StronglyMeasurable (f i)) (h' : (x : X) → HasProd (λ i. f i x) (g x) L)
+        (h : (i : ι) → StronglyMeasurable (f i)) (h' : (x : X) → HasSum (λ i. f i x) (g x) L)
+        (hf : (i : ι) → StronglyMeasurable (f i))
+        (hf : (i : ι) → StronglyMeasurable (f i))
+        by_em (Multipliable f L)
+        by_em (Multipliable f L)
+        by_em (Summable f L)
+        by_em (Summable f L)
+        fold (
+        fold (
+        let h0 : Set.dom_restrict (S ᶜ)
+        let h0 : Set.dom_restrict (set_of (λ x. Multipliableᵖ (λ i. f i x) L) ᶜ)
+        let hE : MeasurableSet (set_of λ (x : X). Multipliableᵖ (λ i. f i x) L) =
+        let hE : MeasurableSet S =
+        let instance ihE = TopologicalSpace.upgrade_is_completely_pseudo_metrizable E in
+        let instance ihf = TopologicalSpace.IsSeparable.separable_space (
+        let instance itE = borel E in
+        let instance itE' = BorelSpace.opens_measurable {α = E} ⦃borelα = BorelSpace.intro refl⦄ in
+        let S : Set X = set_of λ (x : X). Summableᵖ (λ i. f i x) L in
+        let x : (i : ι)
+        let x : (i : ι)
+        of_restrict_of_restrict-compl hE
+        of_restrict_of_restrict-compl hE
+        of_Tendsto L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
+        of_Tendsto L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
+        or_elim (Filter.eq-or-NeBot l)
+        or_elim (Filter.eq-or-NeBot l) (λ h. rw h (simp Filter.map-bot const))
+        zero
+        {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+        {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+        {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+        {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+        → AeStronglyMeasurable (Root.tprod_along f L) μ
+        → AeStronglyMeasurable (Root.tsum_along f L) μ
+        → AeStronglyMeasurable (λ x. Root.tprod_along (λ i. f i x) L) μ
+        → AeStronglyMeasurable (λ x. Root.tsum_along (λ i. f i x) L) μ
+        → MeasurableSet (set_of λ (x : X). ∃ᵖ λ (c : E). Tendstoᵖ (λ x'. f x' x) l (𝓝 c))
+        → StronglyMeasurable (Root.tprod_along f L)
+        → StronglyMeasurable (Root.tsum_along f L)
+        → StronglyMeasurable g
+        → StronglyMeasurable g
+        → StronglyMeasurable λ (x : X). Filter.lim_under l λ x'. f x' x
+        → StronglyMeasurable λ (x : X). Root.tprod_along (λ i. f i x) L
+        → StronglyMeasurable λ (x : X). Root.tsum_along (λ i. f i x) L
+        ⦃caE : ContinuousAdd E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+        ⦃caE : ContinuousAdd E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E}
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E}
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E}
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E}
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E} {g : X → E}
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E} {g : X → E}
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {μ : Measure X} {f : ι → X → E}
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {μ : Measure X} {f : ι → X → E}
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {μ : Measure X} {f : ι → X → E}
+        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {μ : Measure X} {f : ι → X → E}
+        ⦃cgl : Filter.IsCountablyGenerated l⦄ {f : ι → X → E}
+        ⦃cgl : Filter.IsCountablyGenerated l⦄ {f : ι → X → E}
+        ⦃cmE : ContinuousMul E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+        ⦃cmE : ContinuousMul E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ {l : Filter ι}
+        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ ⦃cntι : Countable ι⦄
+        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ ⦃cntι : Countable ι⦄
+        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ ⦃cntι : Countable ι⦄
+        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ ⦃cntι : Countable ι⦄
+        ⦃hE : Nonempty E⦄ ⦃cmE : IsCompletelyMetrizableSpace E⦄ {l : Filter ι}
+        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃caE : ContinuousAdd E⦄
+        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃caE : ContinuousAdd E⦄
+        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃caE : ContinuousAdd E⦄
+        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃pmE : PseudoMetrizableSpace E⦄
+        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃pmE : PseudoMetrizableSpace E⦄
+        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃cmE : ContinuousMul E⦄
+        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃cmE : ContinuousMul E⦄
+        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃cmE : ContinuousMul E⦄
+        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃pmE : PseudoMetrizableSpace E⦄
+        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃pmE : PseudoMetrizableSpace E⦄
+        ⦃pmE : PseudoMetrizableSpace E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+        ⦃pmE : PseudoMetrizableSpace E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+      AeStronglyMeasurable-prod, AeStronglyMeasurable-sum
+      fold, of_Tendsto-ae, one
+      is_completely_pseudo_metrizable_space
+      IsCompletelyPseudoMetrizableSpace, upgrade_is_completely_pseudo_metrizable
+      IsSeparable-range, comp-Measurable, const, measurable, of_Tendsto,
+      of_restrict_of_restrict-compl, one
+      StronglyMeasurable-extend
+      StronglyMeasurable-fun-prod, StronglyMeasurable-fun-sum, StronglyMeasurable-prod,
+      StronglyMeasurable-sum
+      Subtype-coe, Subtype-mk
+      ⦃cι : Coded ι⦄ ⦃msX : MeasurableSpace X⦄ where
+      ⦃msX : MeasurableSpace X⦄ where
+      ⦃msX : MeasurableSpace X⦄ ⦃tE : TopologicalSpace E⦄ ⦃cntι : Countable ι⦄ where
+    -- The infinite product of strongly measurable functions is measurable, `HasProd` version.
+    -- The infinite product of strongly measurable functions is measurable.
+    -- The infinite sum of strongly measurable functions is measurable, `HasSum` version.
+    -- The infinite sum of strongly measurable functions is measurable.
+    -- The product of almost everywhere strongly measurable functions is measurable.
+    -- The product of almost everywhere strongly measurable functions is measurable.
+    -- The product of strongly measurable functions is measurable.
+    -- The sum of almost everywhere strongly measurable functions is measurable.
+    -- The sum of almost everywhere strongly measurable functions is measurable.
+    -- The sum of strongly measurable functions is measurable.
     AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid,
-    CommMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
-    MulOneClass-to_mul_one, Pi-add_comm_monoid, Pi-comm_monoid
-from mathlib.Prelude.Base use
-    Coded, Nonempty, by_em, dec, fun_ext, in_eq, in_ex, in_exists, in_refl, obtain, or_elim,
-    out_and, out_ex, out_not, propext, refl, ↔_mpr, ∃ᵖ, 𝟘, 𝟙, ↥◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌
-from mathlib.Prelude.Basic use
-    Countable, Finset-coded, Set, and-true, exists_const_iffᵖ, set_of, ⋃◌, ◌ᶜ
-from mathlib.Prelude.Measure use
-    BorelSpace-opens_measurable, Measurable, MeasurableSet, MeasurableSpace, Measure, Measure-coded,
-    Measure-fun_like, Measure-outer_measure_class, Subtype-opens_measurable_space, ae, ae-all_iff,
+    AeStronglyMeasurable, AeStronglyMeasurableᵖ
+    AeStronglyMeasurable.tprod, AeStronglyMeasurable.tprod')
+    AeStronglyMeasurable.tsum', StronglyMeasurable.tsum, AeStronglyMeasurable.tsum,
     borel, ◌=ᵐ⟨◌⟩◌
-from mathlib.Prelude.Topology use
+    BorelSpace-opens_measurable, Measurable, MeasurableSet, MeasurableSpace, Measure, Measure-coded,
+    Coded, Nonempty, by_em, dec, fun_ext, in_eq, in_ex, in_exists, in_refl, obtain, or_elim,
+    CommMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
     ContinuousAdd, ContinuousMul, EventuallyEqᵖ, Eventuallyᵖ, Filter,
-    MetrizableSpace-to_pseudo_metrizable_space, PseudoMetrizableSpace, SecondCountableTopology,
-    Tendstoᵖ, TopologicalSpace, closure, mem-closure_of_Tendsto, subset-closure, 𝓝◌
-from mathlib.Topology.Algebra.InfiniteSum.Basic use tprod_congr, tsum_congr
-from mathlib.Topology.Algebra.InfiniteSum.Defs use
+    Countable, Finset-coded, Set, and-true, exists_const_iffᵖ, set_of, ⋃◌, ◌ᶜ
+    has_prod {L} h h' =
+    has_sum {L} h h' =
     HasProd, HasProdᵖ, HasSum, HasSumᵖ, Multipliable, Multipliableᵖ, Summable, Summableᵖ,
-    tprod-eq-one_of_not-Multipliable, tprod_along, tsum-eq-zero_of_not-Summable, tsum_along
-use mathlib.Topology.Algebra.InfiniteSum.Defs.Multipliable
-use mathlib.Topology.Algebra.InfiniteSum.Defs.Summable
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
-    SummationFilter, SummationFilter-ne_bot_finset_filter
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.Basic use lim_under_of_not-Tendsto
-from mathlib.Topology.Metrizable.CompletelyMetrizable use
     IsCompletelyMetrizableSpace,
     IsCompletelyMetrizableSpace-to_is_completely_pseudo_metrizable_space,
+    lim_under ⦃hE⦄ {l} {f} hf =
+    MeasurableSet-exists_Tendsto ⦃cpmE⦄ {l} {f} hf =
+    Measure-fun_like, Measure-outer_measure_class, Subtype-opens_measurable_space, ae, ae-all_iff,
+    MetrizableSpace-to_pseudo_metrizable_space, PseudoMetrizableSpace, SecondCountableTopology,
+    MulOneClass-to_mul_one, Pi-add_comm_monoid, Pi-comm_monoid
+    out_and, out_ex, out_not, propext, refl, ↔_mpr, ∃ᵖ, 𝟘, 𝟙, ↥◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
+    pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use zero
+    pub from mathlib.Topology.Bases.TopologicalSpace.IsSeparable use closure, i_union
+    pub from mathlib.Topology.Metrizable.Basic.TopologicalSpace.IsSeparable use separable_space
+    pub has_prod :
+    pub has_sum :
+    pub lim_under :
+    pub MeasurableSet-exists_Tendsto :
+    pub tprod :
+    pub tprod :
+    pub tprod' :
+    pub tprod' :
+    pub tsum :
+    pub tsum :
+    pub tsum' :
+    pub tsum' :
+    StronglyMeasurable.tprod, StronglyMeasurable.tprod', StronglyMeasurable.has_prod,
+    Subtype-measurable_space, measurable-Subtype-coe
+    SummationFilter, SummationFilter-ne_bot_finset_filter
+    Tendstoᵖ, TopologicalSpace, closure, mem-closure_of_Tendsto, subset-closure, 𝓝◌
     TopologicalSpace-IsCompletelyPseudoMetrizableSpace-pseudo_metrizable_space,
     TopologicalSpace-UpgradedIsCompletelyPseudoMetrizableSpace-to_pseudo_metric_space
-use mathlib.Topology.Metrizable.CompletelyMetrizable.IsCompletelyMetrizableSpace
-from mathlib.Topology.UniformSpace.Basic use is_countably_generated_prod_elem_uniformity
-use mathlib.Topology.UniformSpace.Cauchy.UniformSpace
-pub mod AeStronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
-      fold, of_Tendsto-ae, one
-mod Classical where
+    tprod {L} {f} h =
+    tprod {L} {μ} {f} h =
+    tprod' {L} {f} h =
+    tprod' {L} {f} h =
+    tprod-eq-one_of_not-Multipliable, tprod_along, tsum-eq-zero_of_not-Summable, tsum_along
+    tsum {L} {f} h =
+    tsum {L} {μ} {f} h =
+    tsum' {L} {f} h =
+    tsum' {L} {f} h =
+    unfolding AeStronglyMeasurableᵖ EventuallyEqᵖ Eventuallyᵖ
+    unfolding AeStronglyMeasurableᵖ EventuallyEqᵖ Eventuallyᵖ
+    unfolding Filter.lim_under Set ◌∈ᵖ◌
+    unfolding HasProdᵖ Multipliableᵖ Set Set.dom_restrict ◌∈ᵖ◌
+    unfolding HasProdᵖ Tendstoᵖ
+    unfolding HasSumᵖ Set Set.dom_restrict Summableᵖ ◌∈ᵖ◌
+    unfolding HasSumᵖ Tendstoᵖ
+    unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {E : Type μ} ⦃cE : Coded E⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {ι : Type ℓ₃}
   pub from mathlib.Base.Primitives.Classical use choice
   pub from mathlib.Core.Classical.Classical use choose, choose_spec
-mod Filter where
+  pub from mathlib.Data.Subtype.Function use extend-val_apply, extend-val_apply'
+  pub from mathlib.Logic.Function.Basic.Function use extend
+  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.MeasurableSet use exists_Tendsto
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Finset use
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Finset use
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.MeasurableEmbedding use
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use set_of_pred
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const, id'
+  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use Subtype-coe
   pub from mathlib.Order.Filter.Basic.Filter use eq-or-NeBot
   pub from mathlib.Order.Filter.CountablyGenerated.Filter use IsCountablyGenerated
   pub from mathlib.Order.Filter.Map.Filter use map-bot
-  unfoldable pub from mathlib.Topology.Defs.Filter.Filter use lim_under
-mod Finset where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Finset use
-      AeStronglyMeasurable-prod, AeStronglyMeasurable-sum
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Finset use
-      StronglyMeasurable-fun-prod, StronglyMeasurable-fun-sum, StronglyMeasurable-prod,
-      StronglyMeasurable-sum
-mod Function where
-  pub from mathlib.Data.Subtype.Function use extend-val_apply, extend-val_apply'
-  pub from mathlib.Logic.Function.Basic.Function use extend
-mod IsClosed where
-  pub from mathlib.Topology.Closure.IsClosed use closure
-  pub from mathlib.Topology.Metrizable.CompletelyMetrizable.IsClosed use
-      is_completely_pseudo_metrizable_space
-mod Measurable where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      Subtype-coe, Subtype-mk
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const, id'
-mod MeasurableEmbedding where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.MeasurableEmbedding use
-      StronglyMeasurable-extend
-  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use Subtype-coe
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.MeasurableSet use exists_Tendsto
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use set_of_pred
-
-mod Set where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use botᵖ
   pub from mathlib.Order.SetNotation.Set use mem-i_union
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs use tprod_along, tsum_along
+  pub from mathlib.Topology.Closure.IsClosed use closure
+  pub from mathlib.Topology.Constructions.Tendsto use Subtype-rng, apply_nhds, pi-nhds
+  pub from mathlib.Topology.Metrizable.CompletelyMetrizable.IsClosed use
+  pub from mathlib.Topology.Metrizable.CompletelyMetrizable.TopologicalSpace use
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use lim_under-eq
+  pub mod AeStronglyMeasurable where
+  pub mod IsSeparable where
+  pub mod StronglyMeasurable where
+  pub mod Subset where
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
   unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
-
-pub mod StronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
-      IsSeparable-range, comp-Measurable, const, measurable, of_Tendsto,
-      of_restrict_of_restrict-compl, one
-
-mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use botᵖ
-  pub from mathlib.Topology.Constructions.Tendsto use Subtype-rng, apply_nhds, pi-nhds
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use lim_under-eq
-
-mod TopologicalSpace where
-  pub from mathlib.Topology.Metrizable.CompletelyMetrizable.TopologicalSpace use
-      IsCompletelyPseudoMetrizableSpace, upgrade_is_completely_pseudo_metrizable
-
-  pub mod IsSeparable where
-    pub from mathlib.Topology.Bases.TopologicalSpace.IsSeparable use closure, i_union
-    pub from mathlib.Topology.Metrizable.Basic.TopologicalSpace.IsSeparable use separable_space
-
-mod Root where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs use tprod_along, tsum_along
-
-  pub mod AeStronglyMeasurable where
-    pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
-        zero
-
-  pub mod StronglyMeasurable where
-    pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use zero
-
-pub mod StronglyMeasurable where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃msX : MeasurableSpace X⦄ ⦃tE : TopologicalSpace E⦄ ⦃cntι : Countable ι⦄ where
-    pub MeasurableSet-exists_Tendsto :
-        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ {l : Filter ι}
-        ⦃cgl : Filter.IsCountablyGenerated l⦄ {f : ι → X → E}
-        (hf : (i : ι) → StronglyMeasurable (f i))
-        → MeasurableSet (set_of λ (x : X). ∃ᵖ λ (c : E). Tendstoᵖ (λ x'. f x' x) l (𝓝 c))
-    unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-    MeasurableSet-exists_Tendsto ⦃cpmE⦄ {l} {f} hf =
-        let instance ihE = TopologicalSpace.upgrade_is_completely_pseudo_metrizable E in
-        let instance itE = borel E in
-        let instance itE' = BorelSpace.opens_measurable {α = E} ⦃borelα = BorelSpace.intro refl⦄ in
-        let instance ihf = TopologicalSpace.IsSeparable.separable_space (
-          TopologicalSpace.IsSeparable.closure
-            (TopologicalSpace.IsSeparable.i_union λ (i : ι). IsSeparable-range (hf i))) in
-        or_elim (Filter.eq-or-NeBot l)
-          (λ h. rw h (
-            simp (Tendsto.botᵖ, exists_const_iffᵖ, and-true, MeasurableSet.set_of_pred)
-              Measurable.const))
-          λ cpmE.
-            let S = ⋃ λ (i : ι). Set.range (f i) in
-            let S' = ↥ (closure S) in
-            let this : SecondCountableTopology S' = UniformSpace.second_countable_of_separable S' in
-            let this' = IsClosed.is_completely_pseudo_metrizable_space IsClosed.closure in
-            let mem_closure = Set.Subset.unfold (subset-closure) in
-            let mg : (i : ι)
-                → Measurable λ (x : X). (f i x,
-                    mem_closure (f i x) (Set.mem-i_union.1 (∣ (i, dec (in_ex x in_refl)) ∣₁))) =
-              λ i. Measurable.Subtype-mk (measurable ⦃borelβ = BorelSpace.intro refl⦄ (hf i)) in
-            simp
-              (λ (x : X).
-                propext
-                  {q = ∃ᵖ λ (c : S').
-                    Tendstoᵖ
-                      (λ n. (f n x,
-                        mem_closure (f n x) (Set.mem-i_union.1 (∣ (n, dec (in_ex x in_refl)) ∣₁))))
-                      l (𝓝 c)}
-                  (λ x'. obtain (out_ex x') λ c hc.
-                      in_ex (c,
-                          mem-closure_of_Tendsto ⦃neb = cpmE⦄ hc (
-                            Eventually.of_forall
-                              λ i. (Set.mem-i_union).1 (∣ (i, dec (in_ex x in_refl)) ∣₁)))
-                        (Tendsto.Subtype-rng.1 hc),
-                    λ x. obtain (out_ex x) λ c hc. in_ex c.0 (Tendsto.Subtype-rng.0 hc)))
-              (MeasurableSet.exists_Tendsto ⦃cpmγ = this'⦄ ⦃sctγ = this⦄ mg)
-
-    pub lim_under :
-        ⦃hE : Nonempty E⦄ ⦃cmE : IsCompletelyMetrizableSpace E⦄ {l : Filter ι}
-        ⦃cgl : Filter.IsCountablyGenerated l⦄ {f : ι → X → E}
-        (hf : (i : ι) → StronglyMeasurable (f i))
-        → StronglyMeasurable λ (x : X). Filter.lim_under l λ x'. f x' x
-    unfolding Filter.lim_under Set ◌∈ᵖ◌
-    lim_under ⦃hE⦄ {l} {f} hf =
-        or_elim (Filter.eq-or-NeBot l) (λ h. rw h (simp Filter.map-bot const))
-          λ hl.
-            let instance mE = IsCompletelyMetrizableSpace.metrizable_space {X = E} in
-            let S : Set X = set_of λ x. ∃ᵖ λ (c : E). Tendstoᵖ (λ i. f i x) l (𝓝 c) in
-            let this : (λ x. Filter.lim_under l λ i. f i x)
-                ≡ Function.extend (λ (s : ↥ S). s.0) (λ s. Filter.lim_under l λ i. f i s.0)
-                    λ _. Classical.choice hE =
-              fun_ext λ x.
-                by_em (x ∈ S) (λ hx. rw (Function.extend-val_apply hx))
-                  λ hx. rw (Function.extend-val_apply' hx,
-                    lim_under_of_not-Tendsto λ y. hx (in_exists y)) in
-            rw this (
-              MeasurableEmbedding.StronglyMeasurable-extend
-                (MeasurableEmbedding.Subtype-coe (MeasurableSet-exists_Tendsto {l = l} hf))
-                (of_Tendsto l ⦃neu = hl⦄ (λ i. comp-Measurable (hf i) measurable-Subtype-coe)
-                  (↔_mpr Tendsto.pi-nhds λ x. obtain (out_ex x.1) λ _ hc.
-                    let e : Filter.lim_under l (λ i. f i x.0) ≡ _ =
-                      Tendsto.lim_under-eq ⦃nef = hl⦄ hc in
-                    rw e hc))
-                const)
-
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {E : Type κ} ⦃cE : Coded E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃msX : MeasurableSpace X⦄ where
-    -- The infinite product of strongly measurable functions is measurable, `HasProd` version.
-    pub has_prod :
-        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃cmE : ContinuousMul E⦄
-        ⦃pmE : PseudoMetrizableSpace E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E} {g : X → E}
-        (h : (i : ι) → StronglyMeasurable (f i)) (h' : (x : X) → HasProd (λ i. f i x) (g x) L)
-        → StronglyMeasurable g
-    unfolding HasProdᵖ Tendstoᵖ
-    has_prod {L} h h' =
-        of_Tendsto L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
-          (λ s. Finset.StronglyMeasurable-fun-prod s λ i _. h i) (Tendsto.pi-nhds.1 h')
-
-    -- The infinite sum of strongly measurable functions is measurable, `HasSum` version.
-    pub has_sum :
-        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃caE : ContinuousAdd E⦄
-        ⦃pmE : PseudoMetrizableSpace E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E} {g : X → E}
-        (h : (i : ι) → StronglyMeasurable (f i)) (h' : (x : X) → HasSum (λ i. f i x) (g x) L)
-        → StronglyMeasurable g
-    unfolding HasSumᵖ Tendstoᵖ
-    has_sum {L} h h' =
-        of_Tendsto L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
-          (λ s. Finset.StronglyMeasurable-fun-sum s λ i _. h i) (Tendsto.pi-nhds.1 h')
-
-    -- The infinite product of strongly measurable functions is measurable.
-    pub tprod :
-        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃cmE : ContinuousMul E⦄
-        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ ⦃cntι : Countable ι⦄
-        {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E}
-        (h : (i : ι) → StronglyMeasurable (f i))
-        → StronglyMeasurable λ (x : X). Root.tprod_along (λ i. f i x) L
-    unfolding HasProdᵖ Multipliableᵖ Set Set.dom_restrict ◌∈ᵖ◌
-    tprod {L} {f} h =
-        let hE : MeasurableSet (set_of λ (x : X). Multipliableᵖ (λ i. f i x) L) =
-          MeasurableSet-exists_Tendsto λ s. Finset.StronglyMeasurable-fun-prod s λ i _. h i in
-        let h0 : Set.dom_restrict (set_of (λ x. Multipliableᵖ (λ i. f i x) L) ᶜ)
-              (λ (x : X). mathlib.Topology.Algebra.InfiniteSum.Defs.tprod_along (λ i. f i x) L)
-            ≡ (λ _. 𝟙) =
-          fun_ext λ (_, hx). tprod-eq-one_of_not-Multipliable (out_not hx) in
-        of_restrict_of_restrict-compl hE
-          (of_Tendsto L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
-            (λ s.
-              Finset.StronglyMeasurable-fun-prod s
-                λ i _. comp-Measurable (h i) (Measurable.Subtype-coe Measurable.id'))
-            (Tendsto.pi-nhds.1 λ e. Multipliable.has_prod e.1))
-          (rw h0 const)
-
-    -- The infinite sum of strongly measurable functions is measurable.
-    pub tsum :
-        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃caE : ContinuousAdd E⦄
-        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ ⦃cntι : Countable ι⦄
-        {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E}
-        (h : (i : ι) → StronglyMeasurable (f i))
-        → StronglyMeasurable λ (x : X). Root.tsum_along (λ i. f i x) L
-    unfolding HasSumᵖ Set Set.dom_restrict Summableᵖ ◌∈ᵖ◌
-    tsum {L} {f} h =
-        let S : Set X = set_of λ (x : X). Summableᵖ (λ i. f i x) L in
-        let hE : MeasurableSet S =
-          MeasurableSet-exists_Tendsto λ s. Finset.StronglyMeasurable-fun-sum s λ i _. h i in
-        let h0 : Set.dom_restrict (S ᶜ)
-              (λ (x : X). mathlib.Topology.Algebra.InfiniteSum.Defs.tsum_along (λ i. f i x) L)
-            ≡ (λ _. 𝟘) =
-          fun_ext λ (_, hx). tsum-eq-zero_of_not-Summable (out_not hx) in
-        of_restrict_of_restrict-compl hE
-          (of_Tendsto L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
-            (λ s.
-              Finset.StronglyMeasurable-fun-sum s
-                λ i _. comp-Measurable (h i) (Measurable.Subtype-coe Measurable.id'))
-            (Tendsto.pi-nhds.1 λ e. Summable.has_sum e.1))
-          (rw h0 const)
-
-    -- The product of strongly measurable functions is measurable.
-    pub tprod' :
-        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃pmE : PseudoMetrizableSpace E⦄
-        ⦃cmE : ContinuousMul E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E}
-        (h : (i : ι) → StronglyMeasurable (f i))
-        → StronglyMeasurable (Root.tprod_along f L)
-    tprod' {L} {f} h =
-        by_em (Multipliable f L)
-          (λ hm.
-            unfold HasProdᵖ in
-            of_Tendsto L.filter (λ s. Finset.StronglyMeasurable-prod s λ i _. h i)
-              (Multipliable.has_prod hm))
-          λ hm. rw (tprod-eq-one_of_not-Multipliable hm) one
-
-    -- The sum of strongly measurable functions is measurable.
-    pub tsum' :
-        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃pmE : PseudoMetrizableSpace E⦄
-        ⦃caE : ContinuousAdd E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {f : ι → X → E}
-        (h : (i : ι) → StronglyMeasurable (f i))
-        → StronglyMeasurable (Root.tsum_along f L)
-    tsum' {L} {f} h =
-        by_em (Summable f L)
-          (λ hm.
-            unfold HasSumᵖ in
-            of_Tendsto L.filter (λ s. Finset.StronglyMeasurable-sum s λ i _. h i)
-              (Summable.has_sum hm))
-          λ hm. rw (tsum-eq-zero_of_not-Summable hm) Root.StronglyMeasurable.zero
-
-pub mod AeStronglyMeasurable where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {X : Type ℓ₁} ⦃cX : Coded X⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {ι : Type ℓ₃}
-      ⦃cι : Coded ι⦄ ⦃msX : MeasurableSpace X⦄ where
-    -- The product of almost everywhere strongly measurable functions is measurable.
-    pub tprod :
-        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃cmE : ContinuousMul E⦄
-        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ ⦃cntι : Countable ι⦄
-        {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {μ : Measure X} {f : ι → X → E}
-        (h : (i : ι) → AeStronglyMeasurable (f i) μ)
-        → AeStronglyMeasurable (λ x. Root.tprod_along (λ i. f i x) L) μ
-    unfolding AeStronglyMeasurableᵖ EventuallyEqᵖ Eventuallyᵖ
-    tprod {L} {μ} {f} h =
-        let x : (i : ι)
-            → StronglyMeasurable (Classical.choose (h i)) × f i =ᵐ⟨ μ ⟩ Classical.choose (h i) =
-          λ i. out_and (Classical.choose_spec (h i)) in
-        fold (
-          ∣ (λ x.
-            mathlib.Topology.Algebra.InfiniteSum.Defs.tprod_along (λ i. Classical.choose (h i) x) L,
-            (StronglyMeasurable.tprod λ i. (x i).0,
-            Eventually.mono {f = ae μ} (ae-all_iff.1 λ i. (x i).1)
-              λ _ h_eq. in_eq (tprod_congr (dec h_eq)))) ∣₁)
-
-    -- The sum of almost everywhere strongly measurable functions is measurable.
-    pub tsum :
-        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃caE : ContinuousAdd E⦄
-        ⦃cpmE : TopologicalSpace.IsCompletelyPseudoMetrizableSpace E⦄ ⦃cntι : Countable ι⦄
-        {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {μ : Measure X} {f : ι → X → E}
-        (h : (i : ι) → AeStronglyMeasurable (f i) μ)
-        → AeStronglyMeasurable (λ x. Root.tsum_along (λ i. f i x) L) μ
-    unfolding AeStronglyMeasurableᵖ EventuallyEqᵖ Eventuallyᵖ
-    tsum {L} {μ} {f} h =
-        let x : (i : ι)
-            → StronglyMeasurable (Classical.choose (h i)) × f i =ᵐ⟨ μ ⟩ Classical.choose (h i) =
-          λ i. out_and (Classical.choose_spec (h i)) in
-        fold (
-          ∣ (λ x.
-            mathlib.Topology.Algebra.InfiniteSum.Defs.tsum_along (λ i. Classical.choose (h i) x) L,
-            (StronglyMeasurable.tsum λ i. (x i).0,
-            Eventually.mono {f = ae μ} (ae-all_iff.1 λ i. (x i).1)
-              λ _ h_eq. in_eq (tsum_congr (dec h_eq)))) ∣₁)
-
-    -- The product of almost everywhere strongly measurable functions is measurable.
-    pub tprod' :
-        ⦃mE : CommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃pmE : PseudoMetrizableSpace E⦄
-        ⦃cmE : ContinuousMul E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {μ : Measure X} {f : ι → X → E}
-        (h : (i : ι) → AeStronglyMeasurable (f i) μ)
-        → AeStronglyMeasurable (Root.tprod_along f L) μ
-    tprod' {L} {f} h =
-        by_em (Multipliable f L)
-          (λ hm.
-            unfold HasProdᵖ in
-            of_Tendsto-ae L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
-              (λ s. Finset.AeStronglyMeasurable-prod s λ i _. h i)
-              (Eventually.of_forall (Tendsto.apply_nhds (Multipliable.has_prod hm))))
-          λ hm. rw (tprod-eq-one_of_not-Multipliable hm) one
-
-    -- The sum of almost everywhere strongly measurable functions is measurable.
-    pub tsum' :
-        ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃pmE : PseudoMetrizableSpace E⦄
-        ⦃caE : ContinuousAdd E⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
-        ⦃cgL : Filter.IsCountablyGenerated L.filter⦄ {μ : Measure X} {f : ι → X → E}
-        (h : (i : ι) → AeStronglyMeasurable (f i) μ)
-        → AeStronglyMeasurable (Root.tsum_along f L) μ
-    tsum' {L} {f} h =
-        by_em (Summable f L)
-          (λ hm.
-            unfold HasSumᵖ in
-            of_Tendsto-ae L.filter ⦃neu = SummationFilter.ne_bot_finset_filter L⦄
-              (λ s. Finset.AeStronglyMeasurable-sum s λ i _. h i)
-              (Eventually.of_forall (Tendsto.apply_nhds (Summable.has_sum hm))))
-          λ hm. rw (tsum-eq-zero_of_not-Summable hm) Root.AeStronglyMeasurable.zero
-
+  unfoldable pub from mathlib.Topology.Defs.Filter.Filter use lim_under
+--
+--
+-- # Results about strongly measurable functions
+-- `StronglyMeasurable.iff_Measurable-IsSeparable`). Therefore if the codomain is also complete, by
+-- Authors: Etienne Marion
+-- can be extended to strongly measurable functions without assuming separability on the codomain.
+-- codomain is a metric space is measurable and has a separable range (see
+-- completely metrizable topological space, because it ensures a nice interaction between the
+-- Copyright (c) 2025 Etienne Marion. All rights reserved.
+-- corestricting the function to the closure of its range, some results about measurable functions
+-- In measure theory it is often assumed that some space is a `PolishSpace`, i.e. a separable and
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The purpose of this file is to collect those results.
+-- topology and the measurable space structure. Moreover a strongly measurable function whose
 -- ── rulesets
+from mathlib.Instances.Parts.Topology use add_monoids, basics, metric_spaces, product_spaces, sets
+from mathlib.Logic.Equiv.List use Finset-countable
+from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use
+from mathlib.MeasureTheory.MeasurableSpace.Instances use Prop-measurable_space
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Measure use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tprod_congr, tsum_congr
+from mathlib.Topology.Algebra.InfiniteSum.Defs use
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
+from mathlib.Topology.Basic use lim_under_of_not-Tendsto
+from mathlib.Topology.Metrizable.CompletelyMetrizable use
+from mathlib.Topology.UniformSpace.Basic use is_countably_generated_prod_elem_uniformity
+mod Classical where
+mod Filter where
+mod Finset where
+mod Function where
+mod IsClosed where
+mod Measurable where
+mod MeasurableEmbedding where
+mod MeasurableSet where
+mod Root where
+mod Set where
+mod Tendsto where
+mod TopologicalSpace where
+pub mod AeStronglyMeasurable where
+pub mod AeStronglyMeasurable where
+pub mod StronglyMeasurable where
+pub mod StronglyMeasurable where
 pub ruleset fun_prop = (StronglyMeasurable.has_sum, StronglyMeasurable.tsum',
-    StronglyMeasurable.tprod, StronglyMeasurable.tprod', StronglyMeasurable.has_prod,
-    AeStronglyMeasurable.tsum', StronglyMeasurable.tsum, AeStronglyMeasurable.tsum,
-    AeStronglyMeasurable.tprod, AeStronglyMeasurable.tprod')
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Topology.Algebra.InfiniteSum.Defs.Multipliable
+use mathlib.Topology.Algebra.InfiniteSum.Defs.Summable
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+use mathlib.Topology.Metrizable.CompletelyMetrizable.IsCompletelyMetrizableSpace
+use mathlib.Topology.UniformSpace.Cauchy.UniformSpace

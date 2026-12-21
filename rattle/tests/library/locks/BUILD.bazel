@@ -1,23 +1,23 @@
+
+
+
+    const_eval = True,
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    interpret = False,
+    interpret = False,
+    name = "shared_guards",
+    name = "shown_locks",
+    output = "shared_guards.stdout",
+    output = "shown_locks.stdout",
+    root = "shared_guards.rs",
+    root = "shown_locks.rs",
+    srcs = ["shared_guards.rs"],
+    srcs = ["shown_locks.rs"],
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
+)
+)
 load("//tests:defs.bzl", "program_test")
-
 program_test(
-    name = "shared_guards",
-    srcs = ["shared_guards.rs"],
-    const_eval = True,
-    interpret = False,
-    output = "shared_guards.stdout",
-    root = "shared_guards.rs",
-    deps = ["//library/std"],
-)
-
 program_test(
-    name = "shown_locks",
-    srcs = ["shown_locks.rs"],
-    interpret = False,
-    output = "shown_locks.stdout",
-    root = "shown_locks.rs",
-    deps = ["//library/std"],
-)

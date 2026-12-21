@@ -1,187 +1,187 @@
-// Modified by Anthropic, 2026-12-14
 
-//! The macros that every crate has.
-//!
-//! These panics print nothing, so total and confined functions can use them. They only evaluate a
-//! message's arguments.
 
-#[macro_export]
-macro_rules! panic {
-    ($($message:tt)*) => {{
-        $crate::check_format!($($message)*);
-        $crate::process::abort()
-    }};
-}
 
-#[macro_export]
-macro_rules! assert {
-    ($condition:expr $(, $($message:tt)*)?) => {
-        if $condition {} else { $crate::panic!($($($message)*)?) }
-    };
-}
 
-#[macro_export]
-macro_rules! assert_eq {
-    ($left:expr, $right:expr $(, $($message:tt)*)?) => { $crate::assert!($left == $right $(, $($message)*)?) };
-}
 
-#[macro_export]
-macro_rules! assert_ne {
-    ($left:expr, $right:expr $(, $($message:tt)*)?) => { $crate::assert!($left != $right $(, $($message)*)?) };
-}
 
-/// These three are skipped in a `.rs` file of a crate that is built without debug assertions.
-#[macro_export]
-macro_rules! debug_assert {
-    ($($input:tt)*) => { $crate::if_debug_assertions!({ $crate::assert!($($input)*) }) };
-}
 
-#[macro_export]
-macro_rules! debug_assert_eq {
-    ($($input:tt)*) => { $crate::if_debug_assertions!({ $crate::assert_eq!($($input)*) }) };
-}
 
-#[macro_export]
-macro_rules! debug_assert_ne {
-    ($($input:tt)*) => { $crate::if_debug_assertions!({ $crate::assert_ne!($($input)*) }) };
-}
 
-#[macro_export]
-macro_rules! if_debug_assertions {
-    ($block:block) => { builtin # if_debug_assertions };
-}
 
-/// Whether a value matches a pattern, which may have a guard.
-#[macro_export]
-macro_rules! matches {
-    ($value:expr, $pattern:pat $(if $guard:expr)? $(,)?) => {
-        match $value {
-            $pattern $(if $guard)? => true,
-            _ => false,
-        }
-    };
-}
 
-/// These two are `ptr::addr_of!` and `ptr::addr_of_mut!`.
-#[macro_export]
-macro_rules! address_of {
-    ($place:expr) => { &raw const $place };
-}
 
-#[macro_export]
-macro_rules! address_of_mut {
-    ($place:expr) => { &raw mut $place };
-}
 
-/// This is `mem::offset_of!`.
-#[macro_export]
-macro_rules! offset_in_type {
-    ($whole:ty, $($field:tt).+ $(,)?) => {
-        unsafe { $crate::operations::field_offset(&raw const (*(0 as *const $whole)).$($field).+) }
-    };
-}
 
-/// This is `pin::pin!`. It moves the value to a temporary, and pins that.
-#[macro_export]
-macro_rules! pin_temporary {
-    ($value:expr $(,)?) => { builtin # pin };
-}
 
-/// This is `task::ready!`.
-#[macro_export]
-macro_rules! ready_or_return {
-    ($poll:expr $(,)?) => {
-        match $poll {
-            $crate::task::Poll::Ready(value) => value,
+
+
+
+
+
+
+
+
+
+
+
+
+
             $crate::task::Poll::Pending => return $crate::task::Poll::Pending,
+            $crate::task::Poll::Ready(value) => value,
+            $pattern $(if $guard)? => true,
+            $write [0 A] 1 B 2 C 3 D 4 E 5 F 6 G 7 H 8 I 9 J 10 K 11 L 12 M 13 N 14 O 15 P 16 Q
+            _ => false,
+        $crate::check_format!($($message)*);
+        $crate::impl_for_each_tuple!(
+        $crate::impl_for_each_tuple!($write [$($done)* $field $ty] $($later)*);
+        $crate::process::abort()
+        $write!([] $($done)*);
+        );
+        if $condition {} else { $crate::panic!($($($message)*)?) }
+        match $poll {
+        match $value {
+        unsafe { $crate::operations::field_offset(&raw const (*(0 as *const $whole)).$($field).+) }
         }
-    };
-}
-
-/// Whether a condition holds, as `#[cfg(..)]` takes it.
-#[macro_export]
-macro_rules! cfg {
+        }
+    ($($input:tt)*) => { $crate::if_debug_assertions!({ $crate::assert!($($input)*) }) };
+    ($($input:tt)*) => { $crate::if_debug_assertions!({ $crate::assert_eq!($($input)*) }) };
+    ($($input:tt)*) => { $crate::if_debug_assertions!({ $crate::assert_ne!($($input)*) }) };
+    ($($message:tt)*) => {{
+    ($($part:expr),* $(,)?) => { builtin # concat };
+    ($($token:tt)*) => { builtin # stringify };
+    ($block:block) => { builtin # if_debug_assertions };
+    ($condition:expr $(, $($message:tt)*)?) => {
     ($condition:literal $(,)?) => { builtin # cfg };
     ($condition:meta $(,)?) => { builtin # cfg };
-}
-
-/// For the libraries. It calls the given macro with `[] 0 A 1 B ..` for each tuple of up to 16 fields, and
-/// with `[#[long_tuples]] 0 A .. 16 Q` for all longer ones, where `Q` is the tuple of the later fields.
-#[macro_export]
-macro_rules! impl_for_each_tuple {
-    ($write:ident) => {
-        $crate::impl_for_each_tuple!(
-            $write [0 A] 1 B 2 C 3 D 4 E 5 F 6 G 7 H 8 I 9 J 10 K 11 L 12 M 13 N 14 O 15 P 16 Q
-        );
-    };
-    ($write:ident [$($done:tt)*]) => { $write!([#[long_tuples]] $($done)*); };
-    ($write:ident [$($done:tt)*] $field:tt $ty:ident $($later:tt)*) => {
-        $write!([] $($done)*);
-        $crate::impl_for_each_tuple!($write [$($done)* $field $ty] $($later)*);
-    };
-}
-
-/// The compiler writes the body of a rule that says `builtin #`.
-#[macro_export]
-macro_rules! check_format {
-    () => { () };
-    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # check_format };
-}
-
-/// The text of its tokens, with one space where they are apart.
-#[macro_export]
-macro_rules! stringify {
-    ($($token:tt)*) => { builtin # stringify };
-}
-
-/// Joins literals into one string. A part may be a call that writes one.
-#[macro_export]
-macro_rules! concat {
-    ($($part:expr),* $(,)?) => { builtin # concat };
-}
-
-#[macro_export]
-macro_rules! compile_error {
+    ($left:expr, $right:expr $(, $($message:tt)*)?) => { $crate::assert!($left != $right $(, $($message)*)?) };
+    ($left:expr, $right:expr $(, $($message:tt)*)?) => { $crate::assert!($left == $right $(, $($message)*)?) };
     ($message:expr $(,)?) => { builtin # compile_error };
-}
-
-/// The line of the call in the source that led to it, as a `u32`.
-#[macro_export]
-macro_rules! line {
-    () => { builtin # line };
-}
-
-/// Its column, in characters from 1.
-#[macro_export]
-macro_rules! column {
-    () => { builtin # column };
-}
-
-/// That source's path, as the compiler was given it.
-#[macro_export]
-macro_rules! file {
-    () => { builtin # file };
-}
-
-#[macro_export]
-macro_rules! module_path {
-    () => { builtin # module_path };
-}
-
-/// A value that the build gives the crate, as with `--env`. The compiler's own environment isn't read.
-#[macro_export]
-macro_rules! env {
     ($name:literal $(, $message:literal)? $(,)?) => { builtin # env };
-}
-
-/// The same, or `None` if it gives none.
-#[macro_export]
-macro_rules! option_env {
     ($name:literal $(,)?) => { builtin # option_env $crate::option::Option };
-}
-
-/// A file's text. The path is from the source's folder, and stays inside that of the crate's root.
-#[macro_export]
-macro_rules! include_str {
     ($path:literal $(,)?) => { builtin # include_str };
+    ($place:expr) => { &raw const $place };
+    ($place:expr) => { &raw mut $place };
+    ($poll:expr $(,)?) => {
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # check_format };
+    ($value:expr $(,)?) => { builtin # pin };
+    ($value:expr, $pattern:pat $(if $guard:expr)? $(,)?) => {
+    ($whole:ty, $($field:tt).+ $(,)?) => {
+    ($write:ident [$($done:tt)*] $field:tt $ty:ident $($later:tt)*) => {
+    ($write:ident [$($done:tt)*]) => { $write!([#[long_tuples]] $($done)*); };
+    ($write:ident) => {
+    () => { () };
+    () => { builtin # column };
+    () => { builtin # file };
+    () => { builtin # line };
+    () => { builtin # module_path };
+    };
+    };
+    };
+    };
+    };
+    };
+    }};
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+#[macro_export]
+// Modified by Anthropic, 2026-12-14
+//!
+//! message's arguments.
+//! The macros that every crate has.
+//! These panics print nothing, so total and confined functions can use them. They only evaluate a
+/// A file's text. The path is from the source's folder, and stays inside that of the crate's root.
+/// A value that the build gives the crate, as with `--env`. The compiler's own environment isn't read.
+/// For the libraries. It calls the given macro with `[] 0 A 1 B ..` for each tuple of up to 16 fields, and
+/// Its column, in characters from 1.
+/// Joins literals into one string. A part may be a call that writes one.
+/// That source's path, as the compiler was given it.
+/// The compiler writes the body of a rule that says `builtin #`.
+/// The line of the call in the source that led to it, as a `u32`.
+/// The same, or `None` if it gives none.
+/// The text of its tokens, with one space where they are apart.
+/// These three are skipped in a `.rs` file of a crate that is built without debug assertions.
+/// These two are `ptr::addr_of!` and `ptr::addr_of_mut!`.
+/// This is `mem::offset_of!`.
+/// This is `pin::pin!`. It moves the value to a temporary, and pins that.
+/// This is `task::ready!`.
+/// Whether a condition holds, as `#[cfg(..)]` takes it.
+/// Whether a value matches a pattern, which may have a guard.
+/// with `[#[long_tuples]] 0 A .. 16 Q` for all longer ones, where `Q` is the tuple of the later fields.
+macro_rules! address_of {
+macro_rules! address_of_mut {
+macro_rules! assert {
+macro_rules! assert_eq {
+macro_rules! assert_ne {
+macro_rules! cfg {
+macro_rules! check_format {
+macro_rules! column {
+macro_rules! compile_error {
+macro_rules! concat {
+macro_rules! debug_assert {
+macro_rules! debug_assert_eq {
+macro_rules! debug_assert_ne {
+macro_rules! env {
+macro_rules! file {
+macro_rules! if_debug_assertions {
+macro_rules! impl_for_each_tuple {
+macro_rules! include_str {
+macro_rules! line {
+macro_rules! matches {
+macro_rules! module_path {
+macro_rules! offset_in_type {
+macro_rules! option_env {
+macro_rules! panic {
+macro_rules! pin_temporary {
+macro_rules! ready_or_return {
+macro_rules! stringify {
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,34 +1,34 @@
+
+
+
+
+        now.index λ index-at. Grows now.relations-initial.old.tables now.relations.old.tables;
+        now.index λ index-at. Unit;
+      Grows now.relations-initial.old.tables now.relations.old.tables
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      × (now.fixed.end ≡ now.self.fixed.end);
+      × (now.self.fixed.start ≤ now.fixed.start)
+    goal.witnesses-meeting-has_other_arguments-given {0}
+    goal.witnesses-meeting-impl-Meeting-meet_rest-given {0}
+  loop-fixed = λ now.
+  loop-index = λ now.
+  loop-index = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Meeting {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.borrowck.crate.given {𝓁} as goal
-from Rattle.borrowck.specs.Ids.Tables use Grows
-use Rattle.goal_lemmas.specs.Loops as loops
-from std.Path use ◌≡◌
-
 abbrev pub witnesses-meeting-equate_arguments : goal.witnesses-meeting-equate_arguments-given {0}
-witnesses-meeting-equate_arguments = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Grows now.relations-initial.old.tables now.relations.old.tables;
-}
-
 abbrev pub witnesses-meeting-has_other_arguments :
-    goal.witnesses-meeting-has_other_arguments-given {0}
-witnesses-meeting-has_other_arguments = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
 abbrev pub witnesses-meeting-impl-Meeting-meet_rest :
-    goal.witnesses-meeting-impl-Meeting-meet_rest-given {0}
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.borrowck.specs.Ids.Tables use Grows
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+mod Meeting {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.borrowck.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+witnesses-meeting-equate_arguments = record {
+witnesses-meeting-has_other_arguments = record {
 witnesses-meeting-impl-Meeting-meet_rest = record {
-  loop-fixed = λ now.
-      Grows now.relations-initial.old.tables now.relations.old.tables
-      × (now.self.fixed.start ≤ now.fixed.start)
-      × (now.fixed.end ≡ now.self.fixed.end);
+}
+}
 }

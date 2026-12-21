@@ -1,12 +1,12 @@
--- expect: reject [MissingCases] f
--- message: write the clause `f (Prim.Native.Nat.suc _) = …`
+
+-- A missing clause is proposed as text to paste (matches §4.8, §18.3). No `use` line brings `suc`, and a native extension's module is not the
 -- code: match-missing-case f
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A missing clause is proposed as text to paste (matches §4.8, §18.3). No `use` line brings `suc`, and a native extension's module is not the
+-- expect: reject [MissingCases] f
+-- message: write the clause `f (Prim.Native.Nat.suc _) = …`
 -- prelude, whose names are in scope unasked: so the constructor is written as this file can write it.
+-- SPDX-License-Identifier: Apache-2.0
 -- twin: accept/AConstructorThatNoLineBringsIsWrittenInAPattern.antt; its `f`; broken: the clause for `suc` is left out
-from Prim.Native.Nat use ℕ, zero
-
 abbrev f : ℕ → ℕ
 f zero = zero
+from Prim.Native.Nat use ℕ, zero

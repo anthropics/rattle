@@ -1,12 +1,33 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Square roots, which round down, by Newton's method. From any guess, its step gives the root or more.
 
-use crate::intrinsics::{leading_zeros, truncating_cast, wrapping_add, wrapping_mul, wrapping_sub};
 
-/// The roots of 64 to 256, times 2^12 and rounded. The last is one less, to fit.
-const ROOTS: &[u16; 193] = &[
+
+
+
+
+
+
+
+
+
+
+                $from(self as $Wide) as $T
+                ensures { (result * result ≤ self) × (self < (result + 1) * (result + 1)) }
+            #[inline]
+            pub(super) const fn root(self) -> $T
+            return root;
+            {
+            }
+        if root * root <= n {
+        impl $T {
+        return of_u64(n as u64) as u128;
+        root -= (root * root > n) as u64;
+        root -= 1;
+        root = (root + n / root) / 2;
+        }
+        }
+    ($from:ident, $Wide:ident: $($T:ident)*) => {$(
+    )*};
     32768, 33023, 33276, 33527, 33776, 34024, 34270, 34514, 34756, 34996, 35235, 35472, 35708, 35942, 36175, 36406,
     36636, 36864, 37091, 37316, 37540, 37763, 37985, 38205, 38424, 38642, 38858, 39073, 39287, 39500, 39712, 39923,
     40132, 40341, 40548, 40755, 40960, 41164, 41368, 41570, 41771, 41972, 42171, 42369, 42567, 42763, 42959, 43154,
@@ -20,83 +41,62 @@ const ROOTS: &[u16; 193] = &[
     61303, 61440, 61576, 61712, 61848, 61984, 62119, 62254, 62388, 62523, 62657, 62790, 62924, 63057, 63190, 63323,
     63455, 63587, 63719, 63850, 63982, 64113, 64243, 64374, 64504, 64634, 64763, 64893, 65022, 65151, 65279, 65408,
     65535,
-];
-
-/// It has 17 correct bits, so that one step is nearly always enough.
-#[inline]
-const fn guess(n: u64) -> u64
+    ensures { (result * result ≤ n) × (n < (result + 1) * (result + 1)) }
+    ensures { (result * result ≤ n) × (n < (result + 1) * (result + 1)) }
     ensures { 2 ≤ result × result < 2 ^ 32 }
-{
-    let pairs = leading_zeros(n | 1) / 2 % 32;
-    let scaled = n << (2 * pairs);
-
-    let top = (scaled >> 56) as usize;
-    let place = if top < 64 { 0 } else { top - 64 };
+    ensures { result ≡ n * n }
+    if high == 0 {
+    if root < 2 { 2 } else { root }
     let (below, above) = (ROOTS[place] as u64, ROOTS[place + 1] as u64);
     let between = wrapping_mul(wrapping_sub(above, below), (scaled >> 40) % 0x1_0000);
-    let scaled_root: u32 = truncating_cast(wrapping_add(below << 16, between));
-
-    let root = scaled_root as u64 >> pairs;
-    if root < 2 { 2 } else { root }
-}
-
-#[inline]
-const fn of_u64(n: u64) -> u64
-    ensures { (result * result ≤ n) × (n < (result + 1) * (result + 1)) }
-{
-    let near = guess(n);
-    let step = (near + n / near) / 2;
-    let mut root = if step > 0xffff_ffff { 0xffff_ffff } else { step };
-    loop {
-        root -= (root * root > n) as u64;
-        if root * root <= n {
-            return root;
-        }
-        root = (root + n / root) / 2;
-    }
-}
-
-/// The guess is the root of the highest 64 bits, so the step divides only 64 bits.
-const fn of_u128(n: u128) -> u128
-    ensures { (result * result ≤ n) × (n < (result + 1) * (result + 1)) }
-{
     let high = (n >> 64) as u64;
-    if high == 0 {
-        return of_u64(n as u64) as u128;
-    }
-
-    let pairs = high.highest_place() / 2 + 1;
     let high_root = of_u64((n >> (2 * pairs)) as u64);
-    let near = (high_root as u128) << pairs;
-    let step = near + (((n - near * near) >> (pairs + 1)) as u64 / high_root) as u128;
-
+    let mut root = if step > 0xffff_ffff { 0xffff_ffff } else { step };
     let mut root = if step > 0xffff_ffff_ffff_ffff { 0xffff_ffff_ffff_ffff } else { step as u64 };
-    root -= (square(root) > n) as u64;
-    while square(root) > n {
-        root -= 1;
-    }
-    root as u128
-}
-
-#[inline]
-const fn square(n: u64) -> u128
-    ensures { result ≡ n * n }
-{
+    let near = (high_root as u128) << pairs;
+    let near = guess(n);
+    let pairs = high.highest_place() / 2 + 1;
+    let pairs = leading_zeros(n | 1) / 2 % 32;
+    let place = if top < 64 { 0 } else { top - 64 };
+    let root = scaled_root as u64 >> pairs;
+    let scaled = n << (2 * pairs);
+    let scaled_root: u32 = truncating_cast(wrapping_add(below << 16, between));
+    let step = (near + n / near) / 2;
+    let step = near + (((n - near * near) >> (pairs + 1)) as u64 / high_root) as u128;
+    let top = (scaled >> 56) as usize;
+    loop {
     n as u128 * n as u128
-}
-
+    root -= (square(root) > n) as u64;
+    root as u128
+    while square(root) > n {
+    }
+    }
+    }
+#[inline]
+#[inline]
+#[inline]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Square roots, which round down, by Newton's method. From any guess, its step gives the root or more.
+/// It has 17 correct bits, so that one step is nearly always enough.
+/// The guess is the root of the highest 64 bits, so the step divides only 64 bits.
+/// The roots of 64 to 256, times 2^12 and rounded. The last is one less, to fit.
+];
+const fn guess(n: u64) -> u64
+const fn of_u128(n: u128) -> u128
+const fn of_u64(n: u64) -> u64
+const fn square(n: u64) -> u128
+const ROOTS: &[u16; 193] = &[
 macro_rules! roots {
-    ($from:ident, $Wide:ident: $($T:ident)*) => {$(
-        impl $T {
-            #[inline]
-            pub(super) const fn root(self) -> $T
-                ensures { (result * result ≤ self) × (self < (result + 1) * (result + 1)) }
-            {
-                $from(self as $Wide) as $T
-            }
-        }
-    )*};
-}
-
-roots!(of_u64, u64: u8 u16 u32 u64 usize);
 roots!(of_u128, u128: u128);
+roots!(of_u64, u64: u8 u16 u32 u64 usize);
+use crate::intrinsics::{leading_zeros, truncating_cast, wrapping_add, wrapping_mul, wrapping_sub};
+{
+{
+{
+{
+}
+}
+}
+}
+}

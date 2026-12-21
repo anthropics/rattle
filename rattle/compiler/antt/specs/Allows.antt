@@ -1,22 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use
+
     Allowance, allocations, fallible_allocations, no_more, unrestricted
-from std.List use List, [], ◌∷◌
-
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("error::Error::impl-Drop::drop", fallible_allocations),
   ("has_hash", unrestricted),
-  ("import::Import::impl-Drop::drop", fallible_allocations),
   ("import::impl-Import::read", unrestricted),
   ("import::impl-Import::whole_path", unrestricted),
+  ("import::Import::impl-Drop::drop", fallible_allocations),
   ("level::Level::impl-Drop::drop", fallible_allocations),
   ("level::LevelParameter::impl-Drop::drop", fallible_allocations),
   ("level::Signature::impl-Drop::drop", fallible_allocations),
@@ -31,15 +22,14 @@ allowances = [
   ("module::words_of", unrestricted),
   ("parsed::Form::impl-Drop::drop", fallible_allocations),
   ("parsed::Node::impl-Drop::drop", fallible_allocations),
-  ("parsed::Part::impl-Clone::clone", no_more),
   ("parsed::parse", unrestricted),
+  ("parsed::Part::impl-Clone::clone", no_more),
   ("positions", unrestricted),
   ("positions::Use::impl-Drop::drop", fallible_allocations),
   ("product", unrestricted),
   ("product::Factor::impl-Drop::drop", fallible_allocations),
   ("product::Product::impl-Drop::drop", fallible_allocations),
   ("project::File::impl-Drop::drop", fallible_allocations),
-  ("project::Interface::impl-Drop::drop", fallible_allocations),
   ("project::impl-Drop-for-LargeModule::drop", unrestricted),
   ("project::impl-Drop-for-Project::drop", unrestricted),
   ("project::impl-Drop-for-Source::drop", unrestricted),
@@ -56,17 +46,27 @@ allowances = [
   ("project::impl-Project::follow_earlier_split", allocations),
   ("project::impl-Project::import", allocations),
   ("project::impl-Project::withhold", allocations),
+  ("project::Interface::impl-Drop::drop", fallible_allocations),
   ("project::moved_by_split", unrestricted),
   ("project::raw_files", unrestricted),
   ("send", unrestricted),
-  ("send::Locations::impl-Drop::drop", fallible_allocations),
   ("send::add_location", allocations),
   ("send::by_file", allocations),
   ("send::impl-Locations", allocations),
+  ("send::Locations::impl-Drop::drop", fallible_allocations),
   ("send::low_half", allocations),
   ("snippet::Snippet::impl-Drop::drop", fallible_allocations),
+  ("term::walks::impl-Term", fallible_allocations),
   ("term::walks::Later::impl-Drop::drop", no_more),
   ("term::walks::Subterms::impl-Drop::drop", fallible_allocations),
   ("term::walks::SubtermsMut::impl-Drop::drop", fallible_allocations),
-  ("term::walks::impl-Term", fallible_allocations),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

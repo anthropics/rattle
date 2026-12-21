@@ -1,889 +1,889 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Group isomorphism between a group and its opposite
-
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivisionMonoid, DivisionMonoid-to_div_inv_monoid,
-    DivisionMonoid-to_involutive_inv, InvolutiveInv-to_inv, InvolutiveNeg-to_neg,
-    SubNegMonoid-to_add_monoid, SubtractionMonoid, SubtractionMonoid-to_involutive_neg,
-    SubtractionMonoid-to_sub_neg_monoid, mul-inv_rev, neg-add_rev
-from mathlib.Algebra.Group.Equiv.Defs use
-    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like, AddEquiv-equiv_like-coe,
-    AddEquivClass-to_add_hom_class, MulEquiv-coded, MulEquiv-equiv_like, MulEquiv-equiv_like-coe,
-    MulEquiv-mul_equiv_class, MulEquivClass-to_mul_hom_class, ◌≃*◌, ◌≃+◌
-from mathlib.Algebra.Group.Hom.Defs use
-    AddHom-coded, AddHom-fun_like-coe, AddMonoidHom-coded, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
-    MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class, MulHom-coded, MulHom-fun_like,
-    MulHom-fun_like-coe, MulHom-mul_hom_class, map-add, map-mul, ◌→*◌, ◌→+◌, ◌→ₙ*◌, ◌→ₙ+◌
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass,
-    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, MulOneClass, MulOneClass-to_mul_one
-from mathlib.Algebra.Group.Opposite use
-    AddOpposite-add_comm_semigroup, AddOpposite-add_zero, MulOpposite-add_zero_class,
-    MulOpposite-comm_semigroup, MulOpposite-mul_one
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddCommute, CommMagma-to_mul,
-    CommSemigroup-to_comm_magma, Commute, add_comm, mul_comm
-use mathlib.Algebra.Group.Semigroup.AddCommute
-use mathlib.Algebra.Group.Semigroup.Commute
-from mathlib.Algebra.Opposites use
-    AddOpposite, AddOpposite-coded, AddOpposite-has_add, AddOpposite-has_mul, MulOpposite,
-    MulOpposite-coded, MulOpposite-has_add, MulOpposite-has_mul, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
-use mathlib.Algebra.Opposites.PreOpposite
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use ◌∘◌
-use mathlib.Logic.Equiv.Basic.Involutive
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.EquivLike
-from mathlib.Prelude.Base use
-    Add, Coded, Mul, ap, in_all, in_eq, in_refl, refl, 𝟘, -◌, ◌+◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
-pub mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use apply_symm_apply, ext, symm_apply_apply
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm, to_add_monoid_hom, trans
-pub mod AddHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddHom use map-add
-pub mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp, ext, map-add, map-zero
-pub mod AddOpposite where
-  pub from mathlib.Algebra.Opposites.AddOpposite use unop-Injective
-  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, op_equiv, unop
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use inv, neg
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
-pub mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use map-mul, map-one
-pub mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use apply_symm_apply, ext, symm_apply_apply
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm
-pub mod MulHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MulHom use map-mul
-pub mod MulOpposite where
-  pub from mathlib.Algebra.Opposites.MulOpposite use op, rec', unop, unop-Injective
-  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv, unwrap
-mod Root where
-  pub from mathlib.Algebra.Group.Hom.Defs use map-mul
-
-pub mod MulOpposite where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ where
-    -- `MulOpposite.op` on a commutative monoid is an isomorphism.
-    unfoldable pub op_mul_equiv : M ≃* M ᵐᵒᵖ
-    op_mul_equiv = record {
-      to_equiv = op_equiv;
-      map_mul'' =
-          unfold MulOpposite op_equiv in
-          λ x x'. in_eq (mul_comm (PreOpposite.op' x') (PreOpposite.op' x));
-    }
-
-    pub op_mul_equiv_symm_apply : (a : M ᵐᵒᵖ) → ⟦ MulEquiv.symm op_mul_equiv ⟧ a ≡ unop a
-    unfolding DFunLike.coe MulEquiv.symm op_mul_equiv op_equiv
-    op_mul_equiv_symm_apply a = refl
-
-    pub op_mul_equiv_apply : (a : M) → ⟦ op_mul_equiv ⟧ a ≡ op a
-    unfolding DFunLike.coe op_mul_equiv op_equiv
-    op_mul_equiv_apply a = refl
-
-    pub coe-op_mul_equiv : ⟦ op_mul_equiv ⟧ ≡ op
-    unfolding DFunLike.coe op_mul_equiv op_equiv
-    coe-op_mul_equiv = refl
-
-pub mod AddOpposite where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ where
-    -- `AddOpposite.op` on a commutative additive monoid is an isomorphism.
-    unfoldable pub op_add_equiv : M ≃+ M ᵃᵒᵖ
-    op_add_equiv = record {
-      to_equiv = op_equiv;
-      map_add'' =
-          unfold op op_equiv unop in
-          λ x x'. in_eq (add_comm (PreOpposite.op' x') (PreOpposite.op' x));
-    }
-
-    pub op_add_equiv_symm_apply : (a : M ᵃᵒᵖ) → ⟦ AddEquiv.symm op_add_equiv ⟧ a ≡ unop a
-    unfolding AddEquiv.symm op_add_equiv op_equiv unop DFunLike.coe
-    op_add_equiv_symm_apply a = refl
-
-    pub op_add_equiv_apply : (a : M) → ⟦ op_add_equiv ⟧ a ≡ op a
-    unfolding op_add_equiv op op_equiv DFunLike.coe
-    op_add_equiv_apply a = refl
-
-    pub coe-op_add_equiv : ⟦ op_add_equiv ⟧ ≡ op
-    unfolding op_add_equiv op op_equiv DFunLike.coe
-    coe-op_add_equiv = refl
-
-    pub coe_symm_op_add_equiv : ⟦ AddEquiv.symm op_add_equiv ⟧ ≡ unop
-    unfolding AddEquiv.symm op_add_equiv op_equiv unop DFunLike.coe
-    coe_symm_op_add_equiv = refl
-
-pub mod MulOpposite where
-  pub coe_symm_op_mul_equiv {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄
-      → ⟦ MulEquiv.symm (op_mul_equiv {M = M}) ⟧ ≡ unop
-  unfolding DFunLike.coe MulEquiv.symm op_mul_equiv op_equiv
-  coe_symm_op_mul_equiv = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ where
-    -- The function `MulOpposite.op` is an additive equivalence.
-    unfoldable pub op_add_equiv : α ≃+ α ᵐᵒᵖ
-    unfolding MulOpposite op_equiv
-    op_add_equiv = record { to_equiv = op_equiv; map_add'' = λ _ _. in_refl }
-
-    pub op_add_equiv_apply : ⟦ op_add_equiv ⟧ ≡ op
-    unfolding DFunLike.coe op_add_equiv
-    op_add_equiv_apply = refl
-
-    pub op_add_equiv_symm_apply : ⟦ AddEquiv.symm op_add_equiv ⟧ ≡ unop
-    unfolding AddEquiv.symm DFunLike.coe op_add_equiv
-    op_add_equiv_symm_apply = refl
-
-    pub op_add_equiv-to_equiv : EquivLike.to_equiv {β = α ᵐᵒᵖ} op_add_equiv ≡ op_equiv
-    unfolding DFunLike.coe EquivLike.to_equiv op_add_equiv op_equiv
-    op_add_equiv-to_equiv = refl
-
-pub mod AddOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ where
-    -- The function `AddOpposite.op` is a multiplicative equivalence.
-    unfoldable pub op_mul_equiv : α ≃* α ᵃᵒᵖ
-    op_mul_equiv = record {
-      to_equiv = op_equiv;
-      map_mul'' = unfold op op_equiv unop in λ _ _. in_refl;
-    }
-
-    pub op_mul_equiv_symm_apply : ⟦ MulEquiv.symm op_mul_equiv ⟧ ≡ unop
-    unfolding op_mul_equiv op_equiv unop DFunLike.coe MulEquiv.symm
-    op_mul_equiv_symm_apply = refl
-
-    pub op_mul_equiv_apply : ⟦ op_mul_equiv ⟧ ≡ op
-    unfolding op_mul_equiv op op_equiv DFunLike.coe
-    op_mul_equiv_apply = refl
-
-    pub op_mul_equiv-to_equiv : EquivLike.to_equiv {β = α ᵃᵒᵖ} op_mul_equiv ≡ op_equiv
-    unfolding op_mul_equiv op op_equiv unop DFunLike.coe EquivLike.to_equiv
-    op_mul_equiv-to_equiv = refl
-
-pub mod MulEquiv where
-  -- Inversion on a group is a `MulEquiv` to the opposite group. When `G` is commutative, there is
-  -- `MulEquiv.inv`.
-  unfoldable pub inv' {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : DivisionMonoid G⦄ → G ≃* G ᵐᵒᵖ
-  inv' G =
-      let x : G ≃ G ᵐᵒᵖ = Equiv.trans (Equiv.inv G) MulOpposite.op_equiv in
-      record {
-        to_equiv = x;
-        map_mul'' =
-            unfold DFunLike.coe Equiv.inv Equiv.trans Involutive.to_perm MulOpposite
-              MulOpposite.op_equiv in
-            λ x y. in_eq (Injective.unfold MulOpposite.unop-Injective _ _ (mul-inv_rev x y));
-      }
-
-pub mod AddEquiv where
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : SubtractionMonoid G⦄ where
-    -- Negation on an additive group is an `AddEquiv` to the opposite group. When `G`
-    -- is commutative, there is `AddEquiv.neg`.
-    unfoldable pub neg' : G ≃+ G ᵃᵒᵖ
-    neg' =
-        let x : G ≃ G ᵃᵒᵖ = Equiv.trans (Equiv.neg G) AddOpposite.op_equiv in
-        record {
-          to_equiv = x;
-          map_add'' =
-              unfold AddOpposite.op AddOpposite.op_equiv AddOpposite.unop DFunLike.coe Equiv.neg
-                Equiv.trans Involutive.to_perm in
-              λ x y. in_eq (Injective.unfold AddOpposite.unop-Injective _ _ (neg-add_rev x y));
-        }
-
-    pub neg'_apply : ⟦ neg' ⟧ ≡ AddOpposite.op ∘ -◌
-    unfolding neg' AddOpposite.op AddOpposite.op_equiv DFunLike.coe Equiv.neg Equiv.trans
-        Involutive.to_perm
-    neg'_apply = refl
-
-pub mod MulEquiv where
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : DivisionMonoid G⦄ where
-    pub inv'_symm_apply : ⟦ symm (inv' G) ⟧ ≡ ◌⁻¹ ∘ MulOpposite.unop
-    unfolding DFunLike.coe Equiv.inv Equiv.trans Involutive.to_perm inv' symm MulOpposite.op_equiv
-    inv'_symm_apply = refl
-
-    pub inv'_apply : ⟦ inv' G ⟧ ≡ MulOpposite.op ∘ ◌⁻¹
-    unfolding DFunLike.coe Equiv.inv Equiv.trans Involutive.to_perm inv' MulOpposite.op_equiv
-    inv'_apply = refl
-
-pub mod AddEquiv where
-  pub neg'_symm_apply {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : SubtractionMonoid G⦄
-      → ⟦ symm (neg' G) ⟧ ≡ -◌ ∘ AddOpposite.unop
-  unfolding neg' symm AddOpposite.op_equiv AddOpposite.unop DFunLike.coe Equiv.neg Equiv.trans
-      Involutive.to_perm
-  neg'_symm_apply G = refl
-
-pub mod MulHom where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄
-      (f : M →ₙ* N) (hf : (x y : M) → Commute (⟦ f ⟧ x) (⟦ f ⟧ y)) where
-    -- A semigroup homomorphism `f : M →ₙ* N` such that `f x` commutes with `f y` for all `x, y`
-    -- defines a semigroup homomorphism to `N ᵐᵒᵖ`.
-    unfoldable pub to_opposite : M →ₙ* N ᵐᵒᵖ
-    to_opposite = record {
-      to_fun = MulOpposite.op ∘ ⟦ f ⟧;
-      map_mul'' = unfold MulOpposite in λ x y. in_eq (simp (Root.map-mul, Commute.eq (hf x y)));
-    }
-
-    pub to_opposite_apply : ⟦ to_opposite ⟧ ≡ MulOpposite.op ∘ ⟦ f ⟧
-    unfolding DFunLike.coe to_opposite
-    to_opposite_apply = refl
-
-    -- A semigroup homomorphism `f : M →ₙ* N` such that `f x` commutes with `f y` for all `x, y`
-    -- defines a semigroup homomorphism from `M ᵐᵒᵖ`.
-    unfoldable pub from_opposite : M ᵐᵒᵖ →ₙ* N
-    from_opposite = record {
-      to_fun = ⟦ f ⟧ ∘ MulOpposite.unop;
-      map_mul'' =
-          unfold MulOpposite in
-          λ x x'. in_eq (
-            map-mul f (MulOpposite.unop x') (MulOpposite.unop x)
-            ∙ Commute.eq (hf (MulOpposite.unop x') (MulOpposite.unop x)));
-    }
-
-pub mod AddHom where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄
-      (f : M →ₙ+ N) (hf : (x y : M) → AddCommute (⟦ f ⟧ x) (⟦ f ⟧ y)) where
-    -- An additive semigroup homomorphism `f : AddHom M N` such that `f x` additively commutes with
-    -- `f y` for all `x, y` defines an additive semigroup homomorphism to `N ᵃᵒᵖ`.
-    unfoldable pub to_opposite : M →ₙ+ N ᵃᵒᵖ
-    to_opposite = record {
-      to_fun = AddOpposite.op ∘ ⟦ f ⟧;
-      map_add'' =
-          unfold AddOpposite.op AddOpposite.unop in
-          λ x y. in_eq (ap AddOpposite.op (map-add f x y ∙ AddCommute.eq (hf x y)));
-    }
-
-    pub to_opposite_apply : ⟦ to_opposite ⟧ ≡ AddOpposite.op ∘ ⟦ f ⟧
-    unfolding to_opposite AddOpposite.op DFunLike.coe
-    to_opposite_apply = refl
-
-    -- An additive semigroup homomorphism `f : AddHom M N` such that `f x` additively
-    -- commutes with `f y` for all `x`, `y` defines an additive semigroup homomorphism from `M ᵃᵒᵖ`.
-    unfoldable pub from_opposite : M ᵃᵒᵖ →ₙ+ N
-    from_opposite = record {
-      to_fun = ⟦ f ⟧ ∘ AddOpposite.unop;
-      map_add'' =
-          unfold AddOpposite.op AddOpposite.unop in
-          λ x x'. in_eq (
-            map-add f (AddOpposite.unop x') (AddOpposite.unop x)
-            ∙ AddCommute.eq (hf (AddOpposite.unop x') (AddOpposite.unop x)));
-    }
-
-    pub from_opposite_apply : ⟦ from_opposite ⟧ ≡ ⟦ f ⟧ ∘ AddOpposite.unop
-    unfolding from_opposite DFunLike.coe
-    from_opposite_apply = refl
-
-pub mod MulHom where
-  pub from_opposite_apply {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄
-      (f : M →ₙ* N) (hf : (x y : M) → Commute (⟦ f ⟧ x) (⟦ f ⟧ y))
-      → ⟦ from_opposite f hf ⟧ ≡ ⟦ f ⟧ ∘ MulOpposite.unop
-  unfolding DFunLike.coe from_opposite
-  from_opposite_apply f hf = refl
-
-pub mod MonoidHom where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
-      ⦃moN : MulOneClass N⦄ (f : M →* N) (hf : (x y : M) → Commute (⟦ f ⟧ x) (⟦ f ⟧ y)) where
-    -- A monoid homomorphism `f : M →* N` such that `f x` commutes with `f y` for all `x, y` defines
-    -- a monoid homomorphism to `N ᵐᵒᵖ`.
-    unfoldable pub to_opposite : M →* N ᵐᵒᵖ
-    to_opposite = record {
-      to_one_hom = record {
-        to_fun = MulOpposite.op ∘ ⟦ f ⟧;
-        map_one'' = in_eq (ap MulOpposite.op (map-one f));
-      };
-      map_mul'' = unfold MulOpposite in λ x y. in_eq (simp (Root.map-mul, Commute.eq (hf x y)));
-    }
-
-    pub to_opposite_apply : ⟦ to_opposite ⟧ ≡ MulOpposite.op ∘ ⟦ f ⟧
-    unfolding DFunLike.coe to_opposite
-    to_opposite_apply = refl
-
-    -- A monoid homomorphism `f : M →* N` such that `f x` commutes with `f y` for all `x, y` defines
-    -- a monoid homomorphism from `M ᵐᵒᵖ`.
-    unfoldable pub from_opposite : M ᵐᵒᵖ →* N
-    unfolding MulOpposite
-    from_opposite = record {
-      to_one_hom = record { to_fun = ⟦ f ⟧ ∘ MulOpposite.unop; map_one'' = in_eq (map-one f) };
-      map_mul'' =
-          unfold MulOpposite in
-          λ x x'. in_eq (
-            map-mul f (MulOpposite.unop x') (MulOpposite.unop x)
-            ∙ Commute.eq (hf (MulOpposite.unop x') (MulOpposite.unop x)));
-    }
-
-pub mod AddMonoidHom where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
-      ⦃azN : AddZeroClass N⦄ (f : M →+ N) (hf : (x y : M) → AddCommute (⟦ f ⟧ x) (⟦ f ⟧ y)) where
-    -- An additive monoid homomorphism `f : M →+ N` such that `f x` additively commutes with `f y`
-    -- for all `x, y` defines an additive monoid homomorphism to `N ᵃᵒᵖ`.
-    unfoldable pub to_opposite : M →+ N ᵃᵒᵖ
-    to_opposite = record {
-      to_zero_hom = record {
-        to_fun = AddOpposite.op ∘ ⟦ f ⟧;
-        map_zero'' = in_eq (ap AddOpposite.op (map-zero f));
-      };
-      map_add'' =
-          unfold AddOpposite.op AddOpposite.unop in
-          λ x y. in_eq (ap AddOpposite.op (map-add f x y ∙ AddCommute.eq (hf x y)));
-    }
-
-    pub to_opposite_apply : ⟦ to_opposite ⟧ ≡ AddOpposite.op ∘ ⟦ f ⟧
-    unfolding to_opposite AddOpposite.op DFunLike.coe
-    to_opposite_apply = refl
-
-    -- An additive monoid homomorphism `f : M →+ N` such that `f x` additively commutes
-    -- with `f y` for all `x`, `y` defines an additive monoid homomorphism from `M ᵃᵒᵖ`.
-    unfoldable pub from_opposite : M ᵃᵒᵖ →+ N
-    from_opposite = record {
-      to_zero_hom = record {
-        to_fun = ⟦ f ⟧ ∘ AddOpposite.unop;
-        map_zero'' = unfold AddOpposite.op AddOpposite.unop in in_eq (map-zero f);
-      };
-      map_add'' =
-          unfold AddOpposite.op AddOpposite.unop in
-          λ x x'. in_eq (
-            map-add f (AddOpposite.unop x') (AddOpposite.unop x)
-            ∙ AddCommute.eq (hf (AddOpposite.unop x') (AddOpposite.unop x)));
-    }
-
-    pub from_opposite_apply : ⟦ from_opposite ⟧ ≡ ⟦ f ⟧ ∘ AddOpposite.unop
-    unfolding from_opposite DFunLike.coe
-    from_opposite_apply = refl
-
-pub mod MonoidHom where
-  pub from_opposite_apply {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
-      ⦃moN : MulOneClass N⦄ (f : M →* N) (hf : (x y : M) → Commute (⟦ f ⟧ x) (⟦ f ⟧ y))
-      → ⟦ from_opposite f hf ⟧ ≡ ⟦ f ⟧ ∘ MulOpposite.unop
-  unfolding DFunLike.coe from_opposite
-  from_opposite_apply f hf = refl
-
-pub mod MulHom where
-  -- A semigroup homomorphism `M →ₙ* N` can equivalently be viewed as a semigroup homomorphism
-  -- `M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ`. This is the action of the (fully faithful) `ᵐᵒᵖ`-functor on morphisms.
-  unfoldable pub op {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄
-      → (M →ₙ* N) ≃ (M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ)
-  unfolding DFunLike.coe MulOpposite
-  op =
-      Equiv.mk
-        (λ f. record {
-          to_fun = MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop;
-          map_mul'' = λ x y. in_eq (
-              Injective.unfold MulOpposite.unop-Injective _ _
-                (map-mul f (MulOpposite.unop y) (MulOpposite.unop x)));
-        })
-        (λ f. record {
-          to_fun = MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op;
-          map_mul'' =
-              λ x y. in_eq (ap MulOpposite.unop (map-mul f (MulOpposite.op y) (MulOpposite.op x)));
-        })
-        (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-pub mod AddHom where
-  -- An additive semigroup homomorphism `AddHom M N` can equivalently be viewed as an additive
-  -- semigroup homomorphism `AddHom (M ᵃᵒᵖ) (N ᵃᵒᵖ)`. This is the action of the (fully faithful)
-  -- `ᵃᵒᵖ`-functor on morphisms.
-  unfoldable pub op {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄
-      → (M →ₙ+ N) ≃ (M ᵃᵒᵖ →ₙ+ N ᵃᵒᵖ)
-  unfolding AddOpposite AddOpposite.op AddOpposite.unop DFunLike.coe
-  op =
-      Equiv.mk
-        (λ f. record {
-          to_fun = AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop;
-          map_add'' = λ x y.
-              in_eq (ap AddOpposite.op (map-add f (AddOpposite.unop y) (AddOpposite.unop x)));
-        })
-        (λ f. record {
-          to_fun = AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op;
-          map_add'' =
-              λ x y. in_eq (ap AddOpposite.unop (map-add f (AddOpposite.op y) (AddOpposite.op x)));
-        })
-        (in_all λ f. in_refl) (in_all λ f. in_refl)
-
-pub mod MulHom where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄
-      ⦃mulN : Mul N⦄ where
-    pub op_symm_apply_apply : (f : M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ) (a : M)
-        → ⟦ ⟦ Equiv.symm (op {M = M} {N = N}) ⟧ f ⟧ a
-          ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
-    unfolding DFunLike.coe op
-    op_symm_apply_apply f a = refl
-
-    pub op_apply_apply : (f : M →ₙ* N) (a : M ᵐᵒᵖ)
-        → ⟦ ⟦ op {M = M} {N = N} ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
-    unfolding DFunLike.coe op
-    op_apply_apply f a = refl
-
-    -- The 'unopposite' of a semigroup homomorphism `M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ`. Inverse to `op`.
-    unfoldable pub unop : (M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ) ≃ (M →ₙ* N)
-    unop = Equiv.symm op
-
-pub mod AddHom where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addM : Add M⦄
-      ⦃addN : Add N⦄ where
-    pub op_apply_apply : (f : M →ₙ+ N) (a : M ᵃᵒᵖ)
-        → ⟦ ⟦ op {M = M} {N = N} ⟧ f ⟧ a ≡ (AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop) a
-    unfolding op AddOpposite.op DFunLike.coe
-    op_apply_apply f a = refl
-
-    pub op_symm_apply_apply : (f : M ᵃᵒᵖ →ₙ+ N ᵃᵒᵖ) (a : M)
-        → ⟦ ⟦ Equiv.symm (op {M = M} {N = N}) ⟧ f ⟧ a
-          ≡ (AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op) a
-    unfolding op AddOpposite.unop DFunLike.coe
-    op_symm_apply_apply f a = refl
-
-    -- The 'unopposite' of an additive semigroup homomorphism
-    -- `M ᵃᵒᵖ →ₙ+ N ᵃᵒᵖ`. Inverse to `op`.
-    unfoldable pub unop : (M ᵃᵒᵖ →ₙ+ N ᵃᵒᵖ) ≃ (M →ₙ+ N)
-    unop = Equiv.symm op
-
-    -- An additive semigroup homomorphism `AddHom M N` can equivalently be viewed as an additive
-    -- homomorphism `AddHom (M ᵐᵒᵖ) (N ᵐᵒᵖ)`. This is the action of the (fully faithful)
-    -- `ᵐᵒᵖ`-functor on morphisms.
-    unfoldable pub mul_op : (M →ₙ+ N) ≃ (M ᵐᵒᵖ →ₙ+ N ᵐᵒᵖ)
-    unfolding DFunLike.coe MulOpposite
-    mul_op =
-        Equiv.mk
-          (λ f. record {
-            to_fun = MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop;
-            map_add'' = λ x y. in_eq (
-                Injective.unfold MulOpposite.unop-Injective _ _
-                  (map-add f (MulOpposite.unop x) (MulOpposite.unop y)));
-          })
-          (λ f. record {
-            to_fun = MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op;
-            map_add'' = λ x y.
-                in_eq (ap MulOpposite.unop (map-add f (MulOpposite.op x) (MulOpposite.op y)));
-          })
-          (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-    pub mul_op_apply_apply : (f : M →ₙ+ N) (a : M ᵐᵒᵖ)
-        → ⟦ ⟦ mul_op ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
-    unfolding mul_op DFunLike.coe
-    mul_op_apply_apply f a = refl
-
-    pub mul_op_symm_apply_apply : (f : M ᵐᵒᵖ →ₙ+ N ᵐᵒᵖ) (a : M)
-        → ⟦ ⟦ Equiv.symm mul_op ⟧ f ⟧ a ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
-    unfolding mul_op DFunLike.coe
-    mul_op_symm_apply_apply f a = refl
-
-  -- The 'unopposite' of an additive semigroup hom `α ᵐᵒᵖ →ₙ+ β ᵐᵒᵖ`. Inverse to `mul_op`.
-  unfoldable pub mul_unop {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
-      → (α ᵐᵒᵖ →ₙ+ β ᵐᵒᵖ) ≃ (α →ₙ+ β)
-  mul_unop = Equiv.symm mul_op
-
-pub mod MonoidHom where
-  -- A monoid homomorphism `M →* N` can equivalently be viewed as a monoid homomorphism
-  -- `M ᵐᵒᵖ →* N ᵐᵒᵖ`. This is the action of the (fully faithful) `ᵐᵒᵖ`-functor on morphisms.
-  unfoldable pub op {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
-      ⦃moN : MulOneClass N⦄
-      → (M →* N) ≃ (M ᵐᵒᵖ →* N ᵐᵒᵖ)
-  unfolding DFunLike.coe MulOpposite
-  op =
-      Equiv.mk
-        (λ f. record {
-          to_one_hom = record {
-            to_fun = MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop;
-            map_one'' = in_eq (ap MulOpposite.op (map-one f));
-          };
-          map_mul'' = λ x y.
-              in_eq (ap MulOpposite.op (map-mul f (MulOpposite.unop y) (MulOpposite.unop x)));
-        })
-        (λ f. record {
-          to_one_hom = record {
-            to_fun = MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op;
-            map_one'' = in_eq (ap MulOpposite.unop (map-one f));
-          };
-          map_mul'' =
-              λ x y. in_eq (ap MulOpposite.unop (map-mul f (MulOpposite.op y) (MulOpposite.op x)));
-        })
-        (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-pub mod AddMonoidHom where
-  -- An additive monoid homomorphism `M →+ N` can equivalently be viewed as an additive monoid
-  -- homomorphism `M ᵃᵒᵖ →+ N ᵃᵒᵖ`. This is the action of the (fully faithful) `ᵃᵒᵖ`-functor on
-  -- morphisms.
-  unfoldable pub op {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
-      ⦃azN : AddZeroClass N⦄
-      → (M →+ N) ≃ (M ᵃᵒᵖ →+ N ᵃᵒᵖ)
-  unfolding AddOpposite AddOpposite.op AddOpposite.unop DFunLike.coe
-  op =
-      Equiv.mk
-        (λ f. record {
-          to_zero_hom = record {
-            to_fun = AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop;
-            map_zero'' = in_eq (ap AddOpposite.op (map-zero f));
-          };
-          map_add'' = λ x y.
-              in_eq (ap AddOpposite.op (map-add f (AddOpposite.unop y) (AddOpposite.unop x)));
-        })
-        (λ f. record {
-          to_zero_hom = record {
-            to_fun = AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op;
-            map_zero'' = in_eq (ap AddOpposite.unop (map-zero f));
-          };
-          map_add'' =
-              λ x y. in_eq (ap AddOpposite.unop (map-add f (AddOpposite.op y) (AddOpposite.op x)));
-        })
-        (in_all λ f. in_refl) (in_all λ f. in_refl)
-
-pub mod MonoidHom where
-  pub op_symm_apply_apply {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
-      ⦃moN : MulOneClass N⦄ (f : M ᵐᵒᵖ →* N ᵐᵒᵖ) (a : M)
-      → ⟦ ⟦ Equiv.symm (op {M = M} {N = N}) ⟧ f ⟧ a ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
-  unfolding DFunLike.coe op
-  op_symm_apply_apply f a = refl
-
-pub mod AddMonoidHom where
-  pub op_symm_apply_apply {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
-      ⦃azN : AddZeroClass N⦄ (f : M ᵃᵒᵖ →+ N ᵃᵒᵖ) (a : M)
-      → ⟦ ⟦ Equiv.symm (op {M = M} {N = N}) ⟧ f ⟧ a ≡ (AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op) a
-  unfolding op AddOpposite.unop DFunLike.coe
-  op_symm_apply_apply f a = refl
-
-pub mod MonoidHom where
-  pub op_apply_apply {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
-      ⦃moN : MulOneClass N⦄ (f : M →* N) (a : M ᵐᵒᵖ)
-      → ⟦ ⟦ op {M = M} {N = N} ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
-  unfolding DFunLike.coe op
-  op_apply_apply f a = refl
-
-pub mod AddMonoidHom where
-  pub op_apply_apply {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
-      ⦃azN : AddZeroClass N⦄ (f : M →+ N) (a : M ᵃᵒᵖ)
-      → ⟦ ⟦ op {M = M} {N = N} ⟧ f ⟧ a ≡ (AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop) a
-  unfolding op AddOpposite.op DFunLike.coe
-  op_apply_apply f a = refl
-
-pub mod MonoidHom where
-  -- The 'unopposite' of a monoid homomorphism `M ᵐᵒᵖ →* N ᵐᵒᵖ`. Inverse to `op`.
-  unfoldable pub unop {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
-      ⦃moN : MulOneClass N⦄
-      → (M ᵐᵒᵖ →* N ᵐᵒᵖ) ≃ (M →* N)
-  unop = Equiv.symm op
-
-pub mod AddMonoidHom where
-  -- The 'unopposite' of an additive monoid homomorphism
-  -- `M ᵃᵒᵖ →+ N ᵃᵒᵖ`. Inverse to `op`.
-  unfoldable pub unop {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
-      ⦃azN : AddZeroClass N⦄
-      → (M ᵃᵒᵖ →+ N ᵃᵒᵖ) ≃ (M →+ N)
-  unop = Equiv.symm op
-
-pub mod MulEquiv where
-  -- A monoid is isomorphic to the opposite of its opposite.
-  unfoldable pub op_op {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → M ≃* M ᵐᵒᵖ ᵐᵒᵖ
-  op_op M = record {
-    to_equiv = Equiv.trans MulOpposite.op_equiv MulOpposite.op_equiv;
-    map_mul'' = unfold DFunLike.coe Equiv.trans MulOpposite MulOpposite.op_equiv in λ _ _. in_refl;
-  }
-
-pub mod AddEquiv where
-  mod _ {ℓ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃addM : Add M⦄ where
-    -- An additive monoid is isomorphic to the opposite of its opposite.
-    unfoldable pub op_op : M ≃+ M ᵃᵒᵖ ᵃᵒᵖ
-    op_op = record {
-      to_equiv = Equiv.trans AddOpposite.op_equiv AddOpposite.op_equiv;
-      map_add'' =
-          unfold AddOpposite.op AddOpposite.op_equiv AddOpposite.unop DFunLike.coe Equiv.trans in
-          λ _ _. in_refl;
-    }
-
-    pub op_op_symm_apply :
-        (a : M ᵃᵒᵖ ᵃᵒᵖ) → ⟦ symm op_op ⟧ a ≡ AddOpposite.unop (AddOpposite.unop a)
-    unfolding op_op symm AddOpposite.op_equiv AddOpposite.unop DFunLike.coe Equiv.trans
-    op_op_symm_apply a = refl
-
-    pub op_op_apply : (a : M) → ⟦ op_op ⟧ a ≡ AddOpposite.op (AddOpposite.op a)
-    unfolding op_op AddOpposite.op AddOpposite.op_equiv DFunLike.coe Equiv.trans
-    op_op_apply a = refl
-
-pub mod MulEquiv where
-  mod _ {ℓ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ where
-    pub op_op_symm_apply :
-        (a : M ᵐᵒᵖ ᵐᵒᵖ) → ⟦ symm (op_op M) ⟧ a ≡ MulOpposite.unop (MulOpposite.unop a)
-    unfolding DFunLike.coe Equiv.trans op_op symm MulOpposite.op_equiv
-    op_op_symm_apply a = refl
-
-    pub op_op_apply : (a : M) → ⟦ op_op M ⟧ a ≡ MulOpposite.op (MulOpposite.op a)
-    unfolding DFunLike.coe Equiv.trans op_op MulOpposite.op_equiv
-    op_op_apply a = refl
-
-pub mod AddMonoidHom where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
-      ⦃azN : AddZeroClass N⦄ where
-    -- An additive homomorphism `M →+ N` can equivalently be viewed as an additive homomorphism
-    -- `M ᵐᵒᵖ →+ N ᵐᵒᵖ`. This is the action of the (fully faithful) `ᵐᵒᵖ`-functor on morphisms.
-    unfoldable pub mul_op : (M →+ N) ≃ (M ᵐᵒᵖ →+ N ᵐᵒᵖ)
-    unfolding DFunLike.coe MulOpposite
-    mul_op =
-        Equiv.mk
-          (λ f. record {
-            to_zero_hom = record {
-              to_fun = MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop;
-              map_zero'' = in_eq (
-                  Injective.unfold MulOpposite.unop-Injective
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                     ((MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) 𝟘) 𝟘 (map-zero f));
-            };
-            map_add'' = λ x y. in_eq (
-                Injective.unfold MulOpposite.unop-Injective
+                    + (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) y)
+                    in_all λ x. in_eq (ap AddOpposite.op (apply_symm_apply f (AddOpposite.unop x)));
+                    in_all λ x. in_eq (ap AddOpposite.unop (apply_symm_apply f (AddOpposite.op x)));
+                    in_all λ x. in_eq (ap AddOpposite.unop (symm_apply_apply f (AddOpposite.op x))))
                   ((MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) (x + y))
                   ((MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) x
-                    + (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) y)
+                  (AddOpposite.op ∘ ⟦ symm f ⟧ ∘ AddOpposite.unop)
+                  (AddOpposite.unop ∘ ⟦ symm f ⟧ ∘ AddOpposite.op)
+                  (in_all λ x. in_eq (ap AddOpposite.op (symm_apply_apply f (AddOpposite.unop x))))
                   (map-add f (MulOpposite.unop x) (MulOpposite.unop y)));
-          })
-          (λ f. record {
-            to_zero_hom = record {
-              to_fun = MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op;
-              map_zero'' = in_eq (ap MulOpposite.unop (map-zero f));
-            };
-            map_add'' = λ x y.
-                in_eq (ap MulOpposite.unop (map-add f (MulOpposite.op x) (MulOpposite.op y)));
-          })
-          (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-    pub mul_op_symm_apply_apply : (f : M ᵐᵒᵖ →+ N ᵐᵒᵖ) (a : M)
-        → ⟦ ⟦ Equiv.symm mul_op ⟧ f ⟧ a ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
-    unfolding mul_op DFunLike.coe
-    mul_op_symm_apply_apply f a = refl
-
-    pub mul_op_apply_apply : (f : M →+ N) (a : M ᵐᵒᵖ)
-        → ⟦ ⟦ mul_op ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
-    unfolding mul_op DFunLike.coe
-    mul_op_apply_apply f a = refl
-
-  -- The 'unopposite' of an additive monoid hom `α ᵐᵒᵖ →+ β ᵐᵒᵖ`. Inverse to
-  -- `mul_op`.
-  unfoldable pub mul_unop {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃azα : AddZeroClass α⦄
-      ⦃azβ : AddZeroClass β⦄
-      → (α ᵐᵒᵖ →+ β ᵐᵒᵖ) ≃ (α →+ β)
-  mul_unop = Equiv.symm mul_op
-
-pub mod MulEquiv where
-  -- An iso `α ≃* β` can equivalently be viewed as an iso `α ᵐᵒᵖ ≃* β ᵐᵒᵖ`.
-  unfoldable pub op {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
-      → (α ≃* β) ≃ (α ᵐᵒᵖ ≃* β ᵐᵒᵖ)
-  unfolding DFunLike.coe MulOpposite
-  op =
-      Equiv.mk
-        (λ f. record {
-          to_equiv =
-              Equiv.mk (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop)
-                (MulOpposite.op ∘ ⟦ symm f ⟧ ∘ MulOpposite.unop)
-                (unfold MulOpposite in
-                  in_all λ x. in_eq (ap MulOpposite.op (symm_apply_apply f (MulOpposite.unop x))))
-                unfold MulOpposite in
+                  (map-add f (MulOpposite.unop x) (MulOpposite.unop y)));
+                  (unfold AddOpposite.op AddOpposite.unop in
                   in_all λ x. in_eq (ap MulOpposite.op (apply_symm_apply f (MulOpposite.unop x)));
-          map_mul'' =
-              unfold MulOpposite in
-              λ x y.
-                in_eq (ap MulOpposite.op (map-mul f (MulOpposite.unop y) (MulOpposite.unop x)));
-        })
-        (λ f. record {
-          to_equiv =
-              Equiv.mk (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op)
+                  in_all λ x. in_eq (ap MulOpposite.op (symm_apply_apply f (MulOpposite.unop x))))
+                  in_all λ x. in_eq (ap MulOpposite.unop (apply_symm_apply f (MulOpposite.op x)));
+                  in_all λ x. in_eq (ap MulOpposite.unop (symm_apply_apply f (MulOpposite.op x))))
+                  in_eq (ap AddOpposite.op (map-add f (AddOpposite.unop y) (AddOpposite.unop x)));
+                  in_eq (ap AddOpposite.unop (map-add f (AddOpposite.op y) (AddOpposite.op x)));
+                  Injective.unfold MulOpposite.unop-Injective
+                  unfold AddOpposite.op AddOpposite.unop in
+                  unfold AddOpposite.op AddOpposite.unop in
+                (map-mul f (MulOpposite.unop y) (MulOpposite.unop x)));
+                (MulOpposite.op ∘ ⟦ symm f ⟧ ∘ MulOpposite.unop)
                 (MulOpposite.unop ∘ ⟦ symm f ⟧ ∘ MulOpposite.op)
                 (unfold MulOpposite in
-                  in_all λ x. in_eq (ap MulOpposite.unop (symm_apply_apply f (MulOpposite.op x))))
-                unfold MulOpposite in
-                  in_all λ x. in_eq (ap MulOpposite.unop (apply_symm_apply f (MulOpposite.op x)));
-          map_mul'' =
-              unfold MulOpposite in
-              λ x y. in_eq (ap MulOpposite.unop (map-mul f (MulOpposite.op y) (MulOpposite.op x)));
-        })
-        (in_all λ f. in_eq (ext λ x. refl))
-        (in_all λ f. in_eq (ext λ x. unfold DFunLike.coe MulOpposite in refl))
-
-pub mod AddEquiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄
-      ⦃addβ : Add β⦄ where
-    -- An iso `α ≃+ β` can equivalently be viewed as an iso `α ᵐᵒᵖ ≃+ β ᵐᵒᵖ`.
-    unfoldable pub mul_op : (α ≃+ β) ≃ (α ᵐᵒᵖ ≃+ β ᵐᵒᵖ)
-    unfolding symm trans DFunLike.coe Equiv.trans MulOpposite.op_add_equiv MulOpposite.op_equiv
-        MulOpposite.unwrap
-    mul_op =
-        Equiv.mk
-          (λ f. trans {N = α} (symm MulOpposite.op_add_equiv) (trans f MulOpposite.op_add_equiv))
-          (λ f.
-            trans ⦃cP = cβ⦄ (MulOpposite.op_add_equiv {α = α})
-              (trans f (symm MulOpposite.op_add_equiv)))
-          (in_all λ f. in_eq (ext λ x. refl)) (in_all λ f. in_eq (ext λ x. refl))
-
-    pub mul_op_apply : (f : α ≃+ β)
-        → ⟦ mul_op ⟧ f ≡ trans (symm MulOpposite.op_add_equiv) (trans f MulOpposite.op_add_equiv)
-    unfolding mul_op trans DFunLike.coe
-    mul_op_apply f = refl
-
-    pub mul_op_symm_apply : (f : α ᵐᵒᵖ ≃+ β ᵐᵒᵖ)
-        → ⟦ Equiv.symm mul_op ⟧ f
-          ≡ trans MulOpposite.op_add_equiv (trans f (symm MulOpposite.op_add_equiv))
-    unfolding mul_op trans DFunLike.coe
-    mul_op_symm_apply f = refl
-
-    -- The 'unopposite' of an iso `α ᵐᵒᵖ ≃+ β ᵐᵒᵖ`. Inverse to `mul_op`.
-    unfoldable pub mul_unop : (α ᵐᵒᵖ ≃+ β ᵐᵒᵖ) ≃ (α ≃+ β)
-    mul_unop = Equiv.symm mul_op
-
-    -- An iso `α ≃+ β` can equivalently be viewed as an iso `α ᵃᵒᵖ ≃+ β ᵃᵒᵖ`.
-    unfoldable pub op : (α ≃+ β) ≃ (α ᵃᵒᵖ ≃+ β ᵃᵒᵖ)
-    unfolding AddOpposite.op AddOpposite.unop DFunLike.coe
-    op =
-        Equiv.mk
-          (λ f. record {
-            to_equiv =
+                (unfold MulOpposite in
                 Equiv.mk (AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop)
-                  (AddOpposite.op ∘ ⟦ symm f ⟧ ∘ AddOpposite.unop)
-                  (in_all λ x. in_eq (ap AddOpposite.op (symm_apply_apply f (AddOpposite.unop x))))
-                  unfold AddOpposite.op AddOpposite.unop in
-                    in_all λ x. in_eq (ap AddOpposite.op (apply_symm_apply f (AddOpposite.unop x)));
-            map_add'' =
-                unfold AddOpposite.op AddOpposite.unop in
-                λ x y.
-                  in_eq (ap AddOpposite.op (map-add f (AddOpposite.unop y) (AddOpposite.unop x)));
-          })
-          (λ f. record {
-            to_equiv =
                 Equiv.mk (AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op)
-                  (AddOpposite.unop ∘ ⟦ symm f ⟧ ∘ AddOpposite.op)
-                  (unfold AddOpposite.op AddOpposite.unop in
-                    in_all λ x. in_eq (ap AddOpposite.unop (symm_apply_apply f (AddOpposite.op x))))
-                  unfold AddOpposite.op AddOpposite.unop in
-                    in_all λ x. in_eq (ap AddOpposite.unop (apply_symm_apply f (AddOpposite.op x)));
-            map_add'' =
+                Equiv.trans Involutive.to_perm in
+                in_eq (ap MulOpposite.op (map-mul f (MulOpposite.unop y) (MulOpposite.unop x)));
+                in_eq (ap MulOpposite.unop (map-add f (MulOpposite.op x) (MulOpposite.op y)));
+                in_eq (ap MulOpposite.unop (map-add f (MulOpposite.op x) (MulOpposite.op y)));
+                Injective.unfold MulOpposite.unop-Injective
+                Injective.unfold MulOpposite.unop-Injective _ _
                 unfold AddOpposite.op AddOpposite.unop in
+                unfold AddOpposite.op AddOpposite.unop in
+                unfold MulOpposite in
+                unfold MulOpposite in
                 λ x y.
-                  in_eq (ap AddOpposite.unop (map-add f (AddOpposite.op y) (AddOpposite.op x)));
-          })
+                λ x y.
+              (trans f (symm MulOpposite.op_add_equiv)))
+              Equiv.mk (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop)
+              Equiv.mk (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op)
+              in_eq (ap AddOpposite.op (map-add f (AddOpposite.unop y) (AddOpposite.unop x)));
+              in_eq (ap AddOpposite.op (map-add f (AddOpposite.unop y) (AddOpposite.unop x)));
+              in_eq (ap MulOpposite.op (map-mul f (MulOpposite.unop y) (MulOpposite.unop x)));
+              Injective.unfold MulOpposite.unop-Injective _ _
+              map_zero'' = in_eq (
+              map_zero'' = in_eq (ap MulOpposite.unop (map-zero f));
+              MulOpposite.op_equiv in
+              to_fun = MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop;
+              to_fun = MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op;
+              unfold AddOpposite.op AddOpposite.op_equiv AddOpposite.unop DFunLike.coe Equiv.neg
+              unfold MulOpposite in
+              unfold MulOpposite in
+              λ x y.
+              λ x y. in_eq (ap AddOpposite.unop (map-add f (AddOpposite.op y) (AddOpposite.op x)));
+              λ x y. in_eq (ap AddOpposite.unop (map-add f (AddOpposite.op y) (AddOpposite.op x)));
+              λ x y. in_eq (ap MulOpposite.unop (map-mul f (MulOpposite.op y) (MulOpposite.op x)));
+              λ x y. in_eq (ap MulOpposite.unop (map-mul f (MulOpposite.op y) (MulOpposite.op x)));
+              λ x y. in_eq (ap MulOpposite.unop (map-mul f (MulOpposite.op y) (MulOpposite.op x)));
+              λ x y. in_eq (Injective.unfold AddOpposite.unop-Injective _ _ (neg-add_rev x y));
+            map-add f (AddOpposite.unop x') (AddOpposite.unop x)
+            map-add f (AddOpposite.unop x') (AddOpposite.unop x)
+            map-mul f (MulOpposite.unop x') (MulOpposite.unop x)
+            map-mul f (MulOpposite.unop x') (MulOpposite.unop x)
+            map_add'' =
+            map_add'' =
+            map_add'' = λ x y.
+            map_add'' = λ x y.
+            map_add'' = λ x y. in_eq (
+            map_add'' = λ x y. in_eq (
+            map_one'' = in_eq (ap MulOpposite.op (map-one f));
+            map_one'' = in_eq (ap MulOpposite.unop (map-one f));
+            map_zero'' = in_eq (ap AddOpposite.op (map-zero f));
+            map_zero'' = in_eq (ap AddOpposite.unop (map-zero f));
+            to_equiv =
+            to_equiv =
+            to_fun = AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop;
+            to_fun = AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op;
+            to_fun = MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop;
+            to_fun = MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop;
+            to_fun = MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op;
+            to_fun = MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op;
+            to_zero_hom = record {
+            to_zero_hom = record {
+            trans ⦃cP = cβ⦄ (MulOpposite.op_add_equiv {α = α})
+            unfold DFunLike.coe Equiv.inv Equiv.trans Involutive.to_perm MulOpposite
+            };
+            };
+            λ x y. in_eq (Injective.unfold MulOpposite.unop-Injective _ _ (mul-inv_rev x y));
+            ∙ AddCommute.eq (hf (AddOpposite.unop x') (AddOpposite.unop x)));
+            ∙ AddCommute.eq (hf (AddOpposite.unop x') (AddOpposite.unop x)));
+            ∙ Commute.eq (hf (MulOpposite.unop x') (MulOpposite.unop x)));
+            ∙ Commute.eq (hf (MulOpposite.unop x') (MulOpposite.unop x)));
+            ≡ comp g (AddEquiv.to_add_monoid_hom MulOpposite.op_add_equiv)
+          (in_all λ _. in_refl) (in_all λ _. in_refl)
+          (in_all λ _. in_refl) (in_all λ _. in_refl)
           (in_all λ f. in_eq (ext λ x. refl))
+          (in_all λ f. in_eq (ext λ x. refl)) (in_all λ f. in_eq (ext λ x. refl))
           (in_all λ f. in_eq (ext λ x. unfold AddOpposite.op AddOpposite.unop DFunLike.coe in refl))
-
-    pub op_symm_apply_apply : (f : α ᵃᵒᵖ ≃+ β ᵃᵒᵖ) (a : α)
-        → ⟦ ⟦ Equiv.symm op ⟧ f ⟧ a ≡ (AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op) a
-    unfolding op AddOpposite.unop DFunLike.coe
-    op_symm_apply_apply f a = refl
-
-pub mod MulEquiv where
-  pub op_apply_symm_apply {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
-      (f : α ≃* β) (a : β ᵐᵒᵖ)
-      → ⟦ symm (⟦ op {α = α} {β = β} ⟧ f) ⟧ a ≡ (MulOpposite.op ∘ ⟦ symm f ⟧ ∘ MulOpposite.unop) a
-  unfolding DFunLike.coe op symm
-  op_apply_symm_apply f a = refl
-
-pub mod AddEquiv where
-  pub op_apply_apply {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
-      (f : α ≃+ β) (a : α ᵃᵒᵖ)
-      → ⟦ ⟦ op {α = α} {β = β} ⟧ f ⟧ a ≡ (AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop) a
-  unfolding op AddOpposite.op DFunLike.coe
-  op_apply_apply f a = refl
-
-pub mod MulEquiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄
-      ⦃mulβ : Mul β⦄ where
-    pub op_symm_apply_apply : (f : α ᵐᵒᵖ ≃* β ᵐᵒᵖ) (a : α)
-        → ⟦ ⟦ Equiv.symm (op {α = α} {β = β}) ⟧ f ⟧ a
-          ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
-    unfolding DFunLike.coe op
-    op_symm_apply_apply f a = refl
-
-    pub op_symm_apply_symm_apply : (f : α ᵐᵒᵖ ≃* β ᵐᵒᵖ) (a : β)
-        → ⟦ symm (⟦ Equiv.symm (op {α = α} {β = β}) ⟧ f) ⟧ a
-          ≡ (MulOpposite.unop ∘ ⟦ symm f ⟧ ∘ MulOpposite.op) a
-    unfolding DFunLike.coe op symm
-    op_symm_apply_symm_apply f a = refl
-
-    pub op_apply_apply : (f : α ≃* β) (a : α ᵐᵒᵖ)
-        → ⟦ ⟦ op {α = α} {β = β} ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
-    unfolding DFunLike.coe op
-    op_apply_apply f a = refl
-
-pub mod AddEquiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄
-      ⦃addβ : Add β⦄ where
-    pub op_apply_symm_apply : (f : α ≃+ β) (a : β ᵃᵒᵖ)
-        → ⟦ symm (⟦ op {α = α} {β = β} ⟧ f) ⟧ a ≡ (AddOpposite.op ∘ ⟦ symm f ⟧ ∘ AddOpposite.unop) a
-    unfolding op symm AddOpposite.op DFunLike.coe
-    op_apply_symm_apply f a = refl
-
-    pub op_symm_apply_symm_apply : (f : α ᵃᵒᵖ ≃+ β ᵃᵒᵖ) (a : β)
-        → ⟦ symm (⟦ Equiv.symm (op {α = α} {β = β}) ⟧ f) ⟧ a
+          (λ f.
+          (λ f. record {
+          (λ f. record {
+          (λ f. record {
+          (λ f. record {
+          (λ f. record {
+          (λ f. record {
+          (λ f. trans {N = α} (symm MulOpposite.op_add_equiv) (trans f MulOpposite.op_add_equiv))
+          map_add'' =
+          map_add'' =
+          map_add'' =
+          map_add'' = λ x y.
+          map_add'' = λ x y.
+          map_mul'' =
+          map_mul'' =
+          map_mul'' =
+          map_mul'' =
+          map_mul'' = λ x y.
+          map_mul'' = λ x y. in_eq (
+          to_equiv =
+          to_equiv =
+          to_equiv = x;
+          to_fun = AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop;
+          to_fun = AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op;
+          to_fun = MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop;
+          to_fun = MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op;
+          to_one_hom = record {
+          to_one_hom = record {
+          to_zero_hom = record {
+          to_zero_hom = record {
+          unfold AddOpposite.op AddOpposite.op_equiv AddOpposite.unop DFunLike.coe Equiv.trans in
+          unfold AddOpposite.op AddOpposite.unop in
+          unfold AddOpposite.op AddOpposite.unop in
+          unfold AddOpposite.op AddOpposite.unop in
+          unfold AddOpposite.op AddOpposite.unop in
+          unfold MulOpposite in
+          unfold MulOpposite in
+          unfold MulOpposite op_equiv in
+          unfold op op_equiv unop in
+          })
+          })
+          })
+          })
+          })
+          })
+          };
+          };
+          };
+          };
+          λ _ _. in_refl;
+          λ x x'. in_eq (
+          λ x x'. in_eq (
+          λ x x'. in_eq (
+          λ x x'. in_eq (
+          λ x x'. in_eq (add_comm (PreOpposite.op' x') (PreOpposite.op' x));
+          λ x x'. in_eq (mul_comm (PreOpposite.op' x') (PreOpposite.op' x));
+          λ x y. in_eq (ap AddOpposite.op (map-add f x y ∙ AddCommute.eq (hf x y)));
+          λ x y. in_eq (ap AddOpposite.op (map-add f x y ∙ AddCommute.eq (hf x y)));
+          ↔ comp f (AddEquiv.to_add_monoid_hom MulOpposite.op_add_equiv)
+          ≡ (AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op) a
           ≡ (AddOpposite.unop ∘ ⟦ symm f ⟧ ∘ AddOpposite.op) a
-    unfolding op symm AddOpposite.unop DFunLike.coe
-    op_symm_apply_symm_apply f a = refl
-
-pub mod MulEquiv where
-  -- The 'unopposite' of an iso `α ᵐᵒᵖ ≃* β ᵐᵒᵖ`. Inverse to `op`.
-  unfoldable pub unop {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
-      → (α ᵐᵒᵖ ≃* β ᵐᵒᵖ) ≃ (α ≃* β)
-  unop = Equiv.symm op
-
-pub mod AddEquiv where
-  -- The 'unopposite' of an iso `α ᵃᵒᵖ ≃+ β ᵃᵒᵖ`. Inverse to `op`.
-  unfoldable pub unop {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
-      → (α ᵃᵒᵖ ≃+ β ᵃᵒᵖ) ≃ (α ≃+ β)
-  unop = Equiv.symm op
-
-pub mod AddMonoidHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃azα : AddZeroClass α⦄
-      ⦃azβ : AddZeroClass β⦄ where
-    -- This extensionality lemma changes equalities on `α ᵐᵒᵖ →+ β` to equalities on `α →+ β`.
-    -- This is useful because there are often extensionality lemmas for specific `α`s that will
-    -- apply to an equality of `α →+ β` such as `Finsupp.add_hom_ext'`.
-    pub mul-op_ext :
+          ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
+          ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
+          ≡ (MulOpposite.unop ∘ ⟦ symm f ⟧ ∘ MulOpposite.op) a
+          ≡ comp g (AddEquiv.to_add_monoid_hom MulOpposite.op_add_equiv))
+          ≡ trans MulOpposite.op_add_equiv (trans f (symm MulOpposite.op_add_equiv))
+        (a : M ᵃᵒᵖ ᵃᵒᵖ) → ⟦ symm op_op ⟧ a ≡ AddOpposite.unop (AddOpposite.unop a)
+        (a : M ᵐᵒᵖ ᵐᵒᵖ) → ⟦ symm (op_op M) ⟧ a ≡ MulOpposite.unop (MulOpposite.unop a)
         (f g : α ᵐᵒᵖ →+ β)
         (h : comp f (AddEquiv.to_add_monoid_hom MulOpposite.op_add_equiv)
-          ≡ comp g (AddEquiv.to_add_monoid_hom MulOpposite.op_add_equiv))
+        (in_all λ _. in_refl) (in_all λ _. in_refl)
+        (in_all λ _. in_refl) (in_all λ _. in_refl)
+        (in_all λ f. in_eq (ext λ x. refl))
+        (in_all λ f. in_eq (ext λ x. unfold DFunLike.coe MulOpposite in refl))
+        (in_all λ f. in_refl) (in_all λ f. in_refl)
+        (in_all λ f. in_refl) (in_all λ f. in_refl)
+        (λ f. record {
+        (λ f. record {
+        (λ f. record {
+        (λ f. record {
+        (λ f. record {
+        (λ f. record {
+        (λ f. record {
+        (λ f. record {
+        (λ f. record {
+        (λ f. record {
+        Equiv.mk
+        Equiv.mk
+        Equiv.mk
+        Equiv.mk
+        Involutive.to_perm
+        let x : G ≃ G ᵃᵒᵖ = Equiv.trans (Equiv.neg G) AddOpposite.op_equiv in
+        map_mul'' =
+        map_one'' = in_eq (ap MulOpposite.op (map-one f));
+        map_zero'' = in_eq (ap AddOpposite.op (map-zero f));
+        map_zero'' = unfold AddOpposite.op AddOpposite.unop in in_eq (map-zero f);
+        MulOpposite.unwrap
+        record {
+        to_equiv = x;
+        to_fun = AddOpposite.op ∘ ⟦ f ⟧;
+        to_fun = MulOpposite.op ∘ ⟦ f ⟧;
+        to_fun = ⟦ f ⟧ ∘ AddOpposite.unop;
+        }
+        })
+        })
+        })
+        })
+        })
+        })
+        })
+        })
+        })
+        })
         → f ≡ g
-    unfolding AddEquiv.to_add_monoid_hom DFunLike.coe MulOpposite.op_add_equiv
-    mul-op_ext f g h = ext (MulOpposite.rec' (DFunLike.congr_fun h))
-
-    pub mul-op_ext_iff : {f g : α ᵐᵒᵖ →+ β}
         → f ≡ g
-          ↔ comp f (AddEquiv.to_add_monoid_hom MulOpposite.op_add_equiv)
-            ≡ comp g (AddEquiv.to_add_monoid_hom MulOpposite.op_add_equiv)
-    mul-op_ext_iff = grind mul-op_ext
-
--- ── rulesets
-pub ruleset simps = (AddEquiv.neg'_apply, AddMonoidHom.mul_op_symm_apply_apply,
-    MulOpposite.coe-op_mul_equiv, AddOpposite.op_mul_equiv_symm_apply,
-    MulOpposite.op_mul_equiv_symm_apply, AddEquiv.op_symm_apply_apply, MulEquiv.inv'_symm_apply,
-    MulEquiv.op_apply_symm_apply, AddMonoidHom.to_opposite_apply, MulEquiv.inv'_apply,
-    AddMonoidHom.from_opposite_apply, AddEquiv.op_apply_apply, AddHom.to_opposite_apply,
-    AddOpposite.op_mul_equiv_apply, MonoidHom.to_opposite_apply,
-    AddOpposite.op_add_equiv_symm_apply, AddEquiv.op_op_symm_apply, MonoidHom.from_opposite_apply,
-    AddEquiv.op_op_apply, MulHom.op_symm_apply_apply, AddHom.mul_op_apply_apply,
-    AddHom.mul_op_symm_apply_apply, MulEquiv.op_symm_apply_apply, MonoidHom.op_symm_apply_apply,
-    MulOpposite.op_add_equiv_apply, MulEquiv.op_symm_apply_symm_apply,
-    AddMonoidHom.mul_op_apply_apply, MulOpposite.op_add_equiv-to_equiv,
-    AddOpposite.coe-op_add_equiv, MulHom.op_apply_apply, AddEquiv.mul_op_apply,
-    AddMonoidHom.op_symm_apply_apply, AddOpposite.coe_symm_op_add_equiv, MulEquiv.op_apply_apply,
+        → ⟦ Equiv.symm mul_op ⟧ f
+        → ⟦ mul_op ⟧ f ≡ trans (symm MulOpposite.op_add_equiv) (trans f MulOpposite.op_add_equiv)
+        → ⟦ symm (⟦ Equiv.symm (op {α = α} {β = β}) ⟧ f) ⟧ a
+        → ⟦ symm (⟦ Equiv.symm (op {α = α} {β = β}) ⟧ f) ⟧ a
+        → ⟦ symm (⟦ op {α = α} {β = β} ⟧ f) ⟧ a ≡ (AddOpposite.op ∘ ⟦ symm f ⟧ ∘ AddOpposite.unop) a
+        → ⟦ ⟦ Equiv.symm (op {M = M} {N = N}) ⟧ f ⟧ a
+        → ⟦ ⟦ Equiv.symm (op {M = M} {N = N}) ⟧ f ⟧ a
+        → ⟦ ⟦ Equiv.symm (op {α = α} {β = β}) ⟧ f ⟧ a
+        → ⟦ ⟦ Equiv.symm mul_op ⟧ f ⟧ a ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
+        → ⟦ ⟦ Equiv.symm mul_op ⟧ f ⟧ a ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
+        → ⟦ ⟦ Equiv.symm op ⟧ f ⟧ a ≡ (AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op) a
+        → ⟦ ⟦ mul_op ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
+        → ⟦ ⟦ mul_op ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
+        → ⟦ ⟦ op {M = M} {N = N} ⟧ f ⟧ a ≡ (AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop) a
+        → ⟦ ⟦ op {M = M} {N = N} ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
+        → ⟦ ⟦ op {α = α} {β = β} ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
+      (f : M →ₙ* N) (hf : (x y : M) → Commute (⟦ f ⟧ x) (⟦ f ⟧ y))
+      (f : M →ₙ* N) (hf : (x y : M) → Commute (⟦ f ⟧ x) (⟦ f ⟧ y)) where
+      (f : M →ₙ+ N) (hf : (x y : M) → AddCommute (⟦ f ⟧ x) (⟦ f ⟧ y)) where
+      (f : α ≃* β) (a : β ᵐᵒᵖ)
+      (f : α ≃+ β) (a : α ᵃᵒᵖ)
+      Equiv.mk
+      Equiv.mk
+      Equiv.mk
+      Equiv.mk
+      Equiv.mk
+      Involutive.to_perm
+      let x : G ≃ G ᵐᵒᵖ = Equiv.trans (Equiv.inv G) MulOpposite.op_equiv in
+      map_add'' =
+      map_add'' =
+      map_add'' =
+      map_add'' =
+      map_add'' =
+      map_add'' =
+      map_mul'' =
+      map_mul'' =
+      map_mul'' =
+      map_mul'' = unfold MulOpposite in λ x y. in_eq (simp (Root.map-mul, Commute.eq (hf x y)));
+      map_mul'' = unfold MulOpposite in λ x y. in_eq (simp (Root.map-mul, Commute.eq (hf x y)));
+      map_mul'' = unfold op op_equiv unop in λ _ _. in_refl;
+      record {
+      to_equiv = Equiv.trans AddOpposite.op_equiv AddOpposite.op_equiv;
+      to_equiv = op_equiv;
+      to_equiv = op_equiv;
+      to_equiv = op_equiv;
+      to_fun = AddOpposite.op ∘ ⟦ f ⟧;
+      to_fun = MulOpposite.op ∘ ⟦ f ⟧;
+      to_fun = ⟦ f ⟧ ∘ AddOpposite.unop;
+      to_fun = ⟦ f ⟧ ∘ MulOpposite.unop;
+      to_one_hom = record {
+      to_one_hom = record { to_fun = ⟦ f ⟧ ∘ MulOpposite.unop; map_one'' = in_eq (map-one f) };
+      to_zero_hom = record {
+      to_zero_hom = record {
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃azα : AddZeroClass α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
+      }
+      };
+      };
+      };
+      → (M ᵃᵒᵖ →+ N ᵃᵒᵖ) ≃ (M →+ N)
+      → (M ᵐᵒᵖ →* N ᵐᵒᵖ) ≃ (M →* N)
+      → (M →* N) ≃ (M ᵐᵒᵖ →* N ᵐᵒᵖ)
+      → (M →+ N) ≃ (M ᵃᵒᵖ →+ N ᵃᵒᵖ)
+      → (M →ₙ* N) ≃ (M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ)
+      → (M →ₙ+ N) ≃ (M ᵃᵒᵖ →ₙ+ N ᵃᵒᵖ)
+      → (α ᵃᵒᵖ ≃+ β ᵃᵒᵖ) ≃ (α ≃+ β)
+      → (α ᵐᵒᵖ →+ β ᵐᵒᵖ) ≃ (α →+ β)
+      → (α ᵐᵒᵖ →ₙ+ β ᵐᵒᵖ) ≃ (α →ₙ+ β)
+      → (α ᵐᵒᵖ ≃* β ᵐᵒᵖ) ≃ (α ≃* β)
+      → (α ≃* β) ≃ (α ᵐᵒᵖ ≃* β ᵐᵒᵖ)
+      → ⟦ from_opposite f hf ⟧ ≡ ⟦ f ⟧ ∘ MulOpposite.unop
+      → ⟦ from_opposite f hf ⟧ ≡ ⟦ f ⟧ ∘ MulOpposite.unop
+      → ⟦ MulEquiv.symm (op_mul_equiv {M = M}) ⟧ ≡ unop
+      → ⟦ symm (neg' G) ⟧ ≡ -◌ ∘ AddOpposite.unop
+      → ⟦ symm (⟦ op {α = α} {β = β} ⟧ f) ⟧ a ≡ (MulOpposite.op ∘ ⟦ symm f ⟧ ∘ MulOpposite.unop) a
+      → ⟦ ⟦ Equiv.symm (op {M = M} {N = N}) ⟧ f ⟧ a ≡ (AddOpposite.unop ∘ ⟦ f ⟧ ∘ AddOpposite.op) a
+      → ⟦ ⟦ Equiv.symm (op {M = M} {N = N}) ⟧ f ⟧ a ≡ (MulOpposite.unop ∘ ⟦ f ⟧ ∘ MulOpposite.op) a
+      → ⟦ ⟦ op {M = M} {N = N} ⟧ f ⟧ a ≡ (AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop) a
+      → ⟦ ⟦ op {M = M} {N = N} ⟧ f ⟧ a ≡ (MulOpposite.op ∘ ⟦ f ⟧ ∘ MulOpposite.unop) a
+      → ⟦ ⟦ op {α = α} {β = β} ⟧ f ⟧ a ≡ (AddOpposite.op ∘ ⟦ f ⟧ ∘ AddOpposite.unop) a
+      ⦃addN : Add N⦄ where
+      ⦃addβ : Add β⦄ where
+      ⦃addβ : Add β⦄ where
+      ⦃azN : AddZeroClass N⦄
+      ⦃azN : AddZeroClass N⦄
+      ⦃azN : AddZeroClass N⦄ (f : M ᵃᵒᵖ →+ N ᵃᵒᵖ) (a : M)
+      ⦃azN : AddZeroClass N⦄ (f : M →+ N) (a : M ᵃᵒᵖ)
+      ⦃azN : AddZeroClass N⦄ (f : M →+ N) (hf : (x y : M) → AddCommute (⟦ f ⟧ x) (⟦ f ⟧ y)) where
+      ⦃azN : AddZeroClass N⦄ where
+      ⦃azβ : AddZeroClass β⦄
+      ⦃azβ : AddZeroClass β⦄ where
+      ⦃moN : MulOneClass N⦄
+      ⦃moN : MulOneClass N⦄
+      ⦃moN : MulOneClass N⦄ (f : M ᵐᵒᵖ →* N ᵐᵒᵖ) (a : M)
+      ⦃moN : MulOneClass N⦄ (f : M →* N) (a : M ᵐᵒᵖ)
+      ⦃moN : MulOneClass N⦄ (f : M →* N) (hf : (x y : M) → Commute (⟦ f ⟧ x) (⟦ f ⟧ y))
+      ⦃moN : MulOneClass N⦄ (f : M →* N) (hf : (x y : M) → Commute (⟦ f ⟧ x) (⟦ f ⟧ y)) where
+      ⦃mulN : Mul N⦄ where
+      ⦃mulβ : Mul β⦄ where
+    -- `AddOpposite.op` on a commutative additive monoid is an isomorphism.
+    -- `f y` for all `x, y` defines an additive semigroup homomorphism to `N ᵃᵒᵖ`.
+    -- `M ᵃᵒᵖ →ₙ+ N ᵃᵒᵖ`. Inverse to `op`.
+    -- `M ᵐᵒᵖ →+ N ᵐᵒᵖ`. This is the action of the (fully faithful) `ᵐᵒᵖ`-functor on morphisms.
+    -- `MulOpposite.op` on a commutative monoid is an isomorphism.
+    -- `ᵐᵒᵖ`-functor on morphisms.
+    -- A monoid homomorphism `f : M →* N` such that `f x` commutes with `f y` for all `x, y` defines
+    -- A monoid homomorphism `f : M →* N` such that `f x` commutes with `f y` for all `x, y` defines
+    -- a monoid homomorphism from `M ᵐᵒᵖ`.
+    -- a monoid homomorphism to `N ᵐᵒᵖ`.
+    -- A semigroup homomorphism `f : M →ₙ* N` such that `f x` commutes with `f y` for all `x, y`
+    -- A semigroup homomorphism `f : M →ₙ* N` such that `f x` commutes with `f y` for all `x, y`
+    -- An additive homomorphism `M →+ N` can equivalently be viewed as an additive homomorphism
+    -- An additive monoid homomorphism `f : M →+ N` such that `f x` additively commutes
+    -- An additive monoid homomorphism `f : M →+ N` such that `f x` additively commutes with `f y`
+    -- An additive monoid is isomorphic to the opposite of its opposite.
+    -- An additive semigroup homomorphism `AddHom M N` can equivalently be viewed as an additive
+    -- An additive semigroup homomorphism `f : AddHom M N` such that `f x` additively
+    -- An additive semigroup homomorphism `f : AddHom M N` such that `f x` additively commutes with
+    -- An iso `α ≃+ β` can equivalently be viewed as an iso `α ᵃᵒᵖ ≃+ β ᵃᵒᵖ`.
+    -- An iso `α ≃+ β` can equivalently be viewed as an iso `α ᵐᵒᵖ ≃+ β ᵐᵒᵖ`.
+    -- apply to an equality of `α →+ β` such as `Finsupp.add_hom_ext'`.
+    -- commutes with `f y` for all `x`, `y` defines an additive semigroup homomorphism from `M ᵃᵒᵖ`.
+    -- defines a semigroup homomorphism from `M ᵐᵒᵖ`.
+    -- defines a semigroup homomorphism to `N ᵐᵒᵖ`.
+    -- for all `x, y` defines an additive monoid homomorphism to `N ᵃᵒᵖ`.
+    -- homomorphism `AddHom (M ᵐᵒᵖ) (N ᵐᵒᵖ)`. This is the action of the (fully faithful)
+    -- is commutative, there is `AddEquiv.neg`.
+    -- Negation on an additive group is an `AddEquiv` to the opposite group. When `G`
+    -- The 'unopposite' of a semigroup homomorphism `M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ`. Inverse to `op`.
+    -- The 'unopposite' of an additive semigroup homomorphism
+    -- The 'unopposite' of an iso `α ᵐᵒᵖ ≃+ β ᵐᵒᵖ`. Inverse to `mul_op`.
+    -- The function `AddOpposite.op` is a multiplicative equivalence.
+    -- The function `MulOpposite.op` is an additive equivalence.
+    -- This extensionality lemma changes equalities on `α ᵐᵒᵖ →+ β` to equalities on `α →+ β`.
+    -- This is useful because there are often extensionality lemmas for specific `α`s that will
+    -- with `f y` for all `x`, `y` defines an additive monoid homomorphism from `M ᵃᵒᵖ`.
+    Add, Coded, Mul, ap, in_all, in_eq, in_refl, refl, 𝟘, -◌, ◌+◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddCommute, CommMagma-to_mul,
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like, AddEquiv-equiv_like-coe,
     AddEquiv.neg'_symm_apply, MonoidHom.op_apply_apply, AddOpposite.op_add_equiv_apply,
-    AddHom.op_apply_apply, AddHom.from_opposite_apply, MulEquiv.op_op_symm_apply,
-    MulEquiv.op_op_apply, MulOpposite.coe_symm_op_mul_equiv, AddEquiv.mul_op_symm_apply,
-    AddMonoidHom.op_apply_apply, AddEquiv.op_apply_symm_apply, AddOpposite.op_mul_equiv-to_equiv,
-    MulHom.from_opposite_apply, AddHom.op_symm_apply_apply, MulHom.to_opposite_apply,
-    MulOpposite.op_add_equiv_symm_apply, MulOpposite.op_mul_equiv_apply,
+    AddEquiv.op_op_apply, MulHom.op_symm_apply_apply, AddHom.mul_op_apply_apply,
     AddEquiv.op_symm_apply_symm_apply)
+    AddEquivClass-to_add_hom_class, MulEquiv-coded, MulEquiv-equiv_like, MulEquiv-equiv_like-coe,
+    AddHom-coded, AddHom-fun_like-coe, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddHom.mul_op_symm_apply_apply, MulEquiv.op_symm_apply_apply, MonoidHom.op_symm_apply_apply,
+    AddHom.op_apply_apply, AddHom.from_opposite_apply, MulEquiv.op_op_symm_apply,
+    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass,
+    AddMonoidHom-fun_like-coe, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
+    AddMonoidHom.from_opposite_apply, AddEquiv.op_apply_apply, AddHom.to_opposite_apply,
+    AddMonoidHom.mul_op_apply_apply, MulOpposite.op_add_equiv-to_equiv,
+    AddMonoidHom.op_apply_apply, AddEquiv.op_apply_symm_apply, AddOpposite.op_mul_equiv-to_equiv,
+    AddMonoidHom.op_symm_apply_apply, AddOpposite.coe_symm_op_add_equiv, MulEquiv.op_apply_apply,
+    AddOpposite, AddOpposite-coded, AddOpposite-has_add, AddOpposite-has_mul, MulOpposite,
+    AddOpposite-add_comm_semigroup, AddOpposite-add_zero, MulOpposite-add_zero_class,
+    AddOpposite.coe-op_add_equiv, MulHom.op_apply_apply, AddEquiv.mul_op_apply,
+    AddOpposite.op_add_equiv_symm_apply, AddEquiv.op_op_symm_apply, MonoidHom.from_opposite_apply,
+    AddOpposite.op_mul_equiv_apply, MonoidHom.to_opposite_apply,
+    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
+    coe-op_add_equiv = refl
+    coe-op_mul_equiv = refl
+    coe_symm_op_add_equiv = refl
+    CommSemigroup-to_comm_magma, Commute, add_comm, mul_comm
+    DivInvMonoid-to_monoid, DivisionMonoid, DivisionMonoid-to_div_inv_monoid,
+    DivisionMonoid-to_involutive_inv, InvolutiveInv-to_inv, InvolutiveNeg-to_neg,
+    from_opposite = record {
+    from_opposite = record {
+    from_opposite = record {
+    from_opposite = record {
+    from_opposite_apply = refl
+    from_opposite_apply = refl
+    inv'_apply = refl
+    inv'_symm_apply = refl
+    map_mul'' = unfold DFunLike.coe Equiv.trans MulOpposite MulOpposite.op_equiv in λ _ _. in_refl;
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, MulOneClass, MulOneClass-to_mul_one
+    MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class, MulHom-coded, MulHom-fun_like,
+    mul-op_ext f g h = ext (MulOpposite.rec' (DFunLike.congr_fun h))
+    mul-op_ext_iff = grind mul-op_ext
+    mul_op =
+    mul_op =
+    mul_op =
+    mul_op_apply f = refl
+    mul_op_apply_apply f a = refl
+    mul_op_apply_apply f a = refl
+    mul_op_symm_apply f = refl
+    mul_op_symm_apply_apply f a = refl
+    mul_op_symm_apply_apply f a = refl
+    mul_unop = Equiv.symm mul_op
+    MulEquiv-mul_equiv_class, MulEquivClass-to_mul_hom_class, ◌≃*◌, ◌≃+◌
+    MulEquiv.op_apply_symm_apply, AddMonoidHom.to_opposite_apply, MulEquiv.inv'_apply,
+    MulEquiv.op_op_apply, MulOpposite.coe_symm_op_mul_equiv, AddEquiv.mul_op_symm_apply,
+    MulHom-fun_like-coe, MulHom-mul_hom_class, map-add, map-mul, ◌→*◌, ◌→+◌, ◌→ₙ*◌, ◌→ₙ+◌
+    MulHom.from_opposite_apply, AddHom.op_symm_apply_apply, MulHom.to_opposite_apply,
+    MulOpposite-coded, MulOpposite-has_add, MulOpposite-has_mul, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
+    MulOpposite-comm_semigroup, MulOpposite-mul_one
+    MulOpposite.coe-op_mul_equiv, AddOpposite.op_mul_equiv_symm_apply,
+    MulOpposite.op_add_equiv_apply, MulEquiv.op_symm_apply_symm_apply,
+    MulOpposite.op_add_equiv_symm_apply, MulOpposite.op_mul_equiv_apply,
+    MulOpposite.op_mul_equiv_symm_apply, AddEquiv.op_symm_apply_apply, MulEquiv.inv'_symm_apply,
+    neg' =
+    neg'_apply = refl
+    op =
+    op_add_equiv = record {
+    op_add_equiv = record { to_equiv = op_equiv; map_add'' = λ _ _. in_refl }
+    op_add_equiv-to_equiv = refl
+    op_add_equiv_apply = refl
+    op_add_equiv_apply a = refl
+    op_add_equiv_symm_apply = refl
+    op_add_equiv_symm_apply a = refl
+    op_apply_apply f a = refl
+    op_apply_apply f a = refl
+    op_apply_apply f a = refl
+    op_apply_symm_apply f a = refl
+    op_mul_equiv = record {
+    op_mul_equiv = record {
+    op_mul_equiv-to_equiv = refl
+    op_mul_equiv_apply = refl
+    op_mul_equiv_apply a = refl
+    op_mul_equiv_symm_apply = refl
+    op_mul_equiv_symm_apply a = refl
+    op_op = record {
+    op_op_apply a = refl
+    op_op_apply a = refl
+    op_op_symm_apply a = refl
+    op_op_symm_apply a = refl
+    op_symm_apply_apply f a = refl
+    op_symm_apply_apply f a = refl
+    op_symm_apply_apply f a = refl
+    op_symm_apply_apply f a = refl
+    op_symm_apply_symm_apply f a = refl
+    op_symm_apply_symm_apply f a = refl
+    pub coe-op_add_equiv : ⟦ op_add_equiv ⟧ ≡ op
+    pub coe-op_mul_equiv : ⟦ op_mul_equiv ⟧ ≡ op
+    pub coe_symm_op_add_equiv : ⟦ AddEquiv.symm op_add_equiv ⟧ ≡ unop
+    pub from_opposite_apply : ⟦ from_opposite ⟧ ≡ ⟦ f ⟧ ∘ AddOpposite.unop
+    pub from_opposite_apply : ⟦ from_opposite ⟧ ≡ ⟦ f ⟧ ∘ AddOpposite.unop
+    pub inv'_apply : ⟦ inv' G ⟧ ≡ MulOpposite.op ∘ ◌⁻¹
+    pub inv'_symm_apply : ⟦ symm (inv' G) ⟧ ≡ ◌⁻¹ ∘ MulOpposite.unop
+    pub mul-op_ext :
+    pub mul-op_ext_iff : {f g : α ᵐᵒᵖ →+ β}
+    pub mul_op_apply : (f : α ≃+ β)
+    pub mul_op_apply_apply : (f : M →+ N) (a : M ᵐᵒᵖ)
+    pub mul_op_apply_apply : (f : M →ₙ+ N) (a : M ᵐᵒᵖ)
+    pub mul_op_symm_apply : (f : α ᵐᵒᵖ ≃+ β ᵐᵒᵖ)
+    pub mul_op_symm_apply_apply : (f : M ᵐᵒᵖ →+ N ᵐᵒᵖ) (a : M)
+    pub mul_op_symm_apply_apply : (f : M ᵐᵒᵖ →ₙ+ N ᵐᵒᵖ) (a : M)
+    pub neg'_apply : ⟦ neg' ⟧ ≡ AddOpposite.op ∘ -◌
+    pub op_add_equiv-to_equiv : EquivLike.to_equiv {β = α ᵐᵒᵖ} op_add_equiv ≡ op_equiv
+    pub op_add_equiv_apply : (a : M) → ⟦ op_add_equiv ⟧ a ≡ op a
+    pub op_add_equiv_apply : ⟦ op_add_equiv ⟧ ≡ op
+    pub op_add_equiv_symm_apply : (a : M ᵃᵒᵖ) → ⟦ AddEquiv.symm op_add_equiv ⟧ a ≡ unop a
+    pub op_add_equiv_symm_apply : ⟦ AddEquiv.symm op_add_equiv ⟧ ≡ unop
+    pub op_apply_apply : (f : M →ₙ* N) (a : M ᵐᵒᵖ)
+    pub op_apply_apply : (f : M →ₙ+ N) (a : M ᵃᵒᵖ)
+    pub op_apply_apply : (f : α ≃* β) (a : α ᵐᵒᵖ)
+    pub op_apply_symm_apply : (f : α ≃+ β) (a : β ᵃᵒᵖ)
+    pub op_mul_equiv-to_equiv : EquivLike.to_equiv {β = α ᵃᵒᵖ} op_mul_equiv ≡ op_equiv
+    pub op_mul_equiv_apply : (a : M) → ⟦ op_mul_equiv ⟧ a ≡ op a
+    pub op_mul_equiv_apply : ⟦ op_mul_equiv ⟧ ≡ op
+    pub op_mul_equiv_symm_apply : (a : M ᵐᵒᵖ) → ⟦ MulEquiv.symm op_mul_equiv ⟧ a ≡ unop a
+    pub op_mul_equiv_symm_apply : ⟦ MulEquiv.symm op_mul_equiv ⟧ ≡ unop
+    pub op_op_apply : (a : M) → ⟦ op_op M ⟧ a ≡ MulOpposite.op (MulOpposite.op a)
+    pub op_op_apply : (a : M) → ⟦ op_op ⟧ a ≡ AddOpposite.op (AddOpposite.op a)
+    pub op_op_symm_apply :
+    pub op_op_symm_apply :
+    pub op_symm_apply_apply : (f : M ᵃᵒᵖ →ₙ+ N ᵃᵒᵖ) (a : M)
+    pub op_symm_apply_apply : (f : M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ) (a : M)
+    pub op_symm_apply_apply : (f : α ᵃᵒᵖ ≃+ β ᵃᵒᵖ) (a : α)
+    pub op_symm_apply_apply : (f : α ᵐᵒᵖ ≃* β ᵐᵒᵖ) (a : α)
+    pub op_symm_apply_symm_apply : (f : α ᵃᵒᵖ ≃+ β ᵃᵒᵖ) (a : β)
+    pub op_symm_apply_symm_apply : (f : α ᵐᵒᵖ ≃* β ᵐᵒᵖ) (a : β)
+    pub to_opposite_apply : ⟦ to_opposite ⟧ ≡ AddOpposite.op ∘ ⟦ f ⟧
+    pub to_opposite_apply : ⟦ to_opposite ⟧ ≡ AddOpposite.op ∘ ⟦ f ⟧
+    pub to_opposite_apply : ⟦ to_opposite ⟧ ≡ MulOpposite.op ∘ ⟦ f ⟧
+    pub to_opposite_apply : ⟦ to_opposite ⟧ ≡ MulOpposite.op ∘ ⟦ f ⟧
+    SubNegMonoid-to_add_monoid, SubtractionMonoid, SubtractionMonoid-to_involutive_neg,
+    SubtractionMonoid-to_sub_neg_monoid, mul-inv_rev, neg-add_rev
+    to_equiv = Equiv.trans MulOpposite.op_equiv MulOpposite.op_equiv;
+    to_opposite = record {
+    to_opposite = record {
+    to_opposite = record {
+    to_opposite = record {
+    to_opposite_apply = refl
+    to_opposite_apply = refl
+    to_opposite_apply = refl
+    to_opposite_apply = refl
+    unfoldable pub from_opposite : M ᵃᵒᵖ →+ N
+    unfoldable pub from_opposite : M ᵃᵒᵖ →ₙ+ N
+    unfoldable pub from_opposite : M ᵐᵒᵖ →* N
+    unfoldable pub from_opposite : M ᵐᵒᵖ →ₙ* N
+    unfoldable pub mul_op : (M →+ N) ≃ (M ᵐᵒᵖ →+ N ᵐᵒᵖ)
+    unfoldable pub mul_op : (M →ₙ+ N) ≃ (M ᵐᵒᵖ →ₙ+ N ᵐᵒᵖ)
+    unfoldable pub mul_op : (α ≃+ β) ≃ (α ᵐᵒᵖ ≃+ β ᵐᵒᵖ)
+    unfoldable pub mul_unop : (α ᵐᵒᵖ ≃+ β ᵐᵒᵖ) ≃ (α ≃+ β)
+    unfoldable pub neg' : G ≃+ G ᵃᵒᵖ
+    unfoldable pub op : (α ≃+ β) ≃ (α ᵃᵒᵖ ≃+ β ᵃᵒᵖ)
+    unfoldable pub op_add_equiv : M ≃+ M ᵃᵒᵖ
+    unfoldable pub op_add_equiv : α ≃+ α ᵐᵒᵖ
+    unfoldable pub op_mul_equiv : M ≃* M ᵐᵒᵖ
+    unfoldable pub op_mul_equiv : α ≃* α ᵃᵒᵖ
+    unfoldable pub op_op : M ≃+ M ᵃᵒᵖ ᵃᵒᵖ
+    unfoldable pub to_opposite : M →* N ᵐᵒᵖ
+    unfoldable pub to_opposite : M →+ N ᵃᵒᵖ
+    unfoldable pub to_opposite : M →ₙ* N ᵐᵒᵖ
+    unfoldable pub to_opposite : M →ₙ+ N ᵃᵒᵖ
+    unfoldable pub unop : (M ᵃᵒᵖ →ₙ+ N ᵃᵒᵖ) ≃ (M →ₙ+ N)
+    unfoldable pub unop : (M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ) ≃ (M →ₙ* N)
+    unfolding AddEquiv.symm DFunLike.coe op_add_equiv
+    unfolding AddEquiv.symm op_add_equiv op_equiv unop DFunLike.coe
+    unfolding AddEquiv.symm op_add_equiv op_equiv unop DFunLike.coe
+    unfolding AddEquiv.to_add_monoid_hom DFunLike.coe MulOpposite.op_add_equiv
+    unfolding AddOpposite.op AddOpposite.unop DFunLike.coe
+    unfolding DFunLike.coe Equiv.inv Equiv.trans Involutive.to_perm inv' MulOpposite.op_equiv
+    unfolding DFunLike.coe Equiv.inv Equiv.trans Involutive.to_perm inv' symm MulOpposite.op_equiv
+    unfolding DFunLike.coe Equiv.trans op_op MulOpposite.op_equiv
+    unfolding DFunLike.coe Equiv.trans op_op symm MulOpposite.op_equiv
+    unfolding DFunLike.coe EquivLike.to_equiv op_add_equiv op_equiv
+    unfolding DFunLike.coe MulEquiv.symm op_mul_equiv op_equiv
+    unfolding DFunLike.coe MulOpposite
+    unfolding DFunLike.coe MulOpposite
+    unfolding DFunLike.coe op
+    unfolding DFunLike.coe op
+    unfolding DFunLike.coe op
+    unfolding DFunLike.coe op
+    unfolding DFunLike.coe op symm
+    unfolding DFunLike.coe op_add_equiv
+    unfolding DFunLike.coe op_mul_equiv op_equiv
+    unfolding DFunLike.coe op_mul_equiv op_equiv
+    unfolding DFunLike.coe to_opposite
+    unfolding DFunLike.coe to_opposite
+    unfolding from_opposite DFunLike.coe
+    unfolding from_opposite DFunLike.coe
+    unfolding mul_op DFunLike.coe
+    unfolding mul_op DFunLike.coe
+    unfolding mul_op DFunLike.coe
+    unfolding mul_op DFunLike.coe
+    unfolding mul_op trans DFunLike.coe
+    unfolding mul_op trans DFunLike.coe
+    unfolding MulOpposite
+    unfolding MulOpposite op_equiv
+    unfolding neg' AddOpposite.op AddOpposite.op_equiv DFunLike.coe Equiv.neg Equiv.trans
+    unfolding op AddOpposite.op DFunLike.coe
+    unfolding op AddOpposite.unop DFunLike.coe
+    unfolding op AddOpposite.unop DFunLike.coe
+    unfolding op symm AddOpposite.op DFunLike.coe
+    unfolding op symm AddOpposite.unop DFunLike.coe
+    unfolding op_add_equiv op op_equiv DFunLike.coe
+    unfolding op_add_equiv op op_equiv DFunLike.coe
+    unfolding op_mul_equiv op op_equiv DFunLike.coe
+    unfolding op_mul_equiv op op_equiv unop DFunLike.coe EquivLike.to_equiv
+    unfolding op_mul_equiv op_equiv unop DFunLike.coe MulEquiv.symm
+    unfolding op_op AddOpposite.op AddOpposite.op_equiv DFunLike.coe Equiv.trans
+    unfolding op_op symm AddOpposite.op_equiv AddOpposite.unop DFunLike.coe Equiv.trans
+    unfolding symm trans DFunLike.coe Equiv.trans MulOpposite.op_add_equiv MulOpposite.op_equiv
+    unfolding to_opposite AddOpposite.op DFunLike.coe
+    unfolding to_opposite AddOpposite.op DFunLike.coe
+    unop = Equiv.symm op
+    unop = Equiv.symm op
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  -- `M ᵃᵒᵖ →+ N ᵃᵒᵖ`. Inverse to `op`.
+  -- `M ᵐᵒᵖ →* N ᵐᵒᵖ`. This is the action of the (fully faithful) `ᵐᵒᵖ`-functor on morphisms.
+  -- `M ᵐᵒᵖ →ₙ* N ᵐᵒᵖ`. This is the action of the (fully faithful) `ᵐᵒᵖ`-functor on morphisms.
+  -- `mul_op`.
+  -- `MulEquiv.inv`.
+  -- `ᵃᵒᵖ`-functor on morphisms.
+  -- A monoid homomorphism `M →* N` can equivalently be viewed as a monoid homomorphism
+  -- A monoid is isomorphic to the opposite of its opposite.
+  -- A semigroup homomorphism `M →ₙ* N` can equivalently be viewed as a semigroup homomorphism
+  -- An additive monoid homomorphism `M →+ N` can equivalently be viewed as an additive monoid
+  -- An additive semigroup homomorphism `AddHom M N` can equivalently be viewed as an additive
+  -- An iso `α ≃* β` can equivalently be viewed as an iso `α ᵐᵒᵖ ≃* β ᵐᵒᵖ`.
+  -- homomorphism `M ᵃᵒᵖ →+ N ᵃᵒᵖ`. This is the action of the (fully faithful) `ᵃᵒᵖ`-functor on
+  -- Inversion on a group is a `MulEquiv` to the opposite group. When `G` is commutative, there is
+  -- morphisms.
+  -- semigroup homomorphism `AddHom (M ᵃᵒᵖ) (N ᵃᵒᵖ)`. This is the action of the (fully faithful)
+  -- The 'unopposite' of a monoid homomorphism `M ᵐᵒᵖ →* N ᵐᵒᵖ`. Inverse to `op`.
+  -- The 'unopposite' of an additive monoid hom `α ᵐᵒᵖ →+ β ᵐᵒᵖ`. Inverse to
+  -- The 'unopposite' of an additive monoid homomorphism
+  -- The 'unopposite' of an additive semigroup hom `α ᵐᵒᵖ →ₙ+ β ᵐᵒᵖ`. Inverse to `mul_op`.
+  -- The 'unopposite' of an iso `α ᵃᵒᵖ ≃+ β ᵃᵒᵖ`. Inverse to `op`.
+  -- The 'unopposite' of an iso `α ᵐᵒᵖ ≃* β ᵐᵒᵖ`. Inverse to `op`.
+  coe_symm_op_mul_equiv = refl
+  from_opposite_apply f hf = refl
+  from_opposite_apply f hf = refl
+  inv' G =
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addM : Add M⦄
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃azα : AddZeroClass α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄
+  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : DivisionMonoid G⦄ where
+  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : SubtractionMonoid G⦄ where
+  mod _ {ℓ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃addM : Add M⦄ where
+  mod _ {ℓ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ where
+  mul_unop = Equiv.symm mul_op
+  mul_unop = Equiv.symm mul_op
+  neg'_symm_apply G = refl
+  op =
+  op =
+  op =
+  op =
+  op =
+  op_apply_apply f a = refl
+  op_apply_apply f a = refl
+  op_apply_apply f a = refl
+  op_apply_symm_apply f a = refl
+  op_op M = record {
+  op_symm_apply_apply f a = refl
+  op_symm_apply_apply f a = refl
+  pub coe_symm_op_mul_equiv {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use apply_symm_apply, ext, symm_apply_apply
+  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use apply_symm_apply, ext, symm_apply_apply
+  pub from mathlib.Algebra.Group.Hom.Defs use map-mul
+  pub from mathlib.Algebra.Group.Hom.Defs.AddHom use map-add
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp, ext, map-add, map-zero
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use map-mul, map-one
+  pub from mathlib.Algebra.Group.Hom.Defs.MulHom use map-mul
+  pub from mathlib.Algebra.Opposites.AddOpposite use unop-Injective
+  pub from mathlib.Algebra.Opposites.MulOpposite use op, rec', unop, unop-Injective
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
+  pub from_opposite_apply {ℓ κ} :
+  pub from_opposite_apply {ℓ κ} :
+  pub neg'_symm_apply {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : SubtractionMonoid G⦄
+  pub op_apply_apply {ℓ κ} :
+  pub op_apply_apply {ℓ κ} :
+  pub op_apply_apply {ℓ κ} :
+  pub op_apply_symm_apply {ℓ κ} :
+  pub op_symm_apply_apply {ℓ κ} :
+  pub op_symm_apply_apply {ℓ κ} :
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use inv, neg
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm, to_add_monoid_hom, trans
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm
+  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, op_equiv, unop
+  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv, unwrap
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
+  unfoldable pub inv' {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : DivisionMonoid G⦄ → G ≃* G ᵐᵒᵖ
+  unfoldable pub mul_unop {ℓ κ} :
+  unfoldable pub mul_unop {ℓ κ} :
+  unfoldable pub op {ℓ κ} :
+  unfoldable pub op {ℓ κ} :
+  unfoldable pub op {ℓ κ} :
+  unfoldable pub op {ℓ κ} :
+  unfoldable pub op {ℓ κ} :
+  unfoldable pub op_op {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → M ≃* M ᵐᵒᵖ ᵐᵒᵖ
+  unfoldable pub unop {ℓ κ} :
+  unfoldable pub unop {ℓ κ} :
+  unfoldable pub unop {ℓ κ} :
+  unfoldable pub unop {ℓ κ} :
+  unfolding AddOpposite AddOpposite.op AddOpposite.unop DFunLike.coe
+  unfolding AddOpposite AddOpposite.op AddOpposite.unop DFunLike.coe
+  unfolding DFunLike.coe from_opposite
+  unfolding DFunLike.coe from_opposite
+  unfolding DFunLike.coe MulEquiv.symm op_mul_equiv op_equiv
+  unfolding DFunLike.coe MulOpposite
+  unfolding DFunLike.coe MulOpposite
+  unfolding DFunLike.coe MulOpposite
+  unfolding DFunLike.coe op
+  unfolding DFunLike.coe op
+  unfolding DFunLike.coe op symm
+  unfolding neg' symm AddOpposite.op_equiv AddOpposite.unop DFunLike.coe Equiv.neg Equiv.trans
+  unfolding op AddOpposite.op DFunLike.coe
+  unfolding op AddOpposite.op DFunLike.coe
+  unfolding op AddOpposite.unop DFunLike.coe
+  unop = Equiv.symm op
+  unop = Equiv.symm op
+  unop = Equiv.symm op
+  unop = Equiv.symm op
+  }
+--
+-- # Group isomorphism between a group and its opposite
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+from mathlib.Algebra.Group.DivInvMonoid use
+from mathlib.Algebra.Group.Equiv.Defs use
+from mathlib.Algebra.Group.Hom.Defs use
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Opposite use
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Algebra.Opposites use
+from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
+from mathlib.Core.Prelude use ◌∘◌
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+from mathlib.Prelude.Base use
+from std.Equiv use ◌≃◌
+mod Equiv where
+mod Root where
+pub mod AddEquiv where
+pub mod AddEquiv where
+pub mod AddEquiv where
+pub mod AddEquiv where
+pub mod AddEquiv where
+pub mod AddEquiv where
+pub mod AddEquiv where
+pub mod AddEquiv where
+pub mod AddHom where
+pub mod AddHom where
+pub mod AddHom where
+pub mod AddHom where
+pub mod AddMonoidHom where
+pub mod AddMonoidHom where
+pub mod AddMonoidHom where
+pub mod AddMonoidHom where
+pub mod AddMonoidHom where
+pub mod AddMonoidHom where
+pub mod AddMonoidHom where
+pub mod AddMonoidHom where
+pub mod AddOpposite where
+pub mod AddOpposite where
+pub mod AddOpposite where
+pub mod MonoidHom where
+pub mod MonoidHom where
+pub mod MonoidHom where
+pub mod MonoidHom where
+pub mod MonoidHom where
+pub mod MonoidHom where
+pub mod MonoidHom where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod MulHom where
+pub mod MulHom where
+pub mod MulHom where
+pub mod MulHom where
+pub mod MulHom where
+pub mod MulOpposite where
+pub mod MulOpposite where
+pub mod MulOpposite where
+pub ruleset simps = (AddEquiv.neg'_apply, AddMonoidHom.mul_op_symm_apply_apply,
+use mathlib.Algebra.Group.Semigroup.AddCommute
+use mathlib.Algebra.Group.Semigroup.Commute
+use mathlib.Algebra.Opposites.PreOpposite
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Logic.Equiv.Basic.Involutive
+use mathlib.Logic.Equiv.Defs.EquivLike

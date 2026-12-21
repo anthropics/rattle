@@ -1,39 +1,39 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-use std::fs::File;
-use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 
-#[unconfined]
-fn read_two(file: &mut File) -> io::Result<usize> {
-    let mut two = [0; 2];
-    file.read(&mut two)
-}
 
-#[unconfined]
-fn run() -> io::Result<()> {
-    let mut out = BufWriter::new(File::create("lines")?);
-    writeln!(out, "a\nb")?;
-    drop(out);
 
-    for line in BufReader::new(File::open("lines")?).lines() {
+
+
+        Err(_) => 1,
+        Ok(()) => 0,
         println!("{}", line?);
-    }
-
-    let mut file = File::open("lines")?;
+    drop(out);
+    file.read(&mut two)
+    for line in BufReader::new(File::open("lines")?).lines() {
     let (mut none, mut one) = ([0; 0], [0; 1]);
+    let mut file = File::open("lines")?;
+    let mut out = BufWriter::new(File::create("lines")?);
+    let mut two = [0; 2];
+    match run() {
+    Ok(())
     println!("{}", file.metadata()?.len());
     println!("{}", file.read(&mut none)?);
     println!("{}", file.read(&mut one)?);
-    println!("{}", read_two(&mut file)?);
     println!("{}", File::create("lines")?.write(&one)?);
-    Ok(())
-}
-
-#[unconfined]
-fn main() -> u8 {
-    match run() {
-        Ok(()) => 0,
-        Err(_) => 1,
+    println!("{}", read_two(&mut file)?);
+    writeln!(out, "a\nb")?;
     }
+    }
+#[unconfined]
+#[unconfined]
+#[unconfined]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+fn main() -> u8 {
+fn read_two(file: &mut File) -> io::Result<usize> {
+fn run() -> io::Result<()> {
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
+}
+}
 }

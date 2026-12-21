@@ -1,38 +1,38 @@
--- Copyright (c) 2021 Oliver Nash. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+      grind (Set.Finite.image, Set.Finite.subset, mul_support_along_fiber_subset)
+      mul_support_along_fiber_subset, support_along_fiber_subset
+      Set.Finite.subset (Set.Finite.image (λ p. p.1) h) (support_along_fiber_subset f a)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      → HasFiniteMulSupport λ (b : β). f (a, b)
+      → HasFiniteSupport λ (b : β). f (a, b)
+      ⦃oneγ : One γ⦄ (f : α × β → γ) (a : α) (h : HasFiniteMulSupport f)
+      ⦃zeroγ : Zero γ⦄ (f : α × β → γ) (a : α) (h : HasFiniteSupport f)
+    Function.mul_support_along_fiber_finite_of_finite)
+    HasFiniteMulSupport, HasFiniteMulSupportᵖ, HasFiniteSupport, HasFiniteSupportᵖ
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, subset
+  mul_support_along_fiber_finite_of_finite f a h =
+  pub from mathlib.Algebra.Notation.Support.Function use
+  pub mod Finite where
+  pub mul_support_along_fiber_finite_of_finite {ℓ κ μ} :
+  pub support_along_fiber_finite_of_finite {ℓ κ μ} :
+  support_along_fiber_finite_of_finite f a h =
+  unfolding HasFiniteMulSupportᵖ
+  unfolding HasFiniteSupportᵖ
 --
 -- # Finiteness of support
-
-from mathlib.Algebra.FiniteSupport.Defs use
-    HasFiniteMulSupport, HasFiniteMulSupportᵖ, HasFiniteSupport, HasFiniteSupportᵖ
-from mathlib.Prelude.Base use Coded, One, Zero, Σ_coded
-pub mod Function where
-  pub from mathlib.Algebra.Notation.Support.Function use
-      mul_support_along_fiber_subset, support_along_fiber_subset
-
-mod Set where
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, subset
-
-pub mod Function where
-  pub support_along_fiber_finite_of_finite {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃zeroγ : Zero γ⦄ (f : α × β → γ) (a : α) (h : HasFiniteSupport f)
-      → HasFiniteSupport λ (b : β). f (a, b)
-  unfolding HasFiniteSupportᵖ
-  support_along_fiber_finite_of_finite f a h =
-      Set.Finite.subset (Set.Finite.image (λ p. p.1) h) (support_along_fiber_subset f a)
-
-  pub mul_support_along_fiber_finite_of_finite {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oneγ : One γ⦄ (f : α × β → γ) (a : α) (h : HasFiniteMulSupport f)
-      → HasFiniteMulSupport λ (b : β). f (a, b)
-  unfolding HasFiniteMulSupportᵖ
-  mul_support_along_fiber_finite_of_finite f a h =
-      grind (Set.Finite.image, Set.Finite.subset, mul_support_along_fiber_subset)
-
+-- Authors: Oliver Nash
+-- Copyright (c) 2021 Oliver Nash. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- ── rulesets
+from mathlib.Algebra.FiniteSupport.Defs use
+from mathlib.Prelude.Base use Coded, One, Zero, Σ_coded
+mod Set where
+pub mod Function where
+pub mod Function where
 pub ruleset simps = (Function.support_along_fiber_finite_of_finite,
-    Function.mul_support_along_fiber_finite_of_finite)

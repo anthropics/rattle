@@ -1,30 +1,472 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                fields,
+                fields,
+                id,
+                operands,
+                self.locals,
+                self.locals,
+                self.locals,
+                self.out,
+                self.out,
+                self.out,
+                self.plan,
+                self.plan,
+                self.plan,
+                source,
+                target,
+                variant,
+                way,
+            (ArmClosed plan.now written outer (locals, out.old))
+            (locals, out.new)
+            (locals, out.new)
+            (locals, out.new)
+            (locals, out.new)
+            (locals, out.new)
+            (MatchesOthers plan.now written locals out.old.body)
+            (MovesPart plan.now (Way.Gather target) id (locals, out.old))
+            (MovesPart plan.now (Way.Scatter source) id (locals, out.old))
+            (moving plan.now)
+            (moving plan.now)
+            (moving plan.now)
+            (moving plan.now)
+            (moving plan.now)
+            (TakesOut plan.now id target outer (locals, out.old))
+            ),
+            ),
+            ),
+            arms,
+            arms,
+            Frame::Arm(written, outer) => close_arm(self.plan, written, outer, self.out),
+            Frame::GatheredField(fields, target, operands) => gather_next_field(
+            Frame::Opened(id, target, outer) => take_out(self.plan, id, target, outer, self.out),
+            Frame::ScatteredField(fields, source) => scatter_next_field(
+            id,
+            id,
+            next: 0,
+            next: 0,
+            result
+            result
+            result
+            result
+            result
+            return Step::Done(());
+            return Step::Done(());
+            Task::Part(id, Way::Gather(target)) => gather_part(self.plan, id, target, self.out),
+            Task::Part(id, Way::Scatter(source)) => scatter_part(self.plan, id, source, self.out),
+            Task::Seen(id, target) => open_part(self.plan, id, target, self.locals, self.out),
+            Task::Variant(id, variant, way) => move_variant(
+            way,
+            way,
+          (GathersOthers plan.now fields target operands (locals.old, out.old))
+          (locals.new, out.new)
+          (locals.new, out.new)
+          (locals.new, out.new)
+          (locals.new, out.new)
+          (MovesVariant plan.now way id variant (locals.old, out.old))
+          (moving plan.now)
+          (moving plan.now)
+          (moving plan.now)
+          (moving plan.now)
+          (OpensPart plan.now id target (locals.old, out.old))
+          (ScattersOthers plan.now fields source (locals.old, out.old))
+          result
+          result
+          result
+          result
+          λ count. IsAllowed (below count) (operand_of source) → StaysScoped out.old out.new count
+          λ count. OperandIn count (operand_of source) → StaysTyped out.old out.new count
+          λ frame code. IsFresh (plan_of plan.now) id → Started (plan_of plan.now) frame id code
+          λ frame. Gathered_ (plan_of plan.now) frame id (length locals.old) target
+          λ frame. Scattered (plan_of plan.now) frame id (length locals.old) (operand_of source)
+          → (IsFalse part.is_blank → NeedsBytes frame.context (ty_of part.ty))
+          → (IsTrue part.is_blank → IsBlank frame.context part.ty)
+          → WholeStarts frame (ty_of part.ty) local code
+        (locals : _)
+        (locals : _)
+        (locals : _)
+        (locals : _)
+        (locals : _)
+        ..fields
+        ..fields
+        Emits locals.old locals.new out.old out.new
+        Emits locals.old locals.new out.old out.new
+        Ends
+        Ends
+        Ends
+        Ends
+        Frame::Arm(written, outer),
+        Frame::GatheredField(others, target, operands),
+        Frame::ScatteredField(others, source),
+        id,
+        if plan.part(id).stays {
+        if plan.part(id).stays {
+        IfPartsIn plan.now
+        IfPartsIn plan.now λ count. AreTyped count locals.old → AreTyped count locals.new
+        IfPartsIn plan.now λ count. AreTyped count locals.old → AreTyped count locals.new
+        IfRoom plan.now locals.new
+        IfRoom plan.now locals.new λ count. target < count → StaysScoped out.old out.new count
+        let tag = plan.local(written.id);
+        match frame {
+        match task {
+        Match {
+        Match {
+        next: 0,
+        next: next + 1,
+        next: next + 1,
+        out,
+        out,
+        out.copy(local, Operand::Constant(part.ty, 0));
+        plan,
+        plan,
+        return Step::Done(());
+        return Step::Done(());
+        return Step::Done(());
+        return Step::Done(construct(target, plan.part(id).ty, variant, &operands, out));
+        return Step::Done(out.copy(local, source));
+        return Step::Done(out.copy(target, Operand::Copy(plan.local(id))));
+        return Step::Done(out.copy(target, Operand::Copy(plan.local(id))));
+        return Step::Done(out.write_match(tag, written.arms, &Statement::Unreachable));
+        return Step::Done(start_whole(plan.part(id), plan.local(id), out));
+        return Step::Tail(Task::Variant(id, 0, Way::Gather(target)));
+        return Step::Tail(Task::Variant(id, 0, Way::Scatter(source)));
+        Rvalue::Construct(ty, variant, List::new(operands.as_slice())),
+        start_next_field(self.plan, frame.0, frame.1)
+        start_part(self.plan, task, self.out)
+        Starts plan.now out.old out.new
+        target,
+        Task::Part(field, Way::Gather(value)),
+        Task::Part(field, Way::Scatter(Operand::Copy(value))),
+        Task::Variant(written.id, written.next, written.way),
+        variant,
+        Way::Gather(target) => gather_next_field(plan, fields, target, Table::new(), locals, out),
+        Way::Scatter(source) => scatter_next_field(plan, fields, source, locals, out),
+        Wrote out.old out.new λ code. (frame : NewLocals)
+        }
+        }
+        }
+        }
+        },
+        },
+        → Ends
+        → Ends
+        → Ends
+        → Ends
+        → Ends
+    )
+    )
+    )
+    )
+    )
+    );
+    /// With the body around the match.
+    /// With the target, and the local for the value of the part's parent.
+    /// With the target, and the values of the fields so far.
+    /// With the target.
+    AreNumbered, Has, HasVariant, IfPartsIn, IsBlank, plan_of
+    Arm(Match, BodyBuf),
+    ArmClosed, CanMatch, GathersOthers, HasFields, HasPart, IsInArm, IsStruct, MatchesOthers,
+    Emits, HasRoom, IfRoom, Starts, StayLaid, construction
+    ensures emits {
+    ensures emits {
+    ensures laid { StayLaid plan.now locals.old locals.new }
+    ensures laid { StayLaid plan.now locals.old locals.new }
+    ensures scoped {
+    ensures scoped {
+    ensures scoped { (count : ℕ) → HasRoom plan.now count → StaysScoped out.old out.new count }
+    ensures scoped { (count : ℕ) → local < count → StaysScoped out.old out.new count }
+    ensures starts {
+    ensures starts {
+    ensures tame { AddsNoExit out.old out.new }
+    ensures tame { AddsNoExit out.old out.new }
+    ensures tame { AddsNoExit out.old out.new }
+    ensures tame { AddsNoExit out.old out.new }
+    ensures typed {
+    ensures typed { (count : ℕ) → IsTypeBelow count part.ty → StaysTyped out.old out.new count }
+    ensures typed { IfPartsIn plan.now (StaysTyped out.old out.new) }
+    ensures typed { IfPartsIn plan.now (StaysTyped out.old out.new) }
+    ensures types {
+    ensures types {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures { (out : _) → Ends (starting plan.now) (StartsOthers plan.now id next out) out result }
+    ensures { Ends (starting plan.now) ((starting plan.now).Post out.old id) out.new result }
+    ensures { MovesPart plan.now way id (locals.old, out.old) (locals.new, out.new) tt }
+    ensures { OpensPart plan.now id target (locals.old, out.old) (locals.new, out.new) tt }
+    ensures { ReadsVariant plan.now id target (locals.old, out.old) (locals.new, out.new) }
+    ensures { Writes out.old out.new (construction target ty variant operands.now) }
+    fields: Fields,
+    fields: Fields,
+    fn resume(&mut self, frame: (PartId, u32), value: ()) -> Step<PartId, (PartId, u32), ()> {
+    fn resume(&mut self, frame: Frame, value: ()) -> Next {
+    fn start(&mut self, task: PartId) -> Step<PartId, (PartId, u32), ()> {
+    fn start(&mut self, task: Task) -> Next {
+    Gather(Local),
+    GatheredField(Fields, Local, Table<Operand>),
+    ghost contract = { lifted (keeping mover_keeps output_of λ kept. moving kept.0) };
+    ghost contract = { lifted (keeping starter_keeps (λ it. it.out.old) λ kept. starting kept.0) };
+    id: PartId,
+    id: PartId,
+    id: PartId,
+    if count == 0 {
+    if count == 0 {
+    if count == 1 {
+    if count == 1 {
+    if next >= plan.field_count(id, 0) {
+    if next >= plan.field_count(id, variant) {
+    if next >= plan.field_count(id, variant) {
+    if part.is_blank {
+    if variants == 0 {
+    if variants > 1 {
+    if view.is_viewed | (parent >= id) {
+    if written.next >= plan.variant_count(written.id) {
+    let arms = out.no_arms();
+    let arms = out.no_arms();
+    let count = plan.piece_count(id);
+    let count = plan.piece_count(id);
+    let field = plan.field(id, variant, next);
+    let field = plan.field(id, variant, next);
+    let field = Rvalue::Extract(Operand::Copy(outer), part.variant, part.index);
+    let fields = Fields {
+    let Fields { id, variant, next } = fields;
+    let Fields { id, variant, next } = fields;
+    let local = plan.local(id);
+    let others = Fields {
+    let others = Fields {
+    let outer = locals.push(plan.part(parent).ty);
+    let outer = out.open();
+    let part = plan.part(id);
+    let Part { parent, view, .. } = plan.part(id);
+    let value = locals.push(plan.part(field).ty);
+    let value = locals.push(plan.part(field).ty);
+    let value = locals.push(plan.part(id).ty);
+    let variants = plan.piece_count(id);
+    let way = Way::Gather(target);
+    let way = Way::Scatter(source);
+    locals: &'a mut Table<Ty>,
+    locals: &mut Table<Ty>,
+    locals: &mut Table<Ty>,
+    locals: &mut Table<Ty>,
+    locals: &mut Table<Ty>,
+    locals: &mut Table<Ty>,
+    match way {
+    move_part(plan, id, Way::Gather(target), locals, out);
+    move_part(plan, id, Way::Scatter(source), locals, out);
+    mover_keeps, moving, output_of, starter_keeps, starting
+    MovesPart, MovesVariant, OpensPart, ReadsVariant, ScattersOthers, StartsOthers, TakesOut,
+    mut operands: Table<Operand>,
+    open(plan, id, value, locals, out);
+    open_next_arm(
+    open_next_arm(
+    open_next_arm(plan, written, out)
+    Opened(PartId, Local, Local),
+    operands.push(Operand::Copy(value));
+    out.assign(
+    out.assign(local, Rvalue::VariantOf(source));
+    out.assign(target, Rvalue::VariantOf(Operand::Copy(value)));
+    out.assign(value, Rvalue::Extract(source, variant, next));
+    out.close_arm(outer, &mut written.arms);
+    out: &'a mut Writer,
+    out: &'a mut Writer,
+    out: &mut Writer,
+    out: &mut Writer,
+    out: &mut Writer,
+    out: &mut Writer,
+    out: &mut Writer,
+    Part(PartId, Way),
+    plan: &'a Plan,
+    plan: &'a Plan,
+    plan: &Plan,
+    plan: &Plan,
+    plan: &Plan,
+    plan: &Plan,
+    plan: &Plan,
+    pub arms: Vec<BodyBuf>,
+    pub id: PartId,
+    pub id: PartId,
+    pub next: u32,
+    pub next: u32,
+    pub variant: u32,
+    pub way: Way,
+    requires fits { AreNumbered plan.now (length plan.now.parts) }
+    requires fits { AreNumbered plan.now (length plan.now.parts) }
+    requires fits { AreNumbered plan.now (length plan.now.parts) }
+    requires part { Has plan.now id }
+    requires part { Has plan.now id }
+    requires part { Has plan.now id }
+    requires part { HasPart plan.now id }
+    requires variant { HasVariant plan.now id variant }
+    requires { CanMatch plan.now written }
+    requires { HasFields plan.now fields }
+    requires { HasFields plan.now fields }
+    requires { HasPart plan.now id }
+    requires { HasPart plan.now id }
+    requires { HasPart plan.now id }
+    requires { HasPart plan.now id }
+    requires { HasPart plan.now id }
+    requires { HasPart plan.now id }
+    requires { HasPart plan.now id }
+    requires { HasPart plan.now id }
+    requires { IsInArm plan.now written }
+    requires { IsStruct plan.now id next }
+    Scatter(Operand),
+    ScatteredField(Fields, Operand),
+    Seen(PartId, Local),
+    source: Operand,
+    stack::run(&mut Mover { plan, locals, out }, Task::Part(id, way));
+    stack::run(&mut Mover { plan, locals, out }, Task::Seen(id, target));
+    stack::run(&mut Starter { plan, out }, id);
+    start_next_field(plan, id, 0)
+    Step::Call(
+    Step::Call(
+    Step::Call(
+    Step::Call(plan.field(id, 0, next), (id, next + 1))
+    Step::Call(Task::Seen(parent, outer), Frame::Opened(id, target, outer))
+    Step::Done(out.assign(target, field))
+    target: Local,
+    target: Local,
+    target: Local,
+    type Frame = (PartId, u32);
+    type Frame = Frame;
+    type Value = ();
+    type Value = ();
+    Variant(PartId, u32, Way),
+    variant: u32,
+    way: Way,
+    written.next += 1;
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+  from Rattle.mir_optimizer.specs.Promote.Emitting use
+  from Rattle.mir_optimizer.specs.Promote.EmittingSteps use
+  from Rattle.mir_optimizer.specs.Promote.Plans use
+  from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped, OperandIn, StaysTyped
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[inline]
+)
+) -> Next
+) -> Next
+) -> Next
+) -> Next
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Writes the statements that put a part's value together, take one apart, and start a part.
-
+/// A frame is a part with one variant, and the index of its next field.
+/// A match on a part's variant, with the arms for the variants before `next`.
+/// A variant's fields, from `next` on.
+/// Gives a value to each part that can be loaded from fresh storage.
+/// Takes the part's value out of the local that holds it with others.
+/// Whether a value goes from a part's locals to a target, or from a source to them.
+/// Work that waits while the code for one field or arm is written.
+fn close_arm(plan: &Plan, mut written: Match, outer: BodyBuf, out: &mut Writer) -> Next
+fn construct(target: Local, ty: Ty, variant: u32, operands: &Table<Operand>, out: &mut Writer)
+fn gather_next_field(
+fn gather_part(plan: &Plan, id: PartId, target: Local, out: &mut Writer) -> Next
+fn move_part(plan: &Plan, id: PartId, way: Way, locals: &mut Table<Ty>, out: &mut Writer)
+fn move_variant(
+fn open_next_arm(plan: &Plan, written: Match, out: &mut Writer) -> Next
+fn open_part(
+fn scatter_next_field(
+fn scatter_part(plan: &Plan, id: PartId, source: Operand, out: &mut Writer) -> Next
+fn start_next_field(plan: &Plan, id: PartId, next: u32) -> Step<PartId, (PartId, u32), ()>
+fn start_part(plan: &Plan, id: PartId, out: &mut Writer) -> Step<PartId, (PartId, u32), ()>
+fn start_whole(part: Part, local: Local, out: &mut Writer)
+fn take_out(plan: &Plan, id: PartId, target: Local, outer: Local, out: &mut Writer) -> Next
+ghost {
+ghost {
+ghost {
+ghost {
 ghost { from Rattle.mir.specs.Meaning use operand_of, ty_of };
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped, OperandIn, StaysTyped
-};
-ghost {
-  from Rattle.mir_optimizer.specs.Promote.Emitting use
-    Emits, HasRoom, IfRoom, Starts, StayLaid, construction
-};
-ghost {
-  from Rattle.mir_optimizer.specs.Promote.EmittingSteps use
-    ArmClosed, CanMatch, GathersOthers, HasFields, HasPart, IsInArm, IsStruct, MatchesOthers,
-    MovesPart, MovesVariant, OpensPart, ReadsVariant, ScattersOthers, StartsOthers, TakesOut,
-    mover_keeps, moving, output_of, starter_keeps, starting
-};
 ghost { from Rattle.mir_optimizer.specs.Promote.Keeping use keeping };
-ghost {
-  from Rattle.mir_optimizer.specs.Promote.Plans use
-    AreNumbered, Has, HasVariant, IfPartsIn, IsBlank, plan_of
-};
+ghost { from Rattle.mir_optimizer.specs.Terms use IsTypeBelow };
 ghost { from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, StaysScoped, below };
 ghost { from Rattle.mir_optimizer.specs.Traversal.Taming use AddsNoExit };
-ghost { from Rattle.mir_optimizer.specs.Terms use IsTypeBelow };
 ghost { from Rattle.mir_optimizer.specs.Traversal.Walking use Wrote };
 ghost { from Rattle.mir_optimizer.specs.Traversal.Writing use Writes };
 ghost { from Rattle.mir_optimizer.types use passes-promote-emit-Way as Way };
@@ -34,516 +476,74 @@ ghost { from RattleLemmas.Tests use IsFalse, IsTrue };
 ghost { from RattleMirOptimizer.Promote.Parts use NewLocals };
 ghost { from RattlePlans.Code use Gathered as Gathered_, Scattered, Started, WholeStarts };
 ghost { from RattlePlans.Plan use IsFresh, NeedsBytes };
-
-use super::plan::{Part, PartId, Plan};
+impl<'a> Machine<PartId> for Starter<'a> {
+impl<'a> Machine<Task> for Mover<'a> {
+pub enum Frame {
+pub enum Task {
+pub enum Way {
+pub fn gather(plan: &Plan, id: PartId, target: Local, locals: &mut Table<Ty>, out: &mut Writer)
+pub fn open(plan: &Plan, id: PartId, target: Local, locals: &mut Table<Ty>, out: &mut Writer)
+pub fn open_variant(
+pub fn scatter(plan: &Plan, id: PartId, source: Operand, locals: &mut Table<Ty>, out: &mut Writer)
+pub fn start(plan: &Plan, id: PartId, out: &mut Writer)
+pub struct Fields {
+pub struct Match {
+struct Mover<'a> {
+struct Starter<'a> {
+type Next = Step<Task, Frame, ()>;
 use crate::table::Table;
 use crate::writer::Writer;
 use mir::{BodyBuf, List, Local, Operand, Rvalue, Statement, Ty};
 use stack::{Machine, Step};
-
-pub fn gather(plan: &Plan, id: PartId, target: Local, locals: &mut Table<Ty>, out: &mut Writer)
-    requires part { Has plan.now id }
-    requires fits { AreNumbered plan.now (length plan.now.parts) }
-    ensures emits {
-        Emits locals.old locals.new out.old out.new
-          λ frame. Gathered_ (plan_of plan.now) frame id (length locals.old) target
-    }
-    ensures laid { StayLaid plan.now locals.old locals.new }
-    ensures scoped {
-        IfRoom plan.now locals.new λ count. target < count → StaysScoped out.old out.new count
-    }
-    ensures tame { AddsNoExit out.old out.new }
-    ensures types {
-        IfPartsIn plan.now λ count. AreTyped count locals.old → AreTyped count locals.new
-    }
-    ensures typed { IfPartsIn plan.now (StaysTyped out.old out.new) }
+use super::plan::{Part, PartId, Plan};
 {
-    move_part(plan, id, Way::Gather(target), locals, out);
-}
-
-pub fn scatter(plan: &Plan, id: PartId, source: Operand, locals: &mut Table<Ty>, out: &mut Writer)
-    requires part { Has plan.now id }
-    requires fits { AreNumbered plan.now (length plan.now.parts) }
-    ensures emits {
-        Emits locals.old locals.new out.old out.new
-          λ frame. Scattered (plan_of plan.now) frame id (length locals.old) (operand_of source)
-    }
-    ensures laid { StayLaid plan.now locals.old locals.new }
-    ensures scoped {
-        IfRoom plan.now locals.new
-          λ count. IsAllowed (below count) (operand_of source) → StaysScoped out.old out.new count
-    }
-    ensures tame { AddsNoExit out.old out.new }
-    ensures types {
-        IfPartsIn plan.now λ count. AreTyped count locals.old → AreTyped count locals.new
-    }
-    ensures typed {
-        IfPartsIn plan.now
-          λ count. OperandIn count (operand_of source) → StaysTyped out.old out.new count
-    }
 {
-    move_part(plan, id, Way::Scatter(source), locals, out);
-}
-
-/// Takes the part's value out of the local that holds it with others.
-pub fn open(plan: &Plan, id: PartId, target: Local, locals: &mut Table<Ty>, out: &mut Writer)
-    requires { HasPart plan.now id }
-    ensures { OpensPart plan.now id target (locals.old, out.old) (locals.new, out.new) tt }
 {
-    stack::run(&mut Mover { plan, locals, out }, Task::Seen(id, target));
-}
-
-pub fn open_variant(
-    plan: &Plan,
-    id: PartId,
-    target: Local,
-    locals: &mut Table<Ty>,
-    out: &mut Writer,
-)
-    requires { HasPart plan.now id }
-    ensures { ReadsVariant plan.now id target (locals.old, out.old) (locals.new, out.new) }
 {
-    let value = locals.push(plan.part(id).ty);
-    open(plan, id, value, locals, out);
-    out.assign(target, Rvalue::VariantOf(Operand::Copy(value)));
-}
-
-/// Gives a value to each part that can be loaded from fresh storage.
-pub fn start(plan: &Plan, id: PartId, out: &mut Writer)
-    requires part { Has plan.now id }
-    requires fits { AreNumbered plan.now (length plan.now.parts) }
-    ensures starts {
-        Starts plan.now out.old out.new
-          λ frame code. IsFresh (plan_of plan.now) id → Started (plan_of plan.now) frame id code
-    }
-    ensures scoped { (count : ℕ) → HasRoom plan.now count → StaysScoped out.old out.new count }
-    ensures tame { AddsNoExit out.old out.new }
-    ensures typed { IfPartsIn plan.now (StaysTyped out.old out.new) }
 {
-    stack::run(&mut Starter { plan, out }, id);
-}
-
-/// Whether a value goes from a part's locals to a target, or from a source to them.
-#[derive(Clone, Copy)]
-pub enum Way {
-    Gather(Local),
-    Scatter(Operand),
-}
-
-#[derive(Clone, Copy)]
-pub enum Task {
-    Part(PartId, Way),
-    Variant(PartId, u32, Way),
-    /// With the target.
-    Seen(PartId, Local),
-}
-
-/// A variant's fields, from `next` on.
-#[derive(Clone, Copy)]
-pub struct Fields {
-    pub id: PartId,
-    pub variant: u32,
-    pub next: u32,
-}
-
-/// A match on a part's variant, with the arms for the variants before `next`.
-#[derive(Drop)]
-pub struct Match {
-    pub id: PartId,
-    pub way: Way,
-    pub arms: Vec<BodyBuf>,
-    pub next: u32,
-}
-
-/// Work that waits while the code for one field or arm is written.
-#[derive(Drop)]
-pub enum Frame {
-    /// With the target, and the values of the fields so far.
-    GatheredField(Fields, Local, Table<Operand>),
-    ScatteredField(Fields, Operand),
-    /// With the body around the match.
-    Arm(Match, BodyBuf),
-    /// With the target, and the local for the value of the part's parent.
-    Opened(PartId, Local, Local),
-}
-
-#[derive(Drop)]
-struct Mover<'a> {
-    plan: &'a Plan,
-    locals: &'a mut Table<Ty>,
-    out: &'a mut Writer,
-}
-
-fn move_part(plan: &Plan, id: PartId, way: Way, locals: &mut Table<Ty>, out: &mut Writer)
-    requires { HasPart plan.now id }
-    ensures { MovesPart plan.now way id (locals.old, out.old) (locals.new, out.new) tt }
 {
-    stack::run(&mut Mover { plan, locals, out }, Task::Part(id, way));
-}
-
-type Next = Step<Task, Frame, ()>;
-
-impl<'a> Machine<Task> for Mover<'a> {
-    type Frame = Frame;
-
-    type Value = ();
-
-    ghost contract = { lifted (keeping mover_keeps output_of λ kept. moving kept.0) };
-
-    fn start(&mut self, task: Task) -> Next {
-        match task {
-            Task::Part(id, Way::Gather(target)) => gather_part(self.plan, id, target, self.out),
-            Task::Part(id, Way::Scatter(source)) => scatter_part(self.plan, id, source, self.out),
-            Task::Variant(id, variant, way) => move_variant(
-                self.plan,
-                id,
-                variant,
-                way,
-                self.locals,
-                self.out,
-            ),
-            Task::Seen(id, target) => open_part(self.plan, id, target, self.locals, self.out),
-        }
-    }
-
-    fn resume(&mut self, frame: Frame, value: ()) -> Next {
-        match frame {
-            Frame::GatheredField(fields, target, operands) => gather_next_field(
-                self.plan,
-                fields,
-                target,
-                operands,
-                self.locals,
-                self.out,
-            ),
-            Frame::ScatteredField(fields, source) => scatter_next_field(
-                self.plan,
-                fields,
-                source,
-                self.locals,
-                self.out,
-            ),
-            Frame::Arm(written, outer) => close_arm(self.plan, written, outer, self.out),
-            Frame::Opened(id, target, outer) => take_out(self.plan, id, target, outer, self.out),
-        }
-    }
-}
-
-fn open_part(
-    plan: &Plan,
-    id: PartId,
-    target: Local,
-    locals: &mut Table<Ty>,
-    out: &mut Writer,
-) -> Next
-    requires { HasPart plan.now id }
-    ensures {
-        Ends
-          (moving plan.now)
-          (OpensPart plan.now id target (locals.old, out.old))
-          (locals.new, out.new)
-          result
-    }
 {
-    let Part { parent, view, .. } = plan.part(id);
-    if view.is_viewed | (parent >= id) {
-        return Step::Done(out.copy(target, Operand::Copy(plan.local(id))));
-    }
-    let outer = locals.push(plan.part(parent).ty);
-    Step::Call(Task::Seen(parent, outer), Frame::Opened(id, target, outer))
-}
-
-fn take_out(plan: &Plan, id: PartId, target: Local, outer: Local, out: &mut Writer) -> Next
-    requires { HasPart plan.now id }
-    ensures {
-        (locals : _)
-        → Ends
-            (moving plan.now)
-            (TakesOut plan.now id target outer (locals, out.old))
-            (locals, out.new)
-            result
-    }
 {
-    let part = plan.part(id);
-    let field = Rvalue::Extract(Operand::Copy(outer), part.variant, part.index);
-    Step::Done(out.assign(target, field))
-}
-
-fn gather_part(plan: &Plan, id: PartId, target: Local, out: &mut Writer) -> Next
-    requires { HasPart plan.now id }
-    ensures {
-        (locals : _)
-        → Ends
-            (moving plan.now)
-            (MovesPart plan.now (Way.Gather target) id (locals, out.old))
-            (locals, out.new)
-            result
-    }
 {
-    let count = plan.piece_count(id);
-    if count == 0 {
-        return Step::Done(out.copy(target, Operand::Copy(plan.local(id))));
-    }
-    if count == 1 {
-        return Step::Tail(Task::Variant(id, 0, Way::Gather(target)));
-    }
-    let arms = out.no_arms();
-    let way = Way::Gather(target);
-    open_next_arm(
-        plan,
-        Match {
-            id,
-            way,
-            arms,
-            next: 0,
-        },
-        out,
-    )
-}
-
-fn scatter_part(plan: &Plan, id: PartId, source: Operand, out: &mut Writer) -> Next
-    requires { HasPart plan.now id }
-    ensures {
-        (locals : _)
-        → Ends
-            (moving plan.now)
-            (MovesPart plan.now (Way.Scatter source) id (locals, out.old))
-            (locals, out.new)
-            result
-    }
 {
-    let count = plan.piece_count(id);
-    let local = plan.local(id);
-    if count == 0 {
-        if plan.part(id).stays {
-            return Step::Done(());
-        }
-        return Step::Done(out.copy(local, source));
-    }
-    if count == 1 {
-        return Step::Tail(Task::Variant(id, 0, Way::Scatter(source)));
-    }
-    out.assign(local, Rvalue::VariantOf(source));
-    let arms = out.no_arms();
-    let way = Way::Scatter(source);
-    open_next_arm(
-        plan,
-        Match {
-            id,
-            way,
-            arms,
-            next: 0,
-        },
-        out,
-    )
-}
-
-fn open_next_arm(plan: &Plan, written: Match, out: &mut Writer) -> Next
-    requires { CanMatch plan.now written }
-    ensures {
-        (locals : _)
-        → Ends
-            (moving plan.now)
-            (MatchesOthers plan.now written locals out.old.body)
-            (locals, out.new)
-            result
-    }
 {
-    if written.next >= plan.variant_count(written.id) {
-        let tag = plan.local(written.id);
-        return Step::Done(out.write_match(tag, written.arms, &Statement::Unreachable));
-    }
-    let outer = out.open();
-    Step::Call(
-        Task::Variant(written.id, written.next, written.way),
-        Frame::Arm(written, outer),
-    )
-}
-
-fn close_arm(plan: &Plan, mut written: Match, outer: BodyBuf, out: &mut Writer) -> Next
-    requires { IsInArm plan.now written }
-    ensures {
-        (locals : _)
-        → Ends
-            (moving plan.now)
-            (ArmClosed plan.now written outer (locals, out.old))
-            (locals, out.new)
-            result
-    }
 {
-    out.close_arm(outer, &mut written.arms);
-    written.next += 1;
-    open_next_arm(plan, written, out)
-}
-
-fn move_variant(
-    plan: &Plan,
-    id: PartId,
-    variant: u32,
-    way: Way,
-    locals: &mut Table<Ty>,
-    out: &mut Writer,
-) -> Next
-    requires part { HasPart plan.now id }
-    requires variant { HasVariant plan.now id variant }
-    ensures {
-        Ends
-          (moving plan.now)
-          (MovesVariant plan.now way id variant (locals.old, out.old))
-          (locals.new, out.new)
-          result
-    }
 {
-    let fields = Fields {
-        id,
-        variant,
-        next: 0,
-    };
-    match way {
-        Way::Gather(target) => gather_next_field(plan, fields, target, Table::new(), locals, out),
-        Way::Scatter(source) => scatter_next_field(plan, fields, source, locals, out),
-    }
-}
-
-fn gather_next_field(
-    plan: &Plan,
-    fields: Fields,
-    target: Local,
-    mut operands: Table<Operand>,
-    locals: &mut Table<Ty>,
-    out: &mut Writer,
-) -> Next
-    requires { HasFields plan.now fields }
-    ensures {
-        Ends
-          (moving plan.now)
-          (GathersOthers plan.now fields target operands (locals.old, out.old))
-          (locals.new, out.new)
-          result
-    }
 {
-    let Fields { id, variant, next } = fields;
-    if next >= plan.field_count(id, variant) {
-        return Step::Done(construct(target, plan.part(id).ty, variant, &operands, out));
-    }
-    let field = plan.field(id, variant, next);
-    let value = locals.push(plan.part(field).ty);
-    operands.push(Operand::Copy(value));
-    let others = Fields {
-        next: next + 1,
-        ..fields
-    };
-    Step::Call(
-        Task::Part(field, Way::Gather(value)),
-        Frame::GatheredField(others, target, operands),
-    )
-}
-
-#[inline]
-fn construct(target: Local, ty: Ty, variant: u32, operands: &Table<Operand>, out: &mut Writer)
-    ensures { Writes out.old out.new (construction target ty variant operands.now) }
 {
-    out.assign(
-        target,
-        Rvalue::Construct(ty, variant, List::new(operands.as_slice())),
-    );
-}
-
-fn scatter_next_field(
-    plan: &Plan,
-    fields: Fields,
-    source: Operand,
-    locals: &mut Table<Ty>,
-    out: &mut Writer,
-) -> Next
-    requires { HasFields plan.now fields }
-    ensures {
-        Ends
-          (moving plan.now)
-          (ScattersOthers plan.now fields source (locals.old, out.old))
-          (locals.new, out.new)
-          result
-    }
 {
-    let Fields { id, variant, next } = fields;
-    if next >= plan.field_count(id, variant) {
-        return Step::Done(());
-    }
-    let field = plan.field(id, variant, next);
-    let value = locals.push(plan.part(field).ty);
-    out.assign(value, Rvalue::Extract(source, variant, next));
-    let others = Fields {
-        next: next + 1,
-        ..fields
-    };
-    Step::Call(
-        Task::Part(field, Way::Scatter(Operand::Copy(value))),
-        Frame::ScatteredField(others, source),
-    )
-}
-
-#[derive(Drop)]
-struct Starter<'a> {
-    plan: &'a Plan,
-    out: &'a mut Writer,
-}
-
-/// A frame is a part with one variant, and the index of its next field.
-impl<'a> Machine<PartId> for Starter<'a> {
-    type Frame = (PartId, u32);
-
-    type Value = ();
-
-    ghost contract = { lifted (keeping starter_keeps (λ it. it.out.old) λ kept. starting kept.0) };
-
-    fn start(&mut self, task: PartId) -> Step<PartId, (PartId, u32), ()> {
-        start_part(self.plan, task, self.out)
-    }
-
-    fn resume(&mut self, frame: (PartId, u32), value: ()) -> Step<PartId, (PartId, u32), ()> {
-        start_next_field(self.plan, frame.0, frame.1)
-    }
-}
-
-fn start_part(plan: &Plan, id: PartId, out: &mut Writer) -> Step<PartId, (PartId, u32), ()>
-    requires { HasPart plan.now id }
-    ensures { Ends (starting plan.now) ((starting plan.now).Post out.old id) out.new result }
 {
-    let variants = plan.piece_count(id);
-    if variants == 0 {
-        if plan.part(id).stays {
-            return Step::Done(());
-        }
-        return Step::Done(start_whole(plan.part(id), plan.local(id), out));
-    }
-    if variants > 1 {
-        return Step::Done(());
-    }
-    start_next_field(plan, id, 0)
-}
-
-fn start_next_field(plan: &Plan, id: PartId, next: u32) -> Step<PartId, (PartId, u32), ()>
-    requires { IsStruct plan.now id next }
-    ensures { (out : _) → Ends (starting plan.now) (StartsOthers plan.now id next out) out result }
 {
-    if next >= plan.field_count(id, 0) {
-        return Step::Done(());
-    }
-    Step::Call(plan.field(id, 0, next), (id, next + 1))
-}
-
-fn start_whole(part: Part, local: Local, out: &mut Writer)
-    ensures starts {
-        Wrote out.old out.new λ code. (frame : NewLocals)
-          → (IsTrue part.is_blank → IsBlank frame.context part.ty)
-          → (IsFalse part.is_blank → NeedsBytes frame.context (ty_of part.ty))
-          → WholeStarts frame (ty_of part.ty) local code
-    }
-    ensures scoped { (count : ℕ) → local < count → StaysScoped out.old out.new count }
-    ensures tame { AddsNoExit out.old out.new }
-    ensures typed { (count : ℕ) → IsTypeBelow count part.ty → StaysTyped out.old out.new count }
 {
-    if part.is_blank {
-        out.copy(local, Operand::Constant(part.ty, 0));
-    }
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};
+};
+};

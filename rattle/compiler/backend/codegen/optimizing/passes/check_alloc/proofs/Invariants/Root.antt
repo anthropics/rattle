@@ -1,42 +1,42 @@
+
+
+
+
+              now.after.now b-at;
+          (b-at ≤ now.before.now.nblocks)
+          (k-at ≤ edge_count now.term.now)
+          × Building now.search.old (now.b + 1);
+          × CasesFit now.term.now
+          × Holds generics.M-Machine.target now.sigs.now now.entries.now now.before.now
+          × Ready now.st.old
+        λ b-at.
+        λ b-at. (b-at ≤ now.f.now.nblocks) × Building now.search.old b-at;
+        λ k-at.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+      λ now. Ready now.st.old × Searching now.search.old now.entries.old now.before.now.nblocks;
+  loop-b = λ now.
+  loop-b = λ now.
+  loop-k = λ now.
+  loop-search =
+  loop-search-measure = λ now. 2 ^ 40 - now.search.clock;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub blocks_hold : (generics : _) → goal.blocks_hold-given {0} generics
+abbrev pub find : (generics : _) → goal.find-given {0} generics
+abbrev pub survey : (generics : _) → goal.survey-given {0} generics
+blocks_hold generics = record {
+find generics = record {
 from Prim.Native.Nat use ◌+◌, ◌-◌, ◌^◌, ◌≤◌
-use Rattle.check_alloc.crate.given {𝓁} as goal
 from Rattle.check_alloc.specs.Walked use Holds, Ready
 from Rattle.equation_func.specs.Searching use Building, Searching
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.wide_low.specs.Edges use CasesFit, edge_count
-
-abbrev pub blocks_hold : (generics : _) → goal.blocks_hold-given {0} generics
-blocks_hold generics = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          (b-at ≤ now.before.now.nblocks)
-          × Ready now.st.old
-          × Holds generics.M-Machine.target now.sigs.now now.entries.now now.before.now
-              now.after.now b-at;
-}
-
-abbrev pub find : (generics : _) → goal.find-given {0} generics
-find generics = record {
-  loop-search =
-      λ now. Ready now.st.old × Searching now.search.old now.entries.old now.before.now.nblocks;
-  loop-search-measure = λ now. 2 ^ 40 - now.search.clock;
-}
-
-abbrev pub survey : (generics : _) → goal.survey-given {0} generics
+from RattleGenerated.Prelude use ThisTarget
+mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
 survey generics = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. (b-at ≤ now.f.now.nblocks) × Building now.search.old b-at;
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ edge_count now.term.now)
-          × CasesFit now.term.now
-          × Building now.search.old (now.b + 1);
+use Rattle.check_alloc.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}
 }

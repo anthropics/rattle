@@ -1,8 +1,33 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+        ((program_for e).functions id);
+      (main_call e)
+      (Outcome.returned (aggregate four 0 (to_values [ a_byte 1, a_byte 0, a_byte 1, a_byte 0 ])))
+      (program_for e)
+      []
+      cond (eqb id await_id) (some (fn [ raw_pointer ] unit [] λ _. abort user_abort ⨾ skip))
+      contending_run
+    EndsWith
+    EndsWith impatient (main_call e) contending_run (Outcome.aborted user_abort) []
+  functions = λ id.
+-- `main` spawns, the child takes the allocator's lock, and `main` sleeps behind it. The child hands
+-- An `await` that panics. Only a thread that meets another at the lock calls it.
+-- Copyright 2026 Anthropic PBC
+-- over and sleeps until `main` answers. Then the child finishes.
+-- SPDX-License-Identifier: Apache-2.0
 -- Two runs, which show that `Whole.antt`'s theorem is about something.
-mod Runs {𝓁} where
+abbrev contending_run : Schedule
+abbrev e : Executable
+abbrev impatient : Program
+abbrev turns : (thread count : ℕ) → Schedule → Schedule
+contending_run = turns 0 5 (turns 1 1 (turns 0 3 (turns 1 4 (turns 0 3 (turns 1 24 [])))))
+e = together little64
+from native.Bool use eqb
 from Prim.Native.Nat use suc, zero, ℕ
 from RattleContracts.Main {𝓁} use Executable, main_call, program_for
 from RattleContractsTests.Memory.Fair.Code {𝓁} use await_id
@@ -18,41 +43,16 @@ from RattleMachineTests.Build use fn
 from RattleMachineTests.Run use Schedule
 from RattleOwnership.Setting {𝓁} use the_declarations, the_lifetimes, the_machine, the_notes
 from RattleSpecs.Contract {𝓁} use the_logic
-from native.Bool use eqb
 from std.Bool use cond
 from std.List use [], ◌∷◌
 from std.Option use some
 from std.Path use refl
-
-abbrev e : Executable
-e = together little64
-
-abbrev turns : (thread count : ℕ) → Schedule → Schedule
-turns thread zero later = later
-turns thread (suc count) later = (thread, 0) ∷ turns thread count later
-
--- `main` spawns, the child takes the allocator's lock, and `main` sleeps behind it. The child hands
--- over and sleeps until `main` answers. Then the child finishes.
-abbrev contending_run : Schedule
-contending_run = turns 0 5 (turns 1 1 (turns 0 3 (turns 1 4 (turns 0 3 (turns 1 24 [])))))
-
-may_return :
-    EndsWith
-      (program_for e)
-      (main_call e)
-      contending_run
-      (Outcome.returned (aggregate four 0 (to_values [ a_byte 1, a_byte 0, a_byte 1, a_byte 0 ])))
-      []
-may_return = refl
-
--- An `await` that panics. Only a thread that meets another at the lock calls it.
-abbrev impatient : Program
 impatient = record (program_for e) {
-  functions = λ id.
-      cond (eqb id await_id) (some (fn [ raw_pointer ] unit [] λ _. abort user_abort ⨾ skip))
-        ((program_for e).functions id);
-}
-
 may_contend_for_the_heap :
-    EndsWith impatient (main_call e) contending_run (Outcome.aborted user_abort) []
 may_contend_for_the_heap = refl
+may_return :
+may_return = refl
+mod Runs {𝓁} where
+turns thread (suc count) later = (thread, 0) ∷ turns thread count later
+turns thread zero later = later
+}

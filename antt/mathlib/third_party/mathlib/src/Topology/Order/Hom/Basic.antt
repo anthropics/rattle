@@ -1,25 +1,298 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                λ b. obtain (Surjective.unfold hf b) λ a ha. rw (← ha, ← comp_apply, e, comp_apply),
+              ext
+            ap λ k. comp k f)
+            unfold DFunLike.coe in (PartialOrder.lift ⟦◌⟧ fun_like.coe_injective').le_antisymm';
+          (λ e.
+          (λ e. ext λ a. Injective.unfold hg _ _ (rw (← comp_apply, e, comp_apply)), ap (comp g))
+          Continuous.comp (Continuous-to_fun f) (Continuous-to_fun g);
+          Path.shut λ i. record { to_fun = h i; monotone'' = rw (back h i) f.monotone'' } in
+          unfold DFunLike.coe OrderHom.comp in
+          {g : β →Co γ} {f₁ f₂ : α →Co β} (hg : Injective ⟦ g ⟧) → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
+          {g₁ g₂ : β →Co γ} {f : α →Co β} (hf : Surjective ⟦ f ⟧) → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
+          λ f. OrderHom.monotone' f.to_order_hom
+          ⦃to_continuous_map_class = ContinuousMapClass.mk λ f. f.continuous_to_fun'⦄
+        (f : α →Co β) where
+        (h : α →Co β)
+        (map_monotone : (f : F) → Monotone ⟦ f ⟧⟨ flF ⟩)
+        ContinuousOrderHomClass.mk
+        le_antisymm' =
+        let e : f.to_order_hom ≡ g.to_order_hom =
+        to_preorder = preorder;
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃tα : TopologicalSpace α⦄
+        λ i. record { to_order_hom = e i; continuous_to_fun' = rw (back e i) f.continuous_to_fun' }
+        → comp (comp f g) h ≡ comp f (comp g h)
+        → ContinuousOrderHomClass F α β
+        ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄ ⦃tγ : TopologicalSpace γ⦄
+        ⦃oγ : Preorder γ⦄ where
+        ⦃oγ : Preorder γ⦄ ⦃tδ : TopologicalSpace δ⦄ ⦃oδ : Preorder δ⦄ (f : γ →Co δ) (g : β →Co γ)
+        ⦃to_continuous_map_class : ContinuousMapClass F α β⦄
+        ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄ ⦃tγ : TopologicalSpace γ⦄
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → Inhabited (α →Co α)
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → α →Co α
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → ⟦ id α ⟧ ≡ Root.id
+      cancel_left {g} hg =
+      cancel_right {f} hf =
+      comp-id = refl
+      continuous_to_fun' =
+      continuous_to_fun' = cohF.map_continuous' f;
+      continuous_to_fun' = unfold DFunLike.coe OrderHom.copy in rw (out_eq h) f.continuous_to_fun';
+      id-comp = refl
+      instance abbrev pub partial_order : ⦃oβ : PartialOrder β⦄ → PartialOrder (α →Co β)
+      instance abbrev pub preorder : ⦃oβ : Preorder β⦄ → Preorder (α →Co β)
+      map_monotone' = map_monotone;
+      partial_order = record {
+      preorder = Preorder.lift {β = α → β} ⟦◌⟧
+      pub cancel_left :
+      pub cancel_right :
+      pub comp-id : comp f (id α) ≡ f
+      pub id-comp : comp (id β) f ≡ f
+      to_continuous_map_class = to_continuous_map_class;
+      to_order_hom = OrderHom.comp f.to_order_hom g.to_order_hom;
+      to_order_hom = OrderHom.copy f.to_order_hom f' (copy-coe-eq f f' h);
+      to_order_hom = record { to_fun = ⟦ f ⟧⟨ flF ⟩; monotone'' = cohF.map_monotone' f };
+      unfolding comp id DFunLike.coe OrderHom.comp
+      unfolding comp id DFunLike.coe OrderHom.comp
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      }
+      → Coded (ContinuousOrderHom α β)
+      → Continuous f.to_fun
+      → Monotone ⟦ f ⟧⟨ a ⟩
+      → α →ᶜ β
+      → ⟦ id α ⟧ a ≡ a
+      ⦃a : FunLike F α β⦄ ⦃i : ContinuousOrderHomClass F α β⦄ (f : F)
+      ⦃cohF : ContinuousOrderHomClass F α β⦄ where
+      ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄ where
+      ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ (f : α →Co β)
+      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄ where
+      ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄ (f : α →Co β)
+      ⦃tγ : TopologicalSpace γ⦄ ⦃oγ : Preorder γ⦄ (f : β →Co γ) (g : α →Co β) where
+    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+    (α : Type ℓ) ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ (β : Type κ) ⦃oβ : Preorder β⦄
+    -- `ContinuousOrderHom`.
+    -- Composition of `ContinuousOrderHom`s as a `ContinuousOrderHom`.
+    -- Copy of a `ContinuousOrderHom` with a new underlying function equal to the old one.
+    -- Turn an element of a type `F` satisfying `ContinuousOrderHomClass F α β` into an actual
+    : Type (ℓ ⊔ μ) where
+    Coded, CoeFun, El-coded, Enc, Mere, ap, back, by_prf, codes, obtain, out_all, out_eq, refl,
+    coe-comp = refl
+    coe-copy f f' h = refl
+    coe-to_order_hom f = refl
+    comp = record {
+    comp_apply a = refl
+    comp_assoc f g h = refl
+    continuous_order_hom_class =
+    continuous_order_hom_class as ContinuousOrderHom-continuous_order_hom_class,
+    ContinuousOrderHom.cancel_left, ContinuousOrderHom.coe-copy, ContinuousOrderHom.coe-comp)
+    ContinuousOrderHom.cancel_right, ContinuousOrderHom.id_apply, ContinuousOrderHom.comp-id,
+    ContinuousOrderHom.coe-to_order_hom, ContinuousOrderHom.id-comp, ContinuousOrderHom.comp_apply,
+    copy f f' h = record {
+    copy-coe-eq f f' h = h
+    copy-eq f f' h = DFunLike.ext' (out_eq h)
+    encodes = by_prf λ x _ _. x
+    encodes as ContinuousOrderHomClass-encodes, mere as ContinuousOrderHomClass-mere
+    ext {f} {g} h = DFunLike.ext f g h
+    ext_iff = (λ e a. ap (λ k. ⟦ k ⟧ a) e, ext)
+    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
+    fun_like as ContinuousOrderHom-fun_like,
+    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
+    fun_like-coe as ContinuousOrderHom-fun_like-coe, inhabited as ContinuousOrderHom-inhabited,
+    fun_like-coe-Injective = Injective.fold λ f g h.
+    FunLike, Inhabited, Injective, Monotone, Monotoneᵖ, OrderHom-coded, OrderHom-fun_like-coe,
+    instance abbrev pub encodes : Enc (ContinuousOrderHomClass F α β)
+    instance abbrev pub fun_like : FunLike (α →Co β) α β
+    instance abbrev pub fun_like-coe : CoeFun (α →Co β)
+    instance pub continuous_order_hom_class : ContinuousOrderHomClass (α →Co β) α β
+    instance pub mere : Mere (ContinuousOrderHomClass F α β)
+    instance pub to_order_hom_class : OrderHomClass F α β
+    mere = Root.mere λ x _ _. x
+    mk ⦃to_continuous_map_class⦄ map_monotone = record {
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
+    mod _ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ where
+    mod _ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄
+    OrderHomClass, PartialOrder, PartialOrder-to_preorder, Pi-partial_order, Pi-preorder, Preorder,
+    preorder as ContinuousOrderHom-preorder, partial_order as ContinuousOrderHom-partial_order
+    Preorder-to_le, Surjective, id, ◌→o◌, ◌∘◌, ⟦◌⟧⟨◌⟩
+    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
+    pub coe-copy : (f : α →Co β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
+    pub coe-to_order_hom : (f : α →Co β) → ⟦ f.to_order_hom ⟧ ≡ ⟦ f ⟧
+    pub comp_apply : (a : α) → ⟦ comp ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
+    pub comp_assoc {μ ν} :
+    pub copy-coe-eq : (f : α →Co β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → f' ≐ ⟦ f.to_order_hom ⟧
+    pub copy-eq : (f : α →Co β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
+    pub ext : {f g : α →Co β} (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
+    pub ext_iff : {f g : α →Co β} → f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
+    pub fun_like-coe-Injective : Injective λ (f : α →Co β). f.to_fun
+    pub mk :
+    pub to_fun-eq-coe : {f : α →Co β} → f.to_fun ≡ ⟦ f ⟧
+    to_continuous_order_hom f = record {
+    to_fun-eq-coe = refl
+    to_order_hom_class = RelHomClass.mk λ f a b. out_all (cohF.map_monotone' f ⬝ a ⬝ b)
+    to_order_hom_class as ContinuousOrderHomClass-to_order_hom_class
+    unfoldable pub comp : α →Co γ
+    unfoldable pub copy : (f : α →Co β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → α →Co β
+    unfoldable pub to_continuous_order_hom : (f : F) → α →Co β
+    unfolding comp DFunLike.coe OrderHom.comp
+    unfolding comp DFunLike.coe OrderHom.comp
+    unfolding comp DFunLike.coe OrderHom.comp
+    unfolding copy DFunLike.coe OrderHom.copy
+    unfolding copy DFunLike.coe OrderHom.copy
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding Monotoneᵖ
+    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+    }
+    }
+    }
+    }
+    Π_coded, Σ_coded, Ω, ≡_mere, ◌↔◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    → ContinuousMapClass F α β
+    → Type (ℓ ⊔ κ)
+    → Ω
+    ⦃i : ContinuousOrderHomClass F α β⦄
+    ⦃oβ : Preorder β⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ : Type (ℓ ⊔ κ) where
+    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃a : FunLike F α β⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄
+    ⦃tβ : TopologicalSpace β⦄
+  -- `id` as a `ContinuousOrderHom`.
+  -- Reinterpret a `ContinuousOrderHom` as a `ContinuousMap`.
+  coded = hlevel (codes, OrderHom.coded)
+  coe-id α = refl
+  Continuous-to_fun f = f.continuous_to_fun'
+  id α = record { to_order_hom = OrderHom.id; continuous_to_fun' = Continuous.id }
+  id_apply a = refl
+  inhabited α = record { default = id α }
+  instance abbrev pub inhabited {ℓ} :
+  instance pub coded {ℓ κ} :
+  map-Monotone ⦃i⦄ = i.map_monotone'
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+  pub coe-id {ℓ} :
+  pub Continuous-to_fun {ℓ κ} :
+  pub continuous_to_fun' : Continuous to_order_hom.to_fun
+  pub from mathlib.Base.Plain.Path use shut
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Prelude.Basic use id
+  pub id_apply {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ (a : α)
+  pub map-Monotone {ℓ κ μ} :
+  pub map_monotone' : (f : F) → Monotone ⟦ f ⟧⟨ flF ⟩
+  pub open to_continuous_map_class use *
+  pub open to_order_hom use *
+  pub to_continuous_map_class : ContinuousMapClass F α β
+  pub to_order_hom : α →o β
+  to_continuous_map f = record { to_fun = f.to_fun; continuous_to_fun' = f.continuous_to_fun' }
+  unfoldable pub id {ℓ} :
+  unfoldable pub to_continuous_map {ℓ κ} :
+  unfolding id DFunLike.coe
+  unfolding id DFunLike.coe
+  unfolding OrderHom.id
+--
+--
+--
+--
+--
+--
 --
 -- # Continuous order homomorphisms
---
--- This file defines continuous order homomorphisms, that is maps which are both continuous and
--- monotone. They are also called Priestley homomorphisms because they are the morphisms of the
--- category of Priestley spaces.
---
--- We use the `DFunLike` design, so each type of morphisms has a companion class which is meant to
--- be satisfied by itself and all stricter types.
---
--- ## Types of morphisms
---
--- * `ContinuousOrderHom`: Continuous monotone functions, aka Priestley homomorphisms.
---
 -- ## Classes
---
+-- ## Types of morphisms
+-- ### Top homomorphisms
+-- * `ContinuousOrderHom`: Continuous monotone functions, aka Priestley homomorphisms.
 -- * `ContinuousOrderHomClass`
-
+-- `ContinuousOrderHomClass F α β` states that `F` is a type of continuous monotone maps.
+-- Authors: Yaël Dillies
+-- be satisfied by itself and all stricter types.
+-- category of Priestley spaces.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- monotone. They are also called Priestley homomorphisms because they are the morphisms of the
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The type of continuous monotone maps from `α` to `β`, aka Priestley homomorphisms.
+-- This file defines continuous order homomorphisms, that is maps which are both continuous and
+-- We use the `DFunLike` design, so each type of morphisms has a companion class which is meant to
+-- ── rulesets
+abbrev pub ContinuousOrderHomClassᵖ {ℓ κ μ} :
+abbrev pub ◌→Co◌ {ℓ κ} :
+ContinuousOrderHomClass-to_continuous_map_class ⦃i⦄ = i.to_continuous_map_class
+ContinuousOrderHomClassᵖ F α β = ⟪ ContinuousOrderHomClass F α β ⟫
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use Continuous, ContinuousMapClass, TopologicalSpace, ◌→ᶜ◌
+infixr 0 ◌→Co◌
+instance pub ContinuousOrderHomClass-to_continuous_map_class {ℓ κ μ} :
+mod Path where
+mod Root where
+pub from ContinuousOrderHom use
+pub from ContinuousOrderHom use coded as ContinuousOrderHom-coded
+pub from ContinuousOrderHomClass use
+pub from ContinuousOrderHomClass use
+pub mod ContinuousOrderHom where
+pub mod ContinuousOrderHom where
+pub mod ContinuousOrderHom where
+pub mod ContinuousOrderHomClass where
+pub mod ContinuousOrderHomClass where
+pub record ContinuousOrderHom {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+pub record ContinuousOrderHomClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃oα : Preorder α⦄
+pub ruleset simps = (ContinuousOrderHom.coe-id, ContinuousOrderHom.comp_assoc,
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
@@ -27,279 +300,6 @@ use mathlib.Order.Basic.PartialOrder
 use mathlib.Order.Basic.Preorder
 use mathlib.Order.Hom.Basic.OrderHom
 use mathlib.Order.RelIso.Basic.RelHomClass
-from mathlib.Prelude.Base use
-    Coded, CoeFun, El-coded, Enc, Mere, ap, back, by_prf, codes, obtain, out_all, out_eq, refl,
-    Π_coded, Σ_coded, Ω, ≡_mere, ◌↔◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    FunLike, Inhabited, Injective, Monotone, Monotoneᵖ, OrderHom-coded, OrderHom-fun_like-coe,
-    OrderHomClass, PartialOrder, PartialOrder-to_preorder, Pi-partial_order, Pi-preorder, Preorder,
-    Preorder-to_le, Surjective, id, ◌→o◌, ◌∘◌, ⟦◌⟧⟨◌⟩
-from mathlib.Prelude.Topology use Continuous, ContinuousMapClass, TopologicalSpace, ◌→ᶜ◌
 use mathlib.Topology.Continuous.Continuous
 use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-  pub from mathlib.Prelude.Basic use id
-
--- The type of continuous monotone maps from `α` to `β`, aka Priestley homomorphisms.
-pub record ContinuousOrderHom {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ : Type (ℓ ⊔ κ) where
-  pub to_order_hom : α →o β
-  pub open to_order_hom use *
-  pub continuous_to_fun' : Continuous to_order_hom.to_fun
-
-pub mod ContinuousOrderHom where
-  instance pub coded {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
-      → Coded (ContinuousOrderHom α β)
-  coded = hlevel (codes, OrderHom.coded)
-
-pub from ContinuousOrderHom use coded as ContinuousOrderHom-coded
-
-infixr 0 ◌→Co◌
-abbrev pub ◌→Co◌ {ℓ κ} :
-    (α : Type ℓ) ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ (β : Type κ) ⦃oβ : Preorder β⦄
-    ⦃tβ : TopologicalSpace β⦄
-    → Type (ℓ ⊔ κ)
 ◌→Co◌ α β = ContinuousOrderHom α β
-
-pub mod ContinuousOrderHom where
-  pub Continuous-to_fun {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ (f : α →Co β)
-      → Continuous f.to_fun
-  Continuous-to_fun f = f.continuous_to_fun'
-
--- `ContinuousOrderHomClass F α β` states that `F` is a type of continuous monotone maps.
-pub record ContinuousOrderHomClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃oα : Preorder α⦄
-    ⦃oβ : Preorder β⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄
-    : Type (ℓ ⊔ μ) where
-  pub to_continuous_map_class : ContinuousMapClass F α β
-  pub open to_continuous_map_class use *
-  pub map_monotone' : (f : F) → Monotone ⟦ f ⟧⟨ flF ⟩
-
-abbrev pub ContinuousOrderHomClassᵖ {ℓ κ μ} :
-    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄
-    → Ω
-ContinuousOrderHomClassᵖ F α β = ⟪ ContinuousOrderHomClass F α β ⟫
-
-pub mod ContinuousOrderHomClass where
-  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄ where
-    instance abbrev pub encodes : Enc (ContinuousOrderHomClass F α β)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (ContinuousOrderHomClass F α β)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        ⦃to_continuous_map_class : ContinuousMapClass F α β⦄
-        (map_monotone : (f : F) → Monotone ⟦ f ⟧⟨ flF ⟩)
-        → ContinuousOrderHomClass F α β
-    mk ⦃to_continuous_map_class⦄ map_monotone = record {
-      to_continuous_map_class = to_continuous_map_class;
-      map_monotone' = map_monotone;
-    }
-
-pub from ContinuousOrderHomClass use
-    encodes as ContinuousOrderHomClass-encodes, mere as ContinuousOrderHomClass-mere
-
-instance pub ContinuousOrderHomClass-to_continuous_map_class {ℓ κ μ} :
-    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃a : FunLike F α β⦄
-    ⦃i : ContinuousOrderHomClass F α β⦄
-    → ContinuousMapClass F α β
-ContinuousOrderHomClass-to_continuous_map_class ⦃i⦄ = i.to_continuous_map_class
-
-pub mod ContinuousOrderHomClass where
-  pub map-Monotone {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
-      ⦃a : FunLike F α β⦄ ⦃i : ContinuousOrderHomClass F α β⦄ (f : F)
-      → Monotone ⟦ f ⟧⟨ a ⟩
-  map-Monotone ⦃i⦄ = i.map_monotone'
-
-  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄
-      ⦃cohF : ContinuousOrderHomClass F α β⦄ where
-    instance pub to_order_hom_class : OrderHomClass F α β
-    unfolding Monotoneᵖ
-    to_order_hom_class = RelHomClass.mk λ f a b. out_all (cohF.map_monotone' f ⬝ a ⬝ b)
-
-    -- Turn an element of a type `F` satisfying `ContinuousOrderHomClass F α β` into an actual
-    -- `ContinuousOrderHom`.
-    unfoldable pub to_continuous_order_hom : (f : F) → α →Co β
-    to_continuous_order_hom f = record {
-      to_order_hom = record { to_fun = ⟦ f ⟧⟨ flF ⟩; monotone'' = cohF.map_monotone' f };
-      continuous_to_fun' = cohF.map_continuous' f;
-    }
-
-pub from ContinuousOrderHomClass use
-    to_order_hom_class as ContinuousOrderHomClass-to_order_hom_class
-
--- ### Top homomorphisms
-
-pub mod ContinuousOrderHom where
-  -- Reinterpret a `ContinuousOrderHom` as a `ContinuousMap`.
-  unfoldable pub to_continuous_map {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
-      ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄ (f : α →Co β)
-      → α →ᶜ β
-  to_continuous_map f = record { to_fun = f.to_fun; continuous_to_fun' = f.continuous_to_fun' }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄ where
-    pub fun_like-coe-Injective : Injective λ (f : α →Co β). f.to_fun
-    fun_like-coe-Injective = Injective.fold λ f g h.
-        let e : f.to_order_hom ≡ g.to_order_hom =
-          Path.shut λ i. record { to_fun = h i; monotone'' = rw (back h i) f.monotone'' } in
-        λ i. record { to_order_hom = e i; continuous_to_fun' = rw (back e i) f.continuous_to_fun' }
-
-    instance abbrev pub fun_like : FunLike (α →Co β) α β
-    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
-
-    instance pub continuous_order_hom_class : ContinuousOrderHomClass (α →Co β) α β
-    unfolding DFunLike.coe
-    continuous_order_hom_class =
-        ContinuousOrderHomClass.mk
-          ⦃to_continuous_map_class = ContinuousMapClass.mk λ f. f.continuous_to_fun'⦄
-          λ f. OrderHom.monotone' f.to_order_hom
-
-    instance abbrev pub fun_like-coe : CoeFun (α →Co β)
-    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
-
-    pub coe-to_order_hom : (f : α →Co β) → ⟦ f.to_order_hom ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    coe-to_order_hom f = refl
-
-    pub to_fun-eq-coe : {f : α →Co β} → f.to_fun ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe = refl
-
-    pub ext : {f g : α →Co β} (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
-    ext {f} {g} h = DFunLike.ext f g h
-
-    pub ext_iff : {f g : α →Co β} → f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
-    ext_iff = (λ e a. ap (λ k. ⟦ k ⟧ a) e, ext)
-
-    pub copy-coe-eq : (f : α →Co β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → f' ≐ ⟦ f.to_order_hom ⟧
-    unfolding DFunLike.coe
-    copy-coe-eq f f' h = h
-
-    -- Copy of a `ContinuousOrderHom` with a new underlying function equal to the old one.
-    unfoldable pub copy : (f : α →Co β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → α →Co β
-    copy f f' h = record {
-      to_order_hom = OrderHom.copy f.to_order_hom f' (copy-coe-eq f f' h);
-      continuous_to_fun' = unfold DFunLike.coe OrderHom.copy in rw (out_eq h) f.continuous_to_fun';
-    }
-
-    pub coe-copy : (f : α →Co β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
-    unfolding copy DFunLike.coe OrderHom.copy
-    coe-copy f f' h = refl
-
-    pub copy-eq : (f : α →Co β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
-    unfolding copy DFunLike.coe OrderHom.copy
-    copy-eq f f' h = DFunLike.ext' (out_eq h)
-
-  -- `id` as a `ContinuousOrderHom`.
-  unfoldable pub id {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → α →Co α
-  unfolding OrderHom.id
-  id α = record { to_order_hom = OrderHom.id; continuous_to_fun' = Continuous.id }
-
-  instance abbrev pub inhabited {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → Inhabited (α →Co α)
-  inhabited α = record { default = id α }
-
-  pub coe-id {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → ⟦ id α ⟧ ≡ Root.id
-  unfolding id DFunLike.coe
-  coe-id α = refl
-
-  pub id_apply {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ (a : α)
-      → ⟦ id α ⟧ a ≡ a
-  unfolding id DFunLike.coe
-  id_apply a = refl
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄
-      ⦃tγ : TopologicalSpace γ⦄ ⦃oγ : Preorder γ⦄ (f : β →Co γ) (g : α →Co β) where
-    -- Composition of `ContinuousOrderHom`s as a `ContinuousOrderHom`.
-    unfoldable pub comp : α →Co γ
-    comp = record {
-      to_order_hom = OrderHom.comp f.to_order_hom g.to_order_hom;
-      continuous_to_fun' =
-          unfold DFunLike.coe OrderHom.comp in
-          Continuous.comp (Continuous-to_fun f) (Continuous-to_fun g);
-    }
-
-    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
-    unfolding comp DFunLike.coe OrderHom.comp
-    coe-comp = refl
-
-    pub comp_apply : (a : α) → ⟦ comp ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
-    unfolding comp DFunLike.coe OrderHom.comp
-    comp_apply a = refl
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub comp_assoc {μ ν} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃tα : TopologicalSpace α⦄
-        ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄ ⦃tγ : TopologicalSpace γ⦄
-        ⦃oγ : Preorder γ⦄ ⦃tδ : TopologicalSpace δ⦄ ⦃oδ : Preorder δ⦄ (f : γ →Co δ) (g : β →Co γ)
-        (h : α →Co β)
-        → comp (comp f g) h ≡ comp f (comp g h)
-    unfolding comp DFunLike.coe OrderHom.comp
-    comp_assoc f g h = refl
-
-    mod _ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄
-        (f : α →Co β) where
-      pub comp-id : comp f (id α) ≡ f
-      unfolding comp id DFunLike.coe OrderHom.comp
-      comp-id = refl
-
-      pub id-comp : comp (id β) f ≡ f
-      unfolding comp id DFunLike.coe OrderHom.comp
-      id-comp = refl
-
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
-        ⦃tβ : TopologicalSpace β⦄ ⦃oβ : Preorder β⦄ ⦃tγ : TopologicalSpace γ⦄
-        ⦃oγ : Preorder γ⦄ where
-      pub cancel_right :
-          {g₁ g₂ : β →Co γ} {f : α →Co β} (hf : Surjective ⟦ f ⟧) → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
-      cancel_right {f} hf =
-          (λ e.
-              ext
-                λ b. obtain (Surjective.unfold hf b) λ a ha. rw (← ha, ← comp_apply, e, comp_apply),
-            ap λ k. comp k f)
-
-      pub cancel_left :
-          {g : β →Co γ} {f₁ f₂ : α →Co β} (hg : Injective ⟦ g ⟧) → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
-      cancel_left {g} hg =
-          (λ e. ext λ a. Injective.unfold hg _ _ (rw (← comp_apply, e, comp_apply)), ap (comp g))
-
-    mod _ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ ⦃tβ : TopologicalSpace β⦄ where
-      instance abbrev pub preorder : ⦃oβ : Preorder β⦄ → Preorder (α →Co β)
-      preorder = Preorder.lift {β = α → β} ⟦◌⟧
-
-      instance abbrev pub partial_order : ⦃oβ : PartialOrder β⦄ → PartialOrder (α →Co β)
-      partial_order = record {
-        to_preorder = preorder;
-        le_antisymm' =
-            unfold DFunLike.coe in (PartialOrder.lift ⟦◌⟧ fun_like.coe_injective').le_antisymm';
-      }
-
-pub from ContinuousOrderHom use
-    fun_like as ContinuousOrderHom-fun_like,
-    continuous_order_hom_class as ContinuousOrderHom-continuous_order_hom_class,
-    fun_like-coe as ContinuousOrderHom-fun_like-coe, inhabited as ContinuousOrderHom-inhabited,
-    preorder as ContinuousOrderHom-preorder, partial_order as ContinuousOrderHom-partial_order
-
--- ── rulesets
-pub ruleset simps = (ContinuousOrderHom.coe-id, ContinuousOrderHom.comp_assoc,
-    ContinuousOrderHom.cancel_right, ContinuousOrderHom.id_apply, ContinuousOrderHom.comp-id,
-    ContinuousOrderHom.coe-to_order_hom, ContinuousOrderHom.id-comp, ContinuousOrderHom.comp_apply,
-    ContinuousOrderHom.cancel_left, ContinuousOrderHom.coe-copy, ContinuousOrderHom.coe-comp)

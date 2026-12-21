@@ -1,20 +1,150 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            body: Data::new(),
+            frame: Frame::new(),
+            head: Data::new(),
+            next: 0,
+            whole_head: Data::new(),
+            word_count: 0,
+          × (units_in body < 2 ^ 64 → next ≡ units_in body)
+          × IsBody body
+        // The first word below a descriptor's address is its code.
+        AreLoose head
+        ensures { IfOk result (Finishes start.now self.old) }
+        ensures { result ≡ self.now.word_count }
+        ensures { self.new ≡ no_draft word_count }
+        ensures { self.new ≡ with_body self.old [ Datum.Mark result ] }
+        ensures { self.new ≡ with_body self.old more.now }
+        ensures { self.new ≡ with_head self.old more.now }
+        ensures { self.new ≡ with_piece self.old result piece.now }
+        ensures { self.new ≡ with_plan self.old result plan.now ending.now }
+        ensures { self.new ≡ with_word_count self.old count }
+        let (head, body) = (self.whole_head.as_slice(), self.body.as_slice());
+        let globals = self.word_count.saturating_sub(1);
+        let place = self.add_piece(plan.steps());
+        let place = self.push_mark();
+        place
+        place
+        requires { AreLoose more.now }
+        requires { AreLoose more.now }
+        requires { AreLoose piece.now }
+        requires { AreLoose plan.now.steps × AreLoose ending.now }
+        requires { AreLoose start.now × 0 < units_in start.now }
+        Sections {
+        self.body.clear();
+        self.body.push(Datum::Mark(self.next));
+        self.body.push_all(more);
+        self.head.clear();
+        self.head.push_all(more);
+        self.next
+        self.next = 0;
+        self.next = self.next.saturating_add(unit_count(more));
+        self.push_body(ending);
+        self.push_body(piece);
+        self.set_word_count(plan.limit());
+        self.whole_head.clear();
+        self.whole_head.push_all(self.head.as_slice());
+        self.whole_head.push_all(start);
+        self.word_count
+        self.word_count = count;
+        self.word_count = word_count;
+        write(head, body, globals, &mut self.frame)
+        }
+        λ head body word_count next whole_head frame. record { head = head; body = body; word_count = word_count }
+    /// Gives its place.
+    /// Gives the place of its steps.
+    /// How many words the item's tables have below their address.
+    /// The header begins with `start`.
+    /// The place after the body.
+    /// These two are buffers for `finish`.
+    body: Data,
+    Draft, Finishes, PlansOne, no_draft, with_body, with_head, with_piece, with_plan,
+    ensures { IfOk result (PlansOne graph.now ty first plan.new) }
+    first: usize,
+    fn push_mark(&mut self) -> u64
+    fn set_word_count(&mut self, count: usize)
+    frame: Frame,
+    ghost invariant: {
+    ghost Sections = {
+    ghost Value = { Draft };
+    graph: &Graph,
+    head: Data,
+    let value = graph.ty(ty)?;
+    next: u64,
+    Ok(plan.operand(work.cells(), value))
+    plan.make(graph.nodes(), &[value], &[], first, work)?;
+    plan: &mut Plan,
+    pub fn add_piece(&mut self, piece: &[Datum]) -> u64
+    pub fn add_plan(&mut self, plan: &Plan, ending: &[Datum]) -> u64
+    pub fn finish(&mut self, start: &[Datum]) -> Result<Written, Error>
+    pub fn new() -> Sections {
+    pub fn push_body(&mut self, more: &[Datum])
+    pub fn push_head(&mut self, more: &[Datum])
+    pub fn start(&mut self, word_count: usize)
+    pub fn word_count(&self) -> usize
+    requires { IsOrdered graph.now }
+    ty: Ty,
+    whole_head: Data,
+    with_word_count
+    word_count: usize,
+    work: &mut Work,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    },
+    };
+  from Rattle.recipes.specs.Drafts use
+#[derive(Drop)]
+) -> Result<Operand, Error>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A recipe's header, and the pieces to which that leads.
-
+/// Plans the steps for one type or witness, and says where they leave it.
 ghost {
-  from Rattle.recipes.specs.Drafts use
-    Draft, Finishes, PlansOne, no_draft, with_body, with_head, with_piece, with_plan,
-    with_word_count
-};
 ghost { from Rattle.recipes.specs.Fitting use AreLoose, IsBody, units_in };
 ghost { from Rattle.recipes.specs.Order use IsOrdered };
 ghost { from Rattle.recipes.types use data-Datum as Datum };
 ghost { from RattleLemmas.Results use IfOk };
-
-use crate::Error;
+impl Model for Sections {
+impl Sections {
+pub const END: Datum = Datum::Number(step::END as u64);
+pub fn plan_one(
+pub struct Sections {
 use crate::data::{Data, Datum, Operand};
+use crate::Error;
 use crate::format::step;
 use crate::frame::{Frame, unit_count};
 use crate::graph::Graph;
@@ -22,139 +152,9 @@ use crate::plan::{Plan, Work};
 use crate::writer::{Written, write};
 use mir::Ty;
 use std::marker::Model;
-
-pub const END: Datum = Datum::Number(step::END as u64);
-
-#[derive(Drop)]
-pub struct Sections {
-    head: Data,
-    body: Data,
-    /// How many words the item's tables have below their address.
-    word_count: usize,
-    /// The place after the body.
-    next: u64,
-    /// These two are buffers for `finish`.
-    whole_head: Data,
-    frame: Frame,
-    ghost invariant: {
-        AreLoose head
-          × IsBody body
-          × (units_in body < 2 ^ 64 → next ≡ units_in body)
-    },
-}
-
-impl Model for Sections {
-    ghost Value = { Draft };
-
-    ghost Sections = {
-        λ head body word_count next whole_head frame. record { head = head; body = body; word_count = word_count }
-    };
-}
-
-impl Sections {
-    pub fn new() -> Sections {
-        Sections {
-            head: Data::new(),
-            body: Data::new(),
-            word_count: 0,
-            next: 0,
-            whole_head: Data::new(),
-            frame: Frame::new(),
-        }
-    }
-
-    pub fn start(&mut self, word_count: usize)
-        ensures { self.new ≡ no_draft word_count }
-    {
-        self.head.clear();
-        self.body.clear();
-        self.word_count = word_count;
-        self.next = 0;
-    }
-
-    pub fn word_count(&self) -> usize
-        ensures { result ≡ self.now.word_count }
-    {
-        self.word_count
-    }
-
-    fn set_word_count(&mut self, count: usize)
-        ensures { self.new ≡ with_word_count self.old count }
-    {
-        self.word_count = count;
-    }
-
-    pub fn push_head(&mut self, more: &[Datum])
-        requires { AreLoose more.now }
-        ensures { self.new ≡ with_head self.old more.now }
-    {
-        self.head.push_all(more);
-    }
-
-    pub fn push_body(&mut self, more: &[Datum])
-        requires { AreLoose more.now }
-        ensures { self.new ≡ with_body self.old more.now }
-    {
-        self.next = self.next.saturating_add(unit_count(more));
-        self.body.push_all(more);
-    }
-
-    fn push_mark(&mut self) -> u64
-        ensures { self.new ≡ with_body self.old [ Datum.Mark result ] }
-    {
-        self.body.push(Datum::Mark(self.next));
-        self.next
-    }
-
-    /// Gives its place.
-    pub fn add_piece(&mut self, piece: &[Datum]) -> u64
-        requires { AreLoose piece.now }
-        ensures { self.new ≡ with_piece self.old result piece.now }
-    {
-        let place = self.push_mark();
-        self.push_body(piece);
-        place
-    }
-
-    /// Gives the place of its steps.
-    pub fn add_plan(&mut self, plan: &Plan, ending: &[Datum]) -> u64
-        requires { AreLoose plan.now.steps × AreLoose ending.now }
-        ensures { self.new ≡ with_plan self.old result plan.now ending.now }
-    {
-        let place = self.add_piece(plan.steps());
-        self.push_body(ending);
-        self.set_word_count(plan.limit());
-        place
-    }
-
-    /// The header begins with `start`.
-    pub fn finish(&mut self, start: &[Datum]) -> Result<Written, Error>
-        requires { AreLoose start.now × 0 < units_in start.now }
-        ensures { IfOk result (Finishes start.now self.old) }
-    {
-        self.whole_head.clear();
-        self.whole_head.push_all(start);
-        self.whole_head.push_all(self.head.as_slice());
-
-        // The first word below a descriptor's address is its code.
-        let globals = self.word_count.saturating_sub(1);
-        let (head, body) = (self.whole_head.as_slice(), self.body.as_slice());
-        write(head, body, globals, &mut self.frame)
-    }
-}
-
-/// Plans the steps for one type or witness, and says where they leave it.
-pub fn plan_one(
-    graph: &Graph,
-    ty: Ty,
-    first: usize,
-    plan: &mut Plan,
-    work: &mut Work,
-) -> Result<Operand, Error>
-    requires { IsOrdered graph.now }
-    ensures { IfOk result (PlansOne graph.now ty first plan.new) }
 {
-    let value = graph.ty(ty)?;
-    plan.make(graph.nodes(), &[value], &[], first, work)?;
-    Ok(plan.operand(work.cells(), value))
 }
+}
+}
+}
+};

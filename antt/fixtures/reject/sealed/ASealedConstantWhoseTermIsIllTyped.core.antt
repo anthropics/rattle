@@ -1,17 +1,17 @@
--- expect: reject [ExpectedDataType] c
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The sealed constant": u is checked against A under ψ.
 
-data ℕ : Type 0 where
-  zero : ℕ
+
+
+
+
   suc : ℕ → ℕ
-
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- docs/kernel/sealed.md, "The sealed constant": u is checked against A under ψ.
+-- expect: reject [ExpectedDataType] c
+-- SPDX-License-Identifier: Apache-2.0
+data ℕ : Type 0 where
+sealed c : Sub (ℕ → ℕ) [Υ υf ↦ zero]
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 symbol υf
-
 δf : ℕ → ℕ
 δf = λ n. suc (suc n)
-
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-sealed c : Sub (ℕ → ℕ) [Υ υf ↦ zero]

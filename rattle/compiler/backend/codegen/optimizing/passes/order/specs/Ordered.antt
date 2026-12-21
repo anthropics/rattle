@@ -1,36 +1,36 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the search for the order keeps: every row of its tables names one of the first n blocks, so
+
+
+
+
+
+  pub count : o.npost ≤ BLOCKS
+  pub ends : (b : ℕ) → b < n → (get_or o.other_end b no_label).id < n
+  pub links : (b : ℕ) → b < n → LinkIn n (get_or o.next b Link.End)
+  pub most : n ≤ BLOCKS
+  pub placed : o.len ≤ BLOCKS
+  pub posts : (k : ℕ) → k < o.npost → (get_or o.post k no_label).id < n
+  pub some_block : 0 < n
+-- Copyright 2026 Anthropic PBC
 -- each can index them.
+-- SPDX-License-Identifier: Apache-2.0
+-- the walk has seen none of the first n blocks
+-- what join asks
+-- What the search for the order keeps: every row of its tables names one of the first n blocks, so
+abbrev pub Joins : ℕ → Order → Label → Label → Type 0
+abbrev pub LinkIn : ℕ → Link → Type 0
+abbrev pub no_label : Label
+abbrev pub Unseen : ℕ → Order → Type 0
+from native.List use get_or
 from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
 from Rattle.block_order.types use order-Link as Link, order-Order as Order
 from Rattle.ids.types use Label
 from Rattle.wide_low.specs.TheConstants use BLOCKS
-from native.List use get_or
 from std.Bool use false
 from std.Path use ◌≡◌
-
-abbrev pub LinkIn : ℕ → Link → Type 0
-LinkIn n Link.End = Unit {0}
-LinkIn n (Link.To b) = b.id < n
-
-abbrev pub no_label : Label
-no_label = record { id = 0 }
-
-pub record Chained (n : ℕ) (o : Order) : Type 0 where
-  pub some_block : 0 < n
-  pub most : n ≤ BLOCKS
-  pub count : o.npost ≤ BLOCKS
-  pub posts : (k : ℕ) → k < o.npost → (get_or o.post k no_label).id < n
-  pub ends : (b : ℕ) → b < n → (get_or o.other_end b no_label).id < n
-  pub links : (b : ℕ) → b < n → LinkIn n (get_or o.next b Link.End)
-  pub placed : o.len ≤ BLOCKS
-
--- what join asks
-abbrev pub Joins : ℕ → Order → Label → Label → Type 0
 Joins n o from to = Chained n o × (from.id < n) × (to.id < n)
-
--- the walk has seen none of the first n blocks
-abbrev pub Unseen : ℕ → Order → Type 0
+LinkIn n (Link.To b) = b.id < n
+LinkIn n Link.End = Unit {0}
+no_label = record { id = 0 }
+pub record Chained (n : ℕ) (o : Order) : Type 0 where
 Unseen n o = (b : ℕ) → b < n → get_or o.seen b false ≡ false

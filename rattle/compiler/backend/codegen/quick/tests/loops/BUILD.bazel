@@ -1,16 +1,7 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//bazel:rules.bzl", "rattle_test")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "flat_loops",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:logic",
-    deps = [
+
+
         "//compiler/backend/codegen/quick:flat",
         "//compiler/backend/object",
         "//compiler/backend/passes/quick-specialize:specializer",
@@ -20,19 +11,28 @@ rattle_library(
         "//compiler/mir",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "flat_loops_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":flat_loops.tests",
-)
-
-rattle_test(
-    name = "flat_loops_run",
     args = ["600"],
     const_eval = True,
+    const_eval = True,
     crate = ":flat_loops",
+    crate = ":flat_loops.tests",
+    deps = [
+    logic = "//compiler:logic",
+    name = "flat_loops",
+    name = "flat_loops_run",
+    name = "flat_loops_test",
     proved = False,
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//bazel:rules.bzl", "rattle_test")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+rattle_test(
+theorem_test(

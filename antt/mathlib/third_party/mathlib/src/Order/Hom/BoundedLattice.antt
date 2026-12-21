@@ -1,1598 +1,1598 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
+                  (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g)))).to_fun
+                  f.to_lattice_hom;
+                (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
+                (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g)))).to_fun
+                (sym (comp_apply g f₁ a) ∙ ap (λ k. ⟦ k ⟧ a) h ∙ comp_apply g f₂ a),
+                (λ x. sym (comp_apply g₁ f x) ∙ ap (λ k. ⟦ k ⟧ x) h ∙ comp_apply g₂ f x) y,
+                b
+                Path.shut λ i. record { to_fun = h i; map_sup'' = rw (back h i) f.map_sup'' } in
+                ⟦ Equiv.symm (LatticeHom.dual {α = α} {β = β} ⦃lα = lα⦄ ⦃lβ = lβ⦄) ⟧
+                ⟦ LatticeHom.dual {α = α} {β = β} ⦃lα = lα⦄ ⦃lβ = lβ⦄ ⟧ f.to_lattice_hom;
+              (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' f))
+              (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' f))
+              (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' g))
+              (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' g))
+              (record { to_fun = ⟦ f ⟧; map_sup'' = recode (map-sup {α = β} {β = γ} f) })
+              (record { to_fun = ⟦ g ⟧; map_sup'' = recode (map-sup {α = α} {β = β} g) })
+              (record { to_fun = ⟦ g ⟧; map_sup'' = recode (map-sup {α = α} {β = β} g) })
+              (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
+              (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
+              (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g)))).to_fun
+              (Surjective.forall hf {p = λ y. ⟦ g₁ ⟧ y ≡ ⟦ g₂ ⟧ y}).1
+              a
+              ext λ b. obtain (Surjective.unfold hf b) λ a e. rw (← e, ← comp_apply, h, comp_apply),
+              ext λ b. obtain (Surjective.unfold hf b) λ a e. rw (← e, ← comp_apply, h, comp_apply),
+              Injective.unfold hg _ _
+              λ f a b. in_eq (LatticeHom.map-inf' f.to_lattice_hom a b)⦄⦄
+              λ f a b. in_eq (SupHom.map-sup' f.to_lattice_hom.to_sup_hom a b)⦄
+              λ i. record { to_sup_hom = e' i; map_inf'' = rw (back e' i) f.map_inf'' } in
+            (a ⊓ b)
+            (BoundedOrderHom.comp (to_bounded_order_hom f) (to_bounded_order_hom g)));
+            (BoundedOrderHom.comp (to_bounded_order_hom f) (to_bounded_order_hom g)));
+            (InfHom.mk ⟦ f ⟧ (recode (map-inf {α = β} {β = γ} f)))
+            (InfHom.mk ⟦ f ⟧ (recode (map-inf {α = β} {β = γ} f)))
+            (InfHom.mk ⟦ g ⟧ (recode (map-inf {α = α} {β = β} g)))
+            (LatticeHom.mk
+            (LatticeHom.mk
+            (LatticeHom.mk
+            (LatticeHom.mk
+            (OrderHom.of_class f.to_lattice_hom).monotone'';
+            (record { to_fun = ⟦ g ⟧; map_inf'' = recode (map-inf {α = α} {β = β} g) })
+            (record { to_fun = ⟦ g ⟧; map_sup'' = recode (map-sup {α = α} {β = β} g) })
+            (Subtype P)
+            (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
+            (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
+            (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
+            (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g)))
+            (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g))))
+            ap (comp g))
+            ap λ g. comp g f)
+            ap λ g. comp g f)
+            ap λ k. comp k f)
+            let e' : f.to_sup_hom ≡ g.to_sup_hom =
+            map_bot'' = f.map_top'';
+            map_bot'' = f.map_top'';
+            map_bot'' = f.map_top'';
+            map_top'' = f.map_bot'';
+            map_top'' = f.map_bot'';
+            map_top'' = f.map_bot'';
+            OrderHom.comp SupHom.comp in
+            OrderHom.comp SupHom.comp in
+            OrderHom.copy SupHom.copy in
+            OrderHom.copy SupHom.copy in
+            to_inf_hom = ⟦ SupHom.dual ⦃maxα = maxα⦄ ⦃maxβ = maxβ⦄ ⟧ f.to_sup_hom;
+            to_lattice_hom =
+            to_lattice_hom =
+            to_sup_hom = ⟦ Equiv.symm (SupHom.dual ⦃maxα = maxα⦄ ⦃maxβ = maxβ⦄) ⟧ f.to_inf_hom;
+            unfold DFunLike.coe OrderHom.of_class in
+            Up.BoundedLattice.BoundedLatticeHom.comp in
+            Up.BoundedLattice.BoundedLatticeHom.comp in
+            β
+            ⊓ (SupHom.comp
+            ⦃lα = Subtype.lattice Psup Pinf⦄
+            ⦃oα = Subtype.bounded_order Pbot Ptop⦄
+            ⦃to_inf_hom_class = InfHomClass.mk
+            ⦃to_sup_hom_class = SupHomClass.mk
+          (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' comp)
+          (in_all λ f. in_eq refl) (in_all λ f. in_eq refl)
+          (in_all λ f. in_eq refl) (in_all λ f. in_eq refl)
+          (SupHom.comp
+          (SupHom.mk ⟦ comp ⟧ (recode (map-sup {α = α} {β = γ} comp)))
+          (λ f. out_eq f.map_top'') λ f. out_eq f.map_bot''
+          (λ f. record {
+          (λ f. record {
+          (λ f. record {
+          (λ f. record {
+          (λ h.
+          (λ h.
+          (λ h. ext λ a.
+          (λ h. ext λ a. Injective.unfold hg _ _ (rw (← comp_apply, h, comp_apply)), ap (comp g))
+          (λ h. ext λ a. Injective.unfold hg _ _ (rw (← comp_apply, h, comp_apply)), ap (comp g))
+          (λ h. ext λ y.
+          coe-comp-Lattice-hom'-map_inf
+          in_eq (BoundedOrderHom.map-bot'
+          in_eq (BoundedOrderHom.map-bot' (BoundedOrderHom.copy (to_bounded_order_hom f) f' h));
+          in_eq (BoundedOrderHom.map-top'
+          in_eq (BoundedOrderHom.map-top' (BoundedOrderHom.copy (to_bounded_order_hom f) f' h));
+          in_eq (TopHom.map-top' (TopHom.comp (to_top_hom f) (to_top_hom g)));
+          in_eq (TopHom.map-top' (TopHom.copy (to_top_hom f) f' h));
+          let instance j = Subtype.order_top {p = P} Ptop in InfTopHom (Subtype P) β
+          map_bot'' = f.map_top'';
+          map_bot'' = rw (back e i) f.map_bot'';
+          map_top'' = f.map_bot'';
+          map_top'' = rw (back e i) f.map_top'';
+          Path.shut
+          Path.shut λ i. record { to_fun = h i; map_inf'' = rw (back h i) f.map_inf'' } in
+          Path.shut λ i. record { to_fun = h i; map_sup'' = rw (back h i) f.map_sup'' } in
+          recode (map-inf {α = α} {β = γ} comp))
+          recode (map-sup {α = α} {β = γ} comp))
+          semilattice_inf-coe-lt-coe semilattice_inf-map-inf
+          semilattice_sup-coe-lt-coe semilattice_sup-map-sup
+          to_inf_hom = ⟦ Equiv.symm (InfHom.dual ⦃minα = minα⦄ ⦃minβ = minβ⦄) ⟧ f.to_sup_hom;
+          to_lattice_hom = e i;
+          to_sup_hom = ⟦ InfHom.dual ⦃minα = minα⦄ ⦃minβ = minβ⦄ ⟧ f.to_inf_hom;
+          unfold DFunLike.coe InfHom.comp TopHom.comp in
+          unfold DFunLike.coe InfHom.copy TopHom.copy in
+          unfold DFunLike.coe LatticeHom.comp SupHom.comp
+          unfold DFunLike.coe LatticeHom.comp SupHom.comp
+          unfold to_bounded_order_hom BoundedOrderHom.comp DFunLike.coe LatticeHom.comp
+          unfold to_bounded_order_hom BoundedOrderHom.comp DFunLike.coe LatticeHom.comp
+          unfold to_bounded_order_hom BoundedOrderHom.copy DFunLike.coe LatticeHom.copy
+          unfold to_bounded_order_hom BoundedOrderHom.copy DFunLike.coe LatticeHom.copy
+          {g : BoundedLatticeHom β γ} {f₁ f₂ : BoundedLatticeHom α β} (hg : Injective ⟦ g ⟧)
+          {g₁ g₂ : BoundedLatticeHom β γ} {f : BoundedLatticeHom α β} (hf : Surjective ⟦ f ⟧)
+          })
+          })
+          })
+          })
+          λ f. in_eq (map-bot' f)
+          λ f. in_eq (map-top' f)
+          → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
+          → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
+          → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
+          → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
+          → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
+          → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
+          ≐ (SupHom.comp
+          ≡ comp (⟦ dual {α = β} {β = γ} ⟧ g) (⟦ dual {α = α} {β = β} ⟧ f)
+          ≡ comp (⟦ Equiv.symm (dual {α = β} {β = γ}) ⟧ g) (⟦ Equiv.symm (dual {α = α} {β = β}) ⟧ f)
+          ≡ comp (⟦ Equiv.symm (dual {α = β} {β = γ}) ⟧ g) (⟦ Equiv.symm (dual {α = α} {β = β}) ⟧ f)
+          ≡ SupBotHom.comp (⟦ dual {α = β} {β = γ} ⟧ g) (⟦ dual {α = α} {β = β} ⟧ f)
+          ⦃to_inf_hom_class = InfHomClass.mk λ f a b. in_eq (InfHom.map-inf' f.to_inf_hom a b)⦄
+          ⦃to_lattice_hom_class = LatticeHomClass.mk
+          ⦃to_sup_hom_class = SupHomClass.mk λ f a b. in_eq (SupHom.map-sup' f.to_sup_hom a b)⦄
+        (f : BoundedLatticeHom (α ᵒᵈ) (β ᵒᵈ))
+        (f : BoundedLatticeHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → BoundedLatticeHom α β
+        (f : BoundedLatticeHom α β) where
+        (f : InfTopHom (α ᵒᵈ) (β ᵒᵈ))
+        (f : InfTopHom α β)
+        (f : InfTopHom γ δ) (g : InfTopHom β γ) (h : InfTopHom α β)
+        (f : SupBotHom γ δ) (g : SupBotHom β γ) (h : SupBotHom α β)
+        (g : BoundedLatticeHom β γ) (h : BoundedLatticeHom α β)
+        (in_all λ _. in_eq refl) (in_all λ _. in_eq refl)
+        (map_bot : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ)
+        (map_bot' : to_lattice_hom.to_fun ⊥ₒ ≐ ⊥ₒ)
+        (map_top : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≡ ⊤) (map_bot : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≡ ⊥ₒ)
+        (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y)))
+        (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y))) where
+        (Psup : (x y : β) → El (P x) → El (P y) → El (P (x ⊔ y)))
+        (Psup : (x y : β) → El (P x) → El (P y) → El (P (x ⊔ y)))
+        (to_lattice_hom : LatticeHom α β) (map_top' : to_lattice_hom.to_fun ⊤ ≐ ⊤)
+        (x : Subtype P)
+        (λ f. record {
+        (λ f. record {
+        BoundedLatticeHomClass.intro
+        Equiv.mk
+        Equiv.mk
+        in_eq (BotHom.map-bot' (BotHom.comp (to_bot_hom f) (to_bot_hom g)));
+        in_eq (BotHom.map-bot' (BotHom.copy (to_bot_hom f) f' h));
+        in_eq (BoundedOrderHom.map-bot' (BoundedOrderHom.id α));
+        in_eq (BoundedOrderHom.map-top' (BoundedOrderHom.id α));
+        InfHom.mk (⟦ f ⟧ ∘ ⟦ g ⟧) (
+        InfHom.mk ⟦ comp ⟧ (recode (map-inf {α = α} {β = γ} comp))
+        InfTopHomClass.mk
+        Injective.semilattice_inf {β = α → β} ⟦◌⟧ DFunLike.coe-Injective semilattice_inf-coe-le-coe
+        Injective.semilattice_sup {β = α → β} ⟦◌⟧ DFunLike.coe-Injective semilattice_sup-coe-le-coe
+        LatticeHom.mk
+        LatticeHom.mk {β = γ}
+        let e : f.to_inf_hom ≡ g.to_inf_hom =
+        let e : f.to_lattice_hom ≡ g.to_lattice_hom =
+        let e : f.to_sup_hom ≡ g.to_sup_hom =
+        let instance j = Subtype.order_bot {p = P} Pbot in SupBotHom (Subtype P) β
+        map_bot'' = unfold DFunLike.coe in (to_bot_hom f ⊔ to_bot_hom g).map_bot'';
+        map_top'' = unfold DFunLike.coe in (to_top_hom f ⊓ to_top_hom g).map_top'';
+        monotone'' =
+        SupBotHomClass.mk
+        SupHom.mk (⟦ f ⟧ ∘ ⟦ g ⟧) (
+        SupHom.mk ⟦ comp ⟧ (recode (map-sup {α = α} {β = γ} comp))
+        to_fun = f.to_fun;
+        to_inf_hom = f.to_inf_hom ⊓ g.to_inf_hom;
+        to_sup_hom = f.to_sup_hom ⊔ g.to_sup_hom;
+        top = record { to_inf_hom = ⊤; map_top'' = unfold InfHom.const in in_refl };
+        unfold BotHom.comp DFunLike.coe SupHom.comp in
+        unfold BotHom.copy DFunLike.coe SupHom.copy in
+        unfold BoundedOrderHom.id LatticeHom.id OrderHom.id in
+        unfold BoundedOrderHom.id LatticeHom.id OrderHom.id in
+        {P : β → Ω} (Pbot : El (P ⊥ₒ)) (Ptop : El (P ⊤))
+        {P : β → Ω} (Ptop : El (P ⊤)) (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y)))
+        {P : β → Ω} (Ptop : El (P ⊤)) (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y)))
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄
+        }
+        })
+        })
+        λ f. in_eq (BoundedOrderHomClass.map-bot f)
+        λ i. record {
+        λ i. record { to_inf_hom = e i; map_top'' = rw (back e i) f.map_top'' }
+        λ i. record { to_sup_hom = e i; map_bot'' = rw (back e i) f.map_bot'' }
+        → (SupHom.comp
+        → BoundedLatticeHom
+        → BoundedLatticeHom α β
+        → BoundedLatticeHomClass F α β
+        → BoundedLatticeHomClass F α β
+        → comp (comp f g) h ≡ comp f (comp g h)
+        → comp (comp f g) h ≡ comp f (comp g h)
+        → comp (comp f g) h ≡ comp f (comp g h)
+        → comp (id β) f ≡ f
+        → comp f (id α) ≡ f
+        → InfTopHomClass F α β
+        → let instance i = Subtype.semilattice_inf Pinf in
+        → Max (SupBotHom α β)
+        → SupBotHom α β ≃ InfTopHom (α ᵒᵈ) (β ᵒᵈ)
+        → SupBotHomClass F α β
+        → ⇑ (⟦ ⟦ Equiv.symm dual ⟧ f ⟧ (⇓ a)) ≡ ⟦ f ⟧ a
+        → ⟦ comp f g ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
+        → ⟦ dual {α = α} {β = γ} ⟧ (comp g f)
+        → ⟦ dual {α = α} {β = γ} ⟧ (comp g f)
+        → ⟦ Equiv.symm (dual {α = α} {β = α}) ⟧ (id (α ᵒᵈ)) ≡ id α
+        → ⟦ Equiv.symm (dual {α = α} {β = α}) ⟧ (InfTopHom.id (α ᵒᵈ)) ≡ id α
+        → ⟦ Equiv.symm (dual {α = α} {β = α}) ⟧ (SupBotHom.id (α ᵒᵈ)) ≡ id α
+        → ⟦ Equiv.symm (dual {α = α} {β = γ}) ⟧ (comp g f)
+        → ⟦ Equiv.symm (dual {α = α} {β = γ}) ⟧ (InfTopHom.comp g f)
+        → ⟦ mk f hf hf' ⟧ ≡ ⟦ f ⟧
+        → ⟦ subtype_val Ptop Pinf ⟧ x ≡ x.0
+        ≡ comp (⟦ Equiv.symm (dual {α = β} {β = γ}) ⟧ g) (⟦ Equiv.symm (dual {α = α} {β = β}) ⟧ f)
+        ≡ InfHom.comp
+        ≡ InfHom.comp
+        ≡ InfTopHom.comp (⟦ dual {α = β} {β = γ} ⟧ g) (⟦ dual {α = α} {β = β} ⟧ f)
+        ≡ LatticeHom.comp
+        ≡ LatticeHom.comp {β = β}
+        ≡ SupHom.comp
+        ≡ SupHom.comp
+        ⦃a : FunLike F α β⦄ ⦃i : BoundedLatticeHomClass F α β⦄ (f : F) → ⟦ f ⟧⟨ a ⟩ ⊥ₒ ≡ ⊥ₒ
+        ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄ where
+        ⦃flF : FunLike F α β⦄ ⦃to_lattice_hom_class : LatticeHomClass F α β⦄
+        ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ → ⟦ dual {α = α} {β = α} ⟧ (id α) ≡ id (α ᵒᵈ)
+        ⦃lγ : Lattice γ⦄ ⦃lδ : Lattice δ⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
+        ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄
+        ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄ (g : InfTopHom (β ᵒᵈ) (γ ᵒᵈ))
+        ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄ ⦃maxδ : Max δ⦄ ⦃botδ : Bot δ⦄
+        ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄ (f : SupBotHom β γ) (g : SupBotHom α β) (a : α)
+        ⦃minα : Min α⦄ ⦃topα : Top α⦄ → ⟦ dual {α = α} {β = α} ⟧ (id α) ≡ SupBotHom.id (α ᵒᵈ)
+        ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄ (g : InfTopHom β γ)
+        ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄ ⦃minδ : Min δ⦄ ⦃topδ : Top δ⦄
+        ⦃oα : BoundedOrder α⦄ ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ ⦃lγ : Lattice γ⦄
+        ⦃oα : BoundedOrder α⦄ ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ ⦃lγ : Lattice γ⦄
+        ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ ⦃oγ : BoundedOrder γ⦄ where
+        ⦃oγ : BoundedOrder γ⦄ (g : BoundedLatticeHom (β ᵒᵈ) (γ ᵒᵈ))
+        ⦃oγ : BoundedOrder γ⦄ (g : BoundedLatticeHom β γ) (f : BoundedLatticeHom α β)
+        ⦃oγ : BoundedOrder γ⦄ ⦃oδ : BoundedOrder δ⦄ (f : BoundedLatticeHom γ δ)
+        ⦃to_lattice_hom_class : LatticeHomClass F α β⦄ (map_top : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤)
+        ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄ where
+      (a b : α) → ⟦ f ⟧⟨ flF ⟩ (a ⊓ b) ≐ ⟦ f ⟧⟨ flF ⟩ a ⊓ ⟦ f ⟧⟨ flF ⟩ b
+      (a b : α) → ⟦ f ⟧⟨ flF ⟩ (a ⊔ b) ≐ ⟦ f ⟧⟨ flF ⟩ a ⊔ ⟦ f ⟧⟨ flF ⟩ b
+      (f : InfTopHom β γ) (g : InfTopHom α β) (a : α)
+      (f : InfTopHom β γ) (g : InfTopHom α β) where
+      (f : SupBotHom β γ) (g : SupBotHom α β)
+      (f : SupBotHom β γ) (g : SupBotHom α β)
+      (g : SupBotHom (β ᵒᵈ) (γ ᵒᵈ)) (f : SupBotHom (α ᵒᵈ) (β ᵒᵈ))
+      (g : SupBotHom β γ) (f : SupBotHom α β)
+      (h : IsCompl a b)
+      (Pbot : El (P ⊥ₒ)) (Psup : (x y : β) → El (P x) → El (P y) → El (P (x ⊔ y)))
+      (Pbot : El (P ⊥ₒ)) (Psup : (x y : β) → El (P x) → El (P y) → El (P (x ⊔ y))) where
+      (Ptop : El (P ⊤)) (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y)))
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ → BoundedLatticeHom α α
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ → ⟦ id α ⟧ ≡ Root.id
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
+      (α : Type ℓ) ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ → Inhabited (SupBotHom α α)
+      (α : Type ℓ) ⦃minα : Min α⦄ ⦃topα : Top α⦄ → Inhabited (InfTopHom α α)
+      bot = record { to_sup_hom = ⊥ₒ; map_bot'' = unfold SupHom.const in in_refl };
+      BoundedLatticeHomClass-to_lattice_hom_class.map_inf' f
+      BoundedLatticeHomClass-to_lattice_hom_class.map_sup' f
+      BoundedLatticeHomClass.mk (λ f. in_eq (BoundedOrderHomClass.map-top f))
+      BoundedOrderHomClass.mk (λ f. in_eq (map-top f)) λ f. in_eq (map-bot f)
+      cancel_left {g} hg =
+      cancel_left {g} hg =
+      cancel_left {g} {f₁} {f₂} hg =
+      cancel_right {f} hf =
+      cancel_right {f} hf =
+      cancel_right {g₁} {g₂} {f} hf =
+      comp-id = ext λ a. refl
+      comp-id = ext λ a. refl
+      Equiv.mk
+      id-comp = ext λ a. refl
+      id-comp = ext λ a. refl
+      iff.1 (sym (map-inf f a b) ∙ ap (λ z. ⟦ f ⟧⟨ flF ⟩ z) (eq-bot h) ∙ map-bot f)
+      iff.1 (sym (map-sup f a b) ∙ ap (λ z. ⟦ f ⟧⟨ flF ⟩ z) (eq-top h) ∙ map-top f)
+      InfTopHomClass.to_top_hom_class.map_top' f
+      le_top' = unfold DFunLike.coe InfHom.const ◌≤ᵖ◌ in λ x. in_all λ x'. le-top {a = ⟦ x ⟧ x'};
+      map_bot' = map_bot;
+      map_bot' = map_bot;
+      map_bot' = recode map_bot;
+      map_bot'' =
+      map_bot'' =
+      map_bot'' = in_eq (dec f.map_bot'');
+      map_bot'' = map_bot';
+      map_bot'' = unfold LatticeHom.subtype_val SupHom.subtype_val in in_refl;
+      map_top' = map_top;
+      map_top' = map_top;
+      map_top' = recode map_top;
+      map_top'' =
+      map_top'' =
+      map_top'' =
+      map_top'' =
+      map_top'' = f.map_top'';
+      map_top'' = in_eq (dec f.map_top'');
+      map_top'' = map_top';
+      map_top'' = unfold InfHom.subtype_val in in_refl;
+      map_top'' = unfold LatticeHom.subtype_val SupHom.subtype_val in in_refl;
+      max = λ f g. record {
+      min = λ f g. record {
+      pub cancel_left :
+      pub cancel_left : {g : InfTopHom β γ} {f₁ f₂ : InfTopHom α β} (hg : Injective ⟦ g ⟧)
+      pub cancel_left : {g : SupBotHom β γ} {f₁ f₂ : SupBotHom α β} (hg : Injective ⟦ g ⟧)
+      pub cancel_right :
+      pub cancel_right : {g₁ g₂ : InfTopHom β γ} {f : InfTopHom α β} (hf : Surjective ⟦ f ⟧)
+      pub cancel_right : {g₁ g₂ : SupBotHom β γ} {f : SupBotHom α β} (hf : Surjective ⟦ f ⟧)
+      pub comp-id : comp f (id α) ≡ f
+      pub comp-id : comp f (id α) ≡ f
+      pub id-comp : comp (id β) f ≡ f
+      pub id-comp : comp (id β) f ≡ f
+      pub subtype_val-coe : ⟦ subtype_val Pbot Ptop Psup Pinf ⟧ ≡ λ a. a.0
+      pub subtype_val_apply : (x : Subtype P) → ⟦ subtype_val Pbot Ptop Psup Pinf ⟧ x ≡ x.0
+      subtype_val-coe = refl
+      subtype_val_apply x = refl
+      SupBotHomClass.to_bot_hom_class.map_bot' f
+      to_inf_hom = InfHom.comp f.to_inf_hom g.to_inf_hom;
+      to_inf_hom = InfHom.copy f.to_inf_hom f' copy-eq-to_inf_hom;
+      to_inf_hom = InfHom.subtype_val Pinf;
+      to_inf_hom = record { to_fun = f.to_fun; map_inf'' = f.map_inf'' };
+      to_inf_hom_class = to_inf_hom_class;
+      to_lattice_hom = LatticeHom.comp f.to_lattice_hom g.to_lattice_hom;
+      to_lattice_hom = LatticeHom.copy f.to_lattice_hom f' h;
+      to_lattice_hom = LatticeHom.subtype_val Psup Pinf;
+      to_lattice_hom = to_lattice_hom;
+      to_lattice_hom_class = to_lattice_hom_class;
+      to_lattice_hom_class = to_lattice_hom_class;
+      to_order_hom = record {
+      to_sup_hom_class = to_sup_hom_class;
+      to_top = record {
+      unfolding comp id DFunLike.coe LatticeHom.comp LatticeHom.id SupHom.comp
+      unfolding comp id DFunLike.coe LatticeHom.comp LatticeHom.id SupHom.comp
+      unfolding DFunLike.coe InfHom.comp comp id
+      unfolding DFunLike.coe InfHom.comp comp id
+      unfolding subtype_val DFunLike.coe LatticeHom.subtype_val
+      unfolding subtype_val DFunLike.coe LatticeHom.subtype_val
+      {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄ ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄
+      {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄ ⦃minα : Min α⦄ ⦃minβ : Min β⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃minβ : Min β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃minβ : Min β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ {P : β → Ω}
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ {P : β → Ω}
+      };
+      };
+      };
+      };
+      → BotHomClass F α β
+      → BoundedLatticeHomClass F α β
+      → BoundedOrderHomClass F α β
+      → Coded (BoundedLatticeHom α β)
+      → Coded (InfTopHom α β)
+      → Coded (SupBotHom α β)
+      → Codisjoint (⟦ f ⟧⟨ flF ⟩ a) (⟦ f ⟧⟨ flF ⟩ b)
+      → copy f f' h ≡ f
+      → copy f f' h ≡ f
+      → Disjoint (⟦ f ⟧⟨ flF ⟩ a) (⟦ f ⟧⟨ flF ⟩ b)
+      → f.to_fun ⊤ ≡ ⊤
+      → f.to_fun ⊥ₒ ≡ ⊥ₒ
+      → InfTopHom α β ≃ SupBotHom (α ᵒᵈ) (β ᵒᵈ)
+      → InfTopHomClass F α β
+      → InfTopHomClass F α β
+      → Inhabited (BoundedLatticeHom α α)
+      → IsCompl (⟦ f ⟧⟨ flF ⟩ a) (⟦ f ⟧⟨ flF ⟩ b)
+      → let instance i = Subtype.semilattice_sup Psup in
+      → OrderBot (SupBotHom α β)
+      → SupBotHom α β
+      → SupBotHom α γ
+      → SupBotHomClass F α β
+      → SupBotHomClass F α β
+      → TopHomClass F α β
+      → ⟦ comp f g ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
+      → ⟦ comp f g ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
+      → ⟦ copy f f' h ⟧ ≡ f'
+      → ⟦ dual {α = α} {β = γ} ⟧ (comp g f)
+      → ⟦ Equiv.symm (dual {α = α} {β = γ}) ⟧ (SupBotHom.comp g f)
+      → ⟦ f ⊓ g ⟧ ≡ ⟦ f ⟧ ⊓ ⟦ g ⟧
+      → ⟦ f ⊔ g ⟧ ≡ ⟦ f ⟧ ⊔ ⟦ g ⟧
+      → ⟦ f ⟧⟨ a ⟩ ⊤ ≡ ⊤
+      → ⟦ f ⟧⟨ a ⟩ ⊥ₒ ≡ ⊥ₒ
+      → ⟦ mk f hf ⟧ ≡ ⟦ f ⟧
+      → ⟦ subtype_val Ptop Pinf ⟧ ≡ λ a. a.0
+      → ⟦ to_bot_hom f ⟧ ≡ ⟦ f ⟧
+      → ⟦ ⊤ {α = InfTopHom α β} ⟧ ≡ ⊤
+      → ⟦ ⊥ₒ {α = SupBotHom α β} ⟧ a ≡ ⊥ₒ
+      ⦃bhF : BotHomClass F α β⦄ ⦃ihF : InfHomClass F α β⦄ {a b : α} (f : F) (h : Disjoint a b)
+      ⦃blhF : BoundedLatticeHomClass F α β⦄ where
+      ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄
+      ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β)
+      ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ ⦃sbhF : SupBotHomClass F α β⦄
+      ⦃botβ : Bot β⦄ where
+      ⦃botβ : Bot β⦄ ⦃flF : FunLike F α β⦄ where
+      ⦃flF : FunLike F α β⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄
+      ⦃i : InfTopHomClass F α β⦄ (f : F)
+      ⦃i : SupBotHomClass F α β⦄ (f : F)
+      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃flF : FunLike F α β⦄ ⦃oα : BoundedOrder α⦄
+      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃flF : FunLike F α β⦄ ⦃oα : OrderBot α⦄ ⦃oβ : OrderBot β⦄
+      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃flF : FunLike F α β⦄ ⦃oα : OrderTop α⦄ ⦃oβ : OrderTop β⦄
+      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃lγ : Lattice γ⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
+      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
+      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ where
+      ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄
+      ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄
+      ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
+      ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ (f : BoundedLatticeHom α β) where
+      ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ where
+      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄
+      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ (f g : InfTopHom α β)
+      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ where
+      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ where
+      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ where
+      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄
+      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ (a : α)
+      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ (f g : SupBotHom α β)
+      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ where
+      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ where
+      ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄
+      ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄
+      ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄
+      ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ ⦃a : FunLike F α β⦄
+      ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ ⦃flF : FunLike F α β⦄
+      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β)
+      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧)
+      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧)
+      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧)
+      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ where
+      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ where
+      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ where
+      ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄ ⦃topβ : Top β⦄ ⦃a : FunLike F α β⦄
+      ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄ ⦃topβ : Top β⦄ ⦃flF : FunLike F α β⦄
+      ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄
+      ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄
+      ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄
+      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄
+      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfHom α β) (hf : f.to_fun ⊤ ≐ ⊤)
+      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧)
+      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) where
+      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β) where
+      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ where
+      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ where
+      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ {f g : InfTopHom α β} where
+      ⦃oiF : OrderIsoClass F α β⦄
+      ⦃oiF : OrderIsoClass F α β⦄
+      ⦃oiF : OrderIsoClass F α β⦄
+      ⦃oα : BoundedOrder α⦄ ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ where
+      ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
+      ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ ⦃flF : FunLike F α β⦄ where
+      ⦃oβ : BoundedOrder β⦄ where
+      ⦃oβ : BoundedOrder β⦄ ⦃blhF : BoundedLatticeHomClass F α β⦄
+      ⦃oβ : BoundedOrder β⦄ ⦃blhF : BoundedLatticeHomClass F α β⦄ {a b : α} (f : F)
+      ⦃oγ : BoundedOrder γ⦄ (f : BoundedLatticeHom β γ) (g : BoundedLatticeHom α β) where
+      ⦃thF : TopHomClass F α β⦄ ⦃shF : SupHomClass F α β⦄ {a b : α} (f : F) (h : Codisjoint a b)
+      ⦃to_inf_hom_class : InfHomClass F α β⦄ (map_top : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≡ ⊤)
+      ⦃to_sup_hom_class : SupHomClass F α β⦄ (map_bot : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≡ ⊥ₒ)
+      ⦃topα : Top α⦄ ⦃topβ : Top β⦄
+      ⦃topα : Top α⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β)
+      ⦃topα : Top α⦄ ⦃topβ : Top β⦄ ⦃ithF : InfTopHomClass F α β⦄
+      ⦃topβ : Top β⦄ where
+      ⦃topβ : Top β⦄ ⦃flF : FunLike F α β⦄ where
+    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄
+    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
+    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
+    -- ### Bounded lattice homomorphisms
+    -- ### Dual homs
+    -- ### Finitary supremum homomorphisms
+    -- `Subtype.val` as a `BoundedLatticeHom`.
+    -- `Subtype.val` as an `InfTopHom`.
+    -- bounded lattices.
+    -- Composition of `BoundedLatticeHom`s as a `BoundedLatticeHom`.
+    -- Composition of `InfTopHom`s as an `InfTopHom`.
+    -- Copy of a `BoundedLatticeHom` with a new `to_fun` equal to the old one.
+    -- Copy of an `InfTopHom` with a new `to_fun` equal to the old one.
+    -- dual lattices.
+    -- Reinterpret a `BoundedLatticeHom` as a `BoundedOrderHom`.
+    -- Reinterpret a bounded lattice homomorphism as a bounded lattice homomorphism between the dual
+    -- Reinterpret a finitary supremum homomorphism as a finitary infimum homomorphism between the
+    : Type (ℓ ⊔ κ) where
+    abbrev pub mk :
+    abbrev pub mk : (to_inf_hom : InfHom α β) (map_top' : to_inf_hom.to_fun ⊤ ≐ ⊤) → InfTopHom α β
+    abbrev pub mk : (to_sup_hom : SupHom α β) (map_bot' : to_sup_hom.to_fun ⊥ₒ ≐ ⊥ₒ) → SupBotHom α β
+    abbrev pub to_bot_hom : (f : SupBotHom α β) → BotHom α β
+    abbrev pub to_inf_top_hom : (f : BoundedLatticeHom α β) → InfTopHom α β
+    abbrev pub to_sup_bot_hom : (f : BoundedLatticeHom α β) → SupBotHom α β
+    abbrev pub to_top_hom : (f : InfTopHom α β) → TopHom α β
+    BiheytingAlgebra-to_heyting_algebra, HeytingAlgebra-to_bounded_order
+    BooleanAlgebra, BooleanAlgebra-to_bounded_order, BooleanAlgebra-to_compl,
+    BooleanAlgebra-to_distrib_lattice, BooleanAlgebra-to_sdiff
+    bot_le' = unfold DFunLike.coe SupHom.const ◌≤ᵖ◌ in λ x. in_all λ x'. bot-le {a = ⟦ x ⟧ x'};
+    BotHom, BotHom-fun_like-coe, BotHom-has_max, BotHomClass, BoundedOrderHom,
+    bounded_lattice_hom_class =
+    bounded_lattice_hom_class as BoundedLatticeHom-bounded_lattice_hom_class,
+    BoundedLatticeHom.cancel_left, BoundedLatticeHom.coe-to_bounded_order_hom,
+    BoundedLatticeHom.coe-comp-inf-hom', BoundedLatticeHom.coe-to_inf_top_hom,
+    BoundedLatticeHom.coe-comp-Lattice-hom', SupBotHom.bot_apply, InfTopHom.dual-comp,
+    BoundedLatticeHom.coe-copy, InfTopHom.subtype_val-coe, InfTopHom.coe-to_inf_hom,
+    BoundedLatticeHom.coe-to_sup_bot_hom, SupBotHom.coe-comp)
+    BoundedLatticeHom.dual_symm_apply_to_fun, BoundedLatticeHom.coe-comp-sup-hom',
+    BoundedLatticeHom.id_apply, SupBotHom.id-to_fun, SupBotHom.coe-id,
+    BoundedLatticeHom.subtype_val-coe, SupBotHom.dual-comp, SupBotHom.symm_dual-comp,
+    BoundedLatticeHom.to_fun-eq-coe, BoundedLatticeHom.coe-comp, BoundedLatticeHom.comp_apply,
+    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot, OrderBot-to_bot,
+    BoundedOrderHom-fun_like-coe, BoundedOrderHomClass, OrderIsoClass-to_bot_hom_class,
+    Coded, CoeFun, El, Enc, Max, Mere, Min, Subtype, ap, back, by_prf, codes, dec, in_all, in_eq,
+    coe-bot = refl
+    coe-comp = refl
+    coe-comp = refl
+    coe-comp-inf-hom = refl
+    coe-comp-inf-hom' = refl
+    coe-comp-Lattice-hom = refl
+    coe-comp-Lattice-hom' = refl
+    coe-comp-Lattice-hom'-map_inf = recode (map-inf {α = α} {β = γ} comp)
+    coe-comp-sup-hom = refl
+    coe-comp-sup-hom' = refl
+    coe-copy = refl
+    coe-copy f f' h = refl
+    coe-mk f hf = refl
+    coe-mk f hf hf' = refl
+    coe-to_bounded_order_hom f = refl
+    coe-to_inf_hom = refl
+    coe-to_inf_top_hom f = refl
+    coe-to_lattice_hom f = refl
+    coe-to_sup_bot_hom f = refl
+    coe-to_sup_hom f = refl
+    coe-to_top_hom = refl
+    comp = record {
+    comp = record {
+    comp-id f = ext λ a. refl
+    comp_apply a = refl
+    comp_apply f g a = refl
+    comp_assoc f g h = refl
+    comp_assoc f g h = refl
+    comp_assoc f g h = refl
+    copy = record {
+    copy f f' h = record {
+    copy-eq f f' h = DFunLike.ext' (coe-copy f f' h ∙ out_eq h)
+    copy-eq-to_inf_hom = h
+    dual =
+    dual ⦃maxα⦄ ⦃maxβ⦄ =
+    dual-comp g f = refl
+    dual-comp g f = refl
+    dual-id = refl
+    dual-id = refl
+    dual-id = refl
+    dual_apply_to_fun f a = refl
+    dual_symm_apply_to_fun f a = refl
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes as BoundedLatticeHomClass-encodes, mere as BoundedLatticeHomClass-mere
+    ext h = DFunLike.ext f g h
+    ext {f} {g} h = DFunLike.ext f g h
+    ext {f} {g} h = DFunLike.ext f g h
+    ext_iff = (λ e a. ap (λ k. ⟦ k ⟧ a) e, ext)
+    ext_iff = DFunLike.ext_iff
+    ext_iff = DFunLike.ext_iff
+    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
+    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
+    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
+    fun_like as BoundedLatticeHom-fun_like,
+    fun_like as SupBotHom-fun_like, sup_bot_hom_class as SupBotHom-sup_bot_hom_class
+    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
+    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
+    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
+    fun_like-coe as BoundedLatticeHom-fun_like-coe, inhabited as BoundedLatticeHom-inhabited
+    fun_like-coe-Injective = Injective.fold λ f g h.
+    fun_like-coe-Injective = Injective.fold λ f g h.
+    fun_like-coe-Injective = Injective.fold λ f g h.
+    has_max = record {
+    has_min = record {
+    id-comp f = ext λ a. refl
+    in_refl, obtain, out_eq, recode, refl, sym, Ω, ⇑, ⇓, ⊤ᵖ, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∖◌, ◌∙◌, ◌≐◌, ◌≡◌,
+    inf_apply f g a = refl
+    inf_top_hom_class =
+    inf_top_hom_class as InfTopHom-inf_top_hom_class, fun_like-coe as InfTopHom-fun_like-coe
+    InfHom, InfHom-coded, InfHom-fun_like-coe, InfHom-has_min, InfHom-has_top, InfHomClass,
+    InfHomClass-to_order_hom_class, LatticeHom, LatticeHom-coded, LatticeHom-fun_like,
+    InfTopHom.cancel_left, BoundedLatticeHom.symm_dual-comp, BoundedLatticeHom.dual_apply_to_fun,
+    InfTopHom.coe-comp, InfTopHom.id-to_fun, InfTopHom.coe-id, BoundedLatticeHom.symm_dual-id,
+    InfTopHom.coe-to_top_hom, InfTopHom.symm_dual-id, InfTopHom.coe-inf, InfTopHom.top_apply,
+    InfTopHom.coe-top, SupBotHom.subtype_val-coe, BoundedLatticeHom.dual-comp, InfTopHom.comp_apply,
+    InfTopHom.subtype_val_apply, InfTopHom.dual-id, SupBotHom.comp_assoc, BoundedLatticeHom.comp-id,
+    instance abbrev pub encodes : Enc (BoundedLatticeHomClass F α β)
+    instance abbrev pub encodes : Enc (InfTopHomClass F α β)
+    instance abbrev pub encodes : Enc (SupBotHomClass F α β)
+    instance abbrev pub fun_like : FunLike (BoundedLatticeHom α β) α β
+    instance abbrev pub fun_like : FunLike (InfTopHom α β) α β
+    instance abbrev pub fun_like : FunLike (SupBotHom α β) α β
+    instance abbrev pub fun_like-coe : CoeFun (BoundedLatticeHom α β)
+    instance abbrev pub fun_like-coe : CoeFun (InfTopHom α β)
+    instance abbrev pub fun_like-coe : CoeFun (SupBotHom α β)
+    instance abbrev pub has_max :
+    instance abbrev pub has_min : Min (InfTopHom α β)
+    instance abbrev pub order_top : OrderTop (InfTopHom α β)
+    instance abbrev pub partial_order : PartialOrder (InfTopHom α β)
+    instance abbrev pub partial_order : PartialOrder (SupBotHom α β)
+    instance abbrev pub semilattice_inf : SemilatticeInf (InfTopHom α β)
+    instance abbrev pub semilattice_sup : SemilatticeSup (SupBotHom α β)
+    instance pub bounded_lattice_hom_class : BoundedLatticeHomClass (BoundedLatticeHom α β) α β
+    instance pub inf_top_hom_class : InfTopHomClass (InfTopHom α β) α β
+    instance pub mere : Mere (BoundedLatticeHomClass F α β)
+    instance pub mere : Mere (InfTopHomClass F α β)
+    instance pub mere : Mere (SupBotHomClass F α β)
+    instance pub sup_bot_hom_class : SupBotHomClass (SupBotHom α β) α β
+    instance pub to_inf_top_hom_class : InfTopHomClass F α β
+    instance pub to_sup_bot_hom_class : SupBotHomClass F α β
+    intro ⦃to_lattice_hom_class⦄ map_top map_bot = record {
+    Lattice, SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup
+    LatticeHom-fun_like-coe, LatticeHom-lattice_hom_class, LatticeHomClass,
+    LatticeHomClass-to_inf_hom_class, LatticeHomClass-to_sup_hom_class,
+    map-bot ⦃i⦄ = recode i.map_bot'
+    map-bot' = dec f.map_bot''
+    map-top ⦃i⦄ = recode i.map_top'
+    map-top' = dec f.map_top''
+    map_bot' = λ f. in_eq (map_bot f);
+    map_bot'' =
+    map_bot'' =
+    map_bot'' =
+    map_bot'' = unfold SupHom.subtype_val in in_refl;
+    map_top' = λ f. in_eq (map_top f);
+    map_top'' =
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mk to_inf_hom map_top' = record { to_inf_hom = to_inf_hom; map_top'' = map_top' }
+    mk to_lattice_hom map_top' map_bot' = record {
+    mk to_sup_hom map_bot' = record { to_sup_hom = to_sup_hom; map_bot'' = map_bot' }
+    mk ⦃to_inf_hom_class⦄ map_top = record {
+    mk ⦃to_lattice_hom_class⦄ map_top map_bot = record {
+    mk ⦃to_sup_hom_class⦄ map_bot = record {
+    mod _ {P : β → Ω} (Pbot : El (P ⊥ₒ)) (Ptop : El (P ⊤))
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃lγ : Lattice γ⦄
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄
+    mod _ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
+    mod _ ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β) where
+    order_top = record {
+    OrderDual, OrderDual-coded, OrderDual-has_max, OrderDual-has_min, OrderDual-unwrap-cast,
+    OrderDual-bounded_order, OrderDual-has_bot, OrderDual-has_top, OrderTop, OrderTop-to_top,
+    OrderDual-wrap-cast, ◌ᵒᵈ
+    OrderIsoClass-to_bounded_order_hom_class, OrderIsoClass-to_top_hom_class, TopHom,
+    OrderIsoClass-to_inf_hom_class, OrderIsoClass-to_lattice_hom_class,
+    OrderIsoClass-to_sup_hom_class, SupHom, SupHom-coded, SupHom-fun_like-coe, SupHom-has_bot,
+    partial_order = PartialOrder.lift {β = α → β} ⟦◌⟧ DFunLike.coe-Injective
+    partial_order = PartialOrder.lift {β = α → β} ⟦◌⟧ partial_order-inj
+    partial_order as SupBotHom-partial_order, semilattice_sup as SupBotHom-semilattice_sup
+    partial_order-inj = (fun_like {β = β}).coe_injective'
+    Pi-has_bot, Pi-has_top, bot-le, le-top
+    pub coe-bot : ⟦ ⊥ₒ {α = SupBotHom α β} ⟧ ≡ ⊥ₒ
+    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
+    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
+    pub coe-comp-inf-hom :
+    pub coe-comp-inf-hom' :
+    pub coe-comp-Lattice-hom :
+    pub coe-comp-Lattice-hom' :
+    pub coe-comp-Lattice-hom'-map_inf : (a b : α)
+    pub coe-comp-sup-hom :
+    pub coe-comp-sup-hom' :
+    pub coe-copy : (f : BoundedLatticeHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
+    pub coe-copy : ⟦ copy ⟧ ≡ f'
+    pub coe-mk : (f : LatticeHom α β) (hf : f.to_fun ⊤ ≐ ⊤) (hf' : f.to_fun ⊥ₒ ≐ ⊥ₒ)
+    pub coe-mk : (f : SupHom α β) (hf : f.to_fun ⊥ₒ ≐ ⊥ₒ) → ⟦ mk f hf ⟧ ≡ ⟦ f ⟧
+    pub coe-to_bounded_order_hom : (f : BoundedLatticeHom α β) → ⟦ to_bounded_order_hom f ⟧ ≡ ⟦ f ⟧
+    pub coe-to_inf_hom : ⟦ f.to_inf_hom ⟧ ≡ ⟦ f ⟧
+    pub coe-to_inf_top_hom : (f : BoundedLatticeHom α β) → ⟦ to_inf_top_hom f ⟧ ≡ ⟦ f ⟧
+    pub coe-to_lattice_hom : (f : BoundedLatticeHom α β) → ⟦ f.to_lattice_hom ⟧ ≡ ⟦ f ⟧
+    pub coe-to_sup_bot_hom : (f : BoundedLatticeHom α β) → ⟦ to_sup_bot_hom f ⟧ ≡ ⟦ f ⟧
+    pub coe-to_sup_hom : (f : SupBotHom α β) → ⟦ f.to_sup_hom ⟧ ≡ ⟦ f ⟧
+    pub coe-to_top_hom : ⟦ to_top_hom f ⟧ ≡ ⟦ f ⟧
+    pub comp-id : ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β)
+    pub comp_apply : (a : α) → ⟦ comp ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
+    pub comp_apply {μ} :
+    pub comp_assoc {μ ν} :
+    pub comp_assoc {μ ν} :
+    pub comp_assoc {μ ν} :
+    pub copy-eq : (f : BoundedLatticeHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
+    pub copy-eq-to_inf_hom : f' ≐ ⟦ f.to_inf_hom ⟧
+    pub dual-comp {κ μ} :
+    pub dual-comp {κ μ} :
+    pub dual-id :
+    pub dual-id :
+    pub dual-id : ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ → ⟦ dual {β = α} ⟧ (id α) ≡ InfTopHom.id (α ᵒᵈ)
+    pub dual_apply_to_fun : (f : BoundedLatticeHom α β) (a : α) → ⇓ (⟦ ⟦ dual ⟧ f ⟧ (⇑ a)) ≡ ⟦ f ⟧ a
+    pub dual_symm_apply_to_fun : (f : BoundedLatticeHom (α ᵒᵈ) (β ᵒᵈ)) (a : α ᵒᵈ)
+    pub ext : (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
+    pub ext : {f g : BoundedLatticeHom α β} (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
+    pub ext : {f g : SupBotHom α β} (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
+    pub ext_iff : f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
+    pub ext_iff : {f g : BoundedLatticeHom α β} → f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
+    pub ext_iff : {f g : SupBotHom α β} → f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
+    pub fun_like-coe-Injective : Injective λ (f : BoundedLatticeHom α β). f.to_fun
+    pub fun_like-coe-Injective : Injective λ (f : InfTopHom α β). f.to_fun
+    pub fun_like-coe-Injective : Injective λ (f : SupBotHom α β). f.to_fun
+    pub id-comp : ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β)
+    pub inf_apply : (f g : InfTopHom α β) (a : α) → ⟦ f ⊓ g ⟧ a ≡ ⟦ f ⟧ a ⊓ ⟦ g ⟧ a
+    pub intro :
+    pub map-bot :
+    pub map-bot' : f.to_fun ⊥ₒ ≡ ⊥ₒ
+    pub map-top : ⦃a : FunLike F α β⦄ ⦃i : BoundedLatticeHomClass F α β⦄ (f : F) → ⟦ f ⟧⟨ a ⟩ ⊤ ≡ ⊤
+    pub map-top' : f.to_fun ⊤ ≡ ⊤
+    pub mk :
+    pub mk : ⦃to_inf_hom_class : InfHomClass F α β⦄ (map_top : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤)
+    pub mk : ⦃to_sup_hom_class : SupHomClass F α β⦄ (map_bot : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ)
+    pub partial_order-inj : Injective (⟦◌⟧ {F = SupBotHom α β})
+    pub semilattice_inf-coe-le-coe : (x y : InfTopHom α β) → ⟦ y ⟧ ≤ ⟦ x ⟧ ↔ y ≤ x
+    pub semilattice_inf-coe-lt-coe : (x y : InfTopHom α β) → ⟦ y ⟧ < ⟦ x ⟧ ↔ y < x
+    pub semilattice_inf-map-inf : (a b : InfTopHom α β) → ⟦ a ⊓ b ⟧ ≐ ⟦ a ⟧ ⊓ ⟦ b ⟧
+    pub semilattice_sup-coe-le-coe : (x y : SupBotHom α β) → ⟦ x ⟧ ≤ ⟦ y ⟧ ↔ x ≤ y
+    pub semilattice_sup-coe-lt-coe : (x y : SupBotHom α β) → ⟦ x ⟧ < ⟦ y ⟧ ↔ x < y
+    pub semilattice_sup-map-sup : (a b : SupBotHom α β) → ⟦ a ⊔ b ⟧ ≐ ⟦ a ⟧ ⊔ ⟦ b ⟧
+    pub subtype_val-coe : ⟦ subtype_val Pbot Psup ⟧ ≡ λ a. a.0
+    pub subtype_val_apply :
+    pub subtype_val_apply : (x : Subtype P) → ⟦ subtype_val Pbot Psup ⟧ x ≡ x.0
+    pub sup_apply : (f g : SupBotHom α β) (a : α) → ⟦ f ⊔ g ⟧ a ≡ ⟦ f ⟧ a ⊔ ⟦ g ⟧ a
+    pub symm_dual-comp {κ μ} :
+    pub symm_dual-comp {κ μ} :
+    pub symm_dual-id : ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄
+    pub symm_dual-id : ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+    pub symm_dual-id : ⦃minα : Min α⦄ ⦃topα : Top α⦄
+    pub to_fun-eq-coe : (f : BoundedLatticeHom α β) → f.to_fun ≡ ⟦ f ⟧
+    pub to_fun-eq-coe : (f : InfTopHom α β) → f.to_fun ≡ ⟦ f ⟧
+    pub to_fun-eq-coe : (f : SupBotHom α β) → f.to_fun ≡ ⟦ f ⟧
+    pub top_apply : (a : α) → ⟦ ⊤ {α = InfTopHom α β} ⟧ a ≡ ⊤
+    semilattice_inf =
+    semilattice_inf as InfTopHom-semilattice_inf, order_top as InfTopHom-order_top
+    semilattice_inf-coe-le-coe _ _ = Iff.rfl
+    semilattice_inf-coe-lt-coe _ _ = Iff.rfl
+    semilattice_inf-map-inf _ _ = in_refl
+    semilattice_sup =
+    semilattice_sup-coe-le-coe _ _ = Iff.rfl
+    semilattice_sup-coe-lt-coe _ _ = Iff.rfl
+    semilattice_sup-map-sup _ _ = in_refl
+    subtype_val Pbot Ptop Psup Pinf = record {
+    subtype_val Ptop Pinf = record {
+    subtype_val-coe = refl
+    subtype_val_apply Ptop Pinf x = refl
+    subtype_val_apply x = refl
+    sup_apply f g a = refl
+    sup_bot_hom_class =
+    SupBotHom.coe-copy, BoundedLatticeHom.id-comp, BoundedLatticeHom.coe-id,
+    SupBotHom.coe-mk, SupBotHom.coe-bot, SupBotHom.comp-id, InfTopHom.symm_dual-comp,
+    SupBotHom.coe-sup, InfTopHom.cancel_right, SupBotHom.comp_apply, SupBotHom.cancel_left,
+    SupBotHom.coe-to_bot_hom, InfTopHom.comp-id, InfTopHom.coe-mk, BoundedLatticeHom.cancel_right,
+    SupBotHom.coe-to_sup_hom, InfTopHom.id-comp, BoundedLatticeHom.comp_assoc,
+    SupBotHom.id-comp, BoundedLatticeHom.dual-id, BoundedLatticeHom.subtype_val_apply,
+    SupBotHom.sup_apply, BoundedLatticeHom.coe-mk, InfTopHom.inf_apply, SupBotHom.cancel_right,
+    SupBotHom.symm_dual-id, SupBotHom.dual-id, SupBotHom.subtype_val_apply, InfTopHom.comp_assoc,
+    SupHom-has_max, SupHomClass, coe_tc_lattice_hom_of_lattice_hom_class-map-inf', map-inf, map-sup
+    symm_dual-comp g f = refl
+    symm_dual-comp g f = refl
+    symm_dual-id = refl
+    symm_dual-id = refl
+    symm_dual-id = refl
+    to_bot = record {
+    to_bot_hom f = record { to_fun = f.to_fun; map_bot'' = f.map_bot'' }
+    to_bounded_lattice_hom_class as OrderIsoClass-to_bounded_lattice_hom_class
+    to_bounded_order_hom f = record {
+    to_bounded_order_hom_class as BoundedLatticeHomClass-to_bounded_order_hom_class
+    to_fun-eq-coe f = refl
+    to_fun-eq-coe f = refl
+    to_fun-eq-coe f = refl
+    to_inf_hom_class = to_inf_hom_class;
+    to_inf_top_hom f = record {
+    to_inf_top_hom_class = InfTopHomClass.mk blhF.map_top'
+    to_inf_top_hom_class as BoundedLatticeHomClass-to_inf_top_hom_class,
+    to_inf_top_hom_class as OrderIsoClass-to_inf_top_hom_class,
+    to_lattice_hom = LatticeHom.id α;
+    to_sup_bot_hom f = record { to_sup_hom = f.to_sup_hom; map_bot'' = f.map_bot'' }
+    to_sup_bot_hom_class = search map-bot
+    to_sup_bot_hom_class as BoundedLatticeHomClass-to_sup_bot_hom_class,
+    to_sup_bot_hom_class as OrderIsoClass-to_sup_bot_hom_class,
+    to_sup_hom = SupHom.comp f.to_sup_hom g.to_sup_hom;
+    to_sup_hom = SupHom.copy f.to_sup_hom f' h;
+    to_sup_hom = SupHom.subtype_val Psup;
+    to_sup_hom_class = to_sup_hom_class;
+    to_top_hom f = record { to_fun = f.to_fun; map_top'' = f.map_top'' }
+    top_apply a = refl
+    TopHom-fun_like-coe, TopHom-has_min, TopHomClass, map-bot, map-top
+    unfoldable pub comp : BoundedLatticeHom α γ
+    unfoldable pub comp : InfTopHom α γ
+    unfoldable pub copy :
+    unfoldable pub copy : InfTopHom α β
+    unfoldable pub dual : BoundedLatticeHom α β ≃ BoundedLatticeHom (α ᵒᵈ) (β ᵒᵈ)
+    unfoldable pub dual {κ} :
+    unfoldable pub subtype_val :
+    unfoldable pub subtype_val :
+    unfoldable pub to_bounded_order_hom : (f : BoundedLatticeHom α β) → BoundedOrderHom α β
+    unfolding comp DFunLike.coe InfHom.comp
+    unfolding comp DFunLike.coe InfHom.comp LatticeHom.comp SupHom.comp
+    unfolding comp DFunLike.coe LatticeHom.comp
+    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
+    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
+    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
+    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
+    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
+    unfolding comp DFunLike.coe SupHom.comp
+    unfolding comp dual InfHom.dual LatticeHom.comp LatticeHom.dual SupHom.comp
+    unfolding comp dual LatticeHom.comp LatticeHom.dual SupHom.comp SupHom.dual
+    unfolding copy DFunLike.coe LatticeHom.copy SupHom.copy
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe comp id SupHom.comp
+    unfolding DFunLike.coe comp id SupHom.comp
+    unfolding DFunLike.coe comp SupHom.comp
+    unfolding DFunLike.coe comp SupHom.comp
+    unfolding DFunLike.coe InfHom.comp comp
+    unfolding DFunLike.coe InfHom.comp comp
+    unfolding DFunLike.coe InfHom.comp InfHom.dual comp dual SupBotHom.comp SupHom.comp
+    unfolding DFunLike.coe InfHom.comp InfTopHom.comp comp dual SupHom.comp SupHom.dual
+    unfolding DFunLike.coe InfHom.const
+    unfolding DFunLike.coe InfHom.copy copy
+    unfolding DFunLike.coe InfHom.dual dual id SupBotHom.id
+    unfolding DFunLike.coe InfHom.dual dual id SupBotHom.id
+    unfolding DFunLike.coe InfHom.dual LatticeHom.dual OrderDual SupHom.dual
+    unfolding DFunLike.coe InfHom.subtype_val subtype_val
+    unfolding DFunLike.coe InfTopHom.id dual id SupHom.dual
+    unfolding DFunLike.coe InfTopHom.id dual id SupHom.dual
+    unfolding DFunLike.coe OrderDual SupHom.dual
+    unfolding DFunLike.coe subtype_val SupHom.subtype_val
+    unfolding DFunLike.coe subtype_val SupHom.subtype_val
+    unfolding DFunLike.coe SupHom.const
+    unfolding DFunLike.coe ⊤ᵖ
+    unfolding dual DFunLike.coe InfHom.dual LatticeHom.dual
+    unfolding dual DFunLike.coe LatticeHom.dual SupHom.dual
+    unfolding dual id DFunLike.coe InfHom.dual LatticeHom.dual LatticeHom.id
+    unfolding dual id DFunLike.coe LatticeHom.dual LatticeHom.id SupHom.dual
+    unfolding LatticeHom.comp
+    unfolding to_bounded_order_hom DFunLike.coe
+    unfolding ◌<ᵖ◌
+    unfolding ◌<ᵖ◌
+    unfolding ◌≤ᵖ◌
+    unfolding ◌≤ᵖ◌
+    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄
+    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
+    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    → InfHomClass F α β
+    → LatticeHomClass F α β
+    → SupHomClass F α β
+    → Ω
+    → Ω
+    → Ω
+    ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ⟪◌⟫
+    ⦃algα : BooleanAlgebra α⦄ ⦃algβ : BooleanAlgebra β⦄ ⦃flF : FunLike F α β⦄
+    ⦃blhF : BoundedLatticeHomClass F α β⦄ (f : F) where
+    ⦃blhF : BoundedLatticeHomClass F α β⦄ where
+    ⦃botβ : Bot β⦄ : Type (ℓ ⊔ κ) where
+    ⦃botβ : Bot β⦄ ⦃a : FunLike F α β⦄ ⦃i : SupBotHomClass F α β⦄
+    ⦃botβ : Bot β⦄ ⦃flF : FunLike F α β⦄
+    ⦃cβ : Coded β⦄ ⦃elF : EquivLike F α β⦄ where
+    ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
+    ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ ⦃flF : FunLike F α β⦄
+    ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ ⦃flF : FunLike F α β⦄ : Type (ℓ ⊔ κ) where
+    ⦃minβ : Min β⦄ ⦃topα : Top α⦄ ⦃topβ : Top β⦄ ⦃flF : FunLike F α β⦄ : Type (ℓ ⊔ κ) where
+    ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ : Type (ℓ ⊔ κ) where
+    ⦃oβ : BoundedOrder β⦄ ⦃a : FunLike F α β⦄ ⦃i : BoundedLatticeHomClass F α β⦄
+    ⦃oβ : BoundedOrder β⦄ ⦃flF : FunLike F α β⦄
+    ⦃topβ : Top β⦄ : Type (ℓ ⊔ κ) where
+    ⦃topβ : Top β⦄ ⦃a : FunLike F α β⦄ ⦃i : InfTopHomClass F α β⦄
+    ⦃topβ : Top β⦄ ⦃flF : FunLike F α β⦄
+  -- `id` as a `BoundedLatticeHom`.
+  -- `id` as a `SupBotHom`.
+  -- `id` as an `InfTopHom`.
+  -- `Subtype.val` as a `SupBotHom`.
+  -- A `BoundedLatticeHomClass` morphism preserves the bottom element.
+  -- A `BoundedLatticeHomClass` morphism preserves the top element.
+  -- A `SupBotHomClass` morphism preserves the bottom element.
+  -- An `InfTopHomClass` morphism preserves the top element.
+  -- Composition of `SupBotHom`s as a `SupBotHom`.
+  -- Copy of a `SupBotHom` with a new `to_fun` equal to the old one.
+  -- dual lattices.
+  -- Reinterpret a finitary infimum homomorphism as a finitary supremum homomorphism between the
+  -- Special case of `map-compl` for Boolean algebras.
+  -- Special case of `map-sdiff` for Boolean algebras.
+  -- Special case of `map-symm_diff` for Boolean algebras.
+  bot_apply a = refl
+  coded = hlevel (codes, InfHom.coded)
+  coded = hlevel (codes, LatticeHom.coded)
+  coded = hlevel (codes, SupHom.coded)
+  coe-comp f g = refl
+  coe-copy f f' h = refl
+  coe-id α = refl
+  coe-id α = refl
+  coe-id α = refl
+  coe-inf f g = refl
+  coe-mk f hf = refl
+  coe-sup f g = refl
+  coe-to_bot_hom f = refl
+  coe-top = refl
+  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' =
+  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' =
+  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' =
+  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' =
+  comp f g = record {
+  comp_apply f g a = refl
+  copy f f' h = record {
+  copy-eq f f' h = DFunLike.ext' (out_eq h)
+  copy-eq f f' h = DFunLike.ext' (out_eq h)
+  dual ⦃minα⦄ ⦃minβ⦄ =
+  dual-comp g f = refl
+  id α = record {
+  id α = record { to_inf_hom = InfHom.id α; map_top'' = in_refl }
+  id α = record { to_sup_hom = SupHom.id α; map_bot'' = in_refl }
+  id-to_fun α a = refl
+  id-to_fun α a = refl
+  id_apply a = refl
+  id_apply a = refl
+  id_apply a = refl
+  inhabited α = record { default = id α }
+  inhabited α = record { default = id α }
+  inhabited α = record { default = id α }
+  instance abbrev pub inhabited {ℓ} :
+  instance abbrev pub inhabited {ℓ} :
+  instance abbrev pub inhabited {ℓ} :
+  instance abbrev pub order_bot {ℓ κ} :
+  instance pub coded {ℓ κ} :
+  instance pub coded {ℓ κ} :
+  instance pub coded {ℓ κ} :
+  instance pub to_bot_hom_class {ℓ κ μ} :
+  instance pub to_bounded_lattice_hom_class :
+  instance pub to_bounded_order_hom_class {ℓ κ μ} :
+  instance pub to_inf_top_hom_class :
+  instance pub to_sup_bot_hom_class :
+  instance pub to_top_hom_class {ℓ κ μ} :
+  intro ⦃to_inf_hom_class⦄ map_top = record {
+  intro ⦃to_sup_hom_class⦄ map_bot = record {
+  map f h = search (Codisjoint.map, Disjoint.map, disjoint, codisjoint)
+  map ⦃flF⦄ {a} {b} f h =
+  map ⦃flF⦄ {a} {b} f h =
+  map-bot ⦃i⦄ = recode i.map_bot'
+  map-bot' f = dec f.map_bot''
+  map-compl' f a = sym (IsCompl.compl-eq (IsCompl.map f IsCompl.compl))
+  map-sdiff' f a b = rw (sdiff-eq, sdiff-eq, map-inf {β = β} f a (b ᶜ), map-compl' f b)
+  map-symm_diff' f a b = rw (map-sup f (a ∖ b) (b ∖ a), map-sdiff' f a b, map-sdiff' f b a)
+  map-top ⦃i⦄ = recode i.map_top'
+  map-top' f = dec f.map_top''
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄ ⦃lα : Lattice α⦄
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
+  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ where
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ where
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ {P : β → Ω}
+  order_bot = record {
+  pub bot_apply {ℓ κ} :
+  pub coe-comp {ℓ κ μ} :
+  pub coe-copy {ℓ κ} :
+  pub coe-id {ℓ} :
+  pub coe-id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ → ⟦ id α ⟧ ≡ Root.id
+  pub coe-id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄ → ⟦ id α ⟧ ≡ Root.id
+  pub coe-inf {ℓ κ} :
+  pub coe-mk {ℓ κ} :
+  pub coe-sup {ℓ κ} :
+  pub coe-to_bot_hom {ℓ κ} :
+  pub coe-top {ℓ κ} :
+  pub coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' : ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ
+  pub coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' :
+  pub coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' :
+  pub coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' : ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤
+  pub comp_apply {ℓ κ μ} :
+  pub copy-eq {ℓ κ} :
+  pub copy-eq {ℓ κ} :
+  pub dual-comp {ℓ κ μ} :
+  pub from mathlib.Base.Plain.Path use shut
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub from mathlib.Core.Data.Function.Surjective use «unfold»
+  pub from mathlib.Core.Prelude use id
+  pub from mathlib.Logic.Function.Basic.Surjective use forall
+  pub from mathlib.Order.BooleanAlgebra.Basic.IsCompl use compl
+  pub from mathlib.Order.BoundedOrder.Basic.Subtype use bounded_order, order_bot, order_top
+  pub from mathlib.Order.Disjoint.Codisjoint use eq-top, iff
+  pub from mathlib.Order.Disjoint.Disjoint use eq-bot, iff
+  pub from mathlib.Order.Disjoint.IsCompl use codisjoint, disjoint
+  pub from mathlib.Order.Heyting.Basic.IsCompl use compl-eq
+  pub from mathlib.Order.Lattice.Injective use semilattice_inf, semilattice_sup
+  pub from mathlib.Order.Lattice.Subtype use lattice, semilattice_inf, semilattice_sup
+  pub from mathlib.Prelude.Base use mere
+  pub id-to_fun {ℓ} :
+  pub id-to_fun {ℓ} :
+  pub id_apply {ℓ} :
+  pub id_apply {ℓ} :
+  pub id_apply {ℓ} :
+  pub intro {ℓ κ μ} :
+  pub intro {ℓ κ μ} :
+  pub map {ℓ κ μ} :
+  pub map {ℓ κ μ} :
+  pub map {ℓ κ μ} :
+  pub map-bot {ℓ κ μ} :
+  pub map-bot' {ℓ κ} :
+  pub map-compl' : (f : F) (a : α) → ⟦ f ⟧⟨ flF ⟩ (a ᶜ) ≡ (⟦ f ⟧⟨ flF ⟩ a) ᶜ
+  pub map-sdiff' : (f : F) (a b : α) → ⟦ f ⟧⟨ flF ⟩ (a ∖ b) ≡ ⟦ f ⟧⟨ flF ⟩ a ∖ ⟦ f ⟧⟨ flF ⟩ b
+  pub map-symm_diff' : (f : F) (a b : α) → ⟦ f ⟧⟨ flF ⟩ (a ∆ b) ≡ ⟦ f ⟧⟨ flF ⟩ a ∆ ⟦ f ⟧⟨ flF ⟩ b
+  pub map-top {ℓ κ μ} :
+  pub map-top' {ℓ κ} :
+  pub map_bot' : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ
+  pub map_bot' : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ
+  pub map_bot'' : to_lattice_hom.to_fun ⊥ₒ ≐ ⊥ₒ
+  pub map_bot'' : to_sup_hom.to_fun ⊥ₒ ≐ ⊥ₒ
+  pub map_top' : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤
+  pub map_top' : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤
+  pub map_top'' : to_inf_hom.to_fun ⊤ ≐ ⊤
+  pub map_top'' : to_lattice_hom.to_fun ⊤ ≐ ⊤
+  pub open to_inf_hom use *
+  pub open to_inf_hom_class use *
+  pub open to_lattice_hom use *
+  pub open to_lattice_hom_class use *
+  pub open to_sup_hom use *
+  pub open to_sup_hom_class use *
+  pub subtype_val-coe {ℓ} :
+  pub symm_dual-comp {ℓ κ μ} :
+  pub to_inf_hom : InfHom α β
+  pub to_inf_hom_class : InfHomClass F α β
+  pub to_lattice_hom : LatticeHom α β
+  pub to_lattice_hom_class : LatticeHomClass F α β
+  pub to_sup_hom : SupHom α β
+  pub to_sup_hom_class : SupHomClass F α β
+  subtype_val Pbot Psup = record {
+  subtype_val-coe Ptop Pinf = refl
+  symm_dual-comp g f = refl
+  to_bot_hom_class = search map-bot
+  to_bounded_lattice_hom_class =
+  to_bounded_order_hom_class =
+  to_inf_top_hom_class = InfTopHomClass.mk λ f. in_eq (map-top f)
+  to_sup_bot_hom_class = SupBotHomClass.mk λ f. in_eq (map-bot f)
+  to_top_hom_class = search map-top
+  unfoldable pub comp {ℓ κ μ} :
+  unfoldable pub copy {ℓ κ} :
+  unfoldable pub dual {ℓ κ} :
+  unfoldable pub id {ℓ} :
+  unfoldable pub id {ℓ} : (α : Type ℓ) ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ → SupBotHom α α
+  unfoldable pub id {ℓ} : (α : Type ℓ) ⦃minα : Min α⦄ ⦃topα : Top α⦄ → InfTopHom α α
+  unfoldable pub subtype_val {ℓ} :
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe comp SupHom.comp
+  unfolding DFunLike.coe copy SupHom.copy
+  unfolding DFunLike.coe copy SupHom.copy
+  unfolding DFunLike.coe id
+  unfolding DFunLike.coe id
+  unfolding DFunLike.coe id
+  unfolding DFunLike.coe id
+  unfolding DFunLike.coe id
+  unfolding DFunLike.coe id
+  unfolding DFunLike.coe InfHom.comp comp
+  unfolding DFunLike.coe InfHom.comp InfHom.dual comp dual SupBotHom.comp SupHom.comp
+  unfolding DFunLike.coe InfHom.comp InfTopHom.comp comp dual SupHom.comp SupHom.dual
+  unfolding DFunLike.coe InfHom.const
+  unfolding DFunLike.coe InfHom.copy copy
+  unfolding DFunLike.coe InfHom.dual
+  unfolding DFunLike.coe InfHom.subtype_val subtype_val
+  unfolding DFunLike.coe SupHom.const
+  unfolding DFunLike.coe ⊤ᵖ
+  unfolding id DFunLike.coe LatticeHom.id
+  unfolding id DFunLike.coe LatticeHom.id
+  unfolding InfHom.id
+  unfolding SupHom.id
+  unfolding symm_diff
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+--
+--
+--
+--
+--
+--
 --
 -- # Bounded lattice homomorphisms
---
--- This file defines bounded lattice homomorphisms.
---
--- We use the `DFunLike` design, so each type of morphisms has a companion class which is meant to
--- be satisfied by itself and all stricter types.
---
--- ## Types of morphisms
---
--- * `SupBotHom`: Finitary supremum homomorphisms. Maps which preserve `⊔` and `⊥ₒ`.
--- * `InfTopHom`: Finitary infimum homomorphisms. Maps which preserve `⊓` and `⊤`.
--- * `BoundedLatticeHom`: Bounded lattice homomorphisms. Maps which preserve `⊤`, `⊥ₒ`, `⊔` and `⊓`.
---
 -- ## Classes
---
--- * `SupBotHomClass`
--- * `InfTopHomClass`
+-- ## Types of morphisms
+-- * `BoundedLatticeHom`: Bounded lattice homomorphisms. Maps which preserve `⊤`, `⊥ₒ`, `⊔` and `⊓`.
 -- * `BoundedLatticeHomClass`
-
+-- * `InfTopHom`: Finitary infimum homomorphisms. Maps which preserve `⊓` and `⊤`.
+-- * `InfTopHomClass`
+-- * `SupBotHom`: Finitary supremum homomorphisms. Maps which preserve `⊔` and `⊥ₒ`.
+-- * `SupBotHomClass`
+-- `BoundedLatticeHomClass F α β` states that `F` is a type of bounded lattice morphisms.
+-- `InfTopHomClass F α β` states that `F` is a type of finitary infimum-preserving morphisms.
+-- `SupBotHomClass F α β` states that `F` is a type of finitary supremum-preserving morphisms.
+-- Authors: Yaël Dillies
+-- be satisfied by itself and all stricter types.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The type of bounded lattice homomorphisms from `α` to `β`.
+-- The type of finitary infimum-preserving homomorphisms from `α` to `β`.
+-- The type of finitary supremum-preserving homomorphisms from `α` to `β`.
+-- This file defines bounded lattice homomorphisms.
+-- We use the `DFunLike` design, so each type of morphisms has a companion class which is meant to
+-- ── rulesets
+abbrev pub BoundedLatticeHomClassᵖ {ℓ κ μ} :
+abbrev pub InfTopHomClassᵖ {ℓ κ μ} :
+abbrev pub SupBotHomClassᵖ {ℓ κ μ} :
+BoundedLatticeHomClass-to_lattice_hom_class ⦃i⦄ = i.to_lattice_hom_class
+BoundedLatticeHomClassᵖ F α β = ⟪ BoundedLatticeHomClass F α β ⟫
 from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.FunLike.Equiv use EquivLike, EquivLike-to_fun_like
 from mathlib.Core.Data.Function use Injective, Surjective
 from mathlib.Core.Data.Subtype.Order use Subtype-has_le
 from mathlib.Core.Prelude use Inhabited, id, ◌∘◌
 from mathlib.Instances.Parts.Order use basics, lattices
 from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Order.Basic use Pi-partial_order
-use mathlib.Order.Basic.PartialOrder
 from mathlib.Order.BooleanAlgebra.Basic use BooleanAlgebra-to_biheyting_algebra, sdiff-eq
 from mathlib.Order.BooleanAlgebra.Defs use
-    BooleanAlgebra, BooleanAlgebra-to_bounded_order, BooleanAlgebra-to_compl,
-    BooleanAlgebra-to_distrib_lattice, BooleanAlgebra-to_sdiff
 from mathlib.Order.BoundedOrder.Basic use
-    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot, OrderBot-to_bot,
-    OrderDual-bounded_order, OrderDual-has_bot, OrderDual-has_top, OrderTop, OrderTop-to_top,
-    Pi-has_bot, Pi-has_top, bot-le, le-top
 from mathlib.Order.Defs.Lattice use
-    Lattice, SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup
 from mathlib.Order.Defs.PartialOrder use PartialOrder
 from mathlib.Order.Disjoint use Codisjoint, Disjoint, IsCompl
 from mathlib.Order.Heyting.Basic use
-    BiheytingAlgebra-to_heyting_algebra, HeytingAlgebra-to_bounded_order
-use mathlib.Order.Hom as Up
 from mathlib.Order.Hom.Basic use OrderIsoClass
-use mathlib.Order.Hom.Basic.OrderHom
 from mathlib.Order.Hom.Bounded use
-    BotHom, BotHom-fun_like-coe, BotHom-has_max, BotHomClass, BoundedOrderHom,
-    BoundedOrderHom-fun_like-coe, BoundedOrderHomClass, OrderIsoClass-to_bot_hom_class,
-    OrderIsoClass-to_bounded_order_hom_class, OrderIsoClass-to_top_hom_class, TopHom,
-    TopHom-fun_like-coe, TopHom-has_min, TopHomClass, map-bot, map-top
+from mathlib.Order.Hom.Lattice use
+from mathlib.Order.Lattice use OrderDual-lattice, Pi-semilattice_inf, Pi-semilattice_sup
+from mathlib.Order.Notation use Bot, Top, ⊤, ⊥ₒ, ◌ᶜ
+from mathlib.Order.OrderDual use
+from mathlib.Order.SymmDiff use symm_diff, ◌∆◌
+from mathlib.Prelude.Base use
+from std.Equiv use ◌≃◌
+InfTopHomClass-to_inf_hom_class ⦃i⦄ = i.to_inf_hom_class
+InfTopHomClassᵖ F α β = ⟪ InfTopHomClass F α β ⟫
+instance pub BoundedLatticeHomClass-to_lattice_hom_class {ℓ κ μ} :
+instance pub InfTopHomClass-to_inf_hom_class {ℓ κ μ} :
+instance pub SupBotHomClass-to_sup_hom_class {ℓ κ μ} :
+mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄ ⦃lα : Lattice α⦄
+mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+mod Injective where
+mod Path where
+mod Root where
+mod Subtype where
+mod Surjective where
+pub from BoundedLatticeHom use
+pub from BoundedLatticeHom use coded as BoundedLatticeHom-coded
+pub from BoundedLatticeHomClass use
+pub from BoundedLatticeHomClass use
+pub from InfTopHom use
+pub from InfTopHom use
+pub from InfTopHom use coded as InfTopHom-coded
+pub from InfTopHom use fun_like as InfTopHom-fun_like
+pub from InfTopHom use has_min as InfTopHom-has_min, partial_order as InfTopHom-partial_order
+pub from InfTopHom use inhabited as InfTopHom-inhabited
+pub from InfTopHomClass use encodes as InfTopHomClass-encodes, mere as InfTopHomClass-mere
+pub from InfTopHomClass use to_top_hom_class as InfTopHomClass-to_top_hom_class
+pub from OrderIsoClass use
+pub from SupBotHom use
+pub from SupBotHom use
+pub from SupBotHom use coded as SupBotHom-coded
+pub from SupBotHom use fun_like-coe as SupBotHom-fun_like-coe
+pub from SupBotHom use has_max as SupBotHom-has_max
+pub from SupBotHom use inhabited as SupBotHom-inhabited
+pub from SupBotHom use order_bot as SupBotHom-order_bot
+pub from SupBotHomClass use encodes as SupBotHomClass-encodes, mere as SupBotHomClass-mere
+pub from SupBotHomClass use to_bot_hom_class as SupBotHomClass-to_bot_hom_class
+pub mod BoundedLatticeHom where
+pub mod BoundedLatticeHom where
+pub mod BoundedLatticeHom where
+pub mod BoundedLatticeHomClass where
+pub mod BoundedLatticeHomClass where
+pub mod BoundedLatticeHomClass where
+pub mod Codisjoint where
+pub mod Codisjoint where
+pub mod Disjoint where
+pub mod Disjoint where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHom where
+pub mod InfTopHomClass where
+pub mod InfTopHomClass where
+pub mod InfTopHomClass where
+pub mod IsCompl where
+pub mod IsCompl where
+pub mod OrderIsoClass {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHom where
+pub mod SupBotHomClass where
+pub mod SupBotHomClass where
+pub mod SupBotHomClass where
+pub record BoundedLatticeHom {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
+pub record BoundedLatticeHomClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃lα : Lattice α⦄
+pub record InfTopHom {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
+pub record InfTopHomClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃minα : Min α⦄
+pub record SupBotHom {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
+pub record SupBotHomClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃maxα : Max α⦄
+pub ruleset simps = (InfTopHom.coe-copy, BoundedLatticeHom.coe-to_lattice_hom,
+SupBotHomClass-to_sup_hom_class ⦃i⦄ = i.to_sup_hom_class
+SupBotHomClassᵖ F α β = ⟪ SupBotHomClass F α β ⟫
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Basic.PartialOrder
+use mathlib.Order.Hom as Up
+use mathlib.Order.Hom.Basic.OrderHom
 use mathlib.Order.Hom.Bounded.BotHom
 use mathlib.Order.Hom.Bounded.BoundedOrderHom
 use mathlib.Order.Hom.Bounded.BoundedOrderHomClass
 use mathlib.Order.Hom.Bounded.TopHom
-from mathlib.Order.Hom.Lattice use
-    InfHom, InfHom-coded, InfHom-fun_like-coe, InfHom-has_min, InfHom-has_top, InfHomClass,
-    InfHomClass-to_order_hom_class, LatticeHom, LatticeHom-coded, LatticeHom-fun_like,
-    LatticeHom-fun_like-coe, LatticeHom-lattice_hom_class, LatticeHomClass,
-    LatticeHomClass-to_inf_hom_class, LatticeHomClass-to_sup_hom_class,
-    OrderIsoClass-to_inf_hom_class, OrderIsoClass-to_lattice_hom_class,
-    OrderIsoClass-to_sup_hom_class, SupHom, SupHom-coded, SupHom-fun_like-coe, SupHom-has_bot,
-    SupHom-has_max, SupHomClass, coe_tc_lattice_hom_of_lattice_hom_class-map-inf', map-inf, map-sup
 use mathlib.Order.Hom.Lattice.InfHom
 use mathlib.Order.Hom.Lattice.InfHomClass
 use mathlib.Order.Hom.Lattice.LatticeHom
 use mathlib.Order.Hom.Lattice.LatticeHomClass
 use mathlib.Order.Hom.Lattice.SupHom
 use mathlib.Order.Hom.Lattice.SupHomClass
-from mathlib.Order.Lattice use OrderDual-lattice, Pi-semilattice_inf, Pi-semilattice_sup
-from mathlib.Order.Notation use Bot, Top, ⊤, ⊥ₒ, ◌ᶜ
-from mathlib.Order.OrderDual use
-    OrderDual, OrderDual-coded, OrderDual-has_max, OrderDual-has_min, OrderDual-unwrap-cast,
-    OrderDual-wrap-cast, ◌ᵒᵈ
-from mathlib.Order.SymmDiff use symm_diff, ◌∆◌
-from mathlib.Prelude.Base use
-    Coded, CoeFun, El, Enc, Max, Mere, Min, Subtype, ap, back, by_prf, codes, dec, in_all, in_eq,
-    in_refl, obtain, out_eq, recode, refl, sym, Ω, ⇑, ⇓, ⊤ᵖ, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∖◌, ◌∙◌, ◌≐◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ⟪◌⟫
-from std.Equiv use ◌≃◌
 use std.Logic.Iff
-pub mod Codisjoint where
-  pub from mathlib.Order.Disjoint.Codisjoint use eq-top, iff
-pub mod Disjoint where
-  pub from mathlib.Order.Disjoint.Disjoint use eq-bot, iff
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
-  pub from mathlib.Order.Lattice.Injective use semilattice_inf, semilattice_sup
-pub mod IsCompl where
-  pub from mathlib.Order.BooleanAlgebra.Basic.IsCompl use compl
-  pub from mathlib.Order.Disjoint.IsCompl use codisjoint, disjoint
-  pub from mathlib.Order.Heyting.Basic.IsCompl use compl-eq
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
-mod Subtype where
-  pub from mathlib.Order.BoundedOrder.Basic.Subtype use bounded_order, order_bot, order_top
-  pub from mathlib.Order.Lattice.Subtype use lattice, semilattice_inf, semilattice_sup
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use «unfold»
-  pub from mathlib.Logic.Function.Basic.Surjective use forall
-mod Root where
-  pub from mathlib.Core.Prelude use id
-  pub from mathlib.Prelude.Base use mere
-
--- The type of finitary supremum-preserving homomorphisms from `α` to `β`.
-pub record SupBotHom {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
-    ⦃botβ : Bot β⦄ : Type (ℓ ⊔ κ) where
-  pub to_sup_hom : SupHom α β
-  pub open to_sup_hom use *
-  pub map_bot'' : to_sup_hom.to_fun ⊥ₒ ≐ ⊥ₒ
-
-pub mod SupBotHom where
-  instance pub coded {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄
-      ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄
-      → Coded (SupBotHom α β)
-  coded = hlevel (codes, SupHom.coded)
-
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
-      ⦃botβ : Bot β⦄ where
-    abbrev pub mk : (to_sup_hom : SupHom α β) (map_bot' : to_sup_hom.to_fun ⊥ₒ ≐ ⊥ₒ) → SupBotHom α β
-    mk to_sup_hom map_bot' = record { to_sup_hom = to_sup_hom; map_bot'' = map_bot' }
-
-    abbrev pub to_bot_hom : (f : SupBotHom α β) → BotHom α β
-    to_bot_hom f = record { to_fun = f.to_fun; map_bot'' = f.map_bot'' }
-
-  pub map-bot' {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄
-      ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β)
-      → f.to_fun ⊥ₒ ≡ ⊥ₒ
-  map-bot' f = dec f.map_bot''
-
-pub from SupBotHom use coded as SupBotHom-coded
-
--- The type of finitary infimum-preserving homomorphisms from `α` to `β`.
-pub record InfTopHom {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
-    ⦃topβ : Top β⦄ : Type (ℓ ⊔ κ) where
-  pub to_inf_hom : InfHom α β
-  pub open to_inf_hom use *
-  pub map_top'' : to_inf_hom.to_fun ⊤ ≐ ⊤
-
-pub mod InfTopHom where
-  instance pub coded {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃minβ : Min β⦄
-      ⦃topα : Top α⦄ ⦃topβ : Top β⦄
-      → Coded (InfTopHom α β)
-  coded = hlevel (codes, InfHom.coded)
-
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
-      ⦃topβ : Top β⦄ where
-    abbrev pub mk : (to_inf_hom : InfHom α β) (map_top' : to_inf_hom.to_fun ⊤ ≐ ⊤) → InfTopHom α β
-    mk to_inf_hom map_top' = record { to_inf_hom = to_inf_hom; map_top'' = map_top' }
-
-    abbrev pub to_top_hom : (f : InfTopHom α β) → TopHom α β
-    to_top_hom f = record { to_fun = f.to_fun; map_top'' = f.map_top'' }
-
-  pub map-top' {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃minβ : Min β⦄
-      ⦃topα : Top α⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β)
-      → f.to_fun ⊤ ≡ ⊤
-  map-top' f = dec f.map_top''
-
-pub from InfTopHom use coded as InfTopHom-coded
-
--- The type of bounded lattice homomorphisms from `α` to `β`.
-pub record BoundedLatticeHom {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
-    ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ : Type (ℓ ⊔ κ) where
-  pub to_lattice_hom : LatticeHom α β
-  pub open to_lattice_hom use *
-  pub map_top'' : to_lattice_hom.to_fun ⊤ ≐ ⊤
-  pub map_bot'' : to_lattice_hom.to_fun ⊥ₒ ≐ ⊥ₒ
-
-pub mod BoundedLatticeHom where
-  instance pub coded {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
-      ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
-      → Coded (BoundedLatticeHom α β)
-  coded = hlevel (codes, LatticeHom.coded)
-
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄
-      ⦃oβ : BoundedOrder β⦄ where
-    abbrev pub mk :
-        (to_lattice_hom : LatticeHom α β) (map_top' : to_lattice_hom.to_fun ⊤ ≐ ⊤)
-        (map_bot' : to_lattice_hom.to_fun ⊥ₒ ≐ ⊥ₒ)
-        → BoundedLatticeHom α β
-    mk to_lattice_hom map_top' map_bot' = record {
-      to_lattice_hom = to_lattice_hom;
-      map_top'' = map_top';
-      map_bot'' = map_bot';
-    }
-
-    abbrev pub to_inf_top_hom : (f : BoundedLatticeHom α β) → InfTopHom α β
-    to_inf_top_hom f = record {
-      to_inf_hom = record { to_fun = f.to_fun; map_inf'' = f.map_inf'' };
-      map_top'' = f.map_top'';
-    }
-
-    abbrev pub to_sup_bot_hom : (f : BoundedLatticeHom α β) → SupBotHom α β
-    to_sup_bot_hom f = record { to_sup_hom = f.to_sup_hom; map_bot'' = f.map_bot'' }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ (f : BoundedLatticeHom α β) where
-    pub map-top' : f.to_fun ⊤ ≡ ⊤
-    map-top' = dec f.map_top''
-
-    pub map-bot' : f.to_fun ⊥ₒ ≡ ⊥ₒ
-    map-bot' = dec f.map_bot''
-
-pub from BoundedLatticeHom use coded as BoundedLatticeHom-coded
-
--- `SupBotHomClass F α β` states that `F` is a type of finitary supremum-preserving morphisms.
-pub record SupBotHomClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃maxα : Max α⦄
-    ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ ⦃flF : FunLike F α β⦄ : Type (ℓ ⊔ κ) where
-  pub to_sup_hom_class : SupHomClass F α β
-  pub open to_sup_hom_class use *
-  -- A `SupBotHomClass` morphism preserves the bottom element.
-  pub map_bot' : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ
-
-abbrev pub SupBotHomClassᵖ {ℓ κ μ} :
-    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
-    ⦃botβ : Bot β⦄ ⦃flF : FunLike F α β⦄
-    → Ω
-SupBotHomClassᵖ F α β = ⟪ SupBotHomClass F α β ⟫
-
-pub mod SupBotHomClass where
-  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
-      ⦃botβ : Bot β⦄ ⦃flF : FunLike F α β⦄ where
-    instance abbrev pub encodes : Enc (SupBotHomClass F α β)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (SupBotHomClass F α β)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : ⦃to_sup_hom_class : SupHomClass F α β⦄ (map_bot : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ)
-        → SupBotHomClass F α β
-    mk ⦃to_sup_hom_class⦄ map_bot = record {
-      to_sup_hom_class = to_sup_hom_class;
-      map_bot' = map_bot;
-    }
-
-  pub intro {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ ⦃flF : FunLike F α β⦄
-      ⦃to_sup_hom_class : SupHomClass F α β⦄ (map_bot : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≡ ⊥ₒ)
-      → SupBotHomClass F α β
-  intro ⦃to_sup_hom_class⦄ map_bot = record {
-    to_sup_hom_class = to_sup_hom_class;
-    map_bot' = λ f. in_eq (map_bot f);
-  }
-
-pub from SupBotHomClass use encodes as SupBotHomClass-encodes, mere as SupBotHomClass-mere
-
-instance pub SupBotHomClass-to_sup_hom_class {ℓ κ μ} :
-    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄
-    ⦃botβ : Bot β⦄ ⦃a : FunLike F α β⦄ ⦃i : SupBotHomClass F α β⦄
-    → SupHomClass F α β
-SupBotHomClass-to_sup_hom_class ⦃i⦄ = i.to_sup_hom_class
-
-pub mod SupBotHomClass where
-  pub map-bot {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ ⦃a : FunLike F α β⦄
-      ⦃i : SupBotHomClass F α β⦄ (f : F)
-      → ⟦ f ⟧⟨ a ⟩ ⊥ₒ ≡ ⊥ₒ
-  map-bot ⦃i⦄ = recode i.map_bot'
-
--- `InfTopHomClass F α β` states that `F` is a type of finitary infimum-preserving morphisms.
-pub record InfTopHomClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃minα : Min α⦄
-    ⦃minβ : Min β⦄ ⦃topα : Top α⦄ ⦃topβ : Top β⦄ ⦃flF : FunLike F α β⦄ : Type (ℓ ⊔ κ) where
-  pub to_inf_hom_class : InfHomClass F α β
-  pub open to_inf_hom_class use *
-  -- An `InfTopHomClass` morphism preserves the top element.
-  pub map_top' : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤
-
-abbrev pub InfTopHomClassᵖ {ℓ κ μ} :
-    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
-    ⦃topβ : Top β⦄ ⦃flF : FunLike F α β⦄
-    → Ω
-InfTopHomClassᵖ F α β = ⟪ InfTopHomClass F α β ⟫
-
-pub mod InfTopHomClass where
-  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
-      ⦃topβ : Top β⦄ ⦃flF : FunLike F α β⦄ where
-    instance abbrev pub encodes : Enc (InfTopHomClass F α β)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (InfTopHomClass F α β)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : ⦃to_inf_hom_class : InfHomClass F α β⦄ (map_top : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤)
-        → InfTopHomClass F α β
-    mk ⦃to_inf_hom_class⦄ map_top = record {
-      to_inf_hom_class = to_inf_hom_class;
-      map_top' = map_top;
-    }
-
-  pub intro {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄ ⦃topβ : Top β⦄ ⦃flF : FunLike F α β⦄
-      ⦃to_inf_hom_class : InfHomClass F α β⦄ (map_top : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≡ ⊤)
-      → InfTopHomClass F α β
-  intro ⦃to_inf_hom_class⦄ map_top = record {
-    to_inf_hom_class = to_inf_hom_class;
-    map_top' = λ f. in_eq (map_top f);
-  }
-
-pub from InfTopHomClass use encodes as InfTopHomClass-encodes, mere as InfTopHomClass-mere
-
-instance pub InfTopHomClass-to_inf_hom_class {ℓ κ μ} :
-    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄
-    ⦃topβ : Top β⦄ ⦃a : FunLike F α β⦄ ⦃i : InfTopHomClass F α β⦄
-    → InfHomClass F α β
-InfTopHomClass-to_inf_hom_class ⦃i⦄ = i.to_inf_hom_class
-
-pub mod InfTopHomClass where
-  pub map-top {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃minα : Min α⦄ ⦃minβ : Min β⦄ ⦃topα : Top α⦄ ⦃topβ : Top β⦄ ⦃a : FunLike F α β⦄
-      ⦃i : InfTopHomClass F α β⦄ (f : F)
-      → ⟦ f ⟧⟨ a ⟩ ⊤ ≡ ⊤
-  map-top ⦃i⦄ = recode i.map_top'
-
--- `BoundedLatticeHomClass F α β` states that `F` is a type of bounded lattice morphisms.
-pub record BoundedLatticeHomClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃lα : Lattice α⦄
-    ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ ⦃flF : FunLike F α β⦄
-    : Type (ℓ ⊔ κ) where
-  pub to_lattice_hom_class : LatticeHomClass F α β
-  pub open to_lattice_hom_class use *
-  -- A `BoundedLatticeHomClass` morphism preserves the top element.
-  pub map_top' : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤
-  -- A `BoundedLatticeHomClass` morphism preserves the bottom element.
-  pub map_bot' : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ
-
-abbrev pub BoundedLatticeHomClassᵖ {ℓ κ μ} :
-    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄
-    ⦃oβ : BoundedOrder β⦄ ⦃flF : FunLike F α β⦄
-    → Ω
-BoundedLatticeHomClassᵖ F α β = ⟪ BoundedLatticeHomClass F α β ⟫
-
-pub mod BoundedLatticeHomClass where
-  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
-      ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ ⦃flF : FunLike F α β⦄ where
-    instance abbrev pub encodes : Enc (BoundedLatticeHomClass F α β)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (BoundedLatticeHomClass F α β)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        ⦃to_lattice_hom_class : LatticeHomClass F α β⦄ (map_top : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤)
-        (map_bot : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ)
-        → BoundedLatticeHomClass F α β
-    mk ⦃to_lattice_hom_class⦄ map_top map_bot = record {
-      to_lattice_hom_class = to_lattice_hom_class;
-      map_top' = map_top;
-      map_bot' = map_bot;
-    }
-
-pub from BoundedLatticeHomClass use
-    encodes as BoundedLatticeHomClass-encodes, mere as BoundedLatticeHomClass-mere
-
-instance pub BoundedLatticeHomClass-to_lattice_hom_class {ℓ κ μ} :
-    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄
-    ⦃oβ : BoundedOrder β⦄ ⦃a : FunLike F α β⦄ ⦃i : BoundedLatticeHomClass F α β⦄
-    → LatticeHomClass F α β
-BoundedLatticeHomClass-to_lattice_hom_class ⦃i⦄ = i.to_lattice_hom_class
-
-pub mod BoundedLatticeHomClass where
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ where
-    pub intro :
-        ⦃flF : FunLike F α β⦄ ⦃to_lattice_hom_class : LatticeHomClass F α β⦄
-        (map_top : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊤ ≡ ⊤) (map_bot : (f : F) → ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≡ ⊥ₒ)
-        → BoundedLatticeHomClass F α β
-    intro ⦃to_lattice_hom_class⦄ map_top map_bot = record {
-      to_lattice_hom_class = to_lattice_hom_class;
-      map_top' = recode map_top;
-      map_bot' = recode map_bot;
-    }
-
-    pub map-top : ⦃a : FunLike F α β⦄ ⦃i : BoundedLatticeHomClass F α β⦄ (f : F) → ⟦ f ⟧⟨ a ⟩ ⊤ ≡ ⊤
-    map-top ⦃i⦄ = recode i.map_top'
-
-    pub map-bot :
-        ⦃a : FunLike F α β⦄ ⦃i : BoundedLatticeHomClass F α β⦄ (f : F) → ⟦ f ⟧⟨ a ⟩ ⊥ₒ ≡ ⊥ₒ
-    map-bot ⦃i⦄ = recode i.map_bot'
-
-pub mod InfTopHomClass where
-  instance pub to_top_hom_class {ℓ κ μ} :
-      {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄ ⦃minα : Min α⦄ ⦃minβ : Min β⦄
-      ⦃topα : Top α⦄ ⦃topβ : Top β⦄ ⦃ithF : InfTopHomClass F α β⦄
-      → TopHomClass F α β
-  to_top_hom_class = search map-top
-
-pub from InfTopHomClass use to_top_hom_class as InfTopHomClass-to_top_hom_class
-
-pub mod SupBotHomClass where
-  instance pub to_bot_hom_class {ℓ κ μ} :
-      {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄ ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄
-      ⦃botα : Bot α⦄ ⦃botβ : Bot β⦄ ⦃sbhF : SupBotHomClass F α β⦄
-      → BotHomClass F α β
-  to_bot_hom_class = search map-bot
-
-pub from SupBotHomClass use to_bot_hom_class as SupBotHomClass-to_bot_hom_class
-
-pub mod BoundedLatticeHomClass where
-  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
-      ⦃blhF : BoundedLatticeHomClass F α β⦄ where
-    instance pub to_inf_top_hom_class : InfTopHomClass F α β
-    to_inf_top_hom_class = InfTopHomClass.mk blhF.map_top'
-
-    instance pub to_sup_bot_hom_class : SupBotHomClass F α β
-    to_sup_bot_hom_class = search map-bot
-
-  instance pub to_bounded_order_hom_class {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃flF : FunLike F α β⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄
-      ⦃oβ : BoundedOrder β⦄ ⦃blhF : BoundedLatticeHomClass F α β⦄
-      → BoundedOrderHomClass F α β
-  to_bounded_order_hom_class =
-      BoundedOrderHomClass.mk (λ f. in_eq (map-top f)) λ f. in_eq (map-bot f)
-
-pub from BoundedLatticeHomClass use
-    to_inf_top_hom_class as BoundedLatticeHomClass-to_inf_top_hom_class,
-    to_sup_bot_hom_class as BoundedLatticeHomClass-to_sup_bot_hom_class,
-    to_bounded_order_hom_class as BoundedLatticeHomClass-to_bounded_order_hom_class
-
-pub mod OrderIsoClass {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
-    ⦃cβ : Coded β⦄ ⦃elF : EquivLike F α β⦄ where
-  instance pub to_sup_bot_hom_class :
-      ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄
-      ⦃oiF : OrderIsoClass F α β⦄
-      → SupBotHomClass F α β
-  to_sup_bot_hom_class = SupBotHomClass.mk λ f. in_eq (map-bot f)
-
-  instance pub to_inf_top_hom_class :
-      ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄
-      ⦃oiF : OrderIsoClass F α β⦄
-      → InfTopHomClass F α β
-  to_inf_top_hom_class = InfTopHomClass.mk λ f. in_eq (map-top f)
-
-  instance pub to_bounded_lattice_hom_class :
-      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
-      ⦃oiF : OrderIsoClass F α β⦄
-      → BoundedLatticeHomClass F α β
-  to_bounded_lattice_hom_class =
-      BoundedLatticeHomClass.mk (λ f. in_eq (BoundedOrderHomClass.map-top f))
-        λ f. in_eq (BoundedOrderHomClass.map-bot f)
-
-pub from OrderIsoClass use
-    to_sup_bot_hom_class as OrderIsoClass-to_sup_bot_hom_class,
-    to_inf_top_hom_class as OrderIsoClass-to_inf_top_hom_class,
-    to_bounded_lattice_hom_class as OrderIsoClass-to_bounded_lattice_hom_class
-
-pub mod Disjoint where
-  pub map {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃flF : FunLike F α β⦄ ⦃oα : OrderBot α⦄ ⦃oβ : OrderBot β⦄
-      ⦃bhF : BotHomClass F α β⦄ ⦃ihF : InfHomClass F α β⦄ {a b : α} (f : F) (h : Disjoint a b)
-      → Disjoint (⟦ f ⟧⟨ flF ⟩ a) (⟦ f ⟧⟨ flF ⟩ b)
-  map ⦃flF⦄ {a} {b} f h =
-      iff.1 (sym (map-inf f a b) ∙ ap (λ z. ⟦ f ⟧⟨ flF ⟩ z) (eq-bot h) ∙ map-bot f)
-
-pub mod Codisjoint where
-  pub map {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃flF : FunLike F α β⦄ ⦃oα : OrderTop α⦄ ⦃oβ : OrderTop β⦄
-      ⦃thF : TopHomClass F α β⦄ ⦃shF : SupHomClass F α β⦄ {a b : α} (f : F) (h : Codisjoint a b)
-      → Codisjoint (⟦ f ⟧⟨ flF ⟩ a) (⟦ f ⟧⟨ flF ⟩ b)
-  map ⦃flF⦄ {a} {b} f h =
-      iff.1 (sym (map-sup f a b) ∙ ap (λ z. ⟦ f ⟧⟨ flF ⟩ z) (eq-top h) ∙ map-top f)
-
-pub mod IsCompl where
-  pub map {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃flF : FunLike F α β⦄ ⦃oα : BoundedOrder α⦄
-      ⦃oβ : BoundedOrder β⦄ ⦃blhF : BoundedLatticeHomClass F α β⦄ {a b : α} (f : F)
-      (h : IsCompl a b)
-      → IsCompl (⟦ f ⟧⟨ flF ⟩ a) (⟦ f ⟧⟨ flF ⟩ b)
-  map f h = search (Codisjoint.map, Disjoint.map, disjoint, codisjoint)
-
-mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-    ⦃algα : BooleanAlgebra α⦄ ⦃algβ : BooleanAlgebra β⦄ ⦃flF : FunLike F α β⦄
-    ⦃blhF : BoundedLatticeHomClass F α β⦄ where
-  -- Special case of `map-compl` for Boolean algebras.
-  pub map-compl' : (f : F) (a : α) → ⟦ f ⟧⟨ flF ⟩ (a ᶜ) ≡ (⟦ f ⟧⟨ flF ⟩ a) ᶜ
-  map-compl' f a = sym (IsCompl.compl-eq (IsCompl.map f IsCompl.compl))
-
-  -- Special case of `map-sdiff` for Boolean algebras.
-  pub map-sdiff' : (f : F) (a b : α) → ⟦ f ⟧⟨ flF ⟩ (a ∖ b) ≡ ⟦ f ⟧⟨ flF ⟩ a ∖ ⟦ f ⟧⟨ flF ⟩ b
-  map-sdiff' f a b = rw (sdiff-eq, sdiff-eq, map-inf {β = β} f a (b ᶜ), map-compl' f b)
-
-  -- Special case of `map-symm_diff` for Boolean algebras.
-  pub map-symm_diff' : (f : F) (a b : α) → ⟦ f ⟧⟨ flF ⟩ (a ∆ b) ≡ ⟦ f ⟧⟨ flF ⟩ a ∆ ⟦ f ⟧⟨ flF ⟩ b
-  unfolding symm_diff
-  map-symm_diff' f a b = rw (map-sup f (a ∖ b) (b ∖ a), map-sdiff' f a b, map-sdiff' f b a)
-
-pub mod InfTopHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ where
-    -- ### Finitary supremum homomorphisms
-
-    pub fun_like-coe-Injective : Injective λ (f : InfTopHom α β). f.to_fun
-    fun_like-coe-Injective = Injective.fold λ f g h.
-        let e : f.to_inf_hom ≡ g.to_inf_hom =
-          Path.shut λ i. record { to_fun = h i; map_inf'' = rw (back h i) f.map_inf'' } in
-        λ i. record { to_inf_hom = e i; map_top'' = rw (back e i) f.map_top'' }
-
-    instance abbrev pub fun_like : FunLike (InfTopHom α β) α β
-    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
-
-pub from InfTopHom use fun_like as InfTopHom-fun_like
-
-pub mod SupBotHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ where
-    pub fun_like-coe-Injective : Injective λ (f : SupBotHom α β). f.to_fun
-    fun_like-coe-Injective = Injective.fold λ f g h.
-        let e : f.to_sup_hom ≡ g.to_sup_hom =
-          Path.shut λ i. record { to_fun = h i; map_sup'' = rw (back h i) f.map_sup'' } in
-        λ i. record { to_sup_hom = e i; map_bot'' = rw (back e i) f.map_bot'' }
-
-    instance abbrev pub fun_like : FunLike (SupBotHom α β) α β
-    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
-
-    instance pub sup_bot_hom_class : SupBotHomClass (SupBotHom α β) α β
-    unfolding DFunLike.coe
-    sup_bot_hom_class =
-        SupBotHomClass.mk
-          ⦃to_sup_hom_class = SupHomClass.mk λ f a b. in_eq (SupHom.map-sup' f.to_sup_hom a b)⦄
-          λ f. in_eq (map-bot' f)
-
-pub from SupBotHom use
-    fun_like as SupBotHom-fun_like, sup_bot_hom_class as SupBotHom-sup_bot_hom_class
-
-pub mod InfTopHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ where
-    instance pub inf_top_hom_class : InfTopHomClass (InfTopHom α β) α β
-    unfolding DFunLike.coe
-    inf_top_hom_class =
-        InfTopHomClass.mk
-          ⦃to_inf_hom_class = InfHomClass.mk λ f a b. in_eq (InfHom.map-inf' f.to_inf_hom a b)⦄
-          λ f. in_eq (map-top' f)
-
-    instance abbrev pub fun_like-coe : CoeFun (InfTopHom α β)
-    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
-
-    pub to_fun-eq-coe : (f : InfTopHom α β) → f.to_fun ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe f = refl
-
-pub from InfTopHom use
-    inf_top_hom_class as InfTopHom-inf_top_hom_class, fun_like-coe as InfTopHom-fun_like-coe
-
-pub mod SupBotHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ where
-    instance abbrev pub fun_like-coe : CoeFun (SupBotHom α β)
-    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
-
-    pub to_fun-eq-coe : (f : SupBotHom α β) → f.to_fun ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe f = refl
-
-    pub coe-to_sup_hom : (f : SupBotHom α β) → ⟦ f.to_sup_hom ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    coe-to_sup_hom f = refl
-
-pub from SupBotHom use fun_like-coe as SupBotHom-fun_like-coe
-
-pub mod InfTopHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β) where
-    pub coe-to_inf_hom : ⟦ f.to_inf_hom ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    coe-to_inf_hom = refl
-
-    pub coe-to_top_hom : ⟦ to_top_hom f ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    coe-to_top_hom = refl
-
-pub mod SupBotHom where
-  pub coe-to_bot_hom {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β)
-      → ⟦ to_bot_hom f ⟧ ≡ ⟦ f ⟧
-  unfolding DFunLike.coe
-  coe-to_bot_hom f = refl
-
-pub mod InfTopHom where
-  pub coe-mk {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfHom α β) (hf : f.to_fun ⊤ ≐ ⊤)
-      → ⟦ mk f hf ⟧ ≡ ⟦ f ⟧
-  unfolding DFunLike.coe ⊤ᵖ
-  coe-mk f hf = refl
-
-pub mod SupBotHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ where
-    pub coe-mk : (f : SupHom α β) (hf : f.to_fun ⊥ₒ ≐ ⊥ₒ) → ⟦ mk f hf ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    coe-mk f hf = refl
-
-    pub ext : {f g : SupBotHom α β} (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
-    ext {f} {g} h = DFunLike.ext f g h
-
-    pub ext_iff : {f g : SupBotHom α β} → f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
-    ext_iff = DFunLike.ext_iff
-
-pub mod InfTopHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ {f g : InfTopHom α β} where
-    pub ext : (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
-    ext h = DFunLike.ext f g h
-
-    pub ext_iff : f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
-    ext_iff = DFunLike.ext_iff
-
-pub mod SupBotHom where
-  -- Copy of a `SupBotHom` with a new `to_fun` equal to the old one.
-  unfoldable pub copy {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧)
-      → SupBotHom α β
-  unfolding DFunLike.coe
-  copy f f' h = record {
-    to_sup_hom = SupHom.copy f.to_sup_hom f' h;
-    map_bot'' =
-        unfold BotHom.copy DFunLike.coe SupHom.copy in
-        in_eq (BotHom.map-bot' (BotHom.copy (to_bot_hom f) f' h));
-  }
-
-pub mod InfTopHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) where
-    pub copy-eq-to_inf_hom : f' ≐ ⟦ f.to_inf_hom ⟧
-    unfolding DFunLike.coe
-    copy-eq-to_inf_hom = h
-
-    -- Copy of an `InfTopHom` with a new `to_fun` equal to the old one.
-    unfoldable pub copy : InfTopHom α β
-    copy = record {
-      to_inf_hom = InfHom.copy f.to_inf_hom f' copy-eq-to_inf_hom;
-      map_top'' =
-          unfold DFunLike.coe InfHom.copy TopHom.copy in
-          in_eq (TopHom.map-top' (TopHom.copy (to_top_hom f) f' h));
-    }
-
-    pub coe-copy : ⟦ copy ⟧ ≡ f'
-    unfolding DFunLike.coe InfHom.copy copy
-    coe-copy = refl
-
-pub mod SupBotHom where
-  pub coe-copy {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧)
-      → ⟦ copy f f' h ⟧ ≡ f'
-  unfolding DFunLike.coe copy SupHom.copy
-  coe-copy f f' h = refl
-
-pub mod InfTopHom where
-  pub copy-eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧)
-      → copy f f' h ≡ f
-  unfolding DFunLike.coe InfHom.copy copy
-  copy-eq f f' h = DFunLike.ext' (out_eq h)
-
-pub mod SupBotHom where
-  pub copy-eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧)
-      → copy f f' h ≡ f
-  unfolding DFunLike.coe copy SupHom.copy
-  copy-eq f f' h = DFunLike.ext' (out_eq h)
-
-  -- `id` as a `SupBotHom`.
-  unfoldable pub id {ℓ} : (α : Type ℓ) ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ → SupBotHom α α
-  unfolding SupHom.id
-  id α = record { to_sup_hom = SupHom.id α; map_bot'' = in_refl }
-
-pub mod InfTopHom where
-  -- `id` as an `InfTopHom`.
-  unfoldable pub id {ℓ} : (α : Type ℓ) ⦃minα : Min α⦄ ⦃topα : Top α⦄ → InfTopHom α α
-  unfolding InfHom.id
-  id α = record { to_inf_hom = InfHom.id α; map_top'' = in_refl }
-
-pub mod SupBotHom where
-  pub id-to_fun {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
-  unfolding DFunLike.coe id
-  id-to_fun α a = refl
-
-pub mod InfTopHom where
-  pub id-to_fun {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
-  unfolding DFunLike.coe id
-  id-to_fun α a = refl
-
-pub mod SupBotHom where
-  instance abbrev pub inhabited {ℓ} :
-      (α : Type ℓ) ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ → Inhabited (SupBotHom α α)
-  inhabited α = record { default = id α }
-
-pub from SupBotHom use inhabited as SupBotHom-inhabited
-
-pub mod InfTopHom where
-  instance abbrev pub inhabited {ℓ} :
-      (α : Type ℓ) ⦃minα : Min α⦄ ⦃topα : Top α⦄ → Inhabited (InfTopHom α α)
-  inhabited α = record { default = id α }
-
-pub from InfTopHom use inhabited as InfTopHom-inhabited
-
-pub mod SupBotHom where
-  pub coe-id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ → ⟦ id α ⟧ ≡ Root.id
-  unfolding DFunLike.coe id
-  coe-id α = refl
-
-pub mod InfTopHom where
-  pub coe-id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄ → ⟦ id α ⟧ ≡ Root.id
-  unfolding DFunLike.coe id
-  coe-id α = refl
-
-pub mod SupBotHom where
-  pub id_apply {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
-  unfolding DFunLike.coe id
-  id_apply a = refl
-
-pub mod InfTopHom where
-  pub id_apply {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
-  unfolding DFunLike.coe id
-  id_apply a = refl
-
-pub mod SupBotHom where
-  -- Composition of `SupBotHom`s as a `SupBotHom`.
-  unfoldable pub comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄
-      (f : SupBotHom β γ) (g : SupBotHom α β)
-      → SupBotHom α γ
-  comp f g = record {
-    to_sup_hom = SupHom.comp f.to_sup_hom g.to_sup_hom;
-    map_bot'' =
-        unfold BotHom.comp DFunLike.coe SupHom.comp in
-        in_eq (BotHom.map-bot' (BotHom.comp (to_bot_hom f) (to_bot_hom g)));
-  }
-
-pub mod InfTopHom where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄
-      (f : InfTopHom β γ) (g : InfTopHom α β) where
-    -- Composition of `InfTopHom`s as an `InfTopHom`.
-    unfoldable pub comp : InfTopHom α γ
-    comp = record {
-      to_inf_hom = InfHom.comp f.to_inf_hom g.to_inf_hom;
-      map_top'' =
-          unfold DFunLike.coe InfHom.comp TopHom.comp in
-          in_eq (TopHom.map-top' (TopHom.comp (to_top_hom f) (to_top_hom g)));
-    }
-
-    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
-    unfolding DFunLike.coe InfHom.comp comp
-    coe-comp = refl
-
-pub mod SupBotHom where
-  pub coe-comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄
-      (f : SupBotHom β γ) (g : SupBotHom α β)
-      → ⟦ comp f g ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
-  unfolding DFunLike.coe comp SupHom.comp
-  coe-comp f g = refl
-
-pub mod InfTopHom where
-  pub comp_apply {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄
-      (f : InfTopHom β γ) (g : InfTopHom α β) (a : α)
-      → ⟦ comp f g ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
-  unfolding DFunLike.coe InfHom.comp comp
-  comp_apply f g a = refl
-
-pub mod SupBotHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub comp_apply {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄
-        ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄ (f : SupBotHom β γ) (g : SupBotHom α β) (a : α)
-        → ⟦ comp f g ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
-    unfolding DFunLike.coe comp SupHom.comp
-    comp_apply f g a = refl
-
-    pub comp_assoc {μ ν} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-        ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄ ⦃maxδ : Max δ⦄ ⦃botδ : Bot δ⦄
-        (f : SupBotHom γ δ) (g : SupBotHom β γ) (h : SupBotHom α β)
-        → comp (comp f g) h ≡ comp f (comp g h)
-    unfolding DFunLike.coe comp SupHom.comp
-    comp_assoc f g h = refl
-
-    pub comp-id : ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β)
-        → comp f (id α) ≡ f
-    unfolding DFunLike.coe comp id SupHom.comp
-    comp-id f = ext λ a. refl
-
-pub mod InfTopHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub comp_assoc {μ ν} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-        ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄ ⦃minδ : Min δ⦄ ⦃topδ : Top δ⦄
-        (f : InfTopHom γ δ) (g : InfTopHom β γ) (h : InfTopHom α β)
-        → comp (comp f g) h ≡ comp f (comp g h)
-    unfolding DFunLike.coe InfHom.comp comp
-    comp_assoc f g h = refl
-
-    mod _ ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ (f : InfTopHom α β) where
-      pub comp-id : comp f (id α) ≡ f
-      unfolding DFunLike.coe InfHom.comp comp id
-      comp-id = ext λ a. refl
-
-      pub id-comp : comp (id β) f ≡ f
-      unfolding DFunLike.coe InfHom.comp comp id
-      id-comp = ext λ a. refl
-
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄
-        ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄ where
-      pub cancel_right : {g₁ g₂ : InfTopHom β γ} {f : InfTopHom α β} (hf : Surjective ⟦ f ⟧)
-          → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
-      cancel_right {f} hf =
-          (λ h.
-              ext λ b. obtain (Surjective.unfold hf b) λ a e. rw (← e, ← comp_apply, h, comp_apply),
-            ap λ g. comp g f)
-
-      pub cancel_left : {g : InfTopHom β γ} {f₁ f₂ : InfTopHom α β} (hg : Injective ⟦ g ⟧)
-          → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
-      cancel_left {g} hg =
-          (λ h. ext λ a. Injective.unfold hg _ _ (rw (← comp_apply, h, comp_apply)), ap (comp g))
-
-pub mod SupBotHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub id-comp : ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ (f : SupBotHom α β)
-        → comp (id β) f ≡ f
-    unfolding DFunLike.coe comp id SupHom.comp
-    id-comp f = ext λ a. refl
-
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄
-        ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄ where
-      pub cancel_right : {g₁ g₂ : SupBotHom β γ} {f : SupBotHom α β} (hf : Surjective ⟦ f ⟧)
-          → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
-      cancel_right {f} hf =
-          (λ h.
-              ext λ b. obtain (Surjective.unfold hf b) λ a e. rw (← e, ← comp_apply, h, comp_apply),
-            ap λ g. comp g f)
-
-      pub cancel_left : {g : SupBotHom β γ} {f₁ f₂ : SupBotHom α β} (hg : Injective ⟦ g ⟧)
-          → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
-      cancel_left {g} hg =
-          (λ h. ext λ a. Injective.unfold hg _ _ (rw (← comp_apply, h, comp_apply)), ap (comp g))
-
-    instance abbrev pub has_max :
-        ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄
-        → Max (SupBotHom α β)
-    has_max = record {
-      max = λ f g. record {
-        to_sup_hom = f.to_sup_hom ⊔ g.to_sup_hom;
-        map_bot'' = unfold DFunLike.coe in (to_bot_hom f ⊔ to_bot_hom g).map_bot'';
-      };
-    }
-
-pub from SupBotHom use has_max as SupBotHom-has_max
-
-pub mod InfTopHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ where
-    instance abbrev pub has_min : Min (InfTopHom α β)
-    has_min = record {
-      min = λ f g. record {
-        to_inf_hom = f.to_inf_hom ⊓ g.to_inf_hom;
-        map_top'' = unfold DFunLike.coe in (to_top_hom f ⊓ to_top_hom g).map_top'';
-      };
-    }
-
-    instance abbrev pub partial_order : PartialOrder (InfTopHom α β)
-    partial_order = PartialOrder.lift {β = α → β} ⟦◌⟧ DFunLike.coe-Injective
-
-pub from InfTopHom use has_min as InfTopHom-has_min, partial_order as InfTopHom-partial_order
-
-pub mod SupBotHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ where
-    pub partial_order-inj : Injective (⟦◌⟧ {F = SupBotHom α β})
-    unfolding DFunLike.coe
-    partial_order-inj = (fun_like {β = β}).coe_injective'
-
-    instance abbrev pub partial_order : PartialOrder (SupBotHom α β)
-    partial_order = PartialOrder.lift {β = α → β} ⟦◌⟧ partial_order-inj
-
-    pub semilattice_sup-coe-le-coe : (x y : SupBotHom α β) → ⟦ x ⟧ ≤ ⟦ y ⟧ ↔ x ≤ y
-    unfolding ◌≤ᵖ◌
-    semilattice_sup-coe-le-coe _ _ = Iff.rfl
-
-    pub semilattice_sup-coe-lt-coe : (x y : SupBotHom α β) → ⟦ x ⟧ < ⟦ y ⟧ ↔ x < y
-    unfolding ◌<ᵖ◌
-    semilattice_sup-coe-lt-coe _ _ = Iff.rfl
-
-    pub semilattice_sup-map-sup : (a b : SupBotHom α β) → ⟦ a ⊔ b ⟧ ≐ ⟦ a ⟧ ⊔ ⟦ b ⟧
-    unfolding DFunLike.coe
-    semilattice_sup-map-sup _ _ = in_refl
-
-    instance abbrev pub semilattice_sup : SemilatticeSup (SupBotHom α β)
-    semilattice_sup =
-        Injective.semilattice_sup {β = α → β} ⟦◌⟧ DFunLike.coe-Injective semilattice_sup-coe-le-coe
-          semilattice_sup-coe-lt-coe semilattice_sup-map-sup
-
-pub from SupBotHom use
-    partial_order as SupBotHom-partial_order, semilattice_sup as SupBotHom-semilattice_sup
-
-pub mod InfTopHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ where
-    pub semilattice_inf-coe-le-coe : (x y : InfTopHom α β) → ⟦ y ⟧ ≤ ⟦ x ⟧ ↔ y ≤ x
-    unfolding ◌≤ᵖ◌
-    semilattice_inf-coe-le-coe _ _ = Iff.rfl
-
-    pub semilattice_inf-coe-lt-coe : (x y : InfTopHom α β) → ⟦ y ⟧ < ⟦ x ⟧ ↔ y < x
-    unfolding ◌<ᵖ◌
-    semilattice_inf-coe-lt-coe _ _ = Iff.rfl
-
-    pub semilattice_inf-map-inf : (a b : InfTopHom α β) → ⟦ a ⊓ b ⟧ ≐ ⟦ a ⟧ ⊓ ⟦ b ⟧
-    unfolding DFunLike.coe
-    semilattice_inf-map-inf _ _ = in_refl
-
-    instance abbrev pub semilattice_inf : SemilatticeInf (InfTopHom α β)
-    semilattice_inf =
-        Injective.semilattice_inf {β = α → β} ⟦◌⟧ DFunLike.coe-Injective semilattice_inf-coe-le-coe
-          semilattice_inf-coe-lt-coe semilattice_inf-map-inf
-
-    instance abbrev pub order_top : OrderTop (InfTopHom α β)
-    order_top = record {
-      to_top = record {
-        top = record { to_inf_hom = ⊤; map_top'' = unfold InfHom.const in in_refl };
-      };
-      le_top' = unfold DFunLike.coe InfHom.const ◌≤ᵖ◌ in λ x. in_all λ x'. le-top {a = ⟦ x ⟧ x'};
-    }
-
-pub from InfTopHom use
-    semilattice_inf as InfTopHom-semilattice_inf, order_top as InfTopHom-order_top
-
-pub mod SupBotHom where
-  instance abbrev pub order_bot {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄
-      → OrderBot (SupBotHom α β)
-  order_bot = record {
-    to_bot = record {
-      bot = record { to_sup_hom = ⊥ₒ; map_bot'' = unfold SupHom.const in in_refl };
-    };
-    bot_le' = unfold DFunLike.coe SupHom.const ◌≤ᵖ◌ in λ x. in_all λ x'. bot-le {a = ⟦ x ⟧ x'};
-  }
-
-pub from SupBotHom use order_bot as SupBotHom-order_bot
-
-pub mod InfTopHom where
-  pub coe-inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ (f g : InfTopHom α β)
-      → ⟦ f ⊓ g ⟧ ≡ ⟦ f ⟧ ⊓ ⟦ g ⟧
-  unfolding DFunLike.coe
-  coe-inf f g = refl
-
-pub mod SupBotHom where
-  pub coe-sup {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ (f g : SupBotHom α β)
-      → ⟦ f ⊔ g ⟧ ≡ ⟦ f ⟧ ⊔ ⟦ g ⟧
-  unfolding DFunLike.coe
-  coe-sup f g = refl
-
-pub mod InfTopHom where
-  pub coe-top {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄
-      → ⟦ ⊤ {α = InfTopHom α β} ⟧ ≡ ⊤
-  unfolding DFunLike.coe InfHom.const
-  coe-top = refl
-
-pub mod SupBotHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ where
-    pub coe-bot : ⟦ ⊥ₒ {α = SupBotHom α β} ⟧ ≡ ⊥ₒ
-    unfolding DFunLike.coe SupHom.const
-    coe-bot = refl
-
-    pub sup_apply : (f g : SupBotHom α β) (a : α) → ⟦ f ⊔ g ⟧ a ≡ ⟦ f ⟧ a ⊔ ⟦ g ⟧ a
-    unfolding DFunLike.coe
-    sup_apply f g a = refl
-
-pub mod InfTopHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ where
-    pub inf_apply : (f g : InfTopHom α β) (a : α) → ⟦ f ⊓ g ⟧ a ≡ ⟦ f ⟧ a ⊓ ⟦ g ⟧ a
-    unfolding DFunLike.coe
-    inf_apply f g a = refl
-
-    pub top_apply : (a : α) → ⟦ ⊤ {α = InfTopHom α β} ⟧ a ≡ ⊤
-    unfolding DFunLike.coe InfHom.const
-    top_apply a = refl
-
-pub mod SupBotHom where
-  pub bot_apply {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ (a : α)
-      → ⟦ ⊥ₒ {α = SupBotHom α β} ⟧ a ≡ ⊥ₒ
-  unfolding DFunLike.coe SupHom.const
-  bot_apply a = refl
-
-  -- `Subtype.val` as a `SupBotHom`.
-  unfoldable pub subtype_val {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ {P : β → Ω}
-      (Pbot : El (P ⊥ₒ)) (Psup : (x y : β) → El (P x) → El (P y) → El (P (x ⊔ y)))
-      → let instance i = Subtype.semilattice_sup Psup in
-        let instance j = Subtype.order_bot {p = P} Pbot in SupBotHom (Subtype P) β
-  subtype_val Pbot Psup = record {
-    to_sup_hom = SupHom.subtype_val Psup;
-    map_bot'' = unfold SupHom.subtype_val in in_refl;
-  }
-
-pub mod InfTopHom where
-  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ where
-    -- `Subtype.val` as an `InfTopHom`.
-    unfoldable pub subtype_val :
-        {P : β → Ω} (Ptop : El (P ⊤)) (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y)))
-        → let instance i = Subtype.semilattice_inf Pinf in
-          let instance j = Subtype.order_top {p = P} Ptop in InfTopHom (Subtype P) β
-    subtype_val Ptop Pinf = record {
-      to_inf_hom = InfHom.subtype_val Pinf;
-      map_top'' = unfold InfHom.subtype_val in in_refl;
-    }
-
-    pub subtype_val_apply :
-        {P : β → Ω} (Ptop : El (P ⊤)) (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y)))
-        (x : Subtype P)
-        → ⟦ subtype_val Ptop Pinf ⟧ x ≡ x.0
-    unfolding DFunLike.coe InfHom.subtype_val subtype_val
-    subtype_val_apply Ptop Pinf x = refl
-
-pub mod SupBotHom where
-  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ {P : β → Ω}
-      (Pbot : El (P ⊥ₒ)) (Psup : (x y : β) → El (P x) → El (P y) → El (P (x ⊔ y))) where
-    pub subtype_val_apply : (x : Subtype P) → ⟦ subtype_val Pbot Psup ⟧ x ≡ x.0
-    unfolding DFunLike.coe subtype_val SupHom.subtype_val
-    subtype_val_apply x = refl
-
-    pub subtype_val-coe : ⟦ subtype_val Pbot Psup ⟧ ≡ λ a. a.0
-    unfolding DFunLike.coe subtype_val SupHom.subtype_val
-    subtype_val-coe = refl
-
-pub mod InfTopHom where
-  pub subtype_val-coe {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ {P : β → Ω}
-      (Ptop : El (P ⊤)) (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y)))
-      → ⟦ subtype_val Ptop Pinf ⟧ ≡ λ a. a.0
-  unfolding DFunLike.coe InfHom.subtype_val subtype_val
-  subtype_val-coe Ptop Pinf = refl
-
-pub mod BoundedLatticeHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ where
-    -- ### Bounded lattice homomorphisms
-
-    -- Reinterpret a `BoundedLatticeHom` as a `BoundedOrderHom`.
-    unfoldable pub to_bounded_order_hom : (f : BoundedLatticeHom α β) → BoundedOrderHom α β
-    to_bounded_order_hom f = record {
-      to_order_hom = record {
-        to_fun = f.to_fun;
-        monotone'' =
-            unfold DFunLike.coe OrderHom.of_class in
-            (OrderHom.of_class f.to_lattice_hom).monotone'';
-      };
-      map_top'' = in_eq (dec f.map_top'');
-      map_bot'' = in_eq (dec f.map_bot'');
-    }
-
-    pub fun_like-coe-Injective : Injective λ (f : BoundedLatticeHom α β). f.to_fun
-    fun_like-coe-Injective = Injective.fold λ f g h.
-        let e : f.to_lattice_hom ≡ g.to_lattice_hom =
-          Path.shut
-            let e' : f.to_sup_hom ≡ g.to_sup_hom =
-                Path.shut λ i. record { to_fun = h i; map_sup'' = rw (back h i) f.map_sup'' } in
-              λ i. record { to_sup_hom = e' i; map_inf'' = rw (back e' i) f.map_inf'' } in
-        λ i. record {
-          to_lattice_hom = e i;
-          map_top'' = rw (back e i) f.map_top'';
-          map_bot'' = rw (back e i) f.map_bot'';
-        }
-
-    instance abbrev pub fun_like : FunLike (BoundedLatticeHom α β) α β
-    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
-
-    instance pub bounded_lattice_hom_class : BoundedLatticeHomClass (BoundedLatticeHom α β) α β
-    unfolding DFunLike.coe
-    bounded_lattice_hom_class =
-        BoundedLatticeHomClass.intro
-          ⦃to_lattice_hom_class = LatticeHomClass.mk
-            ⦃to_sup_hom_class = SupHomClass.mk
-              λ f a b. in_eq (SupHom.map-sup' f.to_lattice_hom.to_sup_hom a b)⦄
-            ⦃to_inf_hom_class = InfHomClass.mk
-              λ f a b. in_eq (LatticeHom.map-inf' f.to_lattice_hom a b)⦄⦄
-          (λ f. out_eq f.map_top'') λ f. out_eq f.map_bot''
-
-    instance abbrev pub fun_like-coe : CoeFun (BoundedLatticeHom α β)
-    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
-
-    pub to_fun-eq-coe : (f : BoundedLatticeHom α β) → f.to_fun ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe f = refl
-
-    pub coe-to_lattice_hom : (f : BoundedLatticeHom α β) → ⟦ f.to_lattice_hom ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    coe-to_lattice_hom f = refl
-
-    pub coe-to_inf_top_hom : (f : BoundedLatticeHom α β) → ⟦ to_inf_top_hom f ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    coe-to_inf_top_hom f = refl
-
-    pub coe-to_sup_bot_hom : (f : BoundedLatticeHom α β) → ⟦ to_sup_bot_hom f ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    coe-to_sup_bot_hom f = refl
-
-    pub coe-to_bounded_order_hom : (f : BoundedLatticeHom α β) → ⟦ to_bounded_order_hom f ⟧ ≡ ⟦ f ⟧
-    unfolding to_bounded_order_hom DFunLike.coe
-    coe-to_bounded_order_hom f = refl
-
-    pub coe-mk : (f : LatticeHom α β) (hf : f.to_fun ⊤ ≐ ⊤) (hf' : f.to_fun ⊥ₒ ≐ ⊥ₒ)
-        → ⟦ mk f hf hf' ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe ⊤ᵖ
-    coe-mk f hf hf' = refl
-
-    pub ext : {f g : BoundedLatticeHom α β} (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
-    ext {f} {g} h = DFunLike.ext f g h
-
-    pub ext_iff : {f g : BoundedLatticeHom α β} → f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
-    ext_iff = (λ e a. ap (λ k. ⟦ k ⟧ a) e, ext)
-
-    -- Copy of a `BoundedLatticeHom` with a new `to_fun` equal to the old one.
-    unfoldable pub copy :
-        (f : BoundedLatticeHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → BoundedLatticeHom α β
-    unfolding DFunLike.coe
-    copy f f' h = record {
-      to_lattice_hom = LatticeHom.copy f.to_lattice_hom f' h;
-      map_top'' =
-          unfold to_bounded_order_hom BoundedOrderHom.copy DFunLike.coe LatticeHom.copy
-            OrderHom.copy SupHom.copy in
-          in_eq (BoundedOrderHom.map-top' (BoundedOrderHom.copy (to_bounded_order_hom f) f' h));
-      map_bot'' =
-          unfold to_bounded_order_hom BoundedOrderHom.copy DFunLike.coe LatticeHom.copy
-            OrderHom.copy SupHom.copy in
-          in_eq (BoundedOrderHom.map-bot' (BoundedOrderHom.copy (to_bounded_order_hom f) f' h));
-    }
-
-    pub coe-copy : (f : BoundedLatticeHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
-    unfolding copy DFunLike.coe LatticeHom.copy SupHom.copy
-    coe-copy f f' h = refl
-
-    pub copy-eq : (f : BoundedLatticeHom α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
-    copy-eq f f' h = DFunLike.ext' (coe-copy f f' h ∙ out_eq h)
-
-  -- `id` as a `BoundedLatticeHom`.
-  unfoldable pub id {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ → BoundedLatticeHom α α
-  id α = record {
-    to_lattice_hom = LatticeHom.id α;
-    map_top'' =
-        unfold BoundedOrderHom.id LatticeHom.id OrderHom.id in
-        in_eq (BoundedOrderHom.map-top' (BoundedOrderHom.id α));
-    map_bot'' =
-        unfold BoundedOrderHom.id LatticeHom.id OrderHom.id in
-        in_eq (BoundedOrderHom.map-bot' (BoundedOrderHom.id α));
-  }
-
-  instance abbrev pub inhabited {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄
-      → Inhabited (BoundedLatticeHom α α)
-  inhabited α = record { default = id α }
-
-  pub coe-id {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ → ⟦ id α ⟧ ≡ Root.id
-  unfolding id DFunLike.coe LatticeHom.id
-  coe-id α = refl
-
-  pub id_apply {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
-  unfolding id DFunLike.coe LatticeHom.id
-  id_apply a = refl
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃lγ : Lattice γ⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
-      ⦃oγ : BoundedOrder γ⦄ (f : BoundedLatticeHom β γ) (g : BoundedLatticeHom α β) where
-    -- Composition of `BoundedLatticeHom`s as a `BoundedLatticeHom`.
-    unfoldable pub comp : BoundedLatticeHom α γ
-    comp = record {
-      to_lattice_hom = LatticeHom.comp f.to_lattice_hom g.to_lattice_hom;
-      map_top'' =
-          unfold to_bounded_order_hom BoundedOrderHom.comp DFunLike.coe LatticeHom.comp
-            OrderHom.comp SupHom.comp in
-          in_eq (BoundedOrderHom.map-top'
-            (BoundedOrderHom.comp (to_bounded_order_hom f) (to_bounded_order_hom g)));
-      map_bot'' =
-          unfold to_bounded_order_hom BoundedOrderHom.comp DFunLike.coe LatticeHom.comp
-            OrderHom.comp SupHom.comp in
-          in_eq (BoundedOrderHom.map-bot'
-            (BoundedOrderHom.comp (to_bounded_order_hom f) (to_bounded_order_hom g)));
-    }
-
-    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
-    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
-    coe-comp = refl
-
-    pub comp_apply : (a : α) → ⟦ comp ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
-    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
-    comp_apply a = refl
-
-    pub coe-comp-Lattice-hom'-map_inf : (a b : α)
-        → (SupHom.comp
-              (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
-              (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g)))).to_fun
-            (a ⊓ b)
-          ≐ (SupHom.comp
-                (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
-                (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g)))).to_fun
-              a
-            ⊓ (SupHom.comp
-                  (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
-                  (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g)))).to_fun
-                b
-    unfolding comp DFunLike.coe LatticeHom.comp
-    coe-comp-Lattice-hom'-map_inf = recode (map-inf {α = α} {β = γ} comp)
-
-    pub coe-comp-Lattice-hom' :
-        LatticeHom.mk {β = γ}
-          (SupHom.comp
-            (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
-            (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g))))
-          coe-comp-Lattice-hom'-map_inf
-        ≡ LatticeHom.comp {β = β}
-            (LatticeHom.mk
-              (record { to_fun = ⟦ f ⟧; map_sup'' = recode (map-sup {α = β} {β = γ} f) })
-              (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' f))
-            (LatticeHom.mk
-              (record { to_fun = ⟦ g ⟧; map_sup'' = recode (map-sup {α = α} {β = β} g) })
-              (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' g))
-    unfolding LatticeHom.comp
-    coe-comp-Lattice-hom' = refl
-
-    pub coe-comp-Lattice-hom :
-        LatticeHom.mk
-          (SupHom.mk ⟦ comp ⟧ (recode (map-sup {α = α} {β = γ} comp)))
-          (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' comp)
-        ≡ LatticeHom.comp
-            (LatticeHom.mk
-              (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
-              (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' f))
-            (LatticeHom.mk
-              (record { to_fun = ⟦ g ⟧; map_sup'' = recode (map-sup {α = α} {β = β} g) })
-              (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' g))
-    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
-    coe-comp-Lattice-hom = refl
-
-    pub coe-comp-inf-hom' :
-        InfHom.mk (⟦ f ⟧ ∘ ⟦ g ⟧) (
-          unfold DFunLike.coe LatticeHom.comp SupHom.comp
-            Up.BoundedLattice.BoundedLatticeHom.comp in
-          recode (map-inf {α = α} {β = γ} comp))
-        ≡ InfHom.comp
-            (InfHom.mk ⟦ f ⟧ (recode (map-inf {α = β} {β = γ} f)))
-            (record { to_fun = ⟦ g ⟧; map_inf'' = recode (map-inf {α = α} {β = β} g) })
-    unfolding comp DFunLike.coe InfHom.comp
-    coe-comp-inf-hom' = refl
-
-    pub coe-comp-sup-hom' :
-        SupHom.mk (⟦ f ⟧ ∘ ⟦ g ⟧) (
-          unfold DFunLike.coe LatticeHom.comp SupHom.comp
-            Up.BoundedLattice.BoundedLatticeHom.comp in
-          recode (map-sup {α = α} {β = γ} comp))
-        ≡ SupHom.comp
-            (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
-            (record { to_fun = ⟦ g ⟧; map_sup'' = recode (map-sup {α = α} {β = β} g) })
-    unfolding comp DFunLike.coe SupHom.comp
-    coe-comp-sup-hom' = refl
-
-    pub coe-comp-sup-hom :
-        SupHom.mk ⟦ comp ⟧ (recode (map-sup {α = α} {β = γ} comp))
-        ≡ SupHom.comp
-            (SupHom.mk ⟦ f ⟧ (recode (map-sup {α = β} {β = γ} f)))
-            (SupHom.mk ⟦ g ⟧ (recode (map-sup {α = α} {β = β} g)))
-    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
-    coe-comp-sup-hom = refl
-
-    pub coe-comp-inf-hom :
-        InfHom.mk ⟦ comp ⟧ (recode (map-inf {α = α} {β = γ} comp))
-        ≡ InfHom.comp
-            (InfHom.mk ⟦ f ⟧ (recode (map-inf {α = β} {β = γ} f)))
-            (InfHom.mk ⟦ g ⟧ (recode (map-inf {α = α} {β = β} g)))
-    unfolding comp DFunLike.coe InfHom.comp LatticeHom.comp SupHom.comp
-    coe-comp-inf-hom = refl
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub comp_assoc {μ ν} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
-        ⦃lγ : Lattice γ⦄ ⦃lδ : Lattice δ⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
-        ⦃oγ : BoundedOrder γ⦄ ⦃oδ : BoundedOrder δ⦄ (f : BoundedLatticeHom γ δ)
-        (g : BoundedLatticeHom β γ) (h : BoundedLatticeHom α β)
-        → comp (comp f g) h ≡ comp f (comp g h)
-    unfolding comp DFunLike.coe LatticeHom.comp SupHom.comp
-    comp_assoc f g h = refl
-
-    mod _ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
-        (f : BoundedLatticeHom α β) where
-      pub comp-id : comp f (id α) ≡ f
-      unfolding comp id DFunLike.coe LatticeHom.comp LatticeHom.id SupHom.comp
-      comp-id = ext λ a. refl
-
-      pub id-comp : comp (id β) f ≡ f
-      unfolding comp id DFunLike.coe LatticeHom.comp LatticeHom.id SupHom.comp
-      id-comp = ext λ a. refl
-
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃lγ : Lattice γ⦄
-        ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄ ⦃oγ : BoundedOrder γ⦄ where
-      pub cancel_right :
-          {g₁ g₂ : BoundedLatticeHom β γ} {f : BoundedLatticeHom α β} (hf : Surjective ⟦ f ⟧)
-          → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
-      cancel_right {g₁} {g₂} {f} hf =
-          (λ h. ext λ y.
-              (Surjective.forall hf {p = λ y. ⟦ g₁ ⟧ y ≡ ⟦ g₂ ⟧ y}).1
-                (λ x. sym (comp_apply g₁ f x) ∙ ap (λ k. ⟦ k ⟧ x) h ∙ comp_apply g₂ f x) y,
-            ap λ k. comp k f)
-
-      pub cancel_left :
-          {g : BoundedLatticeHom β γ} {f₁ f₂ : BoundedLatticeHom α β} (hg : Injective ⟦ g ⟧)
-          → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
-      cancel_left {g} {f₁} {f₂} hg =
-          (λ h. ext λ a.
-              Injective.unfold hg _ _
-                (sym (comp_apply g f₁ a) ∙ ap (λ k. ⟦ k ⟧ a) h ∙ comp_apply g f₂ a),
-            ap (comp g))
-
-  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ where
-    -- `Subtype.val` as a `BoundedLatticeHom`.
-    unfoldable pub subtype_val :
-        {P : β → Ω} (Pbot : El (P ⊥ₒ)) (Ptop : El (P ⊤))
-        (Psup : (x y : β) → El (P x) → El (P y) → El (P (x ⊔ y)))
-        (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y)))
-        → BoundedLatticeHom
-            (Subtype P)
-            β
-            ⦃lα = Subtype.lattice Psup Pinf⦄
-            ⦃oα = Subtype.bounded_order Pbot Ptop⦄
-    subtype_val Pbot Ptop Psup Pinf = record {
-      to_lattice_hom = LatticeHom.subtype_val Psup Pinf;
-      map_top'' = unfold LatticeHom.subtype_val SupHom.subtype_val in in_refl;
-      map_bot'' = unfold LatticeHom.subtype_val SupHom.subtype_val in in_refl;
-    }
-
-    mod _ {P : β → Ω} (Pbot : El (P ⊥ₒ)) (Ptop : El (P ⊤))
-        (Psup : (x y : β) → El (P x) → El (P y) → El (P (x ⊔ y)))
-        (Pinf : (x y : β) → El (P x) → El (P y) → El (P (x ⊓ y))) where
-      pub subtype_val_apply : (x : Subtype P) → ⟦ subtype_val Pbot Ptop Psup Pinf ⟧ x ≡ x.0
-      unfolding subtype_val DFunLike.coe LatticeHom.subtype_val
-      subtype_val_apply x = refl
-
-      pub subtype_val-coe : ⟦ subtype_val Pbot Ptop Psup Pinf ⟧ ≡ λ a. a.0
-      unfolding subtype_val DFunLike.coe LatticeHom.subtype_val
-      subtype_val-coe = refl
-
-pub from BoundedLatticeHom use
-    fun_like as BoundedLatticeHom-fun_like,
-    bounded_lattice_hom_class as BoundedLatticeHom-bounded_lattice_hom_class,
-    fun_like-coe as BoundedLatticeHom-fun_like-coe, inhabited as BoundedLatticeHom-inhabited
-
-pub mod SupBotHom where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- ### Dual homs
-
-    -- Reinterpret a finitary supremum homomorphism as a finitary infimum homomorphism between the
-    -- dual lattices.
-    unfoldable pub dual {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄
-        → SupBotHom α β ≃ InfTopHom (α ᵒᵈ) (β ᵒᵈ)
-    unfolding DFunLike.coe OrderDual SupHom.dual
-    dual ⦃maxα⦄ ⦃maxβ⦄ =
-        Equiv.mk
-          (λ f. record {
-            to_inf_hom = ⟦ SupHom.dual ⦃maxα = maxα⦄ ⦃maxβ = maxβ⦄ ⟧ f.to_sup_hom;
-            map_top'' = f.map_bot'';
-          })
-          (λ f. record {
-            to_sup_hom = ⟦ Equiv.symm (SupHom.dual ⦃maxα = maxα⦄ ⦃maxβ = maxβ⦄) ⟧ f.to_inf_hom;
-            map_bot'' = f.map_top'';
-          })
-          (in_all λ f. in_eq refl) (in_all λ f. in_eq refl)
-
-    pub dual-id : ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ → ⟦ dual {β = α} ⟧ (id α) ≡ InfTopHom.id (α ᵒᵈ)
-    unfolding DFunLike.coe InfTopHom.id dual id SupHom.dual
-    dual-id = refl
-
-  pub dual-comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃maxα : Max α⦄ ⦃botα : Bot α⦄ ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄
-      (g : SupBotHom β γ) (f : SupBotHom α β)
-      → ⟦ dual {α = α} {β = γ} ⟧ (comp g f)
-        ≡ InfTopHom.comp (⟦ dual {α = β} {β = γ} ⟧ g) (⟦ dual {α = α} {β = β} ⟧ f)
-  unfolding DFunLike.coe InfHom.comp InfTopHom.comp comp dual SupHom.comp SupHom.dual
-  dual-comp g f = refl
-
-pub mod InfTopHom where
-  -- Reinterpret a finitary infimum homomorphism as a finitary supremum homomorphism between the
-  -- dual lattices.
-  unfoldable pub dual {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-      ⦃minβ : Min β⦄ ⦃topβ : Top β⦄
-      → InfTopHom α β ≃ SupBotHom (α ᵒᵈ) (β ᵒᵈ)
-  unfolding DFunLike.coe InfHom.dual
-  dual ⦃minα⦄ ⦃minβ⦄ =
-      Equiv.mk
-        (λ f. record {
-          to_sup_hom = ⟦ InfHom.dual ⦃minα = minα⦄ ⦃minβ = minβ⦄ ⟧ f.to_inf_hom;
-          map_bot'' = f.map_top'';
-        })
-        (λ f. record {
-          to_inf_hom = ⟦ Equiv.symm (InfHom.dual ⦃minα = minα⦄ ⦃minβ = minβ⦄) ⟧ f.to_sup_hom;
-          map_top'' = f.map_bot'';
-        })
-        (in_all λ _. in_eq refl) (in_all λ _. in_eq refl)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub dual-id :
-        ⦃minα : Min α⦄ ⦃topα : Top α⦄ → ⟦ dual {α = α} {β = α} ⟧ (id α) ≡ SupBotHom.id (α ᵒᵈ)
-    unfolding DFunLike.coe InfHom.dual dual id SupBotHom.id
-    dual-id = refl
-
-    pub dual-comp {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃minα : Min α⦄ ⦃topα : Top α⦄
-        ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄ (g : InfTopHom β γ)
-        (f : InfTopHom α β)
-        → ⟦ dual {α = α} {β = γ} ⟧ (comp g f)
-          ≡ SupBotHom.comp (⟦ dual {α = β} {β = γ} ⟧ g) (⟦ dual {α = α} {β = β} ⟧ f)
-    unfolding DFunLike.coe InfHom.comp InfHom.dual comp dual SupBotHom.comp SupHom.comp
-    dual-comp g f = refl
-
-    pub symm_dual-id : ⦃minα : Min α⦄ ⦃topα : Top α⦄
-        → ⟦ Equiv.symm (dual {α = α} {β = α}) ⟧ (SupBotHom.id (α ᵒᵈ)) ≡ id α
-    unfolding DFunLike.coe InfHom.dual dual id SupBotHom.id
-    symm_dual-id = refl
-
-pub mod SupBotHom where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub symm_dual-id : ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-        → ⟦ Equiv.symm (dual {α = α} {β = α}) ⟧ (InfTopHom.id (α ᵒᵈ)) ≡ id α
-    unfolding DFunLike.coe InfTopHom.id dual id SupHom.dual
-    symm_dual-id = refl
-
-    pub symm_dual-comp {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃maxα : Max α⦄ ⦃botα : Bot α⦄
-        ⦃maxβ : Max β⦄ ⦃botβ : Bot β⦄ ⦃maxγ : Max γ⦄ ⦃botγ : Bot γ⦄ (g : InfTopHom (β ᵒᵈ) (γ ᵒᵈ))
-        (f : InfTopHom (α ᵒᵈ) (β ᵒᵈ))
-        → ⟦ Equiv.symm (dual {α = α} {β = γ}) ⟧ (InfTopHom.comp g f)
-          ≡ comp (⟦ Equiv.symm (dual {α = β} {β = γ}) ⟧ g) (⟦ Equiv.symm (dual {α = α} {β = β}) ⟧ f)
-    unfolding DFunLike.coe InfHom.comp InfTopHom.comp comp dual SupHom.comp SupHom.dual
-    symm_dual-comp g f = refl
-
-pub mod InfTopHom where
-  pub symm_dual-comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃minα : Min α⦄ ⦃topα : Top α⦄ ⦃minβ : Min β⦄ ⦃topβ : Top β⦄ ⦃minγ : Min γ⦄ ⦃topγ : Top γ⦄
-      (g : SupBotHom (β ᵒᵈ) (γ ᵒᵈ)) (f : SupBotHom (α ᵒᵈ) (β ᵒᵈ))
-      → ⟦ Equiv.symm (dual {α = α} {β = γ}) ⟧ (SupBotHom.comp g f)
-        ≡ comp (⟦ Equiv.symm (dual {α = β} {β = γ}) ⟧ g) (⟦ Equiv.symm (dual {α = α} {β = β}) ⟧ f)
-  unfolding DFunLike.coe InfHom.comp InfHom.dual comp dual SupBotHom.comp SupHom.comp
-  symm_dual-comp g f = refl
-
-pub mod BoundedLatticeHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃oα : BoundedOrder α⦄ ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ where
-    -- Reinterpret a bounded lattice homomorphism as a bounded lattice homomorphism between the dual
-    -- bounded lattices.
-    unfoldable pub dual : BoundedLatticeHom α β ≃ BoundedLatticeHom (α ᵒᵈ) (β ᵒᵈ)
-    unfolding DFunLike.coe InfHom.dual LatticeHom.dual OrderDual SupHom.dual
-    dual =
-        Equiv.mk
-          (λ f. record {
-            to_lattice_hom =
-                ⟦ LatticeHom.dual {α = α} {β = β} ⦃lα = lα⦄ ⦃lβ = lβ⦄ ⟧ f.to_lattice_hom;
-            map_top'' = f.map_bot'';
-            map_bot'' = f.map_top'';
-          })
-          (λ f. record {
-            to_lattice_hom =
-                ⟦ Equiv.symm (LatticeHom.dual {α = α} {β = β} ⦃lα = lα⦄ ⦃lβ = lβ⦄) ⟧
-                  f.to_lattice_hom;
-            map_top'' = f.map_bot'';
-            map_bot'' = f.map_top'';
-          })
-          (in_all λ f. in_eq refl) (in_all λ f. in_eq refl)
-
-    pub dual_apply_to_fun : (f : BoundedLatticeHom α β) (a : α) → ⇓ (⟦ ⟦ dual ⟧ f ⟧ (⇑ a)) ≡ ⟦ f ⟧ a
-    unfolding dual DFunLike.coe InfHom.dual LatticeHom.dual
-    dual_apply_to_fun f a = refl
-
-    pub dual_symm_apply_to_fun : (f : BoundedLatticeHom (α ᵒᵈ) (β ᵒᵈ)) (a : α ᵒᵈ)
-        → ⇑ (⟦ ⟦ Equiv.symm dual ⟧ f ⟧ (⇓ a)) ≡ ⟦ f ⟧ a
-    unfolding dual DFunLike.coe LatticeHom.dual SupHom.dual
-    dual_symm_apply_to_fun f a = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub dual-id :
-        ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ → ⟦ dual {α = α} {β = α} ⟧ (id α) ≡ id (α ᵒᵈ)
-    unfolding dual id DFunLike.coe InfHom.dual LatticeHom.dual LatticeHom.id
-    dual-id = refl
-
-    pub dual-comp {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄
-        ⦃oα : BoundedOrder α⦄ ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ ⦃lγ : Lattice γ⦄
-        ⦃oγ : BoundedOrder γ⦄ (g : BoundedLatticeHom β γ) (f : BoundedLatticeHom α β)
-        → ⟦ dual {α = α} {β = γ} ⟧ (comp g f)
-          ≡ comp (⟦ dual {α = β} {β = γ} ⟧ g) (⟦ dual {α = α} {β = β} ⟧ f)
-    unfolding comp dual InfHom.dual LatticeHom.comp LatticeHom.dual SupHom.comp
-    dual-comp g f = refl
-
-    pub symm_dual-id : ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄
-        → ⟦ Equiv.symm (dual {α = α} {β = α}) ⟧ (id (α ᵒᵈ)) ≡ id α
-    unfolding dual id DFunLike.coe LatticeHom.dual LatticeHom.id SupHom.dual
-    symm_dual-id = refl
-
-    pub symm_dual-comp {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄
-        ⦃oα : BoundedOrder α⦄ ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ ⦃lγ : Lattice γ⦄
-        ⦃oγ : BoundedOrder γ⦄ (g : BoundedLatticeHom (β ᵒᵈ) (γ ᵒᵈ))
-        (f : BoundedLatticeHom (α ᵒᵈ) (β ᵒᵈ))
-        → ⟦ Equiv.symm (dual {α = α} {β = γ}) ⟧ (comp g f)
-          ≡ comp (⟦ Equiv.symm (dual {α = β} {β = γ}) ⟧ g) (⟦ Equiv.symm (dual {α = α} {β = β}) ⟧ f)
-    unfolding comp dual LatticeHom.comp LatticeHom.dual SupHom.comp SupHom.dual
-    symm_dual-comp g f = refl
-
-mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄ ⦃lα : Lattice α⦄
-    ⦃lβ : Lattice β⦄ ⦃oα : BoundedOrder α⦄ ⦃oβ : BoundedOrder β⦄
-    ⦃blhF : BoundedLatticeHomClass F α β⦄ (f : F) where
-  pub coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' : ⟦ f ⟧⟨ flF ⟩ ⊤ ≐ ⊤
-  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' =
-      InfTopHomClass.to_top_hom_class.map_top' f
-
-  pub coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' : ⟦ f ⟧⟨ flF ⟩ ⊥ₒ ≐ ⊥ₒ
-  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' =
-      SupBotHomClass.to_bot_hom_class.map_bot' f
-
-  pub coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' :
-      (a b : α) → ⟦ f ⟧⟨ flF ⟩ (a ⊔ b) ≐ ⟦ f ⟧⟨ flF ⟩ a ⊔ ⟦ f ⟧⟨ flF ⟩ b
-  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' =
-      BoundedLatticeHomClass-to_lattice_hom_class.map_sup' f
-
-  pub coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' :
-      (a b : α) → ⟦ f ⟧⟨ flF ⟩ (a ⊓ b) ≐ ⟦ f ⟧⟨ flF ⟩ a ⊓ ⟦ f ⟧⟨ flF ⟩ b
-  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' =
-      BoundedLatticeHomClass-to_lattice_hom_class.map_inf' f
-
--- ── rulesets
-pub ruleset simps = (InfTopHom.coe-copy, BoundedLatticeHom.coe-to_lattice_hom,
-    InfTopHom.subtype_val_apply, InfTopHom.dual-id, SupBotHom.comp_assoc, BoundedLatticeHom.comp-id,
-    SupBotHom.sup_apply, BoundedLatticeHom.coe-mk, InfTopHom.inf_apply, SupBotHom.cancel_right,
-    InfTopHom.coe-top, SupBotHom.subtype_val-coe, BoundedLatticeHom.dual-comp, InfTopHom.comp_apply,
-    InfTopHom.cancel_left, BoundedLatticeHom.symm_dual-comp, BoundedLatticeHom.dual_apply_to_fun,
-    BoundedLatticeHom.id_apply, SupBotHom.id-to_fun, SupBotHom.coe-id,
-    BoundedLatticeHom.coe-comp-inf-hom', BoundedLatticeHom.coe-to_inf_top_hom,
-    BoundedLatticeHom.to_fun-eq-coe, BoundedLatticeHom.coe-comp, BoundedLatticeHom.comp_apply,
-    BoundedLatticeHom.cancel_left, BoundedLatticeHom.coe-to_bounded_order_hom,
-    SupBotHom.coe-to_sup_hom, InfTopHom.id-comp, BoundedLatticeHom.comp_assoc,
-    InfTopHom.coe-to_top_hom, InfTopHom.symm_dual-id, InfTopHom.coe-inf, InfTopHom.top_apply,
-    BoundedLatticeHom.subtype_val-coe, SupBotHom.dual-comp, SupBotHom.symm_dual-comp,
-    SupBotHom.coe-to_bot_hom, InfTopHom.comp-id, InfTopHom.coe-mk, BoundedLatticeHom.cancel_right,
-    BoundedLatticeHom.coe-comp-Lattice-hom', SupBotHom.bot_apply, InfTopHom.dual-comp,
-    SupBotHom.coe-sup, InfTopHom.cancel_right, SupBotHom.comp_apply, SupBotHom.cancel_left,
-    InfTopHom.coe-comp, InfTopHom.id-to_fun, InfTopHom.coe-id, BoundedLatticeHom.symm_dual-id,
-    SupBotHom.id-comp, BoundedLatticeHom.dual-id, BoundedLatticeHom.subtype_val_apply,
-    BoundedLatticeHom.coe-copy, InfTopHom.subtype_val-coe, InfTopHom.coe-to_inf_hom,
-    SupBotHom.coe-mk, SupBotHom.coe-bot, SupBotHom.comp-id, InfTopHom.symm_dual-comp,
-    BoundedLatticeHom.dual_symm_apply_to_fun, BoundedLatticeHom.coe-comp-sup-hom',
-    SupBotHom.symm_dual-id, SupBotHom.dual-id, SupBotHom.subtype_val_apply, InfTopHom.comp_assoc,
-    SupBotHom.coe-copy, BoundedLatticeHom.id-comp, BoundedLatticeHom.coe-id,
-    BoundedLatticeHom.coe-to_sup_bot_hom, SupBotHom.coe-comp)

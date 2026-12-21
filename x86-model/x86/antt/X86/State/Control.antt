@@ -1,387 +1,387 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Registers made of named bits, under the manuals' names. The `Flags` are carry, parity,
--- auxiliary carry, zero, sign, overflow and direction. Where `ofBits` is partial, it is `none` when
--- a bit that is not modelled is set.
-use X86.Base.Bits
-use X86.Base.Bits.{Bits}
-use X86.Init.{
-  Bool, Nat, Option, [], addNat, eqBits, eqBool, none, some, true, !◌, if◌then◌else◌, ◌#◌, ◌&&&◌,
-  ◌&&◌, ◌+++◌, ◌==◌, ◌|||◌, ◌||◌, ◌∷◌,
-}
 
--- The bits of RFLAGS that ordinary instructions compute and test.
-pub record Flags : Type 0 where
-  pub cf : Bool
-  pub pf : Bool
-  pub af : Bool
-  pub zf : Bool
-  pub sf : Bool
-  pub of : Bool
-  pub df : Bool
 
-unfoldable pub Flags-toBits : (f : Flags) → Bits 64
-Flags-toBits f =
-    Bits.ofFlags 64
-      [ (0, f.cf), (2, f.pf), (4, f.af), (6, f.zf), (7, f.sf), (10, f.df), (11, f.of) ]
 
-unfoldable pub Flags-ofBits : (x : Bits 64) → Flags
-Flags-ofBits x = record {
-  cf = Bits.bit x 0;
-  pf = Bits.bit x 2;
-  af = Bits.bit x 4;
-  zf = Bits.bit x 6;
-  sf = Bits.bit x 7;
-  of = Bits.bit x 11;
-  df = Bits.bit x 10;
-}
 
-pub data Flag : Type 0 where
-  cf pf af zf sf of : Flag
 
-unfoldable pub Flags-get : (f : Flags) → Flag → Bool
-Flags-get f cf = f.cf
-Flags-get f pf = f.pf
-Flags-get f af = f.af
-Flags-get f zf = f.zf
-Flags-get f sf = f.sf
-Flags-get f of = f.of
 
-unfoldable pub Flags-set : (f : Flags) (b : Bool) → Flag → Flags
-Flags-set f b cf = record f { cf = b }
-Flags-set f b pf = record f { pf = b }
-Flags-set f b af = record f { af = b }
-Flags-set f b zf = record f { zf = b }
-Flags-set f b sf = record f { sf = b }
-Flags-set f b of = record f { of = b }
 
--- Set `flag` to `b` and clear the other arithmetic flags.
-unfoldable pub Flags-only : (flag : Flag) (b : Bool) (f : Flags) → Flags
-Flags-only flag b f = Flags-set (record (Flags-ofBits (0 # 64)) { df = f.df }) b flag
 
--- The bits of RFLAGS that control traps, interrupts and checks. `ie` is IF.
-pub record SystemFlags : Type 0 where
-  pub tf : Bool
-  pub ie : Bool
-  pub nt : Bool
-  pub rf : Bool
-  pub vm : Bool
-  pub ac : Bool
-  pub vif : Bool
-  pub vip : Bool
-  pub id : Bool
-  pub iopl : Bits 2
 
-unfoldable pub SystemFlags-toBits : (f : SystemFlags) → Bits 64
-SystemFlags-toBits f = Bits.ofFlags 64 [
-  (1, true),
-  (8, f.tf),
-  (9, f.ie),
-  (12, Bits.bit f.iopl 0),
-  (13, Bits.bit f.iopl 1),
-  (14, f.nt),
-  (16, f.rf),
-  (17, f.vm),
-  (18, f.ac),
-  (19, f.vif),
-  (20, f.vip),
-  (21, f.id),
-]
 
-unfoldable pub SystemFlags-ofBits : (x : Bits 64) → SystemFlags
-SystemFlags-ofBits x = record {
-  tf = Bits.bit x 8;
-  ie = Bits.bit x 9;
-  nt = Bits.bit x 14;
-  rf = Bits.bit x 16;
-  vm = Bits.bit x 17;
-  ac = Bits.bit x 18;
-  vif = Bits.bit x 19;
-  vip = Bits.bit x 20;
-  id = Bits.bit x 21;
-  iopl = Bits.slice x 12 2;
-}
 
--- Protection, paging and caching switches. SDM 3A 2.5, APM 2 3.1.1.
-pub record Cr0 : Type 0 where
-  pub pe : Bool
-  pub mp : Bool
-  pub em : Bool
-  pub ts : Bool
-  pub ne : Bool
-  pub wp : Bool
-  pub am : Bool
-  pub nw : Bool
-  pub cd : Bool
-  pub pg : Bool
-  -- Unused bits that a write left set.
-  pub spare : Bits 64
 
-unfoldable pub Cr0-unused : Bits 64
-Cr0-unused = 0x1FFAFFC0 # 64
 
-unfoldable pub Cr0-toBits : (c : Cr0) → Bits 64
-Cr0-toBits c =
-    (c.spare &&& Cr0-unused)
-    ||| Bits.ofFlags 64 [
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
       (0, c.pe),
       (1, c.mp),
-      (2, c.em),
-      (3, c.ts),
-      (4, true),
-      (5, c.ne),
       (16, c.wp),
       (18, c.am),
+      (2, c.em),
       (29, c.nw),
+      (3, c.ts),
       (30, c.cd),
       (31, c.pg),
+      (4, true),
+      (5, c.ne),
+      [ (0, f.cf), (2, f.pf), (4, f.af), (6, f.zf), (7, f.sf), (10, f.df), (11, f.of) ]
+      apx = Bits.bit x 19;
+      avx = Bits.bit x 2;
+      bndcsr = Bits.bit x 4;
+      bndregs = Bits.bit x 3;
+      hi16Zmm = Bits.bit x 7;
+      opmask = Bits.bit x 5;
+      pkru = Bits.bit x 9;
+      sse = Bits.bit x 1;
+      tilecfg = Bits.bit x 17;
+      tiledata = Bits.bit x 18;
+      x87 = Bits.bit x 0;
+      zmmHi256 = Bits.bit x 6;
+    && (x.avx || ! x.opmask)
+    && (x.sse || ! x.avx)
+    && x.bndregs == x.bndcsr
+    && x.opmask == x.hi16Zmm
+    && x.opmask == x.zmmHi256
+    && x.tilecfg == x.tiledata
+    (c.spare &&& Cr0-unused)
     ]
-
-unfoldable pub Cr0-ofBits : (x : Bits 64) → Cr0
-Cr0-ofBits x = record {
-  pe = Bits.bit x 0;
-  mp = Bits.bit x 1;
-  em = Bits.bit x 2;
-  ts = Bits.bit x 3;
-  ne = Bits.bit x 5;
-  wp = Bits.bit x 16;
-  am = Bits.bit x 18;
-  nw = Bits.bit x 29;
-  cd = Bits.bit x 30;
-  pg = Bits.bit x 31;
-  spare = 0 # 64;
-}
-
--- The root of the page tables. `low` is the context identifier when CR4.PCIDE is set,
--- and holds cache controls otherwise. SDM 3A 5.5.2, APM 2 5.3.2.
-pub record Cr3 : Type 0 where
-  pub low : Bits 12
-  pub frame : Bits 40
-  -- Addresses in the lower half carry a tag from bit 57 or 48.
-  pub lamU57 : Bool
-  pub lamU48 : Bool
-
-unfoldable pub Cr3-toBits : (c : Cr3) → Bits 64
-Cr3-toBits c =
+    Bits.ofFlags 64
     Bits.zext 64 (c.frame +++ c.low) ||| Bits.ofFlags 64 [ (61, c.lamU57), (62, c.lamU48) ]
-
-unfoldable pub Cr3-ofBits : (x : Bits 64) → Cr3
-Cr3-ofBits x = record {
-  low = Bits.slice x 0 12;
-  frame = Bits.slice x 12 40;
-  lamU57 = Bits.bit x 61;
-  lamU48 = Bits.bit x 62;
-}
-
-unfoldable pub Cr3-cacheBits : (c : Cr3) → Bits 2
-Cr3-cacheBits c = Bits.slice c.low 3 2
-
--- Switches for later extensions. SDM 3A 2.5, APM 2 3.1.3.
-pub record Cr4 : Type 0 where
-  pub vme : Bool
-  pub pvi : Bool
-  pub tsd : Bool
-  pub de : Bool
-  pub pse : Bool
-  pub pae : Bool
-  pub mce : Bool
-  pub pge : Bool
-  pub pce : Bool
-  pub osfxsr : Bool
-  pub osxmmexcpt : Bool
-  pub umip : Bool
-  pub la57 : Bool
-  pub vmxe : Bool
-  pub smxe : Bool
-  pub fsgsbase : Bool
-  pub pcide : Bool
-  pub osxsave : Bool
-  pub kl : Bool
-  pub smep : Bool
-  pub smap : Bool
-  pub pke : Bool
-  pub cet : Bool
-  pub pks : Bool
-  pub uintr : Bool
-  pub lass : Bool
-  pub lamSup : Bool
-  pub fred : Bool
-
-unfoldable pub Cr4-toBits : (c : Cr4) → Bits 64
-Cr4-toBits c = Bits.ofFlags 64 [
+    if Xcr0-toBits c == x then some c else none
+    let c : Xcr0 = record {
+    x.x87
+    ||| Bits.ofFlags 64 [
+    } in
+  (0, c.sce),
   (0, c.vme),
+  (0, c.x87),
   (1, c.pvi),
-  (2, c.tsd),
-  (3, c.de),
-  (4, c.pse),
-  (5, c.pae),
-  (6, c.mce),
-  (7, c.pge),
-  (8, c.pce),
-  (9, c.osfxsr),
+  (1, c.sse),
+  (1, true),
+  (10, c.lma),
   (10, c.osxmmexcpt),
+  (11, c.nxe),
   (11, c.umip),
+  (12, Bits.bit f.iopl 0),
   (12, c.la57),
+  (12, c.svme),
+  (13, Bits.bit f.iopl 1),
   (13, c.vmxe),
+  (14, c.ffxsr),
   (14, c.smxe),
+  (14, f.nt),
+  (15, c.tce),
   (16, c.fsgsbase),
+  (16, f.rf),
   (17, c.pcide),
+  (17, c.tilecfg),
+  (17, f.vm),
+  (18, c.intwb),
   (18, c.osxsave),
+  (18, c.tiledata),
+  (18, f.ac),
+  (19, c.apx),
   (19, c.kl),
+  (19, f.vif),
+  (2, c.avx),
+  (2, c.tsd),
   (20, c.smep),
+  (20, c.uaie),
+  (20, f.vip),
+  (21, c.aibrse),
   (21, c.smap),
+  (21, f.id),
   (22, c.pke),
   (23, c.cet),
+  (24, c.enhancedTlbi),
   (24, c.pks),
   (25, c.uintr),
   (27, c.lass),
   (28, c.lamSup),
-  (32, c.fred),
-]
-
-unfoldable pub Cr4-ofBits : (x : Bits 64) → Cr4
-Cr4-ofBits x = record {
-  vme = Bits.bit x 0;
-  pvi = Bits.bit x 1;
-  tsd = Bits.bit x 2;
-  de = Bits.bit x 3;
-  pse = Bits.bit x 4;
-  pae = Bits.bit x 5;
-  mce = Bits.bit x 6;
-  pge = Bits.bit x 7;
-  pce = Bits.bit x 8;
-  osfxsr = Bits.bit x 9;
-  osxmmexcpt = Bits.bit x 10;
-  umip = Bits.bit x 11;
-  la57 = Bits.bit x 12;
-  vmxe = Bits.bit x 13;
-  smxe = Bits.bit x 14;
-  fsgsbase = Bits.bit x 16;
-  pcide = Bits.bit x 17;
-  osxsave = Bits.bit x 18;
-  kl = Bits.bit x 19;
-  smep = Bits.bit x 20;
-  smap = Bits.bit x 21;
-  pke = Bits.bit x 22;
-  cet = Bits.bit x 23;
-  pks = Bits.bit x 24;
-  uintr = Bits.bit x 25;
-  lass = Bits.bit x 27;
-  lamSup = Bits.bit x 28;
-  fred = Bits.bit x 32;
-}
-
--- The width of linear addresses in long mode.
-unfoldable pub Cr4-linearBits : (c : Cr4) → Nat
-Cr4-linearBits c = if c.la57 then 57 else 48
-
--- Switches for 64-bit mode and AMD's extensions. SDM 3A 2.2.1, APM 2 3.1.7.
-pub record Efer : Type 0 where
-  pub sce : Bool
-  pub lme : Bool
-  pub lma : Bool
-  pub nxe : Bool
-  pub svme : Bool
-  pub ffxsr : Bool
-  pub tce : Bool
-  pub intwb : Bool
-  pub uaie : Bool
-  pub aibrse : Bool
-  pub enhancedTlbi : Bool
-
-unfoldable pub Efer-toBits : (c : Efer) → Bits 64
-Efer-toBits c = Bits.ofFlags 64 [
-  (0, c.sce),
-  (8, c.lme),
-  (10, c.lma),
-  (11, c.nxe),
-  (12, c.svme),
-  (14, c.ffxsr),
-  (15, c.tce),
-  (18, c.intwb),
-  (20, c.uaie),
-  (21, c.aibrse),
-  (24, c.enhancedTlbi),
-]
-
--- Ignores the bits that are not modelled.
-unfoldable pub Efer-known : (x : Bits 64) → Efer
-Efer-known x = record {
-  sce = Bits.bit x 0;
-  lme = Bits.bit x 8;
-  lma = Bits.bit x 10;
-  nxe = Bits.bit x 11;
-  svme = Bits.bit x 12;
-  ffxsr = Bits.bit x 14;
-  tce = Bits.bit x 15;
-  intwb = Bits.bit x 18;
-  uaie = Bits.bit x 20;
-  aibrse = Bits.bit x 21;
-  enhancedTlbi = Bits.bit x 24;
-}
-
-unfoldable pub Efer-initial : Efer
-Efer-initial = Efer-known (0 # 64)
-
--- `none` if a bit that is not modelled is set, such as the retired LMSLE and MCOMMIT.
-unfoldable pub Efer-ofBits : (x : Bits 64) → Option Efer
-Efer-ofBits x = if Efer-toBits (Efer-known x) == x then some (Efer-known x) else none
-
--- Which groups of registers are enabled. SDM 3A 2.6.
-pub record Xcr0 : Type 0 where
-  pub x87 : Bool
-  pub sse : Bool
-  pub avx : Bool
-  pub bndregs : Bool
-  pub bndcsr : Bool
-  pub opmask : Bool
-  pub zmmHi256 : Bool
-  pub hi16Zmm : Bool
-  pub pkru : Bool
-  pub tilecfg : Bool
-  pub tiledata : Bool
-  pub apx : Bool
-
-unfoldable pub Xcr0-toBits : (c : Xcr0) → Bits 64
-Xcr0-toBits c = Bits.ofFlags 64 [
-  (0, c.x87),
-  (1, c.sse),
-  (2, c.avx),
   (3, c.bndregs),
+  (3, c.de),
+  (32, c.fred),
   (4, c.bndcsr),
+  (4, c.pse),
   (5, c.opmask),
+  (5, c.pae),
+  (6, c.mce),
   (6, c.zmmHi256),
   (7, c.hi16Zmm),
+  (7, c.pge),
+  (8, c.lme),
+  (8, c.pce),
+  (8, f.tf),
+  (9, c.osfxsr),
   (9, c.pkru),
-  (17, c.tilecfg),
-  (18, c.tiledata),
-  (19, c.apx),
+  (9, f.ie),
+  -- Addresses in the lower half carry a tag from bit 57 or 48.
+  -- Unused bits that a write left set.
+  ac = Bits.bit x 18;
+  af = Bits.bit x 4;
+  aibrse = Bits.bit x 21;
+  am = Bits.bit x 18;
+  Bool, Nat, Option, [], addNat, eqBits, eqBool, none, some, true, !◌, if◌then◌else◌, ◌#◌, ◌&&&◌,
+  cd = Bits.bit x 30;
+  cet = Bits.bit x 23;
+  cf = Bits.bit x 0;
+  cf pf af zf sf of : Flag
+  de = Bits.bit x 3;
+  df = Bits.bit x 10;
+  em = Bits.bit x 2;
+  enhancedTlbi = Bits.bit x 24;
+  ffxsr = Bits.bit x 14;
+  frame = Bits.slice x 12 40;
+  fred = Bits.bit x 32;
+  fsgsbase = Bits.bit x 16;
+  id = Bits.bit x 21;
+  ie = Bits.bit x 9;
+  intwb = Bits.bit x 18;
+  iopl = Bits.slice x 12 2;
+  kl = Bits.bit x 19;
+  la57 = Bits.bit x 12;
+  lamSup = Bits.bit x 28;
+  lamU48 = Bits.bit x 62;
+  lamU57 = Bits.bit x 61;
+  lass = Bits.bit x 27;
+  lma = Bits.bit x 10;
+  lme = Bits.bit x 8;
+  low = Bits.slice x 0 12;
+  mce = Bits.bit x 6;
+  mp = Bits.bit x 1;
+  ne = Bits.bit x 5;
+  nt = Bits.bit x 14;
+  nw = Bits.bit x 29;
+  nxe = Bits.bit x 11;
+  of = Bits.bit x 11;
+  osfxsr = Bits.bit x 9;
+  osxmmexcpt = Bits.bit x 10;
+  osxsave = Bits.bit x 18;
+  pae = Bits.bit x 5;
+  pce = Bits.bit x 8;
+  pcide = Bits.bit x 17;
+  pe = Bits.bit x 0;
+  pf = Bits.bit x 2;
+  pg = Bits.bit x 31;
+  pge = Bits.bit x 7;
+  pke = Bits.bit x 22;
+  pks = Bits.bit x 24;
+  pse = Bits.bit x 4;
+  pub ac : Bool
+  pub af : Bool
+  pub aibrse : Bool
+  pub am : Bool
+  pub apx : Bool
+  pub avx : Bool
+  pub bndcsr : Bool
+  pub bndregs : Bool
+  pub cd : Bool
+  pub cet : Bool
+  pub cf : Bool
+  pub de : Bool
+  pub df : Bool
+  pub em : Bool
+  pub enhancedTlbi : Bool
+  pub ffxsr : Bool
+  pub frame : Bits 40
+  pub fred : Bool
+  pub fsgsbase : Bool
+  pub hi16Zmm : Bool
+  pub id : Bool
+  pub ie : Bool
+  pub intwb : Bool
+  pub iopl : Bits 2
+  pub kl : Bool
+  pub la57 : Bool
+  pub lamSup : Bool
+  pub lamU48 : Bool
+  pub lamU57 : Bool
+  pub lass : Bool
+  pub lma : Bool
+  pub lme : Bool
+  pub low : Bits 12
+  pub mce : Bool
+  pub mp : Bool
+  pub ne : Bool
+  pub nt : Bool
+  pub nw : Bool
+  pub nxe : Bool
+  pub of : Bool
+  pub opmask : Bool
+  pub osfxsr : Bool
+  pub osxmmexcpt : Bool
+  pub osxsave : Bool
+  pub pae : Bool
+  pub pce : Bool
+  pub pcide : Bool
+  pub pe : Bool
+  pub pf : Bool
+  pub pg : Bool
+  pub pge : Bool
+  pub pke : Bool
+  pub pkru : Bool
+  pub pks : Bool
+  pub pse : Bool
+  pub pvi : Bool
+  pub rf : Bool
+  pub sce : Bool
+  pub sf : Bool
+  pub smap : Bool
+  pub smep : Bool
+  pub smxe : Bool
+  pub spare : Bits 64
+  pub sse : Bool
+  pub svme : Bool
+  pub tce : Bool
+  pub tf : Bool
+  pub tilecfg : Bool
+  pub tiledata : Bool
+  pub ts : Bool
+  pub tsd : Bool
+  pub uaie : Bool
+  pub uintr : Bool
+  pub umip : Bool
+  pub vif : Bool
+  pub vip : Bool
+  pub vm : Bool
+  pub vme : Bool
+  pub vmxe : Bool
+  pub wp : Bool
+  pub x87 : Bool
+  pub zf : Bool
+  pub zmmHi256 : Bool
+  pvi = Bits.bit x 1;
+  rf = Bits.bit x 16;
+  sce = Bits.bit x 0;
+  sf = Bits.bit x 7;
+  smap = Bits.bit x 21;
+  smep = Bits.bit x 20;
+  smxe = Bits.bit x 14;
+  spare = 0 # 64;
+  svme = Bits.bit x 12;
+  tce = Bits.bit x 15;
+  tf = Bits.bit x 8;
+  ts = Bits.bit x 3;
+  tsd = Bits.bit x 2;
+  uaie = Bits.bit x 20;
+  uintr = Bits.bit x 25;
+  umip = Bits.bit x 11;
+  vif = Bits.bit x 19;
+  vip = Bits.bit x 20;
+  vm = Bits.bit x 17;
+  vme = Bits.bit x 0;
+  vmxe = Bits.bit x 13;
+  wp = Bits.bit x 16;
+  zf = Bits.bit x 6;
+  ◌&&◌, ◌+++◌, ◌==◌, ◌|||◌, ◌||◌, ◌∷◌,
+-- `none` if a bit that is not modelled is set, such as the retired LMSLE and MCOMMIT.
+-- a bit that is not modelled is set.
+-- and holds cache controls otherwise. SDM 3A 5.5.2, APM 2 5.3.2.
+-- auxiliary carry, zero, sign, overflow and direction. Where `ofBits` is partial, it is `none` when
+-- Copyright 2026 Anthropic PBC
+-- Ignores the bits that are not modelled.
+-- Protection, paging and caching switches. SDM 3A 2.5, APM 2 3.1.1.
+-- Registers made of named bits, under the manuals' names. The `Flags` are carry, parity,
+-- Set `flag` to `b` and clear the other arithmetic flags.
+-- SPDX-License-Identifier: Apache-2.0
+-- Switches for 64-bit mode and AMD's extensions. SDM 3A 2.2.1, APM 2 3.1.7.
+-- Switches for later extensions. SDM 3A 2.5, APM 2 3.1.3.
+-- The bits of RFLAGS that control traps, interrupts and checks. `ie` is IF.
+-- The bits of RFLAGS that ordinary instructions compute and test.
+-- The root of the page tables. `low` is the context identifier when CR4.PCIDE is set,
+-- The width of linear addresses in long mode.
+-- Which groups of registers are enabled. SDM 3A 2.6.
 ]
-
-unfoldable pub Xcr0-ofBits : (x : Bits 64) → Option Xcr0
-Xcr0-ofBits x =
-    let c : Xcr0 = record {
-      x87 = Bits.bit x 0;
-      sse = Bits.bit x 1;
-      avx = Bits.bit x 2;
-      bndregs = Bits.bit x 3;
-      bndcsr = Bits.bit x 4;
-      opmask = Bits.bit x 5;
-      zmmHi256 = Bits.bit x 6;
-      hi16Zmm = Bits.bit x 7;
-      pkru = Bits.bit x 9;
-      tilecfg = Bits.bit x 17;
-      tiledata = Bits.bit x 18;
-      apx = Bits.bit x 19;
-    } in
-    if Xcr0-toBits c == x then some c else none
-
+]
+]
+]
+Cr0-ofBits x = record {
+Cr0-toBits c =
+Cr0-unused = 0x1FFAFFC0 # 64
+Cr3-cacheBits c = Bits.slice c.low 3 2
+Cr3-ofBits x = record {
+Cr3-toBits c =
+Cr4-linearBits c = if c.la57 then 57 else 48
+Cr4-ofBits x = record {
+Cr4-toBits c = Bits.ofFlags 64 [
+Efer-initial = Efer-known (0 # 64)
+Efer-known x = record {
+Efer-ofBits x = if Efer-toBits (Efer-known x) == x then some (Efer-known x) else none
+Efer-toBits c = Bits.ofFlags 64 [
+Flags-get f af = f.af
+Flags-get f cf = f.cf
+Flags-get f of = f.of
+Flags-get f pf = f.pf
+Flags-get f sf = f.sf
+Flags-get f zf = f.zf
+Flags-ofBits x = record {
+Flags-only flag b f = Flags-set (record (Flags-ofBits (0 # 64)) { df = f.df }) b flag
+Flags-set f b af = record f { af = b }
+Flags-set f b cf = record f { cf = b }
+Flags-set f b of = record f { of = b }
+Flags-set f b pf = record f { pf = b }
+Flags-set f b sf = record f { sf = b }
+Flags-set f b zf = record f { zf = b }
+Flags-toBits f =
+pub data Flag : Type 0 where
+pub record Cr0 : Type 0 where
+pub record Cr3 : Type 0 where
+pub record Cr4 : Type 0 where
+pub record Efer : Type 0 where
+pub record Flags : Type 0 where
+pub record SystemFlags : Type 0 where
+pub record Xcr0 : Type 0 where
+SystemFlags-ofBits x = record {
+SystemFlags-toBits f = Bits.ofFlags 64 [
+unfoldable pub Cr0-ofBits : (x : Bits 64) → Cr0
+unfoldable pub Cr0-toBits : (c : Cr0) → Bits 64
+unfoldable pub Cr0-unused : Bits 64
+unfoldable pub Cr3-cacheBits : (c : Cr3) → Bits 2
+unfoldable pub Cr3-ofBits : (x : Bits 64) → Cr3
+unfoldable pub Cr3-toBits : (c : Cr3) → Bits 64
+unfoldable pub Cr4-linearBits : (c : Cr4) → Nat
+unfoldable pub Cr4-ofBits : (x : Bits 64) → Cr4
+unfoldable pub Cr4-toBits : (c : Cr4) → Bits 64
+unfoldable pub Efer-initial : Efer
+unfoldable pub Efer-known : (x : Bits 64) → Efer
+unfoldable pub Efer-ofBits : (x : Bits 64) → Option Efer
+unfoldable pub Efer-toBits : (c : Efer) → Bits 64
+unfoldable pub Flags-get : (f : Flags) → Flag → Bool
+unfoldable pub Flags-ofBits : (x : Bits 64) → Flags
+unfoldable pub Flags-only : (flag : Flag) (b : Bool) (f : Flags) → Flags
+unfoldable pub Flags-set : (f : Flags) (b : Bool) → Flag → Flags
+unfoldable pub Flags-toBits : (f : Flags) → Bits 64
+unfoldable pub SystemFlags-ofBits : (x : Bits 64) → SystemFlags
+unfoldable pub SystemFlags-toBits : (f : SystemFlags) → Bits 64
 unfoldable pub Xcr0-consistent : (x : Xcr0) → Bool
+unfoldable pub Xcr0-ofBits : (x : Bits 64) → Option Xcr0
+unfoldable pub Xcr0-toBits : (c : Xcr0) → Bits 64
+use X86.Base.Bits
+use X86.Base.Bits.{Bits}
+use X86.Init.{
 Xcr0-consistent x =
-    x.x87
-    && (x.sse || ! x.avx)
-    && x.bndregs == x.bndcsr
-    && (x.avx || ! x.opmask)
-    && x.opmask == x.zmmHi256
-    && x.opmask == x.hi16Zmm
-    && x.tilecfg == x.tiledata
+Xcr0-ofBits x =
+Xcr0-toBits c = Bits.ofFlags 64 [
+}
+}
+}
+}
+}
+}
+}

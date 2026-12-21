@@ -1,29 +1,46 @@
--- ===-- Collection of utils for atan/atan2 ----------------------*- C++ -*-===//
---
--- Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
--- See https://llvm.org/LICENSE.txt for license information.
--- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
---
--- ===----------------------------------------------------------------------===//
--- Modified by Anthropic, 2026-12-14
 
--- What `nearest/arc.rt` computes, and the table of `tables/angles.rt`.
 
-from Prim.Native.Nat use min, ℕ, ◌%◌
-use Rattle.core.specs.Numbers.Elementary.Models.Double as D
-from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
-from Rattle.core.specs.Numbers.Elementary.Models.Estimate use one, quotient
-from Rattle.core.specs.Numbers.Elementary.Models.Exp use nearest_steps
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        (mul_add (fourth - square) slope.1 slope.1))
+      mul_add (square * slope.0) (mul_add fourth upper lower)
+    (canonicalize (at_or row 0 (lit 0)), canonicalize (at_or row 1 (lit 0)))
+    (cond is_left (obtuse acute).0 acute.0, cond is_left (obtuse acute).1 acute.1)
+    (highs.0, highs.1 + (mul_add a.1 p first.1 + mul_add b.1 q second.1))
+    (root, (mul_add root (neg root) square.0 + square.1) / (root + root))
+    (slope.0,
+    (square.0, mul_add less.1 x less.1 + (more.1 + square.1))
     abs, lit, mul_add, neg, sqrt, ◌*◌, ◌+◌, ◌-◌, ◌/◌
-from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use at_or
-from RattleIeee.Compare use lt
-from RattleIeee.Float use Float, canonicalize
-from std.Bool use Bool, cond
-from std.List use List, [], ◌∷◌
-
-abbrev pub angles : List (List Float)
-angles = [
+    D.add (mark steps) (small_angle (quotient (blend y run x (neg rise)) (blend x run y rise)))
+    let (rise, steps) = nearest_steps (y.0 / (x.0 + y.0)) marks in
+    let acute = angle (D.exactly rise) (D.exactly run) in
+    let acute = angle (other_side (abs x)) (D.exactly (abs x)) in by_sign x (obtuse acute) acute
+    let first = D.product a.0 p in
+    let fourth = square * square in
+    let highs = D.sum first.0 second.0 in
+    let lower = mul_add square (lit 0x3fc999999999999a) (lit 0xbfd5555555555555) in
+    let more = D.product less.0 x in
+    let root = sqrt square.0 in
+    let row = at_or angles (min (steps % 256) 128) [] in
+    let run = marks - rise in
+    let second = D.product b.0 q in
+    let square = D.fast_sum less.0 more.0 in
+    let square = slope.0 * slope.0 in
+    let upper = mul_add square (lit 0x3fbc71c71c71c71c) (lit 0xbfc2492492492492) in
   [ lit 0x0000000000000000, lit 0x0000000000000000 ],
   [ lit 0x3f80202aa9db2ea1, lit 0x3beb9e2259cedd2c ],
   [ lit 0x3f9040aa9d876414, lit 0xbc3fc7edda853bc2 ],
@@ -153,73 +170,56 @@ angles = [
   [ lit 0x3ff8e0f8a9ce0f88, lit 0xbc5daba15818f0a1 ],
   [ lit 0x3ff901bafef076bb, lit 0x3c522b26ec9222b4 ],
   [ lit 0x3ff921fb54442d18, lit 0x3c91a62633145c07 ],
+--
+--
+-- ===-- Collection of utils for atan/atan2 ----------------------*- C++ -*-===//
+-- ===----------------------------------------------------------------------===//
+-- Modified by Anthropic, 2026-12-14
+-- Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+-- See https://llvm.org/LICENSE.txt for license information.
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-- What `nearest/arc.rt` computes, and the table of `tables/angles.rt`.
 ]
-
-unfoldable pub mark : (steps : ℕ) → Double
-mark steps =
-    let row = at_or angles (min (steps % 256) 128) [] in
-    (canonicalize (at_or row 0 (lit 0)), canonicalize (at_or row 1 (lit 0)))
-
-unfoldable pub blend : Double → Float → Double → Float → Double
-blend a p b q =
-    let first = D.product a.0 p in
-    let second = D.product b.0 q in
-    let highs = D.sum first.0 second.0 in
-    (highs.0, highs.1 + (mul_add a.1 p first.1 + mul_add b.1 q second.1))
-
-unfoldable pub small_angle : Double → Double
-small_angle slope =
-    let square = slope.0 * slope.0 in
-    let lower = mul_add square (lit 0x3fc999999999999a) (lit 0xbfd5555555555555) in
-    let upper = mul_add square (lit 0x3fbc71c71c71c71c) (lit 0xbfc2492492492492) in
-    let fourth = square * square in
-    (slope.0,
-      mul_add (square * slope.0) (mul_add fourth upper lower)
-        (mul_add (fourth - square) slope.1 slope.1))
-
-abbrev pub marks : Float
-marks = lit 0x4060000000000000
-
-unfoldable pub angle : (y x : Double) → Double
-angle y x =
-    let (rise, steps) = nearest_steps (y.0 / (x.0 + y.0)) marks in
-    let run = marks - rise in
-    D.add (mark steps) (small_angle (quotient (blend y run x (neg rise)) (blend x run y rise)))
-
-abbrev pub other_square : (less : Double) → Float → Double
-other_square less x =
-    let more = D.product less.0 x in
-    let square = D.fast_sum less.0 more.0 in
-    (square.0, mul_add less.1 x less.1 + (more.1 + square.1))
-
-abbrev pub root_of : Double → Double
-root_of square =
-    let root = sqrt square.0 in
-    (root, (mul_add root (neg root) square.0 + square.1) / (root + root))
-
-unfoldable pub other_side : Float → Double
-other_side x = root_of (other_square (D.fast_sum one (neg x)) x)
-
-abbrev pub by_sign : Float → (below above : Double) → Double
-by_sign x below above = (cond (lt x (lit 0)) below.0 above.0, cond (lt x (lit 0)) below.1 above.1)
-
-abbrev pub half_turn : Double
-half_turn = (lit 0x400921fb54442d18, lit 0x3ca1a62633145c07)
-
-abbrev pub atan : Float → Double
-atan x = let size = angle (D.exactly (abs x)) (D.exactly one) in by_sign x (D.neg size) size
-
-abbrev pub asin : Float → Double
-asin x = let size = angle (D.exactly (abs x)) (other_side (abs x)) in by_sign x (D.neg size) size
-
-abbrev pub obtuse : (acute : Double) → Double
-obtuse acute = D.add half_turn (D.neg acute)
-
 abbrev pub acos : Float → Double
-acos x =
-    let acute = angle (other_side (abs x)) (D.exactly (abs x)) in by_sign x (obtuse acute) acute
-
+abbrev pub angles : List (List Float)
+abbrev pub asin : Float → Double
+abbrev pub atan : Float → Double
 abbrev pub atan2 : (rise run : Float) (is_left : Bool) → Double
+abbrev pub by_sign : Float → (below above : Double) → Double
+abbrev pub half_turn : Double
+abbrev pub marks : Float
+abbrev pub obtuse : (acute : Double) → Double
+abbrev pub other_square : (less : Double) → Float → Double
+abbrev pub root_of : Double → Double
+acos x =
+angle y x =
+angles = [
+asin x = let size = angle (D.exactly (abs x)) (other_side (abs x)) in by_sign x (D.neg size) size
+atan x = let size = angle (D.exactly (abs x)) (D.exactly one) in by_sign x (D.neg size) size
 atan2 rise run is_left =
-    let acute = angle (D.exactly rise) (D.exactly run) in
-    (cond is_left (obtuse acute).0 acute.0, cond is_left (obtuse acute).1 acute.1)
+blend a p b q =
+by_sign x below above = (cond (lt x (lit 0)) below.0 above.0, cond (lt x (lit 0)) below.1 above.1)
+from Prim.Native.Nat use min, ℕ, ◌%◌
+from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
+from Rattle.core.specs.Numbers.Elementary.Models.Estimate use one, quotient
+from Rattle.core.specs.Numbers.Elementary.Models.Exp use nearest_steps
+from Rattle.core.specs.Numbers.Elementary.Models.Ops use
+from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use at_or
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, canonicalize
+from std.Bool use Bool, cond
+from std.List use List, [], ◌∷◌
+half_turn = (lit 0x400921fb54442d18, lit 0x3ca1a62633145c07)
+mark steps =
+marks = lit 0x4060000000000000
+obtuse acute = D.add half_turn (D.neg acute)
+other_side x = root_of (other_square (D.fast_sum one (neg x)) x)
+other_square less x =
+root_of square =
+small_angle slope =
+unfoldable pub angle : (y x : Double) → Double
+unfoldable pub blend : Double → Float → Double → Float → Double
+unfoldable pub mark : (steps : ℕ) → Double
+unfoldable pub other_side : Float → Double
+unfoldable pub small_angle : Double → Double
+use Rattle.core.specs.Numbers.Elementary.Models.Double as D

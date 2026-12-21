@@ -1,69 +1,69 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The stack that holds the parser's tasks.
 
-ghost { from RattleLemmas.Options use IsSome, option_to_list };
 
-use std::marker::Model;
 
-/// A contract sees a list, with the top first.
-#[derive(Drop)]
-pub(crate) struct Pending<T> {
-    items: Vec<T>,
-}
 
-impl<T> Model for Pending<T> {
-    ghost { from std.List use reverse };
 
-    ghost Value = { List T };
 
-    ghost Pending = {
-        λ items. reverse items
-    };
-}
 
-impl<T: Drop> Pending<T> {
-    pub(crate) fn new() -> Self
-        ensures { result ≡ [] }
-    {
-        Pending { items: Vec::new() }
-    }
 
-    #[inline(always)]
-    pub(crate) fn push(&mut self, item: T)
-        ensures { self.new ≡ item ∷ self.old }
-    {
-        self.items.push(item);
-    }
 
-    #[inline(always)]
-    pub(crate) fn pop(&mut self) -> Option<T>
+
+
+            left = front;
+            self.push(*last);
         ensures items { self.old ≡ option_to_list result ++ self.new }
         ensures variant { IsSome result ↔ (0 < length self.old) }
-    {
-        self.items.pop()
-    }
-}
-
-impl<T: Copy> Pending<T> {
-    /// Empties the stack, but keeps its memory.
-    pub(crate) fn emptied(mut self) -> Self
         ensures { result ≡ [] }
-    {
-        self.items.clear();
-        self.items.reserve(limits::USUAL_TASKS);
-        self
-    }
-
-    #[inline(always)]
-    pub(crate) fn push_all(&mut self, items: &[T])
+        ensures { result ≡ [] }
+        ensures { self.new ≡ item ∷ self.old }
         ensures { self.new ≡ items.now ++ self.old }
-    {
         let mut left = items;
+        Pending { items: Vec::new() }
+        self
+        self.items.clear();
+        self.items.pop()
+        self.items.push(item);
+        self.items.reserve(limits::USUAL_TASKS);
         while let Some((last, front)) = left.split_last() {
-            self.push(*last);
-            left = front;
         }
+        λ items. reverse items
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    /// Empties the stack, but keeps its memory.
+    ghost Pending = {
+    ghost Value = { List T };
+    ghost { from std.List use reverse };
+    items: Vec<T>,
+    pub(crate) fn emptied(mut self) -> Self
+    pub(crate) fn new() -> Self
+    pub(crate) fn pop(&mut self) -> Option<T>
+    pub(crate) fn push(&mut self, item: T)
+    pub(crate) fn push_all(&mut self, items: &[T])
+    {
+    {
+    {
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    };
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The stack that holds the parser's tasks.
+/// A contract sees a list, with the top first.
+ghost { from RattleLemmas.Options use IsSome, option_to_list };
+impl<T: Copy> Pending<T> {
+impl<T: Drop> Pending<T> {
+impl<T> Model for Pending<T> {
+pub(crate) struct Pending<T> {
+use std::marker::Model;
+}
+}
+}
 }

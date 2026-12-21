@@ -1,90 +1,90 @@
--- Copyright (c) 2025 Lean FRO, LLC. or its affiliates. All Rights Reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
--- Modified by Anthropic, 2026-12-13
 
-from mathlib.Core.Grind.Module.Basic use
-    Grind-AddCommGroup-to_add_comm_monoid, Grind-AddCommGroup-to_neg, Grind-AddCommGroup-to_sub,
-    Grind-AddCommMonoid-to_add, Grind-AddCommMonoid-to_zero
-from mathlib.Core.Prelude use HAdd, HAdd-hadd, has_hadd
-from mathlib.Prelude.Base use Coded, Le, Lt, propext, 𝟘, -◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
-use std.Logic.Iff
 
-pub mod Grind where
-  pub from mathlib.Core.Grind.Module.Basic.Grind use AddCommGroup, AddCommMonoid
 
-  pub mod AddCommGroup where
-    pub from mathlib.Core.Grind.Module.Basic.Grind.AddCommGroup use
-        neg-add_cancel, neg-neg, neg-zero, sub-add_cancel
 
-  pub mod AddCommMonoid where
-    pub from mathlib.Core.Grind.Module.Basic.Grind.AddCommMonoid use add_comm, zero-add
 
-mod Std where
-  pub from mathlib.Core.Data.Order.Classes.Std use IsPreorder, LawfulOrderLt
-  pub from mathlib.Core.Data.Order.Lemmas.Std use lt_iff_le-and-not-ge
 
-pub mod Grind where
-  -- Addition is compatible with a preorder if `a ≤ b ↔ a + c ≤ b + c`.
-  pub record OrderedAdd {ℓ} (M : Type ℓ) ⦃haM : HAdd M M M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄
-      : Type ℓ where
-    -- `a + c ≤ b + c` iff `a ≤ b`.
-    pub add_le_left_iff' : (a b c : M) → a ≤ b ↔ HAdd-hadd {γ = M} a c ≤ HAdd-hadd b c
 
-  pub mod OrderedAdd where
-    pub mk {ℓ} :
-        {M : Type ℓ} ⦃haM : HAdd M M M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄
-        (add_le_left_iff : (a b c : M) → a ≤ b ↔ HAdd-hadd {γ = M} a c ≤ HAdd-hadd b c)
-        → OrderedAdd M
-    mk add_le_left_iff = record { add_le_left_iff' = add_le_left_iff }
 
-    pub add-le_left_iff {ℓ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ ⦃haM : HAdd M M M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄
-        ⦃i : OrderedAdd M⦄ {a b : M} (c : M)
-        → a ≤ b ↔ HAdd-hadd {γ = M} a c ≤ HAdd-hadd b c
-    add-le_left_iff ⦃i⦄ {a} {b} c = i.add_le_left_iff' a b c
 
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄ where
-      mod _ ⦃mM : AddCommMonoid M⦄ ⦃oaM : OrderedAdd M⦄ where
-        add-le_right_iff : {a b : M} (c : M) → a ≤ b ↔ c + a ≤ c + b
-        add-le_right_iff {a} {b} c =
-            rw (AddCommMonoid.add_comm c a, AddCommMonoid.add_comm c b) (add-le_left_iff c)
 
-        pub add-le_left : {a b : M} (h : a ≤ b) (c : M) → a + c ≤ b + c
-        add-le_left h c = (add-le_left_iff c).0 h
 
-        pub add-le_right : {a b : M} (c : M) (h : a ≤ b) → c + a ≤ c + b
-        add-le_right c h = (add-le_right_iff c).0 h
 
-        pub add-lt_left :
-            ⦃ltM : Lt M⦄ ⦃lolM : Std.LawfulOrderLt M⦄ {a b : M} (h : a < b) (c : M) → a + c < b + c
-        add-lt_left h c =
-            let h' = Std.lt_iff_le-and-not-ge.0 h in
-            Std.lt_iff_le-and-not-ge.1
+
+
+
+
+
               ((add-le_left_iff c).0 h'.0, λ w. h'.1 ((add-le_left_iff c).1 w))
-
-      mod _ ⦃gM : AddCommGroup M⦄ ⦃oaM : OrderedAdd M⦄ where
-        neg-le_iff : {a b : M} → - a ≤ b ↔ - b ≤ a
-        neg-le_iff {a} {b} =
-            let h1 : - a ≤ b ↔ 𝟘 ≤ b + a =
+              (add-le_left_iff {a = 𝟘} {b = a - b} b)
+              (add-le_left_iff {a = 𝟘} {b = a - b} b))
               rw (← AddCommGroup.neg-add_cancel a) (add-le_left_iff a) in
-            let h2 : - b ≤ a ↔ 𝟘 ≤ a + b =
               rw (← AddCommGroup.neg-add_cancel b) (add-le_left_iff b) in
             Iff.trans h1 (rw (AddCommMonoid.add_comm b a) (Iff.symm h2))
-
+            let h' = Std.lt_iff_le-and-not-ge.0 h in
+            let h1 : - a ≤ b ↔ 𝟘 ≤ b + a =
+            let h2 : - b ≤ a ↔ 𝟘 ≤ a + b =
+            rw (AddCommGroup.neg-neg a, AddCommGroup.neg-neg b) at (neg-le_iff {a = - a} {b = - b})
+            rw (AddCommMonoid.add_comm c a, AddCommMonoid.add_comm c b) (add-le_left_iff c)
+            rw (AddCommMonoid.zero-add b, AddCommGroup.sub-add_cancel) at
+            rw (AddCommMonoid.zero-add b, AddCommGroup.sub-add_cancel) at
+            Std.lt_iff_le-and-not-ge.1
+            ⦃ltM : Lt M⦄ ⦃lolM : Std.LawfulOrderLt M⦄ {a b : M} (h : a < b) (c : M) → a + c < b + c
+        (add_le_left_iff : (a b c : M) → a ≤ b ↔ HAdd-hadd {γ = M} a c ≤ HAdd-hadd b c)
+        add-le_left h c = (add-le_left_iff c).0 h
+        add-le_right c h = (add-le_right_iff c).0 h
+        add-le_right_iff : {a b : M} (c : M) → a ≤ b ↔ c + a ≤ c + b
+        add-le_right_iff {a} {b} c =
+        add-lt_left h c =
         le-neg_iff : {a b : M} → a ≤ - b ↔ b ≤ - a
         le-neg_iff {a} {b} =
-            rw (AddCommGroup.neg-neg a, AddCommGroup.neg-neg b) at (neg-le_iff {a = - a} {b = - b})
-
-        pub neg_nonneg_iff : {a : M} → 𝟘 ≤ - a ↔ a ≤ 𝟘
+        neg-add_cancel, neg-neg, neg-zero, sub-add_cancel
+        neg-le_iff : {a b : M} → - a ≤ b ↔ - b ≤ a
+        neg-le_iff {a} {b} =
         neg_nonneg_iff {a} = rw (AddCommGroup.neg-zero {M = M}) at (le-neg_iff {a = 𝟘} {b = a})
-
+        pub add-le_left : {a b : M} (h : a ≤ b) (c : M) → a + c ≤ b + c
+        pub add-le_right : {a b : M} (c : M) (h : a ≤ b) → c + a ≤ c + b
+        pub add-lt_left :
+        pub neg_nonneg_iff : {a : M} → 𝟘 ≤ - a ↔ a ≤ 𝟘
         pub sub_nonneg_iff : {a b : M} → 𝟘 ≤ a - b ↔ b ≤ a
-        sub_nonneg_iff {a} {b} =
-            rw (AddCommMonoid.zero-add b, AddCommGroup.sub-add_cancel) at
-              (add-le_left_iff {a = 𝟘} {b = a - b} b)
-
         pub sub_nonneg_iffᵖ : {a b : M} → 𝟘 ≤ᵖ a - b ≡ b ≤ᵖ a
+        sub_nonneg_iff {a} {b} =
         sub_nonneg_iffᵖ {a} {b} = propext (
-            rw (AddCommMonoid.zero-add b, AddCommGroup.sub-add_cancel) at
-              (add-le_left_iff {a = 𝟘} {b = a - b} b))
+        {M : Type ℓ} ⦃cM : Coded M⦄ ⦃haM : HAdd M M M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄
+        {M : Type ℓ} ⦃haM : HAdd M M M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄
+        → a ≤ b ↔ HAdd-hadd {γ = M} a c ≤ HAdd-hadd b c
+        → OrderedAdd M
+        ⦃i : OrderedAdd M⦄ {a b : M} (c : M)
+      : Type ℓ where
+      mod _ ⦃gM : AddCommGroup M⦄ ⦃oaM : OrderedAdd M⦄ where
+      mod _ ⦃mM : AddCommMonoid M⦄ ⦃oaM : OrderedAdd M⦄ where
+    -- `a + c ≤ b + c` iff `a ≤ b`.
+    add-le_left_iff ⦃i⦄ {a} {b} c = i.add_le_left_iff' a b c
+    Grind-AddCommGroup-to_add_comm_monoid, Grind-AddCommGroup-to_neg, Grind-AddCommGroup-to_sub,
+    Grind-AddCommMonoid-to_add, Grind-AddCommMonoid-to_zero
+    mk add_le_left_iff = record { add_le_left_iff' = add_le_left_iff }
+    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄ where
+    pub add-le_left_iff {ℓ} :
+    pub add_le_left_iff' : (a b c : M) → a ≤ b ↔ HAdd-hadd {γ = M} a c ≤ HAdd-hadd b c
+    pub from mathlib.Core.Grind.Module.Basic.Grind.AddCommGroup use
+    pub from mathlib.Core.Grind.Module.Basic.Grind.AddCommMonoid use add_comm, zero-add
+    pub mk {ℓ} :
+  -- Addition is compatible with a preorder if `a ≤ b ↔ a + c ≤ b + c`.
+  pub from mathlib.Core.Data.Order.Classes.Std use IsPreorder, LawfulOrderLt
+  pub from mathlib.Core.Data.Order.Lemmas.Std use lt_iff_le-and-not-ge
+  pub from mathlib.Core.Grind.Module.Basic.Grind use AddCommGroup, AddCommMonoid
+  pub mod AddCommGroup where
+  pub mod AddCommMonoid where
+  pub mod OrderedAdd where
+  pub record OrderedAdd {ℓ} (M : Type ℓ) ⦃haM : HAdd M M M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄
+-- Authors: Kim Morrison
+-- Copyright (c) 2025 Lean FRO, LLC. or its affiliates. All Rights Reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Core.Grind.Module.Basic use
+from mathlib.Core.Prelude use HAdd, HAdd-hadd, has_hadd
+from mathlib.Prelude.Base use Coded, Le, Lt, propext, 𝟘, -◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+mod Std where
+pub mod Grind where
+pub mod Grind where
+use std.Logic.Iff

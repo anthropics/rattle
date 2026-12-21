@@ -1,18 +1,18 @@
--- expect: reject [IndexMismatch] v
+
+
+
+  suc  : ℕ → ℕ
+  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
+  vnil  : Vec A zero
+  zero : ℕ
 -- Copyright 2026 Anthropic PBC
+-- expect: reject [IndexMismatch] v
+-- handed to `vcons (suc zero)` is `vnil : Vec ℕ zero` where `Vec ℕ (suc zero)` is required: the
+-- mismatch is found one constructor down, at the field, not at the top.
 -- SPDX-License-Identifier: Apache-2.0
 -- The recursive argument of `vcons m` is at index `m` (docs/kernel/signatures.md: an argument
 -- type `X ē'` names the instance). Here the outer length is right (suc (suc zero)) but the tail
--- handed to `vcons (suc zero)` is `vnil : Vec ℕ zero` where `Vec ℕ (suc zero)` is required: the
--- mismatch is found one constructor down, at the field, not at the top.
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
 data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil  : Vec A zero
-  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
-
+data ℕ : Type 0 where
 v : Vec ℕ (suc (suc zero))
 v = vcons (suc zero) zero vnil

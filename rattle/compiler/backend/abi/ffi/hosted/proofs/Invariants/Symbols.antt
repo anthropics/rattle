@@ -1,36 +1,36 @@
+
+
+
+
+        now.index λ index-at. Unit;
+        now.index λ index-at. Unit;
+        λ section-3-index. length now.file-initial.old ≤ length now.file.old;
+      loops.Counted now.section-iterator-initial now.section-iterator
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      λ now. loops.Counted now.section-iterator-initial now.section-iterator λ section-index. Unit;
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-section =
+  loop-section-2 = λ now. Unit;
+  loop-section-2-measure = λ now. length now.section-iterator.rest.old;
+  loop-section-3 = λ now.
+  loop-section-3-measure = λ now. length now.section-iterator;
+  loop-section-measure = λ now. length now.section-iterator;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub symbols-addresses : goal.symbols-addresses-given {0}
+abbrev pub symbols-impl-SymbolTable-add : goal.symbols-impl-SymbolTable-add-given {0}
+abbrev pub symbols-merge : goal.symbols-merge-given {0}
+from native.List use length
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 from RattleGenerated.Prelude use ThisTarget
 mod Symbols {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+symbols-addresses = record {
+symbols-impl-SymbolTable-add = record {
+symbols-merge = record {
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.hosted.crate.given {𝓁} as goal
-from native.List use length
-
-abbrev pub symbols-addresses : goal.symbols-addresses-given {0}
-symbols-addresses = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
 }
-
-abbrev pub symbols-impl-SymbolTable-add : goal.symbols-impl-SymbolTable-add-given {0}
-symbols-impl-SymbolTable-add = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
 }
-
-abbrev pub symbols-merge : goal.symbols-merge-given {0}
-symbols-merge = record {
-  loop-section =
-      λ now. loops.Counted now.section-iterator-initial now.section-iterator λ section-index. Unit;
-  loop-section-2 = λ now. Unit;
-  loop-section-3 = λ now.
-      loops.Counted now.section-iterator-initial now.section-iterator
-        λ section-3-index. length now.file-initial.old ≤ length now.file.old;
-  loop-section-measure = λ now. length now.section-iterator;
-  loop-section-2-measure = λ now. length now.section-iterator.rest.old;
-  loop-section-3-measure = λ now. length now.section-iterator;
 }

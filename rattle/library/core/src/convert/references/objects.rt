@@ -1,34 +1,34 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A reference to a `dyn` is no `&S`, so it needs its own impls. The dialect's always has `Drop`.
 
-use super::{AsRef, AsSlice, AsStr};
 
-macro_rules! dyn_views {
-    ($($marker:ident)?) => {
-        impl<T> AsRef<T> for &(dyn AsRef<T> $(+ $marker)? + '_) {
-            #[partial]
-            fn as_ref(&self) -> &T {
+
+
+
                 (*self).as_ref()
-            }
-        }
-
-        impl AsStr for &(dyn AsStr $(+ $marker)? + '_) {
-            #[partial]
-            fn as_ref(&self) -> &str {
                 (*self).as_ref()
-            }
-        }
-
-        impl<T> AsSlice<T> for &(dyn AsSlice<T> $(+ $marker)? + '_) {
+                (*self).as_ref()
+            #[partial]
+            #[partial]
             #[partial]
             fn as_ref(&self) -> &[T] {
-                (*self).as_ref()
+            fn as_ref(&self) -> &str {
+            fn as_ref(&self) -> &T {
             }
+            }
+            }
+        impl AsStr for &(dyn AsStr $(+ $marker)? + '_) {
+        impl<T> AsRef<T> for &(dyn AsRef<T> $(+ $marker)? + '_) {
+        impl<T> AsSlice<T> for &(dyn AsSlice<T> $(+ $marker)? + '_) {
         }
+        }
+        }
+    ($($marker:ident)?) => {
     };
-}
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A reference to a `dyn` is no `&S`, so it needs its own impls. The dialect's always has `Drop`.
 dyn_views!();
 dyn_views!(Drop);
+macro_rules! dyn_views {
+use super::{AsRef, AsSlice, AsStr};
+}

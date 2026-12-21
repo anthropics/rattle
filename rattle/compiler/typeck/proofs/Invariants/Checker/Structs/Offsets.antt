@@ -1,20 +1,20 @@
+
+
+
+    goal.checker-structs-offsets-impl-Checker-is_at_number-given {0}
+    goal.checker-structs-offsets-impl-Checker-step_outside-given {0}
+  loop-self = λ now. HasExpr now.self.now.cx now.place;
+  loop-self = λ now. HasExpr now.self.now.cx now.pointer;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub checker-structs-offsets-impl-Checker-is_at_number :
+abbrev pub checker-structs-offsets-impl-Checker-step_outside :
+checker-structs-offsets-impl-Checker-is_at_number = record {
+checker-structs-offsets-impl-Checker-step_outside = record {
+from Prim.Native.Nat use ◌-◌
+from Rattle.typeck.specs.Ids use HasExpr
 from RattleGenerated.Prelude use ThisTarget
 mod Offsets {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
 use Rattle.typeck.crate.given {𝓁} as goal
-from Rattle.typeck.specs.Ids use HasExpr
-
-abbrev pub checker-structs-offsets-impl-Checker-is_at_number :
-    goal.checker-structs-offsets-impl-Checker-is_at_number-given {0}
-checker-structs-offsets-impl-Checker-is_at_number = record {
-  loop-self = λ now. HasExpr now.self.now.cx now.pointer;
 }
-
-abbrev pub checker-structs-offsets-impl-Checker-step_outside :
-    goal.checker-structs-offsets-impl-Checker-step_outside-given {0}
-checker-structs-offsets-impl-Checker-step_outside = record {
-  loop-self = λ now. HasExpr now.self.now.cx now.place;
 }

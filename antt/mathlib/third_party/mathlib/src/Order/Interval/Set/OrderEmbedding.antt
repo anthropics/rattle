@@ -1,15 +1,79 @@
--- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+            (Iff.trans (Iff.and (le_iff_le e) (le_iff_le e)) (Iff.symm Set.mem-Icc)))
+            (Iff.trans (Iff.and (le_iff_le e) (lt_iff_lt e)) (Iff.symm Set.mem-Ico)))
+            (Iff.trans (Iff.and (lt_iff_lt e) (le_iff_le e)) (Iff.symm Set.mem-Ioc)))
+          (λ h. rw (Set.u_icc_of_le ((le_iff_le e).1 h), Set.u_icc_of_le h, preimage-Icc))
+          (λ h. rw (Set.u_ioc_of_le ((le_iff_le e).1 h), Set.u_ioc_of_le h, preimage-Ioc))
+          Iff.trans Set.mem-Icc
+          Iff.trans Set.mem-Ico
+          Iff.trans Set.mem-Ioc
+          λ h. rw (Set.u_icc_of_ge ((le_iff_le e).1 h), Set.u_icc_of_ge h, preimage-Icc)
+          λ h. rw (Set.u_ioc_of_ge ((le_iff_le e).1 h), Set.u_ioc_of_ge h, preimage-Ioc)
+        or_elim (le_total x y)
+        or_elim (le_total x y)
+        → ⟦ e ⟧ ⁻¹' Ι (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Ι x y
+        → ⟦ e ⟧ ⁻¹' ⟦⟦ ⟦ e ⟧ x ， ⟦ e ⟧ y ⟧⟧ ≡ ⟦⟦ x ， y ⟧⟧
+      Icc, Ico, Ioc, Ioo, mem-Icc, mem-Ico, mem-Ioc, mem-Ioo
+      preimage-Icc y = Set.ext λ z. Iff.trans Set.mem-preimage (
+      preimage-Ici = Set.ext λ y. le_iff_le e
+      preimage-Ico y = Set.ext λ z. Iff.trans Set.mem-preimage (
+      preimage-Iic = Set.ext λ y. le_iff_le e
+      preimage-Iio = Set.ext λ y. lt_iff_lt e
+      preimage-Ioc y = Set.ext λ z. Iff.trans Set.mem-preimage (
+      preimage-Ioi = Set.ext λ y. lt_iff_lt e
+      preimage-Ioo y = Set.ext λ _. simp (Set.mem-preimage, Set.mem-Ioo, lt_iff_lt) Iff.rfl
+      pub preimage-Icc : (y : α) → ⟦ e ⟧ ⁻¹' Set.Icc (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Set.Icc x y
+      pub preimage-Ici : ⟦ e ⟧ ⁻¹' Set.Ici (⟦ e ⟧ x) ≡ Set.Ici x
+      pub preimage-Ico : (y : α) → ⟦ e ⟧ ⁻¹' Set.Ico (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Set.Ico x y
+      pub preimage-Iic : ⟦ e ⟧ ⁻¹' Set.Iic (⟦ e ⟧ x) ≡ Set.Iic x
+      pub preimage-Iio : ⟦ e ⟧ ⁻¹' Set.Iio (⟦ e ⟧ x) ≡ Set.Iio x
+      pub preimage-Ioc : (y : α) → ⟦ e ⟧ ⁻¹' Set.Ioc (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Set.Ioc x y
+      pub preimage-Ioi : ⟦ e ⟧ ⁻¹' Set.Ioi (⟦ e ⟧ x) ≡ Set.Ioi x
+      pub preimage-Ioo : (y : α) → ⟦ e ⟧ ⁻¹' Set.Ioo (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Set.Ioo x y
+      u_icc_of_ge, u_icc_of_le, u_ioc_of_ge, u_ioc_of_le
+      unfolding Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding Set.Iic Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding Set.Iio Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
+      unfolding Set.Ioi Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
+    mod _ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (e : α ↪o β) (x : α) where
+    OrderEmbedding.preimage-Iic, OrderEmbedding.preimage-u_ioc)
+    OrderEmbedding.preimage-Ioc, OrderEmbedding.preimage-Iio, OrderEmbedding.preimage-Ici,
+    OrderEmbedding.preimage-Ioi, OrderEmbedding.preimage-Ioo, OrderEmbedding.preimage-Ico,
+    preimage-u_icc e x y =
+    preimage-u_ioc e x y =
+    pub preimage-u_icc : ⦃oα : LinearOrder α⦄ ⦃lβ : Lattice β⦄ (e : α ↪o β) (x y : α)
+    pub preimage-u_ioc : ⦃oα : LinearOrder α⦄ ⦃oβ : LinearOrder β⦄ (e : α ↪o β) (x y : α)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage
+  pub from mathlib.Order.Hom.Basic.OrderEmbedding use le_iff_le, lt_iff_lt
+  pub from mathlib.Order.Interval.Set.Defs.Set use
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, Iio, Ioi
+--
+--
 --
 -- # Preimages of intervals under order embeddings
---
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
 -- In this file we prove that the preimage of an interval in the codomain under an `OrderEmbedding`
 -- is an interval in the domain.
---
+-- Modified by Anthropic, 2026-12-13
 -- Note that similar statements about images require the range to be order-connected.
-
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
 from mathlib.Data.Set.Defs use Set-coded
 from mathlib.Data.Set.Operations use ◌⁻¹'◌
 from mathlib.Instances.Parts.Order use lattices
@@ -19,72 +83,8 @@ from mathlib.Order.Defs.PartialOrder use Preorder
 from mathlib.Order.Hom.Basic use OrderEmbedding-fun_like-coe, ◌↪o◌
 from mathlib.Order.Interval.Set.UnorderedInterval use Ι, ⟦⟦◌，◌⟧⟧
 from mathlib.Prelude.Base use Coded, or_elim, ≡_mere, ◌<ᵖ◌, ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
-use std.Logic.Iff
-pub mod OrderEmbedding where
-  pub from mathlib.Order.Hom.Basic.OrderEmbedding use le_iff_le, lt_iff_lt
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Order.Interval.Set.Defs.Set use
-      Icc, Ico, Ioc, Ioo, mem-Icc, mem-Ico, mem-Ioc, mem-Ioo
-  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use
-      u_icc_of_ge, u_icc_of_le, u_ioc_of_ge, u_ioc_of_le
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, Iio, Ioi
-
 pub mod OrderEmbedding where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (e : α ↪o β) (x : α) where
-      pub preimage-Ici : ⟦ e ⟧ ⁻¹' Set.Ici (⟦ e ⟧ x) ≡ Set.Ici x
-      unfolding Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      preimage-Ici = Set.ext λ y. le_iff_le e
-
-      pub preimage-Iic : ⟦ e ⟧ ⁻¹' Set.Iic (⟦ e ⟧ x) ≡ Set.Iic x
-      unfolding Set.Iic Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      preimage-Iic = Set.ext λ y. le_iff_le e
-
-      pub preimage-Ioi : ⟦ e ⟧ ⁻¹' Set.Ioi (⟦ e ⟧ x) ≡ Set.Ioi x
-      unfolding Set.Ioi Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
-      preimage-Ioi = Set.ext λ y. lt_iff_lt e
-
-      pub preimage-Iio : ⟦ e ⟧ ⁻¹' Set.Iio (⟦ e ⟧ x) ≡ Set.Iio x
-      unfolding Set.Iio Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
-      preimage-Iio = Set.ext λ y. lt_iff_lt e
-
-      pub preimage-Icc : (y : α) → ⟦ e ⟧ ⁻¹' Set.Icc (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Set.Icc x y
-      preimage-Icc y = Set.ext λ z. Iff.trans Set.mem-preimage (
-          Iff.trans Set.mem-Icc
-            (Iff.trans (Iff.and (le_iff_le e) (le_iff_le e)) (Iff.symm Set.mem-Icc)))
-
-      pub preimage-Ico : (y : α) → ⟦ e ⟧ ⁻¹' Set.Ico (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Set.Ico x y
-      preimage-Ico y = Set.ext λ z. Iff.trans Set.mem-preimage (
-          Iff.trans Set.mem-Ico
-            (Iff.trans (Iff.and (le_iff_le e) (lt_iff_lt e)) (Iff.symm Set.mem-Ico)))
-
-      pub preimage-Ioc : (y : α) → ⟦ e ⟧ ⁻¹' Set.Ioc (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Set.Ioc x y
-      preimage-Ioc y = Set.ext λ z. Iff.trans Set.mem-preimage (
-          Iff.trans Set.mem-Ioc
-            (Iff.trans (Iff.and (lt_iff_lt e) (le_iff_le e)) (Iff.symm Set.mem-Ioc)))
-
-      pub preimage-Ioo : (y : α) → ⟦ e ⟧ ⁻¹' Set.Ioo (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Set.Ioo x y
-      preimage-Ioo y = Set.ext λ _. simp (Set.mem-preimage, Set.mem-Ioo, lt_iff_lt) Iff.rfl
-
-    pub preimage-u_icc : ⦃oα : LinearOrder α⦄ ⦃lβ : Lattice β⦄ (e : α ↪o β) (x y : α)
-        → ⟦ e ⟧ ⁻¹' ⟦⟦ ⟦ e ⟧ x ， ⟦ e ⟧ y ⟧⟧ ≡ ⟦⟦ x ， y ⟧⟧
-    preimage-u_icc e x y =
-        or_elim (le_total x y)
-          (λ h. rw (Set.u_icc_of_le ((le_iff_le e).1 h), Set.u_icc_of_le h, preimage-Icc))
-          λ h. rw (Set.u_icc_of_ge ((le_iff_le e).1 h), Set.u_icc_of_ge h, preimage-Icc)
-
-    pub preimage-u_ioc : ⦃oα : LinearOrder α⦄ ⦃oβ : LinearOrder β⦄ (e : α ↪o β) (x y : α)
-        → ⟦ e ⟧ ⁻¹' Ι (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ Ι x y
-    preimage-u_ioc e x y =
-        or_elim (le_total x y)
-          (λ h. rw (Set.u_ioc_of_le ((le_iff_le e).1 h), Set.u_ioc_of_le h, preimage-Ioc))
-          λ h. rw (Set.u_ioc_of_ge ((le_iff_le e).1 h), Set.u_ioc_of_ge h, preimage-Ioc)
-
--- ── rulesets
+pub mod OrderEmbedding where
 pub ruleset simps = (OrderEmbedding.preimage-Icc, OrderEmbedding.preimage-u_icc,
-    OrderEmbedding.preimage-Ioi, OrderEmbedding.preimage-Ioo, OrderEmbedding.preimage-Ico,
-    OrderEmbedding.preimage-Ioc, OrderEmbedding.preimage-Iio, OrderEmbedding.preimage-Ici,
-    OrderEmbedding.preimage-Iic, OrderEmbedding.preimage-u_ioc)
+use std.Logic.Iff

@@ -1,37 +1,37 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- The functions of a `mutual` block take a cofibration, or a dimension with an element of a subtype: the block binds them once (matches §11.9.3, 4).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-mutual
-  data Node : Type 0 where
-    leaf : ℕ → Node
-    wrap : Chain → Node
-  data Chain : Type 0 where
-    nil : Chain
+
+
+
+
     cons : Node → Chain → Chain
-
-abbrev k : (φ : 𝔽) → ([ φ ] → ℕ) → ℕ
-k φ u = zero
-
-abbrev mutual
+    leaf : ℕ → Node
+    nil : Chain
+    wrap : Chain → Node
+  back : (k : 𝕀) → (s : ℕ [ k = 0 ↦ zero ]) → ℕ → ℕ
+  back k s (suc n) = there n k s
+  back k s zero = zero
+  data Chain : Type 0 where
+  data Node : Type 0 where
+  fchain : (φ : 𝔽) → Chain → ℕ
+  fchain φ (cons n c) = suc (fnode φ n)
+  fchain φ nil = zero
   fnode : (φ : 𝔽) → Node → ℕ
   fnode φ (leaf n) = k φ ([ φ ↦ n ])
   fnode φ (wrap c) = fchain φ c
-  fchain : (φ : 𝔽) → Chain → ℕ
-  fchain φ nil = zero
-  fchain φ (cons n c) = suc (fnode φ n)
-
-abbrev mutual
+  suc : ℕ → ℕ
+  there (suc n) k s = back k s n
   there : ℕ → (k : 𝕀) → (s : ℕ [ k = 0 ↦ zero ]) → ℕ
   there zero k s = s
-  there (suc n) k s = back k s n
-  back : (k : 𝕀) → (s : ℕ [ k = 0 ↦ zero ]) → ℕ → ℕ
-  back k s zero = zero
-  back k s (suc n) = there n k s
-
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- The functions of a `mutual` block take a cofibration, or a dimension with an element of a subtype: the block binds them once (matches §11.9.3, 4).
+abbrev k : (φ : 𝔽) → ([ φ ] → ℕ) → ℕ
+abbrev mutual
+abbrev mutual
+data ℕ : Type 0 where
+k φ u = zero
+mutual
 twice : (k : 𝕀) (s : ℕ [ k = 0 ↦ zero ]) → Id ℕ (there (suc (suc zero)) k s) s
 twice k s = refl

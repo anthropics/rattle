@@ -1,44 +1,44 @@
+
+
+
+        "//compiler/backend/codegen",
+        "//compiler/backend/codegen",
+        "//compiler/driver",
+        "//compiler/driver",
+        "//compiler/driver/files",
+        "//compiler/driver/files",
+        "//compiler/encoding",
+        "//compiler/encoding",
+        "//compiler/engine",
+        "//compiler/engine",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/limits",
+        "//compiler/limits",
+        "//compiler/pool",
+        "//compiler/pool",
+        "//compiler/resolve",
+        "//compiler/resolve",
+        "//library/std",
+        "//library/std",
+    ],
+    ],
+    const_eval = True,
+    const_eval = True,
+    deps = [
+    deps = [
+    logic = "//compiler:backend_logic",
+    logic = "//compiler:backend_logic",
+    name = "random_edits",
+    name = "random_edits.proved",
+    proved = False,
+    tags = ["manual"],
+    threads = 8,
+    threads = 8,
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
+)
+)
 load("//bazel:rules.bzl", "rattle_binary")
-
 rattle_binary(
-    name = "random_edits",
-    proved = False,
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    threads = 8,
-    deps = [
-        "//compiler/backend/codegen",
-        "//compiler/driver",
-        "//compiler/driver/files",
-        "//compiler/encoding",
-        "//compiler/engine",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/limits",
-        "//compiler/pool",
-        "//compiler/resolve",
-        "//library/std",
-    ],
-)
-
 rattle_binary(
-    name = "random_edits.proved",
-    tags = ["manual"],
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    threads = 8,
-    deps = [
-        "//compiler/backend/codegen",
-        "//compiler/driver",
-        "//compiler/driver/files",
-        "//compiler/encoding",
-        "//compiler/engine",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/limits",
-        "//compiler/pool",
-        "//compiler/resolve",
-        "//library/std",
-    ],
-)

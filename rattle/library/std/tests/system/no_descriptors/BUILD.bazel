@@ -1,13 +1,13 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# The interpreter has no files.
-program_test(
-    name = "no_descriptors",
+    deps = ["//library/std"],
     interpret = False,
+    name = "no_descriptors",
     output = "expected.txt",
     ulimits = ["-n 64"],
-    deps = ["//library/std"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+# The interpreter has no files.
 )
+load("//tests:defs.bzl", "program_test")
+program_test(

@@ -1,7 +1,167 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          (bin op (size s) (truncate (size s) x) (truncate (size s) y))
+          (first m₀ F j v n few omega up seen adv) (second m₀ F j v n few omega up seen adv)
+          (Operand.Reg d)
+          (suc u)
+          (two-pow-le-two-pow _ _ (size_fits s)))
+          (up.rows u (gives d (Inst.AssumeFits w d a)) omega row) in
+          up.kept (suc j) r.id omega un ∙ sym (up.kept j r.id omega un) ∙ adv.0 r.id un
+          → (o : Operand) → OfReg (Unwritten l.rows) o
+          → Advanced l S n ρ₀ (F j) m₀
+          → Same area (F (suc j)) ρ₀ o
+          → Upto l area m₀ F j v
+        (bin_word op s _ _ cuts (mod-lt _ (two-pow-pos n)) (mod-lt _ (two-pow-pos n)))
+        (two-pow-le-two-pow _ _ (size_fits s))
+        (two-pow-le-two-pow _ _ (size_fits s))
+        (two-pow-le-two-pow _ _ (size_fits s))
+        (two-pow-le-two-pow _ _ (size_fits s))
+        (two-pow-le-two-pow _ _ (size_fits s))
+        given-set (ltb y (2 ^ bits (width w))) (set d.id y) (set d.id (F (suc j) d.id))
+        lt_of_lt_of_le (mod-lt _ (two-pow-pos (bits (size s))))
+        same_address area ρ ρ₀ a (one (base a.base) free.0) (one (index a.index) free.1.0) in
+        same_at m₀ F j v n up adv in
+      (t : ℕ) (r : Reg) → Unwritten l.rows r.id → Fixed l S N area ρ₀ t (Operand.Reg r) (ρ₀ r.id)
+      ap (λ (e : Effect). value_of (some e)) is
+      let (is, fits, can) = load_view area ρ m₀ w d a _ said in
+      let moved : address area ρ a ≡ address area ρ₀ a =
+      let n = bits (size s) in
+      let one : (o : Operand) → OfReg (Unwritten l.rows) o → Same area ρ ρ₀ o =
+      let said = seen j u (loads w d a) named (inr (refl, omega)) row in
+      let same = rw (mul-zero n, add-zero x) at (going m₀ F j u n few low up seen adv) in
+      let told =
+      let under = word area m₀ F j u low up in omega
+      let y = F (suc j) a.id in
+      let ρ = F (suc j) in
+      lt_of_lt_of_le (bit_and-lt-two-pow (bits (size s)) x y a b)
+      lt_of_lt_of_le (bit_or-lt-two-pow (bits (size s)) x y a b)
+      lt_of_lt_of_le (bit_xor-lt-two-pow (bits (size s)) x y a b)
+      lt_of_lt_of_le (mod-lt (x * y) (two-pow-pos (bits (size s))))
+      lt_of_lt_of_le (mod-lt (x + y) (two-pow-pos (bits (size s))))
+      lt_of_lt_of_le (mod-lt _ (two-pow-pos (bits (size s)))) (two-pow-le-two-pow _ _ (size_fits s))
+      prior m₀ F j u n few omega up seen adv
+      rw (fixed m₀ F j u n few low up seen adv, mul-zero n, add-zero x)
+      rw (sym (ap value_of (up.rows u (gives d (Inst.Bin BinOp.Shl s d a b)) omega row))) (
+      rw (sym (ap value_of (up.rows u (gives d (Inst.Bin op s d a b)) omega row)))
+      rw (sym (ap value_of (up.rows u (gives d (Inst.Lea d a)) omega row))) (mod-lt _ omega)
+      same_at : (m₀ : Mem) (F : Files) (j v n : ℕ)
+      same_at m₀ F j v n up adv (Operand.Imm c) un = std.Path.refl
+      same_at m₀ F j v n up adv (Operand.Reg r) un =
+      sym (ap (λ (e : Effect). value_of (some e)) told.1) ∙ prior m₀ F j v n few omega up seen adv
+      sym (ap value_of (up.rows u (gives d (Inst.Bin op s d a b)) omega row))
+      sym (ap value_of (up.rows u (gives d (Inst.Move d a)) omega row))
+      up.kept (suc j) r.id omega un ∙ sym (up.kept j r.id omega un) ∙ adv.0 r.id un
+      up.rows u (carries d p) omega row ∙ adv.3 p.id steps
+      → ((m : Mem) → S.keeps m → load_bytes m.at (bytes (width w)) (address area ρ₀ a) ≡ x)
+      → All (OfReg (Unwritten l.rows)) (inputs (Inst.Load w d a))
+      → bin op (size s) x y < 2 ^ 64
+      → Cuts op
+      → Cuts op
+      → Fixed l S N area ρ₀
+      → Fixed l S N area ρ₀ (suc u) (Operand.Reg d) (ρ₀ p.id)
+      → Fixed l S N area ρ₀ (suc u) (Operand.Reg d) x
+      → Fixed l S N area ρ₀ (suc u) (Operand.Reg d) x
+      → Fixed l S N area ρ₀ (suc u) (Operand.Reg d) x
+      → Fixed l S N area ρ₀ t (Operand.Reg a) x
+      → Fixed l S N area ρ₀ t a x
+      → Fixed l S N area ρ₀ t a x
+      → Fixed l S N area ρ₀ t b y
+      → Fixed l S N area ρ₀ t o x
+      → Fixed l S N area ρ₀ t o x
+      → Fixed l S N area ρ₀ t' o x
+      → get_elem? l.rows u ≡ some (carries d p)
+      → get_elem? l.rows u ≡ some (gives d (Inst.AssumeFits w d a))
+      → get_elem? l.rows u ≡ some (gives d (Inst.Bin BinOp.Shl s d a b))
+      → get_elem? l.rows u ≡ some (gives d (Inst.Bin op s d a b))
+      → get_elem? l.rows u ≡ some (gives d (Inst.Bin op s d a b))
+      → get_elem? l.rows u ≡ some (gives d (Inst.Lea d a))
+      → get_elem? l.rows u ≡ some (gives d (Inst.Move d a))
+      → get_elem? l.rows u ≡ some (loads w d a)
+      → Goes l S N area ρ₀ t o x 0
+      → S.reads u
+      → S.steps p.id 0
+      → t ≤ t'
+      → t ≤ u
+      → t ≤ u
+      → t ≤ u
+      → t ≤ u
+      → Word l (suc u) (Operand.Reg d)
+      → Word l (suc u) (Operand.Reg d)
+      → Word l (suc u) (Operand.Reg d)
+      → Word l t o
+      → x < 2 ^ 64
+      → x < 2 ^ bits (size s)
+      → y < 2 ^ bits (size s)
+      ∙ ap (load_bytes m₀.at (bytes (width w))) moved
+      ∙ ap₂ (λ (p q : ℕ). bin op (size s) (truncate (size s) p) (truncate (size s) q))
+      ∙ prior m₀ F j v n few omega up seen adv
+      ∙ read m₀ adv.2
+    where
+  -- a load from a place that no row moves, in a memory that keeps its word there, seen to have read
+  -- a register that steps by 0, taken at the start of a turn
+  -- a word that goes nowhere, round the end of memory, is one number
+  -- it: one number in every turn
+  -- the operations whose result is cut to the size
+  bin_word : (op : BinOp) (s : Size) (x y : ℕ)
+  bin_word op s x y Cuts.adds a b =
+  bin_word op s x y Cuts.ands a b =
+  bin_word op s x y Cuts.multiplies a b =
+  bin_word op s x y Cuts.ors a b =
+  bin_word op s x y Cuts.subtracts a b =
+  bin_word op s x y Cuts.xors a b =
+  Fixed-assumed u t w d a x row early prior m₀ F j v n few low up seen adv =
+  Fixed-bin op s u t d a b x y row early first second m₀ F j v n few low up seen adv =
+  Fixed-carried u t d p row early steps m₀ F j v n few low up seen adv =
+  Fixed-Goes t x o fixed m₀ F j u n few low up seen adv =
+  Fixed-kept t r un m₀ F j u n few low up seen adv =
+  Fixed-kept_load u w d a x row free named read m₀ F j v n few low up seen adv =
+  Fixed-later t t' o x early prior m₀ F j u n few low up seen adv =
+  Fixed-moved u t d a x row early prior m₀ F j v n few low up seen adv =
+  Fixed-number t c m₀ F j u n few low up seen adv = refl
+  Fixed-word t x o going word small m₀ F j u n few low up seen adv =
+  pub Fixed-assumed : (u t : ℕ) (w : Width) (d a : Reg) (x : ℕ)
+  pub Fixed-bin : (op : BinOp) (s : Size) (u t : ℕ) (d : Reg) (a b : Operand) (x y : ℕ)
+  pub Fixed-carried : (u t : ℕ) (d p : Reg)
+  pub Fixed-Goes : (t x : ℕ) (o : Operand) → Fixed l S N area ρ₀ t o x → Goes l S N area ρ₀ t o x 0
+  pub Fixed-kept :
+  pub Fixed-kept_load : (u : ℕ) (w : Width) (d : Reg) (a : Addr) (x : ℕ)
+  pub Fixed-later : (t t' : ℕ) (o : Operand) (x : ℕ)
+  pub Fixed-moved : (u t : ℕ) (d : Reg) (a : Operand) (x : ℕ)
+  pub Fixed-number : (t c : ℕ) → Fixed l S N area ρ₀ t (Operand.Imm c) c
+  pub Fixed-word : (t x : ℕ) (o : Operand)
+  pub Word-Bin : (op : BinOp) (s : Size) (u : ℕ) (d : Reg) (a b : Operand)
+  pub Word-lea : (u : ℕ) (d : Reg) (a : Addr)
+  pub Word-shl : (s : Size) (u : ℕ) (d : Reg) (a b : Operand)
+  unfolding bin
+  unfolding effect
+  unfolding effect
+  unfolding effect
+  unfolding effect
+  unfolding effect address
+  unfolding effect bin
+  Word-Bin op s u d a b cuts row area m₀ F j v low up =
+  Word-lea u d a row area m₀ F j v low up =
+  Word-shl s u d a b row area m₀ F j v low up =
+-- Copyright 2026 Anthropic PBC
 -- How an operand is seen to hold one number, or a word.
+-- SPDX-License-Identifier: Apache-2.0
+from native.Bits use bit_or-lt-two-pow, bit_xor-lt-two-pow, two-pow-le-two-pow, two-pow-pos
+from native.Bool use ltb
+from native.List use get_elem?
+from native.Nat use add-zero, lt_of_lt_of_le, mod-lt, mul-zero
 from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.lanes_theory.specs.Lane use Cuts
 from Rattle.machine.specs.Sizes use size, width
@@ -23,168 +183,8 @@ from RattleLemmas.Memory use load_bytes
 from RattleLemmas.Proofs.Bits.Masks use bit_and-lt-two-pow
 from RattleLemmas.Widths use bits, bytes
 from RattleLemmas.Words use truncate
-from native.Bits use bit_or-lt-two-pow, bit_xor-lt-two-pow, two-pow-le-two-pow, two-pow-pos
-from native.Bool use ltb
-from native.List use get_elem?
-from native.Nat use add-zero, lt_of_lt_of_le, mod-lt, mul-zero
 from std.Logic use inr
 from std.Option use some
 from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
-
 mod _ (l : Loop) (S : Stepper) (N area : ℕ) (ρ₀ : Regs) where
-  pub Fixed-number : (t c : ℕ) → Fixed l S N area ρ₀ t (Operand.Imm c) c
-  Fixed-number t c m₀ F j u n few low up seen adv = refl
-
-  pub Fixed-kept :
-      (t : ℕ) (r : Reg) → Unwritten l.rows r.id → Fixed l S N area ρ₀ t (Operand.Reg r) (ρ₀ r.id)
-  Fixed-kept t r un m₀ F j u n few low up seen adv =
-      up.kept (suc j) r.id omega un ∙ sym (up.kept j r.id omega un) ∙ adv.0 r.id un
-
-  pub Fixed-later : (t t' : ℕ) (o : Operand) (x : ℕ)
-      → t ≤ t'
-      → Fixed l S N area ρ₀ t o x
-      → Fixed l S N area ρ₀ t' o x
-  Fixed-later t t' o x early prior m₀ F j u n few low up seen adv =
-      prior m₀ F j u n few omega up seen adv
-
-  pub Fixed-moved : (u t : ℕ) (d : Reg) (a : Operand) (x : ℕ)
-      → get_elem? l.rows u ≡ some (gives d (Inst.Move d a))
-      → t ≤ u
-      → Fixed l S N area ρ₀ t a x
-      → Fixed l S N area ρ₀ (suc u) (Operand.Reg d) x
-  unfolding effect
-  Fixed-moved u t d a x row early prior m₀ F j v n few low up seen adv =
-      sym (ap value_of (up.rows u (gives d (Inst.Move d a)) omega row))
-      ∙ prior m₀ F j v n few omega up seen adv
-
-  pub Fixed-assumed : (u t : ℕ) (w : Width) (d a : Reg) (x : ℕ)
-      → get_elem? l.rows u ≡ some (gives d (Inst.AssumeFits w d a))
-      → t ≤ u
-      → Fixed l S N area ρ₀ t (Operand.Reg a) x
-      → Fixed l S N area ρ₀ (suc u) (Operand.Reg d) x
-  unfolding effect
-  Fixed-assumed u t w d a x row early prior m₀ F j v n few low up seen adv =
-      let y = F (suc j) a.id in
-      let told =
-        given-set (ltb y (2 ^ bits (width w))) (set d.id y) (set d.id (F (suc j) d.id))
-          (up.rows u (gives d (Inst.AssumeFits w d a)) omega row) in
-      sym (ap (λ (e : Effect). value_of (some e)) told.1) ∙ prior m₀ F j v n few omega up seen adv
-
-  pub Fixed-bin : (op : BinOp) (s : Size) (u t : ℕ) (d : Reg) (a b : Operand) (x y : ℕ)
-      → get_elem? l.rows u ≡ some (gives d (Inst.Bin op s d a b))
-      → t ≤ u
-      → Fixed l S N area ρ₀ t a x
-      → Fixed l S N area ρ₀ t b y
-      → Fixed l S N area ρ₀
-          (suc u)
-          (Operand.Reg d)
-          (bin op (size s) (truncate (size s) x) (truncate (size s) y))
-  unfolding effect
-  Fixed-bin op s u t d a b x y row early first second m₀ F j v n few low up seen adv =
-      sym (ap value_of (up.rows u (gives d (Inst.Bin op s d a b)) omega row))
-      ∙ ap₂ (λ (p q : ℕ). bin op (size s) (truncate (size s) p) (truncate (size s) q))
-          (first m₀ F j v n few omega up seen adv) (second m₀ F j v n few omega up seen adv)
-
-  -- a word that goes nowhere, round the end of memory, is one number
-  pub Fixed-word : (t x : ℕ) (o : Operand)
-      → Goes l S N area ρ₀ t o x 0
-      → Word l t o
-      → x < 2 ^ 64
-      → Fixed l S N area ρ₀ t o x
-  Fixed-word t x o going word small m₀ F j u n few low up seen adv =
-      let same = rw (mul-zero n, add-zero x) at (going m₀ F j u n few low up seen adv) in
-      let under = word area m₀ F j u low up in omega
-
-  pub Fixed-Goes : (t x : ℕ) (o : Operand) → Fixed l S N area ρ₀ t o x → Goes l S N area ρ₀ t o x 0
-  Fixed-Goes t x o fixed m₀ F j u n few low up seen adv =
-      rw (fixed m₀ F j u n few low up seen adv, mul-zero n, add-zero x)
-
-  -- a register that steps by 0, taken at the start of a turn
-  pub Fixed-carried : (u t : ℕ) (d p : Reg)
-      → get_elem? l.rows u ≡ some (carries d p)
-      → t ≤ u
-      → S.steps p.id 0
-      → Fixed l S N area ρ₀ (suc u) (Operand.Reg d) (ρ₀ p.id)
-  Fixed-carried u t d p row early steps m₀ F j v n few low up seen adv =
-      up.rows u (carries d p) omega row ∙ adv.3 p.id steps
-
-  -- a load from a place that no row moves, in a memory that keeps its word there, seen to have read
-  -- it: one number in every turn
-  pub Fixed-kept_load : (u : ℕ) (w : Width) (d : Reg) (a : Addr) (x : ℕ)
-      → get_elem? l.rows u ≡ some (loads w d a)
-      → All (OfReg (Unwritten l.rows)) (inputs (Inst.Load w d a))
-      → S.reads u
-      → ((m : Mem) → S.keeps m → load_bytes m.at (bytes (width w)) (address area ρ₀ a) ≡ x)
-      → Fixed l S N area ρ₀ (suc u) (Operand.Reg d) x
-  Fixed-kept_load u w d a x row free named read m₀ F j v n few low up seen adv =
-      let ρ = F (suc j) in
-      let said = seen j u (loads w d a) named (inr (refl, omega)) row in
-      let (is, fits, can) = load_view area ρ m₀ w d a _ said in
-      let one : (o : Operand) → OfReg (Unwritten l.rows) o → Same area ρ ρ₀ o =
-        same_at m₀ F j v n up adv in
-      let moved : address area ρ a ≡ address area ρ₀ a =
-        same_address area ρ ρ₀ a (one (base a.base) free.0) (one (index a.index) free.1.0) in
-      ap (λ (e : Effect). value_of (some e)) is
-      ∙ ap (load_bytes m₀.at (bytes (width w))) moved
-      ∙ read m₀ adv.2
-    where
-      same_at : (m₀ : Mem) (F : Files) (j v n : ℕ)
-          → Upto l area m₀ F j v
-          → Advanced l S n ρ₀ (F j) m₀
-          → (o : Operand) → OfReg (Unwritten l.rows) o
-          → Same area (F (suc j)) ρ₀ o
-      same_at m₀ F j v n up adv (Operand.Reg r) un =
-          up.kept (suc j) r.id omega un ∙ sym (up.kept j r.id omega un) ∙ adv.0 r.id un
-      same_at m₀ F j v n up adv (Operand.Imm c) un = std.Path.refl
-
 mod _ (l : Loop) where
-  -- the operations whose result is cut to the size
-  bin_word : (op : BinOp) (s : Size) (x y : ℕ)
-      → Cuts op
-      → x < 2 ^ bits (size s)
-      → y < 2 ^ bits (size s)
-      → bin op (size s) x y < 2 ^ 64
-  unfolding bin
-  bin_word op s x y Cuts.adds a b =
-      lt_of_lt_of_le (mod-lt (x + y) (two-pow-pos (bits (size s))))
-        (two-pow-le-two-pow _ _ (size_fits s))
-  bin_word op s x y Cuts.subtracts a b =
-      lt_of_lt_of_le (mod-lt _ (two-pow-pos (bits (size s)))) (two-pow-le-two-pow _ _ (size_fits s))
-  bin_word op s x y Cuts.multiplies a b =
-      lt_of_lt_of_le (mod-lt (x * y) (two-pow-pos (bits (size s))))
-        (two-pow-le-two-pow _ _ (size_fits s))
-  bin_word op s x y Cuts.ands a b =
-      lt_of_lt_of_le (bit_and-lt-two-pow (bits (size s)) x y a b)
-        (two-pow-le-two-pow _ _ (size_fits s))
-  bin_word op s x y Cuts.ors a b =
-      lt_of_lt_of_le (bit_or-lt-two-pow (bits (size s)) x y a b)
-        (two-pow-le-two-pow _ _ (size_fits s))
-  bin_word op s x y Cuts.xors a b =
-      lt_of_lt_of_le (bit_xor-lt-two-pow (bits (size s)) x y a b)
-        (two-pow-le-two-pow _ _ (size_fits s))
-
-  pub Word-Bin : (op : BinOp) (s : Size) (u : ℕ) (d : Reg) (a b : Operand)
-      → Cuts op
-      → get_elem? l.rows u ≡ some (gives d (Inst.Bin op s d a b))
-      → Word l (suc u) (Operand.Reg d)
-  unfolding effect
-  Word-Bin op s u d a b cuts row area m₀ F j v low up =
-      let n = bits (size s) in
-      rw (sym (ap value_of (up.rows u (gives d (Inst.Bin op s d a b)) omega row)))
-        (bin_word op s _ _ cuts (mod-lt _ (two-pow-pos n)) (mod-lt _ (two-pow-pos n)))
-
-  pub Word-shl : (s : Size) (u : ℕ) (d : Reg) (a b : Operand)
-      → get_elem? l.rows u ≡ some (gives d (Inst.Bin BinOp.Shl s d a b))
-      → Word l (suc u) (Operand.Reg d)
-  unfolding effect bin
-  Word-shl s u d a b row area m₀ F j v low up =
-      rw (sym (ap value_of (up.rows u (gives d (Inst.Bin BinOp.Shl s d a b)) omega row))) (
-        lt_of_lt_of_le (mod-lt _ (two-pow-pos (bits (size s))))
-          (two-pow-le-two-pow _ _ (size_fits s)))
-
-  pub Word-lea : (u : ℕ) (d : Reg) (a : Addr)
-      → get_elem? l.rows u ≡ some (gives d (Inst.Lea d a))
-      → Word l (suc u) (Operand.Reg d)
-  unfolding effect address
-  Word-lea u d a row area m₀ F j v low up =
-      rw (sym (ap value_of (up.rows u (gives d (Inst.Lea d a)) omega row))) (mod-lt _ omega)

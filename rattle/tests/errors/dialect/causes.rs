@@ -1,95 +1,95 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        let _: &u8 = first;
+        None
+        None
+        read(tally, 0);
+    C::Item: Iterator,
+    count: Cell<u32>,
+    End,
+    fn pick(self) -> Option<T>;
+    fn pick(self) -> Option<u16> {
+    fn pick(self) -> Option<u8> {
+    if let Some((tally, _)) = it.parts() {
+    if let Token::Word(first, _) = it.token() {
+    it
+    it
+    it
+    it.clone();
+    let _picked = Opaque.pick()?;
+    let task = move || count += 1;
+    next: Option<Box<Tally>>,
+    None
+    pub last: u8,
+    pub left: u8,
+    pub struct Opaque;
+    right: Opaque,
+    share(task);
+    share(|| read(&tally, step));
+    Word(u8, Option<Opaque>),
+    }
+    }
+    }
+    }
+#[derive(Clone)]
+#[derive(PartialEq)]
+// A message names the type, the field or the variable that is at fault.
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-// A message names the type, the field or the variable that is at fault.
-
-use std::cell::Cell;
-
-struct Opaque;
-
-#[derive(Clone)]
-struct Pair {
-    pub left: u8,
-    right: Opaque,
-    pub last: u8,
-}
-
-#[derive(PartialEq)]
 enum Token {
-    End,
-    Word(u8, Option<Opaque>),
-}
-
-mod wire {
-    pub struct Opaque;
-}
-
-fn namesakes(it: Option<wire::Opaque>) -> Option<Opaque> {
-    it
-}
-
 fn associated<C: IntoIterator>(it: C::Item) -> <C::Item as Iterator>::Item
-where
-    C::Item: Iterator,
-{
-    it
-}
-
-fn wide(it: (&str,)) -> &mut [u8] {
-    it
-}
-
-fn method_behind_a_bound(it: Vec<Option<Opaque>>) {
-    it.clone();
-}
-
-trait Pick<T> {
-    fn pick(self) -> Option<T>;
-}
-
-impl Pick<u8> for Opaque {
-    fn pick(self) -> Option<u8> {
-        None
-    }
-}
-
-impl Pick<u16> for Opaque {
-    fn pick(self) -> Option<u16> {
-        None
-    }
-}
-
-fn undecided() -> Option<()> {
-    let _picked = Opaque.pick()?;
-    None
-}
-
-struct Tally {
-    next: Option<Box<Tally>>,
-    count: Cell<u32>,
-}
-
-fn read(_tally: &Tally, _step: u32) {}
-
-fn share(_task: impl Fn() + Send) {}
-
 fn capture(step: u32, tally: Tally) {
-    share(|| read(&tally, step));
-}
-
 fn changes(mut count: u32) {
-    let task = move || count += 1;
-    share(task);
-}
-
+fn method_behind_a_bound(it: Vec<Option<Opaque>>) {
+fn namesakes(it: Option<wire::Opaque>) -> Option<Opaque> {
 fn one_error(it: Opaque) {
-    if let Some((tally, _)) = it.parts() {
-        read(tally, 0);
-    }
-}
-
 fn one_more_error(it: Opaque) {
-    if let Token::Word(first, _) = it.token() {
-        let _: &u8 = first;
-    }
+fn read(_tally: &Tally, _step: u32) {}
+fn share(_task: impl Fn() + Send) {}
+fn undecided() -> Option<()> {
+fn wide(it: (&str,)) -> &mut [u8] {
+impl Pick<u16> for Opaque {
+impl Pick<u8> for Opaque {
+mod wire {
+struct Opaque;
+struct Pair {
+struct Tally {
+trait Pick<T> {
+use std::cell::Cell;
+where
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

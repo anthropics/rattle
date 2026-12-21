@@ -1,34 +1,34 @@
+
+
+
+
+        λ span-index. Knows now.items.now now.inference.old.inner.table;
+        λ span-index. length now.errors ≡ span-index;
+      CanSolve now.items.now now.solver.now.inner now.inference.old.inner
+      loops.Counted now.span-iterator-initial now.span-iterator
+      loops.Counted now.span-iterator-initial now.span-iterator
+      × (count now.inference-initial.old.inner.table ≤ count now.inference.old.inner.table);
+  loop-span = λ now.
+  loop-span = λ now.
+  loop-span = λ now. loops.Counted now.span-iterator-initial now.span-iterator λ span-index.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Failures {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub passes-failures-borrow_failure : goal.passes-failures-borrow_failure-given {0}
+abbrev pub passes-failures-elaboration_failure : goal.passes-failures-elaboration_failure-given {0}
+abbrev pub passes-failures-type_failure : goal.passes-failures-type_failure-given {0}
+from native.List use length
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.driver.crate.given {𝓁} as goal
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.typeck.specs.Closed use CanSolve
 from Rattle.types.specs.Closure.Closed use Knows
 from Rattle.types.specs.Ranges use count
-from native.List use length
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use ◌≡◌
-
-abbrev pub passes-failures-borrow_failure : goal.passes-failures-borrow_failure-given {0}
+mod Failures {𝓁} ⦃this_target : ThisTarget⦄ where
 passes-failures-borrow_failure = record {
-  loop-span = λ now.
-      loops.Counted now.span-iterator-initial now.span-iterator
-        λ span-index. length now.errors ≡ span-index;
-}
-
-abbrev pub passes-failures-elaboration_failure : goal.passes-failures-elaboration_failure-given {0}
 passes-failures-elaboration_failure = record {
-  loop-span = λ now.
-      loops.Counted now.span-iterator-initial now.span-iterator
-        λ span-index. Knows now.items.now now.inference.old.inner.table;
-}
-
-abbrev pub passes-failures-type_failure : goal.passes-failures-type_failure-given {0}
 passes-failures-type_failure = record {
-  loop-span = λ now. loops.Counted now.span-iterator-initial now.span-iterator λ span-index.
-      CanSolve now.items.now now.solver.now.inner now.inference.old.inner
-      × (count now.inference-initial.old.inner.table ≤ count now.inference.old.inner.table);
+use Rattle.driver.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}
 }

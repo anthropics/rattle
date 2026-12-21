@@ -1,102 +1,102 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            .add(&function, Known { function, value });
+            .constrained
+            constrained: Rows::new(),
+            own_constraints: Rows::new(),
+            plain: Rows::new(),
+            return Ok((Terms::clone(&known.value.0), known.value.1.clone()));
+            return Ok(Terms::clone(&known.value));
+            return Some(known.value.clone());
+        &self,
+        &self,
+        callee: Callable<'a>,
+        function: FunctionRef<'a>,
+        if let Some(known) = self.scopes.constrained.find(&function) {
+        if let Some(known) = self.scopes.own_constraints.find(&function) {
+        if let Some(known) = self.scopes.plain.find(&function) {
+        let (function, summaries) = (callee.declared, self.plan.summaries());
+        let all = Arc::new(self.stated(all_constraints(&mut terms, self.plan.summaries()))?);
+        let found = self.tried(statements::own_constraints(summaries, function, owner))?;
+        let function = callee.declared;
+        let mut terms = self.scope_of(callee)?;
+        let mut terms = self.stated(Terms::new(callee.item()))?;
+        let summaries = self.plan.summaries();
+        let table = &self.scopes.own_constraints;
+        let value = (Arc::new(terms.clone()), all.clone());
+        let value = Arc::new(terms.clone());
+        let value = found.clone();
+        mix(0, self.id().to_bits())
+        Ok((terms, all))
+        Ok(terms)
+        owner: TraitRef<'a>,
+        Scopes {
+        self.item().get().is_same(row.function.item().get())
+        self.scopes
+        self.scopes.plain.add(&function, Known { function, value });
+        Some(found)
+        table.add(&function, Known { function, value });
+        terms.leave_out_unused(summaries);
+        terms.outliving = summaries.outliving(callee.id());
+        terms.unassumed = statements::unassumed_in(summaries, function);
+        }
+        }
+        }
+        }
+    ) -> Option<Vec<bool>> {
+    ) -> Result<(Terms<'a>, Constraints<'a>), Unsupported> {
+    /// As they are once these constraints have been listed.
+    /// For each constraint of a trait's method, whether it doesn't get that from its trait.
+    /// With its constraints, in the order of its contract.
+    constrained: Rows<Known<'a, (Arc<Terms<'a>>, Constraints<'a>)>>,
+    fn hash(&self) -> u64 {
+    fn is_of(&self, row: &Known<'a, T>) -> bool {
+    function: FunctionRef<'a>,
+    own_constraints: Rows<Known<'a, Vec<bool>>>,
+    plain: Rows<Known<'a, Arc<Terms<'a>>>>,
+    pub(crate) fn constrained_scope_of(
+    pub(crate) fn new() -> Self {
+    pub(crate) fn own_constraints_of(
+    pub(crate) fn scope_of(&self, callee: Callable<'a>) -> Result<Terms<'a>, Unsupported> {
+    value: T,
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Drop)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What the headers of a proof's callees say, so that each is worked out once.
-
-use crate::Unsupported;
+impl<'a, T> Key<Known<'a, T>> for FunctionRef<'a> {
+impl<'a> Builder<'a> {
+impl<'a> Scopes<'a> {
+pub(crate) struct Scopes<'a> {
+pub(crate) type Constraints<'a> = Arc<Vec<Constraint<'a>>>;
+struct Known<'a, T> {
 use crate::builder::Builder;
 use crate::items::Callable;
 use crate::terms::rows::{Key, Rows, mix};
+use crate::Unsupported;
 use statements::{Constraint, Terms, all_constraints};
 use std::sync::Arc;
 use types::{FunctionRef, TraitRef};
-
-#[derive(Clone, Drop)]
-struct Known<'a, T> {
-    function: FunctionRef<'a>,
-    value: T,
 }
-
-impl<'a, T> Key<Known<'a, T>> for FunctionRef<'a> {
-    fn hash(&self) -> u64 {
-        mix(0, self.id().to_bits())
-    }
-
-    fn is_of(&self, row: &Known<'a, T>) -> bool {
-        self.item().get().is_same(row.function.item().get())
-    }
 }
-
-pub(crate) type Constraints<'a> = Arc<Vec<Constraint<'a>>>;
-
-#[derive(Drop)]
-pub(crate) struct Scopes<'a> {
-    plain: Rows<Known<'a, Arc<Terms<'a>>>>,
-    /// As they are once these constraints have been listed.
-    constrained: Rows<Known<'a, (Arc<Terms<'a>>, Constraints<'a>)>>,
-    own_constraints: Rows<Known<'a, Vec<bool>>>,
 }
-
-impl<'a> Scopes<'a> {
-    pub(crate) fn new() -> Self {
-        Scopes {
-            plain: Rows::new(),
-            constrained: Rows::new(),
-            own_constraints: Rows::new(),
-        }
-    }
 }
-
-impl<'a> Builder<'a> {
-    pub(crate) fn scope_of(&self, callee: Callable<'a>) -> Result<Terms<'a>, Unsupported> {
-        let (function, summaries) = (callee.declared, self.plan.summaries());
-        if let Some(known) = self.scopes.plain.find(&function) {
-            return Ok(Terms::clone(&known.value));
-        }
-
-        let mut terms = self.stated(Terms::new(callee.item()))?;
-        terms.unassumed = statements::unassumed_in(summaries, function);
-        terms.leave_out_unused(summaries);
-        terms.outliving = summaries.outliving(callee.id());
-        let value = Arc::new(terms.clone());
-        self.scopes.plain.add(&function, Known { function, value });
-        Ok(terms)
-    }
-
-    /// With its constraints, in the order of its contract.
-    pub(crate) fn constrained_scope_of(
-        &self,
-        callee: Callable<'a>,
-    ) -> Result<(Terms<'a>, Constraints<'a>), Unsupported> {
-        let function = callee.declared;
-        if let Some(known) = self.scopes.constrained.find(&function) {
-            return Ok((Terms::clone(&known.value.0), known.value.1.clone()));
-        }
-
-        let mut terms = self.scope_of(callee)?;
-        let all = Arc::new(self.stated(all_constraints(&mut terms, self.plan.summaries()))?);
-        let value = (Arc::new(terms.clone()), all.clone());
-        self.scopes
-            .constrained
-            .add(&function, Known { function, value });
-        Ok((terms, all))
-    }
-
-    /// For each constraint of a trait's method, whether it doesn't get that from its trait.
-    pub(crate) fn own_constraints_of(
-        &self,
-        function: FunctionRef<'a>,
-        owner: TraitRef<'a>,
-    ) -> Option<Vec<bool>> {
-        if let Some(known) = self.scopes.own_constraints.find(&function) {
-            return Some(known.value.clone());
-        }
-
-        let summaries = self.plan.summaries();
-        let found = self.tried(statements::own_constraints(summaries, function, owner))?;
-        let value = found.clone();
-        let table = &self.scopes.own_constraints;
-        table.add(&function, Known { function, value });
-        Some(found)
-    }
 }

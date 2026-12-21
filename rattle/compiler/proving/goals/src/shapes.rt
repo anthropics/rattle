@@ -1,348 +1,348 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    uses.push(it.as_use(self.krate()));
+                && !owners.contains(&data.id())
+                && !self.is_own(data.id())
+                && !self.is_unstated(data.id())
+                && data.get().proof_view() != ProofView::Custom
+                && let Ok(hidden) = self.hidden_at(terms, &it, ty)
+                && let Some(it) = self.shaped(data.id())
+                .into_record(),
+                .with("case", Term::lambda("Shown", case))
+                .with("cases", it.cases(self.krate()))
+                .with("id", quote_id(it.id()))
+                .with("name", Term::project(terms.source(ty)?, "name"))
+                .with("shape", it.shape())
+                all.extend(self.shaped(inner));
+                all.push(hidden);
+                continue;
+                continue;
+                if seen.insert(it.id()) {
+                owners.push(data.id());
+                push_each(fields_of(terms, *data, &at), &owners, &mut pending);
+                }
+            .apply(quote_id(self.id()))
+            .apply(self.cases(krate))
+            .apply(self.cases(krate));
+            .apply(self.shape())
+            .apply(self.shape())
+            .with("depth", self.law_depth());
+            .with("hidden", self.hidden_in(&mut terms, fields))
+            .with("laws", self.laws_among(self.uses_for_first(of)))
+            .with("shape", of.shape())
+            .with("type", own_name(&terms))
+            all.extend(terms.scope.evaluate(*field, at).ok());
+            arguments.pop();
+            arguments.push(terms.bounds_of_type(it.item, &ty.arguments())?);
+            bounds = bounds.apply(Term::project(terms.variable(slot), "Value"));
+            bounds = bounds.apply(terms.variable(slot));
+            continue;
+            fields = fields_of(&mut terms, data, &own);
+            for it in &self.shaped_in(*id) {
+            found.push(ty);
+            if !holds_its_arguments(&ty) || has_type(&found, &ty) {
+            if !self.has_cells(*id) {
+            if !self.is_own(inner) {
+            if let Form::Other(HeadRef::Named(data)) = ty.form()
+            if let Form::Other(HeadRef::Named(data)) = ty.form()
+            invariants = invariants.apply(logic("seen").apply(terms.variable(slot)));
+            invariants = invariants.apply(terms.variable(slot));
+            let at = ty.arguments();
+            Named::new()
+            None
+            push_each(at.values.clone(), &owners, &mut pending);
+            return Err(Error::Unsupported(Feature::KeptInvariants));
+            return false;
+            return None;
+            return true;
+            Some(Shaped { item })
+            source = source.apply(terms.variable(slot));
+            uses.append(&mut self.for_a_proof(id, self.uses_of(id, Reach::Partial)));
+            uses.push(it.as_use(self.krate()));
+            {
+            {
+            }
+            }
+            }
+            }
+            }
+            }
+        !self.is_own(id) && (self.in_specs.contains(&key) || self.shaped(id).is_some())
+        &self,
+        (Use::First(self.id()), term)
+        )
+        .iter()
+        .position(|it| it.sort == Sort::Invariants);
+        .scope
+        .slots()
+        // Each comes with the types that it is a field of, and none is opened inside itself.
+        all
+        arguments.push(replace(&mut **argument, Term::Number(0)));
+        for field in fields {
+        for id in reached {
+        for id in self.reached_from(vec![of.id()]) {
+        for inner in self.reached_from(vec![id]) {
+        for it in &self.shaped_in(of.id()) {
+        for ty in &self.held_in(terms, types) {
+        Form::Other(HeadRef::Named(_)) | Form::Tuple(_) | Form::Array(..)
+        format!("{}-{suffix}", self.name())
+        found
+        if !matches!(item.kind(), KindRef::Type(_)) || self.level_count(id) > 0 {
+        if !Selection::Identity.has(slot.sort) || slot.index == count {
+        if let KindRef::Type(data) = of.item.kind() {
+        if matches!(it.item.kind(), KindRef::Type(data) if data.get().keeps_invariants()) {
+        if other.is_same_type(ty) {
+        if Selection::Identity.has(slot.sort) {
+        if self.in_specs.contains(&key) && !(self.is_own(id) && self.is_unstated(id)) {
+        if slot.index > count {
+        if slot.sort == Sort::Type {
+        it: &Shaped<'a>,
+        let (_, slots) = bind_arguments(&mut terms, 1)?;
+        let (binders, _) = bind_arguments(&mut Terms::new(self.item)?, 1)?;
+        let (binders, slots) = bind_arguments(&mut terms, 2)?;
+        let (mut uses, mut seen) = (Vec::new(), BTreeSet::new());
+        let (own, mut fields) = (terms.scope.own(), Vec::new());
+        let case = Term::lambda("each", apply_all(Term::Innermost(0), arguments));
+        let each = Term::lambda("Shown", binders.into_pis(shown));
+        let inside = Named::new()
+        let item = self.closed().find(id)?;
+        let key = ItemId::root(item.get().krate()).child(&part_name(item.path(), "first_value"));
+        let key = ItemId::root(item.krate()).child(&part_name(item.path(), "first_values"));
+        let linked = vec![(Group::Linked, linking("linked_uses"))];
+        let mut all = Vec::new();
+        let mut all = Vec::new();
+        let mut arguments = arguments_of(terms.source(ty)?);
+        let mut found = Vec::new();
+        let mut pending = Vec::<(Value<'a>, Vec<ItemId>)>::new();
+        let mut terms = Terms::new(of.item)?;
+        let mut terms = Terms::new(self.item)?;
+        let mut uses = Vec::new();
+        let rest = replace(&mut **function, Term::Number(0));
+        let shown = Term::Local(1).apply(slots.into_lets(own_name(&terms)));
+        let Some(item) = self.items().find(id) else {
+        let term = of_shapes("first_use")
+        Library::Goals.cite(krate, &self.cases_name())
+        list(all)
+        of_shapes("first_law")
+        Ok(
+        Ok(Named::new().with("D", logic("Declarations")).then(binders))
+        Ok(slots.into_lets(inside.into_record()))
+        Ok(Term::lambda("D", each))
+        part_name(self.item.path(), "first")
+        pending.push((ty, owners.to_vec()));
+        push_each(types, &[], &mut pending);
+        return Ok((terms.bind(Selection::Identity, first)?, Named::new()));
+        self.add_unseen_layouts(of.id(), &mut uses);
+        self.item.id()
+        self.part(&format!("cases-in-{}", self.item.get().krate()))
+        self.uses_term(self.uses_for_first(of), linked)
+        slots.push(&slot.name, terms.variable(slot));
+        source = rest;
+        statements::Library::Specs.cite(self.item.path(), "first_value")
+        terms: &mut Terms<'a>,
+        ty.form(),
+        ty: &Value<'a>,
+        uses
+        uses
+        uses.retain(|it| matches!(it.0, Use::Layout(_) | Use::Ownership(_) | Use::Impl(_)));
+        while let Some((ty, mut owners)) = pending.pop() {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if slot.sort == Sort::Const {
+        } else {
+        };
+    )
+    ) -> Result<Term, Error> {
+    /// `λ D Shown. (arguments) → Shown name`
+    /// A list with the logic's `Hidden` for each hidden type that these may hold. One that can't be written is
+    /// Each crate that has the law defines these among its own goals.
+    /// left out, since a value needn't hold it.
+    /// Of its goal and its theorem.
+    /// The declarations, and then what the law holds for.
+    /// The laws that it takes to borrow the statics among these.
+    /// The logic's `Inside`, under the type's `binders`.
+    /// The logic's `Law`.
+    /// The logic's list of those.
+    /// The proof of a law assumes only other crates' laws, so none rests on itself.
+    /// These types, their arguments and the fields that this crate sees, however deep.
+    /// Those of other crates that a static or a type leads to.
+    /// Whether it is another crate's type, whose values only that crate's law shows to be owned.
+    all
+    arguments
+    arguments.pop();
+    arguments.reverse();
+    at: &statements::Arguments<'a>,
+    binders.push("Self-bounds", bounds);
+    Binding, Error, Feature, Form, Named, Selection, Sort, Terms, Value, apply_all, list, logic,
+    data: DataRef<'a>,
+    false
+    fn cases(&self, krate: &str) -> Term {
+    fn held_in(&self, terms: &mut Terms<'a>, types: Vec<Value<'a>>) -> Vec<Value<'a>> {
+    fn hidden_at(
+    fn shape(&self) -> Term {
+    for (_, fields) in &data.variants() {
+    for other in all {
+    for slot in terms.scope.slots() {
+    for slot in terms.scope.slots() {
+    for ty in types {
+    item: ItemRef<'a>,
+    let (item, mut slots) = (terms.item.get(), Named::new());
+    let kept = terms
+    let last = first.saturating_add(binders.len());
+    let mut all = Vec::new();
+    let mut arguments = Vec::new();
+    let mut binders = terms.bind_some(Selection::Identity, first, count)?;
+    let mut bounds = of_type(item, "Bounds");
+    let mut invariants = of_type(item, "kept_invariants").apply(Term::Local(0));
+    let mut source = of_type(terms.item.get(), "source").apply(Term::Local(0));
+    let Some(count) = kept else {
+    matches!(
+    Ok((binders, slots))
+    owners: &[ItemId],
+    part_name,
+    pending: &mut Vec<(Value<'a>, Vec<ItemId>)>,
+    pub fn as_use(&self, krate: &str) -> (Use, Term) {
+    pub fn binders(&self) -> Result<Named, Error> {
+    pub fn cases_name(&self) -> String {
+    pub fn define_cases(&self) -> Result<Term, Error> {
+    pub fn define_first_uses(&self, of: &Shaped<'_>) -> Term {
+    pub fn define_inside(&self, of: &Shaped<'a>) -> Result<Term, Error> {
+    pub fn id(&self) -> ItemId {
+    pub fn law(&self, krate: &str) -> Term {
+    pub fn name(&self) -> String {
+    pub fn part(&self, suffix: &str) -> String {
+    pub fn shaped(&self, id: ItemId) -> Option<Shaped<'a>> {
+    pub fn shaped_in(&self, id: ItemId) -> Vec<Shaped<'a>> {
+    pub fn uses_for_first(&self, of: &Shaped<'_>) -> Uses {
+    pub(crate) fn first_uses(&self, reached: &[ItemId]) -> Uses {
+    pub(crate) fn has_foreign_law(&self, id: ItemId) -> bool {
+    pub(crate) fn hidden_in(&self, terms: &mut Terms<'a>, types: Vec<Value<'a>>) -> Term {
+    quote::cite("RattleGlue", "Shapes", name)
+    slots.push("Self-invariants", invariants.apply(Term::Local(last)));
+    Term::project(source, "name")
+    terms.binding = Binding::Curried(Selection::Identity, last.saturating_add(1));
+    terms: &mut Terms<'a>,
+    types: Vec<Value<'a>>,
+    while let Term::Apply(function, argument) = &mut source {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[derive(Clone, Copy)]
+) -> Vec<Value<'a>> {
+) {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A hidden type's first value. Its crate's `specs/` give the shape, and its crate proves a law that such a value
 //! is owned. `logic/typing/src/Shapes.antt` has the rules.
-
-use crate::uses::of_type;
-use crate::{Group, Library, Plan, Reach, Use, Uses, linking};
+/// A type whose crate's `specs/` export its `X-first_value`.
+/// A type's arguments, as the variables from `first` on, and then the value of each slot. If its name keeps its
+/// An item of `RattleGlue.Shapes`.
+/// invariants, the last argument is the `X-Bounds` that gives those.
+/// Those of `X-source D ..`, after the declarations.
+fn arguments_of(mut source: Term) -> Vec<Term> {
+fn bind_arguments(terms: &mut Terms<'_>, first: usize) -> Result<(Named, Named), Error> {
+fn fields_of<'a>(
+fn has_type(all: &[Value<'_>], ty: &Value<'_>) -> bool {
+fn holds_its_arguments(ty: &Value<'_>) -> bool {
+fn own_name(terms: &Terms<'_>) -> Term {
+fn push_each<'a>(
+impl<'a> Plan<'a> {
+impl<'a> Shaped<'a> {
+pub fn of_shapes(name: &str) -> Term {
+pub struct Shaped<'a> {
 use antt::Term;
 use base::ItemId;
+use crate::uses::of_type;
+use crate::{Group, Library, Plan, Reach, Use, Uses, linking};
 use quote::quote_id;
 use statements::{
-    Binding, Error, Feature, Form, Named, Selection, Sort, Terms, Value, apply_all, list, logic,
-    part_name,
-};
 use std::collections::BTreeSet;
 use std::mem::replace;
 use types::{DataRef, HeadRef, ItemRef, KindRef, ProofView};
-
-/// An item of `RattleGlue.Shapes`.
-pub fn of_shapes(name: &str) -> Term {
-    quote::cite("RattleGlue", "Shapes", name)
 }
-
-/// A type whose crate's `specs/` export its `X-first_value`.
-#[derive(Clone, Copy)]
-pub struct Shaped<'a> {
-    item: ItemRef<'a>,
 }
-
-impl<'a> Shaped<'a> {
-    pub fn id(&self) -> ItemId {
-        self.item.id()
-    }
-
-    /// Of its goal and its theorem.
-    pub fn name(&self) -> String {
-        part_name(self.item.path(), "first")
-    }
-
-    pub fn part(&self, suffix: &str) -> String {
-        format!("{}-{suffix}", self.name())
-    }
-
-    /// Each crate that has the law defines these among its own goals.
-    pub fn cases_name(&self) -> String {
-        self.part(&format!("cases-in-{}", self.item.get().krate()))
-    }
-
-    fn cases(&self, krate: &str) -> Term {
-        Library::Goals.cite(krate, &self.cases_name())
-    }
-
-    fn shape(&self) -> Term {
-        statements::Library::Specs.cite(self.item.path(), "first_value")
-    }
-
-    /// The logic's `Law`.
-    pub fn law(&self, krate: &str) -> Term {
-        of_shapes("first_law")
-            .apply(self.shape())
-            .apply(self.cases(krate))
-    }
-
-    pub fn as_use(&self, krate: &str) -> (Use, Term) {
-        let term = of_shapes("first_use")
-            .apply(quote_id(self.id()))
-            .apply(self.shape())
-            .apply(self.cases(krate));
-        (Use::First(self.id()), term)
-    }
-
-    /// `λ D Shown. (arguments) → Shown name`
-    pub fn define_cases(&self) -> Result<Term, Error> {
-        let mut terms = Terms::new(self.item)?;
-        let (binders, slots) = bind_arguments(&mut terms, 2)?;
-        let shown = Term::Local(1).apply(slots.into_lets(own_name(&terms)));
-        let each = Term::lambda("Shown", binders.into_pis(shown));
-        Ok(Term::lambda("D", each))
-    }
-
-    /// The declarations, and then what the law holds for.
-    pub fn binders(&self) -> Result<Named, Error> {
-        let (binders, _) = bind_arguments(&mut Terms::new(self.item)?, 1)?;
-        Ok(Named::new().with("D", logic("Declarations")).then(binders))
-    }
 }
-
-/// A type's arguments, as the variables from `first` on, and then the value of each slot. If its name keeps its
-/// invariants, the last argument is the `X-Bounds` that gives those.
-fn bind_arguments(terms: &mut Terms<'_>, first: usize) -> Result<(Named, Named), Error> {
-    let kept = terms
-        .scope
-        .slots()
-        .iter()
-        .position(|it| it.sort == Sort::Invariants);
-    let Some(count) = kept else {
-        return Ok((terms.bind(Selection::Identity, first)?, Named::new()));
-    };
-
-    let mut binders = terms.bind_some(Selection::Identity, first, count)?;
-    let (item, mut slots) = (terms.item.get(), Named::new());
-    let mut bounds = of_type(item, "Bounds");
-    let mut invariants = of_type(item, "kept_invariants").apply(Term::Local(0));
-    for slot in terms.scope.slots() {
-        if !Selection::Identity.has(slot.sort) || slot.index == count {
-            continue;
-        }
-        if slot.index > count {
-            return Err(Error::Unsupported(Feature::KeptInvariants));
-        }
-
-        slots.push(&slot.name, terms.variable(slot));
-        if slot.sort == Sort::Type {
-            bounds = bounds.apply(Term::project(terms.variable(slot), "Value"));
-            invariants = invariants.apply(logic("seen").apply(terms.variable(slot)));
-        } else if slot.sort == Sort::Const {
-            bounds = bounds.apply(terms.variable(slot));
-            invariants = invariants.apply(terms.variable(slot));
-        }
-    }
-
-    let last = first.saturating_add(binders.len());
-    binders.push("Self-bounds", bounds);
-    slots.push("Self-invariants", invariants.apply(Term::Local(last)));
-    terms.binding = Binding::Curried(Selection::Identity, last.saturating_add(1));
-    Ok((binders, slots))
 }
-
-fn own_name(terms: &Terms<'_>) -> Term {
-    let mut source = of_type(terms.item.get(), "source").apply(Term::Local(0));
-    for slot in terms.scope.slots() {
-        if Selection::Identity.has(slot.sort) {
-            source = source.apply(terms.variable(slot));
-        }
-    }
-    Term::project(source, "name")
 }
-
-impl<'a> Plan<'a> {
-    pub fn shaped(&self, id: ItemId) -> Option<Shaped<'a>> {
-        let item = self.closed().find(id)?;
-        if !matches!(item.kind(), KindRef::Type(_)) || self.level_count(id) > 0 {
-            return None;
-        }
-
-        let key = ItemId::root(item.get().krate()).child(&part_name(item.path(), "first_value"));
-        if self.in_specs.contains(&key) && !(self.is_own(id) && self.is_unstated(id)) {
-            Some(Shaped { item })
-        } else {
-            None
-        }
-    }
-
-    /// Whether it is another crate's type, whose values only that crate's law shows to be owned.
-    pub(crate) fn has_foreign_law(&self, id: ItemId) -> bool {
-        let Some(item) = self.items().find(id) else {
-            return false;
-        };
-        let key = ItemId::root(item.krate()).child(&part_name(item.path(), "first_values"));
-        !self.is_own(id) && (self.in_specs.contains(&key) || self.shaped(id).is_some())
-    }
-
-    /// Those of other crates that a static or a type leads to.
-    pub fn shaped_in(&self, id: ItemId) -> Vec<Shaped<'a>> {
-        let mut all = Vec::new();
-        for inner in self.reached_from(vec![id]) {
-            if !self.is_own(inner) {
-                all.extend(self.shaped(inner));
-            }
-        }
-        all
-    }
-
-    /// The laws that it takes to borrow the statics among these.
-    pub(crate) fn first_uses(&self, reached: &[ItemId]) -> Uses {
-        let (mut uses, mut seen) = (Vec::new(), BTreeSet::new());
-        for id in reached {
-            if !self.has_cells(*id) {
-                continue;
-            }
-            for it in &self.shaped_in(*id) {
-                if seen.insert(it.id()) {
-                    uses.push(it.as_use(self.krate()));
-                }
-            }
-        }
-        uses
-    }
-
-    /// The proof of a law assumes only other crates' laws, so none rests on itself.
-    pub fn uses_for_first(&self, of: &Shaped<'_>) -> Uses {
-        let mut uses = Vec::new();
-        for id in self.reached_from(vec![of.id()]) {
-            uses.append(&mut self.for_a_proof(id, self.uses_of(id, Reach::Partial)));
-        }
-        uses.retain(|it| matches!(it.0, Use::Layout(_) | Use::Ownership(_) | Use::Impl(_)));
-        self.add_unseen_layouts(of.id(), &mut uses);
-        for it in &self.shaped_in(of.id()) {
-            uses.push(it.as_use(self.krate()));
-        }
-        uses
-    }
-
-    /// The logic's list of those.
-    pub fn define_first_uses(&self, of: &Shaped<'_>) -> Term {
-        let linked = vec![(Group::Linked, linking("linked_uses"))];
-        self.uses_term(self.uses_for_first(of), linked)
-    }
-
-    /// The logic's `Inside`, under the type's `binders`.
-    pub fn define_inside(&self, of: &Shaped<'a>) -> Result<Term, Error> {
-        let mut terms = Terms::new(of.item)?;
-        let (_, slots) = bind_arguments(&mut terms, 1)?;
-
-        let (own, mut fields) = (terms.scope.own(), Vec::new());
-        if let KindRef::Type(data) = of.item.kind() {
-            fields = fields_of(&mut terms, data, &own);
-        }
-        let inside = Named::new()
-            .with("type", own_name(&terms))
-            .with("shape", of.shape())
-            .with("laws", self.laws_among(self.uses_for_first(of)))
-            .with("hidden", self.hidden_in(&mut terms, fields))
-            .with("depth", self.law_depth());
-        Ok(slots.into_lets(inside.into_record()))
-    }
-
-    /// A list with the logic's `Hidden` for each hidden type that these may hold. One that can't be written is
-    /// left out, since a value needn't hold it.
-    pub(crate) fn hidden_in(&self, terms: &mut Terms<'a>, types: Vec<Value<'a>>) -> Term {
-        let mut all = Vec::new();
-        for ty in &self.held_in(terms, types) {
-            if let Form::Other(HeadRef::Named(data)) = ty.form()
-                && !self.is_own(data.id())
-                && let Some(it) = self.shaped(data.id())
-                && let Ok(hidden) = self.hidden_at(terms, &it, ty)
-            {
-                all.push(hidden);
-            }
-        }
-        list(all)
-    }
-
-    /// These types, their arguments and the fields that this crate sees, however deep.
-    fn held_in(&self, terms: &mut Terms<'a>, types: Vec<Value<'a>>) -> Vec<Value<'a>> {
-        // Each comes with the types that it is a field of, and none is opened inside itself.
-        let mut pending = Vec::<(Value<'a>, Vec<ItemId>)>::new();
-        push_each(types, &[], &mut pending);
-
-        let mut found = Vec::new();
-        while let Some((ty, mut owners)) = pending.pop() {
-            if !holds_its_arguments(&ty) || has_type(&found, &ty) {
-                continue;
-            }
-
-            let at = ty.arguments();
-            push_each(at.values.clone(), &owners, &mut pending);
-            if let Form::Other(HeadRef::Named(data)) = ty.form()
-                && data.get().proof_view() != ProofView::Custom
-                && !self.is_unstated(data.id())
-                && !owners.contains(&data.id())
-            {
-                owners.push(data.id());
-                push_each(fields_of(terms, *data, &at), &owners, &mut pending);
-            }
-            found.push(ty);
-        }
-        found
-    }
-
-    fn hidden_at(
-        &self,
-        terms: &mut Terms<'a>,
-        it: &Shaped<'a>,
-        ty: &Value<'a>,
-    ) -> Result<Term, Error> {
-        let mut arguments = arguments_of(terms.source(ty)?);
-        if matches!(it.item.kind(), KindRef::Type(data) if data.get().keeps_invariants()) {
-            arguments.pop();
-            arguments.push(terms.bounds_of_type(it.item, &ty.arguments())?);
-        }
-        let case = Term::lambda("each", apply_all(Term::Innermost(0), arguments));
-
-        Ok(
-            Named::new()
-                .with("id", quote_id(it.id()))
-                .with("shape", it.shape())
-                .with("cases", it.cases(self.krate()))
-                .with("name", Term::project(terms.source(ty)?, "name"))
-                .with("case", Term::lambda("Shown", case))
-                .into_record(),
-        )
-    }
 }
-
-fn holds_its_arguments(ty: &Value<'_>) -> bool {
-    matches!(
-        ty.form(),
-        Form::Other(HeadRef::Named(_)) | Form::Tuple(_) | Form::Array(..)
-    )
 }
-
-fn has_type(all: &[Value<'_>], ty: &Value<'_>) -> bool {
-    for other in all {
-        if other.is_same_type(ty) {
-            return true;
-        }
-    }
-    false
 }
-
-fn push_each<'a>(
-    types: Vec<Value<'a>>,
-    owners: &[ItemId],
-    pending: &mut Vec<(Value<'a>, Vec<ItemId>)>,
-) {
-    for ty in types {
-        pending.push((ty, owners.to_vec()));
-    }
 }
-
-fn fields_of<'a>(
-    terms: &mut Terms<'a>,
-    data: DataRef<'a>,
-    at: &statements::Arguments<'a>,
-) -> Vec<Value<'a>> {
-    let mut all = Vec::new();
-    for (_, fields) in &data.variants() {
-        for field in fields {
-            all.extend(terms.scope.evaluate(*field, at).ok());
-        }
-    }
-    all
 }
-
-/// Those of `X-source D ..`, after the declarations.
-fn arguments_of(mut source: Term) -> Vec<Term> {
-    let mut arguments = Vec::new();
-    while let Term::Apply(function, argument) = &mut source {
-        arguments.push(replace(&mut **argument, Term::Number(0)));
-        let rest = replace(&mut **function, Term::Number(0));
-        source = rest;
-    }
-    arguments.pop();
-    arguments.reverse();
-    arguments
 }
+};

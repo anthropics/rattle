@@ -1,73 +1,73 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- The ids in what an unfinished pattern keeps.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.typeck.specs.Ids use
-    Column, HasFilling, HasItem, HasPattern, HasRun, HasSubpattern, HasTy, Ids
-from Rattle.typeck.types use
+
+
+
+
+
+
+
+
+
+
+
+      HasTest it.slice × HasTy ids it.element × HasFilling ids Column.subpatterns it.filled
+      HasTest it.test
+      HasTest it.test × HasConstructor it.constructor × HasFilling ids Column.subpatterns it.filled
+      HasTy ids it.ty × HasItem ids it.item.now × HasFields it.item.now.table it.variant.now.fields
+      HasTy ids ty × HasRun ids Column.types run × (run.start + count ≤ run.end)
+      × HasFilling ids Column.subpatterns it.filled
+      × HasWhole it.whole it.positions.count
     checker-annotations-Share as Share, checker-patterns-Alternatives as Alternatives,
-    checker-patterns-Test as Test, checker-patterns-fields-Constructor as Constructor,
     checker-patterns-fields-Named as Named, checker-patterns-fields-Positional as Positional,
     checker-patterns-fields-Whole as Whole, checker-patterns-slices-Elements as Elements,
     checker-patterns-steps-Step as Step, checker-patterns-steps-Waiting as Waiting,
+    checker-patterns-Test as Test, checker-patterns-fields-Constructor as Constructor,
+    Column, HasFilling, HasItem, HasPattern, HasRun, HasSubpattern, HasTy, Ids
     tree-Pattern as Pattern
+  abbrev pub HasAlternatives : Alternatives → Type 0
+  abbrev pub HasConstructor : Constructor → Type 0
+  abbrev pub HasElements : Elements → Type 0
+  abbrev pub HasNamed : Named → Type 0
+  abbrev pub HasPositional : Positional → Type 0
+  abbrev pub HasShare : (ℕ × Pattern) × (Share × Ty) → Type 0
+  abbrev pub HasStep : Step → Type 0
+  abbrev pub HasTest : Test → Type 0
+  abbrev pub HasWaitingPattern : Waiting → Type 0
+  abbrev pub HasWhole : Whole → (count : ℕ) → Type 0
+  HasAlternatives it = HasTy ids it.subject.ty × HasFilling ids Column.subpatterns it.filled
+  HasConstructor it =
+  HasElements it =
+  HasNamed it =
+  HasPositional it =
+  HasShare (part, (_, whole)) = HasSubpattern ids part × HasTy ids whole
+  HasStep (Step.Compound _ subject) = HasTy ids subject.ty
+  HasStep (Step.Done it) = HasPattern ids it
+  HasTest it = HasTy ids it.subject.ty × HasRun ids Column.types it.references
+  HasWaitingPattern (Waiting.Bound _ _ subject) = HasTy ids subject.ty
+  HasWaitingPattern (Waiting.Element it _) = HasElements it
+  HasWaitingPattern (Waiting.FirstAlternative _ _ subject _) = HasTy ids subject.ty
+  HasWaitingPattern (Waiting.LaterAlternative it _) = HasAlternatives it
+  HasWaitingPattern (Waiting.NamedField it _) = HasNamed it
+  HasWaitingPattern (Waiting.Pointee _ ty) = HasTy ids ty
+  HasWaitingPattern (Waiting.PositionalField it _) = HasPositional it
+  HasWaitingPattern (Waiting.RangeEnd test start _) = HasTest test × IfSome start (HasPattern ids)
+  HasWaitingPattern (Waiting.RangeStart test _ _) = HasTest test
+  HasWhole (Whole.ArrayOf ty) _ = HasTy ids ty
+  HasWhole (Whole.Tuple ty run) count =
+  HasWhole (Whole.Variant it) _ = HasConstructor it
+-- Copyright 2026 Anthropic PBC
+-- Few proofs need to look into this.
+-- SPDX-License-Identifier: Apache-2.0
+-- The ids in what an unfinished pattern keeps.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.typeck.specs.Ids use
+from Rattle.typeck.types use
 from Rattle.types.specs.Closure.Closed use HasFields
 from Rattle.types.types use table-Ty as Ty
 from RattleLemmas.Options use IfSome
 from RattleLemmas.Quantifiers use All
 from std.List use List
-
-mod _ (ids : Ids) where
-  abbrev pub HasTest : Test → Type 0
-  HasTest it = HasTy ids it.subject.ty × HasRun ids Column.types it.references
-
-  abbrev pub HasAlternatives : Alternatives → Type 0
-  HasAlternatives it = HasTy ids it.subject.ty × HasFilling ids Column.subpatterns it.filled
-
-  abbrev pub HasConstructor : Constructor → Type 0
-  HasConstructor it =
-      HasTy ids it.ty × HasItem ids it.item.now × HasFields it.item.now.table it.variant.now.fields
-
-  abbrev pub HasWhole : Whole → (count : ℕ) → Type 0
-  HasWhole (Whole.Tuple ty run) count =
-      HasTy ids ty × HasRun ids Column.types run × (run.start + count ≤ run.end)
-  HasWhole (Whole.Variant it) _ = HasConstructor it
-  HasWhole (Whole.ArrayOf ty) _ = HasTy ids ty
-
-  abbrev pub HasPositional : Positional → Type 0
-  HasPositional it =
-      HasTest it.test
-      × HasWhole it.whole it.positions.count
-      × HasFilling ids Column.subpatterns it.filled
-
-  abbrev pub HasNamed : Named → Type 0
-  HasNamed it =
-      HasTest it.test × HasConstructor it.constructor × HasFilling ids Column.subpatterns it.filled
-
-  abbrev pub HasElements : Elements → Type 0
-  HasElements it =
-      HasTest it.slice × HasTy ids it.element × HasFilling ids Column.subpatterns it.filled
-
-  abbrev pub HasStep : Step → Type 0
-  HasStep (Step.Compound _ subject) = HasTy ids subject.ty
-  HasStep (Step.Done it) = HasPattern ids it
-
-  abbrev pub HasWaitingPattern : Waiting → Type 0
-  HasWaitingPattern (Waiting.Bound _ _ subject) = HasTy ids subject.ty
-  HasWaitingPattern (Waiting.Pointee _ ty) = HasTy ids ty
-  HasWaitingPattern (Waiting.RangeStart test _ _) = HasTest test
-  HasWaitingPattern (Waiting.RangeEnd test start _) = HasTest test × IfSome start (HasPattern ids)
-  HasWaitingPattern (Waiting.FirstAlternative _ _ subject _) = HasTy ids subject.ty
-  HasWaitingPattern (Waiting.LaterAlternative it _) = HasAlternatives it
-  HasWaitingPattern (Waiting.PositionalField it _) = HasPositional it
-  HasWaitingPattern (Waiting.NamedField it _) = HasNamed it
-  HasWaitingPattern (Waiting.Element it _) = HasElements it
-
-  abbrev pub HasShare : (ℕ × Pattern) × (Share × Ty) → Type 0
-  HasShare (part, (_, whole)) = HasSubpattern ids part × HasTy ids whole
-
--- Few proofs need to look into this.
-unfoldable pub HasWaitingPatterns : Ids → List Waiting → Type 0
 HasWaitingPatterns ids = All (HasWaitingPattern ids)
+mod _ (ids : Ids) where
+unfoldable pub HasWaitingPatterns : Ids → List Waiting → Type 0

@@ -1,19 +1,19 @@
-error: outside a `.rs` file, the only condition is `cfg(test)`
- --> conditions.rt:4:1
-  |
-4 | #[cfg(not(test))]
-  | ^^^^^^^^^^^^^^^^^
 
-error: outside a `.rs` file, the only condition is `cfg(test)`
- --> conditions.rt:7:1
-  |
-7 | #[cfg_attr(test, total)]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: a `cfg` can't leave this out
-  --> conditions.rt:11:1
+
    |
-11 | #[doc = call!(x#"""#)]
    | ^^^^^^^^^^^^^^^^^^^^^^
-
+  --> conditions.rt:11:1
+  |
+  |
+  | ^^^^^^^^^^^^^^^^^
+  | ^^^^^^^^^^^^^^^^^^^^^^^^
+ --> conditions.rt:4:1
+ --> conditions.rt:7:1
+11 | #[doc = call!(x#"""#)]
+4 | #[cfg(not(test))]
+7 | #[cfg_attr(test, total)]
+error: a `cfg` can't leave this out
+error: outside a `.rs` file, the only condition is `cfg(test)`
+error: outside a `.rs` file, the only condition is `cfg(test)`
 found 3 errors

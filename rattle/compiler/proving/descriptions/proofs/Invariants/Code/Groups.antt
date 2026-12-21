@@ -1,44 +1,44 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Groups {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.descriptions.crate.given {𝓁} as goal
-use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub code-groups-has_own_parameters : goal.code-groups-has_own_parameters-given {0}
-code-groups-has_own_parameters = record {
-  loop-region = λ now. Unit;
-  loop-value = λ now. Unit;
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
 
-abbrev pub code-groups-impl-Values-a-draft_in_group :
-    goal.code-groups-impl-Values-a-draft_in_group-given {0}
-code-groups-impl-Values-a-draft_in_group = record {
-  loop-member =
-      λ now. loops.Counted now.member-iterator-initial now.member-iterator λ member-index. Unit;
-}
 
-abbrev pub code-groups-parameter_names : goal.code-groups-parameter_names-given {0}
-code-groups-parameter_names = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-index-2 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+
+
         now.index λ index-2-at. Unit;
-}
-
-abbrev pub code-groups-promised_parts : goal.code-groups-promised_parts-given {0}
-code-groups-promised_parts = record { loop-index = λ now. Unit }
-
-abbrev pub code-groups-signatures_at : goal.code-groups-signatures_at-given {0}
-code-groups-signatures_at = record {
+        now.index λ index-at. Unit;
+        now.index λ index-at. Unit;
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      λ now. loops.Counted now.member-iterator-initial now.member-iterator λ member-index. Unit;
+      λ now. loops.Counted now.value-iterator-initial now.value-iterator λ value-index. Unit;
+    goal.code-groups-impl-Values-a-draft_in_group-given {0}
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-index-2 = λ now.
+  loop-member =
+  loop-region = λ now. Unit;
   loop-region = λ now. Unit;
   loop-value =
-      λ now. loops.Counted now.value-iterator-initial now.value-iterator λ value-index. Unit;
+  loop-value = λ now. Unit;
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub code-groups-has_own_parameters : goal.code-groups-has_own_parameters-given {0}
+abbrev pub code-groups-impl-Values-a-draft_in_group :
+abbrev pub code-groups-parameter_names : goal.code-groups-parameter_names-given {0}
+abbrev pub code-groups-promised_parts : goal.code-groups-promised_parts-given {0}
+abbrev pub code-groups-signatures_at : goal.code-groups-signatures_at-given {0}
+code-groups-has_own_parameters = record {
+code-groups-impl-Values-a-draft_in_group = record {
+code-groups-parameter_names = record {
+code-groups-promised_parts = record { loop-index = λ now. Unit }
+code-groups-signatures_at = record {
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget
+mod Groups {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.descriptions.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}
+}
 }

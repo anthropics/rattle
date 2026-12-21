@@ -1,63 +1,63 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  args : Args
+  args : Args
+  before : Entry
+  entry : Entry
+  get : Got
+  get : Got
+  good : Good a
+  good : Good args
+  good : Good args
+  ks : ℕ
+  p : P m n
+  result : ℕ
+  result : ℕ
+  x : ℕ
 -- `rw` looks in the goal as it computes: a call whose projection has fired is shown as what it came to, and its arguments are no positions. Each call here
 -- comes to `c.get.result`. Shown as a call, it holds `c.args.x` in a record whose next field depends on it, and the motive is ill typed.
-from Prim.Native.Nat use ℕ
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-record Args : Type 0 where
-  x : ℕ
-
-data Good (a : Args) : Type 0 where
-  good : Good a
-
-data P (m n : ℕ) : Type 0 where
-  p : P m n
-
-record Entry : Type 0 where
-  args : Args
-  good : Good args
-
-record Got : Type 0 where
-  result : ℕ
-
-record Flat : Type 0 where
-  ks : ℕ
-  args : Args
-  good : Good args
-  get : Got
-
-record Step : Type 0 where
-  before : Entry
-  get : Got
-
-abbrev down : Flat → Step
-down c = record { before = record { args = c.args; good = c.good }; get = c.get }
-
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- the projection `.result` fires, and leaves a projection of the same name
 -- what it comes to has the head of the argument `k`, and does not begin with it
+abbrev down : Flat → Step
+abbrev given : Step → Held
 abbrev part : ℕ → Step → ℕ
-part k w = w.get.result
-
+abbrev through : Step → ℕ
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 another-field-of-the-variable : (c : Flat) (e : c.args.x ≡ 3) → P 3 c.get.result → P c.args.x (part c.ks (down c))
 another-field-of-the-variable c e h = rw e h
-
-record Held : Type 0 where
-  result : ℕ
-  entry : Entry
-
--- the projection `.result` fires, and leaves a projection of the same name
-abbrev given : Step → Held
-given w = record { result = w.get.result; entry = w.before }
-
-abbrev through : Step → ℕ
-through w = (given w).result
-
-through-a-call : (c : Flat) (e : c.args.x ≡ 3) → P 3 c.get.result → P c.args.x (through (down c))
-through-a-call c e h = rw e h
-
 as-it-stands : (c : Flat) (e : c.args.x ≡ 3) → P 3 c.get.result → P c.args.x (given (down c)).result
 as-it-stands c e h = rw e h
+data Good (a : Args) : Type 0 where
+data P (m n : ℕ) : Type 0 where
+down c = record { before = record { args = c.args; good = c.good }; get = c.get }
+from Prim.Native.Nat use ℕ
+given w = record { result = w.get.result; entry = w.before }
+infix 4 ◌≡◌
+part k w = w.get.result
+record Args : Type 0 where
+record Entry : Type 0 where
+record Flat : Type 0 where
+record Got : Type 0 where
+record Held : Type 0 where
+record Step : Type 0 where
+through w = (given w).result
+through-a-call : (c : Flat) (e : c.args.x ≡ 3) → P 3 c.get.result → P c.args.x (through (down c))
+through-a-call c e h = rw e h
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]

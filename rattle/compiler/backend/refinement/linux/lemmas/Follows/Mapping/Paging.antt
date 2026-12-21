@@ -1,8 +1,62 @@
+
+
+
+
+
+
+
+          (waits_on_present sees (toNat start) h.1))
+        (buffer_is_placed (scene_has_pages sees.scene) buffer rights).1
+        (is_reached stay sees (Buffer-word32 start AccessKind.read)
+        (λ it. Folds slot Returns Fails (growingStack [] (next it))) (λ it. never_grows (next it))
+        h)
+        h)
+      (_, unchanged sees, rw (guarded_is_reached stay sees (Buffer-forStore start bytes) h.0) h)
+      (asked : KernelReq interface State) (next : KernelReq-Ans asked → M UserRegs)
+      (stay : Stay setup)
+      asks_weaken slot stay asked (λ it. Folds slot Returns Fails (next it))
+      getModifyState getMm forM when
+      Guards setup stay.local.task buffer → MmState-unreached now.kernel.mm buffer ≡ false
+      MmState-reached now.kernel.mm buffer
+      rw
+      Throughout (toNat buffer.start) buffer.size (has_right (pages_in now) buffer.kind)
+      λ _ sees. (_, unchanged sees, rw (guarded_is_reached stay sees it h.0) h)
+      λ _ sees. (_, unchanged sees, rw (guarded_is_reached stay sees it h.0) h)
+      λ _ sees. (_, unchanged sees, rw (guarded_is_reached stay sees it h.0) h)
+      λ now sees. (_, unchanged sees, rw (guarded_is_reached stay sees it (h now sees).0) h)
+      → Folds slot Returns Fails (ask asked λ it. growingStack [] (next it)) stay
+      → Folds slot Returns Fails (growingStack [] (ask asked next)) stay
+      → Folds slot Returns Fails (growingStack [] program) stay
+      → Folds slot Returns Fails program stay
+      → MmState-unreached now.kernel.mm buffer ≡ false
+    (Fails : ℕ → Stay setup → Type 0) where
+    (sees : Sees slot stay.local now) (buffer : Buffer) where
+    {Fails : ℕ → Stay setup → Type 0} {program : M UserRegs} {stay : Stay setup}
+    {setup : Setup} {slot : ℕ} {Returns : UserRegs → Stay setup → Type 0}
+    → Wp slot Returns Fails (touchingBuffers (allocator_of setup) program) stay
+    → Wp slot Returns Fails program stay
+  guarded_is_reached guards = is_reached (guarded_has_right sees.knows sees.sound buffer guards)
+  holds = never_grows slot Returns Fails program stay h.holds;
+  is_reached :
+  is_reached rights =
+  never_grows (ask asked next) stay h = only_looks asked next stay (
+  never_grows : (program : M UserRegs) (stay : Stay setup)
+  never_grows _ _ h = h
+  only_looks (KernelReq.load start _) _ stay h = λ _ sees. (_, unchanged sees,
+  only_looks (KernelReq.peek it) _ stay h =
+  only_looks (KernelReq.pin it) _ stay h =
+  only_looks (KernelReq.pinLoose it) _ stay h =
+  only_looks (KernelReq.pinRead it) _ stay h =
+  only_looks (KernelReq.rmw _ _) _ _ never = absurd never
+  only_looks (KernelReq.store start bytes) _ stay h = λ _ sees.
+  only_looks :
+  only_looks _ _ _ h = h
+  pub guarded_is_reached :
+  unfolding growingStack
+  unfolding growingStack unreachedBuffers stillHeld KernelReq-ranges KernelProg.bind request get
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Linux may grow its stack to a buffer that isn't mapped. The buffers of this process always are.
-
+-- SPDX-License-Identifier: Apache-2.0
 from Prim.Native.Nat use ℕ
 from Rattle.linux.specs.Lemmas.Follows.Buffers use waits_on_present
 from Rattle.linux.specs.Lemmas.Follows.Follows use Folds, Guards, Stay, Wp
@@ -11,6 +65,9 @@ from Rattle.linux.specs.Lemmas.Follows.Rules use asks_weaken, unchanged
 from Rattle.linux.specs.Lemmas.Follows.Scene use Scene, Sees, Setup, allocator_of, pages_in
 from Rattle.x86_processor.specs.Lemmas.User.Kernel use Throughout, buffer_is_placed
 from Rattle.x86_processor.specs.Lemmas.User.Matches use has_right
+from std.Bool use false
+from std.List use []
+from std.Path use ◌≡◌
 from X86.Base.Bits use toNat
 from X86.State.Regs use UserRegs
 from X86.State.Translation use AccessKind
@@ -21,69 +78,12 @@ from X86User.Linux.Monad use M, forM, getMm, when
 from X86User.Linux.State use State
 from X86User.Machine.AddressSpace use Buffer, Buffer-forStore, Buffer-word32
 from X86User.Machine.KernelOps use get, getModifyState, request
-use X86User.Machine.KernelProg
 from X86User.Machine.KernelProg use KernelReq, KernelReq-Ans, KernelReq-ranges, ask
 from X86User.Proofs.Reach use MmState-reached
-from std.Bool use false
-from std.List use []
-from std.Path use ◌≡◌
-
-mod _ {setup : Setup} {slot : ℕ} (stay : Stay setup) {now : Scene setup}
-    (sees : Sees slot stay.local now) (buffer : Buffer) where
-  is_reached :
-      Throughout (toNat buffer.start) buffer.size (has_right (pages_in now) buffer.kind)
-      → MmState-unreached now.kernel.mm buffer ≡ false
-  is_reached rights =
-      MmState-reached now.kernel.mm buffer
-        (buffer_is_placed (scene_has_pages sees.scene) buffer rights).1
-
-  pub guarded_is_reached :
-      Guards setup stay.local.task buffer → MmState-unreached now.kernel.mm buffer ≡ false
-  guarded_is_reached guards = is_reached (guarded_has_right sees.knows sees.sound buffer guards)
-
 mod _ {setup : Setup} (slot : ℕ) (Returns : UserRegs → Stay setup → Type 0)
-    (Fails : ℕ → Stay setup → Type 0) where
-  only_looks :
-      (asked : KernelReq interface State) (next : KernelReq-Ans asked → M UserRegs)
-      (stay : Stay setup)
-      → Folds slot Returns Fails (ask asked λ it. growingStack [] (next it)) stay
-      → Folds slot Returns Fails (growingStack [] (ask asked next)) stay
-  unfolding growingStack unreachedBuffers stillHeld KernelReq-ranges KernelProg.bind request get
-      getModifyState getMm forM when
-  only_looks (KernelReq.peek it) _ stay h =
-      λ now sees. (_, unchanged sees, rw (guarded_is_reached stay sees it (h now sees).0) h)
-  only_looks (KernelReq.pinRead it) _ stay h =
-      λ _ sees. (_, unchanged sees, rw (guarded_is_reached stay sees it h.0) h)
-  only_looks (KernelReq.pin it) _ stay h =
-      λ _ sees. (_, unchanged sees, rw (guarded_is_reached stay sees it h.0) h)
-  only_looks (KernelReq.pinLoose it) _ stay h =
-      λ _ sees. (_, unchanged sees, rw (guarded_is_reached stay sees it h.0) h)
-  only_looks (KernelReq.store start bytes) _ stay h = λ _ sees.
-      (_, unchanged sees, rw (guarded_is_reached stay sees (Buffer-forStore start bytes) h.0) h)
-  only_looks (KernelReq.load start _) _ stay h = λ _ sees. (_, unchanged sees,
-      rw
-        (is_reached stay sees (Buffer-word32 start AccessKind.read)
-          (waits_on_present sees (toNat start) h.1))
-        h)
-  only_looks (KernelReq.rmw _ _) _ _ never = absurd never
-  only_looks _ _ _ h = h
-
-  never_grows : (program : M UserRegs) (stay : Stay setup)
-      → Folds slot Returns Fails program stay
-      → Folds slot Returns Fails (growingStack [] program) stay
-  unfolding growingStack
-  never_grows (ask asked next) stay h = only_looks asked next stay (
-      asks_weaken slot stay asked (λ it. Folds slot Returns Fails (next it))
-        (λ it. Folds slot Returns Fails (growingStack [] (next it))) (λ it. never_grows (next it))
-        h)
-  never_grows _ _ h = h
-
+mod _ {setup : Setup} {slot : ℕ} (stay : Stay setup) {now : Scene setup}
 pub wp_paged :
-    {setup : Setup} {slot : ℕ} {Returns : UserRegs → Stay setup → Type 0}
-    {Fails : ℕ → Stay setup → Type 0} {program : M UserRegs} {stay : Stay setup}
-    → Wp slot Returns Fails program stay
-    → Wp slot Returns Fails (touchingBuffers (allocator_of setup) program) stay
 unfolding touchingBuffers
+use X86User.Machine.KernelProg
 wp_paged {slot} {Returns} {Fails} {program} {stay} h = record {
-  holds = never_grows slot Returns Fails program stay h.holds;
 }

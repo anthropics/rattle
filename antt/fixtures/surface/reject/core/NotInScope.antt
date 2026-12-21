@@ -1,16 +1,16 @@
--- expect: reject [Scope] oops
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+
+
+  suc : ℕ → ℕ
+  zero : ℕ
 -- A name that is not in scope rejects its own declaration group and the file goes on: the
+-- Copyright 2026 Anthropic PBC
 -- declaration after it is admitted (it would be "DependsOnUnadmitted" if it used oops). A lexical,
+-- expect: reject [Scope] oops
 -- layout or parse error still stops a file; there are a few
 -- scope errors that do too.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev oops : ℕ
-oops = suc nope
-
+-- SPDX-License-Identifier: Apache-2.0
 abbrev fine : ℕ
+abbrev oops : ℕ
+data ℕ : Type 0 where
 fine = suc (suc zero)
+oops = suc nope

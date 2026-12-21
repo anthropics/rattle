@@ -1,92 +1,92 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- The few x86-64 instructions that the runtime uses.
 
-from Prim.Native.Nat use ℕ, ◌+◌
-from RattleTableRuntime.Language use Comparison, Limit, Name
-from std.List use List, ◌∷◌
 
--- The temporaries are `rcx`, `rsi`, `rdi`, `r8`, `r9` and `r10`.
-abbrev pub Register : Type 0
-Register = ℕ
 
-abbrev pub rsp : Register
-rsp = 0
 
-abbrev pub r11 : Register
-r11 = 1
 
-abbrev pub rax : Register
-rax = 2
 
-abbrev pub rdx : Register
-rdx = 3
 
--- The frame that the innermost `attempt` called, or 0 if there is none.
-abbrev pub handler : Register
-handler = rdx
 
-abbrev pub temporary : (depth : ℕ) → Register
-temporary depth = 4 + depth
 
-abbrev pub rcx : Register
-rcx = temporary 0
 
-abbrev pub rsi : Register
-rsi = temporary 1
 
-abbrev pub rdi : Register
-rdi = temporary 2
 
--- A signed number that fits 32 bits.
-pub data Offset : Type 0 where
-  up down : ℕ → Offset
 
-pub data Source : Type 0 where
-  register : Register → Source
-  memory_at : Register → Offset → Source
-  immediate : ℕ → Source
 
-pub data Arithmetic : Type 0 where
+
+
+
+
+  -- Compares, and jumps if the comparison fails.
+  -- These two are on a word of the cache.
   add subtract multiply mask : Arithmetic
-
-abbrev pub Label : Type 0
-Label = ℕ
-
--- The destination comes first. Each is one instruction, unless its comment has several.
-pub data Line : Type 0 where
-  move : Register → Source → Line
-  move_large : Register → ℕ → Line
-  store : (base : Register) → Offset → Register → Line
   arithmetic : Arithmetic → Register → Source → Line
-  shift_right keep_low : Register → (bits : ℕ) → Line
+  call_procedure : Name → Line  -- may take several, and overwrite `rax`
+  compare_swap : (base : Register) → Offset → Register → Line
   divide : Register → Line  -- clears `rdx` and divides `rax`
+  emit : Line → Code
+  immediate : ℕ → Source
+  jump label : Label → Line
+  jump_unless : Comparison → Register → Source → Label → Line
   keep_larger : Register → Register → Line  -- compares, and moves if below
-  scramble : Register → Line  -- multiplies by a large odd number, which it puts in `rax`
-  load_entry : Register → Offset → Line  -- 2 bytes, at an offset from that register
-  load_target : Register → Offset → Line  -- adds the offset, and then the word at that address
   load_built_in load_overflow : Register → Line
   load_cache : Register → Line  -- may take several
   load_cache_size : Register → Line
+  load_entry : Register → Offset → Line  -- 2 bytes, at an offset from that register
   load_limit : Register → Limit → Line
-  -- These two are on a word of the cache.
   load_shared : Register → Offset → Line
-  compare_swap : (base : Register) → Offset → Register → Line
-  -- Compares, and jumps if the comparison fails.
-  jump_unless : Comparison → Register → Source → Label → Line
-  jump label : Label → Line
-  call_procedure : Name → Line  -- may take several, and overwrite `rax`
-  ret jump_to_abort : Line
-  out_of_room : Line  -- aborts, even within an attempt
-
-infixr 5 ◌▸◌
-pub data Code : Type 0 where
+  load_target : Register → Offset → Line  -- adds the offset, and then the word at that address
+  memory_at : Register → Offset → Source
+  move : Register → Source → Line
+  move_large : Register → ℕ → Line
   nothing : Code
-  emit : Line → Code
+  out_of_room : Line  -- aborts, even within an attempt
+  register : Register → Source
+  ret jump_to_abort : Line
+  scramble : Register → Line  -- multiplies by a large odd number, which it puts in `rax`
+  shift_right keep_low : Register → (bits : ℕ) → Line
+  store : (base : Register) → Offset → Register → Line
+  up down : ℕ → Offset
   ◌▸◌ : Code → Code → Code
-
+-- A signed number that fits 32 bits.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- The destination comes first. Each is one instruction, unless its comment has several.
+-- The few x86-64 instructions that the runtime uses.
+-- The frame that the innermost `attempt` called, or 0 if there is none.
+-- The temporaries are `rcx`, `rsi`, `rdi`, `r8`, `r9` and `r10`.
+abbrev pub handler : Register
+abbrev pub Label : Type 0
 abbrev pub lines_before : Code → List Line → List Line
-lines_before nothing rest = rest
+abbrev pub r11 : Register
+abbrev pub rax : Register
+abbrev pub rcx : Register
+abbrev pub rdi : Register
+abbrev pub rdx : Register
+abbrev pub Register : Type 0
+abbrev pub rsi : Register
+abbrev pub rsp : Register
+abbrev pub temporary : (depth : ℕ) → Register
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleTableRuntime.Language use Comparison, Limit, Name
+from std.List use List, ◌∷◌
+handler = rdx
+infixr 5 ◌▸◌
+Label = ℕ
 lines_before (emit line) rest = line ∷ rest
 lines_before (first ▸ second) rest = lines_before first (lines_before second rest)
+lines_before nothing rest = rest
+pub data Arithmetic : Type 0 where
+pub data Code : Type 0 where
+pub data Line : Type 0 where
+pub data Offset : Type 0 where
+pub data Source : Type 0 where
+r11 = 1
+rax = 2
+rcx = temporary 0
+rdi = temporary 2
+rdx = 3
+Register = ℕ
+rsi = temporary 1
+rsp = 0
+temporary depth = 4 + depth

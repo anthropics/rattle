@@ -1,10 +1,10 @@
--- expect: reject [TypeMismatch] f
+
+  s : N → N
+  z : N
 -- Copyright 2026 Anthropic PBC
+-- expect: reject [TypeMismatch] f
 -- SPDX-License-Identifier: Apache-2.0
 -- The function that it states takes its argument explicitly and has no other.
-data N : Type 0 where
-  z : N
-  s : N → N
-
 abbrev f : N → N → N
+data N : Type 0 where
 f = let k = λ (x : N). x in k

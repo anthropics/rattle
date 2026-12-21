@@ -1,26 +1,26 @@
+
+
+
+
+      (λ a. (s a.1.lower).parameters) (λ a. (s a.1.lower).result) (λ a. (s a.1.lower).pre)
+      (λ a. (s a.1.lower).post)
+    fspecs (λ _. Lift {κ, 𝓁} A) (λ _. f) (λ a. (s a.1.lower).Ghost) (λ a. (s a.1.lower).claim)
+    ⋆ P
+-- `saved`, for a contract.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The callee has the spec s a, for every a.
 -- What proofs need about `ownership/src/Formula/Binders.antt`.
-mod Binders {κ (𝓁 ≥ κ)} where
+abbrev pub fdeclared_each : (A : Type κ) → Callee → (A → Row) → Formula → Formula
+abbrev pub fprogram : (Program → Type κ) → Formula
+abbrev pub fsaved_at : ℕ → (Model → Type κ) → Formula
+fdeclared_each A f s P =
+fprogram fact = fprogram₀ λ program. Lift {κ, 𝓁} (fact program)
 from Prim.Native.Nat use ℕ
 from RattleDenotation.Program use Program
 from RattleLanguage.Value use Callee
 from RattleOwnership.Formula {𝓁} use Formula, Row, fprogram₀, fsaved, fspecs, ◌⋆◌
 from RattleOwnership.Model use Model
 from std.Logic use Lift
-
-abbrev pub fprogram : (Program → Type κ) → Formula
-fprogram fact = fprogram₀ λ program. Lift {κ, 𝓁} (fact program)
-
--- `saved`, for a contract.
-abbrev pub fsaved_at : ℕ → (Model → Type κ) → Formula
 fsaved_at γ Φ = fsaved γ λ m. Lift {κ, 𝓁} (Φ m)
-
--- The callee has the spec s a, for every a.
-abbrev pub fdeclared_each : (A : Type κ) → Callee → (A → Row) → Formula → Formula
-fdeclared_each A f s P =
-    fspecs (λ _. Lift {κ, 𝓁} A) (λ _. f) (λ a. (s a.1.lower).Ghost) (λ a. (s a.1.lower).claim)
-      (λ a. (s a.1.lower).parameters) (λ a. (s a.1.lower).result) (λ a. (s a.1.lower).pre)
-      (λ a. (s a.1.lower).post)
-    ⋆ P
+mod Binders {κ (𝓁 ≥ κ)} where

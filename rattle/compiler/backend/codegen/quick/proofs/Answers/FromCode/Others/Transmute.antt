@@ -1,46 +1,46 @@
+
+
+
+
+
+
+
+
+
+
+    (known.intrinsic.ensures.same, λ never. absurd (cc only never))
+    (known.requires.inside.0, known.requires.inside.1, λ never. absurd (cc only never))
+    goal.from_code-others-transmute-intrinsic-requires-clause-exist-goal
+    goal.from_code-others-transmute-intrinsic-requires-clause-inside-goal
+    goal.from_code-others-transmute-repeat-requires-clause-exist-goal
+    goal.from_code-others-transmute-repeat-requires-clause-inside-goal
+    goal.from_code-others-transmute-returns-clause-exists-goal
+    goal.from_code-others-transmute-returns-clause-same-goal
+    goal.from_code-others-transmute-returns-then-eq-clause-exists-goal
+    goal.from_code-others-transmute-returns-then-eq-clause-meaning-goal
+    goal.from_code-others-transmute-returns-then-eq-clause-same-goal
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Transmute {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds
-
-pub from_code-others-transmute-repeat-requires-clause-exist :
-    goal.from_code-others-transmute-repeat-requires-clause-exist-goal
-from_code-others-transmute-repeat-requires-clause-exist known = grind_qf
-
-pub from_code-others-transmute-repeat-requires-clause-inside :
-    goal.from_code-others-transmute-repeat-requires-clause-inside-goal
-from_code-others-transmute-repeat-requires-clause-inside known = search bounds
-
-pub from_code-others-transmute-returns-then-eq-clause-meaning :
-    goal.from_code-others-transmute-returns-then-eq-clause-meaning-goal
-from_code-others-transmute-returns-then-eq-clause-meaning known = known.repeat.ensures.meaning _ tt
-
-pub from_code-others-transmute-returns-then-eq-clause-exists :
-    goal.from_code-others-transmute-returns-then-eq-clause-exists-goal
-from_code-others-transmute-returns-then-eq-clause-exists known = search bounds
-
-pub from_code-others-transmute-returns-then-eq-clause-same :
-    goal.from_code-others-transmute-returns-then-eq-clause-same-goal
-from_code-others-transmute-returns-then-eq-clause-same known = search bounds
-
-pub from_code-others-transmute-intrinsic-requires-clause-exist :
-    goal.from_code-others-transmute-intrinsic-requires-clause-exist-goal
 from_code-others-transmute-intrinsic-requires-clause-exist known = grind_qf
-
-pub from_code-others-transmute-intrinsic-requires-clause-inside :
-    goal.from_code-others-transmute-intrinsic-requires-clause-inside-goal
 from_code-others-transmute-intrinsic-requires-clause-inside known =
-    (known.requires.inside.0, known.requires.inside.1, λ never. absurd (cc only never))
-
-pub from_code-others-transmute-returns-clause-exists :
-    goal.from_code-others-transmute-returns-clause-exists-goal
+from_code-others-transmute-repeat-requires-clause-exist known = grind_qf
+from_code-others-transmute-repeat-requires-clause-inside known = search bounds
 from_code-others-transmute-returns-clause-exists known = search bounds
-
-pub from_code-others-transmute-returns-clause-same :
-    goal.from_code-others-transmute-returns-clause-same-goal
 from_code-others-transmute-returns-clause-same known =
-    (known.intrinsic.ensures.same, λ never. absurd (cc only never))
+from_code-others-transmute-returns-then-eq-clause-exists known = search bounds
+from_code-others-transmute-returns-then-eq-clause-meaning known = known.repeat.ensures.meaning _ tt
+from_code-others-transmute-returns-then-eq-clause-same known = search bounds
+mod Transmute {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+pub from_code-others-transmute-intrinsic-requires-clause-exist :
+pub from_code-others-transmute-intrinsic-requires-clause-inside :
+pub from_code-others-transmute-repeat-requires-clause-exist :
+pub from_code-others-transmute-repeat-requires-clause-inside :
+pub from_code-others-transmute-returns-clause-exists :
+pub from_code-others-transmute-returns-clause-same :
+pub from_code-others-transmute-returns-then-eq-clause-exists :
+pub from_code-others-transmute-returns-then-eq-clause-meaning :
+pub from_code-others-transmute-returns-then-eq-clause-same :
+use Rattle.flat.crate.needs {𝓁} as goal

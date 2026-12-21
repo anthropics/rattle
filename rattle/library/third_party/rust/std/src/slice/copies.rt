@@ -1,198 +1,198 @@
-// Modified by Anthropic, 2026-12-14
 
-//! Making a vector from copies of slices. These traits are in the prelude.
 
-use crate::vec::Vec;
-use core::convert::AsSlice;
 
-pub trait Repeat {
-    type Element;
 
-    ghost elements: { Self → List Self-Element };
 
-    fn repeat(self, count: usize) -> Vec<Self::Element>
-        ensures { result ≡ specs.lists.repeated (elements self) count };
-}
 
-impl<'a, T: Copy> Repeat for &'a [T] {
-    type Element = T;
 
-    ghost elements = { λ slice. slice.now };
 
-    fn repeat(self, count: usize) -> Vec<T>
-        panics_only_if { 2 ^ usize_bits ≤ length self.now * count }
-    {
-        let mut all = Vec::with_capacity(self.len().checked_mul(count).expect("capacity overflow"));
-        Vec::extend_repeating(&mut all, self, count);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (specs.lists.joined (λ part. part) (S-Separator.elements separator) parts.now) all
+            (specs.lists.joined (λ part. part) (S-Separator.elements separator) parts.now) all
+            (specs.lists.joined (λ part. part.now) (S-Separator.elements separator) parts.now) all
+            all.extend_from_slice(part);
+            all.extend_from_slice(part);
+            all.extend_from_slice(part);
+            copy.as_mut_slice().split_at_mut(before).1.$change();
+            let before = copy.len();
+            rest = later;
+            return all
+            return all
+            return all
+            separate(&mut all, separator);
+            separate(&mut all, separator);
+            separate(&mut all, separator);
+            Vec::extend_from_bytes(&mut copy, block);
         all
-    }
-}
-
-/// What goes between the parts: an element, or a slice of them.
-pub trait Separator<T>: Copy {
-    ghost elements: { Self → List T };
-
-    /// The slice, or else the one element.
-    fn as_elements(&self) -> Result<&[T], &T>
+        all
+        all
+        all
+        all.extend_from_slice(first);
+        all.extend_from_slice(first);
+        all.extend_from_slice(first);
+        copy
+        copy.as_mut_slice().split_at_mut(done).1.$change();
         ensures { elements self.now ≡ elim result [ Ok slice ↦ slice.now | Err element ↦ [ element.now ] ] };
-}
-
-impl<'a, T> Separator<T> for &'a T {
-    ghost elements = { λ element. [ element.now ] };
-
-    fn as_elements(&self) -> Result<&[T], &T> {
+        ensures { join_gives self separator result };
+        ensures { result ≡ specs.lists.repeated (elements self) count };
+        ensures { result ≡ specs.str.in_lowercase (bytes self) };
+        ensures { result ≡ specs.str.in_uppercase (bytes self) };
         Err(*self)
-    }
-}
-
-impl<'a, T> Separator<T> for &'a [T] {
-    ghost elements = { λ slice. slice.now };
-
-    fn as_elements(&self) -> Result<&[T], &T> {
-        Ok(*self)
-    }
-}
-
-fn separate<T: Clone, S: Separator<T>>(all: &mut Vec<T>, separator: S)
-    ensures { specs.clone.Appends T-Clone.is_clone all.old (S-Separator.elements separator) all.new }
-{
-    match separator.as_elements() {
-        Ok(slice) => all.extend_from_slice(slice),
-        Err(element) => all.push(T::clone(element)),
-    }
-}
-
-fn separator_len<T, S: Separator<T>>(separator: S) -> usize {
-    match separator.as_elements() {
-        Ok(slice) => slice.len(),
         Err(_) => 1,
-    }
-}
-
-/// How many elements the parts have, with so many more between each two. It only sizes a buffer.
-pub(super) fn joined_len<T, P: AsSlice<T>>(parts: &[P], between: usize) -> usize {
+        Err(element) => all.push(T::clone(element)),
+        for part in rest {
+        for part in rest {
+        for part in rest {
+        in_case!(self, make_ascii_lowercase)
+        in_case!(self, make_ascii_uppercase)
+        index += 1;
+        len = len.saturating_add(parts[index].as_ref().len());
+        let (mut copy, mut rest) = (Vec::with_capacity($bytes.len()), $bytes);
+        let done = copy.len();
+        let mut all = Vec::with_capacity(joined_len(self, separator_len(separator)));
+        let mut all = Vec::with_capacity(joined_len(self, separator_len(separator)));
+        let mut all = Vec::with_capacity(joined_len(self, separator_len(separator)));
+        let mut all = Vec::with_capacity(self.len().checked_mul(count).expect("capacity overflow"));
+        let Some((first, rest)) = self.split_first() else {
+        let Some((first, rest)) = self.split_first() else {
+        let Some((first, rest)) = self.split_first() else {
+        Ok(*self)
+        Ok(slice) => all.extend_from_slice(slice),
+        Ok(slice) => slice.len(),
+        panics_only_if { 2 ^ usize_bits ≤ length self.now * count }
+        Vec::extend_from_bytes(&mut copy, rest);
+        Vec::extend_repeating(&mut all, self, count);
+        while let Some((block, later)) = rest.split_at_checked(CASE_BLOCK) {
+        }
+        }
+        }
+        }
+        };
+        };
+        };
+        λ parts separator all. specs.clone.AreClones T-Clone.is_clone
+        λ parts separator all. specs.clone.AreClones T-Clone.is_clone
+        λ parts separator all. specs.clone.AreClones T-Clone.is_clone
+    ($bytes:ident, $change:ident) => {{
+    /// The slice, or else the one element.
+    ensures { specs.clone.Appends T-Clone.is_clone all.old (S-Separator.elements separator) all.new }
+    fn as_elements(&self) -> Result<&[T], &T>
+    fn as_elements(&self) -> Result<&[T], &T> {
+    fn as_elements(&self) -> Result<&[T], &T> {
+    fn join(self, separator: S) -> Self::Output
+    fn join(self, separator: S) -> Vec<T> {
+    fn join(self, separator: S) -> Vec<T> {
+    fn join(self, separator: S) -> Vec<T> {
+    fn repeat(self, count: usize) -> Vec<Self::Element>
+    fn repeat(self, count: usize) -> Vec<T>
+    fn to_ascii_lowercase(self) -> Vec<u8>
+    fn to_ascii_lowercase(self) -> Vec<u8> {
+    fn to_ascii_uppercase(self) -> Vec<u8>
+    fn to_ascii_uppercase(self) -> Vec<u8> {
+    ghost bytes = { λ slice. slice.now };
+    ghost bytes: { Self → List ℕ };
+    ghost elements = { λ element. [ element.now ] };
+    ghost elements = { λ slice. slice.now };
+    ghost elements = { λ slice. slice.now };
+    ghost elements: { Self → List Self-Element };
+    ghost elements: { Self → List T };
+    ghost join_gives = {
+    ghost join_gives = {
+    ghost join_gives = {
+    ghost join_gives: { Self → S → Self-Output → Type 0 } = { λ _ _ _. ⊤ };
+    len
     let (count, mut index) = (parts.len(), 0);
     let mut len = between.saturating_mul(count.saturating_sub(1));
-    while index < count {
-        len = len.saturating_add(parts[index].as_ref().len());
-        index += 1;
-    }
-    len
-}
-
-pub trait JoinSlices<S> {
+    match separator.as_elements() {
+    match separator.as_elements() {
+    type Element = T;
+    type Element;
+    type Output = Vec<T>;
+    type Output = Vec<T>;
+    type Output = Vec<T>;
     type Output;
-
-    ghost join_gives: { Self → S → Self-Output → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn join(self, separator: S) -> Self::Output
-        ensures { join_gives self separator result };
-}
-
-impl<'a, T: Clone, S: Separator<T>> JoinSlices<S> for &'a [Vec<T>] {
-    type Output = Vec<T>;
-
-    ghost join_gives = {
-        λ parts separator all. specs.clone.AreClones T-Clone.is_clone
-            (specs.lists.joined (λ part. part) (S-Separator.elements separator) parts.now) all
-    };
-
-    fn join(self, separator: S) -> Vec<T> {
-        let mut all = Vec::with_capacity(joined_len(self, separator_len(separator)));
-        let Some((first, rest)) = self.split_first() else {
-            return all
-        };
-        all.extend_from_slice(first);
-        for part in rest {
-            separate(&mut all, separator);
-            all.extend_from_slice(part);
-        }
-        all
+    while index < count {
+    {
     }
-}
-
-impl<'a, 'b, T: Clone, S: Separator<T>> JoinSlices<S> for &'a [&'b [T]] {
-    type Output = Vec<T>;
-
-    ghost join_gives = {
-        λ parts separator all. specs.clone.AreClones T-Clone.is_clone
-            (specs.lists.joined (λ part. part.now) (S-Separator.elements separator) parts.now) all
-    };
-
-    fn join(self, separator: S) -> Vec<T> {
-        let mut all = Vec::with_capacity(joined_len(self, separator_len(separator)));
-        let Some((first, rest)) = self.split_first() else {
-            return all
-        };
-        all.extend_from_slice(first);
-        for part in rest {
-            separate(&mut all, separator);
-            all.extend_from_slice(part);
-        }
-        all
     }
-}
-
-impl<'a, T: Clone, const N: usize, S: Separator<T>> JoinSlices<S> for &'a [[T; N]] {
-    type Output = Vec<T>;
-
-    ghost join_gives = {
-        λ parts separator all. specs.clone.AreClones T-Clone.is_clone
-            (specs.lists.joined (λ part. part) (S-Separator.elements separator) parts.now) all
-    };
-
-    fn join(self, separator: S) -> Vec<T> {
-        let mut all = Vec::with_capacity(joined_len(self, separator_len(separator)));
-        let Some((first, rest)) = self.split_first() else {
-            return all
-        };
-        all.extend_from_slice(first);
-        for part in rest {
-            separate(&mut all, separator);
-            all.extend_from_slice(part);
-        }
-        all
     }
-}
-
-pub trait ToAsciiCase {
-    ghost bytes: { Self → List ℕ };
-
-    fn to_ascii_lowercase(self) -> Vec<u8>
-        ensures { result ≡ specs.str.in_lowercase (bytes self) };
-
-    fn to_ascii_uppercase(self) -> Vec<u8>
-        ensures { result ≡ specs.str.in_uppercase (bytes self) };
-}
-
-/// How many bytes are copied and then changed, while the nearest cache still has them.
-const CASE_BLOCK: usize = 4096;
-
-macro_rules! in_case {
-    ($bytes:ident, $change:ident) => {{
-        let (mut copy, mut rest) = (Vec::with_capacity($bytes.len()), $bytes);
-        while let Some((block, later)) = rest.split_at_checked(CASE_BLOCK) {
-            let before = copy.len();
-            Vec::extend_from_bytes(&mut copy, block);
-            copy.as_mut_slice().split_at_mut(before).1.$change();
-            rest = later;
-        }
-
-        let done = copy.len();
-        Vec::extend_from_bytes(&mut copy, rest);
-        copy.as_mut_slice().split_at_mut(done).1.$change();
-        copy
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
     }};
-}
-
+// Modified by Anthropic, 2026-12-14
+//! Making a vector from copies of slices. These traits are in the prelude.
+/// How many bytes are copied and then changed, while the nearest cache still has them.
+/// How many elements the parts have, with so many more between each two. It only sizes a buffer.
+/// What goes between the parts: an element, or a slice of them.
+const CASE_BLOCK: usize = 4096;
+fn separate<T: Clone, S: Separator<T>>(all: &mut Vec<T>, separator: S)
+fn separator_len<T, S: Separator<T>>(separator: S) -> usize {
+impl<'a, 'b, T: Clone, S: Separator<T>> JoinSlices<S> for &'a [&'b [T]] {
+impl<'a, T: Clone, const N: usize, S: Separator<T>> JoinSlices<S> for &'a [[T; N]] {
+impl<'a, T: Clone, S: Separator<T>> JoinSlices<S> for &'a [Vec<T>] {
+impl<'a, T: Copy> Repeat for &'a [T] {
+impl<'a, T> Separator<T> for &'a [T] {
+impl<'a, T> Separator<T> for &'a T {
 impl<'a> ToAsciiCase for &'a [u8] {
-    ghost bytes = { λ slice. slice.now };
-
-    fn to_ascii_lowercase(self) -> Vec<u8> {
-        in_case!(self, make_ascii_lowercase)
-    }
-
-    fn to_ascii_uppercase(self) -> Vec<u8> {
-        in_case!(self, make_ascii_uppercase)
-    }
+macro_rules! in_case {
+pub trait JoinSlices<S> {
+pub trait Repeat {
+pub trait Separator<T>: Copy {
+pub trait ToAsciiCase {
+pub(super) fn joined_len<T, P: AsSlice<T>>(parts: &[P], between: usize) -> usize {
+use core::convert::AsSlice;
+use crate::vec::Vec;
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

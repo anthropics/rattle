@@ -1,13 +1,13 @@
+
+
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
--- The same in a local `elim`.
 -- FAULTS: m2t m2
--- WATCH: f
+-- SPDX-License-Identifier: Apache-2.0
+-- The same in a local `elim`.
 -- TRUE: ok
-
+-- WATCH: f
 abbrev f : Bool → Bool
 f x = elim x [ true ↦ false | false ↦ true ]
-
 ok : Id Bool (f true) false
 ok = refl

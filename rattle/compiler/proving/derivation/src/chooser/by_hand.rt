@@ -1,18 +1,228 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            &[chooser.last_change],
+            &chooser.context,
+            &chooser.out.paths,
+            &Set::new(),
+            ..cause
+            _ => return true,
+            _ => {}
+            chooser.emit(Rule::BeginLifetime(alive[position]));
+            obstacle: cause.obstacle.or(obstacle),
+            return Some(*cause);
+            self.by_hand.push((point, cause));
+            self.failure = self.failure.or(Some(explained));
+            self.unplaced = Some(explained);
+            start.last_change,
+            Statement::Await(..) => return Some(Obstacle::Awaits),
+            Statement::Exit(_) | Statement::Assign(_, Rvalue::ToTable(..)) => return false,
+            Statement::Return(_) => return Some(Obstacle::Returns),
+            Statement::Scope(..) | Statement::Block(_) | Statement::Note(_) => {}
+        );
+        .context
+        .context
+        .push_busy_variables(&chooser.out.paths, &mut chooser.busy);
+        .push_busy_variables(&chooser.out.paths, &mut chooser.busy);
+        after = Some(Join::new(&chooser.out, &chooser.context, &changed));
+        cause,
+        cause,
+        chooser.place(point, cause, obstacle);
+        chooser.stuck = Some(Reason::Requested);
+        chooser.unplaced = earlier;
+        chooser.unplaced = Some(Cause::new(reason, point));
+        ensures { Grows self.old self.new }
+        first_busy,
+        first_busy,
+        for position in outer_lifetimes..alive.len() {
+        if *statement == point {
+        if obstacle.is_none() {
+        let alive = chooser.context.alive().to_vec();
+        let changed = chooser.changes.summarize(
+        let explained = Cause {
+        let obstacle = find_obstacle(chooser, input, start, first_busy);
+        match *function.statement(Point::from_index(index)) {
+        match *function.statement(Point::from_index(index)) {
+        outer,
+        outer,
+        outer_lifetimes,
+        outer_lifetimes,
+        requires { cause.point.field-0 < self.old.point_count }
+        return Some(Obstacle::Exits);
+        return Some(Obstacle::UnusualStart);
+        start,
+        start,
+        start,
+        start,
+        stop_holding(chooser, local);
+        unplaced,
+        unplaced: chooser.unplaced,
+        }
+        }
+        }
+        }
+        }
+        } else if cause.reason == Reason::Requested {
+        } else {
+        };
+    #[cold]
+    /// A block that its author asks for is never widened.
+    Attempt {
+    cause: Cause,
+    chooser
+    chooser
+    chooser.busy.truncate(first_busy);
+    chooser.emit(Rule::ByHand(cause, after));
+    chooser.outer_lifetimes = None;
+    chooser.outer_lifetimes = Some(outer_lifetimes);
+    chooser.point = point;
+    chooser.stuck = None;
+    chooser.unplaced = unplaced;
+    chooser: &mut Chooser,
+    ensures cause { result.cause ≡ cause }
+    ensures grows { Grows chooser.old chooser.new }
+    ensures grows { Grows chooser.old chooser.new }
+    ensures grows { GrowsButForSteps chooser.old chooser.new }
+    ensures last_change { result.start.last_change < chooser.new.changes.len }
+    ensures outer { ForSome result.outer λ it. it.point.field-0 < chooser.new.point_count }
+    ensures start { result.start.point.field-0 < chooser.new.point_count }
+    ensures step { result.start.step ≡ vec_len chooser.old.steps }
+    ensures steps { handover.start.step ≤ vec_len chooser.new.steps }
+    ensures unplaced { ForSome result.unplaced λ it. it.point.field-0 < chooser.new.point_count }
+    ensures { Grows chooser.old chooser.new }
+    ensures { Grows chooser.old chooser.new }
+    ensures { Grows chooser.old chooser.new }
+    ensures { Grows chooser.old chooser.new }
+    ensures { Grows chooser.old chooser.new }
+    ensures { IfSome result λ it. it.point.field-0 < chooser.now.point_count }
+    false
+    first_busy: usize,
+    first_busy: usize,
+    fn place(&mut self, point: Point, cause: Cause, obstacle: Option<Obstacle>)
+    for (statement, cause) in chooser.by_hand.as_slice() {
+    for index in outer.index()..function.end_of(outer).index() {
+    for index in start.point.index()..function.end_of(start.point).index() {
+    Handover {
+    if chooser.is_reachable {
+    if earlier.is_some() {
+    if has_exits(chooser, start) {
+    if input.is_by_hand(point) {
+    if let Some(cause) = chooser.unplaced.take() {
+    if let Some(reason) = chooser.stuck {
+    if let State::Lent(_, Some(local)) = state {
+    input: &Input<'_>,
+    keep_unplaced(chooser, outer);
+    let (_, state) = *busy.find(|it| mentioned.contains(&it.0))?;
+    let (start, outer, first_busy) = (chooser.start(), chooser.unplaced.take(), chooser.busy.len());
+    let (start, outer_lifetimes) = (chooser.start(), chooser.context.alive().len());
+    let Attempt {
+    let function = input.ranged();
+    let Handover {
+    let mentioned = mentioned_at(function, start.point);
+    let mut after = None;
+    let mut busy = chooser.busy.iter().skip(first_busy);
+    None
+    note_failure(chooser, input, point);
+    outer: Option<Cause>,
+    outer_lifetimes: usize,
+    requires cause { handover.cause.point.field-0 < chooser.old.point_count }
+    requires input { IsFor input.now chooser.old }
+    requires input { IsFor input.now chooser.old }
+    requires input { IsFor input.now chooser.old }
+    requires last_change { handover.start.last_change < chooser.old.changes.len }
+    requires outer { ForSome attempt.outer λ it. it.point.field-0 < chooser.old.point_count }
+    requires point { HasPoint (body_of input.now) point }
+    requires point { HasPoint (body_of input.now) point }
+    requires point { point.field-0 < chooser.old.point_count }
+    requires start { attempt.start.point.field-0 < chooser.old.point_count }
+    requires start { HasPoint (body_of input.now) start.point }
+    requires step { handover.start.step ≤ vec_len chooser.old.steps }
+    requires unplaced { ForSome handover.unplaced λ it. it.point.field-0 < chooser.old.point_count }
+    requires { cause.point.field-0 < chooser.old.point_count }
+    requires { ForSome earlier λ it. it.point.field-0 < chooser.old.point_count }
+    requires { HasPoint (read function) outer }
+    Some(Obstacle::BusyVariable)
+    start: Start,
+    start: Start,
+    start: Start,
+    stop_holding_for(chooser, state);
+    take_back(chooser, start);
+    unplaced: Option<Cause>,
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } = attempt;
+    } = handover;
+    } else if !has_ordinary_start(function, start.point) {
+#[cold]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[inline]
+#[inline]
+#[inline]
+#[inline]
+) -> Option<Obstacle>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! How much of a body is proved by hand.
 //!
 //! An author is given whole variables, and has to give them back at the statement's end. So a proof by
 //! hand covers the smallest statement that allows that. One walk finds it, and the next writes its step.
-
+//! How much of a body is proved by hand.
+/// A proof by hand can't be empty, or begin with an exit or a table.
+/// If the statement's rule or one inside it has failed, the statement is left to its author, or else
+/// one around it is.
+/// Replaces a statement's steps by the context that they lead to.
+/// The first cause that has no place stays.
+/// The same, before a statement that is left to its author.
+/// What the walk had before it tried a statement's rule.
+fn find_obstacle(
+fn has_ordinary_start(function: Ranged<'_>, outer: Point) -> bool
+fn keep_unplaced(chooser: &mut Chooser, earlier: Option<Cause>)
+fn note_failure(chooser: &mut Chooser, input: &Input<'_>, point: Point)
+fn stop_holding_for(chooser: &mut Chooser, state: State)
+ghost { from native.List use length as vec_len };
 ghost { from Rattle.body.specs.Ranges use HasPoint };
 ghost { from Rattle.body.specs.Reading use read };
 ghost { from Rattle.derivation.specs.Handles.Chooser use Grows, GrowsButForSteps, IsFor };
 ghost { from Rattle.derivation.specs.Handles.Input use body_of };
 ghost { from RattleLemmas.Options use ForSome, IfSome };
-ghost { from native.List use length as vec_len };
-
+impl Chooser {
+pub(crate) fn begin_attempt(chooser: &mut Chooser) -> Attempt
+pub(crate) fn begin_handover(chooser: &mut Chooser, cause: Cause) -> Handover
+pub(crate) fn cause_at(chooser: &Chooser, point: Point) -> Option<Cause>
+pub(crate) fn end_attempt(chooser: &mut Chooser, input: &Input<'_>, point: Point, attempt: Attempt)
+pub(crate) fn leave_to_author(chooser: &mut Chooser, point: Point, handover: Handover)
+pub(crate) struct Attempt {
+pub(crate) struct Handover {
+use body::{Point, Ranged, Rvalue, Statement};
 use crate::chooser::joins::{Start, has_exits, take_back};
 use crate::chooser::lifetimes::stop_holding;
 use crate::chooser::{Chooser, Input};
@@ -21,236 +231,26 @@ use crate::join::Join;
 use crate::mentions::mentioned_at;
 use crate::set::Set;
 use crate::step::{Cause, Obstacle, Reason, Rule};
-use body::{Point, Ranged, Rvalue, Statement};
-
-/// What the walk had before it tried a statement's rule.
-#[derive(Clone, Copy)]
-pub(crate) struct Attempt {
-    start: Start,
-    outer: Option<Cause>,
-    first_busy: usize,
-}
-
-/// The same, before a statement that is left to its author.
-#[derive(Clone, Copy)]
-pub(crate) struct Handover {
-    start: Start,
-    outer_lifetimes: usize,
-    unplaced: Option<Cause>,
-    cause: Cause,
-}
-
-impl Chooser {
-    /// A block that its author asks for is never widened.
-    #[cold]
-    fn place(&mut self, point: Point, cause: Cause, obstacle: Option<Obstacle>)
-        requires { cause.point.field-0 < self.old.point_count }
-        ensures { Grows self.old self.new }
-    {
-        let explained = Cause {
-            obstacle: cause.obstacle.or(obstacle),
-            ..cause
-        };
-        if obstacle.is_none() {
-            self.by_hand.push((point, cause));
-        } else if cause.reason == Reason::Requested {
-            self.failure = self.failure.or(Some(explained));
-        } else {
-            self.unplaced = Some(explained);
-        }
-    }
-}
-
-#[inline]
-pub(crate) fn begin_attempt(chooser: &mut Chooser) -> Attempt
-    ensures grows { Grows chooser.old chooser.new }
-    ensures start { result.start.point.field-0 < chooser.new.point_count }
-    ensures outer { ForSome result.outer λ it. it.point.field-0 < chooser.new.point_count }
 {
-    let (start, outer, first_busy) = (chooser.start(), chooser.unplaced.take(), chooser.busy.len());
-    chooser
-        .context
-        .push_busy_variables(&chooser.out.paths, &mut chooser.busy);
-
-    chooser.stuck = None;
-    Attempt {
-        start,
-        outer,
-        first_busy,
-    }
-}
-
-/// If the statement's rule or one inside it has failed, the statement is left to its author, or else
-/// one around it is.
-#[inline]
-pub(crate) fn end_attempt(chooser: &mut Chooser, input: &Input<'_>, point: Point, attempt: Attempt)
-    requires input { IsFor input.now chooser.old }
-    requires point { HasPoint (body_of input.now) point }
-    requires start { attempt.start.point.field-0 < chooser.old.point_count }
-    requires outer { ForSome attempt.outer λ it. it.point.field-0 < chooser.old.point_count }
-    ensures { Grows chooser.old chooser.new }
 {
-    let Attempt {
-        start,
-        outer,
-        first_busy,
-    } = attempt;
-    note_failure(chooser, input, point);
-
-    if let Some(cause) = chooser.unplaced.take() {
-        let obstacle = find_obstacle(chooser, input, start, first_busy);
-        chooser.place(point, cause, obstacle);
-    }
-    keep_unplaced(chooser, outer);
-    chooser.busy.truncate(first_busy);
-}
-
-#[inline]
-fn note_failure(chooser: &mut Chooser, input: &Input<'_>, point: Point)
-    requires input { IsFor input.now chooser.old }
-    requires point { HasPoint (body_of input.now) point }
-    ensures { Grows chooser.old chooser.new }
 {
-    if input.is_by_hand(point) {
-        chooser.stuck = Some(Reason::Requested);
-    }
-    if let Some(reason) = chooser.stuck {
-        chooser.unplaced = Some(Cause::new(reason, point));
-    }
-}
-
-/// The first cause that has no place stays.
-#[inline]
-fn keep_unplaced(chooser: &mut Chooser, earlier: Option<Cause>)
-    requires { ForSome earlier λ it. it.point.field-0 < chooser.old.point_count }
-    ensures { Grows chooser.old chooser.new }
 {
-    if earlier.is_some() {
-        chooser.unplaced = earlier;
-    }
-}
-
-#[cold]
-fn find_obstacle(
-    chooser: &mut Chooser,
-    input: &Input<'_>,
-    start: Start,
-    first_busy: usize,
-) -> Option<Obstacle>
-    requires input { IsFor input.now chooser.old }
-    requires start { HasPoint (body_of input.now) start.point }
-    ensures { Grows chooser.old chooser.new }
 {
-    let function = input.ranged();
-    for index in start.point.index()..function.end_of(start.point).index() {
-        match *function.statement(Point::from_index(index)) {
-            Statement::Return(_) => return Some(Obstacle::Returns),
-            Statement::Await(..) => return Some(Obstacle::Awaits),
-            _ => {}
-        }
-    }
-    if has_exits(chooser, start) {
-        return Some(Obstacle::Exits);
-    } else if !has_ordinary_start(function, start.point) {
-        return Some(Obstacle::UnusualStart);
-    }
-
-    chooser
-        .context
-        .push_busy_variables(&chooser.out.paths, &mut chooser.busy);
-    let mentioned = mentioned_at(function, start.point);
-    let mut busy = chooser.busy.iter().skip(first_busy);
-    let (_, state) = *busy.find(|it| mentioned.contains(&it.0))?;
-    stop_holding_for(chooser, state);
-    Some(Obstacle::BusyVariable)
-}
-
-fn stop_holding_for(chooser: &mut Chooser, state: State)
-    ensures { Grows chooser.old chooser.new }
 {
-    if let State::Lent(_, Some(local)) = state {
-        stop_holding(chooser, local);
-    }
-}
-
-pub(crate) fn cause_at(chooser: &Chooser, point: Point) -> Option<Cause>
-    ensures { IfSome result λ it. it.point.field-0 < chooser.now.point_count }
 {
-    for (statement, cause) in chooser.by_hand.as_slice() {
-        if *statement == point {
-            return Some(*cause);
-        }
-    }
-    None
-}
-
-pub(crate) fn begin_handover(chooser: &mut Chooser, cause: Cause) -> Handover
-    requires { cause.point.field-0 < chooser.old.point_count }
-    ensures cause { result.cause ≡ cause }
-    ensures unplaced { ForSome result.unplaced λ it. it.point.field-0 < chooser.new.point_count }
-    ensures grows { Grows chooser.old chooser.new }
-    ensures step { result.start.step ≡ vec_len chooser.old.steps }
-    ensures last_change { result.start.last_change < chooser.new.changes.len }
 {
-    let (start, outer_lifetimes) = (chooser.start(), chooser.context.alive().len());
-    chooser.outer_lifetimes = Some(outer_lifetimes);
-    Handover {
-        start,
-        outer_lifetimes,
-        unplaced: chooser.unplaced,
-        cause,
-    }
-}
-
-/// Replaces a statement's steps by the context that they lead to.
-pub(crate) fn leave_to_author(chooser: &mut Chooser, point: Point, handover: Handover)
-    requires point { point.field-0 < chooser.old.point_count }
-    requires cause { handover.cause.point.field-0 < chooser.old.point_count }
-    requires unplaced { ForSome handover.unplaced λ it. it.point.field-0 < chooser.old.point_count }
-    requires step { handover.start.step ≤ vec_len chooser.old.steps }
-    requires last_change { handover.start.last_change < chooser.old.changes.len }
-    ensures grows { GrowsButForSteps chooser.old chooser.new }
-    ensures steps { handover.start.step ≤ vec_len chooser.new.steps }
 {
-    let Handover {
-        start,
-        outer_lifetimes,
-        unplaced,
-        cause,
-    } = handover;
-    chooser.outer_lifetimes = None;
-    chooser.unplaced = unplaced;
-
-    take_back(chooser, start);
-    chooser.point = point;
-    let mut after = None;
-    if chooser.is_reachable {
-        let alive = chooser.context.alive().to_vec();
-        for position in outer_lifetimes..alive.len() {
-            chooser.emit(Rule::BeginLifetime(alive[position]));
-        }
-        let changed = chooser.changes.summarize(
-            &chooser.out.paths,
-            start.last_change,
-            &[chooser.last_change],
-            &chooser.context,
-            &Set::new(),
-        );
-        after = Some(Join::new(&chooser.out, &chooser.context, &changed));
-    }
-    chooser.emit(Rule::ByHand(cause, after));
-}
-
-/// A proof by hand can't be empty, or begin with an exit or a table.
-fn has_ordinary_start(function: Ranged<'_>, outer: Point) -> bool
-    requires { HasPoint (read function) outer }
 {
-    for index in outer.index()..function.end_of(outer).index() {
-        match *function.statement(Point::from_index(index)) {
-            Statement::Scope(..) | Statement::Block(_) | Statement::Note(_) => {}
-            Statement::Exit(_) | Statement::Assign(_, Rvalue::ToTable(..)) => return false,
-            _ => return true,
-        }
-    }
-    false
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,149 +1,149 @@
--- Copyright (c) 2021 Eric Wieser. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser, Jireh Loreaux
--- Modified by Anthropic, 2026-12-13
---
--- # Centers of semigroups, as subsemigroups.
---
--- ## Main definitions
---
--- * `Subsemigroup.center`: the center of a semigroup
--- * `AddSubsemigroup.center`: the center of an additive semigroup
---
--- We provide `Submonoid.center`, `AddSubmonoid.center`, `Subgroup.center`, `AddSubgroup.center`,
--- `Subsemiring.center`, and `Subring.center` in other files.
---
--- ## References
---
--- * [Cabrera García and Rodríguez Palacios, Non-associative normed algebras. Volume 1]
---   [cabreragarciarodriguezpalacios2014]
 
-from mathlib.Algebra.Group.Center use
-    IsAddCentral, IsAddCentral-encodes, IsMulCentral, IsMulCentral-encodes
-use mathlib.Algebra.Group.Center.AddSemigroup
-use mathlib.Algebra.Group.Center.IsAddCentral
-use mathlib.Algebra.Group.Center.IsMulCentral
-use mathlib.Algebra.Group.Center.Semigroup
-use mathlib.Algebra.Group.Center.Set
-from mathlib.Algebra.Group.Semigroup use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          unfold center Set Set.add_center SetLike.coe ◌∈ᵖ◌ in
+          unfold Set Set.center SetLike.coe center ◌∈ᵖ◌ in
+          λ x b x'. in_eq (Subtype.ext (IsAddCentral.mid_assoc (dec b.1) x.0 x'.0));
+          λ x b x'. in_eq (Subtype.ext (IsMulCentral.mid_assoc (dec b.1) x.0 x'.0));
+        (a : M) → a ∈ center M ↔ El (∀ᵖ λ (b : M). b * a ≡ᵖ a * b)
+        (a : M) → a ∈ center M ↔ El (∀ᵖ λ (b : M). b + a ≡ᵖ a + b)
+        (a : M) ⦃dMa : Decidable (∀ᵖ λ (b : M). b * a ≡ᵖ a * b)⦄ → Decidable (a ∈ᵖ center M)
+        (a : M) ⦃dMa : Decidable (∀ᵖ λ (b : M). b + a ≡ᵖ a + b)⦄ → Decidable (a ∈ᵖ center M)
+        decidable_of_iff' (∀ᵖ λ (b : M). b * a ≡ᵖ a * b) (decidable_mem_center-mem-center_iff a)
+        decidable_of_iff' (∀ᵖ λ (b : M). b + a ≡ᵖ a + b) (decidable_mem_center-mem-center_iff a)
+        unfold AddCommuteᵖ AddSemiconjByᵖ center Set Set.add_center SetLike.coe ◌∈ᵖ◌ in
+        unfold Commuteᵖ SemiconjByᵖ Set Set.center SetLike.coe center ◌∈ᵖ◌ in
+        λ a x. in_eq (Subtype.ext (dec ((dec {P = IsAddCentral a.0} a.1).comm' x.0)));
+        λ a x. in_eq (Subtype.ext (dec ((dec {P = IsMulCentral a.0} a.1).comm' x.0)));
+      add_assoc' =
+      mul_assoc' =
+      to_add = AddMemClass.add (center M);
+      to_mul = MulMemClass.mul (center M);
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ → AddCommSemigroup (↥ (center M))
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → CommSemigroup (↥ (center M))
+      → z ∈ center M ↔ ((g : M) → g * z ≡ z * g)
+    Add, Coded, El, El-encodes, Mul, dec, eqv, iff_by, in_eq, out_eq, Π_encodes, ∀ᵖ, ≡_encodes, ↥◌,
+    add_comm' =
     AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma, AddCommuteᵖ,
-    AddSemiconjByᵖ, AddSemigroup, AddSemigroup-to_add, CommMagma-to_mul, CommSemigroup,
-    CommSemigroup-to_comm_magma, Commuteᵖ, SemiconjByᵖ, Semigroup, Semigroup-to_mul
-from mathlib.Algebra.Group.Subsemigroup.Defs use
     AddMemClass-add, AddSubsemigroup, AddSubsemigroup-add_mem_class, AddSubsemigroup-coded,
+    AddSemiconjByᵖ, AddSemigroup, AddSemigroup-to_add, CommMagma-to_mul, CommSemigroup,
     AddSubsemigroup-has_top, AddSubsemigroup-set_like, AddSubsemigroup-set_like-sort,
+    CommSemigroup-to_comm_magma, Commuteᵖ, SemiconjByᵖ, Semigroup, Semigroup-to_mul
+    decidable_mem_center a =
+    decidable_mem_center a =
+    decidable_mem_center-mem-center_iff a = iff_by (eqv (AddSemigroup.mem-center_iff {z = a}))
+    decidable_mem_center-mem-center_iff a = iff_by (eqv (Semigroup.mem-center_iff {z = a}))
+    instance abbrev pub decidable_mem_center :
+    instance abbrev pub decidable_mem_center :
+    IsAddCentral, IsAddCentral-encodes, IsMulCentral, IsMulCentral-encodes
+    mem-center_iff = AddSemigroup.mem-center_iff
+    mul_comm' =
     MulMemClass-mul, Subsemigroup, Subsemigroup-coded, Subsemigroup-has_top,
+    pub decidable_mem_center-mem-center_iff :
+    pub decidable_mem_center-mem-center_iff :
+    pub mem-center_iff : {z : M} → z ∈ center M ↔ ((g : M) → g + z ≡ z + g)
     Subsemigroup-mul_mem_class, Subsemigroup-set_like, Subsemigroup-set_like-sort
-use mathlib.Algebra.Group.Subsemigroup.Defs.AddMemClass
-use mathlib.Algebra.Group.Subsemigroup.Defs.MulMemClass
+    to_add_semigroup = record {
+    to_semigroup = record {
+    unfolding center SetLike.coe ◌∈ᵖ◌
+    unfolding center SetLike.coe ◌∈ᵖ◌
+    unfolding SetLike.coe center ◌∈ᵖ◌
+    };
+    };
+    ◌*◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
+  -- everything in `M`
+  -- The center of a magma is commutative and associative.
+  -- The center of a semigroup `M` is the set of elements that commute with everything in `M`
+  -- The center of an additive magma is commutative and associative.
+  -- The center of an additive semigroup `M` is the set of elements that commute with
+  center M = record { carrier = Set.add_center M; add_mem'' = λ _ _. Set.add-mem-add_center }
+  center M = record { carrier = Set.center M; mul_mem'' = λ _ _. Set.mul-mem-center }
+  center-add_comm_semigroup {M} = record {
+  center-comm_semigroup {M} = record {
+  center-eq-top M = out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (Set.add_center-eq-univ M))
+  center-eq-top M = out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (Set.center-eq-univ M))
+  instance abbrev pub center-add_comm_semigroup {ℓ} :
+  instance abbrev pub center-comm_semigroup {ℓ} :
+  mem-center_iff = Semigroup.mem-center_iff
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃sgM : AddSemigroup M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃sgM : Semigroup M⦄ where
+  pub center-eq-top {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃sgM : AddCommSemigroup M⦄ → center M ≡ ⊤
+  pub center-eq-top {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃sgM : CommSemigroup M⦄ → center M ≡ ⊤
+  pub mem-center_iff {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃sgM : Semigroup M⦄ {z : M}
+  unfoldable pub center {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃addM : Add M⦄ → AddSubsemigroup M
+  unfoldable pub center {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → Subsemigroup M
+  unfolding center Injectiveᵖ SetLike.coe
+  unfolding Injectiveᵖ SetLike.coe center
+  unfolding SetLike.coe center ◌∈ᵖ◌
+  }
+  }
+--
+--
+--
+--
+--
+--
+--   [cabreragarciarodriguezpalacios2014]
+-- # Centers of semigroups, as subsemigroups.
+-- ## Main definitions
+-- ## References
+-- ### `Set.center` as a `Subsemigroup`.
+-- * [Cabrera García and Rodríguez Palacios, Non-associative normed algebras. Volume 1]
+-- * `AddSubsemigroup.center`: the center of an additive semigroup
+-- * `Subsemigroup.center`: the center of a semigroup
+-- `Subsemiring.center`, and `Subring.center` in other files.
+-- Authors: Eric Wieser, Jireh Loreaux
+-- Copyright (c) 2021 Eric Wieser. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We provide `Submonoid.center`, `AddSubmonoid.center`, `Subgroup.center`, `AddSubgroup.center`,
+-- ── rulesets
+from mathlib.Algebra.Group.Center use
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Algebra.Group.Subsemigroup.Defs use
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Subtype
 from mathlib.Core.Data.Function use Injectiveᵖ
 from mathlib.Core.Prelude use Decidable
 from mathlib.Core.PropLemmas use decidable_of_iff'
 from mathlib.Data.Set.Defs use Set, Set-has_membership
 from mathlib.Order.Notation use ⊤
 from mathlib.Prelude.Base use
-    Add, Coded, El, El-encodes, Mul, dec, eqv, iff_by, in_eq, out_eq, Π_encodes, ∀ᵖ, ≡_encodes, ↥◌,
-    ◌*◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
-
--- ### `Set.center` as a `Subsemigroup`.
-
-pub mod Subsemigroup where
-  -- The center of a semigroup `M` is the set of elements that commute with everything in `M`
-  unfoldable pub center {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → Subsemigroup M
-  center M = record { carrier = Set.center M; mul_mem'' = λ _ _. Set.mul-mem-center }
-
-pub mod AddSubsemigroup where
-  -- The center of an additive semigroup `M` is the set of elements that commute with
-  -- everything in `M`
-  unfoldable pub center {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃addM : Add M⦄ → AddSubsemigroup M
-  center M = record { carrier = Set.add_center M; add_mem'' = λ _ _. Set.add-mem-add_center }
-
-pub mod Subsemigroup where
-  -- The center of a magma is commutative and associative.
-  instance abbrev pub center-comm_semigroup {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → CommSemigroup (↥ (center M))
-  center-comm_semigroup {M} = record {
-    to_semigroup = record {
-      to_mul = MulMemClass.mul (center M);
-      mul_assoc' =
-          unfold Set Set.center SetLike.coe center ◌∈ᵖ◌ in
-          λ x b x'. in_eq (Subtype.ext (IsMulCentral.mid_assoc (dec b.1) x.0 x'.0));
-    };
-    mul_comm' =
-        unfold Commuteᵖ SemiconjByᵖ Set Set.center SetLike.coe center ◌∈ᵖ◌ in
-        λ a x. in_eq (Subtype.ext (dec ((dec {P = IsMulCentral a.0} a.1).comm' x.0)));
-  }
-
-pub from Subsemigroup use center-comm_semigroup as Subsemigroup-center-comm_semigroup
-
-pub mod AddSubsemigroup where
-  -- The center of an additive magma is commutative and associative.
-  instance abbrev pub center-add_comm_semigroup {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ → AddCommSemigroup (↥ (center M))
-  center-add_comm_semigroup {M} = record {
-    to_add_semigroup = record {
-      to_add = AddMemClass.add (center M);
-      add_assoc' =
-          unfold center Set Set.add_center SetLike.coe ◌∈ᵖ◌ in
-          λ x b x'. in_eq (Subtype.ext (IsAddCentral.mid_assoc (dec b.1) x.0 x'.0));
-    };
-    add_comm' =
-        unfold AddCommuteᵖ AddSemiconjByᵖ center Set Set.add_center SetLike.coe ◌∈ᵖ◌ in
-        λ a x. in_eq (Subtype.ext (dec ((dec {P = IsAddCentral a.0} a.1).comm' x.0)));
-  }
-
 pub from AddSubsemigroup use center-add_comm_semigroup as AddSubsemigroup-center-add_comm_semigroup
-
-pub mod Subsemigroup where
-  pub mem-center_iff {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃sgM : Semigroup M⦄ {z : M}
-      → z ∈ center M ↔ ((g : M) → g * z ≡ z * g)
-  unfolding SetLike.coe center ◌∈ᵖ◌
-  mem-center_iff = Semigroup.mem-center_iff
-
-pub mod AddSubsemigroup where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃sgM : AddSemigroup M⦄ where
-    pub mem-center_iff : {z : M} → z ∈ center M ↔ ((g : M) → g + z ≡ z + g)
-    unfolding center SetLike.coe ◌∈ᵖ◌
-    mem-center_iff = AddSemigroup.mem-center_iff
-
-    pub decidable_mem_center-mem-center_iff :
-        (a : M) → a ∈ center M ↔ El (∀ᵖ λ (b : M). b + a ≡ᵖ a + b)
-    unfolding center SetLike.coe ◌∈ᵖ◌
-    decidable_mem_center-mem-center_iff a = iff_by (eqv (AddSemigroup.mem-center_iff {z = a}))
-
-    instance abbrev pub decidable_mem_center :
-        (a : M) ⦃dMa : Decidable (∀ᵖ λ (b : M). b + a ≡ᵖ a + b)⦄ → Decidable (a ∈ᵖ center M)
-    decidable_mem_center a =
-        decidable_of_iff' (∀ᵖ λ (b : M). b + a ≡ᵖ a + b) (decidable_mem_center-mem-center_iff a)
-
 pub from AddSubsemigroup use decidable_mem_center as AddSubsemigroup-decidable_mem_center
-
-pub mod Subsemigroup where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃sgM : Semigroup M⦄ where
-    pub decidable_mem_center-mem-center_iff :
-        (a : M) → a ∈ center M ↔ El (∀ᵖ λ (b : M). b * a ≡ᵖ a * b)
-    unfolding SetLike.coe center ◌∈ᵖ◌
-    decidable_mem_center-mem-center_iff a = iff_by (eqv (Semigroup.mem-center_iff {z = a}))
-
-    instance abbrev pub decidable_mem_center :
-        (a : M) ⦃dMa : Decidable (∀ᵖ λ (b : M). b * a ≡ᵖ a * b)⦄ → Decidable (a ∈ᵖ center M)
-    decidable_mem_center a =
-        decidable_of_iff' (∀ᵖ λ (b : M). b * a ≡ᵖ a * b) (decidable_mem_center-mem-center_iff a)
-
+pub from Subsemigroup use center-comm_semigroup as Subsemigroup-center-comm_semigroup
 pub from Subsemigroup use decidable_mem_center as Subsemigroup-decidable_mem_center
-
 pub mod AddSubsemigroup where
-  pub center-eq-top {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃sgM : AddCommSemigroup M⦄ → center M ≡ ⊤
-  unfolding center Injectiveᵖ SetLike.coe
-  center-eq-top M = out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (Set.add_center-eq-univ M))
-
+pub mod AddSubsemigroup where
+pub mod AddSubsemigroup where
+pub mod AddSubsemigroup where
 pub mod Subsemigroup where
-  pub center-eq-top {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃sgM : CommSemigroup M⦄ → center M ≡ ⊤
-  unfolding Injectiveᵖ SetLike.coe center
-  center-eq-top M = out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (Set.center-eq-univ M))
-
--- ── rulesets
+pub mod Subsemigroup where
+pub mod Subsemigroup where
+pub mod Subsemigroup where
+pub mod Subsemigroup where
 pub ruleset simps = (AddSubsemigroup.center-eq-top, Subsemigroup.center-eq-top)
+use mathlib.Algebra.Group.Center.AddSemigroup
+use mathlib.Algebra.Group.Center.IsAddCentral
+use mathlib.Algebra.Group.Center.IsMulCentral
+use mathlib.Algebra.Group.Center.Semigroup
+use mathlib.Algebra.Group.Center.Set
+use mathlib.Algebra.Group.Subsemigroup.Defs.AddMemClass
+use mathlib.Algebra.Group.Subsemigroup.Defs.MulMemClass
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.Subtype

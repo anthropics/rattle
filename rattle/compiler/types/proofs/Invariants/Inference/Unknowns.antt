@@ -1,111 +1,111 @@
+
+
+
+
+
+
+
+
+
+
+
+            ↔ (FitsSlots it now.self.old × AreAllEqual now.pairs it));
+          (now.self.old ≡ now.args.self.old)
+          HasSlots now.table.now now.self.old × (length now.self.old ≡ length now.args.self.old);
+          HasSlots now.table.now now.self.old × (length now.self.old ≡ length now.args.self.old);
+          let own = now.fields_of-self in
+          × (own.len ≤ length own.slots);
+          × Covers own.trail own.slots
+          λ it. All (λ part. size (it.of_type part) < size (it.of_type now.args.ty)) now.walk;
+          → (FitsSlots it now.args.self.old × AreEqual now.args.left now.args.right it)
+          → FitsTable it now.table.now
+        (λ at. now.unknown-initial ≤ now.unknown-end → at ≤ now.unknown-end) now.unknown
+        (λ at. now.unknown-initial ≤ now.unknown-end → at ≤ now.unknown-end) now.unknown
+        now.index
+        λ index-at.
+        λ unknown-at.
+        λ unknown-at.
+        λ written-index. now.self.old ≡ now.args.self.old;
+      Always now.table.now now.self.now (AreEqual now.current now.args.ty)
+      Covers own.trail own.slots
+      HasAll now.table.now now.walk
+      HasSlots now.table.now now.self.old
+      let own = now.fields_of-self in
+      loops.Counted now.written-iterator-initial now.written-iterator
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.unknown-initial
+      loops.Ranged now.unknown-initial
+      × ((it : Solution)
+      × (length own.slots ≡ length now.args.self.old);
+      × (own.len ≤ length own.slots)
+      × Always now.table.now now.self.now
+      × Has now.table.now now.current;
+      × HasPairs now.table.now now.pairs
+      λ now. (now.self.old ≡ now.args.self.old) × AllNodes (Has now.table.now) now.walk.schedule;
+    Always, AreAllEqual, AreEqual, FitsSlots, FitsTable, Solution, size
+    goal.inference-unknowns-impl-Unknowns-any_has_open-given {0}
+    goal.inference-unknowns-impl-Unknowns-any_is_larger-given {0}
+    goal.inference-unknowns-impl-Unknowns-default_numbers-given {0}
+    goal.inference-unknowns-impl-Unknowns-measure_deep-given {0}
+    goal.inference-unknowns-impl-Unknowns-measure_shallow-given {0}
+    goal.inference-unknowns-impl-Unknowns-occurs_inside-given {0}
+    goal.inference-unknowns-impl-Unknowns-resolve-given {0}
+    goal.inference-unknowns-impl-Unknowns-shorten_chains-given {0}
+    goal.inference-unknowns-impl-Unknowns-truncate-given {0}
+    goal.inference-unknowns-impl-Unknowns-unify_parts-given {0}
+  loop-index = λ now.
+  loop-pairs = λ now.
+  loop-self = λ now.
+  loop-self = λ now.
+  loop-unknown = λ now.
+  loop-unknown = λ now.
+  loop-walk = λ now.
+  loop-walk = λ now. HasAll now.table.now now.walk;
+  loop-written = λ now.
+  parts =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Unknowns {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub inference-unknowns-impl-Unknowns-any_has_open :
+abbrev pub inference-unknowns-impl-Unknowns-any_is_larger :
+abbrev pub inference-unknowns-impl-Unknowns-default_numbers :
+abbrev pub inference-unknowns-impl-Unknowns-measure_deep :
+abbrev pub inference-unknowns-impl-Unknowns-measure_shallow :
+abbrev pub inference-unknowns-impl-Unknowns-occurs_inside :
+abbrev pub inference-unknowns-impl-Unknowns-resolve :
+abbrev pub inference-unknowns-impl-Unknowns-shorten_chains :
+abbrev pub inference-unknowns-impl-Unknowns-truncate :
+abbrev pub inference-unknowns-impl-Unknowns-unify_parts :
+from native.List use length
 from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.types.crate.given {𝓁} as goal
 from Rattle.types.specs.Layout.Trail use Covers
 from Rattle.types.specs.Ranges use HasAll, HasPairs, HasSlots
 from Rattle.types.specs.Table use Has
 from Rattle.types.specs.Unify use
-    Always, AreAllEqual, AreEqual, FitsSlots, FitsTable, Solution, size
 from Rattle.walk.specs.Postorder use AllNodes
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Quantifiers use All
-from native.List use length
 from std.Logic use ◌↔◌
 from std.Path use ◌≡◌
-
-abbrev pub inference-unknowns-impl-Unknowns-any_has_open :
-    goal.inference-unknowns-impl-Unknowns-any_has_open-given {0}
 inference-unknowns-impl-Unknowns-any_has_open = record {
-  loop-walk = λ now. HasAll now.table.now now.walk;
-}
-
-abbrev pub inference-unknowns-impl-Unknowns-any_is_larger :
-    goal.inference-unknowns-impl-Unknowns-any_is_larger-given {0}
 inference-unknowns-impl-Unknowns-any_is_larger = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          let own = now.fields_of-self in
-          (now.self.old ≡ now.args.self.old)
-          × Covers own.trail own.slots
-          × (own.len ≤ length own.slots);
-}
-
-abbrev pub inference-unknowns-impl-Unknowns-default_numbers :
-    goal.inference-unknowns-impl-Unknowns-default_numbers-given {0}
 inference-unknowns-impl-Unknowns-default_numbers = record {
-  loop-unknown = λ now.
-      loops.Ranged now.unknown-initial
-        (λ at. now.unknown-initial ≤ now.unknown-end → at ≤ now.unknown-end) now.unknown
-        λ unknown-at.
-          HasSlots now.table.now now.self.old × (length now.self.old ≡ length now.args.self.old);
-}
-
-abbrev pub inference-unknowns-impl-Unknowns-measure_deep :
-    goal.inference-unknowns-impl-Unknowns-measure_deep-given {0}
 inference-unknowns-impl-Unknowns-measure_deep = record {
-  parts =
-      λ now. (now.self.old ≡ now.args.self.old) × AllNodes (Has now.table.now) now.walk.schedule;
-}
-
-abbrev pub inference-unknowns-impl-Unknowns-measure_shallow :
-    goal.inference-unknowns-impl-Unknowns-measure_shallow-given {0}
 inference-unknowns-impl-Unknowns-measure_shallow = record {
-  loop-written = λ now.
-      loops.Counted now.written-iterator-initial now.written-iterator
-        λ written-index. now.self.old ≡ now.args.self.old;
-}
-
-abbrev pub inference-unknowns-impl-Unknowns-occurs_inside :
-    goal.inference-unknowns-impl-Unknowns-occurs_inside-given {0}
 inference-unknowns-impl-Unknowns-occurs_inside = record {
-  loop-walk = λ now.
-      HasAll now.table.now now.walk
-      × Always now.table.now now.self.now
-          λ it. All (λ part. size (it.of_type part) < size (it.of_type now.args.ty)) now.walk;
-}
-
-abbrev pub inference-unknowns-impl-Unknowns-resolve :
-    goal.inference-unknowns-impl-Unknowns-resolve-given {0}
 inference-unknowns-impl-Unknowns-resolve = record {
-  loop-self = λ now.
-      Always now.table.now now.self.now (AreEqual now.current now.args.ty)
-      × Has now.table.now now.current;
-}
-
-abbrev pub inference-unknowns-impl-Unknowns-shorten_chains :
-    goal.inference-unknowns-impl-Unknowns-shorten_chains-given {0}
 inference-unknowns-impl-Unknowns-shorten_chains = record {
-  loop-unknown = λ now.
-      loops.Ranged now.unknown-initial
-        (λ at. now.unknown-initial ≤ now.unknown-end → at ≤ now.unknown-end) now.unknown
-        λ unknown-at.
-          HasSlots now.table.now now.self.old × (length now.self.old ≡ length now.args.self.old);
-}
-
-abbrev pub inference-unknowns-impl-Unknowns-truncate :
-    goal.inference-unknowns-impl-Unknowns-truncate-given {0}
 inference-unknowns-impl-Unknowns-truncate = record {
-  loop-self = λ now.
-      let own = now.fields_of-self in
-      Covers own.trail own.slots
-      × (own.len ≤ length own.slots)
-      × (length own.slots ≡ length now.args.self.old);
-}
-
-abbrev pub inference-unknowns-impl-Unknowns-unify_parts :
-    goal.inference-unknowns-impl-Unknowns-unify_parts-given {0}
 inference-unknowns-impl-Unknowns-unify_parts = record {
-  loop-pairs = λ now.
-      HasSlots now.table.now now.self.old
-      × HasPairs now.table.now now.pairs
-      × ((it : Solution)
-          → FitsTable it now.table.now
-          → (FitsSlots it now.args.self.old × AreEqual now.args.left now.args.right it)
-            ↔ (FitsSlots it now.self.old × AreAllEqual now.pairs it));
+mod Unknowns {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.types.crate.given {𝓁} as goal
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

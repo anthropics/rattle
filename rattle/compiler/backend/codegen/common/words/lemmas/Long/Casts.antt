@@ -1,8 +1,54 @@
+
+
+
+
+
+                  (exactly _ (if_truncated signed y)))),
+                subst⁻¹ (λ h. Gives (exact ty (to_signed (h + 1) y))) wide
+              λ is_not. rw is_not (
+              λ is_not. rw is_not tt),
+            by_test (is_nan y) (λ is_so. rw is_so tt)
+            by_test (whole own y) (λ is_so. rw is_so (exactly _ (if_exact signed f y is_so)))
+          arithmetic_value mode forgets _ (format_for f) _ (is_converted signed f a a_fits).1
+          by_test (fits ty b) (λ does. rw does (gives b (same does))) λ fails. rw fails tt in
+          rw it.reads_as (
+          rw it.reads_as (gives _ (ap (λ h. clamp ty (to_signed h y)) wide)))
+          → (fits ty b ≡ true → b ≡ clamp ty (to_signed 128 y))
+          → Gives (exact ty b) =
+        (long_type signed) a is_float
+        (rw it.reads_as (
+        EachCast Gives Gives (Mir.int (long_type signed)) a
+        EachCast Gives Gives to (Value.int (long_type signed) a)
+        is_saturated signed f x it.is_small
+        λ b same.
+        λ b same. long_result signed found b (value ∙ ap (λ c. split (long_bits c)) (sym same)) in
+        λ mode forgets.
+        ∙ ap (λ b. split (long_bits (clamp ty b))) (to_signed-seen forgets (of_bits own x) 128) in
+      from_int (IsResult true (to_float signed f (split (long_bits a))).low) tt (format_for f) to
+      let (forgets, it) = operand own x a has_format holds in
+      let exactly : (b : ℤ)
+      let found = from_float signed f x in
+      let gives : (b : ℤ) → b ≡ clamp ty (to_signed 128 y) → Gives (some (Value.int ty b)) =
+      let Gives = IsLong found in
+      let own = format_for f in
+      let ty = long_type signed in
+      let value =
+      let wide = long_width signed in
+      let y = seen forgets (of_bits own x) in
+      to_int ty Gives Gives own a has_format tt
+      → fits (long_type signed) a ≡ true
+      → HasFormat (format_for f) a
+      → HoldsFloat x a
+      → IsFloatType (format_for f) to
+      → let Gives = IsLong (from_float signed f x) in
+      → let Gives = IsResult true (to_float signed f (split (long_bits a))).low in
+  casting_long a to is_float a_fits =
+  casting_to_long x a has_format holds =
+  pub casting_long : (a : ℤ) (to : Mir.Ty)
+  pub casting_to_long : (x : ℕ) (a : Value)
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Each cast between an integer of 128 bits and a float gives MIR's value.
-
+-- SPDX-License-Identifier: Apache-2.0
 from Prim.Native.Nat use ℕ, ◌+◌
 from Rattle.machine.types use Float
 from Rattle.o3_rules.specs.Lemmas.Floats.Casts use from_int, to_int, to_signed-seen
@@ -20,58 +66,12 @@ from RattleIeee.Convert use to_signed, whole
 from RattleIeee.Float use is_nan
 from RattleIntegers.Integer use ℤ
 from RattleLanguage.Operators use clamp, exact
-use RattleLanguage.Syntax as Mir
 from RattleLanguage.Value use Value, fits, width
 from std.Bool use Bool, false, true
 from std.Option use some
 from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
-
 long_width : (signed : Bool) → width (long_type signed) ≡ 128
-long_width true = refl
 long_width false = refl
-
+long_width true = refl
 mod _ (signed : Bool) (f : Float) where
-  pub casting_long : (a : ℤ) (to : Mir.Ty)
-      → IsFloatType (format_for f) to
-      → fits (long_type signed) a ≡ true
-      → let Gives = IsResult true (to_float signed f (split (long_bits a))).low in
-        EachCast Gives Gives to (Value.int (long_type signed) a)
-  casting_long a to is_float a_fits =
-      from_int (IsResult true (to_float signed f (split (long_bits a))).low) tt (format_for f) to
-        (long_type signed) a is_float
-        λ mode forgets.
-          arithmetic_value mode forgets _ (format_for f) _ (is_converted signed f a a_fits).1
-
-  pub casting_to_long : (x : ℕ) (a : Value)
-      → HasFormat (format_for f) a
-      → HoldsFloat x a
-      → let Gives = IsLong (from_float signed f x) in
-        EachCast Gives Gives (Mir.int (long_type signed)) a
-  casting_to_long x a has_format holds =
-      let own = format_for f in
-      let ty = long_type signed in
-      let (forgets, it) = operand own x a has_format holds in
-      let y = seen forgets (of_bits own x) in
-      let found = from_float signed f x in
-      let Gives = IsLong found in
-      let value =
-        is_saturated signed f x it.is_small
-        ∙ ap (λ b. split (long_bits (clamp ty b))) (to_signed-seen forgets (of_bits own x) 128) in
-      let gives : (b : ℤ) → b ≡ clamp ty (to_signed 128 y) → Gives (some (Value.int ty b)) =
-        λ b same. long_result signed found b (value ∙ ap (λ c. split (long_bits c)) (sym same)) in
-      let exactly : (b : ℤ)
-          → (fits ty b ≡ true → b ≡ clamp ty (to_signed 128 y))
-          → Gives (exact ty b) =
-        λ b same.
-          by_test (fits ty b) (λ does. rw does (gives b (same does))) λ fails. rw fails tt in
-      let wide = long_width signed in
-      to_int ty Gives Gives own a has_format tt
-        (rw it.reads_as (
-            by_test (whole own y) (λ is_so. rw is_so (exactly _ (if_exact signed f y is_so)))
-              λ is_not. rw is_not tt),
-          rw it.reads_as (
-            by_test (is_nan y) (λ is_so. rw is_so tt)
-              λ is_not. rw is_not (
-                subst⁻¹ (λ h. Gives (exact ty (to_signed (h + 1) y))) wide
-                  (exactly _ (if_truncated signed y)))),
-          rw it.reads_as (gives _ (ap (λ h. clamp ty (to_signed h y)) wide)))
+use RattleLanguage.Syntax as Mir

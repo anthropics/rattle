@@ -1,62 +1,62 @@
--- Copyright (c) 2024 Xavier Roblot. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Xavier Roblot
--- Modified by Anthropic, 2026-12-13
---
--- # Intervals are locally closed
---
--- We prove that the intervals on a topological ordered space are locally closed.
 
-from mathlib.Base.Sets.Iter use Coded
-from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder, PartialOrder-to_preorder,
-    Preorder, SemilatticeInf-to_partial_order, distrib_lattice_of_linear_order
-from mathlib.Prelude.Topology use
+
+
+
+
+
+
+
+
+
+
+        → IsLocallyClosed (Set.Ioo a b)
+        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIciTopology X⦄ {a : X} → IsLocallyClosed (Set.Iio a)
+        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIciTopology X⦄ {a b : X} → IsLocallyClosed (Set.Ico a b)
+        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIicTopology X⦄ {a : X} → IsLocallyClosed (Set.Ioi a)
+        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIicTopology X⦄ {a b : X} → IsLocallyClosed (Set.Ioc a b)
+        ⦃oX : Preorder X⦄ ⦃octX : OrderClosedTopology X⦄ {a b : X} → IsLocallyClosed (Set.Icc a b)
     ClosedIciTopology, ClosedIicTopology, IsLocallyClosed, OrderClosedTopology, TopologicalSpace
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use is_locally_closed
-  pub from mathlib.Topology.Order.OrderClosed.IsClosed use icc, ici, iic
-pub mod IsLocallyClosed where
-  pub from mathlib.Topology.LocallyClosed.IsLocallyClosed use inter
-mod IsOpen where
-  pub from mathlib.Topology.Basic.IsOpen use is_locally_closed
-  pub from mathlib.Topology.Order.OrderClosed.IsOpen use iio, ioi, ioo
-
-mod Set where
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder, PartialOrder-to_preorder,
+    icc = IsClosed.is_locally_closed IsClosed.icc
+    ici = search (IsClosed.ici, IsClosed.is_locally_closed)
+    ico = rw (← Set.Iio-inter-Ici) (inter iio ici)
+    iic = IsClosed.is_locally_closed IsClosed.iic
+    iio = IsOpen.is_locally_closed IsOpen.iio
+    ioc = rw (← Set.Iic.inter-Ioi) (inter iic ioi)
+    ioi = IsOpen.is_locally_closed IsOpen.ioi
+    ioo = IsOpen.is_locally_closed IsOpen.ioo
+    Preorder, SemilatticeInf-to_partial_order, distrib_lattice_of_linear_order
+    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use inter-Ioi
+    pub icc :
+    pub ici : ⦃oX : Preorder X⦄ ⦃citX : ClosedIciTopology X⦄ {a : X} → IsLocallyClosed (Set.Ici a)
+    pub ico :
+    pub iic : ⦃oX : Preorder X⦄ ⦃citX : ClosedIicTopology X⦄ {a : X} → IsLocallyClosed (Set.Iic a)
+    pub iio :
+    pub ioc :
+    pub ioi :
+    pub ioo : ⦃oX : LinearOrder X⦄ ⦃octX : OrderClosedTopology X⦄ {a b : X}
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
   pub from mathlib.Order.Interval.Set.Basic.Set use Iio-inter-Ici
   pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Ico, Iic, Iio, Ioc, Ioi, Ioo
-
+  pub from mathlib.Topology.Basic.IsClosed use is_locally_closed
+  pub from mathlib.Topology.Basic.IsOpen use is_locally_closed
+  pub from mathlib.Topology.LocallyClosed.IsLocallyClosed use inter
+  pub from mathlib.Topology.Order.OrderClosed.IsClosed use icc, ici, iic
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use iio, ioi, ioo
   pub mod Iic where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use inter-Ioi
-
+--
+--
+-- # Intervals are locally closed
+-- Authors: Xavier Roblot
+-- Copyright (c) 2024 Xavier Roblot. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We prove that the intervals on a topological ordered space are locally closed.
+from mathlib.Base.Sets.Iter use Coded
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+mod IsClosed where
+mod IsOpen where
+mod Set where
 pub mod IsLocallyClosed where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    pub icc :
-        ⦃oX : Preorder X⦄ ⦃octX : OrderClosedTopology X⦄ {a b : X} → IsLocallyClosed (Set.Icc a b)
-    icc = IsClosed.is_locally_closed IsClosed.icc
-
-    pub ioo : ⦃oX : LinearOrder X⦄ ⦃octX : OrderClosedTopology X⦄ {a b : X}
-        → IsLocallyClosed (Set.Ioo a b)
-    ioo = IsOpen.is_locally_closed IsOpen.ioo
-
-    pub ici : ⦃oX : Preorder X⦄ ⦃citX : ClosedIciTopology X⦄ {a : X} → IsLocallyClosed (Set.Ici a)
-    ici = search (IsClosed.ici, IsClosed.is_locally_closed)
-
-    pub iic : ⦃oX : Preorder X⦄ ⦃citX : ClosedIicTopology X⦄ {a : X} → IsLocallyClosed (Set.Iic a)
-    iic = IsClosed.is_locally_closed IsClosed.iic
-
-    pub ioi :
-        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIicTopology X⦄ {a : X} → IsLocallyClosed (Set.Ioi a)
-    ioi = IsOpen.is_locally_closed IsOpen.ioi
-
-    pub iio :
-        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIciTopology X⦄ {a : X} → IsLocallyClosed (Set.Iio a)
-    iio = IsOpen.is_locally_closed IsOpen.iio
-
-    pub ioc :
-        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIicTopology X⦄ {a b : X} → IsLocallyClosed (Set.Ioc a b)
-    ioc = rw (← Set.Iic.inter-Ioi) (inter iic ioi)
-
-    pub ico :
-        ⦃oX : LinearOrder X⦄ ⦃citX : ClosedIciTopology X⦄ {a b : X} → IsLocallyClosed (Set.Ico a b)
-    ico = rw (← Set.Iio-inter-Ici) (inter iio ici)
+pub mod IsLocallyClosed where

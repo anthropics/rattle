@@ -1,511 +1,511 @@
--- Copyright (c) 2026 Thomas Browning. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Thomas Browning
--- Modified by Anthropic, 2026-12-13
---
--- # Lengths along extensions of local rings
---
--- This file proves results relating lengths along extensions of local rings.
---
--- ## Main results
--- - `IsLocalRing.length-restrict_scalars`: If B/A is an extension of local rings, and if `M`
---   is a `B`-module, then ℓ_A(M) = ℓ_B(M) * [κ(B) : κ(A)].
--- - `IsLocalRing.length-base_change`: If B/A is a flat extension of local rings, and if `M` is an
---   `A`-module, then ℓ_B(B ⊗[A] M) = ℓ_A(M) * ℓ_B(B ⧸ m_A).
 
-from mathlib.Algebra.Algebra.Basic use
-    Algebra-to_smul_comm_class, IsScalarTower-to_smul_comm_class, IsScalarTower-to_smul_comm_class'
-from mathlib.Algebra.Algebra.Defs use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    (Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))))
+                    x * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
+                    x * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
+                    x + Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
+                  (Algebra.TensorProduct.quot_ideal_map_equiv_tensor_quot B I))))
+                  (IsLocalRing.ResidueField B)
+                  (Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))))
+                  (Submodule.mk_q (LinearMap.range (Submodule.inclusion hle)))
+                  (sym (CharP.cast-eq-zero ℕ∞ 0)))
+                  (sym (CharP.cast-eq-zero ℕ∞ 0)))
+                  (sym (Nat.cast-add i.val 1 ∙ ap (λ y. ℕ↑ i.val + y) Nat.cast-one))
+                  (sym (Nat.cast-add i.val 1 ∙ ap (λ y. ℕ↑ i.val + y) Nat.cast-one))
+                  (λ x.
+                  (λ x.
+                  (λ x.
+                  add-one-mul (ℕ↑ i.val)
+                  hi
+                  ⦃cM = cRB⦄
+                  ⦃modRM = IsLocalRing.ResidueField.module_of_algebra B {R₀ = A}⦄
+                  ⦃module_M₃ = IsLocalRing.ResidueField.module_of_algebra B {R₀ = B}⦄ e
+                (IsFiniteLength.iff_IsNoetherian-IsArtinian.0 (Module.length-ne-top_iff.0 e)))) in
+                (IsFiniteLength.iff_IsNoetherian-IsArtinian.0 (Module.length-ne-top_iff.0 n)))) in
+                (IsLocalRing.ResidueField B)
+                (Submodule.inclusion-Injective le)
+                (Submodule.mk_q (LinearMap.range (Submodule.inclusion hle)))))
+                (Submodule.mk_q (Submodule.comap (Submodule.subtype q) p))
+                (Submodule.mk_q-Surjective (Submodule.comap (Submodule.subtype q) p)))
+                (⟦ TensorProduct.AlgebraTensorModule.l_tensor {R = A} B B {N = ↥ p} {Q = ↥ q} ⟧ f)
+                (⟦ TensorProduct.AlgebraTensorModule.l_tensor {R = A} B B {N = ↥ q} {Q = A ⧸ I} ⟧ g)
+                * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)) =
+                hf hg hH
+                LinearEquiv.ker-comp e (Submodule.mk_q (Submodule.comap (Submodule.subtype q) p))
+                Submodule.IsArtinian-of_IsArtinian-TensorProduct_of_FaithfullyFlat
+                ∙ Submodule.ker-mk_q (LinearMap.range (Submodule.inclusion hle))) in
+                ∙ Submodule.ker-mk_q (Submodule.comap (Submodule.subtype q) p)
+                ∙ sym (Submodule.range-inclusion p q le)))
+                ⦃cM = cRB⦄
+                ⦃modRM = IsLocalRing.ResidueField.module_of_algebra B {R₀ = A}⦄
+                ⦃modRP = IsLocalRing.ResidueField.module_of_algebra B {R₀ = B}⦄).1
+                ⦃modSM₂ = _⦄⦄
+              (algebra_map A B)))))))
+              (Fin.last s.length) in
+              (IsLocalRing.eq-maximal_ideal hm.0)
+              (IsLocalRing.ResidueField A)
+              (IsLocalRing.ResidueField B)
+              (IsLocalRing.ResidueField B)
+              (LinearEquiv.ker-comp ⦃cM₃ = cRB⦄
+              (LinearEquiv.length-eq (Submodule.to_base_change-to_linear_equiv B p))
+              (LinearMap.comp ⦃module_M₃ = _⦄ e.to_linear_map
+              (Module.FaithfullyFlat.l_tensor-Injective_iff_Injective A B f ⦃ffRM = ff⦄).1
+              (Module.length-CompositionSeries s hs.0 hs.1)
+              (Module.length-CompositionSeries s hs.0 hs.1))
+              (Submodule.mk_q-Surjective (LinearMap.range (Submodule.inclusion hle))))
+              (sym (LinearEquiv.length-eq (AlgEquiv.to_linear_equiv
+              (sym (Submodule.base_change-top B) ∙ ap (Submodule.base_change B) (sym hs.1))
+              (sym hA)
+              (λ x. x * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
+              (λ z. z * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
+              (↥ q ⧸ LinearMap.range (Submodule.inclusion hle))
+              * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))
+              * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))
+              + Module.length A
+              + Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) I)
+              And.imp (IsNoetherian.of_tower A) (IsArtinian.of_tower A)
+              And.imp Submodule.IsNoetherian-of_IsNoetherian-TensorProduct_of_FaithfullyFlat
+              B
+              CovBy.length-base_change B (c i)
+              CovBy.length-restrict_scalars A (cv i)
+              f (#' 0) ≡ ⊥ₒ)
+              LinearMap.comp e.to_linear_map
+              LinearMap.Exact-iff.1 (
+              Module.length B (B ⊗⟨ A ⟩ ↥ q)
+              Module.length-eq-add_of_Exact
+              Surjective.comp (LinearEquiv.surjective e)
+              ∙ ap
+              ∙ ap
+              ∙ ap
+              ∙ ap (λ p. Module.length B (↥ p)) (Submodule.base_change-bot {R = A} {M = M} B)
+              ∙ ap (λ x. x * Module.length (ResidueField A) (ResidueField B))
+              ∙ ap (λ x. x * Module.length (ResidueField A) (ResidueField B))
+              ∙ ap (λ x. x + Module.length (ResidueField A) (ResidueField B)) hi
+              ∙ Module.length-bot
+              ∙ Module.length-eq-zero
+              ∙ sym (
+              ∙ sym (add-one-mul (ℕ↑ i.val) (Module.length (ResidueField A) (ResidueField B)))
+              ∙ sym (zero-mul
+              ∙ sym (zero-mul (Module.length (ResidueField A) (ResidueField B)))
+              ≡ Module.length B (B ⊗⟨ A ⟩ ↥ p) + Module.length B (B ⊗⟨ A ⟩ (A ⧸ I))
+              ≡ ℕ↑ s.length
+              ⦃cM = cRB⦄
+              ⦃cR = cRA⦄
+              ⦃csmM = LinearMap.IsScalarTower.compatible_smul ⦃cM₂ = cRB⦄ ⦃smulRM₂ = _⦄
+              ⦃modRM = IsLocalRing.ResidueField.has_module⦄
+              ⦃modRN = IsLocalRing.ResidueField.module_of_algebra B {R₀ = B}⦄
+            ((iff_quot-IsSimple hle).0 h)
+            (ap (λ p. Module.length B (↥ Submodule.base_change B p)) h0
+            (ap (λ x. Module.length A (↥ x)) h0
+            (IsLocalRing.eq-maximal_ideal hI) e
+            (IsLocalRing.ResidueField B)
+            (IsLocalRing.ResidueField B)
+            (LinearMap.Exact-iff {R = B} ⦃cP = cRB⦄
+            (LinearMap.restrict_scalars A (Submodule.inclusion hle))
+            (LinearMap.restrict_scalars A ⦃cM₂ = cRB⦄ ⦃modRM₂ = _⦄ ⦃modSM₂ = _⦄
+            (rw (IsLocalRing.ResidueField.algebra_map-eq A) IsLocalRing.residue-Surjective)
+            (Submodule.inclusion-Injective hle)
+            (Surjective.comp ⦃cγ = cRB⦄ (LinearEquiv.surjective ⦃cM₂ = cRB⦄ ⦃module_S_M₂ = _⦄ e)
+            (↥ q ⧸ LinearMap.range (Submodule.inclusion hle))
+            + Module.length A
+            B
+            hx
+            IsFiniteLength.iff_IsNoetherian-IsArtinian.1 (
+            IsFiniteLength.iff_IsNoetherian-IsArtinian.1 (
+            key s.length s.to_fun hs.0 (λ i. unfold Set ◌∈ᵖ◌ in RelSeries.step s i)
+            pos_iff_ne-zero.0 Module.length-pos in
+            Submodule.Quotient.Nontrivial-iff.1 (ne_of_lt (map-maximal_ideal-lt-top
+            λ i hi.
+            λ i hi.
+            λ I hI. nonempty_elim hI.1 λ e. main (conv I hI.0 e)
+            ≡ Module.length A (↥ p)
+            ≡ Module.length A M
+            ≡ Module.length A M
+            ≡ Module.length B (B ⊗⟨ A ⟩ ↥ p)
+            ≡ ℕ↑ k.val * Module.length (ResidueField A) (ResidueField B)
+            ≡ ℕ↑ k.val * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))
+            ⦃cM = cRB⦄
+            ⦃modRM = IsLocalRing.ResidueField.module_of_algebra B {R₀ = A}⦄
+            ⦃modRN = IsLocalRing.ResidueField.module_of_algebra B {R₀ = B}⦄
+          + Module.length (IsLocalRing.ResidueField A) (IsLocalRing.ResidueField B)
+          + Module.length B (B ⧸ Ideal.map· (algebra_map A B) (IsLocalRing.maximal_ideal A))
+          ex
+          ex :
+          ex =
+          Fin.induction
+          Fin.induction
+          g : ↥ q →ₗ⟨ A ⟩ A ⧸ I
+          g =
+          hA
+          hB
+          hf : Injective ⟦ LinearMap.l_tensor B f ⟧
+          hf =
+          hg : Surjective ⟦ LinearMap.l_tensor B g ⟧
+          hg = (Module.FaithfullyFlat.l_tensor-Surjective_iff_Surjective A B g ⦃ffRM = ff⦄).1 (
+          hH : Function.Exact ⟦ LinearMap.l_tensor B f ⟧ ⟦ LinearMap.l_tensor B g ⟧
+          hH = (Module.FaithfullyFlat.l_tensor-Exact_iff_Exact A B f g ⦃ffRM = ff⦄).1 (
+          IsFiniteLength A ⟨ M ⟩ gM modAM
+          let hA : Module.length A M ≡ ⊤ = not-ne_iff.0 λ e. h (Module.length-ne-top_iff.0 e) in
+          let hA : Module.length A M ≡ ⊤ = not-ne_iff.0 λ n. h (
+          let hB : Module.length B (B ⊗⟨ A ⟩ M) ≡ ⊤ = not-ne_iff.0 λ e. h (
+          let hB : Module.length B M ≡ ⊤ = not-ne_iff.0 λ n. h (Module.length-ne-top_iff.0 n) in
+          let hx =
+          let instance ff = Module.FaithfullyFlat.of_Flat_of_IsLocalHom {A = A} {B = B} in
+          let ne : Module.length (ResidueField A) (ResidueField B) ≢ 𝟘 =
+          let t : Module.length B (↥ Submodule.base_change B (RelSeries.last s))
+          Module.length A
+          Module.length A (↥ q)
+          Module.length-eq-add_of_Exact ⦃cP = cRB⦄ ⦃modRP = _⦄
+          Module.length-eq_of_Surjective ⦃cR = cRA⦄ ⦃cM = cRB⦄ ⦃modRM = _⦄ ⦃modSM = _⦄
+          obtain ((IsSimpleModule.iff_quot-IsMaximal {R = B}).0 key)
+          subst (λ J. (↥ q ⧸ LinearMap.range (Submodule.inclusion hle)) ≃ₗ⟨ B ⟩ (B ⧸ J))
+          subst (λ S. IsSimpleModule B (↥ q ⧸ S)) (sym (Submodule.range-inclusion p q hle))
+          sym (LinearEquiv.length-eq (Submodule.to_base_change-to_linear_equiv B q))
+          sym Module.length-top
+          sym top
+          unfold IsLocalRing.ResidueField in
+          ¬ IsFiniteLength A ⟨ M ⟩ gM modAM
+          → ((i : Fin n) → f (Fin.cast_succ i) ⋖ f (Fin.succ i))
+          → ((i : Fin s.length) → s.to_fun (Fin.cast_succ i) ⋖ s.to_fun (Fin.succ i))
+          → (k : Fin (n + 1))
+          → (k : Fin (s.length + 1))
+          → (let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} ⦃h = Nat.ne_zero_succ⦄ in
+          → (↥ q ⧸ LinearMap.range (Submodule.inclusion hle)) ≃ₗ⟨ B ⟩ (B ⧸ I)
+          → Ideal.IsMaximal I
+          → Module.length A (↥ (s.to_fun k))
+          → Module.length A (↥ q)
+          → Module.length B (B ⊗⟨ A ⟩ M)
+          → Module.length B (B ⊗⟨ A ⟩ M)
+          → Module.length B (B ⊗⟨ A ⟩ ↥ q)
+          → Module.length B (↥ Submodule.base_change B (f k))
+          → RelSeries.head s ≡ ⊥ₒ
+          → ◌≃ₗ⟨◌⟩◌
+          ∙ ap
+          ∙ ap
+          ∙ ap (λ x. Module.length A (↥ x)) (sym hs.1)
+          ∙ ap (λ x. Module.length B (B ⊗⟨ A ⟩ ↥ p) + x)
+          ∙ ap (λ x. Module.length B (↥ x))
+          ∙ ap (λ x. x * Module.length (ResidueField A) (ResidueField B))
+          ∙ ap (λ x. x * Module.length (ResidueField A) (ResidueField B)) (sym hB)
+          ∙ ap₂ (λ x I. x + Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) I))
+          ∙ key m e
+          ∙ key s hs.0 (λ i. unfold Set ◌∈ᵖ◌ in RelSeries.step s i) (Fin.last s.length)
+          ∙ sym (ENat.top-mul (pos_iff_ne-zero.0 (Module.length-pos_iff.1 (
+          ∙ sym (ENat.top-mul ne)
+          ∙ t
+          ≡ Module.length
+          ≡ Module.length A (↥ p)
+          ◌≃ₗ⟨◌⟩◌
+        (λ h. obtain (IsFiniteLength.iff_exists_CompositionSeries.0 h) λ s hs.
+        algebra_map-eq, has_module, module_of_algebra
+        l_tensor, lift, map, mk
+        l_tensor-Exact_iff_Exact, l_tensor-Injective_iff_Injective,
+        l_tensor-Surjective_iff_Surjective
+        nonempty_elim hm.1 λ e.
+        of_Flat_of_IsLocalHom
+        quot_ideal_map_equiv_tensor_quot
+        where
+        λ h.
+        ≡ Module.length A (↥ p)
+        ≡ Module.length A M * Module.length B (B ⧸ Ideal.map· (algebra_map A B) (maximal_ideal A))
+        ≡ Module.length B (↥ (Submodule.base_change B p))
+      (A : Type ℓ) ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ (M : Type μ) ⦃cM : Coded M⦄
+      (A : Type ℓ) ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ (M : Type μ) ⦃cM : Coded M⦄
+      (A : Type ℓ) ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ {M : Type μ} ⦃cM : Coded M⦄
+      (h : p ⋖ q)
+      base_change, base_change-bot, base_change-top
+      by_em (IsFiniteLength B ⟨ M ⟩ gM modBM)
+      conv : (I : Ideal B)
+      conv I hI e =
+      cRA : Coded (IsLocalRing.ResidueField A)
+      cRA = IsLocalRing.ResidueField.coded {R = A} {rR = rA} {lrR = lrA}
+      cRB : Coded (IsLocalRing.ResidueField B)
+      cRB = IsLocalRing.ResidueField.coded {R = B} {rR = rB} {lrR = lrB}
+      f : ↥ p →ₗ⟨ A ⟩ ↥ q
+      f = Submodule.inclusion le
+      ff : Module.FaithfullyFlat A B
+      ff = Module.FaithfullyFlat.of_Flat_of_IsLocalHom
+      fin :
+      fin h = obtain (IsFiniteLength.iff_exists_CompositionSeries.0 h) λ s hs.
+      hle : p ≤ q
+      hle = le h
+      inclusion, inclusion-Injective, subtype
+      inf :
+      inf h =
+      IsArtinian-of_IsArtinian-TensorProduct_of_FaithfullyFlat,
+      IsNoetherian-of_IsNoetherian-TensorProduct_of_FaithfullyFlat
+      key : (I : Ideal A) (e : (↥ q ⧸ Submodule.comap (Submodule.subtype q) p) ≃ₗ⟨ A ⟩ (A ⧸ I))
+      key : (n : ℕ) (f : Fin (n + 1) → Submodule A M)
+      key : IsSimpleModule B (↥ q ⧸ LinearMap.range (Submodule.inclusion hle))
+      key : {r : SetRel (Submodule B M) (Submodule B M)} (s : RelSeries r)
+      key =
+      key I e =
+      key n f h0 c =
+      key s h0 cv =
+      le : p ≤ q
+      le = CovBy.le h
+      length, length-CompositionSeries, length-bot, length-eq-add_of_Exact, length-eq-zero,
+      length-eq_of_Surjective, length-ne-top_iff, length-pos, length-pos_iff, length-top
+      LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars TensorProduct.AlgebraTensorModule.l_tensor
+      main :
+      main e =
+      obtain (IsSimpleModule.iff_quot-IsMaximal.0 ((iff_quot-IsSimple le).0 h)) λ m hm.
+      ResidueField, residue
+      step1 :
+      step1 =
+      step1 ∙ ap (λ x. Module.length A (↥ p) + x) step2
+      step2 :
+      step2 =
+      TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
+      TensorProduct.AlgebraTensorModule.mk TensorProduct.map
+      top : Module.length A (↥ (⊤ {α = Submodule B M})) ≡ Module.length A M
+      top = unfold SetLike.coe ◌∈ᵖ◌ in Module.length-top
+      {A : Type ℓ} ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ {M : Type μ} ⦃cM : Coded M⦄
+      → Module.length A (↥ q)
+      → Module.length A M ≡ Module.length B M * Module.length (ResidueField A) (ResidueField B)
+      → Module.length B (B ⊗⟨ A ⟩ M)
+      → Module.length B (↥ (Submodule.base_change B q))
+      ⦃algAB : Algebra A B⦄ ⦃lhAB : IsLocalHom A B (algebra_map A B)⦄ ⦃gM : AddCommGroup M⦄
+      ⦃algAB : Algebra A B⦄ ⦃lhAB : IsLocalHom A B (algebra_map A B)⦄ ⦃gM : AddCommGroup M⦄
+      ⦃algAB : Algebra A B⦄ ⦃lhAB : IsLocalHom A B (algebra_map A B)⦄ ⦃gM : AddCommGroup M⦄
+      ⦃algAB : Algebra A B⦄ ⦃lhAB : IsLocalHom A B (algebra_map A B)⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modAM : Module A M⦄ ⦃flatAB : Module.Flat A B⦄
+      ⦃modAM : Module A M⦄ ⦃flatAB : Module.Flat A B⦄ {p q : Submodule A M} (h : p ⋖ q)
+      ⦃modAM : Module A M⦄ ⦃modBM : Module B M⦄ ⦃stA : IsScalarTower A B M⦄
+      ⦃modAM : Module A M⦄ ⦃modBM : Module B M⦄ ⦃stA : IsScalarTower A B M⦄ {p q : Submodule B M}
+      ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃lrA : IsLocalRing A⦄ ⦃lrB : IsLocalRing B⦄
+      ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃lrA : IsLocalRing A⦄ ⦃lrB : IsLocalRing B⦄
+      ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃lrA : IsLocalRing A⦄ ⦃lrB : IsLocalRing B⦄
+      ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃lrA : IsLocalRing A⦄ ⦃lrB : IsLocalRing B⦄
+    #', Coded, El-coded, El-encodes, El-mere, Fin, ap, ap₂, by_em, nonempty_elim, obtain, subst,
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
+    AddGroup-to_sub_neg_monoid
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid
     Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+    Algebra-TensorProduct-left_algebra, Algebra-TensorProduct-semiring
+    Algebra-to_smul_comm_class, IsScalarTower-to_smul_comm_class, IsScalarTower-to_smul_comm_class'
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_semiring, Distrib-right_distrib_class, Distrib-to_mul, Ring-to_add_comm_group,
+    CompleteLinearOrder-to_completely_distrib_lattice, CompletelyDistribLattice-to_complete_lattice,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
+    DivisionRing-to_ring, Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring
+    ENat-add_monoid_with_one, ENat-canonically_ordered_add, ENat-char_zero, ENat-comm_semiring
+    Injective, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set,
+    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-field
+    IsLocalRing-ResidueField-has_module, IsLocalRing-ResidueField-is_scalar_tower_base,
+    IsLocalRing-ResidueField-module_of_algebra, IsLocalRing-is_scalar_tower_residue_field
+    LinearMap-fun_like-coe, LinearMap-has_module, ◌→ₗ⟨◌⟩◌
+    LinearMap-IsScalarTower-compatible_smul, LinearMap-add_comm_monoid, LinearMap-coded,
+    mul_zero_one_class_of_semiring
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, zero-mul
+    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
+    pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule.Quotient use Nontrivial-iff
+    pub from mathlib.RingTheory.Flat.FaithfullyFlat.Algebra.Module.FaithfullyFlat use
+    pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Module.FaithfullyFlat use
+    pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing.ResidueField use
+    pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing.ResidueField use coded
+    pub from mathlib.RingTheory.TensorProduct.Quotient.Algebra.TensorProduct use
+    Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    RingHomCompTriple-ids, RingHomInvPair-ids, RingHomSurjective-ids
+    Semiring-to_non_assoc_semiring, add-one-mul, distrib_of_semiring, mul_zero_class_of_semiring,
+    SetLike-has_membership, Surjective, Unique-subsingleton, ne_of_lt, not-ne_iff, smul_of_mul, ⊤,
+    Submodule, Submodule-add_comm_group, Submodule-add_comm_monoid, Submodule-coded,
+    Submodule-has_bot, Submodule-has_top, Submodule-unique_bot
+    Submodule-has_module, Submodule-is_scalar_tower', Submodule-module', Submodule-partial_order,
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
+    Submodule-set_like, Submodule-set_like-sort
+    sym, Π_encodes, Σ_coded, ℕ, ≡_encodes, ≡_mere, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
+    TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_module,
+    TensorProduct-left_module, TensorProduct-smul_comm_class_left, ◌⊗⟨◌⟩◌
+    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+    where
+    where
+    where
+    where
+    ⊥ₒ, ◌⋖◌
+  -- If B/A is a flat extension of local rings, and if `M` is an `A`-module, then
+  -- If B/A is an extension of local rings, and if `M` is a `B`-module, then
+  -- ℓ_A(M) = ℓ_B(M) * [κ(B) : κ(A)].
+  -- ℓ_B(B ⊗[A] M) = ℓ_A(M) * ℓ_B(B ⧸ m_A).
+  length-base_change A B M ⦃gM⦄ ⦃modAM⦄ = by_em (IsFiniteLength A ⟨ M ⟩ gM modAM) fin inf
+  length-base_change {A} B {p} {q} h =
+  length-restrict_scalars A B M ⦃gM⦄ ⦃modBM⦄ =
+  length-restrict_scalars A {B} ⦃cM⦄ ⦃rA⦄ ⦃rB⦄ ⦃lrA⦄ ⦃lrB⦄ {p} {q} h =
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, last, succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use induction
+  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
+  pub from mathlib.Algebra.Exact.Basic.LinearMap use Exact-iff
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use surjective
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearEquiv use ker-comp
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use range-inclusion
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use ker-mk_q
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q, mk_q-Surjective
+  pub from mathlib.LinearAlgebra.TensorProduct.Tower.Submodule use
+  pub from mathlib.Order.Cover.CovBy use le
+  pub from mathlib.RingTheory.Flat.Basic.Module use Flat
+  pub from mathlib.RingTheory.Flat.Basic.Submodule use to_base_change-to_linear_equiv
+  pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Module use FaithfullyFlat
+  pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Submodule use
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use map, map·
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
+  pub from mathlib.RingTheory.Length.LinearEquiv use length-eq
+  pub from mathlib.RingTheory.Length.Module use
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use eq-maximal_ideal
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
+  pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing use residue-Surjective
+  pub from mathlib.RingTheory.LocalRing.RingHom.Basic.IsLocalRing use map-maximal_ideal-lt-top
+  pub from mathlib.RingTheory.SimpleModule.Basic.CovBy use iff_quot-IsSimple
+  pub length-base_change {ℓ κ μ} :
+  pub length-base_change {ℓ κ μ} :
+  pub length-restrict_scalars {ℓ κ μ} :
+  pub length-restrict_scalars {ℓ κ μ} :
+  pub mod AlgebraTensorModule where
+  pub mod FaithfullyFlat where
+  pub mod IsScalarTower where
+  pub mod Quotient where
+  pub mod ResidueField where
+  pub mod TensorProduct where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₂, flip, lcompₛₗ, mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
+  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use
+  unfolding DFunLike.coe IsLocalRing.residue LinearMap.restrict_scalars
+  unfolding DFunLike.coe LinearMap.compl₂ LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ
+  unfolding RelSeries.head RelSeries.last
+  unfolding RelSeries.head RelSeries.last
+--
+--
+--
+--   `A`-module, then ℓ_B(B ⊗[A] M) = ℓ_A(M) * ℓ_B(B ⧸ m_A).
+--   is a `B`-module, then ℓ_A(M) = ℓ_B(M) * [κ(B) : κ(A)].
+-- # Lengths along extensions of local rings
+-- ## Main results
+-- - `IsLocalRing.length-base_change`: If B/A is a flat extension of local rings, and if `M` is an
+-- - `IsLocalRing.length-restrict_scalars`: If B/A is an extension of local rings, and if `M`
+-- Authors: Thomas Browning
+-- Copyright (c) 2026 Thomas Browning. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file proves results relating lengths along extensions of local rings.
+from mathlib.Algebra.Algebra.Basic use
+from mathlib.Algebra.Algebra.Defs use
 from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
-use mathlib.Algebra.CharP.Defs.CharP
-use mathlib.Algebra.Exact.Basic.Function
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring
 from mathlib.Algebra.Group.Action.Defs use IsScalarTower, IsScalarTower-left
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_sub_neg_monoid
 from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid
 from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
 from mathlib.Algebra.Group.Units.Hom use IsLocalHom
 from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
 from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, zero-mul
 from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
 from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
 from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-IsScalarTower-compatible_smul, LinearMap-add_comm_monoid, LinearMap-coded,
-    LinearMap-fun_like-coe, LinearMap-has_module, ◌→ₗ⟨◌⟩◌
 from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-add_comm_group, Submodule-add_comm_monoid, Submodule-coded,
-    Submodule-has_module, Submodule-is_scalar_tower', Submodule-module', Submodule-partial_order,
-    Submodule-set_like, Submodule-set_like-sort
 from mathlib.Algebra.Module.Submodule.Lattice use
-    Submodule-has_bot, Submodule-has_top, Submodule-unique_bot
 from mathlib.Algebra.Order.IsBotOne use pos_iff_ne-zero
 from mathlib.Algebra.Order.Monoid.Canonical.Defs use is_bot_zero_class
 from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
 from mathlib.Algebra.Ring.CompTypeclasses use
-    RingHomCompTriple-ids, RingHomInvPair-ids, RingHomSurjective-ids
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_semiring, Distrib-right_distrib_class, Distrib-to_mul, Ring-to_add_comm_group,
-    Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, add-one-mul, distrib_of_semiring, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring
 from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like
 from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.Rel use SetRel
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Surjective
 from mathlib.Core.Data.NeZero use ne_zero_nat_hadd_right
-use mathlib.Core.PropLemmas.And
 from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast, ENat-has_top, ℕ∞
 from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
 from mathlib.Data.ENat.Monoid use
-    ENat-add_monoid_with_one, ENat-canonically_ordered_add, ENat-char_zero, ENat-comm_semiring
-use mathlib.Data.ENat.Monoid.ENat
 from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
 from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
 from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
 from mathlib.LinearAlgebra.TensorProduct.Defs use
-    TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_module,
-    TensorProduct-left_module, TensorProduct-smul_comm_class_left, ◌⊗⟨◌⟩◌
 from mathlib.Order.RelSeries use RelSeries
-use mathlib.Order.RelSeries.RelSeries
 from mathlib.Prelude.Base use
-    #', Coded, El-coded, El-encodes, El-mere, Fin, ap, ap₂, by_em, nonempty_elim, obtain, subst,
-    sym, Π_encodes, Σ_coded, ℕ, ≡_encodes, ≡_mere, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteLinearOrder-to_completely_distrib_lattice, CompletelyDistribLattice-to_complete_lattice,
-    Injective, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set,
-    SetLike-has_membership, Surjective, Unique-subsingleton, ne_of_lt, not-ne_iff, smul_of_mul, ⊤,
-    ⊥ₒ, ◌⋖◌
-use mathlib.RingTheory.Artinian.Module.IsArtinian
 from mathlib.RingTheory.FiniteLength use IsFiniteLength
-use mathlib.RingTheory.FiniteLength.IsFiniteLength
 from mathlib.RingTheory.Ideal.Defs use Ideal
 from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-semiring
 from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-algebra_quotient
 from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
 from mathlib.RingTheory.LocalRing.Defs use IsLocalRing, IsLocalRing-to_nontrivial
 from mathlib.RingTheory.LocalRing.ResidueField.Basic use
-    IsLocalRing-ResidueField-has_module, IsLocalRing-ResidueField-is_scalar_tower_base,
-    IsLocalRing-ResidueField-module_of_algebra, IsLocalRing-is_scalar_tower_residue_field
 from mathlib.RingTheory.LocalRing.ResidueField.Defs use
-    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-field
-use mathlib.RingTheory.Noetherian.Basic.IsNoetherian
 from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule
-use mathlib.RingTheory.SimpleModule.Basic.IsSimpleModule
 from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-left_algebra, Algebra-TensorProduct-semiring
-
 mod Algebra where
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Quotient.Algebra.TensorProduct use
-        quot_ideal_map_equiv_tensor_quot
-
-pub mod CovBy where
-  pub from mathlib.Order.Cover.CovBy use le
-  pub from mathlib.RingTheory.SimpleModule.Basic.CovBy use iff_quot-IsSimple
-
 mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, last, succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use induction
-
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use map, map·
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
-
-pub mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use eq-maximal_ideal
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing use residue-Surjective
-  pub from mathlib.RingTheory.LocalRing.RingHom.Basic.IsLocalRing use map-maximal_ideal-lt-top
-  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use
-      ResidueField, residue
-
-  pub mod ResidueField where
-    pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing.ResidueField use
-        algebra_map-eq, has_module, module_of_algebra
-    pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing.ResidueField use coded
-
 mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use surjective
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearEquiv use ker-comp
-  pub from mathlib.RingTheory.Length.LinearEquiv use length-eq
-
 mod LinearMap where
-  pub from mathlib.Algebra.Exact.Basic.LinearMap use Exact-iff
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₂, flip, lcompₛₗ, mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor
-
-  pub mod IsScalarTower where
-    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
-
 mod Module where
-  pub from mathlib.RingTheory.Flat.Basic.Module use Flat
-  pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Module use FaithfullyFlat
-  pub from mathlib.RingTheory.Length.Module use
-      length, length-CompositionSeries, length-bot, length-eq-add_of_Exact, length-eq-zero,
-      length-eq_of_Surjective, length-ne-top_iff, length-pos, length-pos_iff, length-top
-
-  pub mod FaithfullyFlat where
-    pub from mathlib.RingTheory.Flat.FaithfullyFlat.Algebra.Module.FaithfullyFlat use
-        of_Flat_of_IsLocalHom
-    pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Module.FaithfullyFlat use
-        l_tensor-Exact_iff_Exact, l_tensor-Injective_iff_Injective,
-        l_tensor-Surjective_iff_Surjective
-
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use
-      inclusion, inclusion-Injective, subtype
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap
-  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use range-inclusion
-  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use ker-mk_q
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q, mk_q-Surjective
-  pub from mathlib.LinearAlgebra.TensorProduct.Tower.Submodule use
-      base_change, base_change-bot, base_change-top
-  pub from mathlib.RingTheory.Flat.Basic.Submodule use to_base_change-to_linear_equiv
-  pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Submodule use
-      IsArtinian-of_IsArtinian-TensorProduct_of_FaithfullyFlat,
-      IsNoetherian-of_IsNoetherian-TensorProduct_of_FaithfullyFlat
-
-  pub mod Quotient where
-    pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule.Quotient use Nontrivial-iff
-
 mod TensorProduct where
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
-
-  pub mod AlgebraTensorModule where
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        l_tensor, lift, map, mk
-
 pub mod CovBy where
-  pub length-restrict_scalars {ℓ κ μ} :
-      (A : Type ℓ) ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃lrA : IsLocalRing A⦄ ⦃lrB : IsLocalRing B⦄
-      ⦃algAB : Algebra A B⦄ ⦃lhAB : IsLocalHom A B (algebra_map A B)⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modAM : Module A M⦄ ⦃modBM : Module B M⦄ ⦃stA : IsScalarTower A B M⦄ {p q : Submodule B M}
-      (h : p ⋖ q)
-      → Module.length A (↥ q)
-        ≡ Module.length A (↥ p)
-          + Module.length (IsLocalRing.ResidueField A) (IsLocalRing.ResidueField B)
-  unfolding DFunLike.coe IsLocalRing.residue LinearMap.restrict_scalars
-  length-restrict_scalars A {B} ⦃cM⦄ ⦃rA⦄ ⦃rB⦄ ⦃lrA⦄ ⦃lrB⦄ {p} {q} h =
-      step1 ∙ ap (λ x. Module.length A (↥ p) + x) step2
-    where
-      cRB : Coded (IsLocalRing.ResidueField B)
-      cRB = IsLocalRing.ResidueField.coded {R = B} {rR = rB} {lrR = lrB}
-
-      cRA : Coded (IsLocalRing.ResidueField A)
-      cRA = IsLocalRing.ResidueField.coded {R = A} {rR = rA} {lrR = lrA}
-
-      hle : p ≤ q
-      hle = le h
-
-      key : IsSimpleModule B (↥ q ⧸ LinearMap.range (Submodule.inclusion hle))
-      key =
-          subst (λ S. IsSimpleModule B (↥ q ⧸ S)) (sym (Submodule.range-inclusion p q hle))
-            ((iff_quot-IsSimple hle).0 h)
-
-      conv : (I : Ideal B)
-          → Ideal.IsMaximal I
-          → (↥ q ⧸ LinearMap.range (Submodule.inclusion hle)) ≃ₗ⟨ B ⟩ (B ⧸ I)
-          → ◌≃ₗ⟨◌⟩◌
-              (↥ q ⧸ LinearMap.range (Submodule.inclusion hle))
-              B
-              (IsLocalRing.ResidueField B)
-              ⦃modRN = IsLocalRing.ResidueField.module_of_algebra B {R₀ = B}⦄
-      conv I hI e =
-          unfold IsLocalRing.ResidueField in
-          subst (λ J. (↥ q ⧸ LinearMap.range (Submodule.inclusion hle)) ≃ₗ⟨ B ⟩ (B ⧸ J))
-            (IsLocalRing.eq-maximal_ideal hI) e
-
-      main :
-          ◌≃ₗ⟨◌⟩◌
-            (↥ q ⧸ LinearMap.range (Submodule.inclusion hle))
-            B
-            (IsLocalRing.ResidueField B)
-            ⦃modRN = IsLocalRing.ResidueField.module_of_algebra B {R₀ = B}⦄
-          → Module.length A (↥ q)
-            ≡ Module.length A (↥ p)
-              + Module.length A
-                  (IsLocalRing.ResidueField B)
-                  ⦃cM = cRB⦄
-                  ⦃modRM = IsLocalRing.ResidueField.module_of_algebra B {R₀ = A}⦄
-      main e =
-          let hx =
-            (LinearMap.Exact-iff {R = B} ⦃cP = cRB⦄
-                ⦃modRP = IsLocalRing.ResidueField.module_of_algebra B {R₀ = B}⦄).1
-              (LinearEquiv.ker-comp ⦃cM₃ = cRB⦄
-                  ⦃module_M₃ = IsLocalRing.ResidueField.module_of_algebra B {R₀ = B}⦄ e
-                  (Submodule.mk_q (LinearMap.range (Submodule.inclusion hle)))
-                ∙ Submodule.ker-mk_q (LinearMap.range (Submodule.inclusion hle))) in
-          Module.length-eq-add_of_Exact ⦃cP = cRB⦄ ⦃modRP = _⦄
-            (LinearMap.restrict_scalars A (Submodule.inclusion hle))
-            (LinearMap.restrict_scalars A ⦃cM₂ = cRB⦄ ⦃modRM₂ = _⦄ ⦃modSM₂ = _⦄
-              ⦃csmM = LinearMap.IsScalarTower.compatible_smul ⦃cM₂ = cRB⦄ ⦃smulRM₂ = _⦄
-                ⦃modSM₂ = _⦄⦄
-              (LinearMap.comp ⦃module_M₃ = _⦄ e.to_linear_map
-                (Submodule.mk_q (LinearMap.range (Submodule.inclusion hle)))))
-            (Submodule.inclusion-Injective hle)
-            (Surjective.comp ⦃cγ = cRB⦄ (LinearEquiv.surjective ⦃cM₂ = cRB⦄ ⦃module_S_M₂ = _⦄ e)
-              (Submodule.mk_q-Surjective (LinearMap.range (Submodule.inclusion hle))))
-            hx
-
-      step1 :
-          Module.length A (↥ q)
-          ≡ Module.length A (↥ p)
-            + Module.length A
-                (IsLocalRing.ResidueField B)
-                ⦃cM = cRB⦄
-                ⦃modRM = IsLocalRing.ResidueField.module_of_algebra B {R₀ = A}⦄
-      step1 =
-          obtain ((IsSimpleModule.iff_quot-IsMaximal {R = B}).0 key)
-            λ I hI. nonempty_elim hI.1 λ e. main (conv I hI.0 e)
-
-      step2 :
-          Module.length A
-            (IsLocalRing.ResidueField B)
-            ⦃cM = cRB⦄
-            ⦃modRM = IsLocalRing.ResidueField.module_of_algebra B {R₀ = A}⦄
-          ≡ Module.length
-              (IsLocalRing.ResidueField A)
-              ⦃cR = cRA⦄
-              (IsLocalRing.ResidueField B)
-              ⦃cM = cRB⦄
-              ⦃modRM = IsLocalRing.ResidueField.has_module⦄
-      step2 =
-          Module.length-eq_of_Surjective ⦃cR = cRA⦄ ⦃cM = cRB⦄ ⦃modRM = _⦄ ⦃modSM = _⦄
-            (rw (IsLocalRing.ResidueField.algebra_map-eq A) IsLocalRing.residue-Surjective)
-
-pub mod IsLocalRing where
-  -- If B/A is an extension of local rings, and if `M` is a `B`-module, then
-  -- ℓ_A(M) = ℓ_B(M) * [κ(B) : κ(A)].
-  pub length-restrict_scalars {ℓ κ μ} :
-      (A : Type ℓ) ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃lrA : IsLocalRing A⦄ ⦃lrB : IsLocalRing B⦄
-      ⦃algAB : Algebra A B⦄ ⦃lhAB : IsLocalHom A B (algebra_map A B)⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modAM : Module A M⦄ ⦃modBM : Module B M⦄ ⦃stA : IsScalarTower A B M⦄
-      → Module.length A M ≡ Module.length B M * Module.length (ResidueField A) (ResidueField B)
-  unfolding RelSeries.head RelSeries.last
-  length-restrict_scalars A B M ⦃gM⦄ ⦃modBM⦄ =
-      by_em (IsFiniteLength B ⟨ M ⟩ gM modBM)
-        (λ h. obtain (IsFiniteLength.iff_exists_CompositionSeries.0 h) λ s hs.
-          sym top
-          ∙ ap (λ x. Module.length A (↥ x)) (sym hs.1)
-          ∙ key s hs.0 (λ i. unfold Set ◌∈ᵖ◌ in RelSeries.step s i) (Fin.last s.length)
-          ∙ ap (λ x. x * Module.length (ResidueField A) (ResidueField B))
-              (Module.length-CompositionSeries s hs.0 hs.1))
-        λ h.
-          let hB : Module.length B M ≡ ⊤ = not-ne_iff.0 λ n. h (Module.length-ne-top_iff.0 n) in
-          let hA : Module.length A M ≡ ⊤ = not-ne_iff.0 λ n. h (
-            IsFiniteLength.iff_IsNoetherian-IsArtinian.1 (
-              And.imp (IsNoetherian.of_tower A) (IsArtinian.of_tower A)
-                (IsFiniteLength.iff_IsNoetherian-IsArtinian.0 (Module.length-ne-top_iff.0 n)))) in
-          let ne : Module.length (ResidueField A) (ResidueField B) ≢ 𝟘 =
-            pos_iff_ne-zero.0 Module.length-pos in
-          hA
-          ∙ sym (ENat.top-mul ne)
-          ∙ ap (λ x. x * Module.length (ResidueField A) (ResidueField B)) (sym hB)
-    where
-      top : Module.length A (↥ (⊤ {α = Submodule B M})) ≡ Module.length A M
-      top = unfold SetLike.coe ◌∈ᵖ◌ in Module.length-top
-
-      key : {r : SetRel (Submodule B M) (Submodule B M)} (s : RelSeries r)
-          → RelSeries.head s ≡ ⊥ₒ
-          → ((i : Fin s.length) → s.to_fun (Fin.cast_succ i) ⋖ s.to_fun (Fin.succ i))
-          → (k : Fin (s.length + 1))
-          → Module.length A (↥ (s.to_fun k))
-            ≡ ℕ↑ k.val * Module.length (ResidueField A) (ResidueField B)
-      key s h0 cv =
-          Fin.induction
-            (ap (λ x. Module.length A (↥ x)) h0
-              ∙ Module.length-eq-zero
-              ∙ sym (zero-mul (Module.length (ResidueField A) (ResidueField B)))
-              ∙ ap (λ x. x * Module.length (ResidueField A) (ResidueField B))
-                  (sym (CharP.cast-eq-zero ℕ∞ 0)))
-            λ i hi.
-              CovBy.length-restrict_scalars A (cv i)
-              ∙ ap (λ x. x + Module.length (ResidueField A) (ResidueField B)) hi
-              ∙ sym (add-one-mul (ℕ↑ i.val) (Module.length (ResidueField A) (ResidueField B)))
-              ∙ ap (λ x. x * Module.length (ResidueField A) (ResidueField B))
-                  (sym (Nat.cast-add i.val 1 ∙ ap (λ y. ℕ↑ i.val + y) Nat.cast-one))
-
 pub mod CovBy where
-  pub length-base_change {ℓ κ μ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃lrA : IsLocalRing A⦄ ⦃lrB : IsLocalRing B⦄
-      ⦃algAB : Algebra A B⦄ ⦃lhAB : IsLocalHom A B (algebra_map A B)⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modAM : Module A M⦄ ⦃flatAB : Module.Flat A B⦄ {p q : Submodule A M} (h : p ⋖ q)
-      → Module.length B (↥ (Submodule.base_change B q))
-        ≡ Module.length B (↥ (Submodule.base_change B p))
-          + Module.length B (B ⧸ Ideal.map· (algebra_map A B) (IsLocalRing.maximal_ideal A))
-  unfolding DFunLike.coe LinearMap.compl₂ LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ
-      LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars TensorProduct.AlgebraTensorModule.l_tensor
-      TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
-      TensorProduct.AlgebraTensorModule.mk TensorProduct.map
-  length-base_change {A} B {p} {q} h =
-      obtain (IsSimpleModule.iff_quot-IsMaximal.0 ((iff_quot-IsSimple le).0 h)) λ m hm.
-        nonempty_elim hm.1 λ e.
-          sym (LinearEquiv.length-eq (Submodule.to_base_change-to_linear_equiv B q))
-          ∙ key m e
-          ∙ ap₂ (λ x I. x + Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) I))
-              (LinearEquiv.length-eq (Submodule.to_base_change-to_linear_equiv B p))
-              (IsLocalRing.eq-maximal_ideal hm.0)
-    where
-      le : p ≤ q
-      le = CovBy.le h
-
-      f : ↥ p →ₗ⟨ A ⟩ ↥ q
-      f = Submodule.inclusion le
-
-      ff : Module.FaithfullyFlat A B
-      ff = Module.FaithfullyFlat.of_Flat_of_IsLocalHom
-
-      key : (I : Ideal A) (e : (↥ q ⧸ Submodule.comap (Submodule.subtype q) p) ≃ₗ⟨ A ⟩ (A ⧸ I))
-          → Module.length B (B ⊗⟨ A ⟩ ↥ q)
-            ≡ Module.length B (B ⊗⟨ A ⟩ ↥ p)
-              + Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) I)
-      key I e =
-          ex
-          ∙ ap (λ x. Module.length B (B ⊗⟨ A ⟩ ↥ p) + x)
-              (sym (LinearEquiv.length-eq (AlgEquiv.to_linear_equiv
-                  (Algebra.TensorProduct.quot_ideal_map_equiv_tensor_quot B I))))
-        where
-          g : ↥ q →ₗ⟨ A ⟩ A ⧸ I
-          g =
-              LinearMap.comp e.to_linear_map
-                (Submodule.mk_q (Submodule.comap (Submodule.subtype q) p))
-
-          hf : Injective ⟦ LinearMap.l_tensor B f ⟧
-          hf =
-              (Module.FaithfullyFlat.l_tensor-Injective_iff_Injective A B f ⦃ffRM = ff⦄).1
-                (Submodule.inclusion-Injective le)
-
-          hg : Surjective ⟦ LinearMap.l_tensor B g ⟧
-          hg = (Module.FaithfullyFlat.l_tensor-Surjective_iff_Surjective A B g ⦃ffRM = ff⦄).1 (
-              Surjective.comp (LinearEquiv.surjective e)
-                (Submodule.mk_q-Surjective (Submodule.comap (Submodule.subtype q) p)))
-
-          hH : Function.Exact ⟦ LinearMap.l_tensor B f ⟧ ⟦ LinearMap.l_tensor B g ⟧
-          hH = (Module.FaithfullyFlat.l_tensor-Exact_iff_Exact A B f g ⦃ffRM = ff⦄).1 (
-              LinearMap.Exact-iff.1 (
-                LinearEquiv.ker-comp e (Submodule.mk_q (Submodule.comap (Submodule.subtype q) p))
-                ∙ Submodule.ker-mk_q (Submodule.comap (Submodule.subtype q) p)
-                ∙ sym (Submodule.range-inclusion p q le)))
-
-          ex :
-              Module.length B (B ⊗⟨ A ⟩ ↥ q)
-              ≡ Module.length B (B ⊗⟨ A ⟩ ↥ p) + Module.length B (B ⊗⟨ A ⟩ (A ⧸ I))
-          ex =
-              Module.length-eq-add_of_Exact
-                (⟦ TensorProduct.AlgebraTensorModule.l_tensor {R = A} B B {N = ↥ p} {Q = ↥ q} ⟧ f)
-                (⟦ TensorProduct.AlgebraTensorModule.l_tensor {R = A} B B {N = ↥ q} {Q = A ⧸ I} ⟧ g)
-                hf hg hH
-
+pub mod CovBy where
 pub mod IsLocalRing where
-  -- If B/A is a flat extension of local rings, and if `M` is an `A`-module, then
-  -- ℓ_B(B ⊗[A] M) = ℓ_A(M) * ℓ_B(B ⧸ m_A).
-  pub length-base_change {ℓ κ μ} :
-      (A : Type ℓ) ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃lrA : IsLocalRing A⦄ ⦃lrB : IsLocalRing B⦄
-      ⦃algAB : Algebra A B⦄ ⦃lhAB : IsLocalHom A B (algebra_map A B)⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modAM : Module A M⦄ ⦃flatAB : Module.Flat A B⦄
-      → Module.length B (B ⊗⟨ A ⟩ M)
-        ≡ Module.length A M * Module.length B (B ⧸ Ideal.map· (algebra_map A B) (maximal_ideal A))
-  unfolding RelSeries.head RelSeries.last
-  length-base_change A B M ⦃gM⦄ ⦃modAM⦄ = by_em (IsFiniteLength A ⟨ M ⟩ gM modAM) fin inf
-    where
-      key : (n : ℕ) (f : Fin (n + 1) → Submodule A M)
-          → (let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} ⦃h = Nat.ne_zero_succ⦄ in
-              f (#' 0) ≡ ⊥ₒ)
-          → ((i : Fin n) → f (Fin.cast_succ i) ⋖ f (Fin.succ i))
-          → (k : Fin (n + 1))
-          → Module.length B (↥ Submodule.base_change B (f k))
-            ≡ ℕ↑ k.val * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))
-      key n f h0 c =
-          Fin.induction
-            (ap (λ p. Module.length B (↥ Submodule.base_change B p)) h0
-              ∙ ap (λ p. Module.length B (↥ p)) (Submodule.base_change-bot {R = A} {M = M} B)
-              ∙ Module.length-bot
-              ∙ sym (zero-mul
-                  (Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))))
-              ∙ ap
-                  (λ x.
-                    x * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
-                  (sym (CharP.cast-eq-zero ℕ∞ 0)))
-            λ i hi.
-              CovBy.length-base_change B (c i)
-              ∙ ap
-                  (λ x.
-                    x + Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
-                  hi
-              ∙ sym (
-                  add-one-mul (ℕ↑ i.val)
-                    (Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))))
-              ∙ ap
-                  (λ x.
-                    x * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
-                  (sym (Nat.cast-add i.val 1 ∙ ap (λ y. ℕ↑ i.val + y) Nat.cast-one))
-
-      fin :
-          IsFiniteLength A ⟨ M ⟩ gM modAM
-          → Module.length B (B ⊗⟨ A ⟩ M)
-            ≡ Module.length A M
-              * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))
-      fin h = obtain (IsFiniteLength.iff_exists_CompositionSeries.0 h) λ s hs.
-          let t : Module.length B (↥ Submodule.base_change B (RelSeries.last s))
-              ≡ ℕ↑ s.length
-                * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)) =
-            key s.length s.to_fun hs.0 (λ i. unfold Set ◌∈ᵖ◌ in RelSeries.step s i)
-              (Fin.last s.length) in
-          sym Module.length-top
-          ∙ ap (λ x. Module.length B (↥ x))
-              (sym (Submodule.base_change-top B) ∙ ap (Submodule.base_change B) (sym hs.1))
-          ∙ t
-          ∙ ap
-              (λ x. x * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
-              (Module.length-CompositionSeries s hs.0 hs.1)
-
-      inf :
-          ¬ IsFiniteLength A ⟨ M ⟩ gM modAM
-          → Module.length B (B ⊗⟨ A ⟩ M)
-            ≡ Module.length A M
-              * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A))
-      inf h =
-          let instance ff = Module.FaithfullyFlat.of_Flat_of_IsLocalHom {A = A} {B = B} in
-          let hA : Module.length A M ≡ ⊤ = not-ne_iff.0 λ e. h (Module.length-ne-top_iff.0 e) in
-          let hB : Module.length B (B ⊗⟨ A ⟩ M) ≡ ⊤ = not-ne_iff.0 λ e. h (
-            IsFiniteLength.iff_IsNoetherian-IsArtinian.1 (
-              And.imp Submodule.IsNoetherian-of_IsNoetherian-TensorProduct_of_FaithfullyFlat
-                Submodule.IsArtinian-of_IsArtinian-TensorProduct_of_FaithfullyFlat
-                (IsFiniteLength.iff_IsNoetherian-IsArtinian.0 (Module.length-ne-top_iff.0 e)))) in
-          hB
-          ∙ sym (ENat.top-mul (pos_iff_ne-zero.0 (Module.length-pos_iff.1 (
-            Submodule.Quotient.Nontrivial-iff.1 (ne_of_lt (map-maximal_ideal-lt-top
-              (algebra_map A B)))))))
-          ∙ ap
-              (λ z. z * Module.length B (B ⧸ Ideal.map {S = B} (algebra_map A B) (maximal_ideal A)))
-              (sym hA)
+pub mod IsLocalRing where
+pub mod IsLocalRing where
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Algebra.Exact.Basic.Function
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.PropLemmas.And
+use mathlib.Data.ENat.Monoid.ENat
+use mathlib.Order.RelSeries.RelSeries
+use mathlib.RingTheory.Artinian.Module.IsArtinian
+use mathlib.RingTheory.FiniteLength.IsFiniteLength
+use mathlib.RingTheory.Noetherian.Basic.IsNoetherian
+use mathlib.RingTheory.SimpleModule.Basic.IsSimpleModule

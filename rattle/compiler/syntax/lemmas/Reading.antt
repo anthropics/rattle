@@ -1,7 +1,40 @@
+
+
+
+
+
+
+
+        × (end_of child ≤ end_of it)
+        × AreAhead it (index + 1) (end_of child)
+      0 < (node_at child).len
+      λ i later within some. sorted (base + index) (base + i) omega omega omega some nonempty)
+      → (position ≤ (node_at child).start)
+    ((covers it placed).2 ((node_at it).first_child + i) omega omega).0
+    (ahead index from inside nonempty, (covered (base + index) omega omega).1 nonempty,
+    (it : Subtree) ⦃valid-it_tree_now : IsValidTree it.tree.now⦄ (first index position : ℕ)
+    let (_, sorted, covered) = covers it placed in
+    let base = (node_at it).first_child in
+    omega (inside_end text (end_of inner.node.node) end outer others)
+    → (first ≤ index) × (index < (node_at it).child_count)
+    → AreAhead it 0 (node_at it).start
+    → AreAhead it first position
+    → AreAhead it first position
+    → AreAhead it later position
+    → Covers it.tree.now.nodes (node_at it)
+    → first ≤ later
+    → IsInside text position end entered
+    → IsPlaced it
+    → IsPlaced it
+    → IsPlaced it
+    → let child = child_at it index in
+    → position ≤ end
+-- A node's children lie inside it, in order.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A node's children lie inside it, in order.
+all_are_ahead it placed i _ inside =
+covers : (it : Subtree) ⦃valid-it_tree_now : IsValidTree it.tree.now⦄
+covers it placed = (of_Tree it.tree.now).is_nested it.index (omega placed.1)
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.base.specs.Text use Text
 from Rattle.syntax.specs.Internal.Reading use AreAhead, IsInside, end_of
@@ -10,51 +43,18 @@ from Rattle.syntax.specs.Internal.Subtree use IsPlaced, child_at, node_at
 from Rattle.syntax.specs.Valid.Tree use IsValidTree, of_Tree
 from Rattle.syntax.types use view-Subtree as Subtree, view-reader-Entered as Entered
 from std.List use List, [], ◌∷◌
-
-covers : (it : Subtree) ⦃valid-it_tree_now : IsValidTree it.tree.now⦄
-    → IsPlaced it
-    → Covers it.tree.now.nodes (node_at it)
-unfolding AreNested node_at nth
-covers it placed = (of_Tree it.tree.now).is_nested it.index (omega placed.1)
-
-pub all_are_ahead : (it : Subtree) ⦃valid-it_tree_now : IsValidTree it.tree.now⦄
-    → IsPlaced it
-    → AreAhead it 0 (node_at it).start
-unfolding AreAhead Covers node_at nth
-all_are_ahead it placed i _ inside =
-    ((covers it placed).2 ((node_at it).first_child + i) omega omega).0
-
-pub rest_are_ahead : (it : Subtree) (first later position : ℕ)
-    → first ≤ later
-    → AreAhead it first position
-    → AreAhead it later position
-unfolding AreAhead
-rest_are_ahead it first later position ordered ahead i from = ahead i omega
-
-pub none_is_ahead : (it : Subtree) (position : ℕ) → AreAhead it (node_at it).child_count position
-unfolding AreAhead
-none_is_ahead it position i from inside = absurd omega
-
-pub next_child :
-    (it : Subtree) ⦃valid-it_tree_now : IsValidTree it.tree.now⦄ (first index position : ℕ)
-    → IsPlaced it
-    → AreAhead it first position
-    → (first ≤ index) × (index < (node_at it).child_count)
-    → let child = child_at it index in
-      0 < (node_at child).len
-      → (position ≤ (node_at child).start)
-        × (end_of child ≤ end_of it)
-        × AreAhead it (index + 1) (end_of child)
-unfolding AreAhead Covers node_at nth
-next_child it first index position placed ahead (from, inside) nonempty =
-    let (_, sorted, covered) = covers it placed in
-    let base = (node_at it).first_child in
-    (ahead index from inside nonempty, (covered (base + index) omega omega).1 nonempty,
-      λ i later within some. sorted (base + index) (base + i) omega omega omega some nonempty)
-
-pub inside_end : (text : Text) (position end : ℕ) (entered : List Entered)
-    → IsInside text position end entered
-    → position ≤ end
-inside_end text position end [] inside = inside
 inside_end text position end (inner ∷ outer) (_, before, _, others) =
-    omega (inside_end text (end_of inner.node.node) end outer others)
+inside_end text position end [] inside = inside
+next_child it first index position placed ahead (from, inside) nonempty =
+none_is_ahead it position i from inside = absurd omega
+pub all_are_ahead : (it : Subtree) ⦃valid-it_tree_now : IsValidTree it.tree.now⦄
+pub inside_end : (text : Text) (position end : ℕ) (entered : List Entered)
+pub next_child :
+pub none_is_ahead : (it : Subtree) (position : ℕ) → AreAhead it (node_at it).child_count position
+pub rest_are_ahead : (it : Subtree) (first later position : ℕ)
+rest_are_ahead it first later position ordered ahead i from = ahead i omega
+unfolding AreAhead
+unfolding AreAhead
+unfolding AreAhead Covers node_at nth
+unfolding AreAhead Covers node_at nth
+unfolding AreNested node_at nth

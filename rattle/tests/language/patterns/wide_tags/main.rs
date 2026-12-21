@@ -1,86 +1,86 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Discriminants of 2^63 and more.
 
-#[repr(u64)]
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Apart {
-    One = 1,
-    High = 1 << 63,
-    Next,
-    Most = u64::MAX,
-    Zero = 0,
-}
 
-#[repr(u64)]
-#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
-enum Across {
-    Below = (1 << 63) - 1,
-    At,
-    Above,
-}
 
-#[repr(usize)]
-#[derive(Clone, Copy)]
-enum Last {
-    But = usize::MAX - 1,
-    End,
-}
 
-#[repr(u64)]
-enum Held {
-    Byte(u8) = u64::MAX,
-    Nothing = 0,
-}
 
-#[inline(never)]
-fn place(it: Apart) -> u8 {
-    match it {
+
+
+
+
+
+        _ => 4,
         Apart::High => 1,
         Apart::Most => 2,
         Apart::One => 3,
-        _ => 4,
-    }
-}
-
-#[inline(never)]
-fn casts(it: Apart) -> (u64, i64, u8) {
-    (it as u64, it as i64, it as u8)
-}
-
-#[inline(never)]
-fn across(it: Across) -> (u64, bool) {
-    (it as u64, matches!(it, Across::At))
-}
-
-#[inline(never)]
-fn last(it: Last) -> usize {
-    it as usize
-}
-
-#[inline(never)]
-fn byte(it: &Option<Held>) -> u8 {
-    match it {
+        None => 9,
+        println!("{:?} {} {:?}", it, place(it), casts(it));
+        println!("{:?} {}", across(it), it < Across::At);
+        println!("{}", byte(&it));
         Some(Held::Byte(byte)) => *byte,
         Some(Held::Nothing) => 0,
-        None => 9,
-    }
-}
-
-fn main() {
-    let mut all = [Apart::Most, Apart::High, Apart::Zero, Apart::Next, Apart::One];
+    (it as u64, it as i64, it as u8)
+    (it as u64, matches!(it, Across::At))
+    Above,
     all.sort();
-    for it in all {
-        println!("{:?} {} {:?}", it, place(it), casts(it));
-    }
+    At,
+    Below = (1 << 63) - 1,
+    But = usize::MAX - 1,
+    Byte(u8) = u64::MAX,
+    End,
     for it in [Across::Below, Across::At, Across::Above] {
-        println!("{:?} {}", across(it), it < Across::At);
-    }
-    println!("{} {}", last(Last::But), last(Last::End));
-    println!("{:?}", [Some(Apart::Most), None, Some(Apart::Zero)]);
-    println!("{}", std::mem::size_of::<Option<Apart>>());
     for it in [Some(Held::Byte(3)), Some(Held::Nothing), None] {
-        println!("{}", byte(&it));
+    for it in all {
+    High = 1 << 63,
+    it as usize
+    let mut all = [Apart::Most, Apart::High, Apart::Zero, Apart::Next, Apart::One];
+    match it {
+    match it {
+    Most = u64::MAX,
+    Next,
+    Nothing = 0,
+    One = 1,
+    println!("{:?}", [Some(Apart::Most), None, Some(Apart::Zero)]);
+    println!("{} {}", last(Last::But), last(Last::End));
+    println!("{}", std::mem::size_of::<Option<Apart>>());
+    Zero = 0,
     }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[repr(u64)]
+#[repr(u64)]
+#[repr(u64)]
+#[repr(usize)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Discriminants of 2^63 and more.
+enum Across {
+enum Apart {
+enum Held {
+enum Last {
+fn across(it: Across) -> (u64, bool) {
+fn byte(it: &Option<Held>) -> u8 {
+fn casts(it: Apart) -> (u64, i64, u8) {
+fn last(it: Last) -> usize {
+fn main() {
+fn place(it: Apart) -> u8 {
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

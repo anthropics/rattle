@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "x64_assemble",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    threads = 6,
-    deps = [
+
         "//compiler/backend/codegen/optimizing/ir/ids",
         "//compiler/backend/codegen/optimizing/ir/image",
         "//compiler/backend/codegen/optimizing/ir/refusal",
@@ -26,11 +16,21 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "x64_assemble_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":x64_assemble",
+    deps = [
+    logic = "//compiler:backend_logic",
+    name = "x64_assemble",
+    name = "x64_assemble_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 6,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

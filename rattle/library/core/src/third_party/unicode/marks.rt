@@ -1,17 +1,8 @@
-// Modified by Anthropic, 2026-12-13
 
-//! The characters that print only by joining the one before them. Generated data of Unicode 17.0.0.
 
-pub(crate) fn is_mark(character: char) -> bool {
-    let code = character as u32;
-    match MARKS.binary_search(&(code << 8)) {
-        Ok(_) => true,
+
         Err(later) => later < MARKS.len() && MARKS[later] >> 8 <= code + (MARKS[later] & 0xff),
-    }
-}
-
-/// A run is its last code, and then a byte that counts the codes before it.
-const MARKS: &[u32] = &[
+        Ok(_) => true,
     0x00034e4e, 0x00036f1f, 0x00048906, 0x0005bd2c, 0x0005bf00, 0x0005c201, 0x0005c501, 0x0005c700, 0x00061a0a,
     0x00065f14, 0x00067000, 0x0006dc06, 0x0006e405, 0x0006e801, 0x0006ed03, 0x00071100, 0x00074a1a, 0x0007b00a,
     0x0007f308, 0x0007fd00, 0x00081903, 0x00082308, 0x00082702, 0x00082d04, 0x00085b02, 0x00089f08, 0x0008e117,
@@ -54,4 +45,13 @@ const MARKS: &[u32] = &[
     0x01d1ad03, 0x01d24402, 0x01da3636, 0x01da6c31, 0x01da7500, 0x01da8400, 0x01da9f04, 0x01daaf0e, 0x01e00606,
     0x01e01810, 0x01e02106, 0x01e02401, 0x01e02a04, 0x01e08f00, 0x01e13606, 0x01e2ae00, 0x01e2ef03, 0x01e4ef03,
     0x01e5ef01, 0x01e6e300, 0x01e6e600, 0x01e6ef01, 0x01e6f500, 0x01e8d606, 0x01e94a06,
+    let code = character as u32;
+    match MARKS.binary_search(&(code << 8)) {
+    }
+// Modified by Anthropic, 2026-12-13
+//! The characters that print only by joining the one before them. Generated data of Unicode 17.0.0.
+/// A run is its last code, and then a byte that counts the codes before it.
 ];
+const MARKS: &[u32] = &[
+pub(crate) fn is_mark(character: char) -> bool {
+}

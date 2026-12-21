@@ -1,164 +1,164 @@
+
+
+
+
+
+
+
+
+
+                        operands.push(guard);
+                    if let Some(guard) = arm.guard() {
+                    operands.push(arm.body());
+                    operands.push(field);
+                    operands.push(function);
+                    return true;
+                    return true;
+                    }
+                && has_tested
+                && matches!(self.cx.types.head(self.tree.ty(base)), Head::Pointer { .. })
+                && self.effect_of(guard) != Effect::Reads
+                effect = Effect::Calls;
+                for &(_, field) in self.tree.fields(fields) {
+                for arm in self.tree.arms(arms) {
+                has_tested = true;
+                has_written = true;
+                if has_written {
+                if let Callee::Pointer(function) | Callee::Value(function) = callee {
+                if self.first_to_choose(arm.pattern()).is_some() {
+                operands.extend_from_slice(self.tree.exprs(arguments));
+                operands.push(scrutinee);
+                return Effect::Assigns;
+                return true;
+                }
+                }
+                }
+                }
+                }
+            _ => false,
+            _ => return false,
+            current = base;
+            ExprKind::Call(callee, arguments) => {
+            ExprKind::Const(id, _) => self.cx.types.literal(id).is_some(),
+            ExprKind::Constant(_)
+            ExprKind::Constant(_)
+            ExprKind::Construct(_, fields) => {
+            ExprKind::Field(inner, _)
+            ExprKind::Index(left, right)
+            ExprKind::Match(_, scrutinee, arms) => {
+            ExprKind::Variable(variable) => self.tree.is_addressed(variable),
+            if !self.add_operands(expr, &mut waiting) {
+            if !self.only_reads(expr) {
+            if let Some(guard) = arm.guard()
+            if matches!(self.tree.kind(current), ExprKind::Deref(_))
+            if self.has_test(arm.pattern()) {
+            kind => matches!(kind, ExprKind::ThreadLocal(_)),
+            {
+            {
+            | ExprKind::And(..)
+            | ExprKind::And(left, right)
+            | ExprKind::Binary(..)
+            | ExprKind::Binary(_, left, right)
+            | ExprKind::Borrow(..)
+            | ExprKind::Borrow(_, inner)
+            | ExprKind::Called(inner)
+            | ExprKind::Cast(_)
+            | ExprKind::Cast(inner)
+            | ExprKind::Closure(_) => {}
+            | ExprKind::Const(..)
+            | ExprKind::ConstParameter(_)
+            | ExprKind::ConstParameter(_)
+            | ExprKind::Deref(_)
+            | ExprKind::Deref(inner)
+            | ExprKind::Elements(inner)
+            | ExprKind::Field(..)
+            | ExprKind::Function(..)
+            | ExprKind::Index(..)
+            | ExprKind::Let(_, inner) => operands.push(inner),
+            | ExprKind::Or(..) => true,
+            | ExprKind::Or(left, right) => operands.extend_from_slice(&[left, right]),
+            | ExprKind::OverloadedDeref(inner)
+            | ExprKind::OverloadedIndex(left, right)
+            | ExprKind::Reborrow(inner)
+            | ExprKind::Reserve(inner)
+            | ExprKind::Static(_)
+            | ExprKind::Static(_)
+            | ExprKind::Text(..)
+            | ExprKind::ThreadLocal(_)
+            | ExprKind::ToSlice(inner, _)
+            | ExprKind::Unary(..)
+            | ExprKind::Unary(_, inner)
+            | ExprKind::Value(inner)
+            | ExprKind::Variable(_)
+            | ExprKind::Variable(_)
+            | ExprKind::WideConstant(_)
+            | ExprKind::WideConstant(_)
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+        effect
+        ensures { All (HasExpr self.now) operands.new }
+        false
+        for arm in arms {
+        let (mut effect, mut waiting) = (Effect::Reads, vec![guard]);
+        let (mut has_tested, mut has_written) = (false, false);
+        let mut current = place;
+        match self.tree.kind(current) {
+        match self.tree.kind(expr) {
+        match self.tree.kind(expr) {
+        requires known { HasExpr self.now expr × All (HasExpr self.now) operands.old }
+        requires known { IsReady self.now × All (HasArm self.now) arms.now }
+        requires known { IsReady self.now × HasExpr self.now expr }
+        requires known { IsReady self.now × HasExpr self.now guard }
+        requires known { IsReady self.now × HasExpr self.now place }
+        true
+        while let Some(base) = self.tree.base_of(current) {
+        while let Some(expr) = waiting.pop() {
+        }
+        }
+        }
+        }
+        }
+        }
+    /// Apart from its operands. A form that can make or move a value may run its `drop`.
+    /// At most. Any form that isn't usual in a guard is taken to assign.
+    /// Says whether it knows the form.
+    /// Whether a guard that may write through a raw pointer runs between two tests of the subject.
+    /// Whether a place is behind a raw pointer, or the function makes one to it.
+    Assigns,
+    Calls,
+    fn add_operands(&self, expr: Expr, operands: &mut Vec<Expr>) -> bool
+    fn only_reads(&self, expr: Expr) -> bool
+    pub(crate) fn effect_of(&self, guard: Expr) -> Effect
+    pub(crate) fn has_raw_pointer(&self, place: Expr) -> bool
+    pub(crate) fn writes_between_tests(&self, arms: &[Arm]) -> bool
+    Reads,
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy, PartialEq, Eq)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What a guard may do, and how much of that later arms can see.
-
+/// Each allows those before it.
 ghost { from Rattle.elaborate.specs.Internal.Walking use HasArm, HasExpr, IsReady };
 ghost { from RattleLemmas.Quantifiers use All };
-
+impl Walk<'_> {
+pub(crate) enum Effect {
 use crate::walk::Walk;
 use typeck::{Arm, Callee, Expr, ExprKind};
 use types::Head;
-
-/// Each allows those before it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Effect {
-    Reads,
-    Calls,
-    Assigns,
 }
-
-impl Walk<'_> {
-    /// At most. Any form that isn't usual in a guard is taken to assign.
-    pub(crate) fn effect_of(&self, guard: Expr) -> Effect
-        requires known { IsReady self.now × HasExpr self.now guard }
-    {
-        let (mut effect, mut waiting) = (Effect::Reads, vec![guard]);
-        while let Some(expr) = waiting.pop() {
-            if !self.only_reads(expr) {
-                effect = Effect::Calls;
-            }
-            if !self.add_operands(expr, &mut waiting) {
-                return Effect::Assigns;
-            }
-        }
-        effect
-    }
-
-    /// Apart from its operands. A form that can make or move a value may run its `drop`.
-    fn only_reads(&self, expr: Expr) -> bool
-        requires known { IsReady self.now × HasExpr self.now expr }
-    {
-        match self.tree.kind(expr) {
-            ExprKind::Const(id, _) => self.cx.types.literal(id).is_some(),
-            ExprKind::Constant(_)
-            | ExprKind::WideConstant(_)
-            | ExprKind::ConstParameter(_)
-            | ExprKind::Variable(_)
-            | ExprKind::Static(_)
-            | ExprKind::Field(..)
-            | ExprKind::Deref(_)
-            | ExprKind::Index(..)
-            | ExprKind::Borrow(..)
-            | ExprKind::Unary(..)
-            | ExprKind::Binary(..)
-            | ExprKind::Cast(_)
-            | ExprKind::And(..)
-            | ExprKind::Or(..) => true,
-            _ => false,
-        }
-    }
-
-    /// Says whether it knows the form.
-    fn add_operands(&self, expr: Expr, operands: &mut Vec<Expr>) -> bool
-        requires known { HasExpr self.now expr × All (HasExpr self.now) operands.old }
-        ensures { All (HasExpr self.now) operands.new }
-    {
-        match self.tree.kind(expr) {
-            ExprKind::Constant(_)
-            | ExprKind::WideConstant(_)
-            | ExprKind::Text(..)
-            | ExprKind::Const(..)
-            | ExprKind::ConstParameter(_)
-            | ExprKind::Variable(_)
-            | ExprKind::Static(_)
-            | ExprKind::ThreadLocal(_)
-            | ExprKind::Function(..)
-            | ExprKind::Closure(_) => {}
-            ExprKind::Field(inner, _)
-            | ExprKind::Deref(inner)
-            | ExprKind::OverloadedDeref(inner)
-            | ExprKind::Elements(inner)
-            | ExprKind::Borrow(_, inner)
-            | ExprKind::Reserve(inner)
-            | ExprKind::Reborrow(inner)
-            | ExprKind::ToSlice(inner, _)
-            | ExprKind::Unary(_, inner)
-            | ExprKind::Cast(inner)
-            | ExprKind::Value(inner)
-            | ExprKind::Called(inner)
-            | ExprKind::Let(_, inner) => operands.push(inner),
-            ExprKind::Index(left, right)
-            | ExprKind::OverloadedIndex(left, right)
-            | ExprKind::Binary(_, left, right)
-            | ExprKind::And(left, right)
-            | ExprKind::Or(left, right) => operands.extend_from_slice(&[left, right]),
-            ExprKind::Call(callee, arguments) => {
-                if let Callee::Pointer(function) | Callee::Value(function) = callee {
-                    operands.push(function);
-                }
-                operands.extend_from_slice(self.tree.exprs(arguments));
-            }
-            ExprKind::Construct(_, fields) => {
-                for &(_, field) in self.tree.fields(fields) {
-                    operands.push(field);
-                }
-            }
-            ExprKind::Match(_, scrutinee, arms) => {
-                operands.push(scrutinee);
-                for arm in self.tree.arms(arms) {
-                    operands.push(arm.body());
-                    if let Some(guard) = arm.guard() {
-                        operands.push(guard);
-                    }
-                }
-            }
-            _ => return false,
-        }
-        true
-    }
-
-    /// Whether a guard that may write through a raw pointer runs between two tests of the subject.
-    pub(crate) fn writes_between_tests(&self, arms: &[Arm]) -> bool
-        requires known { IsReady self.now × All (HasArm self.now) arms.now }
-    {
-        let (mut has_tested, mut has_written) = (false, false);
-        for arm in arms {
-            if self.has_test(arm.pattern()) {
-                if has_written {
-                    return true;
-                }
-                has_tested = true;
-            }
-            if let Some(guard) = arm.guard()
-                && has_tested
-                && self.effect_of(guard) != Effect::Reads
-            {
-                if self.first_to_choose(arm.pattern()).is_some() {
-                    return true;
-                }
-                has_written = true;
-            }
-        }
-        false
-    }
-
-    /// Whether a place is behind a raw pointer, or the function makes one to it.
-    pub(crate) fn has_raw_pointer(&self, place: Expr) -> bool
-        requires known { IsReady self.now × HasExpr self.now place }
-    {
-        let mut current = place;
-        while let Some(base) = self.tree.base_of(current) {
-            if matches!(self.tree.kind(current), ExprKind::Deref(_))
-                && matches!(self.cx.types.head(self.tree.ty(base)), Head::Pointer { .. })
-            {
-                return true;
-            }
-            current = base;
-        }
-        match self.tree.kind(current) {
-            ExprKind::Variable(variable) => self.tree.is_addressed(variable),
-            kind => matches!(kind, ExprKind::ThreadLocal(_)),
-        }
-    }
 }

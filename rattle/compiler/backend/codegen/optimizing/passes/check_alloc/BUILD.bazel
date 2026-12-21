@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "check_alloc",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:front_logic",
-    threads = 6,
-    deps = [
+
         "//compiler/backend/codegen/optimizing/ir/equation",
         "//compiler/backend/codegen/optimizing/ir/equation_func",
         "//compiler/backend/codegen/optimizing/ir/ids",
@@ -26,11 +16,21 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "check_alloc_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":check_alloc",
+    deps = [
+    logic = "//compiler:front_logic",
+    name = "check_alloc",
+    name = "check_alloc_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 6,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

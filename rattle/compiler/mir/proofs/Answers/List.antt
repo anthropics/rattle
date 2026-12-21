@@ -1,153 +1,153 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            element-test,
+          (rw known.len-start.ensures.value at known.patch_length.ensures).bytes) in
+          (rw known.len-start.ensures.value at known.patch_length.ensures).bytes) in
+          (rw known.len-start.ensures.value at known.patch_length.ensures).fits)
+          (rw known.len-start.ensures.value at known.patch_length.ensures).fits)
+          known.write-2.ensures.shape)
+          ← element-item)
+          ∷ known.borrow-next.new =
+        (element-holds known.borrow-write.new known.append.ensures.value) in
+        (element-holds known.borrow-write.new known.append.ensures.value) in
+        (rw known.as_bytes.ensures.value at
+        (rw known.as_bytes.ensures.value at
+        (rw known.as_bytes.ensures.value at
+        (rw known.as_bytes.ensures.value at
+        (take_next-get_or known.args.slice.now element-loop.index known.in-Some.field-0.now
+        (Wrote-more (element-holds start reserves) known.write-2.ensures.value
+        items_next generics.T-Parse.parser _ it.next.result it.borrow-raw.new it.next.ensures.reads)
+        known.write.ensures.shape wrote
+        known.write.ensures.shape wrote
+      (rw (is_nil known.args.slice.now omega) (items_none generics.T-Parse.parser empty_raw refl))
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+      (Spells-raw-empty known.write_byte.ensures.value) (none_are_accepted _ empty_raw refl)
+      loops.counted_item element-loop element-same element-steps known.in-Some.field-0.now in
+      rw
+      rw (take_of_length-le slice {i = element-loop.index} omega) at
+      rw (take_of_length-le slice {i = element-loop.index} omega) at
+      rw known.in-Some.is at known.next.ensures.value.lower in
+      Wrote-Writes (Writes-same (suc (length slice)) known.write.ensures.value omega)
+      Wrote-Writes (Writes-same (suc (length slice)) known.write.ensures.value omega)
+    goal.list-impl-Iterator-for-List-a-T-next-returns-goal
+    goal.list-impl-List-a-T-empty-from_raw-requires-goal
+    goal.list-impl-Pack-a-for-List-a-T-check-returns-goal
+    goal.list-impl-Pack-a-for-List-a-T-read-from_raw-requires-goal
+    goal.list-impl-Pack-a-for-List-a-T-read-read-requires-goal
+    goal.list-impl-Pack-a-for-List-a-T-read-returns-goal
+    goal.list-impl-Pack-a-for-List-a-T-write-returns-goal
+    goal.list-write_slice-returns-then-count-eq0-clause-shape-goal
+    grind_qf (items_none generics.T-Parse.parser known.empty.result)
+    let (value, shape) =
+    let (value, shape) =
+    let element-holds = element-loop.holds in
+    let element-holds = element-loop.holds in
+    let element-holds = element-loop.holds in
+    let element-item =
+    let element-loop = known.loop-element.invariant in
+    let element-loop = known.loop-element.invariant in
+    let element-loop = known.loop-element.invariant in
+    let element-same : known.into_iter.result ≡ known.args.slice.now = grind_qf in
+    let element-same : known.into_iter.result ≡ known.args.slice.now = grind_qf in
+    let element-same : known.into_iter.result ≡ known.args.slice.now = grind_qf in
+    let element-steps : known.loop-element.element-iterator ≡ [] =
+    let element-steps : known.loop-element.element-iterator ≡ [] =
+    let element-steps : known.loop-element.element-iterator ≡ known.in-Some.field-0.now
+    let element-test = loops.counted_ended element-loop element-same element-steps in
+    let element-test = loops.counted_ended element-loop element-same element-steps in
+    let element-test = loops.counted_inside element-loop element-same element-steps in
+    let slice = known.args.slice.now in
+    let slice = known.args.slice.now in
+    let wrote =
+    let wrote =
+    loops.counted_step element-loop element-steps λ start reserves.
+    shape
+    shape = it.write_slice.ensures.shape;
+    shape = Spells-list _ it.write.ensures.value it.write.ensures.shape grind_qf;
+    Spells-list _ (Writes-raw-empty known.write_byte.ensures.value)
+    value
+    value = rw (known.fields_of-self.is, it.in-Slice.is) it.write_slice.ensures.value;
+    value = Writes-list generics.T-Parse.parser it.write.ensures.value grind_qf;
+    Writes-list generics.T-Parse.parser (Writes-raw-empty known.write_byte.ensures.value)
+    Wrote-Writes, Wrote-more, Wrote-nothing, items_next, items_none, length-items
+    | inl it ↦ grind ((rw it.in_ok-first.is at it.split_first-first.ensures.value).1)
+    | inr it ↦ grind (
+  ];
+  fits = omega;
+  holds = λ _ reserves. Wrote-nothing reserves;
+  index = 0;
+  lower = elim known.match-source.branch [
+  rest_is = refl;
+  | inl it ↦ record {
+  | inr it ↦ record {
+  }
+  }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod List {𝓁} ⦃this_target : ThisTarget⦄ where
+]
+from native.List use length, take_of_length-le
 from Prim.Native.Nat use suc, ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.mir.crate.needs {𝓁} as goal
 from Rattle.mir.specs.Internal.Parser use empty_raw, list
-use Rattle.mir.specs.Internal.Shape
 from Rattle.mir.specs.Lemmas.Lists use
-    Wrote-Writes, Wrote-more, Wrote-nothing, items_next, items_none, length-items
 from Rattle.mir.specs.Lemmas.Parsers use Writes-list, Writes-raw-empty, Writes-same, is_nil, reading
 from Rattle.mir.specs.Lemmas.Spelling use Spells-list, Spells-raw-empty, none_are_accepted
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
-from native.List use length, take_of_length-le
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, ◌≡◌
-
-pub list-impl-Iterator-for-List-a-T-next-returns :
-    goal.list-impl-Iterator-for-List-a-T-next-returns-goal
 list-impl-Iterator-for-List-a-T-next-returns generics known = record {
-  lower = elim known.match-source.branch [
-    | inl it ↦ grind ((rw it.in_ok-first.is at it.split_first-first.ensures.value).1)
-    | inr it ↦ grind (
-        items_next generics.T-Parse.parser _ it.next.result it.borrow-raw.new it.next.ensures.reads)
-  ];
-}
-
-pub list-impl-List-a-T-empty-from_raw-requires :
-    goal.list-impl-List-a-T-empty-from_raw-requires-goal
 list-impl-List-a-T-empty-from_raw-requires generics known = none_are_accepted _ _ grind_qf
-
-pub list-impl-List-a-T-empty-returns : goal.list-impl-List-a-T-empty-returns-goal
 list-impl-List-a-T-empty-returns generics known =
-    grind_qf (items_none generics.T-Parse.parser known.empty.result)
-
-pub list-impl-List-a-T-len-returns : goal.list-impl-List-a-T-len-returns-goal
 list-impl-List-a-T-len-returns generics known = grind length-items
-
-pub list-impl-Pack-a-for-List-a-T-check-returns :
-    goal.list-impl-Pack-a-for-List-a-T-check-returns-goal
-unfolding Shape.list
 list-impl-Pack-a-for-List-a-T-check-returns generics known = grind_qf
-
-pub list-impl-Pack-a-for-List-a-T-read-read-requires :
-    goal.list-impl-Pack-a-for-List-a-T-read-read-requires-goal
-unfolding Shape.list
-list-impl-Pack-a-for-List-a-T-read-read-requires generics known = grind_qf
-
-pub list-impl-Pack-a-for-List-a-T-read-from_raw-requires :
-    goal.list-impl-Pack-a-for-List-a-T-read-from_raw-requires-goal
-unfolding Shape.list
 list-impl-Pack-a-for-List-a-T-read-from_raw-requires generics known = grind_qf
-
-pub list-impl-Pack-a-for-List-a-T-read-returns :
-    goal.list-impl-Pack-a-for-List-a-T-read-returns-goal
-unfolding list reading Shape.list
+list-impl-Pack-a-for-List-a-T-read-read-requires generics known = grind_qf
 list-impl-Pack-a-for-List-a-T-read-returns generics known = grind_qf
-
-pub list-impl-Pack-a-for-List-a-T-write-returns :
-    goal.list-impl-Pack-a-for-List-a-T-write-returns-goal
 list-impl-Pack-a-for-List-a-T-write-returns generics known = elim known.match-source.branch [
-  | inl it ↦ record {
-    value = rw (known.fields_of-self.is, it.in-Slice.is) it.write_slice.ensures.value;
-    shape = it.write_slice.ensures.shape;
-  }
-  | inr it ↦ record {
-    value = Writes-list generics.T-Parse.parser it.write.ensures.value grind_qf;
-    shape = Spells-list _ it.write.ensures.value it.write.ensures.shape grind_qf;
-  }
-]
-
-pub list-write_slice-returns-then-count-eq0 : goal.list-write_slice-returns-then-count-eq0-goal
-list-write_slice-returns-then-count-eq0 generics known =
-    Writes-list generics.T-Parse.parser (Writes-raw-empty known.write_byte.ensures.value)
-      (rw (is_nil known.args.slice.now omega) (items_none generics.T-Parse.parser empty_raw refl))
-
-pub list-write_slice-returns-then-count-eq0-clause-shape :
-    goal.list-write_slice-returns-then-count-eq0-clause-shape-goal
-list-write_slice-returns-then-count-eq0-clause-shape generics known =
-    Spells-list _ (Writes-raw-empty known.write_byte.ensures.value)
-      (Spells-raw-empty known.write_byte.ensures.value) (none_are_accepted _ empty_raw refl)
-
-pub list-write_slice-loop-element-init : goal.list-write_slice-loop-element-init-goal
 list-write_slice-loop-element-init generics known = record {
-  index = 0;
-  fits = omega;
-  rest_is = refl;
-  holds = λ _ reserves. Wrote-nothing reserves;
-}
-
-pub list-write_slice-loop-element-preserved : goal.list-write_slice-loop-element-preserved-goal
 list-write_slice-loop-element-preserved generics known =
-    let element-same : known.into_iter.result ≡ known.args.slice.now = grind_qf in
-    let element-loop = known.loop-element.invariant in
-    let element-holds = element-loop.holds in
-    let element-steps : known.loop-element.element-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let element-test = loops.counted_inside element-loop element-same element-steps in
-    let element-item =
-      loops.counted_item element-loop element-same element-steps known.in-Some.field-0.now in
-    loops.counted_step element-loop element-steps λ start reserves.
-      rw
-        (take_next-get_or known.args.slice.now element-loop.index known.in-Some.field-0.now
-            element-test,
-          ← element-item)
-        (Wrote-more (element-holds start reserves) known.write-2.ensures.value
-          known.write-2.ensures.shape)
-
-pub list-write_slice-returns : goal.list-write_slice-returns-goal
 list-write_slice-returns generics known =
-    let element-same : known.into_iter.result ≡ known.args.slice.now = grind_qf in
-    let element-loop = known.loop-element.invariant in
-    let element-holds = element-loop.holds in
-    let element-steps : known.loop-element.element-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let element-test = loops.counted_ended element-loop element-same element-steps in
-    let slice = known.args.slice.now in
-    let wrote =
-      rw (take_of_length-le slice {i = element-loop.index} omega) at
-        (element-holds known.borrow-write.new known.append.ensures.value) in
-    let (value, shape) =
-      Wrote-Writes (Writes-same (suc (length slice)) known.write.ensures.value omega)
-        known.write.ensures.shape wrote
-        (rw known.as_bytes.ensures.value at
-          (rw known.len-start.ensures.value at known.patch_length.ensures).fits)
-        (rw known.as_bytes.ensures.value at
-          (rw known.len-start.ensures.value at known.patch_length.ensures).bytes) in
-    value
-
-pub list-write_slice-returns-clause-shape : goal.list-write_slice-returns-clause-shape-goal
 list-write_slice-returns-clause-shape generics known =
-    let element-same : known.into_iter.result ≡ known.args.slice.now = grind_qf in
-    let element-loop = known.loop-element.invariant in
-    let element-holds = element-loop.holds in
-    let element-steps : known.loop-element.element-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let element-test = loops.counted_ended element-loop element-same element-steps in
-    let slice = known.args.slice.now in
-    let wrote =
-      rw (take_of_length-le slice {i = element-loop.index} omega) at
-        (element-holds known.borrow-write.new known.append.ensures.value) in
-    let (value, shape) =
-      Wrote-Writes (Writes-same (suc (length slice)) known.write.ensures.value omega)
-        known.write.ensures.shape wrote
-        (rw known.as_bytes.ensures.value at
-          (rw known.len-start.ensures.value at known.patch_length.ensures).fits)
-        (rw known.as_bytes.ensures.value at
-          (rw known.len-start.ensures.value at known.patch_length.ensures).bytes) in
-    shape
+list-write_slice-returns-then-count-eq0 generics known =
+list-write_slice-returns-then-count-eq0-clause-shape generics known =
+mod List {𝓁} ⦃this_target : ThisTarget⦄ where
+pub list-impl-Iterator-for-List-a-T-next-returns :
+pub list-impl-List-a-T-empty-from_raw-requires :
+pub list-impl-List-a-T-empty-returns : goal.list-impl-List-a-T-empty-returns-goal
+pub list-impl-List-a-T-len-returns : goal.list-impl-List-a-T-len-returns-goal
+pub list-impl-Pack-a-for-List-a-T-check-returns :
+pub list-impl-Pack-a-for-List-a-T-read-from_raw-requires :
+pub list-impl-Pack-a-for-List-a-T-read-read-requires :
+pub list-impl-Pack-a-for-List-a-T-read-returns :
+pub list-impl-Pack-a-for-List-a-T-write-returns :
+pub list-write_slice-loop-element-init : goal.list-write_slice-loop-element-init-goal
+pub list-write_slice-loop-element-preserved : goal.list-write_slice-loop-element-preserved-goal
+pub list-write_slice-returns : goal.list-write_slice-returns-goal
+pub list-write_slice-returns-clause-shape : goal.list-write_slice-returns-clause-shape-goal
+pub list-write_slice-returns-then-count-eq0 : goal.list-write_slice-returns-then-count-eq0-goal
+pub list-write_slice-returns-then-count-eq0-clause-shape :
+unfolding list reading Shape.list
+unfolding Shape.list
+unfolding Shape.list
+unfolding Shape.list
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.mir.crate.needs {𝓁} as goal
+use Rattle.mir.specs.Internal.Shape
+}
+}

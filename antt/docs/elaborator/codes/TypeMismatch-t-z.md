@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `TypeMismatch`, codes from `t` to `z`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `takes-no-level-arguments` | `TakesNoLevelArguments` | Level arguments are written after something that takes none. | `after: Unleveled` |
 | `tcoe-begins-elsewhere` | `TcoeBeginsElsewhere` | What a `tcoe` moves has another type than the one at which the line begins. `expected`: where the line begins, at the indices of what is moved. | `actual: ShownTerm`; `expected: ShownTerm`; `reason: Reason` |
 | `too-many-arguments-for-a-constructor` | `TooManyArgumentsForAConstructor` | A constructor that states its own type is written with more explicit arguments than it has explicit fields. | `constructor: NamedItem`; `explicit_fields: usize`; `written: usize` |
@@ -24,3 +22,5 @@ Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are
 | `written-level-above-what-is-needed` | `WrittenLevelAboveWhatIsNeeded` | A written level has a blank under `⊔`, and the level that is needed where it stands has come out below what is written beside the blank. `at_least`: what the written level is at the least, whatever stands for its blank. | `at_least: ShownLevel`; `needed: ShownLevel` |
 | `wrong-number-of-arguments-for-a-module` | `WrongNumberOfArgumentsForAModule` | A `use` line gives a module another number of explicit arguments than its `mod … where` line binds. | `takes: usize`; `given: usize` |
 | `wrong-number-of-level-arguments` | `WrongNumberOfLevelArguments` | A name is given another number of level arguments than it has level parameters of its own. `hides`: the prelude's item that is spelled as the text's word for it, and that it hides. | `of: NamedItem`; `takes: usize`; `given: usize`; `hides: Option<Box<NamedItem>>` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

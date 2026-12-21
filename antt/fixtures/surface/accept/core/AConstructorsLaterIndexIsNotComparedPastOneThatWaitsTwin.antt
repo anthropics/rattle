@@ -1,29 +1,29 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- reject/core/AConstructorsLaterIndexIsNotComparedPastOneThatWaits.antt with `k` decided as `zero`. `dbl ?k ≟ zero` then holds, and the second indices
--- are compared at `F zero`, which both have by then.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
 
-abbrev pt : (n : ℕ) → F n
-pt zero = λ k. k
-pt (suc n) = zero
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
 
-data D : (n : ℕ) → F n → Type 0 where
+
   mk : (n : ℕ) (x : F n) → D n x
-
+  rfl : Eq A a a
+  suc : ℕ → ℕ
+  zero : ℕ
+-- are compared at `F zero`, which both have by then.
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- reject/core/AConstructorsLaterIndexIsNotComparedPastOneThatWaits.antt with `k` decided as `zero`. `dbl ?k ≟ zero` then holds, and the second indices
+-- SPDX-License-Identifier: Apache-2.0
+abbrev dbl : ℕ → ℕ
 abbrev f : ℕ
+abbrev F : ℕ → Type 0
+abbrev pt : (n : ℕ) → F n
+data D : (n : ℕ) → F n → Type 0 where
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+data ℕ : Type 0 where
+dbl (suc n) = suc (suc (dbl n))
+dbl zero = zero
+F (suc n) = ℕ
 f = let k : ℕ = _ in let w : D zero (λ x. x) = mk (dbl k) (pt (dbl k)) in let e : Eq ℕ k zero = rfl in zero
+F zero = ℕ → ℕ
+pt (suc n) = zero
+pt zero = λ k. k

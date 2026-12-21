@@ -1,221 +1,221 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-use crate::alloc::allocate_zeroed;
-use super::Vec;
 
-/// A type that has a value whose bytes are all 0.
-///
-/// Every impl has the same `zeroed_vec`. Its proof shows that zeros are that value.
-pub trait Zeroable {
-    ghost zero: { Self };
 
-    fn zeroed() -> Self
-        ensures { result ≡ zero };
 
-    fn zeroed_vec(len: usize) -> Vec<Self>
-        ensures { result ≡ specs.vec.replicate len zero };
-}
 
-impl<T: Zeroable> Vec<T> {
-    /// `len` zeros. Over 4 MiB, `Heap` gives new pages, each of which takes no memory until it is touched.
-    pub fn zeroed(len: usize) -> Vec<T>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0.0
+        0.0
         ensures elements { result ≡ specs.vec.replicate len T-Zeroable.zero }
         ensures len { length result ≡ len }
-    {
-        T::zeroed_vec(len)
-    }
-}
-
-impl<T> Vec<T> {
-    /// One value whose bytes are all 0, in new pages as `zeroed`'s are. Zeros have to be a valid `T`.
-    pub unsafe fn one_zeroed() -> Vec<T>
+        ensures { result ≡ specs.vec.replicate len zero };
+        ensures { result ≡ zero };
+        ensures* { specs.fact (result-model ≡ specs.vec.listed [ model ]) }
+        false
         ghost model: { specs.Model }
         requires* { specs.zeroed.zero_value_as T-name model }
-        ensures* { specs.fact (result-model ≡ specs.vec.listed [ model ]) }
-    {
+        T::zeroed_vec(len)
         unsafe { Vec::from_parts(allocate_zeroed(1), 1, 1) }
-    }
-}
-
-// ---- Impls. A macro can't write a ghost member.
-
-impl Zeroable for bool {
-    ghost zero = { false };
-
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+    /// `len` zeros. Over 4 MiB, `Heap` gives new pages, each of which takes no memory until it is touched.
+    /// One value whose bytes are all 0, in new pages as `zeroed`'s are. Zeros have to be a valid `T`.
     fn zeroed() -> bool {
-        false
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<bool> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for u8 {
-    ghost zero = { 0 };
-
-    fn zeroed() -> u8 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<u8> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for u16 {
-    ghost zero = { 0 };
-
-    fn zeroed() -> u16 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<u16> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for u32 {
-    ghost zero = { 0 };
-
-    fn zeroed() -> u32 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<u32> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for u64 {
-    ghost zero = { 0 };
-
-    fn zeroed() -> u64 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<u64> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for usize {
-    ghost zero = { 0 };
-
-    fn zeroed() -> usize {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<usize> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for u128 {
-    ghost zero = { 0 };
-
-    fn zeroed() -> u128 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<u128> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for i8 {
-    ghost zero = { pos 0 };
-
-    fn zeroed() -> i8 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<i8> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for i16 {
-    ghost zero = { pos 0 };
-
-    fn zeroed() -> i16 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<i16> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for i32 {
-    ghost zero = { pos 0 };
-
-    fn zeroed() -> i32 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<i32> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for i64 {
-    ghost zero = { pos 0 };
-
-    fn zeroed() -> i64 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<i64> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for i128 {
-    ghost zero = { pos 0 };
-
-    fn zeroed() -> i128 {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<i128> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for isize {
-    ghost zero = { pos 0 };
-
-    fn zeroed() -> isize {
-        0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<isize> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for f32 {
-    ghost zero = { specs.bits.to_f32 0 };
-
     fn zeroed() -> f32 {
-        0.0
-    }
-
-    fn zeroed_vec(len: usize) -> Vec<f32> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
-    }
-}
-
-impl Zeroable for f64 {
-    ghost zero = { specs.f64.from_bits 0 };
-
     fn zeroed() -> f64 {
-        0.0
-    }
-
+    fn zeroed() -> i128 {
+    fn zeroed() -> i16 {
+    fn zeroed() -> i32 {
+    fn zeroed() -> i64 {
+    fn zeroed() -> i8 {
+    fn zeroed() -> isize {
+    fn zeroed() -> Self
+    fn zeroed() -> u128 {
+    fn zeroed() -> u16 {
+    fn zeroed() -> u32 {
+    fn zeroed() -> u64 {
+    fn zeroed() -> u8 {
+    fn zeroed() -> usize {
+    fn zeroed_vec(len: usize) -> Vec<bool> {
+    fn zeroed_vec(len: usize) -> Vec<f32> {
     fn zeroed_vec(len: usize) -> Vec<f64> {
-        unsafe { Vec::from_parts(allocate_zeroed(len), len, len) }
+    fn zeroed_vec(len: usize) -> Vec<i128> {
+    fn zeroed_vec(len: usize) -> Vec<i16> {
+    fn zeroed_vec(len: usize) -> Vec<i32> {
+    fn zeroed_vec(len: usize) -> Vec<i64> {
+    fn zeroed_vec(len: usize) -> Vec<i8> {
+    fn zeroed_vec(len: usize) -> Vec<isize> {
+    fn zeroed_vec(len: usize) -> Vec<Self>
+    fn zeroed_vec(len: usize) -> Vec<u128> {
+    fn zeroed_vec(len: usize) -> Vec<u16> {
+    fn zeroed_vec(len: usize) -> Vec<u32> {
+    fn zeroed_vec(len: usize) -> Vec<u64> {
+    fn zeroed_vec(len: usize) -> Vec<u8> {
+    fn zeroed_vec(len: usize) -> Vec<usize> {
+    ghost zero = { 0 };
+    ghost zero = { 0 };
+    ghost zero = { 0 };
+    ghost zero = { 0 };
+    ghost zero = { 0 };
+    ghost zero = { 0 };
+    ghost zero = { false };
+    ghost zero = { pos 0 };
+    ghost zero = { pos 0 };
+    ghost zero = { pos 0 };
+    ghost zero = { pos 0 };
+    ghost zero = { pos 0 };
+    ghost zero = { pos 0 };
+    ghost zero = { specs.bits.to_f32 0 };
+    ghost zero = { specs.f64.from_bits 0 };
+    ghost zero: { Self };
+    pub fn zeroed(len: usize) -> Vec<T>
+    pub unsafe fn one_zeroed() -> Vec<T>
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+// ---- Impls. A macro can't write a ghost member.
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+///
+/// A type that has a value whose bytes are all 0.
+/// Every impl has the same `zeroed_vec`. Its proof shows that zeros are that value.
+impl Zeroable for bool {
+impl Zeroable for f32 {
+impl Zeroable for f64 {
+impl Zeroable for i128 {
+impl Zeroable for i16 {
+impl Zeroable for i32 {
+impl Zeroable for i64 {
+impl Zeroable for i8 {
+impl Zeroable for isize {
+impl Zeroable for u128 {
+impl Zeroable for u16 {
+impl Zeroable for u32 {
+impl Zeroable for u64 {
+impl Zeroable for u8 {
+impl Zeroable for usize {
+impl<T: Zeroable> Vec<T> {
+impl<T> Vec<T> {
+pub trait Zeroable {
+use crate::alloc::allocate_zeroed;
+use super::Vec;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

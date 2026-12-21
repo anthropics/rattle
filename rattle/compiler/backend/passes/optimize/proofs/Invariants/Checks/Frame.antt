@@ -1,34 +1,34 @@
+
+
+
+
+      (now.sizes.old.environment ≡ now.args.sizes.old.environment)
+      (now.sizes.old.environment ≡ now.args.sizes.old.environment)
+      × AreTyped (length now.args.sizes.old.environment) now.tys;
+      × AreTyped (length now.args.sizes.old.environment) now.tys;
+    left : AllWhole (StatementIn (length now.args.sizes.old.environment)) (tagged_left now.walk);
+    same : now.sizes.old.environment ≡ now.args.sizes.old.environment;
+  loop-tys = λ now.
+  loop-tys = λ now.
+  loop-walk = λ now. record {
+  };
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Frame {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub checks-frame-body_room : goal.checks-frame-body_room-given {0}
+abbrev pub checks-frame-bytes_from : goal.checks-frame-bytes_from-given {0}
+abbrev pub checks-frame-locals_room : goal.checks-frame-locals_room-given {0}
+checks-frame-body_room = record {
+checks-frame-bytes_from = record {
+checks-frame-locals_room = record {
+from native.List use length
 from Prim.Native.Nat use ◌-◌
 from Rattle.mir.specs.Left use tagged_left
-use Rattle.mir_optimizer.crate.given {𝓁} as goal
 from Rattle.mir_optimizer.specs.Lemmas.Bodies.Walks use AllWhole
 from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped, StatementIn
-from native.List use length
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use ◌≡◌
-
-abbrev pub checks-frame-body_room : goal.checks-frame-body_room-given {0}
-checks-frame-body_room = record {
-  loop-walk = λ now. record {
-    same : now.sizes.old.environment ≡ now.args.sizes.old.environment;
-    left : AllWhole (StatementIn (length now.args.sizes.old.environment)) (tagged_left now.walk);
-  };
+mod Frame {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.mir_optimizer.crate.given {𝓁} as goal
 }
-
-abbrev pub checks-frame-bytes_from : goal.checks-frame-bytes_from-given {0}
-checks-frame-bytes_from = record {
-  loop-tys = λ now.
-      (now.sizes.old.environment ≡ now.args.sizes.old.environment)
-      × AreTyped (length now.args.sizes.old.environment) now.tys;
 }
-
-abbrev pub checks-frame-locals_room : goal.checks-frame-locals_room-given {0}
-checks-frame-locals_room = record {
-  loop-tys = λ now.
-      (now.sizes.old.environment ≡ now.args.sizes.old.environment)
-      × AreTyped (length now.args.sizes.old.environment) now.tys;
 }

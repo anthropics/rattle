@@ -1,213 +1,213 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    cons : Tree → Forest → Forest
+    es : Od → Ev
+    ez : Ev
+    h : Two → Two
+    h _ = b
+    nil : Forest
+    node : Forest → Tree
+    os : Ev → T1 → Od
+  abbrev inMod : Two
+  data Ev : Type 0 where
+  data Forest : Type 0 where
+  data Od : Type 0 where
+  data Tree : Type 0 where
+  ff : Two
+  g1 : Two
+  h1 : Two
+  h2 : Id Two h1 b
+  inMod = tt
+  mk1 : T1 → D1
+  mk2 : D2 x
+  mk3 : D3 refl
+  pub f1 : T1
+  pub f2 : Two
+  size (node f) = sizes f
+  size : Tree → Two
+  sizes (cons t f) = size t
+  sizes : Forest → Two
+  sizes nil = b
+  suc : ℕ → ℕ
+  tt : Two
+  where
+  zero : ℕ
+-- `b` and `T1`, so that nothing below mentions a hole itself.
+-- a `let` that nobody uses
+-- a `where` function
+-- a data type: through a constructor's field, a parameter, an index
+-- a definition with a level parameter
+-- a mutual block of data types: both sorts, though only one has the field
+-- a mutual block of functions: both, though only one has the clause
+-- a private definition
+-- a record: through a field, a parameter, a later field's type; and a projection of a field that is clean itself
+-- an implicit argument that antt solved and nobody wrote
+-- and what names the type, builds it, takes it apart
+-- and what rests on nothing (no line above says so: the header's lines can only say what IS listed)
+-- Copyright 2026 Anthropic PBC
 -- expect: accept-with-holes
 -- flags: --allow-holes
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 -- message: b -> a
--- message: T1 -> T
+-- message: cc -> a
+-- message: cc2 -> a
 -- message: D1 -> T
 -- message: D2 -> T
 -- message: D3 -> a
--- message: useD1 -> T
--- message: useMk1 -> T
 -- message: elimD1 -> T
--- message: useElimD1 -> T
--- message: useD2 -> T
--- message: useD3 -> a
--- message: R1 -> T
--- message: useR1 -> T
--- message: projR1 -> T
--- message: R2 -> T
--- message: useR2 -> T
--- message: R3 -> a
--- message: projR3 -> a
--- message: w -> a
--- message: w2 -> a
--- message: cc -> a
--- message: cc2 -> a
--- message: pb -> a
--- message: useImp -> a
--- message: useImp2 -> a
--- message: poly -> a
--- message: usePoly -> a
--- message: hid -> a
--- message: useHid -> a
--- message: inMod -> a
--- message: useInMod -> a
 -- message: Ev -> T
+-- message: hid -> a
+-- message: inMod -> a
+-- message: letty -> a
 -- message: Od -> T
--- message: useEv -> T
+-- message: pb -> a
+-- message: poly -> a
+-- message: projR1 -> T
+-- message: projR3 -> a
+-- message: R1 -> T
+-- message: R2 -> T
+-- message: R3 -> a
 -- message: size -> a
 -- message: sizes -> a
+-- message: T1 -> T
+-- message: useD1 -> T
+-- message: useD2 -> T
+-- message: useD3 -> a
+-- message: useElimD1 -> T
+-- message: useEv -> T
+-- message: useHid -> a
+-- message: useImp -> a
+-- message: useImp2 -> a
+-- message: useInMod -> a
+-- message: useMk1 -> T
+-- message: usePoly -> a
+-- message: useR1 -> T
+-- message: useR2 -> T
 -- message: useSize -> a
--- message: letty -> a
--- What rests on a hole names it by whatever road it
--- rests on it. There are two holes, `a : Two` and `T : Type 0`, each with one definition over it,
--- `b` and `T1`, so that nothing below mentions a hole itself.
-pub data Two : Type 0 where
-  ff : Two
-  tt : Two
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev a : Two
-a = ?
-
-abbrev b : Two
-b = a
-
-abbrev T : Type 0
-T = ?
-
-abbrev T1 : Type 0
-T1 = T
-
--- a data type: through a constructor's field, a parameter, an index
-data D1 : Type 0 where
-  mk1 : T1 → D1
-
-data D2 (x : T1) : Type 0 where
-  mk2 : D2 x
-
-data D3 : Id Two b b → Type 0 where
-  mk3 : D3 refl
-
--- and what names the type, builds it, takes it apart
-abbrev useD1 : Type 0
-useD1 = D1
-
-abbrev useMk1 : T1 → D1
-useMk1 x = mk1 x
-
-abbrev elimD1 : D1 → Two
-elimD1 (mk1 _) = tt
-
-abbrev useElimD1 : D1 → Two
-useElimD1 = elimD1
-
-abbrev useD2 : T1 → Type 0
-useD2 x = D2 x
-
-abbrev useD3 : Type 0
-useD3 = D3 refl
-
--- a record: through a field, a parameter, a later field's type; and a projection of a field that is clean itself
-pub record R1 : Type 0 where
-  pub f1 : T1
-  pub f2 : Two
-
-abbrev useR1 : Type 0
-useR1 = R1
-
-abbrev projR1 : R1 → Two
-projR1 r = r.f2
-
-record R2 (x : T1) : Type 0 where
-  g1 : Two
-
-abbrev useR2 : T1 → Type 0
-useR2 x = R2 x
-
-record R3 : Type 0 where
-  h1 : Two
-  h2 : Id Two h1 b
-
-abbrev projR3 : R3 → Two
-projR3 r = r.h1
-
--- a `where` function
-abbrev w : Two
-w = h tt
-  where
-    h : Two → Two
-    h _ = b
-
-abbrev w2 : Two
-w2 = w
-
+-- message: w -> a
+-- message: w2 -> a
 -- one clause of two
+-- rests on it. There are two holes, `a : Two` and `T : Type 0`, each with one definition over it,
+-- SPDX-License-Identifier: Apache-2.0
+-- the type of a block's parameter
+-- What rests on a hole names it by whatever road it
+a = ?
+abbrev a : Two
+abbrev apart : Two
+abbrev apartData : Type 0
+abbrev b : Two
 abbrev cc : Two → Two
+abbrev cc2 : Two
+abbrev elimD1 : D1 → Two
+abbrev hid : Two
+abbrev imp : {x : Two} → Id Two x x → Two
+abbrev letty : Two
+abbrev mutual
+abbrev pb : Id Two b b
+abbrev poly {ℓ} : (A : Type ℓ) → A → Two
+abbrev projR1 : R1 → Two
+abbrev projR3 : R3 → Two
+abbrev T : Type 0
+abbrev T1 : Type 0
+abbrev useD1 : Type 0
+abbrev useD2 : T1 → Type 0
+abbrev useD3 : Type 0
+abbrev useElimD1 : D1 → Two
+abbrev useEv : Type 0
+abbrev useHid : Two
+abbrev useImp : Two
+abbrev useImp2 : Two
+abbrev useInMod : Id Two b b → Two
+abbrev useMk1 : T1 → D1
+abbrev usePoly : Two
+abbrev useR1 : Type 0
+abbrev useR2 : T1 → Type 0
+abbrev useSize : Two
+abbrev w : Two
+abbrev w2 : Two
+apart = tt
+apartData = ℕ
+b = a
 cc ff = b
 cc tt = tt
-
-abbrev cc2 : Two
 cc2 = cc tt
-
--- an implicit argument that antt solved and nobody wrote
-abbrev imp : {x : Two} → Id Two x x → Two
-imp _ = tt
-
-abbrev pb : Id Two b b
-pb = refl
-
-abbrev useImp : Two
-useImp = imp pb
-
-abbrev useImp2 : Two
-useImp2 = useImp
-
--- a definition with a level parameter
-abbrev poly {ℓ} : (A : Type ℓ) → A → Two
-poly A x = b
-
-abbrev usePoly : Two
-usePoly = poly (Type 0) Two
-
--- a private definition
-abbrev hid : Two
+data D1 : Type 0 where
+data D2 (x : T1) : Type 0 where
+data D3 : Id Two b b → Type 0 where
+data ℕ : Type 0 where
+elimD1 (mk1 _) = tt
 hid = b
-
-abbrev useHid : Two
-useHid = hid
-
--- the type of a block's parameter
-mod _ (p : Id Two b b) where
-  abbrev inMod : Two
-  inMod = tt
-
-abbrev useInMod : Id Two b b → Two
-useInMod q = inMod q
-
--- a mutual block of data types: both sorts, though only one has the field
-mutual
-  data Ev : Type 0 where
-    ez : Ev
-    es : Od → Ev
-
-  data Od : Type 0 where
-    os : Ev → T1 → Od
-
-abbrev useEv : Type 0
-useEv = Ev
-
-mutual
-  data Tree : Type 0 where
-    node : Forest → Tree
-
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
-
--- a mutual block of functions: both, though only one has the clause
-abbrev mutual
-  size : Tree → Two
-  size (node f) = sizes f
-
-  sizes : Forest → Two
-  sizes nil = b
-  sizes (cons t f) = size t
-
-abbrev useSize : Two
-useSize = size (node nil)
-
--- a `let` that nobody uses
-abbrev letty : Two
+imp _ = tt
 letty = let q : Two = b in tt
-
--- and what rests on nothing (no line above says so: the header's lines can only say what IS listed)
-abbrev apart : Two
-apart = tt
-
-abbrev apartData : Type 0
-apartData = ℕ
+mod _ (p : Id Two b b) where
+mutual
+mutual
+pb = refl
+poly A x = b
+projR1 r = r.f2
+projR3 r = r.h1
+pub data Two : Type 0 where
+pub record R1 : Type 0 where
+record R2 (x : T1) : Type 0 where
+record R3 : Type 0 where
+T = ?
+T1 = T
+useD1 = D1
+useD2 x = D2 x
+useD3 = D3 refl
+useElimD1 = elimD1
+useEv = Ev
+useHid = hid
+useImp = imp pb
+useImp2 = useImp
+useInMod q = inMod q
+useMk1 x = mk1 x
+usePoly = poly (Type 0) Two
+useR1 = R1
+useR2 x = R2 x
+useSize = size (node nil)
+w = h tt
+w2 = w

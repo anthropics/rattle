@@ -1,25 +1,211 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  (rw is_old (Wp-faultLate reaches stays_safe rest))))))
+                Wp-load represents.mem reaches.out.permitted
+              Wp-bind (
+            (toNat (update (ofNat (bits size) old))))
+            Wp-locateMem reaches can_fault.can_page (
+            Wp-persistFlags flagged late.may_leave (late.can_fault last flagged.mem).can_page) in
+            λ _ _ _ can_page. Wp-raise (IsPaging.paged_out permitted (can_page.out may_page))))
+            λ changed new written same_flags. Wp-pure _ (rest changed new written same_flags))))
+          (after_write size old (toNat (update (ofNat (bits size) old))))
+          (after_write_in_memory represents has_count _ reads
+          (Represents-load_fits represents count first loads))
+          (Represents-store represents count _ value writes).0 (omega (Size-bytes_bounds size)) in
+          (set (ofNat (bits size) old))
+          (set (ofNat (bits size) old))
+          (Wp-bind (
+          (λ _ _. CanPage env) =
+          (λ _. Represents view env (set_flags core known) pc)
+          (λ _. Represents view env (set_flags core known) pc)
+          at writes)
+          regs memory
+          regs memory
+          rest _)
+          Wp-write represents can_fault (IsOperand.reg is_register) _ reads writes
+          Wp_weaken sets λ _ _ last flagged.
+          Wp_weaken stays_safe
+        (rw
+        (rw (same_some reads)) λ _ written. rest _ memory (Represents_of_some writes written) refl
+        (SuitsLock.without_lock omega omega) update reads
+        reads
+        reads writes late sets rest =
+        Represents-CanReach represents (Represents-IsAddress represents is_address)
+        rw (← (pow-Size-bytes size).0, has_count)
+        value (rw (after_write_in_memory represents has_count _ reads (toNat value)) at writes)
+        Wp-bind (
+        Wp-bind (
+        Wp-bind (
+        Wp-whenShown
+        λ new written. rest regs new written refl
+        λ new written. rest regs new written refl
+        → IsPaging (with_AtFault env λ it. env.MayPage × (it ≡ memory)) last fault
+        → Wp env (do effect; raise fault) regs last Then
+        ≡ some after
+      (set : Bits (bits size) → Sem Unit)
+      (set : Bits (bits size) → Sem Unit)
+      (Wp-void (Wp-locateMem still_reaches (record { out = λ may_page. (may_page, refl) }) rest))
+      after_write_of_small size old value (
+      grind_qf only (has_count, pow-Size-bytes size, Represents-load_fits represents count _ reads)
+      handles
+      let (_, is_old) = Represents-load represents count _ loads in
+      let bounds = Size-bytes_bounds size in
+      let reaches =
+      let stays_safe : Wp env (do set (ofNat (bits size) old); persistFlags) regs memory
+      may_leave.out regs.flags (Represents_is_user represents).copies_forward represents.flags in
+      out = assumption reaches.out;
+      rw (← same_some reads) (Represents_gpr_fits represents _ is_register.exists)
+      rw has_count (
+      stays_safe rest =
+      Wp-memFlagsFirst known set represents can_fault reaches has_count reads late sets rest
+      Wp-modifyMem represents can_fault (Represents-IsAddress represents is_address) has_count
+      Wp-read represents can_fault (IsOperand.reg is_register) reads (
+      Wp-readGpr size represents is_register (same_some reads)
+      Wp-readMem size represents can_fault (Represents-IsAddress represents is_address) has_count
+      Wp-writeGpr size {new = after_write size old (toNat value)} represents is_register value
+      Wp-writeMem size represents can_fault (Represents-IsAddress represents is_address) has_count
+      {address : Address} {first count : ℕ} {Then : Post Unit} (known : view.isa.Flags)
+      {after : Core view.isa} {Then : Post (Bits (bits size))}
+      {after : Core view.isa} {Then : Post Unit}
+      {after : Core view.isa} {Then : Post Unit} (value : ℕ) (known : view.isa.Flags)
+      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
+      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
+      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
+      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
+      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
+      {Then : Post (Bits (bits size))}
+      → (first : ℕ) → load core count first ≡ some old
+      → (update : Bits (bits size) → Bits (bits size)) → read core source ≡ some old
+      → (value : Bits (bits size)) → read core source ≡ some old
+      → (value : ℕ) → after_write size old value ≡ value
+      → AfterWriting view env after pc regs (Then (ofNat (bits size) old))
+      → AfterWriting view env after pc regs (Then tt)
+      → bytes size ≡ count
+      → bytes size ≡ count
+      → CanFault env memory
+      → CanFault env memory
+      → CanFault env memory
+      → CanFault env memory
+      → CanFault env memory
+      → CanFaultLate view env core.mem known
+      → CanReach env regs address AccessKind.write first count
+      → IfMemory operand (CanFaultLate view env core.mem known)
+      → IsOperand view.isa size source destination operand
+      → IsOperand view.isa size source destination operand
+      → IsOperand view.isa size source destination operand
+      → IsOperand view.isa size source destination operand
+      → IsOperand view.isa size source destination operand
+      → load core count first ≡ some old
+      → old < 2 ^ 64
+      → read core source ≡ some old
+      → read core source ≡ some old
+      → read core source ≡ some old
+      → Represents view env core pc regs memory
+      → Represents view env core pc regs memory
+      → Represents view env core pc regs memory
+      → Represents view env core pc regs memory
+      → Represents view env core pc regs memory
+      → Represents view env core pc regs memory
+      → Represents view env core pc regs memory
+      → Then (ofNat (bits size) old) regs memory
+      → Then tt regs memory
+      → Then tt regs memory
+      → Wp env
+      → Wp env
+      → Wp env (memFlagsFirst address set Lock.unlocked) regs memory Then
+      → Wp env (RegMem-read operand) regs memory Then
+      → Wp env (RegMem-write operand value) regs memory Then
+      → Wp env (RmwDest-flagsFirst set (RegMem-rmwDest Lock.unlocked operand)) regs memory Then
+      → Wp env (RmwDest-modify (RegMem-rmwDest Lock.unlocked operand) update) regs memory Then
+      → write core.gpr core destination
+      → write core.gpr core destination (after_write size old (toNat value)) ≡ some after
+      → write core.gpr core destination value ≡ some after
+    AfterWriting, CanReach, IfMemory, IsOperand, SuitsLock, after_write
+    CanFault, CanPage, Environment, IsPaging, Permits, Post, Wp, with_AtFault
+    handles : (fault : Exception) (last : Contents)
+    handles _ _ (IsPaging.paged_out permitted (may_page, untouched)) = rw untouched (
+    let inner = with_AtFault env IsUntouched in
+    let is_harmless =
+    let IsUntouched = λ (last : Contents). env.MayPage × (last ≡ memory) in
+    let permitted : Permits inner kind first count = record { out = reaches.out.permitted.out } in
+    let still_reaches : CanReach inner regs address kind first count = record {
+    memFlagsFirst, persistFlags, readReg, writeReg
+    RegMem-read, RegMem-rmwDest, RegMem-write, RmwDest-flagsFirst, RmwDest-modify, faultLate,
+    Represents-CanReach, Represents-IsAddress, Represents-load, Represents-load_fits,
+    Represents-store, Wp-locateMem, Wp-modifyMem, Wp-readMem, Wp-writeMem
+    Represents_gpr_fits, Represents_is_user, Represents_of_some
+    Wp-bind (Wp-regs (Wp-persist _ is_harmless rest))
+    Wp-bind, Wp-onFault, Wp-persist, Wp-pure, Wp-raise, Wp-regs, Wp-void, Wp-whenShown, Wp_weaken
+    Wp-onFault IsUntouched _
+    {env : Environment} {regs : Regs} {memory : Contents} {address : Address} {kind : AccessKind}
+    {first count : ℕ} {effect : Sem Unit} {Then : Post Unit}
+    {memory : Contents} {size : Size} {old : ℕ} where
+    {memory : Contents} {Then : Post Unit}
+    {view : View} {env : Environment} {core : Core view.isa} {pc : ℕ} {regs : Regs}
+    } in
+    → CanReach env regs address kind first count
+    → MayLeaveFlags view env core.flags
+    → Represents view env core pc regs memory
+    → Then tt regs memory
+    → Then tt regs memory
+    → Wp env (faultLate address count kind effect) regs memory Then
+    → Wp env effect regs memory (λ _ _. CanPage env)
+    → Wp env persistFlags regs memory Then
+  -- Some processors set an update's flags before they find that its store faults.
+  -- Unlike a register, an operand in memory has no other bits to keep.
+  after_write_in_memory : {count : ℕ}
+  after_write_in_memory {count} represents has_count first loads value =
+  pub Represents-read_fits :
+  pub Wp-flagsFirst :
+  pub Wp-memFlagsFirst :
+  pub Wp-modify :
+  pub Wp-read :
+  pub Wp-write :
+  Represents-read_fits represents (IsOperand.mem {count} _ has_count) reads =
+  Represents-read_fits represents (IsOperand.reg is_register) reads =
+  unfolding memFlagsFirst bytes
+  unfolding RegMem-read readReg
+  unfolding RegMem-write writeReg
+  unfolding RmwDest-flagsFirst RegMem-rmwDest
+  unfolding RmwDest-modify RegMem-rmwDest RegMem-read RegMem-write bytes
+  where
+  Wp-flagsFirst _ _ _ _ _ (IsOperand.reg _) _ _ _ _ rest = Wp-pure tt rest
+  Wp-flagsFirst value known set represents can_fault (IsOperand.mem {count} is_address has_count)
+  Wp-memFlagsFirst {count} _ set represents can_fault reaches has_count loads late sets rest =
+  Wp-modify represents can_fault (IsOperand.mem is_address has_count) update reads writes rest =
+  Wp-modify represents can_fault (IsOperand.reg is_register) _ reads writes rest = Wp-bind (
+  Wp-read represents _ (IsOperand.reg is_register) reads =
+  Wp-read represents can_fault (IsOperand.mem is_address has_count) reads =
+  Wp-write represents _ (IsOperand.reg is_register) value reads writes rest =
+  Wp-write represents can_fault (IsOperand.mem is_address has_count) value reads writes rest =
+-- ## Faults that come after some effect
+-- ## Reading and writing
 -- Copyright 2026 Anthropic PBC
+-- If the operand's page is out, `effect` runs before the fault. It has to leave that safe.
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The rules for an operand that may be a register or in memory.
-
 from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
 from RattleLemmas.Instructions use Destination, Source, read, write
 from RattleLemmas.Processor use Core, load, set_flags
 from RattleLists.Cases use same_some
 from RattleX86Execution.Environment use
-    CanFault, CanPage, Environment, IsPaging, Permits, Post, Wp, with_AtFault
 from RattleX86Execution.Proofs.Accesses use Wp-load
 from RattleX86Execution.Proofs.Representation use
-    Represents_gpr_fits, Represents_is_user, Represents_of_some
 from RattleX86Execution.Proofs.Rules use
-    Wp-bind, Wp-onFault, Wp-persist, Wp-pure, Wp-raise, Wp-regs, Wp-void, Wp-whenShown, Wp_weaken
 from RattleX86Execution.Representation use CanFaultLate, MayLeaveFlags, Represents, View
 from RattleX86Instructions.Operands use
-    AfterWriting, CanReach, IfMemory, IsOperand, SuitsLock, after_write
 from RattleX86Instructions.Proofs.Addresses use
-    Represents-CanReach, Represents-IsAddress, Represents-load, Represents-load_fits,
-    Represents-store, Wp-locateMem, Wp-modifyMem, Wp-readMem, Wp-writeMem
 from RattleX86Instructions.Proofs.Registers use Wp-readGpr, Wp-writeGpr, after_write_of_small
 from RattleX86Words.Proofs.Sizes use Size-bytes_bounds, pow-Size-bytes
 from X86.Base.Address use Contents
@@ -27,201 +213,15 @@ from X86.Base.Bits use Bits, ofNat, toNat
 from X86.Base.Size use Size, bits, bytes
 from X86.Init use refl, some, ◌≡◌
 from X86.Insn.ReadWrite use
-    RegMem-read, RegMem-rmwDest, RegMem-write, RmwDest-flagsFirst, RmwDest-modify, faultLate,
-    memFlagsFirst, persistFlags, readReg, writeReg
 from X86.Sem.Sem use Sem, raise, ◌>>◌
 from X86.State.Interrupt use Exception
 from X86.State.Regs use Regs
 from X86.State.Translation use AccessKind
 from X86.Syntax.Operand use Address, Lock, RegMem
-
--- ## Faults that come after some effect
-
--- If the operand's page is out, `effect` runs before the fault. It has to leave that safe.
-pub Wp-faultLate :
-    {env : Environment} {regs : Regs} {memory : Contents} {address : Address} {kind : AccessKind}
-    {first count : ℕ} {effect : Sem Unit} {Then : Post Unit}
-    → CanReach env regs address kind first count
-    → Wp env effect regs memory (λ _ _. CanPage env)
-    → Then tt regs memory
-    → Wp env (faultLate address count kind effect) regs memory Then
-unfolding faultLate
-Wp-faultLate {env} {regs} {memory} {address} {kind} {first} {count} {effect} {Then} reaches
-      stays_safe rest =
-    let IsUntouched = λ (last : Contents). env.MayPage × (last ≡ memory) in
-    let inner = with_AtFault env IsUntouched in
-    let permitted : Permits inner kind first count = record { out = reaches.out.permitted.out } in
-    let still_reaches : CanReach inner regs address kind first count = record {
-      out = assumption reaches.out;
-    } in
-    Wp-onFault IsUntouched _
-      (Wp-void (Wp-locateMem still_reaches (record { out = λ may_page. (may_page, refl) }) rest))
-      handles
-  where
-    handles : (fault : Exception) (last : Contents)
-        → IsPaging (with_AtFault env λ it. env.MayPage × (it ≡ memory)) last fault
-        → Wp env (do effect; raise fault) regs last Then
-    handles _ _ (IsPaging.paged_out permitted (may_page, untouched)) = rw untouched (
-        Wp-bind (
-          Wp_weaken stays_safe
-            λ _ _ _ can_page. Wp-raise (IsPaging.paged_out permitted (can_page.out may_page))))
-
-Wp-persistFlags :
-    {view : View} {env : Environment} {core : Core view.isa} {pc : ℕ} {regs : Regs}
-    {memory : Contents} {Then : Post Unit}
-    → Represents view env core pc regs memory
-    → MayLeaveFlags view env core.flags
-    → Then tt regs memory
-    → Wp env persistFlags regs memory Then
-unfolding persistFlags
-Wp-persistFlags {regs} represents may_leave rest =
-    let is_harmless =
-      may_leave.out regs.flags (Represents_is_user represents).copies_forward represents.flags in
-    Wp-bind (Wp-regs (Wp-persist _ is_harmless rest))
-
--- ## Reading and writing
-
 mod _ {view : View} {env : Environment} {core : Core view.isa} {pc : ℕ} {regs : Regs}
-    {memory : Contents} {size : Size} {old : ℕ} where
-  -- Unlike a register, an operand in memory has no other bits to keep.
-  after_write_in_memory : {count : ℕ}
-      → Represents view env core pc regs memory
-      → bytes size ≡ count
-      → (first : ℕ) → load core count first ≡ some old
-      → (value : ℕ) → after_write size old value ≡ value
-  after_write_in_memory {count} represents has_count first loads value =
-      after_write_of_small size old value (
-        rw (← (pow-Size-bytes size).0, has_count)
-          (Represents-load_fits represents count first loads))
-
-  pub Represents-read_fits :
-      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
-      → Represents view env core pc regs memory
-      → IsOperand view.isa size source destination operand
-      → read core source ≡ some old
-      → old < 2 ^ 64
-  Represents-read_fits represents (IsOperand.reg is_register) reads =
-      rw (← same_some reads) (Represents_gpr_fits represents _ is_register.exists)
-  Represents-read_fits represents (IsOperand.mem {count} _ has_count) reads =
-      grind_qf only (has_count, pow-Size-bytes size, Represents-load_fits represents count _ reads)
-
-  pub Wp-read :
-      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
-      {Then : Post (Bits (bits size))}
-      → Represents view env core pc regs memory
-      → CanFault env memory
-      → IsOperand view.isa size source destination operand
-      → read core source ≡ some old
-      → Then (ofNat (bits size) old) regs memory
-      → Wp env (RegMem-read operand) regs memory Then
-  unfolding RegMem-read readReg
-  Wp-read represents can_fault (IsOperand.mem is_address has_count) reads =
-      Wp-readMem size represents can_fault (Represents-IsAddress represents is_address) has_count
-        reads
-  Wp-read represents _ (IsOperand.reg is_register) reads =
-      Wp-readGpr size represents is_register (same_some reads)
-
-  pub Wp-write :
-      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
-      {after : Core view.isa} {Then : Post Unit}
-      → Represents view env core pc regs memory
-      → CanFault env memory
-      → IsOperand view.isa size source destination operand
-      → (value : Bits (bits size)) → read core source ≡ some old
-      → write core.gpr core destination (after_write size old (toNat value)) ≡ some after
-      → AfterWriting view env after pc regs (Then tt)
-      → Wp env (RegMem-write operand value) regs memory Then
-  unfolding RegMem-write writeReg
-  Wp-write represents can_fault (IsOperand.mem is_address has_count) value reads writes rest =
-      Wp-writeMem size represents can_fault (Represents-IsAddress represents is_address) has_count
-        value (rw (after_write_in_memory represents has_count _ reads (toNat value)) at writes)
-        λ new written. rest regs new written refl
-  Wp-write represents _ (IsOperand.reg is_register) value reads writes rest =
-      Wp-writeGpr size {new = after_write size old (toNat value)} represents is_register value
-        (rw (same_some reads)) λ _ written. rest _ memory (Represents_of_some writes written) refl
-
-  pub Wp-modify :
-      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
-      {after : Core view.isa} {Then : Post (Bits (bits size))}
-      → Represents view env core pc regs memory
-      → CanFault env memory
-      → IsOperand view.isa size source destination operand
-      → (update : Bits (bits size) → Bits (bits size)) → read core source ≡ some old
-      → write core.gpr core destination
-          (after_write size old (toNat (update (ofNat (bits size) old))))
-        ≡ some after
-      → AfterWriting view env after pc regs (Then (ofNat (bits size) old))
-      → Wp env (RmwDest-modify (RegMem-rmwDest Lock.unlocked operand) update) regs memory Then
-  unfolding RmwDest-modify RegMem-rmwDest RegMem-read RegMem-write bytes
-  Wp-modify represents can_fault (IsOperand.mem is_address has_count) update reads writes rest =
-      let bounds = Size-bytes_bounds size in
-      Wp-modifyMem represents can_fault (Represents-IsAddress represents is_address) has_count
-        (SuitsLock.without_lock omega omega) update reads
-        (rw
-          (after_write_in_memory represents has_count _ reads
-            (toNat (update (ofNat (bits size) old))))
-          at writes)
-        λ new written. rest regs new written refl
-  Wp-modify represents can_fault (IsOperand.reg is_register) _ reads writes rest = Wp-bind (
-      Wp-read represents can_fault (IsOperand.reg is_register) reads (
-        Wp-bind (
-          Wp-write represents can_fault (IsOperand.reg is_register) _ reads writes
-            λ changed new written same_flags. Wp-pure _ (rest changed new written same_flags))))
-
-  -- Some processors set an update's flags before they find that its store faults.
-  pub Wp-memFlagsFirst :
-      {address : Address} {first count : ℕ} {Then : Post Unit} (known : view.isa.Flags)
-      (set : Bits (bits size) → Sem Unit)
-      → Represents view env core pc regs memory
-      → CanFault env memory
-      → CanReach env regs address AccessKind.write first count
-      → bytes size ≡ count
-      → load core count first ≡ some old
-      → CanFaultLate view env core.mem known
-      → Wp env
-          (set (ofNat (bits size) old))
-          regs memory
-          (λ _. Represents view env (set_flags core known) pc)
-      → Then tt regs memory
-      → Wp env (memFlagsFirst address set Lock.unlocked) regs memory Then
-  unfolding memFlagsFirst bytes
-  Wp-memFlagsFirst {count} _ set represents can_fault reaches has_count loads late sets rest =
-      let (_, is_old) = Represents-load represents count _ loads in
-      let stays_safe : Wp env (do set (ofNat (bits size) old); persistFlags) regs memory
-          (λ _ _. CanPage env) =
-        Wp-bind (
-          Wp_weaken sets λ _ _ last flagged.
-            Wp-persistFlags flagged late.may_leave (late.can_fault last flagged.mem).can_page) in
-      rw has_count (
-        Wp-whenShown
-          (Wp-bind (
-            Wp-locateMem reaches can_fault.can_page (
-              Wp-bind (
-                Wp-load represents.mem reaches.out.permitted
-                  (rw is_old (Wp-faultLate reaches stays_safe rest))))))
-          rest _)
-
-  pub Wp-flagsFirst :
-      {source : Source view.isa} {destination : Destination view.isa} {operand : RegMem size}
-      {after : Core view.isa} {Then : Post Unit} (value : ℕ) (known : view.isa.Flags)
-      (set : Bits (bits size) → Sem Unit)
-      → Represents view env core pc regs memory
-      → CanFault env memory
-      → IsOperand view.isa size source destination operand
-      → read core source ≡ some old
-      → write core.gpr core destination value ≡ some after
-      → IfMemory operand (CanFaultLate view env core.mem known)
-      → Wp env
-          (set (ofNat (bits size) old))
-          regs memory
-          (λ _. Represents view env (set_flags core known) pc)
-      → Then tt regs memory
-      → Wp env (RmwDest-flagsFirst set (RegMem-rmwDest Lock.unlocked operand)) regs memory Then
-  unfolding RmwDest-flagsFirst RegMem-rmwDest
-  Wp-flagsFirst _ _ _ _ _ (IsOperand.reg _) _ _ _ _ rest = Wp-pure tt rest
-  Wp-flagsFirst value known set represents can_fault (IsOperand.mem {count} is_address has_count)
-        reads writes late sets rest =
-      let reaches =
-        Represents-CanReach represents (Represents-IsAddress represents is_address)
-          (Represents-store represents count _ value writes).0 (omega (Size-bytes_bounds size)) in
-      Wp-memFlagsFirst known set represents can_fault reaches has_count reads late sets rest
+pub Wp-faultLate :
+unfolding faultLate
+unfolding persistFlags
+Wp-faultLate {env} {regs} {memory} {address} {kind} {first} {count} {effect} {Then} reaches
+Wp-persistFlags :
+Wp-persistFlags {regs} represents may_leave rest =

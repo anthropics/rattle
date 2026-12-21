@@ -1,88 +1,88 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//bazel:rules.bzl", "rattle_exports", "rattle_join", "rattle_library")
-load("//tests:defs.bzl", "joined_test")
 
-rattle_library(
-    name = "images",
-    cc_deps = [],
-    proved = False,
-    deps = ["//library/std"],
-)
 
-rattle_exports(
-    name = "exports",
-    crate = ":images",
-)
 
-KINDS = {
+
+
+
+
+
+
+            "-fuse-ld=bfd",
+            option,
+        "$(rootpath :loader)",
+        "$(rootpath :shared)",
+        "-ldl",
+        "-pthread",
+        ":loader",
+        ":shared",
+        "runs_program",
+        # Bazel may pick gold, which can't link a static movable executable.
+        ],
+        crate = ":images",
+        deps = [":exports"],
+        image = kind + "_image",
+        linkopts = [
+        name = kind + "_image",
+        name = kind,
+        srcs = ["main.c"],
+        tags = ["manual"],
     "fixed": "-no-pie",
     "static": "-static",
     "static_movable": "-static-pie",
-}
-
-[
-    cc_binary(
-        name = kind + "_image",
-        srcs = ["main.c"],
-        # Bazel may pick gold, which can't link a static movable executable.
-        linkopts = [
-            option,
-            "-fuse-ld=bfd",
-        ],
-        tags = ["manual"],
-        deps = [":exports"],
     )
-    for kind, option in KINDS.items()
-]
-
-[
-    joined_test(
-        name = kind,
-        crate = ":images",
-        image = kind + "_image",
     )
-    for kind in KINDS
-]
-
-cc_binary(
-    name = "shared_image",
-    linkshared = True,
-    tags = ["manual"],
-    deps = [":exports"],
-)
-
-rattle_join(
-    name = "shared",
-    crate = ":images",
-    image = ":shared_image",
-)
-
-cc_binary(
-    name = "loader",
-    srcs = ["loader.c"],
-    linkopts = [
-        "-ldl",
-        "-pthread",
     ],
-)
-
-sh_test(
+    ],
+    ],
+    ],
+    args = [
+    cc_binary(
+    cc_deps = [],
+    crate = ":images",
+    crate = ":images",
+    data = [
+    deps = ["//library/std"],
+    deps = [":exports"],
+    for kind in KINDS
+    for kind, option in KINDS.items()
+    image = ":shared_image",
+    joined_test(
+    linkopts = [
+    linkshared = True,
+    name = "exports",
+    name = "images",
+    name = "loader",
+    name = "shared",
+    name = "shared_image",
     name = "shared_test",
+    proved = False,
     size = "small",
     srcs = ["load.sh"],
-    args = [
-        "$(rootpath :loader)",
-        "$(rootpath :shared)",
-    ],
-    data = [
-        ":loader",
-        ":shared",
-    ],
+    srcs = ["loader.c"],
     tags = [
-        "runs_program",
-    ],
+    tags = ["manual"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+)
+)
+)
+[
+[
+]
+]
+cc_binary(
+cc_binary(
+KINDS = {
+load("//bazel:rules.bzl", "rattle_exports", "rattle_join", "rattle_library")
+load("//tests:defs.bzl", "joined_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+rattle_exports(
+rattle_join(
+rattle_library(
+sh_test(
+}

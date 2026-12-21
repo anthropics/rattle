@@ -1,383 +1,383 @@
--- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson
--- Modified by Anthropic, 2026-12-13
---
--- # Countable categories
---
--- A category is countable in this sense if it has countably many objects and countably many
--- morphisms.
 
-from mathlib.Base.Notation use Wrap
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.Countable.Defs.Finite
-from mathlib.Basic.Countable.Small use Countable-to_small
-use mathlib.Basic.Opposite.Opposite
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, Preorder-subsingleton_hom
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-from mathlib.CategoryTheory.Category.ULift use ULiftHom, ULiftHom-coded
-use mathlib.CategoryTheory.Category.ULift.ULiftHom
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, ShrinkHoms, ShrinkHoms-coded
-use mathlib.CategoryTheory.EssentiallySmall.LocallySmall
-use mathlib.CategoryTheory.EssentiallySmall.ShrinkHoms
-from mathlib.CategoryTheory.FinCategory.Basic use
-    FinCategory, FinCategory-fintype_hom, FinCategory-fintype_obj, discrete_hom_fintype
-from mathlib.CategoryTheory.InducedCategory use
-    InducedCategory, InducedCategory-coded, induced_functor
-use mathlib.CategoryTheory.InducedCategory.InducedCategory
-from mathlib.CategoryTheory.Opposites use op_equiv
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Defs use Shrink-coded, equiv_shrink
-from mathlib.Prelude.Base use
-    Coded, Enc, Mere, Unwrap, by_prf, dec, enc, in_all, in_ex, in_refl, Ω, ℕ, ⇑, ⇓, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    Countable, Countable-encodes, Equiv-equiv_like-coe, Finite-of_fintype, Finite-to_countable,
-    Nat-countable, Nat-preorder, Opposite-coded, Subsingleton-encodes, ULift-countable
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Discrete, Discrete-coded, Functor-category,
-    Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, SmallCategory,
-    discrete_category, discrete_equiv, ulift_category, ⌜◌⌝ₛ, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵠ, ◌≌◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌
-mod Countable where
-  pub from mathlib.Basic.Countable.Defs.Countable use mk, of_equiv
-  pub from mathlib.Basic.Countable.Small.Countable use to_small
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Equivalence.Functor use as_equivalence
 
-  pub mod FullyFaithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
-        hom_equiv, of_fully_faithful
 
-mod ULift where
-  pub from mathlib.Basic.Countable.Defs.ULift use countable
-  pub from mathlib.Core.Prelude.ULift use coded
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
 
-instance pub discrete_countable {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃cntα : Countable α⦄ → Countable (Discrete α)
-discrete_countable {α} = Countable.of_equiv α (Equiv.symm discrete_equiv)
 
--- A category with countably many objects and morphisms.
-pub record CountableCategory {ℓ κ} {J : Type ℓ} (𝒥 : Category {ℓ, κ} J) : Type ℓ where
-  pub countable_obj : Countable J
-  pub countable_hom : (j j' : J) → Countable (j ⟶⟨ 𝒥 ⟩ j')
 
-abbrev pub CountableCategoryᵖ {ℓ κ} : {J : Type ℓ} (𝒥 : Category {ℓ, κ} J) → Ω
-CountableCategoryᵖ 𝒥 = ⟪ CountableCategory 𝒥 ⟫
 
-pub mod CountableCategory where
-  instance abbrev pub encodes {ℓ κ} :
-      {J : Type ℓ} {𝒥 : Category {ℓ, κ} J} → Enc (CountableCategory 𝒥)
-  encodes = by_prf λ x _ _. x
 
-  instance pub mere {ℓ κ} : {J : Type ℓ} {𝒥 : Category {ℓ, κ} J} → Mere (CountableCategory 𝒥)
-  mere = Root.mere λ x _ _. x
 
-  pub mk {ℓ κ} :
-      {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ (countable_obj : Countable J)
-      (countable_hom : (j j' : J) → Countable (j ⟶⟨ 𝒥 ⟩ j'))
-      → CountableCategory 𝒥
-  mk countable_obj countable_hom = record {
-    countable_obj = countable_obj;
-    countable_hom = countable_hom;
-  }
 
-pub from CountableCategory use encodes as CountableCategory-encodes, mere as CountableCategory-mere
 
-mod _ {ℓ κ} {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃i : CountableCategory 𝒥⦄ where
-  pub CountableCategory-countable_obj : Countable J
-  CountableCategory-countable_obj = i.countable_obj
 
-  instance pub CountableCategory-countable_hom : (j j' : J) → Countable (j ⟶⟨ 𝒥 ⟩ j')
-  CountableCategory-countable_hom = i.countable_hom
 
-instance pub countable_category_discrete_of_countable {ℓ} :
-    (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃cntJ : Countable J⦄ → CountableCategory ⌜ Discrete J ⌝ₛ
-countable_category_discrete_of_countable J = record {
-  countable_obj = discrete_countable;
-  countable_hom = λ _ _. Finite.to_countable;
-}
 
-instance pub countable_category_of_countable_of_is_thin {ℓ κ} :
-    {J : Type ℓ} ⦃cntJ : Countable J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃thinJ : Quiver.IsThin (𝒥 ᵠ)⦄
-    → CountableCategory 𝒥
-countable_category_of_countable_of_is_thin ⦃cntJ⦄ ⦃thinJ⦄ = CountableCategory.mk cntJ λ a b.
-    Countable.mk
-      (in_ex (λ _. 0) (Injective.fold λ x y _. Subsingleton.elim ⦃h = dec (thinJ.out ⬝ a ⬝ b)⦄ x y))
 
-pub mod Nat where
-  instance pub countable_category : CountableCategory ⌜ ℕ ⌝ₛ
-  countable_category =
-      countable_category_of_countable_of_is_thin
-        ⦃thinJ = record { out = in_all₂ λ a b. enc (Preorder.subsingleton_hom a b) }⦄
 
-pub from Nat use countable_category as Nat-countable_category
 
-pub mod CountableCategory where
-  -- A countable category `α` is equivalent to a category with objects in `Type`.
-  abbrev pub ObjAsType {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (catα : Category {ℓ, κ} α) ⦃couα : CountableCategory catα⦄
-      → Type 0
-  ObjAsType {α} catα ⦃couα⦄ =
-      let instance icouα = couα.countable_obj in
-      InducedCategory α ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧
 
-  pub mod ObjAsType where
-    abbrev pub coded {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {catα : Category {ℓ, κ} α} ⦃couα : CountableCategory catα⦄
-        → Coded (ObjAsType catα)
-    coded {α} ⦃couα⦄ =
-        let instance icouα = couα.countable_obj in
-        InducedCategory.coded {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧}
 
-    instance pub countable {ℓ κ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-        → Countable (ObjAsType catα)
-    countable α = Countable.of_equiv α ⦃cntα = CountableCategory-countable_obj {ℓ, κ}⦄ (
-        Equiv.trans
-          (equiv_shrink α
-            ⦃smallα = Countable.to_small α ⦃cntα = CountableCategory-countable_obj {ℓ, κ}⦄⦄)
-          (Equiv.mk InducedCategory.wrap InducedCategory.unwrap (in_all λ _. in_refl)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                (InducedCategory.category {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧})))
+              (in_all λ _. in_refl) (in_all λ _. in_refl)) in
+              (⇑ ⦃d = Quiver.Hom-wrap-cast ⦃cV = v⦄⦄) (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = v⦄⦄)
+            (Equiv.mk ⦃cα = Quiver.Hom-coded⦄ ⦃cβ = Quiver.Hom-coded⦄
+            (Equivalence.symm (ShrinkHoms.equivalence
             (in_all λ _. in_refl)))
-
-  from ObjAsType use countable as ObjAsType-countable
-
-  instance pub countable_hom_obj_as_type {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-      {i j : ObjAsType catα}
-      → let instance icouα = couα.countable_obj in
-        Countable (
-          i ⟶⟨ InducedCategory.category ⦃𝒟 = catα⦄ {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧} ⟩ j)
-  countable_hom_obj_as_type α ⦃catα⦄ =
-      Countable.of_equiv _ (Equiv.symm (InducedCategory.hom_equiv catα))
-
-  instance pub obj_as_type {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-      → let instance icouα = couα.countable_obj in
-        CountableCategory
+            (InducedCategory.category {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧})
+            (obj_as_type_equiv catα))
+            (ObjAsType catα)
+            (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = w⦄⦄) (in_all λ _. in_refl) (in_all λ _. in_refl));
+            ⦃cntα = couJ.countable_hom a.lower b.lower⦄
+            ⦃faiF = Equivalence.faithful_inverse ⦃𝒞 = I⦄ ⦃cE = sc⦄ ⦃ℰ = S⦄ e⦄)) in
+            ⦃fullF = Equivalence.full_inverse ⦃𝒞 = I⦄ ⦃cE = sc⦄ ⦃ℰ = S⦄ e⦄
+            ⦃smallα = Countable.to_small α ⦃cntα = CountableCategory-countable_obj {ℓ, κ}⦄⦄)
+            ⦃𝒞 = InducedCategory.category {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧}⦄
+            ⦃𝒞 = InducedCategory.category {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧}⦄)
+          (Equiv.mk InducedCategory.wrap InducedCategory.unwrap (in_all λ _. in_refl)
+          (Equiv.mk ⦃cα = u⦄ ⦃cβ = Quiver.Hom-coded⦄ (⇑ ⦃d = Quiver.Hom-wrap-cast ⦃cV = w⦄⦄)
+          (equiv_shrink α
           (InducedCategory.category ⦃𝒟 = catα⦄ {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧})
-  obj_as_type α =
-      mk ⦃𝒥 = _⦄ (ObjAsType.countable {ℓ, κ} α)
+          Countable.of_equiv ⦃cβ = Quiver.Hom-coded⦄ _ ⦃cα = Quiver.Hom-coded⦄
+          Equivalence.trans
+          Functor.FullyFaithful.of_fully_faithful ⦃cC = sc⦄ ⦃𝒞 = S⦄ ⦃𝒟 = I⦄ e.inverse
+          i ⟶⟨ InducedCategory.category ⦃𝒟 = catα⦄ {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧} ⟩ j)
+          InducedCategory.category ⦃𝒟 = catα⦄ {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧} in
+          LocallySmall {0, κ, 0}
+          Opposite.equiv_to_opposite)
+          ShrinkHoms.category {0, κ, 0}
+          ShrinkHoms.category {0, κ, 0} (ObjAsType catα)
+          ≌ catα)
+          ⦃cntα = ULift.countable ⦃cβ = Quiver.Hom-coded⦄ ⦃cntβ = c⦄⦄
+          ⦃equF = Equivalence.induced_functor_of_equiv (Equiv.symm (equiv_shrink α))⦄
+        (catα : Category {ℓ, κ} α) ⦃couα : CountableCategory catα⦄
+        (Countable.of_equiv _ ⦃cntα = CountableCategory-countable_obj {ℓ, κ}⦄
+        (dec (in_all₂ λ i j. enc (countable_hom_hom_as_type α {i = i} {j = j})))
         (dec (in_all₂ λ i j. enc (countable_hom_obj_as_type {ℓ, κ} α {i = i} {j = j})))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ (catα : Category {ℓ, κ} α)
-      ⦃couα : CountableCategory catα⦄ where
-    -- The constructed category is indeed equivalent to `α`.
-    unfoldable pub obj_as_type_equiv :
-        let instance icouα = couα.countable_obj in
+        (x : HomAsType catα ⦃couα = couα⦄)
+        (x : let instance icouα = couα.countable_obj in
+        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
+        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
+        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
+        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
+        Countable (
+        Countable.of_equiv ⦃cβ = Quiver.Hom-coded⦄ _ ⦃cα = u⦄
+        CountableCategory
+        Equiv.trans
+        Functor.as_equivalence ⦃𝒞 = _⦄ (induced_functor catα ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧)
+        Functor.FullyFaithful.hom_equiv ⦃𝒞 = S⦄ ⦃𝒟 = I⦄ (
+        hom_as_type_equiv-cast (
+        hom_equiv, of_fully_faithful
         InducedCategory.category ⦃𝒟 = catα⦄ {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧} ≌ catα
-    obj_as_type_equiv =
+        InducedCategory.coded {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧}
+        let a = ULiftHom.obj_down {ℓ ⊔ κ, κ} i in
+        let b = ULiftHom.obj_down {ℓ ⊔ κ, κ} j in
+        let c : Countable (a ⟶⟨ ulift_category ⦃cC = cJ⦄ 𝒥 ⟩ b) =
+        let instance icatα = catα in
         let instance icatα = catα in
         let instance icouα = couα.countable_obj in
-        Functor.as_equivalence ⦃𝒞 = _⦄ (induced_functor catα ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧)
-          ⦃equF = Equivalence.induced_functor_of_equiv (Equiv.symm (equiv_shrink α))⦄
-
-    -- A countable category `α` is equivalent to a *small* category with objects in `Type`.
-    unfoldable pub HomAsType : Type 0
-    HomAsType = ShrinkHoms (ObjAsType catα)
-
-  pub mod HomAsType where
-    instance unfoldable abbrev pub coded {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {catα : Category {ℓ, κ} α} {couα : CountableCategory catα}
-        → Coded (HomAsType catα ⦃couα = couα⦄)
-    unfolding HomAsType
-    coded = ShrinkHoms.coded
-
-  from HomAsType use coded as HomAsType-coded
-
-  pub mod ObjAsType where
-    instance pub locally_small {ℓ κ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-        → let instance icouα = couα.countable_obj in
-          LocallySmall {0, κ, 0}
-            (InducedCategory.category {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧})
-    locally_small α = LocallySmall.mk ⦃𝒞 = _⦄ λ x y. Countable.to_small _
-
-  from ObjAsType use locally_small as ObjAsType-locally_small
-
-  pub mod HomAsType where
-    unfoldable abbrev pub unwrap {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {catα : Category {ℓ, κ} α} {couα : CountableCategory catα}
-        (x : HomAsType catα ⦃couα = couα⦄)
-        → ShrinkHoms (ObjAsType catα ⦃couα = couα⦄)
-    unfolding HomAsType
-    unwrap x = x
-
-    instance abbrev pub unwrap-cast {ℓ κ} :
+        let instance icouα = couα.countable_obj in
+        let instance icouα = couα.countable_obj in
+        let instance icouα = couα.countable_obj in
+        let instance icouα = couα.countable_obj in
+        let instance icouα' =
+        let instance icouα'' = ShrinkHoms.category {0, κ, 0} (ObjAsType catα) in
+        let u = ULift.coded ⦃cα = Quiver.Hom-coded⦄ in
+        let v = ULift.coded ⦃cα = cJ⦄ in
+        let w = ULiftHom.coded {ℓ ⊔ κ, κ} ⦃cC = v⦄ in
+        SmallCategory.via_hom_as_type (
+        unfold ULiftHom in
         {α : Type ℓ} {cα : Coded α} {catα : Category {ℓ, κ} α} {couα : CountableCategory catα}
+        {α : Type ℓ} ⦃cα : Coded α⦄ {catα : Category {ℓ, κ} α} {couα : CountableCategory catα}
+        {α : Type ℓ} ⦃cα : Coded α⦄ {catα : Category {ℓ, κ} α} {couα : CountableCategory catα}
+        {α : Type ℓ} ⦃cα : Coded α⦄ {catα : Category {ℓ, κ} α} ⦃couα : CountableCategory catα⦄
+        λ j j'. Countable.of_equiv _ (Equiv.symm (op_equiv 𝒥 j j'))
+        → Coded (HomAsType catα ⦃couα = couα⦄)
+        → Coded (ObjAsType catα)
+        → Countable (HomAsType catα)
+        → Countable (ObjAsType catα)
+        → let instance icatα = catα in ⌜ HomAsType catα ⌝ₛ ≌ catα
+        → let instance icouα = couα.countable_obj in
+        → ShrinkHoms (ObjAsType catα ⦃couα = couα⦄)
+        → SmallCategory (HomAsType catα)
         → Unwrap (HomAsType ⦃cα = cα⦄ catα ⦃couα = couα⦄)
-    unwrap-cast {cα} {catα} {couα} = record {
-      Inner = ShrinkHoms (ObjAsType ⦃cα = cα⦄ catα ⦃couα = couα⦄);
-      fn = unwrap ⦃cα = cα⦄;
-    }
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {catα : Category {ℓ, κ} α}
+        → ⌜ HomAsType catα ⌝ₛ ≌ catα
+        ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
         ⦃couα : CountableCategory catα⦄ where
+        ⦃thinJ = record { out = in_all₂ λ a b. enc (Preorder.subsingleton_hom a b) }⦄
+      (countable_hom : (j j' : J) → Countable (j ⟶⟨ 𝒥 ⟩ j'))
+      (in_ex (λ _. 0) (Injective.fold λ x y _. Subsingleton.elim ⦃h = dec (thinJ.out ⬝ a ⬝ b)⦄ x y))
+      (x : Category {0, 0} (ShrinkHoms (CountableCategory.ObjAsType catα)))
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
+      comp = λ X Y Z a a'. ⇑ (⇓ ((x ˢᵗ).comp (⇓ X) (⇓ Y) (⇓ Z) (⇑ (⇓ a)) (⇑ (⇓ a'))));
+      Countable.of_equiv _ (Equiv.symm (InducedCategory.hom_equiv catα))
+      countable_category_of_countable_of_is_thin
+      CountableCategory.mk ⦃𝒥 = _⦄
+      fn = unwrap ⦃cα = cα⦄;
+      id = λ X. ⇑ (⇓ ((x ˢᵗ).id (⇓ X)));
+      InducedCategory α ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧
+      Inner = ShrinkHoms (ObjAsType ⦃cα = cα⦄ catα ⦃couα = couα⦄);
+      instance abbrev pub wrap-cast : Wrap (HomAsType catα)
+      let a = e.inverse.obj i in
+      let b = e.inverse.obj j in
+      let c = ObjAsType.coded {catα = catα} in
+      let e = ShrinkHoms.equivalence I in
+      let I : Category (ObjAsType catα) = InducedCategory.category in
+      let instance icouα = couα.countable_obj in
+      let k = Quiver.Hom-coded in
+      let k₁ = Quiver.Hom-coded in Countable.of_equiv ⦃cβ = k₁⦄ (a ⟶⟨ I ⟩ b) s
+      let k₅ = Quiver.Hom-coded in
+      let s = Equiv.symm ⦃cα = k₅⦄ ⦃cβ = k⦄ (
+      let S = ShrinkHoms.category (ObjAsType catα) ⦃𝒞 = I⦄ in
+      let sc = ShrinkHoms.coded ⦃cC = c⦄ in
+      mk (HomAsType.countable α)
+      mk ⦃𝒥 = _⦄ (ObjAsType.countable {ℓ, κ} α)
+      to_quiver = record { Hom = λ a a'. (x ˢᵗ).to_quiver.Hom (⇓ a) (⇓ a') };
       unfoldable abbrev pub wrap : (x : ShrinkHoms (ObjAsType catα)) → HomAsType catα
       unfolding HomAsType
       wrap x = x
-
-      instance abbrev pub wrap-cast : Wrap (HomAsType catα)
       wrap-cast = record { Inner = ShrinkHoms (ObjAsType catα); fn = wrap }
-
+      {i j : HomAsType catα}
+      {i j : ObjAsType catα}
+      {J : Type ℓ} {𝒥 : Category {ℓ, κ} J} → Enc (CountableCategory 𝒥)
+      {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ (countable_obj : Countable J)
+      {α : Type ℓ} ⦃cα : Coded α⦄ (catα : Category {ℓ, κ} α) ⦃couα : CountableCategory catα⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
+      → Countable (i ⟶ₛ j)
+      → CountableCategory (ULiftHom.category {ℓ ⊔ κ, ℓ, κ} ⦃𝒞 = ulift_category {ℓ, ℓ, κ} 𝒥⦄)
+      → CountableCategory ⌜ HomAsType catα ⌝ₛ
+      → CountableCategory 𝒥
+      → let instance icouα = couα.countable_obj in
+      → let instance icouα = couα.countable_obj in
+      → SmallCategory (CountableCategory.HomAsType catα)
+      → Type 0
+      ⦃couα : CountableCategory catα⦄ where
+      ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃couJ : CountableCategory 𝒥⦄ → CountableCategory (𝒥 ᵒᵖᶜ)
+    (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃cntJ : Countable J⦄ → CountableCategory ⌜ Discrete J ⌝ₛ
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃smallα : SmallCategory α⦄ ⦃finα : FinCategory α⦄
+    -- A countable category `α` is equivalent to a *small* category with objects in `Type`.
+    -- The constructed category is indeed equivalent to `α`.
+    -- The constructed category is indeed equivalent to `α`.
+    abbrev pub coded {ℓ κ} :
+    assoc' = unfold CountableCategory.HomAsType in x.assoc';
+    Category, Category-to_category_struct, Discrete, Discrete-coded, Functor-category,
+    coded = ShrinkHoms.coded
+    coded {α} ⦃couα⦄ =
+    Coded, Enc, Mere, Unwrap, by_prf, dec, enc, in_all, in_ex, in_refl, Ω, ℕ, ⇑, ⇓, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    comp_id' = unfold CountableCategory.HomAsType in x.comp_id';
+    countable as CountableCategory-HomAsType-countable
+    countable as CountableCategory-ObjAsType-countable,
+    countable α = Countable.of_equiv α ⦃cntα = CountableCategory-countable_obj {ℓ, κ}⦄ (
+    countable α = unfold HomAsType ShrinkHoms in ObjAsType.countable {ℓ, κ} α
+    Countable, Countable-encodes, Equiv-equiv_like-coe, Finite-of_fintype, Finite-to_countable,
+    Countable.mk
+    countable_hom = countable_hom;
+    countable_hom = λ i j.
+    countable_hom_hom_as_type as CountableCategory-countable_hom_hom_as_type,
+    countable_hom_obj_as_type as CountableCategory-countable_hom_obj_as_type,
+    countable_obj = countable_obj;
+    countable_obj = unfold ULiftHom in ULift.countable ⦃cβ = cJ⦄ ⦃cntβ = couJ.countable_obj⦄;
+    discrete_category, discrete_equiv, ulift_category, ⌜◌⌝ₛ, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵠ, ◌≌◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌
+    FinCategory, FinCategory-fintype_hom, FinCategory-fintype_obj, discrete_hom_fintype
+    Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, SmallCategory,
+    hom_as_type as CountableCategory-hom_as_type
+    hom_as_type_equiv catα ⦃couα⦄ =
+    hom_as_type_equiv-cast x = x
+    HomAsType = ShrinkHoms (ObjAsType catα)
+    id_comp' = unfold CountableCategory.HomAsType in x.id_comp';
+    InducedCategory, InducedCategory-coded, induced_functor
+    instance abbrev pub small_category {ℓ κ} :
+    instance abbrev pub unwrap-cast {ℓ κ} :
+    instance pub countable {ℓ κ} :
+    instance pub countable {ℓ κ} :
+    instance pub locally_small {ℓ κ} :
+    instance unfoldable abbrev pub coded {ℓ κ} :
+    locally_small as CountableCategory-ObjAsType-locally_small
+    locally_small α = LocallySmall.mk ⦃𝒞 = _⦄ λ x y. Countable.to_small _
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {catα : Category {ℓ, κ} α}
+    Nat-countable, Nat-preorder, Opposite-coded, Subsingleton-encodes, ULift-countable
+    obj_as_type as CountableCategory-obj_as_type
+    obj_as_type_equiv =
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
+    small_category as CountableCategory-HomAsType-small_category,
+    small_category α ⦃catα⦄ ⦃couα⦄ =
+    to_category_struct = record {
+    unfoldable abbrev pub hom_as_type_equiv-cast {κ} :
+    unfoldable abbrev pub unwrap {ℓ κ} :
+    unfoldable pub hom_as_type_equiv {κ} :
+    unfoldable pub HomAsType : Type 0
+    unfoldable pub obj_as_type_equiv :
+    unfolding HomAsType
+    unfolding HomAsType
+    unfolding HomAsType
+    unwrap x = x
+    unwrap-cast {cα} {catα} {couα} = record {
+    {J : Type ℓ} ⦃cntJ : Countable J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃thinJ : Quiver.IsThin (𝒥 ᵠ)⦄
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃cntα : Countable α⦄ → Countable (Discrete α)
+    }
+    };
+    → CountableCategory smallα
+    → CountableCategory 𝒥
+  -- A countable category `α` is equivalent to a category with objects in `Type`.
+  -- Applying `ULift` to morphisms and objects of a category preserves countability.
+  -- The opposite of a countable category is countable.
+  abbrev pub ObjAsType {ℓ κ} :
+  abbrev pub via_hom_as_type {ℓ κ} :
+  countable_category =
+  countable_category_opposite ⦃𝒥⦄ =
+  countable_category_ulift ⦃𝒥⦄ ⦃couJ⦄ = record {
+  countable_hom = λ _ _. Finite.to_countable;
+  countable_hom = λ _ _. Finite.to_countable;
+  countable_hom_hom_as_type α ⦃cα⦄ ⦃catα⦄ ⦃couα⦄ {i} {j} =
+  countable_hom_obj_as_type α ⦃catα⦄ =
+  countable_obj = discrete_countable;
+  countable_obj = Finite.to_countable;
+  CountableCategory-countable_hom = i.countable_hom
+  CountableCategory-countable_obj = i.countable_obj
+  encodes = by_prf λ x _ _. x
+  from HomAsType use coded as HomAsType-coded
+  from HomAsType use small_category as HomAsType-small_category, countable as HomAsType-countable
   from HomAsType use unwrap-cast as HomAsType-unwrap-cast
-
+  from ObjAsType use countable as ObjAsType-countable
+  from ObjAsType use locally_small as ObjAsType-locally_small
+  hom_as_type α =
+  instance abbrev pub encodes {ℓ κ} :
+  instance pub countable_category : CountableCategory ⌜ ℕ ⌝ₛ
+  instance pub countable_category_opposite {κ} :
+  instance pub countable_category_ulift {κ} : ⦃𝒥 : Category J⦄ ⦃couJ : CountableCategory 𝒥⦄
+  instance pub countable_hom_hom_as_type {ℓ κ} :
+  instance pub countable_hom_obj_as_type {ℓ κ} :
+  instance pub CountableCategory-countable_hom : (j j' : J) → Countable (j ⟶⟨ 𝒥 ⟩ j')
+  instance pub hom_as_type {ℓ κ} :
+  instance pub mere {ℓ κ} : {J : Type ℓ} {𝒥 : Category {ℓ, κ} J} → Mere (CountableCategory 𝒥)
+  instance pub obj_as_type {ℓ κ} :
+  mere = Root.mere λ x _ _. x
+  mk countable_obj countable_hom = record {
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ (catα : Category {ℓ, κ} α)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  obj_as_type α =
+  ObjAsType {α} catα ⦃couα⦄ =
+  pub countable_hom : (j j' : J) → Countable (j ⟶⟨ 𝒥 ⟩ j')
+  pub countable_obj : Countable J
+  pub CountableCategory-countable_obj : Countable J
+  pub from mathlib.Basic.Countable.Defs.Countable use mk, of_equiv
+  pub from mathlib.Basic.Countable.Defs.ULift use countable
+  pub from mathlib.Basic.Countable.Small.Countable use to_small
+  pub from mathlib.CategoryTheory.Equivalence.Functor use as_equivalence
+  pub from mathlib.Core.Prelude.ULift use coded
+  pub from mathlib.Prelude.Base use mere
+  pub mk {ℓ κ} :
+  pub mod FullyFaithful where
+  pub mod HomAsType where
+  pub mod HomAsType where
+  pub mod HomAsType where
+  pub mod ObjAsType where
+  pub mod ObjAsType where
+  unfolding HomAsType
+  via_hom_as_type x = record {
+  }
+  }
+  }
+--
+--
+-- # Countable categories
+-- A category is countable in this sense if it has countably many objects and countably many
+-- A category with countably many objects and morphisms.
+-- Authors: Dagur Asgeirsson
+-- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- morphisms.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+abbrev pub CountableCategoryᵖ {ℓ κ} : {J : Type ℓ} (𝒥 : Category {ℓ, κ} J) → Ω
+countable_category_discrete_of_countable J = record {
+countable_category_of_countable_of_is_thin ⦃cntJ⦄ ⦃thinJ⦄ = CountableCategory.mk cntJ λ a b.
+countable_category_of_fin_category α = record {
+CountableCategoryᵖ 𝒥 = ⟪ CountableCategory 𝒥 ⟫
+discrete_countable {α} = Countable.of_equiv α (Equiv.symm discrete_equiv)
+from mathlib.Base.Notation use Wrap
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Countable.Small use Countable-to_small
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, Preorder-subsingleton_hom
+from mathlib.CategoryTheory.Category.ULift use ULiftHom, ULiftHom-coded
+from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, ShrinkHoms, ShrinkHoms-coded
+from mathlib.CategoryTheory.FinCategory.Basic use
+from mathlib.CategoryTheory.InducedCategory use
+from mathlib.CategoryTheory.Opposites use op_equiv
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Logic.Small.Defs use Shrink-coded, equiv_shrink
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+instance pub countable_category_discrete_of_countable {ℓ} :
+instance pub countable_category_of_countable_of_is_thin {ℓ κ} :
+instance pub countable_category_of_fin_category {ℓ} :
+instance pub discrete_countable {ℓ} :
+mod _ {ℓ κ} {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃i : CountableCategory 𝒥⦄ where
+mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ where
+mod Countable where
+mod Functor where
+mod Root where
+mod ULift where
+pub from CountableCategory use
+pub from CountableCategory use
+pub from CountableCategory use encodes as CountableCategory-encodes, mere as CountableCategory-mere
+pub from CountableCategory.HomAsType use
+pub from CountableCategory.HomAsType use unwrap-cast as CountableCategory-HomAsType-unwrap-cast
 pub from CountableCategory.HomAsType use wrap-cast as CountableCategory-HomAsType-wrap-cast
 pub from CountableCategory.ObjAsType use
-    countable as CountableCategory-ObjAsType-countable,
-    locally_small as CountableCategory-ObjAsType-locally_small
-pub from CountableCategory use
-    countable_hom_obj_as_type as CountableCategory-countable_hom_obj_as_type,
-    obj_as_type as CountableCategory-obj_as_type
-unfoldable pub from CountableCategory.HomAsType use coded as CountableCategory-HomAsType-coded
-pub from CountableCategory.HomAsType use unwrap-cast as CountableCategory-HomAsType-unwrap-cast
-
-pub mod SmallCategory where
-  abbrev pub via_hom_as_type {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-      (x : Category {0, 0} (ShrinkHoms (CountableCategory.ObjAsType catα)))
-      → SmallCategory (CountableCategory.HomAsType catα)
-  via_hom_as_type x = record {
-    to_category_struct = record {
-      to_quiver = record { Hom = λ a a'. (x ˢᵗ).to_quiver.Hom (⇓ a) (⇓ a') };
-      id = λ X. ⇑ (⇓ ((x ˢᵗ).id (⇓ X)));
-      comp = λ X Y Z a a'. ⇑ (⇓ ((x ˢᵗ).comp (⇓ X) (⇓ Y) (⇓ Z) (⇑ (⇓ a)) (⇑ (⇓ a'))));
-    };
-    id_comp' = unfold CountableCategory.HomAsType in x.id_comp';
-    comp_id' = unfold CountableCategory.HomAsType in x.comp_id';
-    assoc' = unfold CountableCategory.HomAsType in x.assoc';
-  }
-
+pub from Nat use countable_category as Nat-countable_category
 pub mod CountableCategory where
-  pub mod HomAsType where
-    instance abbrev pub small_category {ℓ κ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-        → SmallCategory (HomAsType catα)
-    small_category α ⦃catα⦄ ⦃couα⦄ =
-        let instance icouα = couα.countable_obj in
-        SmallCategory.via_hom_as_type (
-          ShrinkHoms.category {0, κ, 0} (ObjAsType catα)
-            ⦃𝒞 = InducedCategory.category {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧}⦄)
-
-    instance pub countable {ℓ κ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-        → Countable (HomAsType catα)
-    countable α = unfold HomAsType ShrinkHoms in ObjAsType.countable {ℓ, κ} α
-
-  from HomAsType use small_category as HomAsType-small_category, countable as HomAsType-countable
-
-  instance pub countable_hom_hom_as_type {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-      {i j : HomAsType catα}
-      → Countable (i ⟶ₛ j)
-  unfolding HomAsType
-  countable_hom_hom_as_type α ⦃cα⦄ ⦃catα⦄ ⦃couα⦄ {i} {j} =
-      let c = ObjAsType.coded {catα = catα} in
-      let I : Category (ObjAsType catα) = InducedCategory.category in
-      let e = ShrinkHoms.equivalence I in
-      let a = e.inverse.obj i in
-      let b = e.inverse.obj j in
-      let k = Quiver.Hom-coded in
-      let S = ShrinkHoms.category (ObjAsType catα) ⦃𝒞 = I⦄ in
-      let k₅ = Quiver.Hom-coded in
-      let sc = ShrinkHoms.coded ⦃cC = c⦄ in
-      let s = Equiv.symm ⦃cα = k₅⦄ ⦃cβ = k⦄ (
-        Functor.FullyFaithful.hom_equiv ⦃𝒞 = S⦄ ⦃𝒟 = I⦄ (
-          Functor.FullyFaithful.of_fully_faithful ⦃cC = sc⦄ ⦃𝒞 = S⦄ ⦃𝒟 = I⦄ e.inverse
-            ⦃fullF = Equivalence.full_inverse ⦃𝒞 = I⦄ ⦃cE = sc⦄ ⦃ℰ = S⦄ e⦄
-            ⦃faiF = Equivalence.faithful_inverse ⦃𝒞 = I⦄ ⦃cE = sc⦄ ⦃ℰ = S⦄ e⦄)) in
-      let k₁ = Quiver.Hom-coded in Countable.of_equiv ⦃cβ = k₁⦄ (a ⟶⟨ I ⟩ b) s
-
-  instance pub hom_as_type {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-      → CountableCategory ⌜ HomAsType catα ⌝ₛ
-  hom_as_type α =
-      mk (HomAsType.countable α)
-        (dec (in_all₂ λ i j. enc (countable_hom_hom_as_type α {i = i} {j = j})))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    unfoldable abbrev pub hom_as_type_equiv-cast {κ} :
-        ⦃catα : Category {ℓ, κ} α⦄ ⦃couα : CountableCategory catα⦄
-        (x : let instance icouα = couα.countable_obj in
-          ShrinkHoms.category {0, κ, 0}
-            (ObjAsType catα)
-            ⦃𝒞 = InducedCategory.category {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧}⦄
-          ≌ catα)
-        → ⌜ HomAsType catα ⌝ₛ ≌ catα
-    unfolding HomAsType
-    hom_as_type_equiv-cast x = x
-
-    -- The constructed category is indeed equivalent to `α`.
-    unfoldable pub hom_as_type_equiv {κ} :
-        (catα : Category {ℓ, κ} α) ⦃couα : CountableCategory catα⦄
-        → let instance icatα = catα in ⌜ HomAsType catα ⌝ₛ ≌ catα
-    hom_as_type_equiv catα ⦃couα⦄ =
-        let instance icatα = catα in
-        let instance icouα = couα.countable_obj in
-        let instance icouα' =
-          InducedCategory.category ⦃𝒟 = catα⦄ {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧} in
-        let instance icouα'' = ShrinkHoms.category {0, κ, 0} (ObjAsType catα) in
-        hom_as_type_equiv-cast (
-          Equivalence.trans
-            (Equivalence.symm (ShrinkHoms.equivalence
-                (InducedCategory.category {F = ⟦ Equiv.symm (equiv_shrink {ℓ, 0} α) ⟧})))
-            (obj_as_type_equiv catα))
-
-pub from CountableCategory.HomAsType use
-    small_category as CountableCategory-HomAsType-small_category,
-    countable as CountableCategory-HomAsType-countable
-pub from CountableCategory use
-    countable_hom_hom_as_type as CountableCategory-countable_hom_hom_as_type,
-    hom_as_type as CountableCategory-hom_as_type
-
-instance pub countable_category_of_fin_category {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃smallα : SmallCategory α⦄ ⦃finα : FinCategory α⦄
-    → CountableCategory smallα
-countable_category_of_fin_category α = record {
-  countable_obj = Finite.to_countable;
-  countable_hom = λ _ _. Finite.to_countable;
-}
-
-mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ where
-  -- The opposite of a countable category is countable.
-  instance pub countable_category_opposite {κ} :
-      ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃couJ : CountableCategory 𝒥⦄ → CountableCategory (𝒥 ᵒᵖᶜ)
-  countable_category_opposite ⦃𝒥⦄ =
-      CountableCategory.mk ⦃𝒥 = _⦄
-        (Countable.of_equiv _ ⦃cntα = CountableCategory-countable_obj {ℓ, κ}⦄
-          Opposite.equiv_to_opposite)
-        λ j j'. Countable.of_equiv _ (Equiv.symm (op_equiv 𝒥 j j'))
-
-  -- Applying `ULift` to morphisms and objects of a category preserves countability.
-  instance pub countable_category_ulift {κ} : ⦃𝒥 : Category J⦄ ⦃couJ : CountableCategory 𝒥⦄
-      → CountableCategory (ULiftHom.category {ℓ ⊔ κ, ℓ, κ} ⦃𝒞 = ulift_category {ℓ, ℓ, κ} 𝒥⦄)
-  countable_category_ulift ⦃𝒥⦄ ⦃couJ⦄ = record {
-    countable_obj = unfold ULiftHom in ULift.countable ⦃cβ = cJ⦄ ⦃cntβ = couJ.countable_obj⦄;
-    countable_hom = λ i j.
-        unfold ULiftHom in
-        let a = ULiftHom.obj_down {ℓ ⊔ κ, κ} i in
-        let b = ULiftHom.obj_down {ℓ ⊔ κ, κ} j in
-        let v = ULift.coded ⦃cα = cJ⦄ in
-        let w = ULiftHom.coded {ℓ ⊔ κ, κ} ⦃cC = v⦄ in
-        let u = ULift.coded ⦃cα = Quiver.Hom-coded⦄ in
-        let c : Countable (a ⟶⟨ ulift_category ⦃cC = cJ⦄ 𝒥 ⟩ b) =
-          Countable.of_equiv ⦃cβ = Quiver.Hom-coded⦄ _ ⦃cα = Quiver.Hom-coded⦄
-            ⦃cntα = couJ.countable_hom a.lower b.lower⦄
-            (Equiv.mk ⦃cα = Quiver.Hom-coded⦄ ⦃cβ = Quiver.Hom-coded⦄
-              (⇑ ⦃d = Quiver.Hom-wrap-cast ⦃cV = v⦄⦄) (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = v⦄⦄)
-              (in_all λ _. in_refl) (in_all λ _. in_refl)) in
-        Countable.of_equiv ⦃cβ = Quiver.Hom-coded⦄ _ ⦃cα = u⦄
-          ⦃cntα = ULift.countable ⦃cβ = Quiver.Hom-coded⦄ ⦃cntβ = c⦄⦄
-          (Equiv.mk ⦃cα = u⦄ ⦃cβ = Quiver.Hom-coded⦄ (⇑ ⦃d = Quiver.Hom-wrap-cast ⦃cV = w⦄⦄)
-            (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = w⦄⦄) (in_all λ _. in_refl) (in_all λ _. in_refl));
-  }
-
--- ── rulesets
+pub mod CountableCategory where
+pub mod CountableCategory where
+pub mod Nat where
+pub mod SmallCategory where
+pub record CountableCategory {ℓ κ} {J : Type ℓ} (𝒥 : Category {ℓ, κ} J) : Type ℓ where
 pub ruleset unmarked = (CountableCategory-countable_obj)
+unfoldable pub from CountableCategory.HomAsType use coded as CountableCategory-HomAsType-coded
+use mathlib.Basic.Countable.Defs.Finite
+use mathlib.Basic.Opposite.Opposite
+use mathlib.CategoryTheory.Category.Preorder.Preorder
+use mathlib.CategoryTheory.Category.ULift.ULiftHom
+use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.EssentiallySmall.LocallySmall
+use mathlib.CategoryTheory.EssentiallySmall.ShrinkHoms
+use mathlib.CategoryTheory.InducedCategory.InducedCategory
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Logic.Equiv.Defs.Equiv
+}
+}

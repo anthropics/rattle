@@ -1,33 +1,33 @@
+
+
+
+
+
+
+
+    ($($token:tt)*) => { $($token)* };
+    ($first:meta) => { #[$first never_panics] fn fourth() {} };
+    () => { #[allow(unused), never_panics] fn first() {} };
+    () => { #[doc = "text", total] fn second() {} };
+    () => { #[doc = total] fn sixth() {} };
+    () => { #[tool::skip, never_panics] fn third() {} };
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-macro_rules! after_arguments {
-    () => { #[allow(unused), never_panics] fn first() {} };
-}
-
-macro_rules! after_value {
-    () => { #[doc = "text", total] fn second() {} };
-}
-
-macro_rules! after_path {
-    () => { #[tool::skip, never_panics] fn third() {} };
-}
-
-macro_rules! after_fragment {
-    ($first:meta) => { #[$first never_panics] fn fourth() {} };
-}
-
-macro_rules! as_value {
-    () => { #[doc = total] fn sixth() {} };
-}
-
-macro_rules! same {
-    ($($token:tt)*) => { $($token)* };
-}
-
 after_arguments!();
-after_value!();
-after_path!();
 after_fragment!(allow(unused));
+after_path!();
+after_value!();
 as_value!();
+macro_rules! after_arguments {
+macro_rules! after_fragment {
+macro_rules! after_path {
+macro_rules! after_value {
+macro_rules! as_value {
+macro_rules! same {
 same!(#[allow(unused), never_panics] struct Fifth;);
+}
+}
+}
+}
+}
+}

@@ -1,163 +1,163 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # `List.count` as a bundled homomorphism
---
--- In this file we define `FreeMonoid.count_p`, `FreeMonoid.count`, `FreeAddMonoid.count_p`, and
--- `FreeAddMonoid.count`. These are `List.count_p` and `List.count` bundled as multiplicative and
--- additive homomorphisms from `FreeMonoid` and `FreeAddMonoid`.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-use mathlib.Algebra.FreeMonoid as Up
-from mathlib.Algebra.FreeMonoid.Basic use
-    FreeAddMonoid, FreeAddMonoid-add_cancel_monoid, FreeAddMonoid-coded, FreeAddMonoid-unwrap-cast,
-    FreeMonoid, FreeMonoid-cancel_monoid, FreeMonoid-coded, FreeMonoid-wrap-cast
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-fun_like-coe, MonoidHom-fun_like-coe, ◌→*◌, ◌→+◌
-from mathlib.Algebra.Group.Monoid use
-    AddCancelMonoid-to_add_right_cancel_monoid, AddMonoid-to_add_zero_class,
-    AddRightCancelMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CancelMonoid-to_right_cancel_monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
-    MulOneClass-to_mul_one, RightCancelMonoid-to_monoid
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Multiplicative, Multiplicative-coded, Multiplicative-mul_one_class
-use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_zero
-from mathlib.Base.Data use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Logic use eq_rec_constant
-from mathlib.Core.ByCases use apply_ite
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Prelude.Base use
-    Coded, El-encodes, SameCode-refl, in_eq, in_refl, out_eq, recode, refl, sym, true, Π_encodes, Ω,
-    ℕ, ⇑, ⇓, ≡_encodes, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Bool-decidable_eq, DecidableEq, DecidablePred, beq_of_decidable_eq, decide, decide-eq-true-eq,
-    dite_congr, infer_instance, ite_congr, if◌then◌else◌, ◌∘◌
-pub mod FreeAddMonoid where
-  pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use of, to_list_of, to_list·
-  unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use of_list, to_list
-pub mod FreeMonoid where
-  pub from mathlib.Algebra.FreeMonoid.Basic.FreeMonoid use of, to_list_of, to_list·
-  unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeMonoid use of_list, to_list
-mod List where
-  pub from mathlib.Core.Data.List.Count.List use count_p-append, count_p-singleton
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use count, count_p, count_p-go
 
-pub mod FreeMonoid where
-  -- `List.count_p` lifted to free monoids
-  unfoldable pub count_p' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (l : FreeMonoid α) → ℕ
-  count_p' p l = List.count_p (λ b. decide (p b)) (to_list· l)
 
-pub mod FreeAddMonoid where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ where
-    -- `List.count_p` lifted to free additive monoids
-    unfoldable pub count_p' : (l : FreeAddMonoid α) → ℕ
-    count_p' l = List.count_p (λ b. decide (p b)) (to_list· l)
 
-    pub count_p'-zero : count_p' 𝟘 ≡ 0
-    unfolding DFunLike.coe Equiv.refl count_p' of_list to_list List.count_p List.count_p-go
-    count_p'-zero = refl
 
-pub mod FreeMonoid where
-  pub count_p'-one {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ → count_p' p 𝟙 ≡ 0
-  unfolding DFunLike.coe Equiv.refl count_p' of_list to_list List.count_p List.count_p-go
-  count_p'-one p = refl
 
-pub mod FreeAddMonoid where
-  pub count_p'-add {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (l₁ l₂ : FreeAddMonoid α)
-      → count_p' p (l₁ + l₂) ≡ count_p' p l₁ + count_p' p l₂
-  unfolding DFunLike.coe Equiv.refl count_p' of_list to_list
-  count_p'-add p l₁ l₂ = List.count_p-append
 
-pub mod FreeMonoid where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ where
-    pub count_p'-mul : (l₁ l₂ : FreeMonoid α) → count_p' p (l₁ * l₂) ≡ count_p' p l₁ + count_p' p l₂
-    unfolding DFunLike.coe Equiv.refl count_p' of_list to_list
-    count_p'-mul l₁ l₂ = List.count_p-append
 
-    -- `List.count_p` as a bundled multiplicative monoid homomorphism.
-    unfoldable pub count_p : FreeMonoid α →* Multiplicative ℕ
-    count_p = record {
-      to_one_hom = record {
-        to_fun = Multiplicative.of_add· ∘ count_p' p;
-        map_one'' =
-            unfold DFunLike.coe Equiv.refl count_p' of_list to_list List.count_p List.count_p-go in
+
+
+
+
+
+
+
+
+
+
+
+            (λ h. sym (eq_rec_constant 1 (in_eq (sym (out_eq h))))) λ _. refl
             in_refl;
-      };
-      map_mul'' =
+            unfold DFunLike.coe Equiv.refl count_p' of_list to_list List.count_p List.count_p-go in
+            ∙ ite_congr (decide-eq-true-eq ⦃dp = dp x⦄) (λ _. refl) λ _. refl)
+          (apply_ite Multiplicative.of_add· (decide (p x) ≡ᵖ true) 1 0
+          (ite_congr (decide-eq-true-eq ⦃dp = dp x⦄) (λ _. refl) λ _. refl)
           unfold DFunLike.coe Multiplicative in
           λ _ _. in_eq (simp Up.Count.FreeMonoid.count_p'-mul);
-    }
-
-    pub count_p_apply : (l : FreeMonoid α)
-        → ⟦ count_p ⟧ l ≡ Multiplicative.of_add· (List.count_p (λ b. decide (p b)) (to_list· l))
-    unfolding DFunLike.coe count_p count_p' to_list
-    count_p_apply l = refl
-
-    pub count_p_of : (x : α)
-        → ⟦ count_p ⟧ (of x) ≡ (if p x then Multiplicative.of_add· 1 else Multiplicative.of_add· 0)
-    count_p_of x =
-        rw (count_p_apply, to_list_of, List.count_p-singleton)
-          (apply_ite Multiplicative.of_add· (decide (p x) ≡ᵖ true) 1 0
-            ∙ ite_congr (decide-eq-true-eq ⦃dp = dp x⦄) (λ _. refl) λ _. refl)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (x : α) where
-    -- `List.count` as a bundled multiplicative monoid homomorphism.
-    unfoldable pub count : FreeMonoid α →* Multiplicative ℕ
-    count = count_p (◌≡ᵖ x)
-
-    pub count_apply : (l : FreeAddMonoid α)
-        → ⟦ count ⟧ (⇑ (⇓ l)) ≡ Multiplicative.of_add· (List.count x (FreeAddMonoid.to_list· l))
-    unfolding DFunLike.coe Equiv.refl FreeAddMonoid.to_list count count_p count_p' to_list
-        List.count List.count_p-go
-    count_apply l = refl
-
-    pub count_of : (y : α) → ⟦ count ⟧ (of y) ≡ Pi.mul_single x (Multiplicative.of_add· 1) y
-    unfolding count
-    count_of y =
-        count_p_of (λ x'. x' ≡ᵖ x) y
-        ∙ (ite_congr {b = y ≡ᵖ x} refl (λ _. refl) (λ _. refl) ∙ sym (Pi.mul_single_apply x _ y))
-
-pub mod FreeAddMonoid where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ where
-    -- `List.count_p` as a bundled additive monoid homomorphism.
-    unfoldable pub count_p : FreeAddMonoid α →+ ℕ
-    count_p = record {
-      to_zero_hom = record { to_fun = count_p' p; map_zero'' = in_eq (count_p'-zero p) };
-      map_add'' = recode (count_p'-add p);
-    }
-
-    pub count_p_apply :
         (l : FreeAddMonoid α) → ⟦ count_p ⟧ l ≡ List.count_p (λ b. decide (p b)) (to_list· l)
-    unfolding DFunLike.coe count_p count_p'
-    count_p_apply l = refl
-
-    pub count_p_of : (x : α) → ⟦ count_p ⟧ (of x) ≡ (if p x then 1 else 0)
-    count_p_of x =
-        rw (count_p_apply, to_list_of, List.count_p-singleton)
-          (ite_congr (decide-eq-true-eq ⦃dp = dp x⦄) (λ _. refl) λ _. refl)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (x : α) where
-    -- `List.count` as a bundled additive monoid homomorphism.
-    unfoldable pub count : FreeAddMonoid α →+ ℕ
-    count = count_p (◌≡ᵖ x)
-
-    pub count_of : (y : α) → ⟦ count ⟧ (of y) ≡ Pi.single₁ x 1 y
-    unfolding count Function.update Pi.single
-    count_of y =
         count_p_of (λ x'. x' ≡ᵖ x) y
+        count_p_of (λ x'. x' ≡ᵖ x) y
+        List.count List.count_p-go
+        map_one'' =
+        rw (count_p_apply, to_list_of, List.count_p-singleton)
+        rw (count_p_apply, to_list_of, List.count_p-singleton)
+        to_fun = Multiplicative.of_add· ∘ count_p' p;
+        → ⟦ count ⟧ (⇑ (⇓ l)) ≡ Multiplicative.of_add· (List.count x (FreeAddMonoid.to_list· l))
+        → ⟦ count_p ⟧ (of x) ≡ (if p x then Multiplicative.of_add· 1 else Multiplicative.of_add· 0)
+        → ⟦ count_p ⟧ l ≡ Multiplicative.of_add· (List.count_p (λ b. decide (p b)) (to_list· l))
+        ∙ (ite_congr {b = y ≡ᵖ x} refl (λ _. refl) (λ _. refl) ∙ sym (Pi.mul_single_apply x _ y))
         ∙ dite_congr {c = y ≡ᵖ x} {db = infer_instance} refl
-            (λ h. sym (eq_rec_constant 1 (in_eq (sym (out_eq h))))) λ _. refl
-
-    pub count_apply : (l : FreeAddMonoid α) → ⟦ count ⟧ l ≡ List.count x (to_list· l)
-    unfolding DFunLike.coe count count_p count_p' to_list List.count List.count_p-go
+      map_add'' = recode (count_p'-add p);
+      map_mul'' =
+      to_one_hom = record {
+      to_zero_hom = record { to_fun = count_p' p; map_zero'' = in_eq (count_p'-zero p) };
+      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (l : FreeMonoid α) → ℕ
+      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (l₁ l₂ : FreeAddMonoid α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ → count_p' p 𝟙 ≡ 0
+      };
+      → count_p' p (l₁ + l₂) ≡ count_p' p l₁ + count_p' p l₂
+    -- `List.count_p` as a bundled additive monoid homomorphism.
+    -- `List.count_p` as a bundled multiplicative monoid homomorphism.
+    -- `List.count_p` lifted to free additive monoids
+    -- `List.count` as a bundled additive monoid homomorphism.
+    -- `List.count` as a bundled multiplicative monoid homomorphism.
+    AddCancelMonoid-to_add_right_cancel_monoid, AddMonoid-to_add_zero_class,
+    AddMonoidHom-fun_like-coe, MonoidHom-fun_like-coe, ◌→*◌, ◌→+◌
+    AddRightCancelMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    Bool-decidable_eq, DecidableEq, DecidablePred, beq_of_decidable_eq, decide, decide-eq-true-eq,
+    CancelMonoid-to_right_cancel_monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
+    Coded, El-encodes, SameCode-refl, in_eq, in_refl, out_eq, recode, refl, sym, true, Π_encodes, Ω,
+    count = count_p (◌≡ᵖ x)
+    count = count_p (◌≡ᵖ x)
     count_apply l = refl
+    count_apply l = refl
+    count_of y =
+    count_of y =
+    count_p = record {
+    count_p = record {
+    count_p' l = List.count_p (λ b. decide (p b)) (to_list· l)
+    count_p'-mul l₁ l₂ = List.count_p-append
+    count_p'-zero = refl
+    count_p_apply l = refl
+    count_p_apply l = refl
+    count_p_of x =
+    count_p_of x =
+    dite_congr, infer_instance, ite_congr, if◌then◌else◌, ◌∘◌
+    FreeAddMonoid, FreeAddMonoid-add_cancel_monoid, FreeAddMonoid-coded, FreeAddMonoid-unwrap-cast,
+    FreeMonoid, FreeMonoid-cancel_monoid, FreeMonoid-coded, FreeMonoid-wrap-cast
+    MulOneClass-to_mul_one, RightCancelMonoid-to_monoid
+    Multiplicative, Multiplicative-coded, Multiplicative-mul_one_class
+    pub count_apply : (l : FreeAddMonoid α)
+    pub count_apply : (l : FreeAddMonoid α) → ⟦ count ⟧ l ≡ List.count x (to_list· l)
+    pub count_of : (y : α) → ⟦ count ⟧ (of y) ≡ Pi.mul_single x (Multiplicative.of_add· 1) y
+    pub count_of : (y : α) → ⟦ count ⟧ (of y) ≡ Pi.single₁ x 1 y
+    pub count_p'-mul : (l₁ l₂ : FreeMonoid α) → count_p' p (l₁ * l₂) ≡ count_p' p l₁ + count_p' p l₂
+    pub count_p'-zero : count_p' 𝟘 ≡ 0
+    pub count_p_apply :
+    pub count_p_apply : (l : FreeMonoid α)
+    pub count_p_of : (x : α)
+    pub count_p_of : (x : α) → ⟦ count_p ⟧ (of x) ≡ (if p x then 1 else 0)
+    unfoldable pub count : FreeAddMonoid α →+ ℕ
+    unfoldable pub count : FreeMonoid α →* Multiplicative ℕ
+    unfoldable pub count_p : FreeAddMonoid α →+ ℕ
+    unfoldable pub count_p : FreeMonoid α →* Multiplicative ℕ
+    unfoldable pub count_p' : (l : FreeAddMonoid α) → ℕ
+    unfolding count
+    unfolding count Function.update Pi.single
+    unfolding DFunLike.coe count count_p count_p' to_list List.count List.count_p-go
+    unfolding DFunLike.coe count_p count_p'
+    unfolding DFunLike.coe count_p count_p' to_list
+    unfolding DFunLike.coe Equiv.refl count_p' of_list to_list
+    unfolding DFunLike.coe Equiv.refl count_p' of_list to_list List.count_p List.count_p-go
+    unfolding DFunLike.coe Equiv.refl FreeAddMonoid.to_list count count_p count_p' to_list
+    }
+    }
+    ℕ, ⇑, ⇓, ≡_encodes, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+  -- `List.count_p` lifted to free monoids
+  count_p' p l = List.count_p (λ b. decide (p b)) (to_list· l)
+  count_p'-add p l₁ l₂ = List.count_p-append
+  count_p'-one p = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (x : α) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (x : α) where
+  pub count_p'-add {ℓ} :
+  pub count_p'-one {ℓ} :
+  pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use of, to_list_of, to_list·
+  pub from mathlib.Algebra.FreeMonoid.Basic.FreeMonoid use of, to_list_of, to_list·
+  pub from mathlib.Core.Data.List.Count.List use count_p-append, count_p-singleton
+  unfoldable pub count_p' {ℓ} :
+  unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use of_list, to_list
+  unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeMonoid use of_list, to_list
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use count, count_p, count_p-go
+  unfolding DFunLike.coe Equiv.refl count_p' of_list to_list
+  unfolding DFunLike.coe Equiv.refl count_p' of_list to_list List.count_p List.count_p-go
+--
+--
+-- # `List.count` as a bundled homomorphism
+-- `FreeAddMonoid.count`. These are `List.count_p` and `List.count` bundled as multiplicative and
+-- additive homomorphisms from `FreeMonoid` and `FreeAddMonoid`.
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- In this file we define `FreeMonoid.count_p`, `FreeMonoid.count`, `FreeAddMonoid.count_p`, and
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.FreeMonoid.Basic use
+from mathlib.Algebra.Group.Hom.Defs use
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid
+from mathlib.Algebra.Group.TypeTags.Basic use
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_zero
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Batteries.Logic use eq_rec_constant
+from mathlib.Core.ByCases use apply_ite
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod List where
+pub mod FreeAddMonoid where
+pub mod FreeAddMonoid where
+pub mod FreeAddMonoid where
+pub mod FreeAddMonoid where
+pub mod FreeMonoid where
+pub mod FreeMonoid where
+pub mod FreeMonoid where
+pub mod FreeMonoid where
+use mathlib.Algebra.FreeMonoid as Up
+use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Function

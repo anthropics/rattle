@@ -1,13 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! As much of a library as the other crate needs.
 
-#[lang = "prelude"]
-pub mod prelude {}
+
 
 #[lang = "local"]
-pub struct Local<T>(pub T);
-
+#[lang = "prelude"]
 #[thread_local]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! As much of a library as the other crate needs.
+pub mod prelude {}
 pub static POOL: Local<u8>;
+pub struct Local<T>(pub T);

@@ -1,74 +1,74 @@
+
+
+
+
+              → AreClosed plan now.local (map operand_of now.args.arguments));
+            (callers_signature plan now.local (map operand_of now.args.arguments)).parameters
+            (callers_signature plan now.local (map operand_of now.argument-iterator)).parameters
+            (map operand_of now.args.arguments);
+            (map operand_of now.args.arguments);
+            (map operand_of now.argument-iterator))
+            (map operand_of now.argument-iterator))
+            (map operand_of now.argument-iterator))
+          PassEach plan now.args.self.old.depth none_taken
+          PassEach plan now.args.self.old.depth none_taken (map passing_from now.args.passings.now)
+          PassEach plan now.self.old.depth (taken_from now.slots)
+          PassEach plan now.self.old.depth (taken_from now.slots) (map passing_from now.left.now)
+          PassEachWord plan now.args.self.old.depth none_taken (map operand_of now.args.arguments);
+          PassEachWord plan now.self.old.depth (taken_from now.slots)
+          × (AreClosed plan now.local (map operand_of now.argument-iterator)
+        (last : Codegen)
+        (last : Codegen)
+        (last : Codegen)
+        (plan : Plan)
+        → Agrees plan now.args.self.old
+        → Agrees plan now.self.old
+        → EmitsUsing now.args.self.old last λ plan.
+        → EmitsUsing now.args.self.old last λ plan.
+        → EmitsUsing now.args.self.old last λ plan.
+        → EmitsUsing now.self.old last (λ plan.
+        → EmitsUsing now.self.old last (λ plan.
+        → EmitsUsing now.self.old last (λ plan.
+    AreClosed, PassEach, PassEachWord, callers_signature
+    closed :
+    emits :
+    emits :
+    emits :
+    goal.call-impl-Codegen-a-pass_each_closed-given {0}
+    goal.call-impl-Codegen-a-pass_each_declared-given {0}
+    stack : 8 * now.slots.stack + 16 * length now.argument-iterator ≤ MAX_OFFSET;
+    stack : 8 * now.slots.stack + 16 * length now.argument-iterator ≤ MAX_OFFSET;
+    stack : 8 * now.slots.stack + 16 * length now.argument-iterator ≤ MAX_OFFSET;
+  loop-argument = λ now. record {
+  loop-argument = λ now. record {
+  loop-argument = λ now. record {
+  };
+  };
+  };
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Call {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Results
+abbrev pub call-impl-Codegen-a-pass_each_closed :
+abbrev pub call-impl-Codegen-a-pass_each_declared :
+abbrev pub call-impl-Codegen-a-pass_each_word : goal.call-impl-Codegen-a-pass_each_word-given {0}
+call-impl-Codegen-a-pass_each_closed = record {
+call-impl-Codegen-a-pass_each_declared = record {
+call-impl-Codegen-a-pass_each_word = record {
+from native.List use length
 from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 from Rattle.limits.specs.TheConstants use MAX_OFFSET
 from Rattle.mir.specs.Meaning use operand_of
-use Rattle.x64_backend.crate.given {𝓁} as goal
 from Rattle.x64_backend.specs.Emits use Agrees, EmitsUsing
 from Rattle.x64_backend.specs.Frames.Slots use taken_from
 from Rattle.x64_backend.specs.Meaning use passing_from
 from Rattle.x64_backend.specs.Types.Codegen use Codegen
 from Rattle.x64_refinement.specs.Convention use none_taken
 from Rattle.x64_refinement.specs.Internal.Call use
-    AreClosed, PassEach, PassEachWord, callers_signature
 from Rattle.x64_refinement.specs.Internal.Frame use Plan
-from native.List use length
+from RattleGenerated.Prelude use ThisTarget
 from std.List use map
-
-abbrev pub call-impl-Codegen-a-pass_each_closed :
-    goal.call-impl-Codegen-a-pass_each_closed-given {0}
-call-impl-Codegen-a-pass_each_closed = record {
-  loop-argument = λ now. record {
-    stack : 8 * now.slots.stack + 16 * length now.argument-iterator ≤ MAX_OFFSET;
-    closed :
-        (plan : Plan)
-        → Agrees plan now.args.self.old
-        → Agrees plan now.self.old
-          × (AreClosed plan now.local (map operand_of now.argument-iterator)
-              → AreClosed plan now.local (map operand_of now.args.arguments));
-    emits :
-        (last : Codegen)
-        → EmitsUsing now.self.old last (λ plan.
-          PassEach plan now.self.old.depth (taken_from now.slots)
-            (callers_signature plan now.local (map operand_of now.argument-iterator)).parameters
-            (map operand_of now.argument-iterator))
-        → EmitsUsing now.args.self.old last λ plan.
-          PassEach plan now.args.self.old.depth none_taken
-            (callers_signature plan now.local (map operand_of now.args.arguments)).parameters
-            (map operand_of now.args.arguments);
-  };
+mod Call {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Results
+use Rattle.x64_backend.crate.given {𝓁} as goal
 }
-
-abbrev pub call-impl-Codegen-a-pass_each_declared :
-    goal.call-impl-Codegen-a-pass_each_declared-given {0}
-call-impl-Codegen-a-pass_each_declared = record {
-  loop-argument = λ now. record {
-    stack : 8 * now.slots.stack + 16 * length now.argument-iterator ≤ MAX_OFFSET;
-    emits :
-        (last : Codegen)
-        → EmitsUsing now.self.old last (λ plan.
-          PassEach plan now.self.old.depth (taken_from now.slots) (map passing_from now.left.now)
-            (map operand_of now.argument-iterator))
-        → EmitsUsing now.args.self.old last λ plan.
-          PassEach plan now.args.self.old.depth none_taken (map passing_from now.args.passings.now)
-            (map operand_of now.args.arguments);
-  };
 }
-
-abbrev pub call-impl-Codegen-a-pass_each_word : goal.call-impl-Codegen-a-pass_each_word-given {0}
-call-impl-Codegen-a-pass_each_word = record {
-  loop-argument = λ now. record {
-    stack : 8 * now.slots.stack + 16 * length now.argument-iterator ≤ MAX_OFFSET;
-    emits :
-        (last : Codegen)
-        → EmitsUsing now.self.old last (λ plan.
-          PassEachWord plan now.self.old.depth (taken_from now.slots)
-            (map operand_of now.argument-iterator))
-        → EmitsUsing now.args.self.old last λ plan.
-          PassEachWord plan now.args.self.old.depth none_taken (map operand_of now.args.arguments);
-  };
 }

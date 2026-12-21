@@ -1,10 +1,36 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- A function for a thread that never ends.
+
+
+
+
+
+
+
+
+
+
+            (λ _. thread_is_free t suits.0) tt [ "thread" ] "thread" refl itself
+          looping_freely (λ is_total. is_total) (record unchanging { holds = λ _. on_thread t })
+      (λ _. any_caller may_run_on) (λ _. []) (λ _. ftrue) λ _ _. ffalse
+      _ ←
+      repeating tt [ "thread" ] refl itself itself tt
+    contract [ raw_pointer_type ] unit_type (Unit {0}) (λ _. [ ptr null ])
+    implementing spin [] spin_contract nothing_known refl refl λ _ τ t _ suits. do
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+  spin_declared : SpinDeclares (plain_callee spin_id) (row_of spin_contract)
 --
 --     fn spin(_: *u8) { loop {} }
-mod Spin {𝓁} where
+-- A function for a thread that never ends.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub may_run_on : Fold
+abbrev pub null : Pointer
+abbrev pub spin : Function
+abbrev pub spin_call : Invocation
+abbrev pub spin_contract : Contract
+abbrev pub spin_crate : Crate
+abbrev pub spin_exports : Exports
+abbrev pub spin_id : ℕ
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
 from RattleContracts.Crate {𝓁} use Crate, Exports, Proved, crate, no_exports
@@ -17,7 +43,6 @@ from RattleMachineTests.Build use fn
 from RattleOwnership.Formula {𝓁} use Row, ftrue
 from RattleOwnership.Formula.Forms {𝓁} use ffalse
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Values use raw_pointer_type, unit_type
 from RattleSep.Statements.Known use nothing_known
 from RattleSep.Statements.Steps {𝓁} use looping_freely, repeating, unchanging
@@ -32,40 +57,15 @@ from RattleTriples.Fold use Fold, partial_fold
 from std.Bool use false
 from std.List use [], ◌∷◌
 from std.Path use refl
-
-abbrev pub spin_id : ℕ
-spin_id = 1900
-
-abbrev pub spin : Function
-spin = fn [ raw_pointer ] Ty.unit [] λ _. loop skip ⨟ skip
-
-abbrev pub null : Pointer
-null = record { address = 0; provenance = no_provenance }
-
-abbrev pub may_run_on : Fold
 may_run_on = record partial_fold { may_abort = false }
-
-abbrev pub spin_contract : Contract
-spin_contract =
-    contract [ raw_pointer_type ] unit_type (Unit {0}) (λ _. [ ptr null ])
-      (λ _. any_caller may_run_on) (λ _. []) (λ _. ftrue) λ _ _. ffalse
-
+mod Spin {𝓁} where
+null = record { address = 0; provenance = no_provenance }
 pub data SpinDeclares : Callee → Row → Type (𝓁 + 1) where
-  spin_declared : SpinDeclares (plain_callee spin_id) (row_of spin_contract)
-
-abbrev pub spin_exports : Exports
-spin_exports = record no_exports { specs = one_triple_each SpinDeclares }
-
-abbrev pub spin_crate : Crate
-spin_crate = crate spin_exports [ (spin_id, spin) ]
-
 pub spin_proved : ⦃R : Resources⦄ ⦃S : Setting⦄ → Proved spin_crate
-spin_proved _ _ spin_declared =
-    implementing spin [] spin_contract nothing_known refl refl λ _ τ t _ suits. do
-      _ ←
-          looping_freely (λ is_total. is_total) (record unchanging { holds = λ _. on_thread t })
-            (λ _. thread_is_free t suits.0) tt [ "thread" ] "thread" refl itself
-      repeating tt [ "thread" ] refl itself itself tt
-
-abbrev pub spin_call : Invocation
+spin = fn [ raw_pointer ] Ty.unit [] λ _. loop skip ⨟ skip
 spin_call = Invocation.call (plain_callee spin_id) [ ptr null ] unit_type
+spin_contract =
+spin_crate = crate spin_exports [ (spin_id, spin) ]
+spin_exports = record no_exports { specs = one_triple_each SpinDeclares }
+spin_id = 1900
+spin_proved _ _ spin_declared =

@@ -1,322 +1,322 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # Morphisms of sheaves factor as a locally surjective followed by a locally injective morphism
---
--- When morphisms in a concrete category `A` factor in a functorial manner as a surjective map
--- followed by an injective map, we obtain that any morphism of sheaves in `Sheaf J A`
--- factors in a functorial manner as a locally surjective morphism (which is epi) followed by
--- a locally injective morphism (which is mono).
---
--- Moreover, if we assume that the category of sheaves `Sheaf J A` is balanced (see
--- `mathlib.CategoryTheory.Sites.LeftExact`), then epimorphisms are exactly locally surjective
--- morphisms.
 
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Epi
-from mathlib.CategoryTheory.Comma.Arrow use Arrow
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-use mathlib.CategoryTheory.MorphismProperty.Concrete.ConcreteCategory
-from mathlib.CategoryTheory.MorphismProperty.Factorization use MorphismProperty-has_factorization
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.Sites as Up
-from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
-from mathlib.CategoryTheory.Sites.LocallyInjective use
-    Presheaf-IsLocallyInjective-encodes, Presheaf-is_locally_injective,
-    Sheaf-IsLocallyInjective-encodes
-from mathlib.CategoryTheory.Sites.LocallySurjective use
-    Presheaf-is_locally_surjective_of_iso, Sheaf-IsLocallySurjective-encodes,
-    Sheaf-is_locally_surjective_comp, Sheaf-is_locally_surjective_of_iso
-from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ, sheaf_to_presheaf
-from mathlib.CategoryTheory.Sites.Sheafification use
-    HasSheafify, HasWeakSheafify, has_weak_sheafify_of_has_sheafify,
-    is_iso_sheafification_adjunction_counit, presheaf_to_sheaf, sheafification_adjunction,
-    sheafification_reflective
-from mathlib.Instances.Parts.Category use categories
-from mathlib.Prelude.Base use
-    Coded, El, El-encodes, U-coded, ap, dec, enc, fun_ext, in_eq, out_all, subst, sym, Π_encodes,
-    ↔_mpr, ⇓, ◌↔◌, ◌∙◌
-from mathlib.Prelude.Basic use FunLike
-from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, ConcreteCategory, Epi, FullSubcategoryᶜ, IsIso-inv_is_iso, Mono,
-    types, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Balanced.CategoryTheory use Balanced
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-mod Functor where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_left, whisker_right
-mod GrothendieckTopology where
-  pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology use
-      WEqualsLocallyBijective
-  pub from mathlib.CategoryTheory.Sites.Whiskering.GrothendieckTopology use HasSheafCompose
-mod IsIso where
-  pub from mathlib.CategoryTheory.Balanced.IsIso use of_Mono_of_Epi
-  pub from mathlib.CategoryTheory.Iso.IsIso use inv-comp-eq
 
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
-      FunctorialFactorizationData, HasFunctorialFactorization, factorization_data,
-      functorial_factorization_data
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      functor_category
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Concrete.MorphismProperty use
-      injective, surjective
 
-  pub mod FunctorialFactorizationData where
-    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.FunctorialFactorizationData use
-        fac_app, functor_category
 
-  pub mod HasFunctorialFactorization where
-    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.HasFunctorialFactorization use
-        mk
 
-  pub mod MapFactorizationData where
-    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.MapFactorizationData use
-        fac
 
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod Presheaf where
-  pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf use is_locally_injective
-  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use
-      comp-IsLocallySurjective_iff, is_locally_surjective_of_iso
-  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
 
-  pub mod IsLocallyInjective where
-    pub from mathlib.CategoryTheory.Sites.LocallyBijective.Presheaf.IsLocallyInjective use
-        presheaf_to_sheaf-map_iff
-    pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf.IsLocallyInjective use
-        comp_iff, of_Injective
 
-  pub mod IsLocallySurjective where
-    pub from mathlib.CategoryTheory.Sites.LocallyBijective.Presheaf.IsLocallySurjective use
-        presheaf_to_sheaf-map_iff
-    pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.IsLocallySurjective use
-        of_Surjective
 
-pub mod Sheaf where
-  pub from mathlib.CategoryTheory.Sites.LocallyInjective.Sheaf use
-      IsLocallyInjective, IsLocallyInjectiveᵖ, Mono-of_IsLocallyInjective
-  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Sheaf use
-      IsLocallySurjective, IsLocallySurjectiveᵖ, epi_of_is_locally_surjective,
-      is_locally_surjective_comp, is_locally_surjective_of_iso
 
-  pub mod IsLocallySurjective where
-    pub from mathlib.CategoryTheory.Sites.LocallySurjective.Sheaf.IsLocallySurjective use
-        sheaf_to_presheaf-map_iff
 
-pub mod Sheaf where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
-      (J : GrothendieckTopology 𝒞) {A : Type ℓ₃} ⦃cA : Coded A⦄ where
-    mod _ {ℓ₄ ℓ₅ ℓ₆} (𝒜 : Category {ℓ₃, ℓ₄} A) (FA : A → A → Type ℓ₅)
-        ⦃cFA : (a a' : A) → Coded (FA a a')⦄ (CA : A → Type ℓ₆) ⦃cCA : (a : A) → Coded (CA a)⦄
-        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄
-        ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄ where
-      -- The class of locally injective morphisms of sheaves, see `Sheaf.IsLocallyInjective`.
-      unfoldable pub locally_injective : MorphismProperty ((Sheafᶜ J 𝒜) ˢᵗ)
-      locally_injective x x' = IsLocallyInjectiveᵖ ⦃𝒟 = 𝒜⦄ FA CA
 
-      -- The class of locally surjective morphisms of sheaves, see `Sheaf.IsLocallySurjective`.
-      unfoldable pub locally_surjective : MorphismProperty ((Sheafᶜ J 𝒜) ˢᵗ)
-      locally_surjective x x' = IsLocallySurjectiveᵖ ⦃𝒜 = 𝒜⦄ FA CA
 
-    mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅}
-        ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄ where
-      -- Given a functorial surjective/injective factorizations of morphisms in a concrete
-      -- category `A`, this is the induced functorial locally surjective/locally injective
-      -- factorization of morphisms in the category `Sheaf J A`.
-      unfoldable pub functorial_locally_surjective_injective_factorization :
-          {flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)}
-          ⦃conAFA : ConcreteCategory 𝒜 FA CA ⦃flFC = flFA⦄⦄
-          ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA ⦃flFA = flFA⦄⦄
-          (data' : ConcreteCategory.FunctorialSurjectiveInjectiveFactorizationData 𝒜 FA CA
-            ⦃flFC = flFA⦄)
-          ⦃wsJA : HasWeakSheafify J 𝒜⦄
-          → MorphismProperty.FunctorialFactorizationData
-              (locally_surjective 𝒜 FA CA ⦃flFA = flFA⦄)
-              (locally_injective 𝒜 FA CA ⦃flFA = flFA⦄)
-      unfolding MorphismProperty.functor_category MorphismProperty.surjective locally_surjective
-      functorial_locally_surjective_injective_factorization {flFA} ⦃conAFA⦄ data' =
-          let instance iflFA = flFA in
-          record {
-            Z =
-                Functor.map_arrow (sheaf_to_presheaf J 𝒜)
-                ⋙ (MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ)).Z
-                ⋙ presheaf_to_sheaf J 𝒜;
-            i =
-                Functor.whisker_left
-                  (Arrow.left_func (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ J)))
-                  (CategoryTheory.inv (sheafification_adjunction J 𝒜).counit)
-                ≫ Functor.whisker_left (Functor.map_arrow (sheaf_to_presheaf J 𝒜)) (
-                    Functor.whisker_right
-                      (MorphismProperty.FunctorialFactorizationData.functor_category data'
-                        (𝒞 ᵒᵖᶜ)).i
-                      (presheaf_to_sheaf J 𝒜));
-            p =
-                Functor.whisker_left (Functor.map_arrow (sheaf_to_presheaf J 𝒜)) (
-                  Functor.whisker_right
-                    (MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ)).p
-                    (presheaf_to_sheaf J 𝒜))
-                ≫ Functor.whisker_left
-                    (Arrow.right_func (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ J)))
-                    (sheafification_adjunction J 𝒜).counit;
-            fac' =
-                unfold CategoryStruct-comp in
-                in_eq (NatTrans.ext' (
-                  fun_ext λ f.
-                    let s₂ = 𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜 in
-                    let Sh = FullSubcategoryᶜ s₂ (Presheaf.IsSheafᵖ J) in
-                    let ε = (sheafification_adjunction J 𝒜).counit in
-                    let D =
-                      MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ) in
-                    let X = (Functor.map_arrow (sheaf_to_presheaf J 𝒜)).obj f in
-                    let u = (⇓ (CategoryTheory.inv ε)).app f.left in
-                    let a = presheaf_to_sheaf J 𝒜 $₁ (⇓ D.i).app X in
-                    let b = presheaf_to_sheaf J 𝒜 $₁ (⇓ D.p).app X in
-                    let e = (⇓ ε).app f.right in
-                    Category.assoc ⦃i = Sh⦄ u a (b ≫ e)
-                    ∙ ap (λ z. z ≫ a ≫ b ≫ e) (NatIso.IsIso-inv-app ⦃𝒞 = Sh⦄ ⦃𝒟 = Sh⦄ ε f.left)
-                    ∙ (IsIso.inv-comp-eq ⦃𝒞 = Sh⦄ ((⇓ ε).app f.left)
-                          ⦃isoα = NatIso.is_iso_app_of_is_iso ε f.left⦄).1
-                        (sym (
-                            Functor.map-comp_assoc ⦃𝒞 = s₂⦄ ⦃𝒟 = Sh⦄ (presheaf_to_sheaf J 𝒜)
-                              ((⇓ D.i).app X) ((⇓ D.p).app X) e)
-                          ∙ ap (λ z. presheaf_to_sheaf J 𝒜 $₁ z ≫ e)
-                              (MorphismProperty.FunctorialFactorizationData.fac_app D {f = X})
-                          ∙ NatTrans.naturality (⇓ ε) {X = f.left} {Y = f.right} f.hom)));
-            hi' =
-                unfold CategoryStruct-comp in
-                λ x.
-                  let D =
-                    MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ) in
-                  let a =
-                    (⇓ (CategoryTheory.inv (sheafification_adjunction J 𝒜).counit)).app
-                      (Arrow.left x) in
-                  let g = (⇓ D.i).app (Arrow.mk (⇓ (Arrow.hom x)).hom) in
-                  enc (
-                    (IsLocallySurjective.sheaf_to_presheaf-map_iff {FA = FA} {CA = CA}
-                        (a ≫ presheaf_to_sheaf J 𝒜 $₁ g)).0
-                      (rw (Functor.map-comp (sheaf_to_presheaf J 𝒜) a (presheaf_to_sheaf J 𝒜 $₁ g))
-                        ((Presheaf.comp-IsLocallySurjective_iff J _ _
-                            ⦃lsJf₁ = Presheaf.is_locally_surjective_of_iso J
-                              (sheaf_to_presheaf J 𝒜 $₁ a)
-                              ⦃isof = Functor.map_is_iso (sheaf_to_presheaf J 𝒜) a
-                                ⦃isof = NatIso.is_iso_app_of_is_iso
-                                  (CategoryTheory.inv (sheafification_adjunction J 𝒜).counit)
+
+
+
+
+
+
+
+
                                   (Arrow.left x)⦄⦄⦄).1
-                          ((IsLocallySurjective.sheaf_to_presheaf-map_iff {FA = FA} {CA = CA}
-                              (presheaf_to_sheaf J 𝒜 $₁ g)).1
-                            ((Presheaf.IsLocallySurjective.presheaf_to_sheaf-map_iff J g).1 (
-                              Presheaf.IsLocallySurjective.of_Surjective J ⦃conAFA = conAFA⦄ g
+                                  (CategoryTheory.inv (sheafification_adjunction J 𝒜).counit)
                                 (out_all (D.hi' (Arrow.mk (⇓ (Arrow.hom x)).hom)))))))));
-            hp' =
-                unfold CategoryStruct-comp MorphismProperty.injective
-                  Up.EpiMono.Sheaf.locally_injective in
-                λ x.
-                  enc
-                    let fact =
-                        MorphismProperty.FunctorialFactorizationData.functor_category data'
-                          (𝒞 ᵒᵖᶜ) in
-                      let s₂ = Arrow.mk {X = x.left.obj} {Y = x.right.obj} (⇓ x.hom).hom in
-                      let p_app = (⇓ fact.p).app s₂ in
-                      let forget_sheaf = sheaf_to_presheaf J 𝒜 in
-                      let counit_app = (⇓ (sheafification_adjunction J 𝒜).counit).app x.right in
-                      (Presheaf.IsLocallyInjective.comp_iff {FD = FA} {CD = CA} J
+                                ⦃isof = NatIso.is_iso_app_of_is_iso
+                              ((⇓ D.i).app X) ((⇓ D.p).app X) e)
+                              (MorphismProperty.FunctorialFactorizationData.fac_app D {f = X})
+                              (out_all (fact.hp' s₂)))).out);
+                              (presheaf_to_sheaf J 𝒜 $₁ g)).1
+                              (sheaf_to_presheaf J 𝒜 $₁ a)
+                              Presheaf.IsLocallySurjective.of_Surjective J ⦃conAFA = conAFA⦄ g
+                              ⦃isof = Functor.map_is_iso (sheaf_to_presheaf J 𝒜) a
+                              ⦃isof = is_iso_sheafification_adjunction_counit x.right⦄⦄⦄).1
+                            ((Presheaf.IsLocallySurjective.presheaf_to_sheaf-map_iff J g).1 (
+                            (forget_sheaf $₁ counit_app)
+                            Functor.map-comp_assoc ⦃𝒞 = s₂⦄ ⦃𝒟 = Sh⦄ (presheaf_to_sheaf J 𝒜)
+                            Presheaf.IsLocallyInjective.of_Injective {FD = FA} {CD = CA} J p_app
+                            ⦃isoφ = Functor.map_is_iso forget_sheaf counit_app
+                            ⦃lsJf₁ = Presheaf.is_locally_surjective_of_iso J
+                          ((IsLocallySurjective.sheaf_to_presheaf-map_iff {FA = FA} {CA = CA}
                           (forget_sheaf $₁ (presheaf_to_sheaf J 𝒜 $₁ p_app))
                           (forget_sheaf $₁ counit_app)
-                          ⦃liJψ = Presheaf.is_locally_injective {FD = FA} {CD = CA} J
-                            (forget_sheaf $₁ counit_app)
-                            ⦃isoφ = Functor.map_is_iso forget_sheaf counit_app
-                              ⦃isof = is_iso_sheafification_adjunction_counit x.right⦄⦄⦄).1
-                        (dec
                           (↔_mpr (Presheaf.IsLocallyInjective.presheaf_to_sheaf-map_iff J _) (
-                            Presheaf.IsLocallyInjective.of_Injective {FD = FA} {CD = CA} J p_app
-                              (out_all (fact.hp' s₂)))).out);
-          }
-
-      mod _ ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
-          ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA⦄
-          (data' : ConcreteCategory.FunctorialSurjectiveInjectiveFactorizationData 𝒜 FA CA)
-          ⦃wsJA : HasWeakSheafify J 𝒜⦄ (f : Arrow (Sheafᶜ J 𝒜)) where
-        pub is_locally_surjective_app_arrow :
-            IsLocallySurjective FA CA
+                          (𝒞 ᵒᵖᶜ) in
+                          ∙ ap (λ z. presheaf_to_sheaf J 𝒜 $₁ z ≫ e)
+                          ∙ NatTrans.naturality (⇓ ε) {X = f.left} {Y = f.right} f.hom)));
+                          ⦃isoα = NatIso.is_iso_app_of_is_iso ε f.left⦄).1
+                          ⦃liJψ = Presheaf.is_locally_injective {FD = FA} {CD = CA} J
+                        ((Presheaf.comp-IsLocallySurjective_iff J _ _
+                        (a ≫ presheaf_to_sheaf J 𝒜 $₁ g)).0
+                        (dec
+                        (sym (
+                        (𝒞 ᵒᵖᶜ)).i
+                        MorphismProperty.FunctorialFactorizationData.functor_category data'
+                      (Arrow.left x) in
+                      (MorphismProperty.FunctorialFactorizationData.functor_category data'
+                      (MorphismProperty.MapFactorizationData.fac s)⦄⦄⦄))
+                      (Presheaf.IsLocallyInjective.comp_iff {FD = FA} {CD = CA} J
+                      (presheaf_to_sheaf J 𝒜));
+                      (rw (Functor.map-comp (sheaf_to_presheaf J 𝒜) a (presheaf_to_sheaf J 𝒜 $₁ g))
+                      let counit_app = (⇓ (sheafification_adjunction J 𝒜).counit).app x.right in
+                      let forget_sheaf = sheaf_to_presheaf J 𝒜 in
+                      let p_app = (⇓ fact.p).app s₂ in
+                      let s₂ = Arrow.mk {X = x.left.obj} {Y = x.right.obj} (⇓ x.hom).hom in
+                      MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ) in
+                    (Arrow.right_func (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ J)))
+                    (IsLocallySurjective.sheaf_to_presheaf-map_iff {FA = FA} {CA = CA}
+                    (MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ)).p
+                    (presheaf_to_sheaf J 𝒜))
+                    (sheafification_adjunction J 𝒜).counit;
+                    (⇓ (CategoryTheory.inv (sheafification_adjunction J 𝒜).counit)).app
+                    Category.assoc ⦃i = Sh⦄ u a (b ≫ e)
+                    Functor.whisker_right
+                    let a = presheaf_to_sheaf J 𝒜 $₁ (⇓ D.i).app X in
+                    let b = presheaf_to_sheaf J 𝒜 $₁ (⇓ D.p).app X in
+                    let D =
+                    let e = (⇓ ε).app f.right in
+                    let fact =
+                    let Sh = FullSubcategoryᶜ s₂ (Presheaf.IsSheafᵖ J) in
+                    let s₂ = 𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜 in
+                    let u = (⇓ (CategoryTheory.inv ε)).app f.left in
+                    let X = (Functor.map_arrow (sheaf_to_presheaf J 𝒜)).obj f in
+                    let ε = (sheafification_adjunction J 𝒜).counit in
+                    MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ) in
+                    ∙ (IsIso.inv-comp-eq ⦃𝒞 = Sh⦄ ((⇓ ε).app f.left)
+                    ∙ ap (λ z. z ≫ a ≫ b ≫ e) (NatIso.IsIso-inv-app ⦃𝒞 = Sh⦄ ⦃𝒟 = Sh⦄ ε f.left)
+                    ⦃epif = Epi.of_Epi_fac ⦃epih = a⦄
+                    ⦃monof = Mono-of_IsLocallyInjective ⦃conDFD = conAFA⦄ s.p ⦃liφ = dec k⦄⦄
+                  (Arrow.left_func (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ J)))
+                  (CategoryTheory.inv (sheafification_adjunction J 𝒜).counit)
+                  enc
+                  enc (
+                  fun_ext λ f.
+                  Functor.whisker_right
+                  let a =
+                  let D =
+                  let g = (⇓ D.i).app (Arrow.mk (⇓ (Arrow.hom x)).hom) in
+                  Up.EpiMono.Sheaf.locally_injective in
+                  ⦃isoφ = IsIso.of_Mono_of_Epi s.p
+                (locally_injective J 𝒜 FA CA) F G φ in
+                Functor.map_arrow (sheaf_to_presheaf J 𝒜)
+                Functor.whisker_left
+                Functor.whisker_left (Functor.map_arrow (sheaf_to_presheaf J 𝒜)) (
+                in_eq (NatTrans.ext' (
+                unfold CategoryStruct-comp in
+                unfold CategoryStruct-comp in
+                unfold CategoryStruct-comp MorphismProperty.injective
+                λ x.
+                λ x.
+                ≫ Functor.whisker_left
+                ≫ Functor.whisker_left (Functor.map_arrow (sheaf_to_presheaf J 𝒜)) (
+                ⋙ (MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ)).Z
+                ⋙ presheaf_to_sheaf J 𝒜;
+                ⦃lsψ = is_locally_surjective_of_iso s.p
               ((⇓ (functorial_locally_surjective_injective_factorization data').i).app f)
-        unfolding locally_surjective
-        is_locally_surjective_app_arrow =
-            dec ((functorial_locally_surjective_injective_factorization data').hi' f)
-
-        pub is_locally_injective_app_arrow :
-            IsLocallyInjective FA CA
               ((⇓ (functorial_locally_surjective_injective_factorization data').p).app f)
-        unfolding locally_injective
-        is_locally_injective_app_arrow =
+              (locally_injective 𝒜 FA CA ⦃flFA = flFA⦄)
+              (locally_surjective 𝒜 FA CA ⦃flFA = flFA⦄)
+              is_locally_surjective_comp s.i s.p ⦃lsφ = dec h⦄
+              MorphismProperty.factorization_data (locally_surjective J 𝒜 FA CA)
+            dec ((functorial_locally_surjective_injective_factorization data').hi' f)
             dec ((functorial_locally_surjective_injective_factorization data').hp' f)
-
-        pub epi_app_arrow : ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
+            fac' =
+            hi' =
+            hp' =
+            i =
+            IsLocallyInjective FA CA
+            IsLocallySurjective FA CA
+            let h : El (IsLocallySurjectiveᵖ FA CA s.i) = s.hi' in
+            let k : El (IsLocallyInjectiveᵖ FA CA s.p) = s.hp' in
+            let s =
+            p =
+            subst (IsLocallySurjective FA CA) (MorphismProperty.MapFactorizationData.fac s) (
+            Z =
             → Epi ((⇓ (functorial_locally_surjective_injective_factorization data').i).app f)
-        epi_app_arrow = epi_of_is_locally_surjective _ ⦃lsφ = is_locally_surjective_app_arrow⦄
-
-        pub mono_app_arrow : ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
             → Mono ((⇓ (functorial_locally_surjective_injective_factorization data').p).app f)
+            ⦃flFC = flFA⦄)
+          (data' : ConcreteCategory.FunctorialSurjectiveInjectiveFactorizationData 𝒜 FA CA
+          (data' : ConcreteCategory.FunctorialSurjectiveInjectiveFactorizationData 𝒜 FA CA)
+          (locally_injective J 𝒜 FA CA)
+          (locally_surjective J 𝒜 FA CA)
+          (MorphismProperty.functorial_factorization_data _ _))))
+          let instance iflFA = flFA in
+          record {
+          {flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)}
+          }
+          λ a.
+          → MorphismProperty.FunctorialFactorizationData
+          ⦃conAFA : ConcreteCategory 𝒜 FA CA ⦃flFC = flFA⦄⦄
+          ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA ⦃flFA = flFA⦄⦄
+          ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA⦄
+          ⦃wsJA : HasWeakSheafify J 𝒜⦄
+          ⦃wsJA : HasWeakSheafify J 𝒜⦄ (f : Arrow (Sheafᶜ J 𝒜)) where
+        (A : Type ℓ₃) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅}
+        (λ a. epi_of_is_locally_surjective φ ⦃lsφ = a⦄,
+        comp_iff, of_Injective
+        epi_app_arrow = epi_of_is_locally_surjective _ ⦃lsφ = is_locally_surjective_app_arrow⦄
+        fac
+        fac_app, functor_category
+        functorial_locally_surjective_injective_factorization J
+        is_locally_injective_app_arrow =
+        is_locally_surjective_app_arrow =
+        mk
         mono_app_arrow = Mono-of_IsLocallyInjective _ ⦃liφ = is_locally_injective_app_arrow⦄
-
-  instance pub has_functorial_factorization {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (J : GrothendieckTopology 𝒞)
+        of_Surjective
+        presheaf_to_sheaf-map_iff
+        presheaf_to_sheaf-map_iff
+        pub epi_app_arrow : ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
+        pub is_locally_injective_app_arrow :
+        pub is_locally_surjective_app_arrow :
+        pub mono_app_arrow : ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
+        sheaf_to_presheaf-map_iff
+        unfolding locally_injective
+        unfolding locally_surjective
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : GrothendieckTopology 𝒞}
+        → IsLocallySurjective FA CA φ ↔ Epi φ
+        ⦃balJA : CategoryTheory.Balanced (Sheafᶜ J 𝒜)⦄ {F G : Sheaf J 𝒜} (φ : F ⟶⟨ Sheafᶜ J 𝒜 ⟩ G)
+        ⦃cFA : (a a' : A) → Coded (FA a a')⦄ (CA : A → Type ℓ₆) ⦃cCA : (a : A) → Coded (CA a)⦄
+        ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄
+        ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄ where
+        ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄ where
+        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄
+        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+        ⦃fsifA : ConcreteCategory.HasFunctorialSurjectiveInjectiveFactorization 𝒜 FA CA⦄
+        ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
+        ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA⦄ ⦃sheJA : HasSheafify J 𝒜⦄
+      (J : GrothendieckTopology 𝒞) {A : Type ℓ₃} ⦃cA : Coded A⦄ where
+      -- category `A`, this is the induced functorial locally surjective/locally injective
+      -- factorization of morphisms in the category `Sheaf J A`.
+      -- Given a functorial surjective/injective factorizations of morphisms in a concrete
+      -- The class of locally injective morphisms of sheaves, see `Sheaf.IsLocallyInjective`.
+      -- The class of locally surjective morphisms of sheaves, see `Sheaf.IsLocallySurjective`.
+      comp-IsLocallySurjective_iff, is_locally_surjective_of_iso
+      functor_category
+      functorial_factorization_data
+      functorial_locally_surjective_injective_factorization {flFA} ⦃conAFA⦄ data' =
+      FunctorialFactorizationData, HasFunctorialFactorization, factorization_data,
+      injective, surjective
+      is_locally_surjective_comp, is_locally_surjective_of_iso
+      IsLocallyInjective, IsLocallyInjectiveᵖ, Mono-of_IsLocallyInjective
+      IsLocallySurjective, IsLocallySurjectiveᵖ, epi_of_is_locally_surjective,
+      locally_injective x x' = IsLocallyInjectiveᵖ ⦃𝒟 = 𝒜⦄ FA CA
+      locally_surjective x x' = IsLocallySurjectiveᵖ ⦃𝒜 = 𝒜⦄ FA CA
+      mod _ ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+      Nonempty.intro (
+      unfoldable pub functorial_locally_surjective_injective_factorization :
+      unfoldable pub locally_injective : MorphismProperty ((Sheafᶜ J 𝒜) ˢᵗ)
+      unfoldable pub locally_surjective : MorphismProperty ((Sheafᶜ J 𝒜) ˢᵗ)
+      unfolding MorphismProperty.functor_category MorphismProperty.surjective locally_surjective
+      WEqualsLocallyBijective
       {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅}
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (J : GrothendieckTopology 𝒞)
+      → MorphismProperty.HasFunctorialFactorization
       ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄
       ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
       ⦃fsifA : ConcreteCategory.HasFunctorialSurjectiveInjectiveFactorization 𝒜 FA CA⦄
       ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA⦄ ⦃wsJA : HasWeakSheafify J 𝒜⦄
-      → MorphismProperty.HasFunctorialFactorization
-          (locally_surjective J 𝒜 FA CA)
-          (locally_injective J 𝒜 FA CA)
-  has_functorial_factorization J = MorphismProperty.HasFunctorialFactorization.mk (dec (
-      Nonempty.intro (
-        functorial_locally_surjective_injective_factorization J
-          (MorphismProperty.functorial_factorization_data _ _))))
-
-  pub mod IsLocallySurjective where
-    pub iff_Epi' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : GrothendieckTopology 𝒞}
-        (A : Type ℓ₃) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅}
-        ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄
-        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
-        ⦃fsifA : ConcreteCategory.HasFunctorialSurjectiveInjectiveFactorization 𝒜 FA CA⦄
-        ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA⦄ ⦃sheJA : HasSheafify J 𝒜⦄
-        ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
-        ⦃balJA : CategoryTheory.Balanced (Sheafᶜ J 𝒜)⦄ {F G : Sheaf J 𝒜} (φ : F ⟶⟨ Sheafᶜ J 𝒜 ⟩ G)
-        → IsLocallySurjective FA CA φ ↔ Epi φ
-    unfolding locally_injective locally_surjective
+    Category, CategoryStruct-comp, ConcreteCategory, Epi, FullSubcategoryᶜ, IsIso-inv_is_iso, Mono,
+    Coded, El, El-encodes, U-coded, ap, dec, enc, fun_ext, in_eq, out_all, subst, sym, Π_encodes,
+    HasSheafify, HasWeakSheafify, has_weak_sheafify_of_has_sheafify,
     iff_Epi' {J} A ⦃𝒜⦄ {FA} {CA} ⦃conAFA⦄ {F} {G} φ =
-        (λ a. epi_of_is_locally_surjective φ ⦃lsφ = a⦄,
-          λ a.
-            let s =
-              MorphismProperty.factorization_data (locally_surjective J 𝒜 FA CA)
-                (locally_injective J 𝒜 FA CA) F G φ in
-            let h : El (IsLocallySurjectiveᵖ FA CA s.i) = s.hi' in
-            let k : El (IsLocallyInjectiveᵖ FA CA s.p) = s.hp' in
-            subst (IsLocallySurjective FA CA) (MorphismProperty.MapFactorizationData.fac s) (
-              is_locally_surjective_comp s.i s.p ⦃lsφ = dec h⦄
-                ⦃lsψ = is_locally_surjective_of_iso s.p
-                  ⦃isoφ = IsIso.of_Mono_of_Epi s.p
-                    ⦃monof = Mono-of_IsLocallyInjective ⦃conDFD = conAFA⦄ s.p ⦃liφ = dec k⦄⦄
-                    ⦃epif = Epi.of_Epi_fac ⦃epih = a⦄
-                      (MorphismProperty.MapFactorizationData.fac s)⦄⦄⦄))
-
-pub from Sheaf use has_functorial_factorization as Sheaf-has_functorial_factorization
-
--- ── rulesets
-pub ruleset unmarked = (Sheaf.is_locally_surjective_app_arrow, Sheaf.epi_app_arrow,
+    is_iso_sheafification_adjunction_counit, presheaf_to_sheaf, sheafification_adjunction,
+    mod _ {ℓ₄ ℓ₅ ℓ₆} (𝒜 : Category {ℓ₃, ℓ₄} A) (FA : A → A → Type ℓ₅)
+    mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅}
+    Presheaf-is_locally_surjective_of_iso, Sheaf-IsLocallySurjective-encodes,
+    Presheaf-IsLocallyInjective-encodes, Presheaf-is_locally_injective,
+    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.FunctorialFactorizationData use
+    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.HasFunctorialFactorization use
+    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.MapFactorizationData use
+    pub from mathlib.CategoryTheory.Sites.LocallyBijective.Presheaf.IsLocallyInjective use
+    pub from mathlib.CategoryTheory.Sites.LocallyBijective.Presheaf.IsLocallySurjective use
+    pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf.IsLocallyInjective use
+    pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.IsLocallySurjective use
+    pub from mathlib.CategoryTheory.Sites.LocallySurjective.Sheaf.IsLocallySurjective use
+    pub iff_Epi' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+    Sheaf-is_locally_surjective_comp, Sheaf-is_locally_surjective_of_iso
+    Sheaf-IsLocallyInjective-encodes
     Sheaf.is_locally_injective_app_arrow, Sheaf.mono_app_arrow)
+    sheafification_reflective
+    types, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌
+    unfolding locally_injective locally_surjective
+    ↔_mpr, ⇓, ◌↔◌, ◌∙◌
+  has_functorial_factorization J = MorphismProperty.HasFunctorialFactorization.mk (dec (
+  instance pub has_functorial_factorization {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.Balanced.CategoryTheory use Balanced
+  pub from mathlib.CategoryTheory.Balanced.IsIso use of_Mono_of_Epi
+  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+  pub from mathlib.CategoryTheory.Iso.IsIso use inv-comp-eq
+  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+  pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology use
+  pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf use is_locally_injective
+  pub from mathlib.CategoryTheory.Sites.LocallyInjective.Sheaf use
+  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use
+  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Sheaf use
+  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
+  pub from mathlib.CategoryTheory.Sites.Whiskering.GrothendieckTopology use HasSheafCompose
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_left, whisker_right
+  pub mod FunctorialFactorizationData where
+  pub mod HasFunctorialFactorization where
+  pub mod IsLocallyInjective where
+  pub mod IsLocallySurjective where
+  pub mod IsLocallySurjective where
+  pub mod IsLocallySurjective where
+  pub mod MapFactorizationData where
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Concrete.MorphismProperty use
+--
+--
+--
+-- # Morphisms of sheaves factor as a locally surjective followed by a locally injective morphism
+-- `mathlib.CategoryTheory.Sites.LeftExact`), then epimorphisms are exactly locally surjective
+-- a locally injective morphism (which is mono).
+-- Authors: Joël Riou
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- factors in a functorial manner as a locally surjective morphism (which is epi) followed by
+-- followed by an injective map, we obtain that any morphism of sheaves in `Sheaf J A`
+-- Modified by Anthropic, 2026-12-13
+-- Moreover, if we assume that the category of sheaves `Sheaf J A` is balanced (see
+-- morphisms.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- When morphisms in a concrete category `A` factor in a functorial manner as a surjective map
+-- ── rulesets
+from mathlib.CategoryTheory.Comma.Arrow use Arrow
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.CategoryTheory.MorphismProperty.Factorization use MorphismProperty-has_factorization
+from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
+from mathlib.CategoryTheory.Sites.LocallyInjective use
+from mathlib.CategoryTheory.Sites.LocallySurjective use
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ, sheaf_to_presheaf
+from mathlib.CategoryTheory.Sites.Sheafification use
+from mathlib.Instances.Parts.Category use categories
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use FunLike
+from mathlib.Prelude.Category use
+mod CategoryTheory where
+mod Functor where
+mod GrothendieckTopology where
+mod IsIso where
+mod MorphismProperty where
+mod NatTrans where
+mod Nonempty where
+mod Presheaf where
+pub from Sheaf use has_functorial_factorization as Sheaf-has_functorial_factorization
+pub mod Sheaf where
+pub mod Sheaf where
+pub ruleset unmarked = (Sheaf.is_locally_surjective_app_arrow, Sheaf.epi_app_arrow,
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Category.Basic.Epi
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+use mathlib.CategoryTheory.MorphismProperty.Concrete.ConcreteCategory
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.Sites as Up

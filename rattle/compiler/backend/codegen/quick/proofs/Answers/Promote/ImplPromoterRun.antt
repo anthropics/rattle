@@ -1,168 +1,168 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod ImplPromoterRun {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Promoting use no_round, one_round_more
-from Rattle.flat.specs.Lemmas.Promoting.Finishing use improves, still_shaped
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from std.Path use refl
 
-pub promote-impl-Promoter-run-loop-round-init : goal.promote-impl-Promoter-run-loop-round-init-goal
-promote-impl-Promoter-run-loop-round-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds =
-      let (shaped, counted, indexed) = known.requires.shaped in
-      bridge.but known.has_objects.result (
-        simp known.has_objects.is
-          ((no_round shaped, counted, indexed, known.requires.available), refl));
-}
 
-pub promote-impl-Promoter-run-may_promote-requires :
-    goal.promote-impl-Promoter-run-may_promote-requires-goal
-promote-impl-Promoter-run-may_promote-requires known = grind_qf
 
-pub promote-impl-Promoter-run-returns-else-has_objects-clause-improves :
-    goal.promote-impl-Promoter-run-returns-else-has_objects-clause-improves-goal
-promote-impl-Promoter-run-returns-else-has_objects-clause-improves known =
-    let round-loop = known.loop-round.invariant in
-    let round-holds = round-loop.holds in
-    bridge.but known.has_objects.result (
-      simp (known.has_objects.is, known.end-b, known.end-self)
-        (λ _.
-            let (rounds, counted, _, _) =
-              (simp (known.has_objects.is, known.end-b, known.end-self) at
+
+
+
+
+
+
+
+
+
+
+
+
                 (bridge.beside known.has_objects.result round-holds)).0 in
-            (improves rounds, counted),
-          refl))
-
-pub promote-impl-Promoter-run-returns-else-has_objects-clause-exists :
-    goal.promote-impl-Promoter-run-returns-else-has_objects-clause-exists-goal
-promote-impl-Promoter-run-returns-else-has_objects-clause-exists known = grind_qf
-
-pub promote-impl-Promoter-run-decide-promotes-requires-clause-shaped :
-    goal.promote-impl-Promoter-run-decide-promotes-requires-clause-shaped-goal
-promote-impl-Promoter-run-decide-promotes-requires-clause-shaped known =
-    let round-loop = known.loop-round.invariant in
-    let round-holds = round-loop.holds in
-    let (rounds, counted, indexed, _) =
-      (simp known.has_objects.is at (bridge.beside known.has_objects.result round-holds)).0 in
-    bridge.but known.has_objects.result
-      (simp known.has_objects.is ((still_shaped rounds, counted, indexed), refl))
-
-pub promote-impl-Promoter-run-returns-then-not-has_loops-clause-improves :
-    goal.promote-impl-Promoter-run-returns-then-not-has_loops-clause-improves-goal
-promote-impl-Promoter-run-returns-then-not-has_loops-clause-improves known =
-    let round-loop = known.loop-round.invariant in
-    let round-holds = round-loop.holds in
-    bridge.but known.has_objects.result (
-      simp (known.has_objects.is, known.end-b, known.end-self)
-        (λ _.
-            let (rounds, counted, _, _) =
-              (simp (known.has_objects.is, known.end-b, known.end-self) at
                 (bridge.beside known.has_objects.result round-holds)).0 in
-            rw (known.decide-promotes.ensures.chooses.1 known.if-not-promotes.is)
+                (bridge.beside known.has_objects.result round-holds)).0 in
+                (bridge.beside known.has_objects.result round-holds)).0 in
+                (bridge.beside known.has_objects.result round-holds)).0 in
+                (bridge.beside known.has_objects.result round-holds)).0 in
+                known.rebuild.ensures.exists, still_available),
               (improves rounds, counted),
-          refl))
-
-pub promote-impl-Promoter-run-returns-then-not-has_loops-clause-exists :
-    goal.promote-impl-Promoter-run-returns-then-not-has_loops-clause-exists-goal
-promote-impl-Promoter-run-returns-then-not-has_loops-clause-exists known =
-    let round-loop = known.loop-round.invariant in grind usual
-
-pub promote-impl-Promoter-run-rebuild-requires :
-    goal.promote-impl-Promoter-run-rebuild-requires-goal
-promote-impl-Promoter-run-rebuild-requires known =
-    let round-loop = known.loop-round.invariant in grind usual
-
-pub promote-impl-Promoter-run-returns-then-not-rebuild-clause-exists :
-    goal.promote-impl-Promoter-run-returns-then-not-rebuild-clause-exists-goal
-promote-impl-Promoter-run-returns-then-not-rebuild-clause-exists known =
-    let round-loop = known.loop-round.invariant in grind usual
-
-pub promote-impl-Promoter-run-loop-round-preserved :
-    goal.promote-impl-Promoter-run-loop-round-preserved-goal
-promote-impl-Promoter-run-loop-round-preserved known =
-    let round-loop = known.loop-round.invariant in
-    let round-holds = round-loop.holds in
-    loops.ranged_at (known.loop-round.round + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let (rounds, counted, _, available) =
+              (shaped, available, chosen) in
+              (simp (known.has_objects.is, known.end-b, known.end-self) at
+              (simp (known.has_objects.is, known.end-b, known.end-self) at
+              (simp (known.has_objects.is, known.end-b, known.end-self) at
+              (simp (known.has_objects.is, known.end-b, known.end-self) at
+              (simp (known.has_objects.is, known.end-b, known.end-self) at
+              (simp (known.has_objects.is, known.end-b, known.end-self) at
+              refl));
+            (improves rounds, counted),
+            (improves rounds, counted),
+            (rw known.if-not-rebuild.is at known.rebuild.ensures).rebuilds refl known.loop-round.b
             (simp known.has_objects.is at (bridge.beside known.has_objects.result round-holds)).0 in
-          let shaped = still_shaped rounds in
+            available,
+            available,
+            let (_, _, _, available) =
+            let (_, _, _, available) =
+            let (_, _, _, available) =
+            let (rounds, counted, _, _) =
+            let (rounds, counted, _, _) =
+            let (rounds, counted, _, _) =
+            rw (known.decide-promotes.ensures.chooses.1 known.if-not-promotes.is)
+            rw (known.decide-promotes.ensures.chooses.1 known.if-not-promotes.is) available,
+            simp known.has_objects.is ((one_round_more rounds round, still_counted,
+          ((no_round shaped, counted, indexed, known.requires.available), refl));
+          bridge.but known.has_objects.result (
           let (chosen, _) = known.decide-promotes.ensures.chooses.2 (shaped, counted) in
           let (round, still_counted, still_available) =
-            (rw known.if-not-rebuild.is at known.rebuild.ensures).rebuilds refl known.loop-round.b
-              (shaped, available, chosen) in
-          bridge.but known.has_objects.result (
-            simp known.has_objects.is ((one_round_more rounds round, still_counted,
-                known.rebuild.ensures.exists, still_available),
-              refl));
-    })
-
-pub promote-impl-Promoter-run-returns-clause-improves :
-    goal.promote-impl-Promoter-run-returns-clause-improves-goal
-promote-impl-Promoter-run-returns-clause-improves known =
-    let round-loop = known.loop-round.invariant in
-    let round-holds = round-loop.holds in
-    bridge.but known.has_objects.result (
-      simp (known.has_objects.is, known.end-b, known.end-self)
-        (λ _.
-            let (rounds, counted, _, _) =
-              (simp (known.has_objects.is, known.end-b, known.end-self) at
-                (bridge.beside known.has_objects.result round-holds)).0 in
-            (improves rounds, counted),
+          let (rounds, counted, _, available) =
+          let shaped = still_shaped rounds in
           refl))
-
-pub promote-impl-Promoter-run-returns-clause-exists :
-    goal.promote-impl-Promoter-run-returns-clause-exists-goal
-promote-impl-Promoter-run-returns-clause-exists known = grind_qf
-
-pub promote-impl-Promoter-run-returns-else-has_objects-clause-available :
-    goal.promote-impl-Promoter-run-returns-else-has_objects-clause-available-goal
-promote-impl-Promoter-run-returns-else-has_objects-clause-available known =
-    let round-loop = known.loop-round.invariant in
-    let round-holds = round-loop.holds in
-    bridge.but known.has_objects.result (
-      simp (known.has_objects.is, known.end-b, known.end-self)
-        (λ _.
-            let (_, _, _, available) =
-              (simp (known.has_objects.is, known.end-b, known.end-self) at
-                (bridge.beside known.has_objects.result round-holds)).0 in
-            available,
           refl))
-
-pub promote-impl-Promoter-run-returns-then-not-has_loops-clause-available :
-    goal.promote-impl-Promoter-run-returns-then-not-has_loops-clause-available-goal
-promote-impl-Promoter-run-returns-then-not-has_loops-clause-available known =
-    let round-loop = known.loop-round.invariant in
-    let round-holds = round-loop.holds in
-    bridge.but known.has_objects.result (
-      simp (known.has_objects.is, known.end-b, known.end-self)
-        (λ _.
-            let (_, _, _, available) =
-              (simp (known.has_objects.is, known.end-b, known.end-self) at
-                (bridge.beside known.has_objects.result round-holds)).0 in
-            rw (known.decide-promotes.ensures.chooses.1 known.if-not-promotes.is) available,
           refl))
-
-pub promote-impl-Promoter-run-returns-clause-available :
+          refl))
+          refl))
+          refl))
+        (λ _.
+        (λ _.
+        (λ _.
+        (λ _.
+        (λ _.
+        (λ _.
+        simp known.has_objects.is
+      (simp known.has_objects.is ((still_shaped rounds, counted, indexed), refl))
+      (simp known.has_objects.is at (bridge.beside known.has_objects.result round-holds)).0 in
+      bridge.but known.has_objects.result (
+      holds =
+      let (shaped, counted, indexed) = known.requires.shaped in
+      simp (known.has_objects.is, known.end-b, known.end-self)
+      simp (known.has_objects.is, known.end-b, known.end-self)
+      simp (known.has_objects.is, known.end-b, known.end-self)
+      simp (known.has_objects.is, known.end-b, known.end-self)
+      simp (known.has_objects.is, known.end-b, known.end-self)
+      simp (known.has_objects.is, known.end-b, known.end-self)
+      starts = omega;
+      stays = grind_qf;
+    bridge.but known.has_objects.result
+    bridge.but known.has_objects.result (
+    bridge.but known.has_objects.result (
+    bridge.but known.has_objects.result (
+    bridge.but known.has_objects.result (
+    bridge.but known.has_objects.result (
+    bridge.but known.has_objects.result (
+    goal.promote-impl-Promoter-run-decide-promotes-requires-clause-shaped-goal
+    goal.promote-impl-Promoter-run-loop-round-preserved-goal
+    goal.promote-impl-Promoter-run-may_promote-requires-goal
+    goal.promote-impl-Promoter-run-rebuild-requires-goal
     goal.promote-impl-Promoter-run-returns-clause-available-goal
-promote-impl-Promoter-run-returns-clause-available known =
-    let round-loop = known.loop-round.invariant in
+    goal.promote-impl-Promoter-run-returns-clause-exists-goal
+    goal.promote-impl-Promoter-run-returns-clause-improves-goal
+    goal.promote-impl-Promoter-run-returns-else-has_objects-clause-available-goal
+    goal.promote-impl-Promoter-run-returns-else-has_objects-clause-exists-goal
+    goal.promote-impl-Promoter-run-returns-else-has_objects-clause-improves-goal
+    goal.promote-impl-Promoter-run-returns-then-not-has_loops-clause-available-goal
+    goal.promote-impl-Promoter-run-returns-then-not-has_loops-clause-exists-goal
+    goal.promote-impl-Promoter-run-returns-then-not-has_loops-clause-improves-goal
+    goal.promote-impl-Promoter-run-returns-then-not-rebuild-clause-exists-goal
+    let (rounds, counted, indexed, _) =
     let round-holds = round-loop.holds in
-    bridge.but known.has_objects.result (
-      simp (known.has_objects.is, known.end-b, known.end-self)
-        (λ _.
-            let (_, _, _, available) =
-              (simp (known.has_objects.is, known.end-b, known.end-self) at
-                (bridge.beside known.has_objects.result round-holds)).0 in
-            available,
-          refl))
+    let round-holds = round-loop.holds in
+    let round-holds = round-loop.holds in
+    let round-holds = round-loop.holds in
+    let round-holds = round-loop.holds in
+    let round-holds = round-loop.holds in
+    let round-holds = round-loop.holds in
+    let round-holds = round-loop.holds in
+    let round-loop = known.loop-round.invariant in
+    let round-loop = known.loop-round.invariant in
+    let round-loop = known.loop-round.invariant in
+    let round-loop = known.loop-round.invariant in
+    let round-loop = known.loop-round.invariant in
+    let round-loop = known.loop-round.invariant in
+    let round-loop = known.loop-round.invariant in
+    let round-loop = known.loop-round.invariant in
+    let round-loop = known.loop-round.invariant in grind usual
+    let round-loop = known.loop-round.invariant in grind usual
+    let round-loop = known.loop-round.invariant in grind usual
+    loops.ranged_at (known.loop-round.round + 1) grind_qf (record {
+    })
+  holds =
+  starts = omega;
+  stays = grind_qf;
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.flat.specs.Internal.Promoting use no_round, one_round_more
+from Rattle.flat.specs.Lemmas.Promoting.Finishing use improves, still_shaped
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use refl
+mod ImplPromoterRun {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+promote-impl-Promoter-run-decide-promotes-requires-clause-shaped known =
+promote-impl-Promoter-run-loop-round-init known = record {
+promote-impl-Promoter-run-loop-round-preserved known =
+promote-impl-Promoter-run-may_promote-requires known = grind_qf
+promote-impl-Promoter-run-rebuild-requires known =
+promote-impl-Promoter-run-returns-clause-available known =
+promote-impl-Promoter-run-returns-clause-exists known = grind_qf
+promote-impl-Promoter-run-returns-clause-improves known =
+promote-impl-Promoter-run-returns-else-has_objects-clause-available known =
+promote-impl-Promoter-run-returns-else-has_objects-clause-exists known = grind_qf
+promote-impl-Promoter-run-returns-else-has_objects-clause-improves known =
+promote-impl-Promoter-run-returns-then-not-has_loops-clause-available known =
+promote-impl-Promoter-run-returns-then-not-has_loops-clause-exists known =
+promote-impl-Promoter-run-returns-then-not-has_loops-clause-improves known =
+promote-impl-Promoter-run-returns-then-not-rebuild-clause-exists known =
+pub promote-impl-Promoter-run-decide-promotes-requires-clause-shaped :
+pub promote-impl-Promoter-run-loop-round-init : goal.promote-impl-Promoter-run-loop-round-init-goal
+pub promote-impl-Promoter-run-loop-round-preserved :
+pub promote-impl-Promoter-run-may_promote-requires :
+pub promote-impl-Promoter-run-rebuild-requires :
+pub promote-impl-Promoter-run-returns-clause-available :
+pub promote-impl-Promoter-run-returns-clause-exists :
+pub promote-impl-Promoter-run-returns-clause-improves :
+pub promote-impl-Promoter-run-returns-else-has_objects-clause-available :
+pub promote-impl-Promoter-run-returns-else-has_objects-clause-exists :
+pub promote-impl-Promoter-run-returns-else-has_objects-clause-improves :
+pub promote-impl-Promoter-run-returns-then-not-has_loops-clause-available :
+pub promote-impl-Promoter-run-returns-then-not-has_loops-clause-exists :
+pub promote-impl-Promoter-run-returns-then-not-has_loops-clause-improves :
+pub promote-impl-Promoter-run-returns-then-not-rebuild-clause-exists :
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.goal_lemmas.specs.Loops as loops
+}

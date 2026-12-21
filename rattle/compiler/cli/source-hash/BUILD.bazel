@@ -1,18 +1,18 @@
+
+
+
+    cmd = "$(location quote.sh) < $< > $@",
+    name = "compiler_source",
+    name = "source",
+    outs = ["src/lib.rt"],
+    root = "source",
+    srcs = ["//compiler/cli:source_hash"],
+    srcs = ["source"],
+    tools = ["quote.sh"],
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:rules.bzl", "rattle_library")
-
+)
+)
 genrule(
-    name = "source",
-    srcs = ["//compiler/cli:source_hash"],
-    outs = ["src/lib.rt"],
-    cmd = "$(location quote.sh) < $< > $@",
-    tools = ["quote.sh"],
-)
-
+load("//bazel:rules.bzl", "rattle_library")
 rattle_library(
-    name = "compiler_source",
-    srcs = ["source"],
-    root = "source",
-)

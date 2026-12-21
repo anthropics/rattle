@@ -1,59 +1,59 @@
+
+
+
+
+
+
+
+
+
+
+
+
+        7
+        ensures { result ≡ value self.now };
+        self.0.score()
+        self.cost.cmp(&other.cost)
+        self.cost.eq(&other.cost)
+        Some(self.cmp(other))
+    (one.max(other), 0u8).score()
+    cost: u32,
+    ensures { result ≡ 7 }
+    fn cmp(&self, other: &Self) -> Ordering {
+    fn eq(&self, other: &Self) -> bool {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+    fn score(&self) -> u8
+    fn score(&self) -> u8 {
+    fn score(&self) -> u8 {
+    ghost is_small: { (x : Self) → value x ≤ 9 };
+    ghost value: { Self → ℕ };
+    let (one, other) = (Job { cost: 1, name: 2 }, Job { cost: 2, name: 1 });
+    name: u8,
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Impls with no ghost lines. `specs/Impls.antt` gives their functions, and `proofs/Impls.antt` their laws.
-
-use core::cmp::Ordering;
-
-#[derive(Clone, Copy)]
-struct Job {
-    cost: u32,
-    name: u8,
-}
-
-impl PartialEq for Job {
-    fn eq(&self, other: &Self) -> bool {
-        self.cost.eq(&other.cost)
-    }
-}
-
-impl Eq for Job {}
-
-impl PartialOrd for Job {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for Job {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.cost.cmp(&other.cost)
-    }
-}
-
-trait Score {
-    ghost value: { Self → ℕ };
-    ghost is_small: { (x : Self) → value x ≤ 9 };
-
-    fn score(&self) -> u8
-        ensures { result ≡ value self.now };
-}
-
-impl Score for Job {
-    fn score(&self) -> u8 {
-        7
-    }
-}
-
-impl<T: Score> Score for (T, u8) {
-    fn score(&self) -> u8 {
-        self.0.score()
-    }
-}
-
 fn main() -> u8
-    ensures { result ≡ 7 }
+impl Eq for Job {}
+impl Ord for Job {
+impl PartialEq for Job {
+impl PartialOrd for Job {
+impl Score for Job {
+impl<T: Score> Score for (T, u8) {
+struct Job {
+trait Score {
+use core::cmp::Ordering;
 {
-    let (one, other) = (Job { cost: 1, name: 2 }, Job { cost: 2, name: 1 });
-    (one.max(other), 0u8).score()
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,44 +1,205 @@
--- Copyright (c) 2024 Michael Stoll. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Stoll
--- Modified by Anthropic, 2026-12-13
---
--- # Linearity of the L-series of `f` as a function of `f`
---
--- We show that the `l_series` of `f : ℕ → ℂ` is a linear function of `f` (assuming convergence
--- of both L-series when adding two functions).
 
-from mathlib.Algebra.Field.Basic use add-div
-from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Analysis.Normed.Ring.Lemmas use
-    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
-from mathlib.Base.Data use ℕ_coded
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Analysis use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            l_series-term_of_ne-zero hn g s)
+          (add-div (f (suc n)) (g (suc n)) _)
+          (mul-div_assoc c (f (suc n)) _)
+          (neg-div _ (f (suc n)))
+          (simp (λ (x : ι). t (f x) s) refl)
+          (SummationFilter.unconditional ℕ) =
+          (SummationFilter.unconditional ℕ) =
+        (sym (l_series-term-smul f c s)) h
+        (sym (l_series-term-sub f g s)) h
+        (sym (l_series-term-sum f S s ∙ Finset.sum-fn S λ i. l_series-term (f i) s)) h
+        has_sum-sum hf in
+        HasSum.const-smul c hf in
+        HasSum.sub hf hg in
+        let hn : suc n ≢ 0 = omega nat_arith in
+        let hn : suc n ≢ 0 = omega nat_arith in
+        let hn : suc n ≢ 0 = omega nat_arith in
+        let t = l_series-term_of_ne-zero {n = n} (simp (↔-false hn, logic) tt) in
+        rw (l_series-term_of_ne-zero hn (- f) s, l_series-term_of_ne-zero hn f s)
+        rw (l_series-term_of_ne-zero hn (c • f) s, l_series-term_of_ne-zero hn f s)
+        rw (l_series-term_of_ne-zero hn (f + g) s, l_series-term_of_ne-zero hn f s,
+        rw (t (∑∈ S f) s, Finset.sum_apply n S f, Finset.sum-div _)
+        Summable.const-smul c hf in
+      (hf : (i : ι) → i ∈ S → LSeriesHasSum (f i) s (a i))
+      (hf : (i : ι) → i ∈ S → LSeriesSummable (f i) s)
+      (sub-eq-add-neg f g, l_series-term-add, l_series-term-neg, sub-eq-add-neg (l_series-term f s))
+      let h : HasSum (c • l_series-term f s) (c * a) (SummationFilter.unconditional ℕ) =
+      let h : HasSum (l_series-term f s - l_series-term g s) (a - b)
+      let h : HasSum (λ b. ∑∈ S λ i. l_series-term (f i) s b) (∑∈ S a)
+      let h : Summable (c • l_series-term f s) (SummationFilter.unconditional ℕ) =
+      subst (λ t. HasSum t (a - b) (SummationFilter.unconditional ℕ))
+      subst (λ t. HasSum t (c * a) (SummationFilter.unconditional ℕ))
+      subst (λ t. HasSum t (∑∈ S a) (SummationFilter.unconditional ℕ))
+      subst (λ t. Summable t (SummationFilter.unconditional ℕ)) (sym (l_series-term-smul f c s)) h
+      {f : ℕ → ℂ} (c : ℂ) {s a : ℂ} (hf : LSeriesHasSum f s a) → LSeriesHasSum (c • f) s (c * a)
+      {f : ℕ → ℂ} {c s : ℂ} (hc : c ≢ 𝟘) (hf : LSeriesSummable (c • f) s) → LSeriesSummable f s
+      {f : ℕ → ℂ} {c s : ℂ} (hc : c ≢ 𝟘) → LSeriesSummable (c • f) s ↔ LSeriesSummable f s
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℕ → ℂ} {S : Finset ι} {s : ℂ}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℕ → ℂ} {S : Finset ι} {s : ℂ} {a : ι → ℂ}
+      λ hn.
+      λ n. l_series-term-sum_apply f S s n ∙ sym (Finset.sum_apply n S λ i. l_series-term (f i) s)
+      → LSeriesHasSum (f + g) s (a + b)
+      → LSeriesHasSum (f - g) s (a - b)
+      → LSeriesHasSum (∑∈ S f) s (∑∈ S a)
+      → LSeriesSummable (f + g) s
+      → LSeriesSummable (f - g) s
+      → LSeriesSummable (∑∈ S f) s
+    (f : ℕ → ℂ) (c s : ℂ) (n : ℕ) → l_series-term (c • f) s n ≡ c * l_series-term f s n
+    (f : ℕ → ℂ) (s : ℂ) (n : ℕ) → l_series-term (- f) s n ≡ - l_series-term f s n
+    (f g : ℕ → ℂ) (s : ℂ) → l_series-term (f + g) s ≡ l_series-term f s + l_series-term g s
+    (f g : ℕ → ℂ) (s : ℂ) → l_series-term (f - g) s ≡ l_series-term f s - l_series-term g s
+    (hf : (i : ι) → i ∈ S → LSeriesSummable (f i) s)
     add_groups, complex_numbers, finsets, functions, groups, normed_fields
-from mathlib.NumberTheory.LSeries.Basic use
-    LSeriesHasSum, LSeriesHasSumᵖ, LSeriesSummable, LSeriesSummableᵖ, l_series, l_series-term,
-    l_series-term_of_ne-zero
-from mathlib.Prelude.Algebra use
     AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
     AddMonoidWithOne-to_add_monoid, CommGroupWithZero-to_division_comm_monoid, Distrib-to_mul,
+    ap (λ F. ∑' F) (fun_ext (l_series-term-sum_apply f S s)) ∙ Summable.tsum-finset_sum hf
+    Coded, ap, fun_ext, fun_ext⁻, logic, or_elim, refl, subst, suc, sym, zero, Π_coded, ℕ, ↔-false,
     DivisionSemiring-to_group_with_zero, Field-to_semifield, Function-has_smul,
+    fun_ext
     GroupWithZero-to_monoid_with_zero, HasDistribNeg-to_involutive_neg, Monoid-to_mul_action,
+    h (suc n) =
+    h (suc n) =
+    h (suc n) =
+    h : (n : ℕ) → l_series-term (- f) s n ≡ - l_series-term f s n
+    h : (n : ℕ) → l_series-term (c • f) s n ≡ c * l_series-term f s n
+    h : (n : ℕ) → l_series-term (f + g) s n ≡ l_series-term f s n + l_series-term g s n
+    h zero = sym (add-zero 𝟘)
+    h zero = sym (mul-zero c)
+    h zero = sym neg-zero
+    l_series-sub, l_series-smul, l_series-sum)
+    l_series-term_of_ne-zero
+    LSeriesHasSum, LSeriesHasSumᵖ, LSeriesSummable, LSeriesSummableᵖ, l_series, l_series-term,
     MonoidWithZero-to_monoid, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    neg-div, neg-neg, neg-zero, sub-eq-add-neg, ∑∈
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
     NonUnitalNonAssocRing-to_has_distrib_neg,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-add_comm_monoid, Pi-involutive_neg, Pi-sub_neg_monoid, Semifield-to_comm_group_with_zero,
-    Semifield-to_division_semiring, add-zero, mul-div_assoc, mul-zero, mul_zero_class_of_semiring,
-    neg-div, neg-neg, neg-zero, sub-eq-add-neg, ∑∈
-from mathlib.Prelude.Analysis use
     NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
     NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedDivisionRing-to_normed_ring,
+    or_elim (eq-or-ne n 0) (λ hn. simp (hn, Finset.sum-const-zero))
+    Pi-add_comm_monoid, Pi-involutive_neg, Pi-sub_neg_monoid, Semifield-to_comm_group_with_zero,
+    rw
+    Semifield-to_division_semiring, add-zero, mul-div_assoc, mul-zero, mul_zero_class_of_semiring,
     SeminormedRing-to_pseudo_metric_space, ℂ
-from mathlib.Prelude.Base use
-    Coded, ap, fun_ext, fun_ext⁻, logic, or_elim, refl, subst, suc, sym, zero, Π_coded, ℕ, ↔-false,
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ (f : ι → ℕ → ℂ) (S : Finset ι) (s : ℂ) (n : ℕ)
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℕ → ℂ} {S : Finset ι} {s : ℂ}
+    → l_series (f + g) s ≡ l_series f s + l_series g s
+    → l_series (f - g) s ≡ l_series f s - l_series g s
+    → l_series (∑∈ S f) s ≡ ∑∈ S λ i. l_series (f i) s
+    → l_series-term (f + g) s n ≡ l_series-term f s n + l_series-term g s n
+    → l_series-term (f - g) s n ≡ l_series-term f s n - l_series-term g s n
+    → l_series-term (∑∈ S f) s n ≡ ∑∈ S λ i. l_series-term (f i) s n
+    → l_series-term (∑∈ S f) s ≡ ∑∈ S λ i. l_series-term (f i) s
     ≡_mere, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌
+  add {f} {g} {s} hf hg = rw (l_series-term-add f g s) (HasSum.add hf hg)
+  add {f} {g} {s} hf hg = rw (l_series-term-add f g s) (Summable.add hf hg)
+  neg {f} {s} hf = rw (l_series-term-neg f s) (HasSum.neg hf)
+  neg {f} {s} hf = rw (l_series-term-neg f s) (Summable.neg hf)
+  neg_iff {f} = (λ H. rw (neg-neg f) at (neg H), neg)
+  of_smul {f} {c} hc hf = rw (fun_ext λ n. inv-smul-smul₀ hc (f n)) at (smul (c ⁻¹) hf)
+  pub add : {f g : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) (hg : LSeriesSummable g s)
+  pub add : {f g : ℕ → ℂ} {s a b : ℂ} (hf : LSeriesHasSum f s a) (hg : LSeriesHasSum g s b)
+  pub from mathlib.Algebra.BigOperators.Field.Finset use sum-div
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum-fn, sum_apply
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use add
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use add, tsum-add, tsum-finset_sum
+  pub from mathlib.Topology.Algebra.InfiniteSum.Group.HasSum use neg, sub
+  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use neg, sub, tsum-sub
+  pub from mathlib.Topology.Algebra.InfiniteSum.Module.HasSum use const-smul
+  pub from mathlib.Topology.Algebra.InfiniteSum.Module.Summable use const-smul
+  pub neg : {f : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) → LSeriesSummable (- f) s
+  pub neg : {f : ℕ → ℂ} {s a : ℂ} (hf : LSeriesHasSum f s a) → LSeriesHasSum (- f) s (- a)
+  pub neg_iff : {f : ℕ → ℂ} {s : ℂ} → LSeriesSummable (- f) s ↔ LSeriesSummable f s
+  pub of_smul :
+  pub smul :
+  pub smul : {f : ℕ → ℂ} (c : ℂ) {s : ℂ} (hf : LSeriesSummable f s) → LSeriesSummable (c • f) s
+  pub smul_iff :
+  pub sub : {f g : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) (hg : LSeriesSummable g s)
+  pub sub : {f g : ℕ → ℂ} {s a b : ℂ} (hf : LSeriesHasSum f s a) (hg : LSeriesHasSum g s b)
+  pub sum {ℓ} :
+  pub sum {ℓ} :
+  smul {f} c {s} hf =
+  smul {f} c {s} {a} hf =
+  smul_iff {c} hc = (of_smul hc, smul c)
+  sub {f} {g} {s} hf hg = rw (l_series-term-sub f g s) (Summable.sub hf hg)
+  sub {f} {g} {s} {a} {b} hf hg =
+  sum {f} {S} {s} hf = rw (fun_ext (l_series-term-sum_apply f S s)) (summable-sum hf)
+  sum {f} {S} {s} {a} hf =
+  unfolding HasSumᵖ LSeriesHasSumᵖ
+  unfolding HasSumᵖ LSeriesHasSumᵖ
+  unfolding HasSumᵖ LSeriesHasSumᵖ
+  unfolding LSeriesHasSumᵖ
+  unfolding LSeriesHasSumᵖ
+  unfolding LSeriesSummableᵖ
+  unfolding LSeriesSummableᵖ
+  unfolding LSeriesSummableᵖ
+  unfolding LSeriesSummableᵖ
+  unfolding LSeriesSummableᵖ Summableᵖ
+  where
+  where
+  where
+--
+--
+-- # Linearity of the L-series of `f` as a function of `f`
+-- ### Addition
+-- ### Negation
+-- ### Scalar multiplication
+-- ### Subtraction
+-- ### Sums
+-- Authors: Michael Stoll
+-- Copyright (c) 2024 Michael Stoll. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- of both L-series when adding two functions).
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We show that the `l_series` of `f : ℕ → ℂ` is a linear function of `f` (assuming convergence
+-- ── rulesets
+from mathlib.Algebra.Field.Basic use add-div
+from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
+from mathlib.Analysis.Normed.Ring.Lemmas use
+from mathlib.Base.Data use ℕ_coded
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.Instances.Parts.Analysis use
+from mathlib.NumberTheory.LSeries.Basic use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
 from mathlib.Prelude.Basic use Finset, eq-or-ne, smul_of_mul
 from mathlib.Prelude.Topology use separately_continuous_mul_of_continuous_mul
 from mathlib.Solve.Omega use nat_arith
@@ -46,220 +207,59 @@ from mathlib.Topology.Algebra.InfiniteSum.Basic use has_sum-sum, summable-sum
 from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSum, HasSumᵖ, Summable, Summableᵖ, ∑'◌
 from mathlib.Topology.Algebra.InfiniteSum.Group use tsum-neg
 from mathlib.Topology.Algebra.InfiniteSum.Ring use tsum-mul_left
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
 from std.Logic use ◌≢◌
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Field.Finset use sum-div
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum-fn, sum_apply
-mod HasSum where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use add
-  pub from mathlib.Topology.Algebra.InfiniteSum.Group.HasSum use neg, sub
-  pub from mathlib.Topology.Algebra.InfiniteSum.Module.HasSum use const-smul
-mod Summable where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use add, tsum-add, tsum-finset_sum
-  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use neg, sub, tsum-sub
-  pub from mathlib.Topology.Algebra.InfiniteSum.Module.Summable use const-smul
-
--- ### Addition
-
-pub l_series-term-add :
-    (f g : ℕ → ℂ) (s : ℂ) → l_series-term (f + g) s ≡ l_series-term f s + l_series-term g s
-unfolding l_series-term
-l_series-term-add f g s = fun_ext h
-  where
-    h : (n : ℕ) → l_series-term (f + g) s n ≡ l_series-term f s n + l_series-term g s n
-    h zero = sym (add-zero 𝟘)
-    h (suc n) =
-        let hn : suc n ≢ 0 = omega nat_arith in
-        rw (l_series-term_of_ne-zero hn (f + g) s, l_series-term_of_ne-zero hn f s,
-            l_series-term_of_ne-zero hn g s)
-          (add-div (f (suc n)) (g (suc n)) _)
-
-pub l_series-term-add_apply : (f g : ℕ → ℂ) (s : ℂ) (n : ℕ)
-    → l_series-term (f + g) s n ≡ l_series-term f s n + l_series-term g s n
-l_series-term-add_apply f g s n = fun_ext⁻ (l_series-term-add f g s) n
-
-pub mod LSeriesHasSum where
-  pub add : {f g : ℕ → ℂ} {s a b : ℂ} (hf : LSeriesHasSum f s a) (hg : LSeriesHasSum g s b)
-      → LSeriesHasSum (f + g) s (a + b)
-  unfolding LSeriesHasSumᵖ
-  add {f} {g} {s} hf hg = rw (l_series-term-add f g s) (HasSum.add hf hg)
-
-pub mod LSeriesSummable where
-  pub add : {f g : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) (hg : LSeriesSummable g s)
-      → LSeriesSummable (f + g) s
-  unfolding LSeriesSummableᵖ
-  add {f} {g} {s} hf hg = rw (l_series-term-add f g s) (Summable.add hf hg)
-
-pub l_series-add : {f g : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) (hg : LSeriesSummable g s)
-    → l_series (f + g) s ≡ l_series f s + l_series g s
-unfolding l_series LSeriesSummableᵖ
 l_series-add {f} {g} {s} hf hg = rw (l_series-term-add f g s) (Summable.tsum-add hf hg)
-
--- ### Negation
-
-pub l_series-term-neg : (f : ℕ → ℂ) (s : ℂ) → l_series-term (- f) s ≡ - l_series-term f s
-unfolding l_series-term
-l_series-term-neg f s = fun_ext h
-  where
-    h : (n : ℕ) → l_series-term (- f) s n ≡ - l_series-term f s n
-    h zero = sym neg-zero
-    h (suc n) =
-        let hn : suc n ≢ 0 = omega nat_arith in
-        rw (l_series-term_of_ne-zero hn (- f) s, l_series-term_of_ne-zero hn f s)
-          (neg-div _ (f (suc n)))
-
-pub l_series-term-neg_apply :
-    (f : ℕ → ℂ) (s : ℂ) (n : ℕ) → l_series-term (- f) s n ≡ - l_series-term f s n
-l_series-term-neg_apply f s n = fun_ext⁻ (l_series-term-neg f s) n
-
-pub mod LSeriesHasSum where
-  pub neg : {f : ℕ → ℂ} {s a : ℂ} (hf : LSeriesHasSum f s a) → LSeriesHasSum (- f) s (- a)
-  unfolding LSeriesHasSumᵖ
-  neg {f} {s} hf = rw (l_series-term-neg f s) (HasSum.neg hf)
-
-pub mod LSeriesSummable where
-  pub neg : {f : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) → LSeriesSummable (- f) s
-  unfolding LSeriesSummableᵖ
-  neg {f} {s} hf = rw (l_series-term-neg f s) (Summable.neg hf)
-
-  pub neg_iff : {f : ℕ → ℂ} {s : ℂ} → LSeriesSummable (- f) s ↔ LSeriesSummable f s
-  neg_iff {f} = (λ H. rw (neg-neg f) at (neg H), neg)
-
-pub l_series-neg : (f : ℕ → ℂ) (s : ℂ) → l_series (- f) s ≡ - l_series f s
-unfolding l_series
 l_series-neg f s = rw (l_series-term-neg f s) tsum-neg
-
--- ### Subtraction
-
-pub l_series-term-sub :
-    (f g : ℕ → ℂ) (s : ℂ) → l_series-term (f - g) s ≡ l_series-term f s - l_series-term g s
-l_series-term-sub f g s =
-    rw
-      (sub-eq-add-neg f g, l_series-term-add, l_series-term-neg, sub-eq-add-neg (l_series-term f s))
-
-pub l_series-term-sub_apply : (f g : ℕ → ℂ) (s : ℂ) (n : ℕ)
-    → l_series-term (f - g) s n ≡ l_series-term f s n - l_series-term g s n
-l_series-term-sub_apply f g s n = rw (l_series-term-sub f g s, Pi.sub_apply)
-
-pub mod LSeriesHasSum where
-  pub sub : {f g : ℕ → ℂ} {s a b : ℂ} (hf : LSeriesHasSum f s a) (hg : LSeriesHasSum g s b)
-      → LSeriesHasSum (f - g) s (a - b)
-  unfolding HasSumᵖ LSeriesHasSumᵖ
-  sub {f} {g} {s} {a} {b} hf hg =
-      let h : HasSum (l_series-term f s - l_series-term g s) (a - b)
-          (SummationFilter.unconditional ℕ) =
-        HasSum.sub hf hg in
-      subst (λ t. HasSum t (a - b) (SummationFilter.unconditional ℕ))
-        (sym (l_series-term-sub f g s)) h
-
-pub mod LSeriesSummable where
-  pub sub : {f g : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) (hg : LSeriesSummable g s)
-      → LSeriesSummable (f - g) s
-  unfolding LSeriesSummableᵖ
-  sub {f} {g} {s} hf hg = rw (l_series-term-sub f g s) (Summable.sub hf hg)
-
-pub l_series-sub : {f g : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) (hg : LSeriesSummable g s)
-    → l_series (f - g) s ≡ l_series f s - l_series g s
-unfolding l_series LSeriesSummableᵖ
-l_series-sub {f} {g} {s} hf hg = rw (l_series-term-sub f g s) (Summable.tsum-sub hf hg)
-
--- ### Scalar multiplication
-
-pub l_series-term-smul : (f : ℕ → ℂ) (c s : ℂ) → l_series-term (c • f) s ≡ c • l_series-term f s
-unfolding l_series-term
-l_series-term-smul f c s = fun_ext h
-  where
-    h : (n : ℕ) → l_series-term (c • f) s n ≡ c * l_series-term f s n
-    h zero = sym (mul-zero c)
-    h (suc n) =
-        let hn : suc n ≢ 0 = omega nat_arith in
-        rw (l_series-term_of_ne-zero hn (c • f) s, l_series-term_of_ne-zero hn f s)
-          (mul-div_assoc c (f (suc n)) _)
-
-pub l_series-term-smul_apply :
-    (f : ℕ → ℂ) (c s : ℂ) (n : ℕ) → l_series-term (c • f) s n ≡ c * l_series-term f s n
-l_series-term-smul_apply f c s n = ap (λ F. F n) (l_series-term-smul f c s)
-
-pub mod LSeriesHasSum where
-  pub smul :
-      {f : ℕ → ℂ} (c : ℂ) {s a : ℂ} (hf : LSeriesHasSum f s a) → LSeriesHasSum (c • f) s (c * a)
-  unfolding HasSumᵖ LSeriesHasSumᵖ
-  smul {f} c {s} {a} hf =
-      let h : HasSum (c • l_series-term f s) (c * a) (SummationFilter.unconditional ℕ) =
-        HasSum.const-smul c hf in
-      subst (λ t. HasSum t (c * a) (SummationFilter.unconditional ℕ))
-        (sym (l_series-term-smul f c s)) h
-
-pub mod LSeriesSummable where
-  pub smul : {f : ℕ → ℂ} (c : ℂ) {s : ℂ} (hf : LSeriesSummable f s) → LSeriesSummable (c • f) s
-  unfolding LSeriesSummableᵖ Summableᵖ
-  smul {f} c {s} hf =
-      let h : Summable (c • l_series-term f s) (SummationFilter.unconditional ℕ) =
-        Summable.const-smul c hf in
-      subst (λ t. Summable t (SummationFilter.unconditional ℕ)) (sym (l_series-term-smul f c s)) h
-
-  pub of_smul :
-      {f : ℕ → ℂ} {c s : ℂ} (hc : c ≢ 𝟘) (hf : LSeriesSummable (c • f) s) → LSeriesSummable f s
-  of_smul {f} {c} hc hf = rw (fun_ext λ n. inv-smul-smul₀ hc (f n)) at (smul (c ⁻¹) hf)
-
-  pub smul_iff :
-      {f : ℕ → ℂ} {c s : ℂ} (hc : c ≢ 𝟘) → LSeriesSummable (c • f) s ↔ LSeriesSummable f s
-  smul_iff {c} hc = (of_smul hc, smul c)
-
-pub l_series-smul : (f : ℕ → ℂ) (c s : ℂ) → l_series (c • f) s ≡ c * l_series f s
-unfolding l_series
 l_series-smul f c s = ap (λ F. ∑' F) (fun_ext (l_series-term-smul_apply f c s)) ∙ tsum-mul_left
-
--- ### Sums
-
-pub l_series-term-sum_apply {ℓ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ (f : ι → ℕ → ℂ) (S : Finset ι) (s : ℂ) (n : ℕ)
-    → l_series-term (∑∈ S f) s n ≡ ∑∈ S λ i. l_series-term (f i) s n
-unfolding l_series-term
-l_series-term-sum_apply {ι} f S s n =
-    or_elim (eq-or-ne n 0) (λ hn. simp (hn, Finset.sum-const-zero))
-      λ hn.
-        let t = l_series-term_of_ne-zero {n = n} (simp (↔-false hn, logic) tt) in
-        rw (t (∑∈ S f) s, Finset.sum_apply n S f, Finset.sum-div _)
-          (simp (λ (x : ι). t (f x) s) refl)
-
-pub l_series-term-sum {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ (f : ι → ℕ → ℂ) (S : Finset ι) (s : ℂ)
-    → l_series-term (∑∈ S f) s ≡ ∑∈ S λ i. l_series-term (f i) s
-l_series-term-sum f S s =
-    fun_ext
-      λ n. l_series-term-sum_apply f S s n ∙ sym (Finset.sum_apply n S λ i. l_series-term (f i) s)
-
-pub mod LSeriesHasSum where
-  pub sum {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℕ → ℂ} {S : Finset ι} {s : ℂ} {a : ι → ℂ}
-      (hf : (i : ι) → i ∈ S → LSeriesHasSum (f i) s (a i))
-      → LSeriesHasSum (∑∈ S f) s (∑∈ S a)
-  unfolding HasSumᵖ LSeriesHasSumᵖ
-  sum {f} {S} {s} {a} hf =
-      let h : HasSum (λ b. ∑∈ S λ i. l_series-term (f i) s b) (∑∈ S a)
-          (SummationFilter.unconditional ℕ) =
-        has_sum-sum hf in
-      subst (λ t. HasSum t (∑∈ S a) (SummationFilter.unconditional ℕ))
-        (sym (l_series-term-sum f S s ∙ Finset.sum-fn S λ i. l_series-term (f i) s)) h
-
-pub mod LSeriesSummable where
-  pub sum {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℕ → ℂ} {S : Finset ι} {s : ℂ}
-      (hf : (i : ι) → i ∈ S → LSeriesSummable (f i) s)
-      → LSeriesSummable (∑∈ S f) s
-  unfolding LSeriesSummableᵖ
-  sum {f} {S} {s} hf = rw (fun_ext (l_series-term-sum_apply f S s)) (summable-sum hf)
-
-pub l_series-sum {ℓ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℕ → ℂ} {S : Finset ι} {s : ℂ}
-    (hf : (i : ι) → i ∈ S → LSeriesSummable (f i) s)
-    → l_series (∑∈ S f) s ≡ ∑∈ S λ i. l_series (f i) s
-unfolding l_series LSeriesSummableᵖ Summableᵖ
+l_series-sub {f} {g} {s} hf hg = rw (l_series-term-sub f g s) (Summable.tsum-sub hf hg)
 l_series-sum {f} {S} {s} hf =
-    ap (λ F. ∑' F) (fun_ext (l_series-term-sum_apply f S s)) ∙ Summable.tsum-finset_sum hf
-
--- ── rulesets
+l_series-term-add f g s = fun_ext h
+l_series-term-add_apply f g s n = fun_ext⁻ (l_series-term-add f g s) n
+l_series-term-neg f s = fun_ext h
+l_series-term-neg_apply f s n = fun_ext⁻ (l_series-term-neg f s) n
+l_series-term-smul f c s = fun_ext h
+l_series-term-smul_apply f c s n = ap (λ F. F n) (l_series-term-smul f c s)
+l_series-term-sub f g s =
+l_series-term-sub_apply f g s n = rw (l_series-term-sub f g s, Pi.sub_apply)
+l_series-term-sum f S s =
+l_series-term-sum_apply {ι} f S s n =
+mod Finset where
+mod HasSum where
+mod Summable where
+pub l_series-add : {f g : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) (hg : LSeriesSummable g s)
+pub l_series-neg : (f : ℕ → ℂ) (s : ℂ) → l_series (- f) s ≡ - l_series f s
+pub l_series-smul : (f : ℕ → ℂ) (c s : ℂ) → l_series (c • f) s ≡ c * l_series f s
+pub l_series-sub : {f g : ℕ → ℂ} {s : ℂ} (hf : LSeriesSummable f s) (hg : LSeriesSummable g s)
+pub l_series-sum {ℓ} :
+pub l_series-term-add :
+pub l_series-term-add_apply : (f g : ℕ → ℂ) (s : ℂ) (n : ℕ)
+pub l_series-term-neg : (f : ℕ → ℂ) (s : ℂ) → l_series-term (- f) s ≡ - l_series-term f s
+pub l_series-term-neg_apply :
+pub l_series-term-smul : (f : ℕ → ℂ) (c s : ℂ) → l_series-term (c • f) s ≡ c • l_series-term f s
+pub l_series-term-smul_apply :
+pub l_series-term-sub :
+pub l_series-term-sub_apply : (f g : ℕ → ℂ) (s : ℂ) (n : ℕ)
+pub l_series-term-sum {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ (f : ι → ℕ → ℂ) (S : Finset ι) (s : ℂ)
+pub l_series-term-sum_apply {ℓ} :
+pub mod LSeriesHasSum where
+pub mod LSeriesHasSum where
+pub mod LSeriesHasSum where
+pub mod LSeriesHasSum where
+pub mod LSeriesHasSum where
+pub mod LSeriesSummable where
+pub mod LSeriesSummable where
+pub mod LSeriesSummable where
+pub mod LSeriesSummable where
+pub mod LSeriesSummable where
 pub ruleset simps = (l_series-add, l_series-term-sum_apply, LSeriesSummable.neg_iff, l_series-neg,
-    l_series-sub, l_series-smul, l_series-sum)
+unfolding l_series
+unfolding l_series
+unfolding l_series LSeriesSummableᵖ
+unfolding l_series LSeriesSummableᵖ
+unfolding l_series LSeriesSummableᵖ Summableᵖ
+unfolding l_series-term
+unfolding l_series-term
+unfolding l_series-term
+unfolding l_series-term
+use mathlib.Algebra.Notation.Pi.Defs.Pi
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter

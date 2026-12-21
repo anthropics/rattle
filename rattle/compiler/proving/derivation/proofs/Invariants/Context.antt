@@ -1,182 +1,182 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Context {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use max, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.derivation.crate.given {𝓁} as goal
-from Rattle.derivation.specs.Handles.Sizes use Covers, Shrinks
-from Rattle.derivation.specs.Handles.Tables use most, origin_needs
-use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use length, length as vec_len
-from std.Path use ◌≡◌
 
-abbrev pub context-impl-Context-2-copy_variable :
-    goal.context-impl-Context-2-copy_variable-given {0}
-context-impl-Context-2-copy_variable = record {
-  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index.
-      (now.self.old.paths ≤ now.args.self.old.paths)
-      × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes)
-      × (now.self.old.variables ≤ max now.args.self.old.variables now.args.other.now.variables);
-}
 
-abbrev pub context-impl-Context-2-find_invariant_to_restore :
-    goal.context-impl-Context-2-find_invariant_to_restore-given {0}
-context-impl-Context-2-find_invariant_to_restore = record {
-  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
-}
 
-abbrev pub context-impl-Context-2-join : goal.context-impl-Context-2-join-given {0}
-context-impl-Context-2-join = record {
-  loop-local = λ now. loops.Counted now.local-iterator-initial now.local-iterator λ local-index.
-      Covers now.paths.now now.self.old
-      × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes);
-  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index.
-      Covers now.paths.now now.self.old
-      × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes);
-}
 
-abbrev pub context-impl-Context-2-join_invariants :
-    goal.context-impl-Context-2-join_invariants-given {0}
-context-impl-Context-2-join_invariants = record {
-  loop-self = λ now.
-      Covers now.paths.now now.self.old × (now.self.old.lifetimes ≤ now.args.self.old.lifetimes);
-  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index.
-      Covers now.paths.now now.self.old × (now.self.old.lifetimes ≤ now.args.self.old.lifetimes);
-}
 
-abbrev pub context-impl-Context-2-join_variables :
-    goal.context-impl-Context-2-join_variables-given {0}
-context-impl-Context-2-join_variables = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (now.index-end ≤ vec_len now.fields_of-self.slots)
-          × Shrinks now.args.self.old now.self.old;
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator λ variable-index.
-        Covers now.paths.now now.self.old
-        × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes);
-  loop-variable-2 = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator λ variable-2-index.
-        Covers now.paths.now now.self.old
-        × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes);
-}
 
-abbrev pub context-impl-Context-2-lose : goal.context-impl-Context-2-lose-given {0}
-context-impl-Context-2-lose = record {
-  loop-self = λ now.
-      Covers now.paths.now now.self.old × (now.self.old.lifetimes ≤ now.args.self.old.lifetimes);
-}
 
-abbrev pub context-impl-Context-add_variable : goal.context-impl-Context-add_variable-given {0}
-context-impl-Context-add_variable = record {
-  loop-position = λ now.
-      (now.self.old.paths ≤ now.args.self.old.paths)
-      × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes
+
+
+
+
+
+
+
+
+
+
+
+
+
             (most origin_needs now.lifetimes.now))
-      × (now.self.old.variables ≤ max now.args.self.old.variables (now.variable.field-0 + 1))
-      × (most origin_needs now.position-iterator.source ≤ most origin_needs now.lifetimes.now);
-}
-
-abbrev pub context-impl-Context-at_start : goal.context-impl-Context-at_start-given {0}
-context-impl-Context-at_start = record {
-  loop-parameter = λ now.
-      loops.Ranged now.parameter-initial
-        (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
-        λ parameter-at.
           (now.context.paths ≡ 0)
-          × (now.context.lifetimes ≡ 0)
-          × (now.context.variables ≤ parameter-at);
-}
-
-abbrev pub context-impl-Context-clear : goal.context-impl-Context-clear-given {0}
-context-impl-Context-clear = record {
-  loop-index = λ now.
-      (now.index-iterator.end ≤ vec_len now.fields_of-self.may_be)
-      × Shrinks now.args.self.old now.self.old;
-}
-
-abbrev pub context-impl-Context-end : goal.context-impl-Context-end-given {0}
-context-impl-Context-end = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (now.index-end ≤ vec_len now.fields_of-self.slots)
-          × Shrinks now.args.self.old now.self.old;
-}
-
-abbrev pub context-impl-Context-find_inside : goal.context-impl-Context-find_inside-given {0}
-context-impl-Context-find_inside = record {
-  loop-other =
-      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
-}
-
-abbrev pub context-impl-Context-forget_existing :
-    goal.context-impl-Context-forget_existing-given {0}
-context-impl-Context-forget_existing = record {
-  loop-index = λ now.
-      (now.index-iterator.end ≤ vec_len now.fields_of-self.existing)
-      × Shrinks now.args.self.old now.self.old;
-}
-
-abbrev pub context-impl-Context-give_to_caller : goal.context-impl-Context-give_to_caller-given {0}
-context-impl-Context-give_to_caller = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
           (now.index-end ≤ vec_len now.fields_of-self.may_be)
-          × Shrinks now.args.self.old now.self.old;
-  loop-index-2 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-2-at.
+          (now.index-end ≤ vec_len now.fields_of-self.slots)
+          (now.index-end ≤ vec_len now.fields_of-self.slots)
           (now.index-end ≤ vec_len now.fields_of-self.slots)
           × (now.args.lifetimes.old ≤ now.lifetimes.old)
+          × (now.context.lifetimes ≡ 0)
+          × (now.context.variables ≤ parameter-at);
           × Shrinks (record now.args.self.old { lifetimes = now.lifetimes.old }) now.self.old;
-}
-
-abbrev pub context-impl-Context-has_state : goal.context-impl-Context-has_state-given {0}
-context-impl-Context-has_state = record {
-  loop-other =
-      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
-}
-
-abbrev pub context-impl-Context-lends_what_it_owns :
-    goal.context-impl-Context-lends_what_it_owns-given {0}
-context-impl-Context-lends_what_it_owns = record {
-  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
-}
-
-abbrev pub context-impl-Context-lifetimes : goal.context-impl-Context-lifetimes-given {0}
-context-impl-Context-lifetimes = record {
-  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index.
+          × Shrinks now.args.self.old now.self.old;
+          × Shrinks now.args.self.old now.self.old;
+          × Shrinks now.args.self.old now.self.old;
+        (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
+        Covers now.paths.now now.self.old
+        Covers now.paths.now now.self.old
+        now.index
+        now.index
+        now.index
+        now.index
+        × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes);
+        × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes);
+        λ index-2-at.
+        λ index-at.
+        λ index-at.
+        λ index-at.
+        λ parameter-at.
       (most origin_needs now.lifetimes ≤ now.args.self.now.lifetimes)
+      (now.index-iterator.end ≤ vec_len now.fields_of-self.existing)
+      (now.index-iterator.end ≤ vec_len now.fields_of-self.may_be)
+      (now.self.old.paths ≤ now.args.self.old.paths)
+      (now.self.old.paths ≤ now.args.self.old.paths)
+      Covers now.paths.now now.self.old
+      Covers now.paths.now now.self.old
+      Covers now.paths.now now.self.old × (now.self.old.lifetimes ≤ now.args.self.old.lifetimes);
+      Covers now.paths.now now.self.old × (now.self.old.lifetimes ≤ now.args.self.old.lifetimes);
+      Covers now.paths.now now.self.old × (now.self.old.lifetimes ≤ now.args.self.old.lifetimes);
+      loops.Counted now.variable-iterator-initial now.variable-iterator λ variable-2-index.
+      loops.Counted now.variable-iterator-initial now.variable-iterator λ variable-index.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.parameter-initial
       × (0 < length now.lifetimes → now.variable.field-0 < now.args.self.now.variables);
-}
-
-abbrev pub context-impl-Context-may_be_empty : goal.context-impl-Context-may_be_empty-given {0}
-context-impl-Context-may_be_empty = record {
-  loop-other =
+      × (most origin_needs now.position-iterator.source ≤ most origin_needs now.lifetimes.now);
+      × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes
+      × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes)
+      × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes);
+      × (now.self.old.lifetimes ≤ max now.args.self.old.lifetimes now.args.other.now.lifetimes);
+      × (now.self.old.variables ≤ max now.args.self.old.variables (now.variable.field-0 + 1))
+      × (now.self.old.variables ≤ max now.args.self.old.variables now.args.other.now.variables);
+      × Shrinks now.args.self.old now.self.old;
+      × Shrinks now.args.self.old now.self.old;
       λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
-}
-
-abbrev pub context-impl-Context-push_busy_variables :
-    goal.context-impl-Context-push_busy_variables-given {0}
-context-impl-Context-push_busy_variables = record {
-  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
-}
-
-abbrev pub context-impl-Context-will_drop : goal.context-impl-Context-will_drop-given {0}
-context-impl-Context-will_drop = record {
-  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
-}
-
-abbrev pub context-impl-Context-2-may_be_with_caller :
+      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
+      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
+    goal.context-impl-Context-2-copy_variable-given {0}
+    goal.context-impl-Context-2-find_invariant_to_restore-given {0}
+    goal.context-impl-Context-2-join_invariants-given {0}
+    goal.context-impl-Context-2-join_variables-given {0}
     goal.context-impl-Context-2-may_be_with_caller-given {0}
-context-impl-Context-2-may_be_with_caller = record {
+    goal.context-impl-Context-forget_existing-given {0}
+    goal.context-impl-Context-lends_what_it_owns-given {0}
+    goal.context-impl-Context-push_busy_variables-given {0}
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-index-2 = λ now.
   loop-lent = λ now. loops.Counted now.lent-iterator-initial now.lent-iterator λ lent-index. Unit;
+  loop-local = λ now. loops.Counted now.local-iterator-initial now.local-iterator λ local-index.
+  loop-other =
+  loop-other =
+  loop-other =
+  loop-parameter = λ now.
+  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index.
+  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index.
+  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
+  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
+  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
+  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
+  loop-position = λ now.
+  loop-self = λ now.
+  loop-self = λ now.
+  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index.
+  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index.
+  loop-variable = λ now.
+  loop-variable-2 = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub context-impl-Context-2-copy_variable :
+abbrev pub context-impl-Context-2-find_invariant_to_restore :
+abbrev pub context-impl-Context-2-join : goal.context-impl-Context-2-join-given {0}
+abbrev pub context-impl-Context-2-join_invariants :
+abbrev pub context-impl-Context-2-join_variables :
+abbrev pub context-impl-Context-2-lose : goal.context-impl-Context-2-lose-given {0}
+abbrev pub context-impl-Context-2-may_be_with_caller :
+abbrev pub context-impl-Context-add_variable : goal.context-impl-Context-add_variable-given {0}
+abbrev pub context-impl-Context-at_start : goal.context-impl-Context-at_start-given {0}
+abbrev pub context-impl-Context-clear : goal.context-impl-Context-clear-given {0}
+abbrev pub context-impl-Context-end : goal.context-impl-Context-end-given {0}
+abbrev pub context-impl-Context-find_inside : goal.context-impl-Context-find_inside-given {0}
+abbrev pub context-impl-Context-forget_existing :
+abbrev pub context-impl-Context-give_to_caller : goal.context-impl-Context-give_to_caller-given {0}
+abbrev pub context-impl-Context-has_state : goal.context-impl-Context-has_state-given {0}
+abbrev pub context-impl-Context-lends_what_it_owns :
+abbrev pub context-impl-Context-lifetimes : goal.context-impl-Context-lifetimes-given {0}
+abbrev pub context-impl-Context-may_be_empty : goal.context-impl-Context-may_be_empty-given {0}
+abbrev pub context-impl-Context-push_busy_variables :
+abbrev pub context-impl-Context-will_drop : goal.context-impl-Context-will_drop-given {0}
+context-impl-Context-2-copy_variable = record {
+context-impl-Context-2-find_invariant_to_restore = record {
+context-impl-Context-2-join = record {
+context-impl-Context-2-join_invariants = record {
+context-impl-Context-2-join_variables = record {
+context-impl-Context-2-lose = record {
+context-impl-Context-2-may_be_with_caller = record {
+context-impl-Context-add_variable = record {
+context-impl-Context-at_start = record {
+context-impl-Context-clear = record {
+context-impl-Context-end = record {
+context-impl-Context-find_inside = record {
+context-impl-Context-forget_existing = record {
+context-impl-Context-give_to_caller = record {
+context-impl-Context-has_state = record {
+context-impl-Context-lends_what_it_owns = record {
+context-impl-Context-lifetimes = record {
+context-impl-Context-may_be_empty = record {
+context-impl-Context-push_busy_variables = record {
+context-impl-Context-will_drop = record {
+from native.List use length, length as vec_len
+from Prim.Native.Nat use max, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.derivation.specs.Handles.Sizes use Covers, Shrinks
+from Rattle.derivation.specs.Handles.Tables use most, origin_needs
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+mod Context {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.derivation.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

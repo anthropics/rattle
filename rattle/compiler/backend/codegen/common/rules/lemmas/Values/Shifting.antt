@@ -1,8 +1,85 @@
+
+
+
+
+
+
+
+
+
+
+
+            is_count,
+            is_index,
+          has_layout = rw same field.has_layout;
+          has_pointer = refl;
+          is_at = rw same field.is_at;
+          offset = field.offset;
+          rw (same_read context is_other locals other given is_it source (grind_qf only closed))
+          rw (same_read context is_other locals other given is_it source (grind_qf only closed))
+          rw far.0 has_layout, refl, refl),
+          rw far.0 is_array, is_field),
+        (far.0 ∙ sym is_type, omega only (far.1, was, moved_word moved.0 bytes)))
+        (outer, count, layout, locates, is_count, has_layout, is_moved, is_type) =
+        (outer, index, element, count, locates, is_index, is_array, field) =
+        (refl, omega only (far, at)))
+        further_on)
+        record {
+        },
+        ≡ (pointer.address % 2 ^ 64 + modulo bytes (2 ^ 64)) % 2 ^ 64
+      ((moved_by context moved.0 bytes, moved.1), (moved, count, layout, there,
+      ((offset_by moved.0 field.offset, found.1),
+      ((record start { address = spot }, found.1), (rw is_it refl, is_type), (refl, rw same refl))
+      (moved.1 ≡ found.1)
+      (next, (moved, index, element, count, there,
+      (next, (moved, there, is_field), further_on)
+      let (moved, there, far) = shifted place outer is_root (grind_qf only closed) locates in
+      let (moved, there, far) = shifted place outer is_root (grind_qf only closed) locates in
+      let (moved, there, far) = shifted place outer is_root closed locates in
+      let (next, is_field, further_on) = shifted_field outer moved found 0 index far field in
+      let (next, is_field, further_on) = shifted_field outer moved found variant index far field in
+      let at = ap (λ (own : Pointer). own.address) field.has_pointer in
+      let bytes = count *ℤ pos layout.size in
+      let same : found.0 ≡ start = cc only (sym (rw is_root at is_read) ∙ points) in
+      let was = ap (λ (own : Pointer). own.address) is_moved ∙ moved_word outer.0 bytes in
+      rw is_for_x86 (modulo-add (2 ^ 64) (omega only) (pos pointer.address) bytes)
+      shifted place found is_root closed locates
+      × ((moved.0.address + start.address) % 2 ^ 64 ≡ (spot + found.0.address) % 2 ^ 64)
+      → (moved : Found) × Locates context changed (rooted other place) moved × IsShifted moved found
+      → (moved_by context pointer bytes).address
+      → (next : Found) × IsField context changed moved variant index next × IsShifted next found
+      → IsField context locals outer variant index found
+      → IsShifted moved outer
+      → Locates context locals place found
+      → place_is_closed is_other place ≡ true
+      → root_pointer place ≡ copy root
+    (is_for_x86 : context.declarations.target ≡ x86_64)
+    (points : locals root ≡ some (ptr start)) where
+  abbrev changed : Locals
+  abbrev given : Value
+  abbrev is_other : Local → Bool
+  abbrev pub IsShifted : (moved found : Found) → Type 0
+  changed = update locals other given
+  given = ptr (record start { address = spot })
+  is_it : eqb other other ≡ true
+  is_it = grind_qf only
+  is_other local = eqb local other
+  IsShifted moved found =
+  moved_word : (pointer : Pointer) (bytes : ℤ)
+  moved_word pointer bytes =
+  pub shifted : (place : Place) (found : Found)
+  shifted (deref _ _) found is_root _ (is_read, is_type) =
+  shifted (element_of place source) found is_root closed
+  shifted (field_of place variant index) found is_root closed (outer, locates, field) =
+  shifted (further place source) found is_root closed
+  shifted (unaligned place) found is_root closed locates =
+  shifted_field : (outer moved found : Found) (variant index : ℕ)
+  shifted_field _ moved found _ _ (same, far) field =
+-- A place is as far from another root as from its own.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A place is as far from another root as from its own.
-
+abbrev pub rooted : Local → Place → Place
+from native.Bool use eqb
 from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
 from Rattle.o3_rules.specs.Lemmas.Values.Moving use same_read
 from Rattle.o3_tracking.specs.Admitting use place_is_closed
@@ -16,89 +93,12 @@ from RattleIntegers.Proofs.Modulo use modulo-add
 from RattleLanguage.Syntax use Local, Place, copy, deref, element_of, field_of, further, unaligned
 from RattleLanguage.Target use x86_64
 from RattleLanguage.Value use Pointer, Value, ptr
-from native.Bool use eqb
 from std.Bool use Bool, true
 from std.Option use some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
-abbrev pub rooted : Local → Place → Place
+mod _ (context : Context) (locals : Locals) (root other : Local) (start : Pointer) (spot : ℕ)
 rooted root (deref _ ty) = deref (copy root) ty
-rooted root (field_of place variant index) = field_of (rooted root place) variant index
 rooted root (element_of place index) = element_of (rooted root place) index
+rooted root (field_of place variant index) = field_of (rooted root place) variant index
 rooted root (further place count) = further (rooted root place) count
 rooted root (unaligned place) = unaligned (rooted root place)
-
-mod _ (context : Context) (locals : Locals) (root other : Local) (start : Pointer) (spot : ℕ)
-    (is_for_x86 : context.declarations.target ≡ x86_64)
-    (points : locals root ≡ some (ptr start)) where
-  abbrev given : Value
-  given = ptr (record start { address = spot })
-
-  abbrev changed : Locals
-  changed = update locals other given
-
-  abbrev is_other : Local → Bool
-  is_other local = eqb local other
-
-  is_it : eqb other other ≡ true
-  is_it = grind_qf only
-
-  abbrev pub IsShifted : (moved found : Found) → Type 0
-  IsShifted moved found =
-      (moved.1 ≡ found.1)
-      × ((moved.0.address + start.address) % 2 ^ 64 ≡ (spot + found.0.address) % 2 ^ 64)
-
-  shifted_field : (outer moved found : Found) (variant index : ℕ)
-      → IsShifted moved outer
-      → IsField context locals outer variant index found
-      → (next : Found) × IsField context changed moved variant index next × IsShifted next found
-  shifted_field _ moved found _ _ (same, far) field =
-      let at = ap (λ (own : Pointer). own.address) field.has_pointer in
-      ((offset_by moved.0 field.offset, found.1),
-        record {
-          has_layout = rw same field.has_layout;
-          offset = field.offset;
-          is_at = rw same field.is_at;
-          has_pointer = refl;
-        },
-        (refl, omega only (far, at)))
-
-  moved_word : (pointer : Pointer) (bytes : ℤ)
-      → (moved_by context pointer bytes).address
-        ≡ (pointer.address % 2 ^ 64 + modulo bytes (2 ^ 64)) % 2 ^ 64
-  moved_word pointer bytes =
-      rw is_for_x86 (modulo-add (2 ^ 64) (omega only) (pos pointer.address) bytes)
-
-  pub shifted : (place : Place) (found : Found)
-      → root_pointer place ≡ copy root
-      → place_is_closed is_other place ≡ true
-      → Locates context locals place found
-      → (moved : Found) × Locates context changed (rooted other place) moved × IsShifted moved found
-  shifted (deref _ _) found is_root _ (is_read, is_type) =
-      let same : found.0 ≡ start = cc only (sym (rw is_root at is_read) ∙ points) in
-      ((record start { address = spot }, found.1), (rw is_it refl, is_type), (refl, rw same refl))
-  shifted (field_of place variant index) found is_root closed (outer, locates, field) =
-      let (moved, there, far) = shifted place outer is_root closed locates in
-      let (next, is_field, further_on) = shifted_field outer moved found variant index far field in
-      (next, (moved, there, is_field), further_on)
-  shifted (element_of place source) found is_root closed
-        (outer, index, element, count, locates, is_index, is_array, field) =
-      let (moved, there, far) = shifted place outer is_root (grind_qf only closed) locates in
-      let (next, is_field, further_on) = shifted_field outer moved found 0 index far field in
-      (next, (moved, index, element, count, there,
-          rw (same_read context is_other locals other given is_it source (grind_qf only closed))
-            is_index,
-          rw far.0 is_array, is_field),
-        further_on)
-  shifted (further place source) found is_root closed
-        (outer, count, layout, locates, is_count, has_layout, is_moved, is_type) =
-      let (moved, there, far) = shifted place outer is_root (grind_qf only closed) locates in
-      let bytes = count *ℤ pos layout.size in
-      let was = ap (λ (own : Pointer). own.address) is_moved ∙ moved_word outer.0 bytes in
-      ((moved_by context moved.0 bytes, moved.1), (moved, count, layout, there,
-          rw (same_read context is_other locals other given is_it source (grind_qf only closed))
-            is_count,
-          rw far.0 has_layout, refl, refl),
-        (far.0 ∙ sym is_type, omega only (far.1, was, moved_word moved.0 bytes)))
-  shifted (unaligned place) found is_root closed locates =
-      shifted place found is_root closed locates

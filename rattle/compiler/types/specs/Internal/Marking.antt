@@ -1,8 +1,53 @@
+
+
+
+
+
+
+
+
+
+
+
+
+      (length search.marks ≡ length items.shared + length items.added)
+      (position : ℕ)
+      × (length search.failed ≡ length search.marks)
+      × FailedFairly search.failed
+      × IsRecent items search.recent
+      → IfSome (at_position items position) λ item. ¬ IsKindedItem (world_of items []) item
+      → IsSet failed position
+    pub added : (position : ℕ) → IsSet new position → IsSet old position ⊎ Contains trail position
+    pub after : new.trail ≡ old.trail ++ more
+    pub each : All (IsGoodAt good) trail
+    pub fresh : All (IsUnset old) trail
+    pub kept : (position : ℕ) → IsSet old position → IsSet new position
+    pub listed : All IsListed trail
+    pub more : List ℕ
+    pub room : HasRoom new
+    pub set : IsGood items good
+    pub trail : IsTrail old.marks new.marks more
+  -- The search hasn't left the set.
+  -- The trail has the positions that were marked on the way from `old` to `new`.
+  abbrev pub HasRoom : Search → Type 0
+  abbrev pub IsGoodAt : (good : ℕ → Bool) (position : ℕ) → Type 0
+  abbrev pub IsListed : (position : ℕ) → Type 0
+  abbrev pub PassesAt : (marks : List Bool) (position : ℕ) → Type 0
+  FailedFairly failed =
+  HasRoom search =
+  IsGoodAt good position = IfSome (at_position items position) (IsGoodItem items good)
+  IsListed position = IsSome (at_position items position)
+  PassesAt marks position = IfSome (at_position items position) (Passes items marks)
+  pub record Adds (old new : Search) : Type 0 where
+  pub record IsTrail (old new : List Bool) (trail : List ℕ) : Type 0 where
+  pub record IsWithin (good : ℕ → Bool) (trail : List ℕ) : Type 0 where
+  unfoldable pub FailedFairly : (failed : List Bool) → Type 0
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- How `Tested` follows mentions, and takes its marks back.
-
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub IsSet : (marks : List Bool) (position : ℕ) → Type 0
+abbrev pub IsUnset : (marks : List Bool) (position : ℕ) → Type 0
+from native.List use get_or, length
 from Prim.Native.Nat use ℕ, ◌+◌
 from Rattle.types.specs.Checks.Kinds use IsKindedItem
 from Rattle.types.specs.Checks.Reachable use IsGood, IsGoodItem
@@ -15,55 +60,10 @@ from Rattle.types.specs.Views use world_of
 from RattleLemmas.Options use IfSome, IsSome
 from RattleLemmas.Quantifiers use All, Contains
 from RattleLemmas.Tests use IsTrue
-from native.List use get_or, length
 from std.Bool use Bool, false
 from std.List use List, [], ◌++◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-
-abbrev pub IsSet : (marks : List Bool) (position : ℕ) → Type 0
 IsSet marks position = IsTrue (get_or marks position false)
-
-abbrev pub IsUnset : (marks : List Bool) (position : ℕ) → Type 0
 IsUnset marks position = ¬ IsSet marks position
-
 mod _ (items : Items) where
-  abbrev pub IsListed : (position : ℕ) → Type 0
-  IsListed position = IsSome (at_position items position)
-
-  unfoldable pub FailedFairly : (failed : List Bool) → Type 0
-  FailedFairly failed =
-      (position : ℕ)
-      → IsSet failed position
-      → IfSome (at_position items position) λ item. ¬ IsKindedItem (world_of items []) item
-
-  abbrev pub HasRoom : Search → Type 0
-  HasRoom search =
-      (length search.marks ≡ length items.shared + length items.added)
-      × (length search.failed ≡ length search.marks)
-      × IsRecent items search.recent
-      × FailedFairly search.failed
-
-  -- The trail has the positions that were marked on the way from `old` to `new`.
-  pub record IsTrail (old new : List Bool) (trail : List ℕ) : Type 0 where
-    pub kept : (position : ℕ) → IsSet old position → IsSet new position
-    pub added : (position : ℕ) → IsSet new position → IsSet old position ⊎ Contains trail position
-    pub fresh : All (IsUnset old) trail
-    pub listed : All IsListed trail
-
-  pub record Adds (old new : Search) : Type 0 where
-    pub room : HasRoom new
-    pub more : List ℕ
-    pub after : new.trail ≡ old.trail ++ more
-    pub trail : IsTrail old.marks new.marks more
-
-  abbrev pub PassesAt : (marks : List Bool) (position : ℕ) → Type 0
-  PassesAt marks position = IfSome (at_position items position) (Passes items marks)
-
-  abbrev pub IsGoodAt : (good : ℕ → Bool) (position : ℕ) → Type 0
-  IsGoodAt good position = IfSome (at_position items position) (IsGoodItem items good)
-
-  -- The search hasn't left the set.
-  pub record IsWithin (good : ℕ → Bool) (trail : List ℕ) : Type 0 where
-    pub set : IsGood items good
-    pub each : All (IsGoodAt good) trail

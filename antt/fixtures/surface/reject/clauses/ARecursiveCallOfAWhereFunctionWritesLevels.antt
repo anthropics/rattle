@@ -1,14 +1,14 @@
--- expect: reject [TypeMismatch] f
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A `where` function takes no level arguments, in its own clauses as in those that use it (matches §11.1).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-f {ℓ} : ℕ → ℕ
-f n = go n
-  where
+    go (suc m) = go {ℓ} m
     go : ℕ → ℕ
     go zero = zero
-    go (suc m) = go {ℓ} m
+  suc : ℕ → ℕ
+  where
+  zero : ℕ
+-- A `where` function takes no level arguments, in its own clauses as in those that use it (matches §11.1).
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [TypeMismatch] f
+-- SPDX-License-Identifier: Apache-2.0
+data ℕ : Type 0 where
+f n = go n
+f {ℓ} : ℕ → ℕ

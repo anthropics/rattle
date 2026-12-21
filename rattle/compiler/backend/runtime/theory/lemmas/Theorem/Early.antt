@@ -1,8 +1,65 @@
+
+
+
+
+
+
+
+
+          (the_cache (the_processor runner) runner.setting)
+          (the_cache (the_processor runner) runner.setting).empty
+          (λ _. true)
+          tables
+          → At runner.chip (Prepares host Then (some runner.setting.stack)) to t)
+          → Changes (is_scratch runner.setting) s.bytes t.bytes
+          → HasTables later t.bytes
+          → IsOnStack linked stack t
+          → Started later
+        (address : ℕ) → in_range setting.stack address ≡ true → in_range pages address ≡ true
+        (address : ℕ) → is_some (setting.image.bytes address) ≡ true → host.is_loaded address ≡ true
+        code (rest first_tables s tt on_stack holds λ _. inl refl)
+        Updates
+        × (stack.reserve ≡ reserved_stack runner.setting.program)
+        × (stack.top ≡ end_of runner.setting.stack)
+        → (host.is_loaded address ≡ true) × (host.is_loaded_writable address ≡ true)
+        → host.kernel.service_at registers ≡ some (ends_process overflowed)
+        → in_cache setting.image address ≡ true
+        → setting.image.entry overflow ≡ some (processor.program_counter registers)
+      (abi : Abi runner.chip) (host : Host (processor_of runner.chip abi))
+      subst (λ address. At runner.chip (Prepares host Then (some runner.setting.stack)) address s)
+      → ((later : runner.abi.Tables) (t : Core)
+      → (at : Placement) → at.image ≡ linked
+      → (from to : ℕ) → StartsItems ids at from to
+      → (s : Core) → IsOnStack linked stack s
+      → (stack : Stack)
+      → (stack.base ≡ runner.setting.stack.start)
+      → (Then : Range → Cpu runner.chip.Registers → Type 0)
+      → At runner.chip (Prepares host Then (some runner.setting.stack)) from s
+      → CanRunTables host runner.setting.stack runner.setting
+      → HasCode host.image linked × ((address n : ℕ) → host.image.bytes address ≡ some n → n < 256)
+      → HasTables first_tables s.bytes
+    pub has_cache : (address : ℕ)
+    pub has_image :
+    pub has_stack :
+    pub holds_tables : HoldsTables (the_processor runner) runner.setting tables bytes
+    pub is_reachable :
+    pub overflows : (registers : processor.Registers)
+    pub same_code : HasSameCode processor host.image setting.image
+    pub well_formed : IsWellFormed runner.setting [] bytes
+  -- The start code gets past these items, and then `Started` holds of the tables.
+  abbrev first_tables : runner.abi.Tables
+  abbrev pub CanStartItems : (ids : List ℕ) (Started : runner.abi.Tables → Type 0) → Type 1
+  CanStartItems ids Started =
+  first_tables = (the_cache (the_processor runner) runner.setting).empty
+  pub record CanRunTables : Type 0 where
+  pub record HasTables (tables : runner.abi.Tables) (bytes : ℕ → ℕ) : Type 0 where
+  pub starts_no_items : CanStartItems [] λ _. Unit
+  starts_no_items _ host _ Then _ _ _ _ _ _ _ code s on_stack holds rest =
+-- All that the table runtime may write.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What a backend's own code may do before `main` is called.
-
+abbrev pub is_scratch : Setting → (address : ℕ) → Bool
 from Prim.Native.Nat use ℕ, ◌<◌
 from Rattle.assembler.specs.Assembler use Placement
 from Rattle.assembler.specs.Follows use HasCode
@@ -28,63 +85,6 @@ from std.List use List, []
 from std.Logic use inl
 from std.Option use some
 from std.Path use refl, subst, ◌≡◌
-
-mod _ {processor : Processor} (host : Host processor) (pages : Range) (setting : Setting) where
-  pub record CanRunTables : Type 0 where
-    pub same_code : HasSameCode processor host.image setting.image
-    pub overflows : (registers : processor.Registers)
-        → setting.image.entry overflow ≡ some (processor.program_counter registers)
-        → host.kernel.service_at registers ≡ some (ends_process overflowed)
-    pub has_image :
-        (address : ℕ) → is_some (setting.image.bytes address) ≡ true → host.is_loaded address ≡ true
-    pub has_cache : (address : ℕ)
-        → in_cache setting.image address ≡ true
-        → (host.is_loaded address ≡ true) × (host.is_loaded_writable address ≡ true)
-    pub has_stack :
-        (address : ℕ) → in_range setting.stack address ≡ true → in_range pages address ≡ true
-
--- All that the table runtime may write.
-abbrev pub is_scratch : Setting → (address : ℕ) → Bool
 is_scratch setting address = in_range setting.stack address || in_cache setting.image address
-
 mod _ {linked : Linked} (runner : Runner linked) where
-  pub record HasTables (tables : runner.abi.Tables) (bytes : ℕ → ℕ) : Type 0 where
-    pub well_formed : IsWellFormed runner.setting [] bytes
-    pub is_reachable :
-        Updates
-          (the_cache (the_processor runner) runner.setting)
-          (λ _. true)
-          (the_cache (the_processor runner) runner.setting).empty
-          tables
-    pub holds_tables : HoldsTables (the_processor runner) runner.setting tables bytes
-
-  abbrev first_tables : runner.abi.Tables
-  first_tables = (the_cache (the_processor runner) runner.setting).empty
-
-  -- The start code gets past these items, and then `Started` holds of the tables.
-  abbrev pub CanStartItems : (ids : List ℕ) (Started : runner.abi.Tables → Type 0) → Type 1
-  CanStartItems ids Started =
-      (abi : Abi runner.chip) (host : Host (processor_of runner.chip abi))
-      → CanRunTables host runner.setting.stack runner.setting
-      → (Then : Range → Cpu runner.chip.Registers → Type 0)
-      → HasCode host.image linked × ((address n : ℕ) → host.image.bytes address ≡ some n → n < 256)
-      → (stack : Stack)
-      → (stack.base ≡ runner.setting.stack.start)
-        × (stack.top ≡ end_of runner.setting.stack)
-        × (stack.reserve ≡ reserved_stack runner.setting.program)
-      → (at : Placement) → at.image ≡ linked
-      → (from to : ℕ) → StartsItems ids at from to
-      → (s : Core) → IsOnStack linked stack s
-      → HasTables first_tables s.bytes
-      → ((later : runner.abi.Tables) (t : Core)
-          → Started later
-          → IsOnStack linked stack t
-          → HasTables later t.bytes
-          → Changes (is_scratch runner.setting) s.bytes t.bytes
-          → At runner.chip (Prepares host Then (some runner.setting.stack)) to t)
-      → At runner.chip (Prepares host Then (some runner.setting.stack)) from s
-
-  pub starts_no_items : CanStartItems [] λ _. Unit
-  starts_no_items _ host _ Then _ _ _ _ _ _ _ code s on_stack holds rest =
-      subst (λ address. At runner.chip (Prepares host Then (some runner.setting.stack)) address s)
-        code (rest first_tables s tt on_stack holds λ _. inl refl)
+mod _ {processor : Processor} (host : Host processor) (pages : Range) (setting : Setting) where

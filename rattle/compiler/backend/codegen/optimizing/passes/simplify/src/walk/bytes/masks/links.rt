@@ -1,197 +1,197 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A bit that is set where any of a few tests holds, and the check that two words have the same.
 
-ghost {
-  from Rattle.simplify.specs.Rules.Flagging use
-    Agree, AgreeAt, BitIs, EitherOf, LeafOf, LinkOf, OfBit, SameFlag, Stands
-};
-ghost { from Rattle.simplify.specs.Rules.Gathering use Standing };
-ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_, WalkOk, out_of };
-ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::walk::bytes::masks::places::same_byte;
-use crate::walk::bytes::masks::traced::{
-    Bit, Flag, MAX_TESTS, bits_of, is_clear, is_set, of_test, settled,
-};
-use crate::walk::state::Walk;
-use crate::walk::tables::values::{Values, def};
-use mid::{BinOp, Func, Inst, Operand};
 
-/// The bit is set where the flag holds or `rest` is set.
-#[derive(Clone, Copy)]
-pub struct Link {
-    pub flag: Flag,
-    pub rest: Option<Bit>,
-}
 
-fn flag_of(out: &Func, v: &Values, bit: Bit) -> Option<Flag>
-    requires { Readable_ out.now v.now × Stands out.now bit }
-    ensures { OfBit out.now v.now bit result }
-{
-    settled(out, v, bit)?.flag(out, v)
-}
 
-/// Whether the word makes the bit read as set.
-fn sets(out: &Func, v: &Values, bit: Bit, word: Operand) -> bool
-    requires { Readable_ out.now v.now × Live out.now word × (bit.nth < 64) }
-    ensures { T result → BitIs out.now v.now word bit.nth (not bit.flipped) }
-{
-    if bit.flipped {
-        is_clear(v, word, bit.nth)
-    } else {
-        is_set(out, v, word, bit.nth)
-    }
-}
 
-/// The link for a bit that is set where either of two is.
-fn either(out: &Func, v: &Values, a: Bit, b: Bit) -> Option<Link>
-    requires { Readable_ out.now v.now × Stands out.now a × Stands out.now b }
-    ensures { EitherOf out.now v.now a b result }
-{
-    if let Some(flag) = flag_of(out, v, b) {
-        let rest = Some(a);
-        return Some(Link { flag, rest });
-    }
-    let flag = flag_of(out, v, a)?;
-    let rest = Some(b);
-    Some(Link { flag, rest })
-}
 
-/// The link that the writer of the bit makes of a test and a word, or of two words.
-fn joined(out: &Func, v: &Values, bit: Bit) -> Option<Link>
-    requires { Readable_ out.now v.now × Stands out.now bit }
-    ensures { LinkOf out.now v.now bit result }
-{
-    match def(out, v, bit.word) {
-        Inst::Select { test, yes, no, .. } => {
-            if sets(out, v, bit, yes) {
+
+
+
+
+
+
                 let flag = of_test(out, v, test, false)?;
-                let rest = Some(bit.of(no));
-                Some(Link { flag, rest })
-            } else if sets(out, v, bit, no) {
                 let flag = of_test(out, v, test, true)?;
+                let rest = Some(bit.of(no));
                 let rest = Some(bit.of(yes));
-                Some(Link { flag, rest })
-            } else {
                 None
-            }
-        }
-        Inst::Bin {
-            op: BinOp::Or,
-            s,
-            lhs,
-            rhs,
+                Some(Link { flag, rest })
+                Some(Link { flag, rest })
             ..
-        } if !bit.flipped && bit.nth < bits_of(s) => either(out, v, bit.of(lhs), bit.of(rhs)),
-        Inst::Bin {
+            ..
+            if sets(out, v, bit, yes) {
+            lhs,
+            lhs,
             op: BinOp::And,
-            s,
-            lhs,
+            op: BinOp::Or,
+            return false;
+            return false;
+            return false;
+            return false;
+            return false;
+            return matches!(right.rest, None);
             rhs,
-            ..
-        } if bit.flipped && bit.nth < bits_of(s) => either(out, v, bit.of(lhs), bit.of(rhs)),
+            rhs,
+            s,
+            s,
+            }
+            } else if sets(out, v, bit, no) {
+            } else {
         _ => None,
-    }
-}
-
-pub fn link(out: &Func, v: &Values, bit: Bit) -> Option<Link>
-    requires { Readable_ out.now v.now × Stands out.now bit }
-    ensures { LinkOf out.now v.now bit result }
-{
-    let at = settled(out, v, bit)?;
-    match at.flag(out, v) {
-        Some(flag) => Some(Link { flag, rest: None }),
-        None => joined(out, v, at),
-    }
-}
-
-/// The link after so many others.
-pub fn leaf(out: &Func, v: &Values, bit: Bit, after: u32) -> Option<Link>
-    requires { Readable_ out.now v.now × Stands out.now bit }
-    ensures { LeafOf out.now v.now bit result }
-{
-    let mut at = bit;
-    for counter in 0..after {
         at = link(out, v, at)?.rest?;
-    }
-    link(out, v, at)
-}
-
-fn same_flag(w: &Walk, x: Flag, y: Flag) -> bool
-    requires {
+        flipped,
+        if !agree_at(w, a, b, nth, flipped) {
+        if !same_flag(w, left.flag, right.flag) {
+        Inst::Bin {
+        Inst::Bin {
+        Inst::Select { test, yes, no, .. } => {
+        is_clear(v, word, bit.nth)
+        is_set(out, v, word, bit.nth)
+        let rest = Some(a);
+        let Some(left) = link(w.out, &w.t.values, x) else {
+        let Some(more) = left.rest else {
+        let Some(other) = right.rest else {
+        let Some(right) = link(w.out, &w.t.values, y) else {
+        None => joined(out, v, at),
+        nth,
+        return false;
+        return false;
+        return false;
+        return Some(Link { flag, rest });
+        return true;
+        Some(flag) => Some(Link { flag, rest: None }),
         WalkOk w.now
+        word: a,
+        x = more;
+        y = other;
+        }
+        }
+        }
+        } if !bit.flipped && bit.nth < bits_of(s) => either(out, v, bit.of(lhs), bit.of(rhs)),
+        } if bit.flipped && bit.nth < bits_of(s) => either(out, v, bit.of(lhs), bit.of(rhs)),
+        };
+        };
+        };
+        };
         × Standing (out_of w.now) x.lhs
         × Standing (out_of w.now) x.rhs
         × Standing (out_of w.now) y.lhs
         × Standing (out_of w.now) y.rhs
-    }
-    ensures { T result → SameFlag w.now x y }
-{
-    if x.cond != y.cond || x.flipped != y.flipped || !same_byte(w, x.lhs, y.lhs) {
-        return false;
-    }
-    same_byte(w, x.rhs, y.rhs)
-}
-
-fn agree_at(w: &Walk, a: Operand, b: Operand, nth: u32, flipped: bool) -> bool
-    requires { WalkOk w.now × Live (out_of w.now) a × Live (out_of w.now) b × (nth < 64) }
-    ensures { T result → AgreeAt w.now a b nth }
-{
-    let mut x = Bit {
-        word: a,
-        nth,
-        flipped,
-    };
-    let mut y = x.of(b);
-    for counter in 0..MAX_TESTS {
-        let Some(left) = link(w.out, &w.t.values, x) else {
-            return false;
-        };
-        let Some(right) = link(w.out, &w.t.values, y) else {
-            return false;
-        };
-        if !same_flag(w, left.flag, right.flag) {
-            return false;
-        }
-        let Some(more) = left.rest else {
-            return matches!(right.rest, None);
-        };
-        let Some(other) = right.rest else {
-            return false;
-        };
-        x = more;
-        y = other;
-    }
-    false
-}
-
-fn fits(most: u64, count: u32) -> bool
-    requires { count ≤ 64 }
-    ensures { T result → most < 2 ^ count }
-{
-    if count == 64 {
-        return true;
-    }
-    most < 1u64 << count
-}
-
-/// Whether the two words fit `count` bits, which join the same tests, as they are or `flipped`.
-pub fn agree(w: &Walk, a: Operand, b: Operand, count: u32, flipped: bool) -> bool
-    requires { WalkOk w.now × Live (out_of w.now) a × Live (out_of w.now) b × (count ≤ 64) }
+    Agree, AgreeAt, BitIs, EitherOf, LeafOf, LinkOf, OfBit, SameFlag, Stands
+    Bit, Flag, MAX_TESTS, bits_of, is_clear, is_set, of_test, settled,
+    ensures { EitherOf out.now v.now a b result }
+    ensures { LeafOf out.now v.now bit result }
+    ensures { LinkOf out.now v.now bit result }
+    ensures { LinkOf out.now v.now bit result }
+    ensures { OfBit out.now v.now bit result }
     ensures { T result → Agree w.now a b }
-{
-    if !fits(w.t.values.known_of(a).hi, count) {
-        return false;
-    }
-    if !fits(w.t.values.known_of(b).hi, count) {
-        return false;
-    }
+    ensures { T result → AgreeAt w.now a b nth }
+    ensures { T result → BitIs out.now v.now word bit.nth (not bit.flipped) }
+    ensures { T result → most < 2 ^ count }
+    ensures { T result → SameFlag w.now x y }
+    false
+    for counter in 0..after {
+    for counter in 0..MAX_TESTS {
     for nth in 0..count {
-        if !agree_at(w, a, b, nth, flipped) {
-            return false;
-        }
-    }
+    if !fits(w.t.values.known_of(a).hi, count) {
+    if !fits(w.t.values.known_of(b).hi, count) {
+    if bit.flipped {
+    if count == 64 {
+    if let Some(flag) = flag_of(out, v, b) {
+    if x.cond != y.cond || x.flipped != y.flipped || !same_byte(w, x.lhs, y.lhs) {
+    let at = settled(out, v, bit)?;
+    let flag = flag_of(out, v, a)?;
+    let mut at = bit;
+    let mut x = Bit {
+    let mut y = x.of(b);
+    let rest = Some(b);
+    link(out, v, at)
+    match at.flag(out, v) {
+    match def(out, v, bit.word) {
+    most < 1u64 << count
+    pub flag: Flag,
+    pub rest: Option<Bit>,
+    requires {
+    requires { count ≤ 64 }
+    requires { Readable_ out.now v.now × Live out.now word × (bit.nth < 64) }
+    requires { Readable_ out.now v.now × Stands out.now a × Stands out.now b }
+    requires { Readable_ out.now v.now × Stands out.now bit }
+    requires { Readable_ out.now v.now × Stands out.now bit }
+    requires { Readable_ out.now v.now × Stands out.now bit }
+    requires { Readable_ out.now v.now × Stands out.now bit }
+    requires { WalkOk w.now × Live (out_of w.now) a × Live (out_of w.now) b × (count ≤ 64) }
+    requires { WalkOk w.now × Live (out_of w.now) a × Live (out_of w.now) b × (nth < 64) }
+    same_byte(w, x.rhs, y.rhs)
+    settled(out, v, bit)?.flag(out, v)
+    Some(Link { flag, rest })
     true
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    };
+  from Rattle.simplify.specs.Rules.Flagging use
+#[derive(Clone, Copy)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A bit that is set where any of a few tests holds, and the check that two words have the same.
+/// The bit is set where the flag holds or `rest` is set.
+/// The link after so many others.
+/// The link for a bit that is set where either of two is.
+/// The link that the writer of the bit makes of a test and a word, or of two words.
+/// Whether the two words fit `count` bits, which join the same tests, as they are or `flipped`.
+/// Whether the word makes the bit read as set.
+fn agree_at(w: &Walk, a: Operand, b: Operand, nth: u32, flipped: bool) -> bool
+fn either(out: &Func, v: &Values, a: Bit, b: Bit) -> Option<Link>
+fn fits(most: u64, count: u32) -> bool
+fn flag_of(out: &Func, v: &Values, bit: Bit) -> Option<Flag>
+fn joined(out: &Func, v: &Values, bit: Bit) -> Option<Link>
+fn same_flag(w: &Walk, x: Flag, y: Flag) -> bool
+fn sets(out: &Func, v: &Values, bit: Bit, word: Operand) -> bool
+ghost {
+ghost { from Rattle.simplify.specs.Rules.Gathering use Standing };
+ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_, WalkOk, out_of };
+ghost { from RattleLemmas.Tests use Passes as T };
+pub fn agree(w: &Walk, a: Operand, b: Operand, count: u32, flipped: bool) -> bool
+pub fn leaf(out: &Func, v: &Values, bit: Bit, after: u32) -> Option<Link>
+pub fn link(out: &Func, v: &Values, bit: Bit) -> Option<Link>
+pub struct Link {
+use crate::walk::bytes::masks::places::same_byte;
+use crate::walk::bytes::masks::traced::{
+use crate::walk::state::Walk;
+use crate::walk::tables::values::{Values, def};
+use mid::{BinOp, Func, Inst, Operand};
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

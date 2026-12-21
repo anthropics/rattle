@@ -1,8 +1,15 @@
+
+
+
+    (main : MainContract {κ, μ}) (contract : FunctionContract {𝓁}) : Type (𝓁 + 3) where
+  pub asks : contract ≡ main_function main lock_limit
+  pub claims : (λ inputs. claim_of main (started_with inputs)) ≡ claim
+  pub is_main : main.id ≡ id
+  pub lock_limit : ℕ
+-- A verdict checks this itself, but a library's `main` gets none.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- That `main`'s contract is the one for its claim.
-
 from Prim.Native.Nat use ℕ
 from RattleDescriptions.Function use FunctionContract
 from RattleDescriptions.Io.Started use started_with
@@ -11,11 +18,4 @@ from RattleDescriptions.Program use MainContract, claim_of
 from RattleGuarantees.Guarantee use Claim
 from RattleLinuxInputs.Inputs use Inputs
 from std.Path use ◌≡◌
-
--- A verdict checks this itself, but a library's `main` gets none.
 pub record ProvesClaim {κ μ (𝓁 ≥ κ ⊔ μ)} (id : ℕ) (claim : Inputs → Claim {κ, κ ⊔ μ})
-    (main : MainContract {κ, μ}) (contract : FunctionContract {𝓁}) : Type (𝓁 + 3) where
-  pub is_main : main.id ≡ id
-  pub claims : (λ inputs. claim_of main (started_with inputs)) ≡ claim
-  pub lock_limit : ℕ
-  pub asks : contract ≡ main_function main lock_limit

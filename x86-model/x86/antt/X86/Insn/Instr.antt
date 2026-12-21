@@ -1,7 +1,65 @@
+
+
+
+
+    Bits.slice (Table.get r.gpr Gpr.rax) 0 32 == eresume && Regs-inUserMode r && ! r.cr0.ts
+  amx, arithmetic, bitOps, branch, cache, cet, confidential, crypto, exchange, far, flag, mmxMove,
+  move, opmask, port, privileged, segment, shift, simdCompare, simdConvert, simdFloat, simdInt,
+  simdMath, simdMove, simdShuffle, stack, state, string, svm, system, tsx, uintr, vmx, wait, x87,
+-- Check that the x87, vector, mask or tile registers are enabled, then execute.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
+-- replace its first byte, and an enclave may be resumed without it. SDM 1 18.3.4, 3D 41.2.
+-- SPDX-License-Identifier: Apache-2.0
+-- The instruction may run where ENDBR is awaited. Each mode has its own ENDBR. Breakpoints may
 -- The meaning of an instruction, by family.
+dispatch i = do ExecUnit.enter (Instr-unit i); exec i
+exec (amx i) = Amx.run i
+exec (arithmetic i) = Arithmetic.run i
+exec (bitOps i) = BitOps.run i
+exec (branch i) = Branch.run i
+exec (cache i) = CacheInstr.run i
+exec (cet i) = CetInstr.run i
+exec (confidential i) = Confidential.run i
+exec (crypto i) = Crypto.run i
+exec (exchange i) = Exchange.run i
+exec (far i) = FarInstr.run i
+exec (flag i) = FlagInstr.run i
+exec (mmxMove i) = MmxMove.run i
+exec (move i) = Move.run i
+exec (opmask i) = Opmask.run i
+exec (port i) = PortInstr.run i
+exec (privileged i) = Privileged.run i
+exec (segment i) = SegmentInstr.run i
+exec (shift i) = Shift.run i
+exec (simdCompare i) = SimdCompare.run i
+exec (simdConvert i) = SimdConvert.run i
+exec (simdFloat i) = SimdFloat.run i
+exec (simdInt i) = SimdInt.run i
+exec (simdMath i) = SimdMath.run i
+exec (simdMove i) = SimdMove.run i
+exec (simdShuffle i) = SimdShuffle.run i
+exec (stack i) = StackInstr.run i
+exec (state i) = StateInstr.run i
+exec (string i) = StringInstr.run i
+exec (svm i) = SvmOp-run i
+exec (system i) = SystemInstr.run i
+exec (tsx i) = TsxInstr.run i
+exec (uintr i) = UintrInstr.run i
+exec (vmx i) = VmxOp-run i
+exec (wait i) = WaitInstr.run i
+exec (x87 i) = X87Instr.run i
+isBranchTarget r (cet CetInstr.endbr32) = ! Regs-in64BitMode r
+isBranchTarget r (cet CetInstr.endbr64) = Regs-in64BitMode r
+isBranchTarget r (confidential Confidential.enclu) =
+isBranchTarget r (far FarInstr.int1) = true
+isBranchTarget r (far FarInstr.int3) = true
+isBranchTarget r _ = false
+run i = do when (! isBranchTarget (← regs) i) checkEndbranch; dispatch i
+unfoldable pub dispatch : (i : Instr) → Sem Unit
+unfoldable pub exec : Instr → Sem Unit
+unfoldable pub isBranchTarget : (r : Regs) → Instr → Bool
+unfoldable pub run : (i : Instr) → Sem Unit
 use X86.Base.Bits
 use X86.Base.Table
 use X86.Init.{Bool, eqBits, false, true, !◌, ◌&&◌, ◌==◌}
@@ -47,65 +105,7 @@ use X86.Sem.Sem.{Sem, regs, when, ◌>>=◌, ◌>>◌}
 use X86.State.Mode.{Regs-in64BitMode, Regs-inUserMode}
 use X86.State.Regs.{Gpr, Regs}
 use X86.Syntax.General.{FarInstr}
-use X86.Syntax.Instr.{Instr}
 use X86.Syntax.Instr.Instr.{
-  amx, arithmetic, bitOps, branch, cache, cet, confidential, crypto, exchange, far, flag, mmxMove,
-  move, opmask, port, privileged, segment, shift, simdCompare, simdConvert, simdFloat, simdInt,
-  simdMath, simdMove, simdShuffle, stack, state, string, svm, system, tsx, uintr, vmx, wait, x87,
-}
+use X86.Syntax.Instr.{Instr}
 use X86.Syntax.System.{CetInstr, Confidential}
-
--- The instruction may run where ENDBR is awaited. Each mode has its own ENDBR. Breakpoints may
--- replace its first byte, and an enclave may be resumed without it. SDM 1 18.3.4, 3D 41.2.
-unfoldable pub isBranchTarget : (r : Regs) → Instr → Bool
-isBranchTarget r (cet CetInstr.endbr64) = Regs-in64BitMode r
-isBranchTarget r (cet CetInstr.endbr32) = ! Regs-in64BitMode r
-isBranchTarget r (far FarInstr.int3) = true
-isBranchTarget r (far FarInstr.int1) = true
-isBranchTarget r (confidential Confidential.enclu) =
-    Bits.slice (Table.get r.gpr Gpr.rax) 0 32 == eresume && Regs-inUserMode r && ! r.cr0.ts
-isBranchTarget r _ = false
-
-unfoldable pub exec : Instr → Sem Unit
-exec (move i) = Move.run i
-exec (exchange i) = Exchange.run i
-exec (stack i) = StackInstr.run i
-exec (arithmetic i) = Arithmetic.run i
-exec (shift i) = Shift.run i
-exec (bitOps i) = BitOps.run i
-exec (branch i) = Branch.run i
-exec (far i) = FarInstr.run i
-exec (string i) = StringInstr.run i
-exec (port i) = PortInstr.run i
-exec (flag i) = FlagInstr.run i
-exec (segment i) = SegmentInstr.run i
-exec (cache i) = CacheInstr.run i
-exec (x87 i) = X87Instr.run i
-exec (mmxMove i) = MmxMove.run i
-exec (simdMove i) = SimdMove.run i
-exec (simdInt i) = SimdInt.run i
-exec (simdCompare i) = SimdCompare.run i
-exec (simdShuffle i) = SimdShuffle.run i
-exec (opmask i) = Opmask.run i
-exec (simdFloat i) = SimdFloat.run i
-exec (simdMath i) = SimdMath.run i
-exec (simdConvert i) = SimdConvert.run i
-exec (crypto i) = Crypto.run i
-exec (amx i) = Amx.run i
-exec (state i) = StateInstr.run i
-exec (system i) = SystemInstr.run i
-exec (privileged i) = Privileged.run i
-exec (wait i) = WaitInstr.run i
-exec (tsx i) = TsxInstr.run i
-exec (cet i) = CetInstr.run i
-exec (uintr i) = UintrInstr.run i
-exec (vmx i) = VmxOp-run i
-exec (svm i) = SvmOp-run i
-exec (confidential i) = Confidential.run i
-
--- Check that the x87, vector, mask or tile registers are enabled, then execute.
-unfoldable pub dispatch : (i : Instr) → Sem Unit
-dispatch i = do ExecUnit.enter (Instr-unit i); exec i
-
-unfoldable pub run : (i : Instr) → Sem Unit
-run i = do when (! isBranchTarget (← regs) i) checkEndbranch; dispatch i
+}

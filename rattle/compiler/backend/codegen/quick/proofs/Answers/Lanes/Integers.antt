@@ -1,92 +1,92 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      _ _ known.whole-first.ensures.meaning known.whole-second.ensures.meaning
+      _ _ known.whole-first.ensures.meaning known.whole-second.ensures.meaning
+      known.borrow-flipped.new known.args.l.new _ _ _ known.whole-first.ensures.meaning
+      known.borrow-whole.new known.borrow-whole-2.new known.borrow-compare.new known.args.l.new _ _
+      known.borrow-whole.new known.borrow-whole-2.new known.borrow-computed.new known.args.l.new _ _
+      known.flipped-vector.ensures.meaning known.unpacked.ensures.meaning
+      known.unpacked.ensures.meaning (known.compare-vector.ensures.meaning _)
+      known.unpacked.ensures.meaning (known.computed-vector.ensures.meaning _)
+    computes_at_once made known.args.a known.args.b c ty fit known.args.operator known.args.l.old
+    computes_at_once, flips_at_once, tests_at_once
+    flips_at_once made known.args.a b c ty fit known.args.l.old known.borrow-whole.new
+    goal.lanes-integers-compute-computed-vector-requires-clause-exist-goal
+    goal.lanes-integers-compute-returns-clause-exists-goal
+    goal.lanes-integers-compute-returns-clause-meaning-goal
+    goal.lanes-integers-compute-unpacked-requires-goal
+    goal.lanes-integers-compute-whole-first-requires-goal
+    goal.lanes-integers-compute-whole-second-requires-goal
+    goal.lanes-integers-flip-flipped-vector-requires-goal
+    goal.lanes-integers-flip-returns-clause-meaning-goal
+    goal.lanes-integers-weigh-compare-vector-requires-clause-exist-goal
+    goal.lanes-integers-weigh-returns-clause-exists-goal
+    goal.lanes-integers-weigh-returns-clause-meaning-goal
+    goal.lanes-integers-weigh-unpacked-requires-goal
+    goal.lanes-integers-weigh-whole-first-requires-goal
+    goal.lanes-integers-weigh-whole-second-requires-goal
+    grind_qf only (known.requires, known.whole-first.ensures.exists)
+    grind_qf only (known.requires, known.whole-first.ensures.exists)
+    grind_qf only (known.whole-first.ensures.exists, known.whole-second.ensures.exists)
+    grind_qf only (known.whole-first.ensures.exists, known.whole-second.ensures.exists)
+    grind_qf only known.computed-vector.ensures.exists
+    tests_at_once made known.args.a known.args.b c ty fit known.args.operator known.args.l.old
+    λ ty made c fit.
+    λ ty made c fit.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Integers {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-use Rattle.flat.crate.needs {𝓁} as goal
 from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Integers use
-    computes_at_once, flips_at_once, tests_at_once
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds
-
-pub lanes-integers-flip-whole-first-requires : goal.lanes-integers-flip-whole-first-requires-goal
-lanes-integers-flip-whole-first-requires known = (known.requires.0, known.requires.1)
-
-pub lanes-integers-flip-flipped-vector-requires :
-    goal.lanes-integers-flip-flipped-vector-requires-goal
-lanes-integers-flip-flipped-vector-requires known = grind_qf only known.whole-first.ensures.exists
-
-pub lanes-integers-flip-unpacked-requires : goal.lanes-integers-flip-unpacked-requires-goal
-lanes-integers-flip-unpacked-requires known = grind_qf only known.flipped-vector.ensures.exists
-
-pub lanes-integers-flip-returns-clause-meaning :
-    goal.lanes-integers-flip-returns-clause-meaning-goal
-lanes-integers-flip-returns-clause-meaning known = λ ty made b c fit.
-    flips_at_once made known.args.a b c ty fit known.args.l.old known.borrow-whole.new
-      known.borrow-flipped.new known.args.l.new _ _ _ known.whole-first.ensures.meaning
-      known.flipped-vector.ensures.meaning known.unpacked.ensures.meaning
-
-pub lanes-integers-flip-returns-clause-exists : goal.lanes-integers-flip-returns-clause-exists-goal
-lanes-integers-flip-returns-clause-exists known = search bounds
-
-pub lanes-integers-compute-whole-first-requires :
-    goal.lanes-integers-compute-whole-first-requires-goal
-lanes-integers-compute-whole-first-requires known = (known.requires.0, known.requires.1)
-
-pub lanes-integers-compute-whole-second-requires :
-    goal.lanes-integers-compute-whole-second-requires-goal
-lanes-integers-compute-whole-second-requires known =
-    grind_qf only (known.requires, known.whole-first.ensures.exists)
-
-pub lanes-integers-compute-computed-vector-requires-clause-exist :
-    goal.lanes-integers-compute-computed-vector-requires-clause-exist-goal
 lanes-integers-compute-computed-vector-requires-clause-exist known =
-    grind_qf only (known.whole-first.ensures.exists, known.whole-second.ensures.exists)
-
-pub lanes-integers-compute-unpacked-requires :
-    goal.lanes-integers-compute-unpacked-requires-goal
-lanes-integers-compute-unpacked-requires known =
-    grind_qf only known.computed-vector.ensures.exists
-
-pub lanes-integers-compute-returns-clause-meaning :
-    goal.lanes-integers-compute-returns-clause-meaning-goal
-lanes-integers-compute-returns-clause-meaning known =
-    λ ty made c fit.
-    computes_at_once made known.args.a known.args.b c ty fit known.args.operator known.args.l.old
-      known.borrow-whole.new known.borrow-whole-2.new known.borrow-computed.new known.args.l.new _ _
-      _ _ known.whole-first.ensures.meaning known.whole-second.ensures.meaning
-      known.unpacked.ensures.meaning (known.computed-vector.ensures.meaning _)
-
-pub lanes-integers-compute-returns-clause-exists :
-    goal.lanes-integers-compute-returns-clause-exists-goal
 lanes-integers-compute-returns-clause-exists known = search bounds
-
-pub lanes-integers-weigh-whole-first-requires :
-    goal.lanes-integers-weigh-whole-first-requires-goal
-lanes-integers-weigh-whole-first-requires known = (known.requires.0, known.requires.1)
-
-pub lanes-integers-weigh-whole-second-requires :
-    goal.lanes-integers-weigh-whole-second-requires-goal
-lanes-integers-weigh-whole-second-requires known =
-    grind_qf only (known.requires, known.whole-first.ensures.exists)
-
-pub lanes-integers-weigh-compare-vector-requires-clause-exist :
-    goal.lanes-integers-weigh-compare-vector-requires-clause-exist-goal
+lanes-integers-compute-returns-clause-meaning known =
+lanes-integers-compute-unpacked-requires known =
+lanes-integers-compute-whole-first-requires known = (known.requires.0, known.requires.1)
+lanes-integers-compute-whole-second-requires known =
+lanes-integers-flip-flipped-vector-requires known = grind_qf only known.whole-first.ensures.exists
+lanes-integers-flip-returns-clause-exists known = search bounds
+lanes-integers-flip-returns-clause-meaning known = λ ty made b c fit.
+lanes-integers-flip-unpacked-requires known = grind_qf only known.flipped-vector.ensures.exists
+lanes-integers-flip-whole-first-requires known = (known.requires.0, known.requires.1)
 lanes-integers-weigh-compare-vector-requires-clause-exist known =
-    grind_qf only (known.whole-first.ensures.exists, known.whole-second.ensures.exists)
-
-pub lanes-integers-weigh-unpacked-requires :
-    goal.lanes-integers-weigh-unpacked-requires-goal
-lanes-integers-weigh-unpacked-requires known = grind_qf only known.compare-vector.ensures.exists
-
-pub lanes-integers-weigh-returns-clause-meaning :
-    goal.lanes-integers-weigh-returns-clause-meaning-goal
-lanes-integers-weigh-returns-clause-meaning known =
-    λ ty made c fit.
-    tests_at_once made known.args.a known.args.b c ty fit known.args.operator known.args.l.old
-      known.borrow-whole.new known.borrow-whole-2.new known.borrow-compare.new known.args.l.new _ _
-      _ _ known.whole-first.ensures.meaning known.whole-second.ensures.meaning
-      known.unpacked.ensures.meaning (known.compare-vector.ensures.meaning _)
-
-pub lanes-integers-weigh-returns-clause-exists :
-    goal.lanes-integers-weigh-returns-clause-exists-goal
 lanes-integers-weigh-returns-clause-exists known = search bounds
+lanes-integers-weigh-returns-clause-meaning known =
+lanes-integers-weigh-unpacked-requires known = grind_qf only known.compare-vector.ensures.exists
+lanes-integers-weigh-whole-first-requires known = (known.requires.0, known.requires.1)
+lanes-integers-weigh-whole-second-requires known =
+mod Integers {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+pub lanes-integers-compute-computed-vector-requires-clause-exist :
+pub lanes-integers-compute-returns-clause-exists :
+pub lanes-integers-compute-returns-clause-meaning :
+pub lanes-integers-compute-unpacked-requires :
+pub lanes-integers-compute-whole-first-requires :
+pub lanes-integers-compute-whole-second-requires :
+pub lanes-integers-flip-flipped-vector-requires :
+pub lanes-integers-flip-returns-clause-exists : goal.lanes-integers-flip-returns-clause-exists-goal
+pub lanes-integers-flip-returns-clause-meaning :
+pub lanes-integers-flip-unpacked-requires : goal.lanes-integers-flip-unpacked-requires-goal
+pub lanes-integers-flip-whole-first-requires : goal.lanes-integers-flip-whole-first-requires-goal
+pub lanes-integers-weigh-compare-vector-requires-clause-exist :
+pub lanes-integers-weigh-returns-clause-exists :
+pub lanes-integers-weigh-returns-clause-meaning :
+pub lanes-integers-weigh-unpacked-requires :
+pub lanes-integers-weigh-whole-first-requires :
+pub lanes-integers-weigh-whole-second-requires :
+use Rattle.flat.crate.needs {𝓁} as goal

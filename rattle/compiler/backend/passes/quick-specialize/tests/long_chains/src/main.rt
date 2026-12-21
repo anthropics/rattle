@@ -1,94 +1,94 @@
+
+
+
+
+
+
+
+
+
+
+
+            parameter_count: 0,
+            terms: List::empty(),
+        body = outer;
+        body.push(&Statement::Assign(local, Rvalue::Operand(Copy(KEY))));
+        body: body.as_body(),
+        body: Some(&packed),
+        entry: Entry::Start,
+        exit_if(key, 0, &mut outer);
+        generics: Generics {
+        header: None,
+        hint: Hint::Unmarked,
+        is_generic: false,
+        let mut outer = BodyBuf::new();
+        let next = if local < LINKS { local + 1 } else { KEY };
+        name: &name,
+        outer.push(&Statement::Exit(0));
+        outer.push_block(&mut body);
+        parameters: List::new(&[WORD]),
+        result: WORD,
+        turn.push(&Statement::Assign(local, Rvalue::Operand(Copy(next))));
+        variables: List::new(&variables),
+        },
+    ArmBuf, BodyBuf, Entry, Function, Generics, IntTy, List, Local, PackedFunction, Rvalue,
+    arms.push_arm(List::new(&[key as u128]), &mut leave);
+    block.push_loop(&mut turn);
+    body
+    body.push(&Statement::Return(Copy(FIRST)));
+    body.push(&Statement::Return(Copy(KEY)));
+    body.push_block(&mut block);
+    body.push_switch(Copy(KEY), &mut arms, &mut BodyBuf::new());
+    exit_if(0, 1, &mut turn);
+    for key in 0..LINKS {
+    for local in FIRST..FIRST + LINKS {
+    leave.push(&Statement::Exit(depth));
+    let (mut arms, mut leave) = (ArmBuf::new(), BodyBuf::new());
+    let (mut body, mut turn) = (BodyBuf::new(), BodyBuf::new());
+    let defined = Defined {
+    let library = Library::new(&shelf, Vec::new(), CompilationConfig::default());
+    let mut block = BodyBuf::new();
+    let mut body = BodyBuf::new();
+    let mut session = Session::new(ItemId::root("f"), &library, Policy::new(DEFAULT_FUEL));
+    let mut shelf = Shelf::new();
+    let mut whole = BodyBuf::new();
+    let name = Name::new("f");
+    let packed = PackedFunction::new(&Function {
+    let variables = vec![WORD; LINKS as usize];
+    println!("nested blocks: {}", is_written(nested_blocks()));
+    println!("shifts: {}", is_written(shifts()));
+    session.function(ItemId::root("f")).is_ok()
+    shelf.define(ItemId::root("f"), defined);
+    Statement, Ty,
+    whole
+    whole.push(&Statement::Return(Copy(KEY)));
+    whole.push_block(&mut body);
+    }
+    }
+    });
+    };
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Two shapes that take minutes if each of their links costs a walk over the others.
-
+/// Each block may be left early, and ends by leaving after the one inside it.
+/// Each variable takes the value of the next one, and only the first is read after the loop.
+const FIRST: Local = 1;
+const KEY: Local = 0;
+const LINKS: u32 = 100_000;
+const WORD: Ty = Ty::Int(IntTy::U64);
+fn exit_if(key: u32, depth: u32, body: &mut BodyBuf) {
+fn is_written(body: BodyBuf) -> bool {
+fn main() {
+fn nested_blocks() -> BodyBuf {
+fn shifts() -> BodyBuf {
 use base::{ItemId, Name};
 use limits::CompilationConfig;
 use mir::Operand::Copy;
 use mir::{
-    ArmBuf, BodyBuf, Entry, Function, Generics, IntTy, List, Local, PackedFunction, Rvalue,
-    Statement, Ty,
-};
 use specializer::{DEFAULT_FUEL, Defined, Hint, Library, Policy, Session, Shelf};
-
-const WORD: Ty = Ty::Int(IntTy::U64);
-
-const KEY: Local = 0;
-
-const FIRST: Local = 1;
-
-const LINKS: u32 = 100_000;
-
-fn main() {
-    println!("shifts: {}", is_written(shifts()));
-    println!("nested blocks: {}", is_written(nested_blocks()));
 }
-
-/// Each variable takes the value of the next one, and only the first is read after the loop.
-fn shifts() -> BodyBuf {
-    let (mut body, mut turn) = (BodyBuf::new(), BodyBuf::new());
-    for local in FIRST..FIRST + LINKS {
-        body.push(&Statement::Assign(local, Rvalue::Operand(Copy(KEY))));
-        let next = if local < LINKS { local + 1 } else { KEY };
-        turn.push(&Statement::Assign(local, Rvalue::Operand(Copy(next))));
-    }
-    exit_if(0, 1, &mut turn);
-    let mut block = BodyBuf::new();
-    block.push_loop(&mut turn);
-    body.push_block(&mut block);
-    body.push(&Statement::Return(Copy(FIRST)));
-    body
 }
-
-/// Each block may be left early, and ends by leaving after the one inside it.
-fn nested_blocks() -> BodyBuf {
-    let mut body = BodyBuf::new();
-    body.push(&Statement::Return(Copy(KEY)));
-    for key in 0..LINKS {
-        let mut outer = BodyBuf::new();
-        exit_if(key, 0, &mut outer);
-        outer.push_block(&mut body);
-        outer.push(&Statement::Exit(0));
-        body = outer;
-    }
-    let mut whole = BodyBuf::new();
-    whole.push_block(&mut body);
-    whole.push(&Statement::Return(Copy(KEY)));
-    whole
 }
-
-fn exit_if(key: u32, depth: u32, body: &mut BodyBuf) {
-    let (mut arms, mut leave) = (ArmBuf::new(), BodyBuf::new());
-    leave.push(&Statement::Exit(depth));
-    arms.push_arm(List::new(&[key as u128]), &mut leave);
-    body.push_switch(Copy(KEY), &mut arms, &mut BodyBuf::new());
 }
-
-fn is_written(body: BodyBuf) -> bool {
-    let variables = vec![WORD; LINKS as usize];
-    let packed = PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        parameters: List::new(&[WORD]),
-        result: WORD,
-        variables: List::new(&variables),
-        entry: Entry::Start,
-        body: body.as_body(),
-    });
-    let name = Name::new("f");
-    let mut shelf = Shelf::new();
-    let defined = Defined {
-        name: &name,
-        header: None,
-        body: Some(&packed),
-        hint: Hint::Unmarked,
-        is_generic: false,
-    };
-    shelf.define(ItemId::root("f"), defined);
-    let library = Library::new(&shelf, Vec::new(), CompilationConfig::default());
-    let mut session = Session::new(ItemId::root("f"), &library, Policy::new(DEFAULT_FUEL));
-    session.function(ItemId::root("f")).is_ok()
 }
+};

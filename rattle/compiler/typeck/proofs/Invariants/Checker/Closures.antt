@@ -1,57 +1,57 @@
+
+
+
+
+
+          Grows now.self-initial.old.cx now.self.old.cx
+          Grows now.self-initial.old.cx now.self.old.cx
+          Grows now.self-initial.old.cx now.self.old.cx
+          × (index-at ≤ length now.own);
+          × All (HasSubpattern now.self.old.cx) now.patterns;
+          × All (λ it. HasTy now.self.old.cx it.1 × HasAnyTy now.self.old.cx it.2) now.typed;
+          × HasTys now.self.old.cx now.own
+          × HasTys now.self.old.cx now.types
+        now.index
+        now.index
+        now.index
+        λ index-at.
+        λ index-at.
+        λ index-at.
+      Grows now.self-initial.old.cx now.self.old.cx
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      × All (HasSubpattern now.self.old.cx) now.patterns;
+    goal.checker-closures-impl-Checker-src-closure_parameters-given {0}
+    goal.checker-closures-impl-Checker-src-own_arguments-given {0}
+    goal.checker-closures-impl-Checker-src-parameter_types-given {0}
+    goal.checker-closures-impl-Checker-src-parameters-given {0}
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-source = λ now. loops.Counted now.source-iterator-initial now.source-iterator λ source-index.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Closures {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Returned
-pub mod Futures
-pub mod Expectations
+abbrev pub checker-closures-impl-Checker-src-closure_parameters :
+abbrev pub checker-closures-impl-Checker-src-own_arguments :
+abbrev pub checker-closures-impl-Checker-src-parameter_types :
+abbrev pub checker-closures-impl-Checker-src-parameters :
+checker-closures-impl-Checker-src-closure_parameters = record {
+checker-closures-impl-Checker-src-own_arguments = record {
+checker-closures-impl-Checker-src-parameter_types = record {
+checker-closures-impl-Checker-src-parameters = record {
+from native.List use length
 from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.typeck.specs.Ids use Grows, HasAnyTy, HasSubpattern, HasTy, HasTys
+from RattleGenerated.Prelude use ThisTarget
+from RattleLemmas.Quantifiers use All
+mod Closures {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Expectations
+pub mod Futures
+pub mod Returned
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.typeck.crate.given {𝓁} as goal
-from Rattle.typeck.specs.Ids use Grows, HasAnyTy, HasSubpattern, HasTy, HasTys
-from RattleLemmas.Quantifiers use All
-from native.List use length
-
-abbrev pub checker-closures-impl-Checker-src-closure_parameters :
-    goal.checker-closures-impl-Checker-src-closure_parameters-given {0}
-checker-closures-impl-Checker-src-closure_parameters = record {
-  loop-source = λ now. loops.Counted now.source-iterator-initial now.source-iterator λ source-index.
-      Grows now.self-initial.old.cx now.self.old.cx
-      × All (HasSubpattern now.self.old.cx) now.patterns;
 }
-
-abbrev pub checker-closures-impl-Checker-src-own_arguments :
-    goal.checker-closures-impl-Checker-src-own_arguments-given {0}
-checker-closures-impl-Checker-src-own_arguments = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.self-initial.old.cx now.self.old.cx
-          × HasTys now.self.old.cx now.own
-          × (index-at ≤ length now.own);
 }
-
-abbrev pub checker-closures-impl-Checker-src-parameter_types :
-    goal.checker-closures-impl-Checker-src-parameter_types-given {0}
-checker-closures-impl-Checker-src-parameter_types = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.self-initial.old.cx now.self.old.cx
-          × HasTys now.self.old.cx now.types
-          × All (λ it. HasTy now.self.old.cx it.1 × HasAnyTy now.self.old.cx it.2) now.typed;
 }
-
-abbrev pub checker-closures-impl-Checker-src-parameters :
-    goal.checker-closures-impl-Checker-src-parameters-given {0}
-checker-closures-impl-Checker-src-parameters = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.self-initial.old.cx now.self.old.cx
-          × All (HasSubpattern now.self.old.cx) now.patterns;
 }

@@ -1,44 +1,44 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Constants and statics that have the names of variants.
 
-pub const E: u8 = 2;
-const N: u8 = 7;
-static END: u8 = 9;
 
-#[derive(Clone, Debug, Drop, PartialEq)]
-pub enum Dir {
-    E,
-    N(u8),
-    W,
-}
 
-#[derive(Drop)]
-pub enum Route {
-    END,
-    Step(Option<Box<Route>>),
-}
 
-pub fn east() -> (Dir, u8)
-    ensures { result ≡ (types.E, types.E-Constant) }
-{
-    (Dir::E, E)
-}
 
-pub fn cost(dir: Dir) -> u8
-    ensures { result ≡ specs.cost dir }
-{
-    match dir {
+
         Dir::E => 0,
         Dir::N(steps) => steps,
         Dir::W => N,
-    }
-}
-
-pub fn empty() -> Route
-    ensures variant { result ≡ types.Route.END }
+    (Dir::E, E)
+    E,
+    END,
     ensures value { types.END-Constant ≡ 9 }
-{
+    ensures variant { result ≡ types.Route.END }
+    ensures { result ≡ (types.E, types.E-Constant) }
+    ensures { result ≡ specs.cost dir }
+    match dir {
+    N(u8),
     Route::END
+    Step(Option<Box<Route>>),
+    W,
+    }
+#[derive(Clone, Debug, Drop, PartialEq)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Constants and statics that have the names of variants.
+const N: u8 = 7;
+pub const E: u8 = 2;
+pub enum Dir {
+pub enum Route {
+pub fn cost(dir: Dir) -> u8
+pub fn east() -> (Dir, u8)
+pub fn empty() -> Route
+static END: u8 = 9;
+{
+{
+{
+}
+}
+}
+}
 }

@@ -1,10 +1,69 @@
+
+
+
+                      shows.0);
+                    (block_is_shown (this it) settled.is_laid_out id block address found also))
+                    agrees_ignores_spills settled valid regs bytes new written.are_bytes alike
+                  (assign regs [ result ] [ left_word format (operand regs x) (operand regs y) ])
+                  alike address
+                  let (id, block, found, also) = any_found (has_byte address) now.memory has in
+                  new))
+                agrees = still_agrees now later refl refl it (
+                answered in
+                inr λ address has.
+                is_laid_out = still_laid_out now later refl refl it settled.is_laid_out;
+                keeps = λ address _ shown _. alike address shown;
+                memory = grows_reflexive;
+                same_frames = refl;
+                stays_private = λ _. refl;
+                tables = same_view _;
+                → is_spill it.call.frame address ≡ false
+                → new address ≡ bytes address =
+              (inr λ _ has can. (has, can),
+              (record {
+              (λ _ never. absurd (false≢true never)) is_running
+              is_answered_exactly callee Runtime.Remainder [ Rdi, Rsi, Rdx ] [ Rax ] row results _
+              tt (rw is_left (gives new))
+              })
+              λ address shown. written.keeps address shown (inr (omega only)) in
+              → Gives
+            let alike : (address : ℕ)
+            let is_left =
+            let later = after now steps in
+            resumed.resume false (λ _. false) tt results later new
+          (is_sent_exactly callee Runtime.Remainder [ Rdi, Rsi, Rdx ] [ Rax ] row words refl)
+          (operand regs x) (operand regs y) which
+          settled.is_laid_out (patterns, picks)
+          × ((new : Bytes)
+          λ steps results new (_, answered) written.
+        (Mid.call number [ x, y, Operand.Imm which ] [ result ] ∷ to.0, to.1)
+        (λ _ _. Unit)
+        (λ _. tree)
+        by_dividing_in (this it) points false now bytes known.slots number words next format
+        let (patterns, gives) = needs regs bytes given in
+        let callee = it.call.scene.names.callee number in
+        let words = [ operand regs x, operand regs y, which ] in
+        to known now tree Given
+        {Answer = Unit {0}}
+        λ _ _. Gives
+        → (IsPattern format (operand regs x) × IsPattern format (operand regs y))
+        → Given regs bytes
+      λ points _ regs bytes _ next _ settled valid shows given is_running resumed.
+    (format : Format) (number : ℕ) (x y : Operand) (which result : ℕ) (to : Code)
+    (Given Gives : Facts)
+    finds_by_call number [ x, y, Operand.Imm which ] [ result ] to (fresh, tt)
+    {it : Run} {taken : Taken} {known : Known} {now : MirState} {tree : Computation}
+    → ((regs : Regs) (bytes : Bytes)
+    → eqb which 0 ≡ is_narrow format
+    → Finds it taken
+    → IsFresh it taken result
+    → IsRuntime (it.call.scene.names.callee number) Runtime.Remainder [ Rdi, Rsi, Rdx ] [ Rax ]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The remainder of floats comes from the runtime's routine, while MIR stands still.
-
+finds_by_dividing {it} {known} {now} format number x y which result to _ _ row fresh picks needs =
+from native.Bool use eqb
 from Prim.Native.Nat use ℕ
-use Rattle.mid.specs.Graph as Mid
 from Rattle.mid.specs.Graph use Code
 from Rattle.mid.specs.Meaning use Regs, assign, operand
 from Rattle.mid.types use Operand
@@ -33,68 +92,9 @@ from RattleFunction.Proofs.Frame use grows_reflexive
 from RattleIeee.Float use Format
 from RattleMachine.Thread use Computation
 from RattleTables.Proofs.View use same_view
-from native.Bool use eqb
 from std.Bool use false, false≢true
 from std.List use [], ◌∷◌
 from std.Logic use inr
 from std.Path use refl, ◌≡◌
-
 pub finds_by_dividing :
-    {it : Run} {taken : Taken} {known : Known} {now : MirState} {tree : Computation}
-    (format : Format) (number : ℕ) (x y : Operand) (which result : ℕ) (to : Code)
-    (Given Gives : Facts)
-    → IsRuntime (it.call.scene.names.callee number) Runtime.Remainder [ Rdi, Rsi, Rdx ] [ Rax ]
-    → IsFresh it taken result
-    → eqb which 0 ≡ is_narrow format
-    → ((regs : Regs) (bytes : Bytes)
-        → Given regs bytes
-        → (IsPattern format (operand regs x) × IsPattern format (operand regs y))
-          × ((new : Bytes)
-              → Gives
-                  (assign regs [ result ] [ left_word format (operand regs x) (operand regs y) ])
-                  new))
-    → Finds it taken
-        (Mid.call number [ x, y, Operand.Imm which ] [ result ] ∷ to.0, to.1)
-        to known now tree Given
-        {Answer = Unit {0}}
-        (λ _. tree)
-        (λ _ _. Unit)
-        λ _ _. Gives
-finds_by_dividing {it} {known} {now} format number x y which result to _ _ row fresh picks needs =
-    finds_by_call number [ x, y, Operand.Imm which ] [ result ] to (fresh, tt)
-      λ points _ regs bytes _ next _ settled valid shows given is_running resumed.
-        let callee = it.call.scene.names.callee number in
-        let words = [ operand regs x, operand regs y, which ] in
-        let (patterns, gives) = needs regs bytes given in
-        by_dividing_in (this it) points false now bytes known.slots number words next format
-          (operand regs x) (operand regs y) which
-          (is_sent_exactly callee Runtime.Remainder [ Rdi, Rsi, Rdx ] [ Rax ] row words refl)
-          settled.is_laid_out (patterns, picks)
-          λ steps results new (_, answered) written.
-            let later = after now steps in
-            let alike : (address : ℕ)
-                → is_spill it.call.frame address ≡ false
-                → new address ≡ bytes address =
-              λ address shown. written.keeps address shown (inr (omega only)) in
-            let is_left =
-              is_answered_exactly callee Runtime.Remainder [ Rdi, Rsi, Rdx ] [ Rax ] row results _
-                answered in
-            resumed.resume false (λ _. false) tt results later new
-              (λ _ never. absurd (false≢true never)) is_running
-              (record {
-                is_laid_out = still_laid_out now later refl refl it settled.is_laid_out;
-                agrees = still_agrees now later refl refl it (
-                    agrees_ignores_spills settled valid regs bytes new written.are_bytes alike
-                      shows.0);
-                same_frames = refl;
-                memory = grows_reflexive;
-                tables = same_view _;
-                stays_private = λ _. refl;
-                keeps = λ address _ shown _. alike address shown;
-              })
-              (inr λ _ has can. (has, can),
-                inr λ address has.
-                  let (id, block, found, also) = any_found (has_byte address) now.memory has in
-                  alike address
-                    (block_is_shown (this it) settled.is_laid_out id block address found also))
-              tt (rw is_left (gives new))
+use Rattle.mid.specs.Graph as Mid

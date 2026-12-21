@@ -1,35 +1,35 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Cheap under the rule by which conversion chooses what to unfold first, dear or refused under a rule that was
--- tried in its place.
--- `optObj¹⁰ A0` against `(optF.obj)¹⁰ A0`, `optF.obj` being `optObj`. The functor unfolds, the sides meet at
--- `optObj`, and the argument is compared once at each level. `optObj` uses its variable five times, each time
--- under a projection; a rule that opens it first compares every occurrence anew: five times the steps a level.
-data Opt (A : Type 0) : Type 0 where
-  none : Opt A
-  some : A → Opt A
 
-pub record Obj : Type 1 where
-  pub α : Type 0
+
+
+
+
+
+
+  none : Opt A
   pub f0 : α → α
   pub f1 : α → α
-
-abbrev lift : (A : Type 0) → (A → A) → Opt A → Opt A
-lift A g none = none
-lift A g (some a) = some (g a)
-
-abbrev of : (A : Type 0) → (A → A) → (A → A) → Obj
-of A f0 f1 = record { α = A; f0 = f0; f1 = f1 }
-
-abbrev optObj : Obj → Obj
-optObj X = of (Opt X.α) (lift X.α X.f0) (lift X.α X.f1)
-
-pub record Functor : Type 1 where
   pub obj : Obj → Obj
-
+  pub α : Type 0
+  some : A → Opt A
+-- `optObj`, and the argument is compared once at each level. `optObj` uses its variable five times, each time
+-- `optObj¹⁰ A0` against `(optF.obj)¹⁰ A0`, `optF.obj` being `optObj`. The functor unfolds, the sides meet at
+-- Cheap under the rule by which conversion chooses what to unfold first, dear or refused under a rule that was
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- tried in its place.
+-- under a projection; a rule that opens it first compares every occurrence anew: five times the steps a level.
+abbrev lift : (A : Type 0) → (A → A) → Opt A → Opt A
+abbrev of : (A : Type 0) → (A → A) → (A → A) → Obj
 abbrev optF : Functor
-optF = record { obj = optObj }
-
+abbrev optObj : Obj → Obj
 abbrev t : (P : Obj → Type 0) (A0 : Obj) → P (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj A0)))))))))) → P (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj A0))))))))))
+data Opt (A : Type 0) : Type 0 where
+lift A g (some a) = some (g a)
+lift A g none = none
+of A f0 f1 = record { α = A; f0 = f0; f1 = f1 }
+optF = record { obj = optObj }
+optObj X = of (Opt X.α) (lift X.α X.f0) (lift X.α X.f1)
+pub record Functor : Type 1 where
+pub record Obj : Type 1 where
 t P A0 p0 = (p0)

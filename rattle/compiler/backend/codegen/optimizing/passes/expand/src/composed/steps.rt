@@ -1,182 +1,182 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                high: reg(Reg { id: id + 1 }),
+                low: reg(Reg { id }),
+            both(out, lines.are_halves, op, w, a, b);
+            high: imm(bits),
+            high: lines.high.lhs,
+            high: lines.high.rhs,
+            hold(out, lines.are_halves, bits);
+            let (a, b) = (sides_of(lhs, lines, first), sides_of(rhs, lines, first));
+            let id = first + 2 * step;
+            low: imm(bits),
+            low: lines.low.lhs,
+            low: lines.low.rhs,
+            Sides {
+            }
+        dst,
+        high: reg(high),
+        high: reg(high),
+        lhs,
+        lhs: Source,
+        low: reg(low),
+        low: reg(low),
+        op,
+        op: LaneOp,
+        rhs,
+        rhs: Source,
+        Sized out.new
+        Source::Lhs => Sides {
+        Source::Made { step } => {
+        Source::Number { bits } => Sides {
+        Source::Rhs => Sides {
+        Step::Apply { op, w, lhs, rhs } => {
+        Step::Hold { bits } => {
+        w,
+        w: Width,
+        write_step(out, lines, first, steps[index]);
+        }
+        }
+        }
+        },
+        },
+        },
+        × (out.new.nregs ≡ out.old.nregs)
+        × Wrote out.old out.new (plain (MidInst.Move dst src) ∷ [])
+    /// A count, or 0.
+    /// A number in a register, which later passes move out of loops.
+    /// The result of an earlier step.
+    /// Their results share a vector register, and so do the results of each step.
+    Apply {
+    AreOrdered, Holds, IsBefore, MakesBoth, MakesStep, MakesSteps, ReadsBefore, sides_of
+    build::push(out, Inst::Move { dst, src });
+    build::push(out, on_lanes(op, w, high, a.high, b.high));
+    build::push(out, on_lanes(op, w, low, a.low, b.low));
+    ensures {
+    ensures { result ≡ MidInst.Lanes op w dst lhs rhs }
+    ensures { result ≡ sides_of source lines.now first }
+    ensures { Sized out.new × Holds out.old out.new bits result }
+    ensures { Sized out.new × MakesBoth out.old out.new op w a b result }
+    ensures { Sized out.new × MakesStep out.old out.new lines.now first step }
+    ensures { Sized out.new × MakesSteps out.old out.new lines.now steps.now result }
+    for index in 0..steps.len() {
+    hand_over(out, high, imm(bits));
+    hand_over(out, low, imm(bits));
+    Hold { bits: u64 },
+    if are_halves { half } else { Class::Float }
+    Inst::Lanes {
+    let first = out.nregs as u32;
+    let high = build::fresh(out, class(are_halves, Class::High));
+    let high = build::fresh(out, class(are_halves, Class::High));
+    let low = build::fresh(out, class(are_halves, Class::Low));
+    let low = build::fresh(out, class(are_halves, Class::Low));
+    let step = steps.len() as u32 - 1;
+    Lhs,
+    Made { step: u32 },
+    match source {
+    match step {
+    Number { bits: u64 },
+    pub are_halves: bool,
+    pub dst: Reg,
+    pub high: Line,
+    pub high: Operand,
+    pub lhs: Operand,
+    pub low: Line,
+    pub low: Operand,
+    pub op: LaneOp,
+    pub rhs: Operand,
+    pub w: Width,
+    requires { (first ≤ REGS) × IsBefore 16 source }
+    requires { Sized out.old }
+    requires { Sized out.old }
+    requires { Sized out.old }
+    requires { Sized out.old × (first ≤ REGS) × ReadsBefore 16 step }
+    requires { Sized out.old × AreOrdered steps.now }
+    Rhs,
+    Sides {
+    Sides {
+    sides_of(Source::Made { step }, lines, first)
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    },
+  from Rattle.expand.specs.Composed use
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The steps of a composition, written for two lines at once.
-
+/// `op` of the low words, and then of the high words, each to a new register.
+/// A word for each of two lines.
+/// Gives the results of the last step.
+/// Step `k` writes the registers `first + 2 * k` and the next.
+/// The number in two new registers.
+/// The parts of an `Inst::Lanes`.
+/// Two lines of one operation. A line alone stands for both.
+/// What a step reads.
+fn class(are_halves: bool, half: Class) -> Class {
+fn on_lanes(op: LaneOp, w: Width, dst: Reg, lhs: Operand, rhs: Operand) -> Inst
+fn sides_of(source: Source, lines: &Lines, first: u32) -> Sides
+fn write_step(out: &mut Func, lines: &Lines, first: u32, step: Step)
 ghost {
-  from Rattle.expand.specs.Composed use
-    AreOrdered, Holds, IsBefore, MakesBoth, MakesStep, MakesSteps, ReadsBefore, sides_of
-};
 ghost { from Rattle.expand_theory.specs.Running use Lines as Wrote };
 ghost { from Rattle.mid.specs.Graph use plain };
 ghost { from Rattle.mid.specs.Grown use Sized };
 ghost { from Rattle.mid.specs.TheConstants use REGS };
 ghost { from Rattle.mid.types use Inst as MidInst };
-
+pub enum Source {
+pub enum Step {
+pub fn both(out: &mut Func, are_halves: bool, op: LaneOp, w: Width, a: Sides, b: Sides) -> Sides
+pub fn hand_over(out: &mut Func, dst: Reg, src: Operand)
+pub fn hold(out: &mut Func, are_halves: bool, bits: u64) -> Sides
+pub fn write(out: &mut Func, lines: &Lines, steps: &[Step]) -> Sides
+pub struct Line {
+pub struct Lines {
+pub struct Sides {
 use ids::Class;
 use machine::Width;
 use mid::{Func, Inst, LaneOp, Operand, Reg};
 use mid_func::build;
 use mid_func::operand::{imm, reg};
-
-/// The parts of an `Inst::Lanes`.
-#[derive(Clone, Copy)]
-pub struct Line {
-    pub op: LaneOp,
-    pub w: Width,
-    pub dst: Reg,
-    pub lhs: Operand,
-    pub rhs: Operand,
-}
-
-/// Two lines of one operation. A line alone stands for both.
-#[derive(Clone, Copy)]
-pub struct Lines {
-    pub low: Line,
-    pub high: Line,
-    /// Their results share a vector register, and so do the results of each step.
-    pub are_halves: bool,
-}
-
-/// A word for each of two lines.
-#[derive(Clone, Copy)]
-pub struct Sides {
-    pub low: Operand,
-    pub high: Operand,
-}
-
-/// What a step reads.
-#[derive(Clone, Copy)]
-pub enum Source {
-    Lhs,
-    Rhs,
-    /// A count, or 0.
-    Number { bits: u64 },
-    /// The result of an earlier step.
-    Made { step: u32 },
-}
-
-#[derive(Clone, Copy)]
-pub enum Step {
-    Apply {
-        op: LaneOp,
-        w: Width,
-        lhs: Source,
-        rhs: Source,
-    },
-    /// A number in a register, which later passes move out of loops.
-    Hold { bits: u64 },
-}
-
-fn class(are_halves: bool, half: Class) -> Class {
-    if are_halves { half } else { Class::Float }
-}
-
-/// The number in two new registers.
-pub fn hold(out: &mut Func, are_halves: bool, bits: u64) -> Sides
-    requires { Sized out.old }
-    ensures { Sized out.new × Holds out.old out.new bits result }
 {
-    let low = build::fresh(out, class(are_halves, Class::Low));
-    hand_over(out, low, imm(bits));
-    let high = build::fresh(out, class(are_halves, Class::High));
-    hand_over(out, high, imm(bits));
-    Sides {
-        low: reg(low),
-        high: reg(high),
-    }
-}
-
-/// `op` of the low words, and then of the high words, each to a new register.
-pub fn both(out: &mut Func, are_halves: bool, op: LaneOp, w: Width, a: Sides, b: Sides) -> Sides
-    requires { Sized out.old }
-    ensures { Sized out.new × MakesBoth out.old out.new op w a b result }
 {
-    let low = build::fresh(out, class(are_halves, Class::Low));
-    build::push(out, on_lanes(op, w, low, a.low, b.low));
-    let high = build::fresh(out, class(are_halves, Class::High));
-    build::push(out, on_lanes(op, w, high, a.high, b.high));
-    Sides {
-        low: reg(low),
-        high: reg(high),
-    }
-}
-
-fn on_lanes(op: LaneOp, w: Width, dst: Reg, lhs: Operand, rhs: Operand) -> Inst
-    ensures { result ≡ MidInst.Lanes op w dst lhs rhs }
 {
-    Inst::Lanes {
-        op,
-        w,
-        dst,
-        lhs,
-        rhs,
-    }
-}
-
-/// Step `k` writes the registers `first + 2 * k` and the next.
-fn sides_of(source: Source, lines: &Lines, first: u32) -> Sides
-    requires { (first ≤ REGS) × IsBefore 16 source }
-    ensures { result ≡ sides_of source lines.now first }
 {
-    match source {
-        Source::Lhs => Sides {
-            low: lines.low.lhs,
-            high: lines.high.lhs,
-        },
-        Source::Rhs => Sides {
-            low: lines.low.rhs,
-            high: lines.high.rhs,
-        },
-        Source::Number { bits } => Sides {
-            low: imm(bits),
-            high: imm(bits),
-        },
-        Source::Made { step } => {
-            let id = first + 2 * step;
-            Sides {
-                low: reg(Reg { id }),
-                high: reg(Reg { id: id + 1 }),
-            }
-        }
-    }
-}
-
-fn write_step(out: &mut Func, lines: &Lines, first: u32, step: Step)
-    requires { Sized out.old × (first ≤ REGS) × ReadsBefore 16 step }
-    ensures { Sized out.new × MakesStep out.old out.new lines.now first step }
 {
-    match step {
-        Step::Apply { op, w, lhs, rhs } => {
-            let (a, b) = (sides_of(lhs, lines, first), sides_of(rhs, lines, first));
-            both(out, lines.are_halves, op, w, a, b);
-        }
-        Step::Hold { bits } => {
-            hold(out, lines.are_halves, bits);
-        }
-    }
-}
-
-/// Gives the results of the last step.
-pub fn write(out: &mut Func, lines: &Lines, steps: &[Step]) -> Sides
-    requires { Sized out.old × AreOrdered steps.now }
-    ensures { Sized out.new × MakesSteps out.old out.new lines.now steps.now result }
 {
-    let first = out.nregs as u32;
-    for index in 0..steps.len() {
-        write_step(out, lines, first, steps[index]);
-    }
-    let step = steps.len() as u32 - 1;
-    sides_of(Source::Made { step }, lines, first)
-}
-
-pub fn hand_over(out: &mut Func, dst: Reg, src: Operand)
-    requires { Sized out.old }
-    ensures {
-        Sized out.new
-        × Wrote out.old out.new (plain (MidInst.Move dst src) ∷ [])
-        × (out.new.nregs ≡ out.old.nregs)
-    }
 {
-    build::push(out, Inst::Move { dst, src });
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};

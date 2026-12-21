@@ -1,6 +1,33 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+
+
+      apic = Apic-afterInit (record Apic.idle { bsp = bootstrap; x2Mode = false });
+      mmu = Mmu.empty;
+      readAhead = none;
+      regs = regs;
+      status = if bootstrap then boot else Status.stopped Stop.waitForSipi;
+      Status.running (EntryPoint.accepted Accepted.init none) (Sem.run Startup.begin cpu regs) in
+    (platform : Platform n)
+    let boot =
+    let regs = record (Regs-afterInit r cpu) { virt = Virt.initial; hidden = HiddenRegs-initial } in
+    record {
+    {n : Nat} (cfg : Config n) (boot : Fin n) (regs : Fin n → Regs) (contents : Contents)
+    }
+    → X86Machine n
+  mem = Memory.initial contents;
+  platform = record platform { inFlight = []; shootdowns = [] };
+  processors = Table.ofFn λ i. Processor-reset (cfg.cpu i) (i == boot) (regs i);
+-- `r` supplies the registers that INIT keeps. The APIC is in xAPIC mode, as Intel's is at
 -- A machine after reset, where one processor is already booting.
+-- Copyright 2026 Anthropic PBC
+-- INIT on every processor: `boot` starts at the reset address and the others wait for a startup
+-- or if the reset address is not RAM, as on real boards. SDM 3A 11.4 and 12.1, APM 2 14.1.
+-- power-on and AMD's once firmware has turned it on. SDM 3A 13.12.5.1, APM 2 16.10.
+-- signal. `regs` gives what INIT keeps. The first fetch is stuck if CR0.CD is set, as at power-on,
+-- SPDX-License-Identifier: Apache-2.0
+Machine-reset {n} cfg boot regs contents platform = record {
+Processor-reset cpu bootstrap r =
+unfoldable pub Machine-reset :
+unfoldable pub Processor-reset : (cpu : CpuModel) (bootstrap : Bool) (r : Regs) → Processor
 use X86.Base.Address.{Contents}
 use X86.Base.Table
 use X86.Config.Config.{Config, CpuModel}
@@ -19,31 +46,4 @@ use X86.Sem.Sem
 use X86.State.Apic
 use X86.State.Regs.{HiddenRegs-initial, Regs}
 use X86.State.Virt
-
--- `r` supplies the registers that INIT keeps. The APIC is in xAPIC mode, as Intel's is at
--- power-on and AMD's once firmware has turned it on. SDM 3A 13.12.5.1, APM 2 16.10.
-unfoldable pub Processor-reset : (cpu : CpuModel) (bootstrap : Bool) (r : Regs) → Processor
-Processor-reset cpu bootstrap r =
-    let regs = record (Regs-afterInit r cpu) { virt = Virt.initial; hidden = HiddenRegs-initial } in
-    let boot =
-      Status.running (EntryPoint.accepted Accepted.init none) (Sem.run Startup.begin cpu regs) in
-    record {
-      regs = regs;
-      status = if bootstrap then boot else Status.stopped Stop.waitForSipi;
-      mmu = Mmu.empty;
-      apic = Apic-afterInit (record Apic.idle { bsp = bootstrap; x2Mode = false });
-      readAhead = none;
-    }
-
--- INIT on every processor: `boot` starts at the reset address and the others wait for a startup
--- signal. `regs` gives what INIT keeps. The first fetch is stuck if CR0.CD is set, as at power-on,
--- or if the reset address is not RAM, as on real boards. SDM 3A 11.4 and 12.1, APM 2 14.1.
-unfoldable pub Machine-reset :
-    {n : Nat} (cfg : Config n) (boot : Fin n) (regs : Fin n → Regs) (contents : Contents)
-    (platform : Platform n)
-    → X86Machine n
-Machine-reset {n} cfg boot regs contents platform = record {
-  processors = Table.ofFn λ i. Processor-reset (cfg.cpu i) (i == boot) (regs i);
-  mem = Memory.initial contents;
-  platform = record platform { inFlight = []; shootdowns = [] };
 }

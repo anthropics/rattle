@@ -1,10 +1,10 @@
--- expect: reject [IllSorted] X
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
 -- (docs/kernel/cubical.md, "The judgmental layer").
+-- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+-- Accepted with `Ext (i. A) []` instead: accept/indexed-families/IndexIsALineTwin.core.antt.
 -- An index telescope is a telescope of types (docs/kernel/signatures.md R1).
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [IllSorted] X
 -- Here the line `𝕀 → A` stands in that place, and nowhere else: the declaration has no constructor, so
 -- no field repeats it.
--- Accepted with `Ext (i. A) []` instead: accept/indexed-families/IndexIsALineTwin.core.antt.
+-- SPDX-License-Identifier: Apache-2.0
 data X (A : Type 0) : (𝕀 → A) → Type 0 where

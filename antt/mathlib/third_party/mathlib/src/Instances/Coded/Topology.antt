@@ -1,8 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
+
+
+      {a : RingHomInvPair σ σ'} {b : RingHomInvPair σ' σ} {M : Type μ} ⦃cM : Coded M⦄
+      {R : Type ℓ} {S : Type κ} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {σ : R →+* S} {σ' : S →+* R}
+      → Coded (ContinuousLinearEquiv σ σ' ⦃rhipσσ' = a⦄ ⦃rhipσ'σ = b⦄ M M₂)
+      ⦃modSM₂ : Module S M₂⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄
+      ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄
+  coded' {a} {b} = ContinuousLinearEquiv.coded ⦃rhipσσ' = a⦄ ⦃rhipσ'σ = b⦄
+  instance abbrev pub coded' {ℓ κ μ ν} :
+  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use coded
 -- `Coded` for the `all_` sets; `Coded.antt` says why.
+-- Copyright 2026 Anthropic PBC
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apache-2.0
 from mathlib.Algebra.Group.Monoid use AddCommMonoid
 from mathlib.Algebra.Module.Defs use Module
 from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair
@@ -12,17 +23,6 @@ from mathlib.Instances.Parts.Data use semirings
 from mathlib.Prelude.Base use Coded
 from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv
 from mathlib.Topology.Defs.Basic use TopologicalSpace
-pub mod ContinuousLinearEquiv where
-  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use coded
-
-pub mod ContinuousLinearEquiv where
-  instance abbrev pub coded' {ℓ κ μ ν} :
-      {R : Type ℓ} {S : Type κ} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {σ : R →+* S} {σ' : S →+* R}
-      {a : RingHomInvPair σ σ'} {b : RingHomInvPair σ' σ} {M : Type μ} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄
-      ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄
-      ⦃modSM₂ : Module S M₂⦄
-      → Coded (ContinuousLinearEquiv σ σ' ⦃rhipσσ' = a⦄ ⦃rhipσ'σ = b⦄ M M₂)
-  coded' {a} {b} = ContinuousLinearEquiv.coded ⦃rhipσσ' = a⦄ ⦃rhipσ'σ = b⦄
-
 pub from ContinuousLinearEquiv use coded' as ContinuousLinearEquiv-coded'
+pub mod ContinuousLinearEquiv where
+pub mod ContinuousLinearEquiv where

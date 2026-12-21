@@ -1,35 +1,35 @@
+
+
+
+
+        (cycle_measure (suc B.callees) B.size B.witnesses);
+      nested (rank_cost B.callees) B.witnesses.generic height
+    AreMet, Budget, Goal, InheritedGoal, IsMet, MayRoam, own_floor, within_size
+    the_base, the_declarations, the_lifetimes, the_machine, the_notes
+  alive = B.witnesses.alive;
+  depth = B.witnesses.depth;
+  during = during;
+  generic = nested_cost (rank_cost B.callees) B.witnesses.generic height;
+  is_deep = λ lower less. B.is_deep lower (one_more lower B.callees less);
+  level = level;
+  measure =
+  rank = B.callees;
+-- A bound's methods, and a cycle's functions on smaller arguments, are at height 0. Any other callee
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
+-- is one above the witnesses that it is given. A body may call at every height.
 -- One function's goal.
-
-mod Goal {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub at_height : Budget → (during : Lifetime) (level height : ℕ) → Floor
+at_height B during level height = record {
 from Prim.Native.Nat use suc, ℕ, ◌<◌
 from RattleDescriptions.Calls use Floor
 from RattleDescriptions.Function {𝓁} use cycle_measure
-pub from RattleDescriptions.Linking.Goals {𝓁} use
-    AreMet, Budget, Goal, InheritedGoal, IsMet, MayRoam, own_floor, within_size
 from RattleDescriptions.Mode {𝓁} use nested, nested_cost, rank_cost
 from RattleOwnership.Lifetime use Lifetime
 from RattleOwnership.Setting {𝓁} use
-    the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleSpecs.Contract {𝓁} use the_logic
-
-pub one_more : (a b : ℕ) → a < b → a < suc b
+mod Goal {𝓁} where
 one_more _ _ less = omega only less
-
--- A bound's methods, and a cycle's functions on smaller arguments, are at height 0. Any other callee
--- is one above the witnesses that it is given. A body may call at every height.
-abbrev pub at_height : Budget → (during : Lifetime) (level height : ℕ) → Floor
-at_height B during level height = record {
-  measure =
-      nested (rank_cost B.callees) B.witnesses.generic height
-        (cycle_measure (suc B.callees) B.size B.witnesses);
-  generic = nested_cost (rank_cost B.callees) B.witnesses.generic height;
-  during = during;
-  level = level;
-  alive = B.witnesses.alive;
-  depth = B.witnesses.depth;
-  rank = B.callees;
-  is_deep = λ lower less. B.is_deep lower (one_more lower B.callees less);
+pub from RattleDescriptions.Linking.Goals {𝓁} use
+pub one_more : (a b : ℕ) → a < b → a < suc b
 }

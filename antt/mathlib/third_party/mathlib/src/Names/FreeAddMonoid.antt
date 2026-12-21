@@ -1,46 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `FreeAddMonoid`.
 
-unfoldable pub from mathlib.Algebra.FreeMonoid.Basic use FreeAddMonoid
-pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use
-    Mem, add_cancel_monoid, cases_on-zero, cases_on_of_add, comp-lift, free_add_monoid_congr_of,
+
+    count_apply, count_of, count_p'-add, count_p'-zero, count_p_apply, count_p_of
+    equiv_with_zero_free_add_semigroup
+    equiv_with_zero_free_add_semigroup_apply, equiv_with_zero_free_add_semigroup_symm_apply
     free_add_monoid_congr_symm_of, has_membership, hom-eq, hom-eq_iff, hom-map-lift, induction_on,
     induction_on', inhabited, length-Surjective, length-add, length-eq-four, length-eq-one,
     length-eq-three, length-eq-two, length-eq-zero, length-reverse, length-zero, length_of,
     lift-comp_of, lift-eval_of, lift-of_list, lift-restrict, lift_apply, lift_of_comp-eq-map,
     lift_symm_apply, map-Surjective, map-comp, map-id, map-map, map_apply_map_symm_eq, map_of,
     map_symm_apply_map-eq, mem-add, mem-map, mem_of, mem_of_self, mk_add_action, not_mem-zero,
-    of_Injective, of_list-append, of_list-comp-to_list, of_list-cons, of_list-flatten, of_list-map,
-    of_list-nil, of_list-singleton, of_list-to_list, of_list-vadd, of_list_symm, of_ne-zero,
-    of_vadd, rec_on-zero, rec_on_of_add, reverse-add, reverse-reverse, reverse_of, sum_aux-eq,
-    to_list-add, to_list-comp-of_list, to_list-map, to_list-of_list, to_list-sum, to_list-zero,
-    to_list_of, to_list_of_add, to_list_symm, to_list·, unique, unique_add_units, vadd_def,
-    zero-ne_of
-unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use
-    Memᵖ, cases_on, coded, free_add_monoid_congr, length, lift, map, of, of_list, rec_on, reverse,
-    sum_aux, to_list, unwrap, wrap
-pub from mathlib.Algebra.FreeMonoid.Count.FreeAddMonoid use
-    count_apply, count_of, count_p'-add, count_p'-zero, count_p_apply, count_p_of
-unfoldable pub from mathlib.Algebra.FreeMonoid.Count.FreeAddMonoid use count, count_p, count_p'
-pub from mathlib.Algebra.FreeMonoid.FreeSemigroup.FreeAddMonoid use
-    equiv_with_zero_free_add_semigroup_apply, equiv_with_zero_free_add_semigroup_symm_apply
-unfoldable pub from mathlib.Algebra.FreeMonoid.FreeSemigroup.FreeAddMonoid use
-    equiv_with_zero_free_add_semigroup
-pub from mathlib.Algebra.FreeMonoid.Symbols.FreeAddMonoid use
-    mem-symbols, symbols-add, symbols-zero, symbols_of
-unfoldable pub from mathlib.Algebra.FreeMonoid.Symbols.FreeAddMonoid use symbols
-pub from mathlib.Algebra.FreeMonoid.UniqueProds.FreeAddMonoid use two_unique_sums
-pub from mathlib.Algebra.Group.Submonoid.Membership.FreeAddMonoid use closure-range_of, mrange-lift
-pub from mathlib.GroupTheory.Finiteness.FreeAddMonoid use fg
-pub from mathlib.LinearAlgebra.PiTensorProduct.Basic.FreeAddMonoid use to_pi_tensor_product
-pub from mathlib.SetTheory.Cardinal.Free.FreeAddMonoid use countable, infinite
-pub mod Mem where
-  pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.Mem use fold, «unfold»
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.cases_on-zero,
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.cases_on_of_add,
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.free_add_monoid_congr_of,
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.free_add_monoid_congr_symm_of,
@@ -53,8 +22,8 @@ pub ruleset simps = (mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.cases_on-zer
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.lift-of_list,
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.lift-restrict,
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.lift_symm_apply,
-    mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.map-Surjective,
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.map-id,
+    mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.map-Surjective,
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.map_apply_map_symm_eq,
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.map_of,
     mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.map_symm_apply_map-eq,
@@ -87,3 +56,34 @@ pub ruleset simps = (mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.cases_on-zer
     mathlib.Algebra.FreeMonoid.Symbols.FreeAddMonoid.symbols-add,
     mathlib.Algebra.FreeMonoid.Symbols.FreeAddMonoid.symbols-zero,
     mathlib.Algebra.FreeMonoid.Symbols.FreeAddMonoid.symbols_of)
+    Mem, add_cancel_monoid, cases_on-zero, cases_on_of_add, comp-lift, free_add_monoid_congr_of,
+    mem-symbols, symbols-add, symbols-zero, symbols_of
+    Memᵖ, cases_on, coded, free_add_monoid_congr, length, lift, map, of, of_list, rec_on, reverse,
+    of_Injective, of_list-append, of_list-comp-to_list, of_list-cons, of_list-flatten, of_list-map,
+    of_list-nil, of_list-singleton, of_list-to_list, of_list-vadd, of_list_symm, of_ne-zero,
+    of_vadd, rec_on-zero, rec_on_of_add, reverse-add, reverse-reverse, reverse_of, sum_aux-eq,
+    sum_aux, to_list, unwrap, wrap
+    to_list-add, to_list-comp-of_list, to_list-map, to_list-of_list, to_list-sum, to_list-zero,
+    to_list_of, to_list_of_add, to_list_symm, to_list·, unique, unique_add_units, vadd_def,
+    zero-ne_of
+  pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.Mem use fold, «unfold»
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `FreeAddMonoid`.
+-- ── rulesets
+pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use
+pub from mathlib.Algebra.FreeMonoid.Count.FreeAddMonoid use
+pub from mathlib.Algebra.FreeMonoid.FreeSemigroup.FreeAddMonoid use
+pub from mathlib.Algebra.FreeMonoid.Symbols.FreeAddMonoid use
+pub from mathlib.Algebra.FreeMonoid.UniqueProds.FreeAddMonoid use two_unique_sums
+pub from mathlib.Algebra.Group.Submonoid.Membership.FreeAddMonoid use closure-range_of, mrange-lift
+pub from mathlib.GroupTheory.Finiteness.FreeAddMonoid use fg
+pub from mathlib.LinearAlgebra.PiTensorProduct.Basic.FreeAddMonoid use to_pi_tensor_product
+pub from mathlib.SetTheory.Cardinal.Free.FreeAddMonoid use countable, infinite
+pub mod Mem where
+pub ruleset simps = (mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid.cases_on-zero,
+unfoldable pub from mathlib.Algebra.FreeMonoid.Basic use FreeAddMonoid
+unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use
+unfoldable pub from mathlib.Algebra.FreeMonoid.Count.FreeAddMonoid use count, count_p, count_p'
+unfoldable pub from mathlib.Algebra.FreeMonoid.FreeSemigroup.FreeAddMonoid use
+unfoldable pub from mathlib.Algebra.FreeMonoid.Symbols.FreeAddMonoid use symbols

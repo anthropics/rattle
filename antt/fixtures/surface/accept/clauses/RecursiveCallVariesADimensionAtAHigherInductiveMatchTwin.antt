@@ -1,18 +1,18 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Twin of accept/clauses/RecursiveCallVariesADimensionAtAHigherInductiveMatch.antt: the extension type with no faces
--- is a type, so the motive may end in it and the induction hypothesis is a whole cube, applied at any dimension.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data T : Type 0 where
+
+  l : (i : 𝕀) → T [ i = 0 ↦ pt | i = 1 ↦ pt ]
   pt : T
   s : T → T
-  l : (i : 𝕀) → T [ i = 0 ↦ pt | i = 1 ↦ pt ]
-
+  suc : ℕ → ℕ
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- is a type, so the motive may end in it and the induction hypothesis is a whole cube, applied at any dimension.
+-- SPDX-License-Identifier: Apache-2.0
+-- Twin of accept/clauses/RecursiveCallVariesADimensionAtAHigherInductiveMatch.antt: the extension type with no faces
 abbrev f : T → (i : 𝕀) → ℕ [ ]
-f pt = λ i. zero
-f (s x) = λ i. f x 0
+data T : Type 0 where
+data ℕ : Type 0 where
 f (l j) = λ i. zero
+f (s x) = λ i. f x 0
+f pt = λ i. zero

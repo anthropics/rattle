@@ -1,25 +1,25 @@
--- expect: reject [Unsolved] inst
--- message: s H ψ` ≟
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Under `ψ` the second blank has to ignore `y` on `ψ` alone. `general` forces it to `s y ψ`. In `inst` nothing forces it: `s y ψ` and `s zero ψ` both fit.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Eq (x : ℕ) : ℕ → Type 0 where
+
+
+
   rf : Eq x x
-
-abbrev by : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (G H : (𝔽 → ℕ) → Type 0) (f : (ψ : 𝔽) → [ ψ ] → ℕ) (u : ℕ → 𝔽 → ℕ)
-  → ((y : ℕ) → G (u y) → G (λ ψ. s y ψ))
+  suc : ℕ → ℕ
+  zero : ℕ
   → ((y : ℕ) (ψ : 𝔽) → [ ψ ] → Eq (f ψ) (suc (u y ψ)))
+  → ((y : ℕ) → G (u y) → G (λ ψ. s y ψ))
   → (H (u zero) → H (λ ψ. s zero ψ))
   → ℕ → 𝔽 → ℕ
-by s G H f u a b c = u
-
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [Unsolved] inst
+-- message: s H ψ` ≟
+-- SPDX-License-Identifier: Apache-2.0
+-- Under `ψ` the second blank has to ignore `y` on `ψ` alone. `general` forces it to `s y ψ`. In `inst` nothing forces it: `s y ψ` and `s zero ψ` both fit.
+abbrev by : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (G H : (𝔽 → ℕ) → Type 0) (f : (ψ : 𝔽) → [ ψ ] → ℕ) (u : ℕ → 𝔽 → ℕ)
 abbrev general : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (G H : (𝔽 → ℕ) → Type 0) → ℕ → 𝔽 → ℕ
-general s G H = by s G H (λ ψ. _) (λ y. _) (λ y g. g) (λ y ψ. rf) (λ g. g)
-
 abbrev inst : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (H : (𝔽 → ℕ) → Type 0) → ℕ → 𝔽 → ℕ
+by s G H f u a b c = u
+data Eq (x : ℕ) : ℕ → Type 0 where
+data ℕ : Type 0 where
+general s G H = by s G H (λ ψ. _) (λ y. _) (λ y g. g) (λ y ψ. rf) (λ g. g)
 inst s H = by s (λ _. ℕ) H (λ ψ. _) (λ y. _) (λ y g. g) (λ y ψ. rf) (λ g. g)

@@ -1,8 +1,33 @@
+
+
+
+
+
+
+
+      (goal : Goal (runner_of this.host)) (locals : Locals) (h : Heap) (from : ℕ) (s : Core)
+      (locals : Locals) (h : Heap) (s : Core)
+      (rest : Flow → Computation)
+      Goal (runner_of this.host) → Scope this → (to : ℕ) (rest : Flow → Computation) → Type 0
+      → At this goal scope.frames (rest (normally locals)) h to s
+      → At this goal scope.frames (statement_tree statement locals >>= rest) h from s
+      → GoesOn goal scope (past code from) rest
+      → IsAt code from
+      → Ready this scope locals h.memory s
+      → Ready this scope locals h.memory s
+  abbrev pub body_tree : Body → Locals → Tree (Op ⊕ Call) Flow
+  abbrev pub GoesOn :
+  abbrev pub IsAt : Code → (from : ℕ) → Type 0
+  abbrev pub IsRunBy : Scope this → Statement → Code → Type 1
+  abbrev pub statement_tree : Statement → Locals → Tree (Op ⊕ Call) Flow
+  body_tree = run_body this.context (local_types this.f)
+  GoesOn goal scope to rest =
+  IsAt = Placed.At linked.text
+  IsRunBy scope statement code =
+  statement_tree = run_statement this.context (local_types this.f)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What is claimed of code that runs from its start to its end.
-
 from Prim.Native.Nat use ℕ
 from Rattle.assembler.specs.Loaded use Linked
 from Rattle.assembler.specs.Machine use Core
@@ -15,33 +40,8 @@ from RattleMachine.Thread use Computation
 from RattleMini.Code use Code
 from RattleMiniProof.Host use runner_of
 from RattleMiniProof.Invariant use Activation, At, Heap, Ready, Scope
-use RattleMiniProof.Machine.Placed as Placed
 from RattleMiniProof.Machine.Placed use past
 from RattleTrees.Node use ◌⊕◌
 from RattleTrees.Tree use Tree, ◌>>=◌
-
 mod _ {linked : Linked} (this : Activation linked) where
-  abbrev pub IsAt : Code → (from : ℕ) → Type 0
-  IsAt = Placed.At linked.text
-
-  abbrev pub statement_tree : Statement → Locals → Tree (Op ⊕ Call) Flow
-  statement_tree = run_statement this.context (local_types this.f)
-
-  abbrev pub body_tree : Body → Locals → Tree (Op ⊕ Call) Flow
-  body_tree = run_body this.context (local_types this.f)
-
-  abbrev pub GoesOn :
-      Goal (runner_of this.host) → Scope this → (to : ℕ) (rest : Flow → Computation) → Type 0
-  GoesOn goal scope to rest =
-      (locals : Locals) (h : Heap) (s : Core)
-      → Ready this scope locals h.memory s
-      → At this goal scope.frames (rest (normally locals)) h to s
-
-  abbrev pub IsRunBy : Scope this → Statement → Code → Type 1
-  IsRunBy scope statement code =
-      (goal : Goal (runner_of this.host)) (locals : Locals) (h : Heap) (from : ℕ) (s : Core)
-      (rest : Flow → Computation)
-      → IsAt code from
-      → Ready this scope locals h.memory s
-      → GoesOn goal scope (past code from) rest
-      → At this goal scope.frames (statement_tree statement locals >>= rest) h from s
+use RattleMiniProof.Machine.Placed as Placed

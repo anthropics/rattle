@@ -1,12 +1,12 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Beside ClausesLeaveAnArgumentBeforeADimensionToTheRightHandSide: with the argument before the dimension among the patterns,
--- the dimension comes first among what is left to the right-hand sides.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
+  suc : ℕ → ℕ
+  zero : ℕ
+-- Beside ClausesLeaveAnArgumentBeforeADimensionToTheRightHandSide: with the argument before the dimension among the patterns,
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- the dimension comes first among what is left to the right-hand sides.
 abbrev h : ℕ → ℕ → (i : 𝕀) → ℕ
-h zero m = λ i. m
+data ℕ : Type 0 where
 h (suc n) m = λ i. suc (h n m i)
+h zero m = λ i. m

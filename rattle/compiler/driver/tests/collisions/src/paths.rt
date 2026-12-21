@@ -1,97 +1,97 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Paths as text, and the renaming that gives two of them one id.
 
-use crate::invert;
-use base::{ItemId, ItemPath, Name};
-use std::collections::HashSet;
 
-/// A number stands for itself.
-pub fn id_of(path: &str) -> ItemId {
-    match path.parse::<u64>() {
-        Ok(bits) => ItemId::from_bits(bits),
-        Err(_) => ItemPath::new(path.split("::").map(|it| Name::new(it)).collect()).id(),
-    }
-}
 
-/// Adds the ids that none of the paths has.
-pub fn add_missing(ids: Vec<ItemId>, paths: &mut Vec<String>) {
-    let mut known: HashSet<ItemId> = paths.iter().map(|it| id_of(it)).collect();
-    for id in ids {
-        if known.insert(id) {
-            paths.push(format!("{}", id.to_bits()));
-        }
-    }
-}
 
-/// One of the path's free names, and a new one that gives it the same id as the other path.
-pub fn colliding(path: &str, other: &str, free: &HashSet<String>) -> Option<(String, String)> {
-    for name in pieces(path).iter().rev() {
-        if free.contains(name)
+
+
+
+
+
             && let Some(ending) = ending_for(name, path, other)
-        {
+            all.push(prefix.clone());
+            in_name = !in_name;
+            invert::for_endings(before, one, another),
+            new
+            paths.push(format!("{}", id.to_bits()));
+            piece.as_str()
+            pieces.push(std::mem::replace(&mut piece, String::new()));
+            prefix.push_str("::");
+            prefix.push_str(name);
             return Some((name.clone(), format!("{name}{ending}")));
-        }
-    }
-    None
-}
-
-fn ending_for(name: &str, path: &str, other: &str) -> Option<String> {
-    match (
-        cut_after(name, path).as_slice(),
-        cut_after(name, other).as_slice(),
-    ) {
         ([before, after], [_]) => Some(invert::for_id(before, after, id_of(other))),
         ([before, one], [same, another]) if before == same =>
-            invert::for_endings(before, one, another),
         _ => None,
-    }
-}
-
-fn cut_after(name: &str, path: &str) -> Vec<String> {
-    let marked = rename(path, name, &format!("{name}?"));
-    marked.split("?").map(|it| String::from(it)).collect()
-}
-
-pub fn rename(text: &str, old: &str, new: &str) -> String {
-    let mut renamed = String::new();
-    for piece in &pieces(text) {
-        renamed.push_str(if piece.as_str() == old {
-            new
-        } else {
-            piece.as_str()
-        });
-    }
-    renamed
-}
-
-/// Cuts the text into names and what is between them.
-pub fn pieces(text: &str) -> Vec<String> {
-    let (mut pieces, mut piece, mut in_name) = (Vec::new(), String::new(), false);
-    for next in text.chars() {
-        if in_name != (next.is_ascii_alphanumeric() || next == '_') {
-            pieces.push(std::mem::replace(&mut piece, String::new()));
-            in_name = !in_name;
-        }
-        piece.push(next);
-    }
-    pieces.push(piece);
-    pieces
-}
-
-/// In order, and each once.
-pub fn with_prefixes(paths: &[String]) -> Vec<String> {
-    let mut all = Vec::new();
-    for path in paths {
-        let mut prefix = String::new();
+        cut_after(name, other).as_slice(),
+        cut_after(name, path).as_slice(),
+        Err(_) => ItemPath::new(path.split("::").map(|it| Name::new(it)).collect()).id(),
         for name in path.split("::") {
-            prefix.push_str(name);
-            all.push(prefix.clone());
-            prefix.push_str("::");
+        if free.contains(name)
+        if in_name != (next.is_ascii_alphanumeric() || next == '_') {
+        if known.insert(id) {
+        let mut prefix = String::new();
+        Ok(bits) => ItemId::from_bits(bits),
+        piece.push(next);
+        renamed.push_str(if piece.as_str() == old {
+        {
         }
-    }
-    all.sort();
-    all.dedup();
+        }
+        }
+        }
+        } else {
+        });
+    ) {
     all
+    all.dedup();
+    all.sort();
+    for id in ids {
+    for name in pieces(path).iter().rev() {
+    for next in text.chars() {
+    for path in paths {
+    for piece in &pieces(text) {
+    let (mut pieces, mut piece, mut in_name) = (Vec::new(), String::new(), false);
+    let marked = rename(path, name, &format!("{name}?"));
+    let mut all = Vec::new();
+    let mut known: HashSet<ItemId> = paths.iter().map(|it| id_of(it)).collect();
+    let mut renamed = String::new();
+    marked.split("?").map(|it| String::from(it)).collect()
+    match (
+    match path.parse::<u64>() {
+    None
+    pieces
+    pieces.push(piece);
+    renamed
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Paths as text, and the renaming that gives two of them one id.
+/// A number stands for itself.
+/// Adds the ids that none of the paths has.
+/// Cuts the text into names and what is between them.
+/// In order, and each once.
+/// One of the path's free names, and a new one that gives it the same id as the other path.
+fn cut_after(name: &str, path: &str) -> Vec<String> {
+fn ending_for(name: &str, path: &str, other: &str) -> Option<String> {
+pub fn add_missing(ids: Vec<ItemId>, paths: &mut Vec<String>) {
+pub fn colliding(path: &str, other: &str, free: &HashSet<String>) -> Option<(String, String)> {
+pub fn id_of(path: &str) -> ItemId {
+pub fn pieces(text: &str) -> Vec<String> {
+pub fn rename(text: &str, old: &str, new: &str) -> String {
+pub fn with_prefixes(paths: &[String]) -> Vec<String> {
+use base::{ItemId, ItemPath, Name};
+use crate::invert;
+use std::collections::HashSet;
+}
+}
+}
+}
+}
+}
+}
 }

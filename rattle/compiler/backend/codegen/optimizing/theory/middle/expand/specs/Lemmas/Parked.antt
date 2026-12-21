@@ -1,8 +1,94 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+              (rw same at r ∙ get_or-set_same f.blocks l row no_block (omega W.room.1))
+            (r ∙ get_or-set_other f.blocks l x row no_block other));
+            (rw (false_unless_Passes (eqb x l) λ u. other (eq_of_Passes-eqb x l u)) at e) in
+            code f' (prefix_then back p)
+            d.1 f' (prefix_then back p) (r ∙ get_or-set_other f.blocks l x row no_block other))
+            ∙ some-injective _ _ is))
+          d.1 f' (prefix_then (prefix-closed f l Term.Stuck) p)
+          W.done x c'
+          λ f' p r.
+          λ f' p r. rw same (
+        (d.0,
+        (rw same inside,
+        first = (block_row f l).insts.first;
+        len = f.ninsts - (block_row f l).insts.first;
+        let d =
+        let is : some c ≡ some c' = rw (same, true_of_Passes (eqb l l) (Passes-eqb_self l)) at e in
+        λ f' p r.
+        → block_code f' l ≡ c)
+        → block_row f' l ≡ record { insts = (block_row f l).insts; term = t }
+        → Prefix f f'
+      (d.0,
+      cases = λ i h. refl;
+      counts = (omega, omega, omega, omega, omega);
+      insts = record {
+      insts = λ i h. refl;
+      let d = W.done x c e in
+      let other : x ≡ l → ⊥ = λ same. none-ne-some c (sym (op l here) ∙ rw same at e) in
+      operands = λ i h. refl;
+      results = λ i h. refl;
+      term = Term.Stuck;
+      };
+    back : Prefix f (patched f l t)
+    back = record {
+    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
+    row : Block
+    row : Block
+    row = record {
+    row = record { insts = (block_row f l).insts; term = t }
+    with_blocks f (set f.blocks l (record { insts = (block_row f l).insts; term = t })) f.nblocks
+    | no other ↦
+    | yes same ↦
+    }
+    }
+    → ((f' : Func)
+    → l < f.nblocks
+    → Open w
+    → w.ended l ≡ none
+    → w.here ≡ none
+    → w.here ≡ some l
+    → Writes (closed f l Term.Stuck) (parked w)
+    → Writes (patched f l t) (ended_as w l c)
+    → Writes f w
+    → Writes f w
+  ];
+  area = w.area;
+  count = W.count;
+  count = W.count;
+  done = λ x c e.
+  done = λ x c' e. elim (ℕ_discrete x l) [
+  ended = λ x. cond (eqb x l) (some c) (w.ended x);
+  hand = λ x e. absurd (none-ne-some x (sym gone ∙ e));
+  hand = λ x e. absurd (none-ne-some x e);
+  here = w.here;
+  lines = w.lines;
+  named = w.named;
+  room = (W.room.0, omega (length-set f.blocks l row, W.room.1));
+  room = (W.room.0, omega (length-set f.blocks l row, W.room.1));
+  sized = W.sized;
+  sized = W.sized;
+  where
+  where
 -- A block that ends before the blocks that its end names: the pass ends it stuck, writes the others
 -- and then sets its end. Until then it stands as no block at all.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- the block l of what was written ended as c
+-- what patch_branch does
+abbrev pub ended_as : Written → ℕ → Code → Written
+abbrev pub parked : Written → Written
+abbrev pub patched : Func → ℕ → Term → Func
+ended_as w l c = record {
+from native.Bool use eqb
+from native.Decide use ℕ_discrete
+from native.List use get_or-set_same, length-set, set
 from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
 from Rattle.expand_theory.specs.Lemmas.Steps use prefix-closed
 from Rattle.lower_build.specs.Lemmas.Pushes use prefix_then
@@ -12,102 +98,16 @@ from Rattle.mid.specs.Grown use block_row, closed, no_block, with_blocks
 from Rattle.mid.types use Block-Type as Block, Func, Term
 from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
 from RattleLemmas.Proofs.Tests use
-    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
-from native.Bool use eqb
-from native.Decide use ℕ_discrete
-from native.List use get_or-set_same, length-set, set
 from std.Bool use cond
 from std.List use []
 from std.Option use none, none-ne-some, some, some-injective
 from std.Path use refl, sym, ◌∙◌, ◌≡◌
-
-abbrev pub parked : Written → Written
 parked w = record { here = none; lines = []; ended = w.ended; named = w.named; area = w.area }
-
--- the block l of what was written ended as c
-abbrev pub ended_as : Written → ℕ → Code → Written
-ended_as w l c = record {
-  here = w.here;
-  lines = w.lines;
-  ended = λ x. cond (eqb x l) (some c) (w.ended x);
-  named = w.named;
-  area = w.area;
-}
-
--- what patch_branch does
-abbrev pub patched : Func → ℕ → Term → Func
 patched f l t =
-    with_blocks f (set f.blocks l (record { insts = (block_row f l).insts; term = t })) f.nblocks
-
 pub Writes-park : (f : Func) (w : Written) (l : ℕ)
-    → w.here ≡ some l
-    → Open w
-    → Writes f w
-    → Writes (closed f l Term.Stuck) (parked w)
-Writes-park f w l here op W = record {
-  room = (W.room.0, omega (length-set f.blocks l row, W.room.1));
-  count = W.count;
-  sized = W.sized;
-  done = λ x c e.
-      let d = W.done x c e in
-      let other : x ≡ l → ⊥ = λ same. none-ne-some c (sym (op l here) ∙ rw same at e) in
-      (d.0,
-        λ f' p r.
-          d.1 f' (prefix_then (prefix-closed f l Term.Stuck) p)
-            (r ∙ get_or-set_other f.blocks l x row no_block other));
-  hand = λ x e. absurd (none-ne-some x e);
-}
-  where
-    row : Block
-    row = record {
-      insts = record {
-        first = (block_row f l).insts.first;
-        len = f.ninsts - (block_row f l).insts.first;
-      };
-      term = Term.Stuck;
-    }
-
 pub Writes-patch : (f : Func) (w : Written) (l : ℕ) (t : Term) (c : Code)
-    → w.here ≡ none
-    → w.ended l ≡ none
-    → l < f.nblocks
-    → Writes f w
-    → ((f' : Func)
-        → Prefix f f'
-        → block_row f' l ≡ record { insts = (block_row f l).insts; term = t }
-        → block_code f' l ≡ c)
-    → Writes (patched f l t) (ended_as w l c)
+Writes-park f w l here op W = record {
 Writes-patch f w l t c gone unended inside W code = record {
-  room = (W.room.0, omega (length-set f.blocks l row, W.room.1));
-  count = W.count;
-  sized = W.sized;
-  done = λ x c' e. elim (ℕ_discrete x l) [
-    | yes same ↦
-        let is : some c ≡ some c' = rw (same, true_of_Passes (eqb l l) (Passes-eqb_self l)) at e in
-        (rw same inside,
-          λ f' p r. rw same (
-            code f' (prefix_then back p)
-              (rw same at r ∙ get_or-set_same f.blocks l row no_block (omega W.room.1))
-            ∙ some-injective _ _ is))
-    | no other ↦
-        let d =
-          W.done x c'
-            (rw (false_unless_Passes (eqb x l) λ u. other (eq_of_Passes-eqb x l u)) at e) in
-        (d.0,
-          λ f' p r.
-            d.1 f' (prefix_then back p) (r ∙ get_or-set_other f.blocks l x row no_block other))
-  ];
-  hand = λ x e. absurd (none-ne-some x (sym gone ∙ e));
 }
-  where
-    row : Block
-    row = record { insts = (block_row f l).insts; term = t }
-
-    back : Prefix f (patched f l t)
-    back = record {
-      insts = λ i h. refl;
-      operands = λ i h. refl;
-      results = λ i h. refl;
-      cases = λ i h. refl;
-      counts = (omega, omega, omega, omega, omega);
-    }
+}
+}

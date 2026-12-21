@@ -1,23 +1,23 @@
+
+
+
+
+  pub code : Compiled.Linked
+  pub code : List Definition
+  pub one_pass : List ℕ
+  pub one_pass : List ℕ
+  pub pieces : List Compiled.Piece
+  pub reached : List ℕ
+  pub reached : List ℕ
+  pub share : Share
+  pub shares : List Share
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What passes from one step to the next.
-
 from Prim.Native.Nat use ℕ
-use Rattle.codegen.specs.Files as Compiled
 from Rattle.object.specs.Object use Definition
 from Rattle.specialized.specs.Internal.Shares use Share
 from std.List use List
-
-pub record Part : Type 0 where
-  pub share : Share
-  pub pieces : List Compiled.Piece
-  pub code : List Definition
-  pub reached : List ℕ
-  pub one_pass : List ℕ
-
 pub record Linked : Type 0 where
-  pub shares : List Share
-  pub code : Compiled.Linked
-  pub reached : List ℕ
-  pub one_pass : List ℕ
+pub record Part : Type 0 where
+use Rattle.codegen.specs.Files as Compiled

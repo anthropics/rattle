@@ -1,312 +1,312 @@
--- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Simon Hudon, Mario Carneiro
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        λ n. rw (dite-eq_right n, dite-eq_right n)
+        λ n. rw (dite-eq_right n, dite-eq_right n, dite-eq_right n)
+        λ n. rw (dite-eq_right n, dite-eq_right n, dite-eq_right n)
+        λ q. rw (dite-eq_right q, dite-eq_right q)
+        λ q. rw (dite-eq_right q, dite-eq_right q)
+        λ q. rw (dite-eq_right q, dite-eq_right q)
+        λ q. rw (dite-eq_right q, dite-eq_right q)
+        λ q. rw (dite-eq_right q, dite-eq_right q)
+        λ q. rw (dite-eq_right q, dite-eq_right q)
+        λ q. rw (dite-eq_right q, dite-eq_right q)
+        λ q. rw (dite-eq_right q, dite-eq_right q, dite-eq_right q)
+        λ q. rw (dite-eq_right q, dite-eq_right q, dite-eq_right q)
+      (d : El (¬ᵖ P) → α)
+      (d : El (¬ᵖ P) → α)
+      (d : El (¬ᵖ P) → α)
+      (d : El (¬ᵖ P) → α)
+      (smul : ◌•◌ ⦃i = smulMα⦄ ≡ ◌•◌ ⦃i = y⦄)
+      by_em (El P) (λ h. rw (dite-eq_left h, dite-eq_left h))
+      by_em (El P) (λ h. rw (dite-eq_left h, dite-eq_left h, dite-eq_left h))
+      by_em (El P) (λ h. rw (dite-eq_left h, dite-eq_left h, dite-eq_left h))
+      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
+      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
+      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
+      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
+      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
+      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
+      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
+      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p, dite-eq_left p))
+      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p, dite-eq_left p))
+      {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ → Coded (SDiv G P)
+      {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ → Coded (VSub G P)
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ {smulMα y : SMul M α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      → (if P then a else b) * (if P then c else d) ≡ (if P then a * c else b * d)
+      → (if P then a else b) * c ≡ (if P then a * c else b * c)
+      → (if P then a else b) + (if P then c else d) ≡ (if P then a + c else b + d)
+      → (if P then a else b) + c ≡ (if P then a + c else b + c)
+      → (if P then a else b) - (if P then c else d) ≡ (if P then a - c else b - d)
+      → (if P then a else b) - c ≡ (if P then a - c else b - c)
+      → (if P then a else b) / (if P then c else d) ≡ (if P then a / c else b / d)
+      → (if P then a else b) / c ≡ (if P then a / c else b / c)
+      → - (if P then b else c) ≡ (if P then - b else - c)
+      → a * (if P then b else c) ≡ (if P then a * b else a * c)
+      → a * dite P b c ≡ dite P (λ h. a * b h) λ h. a * c h
+      → a + (if P then b else c) ≡ (if P then a + b else a + c)
+      → a + dite P b c ≡ dite P (λ h. a + b h) λ h. a + c h
+      → a - (if P then b else c) ≡ (if P then a - b else a - c)
+      → a - dite P b c ≡ dite P (λ h. a - b h) λ h. a - c h
+      → a / (if P then b else c) ≡ (if P then a / b else a / c)
+      → a / dite P b c ≡ dite P (λ h. a / b h) λ h. a / c h
+      → Coded (HVAdd α β γ)
+      → dite P a b * c ≡ dite P (λ h. a h * c) λ h. b h * c
+      → dite P a b * dite P c d ≡ dite P (λ h. a h * c h) λ h. b h * d h
+      → dite P a b + c ≡ dite P (λ h. a h + c) λ h. b h + c
+      → dite P a b + dite P c d ≡ dite P (λ h. a h + c h) λ h. b h + d h
+      → dite P a b - c ≡ dite P (λ h. a h - c) λ h. b h - c
+      → dite P a b - dite P c d ≡ dite P (λ h. a h - c h) λ h. b h - d h
+      → dite P a b / c ≡ dite P (λ h. a h / c) λ h. b h / c
+      → dite P a b / dite P c d ≡ dite P (λ h. a h / c h) λ h. b h / d h
+      → smulMα ≡ y
+      → smulMα ≡ y ↔ ◌•◌ ⦃i = smulMα⦄ ≡ ◌•◌ ⦃i = y⦄
+      ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : El P → α)
+      ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : El P → α)
+      ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : El P → α)
+      ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : El P → α)
+    Add, Coded, Div, El, El-mere, Mul, Neg, Nonempty, One, SMul, Sub, VAdd, Zero, ap, by_em, codes,
+    eq-one a = Subsingleton.elim a 𝟙
+    eq-zero a = Subsingleton.elim a 𝟘
+    ext sdiv i = record { sdiv = sdiv i }
+    ext vsub i = record { vsub = vsub i }
+    ext_iff = (ap λ r. r.sdiv, ext)
+    ext_iff = (ap λ r. r.vsub, ext)
+    pub eq-one : ⦃oneα : One α⦄ ⦃ssα : Subsingleton α⦄ (a : α) → a ≡ 𝟙
+    pub eq-zero : ⦃zeroα : Zero α⦄ ⦃ssα : Subsingleton α⦄ (a : α) → a ≡ 𝟘
+    pub ext : (sdiv : ◌/ₛ◌ ⦃sdGP = sdGP⦄ ≡ ◌/ₛ◌ ⦃sdGP = y⦄) → sdGP ≡ y
+    pub ext : (vsub : ◌-ᵥ◌ ⦃vsGP = vsGP⦄ ≡ ◌-ᵥ◌ ⦃vsGP = y⦄) → vsGP ≡ y
+    pub ext_iff : sdGP ≡ y ↔ ◌/ₛ◌ ⦃sdGP = sdGP⦄ ≡ ◌/ₛ◌ ⦃sdGP = y⦄
+    pub ext_iff : vsGP ≡ y ↔ ◌-ᵥ◌ ⦃vsGP = vsGP⦄ ≡ ◌-ᵥ◌ ⦃vsGP = y⦄
+    {vaddGP y : VAdd G P} where
+    {α : Type ℓ} {β : Type κ} {γ : Type μ} ⦃i : HVAdd α β γ⦄ → α → β → γ
+    Π_coded, Ω, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌•◌, ◌↔◌, ◌≡◌
+  -- `a +ᵥ b` computes the sum of `a` and `b`.
+  -- `a -ᵥ b` computes the difference of `a` and `b`. The meaning of this notation is
+  -- `a /ₛ b` computes the quotient of `a` and `b`. The meaning of this notation is
+  -- The meaning of this notation is type-dependent.
+  -- type-dependent, but it is intended to be used for additive torsors.
+  -- type-dependent, but it is intended to be used for multiplicative torsors.
+  abbrev pub mk {ℓ} : {R : Type ℓ} (star : R → R) → Star R
+  add-dite a b c =
+  add-ite a b c = simp mathlib.Algebra.Notation.Defs.add-dite
+  coded = hlevel codes
+  coded = hlevel codes
+  coded = hlevel codes
+  coded = hlevel codes
+  dite-add a b c =
+  dite-add-dite a b c d =
+  dite-div a b c =
+  dite-div-dite a b c d =
+  dite-mul a b c =
+  dite-mul-dite a b c d =
+  dite-sub a b c =
+  dite-sub-dite a b c d =
+  div-dite a b c =
+  div-ite a b c = simp mathlib.Algebra.Notation.Defs.div-dite
+  ext smul = grind
+  ext vadd = grind
+  ext_iff = grind ext
+  ext_iff = grind ext
+  instance pub coded {ℓ κ μ} :
+  instance pub coded {ℓ κ} :
+  instance pub coded {ℓ κ} :
+  instance pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ → Coded (Star R)
+  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃oneα : One α⦄ → Nonempty α
+  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃zeroα : Zero α⦄ → Nonempty α
+  ite-add a b c = simp mathlib.Algebra.Notation.Defs.dite-add
+  ite-add-ite a b c d = grind (ite-eq_right, ite-eq_left)
+  ite-div a b c = simp mathlib.Algebra.Notation.Defs.dite-div
+  ite-div-ite a b c d = simp mathlib.Algebra.Notation.Defs.dite-div-dite
+  ite-mul a b c = simp mathlib.Algebra.Notation.Defs.dite-mul
+  ite-mul-ite a b c d = grind (ite-eq_left, ite-eq_right)
+  ite-sub a b c = simp mathlib.Algebra.Notation.Defs.dite-sub
+  ite-sub-ite a b c d = simp mathlib.Algebra.Notation.Defs.dite-sub-dite
+  mk star = record { star = star }
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ {sdGP y : SDiv G P} where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ {vsGP y : VSub G P} where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mul-dite a b c =
+  mul-ite a b c = simp mathlib.Algebra.Notation.Defs.mul-dite
+  neg-ite b c = grind (ite-eq_right, ite-eq_left)
+  nonempty = search Nonempty.intro
+  nonempty = search Nonempty.intro
+  pub add-dite : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a : α) (b : El P → α) (c : El (¬ᵖ P) → α)
+  pub add-ite : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a b c : α)
+  pub dite-add : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : α)
+  pub dite-add-dite :
+  pub dite-div : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : α)
+  pub dite-div-dite :
+  pub dite-mul : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : α)
+  pub dite-mul-dite :
+  pub dite-sub : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : α)
+  pub dite-sub-dite :
+  pub div-dite : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a : α) (b : El P → α) (c : El (¬ᵖ P) → α)
+  pub div-ite : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a b c : α)
+  pub ext : (vadd : ◌+ᵥ◌ ⦃i = vaddGP⦄ ≡ ◌+ᵥ◌ ⦃i = y⦄) → vaddGP ≡ y
+  pub ext {ℓ κ} :
+  pub ext_iff : vaddGP ≡ y ↔ ◌+ᵥ◌ ⦃i = vaddGP⦄ ≡ ◌+ᵥ◌ ⦃i = y⦄
+  pub ext_iff {ℓ κ} : {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ {smulMα y : SMul M α}
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Core.Core.Subsingleton use «elim»
+  pub hvadd : α → β → γ
+  pub ite-add : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a b c : α)
+  pub ite-add-ite : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a b c d : α)
+  pub ite-div : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a b c : α)
+  pub ite-div-ite : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a b c d : α)
+  pub ite-mul : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a b c : α)
+  pub ite-mul-ite : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a b c d : α)
+  pub ite-sub : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a b c : α)
+  pub ite-sub-ite : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a b c d : α)
+  pub mul-dite : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a : α) (b : El P → α) (c : El (¬ᵖ P) → α)
+  pub mul-ite : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a b c : α)
+  pub neg-ite : ⦃negα : Neg α⦄ ⦃dP : Decidable P⦄ (b c : α)
+  pub sdiv : P → P → G
+  pub star : R → R
+  pub sub-dite : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a : α) (b : El P → α) (c : El (¬ᵖ P) → α)
+  pub sub-ite : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a b c : α)
+  pub vsub : P → P → G
+  sub-dite a b c =
+  sub-ite a b c = simp mathlib.Algebra.Notation.Defs.sub-dite
+--
+--
+--
+--
+--
+--
 --
 -- # Classes for algebraic operations
---
--- Notation class for `Inv`, the multiplicative analog of `Neg`.
---
--- We also introduce notation classes `SMul` and `VAdd` for multiplicative and additive
--- actions.
---
--- We introduce the notation class `Star` for algebraic structures with a star operation. Note: to
--- accommodate diverse notational preferences, no default notation is provided for `star`.
---
--- `SMul` is typically, but not exclusively, used for scalar multiplication-like operators. See the
--- module `mathlib.Algebra.Torsor.Defs` for a motivating example for the name `VAdd` (vector
--- addition).
---
 -- ## Notation
---
--- - `a • b` is used as notation for `HSMul-hsmul a b`.
 -- - `a +ᵥ b` is used as notation for `HVAdd-hvadd a b`.
-
+-- - `a • b` is used as notation for `HSMul-hsmul a b`.
+-- `SMul` is typically, but not exclusively, used for scalar multiplication-like operators. See the
+-- A star operation (e.g. complex conjugate).
+-- accommodate diverse notational preferences, no default notation is provided for `star`.
+-- actions.
+-- addition).
+-- Authors: Jeremy Avigad, Leonardo de Moura, Simon Hudon, Mario Carneiro
+-- Class for the `-ᵥ` notation.
+-- Class for the `/ₛ` notation.
+-- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- module `mathlib.Algebra.Torsor.Defs` for a motivating example for the name `VAdd` (vector
+-- Notation class (with no default notation!) for an algebraic structure with a star operation.
+-- Notation class for `Inv`, the multiplicative analog of `Neg`.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The notation class for heterogeneous additive actions.
+-- This enables the notation `a +ᵥ b : γ` where `a : α`, `b : β`.
+-- We also introduce notation classes `SMul` and `VAdd` for multiplicative and additive
+-- We introduce the notation class `Star` for algebraic structures with a star operation. Note: to
+-- ── rulesets
+abbrev pub HVAdd-hvadd {ℓ κ μ} :
+abbrev pub SDiv-sdiv {ℓ κ} : {G : Type ℓ} {P : Type κ} ⦃i : SDiv G P⦄ → P → P → G
+abbrev pub star {ℓ} : {R : Type ℓ} ⦃i : Star R⦄ → R → R
+abbrev pub VSub-vsub {ℓ κ} : {G : Type ℓ} {P : Type κ} ⦃i : VSub G P⦄ → P → P → G
+abbrev pub ◌-ᵥ◌ {ℓ κ} : {G : Type ℓ} {P : Type κ} ⦃vsGP : VSub G P⦄ → P → (b : P) → G
+abbrev pub ◌-ᵥ⟨◌⟩◌ {ℓ κ} : {P : Type ℓ} → P → (G : Type κ) ⦃vsGP : VSub G P⦄ (b : P) → G
+abbrev pub ◌/ₛ◌ {ℓ κ} : {G : Type ℓ} {P : Type κ} ⦃sdGP : SDiv G P⦄ → P → (b : P) → G
+abbrev pub ◌/ₛ⟨◌⟩◌ {ℓ κ} : {P : Type ℓ} → P → (G : Type κ) ⦃sdGP : SDiv G P⦄ (b : P) → G
 from mathlib.Core.Core use Subsingleton, dite-eq_left, dite-eq_right, ite-eq_left, ite-eq_right
 from mathlib.Core.Prelude use Decidable, dite, if◌then◌else◌
 from mathlib.Prelude.Base use
-    Add, Coded, Div, El, El-mere, Mul, Neg, Nonempty, One, SMul, Sub, VAdd, Zero, ap, by_em, codes,
-    Π_coded, Ω, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌•◌, ◌↔◌, ◌≡◌
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-pub mod Subsingleton where
-  pub from mathlib.Core.Core.Subsingleton use «elim»
-
--- The notation class for heterogeneous additive actions.
--- This enables the notation `a +ᵥ b : γ` where `a : α`, `b : β`.
-pub record HVAdd {ℓ κ μ} (α : Type ℓ) (β : Type κ) (γ : Type μ) : Type (ℓ ⊔ κ ⊔ μ) where
-  -- `a +ᵥ b` computes the sum of `a` and `b`.
-  -- The meaning of this notation is type-dependent.
-  pub hvadd : α → β → γ
-
-pub mod HVAdd where
-  instance pub coded {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      → Coded (HVAdd α β γ)
-  coded = hlevel codes
-
-pub from HVAdd use coded as HVAdd-coded
-
-abbrev pub HVAdd-hvadd {ℓ κ μ} :
-    {α : Type ℓ} {β : Type κ} {γ : Type μ} ⦃i : HVAdd α β γ⦄ → α → β → γ
-HVAdd-hvadd ⦃i⦄ a b = i.hvadd a b
-
--- Class for the `-ᵥ` notation.
-pub record VSub {ℓ κ} (G : Type ℓ) (P : Type κ) : Type (ℓ ⊔ κ) where
-  -- `a -ᵥ b` computes the difference of `a` and `b`. The meaning of this notation is
-  -- type-dependent, but it is intended to be used for additive torsors.
-  pub vsub : P → P → G
-
-pub mod VSub where
-  instance pub coded {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ → Coded (VSub G P)
-  coded = hlevel codes
-
-pub from VSub use coded as VSub-coded
-
-abbrev pub VSub-vsub {ℓ κ} : {G : Type ℓ} {P : Type κ} ⦃i : VSub G P⦄ → P → P → G
-VSub-vsub ⦃i⦄ a b = i.vsub a b
-
--- Class for the `/ₛ` notation.
-pub record SDiv {ℓ κ} (G : Type ℓ) (P : Type κ) : Type (ℓ ⊔ κ) where
-  -- `a /ₛ b` computes the quotient of `a` and `b`. The meaning of this notation is
-  -- type-dependent, but it is intended to be used for multiplicative torsors.
-  pub sdiv : P → P → G
-
-pub mod SDiv where
-  instance pub coded {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ → Coded (SDiv G P)
-  coded = hlevel codes
-
-pub from SDiv use coded as SDiv-coded
-
-abbrev pub SDiv-sdiv {ℓ κ} : {G : Type ℓ} {P : Type κ} ⦃i : SDiv G P⦄ → P → P → G
-SDiv-sdiv ⦃i⦄ a b = i.sdiv a b
-
-infixl 65 ◌-ᵥ◌
-abbrev pub ◌-ᵥ◌ {ℓ κ} : {G : Type ℓ} {P : Type κ} ⦃vsGP : VSub G P⦄ → P → (b : P) → G
-◌-ᵥ◌ a b = VSub-vsub a b
-
-pub mod VSub where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ {vsGP y : VSub G P} where
-    pub ext : (vsub : ◌-ᵥ◌ ⦃vsGP = vsGP⦄ ≡ ◌-ᵥ◌ ⦃vsGP = y⦄) → vsGP ≡ y
-    ext vsub i = record { vsub = vsub i }
-
-    pub ext_iff : vsGP ≡ y ↔ ◌-ᵥ◌ ⦃vsGP = vsGP⦄ ≡ ◌-ᵥ◌ ⦃vsGP = y⦄
-    ext_iff = (ap λ r. r.vsub, ext)
-
-infixl 65 ◌/ₛ◌
-abbrev pub ◌/ₛ◌ {ℓ κ} : {G : Type ℓ} {P : Type κ} ⦃sdGP : SDiv G P⦄ → P → (b : P) → G
-◌/ₛ◌ a b = SDiv-sdiv a b
-
-pub mod SDiv where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ {sdGP y : SDiv G P} where
-    pub ext : (sdiv : ◌/ₛ◌ ⦃sdGP = sdGP⦄ ≡ ◌/ₛ◌ ⦃sdGP = y⦄) → sdGP ≡ y
-    ext sdiv i = record { sdiv = sdiv i }
-
-    pub ext_iff : sdGP ≡ y ↔ ◌/ₛ◌ ⦃sdGP = sdGP⦄ ≡ ◌/ₛ◌ ⦃sdGP = y⦄
-    ext_iff = (ap λ r. r.sdiv, ext)
-
-instance abbrev pub has_hvadd {ℓ κ} : {α : Type ℓ} {β : Type κ} ⦃vaddαβ : VAdd α β⦄ → HVAdd α β β
 has_hvadd = record { hvadd = ◌+ᵥ◌ }
-
-pub mod SMul where
-  pub ext {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ {smulMα y : SMul M α}
-      (smul : ◌•◌ ⦃i = smulMα⦄ ≡ ◌•◌ ⦃i = y⦄)
-      → smulMα ≡ y
-  ext smul = grind
-
-pub mod VAdd {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄
-    {vaddGP y : VAdd G P} where
-  pub ext : (vadd : ◌+ᵥ◌ ⦃i = vaddGP⦄ ≡ ◌+ᵥ◌ ⦃i = y⦄) → vaddGP ≡ y
-  ext vadd = grind
-
-  pub ext_iff : vaddGP ≡ y ↔ ◌+ᵥ◌ ⦃i = vaddGP⦄ ≡ ◌+ᵥ◌ ⦃i = y⦄
-  ext_iff = grind ext
-
-pub mod SMul where
-  pub ext_iff {ℓ κ} : {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ {smulMα y : SMul M α}
-      → smulMα ≡ y ↔ ◌•◌ ⦃i = smulMα⦄ ≡ ◌•◌ ⦃i = y⦄
-  ext_iff = grind ext
-
--- Notation class (with no default notation!) for an algebraic structure with a star operation.
-pub record Star {ℓ} (R : Type ℓ) : Type ℓ where
-  pub star : R → R
-
-pub mod Star where
-  instance pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ → Coded (Star R)
-  coded = hlevel codes
-
-  abbrev pub mk {ℓ} : {R : Type ℓ} (star : R → R) → Star R
-  mk star = record { star = star }
-
-pub from Star use coded as Star-coded
-
--- A star operation (e.g. complex conjugate).
-abbrev pub star {ℓ} : {R : Type ℓ} ⦃i : Star R⦄ → R → R
-star ⦃i⦄ a = i.star a
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (P : Ω) where
-  pub add-dite : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a : α) (b : El P → α) (c : El (¬ᵖ P) → α)
-      → a + dite P b c ≡ dite P (λ h. a + b h) λ h. a + c h
-  add-dite a b c =
-      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
-        λ q. rw (dite-eq_right q, dite-eq_right q)
-
-  pub mul-dite : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a : α) (b : El P → α) (c : El (¬ᵖ P) → α)
-      → a * dite P b c ≡ dite P (λ h. a * b h) λ h. a * c h
-  mul-dite a b c =
-      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
-        λ q. rw (dite-eq_right q, dite-eq_right q)
-
-  pub add-ite : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a b c : α)
-      → a + (if P then b else c) ≡ (if P then a + b else a + c)
-  add-ite a b c = simp mathlib.Algebra.Notation.Defs.add-dite
-
-  pub mul-ite : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a b c : α)
-      → a * (if P then b else c) ≡ (if P then a * b else a * c)
-  mul-ite a b c = simp mathlib.Algebra.Notation.Defs.mul-dite
-
-  pub dite-add : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : α)
-      → dite P a b + c ≡ dite P (λ h. a h + c) λ h. b h + c
-  dite-add a b c =
-      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
-        λ q. rw (dite-eq_right q, dite-eq_right q)
-
-  pub dite-mul : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : α)
-      → dite P a b * c ≡ dite P (λ h. a h * c) λ h. b h * c
-  dite-mul a b c =
-      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
-        λ q. rw (dite-eq_right q, dite-eq_right q)
-
-  pub ite-add : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a b c : α)
-      → (if P then a else b) + c ≡ (if P then a + c else b + c)
-  ite-add a b c = simp mathlib.Algebra.Notation.Defs.dite-add
-
-  pub ite-mul : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a b c : α)
-      → (if P then a else b) * c ≡ (if P then a * c else b * c)
-  ite-mul a b c = simp mathlib.Algebra.Notation.Defs.dite-mul
-
-  pub dite-mul-dite :
-      ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : El P → α)
-      (d : El (¬ᵖ P) → α)
-      → dite P a b * dite P c d ≡ dite P (λ h. a h * c h) λ h. b h * d h
-  dite-mul-dite a b c d =
-      by_em (El P) (λ h. rw (dite-eq_left h, dite-eq_left h, dite-eq_left h))
-        λ n. rw (dite-eq_right n, dite-eq_right n, dite-eq_right n)
-
-  pub dite-add-dite :
-      ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : El P → α)
-      (d : El (¬ᵖ P) → α)
-      → dite P a b + dite P c d ≡ dite P (λ h. a h + c h) λ h. b h + d h
-  dite-add-dite a b c d =
-      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p, dite-eq_left p))
-        λ q. rw (dite-eq_right q, dite-eq_right q, dite-eq_right q)
-
-  pub ite-add-ite : ⦃addα : Add α⦄ ⦃dP : Decidable P⦄ (a b c d : α)
-      → (if P then a else b) + (if P then c else d) ≡ (if P then a + c else b + d)
-  ite-add-ite a b c d = grind (ite-eq_right, ite-eq_left)
-
-  pub ite-mul-ite : ⦃mulα : Mul α⦄ ⦃dP : Decidable P⦄ (a b c d : α)
-      → (if P then a else b) * (if P then c else d) ≡ (if P then a * c else b * d)
-  ite-mul-ite a b c d = grind (ite-eq_left, ite-eq_right)
-
-  pub neg-ite : ⦃negα : Neg α⦄ ⦃dP : Decidable P⦄ (b c : α)
-      → - (if P then b else c) ≡ (if P then - b else - c)
-  neg-ite b c = grind (ite-eq_right, ite-eq_left)
-
-  pub div-dite : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a : α) (b : El P → α) (c : El (¬ᵖ P) → α)
-      → a / dite P b c ≡ dite P (λ h. a / b h) λ h. a / c h
-  div-dite a b c =
-      by_em (El P) (λ h. rw (dite-eq_left h, dite-eq_left h))
-        λ n. rw (dite-eq_right n, dite-eq_right n)
-
-  pub sub-dite : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a : α) (b : El P → α) (c : El (¬ᵖ P) → α)
-      → a - dite P b c ≡ dite P (λ h. a - b h) λ h. a - c h
-  sub-dite a b c =
-      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
-        λ q. rw (dite-eq_right q, dite-eq_right q)
-
-  pub sub-ite : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a b c : α)
-      → a - (if P then b else c) ≡ (if P then a - b else a - c)
-  sub-ite a b c = simp mathlib.Algebra.Notation.Defs.sub-dite
-
-  pub div-ite : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a b c : α)
-      → a / (if P then b else c) ≡ (if P then a / b else a / c)
-  div-ite a b c = simp mathlib.Algebra.Notation.Defs.div-dite
-
-  pub dite-sub : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : α)
-      → dite P a b - c ≡ dite P (λ h. a h - c) λ h. b h - c
-  dite-sub a b c =
-      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
-        λ q. rw (dite-eq_right q, dite-eq_right q)
-
-  pub dite-div : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : α)
-      → dite P a b / c ≡ dite P (λ h. a h / c) λ h. b h / c
-  dite-div a b c =
-      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p))
-        λ q. rw (dite-eq_right q, dite-eq_right q)
-
-  pub ite-sub : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a b c : α)
-      → (if P then a else b) - c ≡ (if P then a - c else b - c)
-  ite-sub a b c = simp mathlib.Algebra.Notation.Defs.dite-sub
-
-  pub ite-div : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a b c : α)
-      → (if P then a else b) / c ≡ (if P then a / c else b / c)
-  ite-div a b c = simp mathlib.Algebra.Notation.Defs.dite-div
-
-  pub dite-div-dite :
-      ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : El P → α)
-      (d : El (¬ᵖ P) → α)
-      → dite P a b / dite P c d ≡ dite P (λ h. a h / c h) λ h. b h / d h
-  dite-div-dite a b c d =
-      by_em (El P) (λ h. rw (dite-eq_left h, dite-eq_left h, dite-eq_left h))
-        λ n. rw (dite-eq_right n, dite-eq_right n, dite-eq_right n)
-
-  pub dite-sub-dite :
-      ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a : El P → α) (b : El (¬ᵖ P) → α) (c : El P → α)
-      (d : El (¬ᵖ P) → α)
-      → dite P a b - dite P c d ≡ dite P (λ h. a h - c h) λ h. b h - d h
-  dite-sub-dite a b c d =
-      by_em (El P) (λ p. rw (dite-eq_left p, dite-eq_left p, dite-eq_left p))
-        λ q. rw (dite-eq_right q, dite-eq_right q, dite-eq_right q)
-
-  pub ite-sub-ite : ⦃subα : Sub α⦄ ⦃dP : Decidable P⦄ (a b c d : α)
-      → (if P then a else b) - (if P then c else d) ≡ (if P then a - c else b - d)
-  ite-sub-ite a b c d = simp mathlib.Algebra.Notation.Defs.dite-sub-dite
-
-  pub ite-div-ite : ⦃divα : Div α⦄ ⦃dP : Decidable P⦄ (a b c d : α)
-      → (if P then a else b) / (if P then c else d) ≡ (if P then a / c else b / d)
-  ite-div-ite a b c d = simp mathlib.Algebra.Notation.Defs.dite-div-dite
-
-pub mod Zero where
-  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃zeroα : Zero α⦄ → Nonempty α
-  nonempty = search Nonempty.intro
-
-pub from Zero use nonempty as Zero-nonempty
-
-pub mod One where
-  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃oneα : One α⦄ → Nonempty α
-  nonempty = search Nonempty.intro
-
-pub from One use nonempty as One-nonempty
-
-pub mod Subsingleton where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub eq-zero : ⦃zeroα : Zero α⦄ ⦃ssα : Subsingleton α⦄ (a : α) → a ≡ 𝟘
-    eq-zero a = Subsingleton.elim a 𝟘
-
-    pub eq-one : ⦃oneα : One α⦄ ⦃ssα : Subsingleton α⦄ (a : α) → a ≡ 𝟙
-    eq-one a = Subsingleton.elim a 𝟙
-
-infixl 65 ◌/ₛ⟨◌⟩◌
-abbrev pub ◌/ₛ⟨◌⟩◌ {ℓ κ} : {P : Type ℓ} → P → (G : Type κ) ⦃sdGP : SDiv G P⦄ (b : P) → G
-◌/ₛ⟨◌⟩◌ a G b = SDiv-sdiv a b
-
+HVAdd-hvadd ⦃i⦄ a b = i.hvadd a b
+infixl 65 ◌-ᵥ◌
 infixl 65 ◌-ᵥ⟨◌⟩◌
-abbrev pub ◌-ᵥ⟨◌⟩◌ {ℓ κ} : {P : Type ℓ} → P → (G : Type κ) ⦃vsGP : VSub G P⦄ (b : P) → G
-◌-ᵥ⟨◌⟩◌ a G b = VSub-vsub a b
-
--- ── rulesets
+infixl 65 ◌/ₛ◌
+infixl 65 ◌/ₛ⟨◌⟩◌
+instance abbrev pub has_hvadd {ℓ κ} : {α : Type ℓ} {β : Type κ} ⦃vaddαβ : VAdd α β⦄ → HVAdd α β β
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (P : Ω) where
+mod Nonempty where
+pub from HVAdd use coded as HVAdd-coded
+pub from One use nonempty as One-nonempty
+pub from SDiv use coded as SDiv-coded
+pub from Star use coded as Star-coded
+pub from VSub use coded as VSub-coded
+pub from Zero use nonempty as Zero-nonempty
+pub mod HVAdd where
+pub mod One where
+pub mod SDiv where
+pub mod SDiv where
+pub mod SMul where
+pub mod SMul where
+pub mod Star where
+pub mod Subsingleton where
+pub mod Subsingleton where
+pub mod VAdd {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄
+pub mod VSub where
+pub mod VSub where
+pub mod Zero where
+pub record HVAdd {ℓ κ μ} (α : Type ℓ) (β : Type κ) (γ : Type μ) : Type (ℓ ⊔ κ ⊔ μ) where
+pub record SDiv {ℓ κ} (G : Type ℓ) (P : Type κ) : Type (ℓ ⊔ κ) where
+pub record Star {ℓ} (R : Type ℓ) : Type ℓ where
+pub record VSub {ℓ κ} (G : Type ℓ) (P : Type κ) : Type (ℓ ⊔ κ) where
 pub ruleset simps = (mul-dite, mul-ite, dite-mul, ite-mul)
+SDiv-sdiv ⦃i⦄ a b = i.sdiv a b
+star ⦃i⦄ a = i.star a
+VSub-vsub ⦃i⦄ a b = i.vsub a b
+◌-ᵥ◌ a b = VSub-vsub a b
+◌-ᵥ⟨◌⟩◌ a G b = VSub-vsub a b
+◌/ₛ◌ a b = SDiv-sdiv a b
+◌/ₛ⟨◌⟩◌ a G b = SDiv-sdiv a b

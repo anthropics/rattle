@@ -1,207 +1,207 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                $apply::<Cos, N>(self)
+                $apply::<Exp, N>(self)
+                $apply::<Exp2, N>(self)
+                $apply::<Ln, N>(self)
+                $apply::<Log10, N>(self)
+                $apply::<Log2, N>(self)
+                $apply::<Sin, N>(self)
+                intrinsics::simd_abs(self)
+                intrinsics::simd_add(self, other)
+                intrinsics::simd_ceil(self)
+                intrinsics::simd_div(self, other)
+                intrinsics::simd_floor(self)
+                intrinsics::simd_fold_add(-0.0, self)
+                intrinsics::simd_fold_mul(1.0, self)
+                intrinsics::simd_mul(self, other)
+                intrinsics::simd_mul_add(self, factor, term)
+                intrinsics::simd_neg(self)
+                intrinsics::simd_round(self)
+                intrinsics::simd_sqrt(self)
+                intrinsics::simd_sub(self, other)
+                intrinsics::simd_trunc(self)
+                Mask { lanes: intrinsics::simd_ne(self, self) }
+                other.is_nan().select(self, self.simd_gt(other).select(self, other))
+                other.is_nan().select(self, self.simd_lt(other).select(self, other))
+            #[inline(always)]
+            #[inline(always)]
+            #[inline(always)]
+            #[inline(always)]
+            #[inline(always)]
+            #[inline(always)]
+            #[inline(always)]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            #[inline]
+            fn abs(self) -> Self {
+            fn add(self, other: Self) -> Self {
+            fn ceil(self) -> Self {
+            fn cos(self) -> Self {
+            fn div(self, other: Self) -> Self {
+            fn exp(self) -> Self {
+            fn exp2(self) -> Self {
+            fn floor(self) -> Self {
+            fn is_nan(self) -> Mask<$M, N> {
+            fn ln(self) -> Self {
+            fn log10(self) -> Self {
+            fn log2(self) -> Self {
+            fn mul(self, other: Self) -> Self {
+            fn mul_add(self, factor: Self, term: Self) -> Self {
+            fn neg(self) -> Self {
+            fn reduce_product(self) -> $T {
+            fn reduce_sum(self) -> $T {
+            fn round(self) -> Self {
+            fn simd_max(self, other: Self) -> Self {
+            fn simd_min(self, other: Self) -> Self {
+            fn sin(self) -> Self {
+            fn sqrt(self) -> Self {
+            fn sub(self, other: Self) -> Self {
+            fn trunc(self) -> Self {
+            ghost bools = { specs.simd.bools };
+            ghost format = { $format };
+            ghost gives = { λ a b result. specs.simd.floats result ≡ specs.simd.zip_with ( $lane ).add a b };
+            ghost gives = { λ a b result. specs.simd.floats result ≡ specs.simd.zip_with ( $lane ).div a b };
+            ghost gives = { λ a b result. specs.simd.floats result ≡ specs.simd.zip_with ( $lane ).mul a b };
+            ghost gives = { λ a b result. specs.simd.floats result ≡ specs.simd.zip_with ( $lane ).sub a b };
+            ghost gives = { λ vector result. result ≡ specs.simd.map ( $lane ).neg vector };
+            ghost lane = { $lane };
+            ghost lane = { $lane };
+            ghost lanes = { λ vector. vector };
+            ghost lanes = { λ vector. vector };
+            ghost number = { λ scalar. scalar };
+            LaneCount<N>: SupportedLaneCount,
+            LaneCount<N>: SupportedLaneCount,
+            LaneCount<N>: SupportedLaneCount,
+            LaneCount<N>: SupportedLaneCount,
+            LaneCount<N>: SupportedLaneCount,
+            LaneCount<N>: SupportedLaneCount,
+            LaneCount<N>: SupportedLaneCount,
+            type Mask = Mask<$M, N>;
+            type Output = Self;
+            type Output = Self;
+            type Output = Self;
+            type Output = Self;
+            type Output = Self;
+            type Scalar = $T;
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+        impl<const N: usize> Add for Simd<$T, N>
+        impl<const N: usize> Div for Simd<$T, N>
+        impl<const N: usize> Mul for Simd<$T, N>
+        impl<const N: usize> Neg for Simd<$T, N>
+        impl<const N: usize> SimdFloat for Simd<$T, N>
+        impl<const N: usize> StdFloat for Simd<$T, N>
+        impl<const N: usize> Sub for Simd<$T, N>
+        where
+        where
+        where
+        where
+        where
+        where
+        where
+        {
+        {
+        {
+        {
+        {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    ($($T:ident $M:ident $apply:ident $lane:path, $format:path;)*) => {$(
+    )*};
+    f32 i32 of_narrow specs::Numbers::Simd::f32, specs::Numbers::Elementary::Lanes::binary32;
+    f64 i64 of_wide specs::Numbers::Simd::f64, specs::Numbers::Elementary::Lanes::binary64;
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Vectors of floats. An operator can't ask for a proof, so a lane may be a NaN, with any bits.
-
+floats! {
+macro_rules! floats {
 use crate::intrinsics;
 use crate::num::elementary::lanes::{Cos, Exp, Exp2, Ln, Log2, Log10, Sin, of_narrow, of_wide};
 use crate::ops::{Add, Div, Mul, Neg, Sub};
 use crate::simd::cmp::SimdPartialOrd;
 use crate::simd::num::{SimdFloat, StdFloat};
 use crate::simd::{LaneCount, Mask, Select, Simd, SupportedLaneCount};
-
-macro_rules! floats {
-    ($($T:ident $M:ident $apply:ident $lane:path, $format:path;)*) => {$(
-        impl<const N: usize> SimdFloat for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Scalar = $T;
-            type Mask = Mask<$M, N>;
-
-            ghost lane = { $lane };
-            ghost lanes = { λ vector. vector };
-            ghost number = { λ scalar. scalar };
-            ghost bools = { specs.simd.bools };
-
-            #[inline]
-            fn abs(self) -> Self {
-                intrinsics::simd_abs(self)
-            }
-
-            #[inline]
-            fn is_nan(self) -> Mask<$M, N> {
-                Mask { lanes: intrinsics::simd_ne(self, self) }
-            }
-
-            #[inline]
-            fn simd_min(self, other: Self) -> Self {
-                other.is_nan().select(self, self.simd_lt(other).select(self, other))
-            }
-
-            #[inline]
-            fn simd_max(self, other: Self) -> Self {
-                other.is_nan().select(self, self.simd_gt(other).select(self, other))
-            }
-
-            #[inline]
-            fn reduce_sum(self) -> $T {
-                intrinsics::simd_fold_add(-0.0, self)
-            }
-
-            #[inline]
-            fn reduce_product(self) -> $T {
-                intrinsics::simd_fold_mul(1.0, self)
-            }
-        }
-
-        impl<const N: usize> StdFloat for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            ghost format = { $format };
-            ghost lane = { $lane };
-            ghost lanes = { λ vector. vector };
-
-            #[inline]
-            fn mul_add(self, factor: Self, term: Self) -> Self {
-                intrinsics::simd_mul_add(self, factor, term)
-            }
-
-            #[inline]
-            fn sqrt(self) -> Self {
-                intrinsics::simd_sqrt(self)
-            }
-
-            #[inline]
-            fn floor(self) -> Self {
-                intrinsics::simd_floor(self)
-            }
-
-            #[inline]
-            fn ceil(self) -> Self {
-                intrinsics::simd_ceil(self)
-            }
-
-            #[inline]
-            fn trunc(self) -> Self {
-                intrinsics::simd_trunc(self)
-            }
-
-            #[inline]
-            fn round(self) -> Self {
-                intrinsics::simd_round(self)
-            }
-
-            #[inline(always)]
-            fn exp(self) -> Self {
-                $apply::<Exp, N>(self)
-            }
-
-            #[inline(always)]
-            fn exp2(self) -> Self {
-                $apply::<Exp2, N>(self)
-            }
-
-            #[inline(always)]
-            fn ln(self) -> Self {
-                $apply::<Ln, N>(self)
-            }
-
-            #[inline(always)]
-            fn log2(self) -> Self {
-                $apply::<Log2, N>(self)
-            }
-
-            #[inline(always)]
-            fn log10(self) -> Self {
-                $apply::<Log10, N>(self)
-            }
-
-            #[inline(always)]
-            fn sin(self) -> Self {
-                $apply::<Sin, N>(self)
-            }
-
-            #[inline(always)]
-            fn cos(self) -> Self {
-                $apply::<Cos, N>(self)
-            }
-        }
-
-        impl<const N: usize> Add for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. specs.simd.floats result ≡ specs.simd.zip_with ( $lane ).add a b };
-
-            #[inline]
-            fn add(self, other: Self) -> Self {
-                intrinsics::simd_add(self, other)
-            }
-        }
-
-        impl<const N: usize> Sub for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. specs.simd.floats result ≡ specs.simd.zip_with ( $lane ).sub a b };
-
-            #[inline]
-            fn sub(self, other: Self) -> Self {
-                intrinsics::simd_sub(self, other)
-            }
-        }
-
-        impl<const N: usize> Mul for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. specs.simd.floats result ≡ specs.simd.zip_with ( $lane ).mul a b };
-
-            #[inline]
-            fn mul(self, other: Self) -> Self {
-                intrinsics::simd_mul(self, other)
-            }
-        }
-
-        impl<const N: usize> Div for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. specs.simd.floats result ≡ specs.simd.zip_with ( $lane ).div a b };
-
-            #[inline]
-            fn div(self, other: Self) -> Self {
-                intrinsics::simd_div(self, other)
-            }
-        }
-
-        impl<const N: usize> Neg for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ vector result. result ≡ specs.simd.map ( $lane ).neg vector };
-
-            #[inline]
-            fn neg(self) -> Self {
-                intrinsics::simd_neg(self)
-            }
-        }
-    )*};
 }
-
-floats! {
-    f32 i32 of_narrow specs::Numbers::Simd::f32, specs::Numbers::Elementary::Lanes::binary32;
-    f64 i64 of_wide specs::Numbers::Simd::f64, specs::Numbers::Elementary::Lanes::binary64;
 }

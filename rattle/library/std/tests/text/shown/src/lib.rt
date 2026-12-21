@@ -1,91 +1,91 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                f.write_str("::")?;
+                f.write_str("::")?;
+            f.write_str(name.as_str())?;
+            f.write_str(name.as_str())?;
+            if i > 0 {
+            if i > 0 {
+            write!(f, "\n  thread {}, in {} at {:?}: {}", at.thread, at.function, at.path, at.statement)?;
+            write!(f, "\n  {}", limit)?;
+            }
+            }
+        for (i, name) in self.names.iter().enumerate() {
+        for (i, name) in self.names.iter().enumerate() {
+        for at in self.backtrace.iter() {
+        if let Some(limit) = self.reached {
+        Ok(())
+        Ok(())
+        Ok(())
+        write!(f, "{}", self.outcome)?;
+        }
+        }
+        }
+        }
+    #[never_panics]
+    #[total]
+    #[total]
+    backtrace: Vec<Line>,
+    ensures { result ≡ specs.path path.now.names }
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    format!("{path}: {run}")
+    function: String,
+    ghost shows = { λ _. Some message };
+    ghost shows = { λ _. Some message };
+    ghost shows = { λ it. Some (exactly (specs.path it.names)) };
+    names: Vec<String>,
+    names: Vec<String>,
+    outcome: Path,
+    path.to_string()
+    path: Vec<usize>,
+    reached: Option<&'static str>,
+    statement: &'static str,
+    thread: usize,
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[never_panics]
+#[total]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Impls of `Display` that write several times, or in a loop, and still say that they cause no error.
-
-use std::fmt::{self, Display, Formatter};
-
 ghost { from Rattle.std.specs.Fmt use exactly, message };
-
-#[derive(Drop)]
-pub struct Path {
-    names: Vec<String>,
-}
-
-impl Display for Path {
-    ghost shows = { λ _. Some message };
-
-    #[total]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        for (i, name) in self.names.iter().enumerate() {
-            if i > 0 {
-                f.write_str("::")?;
-            }
-            f.write_str(name.as_str())?;
-        }
-        Ok(())
-    }
-}
-
-#[derive(Drop)]
-pub struct ExactPath {
-    names: Vec<String>,
-}
-
 impl Display for ExactPath {
-    ghost shows = { λ it. Some (exactly (specs.path it.names)) };
-
-    #[total]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        for (i, name) in self.names.iter().enumerate() {
-            if i > 0 {
-                f.write_str("::")?;
-            }
-            f.write_str(name.as_str())?;
-        }
-        Ok(())
-    }
-}
-
-#[derive(Drop)]
-pub struct Line {
-    thread: usize,
-    function: String,
-    path: Vec<usize>,
-    statement: &'static str,
-}
-
-#[derive(Drop)]
-pub struct Run {
-    outcome: Path,
-    reached: Option<&'static str>,
-    backtrace: Vec<Line>,
-}
-
+impl Display for Path {
 impl Display for Run {
-    ghost shows = { λ _. Some message };
-
-    #[never_panics]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.outcome)?;
-        if let Some(limit) = self.reached {
-            write!(f, "\n  {}", limit)?;
-        }
-        for at in self.backtrace.iter() {
-            write!(f, "\n  thread {}, in {} at {:?}: {}", at.thread, at.function, at.path, at.statement)?;
-        }
-        Ok(())
-    }
-}
-
-#[never_panics]
 pub fn described(path: &Path, run: &Run) -> String {
-    format!("{path}: {run}")
-}
-
-#[total]
 pub fn spelled(path: &ExactPath) -> String
-    ensures { result ≡ specs.path path.now.names }
+pub struct ExactPath {
+pub struct Line {
+pub struct Path {
+pub struct Run {
+use std::fmt::{self, Display, Formatter};
 {
-    path.to_string()
+}
+}
+}
+}
+}
+}
+}
+}
 }

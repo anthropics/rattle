@@ -1,10 +1,10 @@
--- expect: reject [IllSorted] bad
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
 -- (docs/kernel/cubical.md, "The judgmental layer").
--- The family of an extension type is a type under its binders.
--- Here `A → 𝕀 → A`, a function whose codomain is a line, stands in that place.
+-- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
 -- Accepted with `Ext (i. A) []` instead: accept/cubical/ExtFamilyIsALineTwin.core.antt.
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [IllSorted] bad
+-- Here `A → 𝕀 → A`, a function whose codomain is a line, stands in that place.
+-- SPDX-License-Identifier: Apache-2.0
+-- The family of an extension type is a type under its binders.
 bad : (A : Type 0) → Type 0
 bad = λ A. Ext (j. A → 𝕀 → A) []

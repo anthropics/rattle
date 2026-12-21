@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `NotYetSupported`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/not_yet_supported.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `call-in-a-type-gives-two-terms` | `CallInATypeGivesTwoTerms` | antt reads a type more than once, and a tactic's call in it gave two terms. | `tactic: NamedItem` |
 | `cofibration-parameter-of-a-block` | `CofibrationParameterOfABlock` | A parameter that a block of declarations shares (in antt's text, of `mod _`) is the proofs of a cofibration. `written_so`: it is written `[φ]`; else its type came out as the proofs of a cofibration. | `written_so: bool` |
 | `ins-or-outs-written` | `InSOrOutSWritten` | `in_s` or `out_s` is written. `ins`: it is `in_s`; else `out_s`. | `ins: bool` |
@@ -26,3 +24,5 @@ Declared in `crates/antt-elab/src/matter/not_yet_supported.rs`. What the columns
 | `unfold-in-read-more-than-once` | `UnfoldInReadMoreThanOnce` | antt reads the text of an `unfold … in` more than once in one task, and cannot make the constants of the readings agree. | none |
 | `unfold-in-takes-an-idle-variable` | `UnfoldInTakesAnIdleVariable` | What antt inferred in an `unfold … in` names a variable that neither the form's text nor its type needs. | `variable: NamedItem` |
 | `unfold-in-uses-a-recursive-call` | `UnfoldInUsesARecursiveCall` | An `unfold … in` uses the result of a recursive call. | none |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

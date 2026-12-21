@@ -1,187 +1,187 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # Stability properties of monomorphisms in `Type`
---
--- In this file, we show that in the category `Type ℓ`, monomorphisms are stable under cobase
--- change, filtered colimits.
---
--- (The stability by retracts holds in any category: it is shown
--- in the file `mathlib.CategoryTheory.MorphismProperty.Retract`.)
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.Filtered.Basic.IsFiltered
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-from mathlib.CategoryTheory.Limits.Shapes.Products use coproduct_is_coproduct, sigma_obj
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
-use mathlib.CategoryTheory.Limits.Types.Coproducts.Cofan
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty-RespectsIso-monomorphisms
-use mathlib.CategoryTheory.NatTrans.NatTrans
-use mathlib.CategoryTheory.Types.Basic.Mono
-use mathlib.Core.Data.Function.Injective
-from mathlib.Prelude.Base use
-    Coded, El-encodes, U, U-coded, ap, dec, enc, obtain₂, subst, sym, Π_encodes, ⇓, ≡_mere, ◌∙◌,
-    ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Category use
-    Category-to_category_struct, CategoryStruct-comp, Discrete-coded, Functor-coded, Mono-encodes,
-    Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category-coe, types, ⌜◌⌝, ◌$₁◌
 
-mod Limits where
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use map, ι, ι-map
 
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      monomorphisms, monomorphisms-iff
-  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      IsStableUnderCobaseChange, IsStableUnderCoproducts, IsStableUnderCoproductsOfShape,
-      IsStableUnderFilteredColimits
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      functor_category
 
-  pub mod IsStableUnderCobaseChange where
-    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderCobaseChange use
-        mk
 
-  pub mod IsStableUnderColimitsOfShape where
-    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderColimitsOfShape use
-        mk
 
-  pub mod IsStableUnderCoproducts where
-    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderCoproducts use
-        mk
 
-  pub mod IsStableUnderCoproductsOfShape where
-    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderCoproductsOfShape use
-        mk
 
-  pub mod IsStableUnderFilteredColimits where
-    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderFilteredColimits use
-        mk
 
-pub mod Types where
-  pub from mathlib.CategoryTheory.Limits.Types.Colimits.Types use JointlySurjective-of_IsColimit
-  pub from mathlib.CategoryTheory.Limits.Types.Pushouts.Types use
-      PushoutCocone-inr-Mono_of_IsColimit
 
-  pub mod FilteredColimit where
-    pub from mathlib.CategoryTheory.Limits.Types.Filtered.Types.FilteredColimit use
-        IsColimit-eq_iff'
 
-pub mod Types where
-  instance pub is_stable_under_cobase_change_monomorphisms {ℓ} :
-      MorphismProperty.IsStableUnderCobaseChange (MorphismProperty.monomorphisms ⌜ U {ℓ} ⌝)
-  is_stable_under_cobase_change_monomorphisms =
-      MorphismProperty.IsStableUnderCobaseChange.mk λ X₁ X₂ X₃ _ _ _ _ _ sq ht. enc (
-        PushoutCocone-inr-Mono_of_IsColimit ⦃cS = X₁.coded⦄ ⦃cX₁ = X₂.coded⦄ ⦃cX₂ = X₃.coded⦄
-          (IsPushout.is_colimit (IsPushout.flip sq)) ⦃monof = dec ht⦄)
 
-  instance pub is_stable_under_filtered_colimits_monomorphisms {ℓ κ μ} :
-      MorphismProperty.IsStableUnderFilteredColimits {ℓ + 1, ℓ, κ, μ}
-        (MorphismProperty.monomorphisms ⌜ U {ℓ} ⌝)
-  unfolding CategoryStruct-comp DFunLike.coe MorphismProperty.functor_category
-  is_stable_under_filtered_colimits_monomorphisms =
-      MorphismProperty.IsStableUnderFilteredColimits.mk λ J i hJ.
-        let instance c = J.coded in
-        let instance ci = i in
-        let instance fo = hJ.to_is_filtered_or_empty in
-        MorphismProperty.IsStableUnderColimitsOfShape.mk λ F₁ F₂ c₁ c₂ hc₁ hc₂ f hf φ hφ.
-          let instance p = c₁.pt.coded in
-          let instance q = c₂.pt.coded in
-          let S = JointlySurjective-of_IsColimit ⦃𝒥 = _⦄ hc₁ in
-          (MorphismProperty.monomorphisms-iff _).1 (
-            (Mono.iff_Injective ⦃cX = p⦄ ⦃cY = q⦄ _).1 (
-              Injective.fold ⦃cα = p⦄ ⦃cβ = q⦄ λ u v h. obtain₂ (S u) λ j x e₁.
-                obtain₂ (S v) λ l y e₂.
-                  let m = IsFiltered.max i j l in
-                  let a = IsFiltered.left_to_max i j l in
-                  let b = IsFiltered.right_to_max i j l in
-                  let x' = ⟦ F₁ $₁ a ⟧ x in
-                  let y' = ⟦ F₁ $₁ b ⟧ y in
-                  let ex = ap (λ g. ⟦ g ⟧ x) (Cocone.w ⦃𝒥 = _⦄ c₁ a) ∙ e₁ in
-                  let ey = ap (λ g. ⟦ g ⟧ y) (Cocone.w ⦃𝒥 = _⦄ c₁ b) ∙ e₂ in
-                  obtain₂
-                    ((FilteredColimit.IsColimit-eq_iff' ⦃𝒥 = _⦄ hc₂ (⟦ (⇓ f).app m ⟧ x')
+
+
+
+                              ((MorphismProperty.monomorphisms-iff _).0 (hf ⬝ k)))
+                            ((Mono.iff_Injective ⦃cX = A⦄ ⦃cY = B⦄ _).0
+                            ((MorphismProperty.monomorphisms-iff (f i₁)).0 (h i₁)))
+                            (Cofan.inj_Injective_of_IsColimit ⦃cF = λ a. (X₂ a).coded⦄ c₂ i₁) _ _
+                            _ _ (ap (λ g. ⟦ g ⟧ x') N ∙ hk ∙ sym (ap (λ g. ⟦ g ⟧ y') N)))
+                            e)))
+                          ((Mono.iff_Injective ⦃cX = (X₁ i₁).coded⦄ ⦃cY = (X₂ i₁).coded⦄ (f i₁)).0
+                          (Injective.unfold ⦃cα = (X₂ i₁).coded⦄ ⦃cβ = d₂⦄
+                          (Injective.unfold ⦃cα = A⦄ ⦃cβ = B⦄
+                          x₁ z
+                        (Injective.unfold ⦃cα = (X₁ i₁).coded⦄ ⦃cβ = (X₂ i₁).coded⦄
                         (⟦ (⇓ f).app m ⟧ y')).0
-                      (sym (ap (λ g. ⟦ g ⟧ x') (hφ m))
+                        ∙ ap (λ g. ⟦ g ⟧ y') (hφ m)))
                         ∙ ap (λ z. ⟦ φ ⟧ z) ex
                         ∙ h
                         ∙ sym (ap (λ z. ⟦ φ ⟧ z) ey)
-                        ∙ ap (λ g. ⟦ g ⟧ y') (hφ m)))
-                    λ k α hk.
-                      let N = NatTrans.naturality ⦃𝒞 = _⦄ (⇓ f) α in
-                      let W = Cocone.w ⦃𝒥 = _⦄ c₁ α in
+                      (sym (ap (λ g. ⟦ g ⟧ x') (hφ m))
+                      (z : (X₁ k).carrier)
+                      ap (λ w. ⟦ ι₁ i₁ ⟧ w)
                       let A = (F₁.obj k).coded in
                       let B = (F₂.obj k).coded in
+                      let N = NatTrans.naturality ⦃𝒞 = _⦄ (⇓ f) α in
+                      let W = Cocone.w ⦃𝒥 = _⦄ c₁ α in
                       sym ex
+                      → ⟦ ι₁ i₁ ⟧ x₁ ≡ ⟦ ι₁ k ⟧ z)
+                      → ⟦ ι₂ i₁ ⟧ (⟦ f i₁ ⟧ x₁) ≡ ⟦ ι₂ k ⟧ (⟦ f k ⟧ z)
                       ∙ ap (λ g. ⟦ g ⟧ x') (sym W)
-                      ∙ ap (λ z. ⟦ (⇓ c₁.ι).app k ⟧ z)
-                          (Injective.unfold ⦃cα = A⦄ ⦃cβ = B⦄
-                            ((Mono.iff_Injective ⦃cX = A⦄ ⦃cY = B⦄ _).0
-                              ((MorphismProperty.monomorphisms-iff _).0 (hf ⬝ k)))
-                            _ _ (ap (λ g. ⟦ g ⟧ x') N ∙ hk ∙ sym (ap (λ g. ⟦ g ⟧ y') N)))
                       ∙ ap (λ g. ⟦ g ⟧ y') W
+                      ∙ ap (λ z. ⟦ (⇓ c₁.ι).app k ⟧ z)
                       ∙ ey))
-
-  instance pub is_stable_under_coproducts_of_shape_monomorphisms {ℓ κ} : (T : Type ℓ) ⦃cT : Coded T⦄
-      → MorphismProperty.IsStableUnderCoproductsOfShape (MorphismProperty.monomorphisms ⌜ U {κ} ⌝) T
-  is_stable_under_coproducts_of_shape_monomorphisms T =
-      MorphismProperty.IsStableUnderCoproductsOfShape.mk _ T λ X₁ X₂ i j f h.
-        let instance d₁ = (sigma_obj types X₁ ⦃copf = i⦄).coded in
-        let instance d₂ = (sigma_obj types X₂ ⦃copf = j⦄).coded in
-        let instance ci = i in
-        let instance cj = j in
-        (MorphismProperty.monomorphisms-iff _).1 (
-          (Mono.iff_Injective ⦃cX = d₁⦄ ⦃cY = d₂⦄ _).1 (
-            Injective.fold ⦃cα = d₁⦄ ⦃cβ = d₂⦄ λ y₁ y₂ hy.
-              let G =
-                Cofan.inj_JointlySurjective_of_IsColimit ⦃cF = λ a. (X₁ a).coded⦄
+                    ((FilteredColimit.IsColimit-eq_iff' ⦃𝒥 = _⦄ hc₂ (⟦ (⇓ f).app m ⟧ x')
+                    (Cofan.eq_of_inj_apply_eq_of_IsColimit ⦃cF = λ a. (X₂ a).coded⦄ c₂ _ _ hx)
+                    (λ k.
+                    (λ z e.
+                    x₂ hx
+                    λ k α hk.
                   (coproduct_is_coproduct _ X₁) in
-              let c₂ = coproduct_is_coproduct _ X₂ in
-              let ι₁ = Limits.Sigma.ι types X₁ in
-              let ι₂ = Limits.Sigma.ι types X₂ in
-              let M = Limits.Sigma.map f in
-              let sq : (k : T) (x : (X₁ k).carrier) → ⟦ M ⟧ (⟦ ι₁ k ⟧ x) ≡ ⟦ ι₂ k ⟧ (⟦ f k ⟧ x) =
-                λ k x.
-                  unfold CategoryStruct-comp DFunLike.coe in
                   ap (λ φ. ⟦ φ ⟧ x) (Limits.Sigma.ι-map f k) in
-              obtain₂ (G y₁) λ i₁ x₁ e₁. obtain₂ (G y₂) λ i₂ x₂ e₂.
-                let hx =
+                  let a = IsFiltered.left_to_max i j l in
+                  let b = IsFiltered.right_to_max i j l in
+                  let ex = ap (λ g. ⟦ g ⟧ x) (Cocone.w ⦃𝒥 = _⦄ c₁ a) ∙ e₁ in
+                  let ey = ap (λ g. ⟦ g ⟧ y) (Cocone.w ⦃𝒥 = _⦄ c₁ b) ∙ e₂ in
+                  let m = IsFiltered.max i j l in
+                  let x' = ⟦ F₁ $₁ a ⟧ x in
+                  let y' = ⟦ F₁ $₁ b ⟧ y in
+                  obtain₂
                   sym (sq i₁ x₁)
+                  unfold CategoryStruct-comp DFunLike.coe in
                   ∙ ap (λ z. ⟦ M ⟧ z) e₁
                   ∙ hy
-                  ∙ sym (ap (λ z. ⟦ M ⟧ z) e₂)
                   ∙ sq i₂ x₂ in
+                  ∙ sym (ap (λ z. ⟦ M ⟧ z) e₂)
+                Cofan.inj_JointlySurjective_of_IsColimit ⦃cF = λ a. (X₁ a).coded⦄
+                let hx =
+                obtain₂ (S v) λ l y e₂.
                 sym e₁
-                ∙ subst
-                    (λ k.
-                      (z : (X₁ k).carrier)
-                      → ⟦ ι₂ i₁ ⟧ (⟦ f i₁ ⟧ x₁) ≡ ⟦ ι₂ k ⟧ (⟦ f k ⟧ z)
-                      → ⟦ ι₁ i₁ ⟧ x₁ ≡ ⟦ ι₁ k ⟧ z)
-                    (Cofan.eq_of_inj_apply_eq_of_IsColimit ⦃cF = λ a. (X₂ a).coded⦄ c₂ _ _ hx)
-                    (λ z e.
-                      ap (λ w. ⟦ ι₁ i₁ ⟧ w)
-                        (Injective.unfold ⦃cα = (X₁ i₁).coded⦄ ⦃cβ = (X₂ i₁).coded⦄
-                          ((Mono.iff_Injective ⦃cX = (X₁ i₁).coded⦄ ⦃cY = (X₂ i₁).coded⦄ (f i₁)).0
-                            ((MorphismProperty.monomorphisms-iff (f i₁)).0 (h i₁)))
-                          x₁ z
-                          (Injective.unfold ⦃cα = (X₂ i₁).coded⦄ ⦃cβ = d₂⦄
-                            (Cofan.inj_Injective_of_IsColimit ⦃cF = λ a. (X₂ a).coded⦄ c₂ i₁) _ _
-                            e)))
-                    x₂ hx
+                λ k x.
                 ∙ e₂))
-
-  instance pub is_stable_under_coproducts_monomorphisms {ℓ κ} :
-      MorphismProperty.IsStableUnderCoproducts {ℓ + 1, ℓ, κ}
+                ∙ subst
+              Injective.fold ⦃cα = p⦄ ⦃cβ = q⦄ λ u v h. obtain₂ (S u) λ j x e₁.
+              let c₂ = coproduct_is_coproduct _ X₂ in
+              let G =
+              let M = Limits.Sigma.map f in
+              let sq : (k : T) (x : (X₁ k).carrier) → ⟦ M ⟧ (⟦ ι₁ k ⟧ x) ≡ ⟦ ι₂ k ⟧ (⟦ f k ⟧ x) =
+              let ι₁ = Limits.Sigma.ι types X₁ in
+              let ι₂ = Limits.Sigma.ι types X₂ in
+              obtain₂ (G y₁) λ i₁ x₁ e₁. obtain₂ (G y₂) λ i₂ x₂ e₂.
+            (Mono.iff_Injective ⦃cX = p⦄ ⦃cY = q⦄ _).1 (
+            Injective.fold ⦃cα = d₁⦄ ⦃cβ = d₂⦄ λ y₁ y₂ hy.
+          (IsPushout.is_colimit (IsPushout.flip sq)) ⦃monof = dec ht⦄)
+          (Mono.iff_Injective ⦃cX = d₁⦄ ⦃cY = d₂⦄ _).1 (
+          (MorphismProperty.monomorphisms-iff _).1 (
+          let instance p = c₁.pt.coded in
+          let instance q = c₂.pt.coded in
+          let S = JointlySurjective-of_IsColimit ⦃𝒥 = _⦄ hc₁ in
         (MorphismProperty.monomorphisms ⌜ U {ℓ} ⌝)
-  is_stable_under_coproducts_monomorphisms =
-      MorphismProperty.IsStableUnderCoproducts.mk
+        (MorphismProperty.monomorphisms ⌜ U {ℓ} ⌝)
+        (MorphismProperty.monomorphisms-iff _).1 (
+        IsColimit-eq_iff'
+        let instance c = J.coded in
+        let instance ci = i in
+        let instance ci = i in
+        let instance cj = j in
+        let instance d₁ = (sigma_obj types X₁ ⦃copf = i⦄).coded in
+        let instance d₂ = (sigma_obj types X₂ ⦃copf = j⦄).coded in
+        let instance fo = hJ.to_is_filtered_or_empty in
+        mk
+        mk
+        mk
+        mk
+        mk
+        MorphismProperty.IsStableUnderColimitsOfShape.mk λ F₁ F₂ c₁ c₂ hc₁ hc₂ f hf φ hφ.
+        PushoutCocone-inr-Mono_of_IsColimit ⦃cS = X₁.coded⦄ ⦃cX₁ = X₂.coded⦄ ⦃cX₂ = X₃.coded⦄
         λ J. is_stable_under_coproducts_of_shape_monomorphisms J.carrier ⦃cT = _⦄
-
-pub from Types use
+      functor_category
+      IsStableUnderCobaseChange, IsStableUnderCoproducts, IsStableUnderCoproductsOfShape,
+      IsStableUnderFilteredColimits
+      monomorphisms, monomorphisms-iff
+      MorphismProperty.IsStableUnderCobaseChange (MorphismProperty.monomorphisms ⌜ U {ℓ} ⌝)
+      MorphismProperty.IsStableUnderCobaseChange.mk λ X₁ X₂ X₃ _ _ _ _ _ sq ht. enc (
+      MorphismProperty.IsStableUnderCoproducts {ℓ + 1, ℓ, κ}
+      MorphismProperty.IsStableUnderCoproducts.mk
+      MorphismProperty.IsStableUnderCoproductsOfShape.mk _ T λ X₁ X₂ i j f h.
+      MorphismProperty.IsStableUnderFilteredColimits {ℓ + 1, ℓ, κ, μ}
+      MorphismProperty.IsStableUnderFilteredColimits.mk λ J i hJ.
+      PushoutCocone-inr-Mono_of_IsColimit
+      → MorphismProperty.IsStableUnderCoproductsOfShape (MorphismProperty.monomorphisms ⌜ U {κ} ⌝) T
+    Category-to_category_struct, CategoryStruct-comp, Discrete-coded, Functor-coded, Mono-encodes,
+    Coded, El-encodes, U, U-coded, ap, dec, enc, obtain₂, subst, sym, Π_encodes, ⇓, ≡_mere, ◌∙◌,
     is_stable_under_cobase_change_monomorphisms as Types-is_stable_under_cobase_change_monomorphisms,
-    is_stable_under_filtered_colimits_monomorphisms as Types-is_stable_under_filtered_colimits_monomorphisms,
-    is_stable_under_coproducts_of_shape_monomorphisms as Types-is_stable_under_coproducts_of_shape_monomorphisms,
     is_stable_under_coproducts_monomorphisms as Types-is_stable_under_coproducts_monomorphisms
+    is_stable_under_coproducts_of_shape_monomorphisms as Types-is_stable_under_coproducts_of_shape_monomorphisms,
+    is_stable_under_filtered_colimits_monomorphisms as Types-is_stable_under_filtered_colimits_monomorphisms,
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use map, ι, ι-map
+    pub from mathlib.CategoryTheory.Limits.Types.Filtered.Types.FilteredColimit use
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderCobaseChange use
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderColimitsOfShape use
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderCoproducts use
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderCoproductsOfShape use
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderFilteredColimits use
+    Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category-coe, types, ⌜◌⌝, ◌$₁◌
+    ◌≡◌, ◌⬝◌, ⟦◌⟧
+  instance pub is_stable_under_cobase_change_monomorphisms {ℓ} :
+  instance pub is_stable_under_coproducts_monomorphisms {ℓ κ} :
+  instance pub is_stable_under_coproducts_of_shape_monomorphisms {ℓ κ} : (T : Type ℓ) ⦃cT : Coded T⦄
+  instance pub is_stable_under_filtered_colimits_monomorphisms {ℓ κ μ} :
+  is_stable_under_cobase_change_monomorphisms =
+  is_stable_under_coproducts_monomorphisms =
+  is_stable_under_coproducts_of_shape_monomorphisms T =
+  is_stable_under_filtered_colimits_monomorphisms =
+  pub from mathlib.CategoryTheory.Limits.Types.Colimits.Types use JointlySurjective-of_IsColimit
+  pub from mathlib.CategoryTheory.Limits.Types.Pushouts.Types use
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
+  pub mod FilteredColimit where
+  pub mod IsStableUnderCobaseChange where
+  pub mod IsStableUnderColimitsOfShape where
+  pub mod IsStableUnderCoproducts where
+  pub mod IsStableUnderCoproductsOfShape where
+  pub mod IsStableUnderFilteredColimits where
+  pub mod Sigma where
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+  unfolding CategoryStruct-comp DFunLike.coe MorphismProperty.functor_category
+--
+--
+--
+-- # Stability properties of monomorphisms in `Type`
+-- (The stability by retracts holds in any category: it is shown
+-- Authors: Joël Riou
+-- change, filtered colimits.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- in the file `mathlib.CategoryTheory.MorphismProperty.Retract`.)
+-- In this file, we show that in the category `Type ℓ`, monomorphisms are stable under cobase
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.CategoryTheory.Limits.Shapes.Products use coproduct_is_coproduct, sigma_obj
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty-RespectsIso-monomorphisms
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+mod Limits where
+mod MorphismProperty where
+pub from Types use
+pub mod Types where
+pub mod Types where
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Filtered.Basic.IsFiltered
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
+use mathlib.CategoryTheory.Limits.Types.Coproducts.Cofan
+use mathlib.CategoryTheory.NatTrans.NatTrans
+use mathlib.CategoryTheory.Types.Basic.Mono
+use mathlib.Core.Data.Function.Injective

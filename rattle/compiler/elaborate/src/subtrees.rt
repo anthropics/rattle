@@ -1,176 +1,176 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                variable, mode, None,
+            ),
+            IfSome result (λ it. HasPattern self.old it.0 × HasPatternKind self.old it.1)
+            kind => kind,
+            PatternKind::Binding(variable, mode, _) if is_again => PatternKind::Binding(
+            self.push(arm.body());
+            self.push(field);
+            self.push(part);
+            tree,
+            tree,
+            tree,
+            waiting: Preorder::empty(),
+            waiting: Preorder::new((root, false)),
+            waiting: Preorder::new(root),
+        All (HasExpr tree.now) waiting
+        All (λ x. HasPattern tree.now x.0) waiting
+        ensures same { self.new ≡ self.old }
+        ensures same { self.new ≡ self.old }
+        ensures typed {
+        ensures typed { IfSome result (HasExpr self.old) }
+        ensures { result ≡ tree.now }
+        ensures { result ≡ tree.now }
+        ensures { result ≡ tree.now }
+        ensures { self.new ≡ self.old }
+        ensures { self.new ≡ self.old }
+        ensures { self.new ≡ self.old }
+        ensures { self.new ≡ self.old }
+        ensures { self.new ≡ self.old }
+        ensures { self.new ≡ self.old }
+        ensures { self.new ≡ self.old }
+        Exprs {
+        for &(_, field) in self.tree.fields(fields).iter().rev() {
+        for &(_, part) in self.tree.subpatterns(parts).iter().rev() {
+        for arm in self.tree.arms(arms).iter().rev() {
+        let (pattern, is_again) = self.waiting.next()?;
+        let kind = match self.tree.pattern_kind(pattern) {
+        let mut walk = Patterns {
+        Patterns {
+        requires { HasExpr self.old expr }
+        requires { HasExpr self.old first × HasExpr self.old second }
+        requires { HasExpr tree.now root }
+        requires { HasPattern self.old binding × HasPattern self.old inner }
+        requires { HasPattern self.old pattern }
+        requires { HasPattern tree.now root }
+        requires { HasRun self.old Column.arms arms }
+        requires { HasRun self.old Column.fields fields }
+        requires { HasRun self.old Column.subpatterns parts }
+        requires { HasRun tree.now Column.subpatterns roots }
+        self.push(first);
+        self.push(inner);
+        self.push(second);
+        self.waiting.next()
+        self.waiting.push((binding, true));
+        self.waiting.push((pattern, false));
+        self.waiting.push(expr);
+        Some((pattern, kind))
+        walk
+        walk.enter(roots);
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+        };
+        λ tree waiting. tree.now
+        λ tree waiting. tree.now
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    /// For `x @ inner`, `inner` comes next, and then the binding as a plain `x`.
+    /// The flag marks a binding whose `@` has been visited.
+    /// These come next, in order.
+    /// This one comes next.
+    /// This one comes next.
+    ghost Exprs = {
+    ghost invariant: {
+    ghost invariant: {
+    ghost Patterns = {
+    ghost Value = { Ids };
+    ghost Value = { Ids };
+    pub fn enter(&mut self, parts: Run)
+    pub fn enter_binding(&mut self, binding: Pattern, inner: Pattern)
+    pub fn enter_bodies(&mut self, arms: Run)
+    pub fn enter_both(&mut self, first: Expr, second: Expr)
+    pub fn enter_fields(&mut self, fields: Run)
+    pub fn new(tree: &'a ClosedTree<'a>, root: Expr) -> Self
+    pub fn new(tree: &'a ClosedTree<'a>, root: Pattern) -> Self
+    pub fn next(&mut self) -> Option<(Pattern, PatternKind)>
+    pub fn next(&mut self) -> Option<Expr>
+    pub fn over(tree: &'a ClosedTree<'a>, roots: Run) -> Self
+    pub fn push(&mut self, expr: Expr)
+    pub fn push(&mut self, pattern: Pattern)
+    tree: &'a ClosedTree<'a>,
+    tree: &'a ClosedTree<'a>,
+    waiting: Preorder<(Pattern, bool)>,
+    waiting: Preorder<Expr>,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    },
+    },
+    };
+    };
+#[derive(Drop)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Visiting the patterns in a pattern, or the expressions in an expression, from left to right.
 //! The caller says which parts of each come next.
-
+//! Visiting the patterns in a pattern, or the expressions in an expression, from left to right.
 ghost { from Rattle.typeck.specs.Ids use Column, HasExpr, HasPattern, HasPatternKind, HasRun, Ids };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Quantifiers use All };
-
+impl<'a> Exprs<'a> {
+impl<'a> Model for Exprs<'a> {
+impl<'a> Model for Patterns<'a> {
+impl<'a> Patterns<'a> {
+pub(crate) struct Exprs<'a> {
+pub(crate) struct Patterns<'a> {
 use std::marker::Model;
 use typeck::{ClosedTree, Expr, Pattern, PatternKind, Run};
 use walk::Preorder;
-
-#[derive(Drop)]
-pub(crate) struct Patterns<'a> {
-    tree: &'a ClosedTree<'a>,
-    /// The flag marks a binding whose `@` has been visited.
-    waiting: Preorder<(Pattern, bool)>,
-    ghost invariant: {
-        All (λ x. HasPattern tree.now x.0) waiting
-    },
 }
-
-impl<'a> Model for Patterns<'a> {
-    ghost Value = { Ids };
-
-    ghost Patterns = {
-        λ tree waiting. tree.now
-    };
 }
-
-impl<'a> Patterns<'a> {
-    #[inline]
-    pub fn new(tree: &'a ClosedTree<'a>, root: Pattern) -> Self
-        requires { HasPattern tree.now root }
-        ensures { result ≡ tree.now }
-    {
-        Patterns {
-            tree,
-            waiting: Preorder::new((root, false)),
-        }
-    }
-
-    pub fn over(tree: &'a ClosedTree<'a>, roots: Run) -> Self
-        requires { HasRun tree.now Column.subpatterns roots }
-        ensures { result ≡ tree.now }
-    {
-        let mut walk = Patterns {
-            tree,
-            waiting: Preorder::empty(),
-        };
-        walk.enter(roots);
-        walk
-    }
-
-    #[inline]
-    pub fn next(&mut self) -> Option<(Pattern, PatternKind)>
-        ensures same { self.new ≡ self.old }
-        ensures typed {
-            IfSome result (λ it. HasPattern self.old it.0 × HasPatternKind self.old it.1)
-        }
-    {
-        let (pattern, is_again) = self.waiting.next()?;
-        let kind = match self.tree.pattern_kind(pattern) {
-            PatternKind::Binding(variable, mode, _) if is_again => PatternKind::Binding(
-                variable, mode, None,
-            ),
-            kind => kind,
-        };
-        Some((pattern, kind))
-    }
-
-    /// This one comes next.
-    #[inline]
-    pub fn push(&mut self, pattern: Pattern)
-        requires { HasPattern self.old pattern }
-        ensures { self.new ≡ self.old }
-    {
-        self.waiting.push((pattern, false));
-    }
-
-    /// These come next, in order.
-    #[inline]
-    pub fn enter(&mut self, parts: Run)
-        requires { HasRun self.old Column.subpatterns parts }
-        ensures { self.new ≡ self.old }
-    {
-        for &(_, part) in self.tree.subpatterns(parts).iter().rev() {
-            self.push(part);
-        }
-    }
-
-    /// For `x @ inner`, `inner` comes next, and then the binding as a plain `x`.
-    pub fn enter_binding(&mut self, binding: Pattern, inner: Pattern)
-        requires { HasPattern self.old binding × HasPattern self.old inner }
-        ensures { self.new ≡ self.old }
-    {
-        self.waiting.push((binding, true));
-        self.push(inner);
-    }
 }
-
-#[derive(Drop)]
-pub(crate) struct Exprs<'a> {
-    tree: &'a ClosedTree<'a>,
-    waiting: Preorder<Expr>,
-    ghost invariant: {
-        All (HasExpr tree.now) waiting
-    },
 }
-
-impl<'a> Model for Exprs<'a> {
-    ghost Value = { Ids };
-
-    ghost Exprs = {
-        λ tree waiting. tree.now
-    };
 }
-
-impl<'a> Exprs<'a> {
-    #[inline]
-    pub fn new(tree: &'a ClosedTree<'a>, root: Expr) -> Self
-        requires { HasExpr tree.now root }
-        ensures { result ≡ tree.now }
-    {
-        Exprs {
-            tree,
-            waiting: Preorder::new(root),
-        }
-    }
-
-    #[inline]
-    pub fn next(&mut self) -> Option<Expr>
-        ensures same { self.new ≡ self.old }
-        ensures typed { IfSome result (HasExpr self.old) }
-    {
-        self.waiting.next()
-    }
-
-    /// This one comes next.
-    #[inline]
-    pub fn push(&mut self, expr: Expr)
-        requires { HasExpr self.old expr }
-        ensures { self.new ≡ self.old }
-    {
-        self.waiting.push(expr);
-    }
-
-    #[inline]
-    pub fn enter_both(&mut self, first: Expr, second: Expr)
-        requires { HasExpr self.old first × HasExpr self.old second }
-        ensures { self.new ≡ self.old }
-    {
-        self.push(second);
-        self.push(first);
-    }
-
-    pub fn enter_fields(&mut self, fields: Run)
-        requires { HasRun self.old Column.fields fields }
-        ensures { self.new ≡ self.old }
-    {
-        for &(_, field) in self.tree.fields(fields).iter().rev() {
-            self.push(field);
-        }
-    }
-
-    pub fn enter_bodies(&mut self, arms: Run)
-        requires { HasRun self.old Column.arms arms }
-        ensures { self.new ≡ self.old }
-    {
-        for arm in self.tree.arms(arms).iter().rev() {
-            self.push(arm.body());
-        }
-    }
 }

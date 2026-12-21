@@ -1,25 +1,25 @@
-error: a lifetime may not live long enough
-  --> lifetimes.rt:16:5
-   |
-16 |     Holder::<'static>(short);
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: a lifetime may not live long enough
-  --> lifetimes.rt:20:5
-   |
-20 |     Holder::<'static>::new(short);
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: a lifetime may not live long enough
-  --> lifetimes.rt:24:9
+
+
    |
-24 |     let Holder::<'static>(held) = short;
+   |
+   |
+   |
    |         ^^^^^^^^^^^^^^^^^^^^^^^
-
-error: a lifetime may not live long enough
-  --> lifetimes.rt:28:5
-   |
-28 |     (|held: &'static u8| *held)(short);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
+  --> lifetimes.rt:16:5
+  --> lifetimes.rt:20:5
+  --> lifetimes.rt:24:9
+  --> lifetimes.rt:28:5
+16 |     Holder::<'static>(short);
+20 |     Holder::<'static>::new(short);
+24 |     let Holder::<'static>(held) = short;
+28 |     (|held: &'static u8| *held)(short);
+error: a lifetime may not live long enough
+error: a lifetime may not live long enough
+error: a lifetime may not live long enough
+error: a lifetime may not live long enough
 found 4 errors

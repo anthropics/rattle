@@ -1,38 +1,38 @@
--- Copyright (c) 2026 Yaël Dillies. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
--- Modified by Anthropic, 2026-12-13
---
--- Casts for `mathlib.Geometry.Convex.ConvexSpace.Module`.
 
-from mathlib.Geometry.Convex.ConvexSpace.Defs use
-    ConvexSpace, StdSimplex, StdSimplex-coded, s_convex_comb
-from mathlib.Prelude.Algebra use
+
+
+        ((s_convex_comb ⦃i = x⦄ (cast f)).0, unfold ◌∈ᵖ◌ in (s_convex_comb ⦃i = x⦄ (cast f)).1);
+      (x : StdSimplex α₂ (Subtype λ (x : α₃). x ∈ᵖ a))
+      {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+      {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+      → ConvexSpace α₂ (Subtype λ (x : α₃). x ∈ᵖ a)
+      → StdSimplex α₂ (↥ ⟦ a ⟧ˢ⟨ slα₁α₃ ⟩)
+      ⦃slα₁α₃ : SetLike α₁ α₃⦄ {a : α₁} (x : ConvexSpace α₂ (↥ ⟦ a ⟧ˢ⟨ slα₁α₃ ⟩))
+      ⦃sα₂ : Semiring α₂⦄ ⦃oα₂ : PartialOrder α₂⦄ ⦃slα₁α₃ : SetLike α₁ α₃⦄ {a : α₁}
+      ⦃sα₂ : Semiring α₂⦄ ⦃oα₂ : PartialOrder α₂⦄ ⦃sorα₂ : IsStrictOrderedRing α₂⦄
     AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one, IsStrictOrderedRing,
+    assoc' = unfold ◌∈ᵖ◌ in x.assoc';
+    ConvexSpace, StdSimplex, StdSimplex-coded, s_convex_comb
     NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring, Semiring-to_non_assoc_semiring
+    PartialOrder, PartialOrder-to_preorder, Preorder-to_le, Set-Elem-sort, Set-has_membership,
+    s_convex_comb = λ f.
+    s_convex_comb_single' = unfold ◌∈ᵖ◌ in x.s_convex_comb_single';
+    SetLike, SetLike-has_membership, ⟦◌⟧ˢ⟨◌⟩
+  abbrev pub via_subtype {ℓ κ μ} :
+  cast x = x
+  unfoldable abbrev pub cast {ℓ κ μ} :
+  unfolding ◌∈ᵖ◌
+  via_subtype x = record {
+  }
+--
+-- Authors: Yaël Dillies
+-- Casts for `mathlib.Geometry.Convex.ConvexSpace.Module`.
+-- Copyright (c) 2026 Yaël Dillies. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Geometry.Convex.ConvexSpace.Defs use
+from mathlib.Prelude.Algebra use
 from mathlib.Prelude.Base use Coded, El-coded, Subtype, Σ_coded, ↥◌, ◌∈ᵖ◌
 from mathlib.Prelude.Basic use
-    PartialOrder, PartialOrder-to_preorder, Preorder-to_le, Set-Elem-sort, Set-has_membership,
-    SetLike, SetLike-has_membership, ⟦◌⟧ˢ⟨◌⟩
-
 pub mod ConvexSpace where
-  unfoldable abbrev pub cast {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
-      ⦃sα₂ : Semiring α₂⦄ ⦃oα₂ : PartialOrder α₂⦄ ⦃slα₁α₃ : SetLike α₁ α₃⦄ {a : α₁}
-      (x : StdSimplex α₂ (Subtype λ (x : α₃). x ∈ᵖ a))
-      → StdSimplex α₂ (↥ ⟦ a ⟧ˢ⟨ slα₁α₃ ⟩)
-  unfolding ◌∈ᵖ◌
-  cast x = x
-
-  abbrev pub via_subtype {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
-      ⦃sα₂ : Semiring α₂⦄ ⦃oα₂ : PartialOrder α₂⦄ ⦃sorα₂ : IsStrictOrderedRing α₂⦄
-      ⦃slα₁α₃ : SetLike α₁ α₃⦄ {a : α₁} (x : ConvexSpace α₂ (↥ ⟦ a ⟧ˢ⟨ slα₁α₃ ⟩))
-      → ConvexSpace α₂ (Subtype λ (x : α₃). x ∈ᵖ a)
-  via_subtype x = record {
-    s_convex_comb = λ f.
-        ((s_convex_comb ⦃i = x⦄ (cast f)).0, unfold ◌∈ᵖ◌ in (s_convex_comb ⦃i = x⦄ (cast f)).1);
-    s_convex_comb_single' = unfold ◌∈ᵖ◌ in x.s_convex_comb_single';
-    assoc' = unfold ◌∈ᵖ◌ in x.assoc';
-  }

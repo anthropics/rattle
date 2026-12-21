@@ -1,13 +1,16 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! An object is a compiled crate: its functions and statics, and what they assume of other crates.
-//! A backend makes one, and the linker joins them.
 
+
+
+    FOOTER_BYTES, Import, Linkable, Place, StoredObject, Waiting, needs_of_declaration,
+    without_listing,
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total]
-#![never_panics]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A backend makes one, and the linker joins them.
+//! An object is a compiled crate: its functions and statics, and what they assume of other crates.
 mod batch;
 mod code;
 mod contents;
@@ -20,7 +23,6 @@ mod rope;
 mod stored;
 mod stubs;
 mod symbol;
-
 pub use batch::Batch;
 pub use code::Code;
 pub use contents::{Contents, Data, Pointer};
@@ -30,7 +32,5 @@ pub use item::{Declaration, Definition, Object, foreign_id};
 pub use relocation::{Field, Relocation, has_near};
 pub use rope::{Rope, RopeBuilder, Run};
 pub use stored::{
-    FOOTER_BYTES, Import, Linkable, Place, StoredObject, Waiting, needs_of_declaration,
-    without_listing,
-};
 pub use symbol::{Marker, Runtime, Symbol, declaration_of_copy};
+};

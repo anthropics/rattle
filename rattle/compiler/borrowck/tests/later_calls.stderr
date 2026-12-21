@@ -1,31 +1,31 @@
-error: a borrowed value doesn't live long enough
-  --> later_calls.rt:75:1
-   |
-75 | }
-   | ^
-note: the borrow is at later_calls.rt:74:18
-   |
-74 |     Small::outer(&byte)
-   |                  ^^^^^
 
-error: a borrowed value doesn't live long enough
-  --> later_calls.rt:93:1
-   |
-93 | }
-   | ^
-note: the borrow is at later_calls.rt:92:27
-   |
-92 |     through::<Box<Small>>(&byte)
-   |                           ^^^^^
 
-error: a borrowed value doesn't live long enough
-   --> later_calls.rt:116:1
+
     |
-116 | }
-    | ^
-note: the borrow is at later_calls.rt:115:29
     |
-115 |     Wrapped::<Large>::outer(&byte)
     |                             ^^^^^
-
+    | ^
+   --> later_calls.rt:116:1
+   |
+   |
+   |
+   |
+   |                           ^^^^^
+   |                  ^^^^^
+   | ^
+   | ^
+  --> later_calls.rt:75:1
+  --> later_calls.rt:93:1
+115 |     Wrapped::<Large>::outer(&byte)
+116 | }
+74 |     Small::outer(&byte)
+75 | }
+92 |     through::<Box<Small>>(&byte)
+93 | }
+error: a borrowed value doesn't live long enough
+error: a borrowed value doesn't live long enough
+error: a borrowed value doesn't live long enough
 found 3 errors
+note: the borrow is at later_calls.rt:115:29
+note: the borrow is at later_calls.rt:74:18
+note: the borrow is at later_calls.rt:92:27

@@ -1,9 +1,14 @@
+
+
+  mir = src.alloc-LEDGER;
+  model = nil;
+  type = λ _. Rest;
+  value = some λ _. aggregate (concrete_of Rest) 0 (to_values [ Value.int u8 (pos 0) ]);
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The ledger's static.
-mod Alloc {𝓁} where
-use Rattle.alloc.crate.src
+abbrev pub alloc-LEDGER : StaticItem
+alloc-LEDGER = record {
 from Rattle.alloc.specs.Heap use Rest
 from RattleDescriptions.Crate {𝓁} use StaticItem
 from RattleIntegers.Integer use pos
@@ -13,11 +18,6 @@ from RattleOwnership.Model use nil
 from RattleOwnership.Name {𝓁} use concrete_of
 from std.List use [], ◌∷◌
 from std.Option use some
-
-abbrev pub alloc-LEDGER : StaticItem
-alloc-LEDGER = record {
-  mir = src.alloc-LEDGER;
-  type = λ _. Rest;
-  model = nil;
-  value = some λ _. aggregate (concrete_of Rest) 0 (to_values [ Value.int u8 (pos 0) ]);
+mod Alloc {𝓁} where
+use Rattle.alloc.crate.src
 }

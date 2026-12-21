@@ -1,114 +1,114 @@
+
+
+
+
+                        (bridge.beside known.from.result known.word-2.ensures.value)).0,
+                        (bridge.beside known.from.result known.word-3.ensures.value)).0)
+                      (simp known.from.is at
+                      (simp known.from.is at
+                      λ t. v11.if-q-eq0.is (eq_of_Passes-eqb _ _ t))
+                    (false_unless_Passes (eqb (known.loop-q.q % 2) 0)
+                    at (known.line.ensures.value.0 _ known.word.ensures.value))
+                    known.args.by (λ q. word_in known.args.a (q / 2))
+                    v11.op-is
+                    λ q. word_in known.args.upper (q / 2))
+                  ((simp known.from.is at (bridge.beside known.from.result q-holds)).0).1
+                  (lane_line known.fresh-made.result (part_op known.args.low known.args.high)
+                  (rw (known.vector.ensures.value, op,
+                  known.line.ensures.value.1),
+                  known.loop-q.q
+                  rw
+                (bridge.beside known.args.self.new known.must_fill.ensures.value.0)).0)
+                (bridge.beside known.args.self.new known.must_fill.ensures.value.2)).0)
+                known.args.high =
+                Running-more known.borrow-fresh.new known.loop-q.self known.borrow-line.new
+              ((simp known.end-self at
+              (made.1.1.0.3 ok),
+              made.1)
+              refl));
+              | inl v11 ↦ rw v11.if-q-eq0.is v11.op-is
+              | inr v11 ↦
+            ((simp known.end-self at
+            (bridge.beside known.args.self.new known.must_fill.ensures.value.0)).0)
+            (bridge.beside known.args.self.new known.must_fill.ensures.value.0)).0)
+            (bridge.beside known.args.self.new known.must_fill.ensures.value.2)).0))
+            (Wrote-after e e₀ known.loop-q.self _
+            ] in
+            elim (known).if-q-eq0.branch [
+            simp known.from.is ((omega known.loop-q-test.is,
+            λ fine φ ρ ρ' below p. rw same at p),
+          ((simp known.end-self at
+          ((simp known.end-self at
+          (bridge.beside known.args.self.new known.must_fill.ensures.value.0.0.0)).0)
+          (simp known.end-self at
+          (λ q. word_in known.args.a (q / 2)) λ q. word_in known.args.upper (q / 2))
+          _ _ known.requires.2)
+          _ known.requires.1)
+          bridge.but known.from.result (
+          let op : known.if-q-eq0.op ≡ cond (eqb (known.loop-q.q % 2) 0) known.args.low
+          Wrote-map e known.loop-q.self _ _
+          λ ok.
+        ((simp known.end-self at
+        ((simp known.end-self at (bridge.beside known.args.self.new q-holds)).0).1 in
+        (bridge.beside known.args.self.new known.must_fill.ensures.value.0.0.1)).0 in
+        (held_on e e₀ []
+        (lane_line known.fresh-made.result (part_op known.args.low known.args.high) known.args.by
+        (rw known.twice.ensures.value at fr.1) fr.2 (all ∙ known.words-q_end.ensures.value)
+        (rw same (
+        (Shaped-on e e₀ []
+        fr.0 fr.3 known.args.low known.args.high known.args.by known.args.a known.args.upper
+        known.fresh-made.ensures.value.0.0.0);
+        known.loop-q-test.is) in
+        known.loop-q.q
+        known.requires.3
+        refl))
+      (simp known.end-self at
+      holds =
+      omega (((simp known.end-self at (bridge.beside known.args.self.new q-holds)).0).0,
+      parted_by_made e₀ known.borrow-fresh.new known.loop-q.self known.fresh-made.result
+      Running-none known.borrow-fresh.new
+      simp known.end-self ((made.0, fr.2,
+      starts = omega;
+      stays = grind_qf;
+    bridge.but known.args.self.new (
+    goal.groups-impl-Emitter-parted_by-loop-q-preserved-goal
+    let all : known.loop-q.q ≡ known.words-q_end.result =
+    let e = known.args.self.old in
+    let e₀ = known.borrow-must_fill.new in
+    let fr = known.fresh-made.ensures.value in
+    let made =
+    let q-holds = q-loop.holds in
+    let q-holds = q-loop.holds in
+    let q-loop = known.loop-q.invariant in
+    let q-loop = known.loop-q.invariant in
+    let same =
+    loops.ranged_at (known.loop-q.q + 1) grind_qf (record {
+    Running-more, Running-none, Wrote-after, part_op, parted_by_made
+    })
+  holds = (omega,
+  starts = omega;
+  stays = grind_qf;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod ImplEmitterPartedBy {𝓁} ⦃this_target : ThisTarget⦄ where
+from native.Bool use eqb
 from Prim.Native.Nat use ◌%◌, ◌+◌, ◌-◌, ◌/◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.vector.crate.needs {𝓁} as goal
 from Rattle.vector.specs.Groups use word_in
 from Rattle.vector.specs.Lemmas.Emitting.Made use
-    Running-more, Running-none, Wrote-after, part_op, parted_by_made
 from Rattle.vector.specs.Lemmas.Emitting.Writing use Shaped-on, Wrote-map, held_on, lane_line
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb, false_unless_Passes
-from native.Bool use eqb
 from std.Bool use cond
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, ◌∙◌, ◌≡◌
-
-pub groups-impl-Emitter-parted_by-loop-q-init : goal.groups-impl-Emitter-parted_by-loop-q-init-goal
 groups-impl-Emitter-parted_by-loop-q-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = (omega,
-      Running-none known.borrow-fresh.new
-        (lane_line known.fresh-made.result (part_op known.args.low known.args.high) known.args.by
-          (λ q. word_in known.args.a (q / 2)) λ q. word_in known.args.upper (q / 2))
-        known.fresh-made.ensures.value.0.0.0);
-}
-
-pub groups-impl-Emitter-parted_by-loop-q-preserved :
-    goal.groups-impl-Emitter-parted_by-loop-q-preserved-goal
 groups-impl-Emitter-parted_by-loop-q-preserved known =
-    let q-loop = known.loop-q.invariant in
-    let q-holds = q-loop.holds in
-    loops.ranged_at (known.loop-q.q + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let op : known.if-q-eq0.op ≡ cond (eqb (known.loop-q.q % 2) 0) known.args.low
-                known.args.high =
-            elim (known).if-q-eq0.branch [
-              | inl v11 ↦ rw v11.if-q-eq0.is v11.op-is
-              | inr v11 ↦
-                  rw
-                    (false_unless_Passes (eqb (known.loop-q.q % 2) 0)
-                      λ t. v11.if-q-eq0.is (eq_of_Passes-eqb _ _ t))
-                    v11.op-is
-            ] in
-          bridge.but known.from.result (
-            simp known.from.is ((omega known.loop-q-test.is,
-                Running-more known.borrow-fresh.new known.loop-q.self known.borrow-line.new
-                  known.loop-q.q
-                  (lane_line known.fresh-made.result (part_op known.args.low known.args.high)
-                    known.args.by (λ q. word_in known.args.a (q / 2))
-                    λ q. word_in known.args.upper (q / 2))
-                  ((simp known.from.is at (bridge.beside known.from.result q-holds)).0).1
-                  (rw (known.vector.ensures.value, op,
-                      (simp known.from.is at
-                        (bridge.beside known.from.result known.word-2.ensures.value)).0,
-                      (simp known.from.is at
-                        (bridge.beside known.from.result known.word-3.ensures.value)).0)
-                    at (known.line.ensures.value.0 _ known.word.ensures.value))
-                  known.line.ensures.value.1),
-              refl));
-    })
-
-pub groups-impl-Emitter-parted_by-returns : goal.groups-impl-Emitter-parted_by-returns-goal
 groups-impl-Emitter-parted_by-returns known =
-    let q-loop = known.loop-q.invariant in
-    let q-holds = q-loop.holds in
-    let e = known.args.self.old in
-    let e₀ = known.borrow-must_fill.new in
-    let same =
-      (simp known.end-self at
-        (bridge.beside known.args.self.new known.must_fill.ensures.value.0.0.1)).0 in
-    let fr = known.fresh-made.ensures.value in
-    let all : known.loop-q.q ≡ known.words-q_end.result =
-      omega (((simp known.end-self at (bridge.beside known.args.self.new q-holds)).0).0,
-        known.loop-q-test.is) in
-    let made =
-      parted_by_made e₀ known.borrow-fresh.new known.loop-q.self known.fresh-made.result
-        known.loop-q.q
-        ((simp known.end-self at
-          (bridge.beside known.args.self.new known.must_fill.ensures.value.0.0.0)).0)
-        fr.0 fr.3 known.args.low known.args.high known.args.by known.args.a known.args.upper
-        (held_on e e₀ []
-          ((simp known.end-self at
-            (bridge.beside known.args.self.new known.must_fill.ensures.value.0)).0)
-          _ known.requires.1)
-        (Shaped-on e e₀ []
-          ((simp known.end-self at
-            (bridge.beside known.args.self.new known.must_fill.ensures.value.0)).0)
-          _ _ known.requires.2)
-        known.requires.3
-        (rw same (
-          (simp known.end-self at
-            (bridge.beside known.args.self.new known.must_fill.ensures.value.2)).0))
-        (rw known.twice.ensures.value at fr.1) fr.2 (all ∙ known.words-q_end.ensures.value)
-        ((simp known.end-self at (bridge.beside known.args.self.new q-holds)).0).1 in
-    bridge.but known.args.self.new (
-      simp known.end-self ((made.0, fr.2,
-          λ ok.
-            ((simp known.end-self at
-                (bridge.beside known.args.self.new known.must_fill.ensures.value.2)).0)
-              (made.1.1.0.3 ok),
-          Wrote-map e known.loop-q.self _ _
-            (Wrote-after e e₀ known.loop-q.self _
-              ((simp known.end-self at
-                (bridge.beside known.args.self.new known.must_fill.ensures.value.0)).0)
-              made.1)
-            λ fine φ ρ ρ' below p. rw same at p),
-        refl))
+mod ImplEmitterPartedBy {𝓁} ⦃this_target : ThisTarget⦄ where
+pub groups-impl-Emitter-parted_by-loop-q-init : goal.groups-impl-Emitter-parted_by-loop-q-init-goal
+pub groups-impl-Emitter-parted_by-loop-q-preserved :
+pub groups-impl-Emitter-parted_by-returns : goal.groups-impl-Emitter-parted_by-returns-goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.vector.crate.needs {𝓁} as goal
+}

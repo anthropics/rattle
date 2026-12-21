@@ -1,90 +1,90 @@
+
+
+
+
+
+
+
+
+
+                F-FnOnce.call_once-allows call work tt panic
+                λ ends model. Lift {l, l} (F-FnOnce.post (F-decode ends work-model) tt (T-decode ends model))
+                λ ends model. Lift {l, l} (F-FnOnce.post (F-decode ends work-model) tt (T-decode ends model))
+                ⊎ ((value : T) × T-Drop.drop-allows call value panic))
+                ⊎ ((value : T) × T-Drop.drop-allows this-call value panic))
+            (F-FnOnce.call_once-allows this-call work tt panic
+            (specs.thread.AtSomeLimit this-call λ call.
+            specs.thread.promising (λ ends it. result-source.decode ends result-model ≡ Ok it)
+            specs.thread.promising (λ ends it. result-source.decode ends result-model ≡ Ok it)
+            ⊎ ((unused : F) × F-Drop.drop-allows this-call unused panic)
+            ⊎ ((unused : F) × F-Drop.drop-allows this-call unused panic)
+        Builder { stack_size: 0 }
+        Builder { stack_size: size }
+        ensures* {
+        ensures* {
+        Err(_work) => Err(io::Error::from_raw_os_error(TRY_AGAIN)),
+        F: FnOnce() -> T + Send + Drop + 'env,
+        F: FnOnce() -> T + Send + Drop + 'static,
+        let Builder { stack_size } = self;
+        let Builder { stack_size } = self;
+        logic l
+        logic l
+        Ok(handle) => Ok(handle),
+        or_error(scope.try_start(true, stack_size, work))
+        or_error(try_spawn(stack_size, work))
+        panics_only_if {
+        panics_only_if {
+        requires { F-FnOnce.pre work tt }
+        requires { F-FnOnce.pre work tt }
+        scope: &Scope<'env>,
+        self
+        self,
+        T: Drop + Send + 'static,
+        T: Send + Drop + 'env,
+        work: F,
+        }
+        }
+        }
+        }
+    #[partial]
+    #[partial]
+    ) -> io::Result<ScopedJoinHandle<'env, T>>
+    /// It is ignored. Only the dialect's `Builder` names its thread.
+    /// The size of the new thread's stack.
+    ensures { (it : H) → result ≡ Ok it → started ≡ Ok it }
+    match started {
+    panics_only_if { (unused : F) × F-Drop.drop-allows this-call unused panic }
+    pub fn name(self, _name: String) -> Builder {
+    pub fn new() -> Builder {
+    pub fn spawn<level l, F, T>(self, work: F) -> io::Result<JoinHandle<T>>
+    pub fn spawn_scoped<'env, level l, F, T>(
+    pub fn stack_size(self, size: usize) -> Builder {
+    stack_size: usize,
+    where
+    where
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[partial]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
+/// How to start a thread. If Linux refuses it, the closure is dropped and the result is `Err`.
+/// The runtime doesn't pass on Linux's number, so every refusal has this one.
+const TRY_AGAIN: i32 = 11;
+impl Builder {
+pub struct Builder {
+pub(super) fn or_error<H, F: Drop>(started: Result<H, F>) -> io::Result<H>
 use crate::io;
 use crate::string::String;
 use crate::thread::scoped::{Scope, ScopedJoinHandle};
 use crate::thread::{JoinHandle, try_spawn};
-
-const TRY_AGAIN: i32 = 11;
-
-/// How to start a thread. If Linux refuses it, the closure is dropped and the result is `Err`.
-#[derive(Drop)]
-pub struct Builder {
-    stack_size: usize,
-}
-
-impl Builder {
-    pub fn new() -> Builder {
-        Builder { stack_size: 0 }
-    }
-
-    /// It is ignored. Only the dialect's `Builder` names its thread.
-    pub fn name(self, _name: String) -> Builder {
-        self
-    }
-
-    /// The size of the new thread's stack.
-    pub fn stack_size(self, size: usize) -> Builder {
-        Builder { stack_size: size }
-    }
-
-    #[partial]
-    pub fn spawn<level l, F, T>(self, work: F) -> io::Result<JoinHandle<T>>
-    where
-        F: FnOnce() -> T + Send + Drop + 'static,
-        T: Drop + Send + 'static,
-        logic l
-        requires { F-FnOnce.pre work tt }
-        ensures* {
-            specs.thread.promising (λ ends it. result-source.decode ends result-model ≡ Ok it)
-                λ ends model. Lift {l, l} (F-FnOnce.post (F-decode ends work-model) tt (T-decode ends model))
-        }
-        panics_only_if {
-            (specs.thread.AtSomeLimit this-call λ call.
-                F-FnOnce.call_once-allows call work tt panic
-                ⊎ ((value : T) × T-Drop.drop-allows call value panic))
-            ⊎ ((unused : F) × F-Drop.drop-allows this-call unused panic)
-        }
-    {
-        let Builder { stack_size } = self;
-        or_error(try_spawn(stack_size, work))
-    }
-
-    #[partial]
-    pub fn spawn_scoped<'env, level l, F, T>(
-        self,
-        scope: &Scope<'env>,
-        work: F,
-    ) -> io::Result<ScopedJoinHandle<'env, T>>
-    where
-        F: FnOnce() -> T + Send + Drop + 'env,
-        T: Send + Drop + 'env,
-        logic l
-        requires { F-FnOnce.pre work tt }
-        ensures* {
-            specs.thread.promising (λ ends it. result-source.decode ends result-model ≡ Ok it)
-                λ ends model. Lift {l, l} (F-FnOnce.post (F-decode ends work-model) tt (T-decode ends model))
-        }
-        panics_only_if {
-            (F-FnOnce.call_once-allows this-call work tt panic
-                ⊎ ((value : T) × T-Drop.drop-allows this-call value panic))
-            ⊎ ((unused : F) × F-Drop.drop-allows this-call unused panic)
-        }
-    {
-        let Builder { stack_size } = self;
-        or_error(scope.try_start(true, stack_size, work))
-    }
-}
-
-/// The runtime doesn't pass on Linux's number, so every refusal has this one.
-#[partial]
-pub(super) fn or_error<H, F: Drop>(started: Result<H, F>) -> io::Result<H>
-    ensures { (it : H) → result ≡ Ok it → started ≡ Ok it }
-    panics_only_if { (unused : F) × F-Drop.drop-allows this-call unused panic }
 {
-    match started {
-        Ok(handle) => Ok(handle),
-        Err(_work) => Err(io::Error::from_raw_os_error(TRY_AGAIN)),
-    }
+}
+}
 }

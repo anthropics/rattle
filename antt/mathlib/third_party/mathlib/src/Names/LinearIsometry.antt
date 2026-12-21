@@ -1,86 +1,31 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LinearIsometry`.
 
-pub from mathlib.Analysis.Calculus.ContDiff.Basic.LinearIsometry use
-    cont_diff, norm-iterated_fderiv-comp_left, norm-iterated_fderiv_within-comp_left
-pub from mathlib.Analysis.Complex.Isometry.LinearIsometry use
-    im_apply_eq-im, im_apply_eq-im-or-neg_of_re_apply_eq-re, re_apply_eq-re,
-    re_apply_eq-re_of_add-conj-eq
-pub from mathlib.Analysis.Convex.LinearIsometry.LinearIsometry use
-    StrictConvexSpace-range_iff, strict_convex_space, strict_convex_space_range
-pub from mathlib.Analysis.InnerProductSpace.Adjoint.LinearIsometry use
+
+
+
     adjoint-comp_self, adjoint-comp_self'
-pub from mathlib.Analysis.InnerProductSpace.LinearMap.LinearIsometry use inner-map-map
-pub from mathlib.Analysis.InnerProductSpace.NormDet.LinearIsometry use norm_det-eq-one
-pub from mathlib.Analysis.InnerProductSpace.Orthonormal.LinearIsometry use Orthonormal-comp_iff
-pub from mathlib.Analysis.InnerProductSpace.PiL2.LinearIsometry use extend_apply
-unfoldable pub from mathlib.Analysis.InnerProductSpace.PiL2.LinearIsometry use extend
-pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.LinearIsometry use
-    map-star_projection, map-star_projection'
-pub from mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry use
-    l_tensor_apply, l_tensor_def, r_tensor_apply, r_tensor_def, to_continuous_linear_map-l_tensor,
-    to_continuous_linear_map-r_tensor, to_linear_map-l_tensor, to_linear_map-r_tensor
-unfoldable pub from mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry use
-    l_tensor, r_tensor
-pub from mathlib.Analysis.Normed.Affine.Isometry.LinearIsometry use
-    coe-to_affine_isometry, to_affine_isometry-linear_isometry, to_affine_isometry-to_affine_map
-unfoldable pub from mathlib.Analysis.Normed.Affine.Isometry.LinearIsometry use to_affine_isometry
-pub from mathlib.Analysis.Normed.Lp.PiLp.LinearIsometry use
-    pi_lp_extend_by_zero_apply_eq-zero, pi_lp_extend_by_zero_apply_of_lp,
-    pi_lp_extend_by_zero_apply_single
-unfoldable pub from mathlib.Analysis.Normed.Lp.PiLp.LinearIsometry use pi_lp_extend_by_zero
-pub from mathlib.Analysis.Normed.Lp.ProdLp.LinearIsometry use with_lp_prod_map_apply
-unfoldable pub from mathlib.Analysis.Normed.Lp.ProdLp.LinearIsometry use with_lp_prod_map
-pub from mathlib.Analysis.Normed.Module.Alternating.Basic.LinearIsometry use
-    norm-comp_continuous_alternating_map
-pub from mathlib.Analysis.Normed.Module.FiniteDimension.LinearIsometry use
-    coe-to_linear_isometry_equiv, to_linear_isometry_equiv_apply
-unfoldable pub from mathlib.Analysis.Normed.Module.FiniteDimension.LinearIsometry use
-    to_linear_isometry_equiv
-pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.LinearIsometry use
-    norm-comp_continuous_multilinear_map
-pub from mathlib.Analysis.Normed.Operator.Basic.LinearIsometry use
-    coe-to_span_singleton, norm-to_continuous_linear_map-le, to_span_singleton_apply
-unfoldable pub from mathlib.Analysis.Normed.Operator.Basic.LinearIsometry use to_span_singleton
-pub from mathlib.Analysis.Normed.Operator.Conformal.LinearIsometry use is_conformal_map
-pub from mathlib.Analysis.Normed.Operator.Extend.LinearIsometry use
     coe-completion, coe-from_completion, completion_apply_coe, from_completion_apply_coe,
-    to_add_monoid_hom-completion, to_add_monoid_hom-from_completion,
-    to_continuous_linear_map-completion, to_continuous_linear_map-from_completion
-unfoldable pub from mathlib.Analysis.Normed.Operator.Extend.LinearIsometry use
-    completion, from_completion
-pub from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometry
-pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use
-    IsComplete-image_iff, IsComplete-map_iff, antilipschitz_with, coded, coe-Injective, coe-comp,
     coe-id, coe-mk, coe-mul, coe-one, coe-pow, coe-to_continuous_linear_map, coe-to_linear_map,
-    comp-Continuous_iff, comp-id, comp_assoc, complete_space_map, continuous, diam-image,
-    diam-range, dist-map, ediam-image, ediam-range, edist-map, enorm-map, equiv_range_apply_coe,
-    ext, ext_iff, fun_like, id-comp, id-to_continuous_linear_map, id-to_linear_map, id_apply,
-    inhabited, injective, is_embedding, isometry, lipschitz_with, map-add, map-eq_iff, map-ne,
-    map-neg, map-smul, map-smulₛₗ, map-sub, map-zero, mk, monoid, mul_def, nnnorm-map, norm-map,
-    norm-map', one_def, preimage-ball, preimage-closed_ball, preimage-sphere,
-    semilinear_isometry_class, submodule_map_apply_coe, to_continuous_linear_map-Injective,
-    to_continuous_linear_map_inj, to_linear_map-Injective, to_linear_map-to_continuous_linear_map,
-    to_linear_map_inj
-unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use
+    coe-to_affine_isometry, to_affine_isometry-linear_isometry, to_affine_isometry-to_affine_map
+    coe-to_linear_isometry_equiv, to_linear_isometry_equiv_apply
+    coe-to_span_singleton, norm-to_continuous_linear_map-le, to_span_singleton_apply
     comp, equiv_range, id, submodule_map, to_continuous_linear_map
-pub from mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry use
+    comp-Continuous_iff, comp-id, comp_assoc, complete_space_map, continuous, diam-image,
+    completion, from_completion
+    cont_diff, norm-iterated_fderiv-comp_left, norm-iterated_fderiv_within-comp_left
+    diam-range, dist-map, ediam-image, ediam-range, edist-map, enorm-map, equiv_range_apply_coe,
     enorm-to_continuous_linear_map, inl_apply, inr_apply, nnnorm-to_continuous_linear_map,
-    norm-to_continuous_linear_map, norm-to_continuous_linear_map-comp
-unfoldable pub from mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry use
+    ext, ext_iff, fun_like, id-comp, id-to_continuous_linear_map, id-to_linear_map, id_apply,
+    im_apply_eq-im, im_apply_eq-im-or-neg_of_re_apply_eq-re, re_apply_eq-re,
+    inhabited, injective, is_embedding, isometry, lipschitz_with, map-add, map-eq_iff, map-ne,
     inl, inr, postcomp, single
-pub from mathlib.Geometry.Euclidean.Angle.Unoriented.Basic.LinearIsometry use angle-map
-pub from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap.LinearIsometry use
     integral-comp_comm
-pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.LinearIsometry use
     interval_integral-comp_comm
-
--- ── rulesets
-pub ruleset fun_prop = (mathlib.Analysis.Calculus.ContDiff.Basic.LinearIsometry.cont_diff)
-
-pub ruleset simps = (mathlib.Analysis.InnerProductSpace.Adjoint.LinearIsometry.adjoint-comp_self,
+    IsComplete-image_iff, IsComplete-map_iff, antilipschitz_with, coded, coe-Injective, coe-comp,
+    l_tensor, r_tensor
+    l_tensor_apply, l_tensor_def, r_tensor_apply, r_tensor_def, to_continuous_linear_map-l_tensor,
+    map-neg, map-smul, map-smulₛₗ, map-sub, map-zero, mk, monoid, mul_def, nnnorm-map, norm-map,
+    map-star_projection, map-star_projection'
     mathlib.Analysis.InnerProductSpace.Adjoint.LinearIsometry.adjoint-comp_self',
     mathlib.Analysis.InnerProductSpace.LinearMap.LinearIsometry.inner-map-map,
     mathlib.Analysis.InnerProductSpace.NormDet.LinearIsometry.norm_det-eq-one,
@@ -136,5 +81,60 @@ pub ruleset simps = (mathlib.Analysis.InnerProductSpace.Adjoint.LinearIsometry.a
     mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry.nnnorm-to_continuous_linear_map,
     mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry.norm-to_continuous_linear_map,
     mathlib.Geometry.Euclidean.Angle.Unoriented.Basic.LinearIsometry.angle-map)
-
+    norm-comp_continuous_alternating_map
+    norm-comp_continuous_multilinear_map
+    norm-map', one_def, preimage-ball, preimage-closed_ball, preimage-sphere,
+    norm-to_continuous_linear_map, norm-to_continuous_linear_map-comp
+    pi_lp_extend_by_zero_apply_eq-zero, pi_lp_extend_by_zero_apply_of_lp,
+    pi_lp_extend_by_zero_apply_single
+    re_apply_eq-re_of_add-conj-eq
+    semilinear_isometry_class, submodule_map_apply_coe, to_continuous_linear_map-Injective,
+    StrictConvexSpace-range_iff, strict_convex_space, strict_convex_space_range
+    to_add_monoid_hom-completion, to_add_monoid_hom-from_completion,
+    to_continuous_linear_map-completion, to_continuous_linear_map-from_completion
+    to_continuous_linear_map-r_tensor, to_linear_map-l_tensor, to_linear_map-r_tensor
+    to_continuous_linear_map_inj, to_linear_map-Injective, to_linear_map-to_continuous_linear_map,
+    to_linear_isometry_equiv
+    to_linear_map_inj
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `LinearIsometry`.
+-- ── rulesets
+pub from mathlib.Analysis.Calculus.ContDiff.Basic.LinearIsometry use
+pub from mathlib.Analysis.Complex.Isometry.LinearIsometry use
+pub from mathlib.Analysis.Convex.LinearIsometry.LinearIsometry use
+pub from mathlib.Analysis.InnerProductSpace.Adjoint.LinearIsometry use
+pub from mathlib.Analysis.InnerProductSpace.LinearMap.LinearIsometry use inner-map-map
+pub from mathlib.Analysis.InnerProductSpace.NormDet.LinearIsometry use norm_det-eq-one
+pub from mathlib.Analysis.InnerProductSpace.Orthonormal.LinearIsometry use Orthonormal-comp_iff
+pub from mathlib.Analysis.InnerProductSpace.PiL2.LinearIsometry use extend_apply
+pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.LinearIsometry use
+pub from mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry use
+pub from mathlib.Analysis.Normed.Affine.Isometry.LinearIsometry use
+pub from mathlib.Analysis.Normed.Lp.PiLp.LinearIsometry use
+pub from mathlib.Analysis.Normed.Lp.ProdLp.LinearIsometry use with_lp_prod_map_apply
+pub from mathlib.Analysis.Normed.Module.Alternating.Basic.LinearIsometry use
+pub from mathlib.Analysis.Normed.Module.FiniteDimension.LinearIsometry use
+pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.LinearIsometry use
+pub from mathlib.Analysis.Normed.Operator.Basic.LinearIsometry use
+pub from mathlib.Analysis.Normed.Operator.Conformal.LinearIsometry use is_conformal_map
+pub from mathlib.Analysis.Normed.Operator.Extend.LinearIsometry use
+pub from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometry
+pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use
+pub from mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry use
+pub from mathlib.Geometry.Euclidean.Angle.Unoriented.Basic.LinearIsometry use angle-map
+pub from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap.LinearIsometry use
+pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.LinearIsometry use
 pub ruleset continuity = (mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.continuous)
+pub ruleset fun_prop = (mathlib.Analysis.Calculus.ContDiff.Basic.LinearIsometry.cont_diff)
+pub ruleset simps = (mathlib.Analysis.InnerProductSpace.Adjoint.LinearIsometry.adjoint-comp_self,
+unfoldable pub from mathlib.Analysis.InnerProductSpace.PiL2.LinearIsometry use extend
+unfoldable pub from mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry use
+unfoldable pub from mathlib.Analysis.Normed.Affine.Isometry.LinearIsometry use to_affine_isometry
+unfoldable pub from mathlib.Analysis.Normed.Lp.PiLp.LinearIsometry use pi_lp_extend_by_zero
+unfoldable pub from mathlib.Analysis.Normed.Lp.ProdLp.LinearIsometry use with_lp_prod_map
+unfoldable pub from mathlib.Analysis.Normed.Module.FiniteDimension.LinearIsometry use
+unfoldable pub from mathlib.Analysis.Normed.Operator.Basic.LinearIsometry use to_span_singleton
+unfoldable pub from mathlib.Analysis.Normed.Operator.Extend.LinearIsometry use
+unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use
+unfoldable pub from mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry use

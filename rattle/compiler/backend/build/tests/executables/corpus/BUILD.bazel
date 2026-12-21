@@ -1,14 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
 
-# Not proved, so run it only in a sandbox.
-rattle_library(
-    name = "program_corpus",
-    const_eval = True,
-    proved = False,
-    deps = [
         "//compiler/backend/build:backend",
         "//compiler/backend/codegen",
         "//compiler/backend/codegen/baseline/tests/programs:test_programs",
@@ -19,4 +10,13 @@ rattle_library(
         "//compiler/pool",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    name = "program_corpus",
+    proved = False,
+# Copyright 2026 Anthropic PBC
+# Not proved, so run it only in a sandbox.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//bazel:rules.bzl", "rattle_library")
+rattle_library(

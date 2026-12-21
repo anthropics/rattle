@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `Scope`, codes from `d` to `l`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `declaration-hides-a-library` | `DeclarationHidesALibrary` | A dotted name of a term or of a pattern is the whole path of a module that a `use` line names, and then more; but its first name is a record or a data type of the file's own here, which hides the library of that name, so that the path is not read as one. The error's place is the name. | `what: Box<HidesALibrary>` |
 | `declared-already-in-this-block` | `DeclaredAlreadyInThisBlock` | A block declares a name that it has already: it has declared it, an `open` has brought it, or, of a `mod _` block, the enclosing block has it. (TO COME: what has the name.) | `name: NamedItem` |
 | `declared-already-in-this-group` | `DeclaredAlreadyInThisGroup` | A group of declarations that are defined together declares a name twice. | `name: NamedItem` |
@@ -63,3 +61,5 @@ Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `READM
 | `list-of-a-tactic-in-square-brackets` | `ListOfATacticInSquareBrackets` | A tactic's list stands in square brackets. | none |
 | `looser-prefix-operator-as-an-operand` | `LooserPrefixAsAnOperand` | A prefix operator begins an operand of an operator that binds tighter than it. `operator`: the first of the prefix operators that begin with the part. `least_level`: the least level that an operator may have at the top of this operand. | `operator: NamedItem`; `level: u32`; `least_level: u64` |
 | `looser-section-as-an-operand` | `LooserSectionAsAnOperand` | A section that takes an operand on its right alone begins an operand of an operator that binds tighter than it. `least_level`: the least level that an operator may have at the top of this operand. | `operator: NamedItem`; `level: u32`; `least_level: u64` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

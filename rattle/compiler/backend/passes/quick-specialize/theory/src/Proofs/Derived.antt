@@ -1,8 +1,47 @@
+
+
+
+
+            (λ other callee p. of_the_source other callee p _ refl) derived);
+            it.is_tame it.are_new it.are_unused
+            sym (it.are_new callee.id inner q)
+            ∙ (λ i. source.functions (origin (sym p i) id).id)
+            ∙ is_old))
+          derived_improves source it.instances (calling it.instances) (λ _ _ h. h) (λ _ _ h. h)
+          none-ne-some old (
+        (f, is_new,
+        absurd (
+        let (f, is_new, derived) = it.derived id listed in
+        let (old, is_old) = has_origin (it.derived id listed).2 in
+      are_new = it.are_new;
+      are_unused = it.are_unused;
+      is_tame = it.is_tame;
+      of_the_source = λ id callee p. of_the_source id callee p _ refl;
+      | inl listed ↦ inl listed
+      | inr (_, inl listed) ↦ absurd (subst (IsIn id) none_shared listed)
+      | inr (own, inr same) ↦ inr (own, same)
+      → (found : Option Callee) → it.instances callee.id ≡ found
+      → found ≡ none
+      → it.instances id ≡ some callee
+    ];
+    are_instances = record {
+    changed = it.changed;
+    instances = it.instances;
+    others = λ id. elim (it.others id) [
+    versions = λ id listed.
+    | inl listed ↦
+    | inr never ↦ absurd (none-ne-some callee (sym never.0 ∙ p))
+    };
+  ]
+  abbrev pub derived_is_specialized : it.shared ≡ [] → AreSpecialized source functions
+  derived_is_specialized none_shared = record {
+  of_the_source _ _ _ none _ = refl
+  of_the_source id callee p (some inner) q = elim (it.others id) [
+  pub of_the_source : (id : FunctionId) (callee : Callee)
+  }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the MIR optimizer's passes may do to closed functions, the specializer may do too.
-
 from RattleDenotation.Program use Program
 from RattleLanguage.Syntax use FunctionId
 from RattleLanguage.Value use Callee
@@ -15,43 +54,4 @@ from std.List use []
 from std.Logic use inl, inr
 from std.Option use Option, none, none-ne-some, some
 from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
-
 mod _ {source : Program} {functions : Functions} (it : AreDerived source functions) where
-  pub of_the_source : (id : FunctionId) (callee : Callee)
-      → it.instances id ≡ some callee
-      → (found : Option Callee) → it.instances callee.id ≡ found
-      → found ≡ none
-  of_the_source _ _ _ none _ = refl
-  of_the_source id callee p (some inner) q = elim (it.others id) [
-    | inl listed ↦
-        let (old, is_old) = has_origin (it.derived id listed).2 in
-        absurd (
-          none-ne-some old (
-            sym (it.are_new callee.id inner q)
-            ∙ (λ i. source.functions (origin (sym p i) id).id)
-            ∙ is_old))
-    | inr never ↦ absurd (none-ne-some callee (sym never.0 ∙ p))
-  ]
-
-  abbrev pub derived_is_specialized : it.shared ≡ [] → AreSpecialized source functions
-  derived_is_specialized none_shared = record {
-    instances = it.instances;
-    are_instances = record {
-      are_new = it.are_new;
-      are_unused = it.are_unused;
-      of_the_source = λ id callee p. of_the_source id callee p _ refl;
-      is_tame = it.is_tame;
-    };
-    changed = it.changed;
-    others = λ id. elim (it.others id) [
-      | inl listed ↦ inl listed
-      | inr (_, inl listed) ↦ absurd (subst (IsIn id) none_shared listed)
-      | inr (own, inr same) ↦ inr (own, same)
-    ];
-    versions = λ id listed.
-        let (f, is_new, derived) = it.derived id listed in
-        (f, is_new,
-          derived_improves source it.instances (calling it.instances) (λ _ _ h. h) (λ _ _ h. h)
-            it.is_tame it.are_new it.are_unused
-            (λ other callee p. of_the_source other callee p _ refl) derived);
-  }

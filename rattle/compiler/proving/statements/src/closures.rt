@@ -1,24 +1,437 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    field_of_tuple(Term::Local(arguments), index, parameters.len()),
+                    name_of_pattern(pattern),
+                    return true;
+                    || closure.reads(&format!("after.{name}.{field}")))
+                && (closure.reads(&format!("{name}.{field}"))
+                && points_to_field(ty, field)
+                &clause.keyword().as_str(),
+                );
+                .map_or(capture.name(), |(it, _)| it);
+                .name()
+                .split_once("-")
+                all.push(crate::summary::Wording::unparsed(part, &text));
+                all.push(Name::new(part));
+                capture.name(),
+                clauses.push(written.element(index));
+                crate::names::lowered(terms.outer_ghosts()),
+                if field.name() == name {
+                let text = format!("its spec's {part}");
+                names.push(
+                parameter.name.as_str(),
+                return Err(Error::MisplacedBinder);
+                return true;
+                spellings.push(name_of_pattern(pattern));
+                spellings.push(variable);
+                Term::project(Term::Local(captures), capture.name()),
+                variables.push(variable);
+                }
+            &format!("result-{}", owner.bound.of.item().name()),
+            (Access::Shared, "now"),
+            (Access::Unique, "new"),
+            (Access::Unique, "old"),
+            (tuple, &result),
+            (tuple, result),
+            )
+            ),
+            );
+            .any(|clause| clause.keyword().as_str() == keyword)
+            .iter()
+            arguments.push(argument);
+            body = Term::lambda("after", body);
+            closure,
+            closure,
+            depth.saturating_add(1),
+            for field in variant.fields() {
+            for index in 0..written.len() {
+            for part in ["requires", "ensures", "total_if"] {
+            for part in ["requires", "ensures", "total_if"] {
+            found.push(clause);
+            if !variables.contains(&variable) {
+            if antt::binds_elsewhere(text.as_str(), name, usize::MAX) {
+            if let Parameter::Pattern { pattern, .. } = parameters.element(index) {
+            if ty.head() == Head::Reference(access)
+            keyword,
+            keyword,
+            let variable = capture
+            let written = source.clauses();
+            names.push(
+            names.push(capture.name());
+            None => false,
+            parameter.name.as_str(),
+            part
+            part.apply(Term::Innermost(if has_after { 1 } else { 0 }))
+            refuse_patterns(syntax.parameters(), syntax::Origin::Source)?;
+            return Err(Error::CaptureHidesField);
+            return Err(Error::GuaranteeTwice);
+            return Err(Error::MisplacedSpec);
+            return Err(Error::UnknownClause);
+            Some(name) => name.as_str() == "io",
+            Term::project(
+            terms,
+            terms,
+            terms.members(&witness)?,
+            this_call.saturating_add(2),
+            written,
+            written,
+            {
+            || !["requires", "ensures", "total_if", "panics_only_if"].contains(
+            || clause.has_star()
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+        "call" => Term::project(receiver, "now"),
+        "call_mut" => Term::project(receiver, "old"),
+        && closure.function.is_some()
+        && let HeadRef::Named(it) = &value.head_ref()
+        && let Some(captures) = function.signature().parameters().next()
+        && referent.has(keyword)
+        && referent.has(keyword)
+        (index, count) = (index - TUPLE_WIDTH, count.saturating_sub(TUPLE_WIDTH));
+        (it.has_clause(keyword) || it.spec().is_some()) && calls_closure(written.item)
+        );
+        );
+        )?
+        )?;
+        .closure
+        .filter(|_| written.item.name() == body::ASYNC_BLOCK_FUNCTION)
+        ] {
+        _ => receiver,
+        all
+        all
+        arguments.extend(captures.children());
+        arguments.regions.resize(count, Region::Static);
+        body = Term::lambda("result", body);
+        check_names_of_code(spellings)?;
+        clauses
+        closure,
+        conjunction(written, &clauses)?
+        for (access, field) in [
+        for argument in implementation.self_ty().children() {
+        for capture in variant.fields() {
+        for capture in variant.fields() {
+        for index in 0..parameters.len() {
+        for name in &spellings {
+        for variant in it.get().variants() {
+        if clause.keyword().as_str() == keyword {
+        if clauses.len() > 1 {
+        if has_after {
+        if hides_a_field(closure, written.item) {
+        if is_special
+        if let Some(source) = self.syntax {
+        if let Some(syntax) = closure.syntax {
+        if self.spec().is_some() {
+        if self.spec().is_some() {
+        let (_, at) = terms.scope.bound_of(witness)?;
+        let [result, _, tuple] = signature.as_slice() else {
+        let clauses = clauses_of(closure, keyword)?;
+        let clauses = clauses_of(closure, keyword)?;
+        let count = owner.implementation.item().generics().lifetimes().len();
+        let is_special = match clause.name() {
+        let mut all = crate::clauses::wordings(&self.clauses());
+        let mut all = crate::clauses::written_keywords(&self.clauses());
+        let mut arguments = output.arguments();
+        let mut clauses = crate::clauses::all_clauses(self.function);
+        let own = terms.scope.own();
+        let parameters = source.parameters();
+        let part = part_of_spec(
+        let result = terms.scope.part(witness, 1)?;
+        let result = terms.scope.part(witness, 1)?;
+        let signature = terms.signature(method, &own)?;
+        let tuple = at.values.get(1).ok_or(Error::MisplacedSpec)?;
+        let witness = terms.scope.witness_of(owner, arguments);
+        logic("Raised").apply(if is_post {
+        logic("Raised").apply(logic("⊥"))
+        logic("Raised").apply(logic(if is_post { "⊤" } else { "⊥" }))
+        logic("Raised").apply(with_kept(written, &clauses, &kept, depth)?)
+        logic("raised_effects").apply(whole)
+        names = names.then(result_members(terms, &result)?);
+        names.push(
+        names.push(
+        panics_only_if { AnttMayPanic }
+        part_of_spec(
+        path.append(&mut crate::tuple_path(TUPLE_WIDTH, with_rest));
+        raised_to(level, written, &clauses_of(closure, keyword)?)?
+        referent.member(written.summaries, terms, keyword, depth.saturating_add(1))?
+        return Ok(cited);
+        return Ok(Named::new());
+        return Ok(names);
+        return Ok(names);
+        return Ok(None);
+        return Ok(Some(referent.guarantee(terms, keyword, this_call)?));
+        self.clauses()
+        self.clauses().iter().any(|clause| crate::clauses::reads(clause.text().as_str(), path))
+        spellings.extend(crate::functions::specs::EFFECT_WORDS.iter().copied());
+        spellings.push(parameter.name.as_str());
+        terms,
+        this_call.saturating_add(2),
+        this_call.saturating_add(3),
+        tuple = Term::project(tuple, field);
+        whole
+        written,
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        })
+        };
+        };
+    (names, spellings)
+    )?;
+    // A spec's binder of such a name would be a parameter, though it reads as what is captured.
+    // A variable's name is taken even if only parts of it are captured.
+    // The captures' types are the closure's last arguments.
+    /// A path that is used as a closure has none.
+    /// An `async` block has this instead: its clauses and its body, as an `async fn` of its captures.
+    /// Its struct.
+    /// Where in the file its spans count from.
+    ["call", "call_mut", "call_once"].contains(&method.name())
+    Access, DataRef, FunctionRef, Head, HeadRef, ItemRef, KindRef, LangItem, TraitRef, TypeRef,
+    arguments: usize,
+    bound: (TraitRef<'_>, &[Level]),
+    captures: usize,
+    captures: usize,
+    captures: usize,
+    check_clauses(written, block, &spellings)?;
+    check_clauses(written, closure, &spellings)?;
+    check_names_of_code, conjunction, name_of_pattern, raised_to, refuse_patterns,
+    closure: Closure<'_>,
+    closure: Closure<'_>,
+    closure: Closure<'a>,
+    closure: Closure<'a>,
+    depth: usize,
+    else {
+    else {
+    false
+    false
+    for clause in closure.clauses() {
+    for field in &path {
+    for owner in impls_of(ty) {
+    for parameter in written.outer_ghosts {
+    for variant in closure.ty.get().variants() {
+    for variant in closure.ty.get().variants() {
+    if !closure.clauses().is_empty() {
+    if !is_opaque(ty.item().items().get(), ty.id()) {
+    if closure.spec().is_some() {
+    if is_post && !closure.clauses().is_empty() {
+    if is_post {
+    if let KindRef::Impl(implementation) = &item.kind() {
+    if let Some(cited) = inferred::member(written.summaries, terms, is_post)? {
+    if let Some(referent) = &referent_of(written.summaries, written.item)?
+    if let Some(source) = closure.syntax {
+    if let Some(text) = closure.spec() {
+    if let Some(value) = reference.only_child()
+    is_post: bool,
+    keyword: &str,
+    let &Form::Other(HeadRef::Named(ty)) = output.form() else {
+    let (mut names, mut arguments) = (Vec::new(), Vec::new());
+    let (mut names, mut spellings) = (Named::new(), vec!["after"]);
+    let (mut names, mut spellings) = captured_names(written, terms, closure, captures);
+    let (mut path, with_rest) = (Vec::new(), TUPLE_WIDTH + 1);
+    let (names, spellings) = captured_names(written, terms, block, captures);
+    let (of, level) = bound;
+    let captures = match written.item.name() {
+    let claim = if closure.spec().is_some() {
+    let has_after = of.item().lang() == Some(LangItem::FnMut);
+    let kept = kept_captures(written.summaries, closure);
+    let keyword = if is_post { "ensures" } else { "requires" };
+    let mut body = if closure.binds_account() {
+    let mut found = Vec::new();
+    let mut names = Named::new();
+    let mut names = names_in_scope(written, terms, closure, depth, depth.saturating_add(1))?;
+    let mut variables = Vec::new();
+    let names = names_in_scope(
+    let receiver = Term::Local(this_call.saturating_add(1));
+    let Some(block) = written
+    let Some(closure) = written.closure.filter(|it| {
+    let whole = Term::let_in("_", captures, names.into_lets(claim));
+    method: FunctionRef<'a>,
+    Ok(())
+    Ok(found)
+    Ok(names)
+    Ok(names)
+    Ok(names)
+    Ok(Some(if keyword == "allows" {
+    Ok(Term::lambda("_", Term::lambda("_", names.into_lets(body))))
+    panics_only_if { AnttMayPanic }
+    panics_only_if { AnttMayPanic }
+    panics_only_if { AnttMayPanic }
+    path.append(&mut crate::tuple_path(index, count.min(with_rest)));
+    pub function: Option<syntax::Item<'a>>,
+    pub origin: u32,
+    pub syntax: Option<syntax::Closure<'a>>,
+    pub ty: DataRef<'a>,
+    pub(crate) fn clauses(&self) -> Vec<Clause<'a>> {
+    pub(crate) fn has_clause(&self, keyword: &str) -> bool {
+    pub(crate) fn reads(&self, path: &str) -> bool {
+    pub(crate) fn wordings(&self) -> Vec<crate::summary::Wording>
+    pub(crate) fn written_keywords(&self) -> Vec<Name> {
+    spellings: &[&str],
+    terms: &mut Terms<'a>,
+    terms: &mut Terms<'a>,
+    terms: &Terms<'_>,
+    terms: &Terms<'_>,
+    terms: &Terms<'_>,
+    this_call: usize,
+    tuple
+    while index >= TUPLE_WIDTH {
+    while let (Some(name), Some(ty)) = (names.pop(), arguments.pop()) {
+    witness: &Value<'a>,
+    written: &'a Written<'a>,
+    written: &'a Written<'a>,
+    written: &'a Written<'a>,
+    written: &Written<'_>,
+    written: &Written<'a>,
+    written: &Written<'a>,
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else if !is_post && is_uncalled_path(written.summaries, written.item) {
+    } else if closure.spec().is_some() {
+    } else if is_post && has_after && !kept.is_empty() {
+    } else if let KindRef::Function(function) = &item.kind()
+    } else if let Some(referent) = &referent_of(written.summaries, written.item)?
+    } else {
+    } else {
+    } else {
+    })
+    }))
+    };
+    };
+    };
+    };
+    };
+    };
+#[derive(Clone, Copy)]
+) -> (Named, Vec<&'a str>) {
+) -> Result<(), Error> {
+) -> Result<Named, Error>
+) -> Result<Named, Error> {
+) -> Result<Option<Term>, Error>
+) -> Result<Term, Error>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! A closure's clauses, which become the `pre` and `post` of its impls.
 //!
-//! They name its parameters, what it captures and its function's ghost parameters. A closure that uses
-//! only `s.part` captures only that, as `s-part`. A capture by reference is a reference there, and in an
 //! `FnMut`'s `ensures`, `after` is the record of captures after the call.
-
+//! A closure's clauses, which become the `pre` and `post` of its impls.
+//! only `s.part` captures only that, as `s-part`. A capture by reference is a reference there, and in an
+//! They name its parameters, what it captures and its function's ghost parameters. A closure that uses
+/// A closure's `total_if` or `panics_only_if`, if it has one and the item is a method that calls it. The
+/// A long tuple keeps its later fields in inner tuples.
+/// If a closure gives a future, its `ensures` calls that type's members `result-Trait`.
+/// Its function's ghost parameters, and the fields of these two variables.
+/// Of a closure's methods, all but `drop` and `clone` do.
+/// receiver and the arguments are the two variables after `this_call`.
+/// The ghost parameters and the captures, and each word that they take.
+/// The member `pre` or `post` of one of the `Fn` traits, at the closure's level. `depth` is how many
+/// The source doesn't show that a capture is a reference, so `w.now` could be meant as `w`'s own field.
+/// variables are in scope.
+/// What the clauses of an `async` block's function can name, if its parameter is this variable.
+fn captured_names<'a>(
+fn check_clauses(
+fn clauses_of<'a>(closure: Closure<'a>, keyword: &str) -> Result<Vec<Clause<'a>>, Error> {
+fn field_of_tuple(mut tuple: Term, mut index: usize, mut count: usize) -> Term {
+fn hides_a_field(closure: Closure<'_>, item: ItemRef<'_>) -> bool {
+fn names_in_scope<'a>(
+fn points_to_field(reference: TypeRef<'_>, name: &str) -> bool {
+fn result_members<'a>(terms: &mut Terms<'a>, output: &Value<'a>) -> Result<Named, Error> {
 ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
-
+impl<'a> Closure<'a> {
+mod spec;
+pub struct Closure<'a> {
+pub(crate) fn calls_closure(method: ItemRef<'_>) -> bool {
+pub(crate) fn guarantee<'a>(
+pub(crate) fn member<'a>(
+pub(crate) fn names_in_block<'a>(
 pub(crate) mod account;
 pub(crate) mod inferred;
 pub(crate) mod kept;
 pub(crate) mod paths;
-mod spec;
 pub(crate) mod unused;
-
+use antt::Term;
+use base::Name;
 use crate::clauses::{
-    check_names_of_code, conjunction, name_of_pattern, raised_to, refuse_patterns,
-};
 use crate::functions::futures::impls_of;
 use crate::names::{Named, logic};
 use crate::opaque::is_opaque;
@@ -26,441 +439,28 @@ use crate::scope::{Form, Region, Value};
 use crate::stating::Written;
 use crate::terms::Terms;
 use crate::{Error, Level};
-use antt::Term;
-use base::Name;
 use kept::{kept_captures, with_kept};
 use limits::TUPLE_WIDTH;
 use paths::{is_uncalled_path, referent_of};
 use spec::part_of_spec;
 use syntax::{Clause, Parameter};
 use types::{
-    Access, DataRef, FunctionRef, Head, HeadRef, ItemRef, KindRef, LangItem, TraitRef, TypeRef,
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 };
-
-#[derive(Clone, Copy)]
-pub struct Closure<'a> {
-    /// Its struct.
-    pub ty: DataRef<'a>,
-    /// A path that is used as a closure has none.
-    pub syntax: Option<syntax::Closure<'a>>,
-    /// An `async` block has this instead: its clauses and its body, as an `async fn` of its captures.
-    pub function: Option<syntax::Item<'a>>,
-    /// Where in the file its spans count from.
-    pub origin: u32,
-}
-
-impl<'a> Closure<'a> {
-    pub(crate) fn reads(&self, path: &str) -> bool {
-        self.clauses().iter().any(|clause| crate::clauses::reads(clause.text().as_str(), path))
-    }
-
-    pub(crate) fn wordings(&self) -> Vec<crate::summary::Wording>
-        panics_only_if { AnttMayPanic }
-    {
-        let mut all = crate::clauses::wordings(&self.clauses());
-        if self.spec().is_some() {
-            for part in ["requires", "ensures", "total_if"] {
-                let text = format!("its spec's {part}");
-                all.push(crate::summary::Wording::unparsed(part, &text));
-            }
-        }
-        all
-    }
-
-    pub(crate) fn written_keywords(&self) -> Vec<Name> {
-        let mut all = crate::clauses::written_keywords(&self.clauses());
-        if self.spec().is_some() {
-            for part in ["requires", "ensures", "total_if"] {
-                all.push(Name::new(part));
-            }
-        }
-        all
-    }
-
-    pub(crate) fn has_clause(&self, keyword: &str) -> bool {
-        self.clauses()
-            .iter()
-            .any(|clause| clause.keyword().as_str() == keyword)
-    }
-
-    pub(crate) fn clauses(&self) -> Vec<Clause<'a>> {
-        let mut clauses = crate::clauses::all_clauses(self.function);
-        if let Some(source) = self.syntax {
-            let written = source.clauses();
-            for index in 0..written.len() {
-                clauses.push(written.element(index));
-            }
-        }
-        clauses
-    }
-}
-
-/// The member `pre` or `post` of one of the `Fn` traits, at the closure's level. `depth` is how many
-/// variables are in scope.
-pub(crate) fn member<'a>(
-    written: &Written<'a>,
-    terms: &mut Terms<'a>,
-    closure: Closure<'_>,
-    witness: &Value<'a>,
-    bound: (TraitRef<'_>, &[Level]),
-    is_post: bool,
-    depth: usize,
-) -> Result<Term, Error>
-    panics_only_if { AnttMayPanic }
-{
-    let (of, level) = bound;
-    if let Some(cited) = inferred::member(written.summaries, terms, is_post)? {
-        return Ok(cited);
-    }
-    let keyword = if is_post { "ensures" } else { "requires" };
-    let has_after = of.item().lang() == Some(LangItem::FnMut);
-    let kept = kept_captures(written.summaries, closure);
-
-    let mut body = if closure.binds_account() {
-        logic("Raised").apply(logic(if is_post { "⊤" } else { "⊥" }))
-    } else if closure.spec().is_some() {
-        let (_, at) = terms.scope.bound_of(witness)?;
-        let tuple = at.values.get(1).ok_or(Error::MisplacedSpec)?;
-        let result = terms.scope.part(witness, 1)?;
-        let part = part_of_spec(
-            written,
-            terms,
-            closure,
-            keyword,
-            (tuple, &result),
-            depth.saturating_add(1),
-        )?;
-        logic("Raised").apply(if is_post {
-            part.apply(Term::Innermost(if has_after { 1 } else { 0 }))
-        } else {
-            part
-        })
-    } else if let Some(referent) = &referent_of(written.summaries, written.item)?
-        && referent.has(keyword)
-    {
-        referent.member(written.summaries, terms, keyword, depth.saturating_add(1))?
-    } else if !is_post && is_uncalled_path(written.summaries, written.item) {
-        logic("Raised").apply(logic("⊥"))
-    } else if is_post && has_after && !kept.is_empty() {
-        let clauses = clauses_of(closure, keyword)?;
-        logic("Raised").apply(with_kept(written, &clauses, &kept, depth)?)
-    } else {
-        raised_to(level, written, &clauses_of(closure, keyword)?)?
-    };
-
-    if is_post {
-        if has_after {
-            body = Term::lambda("after", body);
-        }
-        body = Term::lambda("result", body);
-    }
-
-    let mut names = names_in_scope(written, terms, closure, depth, depth.saturating_add(1))?;
-    if is_post && !closure.clauses().is_empty() {
-        let result = terms.scope.part(witness, 1)?;
-        names = names.then(result_members(terms, &result)?);
-    }
-    Ok(Term::lambda("_", Term::lambda("_", names.into_lets(body))))
-}
-
-/// If a closure gives a future, its `ensures` calls that type's members `result-Trait`.
-fn result_members<'a>(terms: &mut Terms<'a>, output: &Value<'a>) -> Result<Named, Error> {
-    let mut names = Named::new();
-    let &Form::Other(HeadRef::Named(ty)) = output.form() else {
-        return Ok(names);
-    };
-    if !is_opaque(ty.item().items().get(), ty.id()) {
-        return Ok(names);
-    }
-
-    for owner in impls_of(ty) {
-        let mut arguments = output.arguments();
-        let count = owner.implementation.item().generics().lifetimes().len();
-        arguments.regions.resize(count, Region::Static);
-
-        let witness = terms.scope.witness_of(owner, arguments);
-        names.push(
-            &format!("result-{}", owner.bound.of.item().name()),
-            terms.members(&witness)?,
-        );
-    }
-    Ok(names)
-}
-
-/// Of a closure's methods, all but `drop` and `clone` do.
-pub(crate) fn calls_closure(method: ItemRef<'_>) -> bool {
-    ["call", "call_mut", "call_once"].contains(&method.name())
-}
-
-/// A closure's `total_if` or `panics_only_if`, if it has one and the item is a method that calls it. The
-/// receiver and the arguments are the two variables after `this_call`.
-pub(crate) fn guarantee<'a>(
-    written: &Written<'a>,
-    terms: &mut Terms<'a>,
-    method: FunctionRef<'a>,
-    keyword: &str,
-    this_call: usize,
-) -> Result<Option<Term>, Error>
-    panics_only_if { AnttMayPanic }
-{
-    if let Some(referent) = &referent_of(written.summaries, written.item)?
-        && referent.has(keyword)
-    {
-        return Ok(Some(referent.guarantee(terms, keyword, this_call)?));
-    }
-
-    let Some(closure) = written.closure.filter(|it| {
-        (it.has_clause(keyword) || it.spec().is_some()) && calls_closure(written.item)
-    })
-    else {
-        return Ok(None);
-    };
-
-    let claim = if closure.spec().is_some() {
-        let own = terms.scope.own();
-        let signature = terms.signature(method, &own)?;
-        let [result, _, tuple] = signature.as_slice() else {
-            return Err(Error::MisplacedSpec);
-        };
-        part_of_spec(
-            written,
-            terms,
-            closure,
-            keyword,
-            (tuple, result),
-            this_call.saturating_add(2),
-        )?
-    } else {
-        let clauses = clauses_of(closure, keyword)?;
-        if clauses.len() > 1 {
-            return Err(Error::GuaranteeTwice);
-        }
-        conjunction(written, &clauses)?
-    };
-
-    let receiver = Term::Local(this_call.saturating_add(1));
-    let captures = match written.item.name() {
-        "call" => Term::project(receiver, "now"),
-        "call_mut" => Term::project(receiver, "old"),
-        _ => receiver,
-    };
-
-    let names = names_in_scope(
-        written,
-        terms,
-        closure,
-        this_call.saturating_add(3),
-        this_call.saturating_add(2),
-    )?;
-    let whole = Term::let_in("_", captures, names.into_lets(claim));
-    Ok(Some(if keyword == "allows" {
-        logic("raised_effects").apply(whole)
-    } else {
-        whole
-    }))
-}
-
-/// What the clauses of an `async` block's function can name, if its parameter is this variable.
-pub(crate) fn names_in_block<'a>(
-    written: &'a Written<'a>,
-    terms: &Terms<'_>,
-    captures: usize,
-) -> Result<Named, Error> {
-    let Some(block) = written
-        .closure
-        .filter(|_| written.item.name() == body::ASYNC_BLOCK_FUNCTION)
-    else {
-        return Ok(Named::new());
-    };
-    let (names, spellings) = captured_names(written, terms, block, captures);
-    check_clauses(written, block, &spellings)?;
-    Ok(names)
-}
-
-/// Its function's ghost parameters, and the fields of these two variables.
-fn names_in_scope<'a>(
-    written: &'a Written<'a>,
-    terms: &Terms<'_>,
-    closure: Closure<'a>,
-    captures: usize,
-    arguments: usize,
-) -> Result<Named, Error>
-    panics_only_if { AnttMayPanic }
-{
-    let (mut names, mut spellings) = captured_names(written, terms, closure, captures);
-
-    // A spec's binder of such a name would be a parameter, though it reads as what is captured.
-    if let Some(text) = closure.spec() {
-        for name in &spellings {
-            if antt::binds_elsewhere(text.as_str(), name, usize::MAX) {
-                return Err(Error::MisplacedBinder);
-            }
-        }
-    }
-
-    if let Some(source) = closure.syntax {
-        let parameters = source.parameters();
-        for index in 0..parameters.len() {
-            if let Parameter::Pattern { pattern, .. } = parameters.element(index) {
-                names.push(
-                    name_of_pattern(pattern),
-                    field_of_tuple(Term::Local(arguments), index, parameters.len()),
-                );
-                spellings.push(name_of_pattern(pattern));
-            }
-        }
-    }
-
-    if closure.spec().is_some() {
-        spellings.extend(crate::functions::specs::EFFECT_WORDS.iter().copied());
-    }
-    check_clauses(written, closure, &spellings)?;
-    Ok(names)
-}
-
-/// The ghost parameters and the captures, and each word that they take.
-fn captured_names<'a>(
-    written: &'a Written<'a>,
-    terms: &Terms<'_>,
-    closure: Closure<'a>,
-    captures: usize,
-) -> (Named, Vec<&'a str>) {
-    let (mut names, mut spellings) = (Named::new(), vec!["after"]);
-    for parameter in written.outer_ghosts {
-        names.push(
-            parameter.name.as_str(),
-            Term::project(
-                crate::names::lowered(terms.outer_ghosts()),
-                parameter.name.as_str(),
-            ),
-        );
-        spellings.push(parameter.name.as_str());
-    }
-
-    // A variable's name is taken even if only parts of it are captured.
-    let mut variables = Vec::new();
-    for variant in closure.ty.get().variants() {
-        for capture in variant.fields() {
-            names.push(
-                capture.name(),
-                Term::project(Term::Local(captures), capture.name()),
-            );
-
-            let variable = capture
-                .name()
-                .split_once("-")
-                .map_or(capture.name(), |(it, _)| it);
-            if !variables.contains(&variable) {
-                variables.push(variable);
-                spellings.push(variable);
-            }
-        }
-    }
-    (names, spellings)
-}
-
-fn check_clauses(
-    written: &Written<'_>,
-    closure: Closure<'_>,
-    spellings: &[&str],
-) -> Result<(), Error> {
-    if !closure.clauses().is_empty() {
-        check_names_of_code(spellings)?;
-        if let Some(syntax) = closure.syntax {
-            refuse_patterns(syntax.parameters(), syntax::Origin::Source)?;
-        }
-        if hides_a_field(closure, written.item) {
-            return Err(Error::CaptureHidesField);
-        }
-    }
-    Ok(())
-}
-
-/// The source doesn't show that a capture is a reference, so `w.now` could be meant as `w`'s own field.
-fn hides_a_field(closure: Closure<'_>, item: ItemRef<'_>) -> bool {
-    let (mut names, mut arguments) = (Vec::new(), Vec::new());
-    for variant in closure.ty.get().variants() {
-        for capture in variant.fields() {
-            names.push(capture.name());
-        }
-    }
-    if let KindRef::Impl(implementation) = &item.kind() {
-        for argument in implementation.self_ty().children() {
-            arguments.push(argument);
-        }
-    } else if let KindRef::Function(function) = &item.kind()
-        && closure.function.is_some()
-        && let Some(captures) = function.signature().parameters().next()
-    {
-        arguments.extend(captures.children());
-    }
-
-    // The captures' types are the closure's last arguments.
-    while let (Some(name), Some(ty)) = (names.pop(), arguments.pop()) {
-        for (access, field) in [
-            (Access::Shared, "now"),
-            (Access::Unique, "old"),
-            (Access::Unique, "new"),
-        ] {
-            if ty.head() == Head::Reference(access)
-                && points_to_field(ty, field)
-                && (closure.reads(&format!("{name}.{field}"))
-                    || closure.reads(&format!("after.{name}.{field}")))
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn points_to_field(reference: TypeRef<'_>, name: &str) -> bool {
-    if let Some(value) = reference.only_child()
-        && let HeadRef::Named(it) = &value.head_ref()
-    {
-        for variant in it.get().variants() {
-            for field in variant.fields() {
-                if field.name() == name {
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
-fn clauses_of<'a>(closure: Closure<'a>, keyword: &str) -> Result<Vec<Clause<'a>>, Error> {
-    let mut found = Vec::new();
-    for clause in closure.clauses() {
-        let is_special = match clause.name() {
-            Some(name) => name.as_str() == "io",
-            None => false,
-        };
-        if is_special
-            || clause.has_star()
-            || !["requires", "ensures", "total_if", "panics_only_if"].contains(
-                &clause.keyword().as_str(),
-            )
-        {
-            return Err(Error::UnknownClause);
-        }
-        if clause.keyword().as_str() == keyword {
-            found.push(clause);
-        }
-    }
-    Ok(found)
-}
-
-/// A long tuple keeps its later fields in inner tuples.
-fn field_of_tuple(mut tuple: Term, mut index: usize, mut count: usize) -> Term {
-    let (mut path, with_rest) = (Vec::new(), TUPLE_WIDTH + 1);
-    while index >= TUPLE_WIDTH {
-        path.append(&mut crate::tuple_path(TUPLE_WIDTH, with_rest));
-        (index, count) = (index - TUPLE_WIDTH, count.saturating_sub(TUPLE_WIDTH));
-    }
-    path.append(&mut crate::tuple_path(index, count.min(with_rest)));
-    for field in &path {
-        tuple = Term::project(tuple, field);
-    }
-    tuple
-}
+};

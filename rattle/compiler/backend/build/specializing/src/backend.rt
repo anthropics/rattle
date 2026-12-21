@@ -1,11 +1,96 @@
+
+
+
+
+
+
+
+
+
+                all.push(Flat::new(None, HashSet::new()));
+                causes.insert(id.to_bits(), cause);
+                declined.push(id);
+                workers.push(worker);
+            && let Ok(compiled) = worker.compile(id, function, layouts, signatures)
+            && let Some(worker) = &mut self.optimizing
+            'functions: for &(id, _) in &it.declined {
+            'functions: for &(id, cause) in &it.declined {
+            'threads: for _thread in 0..count {
+            all.push(Flat::new(Some(worker), offered.clone()));
+            backend: Backend::new(),
+            declined: Vec::new(),
+            if let Some(worker) = it.optimizing.take() {
+            offered,
+            optimizing,
+            return Some(compiled);
+            self.declined.push((id, self.backend.cause()));
+            }
+            }
+            }
+            }
+        &mut self,
+        'backends: for it in all {
+        'backends: for it in all {
+        'workers: while let Some(worker) = workers.pop() {
+        all
+        causes
+        compiled
+        count: usize,
+        Flat {
+        for it in all {
+        function: &'a Function<'a>,
+        id: ItemId,
+        if all.is_empty() {
+        if compiled.is_none() {
+        if self.offered.contains(&id.to_bits())
+        layouts: &'a Layouts<'a>,
+        let compiled = self.backend.compile(id, function, layouts, signatures);
+        let mut all = Vec::new();
+        let mut causes = HashMap::new();
+        let mut declined = Vec::new();
+        offered: &HashSet<u64>,
+        order::sorted(declined)
+        signatures: &'a Signatures<'a>,
+        workers: &mut Vec<Optimizing>,
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    ) -> Option<Compiled> {
+    ) -> Vec<Flat> {
+    /// If there are workers, each backend has one, so that no function's code depends on the thread.
+    /// The functions that it left to the one-pass backend.
+    backend: Backend,
+    declined: Vec<(ItemId, Cause)>,
+    fn compile_proved<'a>(
+    fn new(optimizing: Option<Optimizing>, offered: HashSet<u64>) -> Flat {
+    offered: HashSet<u64>,
+    optimizing: Option<Optimizing>,
+    pub(crate) fn causes_of(all: &[Flat]) -> HashMap<u64, Cause> {
+    pub(crate) fn declined_by(all: &[Flat]) -> Vec<ItemId> {
+    pub(crate) fn for_threads(
+    pub(crate) fn put_back(all: &mut Vec<Flat>, workers: &mut Vec<Optimizing>) {
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! `flat`, as the backend for MIR. The optimizing generator may be offered a function first.
-
-use crate::order;
+impl Flat {
+impl ProvedBackend for Flat {
+pub(crate) struct Flat {
 use base::ItemId;
 use codegen::ProvedBackend;
+use crate::order;
 use fallback::Cause;
 use flat::Backend;
 use layout::Layouts;
@@ -13,91 +98,6 @@ use mir::Function;
 use o3_worker::Worker as Optimizing;
 use std::collections::{HashMap, HashSet};
 use x64_backend::{Compiled, Signatures};
-
-#[derive(Drop)]
-pub(crate) struct Flat {
-    backend: Backend,
-    /// The functions that it left to the one-pass backend.
-    declined: Vec<(ItemId, Cause)>,
-    optimizing: Option<Optimizing>,
-    offered: HashSet<u64>,
 }
-
-impl Flat {
-    /// If there are workers, each backend has one, so that no function's code depends on the thread.
-    pub(crate) fn for_threads(
-        count: usize,
-        workers: &mut Vec<Optimizing>,
-        offered: &HashSet<u64>,
-    ) -> Vec<Flat> {
-        let mut all = Vec::new();
-        'workers: while let Some(worker) = workers.pop() {
-            all.push(Flat::new(Some(worker), offered.clone()));
-        }
-        if all.is_empty() {
-            'threads: for _thread in 0..count {
-                all.push(Flat::new(None, HashSet::new()));
-            }
-        }
-        all
-    }
-
-    fn new(optimizing: Option<Optimizing>, offered: HashSet<u64>) -> Flat {
-        Flat {
-            backend: Backend::new(),
-            declined: Vec::new(),
-            optimizing,
-            offered,
-        }
-    }
-
-    pub(crate) fn put_back(all: &mut Vec<Flat>, workers: &mut Vec<Optimizing>) {
-        for it in all {
-            if let Some(worker) = it.optimizing.take() {
-                workers.push(worker);
-            }
-        }
-    }
-
-    pub(crate) fn declined_by(all: &[Flat]) -> Vec<ItemId> {
-        let mut declined = Vec::new();
-        'backends: for it in all {
-            'functions: for &(id, _) in &it.declined {
-                declined.push(id);
-            }
-        }
-        order::sorted(declined)
-    }
-
-    pub(crate) fn causes_of(all: &[Flat]) -> HashMap<u64, Cause> {
-        let mut causes = HashMap::new();
-        'backends: for it in all {
-            'functions: for &(id, cause) in &it.declined {
-                causes.insert(id.to_bits(), cause);
-            }
-        }
-        causes
-    }
 }
-
-impl ProvedBackend for Flat {
-    fn compile_proved<'a>(
-        &mut self,
-        id: ItemId,
-        function: &'a Function<'a>,
-        layouts: &'a Layouts<'a>,
-        signatures: &'a Signatures<'a>,
-    ) -> Option<Compiled> {
-        if self.offered.contains(&id.to_bits())
-            && let Some(worker) = &mut self.optimizing
-            && let Ok(compiled) = worker.compile(id, function, layouts, signatures)
-        {
-            return Some(compiled);
-        }
-        let compiled = self.backend.compile(id, function, layouts, signatures);
-        if compiled.is_none() {
-            self.declined.push((id, self.backend.cause()));
-        }
-        compiled
-    }
 }

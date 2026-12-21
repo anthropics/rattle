@@ -1,18 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Lookups {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Lent use Fresh, Stepped
 
-abbrev pub stages-lookups-drop_levels : goal.stages-lookups-drop_levels-given {0}
-stages-lookups-drop_levels = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
+          Stepped now.f-initial.old now.f.old now.spare.old now.s.old × Fresh now.f.old now.s.old;
         (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
         λ counter-at.
-          Stepped now.f-initial.old now.f.old now.spare.old now.s.old × Fresh now.f.old now.s.old;
+      loops.Ranged now.counter-initial
+  loop-counter = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub stages-lookups-drop_levels : goal.stages-lookups-drop_levels-given {0}
+from Prim.Native.Nat use ◌≤◌
+from Rattle.simplify.specs.Bounds.Lent use Fresh, Stepped
+from RattleGenerated.Prelude use ThisTarget
+mod Lookups {𝓁} ⦃this_target : ThisTarget⦄ where
+stages-lookups-drop_levels = record {
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.simplify.crate.given {𝓁} as goal
 }

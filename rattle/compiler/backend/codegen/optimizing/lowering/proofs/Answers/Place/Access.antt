@@ -1,15 +1,120 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      (bridge.beside known.args.pass.new known.shape-root.ensures.value)).0)))
+                    (bridge.beside known.args.pass.new known.shape-root.ensures.value)).0))))),
+                    (bridge.beside known.args.pass.new known.shape-root.ensures.value)).0))))),
+                    (simp known.end-pass at
+                  (found_in_slice table _ known.piece.result known.piece.ensures.found) in
+                  (simp known.end-pass at
+                  (simp known.end-pass at
+                  (whole_start table) known.loop-index-test.is
+                  rw known.in-Some.is at (
+                (bridge.beside known.args.pass.new known.locate-found.ensures.advances)).0)
+                (bridge.beside known.args.pass.new known.locate-found.ensures.advances)).0)
+                (bridge.beside known.args.pass.new known.pause_for.ensures.value)).0))
+                (bridge.beside known.args.pass.new known.pause_for.ensures.value)).0))
+                (rw known.in-Some-locate.is at known.locate-found.ensures).found
+                (sym (
+                known.args.place known.in-Some.field-0
+                known.borrow-locate.new known.in-Some-locate.field-0.0
+                known.in-Some-locate.field-0.1
+                known.push.ensures.value),
+                piece_in_run table table known.in-Pieces.field-0 index known.piece.result
+                rw known.in-Some.is at (
+                rw known.in-Some.is at (
+                some-injective _ it (sym is_piece ∙ rw (same, known.in-Pieces.is) at found) in
+              (bridge.beside known.args.pass.new known.pause_for.ensures.value)).0)
+              (simp known.end-pass at
+              (simp known.end-pass at
+              (sym (
+              (sym (
+              let equal : piece_of known.piece.result ≡ it =
+              let is_piece =
+              let same : i ≡ index = grind_qf only (last, inside) in
+              let table = known.args.out.now.pieces in
+              rw (← equal) (sym (rw known.if-mentions.is at known.mentions.ensures.value));
+              takes_address _ _ is_ready refl known.args.local (may_write known.args.local refl)
+            (((simp known.end-pass at
+            (((simp known.end-pass at
+            ((simp known.end-pass at
+            (rw known.in-Some-locate.is at known.locate-found.ensures).found
+            (sym (rw known.in-Some.is at known.shape-root.ensures.value)) known.borrow-locate.new
+            (writes_advance (
+            (writes_advance (
+            known.in-Some-locate.field-0.0 known.in-Some-locate.field-0.1
+            known.store_any.ensures.value)
+            λ is_ready.
+            λ last.
+          advances_then
+          advances_then
+          after_pause known.args.pass.old _ known.borrow-pause_for.new _ _ ready
+          by_test (ltb i index) (λ early. index-holds i it (grind_qf only early) found)
+          let index = known.loop-index.index in
+          stores_any _ _ is_ready same known.args.place known.args.operand known.in-Some.field-0
+        (omega only (known.at.ensures.late, made.is_new, made.exists), known.at.ensures.plain))
+        known.pause_for.ensures.value
+        refl))
+        refl))
+        refl))
+        λ is_ready.
+      (declines_later known.args.pass.old known.borrow-locate.new _ _ (
+      (declines_later known.args.pass.old known.borrow-locate.new _ _ (
+      (is_clear old known.args.home (count old) known.at.result (omega only known.requires.0.0)
+      (lowers_plainly _ _ _ λ ready may_write. (refl,
+      (sym (rw known.in-Some.is at known.shape-root.ensures.value)))
+      (sym (rw known.in-Some.is at known.shape-root.ensures.value)))
+      after_pause known.args.pass.old _ known.borrow-pause_for.new _ _ ready
+      holds = λ i it inside found.
+      starts = omega;
+      stays = grind_qf;
+      still_set before known.args.pass.new _ known.args.operand known.store_any.ensures.value in
+    (same,
+    builder-Builder as Builder, value-Source as Source, value-Value as Value
+    goal.place-access-address_of-locate-found-requires-goal
+    goal.place-access-address_of-returns-else-locate-goal
+    goal.place-access-address_of-returns-else-shape-goal
+    goal.place-access-clear_of-returns-clause-clear-goal
+    goal.place-access-is_clear_of-loop-index-preserved-goal
+    grind_qf only (late, is_after_pieces builder.pieces registers _ _ run i it sound found)
+    let before = record known.args.pass.old { out = known.borrow-locate.new } in
+    let index-holds = index-loop.holds in
+    let index-loop = known.loop-index.invariant in
+    let made = known.pointer-pointer.ensures in
+    let old = known.args.out.old in
+    let same =
+    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
+    rw (known.at.ensures.lists, made.lists)
+    rw known.end-pass (search declining.declines_statement)
+    rw known.end-pass (search declining.declines_statement)
+    shape_is_current known.args.pass.old.layouts.now _ _
+    shape_is_current known.args.pass.old.layouts.now _ _
+    simp known.end-pass
+    simp known.end-pass
+    simp known.end-pass
+    })
+    → (registers < needed_by_base address.base) × (address.index ≡ Index.None)
+    → flaws builder.pieces registers builder.depth builder.graph.area ≡ 0
+    → IsClearOf builder home address
+  | inl way ↦ search bounds
+  | inr way ↦ search bounds
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Access {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Load
+]
+from native.Bool use ltb
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.layout.specs.Lemmas.Ids use shape_is_current
 from Rattle.mid.types use Addr, Index
-use Rattle.to_mid.crate.needs {𝓁} as goal
 from Rattle.to_mid.specs.Internal.Existing use flaws, needed_by_base
 from Rattle.to_mid.specs.Internal.Moves use piece_of
 from Rattle.to_mid.specs.Internal.Places.Accesses use IsClearOf
@@ -17,7 +122,6 @@ from Rattle.to_mid.specs.Internal.Temporaries use count
 from Rattle.to_mid.specs.Lemmas.Building.Bridging use writes_advance
 from Rattle.to_mid.specs.Lemmas.Building.Existing use is_after_pieces
 from Rattle.to_mid.specs.Lemmas.Building.Lists use found_in_slice
-use Rattle.to_mid.specs.Lemmas.Building.Structures as declining
 from Rattle.to_mid.specs.Lemmas.Building.Writing use whole_start
 from Rattle.to_mid.specs.Lemmas.Moving.Rules use advances_then
 from Rattle.to_mid.specs.Lemmas.Moving.Values use piece_in_run
@@ -26,146 +130,42 @@ from Rattle.to_mid.specs.Lemmas.Statements.Loading use takes_address
 from Rattle.to_mid.specs.Lemmas.Statements.Locating use after_pause
 from Rattle.to_mid.specs.Lemmas.Statements.Storing use still_set, stores_any
 from Rattle.to_mid.types use
-    builder-Builder as Builder, value-Source as Source, value-Value as Value
 from RattleFunction.Proofs.Blocks use by_test
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds
-from native.Bool use ltb
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Option use some-injective
 from std.Path use refl, sym, ◌∙◌, ◌≡◌
-
-pub place-access-address_of-returns-else-shape :
-    goal.place-access-address_of-returns-else-shape-goal
-place-access-address_of-returns-else-shape known =
-    rw known.end-pass (search declining.declines_statement)
-
-pub place-access-address_of-locate-found-requires :
-    goal.place-access-address_of-locate-found-requires-goal
-place-access-address_of-locate-found-requires known = (grind_qf,
-    shape_is_current known.args.pass.old.layouts.now _ _
-      (sym (rw known.in-Some.is at known.shape-root.ensures.value)))
-
-pub place-access-address_of-returns-else-locate :
-    goal.place-access-address_of-returns-else-locate-goal
-place-access-address_of-returns-else-locate known = bridge.but known.args.pass.new (
-    simp known.end-pass
-      (declines_later known.args.pass.old known.borrow-locate.new _ _ (
-          advances_then
-            (writes_advance (
-              (simp known.end-pass at
-                (bridge.beside known.args.pass.new known.pause_for.ensures.value)).0))
-            (((simp known.end-pass at
-                (bridge.beside known.args.pass.new known.locate-found.ensures.advances)).0)
-              (sym (
-                rw known.in-Some.is at (
-                  (simp known.end-pass at
-                    (bridge.beside known.args.pass.new known.shape-root.ensures.value)).0))))),
-        refl))
-
-pub place-access-address_of-returns : goal.place-access-address_of-returns-goal
-place-access-address_of-returns known = bridge.but known.args.pass.new (
-    simp known.end-pass
-      (lowers_plainly _ _ _ λ ready may_write. (refl,
-          after_pause known.args.pass.old _ known.borrow-pause_for.new _ _ ready
-            ((simp known.end-pass at
-              (bridge.beside known.args.pass.new known.pause_for.ensures.value)).0)
-            λ is_ready.
-              takes_address _ _ is_ready refl known.args.local (may_write known.args.local refl)
-                known.args.place known.in-Some.field-0
-                (sym (
-                  rw known.in-Some.is at (
-                    (simp known.end-pass at
-                      (bridge.beside known.args.pass.new known.shape-root.ensures.value)).0)))
-                known.borrow-locate.new known.in-Some-locate.field-0.0
-                known.in-Some-locate.field-0.1
-                (rw known.in-Some-locate.is at known.locate-found.ensures).found
-                known.push.ensures.value),
-        refl))
-
 is_clear : (builder : Builder) (home : Value) (registers : ℕ) (address : Addr)
-    → flaws builder.pieces registers builder.depth builder.graph.area ≡ 0
-    → (registers < needed_by_base address.base) × (address.index ≡ Index.None)
-    → IsClearOf builder home address
-is_clear builder record { source = Source.Pieces run; .. } registers _ sound late = λ i it found.
-    grind_qf only (late, is_after_pieces builder.pieces registers _ _ run i it sound found)
 is_clear _ record { source = Source.Bits _; .. } _ _ _ _ = λ _ _ never. absurd (cc only never)
 is_clear _ record { source = Source.Memory _; .. } _ _ _ _ = λ _ _ never. absurd (cc only never)
-
-pub place-access-clear_of-returns-clause-clear :
-    goal.place-access-clear_of-returns-clause-clear-goal
+is_clear builder record { source = Source.Pieces run; .. } registers _ sound late = λ i it found.
+mod Access {𝓁} ⦃this_target : ThisTarget⦄ where
+place-access-address_of-locate-found-requires known = (grind_qf,
+place-access-address_of-returns known = bridge.but known.args.pass.new (
+place-access-address_of-returns-else-locate known = bridge.but known.args.pass.new (
+place-access-address_of-returns-else-shape known =
 place-access-clear_of-returns-clause-clear known =
-    let old = known.args.out.old in
-    let made = known.pointer-pointer.ensures in
-    rw (known.at.ensures.lists, made.lists)
-      (is_clear old known.args.home (count old) known.at.result (omega only known.requires.0.0)
-        (omega only (known.at.ensures.late, made.is_new, made.exists), known.at.ensures.plain))
-
-pub place-access-is_clear_of-loop-index-preserved :
-    goal.place-access-is_clear_of-loop-index-preserved-goal
 place-access-is_clear_of-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = λ i it inside found.
-          let index = known.loop-index.index in
-          by_test (ltb i index) (λ early. index-holds i it (grind_qf only early) found)
-            λ last.
-              let table = known.args.out.now.pieces in
-              let same : i ≡ index = grind_qf only (last, inside) in
-              let is_piece =
-                piece_in_run table table known.in-Pieces.field-0 index known.piece.result
-                  (whole_start table) known.loop-index-test.is
-                  (found_in_slice table _ known.piece.result known.piece.ensures.found) in
-              let equal : piece_of known.piece.result ≡ it =
-                some-injective _ it (sym is_piece ∙ rw (same, known.in-Pieces.is) at found) in
-              rw (← equal) (sym (rw known.if-mentions.is at known.mentions.ensures.value));
-    })
-
-pub place-access-pause_for-returns : goal.place-access-pause_for-returns-goal
 place-access-pause_for-returns known = elim known.after-match-root.branch [
-  | inl way ↦ search bounds
-  | inr way ↦ search bounds
-]
-
-pub place-access-store-returns-else-shape : goal.place-access-store-returns-else-shape-goal
-place-access-store-returns-else-shape known =
-    rw known.end-pass (search declining.declines_statement)
-
-pub place-access-store-locate-found-requires : goal.place-access-store-locate-found-requires-goal
 place-access-store-locate-found-requires known = (grind_qf,
-    shape_is_current known.args.pass.old.layouts.now _ _
-      (sym (rw known.in-Some.is at known.shape-root.ensures.value)))
-
-pub place-access-store-returns-else-locate : goal.place-access-store-returns-else-locate-goal
-place-access-store-returns-else-locate known = bridge.but known.args.pass.new (
-    simp known.end-pass
-      (declines_later known.args.pass.old known.borrow-locate.new _ _ (
-          advances_then
-            (writes_advance (
-              (simp known.end-pass at
-                (bridge.beside known.args.pass.new known.pause_for.ensures.value)).0))
-            (((simp known.end-pass at
-                (bridge.beside known.args.pass.new known.locate-found.ensures.advances)).0)
-              (sym (
-                rw known.in-Some.is at (
-                  (simp known.end-pass at
-                    (bridge.beside known.args.pass.new known.shape-root.ensures.value)).0))))),
-        refl))
-
-pub place-access-store-returns : goal.place-access-store-returns-goal
 place-access-store-returns known = lowers_plainly _ _ _ λ ready _.
-    let before = record known.args.pass.old { out = known.borrow-locate.new } in
-    let same =
-      still_set before known.args.pass.new _ known.args.operand known.store_any.ensures.value in
-    (same,
-      after_pause known.args.pass.old _ known.borrow-pause_for.new _ _ ready
-        known.pause_for.ensures.value
-        λ is_ready.
-          stores_any _ _ is_ready same known.args.place known.args.operand known.in-Some.field-0
-            (sym (rw known.in-Some.is at known.shape-root.ensures.value)) known.borrow-locate.new
-            known.in-Some-locate.field-0.0 known.in-Some-locate.field-0.1
-            (rw known.in-Some-locate.is at known.locate-found.ensures).found
-            known.store_any.ensures.value)
+place-access-store-returns-else-locate known = bridge.but known.args.pass.new (
+place-access-store-returns-else-shape known =
+pub mod Load
+pub place-access-address_of-locate-found-requires :
+pub place-access-address_of-returns : goal.place-access-address_of-returns-goal
+pub place-access-address_of-returns-else-locate :
+pub place-access-address_of-returns-else-shape :
+pub place-access-clear_of-returns-clause-clear :
+pub place-access-is_clear_of-loop-index-preserved :
+pub place-access-pause_for-returns : goal.place-access-pause_for-returns-goal
+pub place-access-store-locate-found-requires : goal.place-access-store-locate-found-requires-goal
+pub place-access-store-returns : goal.place-access-store-returns-goal
+pub place-access-store-returns-else-locate : goal.place-access-store-returns-else-locate-goal
+pub place-access-store-returns-else-shape : goal.place-access-store-returns-else-shape-goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.to_mid.crate.needs {𝓁} as goal
+use Rattle.to_mid.specs.Lemmas.Building.Structures as declining

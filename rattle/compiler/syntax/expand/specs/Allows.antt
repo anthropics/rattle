@@ -1,19 +1,7 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
-from std.List use List, [], ◌∷◌
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
-  ("Error::impl-Clone::clone", no_more),
-  ("Error::impl-PartialEq::eq", no_more),
-  ("Fuel::impl-Drop::drop", no_more),
   ("antt_text::After::impl-Clone::clone", no_more),
   ("antt_text::After::impl-PartialEq::eq", no_more),
   ("antt_text::AnttText::impl-Drop::drop", fallible_allocations),
@@ -45,20 +33,23 @@ allowances = [
   ("contracts::Binding::impl-Drop::drop", fallible_allocations),
   ("contracts::Constant::impl-Drop::drop", fallible_allocations),
   ("contracts::Written::impl-Drop::drop", fallible_allocations),
+  ("erase::attribute::Role::impl-Clone::clone", no_more),
+  ("erase::attribute::Sifted::impl-Drop::drop", fallible_allocations),
   ("erase::Edit::impl-Clone::clone", no_more),
   ("erase::ErasedFile::impl-Drop::drop", fallible_allocations),
   ("erase::Filler::impl-Clone::clone", no_more),
-  ("erase::Stretch::impl-Clone::clone", no_more),
-  ("erase::Text::impl-Clone::clone", no_more),
-  ("erase::attribute::Role::impl-Clone::clone", no_more),
-  ("erase::attribute::Sifted::impl-Drop::drop", fallible_allocations),
   ("erase::find::Flat::impl-Drop::drop", fallible_allocations),
   ("erase::nodes::Found::impl-Drop::drop", fallible_allocations),
   ("erase::nodes::Node::impl-Clone::clone", no_more),
   ("erase::plan::Cause::impl-Clone::clone", no_more),
   ("erase::plan::Mark::impl-Clone::clone", no_more),
   ("erase::plan::Plan::impl-Drop::drop", fallible_allocations),
+  ("erase::Stretch::impl-Clone::clone", no_more),
+  ("erase::Text::impl-Clone::clone", no_more),
+  ("Error::impl-Clone::clone", no_more),
+  ("Error::impl-PartialEq::eq", no_more),
   ("fragment::Value::impl-Clone::clone", no_more),
+  ("Fuel::impl-Drop::drop", no_more),
   ("matcher::Claim::impl-Clone::clone", no_more),
   ("matcher::History::impl-Drop::drop", fallible_allocations),
   ("matcher::Way::impl-Clone::clone", no_more),
@@ -72,13 +63,13 @@ allowances = [
   ("rules::Variable::impl-Clone::clone", no_more),
   ("rules::Variable::impl-PartialEq::eq", no_more),
   ("saved::SavedToken::impl-Drop::drop", fallible_allocations),
+  ("splice::appending::Expansion::impl-Drop::drop", fallible_allocations),
+  ("splice::appending::InnerCall::impl-Drop::drop", fallible_allocations),
+  ("splice::eager::Joining::impl-Drop::drop", fallible_allocations),
   ("splice::Origins::impl-Drop::drop", fallible_allocations),
   ("splice::Question::impl-Drop::drop", fallible_allocations),
   ("splice::Replacing::impl-Drop::drop", fallible_allocations),
   ("splice::Setting::impl-Clone::clone", no_more),
-  ("splice::appending::Expansion::impl-Drop::drop", fallible_allocations),
-  ("splice::appending::InnerCall::impl-Drop::drop", fallible_allocations),
-  ("splice::eager::Joining::impl-Drop::drop", fallible_allocations),
   ("token::Cursor::impl-Clone::clone", no_more),
   ("token::Group::impl-Clone::clone", no_more),
   ("token::Tokens::impl-Drop::drop", fallible_allocations),
@@ -91,4 +82,13 @@ allowances = [
   ("trace::Traces::impl-Drop::drop", fallible_allocations),
   ("transcribe::Repeating::impl-Drop::drop", fallible_allocations),
   ("transcribe::Transcriber::impl-Drop::drop", fallible_allocations),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

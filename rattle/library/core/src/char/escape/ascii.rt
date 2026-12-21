@@ -1,96 +1,96 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            return self.current.next();
+            self.current = escape_default(*self.rest.next()?);
+        (len, Some(len))
+        ensures { result ≡ record { current = []; source = self.now } }
+        ensures { result ≡ specs.escape.of_byte self }
+        escape_default(self)
+        EscapeAscii { current: EscapeDefault { rest: Escape::empty() }, rest: self.iter() }
+        if self.current.len() == 0 {
+        let len = self.rest.len();
+        self.current.next()
+        self.rest.len()
+        Some(self.rest.next()? as u8)
+        }
+    current: EscapeDefault,
+    ensures { result ≡ specs.escape.of_byte byte }
+    EscapeDefault { rest: Escape::of_byte(byte) }
+    fn len(&self) -> usize {
+    fn next(&mut self) -> Option<u8> {
+    fn next(&mut self) -> Option<u8> {
+    fn size_hint(&self) -> (usize, Option<usize>) {
+    ghost EscapeAscii = { λ current rest. record { current = current; source = rest } };
+    ghost EscapeDefault = { λ rest. rest };
+    ghost is_ascii: { specs.escape.AreAscii rest },
+    ghost len_gives = { λ it len. len ≡ length it };
+    ghost next_gives = { specs.iter.Lifted specs.escape.EscapesBytes };
+    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
+    ghost remaining = { specs.remaining.from_first λ it. it };
+    ghost Value = { List ℕ };
+    ghost Value = { specs.spelling.Spelling (List ℕ) ℕ };
+    pub fn escape_ascii(self) -> EscapeAscii<'a>
+    pub fn escape_ascii(self) -> EscapeDefault
+    rest: Escape,
+    rest: Iter<'a, u8>,
+    type Item = u8;
+    type Item = u8;
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Drop)]
+#[derive(Clone, Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Spelling bytes as they would be in a literal.
-
+/// A contract sees the bytes that are left.
+impl ExactSizeIterator for EscapeDefault {
+impl FusedIterator for EscapeAscii<'_> {}
+impl FusedIterator for EscapeDefault {}
+impl Iterator for EscapeAscii<'_> {
+impl Iterator for EscapeDefault {
+impl Model for EscapeDefault {
+impl u8 {
+impl<'a> Model for EscapeAscii<'a> {
+impl<'a> RefSlice<'a, u8> {
+pub fn escape_default(byte: u8) -> EscapeDefault
+pub struct EscapeAscii<'a> {
+pub struct EscapeDefault {
 use crate::char::Escape;
 use crate::iter::FusedIterator;
 use crate::marker::Model;
 use crate::slice::{Iter, RefSlice};
-
-pub fn escape_default(byte: u8) -> EscapeDefault
-    ensures { result ≡ specs.escape.of_byte byte }
 {
-    EscapeDefault { rest: Escape::of_byte(byte) }
 }
-
-impl u8 {
-    pub fn escape_ascii(self) -> EscapeDefault
-        ensures { result ≡ specs.escape.of_byte self }
-    {
-        escape_default(self)
-    }
 }
-
-#[derive(Clone, Drop)]
-pub struct EscapeDefault {
-    rest: Escape,
-    ghost is_ascii: { specs.escape.AreAscii rest },
 }
-
-/// A contract sees the bytes that are left.
-impl Model for EscapeDefault {
-    ghost Value = { List ℕ };
-    ghost EscapeDefault = { λ rest. rest };
 }
-
-impl Iterator for EscapeDefault {
-    type Item = u8;
-
-    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
-    ghost remaining = { specs.remaining.from_first λ it. it };
-
-    fn next(&mut self) -> Option<u8> {
-        Some(self.rest.next()? as u8)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let len = self.rest.len();
-        (len, Some(len))
-    }
 }
-
-impl FusedIterator for EscapeDefault {}
-
-impl ExactSizeIterator for EscapeDefault {
-    ghost len_gives = { λ it len. len ≡ length it };
-
-    fn len(&self) -> usize {
-        self.rest.len()
-    }
 }
-
-impl<'a> RefSlice<'a, u8> {
-    pub fn escape_ascii(self) -> EscapeAscii<'a>
-        ensures { result ≡ record { current = []; source = self.now } }
-    {
-        EscapeAscii { current: EscapeDefault { rest: Escape::empty() }, rest: self.iter() }
-    }
 }
-
-#[derive(Clone, Drop)]
-pub struct EscapeAscii<'a> {
-    current: EscapeDefault,
-    rest: Iter<'a, u8>,
 }
-
-impl<'a> Model for EscapeAscii<'a> {
-    ghost Value = { specs.spelling.Spelling (List ℕ) ℕ };
-    ghost EscapeAscii = { λ current rest. record { current = current; source = rest } };
 }
-
-impl Iterator for EscapeAscii<'_> {
-    type Item = u8;
-
-    ghost next_gives = { specs.iter.Lifted specs.escape.EscapesBytes };
-
-    fn next(&mut self) -> Option<u8> {
-        if self.current.len() == 0 {
-            self.current = escape_default(*self.rest.next()?);
-            return self.current.next();
-        }
-        self.current.next()
-    }
 }
-
-impl FusedIterator for EscapeAscii<'_> {}

@@ -1,90 +1,1427 @@
--- Copyright (c) 2020 Markus Himmel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel, Johan Commelin, Kim Morrison
--- Modified by Anthropic, 2026-12-13
---
--- # Abelian categories
---
--- This file contains the definition and basic properties of abelian categories.
---
--- There are many definitions of abelian category. Our definition is as follows:
--- A category is called abelian if it is preadditive,
--- has finite products, kernels, and cokernels,
--- and if every monomorphism and epimorphism is normal.
---
--- It should be noted that if we also assume finite coproducts, then preadditivity is
--- actually a consequence of the other properties, as we show in
--- `mathlib.CategoryTheory.Abelian.NonPreadditive`. However, this fact is of little practical
--- relevance, since essentially all interesting abelian categories come with a
--- preadditive structure. In this way, by requiring preadditivity, we allow the
--- user to pass in the "native" preadditive structure for the specific category they are
--- working with.
---
--- ## Main definitions
---
--- * `Abelian` is the class indicating that a category is abelian. It extends `Preadditive`.
--- * `Abelian.image f` (in `mathlib.CategoryTheory.Abelian.Images`) is `kernel (cokernel-π f)`, and
--- * `Abelian.coimage f` (in `mathlib.CategoryTheory.Abelian.Images`) is `cokernel (kernel-ι f)`.
---
--- ## Main results
---
--- * In an abelian category, mono + epi = iso.
--- * If `f : X ⟶ Y`, then the map `Abelian.factor_thru_image f : X ⟶ image f` is an epimorphism, and
---   the map `Abelian.factor_thru_coimage f : Abelian.coimage f ⟶ Y` is a monomorphism.
--- * Factoring through the image and coimage is a strong epi-mono factorization. This means that
---   * every abelian category has images. We provide the isomorphism
---     `Abelian.image-Iso-image : Abelian.image f ≅ Limits.image f`.
---   * the canonical morphism `Abelian.coimage_image_comparison : Abelian.coimage f ⟶ image f`
---     is an isomorphism.
--- * We provide the alternate characterization of an abelian category as a category with
---   (co)kernels and finite products, and in which the canonical coimage-image comparison morphism
---   is always an isomorphism.
--- * Every epimorphism is a cokernel of its kernel. Every monomorphism is a kernel of its cokernel.
--- * The pullback of an epimorphism is an epimorphism. The pushout of a monomorphism is a
---   monomorphism. (This is not to be confused with the fact that the pullback of a monomorphism is
---   a monomorphism, which is true in any category).
---
--- ## Implementation notes
---
--- At the beginning of this file we trivially build a `NonPreadditiveAbelian` structure from an
--- `Abelian` structure, and use this to restate a number of theorems, in each case just reusing the
--- proof from `mathlib.CategoryTheory.Abelian.NonPreadditive`.
---
--- Abelian categories are finitely complete and finitely cocomplete, but this is not shown here.
--- However, the limits we can construct at this level of generality will most likely be less nice
--- than the ones that can be created in specific applications. For this reason, we adopt the
--- following convention:
---
--- * If the statement of a theorem involves limits, the existence of these limits should be made an
---   explicit class parameter.
---
--- ## References
---
--- * [F. Borceux, *Handbook of Categorical Algebra 2*][borceux-vol2]
--- * [P. Aluffi, *Algebra: Chapter 0*][aluffi2016]
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Basic use sub-eq-zero
-from mathlib.Algebra.Group.Defs use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          (Arrow.Hom.left g ≫ coimage-π (Arrow.hom Z)) (coim-ι-comp-π-eq-zero g))
+                        (sym (cokernel-π-desc _ _ (coim-ι-comp-π-eq-zero f)))
+                        (◌≫ cokernel-desc (kernel-ι (Arrow.hom Y))
+                      (IsImage.lift_fac coim_image F ∙ coimage_strong_epi_mono_factorization-m f)
+                      (KernelFork.condition hf.kernel_fork ∙ sym zero-comp))⦄)
+                      Category.assoc _ _ _
+                      MonoFactorization.fac, coimage-image-factorization)))));
+                      ∙ ap₂ ◌≫◌ (kernel-lift-ι _ _ (im-ι-comp-π-eq-zero f)) refl
+                      ∙ ap₂ ◌≫◌ refl (kernel-lift-ι _ _ (im-ι-comp-π-eq-zero g))
+                      ∙ Category.assoc _ _ _)));
+                      ∙ sym (Category.assoc _ _ _)
+                    (cancel_Mono f ⦃monof = h'⦄).0
+                    (CokernelCofork.condition hf.cokernel_cofork ∙ sym comp-zero))⦄)
+                    (IsImage.iso_ext-hom coim_image im_image)
+                    (kernel-lift-ι (cokernel-π f) (Root.image-ι f) (in_eq p))
+                    cokernel-π-desc _ _ (coim-ι-comp-π-eq-zero (f ≫ g))
+                    simp (cokernel-π-desc_assoc _ _ (in_eq (MonoFactorization.kernel-ι-comp F)),
+                    ∙ ap
+                    ∙ ap (Arrow.Hom.left f ≫◌) (sym (cokernel-π-desc _ _ (coim-ι-comp-π-eq-zero g)))
+                    ∙ ap (◌≫ coimage-π (Arrow.hom Z)) e
+                    ∙ Category.assoc _ _ _
+                    ∙ Category.assoc _ _ _));
+                    ∙ sym (Category.assoc _ _ _)
+                  ((cancel_Epi (- g) ⦃epif = Preadditive.epi_neg_hom⦄).0 (h1 ∙ sym comp-zero))
+                  (BiproductToPushoutIsCokernel.biproduct_to_pushout_cofork f g)
+                  (BiproductToPushoutIsCokernel.is_colimit_biproduct_to_pushout f g))
+                  (cancel_Epi f ⦃epif = h'⦄).0
+                  (Category.comp-id (image-ι (Arrow.hom X))) (im-ι-comp-π-eq-zero (𝟙⟨ Arrowᶜ 𝒞 ⟩ X))
+                  (coimage_strong_epi_mono_factorization f))
+                  (kernel-lift (cokernel-π f) (Root.image-ι f) (in_eq p)) ι
+                  (pushout-inr-desc _ _ (in_eq (w s)), ← h, p, ← Category.assoc, biprod-inr-desc)))
+                  add-zero {M = R ⟶⟨ 𝒞 ⟩ pushout f g} _)
+                  ap (λ g. (cokernel-π (kernel-ι f) ≫ g) ≫ F.m)
+                  by_abel (reify vectors) tt in
+                  by_abel (reify vectors) tt in
+                  by_abel (reify vectors) tt in
+                  coequalizer-hom_ext ⦃coefg = _⦄ (
+                  coequalizer-hom_ext ⦃coefg = dec (HasCokernels-has_colimit (kernel-ι f)).out⦄ (
+                  cokernel-π-desc _ _ (coim-ι-comp-π-eq-zero (𝟙⟨ Arrowᶜ 𝒞 ⟩ X))
+                  kernel-lift-ι _ _ (im-ι-comp-π-eq-zero (f ≫ g))
+                  kernel_comparison-comp-ι)
+                  λ s g hg. in_eq ((cancel_Epi f).0 (ap (λ q. q ≫ g) (sym p) ∙ hg ∙ sym (aux s)));
+                  ∙ ap (λ g. cokernel-π (kernel-ι f) ≫ g)
+                  ∙ Category.assoc (cokernel-π (kernel-ι f)) (coim_image.lift F) F.m
+                  ∙ e))) in
+                  ∙ rw Arrow.id_left (Category.id-comp _ ∙ sym (Category.comp-id _))));
+                  ∙ sym (
+                  ⦃isof = CokernelCofork.IsColimit.IsIso-π _ hf.image_is_cokernel (
+                (as_iso hf.imageπ
+                (biprod-lift {Y = Z} e 𝟘) (in_eq hu) in
+                (BiproductToPushoutIsCokernel.biproduct_to_pushout_cofork f g)
+                (BiproductToPushoutIsCokernel.is_colimit_biproduct_to_pushout f g))
+                (coim-ι-comp-π-eq-zero u);
+                (cokernel-π (Arrow.hom g))
+                (im-ι-comp-π-eq-zero u)
+                (im-ι-comp-π-eq-zero u);
+                (image-fac_lift (image_strong_epi_mono_factorization f).to_mono_factorization)
+                (image-ι (Arrow.hom f) ≫ Arrow.Hom.right u)
+                (in_eq (dec hf.fac'))));
+                (in_eq (Fork.condition fork ∙ comp-zero)) in
+                (in_eq (kernel-condition (F $₁ p) ∙ sym comp-zero)) in
+                (IsIso.inv-comp-eq _).1 (
+                (Iso.refl 𝒞 cofork.pt) (rw (Category.comp-id, Category.id-comp) in_refl))
+                (kernel-ι (cokernel-π f))
+                (mono_is_kernel_of_cokernel ⦃monof = biprod-mono_lift_of_mono_right f (- g)⦄
+                (PullbackToBiproductIsKernel.is_limit_pullback_to_biproduct f g))
+                (PullbackToBiproductIsKernel.is_limit_pullback_to_biproduct f g))
+                (PullbackToBiproductIsKernel.pullback_to_biproduct_fork f g)
+                (rw
+                (rw (e, Category.assoc, biprod-lift-fst, pullback-lift-fst _ _ (in_eq (w s))))
+                (rw (e, Category.assoc, biprod-lift-snd, pullback-lift-snd _ _ (in_eq (w s))))))
+                (rw (p, ← Category.assoc, biprod-inl-desc, pushout-inl-desc _ _ (in_eq (w s))))
+                (rw (p, ← Category.assoc, biprod-inr-desc, pushout-inr-desc _ _ (in_eq (w s))))))
+                (rw (pullback-lift-fst _ _ (in_eq (w s)), ← h, Category.assoc, e, biprod-lift-fst))
+                (rw (pullback-lift-snd _ _ (in_eq (w s)), ← h, Category.assoc, e, biprod-lift-snd)))
+                (rw (pushout-inl-desc _ _ (in_eq (w s)), ← h, p, ← Category.assoc, biprod-inl-desc))
+                a)
+                a)
+                a)
+                ap (◌≫ k) (sym (biprod-inr-desc f (- g)))
+                ap_proof (kernel-lift (cokernel-π (Arrow.hom X)))
+                biproduct_to_pushout_cofork-lift-comp-eq-zero
+                Category.assoc (Root.factor_thru_image f)
+                coequalizer-hom_ext ⦃coefg = _⦄ (
+                equalizer-hom_ext ⦃equfg = _⦄ (
+                h in
+                in_eq (
+                in_eq (ap ((limit-lift L ⦃limitF = _⦄ s ≫ CategoryTheory.inv F.e) ≫◌) p ∙ aux s))
+                is_colimit_aux t desc (λ s. in_eq (ap (λ q. q ≫ desc s) p ∙ aux s))
+                IsImage.lift-ι (StrongEpiMonoFactorization.to_mono_is_image
+                let e : Arrow.Hom.left (f ≫ g) ≡ Arrow.Hom.left f ≫ Arrow.Hom.left g = refl in
+                refl))
+                zero-add {M = pullback f g ⟶⟨ 𝒞 ⟩ R} _)
+                zero-add {M = R ⟶⟨ 𝒞 ⟩ pushout f g} _)
+                {i = - g},
+                ← Preadditive.comp-neg, ← biprod-desc-eq, KernelFork.condition s))
+                ← Preadditive.neg-comp, ← biprod-lift-eq, Cofork.condition s, zero-comp))
+                ∙ ap (biprod-inr 𝒞 ≫◌) hk
+                ∙ ap (Root.factor_thru_image f ≫◌)
+                ∙ Category.assoc _ _ _
+                ∙ coimage_strong_epi_mono_factorization-m f)
+                ∙ comp-zero
+                ∙ image-fac f)))
+                ∙ IsLimit.lift_self (kernel_is_kernel _));
+                ∙ sym comp-zero)
+                ≡ 𝟘 =
+                ⦃isof = KernelFork.IsLimit.IsIso-ι _ hf.image_is_kernel (
+              (Arrow.Hom.left u ≫ coimage-π (Arrow.hom g))
+              (as_iso hf.imageι
+              (biprod-desc {X = X} 𝟘 e) (in_eq hu) in
+              (biprod-lift {X = Y} 𝟘 e) (in_eq hu) in
+              (cancel_Epi (- g) ⦃epif = Preadditive.epi_neg_hom⦄).0 (
+              (coim-ι-comp-π-eq-zero u)
+              (coimage-Iso-image'-hom-ι-comp-factor_thru_image f)
+              (cokernel-π f)
+              (epi_is_cokernel_of_kernel ⦃epif = biprod-epi_desc_of_epi_left f (- g)⦄
+              (epi_is_cokernel_of_kernel ⦃epif = ep⦄ _
+              (image-Iso-image-inv-iota-comp-cokernel-pi f)
+              (in_eq (Category.id-comp _ ∙ Category.comp-id (F $₁ i)))))
+              (in_eq (dec hf.fac')));
+              (kernel-ι (Arrow.hom f))
+              (kernel-ι f)
+              (mono_is_kernel_of_cokernel ⦃monof = biprod-mono_lift_of_mono_left f (- g)⦄
+              (Root.factor_thru_image f)
+              (Root.image-ι f)
+              (simp (zero-comp ⦃𝒞 = 𝒞⦄ {X = _}, Functor.map-zero, comp-zero ⦃𝒞 = 𝒞⦄ {X = _}))) in
+              (λ s.
+              ap (λ x. l.0 ≫ x) (sym (biprod-lift-fst f (- g)))
+              ap (λ x. x ≫ l.0) (sym (biprod-inl-desc f (- g)))
+              biprod-hom_ext _ _
+              biprod-hom_ext' _ _
+              Category.assoc (cokernel-π (kernel-ι f)) (coimage_image_comparison f)
+              Category.assoc _ _ _
+              Category.assoc _ _ _
+              CategoryTheory.inv (coimage_image_comparison f)
+              Cofork.ext {X = fork.pt} {f = Fork.ι {f = F $₁ p} {g = 𝟘} fork} {g = 𝟘}
+              cokernel-desc (kernel-ι (Arrow.hom f)) (Arrow.Hom.left u ≫ coimage-π (Arrow.hom g))
+              CokernelCofork.of_π {f = Fork.ι {f = F $₁ p} {g = 𝟘} fork} (F $₁ p)
+              CokernelCofork.π-of_π (biprod-lift f (- g)) _
+              Fork.ext
+              Fork.of_ι {f = F $₁ p} {g = 𝟘} (kernel-ι (F $₁ p))
+              h in
+              h in
+              has_finite_coproducts_of_has_finite_biproducts C ⦃fbC = has_finite_biproducts⦄;
+              in_eq (
+              kernel-lift (cokernel-π (Arrow.hom g)) (image-ι (Arrow.hom f) ≫ Arrow.Hom.right u)
+              KernelFork.IsLimit.lift'
+              let a : g ≫ pushout-inr f g + - g ≫ pushout-inr f g ≡ 𝟘 =
+              let a : g ≫ pushout-inr f g + - g ≫ pushout-inr f g ≡ 𝟘 =
+              let a : pullback-snd f g ≫ g + - pullback-snd f g ≫ g ≡ 𝟘 =
+              Preadditive.comp-neg, pullback-condition ⦃𝒞 = 𝒞⦄,
+              Preadditive.neg-comp, pushout-condition ⦃𝒞 = 𝒞⦄,
+              pullback-condition {C = C}, sub_self ((pullback-snd f g) ≫ g))
+              pullback-hom_ext
+              pushout-desc (biprod-inl 𝒞 ≫ Cofork.π s) (biprod-inr 𝒞 ≫ Cofork.π s) (in_eq (w s)))
+              pushout-hom_ext
+              rw (Category.assoc, Category.assoc, ← Preadditive.comp-sub, sub-eq-add-neg,
+              rw (← Category.assoc, ← Category.assoc, ← Preadditive.sub-comp, sub-eq-add-neg,
+              simp (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {T = _}, zero-comp ⦃𝒞 = 𝒞⦄ {X = _},
+              simp (parallel_pair-map_left, Iso.refl_hom, as_iso-hom, Category.comp-id,
+              sym (ap (l.0 ≫◌) (biprod-lift-snd f (- g)))
+              sym hd
+              u (in_eq hu) in
+              unfold CategoryStruct-comp in
+              unfold CategoryStruct-comp in
+              unfold CategoryStruct-id in
+              unfold law in
+              λ s g hg. in_eq ((cancel_Mono f).0 (ap (g ≫◌) (sym p) ∙ hg ∙ sym (aux s))) in
+              λ X Y Z f g.
+              λ X Y Z f g. in_eq (
+              λ X. in_eq (
+              λ X. in_eq (
+              ← sub-eq-add-neg ((pullback-fst f g) ≫ f) ((pullback-snd f g) ≫ g),
+              → (Fork.ι s ≫ biprod-fst 𝒞) ≫ f ≡ (Fork.ι s ≫ biprod-snd 𝒞) ≫ g
+              → (limit-lift L ⦃limitF = _⦄ s ≫ CategoryTheory.inv F.e) ≫ f ≡ Fork.ι s =
+              → f ≫ biprod-inl 𝒞 ≫ Cofork.π s ≡ g ≫ biprod-inr 𝒞 ≫ Cofork.π s
+              ∙ ap (biprod-desc f (- g) ≫◌)
+              ∙ ap (kernel-ι f ≫◌) (kernel-lift-ι _ _ (in_eq (cokernel-condition f)))
+              ∙ ap (limit-lift L ⦃limitF = _⦄ s ≫◌) k
+              ∙ ap (λ x. biprod-inl 𝒞 {Y = Y} ≫ x) k
+              ∙ ap (λ x. x ≫ biprod-fst 𝒞 {Y = Z}) k
+              ∙ ap (◌≫ biprod-snd 𝒞 {X = Y}) hd
+              ∙ biprod-inl-desc 𝟘 e)) in
+              ∙ biprod-lift-fst 𝟘 e)) in
+              ∙ biprod-lift-snd e (𝟘 {α = R ⟶⟨ 𝒞 ⟩ Z}) in
+              ∙ Category.assoc _ _ _
+              ∙ coimage-image-factorization f
+              ∙ comp-zero)
+              ∙ kernel-condition f
+              ∙ limit-lift-π ⦃limitF = _⦄ s WalkingParallelPair.zero in
+              ∙ sym (
+              ∙ sym (Category.assoc _ _ _)
+              ∙ sym (Category.assoc _ _ _)
+              ∙ sym zero-comp) in
+              ≡ 𝟘 =
+              ≡ 𝟘 =
+              ≫ cokernel-desc (kernel-ι f) F.e (in_eq (MonoFactorization.kernel-ι-comp F));
+              ⦃coefg = dec (HasCokernels-has_colimit (kernel-ι f)).out⦄⦄;
+            (as_iso (cokernel_comparison i F) ⦃isof = is_iso_cokernel_comparison F i⦄)
+            (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {f = f} {g = - g} {h = pushout-inl f g} {i = pushout-inr f g},
+            (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {f = pullback-fst f g} {g = pullback-snd f g} {h = f}
+            (Category.assoc, cokernel-π-desc (kernel-ι g) g (in_eq (kernel-condition g)), zero-comp)
+            (colimit-is_colimit (parallel_pair f 𝟘))).lift
+            (ColimitCocone.mk _ (Nonempty.some (h X Y f)).is_colimit_cokernel_cofork)));
+            (f f' : P ⟶⟨ 𝒞 ⟩ Q) (g : Q ⟶⟨ 𝒞 ⟩ R) → (f + f') ≫ g ≐ f ≫ g + f' ≫ g)
+            (Functor.map_cocone F (CokernelCofork.of_π p (in_eq (kernel-condition p)))) ⟧
+            (Functor.map_cone F (KernelFork.of_ι i (in_eq (cokernel-condition i)))) ⟧
+            (in_eq
+            (in_eq (
+            (in_eq (Category.comp-id _ ∙ Functor.map-zero F _ _ ∙ sym comp-zero)) in
+            (in_eq (π-comp-cokernel_comparison i F ∙ sym (Category.id-comp (F $₁ cokernel-π i))))
+            (IsIso.comp-inv-eq c).1 (image_mono_factorization-e' f) in
+            (IsIso.comp-inv-eq F.m).1 (sym (MonoFactorization.fac F)) in
+            (IsIso.comp-IsIso' (cokernel-of_kernel_of_mono f) isof)
+            (IsIso.inv-comp-eq F.e).1 (sym (MonoFactorization.fac F)) in
+            (Iso.refl 𝒞 ((parallel_pair (kernel-ι p) 𝟘 ⋙ F).obj WalkingParallelPair.one))
+            (kernel-lift-ι_assoc (cokernel-π f) f (in_eq (cokernel-condition f)) g ∙ h)
+            (limit-is_limit (parallel_pair f 𝟘)))
+            (limit-is_limit (parallel_pair f 𝟘))).desc
+            (LimitCone.mk _ (Nonempty.some (h X Y f)).is_limit_kernel_fork)));
+            (PullbackCone.is_limit_of_factors f g g₂ f' g₁ (in_eq hf) (in_eq hg) t ht)
+            (PushoutCocone.is_colimit_of_factors f g g₁ f' g₂ (in_eq hf) (in_eq hg) t ht)
+            (rw (Category.assoc, Arrow.w, kernel-condition_assoc _, zero-comp))
+            (λ s.
+            (λ s. in_eq (
+            (λ s. in_eq (
+            (λ s. pullback-lift (Fork.ι s ≫ biprod-fst 𝒞) (Fork.ι s ≫ biprod-snd 𝒞) (in_eq (w s)))
+            ap (λ z. (Root.factor_thru_image f ≫ z) ≫ ι) (i ∙ image-is_image-lift _)
+            ap (◌≫ dd.0) (sym (biprod-inr-desc f (- g)))
+            ap (◌≫ Root.image-ι f) (ap (cokernel-π (kernel-ι f) ≫◌) (IsImage.iso_ext-hom _ _))
+            biprod-lift-desc ∙ ap₂ ◌+◌ h comp-zero ∙ add-zero 𝟘 in
+            Cofork.ext
+            CokernelCofork.IsColimit.desc'
+            CokernelCofork.IsColimit.desc'
+            colimit-desc (parallel_pair (kernel-ι f) 𝟘) ⦃colF = _⦄ in
+            equalizer-hom_ext ⦃equfg = _⦄ (
+            equalizer-hom_ext ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄ (
+            Fork.ext {Y = cof.pt} {f = Cofork.π {g = 𝟘} cof} {g = 𝟘} (Iso.refl 𝒞 _)
+            g = kernel-ι f;
+            hu0 in
+            Iff.rfl)
+            Iff.rfl)
+            in_refl
+            in_refl)
+            in_refl)
+            is_colimit =
+            is_limit_aux t (λ s. limit-lift L ⦃limitF = _⦄ s ≫ CategoryTheory.inv F.e)
+            IsColimit.of_iso_colimit hp (
+            IsNormalEpiCategory.mk λ _ _ f x. Nonempty.intro (normal_epi_of_epi f ⦃epif = x⦄);
+            IsNormalMonoCategory.mk λ _ _ f x. Nonempty.intro (normal_mono_of_mono f ⦃monof = x⦄);
+            Iso.symm (
+            KernelFork.IsLimit.lift'
+            let cofork =
+            let hd : l.0 ≫ biprod-lift f (- g) ≡ biprod-lift {Y = Z} e 𝟘 = dec l.1 in
+            let hp = epi_is_cokernel_of_kernel fork (kernel_is_kernel (F $₁ p)) in
+            let hu : biprod-lift {Y = Z} e 𝟘 ≫ BiproductToPushoutIsCokernel.biproduct_to_pushout f g
+            let instance inpaC = preadditive 𝒞 in
+            let instance inpaC = preadditive 𝒞 in
+            let instance i𝒞' = 𝒞 in
+            let instance i𝒞' = 𝒞 in
+            let l =
+            let t : l.0 ≫ (- g) ≡ 𝟘 =
+            let t' : l.0 ≡ 𝟘 = (cancel_Mono (- g)).0 (t ∙ sym zero-comp) in
+            rw (comp-zero ⦃𝒞 = 𝒞⦄ {X = _}) (
+            rw (zero-comp ⦃𝒞 = 𝒞⦄ {X = _}) (
+            simp (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {T = _}, comp-zero ⦃𝒞 = 𝒞⦄ {X = _},
+            simp (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {T = _}, zero-comp ⦃𝒞 = 𝒞⦄ {X = _},
+            sym (biprod-lift-fst e (𝟘 {α = R ⟶⟨ 𝒞 ⟩ Z}))
+            sym (Category.assoc f (CategoryTheory.inv F.m) (CategoryTheory.inv c ≫ D s))
+            unfold law in
+            unfold law in
+            W = kernel f;
+            w' = in_eq w;
+            WalkingCospan.left)
+            WalkingCospan.right)
+            WalkingSpan.left)
+            WalkingSpan.right)
+            λ s m h. in_eq (
+            λ s m h. in_eq (
+            λ s.
+            λ s. CategoryTheory.inv F.m ≫ CategoryTheory.inv c ≫ D s in
+            ∙ ap (biprod-inr 𝒞 ≫◌) hd
+            ∙ ap (cokernel-π (kernel-ι f) ≫◌) (
+            ∙ ap (λ q. q ≫ (CategoryTheory.inv c ≫ D s)) k1
+            ∙ ap (λ q. q ≫ D s) k2
+            ∙ ap (◌≫ biprod-fst 𝒞 {Y = Z}) (sym hd)
+            ∙ ap (◌≫ ι)
+            ∙ biprod-inr-desc e 𝟘 in
+            ∙ Category.assoc _ _ _
+            ∙ Category.assoc _ _ _
+            ∙ cokernel-π-desc _ _ (in_eq (kernel-condition f))
+            ∙ colimit-ι-desc ⦃colF = _⦄ s WalkingParallelPair.one in
+            ∙ kernel-lift-ι (cokernel-π f) f (in_eq (cokernel-condition f))
+            ∙ rw (t', Category.assoc) zero-comp
+            ∙ sym (
+            ∙ sym (ap (◌≫ Root.image-ι f) (cokernel-π-desc _ _ (in_eq h)) ∙ image-fac f)))
+            ∙ sym (Category.assoc F.e (CategoryTheory.inv c) (D s))
+            ≡ kernel-lift
+            ≡ kernel-lift (cokernel-π f) f (in_eq (cokernel-condition f))
+            ⦃epif = coequalizer-π_epi {g = 𝟘}
+          (cancel_Mono (Root.image-ι f)).0 (
+          (CokernelCofork.of_π g hg)
+          (CokernelCofork.of_π g hg) WalkingParallelPair.one
+          (epi_is_cokernel_of_kernel (limit-cone (parallel_pair f 𝟘))
+          (f : P ⟶⟨ 𝒞 ⟩ Q) (g g' : Q ⟶⟨ 𝒞 ⟩ R) → f ≫ (g + g') ≐ f ≫ g + f ≫ g')
+          (f : P ⟶⟨ 𝒞 ⟩ Q) ⦃epif : Epi f⦄ → IsIso (factor_thru_coimage f)
+          (g₂ : W ⟶⟨ 𝒞 ⟩ Z) ⦃monog₂ : Mono g₂⦄ (hg : g₁ ≫ g₂ ≡ g) (f' : W ⟶⟨ 𝒞 ⟩ Y)
+          (g₂ : W ⟶⟨ 𝒞 ⟩ Z) ⦃monog₂ : Mono g₂⦄ (hg : g₁ ≫ g₂ ≡ g) (f' : X ⟶⟨ 𝒞 ⟩ W)
+          (hf : f' ≫ g₂ ≡ f) (t : PullbackCone f g) (ht : IsLimit ⦃𝒥 = _⦄ t)
+          (hf : g₁ ≫ f' ≡ f) (t : PushoutCocone f g) (ht : IsColimit ⦃𝒥 = _⦄ t)
+          (hs : IsColimit ⦃𝒥 = _⦄ s)
+          (hs : IsColimit ⦃𝒥 = _⦄ s)
+          (hs : IsLimit ⦃𝒥 = _⦄ s)
+          (hs : IsLimit ⦃𝒥 = _⦄ s)
+          (Iff.symm (cancel_Mono (factor_thru_coimage g) ⦃monof = mono_factor_thru_coimage g⦄))
+          (Image.is_image f)
+          (Image.is_image f)
+          (IsLimit.of_iso_limit (mono_is_kernel_of_cokernel cof (cokernel_is_cokernel (F $₁ i))) (
+          (KernelFork.of_ι g hg)
+          (KernelFork.of_ι g hg) WalkingParallelPair.zero
+          (R : C)
+          (rw
+          (s : AbelianStruct f) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → s.imageπ ≫ s.imageι ≫ h ≡ f ≫ h
+          (StrongEpiMonoFactorization.to_mono_is_image (coimage_strong_epi_mono_factorization f))
+          (StrongEpiMonoFactorization.to_mono_is_image (image_strong_epi_mono_factorization f))
+          biprod-lift f (- g) ≫ biproduct_to_pushout ≐ 𝟘
+          c : biprod-lift (pullback-fst f g) (pullback-snd f g) ≫ biprod-desc f (- g) ≡ 𝟘
+          c = rw (biprod-lift-desc, Preadditive.comp-neg,
+          Category.assoc _ _ _
+          Category.assoc f (coimage-π g) (factor_thru_coimage g)
+          coequalizer-hom_ext ⦃coefg = dec (HasCokernels-has_colimit (kernel-ι f)).out⦄ (
+          Cofork.IsColimit.mk biproduct_to_pushout_cofork
+          Cofork.of_π (cokernel-π (F $₁ i)) (in_eq (cokernel-condition (F $₁ i) ∙ sym zero-comp)) in
+          cokernel-condition (Arrow.hom g), comp-zero))
+          cokernel-π-desc (kernel-ι f) f (in_eq (kernel-condition f)) in
+          comp-zero))
+          e : Fork.ι pullback_to_biproduct_fork ≡ biprod-lift (pullback-fst f g) (pullback-snd f g)
+          e = KernelFork.ι-of_ι _ _ (in_eq c)
+          ep : Epi (biprod-desc f (- g))
+          ep = Preadditive.Epi-of_cancel_zero _ λ R k hk.
+          Epi-fst_of_IsLimit f' g₁
+          equalizer-hom_ext ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄ (
+          equalizer-ι (cokernel-π f) 𝟘 ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄ in
+          Fork.IsLimit.mk _
+          has_cokernels = Abelian-has_cokernels;
+          has_finite_coproducts =
+          has_finite_products = Abelian-has_finite_products;
+          has_kernels = Abelian-has_kernels;
+          has_zero_object = has_zero_object;
+          HasBinaryBiproducts.of_finite_biproducts C ⦃fbC = has_finite_biproducts⦄
+          image-fac_assoc, cokernel-condition f, comp-zero) in
+          IsColimit.coded, Quiver.Hom-coded)
+          IsColimit.comp-cocone_point_unique_up_to_iso-hom ⦃𝒥 = _⦄ hs (colimit-is_colimit ⦃𝒥 = _⦄ _)
+          IsColimit.comp-cocone_point_unique_up_to_iso-hom ⦃𝒥 = _⦄ hs (colimit-is_colimit ⦃𝒥 = _⦄ _)
+          IsLimit.cone_point_unique_up_to_iso-hom-comp ⦃𝒥 = _⦄ (limit-is_limit ⦃𝒥 = _⦄ _) hs
+          IsLimit.cone_point_unique_up_to_iso-hom-comp ⦃𝒥 = _⦄ (limit-is_limit ⦃𝒥 = _⦄ _) hs
+          let aux : (s : CokernelCofork (kernel-ι f)) → f ≫ desc s ≡ Cofork.π s = λ s.
+          let aux : (s : KernelFork π)
+          let c = coimage_image_comparison f in
+          let D : (s : CokernelCofork (kernel-ι f)) → cokernel (kernel-ι f) ⟶⟨ 𝒞 ⟩ s.pt =
+          let dd =
+          let desc : (s : CokernelCofork (kernel-ι f)) → Y ⟶⟨ 𝒞 ⟩ s.pt =
+          let F = image_mono_factorization f in
+          let F = image_mono_factorization f in
+          let fork =
+          let h : kernel-ι f ≫ kernel-lift (cokernel-π f) f (in_eq (cokernel-condition f)) ≡ 𝟘 =
+          let h1 : (- g) ≫ dd.0 ≡ 𝟘 =
+          let hd : biprod-desc f (- g) ≫ dd.0 ≡ u = out_eq dd.1 in
+          let hu : biprod-lift {X = Y} 𝟘 e ≫ BiproductToPushoutIsCokernel.biproduct_to_pushout f g
+          let hu : Fork.ι (PullbackToBiproductIsKernel.pullback_to_biproduct_fork f g) ≫ u ≡ 𝟘 =
+          let hu : PullbackToBiproductIsKernel.pullback_to_biproduct f g ≫ biprod-desc {X = X} 𝟘 e
+          let hu0 : PullbackToBiproductIsKernel.pullback_to_biproduct f g ≫ u ≡ 𝟘 =
+          let instance fb = HasFiniteBiproducts.of_HasFiniteProducts ⦃𝒞 = 𝒞⦄ in
+          let instance fb = HasFiniteBiproducts.of_HasFiniteProducts ⦃𝒞 = 𝒞⦄ in
+          let instance i = hom_group Q R in
+          let instance ie = is_iso_e_image_mono_factorization f in
+          let instance im = is_iso_m_image_mono_factorization f in
+          let instance imonog = Preadditive.mono_neg_hom ⦃monof = monog⦄ in
+          let instance me = m in
+          let instance mi = m in
+          let instance zm : HasZeroMorphisms 𝒞 = Preadditive.preadditive_has_zero_morphisms in
+          let k : biprod-desc f (- g) ≫ l.0 ≡ biprod-desc {X = X} 𝟘 e = out_eq l.1 in
+          let k : CategoryTheory.inv F.e ≫ f ≡ F.m =
+          let k : l.0 ≫ biprod-lift f (- g) ≡ biprod-lift {X = Y} 𝟘 e = out_eq l.1 in
+          let k1 : f ≫ CategoryTheory.inv F.m ≡ F.e =
+          let k2 : F.e ≫ CategoryTheory.inv c ≡ cokernel-π (kernel-ι f) =
+          let l =
+          let l =
+          let L = parallel_pair π 𝟘 in
+          let lim : IsLimit t =
+          let p : Cofork.π t ≡ f = CokernelCofork.π-of_π (kernel-ι f) f (in_eq w) in
+          let p : Fork.ι t ≡ f = KernelFork.ι-of_ι π f (in_eq w) in
+          let t : CokernelCofork (kernel-ι f) = CokernelCofork.of_π f (in_eq w) in
+          let t : KernelFork π = KernelFork.of_ι f (in_eq w) in
+          let u = biprod-desc e 𝟘 in
+          let w : f ≫ π ≡ 𝟘 = cokernel-condition f in
+          let w : kernel-ι f ≫ f ≡ 𝟘 = kernel-condition f in
+          let z : l.0 ≡ 𝟘 = (cancel_Epi f).0 (
+          let z : l.0 ≡ 𝟘 = (cancel_Mono f).0 (
+          let π = cokernel-π f in
+          lift = λ F.
+          lift_fac' = λ F. rw Category.assoc (
+          map = λ f g u.
+          map = λ f g u.
+          map_comp' =
+          map_comp' =
+          map_id' =
+          map_id' =
+          Mono-inl_of_IsColimit f' g₂
+          Nonempty.intro (record {
+          Nonempty.intro (record { Z = cokernel f; g = π; w' = in_eq w; is_limit = lim })
+          obj = λ f. coimage (Arrow.hom f);
+          obj = λ f. image (Arrow.hom f);
+          p : Cofork.π biproduct_to_pushout_cofork ≡ biproduct_to_pushout
+          p =
+          parallel_pair-ext (as_iso (kernel_comparison p F) ⦃isof = is_iso_kernel_comparison F p⦄)
+          parallel_pair-ext (Iso.refl 𝒞 _)
+          Preadditive.Epi-of_cokernel-zero ⦃colf = dec (HasCokernels-has_colimit f).out⦄ h
+          Preadditive.Mono-of_cancel_zero (pushout-inl f g) λ R e h.
+          rw
+          rw
+          rw (biprod-lift-desc {f = f} {g = - g}, Preadditive.neg-comp, pushout-condition,
+          rw (kernel-lift-ι_assoc (cokernel-π f) f (in_eq (cokernel-condition f)) g, comp-zero)
+          simp (← Category.assoc, coimage-comp-π-eq-zero, decode)
+          StrongEpi.of_Epi (coimage-π f)
+          StrongEpiMonoFactorization.to_mono_is_image (coimage_strong_epi_mono_factorization f) in
+          StrongEpiMonoFactorization.to_mono_is_image (image_strong_epi_mono_factorization f) in
+          StrongEpiMonoFactorization.to_mono_is_image (image_strong_epi_mono_factorization f) in
+          subst IsIso (sym (image_mono_factorization-e' f))
+          sym (biprod-inl-desc e 𝟘)
+          sym (biprod-inr-desc {X = X} 𝟘 e)
+          sym (biprod-lift-snd {X = Y} 𝟘 e)
+          sym (cokernel-π-desc _ _ (in_eq h))
+          to_has_zero_morphisms = Preadditive.preadditive_has_zero_morphisms;
+          to_is_normal_epi_category = Abelian-to_is_normal_epi_category;
+          to_is_normal_mono_category = Abelian-to_is_normal_mono_category;
+          w : (s : Cofork (biprod-lift f (- g)) 𝟘)
+          w : (s : Fork (biprod-desc f (- g)) 𝟘)
+          w s = sub-eq-zero.0 (
+          w s = sub-eq-zero.0 (
+          zero-comp))
+          zero_of_Epi-comp (factor_thru_image f) ⦃epif = epi_factor_thru_image f⦄
+          {f : P ⟶⟨ 𝒞 ⟩ Q} {R : C} {g : Q ⟶⟨ 𝒞 ⟩ R} (h : f ≫ g ≡ 𝟘) → f ≫ coimage-π g ≡ 𝟘
+          {f : P ⟶⟨ 𝒞 ⟩ Q} {R : C} {g : Q ⟶⟨ 𝒞 ⟩ R} (h : f ≫ g ≡ 𝟘) → image-ι f ≫ g ≡ 𝟘
+          {W X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) (g₁ : X ⟶⟨ 𝒞 ⟩ W) ⦃epig₁ : Epi g₁⦄
+          {W X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) (g₁ : Y ⟶⟨ 𝒞 ⟩ W) ⦃epig₁ : Epi g₁⦄
+          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (image_mono_factorization f).I ≡ image f
+          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (image_mono_factorization f).m ≡ kernel-ι (cokernel-π f)
+          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso (coimage_image_comparison f)⦄
+          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃monof : Mono f⦄ {s : PushoutCocone f g}
+          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃monof : Mono f⦄ → Mono (pushout-inr f g)
+          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃monog : Mono g⦄ {s : PushoutCocone f g}
+          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃monog : Mono g⦄ → Mono (pushout-inl f g)
+          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃epif : Epi f⦄ {s : PullbackCone f g}
+          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃epif : Epi f⦄ → Epi (pullback-snd f g)
+          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃epig : Epi g⦄ {s : PullbackCone f g}
+          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃epig : Epi g⦄ → Epi (pullback-fst f g)
+          })
+          λ X Y f. in_eq (Arrow.w (coimage_image_comparison_functor 𝒞 $₁ f))
+          → (image_mono_factorization f).e
+          → (image_mono_factorization f).e ≡ cokernel-π (kernel-ι f) ≫ coimage_image_comparison f
+          → Epi (PullbackCone.fst s)
+          → Epi (PullbackCone.fst t)
+          → Epi (PullbackCone.snd s)
+          → Fork.ι s.kernel_fork ≫ s.imageπ ≫ h ≡ 𝟘 ≫ h
+          → im 𝒞 $₁ u
+          → ImageFactorization f
+          → IsIso (image_mono_factorization f).e
+          → IsIso (image_mono_factorization f).m
+          → IsNormalEpiCategory 𝒞
+          → IsNormalMonoCategory 𝒞
+          → kernel-ι (Arrow.hom f) ≫ Arrow.Hom.left u ≫ coimage-π (Arrow.hom g) ≐ 𝟘
+          → let instance iR = hom_group P R in
+          → Mono (PushoutCocone.inl s)
+          → Mono (PushoutCocone.inl t)
+          → Mono (PushoutCocone.inr s)
+          → s.imageι ≫ Cofork.π s.cokernel_cofork ≫ h ≡ 𝟘 ≫ h
+          ∙ ap (biprod-inl 𝒞 ≫◌) (
+          ∙ ap (f ≫◌) (cokernel-π-desc (kernel-ι g) g (in_eq (kernel-condition g)))
+          ∙ ap (kernel-ι f ≫◌) (image-fac f)
+          ∙ ap (λ x. (x ≫ biprod-lift f (- g)) ≫ biprod-snd 𝒞 {X = Y}) z
+          ∙ ap (λ x. biprod-inr 𝒞 {X = X} ≫ biprod-desc f (- g) ≫ x) z
+          ∙ ap (λ x. biprod-inr 𝒞 {X = X} ≫ x) (sym k)
+          ∙ ap (λ x. x ≫ biprod-snd 𝒞 {X = Y}) (sym k)
+          ∙ Category.assoc _ _ _
+          ∙ comp-zero
+          ∙ comp-zero
+          ∙ h)
+          ∙ kernel-condition f
+          ∙ sym (Category.assoc _ _ _)
+          ∙ sym zero-comp) in
+          ∙ zero-comp
+          ≡ CategoryTheory.inv (coimage_image_comparison (Arrow.hom X))
+          ≡ cokernel-desc
+          ≡ cokernel-desc
+          ≡ kernel-lift
+          ⦃bcC = mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.has_binary_coproducts_of_has_binary_biproducts⦄
+          ⦃fcC = has_finite_coproducts_of_has_finite_biproducts C ⦃fbC = has_finite_biproducts⦄⦄
+          ⦃fpC : HasFiniteProducts 𝒞⦄
+          ⦃fpC : HasFiniteProducts 𝒞⦄
+          ⦃h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)⦄
+          ⦃h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)⦄
+          ⦃h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)⦄ → HasImages 𝒞
+          ⦃isof : IsIso (coimage_image_comparison f)⦄
+          ⦃zoC : HasZeroObject 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄
+          ⦃zoC : HasZeroObject 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+        (epi_is_cokernel_of_kernel (limit-cone (parallel_pair f 𝟘))
+        (f : X ⟶⟨ 𝒞 ⟩ Y) where
+        (hg : g ≫ cokernel-π f ≐ 𝟘)
+        (hg : g ≫ cokernel-π f ≐ 𝟘)
+        (hg : g ≫ cokernel-π f ≐ 𝟘) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+        (i : X ⟶⟨ 𝒟 ⟩ Y) ⦃coki : HasCokernel i⦄ (F : 𝒟 ⥤ 𝒞)
+        (mono_is_kernel_of_cokernel (colimit-cocone (parallel_pair f 𝟘))
+        (p : X ⟶⟨ 𝒟 ⟩ Y) ⦃kerp : HasKernel p⦄ (F : 𝒟 ⥤ 𝒞) ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+        (X : Arrow 𝒞) → (⇓ (coim_iso_im 𝒞).hom).app X ≡ coimage_image_comparison (Arrow.hom X)
+        (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ → NonPreadditiveAbelian 𝒞
+        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃kerC : HasKernels 𝒞⦄ ⦃cokC : HasCokernels 𝒞⦄
+        ap (Root.factor_thru_image f ≫◌) (IsImage.iso_ext-inv _ _ ∙ image-is_image-lift _)
+        coequalizer-hom_ext ⦃coefg = _⦄ (
+        coimage_strong_epi_mono_factorization.e ≡ coimage-π f
+        coimage_strong_epi_mono_factorization.I ≡ coimage f
+        coimage_strong_epi_mono_factorization.m ≡ factor_thru_coimage f
+        e = coimage-π f;
+        e = factor_thru_image f;
+        e = kernel-lift (cokernel-π f) f (in_eq (cokernel-condition f));
+        F = image_mono_factorization f;
+        fac' = unfold law in in_eq (kernel-lift-ι (cokernel-π f) f (in_eq (cokernel-condition f)));
+        fac' = unfold law in in_eq (simp (cokernel-π-desc _ _ (in_eq (kernel-condition f))));
+        fac' = unfold law in in_eq (simp (kernel-lift-ι _ _ (in_eq (cokernel-condition f))));
+        g = Cofork.π hf.cokernel_cofork;
+        g = Fork.ι hf.kernel_fork;
+        has_cokernels =
+        has_cokernels = has_cokernels;
+        has_cokernels = NonPreadditiveAbelian-has_cokernels;
+        has_finite_products = has_finite_products;
+        has_finite_products = NonPreadditiveAbelian-has_finite_products;
+        has_kernels = has_kernels;
+        has_kernels = NonPreadditiveAbelian-has_kernels;
+        HasCokernels 𝒞)
+        HasFiniteColimits.of_HasCoequalizers-and_finite_coproducts
+        HasPushouts.of_HasBinaryCoproducts_of_HasCoequalizers C
+        HasStrongEpiMonoFactorizations.mk λ X Y. image_strong_epi_mono_factorization
+        I = coimage f;
+        I = image f;
+        I = image f;
+        Iff.trans
+        Iff.trans (Iff.symm (cancel_Epi (factor_thru_image f) ⦃epif = epi_factor_thru_image f⦄)) (
+        image-ext f (
+        image_strong_epi_mono_factorization.e ≡ factor_thru_image f
+        is_colimit = IsColimit.of_iso_colimit hf.image_is_cokernel (
+        is_image = record {
+        is_limit = IsLimit.of_iso_limit hf.image_is_kernel (
+        IsColimit.fac
+        IsImage.iso_ext
+        IsImage.iso_ext
+        IsLimit.fac (mono_is_kernel_of_cokernel {f = f} _ (colimit-is_colimit _ ⦃colF = _⦄))
+        let cof =
+        let coim_image =
+        let e : cokernel-π (kernel-ι f) ≫ factor_thru_coimage f ≡ f =
+        let e : parallel_pair (cokernel-π (F $₁ i)) 𝟘 ≅ᶠ parallel_pair (cokernel-π i) 𝟘 ⋙ F =
+        let e : parallel_pair (kernel-ι p) 𝟘 ⋙ F ≅ᶠ parallel_pair (kernel-ι (F $₁ p)) 𝟘 =
+        let F = (image_strong_epi_mono_factorization f).to_mono_factorization in
+        let h : coimage_image_comparison f ≡ iso.hom =
+        let h : kernel-ι f ≫ Root.factor_thru_image f ≡ 𝟘 = (cancel_Mono (Root.image-ι f)).0 (
+        let i : (image-Iso-image f).inv ≡ _ = IsImage.iso_ext-inv _ _ in
+        let im_image =
+        let instance if' = HasColimit.dec (parallel_pair f 𝟘) (HasCokernels-has_colimit f).out in
+        let instance if' = HasLimit.dec (parallel_pair f 𝟘) (HasKernels-has_limit f).out in
+        let instance ipciF = has_cokernel_map_of_preserves F i in
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒞 = 𝒞 in
+        let iso = IsImage.iso_ext coim_image im_image in
+        let p : Root.image-ι f ≫ cokernel-π f ≡ 𝟘 = simp (← cancel_Epi (Root.factor_thru_image f),
+        let s =
+        let ι =
+        m = factor_thru_coimage f;
+        m = image-ι f;
+        m = kernel-ι (cokernel-π f);
+        m_mono = equalizer-ι_mono {g = 𝟘} ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄;
+        m_mono = equalizer-ι_mono {g = 𝟘} ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄;
+        m_mono = mono_factor_thru_coimage f;
+        NatIso.of_components (λ x. coimage-Iso-image (Arrow.hom x))
+        record {
+        record {
+        record {
+        rw (← Category.assoc) (Reassoc.eq-whisker' (comp-epi_desc f g hg) h)
+        simp (Category.assoc, image-ι-comp-eq-zero, ← Arrow.w_assoc,
+        simp (IsImage.iso_ext-hom s (Image.is_image f), IsImage.lift-ι s)
+        simp (← cancel_Epi (Root.factor_thru_image f), image-fac_assoc, cokernel-condition f,
+        simp (← cancel_Mono (Root.image-ι f), Category.assoc, image-fac, kernel-condition f,
+        subst IsIso (sym h) (Iso.is_iso_hom iso)
+        sym (Category.assoc _ f h) ∙ Reassoc.eq-whisker' (mono_lift-comp f g hg) h
+        to_is_normal_epi_category =
+        to_is_normal_epi_category = neC;
+        to_is_normal_mono_category =
+        to_is_normal_mono_category = nmC;
+        to_preadditive = preadditive 𝒞;
+        to_preadditive = Preadditive.of_defaults hom_group add_comp comp_add;
+        W = hf.kernel_fork.pt;
+        w' = in_eq (CokernelCofork.condition hf.cokernel_cofork);
+        w' = in_eq (KernelFork.condition hf.kernel_fork);
+        where
+        where
+        where
+        Z = hf.cokernel_cofork.pt;
+        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {X Y : D}
+        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {X Y : D}
+        {f : X ⟶⟨ 𝒞 ⟩ Y} (s : AbelianStruct f) where
+        {f : X ⟶⟨ 𝒞 ⟩ Y} where
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) → f ≫ coimage-π g ≡ 𝟘 ↔ f ≫ g ≡ 𝟘
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) → image-ι f ≫ g ≡ 𝟘 ↔ f ≫ g ≡ 𝟘
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → kernel-ι f ≫ Root.factor_thru_image f ≐ 𝟘
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → Root.image-ι f ≫ cokernel-π f ≐ 𝟘
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ {T : C} (g : X ⟶⟨ 𝒞 ⟩ T) (hg : kernel-ι f ≫ g ≐ 𝟘)
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ {T : C} (g : X ⟶⟨ 𝒞 ⟩ T) (hg : kernel-ι f ≫ g ≐ 𝟘)
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ {T : C} (g : X ⟶⟨ 𝒞 ⟩ T) (hg : kernel-ι f ≫ g ≐ 𝟘)
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ {T : C} (g : T ⟶⟨ 𝒞 ⟩ Y)
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ {T : C} (g : T ⟶⟨ 𝒞 ⟩ Y)
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ {T : C} (g : T ⟶⟨ 𝒞 ⟩ Y)
+        {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃epif : Epi f⦄ (s : Fork f 𝟘) (h : IsLimit s)
+        {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃monof : Mono f⦄ (s : Cofork f 𝟘) (h : IsColimit s)
+        {Z : C} (h : T ⟶⟨ 𝒞 ⟩ Z)
+        }
+        }
+        }
+        };
+        → (coim 𝒞).obj f ≡ coimage (Arrow.hom f)
+        → (coimage-Iso-image' f).hom
+        → (image-Iso-image f).hom ≫ Root.image-ι f ≡ kernel-ι (cokernel-π f)
+        → (image-Iso-image f).inv
+        → (image-ι (Arrow.hom f) ≫ Arrow.Hom.right u) ≫ cokernel-π (Arrow.hom g) ≐ 𝟘
+        → (⇓ (coim_iso_im 𝒞).inv).app X
+        → Abelian 𝒞
+        → Abelian 𝒞
+        → coim 𝒞 $₁ u
+        → f ≫ epi_desc f g hg ≡ g
+        → f ≫ epi_desc f g hg ≫ h ≡ g ≫ h
+        → IsColimit (CokernelCofork.of_π f (in_eq (KernelFork.condition s)))
+        → IsColimit (Functor.map_cocone F (CokernelCofork.of_π p (in_eq (kernel-condition p))))
+        → IsLimit (Functor.map_cone F (KernelFork.of_ι i (in_eq (cokernel-condition i))))
+        → IsLimit (KernelFork.of_ι f (in_eq (CokernelCofork.condition s)))
+        → let instance iQ = hom_group P Q in
+        → let instance iR = hom_group P R in
+        → mono_lift f g hg ≫ f ≡ g
+        → mono_lift f g hg ≫ f ≫ h ≡ g ≫ h
+        → Root.factor_thru_image f ≫ (coimage-Iso-image' f).inv ≡ cokernel-π (kernel-ι f)
+        → T ⟶⟨ 𝒞 ⟩ X
+        → Y ⟶⟨ 𝒞 ⟩ T
+        ∙ coimage_strong_epi_mono_factorization-e f
+        ∙ image-fac_lift _
+        ⟦ IsColimit.precompose_inv_equiv e
+        ⟦ IsLimit.postcompose_inv_equiv e
+        ⦃epiFp : Epi (F $₁ p)⦄ ⦃plpF : PreservesLimit (parallel_pair p 𝟘) F⦄
+        ⦃fpC : HasFiniteProducts 𝒞⦄
+        ⦃fpC : HasFiniteProducts 𝒞⦄ (h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Nonempty (AbelianStruct f))
+        ⦃h : let instance i𝒞 = 𝒞 in (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)⦄
+        ⦃kerC : HasKernels 𝒞⦄ ⦃cokC : HasCokernels 𝒞⦄ where
+        ⦃pciF : PreservesColimit (parallel_pair i 𝟘) F⦄
+        ⦃pulC : HasPullbacks 𝒞⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) where
+        ⦃pusC : HasPushouts 𝒞⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) where
+        ⦃pzmF : Functor.PreservesZeroMorphisms F⦄ ⦃monoFi : Mono (F $₁ i)⦄
+        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {f g : Arrow 𝒞} (u : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+      (add_comp : (P Q : C)
+      (comp_add : (P Q R : C)
+      (f : P ⟶⟨ 𝒞 ⟩ Q) where
+      (has_cokernels : let instance j = Preadditive.mk hom_group add_comp comp_add in
+      (has_finite_products : HasFiniteProducts 𝒞)
+      (has_kernels : let instance j = Preadditive.mk hom_group add_comp comp_add in HasKernels 𝒞)
+      (hom_group : (P Q : C) → AddCommGroup (P ⟶⟨ 𝒞 ⟩ Q))
+      --     We will need it in the proof that the pullback of an epimorphism is an epimorphism.
+      -- `(f, - g)`.
+      -- `g` as an epimorphism followed by a monomorphism. If `f` factors through the mono part of
+      -- `X ⊞⟨ 𝒞 ⟩ Y ⟶ Z` induced by `f` and `g`. A slightly more intuitive way to think of this may
+      -- `X ⟶ Y ⊞⟨ 𝒞 ⟩ Z` induced by `f` and `- g`.
+      -- A category in which coimage-image comparisons are all isomorphisms has images.
+      -- A category with finite products in which coimage-image comparisons are all isomorphisms
+      -- A category with finite products in which coimage-image comparisons are all isomorphisms
+      -- a preadditive category with kernels, cokernels, and finite products,
+      -- An abelian category has finite biproducts.
+      -- as an epimorphism followed by a monomorphism. If `f` factors through the epi part of this
+      -- be that it induces an equalizer fork on the maps induced by `(f, 𝟘)` and `(𝟘, g)`.
+      -- cokernel cofork.
+      -- factorization, then any pushout of `g` along `f` is a monomorphism.
+      -- If the coimage-image comparison morphism for a morphism `f` is an isomorphism,
+      -- In an abelian category, the pullback of an epimorphism is an epimorphism.
+      -- In an abelian category, the pullback of an epimorphism is an epimorphism.
+      -- in which the coimage-image comparison morphism is always an isomorphism,
+      -- is a normal epi category.
+      -- is a normal mono category.
+      -- is an abelian category.
+      -- Proof from [aluffi2016, IX.2.3], cf. [borceux-vol2, 1.7.6]
+      -- Suppose `f` and `g` are two morphisms with a common codomain and suppose we have written
+      -- Suppose `f` and `g` are two morphisms with a common domain and suppose we have written `g`
+      -- The canonical map `pullback f g ⟶ X ⊞⟨ 𝒞 ⟩ Y`
+      -- The canonical map `pullback f g ⟶ X ⊞⟨ 𝒞 ⟩ Y` induces a kernel cone on the map
+      -- The canonical map `pullback f g ⟶ X ⊞⟨ 𝒞 ⟩ Y` is a kernel of the map induced by
+      -- The canonical map `Y ⊞⟨ 𝒞 ⟩ Z ⟶ pushout f g`
+      -- The canonical map `Y ⊞⟨ 𝒞 ⟩ Z ⟶ pushout f g` induces a cokernel cofork on the map
+      -- The canonical morphism `i : coimage f ⟶ Q` is a monomorphism
+      -- The cofork induced by the canonical map `Y ⊞⟨ 𝒞 ⟩ Z ⟶ pushout f g` is in fact a colimit
+      -- The factorization of a morphism through its abelian image.
+      -- The map `p : P ⟶ image f` is an epimorphism
+      -- this factorization, then any pullback of `g` along `f` is an epimorphism.
+      -- This section contains a slightly technical result about pullbacks and biproducts.
+      -- We begin by providing an alternative constructor:
+      -- We now promote some instances that were constructed using `non_preadditive_abelian`.
+      -- we obtain an image factorization of `f`.
+      abbrev pub biproduct_to_pushout : Y ⊞⟨ 𝒞 ⟩ Z ⟶⟨ 𝒞 ⟩ pushout f g
+      abbrev pub biproduct_to_pushout_cofork : CokernelCofork (biprod-lift f (- g))
+      abbrev pub image_mono_factorization : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → MonoFactorization f
+      abbrev pub pullback_to_biproduct : pullback f g ⟶⟨ 𝒞 ⟩ X ⊞⟨ 𝒞 ⟩ Y
+      abbrev pub pullback_to_biproduct_fork : KernelFork (biprod-desc f (- g))
+      biproduct_to_pushout = biprod-desc (pushout-inl f g) (pushout-inr f g)
+      biproduct_to_pushout_cofork = CokernelCofork.of_π biproduct_to_pushout (
+      biproduct_to_pushout_cofork-lift-comp-eq-zero =
+      coded = hlevel (codes, WalkingParallelPair.coded, Cone.coded, IsLimit.coded, Cocone.coded,
+      coim-ι-comp-π-eq-zero u =
+      coimage, coimage-image-factorization, coimage-π, coimage_image_comparison_functor,
+      comp-coimage-π-eq-zero {f} {g} h = zero_of_comp-Mono (factor_thru_coimage g) (
+      e_strong_epi =
+      e_strong_epi = StrongEpi.of_Epi (factor_thru_image f) ⦃epif = epi_factor_thru_image f⦄;
+      Epi-fst_of_factor_thru-Epi-Mono-factorization f g g₁ g₂ hg f' hf t ht =
+      Epi-fst_of_IsLimit f g hs = Epi.of_Epi_fac (
+      Epi-of_cokernel-π-eq-zero f h =
+      Epi-snd_of_IsLimit f g hs = Epi.of_Epi_fac (
+      epi_factor_thru_image f = NonPreadditiveAbelian.epi_factor_thru_image f
+      epi_factor_thru_image, epi_is_cokernel_of_kernel, is_iso_factor_thru_coimage,
+      epi_pullback_of_epi_f {X} {Y} f g = Preadditive.Epi-of_cancel_zero _ λ R e h.
+      epi_pullback_of_epi_g f g = Preadditive.Epi-of_cancel_zero _ λ R e h.
+      fac = out_eq s.fac'
+      fac_assoc s h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (dec s.fac') h
+      factor_thru_coimage, factor_thru_image, image, image-ι
+      has_binary_biproducts =
+      has_cokernels = cokC;
+      has_cokernels = HasCokernels.mk λ X Y f. recode (HasColimit.mk' (Nonempty.intro
+      has_finite_biproducts = HasFiniteBiproducts.of_HasFiniteProducts
+      has_finite_products = fpC;
+      has_finite_products = fpC;
+      has_images = HasImages.mk λ X Y f. HasImage.mk' (Nonempty.intro (image_factorization f))
+      has_kernels = HasKernels.mk λ X Y f. recode (HasLimit.mk' (Nonempty.intro
+      has_kernels = kerC;
+      has_zero_object = has_zero_object_of_has_finite_biproducts C ⦃fbC = has_finite_biproducts⦄
+      im-map u = refl
+      im-obj f = refl
+      image_factorization f = record {
+      image_mono_factorization f = record {
+      image_mono_factorization-e f = refl
+      image_mono_factorization-e' f =
+      image_mono_factorization-I f = refl
+      image_mono_factorization-m f = refl
+      image_ι-π = out_eq s.imageι_π'
+      image_ι-π_assoc s h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (dec s.imageι_π') h
+      image_ι_comp_eq_zero {f} {g} h =
+      instance pub coded : Coded (AbelianStruct f)
+      instance pub epi_pullback_of_epi_f :
+      instance pub epi_pullback_of_epi_g :
+      instance pub has_binary_biproducts : HasBinaryBiproducts 𝒞
+      instance pub has_zero_object : HasZeroObject 𝒞
+      instance pub is_iso_e_image_mono_factorization :
+      instance pub is_iso_factor_thru_coimage :
+      instance pub is_iso_m_image_mono_factorization :
+      instance pub mono_factor_thru_coimage : (f : P ⟶⟨ 𝒞 ⟩ Q) → Mono (factor_thru_coimage f)
+      instance pub mono_pushout_of_mono_f :
+      instance pub mono_pushout_of_mono_g :
+      is_colimit_biproduct_to_pushout =
+      is_colimit_of_factors
+      is_iso_e_image_mono_factorization as OfCoimageImageComparisonIsIso-is_iso_e_image_mono_factorization,
+      is_iso_e_image_mono_factorization f ⦃isof⦄ =
+      is_iso_factor_thru_coimage f = NonPreadditiveAbelian.is_iso_factor_thru_coimage f
+      is_iso_factor_thru_image f = NonPreadditiveAbelian.is_iso_factor_thru_image f
+      is_iso_factor_thru_image, mono_factor_thru_coimage, mono_is_kernel_of_cokernel, preadditive
+      is_iso_m_image_mono_factorization as OfCoimageImageComparisonIsIso-is_iso_m_image_mono_factorization
+      is_iso_m_image_mono_factorization f = kernel-of_cokernel_of_epi _
+      is_limit_pullback_to_biproduct =
+      is_normal_epi_category ⦃h⦄ = IsNormalEpiCategory.mk λ X Y f m.
+      is_normal_mono_category ⦃h⦄ = IsNormalMonoCategory.mk λ X Y f m.
+      let instance i𝒞 = 𝒞 in
+      mk'-Normal-mono h' = nonempty_elim (h X Y f) λ hf. Nonempty.intro (record {
+      mk'-normal_epi h' = nonempty_elim (h X Y f) λ hf. Nonempty.intro (record {
+      Mono-inl_of_factor_thru-Epi-Mono-factorization f g g₁ g₂ hg f' hf t ht =
+      Mono-inl_of_IsColimit f g hs = Mono.of_Mono_fac (
+      Mono-inr_of_IsColimit f g hs = Mono.of_Mono_fac (
+      Mono-of_kernel-ι-eq-zero f h = Preadditive.Mono-of_kernel-zero h
+      mono_factor_thru_coimage f = NonPreadditiveAbelian.mono_factor_thru_coimage f
+      mono_pushout_of_mono_f {Y} {Z} f g = Preadditive.Mono-of_cancel_zero _ λ R e h.
+      mono_pushout_of_mono_g {Y} {Z} f g ⦃monog⦄ =
+      PreservesZeroMorphisms, map-zero
+      pub biproduct_to_pushout_cofork-lift-comp-eq-zero :
+      pub coim-ι-comp-π-eq-zero : {f g : Arrow 𝒞} (u : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+      pub comp-coimage-π-eq-zero :
+      pub Epi-fst_of_factor_thru-Epi-Mono-factorization :
+      pub Epi-fst_of_IsLimit :
+      pub Epi-of_cokernel-π-eq-zero : (f : P ⟶⟨ 𝒞 ⟩ Q) (h : cokernel-π f ≡ 𝟘) → Epi f
+      pub Epi-snd_of_IsLimit :
+      pub epi_factor_thru_image : (f : P ⟶⟨ 𝒞 ⟩ Q) → Epi (factor_thru_image f)
+      pub fac : s.imageπ ≫ s.imageι ≡ f
+      pub fac_assoc :
+      pub has_finite_biproducts : HasFiniteBiproducts 𝒞
+      pub has_images :
+      pub im-map : {f g : Arrow 𝒞} (u : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+      pub im-obj : (f : Arrow 𝒞) → (im 𝒞).obj f ≡ image (Arrow.hom f)
+      pub image_mono_factorization-e : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      pub image_mono_factorization-e' : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      pub image_mono_factorization-I :
+      pub image_mono_factorization-m :
+      pub image_ι-π : s.imageι ≫ Cofork.π {f = f} {g = 𝟘} s.cokernel_cofork ≡ 𝟘
+      pub image_ι-π_assoc : (s : AbelianStruct f) {Z : C} (h : s.cokernel_cofork.pt ⟶⟨ 𝒞 ⟩ Z)
+      pub image_ι_comp_eq_zero :
+      pub is_iso_factor_thru_image : (f : P ⟶⟨ 𝒞 ⟩ Q) ⦃monof : Mono f⦄ → IsIso (factor_thru_image f)
+      pub is_normal_epi_category :
+      pub is_normal_mono_category :
+      pub mk'-Normal-mono : Mono f → Nonempty (NormalMono f)
+      pub mk'-normal_epi : Epi f → Nonempty (NormalEpi f)
+      pub Mono-inl_of_factor_thru-Epi-Mono-factorization :
+      pub Mono-inl_of_IsColimit :
+      pub Mono-inr_of_IsColimit :
+      pub Mono-of_kernel-ι-eq-zero : (f : P ⟶⟨ 𝒞 ⟩ Q) (h : kernel-ι f ≡ 𝟘) → Mono f
+      pub ι-image_π : Fork.ι {f = f} {g = 𝟘} s.kernel_fork ≫ s.imageπ ≡ 𝟘
+      pub ι-image_π_assoc : (s : AbelianStruct f) {Z : C} (h : s.image ⟶⟨ 𝒞 ⟩ Z)
+      pullback_to_biproduct = biprod-lift (pullback-fst f g) (pullback-snd f g)
+      pullback_to_biproduct_fork = KernelFork.of_ι pullback_to_biproduct (
+      record {
+      record {
+      to_is_normal_epi_category = IsNormalEpiCategory.mk λ _ _. mk'-normal_epi h;
+      to_is_normal_epi_category = OfCoimageImageComparisonIsIso.is_normal_epi_category ⦃𝒞 = 𝒞⦄;
+      to_is_normal_mono_category = IsNormalMonoCategory.mk λ _ _. mk'-Normal-mono h;
+      to_is_normal_mono_category = OfCoimageImageComparisonIsIso.is_normal_mono_category ⦃𝒞 = 𝒞⦄;
+      to_mono_factorization = record {
+      to_mono_factorization = record {
+      to_preadditive = paC;
+      to_preadditive = paC;
+      unfoldable pub image_factorization :
+      unfoldable pub is_colimit_biproduct_to_pushout : IsColimit biproduct_to_pushout_cofork
+      unfoldable pub is_limit_pullback_to_biproduct : IsLimit pullback_to_biproduct_fork
+      unfolding coimage_image_comparison
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃npaC : NonPreadditiveAbelian 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      }
+      }
+      }
+      }
+      })
+      })
+      };
+      };
+      ι-image_π = out_eq s.ι_imageπ'
+      ι-image_π_assoc s h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (dec s.ι_imageπ') h
+      → Abelian 𝒞
+      → Abelian 𝒞
+      ⦃neC : let instance j = Preadditive.mk hom_group add_comp comp_add in IsNormalEpiCategory 𝒞⦄
+      ⦃nmC : let instance j = Preadditive.mk hom_group add_comp comp_add in IsNormalMonoCategory 𝒞⦄
+      ⦃paC : Preadditive 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) : Type (ℓ ⊔ κ) where
+    -- `Abelian.coimage` as a functor from the arrow category.
+    -- `Abelian.image` as a functor from the arrow category.
+    -- a colimit cokernel cofork of `f`
+    -- a kernel `i : K ⟶ X`, a cokernel `p : Y ⟶ Q` such that `f` factors as `f ≡ π ≫ ι`
+    -- a limit kernel fork of `f`
+    -- A preadditive category with kernels, cokernels, and finite products,
+    -- An abelian category has strong epi-mono factorizations.
+    -- an epimorphism factors through that epimorphism.
+    -- Any abelian category has pullbacks
+    -- Any abelian category has pushouts
+    -- cokernel such that `F` preserves this cokernel and `F $₁ i` is a mono, then `F.obj X`
+    -- Constructor for abelian categories. We assume that the category `C` is
+    -- epimorphism and `s` is some limit kernel cone on `f`, then `f` is a cokernel of the inclusion
+    -- Every abelian category is, in particular, `NonPreadditiveAbelian`.
+    -- Factoring through the coimage is a strong epi-mono factorization.
+    -- Factoring through the image is a strong epi-mono factorization.
+    -- identifies to the kernel of `F $₁ (cokernel-π i)`.
+    -- If `F : 𝒟 ⥤ 𝒞` is a functor to an abelian category, `i : X ⟶ Y` is a morphism admitting a
+    -- If `F : 𝒟 ⥤ 𝒞` is a functor to an abelian category, `p : X ⟶ Y` is a morphism admitting a
+    -- In an abelian category, a mono is the kernel of its cokernel. More precisely: If `f` is a
+    -- In an abelian category, an epi is the cokernel of its kernel. More precisely: If `f` is an
+    -- In an abelian category, any morphism that turns to zero when postcomposed with the cokernel
+    -- In an abelian category, any morphism that turns to zero when precomposed with the kernel of
+    -- in which the coimage-image comparison morphism is always an isomorphism,
+    -- is an abelian category.
+    -- kernel such that `F` preserves this kernel and `F $₁ p` is an epi, then `F.obj Y` identifies
+    -- monomorphism and `s` is some colimit cokernel cocone on `f`, then `f` is a kernel of the
+    -- morphism of the fork `s`.
+    -- morphism.
+    -- morphism.
+    -- morphism.
+    -- of a monomorphism factors through that monomorphism.
+    -- preadditive, has finite products, and that any morphism `f : X ⟶ Y` has
+    -- projection morphism of the cofork `s`.
+    -- See `of_coimage_image_comparison_is_iso` for the converse.
+    -- The coimage-image comparison morphism is always an isomorphism in an abelian category.
+    -- the cokernel cofork is a colimit
+    -- The image and coimage of an arrow are naturally isomorphic.
+    -- the image is a cokernel
+    -- the image is a kernel
+    -- the image of `f`
+    -- the inclusion of the image
+    -- the kernel fork is a limit
+    -- the projection to the image
+    -- There is a canonical isomorphism between the abelian coimage and the abelian image of a
+    -- There is a canonical isomorphism between the abelian coimage and the categorical image of a
+    -- There is a canonical isomorphism between the abelian image and the categorical image of a
+    -- This assumption is packaged in a structure `AbelianStruct f`.
+    -- to the cokernel of `F $₁ (kernel-ι p)`.
+    -- where `π : X ⟶ I` is a cokernel of `i` and `ι : I ⟶ Y` is a kernel of `p`.
+    abbrev pub coim {κ} : (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ → Arrowᶜ 𝒞 ⥤ 𝒞
+    abbrev pub coimage-Iso-image : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → coimage f ≅⟨ 𝒞 ⟩ image f
+    abbrev pub coimage-Iso-image' : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → coimage f ≅⟨ 𝒞 ⟩ Limits.image f
+    abbrev pub coimage_strong_epi_mono_factorization : StrongEpiMonoFactorization f
+    abbrev pub im {κ} : (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ → Arrowᶜ 𝒞 ⥤ 𝒞
+    abbrev pub image-Iso-image : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → image f ≅⟨ 𝒞 ⟩ Limits.image f
+    abbrev pub image_strong_epi_mono_factorization : StrongEpiMonoFactorization f
+    abbrev pub mk' :
+    abbrev pub of_coimage_image_comparison_is_iso {κ} :
+    Abelian.AbelianStruct.image_ι-π_assoc, Abelian.image-ι-comp-eq-zero,
+    Abelian.AbelianStruct.ι-image_π_assoc, Abelian.coim_iso_im-inv-app,
+    Abelian.coimage-comp-π-eq-zero, Abelian.coim_iso_im-hom-app, Abelian.AbelianStruct.fac_assoc,
+    Abelian.im-map)
+    Abelian.mono_lift-comp, Abelian.comp-epi_desc, Abelian.comp-epi_desc_assoc,
+    Abelian.mono_lift-comp_assoc, Abelian.image_strong_epi_mono_factorization-e,
+    Abelian.OfCoimageImageComparisonIsIso.image_mono_factorization-e, Abelian.coim-map,
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_subtraction_monoid, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubNegMonoid-to_sub, sub-eq-add-neg
-from mathlib.Algebra.Group.Monoid use
     AddCommMonoid-to_add_monoid, AddZero-to_zero, NSMul-to_smul, add-zero, zero-add
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add
-from mathlib.CategoryTheory.Abelian.NonPreadditive use
+    AddGroup-to_subtraction_monoid, sub_self
+    biprod-desc-eq, biprod-lift-desc, biprod-lift-eq
+    biprod-epi_desc_of_epi_left, biprod-fst, biprod-hom_ext, biprod-hom_ext', biprod-inl,
+    biprod-inl-desc, biprod-inr, biprod-inr-desc, biprod-lift, biprod-lift-fst, biprod-lift-snd,
+    biprod-mono_lift_of_mono_left, biprod-mono_lift_of_mono_right, biprod-snd, ◌⊞⟨◌⟩◌
+    cancel_Mono, colimit-cocone, colimit-desc, colimit-is_colimit, colimit-ι-desc, comp-zero,
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone-coded,
+    Coded, Nonempty, ap, ap_proof, ap₂, codes, dec, decode, in_eq, in_refl, law, nonempty_elim,
+    Cofork, Fork, HasCoequalizer-encodes, HasCoequalizers, HasEqualizer-encodes, HasEqualizers,
+    coim 𝒞 =
+    coim-map u = refl
+    coim-obj f = refl
+    coim_iso_im 𝒞 =
+    coim_iso_im-hom-app X = refl
+    coim_iso_im-inv-app X = refl
+    coimage-comp-π-eq-zero f g =
+    coimage-Iso-image f = as_iso (coimage_image_comparison f)
+    coimage-Iso-image' f =
+    coimage-Iso-image'-hom f =
+    coimage-Iso-image'-hom-ι-comp-factor_thru_image f = in_eq (
+    coimage_strong_epi_mono_factorization = record {
+    coimage_strong_epi_mono_factorization-e = refl
+    coimage_strong_epi_mono_factorization-I = refl
+    coimage_strong_epi_mono_factorization-m = refl
+    cokernel-condition, cokernel-desc, cokernel-of_kernel_of_mono, cokernel-π, cokernel-π-desc,
+    cokernel-π-desc_assoc, cokernel_comparison, cokernel_is_cokernel, is_colimit_aux, is_limit_aux,
+    CokernelCofork, HasCokernel, HasCokernel-encodes, HasCokernels, HasCokernels-has_colimit,
+    Comma-coded, Cone-category, Cone-coded, Epi, Functor-coded, HasColimit-encodes,
+    comp-epi_desc f g hg =
+    comp-epi_desc_assoc f g hg h =
+    epi_desc f ⦃epif⦄ g hg =
+    epi_is_cokernel_of_kernel s h = NonPreadditiveAbelian.epi_is_cokernel_of_kernel s h
+    epi_pullback_of_epi_f as Abelian-epi_pullback_of_epi_f,
+    epi_pullback_of_epi_g as Abelian-epi_pullback_of_epi_g,
+    equalizer-hom_ext, equalizer-ι, equalizer-ι_mono, parallel_pair, parallel_pair-ext,
+    factor_thru_image, has_images_of_has_strong_epi_mono_factorizations, image-ext, image-fac,
+    factor_thru_image-comp-coimage-Iso-image'-inv f =
+    has_binary_biproducts as Abelian-has_binary_biproducts,
+    has_coequalizers = Preadditive.HasCoequalizers-of_HasCokernels
+    has_coequalizers as Abelian-has_coequalizers, has_pushouts as Abelian-has_pushouts,
+    has_cokernel_map_of_preserves, is_iso_cokernel_comparison, is_iso_kernel_comparison
+    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, limit-cone,
+    has_equalizers = Preadditive.HasEqualizers-of_HasKernels
+    has_equalizers as Abelian-has_equalizers, has_pullbacks as Abelian-has_pullbacks,
+    has_finite_colimits =
+    has_finite_colimits as Abelian-has_finite_colimits,
+    has_finite_limits = HasFiniteLimits.of_HasEqualizers-and_finite_products
+    has_finite_limits as Abelian-has_finite_limits,
+    has_pullbacks = HasPullbacks.of_HasBinaryProducts_of_HasEqualizers _
+    has_pushouts =
+    has_strong_epi_mono_factorizations =
+    has_strong_epi_mono_factorizations as Abelian-has_strong_epi_mono_factorizations,
+    has_zero_object as Abelian-has_zero_object,
+    has_zero_object_of_has_finite_biproducts
+    HasBinaryBiproducts, HasBinaryBiproducts-has_binary_biproduct, biprod-desc,
+    HasFiniteBiproducts, has_finite_coproducts_of_has_finite_biproducts,
+    HasFiniteColimits, HasFiniteLimits, fintype_walking_pair
+    HasFiniteProducts, has_limits_of_shape_discrete
+    HasImages, HasImages-has_image, HasStrongEpiMonoFactorizations, ImageFactorization,
+    HasKernel, HasKernel-encodes, HasKernels, HasKernels-has_limit, KernelFork, cokernel,
+    HasLimit-encodes, HasZeroMorphisms, HasZeroMorphisms-zero, IsColimit, IsColimit-coded, IsIso,
+    HasPullback-of, HasPullbacks, HasPushout-of, HasPushouts, pullback, pullback-condition,
+    im 𝒞 =
+    im-ι-comp-π-eq-zero {g} u = in_eq (
+    image-fac_assoc, image-fac_lift, image-is_image-lift, image-ι, mono_image_ι
+    image-Iso-image f =
+    image-Iso-image-hom-comp-image-ι f =
+    image-Iso-image-inv f =
+    image-Iso-image-inv-iota-comp-cokernel-pi f = in_eq (
+    image-ι-comp-eq-zero f g =
+    image_strong_epi_mono_factorization = record {
+    image_strong_epi_mono_factorization-e = refl
+    image_strong_epi_mono_factorization-I = refl
+    image_strong_epi_mono_factorization-m = refl
+    instance abbrev pub non_preadditive_abelian {κ} :
+    instance pub has_coequalizers : HasCoequalizers 𝒞
+    instance pub has_equalizers : HasEqualizers 𝒞
+    instance pub has_finite_colimits : HasFiniteColimits 𝒞
+    instance pub has_finite_limits : HasFiniteLimits 𝒞
+    instance pub has_pullbacks : HasPullbacks 𝒞
+    instance pub has_pushouts : HasPushouts 𝒞
+    instance pub has_strong_epi_mono_factorizations : HasStrongEpiMonoFactorizations 𝒞
+    instance pub is_iso_coimage_image_comparison :
+    is_colimit_map_cocone_of_cokernel_cofork_of_π {X} p F ⦃epiFp⦄ =
+    is_iso_coimage_image_comparison as Abelian-is_iso_coimage_image_comparison,
+    is_iso_coimage_image_comparison f =
+    is_iso_e_image_mono_factorization as Abelian-OfCoimageImageComparisonIsIso-is_iso_e_image_mono_factorization,
+    is_iso_factor_thru_coimage as Abelian-is_iso_factor_thru_coimage,
+    is_iso_m_image_mono_factorization as Abelian-OfCoimageImageComparisonIsIso-is_iso_m_image_mono_factorization
+    is_limit_map_cone_of_kernel_fork_of_ι {X} {Y} i F ⦃monoFi⦄ =
+    IsLimit, IsLimit-coded, Mono, Preadditive, Preadditive-coded, Preadditive-hom_group,
+    IsNormalEpiCategory, IsNormalMonoCategory, NormalEpi, NormalMono, normal_epi_of_epi,
+    kernel, kernel-condition, kernel-condition_assoc, kernel-lift, kernel-lift-ι,
+    kernel-lift-ι_assoc, kernel-of_cokernel_of_epi, kernel-ι, kernel_comparison,
+    kernel_comparison-comp-ι, kernel_is_kernel, π-comp-cokernel_comparison
+    limit-is_limit, limit-lift, limit-lift-π, zero-comp, zero_of_Epi-comp, zero_of_comp-Mono, ◌$₁◌,
+    mk' ⦃fpC⦄ h = record {
+    mod _ (h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Nonempty (AbelianStruct f)) {X Y : C}
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {P Q : C} where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+    mod _ ⦃pulC : HasPullbacks 𝒞⦄ where
+    mod _ ⦃pusC : HasPushouts 𝒞⦄ where
+    mono_factor_thru_coimage as Abelian-mono_factor_thru_coimage,
+    mono_is_kernel_of_cokernel s h = NonPreadditiveAbelian.mono_is_kernel_of_cokernel s h
+    mono_lift f g hg =
+    mono_lift-comp f g hg =
+    mono_lift-comp_assoc f g hg h =
+    mono_pushout_of_mono_f as Abelian-mono_pushout_of_mono_f,
+    mono_pushout_of_mono_g as Abelian-mono_pushout_of_mono_g
+    MonoFactorization, StrongEpiMonoFactorization, epi_factor_thru_image_of_has_limit,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    non_preadditive_abelian as Abelian-non_preadditive_abelian,
+    non_preadditive_abelian 𝒞 =
     NonPreadditiveAbelian, NonPreadditiveAbelian-has_cokernels,
     NonPreadditiveAbelian-has_finite_products, NonPreadditiveAbelian-has_kernels,
     NonPreadditiveAbelian-is_iso_factor_thru_coimage,
     NonPreadditiveAbelian-mono_factor_thru_coimage, NonPreadditiveAbelian-to_has_zero_morphisms,
     NonPreadditiveAbelian-to_is_normal_epi_category,
     NonPreadditiveAbelian-to_is_normal_mono_category
+    normal_mono_of_mono, regular_epi_category_of_normal_epi_category
+    NormalMonoCategory-has_equalizers
+    of_coimage_image_comparison_is_iso 𝒞 ⦃paC⦄ ⦃kerC⦄ ⦃cokC⦄ ⦃fpC⦄ = record {
+    out_eq, recode, refl, subst, sym, ⇓, 𝟘, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+    parallel_pair-map_left, walking_parallel_pair_hom_category
+    Preadditive-preadditive_has_zero_morphisms, PreservesColimit, PreservesLimit, Quiver-Hom-coded,
+    pub coim-map {κ} :
+    pub coim-obj {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (f : Arrow 𝒞)
+    pub coim_iso_im-hom-app :
+    pub coim_iso_im-inv-app : (X : Arrow 𝒞)
+    pub coimage-comp-π-eq-zero :
+    pub coimage-Iso-image'-hom : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    pub coimage-Iso-image'-hom-ι-comp-factor_thru_image :
+    pub coimage_strong_epi_mono_factorization-e :
+    pub coimage_strong_epi_mono_factorization-I :
+    pub coimage_strong_epi_mono_factorization-m :
+    pub cokernel_cofork : CokernelCofork f
+    pub comp-epi_desc :
+    pub comp-epi_desc_assoc :
+    pub fac' : imageπ ≫ imageι ≐ f
+    pub factor_thru_image-comp-coimage-Iso-image'-inv : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    pub im-ι-comp-π-eq-zero : {f g : Arrow 𝒞} (u : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+    pub image : C
+    pub image-Iso-image-hom-comp-image-ι : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    pub image-Iso-image-inv : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    pub image-Iso-image-inv-iota-comp-cokernel-pi :
+    pub image-ι-comp-eq-zero :
+    pub image_is_cokernel : IsColimit (CokernelCofork.of_π imageπ ι_imageπ')
+    pub image_is_kernel : IsLimit (KernelFork.of_ι imageι imageι_π')
+    pub image_strong_epi_mono_factorization-e :
+    pub image_strong_epi_mono_factorization-I : image_strong_epi_mono_factorization.I ≡ image f
+    pub image_strong_epi_mono_factorization-m : image_strong_epi_mono_factorization.m ≡ image-ι f
+    pub imageι : image ⟶⟨ 𝒞 ⟩ Y
+    pub imageι_π' : imageι ≫ Cofork.π {f = f} {g = 𝟘} cokernel_cofork ≐ 𝟘
+    pub imageπ : X ⟶⟨ 𝒞 ⟩ image
+    pub is_colimit_cokernel_cofork : IsColimit cokernel_cofork
+    pub is_limit_kernel_fork : IsLimit kernel_fork
+    pub kernel_fork : KernelFork f
+    pub mono_lift-comp :
+    pub mono_lift-comp_assoc :
+    pub ι_imageπ' : Fork.ι {f = f} {g = 𝟘} kernel_fork ≫ imageπ ≐ 𝟘
+    pullback-fst, pullback-hom_ext, pullback-lift, pullback-lift-fst, pullback-lift-snd,
+    pullback-snd, pushout, pushout-condition, pushout-desc, pushout-hom_ext, pushout-inl,
+    pushout-inl-desc, pushout-inr, pushout-inr-desc
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, WalkingPair-coded, as_iso, as_iso-hom, cancel_Epi,
+    strong_epi_category_of_regular_epi_category
+    SubNegMonoid-to_sub, sub-eq-add-neg
+    unfoldable pub coim_iso_im {κ} : (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ → coim 𝒞 ≅ᶠ im 𝒞
+    unfoldable pub epi_desc :
+    unfoldable pub epi_is_cokernel_of_kernel :
+    unfoldable pub is_colimit_map_cocone_of_cokernel_cofork_of_π {μ ν} :
+    unfoldable pub is_limit_map_cone_of_kernel_fork_of_ι {μ ν} :
+    unfoldable pub mono_is_kernel_of_cokernel :
+    unfoldable pub mono_lift :
+    unfolding CategoryStruct-comp CategoryStruct-id parallel_pair-ext
+    unfolding CategoryStruct-comp parallel_pair-ext
+    unfolding coim_iso_im CategoryTheory.inv Classical.choose
+    unfolding coim_iso_im coimage_image_comparison cokernel_is_cokernel
+    unfolding epi_desc
+    unfolding mono_lift
+    WalkingParallelPair, WalkingParallelPair-coded, coequalizer-hom_ext, coequalizer-π_epi,
+    WidePullbackShape-category, WidePushoutShape-category, WidePushoutShape-coded
+    }
+    }
+    }
+    }
+    ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+  -- A preadditive category `C` with finite products is abelian when this
+  -- Every `NonPreadditiveAbelian` category can be promoted to an abelian category.
+  -- structure is nonempty for any morphism `f` in `C`, see `Abelian.mk'`.
+  abbrev pub abelian {ℓ κ} :
+  abbrev pub of_defaults {ℓ κ} :
+  abelian 𝒞 =
+  Abelian-has_cokernels = i.has_cokernels
+  Abelian-has_finite_products = i.has_finite_products
+  Abelian-has_kernels = i.has_kernels
+  Abelian-to_is_normal_epi_category = i.to_is_normal_epi_category
+  Abelian-to_is_normal_mono_category = i.to_is_normal_mono_category
+  Abelian-to_preadditive = i.to_preadditive
+  coded = hlevel (codes, Preadditive.coded)
+  from AbelianStruct use coded as AbelianStruct-coded
+  from OfCoimageImageComparisonIsIso use
+  instance abbrev pub Abelian-to_preadditive : Preadditive 𝒞
+  instance pub Abelian-has_cokernels : HasCokernels 𝒞
+  instance pub Abelian-has_finite_products : HasFiniteProducts 𝒞
+  instance pub Abelian-has_kernels : HasKernels 𝒞
+  instance pub Abelian-to_is_normal_epi_category : IsNormalEpiCategory 𝒞
+  instance pub Abelian-to_is_normal_mono_category : IsNormalMonoCategory 𝒞
+  instance pub coded {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (Abelian 𝒞)
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {P Q : C}
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  of_defaults has_finite_products hom_group add_comp comp_add ⦃nmC⦄ ⦃neC⦄ has_kernels
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+  pub from mathlib.CategoryTheory.Abelian.Images.Abelian use
+  pub from mathlib.CategoryTheory.Abelian.NonPreadditive.NonPreadditiveAbelian use
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
+  pub from mathlib.CategoryTheory.Limits.Shapes.Images use factor_thru_image, image-ι
+  pub from mathlib.CategoryTheory.Limits.Shapes.Images.Limits use image
+  pub from mathlib.CategoryTheory.Limits.Shapes.Images.MonoFactorization use fac
+  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.MonoFactorization use kernel-ι-comp
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.PullbackCone use is_limit_of_factors
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.PushoutCocone use
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone use fst, snd
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone use inl, inr
+  pub has_cokernels : let instance i = to_preadditive in HasCokernels 𝒞
+  pub has_finite_products : HasFiniteProducts 𝒞
+  pub has_kernels : let instance i = to_preadditive in HasKernels 𝒞
+  pub mod AbelianStruct where
+  pub mod BiproductToPushoutIsCokernel where
+  pub mod OfCoimageImageComparisonIsIso where
+  pub mod PullbackToBiproductIsKernel where
+  pub open to_is_normal_epi_category use *
+  pub open to_is_normal_mono_category use *
+  pub open to_preadditive use *
+  pub record AbelianStruct {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+  pub to_is_normal_epi_category : let instance i = to_preadditive in IsNormalEpiCategory 𝒞
+  pub to_is_normal_mono_category : let instance i = to_preadditive in IsNormalMonoCategory 𝒞
+  pub to_preadditive : Preadditive 𝒞
+  unfoldable pub from mathlib.CategoryTheory.Abelian.Images.Abelian use coimage_image_comparison
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--     `Abelian.image-Iso-image : Abelian.image f ≅ Limits.image f`.
+--     is an isomorphism.
+--   (co)kernels and finite products, and in which the canonical coimage-image comparison morphism
+--   * every abelian category has images. We provide the isomorphism
+--   * the canonical morphism `Abelian.coimage_image_comparison : Abelian.coimage f ⟶ image f`
+--   a monomorphism, which is true in any category).
+--   explicit class parameter.
+--   is always an isomorphism.
+--   monomorphism. (This is not to be confused with the fact that the pullback of a monomorphism is
+--   the map `Abelian.factor_thru_coimage f : Abelian.coimage f ⟶ Y` is a monomorphism.
+-- # Abelian categories
+-- ## Implementation notes
+-- ## Main definitions
+-- ## Main results
+-- ## References
+-- (This definition implies the existence of zero objects:
+-- * [F. Borceux, *Handbook of Categorical Algebra 2*][borceux-vol2]
+-- * [P. Aluffi, *Algebra: Chapter 0*][aluffi2016]
+-- * `Abelian.coimage f` (in `mathlib.CategoryTheory.Abelian.Images`) is `cokernel (kernel-ι f)`.
+-- * `Abelian.image f` (in `mathlib.CategoryTheory.Abelian.Images`) is `kernel (cokernel-π f)`, and
+-- * `Abelian` is the class indicating that a category is abelian. It extends `Preadditive`.
+-- * Every epimorphism is a cokernel of its kernel. Every monomorphism is a kernel of its cokernel.
+-- * Factoring through the image and coimage is a strong epi-mono factorization. This means that
+-- * If `f : X ⟶ Y`, then the map `Abelian.factor_thru_image f : X ⟶ image f` is an epimorphism, and
+-- * If the statement of a theorem involves limits, the existence of these limits should be made an
+-- * In an abelian category, mono + epi = iso.
+-- * The pullback of an epimorphism is an epimorphism. The pushout of a monomorphism is a
+-- * We provide the alternate characterization of an abelian category as a category with
+-- `Abelian` structure, and use this to restate a number of theorems, in each case just reusing the
+-- `mathlib.CategoryTheory.Abelian.NonPreadditive`. However, this fact is of little practical
+-- A (preadditive) category `C` is called abelian if it has all finite products,
+-- A category is called abelian if it is preadditive,
+-- Abelian categories are finitely complete and finitely cocomplete, but this is not shown here.
+-- actually a consequence of the other properties, as we show in
+-- all kernels and cokernels, and if every monomorphism is the kernel of some morphism
+-- and every epimorphism is the cokernel of some morphism.
+-- and if every monomorphism and epimorphism is normal.
+-- any terminal object is a zero object.)
+-- At the beginning of this file we trivially build a `NonPreadditiveAbelian` structure from an
+-- Authors: Markus Himmel, Johan Commelin, Kim Morrison
+-- Copyright (c) 2020 Markus Himmel. All rights reserved.
+-- finite products give a terminal object, and in a preadditive category
+-- following convention:
+-- has finite products, kernels, and cokernels,
+-- However, the limits we can construct at this level of generality will most likely be less nice
+-- It should be noted that if we also assume finite coproducts, then preadditivity is
+-- Modified by Anthropic, 2026-12-13
+-- preadditive structure. In this way, by requiring preadditivity, we allow the
+-- proof from `mathlib.CategoryTheory.Abelian.NonPreadditive`.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- relevance, since essentially all interesting abelian categories come with a
+-- than the ones that can be created in specific applications. For this reason, we adopt the
+-- There are many definitions of abelian category. Our definition is as follows:
+-- This file contains the definition and basic properties of abelian categories.
+-- user to pass in the "native" preadditive structure for the specific category they are
+-- working with.
+-- ── rulesets
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Defs use
+from mathlib.Algebra.Group.DivInvMonoid use
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add
+from mathlib.CategoryTheory.Abelian.NonPreadditive use
+from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrow-category, Arrowᶜ
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels use
+from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
+from mathlib.CategoryTheory.Limits.Shapes.Biproducts use
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
+from mathlib.CategoryTheory.Limits.Shapes.Images use
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use
+from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic use
+from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Equalizers use
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone, PushoutCocone
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
+from mathlib.CategoryTheory.Preadditive.Biproducts use
+from mathlib.Instances.Parts.Algebra use basics, rings
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Finite-of_fintype
+from mathlib.Prelude.Category use
+from mathlib.SolverAdapter.Abel use by_abel, vectors
+from mathlib.SolverAdapter.Plain use by_default
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Abelian 𝒞⦄ where
+mod Functor where
+mod Limits where
+mod MonoFactorization where
+mod Nonempty where
+mod PullbackCone where
+mod PushoutCocone where
+mod Root where
+pub from Abelian use
+pub from Abelian use coded as Abelian-coded
+pub from Abelian.AbelianStruct use coded as Abelian-AbelianStruct-coded
+pub from Abelian.OfCoimageImageComparisonIsIso use
+pub mod Abelian where
+pub mod Abelian where
+pub mod Abelian where
+pub mod Abelian where
+pub mod NonPreadditiveAbelian where
+pub mod NonPreadditiveAbelian where
+pub record Abelian {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+pub ruleset simps = (Abelian.coimage_strong_epi_mono_factorization-m,
+pub ruleset unmarked = (Abelian.epi_factor_thru_image, Abelian.is_iso_factor_thru_image)
 use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.Category.Basic.Epi
 use mathlib.CategoryTheory.Category.Basic.Mono
-from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrow-category, Arrowᶜ
 use mathlib.CategoryTheory.Comma.Arrow.Arrow
 use mathlib.CategoryTheory.Iso.CategoryTheory
 use mathlib.CategoryTheory.Iso.IsIso
@@ -101,1366 +1438,29 @@ use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
 use mathlib.CategoryTheory.Limits.HasLimits.LimitCone
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels use
-    has_cokernel_map_of_preserves, is_iso_cokernel_comparison, is_iso_kernel_comparison
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    HasBinaryBiproducts, HasBinaryBiproducts-has_binary_biproduct, biprod-desc,
-    biprod-epi_desc_of_epi_left, biprod-fst, biprod-hom_ext, biprod-hom_ext', biprod-inl,
-    biprod-inl-desc, biprod-inr, biprod-inr-desc, biprod-lift, biprod-lift-fst, biprod-lift-snd,
-    biprod-mono_lift_of_mono_left, biprod-mono_lift_of_mono_right, biprod-snd, ◌⊞⟨◌⟩◌
 use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.HasBinaryBiproducts
-from mathlib.CategoryTheory.Limits.Shapes.Biproducts use
-    HasFiniteBiproducts, has_finite_coproducts_of_has_finite_biproducts,
-    has_zero_object_of_has_finite_biproducts
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    Cofork, Fork, HasCoequalizer-encodes, HasCoequalizers, HasEqualizer-encodes, HasEqualizers,
-    WalkingParallelPair, WalkingParallelPair-coded, coequalizer-hom_ext, coequalizer-π_epi,
-    equalizer-hom_ext, equalizer-ι, equalizer-ι_mono, parallel_pair, parallel_pair-ext,
-    parallel_pair-map_left, walking_parallel_pair_hom_category
 use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
 use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
 use mathlib.CategoryTheory.Limits.Shapes.Equalizers.WalkingParallelPair
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteColimits, HasFiniteLimits, fintype_walking_pair
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
-    HasFiniteProducts, has_limits_of_shape_discrete
-from mathlib.CategoryTheory.Limits.Shapes.Images use
-    HasImages, HasImages-has_image, HasStrongEpiMonoFactorizations, ImageFactorization,
-    MonoFactorization, StrongEpiMonoFactorization, epi_factor_thru_image_of_has_limit,
-    factor_thru_image, has_images_of_has_strong_epi_mono_factorizations, image-ext, image-fac,
-    image-fac_assoc, image-fac_lift, image-is_image-lift, image-ι, mono_image_ι
 use mathlib.CategoryTheory.Limits.Shapes.Images.HasImage
 use mathlib.CategoryTheory.Limits.Shapes.Images.HasImages
 use mathlib.CategoryTheory.Limits.Shapes.Images.HasStrongEpiMonoFactorizations
 use mathlib.CategoryTheory.Limits.Shapes.Images.Image
 use mathlib.CategoryTheory.Limits.Shapes.Images.IsImage
 use mathlib.CategoryTheory.Limits.Shapes.Images.StrongEpiMonoFactorization
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    CokernelCofork, HasCokernel, HasCokernel-encodes, HasCokernels, HasCokernels-has_colimit,
-    HasKernel, HasKernel-encodes, HasKernels, HasKernels-has_limit, KernelFork, cokernel,
-    cokernel-condition, cokernel-desc, cokernel-of_kernel_of_mono, cokernel-π, cokernel-π-desc,
-    cokernel-π-desc_assoc, cokernel_comparison, cokernel_is_cokernel, is_colimit_aux, is_limit_aux,
-    kernel, kernel-condition, kernel-condition_assoc, kernel-lift, kernel-lift-ι,
-    kernel-lift-ι_assoc, kernel-of_cokernel_of_epi, kernel-ι, kernel_comparison,
-    kernel_comparison-comp-ι, kernel_is_kernel, π-comp-cokernel_comparison
 use mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork
 use mathlib.CategoryTheory.Limits.Shapes.Kernels.HasCokernels
 use mathlib.CategoryTheory.Limits.Shapes.Kernels.HasKernels
 use mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork
-from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic use
-    IsNormalEpiCategory, IsNormalMonoCategory, NormalEpi, NormalMono, normal_epi_of_epi,
-    normal_mono_of_mono, regular_epi_category_of_normal_epi_category
 use mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic.IsNormalEpiCategory
 use mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic.IsNormalMonoCategory
-from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Equalizers use
-    NormalMonoCategory-has_equalizers
 use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingCospan
 use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingSpan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback-of, HasPullbacks, HasPushout-of, HasPushouts, pullback, pullback-condition,
-    pullback-fst, pullback-hom_ext, pullback-lift, pullback-lift-fst, pullback-lift-snd,
-    pullback-snd, pushout, pushout-condition, pushout-desc, pushout-hom_ext, pushout-inl,
-    pushout-inl-desc, pushout-inr, pushout-inr-desc
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone, PushoutCocone
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    strong_epi_category_of_regular_epi_category
 use mathlib.CategoryTheory.Limits.Shapes.StrongEpi.StrongEpi
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
-    WidePullbackShape-category, WidePushoutShape-category, WidePushoutShape-coded
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
 use mathlib.CategoryTheory.NatIso.NatIso
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-from mathlib.CategoryTheory.Preadditive.Biproducts use
-    biprod-desc-eq, biprod-lift-desc, biprod-lift-eq
 use mathlib.CategoryTheory.Preadditive.Biproducts.HasFiniteBiproducts
 use mathlib.Combinatorics.Quiver.Basic.Quiver
 use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Algebra use basics, rings
-from mathlib.Prelude.Base use
-    Coded, Nonempty, ap, ap_proof, ap₂, codes, dec, decode, in_eq, in_refl, law, nonempty_elim,
-    out_eq, recode, refl, subst, sym, ⇓, 𝟘, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Finite-of_fintype
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone-coded,
-    Comma-coded, Cone-category, Cone-coded, Epi, Functor-coded, HasColimit-encodes,
-    HasLimit-encodes, HasZeroMorphisms, HasZeroMorphisms-zero, IsColimit, IsColimit-coded, IsIso,
-    IsLimit, IsLimit-coded, Mono, Preadditive, Preadditive-coded, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, PreservesColimit, PreservesLimit, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, WalkingPair-coded, as_iso, as_iso-hom, cancel_Epi,
-    cancel_Mono, colimit-cocone, colimit-desc, colimit-is_colimit, colimit-ι-desc, comp-zero,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, limit-cone,
-    limit-is_limit, limit-lift, limit-lift-π, zero-comp, zero_of_Epi-comp, zero_of_comp-Mono, ◌$₁◌,
-    ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-from mathlib.SolverAdapter.Abel use by_abel, vectors
-from mathlib.SolverAdapter.Plain use by_default
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 use std.Logic.Iff
-pub mod Abelian where
-  pub from mathlib.CategoryTheory.Abelian.Images.Abelian use
-      coimage, coimage-image-factorization, coimage-π, coimage_image_comparison_functor,
-      factor_thru_coimage, factor_thru_image, image, image-ι
-  unfoldable pub from mathlib.CategoryTheory.Abelian.Images.Abelian use coimage_image_comparison
-mod Functor where
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      PreservesZeroMorphisms, map-zero
-mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Images.Limits use image
-mod MonoFactorization where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Images.MonoFactorization use fac
-  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.MonoFactorization use kernel-ι-comp
-pub mod NonPreadditiveAbelian where
-  pub from mathlib.CategoryTheory.Abelian.NonPreadditive.NonPreadditiveAbelian use
-      epi_factor_thru_image, epi_is_cokernel_of_kernel, is_iso_factor_thru_coimage,
-      is_iso_factor_thru_image, mono_factor_thru_coimage, mono_is_kernel_of_cokernel, preadditive
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
-mod PullbackCone where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.PullbackCone use is_limit_of_factors
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone use fst, snd
-mod PushoutCocone where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.PushoutCocone use
-      is_colimit_of_factors
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone use inl, inr
-mod Root where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Images use factor_thru_image, image-ι
-
--- A (preadditive) category `C` is called abelian if it has all finite products,
--- all kernels and cokernels, and if every monomorphism is the kernel of some morphism
--- and every epimorphism is the cokernel of some morphism.
---
--- (This definition implies the existence of zero objects:
--- finite products give a terminal object, and in a preadditive category
--- any terminal object is a zero object.)
-pub record Abelian {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
-  pub to_preadditive : Preadditive 𝒞
-  pub open to_preadditive use *
-  pub to_is_normal_mono_category : let instance i = to_preadditive in IsNormalMonoCategory 𝒞
-  pub open to_is_normal_mono_category use *
-  pub to_is_normal_epi_category : let instance i = to_preadditive in IsNormalEpiCategory 𝒞
-  pub open to_is_normal_epi_category use *
-  pub has_finite_products : HasFiniteProducts 𝒞
-  pub has_kernels : let instance i = to_preadditive in HasKernels 𝒞
-  pub has_cokernels : let instance i = to_preadditive in HasCokernels 𝒞
-
-pub mod Abelian where
-  instance pub coded {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (Abelian 𝒞)
-  coded = hlevel (codes, Preadditive.coded)
-
-pub from Abelian use coded as Abelian-coded
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Abelian 𝒞⦄ where
-  instance abbrev pub Abelian-to_preadditive : Preadditive 𝒞
-  Abelian-to_preadditive = i.to_preadditive
-
-  instance pub Abelian-to_is_normal_mono_category : IsNormalMonoCategory 𝒞
-  Abelian-to_is_normal_mono_category = i.to_is_normal_mono_category
-
-  instance pub Abelian-to_is_normal_epi_category : IsNormalEpiCategory 𝒞
-  Abelian-to_is_normal_epi_category = i.to_is_normal_epi_category
-
-  instance pub Abelian-has_finite_products : HasFiniteProducts 𝒞
-  Abelian-has_finite_products = i.has_finite_products
-
-  instance pub Abelian-has_kernels : HasKernels 𝒞
-  Abelian-has_kernels = i.has_kernels
-
-  instance pub Abelian-has_cokernels : HasCokernels 𝒞
-  Abelian-has_cokernels = i.has_cokernels
-
-pub mod Abelian where
-  abbrev pub of_defaults {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (has_finite_products : HasFiniteProducts 𝒞)
-      (hom_group : (P Q : C) → AddCommGroup (P ⟶⟨ 𝒞 ⟩ Q))
-      (add_comp : (P Q : C)
-        → let instance iQ = hom_group P Q in
-          (R : C)
-          → let instance iR = hom_group P R in
-            (f f' : P ⟶⟨ 𝒞 ⟩ Q) (g : Q ⟶⟨ 𝒞 ⟩ R) → (f + f') ≫ g ≐ f ≫ g + f' ≫ g)
-      (comp_add : (P Q R : C)
-        → let instance iR = hom_group P R in
-          let instance i = hom_group Q R in
-          (f : P ⟶⟨ 𝒞 ⟩ Q) (g g' : Q ⟶⟨ 𝒞 ⟩ R) → f ≫ (g + g') ≐ f ≫ g + f ≫ g')
-      ⦃nmC : let instance j = Preadditive.mk hom_group add_comp comp_add in IsNormalMonoCategory 𝒞⦄
-      ⦃neC : let instance j = Preadditive.mk hom_group add_comp comp_add in IsNormalEpiCategory 𝒞⦄
-      (has_kernels : let instance j = Preadditive.mk hom_group add_comp comp_add in HasKernels 𝒞)
-      (has_cokernels : let instance j = Preadditive.mk hom_group add_comp comp_add in
-        HasCokernels 𝒞)
-      → Abelian 𝒞
-  of_defaults has_finite_products hom_group add_comp comp_add ⦃nmC⦄ ⦃neC⦄ has_kernels
-        has_cokernels =
-      record {
-        to_preadditive = Preadditive.of_defaults hom_group add_comp comp_add;
-        to_is_normal_mono_category = nmC;
-        to_is_normal_epi_category = neC;
-        has_finite_products = has_finite_products;
-        has_kernels = has_kernels;
-        has_cokernels = has_cokernels;
-      }
-
-  pub mod OfCoimageImageComparisonIsIso where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        ⦃kerC : HasKernels 𝒞⦄ ⦃cokC : HasCokernels 𝒞⦄ where
-      -- We begin by providing an alternative constructor:
-      -- a preadditive category with kernels, cokernels, and finite products,
-      -- in which the coimage-image comparison morphism is always an isomorphism,
-      -- is an abelian category.
-
-      -- The factorization of a morphism through its abelian image.
-      abbrev pub image_mono_factorization : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → MonoFactorization f
-      image_mono_factorization f = record {
-        I = image f;
-        m = kernel-ι (cokernel-π f);
-        m_mono = equalizer-ι_mono {g = 𝟘} ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄;
-        e = kernel-lift (cokernel-π f) f (in_eq (cokernel-condition f));
-        fac' = unfold law in in_eq (kernel-lift-ι (cokernel-π f) f (in_eq (cokernel-condition f)));
-      }
-
-      pub image_mono_factorization-m :
-          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (image_mono_factorization f).m ≡ kernel-ι (cokernel-π f)
-      image_mono_factorization-m f = refl
-
-      pub image_mono_factorization-e : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-          → (image_mono_factorization f).e
-            ≡ kernel-lift (cokernel-π f) f (in_eq (cokernel-condition f))
-      image_mono_factorization-e f = refl
-
-      pub image_mono_factorization-I :
-          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (image_mono_factorization f).I ≡ image f
-      image_mono_factorization-I f = refl
-
-      pub image_mono_factorization-e' : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-          → (image_mono_factorization f).e ≡ cokernel-π (kernel-ι f) ≫ coimage_image_comparison f
-      unfolding coimage_image_comparison
-      image_mono_factorization-e' f =
-          let h : kernel-ι f ≫ kernel-lift (cokernel-π f) f (in_eq (cokernel-condition f)) ≡ 𝟘 =
-            equalizer-hom_ext ⦃equfg = _⦄ (
-              Category.assoc _ _ _
-              ∙ ap (kernel-ι f ≫◌) (kernel-lift-ι _ _ (in_eq (cokernel-condition f)))
-              ∙ kernel-condition f
-              ∙ sym zero-comp) in
-          sym (cokernel-π-desc _ _ (in_eq h))
-
-      -- If the coimage-image comparison morphism for a morphism `f` is an isomorphism,
-      -- we obtain an image factorization of `f`.
-      unfoldable pub image_factorization :
-          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso (coimage_image_comparison f)⦄
-          → ImageFactorization f
-      image_factorization f = record {
-        F = image_mono_factorization f;
-        is_image = record {
-          lift = λ F.
-              CategoryTheory.inv (coimage_image_comparison f)
-              ≫ cokernel-desc (kernel-ι f) F.e (in_eq (MonoFactorization.kernel-ι-comp F));
-          lift_fac' = λ F. rw Category.assoc (
-              in_eq (
-                (IsIso.inv-comp-eq _).1 (
-                  coequalizer-hom_ext ⦃coefg = dec (HasCokernels-has_colimit (kernel-ι f)).out⦄ (
-                    simp (cokernel-π-desc_assoc _ _ (in_eq (MonoFactorization.kernel-ι-comp F)),
-                      MonoFactorization.fac, coimage-image-factorization)))));
-        };
-      }
-
-      instance pub is_iso_e_image_mono_factorization :
-          ⦃zoC : HasZeroObject 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
-          ⦃isof : IsIso (coimage_image_comparison f)⦄
-          → IsIso (image_mono_factorization f).e
-      is_iso_e_image_mono_factorization f ⦃isof⦄ =
-          subst IsIso (sym (image_mono_factorization-e' f))
-            (IsIso.comp-IsIso' (cokernel-of_kernel_of_mono f) isof)
-
-      instance pub is_iso_m_image_mono_factorization :
-          ⦃zoC : HasZeroObject 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄
-          → IsIso (image_mono_factorization f).m
-      is_iso_m_image_mono_factorization f = kernel-of_cokernel_of_epi _
-
-      -- A category in which coimage-image comparisons are all isomorphisms has images.
-      pub has_images :
-          ⦃h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)⦄ → HasImages 𝒞
-      has_images = HasImages.mk λ X Y f. HasImage.mk' (Nonempty.intro (image_factorization f))
-
-      -- A category with finite products in which coimage-image comparisons are all isomorphisms
-      -- is a normal mono category.
-      pub is_normal_mono_category :
-          ⦃h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)⦄
-          ⦃fpC : HasFiniteProducts 𝒞⦄
-          → IsNormalMonoCategory 𝒞
-      is_normal_mono_category ⦃h⦄ = IsNormalMonoCategory.mk λ X Y f m.
-          let instance zm : HasZeroMorphisms 𝒞 = Preadditive.preadditive_has_zero_morphisms in
-          let instance mi = m in
-          let instance fb = HasFiniteBiproducts.of_HasFiniteProducts ⦃𝒞 = 𝒞⦄ in
-          let F = image_mono_factorization f in
-          let instance ie = is_iso_e_image_mono_factorization f in
-          let π = cokernel-π f in
-          let w : f ≫ π ≡ 𝟘 = cokernel-condition f in
-          let t : KernelFork π = KernelFork.of_ι f (in_eq w) in
-          let p : Fork.ι t ≡ f = KernelFork.ι-of_ι π f (in_eq w) in
-          let k : CategoryTheory.inv F.e ≫ f ≡ F.m =
-            (IsIso.inv-comp-eq F.e).1 (sym (MonoFactorization.fac F)) in
-          let L = parallel_pair π 𝟘 in
-          let aux : (s : KernelFork π)
-              → (limit-lift L ⦃limitF = _⦄ s ≫ CategoryTheory.inv F.e) ≫ f ≡ Fork.ι s =
-            λ s.
-              Category.assoc _ _ _
-              ∙ ap (limit-lift L ⦃limitF = _⦄ s ≫◌) k
-              ∙ limit-lift-π ⦃limitF = _⦄ s WalkingParallelPair.zero in
-          let lim : IsLimit t =
-            is_limit_aux t (λ s. limit-lift L ⦃limitF = _⦄ s ≫ CategoryTheory.inv F.e)
-              (λ s.
-                in_eq (ap ((limit-lift L ⦃limitF = _⦄ s ≫ CategoryTheory.inv F.e) ≫◌) p ∙ aux s))
-              λ s g hg. in_eq ((cancel_Mono f).0 (ap (g ≫◌) (sym p) ∙ hg ∙ sym (aux s))) in
-          Nonempty.intro (record { Z = cokernel f; g = π; w' = in_eq w; is_limit = lim })
-
-      -- A category with finite products in which coimage-image comparisons are all isomorphisms
-      -- is a normal epi category.
-      pub is_normal_epi_category :
-          ⦃h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)⦄
-          ⦃fpC : HasFiniteProducts 𝒞⦄
-          → IsNormalEpiCategory 𝒞
-      is_normal_epi_category ⦃h⦄ = IsNormalEpiCategory.mk λ X Y f m.
-          let instance fb = HasFiniteBiproducts.of_HasFiniteProducts ⦃𝒞 = 𝒞⦄ in
-          let instance me = m in
-          let F = image_mono_factorization f in
-          let instance im = is_iso_m_image_mono_factorization f in
-          let w : kernel-ι f ≫ f ≡ 𝟘 = kernel-condition f in
-          let t : CokernelCofork (kernel-ι f) = CokernelCofork.of_π f (in_eq w) in
-          let p : Cofork.π t ≡ f = CokernelCofork.π-of_π (kernel-ι f) f (in_eq w) in
-          let c = coimage_image_comparison f in
-          let k1 : f ≫ CategoryTheory.inv F.m ≡ F.e =
-            (IsIso.comp-inv-eq F.m).1 (sym (MonoFactorization.fac F)) in
-          let k2 : F.e ≫ CategoryTheory.inv c ≡ cokernel-π (kernel-ι f) =
-            (IsIso.comp-inv-eq c).1 (image_mono_factorization-e' f) in
-          let D : (s : CokernelCofork (kernel-ι f)) → cokernel (kernel-ι f) ⟶⟨ 𝒞 ⟩ s.pt =
-            colimit-desc (parallel_pair (kernel-ι f) 𝟘) ⦃colF = _⦄ in
-          let desc : (s : CokernelCofork (kernel-ι f)) → Y ⟶⟨ 𝒞 ⟩ s.pt =
-            λ s. CategoryTheory.inv F.m ≫ CategoryTheory.inv c ≫ D s in
-          let aux : (s : CokernelCofork (kernel-ι f)) → f ≫ desc s ≡ Cofork.π s = λ s.
-            sym (Category.assoc f (CategoryTheory.inv F.m) (CategoryTheory.inv c ≫ D s))
-            ∙ ap (λ q. q ≫ (CategoryTheory.inv c ≫ D s)) k1
-            ∙ sym (Category.assoc F.e (CategoryTheory.inv c) (D s))
-            ∙ ap (λ q. q ≫ D s) k2
-            ∙ colimit-ι-desc ⦃colF = _⦄ s WalkingParallelPair.one in
-          Nonempty.intro (record {
-            W = kernel f;
-            g = kernel-ι f;
-            w' = in_eq w;
-            is_colimit =
-                is_colimit_aux t desc (λ s. in_eq (ap (λ q. q ≫ desc s) p ∙ aux s))
-                  λ s g hg. in_eq ((cancel_Epi f).0 (ap (λ q. q ≫ g) (sym p) ∙ hg ∙ sym (aux s)));
-          })
-
-  from OfCoimageImageComparisonIsIso use
-      is_iso_e_image_mono_factorization as OfCoimageImageComparisonIsIso-is_iso_e_image_mono_factorization,
-      is_iso_m_image_mono_factorization as OfCoimageImageComparisonIsIso-is_iso_m_image_mono_factorization
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- A preadditive category with kernels, cokernels, and finite products,
-    -- in which the coimage-image comparison morphism is always an isomorphism,
-    -- is an abelian category.
-    abbrev pub of_coimage_image_comparison_is_iso {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃kerC : HasKernels 𝒞⦄ ⦃cokC : HasCokernels 𝒞⦄
-        ⦃h : let instance i𝒞 = 𝒞 in (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)⦄
-        ⦃fpC : HasFiniteProducts 𝒞⦄
-        → Abelian 𝒞
-    of_coimage_image_comparison_is_iso 𝒞 ⦃paC⦄ ⦃kerC⦄ ⦃cokC⦄ ⦃fpC⦄ = record {
-      to_preadditive = paC;
-      to_is_normal_mono_category = OfCoimageImageComparisonIsIso.is_normal_mono_category ⦃𝒞 = 𝒞⦄;
-      to_is_normal_epi_category = OfCoimageImageComparisonIsIso.is_normal_epi_category ⦃𝒞 = 𝒞⦄;
-      has_finite_products = fpC;
-      has_kernels = kerC;
-      has_cokernels = cokC;
-    }
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      -- An abelian category has finite biproducts.
-      pub has_finite_biproducts : HasFiniteBiproducts 𝒞
-      has_finite_biproducts = HasFiniteBiproducts.of_HasFiniteProducts
-
-      instance pub has_binary_biproducts : HasBinaryBiproducts 𝒞
-      has_binary_biproducts =
-          HasBinaryBiproducts.of_finite_biproducts C ⦃fbC = has_finite_biproducts⦄
-
-      instance pub has_zero_object : HasZeroObject 𝒞
-      has_zero_object = has_zero_object_of_has_finite_biproducts C ⦃fbC = has_finite_biproducts⦄
-
-    -- Every abelian category is, in particular, `NonPreadditiveAbelian`.
-    instance abbrev pub non_preadditive_abelian {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ → NonPreadditiveAbelian 𝒞
-    non_preadditive_abelian 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        record {
-          to_has_zero_morphisms = Preadditive.preadditive_has_zero_morphisms;
-          to_is_normal_mono_category = Abelian-to_is_normal_mono_category;
-          to_is_normal_epi_category = Abelian-to_is_normal_epi_category;
-          has_zero_object = has_zero_object;
-          has_kernels = Abelian-has_kernels;
-          has_cokernels = Abelian-has_cokernels;
-          has_finite_products = Abelian-has_finite_products;
-          has_finite_coproducts =
-              has_finite_coproducts_of_has_finite_biproducts C ⦃fbC = has_finite_biproducts⦄;
-        }
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {P Q : C} where
-      -- We now promote some instances that were constructed using `non_preadditive_abelian`.
-
-      -- The map `p : P ⟶ image f` is an epimorphism
-      pub epi_factor_thru_image : (f : P ⟶⟨ 𝒞 ⟩ Q) → Epi (factor_thru_image f)
-      epi_factor_thru_image f = NonPreadditiveAbelian.epi_factor_thru_image f
-
-      pub is_iso_factor_thru_image : (f : P ⟶⟨ 𝒞 ⟩ Q) ⦃monof : Mono f⦄ → IsIso (factor_thru_image f)
-      is_iso_factor_thru_image f = NonPreadditiveAbelian.is_iso_factor_thru_image f
-
-      -- The canonical morphism `i : coimage f ⟶ Q` is a monomorphism
-      instance pub mono_factor_thru_coimage : (f : P ⟶⟨ 𝒞 ⟩ Q) → Mono (factor_thru_coimage f)
-      mono_factor_thru_coimage f = NonPreadditiveAbelian.mono_factor_thru_coimage f
-
-      instance pub is_iso_factor_thru_coimage :
-          (f : P ⟶⟨ 𝒞 ⟩ Q) ⦃epif : Epi f⦄ → IsIso (factor_thru_coimage f)
-      is_iso_factor_thru_coimage f = NonPreadditiveAbelian.is_iso_factor_thru_coimage f
-
-      pub Mono-of_kernel-ι-eq-zero : (f : P ⟶⟨ 𝒞 ⟩ Q) (h : kernel-ι f ≡ 𝟘) → Mono f
-      Mono-of_kernel-ι-eq-zero f h = Preadditive.Mono-of_kernel-zero h
-
-      pub Epi-of_cokernel-π-eq-zero : (f : P ⟶⟨ 𝒞 ⟩ Q) (h : cokernel-π f ≡ 𝟘) → Epi f
-      Epi-of_cokernel-π-eq-zero f h =
-          Preadditive.Epi-of_cokernel-zero ⦃colf = dec (HasCokernels-has_colimit f).out⦄ h
-
-      pub image_ι_comp_eq_zero :
-          {f : P ⟶⟨ 𝒞 ⟩ Q} {R : C} {g : Q ⟶⟨ 𝒞 ⟩ R} (h : f ≫ g ≡ 𝟘) → image-ι f ≫ g ≡ 𝟘
-      image_ι_comp_eq_zero {f} {g} h =
-          zero_of_Epi-comp (factor_thru_image f) ⦃epif = epi_factor_thru_image f⦄
-            (kernel-lift-ι_assoc (cokernel-π f) f (in_eq (cokernel-condition f)) g ∙ h)
-
-      pub comp-coimage-π-eq-zero :
-          {f : P ⟶⟨ 𝒞 ⟩ Q} {R : C} {g : Q ⟶⟨ 𝒞 ⟩ R} (h : f ≫ g ≡ 𝟘) → f ≫ coimage-π g ≡ 𝟘
-      comp-coimage-π-eq-zero {f} {g} h = zero_of_comp-Mono (factor_thru_coimage g) (
-          Category.assoc f (coimage-π g) (factor_thru_coimage g)
-          ∙ ap (f ≫◌) (cokernel-π-desc (kernel-ι g) g (in_eq (kernel-condition g)))
-          ∙ h)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {P Q : C}
-      (f : P ⟶⟨ 𝒞 ⟩ Q) where
-    -- Factoring through the image is a strong epi-mono factorization.
-    abbrev pub image_strong_epi_mono_factorization : StrongEpiMonoFactorization f
-    image_strong_epi_mono_factorization = record {
-      to_mono_factorization = record {
-        I = image f;
-        m = image-ι f;
-        m_mono = equalizer-ι_mono {g = 𝟘} ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄;
-        e = factor_thru_image f;
-        fac' = unfold law in in_eq (simp (kernel-lift-ι _ _ (in_eq (cokernel-condition f))));
-      };
-      e_strong_epi = StrongEpi.of_Epi (factor_thru_image f) ⦃epif = epi_factor_thru_image f⦄;
-    }
-
-    pub image_strong_epi_mono_factorization-m : image_strong_epi_mono_factorization.m ≡ image-ι f
-    image_strong_epi_mono_factorization-m = refl
-
-    pub image_strong_epi_mono_factorization-e :
-        image_strong_epi_mono_factorization.e ≡ factor_thru_image f
-    image_strong_epi_mono_factorization-e = refl
-
-    pub image_strong_epi_mono_factorization-I : image_strong_epi_mono_factorization.I ≡ image f
-    image_strong_epi_mono_factorization-I = refl
-
-    -- Factoring through the coimage is a strong epi-mono factorization.
-    abbrev pub coimage_strong_epi_mono_factorization : StrongEpiMonoFactorization f
-    coimage_strong_epi_mono_factorization = record {
-      to_mono_factorization = record {
-        I = coimage f;
-        m = factor_thru_coimage f;
-        m_mono = mono_factor_thru_coimage f;
-        e = coimage-π f;
-        fac' = unfold law in in_eq (simp (cokernel-π-desc _ _ (in_eq (kernel-condition f))));
-      };
-      e_strong_epi =
-          StrongEpi.of_Epi (coimage-π f)
-            ⦃epif = coequalizer-π_epi {g = 𝟘}
-              ⦃coefg = dec (HasCokernels-has_colimit (kernel-ι f)).out⦄⦄;
-    }
-
-    pub coimage_strong_epi_mono_factorization-m :
-        coimage_strong_epi_mono_factorization.m ≡ factor_thru_coimage f
-    coimage_strong_epi_mono_factorization-m = refl
-
-    pub coimage_strong_epi_mono_factorization-e :
-        coimage_strong_epi_mono_factorization.e ≡ coimage-π f
-    coimage_strong_epi_mono_factorization-e = refl
-
-    pub coimage_strong_epi_mono_factorization-I :
-        coimage_strong_epi_mono_factorization.I ≡ coimage f
-    coimage_strong_epi_mono_factorization-I = refl
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    -- An abelian category has strong epi-mono factorizations.
-    instance pub has_strong_epi_mono_factorizations : HasStrongEpiMonoFactorizations 𝒞
-    has_strong_epi_mono_factorizations =
-        HasStrongEpiMonoFactorizations.mk λ X Y. image_strong_epi_mono_factorization
-
-    -- The coimage-image comparison morphism is always an isomorphism in an abelian category.
-    -- See `of_coimage_image_comparison_is_iso` for the converse.
-    instance pub is_iso_coimage_image_comparison :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso (coimage_image_comparison f)
-    is_iso_coimage_image_comparison f =
-        let coim_image =
-          StrongEpiMonoFactorization.to_mono_is_image (coimage_strong_epi_mono_factorization f) in
-        let im_image =
-          StrongEpiMonoFactorization.to_mono_is_image (image_strong_epi_mono_factorization f) in
-        let iso = IsImage.iso_ext coim_image im_image in
-        let F = (image_strong_epi_mono_factorization f).to_mono_factorization in
-        let e : cokernel-π (kernel-ι f) ≫ factor_thru_coimage f ≡ f =
-          cokernel-π-desc (kernel-ι f) f (in_eq (kernel-condition f)) in
-        let h : coimage_image_comparison f ≡ iso.hom =
-          coequalizer-hom_ext ⦃coefg = dec (HasCokernels-has_colimit (kernel-ι f)).out⦄ (
-            equalizer-hom_ext ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄ (
-              Category.assoc (cokernel-π (kernel-ι f)) (coimage_image_comparison f)
-                (kernel-ι (cokernel-π f))
-              ∙ coimage-image-factorization f
-              ∙ sym (
-                  ap (λ g. (cokernel-π (kernel-ι f) ≫ g) ≫ F.m)
-                    (IsImage.iso_ext-hom coim_image im_image)
-                  ∙ Category.assoc (cokernel-π (kernel-ι f)) (coim_image.lift F) F.m
-                  ∙ ap (λ g. cokernel-π (kernel-ι f) ≫ g)
-                      (IsImage.lift_fac coim_image F ∙ coimage_strong_epi_mono_factorization-m f)
-                  ∙ e))) in
-        subst IsIso (sym h) (Iso.is_iso_hom iso)
-
-    -- There is a canonical isomorphism between the abelian coimage and the abelian image of a
-    -- morphism.
-    abbrev pub coimage-Iso-image : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → coimage f ≅⟨ 𝒞 ⟩ image f
-    coimage-Iso-image f = as_iso (coimage_image_comparison f)
-
-    -- There is a canonical isomorphism between the abelian coimage and the categorical image of a
-    -- morphism.
-    abbrev pub coimage-Iso-image' : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → coimage f ≅⟨ 𝒞 ⟩ Limits.image f
-    coimage-Iso-image' f =
-        IsImage.iso_ext
-          (StrongEpiMonoFactorization.to_mono_is_image (coimage_strong_epi_mono_factorization f))
-          (Image.is_image f)
-
-    pub coimage-Iso-image'-hom-ι-comp-factor_thru_image :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → kernel-ι f ≫ Root.factor_thru_image f ≐ 𝟘
-    coimage-Iso-image'-hom-ι-comp-factor_thru_image f = in_eq (
-        simp (← cancel_Mono (Root.image-ι f), Category.assoc, image-fac, kernel-condition f,
-          zero-comp))
-
-    pub coimage-Iso-image'-hom : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → (coimage-Iso-image' f).hom
-          ≡ cokernel-desc
-              (kernel-ι f)
-              (Root.factor_thru_image f)
-              (coimage-Iso-image'-hom-ι-comp-factor_thru_image f)
-    coimage-Iso-image'-hom f =
-        let h : kernel-ι f ≫ Root.factor_thru_image f ≡ 𝟘 = (cancel_Mono (Root.image-ι f)).0 (
-          Category.assoc _ _ _
-          ∙ ap (kernel-ι f ≫◌) (image-fac f)
-          ∙ kernel-condition f
-          ∙ sym zero-comp) in
-        coequalizer-hom_ext ⦃coefg = _⦄ (
-          (cancel_Mono (Root.image-ι f)).0 (
-            ap (◌≫ Root.image-ι f) (ap (cokernel-π (kernel-ι f) ≫◌) (IsImage.iso_ext-hom _ _))
-            ∙ Category.assoc _ _ _
-            ∙ ap (cokernel-π (kernel-ι f) ≫◌) (
-                IsImage.lift-ι (StrongEpiMonoFactorization.to_mono_is_image
-                  (coimage_strong_epi_mono_factorization f))
-                ∙ coimage_strong_epi_mono_factorization-m f)
-            ∙ cokernel-π-desc _ _ (in_eq (kernel-condition f))
-            ∙ sym (ap (◌≫ Root.image-ι f) (cokernel-π-desc _ _ (in_eq h)) ∙ image-fac f)))
-
-    pub factor_thru_image-comp-coimage-Iso-image'-inv : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → Root.factor_thru_image f ≫ (coimage-Iso-image' f).inv ≡ cokernel-π (kernel-ι f)
-    factor_thru_image-comp-coimage-Iso-image'-inv f =
-        ap (Root.factor_thru_image f ≫◌) (IsImage.iso_ext-inv _ _ ∙ image-is_image-lift _)
-        ∙ image-fac_lift _
-        ∙ coimage_strong_epi_mono_factorization-e f
-
-    pub image-ι-comp-eq-zero :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) → image-ι f ≫ g ≡ 𝟘 ↔ f ≫ g ≡ 𝟘
-    image-ι-comp-eq-zero f g =
-        Iff.trans (Iff.symm (cancel_Epi (factor_thru_image f) ⦃epif = epi_factor_thru_image f⦄)) (
-          rw (kernel-lift-ι_assoc (cokernel-π f) f (in_eq (cokernel-condition f)) g, comp-zero)
-            Iff.rfl)
-
-    pub coimage-comp-π-eq-zero :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) → f ≫ coimage-π g ≡ 𝟘 ↔ f ≫ g ≡ 𝟘
-    coimage-comp-π-eq-zero f g =
-        Iff.trans
-          (Iff.symm (cancel_Mono (factor_thru_coimage g) ⦃monof = mono_factor_thru_coimage g⦄))
-          (rw
-            (Category.assoc, cokernel-π-desc (kernel-ι g) g (in_eq (kernel-condition g)), zero-comp)
-            Iff.rfl)
-
-    pub im-ι-comp-π-eq-zero : {f g : Arrow 𝒞} (u : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
-        → (image-ι (Arrow.hom f) ≫ Arrow.Hom.right u) ≫ cokernel-π (Arrow.hom g) ≐ 𝟘
-    im-ι-comp-π-eq-zero {g} u = in_eq (
-        simp (Category.assoc, image-ι-comp-eq-zero, ← Arrow.w_assoc,
-          cokernel-condition (Arrow.hom g), comp-zero))
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- `Abelian.image` as a functor from the arrow category.
-    abbrev pub im {κ} : (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ → Arrowᶜ 𝒞 ⥤ 𝒞
-    im 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        record {
-          obj = λ f. image (Arrow.hom f);
-          map = λ f g u.
-              kernel-lift (cokernel-π (Arrow.hom g)) (image-ι (Arrow.hom f) ≫ Arrow.Hom.right u)
-                (im-ι-comp-π-eq-zero u);
-          map_id' =
-              unfold CategoryStruct-id in
-              λ X. in_eq (
-                ap_proof (kernel-lift (cokernel-π (Arrow.hom X)))
-                  (Category.comp-id (image-ι (Arrow.hom X))) (im-ι-comp-π-eq-zero (𝟙⟨ Arrowᶜ 𝒞 ⟩ X))
-                ∙ IsLimit.lift_self (kernel_is_kernel _));
-          map_comp' =
-              unfold CategoryStruct-comp in
-              λ X Y Z f g. in_eq (
-                equalizer-hom_ext ⦃equfg = _⦄ (
-                  kernel-lift-ι _ _ (im-ι-comp-π-eq-zero (f ≫ g))
-                  ∙ sym (
-                      Category.assoc _ _ _
-                      ∙ ap₂ ◌≫◌ refl (kernel-lift-ι _ _ (im-ι-comp-π-eq-zero g))
-                      ∙ sym (Category.assoc _ _ _)
-                      ∙ ap₂ ◌≫◌ (kernel-lift-ι _ _ (im-ι-comp-π-eq-zero f)) refl
-                      ∙ Category.assoc _ _ _)));
-        }
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      pub im-obj : (f : Arrow 𝒞) → (im 𝒞).obj f ≡ image (Arrow.hom f)
-      im-obj f = refl
-
-      pub im-map : {f g : Arrow 𝒞} (u : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
-          → im 𝒞 $₁ u
-            ≡ kernel-lift
-                (cokernel-π (Arrow.hom g))
-                (image-ι (Arrow.hom f) ≫ Arrow.Hom.right u)
-                (im-ι-comp-π-eq-zero u)
-      im-map u = refl
-
-      pub coim-ι-comp-π-eq-zero : {f g : Arrow 𝒞} (u : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
-          → kernel-ι (Arrow.hom f) ≫ Arrow.Hom.left u ≫ coimage-π (Arrow.hom g) ≐ 𝟘
-      coim-ι-comp-π-eq-zero u =
-          simp (← Category.assoc, coimage-comp-π-eq-zero, decode)
-            (rw (Category.assoc, Arrow.w, kernel-condition_assoc _, zero-comp))
-
-    -- `Abelian.coimage` as a functor from the arrow category.
-    abbrev pub coim {κ} : (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ → Arrowᶜ 𝒞 ⥤ 𝒞
-    coim 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        record {
-          obj = λ f. coimage (Arrow.hom f);
-          map = λ f g u.
-              cokernel-desc (kernel-ι (Arrow.hom f)) (Arrow.Hom.left u ≫ coimage-π (Arrow.hom g))
-                (coim-ι-comp-π-eq-zero u);
-          map_id' =
-              unfold law in
-              λ X. in_eq (
-                coequalizer-hom_ext ⦃coefg = _⦄ (
-                  cokernel-π-desc _ _ (coim-ι-comp-π-eq-zero (𝟙⟨ Arrowᶜ 𝒞 ⟩ X))
-                  ∙ rw Arrow.id_left (Category.id-comp _ ∙ sym (Category.comp-id _))));
-          map_comp' =
-              unfold CategoryStruct-comp in
-              λ X Y Z f g.
-                let e : Arrow.Hom.left (f ≫ g) ≡ Arrow.Hom.left f ≫ Arrow.Hom.left g = refl in
-                in_eq (
-                  coequalizer-hom_ext ⦃coefg = _⦄ (
-                    cokernel-π-desc _ _ (coim-ι-comp-π-eq-zero (f ≫ g))
-                    ∙ ap (◌≫ coimage-π (Arrow.hom Z)) e
-                    ∙ Category.assoc _ _ _
-                    ∙ ap (Arrow.Hom.left f ≫◌) (sym (cokernel-π-desc _ _ (coim-ι-comp-π-eq-zero g)))
-                    ∙ sym (Category.assoc _ _ _)
-                    ∙ ap
-                        (◌≫ cokernel-desc (kernel-ι (Arrow.hom Y))
-                          (Arrow.Hom.left g ≫ coimage-π (Arrow.hom Z)) (coim-ι-comp-π-eq-zero g))
-                        (sym (cokernel-π-desc _ _ (coim-ι-comp-π-eq-zero f)))
-                    ∙ Category.assoc _ _ _));
-        }
-
-    pub coim-map {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {f g : Arrow 𝒞} (u : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
-        → coim 𝒞 $₁ u
-          ≡ cokernel-desc
-              (kernel-ι (Arrow.hom f))
-              (Arrow.Hom.left u ≫ coimage-π (Arrow.hom g))
-              (coim-ι-comp-π-eq-zero u)
-    coim-map u = refl
-
-    pub coim-obj {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (f : Arrow 𝒞)
-        → (coim 𝒞).obj f ≡ coimage (Arrow.hom f)
-    coim-obj f = refl
-
-    -- The image and coimage of an arrow are naturally isomorphic.
-    unfoldable pub coim_iso_im {κ} : (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ → coim 𝒞 ≅ᶠ im 𝒞
-    coim_iso_im 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        NatIso.of_components (λ x. coimage-Iso-image (Arrow.hom x))
-          λ X Y f. in_eq (Arrow.w (coimage_image_comparison_functor 𝒞 $₁ f))
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    pub coim_iso_im-hom-app :
-        (X : Arrow 𝒞) → (⇓ (coim_iso_im 𝒞).hom).app X ≡ coimage_image_comparison (Arrow.hom X)
-    unfolding coim_iso_im coimage_image_comparison cokernel_is_cokernel
-    coim_iso_im-hom-app X = refl
-
-    pub coim_iso_im-inv-app : (X : Arrow 𝒞)
-        → (⇓ (coim_iso_im 𝒞).inv).app X
-          ≡ CategoryTheory.inv (coimage_image_comparison (Arrow.hom X))
-    unfolding coim_iso_im CategoryTheory.inv Classical.choose
-    coim_iso_im-inv-app X = refl
-
-    -- There is a canonical isomorphism between the abelian image and the categorical image of a
-    -- morphism.
-    abbrev pub image-Iso-image : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → image f ≅⟨ 𝒞 ⟩ Limits.image f
-    image-Iso-image f =
-        IsImage.iso_ext
-          (StrongEpiMonoFactorization.to_mono_is_image (image_strong_epi_mono_factorization f))
-          (Image.is_image f)
-
-    pub image-Iso-image-hom-comp-image-ι : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → (image-Iso-image f).hom ≫ Root.image-ι f ≡ kernel-ι (cokernel-π f)
-    image-Iso-image-hom-comp-image-ι f =
-        let s =
-          StrongEpiMonoFactorization.to_mono_is_image (image_strong_epi_mono_factorization f) in
-        simp (IsImage.iso_ext-hom s (Image.is_image f), IsImage.lift-ι s)
-
-    pub image-Iso-image-inv-iota-comp-cokernel-pi :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → Root.image-ι f ≫ cokernel-π f ≐ 𝟘
-    image-Iso-image-inv-iota-comp-cokernel-pi f = in_eq (
-        simp (← cancel_Epi (Root.factor_thru_image f), image-fac_assoc, cokernel-condition f,
-          comp-zero))
-
-    pub image-Iso-image-inv : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → (image-Iso-image f).inv
-          ≡ kernel-lift
-              (cokernel-π f)
-              (Root.image-ι f)
-              (image-Iso-image-inv-iota-comp-cokernel-pi f)
-    image-Iso-image-inv f =
-        let p : Root.image-ι f ≫ cokernel-π f ≡ 𝟘 = simp (← cancel_Epi (Root.factor_thru_image f),
-          image-fac_assoc, cokernel-condition f, comp-zero) in
-        let i : (image-Iso-image f).inv ≡ _ = IsImage.iso_ext-inv _ _ in
-        let ι =
-          equalizer-ι (cokernel-π f) 𝟘 ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄ in
-        image-ext f (
-          equalizer-hom_ext ⦃equfg = dec (HasKernels-has_limit (cokernel-π f)).out⦄ (
-            ap (λ z. (Root.factor_thru_image f ≫ z) ≫ ι) (i ∙ image-is_image-lift _)
-            ∙ ap (◌≫ ι)
-                (image-fac_lift (image_strong_epi_mono_factorization f).to_mono_factorization)
-            ∙ kernel-lift-ι (cokernel-π f) f (in_eq (cokernel-condition f))
-            ∙ sym (
-                Category.assoc (Root.factor_thru_image f)
-                  (kernel-lift (cokernel-π f) (Root.image-ι f) (in_eq p)) ι
-                ∙ ap (Root.factor_thru_image f ≫◌)
-                    (kernel-lift-ι (cokernel-π f) (Root.image-ι f) (in_eq p))
-                ∙ image-fac f)))
-
-    -- In an abelian category, an epi is the cokernel of its kernel. More precisely: If `f` is an
-    -- epimorphism and `s` is some limit kernel cone on `f`, then `f` is a cokernel of the inclusion
-    -- morphism of the fork `s`.
-    unfoldable pub epi_is_cokernel_of_kernel :
-        {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃epif : Epi f⦄ (s : Fork f 𝟘) (h : IsLimit s)
-        → IsColimit (CokernelCofork.of_π f (in_eq (KernelFork.condition s)))
-    epi_is_cokernel_of_kernel s h = NonPreadditiveAbelian.epi_is_cokernel_of_kernel s h
-
-    -- In an abelian category, a mono is the kernel of its cokernel. More precisely: If `f` is a
-    -- monomorphism and `s` is some colimit cokernel cocone on `f`, then `f` is a kernel of the
-    -- projection morphism of the cofork `s`.
-    unfoldable pub mono_is_kernel_of_cokernel :
-        {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃monof : Mono f⦄ (s : Cofork f 𝟘) (h : IsColimit s)
-        → IsLimit (KernelFork.of_ι f (in_eq (CokernelCofork.condition s)))
-    mono_is_kernel_of_cokernel s h = NonPreadditiveAbelian.mono_is_kernel_of_cokernel s h
-
-    -- In an abelian category, any morphism that turns to zero when precomposed with the kernel of
-    -- an epimorphism factors through that epimorphism.
-    unfoldable pub epi_desc :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ {T : C} (g : X ⟶⟨ 𝒞 ⟩ T) (hg : kernel-ι f ≫ g ≐ 𝟘)
-        → Y ⟶⟨ 𝒞 ⟩ T
-    epi_desc f ⦃epif⦄ g hg =
-        let instance if' = HasLimit.dec (parallel_pair f 𝟘) (HasKernels-has_limit f).out in
-        (epi_is_cokernel_of_kernel (limit-cone (parallel_pair f 𝟘))
-            (limit-is_limit (parallel_pair f 𝟘))).desc
-          (CokernelCofork.of_π g hg)
-
-    pub comp-epi_desc :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ {T : C} (g : X ⟶⟨ 𝒞 ⟩ T) (hg : kernel-ι f ≫ g ≐ 𝟘)
-        → f ≫ epi_desc f g hg ≡ g
-    unfolding epi_desc
-    comp-epi_desc f g hg =
-        IsColimit.fac
-          (epi_is_cokernel_of_kernel (limit-cone (parallel_pair f 𝟘))
-            (limit-is_limit (parallel_pair f 𝟘)))
-          (CokernelCofork.of_π g hg) WalkingParallelPair.one
-
-    pub comp-epi_desc_assoc :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ {T : C} (g : X ⟶⟨ 𝒞 ⟩ T) (hg : kernel-ι f ≫ g ≐ 𝟘)
-        {Z : C} (h : T ⟶⟨ 𝒞 ⟩ Z)
-        → f ≫ epi_desc f g hg ≫ h ≡ g ≫ h
-    comp-epi_desc_assoc f g hg h =
-        rw (← Category.assoc) (Reassoc.eq-whisker' (comp-epi_desc f g hg) h)
-
-    -- In an abelian category, any morphism that turns to zero when postcomposed with the cokernel
-    -- of a monomorphism factors through that monomorphism.
-    unfoldable pub mono_lift :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ {T : C} (g : T ⟶⟨ 𝒞 ⟩ Y)
-        (hg : g ≫ cokernel-π f ≐ 𝟘)
-        → T ⟶⟨ 𝒞 ⟩ X
-    mono_lift f g hg =
-        let instance if' = HasColimit.dec (parallel_pair f 𝟘) (HasCokernels-has_colimit f).out in
-        (mono_is_kernel_of_cokernel (colimit-cocone (parallel_pair f 𝟘))
-            (colimit-is_colimit (parallel_pair f 𝟘))).lift
-          (KernelFork.of_ι g hg)
-
-    pub mono_lift-comp :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ {T : C} (g : T ⟶⟨ 𝒞 ⟩ Y)
-        (hg : g ≫ cokernel-π f ≐ 𝟘)
-        → mono_lift f g hg ≫ f ≡ g
-    unfolding mono_lift
-    mono_lift-comp f g hg =
-        IsLimit.fac (mono_is_kernel_of_cokernel {f = f} _ (colimit-is_colimit _ ⦃colF = _⦄))
-          (KernelFork.of_ι g hg) WalkingParallelPair.zero
-
-    pub mono_lift-comp_assoc :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ {T : C} (g : T ⟶⟨ 𝒞 ⟩ Y)
-        (hg : g ≫ cokernel-π f ≐ 𝟘) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
-        → mono_lift f g hg ≫ f ≫ h ≡ g ≫ h
-    mono_lift-comp_assoc f g hg h =
-        sym (Category.assoc _ f h) ∙ Reassoc.eq-whisker' (mono_lift-comp f g hg) h
-
-    -- If `F : 𝒟 ⥤ 𝒞` is a functor to an abelian category, `i : X ⟶ Y` is a morphism admitting a
-    -- cokernel such that `F` preserves this cokernel and `F $₁ i` is a mono, then `F.obj X`
-    -- identifies to the kernel of `F $₁ (cokernel-π i)`.
-    unfoldable pub is_limit_map_cone_of_kernel_fork_of_ι {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {X Y : D}
-        (i : X ⟶⟨ 𝒟 ⟩ Y) ⦃coki : HasCokernel i⦄ (F : 𝒟 ⥤ 𝒞)
-        ⦃pzmF : Functor.PreservesZeroMorphisms F⦄ ⦃monoFi : Mono (F $₁ i)⦄
-        ⦃pciF : PreservesColimit (parallel_pair i 𝟘) F⦄
-        → IsLimit (Functor.map_cone F (KernelFork.of_ι i (in_eq (cokernel-condition i))))
-    unfolding CategoryStruct-comp CategoryStruct-id parallel_pair-ext
-    is_limit_map_cone_of_kernel_fork_of_ι {X} {Y} i F ⦃monoFi⦄ =
-        let instance ipciF = has_cokernel_map_of_preserves F i in
-        let e : parallel_pair (cokernel-π (F $₁ i)) 𝟘 ≅ᶠ parallel_pair (cokernel-π i) 𝟘 ⋙ F =
-          parallel_pair-ext (Iso.refl 𝒞 _)
-            (as_iso (cokernel_comparison i F) ⦃isof = is_iso_cokernel_comparison F i⦄)
-            (in_eq (π-comp-cokernel_comparison i F ∙ sym (Category.id-comp (F $₁ cokernel-π i))))
-            (in_eq
-              (simp (zero-comp ⦃𝒞 = 𝒞⦄ {X = _}, Functor.map-zero, comp-zero ⦃𝒞 = 𝒞⦄ {X = _}))) in
-        let cof =
-          Cofork.of_π (cokernel-π (F $₁ i)) (in_eq (cokernel-condition (F $₁ i) ∙ sym zero-comp)) in
-        ⟦ IsLimit.postcompose_inv_equiv e
-            (Functor.map_cone F (KernelFork.of_ι i (in_eq (cokernel-condition i)))) ⟧
-          (IsLimit.of_iso_limit (mono_is_kernel_of_cokernel cof (cokernel_is_cokernel (F $₁ i))) (
-            Fork.ext {Y = cof.pt} {f = Cofork.π {g = 𝟘} cof} {g = 𝟘} (Iso.refl 𝒞 _)
-              (in_eq (Category.id-comp _ ∙ Category.comp-id (F $₁ i)))))
-
-    -- If `F : 𝒟 ⥤ 𝒞` is a functor to an abelian category, `p : X ⟶ Y` is a morphism admitting a
-    -- kernel such that `F` preserves this kernel and `F $₁ p` is an epi, then `F.obj Y` identifies
-    -- to the cokernel of `F $₁ (kernel-ι p)`.
-    unfoldable pub is_colimit_map_cocone_of_cokernel_cofork_of_π {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {X Y : D}
-        (p : X ⟶⟨ 𝒟 ⟩ Y) ⦃kerp : HasKernel p⦄ (F : 𝒟 ⥤ 𝒞) ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
-        ⦃epiFp : Epi (F $₁ p)⦄ ⦃plpF : PreservesLimit (parallel_pair p 𝟘) F⦄
-        → IsColimit (Functor.map_cocone F (CokernelCofork.of_π p (in_eq (kernel-condition p))))
-    unfolding CategoryStruct-comp parallel_pair-ext
-    is_colimit_map_cocone_of_cokernel_cofork_of_π {X} p F ⦃epiFp⦄ =
-        let e : parallel_pair (kernel-ι p) 𝟘 ⋙ F ≅ᶠ parallel_pair (kernel-ι (F $₁ p)) 𝟘 =
-          parallel_pair-ext (as_iso (kernel_comparison p F) ⦃isof = is_iso_kernel_comparison F p⦄)
-            (Iso.refl 𝒞 ((parallel_pair (kernel-ι p) 𝟘 ⋙ F).obj WalkingParallelPair.one))
-            (in_eq (
-              simp (parallel_pair-map_left, Iso.refl_hom, as_iso-hom, Category.comp-id,
-                  kernel_comparison-comp-ι)
-                refl))
-            (in_eq (Category.comp-id _ ∙ Functor.map-zero F _ _ ∙ sym comp-zero)) in
-        ⟦ IsColimit.precompose_inv_equiv e
-            (Functor.map_cocone F (CokernelCofork.of_π p (in_eq (kernel-condition p)))) ⟧
-          let fork =
-              Fork.of_ι {f = F $₁ p} {g = 𝟘} (kernel-ι (F $₁ p))
-                (in_eq (kernel-condition (F $₁ p) ∙ sym comp-zero)) in
-            let cofork =
-              CokernelCofork.of_π {f = Fork.ι {f = F $₁ p} {g = 𝟘} fork} (F $₁ p)
-                (in_eq (Fork.condition fork ∙ comp-zero)) in
-            let hp = epi_is_cokernel_of_kernel fork (kernel_is_kernel (F $₁ p)) in
-            IsColimit.of_iso_colimit hp (
-              Cofork.ext {X = fork.pt} {f = Fork.ι {f = F $₁ p} {g = 𝟘} fork} {g = 𝟘}
-                (Iso.refl 𝒞 cofork.pt) (rw (Category.comp-id, Category.id-comp) in_refl))
-
-    instance pub has_equalizers : HasEqualizers 𝒞
-    has_equalizers = Preadditive.HasEqualizers-of_HasKernels
-
-    -- Any abelian category has pullbacks
-    instance pub has_pullbacks : HasPullbacks 𝒞
-    has_pullbacks = HasPullbacks.of_HasBinaryProducts_of_HasEqualizers _
-
-    instance pub has_coequalizers : HasCoequalizers 𝒞
-    has_coequalizers = Preadditive.HasCoequalizers-of_HasCokernels
-
-    -- Any abelian category has pushouts
-    instance pub has_pushouts : HasPushouts 𝒞
-    has_pushouts =
-        HasPushouts.of_HasBinaryCoproducts_of_HasCoequalizers C
-          ⦃bcC = mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.has_binary_coproducts_of_has_binary_biproducts⦄
-
-    instance pub has_finite_limits : HasFiniteLimits 𝒞
-    has_finite_limits = HasFiniteLimits.of_HasEqualizers-and_finite_products
-
-    instance pub has_finite_colimits : HasFiniteColimits 𝒞
-    has_finite_colimits =
-        HasFiniteColimits.of_HasCoequalizers-and_finite_coproducts
-          ⦃fcC = has_finite_coproducts_of_has_finite_biproducts C ⦃fbC = has_finite_biproducts⦄⦄
-
-  pub mod PullbackToBiproductIsKernel where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃pulC : HasPullbacks 𝒞⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) where
-      -- This section contains a slightly technical result about pullbacks and biproducts.
-      --     We will need it in the proof that the pullback of an epimorphism is an epimorphism.
-
-      -- The canonical map `pullback f g ⟶ X ⊞⟨ 𝒞 ⟩ Y`
-      abbrev pub pullback_to_biproduct : pullback f g ⟶⟨ 𝒞 ⟩ X ⊞⟨ 𝒞 ⟩ Y
-      pullback_to_biproduct = biprod-lift (pullback-fst f g) (pullback-snd f g)
-
-      -- The canonical map `pullback f g ⟶ X ⊞⟨ 𝒞 ⟩ Y` induces a kernel cone on the map
-      -- `X ⊞⟨ 𝒞 ⟩ Y ⟶ Z` induced by `f` and `g`. A slightly more intuitive way to think of this may
-      -- be that it induces an equalizer fork on the maps induced by `(f, 𝟘)` and `(𝟘, g)`.
-      abbrev pub pullback_to_biproduct_fork : KernelFork (biprod-desc f (- g))
-      pullback_to_biproduct_fork = KernelFork.of_ι pullback_to_biproduct (
-          rw
-            (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {f = pullback-fst f g} {g = pullback-snd f g} {h = f}
-                {i = - g},
-              Preadditive.comp-neg, pullback-condition ⦃𝒞 = 𝒞⦄,
-              let a : pullback-snd f g ≫ g + - pullback-snd f g ≫ g ≡ 𝟘 =
-                  by_abel (reify vectors) tt in
-                a)
-            in_refl)
-
-      -- The canonical map `pullback f g ⟶ X ⊞⟨ 𝒞 ⟩ Y` is a kernel of the map induced by
-      -- `(f, - g)`.
-      unfoldable pub is_limit_pullback_to_biproduct : IsLimit pullback_to_biproduct_fork
-      is_limit_pullback_to_biproduct =
-          Fork.IsLimit.mk _
-            (λ s. pullback-lift (Fork.ι s ≫ biprod-fst 𝒞) (Fork.ι s ≫ biprod-snd 𝒞) (in_eq (w s)))
-            (λ s. in_eq (
-              biprod-hom_ext _ _
-                (rw (e, Category.assoc, biprod-lift-fst, pullback-lift-fst _ _ (in_eq (w s))))
-                (rw (e, Category.assoc, biprod-lift-snd, pullback-lift-snd _ _ (in_eq (w s))))))
-            λ s m h. in_eq (
-              pullback-hom_ext
-                (rw (pullback-lift-fst _ _ (in_eq (w s)), ← h, Category.assoc, e, biprod-lift-fst))
-                (rw (pullback-lift-snd _ _ (in_eq (w s)), ← h, Category.assoc, e, biprod-lift-snd)))
-        where
-          w : (s : Fork (biprod-desc f (- g)) 𝟘)
-              → (Fork.ι s ≫ biprod-fst 𝒞) ≫ f ≡ (Fork.ι s ≫ biprod-snd 𝒞) ≫ g
-          w s = sub-eq-zero.0 (
-              rw (Category.assoc, Category.assoc, ← Preadditive.comp-sub, sub-eq-add-neg,
-                ← Preadditive.comp-neg, ← biprod-desc-eq, KernelFork.condition s))
-
-          c : biprod-lift (pullback-fst f g) (pullback-snd f g) ≫ biprod-desc f (- g) ≡ 𝟘
-          c = rw (biprod-lift-desc, Preadditive.comp-neg,
-              ← sub-eq-add-neg ((pullback-fst f g) ≫ f) ((pullback-snd f g) ≫ g),
-              pullback-condition {C = C}, sub_self ((pullback-snd f g) ≫ g))
-
-          e : Fork.ι pullback_to_biproduct_fork ≡ biprod-lift (pullback-fst f g) (pullback-snd f g)
-          e = KernelFork.ι-of_ι _ _ (in_eq c)
-
-  pub mod BiproductToPushoutIsCokernel where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃pusC : HasPushouts 𝒞⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) where
-      -- The canonical map `Y ⊞⟨ 𝒞 ⟩ Z ⟶ pushout f g`
-      abbrev pub biproduct_to_pushout : Y ⊞⟨ 𝒞 ⟩ Z ⟶⟨ 𝒞 ⟩ pushout f g
-      biproduct_to_pushout = biprod-desc (pushout-inl f g) (pushout-inr f g)
-
-      pub biproduct_to_pushout_cofork-lift-comp-eq-zero :
-          biprod-lift f (- g) ≫ biproduct_to_pushout ≐ 𝟘
-      biproduct_to_pushout_cofork-lift-comp-eq-zero =
-          rw
-            (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {f = f} {g = - g} {h = pushout-inl f g} {i = pushout-inr f g},
-              Preadditive.neg-comp, pushout-condition ⦃𝒞 = 𝒞⦄,
-              let a : g ≫ pushout-inr f g + - g ≫ pushout-inr f g ≡ 𝟘 =
-                  by_abel (reify vectors) tt in
-                a)
-            in_refl
-
-      -- The canonical map `Y ⊞⟨ 𝒞 ⟩ Z ⟶ pushout f g` induces a cokernel cofork on the map
-      -- `X ⟶ Y ⊞⟨ 𝒞 ⟩ Z` induced by `f` and `- g`.
-      abbrev pub biproduct_to_pushout_cofork : CokernelCofork (biprod-lift f (- g))
-      biproduct_to_pushout_cofork = CokernelCofork.of_π biproduct_to_pushout (
-          rw (biprod-lift-desc {f = f} {g = - g}, Preadditive.neg-comp, pushout-condition,
-              let a : g ≫ pushout-inr f g + - g ≫ pushout-inr f g ≡ 𝟘 =
-                  by_abel (reify vectors) tt in
-                a)
-            in_refl)
-
-      -- The cofork induced by the canonical map `Y ⊞⟨ 𝒞 ⟩ Z ⟶ pushout f g` is in fact a colimit
-      -- cokernel cofork.
-      unfoldable pub is_colimit_biproduct_to_pushout : IsColimit biproduct_to_pushout_cofork
-      is_colimit_biproduct_to_pushout =
-          Cofork.IsColimit.mk biproduct_to_pushout_cofork
-            (λ s.
-              pushout-desc (biprod-inl 𝒞 ≫ Cofork.π s) (biprod-inr 𝒞 ≫ Cofork.π s) (in_eq (w s)))
-            (λ s. in_eq (
-              biprod-hom_ext' _ _
-                (rw (p, ← Category.assoc, biprod-inl-desc, pushout-inl-desc _ _ (in_eq (w s))))
-                (rw (p, ← Category.assoc, biprod-inr-desc, pushout-inr-desc _ _ (in_eq (w s))))))
-            λ s m h. in_eq (
-              pushout-hom_ext
-                (rw (pushout-inl-desc _ _ (in_eq (w s)), ← h, p, ← Category.assoc, biprod-inl-desc))
-                (rw
-                  (pushout-inr-desc _ _ (in_eq (w s)), ← h, p, ← Category.assoc, biprod-inr-desc)))
-        where
-          w : (s : Cofork (biprod-lift f (- g)) 𝟘)
-              → f ≫ biprod-inl 𝒞 ≫ Cofork.π s ≡ g ≫ biprod-inr 𝒞 ≫ Cofork.π s
-          w s = sub-eq-zero.0 (
-              rw (← Category.assoc, ← Category.assoc, ← Preadditive.sub-comp, sub-eq-add-neg,
-                ← Preadditive.neg-comp, ← biprod-lift-eq, Cofork.condition s, zero-comp))
-
-          p : Cofork.π biproduct_to_pushout_cofork ≡ biproduct_to_pushout
-          p =
-              CokernelCofork.π-of_π (biprod-lift f (- g)) _
-                biproduct_to_pushout_cofork-lift-comp-eq-zero
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    mod _ ⦃pulC : HasPullbacks 𝒞⦄ where
-      -- In an abelian category, the pullback of an epimorphism is an epimorphism.
-      -- Proof from [aluffi2016, IX.2.3], cf. [borceux-vol2, 1.7.6]
-      instance pub epi_pullback_of_epi_f :
-          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃epif : Epi f⦄ → Epi (pullback-snd f g)
-      epi_pullback_of_epi_f {X} {Y} f g = Preadditive.Epi-of_cancel_zero _ λ R e h.
-          let hu : PullbackToBiproductIsKernel.pullback_to_biproduct f g ≫ biprod-desc {X = X} 𝟘 e
-              ≡ 𝟘 =
-            simp (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {T = _}, comp-zero ⦃𝒞 = 𝒞⦄ {X = _},
-                zero-add {M = pullback f g ⟶⟨ 𝒞 ⟩ R} _)
-              h in
-          let l =
-            CokernelCofork.IsColimit.desc'
-              (epi_is_cokernel_of_kernel ⦃epif = biprod-epi_desc_of_epi_left f (- g)⦄
-                (PullbackToBiproductIsKernel.pullback_to_biproduct_fork f g)
-                (PullbackToBiproductIsKernel.is_limit_pullback_to_biproduct f g))
-              (biprod-desc {X = X} 𝟘 e) (in_eq hu) in
-          let k : biprod-desc f (- g) ≫ l.0 ≡ biprod-desc {X = X} 𝟘 e = out_eq l.1 in
-          let z : l.0 ≡ 𝟘 = (cancel_Epi f).0 (
-            rw (comp-zero ⦃𝒞 = 𝒞⦄ {X = _}) (
-              ap (λ x. x ≫ l.0) (sym (biprod-inl-desc f (- g)))
-              ∙ Category.assoc _ _ _
-              ∙ ap (λ x. biprod-inl 𝒞 {Y = Y} ≫ x) k
-              ∙ biprod-inl-desc 𝟘 e)) in
-          sym (biprod-inr-desc {X = X} 𝟘 e)
-          ∙ ap (λ x. biprod-inr 𝒞 {X = X} ≫ x) (sym k)
-          ∙ ap (λ x. biprod-inr 𝒞 {X = X} ≫ biprod-desc f (- g) ≫ x) z
-          ∙ sym (Category.assoc _ _ _)
-          ∙ comp-zero
-
-      -- In an abelian category, the pullback of an epimorphism is an epimorphism.
-      instance pub epi_pullback_of_epi_g :
-          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃epig : Epi g⦄ → Epi (pullback-fst f g)
-      epi_pullback_of_epi_g f g = Preadditive.Epi-of_cancel_zero _ λ R e h.
-          let u = biprod-desc e 𝟘 in
-          let hu0 : PullbackToBiproductIsKernel.pullback_to_biproduct f g ≫ u ≡ 𝟘 =
-            biprod-lift-desc ∙ ap₂ ◌+◌ h comp-zero ∙ add-zero 𝟘 in
-          let hu : Fork.ι (PullbackToBiproductIsKernel.pullback_to_biproduct_fork f g) ≫ u ≡ 𝟘 =
-            hu0 in
-          let dd =
-            CokernelCofork.IsColimit.desc'
-              (epi_is_cokernel_of_kernel ⦃epif = ep⦄ _
-                (PullbackToBiproductIsKernel.is_limit_pullback_to_biproduct f g))
-              u (in_eq hu) in
-          let hd : biprod-desc f (- g) ≫ dd.0 ≡ u = out_eq dd.1 in
-          let h1 : (- g) ≫ dd.0 ≡ 𝟘 =
-            ap (◌≫ dd.0) (sym (biprod-inr-desc f (- g)))
-            ∙ Category.assoc _ _ _
-            ∙ ap (biprod-inr 𝒞 ≫◌) hd
-            ∙ biprod-inr-desc e 𝟘 in
-          sym (biprod-inl-desc e 𝟘)
-          ∙ ap (biprod-inl 𝒞 ≫◌) (
-              sym hd
-              ∙ ap (biprod-desc f (- g) ≫◌)
-                  ((cancel_Epi (- g) ⦃epif = Preadditive.epi_neg_hom⦄).0 (h1 ∙ sym comp-zero))
-              ∙ comp-zero)
-          ∙ comp-zero
-        where
-          ep : Epi (biprod-desc f (- g))
-          ep = Preadditive.Epi-of_cancel_zero _ λ R k hk.
-              (cancel_Epi (- g) ⦃epif = Preadditive.epi_neg_hom⦄).0 (
-                ap (◌≫ k) (sym (biprod-inr-desc f (- g)))
-                ∙ Category.assoc _ _ _
-                ∙ ap (biprod-inr 𝒞 ≫◌) hk
-                ∙ comp-zero
-                ∙ sym comp-zero)
-
-      pub Epi-snd_of_IsLimit :
-          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃epif : Epi f⦄ {s : PullbackCone f g}
-          (hs : IsLimit ⦃𝒥 = _⦄ s)
-          → Epi (PullbackCone.snd s)
-      Epi-snd_of_IsLimit f g hs = Epi.of_Epi_fac (
-          IsLimit.cone_point_unique_up_to_iso-hom-comp ⦃𝒥 = _⦄ (limit-is_limit ⦃𝒥 = _⦄ _) hs
-            WalkingCospan.right)
-
-      pub Epi-fst_of_IsLimit :
-          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃epig : Epi g⦄ {s : PullbackCone f g}
-          (hs : IsLimit ⦃𝒥 = _⦄ s)
-          → Epi (PullbackCone.fst s)
-      Epi-fst_of_IsLimit f g hs = Epi.of_Epi_fac (
-          IsLimit.cone_point_unique_up_to_iso-hom-comp ⦃𝒥 = _⦄ (limit-is_limit ⦃𝒥 = _⦄ _) hs
-            WalkingCospan.left)
-
-      -- Suppose `f` and `g` are two morphisms with a common codomain and suppose we have written
-      -- `g` as an epimorphism followed by a monomorphism. If `f` factors through the mono part of
-      -- this factorization, then any pullback of `g` along `f` is an epimorphism.
-      pub Epi-fst_of_factor_thru-Epi-Mono-factorization :
-          {W X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) (g₁ : Y ⟶⟨ 𝒞 ⟩ W) ⦃epig₁ : Epi g₁⦄
-          (g₂ : W ⟶⟨ 𝒞 ⟩ Z) ⦃monog₂ : Mono g₂⦄ (hg : g₁ ≫ g₂ ≡ g) (f' : X ⟶⟨ 𝒞 ⟩ W)
-          (hf : f' ≫ g₂ ≡ f) (t : PullbackCone f g) (ht : IsLimit ⦃𝒥 = _⦄ t)
-          → Epi (PullbackCone.fst t)
-      Epi-fst_of_factor_thru-Epi-Mono-factorization f g g₁ g₂ hg f' hf t ht =
-          Epi-fst_of_IsLimit f' g₁
-            (PullbackCone.is_limit_of_factors f g g₂ f' g₁ (in_eq hf) (in_eq hg) t ht)
-
-    mod _ ⦃pusC : HasPushouts 𝒞⦄ where
-      instance pub mono_pushout_of_mono_f :
-          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃monof : Mono f⦄ → Mono (pushout-inr f g)
-      mono_pushout_of_mono_f {Y} {Z} f g = Preadditive.Mono-of_cancel_zero _ λ R e h.
-          let hu : biprod-lift {X = Y} 𝟘 e ≫ BiproductToPushoutIsCokernel.biproduct_to_pushout f g
-              ≡ 𝟘 =
-            simp (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {T = _}, zero-comp ⦃𝒞 = 𝒞⦄ {X = _},
-                zero-add {M = R ⟶⟨ 𝒞 ⟩ pushout f g} _)
-              h in
-          let l =
-            KernelFork.IsLimit.lift'
-              (mono_is_kernel_of_cokernel ⦃monof = biprod-mono_lift_of_mono_left f (- g)⦄
-                (BiproductToPushoutIsCokernel.biproduct_to_pushout_cofork f g)
-                (BiproductToPushoutIsCokernel.is_colimit_biproduct_to_pushout f g))
-              (biprod-lift {X = Y} 𝟘 e) (in_eq hu) in
-          let k : l.0 ≫ biprod-lift f (- g) ≡ biprod-lift {X = Y} 𝟘 e = out_eq l.1 in
-          let z : l.0 ≡ 𝟘 = (cancel_Mono f).0 (
-            rw (zero-comp ⦃𝒞 = 𝒞⦄ {X = _}) (
-              ap (λ x. l.0 ≫ x) (sym (biprod-lift-fst f (- g)))
-              ∙ sym (Category.assoc _ _ _)
-              ∙ ap (λ x. x ≫ biprod-fst 𝒞 {Y = Z}) k
-              ∙ biprod-lift-fst 𝟘 e)) in
-          sym (biprod-lift-snd {X = Y} 𝟘 e)
-          ∙ ap (λ x. x ≫ biprod-snd 𝒞 {X = Y}) (sym k)
-          ∙ ap (λ x. (x ≫ biprod-lift f (- g)) ≫ biprod-snd 𝒞 {X = Y}) z
-          ∙ Category.assoc _ _ _
-          ∙ zero-comp
-
-      instance pub mono_pushout_of_mono_g :
-          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃monog : Mono g⦄ → Mono (pushout-inl f g)
-      mono_pushout_of_mono_g {Y} {Z} f g ⦃monog⦄ =
-          let instance imonog = Preadditive.mono_neg_hom ⦃monof = monog⦄ in
-          Preadditive.Mono-of_cancel_zero (pushout-inl f g) λ R e h.
-            let hu : biprod-lift {Y = Z} e 𝟘 ≫ BiproductToPushoutIsCokernel.biproduct_to_pushout f g
-                ≡ 𝟘 =
-              simp (biprod-lift-desc ⦃𝒞 = 𝒞⦄ {T = _}, zero-comp ⦃𝒞 = 𝒞⦄ {X = _},
-                  add-zero {M = R ⟶⟨ 𝒞 ⟩ pushout f g} _)
-                h in
-            let l =
-              KernelFork.IsLimit.lift'
-                (mono_is_kernel_of_cokernel ⦃monof = biprod-mono_lift_of_mono_right f (- g)⦄
-                  (BiproductToPushoutIsCokernel.biproduct_to_pushout_cofork f g)
-                  (BiproductToPushoutIsCokernel.is_colimit_biproduct_to_pushout f g))
-                (biprod-lift {Y = Z} e 𝟘) (in_eq hu) in
-            let hd : l.0 ≫ biprod-lift f (- g) ≡ biprod-lift {Y = Z} e 𝟘 = dec l.1 in
-            let t : l.0 ≫ (- g) ≡ 𝟘 =
-              sym (ap (l.0 ≫◌) (biprod-lift-snd f (- g)))
-              ∙ sym (Category.assoc _ _ _)
-              ∙ ap (◌≫ biprod-snd 𝒞 {X = Y}) hd
-              ∙ biprod-lift-snd e (𝟘 {α = R ⟶⟨ 𝒞 ⟩ Z}) in
-            let t' : l.0 ≡ 𝟘 = (cancel_Mono (- g)).0 (t ∙ sym zero-comp) in
-            sym (biprod-lift-fst e (𝟘 {α = R ⟶⟨ 𝒞 ⟩ Z}))
-            ∙ ap (◌≫ biprod-fst 𝒞 {Y = Z}) (sym hd)
-            ∙ rw (t', Category.assoc) zero-comp
-
-      pub Mono-inr_of_IsColimit :
-          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃monof : Mono f⦄ {s : PushoutCocone f g}
-          (hs : IsColimit ⦃𝒥 = _⦄ s)
-          → Mono (PushoutCocone.inr s)
-      Mono-inr_of_IsColimit f g hs = Mono.of_Mono_fac (
-          IsColimit.comp-cocone_point_unique_up_to_iso-hom ⦃𝒥 = _⦄ hs (colimit-is_colimit ⦃𝒥 = _⦄ _)
-            WalkingSpan.right)
-
-      pub Mono-inl_of_IsColimit :
-          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃monog : Mono g⦄ {s : PushoutCocone f g}
-          (hs : IsColimit ⦃𝒥 = _⦄ s)
-          → Mono (PushoutCocone.inl s)
-      Mono-inl_of_IsColimit f g hs = Mono.of_Mono_fac (
-          IsColimit.comp-cocone_point_unique_up_to_iso-hom ⦃𝒥 = _⦄ hs (colimit-is_colimit ⦃𝒥 = _⦄ _)
-            WalkingSpan.left)
-
-      -- Suppose `f` and `g` are two morphisms with a common domain and suppose we have written `g`
-      -- as an epimorphism followed by a monomorphism. If `f` factors through the epi part of this
-      -- factorization, then any pushout of `g` along `f` is a monomorphism.
-      pub Mono-inl_of_factor_thru-Epi-Mono-factorization :
-          {W X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z) (g₁ : X ⟶⟨ 𝒞 ⟩ W) ⦃epig₁ : Epi g₁⦄
-          (g₂ : W ⟶⟨ 𝒞 ⟩ Z) ⦃monog₂ : Mono g₂⦄ (hg : g₁ ≫ g₂ ≡ g) (f' : W ⟶⟨ 𝒞 ⟩ Y)
-          (hf : g₁ ≫ f' ≡ f) (t : PushoutCocone f g) (ht : IsColimit ⦃𝒥 = _⦄ t)
-          → Mono (PushoutCocone.inl t)
-      Mono-inl_of_factor_thru-Epi-Mono-factorization f g g₁ g₂ hg f' hf t ht =
-          Mono-inl_of_IsColimit f' g₂
-            (PushoutCocone.is_colimit_of_factors f g g₁ f' g₂ (in_eq hf) (in_eq hg) t ht)
-
-pub from Abelian.OfCoimageImageComparisonIsIso use
-    is_iso_e_image_mono_factorization as Abelian-OfCoimageImageComparisonIsIso-is_iso_e_image_mono_factorization,
-    is_iso_m_image_mono_factorization as Abelian-OfCoimageImageComparisonIsIso-is_iso_m_image_mono_factorization
-pub from Abelian use
-    has_binary_biproducts as Abelian-has_binary_biproducts,
-    has_zero_object as Abelian-has_zero_object,
-    non_preadditive_abelian as Abelian-non_preadditive_abelian,
-    mono_factor_thru_coimage as Abelian-mono_factor_thru_coimage,
-    is_iso_factor_thru_coimage as Abelian-is_iso_factor_thru_coimage,
-    has_strong_epi_mono_factorizations as Abelian-has_strong_epi_mono_factorizations,
-    is_iso_coimage_image_comparison as Abelian-is_iso_coimage_image_comparison,
-    has_equalizers as Abelian-has_equalizers, has_pullbacks as Abelian-has_pullbacks,
-    has_coequalizers as Abelian-has_coequalizers, has_pushouts as Abelian-has_pushouts,
-    has_finite_limits as Abelian-has_finite_limits,
-    has_finite_colimits as Abelian-has_finite_colimits,
-    epi_pullback_of_epi_f as Abelian-epi_pullback_of_epi_f,
-    epi_pullback_of_epi_g as Abelian-epi_pullback_of_epi_g,
-    mono_pushout_of_mono_f as Abelian-mono_pushout_of_mono_f,
-    mono_pushout_of_mono_g as Abelian-mono_pushout_of_mono_g
-
-pub mod NonPreadditiveAbelian where
-  -- Every `NonPreadditiveAbelian` category can be promoted to an abelian category.
-  abbrev pub abelian {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃npaC : NonPreadditiveAbelian 𝒞⦄
-      → Abelian 𝒞
-  abelian 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      record {
-        to_preadditive = preadditive 𝒞;
-        to_is_normal_mono_category =
-            unfold law in
-            let instance i𝒞' = 𝒞 in
-            let instance inpaC = preadditive 𝒞 in
-            IsNormalMonoCategory.mk λ _ _ f x. Nonempty.intro (normal_mono_of_mono f ⦃monof = x⦄);
-        to_is_normal_epi_category =
-            unfold law in
-            let instance i𝒞' = 𝒞 in
-            let instance inpaC = preadditive 𝒞 in
-            IsNormalEpiCategory.mk λ _ _ f x. Nonempty.intro (normal_epi_of_epi f ⦃epif = x⦄);
-        has_finite_products = NonPreadditiveAbelian-has_finite_products;
-        has_kernels = NonPreadditiveAbelian-has_kernels;
-        has_cokernels = NonPreadditiveAbelian-has_cokernels;
-      }
-
-pub mod Abelian where
-  -- A preadditive category `C` with finite products is abelian when this
-  -- structure is nonempty for any morphism `f` in `C`, see `Abelian.mk'`.
-  pub record AbelianStruct {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃paC : Preadditive 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) : Type (ℓ ⊔ κ) where
-    -- a limit kernel fork of `f`
-    pub kernel_fork : KernelFork f
-    -- the kernel fork is a limit
-    pub is_limit_kernel_fork : IsLimit kernel_fork
-    -- a colimit cokernel cofork of `f`
-    pub cokernel_cofork : CokernelCofork f
-    -- the cokernel cofork is a colimit
-    pub is_colimit_cokernel_cofork : IsColimit cokernel_cofork
-    -- the image of `f`
-    pub image : C
-    -- the projection to the image
-    pub imageπ : X ⟶⟨ 𝒞 ⟩ image
-    pub ι_imageπ' : Fork.ι {f = f} {g = 𝟘} kernel_fork ≫ imageπ ≐ 𝟘
-    -- the image is a cokernel
-    pub image_is_cokernel : IsColimit (CokernelCofork.of_π imageπ ι_imageπ')
-    -- the inclusion of the image
-    pub imageι : image ⟶⟨ 𝒞 ⟩ Y
-    pub imageι_π' : imageι ≫ Cofork.π {f = f} {g = 𝟘} cokernel_cofork ≐ 𝟘
-    -- the image is a kernel
-    pub image_is_kernel : IsLimit (KernelFork.of_ι imageι imageι_π')
-    pub fac' : imageπ ≫ imageι ≐ f
-
-  pub mod AbelianStruct where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
-        {f : X ⟶⟨ 𝒞 ⟩ Y} where
-      instance pub coded : Coded (AbelianStruct f)
-      coded = hlevel (codes, WalkingParallelPair.coded, Cone.coded, IsLimit.coded, Cocone.coded,
-          IsColimit.coded, Quiver.Hom-coded)
-
-      pub image_ι-π_assoc : (s : AbelianStruct f) {Z : C} (h : s.cokernel_cofork.pt ⟶⟨ 𝒞 ⟩ Z)
-          → s.imageι ≫ Cofork.π s.cokernel_cofork ≫ h ≡ 𝟘 ≫ h
-      image_ι-π_assoc s h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (dec s.imageι_π') h
-
-      pub fac_assoc :
-          (s : AbelianStruct f) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → s.imageπ ≫ s.imageι ≫ h ≡ f ≫ h
-      fac_assoc s h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (dec s.fac') h
-
-      pub ι-image_π_assoc : (s : AbelianStruct f) {Z : C} (h : s.image ⟶⟨ 𝒞 ⟩ Z)
-          → Fork.ι s.kernel_fork ≫ s.imageπ ≫ h ≡ 𝟘 ≫ h
-      ι-image_π_assoc s h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (dec s.ι_imageπ') h
-
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
-        {f : X ⟶⟨ 𝒞 ⟩ Y} (s : AbelianStruct f) where
-      pub ι-image_π : Fork.ι {f = f} {g = 𝟘} s.kernel_fork ≫ s.imageπ ≡ 𝟘
-      ι-image_π = out_eq s.ι_imageπ'
-
-      pub image_ι-π : s.imageι ≫ Cofork.π {f = f} {g = 𝟘} s.cokernel_cofork ≡ 𝟘
-      image_ι-π = out_eq s.imageι_π'
-
-      pub fac : s.imageπ ≫ s.imageι ≡ f
-      fac = out_eq s.fac'
-
-  from AbelianStruct use coded as AbelianStruct-coded
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-    mod _ (h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Nonempty (AbelianStruct f)) {X Y : C}
-        (f : X ⟶⟨ 𝒞 ⟩ Y) where
-      pub mk'-normal_epi : Epi f → Nonempty (NormalEpi f)
-      mk'-normal_epi h' = nonempty_elim (h X Y f) λ hf. Nonempty.intro (record {
-        W = hf.kernel_fork.pt;
-        g = Fork.ι hf.kernel_fork;
-        w' = in_eq (KernelFork.condition hf.kernel_fork);
-        is_colimit = IsColimit.of_iso_colimit hf.image_is_cokernel (
-            Cofork.ext
-              (as_iso hf.imageι
-                ⦃isof = KernelFork.IsLimit.IsIso-ι _ hf.image_is_kernel (
-                  (cancel_Epi f ⦃epif = h'⦄).0
-                    (CokernelCofork.condition hf.cokernel_cofork ∙ sym comp-zero))⦄)
-              (in_eq (dec hf.fac')));
-      })
-
-      pub mk'-Normal-mono : Mono f → Nonempty (NormalMono f)
-      mk'-Normal-mono h' = nonempty_elim (h X Y f) λ hf. Nonempty.intro (record {
-        Z = hf.cokernel_cofork.pt;
-        g = Cofork.π hf.cokernel_cofork;
-        w' = in_eq (CokernelCofork.condition hf.cokernel_cofork);
-        is_limit = IsLimit.of_iso_limit hf.image_is_kernel (
-            Iso.symm (
-              Fork.ext
-                (as_iso hf.imageπ
-                  ⦃isof = CokernelCofork.IsColimit.IsIso-π _ hf.image_is_cokernel (
-                    (cancel_Mono f ⦃monof = h'⦄).0
-                      (KernelFork.condition hf.kernel_fork ∙ sym zero-comp))⦄)
-                (in_eq (dec hf.fac'))));
-      })
-
-    -- Constructor for abelian categories. We assume that the category `C` is
-    -- preadditive, has finite products, and that any morphism `f : X ⟶ Y` has
-    -- a kernel `i : K ⟶ X`, a cokernel `p : Y ⟶ Q` such that `f` factors as `f ≡ π ≫ ι`
-    -- where `π : X ⟶ I` is a cokernel of `i` and `ι : I ⟶ Y` is a kernel of `p`.
-    -- This assumption is packaged in a structure `AbelianStruct f`.
-    abbrev pub mk' :
-        ⦃fpC : HasFiniteProducts 𝒞⦄ (h : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Nonempty (AbelianStruct f))
-        → Abelian 𝒞
-    mk' ⦃fpC⦄ h = record {
-      to_preadditive = paC;
-      to_is_normal_mono_category = IsNormalMonoCategory.mk λ _ _. mk'-Normal-mono h;
-      to_is_normal_epi_category = IsNormalEpiCategory.mk λ _ _. mk'-normal_epi h;
-      has_finite_products = fpC;
-      has_kernels = HasKernels.mk λ X Y f. recode (HasLimit.mk' (Nonempty.intro
-            (LimitCone.mk _ (Nonempty.some (h X Y f)).is_limit_kernel_fork)));
-      has_cokernels = HasCokernels.mk λ X Y f. recode (HasColimit.mk' (Nonempty.intro
-            (ColimitCocone.mk _ (Nonempty.some (h X Y f)).is_colimit_cokernel_cofork)));
-    }
-
-pub from Abelian.AbelianStruct use coded as Abelian-AbelianStruct-coded
-
--- ── rulesets
-pub ruleset simps = (Abelian.coimage_strong_epi_mono_factorization-m,
-    Abelian.AbelianStruct.image_ι-π_assoc, Abelian.image-ι-comp-eq-zero,
-    Abelian.coimage-comp-π-eq-zero, Abelian.coim_iso_im-hom-app, Abelian.AbelianStruct.fac_assoc,
-    Abelian.mono_lift-comp, Abelian.comp-epi_desc, Abelian.comp-epi_desc_assoc,
-    Abelian.mono_lift-comp_assoc, Abelian.image_strong_epi_mono_factorization-e,
-    Abelian.AbelianStruct.ι-image_π_assoc, Abelian.coim_iso_im-inv-app,
-    Abelian.OfCoimageImageComparisonIsIso.image_mono_factorization-e, Abelian.coim-map,
-    Abelian.im-map)
-
-pub ruleset unmarked = (Abelian.epi_factor_thru_image, Abelian.is_iso_factor_thru_image)

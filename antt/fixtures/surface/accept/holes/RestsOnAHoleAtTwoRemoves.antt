@@ -1,29 +1,29 @@
+
+
+
+
+
+  ff : Two
+  tt : Two
+-- Copyright 2026 Anthropic PBC
 -- expect: accept-with-holes
 -- flags: --allow-holes
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- in its `depends_on_holes`. (Guards against only `b` doing so, with the rows of `c` and `d` reading like
+-- mentions the holed `a`, `c` mentions only `b`, and `d` only `c`, in its type. Each carries `a`
 -- message: b -> a
 -- message: c -> a
 -- message: d -> a
--- What rests on a hole says so at every remove: `b`
--- mentions the holed `a`, `c` mentions only `b`, and `d` only `c`, in its type. Each carries `a`
--- in its `depends_on_holes`. (Guards against only `b` doing so, with the rows of `c` and `d` reading like
+-- SPDX-License-Identifier: Apache-2.0
 -- that of `apart`, which rests on nothing.)
-data Two : Type 0 where
-  ff : Two
-  tt : Two
-
-abbrev a : Two
+-- What rests on a hole says so at every remove: `b`
 a = ?
-
-abbrev b : Two
-b = a
-
-abbrev c : Two
-c = b
-
-abbrev d : Id Two c c
-d = refl
-
+abbrev a : Two
 abbrev apart : Two
+abbrev b : Two
+abbrev c : Two
+abbrev d : Id Two c c
 apart = tt
+b = a
+c = b
+d = refl
+data Two : Type 0 where

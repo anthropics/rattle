@@ -1,8 +1,30 @@
+
+
+
+
+
+
+
+        (new.item ≡ old.item) ⊎ IsFoldedFrom statics (function_of old.item) (function_of new.item)
+      (new.declarations ≡ old.declarations) × EachBy IsReplaced old.functions new.functions
+    (more : List Definition) (limits : CompilationConfig) (config : RuntimeConfig)
+    (old new : List Crate) (main : ℕ) (bytes : List ℕ)
+    pub item :
+    pub same_id : new.id ≡ old.id
+    → AreFolded old new
+    → BuildsBeside more limits config (map code_of new) main bytes
+    → BuildsBeside more limits config (map code_of old) main bytes
+  abbrev pub IsPassedOver : (old new : Crate) → Type 0
+  IsPassedOver old new =
+  pub record IsReplaced (old new : Named Function) : Type 0 where
 -- Copyright 2026 Anthropic PBC
+-- It can stand before any other pass, also beside code that has no MIR.
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the pass has to ensure of a program's crates, and what that gives.
-
+abbrev pub AreFolded : (old new : List Crate) → Type 0
+abbrev pub KeepsBuild : Type 1
+abbrev pub statics_of : List Crate → List Static
+AreFolded old new = EachBy (IsPassedOver (statics_of old)) old new
 from Prim.Native.Nat use ℕ
 from Rattle.beside.specs.Beside use BuildsBeside
 from Rattle.codegen.specs.Crate use Crate
@@ -20,28 +42,6 @@ from RattleStaticReads.Folded use IsFoldedFrom
 from std.List use List, map
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-
-abbrev pub statics_of : List Crate → List Static
-statics_of crates = (all_code (map code_of crates)).statics
-
-mod _ (statics : List Static) where
-  pub record IsReplaced (old new : Named Function) : Type 0 where
-    pub same_id : new.id ≡ old.id
-    pub item :
-        (new.item ≡ old.item) ⊎ IsFoldedFrom statics (function_of old.item) (function_of new.item)
-
-  abbrev pub IsPassedOver : (old new : Crate) → Type 0
-  IsPassedOver old new =
-      (new.declarations ≡ old.declarations) × EachBy IsReplaced old.functions new.functions
-
-abbrev pub AreFolded : (old new : List Crate) → Type 0
-AreFolded old new = EachBy (IsPassedOver (statics_of old)) old new
-
--- It can stand before any other pass, also beside code that has no MIR.
-abbrev pub KeepsBuild : Type 1
 KeepsBuild =
-    (more : List Definition) (limits : CompilationConfig) (config : RuntimeConfig)
-    (old new : List Crate) (main : ℕ) (bytes : List ℕ)
-    → AreFolded old new
-    → BuildsBeside more limits config (map code_of new) main bytes
-    → BuildsBeside more limits config (map code_of old) main bytes
+mod _ (statics : List Static) where
+statics_of crates = (all_code (map code_of crates)).statics

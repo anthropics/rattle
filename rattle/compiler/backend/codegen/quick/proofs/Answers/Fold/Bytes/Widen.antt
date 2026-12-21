@@ -1,10 +1,69 @@
+
+
+
+
+
+
+                    (bridge.beside known.args.b.new known.at-source.ensures.op)).0)
+                  ((simp known.end-b at
+                  at (known.needs_no_extending.ensures.if_so known.if-needs_no_extending.is))),
+                (rw
+                known.args.is_signed has
+              is_wide_already (program_of known.args.b.old) known.args.word known.args.width
+            (grind_qf only (is_width, other), rw side.side (grind_qf only short), grind_qf only)
+            (refl, refl, grind_qf only short)
+            (refl, refl, refl)
+            false (side.is_there, refl, refl)
+            false (side.is_there, refl, refl) (grind_qf only (is_width, other), rw side.side, refl)
+            has),
+          makes_from (rw (known.op.ensures.value, v11.value-is, v11.if-is_signed.is) at pushed) fine
+          makes_from (rw (known.op.ensures.value, v11.value-is, v11.if-is_signed.is) at pushed) fine
+          refl))
+          | inl v11 ↦ rw (v11.value-is, v11.if-is_signed.is)
+          | inr v11 ↦ rw (v11.value-is, v11.if-is_signed.is)
+        (has_any _ known.args.word has)
+        (known.needs_no_extending.ensures.if_not known.if-needs_no_extending.is))
+        (known.op.ensures.value ∙ (elim (known).if-is_signed.branch [
+        (λ has. ((refl,
+        ]))
+        keeps = known.push.ensures.keeps;
+        keeps = known.push.ensures.keeps;
+        pushes = known.push.ensures.pushes;
+        pushes = known.push.ensures.pushes;
+        rw (known.push.ensures.value, known.push.ensures.pushes) (at_end known.args.b.old.ops _)) in
+        value = known.push.ensures.value;
+        value = known.push.ensures.value;
+      (simp known.end-b (λ fine (side, _, _). makes_nothing known.args.b.old fine side, refl))
+      op_found (program_of known.args.b.new) known.push.result known.op.result (
+      pushes_extend known.args.word known.args.width known.args.is_signed (in_program pushed)
+      record {
+      record {
+      simp known.end-b
+      | inl v11 ↦
+      | inr v11 ↦
+      } in
+      } in
+    ]
+    bridge.but known.args.b.new
+    bridge.but known.args.b.new (
+    cc only (rw (is_last, known.op.ensures.value) at kind)
+    computes_last pushed known.args.word has (inl (rw known.op.ensures.value)) (
+    elim (known).if-is_signed.branch [
+    goal.fold-bytes-widen-returns-then-needs_no_extending-clause-fine-goal
+    goal.fold-bytes-widen-returns-then-needs_no_extending-clause-meaning-goal
+    let is_last : op_at (program_of known.args.b.new) known.push.result ≡ known.op.result =
+    let is_width = known.needs_no_extending.ensures.if_not known.if-needs_no_extending.is short in
+    let other = known.needs_no_extending.ensures.short known.if-needs_no_extending.is in
+    let pushed : Pushed known.args.b.old known.args.b.new known.op.result known.push.result =
+    let pushed : Pushed known.args.b.old known.args.b.new known.op.result known.push.result =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Widen {𝓁} ⦃this_target : ThisTarget⦄ where
+fold-bytes-widen-returns-clause-fine known = λ fine (side, _, short).
+fold-bytes-widen-returns-clause-meaning known = λ has.
+fold-bytes-widen-returns-clause-varies known = λ _ kind.
+fold-bytes-widen-returns-then-needs_no_extending-clause-fine known =
+fold-bytes-widen-returns-then-needs_no_extending-clause-meaning known =
 from Prim.Native.Nat use ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
 from Rattle.flat.specs.Lemmas.Fine.Adding use makes_from, makes_nothing
 from Rattle.flat.specs.Lemmas.Folds.Extracting use is_wide_already, pushes_extend
 from Rattle.flat.specs.Lemmas.Folds.Keeping use Pushed, computes_last, in_program
@@ -12,76 +71,17 @@ from Rattle.flat.specs.View use program_of
 from Rattle.flat_ir.specs.Lemmas.Positions use op_found
 from Rattle.flat_ir.specs.Program use op_at
 from Rattle.flat_rules.specs.Lemmas.Giving use has_any
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from RattleGenerated.Prelude use ThisTarget
 from RattleLists.Elements use at_end
 from std.Bool use false
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, ◌∙◌, ◌≡◌
-
-pub fold-bytes-widen-returns-then-needs_no_extending-clause-meaning :
-    goal.fold-bytes-widen-returns-then-needs_no_extending-clause-meaning-goal
-fold-bytes-widen-returns-then-needs_no_extending-clause-meaning known =
-    bridge.but known.args.b.new (
-      simp known.end-b
-        (λ has. ((refl,
-              is_wide_already (program_of known.args.b.old) known.args.word known.args.width
-                known.args.is_signed has
-                (rw
-                  ((simp known.end-b at
-                    (bridge.beside known.args.b.new known.at-source.ensures.op)).0)
-                  at (known.needs_no_extending.ensures.if_so known.if-needs_no_extending.is))),
-            has),
-          refl))
-
-pub fold-bytes-widen-returns-then-needs_no_extending-clause-fine :
-    goal.fold-bytes-widen-returns-then-needs_no_extending-clause-fine-goal
-fold-bytes-widen-returns-then-needs_no_extending-clause-fine known =
-    bridge.but known.args.b.new
-      (simp known.end-b (λ fine (side, _, _). makes_nothing known.args.b.old fine side, refl))
-
-pub fold-bytes-widen-returns-clause-meaning : goal.fold-bytes-widen-returns-clause-meaning-goal
-fold-bytes-widen-returns-clause-meaning known = λ has.
-    let pushed : Pushed known.args.b.old known.args.b.new known.op.result known.push.result =
-      record {
-        value = known.push.ensures.value;
-        pushes = known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      } in
-    computes_last pushed known.args.word has (inl (rw known.op.ensures.value)) (
-      pushes_extend known.args.word known.args.width known.args.is_signed (in_program pushed)
-        (has_any _ known.args.word has)
-        (known.op.ensures.value ∙ (elim (known).if-is_signed.branch [
-          | inl v11 ↦ rw (v11.value-is, v11.if-is_signed.is)
-          | inr v11 ↦ rw (v11.value-is, v11.if-is_signed.is)
-        ]))
-        (known.needs_no_extending.ensures.if_not known.if-needs_no_extending.is))
-
+mod Widen {𝓁} ⦃this_target : ThisTarget⦄ where
 pub fold-bytes-widen-returns-clause-fine : goal.fold-bytes-widen-returns-clause-fine-goal
-fold-bytes-widen-returns-clause-fine known = λ fine (side, _, short).
-    let pushed : Pushed known.args.b.old known.args.b.new known.op.result known.push.result =
-      record {
-        value = known.push.ensures.value;
-        pushes = known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      } in
-    let is_width = known.needs_no_extending.ensures.if_not known.if-needs_no_extending.is short in
-    let other = known.needs_no_extending.ensures.short known.if-needs_no_extending.is in
-    elim (known).if-is_signed.branch [
-      | inl v11 ↦
-          makes_from (rw (known.op.ensures.value, v11.value-is, v11.if-is_signed.is) at pushed) fine
-            false (side.is_there, refl, refl) (grind_qf only (is_width, other), rw side.side, refl)
-            (refl, refl, refl)
-      | inr v11 ↦
-          makes_from (rw (known.op.ensures.value, v11.value-is, v11.if-is_signed.is) at pushed) fine
-            false (side.is_there, refl, refl)
-            (grind_qf only (is_width, other), rw side.side (grind_qf only short), grind_qf only)
-            (refl, refl, grind_qf only short)
-    ]
-
+pub fold-bytes-widen-returns-clause-meaning : goal.fold-bytes-widen-returns-clause-meaning-goal
 pub fold-bytes-widen-returns-clause-varies : goal.fold-bytes-widen-returns-clause-varies-goal
-fold-bytes-widen-returns-clause-varies known = λ _ kind.
-    let is_last : op_at (program_of known.args.b.new) known.push.result ≡ known.op.result =
-      op_found (program_of known.args.b.new) known.push.result known.op.result (
-        rw (known.push.ensures.value, known.push.ensures.pushes) (at_end known.args.b.old.ops _)) in
-    cc only (rw (is_last, known.op.ensures.value) at kind)
+pub fold-bytes-widen-returns-then-needs_no_extending-clause-fine :
+pub fold-bytes-widen-returns-then-needs_no_extending-clause-meaning :
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge

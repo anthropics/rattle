@@ -1,48 +1,48 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+# a program of its own, not a libtest harness: it judges how a process ENDS (tests/uncaught_limit.rs)
+# already carries for its wire format
 # antt's surface language: lexer, layout, parser, formatter, scope checking and elaboration into kernel terms — outside the trusted base.
-[package]
-name = "antt-elab"
-edition.workspace = true
-publish.workspace = true
-
-[dependencies]
+# Copyright 2026 Anthropic PBC
+# everything elaborated enters the kernel through its front door and is re-checked there
+# Named for this crate, so that no two packages have a target of one name.
+# printed with the core format's printer
+# SPDX-License-Identifier: Apache-2.0
+# the core of the elaborator, its tactics, its values and the data that it reads and gives back (docs/elaborator/crates.md)
+# the kernel that decides what is admitted (docs/kernel/judge.md)
+# the language-server seam this crate's `ide` module implements for surface files
 # the layouts of the files that the cache writes and reads
+# the project file (docs/packaging.md §3.3) is JSON — the same dependency the language server
+# the refused-character set is shared with the core format's lexer, and elaborated terms are
+# the second opinion of tools/cfg/recheck.toml
+[[test]]
+[[test]]
+[dependencies]
+[lints]
+[package]
+[target.'cfg(antt_recheck)'.dependencies]
 antt-bytes = { path = "../antt-bytes" }
 antt-formats = { path = "../antt-formats" }
-# the language-server seam this crate's `ide` module implements for surface files
 antt-ide = { path = "../antt-ide" }
-# the kernel that decides what is admitted (docs/kernel/judge.md)
 antt-judge = { path = "../../kernels/judge" }
 antt-matches = { path = "../antt-matches" }
-# the core of the elaborator, its tactics, its values and the data that it reads and gives back (docs/elaborator/crates.md)
+antt-proved = { path = "../../kernels/proved" }
 antt-refiner = { path = "../antt-refiner" }
 antt-tactics = { path = "../antt-tactics" }
-# everything elaborated enters the kernel through its front door and is re-checked there
 antt-terms = { path = "../antt-terms" }
-# the refused-character set is shared with the core format's lexer, and elaborated terms are
-# printed with the core format's printer
 antt-text = { path = "../antt-text" }
 antt-tree = { path = "../antt-tree" }
 antt-values = { path = "../antt-values" }
-# the project file (docs/packaging.md §3.3) is JSON — the same dependency the language server
-# already carries for its wire format
-serde_json.workspace = true
-
-# the second opinion of tools/cfg/recheck.toml
-[target.'cfg(antt_recheck)'.dependencies]
-antt-proved = { path = "../../kernels/proved" }
-
-# a program of its own, not a libtest harness: it judges how a process ENDS (tests/uncaught_limit.rs)
-[[test]]
-name = "uncaught_limit"
+edition.workspace = true
 harness = false
-
-# Named for this crate, so that no two packages have a target of one name.
-[[test]]
+name = "antt-elab"
 name = "antt_elab_our_tactics_from_outside"
+name = "uncaught_limit"
 path = "tests/our_tactics_from_outside.rs"
-
-[lints]
+publish.workspace = true
+serde_json.workspace = true
 workspace = true

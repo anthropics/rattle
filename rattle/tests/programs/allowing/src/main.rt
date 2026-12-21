@@ -1,134 +1,134 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A triple's first argument limits what a call does, though the program may do any IO.
 
-use std::io::{self, Write};
 
-trait Source {
-    fn get(&self) -> u8;
-}
 
-#[derive(Clone, Copy)]
-struct Plain(u8);
 
-impl Source for Plain {
-    fn get(&self) -> u8
-        spec { λ run. total (λ _ _. no_effects) (λ _ _. Unit) run (λ _ _ _. Unit) }
-    {
-        self.0
-    }
-}
 
-#[derive(Clone, Copy)]
-struct Boxing(u8);
 
-impl Source for Boxing {
-    fn get(&self) -> u8
-        spec { λ run. partial (λ _ self. any_effects) (λ _ _. Unit) run (λ _ _ _. Unit) }
-    {
-        *Box::new(self.0)
-    }
-}
 
-/// With no spec, its drop may do anything.
-pub struct Noisy;
 
-impl Drop for Noisy {
-    fn drop(&mut self);
-}
 
-fn larger(x: u8, y: u8) -> u8
-    spec {
-        λ run. total (λ _ _ _. no_effects) (λ _ _ _. ⊤) run
-            (λ _ x _ result. x ≤ result)
-    }
-{
-    if x < y { y } else { x }
-}
 
-/// These three do only what their bounds do.
-fn best_of_two<S: Source>(source: &S) -> u8
-    spec {
-        λ run. total_if (λ this-call source. S-Source.get-total_if this-call source)
-            (λ this-call source. S-Source.get-allows this-call source) (λ _ _. ⊤) run
+
+
+
+
+
+
+
+
             (λ _ _ _. ⊤)
-    }
-{
-    larger(source.get(), source.get())
-}
-
-fn call<F: Fn()>(callback: &F)
-    spec {
-        λ run. partial (λ this-call callback. F-Fn.call-allows this-call callback tt)
-            (λ _ callback. F-Fn.pre callback.now tt) run (λ _ _ _. ⊤)
-    }
-{
-    callback()
-}
-
-fn discard<T: Drop>(value: T)
-    spec {
-        λ run. partial (λ this-call value. T-Drop.drop-allows this-call value) (λ _ _. ⊤) run
             (λ _ _ _. ⊤)
-    }
-{
-}
-
-/// It holds one byte without the heap.
-#[derive(Drop)]
-struct Small {
-    is_full: bool,
-    first: u8,
-    rest: Vec<u8>,
-}
-
-/// It allocates only if it is full.
-fn push(small: &mut Small, byte: u8)
-    spec {
-        λ run. partial (λ _ small _. only_if (Lift (small.old.is_full ≡ true)) any_effects)
             (λ _ _ _. ⊤) run (λ _ _ _ _. ⊤)
-    }
-{
-    if small.is_full {
-        small.rest.push(byte);
-    } else {
+            (λ _ _ least result. least ≤ result)
+            (λ _ callback. F-Fn.pre callback.now tt) run (λ _ _ _. ⊤)
+            (λ _ small _. small.old.is_full ≡ false) run
+            (λ _ x _ result. x ≤ result)
+            (λ this-call source. S-Source.get-allows this-call source) (λ _ _. ⊤) run
+        *Box::new(self.0)
+        first: 0,
+        is_full: false,
+        rest: Vec::new(),
+        self.0
         small.first = byte;
         small.is_full = true;
-    }
-}
-
-fn quiet(small: &mut Small, least: u8) -> u8
-    spec {
-        λ run. partial (λ _ _ _. all_but (system_calls ∪ maps_pages))
-            (λ _ small _. small.old.is_full ≡ false) run
-            (λ _ _ least result. least ≤ result)
-    }
-{
-    push(small, least);
-    discard(Plain(1));
-    let _name = "quiet";
-    call(&|| -> ()
+        small.rest.push(byte);
+        spec { λ run. partial (λ _ self. any_effects) (λ _ _. Unit) run (λ _ _ _. Unit) }
+        spec { λ run. total (λ _ _. no_effects) (λ _ _. Unit) run (λ _ _ _. Unit) }
         spec { λ run. total (λ _. no_effects) (λ _. ⊤) run (λ _ _. ⊤) }
-    {});
-    larger(least, best_of_two(&Plain(7)))
-}
-
-#[unconfined]
-fn greet(text: &[u8])
-    spec { λ run. partial (λ _ text. any_effects) (λ _ _. ⊤) run (λ _ _ _. ⊤) }
-{
-    let _written = io::stdout().write_all(text);
-}
-
-#[unconfined]
-fn main() -> u8 {
+        λ run. partial (λ _ _ _. all_but (system_calls ∪ maps_pages))
+        λ run. partial (λ _ small _. only_if (Lift (small.old.is_full ≡ true)) any_effects)
+        λ run. partial (λ this-call callback. F-Fn.call-allows this-call callback tt)
+        λ run. partial (λ this-call value. T-Drop.drop-allows this-call value) (λ _ _. ⊤) run
+        λ run. total (λ _ _ _. no_effects) (λ _ _ _. ⊤) run
+        λ run. total_if (λ this-call source. S-Source.get-total_if this-call source)
+    call(&|| -> ()
     call(&|| greet("hello\n".as_bytes()));
-
+    callback()
+    discard(Plain(1));
+    first: u8,
+    fn drop(&mut self);
+    fn get(&self) -> u8
+    fn get(&self) -> u8
+    fn get(&self) -> u8;
+    if small.is_full {
+    if x < y { y } else { x }
+    is_full: bool,
+    larger(least, best_of_two(&Plain(7)))
+    larger(source.get(), source.get())
+    let _name = "quiet";
+    let _written = io::stdout().write_all(text);
     let mut small = Small {
-        is_full: false,
-        first: 0,
-        rest: Vec::new(),
-    };
+    push(small, least);
     quiet(&mut small, best_of_two(&Boxing(3)))
+    rest: Vec<u8>,
+    spec {
+    spec {
+    spec {
+    spec {
+    spec {
+    spec {
+    spec { λ run. partial (λ _ text. any_effects) (λ _ _. ⊤) run (λ _ _ _. ⊤) }
+    {
+    {
+    {});
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    };
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+#[unconfined]
+#[unconfined]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A triple's first argument limits what a call does, though the program may do any IO.
+/// It allocates only if it is full.
+/// It holds one byte without the heap.
+/// These three do only what their bounds do.
+/// With no spec, its drop may do anything.
+fn best_of_two<S: Source>(source: &S) -> u8
+fn call<F: Fn()>(callback: &F)
+fn discard<T: Drop>(value: T)
+fn greet(text: &[u8])
+fn larger(x: u8, y: u8) -> u8
+fn main() -> u8 {
+fn push(small: &mut Small, byte: u8)
+fn quiet(small: &mut Small, least: u8) -> u8
+impl Drop for Noisy {
+impl Source for Boxing {
+impl Source for Plain {
+pub struct Noisy;
+struct Boxing(u8);
+struct Plain(u8);
+struct Small {
+trait Source {
+use std::io::{self, Write};
+{
+{
+{
+{
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,11 +1,11 @@
--- expect: reject [Parse]
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A point constructor stands at exactly its fields, and takes them from the application that its own name heads, which parentheses end (docs/listing.md, "What
--- a name means in core text"). Here `pair` has one of its two.
-data ℕ : Type 0 where
-  zero : ℕ
-  pair : ℕ → ℕ → ℕ
 
+  pair : ℕ → ℕ → ℕ
+  zero : ℕ
+-- a name means in core text"). Here `pair` has one of its two.
+-- A point constructor stands at exactly its fields, and takes them from the application that its own name heads, which parentheses end (docs/listing.md, "What
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [Parse]
+-- SPDX-License-Identifier: Apache-2.0
+data ℕ : Type 0 where
 t : ℕ
 t = (pair zero) zero

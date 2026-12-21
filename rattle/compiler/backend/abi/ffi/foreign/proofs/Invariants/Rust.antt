@@ -1,24 +1,24 @@
+
+
+
+
+        now.index λ index-at. Unit;
+      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+  loop-index = λ now.
+  loop-parameter = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub rust-callback : goal.rust-callback-given {0}
+abbrev pub rust-impl-Signature-new : goal.rust-impl-Signature-new-given {0}
+abbrev pub rust-opaque : goal.rust-opaque-given {0}
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 from RattleGenerated.Prelude use ThisTarget
 mod Rust {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+rust-callback = record {
+rust-impl-Signature-new = record {
+rust-opaque = record { loop-marker = λ now. Unit }
 use Rattle.foreign.crate.given {𝓁} as goal
 use Rattle.goal_lemmas.specs.Loops as loops
-
-abbrev pub rust-callback : goal.rust-callback-given {0}
-rust-callback = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
 }
-
-abbrev pub rust-impl-Signature-new : goal.rust-impl-Signature-new-given {0}
-rust-impl-Signature-new = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
 }
-
-abbrev pub rust-opaque : goal.rust-opaque-given {0}
-rust-opaque = record { loop-marker = λ now. Unit }

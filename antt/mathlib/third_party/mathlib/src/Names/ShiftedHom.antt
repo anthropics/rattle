@@ -1,25 +1,9 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ShiftedHom`.
 
-pub from mathlib.CategoryTheory.Shift.ShiftedHom use ShiftedHom
-pub from mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom use
+
     add-comp, coded, comp-add, comp-map, comp-mk₀, comp-mk₀-id, comp-neg, comp-smul, comp-zero,
     comp_assoc, hom_equiv_apply, id-map, map-add, map-comp, map-mk₀, map-smul, map-zero,
     map_naturality, map_naturality_1, map_naturality_2, mk₀-add, mk₀-comp, mk₀-comp-mk₀,
-    mk₀-comp-mk₀_assoc, mk₀-id-comp, mk₀-neg, mk₀-smul, mk₀-zero, neg-comp, smul-comp, zero-comp
-unfoldable pub from mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom use comp, hom_equiv, map, mk₀
-pub from mathlib.CategoryTheory.Shift.ShiftedHomOpposite.ShiftedHom use
-    op_equiv'-add_symm, op_equiv'-zero-add_symm, op_equiv'_apply, op_equiv'_symm_add,
-    op_equiv'_symm_apply, op_equiv'_symm_comp,
-    op_equiv'_symm_op-op_shift_functor_equivalence-counit_iso-inv-app-op-shift, op_equiv_symm_add,
-    op_equiv_symm_apply, op_equiv_symm_apply_comp, op_equiv_symm_comp
-unfoldable pub from mathlib.CategoryTheory.Shift.ShiftedHomOpposite.ShiftedHom use
-    op_equiv, op_equiv'
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom.add-comp,
     mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom.comp-add,
     mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom.comp-mk₀-id,
     mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom.comp-neg,
@@ -45,3 +29,19 @@ pub ruleset simps = (mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom.add-comp
     mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom.zero-comp,
     mathlib.CategoryTheory.Shift.ShiftedHomOpposite.ShiftedHom.op_equiv'_symm_add,
     mathlib.CategoryTheory.Shift.ShiftedHomOpposite.ShiftedHom.op_equiv_symm_add)
+    mk₀-comp-mk₀_assoc, mk₀-id-comp, mk₀-neg, mk₀-smul, mk₀-zero, neg-comp, smul-comp, zero-comp
+    op_equiv'-add_symm, op_equiv'-zero-add_symm, op_equiv'_apply, op_equiv'_symm_add,
+    op_equiv'_symm_apply, op_equiv'_symm_comp,
+    op_equiv'_symm_op-op_shift_functor_equivalence-counit_iso-inv-app-op-shift, op_equiv_symm_add,
+    op_equiv, op_equiv'
+    op_equiv_symm_apply, op_equiv_symm_apply_comp, op_equiv_symm_comp
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `ShiftedHom`.
+-- ── rulesets
+pub from mathlib.CategoryTheory.Shift.ShiftedHom use ShiftedHom
+pub from mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom use
+pub from mathlib.CategoryTheory.Shift.ShiftedHomOpposite.ShiftedHom use
+pub ruleset simps = (mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom.add-comp,
+unfoldable pub from mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom use comp, hom_equiv, map, mk₀
+unfoldable pub from mathlib.CategoryTheory.Shift.ShiftedHomOpposite.ShiftedHom use

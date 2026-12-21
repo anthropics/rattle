@@ -1,8 +1,76 @@
+
+
+
+
+
+
+                (mean (stronger.pre u.picked arguments) ∗ after) (tree arguments x.1)
+                begin [ "post", "after" ]
+                finish [ "post" ] (give has_type)))
+                has_type ← obtain "post" itself
+                have [ "after" ] [ "after" ] (picking _ v)
+                typed)) in
+                update [ "after", "post" ] [ "post" ] (resuming _)
+                λ v. given (HasType x.1 v) (mean (s.post z v)))
+              by do
+              subst (λ (x : List Concrete × Concrete × ℕ). Typed x.0 arguments) u.same_call
+              Triple (record { thread = x.2; fold = (s.claim z).fold })
+              λ v. step_to (world emp) (mean (stronger.post u.picked v)) (mean (s.post z v)) in
+            (frame_shift after call λ v. as_shift (
+            (s.claim z)
+            (substituted stronger s z arguments)
+            (sym u.same_call)
+            (tree arguments s.result)
+            (λ (x : List Concrete × Concrete × ℕ).
+            for_any
+            meets u.picked arguments (
+            λ v. given (HasType s.result v) (mean (s.post z v))
+          (after_shift (from_each λ i. meets_substituted (stronger i) s z arguments (each i) typed))
+          (meets_declared sound f (permitted p s) it each z arguments typed)
+          (meets_declared sound f (under_bound b s) it each z arguments typed)
+          let after =
+          let call = claim_less u.claims_less (
+          subst
+          λ i. meets_declared sound f (stronger i) (premises i) each
+        from_each λ (u : Substitute stronger s z).
+        meets_implied Index stronger s (sound Index stronger s it)
+        strengthen (add_emp ⨾ mono (give granted) (same (mean (s.pre z arguments))))
+        strengthen (as_shift (implies z arguments))
+        strengthen (supplied b (mean (s.pre z arguments)) fact witnesses unpins)
+        WeakeningsAreSound
+        → ((i : Index) → Meets tree (stronger i))
+        → ((r : Row) → S.interface.Declares f r → Meets tree r)
+        → (f : Callee) (s : Row) → Declared f s
+        → Implies Index stronger s
+        → Meets tree s
+        → Meets tree s
+        → Meets tree stronger
+        → Triple
+        → Typed s.parameters arguments
+      add_emp ⨾ mono (add_emp ⨾ mono (give₁ unpins) (give₁ each) ⨾ give fact) itself
+      → ((i : WithName b.Index) → Declared (b.callee i) (b.spec i))
+      → AllNeverPinned b.unpins
+      → b.Fact
+      → P ⊢ mean (fbound b) ∗ P
+    AllNeverPinned, Declared, by_bound, by_interface, by_permission, by_weakening
+    meets_declared sound f _ (by_bound b s it fact witnesses unpins) each = λ z arguments typed.
+    meets_declared sound f _ (by_permission p s it granted) each = λ z arguments typed.
+    meets_declared sound f _ (by_weakening Index stronger s it premises) each =
+    meets_declared sound f s (by_interface it) each = each s it
+    meets_implied Index stronger s implies each z arguments typed =
+    meets_substituted : (stronger s : Row) (z : s.Ghost) (arguments : List Value)
+    meets_substituted stronger s z arguments meets typed =
+    pub meets_declared :
+    pub meets_implied : (Index : Type 0) (stronger : Index → Row) (s : Row)
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+  as_shift : {P Q : Assertion} → P ⇛ Q → P ⊢ shift Q
+  as_shift e = shifts _ _ λ w n. in_left _ (in_left _ e)
+  mod _ (tree : List Value → Concrete → Code Value) where
+  pub supplied : (b : Bound) (P : Assertion)
+  supplied b P fact each unpins =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the link shows of the interfaces' specs holds of every spec that is derived from them.
-mod Declared {𝓁} where
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
 from RattleAssertions.Derived {𝓁} use step_to
@@ -14,9 +82,7 @@ from RattleOwnership.Formula {𝓁} use Bound, Row, WithName, permitted
 from RattleOwnership.Formula.Forms {𝓁} use fbound, under_bound
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use
-    AllNeverPinned, Declared, by_bound, by_interface, by_permission, by_weakening
 from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
 from RattleOwnership.Values use HasType
 from RattleSep.Script {𝓁} use in_left, resuming
@@ -35,71 +101,5 @@ from RattleTriples.Rule {𝓁} use Code, shift
 from RattleTriples.Triple {𝓁} use Triple
 from std.List use List, [], ◌∷◌
 from std.Path use subst, sym
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  as_shift : {P Q : Assertion} → P ⇛ Q → P ⊢ shift Q
-  as_shift e = shifts _ _ λ w n. in_left _ (in_left _ e)
-
-  pub supplied : (b : Bound) (P : Assertion)
-      → b.Fact
-      → ((i : WithName b.Index) → Declared (b.callee i) (b.spec i))
-      → AllNeverPinned b.unpins
-      → P ⊢ mean (fbound b) ∗ P
-  supplied b P fact each unpins =
-      add_emp ⨾ mono (add_emp ⨾ mono (give₁ unpins) (give₁ each) ⨾ give fact) itself
-
-  mod _ (tree : List Value → Concrete → Code Value) where
-    meets_substituted : (stronger s : Row) (z : s.Ghost) (arguments : List Value)
-        → Meets tree stronger
-        → Typed s.parameters arguments
-        → Triple
-            (s.claim z)
-            (substituted stronger s z arguments)
-            (tree arguments s.result)
-            λ v. given (HasType s.result v) (mean (s.post z v))
-    meets_substituted stronger s z arguments meets typed =
-        from_each λ (u : Substitute stronger s z).
-          let after =
-            for_any
-              λ v. step_to (world emp) (mean (stronger.post u.picked v)) (mean (s.post z v)) in
-          let call = claim_less u.claims_less (
-            meets u.picked arguments (
-              subst (λ (x : List Concrete × Concrete × ℕ). Typed x.0 arguments) u.same_call
-                typed)) in
-          subst
-            (λ (x : List Concrete × Concrete × ℕ).
-              Triple (record { thread = x.2; fold = (s.claim z).fold })
-                (mean (stronger.pre u.picked arguments) ∗ after) (tree arguments x.1)
-                λ v. given (HasType x.1 v) (mean (s.post z v)))
-            (sym u.same_call)
-            (frame_shift after call λ v. as_shift (
-              by do
-                begin [ "post", "after" ]
-                has_type ← obtain "post" itself
-                have [ "after" ] [ "after" ] (picking _ v)
-                update [ "after", "post" ] [ "post" ] (resuming _)
-                finish [ "post" ] (give has_type)))
-
-    pub meets_implied : (Index : Type 0) (stronger : Index → Row) (s : Row)
-        → Implies Index stronger s
-        → ((i : Index) → Meets tree (stronger i))
-        → Meets tree s
-    meets_implied Index stronger s implies each z arguments typed =
-        strengthen (as_shift (implies z arguments))
-          (after_shift (from_each λ i. meets_substituted (stronger i) s z arguments (each i) typed))
-
-    pub meets_declared :
-        WeakeningsAreSound
-        → (f : Callee) (s : Row) → Declared f s
-        → ((r : Row) → S.interface.Declares f r → Meets tree r)
-        → Meets tree s
-    meets_declared sound f s (by_interface it) each = each s it
-    meets_declared sound f _ (by_bound b s it fact witnesses unpins) each = λ z arguments typed.
-        strengthen (supplied b (mean (s.pre z arguments)) fact witnesses unpins)
-          (meets_declared sound f (under_bound b s) it each z arguments typed)
-    meets_declared sound f _ (by_permission p s it granted) each = λ z arguments typed.
-        strengthen (add_emp ⨾ mono (give granted) (same (mean (s.pre z arguments))))
-          (meets_declared sound f (permitted p s) it each z arguments typed)
-    meets_declared sound f _ (by_weakening Index stronger s it premises) each =
-        meets_implied Index stronger s (sound Index stronger s it)
-          λ i. meets_declared sound f (stronger i) (premises i) each
+mod Declared {𝓁} where

@@ -1,551 +1,551 @@
--- Copyright (c) 2021 Aaron Anderson. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Aaron Anderson
--- Modified by Anthropic, 2026-12-13
---
--- # Comparison between Hahn series and power series
---
--- If `Γ` is ordered and `R` has zero, then `HahnSeries Γ R` consists of formal series over `Γ` with
--- coefficients in `R`, whose supports are partially well-ordered. With further structure on `R` and
--- `Γ`, we can add further structure on `HahnSeries Γ R`. When `R` is a semiring and `Γ ≡ ℕ`, then
--- we get the more familiar semiring of formal power series with coefficients in `R`.
---
--- ## Main Definitions
--- * `HahnSeries.to_power_series` the isomorphism from `HahnSeries ℕ R` to `PowerSeries R`.
--- * `HahnSeries.of_power_series` the inverse, casting a `PowerSeries R` to a `HahnSeries ℕ R`.
---
--- ## Instances
--- * For `Finite σ`, the instance `NoZeroDivisors (HahnSeries (σ →₀ ℕ) R)`, deduced from the case of
---   `MvPowerSeries`. The case of `HahnSeries ℕ R` is taken care of by
---   `HahnSeries.no_zero_divisors`.
---
--- ## References
--- - [J. van der Hoeven, *Operators on Generalized Power Series*][van_der_hoeven]
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-use mathlib.Algebra.Algebra.Hom.AlgHom
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                          (dec h))))
+                                          (dec h))),
+                                        left_ne-zero_of_mul {a = f.coeff m.0} {b = g.coeff m.1}
+                                        right_ne-zero_of_mul {a = f.coeff m.0} {b = g.coeff m.1}
+                                      enc (
+                                    and_iff_rightᵖ (enc (
+                                    {ht = IsPwo-support g}).0
+                                  ((mem-support g m.1).1 (right_ne-zero_of_mul z),
+                                  (and_iff_rightᵖ {b = g.coeff m.1 ≢ᵖ 𝟘 ∧ᵖ m.0 + m.1 ≡ᵖ n} (
+                                  (enc_iff {P = m.0 + m.1 ≡ n} {Q = m.0 + m.1 ≡ n} ↔_refl))))
+                                  (to_power_series_alg R {A = A}))) ⟧
+                                  (to_power_series_alg R {A = A}))) ⟧
+                                  HasAntidiagonal.mem-antidiagonal.0 k.0)),
+                                  k.0).1.1,
+                                  {ht = IsPwo-support g}).1
+                                  {ht = IsPwo-support g},
+                                ((Finset.mem-antidiagonal {hs = IsPwo-support f}
+                                ((mem-support f m.0).1 (left_ne-zero_of_mul z),
+                                AlgEquiv.to_alg_hom (AlgEquiv.symm
+                                AlgEquiv.to_alg_hom (AlgEquiv.symm
+                                and_congr_left_iffᵖ)
+                                Finset.mem-antidiagonalᵖ {hs = IsPwo-support f}
+                                mem-supportᵖ, HasAntidiagonal.mem-antidiagonalᵖ {A = ℕ} {n = _},
+                                rw
+                              (in_all λ h.
+                              k.1)))
+                              k.1),
+                              StrictMono.injective Nat.StrictMono-cast)
+                              x))
+                              x)}).reflects_decide';
+                            ((Finset.mem-antidiagonal {hs = IsPwo-support f}
+                            (antidiagonal n)}
+                            (HasAntidiagonal.mem-antidiagonal.1
+                            (StrictMono.injective Nat.StrictMono-cast))
+                            simp (Finset.mem-filterᵖ {α = ℕ × ℕ} ⦃dp = D⦄,
+                            unfold DFunLike.coe Nat.cast_add_monoid_hom in
+                            ⟦ Nat.cast_add_monoid_hom Γ ⟧
+                            ⟦ Nat.cast_add_monoid_hom Γ ⟧
+                            ⟦ RingHomClass.to_ring_hom {α = A ⟦X⟧} {β = HahnSeries ℕ A} (
+                            ⟦ RingHomClass.to_ring_hom {α = A ⟦X⟧} {β = HahnSeries ℕ A} (
+                          (Embedding.mk
+                          (Embedding.mk
+                          (Finset.mem-filter ⦃dp = _⦄).1
+                          (Finset.mem-filter ⦃dp = _⦄).1
+                          (unfold DFunLike.coe Nat.cast_add_monoid_hom in λ _ _. Nat.cast-le) ⟧
+                          (λ (_ _ : ℕ). Nat.cast-le) ⟧
+                          let k = (Finset.mem-filter ⦃dp = _⦄).0 h in
+                          let k = (Finset.mem-filter ⦃dp = _⦄).0 h in
+                          let z : f.coeff m.0 * g.coeff m.1 ≢ 𝟘 = λ x. out_not k.1 (in_eq x) in
+                          to_power_series_symm_apply_coeff _ x
+                          to_power_series_symm_apply_coeff _ x
+                          {s₁ = Finset.filter (λ x. f.coeff x.0 * g.coeff x.1 ≢ᵖ 𝟘) ⦃dp = D⦄ s}
+                          {s₂ = Finset.filter (λ x. f.coeff x.0 * g.coeff x.1 ≢ᵖ 𝟘) ⦃dp = D⦄
+                          λ m. dec ⦃d = ↔_encodes⦄ (
+                          ∙ ite-eq_right (λ y. z (out_eq y)) {t = r}))))
+                          ∙ ite-eq_right (λ y. z (out_eq y)) {t = 𝟙}))))
+                          ∙ PowerSeries.coeff-C x r
+                          ∙ PowerSeries.coeff-X x
+                        '' support (
+                        '' support (
+                        (antidiagonal n) ⦃df = D⦄));
+                        (Finset.ext
+                        (Nat.add-eq-zero_iff, ↔-false (one-ne-zero ⦃h = Nat.ne_zero_succ⦄), logic)
+                        (λ _ _. refl)
+                        tt),
+                        λ h.
+                        λ z. (mem-support _ x).0 hx (
+                        λ z. (mem-support _ x).0 hx (
+                      (Finset.sum-filter-ne-zero {f = λ ij. f.coeff ij.0 * g.coeff ij.1} s ⦃df = D⦄)
+                      (λ h.
+                      by_em (x ≡ 0) (λ z. hn (sym (rw z at e) ∙ CharP.cast-eq-zero Γ 0))
+                      by_em (x ≡ 1) (λ z. hn (sym (rw z at e) ∙ Nat.cast-one))
+                      simp
+                    (b ∈ᵖ ⟦ RelEmbedding.mk {r = ◌≤ᵖ◌} {s = ◌≤ᵖ◌}
+                    (Finset.ext λ m.
+                    (λ _ _. refl)
+                    coeff-single_of_ne {a = 0} {b = n + 1} (
+                    obtain ((Set.mem-image _ _ _).0 h) λ x (hx, e).
+                    obtain ((Set.mem-image _ _ _).0 h) λ x (hx, e).
+                    PowerSeries.algebra_map_apply, PowerSeries.coeff-succ-C)
+                    PowerSeries.coeff-mk,
+                    PowerSeries.coeff-mk, coeff-single_same, PowerSeries.algebra_map_apply,
+                    PowerSeries.coeff-zero-C)
+                    RingHomClass.to_ring_hom in
+                    {p = b ∈ᵖ ⟦ RelEmbedding.mk {r = ◌≤ᵖ◌} {s = ◌≤ᵖ◌}
+                    {t = r} {e = 𝟘})
+                    {t = 𝟙} {e = 𝟘})
+                    ∙ Finset.sum-filter-ne-zero {f = λ ij. f.coeff ij.0 * g.coeff ij.1}
+                    ∙ Finset.sum_congr
+                    ⦃df = λ _. Classical.prop_decidable _⦄)
+                    ⦃df = λ _. Classical.prop_decidable _⦄);
+                    ⦃i = classical⦄;
+                  (classical
+                  (emb_domain-notin-image-support λ h.
+                  (emb_domain-notin-image-support λ h.
+                  (ite-eq_right {c = ≡_encodes.code} {h = classical} (λ x. hn (dec x)) {α = R}
+                  (ite-eq_right {c = ≡_encodes.code} {h = classical} (λ x. hn (dec x)) {α = R}
+                  (sym
+                  ap t (hn ∙ sym (CharP.cast-eq-zero Γ 0))
+                  ap t (hn ∙ sym Nat.cast-one)
+                  coeff = f;
+                  decide
+                  Finset.sum-filter-ne-zero {f = λ x. f.coeff x.0 * g.coeff x.1} _
+                  is_pwo_support'' = Set.IsPwo.of_WellQuasiOrderedLe (Function.support f);
+                  unfold AlgEquiv.to_alg_hom DFunLike.coe Nat.cast_add_monoid_hom
+                  ∙ emb_domain-coeff
+                  ∙ emb_domain-coeff
+                  ∙ PowerSeries.coeff-one-X))
+                  ∙ PowerSeries.coeff-zero-C r))
+                  ∙ to_power_series_symm_apply_coeff _ 0
+                  ∙ to_power_series_symm_apply_coeff _ 1
+                (Classical.choose (of_power_series_alg_apply_coeff-exists_coeff-ne-zero Γ R x b h))
+                (in_all λ _. in_eq (ext (fun_ext λ _. refl)))
+                (in_all λ _. in_eq (MvPowerSeries.ext λ _. refl));
+                (λ f. record {
+                let s = Finset.antidiagonal (IsPwo-support f) (IsPwo-support g) n in
+                rw
+                rw
+                rw (ite-eq_left {c = n ≡ᵖ 𝟘} {h = classical} (in_eq hn) {α = R} {t = r} {e = 𝟘}) (
+                rw (ite-eq_left {c = n ≡ᵖ 𝟙} {h = classical} (in_eq hn) {α = R} {t = 𝟙} {e = 𝟘}) (
+                simp (PowerSeries.coeff-mk, PowerSeries.coeff-mul)
+                sym (
+                x)
+                | suc n ↦ simp (RingEquiv.to_equiv-eq-coe _, C_apply, to_power_series_apply,
+                | zero ↦ simp (RingEquiv.to_equiv-eq-coe _, C_apply, to_power_series_apply,
+                })
+                ∙ Finset.sum-filter-ne-zero {f = λ x. f.coeff x.0 * g.coeff x.1} _
+                ∙ Finset.sum_congr
+              (λ hn.
+              (λ hn.
+              ]));
+              coeff = λ n. PowerSeries.coeff· n f;
+              decide =
+              Equiv.mk (λ f. f.coeff)
+              in_all λ _. in_eq (PowerSeries.ext (elim [
+              is_pwo_support'' = Set.IsPwo.of_LinearOrder _;
+              let instance ix = classical {p = f.coeff x.0 * g.coeff x.1 ≡ᵖ 𝟘} in
+              MvPowerSeries.ext λ n.
+              Not.decidable {p = f.coeff x.0 * g.coeff x.1 ≡ᵖ 𝟘} in
+              PowerSeries.coeff·
+              PowerSeries.ext λ n.
+              reflects_decide' =
+              unfold DFunLike.coe EquivLike.to_equiv in
+              λ hn.
+              λ hn.
+            (b ∈ᵖ ℕ↑ {R = Γ} '' support (⟦ AlgEquiv.symm (to_power_series_alg R {A = A}) ⟧ x))
+            (in_all λ _. in_eq (ext (fun_ext λ _. simp PowerSeries.coeff-mk)))
+            (in_all λ _. in_eq (PowerSeries.ext λ _. simp PowerSeries.coeff-mk));
+            (λ f. record {
+            (λ h.
+            by_em (n ≡ 𝟘)
+            by_em (n ≡ 𝟙)
+            in_eq (
+            let D : (x : ℕ × ℕ) → Decidable (f.coeff x.0 * g.coeff x.1 ≢ᵖ 𝟘) = λ x.
+            Set.antidiagonal Set.vadd_antidiagonal in
+            x' ∈ᵖ support (⟦ AlgEquiv.symm (to_power_series_alg R {A = A}) ⟧ x) ∧ᵖ ℕ↑ x' ≡ᵖ b}
+            })
+            }⦄
+            λ _. simp (PowerSeries.coeff-mk, map-add {M = R ⟦X⟧} {N = R} {F = R ⟦X⟧ →ₗ⟨ R ⟩ R} _));
+            λ _. 𝟘
+            ⦃h = record {
+          (of_power_series-nat_cast-Injective {ℓ, κ} Γ) (of_power_series-nat_cast-le_iff {ℓ, κ} Γ))
+          (one-pow n)
+          commutes'' =
+          Equiv.mk (λ f. PowerSeries.mk f.coeff)
+          let hahn_C = ⟦ RingEquiv.symm (to_power_series {R = R}) ⟧ (⟦ PowerSeries.C {R = R} ⟧ r) in
+          let pX = ⟦ RingEquiv.symm (to_power_series {R = R}) ⟧ PowerSeries.X in
+          let t = (emb_domain Nat.cast_order_embedding hahn_C).coeff in
+          let t = (emb_domain Nat.cast_order_embedding pX).coeff in
+          map_add'' = recode (RingEquiv.map-add' (to_power_series {R = A}));
+          map_add'' = λ f g. in_eq (MvPowerSeries.ext λ n. refl);
+          map_mul'' = recode (RingEquiv.map-mul' (to_power_series {R = A}));
+          map_mul'' = λ f g. in_eq (
+          PowerSeries.ext
+          simp coeff-single (
+          simp coeff-single (
+          to_equiv =
+          to_equiv = x.to_equiv;
+          unfold DFunLike.coe Equiv.refl Finset.vadd_antidiagonal Finset.antidiagonal HahnModule.of
+          {f = λ x'.
+          {g = λ x'. PowerSeries.coeff· x' x ≢ᵖ 𝟘 ∧ᵖ ℕ↑ x' ≡ᵖ b} λ (_ : ℕ). simp mem-supportᵖ)
+          λ _ _. Nat.cast-le)
+          λ f g.
+          ≡ emb_domain Nat.cast_order_embedding (⟦ RingEquiv.symm (to_power_series {R = R}) ⟧ x)
+          ≡ ⟦ HahnSeries.of_power_series Γ R ⟧ (to_power_series f)
+        (AlgEquiv.to_alg_hom (AlgEquiv.symm (to_power_series_alg R)))
+        (emb_domain_alg_hom (Nat.cast_add_monoid_hom Γ) (StrictMono.injective Nat.StrictMono-cast)
+        (emb_domain_ring_hom (Nat.cast_add_monoid_hom Γ)
+        (f : HahnSeries (σ →₀ ℕ) R) (a : σ →₀ ℕ) → ⇓ (⟦ to_mv_power_series ⟧ f) a ≡ f.coeff a
+        (f : HahnSeries ℕ A) → ⟦ to_power_series_alg ⟧ f ≡ PowerSeries.mk f.coeff
+        (f : HahnSeries ℕ R) → ⟦ to_power_series ⟧ f ≡ PowerSeries.mk f.coeff
+        (f : MvPowerSeries σ R) → ⇑ (⟦ RingEquiv.symm to_mv_power_series ⟧ f).coeff ≡ f
+        (g g' : ℕ) → ⟦ Nat.cast_add_monoid_hom Γ ⟧ g ≤ ⟦ Nat.cast_add_monoid_hom Γ ⟧ g' ↔ g ≤ g'
+        (r : R) → ⟦ of_power_series Γ R ⟧ (PowerSeries.C· r) ≡ ⟦ C {Γ = Γ} {R = R} ⟧ r
+        (RingEquiv.to_ring_hom (RingEquiv.symm to_power_series))
+        (x : R ⟦X⟧) (n : ℕ) → (⟦ of_power_series Γ R ⟧ x).coeff (ℕ↑ n) ≡ PowerSeries.coeff· n x
+        (← fun_ext
+        coe_to_power_series-ring_hom PowerSeries.map
+        fun_ext λ n.
+        fun_ext λ n.
+        h
+        Injective ⟦ algebra_map (R [X]) (HahnSeries Γ R) ⦃i = HahnSeries.power_series_algebra Γ R⦄ ⟧
+        Injective.comp emb_domain-Injective (RingEquiv.injective (RingEquiv.symm to_power_series))
+        Injective.comp HahnSeries.of_power_series-Injective (coe-Injective R)
+        let instance iσ = classical_eq {α = σ} in
+        let x : HahnSeries ℕ A ≃+* A ⟦X⟧ = to_power_series in
+        LinearMap.proj MvPowerSeries.coeff Set.antidiagonal Set.vadd_antidiagonal
+        MulEquiv.no_zero_divisors (MvPowerSeries σ R) (RingEquiv.to_mul_equiv to_mv_power_series)
+        Nat.cast_add_monoid_hom Nat.cast_order_embedding OrderEmbedding.of_map_le_iff
+        Nat.cast_add_monoid_hom Nat.cast_order_embedding OrderEmbedding.of_map_le_iff
+        Nat.cast_add_monoid_hom Nat.cast_order_embedding OrderEmbedding.of_map_le_iff
+        Nat.cast_add_monoid_hom RelEmbedding.of_map_rel_iff RingEquiv.to_ring_hom
+        OrderEmbedding.of_strict_mono RelEmbedding.of_map_rel_iff RingEquiv.to_ring_hom
+        OrderEmbedding.of_strict_mono RelEmbedding.of_map_rel_iff RingEquiv.to_ring_hom
+        OrderEmbedding.of_strict_mono RelEmbedding.of_map_rel_iff RingEquiv.to_ring_hom
+        PowerSeries.map
+        record {
+        record {
+        RingEquiv.symm
+        RingEquiv.symm
+        RingEquiv.to_ring_hom
+        {f : HahnSeries ℕ R} {n : ℕ} → PowerSeries.coeff· n (⟦ to_power_series ⟧ f) ≡ f.coeff n
+        }
+        }
+        → (⟦ AlgEquiv.symm to_power_series_alg ⟧ f).coeff n ≡ PowerSeries.coeff· n f
+        → (⟦ RingEquiv.symm to_mv_power_series ⟧ f).coeff n ≡ MvPowerSeries.coeff· n f
+        → (⟦ RingEquiv.symm to_power_series ⟧ f).coeff n ≡ PowerSeries.coeff· n f
+        → (⟦ RingEquiv.symm to_power_series ⟧ f).coeff n ≡ PowerSeries.coeff· n f
+        → MvPowerSeries.coeff· n (⟦ to_mv_power_series ⟧ f) ≡ f.coeff n
+        → ⟦ algebra_map (R [X]) (HahnSeries Γ R) ⦃i = HahnSeries.power_series_algebra Γ R⦄ ⟧ f
+        → ⟦ of_power_series Γ R ⟧ x
+        ≡ dite
+        ≡ ⟦ of_power_series Γ R ⟧ (⟦ algebra_map S (R ⟦X⟧) ⟧ x)
+        ⦃nzdR : NoZeroDivisors R⦄ → NoZeroDivisors (HahnSeries (σ →₀ ℕ) R)
+      (h : b ∈ ℕ↑ {R = Γ} '' support (⟦ AlgEquiv.symm (to_power_series_alg R {A = A}) ⟧ x))
+      (Γ : Type ℓ) (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
+      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type μ}
+      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type μ}
+      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃sΓ : Semiring Γ⦄
+      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
+      AlgHom.comp
+      C, emb_domain_alg_hom, emb_domain_ring_hom
+      coe_to_power_series-alg_hom, coe_to_power_series-ring_hom
+      emb_domain-coeff, emb_domain-notin-image-support, ext, mem-support, mem-supportᵖ, single
+      emb_domain_ring_hom support MulEquiv.symm Nat.cast_add_monoid_hom RingEquiv.symm
+      IsPwo-support, coeff-single, coeff-single_of_ne, coeff-single_same, emb_domain-Injective,
+      map-pow (of_power_series Γ R) PowerSeries.X n
+      map_add'' = λ _ _. in_eq (
+      map_mul'' =
+      of_power_series_alg to_power_series to_power_series_alg emb_domain emb_domain_alg_hom
+      RingEquiv.symm Set Set.image ◌∈ᵖ◌
+      RingHom.comp
+      RingHom.to_algebra (RingHom.comp (of_power_series Γ R) (algebra_map S (R ⟦X⟧)))
+      RingHomClass.to_ring_hom Set Set.Unwrapᵖ Set.image ∀ᵖ ◌∈ᵖ◌
+      rw
+      to_equiv =
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄
+      → (⟦ of_power_series_alg Γ R {A = A} ⟧ x).coeff b
+      → A ⟦X⟧ →ₐ⟨ R ⟩ HahnSeries Γ A
+      → Algebra S (HahnSeries Γ R)
+      → El (∃ᵖ λ (x' : ℕ). PowerSeries.coeff· x' x ≢ᵖ 𝟘 ∧ᵖ ℕ↑ x' ≡ᵖ b)
+      → R ⟦X⟧ →+* HahnSeries Γ R
+      → ⟦ algebra_map S (HahnSeries Γ R) ⦃i = power_series_algebra Γ R⦄ ⟧ x
+      → ⟦ of_power_series Γ R ⟧ (PowerSeries.X ^ n) ≡ ⟦ single {R = R} (ℕ↑ {R = Γ} n) ⟧ 𝟙
+      ∙ ap (λ x. x ^ n) (of_power_series-X {Γ = Γ} {R = R})
+      ∙ ap₂ (λ a r. ⟦ single {Γ = Γ} {R = R} a ⟧ r) (nsmul-eq-mul n (𝟙 {α = Γ}) ∙ mul-one (ℕ↑ n))
+      ∙ single-pow 𝟙 n 𝟙
+      ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄
+      ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄
+      ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ ⦃algSR : Algebra S (R ⟦X⟧)⦄ (x : S)
+      ⦃finσ : Finite σ⦄ where
+      ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ where
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sΓ : Semiring Γ⦄ (x : A ⟦X⟧) (b : Γ)
+      ⦃sorΓ : IsStrictOrderedRing Γ⦄
+      ⦃sorΓ : IsStrictOrderedRing Γ⦄ (x : A ⟦X⟧) (b : Γ)
+      ⦃sorΓ : IsStrictOrderedRing Γ⦄ where
+      ⦃sorΓ : IsStrictOrderedRing Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (n : ℕ)
+      ⦃sS : CommSemiring S⦄ ⦃algSR : Algebra S (R ⟦X⟧)⦄
+      ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄ where
+      ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄ where
+      ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄ {S : Type μ}
+      ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄ {S : Type μ}
+    -- assume `Finite σ`, as this is more natural for alignment with `MvPowerSeries`.
+    -- divisors
+    -- If R has no zero divisors and `σ` is finite, then `HahnSeries (σ →₀ ℕ) R` has no zero
+    -- take the index set of the Hahn series to be `σ →₀ ℕ` rather than `σ → ℕ`, even though we
+    -- The `R`-algebra `HahnSeries ℕ A` is isomorphic to `PowerSeries A`.
+    -- The ring `HahnSeries (σ →₀ ℕ) R` is isomorphic to `MvPowerSeries σ R` for a `Finite` `σ`. We
+    -- The ring `HahnSeries ℕ R` is isomorphic to `PowerSeries R`.
+    AddCommMonoid-to_add_monoid, AddMonoidHom-fun_like-coe, AddMonoidWithOne-to_add_monoid,
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, Algebra, Algebra-id, CommSemiring,
+    algebra_homs, basics, equivs, finsupps, ordered_rings, orders, polynomials, semirings, sets
+    algebra_map-HahnSeries-Injective =
+    algebra_map-HahnSeries_apply f = refl
+    and_congr_left_iffᵖ, and_iff_rightᵖ, classical, classical_eq, decide, dite, ite-eq_left,
+    Coded, El, ap, ap₂, by_em, dec, enc, enc_iff, fun_ext, in_all, in_eq, logic, obtain, out_eq,
+    coeff-to_mv_power_series = refl
+    coeff-to_mv_power_series_symm = refl
+    coeff-to_power_series {f} {n} = PowerSeries.coeff-mk n f.coeff
+    coeff-to_power_series_symm = refl
+    Decidable, Finite, Finset-set_like, Injective, Nat-decidable_eq, Nat-linear_order,
+    HahnSeries-algebra, HahnSeries-comm_semiring, HahnSeries-non_assoc_semiring, HahnSeries-semiring
+    HahnSeries.of_power_series-C, HahnSeries.to_mv_power_series_apply,
+    HahnSeries.of_power_series-X, Polynomial.algebra_map-HahnSeries_apply,
+    HahnSeries.of_power_series_alg_apply_coeff)
+    HahnSeries.to_mv_power_series_symm_apply_coeff, HahnSeries.to_power_series_alg_apply,
+    HahnSeries.to_power_series_alg_symm_apply_coeff, HahnSeries.to_power_series_symm_apply_coeff,
+    instance pub no_zero_divisors_finsupp_nat :
+    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_zero_le_one_class, MulOne-to_one,
+    ite-eq_right, ◌''◌, ◌→₀◌
+    left_ne-zero_of_mul, map-add, map-pow, mul-one, nsmul-eq-mul, one-ne-zero, one-pow,
+    MulZeroClass-to_mul, Nat-add_comm_monoid, Nat-add_monoid, Nat-has_add, Nat-has_le, Nat-has_one,
+    MvPowerSeries, MvPowerSeries-add_comm_monoid, MvPowerSeries-algebra, MvPowerSeries-coded,
+    MvPowerSeries-has_module, MvPowerSeries-semiring, MvPowerSeries-unwrap-cast,
+    MvPowerSeries-wrap-cast
+    Nat-is_ordered_cancel_add_monoid, Nat-ne_zero_succ, NoZeroDivisors,
+    Nat-partial_order, Nat-preorder, Nat-well_founded_lt, Not-decidable, PartialOrder, Set,
+    no_zero_divisors_finsupp_nat =
+    no_zero_divisors_finsupp_nat as HahnSeries-no_zero_divisors_finsupp_nat,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_mul_zero_class,
+    of_power_series-C r = ext (
+    of_power_series-Injective =
+    of_power_series-nat_cast-Injective = StrictMono.injective Nat.StrictMono-cast
+    of_power_series-nat_cast-le_iff _ _ = Nat.cast-le
+    of_power_series-X = ext (
+    of_power_series_apply x = refl
+    of_power_series_apply_coeff x n = emb_domain-coeff ∙ to_power_series_symm_apply_coeff x n
+    out_not, recode, refl, suc, sym, zero, ℕ, ↔-false, ↔_encodes, ↔_refl, ⇑, ⇓, ∀ᵖ, ∃ᵖ, ≡_encodes,
+    power_series_algebra as HahnSeries-power_series_algebra
+    pub algebra_map-HahnSeries-Injective :
+    pub algebra_map-HahnSeries_apply : (f : R [X])
+    pub coeff-to_mv_power_series : {f : HahnSeries (σ →₀ ℕ) R} {n : σ →₀ ℕ}
+    pub coeff-to_mv_power_series_symm : {f : MvPowerSeries σ R} {n : σ →₀ ℕ}
+    pub coeff-to_power_series :
+    pub coeff-to_power_series_symm : {f : R ⟦X⟧} {n : ℕ}
+    pub from mathlib.Order.WellFoundedSet.Set.IsPwo use of_LinearOrder, of_WellQuasiOrderedLe
+    pub of_power_series-C :
+    pub of_power_series-Injective : Injective ⟦ of_power_series Γ R ⟧
+    pub of_power_series-nat_cast-Injective {κ} : Injective ⟦ Nat.cast_add_monoid_hom Γ ⟧
+    pub of_power_series-nat_cast-le_iff {κ} :
+    pub of_power_series-X : ⟦ of_power_series Γ R ⟧ PowerSeries.X ≡ ⟦ single {R = R} (𝟙 {α = Γ}) ⟧ 𝟙
+    pub of_power_series_apply : (x : R ⟦X⟧)
+    pub of_power_series_apply_coeff :
+    pub to_mv_power_series_apply :
+    pub to_mv_power_series_symm_apply_coeff :
+    pub to_power_series_alg_apply :
+    pub to_power_series_alg_symm_apply_coeff : (f : A ⟦X⟧) (n : ℕ)
+    pub to_power_series_apply :
+    pub to_power_series_symm_apply_coeff : (f : R ⟦X⟧) (n : ℕ)
+    right_ne-zero_of_mul, ℕ↑, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌, ◌≃+*◌, ◌≃ₐ⟨◌⟩◌
+    Semiring, Semiring-to_add_comm_monoid, Semiring-to_module, ZeroHom-fun_like-coe, algebra_map,
+    to_mv_power_series =
+    to_mv_power_series_apply f a = refl
+    to_mv_power_series_symm_apply_coeff f = refl
+    to_power_series = record {
+    to_power_series_alg =
+    to_power_series_alg_apply f = refl
+    to_power_series_alg_symm_apply_coeff f n = refl
+    to_power_series_apply f = refl
+    to_power_series_symm_apply_coeff f n = refl
+    unfoldable pub to_mv_power_series : HahnSeries (σ →₀ ℕ) R ≃+* MvPowerSeries σ R
+    unfoldable pub to_power_series : HahnSeries ℕ R ≃+* R ⟦X⟧
+    unfoldable pub to_power_series_alg : HahnSeries ℕ A ≃ₐ⟨ R ⟩ A ⟦X⟧
+    unfolding AlgEquiv.symm DFunLike.coe to_power_series to_power_series_alg MulEquiv.symm
+    unfolding DFunLike.coe Equiv.refl Finset.vadd_antidiagonal Finset.antidiagonal HahnModule.of
+    unfolding DFunLike.coe MvPowerSeries.map coe_to_power_series-alg_hom
+    unfolding DFunLike.coe Nat.cast_add_monoid_hom
+    unfolding DFunLike.coe Nat.cast_add_monoid_hom
+    unfolding DFunLike.coe of_power_series C emb_domain_ring_hom MulEquiv.to_monoid_hom
+    unfolding DFunLike.coe of_power_series emb_domain_ring_hom MulEquiv.to_monoid_hom
+    unfolding DFunLike.coe of_power_series emb_domain_ring_hom MulEquiv.to_monoid_hom
+    unfolding DFunLike.coe of_power_series emb_domain_ring_hom MulEquiv.to_monoid_hom
+    unfolding DFunLike.coe of_power_series emb_domain_ring_hom MulEquiv.to_monoid_hom
+    unfolding DFunLike.coe to_mv_power_series
+    unfolding DFunLike.coe to_mv_power_series LinearMap.proj MulEquiv.symm MvPowerSeries.coeff
+    unfolding DFunLike.coe to_mv_power_series LinearMap.proj MvPowerSeries.coeff
+    unfolding DFunLike.coe to_mv_power_series MulEquiv.symm RingEquiv.symm
+    unfolding DFunLike.coe to_power_series
+    unfolding DFunLike.coe to_power_series
+    unfolding DFunLike.coe to_power_series MulEquiv.symm RingEquiv.symm
+    unfolding DFunLike.coe to_power_series MulEquiv.symm RingEquiv.symm
+    unfolding DFunLike.coe to_power_series to_power_series_alg
+    unfolding MvPowerSeries.map coe_to_power_series-alg_hom coe_to_power_series-ring_hom
+    }
+    𝟘, 𝟙, ◌*◌, ◌+◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+  -- Casting a power series as a Hahn series with coefficients from a strictly ordered semiring.
+  -- Casts a power series as a Hahn series with coefficients from a strictly ordered semiring.
+  algebra_map_apply' Γ x = refl
+  instance abbrev pub power_series_algebra {ℓ κ μ} :
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄
+  mod _ {ℓ κ} (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄
+  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+  mod _ {ℓ} (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+  of_power_series Γ R =
+  of_power_series-X-pow {Γ} {R} n =
+  of_power_series_alg Γ R =
+  of_power_series_alg_apply_coeff Γ R x b = refl
+  of_power_series_alg_apply_coeff-exists_coeff-ne-zero Γ R {A} x b h =
+  power_series_algebra Γ R {S} =
+  pub algebra_map_apply' {ℓ κ μ} :
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq-zero_iff
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-filter-ne-zero, sum_congr
+  pub from mathlib.Algebra.Ring.Equiv.MulEquiv use no_zero_divisors
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp
+  pub from mathlib.Data.Finset.Defs.Finset use ext
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter, mem-filterᵖ
+  pub from mathlib.Data.Finset.MulAntidiagonal.Finset use mem-antidiagonal, mem-antidiagonalᵖ
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use StrictMono-cast, cast-le
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.RingTheory.HahnSeries.Basic.HahnSeries use
+  pub from mathlib.RingTheory.HahnSeries.Multiplication.HahnSeries use C_apply, single-pow
+  pub from mathlib.RingTheory.PowerSeries.Basic.Polynomial use coe-Injective, to_power_series
+  pub mod IsPwo where
+  pub of_power_series-X-pow {ℓ κ} :
+  pub of_power_series_alg_apply_coeff {ℓ κ μ} :
+  pub of_power_series_alg_apply_coeff-exists_coeff-ne-zero {ℓ κ μ} :
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm, to_monoid_hom
+  unfoldable pub from mathlib.Data.Finset.MulAntidiagonal.Finset use antidiagonal
+  unfoldable pub from mathlib.Data.Finset.SMulAntidiagonal.Finset use vadd_antidiagonal
+  unfoldable pub from mathlib.Data.Nat.Cast.Basic.Nat use cast_add_monoid_hom
+  unfoldable pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast_order_embedding
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
+  unfoldable pub from mathlib.Data.Set.MulAntidiagonal.Set use antidiagonal
+  unfoldable pub from mathlib.Data.Set.SMulAntidiagonal.Set use vadd_antidiagonal
+  unfoldable pub from mathlib.RingTheory.HahnSeries.Basic.HahnSeries use emb_domain, support
+  unfoldable pub from mathlib.RingTheory.HahnSeries.Multiplication.HahnSeries use
+  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.Polynomial use
+  unfoldable pub of_power_series {ℓ κ} :
+  unfoldable pub of_power_series_alg {ℓ κ μ} :
+  unfolding AlgEquiv.symm AlgEquiv.to_alg_hom AlgHom.comp DFunLike.coe Function.support
+  unfolding AlgEquiv.symm DFunLike.coe to_power_series to_power_series_alg MulEquiv.symm
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe Nat.cast_add_monoid_hom
+--
+--
+--
+--
+--
+--   `HahnSeries.no_zero_divisors`.
+--   `MvPowerSeries`. The case of `HahnSeries ℕ R` is taken care of by
+-- # Comparison between Hahn series and power series
+-- ## Instances
+-- ## Main Definitions
+-- ## References
+-- * `HahnSeries.of_power_series` the inverse, casting a `PowerSeries R` to a `HahnSeries ℕ R`.
+-- * `HahnSeries.to_power_series` the isomorphism from `HahnSeries ℕ R` to `PowerSeries R`.
+-- * For `Finite σ`, the instance `NoZeroDivisors (HahnSeries (σ →₀ ℕ) R)`, deduced from the case of
+-- - [J. van der Hoeven, *Operators on Generalized Power Series*][van_der_hoeven]
+-- `Γ`, we can add further structure on `HahnSeries Γ R`. When `R` is a semiring and `Γ ≡ ℕ`, then
+-- Authors: Aaron Anderson
+-- coefficients in `R`, whose supports are partially well-ordered. With further structure on `R` and
+-- Copyright (c) 2021 Aaron Anderson. All rights reserved.
+-- If `Γ` is ordered and `R` has zero, then `HahnSeries Γ R` consists of formal series over `Γ` with
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- we get the more familiar semiring of formal power series with coefficients in `R`.
+-- ── rulesets
 from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
-use mathlib.Algebra.CharP.Defs.CharP
-use mathlib.Algebra.Notation.Support.Function
 from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Not
 from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
 from mathlib.Data.Finsupp.Antidiagonal use Finsupp-has_antidiagonal
 from mathlib.Data.Finsupp.Order use Finsupp-is_ordered_cancel_add_monoid
 from mathlib.Data.Finsupp.Pwo use Finsupp-well_quasi_ordered_le
 from mathlib.Instances.Parts.Ring use
-    algebra_homs, basics, equivs, finsupps, ordered_rings, orders, polynomials, semirings, sets
+from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
+from mathlib.Order.WellQuasiOrder use well_quasi_ordered_le_of_well_founded_lt
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.RingTheory.HahnSeries.Basic use HahnSeries, HahnSeries-coded, HahnSeries-has_zero
+from mathlib.RingTheory.HahnSeries.Multiplication use
+from mathlib.RingTheory.MvPowerSeries.Basic use
+from mathlib.RingTheory.MvPowerSeries.NoZeroDivisors use MvPowerSeries-no_zero_divisors
+from mathlib.RingTheory.PowerSeries.Basic use PowerSeries-algebra_polynomial, ◌⟦X⟧
+mod Finset where
+mod MulEquiv where
+mod Nat where
+mod RingHom where
+mod Set where
+pub from HahnSeries use
+pub mod HahnSeries where
+pub mod HahnSeries where
+pub mod Polynomial where
+pub mod Polynomial where
+pub ruleset simps = (HahnSeries.to_power_series_apply,
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHom
+use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Algebra.Notation.Support.Function
+use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Not
 use mathlib.LinearAlgebra.Pi.LinearMap
 use mathlib.Logic.Embedding.Basic.Embedding
 use mathlib.Logic.Equiv.Defs.Equiv
 use mathlib.Logic.Equiv.Defs.EquivLike
 use mathlib.Order.Hom.Basic.OrderEmbedding
 use mathlib.Order.Monotone.Basic.StrictMono
-from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
 use mathlib.Order.RelIso.Basic.RelEmbedding
-from mathlib.Order.WellQuasiOrder use well_quasi_ordered_le_of_well_founded_lt
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddMonoidHom-fun_like-coe, AddMonoidWithOne-to_add_monoid,
-    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, Algebra, Algebra-id, CommSemiring,
-    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_zero_le_one_class, MulOne-to_one,
-    MulZeroClass-to_mul, Nat-add_comm_monoid, Nat-add_monoid, Nat-has_add, Nat-has_le, Nat-has_one,
-    Nat-is_ordered_cancel_add_monoid, Nat-ne_zero_succ, NoZeroDivisors,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_mul_zero_class,
-    Semiring, Semiring-to_add_comm_monoid, Semiring-to_module, ZeroHom-fun_like-coe, algebra_map,
-    left_ne-zero_of_mul, map-add, map-pow, mul-one, nsmul-eq-mul, one-ne-zero, one-pow,
-    right_ne-zero_of_mul, ℕ↑, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌, ◌≃+*◌, ◌≃ₐ⟨◌⟩◌
-from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, dec, enc, enc_iff, fun_ext, in_all, in_eq, logic, obtain, out_eq,
-    out_not, recode, refl, suc, sym, zero, ℕ, ↔-false, ↔_encodes, ↔_refl, ⇑, ⇓, ∀ᵖ, ∃ᵖ, ≡_encodes,
-    𝟘, 𝟙, ◌*◌, ◌+◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Decidable, Finite, Finset-set_like, Injective, Nat-decidable_eq, Nat-linear_order,
-    Nat-partial_order, Nat-preorder, Nat-well_founded_lt, Not-decidable, PartialOrder, Set,
-    and_congr_left_iffᵖ, and_iff_rightᵖ, classical, classical_eq, decide, dite, ite-eq_left,
-    ite-eq_right, ◌''◌, ◌→₀◌
-from mathlib.RingTheory.HahnSeries.Basic use HahnSeries, HahnSeries-coded, HahnSeries-has_zero
-from mathlib.RingTheory.HahnSeries.Multiplication use
-    HahnSeries-algebra, HahnSeries-comm_semiring, HahnSeries-non_assoc_semiring, HahnSeries-semiring
 use mathlib.RingTheory.HahnSeries.Multiplication.HahnModule
-from mathlib.RingTheory.MvPowerSeries.Basic use
-    MvPowerSeries, MvPowerSeries-add_comm_monoid, MvPowerSeries-algebra, MvPowerSeries-coded,
-    MvPowerSeries-has_module, MvPowerSeries-semiring, MvPowerSeries-unwrap-cast,
-    MvPowerSeries-wrap-cast
 use mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries
-from mathlib.RingTheory.MvPowerSeries.NoZeroDivisors use MvPowerSeries-no_zero_divisors
-from mathlib.RingTheory.PowerSeries.Basic use PowerSeries-algebra_polynomial, ◌⟦X⟧
 use mathlib.RingTheory.PowerSeries.Basic.PowerSeries
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-filter-ne-zero, sum_congr
-  pub from mathlib.Data.Finset.Defs.Finset use ext
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter, mem-filterᵖ
-  pub from mathlib.Data.Finset.MulAntidiagonal.Finset use mem-antidiagonal, mem-antidiagonalᵖ
-  unfoldable pub from mathlib.Data.Finset.MulAntidiagonal.Finset use antidiagonal
-  unfoldable pub from mathlib.Data.Finset.SMulAntidiagonal.Finset use vadd_antidiagonal
-pub mod HahnSeries where
-  pub from mathlib.RingTheory.HahnSeries.Basic.HahnSeries use
-      IsPwo-support, coeff-single, coeff-single_of_ne, coeff-single_same, emb_domain-Injective,
-      emb_domain-coeff, emb_domain-notin-image-support, ext, mem-support, mem-supportᵖ, single
-  pub from mathlib.RingTheory.HahnSeries.Multiplication.HahnSeries use C_apply, single-pow
-  unfoldable pub from mathlib.RingTheory.HahnSeries.Basic.HahnSeries use emb_domain, support
-  unfoldable pub from mathlib.RingTheory.HahnSeries.Multiplication.HahnSeries use
-      C, emb_domain_alg_hom, emb_domain_ring_hom
-mod MulEquiv where
-  pub from mathlib.Algebra.Ring.Equiv.MulEquiv use no_zero_divisors
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm, to_monoid_hom
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq-zero_iff
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use StrictMono-cast, cast-le
-  unfoldable pub from mathlib.Data.Nat.Cast.Basic.Nat use cast_add_monoid_hom
-  unfoldable pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast_order_embedding
-pub mod Polynomial where
-  pub from mathlib.RingTheory.PowerSeries.Basic.Polynomial use coe-Injective, to_power_series
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.Polynomial use
-      coe_to_power_series-alg_hom, coe_to_power_series-ring_hom
-mod RingHom where
-  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp
-
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-image
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
-  unfoldable pub from mathlib.Data.Set.MulAntidiagonal.Set use antidiagonal
-  unfoldable pub from mathlib.Data.Set.SMulAntidiagonal.Set use vadd_antidiagonal
-
-  pub mod IsPwo where
-    pub from mathlib.Order.WellFoundedSet.Set.IsPwo use of_LinearOrder, of_WellQuasiOrderedLe
-
-pub mod HahnSeries where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    -- The ring `HahnSeries ℕ R` is isomorphic to `PowerSeries R`.
-    unfoldable pub to_power_series : HahnSeries ℕ R ≃+* R ⟦X⟧
-    to_power_series = record {
-      to_equiv =
-          Equiv.mk (λ f. PowerSeries.mk f.coeff)
-            (λ f. record {
-              coeff = λ n. PowerSeries.coeff· n f;
-              is_pwo_support'' = Set.IsPwo.of_LinearOrder _;
-            })
-            (in_all λ _. in_eq (ext (fun_ext λ _. simp PowerSeries.coeff-mk)))
-            (in_all λ _. in_eq (PowerSeries.ext λ _. simp PowerSeries.coeff-mk));
-      map_mul'' =
-          unfold DFunLike.coe Equiv.refl Finset.vadd_antidiagonal Finset.antidiagonal HahnModule.of
-            Set.antidiagonal Set.vadd_antidiagonal in
-          λ f g.
-            let D : (x : ℕ × ℕ) → Decidable (f.coeff x.0 * g.coeff x.1 ≢ᵖ 𝟘) = λ x.
-              let instance ix = classical {p = f.coeff x.0 * g.coeff x.1 ≡ᵖ 𝟘} in
-              Not.decidable {p = f.coeff x.0 * g.coeff x.1 ≡ᵖ 𝟘} in
-            in_eq (
-              PowerSeries.ext λ n.
-                let s = Finset.antidiagonal (IsPwo-support f) (IsPwo-support g) n in
-                simp (PowerSeries.coeff-mk, PowerSeries.coeff-mul)
-                  (sym
-                      (Finset.sum-filter-ne-zero {f = λ ij. f.coeff ij.0 * g.coeff ij.1} s ⦃df = D⦄)
-                    ∙ Finset.sum_congr
-                        (Finset.ext
-                          {s₁ = Finset.filter (λ x. f.coeff x.0 * g.coeff x.1 ≢ᵖ 𝟘) ⦃dp = D⦄ s}
-                          {s₂ = Finset.filter (λ x. f.coeff x.0 * g.coeff x.1 ≢ᵖ 𝟘) ⦃dp = D⦄
-                            (antidiagonal n)}
-                          λ m. dec ⦃d = ↔_encodes⦄ (
-                            simp (Finset.mem-filterᵖ {α = ℕ × ℕ} ⦃dp = D⦄,
-                                Finset.mem-antidiagonalᵖ {hs = IsPwo-support f}
-                                  {ht = IsPwo-support g},
-                                mem-supportᵖ, HasAntidiagonal.mem-antidiagonalᵖ {A = ℕ} {n = _},
-                                and_congr_left_iffᵖ)
-                              (in_all λ h.
-                                rw
-                                  (and_iff_rightᵖ {b = g.coeff m.1 ≢ᵖ 𝟘 ∧ᵖ m.0 + m.1 ≡ᵖ n} (
-                                      enc (
-                                        left_ne-zero_of_mul {a = f.coeff m.0} {b = g.coeff m.1}
-                                          (dec h))),
-                                    and_iff_rightᵖ (enc (
-                                        right_ne-zero_of_mul {a = f.coeff m.0} {b = g.coeff m.1}
-                                          (dec h))))
-                                  (enc_iff {P = m.0 + m.1 ≡ n} {Q = m.0 + m.1 ≡ n} ↔_refl))))
-                        (λ _ _. refl)
-                    ∙ Finset.sum-filter-ne-zero {f = λ ij. f.coeff ij.0 * g.coeff ij.1}
-                        (antidiagonal n) ⦃df = D⦄));
-      map_add'' = λ _ _. in_eq (
-          PowerSeries.ext
-            λ _. simp (PowerSeries.coeff-mk, map-add {M = R ⟦X⟧} {N = R} {F = R ⟦X⟧ →ₗ⟨ R ⟩ R} _));
-    }
-
-    pub to_power_series_apply :
-        (f : HahnSeries ℕ R) → ⟦ to_power_series ⟧ f ≡ PowerSeries.mk f.coeff
-    unfolding DFunLike.coe to_power_series
-    to_power_series_apply f = refl
-
-    pub to_power_series_symm_apply_coeff : (f : R ⟦X⟧) (n : ℕ)
-        → (⟦ RingEquiv.symm to_power_series ⟧ f).coeff n ≡ PowerSeries.coeff· n f
-    unfolding DFunLike.coe to_power_series MulEquiv.symm RingEquiv.symm
-    to_power_series_symm_apply_coeff f n = refl
-
-    pub coeff-to_power_series :
-        {f : HahnSeries ℕ R} {n : ℕ} → PowerSeries.coeff· n (⟦ to_power_series ⟧ f) ≡ f.coeff n
-    unfolding DFunLike.coe to_power_series
-    coeff-to_power_series {f} {n} = PowerSeries.coeff-mk n f.coeff
-
-    pub coeff-to_power_series_symm : {f : R ⟦X⟧} {n : ℕ}
-        → (⟦ RingEquiv.symm to_power_series ⟧ f).coeff n ≡ PowerSeries.coeff· n f
-    unfolding DFunLike.coe to_power_series MulEquiv.symm RingEquiv.symm
-    coeff-to_power_series_symm = refl
-
-  mod _ {ℓ} (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄
-      ⦃sorΓ : IsStrictOrderedRing Γ⦄ where
-    pub of_power_series-nat_cast-Injective {κ} : Injective ⟦ Nat.cast_add_monoid_hom Γ ⟧
-    unfolding DFunLike.coe Nat.cast_add_monoid_hom
-    of_power_series-nat_cast-Injective = StrictMono.injective Nat.StrictMono-cast
-
-    pub of_power_series-nat_cast-le_iff {κ} :
-        (g g' : ℕ) → ⟦ Nat.cast_add_monoid_hom Γ ⟧ g ≤ ⟦ Nat.cast_add_monoid_hom Γ ⟧ g' ↔ g ≤ g'
-    unfolding DFunLike.coe Nat.cast_add_monoid_hom
-    of_power_series-nat_cast-le_iff _ _ = Nat.cast-le
-
-  -- Casts a power series as a Hahn series with coefficients from a strictly ordered semiring.
-  unfoldable pub of_power_series {ℓ κ} :
-      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃sΓ : Semiring Γ⦄
-      ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄
-      → R ⟦X⟧ →+* HahnSeries Γ R
-  of_power_series Γ R =
-      RingHom.comp
-        (emb_domain_ring_hom (Nat.cast_add_monoid_hom Γ)
-          (of_power_series-nat_cast-Injective {ℓ, κ} Γ) (of_power_series-nat_cast-le_iff {ℓ, κ} Γ))
-        (RingEquiv.to_ring_hom (RingEquiv.symm to_power_series))
-
-  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
-      ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄ where
-    pub of_power_series-Injective : Injective ⟦ of_power_series Γ R ⟧
-    unfolding DFunLike.coe of_power_series emb_domain_ring_hom MulEquiv.to_monoid_hom
-        RingEquiv.to_ring_hom
-    of_power_series-Injective =
-        Injective.comp emb_domain-Injective (RingEquiv.injective (RingEquiv.symm to_power_series))
-
-    pub of_power_series_apply : (x : R ⟦X⟧)
-        → ⟦ of_power_series Γ R ⟧ x
-          ≡ emb_domain Nat.cast_order_embedding (⟦ RingEquiv.symm (to_power_series {R = R}) ⟧ x)
-    unfolding DFunLike.coe of_power_series emb_domain_ring_hom MulEquiv.to_monoid_hom
-        Nat.cast_add_monoid_hom Nat.cast_order_embedding OrderEmbedding.of_map_le_iff
-        OrderEmbedding.of_strict_mono RelEmbedding.of_map_rel_iff RingEquiv.to_ring_hom
-    of_power_series_apply x = refl
-
-    pub of_power_series_apply_coeff :
-        (x : R ⟦X⟧) (n : ℕ) → (⟦ of_power_series Γ R ⟧ x).coeff (ℕ↑ n) ≡ PowerSeries.coeff· n x
-    unfolding DFunLike.coe of_power_series emb_domain_ring_hom MulEquiv.to_monoid_hom
-        Nat.cast_add_monoid_hom RelEmbedding.of_map_rel_iff RingEquiv.to_ring_hom
-    of_power_series_apply_coeff x n = emb_domain-coeff ∙ to_power_series_symm_apply_coeff x n
-
-    pub of_power_series-C :
-        (r : R) → ⟦ of_power_series Γ R ⟧ (PowerSeries.C· r) ≡ ⟦ C {Γ = Γ} {R = R} ⟧ r
-    unfolding DFunLike.coe of_power_series C emb_domain_ring_hom MulEquiv.to_monoid_hom
-        Nat.cast_add_monoid_hom Nat.cast_order_embedding OrderEmbedding.of_map_le_iff
-        OrderEmbedding.of_strict_mono RelEmbedding.of_map_rel_iff RingEquiv.to_ring_hom
-    of_power_series-C r = ext (
-        fun_ext λ n.
-          let hahn_C = ⟦ RingEquiv.symm (to_power_series {R = R}) ⟧ (⟦ PowerSeries.C {R = R} ⟧ r) in
-          let t = (emb_domain Nat.cast_order_embedding hahn_C).coeff in
-          simp coeff-single (
-            by_em (n ≡ 𝟘)
-              (λ hn.
-                rw (ite-eq_left {c = n ≡ᵖ 𝟘} {h = classical} (in_eq hn) {α = R} {t = r} {e = 𝟘}) (
-                  ap t (hn ∙ sym (CharP.cast-eq-zero Γ 0))
-                  ∙ emb_domain-coeff
-                  ∙ to_power_series_symm_apply_coeff _ 0
-                  ∙ PowerSeries.coeff-zero-C r))
-              λ hn.
-                rw
-                  (ite-eq_right {c = ≡_encodes.code} {h = classical} (λ x. hn (dec x)) {α = R}
-                    {t = r} {e = 𝟘})
-                  (emb_domain-notin-image-support λ h.
-                    obtain ((Set.mem-image _ _ _).0 h) λ x (hx, e).
-                      by_em (x ≡ 0) (λ z. hn (sym (rw z at e) ∙ CharP.cast-eq-zero Γ 0))
-                        λ z. (mem-support _ x).0 hx (
-                          to_power_series_symm_apply_coeff _ x
-                          ∙ PowerSeries.coeff-C x r
-                          ∙ ite-eq_right (λ y. z (out_eq y)) {t = r}))))
-
-    pub of_power_series-X : ⟦ of_power_series Γ R ⟧ PowerSeries.X ≡ ⟦ single {R = R} (𝟙 {α = Γ}) ⟧ 𝟙
-    unfolding DFunLike.coe of_power_series emb_domain_ring_hom MulEquiv.to_monoid_hom
-        Nat.cast_add_monoid_hom Nat.cast_order_embedding OrderEmbedding.of_map_le_iff
-        OrderEmbedding.of_strict_mono RelEmbedding.of_map_rel_iff RingEquiv.to_ring_hom
-    of_power_series-X = ext (
-        fun_ext λ n.
-          let pX = ⟦ RingEquiv.symm (to_power_series {R = R}) ⟧ PowerSeries.X in
-          let t = (emb_domain Nat.cast_order_embedding pX).coeff in
-          simp coeff-single (
-            by_em (n ≡ 𝟙)
-              (λ hn.
-                rw (ite-eq_left {c = n ≡ᵖ 𝟙} {h = classical} (in_eq hn) {α = R} {t = 𝟙} {e = 𝟘}) (
-                  ap t (hn ∙ sym Nat.cast-one)
-                  ∙ emb_domain-coeff
-                  ∙ to_power_series_symm_apply_coeff _ 1
-                  ∙ PowerSeries.coeff-one-X))
-              λ hn.
-                rw
-                  (ite-eq_right {c = ≡_encodes.code} {h = classical} (λ x. hn (dec x)) {α = R}
-                    {t = 𝟙} {e = 𝟘})
-                  (emb_domain-notin-image-support λ h.
-                    obtain ((Set.mem-image _ _ _).0 h) λ x (hx, e).
-                      by_em (x ≡ 1) (λ z. hn (sym (rw z at e) ∙ Nat.cast-one))
-                        λ z. (mem-support _ x).0 hx (
-                          to_power_series_symm_apply_coeff _ x
-                          ∙ PowerSeries.coeff-X x
-                          ∙ ite-eq_right (λ y. z (out_eq y)) {t = 𝟙}))))
-
-  pub of_power_series-X-pow {ℓ κ} :
-      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄
-      ⦃sorΓ : IsStrictOrderedRing Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (n : ℕ)
-      → ⟦ of_power_series Γ R ⟧ (PowerSeries.X ^ n) ≡ ⟦ single {R = R} (ℕ↑ {R = Γ} n) ⟧ 𝟙
-  of_power_series-X-pow {Γ} {R} n =
-      map-pow (of_power_series Γ R) PowerSeries.X n
-      ∙ ap (λ x. x ^ n) (of_power_series-X {Γ = Γ} {R = R})
-      ∙ single-pow 𝟙 n 𝟙
-      ∙ ap₂ (λ a r. ⟦ single {Γ = Γ} {R = R} a ⟧ r) (nsmul-eq-mul n (𝟙 {α = Γ}) ∙ mul-one (ℕ↑ n))
-          (one-pow n)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄
-      ⦃finσ : Finite σ⦄ where
-    -- The ring `HahnSeries (σ →₀ ℕ) R` is isomorphic to `MvPowerSeries σ R` for a `Finite` `σ`. We
-    -- take the index set of the Hahn series to be `σ →₀ ℕ` rather than `σ → ℕ`, even though we
-    -- assume `Finite σ`, as this is more natural for alignment with `MvPowerSeries`.
-    unfoldable pub to_mv_power_series : HahnSeries (σ →₀ ℕ) R ≃+* MvPowerSeries σ R
-    unfolding DFunLike.coe Equiv.refl Finset.vadd_antidiagonal Finset.antidiagonal HahnModule.of
-        LinearMap.proj MvPowerSeries.coeff Set.antidiagonal Set.vadd_antidiagonal
-    to_mv_power_series =
-        let instance iσ = classical_eq {α = σ} in
-        record {
-          to_equiv =
-              Equiv.mk (λ f. f.coeff)
-                (λ f. record {
-                  coeff = f;
-                  is_pwo_support'' = Set.IsPwo.of_WellQuasiOrderedLe (Function.support f);
-                })
-                (in_all λ _. in_eq (ext (fun_ext λ _. refl)))
-                (in_all λ _. in_eq (MvPowerSeries.ext λ _. refl));
-          map_mul'' = λ f g. in_eq (
-              MvPowerSeries.ext λ n.
-                sym (
-                  Finset.sum-filter-ne-zero {f = λ x. f.coeff x.0 * g.coeff x.1} _
-                    ⦃df = λ _. Classical.prop_decidable _⦄)
-                ∙ Finset.sum_congr
-                    (Finset.ext λ m.
-                      (λ h.
-                          let k = (Finset.mem-filter ⦃dp = _⦄).0 h in
-                          (Finset.mem-filter ⦃dp = _⦄).1
-                            (HasAntidiagonal.mem-antidiagonal.1
-                                ((Finset.mem-antidiagonal {hs = IsPwo-support f}
-                                    {ht = IsPwo-support g}).0
-                                  k.0).1.1,
-                              k.1),
-                        λ h.
-                          let k = (Finset.mem-filter ⦃dp = _⦄).0 h in
-                          let z : f.coeff m.0 * g.coeff m.1 ≢ 𝟘 = λ x. out_not k.1 (in_eq x) in
-                          (Finset.mem-filter ⦃dp = _⦄).1
-                            ((Finset.mem-antidiagonal {hs = IsPwo-support f}
-                                  {ht = IsPwo-support g}).1
-                                ((mem-support f m.0).1 (left_ne-zero_of_mul z),
-                                  ((mem-support g m.1).1 (right_ne-zero_of_mul z),
-                                  HasAntidiagonal.mem-antidiagonal.0 k.0)),
-                              k.1)))
-                    (λ _ _. refl)
-                ∙ Finset.sum-filter-ne-zero {f = λ x. f.coeff x.0 * g.coeff x.1} _
-                    ⦃df = λ _. Classical.prop_decidable _⦄);
-          map_add'' = λ f g. in_eq (MvPowerSeries.ext λ n. refl);
-        }
-
-    pub to_mv_power_series_symm_apply_coeff :
-        (f : MvPowerSeries σ R) → ⇑ (⟦ RingEquiv.symm to_mv_power_series ⟧ f).coeff ≡ f
-    unfolding DFunLike.coe to_mv_power_series MulEquiv.symm RingEquiv.symm
-    to_mv_power_series_symm_apply_coeff f = refl
-
-    pub to_mv_power_series_apply :
-        (f : HahnSeries (σ →₀ ℕ) R) (a : σ →₀ ℕ) → ⇓ (⟦ to_mv_power_series ⟧ f) a ≡ f.coeff a
-    unfolding DFunLike.coe to_mv_power_series
-    to_mv_power_series_apply f a = refl
-
-    -- If R has no zero divisors and `σ` is finite, then `HahnSeries (σ →₀ ℕ) R` has no zero
-    -- divisors
-    instance pub no_zero_divisors_finsupp_nat :
-        ⦃nzdR : NoZeroDivisors R⦄ → NoZeroDivisors (HahnSeries (σ →₀ ℕ) R)
-    no_zero_divisors_finsupp_nat =
-        MulEquiv.no_zero_divisors (MvPowerSeries σ R) (RingEquiv.to_mul_equiv to_mv_power_series)
-
-    pub coeff-to_mv_power_series : {f : HahnSeries (σ →₀ ℕ) R} {n : σ →₀ ℕ}
-        → MvPowerSeries.coeff· n (⟦ to_mv_power_series ⟧ f) ≡ f.coeff n
-    unfolding DFunLike.coe to_mv_power_series LinearMap.proj MvPowerSeries.coeff
-    coeff-to_mv_power_series = refl
-
-    pub coeff-to_mv_power_series_symm : {f : MvPowerSeries σ R} {n : σ →₀ ℕ}
-        → (⟦ RingEquiv.symm to_mv_power_series ⟧ f).coeff n ≡ MvPowerSeries.coeff· n f
-    unfolding DFunLike.coe to_mv_power_series LinearMap.proj MulEquiv.symm MvPowerSeries.coeff
-        RingEquiv.symm
-    coeff-to_mv_power_series_symm = refl
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ where
-    -- The `R`-algebra `HahnSeries ℕ A` is isomorphic to `PowerSeries A`.
-    unfoldable pub to_power_series_alg : HahnSeries ℕ A ≃ₐ⟨ R ⟩ A ⟦X⟧
-    to_power_series_alg =
-        let x : HahnSeries ℕ A ≃+* A ⟦X⟧ = to_power_series in
-        record {
-          to_equiv = x.to_equiv;
-          map_mul'' = recode (RingEquiv.map-mul' (to_power_series {R = A}));
-          map_add'' = recode (RingEquiv.map-add' (to_power_series {R = A}));
-          commutes'' =
-              unfold DFunLike.coe EquivLike.to_equiv in
-              in_all λ _. in_eq (PowerSeries.ext (elim [
-                | zero ↦ simp (RingEquiv.to_equiv-eq-coe _, C_apply, to_power_series_apply,
-                    PowerSeries.coeff-mk, coeff-single_same, PowerSeries.algebra_map_apply,
-                    PowerSeries.coeff-zero-C)
-                | suc n ↦ simp (RingEquiv.to_equiv-eq-coe _, C_apply, to_power_series_apply,
-                    PowerSeries.coeff-mk,
-                    coeff-single_of_ne {a = 0} {b = n + 1} (
-                      simp
-                        (Nat.add-eq-zero_iff, ↔-false (one-ne-zero ⦃h = Nat.ne_zero_succ⦄), logic)
-                        tt),
-                    PowerSeries.algebra_map_apply, PowerSeries.coeff-succ-C)
-              ]));
-        }
-
-    pub to_power_series_alg_symm_apply_coeff : (f : A ⟦X⟧) (n : ℕ)
-        → (⟦ AlgEquiv.symm to_power_series_alg ⟧ f).coeff n ≡ PowerSeries.coeff· n f
-    unfolding AlgEquiv.symm DFunLike.coe to_power_series to_power_series_alg MulEquiv.symm
-        RingEquiv.symm
-    to_power_series_alg_symm_apply_coeff f n = refl
-
-    pub to_power_series_alg_apply :
-        (f : HahnSeries ℕ A) → ⟦ to_power_series_alg ⟧ f ≡ PowerSeries.mk f.coeff
-    unfolding DFunLike.coe to_power_series to_power_series_alg
-    to_power_series_alg_apply f = refl
-
-  -- Casting a power series as a Hahn series with coefficients from a strictly ordered semiring.
-  unfoldable pub of_power_series_alg {ℓ κ μ} :
-      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type μ}
-      ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄
-      ⦃sorΓ : IsStrictOrderedRing Γ⦄
-      → A ⟦X⟧ →ₐ⟨ R ⟩ HahnSeries Γ A
-  unfolding DFunLike.coe Nat.cast_add_monoid_hom
-  of_power_series_alg Γ R =
-      AlgHom.comp
-        (emb_domain_alg_hom (Nat.cast_add_monoid_hom Γ) (StrictMono.injective Nat.StrictMono-cast)
-          λ _ _. Nat.cast-le)
-        (AlgEquiv.to_alg_hom (AlgEquiv.symm (to_power_series_alg R)))
-
-  pub of_power_series_alg_apply_coeff-exists_coeff-ne-zero {ℓ κ μ} :
-      (Γ : Type ℓ) (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sΓ : Semiring Γ⦄ (x : A ⟦X⟧) (b : Γ)
-      (h : b ∈ ℕ↑ {R = Γ} '' support (⟦ AlgEquiv.symm (to_power_series_alg R {A = A}) ⟧ x))
-      → El (∃ᵖ λ (x' : ℕ). PowerSeries.coeff· x' x ≢ᵖ 𝟘 ∧ᵖ ℕ↑ x' ≡ᵖ b)
-  unfolding AlgEquiv.symm DFunLike.coe to_power_series to_power_series_alg MulEquiv.symm
-      RingEquiv.symm Set Set.image ◌∈ᵖ◌
-  of_power_series_alg_apply_coeff-exists_coeff-ne-zero Γ R {A} x b h =
-      rw
-        (← fun_ext
-          {f = λ x'.
-            x' ∈ᵖ support (⟦ AlgEquiv.symm (to_power_series_alg R {A = A}) ⟧ x) ∧ᵖ ℕ↑ x' ≡ᵖ b}
-          {g = λ x'. PowerSeries.coeff· x' x ≢ᵖ 𝟘 ∧ᵖ ℕ↑ x' ≡ᵖ b} λ (_ : ℕ). simp mem-supportᵖ)
-        h
-
-  pub of_power_series_alg_apply_coeff {ℓ κ μ} :
-      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type μ}
-      ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄
-      ⦃sorΓ : IsStrictOrderedRing Γ⦄ (x : A ⟦X⟧) (b : Γ)
-      → (⟦ of_power_series_alg Γ R {A = A} ⟧ x).coeff b
-        ≡ dite
-            (b ∈ᵖ ℕ↑ {R = Γ} '' support (⟦ AlgEquiv.symm (to_power_series_alg R {A = A}) ⟧ x))
-            ⦃h = record {
-              decide =
-                  decide
-                    (b ∈ᵖ ⟦ RelEmbedding.mk {r = ◌≤ᵖ◌} {s = ◌≤ᵖ◌}
-                          (Embedding.mk
-                            ⟦ Nat.cast_add_monoid_hom Γ ⟧
-                            unfold DFunLike.coe Nat.cast_add_monoid_hom in
-                              StrictMono.injective Nat.StrictMono-cast)
-                          (unfold DFunLike.coe Nat.cast_add_monoid_hom in λ _ _. Nat.cast-le) ⟧
-                        '' support (
-                            ⟦ RingHomClass.to_ring_hom {α = A ⟦X⟧} {β = HahnSeries ℕ A} (
-                                AlgEquiv.to_alg_hom (AlgEquiv.symm
-                                  (to_power_series_alg R {A = A}))) ⟧
-                              x))
-                    ⦃i = classical⦄;
-              reflects_decide' =
-                  unfold AlgEquiv.to_alg_hom DFunLike.coe Nat.cast_add_monoid_hom
-                    RingHomClass.to_ring_hom in
-                  (classical
-                    {p = b ∈ᵖ ⟦ RelEmbedding.mk {r = ◌≤ᵖ◌} {s = ◌≤ᵖ◌}
-                          (Embedding.mk
-                            ⟦ Nat.cast_add_monoid_hom Γ ⟧
-                            (StrictMono.injective Nat.StrictMono-cast))
-                          (λ (_ _ : ℕ). Nat.cast-le) ⟧
-                        '' support (
-                            ⟦ RingHomClass.to_ring_hom {α = A ⟦X⟧} {β = HahnSeries ℕ A} (
-                                AlgEquiv.to_alg_hom (AlgEquiv.symm
-                                  (to_power_series_alg R {A = A}))) ⟧
-                              x)}).reflects_decide';
-            }⦄
-            (λ h.
-              PowerSeries.coeff·
-                (Classical.choose (of_power_series_alg_apply_coeff-exists_coeff-ne-zero Γ R x b h))
-                x)
-            λ _. 𝟘
-  unfolding AlgEquiv.symm AlgEquiv.to_alg_hom AlgHom.comp DFunLike.coe Function.support
-      of_power_series_alg to_power_series to_power_series_alg emb_domain emb_domain_alg_hom
-      emb_domain_ring_hom support MulEquiv.symm Nat.cast_add_monoid_hom RingEquiv.symm
-      RingHomClass.to_ring_hom Set Set.Unwrapᵖ Set.image ∀ᵖ ◌∈ᵖ◌
-  of_power_series_alg_apply_coeff Γ R x b = refl
-
-  instance abbrev pub power_series_algebra {ℓ κ μ} :
-      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-      ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄ {S : Type μ}
-      ⦃sS : CommSemiring S⦄ ⦃algSR : Algebra S (R ⟦X⟧)⦄
-      → Algebra S (HahnSeries Γ R)
-  power_series_algebra Γ R {S} =
-      RingHom.to_algebra (RingHom.comp (of_power_series Γ R) (algebra_map S (R ⟦X⟧)))
-
-  pub algebra_map_apply' {ℓ κ μ} :
-      (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-      ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄ {S : Type μ}
-      ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ ⦃algSR : Algebra S (R ⟦X⟧)⦄ (x : S)
-      → ⟦ algebra_map S (HahnSeries Γ R) ⦃i = power_series_algebra Γ R⦄ ⟧ x
-        ≡ ⟦ of_power_series Γ R ⟧ (⟦ algebra_map S (R ⟦X⟧) ⟧ x)
-  unfolding DFunLike.coe
-  algebra_map_apply' Γ x = refl
-
-pub from HahnSeries use
-    no_zero_divisors_finsupp_nat as HahnSeries-no_zero_divisors_finsupp_nat,
-    power_series_algebra as HahnSeries-power_series_algebra
-
-pub mod Polynomial where
-  mod _ {ℓ κ} (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-      ⦃sΓ : Semiring Γ⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃sorΓ : IsStrictOrderedRing Γ⦄ where
-    pub algebra_map-HahnSeries_apply : (f : R [X])
-        → ⟦ algebra_map (R [X]) (HahnSeries Γ R) ⦃i = HahnSeries.power_series_algebra Γ R⦄ ⟧ f
-          ≡ ⟦ HahnSeries.of_power_series Γ R ⟧ (to_power_series f)
-    unfolding MvPowerSeries.map coe_to_power_series-alg_hom coe_to_power_series-ring_hom
-        PowerSeries.map
-    algebra_map-HahnSeries_apply f = refl
-
-    pub algebra_map-HahnSeries-Injective :
-        Injective ⟦ algebra_map (R [X]) (HahnSeries Γ R) ⦃i = HahnSeries.power_series_algebra Γ R⦄ ⟧
-    unfolding DFunLike.coe MvPowerSeries.map coe_to_power_series-alg_hom
-        coe_to_power_series-ring_hom PowerSeries.map
-    algebra_map-HahnSeries-Injective =
-        Injective.comp HahnSeries.of_power_series-Injective (coe-Injective R)
-
--- ── rulesets
-pub ruleset simps = (HahnSeries.to_power_series_apply,
-    HahnSeries.to_power_series_alg_symm_apply_coeff, HahnSeries.to_power_series_symm_apply_coeff,
-    HahnSeries.of_power_series-X, Polynomial.algebra_map-HahnSeries_apply,
-    HahnSeries.to_mv_power_series_symm_apply_coeff, HahnSeries.to_power_series_alg_apply,
-    HahnSeries.of_power_series-C, HahnSeries.to_mv_power_series_apply,
-    HahnSeries.of_power_series_alg_apply_coeff)

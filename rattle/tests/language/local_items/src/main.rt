@@ -1,97 +1,97 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Items in functions' bodies, and what their names hide. It exits with 0.
 
-mod shapes {
-    pub fn sides() -> u8 {
-        4
-    }
 
-    pub trait Corners {
-        fn corners(&self) -> u8;
-    }
 
-    impl Corners for u8 {
-        fn corners(&self) -> u8 {
-            const NONE: u8 = 0;
-            if *self < 3 { NONE } else { *self }
-        }
-    }
-}
 
-fn sides() -> u8 {
-    3
-}
 
-fn imports_end_with_their_block() -> bool {
-    let inner = {
-        use shapes::*;
-        sides().corners() == 4 && self::sides() == 3
-    };
-    inner && sides() == 3
-}
 
-fn items_hide_only_outer_variables(count: u8) -> bool {
-    let outer = count;
-    {
-        let first = count();
-        let count = 2u8;
 
-        fn count() -> u8 {
-            1
-        }
 
-        outer == 7 && first == 1 && count == 2
-    }
-}
 
-fn items_see_the_blocks_around_them() -> bool {
-    #[derive(Clone, Copy)]
-    enum Light {
-        Red,
-        Green,
-    }
 
-    use Light::{Green, Red};
 
-    impl Light {
-        fn next(self) -> Light {
-            fn other(is_red: bool) -> Light {
-                if is_red { Green } else { Red }
-            }
 
-            match self {
-                Red => other(true),
+
+
+
                 Green => other(false),
+                if is_red { Green } else { Red }
+                Red => other(true),
+            1
+            const NONE: u8 = 0;
+            fn other(is_red: bool) -> Light {
+            if *self < 3 { NONE } else { *self }
+            match self {
             }
-        }
-    }
-
-    match Red.next() {
-        Red => false,
-        Green => true,
-    }
-}
-
-fn blocks_can_share_a_name(is_small: bool) -> u8 {
-    if is_small {
-        const SIZE: u8 = 1;
-        SIZE
-    } else {
-        const SIZE: u8 = 2;
-        SIZE
-    }
-}
-
-fn main() -> u8 {
-    if imports_end_with_their_block()
+            }
+        && blocks_can_share_a_name(false) == 2
         && items_hide_only_outer_variables(7)
         && items_see_the_blocks_around_them()
-        && blocks_can_share_a_name(false) == 2
-    {
         0
-    } else {
         1
+        4
+        const SIZE: u8 = 1;
+        const SIZE: u8 = 2;
+        fn corners(&self) -> u8 {
+        fn corners(&self) -> u8;
+        fn count() -> u8 {
+        fn next(self) -> Light {
+        Green => true,
+        Green,
+        let count = 2u8;
+        let first = count();
+        outer == 7 && first == 1 && count == 2
+        Red => false,
+        Red,
+        sides().corners() == 4 && self::sides() == 3
+        SIZE
+        SIZE
+        use shapes::*;
+        }
+        }
+        }
+    #[derive(Clone, Copy)]
+    3
+    enum Light {
+    if imports_end_with_their_block()
+    if is_small {
+    impl Corners for u8 {
+    impl Light {
+    inner && sides() == 3
+    let inner = {
+    let outer = count;
+    match Red.next() {
+    pub fn sides() -> u8 {
+    pub trait Corners {
+    use Light::{Green, Red};
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    } else {
+    };
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Items in functions' bodies, and what their names hide. It exits with 0.
+fn blocks_can_share_a_name(is_small: bool) -> u8 {
+fn imports_end_with_their_block() -> bool {
+fn items_hide_only_outer_variables(count: u8) -> bool {
+fn items_see_the_blocks_around_them() -> bool {
+fn main() -> u8 {
+fn sides() -> u8 {
+mod shapes {
+}
+}
+}
+}
+}
+}
 }

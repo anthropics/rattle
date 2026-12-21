@@ -1,16 +1,30 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- Names of the model's instructions, in one place.
-pub from X86.Syntax.General use
+    adx, alu, cmp, div, imul, imulImm, mul, mulx, not, test, unary, withCarry
     AluOp, Arithmetic, BitOps, BlsOp, Branch, BtOp, CacheInstr, CarryOp, Exchange, FarInstr,
+    andn, bextr, bitModify, bls, bt, countZeros, pdep, pext, popcnt, setcc
+    arithmetic, bitOps, branch, cache, crypto, exchange, far, flag, move, port, segment, shift,
+    binary, doubleShift, floatLogic, horizontal, pmadd, psadbw, shift, shiftImm, unary
+    blend, blendv, pack, palignr, pshufb, shiftBytes, shuffle, shufp, unpck, vbroadcast, vperm2
+    cmpPacked, comis, fmaPacked, fmaScalar, horizontal, packed, scalar, sqrtPacked, sqrtScalar
+    CompareKind, Conversion, Domain, FloatOp, FloatPredicate, FloatUnaryOp, IeeePrecision, Inexact,
+    duplicateHalf, extractps, mov as move, movFromInt, movHalf, movHalfStore, movLowest,
     FlagEffect, FlagInstr, Move, PlainShift, PortInstr, SegmentInstr, Shift, ShiftOp, Sign,
+    IntPredicate, Lane, Lane32Up, LogicOp, MmxMove, PackSize, PackedOp, PackedUnaryOp, Precision,
+    movScalarLoad, movScalarStore, movStore, movToInt, movmsk, pextr, pinsr, pmovmskb, vextract,
+    padd, padds, pand, pandn, pmax, pmin, pmuldq, pmulh, pmull, por, psub, psubs, pxor, shiftv
+    RoundGrid, Shifted, ShuffleOp, SignBlend, SimdCompare, SimdConvert, SimdFloat, SimdInt,
+    simdCompare, simdConvert, simdFloat, simdInt, simdMath, simdMove, simdShuffle, stack, state,
+    SimdMath, SimdMove, SimdShuffle, SsePrecision, Widths
     StackInstr, StringInstr, UnaryOp
+    system
+    vinsert, widen
+-- Copyright 2026 Anthropic PBC
+-- Names of the model's instructions, in one place.
+-- SPDX-License-Identifier: Apache-2.0
+pub from X86.Syntax.General use
 pub from X86.Syntax.General.AluOp use add, and, or, sub, xor
 pub from X86.Syntax.General.Arithmetic use
-    adx, alu, cmp, div, imul, imulImm, mul, mulx, not, test, unary, withCarry
 pub from X86.Syntax.General.BitOps use
-    andn, bextr, bitModify, bls, bt, countZeros, pdep, pext, popcnt, setcc
 pub from X86.Syntax.General.BlsOp use blsi, blsmsk, blsr
 pub from X86.Syntax.General.Branch use call, callIndirect, jcc, jmp, jmpIndirect, ret
 pub from X86.Syntax.General.BtOp use btc, bts
@@ -31,14 +45,7 @@ pub from X86.Syntax.General.Tracking use tracked
 pub from X86.Syntax.General.UnaryOp use dec, inc, neg
 pub from X86.Syntax.Instr use Instr
 pub from X86.Syntax.Instr.Instr use
-    arithmetic, bitOps, branch, cache, crypto, exchange, far, flag, move, port, segment, shift,
-    simdCompare, simdConvert, simdFloat, simdInt, simdMath, simdMove, simdShuffle, stack, state,
-    system
 pub from X86.Syntax.Simd use
-    CompareKind, Conversion, Domain, FloatOp, FloatPredicate, FloatUnaryOp, IeeePrecision, Inexact,
-    IntPredicate, Lane, Lane32Up, LogicOp, MmxMove, PackSize, PackedOp, PackedUnaryOp, Precision,
-    RoundGrid, Shifted, ShuffleOp, SignBlend, SimdCompare, SimdConvert, SimdFloat, SimdInt,
-    SimdMath, SimdMove, SimdShuffle, SsePrecision, Widths
 pub from X86.Syntax.Simd.BitSum use or, xor
 pub from X86.Syntax.Simd.CompareKind use quiet, signaling
 pub from X86.Syntax.Simd.Conversion use float, fromInt, toInt
@@ -53,10 +60,9 @@ pub from X86.Syntax.Simd.IeeePrecision use double, single
 pub from X86.Syntax.Simd.Inexact use suppressed
 pub from X86.Syntax.Simd.IntPredicate use equal, greater
 pub from X86.Syntax.Simd.MmxMove use movFromInt, movToInt
-pub from X86.Syntax.Simd.PackSize use dw, wb
 pub from X86.Syntax.Simd.PackedOp use
-    padd, padds, pand, pandn, pmax, pmin, pmuldq, pmulh, pmull, por, psub, psubs, pxor, shiftv
 pub from X86.Syntax.Simd.PackedUnaryOp use pabs
+pub from X86.Syntax.Simd.PackSize use dw, wb
 pub from X86.Syntax.Simd.PmaddOp use pmaddubsw, pmaddwd
 pub from X86.Syntax.Simd.Precision use double, single
 pub from X86.Syntax.Simd.RangeOp use max, min
@@ -66,16 +72,10 @@ pub from X86.Syntax.Simd.ShuffleOp use pshufd, vpermq
 pub from X86.Syntax.Simd.SimdCompare use pcmpeq, pcmpgt
 pub from X86.Syntax.Simd.SimdConvert use fromGpr, packed, scalar, toGpr
 pub from X86.Syntax.Simd.SimdFloat use
-    cmpPacked, comis, fmaPacked, fmaScalar, horizontal, packed, scalar, sqrtPacked, sqrtScalar
 pub from X86.Syntax.Simd.SimdInt use
-    binary, doubleShift, floatLogic, horizontal, pmadd, psadbw, shift, shiftImm, unary
 pub from X86.Syntax.Simd.SimdMath use unaryPacked, unaryScalar
 pub from X86.Syntax.Simd.SimdMove use
-    duplicateHalf, extractps, mov as move, movFromInt, movHalf, movHalfStore, movLowest,
-    movScalarLoad, movScalarStore, movStore, movToInt, movmsk, pextr, pinsr, pmovmskb, vextract,
-    vinsert, widen
 pub from X86.Syntax.Simd.SimdShuffle use
-    blend, blendv, pack, palignr, pshufb, shiftBytes, shuffle, shufp, unpck, vbroadcast, vperm2
 pub from X86.Syntax.Simd.SsePrecision use double, single
 pub from X86.Syntax.Simd.Widths use bd, bq, bw, dq, wd, wq
 pub from X86.Syntax.System use SystemInstr

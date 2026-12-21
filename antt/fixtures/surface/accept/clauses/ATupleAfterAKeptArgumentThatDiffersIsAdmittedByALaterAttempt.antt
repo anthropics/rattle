@@ -1,31 +1,31 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- As ACallWithAnotherConstructorAtAKeptArgumentIsAdmittedWhileABlankIsOpen.antt, with one more argument, whose type `T2 (suc y) d` computes through the kept one. antt's first attempt ends as `NotStructural` at the
--- kept argument, before it reads the tuple. Were a metavariable to stand for the kept term while `b` is open, the tuple's type would be stuck, and the tuple refused at once, as `ExpectedRecord`, which starts no
--- other attempt.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
 
--- `idw b x` is `x`, whatever `b` is, but does not compute until `b` is known
-abbrev idw : ℕ → ℕ → ℕ
-idw zero x = x
-idw (suc b) x = x
 
-data D : ℕ → Type 0 where
+
+
   dd2 : (k : ℕ) → D k
   dd3 : (k : ℕ) → D k
-
+  refl : Id A a a
+  suc : ℕ → ℕ
+  zero : ℕ
+-- `idw b x` is `x`, whatever `b` is, but does not compute until `b` is known
+-- As ACallWithAnotherConstructorAtAKeptArgumentIsAdmittedWhileABlankIsOpen.antt, with one more argument, whose type `T2 (suc y) d` computes through the kept one. antt's first attempt ends as `NotStructural` at the
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- kept argument, before it reads the tuple. Were a metavariable to stand for the kept term while `b` is open, the tuple's type would be stuck, and the tuple refused at once, as `ExpectedRecord`, which starts no
+-- other attempt.
+-- SPDX-License-Identifier: Apache-2.0
+abbrev f : (y : ℕ) → (d : D (suc y)) → T2 (suc y) d → ℕ → ℕ
+abbrev idw : ℕ → ℕ → ℕ
 abbrev T2 : (k : ℕ) → D k → Type 0
+data D : ℕ → Type 0 where
+data Id (A : Type 0) (a : A) : A → Type 0 where
+data ℕ : Type 0 where
+f y (dd2 _) t (suc m) = let b : ℕ = _ in let r : ℕ = f (idw b zero) (dd3 (suc (idw b zero))) (zero , zero) m in let e : Id ℕ b zero = refl in r
+f y (dd2 _) t zero = y
+f y (dd3 _) t (suc m) = y
+f y (dd3 _) t zero = y
+idw (suc b) x = x
+idw zero x = x
 T2 k (dd2 _) = ℕ × ℕ
 T2 k (dd3 _) = ℕ × ℕ
-
-abbrev f : (y : ℕ) → (d : D (suc y)) → T2 (suc y) d → ℕ → ℕ
-f y (dd2 _) t zero = y
-f y (dd2 _) t (suc m) = let b : ℕ = _ in let r : ℕ = f (idw b zero) (dd3 (suc (idw b zero))) (zero , zero) m in let e : Id ℕ b zero = refl in r
-f y (dd3 _) t zero = y
-f y (dd3 _) t (suc m) = y

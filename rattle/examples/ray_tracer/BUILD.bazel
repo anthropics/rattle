@@ -1,39 +1,39 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:choice.bzl", "choice")
 
-# `--define=kernel=avx512` chooses the crates in avx512 over those in avx2.
-choice(
-    name = "kernel",
-    values = [
+
+
+
+        "//conditions:default": "//examples/ray_tracer/avx2/machine",
+        "//conditions:default": "//examples/ray_tracer/avx2/width",
+        ":is_wide": "//examples/ray_tracer/avx512/machine",
+        ":is_wide": "//examples/ray_tracer/avx512/width",
         "avx2",
         "avx512",
     ],
-)
-
-config_setting(
-    name = "is_wide",
+    actual = select({
+    actual = select({
     flag_values = {":kernel": "avx512"},
-    visibility = [":__subpackages__"],
-)
-
-alias(
-    name = "width",
-    actual = select({
-        ":is_wide": "//examples/ray_tracer/avx512/width",
-        "//conditions:default": "//examples/ray_tracer/avx2/width",
-    }),
-    tags = ["manual"],
-    visibility = [":__subpackages__"],
-)
-
-alias(
+    name = "is_wide",
+    name = "kernel",
     name = "machine",
-    actual = select({
-        ":is_wide": "//examples/ray_tracer/avx512/machine",
-        "//conditions:default": "//examples/ray_tracer/avx2/machine",
-    }),
+    name = "width",
     tags = ["manual"],
+    tags = ["manual"],
+    values = [
     visibility = [":__subpackages__"],
+    visibility = [":__subpackages__"],
+    visibility = [":__subpackages__"],
+    }),
+    }),
+# `--define=kernel=avx512` chooses the crates in avx512 over those in avx2.
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+)
+alias(
+alias(
+choice(
+config_setting(
+load("//bazel:choice.bzl", "choice")

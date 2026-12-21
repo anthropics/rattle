@@ -1,38 +1,38 @@
--- expect: reject [TypeMismatch] f
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- accept/clauses/AMemberOfACallIsAMetavariableWhereTheTypeIsNotYetAPair.antt with `m` decided as `suc zero`: the call's argument is not the pattern's instance.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
+
+
+
+
+
+
   cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-abbrev G : ℕ → Type 0
-G zero = ℕ
-G (suc n) = ℕ × ℕ
-
-abbrev pg : (m a : ℕ) → ℕ → ℕ → G (sel m a)
-pg zero a x y = (x , y)
-pg (suc m) a x y = zero
-
-data P : Type 0 where
   mk : (n : ℕ) → G n → P
-
-abbrev fstP : P → ℕ
-fstP (mk zero z) = zero
-fstP (mk (suc a) (x , y)) = x
-
+  nil : Vec A zero
+  rfl : Eq A a a
+  suc : ℕ → ℕ
+  zero : ℕ
+-- accept/clauses/AMemberOfACallIsAMetavariableWhereTheTypeIsNotYetAPair.antt with `m` decided as `suc zero`: the call's argument is not the pattern's instance.
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [TypeMismatch] f
+-- SPDX-License-Identifier: Apache-2.0
 abbrev f : (p : P) → ℕ → Vec ℕ (fstP p) → ℕ
-f (mk zero z) k v = zero
-f (mk (suc a) (x , y)) zero v = zero
+abbrev fstP : P → ℕ
+abbrev G : ℕ → Type 0
+abbrev pg : (m a : ℕ) → ℕ → ℕ → G (sel m a)
+abbrev sel : ℕ → ℕ → ℕ
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+data P : Type 0 where
+data Vec (A : Type 0) : ℕ → Type 0 where
+data ℕ : Type 0 where
 f (mk (suc a) (x , y)) (suc k) v = let m : ℕ = _ in let r : ℕ = f (mk (sel m a) (pg m a x y)) k v in let e : Eq ℕ m (suc zero) = rfl in r
+f (mk (suc a) (x , y)) zero v = zero
+f (mk zero z) k v = zero
+fstP (mk (suc a) (x , y)) = x
+fstP (mk zero z) = zero
+G (suc n) = ℕ × ℕ
+G zero = ℕ
+pg (suc m) a x y = zero
+pg zero a x y = (x , y)
+sel (suc m) a = zero
+sel zero a = suc a

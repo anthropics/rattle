@@ -1,47 +1,184 @@
--- Copyright (c) 2023 Eric Wieser. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser, Frédéric Dupuis
--- Modified by Anthropic, 2026-12-13
---
--- # The star operation, bundled as a continuous star-linear equiv
 
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-from mathlib.Algebra.Group.Invertible.Defs use Invertible, ⅟◌
-use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
-from mathlib.Algebra.Star.Module use
-    self_adjoint-submodule, self_adjoint_part, self_adjoint_part-mem-self_adjoint,
-    skew_adjoint-submodule, skew_adjoint_part, skew_adjoint_part-mem-skew_adjoint, star_linear_equiv
-from mathlib.Algebra.Star.SelfAdjoint use
-    self_adjoint, self_adjoint-module_subtype_mem_add_subgroup, skew_adjoint,
-    skew_adjoint-module_subtype_mem_add_subgroup
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Instances.Parts.Topology use
-    encodings, linear_maps, modules, pairs, product_spaces, rings, star_rings, subobject_classes,
-    topological_groups
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      ≐ ⟦ conj R ⟧ r • (AddEquiv.refl A).to_equiv.0 a}
+                    (Continuous.star (Continuous.id' {X = A}))))
+                    → (AddEquiv.refl A).to_equiv.0 (r • a)
+                  Continuous.prod_mk (Continuous.id' {X = A})
+                  {P = (r : R) (a : A)
+                  λ _ _. in_eq (simp conj_trivial);
+                (Continuous.comp' (continuous-add {M = A}) (
+                (Continuous.fun-sub Continuous.id' (Continuous.star Continuous.id')) (⅟ (#⟨ R ⟩ 2)))
+                (⅟ (#⟨ R ⟩ 2)))
+                enc
+              (Continuous.fun-const-smul
+              (Continuous.fun-const-smul
+              (self_adjoint_part-mem-self_adjoint R);
+              (skew_adjoint_part-mem-skew_adjoint R);
+              map_add'' = recode (AddEquiv.map-add' (AddEquiv.refl A));
+              to_fun = (AddEquiv.refl A).to_equiv.0;
+            + ⟦ LinearMap.cast_skew_adjoint (Submodule.subtype (skew_adjoint-submodule R A)) ⟧ a.1
+            Continuous.Subtype-mk
+            Continuous.Subtype-mk
+            map_smul'' =
+            to_add_hom = record {
+            unfold self_adjoint_part in
+            unfold skew_adjoint_part in
+            };
+          (comp continuous-Subtype-val continuous-snd)
+          continuous_inv_fun' = unfold DFunLike.coe in Continuous.decompose_prod_adjoint_symm R A;
+          continuous_to_fun' = unfold DFunLike.coe in Continuous.decompose_prod_adjoint R A;
+          inv_fun = Equiv.inv_fun (AddEquiv.refl A).to_equiv;
+          left_inv' = equiv_left (AddEquiv.refl A).to_equiv;
+          right_inv' = equiv_right (AddEquiv.refl A).to_equiv;
+          to_linear_equiv = x;
+          to_linear_map = record {
+          };
+          ≡ (⟦ self_adjoint_part R {A = A} ⟧ i, ⟦ skew_adjoint_part R {A = A} ⟧ i)
+          ≡ ⟦ LinearMap.cast_self_adjoint (Submodule.subtype (self_adjoint-submodule R A)) ⟧ a.0
+        add (comp continuous-Subtype-val continuous-fst)
+        cont' =
+        cont' =
+        continuous_inv_fun' = Continuous.id;
+        continuous_inv_fun' = Continuous.star Continuous.id';
+        continuous_to_fun' = Continuous.id;
+        continuous_to_fun' = Continuous.star Continuous.id';
+        decompose_prod_adjoint_l decompose_prod_adjoint
+        let x : A ≃ₗ⟨ R ⟩ (↥ (self_adjoint A) × ↥ (skew_adjoint A)) = decompose_prod_adjoint R A in
+        record {
+        SetLike.coe StarModule.decompose_prod_adjoint Submodule.subtype skew_adjoint-submodule ◌∈ᵖ◌
+        Subtype-mk (comp (continuous-const-smul {Γ = R} _) (add id continuous-star)) _
+        Subtype-mk (comp (continuous-const-smul {Γ = R} _) (sub id continuous-star)) _
+        to_linear_equiv = record {
+        to_linear_equiv = x;
+        to_linear_map = x;
+        to_linear_map = x;
+        }
+        };
+        → Continuous ⟦ LinearEquiv.symm (StarModule.decompose_prod_adjoint R A) ⟧
+        → Continuous ⟦ Root.self_adjoint_part R {A = A} ⟧
+        → Continuous ⟦ Root.skew_adjoint_part R {A = A} ⟧
+        → Continuous ⟦ StarModule.decompose_prod_adjoint R A ⟧
+        → ⟦ ContinuousLinearEquiv.symm decompose_prod_adjoint_l ⟧ a
+        → ⟦ decompose_prod_adjoint_l ⟧ i
+        ⦃caA : ContinuousAdd A⦄ ⦃csA : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
+        ⦃csA : ContinuousSub A⦄ ⦃csA' : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
+        ⦃tagA : IsTopologicalAddGroup A⦄ ⦃csA : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
+      ContinuousLinearEquiv.trans {σ₃₂ = conj R} ⦃rhipσ₁₃σ₃₁ = _⦄ ⦃rhipσ₃₁σ₁₃ = _⦄ star_l (record {
+      let x : A →ₗ⟨ R ⟩ ↥ (self_adjoint A) = self_adjoint_part R in
+      let x : A →ₗ⟨ R ⟩ ↥ (skew_adjoint A) = skew_adjoint_part R in
+      let x : A ≃ₛₗ⟨ conj R ， conj R ⟩ A = star_linear_equiv R in
+      LinearEquiv.trans star_l star_l'
+      record {
+      record {
+      record {
+      }
+      }
+      }
+      })
+      → (⟦ self_adjoint_part_l ⟧ x).0 ≡ ⅟ (#⟨ R ⟩ 2) • x + ⅟ (#⟨ R ⟩ 2) • star x
+      → (⟦ skew_adjoint_part_l ⟧ x).0 ≡ ⅟ (#⟨ R ⟩ 2) • (x - star x)
+      → A →L⟨ R ⟩ ↥ (self_adjoint A)
+      → A →L⟨ R ⟩ ↥ (skew_adjoint A)
+      → ContinuousLinearEquiv.symm ⦃rhipσ₁₂σ₂₁ = _⦄ ⦃rhipσ₂₁σ₁₂ = _⦄ star_l' ≡ star_l'
+      ⦃caA : ContinuousAdd A⦄ ⦃csA : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
+      ⦃caA : ContinuousAdd A⦄ ⦃csA : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄ (x : A)
+      ⦃ccsmRA : ContinuousConstSMul R A⦄ where
+      ⦃csA : ContinuousSub A⦄ ⦃csA' : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
+      ⦃csA : ContinuousSub A⦄ ⦃csA' : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄ (x : A)
+      ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
+      ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
+      ⦃tA : TopologicalSpace A⦄ where
+      ⦃tA : TopologicalSpace A⦄ ⦃tagA : IsTopologicalAddGroup A⦄ ⦃csA : ContinuousStar A⦄
+    -- as a continuous linear equivalence.
+    -- The decomposition of elements of a star module into their self- and skew-adjoint parts,
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
     AddCommMonoid, AddCommMonoid-to_add_monoid, AddSubgroup-add_subgroup_class, AddSubgroup-coded,
     AddSubgroup-set_like, AddSubgroup-set_like-sort, AddSubmonoidClass-to_add_comm_monoid,
     AddZero-to_add, AddZero-to_zero, CommSemiring, Module,
+    Coded, El-coded, enc, in_eq, recode, refl, Σ_coded, ↥◌, ◌+◌, ◌-◌, ◌•◌, ◌∈ᵖ◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+    Continuous, ContinuousAdd, ContinuousLinearMap-fun_like-coe, ContinuousSub,
+    continuous-snd, ◌→L⟨◌⟩◌
+    Continuous.skew_adjoint_part, Continuous.decompose_prod_adjoint)
+    ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌, ◌≃SL⟨◌，◌⟩◌
+    decompose_prod_adjoint = prod_mk self_adjoint_part skew_adjoint_part
+    decompose_prod_adjoint_l =
+    decompose_prod_adjoint_l_apply i = refl
+    decompose_prod_adjoint_l_symm_apply a = refl
+    decompose_prod_adjoint_symm =
+    encodings, linear_maps, modules, pairs, product_spaces, rings, star_rings, subobject_classes,
+    IsTopologicalAddGroup, TopologicalSpace, continuous-Subtype-val, continuous-add, continuous-fst,
     NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
     Pi-has_add, Pi-has_sub, RingHomInvPair-star_ring_end, RingHomInvPair-triples₂,
+    pub decompose_prod_adjoint :
+    pub decompose_prod_adjoint_l_apply : (i : A)
+    pub decompose_prod_adjoint_l_symm_apply : (a : ↥ (self_adjoint A) × ↥ (skew_adjoint A))
+    pub decompose_prod_adjoint_symm : ⦃caA : ContinuousAdd A⦄
+    pub self_adjoint_part :
+    pub skew_adjoint_part :
+    self_adjoint, self_adjoint-module_subtype_mem_add_subgroup, skew_adjoint,
+    self_adjoint-submodule, self_adjoint_part, self_adjoint_part-mem-self_adjoint,
+    self_adjoint_part =
+    skew_adjoint-module_subtype_mem_add_subgroup
+    skew_adjoint-submodule, skew_adjoint_part, skew_adjoint_part-mem-skew_adjoint, star_linear_equiv
+    skew_adjoint_part =
     SMulZeroClass-to_smul, Semiring, StarAddMonoid, StarModule, StarMul, StarRing,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, TrivialStar, conj, conj_trivial, smul-add,
     star, star_add_equiv, #⟨◌⟩, ◌→ₗ⟨◌⟩◌, ◌≃ₗ⟨◌⟩◌, ◌≃ₛₗ⟨◌，◌⟩◌
-from mathlib.Prelude.Base use
-    Coded, El-coded, enc, in_eq, recode, refl, Σ_coded, ↥◌, ◌+◌, ◌-◌, ◌•◌, ◌∈ᵖ◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousAdd, ContinuousLinearMap-fun_like-coe, ContinuousSub,
-    IsTopologicalAddGroup, TopologicalSpace, continuous-Subtype-val, continuous-add, continuous-fst,
-    continuous-snd, ◌→L⟨◌⟩◌
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, continuous-const-smul
-from mathlib.Topology.Algebra.Module.Equiv.Basic use
-    ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌, ◌≃SL⟨◌，◌⟩◌
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-from mathlib.Topology.Algebra.Star use ContinuousStar, continuous-star
-pub mod Continuous where
+    star_l'_apply, symm_star_l', to_linear_equiv-star_l)
+    StarModule.decompose_prod_adjoint_l_symm_apply, StarModule.decompose_prod_adjoint_l_apply,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, TrivialStar, conj, conj_trivial, smul-add,
+    topological_groups
+    unfoldable pub decompose_prod_adjoint_l : A ≃L⟨ R ⟩ (↥ (self_adjoint A) × ↥ (skew_adjoint A))
+    unfoldable pub from mathlib.Algebra.Star.Basic.Equiv.Perm use star
+    unfolding ContinuousLinearEquiv.symm DFunLike.coe LinearEquiv.of_linear_map
+    unfolding DFunLike.coe LinearEquiv.of_linear_map decompose_prod_adjoint_l decompose_prod_adjoint
+    unfolding DFunLike.coe LinearEquiv.of_linear_map LinearMap.coprod LinearMap.fst LinearMap.snd
+    unfolding LinearEquiv.of_linear_map StarModule.decompose_prod_adjoint
+    unfolding mathlib.Algebra.Star.Module.self_adjoint_part DFunLike.coe
+    unfolding mathlib.Algebra.Star.Module.skew_adjoint_part DFunLike.coe
+    ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+    ⦃rR : StarRing R⦄ ⦃mA : AddCommMonoid A⦄ ⦃mA' : StarAddMonoid A⦄ ⦃modRA : Module R A⦄
+    ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
+    ⦃smRA : StarModule R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃csA : ContinuousStar A⦄ where
+    ⦃tA : TopologicalSpace A⦄ where
+  -- If `A` is a topological module over a commutative `R` with compatible actions,
+  -- If `A` is a topological module over a commutative `R` with trivial star and compatible actions,
+  -- The self-adjoint part of an element of a star module, as a continuous linear map.
+  -- The skew-adjoint part of an element of a star module, as a continuous linear map.
+  -- then `star` is a continuous linear equivalence.
+  -- then `star` is a continuous semilinear equivalence.
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
+  pub from mathlib.Algebra.Star.Module use self_adjoint_part, skew_adjoint_part
+  pub from mathlib.Algebra.Star.Module.LinearMap use cast_self_adjoint, cast_skew_adjoint
+  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun
   pub from mathlib.Topology.Algebra.ConstMulAction.Continuous use fun-const-smul
   pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub, sub
   pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add
@@ -49,212 +186,75 @@ pub mod Continuous where
   pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
   pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
   pub from mathlib.Topology.Continuous.Continuous use comp, comp', id, id'
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-
   pub mod Perm where
-    unfoldable pub from mathlib.Algebra.Star.Basic.Equiv.Perm use star
-
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
+  pub self_adjoint_part_l_apply_coe :
+  pub skew_adjoint_part_l_apply_coe :
+  pub star_l'_apply : ⦃tsR : TrivialStar R⦄ (x : A) → ⟦ star_l' ⟧ x ≡ star x
+  pub star_l_apply : (a : A) → ⟦ star_l ⟧ a ≡ star a
+  pub symm_star_l : ContinuousLinearEquiv.symm star_l ≡ star_l
+  pub symm_star_l' : ⦃tsR : TrivialStar R⦄
+  pub to_linear_equiv-star_l : star_l.to_linear_equiv ≡ star_linear_equiv R
+  self_adjoint_part_l =
+  self_adjoint_part_l_apply_coe x = smul-add {M = R} _ x (star x)
+  skew_adjoint_part_l =
+  skew_adjoint_part_l_apply_coe x = refl
+  star_l =
+  star_l' =
+  star_l'_apply x = refl
+  star_l_apply a = refl
+  symm_star_l = refl
+  symm_star_l' = refl
+  to_linear_equiv-star_l = refl
   unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
   unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-
-mod LinearMap where
-  pub from mathlib.Algebra.Star.Module.LinearMap use cast_self_adjoint, cast_skew_adjoint
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use coprod, fst, snd
-
-pub mod StarModule where
   unfoldable pub from mathlib.Algebra.Star.Module.StarModule use decompose_prod_adjoint
-
-mod Root where
-  pub from mathlib.Algebra.Star.Module use self_adjoint_part, skew_adjoint_part
-
-mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-    ⦃rR : StarRing R⦄ ⦃mA : AddCommMonoid A⦄ ⦃mA' : StarAddMonoid A⦄ ⦃modRA : Module R A⦄
-    ⦃smRA : StarModule R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃csA : ContinuousStar A⦄ where
-  -- If `A` is a topological module over a commutative `R` with compatible actions,
-  -- then `star` is a continuous semilinear equivalence.
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use coprod, fst, snd
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  unfoldable pub self_adjoint_part_l :
+  unfoldable pub skew_adjoint_part_l :
   unfoldable pub star_l : A ≃SL⟨ conj R ， conj R ⟩ A
-  unfolding Equiv.Perm.star star_add_equiv star_linear_equiv
-  star_l =
-      let x : A ≃ₛₗ⟨ conj R ， conj R ⟩ A = star_linear_equiv R in
-      record {
-        to_linear_equiv = x;
-        continuous_to_fun' = Continuous.star Continuous.id';
-        continuous_inv_fun' = Continuous.star Continuous.id';
-      }
-
-  pub star_l_apply : (a : A) → ⟦ star_l ⟧ a ≡ star a
-  unfolding DFunLike.coe star_l
-  star_l_apply a = refl
-
-  pub to_linear_equiv-star_l : star_l.to_linear_equiv ≡ star_linear_equiv R
-  unfolding star_l star_linear_equiv
-  to_linear_equiv-star_l = refl
-
-  pub symm_star_l : ContinuousLinearEquiv.symm star_l ≡ star_l
-  unfolding ContinuousLinearEquiv.symm DFunLike.coe star_l
-  symm_star_l = refl
-
-  -- If `A` is a topological module over a commutative `R` with trivial star and compatible actions,
-  -- then `star` is a continuous linear equivalence.
   unfoldable pub star_l' : ⦃tsR : TrivialStar R⦄ → A ≃L⟨ R ⟩ A
   unfolding AddEquiv.refl Equiv.refl
-  star_l' =
-      ContinuousLinearEquiv.trans {σ₃₂ = conj R} ⦃rhipσ₁₃σ₃₁ = _⦄ ⦃rhipσ₃₁σ₁₃ = _⦄ star_l (record {
-        to_linear_equiv = record {
-          to_linear_map = record {
-            to_add_hom = record {
-              to_fun = (AddEquiv.refl A).to_equiv.0;
-              map_add'' = recode (AddEquiv.map-add' (AddEquiv.refl A));
-            };
-            map_smul'' =
-                enc
-                  {P = (r : R) (a : A)
-                    → (AddEquiv.refl A).to_equiv.0 (r • a)
-                      ≐ ⟦ conj R ⟧ r • (AddEquiv.refl A).to_equiv.0 a}
-                  λ _ _. in_eq (simp conj_trivial);
-          };
-          inv_fun = Equiv.inv_fun (AddEquiv.refl A).to_equiv;
-          left_inv' = equiv_left (AddEquiv.refl A).to_equiv;
-          right_inv' = equiv_right (AddEquiv.refl A).to_equiv;
-        };
-        continuous_to_fun' = Continuous.id;
-        continuous_inv_fun' = Continuous.id;
-      })
-
-  pub star_l'_apply : ⦃tsR : TrivialStar R⦄ (x : A) → ⟦ star_l' ⟧ x ≡ star x
-  unfolding ContinuousLinearEquiv.trans DFunLike.coe LinearEquiv.trans star_l star_l'
-  star_l'_apply x = refl
-
-  pub symm_star_l' : ⦃tsR : TrivialStar R⦄
-      → ContinuousLinearEquiv.symm ⦃rhipσ₁₂σ₂₁ = _⦄ ⦃rhipσ₂₁σ₁₂ = _⦄ star_l' ≡ star_l'
   unfolding ContinuousLinearEquiv.symm ContinuousLinearEquiv.trans DFunLike.coe Equiv.trans
-      LinearEquiv.trans star_l star_l'
-  symm_star_l' = refl
-
-pub mod Continuous where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
-      ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
-      ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
-      ⦃tA : TopologicalSpace A⦄ where
-    pub self_adjoint_part :
-        ⦃caA : ContinuousAdd A⦄ ⦃csA : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
-        → Continuous ⟦ Root.self_adjoint_part R {A = A} ⟧
-    unfolding mathlib.Algebra.Star.Module.self_adjoint_part DFunLike.coe
-    self_adjoint_part =
-        Subtype-mk (comp (continuous-const-smul {Γ = R} _) (add id continuous-star)) _
-
-    pub skew_adjoint_part :
-        ⦃csA : ContinuousSub A⦄ ⦃csA' : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
-        → Continuous ⟦ Root.skew_adjoint_part R {A = A} ⟧
-    unfolding mathlib.Algebra.Star.Module.skew_adjoint_part DFunLike.coe
-    skew_adjoint_part =
-        Subtype-mk (comp (continuous-const-smul {Γ = R} _) (sub id continuous-star)) _
-
-    pub decompose_prod_adjoint :
-        ⦃tagA : IsTopologicalAddGroup A⦄ ⦃csA : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
-        → Continuous ⟦ StarModule.decompose_prod_adjoint R A ⟧
-    unfolding LinearEquiv.of_linear_map StarModule.decompose_prod_adjoint
-    decompose_prod_adjoint = prod_mk self_adjoint_part skew_adjoint_part
-
-    pub decompose_prod_adjoint_symm : ⦃caA : ContinuousAdd A⦄
-        → Continuous ⟦ LinearEquiv.symm (StarModule.decompose_prod_adjoint R A) ⟧
-    unfolding DFunLike.coe LinearEquiv.of_linear_map LinearMap.coprod LinearMap.fst LinearMap.snd
-        SetLike.coe StarModule.decompose_prod_adjoint Submodule.subtype skew_adjoint-submodule ◌∈ᵖ◌
-    decompose_prod_adjoint_symm =
-        add (comp continuous-Subtype-val continuous-fst)
-          (comp continuous-Subtype-val continuous-snd)
-
-mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
-    ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
-    ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
-    ⦃tA : TopologicalSpace A⦄ where
-  -- The self-adjoint part of an element of a star module, as a continuous linear map.
-  unfoldable pub self_adjoint_part_l :
-      ⦃caA : ContinuousAdd A⦄ ⦃csA : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
-      → A →L⟨ R ⟩ ↥ (self_adjoint A)
-  self_adjoint_part_l =
-      let x : A →ₗ⟨ R ⟩ ↥ (self_adjoint A) = self_adjoint_part R in
-      record {
-        to_linear_map = x;
-        cont' =
-            unfold self_adjoint_part in
-            Continuous.Subtype-mk
-              (Continuous.fun-const-smul
-                (Continuous.comp' (continuous-add {M = A}) (
-                  Continuous.prod_mk (Continuous.id' {X = A})
-                    (Continuous.star (Continuous.id' {X = A}))))
-                (⅟ (#⟨ R ⟩ 2)))
-              (self_adjoint_part-mem-self_adjoint R);
-      }
-
-  pub self_adjoint_part_l_apply_coe :
-      ⦃caA : ContinuousAdd A⦄ ⦃csA : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄ (x : A)
-      → (⟦ self_adjoint_part_l ⟧ x).0 ≡ ⅟ (#⟨ R ⟩ 2) • x + ⅟ (#⟨ R ⟩ 2) • star x
+  unfolding ContinuousLinearEquiv.symm DFunLike.coe star_l
+  unfolding ContinuousLinearEquiv.trans DFunLike.coe LinearEquiv.trans star_l star_l'
   unfolding DFunLike.coe self_adjoint_part self_adjoint_part_l
-  self_adjoint_part_l_apply_coe x = smul-add {M = R} _ x (star x)
-
-  -- The skew-adjoint part of an element of a star module, as a continuous linear map.
-  unfoldable pub skew_adjoint_part_l :
-      ⦃csA : ContinuousSub A⦄ ⦃csA' : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄
-      → A →L⟨ R ⟩ ↥ (skew_adjoint A)
-  skew_adjoint_part_l =
-      let x : A →ₗ⟨ R ⟩ ↥ (skew_adjoint A) = skew_adjoint_part R in
-      record {
-        to_linear_map = x;
-        cont' =
-            unfold skew_adjoint_part in
-            Continuous.Subtype-mk
-              (Continuous.fun-const-smul
-                (Continuous.fun-sub Continuous.id' (Continuous.star Continuous.id')) (⅟ (#⟨ R ⟩ 2)))
-              (skew_adjoint_part-mem-skew_adjoint R);
-      }
-
-  pub skew_adjoint_part_l_apply_coe :
-      ⦃csA : ContinuousSub A⦄ ⦃csA' : ContinuousStar A⦄ ⦃ccsmRA : ContinuousConstSMul R A⦄ (x : A)
-      → (⟦ skew_adjoint_part_l ⟧ x).0 ≡ ⅟ (#⟨ R ⟩ 2) • (x - star x)
   unfolding DFunLike.coe skew_adjoint_part skew_adjoint_part_l
-  skew_adjoint_part_l_apply_coe x = refl
-
-pub mod StarModule where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
-      ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
-      ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
-      ⦃tA : TopologicalSpace A⦄ ⦃tagA : IsTopologicalAddGroup A⦄ ⦃csA : ContinuousStar A⦄
-      ⦃ccsmRA : ContinuousConstSMul R A⦄ where
-    -- The decomposition of elements of a star module into their self- and skew-adjoint parts,
-    -- as a continuous linear equivalence.
-    unfoldable pub decompose_prod_adjoint_l : A ≃L⟨ R ⟩ (↥ (self_adjoint A) × ↥ (skew_adjoint A))
-    decompose_prod_adjoint_l =
-        let x : A ≃ₗ⟨ R ⟩ (↥ (self_adjoint A) × ↥ (skew_adjoint A)) = decompose_prod_adjoint R A in
-        record {
-          to_linear_equiv = x;
-          continuous_to_fun' = unfold DFunLike.coe in Continuous.decompose_prod_adjoint R A;
-          continuous_inv_fun' = unfold DFunLike.coe in Continuous.decompose_prod_adjoint_symm R A;
-        }
-
-    pub decompose_prod_adjoint_l_symm_apply : (a : ↥ (self_adjoint A) × ↥ (skew_adjoint A))
-        → ⟦ ContinuousLinearEquiv.symm decompose_prod_adjoint_l ⟧ a
-          ≡ ⟦ LinearMap.cast_self_adjoint (Submodule.subtype (self_adjoint-submodule R A)) ⟧ a.0
-            + ⟦ LinearMap.cast_skew_adjoint (Submodule.subtype (skew_adjoint-submodule R A)) ⟧ a.1
-    unfolding ContinuousLinearEquiv.symm DFunLike.coe LinearEquiv.of_linear_map
-        decompose_prod_adjoint_l decompose_prod_adjoint
-    decompose_prod_adjoint_l_symm_apply a = refl
-
-    pub decompose_prod_adjoint_l_apply : (i : A)
-        → ⟦ decompose_prod_adjoint_l ⟧ i
-          ≡ (⟦ self_adjoint_part R {A = A} ⟧ i, ⟦ skew_adjoint_part R {A = A} ⟧ i)
-    unfolding DFunLike.coe LinearEquiv.of_linear_map decompose_prod_adjoint_l decompose_prod_adjoint
-    decompose_prod_adjoint_l_apply i = refl
-
+  unfolding DFunLike.coe star_l
+  unfolding Equiv.Perm.star star_add_equiv star_linear_equiv
+  unfolding star_l star_linear_equiv
+--
+-- # The star operation, bundled as a continuous star-linear equiv
+-- Authors: Eric Wieser, Frédéric Dupuis
+-- Copyright (c) 2023 Eric Wieser. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- ── rulesets
+from mathlib.Algebra.Group.Invertible.Defs use Invertible, ⅟◌
+from mathlib.Algebra.Star.Module use
+from mathlib.Algebra.Star.SelfAdjoint use
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Instances.Parts.Topology use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, continuous-const-smul
+from mathlib.Topology.Algebra.Module.Equiv.Basic use
+from mathlib.Topology.Algebra.Star use ContinuousStar, continuous-star
+mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
+mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+mod Equiv where
+mod LinearEquiv where
+mod LinearMap where
+mod Root where
+pub mod Continuous where
+pub mod Continuous where
+pub mod StarModule where
+pub mod StarModule where
 pub ruleset fun_prop = (Continuous.decompose_prod_adjoint_symm, Continuous.self_adjoint_part,
-    Continuous.skew_adjoint_part, Continuous.decompose_prod_adjoint)
-
 pub ruleset simps = (symm_star_l, star_l_apply, skew_adjoint_part_l_apply_coe,
-    StarModule.decompose_prod_adjoint_l_symm_apply, StarModule.decompose_prod_adjoint_l_apply,
-    star_l'_apply, symm_star_l', to_linear_equiv-star_l)
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv

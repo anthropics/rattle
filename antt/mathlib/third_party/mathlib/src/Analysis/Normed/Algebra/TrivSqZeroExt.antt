@@ -1,79 +1,461 @@
--- Copyright (c) 2023 Eric Wieser. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
--- Modified by Anthropic, 2026-12-13
---
--- # Results on `TrivSqZeroExt R M` related to the norm
---
--- This file contains results about `NormedSpace.exp` for `TrivSqZeroExt`.
---
--- It also contains a definition of the ℓ¹ norm, which defines ‖r + m‖ to be ‖r‖ + ‖m‖. This is not
--- a particularly canonical choice of definition, but it is sufficient to provide a `NormedAlgebra`
--- structure, and thus enables `NormedSpace.exp-add_of_Commute` to be used on `TrivSqZeroExt`.
---
--- ## Main results
---
--- * `TrivSqZeroExt.fst-exp`
--- * `TrivSqZeroExt.snd-exp`
--- * `TrivSqZeroExt.exp-inl`
--- * `TrivSqZeroExt.exp-inr`
--- * The ℓ¹ norm on `TrivSqZeroExt`:
---   * `TrivSqZeroExt.l1_seminormed_add_comm_group`
---   * `TrivSqZeroExt.l1_seminormed_ring`
---   * `TrivSqZeroExt.l1_seminormed_comm_ring`
---   * `TrivSqZeroExt.l1_is_bounded_smul`
---   * `TrivSqZeroExt.l1_normed_add_comm_group`
---   * `TrivSqZeroExt.l1_normed_ring`
---   * `TrivSqZeroExt.l1_normed_comm_ring`
---   * `TrivSqZeroExt.l1_normed_space`
---   * `TrivSqZeroExt.l1_normed_algebra`
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Algebra.Opposite use MulOpposite-algebra
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Group.Invertible.Defs use Invertible, mul-inv_of_self, ⅟◌
-use mathlib.Algebra.Group.Monoid.NPow
-from mathlib.Algebra.Group.Opposite use MulOpposite-monoid
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-from mathlib.Algebra.GroupWithZero.Action.Prod use Prod-distrib_mul_action
-from mathlib.Algebra.GroupWithZero.Invertible use invertible_of_nonzero
-from mathlib.Algebra.GroupWithZero.Opposite use MulOpposite-monoid_with_zero
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Module.Opposite use MulOpposite-has_module
-from mathlib.Algebra.Module.Rat use IsScalarTower-rat
-use mathlib.Algebra.Opposites.MulOpposite
-from mathlib.Algebra.Ring.Opposite use MulOpposite-ring, MulOpposite-semiring
-use mathlib.Algebra.TrivSqZeroExt.Basic as AlgebraTrivSqZeroExt
-from mathlib.Algebra.TrivSqZeroExt.Basic use
-    TrivSqZeroExt, TrivSqZeroExt-add, TrivSqZeroExt-add_comm_group, TrivSqZeroExt-add_comm_monoid,
-    TrivSqZeroExt-add_monoid, TrivSqZeroExt-add_zero_class, TrivSqZeroExt-coded,
-    TrivSqZeroExt-comm_monoid, TrivSqZeroExt-comm_ring, TrivSqZeroExt-distrib_mul_action,
-    TrivSqZeroExt-has_module, TrivSqZeroExt-mul_action, TrivSqZeroExt-one, TrivSqZeroExt-ring,
-    TrivSqZeroExt-semiring, TrivSqZeroExt-smul, TrivSqZeroExt-unwrap-cast, TrivSqZeroExt-wrap-cast,
-    TrivSqZeroExt-zero
-use mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries
-use mathlib.Analysis.Normed.Algebra.Exponential.NormedSpace
-from mathlib.Analysis.Normed.Group.Constructions use MulOpposite-seminormed_add_group
-from mathlib.Analysis.Normed.Lp.ProdLp use
-    WithLp-prod_is_bounded_smul, WithLp-prod_metric_space, WithLp-prod_seminormed_add_comm_group
-from mathlib.Analysis.Normed.Lp.WithLp use
-    WithLp-add_comm_group, WithLp-coded, WithLp-distrib_mul_action
-from mathlib.Analysis.Normed.MulAction use norm-smul-le
-use mathlib.Analysis.Normed.Ring.Basic.NormOneClass
-from mathlib.Analysis.SpecialFunctions.Pow.NnReal use EnnReal-has_pow
-from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
-use mathlib.Analysis.SpecialFunctions.Pow.Real.Real
-from mathlib.Base.Data use ℕ_coded
-use mathlib.Basic.EnnReal.Basic.EnnReal
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Ring use
-    basics, class_codes, filters, modules, rationals, real_field, sets
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          ^ (𝟙 / EnnReal.to_real 𝟙);
+                        (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a'))) in
+                        (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a'))) in
+                        ^ (𝟙 / EnnReal.to_real 𝟙);
+                        ^ (𝟙 / EnnReal.to_real 𝟙);
+                        else (dist₁ ^ EnnReal.to_real 𝟙 + dist₂ ^ EnnReal.to_real 𝟙)
+                        if 𝟙 ≡ᵖ ∞
+                        then max dist₁ dist₂
+                      (Continuous-fst))))
+                      (norm-smul-le (MulOpposite.op r₂) m₁))
+                      (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a'))) in
+                      (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a'))) in
+                      Dist-dist (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a)))
+                      Dist-dist (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a)))
+                      else (edist₁ ^ EnnReal.to_real 𝟙 + edist₂ ^ EnnReal.to_real 𝟙)
+                      else (norm_fst ^ EnnReal.to_real 𝟙 + norm_snd ^ EnnReal.to_real 𝟙)
+                      if 𝟙 ≡ᵖ ∞
+                      if 𝟙 ≡ᵖ ∞
+                      then edist₁ ⊔ edist₂
+                      then max norm_fst norm_snd
+                      λ _.
+                    (fun_ext (fst-exp_series ℚ ⦃st𝕜' = s2⦄ x))
+                    (Summable.map s (AlgHom.to_linear_map (fst_hom ℚ R M ⦃stS' = s2⦄))
+                    (λ _. (if norm_fst ≡ᵖ 𝟘 then 𝟘 else 𝟙) + (if norm_snd ≡ᵖ 𝟘 then 𝟘 else 𝟙))
+                    ap (λ (y : R). inl y + inr (y • snd x)) (tsum-eq-zero_of_not-Summable h)
+                    dite p_zero (λ _. (if dist₁ ≡ᵖ 𝟘 then 𝟘 else 𝟙) + (if dist₂ ≡ᵖ 𝟘 then 𝟘 else 𝟙))
+                    EDist-edist (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a)))
+                    EDist-edist (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a)))
+                    Filter.cast_triv_sq_zero_ext (Filter.coprod (cobounded R) (cobounded M));
+                    let dist₁ =
+                    let dist₂ =
+                    λ _.
+                    λ _.
+                    ∙ ap₂ ◌+◌ (inl-zero M) (ap inr (zero-smul R (snd x)) ∙ inr-zero R)
+                    ∙ zero-add 𝟘))
+                  (HasSum-exp_series_of_smul_comm ℚ ⦃st𝕜' = s2⦄ x hx (Summable.has_sum h)))
+                  (l1_normed_ring ⦃scR = IsScalarTower.to_smul_comm_class⦄).eq_of_dist_eq_zero';
+                  (l1_seminormed_add_comm_group {R = R} {M = M}).to_pseudo_metric_space;
+                  (l1_seminormed_add_comm_group {R = R} {M = M}).to_pseudo_metric_space;
+                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).cobounded_sets';
+                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).dist_comm';
+                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).dist_self';
+                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).dist_triangle';
+                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).edist_dist';
+                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).uniformity_dist';
+                  dite p_zero
+                  dite p_zero (λ _. (if edist₁ ≡ᵖ 𝟘 then 𝟘 else 𝟙) + (if edist₂ ≡ᵖ 𝟘 then 𝟘 else 𝟙))
+                  let edist₁ =
+                  let edist₂ =
+                  let norm_fst = Norm-norm (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a))) in
+                  let norm_snd = Norm-norm (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a))) in
+                  subst (λ g. Summable g (SummationFilter.unconditional ℕ))
+                  unfold fst snd dist edist norm in
+                  unfold TrivSqZeroExt dist edist norm in
+                  unfold TrivSqZeroExt dist edist norm in
+                  unfold TrivSqZeroExt dist edist norm in
+                  unfold TrivSqZeroExt dist edist norm in
+                  unfold TrivSqZeroExt dist edist norm in
+                  zero-smul R (snd (inr m)))),
+                  ⦃scR = IsScalarTower.to_smul_comm_class⦄).to_norm;
+                  ⨾ (mul_nonneg (norm_nonneg m₁) (norm_nonneg m₂)))
+                  ⨾ (norm-add-le_of_le {a₁ = r₁ • m₂} {a₂ = m₁ <• r₂} (norm-smul-le r₁ m₂)
+                  ⨾ (norm-mul-le r₁ r₂)
+                (l1_seminormed_ring {R = R} {M = M}
+                (over_field ℝ
+                (reify terms) found tt);
+                (rw snd-inl (smul-zero {M = R ᵐᵒᵖ} _ ∙ sym (smul-zero {M = R} _))),
+                (SummationFilter.unconditional ℕ))
+                (TrivSqZeroExt R M)
+                (TrivSqZeroExt R M)
+                (TrivSqZeroExt R M)
+                (TrivSqZeroExt R M)
+                (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).dist_eq';
+                0 ⟧
+                cobounded =
+                dist = λ a a'.
+                HasSum.tsum-eq
+                le_cofinite' = unfold TrivSqZeroExt in Prod.bornology-le-cofinite;
+                n ⟧
+                n ⟧
+                n ⟧
+                rw (fst-inr R m, MulOpposite.op-zero, zero-smul (MulOpposite R) (snd (inr m)),
+                tsum-eq-zero_of_not-Summable (λ s. h (
+                unfold TrivSqZeroExt dist edist norm in
+                ∙ sym (
+                ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
+                ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
+                ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
+                ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
+              ((n + 1) !)) ⁻¹
+              ((n + 1) !)) ⁻¹
+              (l1_seminormed_add_comm_group {R = R} {M = M}).to_pseudo_metric_space;
+              (n + 1) ⟧
+              (Summable (λ (n : ℕ). ⟦ NormedSpace.exp_series ℚ R n ⟧ λ _. fst x)
+              (sym (fun_ext⁻ (NormedSpace.exp-eq-exp_series-sum ℚ) (fst x)))
+              (TrivSqZeroExt R M)
+              (λ h.
+              (λ h.
+              add-zero {M = TrivSqZeroExt R M} ⦃azM = add_zero_class⦄ _)
+              cobounded_sets' =
+              dist_comm' =
+              dist_eq' = (l1_seminormed_add_comm_group {R = R} {M = M}).dist_eq';
+              dist_self' =
+              dist_triangle' =
+              div_self {G₀ = ℝ} {a = 𝟙} (simp (↔-false one-ne-zero, logic) tt)))
+              edist = λ a a'.
+              edist_dist' =
+              eq_of_dist_eq_zero' =
+              fst-inr R m, NormedSpace.exp-zero, one-smul R (snd (inr m)), inl-one {R = R} M)
+              inv-mul_cancel_right₀ ((Nat.cast-ne-zero {R = 𝕜}).1 (Nat.succ-ne-zero n)))
+              linarith
+              mul-inv_of_self {α = R}, one-smul _, inl-fst-add-inr-snd-eq x)
+              norm = λ a.
+              snd-inl, fst-inl, smul-zero {A = M} _, inr-zero R,
+              to_bornology = record {
+              to_dist = record {
+              to_pseudo_metric_space =
+              to_pseudo_metric_space =
+              to_ring = (comm_ring {R = R} {M = M}).to_ring;
+              to_uniform_space = uniform_space;
+              unfold TrivSqZeroExt dist in
+              uniformity_dist' =
+              WithLp.normed_add_comm_group_to_prod-eq_of_dist-eq-zero 𝟙 R M;
+              };
+              };
+              λ _. x)
+              λ _. x)
+              λ _. x))
+              λ _. x))
+              ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
+              ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄ n ⟧
+            (exp_def_of_smul_comm (inl x)
+            (exp_def_of_smul_comm (inr m) (
+            (WithLp.to_lp 𝟙 y);
+            * ℕ↑ ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄ (n + 1)
+            + AlgebraTrivSqZeroExt.TrivSqZeroExt.unwrap (inr (e • snd x)))))
+            AlgebraTrivSqZeroExt.TrivSqZeroExt.unwrap (inl e)
+            dist_eq' =
+            dist_eq' = (l1_seminormed_add_comm_group {R = R} {M = M}).dist_eq';
+            IsScalarTower.rat {R = MulOpposite R} {M = M} ⦃modR = Algebra.to_module⦄ in
+            norm_mul_le' = (l1_seminormed_comm_ring).norm_mul_le';
+            refl
+            simp (EnnReal.to_real-one, Real.rpow-one,
+            to_add_comm_group = add_comm_group;
+            to_metric_space = record {
+            to_norm =
+            to_norm = record {
+            to_pseudo_metric_space = record {
+            to_ring = (comm_ring {R = R} {M = M}).to_ring;
+            unfold MulOpposite fst snd norm in
+            unfold TrivSqZeroExt dist norm in WithLp.normed_add_comm_group_to_prod-dist-eq 𝟙 R M;
+            z
+            };
+            };
+            };
+            };
+            λ (r₁, m₁) (r₂, m₂). simp norm_def (
+            λ _. x)
+            λ _. x)
+            • snd x)
+            • ◌^◌ ⦃i = NPow.to_pow ⦃npM = mathlib.Algebra.Group.Monoid.Monoid-to_npow⦄⦄ (fst x) n
+            •◌)
+            •◌)
+            ∙ (sym λ i. sym (inl-smul M (fst x) 𝟙) i + fst x • inr (⅟ (fst x) • snd x)))
+            ≡ inl (NormedSpace.exp (fst x)) + inr (NormedSpace.exp (fst x) • snd x)
+            ⟦ NormedSpace.exp_series 𝕜
+            ⟦ NormedSpace.exp_series 𝕜
+            ⟦ NormedSpace.exp_series 𝕜
+            ⟦ NormedSpace.exp_series 𝕜
+            ⦃scR = IsScalarTower.to_smul_comm_class⦄) {
+            ⦃smzαβ = DistribSMul-to_smul_zero_class ⦃i = DistribMulAction.to_distrib_smul⦄⦄ x
+          ((ℕ↑ {R = 𝕜} ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄
+          ((ℕ↑ {R = 𝕜} ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄
+          (e • snd x)
+          (HasSum-inr M (HasSum-snd-exp_series_of_smul_comm 𝕜 x hx h)))
+          (inl e + inr (e • snd x))
+          (rw (norm_def, fst-one, snd-one, norm-zero {E = M}, norm-one, add-zero)))
+          (snd-pow_of_smul_comm x (n + 1) hx)
+          (sym (Nat.cast-smul-eq-nsmul 𝕜 (n + 1) _))
+          (λ (n : ℕ).
+          (λ (n : ℕ). snd (
+          (λ z.
+          (ℕ↑ ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄ ((n + 1) !)) ⁻¹
+          add-zero {M = mathlib.Basic.NnReal.Defs.ℝ≥0})
+          AlgebraTrivSqZeroExt.TrivSqZeroExt.wrap (
+          ap (λ s. ∑∈ s series_term) Finset.range-one
+          ap snd (NormedSpace.exp_series_apply_eq ⦃alg𝕂𝔸 = _⦄ x 0)
+          e
+          eq_of_dist_eq_zero' =
+          eq_of_dist_eq_zero' = (l1_normed_add_comm_group).eq_of_dist_eq_zero';
+          fun_ext⁻ (NormedSpace.exp-eq-exp_series-sum ℚ ⦃tr𝔸 = _⦄) x
+          let instance i = NeZero.char_zero_one {M = ℝ} in
+          let instance s1 = IsScalarTower.rat {R = R} {M = M} ⦃modR = Algebra.to_module⦄ in
+          let instance s2 =
+          let instance s3 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' ℚ R M ⦃stS' = s2⦄ in
+          let p_zero = 𝟙 {α = ℝ≥0∞} ≡ᵖ 𝟘 in
+          mul_comm' = (comm_monoid {R = R} {M = M}).mul_comm';
+          norm-smul-le
+          NormedSpace.exp x ≡ inl (NormedSpace.exp (fst x)) + inr (NormedSpace.exp (fst x) • snd x)
+          record (l1_seminormed_ring {R = R} {M = M} ⦃bsmRM' = IsBoundedSMul.op⦄
+          record {
+          rw
+          rw
+          rw (Nat.cast-mul {α = 𝕜} (n + 1) (n !), mul-inv_rev {G = 𝕜},
+          rw (WithLp.prod-norm-eq-add (simp EnnReal.to_real-one zero-lt-one)) (
+          snd (
+          to_normed_ring = record {
+          to_pseudo_metric_space =
+          to_pseudo_metric_space = SeminormedRing-to_pseudo_metric_space;
+          zero-add {M = mathlib.Basic.NnReal.Defs.ℝ≥0} ‖ m ‖₊)
+          }
+          };
+          → NormedSpace.exp x
+          → SeminormedRing (TrivSqZeroExt R M)
+          ∑∈ (Finset.range 1) (λ (n : ℕ). snd (
+          ∙ ap (λ (y : R). inl y + inr (y • snd x))
+          ∙ by_em
+          ∙ Finset.sum-singleton series_term 0
+          ∙ simp (TrivSqZeroExt.snd-smul, pow-zero x, snd-one {R = R} {M = M}, smul-zero) refl
+          ∙ sym λ i. fst x • sym (inl-one M) i + fst x • inr (⅟ (fst x) • snd x)))
+          ∙ zero_term
+          ≡ (ℕ↑ {R = 𝕜} ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄ (n !)) ⁻¹
+          ≡ 𝟘
+          ≡ 𝟘
+          ⟦ NormedSpace.exp_series 𝕜
+          ⟦ NormedSpace.exp_series 𝕜 (TrivSqZeroExt R M)
+          ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄ ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄
+          ⦃modRM : Module R M⦄ ⦃bsmRM : IsBoundedSMul R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
+        ((rw (← inr-smul R _, mul-one {M = R} (fst x), smul-smul {M = R} {α = M},
+        (fun_ext λ n. inl-fst-add-inr-snd-eq _)
+        (HasSum.add (HasSum-inl M (subst (λ f. HasSumᵘ f e) (sym (fun_ext (fst-exp_series 𝕜 x))) h))
+        (HasSum.smul-const h (snd x)))
+        (NormedSpace.exp_series_apply_eq ⦃alg𝕂𝔸 = _⦄ x n, NormedSpace.exp_series_apply_eq (fst x) n)
+        (x : TrivSqZeroExt R M) (hx : fst x ≢ 𝟘)
+        (x : TrivSqZeroExt R M) where
+        (λ f. HasSumᵘ f (
+        dist_eq' =
+        dist_eq' = (l1_seminormed_add_comm_group {R = R} {M = M}).dist_eq';
+        dist_eq' = (l1_seminormed_add_comm_group).dist_eq';
+        fst (⟦ NormedSpace.exp_series 𝕜 (TrivSqZeroExt R M) ⦃alg𝕂𝔸 = l⦄ n ⟧ λ _. x)
+        let instance ibsmRM = IsBoundedSMul.op {α = R} {β = M} in
+        norm_mul_le' =
+        norm_mul_le' = (l1_seminormed_ring {R = R} {M = M}).norm_mul_le';
+        record {
+        refl
+        to_add_comm_group = add_comm_group;
+        to_metric_space = record {
+        to_metric_space = record {
+        to_norm = (l1_seminormed_add_comm_group).to_norm;
+        to_norm = (l1_seminormed_ring {R = R} {M = M}).to_norm;
+        to_norm = SeminormedRing-to_norm;
+        to_pseudo_metric_space = (l1_seminormed_add_comm_group).to_pseudo_metric_space;
+        to_ring = ring;
+        to_ring = ring;
+        unfold TrivSqZeroExt WithLp.equiv norm in
+        }
+        };
+        };
+        λ x y.
+        → NormedCommRing (TrivSqZeroExt R M)
+        → NormOneClass (TrivSqZeroExt R M)
+        → SeminormedCommRing (TrivSqZeroExt R M)
+        → x ≡ fst x • NormedSpace.exp ((fst x) ⁻¹ • inr (snd x))
+        ≡ ⟦ NormedSpace.exp_series 𝕜 R n ⟧ (λ _. fst x) • snd x
+        ≡ ⟦ NormedSpace.exp_series 𝕜 R n ⟧ λ _. fst x
+        ⦃bsmRM : IsBoundedSMul R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄
+        ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ ⦃algR : Algebra ℚ R⦄ ⦃modM : Module ℚ M⦄
+        ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ ⦃t2R : T2Space R⦄ ⦃t2M : T2Space M⦄
+        ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ ⦃t2R : T2Space R⦄ ⦃t2M : T2Space M⦄
+        ⦃fR : Field R⦄ ⦃gM : AddCommGroup M⦄ ⦃algR : Algebra ℚ R⦄ ⦃modM : Module ℚ M⦄
+        ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄
+        ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄
+        ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃bsmRM : IsBoundedSMul R M⦄ ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄
+        ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄ ⦃bsmRM : IsBoundedSMul R M⦄
+        ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄ ⦃bsmRM : IsBoundedSMul R M⦄
+        ⦃modRα = Algebra.to_module⦄ ⦃modRβ = modSM⦄ ⦃bsmRα = bsmSR⦄ ⦃bsmRβ = bsmSM⦄
+        ⦃rR : NormedCommRing R⦄ ⦃gM : NormedAddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃rR : SeminormedCommRing R⦄ ⦃gM : SeminormedAddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃rR : SeminormedRing R⦄ ⦃gM : SeminormedAddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ where
+        ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃noR : NormOneClass R⦄
+        ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃t2R : T2Space R⦄ ⦃t2M : T2Space M⦄ where
+        ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
+        ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
+        ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄ ⦃trR : IsTopologicalRing R⦄
+        ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄ ⦃trR : IsTopologicalRing R⦄
+        ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
+      (h : HasSumᵘ (λ (n : ℕ). ⟦ NormedSpace.exp_series 𝕜 R n ⟧ λ _. fst x) e)
+      (h : HasSumᵘ (λ (n : ℕ). ⟦ NormedSpace.exp_series 𝕜 R n ⟧ λ _. fst x) e)
+      (hx : snd x <• fst x ≡ fst x • snd x) (n : ℕ)
+      (hx : snd x <• fst x ≡ fst x • snd x) {e : R}
+      (hx : snd x <• fst x ≡ fst x • snd x) {e : R}
+      (n : ℕ)
+      (rw (exp-inr _, smul-add {M = R} {A = TrivSqZeroExt R M} _)
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      -- ### The ℓ¹ norm on the trivial square zero extension
+      -- the term n = 0 of the series is snd 𝟙 = 𝟘
+      add_comm_group, add_zero_class, coded, comm_monoid, comm_ring, fst-add, fst-inl, fst-inr,
+      ap snd (NormedSpace.exp_series_apply_eq ⦃alg𝕂𝔸 = _⦄ x (n + 1))
+      Continuous-fst, HasSum-inl, HasSum-inr, is_topological_ring, topological_space, uniform_space
+      e :
+      e =
+      exp-inl x =
+      exp-inr m =
+      exp_def = exp_def_of_smul_comm ⦃scR = _⦄ x (op-smul-eq-smul {M = R} _ _)
+      exp_def_of_smul_comm x hx =
+      first_term :
+      first_term =
+      fst-exp = rw (exp_def, fst-add, fst-inl M, fst-inr R, add-zero)
+      fst-one, has_module, inl, inl-fst-add-inr-snd-eq, inl-one, inl-smul, inl-zero, inr-smul,
+      inr-zero, mul_action, ring, snd-add, snd-inl, snd-inr, snd-one, snd-pow_of_smul_comm, snd-smul
+      instance abbrev pub l1_normed_add_comm_group : NormedAddCommGroup (TrivSqZeroExt R M)
+      instance abbrev pub l1_normed_ring : NormedRing (TrivSqZeroExt R M)
+      instance abbrev pub l1_seminormed_add_comm_group : SeminormedAddCommGroup (TrivSqZeroExt R M)
+      instance abbrev pub l1_seminormed_ring :
+      is_bounded_smul_seminormed_add_comm_group_to_prod, normed_add_comm_group_to_prod-dist-eq,
+      l1_normed_add_comm_group = record {
+      l1_normed_ring = record {
+      l1_seminormed_add_comm_group =
+      l1_seminormed_ring = record {
+      mul_comm' = (comm_monoid {R = R} {M = M}).mul_comm';
+      nnnorm-inl r = rw (nnnorm_def (inl r), fst-inl {R = R} M, snd-inl M, nnnorm-zero {E = M},
+      nnnorm-inr m = rw (nnnorm_def (inr m), fst-inr R, snd-inr R {M = M}, nnnorm-zero {E = R},
+      nnnorm_def x = NnReal.eq (norm_def x)
+      norm-inl r = rw (norm_def (inl r), fst-inl M, snd-inl M, norm-zero {E = M}, add-zero {M = ℝ})
+      norm-inr m = rw (norm_def (inr m), fst-inr R, snd-inr R, norm-zero {E = R}, zero-add {M = ℝ})
+      norm_def x =
+      normed_add_comm_group_to_prod-eq_of_dist-eq-zero, prod-norm-eq-add,
+      pub exp-inl : (x : R) → NormedSpace.exp (inl {M = M} x) ≡ inl (NormedSpace.exp x)
+      pub exp-inr : (m : M) → NormedSpace.exp (inr {R = R} m) ≡ 𝟙 + inr m
+      pub exp_def :
+      pub exp_def_of_smul_comm : (x : TrivSqZeroExt R M) (hx : snd x <• fst x ≡ fst x • snd x)
+      pub fst-exp : fst (NormedSpace.exp x) ≡ NormedSpace.exp (fst x)
+      pub nnnorm-inl : (r : R) → ‖ inl {M = M} r ‖₊ ≡ ‖ r ‖₊
+      pub nnnorm-inr : (m : M) → ‖ inr {R = R} m ‖₊ ≡ ‖ m ‖₊
+      pub nnnorm_def : (x : TrivSqZeroExt R M) → ‖ x ‖₊ ≡ ‖ fst x ‖₊ + ‖ snd x ‖₊
+      pub norm-inl : (r : R) → ‖ inl {M = M} r ‖ ≡ ‖ r ‖
+      pub norm-inr : (m : M) → ‖ inr {R = R} m ‖ ≡ ‖ m ‖
+      pub norm_def : (x : TrivSqZeroExt R M) → ‖ x ‖ ≡ ‖ fst x ‖ + ‖ snd x ‖
+      pub snd-exp : snd (NormedSpace.exp x) ≡ NormedSpace.exp (fst x) • snd x
+      rw
+      seminormed_add_comm_group_to_prod
+      series_term : ℕ → M
+      series_term n = snd (
+      simp (snd-exp_series_of_smul_comm 𝕜 x hx, first_term, sub-zero (e • snd x))
+      snd-exp = rw (exp_def, snd-add, snd-inl M, snd-inr R, zero-add {M = M})
+      subst
+      to_seminormed_ring =
+      unfolding AlgHom.to_linear_map DFunLike.coe FormalMultilinearSeries.sum fst_hom
+      unfolding fst snd WithLp.fst WithLp.snd norm
+      unfolding NnReal.mk NnReal.to_real nnnorm norm
+      unfolding TrivSqZeroExt inr snd
+      WithLp.is_bounded_smul_seminormed_add_comm_group_to_prod 𝟙 ⦃hp = fact_one_le_one_ennreal⦄ R M
+      zero_term :
+      zero_term =
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      }
+      }
+      }
+      → HasSumᵘ
+      → HasSumᵘ
+      → IsBoundedSMul S (TrivSqZeroExt R M)
+      → let l = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M in
+      → NormedAlgebra 𝕜 (TrivSqZeroExt R M)
+      → NormedSpace 𝕜 (TrivSqZeroExt R M)
+      → snd (
+      → x ≡ fst x • NormedSpace.exp (⅟ (fst x) • inr (snd x))
+      ∙ ap
+      ∙ ap
+      ∙ ap
+      ∙ ap (◌• snd x) (sym (NormedSpace.exp_series_apply_eq (fst x) n))
+      ∙ smul-smul {M = 𝕜} _ _ _
+      ∙ snd-smul {S = 𝕜} _ _
+      ∙ sym (smul_assoc {M = 𝕜} {N = R} _ _ _)
+      ∙ sym λ i. fst x • NormedSpace.exp (sym (inr-smul R (⅟ (fst x)) (snd x)) i)
+      ⦃algSR : Algebra S R⦄ ⦃modSM : Module S M⦄ ⦃bsmSR : IsBoundedSMul S R⦄
+      ⦃alg𝕜R : NormedAlgebra 𝕜 R⦄ ⦃n𝕜M : NormedSpace 𝕜 M⦄
+      ⦃alg𝕜R : NormedAlgebra 𝕜 R⦄ ⦃n𝕜M : NormedSpace 𝕜 M⦄ ⦃modRM : Module R M⦄
+      ⦃bsmSM : IsBoundedSMul S M⦄ ⦃modRM : Module R M⦄ ⦃bsmRM : IsBoundedSMul R M⦄
+      ⦃csmRM : ContinuousSMul R M⦄ ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ (x : TrivSqZeroExt R M)
+      ⦃csmRM : ContinuousSMul R M⦄ ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ ⦃t2R : T2Space R⦄
+      ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ (x : TrivSqZeroExt R M)
+      ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ (x : TrivSqZeroExt R M)
+      ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ (x : TrivSqZeroExt R M)
+      ⦃f𝕜 : Field 𝕜⦄ ⦃cz𝕜 : CharZero 𝕜⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃alg𝕜R : Algebra 𝕜 R⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃cz𝕜 : CharZero 𝕜⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃alg𝕜R : Algebra 𝕜 R⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃cz𝕜 : CharZero 𝕜⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃alg𝕜R : Algebra 𝕜 R⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃alg𝕜R : Algebra 𝕜 R⦄ ⦃mod𝕜M : Module 𝕜 M⦄
+      ⦃f𝕜 : NormedField 𝕜⦄ ⦃rR : NormedRing R⦄ ⦃gM : NormedAddCommGroup M⦄
+      ⦃f𝕜 : NormedField 𝕜⦄ ⦃rR : NormedRing R⦄ ⦃gM : NormedAddCommGroup M⦄
+      ⦃gM : AddCommGroup M⦄ ⦃algR : Algebra ℚ R⦄ ⦃modM : Module ℚ M⦄ ⦃modRM : Module R M⦄
+      ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄
+      ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃bsmRM : IsBoundedSMul R M⦄ ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄
+      ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄
+      ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃mod𝕜M : Module 𝕜 M⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
+      ⦃mod𝕜M : Module 𝕜 M⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
+      ⦃mod𝕜M : Module 𝕜 M⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
+      ⦃rS : SeminormedCommRing S⦄ ⦃rR : SeminormedRing R⦄ ⦃gM : SeminormedAddCommGroup M⦄
+      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄
+      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃st𝕜 : IsScalarTower 𝕜 R M⦄
+      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃st𝕜 : IsScalarTower 𝕜 R M⦄
+      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃st𝕜 : IsScalarTower 𝕜 R M⦄
+      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃st𝕜 : IsScalarTower 𝕜 R M⦄
+      ⦃st𝕜 : IsScalarTower 𝕜 R M⦄ ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄
+      ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃t2M : T2Space M⦄ (x : TrivSqZeroExt R M) ⦃invx : Invertible (fst x)⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄
+      ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
+      ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
+      ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
+    -- field.
+    -- More convenient version of `eq-smul-exp_of_Invertible` for when `R` is a
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
@@ -83,45 +465,67 @@ from mathlib.Prelude.Algebra use
     AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one,
     AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra,
     Algebra-id, Algebra-to_smul, CharZero, CommGroupWithZero-to_division_comm_monoid, CommRing,
+    basics, class_codes, filters, modules, rationals, real_field, sets
+    Coded, ap, ap₂, by_em, fun_ext, fun_ext⁻, in_eq, logic, max, refl, subst, sym, ℕ, ↔-false, ⇓, 𝟘,
     CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
     CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
+    Dist-dist, EDist-edist, IsSemitopologicalRing-to_is_semitopological_semiring,
+    distrib_of_semiring, div_self, inv-mul_cancel_right₀, mul-inv_rev, mul-one, mul_nonneg,
     DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
+    dite, if◌then◌else◌
     DivInvOneMonoid-to_div_inv_monoid, DivInvOneMonoid-to_inv_one_class,
     DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
     DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
+    EnnReal-has_add, EnnReal-has_max, EnnReal-has_one, EnnReal-has_zero, EnnReal-linear_order,
+    eq-smul-exp_of_ne-zero x hx = eq-smul-exp_of_Invertible x ⦃invx = invertible_of_nonzero hx⦄
+    Equiv-equiv_like-coe, LinearOrder-to_decidable_eq, PartialOrder-to_preorder, Preorder-to_le,
     Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
     FloorSemiring-char_zero, GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv, IsCentralScalar,
+    instance abbrev pub l1_normed_comm_ring :
+    instance abbrev pub l1_seminormed_comm_ring :
+    instance pub norm_one_class :
     IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
     IsOrderedRing-to_pos_mul_mono, IsScalarTower, IsScalarTower-op_right,
+    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalAddGroup,
     IsStrictOrderedRing-to_is_ordered_ring, LinearMap-add_monoid_hom_class, LinearMap-coded,
+    IsTopologicalAddGroup-to_continuous_add, IsTopologicalRing,
+    IsTopologicalRing-to_is_semitopological_ring, PseudoEMetricSpace-to_uniform_space,
+    l1_is_bounded_smul as TrivSqZeroExt-l1_is_bounded_smul,
+    l1_normed_add_comm_group as TrivSqZeroExt-l1_normed_add_comm_group,
+    l1_normed_algebra as TrivSqZeroExt-l1_normed_algebra
+    l1_normed_comm_ring =
+    l1_normed_comm_ring as TrivSqZeroExt-l1_normed_comm_ring,
+    l1_normed_ring as TrivSqZeroExt-l1_normed_ring,
+    l1_normed_space as TrivSqZeroExt-l1_normed_space,
+    l1_seminormed_add_comm_group as TrivSqZeroExt-l1_seminormed_add_comm_group,
+    l1_seminormed_comm_ring = record {
+    l1_seminormed_comm_ring as TrivSqZeroExt-l1_seminormed_comm_ring,
+    l1_seminormed_ring as TrivSqZeroExt-l1_seminormed_ring,
     LinearMap-fun_like, Module, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    mod _ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃algR : Algebra ℚ R⦄ ⦃modM : Module ℚ M⦄
+    mod _ ⦃rR : NormedRing R⦄ ⦃gM : NormedAddCommGroup M⦄ ⦃modRM : Module R M⦄
+    mod _ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
+    mod _ ⦃rR : SeminormedRing R⦄ ⦃gM : SeminormedAddCommGroup M⦄ where
     MonoidWithZero-to_mul_zero_one_class, MulOne-to_one, MulOneClass-to_mul_one, MulOpposite,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-ne-zero, one-smul,
     MulOpposite-coded, MulOpposite-has_smul, MulOpposite-has_zero, MulZeroClass-to_zero,
     MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, Nat-has_add,
     NegZeroClass-to_zero, NonAssocRing-to_non_unital_non_assoc_ring,
+    nnnorm-zero, norm, norm-add-le_of_le, norm-mul-le, norm-one, norm-zero, norm_nonneg, ℝ, ℝ≥0∞, ∞,
+    NnReal-coded, NnReal-semiring, NonUnitalNormedRing-to_non_unital_seminormed_ring,
     NonAssocSemiring-to_add_comm_monoid_with_one,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
     NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalSemiring-to_non_unital_non_assoc_semiring, Prod-add_comm_group, Ring,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_neg, Ring-to_non_assoc_ring,
-    Ring-to_semiring, SMulCommClass, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-zero,
-    distrib_of_semiring, div_self, inv-mul_cancel_right₀, mul-inv_rev, mul-one, mul_nonneg,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-ne-zero, one-smul,
-    op-smul-eq-smul, pow-zero, smul-add, smul-smul, smul-zero, smul_assoc, sub-zero, zero-add,
-    zero-lt-one, zero-smul, ℕ↑, ∑∈, ◌<•◌, ◌ᵐᵒᵖ
-from mathlib.Prelude.Analysis use
-    EnnReal-has_add, EnnReal-has_max, EnnReal-has_one, EnnReal-has_zero, EnnReal-linear_order,
-    NnReal-coded, NnReal-semiring, NonUnitalNormedRing-to_non_unital_seminormed_ring,
     NonUnitalNormedRing-to_normed_add_comm_group,
     NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
     NonUnitalSeminormedRing-to_seminormed_add_comm_group, Norm-norm, NormOneClass,
+    NonUnitalSemiring-to_non_unital_non_assoc_semiring, Prod-add_comm_group, Ring,
+    norm_one_class = NormOneClass.mk (in_eq
+    norm_one_class as TrivSqZeroExt-norm_one_class,
+    norm_smul_le' =
+    norm_smul_le' = λ r x. norm-smul-le r x;
     NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
     NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra, NormedAlgebra-to_algebra,
     NormedAlgebra-to_normed_space, NormedCommRing, NormedCommRing-to_comm_ring,
@@ -129,7 +533,15 @@ from mathlib.Prelude.Analysis use
     NormedField-to_field, NormedField-to_norm, NormedField-to_normed_comm_ring, NormedRing,
     NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, NormedRing-to_seminormed_ring,
     NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module, Real-div_inv_monoid,
+    op-smul-eq-smul, pow-zero, smul-add, smul-smul, smul-zero, smul_assoc, sub-zero, zero-add,
+    PseudoEMetricSpace-to_weak_pseudo_emetric_space, PseudoMetricSpace-to_bornology,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_pseudo_emetric_space,
+    PseudoMetricSpace-to_uniform_space, T2Space, TopologicalSpace,
+    pub eq-smul-exp_of_ne-zero :
     Real-field, SeminormedAddCommGroup, SeminormedAddCommGroup-to_add_comm_group,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_neg, Ring-to_non_assoc_ring,
+    Ring-to_semiring, SMulCommClass, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
     SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
     SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_add_group,
     SeminormedAddGroup-to_nnnorm, SeminormedAddGroup-to_norm, SeminormedCommRing,
@@ -137,23 +549,144 @@ from mathlib.Prelude.Analysis use
     SeminormedCommRing-to_seminormed_ring, SeminormedRing,
     SeminormedRing-to_non_unital_seminormed_ring, SeminormedRing-to_norm,
     SeminormedRing-to_pseudo_metric_space, SeminormedRing-to_ring, fact_one_le_one_ennreal, nnnorm,
-    nnnorm-zero, norm, norm-add-le_of_le, norm-mul-le, norm-one, norm-zero, norm_nonneg, ℝ, ℝ≥0∞, ∞,
-    ‖◌‖, ‖◌‖₊
-from mathlib.Prelude.Base use
-    Coded, ap, ap₂, by_em, fun_ext, fun_ext⁻, in_eq, logic, max, refl, subst, sym, ℕ, ↔-false, ⇓, 𝟘,
-    𝟙, ◌*◌, ◌+◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌⊔◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, LinearOrder-to_decidable_eq, PartialOrder-to_preorder, Preorder-to_le,
-    dite, if◌then◌else◌
-from mathlib.Prelude.Topology use
-    Dist-dist, EDist-edist, IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalAddGroup,
-    IsTopologicalAddGroup-to_continuous_add, IsTopologicalRing,
-    IsTopologicalRing-to_is_semitopological_ring, PseudoEMetricSpace-to_uniform_space,
-    PseudoEMetricSpace-to_weak_pseudo_emetric_space, PseudoMetricSpace-to_bornology,
-    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_pseudo_emetric_space,
-    PseudoMetricSpace-to_uniform_space, T2Space, TopologicalSpace,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-zero,
+    to_algebra = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M;
+    to_module = has_module;
+    TrivSqZeroExt, TrivSqZeroExt-add, TrivSqZeroExt-add_comm_group, TrivSqZeroExt-add_comm_monoid,
+    TrivSqZeroExt-add_monoid, TrivSqZeroExt-add_zero_class, TrivSqZeroExt-coded,
+    TrivSqZeroExt-comm_monoid, TrivSqZeroExt-comm_ring, TrivSqZeroExt-distrib_mul_action,
+    TrivSqZeroExt-continuous_add, TrivSqZeroExt-is_topological_ring, TrivSqZeroExt-t2_space,
+    TrivSqZeroExt-has_module, TrivSqZeroExt-mul_action, TrivSqZeroExt-one, TrivSqZeroExt-ring,
+    TrivSqZeroExt-semiring, TrivSqZeroExt-smul, TrivSqZeroExt-unwrap-cast, TrivSqZeroExt-wrap-cast,
+    TrivSqZeroExt-topological_space, TrivSqZeroExt-uniform_space
+    TrivSqZeroExt-zero
+    TrivSqZeroExt.nnnorm-inr, TrivSqZeroExt.nnnorm-inl, TrivSqZeroExt.fst-exp,
+    TrivSqZeroExt.snd-exp, TrivSqZeroExt.norm-inl, TrivSqZeroExt.norm-inr)
     UniformSpace-to_topological_space, WeakPseudoEMetricSpace-to_edist, dist, edist
+    where
+    where
+    WithLp-add_comm_group, WithLp-coded, WithLp-distrib_mul_action
+    WithLp-prod_is_bounded_smul, WithLp-prod_metric_space, WithLp-prod_seminormed_add_comm_group
+    zero-lt-one, zero-smul, ℕ↑, ∑∈, ◌<•◌, ◌ᵐᵒᵖ
+    }
+    ‖◌‖, ‖◌‖₊
+    𝟙, ◌*◌, ◌+◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌⊔◌, ⟦◌⟧
+  -- `inl e + inr (e • snd x)`.
+  -- `TrivSqZeroExt.snd (NormedSpace.exp x)` converges to `e • snd x`.
+  -- If `NormedSpace.exp (fst x)` converges to `e` then
+  -- If `NormedSpace.exp (fst x)` converges to `e` then `NormedSpace.exp x` converges to
+  -- Polar form of trivial-square-zero extension.
+  eq-smul-exp_of_Invertible {R} {M} x =
+  fst-exp_series 𝕜 x n =
+  HasSum-exp_series_of_smul_comm 𝕜 {M} x hx {e} h =
+  HasSum-snd-exp_series_of_smul_comm 𝕜 {R} {M} x hx {e} h = (HasSum.Nat-add_iff' 1).0 (
+  instance abbrev pub l1_normed_algebra {ℓ κ μ} :
+  instance abbrev pub l1_normed_space {ℓ κ μ} :
+  instance pub l1_is_bounded_smul {ℓ κ μ} :
+  l1_is_bounded_smul {R} {M} ⦃modSM⦄ ⦃bsmSR⦄ ⦃bsmSM⦄ =
+  l1_normed_algebra 𝕜 {R} {M} = record {
+  l1_normed_space 𝕜 = record {
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  pub eq-smul-exp_of_Invertible {ℓ κ} :
+  pub from mathlib.Algebra.Algebra.Basic.IsScalarTower use to_smul_comm_class
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_add, has_of_nat
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-singleton
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
+  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
+  pub from mathlib.Algebra.Module.Rat.IsScalarTower use rat
+  pub from mathlib.Algebra.TrivSqZeroExt.Basic.TrivSqZeroExt use
+  pub from mathlib.Analysis.Normed.Lp.ProdLp.WithLp use
+  pub from mathlib.Analysis.Normed.Lp.WithLp.WithLp use to_lp
+  pub from mathlib.Data.Finset.Range.Finset use range, range-one
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Order.Filter.Defs.Filter use coprod
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use add
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use map
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use tsum-eq
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum
+  pub from mathlib.Topology.Algebra.InfiniteSum.Module.HasSum use smul-const
+  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum use Nat-add_iff'
+  pub from mathlib.Topology.Instances.TrivSqZeroExt.Filter use cast_triv_sq_zero_ext
+  pub from mathlib.Topology.Instances.TrivSqZeroExt.TrivSqZeroExt use
+  pub fst-exp_series {ℓ κ μ} :
+  pub HasSum-exp_series_of_smul_comm {ℓ κ μ} :
+  pub HasSum-snd-exp_series_of_smul_comm {ℓ κ μ} :
+  pub snd-exp_series_of_smul_comm {ℓ κ μ} :
+  snd-exp_series_of_smul_comm 𝕜 {R} {M} x hx n =
+  unfoldable pub from mathlib.Algebra.TrivSqZeroExt.Basic.TrivSqZeroExt use fst, fst_hom, inr, snd
+  unfoldable pub from mathlib.Analysis.Normed.Lp.ProdLp.WithLp use fst, snd
+  unfoldable pub from mathlib.Analysis.Normed.Lp.WithLp.WithLp use equiv
+  unfoldable pub from mathlib.Base.Nat.Nat use pred
+  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
+  unfolding fst
+  unfolding Nat.factorial Nat.pred
+  unfolding TrivSqZeroExt
+  unfolding TrivSqZeroExt fst snd dist edist norm
+  }
+  }
+--
+--
+--
+--
+--
+--   * `TrivSqZeroExt.l1_is_bounded_smul`
+--   * `TrivSqZeroExt.l1_normed_add_comm_group`
+--   * `TrivSqZeroExt.l1_normed_algebra`
+--   * `TrivSqZeroExt.l1_normed_comm_ring`
+--   * `TrivSqZeroExt.l1_normed_ring`
+--   * `TrivSqZeroExt.l1_normed_space`
+--   * `TrivSqZeroExt.l1_seminormed_add_comm_group`
+--   * `TrivSqZeroExt.l1_seminormed_comm_ring`
+--   * `TrivSqZeroExt.l1_seminormed_ring`
+-- # Results on `TrivSqZeroExt R M` related to the norm
+-- ## Main results
+-- * `TrivSqZeroExt.exp-inl`
+-- * `TrivSqZeroExt.exp-inr`
+-- * `TrivSqZeroExt.fst-exp`
+-- * `TrivSqZeroExt.snd-exp`
+-- * The ℓ¹ norm on `TrivSqZeroExt`:
+-- a particularly canonical choice of definition, but it is sufficient to provide a `NormedAlgebra`
+-- Authors: Eric Wieser
+-- Copyright (c) 2023 Eric Wieser. All rights reserved.
+-- It also contains a definition of the ℓ¹ norm, which defines ‖r + m‖ to be ‖r‖ + ‖m‖. This is not
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- structure, and thus enables `NormedSpace.exp-add_of_Commute` to be used on `TrivSqZeroExt`.
+-- This file contains results about `NormedSpace.exp` for `TrivSqZeroExt`.
+-- ── rulesets
+from mathlib.Algebra.Algebra.Opposite use MulOpposite-algebra
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.Group.Invertible.Defs use Invertible, mul-inv_of_self, ⅟◌
+from mathlib.Algebra.Group.Opposite use MulOpposite-monoid
+from mathlib.Algebra.GroupWithZero.Action.Prod use Prod-distrib_mul_action
+from mathlib.Algebra.GroupWithZero.Invertible use invertible_of_nonzero
+from mathlib.Algebra.GroupWithZero.Opposite use MulOpposite-monoid_with_zero
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Module.Opposite use MulOpposite-has_module
+from mathlib.Algebra.Module.Rat use IsScalarTower-rat
+from mathlib.Algebra.Ring.Opposite use MulOpposite-ring, MulOpposite-semiring
+from mathlib.Algebra.TrivSqZeroExt.Basic use
+from mathlib.Analysis.Normed.Group.Constructions use MulOpposite-seminormed_add_group
+from mathlib.Analysis.Normed.Lp.ProdLp use
+from mathlib.Analysis.Normed.Lp.WithLp use
+from mathlib.Analysis.Normed.MulAction use norm-smul-le
+from mathlib.Analysis.SpecialFunctions.Pow.NnReal use EnnReal-has_pow
+from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.Instances.Parts.Ring use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
 from mathlib.SolverAdapter.Linarith use linarith
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
@@ -161,573 +694,40 @@ from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.Topology.Algebra.Constructions use MulOpposite-topological_space
 from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ, Summable, tsum-eq-zero_of_not-Summable
 from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
 from mathlib.Topology.Algebra.Module.Multilinear.Basic use ContinuousMultilinearMap-fun_like-coe
 from mathlib.Topology.Algebra.MulAction use ContinuousSMul
 from mathlib.Topology.Bornology.Basic use cobounded
-use mathlib.Topology.Bornology.Constructions.Prod
 from mathlib.Topology.Instances.TrivSqZeroExt use
-    TrivSqZeroExt-continuous_add, TrivSqZeroExt-is_topological_ring, TrivSqZeroExt-t2_space,
-    TrivSqZeroExt-topological_space, TrivSqZeroExt-uniform_space
 from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul
-use mathlib.Topology.MetricSpace.Algebra.IsBoundedSMul
 from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
 from mathlib.Topology.MetricSpace.Pseudo.Constructions use MulOpposite-pseudo_metric_space
 from mathlib.Topology.UniformSpace.Basic use Prod-uniform_space
 from std.Logic use ◌≢◌
 mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use coprod
-  pub from mathlib.Topology.Instances.TrivSqZeroExt.Filter use cast_triv_sq_zero_ext
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-singleton
-  pub from mathlib.Data.Finset.Range.Finset use range, range-one
 mod HasSum where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use add
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use tsum-eq
-  pub from mathlib.Topology.Algebra.InfiniteSum.Module.HasSum use smul-const
-  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum use Nat-add_iff'
 mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Basic.IsScalarTower use to_smul_comm_class
-  pub from mathlib.Algebra.Module.Rat.IsScalarTower use rat
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_add, has_of_nat
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
-  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  unfoldable pub from mathlib.Base.Nat.Nat use pred
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
 mod Summable where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use map
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum
-pub mod TrivSqZeroExt where
-  pub from mathlib.Algebra.TrivSqZeroExt.Basic.TrivSqZeroExt use
-      add_comm_group, add_zero_class, coded, comm_monoid, comm_ring, fst-add, fst-inl, fst-inr,
-      fst-one, has_module, inl, inl-fst-add-inr-snd-eq, inl-one, inl-smul, inl-zero, inr-smul,
-      inr-zero, mul_action, ring, snd-add, snd-inl, snd-inr, snd-one, snd-pow_of_smul_comm, snd-smul
-  pub from mathlib.Topology.Instances.TrivSqZeroExt.TrivSqZeroExt use
-      Continuous-fst, HasSum-inl, HasSum-inr, is_topological_ring, topological_space, uniform_space
-  unfoldable pub from mathlib.Algebra.TrivSqZeroExt.Basic.TrivSqZeroExt use fst, fst_hom, inr, snd
 mod WithLp where
-  pub from mathlib.Analysis.Normed.Lp.ProdLp.WithLp use
-      is_bounded_smul_seminormed_add_comm_group_to_prod, normed_add_comm_group_to_prod-dist-eq,
-      normed_add_comm_group_to_prod-eq_of_dist-eq-zero, prod-norm-eq-add,
-      seminormed_add_comm_group_to_prod
-  pub from mathlib.Analysis.Normed.Lp.WithLp.WithLp use to_lp
-  unfoldable pub from mathlib.Analysis.Normed.Lp.ProdLp.WithLp use fst, snd
-  unfoldable pub from mathlib.Analysis.Normed.Lp.WithLp.WithLp use equiv
-
-pub mod TrivSqZeroExt where
-  pub fst-exp_series {ℓ κ μ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃f𝕜 : Field 𝕜⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃alg𝕜R : Algebra 𝕜 R⦄ ⦃mod𝕜M : Module 𝕜 M⦄
-      ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄
-      ⦃st𝕜 : IsScalarTower 𝕜 R M⦄ ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄
-      ⦃csmRM : ContinuousSMul R M⦄ ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ (x : TrivSqZeroExt R M)
-      (n : ℕ)
-      → let l = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M in
-        fst (⟦ NormedSpace.exp_series 𝕜 (TrivSqZeroExt R M) ⦃alg𝕂𝔸 = l⦄ n ⟧ λ _. x)
-        ≡ ⟦ NormedSpace.exp_series 𝕜 R n ⟧ λ _. fst x
-  unfolding fst
-  fst-exp_series 𝕜 x n =
-      rw
-        (NormedSpace.exp_series_apply_eq ⦃alg𝕂𝔸 = _⦄ x n, NormedSpace.exp_series_apply_eq (fst x) n)
-        refl
-
-  pub snd-exp_series_of_smul_comm {ℓ κ μ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃f𝕜 : Field 𝕜⦄ ⦃cz𝕜 : CharZero 𝕜⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃alg𝕜R : Algebra 𝕜 R⦄
-      ⦃mod𝕜M : Module 𝕜 M⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
-      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃st𝕜 : IsScalarTower 𝕜 R M⦄
-      ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
-      ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ (x : TrivSqZeroExt R M)
-      (hx : snd x <• fst x ≡ fst x • snd x) (n : ℕ)
-      → snd (
-          ⟦ NormedSpace.exp_series 𝕜
-              (TrivSqZeroExt R M)
-              ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
-              (n + 1) ⟧
-            λ _. x)
-        ≡ ⟦ NormedSpace.exp_series 𝕜 R n ⟧ (λ _. fst x) • snd x
-  unfolding Nat.factorial Nat.pred
-  snd-exp_series_of_smul_comm 𝕜 {R} {M} x hx n =
-      ap snd (NormedSpace.exp_series_apply_eq ⦃alg𝕂𝔸 = _⦄ x (n + 1))
-      ∙ snd-smul {S = 𝕜} _ _
-      ∙ ap
-          ((ℕ↑ {R = 𝕜} ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄
-              ((n + 1) !)) ⁻¹
-            •◌)
-          (snd-pow_of_smul_comm x (n + 1) hx)
-      ∙ ap
-          ((ℕ↑ {R = 𝕜} ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄
-              ((n + 1) !)) ⁻¹
-            •◌)
-          (sym (Nat.cast-smul-eq-nsmul 𝕜 (n + 1) _))
-      ∙ smul-smul {M = 𝕜} _ _ _
-      ∙ ap
-          (λ z.
-            z
-            • ◌^◌ ⦃i = NPow.to_pow ⦃npM = mathlib.Algebra.Group.Monoid.Monoid-to_npow⦄⦄ (fst x) n
-            • snd x)
-          e
-      ∙ sym (smul_assoc {M = 𝕜} {N = R} _ _ _)
-      ∙ ap (◌• snd x) (sym (NormedSpace.exp_series_apply_eq (fst x) n))
-    where
-      e :
-          (ℕ↑ ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄ ((n + 1) !)) ⁻¹
-            * ℕ↑ ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄ (n + 1)
-          ≡ (ℕ↑ {R = 𝕜} ⦃ncR = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_nat_cast⦄ (n !)) ⁻¹
-      e =
-          rw (Nat.cast-mul {α = 𝕜} (n + 1) (n !), mul-inv_rev {G = 𝕜},
-              inv-mul_cancel_right₀ ((Nat.cast-ne-zero {R = 𝕜}).1 (Nat.succ-ne-zero n)))
-            refl
-
-  -- If `NormedSpace.exp (fst x)` converges to `e` then
-  -- `TrivSqZeroExt.snd (NormedSpace.exp x)` converges to `e • snd x`.
-  pub HasSum-snd-exp_series_of_smul_comm {ℓ κ μ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃f𝕜 : Field 𝕜⦄ ⦃cz𝕜 : CharZero 𝕜⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃alg𝕜R : Algebra 𝕜 R⦄
-      ⦃mod𝕜M : Module 𝕜 M⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
-      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃st𝕜 : IsScalarTower 𝕜 R M⦄
-      ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
-      ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ (x : TrivSqZeroExt R M)
-      (hx : snd x <• fst x ≡ fst x • snd x) {e : R}
-      (h : HasSumᵘ (λ (n : ℕ). ⟦ NormedSpace.exp_series 𝕜 R n ⟧ λ _. fst x) e)
-      → HasSumᵘ
-          (λ (n : ℕ). snd (
-            ⟦ NormedSpace.exp_series 𝕜
-                (TrivSqZeroExt R M)
-                ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
-                n ⟧
-              λ _. x))
-          (e • snd x)
-  HasSum-snd-exp_series_of_smul_comm 𝕜 {R} {M} x hx {e} h = (HasSum.Nat-add_iff' 1).0 (
-      simp (snd-exp_series_of_smul_comm 𝕜 x hx, first_term, sub-zero (e • snd x))
-        (HasSum.smul-const h (snd x)))
-    where
-      series_term : ℕ → M
-      series_term n = snd (
-          ⟦ NormedSpace.exp_series 𝕜 (TrivSqZeroExt R M)
-              ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄ n ⟧
-            λ _. x)
-
-      -- the term n = 0 of the series is snd 𝟙 = 𝟘
-      zero_term :
-          snd (
-            ⟦ NormedSpace.exp_series 𝕜
-                (TrivSqZeroExt R M)
-                ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
-                0 ⟧
-              λ _. x)
-          ≡ 𝟘
-      zero_term =
-          ap snd (NormedSpace.exp_series_apply_eq ⦃alg𝕂𝔸 = _⦄ x 0)
-          ∙ simp (TrivSqZeroExt.snd-smul, pow-zero x, snd-one {R = R} {M = M}, smul-zero) refl
-
-      first_term :
-          ∑∈ (Finset.range 1) (λ (n : ℕ). snd (
-            ⟦ NormedSpace.exp_series 𝕜
-                (TrivSqZeroExt R M)
-                ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
-                n ⟧
-              λ _. x))
-          ≡ 𝟘
-      first_term =
-          ap (λ s. ∑∈ s series_term) Finset.range-one
-          ∙ Finset.sum-singleton series_term 0
-          ∙ zero_term
-
-  -- If `NormedSpace.exp (fst x)` converges to `e` then `NormedSpace.exp x` converges to
-  -- `inl e + inr (e • snd x)`.
-  pub HasSum-exp_series_of_smul_comm {ℓ κ μ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃f𝕜 : Field 𝕜⦄ ⦃cz𝕜 : CharZero 𝕜⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃alg𝕜R : Algebra 𝕜 R⦄
-      ⦃mod𝕜M : Module 𝕜 M⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
-      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃st𝕜 : IsScalarTower 𝕜 R M⦄
-      ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
-      ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ (x : TrivSqZeroExt R M)
-      (hx : snd x <• fst x ≡ fst x • snd x) {e : R}
-      (h : HasSumᵘ (λ (n : ℕ). ⟦ NormedSpace.exp_series 𝕜 R n ⟧ λ _. fst x) e)
-      → HasSumᵘ
-          (λ (n : ℕ).
-            ⟦ NormedSpace.exp_series 𝕜
-                (TrivSqZeroExt R M)
-                ⦃alg𝕂𝔸 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M⦄
-                n ⟧
-              λ _. x)
-          (inl e + inr (e • snd x))
-  unfolding TrivSqZeroExt
-  HasSum-exp_series_of_smul_comm 𝕜 {M} x hx {e} h =
-      subst
-        (λ f. HasSumᵘ f (
-          AlgebraTrivSqZeroExt.TrivSqZeroExt.wrap (
-            AlgebraTrivSqZeroExt.TrivSqZeroExt.unwrap (inl e)
-            + AlgebraTrivSqZeroExt.TrivSqZeroExt.unwrap (inr (e • snd x)))))
-        (fun_ext λ n. inl-fst-add-inr-snd-eq _)
-        (HasSum.add (HasSum-inl M (subst (λ f. HasSumᵘ f e) (sym (fun_ext (fst-exp_series 𝕜 x))) h))
-          (HasSum-inr M (HasSum-snd-exp_series_of_smul_comm 𝕜 x hx h)))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    mod _ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
-        ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄
-        ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
-        ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ ⦃algR : Algebra ℚ R⦄ ⦃modM : Module ℚ M⦄
-        ⦃t2R : T2Space R⦄ ⦃t2M : T2Space M⦄ where
-      pub exp_def_of_smul_comm : (x : TrivSqZeroExt R M) (hx : snd x <• fst x ≡ fst x • snd x)
-          → NormedSpace.exp x
-            ≡ inl (NormedSpace.exp (fst x)) + inr (NormedSpace.exp (fst x) • snd x)
-      unfolding AlgHom.to_linear_map DFunLike.coe FormalMultilinearSeries.sum fst_hom
-      exp_def_of_smul_comm x hx =
-          let instance s1 = IsScalarTower.rat {R = R} {M = M} ⦃modR = Algebra.to_module⦄ in
-          let instance s2 =
-            IsScalarTower.rat {R = MulOpposite R} {M = M} ⦃modR = Algebra.to_module⦄ in
-          let instance s3 = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' ℚ R M ⦃stS' = s2⦄ in
-          fun_ext⁻ (NormedSpace.exp-eq-exp_series-sum ℚ ⦃tr𝔸 = _⦄) x
-          ∙ by_em
-              (Summable (λ (n : ℕ). ⟦ NormedSpace.exp_series ℚ R n ⟧ λ _. fst x)
-                (SummationFilter.unconditional ℕ))
-              (λ h.
-                HasSum.tsum-eq
-                  (HasSum-exp_series_of_smul_comm ℚ ⦃st𝕜' = s2⦄ x hx (Summable.has_sum h)))
-              (λ h.
-                tsum-eq-zero_of_not-Summable (λ s. h (
-                  subst (λ g. Summable g (SummationFilter.unconditional ℕ))
-                    (fun_ext (fst-exp_series ℚ ⦃st𝕜' = s2⦄ x))
-                    (Summable.map s (AlgHom.to_linear_map (fst_hom ℚ R M ⦃stS' = s2⦄))
-                      (Continuous-fst))))
-                ∙ sym (
-                    ap (λ (y : R). inl y + inr (y • snd x)) (tsum-eq-zero_of_not-Summable h)
-                    ∙ ap₂ ◌+◌ (inl-zero M) (ap inr (zero-smul R (snd x)) ∙ inr-zero R)
-                    ∙ zero-add 𝟘))
-          ∙ ap (λ (y : R). inl y + inr (y • snd x))
-              (sym (fun_ext⁻ (NormedSpace.exp-eq-exp_series-sum ℚ) (fst x)))
-
-      pub exp-inl : (x : R) → NormedSpace.exp (inl {M = M} x) ≡ inl (NormedSpace.exp x)
-      exp-inl x =
-          rw
-            (exp_def_of_smul_comm (inl x)
-                (rw snd-inl (smul-zero {M = R ᵐᵒᵖ} _ ∙ sym (smul-zero {M = R} _))),
-              snd-inl, fst-inl, smul-zero {A = M} _, inr-zero R,
-              add-zero {M = TrivSqZeroExt R M} ⦃azM = add_zero_class⦄ _)
-
-      pub exp-inr : (m : M) → NormedSpace.exp (inr {R = R} m) ≡ 𝟙 + inr m
-      unfolding TrivSqZeroExt inr snd
-      exp-inr m =
-          rw
-            (exp_def_of_smul_comm (inr m) (
-                rw (fst-inr R m, MulOpposite.op-zero, zero-smul (MulOpposite R) (snd (inr m)),
-                  zero-smul R (snd (inr m)))),
-              fst-inr R m, NormedSpace.exp-zero, one-smul R (snd (inr m)), inl-one {R = R} M)
-
-    mod _ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃algR : Algebra ℚ R⦄ ⦃modM : Module ℚ M⦄
-        ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄
-        ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄ ⦃trR : IsTopologicalRing R⦄
-        ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
-        ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ ⦃t2R : T2Space R⦄ ⦃t2M : T2Space M⦄
-        (x : TrivSqZeroExt R M) where
-      pub exp_def :
-          NormedSpace.exp x ≡ inl (NormedSpace.exp (fst x)) + inr (NormedSpace.exp (fst x) • snd x)
-      exp_def = exp_def_of_smul_comm ⦃scR = _⦄ x (op-smul-eq-smul {M = R} _ _)
-
-      pub fst-exp : fst (NormedSpace.exp x) ≡ NormedSpace.exp (fst x)
-      fst-exp = rw (exp_def, fst-add, fst-inl M, fst-inr R, add-zero)
-
-      pub snd-exp : snd (NormedSpace.exp x) ≡ NormedSpace.exp (fst x) • snd x
-      snd-exp = rw (exp_def, snd-add, snd-inl M, snd-inr R, zero-add {M = M})
-
-  -- Polar form of trivial-square-zero extension.
-  pub eq-smul-exp_of_Invertible {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃algR : Algebra ℚ R⦄ ⦃modM : Module ℚ M⦄ ⦃modRM : Module R M⦄
-      ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄
-      ⦃csmRM : ContinuousSMul R M⦄ ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ ⦃t2R : T2Space R⦄
-      ⦃t2M : T2Space M⦄ (x : TrivSqZeroExt R M) ⦃invx : Invertible (fst x)⦄
-      → x ≡ fst x • NormedSpace.exp (⅟ (fst x) • inr (snd x))
-  eq-smul-exp_of_Invertible {R} {M} x =
-      (rw (exp-inr _, smul-add {M = R} {A = TrivSqZeroExt R M} _)
-        ((rw (← inr-smul R _, mul-one {M = R} (fst x), smul-smul {M = R} {α = M},
-              mul-inv_of_self {α = R}, one-smul _, inl-fst-add-inr-snd-eq x)
-            ∙ (sym λ i. sym (inl-smul M (fst x) 𝟙) i + fst x • inr (⅟ (fst x) • snd x)))
-          ∙ sym λ i. fst x • sym (inl-one M) i + fst x • inr (⅟ (fst x) • snd x)))
-      ∙ sym λ i. fst x • NormedSpace.exp (sym (inr-smul R (⅟ (fst x)) (snd x)) i)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    -- More convenient version of `eq-smul-exp_of_Invertible` for when `R` is a
-    -- field.
-    pub eq-smul-exp_of_ne-zero :
-        ⦃fR : Field R⦄ ⦃gM : AddCommGroup M⦄ ⦃algR : Algebra ℚ R⦄ ⦃modM : Module ℚ M⦄
-        ⦃modRM : Module R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄
-        ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄ ⦃trR : IsTopologicalRing R⦄
-        ⦃tagM : IsTopologicalAddGroup M⦄ ⦃csmRM : ContinuousSMul R M⦄
-        ⦃csmRM' : ContinuousSMul (R ᵐᵒᵖ) M⦄ ⦃t2R : T2Space R⦄ ⦃t2M : T2Space M⦄
-        (x : TrivSqZeroExt R M) (hx : fst x ≢ 𝟘)
-        → x ≡ fst x • NormedSpace.exp ((fst x) ⁻¹ • inr (snd x))
-    eq-smul-exp_of_ne-zero x hx = eq-smul-exp_of_Invertible x ⦃invx = invertible_of_nonzero hx⦄
-
-    mod _ ⦃rR : SeminormedRing R⦄ ⦃gM : SeminormedAddCommGroup M⦄ where
-      -- ### The ℓ¹ norm on the trivial square zero extension
-
-      instance abbrev pub l1_seminormed_add_comm_group : SeminormedAddCommGroup (TrivSqZeroExt R M)
-      l1_seminormed_add_comm_group =
-          let p_zero = 𝟙 {α = ℝ≥0∞} ≡ᵖ 𝟘 in
-          record {
-            to_norm = record {
-              norm = λ a.
-                  let norm_fst = Norm-norm (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a))) in
-                  let norm_snd = Norm-norm (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a))) in
-                  dite p_zero
-                    (λ _. (if norm_fst ≡ᵖ 𝟘 then 𝟘 else 𝟙) + (if norm_snd ≡ᵖ 𝟘 then 𝟘 else 𝟙))
-                    λ _.
-                      if 𝟙 ≡ᵖ ∞
-                      then max norm_fst norm_snd
-                      else (norm_fst ^ EnnReal.to_real 𝟙 + norm_snd ^ EnnReal.to_real 𝟙)
-                        ^ (𝟙 / EnnReal.to_real 𝟙);
-            };
-            to_add_comm_group = add_comm_group;
-            to_pseudo_metric_space = record {
-              to_dist = record {
-                dist = λ a a'.
-                    let dist₁ =
-                      Dist-dist (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a)))
-                        (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a'))) in
-                    let dist₂ =
-                      Dist-dist (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a)))
-                        (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a'))) in
-                    dite p_zero (λ _. (if dist₁ ≡ᵖ 𝟘 then 𝟘 else 𝟙) + (if dist₂ ≡ᵖ 𝟘 then 𝟘 else 𝟙))
-                      λ _.
-                        if 𝟙 ≡ᵖ ∞
-                        then max dist₁ dist₂
-                        else (dist₁ ^ EnnReal.to_real 𝟙 + dist₂ ^ EnnReal.to_real 𝟙)
-                          ^ (𝟙 / EnnReal.to_real 𝟙);
-              };
-              dist_self' =
-                  unfold TrivSqZeroExt dist edist norm in
-                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).dist_self';
-              dist_comm' =
-                  unfold TrivSqZeroExt dist edist norm in
-                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).dist_comm';
-              dist_triangle' =
-                  unfold TrivSqZeroExt dist edist norm in
-                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).dist_triangle';
-              edist = λ a a'.
-                  let edist₁ =
-                    EDist-edist (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a)))
-                      (WithLp.fst (WithLp.to_lp 𝟙 (⇓ a'))) in
-                  let edist₂ =
-                    EDist-edist (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a)))
-                      (WithLp.snd (WithLp.to_lp 𝟙 (⇓ a'))) in
-                  dite p_zero (λ _. (if edist₁ ≡ᵖ 𝟘 then 𝟘 else 𝟙) + (if edist₂ ≡ᵖ 𝟘 then 𝟘 else 𝟙))
-                    λ _.
-                      if 𝟙 ≡ᵖ ∞
-                      then edist₁ ⊔ edist₂
-                      else (edist₁ ^ EnnReal.to_real 𝟙 + edist₂ ^ EnnReal.to_real 𝟙)
-                        ^ (𝟙 / EnnReal.to_real 𝟙);
-              edist_dist' =
-                  unfold TrivSqZeroExt dist edist norm in
-                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).edist_dist';
-              to_uniform_space = uniform_space;
-              uniformity_dist' =
-                  unfold fst snd dist edist norm in
-                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).uniformity_dist';
-              to_bornology = record {
-                cobounded =
-                    Filter.cast_triv_sq_zero_ext (Filter.coprod (cobounded R) (cobounded M));
-                le_cofinite' = unfold TrivSqZeroExt in Prod.bornology-le-cofinite;
-              };
-              cobounded_sets' =
-                  unfold TrivSqZeroExt dist edist norm in
-                  (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).cobounded_sets';
-            };
-            dist_eq' =
-                unfold TrivSqZeroExt dist edist norm in
-                (WithLp.seminormed_add_comm_group_to_prod 𝟙 R M).dist_eq';
-          }
-
-      pub norm_def : (x : TrivSqZeroExt R M) → ‖ x ‖ ≡ ‖ fst x ‖ + ‖ snd x ‖
-      unfolding fst snd WithLp.fst WithLp.snd norm
-      norm_def x =
-          let instance i = NeZero.char_zero_one {M = ℝ} in
-          rw (WithLp.prod-norm-eq-add (simp EnnReal.to_real-one zero-lt-one)) (
-            simp (EnnReal.to_real-one, Real.rpow-one,
-              div_self {G₀ = ℝ} {a = 𝟙} (simp (↔-false one-ne-zero, logic) tt)))
-
-      pub nnnorm_def : (x : TrivSqZeroExt R M) → ‖ x ‖₊ ≡ ‖ fst x ‖₊ + ‖ snd x ‖₊
-      unfolding NnReal.mk NnReal.to_real nnnorm norm
-      nnnorm_def x = NnReal.eq (norm_def x)
-
-      pub norm-inl : (r : R) → ‖ inl {M = M} r ‖ ≡ ‖ r ‖
-      norm-inl r = rw (norm_def (inl r), fst-inl M, snd-inl M, norm-zero {E = M}, add-zero {M = ℝ})
-
-      pub norm-inr : (m : M) → ‖ inr {R = R} m ‖ ≡ ‖ m ‖
-      norm-inr m = rw (norm_def (inr m), fst-inr R, snd-inr R, norm-zero {E = R}, zero-add {M = ℝ})
-
-      pub nnnorm-inl : (r : R) → ‖ inl {M = M} r ‖₊ ≡ ‖ r ‖₊
-      nnnorm-inl r = rw (nnnorm_def (inl r), fst-inl {R = R} M, snd-inl M, nnnorm-zero {E = M},
-          add-zero {M = mathlib.Basic.NnReal.Defs.ℝ≥0})
-
-      pub nnnorm-inr : (m : M) → ‖ inr {R = R} m ‖₊ ≡ ‖ m ‖₊
-      nnnorm-inr m = rw (nnnorm_def (inr m), fst-inr R, snd-inr R {M = M}, nnnorm-zero {E = R},
-          zero-add {M = mathlib.Basic.NnReal.Defs.ℝ≥0} ‖ m ‖₊)
-
-      instance abbrev pub l1_seminormed_ring :
-          ⦃modRM : Module R M⦄ ⦃bsmRM : IsBoundedSMul R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄
-          ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄ ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄
-          → SeminormedRing (TrivSqZeroExt R M)
-      l1_seminormed_ring = record {
-        to_norm = (l1_seminormed_add_comm_group).to_norm;
-        to_ring = ring;
-        to_pseudo_metric_space = (l1_seminormed_add_comm_group).to_pseudo_metric_space;
-        dist_eq' = (l1_seminormed_add_comm_group).dist_eq';
-        norm_mul_le' =
-            unfold MulOpposite fst snd norm in
-            λ (r₁, m₁) (r₂, m₂). simp norm_def (
-              linarith
-                (over_field ℝ
-                  ⨾ (norm-mul-le r₁ r₂)
-                  ⨾ (norm-add-le_of_le {a₁ = r₁ • m₂} {a₂ = m₁ <• r₂} (norm-smul-le r₁ m₂)
-                      (norm-smul-le (MulOpposite.op r₂) m₁))
-                  ⨾ (mul_nonneg (norm_nonneg m₁) (norm_nonneg m₂)))
-                (reify terms) found tt);
-      }
-
-  instance pub l1_is_bounded_smul {ℓ κ μ} :
-      {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃rS : SeminormedCommRing S⦄ ⦃rR : SeminormedRing R⦄ ⦃gM : SeminormedAddCommGroup M⦄
-      ⦃algSR : Algebra S R⦄ ⦃modSM : Module S M⦄ ⦃bsmSR : IsBoundedSMul S R⦄
-      ⦃bsmSM : IsBoundedSMul S M⦄ ⦃modRM : Module R M⦄ ⦃bsmRM : IsBoundedSMul R M⦄
-      ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄
-      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄
-      → IsBoundedSMul S (TrivSqZeroExt R M)
-  unfolding TrivSqZeroExt fst snd dist edist norm
-  l1_is_bounded_smul {R} {M} ⦃modSM⦄ ⦃bsmSR⦄ ⦃bsmSM⦄ =
-      WithLp.is_bounded_smul_seminormed_add_comm_group_to_prod 𝟙 ⦃hp = fact_one_le_one_ennreal⦄ R M
-        ⦃modRα = Algebra.to_module⦄ ⦃modRβ = modSM⦄ ⦃bsmRα = bsmSR⦄ ⦃bsmRβ = bsmSM⦄
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    instance pub norm_one_class :
-        ⦃rR : SeminormedRing R⦄ ⦃gM : SeminormedAddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃bsmRM : IsBoundedSMul R M⦄ ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄
-        ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃noR : NormOneClass R⦄
-        → NormOneClass (TrivSqZeroExt R M)
-    norm_one_class = NormOneClass.mk (in_eq
-          (rw (norm_def, fst-one, snd-one, norm-zero {E = M}, norm-one, add-zero)))
-
-    instance abbrev pub l1_seminormed_comm_ring :
-        ⦃rR : SeminormedCommRing R⦄ ⦃gM : SeminormedAddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄ ⦃bsmRM : IsBoundedSMul R M⦄
-        → SeminormedCommRing (TrivSqZeroExt R M)
-    l1_seminormed_comm_ring = record {
-      to_seminormed_ring =
-          record (l1_seminormed_ring {R = R} {M = M} ⦃bsmRM' = IsBoundedSMul.op⦄
-            ⦃scR = IsScalarTower.to_smul_comm_class⦄) {
-              to_ring = (comm_ring {R = R} {M = M}).to_ring;
-              to_pseudo_metric_space =
-                  (l1_seminormed_add_comm_group {R = R} {M = M}).to_pseudo_metric_space;
-              dist_eq' = (l1_seminormed_add_comm_group {R = R} {M = M}).dist_eq';
-            };
-      mul_comm' = (comm_monoid {R = R} {M = M}).mul_comm';
-    }
-
-    mod _ ⦃rR : NormedRing R⦄ ⦃gM : NormedAddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃bsmRM : IsBoundedSMul R M⦄ ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄
-        ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ where
-      instance abbrev pub l1_normed_add_comm_group : NormedAddCommGroup (TrivSqZeroExt R M)
-      l1_normed_add_comm_group = record {
-        to_norm = SeminormedRing-to_norm;
-        to_add_comm_group = add_comm_group;
-        to_metric_space = record {
-          to_pseudo_metric_space = SeminormedRing-to_pseudo_metric_space;
-          eq_of_dist_eq_zero' =
-              unfold TrivSqZeroExt dist in
-              WithLp.normed_add_comm_group_to_prod-eq_of_dist-eq-zero 𝟙 R M;
-        };
-        dist_eq' =
-            unfold TrivSqZeroExt dist norm in WithLp.normed_add_comm_group_to_prod-dist-eq 𝟙 R M;
-      }
-
-      instance abbrev pub l1_normed_ring : NormedRing (TrivSqZeroExt R M)
-      l1_normed_ring = record {
-        to_norm = (l1_seminormed_ring {R = R} {M = M}).to_norm;
-        to_ring = ring;
-        to_metric_space = record {
-          to_pseudo_metric_space =
-              (l1_seminormed_add_comm_group {R = R} {M = M}).to_pseudo_metric_space;
-          eq_of_dist_eq_zero' = (l1_normed_add_comm_group).eq_of_dist_eq_zero';
-        };
-        dist_eq' = (l1_seminormed_add_comm_group {R = R} {M = M}).dist_eq';
-        norm_mul_le' = (l1_seminormed_ring {R = R} {M = M}).norm_mul_le';
-      }
-
-    instance abbrev pub l1_normed_comm_ring :
-        ⦃rR : NormedCommRing R⦄ ⦃gM : NormedAddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃csRM : IsCentralScalar R M⦄ ⦃bsmRM : IsBoundedSMul R M⦄
-        → NormedCommRing (TrivSqZeroExt R M)
-    l1_normed_comm_ring =
-        let instance ibsmRM = IsBoundedSMul.op {α = R} {β = M} in
-        record {
-          to_normed_ring = record {
-            to_norm =
-                (l1_seminormed_ring {R = R} {M = M}
-                  ⦃scR = IsScalarTower.to_smul_comm_class⦄).to_norm;
-            to_ring = (comm_ring {R = R} {M = M}).to_ring;
-            to_metric_space = record {
-              to_pseudo_metric_space =
-                  (l1_seminormed_add_comm_group {R = R} {M = M}).to_pseudo_metric_space;
-              eq_of_dist_eq_zero' =
-                  (l1_normed_ring ⦃scR = IsScalarTower.to_smul_comm_class⦄).eq_of_dist_eq_zero';
-            };
-            dist_eq' = (l1_seminormed_add_comm_group {R = R} {M = M}).dist_eq';
-            norm_mul_le' = (l1_seminormed_comm_ring).norm_mul_le';
-          };
-          mul_comm' = (comm_monoid {R = R} {M = M}).mul_comm';
-        }
-
-  instance abbrev pub l1_normed_space {ℓ κ μ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃f𝕜 : NormedField 𝕜⦄ ⦃rR : NormedRing R⦄ ⦃gM : NormedAddCommGroup M⦄
-      ⦃alg𝕜R : NormedAlgebra 𝕜 R⦄ ⦃n𝕜M : NormedSpace 𝕜 M⦄
-      → NormedSpace 𝕜 (TrivSqZeroExt R M)
-  l1_normed_space 𝕜 = record {
-    to_module = has_module;
-    norm_smul_le' =
-        unfold TrivSqZeroExt WithLp.equiv norm in
-        λ x y.
-          norm-smul-le
-            ⦃smzαβ = DistribSMul-to_smul_zero_class ⦃i = DistribMulAction.to_distrib_smul⦄⦄ x
-            (WithLp.to_lp 𝟙 y);
-  }
-
-  instance abbrev pub l1_normed_algebra {ℓ κ μ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃f𝕜 : NormedField 𝕜⦄ ⦃rR : NormedRing R⦄ ⦃gM : NormedAddCommGroup M⦄
-      ⦃alg𝕜R : NormedAlgebra 𝕜 R⦄ ⦃n𝕜M : NormedSpace 𝕜 M⦄ ⦃modRM : Module R M⦄
-      ⦃modRM' : Module (R ᵐᵒᵖ) M⦄ ⦃bsmRM : IsBoundedSMul R M⦄ ⦃bsmRM' : IsBoundedSMul (R ᵐᵒᵖ) M⦄
-      ⦃scR : SMulCommClass R (R ᵐᵒᵖ) M⦄ ⦃st𝕜 : IsScalarTower 𝕜 R M⦄
-      ⦃st𝕜' : IsScalarTower 𝕜 (R ᵐᵒᵖ) M⦄
-      → NormedAlgebra 𝕜 (TrivSqZeroExt R M)
-  l1_normed_algebra 𝕜 {R} {M} = record {
-    to_algebra = AlgebraTrivSqZeroExt.TrivSqZeroExt.algebra' 𝕜 R M;
-    norm_smul_le' = λ r x. norm-smul-le r x;
-  }
-
 pub from TrivSqZeroExt use
-    l1_seminormed_add_comm_group as TrivSqZeroExt-l1_seminormed_add_comm_group,
-    l1_seminormed_ring as TrivSqZeroExt-l1_seminormed_ring,
-    l1_is_bounded_smul as TrivSqZeroExt-l1_is_bounded_smul,
-    norm_one_class as TrivSqZeroExt-norm_one_class,
-    l1_seminormed_comm_ring as TrivSqZeroExt-l1_seminormed_comm_ring,
-    l1_normed_add_comm_group as TrivSqZeroExt-l1_normed_add_comm_group,
-    l1_normed_ring as TrivSqZeroExt-l1_normed_ring,
-    l1_normed_comm_ring as TrivSqZeroExt-l1_normed_comm_ring,
-    l1_normed_space as TrivSqZeroExt-l1_normed_space,
-    l1_normed_algebra as TrivSqZeroExt-l1_normed_algebra
-
--- ── rulesets
+pub mod TrivSqZeroExt where
+pub mod TrivSqZeroExt where
 pub ruleset simps = (TrivSqZeroExt.fst-exp_series, TrivSqZeroExt.exp-inr, TrivSqZeroExt.exp-inl,
-    TrivSqZeroExt.nnnorm-inr, TrivSqZeroExt.nnnorm-inl, TrivSqZeroExt.fst-exp,
-    TrivSqZeroExt.snd-exp, TrivSqZeroExt.norm-inl, TrivSqZeroExt.norm-inr)
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.Algebra.Hom.AlgHom
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.Group.Monoid.NPow
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+use mathlib.Algebra.Opposites.MulOpposite
+use mathlib.Algebra.TrivSqZeroExt.Basic as AlgebraTrivSqZeroExt
+use mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries
+use mathlib.Analysis.Normed.Algebra.Exponential.NormedSpace
+use mathlib.Analysis.Normed.Ring.Basic.NormOneClass
+use mathlib.Analysis.SpecialFunctions.Pow.Real.Real
+use mathlib.Basic.EnnReal.Basic.EnnReal
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+use mathlib.Topology.Bornology.Constructions.Prod
+use mathlib.Topology.MetricSpace.Algebra.IsBoundedSMul

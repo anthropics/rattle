@@ -1,6 +1,23 @@
+
+
+    complete_in = complete_in;
+    fields = fields;
+    form = form;
+    has_hidden_fields = has_hidden_fields;
+    is_default = is_default;
+    name = name;
+  complete_in ← format_of_Visibility
+  fields ← format_of_IdVec {K = Unit {0}} format_of_Field
+  form ← format_of_Form
+  has_hidden_fields ← format_of_bool
+  is_default ← format_of_bool
+  name ← text
+  return (record {
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-Variant
+format = do
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.Bool use format as format_of_bool
 from Rattle.encoding.specs.Formats.IdIdVec use format as format_of_IdVec
@@ -10,20 +27,3 @@ from Rattle.types.specs.Formats.Definitions.DefinitionForm use format as format_
 from Rattle.types.specs.Formats.Items.ItemVisibility use format as format_of_Visibility
 from Rattle.types.types use definition-Variant as Of-Variant
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Variant
-format = do
-  name ← text
-  form ← format_of_Form
-  fields ← format_of_IdVec {K = Unit {0}} format_of_Field
-  has_hidden_fields ← format_of_bool
-  is_default ← format_of_bool
-  complete_in ← format_of_Visibility
-  return (record {
-    name = name;
-    form = form;
-    fields = fields;
-    has_hidden_fields = has_hidden_fields;
-    is_default = is_default;
-    complete_in = complete_in;
-  })

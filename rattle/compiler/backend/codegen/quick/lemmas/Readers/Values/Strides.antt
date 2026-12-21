@@ -1,8 +1,82 @@
+
+
+
+
+
+
+                  size_of_array declarations own element count layout is_array found, most)
+                (mul-div_cancel_left _ (grind_qf only some_elements))));
+              rw (← size_of_shape layouts array declarations own stands,
+            inr (
+            let most : max count 1 ≡ count = grind_qf only some_elements in
+          (rw same at found) in
+          λ some_elements.
+          ∙ size)
+          ∙ sym (ap (λ (it : Shape). it.size) (only_if_found _ shape fits).1)
+        (deeper_keeps declarations declarations.limits.max_type_depth element).keeps inner has in
+        bind_found (bind (only_if (is_vector element count) element) field_layout) _
+        bind_found (bind (shape_by declarations fields ty) (if_small declarations)) _ composite in
+        bind_found (only_if (is_vector element count) element) field_layout checked in
+        bind_found (shape_by declarations fields ty) (if_small declarations) checked in
+        by_test (eqb count 0) (λ none. inl (grind_qf only none))
+        has_elements declarations.limits.max_type_depth layout is_array found in
+        rw (← some-injective _ shape is_shape))
+        sym (ap (λ (it : Layout). it.size) (some-injective _ layout is_layout))
+        | inl is ↦ let (it, same) = rw is at (sound.kind array own stands) in (it, inl same)
+        | inl same ↦ rw same (rw same at found)
+        | inr is ↦ let (it, same) = rw is at (sound.kind array own stands) in (it, inr same)
+        | inr same ↦ rw same (rw same at found)
+        × (layout.size ≡ count * inner.size)
+      (element, count, is_array,
+      (inner, ap field_layout (only_if_found (is_vector element count) element is_lane).1 ∙ has,
+      (inner, has,
+      (inner, has, rw (← some-injective _ shape is_shape))
+      ] in
+      ] in
+      let (_, checked, is_layout) =
+      let (_, is_lane, has) =
+      let (element, is_array) : (element : Concrete) × IsArrayOf own element count = elim kind [
+      let (inner, checked, is_shape) =
+      let (inner, has, is_shape) = bind_found (field_layout element) _ (rw same at found) in
+      let (inner, has, size) =
+      let (inner, has, size) = shape_has_elements fields shape is_array has_shape in
+      let (layout, found, _) = sound.layout array own stands in
+      let (shape, has_shape, fits) =
+      let composite : composite_layout declarations fields ty ≡ some layout = elim is_array [
+      let fields = layout_within declarations depth in
+      let own =
+      let sound = ids_are_sound layouts declarations in
+      size_of_layout declarations ty layout found
+      → (inner : Layout) × (field_layout element ≡ some inner) × (shape.size ≡ count * inner.size)
+      → (inner : Layout) × (layout_within declarations depth element ≡ some inner)
+      → IsArrayOf ty element count
+      → IsArrayOf ty element count
+      → IsArrayOf ty element count
+      → layout_of declarations ty ≡ some layout
+      → layout_within declarations (suc depth) ty ≡ some layout
+      → shape_by declarations field_layout ty ≡ some shape
+      → type_size declarations ty ≡ count * type_size declarations element
+      ∙ ap (λ n. count * n) (sym (size_of_layout declarations element inner own))
+      ∙ size
+      ⊎ ((answers_of layouts).kind array ≡ Kind.Simd count)
+    Layout, composite_layout, if_small, is_vector, layout_of, layout_within, shape_by
+    → ((answers_of layouts).kind array ≡ Kind.Array count)
+    → FindsStride layouts l l array (((answers_of layouts).layout array).size / max count 1)
+  checks = record { keeps = refl; was_supported = λ is. is; claim = λ _. tt };
+  has_elements : (depth : ℕ) (layout : Layout)
+  has_elements depth layout is_array found =
+  is_stride = λ _ declarations own _ stands.
+  shape_has_elements : (field_layout : Concrete → Option Layout) (shape : Shape)
+  shape_has_elements field_layout shape (inl same) found =
+  shape_has_elements field_layout shape (inr same) found =
+  size_of_array : (layout : Layout)
+  size_of_array layout is_array found =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The distance between an array's elements.
-
+finds_stride layouts _ array count kind = record {
+from native.Bool use eqb
+from native.Nat use mul-div_cancel_left
 from Prim.Native.Nat use max, suc, ℕ, ◌*◌, ◌/◌
 from Rattle.flat.specs.Internal.Types use FindsStride
 from Rattle.flat.specs.Lemmas.Types use size_of_shape
@@ -17,88 +91,14 @@ from Rattle.x64_refinement.specs.Internal.Shapes use IsArrayOf
 from Rattle.x64_refinement.specs.Lemmas.Places.Choosing use deeper_keeps
 from Rattle.x64_refinement.specs.Lemmas.Values use size_of_layout
 from RattleLanguage.Layout use
-    Layout, composite_layout, if_small, is_vector, layout_of, layout_within, shape_by
 from RattleLanguage.Layout.Shapes use Shape
 from RattleLanguage.Options use bind, only_if
 from RattleLanguage.Proofs.Options use bind_found, only_if_found
 from RattleLanguage.Types use Concrete, Declarations
 from RattleLists.Cases use by_test
-from native.Bool use eqb
-from native.Nat use mul-div_cancel_left
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, some, some-injective
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
 mod _ (declarations : Declarations) (ty element : Concrete) (count : ℕ) where
-  shape_has_elements : (field_layout : Concrete → Option Layout) (shape : Shape)
-      → IsArrayOf ty element count
-      → shape_by declarations field_layout ty ≡ some shape
-      → (inner : Layout) × (field_layout element ≡ some inner) × (shape.size ≡ count * inner.size)
-  shape_has_elements field_layout shape (inl same) found =
-      let (inner, has, is_shape) = bind_found (field_layout element) _ (rw same at found) in
-      (inner, has, rw (← some-injective _ shape is_shape))
-  shape_has_elements field_layout shape (inr same) found =
-      let (inner, checked, is_shape) =
-        bind_found (bind (only_if (is_vector element count) element) field_layout) _
-          (rw same at found) in
-      let (_, is_lane, has) =
-        bind_found (only_if (is_vector element count) element) field_layout checked in
-      (inner, ap field_layout (only_if_found (is_vector element count) element is_lane).1 ∙ has,
-        rw (← some-injective _ shape is_shape))
-
-  has_elements : (depth : ℕ) (layout : Layout)
-      → IsArrayOf ty element count
-      → layout_within declarations (suc depth) ty ≡ some layout
-      → (inner : Layout) × (layout_within declarations depth element ≡ some inner)
-        × (layout.size ≡ count * inner.size)
-  has_elements depth layout is_array found =
-      let fields = layout_within declarations depth in
-      let composite : composite_layout declarations fields ty ≡ some layout = elim is_array [
-        | inl same ↦ rw same (rw same at found)
-        | inr same ↦ rw same (rw same at found)
-      ] in
-      let (_, checked, is_layout) =
-        bind_found (bind (shape_by declarations fields ty) (if_small declarations)) _ composite in
-      let (shape, has_shape, fits) =
-        bind_found (shape_by declarations fields ty) (if_small declarations) checked in
-      let (inner, has, size) = shape_has_elements fields shape is_array has_shape in
-      (inner, has,
-        sym (ap (λ (it : Layout). it.size) (some-injective _ layout is_layout))
-          ∙ sym (ap (λ (it : Shape). it.size) (only_if_found _ shape fits).1)
-          ∙ size)
-
-  size_of_array : (layout : Layout)
-      → IsArrayOf ty element count
-      → layout_of declarations ty ≡ some layout
-      → type_size declarations ty ≡ count * type_size declarations element
-  size_of_array layout is_array found =
-      let (inner, has, size) =
-        has_elements declarations.limits.max_type_depth layout is_array found in
-      let own =
-        (deeper_keeps declarations declarations.limits.max_type_depth element).keeps inner has in
-      size_of_layout declarations ty layout found
-      ∙ size
-      ∙ ap (λ n. count * n) (sym (size_of_layout declarations element inner own))
-
 pub finds_stride : (layouts : Layouts) (l : Lowerer) (array : ShapeId) (count : ℕ)
-    → ((answers_of layouts).kind array ≡ Kind.Array count)
-      ⊎ ((answers_of layouts).kind array ≡ Kind.Simd count)
-    → FindsStride layouts l l array (((answers_of layouts).layout array).size / max count 1)
-finds_stride layouts _ array count kind = record {
-  checks = record { keeps = refl; was_supported = λ is. is; claim = λ _. tt };
-  is_stride = λ _ declarations own _ stands.
-      let sound = ids_are_sound layouts declarations in
-      let (element, is_array) : (element : Concrete) × IsArrayOf own element count = elim kind [
-        | inl is ↦ let (it, same) = rw is at (sound.kind array own stands) in (it, inl same)
-        | inr is ↦ let (it, same) = rw is at (sound.kind array own stands) in (it, inr same)
-      ] in
-      let (layout, found, _) = sound.layout array own stands in
-      (element, count, is_array,
-        by_test (eqb count 0) (λ none. inl (grind_qf only none))
-          λ some_elements.
-            let most : max count 1 ≡ count = grind_qf only some_elements in
-            inr (
-              rw (← size_of_shape layouts array declarations own stands,
-                  size_of_array declarations own element count layout is_array found, most)
-                (mul-div_cancel_left _ (grind_qf only some_elements))));
 }

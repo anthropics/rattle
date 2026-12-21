@@ -1,10 +1,104 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- The contracts of the crate `tasks`.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          arguments = λ a. [ ptr a.0.0, a.1 ];
+          arguments = λ v. [ v ];
+          bounds = job_bounds κ F;
+          bounds = job_bounds κ F;
+          during = λ _. κ;
+          during = λ a. meet a.0.1 κ;
+          entry = fown F.type F.model;
+          entry = λ a. fqueue_ref κ a.0 ⋆ fown F.type F.model a.1;
+          exit = λ _ _ _. ftrue;
+          exit = λ _ _ _. ftrue;
+          In = QueueRef × Value;
+          In = Value;
+          Out = Unit {0};
+          Out = Unit {0};
+          parameters = [ concrete_of F.type ];
+          parameters = [ reference, concrete_of F.type ];
+          permissions = none;
+          permissions = none;
+          result = unit_type;
+          result = unit_type;
+        (record {
+        (record {
+        [ promising κ F ]
+        [ promising κ F ]
+        })
+        })
+        → TasksSpecs (function_at queue_spawn_id (job_arguments F)) (spawn_header κ F)
+        → TasksSpecs (function_at run_tasks_id (job_arguments F)) (run_header κ F)
+      fact_bound (HasPart F.witness 0 (concrete_of F.type) × HasPart F.witness 1 F.glue) ]
+      header
+      header
+      λ _ age _. fpromises age κ F.promise
+    a_triple ℕ (λ _ _. partially) (λ _ _. fas_free sendable F.type (fsends F.promise))
+    run_spec : (κ : Lifetime) (F : Job)
+    spawn_spec : (κ : Lifetime) (F : Job)
+  -- `F: FnOnce(&Queue<'κ>) + Send + 'κ`
+  -- fn run<'a, F>(first: F) promises { F.promises first }
+  -- fn spawn<F>(&self, task: F) promises { F.promises task }
+  abbrev pub job_bounds : Lifetime → Job → List Bound
+  abbrev pub run_header : Lifetime → Job → Header
+  abbrev pub runs : Lifetime → (witness : Concrete) → Name → Model → (promise : Name) → Bound
+  abbrev pub spawn_header : Lifetime → Job → Header
+  argument = λ q. q.pointer;
+  during = λ q. meet q.lifetime κ;
+  Ghost = QueueUse;
+  job_bounds κ F = [ drops F.glue F.type κ plainly, runs κ F.witness F.type F.model F.promise,
+  post = λ q. fpromises q.age κ P;
+  pre = fqueue κ;
+  pub age : ℕ
+  pub data TasksSpecs : Callee → Header → Type (𝓁 + 1) where
+  pub glue : Concrete
+  pub lifetime : Lifetime
+  pub model : Model
+  pub pointer : Pointer
+  pub promise : Name
+  pub type : Name
+  pub witness : Concrete
+  run_header κ F =
+  runs κ w F x P = is_fn_once w F x (task_contract (queue_task κ P) λ _. safety)
+  spawn_header κ F =
 --
+-- A `&'β Queue<'κ>`, and the age that the caller wants.
+-- A `promises` clause is a triple for every age. Another thread may run the job and keep its promise.
+-- A client only ever has a `&Queue`, so it doesn't need even the layout.
+-- A closure's type, witnesses, model and promise.
 -- A promise is the name of a ghost type. `promises P` says that P will hold once 'a has ended.
-mod TasksInterface {𝓁} where
+-- Copyright 2026 Anthropic PBC
+-- It holds at every age, so a task can't keep its promise with that same promise.
+-- SPDX-License-Identifier: Apache-2.0
+-- The contracts of the crate `tasks`.
+abbrev pub fpromises : (age : ℕ) → Lifetime → Name → Formula
+abbrev pub fqueue : Lifetime → QueueUse → Formula
+abbrev pub fqueue_ref : Lifetime → QueueRef → Formula
+abbrev pub job_arguments : Job → List Concrete
+abbrev pub promising : {In Out : Type 0} → Lifetime → Job → Conjunct In Out
+abbrev pub Queue : Lifetime → Name
+abbrev pub queue_concrete : Concrete
+abbrev pub queue_task : Lifetime → (promise : Name) → Task
+abbrev pub QueueRef : Type 0
+abbrev pub tasks_exports : Exports
+fpromises age κ P = flender age κ (fown P nil unit)
+fqueue κ q = fshared (Queue κ) q.lifetime nil q.pointer
+fqueue_ref κ q = fshared (Queue κ) q.1 nil q.0
 from Prim.Native.Nat use ℕ
 from RattleContracts.Crate {𝓁} use Exports, no_exports
 from RattleContracts.Proofs.Spec {0, 𝓁} use with_specs
@@ -30,109 +124,15 @@ from RattleSpecs.Spec {𝓁} use partially
 from RattleSpecs.Witness {𝓁} use HasPart
 from std.List use List, [], ◌∷◌
 from std.Option use none
-
-abbrev pub queue_concrete : Concrete
-queue_concrete = instance_of queue_type no_args
-
-abbrev pub Queue : Lifetime → Name
-Queue κ = item queue_concrete 713 (fixed (region κ))
-
--- It holds at every age, so a task can't keep its promise with that same promise.
-abbrev pub fpromises : (age : ℕ) → Lifetime → Name → Formula
-fpromises age κ P = flender age κ (fown P nil unit)
-
--- A `&'β Queue<'κ>`, and the age that the caller wants.
-pub record QueueUse : Type 0 where
-  pub pointer : Pointer
-  pub lifetime : Lifetime
-  pub age : ℕ
-
-abbrev pub fqueue : Lifetime → QueueUse → Formula
-fqueue κ q = fshared (Queue κ) q.lifetime nil q.pointer
-
-abbrev pub queue_task : Lifetime → (promise : Name) → Task
-queue_task κ P = record {
-  Ghost = QueueUse;
-  argument = λ q. q.pointer;
-  during = λ q. meet q.lifetime κ;
-  pre = fqueue κ;
-  post = λ q. fpromises q.age κ P;
-}
-
--- A closure's type, witnesses, model and promise.
-pub record Job : Type (𝓁 + 1) where
-  pub type : Name
-  pub glue : Concrete
-  pub witness : Concrete
-  pub model : Model
-  pub promise : Name
-
-abbrev pub job_arguments : Job → List Concrete
 job_arguments F = [ concrete_of F.type, F.glue, F.witness ]
-
--- A `promises` clause is a triple for every age. Another thread may run the job and keep its promise.
-abbrev pub promising : {In Out : Type 0} → Lifetime → Job → Conjunct In Out
-promising κ F =
-    a_triple ℕ (λ _ _. partially) (λ _ _. fas_free sendable F.type (fsends F.promise))
-      λ _ age _. fpromises age κ F.promise
-
-abbrev pub QueueRef : Type 0
-QueueRef = Pointer × Lifetime
-
-abbrev pub fqueue_ref : Lifetime → QueueRef → Formula
-fqueue_ref κ q = fshared (Queue κ) q.1 nil q.0
-
 mod _ ⦃D : Declarations⦄ where
-  abbrev pub runs : Lifetime → (witness : Concrete) → Name → Model → (promise : Name) → Bound
-  runs κ w F x P = is_fn_once w F x (task_contract (queue_task κ P) λ _. safety)
-
-  -- `F: FnOnce(&Queue<'κ>) + Send + 'κ`
-  abbrev pub job_bounds : Lifetime → Job → List Bound
-  job_bounds κ F = [ drops F.glue F.type κ plainly, runs κ F.witness F.type F.model F.promise,
-      fact_bound (HasPart F.witness 0 (concrete_of F.type) × HasPart F.witness 1 F.glue) ]
-
-  -- fn spawn<F>(&self, task: F) promises { F.promises task }
-  abbrev pub spawn_header : Lifetime → Job → Header
-  spawn_header κ F =
-      header
-        (record {
-          bounds = job_bounds κ F;
-          permissions = none;
-          parameters = [ reference, concrete_of F.type ];
-          result = unit_type;
-          In = QueueRef × Value;
-          Out = Unit {0};
-          arguments = λ a. [ ptr a.0.0, a.1 ];
-          during = λ a. meet a.0.1 κ;
-          entry = λ a. fqueue_ref κ a.0 ⋆ fown F.type F.model a.1;
-          exit = λ _ _ _. ftrue;
-        })
-        [ promising κ F ]
-
-  -- fn run<'a, F>(first: F) promises { F.promises first }
-  abbrev pub run_header : Lifetime → Job → Header
-  run_header κ F =
-      header
-        (record {
-          bounds = job_bounds κ F;
-          permissions = none;
-          parameters = [ concrete_of F.type ];
-          result = unit_type;
-          In = Value;
-          Out = Unit {0};
-          arguments = λ v. [ v ];
-          during = λ _. κ;
-          entry = fown F.type F.model;
-          exit = λ _ _ _. ftrue;
-        })
-        [ promising κ F ]
-
-  pub data TasksSpecs : Callee → Header → Type (𝓁 + 1) where
-    spawn_spec : (κ : Lifetime) (F : Job)
-        → TasksSpecs (function_at queue_spawn_id (job_arguments F)) (spawn_header κ F)
-    run_spec : (κ : Lifetime) (F : Job)
-        → TasksSpecs (function_at run_tasks_id (job_arguments F)) (run_header κ F)
-
--- A client only ever has a `&Queue`, so it doesn't need even the layout.
-abbrev pub tasks_exports : Exports
+mod TasksInterface {𝓁} where
+promising κ F =
+pub record Job : Type (𝓁 + 1) where
+pub record QueueUse : Type 0 where
+Queue κ = item queue_concrete 713 (fixed (region κ))
+queue_concrete = instance_of queue_type no_args
+queue_task κ P = record {
+QueueRef = Pointer × Lifetime
 tasks_exports = with_specs no_exports λ D. TasksSpecs ⦃D = D⦄
+}

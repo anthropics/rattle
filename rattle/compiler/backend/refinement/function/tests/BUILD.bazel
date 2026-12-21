@@ -1,12 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:antt.bzl", "antt_library")
 
-# Each example is a theorem, so building this runs the tests.
-antt_library(
-    name = "tests",
-    deps = [
         "//compiler/backend/refinement/function",
         "//compiler/backend/refinement/instances",
         "//logic/semantics/denotation",
@@ -17,4 +10,11 @@ antt_library(
         "//logic/semantics/memory",
         "//logic/semantics/trees",
     ],
+    deps = [
+    name = "tests",
+# Copyright 2026 Anthropic PBC
+# Each example is a theorem, so building this runs the tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+antt_library(
+load("//bazel:antt.bzl", "antt_library")

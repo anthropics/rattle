@@ -1,21 +1,21 @@
--- expect: reject [ScrutineeInCase] f
--- message: inside this case of `elim n [ … ]`, `n` is `suc k`
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- reject/clauses/TheScrutineeInATuplesComponentThatTheHypothesisTakes.antt with a constructor for the pair: the hypothesis takes the sibling field `n` as a parameter, and what the call
--- has there is read off the call's `mk m n` and put in the term.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-infixl 20 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
 
-data P : Type 0 where
+
   mk : ℕ → ℕ → P
-
+  suc : ℕ → ℕ
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [ScrutineeInCase] f
+-- has there is read off the call's `mk m n` and put in the term.
+-- message: inside this case of `elim n [ … ]`, `n` is `suc k`
+-- reject/clauses/TheScrutineeInATuplesComponentThatTheHypothesisTakes.antt with a constructor for the pair: the hypothesis takes the sibling field `n` as a parameter, and what the call
+-- SPDX-License-Identifier: Apache-2.0
 abbrev f : P → ℕ
-f (mk zero n) = n
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+data P : Type 0 where
+data ℕ : Type 0 where
 f (mk (suc m) n) = elim n [ zero ↦ zero | suc (k → hk) ↦ suc (hk + f (mk m n)) ]
+f (mk zero n) = n
+infixl 20 ◌+◌
+suc n + m = suc (n + m)
+zero + m = m

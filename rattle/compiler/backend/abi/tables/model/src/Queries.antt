@@ -1,8 +1,71 @@
+
+
+
+
+
+
+
+
+            && has_layouts executable.program.declarations environment needs.required
+          → (n : ℕ) × (asker.word (word_at list i) ≡ some n) × Represents view n value)
+          → get_elem? more i ≡ some value
+          ≡ false
+        all is_some environment
+        → asker.MayAbort
+        ≡ some callee)
+      (callee : Callee) × (method_of executable.program.declarations witness trait index more
+      (environment : Environment) : Type 0 where
+      (it : IsLaidOut executable view table ty) × (has_flag it.1.info explicit_flag ≡ true)
+      (result ≡ address) × IsStarted executable view address table
+      (view.table_at address ≡ some (vtable witness))
+      (view.table_at result ≡ some (scope_table id witness enclosing))
+      asker.MayRunOut
+      MayStart asker recipe (scope_table id witness enclosing) needs environment
+      MayStart asker recipe table needs environment × (view.table_at address ≡ some table)
+      × (((item : Item) × (enclosing ≡ globals item)) ⊎ (view.table_at outer ≡ some enclosing))
+      × ((count ≡ length more) × count < 2 ^ 47)
+      × ((i : ℕ) (value : Concrete)
+      × (has_method executable.program.declarations witness trait index ≡ true)
+      × (is_some (constant_of executable.program.declarations witness trait index) ≡ true)
+      × (method_of executable.program.declarations witness trait index more ≡ none → asker.MayAbort)
+      × (shape_of executable.program.declarations ty ≡ some shape)
+      × (view.table_at address ≡ some (vtable witness))
+      × (view.table_at address ≡ some (vtable witness))
+      × CanCall executable view result callee
+      × IsStarted executable view result (scope_table id witness enclosing)
+    pub has_environment : environment_of executable table ≡ some environment
+    pub has_needs : needs_of executable table ≡ some needs
+    pub has_recipe : bind (item_of executable table) executable.recipe_address ≡ some recipe
+    pub is_nested : IsNested executable table
+    pub may_abort :
+    pub may_run_out : asker.MayRunOut
+  -- The numbers are the routine's arguments.
+  -- The stubs find such an enum's discriminants in its recipe.
+  abbrev pub IsAnswer : Query → (second result : ℕ) → Type 0
+  abbrev pub IsExplicit : (table : ℕ) → Concrete → Shape → Type 0
+  abbrev pub MayAsk : Asker → Query → ℕ → ℕ → ℕ → ℕ → Type 0
+  constant_query : (witness : Concrete) → TraitId → Query
+  IsAnswer (constant_query witness _) index result = IsConstant executable view result witness index
+  IsAnswer (method_query witness trait more) index result =
+  IsAnswer (scope_query id witness enclosing _ _) _ result =
+  IsAnswer (start_query table _ _) address result =
+  IsExplicit table ty shape =
+  MayAsk _ (constant_query witness trait) address index _ _ =
+  MayAsk asker (method_query witness trait more) address index list count =
+  MayAsk asker (scope_query id witness enclosing needs environment) recipe outer address _ =
+  MayAsk asker (start_query table needs environment) recipe address _ _ =
+  method_query : (witness : Concrete) → TraitId → (more : List Concrete) → Query
+  pub MayAbort : Type 0
+  pub MayRunOut : Type 0
+  pub record MayStart (asker : Asker) (recipe : ℕ) (table : Table) (needs : Needs)
+  pub word : (address : ℕ) → Option ℕ  -- the words of its stack that the routine may read
+  scope_query : (id : ℕ) (witness : Concrete) (enclosing : Table) → Needs → Environment → Query
+  start_query : Table → Needs → Environment → Query
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What compiled code asks of the runtime.
-
+-- What the MIR of the code that asks allows.
+from native.List use get_elem?, length
 from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
 from RattleDenotation.Constants use constant_of
 from RattleDenotation.Expressions use method_of
@@ -19,74 +82,11 @@ from RattleTables.Prepared use CanCall, IsConstant, IsLaidOut, IsStarted
 from RattleTables.Requests use Needs, has_layouts, has_method
 from RattleTables.Table use Item, Table, globals, scope_table, vtable, word_at
 from RattleTables.View use Represents, View
-from native.List use get_elem?, length
 from std.Bool use false, true, ◌&&◌
 from std.List use List
 from std.Logic use ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
-
-pub data Query : Type 0 where
-  start_query : Table → Needs → Environment → Query
-  method_query : (witness : Concrete) → TraitId → (more : List Concrete) → Query
-  constant_query : (witness : Concrete) → TraitId → Query
-  scope_query : (id : ℕ) (witness : Concrete) (enclosing : Table) → Needs → Environment → Query
-
--- What the MIR of the code that asks allows.
-pub record Asker : Type 1 where
-  pub word : (address : ℕ) → Option ℕ  -- the words of its stack that the routine may read
-  pub MayRunOut : Type 0
-  pub MayAbort : Type 0
-
 mod _ (executable : Executable) (view : View) where
-  pub record MayStart (asker : Asker) (recipe : ℕ) (table : Table) (needs : Needs)
-      (environment : Environment) : Type 0 where
-    pub may_run_out : asker.MayRunOut
-    pub is_nested : IsNested executable table
-    pub has_recipe : bind (item_of executable table) executable.recipe_address ≡ some recipe
-    pub has_needs : needs_of executable table ≡ some needs
-    pub has_environment : environment_of executable table ≡ some environment
-    pub may_abort :
-        all is_some environment
-            && has_layouts executable.program.declarations environment needs.required
-          ≡ false
-        → asker.MayAbort
-
-  -- The stubs find such an enum's discriminants in its recipe.
-  abbrev pub IsExplicit : (table : ℕ) → Concrete → Shape → Type 0
-  IsExplicit table ty shape =
-      (it : IsLaidOut executable view table ty) × (has_flag it.1.info explicit_flag ≡ true)
-      × (shape_of executable.program.declarations ty ≡ some shape)
-
-  -- The numbers are the routine's arguments.
-  abbrev pub MayAsk : Asker → Query → ℕ → ℕ → ℕ → ℕ → Type 0
-  MayAsk asker (start_query table needs environment) recipe address _ _ =
-      MayStart asker recipe table needs environment × (view.table_at address ≡ some table)
-  MayAsk asker (method_query witness trait more) address index list count =
-      asker.MayRunOut
-      × (view.table_at address ≡ some (vtable witness))
-      × (has_method executable.program.declarations witness trait index ≡ true)
-      × (method_of executable.program.declarations witness trait index more ≡ none → asker.MayAbort)
-      × ((count ≡ length more) × count < 2 ^ 47)
-      × ((i : ℕ) (value : Concrete)
-          → get_elem? more i ≡ some value
-          → (n : ℕ) × (asker.word (word_at list i) ≡ some n) × Represents view n value)
-  MayAsk _ (constant_query witness trait) address index _ _ =
-      (view.table_at address ≡ some (vtable witness))
-      × (is_some (constant_of executable.program.declarations witness trait index) ≡ true)
-  MayAsk asker (scope_query id witness enclosing needs environment) recipe outer address _ =
-      MayStart asker recipe (scope_table id witness enclosing) needs environment
-      × (view.table_at address ≡ some (vtable witness))
-      × (((item : Item) × (enclosing ≡ globals item)) ⊎ (view.table_at outer ≡ some enclosing))
-
-  abbrev pub IsAnswer : Query → (second result : ℕ) → Type 0
-  IsAnswer (start_query table _ _) address result =
-      (result ≡ address) × IsStarted executable view address table
-  IsAnswer (method_query witness trait more) index result =
-      (callee : Callee) × (method_of executable.program.declarations witness trait index more
-        ≡ some callee)
-      × CanCall executable view result callee
-  IsAnswer (constant_query witness _) index result = IsConstant executable view result witness index
-  IsAnswer (scope_query id witness enclosing _ _) _ result =
-      (view.table_at result ≡ some (scope_table id witness enclosing))
-      × IsStarted executable view result (scope_table id witness enclosing)
+pub data Query : Type 0 where
+pub record Asker : Type 1 where

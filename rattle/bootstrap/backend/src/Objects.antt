@@ -1,8 +1,169 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          λ shape. write_tag shape it.address (bind (get_elem? shape.tags variant) λ tag. tag)
+        bind (arrangement ty)
+        bytes ← size ty
+        first ← write (object it.address ty)
+        some (first ⨾ spread it.address bytes count)
+        λ found. some (object (plus it.address found.0) found.1)
+      bind (find_field it.type variant index)
+      bind (size it.type) λ bytes. some (object (binary add it.address (times count bytes)) it.type)
+      choose (binary is_below (minus word key) (number count)) (plus (minus word key) answer) other)
+      look_up tag (runs 0 shape.tags) (elim shape.untagged [ some variant ↦ variant | none ↦ 0 ])
+      shape ← arrangement ty
+      tag ← read_tag shape it.address
+      | false ↦ (key, answer, 1) ∷ (next_key, next_answer, count) ∷ later
+      | suc _ ↦ do
+      | true ↦ (key, answer, count + 1) ∷ later
+      | zero ↦ some skip
+    ]
+    ]
+    _ ← size it.type
+    Command, Word, above, add, below, binary, choose, copy, is_below, load, multiply, number,
+    elim (eqb next_key (key + 1) && eqb next_answer (answer + 1)) [
+    fields ← write_fields it variant 0 writers
+    first ← field it variant index >>= write
+    only_if (ltb key (2 ^ 64) && (leb (key + count) (2 ^ 64) && ltb (answer + count) (2 ^ 64))) (
+    others ← write_fields it variant (suc index) rest
+    shift_right_signed, sign_extend_from, skip, spread, store, store_long, subtract, unary, ◌⨾◌
+    some (fields ⨾ tag)
+    some (first ⨾ others)
+    tag ← set_tag it variant
+    | _ ↦ none
+    | _ ↦ none
+    | array_of _ _ ↦ some (number 0)
+    | array_of _ _ ↦ some skip
+    | array_of ty _ ↦ advance (object it.address ty) index
+    | array_of ty count ↦ elim total [
+    | false ↦ elim (eqb size 4) [ true ↦ some Bits32 | false ↦ only_if (eqb size 2) Bits16 ]
+    | simd_of _ _ ↦ some (number 0)
+    | simd_of _ _ ↦ some skip
+    | simd_of ty _ ↦ advance (object it.address ty) index
+    | true ↦ some Bits8
+    | ty ↦
+    | ty ↦ do
+  -- Each writer fills in one field.
+  -- The place of the same type that is this many of them further on.
+  -- The writer fills in the first element of an array, which is copied to the others.
+  ]
+  ]
+  ]
+  ]
+  ]
+  abbrev pub Writer : Type 0
+  advance it count =
+  alignment ty = bind (extent ty) λ it. some it.align
+  build variant writers it = do
+  element it index = bind (size it.type) λ _. elim it.type [
+  field it variant index = bind (size it.type) λ _.
+  fill_array write it = bind (size it.type) λ total. elim it.type [
+  from RattleMini.Layouts declarations use arrangement, extent, find_field
+  get_variant it = bind (size it.type) λ _. elim it.type [
+  move to from = bind (size to.type) λ bytes. some (copy bytes to.address from.address)
+  pub address : Word
+  pub type : Concrete
+  set_tag it variant = elim it.type [
+  size ty = bind (extent ty) λ it. some it.size
+  unfoldable pub advance : Object → (count : Word) → Option Object
+  unfoldable pub alignment : Concrete → Option ℕ
+  unfoldable pub build : (variant : ℕ) → List Writer → Writer
+  unfoldable pub element : Object → (index : Word) → Option Object
+  unfoldable pub field : Object → (variant index : ℕ) → Option Object
+  unfoldable pub fill_array : Writer → Writer
+  unfoldable pub get_variant : Object → Option Word
+  unfoldable pub move : (to from : Object) → Option Command
+  unfoldable pub set_tag : Object → (variant : ℕ) → Option Command
+  unfoldable pub size : Concrete → Option ℕ
+  unfoldable pub write_fields : Object → (variant index : ℕ) → List Writer → Option Command
+  write_fields _ _ _ [] = some skip
+  write_fields it variant index (write ∷ rest) = do
+  Writer = Object → Option Command
+  | false ↦ binary add (above height) (number offset)
+  | false ↦ binary add (below depth) (number offset)
+  | false ↦ binary multiply word (number factor)
+  | false ↦ elim (eqb size 1) [
+  | none ↦ record { low = load Bits64 address; high = load Bits64 (plus address 8) }
+  | none ↦ store_long address it.low it.high
+  | some w ↦ load_narrow (is_signed ty) w address
+  | some w ↦ store w address it.low
+  | suc n ↦ bind (width_for (suc n)) λ w. some (load w (plus address shape.tag.start))
+  | suc n ↦ bind (width_for (suc n)) λ w. some (store w (plus address shape.tag.start) (number tag))
+  | true ↦ above (height + offset)
+  | true ↦ below (depth - offset)
+  | true ↦ some Bits64
+  | true ↦ word
+  | zero ↦ some (number 0)
+  | zero ↦ some skip
+-- ---- Scalars
+-- ---- Tags
+-- A key, its answer, and how many entries count up from them.
+-- Booleans, pointers and floats count as unsigned integers.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- Values in memory, laid out by the semantics' rules.
-
+]
+]
+]
+]
+]
+]
+]
+]
+abbrev pub add_entry : (key answer : ℕ) → List Run → List Run
+abbrev pub as_integer : Concrete → Option IntTy
+abbrev pub load_narrow : (has_sign : Bool) → Width → (address : Word) → Number
+abbrev pub minus : Word → ℕ → Word
+abbrev pub object : Word → Concrete → Object
+abbrev pub read_tag : Arrangement → (address : Word) → Option Word
+abbrev pub Run : Type 0
+abbrev pub width_for : (size : ℕ) → Option Width
+abbrev pub with_sign : Word → Number
+abbrev pub write_tag : Arrangement → (address : Word) (tag : Option ℕ) → Option Command
+add_entry key answer ((next_key, next_answer, count) ∷ later) =
+add_entry key answer [] = [ (key, answer, 1) ]
+as_integer (scalar (int ty)) = some ty
+as_integer (scalar (Ty.float format)) = some (bits_type format)
+as_integer (scalar (Ty.maybe_nan format)) = some (bits_type format)
+as_integer (scalar bool) = some u8
+as_integer (scalar non_null) = some u64
+as_integer (scalar raw_pointer) = some u64
+as_integer _ = none
+from native.Bool use eqb, leb, ltb
+from native.List use get_elem?
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.assembler.specs.Instructions use Bits16, Bits32, Bits64, Bits8, Width
 from RattleLanguage.Layout.Rules use Arrangement
@@ -10,206 +171,45 @@ from RattleLanguage.Options use bind, only_if, ◌>>=◌
 from RattleLanguage.Syntax use IntTy, Ty, bool, int, non_null, raw_pointer, u64, u8
 from RattleLanguage.Types use Concrete, Declarations, array_of, scalar, simd_of
 from RattleLanguage.Value use bits_type, is_signed, width
-use RattleMini.Layouts
 from RattleMini.Numbers use Number, of_word
 from RattleMini.Words use
-    Command, Word, above, add, below, binary, choose, copy, is_below, load, multiply, number,
-    shift_right_signed, sign_extend_from, skip, spread, store, store_long, subtract, unary, ◌⨾◌
-from native.Bool use eqb, leb, ltb
-from native.List use get_elem?
 from std.Bool use Bool, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
-
-pub record Object : Type 0 where
-  pub address : Word
-  pub type : Concrete
-
-abbrev pub object : Word → Concrete → Object
-object address type = record { address = address; type = type }
-
-unfoldable pub plus : (address : Word) (offset : ℕ) → Word
-plus address zero = address
-plus (below depth) offset = elim (leb offset depth) [
-  | true ↦ below (depth - offset)
-  | false ↦ binary add (below depth) (number offset)
-]
-plus (above height) offset = elim (ltb (height + offset) (2 ^ 31)) [
-  | true ↦ above (height + offset)
-  | false ↦ binary add (above height) (number offset)
-]
-plus address offset = binary add address (number offset)
-
-unfoldable pub times : Word → ℕ → Word
-times word factor = elim (eqb factor 1) [
-  | true ↦ word
-  | false ↦ binary multiply word (number factor)
-]
-
--- ---- Scalars
-
-abbrev pub width_for : (size : ℕ) → Option Width
-width_for size = elim (eqb size 8) [
-  | true ↦ some Bits64
-  | false ↦ elim (eqb size 1) [
-    | true ↦ some Bits8
-    | false ↦ elim (eqb size 4) [ true ↦ some Bits32 | false ↦ only_if (eqb size 2) Bits16 ]
-  ]
-]
-
--- Booleans, pointers and floats count as unsigned integers.
-abbrev pub as_integer : Concrete → Option IntTy
-as_integer (scalar (int ty)) = some ty
-as_integer (scalar bool) = some u8
-as_integer (scalar raw_pointer) = some u64
-as_integer (scalar non_null) = some u64
-as_integer (scalar (Ty.float format)) = some (bits_type format)
-as_integer (scalar (Ty.maybe_nan format)) = some (bits_type format)
-as_integer _ = none
-
-abbrev pub with_sign : Word → Number
-with_sign low = record { low = low; high = binary shift_right_signed low (number 63) }
-
-abbrev pub load_narrow : (has_sign : Bool) → Width → (address : Word) → Number
+get from = bind (as_integer from.type) λ ty. some (load_integer ty from.address)
+load_integer ty address = elim (width_for (width ty / 8)) [
 load_narrow false w address = of_word (load w address)
 load_narrow true Bits64 address = with_sign (load Bits64 address)
 load_narrow true w address = with_sign (unary (sign_extend_from w) (load w address))
-
-unfoldable pub load_integer : IntTy → (address : Word) → Number
-load_integer ty address = elim (width_for (width ty / 8)) [
-  | some w ↦ load_narrow (is_signed ty) w address
-  | none ↦ record { low = load Bits64 address; high = load Bits64 (plus address 8) }
-]
-
-unfoldable pub store_integer : IntTy → (address : Word) → Number → Command
-store_integer ty address it = elim (width_for (width ty / 8)) [
-  | some w ↦ store w address it.low
-  | none ↦ store_long address it.low it.high
-]
-
-unfoldable pub get : Object → Option Number
-get from = bind (as_integer from.type) λ ty. some (load_integer ty from.address)
-
-unfoldable pub set : Object → Number → Option Command
-set to it = bind (as_integer to.type) λ ty. some (store_integer ty to.address it)
-
--- ---- Tags
-
--- A key, its answer, and how many entries count up from them.
-abbrev pub Run : Type 0
+look_up _ [] default = only_if (ltb default (2 ^ 64)) (number default)
+look_up word ((key, answer, count) ∷ rest) default = bind (look_up word rest default) λ other.
+minus word n = binary subtract word (number n)
+minus word zero = word
+mod _ (declarations : Declarations) where
+object address type = record { address = address; type = type }
+plus (above height) offset = elim (ltb (height + offset) (2 ^ 31)) [
+plus (below depth) offset = elim (leb offset depth) [
+plus address offset = binary add address (number offset)
+plus address zero = address
+pub record Object : Type 0 where
+read_tag shape address = elim shape.tag.size [
 Run = ℕ × ℕ × ℕ
-
-abbrev pub add_entry : (key answer : ℕ) → List Run → List Run
-add_entry key answer [] = [ (key, answer, 1) ]
-add_entry key answer ((next_key, next_answer, count) ∷ later) =
-    elim (eqb next_key (key + 1) && eqb next_answer (answer + 1)) [
-      | true ↦ (key, answer, count + 1) ∷ later
-      | false ↦ (key, answer, 1) ∷ (next_key, next_answer, count) ∷ later
-    ]
-
-unfoldable pub runs : (variant : ℕ) (tags : List (Option ℕ)) → List Run
 runs _ [] = []
 runs variant (none ∷ rest) = runs (variant + 1) rest
 runs variant (some tag ∷ rest) = add_entry tag variant (runs (variant + 1) rest)
-
-abbrev pub minus : Word → ℕ → Word
-minus word zero = word
-minus word n = binary subtract word (number n)
-
+set to it = bind (as_integer to.type) λ ty. some (store_integer ty to.address it)
+store_integer ty address it = elim (width_for (width ty / 8)) [
+times word factor = elim (eqb factor 1) [
+unfoldable pub get : Object → Option Number
+unfoldable pub load_integer : IntTy → (address : Word) → Number
 unfoldable pub look_up : Word → List Run → (default : ℕ) → Option Word
-look_up _ [] default = only_if (ltb default (2 ^ 64)) (number default)
-look_up word ((key, answer, count) ∷ rest) default = bind (look_up word rest default) λ other.
-    only_if (ltb key (2 ^ 64) && (leb (key + count) (2 ^ 64) && ltb (answer + count) (2 ^ 64))) (
-      choose (binary is_below (minus word key) (number count)) (plus (minus word key) answer) other)
-
-abbrev pub read_tag : Arrangement → (address : Word) → Option Word
-read_tag shape address = elim shape.tag.size [
-  | zero ↦ some (number 0)
-  | suc n ↦ bind (width_for (suc n)) λ w. some (load w (plus address shape.tag.start))
-]
-
-abbrev pub write_tag : Arrangement → (address : Word) (tag : Option ℕ) → Option Command
+unfoldable pub plus : (address : Word) (offset : ℕ) → Word
+unfoldable pub runs : (variant : ℕ) (tags : List (Option ℕ)) → List Run
+unfoldable pub set : Object → Number → Option Command
+unfoldable pub store_integer : IntTy → (address : Word) → Number → Command
+unfoldable pub times : Word → ℕ → Word
+use RattleMini.Layouts
+width_for size = elim (eqb size 8) [
+with_sign low = record { low = low; high = binary shift_right_signed low (number 63) }
 write_tag _ _ none = some skip
 write_tag shape address (some tag) = elim shape.tag.size [
-  | zero ↦ some skip
-  | suc n ↦ bind (width_for (suc n)) λ w. some (store w (plus address shape.tag.start) (number tag))
-]
-
-mod _ (declarations : Declarations) where
-  from RattleMini.Layouts declarations use arrangement, extent, find_field
-
-  unfoldable pub size : Concrete → Option ℕ
-  size ty = bind (extent ty) λ it. some it.size
-
-  unfoldable pub alignment : Concrete → Option ℕ
-  alignment ty = bind (extent ty) λ it. some it.align
-
-  unfoldable pub move : (to from : Object) → Option Command
-  move to from = bind (size to.type) λ bytes. some (copy bytes to.address from.address)
-
-  unfoldable pub field : Object → (variant index : ℕ) → Option Object
-  field it variant index = bind (size it.type) λ _.
-      bind (find_field it.type variant index)
-        λ found. some (object (plus it.address found.0) found.1)
-
-  -- The place of the same type that is this many of them further on.
-  unfoldable pub advance : Object → (count : Word) → Option Object
-  advance it count =
-      bind (size it.type) λ bytes. some (object (binary add it.address (times count bytes)) it.type)
-
-  unfoldable pub element : Object → (index : Word) → Option Object
-  element it index = bind (size it.type) λ _. elim it.type [
-    | array_of ty _ ↦ advance (object it.address ty) index
-    | simd_of ty _ ↦ advance (object it.address ty) index
-    | _ ↦ none
-  ]
-
-  unfoldable pub get_variant : Object → Option Word
-  get_variant it = bind (size it.type) λ _. elim it.type [
-    | array_of _ _ ↦ some (number 0)
-    | simd_of _ _ ↦ some (number 0)
-    | ty ↦ do
-      shape ← arrangement ty
-      tag ← read_tag shape it.address
-      look_up tag (runs 0 shape.tags) (elim shape.untagged [ some variant ↦ variant | none ↦ 0 ])
-  ]
-
-  unfoldable pub set_tag : Object → (variant : ℕ) → Option Command
-  set_tag it variant = elim it.type [
-    | array_of _ _ ↦ some skip
-    | simd_of _ _ ↦ some skip
-    | ty ↦
-        bind (arrangement ty)
-          λ shape. write_tag shape it.address (bind (get_elem? shape.tags variant) λ tag. tag)
-  ]
-
-  abbrev pub Writer : Type 0
-  Writer = Object → Option Command
-
-  unfoldable pub write_fields : Object → (variant index : ℕ) → List Writer → Option Command
-  write_fields _ _ _ [] = some skip
-  write_fields it variant index (write ∷ rest) = do
-    first ← field it variant index >>= write
-    others ← write_fields it variant (suc index) rest
-    some (first ⨾ others)
-
-  -- Each writer fills in one field.
-  unfoldable pub build : (variant : ℕ) → List Writer → Writer
-  build variant writers it = do
-    _ ← size it.type
-    fields ← write_fields it variant 0 writers
-    tag ← set_tag it variant
-    some (fields ⨾ tag)
-
-  -- The writer fills in the first element of an array, which is copied to the others.
-  unfoldable pub fill_array : Writer → Writer
-  fill_array write it = bind (size it.type) λ total. elim it.type [
-    | array_of ty count ↦ elim total [
-      | zero ↦ some skip
-      | suc _ ↦ do
-        first ← write (object it.address ty)
-        bytes ← size ty
-        some (first ⨾ spread it.address bytes count)
-    ]
-    | _ ↦ none
-  ]

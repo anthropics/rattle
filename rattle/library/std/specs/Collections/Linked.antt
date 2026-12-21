@@ -1,96 +1,96 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      index < length entries
+      × ((it : Entry A) → get_elem? entries index ≡ some it → it.address ≡ address)
+      × ((node nodes j).value.previous ≡ (node nodes i).address)
+    (0 < index → cut.previous ≡ (node nodes (index - 1)).address)
+    (i j : ℕ) → j ≡ i + 1 → j < length nodes → j ≢ gap
+    entry null (record { previous = null; next = null })
+    let null : Pointer = record { address = 0; provenance = no_provenance } in
+    start < end
+    × (index < length nodes → cut.next ≡ (node nodes index).address)
+    → ((node nodes i).value.next ≡ (node nodes j).address)
+    → (ends.next ≡ (node nodes start).address) × (ends.previous ≡ (node nodes (end - 1)).address)
+  abbrev pub entry : Pointer → A → Entry A
+  abbrev pub Has : List (Entry A) → (index : ℕ) → Pointer → A → Type 0
+  abbrev pub IsAt : List (Entry A) → (index : ℕ) → Pointer → Type 0
+  abbrev pub seen_by : (MutValue A → A) → Entry (Node L (MutValue A)) → Entry (Node L A)
+  abbrev pub with_one : List A → (index : ℕ) → A → List A
+  abbrev pub without : List A → (index : ℕ) → List A
+  entry address value = record { address = address; value = value }
+  Has entries index address value = get_elem? entries index ≡ some (entry address value)
+  IsAt entries index address =
+  links_of nodes = map (λ (it : Entry (Node L A)). entry it.address it.value.links) nodes
+  news nodes = map (seen_by λ it. it.new) nodes
+  olds nodes = map (seen_by λ it. it.old) nodes
+  pub address : Pointer
+  pub links : L
+  pub next : Pointer
+  pub previous : Pointer
+  pub value : A
+  pub value : A
+  seen_by part it = entry it.address (record { links = it.value.links; value = part it.value.value })
+  unfoldable pub links_of : List (Entry (Node L A)) → List (Entry L)
+  unfoldable pub news : List (Entry (Node L (MutValue A))) → List (Entry (Node L A))
+  unfoldable pub olds : List (Entry (Node L (MutValue A))) → List (Entry (Node L A))
+  unfoldable pub values_of : List (Entry (Node L A)) → List A
+  values_of nodes = map (λ (it : Entry (Node L A)). it.value.value) nodes
+  with_one list index x = take index list ++ (x ∷ drop index list)
+  without list index = take index list ++ drop (suc index) list
+-- ---- Blocks
+-- ---- Nodes
+-- `next` is the node at `start`, and `previous` is the one before `end`, unless there are none.
+-- Copyright 2026 Anthropic PBC
+-- Neighbors point to each other, except for the node at `gap` and the one before it.
+-- Nodes whose values are lent, as they are now and as they end.
+-- SPDX-License-Identifier: Apache-2.0
+-- The first node's `previous` and the last one's `next` may be anything.
 -- What a contract sees of a linked list's nodes.
+abbrev pub AreAround : List (Entry Links) → Links → (index : ℕ) → Type 0
+abbrev pub AreEnds : List (Entry Links) → Links → (start end : ℕ) → Type 0
+abbrev pub AreLinked : List (Entry Links) → Type 0
+abbrev pub AreLinkedBut : List (Entry Links) → (gap : ℕ) → Type 0
+abbrev pub or_null : Option (Entry Links) → Entry Links
+AreAround nodes cut index =
+AreEnds nodes ends start end =
+AreLinked nodes = AreLinkedBut nodes 0
+AreLinkedBut nodes gap =
+from native.List use drop, get_elem?, length, take
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌
 from RattleLanguage.Value use Pointer, no_provenance
 from RattleOwnership.References use MutValue
-from native.List use drop, get_elem?, length, take
 from std.List use List, map, ◌++◌, ◌∷◌
 from std.Logic use ◌≢◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
-pub mod Owning
-
--- ---- Blocks
-
-pub record Entry (A : Type 0) : Type 0 where
-  pub address : Pointer
-  pub value : A
-
 mod _ {A : Type 0} where
-  abbrev pub entry : Pointer → A → Entry A
-  entry address value = record { address = address; value = value }
-
-  abbrev pub IsAt : List (Entry A) → (index : ℕ) → Pointer → Type 0
-  IsAt entries index address =
-      index < length entries
-      × ((it : Entry A) → get_elem? entries index ≡ some it → it.address ≡ address)
-
-  abbrev pub Has : List (Entry A) → (index : ℕ) → Pointer → A → Type 0
-  Has entries index address value = get_elem? entries index ≡ some (entry address value)
-
-  abbrev pub without : List A → (index : ℕ) → List A
-  without list index = take index list ++ drop (suc index) list
-
-  abbrev pub with_one : List A → (index : ℕ) → A → List A
-  with_one list index x = take index list ++ (x ∷ drop index list)
-
--- ---- Nodes
-
-pub record Links : Type 0 where
-  pub previous : Pointer
-  pub next : Pointer
-
-pub record Node (L A : Type 0) : Type 0 where
-  pub links : L
-  pub value : A
-
 mod _ {L A : Type 0} where
-  unfoldable pub links_of : List (Entry (Node L A)) → List (Entry L)
-  links_of nodes = map (λ (it : Entry (Node L A)). entry it.address it.value.links) nodes
-
-  unfoldable pub values_of : List (Entry (Node L A)) → List A
-  values_of nodes = map (λ (it : Entry (Node L A)). it.value.value) nodes
-
--- Nodes whose values are lent, as they are now and as they end.
 mod _ {L A : Type 0} where
-  abbrev pub seen_by : (MutValue A → A) → Entry (Node L (MutValue A)) → Entry (Node L A)
-  seen_by part it = entry it.address (record { links = it.value.links; value = part it.value.value })
-
-  unfoldable pub olds : List (Entry (Node L (MutValue A))) → List (Entry (Node L A))
-  olds nodes = map (seen_by λ it. it.old) nodes
-
-  unfoldable pub news : List (Entry (Node L (MutValue A))) → List (Entry (Node L A))
-  news nodes = map (seen_by λ it. it.new) nodes
-
-abbrev pub or_null : Option (Entry Links) → Entry Links
+node nodes index = or_null (get_elem? nodes index)
 or_null (some it) = it
 or_null none =
-    let null : Pointer = record { address = 0; provenance = no_provenance } in
-    entry null (record { previous = null; next = null })
-
+pub mod Owning
+pub record Entry (A : Type 0) : Type 0 where
+pub record Links : Type 0 where
+pub record Node (L A : Type 0) : Type 0 where
 unfoldable pub node : List (Entry Links) → (index : ℕ) → Entry Links
-node nodes index = or_null (get_elem? nodes index)
-
--- Neighbors point to each other, except for the node at `gap` and the one before it.
-abbrev pub AreLinkedBut : List (Entry Links) → (gap : ℕ) → Type 0
-AreLinkedBut nodes gap =
-    (i j : ℕ) → j ≡ i + 1 → j < length nodes → j ≢ gap
-    → ((node nodes i).value.next ≡ (node nodes j).address)
-      × ((node nodes j).value.previous ≡ (node nodes i).address)
-
--- The first node's `previous` and the last one's `next` may be anything.
-abbrev pub AreLinked : List (Entry Links) → Type 0
-AreLinked nodes = AreLinkedBut nodes 0
-
--- `next` is the node at `start`, and `previous` is the one before `end`, unless there are none.
-abbrev pub AreEnds : List (Entry Links) → Links → (start end : ℕ) → Type 0
-AreEnds nodes ends start end =
-    start < end
-    → (ends.next ≡ (node nodes start).address) × (ends.previous ≡ (node nodes (end - 1)).address)
-
-abbrev pub AreAround : List (Entry Links) → Links → (index : ℕ) → Type 0
-AreAround nodes cut index =
-    (0 < index → cut.previous ≡ (node nodes (index - 1)).address)
-    × (index < length nodes → cut.next ≡ (node nodes index).address)

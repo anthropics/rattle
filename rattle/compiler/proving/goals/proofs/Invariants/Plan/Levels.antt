@@ -1,27 +1,27 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Levels {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.goals.crate.given {𝓁} as goal
 
-abbrev pub plan-levels-impl-Plan-a-add_types : goal.plan-levels-impl-Plan-a-add_types-given {0}
-plan-levels-impl-Plan-a-add_types = record {
-  loop-pending = λ now. Unit;
+
+
+        now.index λ index-at. Unit;
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+    goal.plan-levels-impl-Plan-a-levels_through-given {0}
   loop-field = λ now. Unit;
+  loop-index = λ now.
   loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index. Unit;
   loop-levels = λ now. Unit;
-}
-
+  loop-pending = λ now. Unit;
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub plan-levels-impl-Plan-a-add_types : goal.plan-levels-impl-Plan-a-add_types-given {0}
 abbrev pub plan-levels-impl-Plan-a-levels_through :
-    goal.plan-levels-impl-Plan-a-levels_through-given {0}
-plan-levels-impl-Plan-a-levels_through = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
 abbrev pub plan-levels-numbered : goal.plan-levels-numbered-given {0}
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget
+mod Levels {𝓁} ⦃this_target : ThisTarget⦄ where
+plan-levels-impl-Plan-a-add_types = record {
+plan-levels-impl-Plan-a-levels_through = record {
 plan-levels-numbered = record { loop-it = λ now. Unit }
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.goals.crate.given {𝓁} as goal
+}
+}

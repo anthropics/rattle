@@ -1,59 +1,59 @@
--- Copyright (c) 2024 Bjørn Kjos-Hanssen. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bjørn Kjos-Hanssen, Patrick Massot
--- Modified by Anthropic, 2026-12-13
---
--- # Local maxima from monotonicity and antitonicity
---
--- In this file we prove a lemma that is useful for the First Derivative Test in calculus,
--- and its dual.
---
--- ## Main statements
---
--- * `IsLocalMax.of_mono_anti` : if a function `f` is monotone to the left of `x`
---   and antitone to the right of `x` then `f` has a local maximum at `x`.
---
--- * `IsLocalMin.of_anti_mono` : the dual statement for minima.
 
-from mathlib.Order.Filter.Extr use IsMaxFilterᵖ, IsMinFilterᵖ
-use mathlib.Order.Interval.Set.Defs.Set
-use mathlib.Order.OrderDual.OrderDual
-from mathlib.Prelude.Base use Coded, ◌<◌, ◌≤ᵖ◌
-from mathlib.Prelude.Basic use
+
+
+          unfold OrderDual in h₁ in
+        IsLocalMax.of_mono_anti g₀ g₁ {f = λ x. OrderDual.wrap (f x)} (unfold OrderDual in h₀)
+      (g₀ : a < b) (g₁ : b < c) {f : α → β} (h₀ : AntitoneOn f (Set.Ioc a b))
+      (g₀ : a < b) (g₁ : b < c) {f : α → β} (h₀ : MonotoneOn f (Set.Ioc a b))
+      (h₁ : AntitoneOn f (Set.Ico b c))
+      (h₁ : MonotoneOn f (Set.Ico b c))
+      IsMaxOn.is_local_max (IsMaxOn.Ioo_of_mono_anti h₀ h₁) (Ioo-mem-nhds g₀ g₁)
+      let r =
+      unfold OrderDual in r
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
+      → IsLocalMax f b
+      → IsLocalMin f b
+      ⦃octα : OrderClosedTopology α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {a b c : α}
+      ⦃octα : OrderClosedTopology α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {a b c : α}
     AntitoneOn, AntitoneOnᵖ, DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder,
+    distrib_lattice_of_linear_order
     MonotoneOn, MonotoneOnᵖ, OrderDual, OrderDual-coded, OrderDual-preorder,
     PartialOrder-to_preorder, Preorder, Preorder-to_lt, SemilatticeInf-to_partial_order,
-    distrib_lattice_of_linear_order
+  -- a local maximum at `b`.
+  -- a local minimum at `b`.
+  -- If `f` is antitone on `Ioc a b` and monotone on `Ico b c` then `f` has
+  -- If `f` is monotone on `Ioc a b` and antitone on `Ico b c` then `f` has
+  of_anti_mono g₀ g₁ {f} h₀ h₁ =
+  of_mono_anti g₀ g₁ h₀ h₁ =
+  pub from mathlib.Order.Filter.Extr.IsMaxOn use Ioo_of_mono_anti
+  pub from mathlib.Topology.Order.LocalExtr.IsMaxOn use is_local_max
+  pub of_anti_mono {ℓ κ} :
+  pub of_mono_anti {ℓ κ} :
+  unfolding AntitoneOnᵖ IsLocalMaxᵖ IsLocalMinᵖ IsMaxFilterᵖ IsMinFilterᵖ MonotoneOnᵖ ◌≤ᵖ◌
+--
+--
+--
+--
+--
+--   and antitone to the right of `x` then `f` has a local maximum at `x`.
+-- # Local maxima from monotonicity and antitonicity
+-- ## Main statements
+-- * `IsLocalMax.of_mono_anti` : if a function `f` is monotone to the left of `x`
+-- * `IsLocalMin.of_anti_mono` : the dual statement for minima.
+-- and its dual.
+-- Authors: Bjørn Kjos-Hanssen, Patrick Massot
+-- Copyright (c) 2024 Bjørn Kjos-Hanssen. All rights reserved.
+-- In this file we prove a lemma that is useful for the First Derivative Test in calculus,
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Order.Filter.Extr use IsMaxFilterᵖ, IsMinFilterᵖ
+from mathlib.Prelude.Base use Coded, ◌<◌, ◌≤ᵖ◌
+from mathlib.Prelude.Basic use
 from mathlib.Prelude.Topology use Ioo-mem-nhds, OrderClosedTopology, TopologicalSpace
 from mathlib.Topology.Order.LocalExtr use IsLocalMax, IsLocalMaxᵖ, IsLocalMin, IsLocalMinᵖ
 mod IsMaxOn where
-  pub from mathlib.Order.Filter.Extr.IsMaxOn use Ioo_of_mono_anti
-  pub from mathlib.Topology.Order.LocalExtr.IsMaxOn use is_local_max
-
 pub mod IsLocalMax where
-  -- If `f` is monotone on `Ioc a b` and antitone on `Ico b c` then `f` has
-  -- a local maximum at `b`.
-  pub of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
-      ⦃octα : OrderClosedTopology α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {a b c : α}
-      (g₀ : a < b) (g₁ : b < c) {f : α → β} (h₀ : MonotoneOn f (Set.Ioc a b))
-      (h₁ : AntitoneOn f (Set.Ico b c))
-      → IsLocalMax f b
-  of_mono_anti g₀ g₁ h₀ h₁ =
-      IsMaxOn.is_local_max (IsMaxOn.Ioo_of_mono_anti h₀ h₁) (Ioo-mem-nhds g₀ g₁)
-
 pub mod IsLocalMin where
-  -- If `f` is antitone on `Ioc a b` and monotone on `Ico b c` then `f` has
-  -- a local minimum at `b`.
-  pub of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
-      ⦃octα : OrderClosedTopology α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {a b c : α}
-      (g₀ : a < b) (g₁ : b < c) {f : α → β} (h₀ : AntitoneOn f (Set.Ioc a b))
-      (h₁ : MonotoneOn f (Set.Ico b c))
-      → IsLocalMin f b
-  unfolding AntitoneOnᵖ IsLocalMaxᵖ IsLocalMinᵖ IsMaxFilterᵖ IsMinFilterᵖ MonotoneOnᵖ ◌≤ᵖ◌
-  of_anti_mono g₀ g₁ {f} h₀ h₁ =
-      let r =
-        IsLocalMax.of_mono_anti g₀ g₁ {f = λ x. OrderDual.wrap (f x)} (unfold OrderDual in h₀)
-          unfold OrderDual in h₁ in
-      unfold OrderDual in r
+use mathlib.Order.Interval.Set.Defs.Set
+use mathlib.Order.OrderDual.OrderDual

@@ -1,140 +1,140 @@
--- Copyright (c) 2022 Rémy Degenne. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
--- Modified by Anthropic, 2026-12-13
---
--- # Finitely strongly measurable functions in `Lp`
---
--- Functions in `Lp` for 0 < p < ∞ are finitely strongly measurable.
---
--- ## Main statements
---
--- * `MemLp.aefin_strongly_measurable`: if `MemLp f p μ` with 0 < p < ∞, then
---   `AeFinStronglyMeasurable f μ`.
--- * `Lp.fin_strongly_measurable`: for 0 < p < ∞, `Lp` functions are finitely strongly measurable.
---
--- ## References
---
--- * [Hytönen, Tuomas, Jan Van Neerven, Mark Veraar, and Lutz Weis. Analysis in Banach spaces.
---   Springer, 2016.][Hytonen_VanNeerven_Veraar_Wies_2016]
 
-use mathlib.Algebra.CharZero.Defs.NeZero
+
+
+
+
+
+
+
+                    (Set.mem-insert_iff.1 (or_inr (Set.mem-range.1 (∣ (x, refl) ∣₁)))))))) ∣₁)
+                  rw Set.union-singleton
+                (Set.Subset.unfold (subset-closure) (f x) (
+                (simp (Set.union-singleton, Set.mem-insert_iff, Set.mem-range, logic) tt)
+                (SimpleFunc.MemLp-approx_on-range f_meas ⦃sepf = this⦄ hf n) hp_ne_zero hp_ne_top,
+                ⦃seps = this⦄
+              ((congr_ae (AeStronglyMeasurable.ae-eq-mk hA)).0 hf)
+              (AeStronglyMeasurable.StronglyMeasurable-mk hA) hp_ne_zero hp_ne_top,
+              SimpleFunc.measure-support-lt-top_of_MemLp (fs n)
+              SimpleFunc.Tendsto-approx_on f_meas
+            (FinStronglyMeasurable-of_StronglyMeasurable
+            (simp (Set.union-singleton, Set.mem-insert_iff, Set.mem-range, logic) tt)
+            (λ n.
+            AeStronglyMeasurable.ae-eq-mk hA)) ∣₁)
+            λ x.
+            ⦃seps = this⦄ in
+          SimpleFunc.approx_on f f_meas (Set.range f ∪ ｛ 𝟘 ｝ˢ) 𝟘
+          ∣ (AeStronglyMeasurable.mk f hA,
+          ∣ (fs,
+        (hp_ne_top : p ≢ ∞)
+        (hp_ne_zero : p ≢ 𝟘) (hp_ne_top : p ≢ ∞)
+        (one-ne-zero ⦃h = NeZero.char_zero_one⦄) EnnReal.coe-ne-top
+        AeFinStronglyMeasurable.fold (
+        FinStronglyMeasurable.fold (
+        hp_ne_zero hp_ne_top
+        let f_meas = StronglyMeasurable.measurable hf_meas in
+        let fs =
+        let hA = aestrongly_measurable hf in
+        let instance igB : BorelSpace G = BorelSpace.intro refl in
+        let instance igG = borel G in
+        let this = StronglyMeasurable.SeparableSpace-range-union-singleton hf_meas in
+        {p : ℝ≥0∞} {μ : Measure α} {f : α → G} (hf : MemLp f p μ) (hf_meas : StronglyMeasurable f)
+        {p : ℝ≥0∞} {μ : Measure α} {f : α → G} (hf : MemLp f p μ) (hp_ne_zero : p ≢ 𝟘)
+        → AeFinStronglyMeasurable f μ
+        → FinStronglyMeasurable f μ
+      (hp_ne_top : p ≢ ∞)
+      MemLp-approx_on-range, measure-support-lt-top_of_MemLp
+      MemLp.aefin_strongly_measurable (MemLp.one_iff_Integrable.1 hf)
+      MemLp.FinStronglyMeasurable-of_StronglyMeasurable (mem_lp f) (strongly_measurable f)
+      Tendsto-approx_on, approx_on
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃m0 : MeasurableSpace α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃m0 : MeasurableSpace α⦄
+      → AeFinStronglyMeasurable f μ
+      → FinStronglyMeasurable ⟦ f.0 ⟧ᵐ μ
+      ⦃gG : NormedAddCommGroup G⦄ where
+      ⦃gG : NormedAddCommGroup G⦄ {p : ℝ≥0∞} {μ : Measure α} (f : ↥ (Lp G p μ)) (hp_ne_zero : p ≢ 𝟘)
+      ⦃gG : NormedAddCommGroup G⦄ {μ : Measure α} {f : α → G} (hf : Integrable f μ)
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddSubgroup-set_like-sort, NegZeroClass-to_zero,
+    aefin_strongly_measurable {f} hf hp_ne_zero hp_ne_top =
+    AeFinStronglyMeasurable
+    BorelSpace, BorelSpace-opens_measurable, MeasurableSpace, Measure, borel
+    Coded, El-coded, El-encodes, logic, or_inr, refl, Π_encodes, →_encodes, 𝟘, ↥◌, ◌∪◌, ◌≤ᵖ◌
+    ContinuousENorm-to_enorm, ESeminormedAddMonoid-to_continuous_enorm,
+    EMetricSpace-to_pseudo_emetric_space, MetricSpace-to_emetric_space,
+    EnnReal-add_comm_monoid_with_one, EnnReal-char_zero, EnnReal-coded, EnnReal-has_one,
+    EnnReal-has_zero, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    FinStronglyMeasurable, StronglyMeasurable
+    FinStronglyMeasurable-of_StronglyMeasurable {f} hf hf_meas hp_ne_zero hp_ne_top =
+    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_seminormed_add_comm_group,
+    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
+    pub aefin_strongly_measurable :
+    pub FinStronglyMeasurable-of_StronglyMeasurable :
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_eseminormed_add_monoid,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, one-ne-zero
+    unfolding ◌≤ᵖ◌
+    UniformSpace-to_topological_space, subset-closure
+    ℝ≥0∞, ∞
+  aefin_strongly_measurable hf =
+  fin_strongly_measurable f hp_ne_zero hp_ne_top =
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃m0 : MeasurableSpace α⦄
+  pub aefin_strongly_measurable {ℓ κ} :
+  pub fin_strongly_measurable {ℓ κ} :
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, union-singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-range, range
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MemLp use one_iff_Integrable
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use congr_ae
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.MemLp use aestrongly_measurable
+  pub from mathlib.MeasureTheory.Function.LpSpace.Basic.Lp use mem_lp, strongly_measurable
+  pub from mathlib.MeasureTheory.Function.SimpleFuncDense.SimpleFunc use
+  pub from mathlib.MeasureTheory.Function.SimpleFuncDenseLp.SimpleFunc use
+  pub mod Subset where
+--
+--
+--
+--
+--
+--
+--   `AeFinStronglyMeasurable f μ`.
+--   Springer, 2016.][Hytonen_VanNeerven_Veraar_Wies_2016]
+-- # Finitely strongly measurable functions in `Lp`
+-- ## Main statements
+-- ## References
+-- * [Hytönen, Tuomas, Jan Van Neerven, Mark Veraar, and Lutz Weis. Analysis in Banach spaces.
+-- * `Lp.fin_strongly_measurable`: for 0 < p < ∞, `Lp` functions are finitely strongly measurable.
+-- * `MemLp.aefin_strongly_measurable`: if `MemLp f p μ` with 0 < p < ∞, then
+-- Authors: Rémy Degenne
+-- Copyright (c) 2022 Rémy Degenne. All rights reserved.
+-- Functions in `Lp` for 0 < p < ∞ are finitely strongly measurable.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Base.Codes use ℕ_coded
-use mathlib.Basic.EnnReal.Basic.EnnReal
 from mathlib.Data.Set.Defs use Set-has_union, ｛◌｝ˢ
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
 from mathlib.MeasureTheory.Function.AeEqFun use ⟦◌⟧ᵐ
 from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
 from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp
 from mathlib.MeasureTheory.Function.LpSpace.Basic use Lp
 from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
-    AeFinStronglyMeasurable
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Measure use
+from mathlib.Prelude.Topology use
+from std.Logic use ◌≢◌
+mod Set where
+mod SimpleFunc where
+pub mod Integrable where
+pub mod Lp where
+pub mod Lp where
+pub mod MemLp where
+pub mod MemLp where
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Basic.EnnReal.Basic.EnnReal
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
 use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable
 use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use
-    FinStronglyMeasurable, StronglyMeasurable
 use mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.FinStronglyMeasurable
 use mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddSubgroup-set_like-sort, NegZeroClass-to_zero,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, one-ne-zero
-from mathlib.Prelude.Analysis use
-    ContinuousENorm-to_enorm, ESeminormedAddMonoid-to_continuous_enorm,
-    EnnReal-add_comm_monoid_with_one, EnnReal-char_zero, EnnReal-coded, EnnReal-has_one,
-    EnnReal-has_zero, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_seminormed_add_comm_group,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_eseminormed_add_monoid,
-    ℝ≥0∞, ∞
-from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, logic, or_inr, refl, Π_encodes, →_encodes, 𝟘, ↥◌, ◌∪◌, ◌≤ᵖ◌
-from mathlib.Prelude.Measure use
-    BorelSpace, BorelSpace-opens_measurable, MeasurableSpace, Measure, borel
-from mathlib.Prelude.Topology use
-    EMetricSpace-to_pseudo_emetric_space, MetricSpace-to_emetric_space,
-    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
-    UniformSpace-to_topological_space, subset-closure
-from std.Logic use ◌≢◌
-pub mod Lp where
-  pub from mathlib.MeasureTheory.Function.LpSpace.Basic.Lp use mem_lp, strongly_measurable
-pub mod MemLp where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MemLp use one_iff_Integrable
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use congr_ae
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.MemLp use aestrongly_measurable
-
-mod Set where
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, union-singleton
-  pub from mathlib.Data.Set.Operations.Set use mem-range, range
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
-
-mod SimpleFunc where
-  pub from mathlib.MeasureTheory.Function.SimpleFuncDense.SimpleFunc use
-      Tendsto-approx_on, approx_on
-  pub from mathlib.MeasureTheory.Function.SimpleFuncDenseLp.SimpleFunc use
-      MemLp-approx_on-range, measure-support-lt-top_of_MemLp
-
-pub mod MemLp where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gG : NormedAddCommGroup G⦄ where
-    pub FinStronglyMeasurable-of_StronglyMeasurable :
-        {p : ℝ≥0∞} {μ : Measure α} {f : α → G} (hf : MemLp f p μ) (hf_meas : StronglyMeasurable f)
-        (hp_ne_zero : p ≢ 𝟘) (hp_ne_top : p ≢ ∞)
-        → FinStronglyMeasurable f μ
-    unfolding ◌≤ᵖ◌
-    FinStronglyMeasurable-of_StronglyMeasurable {f} hf hf_meas hp_ne_zero hp_ne_top =
-        let instance igG = borel G in
-        let instance igB : BorelSpace G = BorelSpace.intro refl in
-        let this = StronglyMeasurable.SeparableSpace-range-union-singleton hf_meas in
-        let f_meas = StronglyMeasurable.measurable hf_meas in
-        let fs =
-          SimpleFunc.approx_on f f_meas (Set.range f ∪ ｛ 𝟘 ｝ˢ) 𝟘
-            (simp (Set.union-singleton, Set.mem-insert_iff, Set.mem-range, logic) tt)
-            ⦃seps = this⦄ in
-        FinStronglyMeasurable.fold (
-          ∣ (fs,
-            (λ n.
-              SimpleFunc.measure-support-lt-top_of_MemLp (fs n)
-                (SimpleFunc.MemLp-approx_on-range f_meas ⦃sepf = this⦄ hf n) hp_ne_zero hp_ne_top,
-            λ x.
-              SimpleFunc.Tendsto-approx_on f_meas
-                (simp (Set.union-singleton, Set.mem-insert_iff, Set.mem-range, logic) tt)
-                ⦃seps = this⦄
-                (Set.Subset.unfold (subset-closure) (f x) (
-                  rw Set.union-singleton
-                    (Set.mem-insert_iff.1 (or_inr (Set.mem-range.1 (∣ (x, refl) ∣₁)))))))) ∣₁)
-
-    pub aefin_strongly_measurable :
-        {p : ℝ≥0∞} {μ : Measure α} {f : α → G} (hf : MemLp f p μ) (hp_ne_zero : p ≢ 𝟘)
-        (hp_ne_top : p ≢ ∞)
-        → AeFinStronglyMeasurable f μ
-    aefin_strongly_measurable {f} hf hp_ne_zero hp_ne_top =
-        let hA = aestrongly_measurable hf in
-        AeFinStronglyMeasurable.fold (
-          ∣ (AeStronglyMeasurable.mk f hA,
-            (FinStronglyMeasurable-of_StronglyMeasurable
-              ((congr_ae (AeStronglyMeasurable.ae-eq-mk hA)).0 hf)
-              (AeStronglyMeasurable.StronglyMeasurable-mk hA) hp_ne_zero hp_ne_top,
-            AeStronglyMeasurable.ae-eq-mk hA)) ∣₁)
-
-pub mod Integrable where
-  pub aefin_strongly_measurable {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gG : NormedAddCommGroup G⦄ {μ : Measure α} {f : α → G} (hf : Integrable f μ)
-      → AeFinStronglyMeasurable f μ
-  aefin_strongly_measurable hf =
-      MemLp.aefin_strongly_measurable (MemLp.one_iff_Integrable.1 hf)
-        (one-ne-zero ⦃h = NeZero.char_zero_one⦄) EnnReal.coe-ne-top
-
-pub mod Lp where
-  pub fin_strongly_measurable {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gG : NormedAddCommGroup G⦄ {p : ℝ≥0∞} {μ : Measure α} (f : ↥ (Lp G p μ)) (hp_ne_zero : p ≢ 𝟘)
-      (hp_ne_top : p ≢ ∞)
-      → FinStronglyMeasurable ⟦ f.0 ⟧ᵐ μ
-  fin_strongly_measurable f hp_ne_zero hp_ne_top =
-      MemLp.FinStronglyMeasurable-of_StronglyMeasurable (mem_lp f) (strongly_measurable f)
-        hp_ne_zero hp_ne_top

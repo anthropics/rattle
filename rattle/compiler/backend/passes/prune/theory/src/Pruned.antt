@@ -1,15 +1,89 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      item.initial))
+                  ≡ value_of_constant source placement item.id (context_in source terms)
+                → value_of_constant target placement item.id (context_in target terms) item.initial
+              ≡ type_layout (context_in source terms) item.type)
+            × ((placement : Placement source.declarations.target)
+          → (type_layout (context_in target terms) item.type
+          → Allows new may_hang behavior
+          → Allows old may_hang behavior)
+          → static_terms source item ≡ some terms
+        (starting_at config source main result)
+      (static_terms target item ≡ static_terms source item)
+      × ((may_hang : HangingCalls) (behavior : Behavior)
+      × ((terms : Environment)
+    (config : RuntimeConfig) (source : Program) (main : FunctionId) (kept : Items)
+    (result : Concrete)
+    (source : Program) (main : FunctionId) (kept : Items) (item : Static)
+    Function, FunctionId, Impl, ImplId, Static, StaticId, ThreadLocal, TypeDefinition, TypeId
+    impls = items.impls;
+    instantiate program.declarations (record { parameter_count = 0; terms = item.terms }) []
+    IsSafe old
+    thread_locals = items.thread_locals;
+    types = items.types;
+    → IsIn item source.statics
+    → IsPruned source main kept
+    → IsPruned source main kept
+    → IsSafe new
+    → let target = with_items source kept in
+    → MayReplace (starting_at config (with_items source kept) main result)
+  -- Other foreign code could call any function.
+  config = config;
+  declarations = record program.declarations {
+  functions = items.functions;
+  functions = program.functions;
+  impls = program.declarations.impls;
+  main = call (plain_callee main) [] result;
+  program = program;
+  pub function : new.functions id ≡ old.functions id
+  pub functions : FunctionId → Option Function
+  pub impl : new.impls id ≡ old.impls id
+  pub impls : ImplId → Option Impl
+  pub is_tame : IsTame source.foreign
+  pub keeps : (id : Name) → Reaches source main id → IsSameAt kept (items_of source) id
+  pub thread_local : new.thread_locals id ≡ old.thread_locals id
+  pub thread_locals : StaticId → Option ThreadLocal
+  pub type : new.types id ≡ old.types id
+  pub types : TypeId → Option TypeDefinition
+  thread_locals = program.declarations.thread_locals;
+  types = program.declarations.types;
+  };
+-- all of them stay.
 -- Copyright 2026 Anthropic PBC
+-- Each static has the terms, layout and first value that it had.
+-- It can come before or after any other pass.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- Statics aren't among them. Each takes addresses that the program could otherwise be given, so
+-- The backend's premise carries over to the new program, and its conclusion carries back.
+-- What isn't reached may be dropped, or replaced by anything.
 -- When one whole program is another without what `main` can't reach.
-
+abbrev pub context_in : Program → Environment → Context
+abbrev pub items_of : Program → Items
+abbrev pub MayReplace : (new old : Source) → Type 0
+abbrev pub PruningComposes : Type 0
+abbrev pub PruningKeepsStatics : Type 0
+abbrev pub starting_at : RuntimeConfig → Program → (main : FunctionId) (result : Concrete) → Source
+abbrev pub static_terms : Program → Static → Option Environment
+abbrev pub with_items : Program → Items → Program
+context_in program terms = record { declarations = program.declarations; environment = terms }
 from RattleBehavior.Behavior use Allows, Behavior, HangingCalls, IsSafe, Source
 from RattleBehavior.Budget use RuntimeConfig
 from RattleDenotation.Context use Context, type_layout
 from RattleDenotation.Operations use call
 from RattleDenotation.Program use Program
 from RattleLanguage.Syntax use
-    Function, FunctionId, Impl, ImplId, Static, StaticId, ThreadLocal, TypeDefinition, TypeId
 from RattleLanguage.Types use Concrete, Environment, instantiate
 from RattleMachine.Statics use Placement, value_of_constant
 from RattleMirOptimizer.Foreign use IsTame
@@ -20,90 +94,16 @@ from RattleTables.Table use IsIn
 from std.List use []
 from std.Option use Option, some
 from std.Path use ◌≡◌
-
--- Statics aren't among them. Each takes addresses that the program could otherwise be given, so
--- all of them stay.
-pub record Items : Type 0 where
-  pub functions : FunctionId → Option Function
-  pub types : TypeId → Option TypeDefinition
-  pub impls : ImplId → Option Impl
-  pub thread_locals : StaticId → Option ThreadLocal
-
-abbrev pub items_of : Program → Items
 items_of program = record {
-  functions = program.functions;
-  types = program.declarations.types;
-  impls = program.declarations.impls;
-  thread_locals = program.declarations.thread_locals;
-}
-
-abbrev pub with_items : Program → Items → Program
-with_items program items = record program {
-  functions = items.functions;
-  declarations = record program.declarations {
-    types = items.types;
-    impls = items.impls;
-    thread_locals = items.thread_locals;
-  };
-}
-
-pub record IsSameAt (new old : Items) (id : Name) : Type 0 where
-  pub function : new.functions id ≡ old.functions id
-  pub type : new.types id ≡ old.types id
-  pub impl : new.impls id ≡ old.impls id
-  pub thread_local : new.thread_locals id ≡ old.thread_locals id
-
--- What isn't reached may be dropped, or replaced by anything.
-pub record IsPruned (source : Program) (main : FunctionId) (kept : Items) : Type 0 where
-  -- Other foreign code could call any function.
-  pub is_tame : IsTame source.foreign
-  pub keeps : (id : Name) → Reaches source main id → IsSameAt kept (items_of source) id
-
--- The backend's premise carries over to the new program, and its conclusion carries back.
-abbrev pub MayReplace : (new old : Source) → Type 0
 MayReplace new old =
-    IsSafe old
-    → IsSafe new
-      × ((may_hang : HangingCalls) (behavior : Behavior)
-          → Allows new may_hang behavior
-          → Allows old may_hang behavior)
-
-abbrev pub starting_at : RuntimeConfig → Program → (main : FunctionId) (result : Concrete) → Source
-starting_at config program main result = record {
-  program = program;
-  main = call (plain_callee main) [] result;
-  config = config;
-}
-
--- It can come before or after any other pass.
-abbrev pub PruningComposes : Type 0
 PruningComposes =
-    (config : RuntimeConfig) (source : Program) (main : FunctionId) (kept : Items)
-    (result : Concrete)
-    → IsPruned source main kept
-    → MayReplace (starting_at config (with_items source kept) main result)
-        (starting_at config source main result)
-
-abbrev pub static_terms : Program → Static → Option Environment
-static_terms program item =
-    instantiate program.declarations (record { parameter_count = 0; terms = item.terms }) []
-
-abbrev pub context_in : Program → Environment → Context
-context_in program terms = record { declarations = program.declarations; environment = terms }
-
--- Each static has the terms, layout and first value that it had.
-abbrev pub PruningKeepsStatics : Type 0
 PruningKeepsStatics =
-    (source : Program) (main : FunctionId) (kept : Items) (item : Static)
-    → IsPruned source main kept
-    → IsIn item source.statics
-    → let target = with_items source kept in
-      (static_terms target item ≡ static_terms source item)
-      × ((terms : Environment)
-          → static_terms source item ≡ some terms
-          → (type_layout (context_in target terms) item.type
-              ≡ type_layout (context_in source terms) item.type)
-            × ((placement : Placement source.declarations.target)
-                → value_of_constant target placement item.id (context_in target terms) item.initial
-                  ≡ value_of_constant source placement item.id (context_in source terms)
-                      item.initial))
+pub record IsPruned (source : Program) (main : FunctionId) (kept : Items) : Type 0 where
+pub record IsSameAt (new old : Items) (id : Name) : Type 0 where
+pub record Items : Type 0 where
+starting_at config program main result = record {
+static_terms program item =
+with_items program items = record program {
+}
+}
+}

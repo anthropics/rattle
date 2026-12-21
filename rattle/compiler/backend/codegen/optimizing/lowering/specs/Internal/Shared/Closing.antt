@@ -1,8 +1,48 @@
+
+
+
+
+
+
+
+
+
+      passes ≡ true
+      passes ≡ true
+      shared.is_generic ≡ false
+      → (is_gone : ℕ → Bool) → AreGone pass is_gone
+      → (is_gone : ℕ → Bool) → AreGone pass is_gone
+      → (it : Run) → ServesShared it pass shared
+      → rest is_gone ≡ true
+      → rest it.plan.is_open ≡ true
+      → ServesShared it pass shared
+      → shared.is_generic ≡ false
+      → statement_is_closed it.plan.is_open statement ≡ true
+      → test is_gone ≡ true
+      → whole is_gone ≡ true
+      → whole it.plan.is_open ≡ true
+    (rest whole : (is_open : ℕ → Bool) → Bool) : Type 1 where
+    (statement : Mir.Statement) : Type 1 where
+    (test : (is_open : ℕ → Bool) → Bool) : Type 1 where
+    before.is_generic ≡ true
+    → Closes old before true (λ is_open. words_are_closed is_open statement)
+    → WalksLeaf old new before after statement
+  pub finds :
+  pub finds :
+  pub holds :
+  pub holds : (it : Run)
+  pub holds : passes ≡ true → (it : Run) → ServesShared it pass shared → test it.plan.is_open ≡ true
+-- A statement of a generic function, which may name open locals.
 -- Copyright 2026 Anthropic PBC
+-- If the check passes, so does the test in each call of a generic function. In another function,
+-- it passes when only locals with no value at hand are left out.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- What is left to check is enough.
 -- What the checks for open operands say.
-
+abbrev pub is_uninit_in : List Term → (index : ℕ) → Bool
+abbrev pub ServesShared : Run → Lowering → Shared → Type 1
+abbrev pub step_is_closed : (is_open : ℕ → Bool) → Projection → Bool
+abbrev pub WalksOpen : (old new : Lowering) (before after : Shared) → Mir.Statement → Type 1
 from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.mir.specs.Meaning use operand_of
 from Rattle.mir.specs.Types.TyTerm use Term
@@ -13,59 +53,19 @@ from Rattle.to_mid.specs.Internal.Control.Overlays use AreGone
 from Rattle.to_mid.specs.Internal.Control.Walking use Serves, WalksLeaf
 from Rattle.to_mid.specs.Internal.Statements use fixed
 from Rattle.to_mid.types use function-Lowering as Lowering, shared-Shared as Shared
-use RattleLanguage.Syntax as Mir
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
-
-abbrev pub ServesShared : Run → Lowering → Shared → Type 1
-ServesShared it pass shared = Serves it (fixed pass) shared × (shared.is_generic ≡ true)
-
--- If the check passes, so does the test in each call of a generic function. In another function,
--- it passes when only locals with no value at hand are left out.
-pub record Closes (pass : Lowering) (shared : Shared) (passes : Bool)
-    (test : (is_open : ℕ → Bool) → Bool) : Type 1 where
-  pub holds : passes ≡ true → (it : Run) → ServesShared it pass shared → test it.plan.is_open ≡ true
-  pub finds :
-      passes ≡ true
-      → shared.is_generic ≡ false
-      → (is_gone : ℕ → Bool) → AreGone pass is_gone
-      → test is_gone ≡ true
-
-pub record ClosesWhole (pass : Lowering) (shared : Shared) (passes : Bool)
-    (statement : Mir.Statement) : Type 1 where
-  pub holds :
-      passes ≡ true
-      → (it : Run) → ServesShared it pass shared
-      → statement_is_closed it.plan.is_open statement ≡ true
-
--- What is left to check is enough.
-pub record ClosesAfter (pass : Lowering) (shared : Shared)
-    (rest whole : (is_open : ℕ → Bool) → Bool) : Type 1 where
-  pub holds : (it : Run)
-      → ServesShared it pass shared
-      → rest it.plan.is_open ≡ true
-      → whole it.plan.is_open ≡ true
-  pub finds :
-      shared.is_generic ≡ false
-      → (is_gone : ℕ → Bool) → AreGone pass is_gone
-      → rest is_gone ≡ true
-      → whole is_gone ≡ true
-
--- A statement of a generic function, which may name open locals.
-abbrev pub WalksOpen : (old new : Lowering) (before after : Shared) → Mir.Statement → Type 1
-WalksOpen old new before after statement =
-    before.is_generic ≡ true
-    → Closes old before true (λ is_open. words_are_closed is_open statement)
-    → WalksLeaf old new before after statement
-
-abbrev pub step_is_closed : (is_open : ℕ → Bool) → Projection → Bool
-step_is_closed is_open (Projection.Element count) = is_closed is_open (operand_of count)
-step_is_closed is_open (Projection.Further count) = is_closed is_open (operand_of count)
-step_is_closed _ _ = true
-
-abbrev pub is_uninit_in : List Term → (index : ℕ) → Bool
-is_uninit_in [] _ = false
-is_uninit_in (Term-variants.MaybeUninit _ ∷ _) zero = true
 is_uninit_in (_ ∷ _) zero = false
 is_uninit_in (_ ∷ rest) (suc index) = is_uninit_in rest index
+is_uninit_in (Term-variants.MaybeUninit _ ∷ _) zero = true
+is_uninit_in [] _ = false
+pub record Closes (pass : Lowering) (shared : Shared) (passes : Bool)
+pub record ClosesAfter (pass : Lowering) (shared : Shared)
+pub record ClosesWhole (pass : Lowering) (shared : Shared) (passes : Bool)
+ServesShared it pass shared = Serves it (fixed pass) shared × (shared.is_generic ≡ true)
+step_is_closed _ _ = true
+step_is_closed is_open (Projection.Element count) = is_closed is_open (operand_of count)
+step_is_closed is_open (Projection.Further count) = is_closed is_open (operand_of count)
+use RattleLanguage.Syntax as Mir
+WalksOpen old new before after statement =

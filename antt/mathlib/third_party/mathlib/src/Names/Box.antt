@@ -1,45 +1,23 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Box`.
 
-pub from mathlib.Analysis.BoxIntegral.Box.Basic use Box
-pub from mathlib.Analysis.BoxIntegral.Box.Basic.Box use
+
+
+
     Antitone-lower, ContinuousOn-face-Icc, Disjoint-coe, Disjoint-with_bot_coe, Icc-eq-pi, Icc_def,
-    Icc·, Injective-coe, Ioo-subset-Icc, Ioo-subset-coe, IsBounded-Icc, IsCompact-Icc,
-    MapsTo-insert_nth-face, MapsTo-insert_nth-face-Icc, Monotone-face, Monotone-upper, Nonempty-coe,
-    WithBot-inf, bi_union-coe-eq-coe, coded, coe-bot, coe-coe, coe-eq-pi, coe-inf, coe-mk',
     coe-ne-empty, coe-ne-emptyᵖ, coe-subset-Icc, coe-subset-coe, coe-subset-coeᵖ, coe_inj,
     diam-Icc-le_of_distortion-le, dist-le-distortion-mul, distortion-eq_of_sub-eq-div, empty-ne-coe,
+    Disjoint-split_center_box, Injective-split_center_box, exists_mem-split_center_box,
+    Disjoint-split_lower-split_upper, coe-split_lower, coe-split_upper, split_lower-eq-bot,
     exists_mem, exists_seq_mono_Tendsto, ext, ext_iff, face-lower, face-mk, face-upper, face_mono,
+    exists_tagged_partition-IsHenstock-IsSubordinate_homothetic, subbox_induction_on
     has_le, has_membership, i_union-Ioo_of_Tendsto, inhabited, is_bounded, is_some_iff,
+    i_union-coe-split_center_box, mem-split_center_box, split_center_box-le,
+    Icc, Ioo, distortion, face, mk', to_set, with_bot_to_set
+    Icc·, Injective-coe, Ioo-subset-Icc, Ioo-subset-coe, IsBounded-Icc, IsCompact-Icc,
+    Ioo-ae-eq-Icc, MeasurableSet-Icc, MeasurableSet-Ioo, MeasurableSet-coe, coe-ae-eq-Icc,
     lattice_with_bot, le-Tfae, le_def, le_iff_Icc, le_iff_bounds, lower-le-upper, lower-lt-upper,
     lower-mem-Icc, lower-ne-upper, mem-coe, mem-coeᵖ, mem-mk, mem-univ-Ioc, mem_def, mk, mk'-eq-bot,
-    mk'-eq-coe, mk'-eq-coeᵖ, ne_of_Disjoint-coe, nndist-le-distortion-mul,
-    not-Disjoint-coe_iff_Nonempty-inter, partial_order, semilattice_sup, upper-mem, upper-mem-Icc,
-    with_bot_coe-subset_iff, with_bot_coe_inj
-unfoldable pub from mathlib.Analysis.BoxIntegral.Box.Basic.Box use
-    Icc, Ioo, distortion, face, mk', to_set, with_bot_to_set
-pub from mathlib.Analysis.BoxIntegral.Box.SubboxInduction.Box use
-    Disjoint-split_center_box, Injective-split_center_box, exists_mem-split_center_box,
-    i_union-coe-split_center_box, mem-split_center_box, split_center_box-le,
-    split_center_box_emb_apply, subbox_induction_on', upper-sub-lower-split_center_box
-unfoldable pub from mathlib.Analysis.BoxIntegral.Box.SubboxInduction.Box use
-    split_center_box, split_center_box_emb
-pub from mathlib.Analysis.BoxIntegral.Partition.Measure.Box use
-    Ioo-ae-eq-Icc, MeasurableSet-Icc, MeasurableSet-Ioo, MeasurableSet-coe, coe-ae-eq-Icc,
-    measure-Icc-lt-top, measure-coe-lt-top, volume-face-mul, volume_apply, volume_apply'
-pub from mathlib.Analysis.BoxIntegral.Partition.Split.Box use
-    Disjoint-split_lower-split_upper, coe-split_lower, coe-split_upper, split_lower-eq-bot,
-    split_lower-eq_self, split_lower-le, split_lower-ne-split_upper, split_lower_def,
-    split_upper-eq-bot, split_upper-eq_self, split_upper-le, split_upper_def
-unfoldable pub from mathlib.Analysis.BoxIntegral.Partition.Split.Box use split_lower, split_upper
-pub from mathlib.Analysis.BoxIntegral.Partition.SubboxInduction.Box use
-    exists_tagged_partition-IsHenstock-IsSubordinate_homothetic, subbox_induction_on
-pub from mathlib.Base.Exact.Paths.Box use H, path
-
--- ── rulesets
-pub ruleset simps = (mathlib.Analysis.BoxIntegral.Box.Basic.Box.Disjoint-with_bot_coe,
+    MapsTo-insert_nth-face, MapsTo-insert_nth-face-Icc, Monotone-face, Monotone-upper, Nonempty-coe,
     mathlib.Analysis.BoxIntegral.Box.Basic.Box.coe-bot,
     mathlib.Analysis.BoxIntegral.Box.Basic.Box.coe-coe,
     mathlib.Analysis.BoxIntegral.Box.Basic.Box.coe-inf,
@@ -75,7 +53,29 @@ pub ruleset simps = (mathlib.Analysis.BoxIntegral.Box.Basic.Box.Disjoint-with_bo
     mathlib.Analysis.BoxIntegral.Partition.Split.Box.split_lower-eq_self,
     mathlib.Analysis.BoxIntegral.Partition.Split.Box.split_upper-eq-bot,
     mathlib.Analysis.BoxIntegral.Partition.Split.Box.split_upper-eq_self)
-
+    measure-Icc-lt-top, measure-coe-lt-top, volume-face-mul, volume_apply, volume_apply'
+    mk'-eq-coe, mk'-eq-coeᵖ, ne_of_Disjoint-coe, nndist-le-distortion-mul,
+    not-Disjoint-coe_iff_Nonempty-inter, partial_order, semilattice_sup, upper-mem, upper-mem-Icc,
+    split_center_box, split_center_box_emb
+    split_center_box_emb_apply, subbox_induction_on', upper-sub-lower-split_center_box
+    split_lower-eq_self, split_lower-le, split_lower-ne-split_upper, split_lower_def,
+    split_upper-eq-bot, split_upper-eq_self, split_upper-le, split_upper_def
+    with_bot_coe-subset_iff, with_bot_coe_inj
+    WithBot-inf, bi_union-coe-eq-coe, coded, coe-bot, coe-coe, coe-eq-pi, coe-inf, coe-mk',
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `Box`.
+-- ── rulesets
+pub from mathlib.Analysis.BoxIntegral.Box.Basic use Box
+pub from mathlib.Analysis.BoxIntegral.Box.Basic.Box use
+pub from mathlib.Analysis.BoxIntegral.Box.SubboxInduction.Box use
+pub from mathlib.Analysis.BoxIntegral.Partition.Measure.Box use
+pub from mathlib.Analysis.BoxIntegral.Partition.Split.Box use
+pub from mathlib.Analysis.BoxIntegral.Partition.SubboxInduction.Box use
+pub from mathlib.Base.Exact.Paths.Box use H, path
 pub ruleset gcongr = (mathlib.Analysis.BoxIntegral.Box.Basic.Box.face_mono)
-
 pub ruleset grw_rules = (mathlib.Analysis.BoxIntegral.Box.Basic.Box.face_mono)
+pub ruleset simps = (mathlib.Analysis.BoxIntegral.Box.Basic.Box.Disjoint-with_bot_coe,
+unfoldable pub from mathlib.Analysis.BoxIntegral.Box.Basic.Box use
+unfoldable pub from mathlib.Analysis.BoxIntegral.Box.SubboxInduction.Box use
+unfoldable pub from mathlib.Analysis.BoxIntegral.Partition.Split.Box use split_lower, split_upper

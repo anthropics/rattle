@@ -1,74 +1,74 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! `alloc`'s boxes, with impls for this crate's types and traits.
 
-pub use ::alloc::boxed::*;
 
-use crate::fmt::{self, Debug, Display, Formatter};
-use crate::string::String;
 
-/// It is in the prelude, since `alloc` has no `String`.
-pub trait IntoString {
-    ghost text: { Self → List ℕ };
 
-    fn into_string(self) -> String
-        ensures { result ≡ text self };
-}
 
-impl String {
-    pub fn into_boxed_str(self) -> BoxStr
-        ensures { result ≡ self }
-    {
-        BoxStr::from(self)
-    }
-}
 
-impl IntoString for BoxStr {
-    ghost text = { λ it. it };
 
-    fn into_string(self) -> String {
-        String::from_valid(self.into_boxed_bytes().into_vec())
-    }
-}
 
-impl Debug for BoxStr {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Debug::fmt(&self.as_ref(), f)
-    }
-}
 
-impl Display for BoxStr {
-    ghost shows = { λ it. Some (specs.fmt.exactly it) };
 
-    fn fmt_to<W: fmt::Write>(&self, f: &mut Formatter<'_, W>) -> fmt::Result {
-        f.pad(BoxStr::as_ref(self))
-    }
 
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad(BoxStr::as_ref(self))
-    }
-}
 
-impl From<String> for BoxStr {
-    ghost from_gives = { λ text boxed. boxed ≡ text };
 
-    fn from(text: String) -> BoxStr {
-        unsafe { BoxStr::from_utf8_unchecked(text.into_valid().into_boxed_slice()) }
-    }
-}
 
-impl From<BoxStr> for String {
-    ghost from_gives = { λ boxed text. text ≡ boxed };
 
-    fn from(boxed: BoxStr) -> String {
+
         boxed.into_string()
-    }
-}
-
-impl<T: Debug> Debug for BoxSlice<T> {
+        BoxStr::from(self)
+        Debug::fmt(&self.as_ref(), f)
+        Debug::fmt(&self.as_ref(), f)
+        ensures { result ≡ self }
+        ensures { result ≡ text self };
+        f.pad(BoxStr::as_ref(self))
+        f.pad(BoxStr::as_ref(self))
+        String::from_valid(self.into_boxed_bytes().into_vec())
+        unsafe { BoxStr::from_utf8_unchecked(text.into_valid().into_boxed_slice()) }
     #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Debug::fmt(&self.as_ref(), f)
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    fn fmt_to<W: fmt::Write>(&self, f: &mut Formatter<'_, W>) -> fmt::Result {
+    fn from(boxed: BoxStr) -> String {
+    fn from(text: String) -> BoxStr {
+    fn into_string(self) -> String
+    fn into_string(self) -> String {
+    ghost from_gives = { λ boxed text. text ≡ boxed };
+    ghost from_gives = { λ text boxed. boxed ≡ text };
+    ghost shows = { λ it. Some (specs.fmt.exactly it) };
+    ghost text = { λ it. it };
+    ghost text: { Self → List ℕ };
+    pub fn into_boxed_str(self) -> BoxStr
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! `alloc`'s boxes, with impls for this crate's types and traits.
+/// It is in the prelude, since `alloc` has no `String`.
+impl Debug for BoxStr {
+impl Display for BoxStr {
+impl From<BoxStr> for String {
+impl From<String> for BoxStr {
+impl IntoString for BoxStr {
+impl String {
+impl<T: Debug> Debug for BoxSlice<T> {
+pub trait IntoString {
+pub use ::alloc::boxed::*;
+use crate::fmt::{self, Debug, Display, Formatter};
+use crate::string::String;
+}
+}
+}
+}
+}
+}
+}
 }

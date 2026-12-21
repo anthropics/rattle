@@ -1,9 +1,781 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            break;
+                        // It waits for the scopes inside that opening to end.
+                        if limit.is_some() {
+                        self.call(variable, callee, operands, step)?;
+                        self.end_openings_early(depth)?;
+                        self.forget_picks();
+                        self.name_of(step)?,
+                        self.prepare_call(callee, self.name_of(step)?)?;
+                        Typed::fixed(self.exprs.library("Never")),
+                        }
+                    "an `await` while a spent reference is in scope; move that loop or branch into an `async fn` of its own",
+                    &ty,
+                    &ty,
+                    ),
+                    ..
+                    ..
+                    if let Some(depth) = self.depth_that_fixes(key) {
+                    is_like_move: true,
+                    is_like_move: true,
+                    let key = self.key(Some(Atom::Local(local)));
+                    None => self.ask(
+                    None => {
+                    outlasting.push(found);
+                    place,
+                    place,
+                    Rvalue::Borrow(Access::Owning | Access::OwningPinned, place),
+                    self.begin_lifetime(key)
+                    self.discard(it.variable);
+                    self.end_lifetime(self.key_number(Some(Atom::Local(local))), step.point())?
+                    self.give_up(self.function.places().of(it.variable))?;
+                    self.give_up_pin(variable)?;
+                    self.give_up_undropped(place)?
+                    self.give_up_variable(it.variable)?;
+                    self.give_up_variable(variable)?;
+                    self.key(local.map(Atom::Local)),
+                    self.key(local.map(Atom::Local)),
+                    self.key(local.map(Atom::Local)),
+                    self.leave_to_caller(self.key(Some(Atom::Local(local))))?
+                    self.restore_invariant(place, self.name_of(step)?)?
+                    self.retire(it, ended)?;
+                    self.shorten(variable, &self.regions(lifetimes))
+                    Some(intrinsic) => self.intrinsic(intrinsic, variable, step)?,
+                    Some(proof) => proof,
+                    step.name().unwrap_or("borrow"),
+                    step.name().unwrap_or("borrow"),
+                    step.name().unwrap_or("borrow"),
+                    variable,
+                    variable,
+                    variable,
+                    }
+                    }
+                && let Some(point) = bodies.next_point()
+                &ty,
+                &ty,
+                ),
+                );
+                )?
+                )?
+                )?,
+                // Behind a reference nothing may be left empty, so the write that follows does this.
+                // The end of the lifetime does this.
+                // The statement asks for an index's bounds, and shows each variant that it goes through.
+                _ => break,
+                _ => break,
+                _,
+                bodies.enter(next, open);
+                body,
+                body,
+                from
+                if let Some(found) = self.outlasting(it, key) {
+                in_arm(self.next_arm(arms, step)?)
+                in_arm(self.next_arm(arms, step)?)
+                Inside::Block(Box::new(self.begin_block())),
+                let arms = self.branch(condition, on_true, on_false)?;
+                let arms = self.switch(place, self.function.arms(arms), otherwise)?;
+                let goal = match self.never_called() {
+                let it = self.begin_loop(body, head, self.name_of(step)?)?;
+                let it = self.binding(variable);
+                let loan = (
+                let scope = self.begin_scope(self.function.variables(variables));
+                let value = self.copy_or_move(variable, &ty, operand)?;
+                let value = self.value_of(&self.state, variable);
+                match self.pure_intrinsic(callee, operands) {
+                None
+                None
+                None => None,
+                Ok((x.call("copy_of", &[self.local(variable)]), it.value))
+                Ok((x.call("move_of", &[self.local(variable)]), value))
+                Open::Step(statement, Box::new(step), inside, self.openings.depth()),
+                Operand::Copy(self.function.places().root(place)),
+                Operand::Move(self.function.places().root(place)),
+                place,
+                place,
+                return false;
+                return Ok(None);
+                return Ok(None);
+                return Ok(self.define(variable, &ty, value));
+                return Ok(Some((body, Open::Scope(scope))));
+                return self.end_openings(0);
+                return true;
+                return true;
+                returned.push(self.array_around(loan.place).unwrap_or(loan.place));
+                Rule::BeginLifetime(local) => {
+                Rule::Borrow {
+                Rule::Borrow {
+                Rule::Discard(variable) => {
+                Rule::DiscardPart(_) => {}
+                Rule::DiscardPart(place) if self.function.owns(place) => {
+                Rule::EndLifetime(local) => {
+                Rule::GiveToCaller(local) => {
+                Rule::KeepPastScope(variable) => self.keep_past_scope(variable)?,
+                Rule::Pin(variable) => self.pin(variable),
+                Rule::Release(..) => {}
+                Rule::Release(..) | Rule::Discard(_) | Rule::RestoreInvariant(_) => {}
+                Rule::Release(other) if other == binding.variable => return true,
+                Rule::RestoreInvariant(place) => {
+                Rule::Shorten(variable, lifetimes) => {
+                Rule::ShowExists(_) => {}
+                Rvalue::Borrow(_, place),
+                Rvalue::Borrow(Access::Pinned, place),
+                self.after_body(open)?
+                self.borrow(
+                self.borrow_pinned(
+                self.check_none_left_repinned(None)?;
+                self.check_returned(operand)?;
+                self.checked_operator(temporaries, body, step)?
+                self.conclude(goal);
+                self.copy_slice(variable, &ty, place, loan)?
+                self.end_scope(scope)?;
+                self.exprs.list(&self.all_lifetimes(&ty)),
+                self.find_again(variable);
+                self.forget(variable);
+                self.give_back(operand, step)?;
+                self.key(local.map(Atom::Local)),
+                self.last_step("unreachable", &[]);
+                self.local(variable),
+                self.name_large_result(statement);
+                self.name_of(step)?,
+                self.note_copied(&it.ty);
+                self.plain_statement(statement, step)?;
+                self.prove_claim(number, self.name_of(step)?)?
+                self.release_pinning(variable);
+                self.repin_moved(variable);
+                self.replace(place, operand, witness)?
+                self.statement(point)?
+                self.step("discard", &[number]);
+                self.step("release", &[number]);
+                self.unpin_receiver()?;
+                self.unsupported(
+                self.write(place, operand, &self.regions(lifetimes))?
+                Some((body, Inside::Loop(it)))
+                Some(canceling) => Some((on_cancel, Inside::Cancel(Box::new(canceling)))),
+                Some(join)
+                Statement::Assign(
+                ty,
+                ty,
+                variable,
+                variable,
+                variable,
+                variable,
+                variable, &ty, place,
+                whole
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                } else if self.is_in_local(it.variable) || !self.row(&it.ty).entered.is_empty() {
+                } else if self.is_past_saving(it, key, before) {
+                } else if self.is_still_held(it) {
+                },
+                },
+                };
+            "shorten",
+            && !(self.is_mut(whole) && self.is_in_local(variable))
+            && !is_spent
+            && !matches!(limit, Some(end) if step.point().index() >= end.index())
+            && !self.may_be_moved(place)
+            && self.measured(from).is_none()
+            &[
+            (
+            (
+            (
+            (Rvalue::Borrow(Access::Pinned, place), Rule::Borrow { local, .. }) => {
+            (Rvalue::Borrow(Access::Shared, place), Rule::Borrow { local, .. }) => self.share(
+            (Rvalue::Borrow(Access::Unique, place), Rule::Borrow { local, .. }) => {
+            (Rvalue::Operand(operand), _) => self.copy_or_move(variable, &ty, operand)?,
+            (Rvalue::Read(place), _) => self.read(variable, &ty, place)?,
+            (Rvalue::Reborrow(place), Rule::Borrow { local, .. }) => {
+            (Rvalue::Repeat(operand, _), _) => self.repeat_value(variable, &ty, operand)?,
+            (Rvalue::Take(place), _) => self.take(variable, &ty, place)?,
+            (Rvalue::ToSlice(operand, _), _) => self.to_slice(variable, &ty, operand)?,
+            (Rvalue::VariantOf(place), _) => self.read_variant(
+            (Rvalue::WideConstant(bits), _) => self.wide_literal(variable, &ty, bits)?,
+            (Statement::Assign(variable, value), _) => self.assign(variable, value, step)?,
+            (Statement::Await(it, _), _) if !self.has_all(&self.function.variables(it.kept)) =>
+            (Statement::Await(it, on_cancel), _) => match self.await_future(it, step)? {
+            (Statement::Block(body), _) => Some((
+            (Statement::Branch(condition, on_true, on_false), _) => {
+            (Statement::Call(variable, callee, operands), _) => {
+            (Statement::Drop(place, witness), _) => self.drop_if_full(place, witness, step)?,
+            (Statement::Exit(depth), _) => self.exit(depth)?,
+            (Statement::Loop(body), Rule::Loop(head)) => {
+            (Statement::Note(Note::Prove(number)), _) => {
+            (Statement::Replace(place, operand, witness), _) => {
+            (Statement::Return(operand), _) => {
+            (Statement::Scope(temporaries, body), _) => {
+            (Statement::Switch(place, arms, otherwise), _) => {
+            (Statement::Unpack(..), _) => {}
+            (Statement::Unreachable, _) => {
+            (Statement::Write(place, operand), Rule::Write(lifetimes)) => {
+            ) => self.calling.passed_in_place = Some((variable, place)),
+            ) => self.pass_on_pinned(variable, &ty, self.function.places().root(place))?,
+            ) if self.is_in_local(self.function.places().root(place)) => self.pass_on(
+            )));
+            )),
+            );
+            );
+            )?,
+            )?,
+            )?,
+            ..
+            .derivation
+            .iter()
+            .rev()
+            .steps()
+            .take(self.walk.step_count)
+            ],
+            _ => return,
+            _ => self.compute(value, &ty, variable, step)?,
+            _ => self.unsupported("this kind of statement")?,
+            _ => {
+            _ => {}
+            arguments.push(argument);
+            binding.has_value = true;
+            binding.ty = ty;
+            has_value: true,
+            if it.has_value && self.mentions(&it.ty, key) {
+            if let Some((next, open)) = inner {
+            if loan.key == key {
+            if self.has_retired_key(*region) {
+            if self.is_in_local(variable) {
+            if self.is_projecting(whole) {
+            if self.keys_in(*region).contains(&key) {
+            if self.state.binding(*variable).is_none() {
+            Inside::Arm(arms) => next = in_arm(self.after_arm(Box::into_inner(arms), step)?),
+            Inside::Block(fork) => self.end_block(Box::into_inner(fork), step)?,
+            Inside::Cancel(canceling) => self.end_cancel_at(Box::into_inner(canceling))?,
+            Inside::Loop(it) => self.end_loop(&it)?,
+            let (argument, value) = self.argument(*operand)?;
+            let after = if let Rule::ByHand(Some(join)) = step.rule() {
+            let found = self.reach(place, self.local_of(variable))?;
+            let inner = if self.walk.is_reachable
+            let mut binding = self.binding(variable);
+            let named = if self.variable_name(variable).is_empty() {
+            let step = self.next_step()?;
+            let ty = self.assigned_type(variable, regions);
+            let whole = self.function.places().of(variable);
+            lifetimes: list,
+            match *step.rule() {
+            match *step.rule() {
+            Open::Scope(scope) => {
+            Open::Step(statement, step, inside, depth) => (statement, step, inside, depth),
+            Operand::Constant(ty, bits) => self.literal(ty, bits),
+            Operand::Copy(variable) => {
+            Operand::Move(variable) => {
+            return Ok(None);
+            return Ok(Some((
+            return self.copy_or_move(
+            return self.copy_or_move(
+            return self.give_up(whole);
+            return self.read_length(variable, ty, slice);
+            return self.unsupported("this assignment");
+            Rvalue::Read(from) | Rvalue::Take(from) | Rvalue::Borrow(_, from),
+            self.assume("name"),
+            self.begin_entry(name),
+            self.by_hand(point, after, self.name_of(step)?)?;
+            self.discard(variable);
+            self.end_releasing(ended, &outlasting)?;
+            self.enter_reference(place);
+            self.ghost_steps(None)?;
+            self.give_up(whole)?;
+            self.learn_last_value(place, &it.target);
+            self.learn_last_value(whole, &it.target);
+            self.next_step()?;
+            self.note_all_new_facts(self.name_of(step)?)?;
+            self.note_new_facts(&format!("returned-{}", self.place_name(*place)), &[*place])?;
+            self.note_new_facts(&self.place_name(named), &[whole])?;
+            self.number_step();
+            self.reach(place, self.local_of(variable))?,
+            self.rebind(&binding);
+            self.seen_step("read_seen", self.local_of(variable), ty, place, &[])?;
+            self.setting_step("read", variable, ty, &[found]);
+            self.state.forget_unused(variable);
+            self.state.rest.steps,
+            self.step("discard", &[number]);
+            self.step("end_lifetime", &[key]);
+            self.step("release_and_write", &[found, kind, argument]);
+            self.step("write", &[found, kind, argument]);
+            self.update_flags(statement);
+            self.update_flags(statement);
+            self.value_at(place),
+            self.value_at(place),
+            self.value_type(referent),
+            Some(it) if self.is_in_local(variable) => it.ty.clone(),
+            Statement::Note(note) if !matches!(note, Note::Prove(_)) => return Ok(None),
+            Statement::Note(Note::Find(variable)) => {
+            Statement::Scope(variables, body) if !point.is_checked_operator() => {
+            ty,
+            value,
+            value.field(x, "new"),
+            value.field(x, "old"),
+            values.push(value);
+            variable,
+            variable,
+            x.call("numbered", &[x.number(self.walk.point.index()), x.at(rest)]),
+            {
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            } else if let Some(open) = bodies.leave() {
+            } else {
+            } else {
+            } else {
+            } else {
+            },
+            };
+            };
+            };
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        ) = statement
+        );
+        );
+        );
+        );
+        );
+        // It only says so at the first of them to end.
+        all.extend_from_slice(arguments);
+        arguments: &[Expr<'a>],
+        else {
+        false
+        false
+        for it in self.state.variables.clone().iter().rev() {
+        for loan in &self.state.loans {
+        for operand in operands {
+        for place in &returned {
+        for region in &self.lifetimes_in(&binding.ty) {
+        for region in &self.lifetimes_in(ty) {
+        for step in self
+        for variable in variables {
+        if !clears_flags_first(statement) {
+        if clears_flags_first(statement) {
+        if let Some((body, inside)) = next {
+        if let Some(it) = self.as_mut(place, &ty)
+        if let Some(it) = self.as_unique(whole, &ty)
+        if let Some(slice) = self.measured(place) {
+        if let Statement::Assign(
+        if matches!(self.state.binding(variable), Some(it) if it.has_value)
+        if outlasting.is_empty() {
+        if self.function.places().split(place).is_none() {
+        if self.is_left_to_author(point) {
+        if self.is_mut(self.function.places().of(variable)) {
+        if self.is_only_seen(place) {
+        if self.is_saved(variable) {
+        if self.is_whole_local(place) {
+        if self.is_whole_local(place) {
+        it.ty = ty;
+        key: Expr<'a>,
+        let (_, value) = self.argument(Operand::Move(old))?;
+        let (argument, value) = self.argument(operand)?;
+        let (found, kind) = (self.reach(place, 0)?, self.kind(&ty));
+        let (found, value) = (
+        let (ghost_name, now, entry) = (
+        let (key, mut outlasting) = (self.exprs.number(ended), Vec::new());
+        let (mut arguments, mut values) = (Vec::new(), Vec::new());
+        let (Rule::Read(list)
+        let (statement, boxed, inside, depth) = match open {
+        let (ty, (argument, value)) = (self.type_of(place), self.argument(operand)?);
+        let (whole, number) = (self.function.places().of(variable), self.local(variable));
+        let (x, fact, value) = (self.exprs, self.assume("ended"), self.value_at(place).typed);
+        let (x, found) = (self.exprs, self.reach(place, 0)?);
+        let (x, rest) = (self.exprs, self.exprs.hole());
+        let claim = self.equation(
+        let entry = self.begin_entry(&format!("end-{}", self.place_name(place)));
+        let first = self.begin_statement(statement, step)?;
+        let is_spent = self.may_be_moved(whole) || self.first_has_ended(&ty);
+        let last = self.add_unknown(entry, "new", referent, x.apply(x.ends(), &[ghost_name]));
+        let last = self.last_binding(variable);
+        let mut all = vec![self.local(variable), self.kind(ty)];
+        let mut bodies = Walk::new(body);
+        let mut it = self.binding(variable);
+        let mut next = None;
+        let mut returned = Vec::new();
+        let old = self.function.places().root(referent);
+        let referent = &self.borrowed(ty)?.target;
+        let statement = self.function.statement(point);
+        let step = Box::into_inner(boxed);
+        let step = self.next_step()?;
+        let ty = match self.state.binding(variable) {
+        let ty = self.assigned_type(variable, &self.regions(list));
+        let ty = self.retire_ended(variable, &ty, &self.state.alive.clone());
+        let ty = self.unpin_assigned(variable, ty);
+        let ty = self.variable_type(variable, regions);
+        let value = match (value, step.rule()) {
+        let value = self.value_at(place);
+        let variable = self.function.places().root(place);
+        let whole = self.function.places().of(variable);
+        let x = self.exprs;
+        let x = self.exprs;
+        loop {
+        match (statement, step.rule()) {
+        match inside {
+        match operand {
+        match statement {
+        name: &str,
+        name: &str,
+        name: &str,
+        next: Option<(Body<'a>, Inside<'a>)>,
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok((self.exprs.list(&arguments), values))
+        Ok(match (statement, step.rule()) {
+        Ok(mut_value(x, ghost_name, now, last.typed))
+        Ok(None)
+        Ok(value)
+        Ok(value)
+        Ok(value)
+        Ok(value)
+        operand: Operand<'a>,
+        operand: Operand<'a>,
+        operand: Operand<'a>,
+        operands: &[Operand<'a>],
+        place: Place<'a>,
+        place: Place<'a>,
+        place: Place<'a>,
+        place: Place<'a>,
+        place: Place<'a>,
+        referent: Place<'a>,
+        regions: &[Expr<'a>],
+        self.add_fact(entry, "", claim, x.along(self.decode(referent, x.on(fact))));
+        self.break_above(place)?;
+        self.break_above(place)?;
+        self.break_above(place)?;
+        self.check_has_facts()?;
+        self.check_lengthened(statement, step.rule())?;
+        self.check_not_repinned(place)?;
+        self.check_stated()?;
+        self.close_body()?;
+        self.close_elements()?;
+        self.cut_if_long();
+        self.define(variable, &ty, value);
+        self.discard(variable);
+        self.discard(variable);
+        self.discard(variable);
+        self.drop_idle_guards()
+        self.end_openings(depth)?;
+        self.end_statement(statement)?;
+        self.enter_or_end(statement, step, first)
+        self.enter_or_end(statement, step, next)
+        self.follow_guards(statement);
+        self.forget(variable);
+        self.forget(variable);
+        self.ghost_steps(None)?;
+        self.give_up_overwritten(place)?;
+        self.is_saved(binding.variable) || self.is_released(binding)
+        self.leave_rest_before(point);
+        self.lent_value(ty, place, name)
+        self.note_copied(ty);
+        self.note_ended(key);
+        self.note_filled(place);
+        self.note_lent(place, Access::Unique, key);
+        self.note_moved(place);
+        self.number_step();
+        self.open_elements(statement, step.rule())?;
+        self.open_used(step.rule())?;
+        self.openings.ending_after = Some(depth);
+        self.pass_variants(statement);
+        self.rebind(&it);
+        self.receive_variants(statement);
+        self.set_value(place, last);
+        self.set_value(place, value);
+        self.set_value(place, value);
+        self.setting_step("assign", variable, ty, &[argument]);
+        self.setting_step("borrow", variable, ty, &[key, found]);
+        self.setting_step("pass_on", variable, ty, &[self.local(old)]);
+        self.setting_step("take", variable, ty, &[found]);
+        self.state.note_unused(last);
+        self.state.rest.steps = rest;
+        self.state.variables.push(Binding {
+        self.step(
+        self.step(name, &all);
+        self.walk.point = point;
+        statement,
+        statement: Statement<'a>,
+        statement: Statement<'a>,
+        statement: Statement<'a>,
+        Statement::Assign(_, Rvalue::Borrow(Access::Owning | Access::OwningPinned, _)),
+        step: &'a Step<'a>,
+        step: &'a Step<'a>,
+        step: &'a Step<'a>,
+        step: &Step<'a>,
+        true
+        ty: &Type<'a>,
+        ty: &Type<'a>,
+        ty: &Type<'a>,
+        ty: &Type<'a>,
+        ty: &Type<'a>,
+        ty: &Type<'a>,
+        ty: &Type<'a>,
+        value: Rvalue<'a>,
+        variable: Variable<'a>,
+        variable: Variable<'a>,
+        variable: Variable<'a>,
+        variable: Variable<'a>,
+        variable: Variable<'a>,
+        variable: Variable<'a>,
+        variable: Variable<'a>,
+        while let Some(step) = self.peek_step()
+        x.fill(
+        {
+        {
+        {
+        {
+        {
+        {
+        | Rule::Borrow {
+        | Rule::Compute(list)
+        | Rule::Take(list)
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        } else {
+        } else {
+        } else {
+        })
+        }) = step.rule()
+        });
+        };
+        };
+        };
+        };
+    )
+    ) -> Result<(), Unsupported> {
+    ) -> Result<(), Unsupported> {
+    ) -> Result<(), Unsupported> {
+    ) -> Result<(Expr<'a>, Value<'a>), Unsupported> {
+    ) -> Result<(Expr<'a>, Vec<Value<'a>>), Unsupported> {
+    ) -> Result<Option<(Body<'a>, Inside<'a>)>, Unsupported> {
+    ) -> Result<Option<(Body<'a>, Open<'a>)>, Unsupported> {
+    ) -> Result<Value<'a>, Unsupported> {
+    ) -> Result<Value<'a>, Unsupported> {
+    ) -> Result<Value<'a>, Unsupported> {
+    ) -> Result<Value<'a>, Unsupported> {
+    ) -> Result<Value<'a>, Unsupported> {
+    ) -> Result<Value<'a>, Unsupported> {
+    ) {
+    // Assignments
+    // Borrows
+    // Giving up a `&mut`
+    // Operands
+    /// A reborrow of all that a dead reference has is that reference, so goals get no new last value.
+    /// A statement that has no body.
+    /// A step that sets a variable. A `&mut` that it still has is given up first.
+    /// A variable in memory stays until its scope ends.
+    /// Gives it as an `Argument`, and its value.
+    /// Gives the statement's first body, if it has one.
+    /// Gives the statement's next body, if it has one.
+    /// It is the value that the reference has now.
+    /// So that a refusal says which statement it is about.
+    /// The same, for a variable that may have references inside it.
+    /// The value of a unique reference of this type, whose step has just lent the place.
+    /// Whether the derivation keeps it past the end of a lifetime, which is the next step.
+    /// With a limit, it takes only the steps for statements before that.
+    /// With how many `dyn`s are open around it.
+    Arm(Box<Arms<'a>>),
+    Block(Box<Fork<'a>>),
+    Cancel(Box<Canceling<'a>>),
+    fn after_body(&mut self, open: Open<'a>) -> Result<Option<(Body<'a>, Open<'a>)>, Unsupported> {
+    fn assign(
+    fn begin_statement(
+    fn end_lifetime(&mut self, ended: u32, before: Point<'a>) -> Result<(), Unsupported> {
+    fn end_statement(&mut self, statement: Statement<'a>) -> Result<(), Unsupported> {
+    fn enter_or_end(
+    fn has_all(&self, variables: &[Variable<'a>]) -> bool {
+    fn number_step(&mut self) {
+    fn pass_on(
+    fn plain_statement(
+    fn statement(&mut self, point: Point<'a>) -> Result<Option<(Body<'a>, Open<'a>)>, Unsupported> {
+    fn take(
+    fn write(
+    let (body, arms) = arm?;
+    Loop(Arc<Loop<'a>>),
+    matches!(
+    pub(crate) fn argument(
+    pub(crate) fn arguments(
+    pub(crate) fn body(&mut self, body: Body<'a>) -> Result<(), Unsupported> {
+    pub(crate) fn borrow(
+    pub(crate) fn copy_or_move(
+    pub(crate) fn define(&mut self, variable: Variable<'a>, ty: &Type<'a>, value: Value<'a>) {
+    pub(crate) fn discard(&mut self, variable: Variable<'a>) {
+    pub(crate) fn ghost_steps(&mut self, limit: Option<body::Point>) -> Result<(), Unsupported> {
+    pub(crate) fn give_up_variable(&mut self, variable: Variable<'a>) -> Result<(), Unsupported> {
+    pub(crate) fn is_released(&self, binding: &Binding<'a>) -> bool {
+    pub(crate) fn is_still_held(&self, binding: &Binding<'a>) -> bool {
+    pub(crate) fn learn_last_value(&mut self, place: Place<'a>, referent: &Type<'a>) {
+    pub(crate) fn lent_value(
+    pub(crate) fn mentions(&self, ty: &Type<'a>, key: Expr<'a>) -> bool {
+    pub(crate) fn read(
+    pub(crate) fn setting_step(
+    pub(crate) fn shorten(&mut self, variable: Variable<'a>, regions: &[Expr<'a>]) {
+    Scope(Scope<'a>),
+    Some((body, Inside::Arm(Box::new(arms))))
+    Step(Statement<'a>, Box<&'a Step<'a>>, Inside<'a>, usize),
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Statements that move, copy, borrow and write.
-
-use crate::Unsupported;
+/// A statement that waits for the end of one of its bodies.
+enum Inside<'a> {
+enum Open<'a> {
+fn clears_flags_first<'a>(statement: Statement<'a>) -> bool {
+fn in_arm<'a>(arm: Option<(Body<'a>, Arms<'a>)>) -> Option<(Body<'a>, Inside<'a>)> {
+impl<'a> Builder<'a> {
+use body::Note;
+use borrowck::Atom;
 use crate::builder::{Binding, Builder};
 use crate::flow::branches::Arms;
 use crate::flow::control::{Fork, Scope};
@@ -14,783 +786,11 @@ use crate::handles::{Body, Operand, Place, Point, Rvalue, Statement, Variable, W
 use crate::ownership::values::{Typed, Value, mut_value};
 use crate::terms::expr::Expr;
 use crate::terms::instances::Type;
-use body::Note;
-use borrowck::Atom;
+use crate::Unsupported;
 use std::sync::Arc;
 use types::Access;
-
-/// A statement that waits for the end of one of its bodies.
-#[derive(Drop)]
-enum Open<'a> {
-    Scope(Scope<'a>),
-    /// With how many `dyn`s are open around it.
-    Step(Statement<'a>, Box<&'a Step<'a>>, Inside<'a>, usize),
 }
-
-#[derive(Drop)]
-enum Inside<'a> {
-    Arm(Box<Arms<'a>>),
-    Block(Box<Fork<'a>>),
-    Loop(Arc<Loop<'a>>),
-    Cancel(Box<Canceling<'a>>),
 }
-
-fn in_arm<'a>(arm: Option<(Body<'a>, Arms<'a>)>) -> Option<(Body<'a>, Inside<'a>)> {
-    let (body, arms) = arm?;
-    Some((body, Inside::Arm(Box::new(arms))))
 }
-
-fn clears_flags_first<'a>(statement: Statement<'a>) -> bool {
-    matches!(
-        statement,
-        Statement::Assign(_, Rvalue::Borrow(Access::Owning | Access::OwningPinned, _)),
-    )
 }
-
-impl<'a> Builder<'a> {
-    pub(crate) fn body(&mut self, body: Body<'a>) -> Result<(), Unsupported> {
-        let mut bodies = Walk::new(body);
-        loop {
-            let inner = if self.walk.is_reachable
-                && let Some(point) = bodies.next_point()
-            {
-                self.statement(point)?
-            } else if let Some(open) = bodies.leave() {
-                self.after_body(open)?
-            } else {
-                return self.end_openings(0);
-            };
-            if let Some((next, open)) = inner {
-                bodies.enter(next, open);
-            }
-        }
-    }
-
-    /// Gives the statement's next body, if it has one.
-    fn after_body(&mut self, open: Open<'a>) -> Result<Option<(Body<'a>, Open<'a>)>, Unsupported> {
-        let (statement, boxed, inside, depth) = match open {
-            Open::Scope(scope) => {
-                self.end_scope(scope)?;
-                return Ok(None);
-            }
-            Open::Step(statement, step, inside, depth) => (statement, step, inside, depth),
-        };
-        let step = Box::into_inner(boxed);
-
-        self.openings.ending_after = Some(depth);
-        self.close_body()?;
-        self.end_openings(depth)?;
-        let mut next = None;
-        match inside {
-            Inside::Arm(arms) => next = in_arm(self.after_arm(Box::into_inner(arms), step)?),
-            Inside::Block(fork) => self.end_block(Box::into_inner(fork), step)?,
-            Inside::Loop(it) => self.end_loop(&it)?,
-            Inside::Cancel(canceling) => self.end_cancel_at(Box::into_inner(canceling))?,
-        }
-        self.enter_or_end(statement, step, next)
-    }
-
-    /// Gives the statement's first body, if it has one.
-    fn statement(&mut self, point: Point<'a>) -> Result<Option<(Body<'a>, Open<'a>)>, Unsupported> {
-        self.check_stated()?;
-        self.check_has_facts()?;
-        self.walk.point = point;
-        let statement = self.function.statement(point);
-        if self.is_left_to_author(point) {
-            self.ghost_steps(None)?;
-            self.number_step();
-            let step = self.next_step()?;
-            let after = if let Rule::ByHand(Some(join)) = step.rule() {
-                Some(join)
-            } else {
-                None
-            };
-            self.by_hand(point, after, self.name_of(step)?)?;
-            self.note_all_new_facts(self.name_of(step)?)?;
-            return Ok(None);
-        }
-
-        match statement {
-            Statement::Scope(variables, body) if !point.is_checked_operator() => {
-                let scope = self.begin_scope(self.function.variables(variables));
-                return Ok(Some((body, Open::Scope(scope))));
-            }
-            Statement::Note(Note::Find(variable)) => {
-                self.find_again(variable);
-                return Ok(None);
-            }
-            Statement::Note(note) if !matches!(note, Note::Prove(_)) => return Ok(None),
-            _ => {}
-        }
-
-        self.ghost_steps(None)?;
-        self.leave_rest_before(point);
-        self.cut_if_long();
-        self.number_step();
-        let step = self.next_step()?;
-        self.check_lengthened(statement, step.rule())?;
-        if clears_flags_first(statement) {
-            self.update_flags(statement);
-        }
-        self.open_used(step.rule())?;
-        self.open_elements(statement, step.rule())?;
-        self.pass_variants(statement);
-        let first = self.begin_statement(statement, step)?;
-        self.enter_or_end(statement, step, first)
-    }
-
-    fn begin_statement(
-        &mut self,
-        statement: Statement<'a>,
-        step: &'a Step<'a>,
-    ) -> Result<Option<(Body<'a>, Inside<'a>)>, Unsupported> {
-        Ok(match (statement, step.rule()) {
-            (Statement::Branch(condition, on_true, on_false), _) => {
-                let arms = self.branch(condition, on_true, on_false)?;
-                in_arm(self.next_arm(arms, step)?)
-            }
-            (Statement::Switch(place, arms, otherwise), _) => {
-                let arms = self.switch(place, self.function.arms(arms), otherwise)?;
-                in_arm(self.next_arm(arms, step)?)
-            }
-            (Statement::Await(it, _), _) if !self.has_all(&self.function.variables(it.kept)) =>
-                self.unsupported(
-                    "an `await` while a spent reference is in scope; move that loop or branch into an `async fn` of its own",
-                )?,
-            (Statement::Await(it, on_cancel), _) => match self.await_future(it, step)? {
-                Some(canceling) => Some((on_cancel, Inside::Cancel(Box::new(canceling)))),
-                None => None,
-            },
-            (Statement::Block(body), _) => Some((
-                body,
-                Inside::Block(Box::new(self.begin_block())),
-            )),
-            (Statement::Loop(body), Rule::Loop(head)) => {
-                let it = self.begin_loop(body, head, self.name_of(step)?)?;
-                Some((body, Inside::Loop(it)))
-            }
-            _ => {
-                self.plain_statement(statement, step)?;
-                self.name_large_result(statement);
-                None
-            }
-        })
-    }
-
-    /// A statement that has no body.
-    fn plain_statement(
-        &mut self,
-        statement: Statement<'a>,
-        step: &'a Step<'a>,
-    ) -> Result<(), Unsupported> {
-        match (statement, step.rule()) {
-            (
-                Statement::Assign(
-                    variable,
-                    Rvalue::Borrow(Access::Owning | Access::OwningPinned, place),
-                ),
-                _,
-            ) => self.calling.passed_in_place = Some((variable, place)),
-            (Statement::Assign(variable, value), _) => self.assign(variable, value, step)?,
-            (Statement::Write(place, operand), Rule::Write(lifetimes)) => {
-                self.write(place, operand, &self.regions(lifetimes))?
-            }
-            (Statement::Call(variable, callee, operands), _) => {
-                match self.pure_intrinsic(callee, operands) {
-                    Some(intrinsic) => self.intrinsic(intrinsic, variable, step)?,
-                    None => {
-                        self.prepare_call(callee, self.name_of(step)?)?;
-                        self.call(variable, callee, operands, step)?;
-                        self.forget_picks();
-                    }
-                }
-            }
-            (Statement::Scope(temporaries, body), _) => {
-                self.checked_operator(temporaries, body, step)?
-            }
-            (Statement::Drop(place, witness), _) => self.drop_if_full(place, witness, step)?,
-            (Statement::Replace(place, operand, witness), _) => {
-                self.replace(place, operand, witness)?
-            }
-            (Statement::Unpack(..), _) => {}
-            (Statement::Exit(depth), _) => self.exit(depth)?,
-            (Statement::Return(operand), _) => {
-                self.check_returned(operand)?;
-                self.check_none_left_repinned(None)?;
-                self.unpin_receiver()?;
-                self.give_back(operand, step)?;
-            }
-            (Statement::Note(Note::Prove(number)), _) => {
-                self.prove_claim(number, self.name_of(step)?)?
-            }
-            (Statement::Unreachable, _) => {
-                let goal = match self.never_called() {
-                    Some(proof) => proof,
-                    None => self.ask(
-                        self.name_of(step)?,
-                        Typed::fixed(self.exprs.library("Never")),
-                    ),
-                };
-                self.last_step("unreachable", &[]);
-                self.conclude(goal);
-            }
-            _ => self.unsupported("this kind of statement")?,
-        }
-        Ok(())
-    }
-
-    fn enter_or_end(
-        &mut self,
-        statement: Statement<'a>,
-        step: &'a Step<'a>,
-        next: Option<(Body<'a>, Inside<'a>)>,
-    ) -> Result<Option<(Body<'a>, Open<'a>)>, Unsupported> {
-        if let Some((body, inside)) = next {
-            return Ok(Some((
-                body,
-                Open::Step(statement, Box::new(step), inside, self.openings.depth()),
-            )));
-        }
-        self.end_statement(statement)?;
-        Ok(None)
-    }
-
-    fn end_statement(&mut self, statement: Statement<'a>) -> Result<(), Unsupported> {
-        self.close_elements()?;
-        self.receive_variants(statement);
-        self.follow_guards(statement);
-        if !clears_flags_first(statement) {
-            self.update_flags(statement);
-        }
-        if let Statement::Assign(
-            variable,
-            Rvalue::Read(from) | Rvalue::Take(from) | Rvalue::Borrow(_, from),
-        ) = statement
-            && self.measured(from).is_none()
-        {
-            let whole = self.function.places().of(variable);
-            let named = if self.variable_name(variable).is_empty() {
-                from
-            } else {
-                whole
-            };
-            self.note_new_facts(&self.place_name(named), &[whole])?;
-        }
-        Ok(())
-    }
-
-    /// With a limit, it takes only the steps for statements before that.
-    pub(crate) fn ghost_steps(&mut self, limit: Option<body::Point>) -> Result<(), Unsupported> {
-        while let Some(step) = self.peek_step()
-            && !matches!(limit, Some(end) if step.point().index() >= end.index())
-        {
-            match *step.rule() {
-                Rule::BeginLifetime(local) => {
-                    let key = self.key(Some(Atom::Local(local)));
-                    if let Some(depth) = self.depth_that_fixes(key) {
-                        // It waits for the scopes inside that opening to end.
-                        if limit.is_some() {
-                            break;
-                        }
-                        self.end_openings_early(depth)?;
-                    }
-                    self.begin_lifetime(key)
-                }
-                Rule::EndLifetime(local) => {
-                    self.end_lifetime(self.key_number(Some(Atom::Local(local))), step.point())?
-                }
-                Rule::Pin(variable) => self.pin(variable),
-                Rule::Discard(variable) => {
-                    self.give_up_pin(variable)?;
-                    self.give_up_variable(variable)?;
-                }
-                Rule::DiscardPart(place) if self.function.owns(place) => {
-                    self.give_up_undropped(place)?
-                }
-                // Behind a reference nothing may be left empty, so the write that follows does this.
-                Rule::DiscardPart(_) => {}
-                Rule::KeepPastScope(variable) => self.keep_past_scope(variable)?,
-                // The end of the lifetime does this.
-                Rule::Release(..) => {}
-                Rule::RestoreInvariant(place) => {
-                    self.restore_invariant(place, self.name_of(step)?)?
-                }
-                Rule::Shorten(variable, lifetimes) => {
-                    self.shorten(variable, &self.regions(lifetimes))
-                }
-                // The statement asks for an index's bounds, and shows each variant that it goes through.
-                Rule::ShowExists(_) => {}
-                Rule::GiveToCaller(local) => {
-                    self.leave_to_caller(self.key(Some(Atom::Local(local))))?
-                }
-                _ => break,
-            }
-            self.next_step()?;
-        }
-        Ok(())
-    }
-
-    /// So that a refusal says which statement it is about.
-    fn number_step(&mut self) {
-        let (x, rest) = (self.exprs, self.exprs.hole());
-        x.fill(
-            self.state.rest.steps,
-            x.call("numbered", &[x.number(self.walk.point.index()), x.at(rest)]),
-        );
-        self.state.rest.steps = rest;
-    }
-
-    // Giving up a `&mut`
-
-    /// A variable in memory stays until its scope ends.
-    pub(crate) fn discard(&mut self, variable: Variable<'a>) {
-        let (whole, number) = (self.function.places().of(variable), self.local(variable));
-        let ty = match self.state.binding(variable) {
-            Some(it) if self.is_in_local(variable) => it.ty.clone(),
-            _ => return,
-        };
-        let is_spent = self.may_be_moved(whole) || self.first_has_ended(&ty);
-        if let Some(it) = self.as_unique(whole, &ty)
-            && !is_spent
-        {
-            if self.is_projecting(whole) {
-                self.release_pinning(variable);
-                self.step("discard", &[number]);
-            } else {
-                self.step("release", &[number]);
-            }
-            self.learn_last_value(whole, &it.target);
-        } else {
-            self.step("discard", &[number]);
-        }
-        self.forget(variable);
-    }
-
-    /// It is the value that the reference has now.
-    pub(crate) fn learn_last_value(&mut self, place: Place<'a>, referent: &Type<'a>) {
-        let (x, fact, value) = (self.exprs, self.assume("ended"), self.value_at(place).typed);
-        let entry = self.begin_entry(&format!("end-{}", self.place_name(place)));
-        let claim = self.equation(
-            self.value_type(referent),
-            value.field(x, "new"),
-            value.field(x, "old"),
-        );
-        self.add_fact(entry, "", claim, x.along(self.decode(referent, x.on(fact))));
-    }
-
-    /// The same, for a variable that may have references inside it.
-    pub(crate) fn give_up_variable(&mut self, variable: Variable<'a>) -> Result<(), Unsupported> {
-        let whole = self.function.places().of(variable);
-        if self.is_saved(variable) {
-            return self.give_up(whole);
-        }
-        let last = self.last_binding(variable);
-        if matches!(self.state.binding(variable), Some(it) if it.has_value)
-            && !(self.is_mut(whole) && self.is_in_local(variable))
-        {
-            self.give_up(whole)?;
-        }
-        self.discard(variable);
-        self.state.note_unused(last);
-        Ok(())
-    }
-
-    fn end_lifetime(&mut self, ended: u32, before: Point<'a>) -> Result<(), Unsupported> {
-        let (key, mut outlasting) = (self.exprs.number(ended), Vec::new());
-        for it in self.state.variables.clone().iter().rev() {
-            if it.has_value && self.mentions(&it.ty, key) {
-                if let Some(found) = self.outlasting(it, key) {
-                    outlasting.push(found);
-                } else if self.is_past_saving(it, key, before) {
-                    self.give_up(self.function.places().of(it.variable))?;
-                    self.discard(it.variable);
-                } else if self.is_still_held(it) {
-                    self.retire(it, ended)?;
-                } else if self.is_in_local(it.variable) || !self.row(&it.ty).entered.is_empty() {
-                    self.give_up_variable(it.variable)?;
-                }
-            }
-        }
-
-        if outlasting.is_empty() {
-            self.step("end_lifetime", &[key]);
-        } else {
-            self.end_releasing(ended, &outlasting)?;
-        }
-        let mut returned = Vec::new();
-        for loan in &self.state.loans {
-            if loan.key == key {
-                returned.push(self.array_around(loan.place).unwrap_or(loan.place));
-            }
-        }
-        self.note_ended(key);
-        for place in &returned {
-            self.note_new_facts(&format!("returned-{}", self.place_name(*place)), &[*place])?;
-        }
-        Ok(())
-    }
-
-    /// Whether the derivation keeps it past the end of a lifetime, which is the next step.
-    pub(crate) fn is_still_held(&self, binding: &Binding<'a>) -> bool {
-        self.is_saved(binding.variable) || self.is_released(binding)
-    }
-
-    pub(crate) fn is_released(&self, binding: &Binding<'a>) -> bool {
-        // It only says so at the first of them to end.
-        for region in &self.lifetimes_in(&binding.ty) {
-            if self.has_retired_key(*region) {
-                return true;
-            }
-        }
-
-        for step in self
-            .derivation
-            .steps()
-            .iter()
-            .take(self.walk.step_count)
-            .rev()
-        {
-            match *step.rule() {
-                Rule::Release(other) if other == binding.variable => return true,
-                Rule::Release(..) | Rule::Discard(_) | Rule::RestoreInvariant(_) => {}
-                _ => break,
-            }
-        }
-        false
-    }
-
-    fn has_all(&self, variables: &[Variable<'a>]) -> bool {
-        for variable in variables {
-            if self.state.binding(*variable).is_none() {
-                return false;
-            }
-        }
-        true
-    }
-
-    pub(crate) fn shorten(&mut self, variable: Variable<'a>, regions: &[Expr<'a>]) {
-        let ty = self.variable_type(variable, regions);
-        let ty = self.retire_ended(variable, &ty, &self.state.alive.clone());
-        self.step(
-            "shorten",
-            &[
-                self.local(variable),
-                self.exprs.list(&self.all_lifetimes(&ty)),
-            ],
-        );
-        let mut it = self.binding(variable);
-        it.ty = ty;
-        self.rebind(&it);
-    }
-
-    pub(crate) fn mentions(&self, ty: &Type<'a>, key: Expr<'a>) -> bool {
-        for region in &self.lifetimes_in(ty) {
-            if self.keys_in(*region).contains(&key) {
-                return true;
-            }
-        }
-        false
-    }
-
-    // Operands
-
-    /// Gives it as an `Argument`, and its value.
-    pub(crate) fn argument(
-        &mut self,
-        operand: Operand<'a>,
-    ) -> Result<(Expr<'a>, Value<'a>), Unsupported> {
-        let x = self.exprs;
-        match operand {
-            Operand::Copy(variable) => {
-                let it = self.binding(variable);
-                self.note_copied(&it.ty);
-                Ok((x.call("copy_of", &[self.local(variable)]), it.value))
-            }
-            Operand::Move(variable) => {
-                self.repin_moved(variable);
-                let value = self.value_of(&self.state, variable);
-                self.forget(variable);
-                Ok((x.call("move_of", &[self.local(variable)]), value))
-            }
-            Operand::Constant(ty, bits) => self.literal(ty, bits),
-        }
-    }
-
-    pub(crate) fn arguments(
-        &mut self,
-        operands: &[Operand<'a>],
-    ) -> Result<(Expr<'a>, Vec<Value<'a>>), Unsupported> {
-        let (mut arguments, mut values) = (Vec::new(), Vec::new());
-        for operand in operands {
-            let (argument, value) = self.argument(*operand)?;
-            arguments.push(argument);
-            values.push(value);
-        }
-        Ok((self.exprs.list(&arguments), values))
-    }
-
-    // Assignments
-
-    /// A step that sets a variable. A `&mut` that it still has is given up first.
-    pub(crate) fn setting_step(
-        &mut self,
-        name: &str,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        arguments: &[Expr<'a>],
-    ) {
-        let mut all = vec![self.local(variable), self.kind(ty)];
-        all.extend_from_slice(arguments);
-        if self.is_mut(self.function.places().of(variable)) {
-            self.discard(variable);
-        }
-        self.step(name, &all);
-    }
-
-    pub(crate) fn define(&mut self, variable: Variable<'a>, ty: &Type<'a>, value: Value<'a>) {
-        let ty = self.unpin_assigned(variable, ty);
-        self.forget(variable);
-        self.state.variables.push(Binding {
-            variable,
-            ty,
-            value,
-            has_value: true,
-        });
-    }
-
-    fn assign(
-        &mut self,
-        variable: Variable<'a>,
-        value: Rvalue<'a>,
-        step: &Step<'a>,
-    ) -> Result<(), Unsupported> {
-        let (Rule::Read(list)
-        | Rule::Take(list)
-        | Rule::Compute(list)
-        | Rule::Borrow {
-            lifetimes: list,
-            ..
-        }) = step.rule()
-        else {
-            return self.unsupported("this assignment");
-        };
-        let ty = self.assigned_type(variable, &self.regions(list));
-        let value = match (value, step.rule()) {
-            (Rvalue::Operand(operand), _) => self.copy_or_move(variable, &ty, operand)?,
-            (Rvalue::WideConstant(bits), _) => self.wide_literal(variable, &ty, bits)?,
-            (Rvalue::Read(place), _) => self.read(variable, &ty, place)?,
-            (Rvalue::Take(place), _) => self.take(variable, &ty, place)?,
-            (Rvalue::VariantOf(place), _) => self.read_variant(
-                variable,
-                &ty,
-                place,
-                self.name_of(step)?,
-            )?,
-            (
-                Rvalue::Borrow(Access::Pinned, place),
-                Rule::Borrow {
-                    is_like_move: true,
-                    ..
-                },
-            ) => self.pass_on_pinned(variable, &ty, self.function.places().root(place))?,
-            (Rvalue::Borrow(Access::Pinned, place), Rule::Borrow { local, .. }) => {
-                self.borrow_pinned(
-                    variable,
-                    &ty,
-                    self.key(local.map(Atom::Local)),
-                    place,
-                    step.name().unwrap_or("borrow"),
-                )?
-            }
-            (
-                Rvalue::Borrow(_, place),
-                Rule::Borrow {
-                    is_like_move: true,
-                    ..
-                },
-            ) if self.is_in_local(self.function.places().root(place)) => self.pass_on(
-                variable, &ty, place,
-            )?,
-            (Rvalue::Borrow(Access::Unique, place), Rule::Borrow { local, .. }) => {
-                self.borrow(
-                    variable,
-                    &ty,
-                    self.key(local.map(Atom::Local)),
-                    place,
-                    step.name().unwrap_or("borrow"),
-                )?
-            }
-            (Rvalue::Borrow(Access::Shared, place), Rule::Borrow { local, .. }) => self.share(
-                variable,
-                &ty,
-                self.key(local.map(Atom::Local)),
-                place,
-            )?,
-            (Rvalue::Repeat(operand, _), _) => self.repeat_value(variable, &ty, operand)?,
-            (Rvalue::ToSlice(operand, _), _) => self.to_slice(variable, &ty, operand)?,
-            (Rvalue::Reborrow(place), Rule::Borrow { local, .. }) => {
-                let loan = (
-                    self.key(local.map(Atom::Local)),
-                    step.name().unwrap_or("borrow"),
-                );
-                self.copy_slice(variable, &ty, place, loan)?
-            }
-            _ => self.compute(value, &ty, variable, step)?,
-        };
-        self.define(variable, &ty, value);
-        Ok(())
-    }
-
-    pub(crate) fn copy_or_move(
-        &mut self,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        operand: Operand<'a>,
-    ) -> Result<Value<'a>, Unsupported> {
-        let (argument, value) = self.argument(operand)?;
-        self.setting_step("assign", variable, ty, &[argument]);
-        Ok(value)
-    }
-
-    pub(crate) fn read(
-        &mut self,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        place: Place<'a>,
-    ) -> Result<Value<'a>, Unsupported> {
-        if self.is_whole_local(place) {
-            return self.copy_or_move(
-                variable,
-                ty,
-                Operand::Copy(self.function.places().root(place)),
-            );
-        }
-        if let Some(slice) = self.measured(place) {
-            return self.read_length(variable, ty, slice);
-        }
-        if self.is_only_seen(place) {
-            self.seen_step("read_seen", self.local_of(variable), ty, place, &[])?;
-        } else {
-            let found = self.reach(place, self.local_of(variable))?;
-            self.setting_step("read", variable, ty, &[found]);
-        }
-
-        let value = self.value_at(place);
-        self.note_copied(ty);
-        Ok(value)
-    }
-
-    fn take(
-        &mut self,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        place: Place<'a>,
-    ) -> Result<Value<'a>, Unsupported> {
-        if self.is_whole_local(place) {
-            return self.copy_or_move(
-                variable,
-                ty,
-                Operand::Move(self.function.places().root(place)),
-            );
-        }
-        self.discard(variable);
-        self.break_above(place)?;
-        let (found, value) = (
-            self.reach(place, self.local_of(variable))?,
-            self.value_at(place),
-        );
-        self.setting_step("take", variable, ty, &[found]);
-        self.set_value(place, value);
-        self.note_moved(place);
-        Ok(value)
-    }
-
-    fn write(
-        &mut self,
-        place: Place<'a>,
-        operand: Operand<'a>,
-        regions: &[Expr<'a>],
-    ) -> Result<(), Unsupported> {
-        let variable = self.function.places().root(place);
-        if self.function.places().split(place).is_none() {
-            let ty = self.assigned_type(variable, regions);
-            if self.is_in_local(variable) {
-                let value = self.copy_or_move(variable, &ty, operand)?;
-                return Ok(self.define(variable, &ty, value));
-            }
-            let mut binding = self.binding(variable);
-            binding.ty = ty;
-            binding.has_value = true;
-            self.rebind(&binding);
-            self.state.forget_unused(variable);
-        }
-
-        self.check_not_repinned(place)?;
-        let (ty, (argument, value)) = (self.type_of(place), self.argument(operand)?);
-        self.break_above(place)?;
-        self.give_up_overwritten(place)?;
-        let (found, kind) = (self.reach(place, 0)?, self.kind(&ty));
-        if let Some(it) = self.as_mut(place, &ty)
-            && !self.may_be_moved(place)
-        {
-            self.enter_reference(place);
-            self.step("release_and_write", &[found, kind, argument]);
-            self.learn_last_value(place, &it.target);
-        } else {
-            self.step("write", &[found, kind, argument]);
-        }
-        self.note_filled(place);
-        self.set_value(place, value);
-        self.drop_idle_guards()
-    }
-
-    // Borrows
-
-    pub(crate) fn borrow(
-        &mut self,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        key: Expr<'a>,
-        place: Place<'a>,
-        name: &str,
-    ) -> Result<Value<'a>, Unsupported> {
-        self.discard(variable);
-        self.break_above(place)?;
-        self.note_lent(place, Access::Unique, key);
-        let (x, found) = (self.exprs, self.reach(place, 0)?);
-        self.setting_step("borrow", variable, ty, &[key, found]);
-        self.lent_value(ty, place, name)
-    }
-
-    /// The value of a unique reference of this type, whose step has just lent the place.
-    pub(crate) fn lent_value(
-        &mut self,
-        ty: &Type<'a>,
-        place: Place<'a>,
-        name: &str,
-    ) -> Result<Value<'a>, Unsupported> {
-        let x = self.exprs;
-        let (ghost_name, now, entry) = (
-            self.assume("name"),
-            self.value_at(place),
-            self.begin_entry(name),
-        );
-        let referent = &self.borrowed(ty)?.target;
-        let last = self.add_unknown(entry, "new", referent, x.apply(x.ends(), &[ghost_name]));
-        self.set_value(place, last);
-        Ok(mut_value(x, ghost_name, now, last.typed))
-    }
-
-    /// A reborrow of all that a dead reference has is that reference, so goals get no new last value.
-    fn pass_on(
-        &mut self,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        referent: Place<'a>,
-    ) -> Result<Value<'a>, Unsupported> {
-        let old = self.function.places().root(referent);
-        let (_, value) = self.argument(Operand::Move(old))?;
-        self.setting_step("pass_on", variable, ty, &[self.local(old)]);
-        Ok(value)
-    }
 }

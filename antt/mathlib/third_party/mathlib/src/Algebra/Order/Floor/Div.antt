@@ -1,467 +1,467 @@
--- Copyright (c) 2023 Yaël Dillies. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
--- Modified by Anthropic, 2026-12-13
---
--- # Flooring, ceiling division
---
--- This file defines division rounded up and down.
---
--- The setup is an ordered monoid `α` acting on an ordered monoid `β`. If `a : α`, `b : β`, we would
--- like to be able to "divide" `b` by `a`, namely find `c : β` such that `a • c ≡ b`.
--- This is of course not always possible, but in some cases at least there is a least `c` such that
--- `b ≤ a • c` and a greatest `c` such that `a • c ≤ b`. We call the first one the "ceiling division
--- of `b` by `a`" and the second one the "flooring division of `b` by `a`"
---
--- If `α` and `β` are both `ℕ`, then one can check that our flooring and ceiling divisions really
--- are the floor and ceil of the exact division.
--- If `α` is `ℕ` and `β` is the functions `ι → ℕ`, then the flooring and ceiling divisions are taken
--- pointwise.
---
--- In order theory terms, those operations are respectively the right and left adjoints to the map
--- `λ b. a • b`.
---
--- ## Main declarations
---
--- * `FloorDiv`: Class for the existence of a flooring division, denoted `b ⌊/⌋ a`.
--- * `CeilDiv`: Class for the existence of a ceiling division, denoted `b ⌈/⌉ a`.
---
--- Note in both cases we only allow dividing by positive inputs. We enforce the following junk
--- values:
--- * b ⌊/⌋ a = b ⌈/⌉ a = 0 if `a ≤ 𝟘`
--- * `𝟘 ⌊/⌋ a ≡ 𝟘` and `𝟘 ⌈/⌉ a ≡ 𝟘`
---
--- ## Notation
---
--- * `b ⌊/⌋ a` for the flooring division of `b` by `a`
--- * `b ⌈/⌉ a` for the ceiling division of `b` by `a`
 
-from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-smul_zero_class
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.Module.Defs use
-    PosSMulMono, PosSMulReflectLe, le_of_smul-le-smul_left, smul-le-smul_iff_of_pos_left
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-use mathlib.Data.Finset.Defs.Finset
-from mathlib.Instances.Parts.Data use actions, add_monoids, basics, finsupps, lattices
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ
-use mathlib.Order.GaloisConnection.Defs.GaloisConnection
-from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  λ (x₄ : ι). GaloisConnection.unfold (gc-floor_div-smul ha) (x' x₄) (x'' x₄)).0
+                  λ (x₄ : ι). GaloisConnection.unfold (gc-floor_div-smul ha) (x' x₄) (x'' x₄)).1
+                (out_all x₃)))
+                (out_all x₃)))
+                (out_all x₃));
+                (out_all x₃));
+                λ (i : ι). GaloisConnection.unfold (gc-floor_div-smul ha) (⟦ f ⟧ i) (⟦ x ⟧ i)));
+                λ (i : ι). GaloisConnection.unfold (gc-smul-ceil_div ha) (⟦ f ⟧ i) (⟦ x ⟧ i)));
+              (Π_congr
+              (Π_congr
+              (Π_congr λ (x₄ : ι). GaloisConnection.unfold (gc-smul-ceil_div ha) (x' x₄) (x'' x₄)).0
+              (Π_congr λ (x₄ : ι). GaloisConnection.unfold (gc-smul-ceil_div ha) (x' x₄) (x'' x₄)).1
+              Π_congr
+              Π_congr
+            (rw smul-eq-mul (λ h. omega nat_arith, λ h. omega nat_arith));
+            (λ x₃. in_all (
+            (λ x₃. in_all (
+            λ x₃. in_all (
+            λ x₃. in_all (
+          (ceil_div-le_iff_le-smul {b = b} {c = c} (zero-lt-one' α ⦃h = NeZero.one⦄))
+          (ceil_div_apply f a x ∙ ap (λ z. CeilDiv-ceil_div z a) e ∙ zero-ceil_div a)
+          (le-floor_div_iff_smul-le {b = b} {c = c} (zero-lt-one' α ⦃h = NeZero.one⦄))
+          (rw (floor_div_apply f a x, e, zero-floor_div a))
+          Iff.trans (div-le_iff_le-mul-add-pred ha)
+          in_iff
+          in_iff
+          unfold DFunLike.coe map_range on_finset in
+          unfold DFunLike.coe map_range on_finset in
+          unfold DFunLike.coe map_range on_finset in λ a. in_eq (ext λ _. zero-ceil_div a);
+          unfold DFunLike.coe map_range on_finset in λ a. in_eq (ext λ _. zero-floor_div a);
+          unfold DFunLike.coe map_range on_finset ◌≤ᵖ◌ in
+          unfold DFunLike.coe map_range on_finset ◌≤ᵖ◌ in
+          λ _ ha f. in_eq (ext λ i. ceil_div_of_nonpos ha (⟦ f ⟧ i));
+          λ _ ha f. in_eq (ext λ i. floor_div_of_nonpos ha (⟦ f ⟧ i));
+          λ _ ha. GaloisConnection.fold λ f x. out_iff (enc_iff (
+          λ _ ha. GaloisConnection.fold λ f x. out_iff (enc_iff (
+          λ c. Iff.trans (ceil_div-le_iff_le-smul ha) (smul-le-smul_iff_of_pos_left ha)
+          λ c. Iff.trans (le-floor_div_iff_smul-le ha) (smul-le-smul_iff_of_pos_left ha)
+        (ha : 𝟘 < a) (b : β)
+        (ha : 𝟘 < a) (b : β)
+        (mem-support_iff {f = FloorDiv-floor_div f a}).0 hx
+        (λ ha. rw (floor_div_of_nonpos ha b, ceil_div_of_nonpos ha b) (Std.le_refl 𝟘))
+        eq_of_forall_ge_iff
+        eq_of_forall_le_iff
+        Iff.symm (GaloisConnection.unfold (gc-floor_div-smul ha) c b)
+        mem-support_iff.0 hx
+        rw (one-smul α c) at
+        rw (one-smul α c) at
+        unfold GaloisConnectionᵖ ◌≤ᵖ◌ in
+        unfold GaloisConnectionᵖ ◌≤ᵖ◌ in
+        unfold law in
+        λ a ha. GaloisConnection.fold λ x b.
+        λ ha. le_of_smul-le-smul_left (le_trans (smul-floor_div-le ha) (le-smul-ceil_div ha)) ha
+        λ x ha. in_all₂ λ x' x''.
+        λ x ha. in_all₂ λ x' x''.
+        → a • b ⌈/⌉ a ≡ b
+        → a • b ⌊/⌋ a ≡ b
+        → b ⌈/⌉ 𝟙 {α = α} ≡ b
+        → b ⌊/⌋ 𝟙 {α = α} ≡ b
+        → f ⌈/⌉ a ≡ map_range (◌⌈/⌉ a) (in_eq (zero-ceil_div a)) f
+        → f ⌊/⌋ a ≡ map_range (◌⌊/⌋ a) (in_eq (zero-floor_div a)) f
+        ⦃cdαβ : CeilDiv α β⦄ (f : ι →₀ β) (a : α) (i : ι) → ⟦ f ⌈/⌉ a ⟧ i ≡ ⟦ f ⟧ i ⌈/⌉ a
+        ⦃cdαβ : CeilDiv α β⦄ (f : ι →₀ β) (a : α) → ⟦ f ⌈/⌉ a ⟧ ≡ λ i. ⟦ f ⟧ i ⌈/⌉ a
+        ⦃cdαβ : CeilDiv α β⦄ {a : α} (ha : 𝟘 < a) → GaloisConnection (λ (x : β). x ⌈/⌉ a) (a •◌)
+        ⦃cdαβ : CeilDiv α β⦄ {a : α} {b c : β} (ha : 𝟘 < a) → b ⌈/⌉ a ≤ c ↔ b ≤ a • c
+        ⦃cdαβ : CeilDiv α β⦄ {f : ι →₀ β} {a : α} → (f ⌈/⌉ a).support ⊆ f.support
+        ⦃cdαβ : CeilDiv α β⦄ ⦃psmmαβ : PosSMulMono α β⦄ ⦃psmrlαβ : PosSMulReflectLe α β⦄ {a : α}
+        ⦃fdαβ : FloorDiv α β⦄ (f : ι →₀ β) (a : α) (i : ι) → ⟦ f ⌊/⌋ a ⟧ i ≡ ⟦ f ⟧ i ⌊/⌋ a
+        ⦃fdαβ : FloorDiv α β⦄ (f : ι →₀ β) (a : α) → ⟦ f ⌊/⌋ a ⟧ ≡ λ i. ⟦ f ⟧ i ⌊/⌋ a
+        ⦃fdαβ : FloorDiv α β⦄ {a : α} (ha : 𝟘 < a) → GaloisConnection (λ (x : β). a • x) (◌⌊/⌋ a)
+        ⦃fdαβ : FloorDiv α β⦄ {a : α} {b c : β} (ha : 𝟘 < a) → c ≤ b ⌊/⌋ a ↔ a • c ≤ b
+        ⦃fdαβ : FloorDiv α β⦄ {f : ι →₀ β} {a : α} → (f ⌊/⌋ a).support ⊆ f.support
+        ⦃fdαβ : FloorDiv α β⦄ ⦃psmmαβ : PosSMulMono α β⦄ ⦃psmrlαβ : PosSMulReflectLe α β⦄ {a : α}
+      (f : (i : ι) → π i) (a : α) where
+      (f : (i : ι) → π i) (a : α) where
+      ceil_div = λ f a. map_range (◌⌈/⌉ a) (in_eq (zero-ceil_div a)) f;
+      ceil_div_gc' =
+      ceil_div_nonpos' =
+      floor_div = λ f a. map_range (◌⌊/⌋ a) (in_eq (zero-floor_div a)) f;
+      floor_div_gc' =
+      floor_div_nonpos' =
+      or_elim (le-or-gt a 𝟘)
+      zero_ceil_div' =
+      zero_floor_div' =
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      {ι : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ {π : ι → Type μ} ⦃cπ : (a : ι) → Coded (π a)⦄
+      {ι : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ {π : ι → Type μ} ⦃cπ : (a : ι) → Coded (π a)⦄
+      → b ⌊/⌋ a ≤ b ⌈/⌉ a
+      → CeilDiv α ((i : ι) → π i)
+      → Coded (CeilDiv α β)
+      → Coded (FloorDiv α β)
+      → FloorDiv α ((i : ι) → π i)
+      ⦃actαβ : MulActionWithZero α β⦄ where
+      ⦃cdα : CeilDiv α α⦄ {a : α} (ha : 𝟘 < a) → GaloisConnection (λ (x : α). x ⌈/⌉ a) (a *◌)
+      ⦃cdα : CeilDiv α α⦄ {a b c : α} (ha : 𝟘 < a) → b ⌈/⌉ a ≤ c ↔ b ≤ a * c
+      ⦃cdαβ : CeilDiv α β⦄ {a : α} {b : β}
+      ⦃cdαπ : (i : ι) → CeilDiv α (π i)⦄
+      ⦃cπ : (a : ι) → Coded (π a)⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
+      ⦃cπ : (a : ι) → Coded (π a)⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
+      ⦃fdα : FloorDiv α α⦄ {a : α} (ha : 𝟘 < a) → GaloisConnection (λ (x : α). a * x) (◌⌊/⌋ a)
+      ⦃fdα : FloorDiv α α⦄ {a b c : α} (ha : 𝟘 < a) → c ≤ b ⌊/⌋ a ↔ a • c ≤ b
+      ⦃fdαπ : (i : ι) → FloorDiv α (π i)⦄
+      ⦃i : CeilDiv α β⦄ where
+      ⦃i : FloorDiv α β⦄ where
+      ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mπ : (i : ι) → AddCommMonoid (π i)⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mπ : (i : ι) → AddCommMonoid (π i)⦄
+      ⦃mπ : (i : ι) → AddCommMonoid (π i)⦄ ⦃oπ : (i : ι) → PartialOrder (π i)⦄
+      ⦃mπ : (i : ι) → AddCommMonoid (π i)⦄ ⦃oπ : (i : ι) → PartialOrder (π i)⦄
+      ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
+      ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
+      ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
+      ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
+      ⦃oπ : (i : ι) → PartialOrder (π i)⦄ ⦃smzαπ : (i : ι) → SMulZeroClass α (π i)⦄
+      ⦃oπ : (i : ι) → PartialOrder (π i)⦄ ⦃smzαπ : (i : ι) → SMulZeroClass α (π i)⦄
+      ⦃smzαβ : SMulZeroClass α β⦄ where
+      ⦃smzαβ : SMulZeroClass α β⦄ where
+      ⦃smzαβ : SMulZeroClass α β⦄ ⦃psmrlαβ : PosSMulReflectLe α β⦄ ⦃fdαβ : FloorDiv α β⦄
+      ⦃smzαπ : (i : ι) → SMulZeroClass α (π i)⦄ ⦃cdαπ : (i : ι) → CeilDiv α (π i)⦄
+      ⦃smzαπ : (i : ι) → SMulZeroClass α (π i)⦄ ⦃fdαπ : (i : ι) → FloorDiv α (π i)⦄
     AddCommMonoid, AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
     AddMonoidWithOne-to_one, AddZero-to_zero, CommSemiring-to_non_unital_comm_semiring,
+    ceil_div = record {
+    ceil_div = λ a b. (a + b - 1) / b;
+    ceil_div = λ f a i. f i ⌈/⌉ a;
+    ceil_div-gc {a} h = i.ceil_div_gc' a h
+    ceil_div-le_iff_le-smul {b} {c} ha = GaloisConnection.unfold (gc-smul-ceil_div ha) b c
+    ceil_div-le_iff_le-smul, zero-ceil_div, ceil_div-one, le-floor_div_iff_smul-le, floor_div-one,
+    ceil_div-one b = eq_of_forall_ge_iff λ c.
+    ceil_div-zero b = search (Std.le_refl, ceil_div_of_nonpos)
+    ceil_div_apply f a i = refl
+    ceil_div_apply i = refl
+    ceil_div_def = refl
+    ceil_div_def f a = refl
+    ceil_div_gc' =
+    ceil_div_gc' =
+    ceil_div_nonpos {a} h b = out_eq (i.ceil_div_nonpos' a h b)
+    ceil_div_nonpos' = unfold law in λ _ ha f. in_eq (fun_ext λ i. ceil_div_of_nonpos ha (f i));
+    ceil_div_nonpos' = unfold law in λ a ha _. in_eq (rw (le_antisymm ha (zero-le a), div-zero));
+    ceil_div_of_nonpos ha b = simp CeilDiv.ceil_div_nonpos
+    Coded, ap, codes, enc_iff, fun_ext, in_all, in_eq, in_iff, in_refl, law, or_elim, out_all,
+    coe-ceil_div_def f a = refl
+    coe-floor_div f a = refl
     Distrib-to_mul, IsOrderedRing, IsOrderedRing-to_zero_le_one_class,
+    Finset-partial_order, LinearOrder, Nat-partial_order, Nat-preorder, Nontrivial, PartialOrder,
+    Finsupp.floor_div_apply, smul-floor_div, Finsupp.ceil_div_apply, smul-ceil_div)
+    floor_div = record {
+    floor_div = λ f a i. f i ⌊/⌋ a;
+    floor_div = ◌/◌;
+    floor_div-gc {a} h = i.floor_div_gc' a h
+    floor_div-one b = eq_of_forall_le_iff λ c.
+    floor_div-zero b = search (Std.le_refl, floor_div_of_nonpos)
+    floor_div_apply f a i = refl
+    floor_div_apply i = refl
+    floor_div_def = refl
+    floor_div_def f a = refl
+    floor_div_gc' =
+    floor_div_gc' = unfold law in λ _ ha. simp (mul_comm _) at (GaloisConnection-mul-div ha);
+    floor_div_nonpos {a} h b = out_eq (i.floor_div_nonpos' a h b)
+    floor_div_nonpos' = unfold law in λ _ ha f. in_eq (fun_ext λ i. floor_div_of_nonpos ha (f i));
+    floor_div_nonpos' = unfold law in λ a ha b. rw (le_antisymm ha (zero-le a), div-zero b) in_refl;
+    floor_div_of_nonpos ha b = simp FloorDiv.floor_div_nonpos
+    gc-floor_div-smul ha = grind FloorDiv.floor_div-gc
+    gc-smul-ceil_div ha = grind CeilDiv.ceil_div-gc
+    instance abbrev pub ceil_div : ⦃cdαβ : CeilDiv α β⦄ → CeilDiv α (ι →₀ β)
+    instance abbrev pub floor_div : ⦃fdαβ : FloorDiv α β⦄ → FloorDiv α (ι →₀ β)
+    le-floor_div_iff_smul-le {b} {c} ha =
+    le-or-gt, le_antisymm, le_rfl, le_trans, ◌→₀◌, ◌⊆◌
+    le-smul-ceil_div ha = (ceil_div-le_iff_le-smul ha).0 le_rfl
     MonoidWithZero-to_mul_zero_one_class, MulActionWithZero, MulActionWithZero-to_mul_action,
     Nat-add_comm_monoid, Nat-comm_semiring, Nat-has_add, Nat-has_div, Nat-has_le, Nat-has_lt,
     Nat-has_sub, Nat-non_unital_non_assoc_semiring, NonAssocSemiring-to_add_comm_monoid_with_one,
     NonAssocSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommSemiring-to_comm_magma, Pi-add_comm_monoid,
-    SMulWithZero-to_smul_zero_class, SMulZeroClass, SMulZeroClass-to_smul, Semiring,
+    out_eq, out_iff, recode, refl, Π_congr, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌↔◌, ◌∙◌,
+    Pi-partial_order, SemilatticeInf-to_partial_order, eq_of_forall_ge_iff, eq_of_forall_le_iff,
+    PosSMulMono, PosSMulReflectLe, le_of_smul-le-smul_left, smul-le-smul_iff_of_pos_left
+    pub ceil_div-gc : {a : α} → 𝟘 < a → GaloisConnection (λ (x : β). x ⌈/⌉ a) (a •◌)
+    pub ceil_div-le_iff_le-smul :
+    pub ceil_div-one : ⦃cdαβ : CeilDiv α β⦄ ⦃orα : IsOrderedRing α⦄ ⦃ntα : Nontrivial α⦄ (b : β)
+    pub ceil_div-zero : ⦃cdαβ : CeilDiv α β⦄ (b : β) → b ⌈/⌉ 𝟘 {α = α} ≡ 𝟘
+    pub ceil_div_apply :
+    pub ceil_div_apply : (i : ι) → (f ⌈/⌉ a) i ≡ f i ⌈/⌉ a
+    pub ceil_div_def : f ⌈/⌉ a ≡ λ i. f i ⌈/⌉ a
+    pub ceil_div_def : ⦃cdαβ : CeilDiv α β⦄ (f : ι →₀ β) (a : α)
+    pub ceil_div_nonpos : {a : α} → a ≤ 𝟘 → (b : β) → b ⌈/⌉ a ≡ 𝟘
+    pub ceil_div_of_nonpos : ⦃cdαβ : CeilDiv α β⦄ {a : α} (ha : a ≤ 𝟘) (b : β) → b ⌈/⌉ a ≡ 𝟘
+    pub coe-ceil_div_def :
+    pub coe-floor_div :
+    pub floor_div-gc : {a : α} → 𝟘 < a → GaloisConnection (λ (x : β). a • x) (◌⌊/⌋ a)
+    pub floor_div-one : ⦃fdαβ : FloorDiv α β⦄ ⦃orα : IsOrderedRing α⦄ ⦃ntα : Nontrivial α⦄ (b : β)
+    pub floor_div-zero : ⦃fdαβ : FloorDiv α β⦄ (b : β) → b ⌊/⌋ 𝟘 {α = α} ≡ 𝟘
+    pub floor_div_apply :
+    pub floor_div_apply : (i : ι) → (f ⌊/⌋ a) i ≡ f i ⌊/⌋ a
+    pub floor_div_def : f ⌊/⌋ a ≡ λ i. f i ⌊/⌋ a
+    pub floor_div_def : ⦃fdαβ : FloorDiv α β⦄ (f : ι →₀ β) (a : α)
+    pub floor_div_nonpos : {a : α} → a ≤ 𝟘 → (b : β) → b ⌊/⌋ a ≡ 𝟘
+    pub floor_div_of_nonpos : ⦃fdαβ : FloorDiv α β⦄ {a : α} (ha : a ≤ 𝟘) (b : β) → b ⌊/⌋ a ≡ 𝟘
+    pub gc-floor_div-smul :
+    pub gc-smul-ceil_div :
+    pub le-floor_div_iff_smul-le :
+    pub le-smul-ceil_div : ⦃cdαβ : CeilDiv α β⦄ {a : α} {b : β} (ha : 𝟘 < a) → b ≤ a • (b ⌈/⌉ a)
+    pub smul-ceil_div :
+    pub smul-floor_div :
+    pub smul-floor_div-le : ⦃fdαβ : FloorDiv α β⦄ {a : α} {b : β} (ha : 𝟘 < a) → a • (b ⌊/⌋ a) ≤ b
+    pub support-ceil_div-subset :
+    pub support-floor_div-subset :
+    pub zero-ceil_div : (a : α) → 𝟘 {α = β} ⌈/⌉ a ≡ 𝟘
+    pub zero-ceil_div : ⦃cdαβ : CeilDiv α β⦄ (a : α) → 𝟘 {α = β} ⌈/⌉ a ≡ 𝟘
+    pub zero-floor_div : (a : α) → 𝟘 {α = β} ⌊/⌋ a ≡ 𝟘
+    pub zero-floor_div : ⦃fdαβ : FloorDiv α β⦄ (a : α) → 𝟘 {α = β} ⌊/⌋ a ≡ 𝟘
     Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
     Semiring-to_non_assoc_semiring, distrib_of_semiring, distrib_smul_self, mul_comm, one-smul,
+    smul-ceil_div ha b =
     smul-eq-mul, zero-lt-one'
-from mathlib.Prelude.Base use
-    Coded, ap, codes, enc_iff, fun_ext, in_all, in_eq, in_iff, in_refl, law, or_elim, out_all,
-    out_eq, out_iff, recode, refl, Π_congr, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌↔◌, ◌∙◌,
+    smul-floor_div ha b =
+    smul-floor_div-le ha = (le-floor_div_iff_smul-le ha).0 le_rfl
+    SMulWithZero-to_smul_zero_class, SMulZeroClass, SMulZeroClass-to_smul, Semiring,
+    support-ceil_div-subset {f} {a} = Finset.subset_iff.1 λ x hx. mem-support_iff.1 λ e.
+    support-floor_div-subset {f} {a} = Finset.subset_iff.1 λ x hx. (mem-support_iff {f = f}).1 λ e.
+    unfolding DFunLike.coe map_range on_finset
+    unfolding DFunLike.coe map_range on_finset
+    unfolding DFunLike.coe map_range on_finset
+    unfolding DFunLike.coe map_range on_finset
+    zero-ceil_div = recode i.zero_ceil_div'
+    zero-ceil_div a = simp CeilDiv.zero-ceil_div
+    zero-floor_div = recode i.zero_floor_div'
+    zero-floor_div a = simp FloorDiv.zero-floor_div
+    zero_ceil_div' = unfold law in λ a. in_eq (div-eq-zero_iff.1 (grind nat_arith));
+    zero_ceil_div' = unfold law in λ a. in_eq (fun_ext λ _. zero-ceil_div a);
+    zero_floor_div' = unfold law in recode zero-div;
+    zero_floor_div' = unfold law in λ a. in_eq (fun_ext λ _. zero-floor_div a);
+    {α : Type ℓ} {β : Type κ} ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄
+    {α : Type ℓ} {β : Type κ} ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄
+    {α : Type ℓ} {β : Type κ} ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄
+    {α : Type ℓ} {β : Type κ} ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄
+    }
+    }
+    → α
+    → α
+    → α
+    → α
+    → β
+    → β
+    → β
+    → β
+    → β
+    → β
     ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Finset-partial_order, LinearOrder, Nat-partial_order, Nat-preorder, Nontrivial, PartialOrder,
-    Pi-partial_order, SemilatticeInf-to_partial_order, eq_of_forall_ge_iff, eq_of_forall_le_iff,
-    le-or-gt, le_antisymm, le_rfl, le_trans, ◌→₀◌, ◌⊆◌
-from mathlib.Solve.Omega use nat_arith
-use std.Logic.Iff
-pub mod Finsupp where
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
-pub mod Nat where
+    ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ : Type (ℓ ⊔ κ) where
+    ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ : Type (ℓ ⊔ κ) where
+    ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ ⦃cdαβ : CeilDiv α β⦄ (b : β)
+    ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ ⦃fdαβ : FloorDiv α β⦄ (b : β)
+    ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ ⦃i : CeilDiv α β⦄
+    ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ ⦃i : FloorDiv α β⦄
+  -- Ceiling division. If `a > 𝟘`, then `b ⌈/⌉ a` is the least `c` such that `b ≤ a • c`.
+  -- Do not use this.
+  -- Do not use this.
+  -- Do not use this. Use `gc-floor_div-smul` or `gc-floor_div-mul` instead.
+  -- Do not use this. Use `gc-smul-ceil_div` or `gc-mul-ceil_div` instead.
+  -- Do not use this. Use `zero-ceil_div` instead.
+  -- Do not use this. Use `zero-floor_div` instead.
+  -- Flooring division. If `a > 𝟘`, then `b ⌊/⌋ a` is the greatest `c` such that `a • c ≤ b`.
+  ceil_div = record {
+  ceil_div {ι} = record {
+  ceil_div-eq-add-pred-div a b = refl
+  ceil_div-le_iff_le-mul ha = simp ceil_div-le_iff_le-smul Iff.rfl
+  coded = hlevel codes
+  coded = hlevel codes
+  floor_div = record {
+  floor_div {ι} = record {
+  floor_div-eq-div a b = refl
+  floor_div-le-ceil_div {a} {b} =
+  gc-floor_div-mul ha = gc-floor_div-smul ha
+  gc-mul-ceil_div ha = gc-smul-ceil_div ha
+  instance abbrev pub ceil_div : CeilDiv ℕ ℕ
+  instance abbrev pub ceil_div {ℓ κ μ} :
+  instance abbrev pub floor_div : FloorDiv ℕ ℕ
+  instance abbrev pub floor_div {ℓ κ μ} :
+  instance pub coded {ℓ κ} :
+  instance pub coded {ℓ κ} :
+  le-floor_div_iff_mul-le ha = simp le-floor_div_iff_smul-le Iff.rfl
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {π : ι → Type μ}
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {π : ι → Type μ}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+  mod _ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄
+  mod _ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄
+  pub ceil_div : β → α → β
+  pub ceil_div-eq-add-pred-div : (a b : ℕ) → a ⌈/⌉ b ≡ (a + b - 1) / b
+  pub ceil_div-le_iff_le-mul :
+  pub ceil_div_gc' : (a : α) → 𝟘 < a → GaloisConnection (λ (x : β). ceil_div x a) (a •◌)
+  pub ceil_div_nonpos' : (a : α) → a ≤ 𝟘 → (b : β) → ceil_div b a ≐ 𝟘
+  pub floor_div : β → α → β
+  pub floor_div-eq-div : (a b : ℕ) → a ⌊/⌋ b ≡ a / b
+  pub floor_div-le-ceil_div :
+  pub floor_div_gc' : (a : α) → 𝟘 < a → GaloisConnection (λ (x : β). a • x) λ x. floor_div x a
+  pub floor_div_nonpos' : (a : α) → a ≤ 𝟘 → (b : β) → floor_div b a ≐ 𝟘
   pub from mathlib.Algebra.Arithmetic.NatDiv use div-zero, zero-div
   pub from mathlib.Algebra.Arithmetic.NatLemmas use div-eq-zero_iff, div-le_iff_le-mul-add-pred
   pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff
   pub from mathlib.Order.GaloisConnection.Basic.Nat use GaloisConnection-mul-div
-
--- Class for division rounded down. For each `a > 𝟘`, this asserts the existence of a right adjoint
--- to the map `λ b. a • b` from `β` to `β`.
-pub record FloorDiv {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
-    ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ : Type (ℓ ⊔ κ) where
-  -- Flooring division. If `a > 𝟘`, then `b ⌊/⌋ a` is the greatest `c` such that `a • c ≤ b`.
-  pub floor_div : β → α → β
-  -- Do not use this. Use `gc-floor_div-smul` or `gc-floor_div-mul` instead.
-  pub floor_div_gc' : (a : α) → 𝟘 < a → GaloisConnection (λ (x : β). a • x) λ x. floor_div x a
-  -- Do not use this.
-  pub floor_div_nonpos' : (a : α) → a ≤ 𝟘 → (b : β) → floor_div b a ≐ 𝟘
-  -- Do not use this. Use `zero-floor_div` instead.
-  pub zero_floor_div' : (a : α) → floor_div 𝟘 a ≐ 𝟘
-
-pub mod FloorDiv where
-  instance pub coded {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
-      ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
-      → Coded (FloorDiv α β)
-  coded = hlevel codes
-
-pub from FloorDiv use coded as FloorDiv-coded
-
-abbrev pub FloorDiv-floor_div {ℓ κ} :
-    {α : Type ℓ} {β : Type κ} ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄
-    ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ ⦃i : FloorDiv α β⦄
-    → β
-    → α
-    → β
-FloorDiv-floor_div ⦃i⦄ a b = i.floor_div a b
-
-infixl 70 ◌⌊/⌋◌
-abbrev pub ◌⌊/⌋◌ {ℓ κ} :
-    {α : Type ℓ} {β : Type κ} ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄
-    ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ ⦃fdαβ : FloorDiv α β⦄ (b : β)
-    → α
-    → β
-◌⌊/⌋◌ b a = FloorDiv-floor_div b a
-
-pub mod FloorDiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
-      ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
-      ⦃i : FloorDiv α β⦄ where
-    pub floor_div-gc : {a : α} → 𝟘 < a → GaloisConnection (λ (x : β). a • x) (◌⌊/⌋ a)
-    floor_div-gc {a} h = i.floor_div_gc' a h
-
-    pub floor_div_nonpos : {a : α} → a ≤ 𝟘 → (b : β) → b ⌊/⌋ a ≡ 𝟘
-    floor_div_nonpos {a} h b = out_eq (i.floor_div_nonpos' a h b)
-
-    pub zero-floor_div : (a : α) → 𝟘 {α = β} ⌊/⌋ a ≡ 𝟘
-    zero-floor_div = recode i.zero_floor_div'
-
--- Class for division rounded up. For each `a > 𝟘`, this asserts the existence of a left adjoint to
--- the map `λ b. a • b` from `β` to `β`.
-pub record CeilDiv {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
-    ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ : Type (ℓ ⊔ κ) where
-  -- Ceiling division. If `a > 𝟘`, then `b ⌈/⌉ a` is the least `c` such that `b ≤ a • c`.
-  pub ceil_div : β → α → β
-  -- Do not use this. Use `gc-smul-ceil_div` or `gc-mul-ceil_div` instead.
-  pub ceil_div_gc' : (a : α) → 𝟘 < a → GaloisConnection (λ (x : β). ceil_div x a) (a •◌)
-  -- Do not use this.
-  pub ceil_div_nonpos' : (a : α) → a ≤ 𝟘 → (b : β) → ceil_div b a ≐ 𝟘
-  -- Do not use this. Use `zero-ceil_div` instead.
-  pub zero_ceil_div' : (a : α) → ceil_div 𝟘 a ≐ 𝟘
-
-pub mod CeilDiv where
-  instance pub coded {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
-      ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
-      → Coded (CeilDiv α β)
-  coded = hlevel codes
-
-pub from CeilDiv use coded as CeilDiv-coded
-
-abbrev pub CeilDiv-ceil_div {ℓ κ} :
-    {α : Type ℓ} {β : Type κ} ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄
-    ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ ⦃i : CeilDiv α β⦄
-    → β
-    → α
-    → β
-CeilDiv-ceil_div ⦃i⦄ a b = i.ceil_div a b
-
-infixl 70 ◌⌈/⌉◌
-abbrev pub ◌⌈/⌉◌ {ℓ κ} :
-    {α : Type ℓ} {β : Type κ} ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄
-    ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄ ⦃cdαβ : CeilDiv α β⦄ (b : β)
-    → α
-    → β
-◌⌈/⌉◌ b a = CeilDiv-ceil_div b a
-
-pub mod CeilDiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
-      ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
-      ⦃i : CeilDiv α β⦄ where
-    pub ceil_div-gc : {a : α} → 𝟘 < a → GaloisConnection (λ (x : β). x ⌈/⌉ a) (a •◌)
-    ceil_div-gc {a} h = i.ceil_div_gc' a h
-
-    pub ceil_div_nonpos : {a : α} → a ≤ 𝟘 → (b : β) → b ⌈/⌉ a ≡ 𝟘
-    ceil_div_nonpos {a} h b = out_eq (i.ceil_div_nonpos' a h b)
-
-    pub zero-ceil_div : (a : α) → 𝟘 {α = β} ⌈/⌉ a ≡ 𝟘
-    zero-ceil_div = recode i.zero_ceil_div'
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-  mod _ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄
-      ⦃smzαβ : SMulZeroClass α β⦄ where
-    pub gc-floor_div-smul :
-        ⦃fdαβ : FloorDiv α β⦄ {a : α} (ha : 𝟘 < a) → GaloisConnection (λ (x : β). a • x) (◌⌊/⌋ a)
-    gc-floor_div-smul ha = grind FloorDiv.floor_div-gc
-
-    pub le-floor_div_iff_smul-le :
-        ⦃fdαβ : FloorDiv α β⦄ {a : α} {b c : β} (ha : 𝟘 < a) → c ≤ b ⌊/⌋ a ↔ a • c ≤ b
-    le-floor_div_iff_smul-le {b} {c} ha =
-        Iff.symm (GaloisConnection.unfold (gc-floor_div-smul ha) c b)
-
-    pub floor_div_of_nonpos : ⦃fdαβ : FloorDiv α β⦄ {a : α} (ha : a ≤ 𝟘) (b : β) → b ⌊/⌋ a ≡ 𝟘
-    floor_div_of_nonpos ha b = simp FloorDiv.floor_div_nonpos
-
-    pub floor_div-zero : ⦃fdαβ : FloorDiv α β⦄ (b : β) → b ⌊/⌋ 𝟘 {α = α} ≡ 𝟘
-    floor_div-zero b = search (Std.le_refl, floor_div_of_nonpos)
-
-    pub zero-floor_div : ⦃fdαβ : FloorDiv α β⦄ (a : α) → 𝟘 {α = β} ⌊/⌋ a ≡ 𝟘
-    zero-floor_div a = simp FloorDiv.zero-floor_div
-
-    pub smul-floor_div-le : ⦃fdαβ : FloorDiv α β⦄ {a : α} {b : β} (ha : 𝟘 < a) → a • (b ⌊/⌋ a) ≤ b
-    smul-floor_div-le ha = (le-floor_div_iff_smul-le ha).0 le_rfl
-
-    pub gc-smul-ceil_div :
-        ⦃cdαβ : CeilDiv α β⦄ {a : α} (ha : 𝟘 < a) → GaloisConnection (λ (x : β). x ⌈/⌉ a) (a •◌)
-    gc-smul-ceil_div ha = grind CeilDiv.ceil_div-gc
-
-    pub ceil_div-le_iff_le-smul :
-        ⦃cdαβ : CeilDiv α β⦄ {a : α} {b c : β} (ha : 𝟘 < a) → b ⌈/⌉ a ≤ c ↔ b ≤ a • c
-    ceil_div-le_iff_le-smul {b} {c} ha = GaloisConnection.unfold (gc-smul-ceil_div ha) b c
-
-    pub ceil_div_of_nonpos : ⦃cdαβ : CeilDiv α β⦄ {a : α} (ha : a ≤ 𝟘) (b : β) → b ⌈/⌉ a ≡ 𝟘
-    ceil_div_of_nonpos ha b = simp CeilDiv.ceil_div_nonpos
-
-    pub ceil_div-zero : ⦃cdαβ : CeilDiv α β⦄ (b : β) → b ⌈/⌉ 𝟘 {α = α} ≡ 𝟘
-    ceil_div-zero b = search (Std.le_refl, ceil_div_of_nonpos)
-
-    pub zero-ceil_div : ⦃cdαβ : CeilDiv α β⦄ (a : α) → 𝟘 {α = β} ⌈/⌉ a ≡ 𝟘
-    zero-ceil_div a = simp CeilDiv.zero-ceil_div
-
-    pub le-smul-ceil_div : ⦃cdαβ : CeilDiv α β⦄ {a : α} {b : β} (ha : 𝟘 < a) → b ≤ a • (b ⌈/⌉ a)
-    le-smul-ceil_div ha = (ceil_div-le_iff_le-smul ha).0 le_rfl
-
-  pub floor_div-le-ceil_div :
-      ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄
-      ⦃smzαβ : SMulZeroClass α β⦄ ⦃psmrlαβ : PosSMulReflectLe α β⦄ ⦃fdαβ : FloorDiv α β⦄
-      ⦃cdαβ : CeilDiv α β⦄ {a : α} {b : β}
-      → b ⌊/⌋ a ≤ b ⌈/⌉ a
-  floor_div-le-ceil_div {a} {b} =
-      or_elim (le-or-gt a 𝟘)
-        (λ ha. rw (floor_div_of_nonpos ha b, ceil_div_of_nonpos ha b) (Std.le_refl 𝟘))
-        λ ha. le_of_smul-le-smul_left (le_trans (smul-floor_div-le ha) (le-smul-ceil_div ha)) ha
-
-  mod _ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄
-      ⦃actαβ : MulActionWithZero α β⦄ where
-    pub floor_div-one : ⦃fdαβ : FloorDiv α β⦄ ⦃orα : IsOrderedRing α⦄ ⦃ntα : Nontrivial α⦄ (b : β)
-        → b ⌊/⌋ 𝟙 {α = α} ≡ b
-    floor_div-one b = eq_of_forall_le_iff λ c.
-        rw (one-smul α c) at
-          (le-floor_div_iff_smul-le {b = b} {c = c} (zero-lt-one' α ⦃h = NeZero.one⦄))
-
-    pub smul-floor_div :
-        ⦃fdαβ : FloorDiv α β⦄ ⦃psmmαβ : PosSMulMono α β⦄ ⦃psmrlαβ : PosSMulReflectLe α β⦄ {a : α}
-        (ha : 𝟘 < a) (b : β)
-        → a • b ⌊/⌋ a ≡ b
-    smul-floor_div ha b =
-        eq_of_forall_le_iff
-          λ c. Iff.trans (le-floor_div_iff_smul-le ha) (smul-le-smul_iff_of_pos_left ha)
-
-    pub ceil_div-one : ⦃cdαβ : CeilDiv α β⦄ ⦃orα : IsOrderedRing α⦄ ⦃ntα : Nontrivial α⦄ (b : β)
-        → b ⌈/⌉ 𝟙 {α = α} ≡ b
-    ceil_div-one b = eq_of_forall_ge_iff λ c.
-        rw (one-smul α c) at
-          (ceil_div-le_iff_le-smul {b = b} {c = c} (zero-lt-one' α ⦃h = NeZero.one⦄))
-
-    pub smul-ceil_div :
-        ⦃cdαβ : CeilDiv α β⦄ ⦃psmmαβ : PosSMulMono α β⦄ ⦃psmrlαβ : PosSMulReflectLe α β⦄ {a : α}
-        (ha : 𝟘 < a) (b : β)
-        → a • b ⌈/⌉ a ≡ b
-    smul-ceil_div ha b =
-        eq_of_forall_ge_iff
-          λ c. Iff.trans (ceil_div-le_iff_le-smul ha) (smul-le-smul_iff_of_pos_left ha)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄ where
   pub gc-floor_div-mul :
-      ⦃fdα : FloorDiv α α⦄ {a : α} (ha : 𝟘 < a) → GaloisConnection (λ (x : α). a * x) (◌⌊/⌋ a)
-  gc-floor_div-mul ha = gc-floor_div-smul ha
-
-  pub le-floor_div_iff_mul-le :
-      ⦃fdα : FloorDiv α α⦄ {a b c : α} (ha : 𝟘 < a) → c ≤ b ⌊/⌋ a ↔ a • c ≤ b
-  le-floor_div_iff_mul-le ha = simp le-floor_div_iff_smul-le Iff.rfl
-
   pub gc-mul-ceil_div :
-      ⦃cdα : CeilDiv α α⦄ {a : α} (ha : 𝟘 < a) → GaloisConnection (λ (x : α). x ⌈/⌉ a) (a *◌)
-  gc-mul-ceil_div ha = gc-smul-ceil_div ha
-
-  pub ceil_div-le_iff_le-mul :
-      ⦃cdα : CeilDiv α α⦄ {a b c : α} (ha : 𝟘 < a) → b ⌈/⌉ a ≤ c ↔ b ≤ a * c
-  ceil_div-le_iff_le-mul ha = simp ceil_div-le_iff_le-smul Iff.rfl
-
-pub mod Nat where
-  instance abbrev pub floor_div : FloorDiv ℕ ℕ
-  floor_div = record {
-    floor_div = ◌/◌;
-    floor_div_gc' = unfold law in λ _ ha. simp (mul_comm _) at (GaloisConnection-mul-div ha);
-    floor_div_nonpos' = unfold law in λ a ha b. rw (le_antisymm ha (zero-le a), div-zero b) in_refl;
-    zero_floor_div' = unfold law in recode zero-div;
+  pub le-floor_div_iff_mul-le :
+  pub zero_ceil_div' : (a : α) → ceil_div 𝟘 a ≐ 𝟘
+  pub zero_floor_div' : (a : α) → floor_div 𝟘 a ≐ 𝟘
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
   }
-
-  instance abbrev pub ceil_div : CeilDiv ℕ ℕ
-  ceil_div = record {
-    ceil_div = λ a b. (a + b - 1) / b;
-    ceil_div_gc' =
-        unfold law in
-        λ a ha. GaloisConnection.fold λ x b.
-          Iff.trans (div-le_iff_le-mul-add-pred ha)
-            (rw smul-eq-mul (λ h. omega nat_arith, λ h. omega nat_arith));
-    ceil_div_nonpos' = unfold law in λ a ha _. in_eq (rw (le_antisymm ha (zero-le a), div-zero));
-    zero_ceil_div' = unfold law in λ a. in_eq (div-eq-zero_iff.1 (grind nat_arith));
   }
-
-  pub floor_div-eq-div : (a b : ℕ) → a ⌊/⌋ b ≡ a / b
-  floor_div-eq-div a b = refl
-
-  pub ceil_div-eq-add-pred-div : (a b : ℕ) → a ⌈/⌉ b ≡ (a + b - 1) / b
-  ceil_div-eq-add-pred-div a b = refl
-
-pub from Nat use floor_div as Nat-floor_div, ceil_div as Nat-ceil_div
-
-pub mod Pi where
-  instance abbrev pub floor_div {ℓ κ μ} :
-      {ι : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ {π : ι → Type μ} ⦃cπ : (a : ι) → Coded (π a)⦄
-      ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mπ : (i : ι) → AddCommMonoid (π i)⦄
-      ⦃oπ : (i : ι) → PartialOrder (π i)⦄ ⦃smzαπ : (i : ι) → SMulZeroClass α (π i)⦄
-      ⦃fdαπ : (i : ι) → FloorDiv α (π i)⦄
-      → FloorDiv α ((i : ι) → π i)
-  floor_div {ι} = record {
-    floor_div = λ f a i. f i ⌊/⌋ a;
-    floor_div_gc' =
-        unfold GaloisConnectionᵖ ◌≤ᵖ◌ in
-        λ x ha. in_all₂ λ x' x''.
-          in_iff
-            (λ x₃. in_all (
-              (Π_congr
-                  λ (x₄ : ι). GaloisConnection.unfold (gc-floor_div-smul ha) (x' x₄) (x'' x₄)).0
-                (out_all x₃)))
-            λ x₃. in_all (
-              (Π_congr
-                  λ (x₄ : ι). GaloisConnection.unfold (gc-floor_div-smul ha) (x' x₄) (x'' x₄)).1
-                (out_all x₃));
-    floor_div_nonpos' = unfold law in λ _ ha f. in_eq (fun_ext λ i. floor_div_of_nonpos ha (f i));
-    zero_floor_div' = unfold law in λ a. in_eq (fun_ext λ _. zero-floor_div a);
   }
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {π : ι → Type μ}
-      ⦃cπ : (a : ι) → Coded (π a)⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
-      ⦃mπ : (i : ι) → AddCommMonoid (π i)⦄ ⦃oπ : (i : ι) → PartialOrder (π i)⦄
-      ⦃smzαπ : (i : ι) → SMulZeroClass α (π i)⦄ ⦃fdαπ : (i : ι) → FloorDiv α (π i)⦄
-      (f : (i : ι) → π i) (a : α) where
-    pub floor_div_def : f ⌊/⌋ a ≡ λ i. f i ⌊/⌋ a
-    floor_div_def = refl
-
-    pub floor_div_apply : (i : ι) → (f ⌊/⌋ a) i ≡ f i ⌊/⌋ a
-    floor_div_apply i = refl
-
-  instance abbrev pub ceil_div {ℓ κ μ} :
-      {ι : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ {π : ι → Type μ} ⦃cπ : (a : ι) → Coded (π a)⦄
-      ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mπ : (i : ι) → AddCommMonoid (π i)⦄
-      ⦃oπ : (i : ι) → PartialOrder (π i)⦄ ⦃smzαπ : (i : ι) → SMulZeroClass α (π i)⦄
-      ⦃cdαπ : (i : ι) → CeilDiv α (π i)⦄
-      → CeilDiv α ((i : ι) → π i)
-  ceil_div {ι} = record {
-    ceil_div = λ f a i. f i ⌈/⌉ a;
-    ceil_div_gc' =
-        unfold GaloisConnectionᵖ ◌≤ᵖ◌ in
-        λ x ha. in_all₂ λ x' x''.
-          in_iff
-            (λ x₃. in_all (
-              (Π_congr λ (x₄ : ι). GaloisConnection.unfold (gc-smul-ceil_div ha) (x' x₄) (x'' x₄)).0
-                (out_all x₃)))
-            λ x₃. in_all (
-              (Π_congr λ (x₄ : ι). GaloisConnection.unfold (gc-smul-ceil_div ha) (x' x₄) (x'' x₄)).1
-                (out_all x₃));
-    ceil_div_nonpos' = unfold law in λ _ ha f. in_eq (fun_ext λ i. ceil_div_of_nonpos ha (f i));
-    zero_ceil_div' = unfold law in λ a. in_eq (fun_ext λ _. zero-ceil_div a);
   }
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {π : ι → Type μ}
-      ⦃cπ : (a : ι) → Coded (π a)⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
-      ⦃mπ : (i : ι) → AddCommMonoid (π i)⦄ ⦃oπ : (i : ι) → PartialOrder (π i)⦄
-      ⦃smzαπ : (i : ι) → SMulZeroClass α (π i)⦄ ⦃cdαπ : (i : ι) → CeilDiv α (π i)⦄
-      (f : (i : ι) → π i) (a : α) where
-    pub ceil_div_def : f ⌈/⌉ a ≡ λ i. f i ⌈/⌉ a
-    ceil_div_def = refl
-
-    pub ceil_div_apply : (i : ι) → (f ⌈/⌉ a) i ≡ f i ⌈/⌉ a
-    ceil_div_apply i = refl
-
-pub from Pi use floor_div as Pi-floor_div, ceil_div as Pi-ceil_div
-
-pub mod Finsupp where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄
-      ⦃smzαβ : SMulZeroClass α β⦄ where
-    instance abbrev pub floor_div : ⦃fdαβ : FloorDiv α β⦄ → FloorDiv α (ι →₀ β)
-    floor_div = record {
-      floor_div = λ f a. map_range (◌⌊/⌋ a) (in_eq (zero-floor_div a)) f;
-      floor_div_gc' =
-          unfold DFunLike.coe map_range on_finset ◌≤ᵖ◌ in
-          λ _ ha. GaloisConnection.fold λ f x. out_iff (enc_iff (
-              Π_congr
-                λ (i : ι). GaloisConnection.unfold (gc-floor_div-smul ha) (⟦ f ⟧ i) (⟦ x ⟧ i)));
-      floor_div_nonpos' =
-          unfold DFunLike.coe map_range on_finset in
-          λ _ ha f. in_eq (ext λ i. floor_div_of_nonpos ha (⟦ f ⟧ i));
-      zero_floor_div' =
-          unfold DFunLike.coe map_range on_finset in λ a. in_eq (ext λ _. zero-floor_div a);
-    }
-
-    pub floor_div_def : ⦃fdαβ : FloorDiv α β⦄ (f : ι →₀ β) (a : α)
-        → f ⌊/⌋ a ≡ map_range (◌⌊/⌋ a) (in_eq (zero-floor_div a)) f
-    floor_div_def f a = refl
-
-    pub coe-floor_div :
-        ⦃fdαβ : FloorDiv α β⦄ (f : ι →₀ β) (a : α) → ⟦ f ⌊/⌋ a ⟧ ≡ λ i. ⟦ f ⟧ i ⌊/⌋ a
-    unfolding DFunLike.coe map_range on_finset
-    coe-floor_div f a = refl
-
-    pub floor_div_apply :
-        ⦃fdαβ : FloorDiv α β⦄ (f : ι →₀ β) (a : α) (i : ι) → ⟦ f ⌊/⌋ a ⟧ i ≡ ⟦ f ⟧ i ⌊/⌋ a
-    unfolding DFunLike.coe map_range on_finset
-    floor_div_apply f a i = refl
-
-    pub support-floor_div-subset :
-        ⦃fdαβ : FloorDiv α β⦄ {f : ι →₀ β} {a : α} → (f ⌊/⌋ a).support ⊆ f.support
-    support-floor_div-subset {f} {a} = Finset.subset_iff.1 λ x hx. (mem-support_iff {f = f}).1 λ e.
-        (mem-support_iff {f = FloorDiv-floor_div f a}).0 hx
-          (rw (floor_div_apply f a x, e, zero-floor_div a))
-
-    instance abbrev pub ceil_div : ⦃cdαβ : CeilDiv α β⦄ → CeilDiv α (ι →₀ β)
-    ceil_div = record {
-      ceil_div = λ f a. map_range (◌⌈/⌉ a) (in_eq (zero-ceil_div a)) f;
-      ceil_div_gc' =
-          unfold DFunLike.coe map_range on_finset ◌≤ᵖ◌ in
-          λ _ ha. GaloisConnection.fold λ f x. out_iff (enc_iff (
-              Π_congr
-                λ (i : ι). GaloisConnection.unfold (gc-smul-ceil_div ha) (⟦ f ⟧ i) (⟦ x ⟧ i)));
-      ceil_div_nonpos' =
-          unfold DFunLike.coe map_range on_finset in
-          λ _ ha f. in_eq (ext λ i. ceil_div_of_nonpos ha (⟦ f ⟧ i));
-      zero_ceil_div' =
-          unfold DFunLike.coe map_range on_finset in λ a. in_eq (ext λ _. zero-ceil_div a);
-    }
-
-    pub ceil_div_def : ⦃cdαβ : CeilDiv α β⦄ (f : ι →₀ β) (a : α)
-        → f ⌈/⌉ a ≡ map_range (◌⌈/⌉ a) (in_eq (zero-ceil_div a)) f
-    ceil_div_def f a = refl
-
-    pub coe-ceil_div_def :
-        ⦃cdαβ : CeilDiv α β⦄ (f : ι →₀ β) (a : α) → ⟦ f ⌈/⌉ a ⟧ ≡ λ i. ⟦ f ⟧ i ⌈/⌉ a
-    unfolding DFunLike.coe map_range on_finset
-    coe-ceil_div_def f a = refl
-
-    pub ceil_div_apply :
-        ⦃cdαβ : CeilDiv α β⦄ (f : ι →₀ β) (a : α) (i : ι) → ⟦ f ⌈/⌉ a ⟧ i ≡ ⟦ f ⟧ i ⌈/⌉ a
-    unfolding DFunLike.coe map_range on_finset
-    ceil_div_apply f a i = refl
-
-    pub support-ceil_div-subset :
-        ⦃cdαβ : CeilDiv α β⦄ {f : ι →₀ β} {a : α} → (f ⌈/⌉ a).support ⊆ f.support
-    support-ceil_div-subset {f} {a} = Finset.subset_iff.1 λ x hx. mem-support_iff.1 λ e.
-        mem-support_iff.0 hx
-          (ceil_div_apply f a x ∙ ap (λ z. CeilDiv-ceil_div z a) e ∙ zero-ceil_div a)
-
-pub from Finsupp use floor_div as Finsupp-floor_div, ceil_div as Finsupp-ceil_div
-
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+-- # Flooring, ceiling division
+-- ## Main declarations
+-- ## Notation
+-- * `b ⌈/⌉ a` for the ceiling division of `b` by `a`
+-- * `b ⌊/⌋ a` for the flooring division of `b` by `a`
+-- * `CeilDiv`: Class for the existence of a ceiling division, denoted `b ⌈/⌉ a`.
+-- * `FloorDiv`: Class for the existence of a flooring division, denoted `b ⌊/⌋ a`.
+-- * `𝟘 ⌊/⌋ a ≡ 𝟘` and `𝟘 ⌈/⌉ a ≡ 𝟘`
+-- * b ⌊/⌋ a = b ⌈/⌉ a = 0 if `a ≤ 𝟘`
+-- `b ≤ a • c` and a greatest `c` such that `a • c ≤ b`. We call the first one the "ceiling division
+-- `λ b. a • b`.
+-- are the floor and ceil of the exact division.
+-- Authors: Yaël Dillies
+-- Class for division rounded down. For each `a > 𝟘`, this asserts the existence of a right adjoint
+-- Class for division rounded up. For each `a > 𝟘`, this asserts the existence of a left adjoint to
+-- Copyright (c) 2023 Yaël Dillies. All rights reserved.
+-- If `α` and `β` are both `ℕ`, then one can check that our flooring and ceiling divisions really
+-- If `α` is `ℕ` and `β` is the functions `ι → ℕ`, then the flooring and ceiling divisions are taken
+-- In order theory terms, those operations are respectively the right and left adjoints to the map
+-- like to be able to "divide" `b` by `a`, namely find `c : β` such that `a • c ≡ b`.
+-- Modified by Anthropic, 2026-12-13
+-- Note in both cases we only allow dividing by positive inputs. We enforce the following junk
+-- of `b` by `a`" and the second one the "flooring division of `b` by `a`"
+-- pointwise.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- the map `λ b. a • b` from `β` to `β`.
+-- The setup is an ordered monoid `α` acting on an ordered monoid `β`. If `a : α`, `b : β`, we would
+-- This file defines division rounded up and down.
+-- This is of course not always possible, but in some cases at least there is a least `c` such that
+-- to the map `λ b. a • b` from `β` to `β`.
+-- values:
 -- ── rulesets
+abbrev pub CeilDiv-ceil_div {ℓ κ} :
+abbrev pub FloorDiv-floor_div {ℓ κ} :
+abbrev pub ◌⌈/⌉◌ {ℓ κ} :
+abbrev pub ◌⌊/⌋◌ {ℓ κ} :
+CeilDiv-ceil_div ⦃i⦄ a b = i.ceil_div a b
+FloorDiv-floor_div ⦃i⦄ a b = i.floor_div a b
+from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-smul_zero_class
+from mathlib.Algebra.Order.Module.Defs use
+from mathlib.Base.Steps use in_all₂
+from mathlib.Data.Finset.Defs use Finset-has_subset_sign
+from mathlib.Instances.Parts.Data use actions, add_monoids, basics, finsupps, lattices
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ
+from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Solve.Omega use nat_arith
+infixl 70 ◌⌈/⌉◌
+infixl 70 ◌⌊/⌋◌
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄ where
+pub from CeilDiv use coded as CeilDiv-coded
+pub from Finsupp use floor_div as Finsupp-floor_div, ceil_div as Finsupp-ceil_div
+pub from FloorDiv use coded as FloorDiv-coded
+pub from Nat use floor_div as Nat-floor_div, ceil_div as Nat-ceil_div
+pub from Pi use floor_div as Pi-floor_div, ceil_div as Pi-ceil_div
+pub mod CeilDiv where
+pub mod CeilDiv where
+pub mod Finsupp where
+pub mod Finsupp where
+pub mod FloorDiv where
+pub mod FloorDiv where
+pub mod Nat where
+pub mod Nat where
+pub mod Pi where
+pub record CeilDiv {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
+pub record FloorDiv {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
 pub ruleset simps = (ceil_div_of_nonpos, zero-floor_div, floor_div_of_nonpos,
-    ceil_div-le_iff_le-smul, zero-ceil_div, ceil_div-one, le-floor_div_iff_smul-le, floor_div-one,
-    Finsupp.floor_div_apply, smul-floor_div, Finsupp.ceil_div_apply, smul-ceil_div)
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Finset.Defs.Finset
+use mathlib.Order.GaloisConnection.Defs.GaloisConnection
+use std.Logic.Iff
+◌⌈/⌉◌ b a = CeilDiv-ceil_div b a
+◌⌊/⌋◌ b a = FloorDiv-floor_div b a

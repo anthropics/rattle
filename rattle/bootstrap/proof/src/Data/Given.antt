@@ -1,8 +1,48 @@
+
+
+
+
+              (bind (static_datum program.declarations is_listed places item) (contents_of places)))
+              (static_item item.id)
+              0
+            (bind (table_datum program.declarations it) (contents_of places))
+            (table_item it)
+            Defines
+            offset
+          (λ (item : Static).
+          program.statics
+        (id : StaticId) → is_listed id ≡ true → is_some (position_of id program.statics) ≡ true
+        Each
+        → (mapped.program.offset (symbol_at item offset) ≡ offset) × (offset < 2 ^ 31)
+        → a ≡ b
+        → Defines
+        → Defines (descriptor_item callee) offset (contents_of places (descriptor_datum callee))
+        → Defines (local_item id) offset (local_contents program.declarations id)
+        → places (descriptor_item callee) ≡ some offset
+        → places (local_item id) ≡ some offset
+        → places (table_item a) ≡ some offset
+        → places (table_item b) ≡ some offset
+        → places (table_item it) ≡ some offset
+        → places item ≡ some offset
+      : Type 0 where
+    pub are_listed :
+    pub descriptor : (callee : Callee) (offset : ℕ)
+    pub has_contents : wanted ≡ some it.contents
+    pub has_symbol : symbol_of it ≡ symbol_at item offset
+    pub is_for_x86 : program.declarations.target ≡ x86_64
+    pub is_item : IsIn (items mapped) it
+    pub is_there : (item : Item) (offset : ℕ)
+    pub it : Definition
+    pub local : (id : StaticId) (offset : ℕ)
+    pub statics :
+    pub table : (it : Concrete) (offset : ℕ)
+    pub tables_differ : (a b : Concrete) (offset : ℕ)
+  -- The item at this offset has these contents.
+  pub record Defines (item : Item) (offset : ℕ) (wanted : Option Contents) : Type 0 where
+  pub record IsGiven (program : Program) (places : Places) (is_listed : StaticId → Bool)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the linker and the build have to show of the data.
-
 from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
 from Rattle.object.specs.Object use Definition, symbol_of
 from Rattle.object.specs.Types.Contents use Contents
@@ -23,44 +63,4 @@ from RattleMini.Symbols use symbol_at
 from std.Bool use Bool, true
 from std.Option use Option, some
 from std.Path use ◌≡◌
-
 mod _ (mapped : Mapped) where
-  -- The item at this offset has these contents.
-  pub record Defines (item : Item) (offset : ℕ) (wanted : Option Contents) : Type 0 where
-    pub it : Definition
-    pub is_item : IsIn (items mapped) it
-    pub has_symbol : symbol_of it ≡ symbol_at item offset
-    pub has_contents : wanted ≡ some it.contents
-
-  pub record IsGiven (program : Program) (places : Places) (is_listed : StaticId → Bool)
-      : Type 0 where
-    pub is_for_x86 : program.declarations.target ≡ x86_64
-    pub is_there : (item : Item) (offset : ℕ)
-        → places item ≡ some offset
-        → (mapped.program.offset (symbol_at item offset) ≡ offset) × (offset < 2 ^ 31)
-    pub descriptor : (callee : Callee) (offset : ℕ)
-        → places (descriptor_item callee) ≡ some offset
-        → Defines (descriptor_item callee) offset (contents_of places (descriptor_datum callee))
-    pub table : (it : Concrete) (offset : ℕ)
-        → places (table_item it) ≡ some offset
-        → Defines
-            (table_item it)
-            offset
-            (bind (table_datum program.declarations it) (contents_of places))
-    pub tables_differ : (a b : Concrete) (offset : ℕ)
-        → places (table_item a) ≡ some offset
-        → places (table_item b) ≡ some offset
-        → a ≡ b
-    pub local : (id : StaticId) (offset : ℕ)
-        → places (local_item id) ≡ some offset
-        → Defines (local_item id) offset (local_contents program.declarations id)
-    pub statics :
-        Each
-          (λ (item : Static).
-            Defines
-              (static_item item.id)
-              0
-              (bind (static_datum program.declarations is_listed places item) (contents_of places)))
-          program.statics
-    pub are_listed :
-        (id : StaticId) → is_listed id ≡ true → is_some (position_of id program.statics) ≡ true

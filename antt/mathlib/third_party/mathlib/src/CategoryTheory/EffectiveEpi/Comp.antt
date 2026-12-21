@@ -1,257 +1,257 @@
--- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson
--- Modified by Anthropic, 2026-12-13
---
--- # Composition of effective epimorphisms
---
--- This file provides `EffectiveEpi` structures for certain compositions.
 
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EffectiveEpi.Basic use
-    EffectiveEpi, EffectiveEpiFamily, EffectiveEpiFamilyStruct, effective_epi_family,
-    effective_epi_of_effective_epi_family, effective_epi_of_is_iso
-from mathlib.CategoryTheory.EpiMono use IsSplitEpi
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.Core.Prelude use PUnit-coded
-from mathlib.Prelude.Base use
-    Coded, El-encodes, SameCode-refl, ap, dec, in_eq, out_eq, recode, subst, sym, Π_encodes,
-    →_encodes, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Epi, IsIso, IsIso-id, Quiver-Hom-coded, cancel_Epi, ◌≫◌,
-    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.EpiMono.CategoryTheory use section_
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-pub mod EffectiveEpi where
-  pub from mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpi use iff_EffectiveEpiFamily
-pub mod EffectiveEpiFamily where
-  pub from mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpiFamily use desc, fac, mk, uniq
-pub mod IsSplitEpi where
-  pub from mathlib.CategoryTheory.EpiMono.IsSplitEpi use id
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} where
-  pub effective_epi_family_struct_comp_of_effective_epi_split_epi'-w :
-      {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a)
-      (i : (a : α) → X a ⟶⟨ 𝒞 ⟩ Y a) (hi : (a : α) → i a ≫ g a ≐ 𝟙⟨ 𝒞 ⟩ (X a)) {W : C}
-      (e : (a : α) → Y a ⟶⟨ 𝒞 ⟩ W)
-      (w : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ Y a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ Y a₂)
-        → g₁ ≫ g a₁ ≫ f a₁ ≡ g₂ ≫ g a₂ ≫ f a₂
-        → g₁ ≫ e a₁ ≐ g₂ ≫ e a₂)
-      (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
-      → g₁ ≫ f a₁ ≡ g₂ ≫ f a₂
-      → g₁ ≫ i a₁ ≫ e a₁ ≐ g₂ ≫ i a₂ ≫ e a₂
-  effective_epi_family_struct_comp_of_effective_epi_split_epi'-w f g i hi e w Z a₁ a₂ g₁ g₂ x =
-      rw (← Category.assoc g₁ (i a₁) (e a₁), ← Category.assoc)
-        (w Z a₁ a₂ (g₁ ≫ i a₁) (g₂ ≫ i a₂) (
-          rw (Category.assoc g₁ (i a₁) (g a₁ ≫ f a₁), Category.assoc)
-            (simp (← Category.assoc, out_eq (hi a₁), out_eq (hi a₂))
-              (rw (Category.comp-id g₁, Category.comp-id) x))))
 
-  pub effective_epi_family_struct_comp_of_effective_epi_split_epi'-fac :
-      ⦃cα : Coded α⦄ {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
-      (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a) (i : (a : α) → X a ⟶⟨ 𝒞 ⟩ Y a)
-      (hi : (a : α) → i a ≫ g a ≐ 𝟙⟨ 𝒞 ⟩ (X a)) ⦃eefXf : EffectiveEpiFamily X f⦄ (W : C)
-      (e : (a : α) → Y a ⟶⟨ 𝒞 ⟩ W)
-      (w : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ Y a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ Y a₂)
-        → g₁ ≫ g a₁ ≫ f a₁ ≡ g₂ ≫ g a₂ ≫ f a₂
-        → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂)
-      (a : α)
-      → (g a ≫ f a)
-          ≫ EffectiveEpiFamily.desc X f
-              (λ a. i a ≫ e a)
-              (effective_epi_family_struct_comp_of_effective_epi_split_epi'-w f g i hi e
-                λ Z. recode (w Z))
-        ≐ e a
-  effective_epi_family_struct_comp_of_effective_epi_split_epi'-fac {X} {Y} f g i hi W e w a =
-      in_eq (
-        Category.assoc (g a) (f a) _
-        ∙ ap (λ t. g a ≫ t)
-            (EffectiveEpiFamily.fac X f (λ a. i a ≫ e a)
-              (λ Z a₁ a₂ g₁ g₂ x.
-                sym (Category.assoc _ _ _)
-                ∙ w Z a₁ a₂ (g₁ ≫ i a₁) (g₂ ≫ i a₂) (k a₁ g₁ ∙ x ∙ sym (k a₂ g₂))
-                ∙ Category.assoc _ _ _)
-              a)
-        ∙ sym (Category.assoc _ _ _)
-        ∙ w (Y a) a a (g a ≫ i a) (𝟙⟨ 𝒞 ⟩ (Y a)) (k a (g a) ∙ sym (Category.id-comp (g a ≫ f a)))
-        ∙ Category.id-comp (e a))
-    where
-      k : (b : α) {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ X b) → (h ≫ i b) ≫ g b ≫ f b ≡ h ≫ f b
-      k b h = rw (Category.assoc h (i b) (g b ≫ f b), ← Category.assoc (i b) (g b) (f b),
-          out_eq (hi b), Category.id-comp (f b))
 
-  -- An effective epi family precomposed by a family of split epis is effective epimorphic. This
-  -- version takes an explicit section to the split epis.
-  unfoldable pub effective_epi_family_struct_comp_of_effective_epi_split_epi' :
-      ⦃cα : Coded α⦄ {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
-      (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a) (i : (a : α) → X a ⟶⟨ 𝒞 ⟩ Y a)
-      (hi : (a : α) → i a ≫ g a ≐ 𝟙⟨ 𝒞 ⟩ (X a)) ⦃eefXf : EffectiveEpiFamily X f⦄
-      → EffectiveEpiFamilyStruct Y λ a. g a ≫ f a
-  effective_epi_family_struct_comp_of_effective_epi_split_epi' {X} {Y} f g i hi = record {
-    desc = λ _ e w.
-        EffectiveEpiFamily.desc X f (λ a. i a ≫ e a)
-          λ Z a₁ a₂ g₁ g₂ x. in_eq (p e (dec w) Z a₁ a₂ g₁ g₂ x);
-    fac' = effective_epi_family_struct_comp_of_effective_epi_split_epi'-fac f g i hi;
-    uniq' = λ _ x x' x'' hm. in_eq (
-        EffectiveEpiFamily.uniq X f (λ a. i a ≫ x a) (p x x') x''
-          λ a. rw (← hm a, ← Category.assoc, ← Category.assoc, out_eq (hi a), Category.id-comp));
-  }
-    where
-      p : {W : C} (e : (a : α) → Y a ⟶⟨ 𝒞 ⟩ W)
-          → ((Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ Y a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ Y a₂)
-              → g₁ ≫ g a₁ ≫ f a₁ ≡ g₂ ≫ g a₂ ≫ f a₂
-              → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂)
-          → (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂) → g₁ ≫ f a₁ ≡ g₂ ≫ f a₂
-          → g₁ ≫ i a₁ ≫ e a₁ ≡ g₂ ≫ i a₂ ≫ e a₂
-      p e w = λ Z a₁ a₂ g₁ g₂ x.
-          rw (← Category.assoc g₁ (i a₁) (e a₁), ← Category.assoc)
-            (w Z a₁ a₂ (g₁ ≫ i a₁) (g₂ ≫ i a₂) (
-              rw (Category.assoc g₁ (i a₁) (g a₁ ≫ f a₁), Category.assoc)
-                (simp (← Category.assoc, out_eq (hi a₁), out_eq (hi a₂))
+
+
+
+
+
+
+
+
+
+
+
+
                   (rw (Category.comp-id g₁, Category.comp-id) x))))
-
-  -- An effective epi family precomposed with a family of split epis is effective epimorphic.
-  unfoldable pub effective_epi_family_struct_comp_of_effective_epi_split_epi :
-      ⦃cα : Coded α⦄ {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
-      (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a) ⦃seg : (a : α) → IsSplitEpi (g a)⦄
-      ⦃eefXf : EffectiveEpiFamily X f⦄
-      → EffectiveEpiFamilyStruct Y λ a. g a ≫ f a
-  effective_epi_family_struct_comp_of_effective_epi_split_epi f g =
-      effective_epi_family_struct_comp_of_effective_epi_split_epi' f g
-        (λ a. CategoryTheory.section_ (g a)) λ a. in_eq (IsSplitEpi.id (g a))
-
-  instance pub effective_epi_family_comp_of_is_split_epi :
-      ⦃cα : Coded α⦄ {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
-      (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a) ⦃seg : (a : α) → IsSplitEpi (g a)⦄
-      ⦃eefXf : EffectiveEpiFamily X f⦄
-      → EffectiveEpiFamily Y λ a. g a ≫ f a
-  effective_epi_family_comp_of_is_split_epi f g = EffectiveEpiFamily.mk (Nonempty.intro
-        (effective_epi_family_struct_comp_of_effective_epi_split_epi f g))
-
-pub mod IsSplitEpi where
-  instance pub effective_epi {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {B X : C} (f : X ⟶⟨ 𝒞 ⟩ B)
-      ⦃sef : IsSplitEpi f⦄
-      → EffectiveEpi f
-  effective_epi ⦃𝒞⦄ {B} f ⦃sef⦄ = subst EffectiveEpi (Category.comp-id f) (
-      effective_epi_of_effective_epi_family _
-        ⦃eefXf = effective_epi_family_comp_of_is_split_epi (λ _. 𝟙⟨ 𝒞 ⟩ B) (λ _. f) ⦃seg = λ _. sef⦄
-          ⦃eefXf = effective_epi_family (𝟙⟨ 𝒞 ⟩ B) ⦃eef = effective_epi_of_is_iso (𝟙⟨ 𝒞 ⟩ B)⦄⦄⦄)
-
-pub from IsSplitEpi use effective_epi as IsSplitEpi-effective_epi
-
--- If a family of morphisms with fixed target, precomposed by a family of epis is
--- effective epimorphic, then the original family is as well.
-unfoldable pub effective_epi_family_struct_of_comp {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄ {Z Y : I → C}
-    {X : C} (g : (i : I) → Z i ⟶⟨ 𝒞 ⟩ Y i) (f : (i : I) → Y i ⟶⟨ 𝒞 ⟩ X)
-    ⦃eefZI : EffectiveEpiFamily Z λ i. g i ≫ f i⦄ ⦃epig : (i : I) → Epi (g i)⦄
-    → EffectiveEpiFamilyStruct Y f
-effective_epi_family_struct_of_comp {C} ⦃𝒞⦄ {I} {Z} {Y} g f = record {
-  desc = λ _ φ h.
-      EffectiveEpiFamily.desc Z (λ i. g i ≫ f i) (λ i. g i ≫ φ i)
-        λ T i₁ i₂ g₁ g₂ e. in_eq (w φ (dec h) T i₁ i₂ g₁ g₂ e);
-  fac' = λ W φ h i. in_eq (
-      (cancel_Epi (g i)).0 (
-        sym (Category.assoc (g i) (f i) _)
-        ∙ EffectiveEpiFamily.fac Z (λ i. g i ≫ f i) (λ i. g i ≫ φ i) (w φ h) i));
-  uniq' = λ _ φ x m hm. in_eq (
-      EffectiveEpiFamily.uniq Z (λ i. g i ≫ f i) (λ i. g i ≫ φ i) (w φ x) m
-        λ i. rw (Category.assoc, hm i));
-}
-  where
-    w : {W : C} (φ : (a : I) → Y a ⟶⟨ 𝒞 ⟩ W)
-        → ((T : C) (a₁ a₂ : I) (g₁ : T ⟶⟨ 𝒞 ⟩ Y a₁) (g₂ : T ⟶⟨ 𝒞 ⟩ Y a₂)
+                (simp (← Category.assoc, out_eq (hi a₁), out_eq (hi a₂))
+                (λ Z. recode (effective_epi_family_struct_comp_iso_aux x x' {Z = Z}))
+                sym (Category.assoc _ _ _)
+                λ Z. recode (effective_epi_family_struct_comp_iso_aux e h {Z = Z})
+                λ Z. recode (w Z))
+                ∙ Category.assoc _ _ _)
+                ∙ w Z a₁ a₂ (g₁ ≫ i a₁) (g₂ ≫ i a₂) (k a₁ g₁ ∙ x ∙ sym (k a₂ g₂))
+              (effective_epi_family_struct_comp_of_effective_epi_split_epi'-w f g i hi e
+              (rw (Category.comp-id g₁, Category.comp-id) x))))
+              (simp Category.assoc at hm),
+              (λ a. i a ≫ e a)
+              (λ Z a₁ a₂ g₁ g₂ x.
+              a)
+              rw (Category.assoc g₁ (i a₁) (g a₁ ≫ f a₁), Category.assoc)
+              λ Z. recode (effective_epi_family_struct_comp_iso_aux e (dec h) {Z = Z});
+              → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂)
+              → g₁ ≫ g a₁ ≫ f a₁ ≡ g₂ ≫ g a₂ ≫ f a₂
+            (EffectiveEpiFamily.fac X f (λ a. i a ≫ e a)
+            (rw (Category.assoc g₁ (g i₁) (f i₁), Category.assoc) eq))
+            (simp (← Category.assoc, out_eq (hi a₁), out_eq (hi a₂))
+            (w Z a₁ a₂ (g₁ ≫ i a₁) (g₂ ≫ i a₂) (
+            IsIso.inv-hom-id_assoc))
             → g₁ ≫ f a₁ ≡ g₂ ≫ f a₂
             → g₁ ≫ φ a₁ ≡ g₂ ≫ φ a₂)
+            ≫ CategoryTheory.inv i
+            ≫ EffectiveEpiFamily.desc X π e
+            ≫ EffectiveEpiFamily.desc X π x
+          (h T i₁ i₂ (g₁ ≫ g i₁) (g₂ ≫ g i₂)
+          (← EffectiveEpiFamily.uniq X π e (λ _. effective_epi_family_struct_comp_iso_aux e h) _
+          CategoryTheory.inv i
+          EffectiveEpiFamily.fac _ _ _ λ _. effective_epi_family_struct_comp_iso_aux x x'))
+          out_eq (hi b), Category.id-comp (f b))
+          rw (Category.assoc g₁ (i a₁) (g a₁ ≫ f a₁), Category.assoc)
+          rw (← Category.assoc g₁ (i a₁) (e a₁), ← Category.assoc)
+          λ a. rw (← hm a, ← Category.assoc, ← Category.assoc, out_eq (hi a), Category.id-comp));
+          λ Z a₁ a₂ g₁ g₂ x. in_eq (p e (dec w) Z a₁ a₂ g₁ g₂ x);
+          → ((Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ Y a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ Y a₂)
+          → (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂) → g₁ ≫ f a₁ ≡ g₂ ≫ f a₂
+          → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂)
+          → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂)
+          → g₁ ≫ i a₁ ≫ e a₁ ≡ g₂ ≫ i a₂ ≫ e a₂
+          → g₁ ≫ x a₁ ≡ g₂ ≫ x a₂)
+          → g₁ ≫ π a₁ ≫ i ≡ g₂ ≫ π a₂ ≫ i
+          → g₁ ≫ π a₁ ≫ i ≡ g₂ ≫ π a₂ ≫ i
+          → g₁ ≫ π a₁ ≫ i ≡ g₂ ≫ π a₂ ≫ i
+          ≐ x x''
+          ≫ EffectiveEpiFamily.desc X f
+          ≫ EffectiveEpiFamily.desc X π e
+          ⦃eefXf = effective_epi_family (𝟙⟨ 𝒞 ⟩ B) ⦃eef = effective_epi_of_is_iso (𝟙⟨ 𝒞 ⟩ B)⦄⦄⦄)
+        (effective_epi_family_struct_comp_of_effective_epi_split_epi f g))
+        (h : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
+        (h : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
+        (m : B' ⟶⟨ 𝒞 ⟩ W)
+        (w Z a₁ a₂ (g₁ ≫ i a₁) (g₂ ≫ i a₂) (
+        (x' : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
+        (x'' : α)
+        (λ a. CategoryTheory.section_ (g a)) λ a. in_eq (IsSplitEpi.id (g a))
+        Category.assoc (g a) (f a) _
+        EffectiveEpiFamily.desc X f (λ a. i a ≫ e a)
+        EffectiveEpiFamily.uniq X f (λ a. i a ≫ x a) (p x x') x''
+        h Z a₁ a₂ g₁ g₂ (sym (Category.assoc _ _ _) ∙ ap (◌≫ i) hg ∙ Category.assoc _ _ _)
+        rw (Category.assoc g₁ (g i₁) (φ i₁), Category.assoc) at
+        rw (Category.assoc, IsIso.hom-inv-id_assoc,
+        simp
+        sym (Category.assoc (g i) (f i) _)
+        {W : C} (e : (a : α) → X a ⟶⟨ 𝒞 ⟩ W)
+        {Z : C} (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂) (hg : g₁ ≫ π a₁ ≡ g₂ ≫ π a₂)
+        λ i. rw (Category.assoc, hm i));
+        λ T i₁ i₂ g₁ g₂ e. in_eq (w φ (dec h) T i₁ i₂ g₁ g₂ e);
+        → ((a : α) → (π a ≫ i) ≫ m ≡ e a)
+        → ((T : C) (a₁ a₂ : I) (g₁ : T ⟶⟨ 𝒞 ⟩ Y a₁) (g₂ : T ⟶⟨ 𝒞 ⟩ Y a₂)
         → (T : C) (i₁ i₂ : I) (g₁ : T ⟶⟨ 𝒞 ⟩ Z i₁) (g₂ : T ⟶⟨ 𝒞 ⟩ Z i₂)
+        → (π x'' ≫ i)
+        → g₁ ≫ e a₁ ≐ g₂ ≫ e a₂)
+        → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂
+        → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂)
+        → g₁ ≫ g a₁ ≫ f a₁ ≡ g₂ ≫ g a₂ ≫ f a₂
+        → g₁ ≫ g a₁ ≫ f a₁ ≡ g₂ ≫ g a₂ ≫ f a₂
         → g₁ ≫ g i₁ ≫ f i₁ ≡ g₂ ≫ g i₂ ≫ f i₂
         → g₁ ≫ g i₁ ≫ φ i₁ ≡ g₂ ≫ g i₂ ≫ φ i₂
-    w φ h T i₁ i₂ g₁ g₂ eq =
-        rw (Category.assoc g₁ (g i₁) (φ i₁), Category.assoc) at
-          (h T i₁ i₂ (g₁ ≫ g i₁) (g₂ ≫ g i₂)
-            (rw (Category.assoc g₁ (g i₁) (f i₁), Category.assoc) eq))
-
-pub mod EffectiveEpiFamily where
-  pub of_EffectiveEpi-Epi-comp {ℓ κ μ} :
+        → m ≐ CategoryTheory.inv i
+        ∙ ap (λ t. g a ≫ t)
+        ∙ Category.id-comp (e a))
+        ∙ EffectiveEpiFamily.fac Z (λ i. g i ≫ f i) (λ i. g i ≫ φ i) (w φ h) i));
+        ∙ sym (Category.assoc _ _ _)
+        ∙ w (Y a) a a (g a ≫ i a) (𝟙⟨ 𝒞 ⟩ (Y a)) (k a (g a) ∙ sym (Category.id-comp (g a ≫ f a)))
+        ≐ e a
+        ⦃eefXf = effective_epi_family_comp_of_is_split_epi (λ _. 𝟙⟨ 𝒞 ⟩ B) (λ _. f) ⦃seg = λ _. sef⦄
+        ⦃eefXπ : EffectiveEpiFamily X π⦄ ⦃isoi : IsIso i⦄ (W : C) (e : (a : α) → X a ⟶⟨ 𝒞 ⟩ W)
+        ⦃eefXπ : EffectiveEpiFamily X π⦄ ⦃isoi : IsIso i⦄ (W : C) (x : (a : α) → X a ⟶⟨ 𝒞 ⟩ W)
+        ⦃eefXπ : EffectiveEpiFamily X π⦄ ⦃isoi : IsIso i⦄ → EffectiveEpiFamilyStruct X λ a. π a ≫ i
+        ⦃eefYα = (iff_EffectiveEpiFamily (g ≫ f)).0 assumption⦄)
+      (a : α)
+      (cancel_Epi (g i)).0 (
+      (e : (a : α) → Y a ⟶⟨ 𝒞 ⟩ W)
+      (e : (a : α) → Y a ⟶⟨ 𝒞 ⟩ W)
+      (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a) (i : (a : α) → X a ⟶⟨ 𝒞 ⟩ Y a)
+      (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a) (i : (a : α) → X a ⟶⟨ 𝒞 ⟩ Y a)
+      (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a) ⦃seg : (a : α) → IsSplitEpi (g a)⦄
+      (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a) ⦃seg : (a : α) → IsSplitEpi (g a)⦄
+      (g : Y ⟶⟨ 𝒞 ⟩ X) ⦃epig : Epi g⦄ ⦃eegf : EffectiveEpi (g ≫ f)⦄
+      (hi : (a : α) → i a ≫ g a ≐ 𝟙⟨ 𝒞 ⟩ (X a)) ⦃eefXf : EffectiveEpiFamily X f⦄
+      (hi : (a : α) → i a ≫ g a ≐ 𝟙⟨ 𝒞 ⟩ (X a)) ⦃eefXf : EffectiveEpiFamily X f⦄ (W : C)
+      (i : (a : α) → X a ⟶⟨ 𝒞 ⟩ Y a) (hi : (a : α) → i a ≫ g a ≐ 𝟙⟨ 𝒞 ⟩ (X a)) {W : C}
+      (w : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ Y a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ Y a₂)
+      (w : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ Y a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ Y a₂)
+      (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) (i : B ⟶⟨ 𝒞 ⟩ B') ⦃eefXπ : EffectiveEpiFamily X π⦄
+      (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
+      desc = λ _ e h.
+      effective_epi_family_struct_comp_of_effective_epi_split_epi' f g
+      effective_epi_of_effective_epi_family _
+      EffectiveEpiFamily.desc Z (λ i. g i ≫ f i) (λ i. g i ≫ φ i)
+      EffectiveEpiFamily.mk (Nonempty.intro (effective_epi_family_struct_comp_iso X π i))
+      EffectiveEpiFamily.of_EffectiveEpi-Epi-comp (λ _. f) (λ _. g)
+      EffectiveEpiFamily.uniq Z (λ i. g i ≫ f i) (λ i. g i ≫ φ i) (w φ x) m
+      fac' = effective_epi_family_struct_comp_iso-fac;
+      in_eq (
+      k : (b : α) {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ X b) → (h ≫ i b) ≫ g b ≫ f b ≡ h ≫ f b
+      k b h = rw (Category.assoc h (i b) (g b ≫ f b), ← Category.assoc (i b) (g b) (f b),
+      p : {W : C} (e : (a : α) → Y a ⟶⟨ 𝒞 ⟩ W)
+      p e w = λ Z a₁ a₂ g₁ g₂ x.
+      rw (← Category.assoc g₁ (i a₁) (e a₁), ← Category.assoc)
+      uniq' = effective_epi_family_struct_comp_iso-uniq;
+      {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {B X : C} (f : X ⟶⟨ 𝒞 ⟩ B)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {B X Y : C} (f : X ⟶⟨ 𝒞 ⟩ B)
       {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} ⦃cα : Coded α⦄ {B : C}
       {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) (g : (a : α) → Y a ⟶⟨ 𝒞 ⟩ X a)
-      ⦃epig : (a : α) → Epi (g a)⦄ ⦃eefYα : EffectiveEpiFamily Y λ a. g a ≫ f a⦄
-      → EffectiveEpiFamily X f
-  of_EffectiveEpi-Epi-comp f g = mk (Nonempty.intro (effective_epi_family_struct_of_comp g f))
-
-pub mod EffectiveEpi where
-  pub of_EffectiveEpi-Epi-comp {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {B X Y : C} (f : X ⟶⟨ 𝒞 ⟩ B)
-      (g : Y ⟶⟨ 𝒞 ⟩ X) ⦃epig : Epi g⦄ ⦃eegf : EffectiveEpi (g ≫ f)⦄
+      → (g a ≫ f a)
       → EffectiveEpi f
-  of_EffectiveEpi-Epi-comp f g = (iff_EffectiveEpiFamily f).1 (
-      EffectiveEpiFamily.of_EffectiveEpi-Epi-comp (λ _. f) (λ _. g)
-        ⦃eefYα = (iff_EffectiveEpiFamily (g ≫ f)).0 assumption⦄)
-
-mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} ⦃cα : Coded α⦄
-    {B B' : C} where
-  mod _ (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) (i : B ⟶⟨ 𝒞 ⟩ B') where
-    pub effective_epi_family_struct_comp_iso_aux :
-        {W : C} (e : (a : α) → X a ⟶⟨ 𝒞 ⟩ W)
-        (h : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
-          → g₁ ≫ π a₁ ≫ i ≡ g₂ ≫ π a₂ ≫ i
-          → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂)
-        {Z : C} (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂) (hg : g₁ ≫ π a₁ ≡ g₂ ≫ π a₂)
-        → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂
-    effective_epi_family_struct_comp_iso_aux e h {Z} a₁ a₂ g₁ g₂ hg =
-        h Z a₁ a₂ g₁ g₂ (sym (Category.assoc _ _ _) ∙ ap (◌≫ i) hg ∙ Category.assoc _ _ _)
-
-    pub effective_epi_family_struct_comp_iso-fac :
-        ⦃eefXπ : EffectiveEpiFamily X π⦄ ⦃isoi : IsIso i⦄ (W : C) (x : (a : α) → X a ⟶⟨ 𝒞 ⟩ W)
-        (x' : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
-          → g₁ ≫ π a₁ ≫ i ≡ g₂ ≫ π a₂ ≫ i
-          → g₁ ≫ x a₁ ≡ g₂ ≫ x a₂)
-        (x'' : α)
-        → (π x'' ≫ i)
-            ≫ CategoryTheory.inv i
-            ≫ EffectiveEpiFamily.desc X π x
-                (λ Z. recode (effective_epi_family_struct_comp_iso_aux x x' {Z = Z}))
-          ≐ x x''
-    effective_epi_family_struct_comp_iso-fac _ x x' _ = in_eq (
-        rw (Category.assoc, IsIso.hom-inv-id_assoc,
-          EffectiveEpiFamily.fac _ _ _ λ _. effective_epi_family_struct_comp_iso_aux x x'))
-
-    pub effective_epi_family_struct_comp_iso-uniq :
-        ⦃eefXπ : EffectiveEpiFamily X π⦄ ⦃isoi : IsIso i⦄ (W : C) (e : (a : α) → X a ⟶⟨ 𝒞 ⟩ W)
-        (h : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
-          → g₁ ≫ π a₁ ≫ i ≡ g₂ ≫ π a₂ ≫ i
-          → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂)
-        (m : B' ⟶⟨ 𝒞 ⟩ W)
-        → ((a : α) → (π a ≫ i) ≫ m ≡ e a)
-        → m ≐ CategoryTheory.inv i
-            ≫ EffectiveEpiFamily.desc X π e
-                λ Z. recode (effective_epi_family_struct_comp_iso_aux e h {Z = Z})
-    effective_epi_family_struct_comp_iso-uniq _ e h _ hm = in_eq (
-        simp
-          (← EffectiveEpiFamily.uniq X π e (λ _. effective_epi_family_struct_comp_iso_aux e h) _
-              (simp Category.assoc at hm),
-            IsIso.inv-hom-id_assoc))
-
-    -- An effective epi family followed by an iso is an effective epi family.
-    unfoldable pub effective_epi_family_struct_comp_iso :
-        ⦃eefXπ : EffectiveEpiFamily X π⦄ ⦃isoi : IsIso i⦄ → EffectiveEpiFamilyStruct X λ a. π a ≫ i
-    effective_epi_family_struct_comp_iso = record {
-      desc = λ _ e h.
-          CategoryTheory.inv i
-          ≫ EffectiveEpiFamily.desc X π e
-              λ Z. recode (effective_epi_family_struct_comp_iso_aux e (dec h) {Z = Z});
-      fac' = effective_epi_family_struct_comp_iso-fac;
-      uniq' = effective_epi_family_struct_comp_iso-uniq;
-    }
-
-  instance pub effective_epi_family_comp :
-      (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) (i : B ⟶⟨ 𝒞 ⟩ B') ⦃eefXπ : EffectiveEpiFamily X π⦄
-      ⦃isoi : IsIso i⦄
+      → EffectiveEpi f
+      → EffectiveEpiFamily X f
       → EffectiveEpiFamily X λ a. π a ≫ i
+      → EffectiveEpiFamily Y λ a. g a ≫ f a
+      → EffectiveEpiFamilyStruct Y λ a. g a ≫ f a
+      → EffectiveEpiFamilyStruct Y λ a. g a ≫ f a
+      → g₁ ≫ f a₁ ≡ g₂ ≫ f a₂
+      → g₁ ≫ i a₁ ≫ e a₁ ≐ g₂ ≫ i a₂ ≫ e a₂
+      ⦃cα : Coded α⦄ {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
+      ⦃cα : Coded α⦄ {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
+      ⦃cα : Coded α⦄ {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
+      ⦃cα : Coded α⦄ {B : C} {X Y : α → C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
+      ⦃eefXf : EffectiveEpiFamily X f⦄
+      ⦃eefXf : EffectiveEpiFamily X f⦄
+      ⦃epig : (a : α) → Epi (g a)⦄ ⦃eefYα : EffectiveEpiFamily Y λ a. g a ≫ f a⦄
+      ⦃isoi : IsIso i⦄
+      ⦃sef : IsSplitEpi f⦄
+    -- An effective epi family followed by an iso is an effective epi family.
+    Category, Category-to_category_struct, Epi, IsIso, IsIso-id, Quiver-Hom-coded, cancel_Epi, ◌≫◌,
+    Coded, El-encodes, SameCode-refl, ap, dec, in_eq, out_eq, recode, subst, sym, Π_encodes,
+    desc = λ _ e w.
+    effective_epi_family_struct_comp_iso = record {
+    effective_epi_family_struct_comp_iso-fac _ x x' _ = in_eq (
+    effective_epi_family_struct_comp_iso-uniq _ e h _ hm = in_eq (
+    effective_epi_family_struct_comp_iso_aux e h {Z} a₁ a₂ g₁ g₂ hg =
+    effective_epi_of_effective_epi_family, effective_epi_of_is_iso
+    EffectiveEpi, EffectiveEpiFamily, EffectiveEpiFamilyStruct, effective_epi_family,
+    fac' = effective_epi_family_struct_comp_of_effective_epi_split_epi'-fac f g i hi;
+    pub effective_epi_family_struct_comp_iso-fac :
+    pub effective_epi_family_struct_comp_iso-uniq :
+    pub effective_epi_family_struct_comp_iso_aux :
+    unfoldable pub effective_epi_family_struct_comp_iso :
+    uniq' = λ _ x x' x'' hm. in_eq (
+    w : {W : C} (φ : (a : I) → Y a ⟶⟨ 𝒞 ⟩ W)
+    w φ h T i₁ i₂ g₁ g₂ eq =
+    where
+    where
+    {B B' : C} where
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄ {Z Y : I → C}
+    {X : C} (g : (i : I) → Z i ⟶⟨ 𝒞 ⟩ Y i) (f : (i : I) → Y i ⟶⟨ 𝒞 ⟩ X)
+    }
+    → EffectiveEpiFamilyStruct Y f
+    →_encodes, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
+    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    ⦃eefZI : EffectiveEpiFamily Z λ i. g i ≫ f i⦄ ⦃epig : (i : I) → Epi (g i)⦄
+  -- An effective epi family precomposed by a family of split epis is effective epimorphic. This
+  -- An effective epi family precomposed with a family of split epis is effective epimorphic.
+  -- version takes an explicit section to the split epis.
+  desc = λ _ φ h.
+  effective_epi ⦃𝒞⦄ {B} f ⦃sef⦄ = subst EffectiveEpi (Category.comp-id f) (
   effective_epi_family_comp X π i =
-      EffectiveEpiFamily.mk (Nonempty.intro (effective_epi_family_struct_comp_iso X π i))
+  effective_epi_family_comp_of_is_split_epi f g = EffectiveEpiFamily.mk (Nonempty.intro
+  effective_epi_family_struct_comp_of_effective_epi_split_epi f g =
+  effective_epi_family_struct_comp_of_effective_epi_split_epi' {X} {Y} f g i hi = record {
+  effective_epi_family_struct_comp_of_effective_epi_split_epi'-fac {X} {Y} f g i hi W e w a =
+  effective_epi_family_struct_comp_of_effective_epi_split_epi'-w f g i hi e w Z a₁ a₂ g₁ g₂ x =
+  fac' = λ W φ h i. in_eq (
+  instance pub effective_epi {ℓ κ} :
+  instance pub effective_epi_family_comp :
+  instance pub effective_epi_family_comp_of_is_split_epi :
+  mod _ (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) (i : B ⟶⟨ 𝒞 ⟩ B') where
+  of_EffectiveEpi-Epi-comp f g = (iff_EffectiveEpiFamily f).1 (
+  of_EffectiveEpi-Epi-comp f g = mk (Nonempty.intro (effective_epi_family_struct_of_comp g f))
+  pub effective_epi_family_struct_comp_of_effective_epi_split_epi'-fac :
+  pub effective_epi_family_struct_comp_of_effective_epi_split_epi'-w :
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpi use iff_EffectiveEpiFamily
+  pub from mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpiFamily use desc, fac, mk, uniq
+  pub from mathlib.CategoryTheory.EpiMono.CategoryTheory use section_
+  pub from mathlib.CategoryTheory.EpiMono.IsSplitEpi use id
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+  pub of_EffectiveEpi-Epi-comp {ℓ κ μ} :
+  pub of_EffectiveEpi-Epi-comp {ℓ κ} :
+  unfoldable pub effective_epi_family_struct_comp_of_effective_epi_split_epi :
+  unfoldable pub effective_epi_family_struct_comp_of_effective_epi_split_epi' :
+  uniq' = λ _ φ x m hm. in_eq (
+  where
+  }
+--
+--
+-- # Composition of effective epimorphisms
+-- Authors: Dagur Asgeirsson
+-- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
+-- effective epimorphic, then the original family is as well.
+-- If a family of morphisms with fixed target, precomposed by a family of epis is
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file provides `EffectiveEpi` structures for certain compositions.
+effective_epi_family_struct_of_comp {C} ⦃𝒞⦄ {I} {Z} {Y} g f = record {
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.CategoryTheory.EffectiveEpi.Basic use
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi
+from mathlib.Core.Prelude use PUnit-coded
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} where
+mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} ⦃cα : Coded α⦄
+mod CategoryTheory where
+mod Nonempty where
+pub from IsSplitEpi use effective_epi as IsSplitEpi-effective_epi
+pub mod EffectiveEpi where
+pub mod EffectiveEpi where
+pub mod EffectiveEpiFamily where
+pub mod EffectiveEpiFamily where
+pub mod IsSplitEpi where
+pub mod IsSplitEpi where
+unfoldable pub effective_epi_family_struct_of_comp {ℓ κ μ} :
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Iso.IsIso
+}

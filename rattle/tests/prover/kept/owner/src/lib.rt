@@ -1,59 +1,59 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! An `impl Owns` that names a type whose name keeps its invariants.
 
-use bag::Bag;
-use core::marker::Owns;
 
-pub struct Marked<T> {
-    bag: Bag<T>,
-    is_empty: bool,
-    ghost marks: { is_empty ≡ true → bag ≡ None },
-}
 
-pub struct Owner<T> {
-    first: Marked<T>,
-    second: Marked<Option<T>>,
-}
 
-unsafe impl<level l, T> Owns for Owner<T> logic l {
-    ghost Value = { ℕ };
-    ghost decode = { λ _ _. 0 };
-    ghost keeps_invariants = { true };
-    ghost definition = {
-        specs.owns_both {l} (types.Marked-name {l} T-name Marked-invariants) Marked-invariants-2
-    };
-}
 
-/// Its name has a ghost parameter too.
-pub struct Guarded<T> {
-    inner: Marked<T>,
-}
 
-unsafe impl<level l, T> Owns for Guarded<T> logic l {
-    ghost guard: { specs.Ends → specs.Model → Type l };
-    ghost Value = { ℕ };
-    ghost decode = { λ _ _. 0 };
-    ghost keeps_invariants = { true };
-    ghost definition = {
+
+
+
+
         specs.owns_both {l} (types.Marked-name {l} T-name Marked-invariants) Guarded-ghosts.guard
-    };
-}
-
-pub struct Holder<T> {
-    pub owner: Owner<T>,
-}
-
-pub fn hold<T>(owner: Owner<T>) -> Holder<T> {
+        specs.owns_both {l} (types.Marked-name {l} T-name Marked-invariants) Marked-invariants-2
+    bag: Bag<T>,
+    first: Marked<T>,
+    ghost decode = { λ _ _. 0 };
+    ghost decode = { λ _ _. 0 };
+    ghost definition = {
+    ghost definition = {
+    ghost guard: { specs.Ends → specs.Model → Type l };
+    ghost keeps_invariants = { true };
+    ghost keeps_invariants = { true };
+    ghost marks: { is_empty ≡ true → bag ≡ None },
+    ghost Value = { ℕ };
+    ghost Value = { ℕ };
+    guarded
     Holder { owner }
-}
-
-pub fn bytes(owner: Owner<u8>) -> Owner<u8> {
+    inner: Marked<T>,
+    is_empty: bool,
     let Holder { owner } = hold(owner);
     owner
-}
-
+    pub owner: Owner<T>,
+    second: Marked<Option<T>>,
+    };
+    };
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! An `impl Owns` that names a type whose name keeps its invariants.
+/// Its name has a ghost parameter too.
+pub fn bytes(owner: Owner<u8>) -> Owner<u8> {
+pub fn hold<T>(owner: Owner<T>) -> Holder<T> {
 pub fn pass_on<T>(guarded: Guarded<T>) -> Guarded<T> {
-    guarded
+pub struct Guarded<T> {
+pub struct Holder<T> {
+pub struct Marked<T> {
+pub struct Owner<T> {
+unsafe impl<level l, T> Owns for Guarded<T> logic l {
+unsafe impl<level l, T> Owns for Owner<T> logic l {
+use bag::Bag;
+use core::marker::Owns;
+}
+}
+}
+}
+}
+}
+}
+}
 }

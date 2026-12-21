@@ -1,9 +1,181 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                ConstParameter(1),
+                Forwarded(0, id("Inner"), 0),
+                InStatic(id("COUNT")),
+                InStatic(id("FIVE")),
+                InStatic(id("LARGE")),
+                InStatic(id("ONE")),
+                InStatic(id("PAIR")),
+            "LARGE",
+            "Outer",
+            &[
+            &none,
+            2,
+            ],
+            _ => {}
+            Constant::Scalar(WIDE, 1 << 100),
+            false
+            parameter_count,
+            parameter_count,
+            println!("  proved: {}", steps(changed.item()));
+            Statement::Assign(_, Rvalue::Load(_)) => loads = loads.saturating_add(1),
+            Statement::Call(..) => calls = calls.saturating_add(1),
+            terms: List::empty(),
+            terms: terms.as_list(),
+            WIDE,
+        "main",
+        &Statement::Call(0, callee, List::empty()),
+        &terms,
+        ),
+        ),
+        0,
+        body: body.as_body(),
+        constants: List::new(constants),
+        declaration: PackedDeclaration::new(declaration),
+        declarations(),
+        entry: Entry::Start,
+        generics: Generics {
+        generics: Generics {
+        header: None,
+        holding(
+        holding("COUNT", &none, BYTE, Constant::Scalar(BYTE, 6), true),
+        holding("FIVE", &none, BYTE, Constant::Scalar(BYTE, 5), false),
+        holding("ONE", &none, BYTE, Constant::Scalar(BYTE, 1), false),
+        holding("PAIR", &pair, Ty::Term(0), bytes, false),
+        holding("SEVEN", &none, BYTE, Constant::Scalar(BYTE, 7), false),
+        id: id(name),
+        id: id(name),
+        id: id(name),
+        if changed.id() == id("main") {
+        implementation(
+        implementation("Inner", 0, &[InStatic(id("SEVEN"))]),
+        initial,
+        match statement {
+        methods: List::empty(),
+        name: Name::new(name),
+        name: Name::new(name),
+        parameters: List::empty(),
+        parts: List::empty(),
+        program.add_declaration(it.id, it.declaration.clone());
+        program.add_function(it.id, it.name.as_str(), function_of(it).clone());
+        result: Ty::Term(0),
+        source: Some(Source::new(function, Hint::UNMARKED)),
+        terms: terms.as_list(),
+        trait_id: id(name),
+        ty,
+        variables: List::new(&[Ty::Term(0), Ty::RawPointer]),
+        vec![caller(ty), reader(index)],
+        Vec::new(),
+        writable,
+        }
+        }
+        },
+        },
+    &defined.source.as_ref().expect("it has a body").function
+    )
+    )];
+    ]
+    body.push(&Statement::Return(Copy(0)));
+    body.push(first);
+    BodyBuf, Constant, Constants, Declaration, Entry, Function, FunctionRef, Generics, Impl,
+    declare(name, &Declaration::Impl(item))
+    declare(name, &Declaration::Static(item))
+    Declared {
+    define(
+    define("reader", 2, &TermBuf::new(), &read)
+    Defined {
+    for changed in rewritten.changed() {
+    for it in bodies.declarations() {
+    for it in bodies.functions() {
+    for statement in function.get().body {
+    format!("{calls} calls, {loads} loads")
+    ImplConstant, IntTy, List, PackedDeclaration, PackedFunction, Rvalue, Statement, Static, Term,
+    ItemId::root("app").child(name)
+    let (crate_id, lent, pool) = (ItemId::root("app"), library.lend(), Pool::new(1));
+    let (mut calls, mut loads) = (0u32, 0u32);
+    let bytes = Constant::Aggregate(Ty::Term(0), 0, Constants::from_bytes(&[8, 9]));
+    let callee = FunctionRef::Function(id("reader"), List::new(&[Known(0), Known(3)]));
+    let caller = optimized.functions().first().expect("it has a caller");
+    let crates = vec![Bodies::new(
+    let function = PackedFunction::new(&Function {
+    let item = Impl {
+    let item = Static {
+    let library = Library::new(&crates, CompilationConfig::default());
+    let mut body = BodyBuf::new();
+    let mut pair = TermBuf::new();
+    let mut program = Program::new(CompilationConfig::default());
+    let mut terms = TermBuf::new();
+    let none = TermBuf::new();
+    let optimized = optimize(crate_id, &crates[0], &library, Budget::large(), &pool);
+    let read = Statement::ReadConstant(0, Known(1), id("Outer"), index);
+    let rewritten = rewrite(crate_id, &crates[0], lent, lent, Budget::large(), &pool);
+    let text = format!("{}", program.run(id("main"), &[], &Options::new()));
+    pair.push(&Term::FixedArray(BYTE, 2));
+    println!("  unproved: {}", steps(function_of(caller)));
+    println!("{name}: {}, then {}", run(&crates[0]), run(&optimized));
+    report("a byte read as a bool", 5, Term::Type(Ty::Bool));
+    report("a const argument", 3, Term::Type(Ty::Usize));
+    report("a scalar", 0, Term::Type(BYTE));
+    report("a wide scalar", 1, Term::Type(WIDE));
+    report("a writable static", 6, Term::Type(BYTE));
+    report("an array", 4, Term::FixedArray(BYTE, 2));
+    report("forwarded", 2, Term::Type(BYTE));
+    report("one that the impl lacks", 7, Term::Type(BYTE));
+    String::from(text.lines().next().unwrap_or(""))
+    TermBuf, Ty,
+    terms.push(&Term::Const(3));
+    terms.push(&Term::Impl(id("Inner"), List::empty()));
+    terms.push(&Term::Impl(id("Outer"), List::new(&[1, 2])));
+    terms.push(&ty);
+    vec![
+    }
+    }
+    }
+    }
+    }
+    }
+    });
+    };
+    };
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A trait's constant is read without a call once its impl is known, whichever way the impl holds it.
-
-
+/// Its parameters are the constant's type and the witness.
+/// Returns a constant of `Outer<Inner, 3>`, which has this type.
+/// The impl's trait has the same name.
+const BYTE: Ty = Ty::Int(IntTy::U8);
+const WIDE: Ty = Ty::Int(IntTy::U128);
+fn caller(ty: Term<'_>) -> Defined {
+fn declarations() -> Vec<Declared> {
+fn declare(name: &str, declaration: &Declaration<'_>) -> Declared {
+fn define(name: &str, parameter_count: u32, terms: &TermBuf, first: &Statement<'_>) -> Defined {
+fn function_of(defined: &Defined) -> &PackedFunction {
+fn holding(name: &str, terms: &TermBuf, ty: Ty, initial: Constant<'_>, writable: bool) -> Declared {
+fn id(name: &str) -> ItemId {
+fn implementation(name: &str, parameter_count: u32, constants: &[ImplConstant]) -> Declared {
+fn main() {
+fn reader(index: u32) -> Defined {
+fn report(name: &str, index: u32, ty: Term<'_>) {
+fn run(bodies: &Bodies) -> String {
+fn steps(function: &PackedFunction) -> String {
 use base::{ItemId, Name};
 use interpreter::{Options, Program};
 use limits::CompilationConfig;
@@ -11,193 +183,21 @@ use mir::GenericArg::Known;
 use mir::ImplConstant::{ConstParameter, Forwarded, InStatic};
 use mir::Operand::Copy;
 use mir::{
-    BodyBuf, Constant, Constants, Declaration, Entry, Function, FunctionRef, Generics, Impl,
-    ImplConstant, IntTy, List, PackedDeclaration, PackedFunction, Rvalue, Statement, Static, Term,
-    TermBuf, Ty,
-};
 use mir_library::{Bodies, Declared, Defined, Hint, Library, Source};
 use mir_optimizer::{Budget, rewrite};
 use pool::Pool;
 use rewritten::optimize;
-
-const BYTE: Ty = Ty::Int(IntTy::U8);
-
-const WIDE: Ty = Ty::Int(IntTy::U128);
-
-fn main() {
-    report("a scalar", 0, Term::Type(BYTE));
-    report("a wide scalar", 1, Term::Type(WIDE));
-    report("forwarded", 2, Term::Type(BYTE));
-    report("a const argument", 3, Term::Type(Ty::Usize));
-    report("an array", 4, Term::FixedArray(BYTE, 2));
-    report("a byte read as a bool", 5, Term::Type(Ty::Bool));
-    report("a writable static", 6, Term::Type(BYTE));
-    report("one that the impl lacks", 7, Term::Type(BYTE));
 }
-
-fn id(name: &str) -> ItemId {
-    ItemId::root("app").child(name)
 }
-
-fn report(name: &str, index: u32, ty: Term<'_>) {
-    let crates = vec![Bodies::new(
-        vec![caller(ty), reader(index)],
-        declarations(),
-        Vec::new(),
-    )];
-    let library = Library::new(&crates, CompilationConfig::default());
-    let (crate_id, lent, pool) = (ItemId::root("app"), library.lend(), Pool::new(1));
-    let optimized = optimize(crate_id, &crates[0], &library, Budget::large(), &pool);
-    let rewritten = rewrite(crate_id, &crates[0], lent, lent, Budget::large(), &pool);
-
-    println!("{name}: {}, then {}", run(&crates[0]), run(&optimized));
-    let caller = optimized.functions().first().expect("it has a caller");
-    println!("  unproved: {}", steps(function_of(caller)));
-    for changed in rewritten.changed() {
-        if changed.id() == id("main") {
-            println!("  proved: {}", steps(changed.item()));
-        }
-    }
 }
-
-fn function_of(defined: &Defined) -> &PackedFunction {
-    &defined.source.as_ref().expect("it has a body").function
 }
-
-fn run(bodies: &Bodies) -> String {
-    let mut program = Program::new(CompilationConfig::default());
-    for it in bodies.declarations() {
-        program.add_declaration(it.id, it.declaration.clone());
-    }
-    for it in bodies.functions() {
-        program.add_function(it.id, it.name.as_str(), function_of(it).clone());
-    }
-    let text = format!("{}", program.run(id("main"), &[], &Options::new()));
-    String::from(text.lines().next().unwrap_or(""))
 }
-
-fn steps(function: &PackedFunction) -> String {
-    let (mut calls, mut loads) = (0u32, 0u32);
-    for statement in function.get().body {
-        match statement {
-            Statement::Call(..) => calls = calls.saturating_add(1),
-            Statement::Assign(_, Rvalue::Load(_)) => loads = loads.saturating_add(1),
-            _ => {}
-        }
-    }
-    format!("{calls} calls, {loads} loads")
 }
-
-/// Returns a constant of `Outer<Inner, 3>`, which has this type.
-fn caller(ty: Term<'_>) -> Defined {
-    let mut terms = TermBuf::new();
-    terms.push(&ty);
-    terms.push(&Term::Impl(id("Inner"), List::empty()));
-    terms.push(&Term::Const(3));
-    terms.push(&Term::Impl(id("Outer"), List::new(&[1, 2])));
-    let callee = FunctionRef::Function(id("reader"), List::new(&[Known(0), Known(3)]));
-    define(
-        "main",
-        0,
-        &terms,
-        &Statement::Call(0, callee, List::empty()),
-    )
 }
-
-/// Its parameters are the constant's type and the witness.
-fn reader(index: u32) -> Defined {
-    let read = Statement::ReadConstant(0, Known(1), id("Outer"), index);
-    define("reader", 2, &TermBuf::new(), &read)
 }
-
-fn define(name: &str, parameter_count: u32, terms: &TermBuf, first: &Statement<'_>) -> Defined {
-    let mut body = BodyBuf::new();
-    body.push(first);
-    body.push(&Statement::Return(Copy(0)));
-    let function = PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count,
-            terms: terms.as_list(),
-        },
-        parameters: List::empty(),
-        result: Ty::Term(0),
-        variables: List::new(&[Ty::Term(0), Ty::RawPointer]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    });
-    Defined {
-        id: id(name),
-        name: Name::new(name),
-        header: None,
-        source: Some(Source::new(function, Hint::UNMARKED)),
-    }
 }
-
-fn declarations() -> Vec<Declared> {
-    let mut pair = TermBuf::new();
-    pair.push(&Term::FixedArray(BYTE, 2));
-    let bytes = Constant::Aggregate(Ty::Term(0), 0, Constants::from_bytes(&[8, 9]));
-    let none = TermBuf::new();
-    vec![
-        holding("FIVE", &none, BYTE, Constant::Scalar(BYTE, 5), false),
-        holding(
-            "LARGE",
-            &none,
-            WIDE,
-            Constant::Scalar(WIDE, 1 << 100),
-            false
-        ),
-        holding("SEVEN", &none, BYTE, Constant::Scalar(BYTE, 7), false),
-        holding("PAIR", &pair, Ty::Term(0), bytes, false),
-        holding("ONE", &none, BYTE, Constant::Scalar(BYTE, 1), false),
-        holding("COUNT", &none, BYTE, Constant::Scalar(BYTE, 6), true),
-        implementation("Inner", 0, &[InStatic(id("SEVEN"))]),
-        implementation(
-            "Outer",
-            2,
-            &[
-                InStatic(id("FIVE")),
-                InStatic(id("LARGE")),
-                Forwarded(0, id("Inner"), 0),
-                ConstParameter(1),
-                InStatic(id("PAIR")),
-                InStatic(id("ONE")),
-                InStatic(id("COUNT")),
-            ],
-        ),
-    ]
 }
-
-fn holding(name: &str, terms: &TermBuf, ty: Ty, initial: Constant<'_>, writable: bool) -> Declared {
-    let item = Static {
-        id: id(name),
-        terms: terms.as_list(),
-        ty,
-        initial,
-        writable,
-    };
-    declare(name, &Declaration::Static(item))
 }
-
-/// The impl's trait has the same name.
-fn implementation(name: &str, parameter_count: u32, constants: &[ImplConstant]) -> Declared {
-    let item = Impl {
-        trait_id: id(name),
-        generics: Generics {
-            parameter_count,
-            terms: List::empty(),
-        },
-        parts: List::empty(),
-        constants: List::new(constants),
-        methods: List::empty(),
-    };
-    declare(name, &Declaration::Impl(item))
 }
-
-fn declare(name: &str, declaration: &Declaration<'_>) -> Declared {
-    Declared {
-        id: id(name),
-        name: Name::new(name),
-        declaration: PackedDeclaration::new(declaration),
-    }
 }
+};

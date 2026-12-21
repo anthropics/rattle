@@ -1,507 +1,507 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    count.saturating_sub(written.len() - index)
+                    index
+                    leaves.push((it.source, variable));
+                    let (pattern, variable) = self.unnamed(self.at(it.source.span()), it.ty, false);
+                    let (variant, parts) = self.target_parts(it)?;
+                    let pattern = self.match_target(it, walk.results());
+                    self.named_targets(Target { variant, ..it }, fields, base.is_some())?,
+                    self.positional_targets(Target { variant, ..it }, arguments, count)?,
+                    variant,
+                    variant,
+                    walk.finish((it.field, pattern));
+                    walk.finish((it.field, pattern));
+                    walk.open(Target { variant, ..it }, parts.as_slice());
+                &fields_among(variant, written),
+                ))
+                ))
+                Error::WrongFieldCount { expected: count },
+                item,
+                let count = self.array_length(span, it.ty, written)?;
+                let count = self.tuple_length(span, it.ty, written)?;
+                let count = self.variant_length(span, it.ty, variant)?;
+                let is_after_rest = matches!(rest, Some(it) if it < index);
+                let position = if is_after_rest {
+                let variant = self.target_variant(span, it.ty, path, false)?;
+                let variant = self.target_variant(span, it.ty, path, true)?;
+                next,
+                None
+                position,
+                return Some(variant.fields().len());
+                self.add_positional_target(whole, position, written.element(index), &mut parts);
+                self.at(source.span()),
+                self.at(whole.source.span()),
+                self.report(span, Error::NotAPlace);
+                self.report(span, Error::RepeatedField);
+                Some((
+                Some((
+                Some((0, self.positional_targets(it, written, count)?))
+                Some((0, self.positional_targets(it, written, count)?))
+                span,
+                statements,
+                types.push(self.fresh());
+                variant,
+                walk::Step::Done => return Some(walk.result().1),
+                walk::Step::Enter(it) => {
+                walk::Step::Enter(it) if is_destructuring(it.source) => {
+                walk::Step::Leave(it) => {
+                whole.ty,
+                whole.ty,
+                whole.variant,
+                }
+                }
+                }
+                } else {
+                };
+            && (variant.has_hidden_fields() || written.len() < variant.fields().len())
+            && let Head::Number(length) = self.cx.head(count)
+            && let Head::Number(length) = self.cx.head(count)
+            && let Some((_, variant)) = self.variant(whole.ty, whole.variant)
+            && let Some((field, declared)) = field_named(variant, written.name().as_str())
+            );
+            );
+            );
+            .cx
+            .fill_statement(left.statements, Statement::Expr(assignment));
+            _ => Error::WrongConstructor,
+            _ => {
+            all = self.cx.fill_statement(all, binding);
+            checked::to_u32(position),
+            end: None,
+            field,
+            fields.push(field);
+            for _ in 0..written.len() {
+            Grows self.old.cx self.new.cx
+            Grows self.old.cx self.new.cx
+            Grows self.old.cx self.new.cx
+            Grows self.old.cx self.new.cx
+            Grows self.old.cx self.new.cx × All (λ part. HasTy self.new.cx part.ty) parts.new
+            Grows self.old.cx self.new.cx × All (λ part. HasTy self.new.cx part.ty) parts.new
+            HasAssignments self.old.cx left
+            HasTy self.old.cx whole.ty × All (λ it. HasExpr self.old.cx it.1) leaves.old
+            if names_field(earlier, field) {
+            if rest != Some(index) {
+            is_inclusive: false,
+            kind = PatternKind::Construct(it.variant, self.nest_subpatterns(span, it.ty, written));
+            Kind::Array(written) => {
+            Kind::Call { callee, arguments } if let Kind::Path(path) = callee.kind() => {
+            Kind::Path(_) => Some((0, SmallVec::new())),
+            Kind::Struct { path, fields, base } if base.is_none_or(is_rest) => {
+            Kind::Tuple(written) => {
+            let (field, ty) = self.field_at(
+            let array = self.array_of(element, written.len());
+            let element = self.fresh();
+            let error = self.missing_fields(
+            let left = Assignments {
+            let mut types = SmallVec::new();
+            let tuple = self.tuple_type(types.as_slice());
+            let ty = self.field_type(span, item, declared, whole.ty);
+            let written = self.cx.add_subpatterns(fields);
+            match walk.step() {
+            next = Some(place);
+            next,
+            otherwise: None,
+            pattern,
+            return done(self.stand_in(span));
+            return None;
+            return None;
+            return None;
+            return None;
+            return self.check_next(Part::Expr(leaf), None);
+            return Some(());
+            return Some(index);
+            return Some(length as usize);
+            return Target::new(element_number(position, length as usize), source, element);
+            return Target::new(field, source, ty);
+            return Target::new(field, written.value(), ty);
+            self.add_named_target(whole, written.element(index), &mut parts);
+            self.expr(place, None, Rest::Leaf(left, self.at(place.span()), part));
+            self.fit_target(span, array, ty)?;
+            self.fit_target(span, tuple, ty)?;
+            self.reject_type(span, ty, Error::AnnotationNeeded);
+            self.report(
+            self.report(span, error);
+            self.report(span, Error::NotAPlace);
+            self.type_of_field(whole.ty, position),
+            slots.push((leaf, variable, all));
+            Some((_, variant)) if !self.can_see_fields(variant) => Error::PrivateField,
+            Some((_, variant)) if variant.form() == Form::Tuple => {
+            source,
+            source,
+            span,
+            start: None,
+            statements: all,
+            ty,
+            value: Some(whole),
+            variant: 0,
+            written: None,
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            };
+            × All (λ it. HasExpr self.new.cx it.1) leaves.new
+            × HasExpr self.old.cx leaf
+            × HasExpr self.old.cx variable
+            × IfSome result (HasPattern self.new.cx)
+            × IfSome result (λ found. All (λ part. HasTy self.new.cx part.ty) found)
+            × IfSome result (λ found. All (λ part. HasTy self.new.cx part.ty) found)
+            × IfSome result (λ found. All (λ part. HasTy self.new.cx part.ty) found.1)
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        'walk: loop {
+        )
+        // Each assignment will replace a copy of the `let`. There is room for all, so none moves.
+        // The last assignment waits first, so that the first one goes on first.
+        count: usize,
+        done(self.cx.add(kind, self.cx.unit(), left.span))
+        earlier: &[Target<'src>],
+        ensures {
+        ensures {
+        ensures {
+        ensures {
+        ensures {
+        ensures {
+        ensures { Continues self.old.cx self.new.cx result }
+        ensures { Continues self.old.cx self.new.cx result }
+        ensures { Continues self.old.cx self.new.cx result }
+        ensures { Grows self.old.cx self.new.cx }
+        ensures { Grows self.old.cx self.new.cx }
+        ensures { Grows self.old.cx self.new.cx }
+        ensures { Grows self.old.cx self.new.cx }
+        ensures { Grows self.old.cx self.new.cx }
+        ensures { Grows self.old.cx self.new.cx × HasPattern self.new.cx result }
+        ensures { Grows self.old.cx self.new.cx × HasTy self.new.cx result.ty }
+        ensures { Grows self.old.cx self.new.cx × HasTy self.new.cx result.ty }
+        ensures { result.ty ≡ ty }
+        for &(leaf, variable) in &leaves {
+        for &(place, part, statements) in slots.iter().rev() {
+        for index in 0..written.len() {
+        for index in 0..written.len() {
+        has_braces: bool,
+        has_rest: bool,
+        if !has_rest
+        if !is_wildcard(it.source) && self.cx.head(it.ty) != Head::Scalar(Scalar::Unit) {
+        if !self.cx.has_error(found) && self.cx.unify(expected, found) {
+        if is_rest(written.element(index)) {
+        if let Some((_, count)) = self.cx.as_array(ty)
+        if let Some((element, count)) = self.cx.as_array(whole.ty)
+        if let Some((item, variant)) = self.variant(whole.ty, whole.variant)
+        if let Some((item, variant)) = self.variant(whole.ty, whole.variant) {
+        if let Some(field) = field_named(variant, written.element(index).name().as_str()) {
+        if let Some(leaf) = left.next {
+        if rest_in(written).is_none() {
+        if rest_in(written).is_none() {
+        if written.len() != count && (rest.is_none() || written.len() > count.saturating_add(1)) {
+        Kind::Range {
+        Kind::Tuple(_) | Kind::Array(_) | Kind::Struct { .. } | Kind::Call { .. }
+        leaf: Expr,
+        leaves: &mut Vec<(Source<'src>, Expr)>,
+        left: Assignments<'src>,
+        let (mut all, mut slots) = (self.cx.fill_statement(room, binding), Vec::new());
+        let (span, mut kind) = (self.at(it.source.span()), PatternKind::Wild);
+        let (span, mut leaves) = (self.at(target.span()), Vec::new());
+        let (span, mut parts) = (self.at(whole.source.span()), SmallVec::new());
+        let assignment = self.assign_after_value(span, place, value);
+        let binding = Statement::Let {
+        let error = match self.variant(ty, index) {
+        let kind = ExprKind::Block(left.statements.run(), self.unit(left.span));
+        let mut next = None;
+        let mut parts = SmallVec::new();
+        let mut walk = Postorder::new(whole);
+        let part = self.named_target(whole, written, parts.as_slice());
+        let place = self.as_place(leaf);
+        let rest = rest_in(written);
+        let room = Filling::new(leaves.len().saturating_add(1));
+        let Some(pattern) = self.target_pattern(Target::new(0, target, ty), &mut leaves) else {
+        let span = self.at(it.source.span());
+        let span = self.at(written.name().span());
+        let statements = self
+        let ty = self.fresh();
+        let value = self.coerce(variable, self.cx.ty(place));
+        let Value::Constructor(named, variant) = self.resolve_path(path, has_braces, None)? else {
+        let whole = self.coerce(value, ty);
+        match it.source.kind() {
+        None
+        None
+        None
+        parts.push(part);
+        parts.push(self.target_at(whole, position, source));
+        parts: &mut SmallVec<Target<'src>>,
+        parts: &mut SmallVec<Target<'src>>,
+        path: syntax::Path<'src>,
+        position: usize,
+        position: usize,
+        requires {
+        requires {
+        requires { HasAssignments self.old.cx left }
+        requires { HasExpr self.old.cx value }
+        requires { HasTy self.old.cx expected × HasTy self.old.cx found }
+        requires { HasTy self.old.cx it.ty }
+        requires { HasTy self.old.cx it.ty × All (HasSubpattern self.old.cx) fields.now }
+        requires { HasTy self.old.cx ty }
+        requires { HasTy self.old.cx ty }
+        requires { HasTy self.old.cx ty }
+        requires { HasTy self.old.cx ty }
+        requires { HasTy self.old.cx whole.ty }
+        requires { HasTy self.old.cx whole.ty }
+        requires { HasTy self.old.cx whole.ty }
+        requires { HasTy self.old.cx whole.ty }
+        requires { HasTy self.old.cx whole.ty × All (λ part. HasTy self.old.cx part.ty) parts.old }
+        requires { HasTy self.old.cx whole.ty × All (λ part. HasTy self.old.cx part.ty) parts.old }
+        self.cx.add_pattern(kind, it.ty, span)
+        self.fit_target(span, named, ty)?;
+        self.head(ty);
+        self.next_leaf(Assignments {
+        self.next_leaf(Assignments { statements, ..left })
+        self.reject_type(span, found, Error::MismatchedTypes { expected, found });
+        self.reject_type(span, ty, Error::Unsupported(Feature::UnknownLengthPattern));
+        self.report(span, error);
+        self.report(span, Error::NoSuchField(whole.ty));
+        Some(parts)
+        Some(parts)
+        Some(self.cx.tuple_fields(ty).len())
+        Some(variant)
+        source: Source<'src>,
+        source: Source<'src>,
+        span: Span,
+        span: Span,
+        Target {
+        target.kind(),
+        target.kind(),
+        Target::new(
+        Target::new(u32::MAX, written.value(), self.error_type())
+        ty: Ty,
+        variable: Expr,
+        whole: Target<'src>,
+        whole: Target<'src>,
+        whole: Target<'src>,
+        whole: Target<'src>,
+        whole: Target<'src>,
+        whole: Target<'src>,
+        whole: Target<'src>,
+        written: Arguments<'src>,
+        written: List<'src, syntax::FieldValue<'src>>,
+        written: syntax::FieldValue<'src>,
+        written: syntax::FieldValue<'src>,
+        {
+        {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if !matches!(self.head(ty), Head::Tuple | Head::Scalar(Scalar::Unit)) {
+        })
+        };
+        };
+        };
+        };
+    )
+    )
+    )
+    ) -> Option<Pattern>
+    ) -> Option<SmallVec<Target<'src>>>
+    ) -> Option<SmallVec<Target<'src>>>
+    ) -> Option<u32>
+    ) -> Step
+    ) -> Target<'src>
+    ) -> Target<'src>
+    ) || is_wildcard(target)
+    /// Adds each place in the target to `leaves`, with the variable that the pattern has for it.
+    /// Its index in the part around it.
+    /// One `..` may stand for any number of the `count` fields.
+    /// The place after this one. Its assignment and all later ones are waiting already.
+    /// Those of the block, up to this assignment.
+    /// With the variant. It reports why, if there are none.
+    field: u32,
+    fields
+    fn add_named_target(
+    fn add_positional_target(
+    fn array_length(&mut self, span: Span, ty: Ty, written: Arguments<'src>) -> Option<usize>
+    fn fit_target(&mut self, span: Span, expected: Ty, found: Ty) -> Option<()>
+    fn match_target(&mut self, it: Target<'src>, fields: &[(u32, Pattern)]) -> Pattern
+    fn named_target(
+    fn named_targets(
+    fn new(field: u32, source: Source<'src>, ty: Ty) -> Self
+    fn next_leaf(&mut self, left: Assignments<'src>) -> Step
+    fn positional_targets(
+    fn target_at(
+    fn target_parts(&mut self, it: Target<'src>) -> Option<(u32, SmallVec<Target<'src>>)>
+    fn target_pattern(
+    fn target_variant(
+    fn tuple_length(&mut self, span: Span, ty: Ty, written: Arguments<'src>) -> Option<usize>
+    fn variant_length(&mut self, span: Span, ty: Ty, index: u32) -> Option<usize>
+    for index in 0..written.len() {
+    for index in 0..written.len() {
+    let mut fields = Vec::new();
+    matches!(
+    matches!(
+    matches!(target.kind(), Kind::Path(path) if is_named(path, "_"))
+    next: Option<Source<'src>>,
+    None
+    parts.iter().any(|it| it.field == field)
+    pub(super) fn after_leaf(
+    pub(super) fn destructure(&mut self, target: Source<'src>, value: Expr) -> Step
+    source: Source<'src>,
+    span: Span,
+    statements: Filling,
+    ty: Ty,
+    variant: &'a Variant,
+    variant: u32,
+    written: List<'_, syntax::FieldValue<'_>>,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+) -> Vec<(u32, &'a Field)> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! `(a, (b, c)) = value` is `{ let (x, (y, z)) = value; a = x; b = y; c = z; }`.
-
+/// A part of the left side, and the type of its part of the value.
+/// The assignments that are left.
+fn fields_among<'a>(
+fn is_rest(target: Source<'_>) -> bool {
+fn is_wildcard(target: Source<'_>) -> bool {
+fn names_field(parts: &[Target<'_>], field: u32) -> bool {
+fn rest_in(written: Arguments<'_>) -> Option<usize> {
 ghost { from Rattle.typeck.specs.Forms use Continues, HasAssignments };
 ghost { from Rattle.typeck.specs.Ids use Grows, HasExpr, HasPattern, HasSubpattern, HasTy };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Quantifiers use All };
-
+impl<'src> Checker<'src> {
+impl<'src> Target<'src> {
+pub(super) fn is_destructuring(target: Source<'_>) -> bool {
+pub(super) struct Assignments<'src> {
+struct Target<'src> {
+type Source<'src> = syntax::Expr<'src>;
+use base::{SmallVec, Span, checked};
+use crate::node::element_number;
+use crate::tree::Filling;
+use crate::{Error, Expr, ExprKind, Feature, Pattern, PatternKind, Statement};
+use resolve::Value;
 use super::calls::Arguments;
 use super::steps::{Part, Rest, Step, done};
 use super::structs::field_named;
 use super::{Checker, is_named};
-use crate::node::element_number;
-use crate::tree::Filling;
-use crate::{Error, Expr, ExprKind, Feature, Pattern, PatternKind, Statement};
-use base::{SmallVec, Span, checked};
-use resolve::Value;
 use syntax::{ExprKind as Kind, List};
 use types::{Field, Form, Head, Scalar, Ty, Variant};
 use walk::Postorder;
-
-type Source<'src> = syntax::Expr<'src>;
-
-/// The assignments that are left.
-#[derive(Clone, Copy)]
-pub(super) struct Assignments<'src> {
-    span: Span,
-    /// Those of the block, up to this assignment.
-    statements: Filling,
-    /// The place after this one. Its assignment and all later ones are waiting already.
-    next: Option<Source<'src>>,
 }
-
-/// A part of the left side, and the type of its part of the value.
-#[derive(Clone, Copy)]
-struct Target<'src> {
-    /// Its index in the part around it.
-    field: u32,
-    source: Source<'src>,
-    ty: Ty,
-    variant: u32,
 }
-
-impl<'src> Target<'src> {
-    fn new(field: u32, source: Source<'src>, ty: Ty) -> Self
-        ensures { result.ty ≡ ty }
-    {
-        Target {
-            field,
-            source,
-            ty,
-            variant: 0,
-        }
-    }
 }
-
-pub(super) fn is_destructuring(target: Source<'_>) -> bool {
-    matches!(
-        target.kind(),
-        Kind::Tuple(_) | Kind::Array(_) | Kind::Struct { .. } | Kind::Call { .. }
-    ) || is_wildcard(target)
 }
-
-impl<'src> Checker<'src> {
-    pub(super) fn destructure(&mut self, target: Source<'src>, value: Expr) -> Step
-        requires { HasExpr self.old.cx value }
-        ensures { Continues self.old.cx self.new.cx result }
-    {
-        let (span, mut leaves) = (self.at(target.span()), Vec::new());
-        let ty = self.fresh();
-        let whole = self.coerce(value, ty);
-        let Some(pattern) = self.target_pattern(Target::new(0, target, ty), &mut leaves) else {
-            return done(self.stand_in(span));
-        };
-
-        let binding = Statement::Let {
-            pattern,
-            written: None,
-            value: Some(whole),
-            otherwise: None,
-        };
-        let room = Filling::new(leaves.len().saturating_add(1));
-        let (mut all, mut slots) = (self.cx.fill_statement(room, binding), Vec::new());
-        // Each assignment will replace a copy of the `let`. There is room for all, so none moves.
-        for &(leaf, variable) in &leaves {
-            slots.push((leaf, variable, all));
-            all = self.cx.fill_statement(all, binding);
-        }
-
-        // The last assignment waits first, so that the first one goes on first.
-        let mut next = None;
-        for &(place, part, statements) in slots.iter().rev() {
-            let left = Assignments {
-                span,
-                statements,
-                next,
-            };
-            self.expr(place, None, Rest::Leaf(left, self.at(place.span()), part));
-            next = Some(place);
-        }
-        self.next_leaf(Assignments {
-            span,
-            statements: all,
-            next,
-        })
-    }
-
-    fn next_leaf(&mut self, left: Assignments<'src>) -> Step
-        requires { HasAssignments self.old.cx left }
-        ensures { Continues self.old.cx self.new.cx result }
-    {
-        if let Some(leaf) = left.next {
-            return self.check_next(Part::Expr(leaf), None);
-        }
-        let kind = ExprKind::Block(left.statements.run(), self.unit(left.span));
-        done(self.cx.add(kind, self.cx.unit(), left.span))
-    }
-
-    pub(super) fn after_leaf(
-        &mut self,
-        left: Assignments<'src>,
-        span: Span,
-        variable: Expr,
-        leaf: Expr,
-    ) -> Step
-        requires {
-            HasAssignments self.old.cx left
-            × HasExpr self.old.cx variable
-            × HasExpr self.old.cx leaf
-        }
-        ensures { Continues self.old.cx self.new.cx result }
-    {
-        let place = self.as_place(leaf);
-        let value = self.coerce(variable, self.cx.ty(place));
-        let assignment = self.assign_after_value(span, place, value);
-        let statements = self
-            .cx
-            .fill_statement(left.statements, Statement::Expr(assignment));
-        self.next_leaf(Assignments { statements, ..left })
-    }
-
-    /// Adds each place in the target to `leaves`, with the variable that the pattern has for it.
-    fn target_pattern(
-        &mut self,
-        whole: Target<'src>,
-        leaves: &mut Vec<(Source<'src>, Expr)>,
-    ) -> Option<Pattern>
-        requires {
-            HasTy self.old.cx whole.ty × All (λ it. HasExpr self.old.cx it.1) leaves.old
-        }
-        ensures {
-            Grows self.old.cx self.new.cx
-            × IfSome result (HasPattern self.new.cx)
-            × All (λ it. HasExpr self.new.cx it.1) leaves.new
-        }
-    {
-        let mut walk = Postorder::new(whole);
-        'walk: loop {
-            match walk.step() {
-                walk::Step::Enter(it) if is_destructuring(it.source) => {
-                    let (variant, parts) = self.target_parts(it)?;
-                    walk.open(Target { variant, ..it }, parts.as_slice());
-                }
-                walk::Step::Enter(it) => {
-                    let (pattern, variable) = self.unnamed(self.at(it.source.span()), it.ty, false);
-                    leaves.push((it.source, variable));
-                    walk.finish((it.field, pattern));
-                }
-                walk::Step::Leave(it) => {
-                    let pattern = self.match_target(it, walk.results());
-                    walk.finish((it.field, pattern));
-                }
-                walk::Step::Done => return Some(walk.result().1),
-            }
-        }
-    }
-
-    fn match_target(&mut self, it: Target<'src>, fields: &[(u32, Pattern)]) -> Pattern
-        requires { HasTy self.old.cx it.ty × All (HasSubpattern self.old.cx) fields.now }
-        ensures { Grows self.old.cx self.new.cx × HasPattern self.new.cx result }
-    {
-        let (span, mut kind) = (self.at(it.source.span()), PatternKind::Wild);
-        if !is_wildcard(it.source) && self.cx.head(it.ty) != Head::Scalar(Scalar::Unit) {
-            let written = self.cx.add_subpatterns(fields);
-            kind = PatternKind::Construct(it.variant, self.nest_subpatterns(span, it.ty, written));
-        }
-        self.cx.add_pattern(kind, it.ty, span)
-    }
-
-    /// With the variant. It reports why, if there are none.
-    fn target_parts(&mut self, it: Target<'src>) -> Option<(u32, SmallVec<Target<'src>>)>
-        requires { HasTy self.old.cx it.ty }
-        ensures {
-            Grows self.old.cx self.new.cx
-            × IfSome result (λ found. All (λ part. HasTy self.new.cx part.ty) found.1)
-        }
-    {
-        let span = self.at(it.source.span());
-        match it.source.kind() {
-            Kind::Tuple(written) => {
-                let count = self.tuple_length(span, it.ty, written)?;
-                Some((0, self.positional_targets(it, written, count)?))
-            }
-            Kind::Array(written) => {
-                let count = self.array_length(span, it.ty, written)?;
-                Some((0, self.positional_targets(it, written, count)?))
-            }
-            Kind::Call { callee, arguments } if let Kind::Path(path) = callee.kind() => {
-                let variant = self.target_variant(span, it.ty, path, false)?;
-                let count = self.variant_length(span, it.ty, variant)?;
-                Some((
-                    variant,
-                    self.positional_targets(Target { variant, ..it }, arguments, count)?,
-                ))
-            }
-            Kind::Struct { path, fields, base } if base.is_none_or(is_rest) => {
-                let variant = self.target_variant(span, it.ty, path, true)?;
-                Some((
-                    variant,
-                    self.named_targets(Target { variant, ..it }, fields, base.is_some())?,
-                ))
-            }
-            Kind::Path(_) => Some((0, SmallVec::new())),
-            _ => {
-                self.report(span, Error::NotAPlace);
-                None
-            }
-        }
-    }
-
-    fn tuple_length(&mut self, span: Span, ty: Ty, written: Arguments<'src>) -> Option<usize>
-        requires { HasTy self.old.cx ty }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        if rest_in(written).is_none() {
-            let mut types = SmallVec::new();
-            for _ in 0..written.len() {
-                types.push(self.fresh());
-            }
-            let tuple = self.tuple_type(types.as_slice());
-            self.fit_target(span, tuple, ty)?;
-        } else if !matches!(self.head(ty), Head::Tuple | Head::Scalar(Scalar::Unit)) {
-            self.reject_type(span, ty, Error::AnnotationNeeded);
-            return None;
-        }
-
-        Some(self.cx.tuple_fields(ty).len())
-    }
-
-    fn array_length(&mut self, span: Span, ty: Ty, written: Arguments<'src>) -> Option<usize>
-        requires { HasTy self.old.cx ty }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        if rest_in(written).is_none() {
-            let element = self.fresh();
-            let array = self.array_of(element, written.len());
-            self.fit_target(span, array, ty)?;
-        }
-        self.head(ty);
-        if let Some((_, count)) = self.cx.as_array(ty)
-            && let Head::Number(length) = self.cx.head(count)
-        {
-            return Some(length as usize);
-        }
-        self.reject_type(span, ty, Error::Unsupported(Feature::UnknownLengthPattern));
-        None
-    }
-
-    fn variant_length(&mut self, span: Span, ty: Ty, index: u32) -> Option<usize>
-        requires { HasTy self.old.cx ty }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        let error = match self.variant(ty, index) {
-            Some((_, variant)) if !self.can_see_fields(variant) => Error::PrivateField,
-            Some((_, variant)) if variant.form() == Form::Tuple => {
-                return Some(variant.fields().len());
-            }
-            _ => Error::WrongConstructor,
-        };
-        self.report(span, error);
-        None
-    }
-
-    fn target_variant(
-        &mut self,
-        span: Span,
-        ty: Ty,
-        path: syntax::Path<'src>,
-        has_braces: bool,
-    ) -> Option<u32>
-        requires { HasTy self.old.cx ty }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        let Value::Constructor(named, variant) = self.resolve_path(path, has_braces, None)? else {
-            self.report(span, Error::NotAPlace);
-            return None;
-        };
-        self.fit_target(span, named, ty)?;
-        Some(variant)
-    }
-
-    fn fit_target(&mut self, span: Span, expected: Ty, found: Ty) -> Option<()>
-        requires { HasTy self.old.cx expected × HasTy self.old.cx found }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        if !self.cx.has_error(found) && self.cx.unify(expected, found) {
-            return Some(());
-        }
-        self.reject_type(span, found, Error::MismatchedTypes { expected, found });
-        None
-    }
-
-    /// One `..` may stand for any number of the `count` fields.
-    fn positional_targets(
-        &mut self,
-        whole: Target<'src>,
-        written: Arguments<'src>,
-        count: usize,
-    ) -> Option<SmallVec<Target<'src>>>
-        requires { HasTy self.old.cx whole.ty }
-        ensures {
-            Grows self.old.cx self.new.cx
-            × IfSome result (λ found. All (λ part. HasTy self.new.cx part.ty) found)
-        }
-    {
-        let rest = rest_in(written);
-        if written.len() != count && (rest.is_none() || written.len() > count.saturating_add(1)) {
-            self.report(
-                self.at(whole.source.span()),
-                Error::WrongFieldCount { expected: count },
-            );
-            return None;
-        }
-
-        let mut parts = SmallVec::new();
-        for index in 0..written.len() {
-            if rest != Some(index) {
-                let is_after_rest = matches!(rest, Some(it) if it < index);
-                let position = if is_after_rest {
-                    count.saturating_sub(written.len() - index)
-                } else {
-                    index
-                };
-                self.add_positional_target(whole, position, written.element(index), &mut parts);
-            }
-        }
-        Some(parts)
-    }
-
-    fn add_positional_target(
-        &mut self,
-        whole: Target<'src>,
-        position: usize,
-        source: Source<'src>,
-        parts: &mut SmallVec<Target<'src>>,
-    )
-        requires { HasTy self.old.cx whole.ty × All (λ part. HasTy self.old.cx part.ty) parts.old }
-        ensures {
-            Grows self.old.cx self.new.cx × All (λ part. HasTy self.new.cx part.ty) parts.new
-        }
-    {
-        parts.push(self.target_at(whole, position, source));
-    }
-
-    fn target_at(
-        &mut self,
-        whole: Target<'src>,
-        position: usize,
-        source: Source<'src>,
-    ) -> Target<'src>
-        requires { HasTy self.old.cx whole.ty }
-        ensures { Grows self.old.cx self.new.cx × HasTy self.new.cx result.ty }
-    {
-        if let Some((item, variant)) = self.variant(whole.ty, whole.variant) {
-            let (field, ty) = self.field_at(
-                self.at(source.span()),
-                item,
-                variant,
-                position,
-                whole.ty,
-            );
-            return Target::new(field, source, ty);
-        }
-        if let Some((element, count)) = self.cx.as_array(whole.ty)
-            && let Head::Number(length) = self.cx.head(count)
-        {
-            return Target::new(element_number(position, length as usize), source, element);
-        }
-        Target::new(
-            checked::to_u32(position),
-            source,
-            self.type_of_field(whole.ty, position),
-        )
-    }
-
-    fn named_targets(
-        &mut self,
-        whole: Target<'src>,
-        written: List<'src, syntax::FieldValue<'src>>,
-        has_rest: bool,
-    ) -> Option<SmallVec<Target<'src>>>
-        requires { HasTy self.old.cx whole.ty }
-        ensures {
-            Grows self.old.cx self.new.cx
-            × IfSome result (λ found. All (λ part. HasTy self.new.cx part.ty) found)
-        }
-    {
-        let (span, mut parts) = (self.at(whole.source.span()), SmallVec::new());
-        if !has_rest
-            && let Some((_, variant)) = self.variant(whole.ty, whole.variant)
-            && (variant.has_hidden_fields() || written.len() < variant.fields().len())
-        {
-            let error = self.missing_fields(
-                whole.ty,
-                whole.variant,
-                &fields_among(variant, written),
-            );
-            self.report(span, error);
-            return None;
-        }
-        for index in 0..written.len() {
-            self.add_named_target(whole, written.element(index), &mut parts);
-        }
-        Some(parts)
-    }
-
-    fn add_named_target(
-        &mut self,
-        whole: Target<'src>,
-        written: syntax::FieldValue<'src>,
-        parts: &mut SmallVec<Target<'src>>,
-    )
-        requires { HasTy self.old.cx whole.ty × All (λ part. HasTy self.old.cx part.ty) parts.old }
-        ensures {
-            Grows self.old.cx self.new.cx × All (λ part. HasTy self.new.cx part.ty) parts.new
-        }
-    {
-        let part = self.named_target(whole, written, parts.as_slice());
-        parts.push(part);
-    }
-
-    fn named_target(
-        &mut self,
-        whole: Target<'src>,
-        written: syntax::FieldValue<'src>,
-        earlier: &[Target<'src>],
-    ) -> Target<'src>
-        requires { HasTy self.old.cx whole.ty }
-        ensures { Grows self.old.cx self.new.cx × HasTy self.new.cx result.ty }
-    {
-        let span = self.at(written.name().span());
-        if let Some((item, variant)) = self.variant(whole.ty, whole.variant)
-            && let Some((field, declared)) = field_named(variant, written.name().as_str())
-        {
-            if names_field(earlier, field) {
-                self.report(span, Error::RepeatedField);
-            }
-            let ty = self.field_type(span, item, declared, whole.ty);
-            return Target::new(field, written.value(), ty);
-        }
-        self.report(span, Error::NoSuchField(whole.ty));
-        Target::new(u32::MAX, written.value(), self.error_type())
-    }
 }
-
-fn names_field(parts: &[Target<'_>], field: u32) -> bool {
-    parts.iter().any(|it| it.field == field)
 }
-
-fn rest_in(written: Arguments<'_>) -> Option<usize> {
-    for index in 0..written.len() {
-        if is_rest(written.element(index)) {
-            return Some(index);
-        }
-    }
-    None
 }
-
-fn is_rest(target: Source<'_>) -> bool {
-    matches!(
-        target.kind(),
-        Kind::Range {
-            start: None,
-            end: None,
-            is_inclusive: false,
-        }
-    )
 }
-
-fn is_wildcard(target: Source<'_>) -> bool {
-    matches!(target.kind(), Kind::Path(path) if is_named(path, "_"))
 }
-
-fn fields_among<'a>(
-    variant: &'a Variant,
-    written: List<'_, syntax::FieldValue<'_>>,
-) -> Vec<(u32, &'a Field)> {
-    let mut fields = Vec::new();
-    for index in 0..written.len() {
-        if let Some(field) = field_named(variant, written.element(index).name().as_str()) {
-            fields.push(field);
-        }
-    }
-    fields
 }

@@ -1,24 +1,24 @@
+
+
+
+
+
+
+
+  green : O → Color
+  o : O
+  red : Color
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-pub data O : Type 0 where
-  o : O
-
-pub data Color : Type 0 where
-  red : Color
-  green : O → Color
-
-unfoldable pub Z : Type 0
-Z = O
-
-pub z_set : IsSet Z
-unfolding Z
-z_set = hlevel
-
-pub o_set : IsSet O
-o_set = hlevel
-
-pub ruleset H = (o_set, z_set)
-
-pub color_set : IsSet Color
 color_set = hlevel o_set
+o_set = hlevel
+pub color_set : IsSet Color
+pub data Color : Type 0 where
+pub data O : Type 0 where
+pub o_set : IsSet O
+pub ruleset H = (o_set, z_set)
+pub z_set : IsSet Z
+unfoldable pub Z : Type 0
+unfolding Z
+Z = O
+z_set = hlevel

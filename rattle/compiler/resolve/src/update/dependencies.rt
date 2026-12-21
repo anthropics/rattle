@@ -1,221 +1,221 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                compare(self, before, after, new, &mut difference)?;
+                return None;
+                return None;
+                return None;
+                self.update_paths(before, after, &mut paths)?;
+            changes.add(id);
+            difference.added.push((item.clone(), None));
+            difference.removed.push(id);
+            ids.push(a.0.min(b.0));
+            ids.push(ItemId::from_bits(left.min(right)));
+            if !before.is_shared_with(after) {
+            if copy.krate() == definitions.krate() || *new.unwrap_or(copy) != *copy {
+            if matches!(new, Some(other) if !other.is_same(copy)) {
+            if new.unwrap_or(copy).target != copy.target {
+            let (before, after) = (&old[index], &new[index]);
+            let copy = &macros[position].1;
+            new = Some(copy);
+            new = Some(copy);
+            new = Some(copy);
+            return None;
+            return Some(());
+            self.paths.push_unclaimed(path.as_str(), added);
+            }
+            }
+            }
+            }
+        &mut self,
+        (self.paths.claim_interface(new) && self.colliding_item().is_none()).then_some(())
+        .get(like.parent, like.name.as_str(), like.namespace);
+        .macros
+        .names()
+        .push((id, Arc::new(KnownMacro::of(id, new))));
+        .stay_with(definitions.macro_name(id)?, old, new)
+        .writers
+        added: &mut Vec<ItemId>,
+        difference.bound.extend(new.cloned());
+        difference.unbound.extend(old.cloned());
+        for id in paths {
+        for index in 0..old.len() {
+        for path in new.paths() {
+        ids.push(item.id());
+        ids.push(item.id());
+        if !a.is_same(b) {
+        if a.0 != b.0 || !a.1.is_same(&b.1) {
+        if let Ok(position) = macros.binary_search_by_key(&id, |it| it.0) {
+        if let Some(copy) = interface.binding_like(like) {
+        if let Some(copy) = interface.item(id) {
+        if let Some(item) = new {
+        if old.is_some() {
+        if old.len() != new.len() {
+        if old.paths() == new.paths() {
+        let (left, right) = (a.id().to_bits(), b.id().to_bits());
+        let (mut difference, mut paths) = (Difference::new(), Vec::new());
+        let macros = interface.macros();
+        let mut changes = difference.apply(self, Place::Below)?;
+        new = &new[(b.0 <= a.0) as usize..];
+        new = &new[(right <= left) as usize..];
+        new: &Interface,
+        old = &old[(a.0 <= b.0) as usize..];
+        old = &old[(left <= right) as usize..];
+        old: &Interface,
+        return None;
+        return None;
+        return None;
+        return Some(());
+        Some(changes)
+        update_binding(definitions, binding, all, difference)?;
+        update_item(definitions, id, all, difference)?;
+        update_macro(definitions, id, all, difference)?;
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    ) -> Option<()> {
+    // Which calls may ask where they are depends on the names of all macros.
+    ///
+    /// `old` is what the crate resolved against, with no errors.
+    /// A path that is gone keeps its id, which can only make the whole crate resolve again. `added` gets
+    /// If one of the crate's own headers might change, this changes nothing and returns `None`.
+    /// the ids of those that are new.
+    all: &[Interface],
+    all: &[Interface],
+    all: &[Interface],
+    all: &[Interface],
+    definitions: &Definitions,
+    definitions: &Definitions,
+    definitions: &Definitions,
+    definitions: &Definitions,
+    difference
+    difference: &mut Difference,
+    difference: &mut Difference,
+    difference: &mut Difference,
+    difference: &mut Difference,
+    different
+    different.append(&mut missing_bindings(new, old));
+    fn update_paths(
+    for &id in &different_items(old.items(), new.items()) {
+    for &id in &different_macros(old.macros(), new.macros()) {
+    for binding in &different_bindings(old.bindings(), new.bindings()) {
+    for interface in all {
+    for interface in all {
+    for interface in all {
+    for item in new {
+    for item in old {
+    id: ItemId,
+    id: ItemId,
+    ids
+    ids
+    ids.extend(new.iter().map(|it| it.0));
+    ids.extend(old.iter().map(|it| it.0));
+    if !definitions
+    if !old.has_same_setting(new) {
+    if like.name.as_str() == "_" {
+    if old != new {
+    if old != new {
+    if old.is_same(new) || difference.macros.iter().any(|it| it.0 == id) {
+    let (old, new) = (definitions.macros.get(&id)?.as_saved()?, new?);
+    let mut different = missing_bindings(old, new);
+    let mut ids = Vec::new();
+    let mut ids = Vec::new();
+    let mut new: Option<&Binding> = None;
+    let mut new: Option<&Item> = None;
+    let mut new: Option<&SavedMacro> = None;
+    let old = definitions
+    let old = definitions.items().find(id);
+    like: &Binding,
+    mut new: &[(ItemId, SavedMacro)],
+    mut old: &[(ItemId, SavedMacro)],
+    new: &Interface,
+    old: &Interface,
+    pub fn update_dependencies(&mut self, old: &[Interface], new: &[Interface]) -> Option<Changes> {
+    Some(())
+    Some(())
+    Some(())
+    Some(())
+    while let (Some(a), Some(b)) = (old.first(), new.first()) {
+    while let (Some(a), Some(b)) = (old.first(), new.first()) {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+) -> Option<()> {
+) -> Option<()> {
+) -> Option<()> {
+) -> Option<()> {
+) -> Vec<ItemId> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Applying a change in the dependencies' interfaces.
-
+/// `all`.
+/// Both lists are sorted by id.
+/// Gives `None` where loading the interfaces would be an error.
+/// The same for a macro.
+/// The same for a name.
+/// The same for macros.
+/// What differs between two versions of one interface may still be in another, so each is looked up in
+fn compare(
+fn different_bindings(old: &[Binding], new: &[Binding]) -> Vec<Binding> {
+fn different_items(mut old: &[Item], mut new: &[Item]) -> Vec<ItemId> {
+fn different_macros(
+fn update_binding(
+fn update_item(
+fn update_macro(
+impl Definitions {
+use base::ItemId;
 use crate::macros::known::KnownMacro;
 use crate::names::Binding;
 use crate::update::difference::{Difference, Place, missing_bindings};
 use crate::{Changes, Definitions, Interface};
-use base::ItemId;
 use expansion::SavedMacro;
 use std::sync::Arc;
 use types::Item;
-
-impl Definitions {
-    /// `old` is what the crate resolved against, with no errors.
-    ///
-    /// If one of the crate's own headers might change, this changes nothing and returns `None`.
-    pub fn update_dependencies(&mut self, old: &[Interface], new: &[Interface]) -> Option<Changes> {
-        if old.len() != new.len() {
-            return None;
-        }
-
-        let (mut difference, mut paths) = (Difference::new(), Vec::new());
-        for index in 0..old.len() {
-            let (before, after) = (&old[index], &new[index]);
-            if !before.is_shared_with(after) {
-                self.update_paths(before, after, &mut paths)?;
-                compare(self, before, after, new, &mut difference)?;
-            }
-        }
-        let mut changes = difference.apply(self, Place::Below)?;
-        for id in paths {
-            changes.add(id);
-        }
-        Some(changes)
-    }
-
-    /// A path that is gone keeps its id, which can only make the whole crate resolve again. `added` gets
-    /// the ids of those that are new.
-    fn update_paths(
-        &mut self,
-        old: &Interface,
-        new: &Interface,
-        added: &mut Vec<ItemId>,
-    ) -> Option<()> {
-        if old.paths() == new.paths() {
-            return Some(());
-        }
-        for path in new.paths() {
-            self.paths.push_unclaimed(path.as_str(), added);
-        }
-        (self.paths.claim_interface(new) && self.colliding_item().is_none()).then_some(())
-    }
 }
-
-/// What differs between two versions of one interface may still be in another, so each is looked up in
-/// `all`.
-fn compare(
-    definitions: &Definitions,
-    old: &Interface,
-    new: &Interface,
-    all: &[Interface],
-    difference: &mut Difference,
-) -> Option<()> {
-    if !old.has_same_setting(new) {
-        return None;
-    }
-
-    for &id in &different_items(old.items(), new.items()) {
-        update_item(definitions, id, all, difference)?;
-    }
-    for &id in &different_macros(old.macros(), new.macros()) {
-        update_macro(definitions, id, all, difference)?;
-    }
-    for binding in &different_bindings(old.bindings(), new.bindings()) {
-        update_binding(definitions, binding, all, difference)?;
-    }
-    Some(())
 }
-
-/// Both lists are sorted by id.
-fn different_items(mut old: &[Item], mut new: &[Item]) -> Vec<ItemId> {
-    let mut ids = Vec::new();
-    while let (Some(a), Some(b)) = (old.first(), new.first()) {
-        let (left, right) = (a.id().to_bits(), b.id().to_bits());
-        if !a.is_same(b) {
-            ids.push(ItemId::from_bits(left.min(right)));
-        }
-        old = &old[(left <= right) as usize..];
-        new = &new[(right <= left) as usize..];
-    }
-
-    for item in old {
-        ids.push(item.id());
-    }
-    for item in new {
-        ids.push(item.id());
-    }
-    ids
 }
-
-/// The same for macros.
-fn different_macros(
-    mut old: &[(ItemId, SavedMacro)],
-    mut new: &[(ItemId, SavedMacro)],
-) -> Vec<ItemId> {
-    let mut ids = Vec::new();
-    while let (Some(a), Some(b)) = (old.first(), new.first()) {
-        if a.0 != b.0 || !a.1.is_same(&b.1) {
-            ids.push(a.0.min(b.0));
-        }
-        old = &old[(a.0 <= b.0) as usize..];
-        new = &new[(b.0 <= a.0) as usize..];
-    }
-    ids.extend(old.iter().map(|it| it.0));
-    ids.extend(new.iter().map(|it| it.0));
-    ids
 }
-
-fn different_bindings(old: &[Binding], new: &[Binding]) -> Vec<Binding> {
-    let mut different = missing_bindings(old, new);
-    different.append(&mut missing_bindings(new, old));
-    different
 }
-
-/// Gives `None` where loading the interfaces would be an error.
-fn update_item(
-    definitions: &Definitions,
-    id: ItemId,
-    all: &[Interface],
-    difference: &mut Difference,
-) -> Option<()> {
-    let mut new: Option<&Item> = None;
-    for interface in all {
-        if let Some(copy) = interface.item(id) {
-            if copy.krate() == definitions.krate() || *new.unwrap_or(copy) != *copy {
-                return None;
-            }
-            new = Some(copy);
-        }
-    }
-
-    let old = definitions.items().find(id);
-    if old != new {
-        if old.is_some() {
-            difference.removed.push(id);
-        }
-        if let Some(item) = new {
-            difference.added.push((item.clone(), None));
-        }
-    }
-    Some(())
 }
-
-/// The same for a macro.
-fn update_macro(
-    definitions: &Definitions,
-    id: ItemId,
-    all: &[Interface],
-    difference: &mut Difference,
-) -> Option<()> {
-    let mut new: Option<&SavedMacro> = None;
-    for interface in all {
-        let macros = interface.macros();
-        if let Ok(position) = macros.binary_search_by_key(&id, |it| it.0) {
-            let copy = &macros[position].1;
-            if matches!(new, Some(other) if !other.is_same(copy)) {
-                return None;
-            }
-            new = Some(copy);
-        }
-    }
-
-    // Which calls may ask where they are depends on the names of all macros.
-    let (old, new) = (definitions.macros.get(&id)?.as_saved()?, new?);
-    if old.is_same(new) || difference.macros.iter().any(|it| it.0 == id) {
-        return Some(());
-    }
-    if !definitions
-        .writers
-        .stay_with(definitions.macro_name(id)?, old, new)
-    {
-        return None;
-    }
-    difference
-        .macros
-        .push((id, Arc::new(KnownMacro::of(id, new))));
-    Some(())
 }
-
-/// The same for a name.
-fn update_binding(
-    definitions: &Definitions,
-    like: &Binding,
-    all: &[Interface],
-    difference: &mut Difference,
-) -> Option<()> {
-    if like.name.as_str() == "_" {
-        return None;
-    }
-
-    let mut new: Option<&Binding> = None;
-    for interface in all {
-        if let Some(copy) = interface.binding_like(like) {
-            if new.unwrap_or(copy).target != copy.target {
-                return None;
-            }
-            new = Some(copy);
-        }
-    }
-
-    let old = definitions
-        .names()
-        .get(like.parent, like.name.as_str(), like.namespace);
-    if old != new {
-        difference.unbound.extend(old.cloned());
-        difference.bound.extend(new.cloned());
-    }
-    Some(())
 }

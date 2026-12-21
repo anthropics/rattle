@@ -1,19 +1,19 @@
+
+
+
+    axioms = ["handles"],
+    edition = "2024",
+    interpret = False,
+    name = "code",
+    name = "handles",
+    rust_deps = [":code"],
+    srcs = ["code.rs"],
+    status = 42,
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
-load("@rules_rust//rust:defs.bzl", "rust_library")
+)
+)
 load("//tests:defs.bzl", "program_test")
-
-rust_library(
-    name = "code",
-    srcs = ["code.rs"],
-    edition = "2024",
-)
-
+load("@rules_rust//rust:defs.bzl", "rust_library")
 program_test(
-    name = "handles",
-    axioms = ["handles"],
-    interpret = False,
-    rust_deps = [":code"],
-    status = 42,
-)
+rust_library(

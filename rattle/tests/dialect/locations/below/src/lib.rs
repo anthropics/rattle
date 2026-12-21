@@ -1,18 +1,18 @@
+
+
+
+
+    here()
+    here()
+    Location::caller().to_string()
+#[track_caller]
+#[track_caller]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-use std::panic::Location;
-
-#[track_caller]
 pub fn here() -> String {
-    Location::caller().to_string()
-}
-
-#[track_caller]
-pub fn passed_on() -> String {
-    here()
-}
-
 pub fn own<T>(_: T) -> String {
-    here()
+pub fn passed_on() -> String {
+use std::panic::Location;
+}
+}
 }

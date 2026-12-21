@@ -1,116 +1,116 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                children_of(top, &module, &self.asked_modules),
+                children_of(top, old, &self.asked_modules),
+            && are_same(new.as_slice(), earlier.as_slice())
+            && let (Ok(new), Ok(earlier)) = (
+            && self.file == other.file
+            && self.folder == other.folder
+            && self.is_asked == other.is_asked
+            && self.is_certain == other.is_certain
+            && self.named == other.named
+            && self.route == other.route
+            )
+            *old = module;
+            Err(change) => change,
+            Err(Change::Nothing)
+            Err(Change::Structure)
+            HashMap::new(),
+            None => self.source().as_str(),
+            Ok(module)
+            Ok(module) => self.replace(position, module),
+            return Err(Change::Structure);
+            return false;
+            return false;
+            self.modules.get(position).ok_or(Change::Structure)?,
+            Some(original) => original.as_str(),
+            || file_in(files, module.folder()).is_ok_and(|path| path == module.place.path)
+            || module.place.route == Route::ByPath
+        );
+        Change::Text
+        if !is_new && *module.surroundings == *old.surroundings {
+        if !matches!(other.get(position), Some(it) if it.is_like(child)) {
+        if let Some(old) = self.modules.get_mut(position) {
+        known.insert(old.id(), old.contents.clone());
+        let (old, mut known) = (
+        let Ok((module, is_new)) = read(files, top, &old.place, &self.configuration, &known) else {
+        let Some(module) = self.modules.get(position) else {
+        let source = match &self.contents.original {
+        let top = root.rsplit_once('/').map_or(".", |(folder, _)| folder);
+        match self.newer(files, root, position) {
+        matches!(self.newer(files, root, position), Err(Change::Nothing))
+        position == 0
+        self.id == other.id
+        self.note_edit(module.id());
+        self.place.folder.as_str()
+        source.contains("include_str")
+        {
+        }
+        }
+        }
+        }
+        } else if module.is_like(old)
+        } else {
+        };
+        };
+        };
+    /// `root` is what the last load was given.
+    /// If so, it can change while its own file stays the same.
+    /// The session is as it was, and only [`Session::load`] can go on.
+    /// Where its submodules' files are, or would be.
+    /// Whether [`Self::read_again`] would change nothing.
+    /// Whether the files around the module at this position still lead to its own, and to no other.
+    fn is_like(&self, other: &Child) -> bool {
+    fn newer<F: Files>(&self, files: &F, root: &str, position: usize) -> Result<Module, Change> {
+    fn replace(&mut self, position: usize, module: Module) -> Change {
+    for (position, child) in one.iter().enumerate() {
+    Nothing,
+    one.len() == other.len()
+    pub fn folder(&self) -> &str {
+    pub fn is_as_read<F: Files>(&self, files: &F, root: &str, position: usize) -> bool {
+    pub fn is_in_place<F: Files>(&self, files: &F, position: usize) -> bool {
+    pub fn may_include_files(&self) -> bool {
+    pub fn read_again<F: Files>(&mut self, files: &F, root: &str, position: usize) -> Change {
+    Structure,
+    Text,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy, PartialEq, Eq)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Reading one module again, for a caller that knows which files may have changed.
-
-use super::paths::children_of;
-use super::{Child, Module, Route, file_in, read};
+fn are_same(one: &[Child], other: &[Child]) -> bool {
+impl Child {
+impl Module {
+impl Session {
+pub enum Change {
 use crate::Session;
 use files::Files;
 use std::collections::HashMap;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Change {
-    Nothing,
-    Text,
-    /// The session is as it was, and only [`Session::load`] can go on.
-    Structure,
+use super::paths::children_of;
+use super::{Child, Module, Route, file_in, read};
 }
-
-impl Module {
-    /// Where its submodules' files are, or would be.
-    pub fn folder(&self) -> &str {
-        self.place.folder.as_str()
-    }
-
-    /// If so, it can change while its own file stays the same.
-    pub fn may_include_files(&self) -> bool {
-        let source = match &self.contents.original {
-            Some(original) => original.as_str(),
-            None => self.source().as_str(),
-        };
-        source.contains("include_str")
-    }
 }
-
-impl Session {
-    /// Whether the files around the module at this position still lead to its own, and to no other.
-    pub fn is_in_place<F: Files>(&self, files: &F, position: usize) -> bool {
-        let Some(module) = self.modules.get(position) else {
-            return false;
-        };
-
-        position == 0
-            || module.place.route == Route::ByPath
-            || file_in(files, module.folder()).is_ok_and(|path| path == module.place.path)
-    }
-
-    /// Whether [`Self::read_again`] would change nothing.
-    pub fn is_as_read<F: Files>(&self, files: &F, root: &str, position: usize) -> bool {
-        matches!(self.newer(files, root, position), Err(Change::Nothing))
-    }
-
-    /// `root` is what the last load was given.
-    pub fn read_again<F: Files>(&mut self, files: &F, root: &str, position: usize) -> Change {
-        match self.newer(files, root, position) {
-            Ok(module) => self.replace(position, module),
-            Err(change) => change,
-        }
-    }
-
-    fn newer<F: Files>(&self, files: &F, root: &str, position: usize) -> Result<Module, Change> {
-        let (old, mut known) = (
-            self.modules.get(position).ok_or(Change::Structure)?,
-            HashMap::new(),
-        );
-        known.insert(old.id(), old.contents.clone());
-
-        let top = root.rsplit_once('/').map_or(".", |(folder, _)| folder);
-        let Ok((module, is_new)) = read(files, top, &old.place, &self.configuration, &known) else {
-            return Err(Change::Structure);
-        };
-
-        if !is_new && *module.surroundings == *old.surroundings {
-            Err(Change::Nothing)
-        } else if module.is_like(old)
-            && let (Ok(new), Ok(earlier)) = (
-                children_of(top, &module, &self.asked_modules),
-                children_of(top, old, &self.asked_modules),
-            )
-            && are_same(new.as_slice(), earlier.as_slice())
-        {
-            Ok(module)
-        } else {
-            Err(Change::Structure)
-        }
-    }
-
-    fn replace(&mut self, position: usize, module: Module) -> Change {
-        self.note_edit(module.id());
-        if let Some(old) = self.modules.get_mut(position) {
-            *old = module;
-        }
-        Change::Text
-    }
 }
-
-impl Child {
-    fn is_like(&self, other: &Child) -> bool {
-        self.id == other.id
-            && self.folder == other.folder
-            && self.file == other.file
-            && self.named == other.named
-            && self.is_asked == other.is_asked
-            && self.route == other.route
-            && self.is_certain == other.is_certain
-    }
 }
-
-fn are_same(one: &[Child], other: &[Child]) -> bool {
-    for (position, child) in one.iter().enumerate() {
-        if !matches!(other.get(position), Some(it) if it.is_like(child)) {
-            return false;
-        }
-    }
-    one.len() == other.len()
 }

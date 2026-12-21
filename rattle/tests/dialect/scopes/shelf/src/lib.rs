@@ -1,75 +1,75 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            *self * 2
+            3
+        0
+        1
+        enum Names { $($name,)* End }
+        fn twice(&self) -> u8 {
+        fn twice(&self) -> u8;
+        ghost + $value
+        let ghost = 7;
+        Names::End as u8
+        pub fn pages(&self) -> u8 {
+        }
+        }
+    ($($name:ident)*) => {{
+    ($other:ident $value:expr) => { 0 };
+    () => { $crate::one() };
+    () => { inner!() };
+    (requires $value:expr) => {{
+    2
+    impl Book {
+    impl Twice for u8 {
+    pub fn hidden() -> u8 {
+    pub fn one() -> u8 {
+    pub trait Twice {
+    pub use crate::numbers::Twice as _;
+    pub use crate::unnamed::*;
+    }
+    }
+    }
+    }
+    }
+    }};
+    }};
+#[macro_export(local_inner_macros)]
+#[macro_export]
+#[macro_export]
+#[macro_export]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What a dependent sees of globs, impls in bodies and macros.
-
-mod numbers {
-    pub fn one() -> u8 {
-        1
-    }
-
-    pub fn hidden() -> u8 {
-        0
-    }
-
-    pub trait Twice {
-        fn twice(&self) -> u8;
-    }
-
-    impl Twice for u8 {
-        fn twice(&self) -> u8 {
-            *self * 2
-        }
-    }
-}
-
-mod unnamed {
-    pub use crate::numbers::Twice as _;
-}
-
-pub mod prelude {
-    pub use crate::unnamed::*;
-}
-
-pub use numbers::*;
-
-pub fn hidden() -> u8 {
-    2
-}
-
-pub struct Book;
-
 const _: () = {
-    impl Book {
-        pub fn pages(&self) -> u8 {
-            3
-        }
-    }
-};
-
-#[macro_export]
-macro_rules! inner {
-    () => { $crate::one() };
-}
-
-#[macro_export(local_inner_macros)]
-macro_rules! outer {
-    () => { inner!() };
-}
-
-#[macro_export]
 macro_rules! count {
-    ($($name:ident)*) => {{
-        enum Names { $($name,)* End }
-        Names::End as u8
-    }};
-}
-
-#[macro_export]
+macro_rules! inner {
 macro_rules! needing {
-    (requires $value:expr) => {{
-        let ghost = 7;
-        ghost + $value
-    }};
-    ($other:ident $value:expr) => { 0 };
+macro_rules! outer {
+mod numbers {
+mod unnamed {
+pub fn hidden() -> u8 {
+pub mod prelude {
+pub struct Book;
+pub use numbers::*;
 }
+}
+}
+}
+}
+}
+}
+}
+};

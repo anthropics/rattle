@@ -1,230 +1,230 @@
--- Copyright (c) 2025 Devon Tuma. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Devon Tuma
--- Modified by Anthropic, 2026-12-13
---
--- # Laws for Monads with Failure
---
--- Definitions for monads that also have an `Alternative` structure while sharing the underlying
--- `Applicative` structure, and a class `LawfulAlternative` for types where the `failure` and <|>
--- operations behave in a natural way. More specifically they satisfy:
---
--- * `f <$> failure ≡ failure`
--- * sequencing `failure` with any `x` gives `failure`
--- * the alternative of `x` and `failure` is `x`
--- * the alternative of `failure` and `y` is `y`
--- * the alternative operation is associative
--- * mapping `f` over the alternative of `x` and `y` gives the alternative of `f <$> x` and
---   `f <$> y`
---
--- `Option`/`OptionT` are the most basic examples, but transformers like `StateT` also preserve
--- the lawfulness of this on the underlying monad.
---
--- The law stating that running `x` and then `failure` gives `failure` is true for monads like
--- `Option` and `List` that don't have any "side effects" to execution, but not for something like
--- `OptionT` on some monads, so we don't include this condition.
---
--- We also define a class stating that a lifting between monads preserves `failure` and the
--- alternative operation.
---
--- ## Tags
---
--- monad, alternative, failure
 
-from mathlib.Core.Control.Basic use
+
+
+
+
+
+
+
+
+                  let instance cα = α.coded in
+                  let instance cα = α.coded in
+                  let instance cα = α.coded in
+                  let instance cα = α.coded in
+                  Π_encodes ⦃a = λ β. let instance cβ = β.coded in Π_encodes⦄⦄⦄
+                  Π_encodes ⦃a = λ β. let instance cβ = β.coded in Π_encodes⦄⦄⦄
+                  Π_encodes ⦃a = λ β. let instance cβ = β.coded in Π_encodes⦄⦄⦄
+                  Π_encodes ⦃a = λ β. let instance cβ = β.coded in Π_encodes⦄⦄⦄
+                ⦃a = λ α.
+                ⦃a = λ α.
+                ⦃a = λ α.
+                ⦃a = λ α.
+              map_failure;
+              map_or_else;
+              ≐ HOrElse-hor_else (f <$>⟨ altm.to_functor ⟩ x) λ _. f <$>⟨ altm.to_functor ⟩ y)
+              ≡ HOrElse-hor_else (f <$>⟨ altm.to_functor ⟩ x) λ _. f <$>⟨ altm.to_functor ⟩ y)
+              ⦃a = Π_encodes
+              ⦃a = Π_encodes
+              ⦃b = Π_encodes
+              ⦃b = Π_encodes
+              ⦃cα = Π_coded' α.carrier (λ _. β.carrier) α.coded λ _. β.coded⦄)
+            (Alternative-failure {f = m}
+            (Alternative-failure {f = m} ⦃cα = _⦄)
+            (Alternative-failure {f = m} ⦃cα = α.coded⦄)
+            (Alternative-failure {f = m} ⦃cα = α.coded⦄)
+            (Alternative-failure {f = m} ⦃cα = α.coded⦄)
+            (Alternative-failure {f = m} ⦃cα = α.coded⦄)
+            (x y : m α) (f : α.carrier → β.carrier)
+            (x y : m α) (f : α.carrier → β.carrier)
+            (λ _. Alternative-failure {f = m} ⦃cα = α.coded⦄)
+            (λ _. Alternative-failure {f = m} ⦃cα = α.coded⦄)
+            (λ _. x)
+            (λ _. x)
+            (λ _. y)
+            (λ _. y)
+            let instance iβ = or_else_of_alternative m β.carrier in
+            let instance iβ = or_else_of_alternative m β.carrier in
+            recode
+            recode
+            → f <$>⟨ altm.to_functor ⟩ HOrElse-hor_else x (λ _. y)
+            → f <$>⟨ altm.to_functor ⟩ HOrElse-hor_else x (λ _. y)
+            ≐ HOrElse-hor_else (f <$>⟨ altm.to_functor ⟩ x) λ _. f <$>⟨ altm.to_functor ⟩ y
+            ≐ HOrElse-hor_else (HOrElse-hor_else {γ = m α} x λ _. y) λ _. z)
+            ≡ HOrElse-hor_else (HOrElse-hor_else {γ = m α} x λ _. y) λ _. z)
+            ⦃cα = Π_coded' α.carrier (λ _. β.carrier) α.coded λ _. β.coded⦄)
+          (Alternative-failure {f = m}
+          (Alternative-failure {f = m} ⦃cα = α.coded⦄)
+          (Alternative-failure {f = m} ⦃cα = α.coded⦄)
+          (x y : m α) (f : α.carrier → β.carrier)
+          (x y z : m α)
+          (x y z : m α)
+          (β : U {ℓ})
+          (β : U {ℓ})
+          (λ _. Alternative-failure {f = m} ⦃cα = α.coded⦄)
+          (λ _. x)
+          (λ _. y)
+          let instance iα = or_else_of_alternative m α.carrier in
+          let instance iα = or_else_of_alternative m α.carrier in
+          let instance iα = or_else_of_alternative m α.carrier in
+          let instance iα = or_else_of_alternative m α.carrier in
+          let instance iβ = or_else_of_alternative m β.carrier in
+          → f <$>⟨ altm.to_functor ⟩ HOrElse-hor_else x (λ _. y)
+          → HOrElse-hor_else {β = m α} {γ = m α} x (λ _. HOrElse-hor_else y λ _. z)
+          → HOrElse-hor_else {β = m α} {γ = m α} x (λ _. HOrElse-hor_else y λ _. z)
+          → let instance cβ = β.coded in
+          → let instance cβ = β.coded in
+          ≐ Alternative-failure {f = m} ⦃cα = β.coded⦄)
+          ≐ Alternative-failure {f = m} ⦃cα = β.coded⦄)
+          ≐ HOrElse-hor_else (HOrElse-hor_else {γ = m α} x λ _. y) λ _. z
+          ≐ x)
+          ≐ y)
+          ≡ Alternative-failure {f = m} ⦃cα = β.coded⦄)
+          ≡ Alternative-failure {f = m} ⦃cα = β.coded⦄)
+          ≡ x)
+          ≡ y)
+        (x y z : m α)
+        (β : U {ℓ})
+        failure_or_else' = failure_or_else;
+        failure_or_else' = recode failure_or_else;
+        failure_seq' = failure_seq;
+        failure_seq' = recode failure_seq;
+        let instance iα = or_else_of_alternative m α.carrier in
+        let instance iα = or_else_of_alternative m α.carrier in
+        map_failure' =
+        map_failure' = map_failure;
+        map_or_else =
+        map_or_else' =
+        map_or_else' = map_or_else;
+        or_else_assoc map_or_else =
+        or_else_assoc' = or_else_assoc;
+        or_else_assoc' = recode or_else_assoc;
+        or_else_failure' = or_else_failure;
+        or_else_failure' = recode or_else_failure;
+        to_lawful_applicative = to_lawful_applicative;
+        to_lawful_applicative = to_lawful_applicative;
+        → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else
+        → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else
+        → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else x
+        → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else x
+        → HOrElse-hor_else {β = m α} {γ = m α} x (λ _. HOrElse-hor_else y λ _. z)
+        → let instance cα = α.coded in
+        → let instance cα = α.coded in
+        → let instance cα = α.coded in
+        → let instance cα = α.coded in
+        → let instance cβ = β.coded in
+        → Seq-seq {f = m} ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
+        → Seq-seq {f = m} ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
+        → ◌<$>⟨◌⟩◌ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ f altm.to_functor
+        → ◌<$>⟨◌⟩◌ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ f altm.to_functor
+        ≐ Alternative-failure {f = m} ⦃cα = β.coded⦄
+        ≐ Alternative-failure {f = m} ⦃cα = β.coded⦄
+        ≐ x
+        ≐ y
+      (failure_or_else : (α : U {ℓ}) (y : m α)
+      (failure_or_else : (α : U {ℓ}) (y : m α)
+      (failure_seq : (α β : U {ℓ}) (x : m α)
+      (failure_seq : (α β : U {ℓ}) (x : m α)
+      (map_failure : (α β : U {ℓ}) (f : α.carrier → β.carrier)
+      (map_failure : (α β : U {ℓ}) (f : α.carrier → β.carrier)
+      (map_or_else : (α : U {ℓ})
+      (map_or_else : (α : U {ℓ})
+      (or_else_assoc : (α : U {ℓ})
+      (or_else_assoc : (α : U {ℓ})
+      (or_else_failure : (α : U {ℓ}) (x : m α)
+      (or_else_failure : (α : U {ℓ}) (x : m α)
+      record {
+      record {
+      {m : U {ℓ} → Type κ} ⦃altm : Alternative m⦄ ⦃to_lawful_applicative : LawfulApplicative m⦄
+      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃altm : Alternative {ℓ, κ} m⦄
+      }
+      }
+      → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else
+      → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else x
+      → LawfulAlternative m
+      → LawfulAlternative {ℓ, κ} m
+      → let instance cα = α.coded in
+      → let instance cα = α.coded in
+      → Seq-seq {f = m} ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
+      → ◌<$>⟨◌⟩◌ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ f altm.to_functor
+      ⦃to_lawful_applicative : LawfulApplicative {ℓ, κ} m⦄
+    : Type ((ℓ + 1) ⊔ κ) where
     Alternative, Alternative-failure, Alternative-to_applicative, or_else_of_alternative
+    Applicative-to_seq, Bind, HOrElse-hor_else, Monad, Seq-seq, hor_else_of_or_else, ◌<$>⟨◌⟩◌
+    Coded, El-encodes, SameCode-refl, U, U-coded, recode, Π_coded, Π_coded', Π_encodes, ≡_encodes,
+    {m : U {ℓ} → Type κ} ⦃altm : Alternative m⦄ ⦃i : LawfulAlternative m⦄ → LawfulApplicative m
+    {m : U {ℓ} → Type κ} ⦃i : AlternativeMonad m⦄ → Alternative m
+    ◌≐◌, ◌≡◌
+  -- `failure` is a left identity for `or_else`.
+  -- `failure` is a right identity for `or_else`.
+  -- `map` commutes with `or_else`. The stronger statement with `bind` generally isn't true
+  -- `or_else` is associative.
+  -- Mapping the result of a failure is still a failure
+  -- Sequencing a `failure` call results in failure
+  instance abbrev pub to_monad {ℓ κ} : {m : U {ℓ} → Type κ} ⦃i : AlternativeMonad m⦄ → Monad m
+  intro ⦃to_lawful_applicative⦄ map_failure failure_seq or_else_failure failure_or_else
+  mk ⦃to_lawful_applicative⦄ map_failure failure_seq or_else_failure failure_or_else or_else_assoc
+  pub failure_or_else' : (α : U {ℓ}) (y : m α)
+  pub failure_seq' : (α β : U {ℓ}) (x : m α)
+  pub intro {ℓ κ} :
+  pub map_failure' : (α β : U {ℓ}) (f : α.carrier → β.carrier)
+  pub map_or_else' : (α : U {ℓ})
+  pub mk {ℓ κ} :
+  pub open to_alternative use *
+  pub open to_bind use *
+  pub open to_lawful_applicative use *
+  pub or_else_assoc' : (α : U {ℓ})
+  pub or_else_failure' : (α : U {ℓ}) (x : m α)
+  pub to_alternative : Alternative {ℓ, κ} m
+  pub to_bind : Bind {ℓ, κ} m
+  pub to_lawful_applicative : LawfulApplicative {ℓ, κ} m
+  to_monad ⦃i⦄ = record { to_applicative = i.to_applicative; to_bind = i.to_bind }
+--
+--
+--
+--
+--
+--
+--
+--
+--   `f <$> y`
+-- # Laws for Monads with Failure
+-- ## Tags
+-- * `f <$> failure ≡ failure`
+-- * mapping `f` over the alternative of `x` and `y` gives the alternative of `f <$> x` and
+-- * sequencing `failure` with any `x` gives `failure`
+-- * the alternative of `failure` and `y` is `y`
+-- * the alternative of `x` and `failure` is `x`
+-- * the alternative operation is associative
+-- `AlternativeMonad m` means that `m` has both a monad structure and an `Alternative` structure,
+-- `Applicative` structure, and a class `LawfulAlternative` for types where the `failure` and <|>
+-- `LawfulAlternative m` means that the `failure` operation on `m` behaves naturally
+-- `Option` and `List` that don't have any "side effects" to execution, but not for something like
+-- `Option`/`OptionT` are the most basic examples, but transformers like `StateT` also preserve
+-- `OptionT` on some monads, so we don't include this condition.
+-- alternative operation.
+-- Authors: Devon Tuma
+-- Copyright (c) 2025 Devon Tuma. All rights reserved.
+-- Definitions for monads that also have an `Alternative` structure while sharing the underlying
+-- many monad transformers also preserve or add this structure.
+-- Modified by Anthropic, 2026-12-13
+-- monad, alternative, failure
+-- operations behave in a natural way. More specifically they satisfy:
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The law stating that running `x` and then `failure` gives `failure` is true for monads like
+-- the lawfulness of this on the underlying monad.
+-- We also define a class stating that a lifting between monads preserves `failure` and the
+-- which both share the same underlying `Applicative` structure. The main example is `Option`, but
+-- with respect to `map`, `seq`, and `or_else` operators.
+AlternativeMonad-to_alternative ⦃i⦄ = i.to_alternative
+from mathlib.Core.Control.Basic use
 from mathlib.Core.Control.Lawful.Basic use LawfulApplicative
 from mathlib.Core.Prelude use
-    Applicative-to_seq, Bind, HOrElse-hor_else, Monad, Seq-seq, hor_else_of_or_else, ◌<$>⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El-encodes, SameCode-refl, U, U-coded, recode, Π_coded, Π_coded', Π_encodes, ≡_encodes,
-    ◌≐◌, ◌≡◌
-
--- `AlternativeMonad m` means that `m` has both a monad structure and an `Alternative` structure,
--- which both share the same underlying `Applicative` structure. The main example is `Option`, but
--- many monad transformers also preserve or add this structure.
-pub record AlternativeMonad {ℓ κ} (m : U {ℓ} → Type κ) : Type ((ℓ + 1) ⊔ κ) where
-  pub to_alternative : Alternative {ℓ, κ} m
-  pub open to_alternative use *
-  pub to_bind : Bind {ℓ, κ} m
-  pub open to_bind use *
-
 instance abbrev pub AlternativeMonad-to_alternative {ℓ κ} :
-    {m : U {ℓ} → Type κ} ⦃i : AlternativeMonad m⦄ → Alternative m
-AlternativeMonad-to_alternative ⦃i⦄ = i.to_alternative
-
-pub mod AlternativeMonad where
-  instance abbrev pub to_monad {ℓ κ} : {m : U {ℓ} → Type κ} ⦃i : AlternativeMonad m⦄ → Monad m
-  to_monad ⦃i⦄ = record { to_applicative = i.to_applicative; to_bind = i.to_bind }
-
-pub from AlternativeMonad use to_monad as AlternativeMonad-to_monad
-
--- `LawfulAlternative m` means that the `failure` operation on `m` behaves naturally
--- with respect to `map`, `seq`, and `or_else` operators.
-pub record LawfulAlternative {ℓ κ} (m : U {ℓ} → Type κ) ⦃altm : Alternative {ℓ, κ} m⦄
-    : Type ((ℓ + 1) ⊔ κ) where
-  pub to_lawful_applicative : LawfulApplicative {ℓ, κ} m
-  pub open to_lawful_applicative use *
-  -- Mapping the result of a failure is still a failure
-  pub map_failure' : (α β : U {ℓ}) (f : α.carrier → β.carrier)
-      → ◌<$>⟨◌⟩◌ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ f altm.to_functor
-          (Alternative-failure {f = m} ⦃cα = α.coded⦄)
-        ≐ Alternative-failure {f = m} ⦃cα = β.coded⦄
-  -- Sequencing a `failure` call results in failure
-  pub failure_seq' : (α β : U {ℓ}) (x : m α)
-      → Seq-seq {f = m} ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
-          (Alternative-failure {f = m}
-            ⦃cα = Π_coded' α.carrier (λ _. β.carrier) α.coded λ _. β.coded⦄)
-          (λ _. x)
-        ≐ Alternative-failure {f = m} ⦃cα = β.coded⦄
-  -- `failure` is a right identity for `or_else`.
-  pub or_else_failure' : (α : U {ℓ}) (x : m α)
-      → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else x
-          (λ _. Alternative-failure {f = m} ⦃cα = α.coded⦄)
-        ≐ x
-  -- `failure` is a left identity for `or_else`.
-  pub failure_or_else' : (α : U {ℓ}) (y : m α)
-      → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else
-          (Alternative-failure {f = m} ⦃cα = α.coded⦄)
-          (λ _. y)
-        ≐ y
-  -- `or_else` is associative.
-  pub or_else_assoc' : (α : U {ℓ})
-      → let instance cα = α.coded in
-        let instance iα = or_else_of_alternative m α.carrier in
-        (x y z : m α)
-        → HOrElse-hor_else {β = m α} {γ = m α} x (λ _. HOrElse-hor_else y λ _. z)
-          ≐ HOrElse-hor_else (HOrElse-hor_else {γ = m α} x λ _. y) λ _. z
-  -- `map` commutes with `or_else`. The stronger statement with `bind` generally isn't true
-  pub map_or_else' : (α : U {ℓ})
-      → let instance cα = α.coded in
-        let instance iα = or_else_of_alternative m α.carrier in
-        (β : U {ℓ})
-        → let instance cβ = β.coded in
-          let instance iβ = or_else_of_alternative m β.carrier in
-          (x y : m α) (f : α.carrier → β.carrier)
-          → f <$>⟨ altm.to_functor ⟩ HOrElse-hor_else x (λ _. y)
-            ≐ HOrElse-hor_else (f <$>⟨ altm.to_functor ⟩ x) λ _. f <$>⟨ altm.to_functor ⟩ y
-
-pub mod LawfulAlternative where
-  pub mk {ℓ κ} :
-      {m : U {ℓ} → Type κ} ⦃altm : Alternative m⦄ ⦃to_lawful_applicative : LawfulApplicative m⦄
-      (map_failure : (α β : U {ℓ}) (f : α.carrier → β.carrier)
-        → ◌<$>⟨◌⟩◌ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ f altm.to_functor
-            (Alternative-failure {f = m} ⦃cα = α.coded⦄)
-          ≐ Alternative-failure {f = m} ⦃cα = β.coded⦄)
-      (failure_seq : (α β : U {ℓ}) (x : m α)
-        → Seq-seq {f = m} ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
-            (Alternative-failure {f = m} ⦃cα = _⦄)
-            (λ _. x)
-          ≐ Alternative-failure {f = m} ⦃cα = β.coded⦄)
-      (or_else_failure : (α : U {ℓ}) (x : m α)
-        → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else x
-            (λ _. Alternative-failure {f = m} ⦃cα = α.coded⦄)
-          ≐ x)
-      (failure_or_else : (α : U {ℓ}) (y : m α)
-        → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else
-            (Alternative-failure {f = m} ⦃cα = α.coded⦄)
-            (λ _. y)
-          ≐ y)
-      (or_else_assoc : (α : U {ℓ})
-        → let instance cα = α.coded in
-          let instance iα = or_else_of_alternative m α.carrier in
-          (x y z : m α)
-          → HOrElse-hor_else {β = m α} {γ = m α} x (λ _. HOrElse-hor_else y λ _. z)
-            ≐ HOrElse-hor_else (HOrElse-hor_else {γ = m α} x λ _. y) λ _. z)
-      (map_or_else : (α : U {ℓ})
-        → let instance cα = α.coded in
-          let instance iα = or_else_of_alternative m α.carrier in
-          (β : U {ℓ})
-          → let instance cβ = β.coded in
-            let instance iβ = or_else_of_alternative m β.carrier in
-            (x y : m α) (f : α.carrier → β.carrier)
-            → f <$>⟨ altm.to_functor ⟩ HOrElse-hor_else x (λ _. y)
-              ≐ HOrElse-hor_else (f <$>⟨ altm.to_functor ⟩ x) λ _. f <$>⟨ altm.to_functor ⟩ y)
-      → LawfulAlternative m
-  mk ⦃to_lawful_applicative⦄ map_failure failure_seq or_else_failure failure_or_else or_else_assoc
-        map_or_else =
-      record {
-        to_lawful_applicative = to_lawful_applicative;
-        map_failure' = map_failure;
-        failure_seq' = failure_seq;
-        or_else_failure' = or_else_failure;
-        failure_or_else' = failure_or_else;
-        or_else_assoc' = or_else_assoc;
-        map_or_else' = map_or_else;
-      }
-
-  pub intro {ℓ κ} :
-      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃altm : Alternative {ℓ, κ} m⦄
-      ⦃to_lawful_applicative : LawfulApplicative {ℓ, κ} m⦄
-      (map_failure : (α β : U {ℓ}) (f : α.carrier → β.carrier)
-        → ◌<$>⟨◌⟩◌ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ f altm.to_functor
-            (Alternative-failure {f = m} ⦃cα = α.coded⦄)
-          ≡ Alternative-failure {f = m} ⦃cα = β.coded⦄)
-      (failure_seq : (α β : U {ℓ}) (x : m α)
-        → Seq-seq {f = m} ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
-            (Alternative-failure {f = m}
-              ⦃cα = Π_coded' α.carrier (λ _. β.carrier) α.coded λ _. β.coded⦄)
-            (λ _. x)
-          ≡ Alternative-failure {f = m} ⦃cα = β.coded⦄)
-      (or_else_failure : (α : U {ℓ}) (x : m α)
-        → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else x
-            (λ _. Alternative-failure {f = m} ⦃cα = α.coded⦄)
-          ≡ x)
-      (failure_or_else : (α : U {ℓ}) (y : m α)
-        → (hor_else_of_or_else ⦃oeα = or_else_of_alternative m α.carrier ⦃cα = α.coded⦄⦄).hor_else
-            (Alternative-failure {f = m} ⦃cα = α.coded⦄)
-            (λ _. y)
-          ≡ y)
-      (or_else_assoc : (α : U {ℓ})
-        → let instance cα = α.coded in
-          let instance iα = or_else_of_alternative m α.carrier in
-          (x y z : m α)
-          → HOrElse-hor_else {β = m α} {γ = m α} x (λ _. HOrElse-hor_else y λ _. z)
-            ≡ HOrElse-hor_else (HOrElse-hor_else {γ = m α} x λ _. y) λ _. z)
-      (map_or_else : (α : U {ℓ})
-        → let instance cα = α.coded in
-          let instance iα = or_else_of_alternative m α.carrier in
-          (β : U {ℓ})
-          → let instance cβ = β.coded in
-            let instance iβ = or_else_of_alternative m β.carrier in
-            (x y : m α) (f : α.carrier → β.carrier)
-            → f <$>⟨ altm.to_functor ⟩ HOrElse-hor_else x (λ _. y)
-              ≡ HOrElse-hor_else (f <$>⟨ altm.to_functor ⟩ x) λ _. f <$>⟨ altm.to_functor ⟩ y)
-      → LawfulAlternative {ℓ, κ} m
-  intro ⦃to_lawful_applicative⦄ map_failure failure_seq or_else_failure failure_or_else
-        or_else_assoc map_or_else =
-      record {
-        to_lawful_applicative = to_lawful_applicative;
-        map_failure' =
-            recode
-              ⦃a = Π_encodes
-                ⦃a = λ α.
-                  let instance cα = α.coded in
-                  Π_encodes ⦃a = λ β. let instance cβ = β.coded in Π_encodes⦄⦄⦄
-              ⦃b = Π_encodes
-                ⦃a = λ α.
-                  let instance cα = α.coded in
-                  Π_encodes ⦃a = λ β. let instance cβ = β.coded in Π_encodes⦄⦄⦄
-              map_failure;
-        failure_seq' = recode failure_seq;
-        or_else_failure' = recode or_else_failure;
-        failure_or_else' = recode failure_or_else;
-        or_else_assoc' = recode or_else_assoc;
-        map_or_else' =
-            recode
-              ⦃a = Π_encodes
-                ⦃a = λ α.
-                  let instance cα = α.coded in
-                  Π_encodes ⦃a = λ β. let instance cβ = β.coded in Π_encodes⦄⦄⦄
-              ⦃b = Π_encodes
-                ⦃a = λ α.
-                  let instance cα = α.coded in
-                  Π_encodes ⦃a = λ β. let instance cβ = β.coded in Π_encodes⦄⦄⦄
-              map_or_else;
-      }
-
 instance pub LawfulAlternative-to_lawful_applicative {ℓ κ} :
-    {m : U {ℓ} → Type κ} ⦃altm : Alternative m⦄ ⦃i : LawfulAlternative m⦄ → LawfulApplicative m
 LawfulAlternative-to_lawful_applicative ⦃i⦄ = i.to_lawful_applicative
+pub from AlternativeMonad use to_monad as AlternativeMonad-to_monad
+pub mod AlternativeMonad where
+pub mod LawfulAlternative where
+pub record AlternativeMonad {ℓ κ} (m : U {ℓ} → Type κ) : Type ((ℓ + 1) ⊔ κ) where
+pub record LawfulAlternative {ℓ κ} (m : U {ℓ} → Type κ) ⦃altm : Alternative {ℓ, κ} m⦄

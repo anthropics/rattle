@@ -1,22 +1,15 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "PANICKED", "errors_test", "program_test")
 
-# Don't regenerate an output with the compiler that it tests.
-[
-    program_test(
-        name = name,
-        srcs = [name + ".rt"],
-        # The interpreter cannot sleep.
-        interpret = name != "printing",
-        output = name + ".stdout",
-        root = name + ".rt",
-        status = status,
-        deps = ["//library/std"],
-    )
-    for name, status in {
+
+
+
+
+
+
+
+            "//library/core",
+            "//library/std",
+        "borrows",
         "expect": PANICKED,
         "exponents": 0,
         "holes": 0,
@@ -25,75 +18,82 @@ load("//tests:defs.bzl", "PANICKED", "errors_test", "program_test")
         "options": 0,
         "panics": PANICKED,
         "printing": 0,
+        "refused",
         "streams": 0,
         "unwrap": PANICKED,
-    }.items()
-]
-
-rattle_library(
-    name = "total",
-    srcs = ["total.rt"],
-    root = "total.rt",
-    deps = ["//library/std"],
-)
-
-[
-    errors_test(
-        name = name + "_test",
-        src = name + ".rt",
-        expected = name + ".stderr",
-        deps = [
-            "//library/core",
-            "//library/std",
+        # The interpreter cannot sleep.
         ],
-    )
-    for name in [
-        "borrows",
-        "refused",
-    ]
-]
-
-program_test(
-    name = "opaque",
-    srcs = ["opaque.rt"],
-    output = "opaque.stdout",
+        deps = [
+        deps = ["//library/std"],
+        expected = name + ".stderr",
+        interpret = name != "printing",
+        name = name + "_test",
+        name = name,
+        output = name + ".stdout",
+        root = name + ".rt",
+        src = name + ".rt",
+        srcs = [name + ".rt"],
+        status = status,
     # An owner's `downcast` has no proof.
-    proved = False,
-    root = "opaque.rt",
+    )
+    )
+    ]
     deps = ["//library/std"],
-)
-
-program_test(
-    name = "frames",
-    srcs = ["frames.rt"],
-    root = "frames.rt",
     deps = ["//library/std"],
-)
-
-program_test(
-    name = "wide_prefix",
-    srcs = ["wide_prefix.rs"],
-    output = "wide_prefix.stdout",
-    root = "wide_prefix.rs",
     deps = ["//library/std"],
-)
-
-program_test(
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    errors_test(
+    for name in [
+    for name, status in {
+    interpret = False,
+    interpret = False,
     name = "failed_impl",
-    srcs = ["failed_impl.rt"],
-    interpret = False,
-    output = "failed_impl.stdout",
-    root = "failed_impl.rt",
-    status = PANICKED,
-    deps = ["//library/std"],
-)
-
-program_test(
     name = "failed_print",
-    srcs = ["failed_print.rt"],
-    interpret = False,
+    name = "frames",
+    name = "opaque",
+    name = "total",
+    name = "wide_prefix",
+    output = "failed_impl.stdout",
     output = "failed_print.stdout",
+    output = "opaque.stdout",
+    output = "wide_prefix.stdout",
+    program_test(
+    proved = False,
+    root = "failed_impl.rt",
     root = "failed_print.rt",
+    root = "frames.rt",
+    root = "opaque.rt",
+    root = "total.rt",
+    root = "wide_prefix.rs",
+    srcs = ["failed_impl.rt"],
+    srcs = ["failed_print.rt"],
+    srcs = ["frames.rt"],
+    srcs = ["opaque.rt"],
+    srcs = ["total.rt"],
+    srcs = ["wide_prefix.rs"],
     status = PANICKED,
-    deps = ["//library/std"],
+    status = PANICKED,
+    }.items()
+# Copyright 2026 Anthropic PBC
+# Don't regenerate an output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+)
+)
+)
+[
+[
+]
+]
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "PANICKED", "errors_test", "program_test")
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+rattle_library(

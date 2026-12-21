@@ -1,47 +1,47 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Text and slots, in code that can't abort for lack of memory.
 
-#![total]
 
-use std::alloc::AllocError;
-use std::slot::Slots;
 
-pub mod in_place {
-    #[never_panics]
-    pub fn shouted(mut text: String) -> Vec<u8> {
-        if text.capacity() > 4 {
+
+
+
             text.make_ascii_uppercase();
-        }
+        Err(_) => false,
+        if text.capacity() > 4 {
+        Ok(slots) => slots.capacity() == count,
+        return Err(AllocError);
+        text.clear();
         text.into_bytes()
-    }
-}
-
-#[never_panics]
-pub fn shorten(text: &mut String) {
+        }
+    #[never_panics]
+    if *text < String::new() {
+    if bytes.try_push(first).is_err() || bytes.try_push(second).is_err() {
+    let mut bytes = Vec::new();
+    let mut text = String::from_utf8(bytes).unwrap_or(String::new());
+    match Slots::<u64>::try_with_capacity(count) {
+    Ok(text)
+    pub fn shouted(mut text: String) -> Vec<u8> {
     text.pop();
     text.retain(|it| it != ' ');
-    if *text < String::new() {
-        text.clear();
-    }
-}
-
-#[never_panics]
-pub fn two_bytes(first: u8, second: u8) -> Result<String, AllocError> {
-    let mut bytes = Vec::new();
-    if bytes.try_push(first).is_err() || bytes.try_push(second).is_err() {
-        return Err(AllocError);
-    }
-    let mut text = String::from_utf8(bytes).unwrap_or(String::new());
     text.shrink_to_fit();
-    Ok(text)
-}
-
-#[never_panics]
-pub fn has_room(count: usize) -> bool {
-    match Slots::<u64>::try_with_capacity(count) {
-        Ok(slots) => slots.capacity() == count,
-        Err(_) => false,
     }
+    }
+    }
+    }
+#![total]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Text and slots, in code that can't abort for lack of memory.
+pub fn has_room(count: usize) -> bool {
+pub fn shorten(text: &mut String) {
+pub fn two_bytes(first: u8, second: u8) -> Result<String, AllocError> {
+pub mod in_place {
+use std::alloc::AllocError;
+use std::slot::Slots;
+}
+}
+}
 }

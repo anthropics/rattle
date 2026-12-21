@@ -1,18 +1,18 @@
+
+
+
+    compiler = "//bazel:rattle",
+    deps = ["//library/std"],
+    name = "rs_files",
+    name = "shims_test",
+    output = "expected.txt",
+    program = "shims.sh",
+    size = "small",
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
+)
+)
 load("//bazel:logic.bzl", "logic_test")
 load("//tests:defs.bzl", "program_test")
-
-program_test(
-    name = "rs_files",
-    output = "expected.txt",
-    deps = ["//library/std"],
-)
-
 logic_test(
-    name = "shims_test",
-    size = "small",
-    compiler = "//bazel:rattle",
-    program = "shims.sh",
-)
+program_test(

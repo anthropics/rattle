@@ -1,123 +1,1242 @@
--- Copyright (c) 2024 Jz Pan. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jz Pan
--- Modified by Anthropic, 2026-12-13
---
--- # Some normal forms of elliptic curves
---
--- This file defines some normal forms of Weierstrass equations of elliptic curves.
---
--- ## Main definitions and results
---
--- The following normal forms are in [silverman2009], section III.1, page 42.
---
--- - `WeierstrassCurve.IsCharNeTwoNf` is a class which asserts that a `WeierstrassCurve` is
---   of form Y² = X³ + a₂X² + a₄X + a₆. It is the normal form of characteristic ≠ 2.
---
---   If 2 is invertible in the ring (for example, if it is a field of characteristic ≠ 2),
---   then for any `WeierstrassCurve` there exists a change of variables which will change
---   it into such normal form (`WeierstrassCurve.exists_VariableChange-IsCharNeTwoNf`).
---   See also `WeierstrassCurve.to_char_ne_two_nf` and `WeierstrassCurve.to_char_ne_two_nf_spec`.
---
--- The following normal forms are in [silverman2009], Appendix A, Proposition 1.1.
---
--- - `WeierstrassCurve.IsShortNf` is a class which asserts that a `WeierstrassCurve` is
---   of form Y² = X³ + a₄X + a₆. It is the normal form of characteristic ≠ 2 or 3, and
---   also the normal form of characteristic = 3 and j = 0.
---
---   If 2 and 3 are invertible in the ring (for example, if it is a field of characteristic ≠ 2 or
---   3), then for any `WeierstrassCurve` there exists a change of variables which will change it
---   into such normal form (`WeierstrassCurve.exists_VariableChange-IsShortNf`). See also
---   `WeierstrassCurve.to_short_nf` and `WeierstrassCurve.to_short_nf_spec`.
---
---   If the ring is of characteristic = 3, then for any `WeierstrassCurve` with `b₂ ≡ 𝟘` (for an
---   elliptic curve, this is equivalent to j = 0), there exists a change of variables which will
---   change it into such normal form (see `WeierstrassCurve.to_short_nf_of_char_three`
---   and `WeierstrassCurve.to_short_nf_of_char_three_spec`).
---
--- - `WeierstrassCurve.IsCharThreeJNeZeroNf` is a class which asserts that a `WeierstrassCurve` is
---   of form Y² = X³ + a₂X² + a₆. It is the normal form of characteristic = 3 and j ≠ 0.
---
---   If the field is of characteristic = 3, then for any `WeierstrassCurve` with `b₂ ≢ 𝟘` (for an
---   elliptic curve, this is equivalent to j ≠ 0), there exists a change of variables which will
---   change it into such normal form (see `WeierstrassCurve.to_char_three_nf`
---   and `WeierstrassCurve.to_char_three_nf_spec_of_b₂-ne-zero`).
---
--- - `WeierstrassCurve.IsCharThreeNf` is the combination of the above two, that is, asserts that
---   a `WeierstrassCurve` is of form Y² = X³ + a₂X² + a₆ or Y² = X³ + a₄X + a₆.
---   It is the normal form of characteristic = 3.
---
---   If the field is of characteristic = 3, then for any `WeierstrassCurve` there exists a change of
---   variables which will change it into such normal form
---   (`WeierstrassCurve.exists_VariableChange-IsCharThreeNf`).
---   See also `WeierstrassCurve.to_char_three_nf` and `WeierstrassCurve.to_char_three_nf_spec`.
---
--- - `WeierstrassCurve.IsCharTwoJEqZeroNf` is a class which asserts that a `WeierstrassCurve` is
---   of form Y² + a₃Y = X³ + a₄X + a₆. It is the normal form of characteristic = 2 and j = 0.
---
---   If the ring is of characteristic = 2, then for any `WeierstrassCurve` with `a₁ ≡ 𝟘` (for an
---   elliptic curve, this is equivalent to j = 0), there exists a change of variables which will
---   change it into such normal form (see `WeierstrassCurve.to_char_two_j_eq_zero_nf`
---   and `WeierstrassCurve.to_char_two_j_eq_zero_nf_spec`).
---
--- - `WeierstrassCurve.IsCharTwoJNeZeroNf` is a class which asserts that a `WeierstrassCurve` is
---   of form Y² + XY = X³ + a₂X² + a₆. It is the normal form of characteristic = 2 and j ≠ 0.
---
---   If the field is of characteristic = 2, then for any `WeierstrassCurve` with `a₁ ≢ 𝟘` (for an
---   elliptic curve, this is equivalent to j ≠ 0), there exists a change of variables which will
---   change it into such normal form (see `WeierstrassCurve.to_char_two_j_ne_zero_nf`
---   and `WeierstrassCurve.to_char_two_j_ne_zero_nf_spec`).
---
--- - `WeierstrassCurve.IsCharTwoNf` is the combination of the above two, that is, asserts that
---   a `WeierstrassCurve` is of form Y² + XY = X³ + a₂X² + a₆ or
---   Y² + a₃Y = X³ + a₄X + a₆. It is the normal form of characteristic = 2.
---
---   If the field is of characteristic = 2, then for any `WeierstrassCurve` there exists a change of
---   variables which will change it into such normal form
---   (`WeierstrassCurve.exists_VariableChange-IsCharTwoNf`).
---   See also `WeierstrassCurve.to_char_two_nf` and `WeierstrassCurve.to_char_two_nf_spec`.
---
--- ## References
---
--- * [J Silverman, *The Arithmetic of Elliptic Curves*][silverman2009]
---
--- ## Tags
---
--- elliptic curve, weierstrass equation, normal form
 
-from mathlib.Algebra.CharP.Defs use CharP
-use mathlib.Algebra.CharP.Defs.CharP
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.Group.Invertible.Defs use Invertible, mul-inv_of_cancel_left', ⅟◌
-use mathlib.Algebra.Group.Invertible.Defs.Invertible
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.AlgebraicGeometry.EllipticCurve as Up
-from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange use
-    WeierstrassCurve-VariableChange-coded, WeierstrassCurve-VariableChange-group,
-    WeierstrassCurve-has_smul, WeierstrassCurve-mul_action
-from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass use
-    WeierstrassCurve, WeierstrassCurve-coded
-from mathlib.Base.Exact.Short use eq_out
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Instances.Parts.Ring use actions, domains, encodings, fields
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄ W ⦃chR = chF⦄)
+                        ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄ W ⦃chR = chF⦄)
+                      (to_short_nf_of_char_three ⦃cR = cF⦄
+                      (to_short_nf_of_char_three ⦃cR = cF⦄
+                      W).a₂;
+                      W).a₄
+                    (◌•◌ ⦃i = has_smul {R = F} ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄⦄
+                    (◌•◌ ⦃i = has_smul {R = F} ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄⦄
+                  (W.a₃ * W.a₁ ^ₙ 3 + W.a₁ ^ₙ 2 * W.a₄ + W.a₃ ^ₙ 2)))
+                  in_eq (rw (mul-inv_of_cancel_left' {α = R} (#◌ 3) _) (by_ring (reify terms) tt));
+                  ≡ - W.a₄ ^ₙ 3 + # 3 * (- # 21 * W.a₄ ^ₙ 3 - # 144 * W.a₆ ^ₙ 2) =
+                  ≡ W.a₃ ^ₙ 4 + # 2 * (- # 32 * W.a₄ ^ₙ 3 - # 14 * W.a₃ ^ₙ 4) =
+                  ◌/◌
+                (-# 21 * W.a₂ ^ₙ 3 * W.a₆ - # 144 * W.a₆ ^ₙ 2))
+                (-# 21 * W.a₂ ^ₙ 3 - # 288 * W.a₆))
+                by_ring (reify terms) tt in
+                by_ring (reify terms) tt in
+                by_ring (reify terms) tt in
+                ⦃ctjeznW = to_char_two_j_eq_zero_nf_spec W h⦄))
+                ⦃ctjnznW = to_char_two_j_ne_zero_nf_spec W _⦄)
+              (by_ring (reify terms) tt))
+              (by_ring (reify terms) tt))
+              (by_ring (reify terms) tt))
+              (by_ring (reify terms) tt))
+              (by_ring (reify terms) tt))
+              (by_ring (reify terms) tt))
+              (by_ring (reify terms) tt))
+              (by_ring (reify terms) tt))
+              (by_ring (reify terms) tt))
+              (CharP.cast-eq-zero F 3))
+              (div-mul_cancel₀ b (subst (λ x. x ≢ 𝟘) (sym (to_short_nf_of_char_three-a₂ W)) hb₂))
+              (is_char_two_nf_of_is_char_two_j_eq_zero_nf _
+              (is_char_two_nf_of_is_char_two_j_ne_zero_nf _
+              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2 * W.a₂ * W.a₆))
+              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (- W.a₄ ^ₙ 2))
+              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (- W.a₆))
+              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3)
+              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3)
+              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (# 5 * W.a₂ ^ₙ 2))
+              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (W.a₂ * W.a₆))
+              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₂)
+              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₆)
+              (one-ne-zero ⦃h = NeZero.one⦄, rw (coe-Δ', Δ_of_IsCharTwoJNeZeroNf_of_char-two) at h))
+              a₁' = in_eq (rw a (by_ring (reify terms) tt));
+              a₂' =
+              a₃' = in_eq (rw (a, b) (by_ring (reify terms) tt));
+              c₄_of_IsCharThreeJNeZeroNf_of_char-three W, Δ_of_IsCharThreeJNeZeroNf_of_char-three W)
+              mul-inv_of_cancel_left' {α = R}, add-neg_cancel {G = R} _, mul-zero {M₀ = R} _))
+              mul-zero {M₀ = R} _))
+              r =
+              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}) refl
+              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}) refl
+              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}, add-zero {M = R}) refl
+              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}, add-zero {M = R}) refl
+              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}, add-zero {M = R}) refl
+              rw (e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R}, add-zero {M = R}) refl
+              s = 𝟘 {α = F};
+              simp mul-ne-zero_iff at (rw (coe-Δ', Δ_of_IsCharThreeJNeZeroNf_of_char-three) at h))
+              t = 𝟘 {α = F};
+              u = 𝟙 {α = mathlib.Algebra.Group.Units.Defs.◌ˣ F};
+              Up.NormalForms.WeierstrassCurve.a₂_of_IsCharTwoJEqZeroNf {R = R})
+              Up.NormalForms.WeierstrassCurve.a₂_of_IsCharTwoJEqZeroNf {R = R})
+              Up.NormalForms.WeierstrassCurve.a₃_of_IsCharNeTwoNf {R = R})
+              Up.NormalForms.WeierstrassCurve.a₃_of_IsCharTwoJNeZeroNf {R = R},
+              Up.NormalForms.WeierstrassCurve.a₄_of_IsCharTwoJNeZeroNf {R = R})
+              Up.NormalForms.WeierstrassCurve.a₄_of_IsCharTwoJNeZeroNf {R = R})
+              Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJNeZeroNf_of_char-two)
+              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharNeTwoNf)
+              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharNeTwoNf,
+              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharNeTwoNf,
+              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJEqZeroNf)
+              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJEqZeroNf)
+              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJEqZeroNf)
+              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJNeZeroNf,
+              Up.NormalForms.WeierstrassCurve.b₆_of_IsCharNeTwoNf)
+              Up.NormalForms.WeierstrassCurve.b₆_of_IsCharNeTwoNf,
+              Up.NormalForms.WeierstrassCurve.b₆_of_IsCharTwoJNeZeroNf)
+              Up.NormalForms.WeierstrassCurve.b₆_of_IsCharTwoJNeZeroNf_of_char-two,
+              Up.NormalForms.WeierstrassCurve.b₈_of_IsCharNeTwoNf)
+              Up.NormalForms.WeierstrassCurve.b₈_of_IsCharTwoJNeZeroNf_of_char-two)
+              ≡ W.a₁ ^ₙ k * (W.a₃ ^ₙ 2 + W.a₁ * W.a₃ * W.a₂) * 𝟘
+              ⦃chR = chF⦄)
+              ⦃ctjnznW = to_char_three_nf_spec_of_b₂-ne-zero W n⦄
+              ⨾ (LinearCombination.mul-const-eq (CharP.cast-eq-zero F 2)
+              ⨾ ha₁
+            ((div-eq-div_iff h (right_ne-zero_of_mul h)).1 (by_ring (reify terms) tt))
+            (ap₂ (λ x y. # 2 * x + (b + c ^ₙ 2) * y)
+            (by_field' (reify terms) tt))
+            (by_field' (reify terms) tt)))
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt))
+            (c₄_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf, mul-zero {M₀ = R}, sub-zero {G = R})
+            (c₆_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf, mul-zero {M₀ = R}, add-zero {M = R})
+            (in_field' F
+            (LinearCombination.eq_of_eq
+            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2 * W.a₂))
+            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (- W.a₂ - W.a₁ ^ₙ 2))
+            (record {
+            (reify terms) found tt)
+            (reify terms) found tt)
+            (simp (mul-neg {α = R} _, mul-inv_of_cancel_left' {α = R}, add-neg_cancel {G = R} _,
+            (simp (one-pow {M = R}, zero-mul {M₀ = R} _, add-zero {M = R} _, mul-neg {α = R} _,
+            (to_short_nf_of_char_three ⦃cR = cF⦄ ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄ W
+            (to_short_nf_of_char_three_spec W hb₂))
+            + # 16 * W.a₂ ^ₙ 2 * W.a₄ ^ₙ 2
+            + # 288 * W.a₂ * W.a₄ * W.a₆
+            - # 432 * W.a₆ ^ₙ 2
+            - # 64 * W.a₄ ^ₙ 3
+            a₁' = in_eq (IsCharNeTwoNf.a₁ ⦃i = H⦄);
+            a₂' = in_eq (to_short_nf_of_char_three-a₂ ∙ hb₂);
+            a₃' = in_eq (IsCharNeTwoNf.a₃ ⦃i = H⦄);
+            inv_of = # 2;
+            inv_of_mul_self' = in_eq h;
+            is_char_three_nf_of_is_char_three_j_ne_zero_nf _
+            let a = a₁_of_IsCharNeTwoNf _ ⦃cntnW = t⦄ in
+            let b = a₃_of_IsCharNeTwoNf _ ⦃cntnW = t⦄ in
+            let e : - # 16 * (# 4 * W.a₄ ^ₙ 3 + # 27 * W.a₆ ^ₙ 2)
+            let e : - # 216 * b₆ W ≡ # 2 * (- # 108 * b₆ W) = by_ring (reify terms) tt in
+            let e : - # 48 * W.a₄ ≡ # 2 * (- # 24 * W.a₄) = by_ring (reify terms) tt in
+            let e : - (# 64 * W.a₄ ^ₙ 3 + # 27 * (W.a₃ ^ₙ 2) ^ₙ 2)
+            let e : - 𝟙 ^ₙ 3 - # 864 * W.a₆ ≡ 𝟙 + # 2 * (- 𝟙 - # 432 * W.a₆) =
+            let e : 𝟙 + # 4 * W.a₂ ≡ 𝟙 + # 2 * (W.a₂ + W.a₂) = by_ring (reify terms) tt in
+            let h = Units.ne-zero (Δ' W) in
+            let h = Units.ne-zero (Δ' W) in
+            LinearCombination.eq_of_eq
+            LinearCombination.eq_of_eq
+            LinearCombination.eq_of_eq
+            LinearCombination.eq_of_eq
+            LinearCombination.eq_of_eq
+            LinearCombination.eq_of_eq
+            LinearCombination.eq_of_eq
+            LinearCombination.eq_of_eq
+            LinearCombination.eq_of_eq (CharP.cast-eq-zero R 3) (by_ring (reify terms) tt) in
+            mul_inv_of_self' = in_eq h;
+            record {
+            rw (to_char_two_nf, dite-eq_left (in_eq h))
+            rw (to_char_two_nf, dite-eq_right λ e. n (out_eq e))
+            Tactic.Ring.add-pf-zero-add {R = R})
+            Tactic.Ring.add-pf-zero-add {R = R})
+            W))
+            }
+            })
+            Δ_of_IsCharTwoJEqZeroNf W)
+            Δ_of_IsShortNf W)
+            → W.a₁ ^ₙ k * (W.a₃ ^ₙ 2 + W.a₁ * W.a₃ * W.a₂) * ℕ↑ 2
+            ⦃inst = record { inv_of = # 2; inv_of_mul_self' = h; mul_inv_of_self' = h }⦄
+          ((div-eq-div_iff h (neg-ne-zero.0 h)).1 (by_ring (reify terms) tt))
+          ((div-eq-div_iff h (right_ne-zero_of_mul h)).1 (by_ring (reify terms) tt))
+          (field_simp
+          (field_simp (in_field' F ⨾ ha₁ ⨾ (q 0) ⨾ (q 1) ⨾ (q 2) ⨾ (q 3) ⨾ (q 4) ⨾ (q 5) ⨾ (q 6))
+          (hb₂ : b₂ W ≡ 𝟘) → IsShortNf (to_short_nf_of_char_three • W)
+          (LinearCombination.eq_of_eq
+          (LinearCombination.eq_of_eq (ap₂ (λ x y. x + c * y) (a₃_of_IsCharNeTwoNf V ⦃cntnW = k⦄) A)
+          (subst⁻¹ (λ x. IsShortNf (x • W)) (one-mul (to_short_nf_of_char_three W))
+          (λ h.
+          (λ h. is_char_three_nf_of_is_short_nf _ ⦃snW = to_char_three_nf_spec_of_b₂-eq-zero h⦄)
+          div-ne-zero_iff.1
+          div-ne-zero_iff.1
+          is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf W ⦃ctjnznW = i⦄
+          IsCharNeTwoNf.intro
+          let e : # 2 * W.a₄ ≡ # 3 * W.a₄ + - W.a₄ = by_ring (reify terms) tt in
+          let e : # 4 * W.a₆ ≡ # 2 * (# 2 * W.a₆) = by_ring (reify terms) tt in
+          let e : # 4 * W.a₆ ≡ # 3 * W.a₆ + W.a₆ = by_ring (reify terms) tt in
+          let e : - # 48 * W.a₄ ≡ # 3 * (- # 16 * W.a₄) = by_ring (reify terms) tt in
+          let e : - # 864 * W.a₆ ≡ # 3 * (- # 288 * W.a₆) = by_ring (reify terms) tt in
+          let h : #◌ 2 * # 2 ≡ 𝟙 =
+          let h : #⟨ R ⟩ 2 * # 2 ≐ 𝟙 = to_short_nf_of_char_three-two-mul-two-eq-one in
+          let H = to_char_ne_two_nf_spec W in
+          let instance ih = Invertible.mk (#◌ 2) (in_eq h) (in_eq h) in
+          let t = to_char_ne_two_nf_spec W in
+          LinearCombination.eq_of_eq
+          LinearCombination.eq_of_eq
+          mul-smul {α = VariableChange F}
+          mul-zero {M₀ = R} _)
+          record {
+          rw
+          rw
+          rw (b₂-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharNeTwoNf {R = R})
+          rw (b₂-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJEqZeroNf {R = R},
+          rw (b₂-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJNeZeroNf {R = R})
+          rw (b₄-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJEqZeroNf {R = R})
+          rw (b₄-eq_1, Up.NormalForms.WeierstrassCurve.a₃_of_IsCharNeTwoNf {R = R})
+          rw (b₄-eq_1, Up.NormalForms.WeierstrassCurve.a₃_of_IsCharTwoJNeZeroNf {R = R},
+          rw (b₄_of_IsCharTwoJEqZeroNf, CharP.cast-eq-zero R 2, zero-mul)
+          rw (b₄_of_IsShortNf, e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R},
+          rw (b₆-eq_1, Up.NormalForms.WeierstrassCurve.a₃_of_IsCharNeTwoNf {R = R})
+          rw (b₆-eq_1, Up.NormalForms.WeierstrassCurve.a₃_of_IsCharTwoJNeZeroNf {R = R})
+          rw (b₆_of_IsCharTwoJNeZeroNf, e, CharP.cast-eq-zero R 2, zero-mul)
+          rw (b₆_of_IsShortNf, e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R},
+          rw (b₈-eq_1 {R = R}, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharNeTwoNf {R = R},
+          rw (b₈-eq_1 {R = R}, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJNeZeroNf {R = R},
+          rw (b₈-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJEqZeroNf {R = R},
+          rw (b₈_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf) (by_ring (reify terms) tt)
+          rw (coe-Δ' W, Δ_of_IsCharThreeJNeZeroNf_of_char-three W) at (Units.ne-zero (Δ' W)) in
+          rw (c₄-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharNeTwoNf,
+          rw (c₄-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJEqZeroNf,
+          rw (c₄-eq_1, Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJNeZeroNf)
+          rw (c₄_of_IsShortNf, e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R})
+          rw (c₆-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharNeTwoNf,
+          rw (c₆-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJEqZeroNf,
+          rw (c₆-eq_1, Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJNeZeroNf,
+          rw (c₆_of_IsCharTwoJNeZeroNf, b₂_of_IsCharTwoJNeZeroNf_of_char-two)
+          rw (c₆_of_IsShortNf, e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R})
+          rw (Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJNeZeroNf_of_char-two,
+          rw (Up.NormalForms.WeierstrassCurve.c₄_of_IsCharTwoJNeZeroNf,
+          rw (Δ-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharNeTwoNf,
+          rw (Δ-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJEqZeroNf,
+          rw (Δ_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf) (by_ring (reify terms) tt)
+          rw (Δ_of_IsCharNeTwoNf {R = R}, Up.NormalForms.WeierstrassCurve.a₂_of_IsShortNf {R = R})
+          rw (Δ_of_IsCharTwoJEqZeroNf, b₆_of_char-two W)
+          rw b₂_of_IsCharTwoJNeZeroNf
+          rw c₄_of_IsCharTwoJEqZeroNf
+          rw c₆_of_IsCharTwoJEqZeroNf
+          rw Up.NormalForms.WeierstrassCurve.b₂_of_IsCharThreeJNeZeroNf (
+          rw Up.NormalForms.WeierstrassCurve.b₆_of_IsCharThreeJNeZeroNf (
+          rw Up.NormalForms.WeierstrassCurve.b₈_of_IsCharThreeJNeZeroNf (
+          rw Up.NormalForms.WeierstrassCurve.b₈_of_IsCharTwoJEqZeroNf (
+          rw Up.NormalForms.WeierstrassCurve.b₈_of_IsCharTwoJNeZeroNf (
+          rw Up.NormalForms.WeierstrassCurve.c₄_of_IsCharThreeJNeZeroNf (
+          rw Up.NormalForms.WeierstrassCurve.c₆_of_IsCharThreeJNeZeroNf (
+          rw Up.NormalForms.WeierstrassCurve.Δ_of_IsCharThreeJNeZeroNf (
+          rw Δ_of_IsShortNf
+          to_char_ne_two_nf W
+          zero-mul {M₀ = R}, zero-sub {G = R})
+          {Goal : Type κ} ⦃mGoal : Mere Goal⦄ → IsCharTwoNf W → (IsCharTwoNfᴰ W → Goal) → Goal
+          }
+          }⦄ in
+          Δ W
+          λ (a, (b, c)). mk (in_eq a) (in_eq b) (in_eq c))
+          λ h. mk (enc h.0) (enc h.1.0) (enc h.1.1))
+          λ h. mk (enc h.0) (enc h.1.0) (enc h.1.1))
+          λ ha₁. to_char_two_j_ne_zero_nf W (dec ha₁)
+          λ n.
+          λ n.
+          → IsCharThreeJNeZeroNf W
+          → IsCharTwoJNeZeroNf W
+          ≡ -# 64 * W.a₂ ^ₙ 3 * W.a₆
+          ⦃inst = record {
+        (a₂ : W.a₂ ≡ 𝟘) (a₃ : W.a₃ ≡ 𝟘)
+        (IsCharThreeJNeZeroNf.intro (LinearCombination.eq_of_eq A (by_field' (reify terms) tt))
+        (sym (
+        (W : WeierstrassCurve F) (ha₁ : W.a₁ ≢ 𝟘) → VariableChange F
+        (W : WeierstrassCurve R) ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄ → IsCharTwoNf W
+        (W : WeierstrassCurve R) ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ → IsCharThreeNf W
+        (W : WeierstrassCurve R) ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ → IsCharTwoNf W
+        (W : WeierstrassCurve R) ⦃ctnW : IsCharThreeNf W⦄ → IsCharNeTwoNf W
+        (W : WeierstrassCurve R) ⦃snW : IsShortNf W⦄ → IsCharThreeNf W
+        * to_char_ne_two_nf W
+        : Type 0 where
+        a₁ = dec i.a₁'
+        a₁ = dec i.a₁'
+        a₁ = dec i.a₁'
+        a₁ = dec i.a₁'
+        a₂ = dec i.a₂'
+        a₂ = dec i.a₂'
+        a₃ = dec i.a₃'
+        a₃ = dec i.a₃'
+        a₃ = dec i.a₃'
+        a₄ = dec i.a₄'
+        a₄ = dec i.a₄'
+        by_em (b₂ W ≡ 𝟘)
+        by_em (W.a₁ ≡ 𝟘)
+        dite (W.a₁ ≡ᵖ 𝟘) (λ _. to_char_two_j_eq_zero_nf W)
+        e
+        in_eq (LinearCombination.eq_of_eq (CharP.cast-eq-zero R 3) (by_ring (reify terms) tt))
+        IsCharTwoJEqZeroNf.intro (simp (ha₁, mul-zero {M₀ = R} _, add-zero {M = R} _)) (
+        IsCharTwoJNeZeroNf.intro (field_simp (in_field' F ⨾ ha₁) (reify terms) found tt)
+        let e : j W ≡ (Δ' W ⁻¹).val * c₄ W ^ₙ 3 = refl in
+        let h =
+        let instance iF = classical_eq {α = F} in ∣ (to_char_two_nf W, to_char_two_nf_spec W) ∣₁
+        LinearCombination.eq_of_eq (CharP.cast-eq-zero F 3) (by_ring (reify terms) tt) in
+        pub a₁ : W.a₁ ≡ 𝟘
+        pub a₁ : W.a₁ ≡ 𝟘
+        pub a₁ : W.a₁ ≡ 𝟘
+        pub a₁ : W.a₁ ≡ 𝟙
+        pub a₂ : W.a₂ ≡ 𝟘
+        pub a₂ : W.a₂ ≡ 𝟘
+        pub a₃ : W.a₃ ≡ 𝟘
+        pub a₃ : W.a₃ ≡ 𝟘
+        pub a₃ : W.a₃ ≡ 𝟘
+        pub a₄ : W.a₄ ≡ 𝟘
+        pub a₄ : W.a₄ ≡ 𝟘
+        q : (k : ℕ)
+        q k = LinearCombination.mul-const-eq (CharP.cast-eq-zero F 2) _
+        r = (to_short_nf_of_char_three W • W).a₄ / (to_short_nf_of_char_three W • W).a₂;
+        record { u = 𝟙; r = ⅟ (# 3) * - (to_char_ne_two_nf W • W).a₂; s = 𝟘; t = 𝟘 }
+        rw (mul-smul _ _ W)
+        rw (to_short_nf_of_char_three-a₂ {R = F}, hb₂, div-zero {G₀ = F} _)
+        rw Up.NormalForms.WeierstrassCurve.j_of_IsCharThreeJNeZeroNf_of_char-three (
+        rw Up.NormalForms.WeierstrassCurve.j_of_IsCharTwoJNeZeroNf_of_char-two (
+        s = 𝟘;
+        t = 𝟘;
+        to_char_ne_two_nf_spec W
+        u = 𝟙;
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟘)
+        {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} {Goal : Type κ} ⦃mGoal : Mere Goal⦄
+        {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} → IsCharThreeNfᴰ W → IsCharThreeNf W
+        Δ_of_IsCharTwoJNeZeroNf_of_char-two {R = F}, one-pow {M = F})
+        ← div-eq-inv-mul {α = F} _, coe-Δ', c₄_of_IsCharTwoJNeZeroNf_of_char-two {R = F},
+        → (IsCharThreeNfᴰ W → Goal)
+        → El (IsCharThreeNfᵖ W)
+        → Goal
+        → IsCharTwoJNeZeroNf (to_char_two_j_ne_zero_nf W ha₁ • W)
+        → IsCharTwoNf (to_char_two_nf W • W)
+        → IsShortNf W
+        ∙ rw (Units.val-inv-eq-inv-val (Δ' W), ← div-eq-inv-mul, coe-Δ' W,
+        ⦃chF : CharP F 2⦄ (W : WeierstrassCurve F) → ∃ λ (C : VariableChange F). IsCharTwoNf (C • W)
+        ⦃chF : CharP F 2⦄ (W : WeierstrassCurve F) ⦃dF : DecidableEq F⦄
+        ⦃chR : CharP R 2⦄ (ha₁ : W.a₁ ≡ 𝟘) → IsCharTwoJEqZeroNf (to_char_two_j_eq_zero_nf • W)
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃ellW : IsElliptic W⦄
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃ellW : IsElliptic W⦄
+      (hb₂ : b₂ W ≢ 𝟘)
+      (W : WeierstrassCurve F) where
+      * to_short_nf_of_char_three W
+      -- (`IsShortNf`) if its j = 0.
+      -- a normal form of characteristic ≠ 2, provided that 2 is invertible in the ring.
+      -- For a `WeierstrassCurve` defined over a ring of characteristic = 3,
+      -- There is an explicit change of variables of a `WeierstrassCurve` to
+      -- there is an explicit change of variables of it to Y² = X³ + a₄X + a₆
+      -- This is in fact given by `to_char_ne_two_nf`.
+      : Type 0 where
+      : Type 0 where
+      : Type 0 where
+      : Type 0 where
+      : Type 0 where
+      a₁ ⦃i⦄ = dec i.a₁'
+      a₁_of_IsCharNeTwoNf = IsCharNeTwoNf.a₁ {W = W}
+      a₁_of_IsCharThreeJNeZeroNf = eq_out ctjnznW.a₁' cR
+      a₁_of_IsCharTwoJEqZeroNf = eq_out ctjeznW.a₁' cR
+      a₁_of_IsCharTwoJNeZeroNf = eq_out ctjnznW.a₁' cR
+      a₁_of_IsShortNf = IsShortNf.a₁ {W = W}
+      a₂_of_IsCharTwoJEqZeroNf = eq_out ctjeznW.a₂' cR
+      a₂_of_IsShortNf = IsShortNf.a₂ {W = W}
+      a₃ ⦃i⦄ = dec i.a₃'
+      a₃_of_IsCharNeTwoNf = IsCharNeTwoNf.a₃ {W = W}
+      a₃_of_IsCharThreeJNeZeroNf = eq_out ctjnznW.a₃' cR
+      a₃_of_IsCharTwoJNeZeroNf = eq_out ctjnznW.a₃' cR
+      a₃_of_IsShortNf = IsShortNf.a₃ {W = W}
+      a₄_of_IsCharThreeJNeZeroNf = eq_out ctjnznW.a₄' cR
+      a₄_of_IsCharTwoJNeZeroNf = eq_out ctjnznW.a₄' cR
+      b₂, j, Δ
+      b₂_of_IsCharNeTwoNf =
+      b₂_of_IsCharThreeJNeZeroNf = b₂_of_IsCharNeTwoNf _
+      b₂_of_IsCharThreeJNeZeroNf_of_char-three =
+      b₂_of_IsCharTwoJEqZeroNf =
+      b₂_of_IsCharTwoJNeZeroNf =
+      b₂_of_IsCharTwoJNeZeroNf_of_char-two =
+      b₂_of_IsShortNf = simp (b₂_of_IsCharNeTwoNf, Up.NormalForms.WeierstrassCurve.a₂_of_IsShortNf,
+      b₄_of_IsCharNeTwoNf =
+      b₄_of_IsCharThreeJNeZeroNf = rw (b₄_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf, mul-zero)
+      b₄_of_IsCharTwoJEqZeroNf =
+      b₄_of_IsCharTwoJEqZeroNf_of_char-two =
+      b₄_of_IsCharTwoJNeZeroNf =
+      b₄_of_IsShortNf = b₄_of_IsCharNeTwoNf _
+      b₄_of_IsShortNf_of_char-three =
+      b₆_of_IsCharNeTwoNf =
+      b₆_of_IsCharThreeJNeZeroNf = b₆_of_IsCharNeTwoNf _
+      b₆_of_IsCharThreeJNeZeroNf_of_char-three =
+      b₆_of_IsCharTwoJNeZeroNf =
+      b₆_of_IsCharTwoJNeZeroNf_of_char-two =
+      b₆_of_IsShortNf = b₆_of_IsCharNeTwoNf _
+      b₆_of_IsShortNf_of_char-three =
+      b₈_of_IsCharNeTwoNf =
+      b₈_of_IsCharThreeJNeZeroNf =
+      b₈_of_IsCharThreeJNeZeroNf_of_char-three =
+      b₈_of_IsCharTwoJEqZeroNf =
+      b₈_of_IsCharTwoJEqZeroNf_of_char-two =
+      b₈_of_IsCharTwoJNeZeroNf =
+      b₈_of_IsCharTwoJNeZeroNf_of_char-two =
+      b₈_of_IsShortNf = rw (b₈_of_IsCharNeTwoNf W, a₂_of_IsShortNf, mul-zero {M₀ = R},
+      close d = record { out = prf d }
+      c₄-eq_1, c₆, c₆-eq_1, j-eq_1, Δ', Δ-eq_1
+      c₄_of_IsCharNeTwoNf =
+      c₄_of_IsCharThreeJNeZeroNf =
+      c₄_of_IsCharThreeJNeZeroNf_of_char-three =
+      c₄_of_IsCharTwoJEqZeroNf =
+      c₄_of_IsCharTwoJEqZeroNf_of_char-two =
+      c₄_of_IsCharTwoJNeZeroNf =
+      c₄_of_IsCharTwoJNeZeroNf_of_char-two =
+      c₄_of_IsShortNf = rw (c₄_of_IsCharNeTwoNf W, a₂_of_IsShortNf) (by_ring (reify terms) tt)
+      c₄_of_IsShortNf_of_char-three =
+      c₆_of_IsCharNeTwoNf =
+      c₆_of_IsCharThreeJNeZeroNf =
+      c₆_of_IsCharThreeJNeZeroNf_of_char-three =
+      c₆_of_IsCharTwoJEqZeroNf =
+      c₆_of_IsCharTwoJEqZeroNf_of_char-two =
+      c₆_of_IsCharTwoJNeZeroNf =
+      c₆_of_IsCharTwoJNeZeroNf_of_char-two =
+      c₆_of_IsShortNf = rw (c₆_of_IsCharNeTwoNf W, a₂_of_IsShortNf) (by_ring (reify terms) tt)
+      c₆_of_IsShortNf_of_char-three =
+      e
+      e
+      encodes = by_prf λ x _ _. x
+      encodes = by_prf λ x _ _. x
+      encodes = by_prf λ x _ _. x
+      encodes = by_prf λ x _ _. x
+      encodes = by_prf λ x _ _. x
+      encodes = record { code = IsCharThreeNfᵖ W; enc = λ h. h.out; dec = λ h. record { out = h } }
+      encodes = record { code = IsCharTwoNfᵖ W; enc = λ h. h.out; dec = λ h. record { out = h } }
+      encodes as IsCharThreeJNeZeroNf-encodes, mere as IsCharThreeJNeZeroNf-mere
+      exists_VariableChange-IsCharNeTwoNf = ∣ (to_char_ne_two_nf, to_char_ne_two_nf_spec) ∣₁
+      iff W = (λ h. (out_eq h.a₁', (out_eq h.a₂', out_eq h.a₃')),
+      iff W = (λ h. (out_eq h.a₁', (out_eq h.a₃', out_eq h.a₄')),
+      iff W = (λ h. (out_eq h.a₁', (out_eq h.a₃', out_eq h.a₄')),
+      iff W = (λ h. (out_eq h.a₁', out_eq h.a₂'), λ (a, b). mk (in_eq a) (in_eq b))
+      iff W = (λ h. (out_eq h.a₁', out_eq h.a₃'), λ h. mk (enc h.0) (enc h.1))
+      instance abbrev pub encodes : Enc (IsCharNeTwoNf W)
+      instance abbrev pub encodes : Enc (IsCharThreeJNeZeroNf W)
+      instance abbrev pub encodes : Enc (IsCharThreeNf W)
+      instance abbrev pub encodes : Enc (IsCharTwoJEqZeroNf W)
+      instance abbrev pub encodes : Enc (IsCharTwoJNeZeroNf W)
+      instance abbrev pub encodes : Enc (IsCharTwoNf W)
+      instance abbrev pub encodes : Enc (IsShortNf W)
+      instance pub mere : Mere (IsCharNeTwoNf W)
+      instance pub mere : Mere (IsCharThreeJNeZeroNf W)
+      instance pub mere : Mere (IsCharThreeNf W)
+      instance pub mere : Mere (IsCharTwoJEqZeroNf W)
+      instance pub mere : Mere (IsCharTwoJNeZeroNf W)
+      instance pub mere : Mere (IsCharTwoNf W)
+      instance pub mere : Mere (IsShortNf W)
+      intro a₁ a₂ = record { a₁' = in_eq a₁; a₂' = in_eq a₂ }
+      intro a₁ a₃ = record { a₁' = in_eq a₁; a₃' = in_eq a₃ }
+      intro a₁ a₃ a₄ = record { a₁' = in_eq a₁; a₃' = in_eq a₃; a₄' = in_eq a₄ }
+      intro a₁ a₃ a₄ = record { a₁' = in_eq a₁; a₃' = in_eq a₃; a₄' = in_eq a₄ }
+      IsElliptic, b₂-eq_1, b₄, b₄-eq_1, b₆, b₆-eq_1, b₆_of_char-two, b₈, b₈-eq_1, coe-Δ', c₄,
+      let A = a₁_of_IsCharNeTwoNf V ⦃cntnW = k⦄ in
+      let b = V.a₄ in
+      let c = b / V.a₂ in
+      let e : j W ≡ (Δ' W ⁻¹).val * c₄ W ^ₙ 3 = refl in
+      let e : j W ≡ (Δ' W ⁻¹).val * c₄ W ^ₙ 3 = refl in
+      let h : #◌ {R = F} 2 * # 2 ≡ 𝟙 =
+      let h = rw (coe-Δ' W, Δ_of_IsCharTwoJEqZeroNf W) at (Units.ne-zero (Δ' W)) in
+      let h = rw (coe-Δ' W, Δ_of_IsShortNf W) at (Units.ne-zero (Δ' W)) in
+      let k : IsCharNeTwoNf V =
+      let V = to_short_nf_of_char_three W • W in
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mk a₁ a₂ = record { a₁' = a₁; a₂' = a₂ }
+      mk a₁ a₂ a₃ = record { a₁' = a₁; a₂' = a₂; a₃' = a₃ }
+      mk a₁ a₃ = record { a₁' = a₁; a₃' = a₃ }
+      mk a₁ a₃ a₄ = record { a₁' = a₁; a₃' = a₃; a₄' = a₄ }
+      mk a₁ a₃ a₄ = record { a₁' = a₁; a₃' = a₃; a₄' = a₄ }
+      mod _ {W : WeierstrassCurve R} ⦃i : IsCharThreeJNeZeroNf W⦄ where
+      mod _ {W : WeierstrassCurve R} ⦃i : IsCharTwoJEqZeroNf W⦄ where
+      mod _ {W : WeierstrassCurve R} ⦃i : IsCharTwoJNeZeroNf W⦄ where
+      mod _ {W : WeierstrassCurve R} ⦃i : IsShortNf W⦄ where
+      of_j_eq_zero ⦃ctjeznW⦄ = dec (prf (of_j_eq_zeroᴰ ctjeznW))
+      of_j_eq_zero ⦃snW⦄ = dec (prf (of_j_eq_zeroᴰ snW))
+      of_j_eq_zeroᴰ : WeierstrassCurve.IsCharTwoJEqZeroNf W → IsCharTwoNfᴰ W
+      of_j_eq_zeroᴰ : WeierstrassCurve.IsShortNf W → IsCharThreeNfᴰ W
+      of_j_ne_zero ⦃ctjnznW⦄ = dec (prf (of_j_ne_zeroᴰ ctjnznW))
+      of_j_ne_zero ⦃ctjnznW⦄ = dec (prf (of_j_ne_zeroᴰ ctjnznW))
+      of_j_ne_zeroᴰ : WeierstrassCurve.IsCharThreeJNeZeroNf W → IsCharThreeNfᴰ W
+      of_j_ne_zeroᴰ : WeierstrassCurve.IsCharTwoJNeZeroNf W → IsCharTwoNfᴰ W
+      pub a₁ : {W : WeierstrassCurve R} ⦃i : IsCharNeTwoNf W⦄ → W.a₁ ≡ 𝟘
+      pub a₁_of_IsCharNeTwoNf : W.a₁ ≡ 𝟘
+      pub a₁_of_IsCharThreeJNeZeroNf : W.a₁ ≡ 𝟘
+      pub a₁_of_IsCharTwoJEqZeroNf : W.a₁ ≡ 𝟘
+      pub a₁_of_IsCharTwoJNeZeroNf : W.a₁ ≡ 𝟙
+      pub a₁_of_IsShortNf : W.a₁ ≡ 𝟘
+      pub a₂_of_IsCharTwoJEqZeroNf : W.a₂ ≡ 𝟘
+      pub a₂_of_IsShortNf : W.a₂ ≡ 𝟘
+      pub a₃ : {W : WeierstrassCurve R} ⦃i : IsCharNeTwoNf W⦄ → W.a₃ ≡ 𝟘
+      pub a₃_of_IsCharNeTwoNf : W.a₃ ≡ 𝟘
+      pub a₃_of_IsCharThreeJNeZeroNf : W.a₃ ≡ 𝟘
+      pub a₃_of_IsCharTwoJNeZeroNf : W.a₃ ≡ 𝟘
+      pub a₃_of_IsShortNf : W.a₃ ≡ 𝟘
+      pub a₄_of_IsCharThreeJNeZeroNf : W.a₄ ≡ 𝟘
+      pub a₄_of_IsCharTwoJNeZeroNf : W.a₄ ≡ 𝟘
+      pub b₂_of_IsCharNeTwoNf : b₂ W ≡ # 4 * W.a₂
+      pub b₂_of_IsCharThreeJNeZeroNf : b₂ W ≡ # 4 * W.a₂
+      pub b₂_of_IsCharThreeJNeZeroNf_of_char-three : b₂ W ≡ W.a₂
+      pub b₂_of_IsCharTwoJEqZeroNf : b₂ W ≡ 𝟘
+      pub b₂_of_IsCharTwoJNeZeroNf : b₂ W ≡ 𝟙 + # 4 * W.a₂
+      pub b₂_of_IsCharTwoJNeZeroNf_of_char-two : b₂ W ≡ 𝟙
+      pub b₂_of_IsShortNf : b₂ W ≡ 𝟘
+      pub b₄_of_IsCharNeTwoNf : b₄ W ≡ # 2 * W.a₄
+      pub b₄_of_IsCharThreeJNeZeroNf : b₄ W ≡ 𝟘
+      pub b₄_of_IsCharTwoJEqZeroNf : b₄ W ≡ # 2 * W.a₄
+      pub b₄_of_IsCharTwoJEqZeroNf_of_char-two : b₄ W ≡ 𝟘
+      pub b₄_of_IsCharTwoJNeZeroNf : b₄ W ≡ 𝟘
+      pub b₄_of_IsShortNf : b₄ W ≡ # 2 * W.a₄
+      pub b₄_of_IsShortNf_of_char-three : b₄ W ≡ - W.a₄
+      pub b₆_of_IsCharNeTwoNf : b₆ W ≡ # 4 * W.a₆
+      pub b₆_of_IsCharThreeJNeZeroNf : b₆ W ≡ # 4 * W.a₆
+      pub b₆_of_IsCharThreeJNeZeroNf_of_char-three : b₆ W ≡ W.a₆
+      pub b₆_of_IsCharTwoJNeZeroNf : b₆ W ≡ # 4 * W.a₆
+      pub b₆_of_IsCharTwoJNeZeroNf_of_char-two : b₆ W ≡ 𝟘
+      pub b₆_of_IsShortNf : b₆ W ≡ # 4 * W.a₆
+      pub b₆_of_IsShortNf_of_char-three : b₆ W ≡ W.a₆
+      pub b₈_of_IsCharNeTwoNf : b₈ W ≡ # 4 * W.a₂ * W.a₆ - W.a₄ ^ₙ 2
+      pub b₈_of_IsCharThreeJNeZeroNf : b₈ W ≡ # 4 * W.a₂ * W.a₆
+      pub b₈_of_IsCharThreeJNeZeroNf_of_char-three : b₈ W ≡ W.a₂ * W.a₆
+      pub b₈_of_IsCharTwoJEqZeroNf : b₈ W ≡ - W.a₄ ^ₙ 2
+      pub b₈_of_IsCharTwoJEqZeroNf_of_char-two : b₈ W ≡ W.a₄ ^ₙ 2
+      pub b₈_of_IsCharTwoJNeZeroNf : b₈ W ≡ W.a₆ + # 4 * W.a₂ * W.a₆
+      pub b₈_of_IsCharTwoJNeZeroNf_of_char-two : b₈ W ≡ W.a₆
+      pub b₈_of_IsShortNf : b₈ W ≡ - W.a₄ ^ₙ 2
+      pub close : IsCharTwoNfᴰ W → IsCharTwoNf W
+      pub c₄_of_IsCharNeTwoNf : c₄ W ≡ # 16 * W.a₂ ^ₙ 2 - # 48 * W.a₄
+      pub c₄_of_IsCharThreeJNeZeroNf : c₄ W ≡ # 16 * W.a₂ ^ₙ 2
+      pub c₄_of_IsCharThreeJNeZeroNf_of_char-three : c₄ W ≡ W.a₂ ^ₙ 2
+      pub c₄_of_IsCharTwoJEqZeroNf : c₄ W ≡ -# 48 * W.a₄
+      pub c₄_of_IsCharTwoJEqZeroNf_of_char-two : c₄ W ≡ 𝟘
+      pub c₄_of_IsCharTwoJNeZeroNf : c₄ W ≡ b₂ W ^ₙ 2
+      pub c₄_of_IsCharTwoJNeZeroNf_of_char-two : c₄ W ≡ 𝟙
+      pub c₄_of_IsShortNf : c₄ W ≡ -# 48 * W.a₄
+      pub c₄_of_IsShortNf_of_char-three : c₄ W ≡ 𝟘
+      pub c₆_of_IsCharNeTwoNf : c₆ W ≡ -# 64 * W.a₂ ^ₙ 3 + # 288 * W.a₂ * W.a₄ - # 864 * W.a₆
+      pub c₆_of_IsCharThreeJNeZeroNf : c₆ W ≡ -# 64 * W.a₂ ^ₙ 3 - # 864 * W.a₆
+      pub c₆_of_IsCharThreeJNeZeroNf_of_char-three : c₆ W ≡ - W.a₂ ^ₙ 3
+      pub c₆_of_IsCharTwoJEqZeroNf : c₆ W ≡ -# 216 * b₆ W
+      pub c₆_of_IsCharTwoJEqZeroNf_of_char-two : c₆ W ≡ 𝟘
+      pub c₆_of_IsCharTwoJNeZeroNf : c₆ W ≡ - b₂ W ^ₙ 3 - # 864 * W.a₆
+      pub c₆_of_IsCharTwoJNeZeroNf_of_char-two : c₆ W ≡ 𝟙
+      pub c₆_of_IsShortNf : c₆ W ≡ -# 864 * W.a₆
+      pub c₆_of_IsShortNf_of_char-three : c₆ W ≡ 𝟘
+      pub exists_VariableChange-IsCharNeTwoNf : ∃ λ (C : VariableChange R). IsCharNeTwoNf (C • W)
+      pub iff : (W : WeierstrassCurve R) → IsCharNeTwoNf W ↔ W.a₁ ≡ 𝟘 × W.a₃ ≡ 𝟘
+      pub iff : (W : WeierstrassCurve R) → IsCharThreeJNeZeroNf W ↔ W.a₁ ≡ 𝟘 × (W.a₃ ≡ 𝟘 × W.a₄ ≡ 𝟘)
+      pub iff : (W : WeierstrassCurve R) → IsCharTwoJEqZeroNf W ↔ W.a₁ ≡ 𝟘 × W.a₂ ≡ 𝟘
+      pub iff : (W : WeierstrassCurve R) → IsCharTwoJNeZeroNf W ↔ W.a₁ ≡ 𝟙 × (W.a₃ ≡ 𝟘 × W.a₄ ≡ 𝟘)
+      pub iff : (W : WeierstrassCurve R) → IsShortNf W ↔ W.a₁ ≡ 𝟘 × (W.a₂ ≡ 𝟘 × W.a₃ ≡ 𝟘)
+      pub intro : {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟘) (a₂ : W.a₂ ≡ 𝟘) → IsCharTwoJEqZeroNf W
+      pub intro : {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟘) (a₃ : W.a₃ ≡ 𝟘) (a₄ : W.a₄ ≡ 𝟘)
+      pub intro : {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟘) (a₃ : W.a₃ ≡ 𝟘) → IsCharNeTwoNf W
+      pub intro : {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟙) (a₃ : W.a₃ ≡ 𝟘) (a₄ : W.a₄ ≡ 𝟘)
+      pub mk : (a₁ : W.a₁ ≐ 𝟘) (a₂ : W.a₂ ≐ 𝟘) (a₃ : W.a₃ ≐ 𝟘) → IsShortNf W
+      pub mk : (a₁ : W.a₁ ≐ 𝟘) (a₂ : W.a₂ ≐ 𝟘) → IsCharTwoJEqZeroNf W
+      pub mk : (a₁ : W.a₁ ≐ 𝟘) (a₃ : W.a₃ ≐ 𝟘) (a₄ : W.a₄ ≐ 𝟘) → IsCharThreeJNeZeroNf W
+      pub mk : (a₁ : W.a₁ ≐ 𝟘) (a₃ : W.a₃ ≐ 𝟘) → IsCharNeTwoNf W
+      pub mk : (a₁ : W.a₁ ≐ 𝟙) (a₃ : W.a₃ ≐ 𝟘) (a₄ : W.a₄ ≐ 𝟘) → IsCharTwoJNeZeroNf W
+      pub of_j_eq_zero : ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄ → IsCharTwoNf W
+      pub of_j_eq_zero : ⦃snW : IsShortNf W⦄ → IsCharThreeNf W
+      pub of_j_ne_zero : ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ → IsCharThreeNf W
+      pub of_j_ne_zero : ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ → IsCharTwoNf W
+      pub to_char_ne_two_nf-r : to_char_ne_two_nf.r ≡ 𝟘
+      pub to_char_ne_two_nf-s : to_char_ne_two_nf.s ≡ ⅟ (# 2) * - W.a₁
+      pub to_char_ne_two_nf-t : to_char_ne_two_nf.t ≡ ⅟ (# 2) * - W.a₃
+      pub to_char_ne_two_nf-u : to_char_ne_two_nf.u ≡ 𝟙
+      pub to_char_ne_two_nf_spec : IsCharNeTwoNf (to_char_ne_two_nf • W)
+      pub to_short_nf_of_char_three-a₂ : (to_short_nf_of_char_three • W).a₂ ≡ b₂ W
+      pub to_short_nf_of_char_three_spec :
+      pub «open» {κ} :
+      pub Δ_of_IsCharNeTwoNf :
+      pub Δ_of_IsCharThreeJNeZeroNf : Δ W ≡ -# 64 * W.a₂ ^ₙ 3 * W.a₆ - # 432 * W.a₆ ^ₙ 2
+      pub Δ_of_IsCharThreeJNeZeroNf_of_char-three : Δ W ≡ - W.a₂ ^ₙ 3 * W.a₆
+      pub Δ_of_IsCharTwoJEqZeroNf : Δ W ≡ - (# 64 * W.a₄ ^ₙ 3 + # 27 * b₆ W ^ₙ 2)
+      pub Δ_of_IsCharTwoJEqZeroNf_of_char-two : Δ W ≡ W.a₃ ^ₙ 4
+      pub Δ_of_IsCharTwoJNeZeroNf_of_char-two : Δ W ≡ W.a₆
+      pub Δ_of_IsShortNf : Δ W ≡ -# 16 * (# 4 * W.a₄ ^ₙ 3 + # 27 * W.a₆ ^ₙ 2)
+      pub Δ_of_IsShortNf_of_char-three : Δ W ≡ - W.a₄ ^ₙ 3
+      r = W.a₃ / W.a₁;
+      record {
+      s = 𝟘;
+      subst IsCharThreeJNeZeroNf
+      t = (W.a₁ ^ₙ 2 * W.a₄ + W.a₃ ^ₙ 2) / W.a₁ ^ₙ 3;
+      to_char_ne_two_nf = record { u = 𝟙; r = 𝟘; s = ⅟ (# 2) * - W.a₁; t = ⅟ (# 2) * - W.a₃ }
+      to_char_ne_two_nf-r = refl
+      to_char_ne_two_nf-s = refl
+      to_char_ne_two_nf-t = refl
+      to_char_ne_two_nf-u = refl
+      to_char_ne_two_nf_spec =
+      to_short_nf_of_char_three =
+      to_short_nf_of_char_three-a₂ =
+      to_short_nf_of_char_three_spec hb₂ =
+      u = Units.mk0 W.a₁ ha₁;
+      unfoldable pub to_char_ne_two_nf : VariableChange R
+      unfoldable pub to_short_nf_of_char_three : VariableChange R
+      unfolding IsCharThreeNfᵖ
+      unfolding IsCharThreeNfᵖ
+      unfolding IsCharTwoNfᵖ
+      unfolding IsCharTwoNfᵖ
+      unfolding IsCharTwoNfᵖ
+      unfolding IsCharTwoNfᵖ
+      unfolding to_char_ne_two_nf
+      unfolding to_char_ne_two_nf
+      unfolding to_char_ne_two_nf
+      unfolding to_char_ne_two_nf
+      unfolding to_char_ne_two_nf
+      unfolding to_char_ne_two_nf to_short_nf_of_char_three b₂
+      unfolding to_short_nf_of_char_three
+      unfolding Δ
+      VariableChange, has_smul
+      where
+      zero-pow {M₀ = F} {n = 3} λ h. omega nat_arith, mul-zero {M₀ = F})
+      zero-pow {M₀ = F} {n = 3} λ h. omega nat_arith, mul-zero {M₀ = F})
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃chF : CharP F 2⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃chF : CharP F 3⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃chF : CharP F 3⦄ (W : WeierstrassCurve F)
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃chF : CharP F 3⦄ (W : WeierstrassCurve F)
+      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄
+      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) ⦃snW : IsShortNf W⦄ → IsCharNeTwoNf W
+      | IsCharThreeNf.of_j_eq_zeroᴰ i ↦ is_char_ne_two_nf_of_is_short_nf W ⦃snW = i⦄
+      | IsCharThreeNf.of_j_ne_zeroᴰ i ↦
+      }
+      «open» h = Prf.open h.out
+      Δ_of_IsCharNeTwoNf =
+      Δ_of_IsCharThreeJNeZeroNf =
+      Δ_of_IsCharThreeJNeZeroNf_of_char-three =
+      Δ_of_IsCharTwoJEqZeroNf =
+      Δ_of_IsCharTwoJEqZeroNf_of_char-two =
+      Δ_of_IsCharTwoJNeZeroNf_of_char-two =
+      Δ_of_IsShortNf =
+      Δ_of_IsShortNf_of_char-three =
+      → IsCharNeTwoNf W
+      → IsCharThreeJNeZeroNf (to_char_three_nf W • W)
+      → j W ≡ # 110592 * W.a₄ ^ₙ 3 / (# 64 * W.a₄ ^ₙ 3 + # 27 * b₆ W ^ₙ 2)
+      → j W ≡ # 6912 * W.a₄ ^ₙ 3 / (# 4 * W.a₄ ^ₙ 3 + # 27 * W.a₆ ^ₙ 2)
+      → j W ≡ 𝟘
+      → j W ≡ 𝟘
+      → VariableChange F
+      ∙ rw (Units.val-inv-eq-inv-val (Δ' W), ← div-eq-inv-mul, coe-Δ' W, c₄_of_IsCharTwoJEqZeroNf W,
+      ∙ rw (Units.val-inv-eq-inv-val (Δ' W), ← div-eq-inv-mul, coe-Δ' W, c₄_of_IsShortNf W,
+      ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄
+      ⦃ellW : IsElliptic W⦄ ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄
+      ⦃ellW : IsElliptic W⦄ ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ where
+      ⦃ellW : IsElliptic W⦄ ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ where
+      ⦃ellW : IsElliptic W⦄ ⦃snW : IsShortNf W⦄
+      ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ ⦃inst' : Invertible (#⟨ R ⟩ 3)⦄ where
+      ⦃snW : IsShortNf W⦄
+    -- (`IsCharTwoJEqZeroNf`) if its j = 0.
+    -- (`IsCharTwoJNeZeroNf`) if its j ≠ 0.
+    -- For a `WeierstrassCurve` defined over a field of characteristic = 2,
+    -- For a `WeierstrassCurve` defined over a field of characteristic = 2,
+    -- For a `WeierstrassCurve` defined over a ring of characteristic = 2,
+    -- of variables with `to_char_ne_two_nf`.
+    -- provided that 2 and 3 are invertible in the ring. It is the composition of an explicit change
+    -- There is an explicit change of variables of a `WeierstrassCurve` to a short normal form,
+    -- there is an explicit change of variables of it to `IsCharTwoNf`, that is,
+    -- there is an explicit change of variables of it to Y² + a₃Y = X³ + a₄X + a₆
+    -- there is an explicit change of variables of it to Y² + XY = X³ + a₂X² + a₆
+    -- Y² + a₃Y = X³ + a₄X + a₆ (`IsCharTwoJEqZeroNf`).
+    -- Y² + XY = X³ + a₂X² + a₆ (`IsCharTwoJNeZeroNf`) or
+    ]
+    add-neg_cancel, add-zero, div-eq-div_iff, div-eq-inv-mul, div-mul_cancel₀, div-ne-zero_iff,
     AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid,
     AddRightCancelSemigroup-to_is_right_cancel_add, AddZero-to_add, CommRing,
+    a₁' = ctjnznW.a₁';
+    a₃' = ctjnznW.a₃';
+    close d = record { out = prf d }
+    Coded, El, Enc, Mere, U-coded, ap₂, by_em, by_prf, dec, enc, in_eq, mere, out_eq, prf, refl,
     CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, DivInvMonoid-to_monoid,
+    div-zero, mul-ne-zero_iff, mul-neg, mul-smul, mul-zero, neg-ne-zero, one-mul, one-ne-zero,
     DivisionMonoid-to_div_inv_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field,
+    encodes as WeierstrassCurve-IsCharNeTwoNf-encodes, mere as WeierstrassCurve-IsCharNeTwoNf-mere
+    encodes as WeierstrassCurve-IsCharThreeJNeZeroNf-encodes,
+    encodes as WeierstrassCurve-IsCharThreeNf-encodes, mere as WeierstrassCurve-IsCharThreeNf-mere
+    encodes as WeierstrassCurve-IsCharTwoJEqZeroNf-encodes,
+    encodes as WeierstrassCurve-IsCharTwoJNeZeroNf-encodes,
+    encodes as WeierstrassCurve-IsCharTwoNf-encodes, mere as WeierstrassCurve-IsCharTwoNf-mere
+    encodes as WeierstrassCurve-IsShortNf-encodes, mere as WeierstrassCurve-IsShortNf-mere
+    exists_VariableChange-IsCharThreeNf = ∣ (to_char_three_nf W, to_char_three_nf_spec) ∣₁
+    exists_VariableChange-IsCharTwoNf W =
+    exists_VariableChange-IsShortNf = ∣ (to_short_nf, to_short_nf_spec) ∣₁
     Field-to_comm_ring, Int-has_nat_cast, InvOneClass-to_inv, InvOneClass-to_one,
+    instance pub is_char_ne_two_nf_of_is_char_three_nf :
+    instance pub is_char_three_nf_of_is_char_three_j_ne_zero_nf :
+    instance pub is_char_three_nf_of_is_short_nf :
+    instance pub is_char_two_nf_of_is_char_two_j_eq_zero_nf :
+    instance pub is_char_two_nf_of_is_char_two_j_ne_zero_nf :
+    instance pub to_char_two_nf_spec :
+    intro a₁ a₂ a₃ = record { a₁' = in_eq a₁; a₂' = in_eq a₂; a₃' = in_eq a₃ }
+    is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf as WeierstrassCurve-is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf
+    is_char_ne_two_nf_of_is_char_three_nf as WeierstrassCurve-is_char_ne_two_nf_of_is_char_three_nf
+    is_char_ne_two_nf_of_is_char_three_nf W ⦃ctnW⦄ = IsCharThreeNf.open ctnW.out λ d. elim d [
+    is_char_ne_two_nf_of_is_short_nf as WeierstrassCurve-is_char_ne_two_nf_of_is_short_nf,
+    is_char_three_nf_of_is_char_three_j_ne_zero_nf as WeierstrassCurve-is_char_three_nf_of_is_char_three_j_ne_zero_nf,
+    is_char_three_nf_of_is_char_three_j_ne_zero_nf W = IsCharThreeNf.of_j_ne_zero
+    is_char_three_nf_of_is_short_nf as WeierstrassCurve-is_char_three_nf_of_is_short_nf,
+    is_char_three_nf_of_is_short_nf W = IsCharThreeNf.of_j_eq_zero
+    is_char_two_nf_of_is_char_two_j_eq_zero_nf as WeierstrassCurve-is_char_two_nf_of_is_char_two_j_eq_zero_nf,
+    is_char_two_nf_of_is_char_two_j_eq_zero_nf W = IsCharTwoNf.of_j_eq_zero
+    is_char_two_nf_of_is_char_two_j_ne_zero_nf as WeierstrassCurve-is_char_two_nf_of_is_char_two_j_ne_zero_nf,
+    is_char_two_nf_of_is_char_two_j_ne_zero_nf W = IsCharTwoNf.of_j_ne_zero
     IsDomain-to_no_zero_divisors, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    j-ne-zero_of_IsCharThreeJNeZeroNf_of_char-three =
+    j-ne-zero_of_IsCharTwoJNeZeroNf_of_char-two =
+    j_of_IsCharThreeJNeZeroNf_of_char-three =
+    j_of_IsCharTwoJNeZeroNf_of_char-two = rw (j-eq_1, Units.val-inv-eq-inv-val (Δ' W),
+    mere as WeierstrassCurve-IsCharThreeJNeZeroNf-mere
+    mere as WeierstrassCurve-IsCharTwoJEqZeroNf-mere
+    mere as WeierstrassCurve-IsCharTwoJNeZeroNf-mere
+    mod _ (W : WeierstrassCurve R) ⦃chR : CharP R 3⦄ where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
+    mod _ ⦃chR : CharP R 2⦄ ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄ where
+    mod _ ⦃chR : CharP R 2⦄ ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ where
+    mod _ ⦃chR : CharP R 3⦄ ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ where
+    mod _ ⦃chR : CharP R 3⦄ ⦃snW : IsShortNf W⦄ where
+    mod _ ⦃cntnW : IsCharNeTwoNf W⦄ where
+    mod _ ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄ where
+    mod _ ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ where
+    mod _ ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ where
+    mod _ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+    mod _ ⦃snW : IsShortNf W⦄ where
     MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one,
     MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg,
     NegZeroClass-to_zero, Ring-to_add_comm_group, Semifield-to_comm_semiring,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Units-comm_group,
-    add-neg_cancel, add-zero, div-eq-div_iff, div-eq-inv-mul, div-mul_cancel₀, div-ne-zero_iff,
-    div-zero, mul-ne-zero_iff, mul-neg, mul-smul, mul-zero, neg-ne-zero, one-mul, one-ne-zero,
     one-pow, right_ne-zero_of_mul, sub-zero, zero-mul, zero-pow, zero-sub, ℕ↑, #◌, #⟨◌⟩, -#◌
-from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, U-coded, ap₂, by_em, by_prf, dec, enc, in_eq, mere, out_eq, prf, refl,
+    pub a₁' : W.a₁ ≐ 𝟘
+    pub a₁' : W.a₁ ≐ 𝟘
+    pub a₁' : W.a₁ ≐ 𝟘
+    pub a₁' : W.a₁ ≐ 𝟘
+    pub a₁' : W.a₁ ≐ 𝟙
+    pub a₂' : W.a₂ ≐ 𝟘
+    pub a₂' : W.a₂ ≐ 𝟘
+    pub a₃' : W.a₃ ≐ 𝟘
+    pub a₃' : W.a₃ ≐ 𝟘
+    pub a₃' : W.a₃ ≐ 𝟘
+    pub a₃' : W.a₃ ≐ 𝟘
+    pub a₄' : W.a₄ ≐ 𝟘
+    pub a₄' : W.a₄ ≐ 𝟘
+    pub close {ℓ} :
+    pub data IsCharThreeNfᴰ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+    pub data IsCharTwoNfᴰ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) : Type 0 where
+    pub exists_VariableChange-IsCharThreeNf : ∃ λ (C : VariableChange F). IsCharThreeNf (C • W)
+    pub exists_VariableChange-IsCharTwoNf :
+    pub exists_VariableChange-IsShortNf : ∃ λ (C : VariableChange R). IsShortNf (C • W)
+    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use add-pf-zero-add
+    pub intro {ℓ} :
+    pub j-ne-zero_of_IsCharThreeJNeZeroNf_of_char-three : j W ≢ 𝟘
+    pub j-ne-zero_of_IsCharTwoJNeZeroNf_of_char-two : j W ≢ 𝟘
+    pub j_of_IsCharThreeJNeZeroNf_of_char-three : j W ≡ - W.a₂ ^ₙ 3 / W.a₆
+    pub j_of_IsCharTwoJNeZeroNf_of_char-two : j W ≡ 𝟙 / W.a₆
+    pub out : El (IsCharThreeNfᵖ W)
+    pub out : El (IsCharTwoNfᵖ W)
+    pub to_char_three_nf_spec : IsCharThreeNf (to_char_three_nf W • W)
+    pub to_char_three_nf_spec_of_b₂-eq-zero : (hb₂ : b₂ W ≡ 𝟘) → IsShortNf (to_char_three_nf W • W)
+    pub to_char_two_j_eq_zero_nf_spec :
+    pub to_char_two_j_ne_zero_nf_spec : ⦃chF : CharP F 2⦄ (W : WeierstrassCurve F) (ha₁ : W.a₁ ≢ 𝟘)
+    pub to_short_nf_of_char_three-two-mul-two-eq-one : ⦃chR : CharP R 3⦄ → #⟨ R ⟩ 2 * # 2 ≐ 𝟙
+    pub to_short_nf_spec : IsShortNf (to_short_nf • W)
+    pub «open» {ℓ κ} :
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Units-comm_group,
     subst, subst⁻¹, sym, Ω, ℕ, ∃, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌,
+    to_char_three_nf_spec =
+    to_char_three_nf_spec_of_b₂-eq-zero hb₂ =
+    to_char_two_j_eq_zero_nf = record { u = 𝟙; r = W.a₂; s = 𝟘; t = 𝟘 }
+    to_char_two_j_eq_zero_nf_spec ha₁ =
+    to_char_two_j_ne_zero_nf W ha₁ = record {
+    to_char_two_j_ne_zero_nf_spec W ha₁ =
+    to_char_two_nf W =
+    to_char_two_nf_spec as WeierstrassCurve-to_char_two_nf_spec
+    to_char_two_nf_spec W =
+    to_short_nf =
+    to_short_nf_of_char_three-two-mul-two-eq-one =
+    to_short_nf_spec =
+    unfoldable pub to_char_two_j_eq_zero_nf : VariableChange R
+    unfoldable pub to_char_two_j_ne_zero_nf :
+    unfoldable pub to_char_two_nf : (W : WeierstrassCurve F) ⦃dF : DecidableEq F⦄ → VariableChange F
+    unfoldable pub to_short_nf : VariableChange R
+    unfolding IsCharThreeNfᵖ
+    unfolding IsCharThreeNfᵖ
+    unfolding j
+    unfolding to_char_three_nf
+    unfolding to_char_two_j_eq_zero_nf
+    unfolding to_char_two_nf
+    unfolding to_short_nf
+    unfolding Units.mk0 to_char_two_j_ne_zero_nf
+    WeierstrassCurve, WeierstrassCurve-coded
+    WeierstrassCurve-has_smul, WeierstrassCurve-mul_action
+    WeierstrassCurve-VariableChange-coded, WeierstrassCurve-VariableChange-group,
+    WeierstrassCurve.a₁_of_IsCharNeTwoNf, WeierstrassCurve.b₂_of_IsCharNeTwoNf,
+    WeierstrassCurve.a₁_of_IsCharTwoJEqZeroNf, WeierstrassCurve.a₂_of_IsCharTwoJEqZeroNf,
+    WeierstrassCurve.a₁_of_IsCharTwoJNeZeroNf, WeierstrassCurve.b₂_of_IsCharTwoJNeZeroNf,
+    WeierstrassCurve.a₂_of_IsShortNf, WeierstrassCurve.to_char_ne_two_nf-u,
+    WeierstrassCurve.a₄_of_IsCharTwoJNeZeroNf, WeierstrassCurve.b₄_of_IsCharTwoJNeZeroNf,
+    WeierstrassCurve.b₂_of_IsCharTwoJEqZeroNf, WeierstrassCurve.b₄_of_IsCharTwoJEqZeroNf,
+    WeierstrassCurve.b₆_of_IsCharNeTwoNf, WeierstrassCurve.b₈_of_IsCharNeTwoNf,
+    WeierstrassCurve.b₆_of_IsCharTwoJNeZeroNf, WeierstrassCurve.c₆_of_IsCharTwoJNeZeroNf,
+    WeierstrassCurve.b₈_of_IsCharTwoJEqZeroNf, WeierstrassCurve.c₄_of_IsCharTwoJEqZeroNf,
+    WeierstrassCurve.b₈_of_IsCharTwoJNeZeroNf, WeierstrassCurve.Δ_of_IsCharTwoJNeZeroNf_of_char-two,
+    WeierstrassCurve.c₄_of_IsCharNeTwoNf, WeierstrassCurve.a₄_of_IsCharThreeJNeZeroNf,
+    WeierstrassCurve.c₄_of_IsCharTwoJNeZeroNf, WeierstrassCurve.c₆_of_IsCharNeTwoNf,
+    WeierstrassCurve.c₆_of_IsCharTwoJEqZeroNf, WeierstrassCurve.b₄_of_IsCharNeTwoNf,
+    WeierstrassCurve.j_of_IsCharTwoJNeZeroNf_of_char-two)
+    WeierstrassCurve.j_of_IsShortNf_of_char-three,
+    WeierstrassCurve.to_char_ne_two_nf-s, WeierstrassCurve.to_char_ne_two_nf-r,
+    WeierstrassCurve.to_char_ne_two_nf-t, WeierstrassCurve.a₃_of_IsCharNeTwoNf,
+    WeierstrassCurve.to_char_three_nf_spec)
+    WeierstrassCurve.Δ_of_IsCharNeTwoNf, WeierstrassCurve.j_of_IsCharThreeJNeZeroNf_of_char-three,
+    WeierstrassCurve.Δ_of_IsCharTwoJEqZeroNf, WeierstrassCurve.j_of_IsCharTwoJEqZeroNf_of_char-two,
+    }
+    «open» = Prf.open
     ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
+  --
+  -- ## Normal forms of characteristic = 2 and j = 0
+  -- ## Normal forms of characteristic = 2 and j ≠ 0
+  -- ## Normal forms of characteristic = 3 and j ≠ 0
+  -- ## Short normal form
+  -- + a₄X + a₆.
+  -- `to_short_nf_of_char_three`.
+  -- A `WeierstrassCurve` is in normal form of characteristic = 2 and j = 0, if its a₁ = a₂ = 0. In
+  -- A `WeierstrassCurve` is in normal form of characteristic = 2 and j ≠ 0, if its a₁ = 1 and
+  -- A `WeierstrassCurve` is in normal form of characteristic = 2, if it is
+  -- A `WeierstrassCurve` is in normal form of characteristic = 3 and j ≠ 0, if its
+  -- A `WeierstrassCurve` is in normal form of characteristic = 3, if it is
+  -- A `WeierstrassCurve` is in normal form of characteristic ≠ 2, if its a₁ = a₃ = 0. In other
+  -- A `WeierstrassCurve` is in short normal form, if its a₁, a₂, a₃ = 0. In other words it is
+  -- also the normal form of characteristic = 3 and j = 0.
+  -- a₁ = a₃ = a₄ = 0. In other words it is Y² = X³ + a₂X² + a₆.
+  -- a₃ = a₄ = 0. In other words it is Y² + XY = X³ + a₂X² + a₆.
+  -- For a `WeierstrassCurve` defined over a field of characteristic = 3,
+  -- It is the composition of an explicit change of variables with
+  -- other words it is Y² + a₃Y = X³ + a₄X + a₆.
+  -- there is an explicit change of variables of it to `IsCharThreeNf`, that is,
+  -- This is the normal form of characteristic ≠ 2 or 3, and
+  -- words it is Y² = X³ + a₂X² + a₄X + a₆.
+  -- Y² + a₃Y = X³ + a₄X + a₆ (`IsCharTwoJEqZeroNf`).
+  -- Y² + XY = X³ + a₂X² + a₆ (`IsCharTwoJNeZeroNf`) or
+  -- Y² = X³
+  -- Y² = X³ + a₂X² + a₆ (`IsCharThreeJNeZeroNf`) or
+  -- Y² = X³ + a₂X² + a₆ (`IsCharThreeJNeZeroNf`) or
+  -- Y² = X³ + a₄X + a₆ (`IsShortNf`).
+  -- Y² = X³ + a₄X + a₆ (`IsShortNf`).
+  abbrev pub IsCharNeTwoNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
+  abbrev pub IsCharThreeJNeZeroNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
+  abbrev pub IsCharTwoJEqZeroNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
+  abbrev pub IsCharTwoJNeZeroNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
+  abbrev pub IsShortNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
+  from IsCharNeTwoNf use encodes as IsCharNeTwoNf-encodes, mere as IsCharNeTwoNf-mere
+  from IsCharThreeJNeZeroNf use
+  from IsCharThreeNf use encodes as IsCharThreeNf-encodes, mere as IsCharThreeNf-mere
+  from IsCharTwoJEqZeroNf use encodes as IsCharTwoJEqZeroNf-encodes, mere as IsCharTwoJEqZeroNf-mere
+  from IsCharTwoJNeZeroNf use encodes as IsCharTwoJNeZeroNf-encodes, mere as IsCharTwoJNeZeroNf-mere
+  from IsCharTwoNf use encodes as IsCharTwoNf-encodes, mere as IsCharTwoNf-mere
+  from IsShortNf use encodes as IsShortNf-encodes, mere as IsShortNf-mere
+  instance pub is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf {ℓ} :
+  instance pub is_char_ne_two_nf_of_is_short_nf {ℓ} :
+  is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf W ⦃ctjnznW⦄ = record {
+  is_char_ne_two_nf_of_is_short_nf W ⦃snW⦄ = record { a₁' = snW.a₁'; a₃' = snW.a₃' }
+  IsCharNeTwoNfᵖ W = ⟪ IsCharNeTwoNf W ⟫
+  IsCharThreeJNeZeroNfᵖ W = ⟪ IsCharThreeJNeZeroNf W ⟫
+  IsCharThreeNfᵖ W = ⟪ IsCharThreeNfᴰ W ⟫
+  IsCharTwoJEqZeroNfᵖ W = ⟪ IsCharTwoJEqZeroNf W ⟫
+  IsCharTwoJNeZeroNfᵖ W = ⟪ IsCharTwoJNeZeroNf W ⟫
+  IsCharTwoNfᵖ W = ⟪ IsCharTwoNfᴰ W ⟫
+  IsShortNfᵖ W = ⟪ IsShortNf W ⟫
+  j_of_IsCharTwoJEqZeroNf F W =
+  j_of_IsCharTwoJEqZeroNf_of_char-two {F} W = rw (c₄_of_IsCharTwoJEqZeroNf_of_char-two W,
+  j_of_IsShortNf F W =
+  j_of_IsShortNf_of_char-three {F} W = rw (c₄_of_IsShortNf_of_char-three W,
+  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃chF : CharP F 2⦄
+  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃chF : CharP F 3⦄
+  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃chF : CharP F 3⦄
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ where
+  mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ where
+  pub from IsCharThreeNf use IsCharThreeNfᴰ
+  pub from IsCharTwoNf use IsCharTwoNfᴰ
+  pub from mathlib.Algebra.Group.Units.Defs.Units use val-inv-eq-inv-val
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
+  pub from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange.WeierstrassCurve use
+  pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
+  pub from mathlib.Base.Mere.Prf use «open»
+  pub from mathlib.Prelude.Base use mere
+  pub j_of_IsCharTwoJEqZeroNf {ℓ} :
+  pub j_of_IsCharTwoJEqZeroNf_of_char-two {ℓ} :
+  pub j_of_IsShortNf {ℓ} :
+  pub j_of_IsShortNf_of_char-three {ℓ} :
+  pub mod IsCharNeTwoNf where
+  pub mod IsCharThreeJNeZeroNf where
+  pub mod IsCharThreeNf where
+  pub mod IsCharThreeNf where
+  pub mod IsCharThreeNf where
+  pub mod IsCharTwoJEqZeroNf where
+  pub mod IsCharTwoJNeZeroNf where
+  pub mod IsCharTwoNf where
+  pub mod IsCharTwoNf where
+  pub mod IsShortNf where
+  pub mod Ring where
+  pub record IsCharNeTwoNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+  pub record IsCharThreeJNeZeroNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+  pub record IsCharThreeNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+  pub record IsCharTwoJEqZeroNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+  pub record IsCharTwoJNeZeroNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+  pub record IsCharTwoNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) : Type 0 where
+  pub record IsShortNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) : Type 0 where
+  pub to_char_three_nf_spec_of_b₂-ne-zero {ℓ} :
+  to_char_three_nf W =
+  to_char_three_nf_spec_of_b₂-ne-zero {F} ⦃cF⦄ ⦃fF⦄ ⦃chF⦄ W hb₂ =
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
+  unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
+  unfoldable pub from mathlib.Base.Int.Int use computes
+  unfoldable pub IsCharThreeNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
+  unfoldable pub IsCharTwoNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
+  unfoldable pub to_char_three_nf {ℓ} :
+  unfolding Int.computes List.foldr List.prod to_char_three_nf to_short_nf_of_char_three
+  unfolding j
+  unfolding j
+  unfolding j
+  unfolding j
+  }
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   (`WeierstrassCurve.exists_VariableChange-IsCharThreeNf`).
+--   (`WeierstrassCurve.exists_VariableChange-IsCharTwoNf`).
+--   3), then for any `WeierstrassCurve` there exists a change of variables which will change it
+--   `WeierstrassCurve.to_short_nf` and `WeierstrassCurve.to_short_nf_spec`.
+--   a `WeierstrassCurve` is of form Y² + XY = X³ + a₂X² + a₆ or
+--   a `WeierstrassCurve` is of form Y² = X³ + a₂X² + a₆ or Y² = X³ + a₄X + a₆.
+--   also the normal form of characteristic = 3 and j = 0.
+--   and `WeierstrassCurve.to_char_three_nf_spec_of_b₂-ne-zero`).
+--   and `WeierstrassCurve.to_char_two_j_eq_zero_nf_spec`).
+--   and `WeierstrassCurve.to_char_two_j_ne_zero_nf_spec`).
+--   and `WeierstrassCurve.to_short_nf_of_char_three_spec`).
+--   change it into such normal form (see `WeierstrassCurve.to_char_three_nf`
+--   change it into such normal form (see `WeierstrassCurve.to_char_two_j_eq_zero_nf`
+--   change it into such normal form (see `WeierstrassCurve.to_char_two_j_ne_zero_nf`
+--   change it into such normal form (see `WeierstrassCurve.to_short_nf_of_char_three`
+--   elliptic curve, this is equivalent to j = 0), there exists a change of variables which will
+--   elliptic curve, this is equivalent to j = 0), there exists a change of variables which will
+--   elliptic curve, this is equivalent to j ≠ 0), there exists a change of variables which will
+--   elliptic curve, this is equivalent to j ≠ 0), there exists a change of variables which will
+--   If 2 and 3 are invertible in the ring (for example, if it is a field of characteristic ≠ 2 or
+--   If 2 is invertible in the ring (for example, if it is a field of characteristic ≠ 2),
+--   If the field is of characteristic = 2, then for any `WeierstrassCurve` there exists a change of
+--   If the field is of characteristic = 2, then for any `WeierstrassCurve` with `a₁ ≢ 𝟘` (for an
+--   If the field is of characteristic = 3, then for any `WeierstrassCurve` there exists a change of
+--   If the field is of characteristic = 3, then for any `WeierstrassCurve` with `b₂ ≢ 𝟘` (for an
+--   If the ring is of characteristic = 2, then for any `WeierstrassCurve` with `a₁ ≡ 𝟘` (for an
+--   If the ring is of characteristic = 3, then for any `WeierstrassCurve` with `b₂ ≡ 𝟘` (for an
+--   into such normal form (`WeierstrassCurve.exists_VariableChange-IsShortNf`). See also
+--   it into such normal form (`WeierstrassCurve.exists_VariableChange-IsCharNeTwoNf`).
+--   It is the normal form of characteristic = 3.
+--   of form Y² + a₃Y = X³ + a₄X + a₆. It is the normal form of characteristic = 2 and j = 0.
+--   of form Y² + XY = X³ + a₂X² + a₆. It is the normal form of characteristic = 2 and j ≠ 0.
+--   of form Y² = X³ + a₂X² + a₄X + a₆. It is the normal form of characteristic ≠ 2.
+--   of form Y² = X³ + a₂X² + a₆. It is the normal form of characteristic = 3 and j ≠ 0.
+--   of form Y² = X³ + a₄X + a₆. It is the normal form of characteristic ≠ 2 or 3, and
+--   See also `WeierstrassCurve.to_char_ne_two_nf` and `WeierstrassCurve.to_char_ne_two_nf_spec`.
+--   See also `WeierstrassCurve.to_char_three_nf` and `WeierstrassCurve.to_char_three_nf_spec`.
+--   See also `WeierstrassCurve.to_char_two_nf` and `WeierstrassCurve.to_char_two_nf_spec`.
+--   then for any `WeierstrassCurve` there exists a change of variables which will change
+--   variables which will change it into such normal form
+--   variables which will change it into such normal form
+--   Y² + a₃Y = X³ + a₄X + a₆. It is the normal form of characteristic = 2.
+-- # Some normal forms of elliptic curves
+-- ## Main definitions and results
+-- ## Normal forms of characteristic = 2
+-- ## Normal forms of characteristic = 3
+-- ## Normal forms of characteristic ≠ 2
+-- ## References
+-- ## Tags
+-- * [J Silverman, *The Arithmetic of Elliptic Curves*][silverman2009]
+-- - `WeierstrassCurve.IsCharNeTwoNf` is a class which asserts that a `WeierstrassCurve` is
+-- - `WeierstrassCurve.IsCharThreeJNeZeroNf` is a class which asserts that a `WeierstrassCurve` is
+-- - `WeierstrassCurve.IsCharThreeNf` is the combination of the above two, that is, asserts that
+-- - `WeierstrassCurve.IsCharTwoJEqZeroNf` is a class which asserts that a `WeierstrassCurve` is
+-- - `WeierstrassCurve.IsCharTwoJNeZeroNf` is a class which asserts that a `WeierstrassCurve` is
+-- - `WeierstrassCurve.IsCharTwoNf` is the combination of the above two, that is, asserts that
+-- - `WeierstrassCurve.IsShortNf` is a class which asserts that a `WeierstrassCurve` is
+-- Authors: Jz Pan
+-- Copyright (c) 2024 Jz Pan. All rights reserved.
+-- elliptic curve, weierstrass equation, normal form
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The following normal forms are in [silverman2009], Appendix A, Proposition 1.1.
+-- The following normal forms are in [silverman2009], section III.1, page 42.
+-- This file defines some normal forms of Weierstrass equations of elliptic curves.
+-- ── rulesets
+from mathlib.Algebra.CharP.Defs use CharP
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.Group.Invertible.Defs use Invertible, mul-inv_of_cancel_left', ⅟◌
+from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange use
+from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass use
+from mathlib.Base.Exact.Short use eq_out
+from mathlib.Instances.Parts.Ring use actions, domains, encodings, fields
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
 from mathlib.Prelude.Basic use DecidableEq, classical_eq, dite, dite-eq_left, dite-eq_right
 from mathlib.Solve.Omega use nat_arith
 from mathlib.SolverAdapter.Clearing use field_simp
@@ -126,1150 +1245,31 @@ from mathlib.SolverAdapter.FieldSimp use in_field'
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination
 from std.Logic use ◌≢◌
 mod Int where
-  unfoldable pub from mathlib.Base.Int.Int use computes
 mod Prf where
-  pub from mathlib.Base.Mere.Prf use «open»
-
-mod Tactic where
-  pub mod Ring where
-    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use add-pf-zero-add
-
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use val-inv-eq-inv-val
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
-
-pub mod WeierstrassCurve where
-  pub from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange.WeierstrassCurve use
-      VariableChange, has_smul
-  pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
-      IsElliptic, b₂-eq_1, b₄, b₄-eq_1, b₆, b₆-eq_1, b₆_of_char-two, b₈, b₈-eq_1, coe-Δ', c₄,
-      c₄-eq_1, c₆, c₆-eq_1, j-eq_1, Δ', Δ-eq_1
-  unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
-      b₂, j, Δ
-
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- ## Normal forms of characteristic ≠ 2
-
-pub mod WeierstrassCurve where
-  -- A `WeierstrassCurve` is in normal form of characteristic ≠ 2, if its a₁ = a₃ = 0. In other
-  -- words it is Y² = X³ + a₂X² + a₄X + a₆.
-  pub record IsCharNeTwoNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-      : Type 0 where
-    pub a₁' : W.a₁ ≐ 𝟘
-    pub a₃' : W.a₃ ≐ 𝟘
-
-  abbrev pub IsCharNeTwoNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
-  IsCharNeTwoNfᵖ W = ⟪ IsCharNeTwoNf W ⟫
-
-  pub mod IsCharNeTwoNf where
-    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
-      instance abbrev pub encodes : Enc (IsCharNeTwoNf W)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsCharNeTwoNf W)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (a₁ : W.a₁ ≐ 𝟘) (a₃ : W.a₃ ≐ 𝟘) → IsCharNeTwoNf W
-      mk a₁ a₃ = record { a₁' = a₁; a₃' = a₃ }
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub a₁ : {W : WeierstrassCurve R} ⦃i : IsCharNeTwoNf W⦄ → W.a₁ ≡ 𝟘
-      a₁ ⦃i⦄ = dec i.a₁'
-
-      pub a₃ : {W : WeierstrassCurve R} ⦃i : IsCharNeTwoNf W⦄ → W.a₃ ≡ 𝟘
-      a₃ ⦃i⦄ = dec i.a₃'
-
-      pub iff : (W : WeierstrassCurve R) → IsCharNeTwoNf W ↔ W.a₁ ≡ 𝟘 × W.a₃ ≡ 𝟘
-      iff W = (λ h. (out_eq h.a₁', out_eq h.a₃'), λ h. mk (enc h.0) (enc h.1))
-
-      pub intro : {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟘) (a₃ : W.a₃ ≡ 𝟘) → IsCharNeTwoNf W
-      intro a₁ a₃ = record { a₁' = in_eq a₁; a₃' = in_eq a₃ }
-
-  from IsCharNeTwoNf use encodes as IsCharNeTwoNf-encodes, mere as IsCharNeTwoNf-mere
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    mod _ ⦃cntnW : IsCharNeTwoNf W⦄ where
-      pub a₁_of_IsCharNeTwoNf : W.a₁ ≡ 𝟘
-      a₁_of_IsCharNeTwoNf = IsCharNeTwoNf.a₁ {W = W}
-
-      pub a₃_of_IsCharNeTwoNf : W.a₃ ≡ 𝟘
-      a₃_of_IsCharNeTwoNf = IsCharNeTwoNf.a₃ {W = W}
-
-      pub b₂_of_IsCharNeTwoNf : b₂ W ≡ # 4 * W.a₂
-      b₂_of_IsCharNeTwoNf =
-          rw (b₂-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharNeTwoNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub b₄_of_IsCharNeTwoNf : b₄ W ≡ # 2 * W.a₄
-      b₄_of_IsCharNeTwoNf =
-          rw (b₄-eq_1, Up.NormalForms.WeierstrassCurve.a₃_of_IsCharNeTwoNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub b₆_of_IsCharNeTwoNf : b₆ W ≡ # 4 * W.a₆
-      b₆_of_IsCharNeTwoNf =
-          rw (b₆-eq_1, Up.NormalForms.WeierstrassCurve.a₃_of_IsCharNeTwoNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub b₈_of_IsCharNeTwoNf : b₈ W ≡ # 4 * W.a₂ * W.a₆ - W.a₄ ^ₙ 2
-      b₈_of_IsCharNeTwoNf =
-          rw (b₈-eq_1 {R = R}, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharNeTwoNf {R = R},
-              Up.NormalForms.WeierstrassCurve.a₃_of_IsCharNeTwoNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub c₄_of_IsCharNeTwoNf : c₄ W ≡ # 16 * W.a₂ ^ₙ 2 - # 48 * W.a₄
-      c₄_of_IsCharNeTwoNf =
-          rw (c₄-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharNeTwoNf,
-              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharNeTwoNf)
-            (by_ring (reify terms) tt)
-
-      pub c₆_of_IsCharNeTwoNf : c₆ W ≡ -# 64 * W.a₂ ^ₙ 3 + # 288 * W.a₂ * W.a₄ - # 864 * W.a₆
-      c₆_of_IsCharNeTwoNf =
-          rw (c₆-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharNeTwoNf,
-              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharNeTwoNf,
-              Up.NormalForms.WeierstrassCurve.b₆_of_IsCharNeTwoNf)
-            (by_ring (reify terms) tt)
-
-      pub Δ_of_IsCharNeTwoNf :
-          Δ W
-          ≡ -# 64 * W.a₂ ^ₙ 3 * W.a₆
-            + # 16 * W.a₂ ^ₙ 2 * W.a₄ ^ₙ 2
-            - # 64 * W.a₄ ^ₙ 3
-            - # 432 * W.a₆ ^ₙ 2
-            + # 288 * W.a₂ * W.a₄ * W.a₆
-      Δ_of_IsCharNeTwoNf =
-          rw (Δ-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharNeTwoNf,
-              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharNeTwoNf,
-              Up.NormalForms.WeierstrassCurve.b₆_of_IsCharNeTwoNf,
-              Up.NormalForms.WeierstrassCurve.b₈_of_IsCharNeTwoNf)
-            (by_ring (reify terms) tt)
-
-    mod _ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
-      -- There is an explicit change of variables of a `WeierstrassCurve` to
-      -- a normal form of characteristic ≠ 2, provided that 2 is invertible in the ring.
-      unfoldable pub to_char_ne_two_nf : VariableChange R
-      to_char_ne_two_nf = record { u = 𝟙; r = 𝟘; s = ⅟ (# 2) * - W.a₁; t = ⅟ (# 2) * - W.a₃ }
-
-      pub to_char_ne_two_nf-u : to_char_ne_two_nf.u ≡ 𝟙
-      unfolding to_char_ne_two_nf
-      to_char_ne_two_nf-u = refl
-
-      pub to_char_ne_two_nf-s : to_char_ne_two_nf.s ≡ ⅟ (# 2) * - W.a₁
-      unfolding to_char_ne_two_nf
-      to_char_ne_two_nf-s = refl
-
-      pub to_char_ne_two_nf-r : to_char_ne_two_nf.r ≡ 𝟘
-      unfolding to_char_ne_two_nf
-      to_char_ne_two_nf-r = refl
-
-      pub to_char_ne_two_nf-t : to_char_ne_two_nf.t ≡ ⅟ (# 2) * - W.a₃
-      unfolding to_char_ne_two_nf
-      to_char_ne_two_nf-t = refl
-
-      pub to_char_ne_two_nf_spec : IsCharNeTwoNf (to_char_ne_two_nf • W)
-      unfolding to_char_ne_two_nf
-      to_char_ne_two_nf_spec =
-          IsCharNeTwoNf.intro
-            (simp (mul-neg {α = R} _, mul-inv_of_cancel_left' {α = R}, add-neg_cancel {G = R} _,
-              mul-zero {M₀ = R} _))
-            (simp (one-pow {M = R}, zero-mul {M₀ = R} _, add-zero {M = R} _, mul-neg {α = R} _,
-              mul-inv_of_cancel_left' {α = R}, add-neg_cancel {G = R} _, mul-zero {M₀ = R} _))
-
-      pub exists_VariableChange-IsCharNeTwoNf : ∃ λ (C : VariableChange R). IsCharNeTwoNf (C • W)
-      exists_VariableChange-IsCharNeTwoNf = ∣ (to_char_ne_two_nf, to_char_ne_two_nf_spec) ∣₁
-
-  -- ## Short normal form
-
-  -- A `WeierstrassCurve` is in short normal form, if its a₁, a₂, a₃ = 0. In other words it is
-  -- Y² = X³
-  -- + a₄X + a₆.
-  --
-  -- This is the normal form of characteristic ≠ 2 or 3, and
-  -- also the normal form of characteristic = 3 and j = 0.
-  pub record IsShortNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) : Type 0 where
-    pub a₁' : W.a₁ ≐ 𝟘
-    pub a₂' : W.a₂ ≐ 𝟘
-    pub a₃' : W.a₃ ≐ 𝟘
-
-  abbrev pub IsShortNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
-  IsShortNfᵖ W = ⟪ IsShortNf W ⟫
-
-  pub mod IsShortNf where
-    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
-      instance abbrev pub encodes : Enc (IsShortNf W)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsShortNf W)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (a₁ : W.a₁ ≐ 𝟘) (a₂ : W.a₂ ≐ 𝟘) (a₃ : W.a₃ ≐ 𝟘) → IsShortNf W
-      mk a₁ a₂ a₃ = record { a₁' = a₁; a₂' = a₂; a₃' = a₃ }
-
-    pub intro {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟘)
-        (a₂ : W.a₂ ≡ 𝟘) (a₃ : W.a₃ ≡ 𝟘)
-        → IsShortNf W
-    intro a₁ a₂ a₃ = record { a₁' = in_eq a₁; a₂' = in_eq a₂; a₃' = in_eq a₃ }
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {W : WeierstrassCurve R} ⦃i : IsShortNf W⦄ where
-        pub a₁ : W.a₁ ≡ 𝟘
-        a₁ = dec i.a₁'
-
-        pub a₂ : W.a₂ ≡ 𝟘
-        a₂ = dec i.a₂'
-
-        pub a₃ : W.a₃ ≡ 𝟘
-        a₃ = dec i.a₃'
-
-      pub iff : (W : WeierstrassCurve R) → IsShortNf W ↔ W.a₁ ≡ 𝟘 × (W.a₂ ≡ 𝟘 × W.a₃ ≡ 𝟘)
-      iff W = (λ h. (out_eq h.a₁', (out_eq h.a₂', out_eq h.a₃')),
-          λ (a, (b, c)). mk (in_eq a) (in_eq b) (in_eq c))
-
-  from IsShortNf use encodes as IsShortNf-encodes, mere as IsShortNf-mere
-
-  instance pub is_char_ne_two_nf_of_is_short_nf {ℓ} :
-      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) ⦃snW : IsShortNf W⦄ → IsCharNeTwoNf W
-  is_char_ne_two_nf_of_is_short_nf W ⦃snW⦄ = record { a₁' = snW.a₁'; a₃' = snW.a₃' }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    mod _ ⦃snW : IsShortNf W⦄ where
-      pub a₁_of_IsShortNf : W.a₁ ≡ 𝟘
-      a₁_of_IsShortNf = IsShortNf.a₁ {W = W}
-
-      pub a₂_of_IsShortNf : W.a₂ ≡ 𝟘
-      a₂_of_IsShortNf = IsShortNf.a₂ {W = W}
-
-      pub a₃_of_IsShortNf : W.a₃ ≡ 𝟘
-      a₃_of_IsShortNf = IsShortNf.a₃ {W = W}
-
-      pub b₂_of_IsShortNf : b₂ W ≡ 𝟘
-      b₂_of_IsShortNf = simp (b₂_of_IsCharNeTwoNf, Up.NormalForms.WeierstrassCurve.a₂_of_IsShortNf,
-          mul-zero {M₀ = R} _)
-
-      pub b₄_of_IsShortNf : b₄ W ≡ # 2 * W.a₄
-      b₄_of_IsShortNf = b₄_of_IsCharNeTwoNf _
-
-      pub b₆_of_IsShortNf : b₆ W ≡ # 4 * W.a₆
-      b₆_of_IsShortNf = b₆_of_IsCharNeTwoNf _
-
-      pub b₈_of_IsShortNf : b₈ W ≡ - W.a₄ ^ₙ 2
-      b₈_of_IsShortNf = rw (b₈_of_IsCharNeTwoNf W, a₂_of_IsShortNf, mul-zero {M₀ = R},
-          zero-mul {M₀ = R}, zero-sub {G = R})
-
-      pub c₄_of_IsShortNf : c₄ W ≡ -# 48 * W.a₄
-      c₄_of_IsShortNf = rw (c₄_of_IsCharNeTwoNf W, a₂_of_IsShortNf) (by_ring (reify terms) tt)
-
-      pub c₆_of_IsShortNf : c₆ W ≡ -# 864 * W.a₆
-      c₆_of_IsShortNf = rw (c₆_of_IsCharNeTwoNf W, a₂_of_IsShortNf) (by_ring (reify terms) tt)
-
-      pub Δ_of_IsShortNf : Δ W ≡ -# 16 * (# 4 * W.a₄ ^ₙ 3 + # 27 * W.a₆ ^ₙ 2)
-      Δ_of_IsShortNf =
-          rw (Δ_of_IsCharNeTwoNf {R = R}, Up.NormalForms.WeierstrassCurve.a₂_of_IsShortNf {R = R})
-            (by_ring (reify terms) tt)
-
-    mod _ ⦃chR : CharP R 3⦄ ⦃snW : IsShortNf W⦄ where
-      pub b₄_of_IsShortNf_of_char-three : b₄ W ≡ - W.a₄
-      b₄_of_IsShortNf_of_char-three =
-          let e : # 2 * W.a₄ ≡ # 3 * W.a₄ + - W.a₄ = by_ring (reify terms) tt in
-          rw (b₄_of_IsShortNf, e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R},
-            Tactic.Ring.add-pf-zero-add {R = R})
-
-      pub b₆_of_IsShortNf_of_char-three : b₆ W ≡ W.a₆
-      b₆_of_IsShortNf_of_char-three =
-          let e : # 4 * W.a₆ ≡ # 3 * W.a₆ + W.a₆ = by_ring (reify terms) tt in
-          rw (b₆_of_IsShortNf, e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R},
-            Tactic.Ring.add-pf-zero-add {R = R})
-
-      pub c₄_of_IsShortNf_of_char-three : c₄ W ≡ 𝟘
-      c₄_of_IsShortNf_of_char-three =
-          let e : - # 48 * W.a₄ ≡ # 3 * (- # 16 * W.a₄) = by_ring (reify terms) tt in
-          rw (c₄_of_IsShortNf, e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R})
-
-      pub c₆_of_IsShortNf_of_char-three : c₆ W ≡ 𝟘
-      c₆_of_IsShortNf_of_char-three =
-          let e : - # 864 * W.a₆ ≡ # 3 * (- # 288 * W.a₆) = by_ring (reify terms) tt in
-          rw (c₆_of_IsShortNf, e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R})
-
-      pub Δ_of_IsShortNf_of_char-three : Δ W ≡ - W.a₄ ^ₙ 3
-      Δ_of_IsShortNf_of_char-three =
-          rw Δ_of_IsShortNf
-            let e : - # 16 * (# 4 * W.a₄ ^ₙ 3 + # 27 * W.a₆ ^ₙ 2)
-                  ≡ - W.a₄ ^ₙ 3 + # 3 * (- # 21 * W.a₄ ^ₙ 3 - # 144 * W.a₆ ^ₙ 2) =
-                by_ring (reify terms) tt in
-              rw (e, CharP.cast-eq-zero R 3, zero-mul {M₀ = R}, add-zero {M = R}) refl
-
-  pub j_of_IsShortNf {ℓ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃ellW : IsElliptic W⦄
-      ⦃snW : IsShortNf W⦄
-      → j W ≡ # 6912 * W.a₄ ^ₙ 3 / (# 4 * W.a₄ ^ₙ 3 + # 27 * W.a₆ ^ₙ 2)
-  unfolding j
-  j_of_IsShortNf F W =
-      let h = rw (coe-Δ' W, Δ_of_IsShortNf W) at (Units.ne-zero (Δ' W)) in
-      let e : j W ≡ (Δ' W ⁻¹).val * c₄ W ^ₙ 3 = refl in
-      e
-      ∙ rw (Units.val-inv-eq-inv-val (Δ' W), ← div-eq-inv-mul, coe-Δ' W, c₄_of_IsShortNf W,
-            Δ_of_IsShortNf W)
-          ((div-eq-div_iff h (right_ne-zero_of_mul h)).1 (by_ring (reify terms) tt))
-
-  pub j_of_IsShortNf_of_char-three {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃chF : CharP F 3⦄
-      ⦃ellW : IsElliptic W⦄ ⦃snW : IsShortNf W⦄
-      → j W ≡ 𝟘
-  unfolding j
-  j_of_IsShortNf_of_char-three {F} W = rw (c₄_of_IsShortNf_of_char-three W,
-      zero-pow {M₀ = F} {n = 3} λ h. omega nat_arith, mul-zero {M₀ = F})
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-      ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ ⦃inst' : Invertible (#⟨ R ⟩ 3)⦄ where
-    -- There is an explicit change of variables of a `WeierstrassCurve` to a short normal form,
-    -- provided that 2 and 3 are invertible in the ring. It is the composition of an explicit change
-    -- of variables with `to_char_ne_two_nf`.
-    unfoldable pub to_short_nf : VariableChange R
-    to_short_nf =
-        record { u = 𝟙; r = ⅟ (# 3) * - (to_char_ne_two_nf W • W).a₂; s = 𝟘; t = 𝟘 }
-        * to_char_ne_two_nf W
-
-    pub to_short_nf_spec : IsShortNf (to_short_nf • W)
-    unfolding to_short_nf
-    to_short_nf_spec =
-        rw (mul-smul _ _ W)
-          let t = to_char_ne_two_nf_spec W in
-            let a = a₁_of_IsCharNeTwoNf _ ⦃cntnW = t⦄ in
-            let b = a₃_of_IsCharNeTwoNf _ ⦃cntnW = t⦄ in
-            record {
-              a₁' = in_eq (rw a (by_ring (reify terms) tt));
-              a₂' =
-                  in_eq (rw (mul-inv_of_cancel_left' {α = R} (#◌ 3) _) (by_ring (reify terms) tt));
-              a₃' = in_eq (rw (a, b) (by_ring (reify terms) tt));
-            }
-
-    pub exists_VariableChange-IsShortNf : ∃ λ (C : VariableChange R). IsShortNf (C • W)
-    exists_VariableChange-IsShortNf = ∣ (to_short_nf, to_short_nf_spec) ∣₁
-
-  -- ## Normal forms of characteristic = 3 and j ≠ 0
-
-  -- A `WeierstrassCurve` is in normal form of characteristic = 3 and j ≠ 0, if its
-  -- a₁ = a₃ = a₄ = 0. In other words it is Y² = X³ + a₂X² + a₆.
-  pub record IsCharThreeJNeZeroNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-      : Type 0 where
-    pub a₁' : W.a₁ ≐ 𝟘
-    pub a₃' : W.a₃ ≐ 𝟘
-    pub a₄' : W.a₄ ≐ 𝟘
-
-  abbrev pub IsCharThreeJNeZeroNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
-  IsCharThreeJNeZeroNfᵖ W = ⟪ IsCharThreeJNeZeroNf W ⟫
-
-  pub mod IsCharThreeJNeZeroNf where
-    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
-      instance abbrev pub encodes : Enc (IsCharThreeJNeZeroNf W)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsCharThreeJNeZeroNf W)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (a₁ : W.a₁ ≐ 𝟘) (a₃ : W.a₃ ≐ 𝟘) (a₄ : W.a₄ ≐ 𝟘) → IsCharThreeJNeZeroNf W
-      mk a₁ a₃ a₄ = record { a₁' = a₁; a₃' = a₃; a₄' = a₄ }
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {W : WeierstrassCurve R} ⦃i : IsCharThreeJNeZeroNf W⦄ where
-        pub a₁ : W.a₁ ≡ 𝟘
-        a₁ = dec i.a₁'
-
-        pub a₃ : W.a₃ ≡ 𝟘
-        a₃ = dec i.a₃'
-
-        pub a₄ : W.a₄ ≡ 𝟘
-        a₄ = dec i.a₄'
-
-      pub iff : (W : WeierstrassCurve R) → IsCharThreeJNeZeroNf W ↔ W.a₁ ≡ 𝟘 × (W.a₃ ≡ 𝟘 × W.a₄ ≡ 𝟘)
-      iff W = (λ h. (out_eq h.a₁', (out_eq h.a₃', out_eq h.a₄')),
-          λ h. mk (enc h.0) (enc h.1.0) (enc h.1.1))
-
-      pub intro : {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟘) (a₃ : W.a₃ ≡ 𝟘) (a₄ : W.a₄ ≡ 𝟘)
-          → IsCharThreeJNeZeroNf W
-      intro a₁ a₃ a₄ = record { a₁' = in_eq a₁; a₃' = in_eq a₃; a₄' = in_eq a₄ }
-
-  from IsCharThreeJNeZeroNf use
-      encodes as IsCharThreeJNeZeroNf-encodes, mere as IsCharThreeJNeZeroNf-mere
-
-  instance pub is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf {ℓ} :
-      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄
-      → IsCharNeTwoNf W
-  is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf W ⦃ctjnznW⦄ = record {
-    a₁' = ctjnznW.a₁';
-    a₃' = ctjnznW.a₃';
-  }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    mod _ ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ where
-      pub a₁_of_IsCharThreeJNeZeroNf : W.a₁ ≡ 𝟘
-      a₁_of_IsCharThreeJNeZeroNf = eq_out ctjnznW.a₁' cR
-
-      pub a₃_of_IsCharThreeJNeZeroNf : W.a₃ ≡ 𝟘
-      a₃_of_IsCharThreeJNeZeroNf = eq_out ctjnznW.a₃' cR
-
-      pub a₄_of_IsCharThreeJNeZeroNf : W.a₄ ≡ 𝟘
-      a₄_of_IsCharThreeJNeZeroNf = eq_out ctjnznW.a₄' cR
-
-      pub b₂_of_IsCharThreeJNeZeroNf : b₂ W ≡ # 4 * W.a₂
-      b₂_of_IsCharThreeJNeZeroNf = b₂_of_IsCharNeTwoNf _
-
-      pub b₄_of_IsCharThreeJNeZeroNf : b₄ W ≡ 𝟘
-      b₄_of_IsCharThreeJNeZeroNf = rw (b₄_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf, mul-zero)
-
-      pub b₆_of_IsCharThreeJNeZeroNf : b₆ W ≡ # 4 * W.a₆
-      b₆_of_IsCharThreeJNeZeroNf = b₆_of_IsCharNeTwoNf _
-
-      pub b₈_of_IsCharThreeJNeZeroNf : b₈ W ≡ # 4 * W.a₂ * W.a₆
-      b₈_of_IsCharThreeJNeZeroNf =
-          rw (b₈_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf) (by_ring (reify terms) tt)
-
-      pub c₄_of_IsCharThreeJNeZeroNf : c₄ W ≡ # 16 * W.a₂ ^ₙ 2
-      c₄_of_IsCharThreeJNeZeroNf =
-          rw
-            (c₄_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf, mul-zero {M₀ = R}, sub-zero {G = R})
-
-      pub c₆_of_IsCharThreeJNeZeroNf : c₆ W ≡ -# 64 * W.a₂ ^ₙ 3 - # 864 * W.a₆
-      c₆_of_IsCharThreeJNeZeroNf =
-          rw
-            (c₆_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf, mul-zero {M₀ = R}, add-zero {M = R})
-
-      pub Δ_of_IsCharThreeJNeZeroNf : Δ W ≡ -# 64 * W.a₂ ^ₙ 3 * W.a₆ - # 432 * W.a₆ ^ₙ 2
-      Δ_of_IsCharThreeJNeZeroNf =
-          rw (Δ_of_IsCharNeTwoNf W, a₄_of_IsCharThreeJNeZeroNf) (by_ring (reify terms) tt)
-
-    mod _ ⦃chR : CharP R 3⦄ ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ where
-      pub b₂_of_IsCharThreeJNeZeroNf_of_char-three : b₂ W ≡ W.a₂
-      b₂_of_IsCharThreeJNeZeroNf_of_char-three =
-          rw Up.NormalForms.WeierstrassCurve.b₂_of_IsCharThreeJNeZeroNf (
-            LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₂)
-              (by_ring (reify terms) tt))
-
-      pub b₆_of_IsCharThreeJNeZeroNf_of_char-three : b₆ W ≡ W.a₆
-      b₆_of_IsCharThreeJNeZeroNf_of_char-three =
-          rw Up.NormalForms.WeierstrassCurve.b₆_of_IsCharThreeJNeZeroNf (
-            LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₆)
-              (by_ring (reify terms) tt))
-
-      pub b₈_of_IsCharThreeJNeZeroNf_of_char-three : b₈ W ≡ W.a₂ * W.a₆
-      b₈_of_IsCharThreeJNeZeroNf_of_char-three =
-          rw Up.NormalForms.WeierstrassCurve.b₈_of_IsCharThreeJNeZeroNf (
-            LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (W.a₂ * W.a₆))
-              (by_ring (reify terms) tt))
-
-      pub c₄_of_IsCharThreeJNeZeroNf_of_char-three : c₄ W ≡ W.a₂ ^ₙ 2
-      c₄_of_IsCharThreeJNeZeroNf_of_char-three =
-          rw Up.NormalForms.WeierstrassCurve.c₄_of_IsCharThreeJNeZeroNf (
-            LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (# 5 * W.a₂ ^ₙ 2))
-              (by_ring (reify terms) tt))
-
-      pub c₆_of_IsCharThreeJNeZeroNf_of_char-three : c₆ W ≡ - W.a₂ ^ₙ 3
-      c₆_of_IsCharThreeJNeZeroNf_of_char-three =
-          rw Up.NormalForms.WeierstrassCurve.c₆_of_IsCharThreeJNeZeroNf (
-            LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3)
-                (-# 21 * W.a₂ ^ₙ 3 - # 288 * W.a₆))
-              (by_ring (reify terms) tt))
-
-      pub Δ_of_IsCharThreeJNeZeroNf_of_char-three : Δ W ≡ - W.a₂ ^ₙ 3 * W.a₆
-      Δ_of_IsCharThreeJNeZeroNf_of_char-three =
-          rw Up.NormalForms.WeierstrassCurve.Δ_of_IsCharThreeJNeZeroNf (
-            LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3)
-                (-# 21 * W.a₂ ^ₙ 3 * W.a₆ - # 144 * W.a₆ ^ₙ 2))
-              (by_ring (reify terms) tt))
-
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃chF : CharP F 3⦄
-      ⦃ellW : IsElliptic W⦄ ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ where
-    pub j_of_IsCharThreeJNeZeroNf_of_char-three : j W ≡ - W.a₂ ^ₙ 3 / W.a₆
-    unfolding j
-    j_of_IsCharThreeJNeZeroNf_of_char-three =
-        let h =
-          rw (coe-Δ' W, Δ_of_IsCharThreeJNeZeroNf_of_char-three W) at (Units.ne-zero (Δ' W)) in
-        let e : j W ≡ (Δ' W ⁻¹).val * c₄ W ^ₙ 3 = refl in
-        e
-        ∙ rw (Units.val-inv-eq-inv-val (Δ' W), ← div-eq-inv-mul, coe-Δ' W,
-              c₄_of_IsCharThreeJNeZeroNf_of_char-three W, Δ_of_IsCharThreeJNeZeroNf_of_char-three W)
-            ((div-eq-div_iff h (right_ne-zero_of_mul h)).1 (by_ring (reify terms) tt))
-
-    pub j-ne-zero_of_IsCharThreeJNeZeroNf_of_char-three : j W ≢ 𝟘
-    j-ne-zero_of_IsCharThreeJNeZeroNf_of_char-three =
-        rw Up.NormalForms.WeierstrassCurve.j_of_IsCharThreeJNeZeroNf_of_char-three (
-          div-ne-zero_iff.1
-            let h = Units.ne-zero (Δ' W) in
-              simp mul-ne-zero_iff at (rw (coe-Δ', Δ_of_IsCharThreeJNeZeroNf_of_char-three) at h))
-
+mod Tactic where
+mod Units where
+pub from WeierstrassCurve use
+pub from WeierstrassCurve use
+pub from WeierstrassCurve use
 pub from WeierstrassCurve.IsCharNeTwoNf use
-    encodes as WeierstrassCurve-IsCharNeTwoNf-encodes, mere as WeierstrassCurve-IsCharNeTwoNf-mere
-pub from WeierstrassCurve.IsShortNf use
-    encodes as WeierstrassCurve-IsShortNf-encodes, mere as WeierstrassCurve-IsShortNf-mere
-pub from WeierstrassCurve use
-    is_char_ne_two_nf_of_is_short_nf as WeierstrassCurve-is_char_ne_two_nf_of_is_short_nf,
-    is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf as WeierstrassCurve-is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf
 pub from WeierstrassCurve.IsCharThreeJNeZeroNf use
-    encodes as WeierstrassCurve-IsCharThreeJNeZeroNf-encodes,
-    mere as WeierstrassCurve-IsCharThreeJNeZeroNf-mere
-
--- ## Normal forms of characteristic = 3
-
-pub mod WeierstrassCurve where
-  pub mod IsCharThreeNf where
-    pub data IsCharThreeNfᴰ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-        : Type 0 where
-      of_j_ne_zeroᴰ : WeierstrassCurve.IsCharThreeJNeZeroNf W → IsCharThreeNfᴰ W
-      of_j_eq_zeroᴰ : WeierstrassCurve.IsShortNf W → IsCharThreeNfᴰ W
-
-  pub from IsCharThreeNf use IsCharThreeNfᴰ
-
-  unfoldable pub IsCharThreeNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
-  IsCharThreeNfᵖ W = ⟪ IsCharThreeNfᴰ W ⟫
-
-  pub mod IsCharThreeNf where
-    pub «open» {ℓ κ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} {Goal : Type κ} ⦃mGoal : Mere Goal⦄
-        → El (IsCharThreeNfᵖ W)
-        → (IsCharThreeNfᴰ W → Goal)
-        → Goal
-    unfolding IsCharThreeNfᵖ
-    «open» = Prf.open
-
-  -- A `WeierstrassCurve` is in normal form of characteristic = 3, if it is
-  -- Y² = X³ + a₂X² + a₆ (`IsCharThreeJNeZeroNf`) or
-  -- Y² = X³ + a₄X + a₆ (`IsShortNf`).
-  pub record IsCharThreeNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-      : Type 0 where
-    pub out : El (IsCharThreeNfᵖ W)
-
-  pub mod IsCharThreeNf where
-    pub close {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} → IsCharThreeNfᴰ W → IsCharThreeNf W
-    unfolding IsCharThreeNfᵖ
-    close d = record { out = prf d }
-
-    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
-      instance abbrev pub encodes : Enc (IsCharThreeNf W)
-      encodes = record { code = IsCharThreeNfᵖ W; enc = λ h. h.out; dec = λ h. record { out = h } }
-
-      instance pub mere : Mere (IsCharThreeNf W)
-      mere = Root.mere λ x _ _. x
-
-      pub of_j_ne_zero : ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ → IsCharThreeNf W
-      unfolding IsCharThreeNfᵖ
-      of_j_ne_zero ⦃ctjnznW⦄ = dec (prf (of_j_ne_zeroᴰ ctjnznW))
-
-      pub of_j_eq_zero : ⦃snW : IsShortNf W⦄ → IsCharThreeNf W
-      unfolding IsCharThreeNfᵖ
-      of_j_eq_zero ⦃snW⦄ = dec (prf (of_j_eq_zeroᴰ snW))
-
-  from IsCharThreeNf use encodes as IsCharThreeNf-encodes, mere as IsCharThreeNf-mere
-
-  mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ where
-    instance pub is_char_three_nf_of_is_char_three_j_ne_zero_nf :
-        (W : WeierstrassCurve R) ⦃ctjnznW : IsCharThreeJNeZeroNf W⦄ → IsCharThreeNf W
-    is_char_three_nf_of_is_char_three_j_ne_zero_nf W = IsCharThreeNf.of_j_ne_zero
-
-    instance pub is_char_three_nf_of_is_short_nf :
-        (W : WeierstrassCurve R) ⦃snW : IsShortNf W⦄ → IsCharThreeNf W
-    is_char_three_nf_of_is_short_nf W = IsCharThreeNf.of_j_eq_zero
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    instance pub is_char_ne_two_nf_of_is_char_three_nf :
-        (W : WeierstrassCurve R) ⦃ctnW : IsCharThreeNf W⦄ → IsCharNeTwoNf W
-    is_char_ne_two_nf_of_is_char_three_nf W ⦃ctnW⦄ = IsCharThreeNf.open ctnW.out λ d. elim d [
-      | IsCharThreeNf.of_j_ne_zeroᴰ i ↦
-          is_char_ne_two_nf_of_is_char_three_j_ne_zero_nf W ⦃ctjnznW = i⦄
-      | IsCharThreeNf.of_j_eq_zeroᴰ i ↦ is_char_ne_two_nf_of_is_short_nf W ⦃snW = i⦄
-    ]
-
-    pub to_short_nf_of_char_three-two-mul-two-eq-one : ⦃chR : CharP R 3⦄ → #⟨ R ⟩ 2 * # 2 ≐ 𝟙
-    to_short_nf_of_char_three-two-mul-two-eq-one =
-        in_eq (LinearCombination.eq_of_eq (CharP.cast-eq-zero R 3) (by_ring (reify terms) tt))
-
-    mod _ (W : WeierstrassCurve R) ⦃chR : CharP R 3⦄ where
-      -- For a `WeierstrassCurve` defined over a ring of characteristic = 3,
-      -- there is an explicit change of variables of it to Y² = X³ + a₄X + a₆
-      -- (`IsShortNf`) if its j = 0.
-      -- This is in fact given by `to_char_ne_two_nf`.
-      unfoldable pub to_short_nf_of_char_three : VariableChange R
-      to_short_nf_of_char_three =
-          let h : #⟨ R ⟩ 2 * # 2 ≐ 𝟙 = to_short_nf_of_char_three-two-mul-two-eq-one in
-          to_char_ne_two_nf W
-            ⦃inst = record { inv_of = # 2; inv_of_mul_self' = h; mul_inv_of_self' = h }⦄
-
-      pub to_short_nf_of_char_three-a₂ : (to_short_nf_of_char_three • W).a₂ ≡ b₂ W
-      unfolding to_char_ne_two_nf to_short_nf_of_char_three b₂
-      to_short_nf_of_char_three-a₂ =
-          LinearCombination.eq_of_eq
-            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (- W.a₂ - W.a₁ ^ₙ 2))
-            (by_ring (reify terms) tt)
-
-      pub to_short_nf_of_char_three_spec :
-          (hb₂ : b₂ W ≡ 𝟘) → IsShortNf (to_short_nf_of_char_three • W)
-      unfolding to_short_nf_of_char_three
-      to_short_nf_of_char_three_spec hb₂ =
-          let h : #◌ 2 * # 2 ≡ 𝟙 =
-            LinearCombination.eq_of_eq (CharP.cast-eq-zero R 3) (by_ring (reify terms) tt) in
-          let instance ih = Invertible.mk (#◌ 2) (in_eq h) (in_eq h) in
-          let H = to_char_ne_two_nf_spec W in
-          record {
-            a₁' = in_eq (IsCharNeTwoNf.a₁ ⦃i = H⦄);
-            a₂' = in_eq (to_short_nf_of_char_three-a₂ ∙ hb₂);
-            a₃' = in_eq (IsCharNeTwoNf.a₃ ⦃i = H⦄);
-          }
-
-  -- For a `WeierstrassCurve` defined over a field of characteristic = 3,
-  -- there is an explicit change of variables of it to `IsCharThreeNf`, that is,
-  -- Y² = X³ + a₂X² + a₆ (`IsCharThreeJNeZeroNf`) or
-  -- Y² = X³ + a₄X + a₆ (`IsShortNf`).
-  -- It is the composition of an explicit change of variables with
-  -- `to_short_nf_of_char_three`.
-  unfoldable pub to_char_three_nf {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃chF : CharP F 3⦄ (W : WeierstrassCurve F)
-      → VariableChange F
-  to_char_three_nf W =
-      record {
-        u = 𝟙;
-        r = (to_short_nf_of_char_three W • W).a₄ / (to_short_nf_of_char_three W • W).a₂;
-        s = 𝟘;
-        t = 𝟘;
-      }
-      * to_short_nf_of_char_three W
-
-  pub to_char_three_nf_spec_of_b₂-ne-zero {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃chF : CharP F 3⦄ (W : WeierstrassCurve F)
-      (hb₂ : b₂ W ≢ 𝟘)
-      → IsCharThreeJNeZeroNf (to_char_three_nf W • W)
-  unfolding Int.computes List.foldr List.prod to_char_three_nf to_short_nf_of_char_three
-  to_char_three_nf_spec_of_b₂-ne-zero {F} ⦃cF⦄ ⦃fF⦄ ⦃chF⦄ W hb₂ =
-      let h : #◌ {R = F} 2 * # 2 ≡ 𝟙 =
-        LinearCombination.eq_of_eq (CharP.cast-eq-zero F 3) (by_ring (reify terms) tt) in
-      let V = to_short_nf_of_char_three W • W in
-      let k : IsCharNeTwoNf V =
-        to_char_ne_two_nf_spec W
-          ⦃inst = record {
-            inv_of = # 2;
-            inv_of_mul_self' = in_eq h;
-            mul_inv_of_self' = in_eq h;
-          }⦄ in
-      let A = a₁_of_IsCharNeTwoNf V ⦃cntnW = k⦄ in
-      let b = V.a₄ in
-      let c = b / V.a₂ in
-      subst IsCharThreeJNeZeroNf
-        (sym (
-          mul-smul {α = VariableChange F}
-            (record {
-              u = 𝟙 {α = mathlib.Algebra.Group.Units.Defs.◌ˣ F};
-              r =
-                  ◌/◌
-                    (◌•◌ ⦃i = has_smul {R = F} ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄⦄
-                      (to_short_nf_of_char_three ⦃cR = cF⦄
-                        ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄ W ⦃chR = chF⦄)
-                      W).a₄
-                    (◌•◌ ⦃i = has_smul {R = F} ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄⦄
-                      (to_short_nf_of_char_three ⦃cR = cF⦄
-                        ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄ W ⦃chR = chF⦄)
-                      W).a₂;
-              s = 𝟘 {α = F};
-              t = 𝟘 {α = F};
-            })
-            (to_short_nf_of_char_three ⦃cR = cF⦄ ⦃rR = Field-to_comm_ring {K = F} ⦃i = fF⦄⦄ W
-              ⦃chR = chF⦄)
-            W))
-        (IsCharThreeJNeZeroNf.intro (LinearCombination.eq_of_eq A (by_field' (reify terms) tt))
-          (LinearCombination.eq_of_eq (ap₂ (λ x y. x + c * y) (a₃_of_IsCharNeTwoNf V ⦃cntnW = k⦄) A)
-            (by_field' (reify terms) tt))
-          (LinearCombination.eq_of_eq
-            (ap₂ (λ x y. # 2 * x + (b + c ^ₙ 2) * y)
-              (div-mul_cancel₀ b (subst (λ x. x ≢ 𝟘) (sym (to_short_nf_of_char_three-a₂ W)) hb₂))
-              (CharP.cast-eq-zero F 3))
-            (by_field' (reify terms) tt)))
-
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃chF : CharP F 3⦄
-      (W : WeierstrassCurve F) where
-    pub to_char_three_nf_spec_of_b₂-eq-zero : (hb₂ : b₂ W ≡ 𝟘) → IsShortNf (to_char_three_nf W • W)
-    unfolding to_char_three_nf
-    to_char_three_nf_spec_of_b₂-eq-zero hb₂ =
-        rw (to_short_nf_of_char_three-a₂ {R = F}, hb₂, div-zero {G₀ = F} _)
-          (subst⁻¹ (λ x. IsShortNf (x • W)) (one-mul (to_short_nf_of_char_three W))
-            (to_short_nf_of_char_three_spec W hb₂))
-
-    pub to_char_three_nf_spec : IsCharThreeNf (to_char_three_nf W • W)
-    to_char_three_nf_spec =
-        by_em (b₂ W ≡ 𝟘)
-          (λ h. is_char_three_nf_of_is_short_nf _ ⦃snW = to_char_three_nf_spec_of_b₂-eq-zero h⦄)
-          λ n.
-            is_char_three_nf_of_is_char_three_j_ne_zero_nf _
-              ⦃ctjnznW = to_char_three_nf_spec_of_b₂-ne-zero W n⦄
-
-    pub exists_VariableChange-IsCharThreeNf : ∃ λ (C : VariableChange F). IsCharThreeNf (C • W)
-    exists_VariableChange-IsCharThreeNf = ∣ (to_char_three_nf W, to_char_three_nf_spec) ∣₁
-
-  -- ## Normal forms of characteristic = 2 and j ≠ 0
-
-  -- A `WeierstrassCurve` is in normal form of characteristic = 2 and j ≠ 0, if its a₁ = 1 and
-  -- a₃ = a₄ = 0. In other words it is Y² + XY = X³ + a₂X² + a₆.
-  pub record IsCharTwoJNeZeroNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-      : Type 0 where
-    pub a₁' : W.a₁ ≐ 𝟙
-    pub a₃' : W.a₃ ≐ 𝟘
-    pub a₄' : W.a₄ ≐ 𝟘
-
-  abbrev pub IsCharTwoJNeZeroNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
-  IsCharTwoJNeZeroNfᵖ W = ⟪ IsCharTwoJNeZeroNf W ⟫
-
-  pub mod IsCharTwoJNeZeroNf where
-    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
-      instance abbrev pub encodes : Enc (IsCharTwoJNeZeroNf W)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsCharTwoJNeZeroNf W)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (a₁ : W.a₁ ≐ 𝟙) (a₃ : W.a₃ ≐ 𝟘) (a₄ : W.a₄ ≐ 𝟘) → IsCharTwoJNeZeroNf W
-      mk a₁ a₃ a₄ = record { a₁' = a₁; a₃' = a₃; a₄' = a₄ }
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {W : WeierstrassCurve R} ⦃i : IsCharTwoJNeZeroNf W⦄ where
-        pub a₁ : W.a₁ ≡ 𝟙
-        a₁ = dec i.a₁'
-
-        pub a₃ : W.a₃ ≡ 𝟘
-        a₃ = dec i.a₃'
-
-        pub a₄ : W.a₄ ≡ 𝟘
-        a₄ = dec i.a₄'
-
-      pub iff : (W : WeierstrassCurve R) → IsCharTwoJNeZeroNf W ↔ W.a₁ ≡ 𝟙 × (W.a₃ ≡ 𝟘 × W.a₄ ≡ 𝟘)
-      iff W = (λ h. (out_eq h.a₁', (out_eq h.a₃', out_eq h.a₄')),
-          λ h. mk (enc h.0) (enc h.1.0) (enc h.1.1))
-
-      pub intro : {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟙) (a₃ : W.a₃ ≡ 𝟘) (a₄ : W.a₄ ≡ 𝟘)
-          → IsCharTwoJNeZeroNf W
-      intro a₁ a₃ a₄ = record { a₁' = in_eq a₁; a₃' = in_eq a₃; a₄' = in_eq a₄ }
-
-  from IsCharTwoJNeZeroNf use encodes as IsCharTwoJNeZeroNf-encodes, mere as IsCharTwoJNeZeroNf-mere
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    mod _ ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ where
-      pub a₁_of_IsCharTwoJNeZeroNf : W.a₁ ≡ 𝟙
-      a₁_of_IsCharTwoJNeZeroNf = eq_out ctjnznW.a₁' cR
-
-      pub a₃_of_IsCharTwoJNeZeroNf : W.a₃ ≡ 𝟘
-      a₃_of_IsCharTwoJNeZeroNf = eq_out ctjnznW.a₃' cR
-
-      pub a₄_of_IsCharTwoJNeZeroNf : W.a₄ ≡ 𝟘
-      a₄_of_IsCharTwoJNeZeroNf = eq_out ctjnznW.a₄' cR
-
-      pub b₂_of_IsCharTwoJNeZeroNf : b₂ W ≡ 𝟙 + # 4 * W.a₂
-      b₂_of_IsCharTwoJNeZeroNf =
-          rw (b₂-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJNeZeroNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub b₄_of_IsCharTwoJNeZeroNf : b₄ W ≡ 𝟘
-      b₄_of_IsCharTwoJNeZeroNf =
-          rw (b₄-eq_1, Up.NormalForms.WeierstrassCurve.a₃_of_IsCharTwoJNeZeroNf {R = R},
-              Up.NormalForms.WeierstrassCurve.a₄_of_IsCharTwoJNeZeroNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub b₆_of_IsCharTwoJNeZeroNf : b₆ W ≡ # 4 * W.a₆
-      b₆_of_IsCharTwoJNeZeroNf =
-          rw (b₆-eq_1, Up.NormalForms.WeierstrassCurve.a₃_of_IsCharTwoJNeZeroNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub b₈_of_IsCharTwoJNeZeroNf : b₈ W ≡ W.a₆ + # 4 * W.a₂ * W.a₆
-      b₈_of_IsCharTwoJNeZeroNf =
-          rw (b₈-eq_1 {R = R}, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJNeZeroNf {R = R},
-              Up.NormalForms.WeierstrassCurve.a₃_of_IsCharTwoJNeZeroNf {R = R},
-              Up.NormalForms.WeierstrassCurve.a₄_of_IsCharTwoJNeZeroNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub c₄_of_IsCharTwoJNeZeroNf : c₄ W ≡ b₂ W ^ₙ 2
-      c₄_of_IsCharTwoJNeZeroNf =
-          rw (c₄-eq_1, Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJNeZeroNf)
-            (by_ring (reify terms) tt)
-
-      pub c₆_of_IsCharTwoJNeZeroNf : c₆ W ≡ - b₂ W ^ₙ 3 - # 864 * W.a₆
-      c₆_of_IsCharTwoJNeZeroNf =
-          rw (c₆-eq_1, Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJNeZeroNf,
-              Up.NormalForms.WeierstrassCurve.b₆_of_IsCharTwoJNeZeroNf)
-            (by_ring (reify terms) tt)
-
-    mod _ ⦃chR : CharP R 2⦄ ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ where
-      pub b₂_of_IsCharTwoJNeZeroNf_of_char-two : b₂ W ≡ 𝟙
-      b₂_of_IsCharTwoJNeZeroNf_of_char-two =
-          rw b₂_of_IsCharTwoJNeZeroNf
-            let e : 𝟙 + # 4 * W.a₂ ≡ 𝟙 + # 2 * (W.a₂ + W.a₂) = by_ring (reify terms) tt in
-              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}, add-zero {M = R}) refl
-
-      pub b₆_of_IsCharTwoJNeZeroNf_of_char-two : b₆ W ≡ 𝟘
-      b₆_of_IsCharTwoJNeZeroNf_of_char-two =
-          let e : # 4 * W.a₆ ≡ # 2 * (# 2 * W.a₆) = by_ring (reify terms) tt in
-          rw (b₆_of_IsCharTwoJNeZeroNf, e, CharP.cast-eq-zero R 2, zero-mul)
-
-      pub b₈_of_IsCharTwoJNeZeroNf_of_char-two : b₈ W ≡ W.a₆
-      b₈_of_IsCharTwoJNeZeroNf_of_char-two =
-          rw Up.NormalForms.WeierstrassCurve.b₈_of_IsCharTwoJNeZeroNf (
-            LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2 * W.a₂ * W.a₆))
-              (by_ring (reify terms) tt))
-
-      pub c₄_of_IsCharTwoJNeZeroNf_of_char-two : c₄ W ≡ 𝟙
-      c₄_of_IsCharTwoJNeZeroNf_of_char-two =
-          rw (Up.NormalForms.WeierstrassCurve.c₄_of_IsCharTwoJNeZeroNf,
-              Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJNeZeroNf_of_char-two)
-            (by_ring (reify terms) tt)
-
-      pub c₆_of_IsCharTwoJNeZeroNf_of_char-two : c₆ W ≡ 𝟙
-      c₆_of_IsCharTwoJNeZeroNf_of_char-two =
-          rw (c₆_of_IsCharTwoJNeZeroNf, b₂_of_IsCharTwoJNeZeroNf_of_char-two)
-            let e : - 𝟙 ^ₙ 3 - # 864 * W.a₆ ≡ 𝟙 + # 2 * (- 𝟙 - # 432 * W.a₆) =
-                by_ring (reify terms) tt in
-              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}, add-zero {M = R}) refl
-
-      pub Δ_of_IsCharTwoJNeZeroNf_of_char-two : Δ W ≡ W.a₆
-      unfolding Δ
-      Δ_of_IsCharTwoJNeZeroNf_of_char-two =
-          rw (Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJNeZeroNf_of_char-two,
-              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJNeZeroNf,
-              Up.NormalForms.WeierstrassCurve.b₆_of_IsCharTwoJNeZeroNf_of_char-two,
-              Up.NormalForms.WeierstrassCurve.b₈_of_IsCharTwoJNeZeroNf_of_char-two)
-            (LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (- W.a₆))
-              (by_ring (reify terms) tt))
-
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃chF : CharP F 2⦄
-      ⦃ellW : IsElliptic W⦄ ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ where
-    pub j_of_IsCharTwoJNeZeroNf_of_char-two : j W ≡ 𝟙 / W.a₆
-    j_of_IsCharTwoJNeZeroNf_of_char-two = rw (j-eq_1, Units.val-inv-eq-inv-val (Δ' W),
-        ← div-eq-inv-mul {α = F} _, coe-Δ', c₄_of_IsCharTwoJNeZeroNf_of_char-two {R = F},
-        Δ_of_IsCharTwoJNeZeroNf_of_char-two {R = F}, one-pow {M = F})
-
-    pub j-ne-zero_of_IsCharTwoJNeZeroNf_of_char-two : j W ≢ 𝟘
-    j-ne-zero_of_IsCharTwoJNeZeroNf_of_char-two =
-        rw Up.NormalForms.WeierstrassCurve.j_of_IsCharTwoJNeZeroNf_of_char-two (
-          div-ne-zero_iff.1
-            let h = Units.ne-zero (Δ' W) in
-              (one-ne-zero ⦃h = NeZero.one⦄, rw (coe-Δ', Δ_of_IsCharTwoJNeZeroNf_of_char-two) at h))
-
-  -- ## Normal forms of characteristic = 2 and j = 0
-
-  -- A `WeierstrassCurve` is in normal form of characteristic = 2 and j = 0, if its a₁ = a₂ = 0. In
-  -- other words it is Y² + a₃Y = X³ + a₄X + a₆.
-  pub record IsCharTwoJEqZeroNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-      : Type 0 where
-    pub a₁' : W.a₁ ≐ 𝟘
-    pub a₂' : W.a₂ ≐ 𝟘
-
-  abbrev pub IsCharTwoJEqZeroNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
-  IsCharTwoJEqZeroNfᵖ W = ⟪ IsCharTwoJEqZeroNf W ⟫
-
-  pub mod IsCharTwoJEqZeroNf where
-    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
-      instance abbrev pub encodes : Enc (IsCharTwoJEqZeroNf W)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsCharTwoJEqZeroNf W)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (a₁ : W.a₁ ≐ 𝟘) (a₂ : W.a₂ ≐ 𝟘) → IsCharTwoJEqZeroNf W
-      mk a₁ a₂ = record { a₁' = a₁; a₂' = a₂ }
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {W : WeierstrassCurve R} ⦃i : IsCharTwoJEqZeroNf W⦄ where
-        pub a₁ : W.a₁ ≡ 𝟘
-        a₁ = dec i.a₁'
-
-        pub a₂ : W.a₂ ≡ 𝟘
-        a₂ = dec i.a₂'
-
-      pub iff : (W : WeierstrassCurve R) → IsCharTwoJEqZeroNf W ↔ W.a₁ ≡ 𝟘 × W.a₂ ≡ 𝟘
-      iff W = (λ h. (out_eq h.a₁', out_eq h.a₂'), λ (a, b). mk (in_eq a) (in_eq b))
-
-      pub intro : {W : WeierstrassCurve R} (a₁ : W.a₁ ≡ 𝟘) (a₂ : W.a₂ ≡ 𝟘) → IsCharTwoJEqZeroNf W
-      intro a₁ a₂ = record { a₁' = in_eq a₁; a₂' = in_eq a₂ }
-
-  from IsCharTwoJEqZeroNf use encodes as IsCharTwoJEqZeroNf-encodes, mere as IsCharTwoJEqZeroNf-mere
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    mod _ ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄ where
-      pub a₁_of_IsCharTwoJEqZeroNf : W.a₁ ≡ 𝟘
-      a₁_of_IsCharTwoJEqZeroNf = eq_out ctjeznW.a₁' cR
-
-      pub a₂_of_IsCharTwoJEqZeroNf : W.a₂ ≡ 𝟘
-      a₂_of_IsCharTwoJEqZeroNf = eq_out ctjeznW.a₂' cR
-
-      pub b₂_of_IsCharTwoJEqZeroNf : b₂ W ≡ 𝟘
-      b₂_of_IsCharTwoJEqZeroNf =
-          rw (b₂-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJEqZeroNf {R = R},
-              Up.NormalForms.WeierstrassCurve.a₂_of_IsCharTwoJEqZeroNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub b₄_of_IsCharTwoJEqZeroNf : b₄ W ≡ # 2 * W.a₄
-      b₄_of_IsCharTwoJEqZeroNf =
-          rw (b₄-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJEqZeroNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub b₈_of_IsCharTwoJEqZeroNf : b₈ W ≡ - W.a₄ ^ₙ 2
-      b₈_of_IsCharTwoJEqZeroNf =
-          rw (b₈-eq_1, Up.NormalForms.WeierstrassCurve.a₁_of_IsCharTwoJEqZeroNf {R = R},
-              Up.NormalForms.WeierstrassCurve.a₂_of_IsCharTwoJEqZeroNf {R = R})
-            (by_ring (reify terms) tt)
-
-      pub c₄_of_IsCharTwoJEqZeroNf : c₄ W ≡ -# 48 * W.a₄
-      c₄_of_IsCharTwoJEqZeroNf =
-          rw (c₄-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJEqZeroNf,
-              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJEqZeroNf)
-            (by_ring (reify terms) tt)
-
-      pub c₆_of_IsCharTwoJEqZeroNf : c₆ W ≡ -# 216 * b₆ W
-      c₆_of_IsCharTwoJEqZeroNf =
-          rw (c₆-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJEqZeroNf,
-              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJEqZeroNf)
-            (by_ring (reify terms) tt)
-
-      pub Δ_of_IsCharTwoJEqZeroNf : Δ W ≡ - (# 64 * W.a₄ ^ₙ 3 + # 27 * b₆ W ^ₙ 2)
-      Δ_of_IsCharTwoJEqZeroNf =
-          rw (Δ-eq_1, Up.NormalForms.WeierstrassCurve.b₂_of_IsCharTwoJEqZeroNf,
-              Up.NormalForms.WeierstrassCurve.b₄_of_IsCharTwoJEqZeroNf)
-            (by_ring (reify terms) tt)
-
-    mod _ ⦃chR : CharP R 2⦄ ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄ where
-      pub b₄_of_IsCharTwoJEqZeroNf_of_char-two : b₄ W ≡ 𝟘
-      b₄_of_IsCharTwoJEqZeroNf_of_char-two =
-          rw (b₄_of_IsCharTwoJEqZeroNf, CharP.cast-eq-zero R 2, zero-mul)
-
-      pub b₈_of_IsCharTwoJEqZeroNf_of_char-two : b₈ W ≡ W.a₄ ^ₙ 2
-      b₈_of_IsCharTwoJEqZeroNf_of_char-two =
-          rw Up.NormalForms.WeierstrassCurve.b₈_of_IsCharTwoJEqZeroNf (
-            LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (- W.a₄ ^ₙ 2))
-              (by_ring (reify terms) tt))
-
-      pub c₄_of_IsCharTwoJEqZeroNf_of_char-two : c₄ W ≡ 𝟘
-      c₄_of_IsCharTwoJEqZeroNf_of_char-two =
-          rw c₄_of_IsCharTwoJEqZeroNf
-            let e : - # 48 * W.a₄ ≡ # 2 * (- # 24 * W.a₄) = by_ring (reify terms) tt in
-              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}) refl
-
-      pub c₆_of_IsCharTwoJEqZeroNf_of_char-two : c₆ W ≡ 𝟘
-      c₆_of_IsCharTwoJEqZeroNf_of_char-two =
-          rw c₆_of_IsCharTwoJEqZeroNf
-            let e : - # 216 * b₆ W ≡ # 2 * (- # 108 * b₆ W) = by_ring (reify terms) tt in
-              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}) refl
-
-      pub Δ_of_IsCharTwoJEqZeroNf_of_char-two : Δ W ≡ W.a₃ ^ₙ 4
-      Δ_of_IsCharTwoJEqZeroNf_of_char-two =
-          rw (Δ_of_IsCharTwoJEqZeroNf, b₆_of_char-two W)
-            let e : - (# 64 * W.a₄ ^ₙ 3 + # 27 * (W.a₃ ^ₙ 2) ^ₙ 2)
-                  ≡ W.a₃ ^ₙ 4 + # 2 * (- # 32 * W.a₄ ^ₙ 3 - # 14 * W.a₃ ^ₙ 4) =
-                by_ring (reify terms) tt in
-              rw (e, CharP.cast-eq-zero R 2, zero-mul {M₀ = R}, add-zero {M = R}) refl
-
-  pub j_of_IsCharTwoJEqZeroNf {ℓ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃ellW : IsElliptic W⦄
-      ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄
-      → j W ≡ # 110592 * W.a₄ ^ₙ 3 / (# 64 * W.a₄ ^ₙ 3 + # 27 * b₆ W ^ₙ 2)
-  unfolding j
-  j_of_IsCharTwoJEqZeroNf F W =
-      let h = rw (coe-Δ' W, Δ_of_IsCharTwoJEqZeroNf W) at (Units.ne-zero (Δ' W)) in
-      let e : j W ≡ (Δ' W ⁻¹).val * c₄ W ^ₙ 3 = refl in
-      e
-      ∙ rw (Units.val-inv-eq-inv-val (Δ' W), ← div-eq-inv-mul, coe-Δ' W, c₄_of_IsCharTwoJEqZeroNf W,
-            Δ_of_IsCharTwoJEqZeroNf W)
-          ((div-eq-div_iff h (neg-ne-zero.0 h)).1 (by_ring (reify terms) tt))
-
-  pub j_of_IsCharTwoJEqZeroNf_of_char-two {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (W : WeierstrassCurve F) ⦃chF : CharP F 2⦄
-      ⦃ellW : IsElliptic W⦄ ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄
-      → j W ≡ 𝟘
-  unfolding j
-  j_of_IsCharTwoJEqZeroNf_of_char-two {F} W = rw (c₄_of_IsCharTwoJEqZeroNf_of_char-two W,
-      zero-pow {M₀ = F} {n = 3} λ h. omega nat_arith, mul-zero {M₀ = F})
-
 pub from WeierstrassCurve.IsCharThreeNf use
-    encodes as WeierstrassCurve-IsCharThreeNf-encodes, mere as WeierstrassCurve-IsCharThreeNf-mere
-pub from WeierstrassCurve use
-    is_char_three_nf_of_is_char_three_j_ne_zero_nf as WeierstrassCurve-is_char_three_nf_of_is_char_three_j_ne_zero_nf,
-    is_char_three_nf_of_is_short_nf as WeierstrassCurve-is_char_three_nf_of_is_short_nf,
-    is_char_ne_two_nf_of_is_char_three_nf as WeierstrassCurve-is_char_ne_two_nf_of_is_char_three_nf
-pub from WeierstrassCurve.IsCharTwoJNeZeroNf use
-    encodes as WeierstrassCurve-IsCharTwoJNeZeroNf-encodes,
-    mere as WeierstrassCurve-IsCharTwoJNeZeroNf-mere
 pub from WeierstrassCurve.IsCharTwoJEqZeroNf use
-    encodes as WeierstrassCurve-IsCharTwoJEqZeroNf-encodes,
-    mere as WeierstrassCurve-IsCharTwoJEqZeroNf-mere
-
--- ## Normal forms of characteristic = 2
-
-pub mod WeierstrassCurve where
-  pub mod IsCharTwoNf where
-    pub data IsCharTwoNfᴰ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) : Type 0 where
-      of_j_ne_zeroᴰ : WeierstrassCurve.IsCharTwoJNeZeroNf W → IsCharTwoNfᴰ W
-      of_j_eq_zeroᴰ : WeierstrassCurve.IsCharTwoJEqZeroNf W → IsCharTwoNfᴰ W
-
-  pub from IsCharTwoNf use IsCharTwoNfᴰ
-
-  unfoldable pub IsCharTwoNfᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
-  IsCharTwoNfᵖ W = ⟪ IsCharTwoNfᴰ W ⟫
-
-  -- A `WeierstrassCurve` is in normal form of characteristic = 2, if it is
-  -- Y² + XY = X³ + a₂X² + a₆ (`IsCharTwoJNeZeroNf`) or
-  -- Y² + a₃Y = X³ + a₄X + a₆ (`IsCharTwoJEqZeroNf`).
-  pub record IsCharTwoNf {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) : Type 0 where
-    pub out : El (IsCharTwoNfᵖ W)
-
-  pub mod IsCharTwoNf where
-    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
-      pub close : IsCharTwoNfᴰ W → IsCharTwoNf W
-      unfolding IsCharTwoNfᵖ
-      close d = record { out = prf d }
-
-      pub «open» {κ} :
-          {Goal : Type κ} ⦃mGoal : Mere Goal⦄ → IsCharTwoNf W → (IsCharTwoNfᴰ W → Goal) → Goal
-      unfolding IsCharTwoNfᵖ
-      «open» h = Prf.open h.out
-
-    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
-      instance abbrev pub encodes : Enc (IsCharTwoNf W)
-      encodes = record { code = IsCharTwoNfᵖ W; enc = λ h. h.out; dec = λ h. record { out = h } }
-
-      instance pub mere : Mere (IsCharTwoNf W)
-      mere = Root.mere λ x _ _. x
-
-      pub of_j_ne_zero : ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ → IsCharTwoNf W
-      unfolding IsCharTwoNfᵖ
-      of_j_ne_zero ⦃ctjnznW⦄ = dec (prf (of_j_ne_zeroᴰ ctjnznW))
-
-      pub of_j_eq_zero : ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄ → IsCharTwoNf W
-      unfolding IsCharTwoNfᵖ
-      of_j_eq_zero ⦃ctjeznW⦄ = dec (prf (of_j_eq_zeroᴰ ctjeznW))
-
-  from IsCharTwoNf use encodes as IsCharTwoNf-encodes, mere as IsCharTwoNf-mere
-
-  mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ where
-    instance pub is_char_two_nf_of_is_char_two_j_ne_zero_nf :
-        (W : WeierstrassCurve R) ⦃ctjnznW : IsCharTwoJNeZeroNf W⦄ → IsCharTwoNf W
-    is_char_two_nf_of_is_char_two_j_ne_zero_nf W = IsCharTwoNf.of_j_ne_zero
-
-    instance pub is_char_two_nf_of_is_char_two_j_eq_zero_nf :
-        (W : WeierstrassCurve R) ⦃ctjeznW : IsCharTwoJEqZeroNf W⦄ → IsCharTwoNf W
-    is_char_two_nf_of_is_char_two_j_eq_zero_nf W = IsCharTwoNf.of_j_eq_zero
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    -- For a `WeierstrassCurve` defined over a ring of characteristic = 2,
-    -- there is an explicit change of variables of it to Y² + a₃Y = X³ + a₄X + a₆
-    -- (`IsCharTwoJEqZeroNf`) if its j = 0.
-    unfoldable pub to_char_two_j_eq_zero_nf : VariableChange R
-    to_char_two_j_eq_zero_nf = record { u = 𝟙; r = W.a₂; s = 𝟘; t = 𝟘 }
-
-    pub to_char_two_j_eq_zero_nf_spec :
-        ⦃chR : CharP R 2⦄ (ha₁ : W.a₁ ≡ 𝟘) → IsCharTwoJEqZeroNf (to_char_two_j_eq_zero_nf • W)
-    unfolding to_char_two_j_eq_zero_nf
-    to_char_two_j_eq_zero_nf_spec ha₁ =
-        IsCharTwoJEqZeroNf.intro (simp (ha₁, mul-zero {M₀ = R} _, add-zero {M = R} _)) (
-          LinearCombination.eq_of_eq
-            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2 * W.a₂))
-            (by_ring (reify terms) tt))
-
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-    -- For a `WeierstrassCurve` defined over a field of characteristic = 2,
-    -- there is an explicit change of variables of it to Y² + XY = X³ + a₂X² + a₆
-    -- (`IsCharTwoJNeZeroNf`) if its j ≠ 0.
-    unfoldable pub to_char_two_j_ne_zero_nf :
-        (W : WeierstrassCurve F) (ha₁ : W.a₁ ≢ 𝟘) → VariableChange F
-    to_char_two_j_ne_zero_nf W ha₁ = record {
-      u = Units.mk0 W.a₁ ha₁;
-      r = W.a₃ / W.a₁;
-      s = 𝟘;
-      t = (W.a₁ ^ₙ 2 * W.a₄ + W.a₃ ^ₙ 2) / W.a₁ ^ₙ 3;
-    }
-
-    pub to_char_two_j_ne_zero_nf_spec : ⦃chF : CharP F 2⦄ (W : WeierstrassCurve F) (ha₁ : W.a₁ ≢ 𝟘)
-        → IsCharTwoJNeZeroNf (to_char_two_j_ne_zero_nf W ha₁ • W)
-    unfolding Units.mk0 to_char_two_j_ne_zero_nf
-    to_char_two_j_ne_zero_nf_spec W ha₁ =
-        IsCharTwoJNeZeroNf.intro (field_simp (in_field' F ⨾ ha₁) (reify terms) found tt)
-          (field_simp
-            (in_field' F
-              ⨾ ha₁
-              ⨾ (LinearCombination.mul-const-eq (CharP.cast-eq-zero F 2)
-                  (W.a₃ * W.a₁ ^ₙ 3 + W.a₁ ^ₙ 2 * W.a₄ + W.a₃ ^ₙ 2)))
-            (reify terms) found tt)
-          (field_simp (in_field' F ⨾ ha₁ ⨾ (q 0) ⨾ (q 1) ⨾ (q 2) ⨾ (q 3) ⨾ (q 4) ⨾ (q 5) ⨾ (q 6))
-            (reify terms) found tt)
-      where
-        q : (k : ℕ)
-            → W.a₁ ^ₙ k * (W.a₃ ^ₙ 2 + W.a₁ * W.a₃ * W.a₂) * ℕ↑ 2
-              ≡ W.a₁ ^ₙ k * (W.a₃ ^ₙ 2 + W.a₁ * W.a₃ * W.a₂) * 𝟘
-        q k = LinearCombination.mul-const-eq (CharP.cast-eq-zero F 2) _
-
-    -- For a `WeierstrassCurve` defined over a field of characteristic = 2,
-    -- there is an explicit change of variables of it to `IsCharTwoNf`, that is,
-    -- Y² + XY = X³ + a₂X² + a₆ (`IsCharTwoJNeZeroNf`) or
-    -- Y² + a₃Y = X³ + a₄X + a₆ (`IsCharTwoJEqZeroNf`).
-    unfoldable pub to_char_two_nf : (W : WeierstrassCurve F) ⦃dF : DecidableEq F⦄ → VariableChange F
-    to_char_two_nf W =
-        dite (W.a₁ ≡ᵖ 𝟘) (λ _. to_char_two_j_eq_zero_nf W)
-          λ ha₁. to_char_two_j_ne_zero_nf W (dec ha₁)
-
-    instance pub to_char_two_nf_spec :
-        ⦃chF : CharP F 2⦄ (W : WeierstrassCurve F) ⦃dF : DecidableEq F⦄
-        → IsCharTwoNf (to_char_two_nf W • W)
-    unfolding to_char_two_nf
-    to_char_two_nf_spec W =
-        by_em (W.a₁ ≡ 𝟘)
-          (λ h.
-            rw (to_char_two_nf, dite-eq_left (in_eq h))
-              (is_char_two_nf_of_is_char_two_j_eq_zero_nf _
-                ⦃ctjeznW = to_char_two_j_eq_zero_nf_spec W h⦄))
-          λ n.
-            rw (to_char_two_nf, dite-eq_right λ e. n (out_eq e))
-              (is_char_two_nf_of_is_char_two_j_ne_zero_nf _
-                ⦃ctjnznW = to_char_two_j_ne_zero_nf_spec W _⦄)
-
-    pub exists_VariableChange-IsCharTwoNf :
-        ⦃chF : CharP F 2⦄ (W : WeierstrassCurve F) → ∃ λ (C : VariableChange F). IsCharTwoNf (C • W)
-    exists_VariableChange-IsCharTwoNf W =
-        let instance iF = classical_eq {α = F} in ∣ (to_char_two_nf W, to_char_two_nf_spec W) ∣₁
-
+pub from WeierstrassCurve.IsCharTwoJNeZeroNf use
 pub from WeierstrassCurve.IsCharTwoNf use
-    encodes as WeierstrassCurve-IsCharTwoNf-encodes, mere as WeierstrassCurve-IsCharTwoNf-mere
-pub from WeierstrassCurve use
-    is_char_two_nf_of_is_char_two_j_ne_zero_nf as WeierstrassCurve-is_char_two_nf_of_is_char_two_j_ne_zero_nf,
-    is_char_two_nf_of_is_char_two_j_eq_zero_nf as WeierstrassCurve-is_char_two_nf_of_is_char_two_j_eq_zero_nf,
-    to_char_two_nf_spec as WeierstrassCurve-to_char_two_nf_spec
-
--- ── rulesets
+pub from WeierstrassCurve.IsShortNf use
+pub mod WeierstrassCurve where
+pub mod WeierstrassCurve where
+pub mod WeierstrassCurve where
+pub mod WeierstrassCurve where
 pub ruleset simps = (WeierstrassCurve.a₃_of_IsCharTwoJNeZeroNf,
-    WeierstrassCurve.a₄_of_IsCharTwoJNeZeroNf, WeierstrassCurve.b₄_of_IsCharTwoJNeZeroNf,
-    WeierstrassCurve.b₆_of_IsCharTwoJNeZeroNf, WeierstrassCurve.c₆_of_IsCharTwoJNeZeroNf,
-    WeierstrassCurve.a₁_of_IsCharTwoJNeZeroNf, WeierstrassCurve.b₂_of_IsCharTwoJNeZeroNf,
-    WeierstrassCurve.a₁_of_IsCharNeTwoNf, WeierstrassCurve.b₂_of_IsCharNeTwoNf,
-    WeierstrassCurve.a₂_of_IsShortNf, WeierstrassCurve.to_char_ne_two_nf-u,
-    WeierstrassCurve.to_char_ne_two_nf-s, WeierstrassCurve.to_char_ne_two_nf-r,
-    WeierstrassCurve.to_char_ne_two_nf-t, WeierstrassCurve.a₃_of_IsCharNeTwoNf,
-    WeierstrassCurve.a₁_of_IsCharTwoJEqZeroNf, WeierstrassCurve.a₂_of_IsCharTwoJEqZeroNf,
-    WeierstrassCurve.b₂_of_IsCharTwoJEqZeroNf, WeierstrassCurve.b₄_of_IsCharTwoJEqZeroNf,
-    WeierstrassCurve.c₆_of_IsCharTwoJEqZeroNf, WeierstrassCurve.b₄_of_IsCharNeTwoNf,
-    WeierstrassCurve.c₄_of_IsCharNeTwoNf, WeierstrassCurve.a₄_of_IsCharThreeJNeZeroNf,
-    WeierstrassCurve.b₆_of_IsCharNeTwoNf, WeierstrassCurve.b₈_of_IsCharNeTwoNf,
-    WeierstrassCurve.Δ_of_IsCharNeTwoNf, WeierstrassCurve.j_of_IsCharThreeJNeZeroNf_of_char-three,
-    WeierstrassCurve.b₈_of_IsCharTwoJEqZeroNf, WeierstrassCurve.c₄_of_IsCharTwoJEqZeroNf,
-    WeierstrassCurve.b₈_of_IsCharTwoJNeZeroNf, WeierstrassCurve.Δ_of_IsCharTwoJNeZeroNf_of_char-two,
-    WeierstrassCurve.Δ_of_IsCharTwoJEqZeroNf, WeierstrassCurve.j_of_IsCharTwoJEqZeroNf_of_char-two,
-    WeierstrassCurve.c₄_of_IsCharTwoJNeZeroNf, WeierstrassCurve.c₆_of_IsCharNeTwoNf,
-    WeierstrassCurve.j_of_IsShortNf_of_char-three,
-    WeierstrassCurve.j_of_IsCharTwoJNeZeroNf_of_char-two)
-
 pub ruleset unmarked = (WeierstrassCurve.to_char_ne_two_nf_spec, WeierstrassCurve.to_short_nf_spec,
-    WeierstrassCurve.to_char_three_nf_spec)
+use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Algebra.Group.Invertible.Defs.Invertible
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.AlgebraicGeometry.EllipticCurve as Up
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination

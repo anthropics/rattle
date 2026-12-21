@@ -1,89 +1,89 @@
+
+
+
+
+
+
+
+
+
+
+
+            #[cfg(windows)]
+            /// g
+            /// gone
+            /// h
+            /// This one is no variant's.
+            A,
+            B,
+            const DOCS: &str = concat!($($($text,)* "|",)*);
+            const DOCS: &str = concat!($($($text,)* "|",)*);
+            five
+            let five = 5;
+            only: u8,
+        #[cfg(windows)]
+        #[default]
+        #[derive(Docs)]
+        #[doc = "a"]
+        $(#[$attribute])*
+        /// e
+        /// gone
+        Computed = {
+        enum Written {
+        First,
+        first: u8,
+        impl $name {
+        impl $name {
+        second: u8,
+        struct $name {
+        Tuple(/** f */ u8),
+        }
+        }
+        }
+        }
+        },
+    #[cfg(windows)]
+    #[cfg_attr(unix, doc = " d")]
+    #[derive(Debug, Default)]
+    #[derive(Debug, Docs)]
+    #[doc = " c"]
+    #[repr(u8)]
+    ($(#[$attribute:meta])* $name:ident) => {
+    /// b
+    /// gone
+    A,
+    assert!(Direct::DOCS == " b| c d|");
+    assert!(format!("{:?} {:?}", Passed { second: 1 }, plain::Kind::default()) == "Passed { second: 1 } First");
+    assert!(Passed::DOCS == " e|");
+    assert!(Written::DOCS == " g|" && Named::DOCS == " h|");
+    B,
+    C,
+    derive() (enum $name:ident { $($(#[doc = $text:literal])* $variant:ident,)* }) => {
+    derive() (struct $name:ident { $($(#[doc = $text:literal])* $field:ident: $type:ty,)* }) => {
+    enum Nested {
+    pub enum Kind {
+    struct Passed {
+    }
+    }
+    }
+    };
+    };
+    };
+#[derive(Docs)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A derive sees the docs of each variant and field, however they are written.
-
-mod plain {
-    #[derive(Debug, Default)]
-    pub enum Kind {
-        #[doc = "a"]
-        #[default]
-        First,
-    }
-}
-
-macro_rules! Docs {
-    derive() (enum $name:ident { $($(#[doc = $text:literal])* $variant:ident,)* }) => {
-        impl $name {
-            const DOCS: &str = concat!($($($text,)* "|",)*);
-        }
-    };
-    derive() (struct $name:ident { $($(#[doc = $text:literal])* $field:ident: $type:ty,)* }) => {
-        impl $name {
-            const DOCS: &str = concat!($($($text,)* "|",)*);
-        }
-    };
-}
-
-macro_rules! pass { ($($token:tt)*) => { $($token)* }; }
-
-#[derive(Docs)]
-enum Direct {
-    /// gone
-    #[cfg(windows)]
-    A,
-    /// b
-    B,
-    #[doc = " c"]
-    #[cfg_attr(unix, doc = " d")]
-    C,
-}
-
-pass! {
-    #[derive(Debug, Docs)]
-    struct Passed {
-        /// gone
-        #[cfg(windows)]
-        first: u8,
-        /// e
-        second: u8,
-    }
-
-    #[repr(u8)]
-    enum Nested {
-        Tuple(/** f */ u8),
-        Computed = {
-            /// This one is no variant's.
-            let five = 5;
-            five
-        },
-    }
-}
-
-macro_rules! declare {
-    ($(#[$attribute:meta])* $name:ident) => {
-        #[derive(Docs)]
-        enum Written {
-            /// gone
-            #[cfg(windows)]
-            A,
-            /// g
-            B,
-        }
-
-        $(#[$attribute])*
-        struct $name {
-            /// h
-            only: u8,
-        }
-    };
-}
-
 declare!(#[derive(Docs)] Named);
-
+enum Direct {
 fn main() {
-    assert!(Written::DOCS == " g|" && Named::DOCS == " h|");
-    assert!(Direct::DOCS == " b| c d|");
-    assert!(Passed::DOCS == " e|");
-    assert!(format!("{:?} {:?}", Passed { second: 1 }, plain::Kind::default()) == "Passed { second: 1 } First");
+macro_rules! declare {
+macro_rules! Docs {
+macro_rules! pass { ($($token:tt)*) => { $($token)* }; }
+mod plain {
+pass! {
+}
+}
+}
+}
+}
 }

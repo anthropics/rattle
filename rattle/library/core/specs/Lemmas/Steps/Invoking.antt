@@ -1,8 +1,49 @@
+
+
+
+                ((x, (c.result, v)) ∷ A)
+                ((x, (c.result, v)) ∷ A)
+                (after_call τ t out (mean (c.post g v)) (others ins (unused_by_calls Γ)))
+                (after_call τ t out (mean (c.post g v)) (others ins (unused_by_calls Γ)))
+                s)
+                s)
+            → After X
+            → After X
+          ⦃calm = callee_enters own (c.fold g) may⦄ ins out is_call lasts suits may
+          ⦃calm = callee_enters own (c.fold g) may⦄ ins out is_call lasts suits may
+        invoking_by {found = found} τ t (by_witness it.found) it.declared g
+        invoking_by {found = found} τ t directly declared g
+        {f : Callee} (τ : Token) (t : Thread)
+        {w : Concrete} {trait index : ℕ} {more : List Concrete} (τ : Token) (t : Thread)
+        {x : ℕ} {name : FunctionRef} {sources : List Operand} {found : List Typed} {c : Contract}
+        {x : ℕ} {name : FunctionRef} {sources : List Operand} {found : List Typed} {c : Contract}
+        → ((v : Value)
+        → ((v : Value)
+        → (g : c.Ghost) ⦃own : Entered X.claim.fold t⦄ (ins : List String) (out : String)
+        → (g : c.Ghost) ⦃own : Entered X.claim.fold t⦄ (ins : List String) (out : String)
+        → At X Γ A (Statement.call x name sources) s
+        → At X Γ A (Statement.call x name sources) s
+        → c.Suits g t
+        → c.Suits g t
+        → Declared f (row_of c)
+        → Found (method_of S.declarations w trait index more) (row_of c)
+        → IsCall X Γ A none (CallTarget.a_function f) x name sources c g τ t found
+        → IsCall X Γ A none (CallTarget.a_method w trait index more) x name sources c g τ t found
+        → MayCall X.claim.fold (c.fold g)
+        → MayCall X.claim.fold (c.fold g)
+        → taken ins (unused_by_calls Γ) ⊢ mean (c.pre g)
+        → taken ins (unused_by_calls Γ) ⊢ mean (c.pre g)
+        → τ.lifetime ⊑ c.during g
+        → τ.lifetime ⊑ c.during g
+    invoking {found} {c} τ t declared g ⦃own⦄ ins out is_call lasts suits may =
+    invoking_method {found} {c} τ t it g ⦃own⦄ ins out is_call lasts suits may =
+    pub invoking :
+    pub invoking_method :
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+  mod _ {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} where
+-- Calling by a contract whose caller picks at any level κ up to the logic's.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Calling by a contract whose caller picks at any level κ up to the logic's.
-mod Invoking {κ (𝓁 ≥ κ)} where
 from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use Entered, callee_enters
@@ -17,7 +58,6 @@ from RattleLanguage.Value use Callee, Value
 from RattleOwnership.Lifetime use ◌⊑◌
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use Declared
 from RattleOwnership.Tokens use Token
 from RattleSep.Statements.Control {𝓁} use Activation, Stack
@@ -31,45 +71,5 @@ from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, others, taken
 from RattleTriples.Fold use MayCall
 from std.List use List, ◌∷◌
 from std.Option use none
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  mod _ {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} where
-    pub invoking :
-        {x : ℕ} {name : FunctionRef} {sources : List Operand} {found : List Typed} {c : Contract}
-        {f : Callee} (τ : Token) (t : Thread)
-        → Declared f (row_of c)
-        → (g : c.Ghost) ⦃own : Entered X.claim.fold t⦄ (ins : List String) (out : String)
-        → IsCall X Γ A none (CallTarget.a_function f) x name sources c g τ t found
-        → τ.lifetime ⊑ c.during g
-        → c.Suits g t
-        → MayCall X.claim.fold (c.fold g)
-        → taken ins (unused_by_calls Γ) ⊢ mean (c.pre g)
-        → ((v : Value)
-            → After X
-                (after_call τ t out (mean (c.post g v)) (others ins (unused_by_calls Γ)))
-                ((x, (c.result, v)) ∷ A)
-                s)
-        → At X Γ A (Statement.call x name sources) s
-    invoking {found} {c} τ t declared g ⦃own⦄ ins out is_call lasts suits may =
-        invoking_by {found = found} τ t directly declared g
-          ⦃calm = callee_enters own (c.fold g) may⦄ ins out is_call lasts suits may
-
-    pub invoking_method :
-        {x : ℕ} {name : FunctionRef} {sources : List Operand} {found : List Typed} {c : Contract}
-        {w : Concrete} {trait index : ℕ} {more : List Concrete} (τ : Token) (t : Thread)
-        → Found (method_of S.declarations w trait index more) (row_of c)
-        → (g : c.Ghost) ⦃own : Entered X.claim.fold t⦄ (ins : List String) (out : String)
-        → IsCall X Γ A none (CallTarget.a_method w trait index more) x name sources c g τ t found
-        → τ.lifetime ⊑ c.during g
-        → c.Suits g t
-        → MayCall X.claim.fold (c.fold g)
-        → taken ins (unused_by_calls Γ) ⊢ mean (c.pre g)
-        → ((v : Value)
-            → After X
-                (after_call τ t out (mean (c.post g v)) (others ins (unused_by_calls Γ)))
-                ((x, (c.result, v)) ∷ A)
-                s)
-        → At X Γ A (Statement.call x name sources) s
-    invoking_method {found} {c} τ t it g ⦃own⦄ ins out is_call lasts suits may =
-        invoking_by {found = found} τ t (by_witness it.found) it.declared g
-          ⦃calm = callee_enters own (c.fold g) may⦄ ins out is_call lasts suits may
+mod Invoking {κ (𝓁 ≥ κ)} where

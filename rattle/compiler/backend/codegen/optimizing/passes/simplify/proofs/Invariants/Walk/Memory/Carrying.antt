@@ -1,20 +1,20 @@
+
+
+          (CopiesSome now.w-initial.old now.before now.width now.at)
+      WalkOk now.w.old
+      × (now.end ≡ (table_of now.w-initial.old).nentries);
+      × Lasted now.w-initial.old now.w.old
+  loop-row = λ now.
+  loop-row-measure = λ now. now.end - now.row;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Carrying {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub walk-memory-carrying-carry_loads : goal.walk-memory-carrying-carry_loads-given {0}
 from Prim.Native.Nat use ◌-◌
-use Rattle.simplify.crate.given {𝓁} as goal
 from Rattle.simplify.specs.Walk.Storing use CopiesSome, Lasted
 from Rattle.simplify.specs.Walk.Told use WalkOk, table_of
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use ◌≡◌
-
-abbrev pub walk-memory-carrying-carry_loads : goal.walk-memory-carrying-carry_loads-given {0}
+mod Carrying {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.simplify.crate.given {𝓁} as goal
 walk-memory-carrying-carry_loads = record {
-  loop-row = λ now.
-      WalkOk now.w.old
-      × Lasted now.w-initial.old now.w.old
-          (CopiesSome now.w-initial.old now.before now.width now.at)
-      × (now.end ≡ (table_of now.w-initial.old).nentries);
-  loop-row-measure = λ now. now.end - now.row;
 }

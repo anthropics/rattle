@@ -1,9 +1,33 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+      (p : Pointer) (size : ℕ) → wanted.may (on_world (plain (unmap_pages p size))) ≡ true
+      (p : Pointer) (size new : ℕ) → wanted.may (on_world (remap_pages p size new)) ≡ true
+      free.lets (on_world (plain (map_pages size))) (record { no_panic = refl }) refl
+      free.lets (on_world (plain (unmap_pages p size))) (record { no_panic = refl }) refl
+      free.lets (on_world (remap_pages p size new)) (record { no_panic = refl }) refl
+      × (wanted.is_total ≡ true → Unit {𝓁})
+      × AreCovered (keeping_to allowance no_effects (Lift {0, 𝓁} ⊥)) wanted.may
+      × Unit {0}
+    asking_listed {own = fallible_allocations} wanted free {smaller = allowance} fits
+    → (wanted : Wanted) ⦃free : IsAllowed fallible_allocations wanted.may⦄
+    → Fits allowance fallible_allocations
+    → requires
+    → requires
+  may_map_pages size =
+  may_remap_pages p size new =
+  may_unmap_pages p size =
+  pub may_map_pages : (size : ℕ) → wanted.may (on_world (plain (map_pages size))) ≡ true
+  pub may_remap_pages :
+  pub may_unmap_pages :
+-- Copyright 2026 Anthropic PBC
 -- For a proof by hand of a function with the allowance `fallible_allocations`, such as a global allocator's. It
+-- SPDX-License-Identifier: Apache-2.0
 -- starts with `implementing_listed`. This mirrors `Allocating`.
-mod Fallible {𝓁} where
+-- What a total callee with no bounds asks. The first argument is `refl`.
+asking_fallibly {allowance} fits wanted ⦃free⦄ =
 from Prim.Native.Nat use ℕ
 from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use IsAllowed, asking_listed
 from RattleDenotation.Operations use on_world, plain, remap_pages
@@ -16,30 +40,6 @@ from RattleStatements.Proofs.Allowances {𝓁} use Fits
 from std.Bool use true
 from std.Logic use Lift
 from std.Path use refl, ◌≡◌
-
 mod _ (wanted : Wanted) ⦃free : IsAllowed fallible_allocations wanted.may⦄ where
-  pub may_map_pages : (size : ℕ) → wanted.may (on_world (plain (map_pages size))) ≡ true
-  may_map_pages size =
-      free.lets (on_world (plain (map_pages size))) (record { no_panic = refl }) refl
-
-  pub may_unmap_pages :
-      (p : Pointer) (size : ℕ) → wanted.may (on_world (plain (unmap_pages p size))) ≡ true
-  may_unmap_pages p size =
-      free.lets (on_world (plain (unmap_pages p size))) (record { no_panic = refl }) refl
-
-  pub may_remap_pages :
-      (p : Pointer) (size new : ℕ) → wanted.may (on_world (remap_pages p size new)) ≡ true
-  may_remap_pages p size new =
-      free.lets (on_world (remap_pages p size new)) (record { no_panic = refl }) refl
-
--- What a total callee with no bounds asks. The first argument is `refl`.
+mod Fallible {𝓁} where
 pub asking_fallibly : {requires : Type 𝓁} {allowance : Allowance}
-    → Fits allowance fallible_allocations
-    → (wanted : Wanted) ⦃free : IsAllowed fallible_allocations wanted.may⦄
-    → requires
-    → requires
-      × (wanted.is_total ≡ true → Unit {𝓁})
-      × AreCovered (keeping_to allowance no_effects (Lift {0, 𝓁} ⊥)) wanted.may
-      × Unit {0}
-asking_fallibly {allowance} fits wanted ⦃free⦄ =
-    asking_listed {own = fallible_allocations} wanted free {smaller = allowance} fits

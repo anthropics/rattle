@@ -1,3 +1,125 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      [ encoding e, dataSeg s, addressSize asz, vecReg src, vecRm mask ]
+      [ encoding e, regGpr dst, vecRm src, imm8 index ]  -- PEXTRW
+      [ mergeInto vecMem x, imm8 (src +++ dst +++ zeroed) ]
+    (legacy : Feature) (wide : List Feature) (w : WBit) (bytes : Nat) → List Encodings
+    ++ lowestStore register [ encoding e, vecRm dst, vecReg src ] lane
+    ++ pextr [ encoding e, gprMem (GprMem.reg dst), vecReg src, imm8 index ] b16
+    ++ scalarMove 0x11 register [ merged masking vecRm vecReg x ] lane
+    ++ vecStore register [ form masking f, vecRm dst, vecReg src ] a lane
+    fromInt parts lane ++ lowestLoad memory parts lane
+    let parts : List Operands = [ encoding e, gprMem dst, vecReg src ] in
+    let parts : List Operands = [ encoding e, vecReg dst, gprMem src ] in
+    lowestLoad register [ encoding e, vecReg dst, vecRm src ] lane
+    pextr [ encoding e, gprMem dst, vecReg src, imm8 index ] lane
+    scalarMove 0x10 memory [ scalarForm masking f, vecReg dst, mem src ] lane
+    scalarMove 0x10 register [ merged masking vecReg vecRm x ] lane
+    scalarMove 0x11 memory [ scalarForm mergeMask f, mem dst, vecReg src ] lane
+    toInt parts lane ++ lowestStore memory parts lane
+    vecLoad [ form masking f, vecReg dst, vecMem (VecMem.mem src) ] a lane
+    vecLoad [ form masking f, vecReg dst, vecMem (VecMem.reg src) ] a lane
+    vecStore memory [ form mergeMask f, mem dst, vecReg src ] a lane
+    vector np 0x0F12 (only128 Feature.sse [] w0 8) [ mergeInto vecMem x ]
+    vector np 0x0F13 (only128 Feature.sse [] w0 8) [ encoding e, mem dst, vecReg src ]
+    vector np 0x0F16 (only128 Feature.sse [] w0 8) [ mergeInto vecMem x ]
+    vector np 0x0F17 (only128 Feature.sse [] w0 8) [ encoding e, mem dst, vecReg src ]
+    vector np 0x0F2B (wholeVector Feature.sse w0) [ form nothing f, mem dst, vecReg src ]
+    vector np 0x0F50 [ sse [ Feature.sse ], vexAvx ] [ form invalid f, regGpr dst, vecRm src ]
+    vector p66 0x0F13 (only128 sse2 [] w1 8) [ encoding e, mem dst, vecReg src ]
+    vector p66 0x0F17 (only128 sse2 [] w1 8) [ encoding e, mem dst, vecReg src ]
+    vector p66 0x0F2B (wholeVector sse2 w1) [ form nothing f, mem dst, vecReg src ]
+    vector p66 0x0F382A [ sinceSse41, evex [] w0 fullMem ] [ form nothing f, vecReg dst, mem src ]
+    vector p66 0x0F3830 [ sinceSse41, evex [ avx512bw ] wig halfMem ] x
+    vector p66 0x0F3A17 (only128 sse41 [] wig 4) [ encoding e, gprMem dst, vecReg src, imm8 index ]
+    vector p66 0x0F3A18 [ evex256Up [] w0 (TupleType.bytes 16) ] x
+    vector p66 0x0F3A18 [ vex256 [ avx ] w0, evex256Up [ avx512dq ] w1 (TupleType.bytes 16) ] x
+    vector p66 0x0F3A19 [ evex256Up [] w0 (TupleType.bytes 16) ] x
+    vector p66 0x0F3A19 [ vex256 [ avx ] w0, evex256Up [ avx512dq ] w1 (TupleType.bytes 16) ] x
+    vector p66 0x0F3A1A [ evex512 [ avx512dq ] w0 (TupleType.bytes 32) ] x
+    vector p66 0x0F3A1A [ evex512 [] w1 (TupleType.bytes 32) ] x
+    vector p66 0x0F3A1B [ evex512 [ avx512dq ] w0 (TupleType.bytes 32) ] x
+    vector p66 0x0F3A1B [ evex512 [] w1 (TupleType.bytes 32) ] x
+    vector p66 0x0F3A21 (only128 sse41 [] w0 4)
+    vector p66 0x0F3A38 [ vex256 [ avx2 ] w0, evex256Up [ avx512dq ] w1 (TupleType.bytes 16) ] x
+    vector p66 0x0F3A39 [ evex256Up [] w0 (TupleType.bytes 16) ] x
+    vector p66 0x0F3A39 [ vex256 [ avx2 ] w0, evex256Up [ avx512dq ] w1 (TupleType.bytes 16) ] x
+    vector p66 0x0F3A3A [ evex512 [ avx512dq ] w0 (TupleType.bytes 32) ] x
+    vector p66 0x0F3A3B [ evex512 [ avx512dq ] w0 (TupleType.bytes 32) ] x
+    vector p66 0x0F50 [ sse [ sse2 ], vexAvx ] [ form invalid f, regGpr dst, vecRm src ]
+    vector p66 0x0F79 [ sse [ sse4a ] ] [ vecReg dst, vecRm control ]
+    vector p66 0x0FC5 (only128 sse2 [ avx512bw ] wig 2)
+    vector p66 0x0FD7 [ sse [ sse2 ], vexInt wig ] [ form invalid f, regGpr dst, vecRm src ]
+    vector p66 0x0FE7 (wholeVector sse2 w0) [ form nothing f, mem dst, vecReg src ]
+    vector p66 0x0FF7 [ sse [ sse2 ], vexAvx128 ]
+    vector pF2 0x0F12 [ sse [ sse3 ], vexAvx, evex [] w1 movddup ] [ unary vecMem x ]
+    vector pF2 0x0F2B [ sse [ sse4a ] ] [ mem dst, vecReg src ]
+    vector pF2 0x0F78 [ sse [ sse4a ] ] [ vecReg dst, vecRm src, imm6 width, imm6 index ]
+    vector pF2 0x0F79 [ sse [ sse4a ] ] [ vecReg dst, vecRm src ]
+    vector pF2 0x0FF0 [ sse [ sse3 ], vexAvx ] [ form invalid f, vecReg dst, mem src ]
+    vector pF3 0x0F12 (wholeVector sse3 w0) [ unary vecMem x ]
+    vector pF3 0x0F16 (wholeVector sse3 w0) [ unary vecMem x ]
+    vector pF3 0x0F2B [ sse [ sse4a ] ] [ mem dst, vecReg src ]
+    vector pF3 0x0F3810 [ evex [ avx512bw ] w0 halfMem ] x
+    vectorIf [ c ] pF2 (0x0F00 + code) [ sse [ sse2 ], vexAvx, evexScalar64 ] x
+    vectorIf [ c ] pF2 0x0F7F [ evex [ avx512bw ] w0 fullMem ] x
+    vectorIf [ c ] pF2 0x0F7F [ evex [ avx512bw ] w1 fullMem ] x
+    vectorIf [ c ] pF3 (0x0F00 + code) [ sse [ Feature.sse ], vexAvx, evexScalar32 ] x
+    vectorIf [ digit 0 ] p66 0x0F78 [ sse [ sse4a ] ] [ vecRm dst, imm6 width, imm6 index ]
+    vectorIf [ memory ] p66 0x0F12 (only128 sse2 [] w1 8) [ mergeInto vecMem x ]
+    vectorIf [ memory ] p66 0x0F16 (only128 sse2 [] w1 8) [ mergeInto vecMem x ]
+    vectorIf [ When.w size32 ] p66 0x0F3A16 (only128 sse41 [ avx512dq ] wig 4) x
+    vectorIf [ When.w size32 ] p66 0x0F3A22 (only128 sse41 [ avx512dq ] wig 4) x
+    vectorIf [ When.w size64 ] p66 0x0F3A16 (only128 sse41 [ avx512dq ] wig 8) x
+    vectorIf [ When.w size64 ] p66 0x0F3A22 (only128 sse41 [ avx512dq ] wig 8) x
+    vgather [ length l, vecReg dst, vsib src, neededMask k ] lane index
+    vgatherVex [ vexLength l, vecReg dst, vsib src, vvvvVec mask ] lane index
+    vinsert [ packed vecMem x, imm8 index ] lane block
+    vmaskmovLoad [ vexLength l, vecReg dst, vvvvVec mask, mem src ] lane
+    vmaskmovStore [ vexLength l, mem dst, vvvvVec mask, vecReg src ] lane
+    vmovrs [ length l, masking k, vecReg dst, mem src ] lane
+    vscatter [ length l, vsib dst, vecReg src, neededMask k ] lane index
+  addressSize, dataSeg, encoding, form, gprMem, imm8, invalid, length, masking, mem, mergeInto,
+  Encodings, WBit, When, evex, evex128, evex256Up, evex512, evexScalar16, evexScalar32,
+  evexScalar64, sinceSse41, sse, vex, vex256, vexAvx, vexAvx128, vexInt,
+  Feature, avx, avx10, avx2, avx512bw, avx512dq, avx512fp16, movrs, sse2, sse3, sse41, sse4a,
+  mergeMask, merged, nothing, packed, regGpr, unary, vecDest, vecMem, vecReg, vecRm, vexLength,
+  vsib, vvvvVec,
+--
+--
+--
+--
+--       http://www.apache.org/licenses/LICENSE-2.0
+--   distributed under the License is distributed on an "AS IS" BASIS,
+--   Licensed under the Apache License, Version 2.0 (the "License");
+--   limitations under the License.
+--   See the License for the specific language governing permissions and
+--   Unless required by applicable law or agreed to in writing, software
+--   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+--   you may not use this file except in compliance with the License.
+--   You may obtain a copy of the License at
+-- A 128-bit instruction whose memory operand has `bytes` bytes. `wide` and `w` are for EVEX
 -- Copyright (c) 2016 Intel Corporation
 -- Copyright (c) 2019 Intel Corporation
 -- Copyright (c) 2020 Intel Corporation
@@ -5,367 +127,245 @@
 -- Copyright (c) 2022 Intel Corporation
 -- Copyright (c) 2023 Intel Corporation
 -- Copyright (c) 2024 Intel Corporation
---
---   Licensed under the Apache License, Version 2.0 (the "License");
---   you may not use this file except in compliance with the License.
---   You may obtain a copy of the License at
---
---       http://www.apache.org/licenses/LICENSE-2.0
---
---   Unless required by applicable law or agreed to in writing, software
---   distributed under the License is distributed on an "AS IS" BASIS,
---   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
---   See the License for the specific language governing permissions and
---   limitations under the License.
--- Modified by Anthropic, 2026-12-13
--- Mirrors the Lean file of the same name.
 -- Forms of vector moves.
---
+-- Loads have the last opcode byte 10 and stores 11.
+-- Mirrors the Lean file of the same name.
+-- Modified by Anthropic, 2026-12-13
 -- Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE).
-use X86.Base.Size.{Size, Size16Up, Size32Up}
+-- only.
+fromInt x b16 = vector p66 0x056E [ evex128 [ avx512fp16 ] wig (TupleType.bytes 2) ] x  -- VMOVW
+fromInt x b32 = vectorIf [ When.w size32 ] p66 0x0F6E (only128 sse2 [] wig 4) x  -- MOVD
+fromInt x b64 = vectorIf [ When.w size64 ] p66 0x0F6E (only128 sse2 [] wig 8) x  -- MOVQ
+lowestLoad c x b16 = vectorIf [ c ] pF3 0x056E (since10v2 2) x  -- VMOVW
+lowestLoad c x b32 = vectorIf [ c ] pF3 0x0F7E (since10v2 4) x  -- VMOVD
+lowestLoad c x b64 = vectorIf [ c ] pF3 0x0F7E (only128 sse2 [] w1 8) x  -- MOVQ
+lowestStore c x b16 = vectorIf [ c ] pF3 0x057E (since10v2 2) x  -- VMOVW
+lowestStore c x b32 = vectorIf [ c ] p66 0x0FD6 (since10v2 4) x  -- VMOVD
+lowestStore c x b64 = vectorIf [ c ] p66 0x0FD6 (only128 sse2 [] w1 8) x  -- MOVQ
+narrow x (saturate signed) bd = vector pF3 0x0F3821 [ evex [] w0 quarterMem ] x  -- VPMOVSDB
+narrow x (saturate signed) bq = vector pF3 0x0F3822 [ evex [] w0 eighthMem ] x  -- VPMOVSQB
+narrow x (saturate signed) bw = vector pF3 0x0F3820 [ evex [ avx512bw ] w0 halfMem ] x  -- VPMOVSWB
+narrow x (saturate signed) dq = vector pF3 0x0F3825 [ evex [] w0 halfMem ] x  -- VPMOVSQD
+narrow x (saturate signed) wd = vector pF3 0x0F3823 [ evex [] w0 halfMem ] x  -- VPMOVSDW
+narrow x (saturate signed) wq = vector pF3 0x0F3824 [ evex [] w0 quarterMem ] x  -- VPMOVSQW
+narrow x (saturate unsigned) bd = vector pF3 0x0F3811 [ evex [] w0 quarterMem ] x  -- VPMOVUSDB
+narrow x (saturate unsigned) bq = vector pF3 0x0F3812 [ evex [] w0 eighthMem ] x  -- VPMOVUSQB
+narrow x (saturate unsigned) bw =  -- VPMOVUSWB
+narrow x (saturate unsigned) dq = vector pF3 0x0F3815 [ evex [] w0 halfMem ] x  -- VPMOVUSQD
+narrow x (saturate unsigned) wd = vector pF3 0x0F3813 [ evex [] w0 halfMem ] x  -- VPMOVUSDW
+narrow x (saturate unsigned) wq = vector pF3 0x0F3814 [ evex [] w0 quarterMem ] x  -- VPMOVUSQW
+narrow x truncate bd = vector pF3 0x0F3831 [ evex [] w0 quarterMem ] x  -- VPMOVDB
+narrow x truncate bq = vector pF3 0x0F3832 [ evex [] w0 eighthMem ] x  -- VPMOVQB
+narrow x truncate bw = vector pF3 0x0F3830 [ evex [ avx512bw ] w0 halfMem ] x  -- VPMOVWB
+narrow x truncate dq = vector pF3 0x0F3835 [ evex [] w0 halfMem ] x  -- VPMOVQD
+narrow x truncate wd = vector pF3 0x0F3833 [ evex [] w0 halfMem ] x  -- VPMOVDW
+narrow x truncate wq = vector pF3 0x0F3834 [ evex [] w0 quarterMem ] x  -- VPMOVQW
+only128 legacy wide w bytes = [ sse [ legacy ], vexAvx128, evex128 wide w (TupleType.bytes bytes) ]
+pextr x b16 = vector p66 0x0F3A15 (only128 sse41 [ avx512bw ] wig 2) x  -- PEXTRW
+pextr x b32 =  -- PEXTRD
+pextr x b64 =  -- PEXTRQ
+pextr x b8 = vector p66 0x0F3A14 (only128 sse41 [ avx512bw ] wig 1) x  -- PEXTRB
+pinsr x b16 = vector p66 0x0FC4 (only128 sse2 [ avx512bw ] wig 2) x  -- PINSRW
+pinsr x b32 =  -- PINSRD
+pinsr x b64 =  -- PINSRQ
+pinsr x b8 = vector p66 0x0F3A20 (only128 sse41 [ avx512bw ] wig 1) x  -- PINSRB
+scalarMove code c x b16 = vectorIf [ c ] pF3 (0x0500 + code) [ evexScalar16 ] x  -- VMOVSH
+scalarMove code c x b32 =  -- MOVSS
+scalarMove code c x b64 =  -- MOVSD
+simdMoveForms (SimdMove.duplicateHalf high x) =  -- MOVSHDUP
+simdMoveForms (SimdMove.duplicateHalf low x) =  -- MOVSLDUP
+simdMoveForms (SimdMove.extractps e dst src index) =
+simdMoveForms (SimdMove.extrq dst control) =
+simdMoveForms (SimdMove.extrqImm dst width index) =  -- EXTRQ
+simdMoveForms (SimdMove.insertps x src dst zeroed) =
+simdMoveForms (SimdMove.insertq dst src) =
+simdMoveForms (SimdMove.insertqImm dst src width index) =  -- INSERTQ
+simdMoveForms (SimdMove.lddqu f dst src) =
+simdMoveForms (SimdMove.maskmovdqu e s asz src mask) =
+simdMoveForms (SimdMove.mov a lane f dst (VecMem.mem src)) =
+simdMoveForms (SimdMove.mov a lane f dst (VecMem.reg src)) =
+simdMoveForms (SimdMove.movddup x) =
+simdMoveForms (SimdMove.movFromInt e lane dst src) =
+simdMoveForms (SimdMove.movHalf double high x) =  -- MOVHPD
+simdMoveForms (SimdMove.movHalf double low x) =  -- MOVLPD
+simdMoveForms (SimdMove.movHalf single high x) =  -- MOVHPS MOVLHPS
+simdMoveForms (SimdMove.movHalf single low x) =  -- MOVLPS MOVHLPS
+simdMoveForms (SimdMove.movHalfStore double high e dst src) =  -- MOVHPD
+simdMoveForms (SimdMove.movHalfStore double low e dst src) =  -- MOVLPD
+simdMoveForms (SimdMove.movHalfStore single high e dst src) =  -- MOVHPS
+simdMoveForms (SimdMove.movHalfStore single low e dst src) =  -- MOVLPS
+simdMoveForms (SimdMove.movLowest e lane dst src) =
+simdMoveForms (SimdMove.movmsk b32 f dst src) =  -- MOVMSKPS
+simdMoveForms (SimdMove.movmsk b64 f dst src) =  -- MOVMSKPD
+simdMoveForms (SimdMove.movntdq f dst src) =
+simdMoveForms (SimdMove.movntdqa f dst src) =
+simdMoveForms (SimdMove.movntp double f dst src) =  -- MOVNTPD
+simdMoveForms (SimdMove.movntp single f dst src) =  -- MOVNTPS
+simdMoveForms (SimdMove.movntScalar b32 dst src) =  -- MOVNTSS
+simdMoveForms (SimdMove.movntScalar b64 dst src) =  -- MOVNTSD
+simdMoveForms (SimdMove.movScalar lane x) =
+simdMoveForms (SimdMove.movScalarLoad lane f dst src) =
+simdMoveForms (SimdMove.movScalarStore lane f dst src) =
+simdMoveForms (SimdMove.movStore a lane f dst src) =
+simdMoveForms (SimdMove.movToInt e lane dst src) =
+simdMoveForms (SimdMove.narrow how widths x) = narrow [ vecDest x ] how widths
+simdMoveForms (SimdMove.pextr e b16 (GprMem.reg dst) src index) =
+simdMoveForms (SimdMove.pextr e lane dst src index) =
+simdMoveForms (SimdMove.pinsr lane x index) = pinsr [ mergeInto gprMem x, imm8 index ] lane
+simdMoveForms (SimdMove.pmovmskb f dst src) =
+simdMoveForms (SimdMove.vextract lane block x index) = vextract [ vecDest x, imm8 index ] lane block
+simdMoveForms (SimdMove.vgather lane index l dst src k) =
+simdMoveForms (SimdMove.vgatherVex lane index l dst src mask) =
+simdMoveForms (SimdMove.vinsert lane block x index) =
+simdMoveForms (SimdMove.vmaskmovLoad lane l dst mask src) =
+simdMoveForms (SimdMove.vmaskmovStore lane l dst mask src) =
+simdMoveForms (SimdMove.vmovrs lane l k dst src) =
+simdMoveForms (SimdMove.vscatter lane index l dst src k) =
+simdMoveForms (SimdMove.widen sign widths x) = widen [ unary vecMem x ] sign widths
+since10v2 bytes = [ Line.needing avx10v2 (evex128 [] w0 (TupleType.bytes bytes)) ]
+toInt x b16 = vector p66 0x057E [ evex128 [ avx512fp16 ] wig (TupleType.bytes 2) ] x  -- VMOVW
+toInt x b32 = vectorIf [ When.w size32 ] p66 0x0F7E (only128 sse2 [] wig 4) x  -- MOVD
+toInt x b64 = vectorIf [ When.w size64 ] p66 0x0F7E (only128 sse2 [] wig 8) x  -- MOVQ
+unfoldable pub fromInt : (x : List Operands) → Size16Up → List Form
+unfoldable pub lowestLoad : (c : When) (x : List Operands) → Size16Up → List Form
+unfoldable pub lowestStore : (c : When) (x : List Operands) → Size16Up → List Form
+unfoldable pub narrow : (x : List Operands) → Narrowing → Widths → List Form
+unfoldable pub only128 :
+unfoldable pub pextr : (x : List Operands) → Size → List Form
+unfoldable pub pinsr : (x : List Operands) → Size → List Form
+unfoldable pub scalarMove : (code : Nat) (c : When) (x : List Operands) → Size16Up → List Form
+unfoldable pub simdMoveForms : SimdMove → List Form
+unfoldable pub since10v2 : (bytes : Nat) → List Encodings
+unfoldable pub toInt : (x : List Operands) → Size16Up → List Form
+unfoldable pub vecLoad : (x : List Operands) → Alignment → Lane → List Form
+unfoldable pub vecStore : (c : When) (x : List Operands) → Alignment → Lane → List Form
+unfoldable pub vextract : (x : List Operands) → Lane32Up → VexLength → List Form
+unfoldable pub vgather : (x : List Operands) → Lane32Up → Size32Up → List Form
+unfoldable pub vgatherVex : (x : List Operands) → Lane32Up → Size32Up → List Form
+unfoldable pub vinsert : (x : List Operands) → Lane32Up → VexLength → List Form
+unfoldable pub vmaskmovLoad : (x : List Operands) → Lane32Up → List Form
+unfoldable pub vmaskmovStore : (x : List Operands) → Lane32Up → List Form
+unfoldable pub vmovrs : (x : List Operands) → Size → List Form
+unfoldable pub vscatter : (x : List Operands) → Lane32Up → Size32Up → List Form
+unfoldable pub wholeVector : (legacy : Feature) (w : WBit) → List Encodings
+unfoldable pub widen : (x : List Operands) → Sign → Widths → List Form
 use X86.Base.Size.Size.{b16, b32, b64, b8}
 use X86.Base.Size.Size16Up.{b16, b32, b64}
 use X86.Base.Size.Size32Up.{b32, b64}
+use X86.Base.Size.{Size, Size16Up, Size32Up}
 use X86.Config.Feature
 use X86.Config.Feature.{
-  Feature, avx, avx10, avx2, avx512bw, avx512dq, avx512fp16, movrs, sse2, sse3, sse41, sse4a,
-}
-use X86.Decode.DecodeM.{TupleType}
 use X86.Decode.DecodeM.TupleType.{eighthMem, fullMem, halfMem, movddup, quarterMem}
+use X86.Decode.DecodeM.{TupleType}
 use X86.Decode.Head.MandatoryPrefix.{np, p66, pF2, pF3}
 use X86.Decode.Line
-use X86.Decode.Line.{
-  Encodings, WBit, When, evex, evex128, evex256Up, evex512, evexScalar16, evexScalar32,
-  evexScalar64, sinceSse41, sse, vex, vex256, vexAvx, vexAvx128, vexInt,
-}
 use X86.Decode.Line.WBit.{size32, size64, w0, w1, wig}
 use X86.Decode.Line.When.{avx10v2, digit, memory, only64, register}
+use X86.Decode.Line.{
 use X86.Encode.Field.{
-  addressSize, dataSeg, encoding, form, gprMem, imm8, invalid, length, masking, mem, mergeInto,
-  mergeMask, merged, nothing, packed, regGpr, unary, vecDest, vecMem, vecReg, vecRm, vexLength,
-  vsib, vvvvVec,
-}
 use X86.Encode.Form.{Form, vector, vectorIf}
 use X86.Encode.Operands.{Operands}
 use X86.Encode.SimdField.{imm6, neededMask, scalarForm}
 use X86.Init.{List, Nat, [], addNat, ◌+++◌, ◌++◌, ◌+◌, ◌∷◌}
-use X86.Syntax.General.{Sign}
 use X86.Syntax.General.Sign.{signed, unsigned}
-use X86.Syntax.Operand.{Alignment, GprMem, VecMem, VexLength}
+use X86.Syntax.General.{Sign}
 use X86.Syntax.Operand.Alignment.{aligned, unaligned}
 use X86.Syntax.Operand.Half.{high, low}
 use X86.Syntax.Operand.VexLength.{v128, v256}
-use X86.Syntax.Simd.{Lane, Lane32Up, Narrowing, SimdMove, Widths}
+use X86.Syntax.Operand.{Alignment, GprMem, VecMem, VexLength}
 use X86.Syntax.Simd.Lane.{b16, b32, b64, b8, double, single}
 use X86.Syntax.Simd.Lane32Up.{b32, b64, double, single}
 use X86.Syntax.Simd.Narrowing.{saturate, truncate}
 use X86.Syntax.Simd.SsePrecision.{double, single}
 use X86.Syntax.Simd.Widths.{bd, bq, bw, dq, wd, wq}
-
-unfoldable pub wholeVector : (legacy : Feature) (w : WBit) → List Encodings
-wholeVector legacy w = [ sse [ legacy ], vexAvx, evex [] w fullMem ]
-
--- A 128-bit instruction whose memory operand has `bytes` bytes. `wide` and `w` are for EVEX
--- only.
-unfoldable pub only128 :
-    (legacy : Feature) (wide : List Feature) (w : WBit) (bytes : Nat) → List Encodings
-only128 legacy wide w bytes = [ sse [ legacy ], vexAvx128, evex128 wide w (TupleType.bytes bytes) ]
-
-unfoldable pub since10v2 : (bytes : Nat) → List Encodings
-since10v2 bytes = [ Line.needing avx10v2 (evex128 [] w0 (TupleType.bytes bytes)) ]
-
-unfoldable pub vecLoad : (x : List Operands) → Alignment → Lane → List Form
-vecLoad x unaligned b8 = vector pF2 0x0F6F [ evex [ avx512bw ] w0 fullMem ] x  -- VMOVDQU8
+use X86.Syntax.Simd.{Lane, Lane32Up, Narrowing, SimdMove, Widths}
+vecLoad x _ _ = []
+vecLoad x aligned b32 = vector p66 0x0F6F [ evex [] w0 fullMem ] x  -- VMOVDQA32
+vecLoad x aligned b64 = vector p66 0x0F6F (wholeVector sse2 w1) x  -- MOVDQA VMOVDQA64
+vecLoad x aligned double = vector p66 0x0F28 (wholeVector sse2 w1) x  -- MOVAPD
+vecLoad x aligned single = vector np 0x0F28 (wholeVector Feature.sse w0) x  -- MOVAPS
 vecLoad x unaligned b16 = vector pF2 0x0F6F [ evex [ avx512bw ] w1 fullMem ] x  -- VMOVDQU16
 vecLoad x unaligned b32 = vector pF3 0x0F6F [ evex [] w0 fullMem ] x  -- VMOVDQU32
 vecLoad x unaligned b64 = vector pF3 0x0F6F (wholeVector sse2 w1) x  -- MOVDQU VMOVDQU64
-vecLoad x unaligned single = vector np 0x0F10 (wholeVector Feature.sse w0) x  -- MOVUPS
+vecLoad x unaligned b8 = vector pF2 0x0F6F [ evex [ avx512bw ] w0 fullMem ] x  -- VMOVDQU8
 vecLoad x unaligned double = vector p66 0x0F10 (wholeVector sse2 w1) x  -- MOVUPD
-vecLoad x aligned b32 = vector p66 0x0F6F [ evex [] w0 fullMem ] x  -- VMOVDQA32
-vecLoad x aligned b64 = vector p66 0x0F6F (wholeVector sse2 w1) x  -- MOVDQA VMOVDQA64
-vecLoad x aligned single = vector np 0x0F28 (wholeVector Feature.sse w0) x  -- MOVAPS
-vecLoad x aligned double = vector p66 0x0F28 (wholeVector sse2 w1) x  -- MOVAPD
-vecLoad x _ _ = []
-
-unfoldable pub vecStore : (c : When) (x : List Operands) → Alignment → Lane → List Form
-vecStore c x unaligned b8 =  -- VMOVDQU8
-    vectorIf [ c ] pF2 0x0F7F [ evex [ avx512bw ] w0 fullMem ] x
-vecStore c x unaligned b16 =  -- VMOVDQU16
-    vectorIf [ c ] pF2 0x0F7F [ evex [ avx512bw ] w1 fullMem ] x
-vecStore c x unaligned b32 = vectorIf [ c ] pF3 0x0F7F [ evex [] w0 fullMem ] x  -- VMOVDQU32
-vecStore c x unaligned b64 = vectorIf [ c ] pF3 0x0F7F (wholeVector sse2 w1) x  -- MOVDQU VMOVDQU64
-vecStore c x unaligned single = vectorIf [ c ] np 0x0F11 (wholeVector Feature.sse w0) x  -- MOVUPS
-vecStore c x unaligned double = vectorIf [ c ] p66 0x0F11 (wholeVector sse2 w1) x  -- MOVUPD
+vecLoad x unaligned single = vector np 0x0F10 (wholeVector Feature.sse w0) x  -- MOVUPS
+vecStore c x _ _ = []
 vecStore c x aligned b32 = vectorIf [ c ] p66 0x0F7F [ evex [] w0 fullMem ] x  -- VMOVDQA32
 vecStore c x aligned b64 = vectorIf [ c ] p66 0x0F7F (wholeVector sse2 w1) x  -- MOVDQA VMOVDQA64
-vecStore c x aligned single = vectorIf [ c ] np 0x0F29 (wholeVector Feature.sse w0) x  -- MOVAPS
 vecStore c x aligned double = vectorIf [ c ] p66 0x0F29 (wholeVector sse2 w1) x  -- MOVAPD
-vecStore c x _ _ = []
-
-unfoldable pub vmovrs : (x : List Operands) → Size → List Form
-vmovrs x b8 = vectorIf [ only64 ] pF2 0x056F [ evex [ avx10, movrs ] w0 fullMem ] x  -- VMOVRSB
-vmovrs x b16 = vectorIf [ only64 ] pF2 0x056F [ evex [ avx10, movrs ] w1 fullMem ] x  -- VMOVRSW
-vmovrs x b32 = vectorIf [ only64 ] pF3 0x056F [ evex [ avx10, movrs ] w0 fullMem ] x  -- VMOVRSD
-vmovrs x b64 = vectorIf [ only64 ] pF3 0x056F [ evex [ avx10, movrs ] w1 fullMem ] x  -- VMOVRSQ
-
-unfoldable pub fromInt : (x : List Operands) → Size16Up → List Form
-fromInt x b16 = vector p66 0x056E [ evex128 [ avx512fp16 ] wig (TupleType.bytes 2) ] x  -- VMOVW
-fromInt x b32 = vectorIf [ When.w size32 ] p66 0x0F6E (only128 sse2 [] wig 4) x  -- MOVD
-fromInt x b64 = vectorIf [ When.w size64 ] p66 0x0F6E (only128 sse2 [] wig 8) x  -- MOVQ
-
-unfoldable pub toInt : (x : List Operands) → Size16Up → List Form
-toInt x b16 = vector p66 0x057E [ evex128 [ avx512fp16 ] wig (TupleType.bytes 2) ] x  -- VMOVW
-toInt x b32 = vectorIf [ When.w size32 ] p66 0x0F7E (only128 sse2 [] wig 4) x  -- MOVD
-toInt x b64 = vectorIf [ When.w size64 ] p66 0x0F7E (only128 sse2 [] wig 8) x  -- MOVQ
-
-unfoldable pub lowestLoad : (c : When) (x : List Operands) → Size16Up → List Form
-lowestLoad c x b16 = vectorIf [ c ] pF3 0x056E (since10v2 2) x  -- VMOVW
-lowestLoad c x b32 = vectorIf [ c ] pF3 0x0F7E (since10v2 4) x  -- VMOVD
-lowestLoad c x b64 = vectorIf [ c ] pF3 0x0F7E (only128 sse2 [] w1 8) x  -- MOVQ
-
-unfoldable pub lowestStore : (c : When) (x : List Operands) → Size16Up → List Form
-lowestStore c x b16 = vectorIf [ c ] pF3 0x057E (since10v2 2) x  -- VMOVW
-lowestStore c x b32 = vectorIf [ c ] p66 0x0FD6 (since10v2 4) x  -- VMOVD
-lowestStore c x b64 = vectorIf [ c ] p66 0x0FD6 (only128 sse2 [] w1 8) x  -- MOVQ
-
--- Loads have the last opcode byte 10 and stores 11.
-unfoldable pub scalarMove : (code : Nat) (c : When) (x : List Operands) → Size16Up → List Form
-scalarMove code c x b16 = vectorIf [ c ] pF3 (0x0500 + code) [ evexScalar16 ] x  -- VMOVSH
-scalarMove code c x b32 =  -- MOVSS
-    vectorIf [ c ] pF3 (0x0F00 + code) [ sse [ Feature.sse ], vexAvx, evexScalar32 ] x
-scalarMove code c x b64 =  -- MOVSD
-    vectorIf [ c ] pF2 (0x0F00 + code) [ sse [ sse2 ], vexAvx, evexScalar64 ] x
-
-unfoldable pub pextr : (x : List Operands) → Size → List Form
-pextr x b8 = vector p66 0x0F3A14 (only128 sse41 [ avx512bw ] wig 1) x  -- PEXTRB
-pextr x b16 = vector p66 0x0F3A15 (only128 sse41 [ avx512bw ] wig 2) x  -- PEXTRW
-pextr x b32 =  -- PEXTRD
-    vectorIf [ When.w size32 ] p66 0x0F3A16 (only128 sse41 [ avx512dq ] wig 4) x
-pextr x b64 =  -- PEXTRQ
-    vectorIf [ When.w size64 ] p66 0x0F3A16 (only128 sse41 [ avx512dq ] wig 8) x
-
-unfoldable pub pinsr : (x : List Operands) → Size → List Form
-pinsr x b8 = vector p66 0x0F3A20 (only128 sse41 [ avx512bw ] wig 1) x  -- PINSRB
-pinsr x b16 = vector p66 0x0FC4 (only128 sse2 [ avx512bw ] wig 2) x  -- PINSRW
-pinsr x b32 =  -- PINSRD
-    vectorIf [ When.w size32 ] p66 0x0F3A22 (only128 sse41 [ avx512dq ] wig 4) x
-pinsr x b64 =  -- PINSRQ
-    vectorIf [ When.w size64 ] p66 0x0F3A22 (only128 sse41 [ avx512dq ] wig 8) x
-
-unfoldable pub widen : (x : List Operands) → Sign → Widths → List Form
-widen x unsigned bw =  -- PMOVZXBW
-    vector p66 0x0F3830 [ sinceSse41, evex [ avx512bw ] wig halfMem ] x
-widen x unsigned bd = vector p66 0x0F3831 [ sinceSse41, evex [] wig quarterMem ] x  -- PMOVZXBD
-widen x unsigned bq = vector p66 0x0F3832 [ sinceSse41, evex [] wig eighthMem ] x  -- PMOVZXBQ
-widen x unsigned wd = vector p66 0x0F3833 [ sinceSse41, evex [] wig halfMem ] x  -- PMOVZXWD
-widen x unsigned wq = vector p66 0x0F3834 [ sinceSse41, evex [] wig quarterMem ] x  -- PMOVZXWQ
-widen x unsigned dq = vector p66 0x0F3835 [ sinceSse41, evex [] w0 halfMem ] x  -- PMOVZXDQ
-widen x signed bw = vector p66 0x0F3820 [ sinceSse41, evex [ avx512bw ] wig halfMem ] x  -- PMOVSXBW
-widen x signed bd = vector p66 0x0F3821 [ sinceSse41, evex [] wig quarterMem ] x  -- PMOVSXBD
-widen x signed bq = vector p66 0x0F3822 [ sinceSse41, evex [] wig eighthMem ] x  -- PMOVSXBQ
-widen x signed wd = vector p66 0x0F3823 [ sinceSse41, evex [] wig halfMem ] x  -- PMOVSXWD
-widen x signed wq = vector p66 0x0F3824 [ sinceSse41, evex [] wig quarterMem ] x  -- PMOVSXWQ
-widen x signed dq = vector p66 0x0F3825 [ sinceSse41, evex [] w0 halfMem ] x  -- PMOVSXDQ
-
-unfoldable pub narrow : (x : List Operands) → Narrowing → Widths → List Form
-narrow x truncate bw = vector pF3 0x0F3830 [ evex [ avx512bw ] w0 halfMem ] x  -- VPMOVWB
-narrow x truncate bd = vector pF3 0x0F3831 [ evex [] w0 quarterMem ] x  -- VPMOVDB
-narrow x truncate bq = vector pF3 0x0F3832 [ evex [] w0 eighthMem ] x  -- VPMOVQB
-narrow x truncate wd = vector pF3 0x0F3833 [ evex [] w0 halfMem ] x  -- VPMOVDW
-narrow x truncate wq = vector pF3 0x0F3834 [ evex [] w0 quarterMem ] x  -- VPMOVQW
-narrow x truncate dq = vector pF3 0x0F3835 [ evex [] w0 halfMem ] x  -- VPMOVQD
-narrow x (saturate unsigned) bw =  -- VPMOVUSWB
-    vector pF3 0x0F3810 [ evex [ avx512bw ] w0 halfMem ] x
-narrow x (saturate unsigned) bd = vector pF3 0x0F3811 [ evex [] w0 quarterMem ] x  -- VPMOVUSDB
-narrow x (saturate unsigned) bq = vector pF3 0x0F3812 [ evex [] w0 eighthMem ] x  -- VPMOVUSQB
-narrow x (saturate unsigned) wd = vector pF3 0x0F3813 [ evex [] w0 halfMem ] x  -- VPMOVUSDW
-narrow x (saturate unsigned) wq = vector pF3 0x0F3814 [ evex [] w0 quarterMem ] x  -- VPMOVUSQW
-narrow x (saturate unsigned) dq = vector pF3 0x0F3815 [ evex [] w0 halfMem ] x  -- VPMOVUSQD
-narrow x (saturate signed) bw = vector pF3 0x0F3820 [ evex [ avx512bw ] w0 halfMem ] x  -- VPMOVSWB
-narrow x (saturate signed) bd = vector pF3 0x0F3821 [ evex [] w0 quarterMem ] x  -- VPMOVSDB
-narrow x (saturate signed) bq = vector pF3 0x0F3822 [ evex [] w0 eighthMem ] x  -- VPMOVSQB
-narrow x (saturate signed) wd = vector pF3 0x0F3823 [ evex [] w0 halfMem ] x  -- VPMOVSDW
-narrow x (saturate signed) wq = vector pF3 0x0F3824 [ evex [] w0 quarterMem ] x  -- VPMOVSQW
-narrow x (saturate signed) dq = vector pF3 0x0F3825 [ evex [] w0 halfMem ] x  -- VPMOVSQD
-
-unfoldable pub vmaskmovLoad : (x : List Operands) → Lane32Up → List Form
-vmaskmovLoad x b32 = vector p66 0x0F388C [ vex [ avx2 ] w0 ] x  -- VPMASKMOVD
-vmaskmovLoad x b64 = vector p66 0x0F388C [ vex [ avx2 ] w1 ] x  -- VPMASKMOVQ
-vmaskmovLoad x single = vector p66 0x0F382C [ vex [ avx ] w0 ] x  -- VMASKMOVPS
-vmaskmovLoad x double = vector p66 0x0F382D [ vex [ avx ] w0 ] x  -- VMASKMOVPD
-
-unfoldable pub vmaskmovStore : (x : List Operands) → Lane32Up → List Form
-vmaskmovStore x b32 = vector p66 0x0F388E [ vex [ avx2 ] w0 ] x  -- VPMASKMOVD
-vmaskmovStore x b64 = vector p66 0x0F388E [ vex [ avx2 ] w1 ] x  -- VPMASKMOVQ
-vmaskmovStore x single = vector p66 0x0F382E [ vex [ avx ] w0 ] x  -- VMASKMOVPS
-vmaskmovStore x double = vector p66 0x0F382F [ vex [ avx ] w0 ] x  -- VMASKMOVPD
-
-unfoldable pub vgatherVex : (x : List Operands) → Lane32Up → Size32Up → List Form
-vgatherVex x b32 b32 = vector p66 0x0F3890 [ vex [ avx2 ] w0 ] x  -- VPGATHERDD
-vgatherVex x b32 b64 = vector p66 0x0F3891 [ vex [ avx2 ] w0 ] x  -- VPGATHERQD
-vgatherVex x b64 b32 = vector p66 0x0F3890 [ vex [ avx2 ] w1 ] x  -- VPGATHERDQ
-vgatherVex x b64 b64 = vector p66 0x0F3891 [ vex [ avx2 ] w1 ] x  -- VPGATHERQQ
-vgatherVex x single b32 = vector p66 0x0F3892 [ vex [ avx2 ] w0 ] x  -- VGATHERDPS
-vgatherVex x single b64 = vector p66 0x0F3893 [ vex [ avx2 ] w0 ] x  -- VGATHERQPS
-vgatherVex x double b32 = vector p66 0x0F3892 [ vex [ avx2 ] w1 ] x  -- VGATHERDPD
-vgatherVex x double b64 = vector p66 0x0F3893 [ vex [ avx2 ] w1 ] x  -- VGATHERQPD
-
-unfoldable pub vgather : (x : List Operands) → Lane32Up → Size32Up → List Form
+vecStore c x aligned single = vectorIf [ c ] np 0x0F29 (wholeVector Feature.sse w0) x  -- MOVAPS
+vecStore c x unaligned b16 =  -- VMOVDQU16
+vecStore c x unaligned b32 = vectorIf [ c ] pF3 0x0F7F [ evex [] w0 fullMem ] x  -- VMOVDQU32
+vecStore c x unaligned b64 = vectorIf [ c ] pF3 0x0F7F (wholeVector sse2 w1) x  -- MOVDQU VMOVDQU64
+vecStore c x unaligned b8 =  -- VMOVDQU8
+vecStore c x unaligned double = vectorIf [ c ] p66 0x0F11 (wholeVector sse2 w1) x  -- MOVUPD
+vecStore c x unaligned single = vectorIf [ c ] np 0x0F11 (wholeVector Feature.sse w0) x  -- MOVUPS
+vextract x b32 v128 =  -- VEXTRACTI32X4
+vextract x b32 v256 =  -- VEXTRACTI32X8
+vextract x b64 v128 =  -- VEXTRACTI128 VEXTRACTI64X2
+vextract x b64 v256 = vector p66 0x0F3A3B [ evex512 [] w1 (TupleType.bytes 32) ] x  -- VEXTRACTI64X4
+vextract x double v128 =  -- VEXTRACTF128 VEXTRACTF64X2
+vextract x double v256 =  -- VEXTRACTF64X4
+vextract x single v128 =  -- VEXTRACTF32X4
+vextract x single v256 =  -- VEXTRACTF32X8
 vgather x b32 b32 = vector p66 0x0F3890 [ evex [] w0 (TupleType.bytes 4) ] x  -- VPGATHERDD
 vgather x b32 b64 = vector p66 0x0F3891 [ evex [] w0 (TupleType.bytes 4) ] x  -- VPGATHERQD
 vgather x b64 b32 = vector p66 0x0F3890 [ evex [] w1 (TupleType.bytes 8) ] x  -- VPGATHERDQ
 vgather x b64 b64 = vector p66 0x0F3891 [ evex [] w1 (TupleType.bytes 8) ] x  -- VPGATHERQQ
-vgather x single b32 = vector p66 0x0F3892 [ evex [] w0 (TupleType.bytes 4) ] x  -- VGATHERDPS
-vgather x single b64 = vector p66 0x0F3893 [ evex [] w0 (TupleType.bytes 4) ] x  -- VGATHERQPS
 vgather x double b32 = vector p66 0x0F3892 [ evex [] w1 (TupleType.bytes 8) ] x  -- VGATHERDPD
 vgather x double b64 = vector p66 0x0F3893 [ evex [] w1 (TupleType.bytes 8) ] x  -- VGATHERQPD
-
-unfoldable pub vscatter : (x : List Operands) → Lane32Up → Size32Up → List Form
+vgather x single b32 = vector p66 0x0F3892 [ evex [] w0 (TupleType.bytes 4) ] x  -- VGATHERDPS
+vgather x single b64 = vector p66 0x0F3893 [ evex [] w0 (TupleType.bytes 4) ] x  -- VGATHERQPS
+vgatherVex x b32 b32 = vector p66 0x0F3890 [ vex [ avx2 ] w0 ] x  -- VPGATHERDD
+vgatherVex x b32 b64 = vector p66 0x0F3891 [ vex [ avx2 ] w0 ] x  -- VPGATHERQD
+vgatherVex x b64 b32 = vector p66 0x0F3890 [ vex [ avx2 ] w1 ] x  -- VPGATHERDQ
+vgatherVex x b64 b64 = vector p66 0x0F3891 [ vex [ avx2 ] w1 ] x  -- VPGATHERQQ
+vgatherVex x double b32 = vector p66 0x0F3892 [ vex [ avx2 ] w1 ] x  -- VGATHERDPD
+vgatherVex x double b64 = vector p66 0x0F3893 [ vex [ avx2 ] w1 ] x  -- VGATHERQPD
+vgatherVex x single b32 = vector p66 0x0F3892 [ vex [ avx2 ] w0 ] x  -- VGATHERDPS
+vgatherVex x single b64 = vector p66 0x0F3893 [ vex [ avx2 ] w0 ] x  -- VGATHERQPS
+vinsert x b32 v128 = vector p66 0x0F3A38 [ evex256Up [] w0 (TupleType.bytes 16) ] x  -- VINSERTI32X4
+vinsert x b32 v256 =  -- VINSERTI32X8
+vinsert x b64 v128 =  -- VINSERTI128 VINSERTI64X2
+vinsert x b64 v256 = vector p66 0x0F3A3A [ evex512 [] w1 (TupleType.bytes 32) ] x  -- VINSERTI64X4
+vinsert x double v128 =  -- VINSERTF128 VINSERTF64X2
+vinsert x double v256 =  -- VINSERTF64X4
+vinsert x single v128 =  -- VINSERTF32X4
+vinsert x single v256 =  -- VINSERTF32X8
+vmaskmovLoad x b32 = vector p66 0x0F388C [ vex [ avx2 ] w0 ] x  -- VPMASKMOVD
+vmaskmovLoad x b64 = vector p66 0x0F388C [ vex [ avx2 ] w1 ] x  -- VPMASKMOVQ
+vmaskmovLoad x double = vector p66 0x0F382D [ vex [ avx ] w0 ] x  -- VMASKMOVPD
+vmaskmovLoad x single = vector p66 0x0F382C [ vex [ avx ] w0 ] x  -- VMASKMOVPS
+vmaskmovStore x b32 = vector p66 0x0F388E [ vex [ avx2 ] w0 ] x  -- VPMASKMOVD
+vmaskmovStore x b64 = vector p66 0x0F388E [ vex [ avx2 ] w1 ] x  -- VPMASKMOVQ
+vmaskmovStore x double = vector p66 0x0F382F [ vex [ avx ] w0 ] x  -- VMASKMOVPD
+vmaskmovStore x single = vector p66 0x0F382E [ vex [ avx ] w0 ] x  -- VMASKMOVPS
+vmovrs x b16 = vectorIf [ only64 ] pF2 0x056F [ evex [ avx10, movrs ] w1 fullMem ] x  -- VMOVRSW
+vmovrs x b32 = vectorIf [ only64 ] pF3 0x056F [ evex [ avx10, movrs ] w0 fullMem ] x  -- VMOVRSD
+vmovrs x b64 = vectorIf [ only64 ] pF3 0x056F [ evex [ avx10, movrs ] w1 fullMem ] x  -- VMOVRSQ
+vmovrs x b8 = vectorIf [ only64 ] pF2 0x056F [ evex [ avx10, movrs ] w0 fullMem ] x  -- VMOVRSB
 vscatter x b32 b32 = vector p66 0x0F38A0 [ evex [] w0 (TupleType.bytes 4) ] x  -- VPSCATTERDD
 vscatter x b32 b64 = vector p66 0x0F38A1 [ evex [] w0 (TupleType.bytes 4) ] x  -- VPSCATTERQD
 vscatter x b64 b32 = vector p66 0x0F38A0 [ evex [] w1 (TupleType.bytes 8) ] x  -- VPSCATTERDQ
 vscatter x b64 b64 = vector p66 0x0F38A1 [ evex [] w1 (TupleType.bytes 8) ] x  -- VPSCATTERQQ
-vscatter x single b32 = vector p66 0x0F38A2 [ evex [] w0 (TupleType.bytes 4) ] x  -- VSCATTERDPS
-vscatter x single b64 = vector p66 0x0F38A3 [ evex [] w0 (TupleType.bytes 4) ] x  -- VSCATTERQPS
 vscatter x double b32 = vector p66 0x0F38A2 [ evex [] w1 (TupleType.bytes 8) ] x  -- VSCATTERDPD
 vscatter x double b64 = vector p66 0x0F38A3 [ evex [] w1 (TupleType.bytes 8) ] x  -- VSCATTERQPD
-
-unfoldable pub vinsert : (x : List Operands) → Lane32Up → VexLength → List Form
-vinsert x b32 v128 = vector p66 0x0F3A38 [ evex256Up [] w0 (TupleType.bytes 16) ] x  -- VINSERTI32X4
-vinsert x b32 v256 =  -- VINSERTI32X8
-    vector p66 0x0F3A3A [ evex512 [ avx512dq ] w0 (TupleType.bytes 32) ] x
-vinsert x b64 v128 =  -- VINSERTI128 VINSERTI64X2
-    vector p66 0x0F3A38 [ vex256 [ avx2 ] w0, evex256Up [ avx512dq ] w1 (TupleType.bytes 16) ] x
-vinsert x b64 v256 = vector p66 0x0F3A3A [ evex512 [] w1 (TupleType.bytes 32) ] x  -- VINSERTI64X4
-vinsert x single v128 =  -- VINSERTF32X4
-    vector p66 0x0F3A18 [ evex256Up [] w0 (TupleType.bytes 16) ] x
-vinsert x single v256 =  -- VINSERTF32X8
-    vector p66 0x0F3A1A [ evex512 [ avx512dq ] w0 (TupleType.bytes 32) ] x
-vinsert x double v128 =  -- VINSERTF128 VINSERTF64X2
-    vector p66 0x0F3A18 [ vex256 [ avx ] w0, evex256Up [ avx512dq ] w1 (TupleType.bytes 16) ] x
-vinsert x double v256 =  -- VINSERTF64X4
-    vector p66 0x0F3A1A [ evex512 [] w1 (TupleType.bytes 32) ] x
-
-unfoldable pub vextract : (x : List Operands) → Lane32Up → VexLength → List Form
-vextract x b32 v128 =  -- VEXTRACTI32X4
-    vector p66 0x0F3A39 [ evex256Up [] w0 (TupleType.bytes 16) ] x
-vextract x b32 v256 =  -- VEXTRACTI32X8
-    vector p66 0x0F3A3B [ evex512 [ avx512dq ] w0 (TupleType.bytes 32) ] x
-vextract x b64 v128 =  -- VEXTRACTI128 VEXTRACTI64X2
-    vector p66 0x0F3A39 [ vex256 [ avx2 ] w0, evex256Up [ avx512dq ] w1 (TupleType.bytes 16) ] x
-vextract x b64 v256 = vector p66 0x0F3A3B [ evex512 [] w1 (TupleType.bytes 32) ] x  -- VEXTRACTI64X4
-vextract x single v128 =  -- VEXTRACTF32X4
-    vector p66 0x0F3A19 [ evex256Up [] w0 (TupleType.bytes 16) ] x
-vextract x single v256 =  -- VEXTRACTF32X8
-    vector p66 0x0F3A1B [ evex512 [ avx512dq ] w0 (TupleType.bytes 32) ] x
-vextract x double v128 =  -- VEXTRACTF128 VEXTRACTF64X2
-    vector p66 0x0F3A19 [ vex256 [ avx ] w0, evex256Up [ avx512dq ] w1 (TupleType.bytes 16) ] x
-vextract x double v256 =  -- VEXTRACTF64X4
-    vector p66 0x0F3A1B [ evex512 [] w1 (TupleType.bytes 32) ] x
-
-unfoldable pub simdMoveForms : SimdMove → List Form
-simdMoveForms (SimdMove.mov a lane f dst (VecMem.reg src)) =
-    vecLoad [ form masking f, vecReg dst, vecMem (VecMem.reg src) ] a lane
-    ++ vecStore register [ form masking f, vecRm dst, vecReg src ] a lane
-simdMoveForms (SimdMove.mov a lane f dst (VecMem.mem src)) =
-    vecLoad [ form masking f, vecReg dst, vecMem (VecMem.mem src) ] a lane
-simdMoveForms (SimdMove.movStore a lane f dst src) =
-    vecStore memory [ form mergeMask f, mem dst, vecReg src ] a lane
-simdMoveForms (SimdMove.lddqu f dst src) =
-    vector pF2 0x0FF0 [ sse [ sse3 ], vexAvx ] [ form invalid f, vecReg dst, mem src ]
-simdMoveForms (SimdMove.vmovrs lane l k dst src) =
-    vmovrs [ length l, masking k, vecReg dst, mem src ] lane
-simdMoveForms (SimdMove.movntdq f dst src) =
-    vector p66 0x0FE7 (wholeVector sse2 w0) [ form nothing f, mem dst, vecReg src ]
-simdMoveForms (SimdMove.movntp single f dst src) =  -- MOVNTPS
-    vector np 0x0F2B (wholeVector Feature.sse w0) [ form nothing f, mem dst, vecReg src ]
-simdMoveForms (SimdMove.movntp double f dst src) =  -- MOVNTPD
-    vector p66 0x0F2B (wholeVector sse2 w1) [ form nothing f, mem dst, vecReg src ]
-simdMoveForms (SimdMove.movntdqa f dst src) =
-    vector p66 0x0F382A [ sinceSse41, evex [] w0 fullMem ] [ form nothing f, vecReg dst, mem src ]
-simdMoveForms (SimdMove.movntScalar b32 dst src) =  -- MOVNTSS
-    vector pF3 0x0F2B [ sse [ sse4a ] ] [ mem dst, vecReg src ]
-simdMoveForms (SimdMove.movntScalar b64 dst src) =  -- MOVNTSD
-    vector pF2 0x0F2B [ sse [ sse4a ] ] [ mem dst, vecReg src ]
-simdMoveForms (SimdMove.movFromInt e lane dst src) =
-    let parts : List Operands = [ encoding e, vecReg dst, gprMem src ] in
-    fromInt parts lane ++ lowestLoad memory parts lane
-simdMoveForms (SimdMove.movToInt e lane dst src) =
-    let parts : List Operands = [ encoding e, gprMem dst, vecReg src ] in
-    toInt parts lane ++ lowestStore memory parts lane
-simdMoveForms (SimdMove.movLowest e lane dst src) =
-    lowestLoad register [ encoding e, vecReg dst, vecRm src ] lane
-    ++ lowestStore register [ encoding e, vecRm dst, vecReg src ] lane
-simdMoveForms (SimdMove.movScalar lane x) =
-    scalarMove 0x10 register [ merged masking vecReg vecRm x ] lane
-    ++ scalarMove 0x11 register [ merged masking vecRm vecReg x ] lane
-simdMoveForms (SimdMove.movScalarLoad lane f dst src) =
-    scalarMove 0x10 memory [ scalarForm masking f, vecReg dst, mem src ] lane
-simdMoveForms (SimdMove.movScalarStore lane f dst src) =
-    scalarMove 0x11 memory [ scalarForm mergeMask f, mem dst, vecReg src ] lane
-simdMoveForms (SimdMove.movHalf single low x) =  -- MOVLPS MOVHLPS
-    vector np 0x0F12 (only128 Feature.sse [] w0 8) [ mergeInto vecMem x ]
-simdMoveForms (SimdMove.movHalf double low x) =  -- MOVLPD
-    vectorIf [ memory ] p66 0x0F12 (only128 sse2 [] w1 8) [ mergeInto vecMem x ]
-simdMoveForms (SimdMove.movHalf single high x) =  -- MOVHPS MOVLHPS
-    vector np 0x0F16 (only128 Feature.sse [] w0 8) [ mergeInto vecMem x ]
-simdMoveForms (SimdMove.movHalf double high x) =  -- MOVHPD
-    vectorIf [ memory ] p66 0x0F16 (only128 sse2 [] w1 8) [ mergeInto vecMem x ]
-simdMoveForms (SimdMove.movHalfStore single low e dst src) =  -- MOVLPS
-    vector np 0x0F13 (only128 Feature.sse [] w0 8) [ encoding e, mem dst, vecReg src ]
-simdMoveForms (SimdMove.movHalfStore double low e dst src) =  -- MOVLPD
-    vector p66 0x0F13 (only128 sse2 [] w1 8) [ encoding e, mem dst, vecReg src ]
-simdMoveForms (SimdMove.movHalfStore single high e dst src) =  -- MOVHPS
-    vector np 0x0F17 (only128 Feature.sse [] w0 8) [ encoding e, mem dst, vecReg src ]
-simdMoveForms (SimdMove.movHalfStore double high e dst src) =  -- MOVHPD
-    vector p66 0x0F17 (only128 sse2 [] w1 8) [ encoding e, mem dst, vecReg src ]
-simdMoveForms (SimdMove.movddup x) =
-    vector pF2 0x0F12 [ sse [ sse3 ], vexAvx, evex [] w1 movddup ] [ unary vecMem x ]
-simdMoveForms (SimdMove.duplicateHalf low x) =  -- MOVSLDUP
-    vector pF3 0x0F12 (wholeVector sse3 w0) [ unary vecMem x ]
-simdMoveForms (SimdMove.duplicateHalf high x) =  -- MOVSHDUP
-    vector pF3 0x0F16 (wholeVector sse3 w0) [ unary vecMem x ]
-simdMoveForms (SimdMove.pinsr lane x index) = pinsr [ mergeInto gprMem x, imm8 index ] lane
-simdMoveForms (SimdMove.pextr e b16 (GprMem.reg dst) src index) =
-    vector p66 0x0FC5 (only128 sse2 [ avx512bw ] wig 2)
-      [ encoding e, regGpr dst, vecRm src, imm8 index ]  -- PEXTRW
-    ++ pextr [ encoding e, gprMem (GprMem.reg dst), vecReg src, imm8 index ] b16
-simdMoveForms (SimdMove.pextr e lane dst src index) =
-    pextr [ encoding e, gprMem dst, vecReg src, imm8 index ] lane
-simdMoveForms (SimdMove.extractps e dst src index) =
-    vector p66 0x0F3A17 (only128 sse41 [] wig 4) [ encoding e, gprMem dst, vecReg src, imm8 index ]
-simdMoveForms (SimdMove.insertps x src dst zeroed) =
-    vector p66 0x0F3A21 (only128 sse41 [] w0 4)
-      [ mergeInto vecMem x, imm8 (src +++ dst +++ zeroed) ]
-simdMoveForms (SimdMove.vinsert lane block x index) =
-    vinsert [ packed vecMem x, imm8 index ] lane block
-simdMoveForms (SimdMove.vextract lane block x index) = vextract [ vecDest x, imm8 index ] lane block
-simdMoveForms (SimdMove.extrq dst control) =
-    vector p66 0x0F79 [ sse [ sse4a ] ] [ vecReg dst, vecRm control ]
-simdMoveForms (SimdMove.extrqImm dst width index) =  -- EXTRQ
-    vectorIf [ digit 0 ] p66 0x0F78 [ sse [ sse4a ] ] [ vecRm dst, imm6 width, imm6 index ]
-simdMoveForms (SimdMove.insertq dst src) =
-    vector pF2 0x0F79 [ sse [ sse4a ] ] [ vecReg dst, vecRm src ]
-simdMoveForms (SimdMove.insertqImm dst src width index) =  -- INSERTQ
-    vector pF2 0x0F78 [ sse [ sse4a ] ] [ vecReg dst, vecRm src, imm6 width, imm6 index ]
-simdMoveForms (SimdMove.widen sign widths x) = widen [ unary vecMem x ] sign widths
-simdMoveForms (SimdMove.narrow how widths x) = narrow [ vecDest x ] how widths
-simdMoveForms (SimdMove.movmsk b32 f dst src) =  -- MOVMSKPS
-    vector np 0x0F50 [ sse [ Feature.sse ], vexAvx ] [ form invalid f, regGpr dst, vecRm src ]
-simdMoveForms (SimdMove.movmsk b64 f dst src) =  -- MOVMSKPD
-    vector p66 0x0F50 [ sse [ sse2 ], vexAvx ] [ form invalid f, regGpr dst, vecRm src ]
-simdMoveForms (SimdMove.pmovmskb f dst src) =
-    vector p66 0x0FD7 [ sse [ sse2 ], vexInt wig ] [ form invalid f, regGpr dst, vecRm src ]
-simdMoveForms (SimdMove.maskmovdqu e s asz src mask) =
-    vector p66 0x0FF7 [ sse [ sse2 ], vexAvx128 ]
-      [ encoding e, dataSeg s, addressSize asz, vecReg src, vecRm mask ]
-simdMoveForms (SimdMove.vmaskmovLoad lane l dst mask src) =
-    vmaskmovLoad [ vexLength l, vecReg dst, vvvvVec mask, mem src ] lane
-simdMoveForms (SimdMove.vmaskmovStore lane l dst mask src) =
-    vmaskmovStore [ vexLength l, mem dst, vvvvVec mask, vecReg src ] lane
-simdMoveForms (SimdMove.vgatherVex lane index l dst src mask) =
-    vgatherVex [ vexLength l, vecReg dst, vsib src, vvvvVec mask ] lane index
-simdMoveForms (SimdMove.vgather lane index l dst src k) =
-    vgather [ length l, vecReg dst, vsib src, neededMask k ] lane index
-simdMoveForms (SimdMove.vscatter lane index l dst src k) =
-    vscatter [ length l, vsib dst, vecReg src, neededMask k ] lane index
+vscatter x single b32 = vector p66 0x0F38A2 [ evex [] w0 (TupleType.bytes 4) ] x  -- VSCATTERDPS
+vscatter x single b64 = vector p66 0x0F38A3 [ evex [] w0 (TupleType.bytes 4) ] x  -- VSCATTERQPS
+wholeVector legacy w = [ sse [ legacy ], vexAvx, evex [] w fullMem ]
+widen x signed bd = vector p66 0x0F3821 [ sinceSse41, evex [] wig quarterMem ] x  -- PMOVSXBD
+widen x signed bq = vector p66 0x0F3822 [ sinceSse41, evex [] wig eighthMem ] x  -- PMOVSXBQ
+widen x signed bw = vector p66 0x0F3820 [ sinceSse41, evex [ avx512bw ] wig halfMem ] x  -- PMOVSXBW
+widen x signed dq = vector p66 0x0F3825 [ sinceSse41, evex [] w0 halfMem ] x  -- PMOVSXDQ
+widen x signed wd = vector p66 0x0F3823 [ sinceSse41, evex [] wig halfMem ] x  -- PMOVSXWD
+widen x signed wq = vector p66 0x0F3824 [ sinceSse41, evex [] wig quarterMem ] x  -- PMOVSXWQ
+widen x unsigned bd = vector p66 0x0F3831 [ sinceSse41, evex [] wig quarterMem ] x  -- PMOVZXBD
+widen x unsigned bq = vector p66 0x0F3832 [ sinceSse41, evex [] wig eighthMem ] x  -- PMOVZXBQ
+widen x unsigned bw =  -- PMOVZXBW
+widen x unsigned dq = vector p66 0x0F3835 [ sinceSse41, evex [] w0 halfMem ] x  -- PMOVZXDQ
+widen x unsigned wd = vector p66 0x0F3833 [ sinceSse41, evex [] wig halfMem ] x  -- PMOVZXWD
+widen x unsigned wq = vector p66 0x0F3834 [ sinceSse41, evex [] wig quarterMem ] x  -- PMOVZXWQ
+}
+}
+}

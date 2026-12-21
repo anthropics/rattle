@@ -1,14 +1,14 @@
--- expect: reject [UnboundName] t
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- The kernel's three built-in definitions are shown unqualified, as the outermost scope, and
--- `Prim.x` is read as one of them (docs/kernel/universe.md, "The equivalence structure"). A name
--- that a text itself declares as `"Prim.foo"` is not one of the three: it is reached by that
--- spelling alone. So bare `foo` is not in scope.
--- Twin: accept/core/UsersNameUnderPrimTwin.core.antt
+
 
 "Prim.foo" : Type 1
 "Prim.foo" = Type 0
-
+-- `Prim.x` is read as one of them (docs/kernel/universe.md, "The equivalence structure"). A name
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [UnboundName] t
+-- SPDX-License-Identifier: Apache-2.0
+-- spelling alone. So bare `foo` is not in scope.
+-- that a text itself declares as `"Prim.foo"` is not one of the three: it is reached by that
+-- The kernel's three built-in definitions are shown unqualified, as the outermost scope, and
+-- Twin: accept/core/UsersNameUnderPrimTwin.core.antt
 t : Type 1
 t = foo

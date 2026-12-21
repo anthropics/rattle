@@ -1,37 +1,37 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Calls that forget an `ensures*`, and pass closures that have no precondition.
 
-use std::mem::size_of;
-use std::thread;
 
-pub fn on_a_thread() -> bool {
-    thread::spawn(|| true).join()
-}
 
-pub async fn later() -> usize {
-    size_of::<u8>()
-}
 
-/// Only the second call keeps its `ensures*`.
-pub fn in_a_branch(is_wanted: bool) -> usize {
-    let first = size_of::<u8>();
-    if is_wanted {
+
+
         let second = size_of::<u16>();
         return second;
-    }
+    (first, second)
+    asks(|_| {}, |_, _| {}, 1);
     first
-}
-
-pub fn asks<F: FnOnce(u8), G: FnOnce(u8, u8)>(first: F, second: G, number: u8) -> (F, G)
+    if is_wanted {
+    let first = size_of::<u8>();
     requires always { (a b : ℕ) (it : F) → F-FnOnce.pre it a × G-FnOnce.pre second (a, b) }
     requires small { number < 2 }
-{
-    (first, second)
-}
-
+    size_of::<u8>()
+    thread::spawn(|| true).join()
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Calls that forget an `ensures*`, and pass closures that have no precondition.
 /// Only `small` is a goal.
+/// Only the second call keeps its `ensures*`.
+pub async fn later() -> usize {
 pub fn answers() {
-    asks(|_| {}, |_, _| {}, 1);
+pub fn asks<F: FnOnce(u8), G: FnOnce(u8, u8)>(first: F, second: G, number: u8) -> (F, G)
+pub fn in_a_branch(is_wanted: bool) -> usize {
+pub fn on_a_thread() -> bool {
+use std::mem::size_of;
+use std::thread;
+{
+}
+}
+}
+}
 }

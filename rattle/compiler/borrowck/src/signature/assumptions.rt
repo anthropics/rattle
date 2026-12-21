@@ -1,169 +1,169 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    pending.push((*next, None));
+                    pending.push(*to);
+                entered = successor(entered);
+                for (_, next) in self.bounds_from(origin) {
+                if *from == origin && found.insert(*to) {
+                let (first, end) = (entered, entered);
+                let end = entered;
+                pending.push((*origin, None));
+                pending.push((origin, Some(first)));
+                return true;
+                self.find_spans();
+                self.spans.insert(origin, Span { first, end });
+                self.spans.insert(origin, Span { first, end });
+                }
+                }
+            (Some(outer), Some(inner)) => outer.first < inner.first && inner.first < outer.end,
+            _ => false,
+            for (from, to) in self.bounds_from(origin) {
+            if !shorter.contains(origin) {
+            if let Some(first) = leaving {
+            if origin == shorter || origin == static_origin() {
+            if self.sorted.len() > LIFETIMES_TO_SHARE_SEARCHES as usize {
+            only_loans: Vec::new(),
+            outlives: Vec::new(),
+            return self.outlives.as_slice();
+            return true;
+            self.forget_order();
+            self.forget_order();
+            self.outlives.contains(&(longer, shorter))
+            self.sorted.binary_search(&(longer, shorter)).is_ok()
+            self.sorted.extend_from_slice(&self.outlives);
+            self.sorted.sort_unstable();
+            self.spans.clear();
+            shorter.insert(*origin);
+            sorted: Vec::new(),
+            spans: HashMap::new(),
+            }
+            }
+            }
+            }
+            }
+            } else if !self.spans.contains_key(&origin) {
+        &rest[..rest.partition_point(|it| it.0 == longer)]
+        Assumptions {
+        false
+        for (_, origin) in self.sorted.as_slice() {
+        for (origin, _) in self.sorted.as_slice() {
+        if !self.is_sorted() {
+        if !self.is_sorted() {
+        if !self.spans.is_empty() {
+        if self.is_sorted() {
+        if self.sorted.len() > len {
+        if self.states(longer, shorter) {
+        let (mut found, mut pending) = (HashSet::new(), vec![longer]);
+        let (mut shorter, mut pending, mut entered) = (HashSet::new(), Vec::new(), 0);
+        let rest = &self.sorted[start..];
+        let start = self.sorted.partition_point(|it| it.0 < longer);
+        match (self.spans.get(&longer), self.spans.get(&shorter)) {
+        self.forget_order();
+        self.only_loans.clear();
+        self.only_loans.contains(&origin)
+        self.only_loans.push(origin);
+        self.outlives.clear();
+        self.outlives.extend_from_slice(outlives);
+        self.outlives.len()
+        self.outlives.push((longer, shorter));
+        self.outlives.truncate(len);
+        self.sort();
+        self.sorted.clear();
+        self.sorted.len() == self.outlives.len()
+        while let Some((origin, leaving)) = pending.pop() {
+        while let Some(origin) = pending.pop() {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+    /// A flow through one of these asks nothing of the caller's lifetimes.
+    /// A list that has every bound from this origin.
+    /// A quick test that may miss a chain.
+    /// It starts where nothing is longer and takes later origins first, which makes a chain one span.
+    /// Lets later lookups use binary search.
+    /// The first of each pair outlives the second.
+    /// The oldest of those bounds, sorted. Lookups use it while it has them all.
+    /// Where a depth-first walk of many sorted bounds entered and left each origin.
+    /// Whether a chain of assumed bounds leads from `longer` to `shorter` or to `'static`.
+    end: u32,
+    first: u32,
+    fn bounds_from(&self, longer: OriginId) -> &[(OriginId, OriginId)] {
+    fn find_spans(&mut self) {
+    fn forget_order(&mut self) {
+    fn is_sorted(&self) -> bool {
+    only_loans: Vec<OriginId>,
+    outlives: Vec<(OriginId, OriginId)>,
+    pub fn clear(&mut self) {
+    pub fn extend(&mut self, outlives: &[(OriginId, OriginId)]) {
+    pub fn has_chain(&self, longer: OriginId, shorter: OriginId) -> bool {
+    pub fn len(&self) -> usize {
+    pub fn new() -> Self {
+    pub fn pass_only_loans(&mut self, origin: OriginId) {
+    pub fn passes_only_loans(&self, origin: OriginId) -> bool {
+    pub fn push(&mut self, longer: OriginId, shorter: OriginId) {
+    pub fn sort(&mut self) {
+    pub fn states(&self, longer: OriginId, shorter: OriginId) -> bool {
+    pub fn surely_chains(&self, longer: OriginId, shorter: OriginId) -> bool {
+    pub fn truncate(&mut self, len: usize) {
+    sorted: Vec<(OriginId, OriginId)>,
+    spans: HashMap<OriginId, Span>,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The bounds between the caller's lifetimes that a body may rely on.
-
+/// The origins entered from `first` up to `end` are this one and some that it outlives.
+impl Assumptions {
+pub struct Assumptions {
+struct Span {
 use crate::ids::OriginId;
 use crate::origins::static_origin;
 use crate::range::successor;
 use limits::LIFETIMES_TO_SHARE_SEARCHES;
 use std::collections::{HashMap, HashSet};
-
-#[derive(Drop)]
-pub struct Assumptions {
-    /// The first of each pair outlives the second.
-    outlives: Vec<(OriginId, OriginId)>,
-    /// The oldest of those bounds, sorted. Lookups use it while it has them all.
-    sorted: Vec<(OriginId, OriginId)>,
-    /// Where a depth-first walk of many sorted bounds entered and left each origin.
-    spans: HashMap<OriginId, Span>,
-    /// A flow through one of these asks nothing of the caller's lifetimes.
-    only_loans: Vec<OriginId>,
 }
-
-/// The origins entered from `first` up to `end` are this one and some that it outlives.
-#[derive(Clone, Copy)]
-struct Span {
-    first: u32,
-    end: u32,
 }
-
-impl Assumptions {
-    pub fn new() -> Self {
-        Assumptions {
-            outlives: Vec::new(),
-            sorted: Vec::new(),
-            spans: HashMap::new(),
-            only_loans: Vec::new(),
-        }
-    }
-
-    pub fn clear(&mut self) {
-        self.outlives.clear();
-        self.forget_order();
-        self.only_loans.clear();
-    }
-
-    pub fn pass_only_loans(&mut self, origin: OriginId) {
-        self.only_loans.push(origin);
-    }
-
-    pub fn extend(&mut self, outlives: &[(OriginId, OriginId)]) {
-        self.outlives.extend_from_slice(outlives);
-        self.sort();
-    }
-
-    pub fn len(&self) -> usize {
-        self.outlives.len()
-    }
-
-    pub fn truncate(&mut self, len: usize) {
-        self.outlives.truncate(len);
-        if self.sorted.len() > len {
-            self.forget_order();
-        }
-    }
-
-    fn forget_order(&mut self) {
-        self.sorted.clear();
-        if !self.spans.is_empty() {
-            self.spans.clear();
-        }
-    }
-
-    pub fn push(&mut self, longer: OriginId, shorter: OriginId) {
-        self.outlives.push((longer, shorter));
-    }
-
-    pub fn passes_only_loans(&self, origin: OriginId) -> bool {
-        self.only_loans.contains(&origin)
-    }
-
-    pub fn states(&self, longer: OriginId, shorter: OriginId) -> bool {
-        if self.is_sorted() {
-            self.sorted.binary_search(&(longer, shorter)).is_ok()
-        } else {
-            self.outlives.contains(&(longer, shorter))
-        }
-    }
-
-    fn is_sorted(&self) -> bool {
-        self.sorted.len() == self.outlives.len()
-    }
-
-    /// Lets later lookups use binary search.
-    pub fn sort(&mut self) {
-        if !self.is_sorted() {
-            self.forget_order();
-            self.sorted.extend_from_slice(&self.outlives);
-            self.sorted.sort_unstable();
-            if self.sorted.len() > LIFETIMES_TO_SHARE_SEARCHES as usize {
-                self.find_spans();
-            }
-        }
-    }
-
-    /// It starts where nothing is longer and takes later origins first, which makes a chain one span.
-    fn find_spans(&mut self) {
-        let (mut shorter, mut pending, mut entered) = (HashSet::new(), Vec::new(), 0);
-        for (_, origin) in self.sorted.as_slice() {
-            shorter.insert(*origin);
-        }
-        for (origin, _) in self.sorted.as_slice() {
-            if !shorter.contains(origin) {
-                pending.push((*origin, None));
-            }
-        }
-        while let Some((origin, leaving)) = pending.pop() {
-            if let Some(first) = leaving {
-                let end = entered;
-                self.spans.insert(origin, Span { first, end });
-            } else if !self.spans.contains_key(&origin) {
-                let (first, end) = (entered, entered);
-                self.spans.insert(origin, Span { first, end });
-                entered = successor(entered);
-                pending.push((origin, Some(first)));
-                for (_, next) in self.bounds_from(origin) {
-                    pending.push((*next, None));
-                }
-            }
-        }
-    }
-
-    /// A quick test that may miss a chain.
-    pub fn surely_chains(&self, longer: OriginId, shorter: OriginId) -> bool {
-        if self.states(longer, shorter) {
-            return true;
-        }
-        match (self.spans.get(&longer), self.spans.get(&shorter)) {
-            (Some(outer), Some(inner)) => outer.first < inner.first && inner.first < outer.end,
-            _ => false,
-        }
-    }
-
-    /// A list that has every bound from this origin.
-    fn bounds_from(&self, longer: OriginId) -> &[(OriginId, OriginId)] {
-        if !self.is_sorted() {
-            return self.outlives.as_slice();
-        }
-        let start = self.sorted.partition_point(|it| it.0 < longer);
-        let rest = &self.sorted[start..];
-        &rest[..rest.partition_point(|it| it.0 == longer)]
-    }
-
-    /// Whether a chain of assumed bounds leads from `longer` to `shorter` or to `'static`.
-    pub fn has_chain(&self, longer: OriginId, shorter: OriginId) -> bool {
-        let (mut found, mut pending) = (HashSet::new(), vec![longer]);
-        while let Some(origin) = pending.pop() {
-            if origin == shorter || origin == static_origin() {
-                return true;
-            }
-            for (from, to) in self.bounds_from(origin) {
-                if *from == origin && found.insert(*to) {
-                    pending.push(*to);
-                }
-            }
-        }
-        false
-    }
 }

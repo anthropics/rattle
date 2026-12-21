@@ -1,817 +1,817 @@
--- Copyright (c) 2024 Andrew Yang. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
--- Modified by Anthropic, 2026-12-13
---
--- # Equalizers as pullbacks of products
---
--- Also see `mathlib.CategoryTheory.Limits.Constructions.Equalizers` for very similar results.
 
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct, HasBinaryProduct, coprod-desc, coprod-desc-comp, coprod-inl,
-    coprod-inl-desc, coprod-inr, coprod-inr-desc, prod-comp-lift, prod-fst, prod-lift,
-    prod-lift-fst, prod-lift-snd, prod-snd
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasCoequalizer, HasEqualizer, HasEqualizer-of, HasEqualizers, WalkingParallelPair,
-    WalkingParallelPair-coded, coequalizer-condition, coequalizer-desc, coequalizer-hom_ext,
-    coequalizer-π, coequalizer-π-desc, equalizer, equalizer-condition, equalizer-condition_assoc,
-    equalizer-hom_ext, equalizer-lift, equalizer-lift-ι, equalizer-ι, parallel_pair,
-    walking_parallel_pair_hom_category
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingCospan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullback-of, HasPullbacks, pullback, pullback-condition,
-    pullback-condition_assoc, pullback-fst, pullback-hom_ext, pullback-lift, pullback-lift-fst,
-    pullback-lift-snd, pullback-map, pullback-map-w, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback, IsPushout
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone, PushoutCocone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-from mathlib.Core.Prelude use Option-coded
-from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, in_eq, in_refl, law, out_eq, sym, Π_encodes, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Discrete-coded, Functor-coded, HasColimit-encodes,
-    HasLimit-encodes, Quiver-Hom-coded, WalkingPair-coded, discrete_category,
-    has_limit_of_has_limits_of_shape, limit-lift-π, limit-lift-π_assoc, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-pub mod IsPullback where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use mk
-pub mod IsPushout where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use mk
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
 
-pub mod IsPullback where
-  -- The equalizer of `f g : X ⟶ Y` is the pullback of the diagonal map `Y ⟶ Y ⨯⟨ 𝒞 ⟩ Y` along the
-  -- map `prod-lift f g : X ⟶ Y ⨯⟨ 𝒞 ⟩ Y`.
-  pub equalizer-prod {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
-      ⦃equfg : HasEqualizer f g⦄ ⦃bpY : HasBinaryProduct 𝒞 Y Y⦄
-      → IsPullback
-          (equalizer-ι f g)
-          (equalizer-ι f g ≫ f)
-          (prod-lift f g)
-          (prod-lift (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y))
-  equalizer-prod ⦃𝒞⦄ {Y} f g =
-      mk
-        (CommSq.mk (in_eq
-            (rw (prod-comp-lift, prod-comp-lift, Category.comp-id, equalizer-condition f g))))
-        (Nonempty.intro (
-          PullbackCone.IsLimit.mk _
-            (λ s. equalizer-lift (PullbackCone.fst s) (in_eq (H₁ s ∙ sym (H₂ s))))
-            (λ s. in_eq (equalizer-lift-ι _ (in_eq (H₁ s ∙ sym (H₂ s)))))
-            (λ s. in_eq (
-              sym (Category.assoc _ _ _)
-              ∙ ap (◌≫ f) (equalizer-lift-ι _ (in_eq (H₁ s ∙ sym (H₂ s))))
-              ∙ H₁ s))
-            λ s m hm _. in_eq (equalizer-hom_ext
-                (hm ∙ sym (equalizer-lift-ι _ (in_eq (H₁ s ∙ sym (H₂ s))))))))
-    where
-      H₁ : (s : PullbackCone (prod-lift f g) (prod-lift (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y)))
-          → PullbackCone.fst s ≫ f ≡ PullbackCone.snd s
-      H₁ s =
-          rw (Category.assoc, Category.assoc, prod-lift-fst, prod-lift-fst, Category.comp-id) at
-            (ap (◌≫ prod-fst 𝒞) (PullbackCone.condition s))
 
-      H₂ : (s : PullbackCone (prod-lift f g) (prod-lift (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y)))
-          → PullbackCone.fst s ≫ g ≡ PullbackCone.snd s
-      H₂ s =
-          rw (Category.assoc, Category.assoc, prod-lift-snd, prod-lift-snd, Category.comp-id) at
-            (ap (◌≫ prod-snd 𝒞) (PullbackCone.condition s))
 
-pub mod IsPushout where
-  -- The coequalizer of `f g : X ⟶ Y` is the pushout of the diagonal map `X ⨿⟨ 𝒞 ⟩ X ⟶ X` along the
-  -- map `coprod-desc f g : X ⨿⟨ 𝒞 ⟩ X ⟶ Y`.
-  pub coequalizer-coprod {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
-      ⦃coefg : HasCoequalizer f g⦄ ⦃bcX : HasBinaryCoproduct 𝒞 X X⦄
-      → IsPushout
-          (coprod-desc f g)
-          (coprod-desc (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X))
-          (coequalizer-π f g)
-          (f ≫ coequalizer-π f g)
-  coequalizer-coprod ⦃𝒞⦄ {X} f g =
-      mk
-        (CommSq.mk (in_eq
-            (rw (coprod-desc-comp, coprod-desc-comp, Category.id-comp, coequalizer-condition f g))))
-        (Nonempty.intro (
-          PushoutCocone.IsColimit.mk _
-            (λ s. coequalizer-desc (PushoutCocone.inl s) (in_eq (H₁ s ∙ sym (H₂ s))))
-            (λ s. in_eq (coequalizer-π-desc _ (in_eq (H₁ s ∙ sym (H₂ s)))))
-            (λ s. in_eq (
-              Category.assoc _ _ _
-              ∙ ap (f ≫◌) (coequalizer-π-desc _ (in_eq (H₁ s ∙ sym (H₂ s))))
-              ∙ H₁ s))
-            λ s m hm _. in_eq (coequalizer-hom_ext
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                    (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                    (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                    (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                    (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                    (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                    (𝟙⟨ 𝒞 ⟩ S)
+                    (𝟙⟨ 𝒞 ⟩ S)
+                    (𝟙⟨ 𝒞 ⟩ S)
+                    (𝟙⟨ 𝒞 ⟩ S)
+                    (𝟙⟨ 𝒞 ⟩ S)
+                    (𝟙⟨ 𝒞 ⟩ S)
+                    (𝟙⟨ 𝒞 ⟩ T)
+                    (𝟙⟨ 𝒞 ⟩ T)
+                    (𝟙⟨ 𝒞 ⟩ T)
+                    (𝟙⟨ 𝒞 ⟩ T)
+                    (𝟙⟨ 𝒞 ⟩ T)
+                    (𝟙⟨ 𝒞 ⟩ T)
+                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  (pullback-map s v t v f
+                  (pullback-map s v t v f
+                  (pullback-map s v t v f
+                  (pullback-map s v t v g
+                  (pullback-map s v t v g
+                  (pullback-map s v t v g
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ S)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  (𝟙⟨ 𝒞 ⟩ T)
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
                 (hm ∙ sym (coequalizer-π-desc _ (in_eq (H₁ s ∙ sym (H₂ s))))))))
-    where
-      H₁ : (s : PushoutCocone (coprod-desc f g) (coprod-desc (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X)))
-          → f ≫ PushoutCocone.inl s ≡ PushoutCocone.inr s
-      H₁ s =
-          rw
-            (← Category.assoc, ← Category.assoc, coprod-inl-desc, coprod-inl-desc, Category.id-comp)
-            at (ap (coprod-inl 𝒞 ≫◌) (PushoutCocone.condition s))
-
-      H₂ : (s : PushoutCocone (coprod-desc f g) (coprod-desc (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X)))
-          → g ≫ PushoutCocone.inl s ≡ PushoutCocone.inr s
-      H₂ s =
-          rw
-            (← Category.assoc, ← Category.assoc, coprod-inr-desc, coprod-inr-desc, Category.id-comp)
-            at (ap (coprod-inr 𝒞 ≫◌) (PushoutCocone.condition s))
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
-  pub equalizer_pullback_map_iso-eq₂ : {S T : C} (v : T ⟶⟨ 𝒞 ⟩ S) → v ≫ 𝟙⟨ 𝒞 ⟩ S ≐ 𝟙⟨ 𝒞 ⟩ T ≫ v
-  equalizer_pullback_map_iso-eq₂ {S} {T} v =
-      in_eq (rw (out_eq (𝒞.comp_id' T S v), out_eq (𝒞.id_comp' T S v)))
-
-  pub equalizer_pullback_map_iso-eq₁ :
-      {X Y S : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S} (hf : f ≫ t ≐ s)
-      → s ≫ 𝟙⟨ 𝒞 ⟩ S ≐ f ≫ t
-  equalizer_pullback_map_iso-eq₁ {X} {S} {s} hf = in_eq (rw (out_eq (𝒞.comp_id' X S s), out_eq hf))
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
-    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
-    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
-  pub equalizer_pullback_map_iso-fst-equalizer_w :
-      (equalizer-ι
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          ≫ pullback-fst s v)
-        ≫ f
-      ≐ (equalizer-ι
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          ≫ pullback-fst s v)
-        ≫ g
-  equalizer_pullback_map_iso-fst-equalizer_w = in_eq (
-      Category.assoc _ _ _
-      ∙ ap (◌≫◌ {C = C} _) (sym hl)
-      ∙ equalizer-condition_assoc _ _ _
-      ∙ ap (◌≫◌ {C = C} _) hr
-      ∙ sym (Category.assoc _ _ _))
-    where
-      wf : (pullback-fst s v ≫ f) ≫ t ≡ (pullback-snd s v ≫ 𝟙⟨ 𝒞 ⟩ T) ≫ v
-      wf =
-          Category.assoc _ _ _
-          ∙ ap (◌≫◌ {C = C} (pullback-fst s v)) (out_eq hf)
-          ∙ pullback-condition
-          ∙ ap (◌≫ v) (sym (Category.comp-id _))
-
-      wg : (pullback-fst s v ≫ g) ≫ t ≡ (pullback-snd s v ≫ 𝟙⟨ 𝒞 ⟩ T) ≫ v
-      wg =
-          Category.assoc _ _ _
-          ∙ ap (◌≫◌ {C = C} (pullback-fst s v)) (out_eq hg)
-          ∙ pullback-condition
-          ∙ ap (◌≫ v) (sym (Category.comp-id _))
-
-      hl :
-          pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
+                (hm ∙ sym (equalizer-lift-ι _ (in_eq (H₁ s ∙ sym (H₂ s))))))))
+                (pullback-map s v t v f
+                (pullback-map s v t v f
+                (pullback-map s v t v f
+                (pullback-map s v t v f
+                (pullback-map s v t v f
+                (pullback-map s v t v f
+                (pullback-map s v t v g
+                (pullback-map s v t v g
+                (pullback-map s v t v g
+                (pullback-map s v t v g
+                (pullback-map s v t v g
+                (pullback-map s v t v g
+                (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+                (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+                (𝟙⟨ 𝒞 ⟩ S)
+                (𝟙⟨ 𝒞 ⟩ S)
+                (𝟙⟨ 𝒞 ⟩ T)
+                (𝟙⟨ 𝒞 ⟩ T)
+                unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+                ≫ pullback-fst s v)
+                ≫ pullback-fst s v)
+                ≫ pullback-snd s v)
+              (equalizer-lift-ι _ (equalizer_pullback_map_iso-fst-equalizer_w hf hg v)) e
+              (equalizer-ι
+              (equalizer-ι
+              (equalizer-ι
+              (equalizer-ι f g)
+              (equalizer-ι f g)
               (equalizer_pullback_map_iso-eq₁ hf)
-              (equalizer_pullback_map_iso-eq₂ v)
-            ≫ pullback-fst t v
-          ≡ pullback-fst s v ≫ f
-      hl = pullback-lift-fst {f = t} {g = v} _ _ (in_eq wf)
-
-      hr :
-          pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
               (equalizer_pullback_map_iso-eq₁ hg)
               (equalizer_pullback_map_iso-eq₂ v)
-            ≫ pullback-fst t v
-          ≡ pullback-fst s v ≫ g
-      hr = pullback-lift-fst {f = t} {g = v} _ _ (in_eq wg)
-
-  pub equalizer_pullback_map_iso-snd-pullback_w :
-      (equalizer-ι
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          ≫ pullback-fst s v)
-        ≫ s
-      ≐ (equalizer-ι
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          ≫ pullback-snd s v)
-        ≫ v
-  equalizer_pullback_map_iso-snd-pullback_w = in_eq (
-      Category.assoc _ _ _
-      ∙ ap (equalizer-ι _ _ ≫◌) pullback-condition
-      ∙ sym (Category.assoc _ _ _))
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-  pub equalizer_pullback_map_iso-lift-pullback_w :
-      ⦃equC : HasEqualizers 𝒞⦄ ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-      {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S} (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S)
-      → equalizer-lift
-            (equalizer-ι
-                (pullback-map s v t v f
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                (pullback-map s v t v g
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-              ≫ pullback-fst s v)
-            (equalizer_pullback_map_iso-fst-equalizer_w hf hg v)
-          ≫ equalizer-ι f g
-        ≐ pullback-lift
-            (equalizer-ι
-                (pullback-map s v t v f
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                (pullback-map s v t v g
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-              ≫ pullback-fst s v)
-            (equalizer-ι
-                (pullback-map s v t v f
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                (pullback-map s v t v g
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-              ≫ pullback-snd s v)
-            (equalizer_pullback_map_iso-snd-pullback_w hf hg v)
-          ≫ pullback-fst s v
-  equalizer_pullback_map_iso-lift-pullback_w hf hg v = in_eq (
-      E (equalizer_pullback_map_iso-fst-equalizer_w hf hg v)
-      ∙ sym (L₀ (equalizer_pullback_map_iso-snd-pullback_w hf hg v)))
-    where
-      L₀ :
-          {A B Z W : C} {a : A ⟶⟨ 𝒞 ⟩ Z} {b : B ⟶⟨ 𝒞 ⟩ Z} ⦃p : HasPullback a b⦄ {h : W ⟶⟨ 𝒞 ⟩ A}
-          {k : W ⟶⟨ 𝒞 ⟩ B} (w : h ≫ a ≐ k ≫ b)
-          → pullback-lift h k w ≫ pullback-fst a b ≡ h
-      L₀ w = pullback-lift-fst _ _ w
-
-      E : {A B W : C} {a b : A ⟶⟨ 𝒞 ⟩ B} ⦃q : HasEqualizer a b⦄ {k : W ⟶⟨ 𝒞 ⟩ A} (w : k ≫ a ≐ k ≫ b)
-          → equalizer-lift k w ≫ equalizer-ι a b ≡ k
-      E w = equalizer-lift-ι _ w
-
-  pub equalizer_pullback_map_iso-pullback-condition :
-      ⦃pulC : HasPullbacks 𝒞⦄ {X S T : C} {s : X ⟶⟨ 𝒞 ⟩ S} (v : T ⟶⟨ 𝒞 ⟩ S)
-      → pullback-fst s v ≫ s ≐ pullback-snd s v ≫ v
-  equalizer_pullback_map_iso-pullback-condition v = in_eq (rw pullback-condition)
-
-  pub equalizer_pullback_map_iso-map-equalizer_w :
-      ⦃equC : HasEqualizers 𝒞⦄ ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-      {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S} (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S)
-      → pullback-map
-            (equalizer-ι f g)
-            (pullback-fst s v)
-            s v
-            (equalizer-ι f g)
-            (pullback-snd s v)
-            s in_refl
-            (equalizer_pullback_map_iso-pullback-condition v)
-          ≫ pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              (unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-        ≐ pullback-map
-            (equalizer-ι f g)
-            (pullback-fst s v)
-            s v
-            (equalizer-ι f g)
-            (pullback-snd s v)
-            s in_refl
-            (equalizer_pullback_map_iso-pullback-condition v)
-          ≫ pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp))
-  equalizer_pullback_map_iso-map-equalizer_w {X} {Y} {T} {f} {g} {s} {t} hf hg v = in_eq (
-      pullback-hom_ext
-        ((Category.assoc _ _ _
-            ∙ ap (◌≫◌ _) (pullback-lift-fst {f = t} _ _ (in_eq (w f hf)))
-            ∙ sym (Category.assoc _ _ _)
-            ∙ ap (◌≫ f) (pullback-lift-fst {f = s} _ _ (in_eq w1))
-            ∙ Category.assoc _ _ _
-            ∙ ap (◌≫◌ _) (equalizer-condition f g))
-          ∙ sym (
-              Category.assoc _ _ _
-              ∙ ap (◌≫◌ _) (pullback-lift-fst {f = t} _ _ (in_eq (w g hg)))
-              ∙ sym (Category.assoc _ _ _)
-              ∙ ap (◌≫ g) (pullback-lift-fst {f = s} _ _ (in_eq w1))
-              ∙ Category.assoc _ _ _))
-        (Category.assoc _ _ _
-          ∙ ap (◌≫◌ _) (
-              pullback-lift-snd _ _ (in_eq (w f hf)) ∙ sym (pullback-lift-snd _ _ (in_eq (w g hg))))
-          ∙ sym (Category.assoc _ _ _)))
-    where
-      w1 :
-          (pullback-fst (equalizer-ι f g) (pullback-fst s v) ≫ equalizer-ι f g) ≫ s
-          ≡ (pullback-snd (equalizer-ι f g) (pullback-fst s v) ≫ pullback-snd s v) ≫ v
-      w1 =
-          Category.assoc _ _ _
-          ∙ pullback-condition_assoc s
-          ∙ ap (◌≫◌ _) pullback-condition
-          ∙ sym (Category.assoc _ _ _)
-
-      w : (h : X ⟶⟨ 𝒞 ⟩ Y)
-          → h ≫ t ≐ s
-          → (pullback-fst s v ≫ h) ≫ t ≡ (pullback-snd s v ≫ 𝟙⟨ 𝒞 ⟩ T) ≫ v
-      w h e =
-          Category.assoc _ _ _
-          ∙ ap (◌≫◌ (pullback-fst s v)) (out_eq e)
-          ∙ pullback-condition
-          ∙ ap (◌≫ v) (sym (Category.comp-id _))
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
-    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
-    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
-  pub equalizer_pullback_map_iso-hom-inv-id :
-      pullback-lift
-          (equalizer-lift
-            (equalizer-ι
-                (pullback-map s v t v f
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                (pullback-map s v t v g
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-              ≫ pullback-fst s v)
-            (equalizer_pullback_map_iso-fst-equalizer_w hf hg v))
-          (pullback-lift
-            (equalizer-ι
-                (pullback-map s v t v f
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                (pullback-map s v t v g
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-              ≫ pullback-fst s v)
-            (equalizer-ι
-                (pullback-map s v t v f
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                (pullback-map s v t v g
-                  (𝟙⟨ 𝒞 ⟩ T)
-                  (𝟙⟨ 𝒞 ⟩ S)
-                  (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                  unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-              ≫ pullback-snd s v)
-            (equalizer_pullback_map_iso-snd-pullback_w hf hg v))
-          (equalizer_pullback_map_iso-lift-pullback_w hf hg v)
-        ≫ equalizer-lift
-            (pullback-map
-              (equalizer-ι f g)
-              (pullback-fst s v)
-              s v
-              (equalizer-ι f g)
-              (pullback-snd s v)
-              s in_refl
-              (equalizer_pullback_map_iso-pullback-condition v))
-            (equalizer_pullback_map_iso-map-equalizer_w hf hg v)
-      ≐ 𝟙⟨ 𝒞 ⟩ (
-          equalizer
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp))))
-  equalizer_pullback_map_iso-hom-inv-id =
-      let m = out_eq (
-        pullback-map-w (equalizer-ι f g) (pullback-fst s v) s v (equalizer-ι f g) (pullback-snd s v)
-          s in_refl (equalizer_pullback_map_iso-pullback-condition v)) in
-      let e = equalizer-lift-ι _ (equalizer_pullback_map_iso-map-equalizer_w hf hg v) in
-      let w = out_eq (equalizer_pullback_map_iso-lift-pullback_w hf hg v) in
-      in_eq (equalizer-hom_ext (
-        pullback-hom_ext
-          (fin _ (equalizer-ι f g) e (pullback-lift-fst _ _ (in_eq m))
-            (pullback-lift-fst _ _ (in_eq w))
-            (equalizer-lift-ι _ (equalizer_pullback_map_iso-fst-equalizer_w hf hg v)))
-          (fin _ (pullback-snd s v) e (pullback-lift-snd _ _ (in_eq m))
-            (pullback-lift-snd _ _ (in_eq w))
-            (pullback-lift-snd _ _ (equalizer_pullback_map_iso-snd-pullback_w hf hg v)))))
-    where
-      fin :
-          {E B P Z W : C} {hom : E ⟶⟨ 𝒞 ⟩ B} {inv : B ⟶⟨ 𝒞 ⟩ E} {ι : E ⟶⟨ 𝒞 ⟩ P} {π : P ⟶⟨ 𝒞 ⟩ Z}
-          {N : B ⟶⟨ 𝒞 ⟩ P} {a : E ⟶⟨ 𝒞 ⟩ W} (q : B ⟶⟨ 𝒞 ⟩ W) (j : W ⟶⟨ 𝒞 ⟩ Z) (h0 : inv ≫ ι ≡ N)
-          (h1 : N ≫ π ≡ q ≫ j) (h2 : hom ≫ q ≡ a) (h3 : a ≫ j ≡ ι ≫ π)
-          → ((hom ≫ inv) ≫ ι) ≫ π ≡ (𝟙⟨ 𝒞 ⟩ E ≫ ι) ≫ π
-      fin {hom = hom} {inv} {ι} {π} {N} q j h0 h1 h2 h3 =
-          ap (◌≫ π) (Category.assoc hom inv ι ∙ ap (hom ≫◌) h0)
-          ∙ Category.assoc hom N π
-          ∙ ap (hom ≫◌) h1
-          ∙ sym (Category.assoc hom q j)
-          ∙ ap (◌≫ j) h2
-          ∙ h3
-          ∙ sym (ap (◌≫ π) (Category.id-comp ι))
-
-  pub equalizer_pullback_map_iso-inv-hom-id :
-      equalizer-lift
-          (pullback-map
-            (equalizer-ι f g)
-            (pullback-fst s v)
-            s v
-            (equalizer-ι f g)
-            (pullback-snd s v)
-            s in_refl
-            (equalizer_pullback_map_iso-pullback-condition v))
-          (equalizer_pullback_map_iso-map-equalizer_w hf hg v)
-        ≫ pullback-lift
-            (equalizer-lift
-              (equalizer-ι
-                  (pullback-map s v t v f
-                    (𝟙⟨ 𝒞 ⟩ T)
-                    (𝟙⟨ 𝒞 ⟩ S)
-                    (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                  (pullback-map s v t v g
-                    (𝟙⟨ 𝒞 ⟩ T)
-                    (𝟙⟨ 𝒞 ⟩ S)
-                    (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                ≫ pullback-fst s v)
+              (equalizer_pullback_map_iso-eq₂ v)
               (equalizer_pullback_map_iso-fst-equalizer_w hf hg v))
-            (pullback-lift
-              (equalizer-ι
-                  (pullback-map s v t v f
-                    (𝟙⟨ 𝒞 ⟩ T)
-                    (𝟙⟨ 𝒞 ⟩ S)
-                    (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                  (pullback-map s v t v g
-                    (𝟙⟨ 𝒞 ⟩ T)
-                    (𝟙⟨ 𝒞 ⟩ S)
-                    (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                ≫ pullback-fst s v)
-              (equalizer-ι
-                  (pullback-map s v t v f
-                    (𝟙⟨ 𝒞 ⟩ T)
-                    (𝟙⟨ 𝒞 ⟩ S)
-                    (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                  (pullback-map s v t v g
-                    (𝟙⟨ 𝒞 ⟩ T)
-                    (𝟙⟨ 𝒞 ⟩ S)
-                    (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                    unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-                ≫ pullback-snd s v)
+              (equalizer_pullback_map_iso-pullback-condition v))
               (equalizer_pullback_map_iso-snd-pullback_w hf hg v))
+              (pullback-fst s v)
+              (pullback-lift-fst _ _ (in_eq m) ∙ pullback-condition))
+              (pullback-lift-fst _ _ (in_eq m))))
+              (pullback-lift-snd _ _ (in_eq m)))))
+              (pullback-map s v t v f
+              (pullback-map s v t v g
+              (pullback-snd s v)
+              (unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ S)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              (𝟙⟨ 𝒞 ⟩ T)
+              Category.assoc _ _ _
+              Category.assoc _ _ _
+              pullback-lift-snd _ _ (in_eq (w f hf)) ∙ sym (pullback-lift-snd _ _ (in_eq (w g hg))))
+              s in_refl
+              s v
+              sym (Category.assoc _ _ _)
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+              unfold law in in_eq (rw (Category.comp-id, Category.id-comp))))
+              ∙ ap (f ≫◌) (coequalizer-π-desc _ (in_eq (H₁ s ∙ sym (H₂ s))))
+              ∙ ap (◌≫ f) (equalizer-lift-ι _ (in_eq (H₁ s ∙ sym (H₂ s))))
+              ∙ ap (◌≫ g) (pullback-lift-fst {f = s} _ _ (in_eq w1))
+              ∙ ap (◌≫◌ _) (pullback-lift-fst {f = t} _ _ (in_eq (w g hg)))
+              ∙ Category.assoc _ _ _))
+              ∙ H₁ s))
+              ∙ H₁ s))
+              ∙ sym (Category.assoc _ _ _)
+              ≫ pullback-fst s v)
+              ≫ pullback-fst s v)
+              ≫ pullback-fst s v)
+              ≫ pullback-fst s v)
+              ≫ pullback-snd s v)
+              ≫ pullback-snd s v)
+            (ap (◌≫ prod-fst 𝒞) (PullbackCone.condition s))
+            (ap (◌≫ prod-snd 𝒞) (PullbackCone.condition s))
+            (c1 (pullback-lift-snd _ _ (in_eq a)) (pullback-lift-fst _ _ (in_eq b)) e
+            (c1 (pullback-lift-snd _ _ (in_eq a)) (pullback-lift-snd _ _ (in_eq b)) e
+            (equalizer-lift
+            (equalizer-lift-ι _ (equalizer_pullback_map_iso-fst-equalizer_w hf hg v)))
+            (equalizer-ι
+            (equalizer-ι
+            (equalizer-ι
+            (equalizer-ι
+            (equalizer-ι
+            (equalizer-ι
+            (equalizer-ι f g)
+            (equalizer-ι f g)
+            (equalizer-ι f g)
+            (equalizer-ι f g)
+            (equalizer-ι f g)
+            (equalizer-ι f g)
+            (equalizer_pullback_map_iso-eq₂ v) in
+            (equalizer_pullback_map_iso-eq₂ v) in
+            (equalizer_pullback_map_iso-eq₂ v))
+            (equalizer_pullback_map_iso-eq₂ v))
+            (equalizer_pullback_map_iso-eq₂ v))}
+            (equalizer_pullback_map_iso-eq₂ v))}
+            (equalizer_pullback_map_iso-fst-equalizer_w hf hg v)
+            (equalizer_pullback_map_iso-fst-equalizer_w hf hg v))
             (equalizer_pullback_map_iso-lift-pullback_w hf hg v)
-      ≐ 𝟙⟨ 𝒞 ⟩ (pullback (equalizer-ι f g) (pullback-fst s v))
-  equalizer_pullback_map_iso-inv-hom-id =
+            (equalizer_pullback_map_iso-map-equalizer_w hf hg v)
+            (equalizer_pullback_map_iso-pullback-condition v)
+            (equalizer_pullback_map_iso-pullback-condition v)
+            (equalizer_pullback_map_iso-pullback-condition v))
+            (equalizer_pullback_map_iso-snd-pullback_w hf hg v)
+            (equalizer_pullback_map_iso-snd-pullback_w hf hg v))
+            (pullback-fst s v)
+            (pullback-fst s v)
+            (pullback-fst s v)
+            (pullback-lift
+            (pullback-lift-fst _ _ (in_eq w))
+            (pullback-lift-snd _ _ (equalizer_pullback_map_iso-snd-pullback_w hf hg v)))))
+            (pullback-lift-snd _ _ (in_eq w))
+            (pullback-map
+            (pullback-map s v t v f
+            (pullback-map s v t v f
+            (pullback-map s v t v f
+            (pullback-map s v t v f
+            (pullback-map s v t v f
+            (pullback-map s v t v f
+            (pullback-map s v t v f
+            (pullback-map s v t v f
+            (pullback-map s v t v f
+            (pullback-map s v t v f
+            (pullback-map s v t v g
+            (pullback-map s v t v g
+            (pullback-map s v t v g
+            (pullback-map s v t v g
+            (pullback-map s v t v g
+            (pullback-map s v t v g
+            (pullback-map s v t v g
+            (pullback-map s v t v g
+            (pullback-map s v t v g
+            (pullback-map s v t v g
+            (pullback-snd s v)
+            (pullback-snd s v)
+            (pullback-snd s v)
+            (pullback-snd s v) s in_refl (equalizer_pullback_map_iso-pullback-condition v))
+            (rw (coprod-desc-comp, coprod-desc-comp, Category.id-comp, coequalizer-condition f g))))
+            (rw (prod-comp-lift, prod-comp-lift, Category.comp-id, equalizer-condition f g))))
+            (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+            (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
+            (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+            (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
+            (λ s. coequalizer-desc (PushoutCocone.inl s) (in_eq (H₁ s ∙ sym (H₂ s))))
+            (λ s. equalizer-lift (PullbackCone.fst s) (in_eq (H₁ s ∙ sym (H₂ s))))
+            (λ s. in_eq (
+            (λ s. in_eq (
+            (λ s. in_eq (coequalizer-π-desc _ (in_eq (H₁ s ∙ sym (H₂ s)))))
+            (λ s. in_eq (equalizer-lift-ι _ (in_eq (H₁ s ∙ sym (H₂ s)))))
+            (← Category.assoc, ← Category.assoc, coprod-inl-desc, coprod-inl-desc, Category.id-comp)
+            (← Category.assoc, ← Category.assoc, coprod-inr-desc, coprod-inr-desc, Category.id-comp)
+            (𝟙⟨ 𝒞 ⟩ S)
+            (𝟙⟨ 𝒞 ⟩ S)
+            (𝟙⟨ 𝒞 ⟩ S)
+            (𝟙⟨ 𝒞 ⟩ S)
+            (𝟙⟨ 𝒞 ⟩ T)
+            (𝟙⟨ 𝒞 ⟩ T)
+            (𝟙⟨ 𝒞 ⟩ T)
+            (𝟙⟨ 𝒞 ⟩ T)
+            at (ap (coprod-inl 𝒞 ≫◌) (PushoutCocone.condition s))
+            at (ap (coprod-inr 𝒞 ≫◌) (PushoutCocone.condition s))
+            c1 (pullback-lift-fst _ _ (in_eq a))
+            s in_refl
+            s in_refl
+            s in_refl
+            s v
+            s v
+            s v
+            unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+            unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+            unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+            unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+            λ s m hm _. in_eq (coequalizer-hom_ext
+            λ s m hm _. in_eq (equalizer-hom_ext
+            ∙ ap (◌≫ f) (pullback-lift-fst {f = s} _ _ (in_eq w1))
+            ∙ ap (◌≫◌ _) (equalizer-condition f g))
+            ∙ ap (◌≫◌ _) (pullback-lift-fst {f = t} _ _ (in_eq (w f hf)))
+            ∙ Category.assoc _ _ _
+            ∙ sym (Category.assoc _ _ _)
+            ≫ pullback-fst t v
+            ≫ pullback-fst t v
+          (coequalizer-π f g)
+          (coprod-desc (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X))
+          (coprod-desc f g)
+          (equalizer-hom_ext (
+          (equalizer-lift
+          (equalizer-ι f g ≫ f)
+          (equalizer-ι f g)
+          (equalizer_pullback_map_iso-eq₁ hf)
+          (equalizer_pullback_map_iso-eq₁ hg)
+          (equalizer_pullback_map_iso-eq₂ v))
+          (equalizer_pullback_map_iso-eq₂ v))
+          (equalizer_pullback_map_iso-lift-pullback_w hf hg v)
+          (equalizer_pullback_map_iso-map-equalizer_w hf hg v)
+          (equalizer_pullback_map_iso-map-equalizer_w hf hg v);
+          (f ≫ coequalizer-π f g)
+          (fin _ (equalizer-ι f g) e (pullback-lift-fst _ _ (in_eq m))
+          (fin _ (pullback-snd s v) e (pullback-lift-snd _ _ (in_eq m))
+          (h1 : N ≫ π ≡ q ≫ j) (h2 : hom ≫ q ≡ a) (h3 : a ≫ j ≡ ι ≫ π)
+          (in_eq (equalizer-lift-ι _ (in_eq c) ∙ sym (pullback-lift-fst _ _ (in_eq d))));
+          (prod-lift (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y))
+          (prod-lift f g)
+          (pullback-fst (equalizer-ι f g) (pullback-fst s v) ≫ equalizer-ι f g) ≫ s
+          (pullback-hom_ext
+          (pullback-lift
+          (pullback-lift to_X (eq_ι ≫ pullback-snd s v) (in_eq d))
+          (pullback-map
+          (pullback-map (equalizer-ι f g) (pullback-fst s v) s v (equalizer-ι f g)
+          (pullback-map s v t v f
+          (pullback-map s v t v f
+          (pullback-map s v t v f (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hf)
+          (pullback-map s v t v f (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hf)
+          (pullback-map s v t v g
+          (pullback-map s v t v g
+          (pullback-map s v t v g (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hg)
+          (pullback-map s v t v g (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hg)
+          (𝟙⟨ 𝒞 ⟩ S)
+          (𝟙⟨ 𝒞 ⟩ S)
+          (𝟙⟨ 𝒞 ⟩ T)
+          (𝟙⟨ 𝒞 ⟩ T)
+          ap (◌≫ π) (Category.assoc hom inv ι ∙ ap (hom ≫◌) h0)
+          Category.assoc _ _ _
+          Category.assoc _ _ _
+          Category.assoc _ _ _
+          Category.assoc _ _ _
+          Category.assoc eq_ι (pullback-fst s v) f
+          Category.assoc eq_ι (pullback-fst s v) s
+          Category.assoc i a q, H2, ← Category.assoc i e r, H3, H4, Category.id-comp p)
+          equalizer
+          pullback-map s v t v f
+          pullback-map s v t v f (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hf)
+          pullback-map s v t v g
+          pullback-map s v t v g (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hg)
+          PullbackCone.IsLimit.mk _
+          PushoutCocone.IsColimit.mk _
+          rw
+          rw
+          rw (Category.assoc, Category.assoc, prod-lift-fst, prod-lift-fst, Category.comp-id) at
+          rw (Category.assoc, Category.assoc, prod-lift-snd, prod-lift-snd, Category.comp-id) at
+          s in_refl (equalizer_pullback_map_iso-pullback-condition v)) in
+          s in_refl (equalizer_pullback_map_iso-pullback-condition v)) in
+          {a : B ⟶⟨ 𝒞 ⟩ D} {e : B ⟶⟨ 𝒞 ⟩ F} {r : F ⟶⟨ 𝒞 ⟩ E} {m : A ⟶⟨ 𝒞 ⟩ F}
+          {A B D E F : C} {i : A ⟶⟨ 𝒞 ⟩ B} {h : B ⟶⟨ 𝒞 ⟩ A} {p : A ⟶⟨ 𝒞 ⟩ D} {q : D ⟶⟨ 𝒞 ⟩ E}
+          {A B Z W : C} {a : A ⟶⟨ 𝒞 ⟩ Z} {b : B ⟶⟨ 𝒞 ⟩ Z} ⦃p : HasPullback a b⦄ {h : W ⟶⟨ 𝒞 ⟩ A}
+          {A B Z W : C} {a : A ⟶⟨ 𝒞 ⟩ Z} {b : B ⟶⟨ 𝒞 ⟩ Z} ⦃p : HasPullback a b⦄ {h : W ⟶⟨ 𝒞 ⟩ A}
+          {A B Z W : C} {a : A ⟶⟨ 𝒞 ⟩ Z} {b : B ⟶⟨ 𝒞 ⟩ Z} ⦃p : HasPullback a b⦄ {h : W ⟶⟨ 𝒞 ⟩ A}
+          {E B P Z W : C} {hom : E ⟶⟨ 𝒞 ⟩ B} {inv : B ⟶⟨ 𝒞 ⟩ E} {ι : E ⟶⟨ 𝒞 ⟩ P} {π : P ⟶⟨ 𝒞 ⟩ Z}
+          {k : W ⟶⟨ 𝒞 ⟩ B} (w : h ≫ a ≐ k ≫ b)
+          {k : W ⟶⟨ 𝒞 ⟩ B} (w : h ≫ a ≐ k ≫ b)
+          {k : W ⟶⟨ 𝒞 ⟩ B} (w : h ≫ a ≐ k ≫ b)
+          {N : B ⟶⟨ 𝒞 ⟩ P} {a : E ⟶⟨ 𝒞 ⟩ W} (q : B ⟶⟨ 𝒞 ⟩ W) (j : W ⟶⟨ 𝒞 ⟩ Z) (h0 : inv ≫ ι ≡ N)
+          → ((hom ≫ inv) ≫ ι) ≫ π ≡ (𝟙⟨ 𝒞 ⟩ E ≫ ι) ≫ π
+          → ((i ≫ h) ≫ p) ≫ q ≡ (𝟙⟨ 𝒞 ⟩ A ≫ p) ≫ q
+          → (pullback-fst s v ≫ h) ≫ t ≡ (pullback-snd s v ≫ 𝟙⟨ 𝒞 ⟩ T) ≫ v
+          → (pullback-fst s v ≫ k) ≫ t ≡ (pullback-snd s v ≫ 𝟙⟨ 𝒞 ⟩ T) ≫ v
+          → a ≫ q ≡ e ≫ r
+          → equalizer-lift k w ≫ equalizer-ι a b ≡ k
+          → f ≫ PushoutCocone.inl s ≡ PushoutCocone.inr s
+          → g ≫ PushoutCocone.inl s ≡ PushoutCocone.inr s
+          → h ≫ p ≡ a
+          → h ≫ t ≐ s
+          → i ≫ e ≡ m
+          → k ≫ t ≐ s
+          → m ≫ r ≡ p ≫ q
+          → pullback-lift h k w ≫ pullback-fst a b ≡ h
+          → pullback-lift h k w ≫ pullback-fst a b ≡ h
+          → pullback-lift h k w ≫ pullback-snd a b ≡ k
+          → PullbackCone.fst s ≫ f ≡ PullbackCone.snd s
+          → PullbackCone.fst s ≫ g ≡ PullbackCone.snd s
+          ∙ ap (hom ≫◌) h1
+          ∙ ap (λ h. eq_ι ≫ h) (pullback-lift-fst _ _ (in_eq (w hg)))
+          ∙ ap (λ h. eq_ι ≫ h) (sym (pullback-lift-fst _ _ (in_eq (w hf))))
+          ∙ ap (λ h. eq_ι ≫ h) pullback-condition
+          ∙ ap (λ h. h ≫ pullback-fst t v) (equalizer-condition l r)
+          ∙ ap (◌≫ j) h2
+          ∙ ap (◌≫ v) (sym (Category.comp-id _))
+          ∙ ap (◌≫ v) (sym (Category.comp-id _))
+          ∙ ap (◌≫ v) (sym (Category.comp-id _))
+          ∙ ap (◌≫◌ (pullback-fst s v)) (out_eq e)
+          ∙ ap (◌≫◌ _) (
+          ∙ ap (◌≫◌ _) pullback-condition
+          ∙ ap (◌≫◌ {C = C} (pullback-fst s v)) (out_eq hf)
+          ∙ ap (◌≫◌ {C = C} (pullback-fst s v)) (out_eq hg)
+          ∙ Category.assoc _ _ _
+          ∙ Category.assoc hom N π
+          ∙ h3
+          ∙ L₀ (equalizer_pullback_map_iso-snd-pullback_w hf hg v))
+          ∙ L₁ (equalizer_pullback_map_iso-snd-pullback_w hf hg v))
+          ∙ pullback-condition
+          ∙ pullback-condition
+          ∙ pullback-condition
+          ∙ pullback-condition_assoc s
+          ∙ sym (
+          ∙ sym (ap (◌≫ π) (Category.id-comp ι))
+          ∙ sym (Category.assoc _ _ _)
+          ∙ sym (Category.assoc _ _ _)
+          ∙ sym (Category.assoc _ _ _) in
+          ∙ sym (Category.assoc _ _ _) in
+          ∙ sym (Category.assoc _ _ _)))
+          ∙ sym (Category.assoc hom q j)
+          ≡ (pullback-snd (equalizer-ι f g) (pullback-fst s v) ≫ pullback-snd s v) ≫ v
+          ≡ pullback-fst s v ≫ f
+          ≡ pullback-fst s v ≫ g
+          ≫ equalizer-ι
+          ≫ equalizer-ι f g
+          ≫ equalizer-ι f g
+          ≫ h
+          ≫ h
+          ≫ h
+          ≫ h
+          ≫ h
+          ≫ pullback-fst (equalizer-ι f g) (pullback-fst s v)
+          ≫ pullback-fst s v
+          ≫ pullback-fst s v
+          ≫ pullback-fst s v
+          ≫ pullback-fst s v)
+          ≫ pullback-fst s v)
+          ≫ pullback-fst s v)
+          ≫ pullback-map s v t v f
+          ≫ pullback-map s v t v g
+          ≫ pullback-snd (equalizer-ι f g) (pullback-fst s v)
+          ≫ pullback-snd s v)
+        ((Category.assoc _ _ _
+        (ap (◌≫ pullback-fst s v) (L₁ (equalizer_pullback_map_iso-lift-pullback_w hf hg v))
+        (ap (◌≫ pullback-snd s v) (L₁ (equalizer_pullback_map_iso-lift-pullback_w hf hg v))
+        (Category.assoc _ _ _
+        (CommSq.mk (in_eq
+        (CommSq.mk (in_eq
+        (Nonempty.intro (
+        (Nonempty.intro (
+        (pullback-map s v t v f
+        (pullback-map s v t v g
+        _ WalkingParallelPair.zero (pullback-fst s v)
+        _ WalkingParallelPair.zero (pullback-snd s v)
+        equalizer-lift
+        let c : to_X ≫ f ≡ to_X ≫ g =
+        let d : to_X ≫ s ≡ (eq_ι ≫ pullback-snd s v) ≫ v =
+        let eq_ι = equalizer-ι l r in
+        let l =
+        let r =
+        let to_X = eq_ι ≫ pullback-fst s v in
+        pullback-hom_ext
+        pullback-hom_ext
+        pullback-lift (equalizer-lift to_X (in_eq c))
+        pullback-map-w (equalizer-ι f g) (pullback-fst s v) s v (equalizer-ι f g) (pullback-snd s v)
+        pullback-map-w (equalizer-ι f g) (pullback-fst s v) s v (equalizer-ι f g) (pullback-snd s v)
+        {F = parallel_pair
+        {F = parallel_pair
+        ≐ pullback-lift
+        ≐ pullback-map
+        ≡ equalizer-ι
+        ≡ equalizer-ι
+        ≡ pullback-fst (equalizer-ι f g) (pullback-fst s v) ≫ equalizer-ι f g ≫ h
+        ≫ equalizer-lift
+        ≫ equalizer-ι
+        ≫ equalizer-ι
+        ≫ equalizer-ι
+        ≫ equalizer-ι f g
+        ≫ f
+        ≫ g
+        ≫ h
+        ≫ pullback-fst (equalizer-ι f g) (pullback-fst s v)
+        ≫ pullback-fst s v
+        ≫ pullback-fst s v
+        ≫ pullback-lift
+        ≫ pullback-snd s v
+        ≫ pullback-snd s v
+        ≫ s
+        ≫ v
+      (equalizer-ι
+      (equalizer-ι
+      (equalizer_pullback_map_iso hf hg v).hom ≫ pullback-snd (equalizer-ι f g) (pullback-fst s v)
+      (equalizer_pullback_map_iso hf hg v).inv
+      (equalizer_pullback_map_iso hf hg v).inv
+      ap (◌≫◌ _) (sym (Category.assoc _ _ _))
+      ap (◌≫◌ _) (sym (Category.assoc _ _ _))
+      c1 :
+      c1 {i} {h} {p} {q} {a} {e} {r} H1 H2 H3 H4 = rw (Category.assoc i h p, H1,
+      Category.assoc _ _ _
+      Category.assoc _ _ _
+      E (equalizer_pullback_map_iso-fst-equalizer_w hf hg v)
+      E : {A B W : C} {a b : A ⟶⟨ 𝒞 ⟩ B} ⦃q : HasEqualizer a b⦄ {k : W ⟶⟨ 𝒞 ⟩ A} (w : k ≫ a ≐ k ≫ b)
+      E w = equalizer-lift-ι _ w
+      equalizer
+      equalizer-lift
+      fin :
+      fin {hom = hom} {inv} {ι} {π} {N} q j h0 h1 h2 h3 =
+      hl :
+      hl = pullback-lift-fst {f = t} {g = v} _ _ (in_eq wf)
+      hr :
+      hr = pullback-lift-fst {f = t} {g = v} _ _ (in_eq wg)
+      H₁ : (s : PullbackCone (prod-lift f g) (prod-lift (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y)))
+      H₁ : (s : PushoutCocone (coprod-desc f g) (coprod-desc (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X)))
+      H₁ s =
+      H₁ s =
+      H₂ : (s : PullbackCone (prod-lift f g) (prod-lift (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y)))
+      H₂ : (s : PushoutCocone (coprod-desc f g) (coprod-desc (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X)))
+      H₂ s =
+      H₂ s =
+      in_eq (
+      in_eq (equalizer-hom_ext (
+      in_eq (rw (out_eq (𝒞.comp_id' T S v), out_eq (𝒞.id_comp' T S v)))
       let a = out_eq (equalizer_pullback_map_iso-lift-pullback_w hf hg v) in
       let b = out_eq (equalizer_pullback_map_iso-snd-pullback_w hf hg v) in
       let e = equalizer-lift-ι _ (equalizer_pullback_map_iso-map-equalizer_w hf hg v) in
+      let e = equalizer-lift-ι _ (equalizer_pullback_map_iso-map-equalizer_w hf hg v) in
       let m = out_eq (
-        pullback-map-w (equalizer-ι f g) (pullback-fst s v) s v (equalizer-ι f g) (pullback-snd s v)
-          s in_refl (equalizer_pullback_map_iso-pullback-condition v)) in
-      in_eq (
-        pullback-hom_ext
-          (equalizer-hom_ext (
-            c1 (pullback-lift-fst _ _ (in_eq a))
-              (equalizer-lift-ι _ (equalizer_pullback_map_iso-fst-equalizer_w hf hg v)) e
-              (pullback-lift-fst _ _ (in_eq m))))
-          (pullback-hom_ext
-            (c1 (pullback-lift-snd _ _ (in_eq a)) (pullback-lift-fst _ _ (in_eq b)) e
-              (pullback-lift-fst _ _ (in_eq m) ∙ pullback-condition))
-            (c1 (pullback-lift-snd _ _ (in_eq a)) (pullback-lift-snd _ _ (in_eq b)) e
-              (pullback-lift-snd _ _ (in_eq m)))))
-    where
-      c1 :
-          {A B D E F : C} {i : A ⟶⟨ 𝒞 ⟩ B} {h : B ⟶⟨ 𝒞 ⟩ A} {p : A ⟶⟨ 𝒞 ⟩ D} {q : D ⟶⟨ 𝒞 ⟩ E}
-          {a : B ⟶⟨ 𝒞 ⟩ D} {e : B ⟶⟨ 𝒞 ⟩ F} {r : F ⟶⟨ 𝒞 ⟩ E} {m : A ⟶⟨ 𝒞 ⟩ F}
-          → h ≫ p ≡ a
-          → a ≫ q ≡ e ≫ r
-          → i ≫ e ≡ m
-          → m ≫ r ≡ p ≫ q
-          → ((i ≫ h) ≫ p) ≫ q ≡ (𝟙⟨ 𝒞 ⟩ A ≫ p) ≫ q
-      c1 {i} {h} {p} {q} {a} {e} {r} H1 H2 H3 H4 = rw (Category.assoc i h p, H1,
-          Category.assoc i a q, H2, ← Category.assoc i e r, H3, H4, Category.id-comp p)
-
-  -- The natural isomorphism eq(f ×[S] T, g ×[S] T) ≅ eq(f, g) ×[S] T.
-  unfoldable pub equalizer_pullback_map_iso :
-      equalizer
-        (pullback-map s v t v f
-          (𝟙⟨ 𝒞 ⟩ T)
-          (𝟙⟨ 𝒞 ⟩ S)
-          (equalizer_pullback_map_iso-eq₁ hf)
-          (equalizer_pullback_map_iso-eq₂ v))
-        (pullback-map s v t v g
-          (𝟙⟨ 𝒞 ⟩ T)
-          (𝟙⟨ 𝒞 ⟩ S)
-          (equalizer_pullback_map_iso-eq₁ hg)
-          (equalizer_pullback_map_iso-eq₂ v))
-      ≅⟨ 𝒞 ⟩ pullback (equalizer-ι f g) (pullback-fst s v)
-  equalizer_pullback_map_iso = record {
-    hom =
-        let l =
-          pullback-map s v t v f (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hf)
-            (equalizer_pullback_map_iso-eq₂ v) in
-        let r =
-          pullback-map s v t v g (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hg)
-            (equalizer_pullback_map_iso-eq₂ v) in
-        let eq_ι = equalizer-ι l r in
-        let to_X = eq_ι ≫ pullback-fst s v in
-        let c : to_X ≫ f ≡ to_X ≫ g =
-          Category.assoc eq_ι (pullback-fst s v) f
-          ∙ ap (λ h. eq_ι ≫ h) (sym (pullback-lift-fst _ _ (in_eq (w hf))))
-          ∙ sym (Category.assoc _ _ _)
-          ∙ ap (λ h. h ≫ pullback-fst t v) (equalizer-condition l r)
-          ∙ Category.assoc _ _ _
-          ∙ ap (λ h. eq_ι ≫ h) (pullback-lift-fst _ _ (in_eq (w hg)))
-          ∙ sym (Category.assoc _ _ _) in
-        let d : to_X ≫ s ≡ (eq_ι ≫ pullback-snd s v) ≫ v =
-          Category.assoc eq_ι (pullback-fst s v) s
-          ∙ ap (λ h. eq_ι ≫ h) pullback-condition
-          ∙ sym (Category.assoc _ _ _) in
-        pullback-lift (equalizer-lift to_X (in_eq c))
-          (pullback-lift to_X (eq_ι ≫ pullback-snd s v) (in_eq d))
-          (in_eq (equalizer-lift-ι _ (in_eq c) ∙ sym (pullback-lift-fst _ _ (in_eq d))));
-    inv =
-        equalizer-lift
-          (pullback-map (equalizer-ι f g) (pullback-fst s v) s v (equalizer-ι f g)
-            (pullback-snd s v) s in_refl (equalizer_pullback_map_iso-pullback-condition v))
-          (equalizer_pullback_map_iso-map-equalizer_w hf hg v);
-    hom_inv_id' = equalizer_pullback_map_iso-hom-inv-id;
-    inv_hom_id' = equalizer_pullback_map_iso-inv-hom-id;
-  }
-    where
-      w : {k : X ⟶⟨ 𝒞 ⟩ Y}
-          → k ≫ t ≐ s
-          → (pullback-fst s v ≫ k) ≫ t ≡ (pullback-snd s v ≫ 𝟙⟨ 𝒞 ⟩ T) ≫ v
-      w h = rw (Category.assoc, out_eq h, Category.comp-id) pullback-condition
-
-pub equalizer_pullback_map_iso-hom-fst {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
-    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
-    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S)
-    → (equalizer_pullback_map_iso hf hg v).hom
-        ≫ pullback-fst (equalizer-ι f g) (pullback-fst s v)
-        ≫ equalizer-ι f g
-      ≡ equalizer-ι
-          (pullback-map s v t v f
-            (𝟙⟨ 𝒞 ⟩ T)
-            (𝟙⟨ 𝒞 ⟩ S)
-            (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-            unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          (pullback-map s v t v g
-            (𝟙⟨ 𝒞 ⟩ T)
-            (𝟙⟨ 𝒞 ⟩ S)
-            (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-            unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-        ≫ pullback-fst s v
-unfolding equalizer_pullback_map_iso
-equalizer_pullback_map_iso-hom-fst {f} {g} hf hg v =
-    limit-lift-π_assoc _ WalkingCospan.left (equalizer-ι f g)
-    ∙ limit-lift-π {F = parallel_pair f g} _ WalkingParallelPair.zero
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
-    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
-    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
-  pub equalizer_pullback_map_iso-hom-fst_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
-      → (equalizer_pullback_map_iso hf hg v).hom
-          ≫ pullback-fst (equalizer-ι f g) (pullback-fst s v)
-          ≫ equalizer-ι f g
-          ≫ h
-        ≡ equalizer-ι
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          ≫ pullback-fst s v
-          ≫ h
-  equalizer_pullback_map_iso-hom-fst_assoc h =
-      ap (◌≫◌ _) (sym (Category.assoc _ _ _))
-      ∙ sym (Category.assoc _ _ _)
-      ∙ Reassoc.eq-whisker' (equalizer_pullback_map_iso-hom-fst hf hg v) h
-      ∙ Category.assoc _ _ _
-
-  pub equalizer_pullback_map_iso-hom-snd :
-      (equalizer_pullback_map_iso hf hg v).hom ≫ pullback-snd (equalizer-ι f g) (pullback-fst s v)
-      ≡ equalizer-ι
-          (pullback-map s v t v f
-            (𝟙⟨ 𝒞 ⟩ T)
-            (𝟙⟨ 𝒞 ⟩ S)
-            (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-            unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          (pullback-map s v t v g
-            (𝟙⟨ 𝒞 ⟩ T)
-            (𝟙⟨ 𝒞 ⟩ S)
-            (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-            unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-  unfolding equalizer_pullback_map_iso
-  equalizer_pullback_map_iso-hom-snd =
-      pullback-hom_ext
-        (ap (◌≫ pullback-fst s v) (L₁ (equalizer_pullback_map_iso-lift-pullback_w hf hg v))
-          ∙ L₀ (equalizer_pullback_map_iso-snd-pullback_w hf hg v))
-        (ap (◌≫ pullback-snd s v) (L₁ (equalizer_pullback_map_iso-lift-pullback_w hf hg v))
-          ∙ L₁ (equalizer_pullback_map_iso-snd-pullback_w hf hg v))
-    where
+      let m = out_eq (
+      let w = out_eq (equalizer_pullback_map_iso-lift-pullback_w hf hg v) in
+      limit-lift-π_assoc {0, 0, ℓ, κ}
+      limit-lift-π_assoc {0, 0, ℓ, κ}
       L₀ :
-          {A B Z W : C} {a : A ⟶⟨ 𝒞 ⟩ Z} {b : B ⟶⟨ 𝒞 ⟩ Z} ⦃p : HasPullback a b⦄ {h : W ⟶⟨ 𝒞 ⟩ A}
-          {k : W ⟶⟨ 𝒞 ⟩ B} (w : h ≫ a ≐ k ≫ b)
-          → pullback-lift h k w ≫ pullback-fst a b ≡ h
+      L₀ :
       L₀ w = pullback-lift-fst _ _ w
-
+      L₀ w = pullback-lift-fst _ _ w
       L₁ :
-          {A B Z W : C} {a : A ⟶⟨ 𝒞 ⟩ Z} {b : B ⟶⟨ 𝒞 ⟩ Z} ⦃p : HasPullback a b⦄ {h : W ⟶⟨ 𝒞 ⟩ A}
-          {k : W ⟶⟨ 𝒞 ⟩ B} (w : h ≫ a ≐ k ≫ b)
-          → pullback-lift h k w ≫ pullback-snd a b ≡ k
       L₁ w = pullback-lift-snd _ _ w
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
-    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
-    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
-  pub equalizer_pullback_map_iso-hom-snd_assoc : {Z : C} (h : pullback s v ⟶⟨ 𝒞 ⟩ Z)
-      → (equalizer_pullback_map_iso hf hg v).hom
-          ≫ pullback-snd (equalizer-ι f g) (pullback-fst s v)
-          ≫ h
-        ≡ equalizer-ι
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          ≫ h
-  equalizer_pullback_map_iso-hom-snd_assoc h =
+      mk
+      mk
+      pullback-hom_ext
+      pullback-hom_ext
+      pullback-lift
       sym (Category.assoc _ _ _)
-      ∙ Reassoc.eq-whisker' (equalizer_pullback_map_iso-hom-snd hf hg v) h
-
-  pub equalizer_pullback_map_iso-inv-ι-fst :
-      (equalizer_pullback_map_iso hf hg v).inv
-        ≫ equalizer-ι
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-        ≫ pullback-fst s v
-      ≡ pullback-fst (equalizer-ι f g) (pullback-fst s v) ≫ equalizer-ι f g
-  unfolding equalizer_pullback_map_iso
-  equalizer_pullback_map_iso-inv-ι-fst =
-      limit-lift-π_assoc {0, 0, ℓ, κ}
-        {F = parallel_pair
-          (pullback-map s v t v f (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hf)
-            (equalizer_pullback_map_iso-eq₂ v))
-          (pullback-map s v t v g (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hg)
-            (equalizer_pullback_map_iso-eq₂ v))}
-        _ WalkingParallelPair.zero (pullback-fst s v)
-      ∙ limit-lift-π {0, 0, ℓ, κ} {F = cospan s v} _ WalkingCospan.left
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
-    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
-    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
-  pub equalizer_pullback_map_iso-inv-ι-fst_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
+      w : (h : X ⟶⟨ 𝒞 ⟩ Y)
+      w : {k : X ⟶⟨ 𝒞 ⟩ Y}
+      w h = rw (Category.assoc, out_eq h, Category.comp-id) pullback-condition
+      w h e =
+      w1 :
+      w1 =
+      wf : (pullback-fst s v ≫ f) ≫ t ≡ (pullback-snd s v ≫ 𝟙⟨ 𝒞 ⟩ T) ≫ v
+      wf =
+      wg : (pullback-fst s v ≫ g) ≫ t ≡ (pullback-snd s v ≫ 𝟙⟨ 𝒞 ⟩ T) ≫ v
+      wg =
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
+      {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S} (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S)
+      {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S} (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S)
+      {X Y S : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S} (hf : f ≫ t ≐ s)
+      → (equalizer_pullback_map_iso hf hg v).hom
+      → (equalizer_pullback_map_iso hf hg v).hom
       → (equalizer_pullback_map_iso hf hg v).inv
-          ≫ equalizer-ι
-              (pullback-map s v t v f
-                (𝟙⟨ 𝒞 ⟩ T)
-                (𝟙⟨ 𝒞 ⟩ S)
-                (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-                unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-              (pullback-map s v t v g
-                (𝟙⟨ 𝒞 ⟩ T)
-                (𝟙⟨ 𝒞 ⟩ S)
-                (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-                unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          ≫ pullback-fst s v
-          ≫ h
-        ≡ pullback-fst (equalizer-ι f g) (pullback-fst s v) ≫ equalizer-ι f g ≫ h
-  equalizer_pullback_map_iso-inv-ι-fst_assoc h =
-      ap (◌≫◌ _) (sym (Category.assoc _ _ _))
-      ∙ sym (Category.assoc _ _ _)
-      ∙ Reassoc.eq-whisker' (equalizer_pullback_map_iso-inv-ι-fst hf hg v) h
+      → equalizer-lift
+      → IsPullback
+      → IsPushout
+      → pullback-fst s v ≫ s ≐ pullback-snd s v ≫ v
+      → pullback-map
+      → s ≫ 𝟙⟨ 𝒞 ⟩ S ≐ f ≫ t
+      ∙ ap (equalizer-ι _ _ ≫◌) pullback-condition
+      ∙ ap (◌≫◌ {C = C} _) (sym hl)
+      ∙ ap (◌≫◌ {C = C} _) hr
       ∙ Category.assoc _ _ _
-
-  pub equalizer_pullback_map_iso-inv-ι-snd :
-      (equalizer_pullback_map_iso hf hg v).inv
-        ≫ equalizer-ι
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-        ≫ pullback-snd s v
-      ≡ pullback-snd (equalizer-ι f g) (pullback-fst s v) ≫ pullback-snd s v
-  unfolding equalizer_pullback_map_iso
-  equalizer_pullback_map_iso-inv-ι-snd =
-      limit-lift-π_assoc {0, 0, ℓ, κ}
-        {F = parallel_pair
-          (pullback-map s v t v f (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hf)
-            (equalizer_pullback_map_iso-eq₂ v))
-          (pullback-map s v t v g (𝟙⟨ 𝒞 ⟩ T) (𝟙⟨ 𝒞 ⟩ S) (equalizer_pullback_map_iso-eq₁ hg)
-            (equalizer_pullback_map_iso-eq₂ v))}
-        _ WalkingParallelPair.zero (pullback-snd s v)
+      ∙ Category.assoc _ _ _
+      ∙ equalizer-condition_assoc _ _ _
+      ∙ limit-lift-π {0, 0, ℓ, κ} {F = cospan s v} _ WalkingCospan.left
       ∙ limit-lift-π {0, 0, ℓ, κ} {F = cospan s v} _ WalkingCospan.right
-
-pub equalizer_pullback_map_iso-inv-ι-snd_assoc {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
-    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
-    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) {Z : C} (h : T ⟶⟨ 𝒞 ⟩ Z)
-    → (equalizer_pullback_map_iso hf hg v).inv
-        ≫ equalizer-ι
-            (pullback-map s v t v f
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hf)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-            (pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, out_eq hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-        ≫ pullback-snd s v
-        ≫ h
+      ∙ Reassoc.eq-whisker' (equalizer_pullback_map_iso-hom-fst hf hg v) h
+      ∙ Reassoc.eq-whisker' (equalizer_pullback_map_iso-hom-snd hf hg v) h
+      ∙ Reassoc.eq-whisker' (equalizer_pullback_map_iso-inv-ι-fst hf hg v) h
+      ∙ sym (Category.assoc _ _ _)
+      ∙ sym (Category.assoc _ _ _)
+      ∙ sym (Category.assoc _ _ _))
+      ∙ sym (Category.assoc _ _ _))
+      ∙ sym (L₀ (equalizer_pullback_map_iso-snd-pullback_w hf hg v)))
+      ≅⟨ 𝒞 ⟩ pullback (equalizer-ι f g) (pullback-fst s v)
+      ≐ (equalizer-ι
+      ≐ (equalizer-ι
+      ≐ 𝟙⟨ 𝒞 ⟩ (
+      ≐ 𝟙⟨ 𝒞 ⟩ (pullback (equalizer-ι f g) (pullback-fst s v))
+      ≡ equalizer-ι
+      ≡ equalizer-ι
+      ≡ pullback-fst (equalizer-ι f g) (pullback-fst s v) ≫ equalizer-ι f g
+      ≡ pullback-snd (equalizer-ι f g) (pullback-fst s v) ≫ pullback-snd s v
       ≡ pullback-snd (equalizer-ι f g) (pullback-fst s v) ≫ pullback-snd s v ≫ h
-equalizer_pullback_map_iso-inv-ι-snd_assoc hf hg v h =
+      ⦃coefg : HasCoequalizer f g⦄ ⦃bcX : HasBinaryCoproduct 𝒞 X X⦄
+      ⦃equC : HasEqualizers 𝒞⦄ ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+      ⦃equC : HasEqualizers 𝒞⦄ ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+      ⦃equfg : HasEqualizer f g⦄ ⦃bpY : HasBinaryProduct 𝒞 Y Y⦄
+      ⦃pulC : HasPullbacks 𝒞⦄ {X S T : C} {s : X ⟶⟨ 𝒞 ⟩ S} (v : T ⟶⟨ 𝒞 ⟩ S)
+    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S)
+    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
+    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
+    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
+    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
+    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) where
+    (hf : f ≫ t ≐ s) (hg : g ≫ t ≐ s) (v : T ⟶⟨ 𝒞 ⟩ S) {Z : C} (h : T ⟶⟨ 𝒞 ⟩ Z)
     ap (◌≫◌ _) (sym (Category.assoc _ _ _))
-    ∙ sym (Category.assoc _ _ _)
-    ∙ Reassoc.eq-whisker' (equalizer_pullback_map_iso-inv-ι-snd hf hg v) h
-    ∙ Category.assoc _ _ _
-
--- ── rulesets
-pub ruleset simps = (equalizer_pullback_map_iso-hom-snd, equalizer_pullback_map_iso-hom-snd_assoc,
+    Category, Category-to_category_struct, Discrete-coded, Functor-coded, HasColimit-encodes,
+    Coded, El-encodes, ap, in_eq, in_refl, law, out_eq, sym, Π_encodes, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
+    coequalizer-π, coequalizer-π-desc, equalizer, equalizer-condition, equalizer-condition_assoc,
+    coprod-inl-desc, coprod-inr, coprod-inr-desc, prod-comp-lift, prod-fst, prod-lift,
+    equalizer-hom_ext, equalizer-lift, equalizer-lift-ι, equalizer-ι, parallel_pair,
     equalizer_pullback_map_iso-hom-fst, equalizer_pullback_map_iso-inv-ι-snd,
     equalizer_pullback_map_iso-inv-ι-fst, equalizer_pullback_map_iso-inv-ι-fst_assoc,
     equalizer_pullback_map_iso-inv-ι-snd_assoc, equalizer_pullback_map_iso-hom-fst_assoc)
+    has_limit_of_has_limits_of_shape, limit-lift-π, limit-lift-π_assoc, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    HasBinaryCoproduct, HasBinaryProduct, coprod-desc, coprod-desc-comp, coprod-inl,
+    HasCoequalizer, HasEqualizer, HasEqualizer-of, HasEqualizers, WalkingParallelPair,
+    HasLimit-encodes, Quiver-Hom-coded, WalkingPair-coded, discrete_category,
+    HasPullback, HasPullback-of, HasPullbacks, pullback, pullback-condition,
+    hom =
+    hom_inv_id' = equalizer_pullback_map_iso-hom-inv-id;
+    inv =
+    inv_hom_id' = equalizer_pullback_map_iso-inv-hom-id;
+    limit-lift-π_assoc _ WalkingCospan.left (equalizer-ι f g)
+    prod-lift-fst, prod-lift-snd, prod-snd
+    pullback-condition_assoc, pullback-fst, pullback-hom_ext, pullback-lift, pullback-lift-fst,
+    pullback-lift-snd, pullback-map, pullback-map-w, pullback-snd
+    walking_parallel_pair_hom_category
+    WalkingParallelPair-coded, coequalizer-condition, coequalizer-desc, coequalizer-hom_ext,
+    where
+    where
+    where
+    where
+    where
+    where
+    where
+    where
+    where
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
+    → (equalizer_pullback_map_iso hf hg v).hom
+    → (equalizer_pullback_map_iso hf hg v).inv
+    ∙ Category.assoc _ _ _
+    ∙ limit-lift-π {F = parallel_pair f g} _ WalkingParallelPair.zero
+    ∙ Reassoc.eq-whisker' (equalizer_pullback_map_iso-inv-ι-snd hf hg v) h
+    ∙ sym (Category.assoc _ _ _)
+    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
+    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
+    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
+    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
+    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
+    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
+    ⦃pulC : HasPullbacks 𝒞⦄ {X Y S T : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S}
+  -- map `coprod-desc f g : X ⨿⟨ 𝒞 ⟩ X ⟶ Y`.
+  -- map `prod-lift f g : X ⟶ Y ⨯⟨ 𝒞 ⟩ Y`.
+  -- The coequalizer of `f g : X ⟶ Y` is the pushout of the diagonal map `X ⨿⟨ 𝒞 ⟩ X ⟶ X` along the
+  -- The equalizer of `f g : X ⟶ Y` is the pullback of the diagonal map `Y ⟶ Y ⨯⟨ 𝒞 ⟩ Y` along the
+  -- The natural isomorphism eq(f ×[S] T, g ×[S] T) ≅ eq(f, g) ×[S] T.
+  coequalizer-coprod ⦃𝒞⦄ {X} f g =
+  equalizer-prod ⦃𝒞⦄ {Y} f g =
+  equalizer_pullback_map_iso = record {
+  equalizer_pullback_map_iso-eq₁ {X} {S} {s} hf = in_eq (rw (out_eq (𝒞.comp_id' X S s), out_eq hf))
+  equalizer_pullback_map_iso-eq₂ {S} {T} v =
+  equalizer_pullback_map_iso-fst-equalizer_w = in_eq (
+  equalizer_pullback_map_iso-hom-fst_assoc h =
+  equalizer_pullback_map_iso-hom-inv-id =
+  equalizer_pullback_map_iso-hom-snd =
+  equalizer_pullback_map_iso-hom-snd_assoc h =
+  equalizer_pullback_map_iso-inv-hom-id =
+  equalizer_pullback_map_iso-inv-ι-fst =
+  equalizer_pullback_map_iso-inv-ι-fst_assoc h =
+  equalizer_pullback_map_iso-inv-ι-snd =
+  equalizer_pullback_map_iso-lift-pullback_w hf hg v = in_eq (
+  equalizer_pullback_map_iso-map-equalizer_w {X} {Y} {T} {f} {g} {s} {t} hf hg v = in_eq (
+  equalizer_pullback_map_iso-pullback-condition v = in_eq (rw pullback-condition)
+  equalizer_pullback_map_iso-snd-pullback_w = in_eq (
+  pub coequalizer-coprod {ℓ κ} :
+  pub equalizer-prod {ℓ κ} :
+  pub equalizer_pullback_map_iso-eq₁ :
+  pub equalizer_pullback_map_iso-eq₂ : {S T : C} (v : T ⟶⟨ 𝒞 ⟩ S) → v ≫ 𝟙⟨ 𝒞 ⟩ S ≐ 𝟙⟨ 𝒞 ⟩ T ≫ v
+  pub equalizer_pullback_map_iso-fst-equalizer_w :
+  pub equalizer_pullback_map_iso-hom-fst_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
+  pub equalizer_pullback_map_iso-hom-inv-id :
+  pub equalizer_pullback_map_iso-hom-snd :
+  pub equalizer_pullback_map_iso-hom-snd_assoc : {Z : C} (h : pullback s v ⟶⟨ 𝒞 ⟩ Z)
+  pub equalizer_pullback_map_iso-inv-hom-id :
+  pub equalizer_pullback_map_iso-inv-ι-fst :
+  pub equalizer_pullback_map_iso-inv-ι-fst_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
+  pub equalizer_pullback_map_iso-inv-ι-snd :
+  pub equalizer_pullback_map_iso-lift-pullback_w :
+  pub equalizer_pullback_map_iso-map-equalizer_w :
+  pub equalizer_pullback_map_iso-pullback-condition :
+  pub equalizer_pullback_map_iso-snd-pullback_w :
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use mk
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use mk
+  unfoldable pub equalizer_pullback_map_iso :
+  unfolding equalizer_pullback_map_iso
+  unfolding equalizer_pullback_map_iso
+  unfolding equalizer_pullback_map_iso
+  }
+--
+--
+-- # Equalizers as pullbacks of products
+-- Also see `mathlib.CategoryTheory.Limits.Constructions.Equalizers` for very similar results.
+-- Authors: Andrew Yang
+-- Copyright (c) 2024 Andrew Yang. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+equalizer_pullback_map_iso-hom-fst {f} {g} hf hg v =
+equalizer_pullback_map_iso-inv-ι-snd_assoc hf hg v h =
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback, IsPushout
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone, PushoutCocone
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.Core.Prelude use Option-coded
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃equC : HasEqualizers 𝒞⦄
+mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
+mod Nonempty where
+pub equalizer_pullback_map_iso-hom-fst {ℓ κ} :
+pub equalizer_pullback_map_iso-inv-ι-snd_assoc {ℓ κ} :
+pub mod IsPullback where
+pub mod IsPullback where
+pub mod IsPushout where
+pub mod IsPushout where
+pub ruleset simps = (equalizer_pullback_map_iso-hom-snd, equalizer_pullback_map_iso-hom-snd_assoc,
+unfolding equalizer_pullback_map_iso
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.CommSq.CommSq
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingCospan
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc

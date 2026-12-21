@@ -1,24 +1,24 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A `repr(C)` struct with private fields before, between and after its public ones.
 
+
+        after: 4,
+        before: 0,
+        between: 2,
+        first: 1,
+        second: 9,
+    after: u8,
+    before: u8,
+    between: u8,
+    pub first: u8,
+    pub second: u8,
+    Record {
+    }
 #[derive(Clone, Copy)]
 #[repr(C)]
-pub struct Record {
-    before: u8,
-    pub first: u8,
-    between: u8,
-    pub second: u8,
-    after: u8,
-}
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A `repr(C)` struct with private fields before, between and after its public ones.
 pub fn record() -> Record {
-    Record {
-        before: 0,
-        first: 1,
-        between: 2,
-        second: 9,
-        after: 4,
-    }
+pub struct Record {
+}
 }

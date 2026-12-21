@@ -1,10 +1,10 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Module HeaderNames: its HEADER ALONE names a member of another module's record. `Point.px` is no row of Base's table, and no
--- declaration here uses `px`. With the field gone from `Point`, or its `pub`, the `use` line is refused and the file stops: so this module
--- must be read again, though none of its declarations read anything that moved.
-from incr.Base use ℕ, one, Point.px
 
+-- Copyright 2026 Anthropic PBC
+-- declaration here uses `px`. With the field gone from `Point`, or its `pub`, the `use` line is refused and the file stops: so this module
+-- expect: accept
+-- Module HeaderNames: its HEADER ALONE names a member of another module's record. `Point.px` is no row of Base's table, and no
+-- must be read again, though none of its declarations read anything that moved.
+-- SPDX-License-Identifier: Apache-2.0
 abbrev namesNothingOfIt : ℕ
+from incr.Base use ℕ, one, Point.px
 namesNothingOfIt = one

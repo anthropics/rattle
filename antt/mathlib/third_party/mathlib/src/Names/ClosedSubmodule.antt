@@ -1,49 +1,6 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ClosedSubmodule`.
 
-pub from mathlib.Analysis.InnerProductSpace.Orthogonal.ClosedSubmodule use
-    bot-orthogonal-eq-top, i_inf-orthogonal, inf-orthogonal, inf-orthogonal-eq-bot, mem-orthogonal,
-    mem-orthogonal', mem-orthogonal-to_submodule_iff, mem-orthogonal_iff_re-inner-eq-zero,
-    mem-orthogonal_iff_re-inner-eq-zero', orthogonal-Disjoint, orthogonal-closure,
-    orthogonal-closure', orthogonal-closure'', orthogonal-eq-inter, orthogonal-eq-top_iff,
-    orthogonal-gc, orthogonal-le, orthogonal-orthogonal_monotone, s_inf-orthogonal,
-    sub-mem-orthogonal_of_inner_left, sub-mem-orthogonal_of_inner_right, to_submodule-orthogonal-eq,
-    top-orthogonal-eq-bot
-unfoldable pub from mathlib.Analysis.InnerProductSpace.Orthogonal.ClosedSubmodule use orthogonal
-pub from mathlib.Analysis.InnerProductSpace.Projection.Submodule.ClosedSubmodule use
-    orthogonal-Injective, orthogonal-eq-orthogonal_iff, orthogonal-orthogonal-eq, sup-orthogonal
-pub from mathlib.Analysis.InnerProductSpace.StandardSubspace.ClosedSubmodule use
-    Involutive-mul_i, inner-Real-eq-re-inner, inner_product_space_real, mem-sympl_comp_iff, mem_iff,
-    mul_i, mul_i-inf, mul_i-mul_i-eq, mul_i-orthogonal, mul_i-orthogonal-eq-sympl_comp, mul_i-sup,
-    mul_i-sympl_comp, sympl_comp, sympl_comp-inf, sympl_comp-sup, sympl_comp-sympl_comp-eq
-pub from mathlib.Analysis.InnerProductSpace.Subspace.ClosedSubmodule use
-    coe-inner, inner_product_space
-pub from mathlib.Analysis.Normed.Group.Submodule.ClosedSubmodule use
-    norm-coe, normed_add_comm_group, seminormed_add_comm_group
-pub from mathlib.Analysis.Normed.Module.Basic.ClosedSubmodule use normed_space
-pub from mathlib.Topology.Algebra.Module.ClosedSubmodule use ClosedSubmodule
-pub from mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule use
-    add_submonoid_class, carrier-eq-coe, closure-map-eq-map_equiv-closure, closure-to_submodule-eq,
-    coded, coe-bot, coe-comap, coe-i_inf, coe-i_sup, coe-inf, coe-s_inf, coe-s_sup, coe-sup,
-    coe-to_closeds, coe-to_submodule, coe-top, comap-comap, comap-id, complete_lattice,
-    complete_semilattice_inf, complete_semilattice_sup, ext, ext_iff, gc-map-comap, has_inf,
-    has_max, inf_set, is_closed, is_closed', lattice, map-id, map-le_iff_le-comap,
-    map_equiv-bot-eq-bot, map_equiv-inf-eq, map_equiv-sup-eq, map_equiv-top-eq-top, map_equiv_apply,
-    map_equiv_symm, mem-bot, mem-comap, mem-i_inf, mem-i_sup, mem-inf, mem-map_equiv_iff,
-    mem-map_equiv_iff', mem-mk, mem-s_inf, mem-s_sup, mem-sup, mem-to_submodule_iff, mem-top, mk,
-    order_bot, order_top, partial_order, semilattice_inf, semilattice_sup, set_like, smul_mem_class,
-    sup_set, to_closeds, to_closeds-Injective, to_submodule-Injective, to_submodule-bot,
-    to_submodule-comap, to_submodule-i_inf, to_submodule-i_sup, to_submodule-inf,
-    to_submodule-le-to_submodule, to_submodule-s_inf, to_submodule-s_sup, to_submodule-sup,
-    to_submodule-top
-unfoldable pub from mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule use
-    comap, map, map_equiv
 
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.InnerProductSpace.Orthogonal.ClosedSubmodule.bot-orthogonal-eq-top,
       mathlib.Analysis.InnerProductSpace.Orthogonal.ClosedSubmodule.mem-orthogonal,
       mathlib.Analysis.InnerProductSpace.Orthogonal.ClosedSubmodule.mem-orthogonal-to_submodule_iff,
       mathlib.Analysis.InnerProductSpace.Orthogonal.ClosedSubmodule.orthogonal-closure,
@@ -95,3 +52,46 @@ pub ruleset simps =
       mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule.to_submodule-i_sup,
       mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule.to_submodule-le-to_submodule,
       mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule.to_submodule-s_sup)
+    (mathlib.Analysis.InnerProductSpace.Orthogonal.ClosedSubmodule.bot-orthogonal-eq-top,
+    add_submonoid_class, carrier-eq-coe, closure-map-eq-map_equiv-closure, closure-to_submodule-eq,
+    bot-orthogonal-eq-top, i_inf-orthogonal, inf-orthogonal, inf-orthogonal-eq-bot, mem-orthogonal,
+    coded, coe-bot, coe-comap, coe-i_inf, coe-i_sup, coe-inf, coe-s_inf, coe-s_sup, coe-sup,
+    coe-inner, inner_product_space
+    coe-to_closeds, coe-to_submodule, coe-top, comap-comap, comap-id, complete_lattice,
+    comap, map, map_equiv
+    complete_semilattice_inf, complete_semilattice_sup, ext, ext_iff, gc-map-comap, has_inf,
+    has_max, inf_set, is_closed, is_closed', lattice, map-id, map-le_iff_le-comap,
+    Involutive-mul_i, inner-Real-eq-re-inner, inner_product_space_real, mem-sympl_comp_iff, mem_iff,
+    map_equiv-bot-eq-bot, map_equiv-inf-eq, map_equiv-sup-eq, map_equiv-top-eq-top, map_equiv_apply,
+    map_equiv_symm, mem-bot, mem-comap, mem-i_inf, mem-i_sup, mem-inf, mem-map_equiv_iff,
+    mem-map_equiv_iff', mem-mk, mem-s_inf, mem-s_sup, mem-sup, mem-to_submodule_iff, mem-top, mk,
+    mem-orthogonal', mem-orthogonal-to_submodule_iff, mem-orthogonal_iff_re-inner-eq-zero,
+    mem-orthogonal_iff_re-inner-eq-zero', orthogonal-Disjoint, orthogonal-closure,
+    mul_i, mul_i-inf, mul_i-mul_i-eq, mul_i-orthogonal, mul_i-orthogonal-eq-sympl_comp, mul_i-sup,
+    mul_i-sympl_comp, sympl_comp, sympl_comp-inf, sympl_comp-sup, sympl_comp-sympl_comp-eq
+    norm-coe, normed_add_comm_group, seminormed_add_comm_group
+    order_bot, order_top, partial_order, semilattice_inf, semilattice_sup, set_like, smul_mem_class,
+    orthogonal-closure', orthogonal-closure'', orthogonal-eq-inter, orthogonal-eq-top_iff,
+    orthogonal-gc, orthogonal-le, orthogonal-orthogonal_monotone, s_inf-orthogonal,
+    orthogonal-Injective, orthogonal-eq-orthogonal_iff, orthogonal-orthogonal-eq, sup-orthogonal
+    sub-mem-orthogonal_of_inner_left, sub-mem-orthogonal_of_inner_right, to_submodule-orthogonal-eq,
+    sup_set, to_closeds, to_closeds-Injective, to_submodule-Injective, to_submodule-bot,
+    to_submodule-comap, to_submodule-i_inf, to_submodule-i_sup, to_submodule-inf,
+    to_submodule-le-to_submodule, to_submodule-s_inf, to_submodule-s_sup, to_submodule-sup,
+    to_submodule-top
+    top-orthogonal-eq-bot
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `ClosedSubmodule`.
+-- ── rulesets
+pub from mathlib.Analysis.InnerProductSpace.Orthogonal.ClosedSubmodule use
+pub from mathlib.Analysis.InnerProductSpace.Projection.Submodule.ClosedSubmodule use
+pub from mathlib.Analysis.InnerProductSpace.StandardSubspace.ClosedSubmodule use
+pub from mathlib.Analysis.InnerProductSpace.Subspace.ClosedSubmodule use
+pub from mathlib.Analysis.Normed.Group.Submodule.ClosedSubmodule use
+pub from mathlib.Analysis.Normed.Module.Basic.ClosedSubmodule use normed_space
+pub from mathlib.Topology.Algebra.Module.ClosedSubmodule use ClosedSubmodule
+pub from mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule use
+pub ruleset simps =
+unfoldable pub from mathlib.Analysis.InnerProductSpace.Orthogonal.ClosedSubmodule use orthogonal
+unfoldable pub from mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule use

@@ -1,50 +1,50 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+        core::write!(f, "level {}", self.level)
+        self.level
+    #[must_use = "it is all that this does"]
+    #[non_exhaustive]
+    #[non_exhaustive]
+    #[track_caller]
+    (*boxed).to_string()
+    Bar,
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    Leaking(u8),
+    Pascal,
+    pub fn to_string(&self) -> u16 {
+    pub level: u16,
+    Stuck,
+    }
+    }
 #![cfg_attr(not(feature = "std"), no_std)]
 #![forbid(unsafe_code)]
-
-use alloc::boxed::Box;
-use core::fmt;
-
-/// A dependent's features aren't this crate's.
-pub const IS_LOUD: bool = cfg!(feature = "loud");
-
-#[non_exhaustive]
-pub enum Unit {
-    Bar,
-    Pascal,
-}
-
-pub enum Fault {
-    #[non_exhaustive]
-    Stuck,
-    #[non_exhaustive]
-    Leaking(u8),
-}
-
 #[derive(Default)]
+#[doc(hidden)]
+#[non_exhaustive]
 #[non_exhaustive]
 #[repr(transparent)]
-pub struct Reading {
-    pub level: u16,
-}
-
-impl Reading {
-    #[must_use = "it is all that this does"]
-    #[track_caller]
-    pub fn to_string(&self) -> u16 {
-        self.level
-    }
-}
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+/// A dependent's features aren't this crate's.
 impl fmt::Display for Reading {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        core::write!(f, "level {}", self.level)
-    }
-}
-
-#[doc(hidden)]
+impl Reading {
+pub const IS_LOUD: bool = cfg!(feature = "loud");
+pub enum Fault {
+pub enum Unit {
 pub fn level_in(boxed: Box<Reading>) -> u16 {
-    (*boxed).to_string()
+pub struct Reading {
+use alloc::boxed::Box;
+use core::fmt;
+}
+}
+}
+}
+}
 }

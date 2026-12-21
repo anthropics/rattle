@@ -1,116 +1,116 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Large values that are stored as soon as they are made.
 
-use std::hint::black_box;
 
-#[derive(Clone, Copy)]
-struct Halves {
-    low: [u8; 48],
-    high: [u8; 48],
-}
 
-#[derive(Drop)]
-enum Shape {
-    Empty,
-    Wide([u64; 12], u8),
-    Mixed { ratio: f64, halves: Halves },
-}
 
-#[inline(never)]
-fn swap_halves(halves: &mut Halves) {
-    *halves = Halves {
-        low: halves.high,
-        high: halves.low,
-    };
-}
 
-#[inline(never)]
-fn replace(shape: &mut Shape, turn: u32, ratio: f64) {
-    match turn {
+
+
+
+
+
+
+
+
+
+
+
+                    high: [2; 48],
+                    low: [1; 48],
+                halves: Halves {
+                ratio,
+                },
+            *shape = Shape::Mixed {
+            format!("mixed {} {} {}", ratio, halves.low[47], halves.high[0])
+            }
         0 => *shape = Shape::Wide([5; 12], 9),
         1 => {
-            *shape = Shape::Mixed {
-                ratio,
-                halves: Halves {
-                    low: [1; 48],
-                    high: [2; 48],
-                },
-            }
-        }
         _ => *shape = Shape::Empty,
-    }
-}
-
-fn describe(shape: &Shape) -> String {
-    match shape {
-        Shape::Empty => String::from("empty"),
-        Shape::Wide(words, last) => format!("wide {} {} {}", words[0], words[11], last),
-        Shape::Mixed { ratio, halves } => {
-            format!("mixed {} {} {}", ratio, halves.low[47], halves.high[0])
-        }
-    }
-}
-
-#[inline(never)]
-fn from_own_element(row: &mut [u32; 40]) {
-    *row = [row[39] + 1; 40];
-}
-
-#[inline(never)]
-fn of_floats(row: &mut [f64; 20], value: f64) {
-    *row = [value; 20];
-}
-
-#[inline(never)]
-fn of_rows(grid: &mut [Halves; 3], halves: Halves) {
-    *grid = [halves; 3];
-}
-
-#[inline(never)]
-fn used_twice(first: &mut Halves, second: &mut Halves) {
-    let both = Halves {
-        low: [3; 48],
-        high: [4; 48],
-    };
-    *first = both;
-    *second = both;
-}
-
-fn main() {
-    let mut halves = Halves {
-        low: [1; 48],
         high: [2; 48],
-    };
-    swap_halves(&mut halves);
-    println!("{} {}", halves.low[0], halves.high[47]);
-
-    let mut shape = Shape::Empty;
-    for turn in 0..3 {
-        replace(&mut shape, black_box(turn), 0.5);
+        high: [4; 48],
+        high: halves.low,
+        low: [1; 48],
+        low: [3; 48],
+        low: halves.high,
         println!("{}", describe(&shape));
-    }
-    replace(&mut shape, 1, black_box(f64::NAN));
-    println!("{}", describe(&shape));
-
-    let mut row = [6u32; 40];
+        replace(&mut shape, black_box(turn), 0.5);
+        Shape::Empty => String::from("empty"),
+        Shape::Mixed { ratio, halves } => {
+        Shape::Wide(words, last) => format!("wide {} {} {}", words[0], words[11], last),
+        }
+        }
+    *first = both;
+    *grid = [halves; 3];
+    *halves = Halves {
+    *row = [row[39] + 1; 40];
+    *row = [value; 20];
+    *second = both;
+    Empty,
+    for turn in 0..3 {
     from_own_element(&mut row);
     from_own_element(&mut row);
-    println!("{} {}", row[0], row[39]);
-
+    high: [u8; 48],
+    let both = Halves {
     let mut floats = [0.0f64; 20];
-    of_floats(&mut floats, 1.5);
-    println!("{} {}", floats[0], floats[19]);
-    of_floats(&mut floats, black_box(f64::NAN));
-    println!("{} {}", floats[0], floats[19]);
-
     let mut grid = [halves; 3];
-    swap_halves(&mut halves);
-    of_rows(&mut grid, halves);
-    println!("{} {}", grid[0].low[0], grid[2].high[47]);
-
+    let mut halves = Halves {
     let mut other = halves;
-    used_twice(&mut halves, &mut other);
+    let mut row = [6u32; 40];
+    let mut shape = Shape::Empty;
+    low: [u8; 48],
+    match shape {
+    match turn {
+    Mixed { ratio: f64, halves: Halves },
+    of_floats(&mut floats, 1.5);
+    of_floats(&mut floats, black_box(f64::NAN));
+    of_rows(&mut grid, halves);
+    println!("{} {}", floats[0], floats[19]);
+    println!("{} {}", floats[0], floats[19]);
+    println!("{} {}", grid[0].low[0], grid[2].high[47]);
+    println!("{} {}", halves.low[0], halves.high[47]);
     println!("{} {}", halves.low[0], other.high[47]);
+    println!("{} {}", row[0], row[39]);
+    println!("{}", describe(&shape));
+    replace(&mut shape, 1, black_box(f64::NAN));
+    swap_halves(&mut halves);
+    swap_halves(&mut halves);
+    used_twice(&mut halves, &mut other);
+    Wide([u64; 12], u8),
+    }
+    }
+    }
+    };
+    };
+    };
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Large values that are stored as soon as they are made.
+enum Shape {
+fn describe(shape: &Shape) -> String {
+fn from_own_element(row: &mut [u32; 40]) {
+fn main() {
+fn of_floats(row: &mut [f64; 20], value: f64) {
+fn of_rows(grid: &mut [Halves; 3], halves: Halves) {
+fn replace(shape: &mut Shape, turn: u32, ratio: f64) {
+fn swap_halves(halves: &mut Halves) {
+fn used_twice(first: &mut Halves, second: &mut Halves) {
+struct Halves {
+use std::hint::black_box;
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

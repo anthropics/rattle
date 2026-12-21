@@ -1,67 +1,67 @@
+
+
+
+
+
+
+
+
+
+
+            None
+            None
+            Some(unsafe { intrinsics::retype(data) })
+            Some(unsafe { intrinsics::retype(data) })
+        if unsafe { intrinsics::is_same(table, intrinsics::table_of::<T>()) } {
+        if unsafe { intrinsics::is_same(table, intrinsics::table_of::<T>()) } {
+        let data = unsafe { intrinsics::retype(value) };
+        let data = unsafe { intrinsics::retype(value) };
+        let UnknownMut { data, table } = self;
+        let UnknownRef { data, table } = self;
+        UnknownMut { data, table: intrinsics::table_of::<T>() }
+        UnknownRef { data, table: intrinsics::table_of::<T>() }
+        }
+        }
+        } else {
+        } else {
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    data: &'a mut (),
+    data: &'a mut (),
+    ghost decode = { λ _ _. tt };
+    ghost decode = { λ _ _. tt };
+    ghost definition = { specs.any.mut_definition Self-mir lifetime-a };
+    ghost definition = { specs.any.ref_definition Self-mir lifetime-a };
+    ghost Value = { Unit {0} };
+    ghost Value = { Unit {0} };
+    pub(super) fn downcast<T: Spelled>(self) -> Option<&'a mut T> {
+    pub(super) fn downcast<T: Spelled>(self) -> Option<&'a T> {
+    pub(super) fn new<T: Spelled>(value: &'a mut T) -> UnknownMut<'a> {
+    pub(super) fn new<T: Spelled>(value: &'a T) -> UnknownRef<'a> {
+    table: NonNull<()>,
+    table: NonNull<()>,
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A reference whose type is known only by its id.
-
-use super::spelling::Spelled;
+impl<'a> UnknownMut<'a> {
+impl<'a> UnknownRef<'a> {
+pub struct UnknownMut<'a> {
+pub struct UnknownRef<'a> {
+unsafe impl<'a> Owns for UnknownMut<'a> {
+unsafe impl<'a> Owns for UnknownRef<'a> {
 use crate::intrinsics;
 use crate::marker::Owns;
 use crate::ptr::NonNull;
-
-pub struct UnknownRef<'a> {
-    data: &'a mut (),
-    table: NonNull<()>,
+use super::spelling::Spelled;
 }
-
-unsafe impl<'a> Owns for UnknownRef<'a> {
-    ghost Value = { Unit {0} };
-    ghost decode = { λ _ _. tt };
-    ghost definition = { specs.any.ref_definition Self-mir lifetime-a };
 }
-
-impl<'a> UnknownRef<'a> {
-    #[inline]
-    pub(super) fn new<T: Spelled>(value: &'a T) -> UnknownRef<'a> {
-        let data = unsafe { intrinsics::retype(value) };
-        UnknownRef { data, table: intrinsics::table_of::<T>() }
-    }
-
-    #[inline]
-    pub(super) fn downcast<T: Spelled>(self) -> Option<&'a T> {
-        let UnknownRef { data, table } = self;
-        if unsafe { intrinsics::is_same(table, intrinsics::table_of::<T>()) } {
-            Some(unsafe { intrinsics::retype(data) })
-        } else {
-            None
-        }
-    }
 }
-
-pub struct UnknownMut<'a> {
-    data: &'a mut (),
-    table: NonNull<()>,
 }
-
-unsafe impl<'a> Owns for UnknownMut<'a> {
-    ghost Value = { Unit {0} };
-    ghost decode = { λ _ _. tt };
-    ghost definition = { specs.any.mut_definition Self-mir lifetime-a };
 }
-
-impl<'a> UnknownMut<'a> {
-    #[inline]
-    pub(super) fn new<T: Spelled>(value: &'a mut T) -> UnknownMut<'a> {
-        let data = unsafe { intrinsics::retype(value) };
-        UnknownMut { data, table: intrinsics::table_of::<T>() }
-    }
-
-    #[inline]
-    pub(super) fn downcast<T: Spelled>(self) -> Option<&'a mut T> {
-        let UnknownMut { data, table } = self;
-        if unsafe { intrinsics::is_same(table, intrinsics::table_of::<T>()) } {
-            Some(unsafe { intrinsics::retype(data) })
-        } else {
-            None
-        }
-    }
 }

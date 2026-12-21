@@ -1,9 +1,46 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+      restricted_out ⨾ for_each λ h. add_emp ⨾ mono (restricted_in h) (restricted_in h)
+    (m : Model) (v : Value) where
+  -- Its crate exports `restricted_type` under this id.
+  -- What the layout's range doesn't say, such as that a `char` is no surrogate.
+  decode = λ _. decode_signed r.valid.type;
+  lent = λ κ m p. fsome Value λ v. freadable r.concrete κ p v ⋆ fown (item r.concrete r.id a) m v;
+  name = Restricted r;
+  owned = λ m v. ftruth (Wrapping r m v);
+  pinned = none;
+  pub allowed : r.allows number ≡ true
+  pub allows : ℤ → Bool
+  pub concrete : Concrete
+  pub id : ℕ
+  pub in_range : has_number r.valid number ≡ true
+  pub model_is : scalar_model (int r.valid.type number) ≡ m
+  pub number : ℤ
+  pub restricted_in : Wrapping r m v → emp ⊢ own (Restricted r) m v
+  pub restricted_out : own (Restricted r) m v ⊢ truth (Wrapping r m v)
+  pub restricted_twice : own (Restricted r) m v ⊢ own (Restricted r) m v ∗ own (Restricted r) m v
+  pub valid : ValidRange
+  pub value_is : wrapped r.concrete r.valid number ≡ v
+  restricted_in h = give h ⨾ pack m v it r.concrete nothing
+  restricted_out = unpack _ _ _ it _ λ _ _. itself
+  restricted_twice =
+  Value = ℤ;
 -- A struct of one integer with a range of valid values, such as `char`. Its model is its integer's.
+-- Copyright 2026 Anthropic PBC
 -- It is shared whole, as a scalar is, so no reference to the integer can take it out of range.
-mod Restricted {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub Restricted : Restriction → Name
+abbrev pub restricted_type : Restriction → Name → Definition
+abbrev pub signed_restricted_source : Restriction → SourceType
+abbrev pub unsigned_restricted_source : Restriction → SourceType
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
 from RattleAssertions.Quantifiers use truth
@@ -27,50 +64,13 @@ from RattleTypes.Rules.Ownership {𝓁} use pack, unpack
 from std.Bool use Bool, true
 from std.Option use none
 from std.Path use ◌≡◌
-
-pub record Restriction : Type 0 where
-  pub concrete : Concrete
-  -- Its crate exports `restricted_type` under this id.
-  pub id : ℕ
-  pub valid : ValidRange
-  -- What the layout's range doesn't say, such as that a `char` is no surrogate.
-  pub allows : ℤ → Bool
-
-pub record Wrapping (r : Restriction) (m : Model) (v : Value) : Type 0 where
-  pub number : ℤ
-  pub in_range : has_number r.valid number ≡ true
-  pub allowed : r.allows number ≡ true
-  pub value_is : wrapped r.concrete r.valid number ≡ v
-  pub model_is : scalar_model (int r.valid.type number) ≡ m
-
-abbrev pub Restricted : Restriction → Name
-Restricted r = item r.concrete r.id nothing
-
-abbrev pub restricted_type : Restriction → Name → Definition
-restricted_type r a = record {
-  owned = λ m v. ftruth (Wrapping r m v);
-  lent = λ κ m p. fsome Value λ v. freadable r.concrete κ p v ⋆ fown (item r.concrete r.id a) m v;
-  pinned = none;
-}
-
-abbrev pub unsigned_restricted_source : Restriction → SourceType
-unsigned_restricted_source r = record { name = Restricted r; Value = ℕ; decode = λ _. number_of }
-
-abbrev pub signed_restricted_source : Restriction → SourceType
-signed_restricted_source r = record {
-  name = Restricted r;
-  Value = ℤ;
-  decode = λ _. decode_signed r.valid.type;
-}
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (r : Restriction) (it : Defines r.id (restricted_type r))
-    (m : Model) (v : Value) where
-  pub restricted_in : Wrapping r m v → emp ⊢ own (Restricted r) m v
-  restricted_in h = give h ⨾ pack m v it r.concrete nothing
-
-  pub restricted_out : own (Restricted r) m v ⊢ truth (Wrapping r m v)
-  restricted_out = unpack _ _ _ it _ λ _ _. itself
-
-  pub restricted_twice : own (Restricted r) m v ⊢ own (Restricted r) m v ∗ own (Restricted r) m v
-  restricted_twice =
-      restricted_out ⨾ for_each λ h. add_emp ⨾ mono (restricted_in h) (restricted_in h)
+mod Restricted {𝓁} where
+pub record Restriction : Type 0 where
+pub record Wrapping (r : Restriction) (m : Model) (v : Value) : Type 0 where
+Restricted r = item r.concrete r.id nothing
+restricted_type r a = record {
+signed_restricted_source r = record {
+unsigned_restricted_source r = record { name = Restricted r; Value = ℕ; decode = λ _. number_of }
+}
+}

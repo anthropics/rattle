@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `ExpectedFunctionType`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/expected_function_type.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `applied-at-an-open-type` | `AppliedAtAnOpenType` | Something is applied to an argument, and its type is not determined yet. | `undetermined: Box<Undetermined>` |
 | `applied-at-no-function-type` | `AppliedAtNoFunctionType` | Something is applied to an argument, and its type is no function type and no extension type. `left_over`: where that type takes no argument whatever comes, and the call's head has a name. | `actual: ShownTerm`; `left_over: Option<LeftOver>`; `reason: Reason` |
 | `clause-binds-too-few-dimensions` | `ClauseBindsTooFewDimensions` | A clause writes patterns for some of the dimensions of an extension type in its function's signature, and not for all. `expected`: the signature from the first of those patterns on. `in_the_match`: of which match it is a refusal, where the compiler of matches finds it: in clauses that match. | `writes: usize`; `arity: usize`; `expected: ShownTerm`; `reason: Reason`; `in_the_match: Option<Box<Of>>` |
@@ -23,3 +21,5 @@ Declared in `crates/antt-elab/src/matter/expected_function_type.rs`. What the co
 | `section-at-a-cube-of-more-dimensions` | `SectionAtACubeOfMoreDimensions` | A section has fewer places left open than the extension type that it is checked against has dimensions. | `open: usize`; `arity: usize`; `expected: ShownTerm`; `reason: Reason` |
 | `section-leaves-more-open-than-is-bound` | `SectionLeavesMoreOpenThanIsBound` | A constructor's section leaves more places open than the type that it is checked against binds arguments before its data type. | `open: usize`; `expected: ShownTerm`; `binds: usize`; `reason: Reason` |
 | `section-of-more-places-than-are-bound` | `SectionOfMorePlacesThanAreBound` | A section leaves more places open than the type that it is checked against binds arguments. `expected`: what the type is after those. | `open: usize`; `bound: usize`; `expected: ShownTerm`; `reason: Reason` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

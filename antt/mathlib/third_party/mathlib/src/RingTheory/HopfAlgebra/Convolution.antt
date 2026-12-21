@@ -1,970 +1,970 @@
--- Copyright (c) 2025 Yaël Dillies, Michał Mrugała, Yunzhou Xie. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Michał Mrugała, Yunzhou Xie
--- Modified by Anthropic, 2026-12-13
---
--- # Convolution product on Hopf algebra maps
---
--- This file constructs the ring structure on bialgebra homs `C → A` where `C` and `A` are Hopf
--- algebras and multiplication is given by
--- ```
---          |
---          μ
--- |   |   / \
--- f * g = f g
--- |   |   \ /
---          δ
---          |
--- ```
--- diagrammatically, where `μ` stands for multiplication and `δ` for comultiplication.
---
--- It also provides:
--- - `HopfAlgebra.of_antipode_of_adjoin`, which upgrades a bialgebra `A` to a Hopf algebra given an
---   algebra hom `S : A →ₐ⟨ R ⟩ A ᵐᵒᵖ` satisfying the antipode identities on a generating set.
---   `HopfAlgebra.of_surjective`, which transfers the Hopf algebra axioms along a surjective
---   bialgebra homomorphism intertwining the antipodes.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        (⟦ algebra_map R A ⟧ r ⊗ₜ⟨ R ⟩ 𝟙))
+                        (⟦ TensorProduct.map F (LinearMap.id {R = R} {M = A}) ⟧ z))
+                        * WithConv.to_conv LinearMap.id).of_conv
+                        {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄⦄
+                        {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄⦄
+                      ((P x).left a)))
+                      (sym (LinearMap.id_apply (Y1.right j))))
+                      (TensorProduct.counit-tmul a b ∙ smul-eq-mul _ _ ∙ mul_comm _ _)))
+                      (⟦ f ⟧ (Y1.left j)))
+                      (⟦ g ⟧ ((P x).right a))))
+                      * WithConv.to_conv (L ∘ₗ LinearMap.id)).of_conv =
+                      + ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ y) =
+                      + ⟦ Coalgebra.counit {R = R} {A = A} ⟧ y)
+                      {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄
+                      {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄
+                      {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄⦄
+                      {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄⦄
+                      ⟦ Coalgebra.counit {R = R} {A = A} ⟧ x
+                      ⟦ LinearMap.mul' R A ⟧
+                      ⟦ TensorProduct.map F (LinearMap.id {R = R} {M = A}) ⟧
+                      ⦃a = AlgHom.fun_like {R = R} {A = WithConv (B →ₗ⟨ R ⟩ B)}
+                      ⦃a = AlgHom.fun_like {R = R} {A = WithConv (B →ₗ⟨ R ⟩ B)}
+                    (AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f))
+                    (AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f)) _ _)
+                    (CoalgHom.conv_precomp f.to_coalg_hom))))
+                    (CoalgHom.conv_precomp f.to_coalg_hom))))
+                    (Semiconj.fold {gb = ⟦ LinearMap.id {R = R} {M = B} ⟧} λ (_ : A). refl))
+                    (Semiconj.fold {gb = ⟦ LinearMap.id {R = R} {M = B} ⟧} λ (_ : A). refl))
+                    (sym (mul_assoc ((P y).left b) (⟦ g ⟧ ((P y).right b)) (⟦ g ⟧ ((P x).right a))))
+                    (TensorProduct.map-tmul F (LinearMap.id {R = R} {M = A}) _ _)
+                    (WithConv.to_conv (antipode R)) (WithConv.to_conv LinearMap.id))
+                    (WithConv.to_conv (HopfAlgebra.antipode R)) (WithConv.to_conv LinearMap.id))
+                    (λ b. (P x).left a * ((P y).left b * ⟦ g ⟧ ((P y).right b)))
+                    (λ i. ⟦ f ⟧ (Y1.left j) * (⟦ f ⟧ (X1.left i) * ⟦ I ⟧ (X1.right i)))
+                    (λ z.
+                    (⟦ Coalgebra.comul {R = R} {A = A} ⟧ z))
+                    (⟦ g ⟧ ((P x).right a)))
+                    (⟦ I ⟧ (Y1.right j)))
+                    (⟦ S ⟧ ((ℛ b).right x)))
+                    * WithConv.to_conv L).of_conv
+                    e1
+                    Fe (a * b)
+                    Finset.mul-sum (P y).index (λ b. (P y).left b * ⟦ g ⟧ ((P y).right b))
+                    Finset.mul-sum X1.index (λ i. ⟦ f ⟧ (X1.left i) * ⟦ I ⟧ (X1.right i))
+                    mul_assoc ((P x).left a) ((P y).left b * ⟦ g ⟧ ((P y).right b))
+                    ∘ₗ (WithConv.to_conv (HopfAlgebra.antipode R)
+                    ∙ ap MulOpposite.unop (map-mul S a b)
+                    ∙ MulOpposite.unop-mul _ _
+                    ∙ sym (ap₂ ◌*◌ (Fe b) (Fe a)))
+                    ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x)
+                    ≡ ⟦ algebra_map R A ⟧ r ⊗ₜ⟨ R ⟩ 𝟙 =
+                    ≡ ⟦ F ⟧ (⟦ algebra_map R A ⟧ r) * ⟦ LinearMap.id {R = R} {M = A} ⟧ 𝟙 =
+                    ⦃a = AlgHom.fun_like {R = R} {A = WithConv (A →ₗ⟨ R ⟩ A)}
+                    ⦃a = AlgHom.fun_like {R = R} {A = WithConv (A →ₗ⟨ R ⟩ A)}
+                    ⦃mhF = AlgHom.mul_hom_class {R = R} {A = WithConv (A →ₗ⟨ R ⟩ A)}
+                    ⦃mhF = AlgHom.mul_hom_class {R = R} {A = WithConv (A →ₗ⟨ R ⟩ A)}
+                    ⦃ohF = MonoidHomClass-to_one_hom_class
+                    ⦃ohF = MonoidHomClass-to_one_hom_class
+                  ((ℛ b).left x))
+                  (Algebra.Commute-algebra_map_left {R = R} (⟦ ε ⟧ a) ((ℛ b).left x))
+                  (AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f))
+                  (AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f))
+                  (BialgHom.conv_precomp-eq-conv_postcomp f
+                  (BialgHom.conv_precomp-eq-conv_postcomp f
+                  (BialgHom.conv_precomp-eq-conv_postcomp f (in_all map_antipode))
+                  (Coalgebra.Repr.tmul_right (ℛ a) (ℛ b) i))
+                  (LinearEquiv.symm (MulOpposite.op_linear_equiv R {M = A})).to_linear_map
+                  (LinearEquiv.symm (MulOpposite.op_linear_equiv R {M = A})).to_linear_map
+                  (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
+                  (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
+                  (map-add (Coalgebra.counit {R = R} {A = A}) x y)
+                  (sym (LinearMap.comp-id L)) in
+                  (WithConv.to_conv LinearMap.id))
+                  (WithConv.to_conv LinearMap.id))
+                  (λ a b.
+                  (λ y. (ℛ a).left y * ⟦ S ⟧ ((ℛ a).right y) * ⟦ S ⟧ ((ℛ b).right x))
+                  (⟦ g ⟧ ((P y).right b) * ⟦ g ⟧ ((P x).right a))
+                  (⟦ S ⟧ ((ℛ b).right x)))
+                  * ⟦ g ⟧ ((ℛ a).right i.0 ⊗ₜ⟨ R ⟩ (ℛ b).right i.1))
+                  ap (λ z. ⟦ LinearMap.mul' R A ⟧ z)
+                  ap MulOpposite.unop (AlgHom.commutes S r ∙ MulOpposite.algebra_map_apply r)
+                  Bialgebra.comul-algebra_map r ∙ Algebra.TensorProduct.algebra_map_apply r in
+                  Finset.sum-mul (P y).index
+                  Finset.sum-mul (ℛ a).index (λ y. (ℛ a).left y * ⟦ S ⟧ ((ℛ a).right y))
+                  Finset.sum-mul X1.index
+                  LinearMap.AlgHom-comp-conv_mul_distrib f.of_conv
+                  LinearMap.antipode-mul-id
+                  LinearMap.conv_one_apply {R = R} (a ⊗ₜ⟨ R ⟩ b)
+                  LinearMap.id-mul-antipode
+                  LinearMap.id_apply _
+                  map-mul
+                  map-mul
+                  map-one
+                  map-one
+                  rw RingHom.map-add in
+                  sym (
+                  sym (
+                  x y)
+                  {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄
+                  {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄
+                  ∘ₗ AlgHom.to_linear_map S ⟧
+                  ∘ₗ AlgHom.to_linear_map S) ⟧
+                  ∘ₗ AlgHom.to_linear_map S) ⟧
+                  ∘ₗ AlgHom.to_linear_map S) ⟧
+                  ∘ₗ AlgHom.to_linear_map S) ⟧
+                  ∙ ap (⟦ f ⟧ (Y1.left j) *◌) hx'
+                  ∙ ap ⟦ algebra_map R A ⟧
+                  ∙ ap₂ ◌*◌ (sym (LinearMap.id_apply (X1.right i)))
+                  ∙ LinearMap.mul'_apply in
+                  ∙ MulOpposite.unop-op _ in
+                  ∙ sym (Algebra.commutes _ _))
+                  ≡ (WithConv.to_conv (L ∘ₗ HopfAlgebra.antipode R)
+                  ≡ (𝟙 {α = WithConv (A →ₗ⟨ R ⟩ C)}).of_conv =
+                  ≡ ⟦ algebra_map R A ⟧ (⟦ ε ⟧ a * ⟦ ε ⟧ b))
+                  ⟦ f ⟧ ((ℛ a).left i.0 ⊗ₜ⟨ R ⟩ (ℛ b).left i.1)
+                  ⟦ S ⟧ ((ℛ b).left i.1 * (ℛ a).left i.0) * ((ℛ b).right i.1 * (ℛ a).right i.0))
+                  ⟦ TensorProduct.map f (LinearMap.id {R = R} {M = A}) ⟧
+                  ⦃ohF = MonoidHomClass-to_one_hom_class
+                  ⦃ohF = MonoidHomClass-to_one_hom_class
+                ((ℛ a).index ×ˢᶠ (ℛ b).index)
+                (ap (λ w. ⟦ g ⟧ w) (Coalgebra.Repr.mul_right (P x) (P y) i) ∙ an _ _))
+                (Coalgebra.Repr.mul_right X1 Y1 k))
+                (CoalgHom.conv_precomp f.to_coalg_hom) (WithConv.to_conv (antipode R))
+                (CoalgHom.conv_precomp f.to_coalg_hom) _ _
+                (LinearEquiv.symm (MulOpposite.op_linear_equiv R {M = A})).to_linear_map
+                (P x).left i
+                (sym (Coalgebra.Repr.mul_right (ℛ b) (ℛ a) i)))
+                (sym (cv (P y)) ∙ hy ∙ L y)
+                (WithConv.to_conv LinearMap.id)
+                (λ i. ⟦ S ⟧ ((ℛ b).left i.1 * (ℛ a).left i.0) * ((ℛ b).right i.1 * (ℛ a).right i.0))
+                (λ k. ⟦ f ⟧ (X1.left k.0 * Y1.left k.1) * ⟦ I ⟧ (X1.right k.0 * Y1.right k.1))
+                (λ y. (ℛ b).left x * (ℛ a).left y * (⟦ S ⟧ ((ℛ a).right y) * ⟦ S ⟧ ((ℛ b).right x)))
+                (ℛ a).index
+                (ℛ b).left i.1
+                (⟦ Coalgebra.comul {R = R} {A = A} ⟧ x))
+                (⟦ Coalgebra.comul {R = R} {A = A} ⟧ x))
+                (⟦ Coalgebra.comul {R = R} {A = A} ⟧ x))
+                (⟦ Coalgebra.comul {R = R} {A = A} ⟧ x))
+                * (ℛ a).left i.0
+                * (∑∈ (P y).index λ j. (P y).left j * ⟦ g ⟧ ((P y).right j))
+                * (⟦ S ⟧ ((ℛ a).right i.0) * ⟦ S ⟧ ((ℛ b).right i.1)))
+                * ⟦ g ⟧ ((P x).right i)
+                ap (λ k. L ∘ₗ k.of_conv) LinearMap.antipode-mul-id
+                ap (λ z. ⟦ Algebra.linear_map R A ⟧ z)
+                ap₂ (λ a b. (WithConv.to_conv a * WithConv.to_conv b).of_conv) e1
+                ap₂ (λ x y. ⟦ f ⟧ x * ⟦ g ⟧ y) (Coalgebra.Repr.tmul_left (ℛ a) (ℛ b) i)
+                ap₂ ◌*◌ (fm _ _) (
+                cm F _
+                Coalgebra.Repr.conv_mul_apply X1 (WithConv.to_conv f)
+                Coalgebra.Repr.conv_mul_apply Y1 (WithConv.to_conv f)
+                Commute.left_comm
+                comp-to_linear_map (HopfAlgebra.antipode_alg_hom R A) f.of_conv
+                Finset.mul-sum (ℛ a).index
+                fun_ext⁻ (LinearEquiv.coe-coe (TensorProduct.comm R A A)) (x ⊗ₜ⟨ R ⟩ y)
+                let e1 : ⟦ Coalgebra.comul {R = R} {A = A} ⟧ (⟦ algebra_map R A ⟧ r)
+                let e2 : ⟦ LinearMap.mul' R A ⟧ (
+                let e3 : MulOpposite.unop (⟦ S ⟧ (⟦ algebra_map R A ⟧ r)) ≡ ⟦ algebra_map R A ⟧ r =
+                let ea : ⟦ algebra_map R A ⟧ (
+                map-add _ x y
+                mul_assoc ((P x).left a) ((P y).left b)
+                mulc F
+                sym (
+                unfold LinearMap.r_tensor in cm F x ∙ h x hx ∙ Algebra.linear_map_apply R A _)
+                z
+                → ∑∈ ((ℛ a).index ×ˢᶠ (ℛ b).index) (λ i.
+                ∑∈ s λ i.
+                ∘ₗ AlgHom.to_linear_map S)
+                ∙ ap
+                ∙ ap ((P x).left a *◌)
+                ∙ ap (λ k. L ∘ₗ k) HopfAlgebra.to_linear_map-antipode_alg_hom in
+                ∙ ap (◌* ⟦ S ⟧ ((ℛ b).right x)) (sum-mul-antipode-eq-algebra_map-counit (ℛ a)))
+                ∙ ap (⟦ f ⟧ (Y1.left j) *◌) (sym (mul_assoc _ _ _))
+                ∙ ap₂ ◌*◌ (Fe _ ∙ e3) (LinearMap.id_apply _)
+                ∙ ap₂ ◌+◌ hx hy
+                ∙ e2
+                ∙ LinearMap.AlgHom-comp-conv_one f.of_conv in
+                ∙ map-add (Algebra.linear_map R A) _ _)
+                ∙ mul-one _
+                ∙ mul_assoc _ _ _
+                ∙ sym (
+                ∙ sym (ap (λ r. ⟦ algebra_map R A ⟧ r) (map-add _ x y) ∙ ea))
+                ∙ sym (ap (λ s. ⟦ algebra_map R A ⟧ s) (Bialgebra.counit-algebra_map r)))
+                ∙ sym (mul_assoc _ _ _))
+                ∙ TensorProduct.comm_tmul R A A x y)
+                ≡ to_linear_map (𝟙 {α = WithConv (A →ₐ⟨ R ⟩ C)}).of_conv
+                ⦃mhF = AlgHom.mul_hom_class {R = R} {A = WithConv (B →ₗ⟨ R ⟩ B)}
+                ⦃mhF = AlgHom.mul_hom_class {R = R} {A = WithConv (B →ₗ⟨ R ⟩ B)}
+              (LinearEquiv.symm (MulOpposite.op_linear_equiv R {M = A})).to_linear_map
+              (P x).left i.0 * (P y).left i.1 * (⟦ g ⟧ ((P y).right i.1) * ⟦ g ⟧ ((P x).right i.0)))
+              (rw hX Algebra.mem-top)
+              (sym (Finset.map-swap-product (ℛ a).index (ℛ b).index))
+              (sym (Finset.map-swap-product (ℛ a).index (ℛ b).index))
+              (WithConv.to_conv LinearMap.id)
+              (λ i _. ap₂ ◌*◌ (LinearMap.comp_apply _ _ _ ∙ ap ⟦ S ⟧ (mc _ _)) (mc _ _))
+              (λ r.
+              (λ s.
+              (λ s. ∑∈ s λ i.
+              (λ x hx.
+              (λ x y _ _ hx hy.
+              (λ x y _ _ hx hy. in_eq (ad x y (out_eq hx) (out_eq hy)))
+              (λ x y _ _ hx hy. in_eq (mu x y (out_eq hx) (out_eq hy))) (rw hX Algebra.mem-top))
+              (λ x y _ _.
+              (λ y _. mul_assoc ((ℛ b).left x) _ _ ∙ ap ((ℛ b).left x *◌) (sym (mul_assoc _ _ _)))
+              (ℛ b).left i.1 * (ℛ a).left i.0 * (⟦ S ⟧ ((ℛ a).right i.0) * ⟦ S ⟧ ((ℛ b).right i.1)))
+              ap WithConv.of_conv (to_linear_map-conv_mul (f ⁻¹) f)
+              ap₂ (λ u v. ⟦ f ⟧ u * ⟦ I ⟧ v) (Coalgebra.Repr.mul_left X1 Y1 k)
+              ap₂ (λ u v. ⟦ S ⟧ u * v) (sym (Coalgebra.Repr.mul_left (ℛ b) (ℛ a) i))
+              ap₂ ◌*◌ (I _ ∙ Coalgebra.Repr.mul_left (P x) (P y) i)
+              Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.tmul (ℛ a) (ℛ b)) _ _
+              Finset.sum_congr refl (λ b _.
+              Finset.sum_congr refl (λ i _.
+              let e1 : to_linear_map (f ⁻¹).of_conv ≡ L ∘ₗ HopfAlgebra.antipode R =
+              let e2 : (WithConv.to_conv (to_linear_map (f ⁻¹).of_conv)
+              let e3 : L
+              let L : A →ₗ⟨ R ⟩ C = to_linear_map f.of_conv in
+              MulOpposite.op_equiv MulOpposite.op_linear_equiv in
+              MulOpposite.op_equiv MulOpposite.op_linear_equiv in
+              MulOpposite.op_linear_equiv in
+              sym (
+              sym (
+              unfold DFunLike.coe in
+              → to_linear_map (f ⁻¹ * f).of_conv
+              ∘ₗ AlgHom.to_linear_map S)
+              ∙ ap (λ x. ⟦ AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f) ⟧ x)
+              ∙ ap (λ z. ⟦ AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f) ⟧ z)
+              ∙ ap (◌* ⟦ g ⟧ ((P x).right a)) (
+              ∙ ap (◌* ⟦ I ⟧ (Y1.right j)) (
+              ∙ ap₂ (λ x y. x * y) (BialgHom.conv_precomp-eq-conv_postcomp f (in_all map_antipode))
+              ∙ ap₂ ◌*◌
+              ∙ e2
+              ∙ e3
+              ∙ Finset.sum_congr (Coalgebra.Repr.tmul-index (ℛ a) (ℛ b)) (λ i _.
+              ∙ h a b
+              ∙ hx in
+              ∙ hy in
+              ∙ map-one
+              ∙ map-one
+              ∙ mul_assoc _ _ _)
+              ∙ sym (
+              ∙ sym (
+              ∙ sym (
+              ∙ sym (
+              ∙ sym (
+              ∙ sym (
+              ∙ sym (
+              ∙ sym (
+              ∙ sym (ap WithConv.of_conv to_linear_map-conv_one)
+              ≡ MulOpposite.unop (⟦ S ⟧ z)
+              ≡ MulOpposite.unop w
+              ≡ ∑∈ (P x).index λ i.
+              ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ (x * y))
+              ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x)
+              ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ y)
+              ≡ ⟦ algebra_map R A ⟧ (⟦ ε ⟧ a * ⟦ ε ⟧ b)
+              ≡ ⟦ algebra_map R A ⟧ (⟦ ε ⟧ a * ⟦ ε ⟧ b)
+              ≡ ⟦ algebra_map R A ⟧ (⟦ ε ⟧ a) * ((ℛ b).left x * ⟦ S ⟧ ((ℛ b).right x))
+              ≡ ⟦ LinearMap.mul' R A ⟧ (
+              ⟦ LinearMap.l_tensor A (
+              ⟦ LinearMap.l_tensor A (
+              ⟦ LinearMap.r_tensor A (
+              ⟦ LinearMap.r_tensor A (
+            (Injective.unfold to_linear_map-Injective _ _ HopfAlgebra.mul-antipode-l_tensor-comul)
+            (Injective.unfold to_linear_map-Injective _ _ HopfAlgebra.mul-antipode-r_tensor-comul)
+            (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
+            (map-mul
+            (map-mul
+            (WithConv.to_conv (antipode R) * WithConv.to_conv LinearMap.id) 𝟙
+            (WithConv.to_conv LinearMap.id * WithConv.to_conv (antipode R)) 𝟙
+            * WithConv.to_conv (
+            * WithConv.to_conv LinearMap.id
+            * ⟦ (MulOpposite.op_linear_equiv R {M = A}).to_linear_map ∘ₗ antipode R ⟧ y
+            Algebra.adjoin_induction (λ x hx. in_eq (br x ∙ h x hx)) (λ r. in_eq (ac r))
+            Algebra.adjoin_induction {s = X}
+            ap
+            ap
+            ap (λ w. ⟦ LinearMap.mul' R A ⟧ w) (LinearMap.l_tensor-tmul A g a b)
+            br _
+            Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.mul (P x) (P y)) _ _
+            Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.mul X1 Y1) (WithConv.to_conv f)
+            Coalgebra.Repr.conv_mul_apply ℛ _ _
+            Finset.sum_congr refl
+            Finset.sum_congr refl
+            Finset.sum_congr refl (λ i _. cm _ _ c)
+            G _
+            let hx' =
+            let hy' =
+            let I : A →ₗ⟨ R ⟩ A = LinearMap.id in
+            let X1 : Coalgebra.Repr R x (A × A) = Coalgebra.Repr.arbitrary R x in
+            let Y1 : Coalgebra.Repr R y (A × A) = Coalgebra.Repr.arbitrary R y in
+            LinearMap.comp_apply _ _ (x ⊗ₜ⟨ R ⟩ y)
+            LinearMap.comp_apply _ _ (x ⊗ₜ⟨ R ⟩ y)
+            map-add C x y
+            mul_assoc a (m c) b ∙ ap (a *◌) (Algebra.commutes c b) ∙ sym (mul_assoc a b (m c))
+            of_surjective-id-conv_mul-antipode
+            refl
+            refl
+            refl
+            s1 x y
+            simp (antipode-mul_antidistrib {R = R} {A = A}))
+            TensorProduct.ext' λ a b.
+            unfold AlgHom.to_linear_map DFunLike.coe Equiv.refl MulOpposite.op_add_equiv
+            unfold AlgHom.to_linear_map DFunLike.coe Equiv.refl MulOpposite.op_add_equiv
+            unfold DFunLike.coe Equiv.refl MulOpposite.op_add_equiv MulOpposite.op_equiv
+            unfold law in
+            λ a b. Finset.sum_congr refl (λ i _. ap₂ ◌*◌ (mc _ _) (mm _ _)) ∙ k2 a b))
+            λ f. in_eq (WithConv.ext (Injective.unfold to_linear_map-Injective _ _ (key f)));
+            → ((a b : A)
+            → WithConv.to_conv f * WithConv.to_conv g ≡ 𝟙
+            → ∑∈
+            → ∑∈
+            → ∑∈ ((ℛ a).index ×ˢᶠ (ℛ b).index) (λ i.
+            → ∑∈ (P x).index (λ i. (P x).left i * m c * ⟦ g ⟧ ((P x).right i)) ≡ ⟦ C ⟧ x * m c
+            → ⟦ (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
+            → ⟦ (LinearEquiv.symm {M = A} (MulOpposite.op_linear_equiv R)).to_linear_map ⟧ w
+            → ⟦ (WithConv.to_conv f * WithConv.to_conv LinearMap.id).of_conv ⟧ (x * y)
+            → ⟦ (WithConv.to_conv f * WithConv.to_conv LinearMap.id).of_conv ⟧ x
+            → ⟦ (WithConv.to_conv f * WithConv.to_conv LinearMap.id).of_conv ⟧ y
+            → ⟦ (WithConv.to_conv f * WithConv.to_conv LinearMap.id).of_conv ⟧ z
+            → ⟦ C ⟧ (x * y)
+            → ⟦ C ⟧ z ≡ ∑∈ ℛ.index λ i. ℛ.left i * ⟦ g ⟧ (ℛ.right i)
+            → ⟦ LinearMap.mul' R A ∘ₗ TensorProduct.map S S ⟧ (x ⊗ₜ⟨ R ⟩ y) ≡ ⟦ S ⟧ x * ⟦ S ⟧ y
+            ∘ₗ AlgHom.to_linear_map S
+            ∘ₗ AlgHom.to_linear_map S)
+            ∙ ap ((ℛ b).left x *◌) (
+            ∙ ap (m r *◌) g1
+            ∙ ap (λ r. ⟦ algebra_map R A ⟧ r) (sym (Bialgebra.counit-mul x y))
+            ∙ ap (λ w. ∑∈ (P x).index λ i. (P x).left i * w * ⟦ g ⟧ ((P x).right i))
+            ∙ ap (◌* m (e y)) (hx ∙ L x)
+            ∙ ap (◌* m c) (sym (cv (P x)))
+            ∙ ap (⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x) *◌) hy'
+            ∙ ap (⟦ algebra_map R A ⟧ (⟦ ε ⟧ a) *◌) (sum-mul-antipode-eq-algebra_map-counit (ℛ b))
+            ∙ ap M (Bialgebra.comul-algebra_map r ∙ Algebra.TensorProduct.algebra_map_apply r)
+            ∙ ap MulOpposite.unop (map-mul S a b)
+            ∙ ap ⟦ algebra_map R A ⟧ (Bialgebra.counit-mul b a ∙ mul_comm _ _)
+            ∙ ap ⟦ LinearMap.mul' R A ⟧ (
+            ∙ ap ⟦ LinearMap.mul' R A ⟧ (TensorProduct.map-tmul S S x y)
+            ∙ ap₂ ◌+◌ hx hy
+            ∙ Finset.sum-map _ _ _
+            ∙ Finset.sum-map _ _ _
+            ∙ Finset.sum-product (P x).index (P y).index (λ i.
+            ∙ Finset.sum-product (ℛ b).index (ℛ a).index _
+            ∙ Finset.sum-product X1.index Y1.index
+            ∙ Finset.sum_comm
+            ∙ Finset.sum_congr (Coalgebra.Repr.mul-index (P x) (P y)) (λ i _.
+            ∙ Finset.sum_congr (Coalgebra.Repr.mul-index X1 Y1) (λ k _.
+            ∙ Finset.sum_congr (sym (Coalgebra.Repr.mul-index (ℛ b) (ℛ a))) (λ i _.
+            ∙ Finset.sum_congr refl (λ j _.
+            ∙ Finset.sum_congr refl (λ x _. unfold DFunLike.coe in inner a b x)
+            ∙ Finset.sum_congr refl λ a _.
+            ∙ Finset.sum_congr refl λ i _. ap (◌* ⟦ g ⟧ (ℛ.right i)) (I _)
+            ∙ k1 a b)
+            ∙ LinearMap.mul'_apply
+            ∙ LinearMap.mul'_apply
+            ∙ LinearMap.mul'_apply
+            ∙ lt (m r) 𝟙
+            ∙ mul-one _
+            ∙ MulOpposite.unop-mul _ _
+            ∙ s3 x (e y)
+            ∙ sum-antipode-mul-eq-algebra_map-counit (Coalgebra.Repr.mul (ℛ b) (ℛ a))
+            ∙ sym (
+            ∙ sym (
+            ∙ sym (
+            ∙ sym (ap₂ ◌*◌ (G b) (G a))
+            ∙ sym (Finset.mul-sum (ℛ b).index (λ x. (ℛ b).left x * ⟦ S ⟧ ((ℛ b).right x)) _)
+            ∙ sym (Finset.mul-sum Y1.index (λ j. ⟦ f ⟧ (Y1.left j) * ⟦ I ⟧ (Y1.right j)) _)
+            ∙ sym (Finset.sum-mul _ (λ i. (P x).left i * ⟦ g ⟧ ((P x).right i)) _)
+            ∙ sym (L _ ∙ ap m (Bialgebra.counit-algebra_map r))
+            ∙ sym (L _ ∙ ap m (Bialgebra.counit-mul x y) ∙ map-mul (algebra_map R A) _ _)
+            ∙ sym (LinearMap.conv_one_apply t))
+            ∙ sym (map-mul (algebra_map R A) _ _)
+            ∙ sym (map-mul {M = R} {F = R →+* A} (algebra_map R A) _ _)
+            ≐ ⟦ Algebra.linear_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x))
+            ≐ ⟦ Algebra.linear_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x))
+            ≡ ⟦ Algebra.linear_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x))
+            ≡ ⟦ Algebra.linear_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x))
+          ((LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
+          (conv_eq_one _ _
+          (conv_eq_one _ _ λ a b.
+          (h : WithConv.to_conv f * WithConv.to_conv LinearMap.id ≡ 𝟙) → f ≡ antipode R
+          (h : WithConv.to_conv LinearMap.id * WithConv.to_conv f ≡ 𝟙) → f ≡ antipode R
+          (in_eq (conv_mul-id-eq-one_of_adjoin-eq-top (out_eq hX) (recode hxr)))
+          (in_eq (id-conv_mul-eq-one_of_adjoin-eq-top (out_eq hX) (recode hxl)))
+          (in_eq (Injective.unfold MulOpposite.op-Injective _ 𝟙 (simp antipode-one)))
+          (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
+          (recode (antipode-mul_distrib {R = R} {A = A}))
+          * WithConv.to_conv (Coalgebra.comul {A = C} ∘ₗ HopfAlgebra.antipode R)
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lmul'
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lmul'
+          Algebra.TensorProduct.lmul'' Algebra.TensorProduct.map Algebra.linear_map Algebra.of_id
+          Algebra.TensorProduct.lmul'' Algebra.TensorProduct.map Algebra.linear_map Algebra.of_id
+          antipode_alg_hom_op-map-mul
+          ap (λ g. μ ∘ₗ g ∘ₗ δ) e1
+          ap WithConv.to_conv
+          ap WithConv.to_conv
+          Bialgebra.comul_alg_hom Bialgebra.counit_alg_hom DFunLike.coe HopfAlgebra.antipode_alg_hom
+          Bialgebra.comul_alg_hom Bialgebra.counit_alg_hom DFunLike.coe HopfAlgebra.antipode_alg_hom
+          Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.arbitrary R c) _ _
+          Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.arbitrary R c) _ _
+          comp (Bialgebra.counit_alg_hom R A) (HopfAlgebra.antipode_alg_hom R A)
+          div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
+          HopfAlgebra.antipode_alg_hom Injectiveᵖ RingHomClass.to_ring_hom
+          Injective.unfold (CoalgHom.conv_precomp-Injective hf)
+          Injective.unfold (CoalgHom.conv_precomp-Injective {h = f.to_coalg_hom} hf)
+          key : (f : WithConv (A →ₐ⟨ R ⟩ C))
+          key f =
+          LinearMap.compl₂ LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ
+          LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.r_tensor
+          LinearMap.ext λ t.
+          LinearMap.restrict_scalars RingHomClass.to_ring_hom TensorProduct.AlgebraTensorModule.lift
+          LinearMap.restrict_scalars RingHomClass.to_ring_hom TensorProduct.AlgebraTensorModule.lift
+          of_conv_inverse (antipode R) of_surjective-antipode-conv_mul-id
+          out_eq (to_linear_map-Injective ⬝ _ ⬝ _ ⬝ in_eq HopfAlgebra.counit-comp-antipode)
+          TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk
+          TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk
+          TensorProduct.map
+          TensorProduct.map
+          to_div = record { div = DivInvMonoid.div' };
+          to_inv = conv_inv;
+          to_monoid = monoid_with_conv;
+          to_zpow = record { zpow = zpow_rec npow_rec };
+          unfold DFunLike.coe MulOpposite MulOpposite.op_add_equiv MulOpposite.op_linear_equiv in
+          WithConv.to_conv (antipode R {A = B}) * WithConv.to_conv LinearMap.id ≐ 𝟙
+          WithConv.to_conv (HopfAlgebra.antipode_alg_hom R A) * WithConv.to_conv (id R A) ≡ 𝟙
+          WithConv.to_conv (id R A) * WithConv.to_conv (HopfAlgebra.antipode_alg_hom R A) ≡ 𝟙
+          WithConv.to_conv (LinearMap.id {M = B}) * WithConv.to_conv (antipode R) ≐ 𝟙
+          WithConv.to_conv-Injective
+          WithConv.to_conv-Injective
+          zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
+          zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
+          zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
+          → x ∈ X
+          → x ∈ X
+          → x ∈ X
+          → x ∈ X
+          → ⟦ f ⟧ (⟦ antipode R {A = A} ⟧ a) ≐ ⟦ antipode R {A = B} ⟧ (⟦ f ⟧ a)) where
+          → ⟦ LinearMap.mul' R A ⟧ (
+          → ⟦ LinearMap.mul' R A ⟧ (
+          → ⟦ LinearMap.mul' R A ⟧ (
+          → ⟦ LinearMap.mul' R A ⟧ (
+          ∘ₗ AlgHom.to_linear_map S in
+          ∙ ap (λ f. f ∘ₗ m ∘ₗ δ) h1
+          ∙ ap (λ f. f ∘ₗ ε) h2)
+          ∙ ap (λ x. δ ∘ₗ x.of_conv) e2
+          ∙ HopfAlgebra.sum-antipode-mul-eq-algebra_map-counit (Coalgebra.Repr.arbitrary R c)
+          ∙ HopfAlgebra.sum-mul-antipode-eq-algebra_map-counit (Coalgebra.Repr.arbitrary R c)
+          ∙ sym (conv_one_apply c))
+          ∙ sym (conv_one_apply c))
+          ≐ ⟦ (MulOpposite.op_linear_equiv R {M = A}).to_linear_map ∘ₗ antipode R ⟧ x
+          ≡ Bialgebra.counit_alg_hom R A
+          ≡ WithConv.to_conv (Algebra.linear_map R C ∘ₗ ε) =
+          ≡ 𝟙
+          ≡ 𝟙
+          ⦃cocRA : Coalgebra.IsCocomm R A⦄ → CommGroup (WithConv (A →ₐ⟨ R ⟩ C))
+          ⬝ antipode R
+          ⬝ antipode R
+          ⬝ f
+          ⬝ f
+          ⬝ in_eq (left_inv-eq_right_inv h LinearMap.id-mul-antipode))
+          ⬝ in_eq (sym (left_inv-eq_right_inv LinearMap.antipode-mul-id h)))
+        (a : A) → ⟦ antipode_alg_hom_op ⟧ a ≡ MulOpposite.op (⟦ antipode R {A = A} ⟧ a)
+        (f : A →ₐc⟨ R ⟩ B) (hf : Surjective ⟦ f ⟧)
+        (h : (x : A)
+        (h : (x : A)
+        (hX : Algebra.adjoin R X ≐ ⊤)
+        (hX : Algebra.adjoin R X ≡ ⊤)
+        (hX : Algebra.adjoin R X ≡ ⊤)
+        (hxl : (x : A)
+        (hxr : (x : A)
+        (map_antipode : (a : A)
+        ac : (r : R) → ⟦ C ⟧ (m r) ≡ E (m r)
+        ac r =
+        ad : (x y : A) → ⟦ C ⟧ x ≡ E x → ⟦ C ⟧ y ≡ E y → ⟦ C ⟧ (x + y) ≡ E (x + y)
+        ad x y hx hy =
+        alg_hom_of_linear_map_tensor_product, lmul', lmul'', map
+        AlgHom.of_linear_map ((MulOpposite.op_linear_equiv R).to_linear_map ∘ₗ antipode R)
+        AlgHom.of_linear_map (antipode R) (in_eq antipode-one)
+        an : (a b : A) → ⟦ g ⟧ (a * b) ≡ ⟦ g ⟧ b * ⟦ g ⟧ a
+        an a b =
+        antipode R ∘ₗ LinearMap.mul' R A ∘ₗ (TensorProduct.comm R A A).to_linear_map
+        ap (λ z. ⟦ δ ⟧ z) (map-one {M = R} (algebra_map R C))
+        br : (z : A) → ⟦ C ⟧ z ≡ M (⟦ Coalgebra.comul {R = R} {A = A} ⟧ z)
+        br z = unfold DFunLike.coe LinearMap.l_tensor in refl
+        C : A →ₗ⟨ R ⟩ A
+        C = (WithConv.to_conv LinearMap.id * WithConv.to_conv g).of_conv
+        cm : (a b : A) (c : R) → a * m c * b ≡ a * b * m c
+        cm : (f : A →ₗ⟨ R ⟩ A) (z : A)
+        cm a b c =
+        cm f z = simp LinearMap.comp_apply refl
+        conv_eq_one : (f g : A ⊗⟨ R ⟩ A →ₗ⟨ R ⟩ A)
+        conv_eq_one f g h = WithConv.ext (
+        cv : {z : A} (ℛ : Coalgebra.Repr R z (A × A))
+        cv ℛ =
+        E : A → A
+        e : A → R
+        E z = ⟦ Algebra.linear_map R A ⟧ (e z)
+        e z = ⟦ Coalgebra.counit {R = R} {A = A} ⟧ z
+        ext λ c.
+        ext λ c.
+        Fe : (z : A)
+        Fe z =
+        Fu : (w : A ᵐᵒᵖ)
+        Fu w =
+        G : (z : A) → ⟦ g ⟧ z ≡ MulOpposite.unop (⟦ S ⟧ z)
+        g : A →ₗ⟨ R ⟩ A
+        g =
+        G z =
+        g1 : ⟦ g ⟧ 𝟙 ≡ 𝟙
+        g1 = G 𝟙 ∙ ap MulOpposite.unop (map-one S) ∙ MulOpposite.unop-one
+        I : (z : A) → ⟦ LinearMap.id {R = R} {M = A} ⟧ z ≡ z
+        I z = unfold DFunLike.coe in refl
+        Injective.unfold MulOpposite.op-Injective _ _
+        inner : (a b : A) (x : A × A)
+        inner a b x =
+        inv = λ f. record { of_conv = comp f.of_conv (HopfAlgebra.antipode_alg_hom R A) };
+        inv_mul_cancel' =
+        k : (t : A) → ⟦ C ⟧ t ≡ E t
+        k t = out_eq (
+        k1 : (a b : A)
+        k1 a b =
+        k2 : (a b : A)
+        k2 a b =
+        L : (z : A) → E z ≡ m (e z)
+        L z = unfold Algebra.linear_map DFunLike.coe in refl
+        left_inv-eq_right_inv {a = WithConv.to_conv m'}
+        let F : A →ₗ⟨ R ⟩ A =
+        let h = ap (λ f. ⟦ f ⟧ (b ⊗ₜ⟨ R ⟩ a)) antipode-comp-mul-comp_comm in
+        lift, map, mk
+        lt : (a b : A) → M (a ⊗ₜ⟨ R ⟩ b) ≡ a * ⟦ g ⟧ b
+        lt a b =
+        M : A ⊗⟨ R ⟩ A → A
+        m : R → A
+        m c = ⟦ algebra_map R A ⟧ c
+        M w = ⟦ LinearMap.mul' R A ⟧ (⟦ LinearMap.l_tensor A g ⟧ w)
+        m' : A ⊗⟨ R ⟩ A →ₗ⟨ R ⟩ A
+        m' = LinearMap.mul' R A ∘ₗ (TensorProduct.comm R A A).to_linear_map
+        mc : (x y : A) → ⟦ m' ⟧ (x ⊗ₜ⟨ R ⟩ y) ≡ y * x
+        mc x y =
+        mm : (x y : A)
+        mm x y =
+        mu : (x y : A) → ⟦ C ⟧ x ≡ E x → ⟦ C ⟧ y ≡ E y → ⟦ C ⟧ (x * y) ≡ E (x * y)
+        mu x y hx hy =
+        mul, mul-index, mul_left, mul_right, tmul-index, tmul_left, tmul_right
+        mul_comm' = comm_monoid_with_conv.mul_comm';
+        mulc : (f : A →ₗ⟨ R ⟩ A) (fm : (a b : A) → ⟦ f ⟧ (a * b) ≡ ⟦ f ⟧ b * ⟦ f ⟧ a) (x y : A)
+        mulc f fm x y hx hy =
+        MulOpposite.op_linear_equiv
+        of_conv_inverse
+        P : (z : A) → Coalgebra.Repr R z (A × A)
+        P z = Coalgebra.Repr.arbitrary R z
+        S : A →ₗ⟨ R ⟩ A
+        S = antipode R
+        s1 : (x y : A)
+        s1 x y =
+        s3 : (x : A) (c : R)
+        s3 x c =
+        simp (TensorProduct.comm_tmul, LinearMap.mul'_apply, TensorProduct.map-tmul) at h
+        sym (conv_mul_def (WithConv.to_conv id) (WithConv.to_conv S))
+        TensorProduct.ext' λ x y. sym (Bialgebra.comul-mul x y) in
+        TensorProduct.ext' ⦃modR₂P₂ = _⦄ λ x y. refl in
+        to_div_inv_monoid = record {
+        to_group = conv_group;
+        where
+        WithConv.ext (
+        WithConv.ext (LinearMap.ext λ t. k t ∙ unfold DFunLike.coe in refl)
+        WithConv.to_conv (HopfAlgebra.antipode R {A = C}) * WithConv.to_conv id ≡ 𝟙
+        WithConv.to_conv (id {M = C}) * WithConv.to_conv (HopfAlgebra.antipode R) ≡ 𝟙
+        };
+        ε : A →ₗ⟨ R ⟩ R
+        ε = Coalgebra.counit
+        ℛ : (x : A) → Coalgebra.Repr R x (A × A)
+        ℛ x = Coalgebra.Repr.arbitrary R x
+        → HopfAlgebra R A
+        → WithConv.to_conv (
+        → WithConv.to_conv LinearMap.id
+        → ⟦ (MulOpposite.op_linear_equiv R {M = A}).to_linear_map ∘ₗ antipode R ⟧ (x * y)
+        → ⟦ antipode R {A = A} ⟧ (a * b) ≡ ⟦ antipode R {A = A} ⟧ b * ⟦ antipode R {A = A} ⟧ a
+        ∙ Bialgebra.comul-one
+        ∙ conv_one_def in
+        ∙ id-mul-antipode
+        ∙ sym (map-one {M = R} (algebra_map R (C ⊗⟨ R ⟩ C)))) in
+        ≡ LinearMap.mul' R A ∘ₗ TensorProduct.map (antipode R) (antipode R)
+        ≡ 𝟙
+        ⦃sC : CommSemiring C⦄ ⦃biaRC : Bialgebra R C⦄ ⦃algRA : HopfAlgebra R A⦄ where
+      -- `f` with `id * f ≡ 𝟙` in the convolution monoid equals the antipode.
+      -- intertwining the antipodes.
+      -- The antipode is the unique left convolution inverse of the identity: any `R`-linear map `f`
+      -- The antipode is the unique right convolution inverse of the identity: any `R`-linear map
+      -- Transfer the Hopf algebra axioms along a surjective bialgebra homomorphism
+      -- with `f * id ≡ 𝟙` in the convolution monoid equals the antipode.
+      abbrev pub of_surjective : HopfAlgebra R B
+      AlgHom-comp-conv_mul_distrib, AlgHom-comp-conv_one, conv_mul_def, conv_one_apply, conv_one_def
+      antipode, antipode-one, counit-comp-antipode, mul-antipode-l_tensor-comul,
+      antipode-id_cancel =
+      comm_group_with_conv = record {
+      comm_monoid_with_conv, monoid_with_conv, to_linear_map-conv_mul, to_linear_map-conv_one
+      Commute-algebra_map_left, commutes, linear_map_apply
+      commutes, comp-to_linear_map, fun_like, to_linear_map-Injective
+      comp-id, comp_apply, ext, ext_ring, id, id_apply
+      compl₂, flip, lcompₛₗ, mk₂, mk₂', mk₂'ₛₗ
+      conv_group = record {
+      conv_inv = record {
+      conv_mul_def (WithConv.to_conv δ) (WithConv.to_conv (δ ∘ₗ S))
+      counit_alg_hom-comp-antipode_alg_hom =
+      eq-antipode_of_conv_mul-id-eq-one h = out_eq (
+      eq-antipode_of_id-conv_mul-eq-one h = out_eq (
+      FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+      FreeAddMonoid.to_list compl₂ flip lcompₛₗ mk₂ mk₂' mk₂'ₛₗ mul' to_add_monoid_hom
+      id-antipode_cancel =
+      instance abbrev pub comm_group_with_conv :
+      instance abbrev pub conv_group : Group (WithConv (A →ₐ⟨ R ⟩ C))
+      instance abbrev pub conv_inv : Inv (WithConv (A →ₐ⟨ R ⟩ C))
+      let e1 : TensorProduct.map δ (δ ∘ₗ S) ≡ TensorProduct.map δ δ ∘ₗ m =
+      let e2 : WithConv.to_conv (mul' R C ∘ₗ m ∘ₗ δ)
+      let h1 : μ ∘ₗ TensorProduct.map δ δ ≡ δ ∘ₗ mul' R C =
+      let h2 : δ ∘ₗ Algebra.linear_map R C ≡ Algebra.linear_map R (C ⊗⟨ R ⟩ C) = ext_ring (
+      let m = TensorProduct.map id S in
+      let S = HopfAlgebra.antipode R in
+      let δ = Coalgebra.comul {A = C} in
+      let ε = Coalgebra.counit in
+      let μ = mul' R (C ⊗⟨ R ⟩ C) in
+      lift, lift_add_hom, lift_aux, comm
+      mul-antipode-r_tensor-comul, of_conv_inverse, sum-antipode-mul-eq-algebra_map-counit,
+      of_surjective =
+      of_surjective-antipode-conv_mul-id = in_eq (
+      of_surjective-id-conv_mul-antipode = in_eq (
+      op, op-Injective, unop, unop-mul, unop-one, unop-op
+      pub antipode-id_cancel :
+      pub counit_alg_hom-comp-antipode_alg_hom :
+      pub eq-antipode_of_conv_mul-id-eq-one :
+      pub eq-antipode_of_id-conv_mul-eq-one :
+      pub id-antipode_cancel :
+      pub of_surjective-antipode-conv_mul-id :
+      pub of_surjective-id-conv_mul-antipode :
+      restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
+      sum-mul-antipode-eq-algebra_map-counit
+      TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map TensorProduct.mk
+      TensorProduct.tmul
+      to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk TensorProduct.lift
+      unfolding comp id of_linear_map restrict_scalars to_linear_map
+      unfolding comp id of_linear_map restrict_scalars to_linear_map
+      unfolding comp of_linear_map to_linear_map Bialgebra.counit_alg_hom DFunLike.coe
+      unfolding DFunLike.coe Semiconjᵖ
+      unfolding DFunLike.coe Semiconjᵖ
+      unfolding Injectiveᵖ
+      unfolding Injectiveᵖ
+      where
+      where
+      where
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄
+      }
+      }
+      }
+      → AlgHom.to_linear_map (antipode_alg_hom R A) ≡ antipode R
+      → WithConv.to_conv Coalgebra.comul
+      → ⟦ antipode R {A = A} ⟧ (a * b) ≡ ⟦ antipode R {A = A} ⟧ a * ⟦ antipode R {A = A} ⟧ b
+      ∙ ap WithConv.to_conv (
+      ∙ sym conv_one_def
+      ⦃sA : CommSemiring A⦄ ⦃algRA : HopfAlgebra R A⦄
+      ⦃sA : CommSemiring A⦄ ⦃algRA : HopfAlgebra R A⦄ (a b : A)
+      ⦃sA : CommSemiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
+      ⦃sA : Semiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
+      ⦃sA : Semiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
+      ⦃sA : Semiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
+      ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄ {X : Set A} (S : A →ₐ⟨ R ⟩ A ᵐᵒᵖ) where
+      ⦃sC : Semiring C⦄ ⦃algRC : HopfAlgebra R C⦄
+      ⦃sC : Semiring C⦄ ⦃algRC : HopfAlgebra R C⦄ where
+    -- `A`.
+    -- antipode identities on `X`, then the underlying linear map gives a Hopf algebra structure on
+    -- If `A` is generated as an `R`-algebra by `X`, and `S : A →ₐ⟨ R ⟩ A ᵐᵒᵖ` satisfies the two
+    -- The antipode of a commutative Hopf algebra as an algebra hom.
+    -- The antipode of a commutative Hopf algebra as an anti-algebra hom.
+    abbrev pub of_antipode_of_adjoin :
+    AddCommMonoid-to_add_monoid, CommMonoid-to_monoid, Monoid-to_mul, Monoid-to_mul_one_class,
+    Algebra-TensorProduct-algebra, Algebra-TensorProduct-semiring
+    algebra_homs, algebras, basics, orders, semirings, subalgebras, tensor_products
+    AlgHom-comm_monoid_with_conv, AlgHom-has_mul_with_conv, AlgHom-has_one_with_conv,
+    AlgHom-monoid_with_conv
+    antipode-comp-mul-comp_comm = Injective.unfold WithConv.to_conv-Injective _ _ (
+    antipode-mul-id = WithConv.ext (
+    antipode-mul_antidistrib a b =
+    antipode_alg_hom =
+    antipode_alg_hom_apply a = refl
+    antipode_alg_hom_op =
+    antipode_alg_hom_op-map-mul x y = in_eq (
+    antipode_alg_hom_op_apply a = refl
+    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, Injectiveᵖ, OrderTop-to_top, Set,
+    Coded, Inv, ap, ap₂, fun_ext⁻, in_all, in_eq, in_refl, law, out_eq, recode, refl, sym, 𝟙, ◌*◌,
+    comm_group_with_conv as AlgHom-comm_group_with_conv
+    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
+    conv_inv as AlgHom-conv_inv, conv_group as AlgHom-conv_group,
+    conv_mul-id-eq-one_of_adjoin-eq-top hX h =
+    HopfAlgebra, HopfAlgebra-to_hopf_algebra_struct, HopfAlgebraStruct,
+    HopfAlgebra.antipode_alg_hom_op_apply, HopfAlgebra.antipode_alg_hom_apply,
+    HopfAlgebra.to_linear_map-antipode_alg_hom)
+    HopfAlgebraStruct-to_bialgebra
+    id-conv_mul-eq-one_of_adjoin-eq-top hX h =
+    id-mul-antipode = WithConv.ext (
+    LinearMap-conv_algebra, LinearMap-conv_mul, LinearMap-conv_semiring,
+    LinearMap-has_one_with_conv_id
+    mod _ {f : A →ₗ⟨ R ⟩ A} where
+    mod _ {μ} {B : Type μ} ⦃cB : Coded B⦄ ⦃sB : Semiring B⦄ ⦃algRB : HopfAlgebraStruct R B⦄
+    mod _ {μ} {C : Type μ} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄
+    mod _ ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
+    Monoid-to_one, MulOne-to_mul, MulOne-to_one, left_inv-eq_right_inv, mul-one
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Semiring,
+    of_antipode_of_adjoin hX hxr hxl =
+    pub antipode-comp-mul-comp_comm :
+    pub antipode-mul-id :
+    pub antipode-mul_antidistrib : (a b : A)
+    pub antipode_alg_hom_apply : (a : A) → ⟦ antipode_alg_hom ⟧ a ≡ ⟦ antipode R {A = A} ⟧ a
+    pub antipode_alg_hom_op-map-mul : (x y : A)
+    pub antipode_alg_hom_op_apply :
+    pub conv_mul-id-eq-one_of_adjoin-eq-top :
+    pub from mathlib.RingTheory.Bialgebra.TensorProduct.Coalgebra.Repr use
+    pub from mathlib.RingTheory.Coalgebra.Convolution.Coalgebra.Repr use conv_mul_apply
+    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use algebra_map_apply
+    pub id-conv_mul-eq-one_of_adjoin-eq-top :
+    pub id-mul-antipode :
+    Semiring-to_add_comm_monoid
+    Set-has_membership, Surjective, ⊤
+    TensorProduct-coalgebra, TensorProduct-coalgebra_struct
+    unfoldable pub antipode_alg_hom : A →ₐ⟨ R ⟩ A
+    unfoldable pub antipode_alg_hom_op : A →ₐ⟨ R ⟩ A ᵐᵒᵖ
+    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+    unfoldable pub from mathlib.RingTheory.Bialgebra.TensorProduct.Coalgebra.Repr use tmul
+    unfoldable pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra.Repr use arbitrary
+    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
+    unfolding AlgHom.of_linear_map DFunLike.coe antipode_alg_hom
+    unfolding AlgHom.of_linear_map DFunLike.coe antipode_alg_hom_op MulOpposite.op_add_equiv
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe MulOpposite.op_add_equiv MulOpposite.op_equiv MulOpposite.op_linear_equiv
+    ◌+◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+  antipode-mul_distrib a b = rw (antipode-mul_antidistrib a b) (mul_comm _ _)
+  comul_right_inv {R} {C} =
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄
+  pub antipode-mul_distrib {ℓ κ} :
+  pub comul_right_inv {ℓ κ} :
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul'_apply
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use
+  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use mul_hom_class
+  pub from mathlib.Algebra.Algebra.Opposite.MulOpposite use algebra_map_apply
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, adjoin_induction, mem-top
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-map
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum-product, sum_comm
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum, sum-mul
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+  pub from mathlib.Algebra.Opposites.MulOpposite use
+  pub from mathlib.Data.Finset.Prod.Finset use map-swap-product
+  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use comm_tmul, ext'
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor-tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map-tmul
+  pub from mathlib.RingTheory.Bialgebra.Convolution.AlgHom use
+  pub from mathlib.RingTheory.Bialgebra.Convolution.BialgHom use conv_precomp-eq-conv_postcomp
+  pub from mathlib.RingTheory.Bialgebra.Hom.BialgHom use to_alg_hom
+  pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra use IsCocomm, Repr, comul, counit
+  pub from mathlib.RingTheory.Coalgebra.Convolution.AlgHom use conv_postcomp
+  pub from mathlib.RingTheory.Coalgebra.Convolution.LinearMap use
+  pub from mathlib.RingTheory.Coalgebra.TensorProduct.TensorProduct use counit-tmul
+  pub from mathlib.RingTheory.HopfAlgebra.Basic.HopfAlgebra use
+  pub mod AlgebraTensorModule where
+  pub mod Repr where
+  pub mod TensorProduct where
+  pub to_linear_map-antipode_alg_hom {ℓ κ} :
+  to_linear_map-antipode_alg_hom = refl
+  unfoldable pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul'
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id, of_linear_map, to_linear_map
+  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.MulOpposite use op_add_equiv
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Opposite.MulOpposite use op_linear_equiv
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv
+  unfoldable pub from mathlib.Base.Int.Int use computes
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor, r_tensor
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
+  unfolding AddCon.lift AddCon.lift_on AddCon.mk' Algebra.linear_map DFunLike.coe Equiv.refl
+  unfolding AlgHom.of_linear_map AlgHom.to_linear_map DFunLike.coe antipode_alg_hom
+--
+--
+--
+--          |
+--          |
+--          δ
+--          μ
+--   `HopfAlgebra.of_surjective`, which transfers the Hopf algebra axioms along a surjective
+--   algebra hom `S : A →ₐ⟨ R ⟩ A ᵐᵒᵖ` satisfying the antipode identities on a generating set.
+--   bialgebra homomorphism intertwining the antipodes.
+-- # Convolution product on Hopf algebra maps
+-- - `HopfAlgebra.of_antipode_of_adjoin`, which upgrades a bialgebra `A` to a Hopf algebra given an
+-- ```
+-- ```
+-- algebras and multiplication is given by
+-- Authors: Yaël Dillies, Michał Mrugała, Yunzhou Xie
+-- Copyright (c) 2025 Yaël Dillies, Michał Mrugała, Yunzhou Xie. All rights reserved.
+-- diagrammatically, where `μ` stands for multiplication and `δ` for comultiplication.
+-- f * g = f g
+-- It also provides:
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file constructs the ring structure on bialgebra homs `C → A` where `C` and `A` are Hopf
+-- |   |   / \
+-- |   |   \ /
+-- ── rulesets
 from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
 from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
 from mathlib.Algebra.Algebra.Hom use ◌→ₐ⟨◌⟩◌
 from mathlib.Algebra.Algebra.Opposite use MulOpposite-algebra
 from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
 from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
 from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
-use mathlib.Algebra.Group.Commute.Defs.Commute
 from mathlib.Algebra.Group.Defs use CommGroup, Group
 from mathlib.Algebra.Group.DivInvMonoid use zpow_rec
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
 from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_one_hom_class, map-add, map-mul, map-one
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, CommMonoid-to_monoid, Monoid-to_mul, Monoid-to_mul_one_class,
-    Monoid-to_one, MulOne-to_mul, MulOne-to_one, left_inv-eq_right_inv, mul-one
 from mathlib.Algebra.Group.Opposite use MulOpposite-add_comm_monoid
 from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul, mul_assoc, mul_comm
 from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
 from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
 from mathlib.Algebra.Module.Opposite use MulOpposite-has_module
 from mathlib.Algebra.Opposites use MulOpposite, MulOpposite-coded, MulOpposite-has_mul, ◌ᵐᵒᵖ
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Semiring,
-    Semiring-to_add_comm_monoid
 from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
 from mathlib.Algebra.WithConv use WithConv, WithConv-coded
-use mathlib.Algebra.WithConv.WithConv
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Data.Zero use npow_rec
-use mathlib.Core.Prelude.List
 from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
 from mathlib.Instances.Parts.Ring use
-    algebra_homs, algebras, basics, orders, semirings, subalgebras, tensor_products
 from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
-use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Logic.Function.Conjugate use Semiconjᵖ
-use mathlib.Logic.Function.Conjugate.Semiconj
 from mathlib.Prelude.Base use
-    Coded, Inv, ap, ap₂, fun_ext⁻, in_all, in_eq, in_refl, law, out_eq, recode, refl, sym, 𝟙, ◌*◌,
-    ◌+◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, Injectiveᵖ, OrderTop-to_top, Set,
-    Set-has_membership, Surjective, ⊤
 from mathlib.RingTheory.Bialgebra.Basic use Bialgebra, Bialgebra-to_algebra, Bialgebra-to_coalgebra
-use mathlib.RingTheory.Bialgebra.Basic.Bialgebra
 from mathlib.RingTheory.Bialgebra.Convolution use
-    AlgHom-comm_monoid_with_conv, AlgHom-has_mul_with_conv, AlgHom-has_one_with_conv,
-    AlgHom-monoid_with_conv
 from mathlib.RingTheory.Bialgebra.Hom use BialgHom-fun_like-coe, ◌→ₐc⟨◌⟩◌
 from mathlib.RingTheory.Coalgebra.Basic use Coalgebra-to_coalgebra_struct
 from mathlib.RingTheory.Coalgebra.Convolution use
-    LinearMap-conv_algebra, LinearMap-conv_mul, LinearMap-conv_semiring,
-    LinearMap-has_one_with_conv_id
-use mathlib.RingTheory.Coalgebra.Convolution.CoalgHom
 from mathlib.RingTheory.Coalgebra.TensorProduct use
-    TensorProduct-coalgebra, TensorProduct-coalgebra_struct
 from mathlib.RingTheory.HopfAlgebra.Basic use
-    HopfAlgebra, HopfAlgebra-to_hopf_algebra_struct, HopfAlgebraStruct,
-    HopfAlgebraStruct-to_bialgebra
 from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-algebra, Algebra-TensorProduct-semiring
 mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
-pub mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use
-      commutes, comp-to_linear_map, fun_like, to_linear_map-Injective
-  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use mul_hom_class
-  pub from mathlib.RingTheory.Bialgebra.Convolution.AlgHom use
-      comm_monoid_with_conv, monoid_with_conv, to_linear_map-conv_mul, to_linear_map-conv_one
-  pub from mathlib.RingTheory.Coalgebra.Convolution.AlgHom use conv_postcomp
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id, of_linear_map, to_linear_map
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
-
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use
-      Commute-algebra_map_left, commutes, linear_map_apply
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, adjoin_induction, mem-top
-  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use algebra_map_apply
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        alg_hom_of_linear_map_tensor_product, lmul', lmul'', map
-
 mod BialgHom where
-  pub from mathlib.RingTheory.Bialgebra.Convolution.BialgHom use conv_precomp-eq-conv_postcomp
-  pub from mathlib.RingTheory.Bialgebra.Hom.BialgHom use to_alg_hom
-
 mod Coalgebra where
-  pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra use IsCocomm, Repr, comul, counit
-
-  pub mod Repr where
-    pub from mathlib.RingTheory.Bialgebra.TensorProduct.Coalgebra.Repr use
-        mul, mul-index, mul_left, mul_right, tmul-index, tmul_left, tmul_right
-    pub from mathlib.RingTheory.Coalgebra.Convolution.Coalgebra.Repr use conv_mul_apply
-    unfoldable pub from mathlib.RingTheory.Bialgebra.TensorProduct.Coalgebra.Repr use tmul
-    unfoldable pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra.Repr use arbitrary
-
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-map
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum-product, sum_comm
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum, sum-mul
-  pub from mathlib.Data.Finset.Prod.Finset use map-swap-product
-
-pub mod HopfAlgebra where
-  pub from mathlib.RingTheory.HopfAlgebra.Basic.HopfAlgebra use
-      antipode, antipode-one, counit-comp-antipode, mul-antipode-l_tensor-comul,
-      mul-antipode-r_tensor-comul, of_conv_inverse, sum-antipode-mul-eq-algebra_map-counit,
-      sum-mul-antipode-eq-algebra_map-counit
-
 mod Int where
-  unfoldable pub from mathlib.Base.Int.Int use computes
-
-pub mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul'_apply
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      comp-id, comp_apply, ext, ext_ring, id, id_apply
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor-tmul
-  pub from mathlib.RingTheory.Coalgebra.Convolution.LinearMap use
-      AlgHom-comp-conv_mul_distrib, AlgHom-comp-conv_one, conv_mul_def, conv_one_apply, conv_one_def
-  unfoldable pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul'
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compl₂, flip, lcompₛₗ, mk₂, mk₂', mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor, r_tensor
-
 mod MulOpposite where
-  pub from mathlib.Algebra.Algebra.Opposite.MulOpposite use algebra_map_apply
-  pub from mathlib.Algebra.Opposites.MulOpposite use
-      op, op-Injective, unop, unop-mul, unop-one, unop-op
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.MulOpposite use op_add_equiv
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Opposite.MulOpposite use op_linear_equiv
-  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv
-
 mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
-
 mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use comm_tmul, ext'
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map-tmul
-  pub from mathlib.RingTheory.Coalgebra.TensorProduct.TensorProduct use counit-tmul
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      lift, lift_add_hom, lift_aux, comm
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
-
-  pub mod AlgebraTensorModule where
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        lift, map, mk
-
-pub mod HopfAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
-    pub antipode-comp-mul-comp_comm :
-        antipode R ∘ₗ LinearMap.mul' R A ∘ₗ (TensorProduct.comm R A A).to_linear_map
-        ≡ LinearMap.mul' R A ∘ₗ TensorProduct.map (antipode R) (antipode R)
-    antipode-comp-mul-comp_comm = Injective.unfold WithConv.to_conv-Injective _ _ (
-        left_inv-eq_right_inv {a = WithConv.to_conv m'}
-          (conv_eq_one _ _ λ a b.
-            Finset.sum_congr refl
-              (λ i _. ap₂ ◌*◌ (LinearMap.comp_apply _ _ _ ∙ ap ⟦ S ⟧ (mc _ _)) (mc _ _))
-            ∙ k1 a b)
-          (conv_eq_one _ _
-            λ a b. Finset.sum_congr refl (λ i _. ap₂ ◌*◌ (mc _ _) (mm _ _)) ∙ k2 a b))
-      where
-        ℛ : (x : A) → Coalgebra.Repr R x (A × A)
-        ℛ x = Coalgebra.Repr.arbitrary R x
-
-        S : A →ₗ⟨ R ⟩ A
-        S = antipode R
-
-        ε : A →ₗ⟨ R ⟩ R
-        ε = Coalgebra.counit
-
-        m' : A ⊗⟨ R ⟩ A →ₗ⟨ R ⟩ A
-        m' = LinearMap.mul' R A ∘ₗ (TensorProduct.comm R A A).to_linear_map
-
-        mc : (x y : A) → ⟦ m' ⟧ (x ⊗ₜ⟨ R ⟩ y) ≡ y * x
-        mc x y =
-            LinearMap.comp_apply _ _ (x ⊗ₜ⟨ R ⟩ y)
-            ∙ ap ⟦ LinearMap.mul' R A ⟧ (
-                fun_ext⁻ (LinearEquiv.coe-coe (TensorProduct.comm R A A)) (x ⊗ₜ⟨ R ⟩ y)
-                ∙ TensorProduct.comm_tmul R A A x y)
-            ∙ LinearMap.mul'_apply
-
-        mm : (x y : A)
-            → ⟦ LinearMap.mul' R A ∘ₗ TensorProduct.map S S ⟧ (x ⊗ₜ⟨ R ⟩ y) ≡ ⟦ S ⟧ x * ⟦ S ⟧ y
-        mm x y =
-            LinearMap.comp_apply _ _ (x ⊗ₜ⟨ R ⟩ y)
-            ∙ ap ⟦ LinearMap.mul' R A ⟧ (TensorProduct.map-tmul S S x y)
-            ∙ LinearMap.mul'_apply
-
-        conv_eq_one : (f g : A ⊗⟨ R ⟩ A →ₗ⟨ R ⟩ A)
-            → ((a b : A)
-                → ∑∈ ((ℛ a).index ×ˢᶠ (ℛ b).index) (λ i.
-                  ⟦ f ⟧ ((ℛ a).left i.0 ⊗ₜ⟨ R ⟩ (ℛ b).left i.1)
-                  * ⟦ g ⟧ ((ℛ a).right i.0 ⊗ₜ⟨ R ⟩ (ℛ b).right i.1))
-                  ≡ ⟦ algebra_map R A ⟧ (⟦ ε ⟧ a * ⟦ ε ⟧ b))
-            → WithConv.to_conv f * WithConv.to_conv g ≡ 𝟙
-        conv_eq_one f g h = WithConv.ext (
-            TensorProduct.ext' λ a b.
-              Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.tmul (ℛ a) (ℛ b)) _ _
-              ∙ Finset.sum_congr (Coalgebra.Repr.tmul-index (ℛ a) (ℛ b)) (λ i _.
-                ap₂ (λ x y. ⟦ f ⟧ x * ⟦ g ⟧ y) (Coalgebra.Repr.tmul_left (ℛ a) (ℛ b) i)
-                  (Coalgebra.Repr.tmul_right (ℛ a) (ℛ b) i))
-              ∙ h a b
-              ∙ sym (
-                  LinearMap.conv_one_apply {R = R} (a ⊗ₜ⟨ R ⟩ b)
-                  ∙ ap ⟦ algebra_map R A ⟧
-                      (TensorProduct.counit-tmul a b ∙ smul-eq-mul _ _ ∙ mul_comm _ _)))
-
-        k1 : (a b : A)
-            → ∑∈
-                ((ℛ a).index ×ˢᶠ (ℛ b).index)
-                (λ i. ⟦ S ⟧ ((ℛ b).left i.1 * (ℛ a).left i.0) * ((ℛ b).right i.1 * (ℛ a).right i.0))
-              ≡ ⟦ algebra_map R A ⟧ (⟦ ε ⟧ a * ⟦ ε ⟧ b)
-        k1 a b =
-            ap
-              (λ s.
-                ∑∈ s λ i.
-                  ⟦ S ⟧ ((ℛ b).left i.1 * (ℛ a).left i.0) * ((ℛ b).right i.1 * (ℛ a).right i.0))
-              (sym (Finset.map-swap-product (ℛ a).index (ℛ b).index))
-            ∙ Finset.sum-map _ _ _
-            ∙ Finset.sum_congr (sym (Coalgebra.Repr.mul-index (ℛ b) (ℛ a))) (λ i _.
-              unfold DFunLike.coe in
-              ap₂ (λ u v. ⟦ S ⟧ u * v) (sym (Coalgebra.Repr.mul_left (ℛ b) (ℛ a) i))
-                (sym (Coalgebra.Repr.mul_right (ℛ b) (ℛ a) i)))
-            ∙ sum-antipode-mul-eq-algebra_map-counit (Coalgebra.Repr.mul (ℛ b) (ℛ a))
-            ∙ ap ⟦ algebra_map R A ⟧ (Bialgebra.counit-mul b a ∙ mul_comm _ _)
-
-        inner : (a b : A) (x : A × A)
-            → ∑∈
-                (ℛ a).index
-                (λ y. (ℛ b).left x * (ℛ a).left y * (⟦ S ⟧ ((ℛ a).right y) * ⟦ S ⟧ ((ℛ b).right x)))
-              ≡ ⟦ algebra_map R A ⟧ (⟦ ε ⟧ a) * ((ℛ b).left x * ⟦ S ⟧ ((ℛ b).right x))
-        inner a b x =
-            Finset.sum_congr refl
-              (λ y _. mul_assoc ((ℛ b).left x) _ _ ∙ ap ((ℛ b).left x *◌) (sym (mul_assoc _ _ _)))
-            ∙ sym (
-                Finset.mul-sum (ℛ a).index
-                  (λ y. (ℛ a).left y * ⟦ S ⟧ ((ℛ a).right y) * ⟦ S ⟧ ((ℛ b).right x))
-                  ((ℛ b).left x))
-            ∙ ap ((ℛ b).left x *◌) (
-                sym (
-                  Finset.sum-mul (ℛ a).index (λ y. (ℛ a).left y * ⟦ S ⟧ ((ℛ a).right y))
-                    (⟦ S ⟧ ((ℛ b).right x)))
-                ∙ ap (◌* ⟦ S ⟧ ((ℛ b).right x)) (sum-mul-antipode-eq-algebra_map-counit (ℛ a)))
-            ∙ sym (
-                Commute.left_comm
-                  (Algebra.Commute-algebra_map_left {R = R} (⟦ ε ⟧ a) ((ℛ b).left x))
-                  (⟦ S ⟧ ((ℛ b).right x)))
-
-        k2 : (a b : A)
-            → ∑∈ ((ℛ a).index ×ˢᶠ (ℛ b).index) (λ i.
-              (ℛ b).left i.1 * (ℛ a).left i.0 * (⟦ S ⟧ ((ℛ a).right i.0) * ⟦ S ⟧ ((ℛ b).right i.1)))
-              ≡ ⟦ algebra_map R A ⟧ (⟦ ε ⟧ a * ⟦ ε ⟧ b)
-        k2 a b =
-            ap
-              (λ s. ∑∈ s λ i.
-                (ℛ b).left i.1
-                * (ℛ a).left i.0
-                * (⟦ S ⟧ ((ℛ a).right i.0) * ⟦ S ⟧ ((ℛ b).right i.1)))
-              (sym (Finset.map-swap-product (ℛ a).index (ℛ b).index))
-            ∙ Finset.sum-map _ _ _
-            ∙ Finset.sum-product (ℛ b).index (ℛ a).index _
-            ∙ Finset.sum_congr refl (λ x _. unfold DFunLike.coe in inner a b x)
-            ∙ sym (Finset.mul-sum (ℛ b).index (λ x. (ℛ b).left x * ⟦ S ⟧ ((ℛ b).right x)) _)
-            ∙ ap (⟦ algebra_map R A ⟧ (⟦ ε ⟧ a) *◌) (sum-mul-antipode-eq-algebra_map-counit (ℛ b))
-            ∙ sym (map-mul {M = R} {F = R →+* A} (algebra_map R A) _ _)
-
-    pub antipode-mul_antidistrib : (a b : A)
-        → ⟦ antipode R {A = A} ⟧ (a * b) ≡ ⟦ antipode R {A = A} ⟧ b * ⟦ antipode R {A = A} ⟧ a
-    unfolding DFunLike.coe
-    antipode-mul_antidistrib a b =
-        let h = ap (λ f. ⟦ f ⟧ (b ⊗ₜ⟨ R ⟩ a)) antipode-comp-mul-comp_comm in
-        simp (TensorProduct.comm_tmul, LinearMap.mul'_apply, TensorProduct.map-tmul) at h
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
-    pub antipode_alg_hom_op-map-mul : (x y : A)
-        → ⟦ (MulOpposite.op_linear_equiv R {M = A}).to_linear_map ∘ₗ antipode R ⟧ (x * y)
-          ≐ ⟦ (MulOpposite.op_linear_equiv R {M = A}).to_linear_map ∘ₗ antipode R ⟧ x
-            * ⟦ (MulOpposite.op_linear_equiv R {M = A}).to_linear_map ∘ₗ antipode R ⟧ y
-    antipode_alg_hom_op-map-mul x y = in_eq (
-        Injective.unfold MulOpposite.op-Injective _ _
-          unfold DFunLike.coe MulOpposite MulOpposite.op_add_equiv MulOpposite.op_linear_equiv in
-            simp (antipode-mul_antidistrib {R = R} {A = A}))
-
-    -- The antipode of a commutative Hopf algebra as an anti-algebra hom.
-    unfoldable pub antipode_alg_hom_op : A →ₐ⟨ R ⟩ A ᵐᵒᵖ
-    unfolding DFunLike.coe MulOpposite.op_add_equiv MulOpposite.op_equiv MulOpposite.op_linear_equiv
-    antipode_alg_hom_op =
-        AlgHom.of_linear_map ((MulOpposite.op_linear_equiv R).to_linear_map ∘ₗ antipode R)
-          (in_eq (Injective.unfold MulOpposite.op-Injective _ 𝟙 (simp antipode-one)))
-          antipode_alg_hom_op-map-mul
-
-    pub antipode_alg_hom_op_apply :
-        (a : A) → ⟦ antipode_alg_hom_op ⟧ a ≡ MulOpposite.op (⟦ antipode R {A = A} ⟧ a)
-    unfolding AlgHom.of_linear_map DFunLike.coe antipode_alg_hom_op MulOpposite.op_add_equiv
-        MulOpposite.op_linear_equiv
-    antipode_alg_hom_op_apply a = refl
-
-  pub antipode-mul_distrib {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : CommSemiring A⦄ ⦃algRA : HopfAlgebra R A⦄ (a b : A)
-      → ⟦ antipode R {A = A} ⟧ (a * b) ≡ ⟦ antipode R {A = A} ⟧ a * ⟦ antipode R {A = A} ⟧ b
-  antipode-mul_distrib a b = rw (antipode-mul_antidistrib a b) (mul_comm _ _)
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : CommSemiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
-    -- The antipode of a commutative Hopf algebra as an algebra hom.
-    unfoldable pub antipode_alg_hom : A →ₐ⟨ R ⟩ A
-    antipode_alg_hom =
-        AlgHom.of_linear_map (antipode R) (in_eq antipode-one)
-          (recode (antipode-mul_distrib {R = R} {A = A}))
-
-    pub antipode_alg_hom_apply : (a : A) → ⟦ antipode_alg_hom ⟧ a ≡ ⟦ antipode R {A = A} ⟧ a
-    unfolding AlgHom.of_linear_map DFunLike.coe antipode_alg_hom
-    antipode_alg_hom_apply a = refl
-
-  pub to_linear_map-antipode_alg_hom {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : CommSemiring A⦄ ⦃algRA : HopfAlgebra R A⦄
-      → AlgHom.to_linear_map (antipode_alg_hom R A) ≡ antipode R
-  unfolding AlgHom.of_linear_map AlgHom.to_linear_map DFunLike.coe antipode_alg_hom
-  to_linear_map-antipode_alg_hom = refl
-
-pub mod LinearMap where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄
-      ⦃sC : Semiring C⦄ ⦃algRC : HopfAlgebra R C⦄ where
-    pub antipode-mul-id :
-        WithConv.to_conv (HopfAlgebra.antipode R {A = C}) * WithConv.to_conv id ≡ 𝟙
-    unfolding DFunLike.coe
-    antipode-mul-id = WithConv.ext (
-        ext λ c.
-          Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.arbitrary R c) _ _
-          ∙ HopfAlgebra.sum-antipode-mul-eq-algebra_map-counit (Coalgebra.Repr.arbitrary R c)
-          ∙ sym (conv_one_apply c))
-
-    pub id-mul-antipode :
-        WithConv.to_conv (id {M = C}) * WithConv.to_conv (HopfAlgebra.antipode R) ≡ 𝟙
-    unfolding DFunLike.coe
-    id-mul-antipode = WithConv.ext (
-        ext λ c.
-          Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.arbitrary R c) _ _
-          ∙ HopfAlgebra.sum-mul-antipode-eq-algebra_map-counit (Coalgebra.Repr.arbitrary R c)
-          ∙ sym (conv_one_apply c))
-
-pub mod HopfAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
-    mod _ {f : A →ₗ⟨ R ⟩ A} where
-      -- The antipode is the unique left convolution inverse of the identity: any `R`-linear map `f`
-      -- with `f * id ≡ 𝟙` in the convolution monoid equals the antipode.
-      pub eq-antipode_of_conv_mul-id-eq-one :
-          (h : WithConv.to_conv f * WithConv.to_conv LinearMap.id ≡ 𝟙) → f ≡ antipode R
-      unfolding Injectiveᵖ
-      eq-antipode_of_conv_mul-id-eq-one h = out_eq (
-          WithConv.to_conv-Injective
-          ⬝ f
-          ⬝ antipode R
-          ⬝ in_eq (left_inv-eq_right_inv h LinearMap.id-mul-antipode))
-
-      -- The antipode is the unique right convolution inverse of the identity: any `R`-linear map
-      -- `f` with `id * f ≡ 𝟙` in the convolution monoid equals the antipode.
-      pub eq-antipode_of_id-conv_mul-eq-one :
-          (h : WithConv.to_conv LinearMap.id * WithConv.to_conv f ≡ 𝟙) → f ≡ antipode R
-      unfolding Injectiveᵖ
-      eq-antipode_of_id-conv_mul-eq-one h = out_eq (
-          WithConv.to_conv-Injective
-          ⬝ f
-          ⬝ antipode R
-          ⬝ in_eq (sym (left_inv-eq_right_inv LinearMap.antipode-mul-id h)))
-
-    mod _ {μ} {B : Type μ} ⦃cB : Coded B⦄ ⦃sB : Semiring B⦄ ⦃algRB : HopfAlgebraStruct R B⦄
-        (f : A →ₐc⟨ R ⟩ B) (hf : Surjective ⟦ f ⟧)
-        (map_antipode : (a : A)
-          → ⟦ f ⟧ (⟦ antipode R {A = A} ⟧ a) ≐ ⟦ antipode R {A = B} ⟧ (⟦ f ⟧ a)) where
-      pub of_surjective-antipode-conv_mul-id :
-          WithConv.to_conv (antipode R {A = B}) * WithConv.to_conv LinearMap.id ≐ 𝟙
-      unfolding DFunLike.coe Semiconjᵖ
-      of_surjective-antipode-conv_mul-id = in_eq (
-          Injective.unfold (CoalgHom.conv_precomp-Injective hf)
-            (WithConv.to_conv (antipode R) * WithConv.to_conv LinearMap.id) 𝟙
-            (map-mul
-                ⦃mhF = AlgHom.mul_hom_class {R = R} {A = WithConv (B →ₗ⟨ R ⟩ B)}
-                  {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄
-                (CoalgHom.conv_precomp f.to_coalg_hom) (WithConv.to_conv (antipode R))
-                (WithConv.to_conv LinearMap.id)
-              ∙ ap₂ (λ x y. x * y) (BialgHom.conv_precomp-eq-conv_postcomp f (in_all map_antipode))
-                  (BialgHom.conv_precomp-eq-conv_postcomp f
-                    (Semiconj.fold {gb = ⟦ LinearMap.id {R = R} {M = B} ⟧} λ (_ : A). refl))
-              ∙ sym (
-                  map-mul
-                    ⦃mhF = AlgHom.mul_hom_class {R = R} {A = WithConv (A →ₗ⟨ R ⟩ A)}
-                      {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄
-                    (AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f))
-                    (WithConv.to_conv (antipode R)) (WithConv.to_conv LinearMap.id))
-              ∙ ap (λ x. ⟦ AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f) ⟧ x)
-                  LinearMap.antipode-mul-id
-              ∙ map-one
-                  ⦃ohF = MonoidHomClass-to_one_hom_class
-                    ⦃a = AlgHom.fun_like {R = R} {A = WithConv (A →ₗ⟨ R ⟩ A)}
-                      {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄⦄
-                  (AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f))
-              ∙ sym (
-                  map-one
-                    ⦃ohF = MonoidHomClass-to_one_hom_class
-                      ⦃a = AlgHom.fun_like {R = R} {A = WithConv (B →ₗ⟨ R ⟩ B)}
-                        {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄⦄
-                    (CoalgHom.conv_precomp f.to_coalg_hom))))
-
-      pub of_surjective-id-conv_mul-antipode :
-          WithConv.to_conv (LinearMap.id {M = B}) * WithConv.to_conv (antipode R) ≐ 𝟙
-      unfolding DFunLike.coe Semiconjᵖ
-      of_surjective-id-conv_mul-antipode = in_eq (
-          Injective.unfold (CoalgHom.conv_precomp-Injective {h = f.to_coalg_hom} hf)
-            (WithConv.to_conv LinearMap.id * WithConv.to_conv (antipode R)) 𝟙
-            (map-mul
-                ⦃mhF = AlgHom.mul_hom_class {R = R} {A = WithConv (B →ₗ⟨ R ⟩ B)}
-                  {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄
-                (CoalgHom.conv_precomp f.to_coalg_hom) _ _
-              ∙ ap₂ ◌*◌
-                  (BialgHom.conv_precomp-eq-conv_postcomp f
-                    (Semiconj.fold {gb = ⟦ LinearMap.id {R = R} {M = B} ⟧} λ (_ : A). refl))
-                  (BialgHom.conv_precomp-eq-conv_postcomp f (in_all map_antipode))
-              ∙ sym (
-                  map-mul
-                    ⦃mhF = AlgHom.mul_hom_class {R = R} {A = WithConv (A →ₗ⟨ R ⟩ A)}
-                      {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄
-                    (AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f)) _ _)
-              ∙ ap (λ z. ⟦ AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f) ⟧ z)
-                  LinearMap.id-mul-antipode
-              ∙ map-one
-                  ⦃ohF = MonoidHomClass-to_one_hom_class
-                    ⦃a = AlgHom.fun_like {R = R} {A = WithConv (A →ₗ⟨ R ⟩ A)}
-                      {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄⦄
-                  (AlgHom.conv_postcomp {C = A} (BialgHom.to_alg_hom f))
-              ∙ sym (
-                  map-one
-                    ⦃ohF = MonoidHomClass-to_one_hom_class
-                      ⦃a = AlgHom.fun_like {R = R} {A = WithConv (B →ₗ⟨ R ⟩ B)}
-                        {B = WithConv (A →ₗ⟨ R ⟩ B)}⦄⦄
-                    (CoalgHom.conv_precomp f.to_coalg_hom))))
-
-      -- Transfer the Hopf algebra axioms along a surjective bialgebra homomorphism
-      -- intertwining the antipodes.
-      abbrev pub of_surjective : HopfAlgebra R B
-      of_surjective =
-          of_conv_inverse (antipode R) of_surjective-antipode-conv_mul-id
-            of_surjective-id-conv_mul-antipode
-
-pub mod LinearMap where
-  pub comul_right_inv {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄
-      ⦃sC : Semiring C⦄ ⦃algRC : HopfAlgebra R C⦄
-      → WithConv.to_conv Coalgebra.comul
-          * WithConv.to_conv (Coalgebra.comul {A = C} ∘ₗ HopfAlgebra.antipode R)
-        ≡ 𝟙
-  unfolding AddCon.lift AddCon.lift_on AddCon.mk' Algebra.linear_map DFunLike.coe Equiv.refl
-      FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
-      FreeAddMonoid.to_list compl₂ flip lcompₛₗ mk₂ mk₂' mk₂'ₛₗ mul' to_add_monoid_hom
-      to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk TensorProduct.lift
-      TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map TensorProduct.mk
-      TensorProduct.tmul
-  comul_right_inv {R} {C} =
-      let δ = Coalgebra.comul {A = C} in
-      let ε = Coalgebra.counit in
-      let S = HopfAlgebra.antipode R in
-      let m = TensorProduct.map id S in
-      let μ = mul' R (C ⊗⟨ R ⟩ C) in
-      let e1 : TensorProduct.map δ (δ ∘ₗ S) ≡ TensorProduct.map δ δ ∘ₗ m =
-        TensorProduct.ext' ⦃modR₂P₂ = _⦄ λ x y. refl in
-      let h1 : μ ∘ₗ TensorProduct.map δ δ ≡ δ ∘ₗ mul' R C =
-        TensorProduct.ext' λ x y. sym (Bialgebra.comul-mul x y) in
-      let e2 : WithConv.to_conv (mul' R C ∘ₗ m ∘ₗ δ)
-          ≡ WithConv.to_conv (Algebra.linear_map R C ∘ₗ ε) =
-        sym (conv_mul_def (WithConv.to_conv id) (WithConv.to_conv S))
-        ∙ id-mul-antipode
-        ∙ conv_one_def in
-      let h2 : δ ∘ₗ Algebra.linear_map R C ≡ Algebra.linear_map R (C ⊗⟨ R ⟩ C) = ext_ring (
-        ap (λ z. ⟦ δ ⟧ z) (map-one {M = R} (algebra_map R C))
-        ∙ Bialgebra.comul-one
-        ∙ sym (map-one {M = R} (algebra_map R (C ⊗⟨ R ⟩ C)))) in
-      conv_mul_def (WithConv.to_conv δ) (WithConv.to_conv (δ ∘ₗ S))
-      ∙ ap WithConv.to_conv (
-          ap (λ g. μ ∘ₗ g ∘ₗ δ) e1
-          ∙ ap (λ f. f ∘ₗ m ∘ₗ δ) h1
-          ∙ ap (λ x. δ ∘ₗ x.of_conv) e2
-          ∙ ap (λ f. f ∘ₗ ε) h2)
-      ∙ sym conv_one_def
-
-pub mod AlgHom where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
-    mod _ {μ} {C : Type μ} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄
-        ⦃sC : CommSemiring C⦄ ⦃biaRC : Bialgebra R C⦄ ⦃algRA : HopfAlgebra R A⦄ where
-      instance abbrev pub conv_inv : Inv (WithConv (A →ₐ⟨ R ⟩ C))
-      conv_inv = record {
-        inv = λ f. record { of_conv = comp f.of_conv (HopfAlgebra.antipode_alg_hom R A) };
-      }
-
-      instance abbrev pub conv_group : Group (WithConv (A →ₐ⟨ R ⟩ C))
-      conv_group = record {
-        to_div_inv_monoid = record {
-          to_monoid = monoid_with_conv;
-          to_inv = conv_inv;
-          to_div = record { div = DivInvMonoid.div' };
-          to_zpow = record { zpow = zpow_rec npow_rec };
-          div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
-          zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
-          zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
-          zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
-        };
-        inv_mul_cancel' =
-            unfold law in
-            λ f. in_eq (WithConv.ext (Injective.unfold to_linear_map-Injective _ _ (key f)));
-      }
-        where
-          key : (f : WithConv (A →ₐ⟨ R ⟩ C))
-              → to_linear_map (f ⁻¹ * f).of_conv
-                ≡ to_linear_map (𝟙 {α = WithConv (A →ₐ⟨ R ⟩ C)}).of_conv
-          key f =
-              let L : A →ₗ⟨ R ⟩ C = to_linear_map f.of_conv in
-              let e1 : to_linear_map (f ⁻¹).of_conv ≡ L ∘ₗ HopfAlgebra.antipode R =
-                comp-to_linear_map (HopfAlgebra.antipode_alg_hom R A) f.of_conv
-                ∙ ap (λ k. L ∘ₗ k) HopfAlgebra.to_linear_map-antipode_alg_hom in
-              let e2 : (WithConv.to_conv (to_linear_map (f ⁻¹).of_conv)
-                    * WithConv.to_conv L).of_conv
-                  ≡ (WithConv.to_conv (L ∘ₗ HopfAlgebra.antipode R)
-                      * WithConv.to_conv (L ∘ₗ LinearMap.id)).of_conv =
-                ap₂ (λ a b. (WithConv.to_conv a * WithConv.to_conv b).of_conv) e1
-                  (sym (LinearMap.comp-id L)) in
-              let e3 : L
-                    ∘ₗ (WithConv.to_conv (HopfAlgebra.antipode R)
-                        * WithConv.to_conv LinearMap.id).of_conv
-                  ≡ (𝟙 {α = WithConv (A →ₗ⟨ R ⟩ C)}).of_conv =
-                ap (λ k. L ∘ₗ k.of_conv) LinearMap.antipode-mul-id
-                ∙ LinearMap.AlgHom-comp-conv_one f.of_conv in
-              ap WithConv.of_conv (to_linear_map-conv_mul (f ⁻¹) f)
-              ∙ e2
-              ∙ sym (
-                  LinearMap.AlgHom-comp-conv_mul_distrib f.of_conv
-                    (WithConv.to_conv (HopfAlgebra.antipode R)) (WithConv.to_conv LinearMap.id))
-              ∙ e3
-              ∙ sym (ap WithConv.of_conv to_linear_map-conv_one)
-
-      instance abbrev pub comm_group_with_conv :
-          ⦃cocRA : Coalgebra.IsCocomm R A⦄ → CommGroup (WithConv (A →ₐ⟨ R ⟩ C))
-      comm_group_with_conv = record {
-        to_group = conv_group;
-        mul_comm' = comm_monoid_with_conv.mul_comm';
-      }
-
-    mod _ ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : HopfAlgebra R A⦄ where
-      pub antipode-id_cancel :
-          WithConv.to_conv (HopfAlgebra.antipode_alg_hom R A) * WithConv.to_conv (id R A) ≡ 𝟙
-      unfolding comp id of_linear_map restrict_scalars to_linear_map
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lmul'
-          Algebra.TensorProduct.lmul'' Algebra.TensorProduct.map Algebra.linear_map Algebra.of_id
-          Bialgebra.comul_alg_hom Bialgebra.counit_alg_hom DFunLike.coe HopfAlgebra.antipode_alg_hom
-          LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.r_tensor
-          LinearMap.restrict_scalars RingHomClass.to_ring_hom TensorProduct.AlgebraTensorModule.lift
-          TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk
-          TensorProduct.map
-      antipode-id_cancel =
-          ap WithConv.to_conv
-            (Injective.unfold to_linear_map-Injective _ _ HopfAlgebra.mul-antipode-r_tensor-comul)
-
-      pub id-antipode_cancel :
-          WithConv.to_conv (id R A) * WithConv.to_conv (HopfAlgebra.antipode_alg_hom R A) ≡ 𝟙
-      unfolding comp id of_linear_map restrict_scalars to_linear_map
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lmul'
-          Algebra.TensorProduct.lmul'' Algebra.TensorProduct.map Algebra.linear_map Algebra.of_id
-          Bialgebra.comul_alg_hom Bialgebra.counit_alg_hom DFunLike.coe HopfAlgebra.antipode_alg_hom
-          LinearMap.compl₂ LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ
-          LinearMap.restrict_scalars RingHomClass.to_ring_hom TensorProduct.AlgebraTensorModule.lift
-          TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk
-          TensorProduct.map
-      id-antipode_cancel =
-          ap WithConv.to_conv
-            (Injective.unfold to_linear_map-Injective _ _ HopfAlgebra.mul-antipode-l_tensor-comul)
-
-      pub counit_alg_hom-comp-antipode_alg_hom :
-          comp (Bialgebra.counit_alg_hom R A) (HopfAlgebra.antipode_alg_hom R A)
-          ≡ Bialgebra.counit_alg_hom R A
-      unfolding comp of_linear_map to_linear_map Bialgebra.counit_alg_hom DFunLike.coe
-          HopfAlgebra.antipode_alg_hom Injectiveᵖ RingHomClass.to_ring_hom
-      counit_alg_hom-comp-antipode_alg_hom =
-          out_eq (to_linear_map-Injective ⬝ _ ⬝ _ ⬝ in_eq HopfAlgebra.counit-comp-antipode)
-
 pub from AlgHom use
-    conv_inv as AlgHom-conv_inv, conv_group as AlgHom-conv_group,
-    comm_group_with_conv as AlgHom-comm_group_with_conv
-
+pub mod AlgHom where
+pub mod AlgHom where
 pub mod HopfAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄ {X : Set A} (S : A →ₐ⟨ R ⟩ A ᵐᵒᵖ) where
-    pub conv_mul-id-eq-one_of_adjoin-eq-top :
-        (hX : Algebra.adjoin R X ≡ ⊤)
-        (h : (x : A)
-          → x ∈ X
-          → ⟦ LinearMap.mul' R A ⟧ (
-              ⟦ LinearMap.r_tensor A (
-                  (LinearEquiv.symm (MulOpposite.op_linear_equiv R {M = A})).to_linear_map
-                  ∘ₗ AlgHom.to_linear_map S) ⟧
-                (⟦ Coalgebra.comul {R = R} {A = A} ⟧ x))
-            ≡ ⟦ Algebra.linear_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x))
-        → WithConv.to_conv (
-              (LinearEquiv.symm (MulOpposite.op_linear_equiv R {M = A})).to_linear_map
-              ∘ₗ AlgHom.to_linear_map S)
-            * WithConv.to_conv LinearMap.id
-          ≡ 𝟙
-    conv_mul-id-eq-one_of_adjoin-eq-top hX h =
-        let F : A →ₗ⟨ R ⟩ A =
-          (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
-          ∘ₗ AlgHom.to_linear_map S in
-        WithConv.ext (
-          LinearMap.ext λ t.
-            Algebra.adjoin_induction {s = X}
-              (λ x hx.
-                unfold LinearMap.r_tensor in cm F x ∙ h x hx ∙ Algebra.linear_map_apply R A _)
-              (λ r.
-                let e1 : ⟦ Coalgebra.comul {R = R} {A = A} ⟧ (⟦ algebra_map R A ⟧ r)
-                    ≡ ⟦ algebra_map R A ⟧ r ⊗ₜ⟨ R ⟩ 𝟙 =
-                  Bialgebra.comul-algebra_map r ∙ Algebra.TensorProduct.algebra_map_apply r in
-                let e2 : ⟦ LinearMap.mul' R A ⟧ (
-                      ⟦ TensorProduct.map F (LinearMap.id {R = R} {M = A}) ⟧
-                        (⟦ algebra_map R A ⟧ r ⊗ₜ⟨ R ⟩ 𝟙))
-                    ≡ ⟦ F ⟧ (⟦ algebra_map R A ⟧ r) * ⟦ LinearMap.id {R = R} {M = A} ⟧ 𝟙 =
-                  ap (λ z. ⟦ LinearMap.mul' R A ⟧ z)
-                    (TensorProduct.map-tmul F (LinearMap.id {R = R} {M = A}) _ _)
-                  ∙ LinearMap.mul'_apply in
-                let e3 : MulOpposite.unop (⟦ S ⟧ (⟦ algebra_map R A ⟧ r)) ≡ ⟦ algebra_map R A ⟧ r =
-                  ap MulOpposite.unop (AlgHom.commutes S r ∙ MulOpposite.algebra_map_apply r)
-                  ∙ MulOpposite.unop-op _ in
-                cm F _
-                ∙ ap
-                    (λ z.
-                      ⟦ LinearMap.mul' R A ⟧
-                        (⟦ TensorProduct.map F (LinearMap.id {R = R} {M = A}) ⟧ z))
-                    e1
-                ∙ e2
-                ∙ ap₂ ◌*◌ (Fe _ ∙ e3) (LinearMap.id_apply _)
-                ∙ mul-one _
-                ∙ sym (ap (λ s. ⟦ algebra_map R A ⟧ s) (Bialgebra.counit-algebra_map r)))
-              (λ x y _ _ hx hy.
-                let ea : ⟦ algebra_map R A ⟧ (
-                      ⟦ Coalgebra.counit {R = R} {A = A} ⟧ x
-                      + ⟦ Coalgebra.counit {R = R} {A = A} ⟧ y)
-                    ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x)
-                      + ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ y) =
-                  rw RingHom.map-add in
-                map-add _ x y
-                ∙ ap₂ ◌+◌ hx hy
-                ∙ sym (ap (λ r. ⟦ algebra_map R A ⟧ r) (map-add _ x y) ∙ ea))
-              (λ x y _ _.
-                mulc F
-                  (λ a b.
-                    Fe (a * b)
-                    ∙ ap MulOpposite.unop (map-mul S a b)
-                    ∙ MulOpposite.unop-mul _ _
-                    ∙ sym (ap₂ ◌*◌ (Fe b) (Fe a)))
-                  x y)
-              (rw hX Algebra.mem-top)
-            ∙ sym (LinearMap.conv_one_apply t))
-      where
-        Fu : (w : A ᵐᵒᵖ)
-            → ⟦ (LinearEquiv.symm {M = A} (MulOpposite.op_linear_equiv R)).to_linear_map ⟧ w
-              ≡ MulOpposite.unop w
-        Fu w =
-            unfold DFunLike.coe Equiv.refl MulOpposite.op_add_equiv MulOpposite.op_equiv
-              MulOpposite.op_linear_equiv in
-            refl
-
-        Fe : (z : A)
-            → ⟦ (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
-                  ∘ₗ AlgHom.to_linear_map S ⟧
-                z
-              ≡ MulOpposite.unop (⟦ S ⟧ z)
-        Fe z =
-            unfold AlgHom.to_linear_map DFunLike.coe Equiv.refl MulOpposite.op_add_equiv
-              MulOpposite.op_equiv MulOpposite.op_linear_equiv in
-            refl
-
-        cm : (f : A →ₗ⟨ R ⟩ A) (z : A)
-            → ⟦ (WithConv.to_conv f * WithConv.to_conv LinearMap.id).of_conv ⟧ z
-              ≡ ⟦ LinearMap.mul' R A ⟧ (
-                  ⟦ TensorProduct.map f (LinearMap.id {R = R} {M = A}) ⟧
-                    (⟦ Coalgebra.comul {R = R} {A = A} ⟧ z))
-        cm f z = simp LinearMap.comp_apply refl
-
-        mulc : (f : A →ₗ⟨ R ⟩ A) (fm : (a b : A) → ⟦ f ⟧ (a * b) ≡ ⟦ f ⟧ b * ⟦ f ⟧ a) (x y : A)
-            → ⟦ (WithConv.to_conv f * WithConv.to_conv LinearMap.id).of_conv ⟧ x
-              ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x)
-            → ⟦ (WithConv.to_conv f * WithConv.to_conv LinearMap.id).of_conv ⟧ y
-              ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ y)
-            → ⟦ (WithConv.to_conv f * WithConv.to_conv LinearMap.id).of_conv ⟧ (x * y)
-              ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ (x * y))
-        mulc f fm x y hx hy =
-            let I : A →ₗ⟨ R ⟩ A = LinearMap.id in
-            let X1 : Coalgebra.Repr R x (A × A) = Coalgebra.Repr.arbitrary R x in
-            let Y1 : Coalgebra.Repr R y (A × A) = Coalgebra.Repr.arbitrary R y in
-            let hx' =
-              sym (
-                Coalgebra.Repr.conv_mul_apply X1 (WithConv.to_conv f)
-                  (WithConv.to_conv LinearMap.id))
-              ∙ hx in
-            let hy' =
-              sym (
-                Coalgebra.Repr.conv_mul_apply Y1 (WithConv.to_conv f)
-                  (WithConv.to_conv LinearMap.id))
-              ∙ hy in
-            Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.mul X1 Y1) (WithConv.to_conv f)
-              (WithConv.to_conv LinearMap.id)
-            ∙ Finset.sum_congr (Coalgebra.Repr.mul-index X1 Y1) (λ k _.
-              ap₂ (λ u v. ⟦ f ⟧ u * ⟦ I ⟧ v) (Coalgebra.Repr.mul_left X1 Y1 k)
-                (Coalgebra.Repr.mul_right X1 Y1 k))
-            ∙ Finset.sum-product X1.index Y1.index
-                (λ k. ⟦ f ⟧ (X1.left k.0 * Y1.left k.1) * ⟦ I ⟧ (X1.right k.0 * Y1.right k.1))
-            ∙ Finset.sum_comm
-            ∙ Finset.sum_congr refl (λ j _.
-              Finset.sum_congr refl (λ i _.
-                ap₂ ◌*◌ (fm _ _) (
-                  LinearMap.id_apply _
-                  ∙ ap₂ ◌*◌ (sym (LinearMap.id_apply (X1.right i)))
-                      (sym (LinearMap.id_apply (Y1.right j))))
-                ∙ mul_assoc _ _ _
-                ∙ ap (⟦ f ⟧ (Y1.left j) *◌) (sym (mul_assoc _ _ _))
-                ∙ sym (mul_assoc _ _ _))
-              ∙ sym (
-                  Finset.sum-mul X1.index
-                    (λ i. ⟦ f ⟧ (Y1.left j) * (⟦ f ⟧ (X1.left i) * ⟦ I ⟧ (X1.right i)))
-                    (⟦ I ⟧ (Y1.right j)))
-              ∙ ap (◌* ⟦ I ⟧ (Y1.right j)) (
-                  sym (
-                    Finset.mul-sum X1.index (λ i. ⟦ f ⟧ (X1.left i) * ⟦ I ⟧ (X1.right i))
-                      (⟦ f ⟧ (Y1.left j)))
-                  ∙ ap (⟦ f ⟧ (Y1.left j) *◌) hx'
-                  ∙ sym (Algebra.commutes _ _))
-              ∙ mul_assoc _ _ _)
-            ∙ sym (Finset.mul-sum Y1.index (λ j. ⟦ f ⟧ (Y1.left j) * ⟦ I ⟧ (Y1.right j)) _)
-            ∙ ap (⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x) *◌) hy'
-            ∙ sym (map-mul (algebra_map R A) _ _)
-            ∙ ap (λ r. ⟦ algebra_map R A ⟧ r) (sym (Bialgebra.counit-mul x y))
-
-    pub id-conv_mul-eq-one_of_adjoin-eq-top :
-        (hX : Algebra.adjoin R X ≡ ⊤)
-        (h : (x : A)
-          → x ∈ X
-          → ⟦ LinearMap.mul' R A ⟧ (
-              ⟦ LinearMap.l_tensor A (
-                  (LinearEquiv.symm (MulOpposite.op_linear_equiv R {M = A})).to_linear_map
-                  ∘ₗ AlgHom.to_linear_map S) ⟧
-                (⟦ Coalgebra.comul {R = R} {A = A} ⟧ x))
-            ≡ ⟦ Algebra.linear_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x))
-        → WithConv.to_conv LinearMap.id
-            * WithConv.to_conv (
-                (LinearEquiv.symm (MulOpposite.op_linear_equiv R {M = A})).to_linear_map
-                ∘ₗ AlgHom.to_linear_map S)
-          ≡ 𝟙
-    id-conv_mul-eq-one_of_adjoin-eq-top hX h =
-        WithConv.ext (LinearMap.ext λ t. k t ∙ unfold DFunLike.coe in refl)
-      where
-        g : A →ₗ⟨ R ⟩ A
-        g =
-            (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
-            ∘ₗ AlgHom.to_linear_map S
-
-        C : A →ₗ⟨ R ⟩ A
-        C = (WithConv.to_conv LinearMap.id * WithConv.to_conv g).of_conv
-
-        e : A → R
-        e z = ⟦ Coalgebra.counit {R = R} {A = A} ⟧ z
-
-        m : R → A
-        m c = ⟦ algebra_map R A ⟧ c
-
-        E : A → A
-        E z = ⟦ Algebra.linear_map R A ⟧ (e z)
-
-        P : (z : A) → Coalgebra.Repr R z (A × A)
-        P z = Coalgebra.Repr.arbitrary R z
-
-        M : A ⊗⟨ R ⟩ A → A
-        M w = ⟦ LinearMap.mul' R A ⟧ (⟦ LinearMap.l_tensor A g ⟧ w)
-
-        br : (z : A) → ⟦ C ⟧ z ≡ M (⟦ Coalgebra.comul {R = R} {A = A} ⟧ z)
-        br z = unfold DFunLike.coe LinearMap.l_tensor in refl
-
-        L : (z : A) → E z ≡ m (e z)
-        L z = unfold Algebra.linear_map DFunLike.coe in refl
-
-        I : (z : A) → ⟦ LinearMap.id {R = R} {M = A} ⟧ z ≡ z
-        I z = unfold DFunLike.coe in refl
-
-        G : (z : A) → ⟦ g ⟧ z ≡ MulOpposite.unop (⟦ S ⟧ z)
-        G z =
-            unfold AlgHom.to_linear_map DFunLike.coe Equiv.refl MulOpposite.op_add_equiv
-              MulOpposite.op_equiv MulOpposite.op_linear_equiv in
-            refl
-
-        an : (a b : A) → ⟦ g ⟧ (a * b) ≡ ⟦ g ⟧ b * ⟦ g ⟧ a
-        an a b =
-            G _
-            ∙ ap MulOpposite.unop (map-mul S a b)
-            ∙ MulOpposite.unop-mul _ _
-            ∙ sym (ap₂ ◌*◌ (G b) (G a))
-
-        g1 : ⟦ g ⟧ 𝟙 ≡ 𝟙
-        g1 = G 𝟙 ∙ ap MulOpposite.unop (map-one S) ∙ MulOpposite.unop-one
-
-        lt : (a b : A) → M (a ⊗ₜ⟨ R ⟩ b) ≡ a * ⟦ g ⟧ b
-        lt a b =
-            ap (λ w. ⟦ LinearMap.mul' R A ⟧ w) (LinearMap.l_tensor-tmul A g a b)
-            ∙ LinearMap.mul'_apply
-
-        ac : (r : R) → ⟦ C ⟧ (m r) ≡ E (m r)
-        ac r =
-            br _
-            ∙ ap M (Bialgebra.comul-algebra_map r ∙ Algebra.TensorProduct.algebra_map_apply r)
-            ∙ lt (m r) 𝟙
-            ∙ ap (m r *◌) g1
-            ∙ mul-one _
-            ∙ sym (L _ ∙ ap m (Bialgebra.counit-algebra_map r))
-
-        ad : (x y : A) → ⟦ C ⟧ x ≡ E x → ⟦ C ⟧ y ≡ E y → ⟦ C ⟧ (x + y) ≡ E (x + y)
-        ad x y hx hy =
-            map-add C x y
-            ∙ ap₂ ◌+◌ hx hy
-            ∙ sym (
-                ap (λ z. ⟦ Algebra.linear_map R A ⟧ z)
-                  (map-add (Coalgebra.counit {R = R} {A = A}) x y)
-                ∙ map-add (Algebra.linear_map R A) _ _)
-
-        cv : {z : A} (ℛ : Coalgebra.Repr R z (A × A))
-            → ⟦ C ⟧ z ≡ ∑∈ ℛ.index λ i. ℛ.left i * ⟦ g ⟧ (ℛ.right i)
-        cv ℛ =
-            Coalgebra.Repr.conv_mul_apply ℛ _ _
-            ∙ Finset.sum_congr refl λ i _. ap (◌* ⟦ g ⟧ (ℛ.right i)) (I _)
-
-        s1 : (x y : A)
-            → ⟦ C ⟧ (x * y)
-              ≡ ∑∈ (P x).index λ i.
-                (P x).left i
-                * (∑∈ (P y).index λ j. (P y).left j * ⟦ g ⟧ ((P y).right j))
-                * ⟦ g ⟧ ((P x).right i)
-        s1 x y =
-            Coalgebra.Repr.conv_mul_apply (Coalgebra.Repr.mul (P x) (P y)) _ _
-            ∙ Finset.sum_congr (Coalgebra.Repr.mul-index (P x) (P y)) (λ i _.
-              ap₂ ◌*◌ (I _ ∙ Coalgebra.Repr.mul_left (P x) (P y) i)
-                (ap (λ w. ⟦ g ⟧ w) (Coalgebra.Repr.mul_right (P x) (P y) i) ∙ an _ _))
-            ∙ Finset.sum-product (P x).index (P y).index (λ i.
-              (P x).left i.0 * (P y).left i.1 * (⟦ g ⟧ ((P y).right i.1) * ⟦ g ⟧ ((P x).right i.0)))
-            ∙ Finset.sum_congr refl λ a _.
-              Finset.sum_congr refl (λ b _.
-                mul_assoc ((P x).left a) ((P y).left b)
-                  (⟦ g ⟧ ((P y).right b) * ⟦ g ⟧ ((P x).right a))
-                ∙ ap ((P x).left a *◌)
-                    (sym (mul_assoc ((P y).left b) (⟦ g ⟧ ((P y).right b)) (⟦ g ⟧ ((P x).right a))))
-                ∙ sym (
-                    mul_assoc ((P x).left a) ((P y).left b * ⟦ g ⟧ ((P y).right b))
-                      (⟦ g ⟧ ((P x).right a))))
-              ∙ sym (
-                  Finset.sum-mul (P y).index
-                    (λ b. (P x).left a * ((P y).left b * ⟦ g ⟧ ((P y).right b)))
-                    (⟦ g ⟧ ((P x).right a)))
-              ∙ ap (◌* ⟦ g ⟧ ((P x).right a)) (
-                  sym (
-                    Finset.mul-sum (P y).index (λ b. (P y).left b * ⟦ g ⟧ ((P y).right b))
-                      ((P x).left a)))
-
-        cm : (a b : A) (c : R) → a * m c * b ≡ a * b * m c
-        cm a b c =
-            mul_assoc a (m c) b ∙ ap (a *◌) (Algebra.commutes c b) ∙ sym (mul_assoc a b (m c))
-
-        s3 : (x : A) (c : R)
-            → ∑∈ (P x).index (λ i. (P x).left i * m c * ⟦ g ⟧ ((P x).right i)) ≡ ⟦ C ⟧ x * m c
-        s3 x c =
-            Finset.sum_congr refl (λ i _. cm _ _ c)
-            ∙ sym (Finset.sum-mul _ (λ i. (P x).left i * ⟦ g ⟧ ((P x).right i)) _)
-            ∙ ap (◌* m c) (sym (cv (P x)))
-
-        mu : (x y : A) → ⟦ C ⟧ x ≡ E x → ⟦ C ⟧ y ≡ E y → ⟦ C ⟧ (x * y) ≡ E (x * y)
-        mu x y hx hy =
-            s1 x y
-            ∙ ap (λ w. ∑∈ (P x).index λ i. (P x).left i * w * ⟦ g ⟧ ((P x).right i))
-                (sym (cv (P y)) ∙ hy ∙ L y)
-            ∙ s3 x (e y)
-            ∙ ap (◌* m (e y)) (hx ∙ L x)
-            ∙ sym (L _ ∙ ap m (Bialgebra.counit-mul x y) ∙ map-mul (algebra_map R A) _ _)
-
-        k : (t : A) → ⟦ C ⟧ t ≡ E t
-        k t = out_eq (
-            Algebra.adjoin_induction (λ x hx. in_eq (br x ∙ h x hx)) (λ r. in_eq (ac r))
-              (λ x y _ _ hx hy. in_eq (ad x y (out_eq hx) (out_eq hy)))
-              (λ x y _ _ hx hy. in_eq (mu x y (out_eq hx) (out_eq hy))) (rw hX Algebra.mem-top))
-
-    -- If `A` is generated as an `R`-algebra by `X`, and `S : A →ₐ⟨ R ⟩ A ᵐᵒᵖ` satisfies the two
-    -- antipode identities on `X`, then the underlying linear map gives a Hopf algebra structure on
-    -- `A`.
-    abbrev pub of_antipode_of_adjoin :
-        (hX : Algebra.adjoin R X ≐ ⊤)
-        (hxr : (x : A)
-          → x ∈ X
-          → ⟦ LinearMap.mul' R A ⟧ (
-              ⟦ LinearMap.r_tensor A (
-                  (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
-                  ∘ₗ AlgHom.to_linear_map S) ⟧
-                (⟦ Coalgebra.comul {R = R} {A = A} ⟧ x))
-            ≐ ⟦ Algebra.linear_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x))
-        (hxl : (x : A)
-          → x ∈ X
-          → ⟦ LinearMap.mul' R A ⟧ (
-              ⟦ LinearMap.l_tensor A (
-                  (LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
-                  ∘ₗ AlgHom.to_linear_map S) ⟧
-                (⟦ Coalgebra.comul {R = R} {A = A} ⟧ x))
-            ≐ ⟦ Algebra.linear_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = A} ⟧ x))
-        → HopfAlgebra R A
-    of_antipode_of_adjoin hX hxr hxl =
-        of_conv_inverse
-          ((LinearEquiv.symm (MulOpposite.op_linear_equiv R)).to_linear_map
-            ∘ₗ AlgHom.to_linear_map S)
-          (in_eq (conv_mul-id-eq-one_of_adjoin-eq-top (out_eq hX) (recode hxr)))
-          (in_eq (id-conv_mul-eq-one_of_adjoin-eq-top (out_eq hX) (recode hxl)))
-
--- ── rulesets
+pub mod HopfAlgebra where
+pub mod HopfAlgebra where
+pub mod HopfAlgebra where
+pub mod LinearMap where
+pub mod LinearMap where
+pub mod LinearMap where
 pub ruleset simps = (LinearMap.id-mul-antipode, LinearMap.antipode-mul-id,
-    HopfAlgebra.antipode_alg_hom_op_apply, HopfAlgebra.antipode_alg_hom_apply,
-    HopfAlgebra.to_linear_map-antipode_alg_hom)
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+use mathlib.Algebra.Group.Commute.Defs.Commute
+use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Algebra.WithConv.WithConv
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.List
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Conjugate.Semiconj
+use mathlib.RingTheory.Bialgebra.Basic.Bialgebra
+use mathlib.RingTheory.Coalgebra.Convolution.CoalgHom

@@ -1,37 +1,357 @@
--- Copyright (c) 2026 Brian Nugent. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Brian Nugent
--- Modified by Anthropic, 2026-12-13
---
--- # Modules over presheaves of commutative rings
---
--- This file provides short names for categories and functors obtained from a presheaf of
--- commutative rings by forgetting to rings. In particular, these names reduce the need for
--- repeatedly writing the relevant forgetful functor.
 
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module, ↥ᴹ◌
-from mathlib.Algebra.Category.ModuleCat.Presheaf use
-    PresheafOfModules, PresheafOfModules-category, PresheafOfModules-coded, PresheafOfModules-map,
-    PresheafOfModulesᶜ
-from mathlib.Algebra.Category.Ring.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ (f ≫ g))))
+                          ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ f)))
+                          ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ g)))
+                        (CommRingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))
+                        (CommRingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))
+                        (CommRingCat.Hom.hom (⇓ (R $₁ f)))
+                        (CommRingCat.Hom.hom (⇓ (R $₁ f)))
+                        (CommRingCat.Hom.hom (⇓ (R $₁ g)))
+                        (CommRingCat.Hom.hom (⇓ (R $₁ g)))
+                        (mk-ring_hom-map-comp {ν} X Y Z f g)).inv).app
+                        (mk-ring_hom-map-comp {ν} X Y Z f g)).inv).app
+                        in_eq (ap CommRingCat.Hom.hom λ i. ⇓ (Functor.map-id R X i))).inv).app
+                      ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ 𝟙ᶜ X)))
+                      (CommRingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ {ℓ, κ} X)))
+                      (mk-map_comp-hom {ν} X Y Z f g)).inv).app
+                      (ModuleCat.restrict_scalars_comp' {μ, μ, μ, ν}
+                      (ModuleCat.restrict_scalars_comp' {μ, μ, μ, ν}
+                      (RingCat.Hom.hom (⇓
+                      (RingCat.Hom.hom (⇓
+                      (RingCat.Hom.hom (⇓
+                      in_eq (ap CommRingCat.Hom.hom λ i. ⇓ (Functor.map-id R X i))).inv).app
+                      unfold CategoryStruct-id in
+                    (CommRingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)))
+                    (ModuleCat.restrict_scalars_comp' {μ, μ, μ, ν}
+                    (ModuleCat.restrict_scalars_id' {μ, ν}
+                    (obj Z))
+                    (obj Z))
+                    unfold CategoryStruct-id in
+                  ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ f)))
+                  (mk-cast {a = R} {b = Z} (obj Z))
+                  (mk-map-id-hom {ν} X)).inv).app
+                  (ModuleCat.restrict_scalars_id' {μ, ν}
+                  (obj X))
+                  (RingCat.Hom.hom (⇓
+                $₁ mk-cast_map {a₂ = obj} {a₅ = g} (map Y Z g)
+                ((a₁ ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ a₅)))).obj
+                ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ f)))
+                (ModuleCat.restrict_scalars_id' {μ, ν}
+                (obj X))
+                (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+                ≫ (⇓
+                ≫ (⇓
+                ≫ ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f))) $₁ map Y Z g
+                ≫ ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f))) $₁ map Y Z g
+              $₁ (iso_mk-cast {b = M₁} {c = M₂} {d = Y} (app Y)).hom
+              ((Functor.op F ⋙ R) ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+              (mk-cast {a = R} {b = X} (obj X))
+              (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f)))).obj (obj Y))
+              (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f)))).obj (obj Y)) where
+              (RingCat.Hom.hom (⇓ ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ f)))
+              (RingCat.Hom.hom (⇓ ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ g)))
+              (↥₁ ((a ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj d)) ⟩
+              ≐ (⇓
+              ≐ map X Y f
+              ≐ map X Y f
+              ≫ (⇓
+              ≫ ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓
+            ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ 𝟙ᶜ {ℓ, κ} X))
+            (a₂.obj a₄))
+            (Functor.whisker_right φ forget₂⟨ CommRingCat.has_forget_to_ring_cat {ℓ₅} ⟩)
+            (Functor.whisker_right φ forget₂⟨ CommRingCat.has_forget_to_ring_cat {ℓ₅} ⟩)
+            (Functor.whisker_right φ forget₂⟨ CommRingCat.has_forget_to_ring_cat {ℓ₅} ⟩)
+            (↥₁ ((a ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj d)) ⟩
+            (↥₁ ((a ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj d)) ⟩
+            (↥₁ ((a₁ ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj a₃)) ⟩
+            c.obj d)
+            → map X X (𝟙ᶜ X)
+            → map X Z (f ≫ g)
+            → map X Z (f ≫ g)
+            ≐ (⇓
+            ≐ mk-cast_map {a₂ = obj} {a₅ = f} (map X Y f)
+            ≫ ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓
+            ≫ PresheafOfModules-map M₂ f
+            ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩
+            ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩
+            ⥤ PresheafOfModulesᶜ {ℓ₃, ℓ₄, ℓ₅, ℓ₆}
+          (Functor.map-comp (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) f g))
+          (Functor.whisker_right φ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩)
+          (map_comp : (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
+          (map_comp : (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
+          (map_id : (X : C ᵒᵖ)
+          (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (a₁ $₁ a₅)))).obj (obj {R = a₁} a₂ a₄)
+          (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f)))).obj (obj {R = R} F Y)
+          (ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓
+          (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
+          c.obj d
+          c.obj d
+          iso_mk-naturality
+          PresheafOfModules.pullback {F = F}
+          PresheafOfModules.pullback_pushforward_adjunction
+          PresheafOfModules.pushforward {F = F}
+          PresheafOfModulesᶜ {ℓ₃, ℓ₄, ℓ₅, ℓ₆} (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+          λ i. ⇓ (Functor.map-id (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) X i))
+          → map X X (𝟙ᶜ X)
+          → mk-cast_map {a₂ = obj} {a₅ = f ≫ g} (map X Z (f ≫ g))
+          → obj X
+          → obj X
+          → PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R
+          → PresheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₅, ℓ₆} (S ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+          ≐ (app X).hom ≫ map M₂ f) where
+          ≐ (iso_mk-cast ⦃catα = 𝒞⦄ {a = R} {b = M₁} {c = M₂} {d = X} (app X)).hom
+          ≐ (⇓
+          ≐ app X ≫ map M₂ f)
+          ≐ RingHom.comp
+          ≐ RingHom.comp (CommRingCat.Hom.hom (⇓ (R $₁ g))) (CommRingCat.Hom.hom (⇓ (R $₁ f)))
+          ≐ RingHom.id (↥₁ ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj X))
+          ≡ ⇓ (⟦ map M₂ g ⟧ (⟦ PresheafOfModules.Hom.app' f X ⟧ x))
+          ⟶⟨ ModuleCat.module_category
+          ⟶⟨ ModuleCat.module_category (↥₁ (a.obj d)) ⟩ PresheafOfModulesOfCommRing.obj {R = a} c d
+          ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩ PresheafOfModulesOfCommRing.obj M₂ X
+          ⥤ PresheafOfModulesᶜ {ℓ, κ, μ, ν} (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+          ⥤ PresheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₅, ℓ₆}
+          ⥤ PresheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₅, ℓ₆} (S ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+          ⦃raφ : Functor.IsRightAdjoint (pushforward {ℓ₆})⦄ → pullback {ℓ₆} ⊣ pushforward {ℓ₆}
+        (f : M₁ ⟶⟨ PresheafOfModulesᶜ (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) ⟩ M₂)
+        (f : M₁ ⟶⟨ PresheafOfModulesᶜ (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) ⟩ M₂)
+        (map : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+        (map : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+        (map_id : (X : C ᵒᵖ)
+        (obj : (X : C ᵒᵖ) → ModuleCat {μ, ν} (↥₁ (R.obj X)))
+        (R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝) → PresheafOfModulesOfCommRing {ℓ, κ, μ, μ} R
+        (x : b.obj d
+        (X : C ᵒᵖ)
+        (X : C ᵒᵖ)
+        (φ : S ⟹ Functor.op F ⋙ R) where
+        ap (λ h. RingCat.Hom.hom (⇓ h))
+        ap RingCat.Hom.hom
+        in_eq (ap (λ x. CommRingCat.Hom.hom (⇓ x)) (Functor.map-comp R f g))
+        map = λ X Y f. mk-cast_map ⦃catα = 𝒞⦄ {a₁ = R} {a₂ = obj} {a₅ = f} (map X Y f);
+        map_comp' = mk-map_comp map_comp;
+        map_id' = mk-map_id obj map map_id;
+        M₁ ≅⟨ PresheafOfModulesᶜ (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) ⟩ M₂
+        obj = λ X. mk-cast ⦃catα = 𝒞⦄ {a = R} {b = X} (obj X);
+        PresheafOfModules.iso_mk (λ X. iso_mk-cast {a = R} {b = M₁} {c = M₂} (app X))
+        PresheafOfModules.pushforward₀ F (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+        PresheafOfModules.restrict_scalars
+        unfold obj-cast RingCat-carrier in PresheafOfModules.naturality_apply ⦃cC = _⦄ f g x
+        {b c : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} a} {d : α ᵒᵖ}
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
+        {M₁ M₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R}
+        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝} {M₁ M₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R}
+        {X Y : C ᵒᵖ} (g : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (x : ↥ᴹ (obj M₁ X))
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
+        → CommRingCat.Hom.hom (⇓ (R $₁ (f ≫ g)))
+        → map M₁ f ≫ ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f))) $₁ (app Y).hom
+        → map M₁ f ≫ ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f))) $₁ app Y
+        → mk-cast_map {a₁ = R} {a₂ = obj} {a₃ = X} {a₄ = X} {a₅ = 𝟙ᶜ X} (map X X (𝟙ᶜ X))
+        → ModuleCat {μ, ν} (↥₁ (R.obj X))
+        → PresheafOfModules-map M₁ f
+        → PresheafOfModulesOfCommRing.obj M₁ X
+        → PresheafOfModulesOfCommRing.obj {R = a} b d
+        → PresheafOfModulesᶜ {ℓ, κ, μ, ν} (S ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+        → PresheafOfModulesᶜ {ℓ₃, ℓ₄, ℓ₅, ℓ₆} (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+        → RingCat.Hom.hom (⇓
+        → RingCat.Hom.hom (⇓ ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ (f ≫ g)))
+        → ⟦ PresheafOfModules.Hom.app' f Y ⟧ (⇓ (⟦ map M₁ g ⟧ x))
+        ≅⟨ ModuleCat.module_category
+        ⟶⟨ ModuleCat.module_category
+        ⟶⟨ ModuleCat.module_category
+        ⟶⟨ ModuleCat.module_category (↥₁ (a₁.obj a₃)) ⟩
+        ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩
+      (app : (X : C ᵒᵖ) → obj M₁ X ≅⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩ obj M₂ X)
+      (app : (X : C ᵒᵖ) → obj M₁ X ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩ obj M₂ X)
+      (F : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R) {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      (naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      (naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      (x : a₂.obj a₃
+      (x : obj {R = a} b d ≅⟨ ModuleCat.module_category (↥₁ (a.obj d)) ⟩ obj {R = a} c d)
+      (x : obj {R = a} b d ⟶⟨ ModuleCat.module_category (↥₁ (a.obj d)) ⟩ obj {R = a} c d)
+      -- commutative rings.
+      -- Construct a presheaf of modules over a presheaf of commutative rings.
+      -- The adjunction between pullback and pushforward for modules over presheaves of
+      -- The pullback functor induced by a morphism of presheaves of commutative rings.
+      -- The pushforward functor induced by a morphism of presheaves of commutative rings.
+      abbrev pub mk :
+      abbrev pub pullback {ℓ₆} : ⦃raφ : Functor.IsRightAdjoint (pushforward {ℓ₆})⦄
+      abbrev pub pullback_pushforward_adjunction {ℓ₆} :
+      abbrev pub pushforward {ℓ₆} :
+      app = λ X. hom_mk-cast {b = M₁} {c = M₂} (app X);
+      coded, iso_mk, naturality_apply, unit
+      mk map_id map_comp = record {
+      mk-cast, mk-cast_map
+      mk-map_comp map_comp X Y Z = unfold RingCat-carrier in map_comp X Y Z
+      naturality' = unfold RingCat-carrier in in_all₂ λ X Y. in_all (naturality X Y);
+      obj-cast
+      pub mk-map_comp :
+      pullback =
+      pullback, pullback_pushforward_adjunction
+      pullback_pushforward_adjunction =
+      pushforward =
+      pushforward, pushforward₀
+      restrict_scalars
+      restrict_scalars, restrict_scalars_comp', restrict_scalars_id'
+      {a₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} a₁} {a₃ a₄ : α ᵒᵖ} {a₅ : a₃ ⟶⟨ catα ᵒᵖᶜ ⟩ a₄}
+      {b c : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} a} {d : α ᵒᵖ}
+      {b c : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} a} {d : α ᵒᵖ}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
+      {M₁ M₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R}
+      {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝} where
+      {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝} {M₁ M₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
+      }
+      → b.obj d
+      → b.obj d
+      → M₁ ⟶⟨ PresheafOfModulesᶜ (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) ⟩ M₂
+      → obj {R = a₁} a₂ a₃
+      → obj {R = R} F X
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
+    -- `PresheafOfModulesOfCommRing.obj M₁ X ⟶ PresheafOfModulesOfCommRing.obj M₂ X` for all `X`.
+    -- a family of linear maps
+    -- Construct an isomorphism of presheaves of modules over a presheaf of commutative rings.
+    -- Evaluate a presheaf of modules over a presheaf of commutative rings at an object.
+    -- Restriction of scalars along a morphism of presheaves of commutative rings.
+    -- The free presheaf of modules of rank one over a presheaf of commutative rings.
+    -- The pushforward functor along `F` for modules over a presheaf of commutative rings.
+    abbrev pub app' {ℓ κ μ ν} :
+    abbrev pub coded {ν} : Coded (PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R)
+    abbrev pub iso_mk :
+    abbrev pub obj {ν} : (F : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R) (X : C ᵒᵖ)
+    abbrev pub pushforward₀ {ℓ₅ ℓ₆} : (F : 𝒞 ⥤ 𝒟) (R : 𝒟 ᵒᵖᶜ ⥤ ⌜ CommRingCat {ℓ₅} ⌝)
+    abbrev pub restrict_scalars {μ ν} : {R S : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝} (φ : R ⟹ S)
+    abbrev pub unit {μ} :
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    app' {M₁} {M₂} f X = app'-cast {b = M₁} {c = M₂} ((⇓ f).app X)
+    app'-cast x = x
+    Category, CategoryStruct-comp, CategoryStruct-id, 𝟙ᶜ, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌,
+    coded = PresheafOfModules.coded
+    CommRing-to_comm_semiring, CommRing-to_ring, NonAssocSemiring-to_mul_zero_one_class,
     CommRingCat, CommRingCat-carrier-coded, CommRingCat-carrier-type, CommRingCat-category,
     CommRingCat-coded, CommRingCat-comm_ring_obj_forget_ring_hom_carrier,
     CommRingCat-has_forget_to_ring_cat, RingCat-carrier, RingCat-carrier-coded,
+    iso_mk =
+    iso_mk-naturality = unfold RingCat-carrier in naturality
+    mk-map-id-hom X = in_eq (
+    mk-map_comp-hom X Y Z f g = in_eq (
+    mk-map_id obj map map_id = unfold RingCat-carrier in map_id
+    mk-ring_hom-map-comp X Y Z f g =
+    mod _ {ν} (obj : (X : C ᵒᵖ) → ModuleCat {μ, ν} (↥₁ (R.obj X)))
+    mod _ {ℓ₅} {F : 𝒞 ⥤ 𝒟} {R : 𝒟 ᵒᵖᶜ ⥤ ⌜ CommRingCat {ℓ₅} ⌝} {S : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {ℓ₅} ⌝}
+    ModuleCat, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module, ↥ᴹ◌
+    MulOne-to_one
+    naturality_apply f g x =
+    NonAssocSemiring-to_non_unital_non_assoc_semiring
+    obj F X = obj-cast {a = R} (F.obj X)
+    out = record {
+    PresheafOfModules (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+    PresheafOfModules, PresheafOfModules-category, PresheafOfModules-coded, PresheafOfModules-map,
+    PresheafOfModulesᶜ
+    pub from mathlib.Algebra.Category.Ring.Basic.RingCat.Hom use hom
+    pub iso_mk-naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+    pub mk-map-id-hom {ν} : (X : C ᵒᵖ)
+    pub mk-map_comp-hom {ν} : (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
+    pub mk-map_id {ν} :
+    pub mk-ring_hom-map-comp {ν} : (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
+    pub naturality_apply {μ ν} :
+    pushforward₀ F R =
+    restrict_scalars φ =
     RingCat-carrier-type, RingCat-category, RingCat-coded, RingCat-ring,
     RingCat-ring_obj_forget_ring_hom_carrier
-use mathlib.Algebra.Category.Ring.Basic.CommRingCat
+    unfoldable abbrev pub app'-cast {ℓ κ μ ν} :
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-id
+    unfolding RingCat-carrier
+    unit R = PresheafOfModules.unit (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝)
+    };
+    → Type (μ ⊔ ℓ ⊔ (ν + 1) ⊔ κ)
+    ◌⟹◌, ◌⥤◌
+  -- Construct a morphism of presheaves of modules over a presheaf of commutative rings.
+  -- The restriction map of a presheaf of modules over a presheaf of commutative rings.
+  abbrev pub hom_mk {ℓ κ μ ν} :
+  abbrev pub map {ℓ κ μ ν} :
+  hom_mk {M₁} {M₂} app naturality = record {
+  hom_mk-cast x = x
+  iso_mk-cast x = x
+  map ⦃𝒞⦄ {R} F f = map-cast ⦃catα = 𝒞⦄ {a₁ = R} {a₂ = F} {a₅ = f} (PresheafOfModules-map F f)
+  map-cast x = x
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use module_category
+  pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRings.PresheafOfModules use
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.OfCommRingCasts.PresheafOfModulesOfCommRing use
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pullback.PresheafOfModules use
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules use
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsRightAdjoint
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right
+  pub mod Hom where
+  pub mod Hom where
+  unfoldable abbrev pub hom_mk-cast {ℓ κ μ ν} :
+  unfoldable abbrev pub iso_mk-cast {ℓ κ μ ν} :
+  unfoldable abbrev pub map-cast {ℓ κ μ ν} :
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.OfCommRingCasts.PresheafOfModulesOfCommRing use
+  unfolding RingCat-carrier
+  unfolding RingCat-carrier
+  unfolding RingCat-carrier
+  }
+--
+--
+-- # Modules over presheaves of commutative rings
+-- Authors: Brian Nugent
+-- commutative rings by forgetting to rings. In particular, these names reduce the need for
+-- Copyright (c) 2026 Brian Nugent. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- repeatedly writing the relevant forgetful functor.
+-- The category of presheaves of modules over a presheaf of commutative rings.
+-- This file provides short names for categories and functors obtained from a presheaf of
+abbrev pub PresheafOfModulesOfCommRing {ℓ κ μ ν} :
+from mathlib.Algebra.Category.ModuleCat.Basic use
+from mathlib.Algebra.Category.ModuleCat.Presheaf use
+from mathlib.Algebra.Category.Ring.Basic use
 from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
 from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
 from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_one
 from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul
 from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommRing-to_ring, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
 from mathlib.Base.Steps use in_all₂
 from mathlib.Basic.Opposite use ◌ᵒᵖ
 from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
@@ -39,334 +359,14 @@ from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂⟨◌⟩
 from mathlib.Instances.Parts.Limits use actions, categories, module_categories, ring_homs, rings
 from mathlib.Prelude.Base use Coded, El-encodes, ap, in_all, in_eq, Π_encodes, ⇓, ↥₁◌, ◌≐◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, 𝟙ᶜ, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌,
-    ◌⟹◌, ◌⥤◌
 mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsRightAdjoint
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right
 mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use module_category
-  pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
-      restrict_scalars, restrict_scalars_comp', restrict_scalars_id'
-pub mod PresheafOfModules where
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
-      coded, iso_mk, naturality_apply, unit
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRings.PresheafOfModules use
-      restrict_scalars
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pullback.PresheafOfModules use
-      pullback, pullback_pushforward_adjunction
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules use
-      pushforward, pushforward₀
-pub mod PresheafOfModulesOfCommRing where
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.OfCommRingCasts.PresheafOfModulesOfCommRing use
-      mk-cast, mk-cast_map
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.OfCommRingCasts.PresheafOfModulesOfCommRing use
-      obj-cast
-
 mod RingCat where
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.Ring.Basic.RingCat.Hom use hom
-
--- The category of presheaves of modules over a presheaf of commutative rings.
-abbrev pub PresheafOfModulesOfCommRing {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝)
-    → Type (μ ⊔ ℓ ⊔ (ν + 1) ⊔ κ)
 PresheafOfModulesOfCommRing R =
-    PresheafOfModules (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-
-pub mod PresheafOfModulesOfCommRing where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝} where
-    abbrev pub coded {ν} : Coded (PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R)
-    coded = PresheafOfModules.coded
-
-    pub mk-ring_hom-map-comp {ν} : (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
-        → CommRingCat.Hom.hom (⇓ (R $₁ (f ≫ g)))
-          ≐ RingHom.comp (CommRingCat.Hom.hom (⇓ (R $₁ g))) (CommRingCat.Hom.hom (⇓ (R $₁ f)))
-    unfolding CategoryStruct-comp
-    mk-ring_hom-map-comp X Y Z f g =
-        in_eq (ap (λ x. CommRingCat.Hom.hom (⇓ x)) (Functor.map-comp R f g))
-
-    pub mk-map-id-hom {ν} : (X : C ᵒᵖ)
-        → RingCat.Hom.hom (⇓
-            ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ 𝟙ᶜ {ℓ, κ} X))
-          ≐ RingHom.id (↥₁ ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj X))
-    unfolding CategoryStruct-id
-    mk-map-id-hom X = in_eq (
-        ap RingCat.Hom.hom
-          λ i. ⇓ (Functor.map-id (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) X i))
-
-    pub mk-map_id {ν} :
-        (obj : (X : C ᵒᵖ) → ModuleCat {μ, ν} (↥₁ (R.obj X)))
-        (map : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-          → obj X
-            ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩
-              (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f)))).obj (obj Y))
-        (map_id : (X : C ᵒᵖ)
-          → map X X (𝟙ᶜ X)
-            ≐ (⇓
-                  (ModuleCat.restrict_scalars_id' {μ, ν}
-                    (CommRingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)))
-                    unfold CategoryStruct-id in
-                      in_eq (ap CommRingCat.Hom.hom λ i. ⇓ (Functor.map-id R X i))).inv).app
-                (obj X))
-        (X : C ᵒᵖ)
-        → mk-cast_map {a₁ = R} {a₂ = obj} {a₃ = X} {a₄ = X} {a₅ = 𝟙ᶜ X} (map X X (𝟙ᶜ X))
-          ≐ (⇓
-                (ModuleCat.restrict_scalars_id' {μ, ν}
-                  (RingCat.Hom.hom (⇓
-                      ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ 𝟙ᶜ X)))
-                  (mk-map-id-hom {ν} X)).inv).app
-              (mk-cast {a = R} {b = X} (obj X))
-    mk-map_id obj map map_id = unfold RingCat-carrier in map_id
-
-    pub mk-map_comp-hom {ν} : (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
-        → RingCat.Hom.hom (⇓ ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ (f ≫ g)))
-          ≐ RingHom.comp
-              (RingCat.Hom.hom (⇓ ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ g)))
-              (RingCat.Hom.hom (⇓ ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ f)))
-    unfolding CategoryStruct-comp
-    mk-map_comp-hom X Y Z f g = in_eq (
-        ap (λ h. RingCat.Hom.hom (⇓ h))
-          (Functor.map-comp (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) f g))
-
-    mod _ {ν} (obj : (X : C ᵒᵖ) → ModuleCat {μ, ν} (↥₁ (R.obj X)))
-        (map : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-          → obj X
-            ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩
-              (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f)))).obj (obj Y)) where
-      pub mk-map_comp :
-          (map_comp : (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
-            → map X Z (f ≫ g)
-              ≐ map X Y f
-                ≫ ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f))) $₁ map Y Z g
-                ≫ (⇓
-                      (ModuleCat.restrict_scalars_comp' {μ, μ, μ, ν}
-                        (CommRingCat.Hom.hom (⇓ (R $₁ f)))
-                        (CommRingCat.Hom.hom (⇓ (R $₁ g)))
-                        (CommRingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))
-                        (mk-ring_hom-map-comp {ν} X Y Z f g)).inv).app
-                    (obj Z))
-          (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
-          → mk-cast_map {a₂ = obj} {a₅ = f ≫ g} (map X Z (f ≫ g))
-            ≐ mk-cast_map {a₂ = obj} {a₅ = f} (map X Y f)
-              ≫ ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓
-                  ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ f)))
-                $₁ mk-cast_map {a₂ = obj} {a₅ = g} (map Y Z g)
-              ≫ (⇓
-                    (ModuleCat.restrict_scalars_comp' {μ, μ, μ, ν}
-                      (RingCat.Hom.hom (⇓
-                          ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ f)))
-                      (RingCat.Hom.hom (⇓
-                          ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ g)))
-                      (RingCat.Hom.hom (⇓
-                          ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ (f ≫ g))))
-                      (mk-map_comp-hom {ν} X Y Z f g)).inv).app
-                  (mk-cast {a = R} {b = Z} (obj Z))
-      mk-map_comp map_comp X Y Z = unfold RingCat-carrier in map_comp X Y Z
-
-      -- Construct a presheaf of modules over a presheaf of commutative rings.
-      abbrev pub mk :
-          (map_id : (X : C ᵒᵖ)
-            → map X X (𝟙ᶜ X)
-              ≐ (⇓
-                    (ModuleCat.restrict_scalars_id' {μ, ν}
-                      (CommRingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ {ℓ, κ} X)))
-                      unfold CategoryStruct-id in
-                        in_eq (ap CommRingCat.Hom.hom λ i. ⇓ (Functor.map-id R X i))).inv).app
-                  (obj X))
-          (map_comp : (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
-            → map X Z (f ≫ g)
-              ≐ map X Y f
-                ≫ ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f))) $₁ map Y Z g
-                ≫ (⇓
-                      (ModuleCat.restrict_scalars_comp' {μ, μ, μ, ν}
-                        (CommRingCat.Hom.hom (⇓ (R $₁ f)))
-                        (CommRingCat.Hom.hom (⇓ (R $₁ g)))
-                        (CommRingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))
-                        (mk-ring_hom-map-comp {ν} X Y Z f g)).inv).app
-                    (obj Z))
-          → PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R
-      mk map_id map_comp = record {
-        obj = λ X. mk-cast ⦃catα = 𝒞⦄ {a = R} {b = X} (obj X);
-        map = λ X Y f. mk-cast_map ⦃catα = 𝒞⦄ {a₁ = R} {a₂ = obj} {a₅ = f} (map X Y f);
-        map_id' = mk-map_id obj map map_id;
-        map_comp' = mk-map_comp map_comp;
-      }
-
-    -- Evaluate a presheaf of modules over a presheaf of commutative rings at an object.
-    abbrev pub obj {ν} : (F : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R) (X : C ᵒᵖ)
-        → ModuleCat {μ, ν} (↥₁ (R.obj X))
-    obj F X = obj-cast {a = R} (F.obj X)
-
-  unfoldable abbrev pub map-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
-      {a₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} a₁} {a₃ a₄ : α ᵒᵖ} {a₅ : a₃ ⟶⟨ catα ᵒᵖᶜ ⟩ a₄}
-      (x : a₂.obj a₃
-        ⟶⟨ ModuleCat.module_category
-            (↥₁ ((a₁ ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj a₃)) ⟩
-          (ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓
-                ((a₁ ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ a₅)))).obj
-            (a₂.obj a₄))
-      → obj {R = a₁} a₂ a₃
-        ⟶⟨ ModuleCat.module_category (↥₁ (a₁.obj a₃)) ⟩
-          (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (a₁ $₁ a₅)))).obj (obj {R = a₁} a₂ a₄)
-  unfolding RingCat-carrier
-  map-cast x = x
-
-  -- The restriction map of a presheaf of modules over a presheaf of commutative rings.
-  abbrev pub map {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
-      (F : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R) {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-      → obj {R = R} F X
-        ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩
-          (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f)))).obj (obj {R = R} F Y)
-  map ⦃𝒞⦄ {R} F f = map-cast ⦃catα = 𝒞⦄ {a₁ = R} {a₂ = F} {a₅ = f} (PresheafOfModules-map F f)
-
-  unfoldable abbrev pub hom_mk-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
-      {b c : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} a} {d : α ᵒᵖ}
-      (x : obj {R = a} b d ⟶⟨ ModuleCat.module_category (↥₁ (a.obj d)) ⟩ obj {R = a} c d)
-      → b.obj d
-        ⟶⟨ ModuleCat.module_category
-            (↥₁ ((a ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj d)) ⟩
-          c.obj d
-  unfolding RingCat-carrier
-  hom_mk-cast x = x
-
-  -- Construct a morphism of presheaves of modules over a presheaf of commutative rings.
-  abbrev pub hom_mk {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
-      {M₁ M₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R}
-      (app : (X : C ᵒᵖ) → obj M₁ X ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩ obj M₂ X)
-      (naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-        → map M₁ f ≫ ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f))) $₁ app Y
-          ≐ app X ≫ map M₂ f)
-      → M₁ ⟶⟨ PresheafOfModulesᶜ (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) ⟩ M₂
-  hom_mk {M₁} {M₂} app naturality = record {
-    out = record {
-      app = λ X. hom_mk-cast {b = M₁} {c = M₂} (app X);
-      naturality' = unfold RingCat-carrier in in_all₂ λ X Y. in_all (naturality X Y);
-    };
-  }
-
-  unfoldable abbrev pub iso_mk-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
-      {b c : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} a} {d : α ᵒᵖ}
-      (x : obj {R = a} b d ≅⟨ ModuleCat.module_category (↥₁ (a.obj d)) ⟩ obj {R = a} c d)
-      → b.obj d
-        ≅⟨ ModuleCat.module_category
-            (↥₁ ((a ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj d)) ⟩
-          c.obj d
-  unfolding RingCat-carrier
-  iso_mk-cast x = x
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝} {M₁ M₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R}
-      (app : (X : C ᵒᵖ) → obj M₁ X ≅⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩ obj M₂ X)
-      (naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-        → map M₁ f ≫ ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ (R $₁ f))) $₁ (app Y).hom
-          ≐ (app X).hom ≫ map M₂ f) where
-    pub iso_mk-naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-        → PresheafOfModules-map M₁ f
-            ≫ ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓
-                ((R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩) $₁ f)))
-              $₁ (iso_mk-cast {b = M₁} {c = M₂} {d = Y} (app Y)).hom
-          ≐ (iso_mk-cast ⦃catα = 𝒞⦄ {a = R} {b = M₁} {c = M₂} {d = X} (app X)).hom
-            ≫ PresheafOfModules-map M₂ f
-    iso_mk-naturality = unfold RingCat-carrier in naturality
-
-    -- Construct an isomorphism of presheaves of modules over a presheaf of commutative rings.
-    abbrev pub iso_mk :
-        M₁ ≅⟨ PresheafOfModulesᶜ (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) ⟩ M₂
-    iso_mk =
-        PresheafOfModules.iso_mk (λ X. iso_mk-cast {a = R} {b = M₁} {c = M₂} (app X))
-          iso_mk-naturality
-
 pub mod PresheafOfModules where
-  pub mod Hom where
-    unfoldable abbrev pub app'-cast {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
-        {b c : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} a} {d : α ᵒᵖ}
-        (x : b.obj d
-          ⟶⟨ ModuleCat.module_category
-              (↥₁ ((a ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩).obj d)) ⟩
-            c.obj d)
-        → PresheafOfModulesOfCommRing.obj {R = a} b d
-          ⟶⟨ ModuleCat.module_category (↥₁ (a.obj d)) ⟩ PresheafOfModulesOfCommRing.obj {R = a} c d
-    unfolding RingCat-carrier
-    app'-cast x = x
-
-    -- a family of linear maps
-    -- `PresheafOfModulesOfCommRing.obj M₁ X ⟶ PresheafOfModulesOfCommRing.obj M₂ X` for all `X`.
-    abbrev pub app' {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝}
-        {M₁ M₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R}
-        (f : M₁ ⟶⟨ PresheafOfModulesᶜ (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) ⟩ M₂)
-        (X : C ᵒᵖ)
-        → PresheafOfModulesOfCommRing.obj M₁ X
-          ⟶⟨ ModuleCat.module_category (↥₁ (R.obj X)) ⟩ PresheafOfModulesOfCommRing.obj M₂ X
-    app' {M₁} {M₂} f X = app'-cast {b = M₁} {c = M₂} ((⇓ f).app X)
-
+pub mod PresheafOfModules where
 pub mod PresheafOfModulesOfCommRing where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    -- The free presheaf of modules of rank one over a presheaf of commutative rings.
-    abbrev pub unit {μ} :
-        (R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝) → PresheafOfModulesOfCommRing {ℓ, κ, μ, μ} R
-    unit R = PresheafOfModules.unit (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-
-    -- Restriction of scalars along a morphism of presheaves of commutative rings.
-    abbrev pub restrict_scalars {μ ν} : {R S : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝} (φ : R ⟹ S)
-        → PresheafOfModulesᶜ {ℓ, κ, μ, ν} (S ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-          ⥤ PresheafOfModulesᶜ {ℓ, κ, μ, ν} (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-    restrict_scalars φ =
-        PresheafOfModules.restrict_scalars
-          (Functor.whisker_right φ forget₂⟨ CommRingCat.has_forget_to_ring_cat {μ} ⟩)
-
-    pub naturality_apply {μ ν} :
-        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {μ} ⌝} {M₁ M₂ : PresheafOfModulesOfCommRing {ℓ, κ, μ, ν} R}
-        (f : M₁ ⟶⟨ PresheafOfModulesᶜ (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩) ⟩ M₂)
-        {X Y : C ᵒᵖ} (g : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (x : ↥ᴹ (obj M₁ X))
-        → ⟦ PresheafOfModules.Hom.app' f Y ⟧ (⇓ (⟦ map M₁ g ⟧ x))
-          ≡ ⇓ (⟦ map M₂ g ⟧ (⟦ PresheafOfModules.Hom.app' f X ⟧ x))
-    naturality_apply f g x =
-        unfold obj-cast RingCat-carrier in PresheafOfModules.naturality_apply ⦃cC = _⦄ f g x
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
-    -- The pushforward functor along `F` for modules over a presheaf of commutative rings.
-    abbrev pub pushforward₀ {ℓ₅ ℓ₆} : (F : 𝒞 ⥤ 𝒟) (R : 𝒟 ᵒᵖᶜ ⥤ ⌜ CommRingCat {ℓ₅} ⌝)
-        → PresheafOfModulesᶜ {ℓ₃, ℓ₄, ℓ₅, ℓ₆} (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-          ⥤ PresheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₅, ℓ₆}
-              ((Functor.op F ⋙ R) ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-    pushforward₀ F R =
-        PresheafOfModules.pushforward₀ F (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-
-    mod _ {ℓ₅} {F : 𝒞 ⥤ 𝒟} {R : 𝒟 ᵒᵖᶜ ⥤ ⌜ CommRingCat {ℓ₅} ⌝} {S : 𝒞 ᵒᵖᶜ ⥤ ⌜ CommRingCat {ℓ₅} ⌝}
-        (φ : S ⟹ Functor.op F ⋙ R) where
-      -- The pushforward functor induced by a morphism of presheaves of commutative rings.
-      abbrev pub pushforward {ℓ₆} :
-          PresheafOfModulesᶜ {ℓ₃, ℓ₄, ℓ₅, ℓ₆} (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-          ⥤ PresheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₅, ℓ₆} (S ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-      pushforward =
-          PresheafOfModules.pushforward {F = F}
-            (Functor.whisker_right φ forget₂⟨ CommRingCat.has_forget_to_ring_cat {ℓ₅} ⟩)
-
-      -- The pullback functor induced by a morphism of presheaves of commutative rings.
-      abbrev pub pullback {ℓ₆} : ⦃raφ : Functor.IsRightAdjoint (pushforward {ℓ₆})⦄
-          → PresheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₅, ℓ₆} (S ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-            ⥤ PresheafOfModulesᶜ {ℓ₃, ℓ₄, ℓ₅, ℓ₆}
-                (R ⋙ forget₂⟨ CommRingCat.has_forget_to_ring_cat ⟩)
-      pullback =
-          PresheafOfModules.pullback {F = F}
-            (Functor.whisker_right φ forget₂⟨ CommRingCat.has_forget_to_ring_cat {ℓ₅} ⟩)
-
-      -- The adjunction between pullback and pushforward for modules over presheaves of
-      -- commutative rings.
-      abbrev pub pullback_pushforward_adjunction {ℓ₆} :
-          ⦃raφ : Functor.IsRightAdjoint (pushforward {ℓ₆})⦄ → pullback {ℓ₆} ⊣ pushforward {ℓ₆}
-      pullback_pushforward_adjunction =
-          PresheafOfModules.pullback_pushforward_adjunction
-            (Functor.whisker_right φ forget₂⟨ CommRingCat.has_forget_to_ring_cat {ℓ₅} ⟩)
+pub mod PresheafOfModulesOfCommRing where
+pub mod PresheafOfModulesOfCommRing where
+use mathlib.Algebra.Category.Ring.Basic.CommRingCat
+use mathlib.Algebra.Ring.Hom.Defs.RingHom

@@ -1,7 +1,136 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+                  (omega (length-between text next.start next.limit omega)));
+                empty_list (text_between text next.start next.limit)
+            (omega (length-between text next.start next.limit piece.1));
+            facts.2
+            ∙ sym (
+          (drop_bytes next.limit whole) (omega len) in
+          (grind_qf (moved, upcoming-source left later (omega len))),
+        (omega, omega, grind_qf (in_front position skipped limit has_front)) in
+        ap front piece.2
+        ap front piece.2
+        drop_bytes-twice count start whole, drop_bytes-twice (limit - start) start whole))
+        grind_qf listed)
+        has_front =
+        in_bounds = omega;
+        in_piece = omega;
+        is_first = grind_qf facts;
+        length-between text position limit piece.1,
+        length-between text start limit within, later_between text start count limit,
+        length-drop skipped (text_between text position limit))
+        omega (length-between text position limit piece.1, length-drop skipped source) in
+        omega, grind_qf (moved, past_trivia-source source later))
+        omega, sym facts.0)
+        ordered = omega;
+        rest_size = omega;
+        token_is_next next.kind (text_between text next.start next.limit)
+        whole_size = sized;
+        ∙ front-prepend kind (text_between text next.start next.limit) (drop_bytes next.limit whole)
+        ∙ front-prepend None source later (omega (length-between text position limit piece.1)) in
+        ≡ (next.kind, next.end - next.start)
+      (at_piece (Some next.kind) next piece omega omega (grind_qf (len, listed)), omega,
+      (at_piece None next there ordered (grind_qf (first_token_facts left).0)
+      (record {
+      grind_qf (cut_front count (drop_bytes start whole) some,
+      grind_qf (past_trivia-source (text_between text position limit) (drop_bytes limit whole),
+      in_front next.start len next.limit is_next.has_front some inside is_next.in_bounds
+      let facts = nothing_is_next rest none in
+      let has_front =
+      let later = drop_bytes limit whole in
+      let left = drop skipped source in
+      let len : length left ≡ limit - next.start =
+      let len = length-between text next.start next.limit piece.1 in
+      let listed =
+      let moved = later_between text position skipped limit in
+      let none : size rest ≡ 0 = omega (size-drop next.start whole) in
+      let rest = drop_bytes next.start whole in
+      let source = text_between text position limit in
+      let source = text_between text position limit in
+      let there : IsPieceAt whole text None next.start next.limit =
+      skip_trivia false source ≡ drop skipped source
+      },
+      → (next : Next) → next.start ≡ position + skipped
+      → 0 < count
+      → 0 < len
+      → first_token (drop skipped (text_between text position limit))
+      → Follows whole text next.start next
+      → Follows whole text next.start next
+      → Follows whole text position next
+      → front (drop_bytes start whole) ≡ text_between text start limit
+      → IsNext whole text next
+      → IsNext whole text next
+      → IsPieceAt whole text (Some next.kind) next.start next.limit
+      → IsPieceAt whole text kind next.start next.limit
+      → IsPieceAt whole text None (next.start + len) next.limit
+      → IsPieceAt whole text None (start + count) limit
+      → IsPieceAt whole text None position limit
+      → IsPieceAt whole text None position limit
+      → limit ≤ length text
+      → next.end ≡ next.limit
+      → next.end ≡ next.start
+      → next.end ≤ next.limit
+      → next.kind ≡ End
+      → next.limit ≡ limit
+      → next.limit ≡ next.start
+      → next.start + len < next.limit
+      → next.start < limit
+      → next.start ≡ length text
+      → next.start ≤ next.end
+      → next.start ≤ next.end
+      → past position whole ≡ past limit whole
+      → position + skipped ≡ limit
+      → Skipped position limit skipped
+      → Skipped position limit skipped
+      → start + count < limit
+      → upcoming (drop_bytes next.start whole) ≡ (next.kind, next.end - next.start)
+    cut_front, drop_bytes-twice, front-prepend, nothing_is_next, past_trivia-source, size-drop,
+    grind_qf (drop-take count (end - start) (drop start text), drop-drop count start text)
+    has_front =
+    in_bounds = piece.1;
+    in_piece = in_piece;
+    is_first = is_first;
+    ordered = ordered;
+    rest_size = omega (size-drop next.start whole);
+    token_is_next, upcoming-source
+    whole_size = sized;
+    → drop count (text_between text start end) ≡ text_between text (start + count) end
+    → first ≤ position
+    → Follows whole text first next
+    → Follows whole text position next
+    → past position whole ≡ past first whole
+  -- What is left of a piece is source text.
+  abbrev pub Skipped : (position limit skipped : ℕ) → Type 0
+  after_trivia position limit skipped piece skips next starts ends inside ordered scanned =
+  at_a_token next piece ends =
+  at_piece : (kind : Option TokenKind) (next : Next)
+  at_piece kind next piece ordered in_piece is_first = record {
+  at_the_end next kind start end limit =
+  in_front : (start count limit : ℕ)
+  in_front start count limit has_front some inside within = (inside, within,
+  only_trivia position limit skipped piece skips all =
+  pub after_trivia : (position limit skipped : ℕ)
+  pub at_a_token : (next : Next)
+  pub at_the_end : (next : Next)
+  pub only_trivia : (position limit skipped : ℕ)
+  pub rest_of_piece : (next : Next) (len : ℕ)
+  rest_of_piece next len is_next some inside =
+  Skipped position limit skipped =
+  }
+-- Copyright 2026 Anthropic PBC
 -- Finding the next token, in an input and the text that it joins to.
+-- SPDX-License-Identifier: Apache-2.0
+follows_earlier first position ordered same follows = (follows.0, omega follows.1, follows.2 ∙ same)
+from native.List use drop, drop-drop, length, length-drop
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.base.specs.Text use Text
 from Rattle.syntax.specs.Input use Input, drop_bytes, front, past, size, upcoming
@@ -9,142 +138,13 @@ from Rattle.syntax.specs.Internal.Cursor use Follows, IsNext
 from Rattle.syntax.specs.Internal.Entries use IsPieceAt, text_between
 from Rattle.syntax.specs.Lemmas.Lists use drop-take, empty_list, length-between
 from Rattle.syntax.specs.Lemmas.Pieces use
-    cut_front, drop_bytes-twice, front-prepend, nothing_is_next, past_trivia-source, size-drop,
-    token_is_next, upcoming-source
 from Rattle.syntax.specs.Lemmas.Tokens use first_token_facts
 from Rattle.syntax.specs.Tokens use first_token, skip_trivia
 from Rattle.syntax.types use End, input-Next as Next, token-TokenKind as TokenKind
-from native.List use drop, drop-drop, length, length-drop
 from std.Bool use false
 from std.Option use Option, none as None, some as Some
 from std.Path use ap, sym, ◌∙◌, ◌≡◌
-
-pub later_between : (text : Text) (start count end : ℕ)
-    → drop count (text_between text start end) ≡ text_between text (start + count) end
 later_between text start count end =
-    grind_qf (drop-take count (end - start) (drop start text), drop-drop count start text)
-
 mod _ (whole : Input) (text : Text) (sized : size whole ≡ length text) where
-  at_piece : (kind : Option TokenKind) (next : Next)
-      → IsPieceAt whole text kind next.start next.limit
-      → next.start ≤ next.end
-      → next.end ≤ next.limit
-      → upcoming (drop_bytes next.start whole) ≡ (next.kind, next.end - next.start)
-      → IsNext whole text next
-  at_piece kind next piece ordered in_piece is_first = record {
-    ordered = ordered;
-    in_piece = in_piece;
-    in_bounds = piece.1;
-    whole_size = sized;
-    rest_size = omega (size-drop next.start whole);
-    is_first = is_first;
-    has_front =
-        ap front piece.2
-        ∙ front-prepend kind (text_between text next.start next.limit) (drop_bytes next.limit whole)
-            (omega (length-between text next.start next.limit piece.1));
-  }
-
-  pub at_a_token : (next : Next)
-      → IsPieceAt whole text (Some next.kind) next.start next.limit
-      → next.end ≡ next.limit
-      → Follows whole text next.start next
-  at_a_token next piece ends =
-      let len = length-between text next.start next.limit piece.1 in
-      let listed =
-        token_is_next next.kind (text_between text next.start next.limit)
-          (drop_bytes next.limit whole) (omega len) in
-      (at_piece (Some next.kind) next piece omega omega (grind_qf (len, listed)), omega,
-        grind_qf listed)
-
-  pub at_the_end : (next : Next)
-      → next.kind ≡ End
-      → next.start ≡ length text
-      → next.end ≡ next.start
-      → next.limit ≡ next.start
-      → Follows whole text next.start next
-  at_the_end next kind start end limit =
-      let rest = drop_bytes next.start whole in
-      let none : size rest ≡ 0 = omega (size-drop next.start whole) in
-      let facts = nothing_is_next rest none in
-      (record {
-        ordered = omega;
-        in_piece = omega;
-        in_bounds = omega;
-        whole_size = sized;
-        rest_size = omega;
-        is_first = grind_qf facts;
-        has_front =
-            facts.2
-            ∙ sym (
-                empty_list (text_between text next.start next.limit)
-                  (omega (length-between text next.start next.limit omega)));
-      },
-        omega, sym facts.0)
-
-  in_front : (start count limit : ℕ)
-      → front (drop_bytes start whole) ≡ text_between text start limit
-      → 0 < count
-      → start + count < limit
-      → limit ≤ length text
-      → IsPieceAt whole text None (start + count) limit
-  in_front start count limit has_front some inside within = (inside, within,
-      grind_qf (cut_front count (drop_bytes start whole) some,
-        length-between text start limit within, later_between text start count limit,
-        drop_bytes-twice count start whole, drop_bytes-twice (limit - start) start whole))
-
-  -- What is left of a piece is source text.
-  pub rest_of_piece : (next : Next) (len : ℕ)
-      → IsNext whole text next
-      → 0 < len
-      → next.start + len < next.limit
-      → IsPieceAt whole text None (next.start + len) next.limit
-  rest_of_piece next len is_next some inside =
-      in_front next.start len next.limit is_next.has_front some inside is_next.in_bounds
-
-  abbrev pub Skipped : (position limit skipped : ℕ) → Type 0
-  Skipped position limit skipped =
-      let source = text_between text position limit in
-      skip_trivia false source ≡ drop skipped source
-
-  pub only_trivia : (position limit skipped : ℕ)
-      → IsPieceAt whole text None position limit
-      → Skipped position limit skipped
-      → position + skipped ≡ limit
-      → past position whole ≡ past limit whole
-  only_trivia position limit skipped piece skips all =
-      grind_qf (past_trivia-source (text_between text position limit) (drop_bytes limit whole),
-        length-between text position limit piece.1,
-        length-drop skipped (text_between text position limit))
-
-  pub after_trivia : (position limit skipped : ℕ)
-      → IsPieceAt whole text None position limit
-      → Skipped position limit skipped
-      → (next : Next) → next.start ≡ position + skipped
-      → next.limit ≡ limit
-      → next.start < limit
-      → next.start ≤ next.end
-      → first_token (drop skipped (text_between text position limit))
-        ≡ (next.kind, next.end - next.start)
-      → Follows whole text position next
-  after_trivia position limit skipped piece skips next starts ends inside ordered scanned =
-      let source = text_between text position limit in
-      let later = drop_bytes limit whole in
-      let left = drop skipped source in
-      let len : length left ≡ limit - next.start =
-        omega (length-between text position limit piece.1, length-drop skipped source) in
-      let has_front =
-        ap front piece.2
-        ∙ front-prepend None source later (omega (length-between text position limit piece.1)) in
-      let moved = later_between text position skipped limit in
-      let there : IsPieceAt whole text None next.start next.limit =
-        (omega, omega, grind_qf (in_front position skipped limit has_front)) in
-      (at_piece None next there ordered (grind_qf (first_token_facts left).0)
-          (grind_qf (moved, upcoming-source left later (omega len))),
-        omega, grind_qf (moved, past_trivia-source source later))
-
 pub follows_earlier : {whole : Input} {text : Text} {next : Next} (first position : ℕ)
-    → first ≤ position
-    → past position whole ≡ past first whole
-    → Follows whole text position next
-    → Follows whole text first next
-follows_earlier first position ordered same follows = (follows.0, omega follows.1, follows.2 ∙ same)
+pub later_between : (text : Text) (start count end : ℕ)

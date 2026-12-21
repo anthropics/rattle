@@ -1,602 +1,602 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                body.tag == SPEC && self.are(m, (body.at, body.len), &all, false)
+                                let (head, args) = crate::data::spine(terms, c);
+                                let all = [&[head], &args[..]].concat();
+                                ops.push(level(b, r)?.0);
+                            0
+                            _ => self.are(m, (line.at, 1), &[c], false),
+                            for _ in 0..r.u32()? {
+                            it.n = b.levels(words_as(ops)).0;
+                            ops.clear();
+                            return false;
+                            TCOE => {
+                            }
+                            }
+                        && match it.tag {
+                        && named(dimension(bound.next().expect("no end")), line.n)
+                        (APP, _) if f.id < f.k => (f.id + 1, f.k),
+                        (ELIM, Node::Elim(.., shared, _)) => (1, shared),
+                        (head, it) = (it.at, self.all[it.at as usize]);
+                        + it.k,
+                        .0
+                        .expect("a literal has the bytes of its kind")
+                        _ => (1, MAX_ARGS as u32),
+                        _ => b.former(tag, &names, kids),
+                        _ => {
+                        BIND => kids[0],
+                        CLAM => b.lam(x, Binder::Cof, kids[0]),
+                        COFSYM => 0,
+                        CON => b.mk(Node::Con(con(), kids)),
+                        CON => r.u32()?,
+                        EXTLAM => b.former(tag, &[x], kids),
+                        if it.tag != APP || !self.is(m, it.len, x, false) {
+                        ILAM => b.lam(x, Binder::Dim, kids[0]),
+                        it.k = r.u32()?;
+                        kids.push(r.back(i)?);
+                        LAM => b.lam(x, Binder::Term, kids[0]),
+                        LAMP => b.lam(x, Binder::Proof(kids[0]), kids[1]),
+                        LET => b.let_in(x, kids[0], kids[1], kids[2]),
+                        let k = self.kids[at as usize];
+                        let kid = self.all[k as usize];
+                        names.extend((kid.tag == BIND).then_some(Name(kid.n)));
+                        ops.push(name(b, r)?.0);
+                        ops.push(self.term(b, k).0);
+                        PI => b.pi(x, kids[0], kids[1]),
+                        PROJ => b.mk(Node::Proj(kids[0], x)),
+                        REC => b.mk(Node::Rec(Labels(it.n), kids)),
+                        RECTY => b.mk(Node::RecTy(Labels(it.n), kids)),
+                        return false;
+                        return self.is(m, k, c, principal && j == 0);
+                        self.term(b, it.at);
+                        SPEC => b.app(kids[0], &kids[1..]),
+                        WRITTEN_BLANK => b.blank(BlankId(id), it.k, it.n, kids),
+                        }
+                        }
+                        }
+                    && payload == Some(c.encode_utf8(&mut [0; 4]).as_bytes());
+                    && self.are(m, (it.at, 1), &[family], false)
+                    && self.are(m, (system.at, system.len), faces.as_flattened(), false);
+                    (*arg, it) = (self.all[it.len as usize].tm.0, self.all[it.at as usize]);
+                    (it.at, it.len) = (r.back(i)?, r.back(i)?);
+                    (it.id, it.k, it.n) = (of as u32, narrow(bytes.len()), narrow(payload.len()));
+                    (it.id, it.k, it.n) = (r.u32()?, r.u32()?, r.u32()?);
+                    (self.all[i].id, self.all[i].k) = (n, room);
+                    0
+                    0
+                    0
+                    0
+                    0
+                    1 + u32::from(tag == PI) + 2 * u32::from(tag == LET)
+                    all.push(it);
+                    all.push(it.n);
+                    bytes.extend(payload);
+                    continue;
+                    continue;
+                    continue;
+                    for &x in args.iter().rev() {
+                    for _ in 0..r.u32()? {
+                    for at in it.at..it.at + it.len {
+                    here.map_or_else(|| g.data(DataId(id)).first_con, |own| own.1)
+                    if !matches!(tag, DEF | RECORDTY | COFSYM) {
+                    if it.tag != EXT || !named(dimension(k), it.n) {
+                    if more == 0 {
+                    if n == 1 {
+                    it = kid(it, 0);
+                    it = self.all[self.kids[it.at as usize] as usize];
+                    it.id = r.u32()?;
+                    it.n = b.labels(words_as(ops)).0;
+                    it.n = name(b, r)?.0;
+                    it.n = Some(name(b, r)?).filter(|&x| x != blank).map_or(0, |x| x.0);
+                    it.tm = b.mk(Node::Type(l));
+                    it.tm = b.var(r.u32()?);
+                    kids.push(r.back(i)?);
+                    let (kids, x): (&[Tm], _) = (words_as(&ops), Name(it.n));
+                    let (mut ops, mut names) = (std::mem::take(&mut self.ops), Vec::new());
+                    let (n, room) = match (f.tag, b.terms.node(f.tm)) {
+                    let (of, payload) = (extension(r.bytes()?).ok_or(CUT)?, r.bytes()?);
+                    let body = self.all[self.kids[line.at as usize] as usize];
+                    let f = self.all[it.at as usize];
+                    let k = self.kids[(it.at + j) as usize];
+                    let l = level(b, r)?;
+                    let line = self.all[k as usize];
+                    let of = [Extension::Nat, Extension::Char, Extension::String][id as usize];
+                    let t = match tag {
+                    levels.push(r.level(b)?);
+                    line.tag == BIND
+                    literal(b, of, &self.bytes[it.k as usize..][..it.n as usize])
+                    match tag {
+                    named.push(i);
+                    named.push(i);
+                    names.push(b.name(r.bytes()?));
+                    ops.clear();
+                    ops.clear();
+                    r.u32()?
+                    self.ops = ops;
+                    self.term(b, it.len);
+                    self.term(b, self.kids[it.at as usize]);
+                    t
+                    t = f;
+                    }
+                    }
+                    }
+                    }
+                    }
+                    }
+                    }
+                    }
+                    };
+                    };
+                && Iterator::all(&mut all, |b| rest.next().unwrap_or(0) == b)
+                && rest.all(|b| b == 0)
+                )
+                ..Raw::default()
+                // (an application is made when it is no other's head, and an extension type when it is whole)
+                _ => &self.kids[it.at as usize..][..it.len as usize],
+                _ => return Err(CUT),
+                _ if it.tm != Tm(0) => continue,
+                _ if reached[bit(i).0] & bit(i).1 == 0 => &[],
+                all.resize(it.id as usize, 0);
+                APP => &[it.at, it.len][..],
+                APP => {
+                APP => {
+                at,
+                b.app(it.tm, words_as(&all))
+                b.named(node, words_as(&all))
+                COE | FCOE | VTY => 4,
+                COFSYM => b.mk(Node::Sym(SymId(id))),
+                ConId(
+                DATATY => b.mk(Node::Data(DataId(id), it.k, ls)),
+                DEF => g.reference(b, Node::Def(DefId(id), ls)),
+                DEF | RECORDTY | DATATY | ELIM | PATHCON | CON | COFSYM => {
+                ELIM => g.elim_node(b, DataId(id), it.k, ls),
+                EXT => continue,
+                EXTAPP | SYS | TCOE | SPEC | HCOM | VIN | VPROJ | BOX | CAP => r.u32()?,
+                EXTBODY => {
+                for arg in all.iter_mut().rev() {
+                for k in 0..n as usize {
+                if at == levels.len() {
+                if at == names.len() {
+                it.id = item(it.tag, it.id);
+                ITYPE | I0 | I1 | COFTYPE | COFTOP | COFBOT | PRF => 0,
+                kids.push(r.back(i)?);
+                LEFT_OUT => continue,
+                let (kids, mut bound) = (Vec::from_iter(terms.kids(t)), 0..);
+                let at = r.u32()? as usize;
+                let at = r.u32()? as usize;
+                let each = |(j, &(c, more)): (u32, &(Tm, u32))| {
+                let faces = b.terms.children(kid(it, 1).tm).as_chunks().0;
+                let more = a >> 7;
+                let mut head = 0;
+                let node = Node::Ext(all.len() as u32, kid(it, 0).tm, faces);
+                let principal = terms.eliminated(t).is_some();
+                let system = self.all[self.kids[(it.at + it.len - 1) as usize] as usize];
+                LET | PI | LAM | BIND | ILAM | CLAM | EXT | EXTLAM => {
+                levels.get(at).copied().ok_or(CUT)
+                LIT => {
+                LIT => {
+                names.get(at).copied().ok_or(CUT)
+                Ok(u64::from(a & 127) | u64::from(b * more) << 7)
+                PATHCON => b.mk(Node::PathCon(con(), ls)),
+                PRFTYPE | INS | OUTS => 1,
+                PROJ => {
+                RECORDTY => g.reference(b, Node::Record(RecId(id), ls)),
+                RECTY | REC => {
+                return (it.tag, system.tag) == (EXTBODY, SYS)
+                return bytes(Extension::Char)
+                return bytes(Extension::String) && payload == Some(&terms.bytes(s)[..]);
+                return kids.len() == it.len as usize && (0..).zip(&kids).all(each);
+                return Ok(v);
+                return self.is(m, head, t, true);
+                return Some(b.mk(Node::Nat(digit(payload))));
+                self.0 = &self.0[1 + usize::from(more)..];
+                SUBTY => 3,
+                tag => {
+                tag,
+                THE | COFEQ | COFAND | COFOR | LAMP | EXTBODY => 2,
+                TYPE => {
+                VAR => {
+                while it.tag == EXT {
+                while let Node::App(f, args) = terms.node(t) {
+                WRITTEN_BLANK => {
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                };
+            (k as usize / 64, 1u64 << (k % 64))
+            (m.outer_id(id).1, k) == (it.id, it.k) && terms.levels(ls) == terms.levels(Levels(it.n))
+            ..
+            .filter(|&&k| reached[bit(k).0] & bit(k).1 != 0);
+            .iter()
+            .iter()
+            .map(|it| it.count_ones())
+            .named
+            .reached(&[root])
+            .sum::<u32>();
+            // one byte or two, told apart without a branch
+            [a, b, ..] if a & b < 128 => {
+            [self.kids[at], self.kids[at + 1]]
+            [ty; 2]
+            _ => Tm(0),
+            _ => u64::try_from(self.wide()?).map_err(|_| CUT),
+            _ => {
+            _ if terms.tag(t) != it.tag => return false,
+            all,
+            all.push(it);
+            APP => {
+            b.mk(Node::Big(&digits))
+            b.mk(Node::Str(s))
+            below.iter().for_each(|&k| reached[bit(k).0] |= bit(k).1);
+            bytes(Extension::Nat)
+            bytes,
+            EXT => {
+            for _ in 0..count {
+            if b < 128 {
+            if it.tag != LIT {
+            if payload.len() <= 8 && digit(payload) < SMALL {
+            it => Some(it.id),
+            it.len = kids.len() as u32 - at;
+            kids,
+            let (id, ls) = (it.id, Levels(it.n));
+            let (tag, at) = (r.u8()?, kids.len() as u32);
+            let b = self.u8()?;
+            let below = match it.tag {
+            let con = || {
+            let count = match tag {
+            let digit = |c: &[u8]| c.iter().rev().fold(0, |w, &b| w << 8 | u64::from(b));
+            let digits = Vec::from_iter(payload.chunks(4).map(|c| digit(c) as u32));
+            let here = own.filter(|own| own.0 == id);
+            let it = &mut self.all[k as usize];
+            let it = self.all[i as usize];
+            let it = self.all[i];
+            let mut it = Raw {
+            let mut level = |b: &mut Builder, r: &mut Reader| {
+            let mut name = |b: &mut Builder, r: &mut Reader| {
+            let mut rest = payload.into_iter().flatten().copied();
+            let s = b.name(payload);
+            levels,
+            limit(Limit::Ids)
+            met,
+            named,
+            names,
+            Node::App(..) => {
+            Node::Big(n) => return digits(&mut n.iter().flat_map(|d| d.to_le_bytes())),
+            Node::Char(c) => {
+            Node::Con(c, _) => refers(m.con_place(c).0.0, m.con_place(c).1, Levels::NONE),
+            Node::Data(d, s, ls) | Node::Elim(d, s, ls, ..) => refers(d.0, s, ls),
+            Node::Def(d, ls) => refers(d.0, 0, ls),
+            Node::Ext(n, family, faces) => {
+            Node::ExtLam(_) => named(dimension(0), it.n),
+            Node::Lam(..) | Node::Pi(..) | Node::Let(..) => named(terms.binder(t), it.n),
+            Node::Lam(Binder::Proof(_), _) => true,
+            Node::Nat(n) => return digits(&mut n.to_le_bytes().into_iter()),
+            Node::PathCon(c, ls) => refers(m.con_place(c).0.0, m.con_place(c).1, ls),
+            Node::Proj(_, f) => f.0 == it.n,
+            Node::Record(r, ls) => refers(r.0, 0, ls),
+            Node::RecTy(l, _) | Node::Rec(l, _) => terms.labels(l) == terms.labels(Labels(it.n)),
+            Node::Str(s) => {
+            Node::Sym(p) => refers(p.0, 0, Levels::NONE),
+            Node::Type(l) => return matches!(terms.node(it.tm), Node::Type(its) if its == l),
+            Node::Var(x) => return terms.var(it.tm) == Some(x),
+            ops,
+            Raw { tag: CON, id, .. } => Some(id | LITERAL),
+            Raw { tag: DEF, .. } => None,
+            Raw { tag: ELIM, id, .. } => Some(id | ELIMINATED),
+            Raw { tag: LIT, id, .. } => Some(g.bound[id as usize].get()?.0 | LITERAL),
+            return true;
+            self.all[i].tm = match it.tag {
+            self.all[k as usize].tm = put;
+            self.met.insert((k, put));
+            t => t,
+            Tm(0) => self.finish(b, k),
+            v |= u128::from(b & 127) << shift;
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            };
+            };
+            };
+            };
+            };
+            };
+            };
+        (0..self.uint()?).map(|_| one(self)).collect()
+        (it, self.0) = self.0.split_at_checked(n).ok_or(CUT)?;
+        (self.all[k as usize].tm, self.spine) = (t, all);
+        (self.named.iter()).any(|&k| self.all[k as usize].tag == LIT)
+        _ => None,
+        alike && self.are(m, (it.at, it.len), terms.children(t), principal)
+        all.clear();
+        all.clear();
+        all.dedup();
+        all.filter(|it| it.tag != LIT).map(|it| (it.tag, it.id))
+        all.sort_unstable();
+        b"char" => Some(Extension::Char),
+        b"nat" => Some(Extension::Nat),
+        b"string" => Some(Extension::String),
+        b.list(&all)
+        bytes.clear();
+        Err(CUT)
+        Extension::Char => b.mk(Node::Char(str::from_utf8(payload).ok()?.chars().next()?)),
+        Extension::Nat => {
+        Extension::String => {
+        for &k in &self.named {
+        for i in (0..under.iter().max().map_or(0, |root| root + 1)).rev() {
+        for i in 0..r.u32()? {
+        for i in 0..self.all.len() {
+        for shift in (0..128).step_by(7) {
+        i.checked_sub(self.u32()?).filter(|&k| k < i).ok_or(CUT)
+        if all > MOST_PARAMETERS as usize {
+        if it.tm == put || it.tm != Tm(0) && self.met.contains(&(k, put)) {
+        if same && it.tm == Tm(0) {
+        if sealed {
+        kids.clear();
+        len as usize == put.len() && (0..).zip(put).all(each)
+        let (&it, rest) = self.0.split_first().ok_or(CUT)?;
+        let (mut it, mut all) = (self.all[k as usize], std::mem::take(&mut self.spine));
+        let (n, pairs) = (self.uint()?, self.list(|r| Ok((r.u32()?, r.uint()?)))?);
+        let (reached, bit) = (self.reached(under), |k: u32| {
+        let alike = match terms.node(t) {
+        let all = self.list(|r| r.bytes().map(drop))?.len();
+        let all = self.named.iter().map(|&k| self.all[k as usize]);
+        let at = self.all[ty as usize].at as usize;
+        let bit = |k: u32| (k as usize / 64, 1u64 << (k % 64));
+        let blank = b.name(b"_");
+        let bytes = |of| (it.tag, it.id) == (LIT, of as u32);
+        let digits = |mut all: &mut dyn Iterator<Item = u8>| {
+        let dimension = |k: usize| terms.dimensions(t).get(k).copied().unwrap_or(Name(0));
+        let each = |(j, &t)| self.is(m, self.kids[(at + j) as usize], t, plain && j == 0);
+        let is = |k: usize| reached[k / 64] >> (k % 64) & 1 == 1;
+        let it = self.all[k as usize];
+        let it;
+        let k = r.u32()?;
+        let kid = |it: Raw, j: u32| self.all[self.kids[(it.at + j) as usize] as usize];
+        let mut all = Vec::from_iter(named.filter_map(|&k| match self.all[k as usize] {
+        let mut reached = vec![if under.is_empty() { !0 } else { 0 }; self.all.len() / 64 + 1];
+        let mut v = 0;
+        let n = usize::try_from(self.uint()?).map_err(|_| CUT)?;
+        let named = self
+        let named = |x: Name, n: u32| x.0 == n || n == 0 && terms.spelling(x).eq(*b"_");
+        let Nodes {
+        let out = self.all.iter_mut().enumerate().filter(|it| !is(it.0));
+        let payload = self.bytes.get(it.k as usize..(it.k + it.n) as usize);
+        let principal = it.tag == PROJ;
+        let reached = self.reached(&[root]);
+        let refers = |id: u32, k: u32, ls| {
+        let same = self.is_anew(m, it, t);
+        let t = m.as_on_the_wire(put, plain);
+        let t = match it.tag {
+        let terms = m.terms;
+        let under = self
+        levels.clear();
+        m.meter.probe();
+        match *self.0 {
+        match self.all[k as usize].tm {
+        met.clear();
+        named.clear();
+        names.clear();
+        Ok(())
+        Ok(all as u32)
+        Ok(b.level(n, pairs))
+        Ok(it)
+        Ok(it)
+        out.for_each(|it| it.1.tag = LEFT_OUT);
+        reached
+        same
+        self.0 = rest;
+        self.all.capacity() > 1 << 14 || self.bytes.capacity() > 1 << 16
+        self.all.len() - under as usize
+        self.named.retain(|&k| is(k as usize));
+        t
+        u32::try_from(self.uint()?).map_err(|_| CUT)
+        under.iter().for_each(|&k| reached[bit(k).0] |= bit(k).1);
+        want((k as usize) < self.all.len(), CUT.0).map(|()| k)
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } = self;
+        } else if same {
+        } else {
+        }));
+        });
+        };
+        };
+        };
+        };
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(never)]
+    #[inline]
+    /// `own`: the declaration that is being read, with its first constructor.
+    /// A bit for each node under these; with none given, for all nodes.
+    /// A child of node `i`.
+    /// a name, labels or levels
+    /// a sort or constructor; of an application, how many arguments a node with its head may have
+    /// Each reference gets the item that `item` gives for its tag and its id on the wire.
+    /// From now on there are only the nodes under this one.
+    /// further terms that a node was found to be
+    /// How many level parameters an item has.
+    /// How many nodes are not under this one.
+    /// Node `k`, whose parts have been built.
+    /// of a reference the item, on the wire and then here; of an application, how many arguments its node has
+    /// of the literals
+    /// The declarations and symbols that the nodes under these name; with none given, all nodes.
+    /// the nodes that name items, and literals
+    /// The tags and items of the references.
+    /// What a definition's type shows: of a seal, the type and the face.
+    /// Whether node `k`, which has only been read, is how the wire has the term. `plain`: no introduction is at its root.
+    all: Vec<Raw>,
+    at: u32,
+    bytes: Vec<u8>,
+    fn are(&mut self, m: &mut Machine, (at, len): (u32, u32), put: &[Tm], plain: bool) -> bool {
+    fn back(&mut self, i: u32) -> Res<u32> {
+    fn finish(&mut self, b: &mut Builder, k: u32) -> Tm {
+    fn is_anew(&mut self, m: &mut Machine, mut it: Raw, mut t: Tm) -> bool {
+    fn reached(&self, under: &[u32]) -> Vec<u64> {
+    id: u32,
+    k: u32,
+    kids: Vec<u32>,
+    len: u32,
+    levels: Vec<Level>,
+    match name {
+    met: Set<(u32, Tm)>,
+    n: u32,
+    named: Vec<u32>,
+    names: Vec<Name>,
+    ops: Vec<u32>,
+    pub fn beside(&self, root: u32) -> usize {
+    pub fn build(&mut self, g: &Globals, b: &mut Builder, own: Option<(u32, ConId)>) {
+    pub fn bytes(&mut self) -> Res<&'a [u8]> {
+    pub fn has_literals(&self) -> bool {
+    pub fn holds_much(&self) -> bool {
+    pub fn level(&mut self, b: &mut Builder) -> Res<Level> {
+    pub fn list<T>(&mut self, mut one: impl FnMut(&mut Self) -> Res<T>) -> Res<Vec<T>> {
+    pub fn mentions(&self, g: &Globals, b: &mut Builder, under: &[u32]) -> List {
+    pub fn name(&mut self, mut item: impl FnMut(u8, u32) -> u32) {
+    pub fn only(&mut self, root: u32) {
+    pub fn parameters(&mut self) -> Res<u32> {
+    pub fn read(&mut self, b: &mut Builder, r: &mut Reader) -> Res {
+    pub fn references(&self) -> impl Iterator<Item = (u8, u32)> {
+    pub fn root(&self, r: &mut Reader) -> Res<u32> {
+    pub fn shown(&self, ty: u32, sealed: bool) -> [u32; 2] {
+    pub fn term(&mut self, b: &mut Builder, k: u32) -> Tm {
+    pub fn u32(&mut self) -> Res<u32> {
+    pub fn u8(&mut self) -> Res<u8> {
+    pub fn uint(&mut self) -> Res<u64> {
+    pub fn wide(&mut self) -> Res<u128> {
+    pub(super) fn is(&mut self, m: &mut Machine, k: u32, put: Tm, plain: bool) -> bool {
+    Some(match x {
+    spine: Vec<u32>,
+    tag: u8,
+    tm: Tm,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    })
+#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! From the bytes of a part to terms, on trust: one pass reads the nodes, and one builds them when what they name is there.
-
-use super::*;
+/// A node of the part, whose children are `Nodes::kids` from `at` on; those of an application are `at` and `len`.
+/// Tag 51 is a blank.
+/// The bytes are no part.
+const LEFT_OUT: u8 = u8::MAX;
+const WRITTEN_BLANK: u8 = NAT;
+fn literal(b: &mut Builder, x: Extension, payload: &[u8]) -> Option<Tm> {
+impl Nodes {
+impl<'a> Reader<'a> {
+pub const CUT: No = No("");
+pub fn extension(name: &[u8]) -> Option<Extension> {
+pub struct Nodes {
+pub struct Reader<'a>(pub &'a [u8]);
+struct Raw {
 use crate::hash::Set;
 use crate::level::MOST_PARAMETERS;
 use crate::limit::{Limit, No, Res, limit, narrow, want};
 use crate::machine::Machine;
 use crate::raw::words_as;
 use crate::reads::{ELIMINATED, LITERAL};
-use crate::term::tag::*;
 use crate::term::*;
-
-pub struct Reader<'a>(pub &'a [u8]);
-
-/// The bytes are no part.
-pub const CUT: No = No("");
-
-impl<'a> Reader<'a> {
-    #[inline(always)]
-    pub fn u8(&mut self) -> Res<u8> {
-        let (&it, rest) = self.0.split_first().ok_or(CUT)?;
-        self.0 = rest;
-        Ok(it)
-    }
-
-    #[inline(always)]
-    pub fn uint(&mut self) -> Res<u64> {
-        match *self.0 {
-            // one byte or two, told apart without a branch
-            [a, b, ..] if a & b < 128 => {
-                let more = a >> 7;
-                self.0 = &self.0[1 + usize::from(more)..];
-                Ok(u64::from(a & 127) | u64::from(b * more) << 7)
-            }
-            _ => u64::try_from(self.wide()?).map_err(|_| CUT),
-        }
-    }
-
-    #[inline(never)]
-    pub fn wide(&mut self) -> Res<u128> {
-        let mut v = 0;
-        for shift in (0..128).step_by(7) {
-            let b = self.u8()?;
-            v |= u128::from(b & 127) << shift;
-            if b < 128 {
-                return Ok(v);
-            }
-        }
-        Err(CUT)
-    }
-
-    #[inline(always)]
-    pub fn u32(&mut self) -> Res<u32> {
-        u32::try_from(self.uint()?).map_err(|_| CUT)
-    }
-
-    /// A child of node `i`.
-    #[inline(always)]
-    fn back(&mut self, i: u32) -> Res<u32> {
-        i.checked_sub(self.u32()?).filter(|&k| k < i).ok_or(CUT)
-    }
-
-    pub fn bytes(&mut self) -> Res<&'a [u8]> {
-        let n = usize::try_from(self.uint()?).map_err(|_| CUT)?;
-        let it;
-        (it, self.0) = self.0.split_at_checked(n).ok_or(CUT)?;
-        Ok(it)
-    }
-
-    /// How many level parameters an item has.
-    pub fn parameters(&mut self) -> Res<u32> {
-        let all = self.list(|r| r.bytes().map(drop))?.len();
-        if all > MOST_PARAMETERS as usize {
-            limit(Limit::Ids)
-        }
-        Ok(all as u32)
-    }
-
-    pub fn list<T>(&mut self, mut one: impl FnMut(&mut Self) -> Res<T>) -> Res<Vec<T>> {
-        (0..self.uint()?).map(|_| one(self)).collect()
-    }
-
-    pub fn level(&mut self, b: &mut Builder) -> Res<Level> {
-        let (n, pairs) = (self.uint()?, self.list(|r| Ok((r.u32()?, r.uint()?)))?);
-        Ok(b.level(n, pairs))
-    }
+use crate::term::tag::*;
+use super::*;
 }
-
-/// A node of the part, whose children are `Nodes::kids` from `at` on; those of an application are `at` and `len`.
-#[derive(Clone, Copy, Default)]
-struct Raw {
-    tag: u8,
-    /// of a reference the item, on the wire and then here; of an application, how many arguments its node has
-    id: u32,
-    /// a sort or constructor; of an application, how many arguments a node with its head may have
-    k: u32,
-    /// a name, labels or levels
-    n: u32,
-    at: u32,
-    len: u32,
-    tm: Tm,
 }
-
-/// Tag 51 is a blank.
-const WRITTEN_BLANK: u8 = NAT;
-const LEFT_OUT: u8 = u8::MAX;
-
-#[derive(Default)]
-pub struct Nodes {
-    all: Vec<Raw>,
-    kids: Vec<u32>,
-    names: Vec<Name>,
-    levels: Vec<Level>,
-    /// the nodes that name items, and literals
-    named: Vec<u32>,
-    ops: Vec<u32>,
-    spine: Vec<u32>,
-    /// of the literals
-    bytes: Vec<u8>,
-    /// further terms that a node was found to be
-    met: Set<(u32, Tm)>,
 }
-
-impl Nodes {
-    pub fn holds_much(&self) -> bool {
-        self.all.capacity() > 1 << 14 || self.bytes.capacity() > 1 << 16
-    }
-
-    pub fn read(&mut self, b: &mut Builder, r: &mut Reader) -> Res {
-        let Nodes {
-            all,
-            kids,
-            names,
-            levels,
-            named,
-            ops,
-            bytes,
-            met,
-            ..
-        } = self;
-        all.clear();
-        bytes.clear();
-        kids.clear();
-        named.clear();
-        names.clear();
-        levels.clear();
-        met.clear();
-        let blank = b.name(b"_");
-        for i in 0..r.u32()? {
-            let mut name = |b: &mut Builder, r: &mut Reader| {
-                let at = r.u32()? as usize;
-                if at == names.len() {
-                    names.push(b.name(r.bytes()?));
-                }
-                names.get(at).copied().ok_or(CUT)
-            };
-            let mut level = |b: &mut Builder, r: &mut Reader| {
-                let at = r.u32()? as usize;
-                if at == levels.len() {
-                    levels.push(r.level(b)?);
-                }
-                levels.get(at).copied().ok_or(CUT)
-            };
-            let (tag, at) = (r.u8()?, kids.len() as u32);
-            let mut it = Raw {
-                tag,
-                at,
-                ..Raw::default()
-            };
-            let count = match tag {
-                APP => {
-                    (it.at, it.len) = (r.back(i)?, r.back(i)?);
-                    all.push(it);
-                    continue;
-                }
-                VAR => {
-                    it.tm = b.var(r.u32()?);
-                    0
-                }
-                TYPE => {
-                    let l = level(b, r)?;
-                    it.tm = b.mk(Node::Type(l));
-                    0
-                }
-                LIT => {
-                    let (of, payload) = (extension(r.bytes()?).ok_or(CUT)?, r.bytes()?);
-                    (it.id, it.k, it.n) = (of as u32, narrow(bytes.len()), narrow(payload.len()));
-                    bytes.extend(payload);
-                    named.push(i);
-                    0
-                }
-                DEF | RECORDTY | DATATY | ELIM | PATHCON | CON | COFSYM => {
-                    it.id = r.u32()?;
-                    named.push(i);
-                    if !matches!(tag, DEF | RECORDTY | COFSYM) {
-                        it.k = r.u32()?;
-                    }
-                    match tag {
-                        COFSYM => 0,
-                        CON => r.u32()?,
-                        _ => {
-                            ops.clear();
-                            for _ in 0..r.u32()? {
-                                ops.push(level(b, r)?.0);
-                            }
-                            it.n = b.levels(words_as(ops)).0;
-                            0
-                        }
-                    }
-                }
-                RECTY | REC => {
-                    ops.clear();
-                    for _ in 0..r.u32()? {
-                        ops.push(name(b, r)?.0);
-                        kids.push(r.back(i)?);
-                    }
-                    it.n = b.labels(words_as(ops)).0;
-                    0
-                }
-                PROJ => {
-                    kids.push(r.back(i)?);
-                    it.n = name(b, r)?.0;
-                    0
-                }
-                LET | PI | LAM | BIND | ILAM | CLAM | EXT | EXTLAM => {
-                    it.n = Some(name(b, r)?).filter(|&x| x != blank).map_or(0, |x| x.0);
-                    1 + u32::from(tag == PI) + 2 * u32::from(tag == LET)
-                }
-                WRITTEN_BLANK => {
-                    (it.id, it.k, it.n) = (r.u32()?, r.u32()?, r.u32()?);
-                    r.u32()?
-                }
-                ITYPE | I0 | I1 | COFTYPE | COFTOP | COFBOT | PRF => 0,
-                PRFTYPE | INS | OUTS => 1,
-                THE | COFEQ | COFAND | COFOR | LAMP | EXTBODY => 2,
-                SUBTY => 3,
-                COE | FCOE | VTY => 4,
-                EXTAPP | SYS | TCOE | SPEC | HCOM | VIN | VPROJ | BOX | CAP => r.u32()?,
-                _ => return Err(CUT),
-            };
-            for _ in 0..count {
-                kids.push(r.back(i)?);
-            }
-            it.len = kids.len() as u32 - at;
-            all.push(it);
-        }
-        Ok(())
-    }
-
-    /// Each reference gets the item that `item` gives for its tag and its id on the wire.
-    pub fn name(&mut self, mut item: impl FnMut(u8, u32) -> u32) {
-        for &k in &self.named {
-            let it = &mut self.all[k as usize];
-            if it.tag != LIT {
-                it.id = item(it.tag, it.id);
-            }
-        }
-    }
-
-    pub fn has_literals(&self) -> bool {
-        (self.named.iter()).any(|&k| self.all[k as usize].tag == LIT)
-    }
-
-    /// The tags and items of the references.
-    pub fn references(&self) -> impl Iterator<Item = (u8, u32)> {
-        let all = self.named.iter().map(|&k| self.all[k as usize]);
-        all.filter(|it| it.tag != LIT).map(|it| (it.tag, it.id))
-    }
-
-    /// `own`: the declaration that is being read, with its first constructor.
-    pub fn build(&mut self, g: &Globals, b: &mut Builder, own: Option<(u32, ConId)>) {
-        for i in 0..self.all.len() {
-            let it = self.all[i];
-            let (id, ls) = (it.id, Levels(it.n));
-            let here = own.filter(|own| own.0 == id);
-            let con = || {
-                ConId(
-                    here.map_or_else(|| g.data(DataId(id)).first_con, |own| own.1)
-                        .0
-                        + it.k,
-                )
-            };
-            self.all[i].tm = match it.tag {
-                _ if it.tm != Tm(0) => continue,
-                LEFT_OUT => continue,
-                LIT => {
-                    let of = [Extension::Nat, Extension::Char, Extension::String][id as usize];
-                    literal(b, of, &self.bytes[it.k as usize..][..it.n as usize])
-                        .expect("a literal has the bytes of its kind")
-                }
-                // (an application is made when it is no other's head, and an extension type when it is whole)
-                APP => {
-                    self.term(b, it.len);
-                    let f = self.all[it.at as usize];
-                    let (n, room) = match (f.tag, b.terms.node(f.tm)) {
-                        (APP, _) if f.id < f.k => (f.id + 1, f.k),
-                        (ELIM, Node::Elim(.., shared, _)) => (1, shared),
-                        _ => (1, MAX_ARGS as u32),
-                    };
-                    if n == 1 {
-                        self.term(b, it.at);
-                    }
-                    (self.all[i].id, self.all[i].k) = (n, room);
-                    continue;
-                }
-                EXT => continue,
-                EXTBODY => {
-                    self.term(b, self.kids[it.at as usize]);
-                    continue;
-                }
-                DEF => g.reference(b, Node::Def(DefId(id), ls)),
-                RECORDTY => g.reference(b, Node::Record(RecId(id), ls)),
-                DATATY => b.mk(Node::Data(DataId(id), it.k, ls)),
-                PATHCON => b.mk(Node::PathCon(con(), ls)),
-                ELIM => g.elim_node(b, DataId(id), it.k, ls),
-                COFSYM => b.mk(Node::Sym(SymId(id))),
-                tag => {
-                    let (mut ops, mut names) = (std::mem::take(&mut self.ops), Vec::new());
-                    ops.clear();
-                    for at in it.at..it.at + it.len {
-                        let k = self.kids[at as usize];
-                        ops.push(self.term(b, k).0);
-                        let kid = self.all[k as usize];
-                        names.extend((kid.tag == BIND).then_some(Name(kid.n)));
-                    }
-                    let (kids, x): (&[Tm], _) = (words_as(&ops), Name(it.n));
-                    let t = match tag {
-                        BIND => kids[0],
-                        SPEC => b.app(kids[0], &kids[1..]),
-                        CON => b.mk(Node::Con(con(), kids)),
-                        REC => b.mk(Node::Rec(Labels(it.n), kids)),
-                        RECTY => b.mk(Node::RecTy(Labels(it.n), kids)),
-                        PROJ => b.mk(Node::Proj(kids[0], x)),
-                        PI => b.pi(x, kids[0], kids[1]),
-                        LET => b.let_in(x, kids[0], kids[1], kids[2]),
-                        LAM => b.lam(x, Binder::Term, kids[0]),
-                        ILAM => b.lam(x, Binder::Dim, kids[0]),
-                        CLAM => b.lam(x, Binder::Cof, kids[0]),
-                        LAMP => b.lam(x, Binder::Proof(kids[0]), kids[1]),
-                        EXTLAM => b.former(tag, &[x], kids),
-                        WRITTEN_BLANK => b.blank(BlankId(id), it.k, it.n, kids),
-                        _ => b.former(tag, &names, kids),
-                    };
-                    self.ops = ops;
-                    t
-                }
-            };
-        }
-    }
-
-    /// Node `k`, whose parts have been built.
-    #[inline]
-    pub fn term(&mut self, b: &mut Builder, k: u32) -> Tm {
-        match self.all[k as usize].tm {
-            Tm(0) => self.finish(b, k),
-            t => t,
-        }
-    }
-
-    fn finish(&mut self, b: &mut Builder, k: u32) -> Tm {
-        let (mut it, mut all) = (self.all[k as usize], std::mem::take(&mut self.spine));
-        all.clear();
-        let kid = |it: Raw, j: u32| self.all[self.kids[(it.at + j) as usize] as usize];
-        let t = match it.tag {
-            APP => {
-                all.resize(it.id as usize, 0);
-                for arg in all.iter_mut().rev() {
-                    (*arg, it) = (self.all[it.len as usize].tm.0, self.all[it.at as usize]);
-                }
-                b.app(it.tm, words_as(&all))
-            }
-            EXT => {
-                while it.tag == EXT {
-                    all.push(it.n);
-                    it = kid(it, 0);
-                }
-                let faces = b.terms.children(kid(it, 1).tm).as_chunks().0;
-                let node = Node::Ext(all.len() as u32, kid(it, 0).tm, faces);
-                b.named(node, words_as(&all))
-            }
-            _ => Tm(0),
-        };
-        (self.all[k as usize].tm, self.spine) = (t, all);
-        t
-    }
-
-    /// Whether node `k`, which has only been read, is how the wire has the term. `plain`: no introduction is at its root.
-    pub(super) fn is(&mut self, m: &mut Machine, k: u32, put: Tm, plain: bool) -> bool {
-        let it = self.all[k as usize];
-        if it.tm == put || it.tm != Tm(0) && self.met.contains(&(k, put)) {
-            return true;
-        }
-        m.meter.probe();
-        let t = m.as_on_the_wire(put, plain);
-        let same = self.is_anew(m, it, t);
-        if same && it.tm == Tm(0) {
-            self.all[k as usize].tm = put;
-        } else if same {
-            self.met.insert((k, put));
-        }
-        same
-    }
-
-    fn are(&mut self, m: &mut Machine, (at, len): (u32, u32), put: &[Tm], plain: bool) -> bool {
-        let each = |(j, &t)| self.is(m, self.kids[(at + j) as usize], t, plain && j == 0);
-        len as usize == put.len() && (0..).zip(put).all(each)
-    }
-
-    fn is_anew(&mut self, m: &mut Machine, mut it: Raw, mut t: Tm) -> bool {
-        let terms = m.terms;
-        let named = |x: Name, n: u32| x.0 == n || n == 0 && terms.spelling(x).eq(*b"_");
-        let dimension = |k: usize| terms.dimensions(t).get(k).copied().unwrap_or(Name(0));
-        let refers = |id: u32, k: u32, ls| {
-            (m.outer_id(id).1, k) == (it.id, it.k) && terms.levels(ls) == terms.levels(Levels(it.n))
-        };
-        let bytes = |of| (it.tag, it.id) == (LIT, of as u32);
-        let payload = self.bytes.get(it.k as usize..(it.k + it.n) as usize);
-        let digits = |mut all: &mut dyn Iterator<Item = u8>| {
-            let mut rest = payload.into_iter().flatten().copied();
-            bytes(Extension::Nat)
-                && Iterator::all(&mut all, |b| rest.next().unwrap_or(0) == b)
-                && rest.all(|b| b == 0)
-        };
-        let alike = match terms.node(t) {
-            Node::Nat(n) => return digits(&mut n.to_le_bytes().into_iter()),
-            Node::Big(n) => return digits(&mut n.iter().flat_map(|d| d.to_le_bytes())),
-            Node::Char(c) => {
-                return bytes(Extension::Char)
-                    && payload == Some(c.encode_utf8(&mut [0; 4]).as_bytes());
-            }
-            Node::Str(s) => {
-                return bytes(Extension::String) && payload == Some(&terms.bytes(s)[..]);
-            }
-            _ if terms.tag(t) != it.tag => return false,
-            Node::Var(x) => return terms.var(it.tm) == Some(x),
-            Node::Type(l) => return matches!(terms.node(it.tm), Node::Type(its) if its == l),
-            Node::App(..) => {
-                let mut head = 0;
-                while let Node::App(f, args) = terms.node(t) {
-                    for &x in args.iter().rev() {
-                        if it.tag != APP || !self.is(m, it.len, x, false) {
-                            return false;
-                        }
-                        (head, it) = (it.at, self.all[it.at as usize]);
-                    }
-                    t = f;
-                }
-                return self.is(m, head, t, true);
-            }
-            Node::Def(d, ls) => refers(d.0, 0, ls),
-            Node::Record(r, ls) => refers(r.0, 0, ls),
-            Node::Data(d, s, ls) | Node::Elim(d, s, ls, ..) => refers(d.0, s, ls),
-            Node::PathCon(c, ls) => refers(m.con_place(c).0.0, m.con_place(c).1, ls),
-            Node::Con(c, _) => refers(m.con_place(c).0.0, m.con_place(c).1, Levels::NONE),
-            Node::Sym(p) => refers(p.0, 0, Levels::NONE),
-            Node::Proj(_, f) => f.0 == it.n,
-            Node::RecTy(l, _) | Node::Rec(l, _) => terms.labels(l) == terms.labels(Labels(it.n)),
-            Node::Ext(n, family, faces) => {
-                for k in 0..n as usize {
-                    if it.tag != EXT || !named(dimension(k), it.n) {
-                        return false;
-                    }
-                    it = self.all[self.kids[it.at as usize] as usize];
-                }
-                let system = self.all[self.kids[(it.at + it.len - 1) as usize] as usize];
-                return (it.tag, system.tag) == (EXTBODY, SYS)
-                    && self.are(m, (it.at, 1), &[family], false)
-                    && self.are(m, (system.at, system.len), faces.as_flattened(), false);
-            }
-            Node::ExtLam(_) => named(dimension(0), it.n),
-            Node::Lam(Binder::Proof(_), _) => true,
-            Node::Lam(..) | Node::Pi(..) | Node::Let(..) => named(terms.binder(t), it.n),
-            _ => {
-                let (kids, mut bound) = (Vec::from_iter(terms.kids(t)), 0..);
-                let principal = terms.eliminated(t).is_some();
-                let each = |(j, &(c, more)): (u32, &(Tm, u32))| {
-                    let k = self.kids[(it.at + j) as usize];
-                    if more == 0 {
-                        return self.is(m, k, c, principal && j == 0);
-                    }
-                    let line = self.all[k as usize];
-                    let body = self.all[self.kids[line.at as usize] as usize];
-                    line.tag == BIND
-                        && named(dimension(bound.next().expect("no end")), line.n)
-                        && match it.tag {
-                            TCOE => {
-                                let (head, args) = crate::data::spine(terms, c);
-                                let all = [&[head], &args[..]].concat();
-                                body.tag == SPEC && self.are(m, (body.at, body.len), &all, false)
-                            }
-                            _ => self.are(m, (line.at, 1), &[c], false),
-                        }
-                };
-                return kids.len() == it.len as usize && (0..).zip(&kids).all(each);
-            }
-        };
-        let principal = it.tag == PROJ;
-        alike && self.are(m, (it.at, it.len), terms.children(t), principal)
-    }
-
-    /// A bit for each node under these; with none given, for all nodes.
-    fn reached(&self, under: &[u32]) -> Vec<u64> {
-        let mut reached = vec![if under.is_empty() { !0 } else { 0 }; self.all.len() / 64 + 1];
-        let bit = |k: u32| (k as usize / 64, 1u64 << (k % 64));
-        under.iter().for_each(|&k| reached[bit(k).0] |= bit(k).1);
-        for i in (0..under.iter().max().map_or(0, |root| root + 1)).rev() {
-            let it = self.all[i as usize];
-            let below = match it.tag {
-                _ if reached[bit(i).0] & bit(i).1 == 0 => &[],
-                APP => &[it.at, it.len][..],
-                _ => &self.kids[it.at as usize..][..it.len as usize],
-            };
-            below.iter().for_each(|&k| reached[bit(k).0] |= bit(k).1);
-        }
-        reached
-    }
-
-    /// How many nodes are not under this one.
-    pub fn beside(&self, root: u32) -> usize {
-        let under = self
-            .reached(&[root])
-            .iter()
-            .map(|it| it.count_ones())
-            .sum::<u32>();
-        self.all.len() - under as usize
-    }
-
-    /// From now on there are only the nodes under this one.
-    pub fn only(&mut self, root: u32) {
-        let reached = self.reached(&[root]);
-        let is = |k: usize| reached[k / 64] >> (k % 64) & 1 == 1;
-        self.named.retain(|&k| is(k as usize));
-        let out = self.all.iter_mut().enumerate().filter(|it| !is(it.0));
-        out.for_each(|it| it.1.tag = LEFT_OUT);
-    }
-
-    /// The declarations and symbols that the nodes under these name; with none given, all nodes.
-    pub fn mentions(&self, g: &Globals, b: &mut Builder, under: &[u32]) -> List {
-        let (reached, bit) = (self.reached(under), |k: u32| {
-            (k as usize / 64, 1u64 << (k % 64))
-        });
-        let named = self
-            .named
-            .iter()
-            .filter(|&&k| reached[bit(k).0] & bit(k).1 != 0);
-        let mut all = Vec::from_iter(named.filter_map(|&k| match self.all[k as usize] {
-            Raw { tag: DEF, .. } => None,
-            Raw { tag: LIT, id, .. } => Some(g.bound[id as usize].get()?.0 | LITERAL),
-            Raw { tag: CON, id, .. } => Some(id | LITERAL),
-            Raw { tag: ELIM, id, .. } => Some(id | ELIMINATED),
-            it => Some(it.id),
-        }));
-        all.sort_unstable();
-        all.dedup();
-        b.list(&all)
-    }
-
-    /// What a definition's type shows: of a seal, the type and the face.
-    pub fn shown(&self, ty: u32, sealed: bool) -> [u32; 2] {
-        let at = self.all[ty as usize].at as usize;
-        if sealed {
-            [self.kids[at], self.kids[at + 1]]
-        } else {
-            [ty; 2]
-        }
-    }
-
-    pub fn root(&self, r: &mut Reader) -> Res<u32> {
-        let k = r.u32()?;
-        want((k as usize) < self.all.len(), CUT.0).map(|()| k)
-    }
 }
-
-pub fn extension(name: &[u8]) -> Option<Extension> {
-    match name {
-        b"nat" => Some(Extension::Nat),
-        b"char" => Some(Extension::Char),
-        b"string" => Some(Extension::String),
-        _ => None,
-    }
 }
-
-fn literal(b: &mut Builder, x: Extension, payload: &[u8]) -> Option<Tm> {
-    Some(match x {
-        Extension::Nat => {
-            let digit = |c: &[u8]| c.iter().rev().fold(0, |w, &b| w << 8 | u64::from(b));
-            if payload.len() <= 8 && digit(payload) < SMALL {
-                return Some(b.mk(Node::Nat(digit(payload))));
-            }
-            let digits = Vec::from_iter(payload.chunks(4).map(|c| digit(c) as u32));
-            b.mk(Node::Big(&digits))
-        }
-        Extension::Char => b.mk(Node::Char(str::from_utf8(payload).ok()?.chars().next()?)),
-        Extension::String => {
-            let s = b.name(payload);
-            b.mk(Node::Str(s))
-        }
-    })
 }

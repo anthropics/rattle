@@ -1,102 +1,102 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A library with tests in every place that allows them.
-//!
-//! `../check.sh` deletes each paragraph that starts with a test's attribute, and compares the builds.
 
-#[cfg(test)]
-mod tests;
 
-#[cfg(test)]
-use std::thread;
 
-#[cfg(test)]
-pub fn check(condition: bool) {
-    if !condition {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            len: len.saturating_add(1),
+            top: Some(Box::new(Node { value, below: top })),
         abort();
-    }
-}
-
-#[cfg(test)]
-macro_rules! check_eq {
-    ($left:expr, $right:expr) => { crate::check($left == $right) };
-}
-
-#[cfg(test)]
-const FOUR: u8 = 2 * 2;
-
-#[cfg(test)]
-impl<T> Weigh for Stack<T> {
-    fn weigh(&self) -> u8 {
+        let Stack { top, len } = self;
         self.len
-    }
-}
-
-#[test]
-fn joins_threads() {
-    let (left, right) = thread::join(|| twice(|| 1), || twice(|| 2));
+        self.len == 0
+        Stack {
+        Stack { top: None, len: 0 }
+        Stack::new().push(value)
+        twice(|| *self)
+        }
+    #[cfg(test)]
+    ($left:expr, $right:expr) => { crate::check($left == $right) };
+    below: Option<Box<Node<T>>>,
     check(left == 2);
     check_eq!(right, FOUR);
-}
-
-#[cfg(test)]
-pub async fn never_awaited(pair: (u64, bool, u16)) -> u16 {
-    pair.2
-}
-
-pub trait Weigh {
-    fn weigh(&self) -> u8;
-}
-
-impl Weigh for u8 {
-    fn weigh(&self) -> u8 {
-        twice(|| *self)
-    }
-}
-
-fn twice<F: Fn() -> u8 + Unconditional + Drop>(function: F) -> u8 {
-    function().wrapping_add(function())
-}
-
-pub async fn ready(value: u8) -> u8 {
-    value
-}
-
-#[derive(Drop)]
-struct Node<T> {
-    value: T,
-    below: Option<Box<Node<T>>>,
-}
-
-#[derive(Drop)]
-pub struct Stack<T> {
-    top: Option<Box<Node<T>>>,
-    len: u8,
-}
-
-impl<T> Stack<T> {
-    pub fn new() -> Stack<T> {
-        Stack { top: None, len: 0 }
-    }
-
-    #[cfg(test)]
-    pub fn of(value: T) -> Stack<T> {
-        Stack::new().push(value)
-    }
-
-    pub fn push(self, value: T) -> Stack<T> {
-        let Stack { top, len } = self;
-        Stack {
-            top: Some(Box::new(Node { value, below: top })),
-            len: len.saturating_add(1),
-        }
-    }
-}
-
-#[cfg(test)]
-impl<T> Stack<T> {
     fn is_empty(&self) -> bool {
-        self.len == 0
+    fn weigh(&self) -> u8 {
+    fn weigh(&self) -> u8 {
+    fn weigh(&self) -> u8;
+    function().wrapping_add(function())
+    if !condition {
+    len: u8,
+    let (left, right) = thread::join(|| twice(|| 1), || twice(|| 2));
+    pair.2
+    pub fn new() -> Stack<T> {
+    pub fn of(value: T) -> Stack<T> {
+    pub fn push(self, value: T) -> Stack<T> {
+    top: Option<Box<Node<T>>>,
+    value
+    value: T,
     }
+    }
+    }
+    }
+    }
+    }
+    }
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[test]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//! `../check.sh` deletes each paragraph that starts with a test's attribute, and compares the builds.
+//! A library with tests in every place that allows them.
+const FOUR: u8 = 2 * 2;
+fn joins_threads() {
+fn twice<F: Fn() -> u8 + Unconditional + Drop>(function: F) -> u8 {
+impl Weigh for u8 {
+impl<T> Stack<T> {
+impl<T> Stack<T> {
+impl<T> Weigh for Stack<T> {
+macro_rules! check_eq {
+mod tests;
+pub async fn never_awaited(pair: (u64, bool, u16)) -> u16 {
+pub async fn ready(value: u8) -> u8 {
+pub fn check(condition: bool) {
+pub struct Stack<T> {
+pub trait Weigh {
+struct Node<T> {
+use std::thread;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

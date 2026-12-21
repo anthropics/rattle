@@ -1,97 +1,1029 @@
--- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
--- Modified by Anthropic, 2026-12-13
---
--- # The Gromov-Hausdorff distance is realized
---
--- In this file, we construct a good coupling between nonempty compact metric spaces, minimizing
--- their Hausdorff distance. This construction is instrumental to study the Gromov-Hausdorff
--- distance between nonempty compact metric spaces.
---
--- Given two nonempty compact metric spaces `X` and `Y`, we define
--- `GromovHausdorff.OptimalGhCoupling X Y` as a compact metric space, together with two isometric
--- embeddings `GromovHausdorff.optimal_gh_injl` and `GromovHausdorff.optimal_gh_injr` respectively
--- of `X` and `Y` into `GromovHausdorff.OptimalGhCoupling X Y`. The main property of the optimal
--- coupling is that the Hausdorff distance between `X` and `Y` in
--- `GromovHausdorff.OptimalGhCoupling X Y` is smaller than the corresponding distance in any other
--- coupling. We do not prove completely this fact in this file, but we show a good enough
--- approximation of this fact in `GromovHausdorff.hausdorff_dist_optimal_le-h_d`, that will suffice
--- to obtain the full statement once the Gromov-Hausdorff distance is properly defined, in
--- `GromovHausdorff.hausdorff_dist_optimal`.
---
--- The key point in the construction is that the set of possible distances coming from isometric
--- embeddings of `X` and `Y` in metric spaces is a set of equicontinuous functions. By
--- Arzela-Ascoli, it is compact, and one can find such a distance which is minimal. This distance
--- defines a premetric space structure on `X ⊎ Y`. The corresponding metric quotient is
--- `GromovHausdorff.OptimalGhCoupling X Y`.
 
-from mathlib.Algebra.Order.Group.Abs use abs-sub-le_iff
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
-from mathlib.Base.Notation use Unwrap, Wrap
-from mathlib.Base.Real use Real-coded
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use
-    ci_inf-le, ci_inf_mono, ci_sup-le, ci_sup_mono
-use mathlib.Order.Filter.Defs.Filter
-from mathlib.Order.Filter.Extr use IsMinFilterᵖ, IsMinOnᵖ
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        (default ⦃i = Classical.inhabited_of_nonempty'⦄))
+                        (default ⦃i = Classical.inhabited_of_nonempty'⦄))
+                      (add-le-add (hcf ⬝ _ ⬝ Set.mem-range_self _) le_rfl))
+                      (add-le-add (hcf ⬝ _ ⬝ Set.mem-range_self _) le_rfl))
+                      (ci_inf-le (h_d_below_aux1 {f = f} C)
+                      (ci_inf-le (h_d_below_aux2 {f = f} C)
+                      {α = SeparationQuotient (X ⊎ Y) ⦃tX = l⦄}).is_open_inter';
+                      {α = SeparationQuotient (X ⊎ Y) ⦃tX = l⦄}).is_open_s_union';
+                      {α = SeparationQuotient (X ⊎ Y) ⦃tX = l⦄}).is_open_univ';
+                      ∩ (⋂ λ x. ⋂ λ y. set_of λ f. ⟦ f ⟧ (Sum.inr x, Sum.inr y) ≡ᵖ dist x y))
+                      ✕ (Metric.Sum.one-le-dist-inl-inr {x = b} {y = a}))
+                    (Bornology.of_dist-empty-mem dist) (Bornology.of_dist-subset-mem dist)
+                    (Bornology.of_dist-singleton-mem dist);
+                    (Bornology.of_dist-union-mem dist (λ x y. in_eq (dist_comm x y)) dist_triangle)
+                    (Set.mem-univ x₀))
+                    (Set.mem-univ x₀))
+                    (set_of λ s. ∃ᵖ λ C. ∀ᵖ λ x. x ∈ᵖ s →ᵖ ∀ᵖ λ y. y ∈ᵖ s →ᵖ dist x y ≤ᵖ C)
+                    (UniformSpace-to_topological_space
+                    (UniformSpace-to_topological_space
+                    (UniformSpace-to_topological_space
+                    le_trans
+                    le_trans
+                    let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
+                    let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
+                    let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
+                    unfold OptimalGhCoupling Set in
+                    unfold OptimalGhCoupling Set in
+                    unfold Set Set.univ in
+                    ∩ (⋂ λ x. ⋂ λ y. set_of λ f. ⟦ f ⟧ (x, y) ≡ᵖ ⟦ f ⟧ (y, x)))
+                    ✕ (Metric.Sum.one-le-dist-inl-inr {x = a} {y = b}))
+                    ⨾ (candidates-le-max_var {x = Sum.inr a} {y = Sum.inl b} fA)
+                    ⨾ (NnReal.coe_nonneg (max_var X Y))
+                  (dist_self {α = Y} _)))))
+                  (IsClosed.i_inter λ x. IsClosed.i_inter λ y. c (k _) Continuous.const)
+                  (IsClosed.i_inter λ x. IsClosed.i_inter λ y. c (k _) Continuous.const))
+                  (le_refl 𝟙))
+                  (le_refl 𝟙))
+                  (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ x)
+                  (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ x₀)
+                  (over_field ℝ
+                  (PseudoMetricSpace-to_uniform_space).comp';
+                  (PseudoMetricSpace-to_uniform_space).nhds_eq_comap_uniformity';
+                  (PseudoMetricSpace-to_uniform_space).symm';
+                  (reify terms) found tt)
+                  (reify terms) found tt)
+                  (reify terms) found tt)
+                  (Set.mem-univ y))))
+                  (Set.mem-univ y₀))))
+                  (subst (λ c. c < r) (sym (out_eq e)) p.1)))) ∣₁
+                  (λ i.
+                  (λ i.
+                  a h) ∣₁)
+                  a h) ∣₁)
+                  Bornology.of_bounded-le-cofinite
+                  let l = UniformSpace-to_topological_space in
+                  let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
+                  let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
+                  let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
+                  let Q = SeparationQuotient (X ⊎ Y) ⦃tX = l⦄ in
+                  Metric.Sum.dist-eq)
+                  unfold OptimalGhCoupling in
+                  unfold OptimalGhCoupling in
+                  unfold OptimalGhCoupling Set in
+                  unfold OptimalGhCoupling Set ◌∈ᵖ◌ dist in
+                  λ y. IsClosed.i_inter λ z. IsClosed.le (k _) (Continuous.add (k _) (k _))))
+                  ∩ (⋂ λ x. ⋂ λ y. ⋂ λ z. set_of λ f. ⟦ f ⟧ (x, z) ≤ᵖ ⟦ f ⟧ (x, y) + ⟦ f ⟧ (y, z)))
+                  ⨾ (candidates-le-max_var {x = Sum.inl a} {y = Sum.inr b} fA)
+                  ⨾ (NnReal.coe_nonneg (max_var X Y))
+                (add-le-add
+                (add-le-add
+                (H _ _ _ _ Metric.diam_nonneg Metric.diam_nonneg (dist_self {α = X} _)
+                (in_all₂ λ x y. in_eq (dist_comm ⦃metα = P⦄ x y)))
+                (IsClosed.i_inter λ x. IsClosed.i_inter λ y. c (k _) (k _)))
+                (IsClosed.inter
+                (linarith
+                (linarith (over_field ℝ ⨾ (one-le-max_var X Y) ✕ (dist_nonneg {x = a} {y = b}))
+                (linarith (over_field ℝ ⨾ (one-le-max_var X Y) ✕ (dist_nonneg {x = a} {y = b}))
+                (lt_of_le_of_lt (le-max_left _ _) hr)))
+                (lt_of_le_of_lt (le-max_right _ _) hr)))
+                (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ y₀)
+                (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ y₀)
+                (over_field ℝ
+                (reify terms) found tt)
+                (Set.forall_mem-range {p = λ a. El (a ≤ᵖ cf + C)}).1
+                (Set.forall_mem-range {p = λ a. El (a ≤ᵖ cf + C)}).1
+                (λ i. add-le-add (hcf ⬝ _ ⬝ Set.mem-range_self _) le_rfl) a h)
+                (λ i. add-le-add (hcf ⬝ _ ⬝ Set.mem-range_self _) le_rfl) a h)
+                f (a, b) ≤ ↑ℝ (max_var X Y) * dist a b
+                is_open_inter' =
+                is_open_s_union' =
+                is_open_univ' =
+                IsClosed.i_inter
+                IsOpen = λ a. TopologicalSpace.IsOpenᵖ {X = S} (⇑ λ b. ⇓ a (wrap b));
+                rw (dist_comm (optimal_gh_injr X Y z) (optimal_gh_injl X Y z'), D z' z)
+                Tendsto.id))
+                unfold OptimalGhCoupling dist in in_eq PseudoMetricSpace.cobounded-sets;
+                unfold OptimalGhCoupling Set dist in in_eq PseudoMetricSpace.uniformity-dist;
+                x₀)
+                y₀)
+                λ h. in_eq (le_antisymm_iff.1 ((Set.mem-inter_iff f _ _).0 h))) in
+                λ y p. le_trans {α = ℝ} (dist_nonneg {α = OptimalGhCoupling X Y}) p.1)
+                λ z e. rw (← out_eq {a = optimal_gh_injl X Y z} {b = x} e) (A1 r hr z))
+                λ z e. rw (← out_eq {a = optimal_gh_injr X Y z} {b = x} e) (C1 r hr z))
+                ∧ᵖ ∀₂ᵖ λ (x y : Y). f (Sum.inr x, Sum.inr y) ≡ᵖ dist x y)
+                ∩ (⋂ λ x. set_of λ f. ⟦ f ⟧ (x, x) ≡ᵖ 𝟘))
+                ⦃metY = metY⦄ ⦃cptY = cptY⦄ ⦃neY = neY⦄).to_topological_space⦄
+              (add-le-add
+              (add-le-add
+              (BoundedContinuousFunction.IsBounded-range f)))
+              (BoundedContinuousFunction.IsBounded-range f)))
+              (candidates_nonneg {f = ⟦ f ⟧} (dec hf), candidates-le-max_var {f = ⟦ f ⟧} (dec hf)))
+              (ci_inf-le (simp add-zero at (h_d_below_aux1 {f = candidates_b_dist X Y} 𝟘 {x = x}))
+              (ci_inf-le (simp add-zero at (h_d_below_aux2 {f = candidates_b_dist X Y} 𝟘 {y = y}))
+              (dec (optimal_gh_dist-mem-candidates_b X Y)) a b
+              (dec (optimal_gh_dist-mem-candidates_b X Y)) a b
+              (fun_ext λ x. add-zero (⟦ h ⟧ (Sum.inl x, Sum.inr y)))
+              (fun_ext λ y. add-zero (⟦ h ⟧ (Sum.inl x, Sum.inr y)))
+              (h_d_below_aux1 {f = h} 𝟘 {x = x}) in
+              (h_d_below_aux2 {f = h} 𝟘 {y = y}) in
+              (in_all₃ (dist_triangle ⦃metα = P⦄)))
+              (in_and (in_and (in_all₂ λ x y. in_refl) (in_all₂ λ x y. in_refl))
+              (IsClosed.i_inter λ x.
+              (IsClosed.inter
+              (Metric.diam-union (Set.mem-range_self (default)) (Set.mem-range_self (default)))
+              (rw (Isometry.diam-range Metric.Isometry-inl, Isometry.diam-range Metric.Isometry-inr,
+              (SeparationQuotient.metric_space).eq_of_dist_eq_zero';
+              (Set.forall_mem-range {p = λ a. El (cf + C ≤ᵖ a)}).1
+              (Set.forall_mem-range {p = λ a. El (cf + C ≤ᵖ a)}).1
+              (Set.mem-range_self z',
+              (Set.mem-range_self z',
+              (X ⊎ Y)
+              cobounded = metric_space-cast_filter (cobounded S);
+              comp' =
+              in_all₂ λ a h.
+              in_all₂ λ a h.
+              Isometry.continuous ⦃metβ = _⦄ (Isometry-optimal_gh_injr X Y)))))
+              le_cofinite' =
+              le_of_lt (
+              le_of_lt (rw (D z z') (subst (λ c. c < r) (sym (out_eq e)) p.1)))) ∣₁
+              let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
+              linarith
+              LipschitzWith.dist-le-mul (candidates_lipschitz {f = ⟦ f ⟧} (dec hf)) x y)
+              lt_of_le_of_lt (le-cs_sup B1 (Set.mem-range_self z))
+              lt_of_le_of_lt (le-cs_sup B2 (Set.mem-range_self z))
+              nhds_eq_comap_uniformity' =
+              obtain (A1 r hr x0)
+              obtain (unfold Set in out_ex hx)
+              obtain (unfold Set in out_ex hx)
+              rw (candidates-dist-inl fA a b, Metric.Sum.dist-eq)
+              rw (candidates-dist-inr fA a b, Metric.Sum.dist-eq)
+              rw (dist_comm (Sum.inr a) (Sum.inl b), Metric.Sum.dist-eq)
+              rw (dist_comm （ x ， y ） (z, t)) (candidates_lipschitz_aux fA)))
+              Set.ext λ f. (λ h. (Set.mem-inter_iff f _ _).1 (le_antisymm_iff.0 (out_eq h)),
+              symm' =
+              Tendsto.mul (Tendsto.const-nhds {α = ℝ} {x = # 2 * ↑ℝ (max_var X Y)} {f = 𝓝 𝟘})
+              to_topological_space = record {
+              unfold candidates candidates_b Set ◌∈ᵖ◌ in (dec, enc)
+              unfold OptimalGhCoupling dist in
+              unfold Set ◌∈ᵖ◌ in
+              uniformity = metric_space-cast (UniformSpace-uniformity {α = S});
+              {g = λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)} (c _) m (bb g y) in
+              {g = λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)} (c _) m (bb g x) in
+              };
+              λ x. ap (λ (φ : Y → ℝ). ⨅ φ) (fun_ext λ y. add-zero (⟦ g ⟧ (Sum.inl x, Sum.inr y))))
+              λ y. ap (λ (φ : X → ℝ). ⨅ φ) (fun_ext λ x. add-zero (⟦ g ⟧ (Sum.inl x, Sum.inr y))))
+              → let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
+              ∧ᵖ ∀₂ᵖ λ (x y : X ⊎ Y). f (x, y) ≡ᵖ f (y, x))
+              ∩ (⋂ λ x. ⋂ λ y. set_of λ f. ⟦ f ⟧ (x, y) ≤ᵖ ↑ℝ (max_var X Y))
+              ⦃cptY = cptY⦄ ⦃neY = neY⦄
+              ⦃cptY = cptY⦄ ⦃neY = neY⦄)
+              ⦃metY = metY⦄ ⦃cptY = cptY⦄ ⦃neY = neY⦄).to_topological_space⦄)
+              ⦃tX = (premetric_optimal_gh_dist X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄
+              ⨾ (candidates-triangle {x = x} {y = y} {z = x} fA)
+              ⨾ (candidates-triangle {x = x} {y = z} {z = y} fA)
+              ⨾ (candidates-triangle {x = z} {y = t} {z = y} fA)
+              ⨾ (candidates_symm {x = x} {y = y} fA)
+              ⨾ (NnReal.coe_nonneg (max_var X Y)) ✕ h5
+              ⨾ (NnReal.coe_nonneg (max_var X Y)) ✕ h6)
+              ⨾ (out_eq (((fA ⬝₀) ⬝₁) ⬝ x)))
+              ⨾ h3
+              ⨾ h4
+            (candidates X Y)
+            (Continuous.continuous_on h_d-Continuous))
+            (exists_lt_of_cs_inf-lt (Set.range-Nonempty _) (
+            (exists_lt_of_cs_inf-lt (Set.range-Nonempty _) (
+            (fun_ext
+            (fun_ext
+            (h_d-bound_aux1 _ 𝟘)
+            (h_d-bound_aux1 g 𝟘) in
+            (h_d-bound_aux2 _ 𝟘)
+            (h_d-bound_aux2 g 𝟘) in
+            (in_all λ x. in_eq (dist_self ⦃metα = P⦄ x)))
+            (in_and
+            (IsClosed.i_inter λ x. c (k _) Continuous.const))
+            (IsClosed.inter
+            (Isometry.continuous ⦃metβ = _⦄ (Isometry-optimal_gh_injl X Y),
+            (nonempty_elim neX λ x0.
+            (over_field ℝ
+            (over_field ℝ
+            (reify terms) found tt
+            (reify terms) found tt
+            (rw (mul-zero {M₀ = ℝ} _) at (
+            (Set.mem-univ y))
+            (Set.range λ (x : X). ⨅ λ (y : Y). ⟦ optimal_gh_dist X Y ⟧ (Sum.inl x, Sum.inr y))
+            (Set.range λ (y : Y). ⨅ λ (x : X). ⟦ optimal_gh_dist X Y ⟧ (Sum.inl x, Sum.inr y))
+            (X ⊎ Y)
+            (y ∈ Set.range (optimal_gh_injl X Y)) × (dist (optimal_gh_injr X Y z) y ≤ r)
+            (y ∈ Set.range (optimal_gh_injr X Y)) × (dist (optimal_gh_injl X Y z) y ≤ r)
+            (α₁ ⊎ α₂)
+            (λ p. dist ⦃i = Metric.metric_space_sum.to_dist⦄ p.0 p.1)
+            (λ x hx.
+            _
+            abs-sub-le_iff.1 (candidates_lipschitz_aux fA,
+            candidates-dist-inl {f = ⟦ optimal_gh_dist X Y ⟧}
+            candidates-dist-inr {f = ⟦ optimal_gh_dist X Y ⟧}
+            candidates_b X Y
+            cobounded_sets' =
+            dist_comm' = unfold dist in λ x y. in_eq (dist_comm {α = S} _ _);
+            dist_self' = unfold dist in λ x. in_eq (dist_self {α = S} _);
+            dist_triangle' = unfold dist in λ x y z. dist_triangle {α = S} _ _ _;
+            edist = λ a b. PseudoMetricSpace-edist {α = S} (unwrap a) (unwrap b);
+            edist_dist' = unfold dist edist in λ x y. in_eq (edist-dist {α = S} _ _);
+            f (x, y) - f (z, t) ≤ # 2 * ↑ℝ (max_var X Y) * dist （ x ， y ） (z, t)
+            in_all₂ λ a h.
+            in_all₂ λ a h.
+            le_trans
+            le_trans
+            le_trans
+            let q : set_of (λ f. F f ≡ᵖ G f) ≡ set_of (λ f. F f ≤ᵖ G f) ∩ set_of (λ f. G f ≤ᵖ F f) =
+            LipschitzWith (# 2 * max_var X Y) f
+            Monotone.map-ci_inf_of_ContinuousAt {f = λ (t : ℝ). t + dist f g}
+            Monotone.map-ci_inf_of_ContinuousAt {f = λ (t : ℝ). t + dist f g}
+            OptimalGhCoupling X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄ ⦃metY = metY⦄
+            rw (dist_comm t y) at (candidates-dist-bound fA {x = t} {y = y}) in
+            rw (hc, hd) (linarith (over_field ℝ ⨾ ha ⨾ hb) (reify terms) found tt)
+            rw q (IsClosed.inter (IsClosed.le hF hG) (IsClosed.le hG hF))
+            SeparationQuotient (X ⊎ Y) ⦃tX = (premetric_optimal_gh_dist X Y).to_topological_space⦄;
+            SeparationQuotient (X ⊎ Y) ⦃tX = (premetric_optimal_gh_dist X Y).to_topological_space⦄;
+            SeparationQuotient.lift₂ in
+            Set.mem-Icc.1
+            simp (Set.mem-inter_iff, Set.mem-i_inter)
+            subst (λ (ψ : X → ℝ). BddBelow (Set.range ψ))
+            subst (λ (ψ : Y → ℝ). BddBelow (Set.range ψ))
+            to_bornology = record {
+            to_dist = record { dist = λ a b. Dist-dist {α = S} (unwrap a) (unwrap b) };
+            to_uniform_space = record {
+            unfold Set in
+            unfold Set in
+            uniformity_dist' =
+            {g = λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)} (c _) m ba in
+            {g = λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)} (c _) m ba in
+            };
+            };
+            λ a p. obtain (unfold Set in out_ex p.0) λ z' e. ∣ (optimal_gh_injl X Y z',
+            λ a p. obtain (unfold Set in out_ex p.0) λ z' e. ∣ (optimal_gh_injr X Y z',
+            λ x hx.
+            λ x y (f, hf).
+            λ x. ci_inf_mono (bb f x) λ y. BoundedContinuousFunction.coe-le-coe-add-dist)
+            λ y. ci_inf_mono (bb f y) λ x. BoundedContinuousFunction.coe-le-coe-add-dist)
+            → a + (c + 𝟙 + d) + b ≤ # 2 * a + 𝟙 + # 2 * b
+            → BddBelow (Set.range λ (x : X). ⟦ h ⟧ (Sum.inl x, Sum.inr y)) =
+            → BddBelow (Set.range λ (y : Y). ⟦ h ⟧ (Sum.inl x, Sum.inr y)) =
+            → c ≡ 𝟘
+            → d ≡ 𝟘
+            → 𝟘 ≤ a
+            → 𝟘 ≤ b
+            ∣ (cf + C,
+            ∣ (cf + C,
+            ∧ᵖ ∀₃ᵖ λ (x y z : X ⊎ Y). f (x, z) ≤ᵖ f (x, y) + f (y, z))
+            ≡ (((((⋂ λ x. ⋂ λ y. set_of λ f. ⟦ f ⟧ (Sum.inl x, Sum.inl y) ≡ᵖ dist x y)
+            ≡ (λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y) + dist f g) =
+            ≡ (λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y) + dist f g) =
+            ≡ ⟦ optimal_gh_dist X Y ⟧ (Sum.inl z, Sum.inr z')
+            ≡ ⨆ (λ (x : X). ⨅ (λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g) =
+            ≡ ⨆ (λ (y : Y). ⨅ (λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g) =
+            ⦃cptY = cptY⦄ ⦃neY = neY⦄)
+            ⦃cptY = cptY⦄ ⦃neY = neY⦄).to_topological_space⦄
+            ⦃tX = (premetric_optimal_gh_dist X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄
+            ⦃tX = (premetric_optimal_gh_dist α₁ α₂).to_topological_space⦄))
+            ⦃tX = UniformSpace-to_topological_space ⦃i = PseudoMetricSpace-to_uniform_space⦄⦄ in
+            ⨾ (Metric.diam_nonneg {α = X} {s = Set.univ})
+            ⨾ (Metric.diam_nonneg {α = Y} {s = Set.univ}))
+          (ci_sup-le λ x.
+          (ci_sup-le λ y.
+          (ci_sup_mono (h_d-bound_aux1 g (dist f g))
+          (ci_sup_mono (h_d-bound_aux2 g (dist f g))
+          (Continuous.sum_dom ⦃tZ = _⦄).1
+          (fA : f ∈ candidates X Y) (x y : X) → f (Sum.inl x, Sum.inl y) ≡ dist x y
+          (fA : f ∈ candidates X Y) (x y : Y) → f (Sum.inr x, Sum.inr y) ≡ dist x y
+          (in_all₂ λ x y. max_var-bound {x = x} {y = y})
+          (in_and
+          (IsClosed.i_inter λ x. IsClosed.i_inter λ y. IsClosed.le (k _) Continuous.const))
+          (IsClosed.inter
+          (IsCompact.exists_IsMinOn IsCompact-candidates_b candidates_b-Nonempty
+          (le_trans (h_d_lipschitz_aux2 f g) (add-le-add (le-max_right _ _) (le_refl _)))
+          (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ x)
+          (Metric.Equicontinuous-of_continuity_modulus _
+          (out_ex (Bornology.IsBounded.bdd_below (BoundedContinuousFunction.IsBounded-range f)))
+          (out_ex (Bornology.IsBounded.bdd_below (BoundedContinuousFunction.IsBounded-range f)))
+          (over_field ℝ
+          (reify terms) found tt
+          (rw (← Set.range-inl-union-range-inr) (
+          (Set.Nonempty.unfold (Bornology.IsBounded.bdd_above
+          (Set.Nonempty.unfold (Bornology.IsBounded.bdd_above
+          (x : OptimalGhCoupling X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄ ⦃metY = metY⦄
+          (x : SeparationQuotient
+          (λ f (a, b) hf.
+          (⨆ λ (y : Y). ⨅ λ (x : X). ⟦ f ⟧ (Sum.inl x, Sum.inr y))
+          BddAbove
+          BddAbove
+          continuous_to_fun' = LipschitzWith.continuous (candidates_lipschitz fA);
+          eq_of_dist_eq_zero' =
+          f ∈ candidates_b X Y × ((g : Cb X Y) → g ∈ candidates_b X Y → h_d f ≤ h_d g)
+          Filter (SeparationQuotient (α₁ ⊎ α₂) ⦃tX = l⦄ × SeparationQuotient (α₁ ⊎ α₂) ⦃tX = l⦄))
+          fun_ext λ x.
+          fun_ext λ y.
+          go (Sum.inl a) (Sum.inl b) =
+          go (Sum.inl a) (Sum.inr b) = rw Metric.Sum.dist-eq (
+          go (Sum.inr a) (Sum.inl b) =
+          go (Sum.inr a) (Sum.inr b) =
+          go : (a b : X ⊎ Y)
+          let h3 : f (x, z) ≤ ↑ℝ (max_var X Y) * dist x z = candidates-dist-bound fA in
+          let h4 : f (t, y) ≤ ↑ℝ (max_var X Y) * dist y t =
+          let h5 : dist x z ≤ dist （ x ， y ） (z, t) = le-max_left (dist x z) (dist y t) in
+          let h6 : dist y t ≤ dist （ x ， y ） (z, t) = le-max_right (dist x z) (dist y t) in
+          let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
+          let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
+          linarith
+          linarith
+          LipschitzWith.of_dist-le-mul λ (x, y) (z, t). rw Real.dist-eq (
+          Metric.hausdorff_dist-le_of_mem-dist
+          Monotone.fold λ a b h. add-le-add h (le_refl (dist f g)) in
+          Monotone.fold λ a b h. add-le-add h (le_refl (dist f g)) in
+          Monotone.map-ci_sup_of_ContinuousAt {f = λ (t : ℝ). t + dist f g}
+          Monotone.map-ci_sup_of_ContinuousAt {f = λ (t : ℝ). t + dist f g}
+          obtain
+          obtain
+          refl
+          SeparationQuotient
+          SeparationQuotient (X ⊎ Y)
+          subst (λ (ψ : X → ℝ). BddAbove (Set.range ψ))
+          subst (λ (ψ : Y → ℝ). BddAbove (Set.range ψ))
+          subst (λ g. BddAbove (Set.range g)) (fun_ext λ x. ap i_inf (fun_ext λ y. add-zero _))
+          subst (λ g. BddAbove (Set.range g)) (fun_ext λ y. ap i_inf (fun_ext λ x. add-zero _))
+          to_fun = f;
+          to_pseudo_metric_space = record {
+          unfold optimal_gh_injl optimal_gh_injr Quotient Quotient.lift_on₂' Quotient.mk
+          {x y z : X ⊎ Y} (fA : f ∈ candidates X Y) → f (x, z) ≤ f (x, y) + f (y, z)
+          };
+          λ (f, (hf, hm)). (f, (hf, λ g hg. dec (hm ⬝ g ⬝ hg)))
+          λ a b.
+          λ a b.
+          λ cf hcf. in_ex (cf + C) (
+          λ cf hcf. in_ex (cf + C) (
+          λ cf hcf. Set.Nonempty.fold (
+          λ cf hcf. Set.Nonempty.fold (
+          λ h x.
+          λ h y.
+          λ t. ContinuousAt.add ContinuousAt.id ContinuousAt.const in
+          λ t. ContinuousAt.add ContinuousAt.id ContinuousAt.const in
+          → (z : X)
+          → (z : Y)
+          → dist (optimal_gh_injl X Y z) (optimal_gh_injr X Y z')
+          → f (x, y) ≤ ↑ℝ (max_var X Y) * dist ⦃i = (Metric.metric_space_sum).to_dist⦄ x y
+          → h_d (optimal_gh_dist X Y) < r
+          → h_d (optimal_gh_dist X Y) < r
+          → let instance i = Metric.metric_space_sum {X = X} {Y = Y} in
+          → let instance i = Metric.metric_space_sum {X = X} {Y = Y} in
+          → OptimalGhCoupling X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄ ⦃metY = metY⦄
+          → SeparationQuotient
+          → ∃ λ (y : OptimalGhCoupling X Y).
+          → ∃ λ (y : OptimalGhCoupling X Y).
+          ∧ᵖ ∀ᵖ λ (x : X ⊎ Y). f (x, x) ≡ᵖ 𝟘)
+          ≤ ⨆ (λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g
+          ≤ ⨆ (λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g
+          ⦃metβ = MetricSpace-to_pseudo_metric_space ⦃i = OptimalGhCoupling.metric_space X Y⦄⦄
+          ⦃metβ = MetricSpace-to_pseudo_metric_space ⦃i = OptimalGhCoupling.metric_space X Y⦄⦄
+          ⦃tX = (premetric_optimal_gh_dist X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄ ⦃metY = metY⦄
+        # 2 * ⇑ (Metric.diam (Set.univ {α = X}), Metric.diam_nonneg)
+        ((((∀₂ᵖ (λ (x y : X). f (Sum.inl x, Sum.inl y) ≡ᵖ dist x y)
+        (fA : f ∈ candidates X Y)
+        (fA : f ∈ candidates X Y)
+        (h_d-optimal_gh_dist-le X Y _ h)
+        (le_of_forall_gt_imp_ge_of_dense λ r hr.
+        (premetric_optimal_gh_dist-dist-triangle X Y)
+        (premetric_optimal_gh_dist-dist_self X Y) (premetric_optimal_gh_dist-dist_comm X Y)
+        (x : Filter (
+        (x : let l = (premetric_optimal_gh_dist α₁ α₂).to_topological_space in
+        (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+        (x x' : X ⊎ Y) → ⟦ optimal_gh_dist ⟧ (x, x') ≐ ⟦ optimal_gh_dist ⟧ (x', x)
+        (λ p. dist ⦃i = (Metric.metric_space_sum {X = X} {Y = Y}).to_dist⦄ p.0 p.1)
+        + # 2 * ⇑ (Metric.diam (Set.univ {α = Y}), Metric.diam_nonneg)
+        + 𝟙
+        BoundedContinuousFunction.arzela_ascoli₂ (Set.Icc 𝟘 _) IsCompact.icc _ IsClosed-candidates_b
+        BoundedContinuousFunction.mk_of_compact (record {
+        c : {F G : Cb X Y → ℝ} → Continuous F → Continuous G → IsClosed (set_of λ f. F f ≡ᵖ G f)
+        c {F} {G} hF hG =
+        candidates-triangle optimal_gh_dist-mem-candidates_b
+        candidates_b_of_candidates Metric.Sum.dist dist
+        candidates_b_of_candidates Set ◌∈ᵖ◌
+        dist-mem-candidates
+        e :
+        e = Set.ext λ f.
+        fn = unwrap;
+        fn = wrap;
+        H : (a b c d : ℝ)
+        H a b c d ha hb hc hd =
+        h_d (candidates_b_dist X Y)
+        in_and
+        in_eq (candidates_symm optimal_gh_dist-mem-candidates_b)
+        Inner =
+        Inner =
+        IsClosed.inter
+        IsCompact.range ⦃tX = _⦄ ⦃tY = _⦄ {f = Quotient.mk' ⦃s = _⦄} (
+        Isometry.of_dist-eq ⦃cβ = OptimalGhCoupling.coded⦄
+        Isometry.of_dist-eq ⦃cβ = OptimalGhCoupling.coded⦄
+        k : (p : (X ⊎ Y) × (X ⊎ Y)) → Continuous λ (f : Cb X Y). ⟦ f ⟧ p
+        k = continuous-eval-const
+        le_trans
+        let (_, Z2) = out_and (Classical.choose_spec (enc exists_minimizer)) in Z2 ⬝ g ⬝ hg
+        let (left, _) = out_and (Classical.choose_spec (enc exists_minimizer)) in left
+        let ba : BddAbove (Set.range λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) =
+        let ba : BddAbove (Set.range λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) =
+        let bb : (h : Cb X Y) (x : X)
+        let bb : (h : Cb X Y) (y : Y)
+        let c : (t : ℝ) → ContinuousAt (λ (s : ℝ). s + dist f g) t =
+        let c : (t : ℝ) → ContinuousAt (λ (s : ℝ). s + dist f g) t =
+        let e1 : (λ (x : X). ⨅ (λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g)
+        let e1 : (λ (y : Y). ⨅ (λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g)
+        let e2 : ⨆ (λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g
+        let e2 : ⨆ (λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g
+        let instance imetY = Metric.metric_space_sum {X = X} {Y = Y} in
+        let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
+        let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
+        let instance iX = Classical.inhabited_of_nonempty' {α = X} in
+        let instance iY = Classical.inhabited_of_nonempty' {α = Y} in
+        let instance m = premetric_optimal_gh_dist X Y in
+        let m : Monotone (λ (t : ℝ). t + dist f g) =
+        let m : Monotone (λ (t : ℝ). t + dist f g) =
+        let P = MetricSpace-to_pseudo_metric_space ⦃i = Metric.metric_space_sum {X = X} {Y = Y}⦄ in
+        let S =
+        let x₀ = Classical.choice neX in
+        let y₀ = Classical.choice neY in
+        linarith
+        max (⨆ λ (x : X). ⨅ λ (y : Y). ⟦ f ⟧ (Sum.inl x, Sum.inr y))
+        max-le
+        max-le (le_trans (h_d_lipschitz_aux1 f g) (add-le-add (le-max_left _ _) (le_refl _)))
+        obtain
+        obtain
+        obtain
+        obtain
+        record {
+        rw (e2, e1)
+        rw (e2, e1)
+        SeparationQuotient.coded
+        where
+        {cptX : let instance imetX = metX in CompactSpace X} {neX : Nonempty X}
+        {cptX : let instance imetX = metX in CompactSpace X} {neX : Nonempty X}
+        {metY : MetricSpace Y} {cptY : let instance imetY = metY in CompactSpace Y}
+        {metY : MetricSpace Y} {cptY : let instance imetY = metY in CompactSpace Y}
+        {neY : Nonempty Y}
+        {neY : Nonempty Y} where
+        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {metX : MetricSpace X}
+        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ → Coded (ProdSpaceFun X Y)
+        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+        {x y : X ⊎ Y}
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃metα₁ : MetricSpace α₁⦄
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃metα₁ : MetricSpace α₁⦄
+        }
+        })
+        → BddAbove (Set.range λ (x : X). ⨅ λ (y : Y). ⟦ f ⟧ (Sum.inl x, Sum.inr y) + C)
+        → BddAbove (Set.range λ (y : Y). ⨅ λ (x : X). ⟦ f ⟧ (Sum.inl x, Sum.inr y) + C)
+        → BddBelow (Set.range λ (x : X). ⟦ f ⟧ (Sum.inl x, Sum.inr y) + C)
+        → BddBelow (Set.range λ (y : Y). ⟦ f ⟧ (Sum.inl x, Sum.inr y) + C)
+        → candidates_b_of_candidates f fA ∈ candidates_b X Y
+        → Cb X Y
+        → Coded (
+        → Coded (Cb X Y)
+        → dist ⦃i = (Metric.metric_space_sum).to_dist⦄ x y ≤ ↑ℝ (max_var X Y)
+        → Filter (OptimalGhCoupling α₁ α₂ × OptimalGhCoupling α₁ α₂)
+        → Filter (OptimalGhCoupling α₁ α₂)
+        → MetricSpace (OptimalGhCoupling X Y)
+        → ◌∈◌ {α = (X ⊎ Y) × (X ⊎ Y) → ℝ}
+        → ⟦ optimal_gh_dist ⟧ (x, x'') ≤ ⟦ optimal_gh_dist ⟧ (x, x') + ⟦ optimal_gh_dist ⟧ (x', x'')
+        → ⨆ (λ (x : X). ⨅ λ (y : Y). ⟦ f ⟧ (Sum.inl x, Sum.inr y))
+        → ⨆ (λ (y : Y). ⨅ λ (x : X). ⟦ f ⟧ (Sum.inl x, Sum.inr y))
+        ∃ λ (f : Cb X Y).
+        ∥∥₁_map
+        ∧ᵖ ∀₂ᵖ λ (x y : X ⊎ Y). f (x, y) ≤ᵖ ↑ℝ max_var
+        ≤ h_d f
+        ≤ Metric.diam (Set.univ {α = X}) + 𝟙 + Metric.diam (Set.univ {α = Y})
+        ◌∈ᵖ◌ dist
+        ◌∈ᵖ◌ dist
+        ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ (f : ProdSpaceFun X Y)
+        ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ (f : ProdSpaceFun X Y)
+        ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ → IsCompact (candidates_b X Y)
+        ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄
+        ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃cptY : CompactSpace Y⦄ ⦃neY : Nonempty Y⦄
+        ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+        ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+        ⦃cptα₁ : CompactSpace α₁⦄ ⦃neα₁ : Nonempty α₁⦄ ⦃metα₂ : MetricSpace α₂⦄
+        ⦃cptα₁ : CompactSpace α₁⦄ ⦃neα₁ : Nonempty α₁⦄ ⦃metα₂ : MetricSpace α₂⦄
+        ⦃cptα₂ : CompactSpace α₂⦄ ⦃neα₂ : Nonempty α₂⦄
+        ⦃cptα₂ : CompactSpace α₂⦄ ⦃neα₂ : Nonempty α₂⦄
+        ⦃distα = record { dist = λ p q. ⟦ optimal_gh_dist X Y ⟧ (p, q) }⦄
+        ⦃metY : MetricSpace Y⦄
+        ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄ (f g : Cb X Y) → h_d f ≤ h_d g + dist f g
+        ⦃neY : Nonempty Y⦄
+        ⦃neY : Nonempty Y⦄ where
+      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+      -- candidates are bounded by `max_var X Y`
+      -- Candidates are Lipschitz
+      -- Technical lemma to prove that candidates are Lipschitz
+      A1 : (r : ℝ)
+      A1 r hr z =
+      arzela_ascoli₂
+      B1 :
+      B1 =
+      B2 :
+      B2 =
+      C1 : (r : ℝ)
+      C1 r hr z =
+      candidates-dist-bound : (fA : f ∈ candidates X Y) {x y : X ⊎ Y}
+      candidates-dist-bound fA {x} {y} = go x y
+      candidates-dist-inl :
+      candidates-dist-inl fA x y = dec (fA ⬝₀ ⬝₀ ⬝₀ ⬝₀ ⬝₀ ⬝ x ⬝ y)
+      candidates-dist-inr :
+      candidates-dist-inr fA x y = dec (fA ⬝₀ ⬝₀ ⬝₀ ⬝₀ ⬝₁ ⬝ x ⬝ y)
+      candidates-le-max_var : {x y : X ⊎ Y} (fA : f ∈ candidates X Y) → f (x, y) ≤ ↑ℝ (max_var X Y)
+      candidates-le-max_var {x} {y} fA = fA ⬝₁ ⬝ x ⬝ y
+      candidates-triangle :
+      candidates-triangle {x} {y} {z} fA = fA ⬝₀ ⬝₀ ⬝₁ ⬝ x ⬝ y ⬝ z
+      candidates_b_of_candidates
+      candidates_lipschitz fA =
+      candidates_lipschitz_aux : {x y z t : X ⊎ Y} (fA : f ∈ candidates X Y)
+      candidates_lipschitz_aux {x} {y} {z} {t} fA =
+      candidates_nonneg : {x y : X ⊎ Y} (fA : f ∈ candidates X Y) → 𝟘 ≤ f (x, y)
+      candidates_nonneg {x} {y} fA =
+      candidates_refl : {x : X ⊎ Y} (fA : f ∈ candidates X Y) → f (x, x) ≡ 𝟘
+      candidates_refl {x} fA = dec (fA ⬝₀ ⬝₁ ⬝ x)
+      candidates_symm : {x y : X ⊎ Y} (fA : f ∈ candidates X Y) → f (x, y) ≡ f (y, x)
+      candidates_symm {x} {y} fA = dec (fA ⬝₀ ⬝₀ ⬝₀ ⬝₁ ⬝ x ⬝ y)
+      coded as OptimalGhCoupling-coded, metric_space as OptimalGhCoupling-metric_space
+      coe-le-coe-add-dist
+      D : (z : X) (z' : Y)
+      D z z' =
+      dist-le-mul, of_dist-le-mul, of_le-add
+      Equicontinuous-of_continuity_modulus
+      forall_mem-range, range-Nonempty, range-inl-union-range-inr, range-quotient-mk'
+      hausdorff_dist, hausdorff_dist-le_of_mem-dist
+      instance abbrev pub unwrap-cast : Unwrap (OptimalGhCoupling X Y)
+      instance abbrev pub wrap-cast : Wrap (OptimalGhCoupling X Y)
+      IsBounded-of_CompactSpace, diam, diam-union, diam_nonneg, dist-le-diam_of_mem
+      IsBounded-range, coded
+      Isometry-inl, Isometry-inr, metric_space_sum
+      le_trans
+      map-ci_inf_of_ContinuousAt, map-ci_sup_of_ContinuousAt
+      mk_of_compact
+      of_dist-empty-mem, of_dist-singleton-mem, of_dist-subset-mem, of_dist-union-mem
+      PseudoMetricSpace.of_defaults
+      pub candidates_lipschitz : (fA : f ∈ candidates X Y)
+      rw Set.range-quotient-mk' at (
+      SeparationQuotient (X ⊎ Y) ⦃tX = (premetric_optimal_gh_dist X Y).to_topological_space⦄
+      unfoldable abbrev pub unwrap :
+      unfoldable abbrev pub wrap :
+      unfolding candidates Set ◌∈ᵖ◌
+      unfolding candidates Set ◌∈ᵖ◌
+      unfolding candidates Set ◌∈ᵖ◌
+      unfolding candidates Set ◌∈ᵖ◌
+      unfolding candidates Set ◌∈ᵖ◌
+      unfolding candidates Set ◌∈ᵖ◌
+      unfolding candidates Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+      unfolding dist
+      unfolding Metric.Sum.dist NnReal NnReal.mk NnReal.to_real ◌≤ᵖ◌
+      unfolding NnReal.to_real
+      unfolding OptimalGhCoupling
+      unfolding OptimalGhCoupling
+      unwrap x = x
+      unwrap-cast = record {
+      where
+      where
+      wrap x = x
+      wrap-cast = record {
+      }
+      }
+      → Cb X Y
+      → CompactSpace (OptimalGhCoupling X Y)
+      → Metric.hausdorff_dist (Set.range (optimal_gh_injl X Y)) (Set.range (optimal_gh_injr X Y))
+      → PseudoMetricSpace (X ⊎ Y)
+      → Type (ℓ ⊔ κ)
+      → Type (ℓ ⊔ κ)
+      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+      ⦃metY : MetricSpace Y⦄
+      ⦃metY : MetricSpace Y⦄ where
+      ⦃metY : MetricSpace Y⦄ where
+      ⦃metY : MetricSpace Y⦄ ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ ⦃neX : Nonempty X⦄
+      ⦃neY : Nonempty Y⦄
+      ⦃neY : Nonempty Y⦄
+      ⦃neY : Nonempty Y⦄
+      ⦃neY : Nonempty Y⦄
+      ⦃neY : Nonempty Y⦄ where
+      ⦃neY : Nonempty Y⦄ where
+      ⦃neY : Nonempty Y⦄ where
+      ⦃neY : Nonempty Y⦄ {f : Cb X Y} (h : f ∈ candidates_b X Y)
+    -- `Hd f` bounded by this bound.
+    -- called `Hd`, and prove its basic properties.
+    -- candidates give rise to elements of `BoundedContinuousFunction`s
+    -- Compactness of candidates (in `BoundedContinuousFunction`s) follows.
+    -- Conclude that `HD`, being Lipschitz, is continuous
+    -- equicontinuous. Equicontinuity follows from the Lipschitz control, we check closedness.
+    -- Explicit bound on `Hd (candidates_b_dist X Y)`. This means that
+    -- Hausdorff distances between `X` and `Y` in a coupling.
+    -- in a metric space setting, so we need to define our custom version of Hausdorff distance,
+    -- Injection of `X` in the optimal coupling between `X` and `Y`
+    -- Injection of `Y` in the optimal coupling between `X` and `Y`
+    -- Now that we have proved that the set of candidates is compact, and that `HD` is continuous,
+    -- optimal coupling.
+    -- separately inequalities controlling the two terms.
+    -- The distance on `X ⊎ Y` is a candidate
+    -- The injection of `X` in the optimal coupling between `X` and `Y` is an isometry.
+    -- The injection of `Y` in the optimal coupling between `X` and `Y` is an isometry.
+    -- The set of functions on `X ⊎ Y` that are candidates distances to realize the minimum of the
+    -- To apply Arzela-Ascoli, we need to check that the set of candidates is closed and
+    -- To check that `HD` is continuous, we check that it is Lipschitz. As `HD` is a max, we prove
+    -- Version of the set of candidates in bounded continuous functions, to apply Arzela-Ascoli.
+    -- we can finally select a candidate minimizing `HD`. This will be the candidate realizing the
+    -- We will then choose the candidate minimizing the Hausdorff distance. Except that we are not
+    -- when looking for minimizers it will be sufficient to look for functions with
+    abbrev pub coded {ℓ κ} :
+    abbrev pub coded {ℓ κ} :
     AddCommMagma-to_add, AddCommMonoidWithOne-to_add_monoid_with_one,
     AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_nat_cast,
-    CommRing-to_non_unital_comm_ring, Distrib-to_add, Distrib-to_mul, Field-to_semifield,
-    Int-has_nat_cast, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearOrderedSemiField-to_densely_ordered,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-has_add,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
-    Real-conditionally_complete_linear_order, Real-inf_set, Real-sup_set, Ring-to_semiring,
-    Semiring-to_non_assoc_semiring, add-le-add, add-zero, distrib_of_semiring, mul-zero,
-    mul_zero_class_of_semiring, #◌
-from mathlib.Prelude.Analysis use
-    NnReal, NnReal-has_one, NnReal-partial_order, NnReal-semiring, NnReal-wrap-cast,
-    Real-add_comm_group, Real-add_comm_monoid, Real-add_comm_semigroup, Real-add_monoid,
-    Real-comm_ring, Real-field, Real-has_le, Real-has_lt, Real-has_max, Real-has_nat_cast,
-    Real-has_one, Real-has_sub, Real-is_ordered_add_monoid, Real-is_strict_ordered_ring,
-    Real-lattice, Real-linear_order, Real-normed_add_comm_group, Real-partial_order, Real-preorder,
-    Real-ring, Real-semiring, ℝ, ℝ≥0, ↑ℝ◌
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Nonempty, SameCode-refl, U-coded, ap, dec, enc,
-    fun_ext, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, max, nonempty_elim, obtain, out_and,
-    out_eq, out_ex, refl, subst, sym, ×_encodes, Π_coded, Π_encodes, Σ_coded, ℚ_coded, →_encodes, ⇑,
-    ⇓, ∀ᵖ, ∀₂ᵖ, ∀₃ᵖ, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌→ᵖ◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
     BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ,
+    BoundedContinuousFunction-coded, BoundedContinuousFunction-continuous_eval_const,
+    BoundedContinuousFunction-fun_like, BoundedContinuousFunction-fun_like-coe,
+    BoundedContinuousFunction-has_dist, BoundedContinuousFunction-metric_space,
+    BoundedContinuousFunction-pseudo_metric_space, ◌→ᵇ◌
+    candidates = set_of λ f.
+    candidates_b = set_of λ f. ⟦ f ⟧ ∈ᵖ candidates
+    candidates_b-Nonempty : Set.Nonempty (candidates_b X Y)
+    candidates_b-Nonempty = Set.Nonempty.fold (∣ (_, candidates_b_dist-mem-candidates_b) ∣₁)
+    candidates_b_dist-mem-candidates_b = candidates_b_of_candidates-mem _ _
+    candidates_b_of_candidates f fA =
+    candidates_b_of_candidates-mem f fA = fA
+    ci_inf-le, ci_inf_mono, ci_sup-le, ci_sup_mono
+    closed_iic_topology, dist, dist_comm, dist_nonneg, dist_self, dist_triangle, edist, edist-dist,
+    coded = BoundedContinuousFunction.coded
+    coded = Π_coded
+    coded as GromovHausdorff-OptimalGhCoupling-coded
+    coded {X} {Y} {metX} {cptX} {neX} {metY} {cptY} {neY} =
+    Coded, El, El-coded, El-encodes, El-mere, Nonempty, SameCode-refl, U-coded, ap, dec, enc,
+    CommRing-to_non_unital_comm_ring, Distrib-to_add, Distrib-to_mul, Field-to_semifield,
+    compact_space_optimal_gh_coupling as GromovHausdorff-compact_space_optimal_gh_coupling
+    CompactSpace, Continuous, ContinuousAt, Dist-dist, EMetricSpace-to_pseudo_emetric_space,
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
     ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderInf-to_inf_set,
     ConditionallyCompletePartialOrderSup-to_partial_order, DistribLattice-to_lattice,
-    Lattice-to_semilattice_inf, Monotone, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    Quotient, Quotient-coded, SemilatticeInf-to_partial_order, Set, Set-Unwrap-cast, Set-has_compl,
-    Set-has_inter, Set-has_membership, Set-has_union, Set-wrap-cast, Sum-coded, default,
+    dist-mem-candidates =
     distrib_lattice_of_linear_order, exists_lt_of_cs_inf-lt, i_inf, i_sup, le-cs_sup, le-max_left,
-    le-max_right, le_antisymm_iff, le_of_forall_gt_imp_ge_of_dense, le_of_lt, le_refl, le_rfl,
-    le_trans, lower_bounds, lt_of_le_of_lt, max-le, set_of, upper_bounds, ⋂◌, ⨅◌, ⨆◌, （◌，◌）
-from mathlib.Prelude.Topology use
-    CompactSpace, Continuous, ContinuousAt, Dist-dist, EMetricSpace-to_pseudo_emetric_space,
     Eventuallyᵖ, Filter, Filter-inf_set, Filter-partial_order, IsClosed, IsCompact,
+    exists_minimizer =
+    fun_ext, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, max, nonempty_elim, obtain, out_and,
+    h_d f =
+    h_d-bound_aux1 : ⦃neY : Nonempty Y⦄ (f : Cb X Y) (C : ℝ)
+    h_d-bound_aux1 f C =
+    h_d-bound_aux2 : ⦃neX : Nonempty X⦄ (f : Cb X Y) (C : ℝ)
+    h_d-bound_aux2 f C =
+    h_d-candidates_b_dist-le =
+    h_d-Continuous : ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄ → Continuous h_d
+    h_d-Continuous = LipschitzWith.continuous (LipschitzWith.of_le-add h_d_lipschitz_aux3)
+    h_d-optimal_gh_dist-le : (g : Cb X Y) (hg : g ∈ candidates_b X Y) → h_d optimal_gh_dist ≤ h_d g
+    h_d-optimal_gh_dist-le g hg =
+    h_d_below_aux1 {f} C =
+    h_d_below_aux2 {f} C =
+    h_d_lipschitz_aux1 : ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄ (f g : Cb X Y)
+    h_d_lipschitz_aux1 f g =
+    h_d_lipschitz_aux2 : ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄ (f g : Cb X Y)
+    h_d_lipschitz_aux2 f g =
+    h_d_lipschitz_aux3 :
+    h_d_lipschitz_aux3 f g =
+    HasSolidNorm-order_closed_topology, Real-has_solid_norm
+    instance abbrev pub metric_space {ℓ κ} :
+    instance unfoldable abbrev pub coded {ℓ κ} :
+    Int-has_nat_cast, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsClosed-candidates_b : IsClosed (candidates_b X Y)
+    IsClosed-candidates_b = rw e (
+    IsCompact-candidates_b :
+    IsCompact-candidates_b =
+    Isometry-optimal_gh_injl =
+    Isometry-optimal_gh_injr =
     IsSemitopologicalRing-to_is_semitopological_semiring,
     IsSemitopologicalSemiring-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearOrderedSemiField-to_densely_ordered,
     IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
+    Lattice-to_semilattice_inf, Monotone, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    le-max_right, le_antisymm_iff, le_of_forall_gt_imp_ge_of_dense, le_of_lt, le_refl, le_rfl,
+    le_trans, lower_bounds, lt_of_le_of_lt, max-le, set_of, upper_bounds, ⋂◌, ⨅◌, ⨆◌, （◌，◌）
+    max_var =
+    max_var-bound :
+    max_var-bound {x} {y} =
+    metric_space as GromovHausdorff-OptimalGhCoupling-metric_space
+    metric_space X Y =
+    metric_space-cast x = x
+    metric_space-cast_filter x = x
     MetricSpace-to_emetric_space, Prod-pseudo_emetric_space_max, Prod-topological_space,
+    mod _ {f : ProdSpaceFun X Y} where
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {metX : MetricSpace X}
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+    mul_zero_class_of_semiring, #◌
+    MulZeroClass-to_mul, MulZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NnReal, NnReal-has_one, NnReal-partial_order, NnReal-semiring, NnReal-wrap-cast,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-has_add,
+    one-le-max_var : 𝟙 ≤ max_var
+    one-le-max_var =
+    optimal_gh_dist = Classical.choose (enc exists_minimizer)
+    optimal_gh_dist-mem-candidates_b : optimal_gh_dist ∈ candidates_b X Y
+    optimal_gh_dist-mem-candidates_b =
+    optimal_gh_injl x = Quotient.mk'' (Sum.inl x)
+    optimal_gh_injr y = Quotient.mk'' (Sum.inr y)
+    out_eq, out_ex, refl, subst, sym, ×_encodes, Π_coded, Π_encodes, Σ_coded, ℚ_coded, →_encodes, ⇑,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
+    premetric_optimal_gh_dist as GromovHausdorff-premetric_optimal_gh_dist,
+    premetric_optimal_gh_dist-dist-triangle x x' x'' =
+    premetric_optimal_gh_dist-dist_comm x x' =
+    premetric_optimal_gh_dist-dist_self x = in_eq (candidates_refl optimal_gh_dist-mem-candidates_b)
     PseudoMetricSpace, PseudoMetricSpace-edist, PseudoMetricSpace-to_bornology,
     PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Real-is_topological_ring,
+    pub candidates_b_dist-mem-candidates_b : candidates_b_dist X Y ∈ candidates_b X Y
+    pub candidates_b_of_candidates-mem :
+    pub dist-mem-candidates :
+    pub exists_minimizer :
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+    pub from mathlib.Topology.MetricSpace.Gluing.Metric.Sum use dist-eq, one-le-dist-inl-inr
+    pub from mathlib.Topology.Order.Bornology.Bornology.IsBounded use bdd_above, bdd_below
+    pub h_d-candidates_b_dist-le :
+    pub h_d_below_aux1 : {f : Cb X Y} (C : ℝ) {x : X}
+    pub h_d_below_aux2 : {f : Cb X Y} (C : ℝ) {y : Y}
+    pub Isometry-optimal_gh_injl : Isometry optimal_gh_injl
+    pub Isometry-optimal_gh_injr : Isometry optimal_gh_injr
+    pub premetric_optimal_gh_dist-dist-triangle : (x x' x'' : X ⊎ Y)
+    pub premetric_optimal_gh_dist-dist_comm :
+    pub premetric_optimal_gh_dist-dist_self : (x : X ⊎ Y) → ⟦ optimal_gh_dist ⟧ (x, x) ≐ 𝟘
+    Quotient, Quotient-coded, SemilatticeInf-to_partial_order, Set, Set-Unwrap-cast, Set-has_compl,
+    Real-add_comm_group, Real-add_comm_monoid, Real-add_comm_semigroup, Real-add_monoid,
+    Real-comm_ring, Real-field, Real-has_le, Real-has_lt, Real-has_max, Real-has_nat_cast,
+    Real-conditionally_complete_linear_order, Real-inf_set, Real-sup_set, Ring-to_semiring,
+    Real-has_one, Real-has_sub, Real-is_ordered_add_monoid, Real-is_strict_ordered_ring,
+    Real-lattice, Real-linear_order, Real-normed_add_comm_group, Real-partial_order, Real-preorder,
     Real-metric_space, Real-order_topology, SeparationQuotient, SeparationQuotient-metric_space,
+    Real-ring, Real-semiring, ℝ, ℝ≥0, ↑ℝ◌
+    Semiring-to_non_assoc_semiring, add-le-add, add-zero, distrib_of_semiring, mul-zero,
+    Set-has_inter, Set-has_membership, Set-has_union, Set-wrap-cast, Sum-coded, default,
     Sum-topological_space, UniformSpace-to_topological_space, UniformSpace-uniformity,
-    closed_iic_topology, dist, dist_comm, dist_nonneg, dist_self, dist_triangle, edist, edist-dist,
+    unfoldable abbrev pub metric_space-cast {ℓ κ} :
+    unfoldable abbrev pub metric_space-cast_filter {ℓ κ} :
+    unfoldable pub candidates : Set (ProdSpaceFun X Y)
+    unfoldable pub candidates_b : Set (Cb X Y)
+    unfoldable pub candidates_b_of_candidates :
+    unfoldable pub from mathlib.Topology.MetricSpace.Gluing.Metric.Sum use dist
+    unfoldable pub h_d : (f : Cb X Y) → ℝ
+    unfoldable pub max_var : ℝ≥0
+    unfoldable pub optimal_gh_dist : Cb X Y
+    unfoldable pub optimal_gh_injl : (x : X) → OptimalGhCoupling X Y
+    unfoldable pub optimal_gh_injr : (y : Y) → OptimalGhCoupling X Y
+    unfolding BddAboveᵖ Set upper_bounds ◌∈ᵖ◌
+    unfolding BddAboveᵖ Set upper_bounds ◌∈ᵖ◌
+    unfolding BddBelowᵖ Set Set.Nonemptyᵖ lower_bounds ◌∈ᵖ◌
+    unfolding BddBelowᵖ Set Set.Nonemptyᵖ lower_bounds ◌∈ᵖ◌
+    unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe candidates_b
+    unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe h_d candidates_b_dist
+    unfolding candidates Metric.Sum.dist Set ◌∈ᵖ◌ dist
+    unfolding candidates_b NnReal.to_real Set ◌∈ᵖ◌
+    unfolding candidates_b optimal_gh_injl Quotient.lift_on₂' Quotient.mk SeparationQuotient.lift₂
+    unfolding candidates_b optimal_gh_injr Quotient.lift_on₂' Quotient.mk SeparationQuotient.lift₂
+    unfolding candidates_b Set ◌∈ᵖ◌
+    unfolding candidates_b Set ◌∈ᵖ◌
+    unfolding candidates_b Set ◌∈ᵖ◌
+    unfolding candidates_b_dist
+    unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding h_d
+    unfolding max_var Metric.Sum.dist NnReal.mk NnReal.to_real
+    unfolding max_var NnReal ◌≤ᵖ◌
+    unfolding optimal_gh_dist
+    unfolding optimal_gh_dist
+    unfolding OptimalGhCoupling
+    unfolding OptimalGhCoupling
+    unfolding OptimalGhCoupling
+    unfolding OptimalGhCoupling
+    unfolding OptimalGhCoupling
+    unwrap-cast as GromovHausdorff-OptimalGhCoupling-unwrap-cast
+    where
+    wrap-cast as GromovHausdorff-OptimalGhCoupling-wrap-cast,
+    ⇓, ∀ᵖ, ∀₂ᵖ, ∀₃ᵖ, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌→ᵖ◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
     𝓝◌
+  -- a genuine metric space.
+  -- A metric space which realizes the optimal coupling between `X` and `Y`
+  -- candidate is exactly the Hausdorff distance in the optimal coupling, although we only prove
+  -- For any candidate `f`, `Hd f` is larger than or equal to the Hausdorff distance
+  -- here the inequality we need.
+  -- in the optimal coupling. This follows from the fact that `Hd` of the optimal
+  -- predistance is given by the candidate. Then, we will identify points at predistance 0 to obtain
+  -- The distance on `X ⊎ Y` as a candidate
+  -- The optimal coupling between two compact spaces `X` and `Y` is still a compact space
+  -- With the optimal candidate, construct a premetric space structure on `X ⊎ Y`, on which the
+  abbrev pub Cb {ℓ κ} :
+  abbrev pub ProdSpaceFun {ℓ κ} : (X : Type ℓ) (Y : Type κ) → Type (ℓ ⊔ κ)
+  candidates_b_dist X Y =
+  Cb X Y = ((X ⊎ Y) × (X ⊎ Y)) →ᵇ ℝ
+  compact_space_optimal_gh_coupling X Y = CompactSpace.mk ⦃tX = _⦄ (
+  from OptimalGhCoupling use
+  hausdorff_dist_optimal_le-h_d X Y ⦃neX⦄ h =
+  instance abbrev pub premetric_optimal_gh_dist {ℓ κ} :
+  instance pub compact_space_optimal_gh_coupling {ℓ κ} :
+  mod _ {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+  mod _ {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+  mod _ {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+  OptimalGhCoupling X Y =
+  premetric_optimal_gh_dist X Y =
+  ProdSpaceFun X Y = (X ⊎ Y) × (X ⊎ Y) → ℝ
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Basic.Nonempty.Classical use inhabited_of_nonempty'
+  pub from mathlib.Core.Classical.Classical use choose, choose_spec
+  pub from mathlib.Core.Core.Quotient use mk'
+  pub from mathlib.Data.Quot.Quotient use mk''
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Image.Set use
+  pub from mathlib.Data.Set.Operations.Set use mem-range_self, mem-univ
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use id
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+  pub from mathlib.Order.Monotone.Defs.Monotone use fold
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use add
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
+  pub from mathlib.Topology.Basic.IsClosed use i_inter, inter
+  pub from mathlib.Topology.Bornology.Basic.Bornology use of_bounded-le-cofinite
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use range
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use sum_dom
+  pub from mathlib.Topology.Continuous.Continuous use const
+  pub from mathlib.Topology.Continuous.ContinuousAt use const, id
+  pub from mathlib.Topology.ContinuousMap.Bounded.ArzelaAscoli.BoundedContinuousFunction use
+  pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
+  pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+  pub from mathlib.Topology.Defs.Filter.SeparationQuotient use coded
+  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use continuous
+  pub from mathlib.Topology.MetricSpace.Basic.SeparationQuotient use metric_space
+  pub from mathlib.Topology.MetricSpace.Bounded.Metric use
+  pub from mathlib.Topology.MetricSpace.Equicontinuity.Metric use
+  pub from mathlib.Topology.MetricSpace.Gluing.Metric use
+  pub from mathlib.Topology.MetricSpace.HausdorffDistance.Metric use
+  pub from mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith use
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Bornology use
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMinOn, icc
+  pub from mathlib.Topology.Order.Monotone.Monotone use
+  pub from mathlib.Topology.Order.OrderClosed.IsClosed use le
+  pub hausdorff_dist_optimal_le-h_d {ℓ κ} :
+  pub mod Cb where
+  pub mod IsBounded where
+  pub mod Nonempty where
+  pub mod OptimalGhCoupling where
+  pub mod ProdSpaceFun where
+  pub mod Sum where
+  unfoldable pub candidates_b_dist {ℓ κ} :
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on₂'
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
+  unfoldable pub from mathlib.Topology.Inseparable.SeparationQuotient use lift₂
+  unfoldable pub OptimalGhCoupling {ℓ κ} :
+  unfolding h_d Set.range i_inf i_sup ◌∈ᵖ◌ dist
+  unfolding optimal_gh_injl optimal_gh_injr
+--
+--
+--
+--
+-- # The Gromov-Hausdorff distance is realized
+-- `GromovHausdorff.hausdorff_dist_optimal`.
+-- `GromovHausdorff.OptimalGhCoupling X Y` as a compact metric space, together with two isometric
+-- `GromovHausdorff.OptimalGhCoupling X Y` is smaller than the corresponding distance in any other
+-- `GromovHausdorff.OptimalGhCoupling X Y`.
+-- approximation of this fact in `GromovHausdorff.hausdorff_dist_optimal_le-h_d`, that will suffice
+-- Arzela-Ascoli theorem. The existence of a minimizer follows.
+-- Arzela-Ascoli, it is compact, and one can find such a distance which is minimal. This distance
+-- Authors: Sébastien Gouëzel
+-- candidate distances on the disjoint union `X ⊎ Y` of two compact nonempty metric spaces, almost
+-- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- coupling is that the Hausdorff distance between `X` and `Y` in
+-- coupling. We do not prove completely this fact in this file, but we show a good enough
+-- defines a premetric space structure on `X ⊎ Y`. The corresponding metric quotient is
+-- distance between nonempty compact metric spaces.
+-- embeddings `GromovHausdorff.optimal_gh_injl` and `GromovHausdorff.optimal_gh_injr` respectively
+-- embeddings of `X` and `Y` in metric spaces is a set of equicontinuous functions. By
+-- Given two nonempty compact metric spaces `X` and `Y`, we define
+-- In this file, we construct a good coupling between nonempty compact metric spaces, minimizing
+-- Modified by Anthropic, 2026-12-13
+-- of `X` and `Y` into `GromovHausdorff.OptimalGhCoupling X Y`. The main property of the optimal
+-- realizing the Gromov-Hausdorff distance, and show that they form a compact family by applying
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The key point in the construction is that the set of possible distances coming from isometric
+-- their Hausdorff distance. This construction is instrumental to study the Gromov-Hausdorff
+-- This section shows that the Gromov-Hausdorff distance is realized. For this, we consider
+-- to obtain the full statement once the Gromov-Hausdorff distance is properly defined, in
+from mathlib.Algebra.Order.Group.Abs use abs-sub-le_iff
+from mathlib.Analysis.Normed.Order.Lattice use
+from mathlib.Base.Notation use Unwrap, Wrap
+from mathlib.Base.Real use Real-coded
+from mathlib.Base.Steps use in_all₂
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use
+from mathlib.Order.Filter.Extr use IsMinFilterᵖ, IsMinOnᵖ
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
 from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
@@ -100,969 +1032,37 @@ from mathlib.Topology.Bornology.Basic use cobounded
 from mathlib.Topology.Bornology.Real use Real-is_order_bornology
 from mathlib.Topology.Compactness.Compact use Prod-compact_space, Sum-compact_space
 from mathlib.Topology.ContinuousMap.Bounded.Basic use
-    BoundedContinuousFunction-coded, BoundedContinuousFunction-continuous_eval_const,
-    BoundedContinuousFunction-fun_like, BoundedContinuousFunction-fun_like-coe,
-    BoundedContinuousFunction-has_dist, BoundedContinuousFunction-metric_space,
-    BoundedContinuousFunction-pseudo_metric_space, ◌→ᵇ◌
-use mathlib.Topology.Defs.Basic.TopologicalSpace
-use mathlib.Topology.Defs.Filter.CompactSpace
 from mathlib.Topology.EMetricSpace.Lipschitz use LipschitzWith
 from mathlib.Topology.Hom.ContinuousEvalConst use continuous-eval-const
 from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
 from mathlib.Topology.MetricSpace.Isometry use Isometry
-use mathlib.Topology.MetricSpace.Isometry.Isometry
 from mathlib.Topology.MetricSpace.Pseudo.Constructions use Prod-pseudo_metric_space_max
+from mathlib.Topology.Order.Compact use ConditionallyCompleteLinearOrder-to_compact_icc_space
+mod Bornology where
+mod BoundedContinuousFunction where
+mod Classical where
+mod Continuous where
+mod ContinuousAt where
+mod IsClosed where
+mod IsCompact where
+mod LipschitzWith where
+mod Metric where
+mod Monotone where
+mod Quotient where
+mod SeparationQuotient where
+mod Set where
+mod Sum where
+mod Tendsto where
+pub from GromovHausdorff use
+pub from GromovHausdorff.OptimalGhCoupling use
+pub from GromovHausdorff.OptimalGhCoupling use
+pub mod GromovHausdorff where
+unfoldable pub from GromovHausdorff.OptimalGhCoupling use
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Order.Filter.Defs.Filter
+use mathlib.Topology.Defs.Basic.TopologicalSpace
+use mathlib.Topology.Defs.Filter.CompactSpace
+use mathlib.Topology.MetricSpace.Isometry.Isometry
 use mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace
 use mathlib.Topology.MetricSpace.Pseudo.Defs.Real
-from mathlib.Topology.Order.Compact use ConditionallyCompleteLinearOrder-to_compact_icc_space
-
-mod Bornology where
-  pub from mathlib.Topology.Bornology.Basic.Bornology use of_bounded-le-cofinite
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Bornology use
-      of_dist-empty-mem, of_dist-singleton-mem, of_dist-subset-mem, of_dist-union-mem
-
-  pub mod IsBounded where
-    pub from mathlib.Topology.Order.Bornology.Bornology.IsBounded use bdd_above, bdd_below
-
-mod BoundedContinuousFunction where
-  pub from mathlib.Topology.ContinuousMap.Bounded.ArzelaAscoli.BoundedContinuousFunction use
-      arzela_ascoli₂
-  pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
-      IsBounded-range, coded
-  pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
-      coe-le-coe-add-dist
-  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
-      mk_of_compact
-
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-  pub from mathlib.Basic.Nonempty.Classical use inhabited_of_nonempty'
-  pub from mathlib.Core.Classical.Classical use choose, choose_spec
-
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use sum_dom
-  pub from mathlib.Topology.Continuous.Continuous use const
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
-
-mod ContinuousAt where
-  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use add
-  pub from mathlib.Topology.Continuous.ContinuousAt use const, id
-
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use i_inter, inter
-  pub from mathlib.Topology.Order.OrderClosed.IsClosed use le
-
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use range
-  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMinOn, icc
-
-mod LipschitzWith where
-  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use continuous
-  pub from mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith use
-      dist-le-mul, of_dist-le-mul, of_le-add
-
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Bounded.Metric use
-      IsBounded-of_CompactSpace, diam, diam-union, diam_nonneg, dist-le-diam_of_mem
-  pub from mathlib.Topology.MetricSpace.Equicontinuity.Metric use
-      Equicontinuous-of_continuity_modulus
-  pub from mathlib.Topology.MetricSpace.Gluing.Metric use
-      Isometry-inl, Isometry-inr, metric_space_sum
-  pub from mathlib.Topology.MetricSpace.HausdorffDistance.Metric use
-      hausdorff_dist, hausdorff_dist-le_of_mem-dist
-
-  pub mod Sum where
-    pub from mathlib.Topology.MetricSpace.Gluing.Metric.Sum use dist-eq, one-le-dist-inl-inr
-    unfoldable pub from mathlib.Topology.MetricSpace.Gluing.Metric.Sum use dist
-
-mod Monotone where
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
-  pub from mathlib.Topology.Order.Monotone.Monotone use
-      map-ci_inf_of_ContinuousAt, map-ci_sup_of_ContinuousAt
-
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use mk'
-  pub from mathlib.Data.Quot.Quotient use mk''
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on₂'
-
-mod SeparationQuotient where
-  pub from mathlib.Topology.Defs.Filter.SeparationQuotient use coded
-  pub from mathlib.Topology.MetricSpace.Basic.SeparationQuotient use metric_space
-  unfoldable pub from mathlib.Topology.Inseparable.SeparationQuotient use lift₂
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Image.Set use
-      forall_mem-range, range-Nonempty, range-inl-union-range-inr, range-quotient-mk'
-  pub from mathlib.Data.Set.Operations.Set use mem-range_self, mem-univ
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-
-mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use id
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-
--- This section shows that the Gromov-Hausdorff distance is realized. For this, we consider
--- candidate distances on the disjoint union `X ⊎ Y` of two compact nonempty metric spaces, almost
--- realizing the Gromov-Hausdorff distance, and show that they form a compact family by applying
--- Arzela-Ascoli theorem. The existence of a minimizer follows.
-
-pub mod GromovHausdorff where
-  abbrev pub ProdSpaceFun {ℓ κ} : (X : Type ℓ) (Y : Type κ) → Type (ℓ ⊔ κ)
-  ProdSpaceFun X Y = (X ⊎ Y) × (X ⊎ Y) → ℝ
-
-  pub mod ProdSpaceFun where
-    abbrev pub coded {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ → Coded (ProdSpaceFun X Y)
-    coded = Π_coded
-
-  abbrev pub Cb {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃metY : MetricSpace Y⦄
-      → Type (ℓ ⊔ κ)
-  Cb X Y = ((X ⊎ Y) × (X ⊎ Y)) →ᵇ ℝ
-
-  pub mod Cb where
-    abbrev pub coded {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-        ⦃metY : MetricSpace Y⦄
-        → Coded (Cb X Y)
-    coded = BoundedContinuousFunction.coded
-
-  mod _ {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃metY : MetricSpace Y⦄ where
-    unfoldable pub max_var : ℝ≥0
-    max_var =
-        # 2 * ⇑ (Metric.diam (Set.univ {α = X}), Metric.diam_nonneg)
-        + 𝟙
-        + # 2 * ⇑ (Metric.diam (Set.univ {α = Y}), Metric.diam_nonneg)
-
-    one-le-max_var : 𝟙 ≤ max_var
-    unfolding max_var NnReal ◌≤ᵖ◌
-    one-le-max_var =
-        linarith
-          (over_field ℝ
-            ⨾ (Metric.diam_nonneg {α = X} {s = Set.univ})
-            ⨾ (Metric.diam_nonneg {α = Y} {s = Set.univ}))
-          (reify terms) found tt
-
-    -- The set of functions on `X ⊎ Y` that are candidates distances to realize the minimum of the
-    -- Hausdorff distances between `X` and `Y` in a coupling.
-    unfoldable pub candidates : Set (ProdSpaceFun X Y)
-    candidates = set_of λ f.
-        ((((∀₂ᵖ (λ (x y : X). f (Sum.inl x, Sum.inl y) ≡ᵖ dist x y)
-                ∧ᵖ ∀₂ᵖ λ (x y : Y). f (Sum.inr x, Sum.inr y) ≡ᵖ dist x y)
-              ∧ᵖ ∀₂ᵖ λ (x y : X ⊎ Y). f (x, y) ≡ᵖ f (y, x))
-            ∧ᵖ ∀₃ᵖ λ (x y z : X ⊎ Y). f (x, z) ≤ᵖ f (x, y) + f (y, z))
-          ∧ᵖ ∀ᵖ λ (x : X ⊎ Y). f (x, x) ≡ᵖ 𝟘)
-        ∧ᵖ ∀₂ᵖ λ (x y : X ⊎ Y). f (x, y) ≤ᵖ ↑ℝ max_var
-
-    -- Version of the set of candidates in bounded continuous functions, to apply Arzela-Ascoli.
-    unfoldable pub candidates_b : Set (Cb X Y)
-    candidates_b = set_of λ f. ⟦ f ⟧ ∈ᵖ candidates
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃metY : MetricSpace Y⦄ where
-    max_var-bound :
-        ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃cptY : CompactSpace Y⦄ ⦃neY : Nonempty Y⦄
-        {x y : X ⊎ Y}
-        → dist ⦃i = (Metric.metric_space_sum).to_dist⦄ x y ≤ ↑ℝ (max_var X Y)
-    unfolding max_var Metric.Sum.dist NnReal.mk NnReal.to_real
-    max_var-bound {x} {y} =
-        let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
-        let instance iX = Classical.inhabited_of_nonempty' {α = X} in
-        let instance iY = Classical.inhabited_of_nonempty' {α = Y} in
-        le_trans
-          (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ x)
-            (Set.mem-univ y))
-          (rw (← Set.range-inl-union-range-inr) (
-            le_trans
-              (Metric.diam-union (Set.mem-range_self (default)) (Set.mem-range_self (default)))
-              (rw (Isometry.diam-range Metric.Isometry-inl, Isometry.diam-range Metric.Isometry-inr,
-                  Metric.Sum.dist-eq)
-                (H _ _ _ _ Metric.diam_nonneg Metric.diam_nonneg (dist_self {α = X} _)
-                  (dist_self {α = Y} _)))))
-      where
-        H : (a b c d : ℝ)
-            → 𝟘 ≤ a
-            → 𝟘 ≤ b
-            → c ≡ 𝟘
-            → d ≡ 𝟘
-            → a + (c + 𝟙 + d) + b ≤ # 2 * a + 𝟙 + # 2 * b
-        H a b c d ha hb hc hd =
-            rw (hc, hd) (linarith (over_field ℝ ⨾ ha ⨾ hb) (reify terms) found tt)
-
-    mod _ {f : ProdSpaceFun X Y} where
-      candidates_symm : {x y : X ⊎ Y} (fA : f ∈ candidates X Y) → f (x, y) ≡ f (y, x)
-      unfolding candidates Set ◌∈ᵖ◌
-      candidates_symm {x} {y} fA = dec (fA ⬝₀ ⬝₀ ⬝₀ ⬝₁ ⬝ x ⬝ y)
-
-      candidates-triangle :
-          {x y z : X ⊎ Y} (fA : f ∈ candidates X Y) → f (x, z) ≤ f (x, y) + f (y, z)
-      unfolding candidates Set ◌∈ᵖ◌
-      candidates-triangle {x} {y} {z} fA = fA ⬝₀ ⬝₀ ⬝₁ ⬝ x ⬝ y ⬝ z
-
-      candidates_refl : {x : X ⊎ Y} (fA : f ∈ candidates X Y) → f (x, x) ≡ 𝟘
-      unfolding candidates Set ◌∈ᵖ◌
-      candidates_refl {x} fA = dec (fA ⬝₀ ⬝₁ ⬝ x)
-
-      candidates_nonneg : {x y : X ⊎ Y} (fA : f ∈ candidates X Y) → 𝟘 ≤ f (x, y)
-      unfolding candidates Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-      candidates_nonneg {x} {y} fA =
-          linarith
-            (over_field ℝ
-              ⨾ (candidates-triangle {x = x} {y = y} {z = x} fA)
-              ⨾ (candidates_symm {x = x} {y = y} fA)
-              ⨾ (out_eq (((fA ⬝₀) ⬝₁) ⬝ x)))
-            (reify terms) found tt
-
-      candidates-dist-inl :
-          (fA : f ∈ candidates X Y) (x y : X) → f (Sum.inl x, Sum.inl y) ≡ dist x y
-      unfolding candidates Set ◌∈ᵖ◌
-      candidates-dist-inl fA x y = dec (fA ⬝₀ ⬝₀ ⬝₀ ⬝₀ ⬝₀ ⬝ x ⬝ y)
-
-      candidates-dist-inr :
-          (fA : f ∈ candidates X Y) (x y : Y) → f (Sum.inr x, Sum.inr y) ≡ dist x y
-      unfolding candidates Set ◌∈ᵖ◌
-      candidates-dist-inr fA x y = dec (fA ⬝₀ ⬝₀ ⬝₀ ⬝₀ ⬝₁ ⬝ x ⬝ y)
-
-      candidates-le-max_var : {x y : X ⊎ Y} (fA : f ∈ candidates X Y) → f (x, y) ≤ ↑ℝ (max_var X Y)
-      unfolding candidates Set ◌∈ᵖ◌
-      candidates-le-max_var {x} {y} fA = fA ⬝₁ ⬝ x ⬝ y
-
-      -- candidates are bounded by `max_var X Y`
-      candidates-dist-bound : (fA : f ∈ candidates X Y) {x y : X ⊎ Y}
-          → f (x, y) ≤ ↑ℝ (max_var X Y) * dist ⦃i = (Metric.metric_space_sum).to_dist⦄ x y
-      unfolding Metric.Sum.dist NnReal NnReal.mk NnReal.to_real ◌≤ᵖ◌
-      candidates-dist-bound fA {x} {y} = go x y
-        where
-          go : (a b : X ⊎ Y)
-              → let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
-                f (a, b) ≤ ↑ℝ (max_var X Y) * dist a b
-          go (Sum.inl a) (Sum.inl b) =
-              rw (candidates-dist-inl fA a b, Metric.Sum.dist-eq)
-                (linarith (over_field ℝ ⨾ (one-le-max_var X Y) ✕ (dist_nonneg {x = a} {y = b}))
-                  (reify terms) found tt)
-          go (Sum.inl a) (Sum.inr b) = rw Metric.Sum.dist-eq (
-              linarith
-                (over_field ℝ
-                  ⨾ (candidates-le-max_var {x = Sum.inl a} {y = Sum.inr b} fA)
-                  ⨾ (NnReal.coe_nonneg (max_var X Y))
-                    ✕ (Metric.Sum.one-le-dist-inl-inr {x = a} {y = b}))
-                (reify terms) found tt)
-          go (Sum.inr a) (Sum.inl b) =
-              let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
-              rw (dist_comm (Sum.inr a) (Sum.inl b), Metric.Sum.dist-eq)
-                (linarith
-                  (over_field ℝ
-                    ⨾ (candidates-le-max_var {x = Sum.inr a} {y = Sum.inl b} fA)
-                    ⨾ (NnReal.coe_nonneg (max_var X Y))
-                      ✕ (Metric.Sum.one-le-dist-inl-inr {x = b} {y = a}))
-                  (reify terms) found tt)
-          go (Sum.inr a) (Sum.inr b) =
-              rw (candidates-dist-inr fA a b, Metric.Sum.dist-eq)
-                (linarith (over_field ℝ ⨾ (one-le-max_var X Y) ✕ (dist_nonneg {x = a} {y = b}))
-                  (reify terms) found tt)
-
-      -- Technical lemma to prove that candidates are Lipschitz
-      candidates_lipschitz_aux : {x y z t : X ⊎ Y} (fA : f ∈ candidates X Y)
-          → let instance i = Metric.metric_space_sum {X = X} {Y = Y} in
-            f (x, y) - f (z, t) ≤ # 2 * ↑ℝ (max_var X Y) * dist （ x ， y ） (z, t)
-      unfolding dist
-      candidates_lipschitz_aux {x} {y} {z} {t} fA =
-          let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
-          let h5 : dist x z ≤ dist （ x ， y ） (z, t) = le-max_left (dist x z) (dist y t) in
-          let h6 : dist y t ≤ dist （ x ， y ） (z, t) = le-max_right (dist x z) (dist y t) in
-          let h4 : f (t, y) ≤ ↑ℝ (max_var X Y) * dist y t =
-            rw (dist_comm t y) at (candidates-dist-bound fA {x = t} {y = y}) in
-          let h3 : f (x, z) ≤ ↑ℝ (max_var X Y) * dist x z = candidates-dist-bound fA in
-          linarith
-            (over_field ℝ
-              ⨾ (candidates-triangle {x = x} {y = z} {z = y} fA)
-              ⨾ (candidates-triangle {x = z} {y = t} {z = y} fA)
-              ⨾ h3
-              ⨾ h4
-              ⨾ (NnReal.coe_nonneg (max_var X Y)) ✕ h5
-              ⨾ (NnReal.coe_nonneg (max_var X Y)) ✕ h6)
-            (reify terms) found tt
-
-      -- Candidates are Lipschitz
-      pub candidates_lipschitz : (fA : f ∈ candidates X Y)
-          → let instance i = Metric.metric_space_sum {X = X} {Y = Y} in
-            LipschitzWith (# 2 * max_var X Y) f
-      unfolding NnReal.to_real
-      candidates_lipschitz fA =
-          let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
-          LipschitzWith.of_dist-le-mul λ (x, y) (z, t). rw Real.dist-eq (
-            abs-sub-le_iff.1 (candidates_lipschitz_aux fA,
-              rw (dist_comm （ x ， y ） (z, t)) (candidates_lipschitz_aux fA)))
-
-    -- To apply Arzela-Ascoli, we need to check that the set of candidates is closed and
-    -- equicontinuous. Equicontinuity follows from the Lipschitz control, we check closedness.
-    IsClosed-candidates_b : IsClosed (candidates_b X Y)
-    IsClosed-candidates_b = rw e (
-        IsClosed.inter
-          (IsClosed.inter
-            (IsClosed.inter
-              (IsClosed.inter
-                (IsClosed.inter
-                  (IsClosed.i_inter λ x. IsClosed.i_inter λ y. c (k _) Continuous.const)
-                  (IsClosed.i_inter λ x. IsClosed.i_inter λ y. c (k _) Continuous.const))
-                (IsClosed.i_inter λ x. IsClosed.i_inter λ y. c (k _) (k _)))
-              (IsClosed.i_inter λ x.
-                IsClosed.i_inter
-                  λ y. IsClosed.i_inter λ z. IsClosed.le (k _) (Continuous.add (k _) (k _))))
-            (IsClosed.i_inter λ x. c (k _) Continuous.const))
-          (IsClosed.i_inter λ x. IsClosed.i_inter λ y. IsClosed.le (k _) Continuous.const))
-      where
-        k : (p : (X ⊎ Y) × (X ⊎ Y)) → Continuous λ (f : Cb X Y). ⟦ f ⟧ p
-        k = continuous-eval-const
-
-        c : {F G : Cb X Y → ℝ} → Continuous F → Continuous G → IsClosed (set_of λ f. F f ≡ᵖ G f)
-        c {F} {G} hF hG =
-            let q : set_of (λ f. F f ≡ᵖ G f) ≡ set_of (λ f. F f ≤ᵖ G f) ∩ set_of (λ f. G f ≤ᵖ F f) =
-              unfold Set ◌∈ᵖ◌ in
-              Set.ext λ f. (λ h. (Set.mem-inter_iff f _ _).1 (le_antisymm_iff.0 (out_eq h)),
-                λ h. in_eq (le_antisymm_iff.1 ((Set.mem-inter_iff f _ _).0 h))) in
-            rw q (IsClosed.inter (IsClosed.le hF hG) (IsClosed.le hG hF))
-
-        e :
-            candidates_b X Y
-            ≡ (((((⋂ λ x. ⋂ λ y. set_of λ f. ⟦ f ⟧ (Sum.inl x, Sum.inl y) ≡ᵖ dist x y)
-                      ∩ (⋂ λ x. ⋂ λ y. set_of λ f. ⟦ f ⟧ (Sum.inr x, Sum.inr y) ≡ᵖ dist x y))
-                    ∩ (⋂ λ x. ⋂ λ y. set_of λ f. ⟦ f ⟧ (x, y) ≡ᵖ ⟦ f ⟧ (y, x)))
-                  ∩ (⋂ λ x. ⋂ λ y. ⋂ λ z. set_of λ f. ⟦ f ⟧ (x, z) ≤ᵖ ⟦ f ⟧ (x, y) + ⟦ f ⟧ (y, z)))
-                ∩ (⋂ λ x. set_of λ f. ⟦ f ⟧ (x, x) ≡ᵖ 𝟘))
-              ∩ (⋂ λ x. ⋂ λ y. set_of λ f. ⟦ f ⟧ (x, y) ≤ᵖ ↑ℝ (max_var X Y))
-        e = Set.ext λ f.
-            simp (Set.mem-inter_iff, Set.mem-i_inter)
-              unfold candidates candidates_b Set ◌∈ᵖ◌ in (dec, enc)
-
-    -- We will then choose the candidate minimizing the Hausdorff distance. Except that we are not
-    -- in a metric space setting, so we need to define our custom version of Hausdorff distance,
-    -- called `Hd`, and prove its basic properties.
-    unfoldable pub h_d : (f : Cb X Y) → ℝ
-    h_d f =
-        max (⨆ λ (x : X). ⨅ λ (y : Y). ⟦ f ⟧ (Sum.inl x, Sum.inr y))
-          (⨆ λ (y : Y). ⨅ λ (x : X). ⟦ f ⟧ (Sum.inl x, Sum.inr y))
-
-    pub h_d_below_aux1 : {f : Cb X Y} (C : ℝ) {x : X}
-        → BddBelow (Set.range λ (y : Y). ⟦ f ⟧ (Sum.inl x, Sum.inr y) + C)
-    unfolding BddBelowᵖ Set Set.Nonemptyᵖ lower_bounds ◌∈ᵖ◌
-    h_d_below_aux1 {f} C =
-        obtain
-          (out_ex (Bornology.IsBounded.bdd_below (BoundedContinuousFunction.IsBounded-range f)))
-          λ cf hcf. in_ex (cf + C) (
-            in_all₂ λ a h.
-              (Set.forall_mem-range {p = λ a. El (cf + C ≤ᵖ a)}).1
-                (λ i. add-le-add (hcf ⬝ _ ⬝ Set.mem-range_self _) le_rfl) a h)
-
-    h_d-bound_aux1 : ⦃neY : Nonempty Y⦄ (f : Cb X Y) (C : ℝ)
-        → BddAbove (Set.range λ (x : X). ⨅ λ (y : Y). ⟦ f ⟧ (Sum.inl x, Sum.inr y) + C)
-    unfolding BddAboveᵖ Set upper_bounds ◌∈ᵖ◌
-    h_d-bound_aux1 f C =
-        obtain
-          (Set.Nonempty.unfold (Bornology.IsBounded.bdd_above
-              (BoundedContinuousFunction.IsBounded-range f)))
-          λ cf hcf. Set.Nonempty.fold (
-            ∣ (cf + C,
-              in_all₂ λ a h.
-                (Set.forall_mem-range {p = λ a. El (a ≤ᵖ cf + C)}).1
-                  (λ i.
-                    le_trans
-                      (ci_inf-le (h_d_below_aux1 {f = f} C)
-                        (default ⦃i = Classical.inhabited_of_nonempty'⦄))
-                      (add-le-add (hcf ⬝ _ ⬝ Set.mem-range_self _) le_rfl))
-                  a h) ∣₁)
-
-    pub h_d_below_aux2 : {f : Cb X Y} (C : ℝ) {y : Y}
-        → BddBelow (Set.range λ (x : X). ⟦ f ⟧ (Sum.inl x, Sum.inr y) + C)
-    unfolding BddBelowᵖ Set Set.Nonemptyᵖ lower_bounds ◌∈ᵖ◌
-    h_d_below_aux2 {f} C =
-        obtain
-          (out_ex (Bornology.IsBounded.bdd_below (BoundedContinuousFunction.IsBounded-range f)))
-          λ cf hcf. in_ex (cf + C) (
-            in_all₂ λ a h.
-              (Set.forall_mem-range {p = λ a. El (cf + C ≤ᵖ a)}).1
-                (λ i. add-le-add (hcf ⬝ _ ⬝ Set.mem-range_self _) le_rfl) a h)
-
-    h_d-bound_aux2 : ⦃neX : Nonempty X⦄ (f : Cb X Y) (C : ℝ)
-        → BddAbove (Set.range λ (y : Y). ⨅ λ (x : X). ⟦ f ⟧ (Sum.inl x, Sum.inr y) + C)
-    unfolding BddAboveᵖ Set upper_bounds ◌∈ᵖ◌
-    h_d-bound_aux2 f C =
-        obtain
-          (Set.Nonempty.unfold (Bornology.IsBounded.bdd_above
-              (BoundedContinuousFunction.IsBounded-range f)))
-          λ cf hcf. Set.Nonempty.fold (
-            ∣ (cf + C,
-              in_all₂ λ a h.
-                (Set.forall_mem-range {p = λ a. El (a ≤ᵖ cf + C)}).1
-                  (λ i.
-                    le_trans
-                      (ci_inf-le (h_d_below_aux2 {f = f} C)
-                        (default ⦃i = Classical.inhabited_of_nonempty'⦄))
-                      (add-le-add (hcf ⬝ _ ⬝ Set.mem-range_self _) le_rfl))
-                  a h) ∣₁)
-
-    -- To check that `HD` is continuous, we check that it is Lipschitz. As `HD` is a max, we prove
-    -- separately inequalities controlling the two terms.
-    h_d_lipschitz_aux1 : ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄ (f g : Cb X Y)
-        → ⨆ (λ (x : X). ⨅ λ (y : Y). ⟦ f ⟧ (Sum.inl x, Sum.inr y))
-          ≤ ⨆ (λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g
-    h_d_lipschitz_aux1 f g =
-        let m : Monotone (λ (t : ℝ). t + dist f g) =
-          Monotone.fold λ a b h. add-le-add h (le_refl (dist f g)) in
-        let c : (t : ℝ) → ContinuousAt (λ (s : ℝ). s + dist f g) t =
-          λ t. ContinuousAt.add ContinuousAt.id ContinuousAt.const in
-        let bb : (h : Cb X Y) (x : X)
-            → BddBelow (Set.range λ (y : Y). ⟦ h ⟧ (Sum.inl x, Sum.inr y)) =
-          λ h x.
-            subst (λ (ψ : Y → ℝ). BddBelow (Set.range ψ))
-              (fun_ext λ y. add-zero (⟦ h ⟧ (Sum.inl x, Sum.inr y)))
-              (h_d_below_aux1 {f = h} 𝟘 {x = x}) in
-        let e1 : (λ (x : X). ⨅ (λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g)
-            ≡ (λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y) + dist f g) =
-          fun_ext λ x.
-            Monotone.map-ci_inf_of_ContinuousAt {f = λ (t : ℝ). t + dist f g}
-              {g = λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)} (c _) m (bb g x) in
-        let ba : BddAbove (Set.range λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) =
-          subst (λ (ψ : X → ℝ). BddAbove (Set.range ψ))
-            (fun_ext
-              λ x. ap (λ (φ : Y → ℝ). ⨅ φ) (fun_ext λ y. add-zero (⟦ g ⟧ (Sum.inl x, Sum.inr y))))
-            (h_d-bound_aux1 g 𝟘) in
-        let e2 : ⨆ (λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g
-            ≡ ⨆ (λ (x : X). ⨅ (λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g) =
-          Monotone.map-ci_sup_of_ContinuousAt {f = λ (t : ℝ). t + dist f g}
-            {g = λ (x : X). ⨅ λ (y : Y). ⟦ g ⟧ (Sum.inl x, Sum.inr y)} (c _) m ba in
-        rw (e2, e1)
-          (ci_sup_mono (h_d-bound_aux1 g (dist f g))
-            λ x. ci_inf_mono (bb f x) λ y. BoundedContinuousFunction.coe-le-coe-add-dist)
-
-    h_d_lipschitz_aux2 : ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄ (f g : Cb X Y)
-        → ⨆ (λ (y : Y). ⨅ λ (x : X). ⟦ f ⟧ (Sum.inl x, Sum.inr y))
-          ≤ ⨆ (λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g
-    h_d_lipschitz_aux2 f g =
-        let m : Monotone (λ (t : ℝ). t + dist f g) =
-          Monotone.fold λ a b h. add-le-add h (le_refl (dist f g)) in
-        let c : (t : ℝ) → ContinuousAt (λ (s : ℝ). s + dist f g) t =
-          λ t. ContinuousAt.add ContinuousAt.id ContinuousAt.const in
-        let bb : (h : Cb X Y) (y : Y)
-            → BddBelow (Set.range λ (x : X). ⟦ h ⟧ (Sum.inl x, Sum.inr y)) =
-          λ h y.
-            subst (λ (ψ : X → ℝ). BddBelow (Set.range ψ))
-              (fun_ext λ x. add-zero (⟦ h ⟧ (Sum.inl x, Sum.inr y)))
-              (h_d_below_aux2 {f = h} 𝟘 {y = y}) in
-        let e1 : (λ (y : Y). ⨅ (λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g)
-            ≡ (λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y) + dist f g) =
-          fun_ext λ y.
-            Monotone.map-ci_inf_of_ContinuousAt {f = λ (t : ℝ). t + dist f g}
-              {g = λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)} (c _) m (bb g y) in
-        let ba : BddAbove (Set.range λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) =
-          subst (λ (ψ : Y → ℝ). BddAbove (Set.range ψ))
-            (fun_ext
-              λ y. ap (λ (φ : X → ℝ). ⨅ φ) (fun_ext λ x. add-zero (⟦ g ⟧ (Sum.inl x, Sum.inr y))))
-            (h_d-bound_aux2 g 𝟘) in
-        let e2 : ⨆ (λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g
-            ≡ ⨆ (λ (y : Y). ⨅ (λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)) + dist f g) =
-          Monotone.map-ci_sup_of_ContinuousAt {f = λ (t : ℝ). t + dist f g}
-            {g = λ (y : Y). ⨅ λ (x : X). ⟦ g ⟧ (Sum.inl x, Sum.inr y)} (c _) m ba in
-        rw (e2, e1)
-          (ci_sup_mono (h_d-bound_aux2 g (dist f g))
-            λ y. ci_inf_mono (bb f y) λ x. BoundedContinuousFunction.coe-le-coe-add-dist)
-
-    h_d_lipschitz_aux3 :
-        ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄ (f g : Cb X Y) → h_d f ≤ h_d g + dist f g
-    unfolding h_d
-    h_d_lipschitz_aux3 f g =
-        max-le (le_trans (h_d_lipschitz_aux1 f g) (add-le-add (le-max_left _ _) (le_refl _)))
-          (le_trans (h_d_lipschitz_aux2 f g) (add-le-add (le-max_right _ _) (le_refl _)))
-
-    -- Conclude that `HD`, being Lipschitz, is continuous
-    h_d-Continuous : ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄ → Continuous h_d
-    h_d-Continuous = LipschitzWith.continuous (LipschitzWith.of_le-add h_d_lipschitz_aux3)
-
-    -- Compactness of candidates (in `BoundedContinuousFunction`s) follows.
-    IsCompact-candidates_b :
-        ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ → IsCompact (candidates_b X Y)
-    unfolding candidates_b NnReal.to_real Set ◌∈ᵖ◌
-    IsCompact-candidates_b =
-        let instance imY = Metric.metric_space_sum {X = X} {Y = Y} in
-        BoundedContinuousFunction.arzela_ascoli₂ (Set.Icc 𝟘 _) IsCompact.icc _ IsClosed-candidates_b
-          (λ f (a, b) hf.
-            Set.mem-Icc.1
-              (candidates_nonneg {f = ⟦ f ⟧} (dec hf), candidates-le-max_var {f = ⟦ f ⟧} (dec hf)))
-          (Metric.Equicontinuous-of_continuity_modulus _
-            (rw (mul-zero {M₀ = ℝ} _) at (
-              Tendsto.mul (Tendsto.const-nhds {α = ℝ} {x = # 2 * ↑ℝ (max_var X Y)} {f = 𝓝 𝟘})
-                Tendsto.id))
-            _
-            λ x y (f, hf).
-              LipschitzWith.dist-le-mul (candidates_lipschitz {f = ⟦ f ⟧} (dec hf)) x y)
-
-    -- candidates give rise to elements of `BoundedContinuousFunction`s
-    unfoldable pub candidates_b_of_candidates :
-        ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ (f : ProdSpaceFun X Y)
-        (fA : f ∈ candidates X Y)
-        → Cb X Y
-    candidates_b_of_candidates f fA =
-        let instance imetY = Metric.metric_space_sum {X = X} {Y = Y} in
-        BoundedContinuousFunction.mk_of_compact (record {
-          to_fun = f;
-          continuous_to_fun' = LipschitzWith.continuous (candidates_lipschitz fA);
-        })
-
-    pub candidates_b_of_candidates-mem :
-        ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ (f : ProdSpaceFun X Y)
-        (fA : f ∈ candidates X Y)
-        → candidates_b_of_candidates f fA ∈ candidates_b X Y
-    unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe candidates_b
-        candidates_b_of_candidates Set ◌∈ᵖ◌
-    candidates_b_of_candidates-mem f fA = fA
-
-    -- The distance on `X ⊎ Y` is a candidate
-    pub dist-mem-candidates :
-        ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ ⦃neX : Nonempty X⦄ ⦃neY : Nonempty Y⦄
-        → ◌∈◌ {α = (X ⊎ Y) × (X ⊎ Y) → ℝ}
-            (λ p. dist ⦃i = Metric.metric_space_sum.to_dist⦄ p.0 p.1)
-            (candidates X Y)
-    unfolding candidates Metric.Sum.dist Set ◌∈ᵖ◌ dist
-    dist-mem-candidates =
-        let P = MetricSpace-to_pseudo_metric_space ⦃i = Metric.metric_space_sum {X = X} {Y = Y}⦄ in
-        in_and
-          (in_and
-            (in_and
-              (in_and (in_and (in_all₂ λ x y. in_refl) (in_all₂ λ x y. in_refl))
-                (in_all₂ λ x y. in_eq (dist_comm ⦃metα = P⦄ x y)))
-              (in_all₃ (dist_triangle ⦃metα = P⦄)))
-            (in_all λ x. in_eq (dist_self ⦃metα = P⦄ x)))
-          (in_all₂ λ x y. max_var-bound {x = x} {y = y})
-
-  -- The distance on `X ⊎ Y` as a candidate
-  unfoldable pub candidates_b_dist {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-      ⦃neY : Nonempty Y⦄
-      → Cb X Y
-  candidates_b_dist X Y =
-      candidates_b_of_candidates
-        (λ p. dist ⦃i = (Metric.metric_space_sum {X = X} {Y = Y}).to_dist⦄ p.0 p.1)
-        dist-mem-candidates
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃metY : MetricSpace Y⦄ ⦃cptX : CompactSpace X⦄ ⦃cptY : CompactSpace Y⦄ ⦃neX : Nonempty X⦄
-      ⦃neY : Nonempty Y⦄ where
-    pub candidates_b_dist-mem-candidates_b : candidates_b_dist X Y ∈ candidates_b X Y
-    unfolding candidates_b_dist
-    candidates_b_dist-mem-candidates_b = candidates_b_of_candidates-mem _ _
-
-    candidates_b-Nonempty : Set.Nonempty (candidates_b X Y)
-    candidates_b-Nonempty = Set.Nonempty.fold (∣ (_, candidates_b_dist-mem-candidates_b) ∣₁)
-
-    -- Explicit bound on `Hd (candidates_b_dist X Y)`. This means that
-    -- when looking for minimizers it will be sufficient to look for functions with
-    -- `Hd f` bounded by this bound.
-    pub h_d-candidates_b_dist-le :
-        h_d (candidates_b_dist X Y)
-        ≤ Metric.diam (Set.univ {α = X}) + 𝟙 + Metric.diam (Set.univ {α = Y})
-    unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe h_d candidates_b_dist
-        candidates_b_of_candidates Metric.Sum.dist dist
-    h_d-candidates_b_dist-le =
-        let x₀ = Classical.choice neX in
-        let y₀ = Classical.choice neY in
-        max-le
-          (ci_sup-le λ x.
-            le_trans
-              (ci_inf-le (simp add-zero at (h_d_below_aux1 {f = candidates_b_dist X Y} 𝟘 {x = x}))
-                y₀)
-              (add-le-add
-                (add-le-add
-                  (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ x)
-                    (Set.mem-univ x₀))
-                  (le_refl 𝟙))
-                (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ y₀)
-                  (Set.mem-univ y₀))))
-          (ci_sup-le λ y.
-            le_trans
-              (ci_inf-le (simp add-zero at (h_d_below_aux2 {f = candidates_b_dist X Y} 𝟘 {y = y}))
-                x₀)
-              (add-le-add
-                (add-le-add
-                  (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ x₀)
-                    (Set.mem-univ x₀))
-                  (le_refl 𝟙))
-                (Metric.dist-le-diam_of_mem Metric.IsBounded-of_CompactSpace (Set.mem-univ y₀)
-                  (Set.mem-univ y))))
-
-  mod _ {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-      ⦃neY : Nonempty Y⦄ where
-    -- Now that we have proved that the set of candidates is compact, and that `HD` is continuous,
-    -- we can finally select a candidate minimizing `HD`. This will be the candidate realizing the
-    -- optimal coupling.
-    pub exists_minimizer :
-        ∃ λ (f : Cb X Y).
-          f ∈ candidates_b X Y × ((g : Cb X Y) → g ∈ candidates_b X Y → h_d f ≤ h_d g)
-    unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_minimizer =
-        ∥∥₁_map
-          (IsCompact.exists_IsMinOn IsCompact-candidates_b candidates_b-Nonempty
-            (Continuous.continuous_on h_d-Continuous))
-          λ (f, (hf, hm)). (f, (hf, λ g hg. dec (hm ⬝ g ⬝ hg)))
-
-    unfoldable pub optimal_gh_dist : Cb X Y
-    optimal_gh_dist = Classical.choose (enc exists_minimizer)
-
-    optimal_gh_dist-mem-candidates_b : optimal_gh_dist ∈ candidates_b X Y
-    unfolding optimal_gh_dist
-    optimal_gh_dist-mem-candidates_b =
-        let (left, _) = out_and (Classical.choose_spec (enc exists_minimizer)) in left
-
-    h_d-optimal_gh_dist-le : (g : Cb X Y) (hg : g ∈ candidates_b X Y) → h_d optimal_gh_dist ≤ h_d g
-    unfolding optimal_gh_dist
-    h_d-optimal_gh_dist-le g hg =
-        let (_, Z2) = out_and (Classical.choose_spec (enc exists_minimizer)) in Z2 ⬝ g ⬝ hg
-
-    pub premetric_optimal_gh_dist-dist_self : (x : X ⊎ Y) → ⟦ optimal_gh_dist ⟧ (x, x) ≐ 𝟘
-    unfolding candidates_b Set ◌∈ᵖ◌
-    premetric_optimal_gh_dist-dist_self x = in_eq (candidates_refl optimal_gh_dist-mem-candidates_b)
-
-    pub premetric_optimal_gh_dist-dist_comm :
-        (x x' : X ⊎ Y) → ⟦ optimal_gh_dist ⟧ (x, x') ≐ ⟦ optimal_gh_dist ⟧ (x', x)
-    unfolding candidates_b Set ◌∈ᵖ◌
-    premetric_optimal_gh_dist-dist_comm x x' =
-        in_eq (candidates_symm optimal_gh_dist-mem-candidates_b)
-
-    pub premetric_optimal_gh_dist-dist-triangle : (x x' x'' : X ⊎ Y)
-        → ⟦ optimal_gh_dist ⟧ (x, x'') ≤ ⟦ optimal_gh_dist ⟧ (x, x') + ⟦ optimal_gh_dist ⟧ (x', x'')
-    unfolding candidates_b Set ◌∈ᵖ◌
-    premetric_optimal_gh_dist-dist-triangle x x' x'' =
-        candidates-triangle optimal_gh_dist-mem-candidates_b
-
-  -- With the optimal candidate, construct a premetric space structure on `X ⊎ Y`, on which the
-  -- predistance is given by the candidate. Then, we will identify points at predistance 0 to obtain
-  -- a genuine metric space.
-  instance abbrev pub premetric_optimal_gh_dist {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-      ⦃neY : Nonempty Y⦄
-      → PseudoMetricSpace (X ⊎ Y)
-  premetric_optimal_gh_dist X Y =
-      PseudoMetricSpace.of_defaults
-        ⦃distα = record { dist = λ p q. ⟦ optimal_gh_dist X Y ⟧ (p, q) }⦄
-        (premetric_optimal_gh_dist-dist_self X Y) (premetric_optimal_gh_dist-dist_comm X Y)
-        (premetric_optimal_gh_dist-dist-triangle X Y)
-
-  -- A metric space which realizes the optimal coupling between `X` and `Y`
-  unfoldable pub OptimalGhCoupling {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-      ⦃neY : Nonempty Y⦄
-      → Type (ℓ ⊔ κ)
-  OptimalGhCoupling X Y =
-      SeparationQuotient (X ⊎ Y) ⦃tX = (premetric_optimal_gh_dist X Y).to_topological_space⦄
-
-  pub mod OptimalGhCoupling where
-    instance unfoldable abbrev pub coded {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {metX : MetricSpace X}
-        {cptX : let instance imetX = metX in CompactSpace X} {neX : Nonempty X}
-        {metY : MetricSpace Y} {cptY : let instance imetY = metY in CompactSpace Y}
-        {neY : Nonempty Y}
-        → Coded (
-            OptimalGhCoupling X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄ ⦃metY = metY⦄
-              ⦃cptY = cptY⦄ ⦃neY = neY⦄)
-    unfolding OptimalGhCoupling
-    coded {X} {Y} {metX} {cptX} {neX} {metY} {cptY} {neY} =
-        SeparationQuotient.coded
-          ⦃tX = (premetric_optimal_gh_dist X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄ ⦃metY = metY⦄
-            ⦃cptY = cptY⦄ ⦃neY = neY⦄).to_topological_space⦄
-
-    unfoldable abbrev pub metric_space-cast {ℓ κ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃metα₁ : MetricSpace α₁⦄
-        ⦃cptα₁ : CompactSpace α₁⦄ ⦃neα₁ : Nonempty α₁⦄ ⦃metα₂ : MetricSpace α₂⦄
-        ⦃cptα₂ : CompactSpace α₂⦄ ⦃neα₂ : Nonempty α₂⦄
-        (x : let l = (premetric_optimal_gh_dist α₁ α₂).to_topological_space in
-          Filter (SeparationQuotient (α₁ ⊎ α₂) ⦃tX = l⦄ × SeparationQuotient (α₁ ⊎ α₂) ⦃tX = l⦄))
-        → Filter (OptimalGhCoupling α₁ α₂ × OptimalGhCoupling α₁ α₂)
-    unfolding OptimalGhCoupling
-    metric_space-cast x = x
-
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {metX : MetricSpace X}
-        {cptX : let instance imetX = metX in CompactSpace X} {neX : Nonempty X}
-        {metY : MetricSpace Y} {cptY : let instance imetY = metY in CompactSpace Y}
-        {neY : Nonempty Y} where
-      unfoldable abbrev pub wrap :
-          (x : SeparationQuotient
-            (X ⊎ Y)
-            ⦃tX = (premetric_optimal_gh_dist X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄
-              ⦃metY = metY⦄ ⦃cptY = cptY⦄ ⦃neY = neY⦄).to_topological_space⦄)
-          → OptimalGhCoupling X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄ ⦃metY = metY⦄
-              ⦃cptY = cptY⦄ ⦃neY = neY⦄
-      unfolding OptimalGhCoupling
-      wrap x = x
-
-      unfoldable abbrev pub unwrap :
-          (x : OptimalGhCoupling X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄ ⦃metY = metY⦄
-            ⦃cptY = cptY⦄ ⦃neY = neY⦄)
-          → SeparationQuotient
-              (X ⊎ Y)
-              ⦃tX = (premetric_optimal_gh_dist X Y ⦃metX = metX⦄ ⦃cptX = cptX⦄ ⦃neX = neX⦄
-                ⦃metY = metY⦄ ⦃cptY = cptY⦄ ⦃neY = neY⦄).to_topological_space⦄
-      unfolding OptimalGhCoupling
-      unwrap x = x
-
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-        ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-        ⦃neY : Nonempty Y⦄ where
-      instance abbrev pub wrap-cast : Wrap (OptimalGhCoupling X Y)
-      wrap-cast = record {
-        Inner =
-            SeparationQuotient (X ⊎ Y) ⦃tX = (premetric_optimal_gh_dist X Y).to_topological_space⦄;
-        fn = wrap;
-      }
-
-      instance abbrev pub unwrap-cast : Unwrap (OptimalGhCoupling X Y)
-      unwrap-cast = record {
-        Inner =
-            SeparationQuotient (X ⊎ Y) ⦃tX = (premetric_optimal_gh_dist X Y).to_topological_space⦄;
-        fn = unwrap;
-      }
-
-    unfoldable abbrev pub metric_space-cast_filter {ℓ κ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃metα₁ : MetricSpace α₁⦄
-        ⦃cptα₁ : CompactSpace α₁⦄ ⦃neα₁ : Nonempty α₁⦄ ⦃metα₂ : MetricSpace α₂⦄
-        ⦃cptα₂ : CompactSpace α₂⦄ ⦃neα₂ : Nonempty α₂⦄
-        (x : Filter (
-          SeparationQuotient
-            (α₁ ⊎ α₂)
-            ⦃tX = (premetric_optimal_gh_dist α₁ α₂).to_topological_space⦄))
-        → Filter (OptimalGhCoupling α₁ α₂)
-    unfolding OptimalGhCoupling
-    metric_space-cast_filter x = x
-
-    instance abbrev pub metric_space {ℓ κ} :
-        (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-        ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-        ⦃neY : Nonempty Y⦄
-        → MetricSpace (OptimalGhCoupling X Y)
-    metric_space X Y =
-        let instance m = premetric_optimal_gh_dist X Y in
-        let S =
-          SeparationQuotient (X ⊎ Y)
-            ⦃tX = UniformSpace-to_topological_space ⦃i = PseudoMetricSpace-to_uniform_space⦄⦄ in
-        record {
-          to_pseudo_metric_space = record {
-            to_dist = record { dist = λ a b. Dist-dist {α = S} (unwrap a) (unwrap b) };
-            dist_self' = unfold dist in λ x. in_eq (dist_self {α = S} _);
-            dist_comm' = unfold dist in λ x y. in_eq (dist_comm {α = S} _ _);
-            dist_triangle' = unfold dist in λ x y z. dist_triangle {α = S} _ _ _;
-            edist = λ a b. PseudoMetricSpace-edist {α = S} (unwrap a) (unwrap b);
-            edist_dist' = unfold dist edist in λ x y. in_eq (edist-dist {α = S} _ _);
-            to_uniform_space = record {
-              to_topological_space = record {
-                IsOpen = λ a. TopologicalSpace.IsOpenᵖ {X = S} (⇑ λ b. ⇓ a (wrap b));
-                is_open_univ' =
-                    unfold Set Set.univ in
-                    let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
-                    (UniformSpace-to_topological_space
-                      {α = SeparationQuotient (X ⊎ Y) ⦃tX = l⦄}).is_open_univ';
-                is_open_inter' =
-                    unfold OptimalGhCoupling Set in
-                    let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
-                    (UniformSpace-to_topological_space
-                      {α = SeparationQuotient (X ⊎ Y) ⦃tX = l⦄}).is_open_inter';
-                is_open_s_union' =
-                    unfold OptimalGhCoupling Set in
-                    let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
-                    (UniformSpace-to_topological_space
-                      {α = SeparationQuotient (X ⊎ Y) ⦃tX = l⦄}).is_open_s_union';
-              };
-              uniformity = metric_space-cast (UniformSpace-uniformity {α = S});
-              symm' =
-                  unfold OptimalGhCoupling in
-                  let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
-                  (PseudoMetricSpace-to_uniform_space).symm';
-              comp' =
-                  unfold OptimalGhCoupling in
-                  let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
-                  (PseudoMetricSpace-to_uniform_space).comp';
-              nhds_eq_comap_uniformity' =
-                  unfold OptimalGhCoupling Set in
-                  let l = UniformSpace-to_topological_space {α = X ⊎ Y} in
-                  (PseudoMetricSpace-to_uniform_space).nhds_eq_comap_uniformity';
-            };
-            uniformity_dist' =
-                unfold OptimalGhCoupling Set dist in in_eq PseudoMetricSpace.uniformity-dist;
-            to_bornology = record {
-              cobounded = metric_space-cast_filter (cobounded S);
-              le_cofinite' =
-                  unfold OptimalGhCoupling Set ◌∈ᵖ◌ dist in
-                  let l = UniformSpace-to_topological_space in
-                  let Q = SeparationQuotient (X ⊎ Y) ⦃tX = l⦄ in
-                  Bornology.of_bounded-le-cofinite
-                    (set_of λ s. ∃ᵖ λ C. ∀ᵖ λ x. x ∈ᵖ s →ᵖ ∀ᵖ λ y. y ∈ᵖ s →ᵖ dist x y ≤ᵖ C)
-                    (Bornology.of_dist-empty-mem dist) (Bornology.of_dist-subset-mem dist)
-                    (Bornology.of_dist-union-mem dist (λ x y. in_eq (dist_comm x y)) dist_triangle)
-                    (Bornology.of_dist-singleton-mem dist);
-            };
-            cobounded_sets' =
-                unfold OptimalGhCoupling dist in in_eq PseudoMetricSpace.cobounded-sets;
-          };
-          eq_of_dist_eq_zero' =
-              unfold OptimalGhCoupling dist in
-              (SeparationQuotient.metric_space).eq_of_dist_eq_zero';
-        }
-
-  from OptimalGhCoupling use
-      coded as OptimalGhCoupling-coded, metric_space as OptimalGhCoupling-metric_space
-
-  mod _ {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-      ⦃neY : Nonempty Y⦄ where
-    -- Injection of `X` in the optimal coupling between `X` and `Y`
-    unfoldable pub optimal_gh_injl : (x : X) → OptimalGhCoupling X Y
-    unfolding OptimalGhCoupling
-    optimal_gh_injl x = Quotient.mk'' (Sum.inl x)
-
-    -- The injection of `X` in the optimal coupling between `X` and `Y` is an isometry.
-    pub Isometry-optimal_gh_injl : Isometry optimal_gh_injl
-    unfolding candidates_b optimal_gh_injl Quotient.lift_on₂' Quotient.mk SeparationQuotient.lift₂
-        ◌∈ᵖ◌ dist
-    Isometry-optimal_gh_injl =
-        Isometry.of_dist-eq ⦃cβ = OptimalGhCoupling.coded⦄
-          ⦃metβ = MetricSpace-to_pseudo_metric_space ⦃i = OptimalGhCoupling.metric_space X Y⦄⦄
-          λ a b.
-            unfold Set in
-            candidates-dist-inl {f = ⟦ optimal_gh_dist X Y ⟧}
-              (dec (optimal_gh_dist-mem-candidates_b X Y)) a b
-
-    -- Injection of `Y` in the optimal coupling between `X` and `Y`
-    unfoldable pub optimal_gh_injr : (y : Y) → OptimalGhCoupling X Y
-    unfolding OptimalGhCoupling
-    optimal_gh_injr y = Quotient.mk'' (Sum.inr y)
-
-    -- The injection of `Y` in the optimal coupling between `X` and `Y` is an isometry.
-    pub Isometry-optimal_gh_injr : Isometry optimal_gh_injr
-    unfolding candidates_b optimal_gh_injr Quotient.lift_on₂' Quotient.mk SeparationQuotient.lift₂
-        ◌∈ᵖ◌ dist
-    Isometry-optimal_gh_injr =
-        Isometry.of_dist-eq ⦃cβ = OptimalGhCoupling.coded⦄
-          ⦃metβ = MetricSpace-to_pseudo_metric_space ⦃i = OptimalGhCoupling.metric_space X Y⦄⦄
-          λ a b.
-            unfold Set in
-            candidates-dist-inr {f = ⟦ optimal_gh_dist X Y ⟧}
-              (dec (optimal_gh_dist-mem-candidates_b X Y)) a b
-
-  -- The optimal coupling between two compact spaces `X` and `Y` is still a compact space
-  instance pub compact_space_optimal_gh_coupling {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-      ⦃neY : Nonempty Y⦄
-      → CompactSpace (OptimalGhCoupling X Y)
-  unfolding optimal_gh_injl optimal_gh_injr
-  compact_space_optimal_gh_coupling X Y = CompactSpace.mk ⦃tX = _⦄ (
-      rw Set.range-quotient-mk' at (
-        IsCompact.range ⦃tX = _⦄ ⦃tY = _⦄ {f = Quotient.mk' ⦃s = _⦄} (
-          (Continuous.sum_dom ⦃tZ = _⦄).1
-            (Isometry.continuous ⦃metβ = _⦄ (Isometry-optimal_gh_injl X Y),
-              Isometry.continuous ⦃metβ = _⦄ (Isometry-optimal_gh_injr X Y)))))
-
-  -- For any candidate `f`, `Hd f` is larger than or equal to the Hausdorff distance
-  -- in the optimal coupling. This follows from the fact that `Hd` of the optimal
-  -- candidate is exactly the Hausdorff distance in the optimal coupling, although we only prove
-  -- here the inequality we need.
-  pub hausdorff_dist_optimal_le-h_d {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-      ⦃neY : Nonempty Y⦄ {f : Cb X Y} (h : f ∈ candidates_b X Y)
-      → Metric.hausdorff_dist (Set.range (optimal_gh_injl X Y)) (Set.range (optimal_gh_injr X Y))
-        ≤ h_d f
-  unfolding h_d Set.range i_inf i_sup ◌∈ᵖ◌ dist
-  hausdorff_dist_optimal_le-h_d X Y ⦃neX⦄ h =
-      le_trans
-        (le_of_forall_gt_imp_ge_of_dense λ r hr.
-          Metric.hausdorff_dist-le_of_mem-dist
-            (nonempty_elim neX λ x0.
-              obtain (A1 r hr x0)
-                λ y p. le_trans {α = ℝ} (dist_nonneg {α = OptimalGhCoupling X Y}) p.1)
-            (λ x hx.
-              obtain (unfold Set in out_ex hx)
-                λ z e. rw (← out_eq {a = optimal_gh_injl X Y z} {b = x} e) (A1 r hr z))
-            λ x hx.
-              obtain (unfold Set in out_ex hx)
-                λ z e. rw (← out_eq {a = optimal_gh_injr X Y z} {b = x} e) (C1 r hr z))
-        (h_d-optimal_gh_dist-le X Y _ h)
-    where
-      D : (z : X) (z' : Y)
-          → dist (optimal_gh_injl X Y z) (optimal_gh_injr X Y z')
-            ≡ ⟦ optimal_gh_dist X Y ⟧ (Sum.inl z, Sum.inr z')
-      D z z' =
-          unfold optimal_gh_injl optimal_gh_injr Quotient Quotient.lift_on₂' Quotient.mk
-            SeparationQuotient.lift₂ in
-          refl
-
-      B1 :
-          BddAbove
-            (Set.range λ (x : X). ⨅ λ (y : Y). ⟦ optimal_gh_dist X Y ⟧ (Sum.inl x, Sum.inr y))
-      B1 =
-          subst (λ g. BddAbove (Set.range g)) (fun_ext λ x. ap i_inf (fun_ext λ y. add-zero _))
-            (h_d-bound_aux1 _ 𝟘)
-
-      B2 :
-          BddAbove
-            (Set.range λ (y : Y). ⨅ λ (x : X). ⟦ optimal_gh_dist X Y ⟧ (Sum.inl x, Sum.inr y))
-      B2 =
-          subst (λ g. BddAbove (Set.range g)) (fun_ext λ y. ap i_inf (fun_ext λ x. add-zero _))
-            (h_d-bound_aux2 _ 𝟘)
-
-      A1 : (r : ℝ)
-          → h_d (optimal_gh_dist X Y) < r
-          → (z : X)
-          → ∃ λ (y : OptimalGhCoupling X Y).
-            (y ∈ Set.range (optimal_gh_injr X Y)) × (dist (optimal_gh_injl X Y z) y ≤ r)
-      A1 r hr z =
-          obtain
-            (exists_lt_of_cs_inf-lt (Set.range-Nonempty _) (
-              lt_of_le_of_lt (le-cs_sup B1 (Set.mem-range_self z))
-                (lt_of_le_of_lt (le-max_left _ _) hr)))
-            λ a p. obtain (unfold Set in out_ex p.0) λ z' e. ∣ (optimal_gh_injr X Y z',
-              (Set.mem-range_self z',
-              le_of_lt (rw (D z z') (subst (λ c. c < r) (sym (out_eq e)) p.1)))) ∣₁
-
-      C1 : (r : ℝ)
-          → h_d (optimal_gh_dist X Y) < r
-          → (z : Y)
-          → ∃ λ (y : OptimalGhCoupling X Y).
-            (y ∈ Set.range (optimal_gh_injl X Y)) × (dist (optimal_gh_injr X Y z) y ≤ r)
-      C1 r hr z =
-          obtain
-            (exists_lt_of_cs_inf-lt (Set.range-Nonempty _) (
-              lt_of_le_of_lt (le-cs_sup B2 (Set.mem-range_self z))
-                (lt_of_le_of_lt (le-max_right _ _) hr)))
-            λ a p. obtain (unfold Set in out_ex p.0) λ z' e. ∣ (optimal_gh_injl X Y z',
-              (Set.mem-range_self z',
-              le_of_lt (
-                rw (dist_comm (optimal_gh_injr X Y z) (optimal_gh_injl X Y z'), D z' z)
-                  (subst (λ c. c < r) (sym (out_eq e)) p.1)))) ∣₁
-
-pub from GromovHausdorff.OptimalGhCoupling use
-    wrap-cast as GromovHausdorff-OptimalGhCoupling-wrap-cast,
-    unwrap-cast as GromovHausdorff-OptimalGhCoupling-unwrap-cast
-pub from GromovHausdorff use
-    premetric_optimal_gh_dist as GromovHausdorff-premetric_optimal_gh_dist,
-    compact_space_optimal_gh_coupling as GromovHausdorff-compact_space_optimal_gh_coupling
-unfoldable pub from GromovHausdorff.OptimalGhCoupling use
-    coded as GromovHausdorff-OptimalGhCoupling-coded
-pub from GromovHausdorff.OptimalGhCoupling use
-    metric_space as GromovHausdorff-OptimalGhCoupling-metric_space

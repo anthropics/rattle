@@ -1,28 +1,207 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄ {μ : Measure G}
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄ {μ : Measure G}
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄ {μ : Measure G}
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄ {μ : Measure G}
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃negG : Neg G⦄ {μ : Measure G}
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃tα : TopologicalSpace α⦄
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃tα : TopologicalSpace α⦄
+        {μ : Measure α}
+        {μ : Measure α}
+        → Mere (Filter.IsMeasurablyGenerated f)
+        → Mere (Measure.InnerRegular μ)
+        → Mere (Measure.IsAddLeftInvariant μ)
+        → Mere (Measure.IsAddRightInvariant μ)
+        → Mere (Measure.IsMulLeftInvariant μ)
+        → Mere (Measure.IsMulRightInvariant μ)
+        → Mere (Measure.IsNegInvariant μ)
+        → Mere (Measure.Regular μ)
+      IsAddLeftInvariant, IsAddRightInvariant, IsMulLeftInvariant, IsMulRightInvariant
+      IsMeasurablyGenerated
+      {G : Type ℓ} ⦃invG : Inv G⦄ ⦃msG : MeasurableSpace G⦄ → Mere (MeasurableInv G)
+      {G : Type ℓ} ⦃negG : Neg G⦄ ⦃msG : MeasurableSpace G⦄ → Mere (MeasurableNeg G)
+      {M : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ {msα : MeasurableSpace α}
+      {M : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄ {msα : MeasurableSpace α}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃msM : MeasurableSpace M⦄ ⦃addM : Add M⦄ → Mere (MeasurableAdd₂ M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mulM : Mul M⦄ → Mere (MeasurableMul₂ M)
+      {M : Type ℓ} ⦃msM : MeasurableSpace M⦄ ⦃addM : Add M⦄ → Mere (MeasurableAdd M)
+      {m0 : MeasurableSpace α} {f : α → β} {μa : Measure⟬ m0 ⟭} {μb : Measure⟬ mβ ⟭}
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} {p : A → Ω} ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {p : A → Ω} ⦃sR : CommSemiring R⦄
+      {α : Type ℓ} {β : Type κ} ⦃msα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {m0 : MeasurableSpace α} ⦃tα : TopologicalSpace α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {m0 : MeasurableSpace α} ⦃tα : TopologicalSpace α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {mβ : MeasurableSpace β}
+      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ ⦃h : MeasurableSpace α⦄ → Mere (OpensMeasurableSpace α)
+      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ ⦃msα : MeasurableSpace α⦄ → Mere (BorelSpace α)
+      {μ : Measure⟬ m0 ⟭}
+      {μ : Measure⟬ m0 ⟭}
+      {μ : Measure⟬ msα ⟭}
+      {μ : Measure⟬ msα ⟭}
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
+      → Mere (ContinuousFunctionalCalculus R A p)
+      → Mere (DiffContOnCl 𝕜 f s)
+      → Mere (IsFiniteMeasureOnCompacts μ)
+      → Mere (IsLocallyFiniteMeasure μ)
+      → Mere (MeasurableConstSMul M α)
+      → Mere (MeasurableConstVAdd M α)
+      → Mere (MeasurableEmbedding f)
+      → Mere (NonUnitalContinuousFunctionalCalculus R A p)
+      → Mere (QuasiMeasurePreserving f μa μb)
+      → Mere (SMulInvariantMeasure M α μ)
+      → Mere (VAddInvariantMeasure M α μ)
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {s : Set E}
+      ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃algRA : Algebra R A⦄
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid
+    AddCommMonoid-to_add_monoid, CommMonoid-to_monoid, Monoid-to_semigroup
+    CommSemiring, CommSemiring-to_comm_monoid_with_zero, NonAssocRing-to_non_assoc_semiring,
+    ContinuousFunctionalCalculus
+    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
+    instance pub mere {ℓ} :
+    instance pub mere {ℓ} :
+    instance pub mere {ℓ} :
+    instance pub mere {ℓ} :
+    instance pub mere {ℓ} :
+    instance pub mere {ℓ} :
+    instance pub mere {ℓ} :
+    instance pub mere {ℓ} : {α : Type ℓ} ⦃msα : MeasurableSpace α⦄ {f : Filter α}
+    IsFiniteMeasureOnCompacts, IsLocallyFiniteMeasure
+    MeasurableAdd, MeasurableAdd₂, MeasurableConstSMul, MeasurableConstVAdd, MeasurableInv,
+    MeasurableMul₂, MeasurableNeg
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere as NonUnitalContinuousFunctionalCalculus-mere
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalContinuousFunctionalCalculus
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalRing, Ring, Ring-to_non_assoc_ring
+  instance pub mere {ℓ κ μ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} : {M : Type ℓ} {α : Type κ} ⦃smulMα : SMul M α⦄ ⦃msα : MeasurableSpace α⦄
+  instance pub mere {ℓ κ} : {M : Type ℓ} {α : Type κ} ⦃vaddMα : VAdd M α⦄ ⦃msα : MeasurableSpace α⦄
+  instance pub mere {ℓ} :
+  instance pub mere {ℓ} :
+  instance pub mere {ℓ} :
+  instance pub mere {ℓ} :
+  instance pub mere {ℓ} :
+  instance pub mere {ℓ} :
+  instance pub mere {ℓ} :
+  instance pub mere {ℓ} :
+  instance pub mere {ℓ} :
+  instance pub mere {ℓ} : {α : Type ℓ} ⦃msα : MeasurableSpace α⦄ → Mere (DiscreteMeasurableSpace α)
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  pub from mathlib.MeasureTheory.Group.Defs.Measure use
+  pub from mathlib.MeasureTheory.Group.Measure.Measure use IsNegInvariant
+  pub from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.Filter use
+  pub from mathlib.MeasureTheory.Measure.Regular.Measure use InnerRegular, Regular
+  pub from mathlib.Prelude.Base use mere
+  pub mod InnerRegular where
+  pub mod IsAddLeftInvariant where
+  pub mod IsAddRightInvariant where
+  pub mod IsMeasurablyGenerated where
+  pub mod IsMulLeftInvariant where
+  pub mod IsMulRightInvariant where
+  pub mod IsNegInvariant where
+  pub mod Regular where
 -- `Mere` for the records of proofs of measure theory whose own files have none.
+-- Copyright 2026 Anthropic PBC
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apache-2.0
 from mathlib.Algebra.Algebra.Defs use Algebra
 from mathlib.Algebra.Group.Action.Defs use IsScalarTower, SMulCommClass, SemigroupAction-to_smul
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid
 from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, CommMonoid-to_monoid, Monoid-to_semigroup
 from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
 from mathlib.Algebra.GroupWithZero.Defs use CommMonoidWithZero-to_comm_monoid
 from mathlib.Algebra.Module.Defs use Module, distrib_smul_self
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid_with_zero, NonAssocRing-to_non_assoc_semiring,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalRing, Ring, Ring-to_non_assoc_ring
 from mathlib.Algebra.Star.Basic use StarRing
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital use
-    NonUnitalContinuousFunctionalCalculus
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital use
-    ContinuousFunctionalCalculus
 from mathlib.Analysis.Calculus.DiffContOnCl use DiffContOnCl
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital use
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital use
 from mathlib.Analysis.Normed.Field.Basic use NontriviallyNormedField
 from mathlib.Analysis.Normed.Group.Defs use NormedAddCommGroup
 from mathlib.Analysis.Normed.Module.Basic use NormedSpace
@@ -34,247 +213,68 @@ from mathlib.Instances.Parts.Measure use measure_basics
 from mathlib.Instances.Parts.Ring use star_rings
 from mathlib.MeasureTheory.Constructions.BorelSpace.Basic use BorelSpace, OpensMeasurableSpace
 from mathlib.MeasureTheory.Group.Arithmetic use
-    MeasurableAdd, MeasurableAdd₂, MeasurableConstSMul, MeasurableConstVAdd, MeasurableInv,
-    MeasurableMul₂, MeasurableNeg
 from mathlib.MeasureTheory.Group.Defs use SMulInvariantMeasure, VAddInvariantMeasure
 from mathlib.MeasureTheory.MeasurableSpace.Defs use DiscreteMeasurableSpace, MeasurableSpace
 from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEmbedding
 from mathlib.MeasureTheory.Measure.MeasureSpaceDef use Measure, Measure⟬◌⟭
 from mathlib.MeasureTheory.Measure.QuasiMeasurePreserving use QuasiMeasurePreserving
 from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasureOnCompacts, IsLocallyFiniteMeasure
 from mathlib.Order.Filter.Defs use Filter
 from mathlib.Prelude.Base use Add, Coded, Inv, Mere, Mul, Neg, SMul, VAdd, mere, Ω
 from mathlib.Topology.Algebra.Ring.Basic use IsTopologicalSemiring
 from mathlib.Topology.Algebra.Star use ContinuousStar
 from mathlib.Topology.Defs.Basic use TopologicalSpace
 from mathlib.Topology.EMetricSpace.Defs use
-    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
 from mathlib.Topology.MetricSpace.Defs use MetricSpace
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-pub mod Filter where
-  pub from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.Filter use
-      IsMeasurablyGenerated
-pub mod Measure where
-  pub from mathlib.MeasureTheory.Group.Defs.Measure use
-      IsAddLeftInvariant, IsAddRightInvariant, IsMulLeftInvariant, IsMulRightInvariant
-  pub from mathlib.MeasureTheory.Group.Measure.Measure use IsNegInvariant
-  pub from mathlib.MeasureTheory.Measure.Regular.Measure use InnerRegular, Regular
-
-pub mod NonUnitalContinuousFunctionalCalculus where
-  instance pub mere {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {p : A → Ω} ⦃sR : CommSemiring R⦄
-      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
-      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
-      → Mere (NonUnitalContinuousFunctionalCalculus R A p)
-  mere = Root.mere λ x _ _. x
-
-pub from NonUnitalContinuousFunctionalCalculus use
-    mere as NonUnitalContinuousFunctionalCalculus-mere
-
-pub mod ContinuousFunctionalCalculus where
-  instance pub mere {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} {p : A → Ω} ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄
-      ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄
-      ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃algRA : Algebra R A⦄
-      → Mere (ContinuousFunctionalCalculus R A p)
-  mere = Root.mere λ x _ _. x
-
-pub from ContinuousFunctionalCalculus use mere as ContinuousFunctionalCalculus-mere
-
-pub mod DiffContOnCl where
-  instance pub mere {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {s : Set E}
-      → Mere (DiffContOnCl 𝕜 f s)
-  mere = Root.mere λ x _ _. x
-
-pub from DiffContOnCl use mere as DiffContOnCl-mere
-
-pub mod OpensMeasurableSpace where
-  instance pub mere {ℓ} :
-      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ ⦃h : MeasurableSpace α⦄ → Mere (OpensMeasurableSpace α)
-  mere = Root.mere λ x _ _. x
-
-pub from OpensMeasurableSpace use mere as OpensMeasurableSpace-mere
-
-pub mod BorelSpace where
-  instance pub mere {ℓ} :
-      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ ⦃msα : MeasurableSpace α⦄ → Mere (BorelSpace α)
-  mere = Root.mere λ x _ _. x
-
 pub from BorelSpace use mere as BorelSpace-mere
-
-pub mod MeasurableAdd where
-  instance pub mere {ℓ} :
-      {M : Type ℓ} ⦃msM : MeasurableSpace M⦄ ⦃addM : Add M⦄ → Mere (MeasurableAdd M)
-  mere = Root.mere λ x _ _. x
-
+pub from ContinuousFunctionalCalculus use mere as ContinuousFunctionalCalculus-mere
+pub from DiffContOnCl use mere as DiffContOnCl-mere
+pub from DiscreteMeasurableSpace use mere as DiscreteMeasurableSpace-mere
+pub from Filter.IsMeasurablyGenerated use mere as Filter-IsMeasurablyGenerated-mere
+pub from IsFiniteMeasureOnCompacts use mere as IsFiniteMeasureOnCompacts-mere
+pub from IsLocallyFiniteMeasure use mere as IsLocallyFiniteMeasure-mere
 pub from MeasurableAdd use mere as MeasurableAdd-mere
-
-pub mod MeasurableAdd₂ where
-  instance pub mere {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃msM : MeasurableSpace M⦄ ⦃addM : Add M⦄ → Mere (MeasurableAdd₂ M)
-  mere = Root.mere λ x _ _. x
-
 pub from MeasurableAdd₂ use mere as MeasurableAdd₂-mere
-
-pub mod MeasurableMul₂ where
-  instance pub mere {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mulM : Mul M⦄ → Mere (MeasurableMul₂ M)
-  mere = Root.mere λ x _ _. x
-
-pub from MeasurableMul₂ use mere as MeasurableMul₂-mere
-
-pub mod MeasurableNeg where
-  instance pub mere {ℓ} :
-      {G : Type ℓ} ⦃negG : Neg G⦄ ⦃msG : MeasurableSpace G⦄ → Mere (MeasurableNeg G)
-  mere = Root.mere λ x _ _. x
-
-pub from MeasurableNeg use mere as MeasurableNeg-mere
-
-pub mod MeasurableInv where
-  instance pub mere {ℓ} :
-      {G : Type ℓ} ⦃invG : Inv G⦄ ⦃msG : MeasurableSpace G⦄ → Mere (MeasurableInv G)
-  mere = Root.mere λ x _ _. x
-
-pub from MeasurableInv use mere as MeasurableInv-mere
-
-pub mod MeasurableConstVAdd where
-  instance pub mere {ℓ κ} : {M : Type ℓ} {α : Type κ} ⦃vaddMα : VAdd M α⦄ ⦃msα : MeasurableSpace α⦄
-      → Mere (MeasurableConstVAdd M α)
-  mere = Root.mere λ x _ _. x
-
-pub from MeasurableConstVAdd use mere as MeasurableConstVAdd-mere
-
-pub mod MeasurableConstSMul where
-  instance pub mere {ℓ κ} : {M : Type ℓ} {α : Type κ} ⦃smulMα : SMul M α⦄ ⦃msα : MeasurableSpace α⦄
-      → Mere (MeasurableConstSMul M α)
-  mere = Root.mere λ x _ _. x
-
 pub from MeasurableConstSMul use mere as MeasurableConstSMul-mere
-
-pub mod VAddInvariantMeasure where
-  instance pub mere {ℓ κ} :
-      {M : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄ {msα : MeasurableSpace α}
-      {μ : Measure⟬ msα ⟭}
-      → Mere (VAddInvariantMeasure M α μ)
-  mere = Root.mere λ x _ _. x
-
-pub from VAddInvariantMeasure use mere as VAddInvariantMeasure-mere
-
-pub mod SMulInvariantMeasure where
-  instance pub mere {ℓ κ} :
-      {M : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ {msα : MeasurableSpace α}
-      {μ : Measure⟬ msα ⟭}
-      → Mere (SMulInvariantMeasure M α μ)
-  mere = Root.mere λ x _ _. x
-
-pub from SMulInvariantMeasure use mere as SMulInvariantMeasure-mere
-
-pub mod Measure where
-  pub mod IsAddLeftInvariant where
-    instance pub mere {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄ {μ : Measure G}
-        → Mere (Measure.IsAddLeftInvariant μ)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsMulLeftInvariant where
-    instance pub mere {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄ {μ : Measure G}
-        → Mere (Measure.IsMulLeftInvariant μ)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsAddRightInvariant where
-    instance pub mere {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄ {μ : Measure G}
-        → Mere (Measure.IsAddRightInvariant μ)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsMulRightInvariant where
-    instance pub mere {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄ {μ : Measure G}
-        → Mere (Measure.IsMulRightInvariant μ)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsNegInvariant where
-    instance pub mere {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃negG : Neg G⦄ {μ : Measure G}
-        → Mere (Measure.IsNegInvariant μ)
-    mere = Root.mere λ x _ _. x
-
+pub from MeasurableConstVAdd use mere as MeasurableConstVAdd-mere
+pub from MeasurableEmbedding use mere as MeasurableEmbedding-mere
+pub from MeasurableInv use mere as MeasurableInv-mere
+pub from MeasurableMul₂ use mere as MeasurableMul₂-mere
+pub from MeasurableNeg use mere as MeasurableNeg-mere
+pub from Measure.InnerRegular use mere as Measure-InnerRegular-mere
 pub from Measure.IsAddLeftInvariant use mere as Measure-IsAddLeftInvariant-mere
-pub from Measure.IsMulLeftInvariant use mere as Measure-IsMulLeftInvariant-mere
 pub from Measure.IsAddRightInvariant use mere as Measure-IsAddRightInvariant-mere
+pub from Measure.IsMulLeftInvariant use mere as Measure-IsMulLeftInvariant-mere
 pub from Measure.IsMulRightInvariant use mere as Measure-IsMulRightInvariant-mere
 pub from Measure.IsNegInvariant use mere as Measure-IsNegInvariant-mere
-
-pub mod DiscreteMeasurableSpace where
-  instance pub mere {ℓ} : {α : Type ℓ} ⦃msα : MeasurableSpace α⦄ → Mere (DiscreteMeasurableSpace α)
-  mere = Root.mere λ x _ _. x
-
-pub from DiscreteMeasurableSpace use mere as DiscreteMeasurableSpace-mere
-
-pub mod MeasurableEmbedding where
-  instance pub mere {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃msα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {f : α → β}
-      → Mere (MeasurableEmbedding f)
-  mere = Root.mere λ x _ _. x
-
-pub from MeasurableEmbedding use mere as MeasurableEmbedding-mere
-
-pub mod Filter where
-  pub mod IsMeasurablyGenerated where
-    instance pub mere {ℓ} : {α : Type ℓ} ⦃msα : MeasurableSpace α⦄ {f : Filter α}
-        → Mere (Filter.IsMeasurablyGenerated f)
-    mere = Root.mere λ x _ _. x
-
-pub from Filter.IsMeasurablyGenerated use mere as Filter-IsMeasurablyGenerated-mere
-
-pub mod QuasiMeasurePreserving where
-  instance pub mere {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {mβ : MeasurableSpace β}
-      {m0 : MeasurableSpace α} {f : α → β} {μa : Measure⟬ m0 ⟭} {μb : Measure⟬ mβ ⟭}
-      → Mere (QuasiMeasurePreserving f μa μb)
-  mere = Root.mere λ x _ _. x
-
-pub from QuasiMeasurePreserving use mere as QuasiMeasurePreserving-mere
-
-pub mod Measure where
-  pub mod Regular where
-    instance pub mere {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃tα : TopologicalSpace α⦄
-        {μ : Measure α}
-        → Mere (Measure.Regular μ)
-    mere = Root.mere λ x _ _. x
-
-  pub mod InnerRegular where
-    instance pub mere {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃tα : TopologicalSpace α⦄
-        {μ : Measure α}
-        → Mere (Measure.InnerRegular μ)
-    mere = Root.mere λ x _ _. x
-
 pub from Measure.Regular use mere as Measure-Regular-mere
-pub from Measure.InnerRegular use mere as Measure-InnerRegular-mere
-
-pub mod IsLocallyFiniteMeasure where
-  instance pub mere {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {m0 : MeasurableSpace α} ⦃tα : TopologicalSpace α⦄
-      {μ : Measure⟬ m0 ⟭}
-      → Mere (IsLocallyFiniteMeasure μ)
-  mere = Root.mere λ x _ _. x
-
-pub from IsLocallyFiniteMeasure use mere as IsLocallyFiniteMeasure-mere
-
+pub from NonUnitalContinuousFunctionalCalculus use
+pub from OpensMeasurableSpace use mere as OpensMeasurableSpace-mere
+pub from QuasiMeasurePreserving use mere as QuasiMeasurePreserving-mere
+pub from SMulInvariantMeasure use mere as SMulInvariantMeasure-mere
+pub from VAddInvariantMeasure use mere as VAddInvariantMeasure-mere
+pub mod BorelSpace where
+pub mod ContinuousFunctionalCalculus where
+pub mod DiffContOnCl where
+pub mod DiscreteMeasurableSpace where
+pub mod Filter where
+pub mod Filter where
 pub mod IsFiniteMeasureOnCompacts where
-  instance pub mere {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {m0 : MeasurableSpace α} ⦃tα : TopologicalSpace α⦄
-      {μ : Measure⟬ m0 ⟭}
-      → Mere (IsFiniteMeasureOnCompacts μ)
-  mere = Root.mere λ x _ _. x
-
-pub from IsFiniteMeasureOnCompacts use mere as IsFiniteMeasureOnCompacts-mere
+pub mod IsLocallyFiniteMeasure where
+pub mod MeasurableAdd where
+pub mod MeasurableAdd₂ where
+pub mod MeasurableConstSMul where
+pub mod MeasurableConstVAdd where
+pub mod MeasurableEmbedding where
+pub mod MeasurableInv where
+pub mod MeasurableMul₂ where
+pub mod MeasurableNeg where
+pub mod Measure where
+pub mod Measure where
+pub mod Measure where
+pub mod NonUnitalContinuousFunctionalCalculus where
+pub mod OpensMeasurableSpace where
+pub mod QuasiMeasurePreserving where
+pub mod SMulInvariantMeasure where
+pub mod VAddInvariantMeasure where

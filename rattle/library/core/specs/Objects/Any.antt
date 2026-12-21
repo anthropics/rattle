@@ -1,9 +1,47 @@
+
+
+
+
+
+
+
+
+
+        fsome (Words Self v) λ it. fown (pointer (plain_name (type_of it.id))) m it.data_word;
+    lent = λ _ _ _. ftrue;
+    lent = λ β m p. fsome Value λ v. freadable Self β p v ⋆ ftruth (IsId Self m v);
+    owned = λ m v.
+    owned = λ m v. ftruth (IsId Self m v);
+    pinned = none;
+    pinned = none;
+    pub data_word : Value
+    pub has_model : m ≡ code_of id
+    pub has_value : v ≡ aggregate Self 0 (to_values [ data_word, table ])
+    pub has_value : v ≡ aggregate Self 0 (to_values [ table ])
+    pub id : Id
+    pub id : Id
+    pub is_table : IsTableOf id table
+    pub is_table : IsTableOf id table
+    pub table : Value
+    pub table : Value
+  -- Nothing reads one through a `&`.
+  abbrev pub id_definition : (Self : Concrete) → Definition
+  abbrev pub IsTableOf : Id → Value → Type 0
+  abbrev pub mut_definition : (Self : Concrete) → Lifetime → Definition
+  abbrev pub ref_definition : (Self : Concrete) → Lifetime → Definition
+  abbrev pub unknown_definition : (pointer : Name → Name) (Self : Concrete) → Definition
+  id_definition Self = record {
+  IsTableOf id table = (as_witness table ≡ some id) × IsAnyWitness id
+  mut_definition Self κ = unknown_definition (Mut κ) Self
+  pub record IsId (Self : Concrete) (m : Model) (v : Value) : Type 0 where
+  pub record Words (Self : Concrete) (v : Value) : Type 0 where
+  ref_definition Self κ = unknown_definition (Ref κ) Self
+  unknown_definition pointer Self = record {
+  }
+  }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What a `TypeId` is, and a reference whose type is known only by one.
-
-mod Any {𝓁} where
 from Rattle.core.specs.Lemmas.Objects.TypeCodes use code_of
 from Rattle.core.specs.Objects.TypeId use Id, type_of
 from RattleDenotation.Expressions use as_witness
@@ -20,43 +58,5 @@ from RattleOwnership.Values use IsAnyWitness
 from std.List use [], ◌∷◌
 from std.Option use none, some
 from std.Path use ◌≡◌
-
 mod _ ⦃D : Declarations⦄ where
-  abbrev pub IsTableOf : Id → Value → Type 0
-  IsTableOf id table = (as_witness table ≡ some id) × IsAnyWitness id
-
-  pub record IsId (Self : Concrete) (m : Model) (v : Value) : Type 0 where
-    pub id : Id
-    pub table : Value
-    pub has_model : m ≡ code_of id
-    pub has_value : v ≡ aggregate Self 0 (to_values [ table ])
-    pub is_table : IsTableOf id table
-
-  abbrev pub id_definition : (Self : Concrete) → Definition
-  id_definition Self = record {
-    owned = λ m v. ftruth (IsId Self m v);
-    lent = λ β m p. fsome Value λ v. freadable Self β p v ⋆ ftruth (IsId Self m v);
-    pinned = none;
-  }
-
-  pub record Words (Self : Concrete) (v : Value) : Type 0 where
-    pub id : Id
-    pub data_word : Value
-    pub table : Value
-    pub has_value : v ≡ aggregate Self 0 (to_values [ data_word, table ])
-    pub is_table : IsTableOf id table
-
-  -- Nothing reads one through a `&`.
-  abbrev pub unknown_definition : (pointer : Name → Name) (Self : Concrete) → Definition
-  unknown_definition pointer Self = record {
-    owned = λ m v.
-        fsome (Words Self v) λ it. fown (pointer (plain_name (type_of it.id))) m it.data_word;
-    lent = λ _ _ _. ftrue;
-    pinned = none;
-  }
-
-  abbrev pub ref_definition : (Self : Concrete) → Lifetime → Definition
-  ref_definition Self κ = unknown_definition (Ref κ) Self
-
-  abbrev pub mut_definition : (Self : Concrete) → Lifetime → Definition
-  mut_definition Self κ = unknown_definition (Mut κ) Self
+mod Any {𝓁} where

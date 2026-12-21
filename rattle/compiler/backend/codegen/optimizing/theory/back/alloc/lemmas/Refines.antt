@@ -1,9 +1,77 @@
+
+
+
+
+
+
+              ((meaning π G).act s m)
+              (has_lines s.lines)
+              (Runs π G G' H X Q (has_lines s.lines) t m)
+              (Runs π G G' H X Q (has_lines s.lines) t m))
+              (Runs π G G' H X Q (has_lines s.lines) t m))
+              (Runs π G G' H X Q (has_lines s.lines) t m))
+              m
+            Answers π G G' H X Q (has_lines s.lines) a m
+            Answers π G G' H X Q (has_lines s.lines) a m
+            Answers π G G' H X Q (has_lines s.lines) a m
+            here = H.equations 0;
+            knows = Knows-start _ blank _ _ (λ x. inl refl) (λ l. inl refl) holds;
+            level = level;
+            names = blank;
+            saved = λ r i. same_low (same (reg r) (rest (real τ) r i));
+            walk = A.end (A.jumps 0 (Demand-own _));
+            ⦃may = only_at_lines⦄ r.walk s.regs t.regs r.knows r.level
+          ((meaning π G').enter base ws z')
+          ((meaning π G).enter base ws z)
+          (sym alike)
+          (λ a.
+          (λ a.
+          (λ a.
+          e (answers s t m r);
+          e (answers s t m r);
+          e (answers s t m r);
+          record {
+          walks π G G' H X Q (has_lines s.lines) r.here s.first t.first r.saved m
+          })
+          → Answers π G G' H X Q
+          → Related π G G' H s t
+        enters τ _ _ H.entered (base + 2 ^ 64 - 8 * G.outgoing) ws z' words in
+        subst
+        subst
+        subst
+        subst (λ ρ'. Related π G G' H ((meaning π G).enter base ws z) (state ([], jmp 0) ρ' ρ'.gpr))
+        λ base ws m at z' words fresh. starts base ws z' words
+      (z,
+      answers : (s t : State τ) (m : Mem)
+      answers s t m r =
+      let (z, holds, level, same) =
+      let alike : initial π G' base ws z' ≡ initial π G base ws z' = rw (H.id, H.outgoing) in
+      refines _ _ (at_lines π G) (λ s t m. Related π G G' H s t) H.area follows
+      → (z : Junk) × Related π G G' H
+      → AreWords ws
+      → Follows (meaning π G) (meaning π G') (at_lines π G) (λ s t m. Related π G G' H s t) X Q
+    on_call = λ s t m g ws k r e.
+    on_go = λ s t m m' k r e.
+    on_ret = λ s t m rs r e.
+    where
+  allocated_refines =
+  follows : (X : Calls) (Q : Goal (State τ))
+  follows X Q = record {
+  pub allocated_refines : meaning π G ⊑ meaning π G'
+  starts : (base : ℕ) (ws : List ℕ) (z' : Junk)
+  starts base ws z' words =
+  unfolding initial
+  }
+-- Allocation keeps what a function does.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Allocation keeps what a function does.
+abbrev blank : Names
+blank = record { before = λ x. some (Val.Entry x); after = λ l. some (Val.Entry l); locals = 0 }
+Demand-own : (here : List Equation) (e : Equation) → e ∈ here → Demand here blank e
+Demand-own here (Equation.AfterIs l c) i = const_entry i
+Demand-own here (Equation.BeforeIs x c) i = entry_const i
+Demand-own here (Equation.Same x l) i = entries i
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
-use Rattle.alloc_theory.specs.Allocated as A
 from Rattle.alloc_theory.specs.Allocated use Allocated
 from Rattle.alloc_theory.specs.Lemmas.Entry use enters, real
 from Rattle.alloc_theory.specs.Lemmas.Knows use Knows-start
@@ -24,73 +92,5 @@ from std.List use List, []
 from std.Logic use inl
 from std.Option use some
 from std.Path use refl, subst, sym, ◌≡◌
-
-abbrev blank : Names
-blank = record { before = λ x. some (Val.Entry x); after = λ l. some (Val.Entry l); locals = 0 }
-
-Demand-own : (here : List Equation) (e : Equation) → e ∈ here → Demand here blank e
-Demand-own here (Equation.Same x l) i = entries i
-Demand-own here (Equation.BeforeIs x c) i = entry_const i
-Demand-own here (Equation.AfterIs l c) i = const_entry i
-
 mod _ {O C : Type 0} {τ : Target O C} (π : ℕ → Places) (G G' : Graph τ) (H : Allocated π G G') where
-  follows : (X : Calls) (Q : Goal (State τ))
-      → Follows (meaning π G) (meaning π G') (at_lines π G) (λ s t m. Related π G G' H s t) X Q
-  follows X Q = record {
-    on_go = λ s t m m' k r e.
-        subst
-          (λ a.
-            Answers π G G' H X Q (has_lines s.lines) a m
-              (Runs π G G' H X Q (has_lines s.lines) t m))
-          e (answers s t m r);
-    on_call = λ s t m g ws k r e.
-        subst
-          (λ a.
-            Answers π G G' H X Q (has_lines s.lines) a m
-              (Runs π G G' H X Q (has_lines s.lines) t m))
-          e (answers s t m r);
-    on_ret = λ s t m rs r e.
-        subst
-          (λ a.
-            Answers π G G' H X Q (has_lines s.lines) a m
-              (Runs π G G' H X Q (has_lines s.lines) t m))
-          e (answers s t m r);
-  }
-    where
-      answers : (s t : State τ) (m : Mem)
-          → Related π G G' H s t
-          → Answers π G G' H X Q
-              (has_lines s.lines)
-              ((meaning π G).act s m)
-              m
-              (Runs π G G' H X Q (has_lines s.lines) t m)
-      answers s t m r =
-          walks π G G' H X Q (has_lines s.lines) r.here s.first t.first r.saved m
-            ⦃may = only_at_lines⦄ r.walk s.regs t.regs r.knows r.level
-
-  starts : (base : ℕ) (ws : List ℕ) (z' : Junk)
-      → AreWords ws
-      → (z : Junk) × Related π G G' H
-          ((meaning π G).enter base ws z)
-          ((meaning π G').enter base ws z')
-  unfolding initial
-  starts base ws z' words =
-      let (z, holds, level, same) =
-        enters τ _ _ H.entered (base + 2 ^ 64 - 8 * G.outgoing) ws z' words in
-      let alike : initial π G' base ws z' ≡ initial π G base ws z' = rw (H.id, H.outgoing) in
-      (z,
-        subst (λ ρ'. Related π G G' H ((meaning π G).enter base ws z) (state ([], jmp 0) ρ' ρ'.gpr))
-          (sym alike)
-          record {
-            here = H.equations 0;
-            names = blank;
-            walk = A.end (A.jumps 0 (Demand-own _));
-            level = level;
-            knows = Knows-start _ blank _ _ (λ x. inl refl) (λ l. inl refl) holds;
-            saved = λ r i. same_low (same (reg r) (rest (real τ) r i));
-          })
-
-  pub allocated_refines : meaning π G ⊑ meaning π G'
-  allocated_refines =
-      refines _ _ (at_lines π G) (λ s t m. Related π G G' H s t) H.area follows
-        λ base ws m at z' words fresh. starts base ws z' words
+use Rattle.alloc_theory.specs.Allocated as A

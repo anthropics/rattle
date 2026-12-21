@@ -1,25 +1,25 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- B1 in the place of T16's call.
--- FAULTS: m7 g4
--- WATCH: ev od
--- TRUE: ok
 
-abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
-same i = ℕ
 
-abbrev at : (ℕ → ℕ) → ℕ
-at g = g zero
 
-abbrev mutual
+
+
+  ev (suc n) = rw same (at (λ x. od n))
   ev : ℕ → ℕ
   ev zero = n1
-  ev (suc n) = rw same (at (λ x. od n))
-
+  od (suc n) = rw same (at (λ x. ev n))
   od : ℕ → ℕ
   od zero = zero
-  od (suc n) = rw same (at (λ x. ev n))
-
+-- B1 in the place of T16's call.
+-- Copyright 2026 Anthropic PBC
+-- FAULTS: m7 g4
+-- SPDX-License-Identifier: Apache-2.0
+-- TRUE: ok
+-- WATCH: ev od
+abbrev at : (ℕ → ℕ) → ℕ
+abbrev mutual
+abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
+at g = g zero
 ok : Id ℕ (ev n1) zero
 ok = refl
+same i = ℕ

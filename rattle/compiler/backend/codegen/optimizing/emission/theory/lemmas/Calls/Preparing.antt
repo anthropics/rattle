@@ -1,9 +1,96 @@
+
+
+
+
+
+
+
+                            base_stays it flowing.2 other (λ _ _. keeps_base wide) shown.has_base;
+                        (tracks_under it registers first bytes _ tracks),
+                        has_base =
+                        is_known = known_flows it flowing shown.is_known;
+                        is_shown = rw (spares_rsp shown.level wide) at there;
+                        level = shown.level;
+                      keeps_tracking registers first bytes wide
+                      record {
+                      })));
+                    (raised it shown.level core) cpu (at (address_at it (suc i)) (on_core real))
+                    from (raised_fits it shown.level core tracks.room tracks.agrees.fits)
+                    shown.is_shown (runs real _)
+                    λ _ _ moved there. Runs.arrives (moved, (on_core wide,
+                  let real = raised it shown.level wide in
+                  let wide = granted it readable writable core in
+                  run_from it (exec instruction (address_at it (suc i)))
+                avoids
+                λ readable writable.
+              (performs_there it (suc i) rank (on_low registers) first bytes cpu held rest matched
+            rw (same_words registers, same_after registers _ (same_clobber registers)) at
+            ≡ map (word_in registers registers.outs) (it.places callee.id).params)
+          (address_at it i)
+          (exec instruction (address_at it (suc i)))
+          omega (lt_of_Passes-ltb number 16 small, le_of_Passes-leb 32 number (rw found tt)))
+          tracks_continue it tracks (clears tracks.agrees) tracks.reserved core.perm)
+          → map (word_in (on_low registers) (on_low registers).outs) (it.places callee.id).params
+          → on_core (raised it level core) ≡ raised it level (on_core core))
+          → Tracks it (on_low registers) first bytes (on_core core))
+          → Tracks it registers first bytes core
+          ≡ cond is_virtual (registers.high number) ((any_regs junk).high number)
+        (item_behaves it i _ item refl (inl refl)).0 (it.rewritten.fits i _ item)
+        (sets_nothing it i _ item refl, λ _. refl) (λ _ _. refl) (λ _ _. refl)
+        (λ _ _ _ core tracks.
+        (λ registers. cleared_words registers registers.outs _) clobber-cleared (rw next at rest)
+        false_unless_Passes (ltb number 16) λ small.
+        keeps_tracking same_words same_clobber rest =
+        out = λ registers first bytes core cpu held matched tracks shown avoids.
+        × ((core : Core) → (on_core core).gpr base_register ≡ core.gpr base_register)
+        → cond is_virtual (clean_high registers.high number) ((any_regs junk).high number)
+        → leb 32 number ≡ is_virtual
+      after_jump _ other junk jumps
+      prepared_does Machine.Vzeroupper (λ core. set_high core (clean_high core.high)) cleared
+      record {
+      }
+      → ((core : Core) (next : ℕ) → exec instruction next core ≡ some (at next (on_core core)))
+      → ((level : Level) (core : Core)
+      → ((registers : Regs)
+      → ((registers : Regs) (first : ℕ → ℕ) (bytes : Bytes) (core : Core)
+      → ((registers : Regs) → clobber (on_low registers) ≡ clobber registers)
+      → after_call (it.places callee.id) other ≡ after_call (it.places callee.id) registers
+      → Clears it.items i j
+      → clobber other ≡ clobber registers
+      → Does it (suc i) (Inst.Call callee ∷ lines) end other
+      → Does it i (Inst.Call callee ∷ lines) end rank
+      → Does it i (Inst.Call callee ∷ lines) end rank
+      → Does it j (Inst.Call callee ∷ lines) end rank
+      → Flows it i (suc i)
+      → From it.x86.machine it.x86.setting.image
+      → ¬ IsSetting it i
+      ∙ ap (λ (left : Junk → Regs). left junk) same
+      ∙ sym (after_jump _ registers junk jumps)
+    (jumps : (it.places callee.id).in_line ≡ false) where
+    Flows, IsSetting, base_stays, known_flows, raised_fits, sets_nothing
+    same : (junk : Junk) (number : ℕ) (is_virtual : Bool)
+    same _ _ false _ = refl
+    same _ number true found = rw (
+    λ i junk. record (clobber registers junk) { high = λ number. same junk number _ refl i }
+  -- One instruction changes registers that the call neither passes nor keeps.
+  cleared_does (inl same) rest = rw same at rest
+  cleared_does (inr (next, item)) rest =
+  prepared_does : {other : ℕ} (instruction : Machine) (on_core : Core → Core) (on_low : Regs → Regs)
+  prepared_does instruction on_core on_low from flowing (other, keeps_base) runs spares_rsp
+  pub cleared_does : {j : ℕ}
+  same_after : (registers other : Regs)
+  same_after registers other same = fun_ext λ junk.
+  unfolding exec
+  unfolding step
+  where
+-- A call forgets the registers that this changes.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
--- What comes before a call's own lines: clearing the upper halves. The lemma on `clobber`
 -- follows the earlier Rattle's proof.
-
+-- SPDX-License-Identifier: Apache-2.0
+-- What comes before a call's own lines: clearing the upper halves. The lemma on `clobber`
+clobber-cleared : (registers : Regs) → clobber (cleared registers) ≡ clobber registers
+clobber-cleared registers =
+from native.Bool use leb, ltb
 from Prim.Native.Nat use suc, ℕ
 from Rattle.ids.types use FnId
 from Rattle.o3_bytes.specs.Behaves use From
@@ -15,7 +102,6 @@ from Rattle.o3_emission.specs.Lemmas.Positions use item_behaves
 from Rattle.o3_emission.specs.Lemmas.Quiet use tracks_under
 from Rattle.o3_emission.specs.Lemmas.Runs use granted, run_from
 from Rattle.o3_emission.specs.Lemmas.Standing use
-    Flows, IsSetting, base_stays, known_flows, raised_fits, sets_nothing
 from Rattle.o3_emission.specs.Lemmas.Unseen use performs_there
 from Rattle.o3_emission.specs.Stances use Level, base_register
 from Rattle.o3_interface.specs.Emitted use Runs
@@ -32,96 +118,10 @@ from Rattle.x64_layout_theory.specs.Lemmas.Calling use cleared_words
 from Rattle.x64_layout_theory.specs.Lemmas.Coded use clean_high, cleared, clears
 from RattleLemmas.Processor use at, set_high
 from RattleLemmas.Proofs.Tests use false_unless_Passes, le_of_Passes-leb, lt_of_Passes-ltb
-from native.Bool use leb, ltb
 from std.Bool use Bool, cond, false, true
 from std.List use List, map, ◌∷◌
 from std.Logic use inl, inr
 from std.Option use some
 from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
-
--- A call forgets the registers that this changes.
-
-clobber-cleared : (registers : Regs) → clobber (cleared registers) ≡ clobber registers
-unfolding clobber
-clobber-cleared registers =
-    λ i junk. record (clobber registers junk) { high = λ number. same junk number _ refl i }
-  where
-    same : (junk : Junk) (number : ℕ) (is_virtual : Bool)
-        → leb 32 number ≡ is_virtual
-        → cond is_virtual (clean_high registers.high number) ((any_regs junk).high number)
-          ≡ cond is_virtual (registers.high number) ((any_regs junk).high number)
-    same _ number true found = rw (
-        false_unless_Passes (ltb number 16) λ small.
-          omega (lt_of_Passes-ltb number 16 small, le_of_Passes-leb 32 number (rw found tt)))
-    same _ _ false _ = refl
-
 mod _ (it : Setup) {i rank : ℕ} {callee : FnId} {lines : List LowInst} {end : LowEnd}
-    (jumps : (it.places callee.id).in_line ≡ false) where
-  same_after : (registers other : Regs)
-      → clobber other ≡ clobber registers
-      → after_call (it.places callee.id) other ≡ after_call (it.places callee.id) registers
-  same_after registers other same = fun_ext λ junk.
-      after_jump _ other junk jumps
-      ∙ ap (λ (left : Junk → Regs). left junk) same
-      ∙ sym (after_jump _ registers junk jumps)
-
-  -- One instruction changes registers that the call neither passes nor keeps.
-  prepared_does : {other : ℕ} (instruction : Machine) (on_core : Core → Core) (on_low : Regs → Regs)
-      → From it.x86.machine it.x86.setting.image
-          (address_at it i)
-          (exec instruction (address_at it (suc i)))
-      → Flows it i (suc i)
-      → ¬ IsSetting it i
-        × ((core : Core) → (on_core core).gpr base_register ≡ core.gpr base_register)
-      → ((core : Core) (next : ℕ) → exec instruction next core ≡ some (at next (on_core core)))
-      → ((level : Level) (core : Core)
-          → on_core (raised it level core) ≡ raised it level (on_core core))
-      → ((registers : Regs) (first : ℕ → ℕ) (bytes : Bytes) (core : Core)
-          → Tracks it registers first bytes core
-          → Tracks it (on_low registers) first bytes (on_core core))
-      → ((registers : Regs)
-          → map (word_in (on_low registers) (on_low registers).outs) (it.places callee.id).params
-            ≡ map (word_in registers registers.outs) (it.places callee.id).params)
-      → ((registers : Regs) → clobber (on_low registers) ≡ clobber registers)
-      → Does it (suc i) (Inst.Call callee ∷ lines) end other
-      → Does it i (Inst.Call callee ∷ lines) end rank
-  unfolding step
-  prepared_does instruction on_core on_low from flowing (other, keeps_base) runs spares_rsp
-        keeps_tracking same_words same_clobber rest =
-      record {
-        out = λ registers first bytes core cpu held matched tracks shown avoids.
-            rw (same_words registers, same_after registers _ (same_clobber registers)) at
-              (performs_there it (suc i) rank (on_low registers) first bytes cpu held rest matched
-                avoids
-                λ readable writable.
-                  let wide = granted it readable writable core in
-                  let real = raised it shown.level wide in
-                  run_from it (exec instruction (address_at it (suc i)))
-                    (raised it shown.level core) cpu (at (address_at it (suc i)) (on_core real))
-                    from (raised_fits it shown.level core tracks.room tracks.agrees.fits)
-                    shown.is_shown (runs real _)
-                    λ _ _ moved there. Runs.arrives (moved, (on_core wide,
-                      keeps_tracking registers first bytes wide
-                        (tracks_under it registers first bytes _ tracks),
-                      record {
-                        level = shown.level;
-                        is_known = known_flows it flowing shown.is_known;
-                        has_base =
-                            base_stays it flowing.2 other (λ _ _. keeps_base wide) shown.has_base;
-                        is_shown = rw (spares_rsp shown.level wide) at there;
-                      })));
-      }
-
-  pub cleared_does : {j : ℕ}
-      → Clears it.items i j
-      → Does it j (Inst.Call callee ∷ lines) end rank
-      → Does it i (Inst.Call callee ∷ lines) end rank
-  unfolding exec
-  cleared_does (inl same) rest = rw same at rest
-  cleared_does (inr (next, item)) rest =
-      prepared_does Machine.Vzeroupper (λ core. set_high core (clean_high core.high)) cleared
-        (item_behaves it i _ item refl (inl refl)).0 (it.rewritten.fits i _ item)
-        (sets_nothing it i _ item refl, λ _. refl) (λ _ _. refl) (λ _ _. refl)
-        (λ _ _ _ core tracks.
-          tracks_continue it tracks (clears tracks.agrees) tracks.reserved core.perm)
-        (λ registers. cleared_words registers registers.outs _) clobber-cleared (rw next at rest)
+unfolding clobber

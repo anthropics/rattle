@@ -1,23 +1,23 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Places {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.body.crate.given {𝓁} as goal
-from Rattle.body.specs.Internal.Structuring use AreMarksBelow, PlacePasses, lang_of
-from Rattle.body.specs.Reading use read
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.types.specs.Internal.Viewing use seen
-from RattleLemmas.Quantifiers use AllWithin
 
-abbrev pub ranged-structure-places-mark_places : goal.ranged-structure-places-mark_places-given {0}
-ranged-structure-places-mark_places = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
+              (read now.of).tables.places.entries 0 index-at;
           AreMarksBelow now.view now.of index-at now.marks
           × AllWithin (PlacePasses (seen now.view) (lang_of now.view) (read now.of) now.types)
-              (read now.of).tables.places.entries 0 index-at;
+        now.index
+        λ index-at.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+  loop-index = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub ranged-structure-places-mark_places : goal.ranged-structure-places-mark_places-given {0}
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.body.specs.Internal.Structuring use AreMarksBelow, PlacePasses, lang_of
+from Rattle.body.specs.Reading use read
+from Rattle.types.specs.Internal.Viewing use seen
+from RattleGenerated.Prelude use ThisTarget
+from RattleLemmas.Quantifiers use AllWithin
+mod Places {𝓁} ⦃this_target : ThisTarget⦄ where
+ranged-structure-places-mark_places = record {
+use Rattle.body.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
 }

@@ -1,41 +1,41 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod ImplMeasurerNeedBlocks {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.specs.Lemmas.Control.Measuring use
-    grows_twice, marks_set, needs_one_more, rises_set
-from native.List use length-set
-from std.Bool use false≢true
-from std.Path use refl, sym, ◌∙◌
 
-pub passes-control-shapes-impl-Measurer-need_blocks-loop-depth-preserved :
-    goal.passes-control-shapes-impl-Measurer-need_blocks-loop-depth-preserved-goal
-passes-control-shapes-impl-Measurer-need_blocks-loop-depth-preserved known =
-    let depth-loop = known.loop-depth.invariant in
-    let depth-holds = depth-loop.holds in
-    loops.ranged_at (known.loop-depth.depth + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
+                    (λ _. refl, λ never. absurd (false≢true (sym never)));
+                  marks_set old index _ _ known.item-loops.ensures.value _ _
+              from_end = known.from_end-index.ensures.value ∙ sym (length-set old index _);
+              index = index;
+              marks =
+              λ _ _ marks. (λ _. refl, marks.1) in
+            grows = grows_twice it.grows (record { targets = rises; locals = refl });
+            holds = needs_one_more old _ _ rises it.holds (record {
+            rises_set old index _ _ known.item-loops.ensures.value
+            shapes = it.shapes;
+            });
+          let index = known.from_end-index.result in
           let it = depth-holds in
           let old = known.loop-depth.self-targets in
-          let index = known.from_end-index.result in
           let rises =
-            rises_set old index _ _ known.item-loops.ensures.value
-              λ _ _ marks. (λ _. refl, marks.1) in
           rw known.put.ensures.value (record {
-            grows = grows_twice it.grows (record { targets = rises; locals = refl });
-            shapes = it.shapes;
-            holds = needs_one_more old _ _ rises it.holds (record {
-              index = index;
-              from_end = known.from_end-index.ensures.value ∙ sym (length-set old index _);
-              marks =
-                  marks_set old index _ _ known.item-loops.ensures.value _ _
-                    (λ _. refl, λ never. absurd (false≢true (sym never)));
-            });
           });
+      holds =
+      starts = omega;
+      stays = grind_qf;
+    goal.passes-control-shapes-impl-Measurer-need_blocks-loop-depth-preserved-goal
+    grows_twice, marks_set, needs_one_more, rises_set
+    let depth-holds = depth-loop.holds in
+    let depth-loop = known.loop-depth.invariant in
+    loops.ranged_at (known.loop-depth.depth + 1) grind_qf (record {
     })
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from native.List use length-set
+from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.mir_optimizer.specs.Lemmas.Control.Measuring use
+from RattleGenerated.Prelude use ThisTarget
+from std.Bool use false≢true
+from std.Path use refl, sym, ◌∙◌
+mod ImplMeasurerNeedBlocks {𝓁} ⦃this_target : ThisTarget⦄ where
+passes-control-shapes-impl-Measurer-need_blocks-loop-depth-preserved known =
+pub passes-control-shapes-impl-Measurer-need_blocks-loop-depth-preserved :
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.mir_optimizer.crate.needs {𝓁} as goal

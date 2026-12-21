@@ -1,170 +1,170 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Conversions that may fail.
 
-use crate::array::TryFromSliceError;
-use crate::intrinsics::truncating_cast;
-use crate::num::TryFromIntError;
-use crate::num::overflow::Overflow;
 
-#[lang = "try_from"]
-#[default_in_dyn]
-pub trait TryFrom<T> {
-    type Error;
 
-    ghost try_from_gives: { T → Result Self Self-Error → Type 0 } = { λ _ _. ⊤ };
 
-    fn try_from(value: T) -> Result<Self, Self::Error>
-        ensures { try_from_gives value result };
-}
 
-#[default_in_dyn]
-pub trait TryInto<T> {
-    type Error;
 
-    ghost try_into_gives: { Self → Result T Self-Error → Type 0 } = { λ _ _. ⊤ };
 
-    fn try_into(self) -> Result<T, Self::Error>
-        ensures { try_into_gives self result };
-}
 
-impl<T, U: TryFrom<T>> TryInto<U> for T {
-    type Error = U::Error;
 
-    ghost try_into_gives = { U-TryFrom.try_from_gives };
 
-    #[inline]
-    fn try_into(self) -> Result<U, U::Error> {
-        U::try_from(self)
-    }
-}
 
-/// The target's unsigned sources come first.
-macro_rules! narrowing {
-    (unsigned $To:ident $width:path; $($Unsigned:ident)*; $($Signed:ident)*) => {
-        $(narrowing!(
-            $Unsigned => $To $width,
-            specs::Numbers::Int::Conversions::UnsignedAsUnsigned, specs::Numbers::Overflow::OfUnsigned,
-            |value, converted| true
-        );)*
-        $(narrowing!(
-            $Signed => $To $width,
-            specs::Numbers::Int::Conversions::SignedAsUnsigned, specs::Numbers::Overflow::OfSigned,
-            |value, converted| value >= 0
-        );)*
-    };
-    (signed $To:ident $width:path; $($Unsigned:ident)*; $($Signed:ident)*) => {
-        $(narrowing!(
-            $Unsigned => $To $width,
-            specs::Numbers::Int::Conversions::UnsignedAsSigned, specs::Numbers::Overflow::OfUnsigned,
-            |value, converted| converted >= 0
-        );)*
-        $(narrowing!(
-            $Signed => $To $width,
-            specs::Numbers::Int::Conversions::SignedAsSigned, specs::Numbers::Overflow::OfSigned,
-            |value, converted| true
-        );)*
-    };
-    (
-        $From:ident => $To:ident $width:path, $Gives:path, $Overflow:path,
-        |$value:ident, $converted:ident| $keeps_sign:expr
-    ) => {
-        impl TryFrom<$From> for $To {
-            type Error = TryFromIntError;
 
-            ghost try_from_gives = {
-                λ value result.
+
+
+
+
+
+
+
+
+
+
+
+
                     $Gives ( $width usize_bits) value (elim result [ Ok it ↦ Some it | Err _ ↦ None ])
                     × elim result [ Ok _ ↦ ⊤ | Err error ↦ $Overflow value error ]
-            };
-
-            #[inline]
-            fn try_from($value: $From) -> Result<$To, TryFromIntError> {
+                if is_same { Ok($converted) } else { Err(Overflow::overflow($value)) }
                 let $converted: $To = truncating_cast($value);
                 let is_same = (truncating_cast::<$To, $From>($converted) == $value) & $keeps_sign;
-                if is_same { Ok($converted) } else { Err(Overflow::overflow($value)) }
-            }
-        }
-    };
-}
-
-narrowing!(unsigned u8 specs::Numbers::Int::Widths::of8; u16 u32 u64 u128 usize; i8 i16 i32 i64 i128 isize);
-narrowing!(unsigned u16 specs::Numbers::Int::Widths::of16; u32 u64 u128 usize; i8 i16 i32 i64 i128 isize);
-narrowing!(unsigned u32 specs::Numbers::Int::Widths::of32; u64 u128 usize; i8 i16 i32 i64 i128 isize);
-narrowing!(unsigned u64 specs::Numbers::Int::Widths::of64; u128 usize; i8 i16 i32 i64 i128 isize);
-narrowing!(unsigned u128 specs::Numbers::Int::Widths::of128; usize; i8 i16 i32 i64 i128 isize);
-narrowing!(unsigned usize specs::Numbers::Int::Widths::of_word; u32 u64 u128; i8 i16 i32 i64 i128 isize);
-narrowing!(signed i8 specs::Numbers::Int::Widths::of8; u8 u16 u32 u64 u128 usize; i16 i32 i64 i128 isize);
-narrowing!(signed i16 specs::Numbers::Int::Widths::of16; u16 u32 u64 u128 usize; i32 i64 i128 isize);
-narrowing!(signed i32 specs::Numbers::Int::Widths::of32; u32 u64 u128 usize; i64 i128 isize);
-narrowing!(signed i64 specs::Numbers::Int::Widths::of64; u64 u128 usize; i128 isize);
-narrowing!(signed i128 specs::Numbers::Int::Widths::of128; u128 usize; isize);
-narrowing!(signed isize specs::Numbers::Int::Widths::of_word; u16 u32 u64 u128 usize; i32 i64 i128);
-
-/// The error of a conversion that can't fail.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Infallible {}
-
-impl From<Infallible> for TryFromIntError {
-    fn from(never: Infallible) -> TryFromIntError {
-        match never {}
-    }
-}
-
-impl From<Infallible> for TryFromSliceError {
-    fn from(never: Infallible) -> TryFromSliceError {
-        match never {}
-    }
-}
-
-macro_rules! widening {
-    ($value_of:path: $From:ident => $($To:ident)*) => {$(
-        impl TryFrom<$From> for $To {
-            type Error = Infallible;
-
-            ghost try_from_gives = { λ value result. result ≡ Ok ($value_of value) };
-
-            #[inline]
-            fn try_from(value: $From) -> Result<$To, Infallible> {
-                Ok(value as $To)
-            }
-        }
-    )*};
-}
-
-widening!(specs::Numbers::Int::Conversions::unsigned: u8 => u8 u16 u32 u64 u128 usize);
-widening!(specs::Numbers::Int::Conversions::unsigned: u16 => u16 u32 u64 u128 usize);
-widening!(specs::Numbers::Int::Conversions::unsigned: u32 => u32 u64 u128);
-widening!(specs::Numbers::Int::Conversions::unsigned: u64 => u64 u128);
-widening!(specs::Numbers::Int::Conversions::unsigned: u128 => u128);
-widening!(specs::Numbers::Int::Conversions::unsigned: usize => usize);
-widening!(specs::Numbers::Int::Conversions::as_signed: u8 => i16 i32 i64 i128 isize);
-widening!(specs::Numbers::Int::Conversions::as_signed: u16 => i32 i64 i128);
-widening!(specs::Numbers::Int::Conversions::as_signed: u32 => i64 i128);
-widening!(specs::Numbers::Int::Conversions::as_signed: u64 => i128);
-widening!(specs::Numbers::Int::Conversions::signed: i8 => i8 i16 i32 i64 i128 isize);
-widening!(specs::Numbers::Int::Conversions::signed: i16 => i16 i32 i64 i128 isize);
-widening!(specs::Numbers::Int::Conversions::signed: i32 => i32 i64 i128);
-widening!(specs::Numbers::Int::Conversions::signed: i64 => i64 i128);
-widening!(specs::Numbers::Int::Conversions::signed: i128 => i128);
-widening!(specs::Numbers::Int::Conversions::signed: isize => isize);
-
-/// The other pairs of scalars that have a `From`.
-macro_rules! by_from {
-    ($From:ident => $($To:ident)*) => {$(
-        impl TryFrom<$From> for $To {
-            type Error = Infallible;
-
-            #[inline]
-            fn try_from(value: $From) -> Result<$To, Infallible> {
                 Ok($To::from(value))
+                Ok(value as $To)
+                λ value result.
+            #[inline]
+            #[inline]
+            #[inline]
+            $Signed => $To $width,
+            $Signed => $To $width,
+            $Unsigned => $To $width,
+            $Unsigned => $To $width,
+            fn try_from($value: $From) -> Result<$To, TryFromIntError> {
+            fn try_from(value: $From) -> Result<$To, Infallible> {
+            fn try_from(value: $From) -> Result<$To, Infallible> {
+            ghost try_from_gives = {
+            ghost try_from_gives = { λ value result. result ≡ Ok ($value_of value) };
+            specs::Numbers::Int::Conversions::SignedAsSigned, specs::Numbers::Overflow::OfSigned,
+            specs::Numbers::Int::Conversions::SignedAsUnsigned, specs::Numbers::Overflow::OfSigned,
+            specs::Numbers::Int::Conversions::UnsignedAsSigned, specs::Numbers::Overflow::OfUnsigned,
+            specs::Numbers::Int::Conversions::UnsignedAsUnsigned, specs::Numbers::Overflow::OfUnsigned,
+            type Error = Infallible;
+            type Error = Infallible;
+            type Error = TryFromIntError;
+            |value, converted| converted >= 0
+            |value, converted| true
+            |value, converted| true
+            |value, converted| value >= 0
             }
+            }
+            }
+            };
+        $(narrowing!(
+        $(narrowing!(
+        $(narrowing!(
+        $(narrowing!(
+        $From:ident => $To:ident $width:path, $Gives:path, $Overflow:path,
+        );)*
+        );)*
+        );)*
+        );)*
+        ensures { try_from_gives value result };
+        ensures { try_into_gives self result };
+        impl TryFrom<$From> for $To {
+        impl TryFrom<$From> for $To {
+        impl TryFrom<$From> for $To {
+        match never {}
+        match never {}
+        U::try_from(self)
+        |$value:ident, $converted:ident| $keeps_sign:expr
         }
+        }
+        }
+    #[inline]
+    (
+    ($From:ident => $($To:ident)*) => {$(
+    ($value_of:path: $From:ident => $($To:ident)*) => {$(
+    (signed $To:ident $width:path; $($Unsigned:ident)*; $($Signed:ident)*) => {
+    (unsigned $To:ident $width:path; $($Unsigned:ident)*; $($Signed:ident)*) => {
+    ) => {
     )*};
-}
-
+    )*};
+    fn from(never: Infallible) -> TryFromIntError {
+    fn from(never: Infallible) -> TryFromSliceError {
+    fn try_from(value: T) -> Result<Self, Self::Error>
+    fn try_into(self) -> Result<T, Self::Error>
+    fn try_into(self) -> Result<U, U::Error> {
+    ghost try_from_gives: { T → Result Self Self-Error → Type 0 } = { λ _ _. ⊤ };
+    ghost try_into_gives = { U-TryFrom.try_from_gives };
+    ghost try_into_gives: { Self → Result T Self-Error → Type 0 } = { λ _ _. ⊤ };
+    type Error = U::Error;
+    type Error;
+    type Error;
+    }
+    }
+    }
+    };
+    };
+    };
+#[default_in_dyn]
+#[default_in_dyn]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[lang = "try_from"]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Conversions that may fail.
+/// The error of a conversion that can't fail.
+/// The other pairs of scalars that have a `From`.
+/// The target's unsigned sources come first.
 by_from!(bool => bool);
 by_from!(char => char u32 u64 u128);
 by_from!(f32 => f32 f64);
 by_from!(f64 => f64);
+impl From<Infallible> for TryFromIntError {
+impl From<Infallible> for TryFromSliceError {
+impl<T, U: TryFrom<T>> TryInto<U> for T {
+macro_rules! by_from {
+macro_rules! narrowing {
+macro_rules! widening {
+narrowing!(signed i128 specs::Numbers::Int::Widths::of128; u128 usize; isize);
+narrowing!(signed i16 specs::Numbers::Int::Widths::of16; u16 u32 u64 u128 usize; i32 i64 i128 isize);
+narrowing!(signed i32 specs::Numbers::Int::Widths::of32; u32 u64 u128 usize; i64 i128 isize);
+narrowing!(signed i64 specs::Numbers::Int::Widths::of64; u64 u128 usize; i128 isize);
+narrowing!(signed i8 specs::Numbers::Int::Widths::of8; u8 u16 u32 u64 u128 usize; i16 i32 i64 i128 isize);
+narrowing!(signed isize specs::Numbers::Int::Widths::of_word; u16 u32 u64 u128 usize; i32 i64 i128);
+narrowing!(unsigned u128 specs::Numbers::Int::Widths::of128; usize; i8 i16 i32 i64 i128 isize);
+narrowing!(unsigned u16 specs::Numbers::Int::Widths::of16; u32 u64 u128 usize; i8 i16 i32 i64 i128 isize);
+narrowing!(unsigned u32 specs::Numbers::Int::Widths::of32; u64 u128 usize; i8 i16 i32 i64 i128 isize);
+narrowing!(unsigned u64 specs::Numbers::Int::Widths::of64; u128 usize; i8 i16 i32 i64 i128 isize);
+narrowing!(unsigned u8 specs::Numbers::Int::Widths::of8; u16 u32 u64 u128 usize; i8 i16 i32 i64 i128 isize);
+narrowing!(unsigned usize specs::Numbers::Int::Widths::of_word; u32 u64 u128; i8 i16 i32 i64 i128 isize);
+pub enum Infallible {}
+pub trait TryFrom<T> {
+pub trait TryInto<T> {
+use crate::array::TryFromSliceError;
+use crate::intrinsics::truncating_cast;
+use crate::num::overflow::Overflow;
+use crate::num::TryFromIntError;
+widening!(specs::Numbers::Int::Conversions::as_signed: u16 => i32 i64 i128);
+widening!(specs::Numbers::Int::Conversions::as_signed: u32 => i64 i128);
+widening!(specs::Numbers::Int::Conversions::as_signed: u64 => i128);
+widening!(specs::Numbers::Int::Conversions::as_signed: u8 => i16 i32 i64 i128 isize);
+widening!(specs::Numbers::Int::Conversions::signed: i128 => i128);
+widening!(specs::Numbers::Int::Conversions::signed: i16 => i16 i32 i64 i128 isize);
+widening!(specs::Numbers::Int::Conversions::signed: i32 => i32 i64 i128);
+widening!(specs::Numbers::Int::Conversions::signed: i64 => i64 i128);
+widening!(specs::Numbers::Int::Conversions::signed: i8 => i8 i16 i32 i64 i128 isize);
+widening!(specs::Numbers::Int::Conversions::signed: isize => isize);
+widening!(specs::Numbers::Int::Conversions::unsigned: u128 => u128);
+widening!(specs::Numbers::Int::Conversions::unsigned: u16 => u16 u32 u64 u128 usize);
+widening!(specs::Numbers::Int::Conversions::unsigned: u32 => u32 u64 u128);
+widening!(specs::Numbers::Int::Conversions::unsigned: u64 => u64 u128);
+widening!(specs::Numbers::Int::Conversions::unsigned: u8 => u8 u16 u32 u64 u128 usize);
+widening!(specs::Numbers::Int::Conversions::unsigned: usize => usize);
+}
+}
+}
+}
+}
+}
+}
+}

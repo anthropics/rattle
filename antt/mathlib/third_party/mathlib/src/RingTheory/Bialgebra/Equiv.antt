@@ -1,767 +1,767 @@
--- Copyright (c) 2024 Amelia Livingston. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Amelia Livingston
--- Modified by Anthropic, 2026-12-13
---
--- # Isomorphisms of `R`-bialgebras
---
--- This file defines bundled isomorphisms of `R`-bialgebras. We simply mimic the early parts of
--- `mathlib.Algebra.Algebra.Equiv`.
---
--- ## Main definitions
---
--- * `BialgEquiv R A B`: the type of `R`-bialgebra isomorphisms between `A` and `B`.
---
--- ## Notation
---
--- * `A ≃ₐc⟨ R ⟩ B` : `R`-bialgebra equivalence from `A` to `B`.
 
-from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
-from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-coded, Algebra-id, Algebra-to_module, algebra_map
-from mathlib.Algebra.Algebra.Equiv use AlgEquivClass, ◌≃ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Hom use AlgHomClass-to_ring_hom_class
-use mathlib.Algebra.Algebra.Hom.AlgHomClass
-use mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgHomClass
-from mathlib.Algebra.Group.Equiv.Defs use MulEquivClass, MulEquivClass-encodes, ◌≃*◌
-use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_mul_hom_class, map-add, map-mul, map-one
-use mathlib.Algebra.Group.Hom.Defs.AddHom
-use mathlib.Algebra.Group.Hom.Defs.AddHomClass
-use mathlib.Algebra.Group.Hom.Defs.MulHomClass
-from mathlib.Algebra.Group.Monoid use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    ⦃algRB = algRB⦄).to_mul_hom_class⦄))⦄;
+                  {B = B}).to_mul_action_semi_hom_class⦄
+                  ⦃mhF = (AlgHom.non_unital_alg_hom_class {F = F} {A = A}
+                (BialgHomClass.to_bialg_hom e₁₂)
+                (BialgHomClass.to_bialg_hom e₂₃)
+                (MulEquivClass.to_mul_equiv ⦃meF = bialg_equiv_class.to_mul_equiv_class⦄ e₁₂)
+                (MulEquivClass.to_mul_equiv ⦃meF = bialg_equiv_class.to_mul_equiv_class⦄ e₂₃)));
+                (λ j. conn_and p i j) a.map_mul'';
+                (⟦ CoalgEquiv.of_class {R = R} {A = A} {B = B} e₁₂ ⟧ x)
+                f);
+                map-mul
+                λ f c x. in_eq (LinearMap.map-smul' f.to_coalg_hom.to_linear_map c x)⦄⦄
+                λ f x y. in_eq (AddHom.map-add' f.to_coalg_hom.to_linear_map.to_add_hom x y)⦄
+                ⦃mahF = (NonUnitalAlgHomClass.linear_map_class {R = R} {A = A}
+              (BialgHomClass.to_bialg_hom (symm e))
+              (BialgHomClass.to_bialg_hom (symm e))
+              (BialgHomClass.to_bialg_hom e)
+              (BialgHomClass.to_bialg_hom e)
+              (Injective.unfold BialgHom.fun_like.coe_injective' _ _ h));
+              (MulEquivClass.to_mul_equiv ⦃meF = bialg_equiv_class.to_mul_equiv_class⦄ e)));
+              enc ((BialgHom.ext_iff {φ₁ = BialgHom.comp f g} {φ₂ = BialgHom.id R B}).0 (dec h₁));
+              enc ((BialgHom.ext_iff {φ₁ = BialgHom.comp g f} {φ₂ = BialgHom.id R A}).0 (dec h₂));
+              Equiv.trans EquivLike.to_equiv LinearMap.of_class MulEquiv.trans
+              map-smul
+              MulEquiv.symm MulEquivClass.to_mul_equiv SemilinearEquivClass.semilinear_equiv in
+              MulEquiv.trans
+              MulEquivClass.to_mul_equiv in
+              subst (λ c. (x y : A) → El (c.to_fun (x * y) ≡ᵖ c.to_fun x * c.to_fun y))
+              ⦃to_add_hom_class = AddHomClass.mk
+              ⦃to_mul_action_semi_hom_class = MulActionSemiHomClass.mk
+            (AlgEquiv.comp_symm (to_alg_equiv e))
+            (AlgEquiv.symm_comp (to_alg_equiv e))
+            (AlgHomClass.commutes {A = A} (to_bialg_hom f));
+            (of_alg_equiv f counit_comp map_comp_comul))).to_linear_map
+            (λ f. in_eq (CoalgHom.counit-comp f.to_coalg_hom))
+            CoalgEquiv.trans {B = B} (CoalgEquiv.of_class e₁₂) (CoalgEquiv.of_class e₂₃);
+            Injective.unfold to_bialg_hom-Injective x x'
+            recode (MulEquiv.map-mul' (
+            recode (MulEquiv.map-mul' (MulEquiv.symm
+            unfold AddEquivClass.to_add_equiv CoalgEquiv.of_class CoalgEquiv.symm DFunLike.coe
+            unfold CoalgEquiv.of_class CoalgEquiv.trans CoalgHom.comp CoalgHom.of_class DFunLike.coe
+            λ f. in_eq (CoalgHom.map-comp-comul f.to_coalg_hom)⦄⦄
+            ≡ BialgHom.comp {B = B}
+            ≡ BialgHom.id R A
+            ≡ BialgHom.id R B
+            ≡ CoalgEquiv.trans {B = B} (CoalgEquiv.of_class e₁₂) (CoalgEquiv.of_class e₂₃)
+            ≡ EquivLike.to_equiv (trans e₁₂ e₂₃)
+            ≡ RingHomClass.to_ring_hom e
+            ≡ ⟦ CoalgEquiv.of_class {R = R} {A = B} {B = C} e₂₃ ⟧
+            ⦃to_add_hom_class = AddHomClass.mk (recode (map-add ⦃ahF = beF.to_add_hom_class⦄))⦄;
+            ⦃to_mul_hom_class = MulHomClass.mk (recode (
+            ⦃to_semilinear_map_class = SemilinearMapClass.mk
+          (Algebra.TensorProduct.map (AlgEquiv.to_alg_hom f) (AlgEquiv.to_alg_hom f))
+          (Algebra.TensorProduct.map (AlgEquiv.to_alg_hom f) (AlgEquiv.to_alg_hom f))
+          (Bialgebra.comul_alg_hom R A)
+          (Bialgebra.comul_alg_hom R A)
+          (f : A →ₐc⟨ R ⟩ B) (g : B →ₐc⟨ R ⟩ A) (h₁ : BialgHom.comp f g ≐ BialgHom.id R B)
+          (h₂ : BialgHom.comp g f ≐ BialgHom.id R A)
+          AddEquivClass.mk
+          CoalgEquiv.of_class CoalgEquiv.symm CoalgHom.comp CoalgHom.id CoalgHom.of_class
+          CoalgEquiv.of_class CoalgEquiv.symm CoalgHom.comp CoalgHom.id CoalgHom.of_class
+          CoalgEquiv.of_class {R = R} {A = B} {B = A} symm ≡ CoalgEquiv.symm (CoalgEquiv.of_class e)
+          CoalgEquiv.to_equiv CoalgHom.of_class DFunLike.coe EquivLike.to_equiv
+          CoalgEquiv.to_equiv CoalgHom.of_class DFunLike.coe EquivLike.to_equiv
+          CoalgEquiv.to_equiv DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+          CoalgEquiv.to_equiv DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+          CoalgEquiv.to_equiv DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+          CoalgHom.of_class DFunLike.coe
+          CoalgHom.of_class DFunLike.coe Equiv.trans EquivLike.to_equiv LinearEquiv.trans
+          DFunLike.coe Equiv.trans EquivLike.to_equiv LinearEquiv.trans LinearMap.of_class
+          DFunLike.coe EquivLike.to_equiv LinearMap.of_class MulEquiv.symm RingEquiv.symm
+          DFunLike.coe EquivLike.to_equiv LinearMap.of_class MulEquiv.symm RingEquiv.symm
+          enc {P = (r : R) → ⟦ to_bialg_hom f ⟧ (⟦ algebra_map R A ⟧ r) ≡ ⟦ algebra_map R B ⟧ r}
+          EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+          EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+          Injective.unfold BialgHom.coe-to_alg_hom-Injective _ _
+          Injective.unfold BialgHom.coe-to_alg_hom-Injective _ _
+          Injective.unfold CoalgEquiv.to_equiv-Injective a.to_coalg_equiv b.to_coalg_equiv h in
+          inv_fun = ⟦ g ⟧;
+          left_inv' =
+          LinearMap.of_class
+          LinearMap.of_class
+          LinearMap.of_class SemilinearEquivClass.semilinear_equiv
+          map_mul'' =
+          map_smul'' = enc (
+          MulEquivClass.mk
+          right_inv' =
+          RingHomClass.to_ring_hom SemilinearEquivClass.semilinear_equiv
+          RingHomClass.to_ring_hom SemilinearEquivClass.semilinear_equiv
+          SemilinearEquivClass.semilinear_equiv
+          SemilinearEquivClass.semilinear_equiv
+          SemilinearEquivClass.semilinear_equiv
+          to_add_hom = record { to_fun = f.to_equiv.0; map_add'' = recode (AlgEquiv.map-add' f) };
+          to_alg_equiv BialgHom.comp BialgHom.id BialgHom.to_alg_hom BialgHomClass.to_bialg_hom
+          to_alg_equiv BialgHom.comp BialgHom.id BialgHom.to_alg_hom BialgHomClass.to_bialg_hom
+          to_coalg_equiv = p i;
+          to_coalg_hom = f.to_coalg_hom;
+          unfold BialgHom.id CoalgEquiv.refl in recode (BialgHom.map-mul' (BialgHom.id R A));
+          unfold to_bialg_hom DFunLike.coe in
+          unfold to_bialg_hom in
+          λ a b H. Injective.unfold to_equiv-Injective a b (Equiv.ext (BialgHom.congr_fun H))
+          λ x x' h _. in_eq (
+          → A ≃ₐc⟨ R ⟩ B
+          → BialgHom.comp {B = A}
+          → BialgHom.comp {B = B}
+          → BialgHomClass.to_bialg_hom {R = R} {A = A} {B = C} (trans e₁₂ e₂₃)
+          → CoalgEquiv.of_class {R = R} {A = A} {B = C} (trans e₁₂ e₂₃)
+          → Equiv.trans {γ = C} (EquivLike.to_equiv {α = A} {β = B} e₁₂) (EquivLike.to_equiv e₂₃)
+          → RingHomClass.to_ring_hom {α = A} {β = B} (AlgEquiv.to_ring_equiv (to_alg_equiv e))
+          → RingHomClass.to_ring_hom {α = A} {β = B} (to_alg_equiv e) ≡ RingHomClass.to_ring_hom e
+          → to_coalg_equiv.to_fun (x * y) ≐ to_coalg_equiv.to_fun x * to_coalg_equiv.to_fun y)
+          → ⟦ trans e₁₂ e₂₃ ⟧ x
+          ↔ e₁ ≡ e₂
+          ≡ CoalgHom.of_class (BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} e)
+          ⦃meF = beF.to_mul_equiv_class⦄).to_monoid_hom_class;
+          ⦃to_coalg_hom_class = CoalgHomClass.mk
+          ⦃to_mul_hom_class = MulHomClass.mk λ f x y. f.map_mul'' x y⦄⦄
+        (a : A) → ⟦ of_alg_equiv f counit_comp map_comp_comul ⟧ a ≡ f.to_equiv.0 a
+        (AlgEquiv.to_linear_equiv (to_alg_equiv
+        (e : A ≃ₐc⟨ R ⟩ B) where
+        (e : A ≃ₐc⟨ R ⟩ B) → ⟦ BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} e ⟧ ≡ ⟦ e ⟧
+        (e : A ≃ₐc⟨ R ⟩ B) → ⟦ BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} e ⟧ ≡ ⟦ e ⟧
+        (in_eq (BialgHom.counit_alg_hom-comp f)) (in_eq (BialgHom.map-comp-comul_alg_hom f))
+        (Injective.unfold to_bialg_hom-Injective e₁ e₂, ap BialgHomClass.to_bialg_hom)
+        (map_mul' : (x y : A)
+        (MulEquivClass.to_monoid_with_zero_hom_class
+        (to_coalg_equiv : A ≃ₗc⟨ R ⟩ B)
+        alg_hom_of_linear_map_tensor_product, map
+        CoalgHom.of_class DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+        counit_comp' = in_eq (ap AlgHom.to_linear_map (out_eq counit_comp));
+        EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+        EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+        EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+        Injective.fold
+        let p : a.to_coalg_equiv ≡ b.to_coalg_equiv =
+        lift, map, mk
+        map_comp_comul' = in_eq (ap AlgHom.to_linear_map (out_eq map_comp_comul));
+        map_mul'' =
+        map_mul'' =
+        map_mul'' = f.map_mul'';
+        recode (BialgHom.map-mul' (BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} f));
+        RingEquiv.of_bijective RingHomClass.to_ring_hom
+        RingEquiv.of_bijective RingHomClass.to_ring_hom
+        to_coalg_equiv =
+        to_coalg_equiv = CoalgEquiv.symm (CoalgEquiv.of_class e);
+        to_coalg_equiv = record {
+        to_linear_map = record {
+        unfold BialgHomClass.to_bialg_hom CoalgEquiv.of_class CoalgHom.of_class in
+        }
+        };
+        };
+        λ i. record {
+        → BialgEquiv R A B
+        → BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} e₁ ≡ BialgHomClass.to_bialg_hom e₂
+        → CoalgEquiv.of_class (mk e h) ≡ e
+        → CoalgHom.of_class {R = R} {A = A} {B = B} e
+        ≐ AlgHom.comp (Bialgebra.comul_alg_hom R B) (AlgEquiv.to_alg_hom f))
+        ≐ AlgHom.comp (Bialgebra.comul_alg_hom R B) (AlgEquiv.to_alg_hom f)) where
+        ≐ Bialgebra.counit_alg_hom R A)
+        ≐ Bialgebra.counit_alg_hom R A)
+        ≡ (AlgEquiv.to_linear_equiv f).to_linear_map
+        ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
+        ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
+        ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
+        ⦃coaRC : CoalgebraStruct R C⦄ where
+        ⦃sC : Semiring C⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃algRC : Algebra R C⦄
+        ⦃to_coalg_equiv_class = CoalgEquivClass.mk
+        ⦃to_mul_equiv_class = MulEquivClass.mk
+      (counit_comp : AlgHom.comp (Bialgebra.counit_alg_hom R B) (AlgEquiv.to_alg_hom f)
+      (counit_comp : AlgHom.comp (Bialgebra.counit_alg_hom R B) (AlgEquiv.to_alg_hom f)
+      (f : A →ₐc⟨ R ⟩ B) (g : B →ₐc⟨ R ⟩ A) (h₁ : BialgHom.comp f g ≐ BialgHom.id R B)
+      (h₂ : BialgHom.comp g f ≐ BialgHom.id R A) where
+      (map_comp_comul : AlgHom.comp
+      (map_comp_comul : AlgHom.comp
+      (x y : A) → to_coalg_equiv.to_fun (x * y) ≐ to_coalg_equiv.to_fun x * to_coalg_equiv.to_fun y
+      -- Bialgebra equivalences are symmetric.
+      -- Bialgebra equivalences are transitive.
+      -- If a bialgebra morphism has an inverse, it is a bialgebra isomorphism.
+      Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
+      apply_symm_apply e x = Equiv.apply_symm_apply (to_equiv e) x
+      Bialgebra.comul_alg_hom Bialgebra.counit_alg_hom DFunLike.coe LinearMap.compl₂ LinearMap.flip
+      BialgEquivClass.mk
+      coe' = λ f. f.to_fun;
+      coe-to_equiv = mathlib.Prelude.Base.refl
+      coe-to_equiv_symm = mathlib.Prelude.Base.refl
+      coe-to_equiv_trans = mathlib.Prelude.Base.refl
+      coe_injective'' =
+      coe_symm_to_equiv = mathlib.Prelude.Base.refl
+      commutes'' =
+      comp_symm e =
+      Equiv.of_bijective RingEquiv.of_bijective RingHomClass.to_ring_hom
+      inv = λ f. f.inv_fun;
+      inv_fun = Equiv.inv_fun f.to_equiv;
+      inv_fun-eq_symm = mathlib.Prelude.Base.refl
+      left_inv' = equiv_left f.to_equiv;
+      left_inv' = unfold law in λ f. f.left_inv';
+      LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars RingHomClass.to_ring_hom
+      map_add'' = unfold DFunLike.coe in recode (map-add {M = A} {N = B} f.to_coalg_equiv);
+      map_mul'' =
+      map_mul'' = unfold DFunLike.coe in recode (map-mul {M = A} {N = B} (to_mul_equiv f));
+      map_mul'' = unfold DFunLike.coe in recode (map-mul {M = A} {N = B} (to_mul_equiv f));
+      map_one'' = unfold DFunLike.coe in in_eq (map-one {M = A} (to_mul_equiv f));
+      of_alg_equiv (AlgEquiv.of_bijective (BialgHom.to_alg_hom f) hf)
+      of_bialg_hom f g h₁ h₂ = record {
+      pub apply_symm_apply : (e : A ≃ₐc⟨ R ⟩ B) (x : B) → ⟦ e ⟧ (⟦ symm e ⟧ x) ≡ x
+      pub coe-to_equiv : ⟦ to_equiv e ⟧ ≡ ⟦ e ⟧
+      pub coe-to_equiv_symm : Equiv.symm (to_equiv e) ≡ EquivLike.to_equiv symm
+      pub coe-to_equiv_trans : {e₁₂ : A ≃ₐc⟨ R ⟩ B} {e₂₃ : B ≃ₐc⟨ R ⟩ C}
+      pub coe_symm_to_equiv : ⟦ Equiv.symm (to_equiv e) ⟧ ≡ ⟦ symm ⟧
+      pub comp_symm : (e : A ≃ₐc⟨ R ⟩ B)
+      pub inv_fun-eq_symm : e.inv_fun ≡ ⟦ symm ⟧
+      pub symm_apply_apply : (e : A ≃ₐc⟨ R ⟩ B) (x : A) → ⟦ symm e ⟧ (⟦ e ⟧ x) ≡ x
+      pub symm_comp : (e : A ≃ₐc⟨ R ⟩ B)
+      pub symm_to_coalg_equiv :
+      pub to_alg_equiv-to_ring_hom : (e : A ≃ₐc⟨ R ⟩ B)
+      pub to_equiv_symm : to_equiv symm ≡ Equiv.symm (to_equiv e)
+      pub to_ring_equiv-to_ring_hom : (e : A ≃ₐc⟨ R ⟩ B)
+      pub trans_apply : (e₁₂ : A ≃ₐc⟨ R ⟩ B) (e₂₃ : B ≃ₐc⟨ R ⟩ C) (x : A)
+      pub trans_to_bialg_hom : {e₁₂ : A ≃ₐc⟨ R ⟩ B} {e₂₃ : B ≃ₐc⟨ R ⟩ C}
+      pub trans_to_coalg_equiv : {e₁₂ : A ≃ₐc⟨ R ⟩ B} {e₂₃ : B ≃ₐc⟨ R ⟩ C}
+      right_inv' = equiv_right f.to_equiv;
+      right_inv' = unfold law in λ f. f.right_inv';
+      symm = record {
+      symm_apply_apply e x = Equiv.symm_apply_apply (to_equiv e) x
+      symm_comp e =
+      symm_to_coalg_equiv = mathlib.Prelude.Base.refl
+      TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
+      TensorProduct.AlgebraTensorModule.mk TensorProduct.map
+      to_add_equiv_class =
+      to_alg_equiv-to_ring_hom e = mathlib.Prelude.Base.refl
+      to_coalg_equiv = CoalgEquiv.refl R A;
+      to_coalg_hom = f.to_coalg_hom;
+      to_coalg_hom = record {
+      to_equiv = Equiv.mk f.to_fun f.inv_fun f.left_inv' f.right_inv';
+      to_equiv_symm = mathlib.Prelude.Base.refl
+      to_mul_equiv_class =
+      to_ring_equiv-to_ring_hom e = mathlib.Prelude.Base.refl
+      trans e₁₂ e₂₃ = record {
+      trans_apply e₁₂ e₂₃ x = mathlib.Prelude.Base.refl
+      trans_to_bialg_hom = mathlib.Prelude.Base.refl
+      trans_to_coalg_equiv = mathlib.Prelude.Base.refl
+      unfoldable pub of_bialg_hom :
+      unfoldable pub symm : B ≃ₐc⟨ R ⟩ A
+      unfoldable pub trans : (e₁₂ : A ≃ₐc⟨ R ⟩ B) (e₂₃ : B ≃ₐc⟨ R ⟩ C) → A ≃ₐc⟨ R ⟩ C
+      unfolding AddEquivClass.to_add_equiv AlgEquiv.symm AlgEquiv.to_alg_hom AlgHom.comp symm
+      unfolding AddEquivClass.to_add_equiv AlgEquiv.symm AlgEquiv.to_alg_hom AlgHom.comp symm
+      unfolding AddEquivClass.to_add_equiv symm CoalgEquiv.of_class CoalgEquiv.symm DFunLike.coe
+      unfolding AddEquivClass.to_add_equiv symm CoalgEquiv.of_class CoalgHom.of_class DFunLike.coe
+      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
+      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
+      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
+      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
+      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
+      unfolding AddEquivClass.to_add_equiv trans CoalgEquiv.of_class CoalgEquiv.trans CoalgHom.comp
+      unfolding AddEquivClass.to_add_equiv trans CoalgEquiv.of_class CoalgHom.comp CoalgHom.of_class
+      unfolding BialgHom.comp BialgHom.id CoalgHom.comp CoalgHom.id CoalgHom.of_class DFunLike.coe
+      unfolding to_alg_equiv DFunLike.coe RingHomClass.to_ring_hom
+      unfolding to_alg_equiv DFunLike.coe RingHomClass.to_ring_hom
+      unfolding to_equiv CoalgEquiv.to_equiv DFunLike.coe
+      unfolding trans BialgHom.comp BialgHomClass.to_bialg_hom CoalgEquiv.of_class CoalgEquiv.trans
+      unfolding trans CoalgEquiv.trans CoalgHom.comp CoalgHom.of_class DFunLike.coe
+      {B : Type μ} ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
+      }
+      }
+      }
+      };
+      → A ≃* B
+      → A ≃ₐc⟨ R ⟩ B
+      → A ≃ₐc⟨ R ⟩ B
+      → A ≃ₐc⟨ R ⟩ B
+      → AlgEquivClass F R A B
+      → BialgEquivClass (A ≃ₐc⟨ R ⟩ B) R A B
+      → BialgEquivClass F R A B
+      → BialgHomClass F R A B
+      → Enc (BialgEquivClass F R A B)
+      → Mere (BialgEquivClass F R A B)
+      → s.to_coalg_equiv.to_fun (x * y) ≡ s.to_coalg_equiv.to_fun x * s.to_coalg_equiv.to_fun y
+      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
+      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
+      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
+      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
+      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
+      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
+      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
+      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
+      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
+      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
+      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
+      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
+      ⦃biaRB : Bialgebra R B⦄ (f : A →ₐc⟨ R ⟩ B) (hf : Bijective ⟦ f ⟧)
+      ⦃biaRB : Bialgebra R B⦄ (f : A →ₐc⟨ R ⟩ B) (hf : Bijective ⟦ f ⟧) where
+      ⦃biaRB : Bialgebra R B⦄ (f : A ≃ₐ⟨ R ⟩ B)
+      ⦃biaRB : Bialgebra R B⦄ (f : A ≃ₐ⟨ R ⟩ B)
+      ⦃cB : Coded B⦄ where
+      ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ (e : A ≃ₐc⟨ R ⟩ B)
+      ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ (s : BialgEquiv R A B) (x y : A)
+      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄
+      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄
+      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄
+      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄ ⦃beF : BialgEquivClass F R A B⦄
+      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄ ⦃beF : BialgEquivClass F R A B⦄
+      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄ ⦃beF : BialgEquivClass F R A B⦄ (f : F)
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃coaRA : CoalgebraStruct R A⦄ where
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃coaRA : CoalgebraStruct R A⦄ where
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaRA : Bialgebra R A⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaRA : Bialgebra R A⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaRA : Bialgebra R A⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaRA : Bialgebra R A⦄
+      ⦃to_coalg_equiv_class : CoalgEquivClass F R A B⦄ ⦃to_mul_equiv_class : MulEquivClass F A B⦄
+    (A : Type μ) ⦃cA : Coded A⦄ (B : Type ν) ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
+    (A : Type ℓ) ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
+    (F : Type ℓ) ⦃cF : Coded F⦄ (R : Type κ) ⦃cR : Coded R⦄ (A : Type μ) ⦃cA : Coded A⦄ (B : Type ν)
+    -- The algebra equivalence underlying a bialgebra equivalence.
+    -- The bialgebra morphism underlying a bialgebra equivalence.
+    -- The equivalence of types underlying a bialgebra equivalence.
+    -- The identity map is a bialgebra equivalence.
+    abbrev pub mk :
     AddCommMonoid-to_add_monoid, AddZero-to_zero, Monoid-to_mul_one_class, MulOne-to_mul,
-    MulOne-to_one
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Equiv use MulEquivClass-to_monoid_with_zero_hom_class
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
-use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-coded, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Semiring,
-    Semiring-coded, Semiring-to_add_comm_monoid
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use RingHomClass
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-use mathlib.GroupTheory.GroupAction.Hom.MulActionSemiHomClass
-from mathlib.Instances.Parts.Ring use
+    Algebra, Algebra-coded, Algebra-id, Algebra-to_module, algebra_map
+    Algebra-TensorProduct-algebra, Algebra-TensorProduct-left_algebra,
+    Algebra-TensorProduct-semiring
     algebra_homs, basics, class_codes, equivs, modules, monoid_homs, semirings
-from mathlib.LinearAlgebra.TensorProduct.Defs use TensorProduct-coded
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, CoeFun, El, Enc, Mere, ap, by_prf, codes, conn_and, dec, enc, in_eq, law, out_eq, recode,
-    refl, subst, Ω, ◌*◌, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use Bijective, EquivLike, FunLike, Injective
-from mathlib.RingTheory.Bialgebra.Basic use Bialgebra, Bialgebra-to_algebra, Bialgebra-to_coalgebra
-use mathlib.RingTheory.Bialgebra.Basic.Bialgebra
-from mathlib.RingTheory.Bialgebra.Hom use
+    BialgEquiv.coe-coe, BialgEquiv.to_linear_map-of_alg_equiv)
+    BialgEquiv.coe-mk, BialgEquiv.to_coalg_equiv-eq-coe, BialgEquiv.to_bialg_hom_inj,
+    BialgEquiv.coe-of_bijective, BialgEquiv.to_equiv_inj, BialgEquiv.of_alg_equiv_apply,
+    BialgEquiv.comp_symm, BialgEquiv.coe-to_equiv_trans, BialgEquiv.trans_to_bialg_hom,
+    BialgEquiv.of_bijective_apply, BialgEquiv.to_bialg_hom-eq-coe, BialgEquiv.coe_symm_to_equiv,
+    BialgEquiv.refl_to_bialg_hom, BialgEquiv.refl_apply, BialgEquiv.symm_to_coalg_equiv,
+    BialgEquiv.refl_to_coalg_equiv, BialgEquiv.symm_apply_apply, BialgEquiv.coe-to_bialg_hom,
+    BialgEquiv.symm_comp, BialgEquiv.apply_symm_apply, BialgEquiv.coe-to_equiv,
+    BialgEquiv.to_ring_equiv-to_ring_hom, BialgEquiv.trans_apply, BialgEquiv.coe-to_coalg_equiv,
+    BialgEquiv.trans_to_coalg_equiv, BialgEquiv.coe-of_bialg_hom, BialgEquiv.coe-to_alg_equiv,
     BialgHom-bialg_hom_class, BialgHom-coded, BialgHom-fun_like, BialgHom-fun_like-coe,
     BialgHomClass, BialgHomClass-to_alg_hom_class, BialgHomClass-to_coalg_hom_class, ◌→ₐc⟨◌⟩◌
-use mathlib.RingTheory.Bialgebra.Hom.BialgHom
-use mathlib.RingTheory.Bialgebra.Hom.BialgHomClass
-from mathlib.RingTheory.Coalgebra.Basic use
     Coalgebra-to_coalgebra_struct, CoalgebraStruct, CoalgebraStruct-coded
-from mathlib.RingTheory.Coalgebra.Equiv use
     CoalgEquiv-add_hom_class, CoalgEquiv-coded, CoalgEquiv-equiv_like-coe, CoalgEquiv-fun_like,
     CoalgEquiv-fun_like-coe, CoalgEquivClass, CoalgEquivClass-encodes,
     CoalgEquivClass-to_semilinear_equiv_class, ◌≃ₗc⟨◌⟩◌
+    coded = hlevel (codes, CoalgEquiv.coded)
+    Coded, CoeFun, El, Enc, Mere, ap, by_prf, codes, conn_and, dec, enc, in_eq, law, out_eq, recode,
+    coe-coe e = mathlib.Prelude.Base.refl
+    coe-mk e h = mathlib.Prelude.Base.refl
+    coe-of_bialg_hom = mathlib.Prelude.Base.refl
+    coe-of_bijective = mathlib.Prelude.Base.refl
+    coe-to_alg_equiv e = mathlib.Prelude.Base.refl
+    coe-to_bialg_hom e = mathlib.Prelude.Base.refl
+    coe-to_coalg_equiv e = mathlib.Prelude.Base.refl
+    CommSemiring, CommSemiring-coded, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    commutes' = recode (AlgHomClass.commutes {F = F} {A = A} ⦃algRB = algRB⦄);
+    congr_arg h = search DFunLike.congr_arg
+    congr_fun h x = search
+    equiv_like = record {
+    equiv_like-coe = record { Arrow = A → B; fn = DFunLike.coe {β = λ _. B} }
+    equiv_like-coe as BialgEquiv-equiv_like-coe, fun_like-coe as BialgEquiv-fun_like-coe
+    ext {e} {e'} h = DFunLike.ext e e' h
+    ext_iff = (λ h x. rw h Root.refl, ext)
+    fun_like = EquivLike.to_fun_like
+    fun_like-coe = record { Arrow = A → B; fn = DFunLike.coe {β = λ _. B} }
+    instance abbrev pub equiv_like : EquivLike (A ≃ₐc⟨ R ⟩ B) A B
+    instance abbrev pub equiv_like-coe : CoeFun (A ≃ₐc⟨ R ⟩ B)
+    instance abbrev pub fun_like : FunLike (A ≃ₐc⟨ R ⟩ B) A B
+    instance abbrev pub fun_like-coe : CoeFun (A ≃ₐc⟨ R ⟩ B)
+    instance pub coded : Coded (BialgEquiv R A B)
+    instance pub ring_hom_class : RingHomClass (A ≃ₐc⟨ R ⟩ B) A B
+    map_mul'' =
+    map_mul'' = e.map_mul'';
+    map_mul'' = recode (AlgEquiv.map-mul' f);
+    mk to_coalg_equiv map_mul' = record { to_coalg_equiv = to_coalg_equiv; map_mul'' = map_mul' }
+    mod _ {ν} {C : Type ν} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
+    mod _ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+    mod _ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+    MulOne-to_one
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Semiring,
+    of_alg_equiv_apply a = mathlib.Prelude.Base.refl
+    of_bialg_hom_symm = mathlib.Prelude.Base.refl
+    of_bijective_apply a = mathlib.Prelude.Base.refl
+    pub coe-coe :
+    pub coe-mk : (e : A ≃ₗc⟨ R ⟩ B) (h : (x y : A) → e.to_fun (x * y) ≐ e.to_fun x * e.to_fun y)
+    pub coe-of_bialg_hom : BialgHomClass.to_bialg_hom (of_bialg_hom f g h₁ h₂) ≡ f
+    pub coe-of_bijective : ⟦ of_bijective f hf ⟧ ≡ ⟦ f ⟧
+    pub coe-to_alg_equiv : (e : A ≃ₐc⟨ R ⟩ B) → ⟦ to_alg_equiv e ⟧ ≡ ⟦ e ⟧
+    pub coe-to_bialg_hom :
+    pub coe-to_coalg_equiv : (e : A ≃ₐc⟨ R ⟩ B) → ⟦ to_alg_equiv e ⟧ ≡ ⟦ e ⟧
+    pub congr_arg : {e : A ≃ₐc⟨ R ⟩ B} {x x' : A} → x ≡ x' → ⟦ e ⟧ x ≡ ⟦ e ⟧ x'
+    pub congr_fun : {e e' : A ≃ₐc⟨ R ⟩ B} (h : e ≡ e') (x : A) → ⟦ e ⟧ x ≡ ⟦ e' ⟧ x
+    pub ext : {e e' : A ≃ₐc⟨ R ⟩ B} (h : (x : A) → ⟦ e ⟧ x ≡ ⟦ e' ⟧ x) → e ≡ e'
+    pub ext_iff : {e e' : A ≃ₐc⟨ R ⟩ B} → e ≡ e' ↔ ((x : A) → ⟦ e ⟧ x ≡ ⟦ e' ⟧ x)
+    pub of_alg_equiv_apply :
+    pub of_bialg_hom_symm : symm (of_bialg_hom f g h₁ h₂) ≡ of_bialg_hom g f h₂ h₁
+    pub of_bijective_apply : (a : A) → ⟦ of_bijective f hf ⟧ a ≡ ⟦ f ⟧ a
+    pub refl_apply : (x : A) → ⟦ refl ⟧ x ≡ x
+    pub refl_to_bialg_hom : BialgHomClass.to_bialg_hom (refl R A) ≡ BialgHom.id R A
+    pub refl_to_coalg_equiv : CoalgEquiv.of_class (refl R A) ≡ CoalgEquiv.refl R A
+    pub to_bialg_hom-eq-coe : (f : A ≃ₐc⟨ R ⟩ B) → to_bialg_hom f ≡ BialgHomClass.to_bialg_hom f
+    pub to_bialg_hom-Injective : Injective to_bialg_hom
+    pub to_bialg_hom_inj : {e₁ e₂ : A ≃ₐc⟨ R ⟩ B}
+    pub to_coalg_equiv-eq-coe : (f : A ≃ₐc⟨ R ⟩ B) → f.to_coalg_equiv ≡ CoalgEquiv.of_class f
+    pub to_coalg_equiv-to_coalg_hom : (e : A ≃ₐc⟨ R ⟩ B)
+    pub to_equiv-Injective : Injective to_equiv
+    pub to_equiv_inj : {e₁ e₂ : A ≃ₐc⟨ R ⟩ B} → to_equiv e₁ ≡ to_equiv e₂ ↔ e₁ ≡ e₂
+    pub to_linear_map-of_alg_equiv :
+    refl = record {
+    refl, subst, Ω, ◌*◌, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+    refl_apply x = mathlib.Prelude.Base.refl
+    refl_to_bialg_hom = mathlib.Prelude.Base.refl
+    refl_to_coalg_equiv = mathlib.Prelude.Base.refl
+    ring_hom_class = AlgHomClass-to_ring_hom_class {R = R}
+    Semiring-coded, Semiring-to_add_comm_monoid
+    to_alg_equiv f = record {
+    to_bialg_hom f = record {
+    to_bialg_hom-eq-coe f = mathlib.Prelude.Base.refl
+    to_bialg_hom-Injective =
+    to_bialg_hom_inj {e₁} {e₂} =
+    to_coalg_equiv = CoalgEquiv.of_class f;
+    to_coalg_equiv = record {
+    to_coalg_equiv-eq-coe f = mathlib.Prelude.Base.refl
+    to_coalg_equiv-to_coalg_hom e = CoalgHom.ext λ x. mathlib.Prelude.Base.refl
+    to_coalg_equiv_class = to_coalg_equiv_class;
+    to_coalg_hom_class = beF.to_coalg_hom_class;
+    to_equiv = Equiv.mk e.to_fun e.inv_fun e.left_inv' e.right_inv';
+    to_equiv a = CoalgEquiv.to_equiv a.to_coalg_equiv
+    to_equiv-Injective = Injective.fold λ a b h.
+    to_equiv_inj = Injective.eq_iff to_equiv-Injective
+    to_linear_map-of_alg_equiv = mathlib.Prelude.Base.refl
+    to_monoid_hom_class =
+    to_mul_equiv_class = to_mul_equiv_class;
+    to_ring_equiv_class = record {
+    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
+    unfoldable pub refl : A ≃ₐc⟨ R ⟩ A
+    unfoldable pub to_alg_equiv : (f : A ≃ₐc⟨ R ⟩ B) → A ≃ₐ⟨ R ⟩ B
+    unfoldable pub to_bialg_hom : (f : A ≃ₐc⟨ R ⟩ B) → A →ₐc⟨ R ⟩ B
+    unfoldable pub to_equiv : (A ≃ₐc⟨ R ⟩ B) → A ≃ B
+    unfolding AddEquivClass.to_add_equiv CoalgEquiv.of_class CoalgHom.of_class DFunLike.coe
+    unfolding AddEquivClass.to_add_equiv CoalgEquiv.of_class CoalgHom.of_class DFunLike.coe
+    unfolding AddEquivClass.to_add_equiv of_bialg_hom symm CoalgEquiv.of_class CoalgEquiv.symm
+    unfolding AddEquivClass.to_add_equiv refl CoalgEquiv.of_class CoalgHom.of_class DFunLike.coe
+    unfolding AlgEquiv.of_bijective of_alg_equiv of_bijective BialgHom.to_alg_hom DFunLike.coe
+    unfolding AlgEquiv.of_bijective of_alg_equiv of_bijective BialgHom.to_alg_hom DFunLike.coe
+    unfolding AlgEquiv.to_linear_equiv of_alg_equiv to_alg_equiv
+    unfolding BialgHomClass.to_bialg_hom CoalgHom.of_class DFunLike.coe
+    unfolding BialgHomClass.to_bialg_hom DFunLike.coe
+    unfolding BialgHomClass.to_bialg_hom DFunLike.coe
+    unfolding of_alg_equiv DFunLike.coe
+    unfolding of_bialg_hom BialgHomClass.to_bialg_hom DFunLike.coe
+    unfolding refl BialgHom.id BialgHomClass.to_bialg_hom CoalgEquiv.refl DFunLike.coe
+    unfolding refl CoalgEquiv.refl DFunLike.coe
+    unfolding to_alg_equiv DFunLike.coe
+    unfolding to_alg_equiv DFunLike.coe
+    unfolding to_bialg_hom BialgHomClass.to_bialg_hom DFunLike.coe
+    unfolding to_bialg_hom BialgHomClass.to_bialg_hom DFunLike.coe
+    unfolding to_bialg_hom to_equiv CoalgEquiv.to_equiv DFunLike.coe
+    unfolding to_equiv
+    {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν}
+    {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν}
+    }
+    }
+    }
+    }
+    };
+    };
+    → CoalgEquivClass F R A B
+    → MulEquivClass F A B
+    → Type (ℓ ⊔ μ)
+    → Ω
+    ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
+    ⦃algRA : Algebra R A⦄ ⦃coaRA : CoalgebraStruct R A⦄ (B : Type μ) ⦃cB : Coded B⦄
+    ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
+    ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
+    ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
+    ⦃cA : Coded A⦄ (B : Type μ) ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
+    ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+    ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+    ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
+    ⦃coaRB : CoalgebraStruct R B⦄ : Type (κ ⊔ μ) where
+    ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄ : Type (ℓ ⊔ κ ⊔ μ) where
+    ⦃elF : EquivLike F A B⦄
+    ⦃elF : EquivLike F A B⦄ ⦃i : BialgEquivClass F R A B⦄
+    ⦃elF : EquivLike F A B⦄ ⦃i : BialgEquivClass F R A B⦄
+    ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
+    ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄ ⦃coaRB : CoalgebraStruct R B⦄
+  -- Construct a bialgebra equiv from an algebra equiv respecting counit and comultiplication.
+  -- Promotes a bijective bialgebra homomorphism to a bialgebra equivalence.
+  -- Reinterpret an element of a type of bialgebra equivalences as a bialgebra equivalence.
+  abbrev pub to_mul_equiv {ℓ κ μ} :
+  bialg_equiv_class =
+  encodes = by_prf λ x _ _. x
+  instance abbrev pub encodes {ℓ κ μ ν} :
+  instance pub bialg_equiv_class {ℓ κ μ} :
+  instance pub mere {ℓ κ μ ν} :
+  instance pub to_alg_equiv_class {ℓ κ μ ν} :
+  instance pub to_bialg_hom_class {ℓ κ μ ν} :
+  map-mul' s x y = out_eq (s.map_mul'' x y)
+  mere = Root.mere λ x _ _. x
+  mk ⦃to_coalg_equiv_class⦄ ⦃to_mul_equiv_class⦄ = record {
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+  of_alg_equiv {R} {A} {B} f counit_comp map_comp_comul = record {
+  of_bijective f hf =
+  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use non_unital_alg_hom_class
+  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquivClass use mk
+  pub from mathlib.Algebra.GroupWithZero.Equiv.MulEquivClass use to_monoid_with_zero_hom_class
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul'
+  pub from mathlib.Basic.FunLike.Equiv.EquivLike use to_fun_like
+  pub from mathlib.Prelude.Base use mere, refl
+  pub map-mul' {ℓ κ μ} :
+  pub map_mul'' :
+  pub mk {ℓ κ μ ν} :
+  pub mod AlgebraTensorModule where
+  pub mod TensorProduct where
+  pub open to_coalg_equiv use *
+  pub open to_coalg_equiv_class use *
+  pub open to_mul_equiv_class use *
+  pub to_coalg_equiv : A ≃ₗc⟨ R ⟩ B
+  pub to_coalg_equiv_class : CoalgEquivClass F R A B
+  pub to_mul_equiv_class : MulEquivClass F A B
+  to_alg_equiv_class {F} {A} ⦃algRB⦄ ⦃beF⦄ = record {
+  to_bialg_equiv {R} {A} {B} f = record {
+  to_bialg_hom_class ⦃beF⦄ = record {
+  to_mul_equiv e = record {
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, of_linear_map, to_linear_map
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquivClass use to_mul_equiv
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use of_class, restrict_scalars
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₂, flip, lcompₛₗ, mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
+  unfoldable pub from mathlib.Logic.Equiv.Defs.EquivLike use to_equiv
+  unfoldable pub of_alg_equiv {ℓ κ μ} :
+  unfoldable pub of_bijective {ℓ κ μ} :
+  unfoldable pub to_bialg_equiv {ℓ κ μ ν} :
+  unfolding AlgEquiv.of_bijective AlgEquiv.to_alg_hom AlgHom.comp BialgHom.to_alg_hom DFunLike.coe
+  unfolding AlgEquiv.to_alg_hom AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
+  unfolding DFunLike.coe LinearMap.of_class
+  }
+  }
+  }
+  }
+  }
+  }
+--
+--
+--
+--
+--
+--
+-- # Isomorphisms of `R`-bialgebras
+-- ## Main definitions
+-- ## Notation
+-- * `A ≃ₐc⟨ R ⟩ B` : `R`-bialgebra equivalence from `A` to `B`.
+-- * `BialgEquiv R A B`: the type of `R`-bialgebra isomorphisms between `A` and `B`.
+-- `BialgEquivClass F R A B` asserts `F` is a type of bundled bialgebra equivalences
+-- `mathlib.Algebra.Algebra.Equiv`.
+-- An equivalence of bialgebras is an invertible bialgebra homomorphism.
+-- Authors: Amelia Livingston
+-- Copyright (c) 2024 Amelia Livingston. All rights reserved.
+-- from `A` to `B`.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file defines bundled isomorphisms of `R`-bialgebras. We simply mimic the early parts of
+-- ── rulesets
+abbrev pub BialgEquivClassᵖ {ℓ κ μ ν} :
+abbrev pub ◌≃ₐc⟨◌⟩◌ {ℓ κ μ} :
+BialgEquivClass-to_coalg_equiv_class ⦃i⦄ = i.to_coalg_equiv_class
+BialgEquivClass-to_mul_equiv_class ⦃i⦄ = i.to_mul_equiv_class
+BialgEquivClassᵖ F R A B = ⟪ BialgEquivClass F R A B ⟫
+from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
+from mathlib.Algebra.Algebra.Defs use
+from mathlib.Algebra.Algebra.Equiv use AlgEquivClass, ◌≃ₐ⟨◌⟩◌
+from mathlib.Algebra.Algebra.Hom use AlgHomClass-to_ring_hom_class
+from mathlib.Algebra.Group.Equiv.Defs use MulEquivClass, MulEquivClass-encodes, ◌≃*◌
+from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_mul_hom_class, map-add, map-mul, map-one
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.GroupWithZero.Equiv use MulEquivClass-to_monoid_with_zero_hom_class
+from mathlib.Algebra.Ring.Defs use
+from mathlib.Algebra.Ring.Hom.Defs use RingHomClass
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Ring use
+from mathlib.LinearAlgebra.TensorProduct.Defs use TensorProduct-coded
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Bijective, EquivLike, FunLike, Injective
+from mathlib.RingTheory.Bialgebra.Basic use Bialgebra, Bialgebra-to_algebra, Bialgebra-to_coalgebra
+from mathlib.RingTheory.Bialgebra.Hom use
+from mathlib.RingTheory.Coalgebra.Basic use
+from mathlib.RingTheory.Coalgebra.Equiv use
+from mathlib.RingTheory.TensorProduct.Basic use
+from std.Equiv use ◌≃◌
+infix 0 ◌≃ₐc⟨◌⟩◌
+instance pub BialgEquivClass-to_coalg_equiv_class {ℓ κ μ ν} :
+mod Algebra where
+mod AlgHom where
+mod EquivLike where
+mod LinearMap where
+mod MulEquivClass where
+mod Root where
+mod TensorProduct where
+pub BialgEquivClass-to_mul_equiv_class {ℓ κ μ ν} :
+pub from BialgEquiv use
+pub from BialgEquiv use bialg_equiv_class as BialgEquiv-bialg_equiv_class
+pub from BialgEquiv use coded as BialgEquiv-coded
+pub from BialgEquiv use equiv_like as BialgEquiv-equiv_like
+pub from BialgEquiv use fun_like as BialgEquiv-fun_like, ring_hom_class as BialgEquiv-ring_hom_class
+pub from BialgEquivClass use encodes as BialgEquivClass-encodes, mere as BialgEquivClass-mere
+pub from BialgEquivClass use to_alg_equiv_class as BialgEquivClass-to_alg_equiv_class
+pub from BialgEquivClass use to_bialg_hom_class as BialgEquivClass-to_bialg_hom_class
+pub mod BialgEquiv where
+pub mod BialgEquiv where
+pub mod BialgEquiv where
+pub mod BialgEquiv where
+pub mod BialgEquiv where
+pub mod BialgEquivClass where
+pub mod BialgEquivClass where
+pub mod BialgEquivClass where
+pub mod BialgEquivClass where
+pub mod BialgEquivClass where
+pub record BialgEquiv {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (A : Type κ)
+pub record BialgEquivClass {ℓ κ μ ν} (F : Type ℓ) ⦃cF : Coded F⦄ (R : Type κ) ⦃cR : Coded R⦄
+pub ruleset simps = (BialgEquiv.to_equiv_symm, BialgEquiv.to_alg_equiv-to_ring_hom,
+pub ruleset unmarked = (BialgEquivClass-to_mul_equiv_class)
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHomClass
+use mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgHomClass
+use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.Hom.Defs.AddHom
+use mathlib.Algebra.Group.Hom.Defs.AddHomClass
+use mathlib.Algebra.Group.Hom.Defs.MulHomClass
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
+use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.GroupTheory.GroupAction.Hom.MulActionSemiHomClass
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.RingTheory.Bialgebra.Basic.Bialgebra
+use mathlib.RingTheory.Bialgebra.Hom.BialgHom
+use mathlib.RingTheory.Bialgebra.Hom.BialgHomClass
 use mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv
 use mathlib.RingTheory.Coalgebra.Equiv.CoalgEquivClass
 use mathlib.RingTheory.Coalgebra.Hom.CoalgHom
 use mathlib.RingTheory.Coalgebra.Hom.CoalgHomClass
-from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-algebra, Algebra-TensorProduct-left_algebra,
-    Algebra-TensorProduct-semiring
-from std.Equiv use ◌≃◌
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use non_unital_alg_hom_class
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, of_linear_map, to_linear_map
-
-mod Algebra where
-  pub mod TensorProduct where
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        alg_hom_of_linear_map_tensor_product, map
-
-mod EquivLike where
-  pub from mathlib.Basic.FunLike.Equiv.EquivLike use to_fun_like
-  unfoldable pub from mathlib.Logic.Equiv.Defs.EquivLike use to_equiv
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul'
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use of_class, restrict_scalars
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₂, flip, lcompₛₗ, mk₂'ₛₗ
-
-mod MulEquivClass where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquivClass use mk
-  pub from mathlib.Algebra.GroupWithZero.Equiv.MulEquivClass use to_monoid_with_zero_hom_class
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquivClass use to_mul_equiv
-
-mod TensorProduct where
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
-
-  pub mod AlgebraTensorModule where
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        lift, map, mk
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere, refl
-
--- An equivalence of bialgebras is an invertible bialgebra homomorphism.
-pub record BialgEquiv {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (A : Type κ)
-    ⦃cA : Coded A⦄ (B : Type μ) ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
-    ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
-    ⦃coaRB : CoalgebraStruct R B⦄ : Type (κ ⊔ μ) where
-  pub to_coalg_equiv : A ≃ₗc⟨ R ⟩ B
-  pub open to_coalg_equiv use *
-  pub map_mul'' :
-      (x y : A) → to_coalg_equiv.to_fun (x * y) ≐ to_coalg_equiv.to_fun x * to_coalg_equiv.to_fun y
-
-pub mod BialgEquiv where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄
-      {B : Type μ} ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
-    instance pub coded : Coded (BialgEquiv R A B)
-    coded = hlevel (codes, CoalgEquiv.coded)
-
-    abbrev pub mk :
-        (to_coalg_equiv : A ≃ₗc⟨ R ⟩ B)
-        (map_mul' : (x y : A)
-          → to_coalg_equiv.to_fun (x * y) ≐ to_coalg_equiv.to_fun x * to_coalg_equiv.to_fun y)
-        → BialgEquiv R A B
-    mk to_coalg_equiv map_mul' = record { to_coalg_equiv = to_coalg_equiv; map_mul'' = map_mul' }
-
-  pub map-mul' {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
-      ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
-      ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ (s : BialgEquiv R A B) (x y : A)
-      → s.to_coalg_equiv.to_fun (x * y) ≡ s.to_coalg_equiv.to_fun x * s.to_coalg_equiv.to_fun y
-  map-mul' s x y = out_eq (s.map_mul'' x y)
-
-pub from BialgEquiv use coded as BialgEquiv-coded
-
-infix 0 ◌≃ₐc⟨◌⟩◌
-abbrev pub ◌≃ₐc⟨◌⟩◌ {ℓ κ μ} :
-    (A : Type ℓ) ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-    ⦃algRA : Algebra R A⦄ ⦃coaRA : CoalgebraStruct R A⦄ (B : Type μ) ⦃cB : Coded B⦄
-    ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄ ⦃coaRB : CoalgebraStruct R B⦄
-    → Type (ℓ ⊔ μ)
 ◌≃ₐc⟨◌⟩◌ A R B = BialgEquiv R A B
-
--- `BialgEquivClass F R A B` asserts `F` is a type of bundled bialgebra equivalences
--- from `A` to `B`.
-pub record BialgEquivClass {ℓ κ μ ν} (F : Type ℓ) ⦃cF : Coded F⦄ (R : Type κ) ⦃cR : Coded R⦄
-    (A : Type μ) ⦃cA : Coded A⦄ (B : Type ν) ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-    ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
-    ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄ : Type (ℓ ⊔ κ ⊔ μ) where
-  pub to_coalg_equiv_class : CoalgEquivClass F R A B
-  pub open to_coalg_equiv_class use *
-  pub to_mul_equiv_class : MulEquivClass F A B
-  pub open to_mul_equiv_class use *
-
-instance pub BialgEquivClass-to_coalg_equiv_class {ℓ κ μ ν} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν}
-    ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-    ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
-    ⦃elF : EquivLike F A B⦄ ⦃i : BialgEquivClass F R A B⦄
-    → CoalgEquivClass F R A B
-BialgEquivClass-to_coalg_equiv_class ⦃i⦄ = i.to_coalg_equiv_class
-
-pub mod BialgEquiv where
-  abbrev pub to_mul_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
-      ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
-      ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ (e : A ≃ₐc⟨ R ⟩ B)
-      → A ≃* B
-  to_mul_equiv e = record {
-    to_equiv = Equiv.mk e.to_fun e.inv_fun e.left_inv' e.right_inv';
-    map_mul'' = e.map_mul'';
-  }
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
-    -- The bialgebra morphism underlying a bialgebra equivalence.
-    unfoldable pub to_bialg_hom : (f : A ≃ₐc⟨ R ⟩ B) → A →ₐc⟨ R ⟩ B
-    to_bialg_hom f = record {
-      to_coalg_hom = f.to_coalg_hom;
-      map_one'' = unfold DFunLike.coe in in_eq (map-one {M = A} (to_mul_equiv f));
-      map_mul'' = unfold DFunLike.coe in recode (map-mul {M = A} {N = B} (to_mul_equiv f));
-    }
-
-    -- The equivalence of types underlying a bialgebra equivalence.
-    unfoldable pub to_equiv : (A ≃ₐc⟨ R ⟩ B) → A ≃ B
-    to_equiv a = CoalgEquiv.to_equiv a.to_coalg_equiv
-
-    pub to_equiv-Injective : Injective to_equiv
-    unfolding to_equiv
-    to_equiv-Injective = Injective.fold λ a b h.
-        let p : a.to_coalg_equiv ≡ b.to_coalg_equiv =
-          Injective.unfold CoalgEquiv.to_equiv-Injective a.to_coalg_equiv b.to_coalg_equiv h in
-        λ i. record {
-          to_coalg_equiv = p i;
-          map_mul'' =
-              subst (λ c. (x y : A) → El (c.to_fun (x * y) ≡ᵖ c.to_fun x * c.to_fun y))
-                (λ j. conn_and p i j) a.map_mul'';
-        }
-
-    pub to_bialg_hom-Injective : Injective to_bialg_hom
-    unfolding to_bialg_hom to_equiv CoalgEquiv.to_equiv DFunLike.coe
-    to_bialg_hom-Injective =
-        Injective.fold
-          λ a b H. Injective.unfold to_equiv-Injective a b (Equiv.ext (BialgHom.congr_fun H))
-
-    instance abbrev pub equiv_like : EquivLike (A ≃ₐc⟨ R ⟩ B) A B
-    equiv_like = record {
-      coe' = λ f. f.to_fun;
-      inv = λ f. f.inv_fun;
-      left_inv' = unfold law in λ f. f.left_inv';
-      right_inv' = unfold law in λ f. f.right_inv';
-      coe_injective'' =
-          unfold to_bialg_hom in
-          λ x x' h _. in_eq (
-            Injective.unfold to_bialg_hom-Injective x x'
-              (Injective.unfold BialgHom.fun_like.coe_injective' _ _ h));
-    }
-
-pub from BialgEquiv use equiv_like as BialgEquiv-equiv_like
-
-pub mod BialgEquivClass where
-  pub mk {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
-      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
-      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄
-      ⦃to_coalg_equiv_class : CoalgEquivClass F R A B⦄ ⦃to_mul_equiv_class : MulEquivClass F A B⦄
-      → BialgEquivClass F R A B
-  mk ⦃to_coalg_equiv_class⦄ ⦃to_mul_equiv_class⦄ = record {
-    to_coalg_equiv_class = to_coalg_equiv_class;
-    to_mul_equiv_class = to_mul_equiv_class;
-  }
-
-pub mod BialgEquiv where
-  instance pub bialg_equiv_class {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
-      → BialgEquivClass (A ≃ₐc⟨ R ⟩ B) R A B
-  unfolding DFunLike.coe LinearMap.of_class
-  bialg_equiv_class =
-      BialgEquivClass.mk
-        ⦃to_coalg_equiv_class = CoalgEquivClass.mk
-          ⦃to_coalg_hom_class = CoalgHomClass.mk
-            ⦃to_semilinear_map_class = SemilinearMapClass.mk
-              ⦃to_add_hom_class = AddHomClass.mk
-                λ f x y. in_eq (AddHom.map-add' f.to_coalg_hom.to_linear_map.to_add_hom x y)⦄
-              ⦃to_mul_action_semi_hom_class = MulActionSemiHomClass.mk
-                λ f c x. in_eq (LinearMap.map-smul' f.to_coalg_hom.to_linear_map c x)⦄⦄
-            (λ f. in_eq (CoalgHom.counit-comp f.to_coalg_hom))
-            λ f. in_eq (CoalgHom.map-comp-comul f.to_coalg_hom)⦄⦄
-        ⦃to_mul_equiv_class = MulEquivClass.mk
-          ⦃to_mul_hom_class = MulHomClass.mk λ f x y. f.map_mul'' x y⦄⦄
-
-pub from BialgEquiv use bialg_equiv_class as BialgEquiv-bialg_equiv_class
-
-pub mod BialgEquivClass where
-  instance pub to_bialg_hom_class {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
-      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
-      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄ ⦃beF : BialgEquivClass F R A B⦄
-      → BialgHomClass F R A B
-  to_bialg_hom_class ⦃beF⦄ = record {
-    to_coalg_hom_class = beF.to_coalg_hom_class;
-    to_monoid_hom_class =
-        (MulEquivClass.to_monoid_with_zero_hom_class
-          ⦃meF = beF.to_mul_equiv_class⦄).to_monoid_hom_class;
-  }
-
-pub from BialgEquivClass use to_bialg_hom_class as BialgEquivClass-to_bialg_hom_class
-
-pub mod BialgEquiv where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
-    instance abbrev pub fun_like : FunLike (A ≃ₐc⟨ R ⟩ B) A B
-    fun_like = EquivLike.to_fun_like
-
-    instance pub ring_hom_class : RingHomClass (A ≃ₐc⟨ R ⟩ B) A B
-    ring_hom_class = AlgHomClass-to_ring_hom_class {R = R}
-
-pub from BialgEquiv use fun_like as BialgEquiv-fun_like, ring_hom_class as BialgEquiv-ring_hom_class
-
-pub mod BialgEquivClass where
-  instance pub to_alg_equiv_class {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
-      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
-      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄ ⦃beF : BialgEquivClass F R A B⦄
-      → AlgEquivClass F R A B
-  to_alg_equiv_class {F} {A} ⦃algRB⦄ ⦃beF⦄ = record {
-    to_ring_equiv_class = record {
-      to_mul_equiv_class =
-          MulEquivClass.mk
-            ⦃to_mul_hom_class = MulHomClass.mk (recode (
-                map-mul
-                  ⦃mhF = (AlgHom.non_unital_alg_hom_class {F = F} {A = A}
-                    ⦃algRB = algRB⦄).to_mul_hom_class⦄))⦄;
-      to_add_equiv_class =
-          AddEquivClass.mk
-            ⦃to_add_hom_class = AddHomClass.mk (recode (map-add ⦃ahF = beF.to_add_hom_class⦄))⦄;
-    };
-    commutes' = recode (AlgHomClass.commutes {F = F} {A = A} ⦃algRB = algRB⦄);
-  }
-
-pub from BialgEquivClass use to_alg_equiv_class as BialgEquivClass-to_alg_equiv_class
-
-abbrev pub BialgEquivClassᵖ {ℓ κ μ ν} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (R : Type κ) ⦃cR : Coded R⦄ (A : Type μ) ⦃cA : Coded A⦄ (B : Type ν)
-    ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-    ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
-    ⦃elF : EquivLike F A B⦄
-    → Ω
-BialgEquivClassᵖ F R A B = ⟪ BialgEquivClass F R A B ⟫
-
-pub mod BialgEquivClass where
-  instance abbrev pub encodes {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
-      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
-      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄
-      → Enc (BialgEquivClass F R A B)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
-      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
-      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄
-      → Mere (BialgEquivClass F R A B)
-  mere = Root.mere λ x _ _. x
-
-pub from BialgEquivClass use encodes as BialgEquivClass-encodes, mere as BialgEquivClass-mere
-
-pub BialgEquivClass-to_mul_equiv_class {ℓ κ μ ν} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν}
-    ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-    ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
-    ⦃elF : EquivLike F A B⦄ ⦃i : BialgEquivClass F R A B⦄
-    → MulEquivClass F A B
-BialgEquivClass-to_mul_equiv_class ⦃i⦄ = i.to_mul_equiv_class
-
-pub mod BialgEquivClass where
-  -- Reinterpret an element of a type of bialgebra equivalences as a bialgebra equivalence.
-  unfoldable pub to_bialg_equiv {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      {B : Type ν} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
-      ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄
-      ⦃coaRB : CoalgebraStruct R B⦄ ⦃elF : EquivLike F A B⦄ ⦃beF : BialgEquivClass F R A B⦄ (f : F)
-      → A ≃ₐc⟨ R ⟩ B
-  to_bialg_equiv {R} {A} {B} f = record {
-    to_coalg_equiv = CoalgEquiv.of_class f;
-    map_mul'' =
-        unfold BialgHomClass.to_bialg_hom CoalgEquiv.of_class CoalgHom.of_class in
-        recode (BialgHom.map-mul' (BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} f));
-  }
-
-pub mod BialgEquiv where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
-    -- The algebra equivalence underlying a bialgebra equivalence.
-    unfoldable pub to_alg_equiv : (f : A ≃ₐc⟨ R ⟩ B) → A ≃ₐ⟨ R ⟩ B
-    to_alg_equiv f = record {
-      to_equiv = Equiv.mk f.to_fun f.inv_fun f.left_inv' f.right_inv';
-      map_mul'' = unfold DFunLike.coe in recode (map-mul {M = A} {N = B} (to_mul_equiv f));
-      map_add'' = unfold DFunLike.coe in recode (map-add {M = A} {N = B} f.to_coalg_equiv);
-      commutes'' =
-          unfold to_bialg_hom DFunLike.coe in
-          enc {P = (r : R) → ⟦ to_bialg_hom f ⟧ (⟦ algebra_map R A ⟧ r) ≡ ⟦ algebra_map R B ⟧ r}
-            (AlgHomClass.commutes {A = A} (to_bialg_hom f));
-    }
-
-    pub to_equiv_inj : {e₁ e₂ : A ≃ₐc⟨ R ⟩ B} → to_equiv e₁ ≡ to_equiv e₂ ↔ e₁ ≡ e₂
-    to_equiv_inj = Injective.eq_iff to_equiv-Injective
-
-    instance abbrev pub equiv_like-coe : CoeFun (A ≃ₐc⟨ R ⟩ B)
-    equiv_like-coe = record { Arrow = A → B; fn = DFunLike.coe {β = λ _. B} }
-
-    pub to_bialg_hom_inj : {e₁ e₂ : A ≃ₐc⟨ R ⟩ B}
-        → BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} e₁ ≡ BialgHomClass.to_bialg_hom e₂
-          ↔ e₁ ≡ e₂
-    unfolding to_bialg_hom BialgHomClass.to_bialg_hom DFunLike.coe
-    to_bialg_hom_inj {e₁} {e₂} =
-        (Injective.unfold to_bialg_hom-Injective e₁ e₂, ap BialgHomClass.to_bialg_hom)
-
-    pub coe-mk : (e : A ≃ₗc⟨ R ⟩ B) (h : (x y : A) → e.to_fun (x * y) ≐ e.to_fun x * e.to_fun y)
-        → CoalgEquiv.of_class (mk e h) ≡ e
-    unfolding AddEquivClass.to_add_equiv CoalgEquiv.of_class CoalgHom.of_class DFunLike.coe
-        EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-    coe-mk e h = mathlib.Prelude.Base.refl
-
-    instance abbrev pub fun_like-coe : CoeFun (A ≃ₐc⟨ R ⟩ B)
-    fun_like-coe = record { Arrow = A → B; fn = DFunLike.coe {β = λ _. B} }
-
-    pub coe-coe :
-        (e : A ≃ₐc⟨ R ⟩ B) → ⟦ BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} e ⟧ ≡ ⟦ e ⟧
-    unfolding BialgHomClass.to_bialg_hom DFunLike.coe
-    coe-coe e = mathlib.Prelude.Base.refl
-
-    pub to_coalg_equiv-eq-coe : (f : A ≃ₐc⟨ R ⟩ B) → f.to_coalg_equiv ≡ CoalgEquiv.of_class f
-    unfolding AddEquivClass.to_add_equiv CoalgEquiv.of_class CoalgHom.of_class DFunLike.coe
-        EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-    to_coalg_equiv-eq-coe f = mathlib.Prelude.Base.refl
-
-    pub to_bialg_hom-eq-coe : (f : A ≃ₐc⟨ R ⟩ B) → to_bialg_hom f ≡ BialgHomClass.to_bialg_hom f
-    unfolding to_bialg_hom BialgHomClass.to_bialg_hom DFunLike.coe
-    to_bialg_hom-eq-coe f = mathlib.Prelude.Base.refl
-
-    pub coe-to_coalg_equiv : (e : A ≃ₐc⟨ R ⟩ B) → ⟦ to_alg_equiv e ⟧ ≡ ⟦ e ⟧
-    unfolding to_alg_equiv DFunLike.coe
-    coe-to_coalg_equiv e = mathlib.Prelude.Base.refl
-
-    pub coe-to_bialg_hom :
-        (e : A ≃ₐc⟨ R ⟩ B) → ⟦ BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} e ⟧ ≡ ⟦ e ⟧
-    unfolding BialgHomClass.to_bialg_hom DFunLike.coe
-    coe-to_bialg_hom e = mathlib.Prelude.Base.refl
-
-    pub coe-to_alg_equiv : (e : A ≃ₐc⟨ R ⟩ B) → ⟦ to_alg_equiv e ⟧ ≡ ⟦ e ⟧
-    unfolding to_alg_equiv DFunLike.coe
-    coe-to_alg_equiv e = mathlib.Prelude.Base.refl
-
-    pub to_coalg_equiv-to_coalg_hom : (e : A ≃ₐc⟨ R ⟩ B)
-        → CoalgHom.of_class {R = R} {A = A} {B = B} e
-          ≡ CoalgHom.of_class (BialgHomClass.to_bialg_hom {R = R} {A = A} {B = B} e)
-    unfolding BialgHomClass.to_bialg_hom CoalgHom.of_class DFunLike.coe
-    to_coalg_equiv-to_coalg_hom e = CoalgHom.ext λ x. mathlib.Prelude.Base.refl
-
-    pub ext : {e e' : A ≃ₐc⟨ R ⟩ B} (h : (x : A) → ⟦ e ⟧ x ≡ ⟦ e' ⟧ x) → e ≡ e'
-    ext {e} {e'} h = DFunLike.ext e e' h
-
-    pub ext_iff : {e e' : A ≃ₐc⟨ R ⟩ B} → e ≡ e' ↔ ((x : A) → ⟦ e ⟧ x ≡ ⟦ e' ⟧ x)
-    ext_iff = (λ h x. rw h Root.refl, ext)
-
-    pub congr_arg : {e : A ≃ₐc⟨ R ⟩ B} {x x' : A} → x ≡ x' → ⟦ e ⟧ x ≡ ⟦ e ⟧ x'
-    congr_arg h = search DFunLike.congr_arg
-
-    pub congr_fun : {e e' : A ≃ₐc⟨ R ⟩ B} (h : e ≡ e') (x : A) → ⟦ e ⟧ x ≡ ⟦ e' ⟧ x
-    congr_fun h x = search
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃coaRA : CoalgebraStruct R A⦄ where
-    -- The identity map is a bialgebra equivalence.
-    unfoldable pub refl : A ≃ₐc⟨ R ⟩ A
-    refl = record {
-      to_coalg_equiv = CoalgEquiv.refl R A;
-      map_mul'' =
-          unfold BialgHom.id CoalgEquiv.refl in recode (BialgHom.map-mul' (BialgHom.id R A));
-    }
-
-    pub refl_apply : (x : A) → ⟦ refl ⟧ x ≡ x
-    unfolding refl CoalgEquiv.refl DFunLike.coe
-    refl_apply x = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃coaRA : CoalgebraStruct R A⦄ where
-    pub refl_to_coalg_equiv : CoalgEquiv.of_class (refl R A) ≡ CoalgEquiv.refl R A
-    unfolding AddEquivClass.to_add_equiv refl CoalgEquiv.of_class CoalgHom.of_class DFunLike.coe
-        EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-    refl_to_coalg_equiv = mathlib.Prelude.Base.refl
-
-    pub refl_to_bialg_hom : BialgHomClass.to_bialg_hom (refl R A) ≡ BialgHom.id R A
-    unfolding refl BialgHom.id BialgHomClass.to_bialg_hom CoalgEquiv.refl DFunLike.coe
-    refl_to_bialg_hom = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
-      ⦃cB : Coded B⦄ where
-    mod _ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-        ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
-        (e : A ≃ₐc⟨ R ⟩ B) where
-      -- Bialgebra equivalences are symmetric.
-      unfoldable pub symm : B ≃ₐc⟨ R ⟩ A
-      symm = record {
-        to_coalg_equiv = CoalgEquiv.symm (CoalgEquiv.of_class e);
-        map_mul'' =
-            unfold AddEquivClass.to_add_equiv CoalgEquiv.of_class CoalgEquiv.symm DFunLike.coe
-              MulEquiv.symm MulEquivClass.to_mul_equiv SemilinearEquivClass.semilinear_equiv in
-            recode (MulEquiv.map-mul' (MulEquiv.symm
-              (MulEquivClass.to_mul_equiv ⦃meF = bialg_equiv_class.to_mul_equiv_class⦄ e)));
-      }
-
-      pub symm_to_coalg_equiv :
-          CoalgEquiv.of_class {R = R} {A = B} {B = A} symm ≡ CoalgEquiv.symm (CoalgEquiv.of_class e)
-      unfolding AddEquivClass.to_add_equiv symm CoalgEquiv.of_class CoalgHom.of_class DFunLike.coe
-          EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-      symm_to_coalg_equiv = mathlib.Prelude.Base.refl
-
-      pub inv_fun-eq_symm : e.inv_fun ≡ ⟦ symm ⟧
-      unfolding AddEquivClass.to_add_equiv symm CoalgEquiv.of_class CoalgEquiv.symm DFunLike.coe
-          EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-      inv_fun-eq_symm = mathlib.Prelude.Base.refl
-
-      pub coe-to_equiv_symm : Equiv.symm (to_equiv e) ≡ EquivLike.to_equiv symm
-      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgEquiv.to_equiv CoalgHom.of_class DFunLike.coe EquivLike.to_equiv
-          SemilinearEquivClass.semilinear_equiv
-      coe-to_equiv_symm = mathlib.Prelude.Base.refl
-
-      pub to_equiv_symm : to_equiv symm ≡ Equiv.symm (to_equiv e)
-      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgEquiv.to_equiv CoalgHom.of_class DFunLike.coe EquivLike.to_equiv
-          SemilinearEquivClass.semilinear_equiv
-      to_equiv_symm = mathlib.Prelude.Base.refl
-
-      pub coe-to_equiv : ⟦ to_equiv e ⟧ ≡ ⟦ e ⟧
-      unfolding to_equiv CoalgEquiv.to_equiv DFunLike.coe
-      coe-to_equiv = mathlib.Prelude.Base.refl
-
-      pub coe_symm_to_equiv : ⟦ Equiv.symm (to_equiv e) ⟧ ≡ ⟦ symm ⟧
-      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgEquiv.to_equiv DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-      coe_symm_to_equiv = mathlib.Prelude.Base.refl
-
-    mod _ {ν} {C : Type ν} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
-        ⦃sC : Semiring C⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃algRC : Algebra R C⦄
-        ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
-        ⦃coaRC : CoalgebraStruct R C⦄ where
-      -- Bialgebra equivalences are transitive.
-      unfoldable pub trans : (e₁₂ : A ≃ₐc⟨ R ⟩ B) (e₂₃ : B ≃ₐc⟨ R ⟩ C) → A ≃ₐc⟨ R ⟩ C
-      trans e₁₂ e₂₃ = record {
-        to_coalg_equiv =
-            CoalgEquiv.trans {B = B} (CoalgEquiv.of_class e₁₂) (CoalgEquiv.of_class e₂₃);
-        map_mul'' =
-            unfold CoalgEquiv.of_class CoalgEquiv.trans CoalgHom.comp CoalgHom.of_class DFunLike.coe
-              Equiv.trans EquivLike.to_equiv LinearMap.of_class MulEquiv.trans
-              MulEquivClass.to_mul_equiv in
-            recode (MulEquiv.map-mul' (
-              MulEquiv.trans
-                (MulEquivClass.to_mul_equiv ⦃meF = bialg_equiv_class.to_mul_equiv_class⦄ e₁₂)
-                (MulEquivClass.to_mul_equiv ⦃meF = bialg_equiv_class.to_mul_equiv_class⦄ e₂₃)));
-      }
-
-      pub trans_apply : (e₁₂ : A ≃ₐc⟨ R ⟩ B) (e₂₃ : B ≃ₐc⟨ R ⟩ C) (x : A)
-          → ⟦ trans e₁₂ e₂₃ ⟧ x
-            ≡ ⟦ CoalgEquiv.of_class {R = R} {A = B} {B = C} e₂₃ ⟧
-                (⟦ CoalgEquiv.of_class {R = R} {A = A} {B = B} e₁₂ ⟧ x)
-      unfolding trans CoalgEquiv.trans CoalgHom.comp CoalgHom.of_class DFunLike.coe
-          LinearMap.of_class
-      trans_apply e₁₂ e₂₃ x = mathlib.Prelude.Base.refl
-
-      pub trans_to_coalg_equiv : {e₁₂ : A ≃ₐc⟨ R ⟩ B} {e₂₃ : B ≃ₐc⟨ R ⟩ C}
-          → CoalgEquiv.of_class {R = R} {A = A} {B = C} (trans e₁₂ e₂₃)
-            ≡ CoalgEquiv.trans {B = B} (CoalgEquiv.of_class e₁₂) (CoalgEquiv.of_class e₂₃)
-      unfolding AddEquivClass.to_add_equiv trans CoalgEquiv.of_class CoalgHom.comp CoalgHom.of_class
-          DFunLike.coe Equiv.trans EquivLike.to_equiv LinearEquiv.trans LinearMap.of_class
-          SemilinearEquivClass.semilinear_equiv
-      trans_to_coalg_equiv = mathlib.Prelude.Base.refl
-
-      pub trans_to_bialg_hom : {e₁₂ : A ≃ₐc⟨ R ⟩ B} {e₂₃ : B ≃ₐc⟨ R ⟩ C}
-          → BialgHomClass.to_bialg_hom {R = R} {A = A} {B = C} (trans e₁₂ e₂₃)
-            ≡ BialgHom.comp {B = B}
-                (BialgHomClass.to_bialg_hom e₂₃)
-                (BialgHomClass.to_bialg_hom e₁₂)
-      unfolding trans BialgHom.comp BialgHomClass.to_bialg_hom CoalgEquiv.of_class CoalgEquiv.trans
-          CoalgHom.of_class DFunLike.coe
-      trans_to_bialg_hom = mathlib.Prelude.Base.refl
-
-      pub coe-to_equiv_trans : {e₁₂ : A ≃ₐc⟨ R ⟩ B} {e₂₃ : B ≃ₐc⟨ R ⟩ C}
-          → Equiv.trans {γ = C} (EquivLike.to_equiv {α = A} {β = B} e₁₂) (EquivLike.to_equiv e₂₃)
-            ≡ EquivLike.to_equiv (trans e₁₂ e₂₃)
-      unfolding AddEquivClass.to_add_equiv trans CoalgEquiv.of_class CoalgEquiv.trans CoalgHom.comp
-          CoalgHom.of_class DFunLike.coe Equiv.trans EquivLike.to_equiv LinearEquiv.trans
-          LinearMap.of_class SemilinearEquivClass.semilinear_equiv
-      coe-to_equiv_trans = mathlib.Prelude.Base.refl
-
-    mod _ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-        ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄ where
-      pub apply_symm_apply : (e : A ≃ₐc⟨ R ⟩ B) (x : B) → ⟦ e ⟧ (⟦ symm e ⟧ x) ≡ x
-      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgEquiv.to_equiv DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-      apply_symm_apply e x = Equiv.apply_symm_apply (to_equiv e) x
-
-      pub symm_apply_apply : (e : A ≃ₐc⟨ R ⟩ B) (x : A) → ⟦ symm e ⟧ (⟦ e ⟧ x) ≡ x
-      unfolding AddEquivClass.to_add_equiv symm to_equiv CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgEquiv.to_equiv DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-      symm_apply_apply e x = Equiv.symm_apply_apply (to_equiv e) x
-
-      pub comp_symm : (e : A ≃ₐc⟨ R ⟩ B)
-          → BialgHom.comp {B = A}
-              (BialgHomClass.to_bialg_hom e)
-              (BialgHomClass.to_bialg_hom (symm e))
-            ≡ BialgHom.id R B
-      unfolding AddEquivClass.to_add_equiv AlgEquiv.symm AlgEquiv.to_alg_hom AlgHom.comp symm
-          to_alg_equiv BialgHom.comp BialgHom.id BialgHom.to_alg_hom BialgHomClass.to_bialg_hom
-          CoalgEquiv.of_class CoalgEquiv.symm CoalgHom.comp CoalgHom.id CoalgHom.of_class
-          DFunLike.coe EquivLike.to_equiv LinearMap.of_class MulEquiv.symm RingEquiv.symm
-          RingHomClass.to_ring_hom SemilinearEquivClass.semilinear_equiv
-      comp_symm e =
-          Injective.unfold BialgHom.coe-to_alg_hom-Injective _ _
-            (AlgEquiv.comp_symm (to_alg_equiv e))
-
-      pub symm_comp : (e : A ≃ₐc⟨ R ⟩ B)
-          → BialgHom.comp {B = B}
-              (BialgHomClass.to_bialg_hom (symm e))
-              (BialgHomClass.to_bialg_hom e)
-            ≡ BialgHom.id R A
-      unfolding AddEquivClass.to_add_equiv AlgEquiv.symm AlgEquiv.to_alg_hom AlgHom.comp symm
-          to_alg_equiv BialgHom.comp BialgHom.id BialgHom.to_alg_hom BialgHomClass.to_bialg_hom
-          CoalgEquiv.of_class CoalgEquiv.symm CoalgHom.comp CoalgHom.id CoalgHom.of_class
-          DFunLike.coe EquivLike.to_equiv LinearMap.of_class MulEquiv.symm RingEquiv.symm
-          RingHomClass.to_ring_hom SemilinearEquivClass.semilinear_equiv
-      symm_comp e =
-          Injective.unfold BialgHom.coe-to_alg_hom-Injective _ _
-            (AlgEquiv.symm_comp (to_alg_equiv e))
-
-      pub to_ring_equiv-to_ring_hom : (e : A ≃ₐc⟨ R ⟩ B)
-          → RingHomClass.to_ring_hom {α = A} {β = B} (AlgEquiv.to_ring_equiv (to_alg_equiv e))
-            ≡ RingHomClass.to_ring_hom e
-      unfolding to_alg_equiv DFunLike.coe RingHomClass.to_ring_hom
-      to_ring_equiv-to_ring_hom e = mathlib.Prelude.Base.refl
-
-      pub to_alg_equiv-to_ring_hom : (e : A ≃ₐc⟨ R ⟩ B)
-          → RingHomClass.to_ring_hom {α = A} {β = B} (to_alg_equiv e) ≡ RingHomClass.to_ring_hom e
-      unfolding to_alg_equiv DFunLike.coe RingHomClass.to_ring_hom
-      to_alg_equiv-to_ring_hom e = mathlib.Prelude.Base.refl
-
-      -- If a bialgebra morphism has an inverse, it is a bialgebra isomorphism.
-      unfoldable pub of_bialg_hom :
-          (f : A →ₐc⟨ R ⟩ B) (g : B →ₐc⟨ R ⟩ A) (h₁ : BialgHom.comp f g ≐ BialgHom.id R B)
-          (h₂ : BialgHom.comp g f ≐ BialgHom.id R A)
-          → A ≃ₐc⟨ R ⟩ B
-      unfolding BialgHom.comp BialgHom.id CoalgHom.comp CoalgHom.id CoalgHom.of_class DFunLike.coe
-          LinearMap.of_class
-      of_bialg_hom f g h₁ h₂ = record {
-        to_coalg_equiv = record {
-          to_coalg_hom = f.to_coalg_hom;
-          inv_fun = ⟦ g ⟧;
-          left_inv' =
-              enc ((BialgHom.ext_iff {φ₁ = BialgHom.comp g f} {φ₂ = BialgHom.id R A}).0 (dec h₂));
-          right_inv' =
-              enc ((BialgHom.ext_iff {φ₁ = BialgHom.comp f g} {φ₂ = BialgHom.id R B}).0 (dec h₁));
-        };
-        map_mul'' = f.map_mul'';
-      }
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄
-      ⦃algRB : Algebra R B⦄ ⦃coaRA : CoalgebraStruct R A⦄ ⦃coaRB : CoalgebraStruct R B⦄
-      (f : A →ₐc⟨ R ⟩ B) (g : B →ₐc⟨ R ⟩ A) (h₁ : BialgHom.comp f g ≐ BialgHom.id R B)
-      (h₂ : BialgHom.comp g f ≐ BialgHom.id R A) where
-    pub coe-of_bialg_hom : BialgHomClass.to_bialg_hom (of_bialg_hom f g h₁ h₂) ≡ f
-    unfolding of_bialg_hom BialgHomClass.to_bialg_hom DFunLike.coe
-    coe-of_bialg_hom = mathlib.Prelude.Base.refl
-
-    pub of_bialg_hom_symm : symm (of_bialg_hom f g h₁ h₂) ≡ of_bialg_hom g f h₂ h₁
-    unfolding AddEquivClass.to_add_equiv of_bialg_hom symm CoalgEquiv.of_class CoalgEquiv.symm
-        CoalgHom.of_class DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-    of_bialg_hom_symm = mathlib.Prelude.Base.refl
-
-  -- Construct a bialgebra equiv from an algebra equiv respecting counit and comultiplication.
-  unfoldable pub of_alg_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaRA : Bialgebra R A⦄
-      ⦃biaRB : Bialgebra R B⦄ (f : A ≃ₐ⟨ R ⟩ B)
-      (counit_comp : AlgHom.comp (Bialgebra.counit_alg_hom R B) (AlgEquiv.to_alg_hom f)
-        ≐ Bialgebra.counit_alg_hom R A)
-      (map_comp_comul : AlgHom.comp
-          (Algebra.TensorProduct.map (AlgEquiv.to_alg_hom f) (AlgEquiv.to_alg_hom f))
-          (Bialgebra.comul_alg_hom R A)
-        ≐ AlgHom.comp (Bialgebra.comul_alg_hom R B) (AlgEquiv.to_alg_hom f))
-      → A ≃ₐc⟨ R ⟩ B
-  unfolding AlgEquiv.to_alg_hom AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
-      Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
-      Bialgebra.comul_alg_hom Bialgebra.counit_alg_hom DFunLike.coe LinearMap.compl₂ LinearMap.flip
-      LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars RingHomClass.to_ring_hom
-      TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
-      TensorProduct.AlgebraTensorModule.mk TensorProduct.map
-  of_alg_equiv {R} {A} {B} f counit_comp map_comp_comul = record {
-    to_coalg_equiv = record {
-      to_coalg_hom = record {
-        to_linear_map = record {
-          to_add_hom = record { to_fun = f.to_equiv.0; map_add'' = recode (AlgEquiv.map-add' f) };
-          map_smul'' = enc (
-              map-smul
-                ⦃mahF = (NonUnitalAlgHomClass.linear_map_class {R = R} {A = A}
-                  {B = B}).to_mul_action_semi_hom_class⦄
-                f);
-        };
-        counit_comp' = in_eq (ap AlgHom.to_linear_map (out_eq counit_comp));
-        map_comp_comul' = in_eq (ap AlgHom.to_linear_map (out_eq map_comp_comul));
-      };
-      inv_fun = Equiv.inv_fun f.to_equiv;
-      left_inv' = equiv_left f.to_equiv;
-      right_inv' = equiv_right f.to_equiv;
-    };
-    map_mul'' = recode (AlgEquiv.map-mul' f);
-  }
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaRA : Bialgebra R A⦄
-      ⦃biaRB : Bialgebra R B⦄ (f : A ≃ₐ⟨ R ⟩ B)
-      (counit_comp : AlgHom.comp (Bialgebra.counit_alg_hom R B) (AlgEquiv.to_alg_hom f)
-        ≐ Bialgebra.counit_alg_hom R A)
-      (map_comp_comul : AlgHom.comp
-          (Algebra.TensorProduct.map (AlgEquiv.to_alg_hom f) (AlgEquiv.to_alg_hom f))
-          (Bialgebra.comul_alg_hom R A)
-        ≐ AlgHom.comp (Bialgebra.comul_alg_hom R B) (AlgEquiv.to_alg_hom f)) where
-    pub of_alg_equiv_apply :
-        (a : A) → ⟦ of_alg_equiv f counit_comp map_comp_comul ⟧ a ≡ f.to_equiv.0 a
-    unfolding of_alg_equiv DFunLike.coe
-    of_alg_equiv_apply a = mathlib.Prelude.Base.refl
-
-    pub to_linear_map-of_alg_equiv :
-        (AlgEquiv.to_linear_equiv (to_alg_equiv
-            (of_alg_equiv f counit_comp map_comp_comul))).to_linear_map
-        ≡ (AlgEquiv.to_linear_equiv f).to_linear_map
-    unfolding AlgEquiv.to_linear_equiv of_alg_equiv to_alg_equiv
-    to_linear_map-of_alg_equiv = mathlib.Prelude.Base.refl
-
-  -- Promotes a bijective bialgebra homomorphism to a bialgebra equivalence.
-  unfoldable pub of_bijective {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaRA : Bialgebra R A⦄
-      ⦃biaRB : Bialgebra R B⦄ (f : A →ₐc⟨ R ⟩ B) (hf : Bijective ⟦ f ⟧)
-      → A ≃ₐc⟨ R ⟩ B
-  unfolding AlgEquiv.of_bijective AlgEquiv.to_alg_hom AlgHom.comp BialgHom.to_alg_hom DFunLike.coe
-      Equiv.of_bijective RingEquiv.of_bijective RingHomClass.to_ring_hom
-  of_bijective f hf =
-      of_alg_equiv (AlgEquiv.of_bijective (BialgHom.to_alg_hom f) hf)
-        (in_eq (BialgHom.counit_alg_hom-comp f)) (in_eq (BialgHom.map-comp-comul_alg_hom f))
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaRA : Bialgebra R A⦄
-      ⦃biaRB : Bialgebra R B⦄ (f : A →ₐc⟨ R ⟩ B) (hf : Bijective ⟦ f ⟧) where
-    pub of_bijective_apply : (a : A) → ⟦ of_bijective f hf ⟧ a ≡ ⟦ f ⟧ a
-    unfolding AlgEquiv.of_bijective of_alg_equiv of_bijective BialgHom.to_alg_hom DFunLike.coe
-        RingEquiv.of_bijective RingHomClass.to_ring_hom
-    of_bijective_apply a = mathlib.Prelude.Base.refl
-
-    pub coe-of_bijective : ⟦ of_bijective f hf ⟧ ≡ ⟦ f ⟧
-    unfolding AlgEquiv.of_bijective of_alg_equiv of_bijective BialgHom.to_alg_hom DFunLike.coe
-        RingEquiv.of_bijective RingHomClass.to_ring_hom
-    coe-of_bijective = mathlib.Prelude.Base.refl
-
-pub from BialgEquiv use
-    equiv_like-coe as BialgEquiv-equiv_like-coe, fun_like-coe as BialgEquiv-fun_like-coe
-
--- ── rulesets
-pub ruleset unmarked = (BialgEquivClass-to_mul_equiv_class)
-
-pub ruleset simps = (BialgEquiv.to_equiv_symm, BialgEquiv.to_alg_equiv-to_ring_hom,
-    BialgEquiv.refl_to_bialg_hom, BialgEquiv.refl_apply, BialgEquiv.symm_to_coalg_equiv,
-    BialgEquiv.of_bijective_apply, BialgEquiv.to_bialg_hom-eq-coe, BialgEquiv.coe_symm_to_equiv,
-    BialgEquiv.symm_comp, BialgEquiv.apply_symm_apply, BialgEquiv.coe-to_equiv,
-    BialgEquiv.refl_to_coalg_equiv, BialgEquiv.symm_apply_apply, BialgEquiv.coe-to_bialg_hom,
-    BialgEquiv.coe-of_bijective, BialgEquiv.to_equiv_inj, BialgEquiv.of_alg_equiv_apply,
-    BialgEquiv.comp_symm, BialgEquiv.coe-to_equiv_trans, BialgEquiv.trans_to_bialg_hom,
-    BialgEquiv.trans_to_coalg_equiv, BialgEquiv.coe-of_bialg_hom, BialgEquiv.coe-to_alg_equiv,
-    BialgEquiv.coe-mk, BialgEquiv.to_coalg_equiv-eq-coe, BialgEquiv.to_bialg_hom_inj,
-    BialgEquiv.to_ring_equiv-to_ring_hom, BialgEquiv.trans_apply, BialgEquiv.coe-to_coalg_equiv,
-    BialgEquiv.coe-coe, BialgEquiv.to_linear_map-of_alg_equiv)

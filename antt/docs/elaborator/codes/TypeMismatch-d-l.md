@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `TypeMismatch`, codes from `d` to `l`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `dimension-argument-in-a-face-not-plain` | `DimensionArgumentInAFaceNotPlain` | In a face, an earlier path constructor is given one of its dimensions by a name, or as level arguments. | `constructor: NamedItem` |
 | `dimension-binder-annotated-otherwise` | `DimensionBinderAnnotatedOtherwise` | A binder at an extension type is annotated with something other than `𝕀`. | none |
 | `dimension-bound-by-an-implicit-pattern` | `DimensionBoundByAnImplicitPattern` | In a clause, a pattern `{x = p}` stands where a dimension of an extension type in the function's signature is bound. `written`: the name that the pattern gives, `x`. | `arity: usize`; `written: NamedItem` |
@@ -31,3 +29,5 @@ Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are
 | `kept-field-has-another-type` | `KeptFieldHasAnotherType` | `record r { … }` keeps a field of `r` whose type names a field that is given anew, and there the field's type is another. `names`: the earlier field that its type names. `expected`: the field's type beside the fields that are given. `actual`: its type in `r`. `in_part`: the update gives fields inside it. | `field: NamedItem`; `names: Box<NamedItem>`; `expected: ShownTerm`; `actual: ShownTerm`; `reason: Reason`; `in_part: bool` |
 | `level-argument-of-a-path-type-is-another` | `LevelArgumentOfAPathTypeIsAnother` | A constructor's type ends in a path-type definition whose level argument is written, and is another level than the declaration's. `declared`: the type that the constructor is declared under. | `path_type: NamedItem`; `declared: Box<NamedItem>`; `is_in: ShownLevel`; `given: ShownLevel` |
 | `level-arguments-not-after-the-name` | `LevelArgumentsNotAfterTheName` | Level arguments `{ℓ}` stand after another argument. | none |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

@@ -1,10 +1,10 @@
+
+
+-- Copyright 2026 Anthropic PBC
 -- expect: reject [BoundaryMismatch] claim
+-- SPDX-License-Identifier: Apache-2.0
 -- theory: E5
 -- twin: accept/theory/E5UnderAFunctionAndARecord.core.antt; broken: a second field, which is read
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-data Void : Type 0 where
-
 claim : (A : Type 0) (r s : {no : Void; a : A}) → Path {no : Void; a : A} r s
 claim = λ A r s. ⟨_⟩ r
+data Void : Type 0 where

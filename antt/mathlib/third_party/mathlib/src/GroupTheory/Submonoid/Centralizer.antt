@@ -1,307 +1,307 @@
--- Copyright (c) 2021 Thomas Browning. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Thomas Browning
--- Modified by Anthropic, 2026-12-13
---
--- # Centralizers of magmas and monoids
---
--- ## Main definitions
---
--- * `Submonoid.centralizer`: the centralizer of a subset of a monoid
--- * `AddSubmonoid.centralizer`: the centralizer of a subset of an additive monoid
---
--- We provide `Subgroup.centralizer`, `AddSubgroup.centralizer` in other files.
 
-from mathlib.Algebra.Group.Monoid use
-    AddMonoid, AddZero-to_add, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
-    MulOneClass-to_mul_one
-from mathlib.Algebra.Group.Semigroup use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          (SetLike.mem-coe.1 (le ⬝ b ⬝ h₂))
+        (iff_by (eqv (mem-centralizer_iff {S = S} {z = a})))
+        (iff_by (eqv (mem-centralizer_iff {S = S} {z = a})))
+        (rw (coe-centralizer s, coe-top) Set.add_centralizer-eq-top_iff_subset)
+        (rw (coe-centralizer s, coe-top) Set.centralizer-eq-top_iff_subset)
+        Set.add_centralizer-add_centralizer_comm_of_comm hcomm a (SetLike.mem-coe.1 (le ⬝ a ⬝ h₁)) b
+        λ a ha b hb. Set.centralizer-centralizer_comm_of_comm hcomm a (h a ha) b (h b hb)
+      (hcomm : Set.Pairwise s AddCommuteᵖ)
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {s : AddSubmonoid M}
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {s : Set M}
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {s : Set M}
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {S : Type κ} ⦃cS : Coded S⦄
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ → centralizer Set.univ ≡ center M
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {s : Set M}
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {s : Set M} (hcomm : Set.Pairwise s Commuteᵖ)
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃slSM : SetLike S M⦄
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → centralizer Set.univ ≡ center M
+      add-mem-add_centralizer, add_center-subset-add_centralizer,
+      add_center, add_centralizer, center, centralizer
+      add_centralizer-add_centralizer-add_centralizer, add_centralizer-add_centralizer_comm_of_comm,
+      add_centralizer-eq-top_iff_subset, add_centralizer-subset, add_centralizer-univ,
+      add_mem'' = λ _ _. Set.add-mem-add_centralizer;
+      carrier = Set.add_centralizer S;
+      carrier = Set.centralizer S;
+      center-subset-centralizer, centralizer-centralizer-centralizer,
+      centralizer-centralizer_comm_of_comm, centralizer-eq-top_iff_subset, centralizer-subset,
+      centralizer-univ, mul-mem-centralizer, one-mem-centralizer,
+      decidable_of_iff' (∀ᵖ λ (b : M). b ∈ᵖ S →ᵖ b * a ≡ᵖ a * b)
+      decidable_of_iff' (∀ᵖ λ (b : M). b ∈ᵖ S →ᵖ b + a ≡ᵖ a + b)
+      grind (Set.subset-add_centralizer-add_centralizer, closure-le)
+      h : (x : M) → x ∈ closure s → x ∈ Set.centralizer (Set.centralizer s)
+      h x hx = closure-le-centralizer-centralizer s ⬝ x ⬝ hx
+      Iff.trans (SetLike.ext'_iff {B = M})
+      Iff.trans (SetLike.ext'_iff {B = M})
+      IsAddCommutative-closure M (Set.Pairwise.fold λ a ha b hb _. in_eq (SetLike.add_comm ha hb))
+      IsAddCommutative.of_SetLike-add_comm λ a h₁ b h₂.
+      IsMulCommutative-closure M (Set.Pairwise.fold λ a ha b hb _. in_eq (SetLike.mul_comm ha hb))
+      IsMulCommutative.of_SetLike-mul_comm {S = Submonoid M}
+      let le = closure-le-centralizer-centralizer s in
+      mul_mem'' = λ _ _. Set.mul-mem-centralizer;
+      Set.Subset.fold λ x hx. Set.subset-add_centralizer-add_centralizer ⬝ x ⬝ hx
+      SetLike.ext' (Set.add_centralizer-add_centralizer-add_centralizer s)
+      SetLike.ext' (Set.centralizer-centralizer-centralizer s)
+      subset-add_centralizer-add_centralizer, subset-centralizer-centralizer,
+      zero-mem-add_centralizer
+      {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : AddMonoid M⦄
+      {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : AddMonoid M⦄ → AddSubmonoid M
+      {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : Monoid M⦄ → Submonoid M
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (s : Set M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (s : Set M) → center M ≤ centralizer s
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {S : Set M} (a : M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (s : Set M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (s : Set M) → center M ≤ centralizer s
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {S : Set M} (a : M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {s : Set M} → centralizer s ≡ ⊤ ↔ s ⊆ ⟦ center M ⟧
+      → (centralizer S).to_add_subsemigroup ≡ AddSubsemigroup.centralizer S
+      → (centralizer S).to_subsemigroup ≡ Subsemigroup.centralizer S
+      → centralizer (Set.add_centralizer (Set.add_centralizer s)) ≡ centralizer s
+      → centralizer (Set.centralizer (Set.centralizer s)) ≡ centralizer s
+      → centralizer s ≡ ⊤ ↔ s ⊆ ⟦ center M ⟧
+      → centralizer T ≤ centralizer S
+      → centralizer T ≤ centralizer S
+      → closure s ≤ centralizer ⟦ centralizer s ⟧
+      → closure s ≤ centralizer ⟦ centralizer s ⟧
+      → Decidable (a ∈ᵖ centralizer S)
+      → Decidable (a ∈ᵖ centralizer S)
+      → IsAddCommutative (↥ (closure s))
+      → IsAddCommutative (↥ (closure ⟦ s ⟧ˢ⟨ slSM ⟩))
+      → IsMulCommutative (↥ (closure s))
+      → IsMulCommutative (↥ (closure ⟦ s ⟧ˢ⟨ slSM ⟩))
+      → s ≤ centralizer ⟦ centralizer ⟦ s ⟧ ⟧
+      → s ≤ centralizer ⟦ centralizer ⟦ s ⟧ ⟧
+      → z ∈ centralizer S ↔ ((g : M) → g ∈ S → g * z ≡ z * g)
+      → z ∈ centralizer S ↔ ((g : M) → g ∈ S → g + z ≡ z + g)
+      → ⟦ centralizer S ⟧ ≡ Set.add_centralizer S
+      → ⟦ centralizer S ⟧ ≡ Set.centralizer S
+      ⦃acMs : IsAddCommutative (Subtype λ (x : M). x ∈ᵖ s)⦄
+      ⦃dMS : Decidable (∀ᵖ λ (b : M). b ∈ᵖ S →ᵖ b * a ≡ᵖ a * b)⦄
+      ⦃dMS : Decidable (∀ᵖ λ (b : M). b ∈ᵖ S →ᵖ b + a ≡ᵖ a + b)⦄
+      ⦃mmSM : MulMemClass S M⦄ (s : S) ⦃mcMs : IsMulCommutative (Subtype λ (x : M). x ∈ᵖ s)⦄
+      ⦃slSM : SetLike S M⦄ ⦃amSM : AddMemClass S M⦄ (s : S)
     AddCommuteᵖ, AddSemiconjByᵖ, AddSemigroup-to_add, Commuteᵖ, IsAddCommutative, IsMulCommutative,
-    SemiconjByᵖ, Semigroup-to_mul
-from mathlib.Algebra.Group.Submonoid.Defs use
+    AddMemClass, AddMemClass-to_add_semigroup, MulMemClass, MulMemClass-to_semigroup
+    AddMonoid, AddZero-to_add, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
     AddSubmonoid, AddSubmonoid-add_submonoid_class, AddSubmonoid-coded, AddSubmonoid-has_top,
     AddSubmonoid-partial_order, AddSubmonoid-set_like, AddSubmonoid-set_like-coe,
     AddSubmonoid-set_like-sort, AddSubmonoidClass-to_add_mem_class, Submonoid, Submonoid-coded,
+    AddSubmonoid.coe-centralizer, Submonoid.centralizer-centralizer-centralizer)
+    Coded, El-coded, Subtype, dec, enc, eqv, iff_by, in_eq, refl, ∀ᵖ, ↥◌, ◌*◌, ◌+◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
+    MulOneClass-to_mul_one
+    one_mem'' = Set.one-mem-centralizer;
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
+    SemiconjByᵖ, Semigroup-to_mul
     Submonoid-has_top, Submonoid-partial_order, Submonoid-set_like, Submonoid-set_like-coe,
     Submonoid-set_like-sort, Submonoid-submonoid_class, SubmonoidClass-to_mul_mem_class
+    Submonoid.centralizer-eq-top_iff_subset, AddSubmonoid.centralizer-centralizer-centralizer,
+    Submonoid.coe-centralizer, AddSubmonoid.centralizer-univ,
+    to_add_subsemigroup = record {
+    to_subsemigroup = record {
+    where
+    zero_mem'' = Set.zero-mem-add_centralizer;
+    };
+    };
+    ◌∈◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+  -- commutative monoid.
+  -- If all the elements of a set `s` commute, then `closure s` forms an additive
+  -- If all the elements of a set `s` commute, then `closure s` is a commutative monoid.
+  -- The centralizer of a subset of a monoid `M`.
+  -- The centralizer of a subset of an additive monoid.
+  center-le-centralizer s = Set.add_center-subset-add_centralizer s
+  center-le-centralizer s = Set.center-subset-centralizer s
+  centralizer S = record {
+  centralizer S = record {
+  centralizer-centralizer-centralizer M {s} =
+  centralizer-centralizer-centralizer M {s} =
+  centralizer-eq-top_iff_subset {M} {s} =
+  centralizer-eq-top_iff_subset {M} {s} =
+  centralizer-le h = Set.add_centralizer-subset h
+  centralizer-le h = Set.Subset.fold λ x hx. Set.centralizer-subset h ⬝ x ⬝ hx
+  centralizer-to_add_subsemigroup S = refl
+  centralizer-to_subsemigroup S = refl
+  centralizer-univ M = SetLike.ext' (Set.add_centralizer-univ M)
+  centralizer-univ M = SetLike.ext' (Set.centralizer-univ M)
+  closure-le-centralizer-centralizer s =
+  closure-le-centralizer-centralizer s = grind (Set.subset-centralizer-centralizer, closure-le)
+  coe-centralizer S = refl
+  coe-centralizer S = refl
+  decidable_mem_centralizer {M} {S} a =
+  decidable_mem_centralizer {M} {S} a =
+  instance abbrev pub decidable_mem_centralizer {ℓ} :
+  instance abbrev pub decidable_mem_centralizer {ℓ} :
+  instance pub is_add_commutative_closure {ℓ κ} :
+  instance pub is_mul_commutative_closure {ℓ κ} :
+  is_add_commutative_closure M s =
+  is_mul_commutative_closure M s =
+  IsAddCommutative-closure M {s} hcomm =
+  IsMulCommutative-closure M {s} hcomm =
+  le-centralizer-centralizer M =
+  le-centralizer-centralizer M = Set.Subset.fold λ x hx. Set.subset-centralizer-centralizer ⬝ x ⬝ hx
+  mem-centralizer_iff = (dec, enc)
+  mem-centralizer_iff = (dec, enc)
+  pub center-le-centralizer {ℓ} :
+  pub center-le-centralizer {ℓ} :
+  pub centralizer-centralizer-centralizer {ℓ} :
+  pub centralizer-centralizer-centralizer {ℓ} :
+  pub centralizer-eq-top_iff_subset {ℓ} :
+  pub centralizer-eq-top_iff_subset {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {s : Set M}
+  pub centralizer-le {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {S T : Set M} (h : S ⊆ T)
+  pub centralizer-le {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {S T : Set M} (h : S ⊆ T)
+  pub centralizer-to_add_subsemigroup {ℓ} :
+  pub centralizer-to_subsemigroup {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : Monoid M⦄
+  pub centralizer-univ {ℓ} :
+  pub centralizer-univ {ℓ} :
+  pub closure-le-centralizer-centralizer {ℓ} :
+  pub closure-le-centralizer-centralizer {ℓ} :
+  pub coe-centralizer {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : AddMonoid M⦄
+  pub coe-centralizer {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : Monoid M⦄
+  pub from mathlib.Algebra.Group.Center.Set use
+  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use closure, closure-le
+  pub from mathlib.Algebra.Group.Submonoid.Basic.Submonoid use closure, closure-le
+  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use coe-top
+  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use coe-top
+  pub from mathlib.Algebra.Group.Subsemigroup.Defs.SetLike use add_comm, mul_comm
+  pub from mathlib.Basic.SetLike.Basic.SetLike use ext', ext'_iff, mem-coe
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Logic.Pairwise.Set use Pairwise
+  pub IsAddCommutative-closure {ℓ} :
+  pub IsMulCommutative-closure {ℓ} :
+  pub le-centralizer-centralizer {ℓ} :
+  pub le-centralizer-centralizer {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {s : Submonoid M}
+  pub mem-centralizer_iff {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {S : Set M} {z : M}
+  pub mem-centralizer_iff {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {S : Set M} {z : M}
+  pub mod Pairwise where
+  pub mod Subset where
+  unfoldable pub centralizer {ℓ} :
+  unfoldable pub centralizer {ℓ} :
+  unfoldable pub from mathlib.Algebra.Group.Center.Set use
+  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.AddSubmonoid use center
+  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.Submonoid use center
+  unfolding AddCommuteᵖ AddSemiconjByᵖ ◌∈ᵖ◌
+  unfolding center Set Set.add_center Set.add_centralizer SetLike.coe
+  unfolding centralizer AddSubsemigroup.centralizer
+  unfolding centralizer center Set.Subsetᵖ Set.add_center Set.add_centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding centralizer center SetLike.coe
+  unfolding centralizer Set Set.Subsetᵖ Set.Unwrapᵖ Set.add_centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding centralizer Set.add_centralizer SetLike.coe
+  unfolding centralizer Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding centralizer Set.Unwrapᵖ Set.add_centralizer SetLike.coe ∀ᵖ ◌∈ᵖ◌
+  unfolding centralizer SetLike.coe
+  unfolding centralizer SetLike.coe
+  unfolding centralizer SetLike.coe ◌≤ᵖ◌
+  unfolding centralizer Subsemigroup.centralizer
+  unfolding Commuteᵖ SemiconjByᵖ ◌∈ᵖ◌
+  unfolding Set Set.center Set.centralizer SetLike.coe center
+  unfolding Set Set.Subsetᵖ Set.Unwrapᵖ Set.centralizer SetLike.coe centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set.centralizer SetLike.coe centralizer
+  unfolding Set.Subsetᵖ SetLike.coe centralizer center ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set.Subsetᵖ SetLike.coe centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set.Unwrapᵖ Set.centralizer SetLike.coe centralizer ∀ᵖ ◌∈ᵖ◌
+  unfolding SetLike.coe centralizer
+  unfolding SetLike.coe centralizer
+  unfolding SetLike.coe centralizer center
+  unfolding SetLike.coe centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+  }
+  }
+--
+--
+--
+--
+-- # Centralizers of magmas and monoids
+-- ## Main definitions
+-- * `AddSubmonoid.centralizer`: the centralizer of a subset of an additive monoid
+-- * `Submonoid.centralizer`: the centralizer of a subset of a monoid
+-- Authors: Thomas Browning
+-- Copyright (c) 2021 Thomas Browning. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We provide `Subgroup.centralizer`, `AddSubgroup.centralizer` in other files.
+-- ── rulesets
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Algebra.Group.Submonoid.Defs use
 from mathlib.Algebra.Group.Subsemigroup.Defs use
-    AddMemClass, AddMemClass-to_add_semigroup, MulMemClass, MulMemClass-to_semigroup
-use mathlib.Algebra.Group.Subsemigroup.Defs.IsAddCommutative
-use mathlib.Algebra.Group.Subsemigroup.Defs.IsMulCommutative
 from mathlib.Basic.SetLike.Basic use SetLike, SetLike-has_membership, ⟦◌⟧ˢ⟨◌⟩
 from mathlib.Core.Prelude use Decidable, ◌⊆◌
 from mathlib.Core.PropLemmas use decidable_of_iff'
 from mathlib.Data.Set.Defs use Set, Set-has_le, Set-has_membership, Set-has_subset_sign
-use mathlib.GroupTheory.Subsemigroup.Centralizer.AddSubsemigroup
-use mathlib.GroupTheory.Subsemigroup.Centralizer.Subsemigroup
 from mathlib.Instances.Parts.Algebra use add_monoids, encodings, orders
 from mathlib.Order.Notation use ⊤
 from mathlib.Prelude.Base use
-    Coded, El-coded, Subtype, dec, enc, eqv, iff_by, in_eq, refl, ∀ᵖ, ↥◌, ◌*◌, ◌+◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-use std.Logic.Iff
-pub mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use closure, closure-le
-  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use coe-top
-  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.AddSubmonoid use center
-
 mod Set where
-  pub from mathlib.Algebra.Group.Center.Set use
-      add-mem-add_centralizer, add_center-subset-add_centralizer,
-      add_centralizer-add_centralizer-add_centralizer, add_centralizer-add_centralizer_comm_of_comm,
-      add_centralizer-eq-top_iff_subset, add_centralizer-subset, add_centralizer-univ,
-      center-subset-centralizer, centralizer-centralizer-centralizer,
-      centralizer-centralizer_comm_of_comm, centralizer-eq-top_iff_subset, centralizer-subset,
-      centralizer-univ, mul-mem-centralizer, one-mem-centralizer,
-      subset-add_centralizer-add_centralizer, subset-centralizer-centralizer,
-      zero-mem-add_centralizer
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Logic.Pairwise.Set use Pairwise
-  unfoldable pub from mathlib.Algebra.Group.Center.Set use
-      add_center, add_centralizer, center, centralizer
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-
-  pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
 mod SetLike where
-  pub from mathlib.Algebra.Group.Subsemigroup.Defs.SetLike use add_comm, mul_comm
-  pub from mathlib.Basic.SetLike.Basic.SetLike use ext', ext'_iff, mem-coe
-  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
-
-pub mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Basic.Submonoid use closure, closure-le
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use coe-top
-  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.Submonoid use center
-
-pub mod Submonoid where
-  -- The centralizer of a subset of a monoid `M`.
-  unfoldable pub centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : Monoid M⦄ → Submonoid M
-  centralizer S = record {
-    to_subsemigroup = record {
-      carrier = Set.centralizer S;
-      mul_mem'' = λ _ _. Set.mul-mem-centralizer;
-    };
-    one_mem'' = Set.one-mem-centralizer;
-  }
-
-pub mod AddSubmonoid where
-  -- The centralizer of a subset of an additive monoid.
-  unfoldable pub centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : AddMonoid M⦄ → AddSubmonoid M
-  centralizer S = record {
-    to_add_subsemigroup = record {
-      carrier = Set.add_centralizer S;
-      add_mem'' = λ _ _. Set.add-mem-add_centralizer;
-    };
-    zero_mem'' = Set.zero-mem-add_centralizer;
-  }
-
-pub mod Submonoid where
-  pub coe-centralizer {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : Monoid M⦄
-      → ⟦ centralizer S ⟧ ≡ Set.centralizer S
-  unfolding Set.centralizer SetLike.coe centralizer
-  coe-centralizer S = refl
-
-pub mod AddSubmonoid where
-  pub coe-centralizer {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : AddMonoid M⦄
-      → ⟦ centralizer S ⟧ ≡ Set.add_centralizer S
-  unfolding centralizer Set.add_centralizer SetLike.coe
-  coe-centralizer S = refl
-
-  pub centralizer-to_add_subsemigroup {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : AddMonoid M⦄
-      → (centralizer S).to_add_subsemigroup ≡ AddSubsemigroup.centralizer S
-  unfolding centralizer AddSubsemigroup.centralizer
-  centralizer-to_add_subsemigroup S = refl
-
-pub mod Submonoid where
-  pub centralizer-to_subsemigroup {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ (S : Set M) ⦃mM : Monoid M⦄
-      → (centralizer S).to_subsemigroup ≡ Subsemigroup.centralizer S
-  unfolding centralizer Subsemigroup.centralizer
-  centralizer-to_subsemigroup S = refl
-
-  pub mem-centralizer_iff {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {S : Set M} {z : M}
-      → z ∈ centralizer S ↔ ((g : M) → g ∈ S → g * z ≡ z * g)
-  unfolding Set.Unwrapᵖ Set.centralizer SetLike.coe centralizer ∀ᵖ ◌∈ᵖ◌
-  mem-centralizer_iff = (dec, enc)
-
-pub mod AddSubmonoid where
-  pub mem-centralizer_iff {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {S : Set M} {z : M}
-      → z ∈ centralizer S ↔ ((g : M) → g ∈ S → g + z ≡ z + g)
-  unfolding centralizer Set.Unwrapᵖ Set.add_centralizer SetLike.coe ∀ᵖ ◌∈ᵖ◌
-  mem-centralizer_iff = (dec, enc)
-
-pub mod Submonoid where
-  pub center-le-centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (s : Set M) → center M ≤ centralizer s
-  unfolding Set.Subsetᵖ SetLike.coe centralizer center ◌∈ᵖ◌ ◌≤ᵖ◌
-  center-le-centralizer s = Set.center-subset-centralizer s
-
-pub mod AddSubmonoid where
-  pub center-le-centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (s : Set M) → center M ≤ centralizer s
-  unfolding centralizer center Set.Subsetᵖ Set.add_center Set.add_centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  center-le-centralizer s = Set.add_center-subset-add_centralizer s
-
-  instance abbrev pub decidable_mem_centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {S : Set M} (a : M)
-      ⦃dMS : Decidable (∀ᵖ λ (b : M). b ∈ᵖ S →ᵖ b + a ≡ᵖ a + b)⦄
-      → Decidable (a ∈ᵖ centralizer S)
-  decidable_mem_centralizer {M} {S} a =
-      decidable_of_iff' (∀ᵖ λ (b : M). b ∈ᵖ S →ᵖ b + a ≡ᵖ a + b)
-        (iff_by (eqv (mem-centralizer_iff {S = S} {z = a})))
-
 pub from AddSubmonoid use decidable_mem_centralizer as AddSubmonoid-decidable_mem_centralizer
-
-pub mod Submonoid where
-  instance abbrev pub decidable_mem_centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {S : Set M} (a : M)
-      ⦃dMS : Decidable (∀ᵖ λ (b : M). b ∈ᵖ S →ᵖ b * a ≡ᵖ a * b)⦄
-      → Decidable (a ∈ᵖ centralizer S)
-  decidable_mem_centralizer {M} {S} a =
-      decidable_of_iff' (∀ᵖ λ (b : M). b ∈ᵖ S →ᵖ b * a ≡ᵖ a * b)
-        (iff_by (eqv (mem-centralizer_iff {S = S} {z = a})))
-
-pub from Submonoid use decidable_mem_centralizer as Submonoid-decidable_mem_centralizer
-
-pub mod AddSubmonoid where
-  pub centralizer-le {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {S T : Set M} (h : S ⊆ T)
-      → centralizer T ≤ centralizer S
-  unfolding centralizer Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  centralizer-le h = Set.add_centralizer-subset h
-
-pub mod Submonoid where
-  pub centralizer-le {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {S T : Set M} (h : S ⊆ T)
-      → centralizer T ≤ centralizer S
-  unfolding Set.Subsetᵖ SetLike.coe centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
-  centralizer-le h = Set.Subset.fold λ x hx. Set.centralizer-subset h ⬝ x ⬝ hx
-
-pub mod AddSubmonoid where
-  pub centralizer-eq-top_iff_subset {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {s : Set M}
-      → centralizer s ≡ ⊤ ↔ s ⊆ ⟦ center M ⟧
-  unfolding center Set Set.add_center Set.add_centralizer SetLike.coe
-  centralizer-eq-top_iff_subset {M} {s} =
-      Iff.trans (SetLike.ext'_iff {B = M})
-        (rw (coe-centralizer s, coe-top) Set.add_centralizer-eq-top_iff_subset)
-
-pub mod Submonoid where
-  pub centralizer-eq-top_iff_subset {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {s : Set M} → centralizer s ≡ ⊤ ↔ s ⊆ ⟦ center M ⟧
-  unfolding Set Set.center Set.centralizer SetLike.coe center
-  centralizer-eq-top_iff_subset {M} {s} =
-      Iff.trans (SetLike.ext'_iff {B = M})
-        (rw (coe-centralizer s, coe-top) Set.centralizer-eq-top_iff_subset)
-
-  pub centralizer-univ {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → centralizer Set.univ ≡ center M
-  unfolding SetLike.coe centralizer center
-  centralizer-univ M = SetLike.ext' (Set.centralizer-univ M)
-
-pub mod AddSubmonoid where
-  pub centralizer-univ {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ → centralizer Set.univ ≡ center M
-  unfolding centralizer center SetLike.coe
-  centralizer-univ M = SetLike.ext' (Set.add_centralizer-univ M)
-
-  pub le-centralizer-centralizer {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {s : AddSubmonoid M}
-      → s ≤ centralizer ⟦ centralizer ⟦ s ⟧ ⟧
-  unfolding centralizer Set Set.Subsetᵖ Set.Unwrapᵖ Set.add_centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-centralizer-centralizer M =
-      Set.Subset.fold λ x hx. Set.subset-add_centralizer-add_centralizer ⬝ x ⬝ hx
-
-pub mod Submonoid where
-  pub le-centralizer-centralizer {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {s : Submonoid M}
-      → s ≤ centralizer ⟦ centralizer ⟦ s ⟧ ⟧
-  unfolding Set Set.Subsetᵖ Set.Unwrapᵖ Set.centralizer SetLike.coe centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-centralizer-centralizer M = Set.Subset.fold λ x hx. Set.subset-centralizer-centralizer ⬝ x ⬝ hx
-
-pub mod AddSubmonoid where
-  pub centralizer-centralizer-centralizer {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {s : Set M}
-      → centralizer (Set.add_centralizer (Set.add_centralizer s)) ≡ centralizer s
-  unfolding centralizer SetLike.coe
-  centralizer-centralizer-centralizer M {s} =
-      SetLike.ext' (Set.add_centralizer-add_centralizer-add_centralizer s)
-
-pub mod Submonoid where
-  pub centralizer-centralizer-centralizer {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {s : Set M}
-      → centralizer (Set.centralizer (Set.centralizer s)) ≡ centralizer s
-  unfolding SetLike.coe centralizer
-  centralizer-centralizer-centralizer M {s} =
-      SetLike.ext' (Set.centralizer-centralizer-centralizer s)
-
-  pub closure-le-centralizer-centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (s : Set M)
-      → closure s ≤ centralizer ⟦ centralizer s ⟧
-  unfolding SetLike.coe centralizer
-  closure-le-centralizer-centralizer s = grind (Set.subset-centralizer-centralizer, closure-le)
-
-pub mod AddSubmonoid where
-  pub closure-le-centralizer-centralizer {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (s : Set M)
-      → closure s ≤ centralizer ⟦ centralizer s ⟧
-  unfolding centralizer SetLike.coe
-  closure-le-centralizer-centralizer s =
-      grind (Set.subset-add_centralizer-add_centralizer, closure-le)
-
-pub mod Submonoid where
-  -- If all the elements of a set `s` commute, then `closure s` is a commutative monoid.
-  pub IsMulCommutative-closure {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {s : Set M} (hcomm : Set.Pairwise s Commuteᵖ)
-      → IsMulCommutative (↥ (closure s))
-  unfolding SetLike.coe centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
-  IsMulCommutative-closure M {s} hcomm =
-      IsMulCommutative.of_SetLike-mul_comm {S = Submonoid M}
-        λ a ha b hb. Set.centralizer-centralizer_comm_of_comm hcomm a (h a ha) b (h b hb)
-    where
-      h : (x : M) → x ∈ closure s → x ∈ Set.centralizer (Set.centralizer s)
-      h x hx = closure-le-centralizer-centralizer s ⬝ x ⬝ hx
-
-pub mod AddSubmonoid where
-  -- If all the elements of a set `s` commute, then `closure s` forms an additive
-  -- commutative monoid.
-  pub IsAddCommutative-closure {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {s : Set M}
-      (hcomm : Set.Pairwise s AddCommuteᵖ)
-      → IsAddCommutative (↥ (closure s))
-  unfolding centralizer SetLike.coe ◌≤ᵖ◌
-  IsAddCommutative-closure M {s} hcomm =
-      let le = closure-le-centralizer-centralizer s in
-      IsAddCommutative.of_SetLike-add_comm λ a h₁ b h₂.
-        Set.add_centralizer-add_centralizer_comm_of_comm hcomm a (SetLike.mem-coe.1 (le ⬝ a ⬝ h₁)) b
-          (SetLike.mem-coe.1 (le ⬝ b ⬝ h₂))
-
-  instance pub is_add_commutative_closure {ℓ κ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃slSM : SetLike S M⦄ ⦃amSM : AddMemClass S M⦄ (s : S)
-      ⦃acMs : IsAddCommutative (Subtype λ (x : M). x ∈ᵖ s)⦄
-      → IsAddCommutative (↥ (closure ⟦ s ⟧ˢ⟨ slSM ⟩))
-  unfolding AddCommuteᵖ AddSemiconjByᵖ ◌∈ᵖ◌
-  is_add_commutative_closure M s =
-      IsAddCommutative-closure M (Set.Pairwise.fold λ a ha b hb _. in_eq (SetLike.add_comm ha hb))
-
 pub from AddSubmonoid use is_add_commutative_closure as AddSubmonoid-is_add_commutative_closure
-
-pub mod Submonoid where
-  instance pub is_mul_commutative_closure {ℓ κ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃slSM : SetLike S M⦄
-      ⦃mmSM : MulMemClass S M⦄ (s : S) ⦃mcMs : IsMulCommutative (Subtype λ (x : M). x ∈ᵖ s)⦄
-      → IsMulCommutative (↥ (closure ⟦ s ⟧ˢ⟨ slSM ⟩))
-  unfolding Commuteᵖ SemiconjByᵖ ◌∈ᵖ◌
-  is_mul_commutative_closure M s =
-      IsMulCommutative-closure M (Set.Pairwise.fold λ a ha b hb _. in_eq (SetLike.mul_comm ha hb))
-
+pub from Submonoid use decidable_mem_centralizer as Submonoid-decidable_mem_centralizer
 pub from Submonoid use is_mul_commutative_closure as Submonoid-is_mul_commutative_closure
-
--- ── rulesets
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod AddSubmonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
+pub mod Submonoid where
 pub ruleset simps = (Submonoid.centralizer-univ, AddSubmonoid.centralizer-eq-top_iff_subset,
-    Submonoid.coe-centralizer, AddSubmonoid.centralizer-univ,
-    Submonoid.centralizer-eq-top_iff_subset, AddSubmonoid.centralizer-centralizer-centralizer,
-    AddSubmonoid.coe-centralizer, Submonoid.centralizer-centralizer-centralizer)
+use mathlib.Algebra.Group.Subsemigroup.Defs.IsAddCommutative
+use mathlib.Algebra.Group.Subsemigroup.Defs.IsMulCommutative
+use mathlib.GroupTheory.Subsemigroup.Centralizer.AddSubsemigroup
+use mathlib.GroupTheory.Subsemigroup.Centralizer.Subsemigroup
+use std.Logic.Iff

@@ -1,28 +1,28 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Fan`.
 
-pub from mathlib.CategoryTheory.Limits.Shapes.CombinedProducts.Fan use comb_pair_homs
-unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.CombinedProducts.Fan use comb_pair_is_limit
-pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Products.Fan use op
-pub from mathlib.CategoryTheory.Limits.Shapes.Products use Fan
-pub from mathlib.CategoryTheory.Limits.Shapes.Products.Fan use
-    Nonempty-IsLimit_iff_IsIso-pi_lift, coded, ext_hom-hom, ext_inv-hom, mk, mk-pt, mk-π-app, proj
-unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Fan use
+
+      fac, fac_assoc, hom_ext, lift-proj, lift-proj_assoc, mk-lift
     ext, is_limit_equiv_of_equiv, is_limit_map_cone_equiv, is_limit_mk_of_unique,
     is_limit_of_is_iso_pi_lift
-pub mod IsLimit where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit use
-      fac, fac_assoc, hom_ext, lift-proj, lift-proj_assoc, mk-lift
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Products.Fan.IsLimit use op
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit use lift, mk, prod
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit.fac,
+    mathlib.CategoryTheory.Limits.Shapes.Products.Fan.ext_hom-hom,
+    mathlib.CategoryTheory.Limits.Shapes.Products.Fan.ext_inv-hom)
     mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit.fac_assoc,
     mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit.lift-proj,
     mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit.lift-proj_assoc,
     mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit.mk-lift,
-    mathlib.CategoryTheory.Limits.Shapes.Products.Fan.ext_hom-hom,
-    mathlib.CategoryTheory.Limits.Shapes.Products.Fan.ext_inv-hom)
+    Nonempty-IsLimit_iff_IsIso-pi_lift, coded, ext_hom-hom, ext_inv-hom, mk, mk-pt, mk-π-app, proj
+  pub from mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit use
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Products.Fan.IsLimit use op
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit use lift, mk, prod
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `Fan`.
+-- ── rulesets
+pub from mathlib.CategoryTheory.Limits.Shapes.CombinedProducts.Fan use comb_pair_homs
+pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Products.Fan use op
+pub from mathlib.CategoryTheory.Limits.Shapes.Products use Fan
+pub from mathlib.CategoryTheory.Limits.Shapes.Products.Fan use
+pub mod IsLimit where
+pub ruleset simps = (mathlib.CategoryTheory.Limits.Shapes.Products.Fan.IsLimit.fac,
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.CombinedProducts.Fan use comb_pair_is_limit
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Fan use

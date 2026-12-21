@@ -1,48 +1,477 @@
--- Copyright (c) 2023 Apurva Nakade. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Apurva Nakade
--- Modified by Anthropic, 2026-12-13
---
--- # Pointed cones
---
--- A *pointed cone* is defined to be a submodule of a module where the scalars are restricted to be
--- nonnegative. This is equivalent to saying that, as a set, a pointed cone is a convex cone which
--- contains `𝟘`. This is a bundled version of `ConvexCone.Pointed`. We choose the submodule
--- definition as it allows us to use the `Module` API to work with convex cones.
 
-from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-involutive_neg, Set-neg
-from mathlib.Algebra.Group.SelfInv use IsSelfNeg
-use mathlib.Algebra.Group.SelfInv.IsSelfNeg
-from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
-from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_neg
-from mathlib.Algebra.Order.Module.Defs use IsOrderedModule, PosSMulMono, smul_nonneg
-use mathlib.Algebra.Order.Module.Defs.IsOrderedModule
-from mathlib.Algebra.Order.Nonneg.Basic use Nonneg, Nonneg-semiring
-use mathlib.Algebra.Order.Nonneg.Basic.Nonneg
-from mathlib.Algebra.Order.Nonneg.Module use
-    Nonneg-has_module, Nonneg-has_smul, Nonneg-is_scalar_tower
-from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Data.Subtype.Subtype
-from mathlib.Geometry.Convex.Cone.Basic use
-    ConvexCone, ConvexCone-coded, ConvexCone-complete_lattice, ConvexCone-set_like,
-    ConvexCone-set_like-coe
-from mathlib.Instances.Parts.Data use basics, cancel_orders, orders, sets
-from mathlib.Order.ConditionallyCompletePartialOrder.Basic use cs_sup-Iic
-from mathlib.Order.Directed use IsDirectedOrder, exists_ge-ge
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection
-use mathlib.Order.GaloisConnection.Defs.GaloisConnection
-from mathlib.Order.Hom.CompleteLattice use CompleteLatticeHom
-use mathlib.Order.Hom.CompleteLattice.CompleteLatticeHom
-use mathlib.Order.Hom.CompleteLattice.SInfHom
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                (smul-mem C h b))
+                              (rw (neg-smul r x) at (smul-mem C h a)));
+                              (rw (smul-neg (- r) x, neg-smul r x, neg-neg (r • x)) at
+                            in_and
+                          dec (
+                          dec (in_and (smul-mem C hr a) (rw (smul-neg r x) at (smul-mem C hr b))))
+                          let h = le_of_lt (neg-pos_of_neg (lt_of_not-ge hr)) in
+                        (Iff.not (Iff.symm (Nonneg.mk-eq-zero (h y))));
+                        (Iff.not (Iff.symm Subtype.val_inj));
+                        (λ hr.
+                        λ hr.
+                      by_em (𝟘 ≤ r)
+                      Iff.trans (Finsupp.mem-support_iff {f = c})
+                      Iff.trans (Finsupp.mem-support_iff {f = c})
+                      let a = dec {P = x ∈ C} (hx ⬝₀) in
+                      let b = dec {P = - x ∈ C} (hx ⬝₁) in
+                    λ r x hx.
+                    → r • x ∈ (AddSubmonoid.support C.to_add_submonoid).carrier}
+                    → x ∈ (AddSubmonoid.support C.to_add_submonoid).carrier
+                  (hull-le-span R (- s)),
+                  (p, (λ y. dec (⟦ c ⟧ y).1, e))),
+                  (p, e)))
+                  let instance ihR = is_left_cancel_add_of_add_left_reflect_le {α = R} in
+                  let m = (Set.mem-inter_iff x _ _).0 hx in
+                  mem_support_to_fun' = λ _.
+                  mem_support_to_fun' = λ y.
+                  support = c.support;
+                  support = c.support;
+                  suppose_not λ n. ConvexCone.Salient.unfold h x m.0 n (Set.mem-neg.0 m.1)),
+                  to_fun = λ y. (⟦ c ⟧ y).0;
+                  to_fun = λ y. (⟦ c ⟧ y, h y);
+                  {P = (r : R) (x : E)
+                  → c • x ∈ (AddSubmonoid.nonneg E).carrier}
+                  → x ∈ (AddSubmonoid.nonneg E).carrier
+                (record {
+                (record {
+                enc
+                hull-le-span R s))))
+                in_and (h ⬝ y ⬝ a) (h ⬝ (- y) ⬝ (simp (neg-mem_iffᵖ {S = Submodule R E}) a))),
+                unfold AddSubmonoid.support Set Set.inter SetLike.coe ◌∈ᵖ◌ in
+                {c = of_submodule (Submodule.span R s)}).1
+                {P = (c : Nonneg R) (x : E)
+                },
+                },
+                λ c _. smul_nonneg c.1;
+                λ x hx.
+                ∣ (x + n, (simp (e, sub-add_cancel p n) hp, by_abel (reify vectors) tt)) ∣₁)) ∣₁)))
+                ∣ (z, (hz, ∣ (- y, (hy, rw (← e) (by_abel (reify vectors) tt))) ∣₁)) ∣₁,
+              ((Set.mem-inter_iff x _ _).1 (hx, Set.mem-neg.1 hn))))
+              ((Set.mem-inter_iff 𝟘 _ _).1 (zero-mem C, Set.mem-neg.1 (rw neg-zero (zero-mem C))),
+              (smul-mem C (sub_nonneg.1 hab) (dec hx)))) in
+              (subst (λ t. hull R (- s) ≤ of_submodule t) (Submodule.span-neg s)
+              (λ e. subst (λ d. d • x' ∈ C) e (rw (zero-smul R x') hC)) λ p. smul-mem C p (dec hx));
+              enc
+              in_all₂ λ y a.
+              rw (Submodule.neg-restrict_scalars S, Submodule.neg-eq_self S) hCS in
+              unfold AddSubmonoid.nonneg Set Set.Ici ◌∈ᵖ◌ in
+              λ a. obtain a λ p (hp, r). obtain r λ n (hn, e). ∣ (- n, (simp (neg-neg {G = E} _) hn,
+              λ a. ∥∥₁_map a λ (c, (p, (h, e))).
+              ∙ ap (Submodule.span (Nonneg R)) (neg-neg s))
+              ⟦ c.support ⟧ ⊆ s × (((y : E) → 𝟘 ≤ ⟦ c ⟧ y) × Finsupp.sum c (λ m r. r • m) ≡ x)
+            (Set.eq-singleton_iff_unique_mem.0 e).1 x
+            (Set.Subset.unfold (Submodule.subset-span {R = Nonneg R} {s = s}) x hx)) in
+            (smul-mem C (le_of_lt (inv-pos.1 hc)) h),
+            (sup-le_iff {α = PointedCone R E} {a = hull R (- s)} {b = hull R s}
+            (sym (Submodule.span-neg-eq-neg {R = Nonneg R} (- s))
+            (sym (Submodule.span-neg-eq-neg {R = Nonneg R} s))
+            (λ a. obtain a λ y (hy, r). obtain r λ z (hz, e).
+            (λ a. ∥∥₁_map a λ (c, (p, e)).
+            (λ h y hy. mem-hull-singleton.0 (h y hy), λ h y hy. mem-hull-singleton.1 (h y hy))
+            fun_ext λ S. propext let g = GaloisConnection.le_iff_le gc-of_submodule-lineal in g in
+            or_elim (eq-or-lt_of_le (dec hc))
+            rw (← neg-smul {R = R} {M = E}, neg-neg {G = R})
+            Set.eq-singleton_iff_unique_mem.1
+            smul_mem'' =
+            Submodule.neg-le.1 h
+            sup_of_le_left (Std.le_refl (hull R s)))
+            to_add_submonoid = x.to_add_submonoid;
+            unfold ◌∈ᵖ◌ in in_all₃ λ c hc x. in_all (Submodule.smul-mem C (c, le_of_lt hc));
+            λ h. dec (in_all₂ λ y a. h ⬝ y ⬝ a ⬝₀))
+            λ h. ∥∥₁_map h λ (r, (hr0, hr)). ((r, hr0), hr))
+            ↔ ∃ λ (c : E →₀ R).
+          (C : PointedCone R E) → lineal C ≡ s_sup (set_of λ S. of_submodule S ≤ᵖ C)
+          (of_submodule-le-of_submodule {S = to_submodule hC} {T = Submodule.span R s}).0 (
+          (s : Set (Submodule R E)) → of_submodule (s_inf s) ≡ s_inf (of_submodule '' s)
+          (s : Set (Submodule R E)) → of_submodule (s_sup s) ≡ s_sup (of_submodule '' s)
+          (S T : Submodule R E) → of_submodule (S ⊓ T) ≡ of_submodule S ⊓ of_submodule T
+          (S T : Submodule R E) → of_submodule (S ⊔ T) ≡ of_submodule S ⊔ of_submodule T
+          (Submodule.mem-neg {S = C}).1 (
+          (Submodule.mem-to_add_submonoid C x)
+          (λ h. dec (
+          ap of_submodule (sym s_inf-eq-i_inf) ∙ of_submodule-s_inf s ∙ s_inf-eq-i_inf ∙ i_inf-image
+          ap of_submodule (sym s_sup-eq-i_sup) ∙ of_submodule-s_sup s ∙ s_sup-eq-i_sup ∙ i_sup-image
+          Iff.trans IsConcreteLe.le_iff
+          Iff.trans Submodule.mem-span-Set
+          Iff.trans Submodule.mem-span-singleton (λ h. ∥∥₁_map h λ (r, hr). (r.0, (r.1, hr)),
+          Injective.fold λ a b e. SetLike.coe-Set-eq.0 (ap (λ c. c.carrier) e)
+          let h : (λ (S : Submodule R E). of_submodule S ≤ᵖ C) ≡ (λ S. S ≤ᵖ lineal C) =
+          let h : C ≤ - of_submodule S =
+          let x : AddSubgroup E = AddSubmonoid.support C.to_add_submonoid in
+          record {
+          refl
+          rw (← e, add-smul {R = R} {M = E}) (add-mem {s = C} (smul-mem C hb (dec hx)) h) in
+          rw h (sym cs_sup-Iic)
+          simp (Submodule.mem-neg, ∥∥₁_congr)
+          smul_mem'' =
+          Submodule.map
+          Submodule.mem-sup_right {S = hull R (- s)} {T = hull R s}
+          Submodule.span-coe-eq-restrict_scalars C ∙ Submodule.restrict_scalars_self C in
+          subst (λ z. z ∈ C) (inv-smul-smul₀ (ne_of_gt hc) x)
+          to_add_submonoid = x;
+          {S T : Submodule R E} → of_submodule S < of_submodule T ↔ S < T
+          {S T : Submodule R E} → of_submodule S ≤ of_submodule T ↔ S ≤ T
+          }
+          λ e. ConvexCone.Salient.fold λ x hx n hn. n (
+          λ x hx y hy (a, ha) (b, hb). cone_comb x hx y hy a ha b hb
+          → AddSubmonoid.support C.to_add_submonoid ≡ Submodule.to_add_subgroup (lineal C)
+          → C ≤ hull R ｛ x ｝ˢ ↔ ((y : E) → y ∈ C → ∃ λ (r : R). 𝟘 ≤ r × r • x ≡ y)
+          → of_submodule (⨅∈ s λ (S : Submodule R E). S) ≡ ⨅∈ s of_submodule
+          → of_submodule (⨆∈ s λ (S : Submodule R E). S) ≡ ⨆∈ s of_submodule
+          → to_convex_cone (map f C) ≡ ConvexCone.map f (to_convex_cone C)
+          → x ∈ hull R s
+          → y ∈ map f C ↔ ∃ λ (x : E). x ∈ C × ⟦ f ⟧ x ≡ y
+          ↔_mpr SetLike.mem-coe (
+          ◌≤ᵖ◌
+        (C : PointedCone R E) (h : (x y : E) → x ≤ y ↔ y - x ∈ C)
+        (g : F →ₗ⟨ R ⟩ G) (f : E →ₗ⟨ R ⟩ F) (C : PointedCone R E)
+        (g : F →ₗ⟨ R ⟩ G) (f : E →ₗ⟨ R ⟩ F) (C : PointedCone R G)
+        (h 𝟘 (a • b)).1 (rw (sub-zero (a • b)) (smul-mem C ha (rw (sub-zero b) at ((h 𝟘 b).0 hb))))
+        (hC : IsSelfNeg C) (a : R) (x : E) → x ∈ C.carrier → a • x ∈ C.carrier
+        (hCS : C ≤ of_submodule S) → (C ⊔ D) ⊓ of_submodule S ≡ C ⊔ D ⊓ of_submodule S
+        (hSC : of_submodule S ≤ C) → C ⊓ D ⊔ of_submodule S ≡ C ⊓ (D ⊔ of_submodule S)
+        (λ h.
+        add_mem'' = unfold ◌∈ᵖ◌ in λ x hx x'. Submodule.add-mem C hx;
+        carrier = ⟦ C ⟧;
+        h₂
+        let e : b + - (b - a) ≡ a = by_abel (reify vectors) tt in
+        let e : Submodule.span (Nonneg R) ⟦ C ⟧ ≡ C =
+        let h : - (b - a) • x ∈ C = rw (IsSelfNeg.eq-neg hC) (
+        let h₂ : a • x ∈ C =
+        let j : PointedCone R E → PointedCone R E → PointedCone R E = λ a b. a ⊔ b in
+        let n : PointedCone R E → PointedCone R E = λ s. - s in
+        let x : AddSubmonoid E = AddSubmonoid.nonneg E in
+        record {
+        rw (span-eq-hull-neg-sup-hull R s, ← IsSelfNeg.eq-neg hs,
+        Set.Subset.fold λ x hx.
+        simp Submodule.mem-sup (
+        smul-mem C (le_of_lt hc))
+        smul_mem'' =
+        span-eq-hull-neg-sup-hull _, Set.neg-singleton {α = E} _)
+        span-eq-hull-neg-sup-hull R ⟦ C ⟧ ∙ ap₂ j (Submodule.span-neg-eq-neg ⟦ C ⟧ ∙ ap n e) e
+        Submodule.neg-restrict_scalars, Submodule.neg-eq_self)
+        Submodule.neg-sup (hull R (- s)) (hull R s)
+        Submodule.of_linear_comb C nonempty
+        Submodule.span-eq_of_le (to_submodule hC) h₁ (
+        Submodule.sup-inf_assoc_of_le_of_neg-le D hCS
+        to_add_subsemigroup = record { carrier = ⟦ C ⟧; add_mem'' = λ a b hx. add-mem C hx };
+        to_pointed_cone ⊤ (unfold Pointedᵖ copy gi Set Set.univ SetLike.coe ◌∈ᵖ◌ in in_true) ≡ ⊤
+        zero_mem'' = hC;
+        {C : ConvexCone R E} (hC : Pointed C) (x : E) → x ∈ to_pointed_cone C hC ↔ x ∈ C
+        {C : PointedCone R E} {x : E} → x ∈ Submodule.span R ⟦ C ⟧ ↔ x ∈ - C ⊔ C
+        {f : E →ₗ⟨ R ⟩ F} {C : PointedCone R F} {x : E}
+        {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃sR : Semiring R⦄
+        {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃sR : Semiring R⦄
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄
+        {s : Set E} (hs : IsSelfNeg s) → hull R s ≡ of_submodule (Submodule.span R s)
+        }
+        → (a : R) → 𝟘 ≤ a
+        → (b : R) → 𝟘 ≤ b
+        → (y : E) → y ∈ C
+        → - of_submodule S ≡ of_submodule (- S)
+        → a • x + b • y ∈ C) where
+        → comap f (comap g C) ≡ comap (g ∘ₗ f) C
+        → comap LinearMap.id C ≡ C
+        → ConvexCone.Salient (to_convex_cone C) ↔ ⟦ C ⟧ ∩ - ⟦ C ⟧ ≡ ｛ 𝟘 ｝ˢ
+        → IsOrderedModule R E
+        → map g (map f C) ≡ map (g ∘ₗ f) C
+        → map LinearMap.id C ≡ C
+        → PointedCone.to_convex_cone (to_pointed_cone C hC) ≡ C
+        → x ∈ C
+        → x ∈ comap f C ↔ ⟦ f ⟧ x ∈ C
+        → x ∈ Submodule.span R ⟦ C ⟧ ↔ ∃ λ (p : E). p ∈ C × ∃ λ (n : E). n ∈ C × x ≡ p - n
+        ↔_trans (Submodule.mem-mk (enc (to_submodule-smul-mem' hC)))
+        ∙ ap₂ ◌⊔◌
+        ∙ sup_comm (hull R s) (hull R (- s))) in
+        ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
+        ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃mG : AddCommMonoid G⦄ ⦃modRG : Module R G⦄
+        ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃mG : AddCommMonoid G⦄ ⦃modRG : Module R G⦄
+        ⦃modRE : Module R E⦄ (C : PointedCone R E)
+        ⦃modRE : Module R E⦄ (C : PointedCone R E)
+        ⦃modRE : Module R E⦄ (C : PointedCone R E)
+        ⦃modRE : Module R E⦄ where
+        ⦃modRE : Module R E⦄ where
+        ⦃modRF : Module R F⦄ (f : E →ₗ⟨ R ⟩ F) (C : PointedCone R F) where
+        ⦃modRF : Module R F⦄ where
+        ⦃oE : PartialOrder E⦄ ⦃oamE : IsOrderedAddMonoid E⦄ ⦃modRE : Module R E⦄
+        ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+        ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+        ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mF : AddCommMonoid F⦄
+        ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mF : AddCommMonoid F⦄
+        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃gE : AddCommGroup E⦄
+        ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃gE : AddCommGroup E⦄
+        ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄
+        ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄
+      (C : PointedCone 𝕜 M) {c : 𝕜} (hc : 𝟘 < c) {x : M}
+      (C : Set E) (nonempty : Set.Nonempty C)
+      (cone_comb : (x : E)
+      (R : Type ℓ) ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
+      (R : Type ℓ) ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃doR : IsDirectedOrder R⦄
+      (s : Set E)
+      (s : Set E)
+      (s : Set E)
+      (λ h.
+      --
+      -- ## Maps between pointed cones
+      -- A submodule is a pointed cone.
+      -- Elements of the cone hull are expressible as conical combination of elements from s.
+      -- Every pointed cone is a convex cone.
+      -- modules that are linear over *all* scalars.
+      -- nonnegative scalars. Such maps are unlikely to be of any use in practice. So, we construct
+      -- some API to define maps between pointed cones induced from linear maps between the ambient
+      -- The canonical map from submodules to pointed cones as a lattice homomorphism.
+      -- The canonical map from submodules to pointed cones as an order embedding.
+      -- The image of a pointed cone under an `R`-linear map is a pointed cone.
+      -- The lineality space of a cone `C` is the submodule given by `C ⊓ - C`.
+      -- The lineality space of a cone is the largest submodule contained in the cone.
+      -- The preimage of a pointed cone under an `R`-linear map is a pointed cone.
+      -- There is already a definition of maps between submodules, `Submodule.map`. In our case,
+      -- these maps are induced from linear maps between the ambient modules that are linear over
+      abbrev pub coded : Coded (PointedCone R E)
+      abbrev pub of_submodule : (S : Submodule R E) → PointedCone R E
+      abbrev pub of_submodule_embedding : Submodule R E ↪o PointedCone R E
+      abbrev pub of_submodule_lattice_hom : CompleteLatticeHom (Submodule R E) (PointedCone R E)
+      add-mem, coded, mem-mk, mem-to_add_submonoid, smul-mem, to_add_subgroup
+      ap of_submodule (
+      coded = Submodule.coded
+      coe-comap = refl
+      coe-lineal C = refl
+      coe-map C f = refl
+      coe-of_submodule S = refl
+      comap = Submodule.comap (LinearMap.restrict_scalars (Nonneg R) f) C
+      convex C = ConvexCone.convex (to_convex_cone C)
+      ext h = SetLike.ext h
+      ext_iff = (λ e x. rw e Iff.rfl, ext)
+      gc-of_submodule-lineal = GaloisConnection.fold λ _ _.
+      inf-sup_assoc_of_le_of_neg-le, span-coe-eq-restrict_scalars, span-le-restrict_scalars,
+      le-hull-singleton_iff =
+      let hC : IsSelfNeg (hull R (- s) ⊔ hull R s) = IsSelfNeg.fold (
+      let h₁ : s ⊆ ⟦ to_submodule hC ⟧ = dec (
+      lineal C =
+      lineal-eq-s_sup C =
+      lineal-le C = GaloisConnection.l-u-le gc-of_submodule-lineal C
+      map f C = Submodule.map (LinearMap.restrict_scalars (Nonneg R) f) C
+      mem-hull-Set =
+      mem-hull-singleton =
+      mem-lineal = iff_by refl
+      mem-map = (dec, enc)
+      mem-neg, neg-eq_self, neg-le, neg-restrict_scalars, neg-sup
+      mem-of_submodule_iff = Iff.rfl
+      mem-span-singleton, mem-sup, span, span-eq_of_le, span-union, subset-span
+      mem-to_convex_cone = Iff.rfl
+      of_submodule S = Submodule.restrict_scalars (Nonneg R) S
+      of_submodule-i_inf s =
+      of_submodule-i_sup s =
+      of_submodule-inf S T = Submodule.restrict_scalars-inf _ _ _
+      of_submodule-le-of_submodule = Iff.rfl
+      of_submodule-lineal C = refl
+      of_submodule-lt-of_submodule = Iff.rfl
+      of_submodule-s_inf s = SInfHom.map-s_inf' of_submodule_lattice_hom.tos_inf_hom s
+      of_submodule-s_sup s = CompleteLatticeHom.map-s_sup' of_submodule_lattice_hom s
+      of_submodule-sup S T = Submodule.restrict_scalars-sup _ _ _
+      of_submodule_embedding = Submodule.restrict_scalars_embedding (Nonneg R) R E
+      of_submodule_inj = Submodule.restrict_scalars_inj _ _ _
+      of_submodule_lattice_hom = Submodule.restrict_scalars_lattice_hom (Nonneg R) R E
+      Pointed, Salient, add-mem, convex, smul-mem
+      Pointed-to_convex_cone C = zero-mem C
+      Pointedᵖ, copy, gi, map, positive
+      pub coe-comap : ⟦ comap ⟧ ≡ ⟦ f ⟧ ⁻¹' ⟦ C ⟧
+      pub coe-lineal : (C : PointedCone R E) → ⟦ lineal C ⟧ ≡ ⟦ C ⟧ ∩ - ⟦ C ⟧
+      pub coe-map : (C : PointedCone R E) (f : E →ₗ⟨ R ⟩ F) → ⟦ map f C ⟧ ≡ ⟦ f ⟧ '' ⟦ C ⟧
+      pub coe-of_submodule : (S : Submodule R E) → ⟦ of_submodule S ⟧ ≡ ⟦ S ⟧
+      pub convex : (C : PointedCone R E) → Convex R ⟦ C ⟧
+      pub ext : {C₁ C₂ : PointedCone R E} (h : (x : E) → x ∈ C₁ ↔ x ∈ C₂) → C₁ ≡ C₂
+      pub ext_iff : {C₁ C₂ : PointedCone R E} → C₁ ≡ C₂ ↔ ((x : E) → x ∈ C₁ ↔ x ∈ C₂)
+      pub gc-of_submodule-lineal : GaloisConnection of_submodule lineal
+      pub le-hull-singleton_iff : {C : PointedCone R E} {x : E}
+      pub lineal-eq-s_sup :
+      pub lineal-le : (C : PointedCone R E) → of_submodule (lineal C) ≤ C
+      pub mem-hull-Set : {x : E} {s : Set E}
+      pub mem-hull-singleton : {x y : E} → y ∈ hull R ｛ x ｝ˢ ↔ ∃ λ (r : R). 𝟘 ≤ r × r • x ≡ y
+      pub mem-lineal : {C : PointedCone R E} {x : E} → x ∈ lineal C ↔ x ∈ C × - x ∈ C
+      pub mem-map : {f : E →ₗ⟨ R ⟩ F} {C : PointedCone R E} {y : F}
+      pub mem-of_submodule_iff : {S : Submodule R E} {x : E} → x ∈ of_submodule S ↔ x ∈ S
+      pub mem-to_convex_cone : {C : PointedCone R E} {x : E} → x ∈ to_convex_cone C ↔ x ∈ C
+      pub of_submodule-i_inf : (s : Set (Submodule R E))
+      pub of_submodule-i_sup : (s : Set (Submodule R E))
+      pub of_submodule-inf :
+      pub of_submodule-le-of_submodule :
+      pub of_submodule-lineal : (C : PointedCone R E) → of_submodule (lineal C) ≡ C ⊓ - C
+      pub of_submodule-lt-of_submodule :
+      pub of_submodule-s_inf :
+      pub of_submodule-s_sup :
+      pub of_submodule-sup :
+      pub of_submodule_inj : {S T : Submodule R E} → of_submodule S ≡ of_submodule T ↔ S ≡ T
+      pub Pointed-to_convex_cone : (C : PointedCone R E) → ConvexCone.Pointed (to_convex_cone C)
+      pub smul-mem : {x : E} {r : R} (C : PointedCone R E) (hr : 𝟘 ≤ r) (hx : x ∈ C) → r • x ∈ C
+      pub support-eq : (C : PointedCone R E)
+      pub to_convex_cone-Injective : Injective to_convex_cone
+      pub to_convex_cone-map : (C : PointedCone R E) (f : E →ₗ⟨ R ⟩ F)
+      restrict_scalars, restrict_scalars_lattice_hom
+      restrict_scalars-inf, restrict_scalars-sup, restrict_scalars_embedding, restrict_scalars_inj,
+      restrict_scalars_self
+      smul-mem {r} C hr hx = Submodule.smul-mem C (r, hr) hx
+      smul_mem'' = enc (to_submodule-smul-mem' hC);
+      smul_mem'' = enc {P = (x : Nonneg R) (x' : E) → x' ∈ ⟦ C ⟧ → x • x' ∈ ⟦ C ⟧} λ (c, hc) x' hx.
+      span-neg, span-neg-eq-neg, sup-inf_assoc_of_le_of_neg-le
+      support-eq C = refl
+      to_add_submonoid = C.to_add_submonoid;
+      to_add_submonoid = record {
+      to_convex_cone C = record {
+      to_convex_cone-Injective =
+      to_convex_cone-map C f = refl
+      unfoldable pub comap : PointedCone R E
+      unfoldable pub lineal : (C : PointedCone R E) → Submodule R E
+      unfoldable pub map : (f : E →ₗ⟨ R ⟩ F) (C : PointedCone R E) → PointedCone R F
+      unfoldable pub to_convex_cone : (C : PointedCone R E) → ConvexCone R E
+      unfolding AddSubmonoid.support lineal
+      unfolding AddSubmonoid.support lineal Set Set.inter SetLike.coe Submodule.restrict_scalars
+      unfolding AddSubmonoid.support lineal Set Set.inter SetLike.coe ◌∈ᵖ◌
+      unfolding AddSubmonoid.support lineal SetLike.coe
+      unfolding AddSubmonoid.support lineal SetLike.coe Submodule.restrict_scalars
+      unfolding ConvexCone.map DFunLike.coe LinearMap.restrict_scalars map to_convex_cone
+      unfolding ConvexCone.Pointedᵖ to_convex_cone SetLike.coe ◌∈ᵖ◌
+      unfolding DFunLike.coe Finsupp.sum
+      unfolding DFunLike.coe LinearMap.restrict_scalars comap SetLike.coe
+      unfolding DFunLike.coe LinearMap.restrict_scalars map Set Set.image Submodule.map ◌∈ᵖ◌
+      unfolding DFunLike.coe LinearMap.restrict_scalars map Submodule.map
+      unfolding Set.Iic
+      unfolding SetLike.coe Submodule.restrict_scalars
+      unfolding SetLike.coe Submodule.restrict_scalars
+      unfolding SetLike.coe Submodule.restrict_scalars ◌<ᵖ◌ ◌≤ᵖ◌
+      unfolding SetLike.coe Submodule.restrict_scalars ◌≤ᵖ◌
+      unfolding Submodule.restrict_scalars_lattice_hom
+      unfolding Submodule.restrict_scalars_lattice_hom
+      unfolding to_convex_cone
+      unfolding to_convex_cone SetLike.coe
+      unfolding to_convex_cone SetLike.coe ◌∈ᵖ◌
+      {C : PointedCone R E} (D : PointedCone R E) {S : Submodule R E} where
+      {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
+      {s : Set E}
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      }
+      };
+      → c • x ∈ C ↔ x ∈ C
+      → hull R s ≤ of_submodule (Submodule.span R s)
+      → of_submodule (Submodule.span R s) ≡ hull R (- s) ⊔ hull R s
+      → PointedCone R E
+      → s ⊆ ⟦ hull R s ⟧
+      ⦃doR : IsDirectedOrder R⦄ ⦃orR : IsOrderedRing R⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃doR : IsDirectedOrder R⦄ ⦃orR : IsOrderedRing R⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃doR : IsDirectedOrder R⦄ ⦃orR : IsOrderedRing R⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄ where
+      ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄ where
+      ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄ {C : PointedCone R E} where
+      ⦃modRE : Module R E⦄ where
+      ⦃oamE : IsOrderedAddMonoid E⦄ ⦃modRE : Module R E⦄ ⦃psmmRE : PosSMulMono R E⦄ where
+      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ where
+      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄
+      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄
+      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃oE : PartialOrder E⦄
+      ⦃orR : IsOrderedRing R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃mM : AddCommMonoid M⦄ ⦃mod𝕜M : Module 𝕜 M⦄
+    (R : Type ℓ) ⦃cR : Coded R⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+    -- A cone that is closed under negation forms a submodule.
+    -- A pointed cone is salient iff the intersection of the cone with its negative
+    -- Construct a pointed cone from closure under two-element conical combinations.
+    -- Constructs an ordered module given an ordered group, a cone, and a proof that
+    -- I.e., a nonempty set closed under two-element conical combinations is a pointed cone.
+    -- is the set `｛ 𝟘 ｝`.
+    -- module.
+    -- The `PointedCone` constructed from a pointed `ConvexCone`.
+    -- the order relation is the one defined by the cone.
+    -- The positive cone is the pointed cone formed by the set of nonnegative elements in an ordered
+    abbrev pub to_submodule : (hC : IsSelfNeg C) → Submodule R E
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
     AddCommMonoid-to_add_monoid, AddGroup-add_left_reflect_le_of_add_left_mono,
@@ -50,683 +479,254 @@ from mathlib.Prelude.Algebra use
     AddSubgroup, AddSubgroupClass-to_neg_mem_class, AddSubmonoid,
     AddSubmonoidClass-to_add_mem_class, AddSubmonoidClass-to_zero_mem_class, AddZero-to_add,
     AddZero-to_zero, AddZeroClass-to_add_zero, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivisionSemiring-to_group_with_zero, Field, Field-to_semifield,
-    GroupWithZero-to_monoid_with_zero, Int-has_nat_cast, IsOrderedAddMonoid,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing,
-    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_pos_mul_mono,
-    IsOrderedRing-to_zero_le_one_class, IsScalarTower-left, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    LinearMap-IsScalarTower-compatible_smul, LinearMap-fun_like-coe, Module,
-    Module-to_distrib_mul_action, Module-to_mul_action_with_zero, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulActionWithZero-to_smul_with_zero, MulZeroClass-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Ring, Ring-to_add_comm_group, Ring-to_semiring,
-    RingHomSurjective-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, Submodule, Submodule-add_subgroup_class,
-    Submodule-add_submonoid_class, Submodule-coded, Submodule-complete_lattice, Submodule-has_min,
-    Submodule-has_top, Submodule-inf_set, Submodule-partial_order, Submodule-set_like,
-    Submodule-set_like-coe, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_zero_monoid, add-smul,
-    distrib_of_semiring, inv-pos, is_left_cancel_add_of_add_left_reflect_le, neg-mem_iffᵖ, neg-neg,
-    neg-pos_of_neg, neg-smul, neg-zero, smul-neg, sub-add_cancel, sub-zero, sub_nonneg, zero-mem,
-    zero-smul, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌∙ₛ◌
-from mathlib.Prelude.Base use
-    Coded, ap, ap₂, by_em, dec, enc, fun_ext, iff_by, in_all, in_all₃, in_and, in_true, obtain,
-    or_elim, propext, refl, subst, suppose_not, sym, ↔_mpr, ↔_trans, ∃, ∥∥₁_congr, ∥∥₁_map, 𝟘, -◌,
-    ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
     BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    Coded, ap, ap₂, by_em, dec, enc, fun_ext, iff_by, in_all, in_all₃, in_and, in_true, obtain,
+    coe-of_cone_comb = refl
+    coe-positive = refl
+    coe-to_pointed_cone C hC = refl
+    coe-to_submodule hC = search
+    comap-comap g f C = refl
+    comap-id C = refl
     CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_conditionally_complete_lattice,
     CompleteLattice-to_lattice, CompleteSemilatticeInf-to_inf_set,
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
     ConditionallyCompleteLattice-to_lattice,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderSup-to_sup_set, DistribLattice-to_lattice, Finset-set_like-coe,
+    ConvexCone, ConvexCone-coded, ConvexCone-complete_lattice, ConvexCone-set_like,
+    ConvexCone-set_like-coe
+    distrib_of_semiring, inv-pos, is_left_cancel_add_of_add_left_reflect_le, neg-mem_iffᵖ, neg-neg,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivisionSemiring-to_group_with_zero, Field, Field-to_semifield,
     Finsupp-fun_like-coe, Injective, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    LinearOrder, OrderTop-to_top, PartialOrder, SemilatticeInf-to_partial_order,
-    SemilatticeSup-to_max, Set, distrib_lattice_of_linear_order, eq-or-lt_of_le, i_inf-image,
+    GroupWithZero-to_monoid_with_zero, Int-has_nat_cast, IsOrderedAddMonoid,
+    hull-eq-span_of_neg-eq {s} hs =
+    hull-neg-pair-eq-span-singleton x = simp (← Set.singleton-union, Submodule.span-union,
     i_sup-image, le_of_lt, lt_of_not-ge, ne_of_gt, s_inf, s_inf-eq-i_inf, s_sup, s_sup-eq-i_sup,
-    set_of, smul_of_mul, sup-le_iff, sup_comm, sup_of_le_left, ⊤, ⨅∈, ⨆∈, ◌''◌, ◌⁻¹'◌, ◌→₀◌, ◌↪o◌,
-    ◌⊆◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Vectors use vectors
-use std.Logic.Iff
-mod AddSubmonoid where
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Support.AddSubmonoid use support
-  unfoldable pub from mathlib.Algebra.Order.Monoid.Submonoid.AddSubmonoid use nonneg
-
-pub mod ConvexCone where
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
-      Pointed, Salient, add-mem, convex, smul-mem
-  unfoldable pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
-      Pointedᵖ, copy, gi, map, positive
-
-  pub mod Salient where
+    inf-sup_assoc_of_le_of_Submodule-le hSC = search (Submodule.inf-sup_assoc_of_le_of_neg-le,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing,
+    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_pos_mul_mono,
+    IsOrderedRing-to_zero_le_one_class, IsScalarTower-left, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_pos_mul_strict_mono,
+    LinearMap-IsScalarTower-compatible_smul, LinearMap-fun_like-coe, Module,
+    LinearOrder, OrderTop-to_top, PartialOrder, SemilatticeInf-to_partial_order,
+    map-id C = Injective.unfold (SetLike.coe-Injective {B = E}) _ _ (Set.image-id _)
+    map-map {G} g f C = Injective.unfold (SetLike.coe-Injective {B = G}) _ _ (Set.image-image _ _ _)
+    mem-comap = Iff.rfl
+    mem-positive = Iff.rfl
+    mem-span {x} = simp mem-span_iff_mem-neg-sup (
+    mem-span_iff_mem-neg-sup {C} = rw (← span-eq-neg-sup C) (Iff.symm mem-of_submodule_iff)
+    mem-to_pointed_cone hC x = Iff.rfl
+    mem-to_submodule {x} {hC} =
+    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+    mod _ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ where
+    mod _ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ where
+    mod _ ⦃rR : Ring R⦄ ⦃oR : LinearOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃gE : AddCommGroup E⦄
+    mod _ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄
+    Module-to_distrib_mul_action, Module-to_mul_action_with_zero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulActionWithZero-to_smul_with_zero, MulZeroClass-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg,
+    neg-of_submodule S = Submodule.neg-restrict_scalars _
+    neg-pos_of_neg, neg-smul, neg-zero, smul-neg, sub-add_cancel, sub-zero, sub_nonneg, zero-mem,
+    NegZeroClass-to_zero, PosMulReflectLe-to_pos_mul_reflect_lt,
+    Nonneg-has_module, Nonneg-has_smul, Nonneg-is_scalar_tower
+    of_cone_comb =
+    of_submodule-to_submodule hC = refl
+    or_elim, propext, refl, subst, suppose_not, sym, ↔_mpr, ↔_trans, ∃, ∥∥₁_congr, ∥∥₁_map, 𝟘, -◌,
+    PointedCone.coe-of_submodule, ConvexCone.coe-to_pointed_cone, PointedCone.coe-comap,
+    PointedCone.comap-id, PointedCone.coe-positive, ConvexCone.mem-to_pointed_cone,
+    PointedCone.hull-neg-pair-eq-span-singleton, PointedCone.coe-lineal, PointedCone.map-id)
+    PointedCone.mem-lineal, PointedCone.to_convex_cone-map, PointedCone.mem-positive,
+    PointedCone.of_submodule-to_submodule, PointedCone.mem-comap, PointedCone.coe-map,
+    PointedCone.Pointed-to_convex_cone, PointedCone.mem-to_convex_cone, PointedCone.mem-map,
+    PointedCone.support-eq, PointedCone.to_convex_cone-positive, ConvexCone.to_pointed_cone-top,
+    positive =
+    PosMulStrictMono-to_pos_mul_reflect_le, Ring, Ring-to_add_comm_group, Ring-to_semiring,
+    pub coe-of_cone_comb : ⟦ of_cone_comb ⟧ ≡ C
+    pub coe-positive : ⟦ positive ⟧ ≡ Set.Ici 𝟘
+    pub coe-to_pointed_cone : (C : ConvexCone R E) (hC : Pointed C)
+    pub coe-to_submodule : (hC : IsSelfNeg C) → ⟦ to_submodule hC ⟧ ≡ ⟦ C ⟧
+    pub comap-comap {μ ν} :
+    pub comap-id :
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
     pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Salient use fold, «unfold»
-
-mod Finsupp where
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
-
-mod Set where
+    pub hull-eq-span_of_neg-eq :
+    pub hull-neg-pair-eq-span-singleton : (x : E) → hull R ｛ - x ， x ｝ˢ ≡ of_submodule (R ∙ₛ x)
+    pub inf-sup_assoc_of_le_of_Submodule-le :
+    pub map-id :
+    pub map-map {μ ν} :
+    pub mem-comap {μ} :
+    pub mem-positive : {x : E} → x ∈ positive ↔ 𝟘 ≤ x
+    pub mem-span : {C : PointedCone R E} {x : E}
+    pub mem-span_iff_mem-neg-sup :
+    pub mem-to_pointed_cone :
+    pub mem-to_submodule : {x : E} {hC : IsSelfNeg C} → x ∈ to_submodule hC ↔ x ∈ C
+    pub neg-of_submodule : ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄ (S : Submodule R E)
+    pub of_submodule-to_submodule : (hC : IsSelfNeg C) → of_submodule (to_submodule hC) ≡ C
+    pub Salient-iff_inter-neg-eq-singleton :
+    pub span-eq-neg-sup : (C : PointedCone R E) → of_submodule (Submodule.span R ⟦ C ⟧) ≡ - C ⊔ C
+    pub sup-inf_assoc_of_le-Submodule :
+    pub to_convex_cone-positive : to_convex_cone positive ≡ ConvexCone.positive R E
+    pub to_IsOrderedModule :
+    pub to_pointed_cone-top :
+    pub to_submodule-smul-mem' :
+    RingHomSurjective-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Salient-iff_inter-neg-eq-singleton C =
+    Semifield-to_division_semiring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    SemilatticeSup-to_max, Set, distrib_lattice_of_linear_order, eq-or-lt_of_le, i_inf-image,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    set_of, smul_of_mul, sup-le_iff, sup_comm, sup_of_le_left, ⊤, ⨅∈, ⨆∈, ◌''◌, ◌⁻¹'◌, ◌→₀◌, ◌↪o◌,
+    span-eq-neg-sup C =
+    Submodule-add_submonoid_class, Submodule-coded, Submodule-complete_lattice, Submodule-has_min,
+    Submodule-has_top, Submodule-inf_set, Submodule-partial_order, Submodule-set_like,
+    Submodule-set_like-coe, SubtractionCommMonoid-to_subtraction_monoid,
+    SubNegZeroMonoid-to_neg_zero_class, Submodule, Submodule-add_subgroup_class,
+    SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_zero_monoid, add-smul,
+    sup-inf_assoc_of_le-Submodule hCS =
+    to_convex_cone-positive = refl
+    to_IsOrderedModule C h = IsOrderedModule.of_smul_nonneg λ a ha b hb.
+    to_pointed_cone C hC = record {
+    to_pointed_cone-top = refl
+    to_submodule hC = record {
+    to_submodule-smul-mem' hC a x hx = obtain (exists_ge-ge a 𝟘) λ b (hab, hb).
+    unfoldable pub of_cone_comb : PointedCone R E
+    unfoldable pub positive : PointedCone R E
+    unfoldable pub to_pointed_cone : (C : ConvexCone R E) (hC : Pointed C) → PointedCone R E
+    unfolding AddSubmonoid.nonneg ConvexCone.positive positive to_convex_cone SetLike.coe
+    unfolding AddSubmonoid.nonneg positive SetLike.coe
+    unfolding AddSubmonoid.nonneg positive SetLike.coe
+    unfolding DFunLike.coe LinearMap.restrict_scalars comap Set SetLike.coe ◌∈ᵖ◌
+    unfolding DFunLike.coe LinearMap.restrict_scalars comap Set SetLike.coe ◌∈ᵖ◌
+    unfolding DFunLike.coe LinearMap.restrict_scalars comap Set SetLike.coe ◌∈ᵖ◌
+    unfolding DFunLike.coe LinearMap.restrict_scalars map Submodule.map
+    unfolding DFunLike.coe LinearMap.restrict_scalars map Submodule.map
+    unfolding of_cone_comb SetLike.coe Submodule.of_linear_comb
+    unfolding Pointedᵖ ◌∈ᵖ◌
+    unfolding SetLike.coe
+    unfolding SetLike.coe Submodule.restrict_scalars
+    unfolding SetLike.coe ◌∈ᵖ◌
+    unfolding to_convex_cone SetLike.coe ◌∈ᵖ◌
+    unfolding to_pointed_cone copy gi SetLike.coe
+    unfolding to_pointed_cone PointedCone.to_convex_cone SetLike.coe
+    unfolding to_pointed_cone SetLike.coe
+    zero-smul, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌∙ₛ◌
+    }
+    }
+    → Type κ
+    ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    ◌⊆◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
+    ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+  --
+  -- Pointed cones being defined as submodules over nonnegative scalars, this is implemented as
+  -- The cone hull of a set `s` is the smallest pointed cone that contains `s`.
+  -- the submodule span of `s` w.r.t. nonnegative scalars.
+  abbrev pub hull {ℓ κ} :
+  hull R s = Submodule.span (Nonneg R) s
+  hull-le-span R s = Submodule.span-le-restrict_scalars _ _ _
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄
+  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄
   pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mem-neg, neg-singleton
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-sup_right
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap
+  pub from mathlib.Algebra.Module.Submodule.Pointwise.Submodule use
+  pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff
   pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
   pub from mathlib.Data.Set.Defs.Set use Nonempty
   pub from mathlib.Data.Set.Image.Set use image-id, image-image
   pub from mathlib.Data.Set.Insert.Set use eq-singleton_iff_unique_mem, singleton-union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, inter, univ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      add-mem, coded, mem-mk, mem-to_add_submonoid, smul-mem, to_add_subgroup
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-sup_right
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap
-  pub from mathlib.Algebra.Module.Submodule.Pointwise.Submodule use
-      mem-neg, neg-eq_self, neg-le, neg-restrict_scalars, neg-sup
-  pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
-      restrict_scalars-inf, restrict_scalars-sup, restrict_scalars_embedding, restrict_scalars_inj,
-      restrict_scalars_self
+  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
   pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Submodule use mem-span-Set
   pub from mathlib.LinearAlgebra.Span.Basic.Submodule use
-      inf-sup_assoc_of_le_of_neg-le, span-coe-eq-restrict_scalars, span-le-restrict_scalars,
-      span-neg, span-neg-eq-neg, sup-inf_assoc_of_le_of_neg-le
   pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
-      mem-span-singleton, mem-sup, span, span-eq_of_le, span-union, subset-span
+  pub hull-le-span {ℓ κ} :
+  pub mod Salient where
+  pub mod Subset where
+  pub smul-mem_iff {ℓ κ} :
+  pub span-eq-hull-neg-sup-hull {ℓ κ} :
+  pub subset-hull {ℓ κ} :
+  smul-mem_iff C hc {x} =
+  span-eq-hull-neg-sup-hull R {E} s =
+  subset-hull = Submodule.subset-span
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Support.AddSubmonoid use support
   unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use of_linear_comb
   unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
   unfoldable pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
-      restrict_scalars, restrict_scalars_lattice_hom
-
--- A pointed cone is a submodule of a module with scalars restricted to being nonnegative.
-abbrev pub PointedCone {ℓ κ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
-    ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-    → Type κ
-PointedCone R E = Submodule (Nonneg R) E
-
-pub mod PointedCone where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ where
-    mod _ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ where
-      abbrev pub coded : Coded (PointedCone R E)
-      coded = Submodule.coded
-
-      -- A submodule is a pointed cone.
-      abbrev pub of_submodule : (S : Submodule R E) → PointedCone R E
-      of_submodule S = Submodule.restrict_scalars (Nonneg R) S
-
-      pub coe-of_submodule : (S : Submodule R E) → ⟦ of_submodule S ⟧ ≡ ⟦ S ⟧
-      unfolding SetLike.coe Submodule.restrict_scalars
-      coe-of_submodule S = refl
-
-      pub mem-of_submodule_iff : {S : Submodule R E} {x : E} → x ∈ of_submodule S ↔ x ∈ S
-      unfolding SetLike.coe Submodule.restrict_scalars
-      mem-of_submodule_iff = Iff.rfl
-
-      pub of_submodule_inj : {S T : Submodule R E} → of_submodule S ≡ of_submodule T ↔ S ≡ T
-      of_submodule_inj = Submodule.restrict_scalars_inj _ _ _
-
-      pub of_submodule-le-of_submodule :
-          {S T : Submodule R E} → of_submodule S ≤ of_submodule T ↔ S ≤ T
-      unfolding SetLike.coe Submodule.restrict_scalars ◌≤ᵖ◌
-      of_submodule-le-of_submodule = Iff.rfl
-
-      pub of_submodule-lt-of_submodule :
-          {S T : Submodule R E} → of_submodule S < of_submodule T ↔ S < T
-      unfolding SetLike.coe Submodule.restrict_scalars ◌<ᵖ◌ ◌≤ᵖ◌
-      of_submodule-lt-of_submodule = Iff.rfl
-
-      -- The canonical map from submodules to pointed cones as an order embedding.
-      abbrev pub of_submodule_embedding : Submodule R E ↪o PointedCone R E
-      of_submodule_embedding = Submodule.restrict_scalars_embedding (Nonneg R) R E
-
-      -- The canonical map from submodules to pointed cones as a lattice homomorphism.
-      abbrev pub of_submodule_lattice_hom : CompleteLatticeHom (Submodule R E) (PointedCone R E)
-      of_submodule_lattice_hom = Submodule.restrict_scalars_lattice_hom (Nonneg R) R E
-
-      pub of_submodule-inf :
-          (S T : Submodule R E) → of_submodule (S ⊓ T) ≡ of_submodule S ⊓ of_submodule T
-      of_submodule-inf S T = Submodule.restrict_scalars-inf _ _ _
-
-      pub of_submodule-sup :
-          (S T : Submodule R E) → of_submodule (S ⊔ T) ≡ of_submodule S ⊔ of_submodule T
-      of_submodule-sup S T = Submodule.restrict_scalars-sup _ _ _
-
-      pub of_submodule-s_inf :
-          (s : Set (Submodule R E)) → of_submodule (s_inf s) ≡ s_inf (of_submodule '' s)
-      unfolding Submodule.restrict_scalars_lattice_hom
-      of_submodule-s_inf s = SInfHom.map-s_inf' of_submodule_lattice_hom.tos_inf_hom s
-
-      pub of_submodule-i_inf : (s : Set (Submodule R E))
-          → of_submodule (⨅∈ s λ (S : Submodule R E). S) ≡ ⨅∈ s of_submodule
-      of_submodule-i_inf s =
-          ap of_submodule (sym s_inf-eq-i_inf) ∙ of_submodule-s_inf s ∙ s_inf-eq-i_inf ∙ i_inf-image
-
-      pub of_submodule-s_sup :
-          (s : Set (Submodule R E)) → of_submodule (s_sup s) ≡ s_sup (of_submodule '' s)
-      unfolding Submodule.restrict_scalars_lattice_hom
-      of_submodule-s_sup s = CompleteLatticeHom.map-s_sup' of_submodule_lattice_hom s
-
-      pub of_submodule-i_sup : (s : Set (Submodule R E))
-          → of_submodule (⨆∈ s λ (S : Submodule R E). S) ≡ ⨆∈ s of_submodule
-      of_submodule-i_sup s =
-          ap of_submodule (sym s_sup-eq-i_sup) ∙ of_submodule-s_sup s ∙ s_sup-eq-i_sup ∙ i_sup-image
-
-    pub neg-of_submodule : ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄ (S : Submodule R E)
-        → - of_submodule S ≡ of_submodule (- S)
-    neg-of_submodule S = Submodule.neg-restrict_scalars _
-
-    mod _ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ where
-      -- Every pointed cone is a convex cone.
-      unfoldable pub to_convex_cone : (C : PointedCone R E) → ConvexCone R E
-      to_convex_cone C = record {
-        carrier = ⟦ C ⟧;
-        smul_mem'' =
-            unfold ◌∈ᵖ◌ in in_all₃ λ c hc x. in_all (Submodule.smul-mem C (c, le_of_lt hc));
-        add_mem'' = unfold ◌∈ᵖ◌ in λ x hx x'. Submodule.add-mem C hx;
-      }
-
-      pub to_convex_cone-Injective : Injective to_convex_cone
-      unfolding to_convex_cone
-      to_convex_cone-Injective =
-          Injective.fold λ a b e. SetLike.coe-Set-eq.0 (ap (λ c. c.carrier) e)
-
-      pub Pointed-to_convex_cone : (C : PointedCone R E) → ConvexCone.Pointed (to_convex_cone C)
-      unfolding ConvexCone.Pointedᵖ to_convex_cone SetLike.coe ◌∈ᵖ◌
-      Pointed-to_convex_cone C = zero-mem C
-
-      pub mem-to_convex_cone : {C : PointedCone R E} {x : E} → x ∈ to_convex_cone C ↔ x ∈ C
-      unfolding to_convex_cone SetLike.coe ◌∈ᵖ◌
-      mem-to_convex_cone = Iff.rfl
-
-      pub ext : {C₁ C₂ : PointedCone R E} (h : (x : E) → x ∈ C₁ ↔ x ∈ C₂) → C₁ ≡ C₂
-      ext h = SetLike.ext h
-
-      pub ext_iff : {C₁ C₂ : PointedCone R E} → C₁ ≡ C₂ ↔ ((x : E) → x ∈ C₁ ↔ x ∈ C₂)
-      ext_iff = (λ e x. rw e Iff.rfl, ext)
-
-      pub convex : (C : PointedCone R E) → Convex R ⟦ C ⟧
-      unfolding to_convex_cone SetLike.coe
-      convex C = ConvexCone.convex (to_convex_cone C)
-
-      pub smul-mem : {x : E} {r : R} (C : PointedCone R E) (hr : 𝟘 ≤ r) (hx : x ∈ C) → r • x ∈ C
-      smul-mem {r} C hr hx = Submodule.smul-mem C (r, hr) hx
-
-  pub smul-mem_iff {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
-      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃mM : AddCommMonoid M⦄ ⦃mod𝕜M : Module 𝕜 M⦄
-      (C : PointedCone 𝕜 M) {c : 𝕜} (hc : 𝟘 < c) {x : M}
-      → c • x ∈ C ↔ x ∈ C
-  smul-mem_iff C hc {x} =
-      (λ h.
-          subst (λ z. z ∈ C) (inv-smul-smul₀ (ne_of_gt hc) x)
-            (smul-mem C (le_of_lt (inv-pos.1 hc)) h),
-        smul-mem C (le_of_lt hc))
-
-pub mod ConvexCone where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄
-      ⦃modRE : Module R E⦄ where
-    -- The `PointedCone` constructed from a pointed `ConvexCone`.
-    unfoldable pub to_pointed_cone : (C : ConvexCone R E) (hC : Pointed C) → PointedCone R E
-    unfolding Pointedᵖ ◌∈ᵖ◌
-    to_pointed_cone C hC = record {
-      to_add_submonoid = record {
-        to_add_subsemigroup = record { carrier = ⟦ C ⟧; add_mem'' = λ a b hx. add-mem C hx };
-        zero_mem'' = hC;
-      };
-      smul_mem'' = enc {P = (x : Nonneg R) (x' : E) → x' ∈ ⟦ C ⟧ → x • x' ∈ ⟦ C ⟧} λ (c, hc) x' hx.
-          ↔_mpr SetLike.mem-coe (
-            or_elim (eq-or-lt_of_le (dec hc))
-              (λ e. subst (λ d. d • x' ∈ C) e (rw (zero-smul R x') hC)) λ p. smul-mem C p (dec hx));
-    }
-
-    pub mem-to_pointed_cone :
-        {C : ConvexCone R E} (hC : Pointed C) (x : E) → x ∈ to_pointed_cone C hC ↔ x ∈ C
-    unfolding to_pointed_cone SetLike.coe
-    mem-to_pointed_cone hC x = Iff.rfl
-
-    pub coe-to_pointed_cone : (C : ConvexCone R E) (hC : Pointed C)
-        → PointedCone.to_convex_cone (to_pointed_cone C hC) ≡ C
-    unfolding to_pointed_cone PointedCone.to_convex_cone SetLike.coe
-    coe-to_pointed_cone C hC = refl
-
-    pub to_pointed_cone-top :
-        to_pointed_cone ⊤ (unfold Pointedᵖ copy gi Set Set.univ SetLike.coe ◌∈ᵖ◌ in in_true) ≡ ⊤
-    unfolding to_pointed_cone copy gi SetLike.coe
-    to_pointed_cone-top = refl
-
-pub mod PointedCone where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-      (C : Set E) (nonempty : Set.Nonempty C)
-      (cone_comb : (x : E)
-        → x ∈ C
-        → (y : E) → y ∈ C
-        → (a : R) → 𝟘 ≤ a
-        → (b : R) → 𝟘 ≤ b
-        → a • x + b • y ∈ C) where
-    -- Construct a pointed cone from closure under two-element conical combinations.
-    -- I.e., a nonempty set closed under two-element conical combinations is a pointed cone.
-    unfoldable pub of_cone_comb : PointedCone R E
-    of_cone_comb =
-        Submodule.of_linear_comb C nonempty
-          λ x hx y hy (a, ha) (b, hb). cone_comb x hx y hy a ha b hb
-
-    pub coe-of_cone_comb : ⟦ of_cone_comb ⟧ ≡ C
-    unfolding of_cone_comb SetLike.coe Submodule.of_linear_comb
-    coe-of_cone_comb = refl
-
-  -- The cone hull of a set `s` is the smallest pointed cone that contains `s`.
-  --
-  -- Pointed cones being defined as submodules over nonnegative scalars, this is implemented as
-  -- the submodule span of `s` w.r.t. nonnegative scalars.
-  abbrev pub hull {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-      (s : Set E)
-      → PointedCone R E
-  hull R s = Submodule.span (Nonneg R) s
-
-  pub subset-hull {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-      {s : Set E}
-      → s ⊆ ⟦ hull R s ⟧
-  subset-hull = Submodule.subset-span
-
-  pub hull-le-span {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-      (s : Set E)
-      → hull R s ≤ of_submodule (Submodule.span R s)
-  hull-le-span R s = Submodule.span-le-restrict_scalars _ _ _
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    mod _ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄
-        ⦃modRE : Module R E⦄ where
-      -- Elements of the cone hull are expressible as conical combination of elements from s.
-      pub mem-hull-Set : {x : E} {s : Set E}
-          → x ∈ hull R s
-            ↔ ∃ λ (c : E →₀ R).
-              ⟦ c.support ⟧ ⊆ s × (((y : E) → 𝟘 ≤ ⟦ c ⟧ y) × Finsupp.sum c (λ m r. r • m) ≡ x)
-      unfolding DFunLike.coe Finsupp.sum
-      mem-hull-Set =
-          Iff.trans Submodule.mem-span-Set
-            (λ a. ∥∥₁_map a λ (c, (p, e)).
-                (record {
-                  support = c.support;
-                  to_fun = λ y. (⟦ c ⟧ y).0;
-                  mem_support_to_fun' = λ _.
-                      Iff.trans (Finsupp.mem-support_iff {f = c})
-                        (Iff.not (Iff.symm Subtype.val_inj));
-                },
-                  (p, (λ y. dec (⟦ c ⟧ y).1, e))),
-              λ a. ∥∥₁_map a λ (c, (p, (h, e))).
-                (record {
-                  support = c.support;
-                  to_fun = λ y. (⟦ c ⟧ y, h y);
-                  mem_support_to_fun' = λ y.
-                      Iff.trans (Finsupp.mem-support_iff {f = c})
-                        (Iff.not (Iff.symm (Nonneg.mk-eq-zero (h y))));
-                },
-                  (p, e)))
-
-      pub mem-hull-singleton : {x y : E} → y ∈ hull R ｛ x ｝ˢ ↔ ∃ λ (r : R). 𝟘 ≤ r × r • x ≡ y
-      mem-hull-singleton =
-          Iff.trans Submodule.mem-span-singleton (λ h. ∥∥₁_map h λ (r, hr). (r.0, (r.1, hr)),
-            λ h. ∥∥₁_map h λ (r, (hr0, hr)). ((r, hr0), hr))
-
-      pub le-hull-singleton_iff : {C : PointedCone R E} {x : E}
-          → C ≤ hull R ｛ x ｝ˢ ↔ ((y : E) → y ∈ C → ∃ λ (r : R). 𝟘 ≤ r × r • x ≡ y)
-      le-hull-singleton_iff =
-          Iff.trans IsConcreteLe.le_iff
-            (λ h y hy. mem-hull-singleton.0 (h y hy), λ h y hy. mem-hull-singleton.1 (h y hy))
-
-    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
-        ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mF : AddCommMonoid F⦄
-        ⦃modRF : Module R F⦄ where
-      -- ## Maps between pointed cones
-      --
-      -- There is already a definition of maps between submodules, `Submodule.map`. In our case,
-      -- these maps are induced from linear maps between the ambient modules that are linear over
-      -- nonnegative scalars. Such maps are unlikely to be of any use in practice. So, we construct
-      -- some API to define maps between pointed cones induced from linear maps between the ambient
-      -- modules that are linear over *all* scalars.
-
-      -- The image of a pointed cone under an `R`-linear map is a pointed cone.
-      unfoldable pub map : (f : E →ₗ⟨ R ⟩ F) (C : PointedCone R E) → PointedCone R F
-      map f C = Submodule.map (LinearMap.restrict_scalars (Nonneg R) f) C
-
-      pub to_convex_cone-map : (C : PointedCone R E) (f : E →ₗ⟨ R ⟩ F)
-          → to_convex_cone (map f C) ≡ ConvexCone.map f (to_convex_cone C)
-      unfolding ConvexCone.map DFunLike.coe LinearMap.restrict_scalars map to_convex_cone
-          Submodule.map
-      to_convex_cone-map C f = refl
-
-      pub coe-map : (C : PointedCone R E) (f : E →ₗ⟨ R ⟩ F) → ⟦ map f C ⟧ ≡ ⟦ f ⟧ '' ⟦ C ⟧
-      unfolding DFunLike.coe LinearMap.restrict_scalars map Submodule.map
-      coe-map C f = refl
-
-      pub mem-map : {f : E →ₗ⟨ R ⟩ F} {C : PointedCone R E} {y : F}
-          → y ∈ map f C ↔ ∃ λ (x : E). x ∈ C × ⟦ f ⟧ x ≡ y
-      unfolding DFunLike.coe LinearMap.restrict_scalars map Set Set.image Submodule.map ◌∈ᵖ◌
-      mem-map = (dec, enc)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    pub map-map {μ ν} :
-        {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃sR : Semiring R⦄
-        ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃mG : AddCommMonoid G⦄ ⦃modRG : Module R G⦄
-        (g : F →ₗ⟨ R ⟩ G) (f : E →ₗ⟨ R ⟩ F) (C : PointedCone R E)
-        → map g (map f C) ≡ map (g ∘ₗ f) C
-    unfolding DFunLike.coe LinearMap.restrict_scalars map Submodule.map
-    map-map {G} g f C = Injective.unfold (SetLike.coe-Injective {B = G}) _ _ (Set.image-image _ _ _)
-
-    pub map-id :
-        ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄
-        ⦃modRE : Module R E⦄ (C : PointedCone R E)
-        → map LinearMap.id C ≡ C
-    unfolding DFunLike.coe LinearMap.restrict_scalars map Submodule.map
-    map-id C = Injective.unfold (SetLike.coe-Injective {B = E}) _ _ (Set.image-id _)
-
-    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
-        ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mF : AddCommMonoid F⦄
-        ⦃modRF : Module R F⦄ (f : E →ₗ⟨ R ⟩ F) (C : PointedCone R F) where
-      -- The preimage of a pointed cone under an `R`-linear map is a pointed cone.
-      unfoldable pub comap : PointedCone R E
-      comap = Submodule.comap (LinearMap.restrict_scalars (Nonneg R) f) C
-
-      pub coe-comap : ⟦ comap ⟧ ≡ ⟦ f ⟧ ⁻¹' ⟦ C ⟧
-      unfolding DFunLike.coe LinearMap.restrict_scalars comap SetLike.coe
-      coe-comap = refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    pub comap-id :
-        ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄
-        ⦃modRE : Module R E⦄ (C : PointedCone R E)
-        → comap LinearMap.id C ≡ C
-    unfolding DFunLike.coe LinearMap.restrict_scalars comap Set SetLike.coe ◌∈ᵖ◌
-    comap-id C = refl
-
-    pub comap-comap {μ ν} :
-        {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃sR : Semiring R⦄
-        ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃mG : AddCommMonoid G⦄ ⦃modRG : Module R G⦄
-        (g : F →ₗ⟨ R ⟩ G) (f : E →ₗ⟨ R ⟩ F) (C : PointedCone R G)
-        → comap f (comap g C) ≡ comap (g ∘ₗ f) C
-    unfolding DFunLike.coe LinearMap.restrict_scalars comap Set SetLike.coe ◌∈ᵖ◌
-    comap-comap g f C = refl
-
-    pub mem-comap {μ} :
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄
-        ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-        {f : E →ₗ⟨ R ⟩ F} {C : PointedCone R F} {x : E}
-        → x ∈ comap f C ↔ ⟦ f ⟧ x ∈ C
-    unfolding DFunLike.coe LinearMap.restrict_scalars comap Set SetLike.coe ◌∈ᵖ◌
-    mem-comap = Iff.rfl
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃oE : PartialOrder E⦄
-      ⦃oamE : IsOrderedAddMonoid E⦄ ⦃modRE : Module R E⦄ ⦃psmmRE : PosSMulMono R E⦄ where
-    -- The positive cone is the pointed cone formed by the set of nonnegative elements in an ordered
-    -- module.
-    unfoldable pub positive : PointedCone R E
-    positive =
-        let x : AddSubmonoid E = AddSubmonoid.nonneg E in
-        record {
-          to_add_submonoid = x;
-          smul_mem'' =
-              unfold AddSubmonoid.nonneg Set Set.Ici ◌∈ᵖ◌ in
-              enc
-                {P = (c : Nonneg R) (x : E)
-                  → x ∈ (AddSubmonoid.nonneg E).carrier
-                  → c • x ∈ (AddSubmonoid.nonneg E).carrier}
-                λ c _. smul_nonneg c.1;
-        }
-
-    pub coe-positive : ⟦ positive ⟧ ≡ Set.Ici 𝟘
-    unfolding AddSubmonoid.nonneg positive SetLike.coe
-    coe-positive = refl
-
-    pub mem-positive : {x : E} → x ∈ positive ↔ 𝟘 ≤ x
-    unfolding AddSubmonoid.nonneg positive SetLike.coe
-    mem-positive = Iff.rfl
-
-    pub to_convex_cone-positive : to_convex_cone positive ≡ ConvexCone.positive R E
-    unfolding AddSubmonoid.nonneg ConvexCone.positive positive to_convex_cone SetLike.coe
-    to_convex_cone-positive = refl
-
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄
-      {C : PointedCone R E} (D : PointedCone R E) {S : Submodule R E} where
-    pub sup-inf_assoc_of_le-Submodule :
-        (hCS : C ≤ of_submodule S) → (C ⊔ D) ⊓ of_submodule S ≡ C ⊔ D ⊓ of_submodule S
-    sup-inf_assoc_of_le-Submodule hCS =
-        Submodule.sup-inf_assoc_of_le_of_neg-le D hCS
-          let h : C ≤ - of_submodule S =
-              rw (Submodule.neg-restrict_scalars S, Submodule.neg-eq_self S) hCS in
-            Submodule.neg-le.1 h
-
-    pub inf-sup_assoc_of_le_of_Submodule-le :
-        (hSC : of_submodule S ≤ C) → C ⊓ D ⊔ of_submodule S ≡ C ⊓ (D ⊔ of_submodule S)
-    inf-sup_assoc_of_le_of_Submodule-le hSC = search (Submodule.inf-sup_assoc_of_le_of_neg-le,
-        Submodule.neg-restrict_scalars, Submodule.neg-eq_self)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    -- Constructs an ordered module given an ordered group, a cone, and a proof that
-    -- the order relation is the one defined by the cone.
-    pub to_IsOrderedModule :
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃gE : AddCommGroup E⦄
-        ⦃oE : PartialOrder E⦄ ⦃oamE : IsOrderedAddMonoid E⦄ ⦃modRE : Module R E⦄
-        (C : PointedCone R E) (h : (x y : E) → x ≤ y ↔ y - x ∈ C)
-        → IsOrderedModule R E
-    to_IsOrderedModule C h = IsOrderedModule.of_smul_nonneg λ a ha b hb.
-        (h 𝟘 (a • b)).1 (rw (sub-zero (a • b)) (smul-mem C ha (rw (sub-zero b) at ((h 𝟘 b).0 hb))))
-
-    mod _ ⦃rR : Ring R⦄ ⦃oR : LinearOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃gE : AddCommGroup E⦄
-        ⦃modRE : Module R E⦄ where
-      -- The lineality space of a cone `C` is the submodule given by `C ⊓ - C`.
-      unfoldable pub lineal : (C : PointedCone R E) → Submodule R E
-      lineal C =
-          let x : AddSubgroup E = AddSubmonoid.support C.to_add_submonoid in
-          record {
-            to_add_submonoid = x.to_add_submonoid;
-            smul_mem'' =
-                unfold AddSubmonoid.support Set Set.inter SetLike.coe ◌∈ᵖ◌ in
-                enc
-                  {P = (r : R) (x : E)
-                    → x ∈ (AddSubmonoid.support C.to_add_submonoid).carrier
-                    → r • x ∈ (AddSubmonoid.support C.to_add_submonoid).carrier}
-                  let instance ihR = is_left_cancel_add_of_add_left_reflect_le {α = R} in
-                    λ r x hx.
-                      let a = dec {P = x ∈ C} (hx ⬝₀) in
-                      let b = dec {P = - x ∈ C} (hx ⬝₁) in
-                      by_em (𝟘 ≤ r)
-                        (λ hr.
-                          dec (in_and (smul-mem C hr a) (rw (smul-neg r x) at (smul-mem C hr b))))
-                        λ hr.
-                          let h = le_of_lt (neg-pos_of_neg (lt_of_not-ge hr)) in
-                          dec (
-                            in_and
-                              (rw (smul-neg (- r) x, neg-smul r x, neg-neg (r • x)) at
-                                (smul-mem C h b))
-                              (rw (neg-smul r x) at (smul-mem C h a)));
-          }
-
-      pub coe-lineal : (C : PointedCone R E) → ⟦ lineal C ⟧ ≡ ⟦ C ⟧ ∩ - ⟦ C ⟧
-      unfolding AddSubmonoid.support lineal SetLike.coe
-      coe-lineal C = refl
-
-      pub of_submodule-lineal : (C : PointedCone R E) → of_submodule (lineal C) ≡ C ⊓ - C
-      unfolding AddSubmonoid.support lineal SetLike.coe Submodule.restrict_scalars
-      of_submodule-lineal C = refl
-
-      pub mem-lineal : {C : PointedCone R E} {x : E} → x ∈ lineal C ↔ x ∈ C × - x ∈ C
-      unfolding AddSubmonoid.support lineal Set Set.inter SetLike.coe ◌∈ᵖ◌
-      mem-lineal = iff_by refl
-
-      pub support-eq : (C : PointedCone R E)
-          → AddSubmonoid.support C.to_add_submonoid ≡ Submodule.to_add_subgroup (lineal C)
-      unfolding AddSubmonoid.support lineal
-      support-eq C = refl
-
-      -- The lineality space of a cone is the largest submodule contained in the cone.
-      pub gc-of_submodule-lineal : GaloisConnection of_submodule lineal
-      unfolding AddSubmonoid.support lineal Set Set.inter SetLike.coe Submodule.restrict_scalars
-          ◌≤ᵖ◌
-      gc-of_submodule-lineal = GaloisConnection.fold λ _ _.
-          (λ h. dec (
-              in_all₂ λ y a.
-                in_and (h ⬝ y ⬝ a) (h ⬝ (- y) ⬝ (simp (neg-mem_iffᵖ {S = Submodule R E}) a))),
-            λ h. dec (in_all₂ λ y a. h ⬝ y ⬝ a ⬝₀))
-
-      pub lineal-le : (C : PointedCone R E) → of_submodule (lineal C) ≤ C
-      lineal-le C = GaloisConnection.l-u-le gc-of_submodule-lineal C
-
-      pub lineal-eq-s_sup :
-          (C : PointedCone R E) → lineal C ≡ s_sup (set_of λ S. of_submodule S ≤ᵖ C)
-      unfolding Set.Iic
-      lineal-eq-s_sup C =
-          let h : (λ (S : Submodule R E). of_submodule S ≤ᵖ C) ≡ (λ S. S ≤ᵖ lineal C) =
-            fun_ext λ S. propext let g = GaloisConnection.le_iff_le gc-of_submodule-lineal in g in
-          rw h (sym cs_sup-Iic)
-
-    -- A pointed cone is salient iff the intersection of the cone with its negative
-    -- is the set `｛ 𝟘 ｝`.
-    pub Salient-iff_inter-neg-eq-singleton :
-        ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃gE : AddCommGroup E⦄
-        ⦃modRE : Module R E⦄ (C : PointedCone R E)
-        → ConvexCone.Salient (to_convex_cone C) ↔ ⟦ C ⟧ ∩ - ⟦ C ⟧ ≡ ｛ 𝟘 ｝ˢ
-    unfolding to_convex_cone SetLike.coe ◌∈ᵖ◌
-    Salient-iff_inter-neg-eq-singleton C =
-        (λ h.
-            Set.eq-singleton_iff_unique_mem.1
-              ((Set.mem-inter_iff 𝟘 _ _).1 (zero-mem C, Set.mem-neg.1 (rw neg-zero (zero-mem C))),
-                λ x hx.
-                  let m = (Set.mem-inter_iff x _ _).0 hx in
-                  suppose_not λ n. ConvexCone.Salient.unfold h x m.0 n (Set.mem-neg.0 m.1)),
-          λ e. ConvexCone.Salient.fold λ x hx n hn. n (
-            (Set.eq-singleton_iff_unique_mem.0 e).1 x
-              ((Set.mem-inter_iff x _ _).1 (hx, Set.mem-neg.1 hn))))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃doR : IsDirectedOrder R⦄ ⦃orR : IsOrderedRing R⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄ {C : PointedCone R E} where
-    pub to_submodule-smul-mem' :
-        (hC : IsSelfNeg C) (a : R) (x : E) → x ∈ C.carrier → a • x ∈ C.carrier
-    unfolding SetLike.coe ◌∈ᵖ◌
-    to_submodule-smul-mem' hC a x hx = obtain (exists_ge-ge a 𝟘) λ b (hab, hb).
-        let e : b + - (b - a) ≡ a = by_abel (reify vectors) tt in
-        let h : - (b - a) • x ∈ C = rw (IsSelfNeg.eq-neg hC) (
-          (Submodule.mem-neg {S = C}).1 (
-            rw (← neg-smul {R = R} {M = E}, neg-neg {G = R})
-              (smul-mem C (sub_nonneg.1 hab) (dec hx)))) in
-        let h₂ : a • x ∈ C =
-          rw (← e, add-smul {R = R} {M = E}) (add-mem {s = C} (smul-mem C hb (dec hx)) h) in
-        h₂
-
-    -- A cone that is closed under negation forms a submodule.
-    abbrev pub to_submodule : (hC : IsSelfNeg C) → Submodule R E
-    to_submodule hC = record {
-      to_add_submonoid = C.to_add_submonoid;
-      smul_mem'' = enc (to_submodule-smul-mem' hC);
-    }
-
-    pub of_submodule-to_submodule : (hC : IsSelfNeg C) → of_submodule (to_submodule hC) ≡ C
-    unfolding SetLike.coe Submodule.restrict_scalars
-    of_submodule-to_submodule hC = refl
-
-    pub coe-to_submodule : (hC : IsSelfNeg C) → ⟦ to_submodule hC ⟧ ≡ ⟦ C ⟧
-    unfolding SetLike.coe
-    coe-to_submodule hC = search
-
-    pub mem-to_submodule : {x : E} {hC : IsSelfNeg C} → x ∈ to_submodule hC ↔ x ∈ C
-    mem-to_submodule {x} {hC} =
-        ↔_trans (Submodule.mem-mk (enc (to_submodule-smul-mem' hC)))
-          (Submodule.mem-to_add_submonoid C x)
-
-  pub span-eq-hull-neg-sup-hull {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃doR : IsDirectedOrder R⦄
-      ⦃orR : IsOrderedRing R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄
-      (s : Set E)
-      → of_submodule (Submodule.span R s) ≡ hull R (- s) ⊔ hull R s
+  unfoldable pub from mathlib.Algebra.Order.Monoid.Submonoid.AddSubmonoid use nonneg
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, inter, univ
+  unfoldable pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
   unfolding Set.Subsetᵖ SetLike.coe Submodule.restrict_scalars ◌∈ᵖ◌ ◌≤ᵖ◌
-  span-eq-hull-neg-sup-hull R {E} s =
-      let hC : IsSelfNeg (hull R (- s) ⊔ hull R s) = IsSelfNeg.fold (
-        Submodule.neg-sup (hull R (- s)) (hull R s)
-        ∙ ap₂ ◌⊔◌
-            (sym (Submodule.span-neg-eq-neg {R = Nonneg R} (- s))
-              ∙ ap (Submodule.span (Nonneg R)) (neg-neg s))
-            (sym (Submodule.span-neg-eq-neg {R = Nonneg R} s))
-        ∙ sup_comm (hull R s) (hull R (- s))) in
-      let h₁ : s ⊆ ⟦ to_submodule hC ⟧ = dec (
-        Set.Subset.fold λ x hx.
-          Submodule.mem-sup_right {S = hull R (- s)} {T = hull R s}
-            (Set.Subset.unfold (Submodule.subset-span {R = Nonneg R} {s = s}) x hx)) in
-      ap of_submodule (
-        Submodule.span-eq_of_le (to_submodule hC) h₁ (
-          (of_submodule-le-of_submodule {S = to_submodule hC} {T = Submodule.span R s}).0 (
-            (sup-le_iff {α = PointedCone R E} {a = hull R (- s)} {b = hull R s}
-                {c = of_submodule (Submodule.span R s)}).1
-              (subst (λ t. hull R (- s) ≤ of_submodule t) (Submodule.span-neg s)
-                  (hull-le-span R (- s)),
-                hull-le-span R s))))
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃doR : IsDirectedOrder R⦄ ⦃orR : IsOrderedRing R⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄ where
-    pub hull-neg-pair-eq-span-singleton : (x : E) → hull R ｛ - x ， x ｝ˢ ≡ of_submodule (R ∙ₛ x)
-    hull-neg-pair-eq-span-singleton x = simp (← Set.singleton-union, Submodule.span-union,
-        span-eq-hull-neg-sup-hull _, Set.neg-singleton {α = E} _)
-
-    pub hull-eq-span_of_neg-eq :
-        {s : Set E} (hs : IsSelfNeg s) → hull R s ≡ of_submodule (Submodule.span R s)
-    hull-eq-span_of_neg-eq {s} hs =
-        rw (span-eq-hull-neg-sup-hull R s, ← IsSelfNeg.eq-neg hs,
-            sup_of_le_left (Std.le_refl (hull R s)))
-          refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃doR : IsDirectedOrder R⦄ ⦃orR : IsOrderedRing R⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄ where
-    pub span-eq-neg-sup : (C : PointedCone R E) → of_submodule (Submodule.span R ⟦ C ⟧) ≡ - C ⊔ C
-    span-eq-neg-sup C =
-        let e : Submodule.span (Nonneg R) ⟦ C ⟧ ≡ C =
-          Submodule.span-coe-eq-restrict_scalars C ∙ Submodule.restrict_scalars_self C in
-        let j : PointedCone R E → PointedCone R E → PointedCone R E = λ a b. a ⊔ b in
-        let n : PointedCone R E → PointedCone R E = λ s. - s in
-        span-eq-hull-neg-sup-hull R ⟦ C ⟧ ∙ ap₂ j (Submodule.span-neg-eq-neg ⟦ C ⟧ ∙ ap n e) e
-
-    pub mem-span_iff_mem-neg-sup :
-        {C : PointedCone R E} {x : E} → x ∈ Submodule.span R ⟦ C ⟧ ↔ x ∈ - C ⊔ C
-    mem-span_iff_mem-neg-sup {C} = rw (← span-eq-neg-sup C) (Iff.symm mem-of_submodule_iff)
-
-    pub mem-span : {C : PointedCone R E} {x : E}
-        → x ∈ Submodule.span R ⟦ C ⟧ ↔ ∃ λ (p : E). p ∈ C × ∃ λ (n : E). n ∈ C × x ≡ p - n
-    mem-span {x} = simp mem-span_iff_mem-neg-sup (
-        simp Submodule.mem-sup (
-          simp (Submodule.mem-neg, ∥∥₁_congr)
-            (λ a. obtain a λ y (hy, r). obtain r λ z (hz, e).
-                ∣ (z, (hz, ∣ (- y, (hy, rw (← e) (by_abel (reify vectors) tt))) ∣₁)) ∣₁,
-              λ a. obtain a λ p (hp, r). obtain r λ n (hn, e). ∣ (- n, (simp (neg-neg {G = E} _) hn,
-                ∣ (x + n, (simp (e, sub-add_cancel p n) hp, by_abel (reify vectors) tt)) ∣₁)) ∣₁)))
-
+--
+--
+-- # Pointed cones
+-- A *pointed cone* is defined to be a submodule of a module where the scalars are restricted to be
+-- A pointed cone is a submodule of a module with scalars restricted to being nonnegative.
+-- Authors: Apurva Nakade
+-- contains `𝟘`. This is a bundled version of `ConvexCone.Pointed`. We choose the submodule
+-- Copyright (c) 2023 Apurva Nakade. All rights reserved.
+-- definition as it allows us to use the `Module` API to work with convex cones.
+-- Modified by Anthropic, 2026-12-13
+-- nonnegative. This is equivalent to saying that, as a set, a pointed cone is a convex cone which
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- ── rulesets
+abbrev pub PointedCone {ℓ κ} :
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-involutive_neg, Set-neg
+from mathlib.Algebra.Group.SelfInv use IsSelfNeg
+from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
+from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
+from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_neg
+from mathlib.Algebra.Order.Module.Defs use IsOrderedModule, PosSMulMono, smul_nonneg
+from mathlib.Algebra.Order.Nonneg.Basic use Nonneg, Nonneg-semiring
+from mathlib.Algebra.Order.Nonneg.Module use
+from mathlib.Analysis.Convex.Basic use Convex
+from mathlib.Base.Steps use in_all₂
+from mathlib.Geometry.Convex.Cone.Basic use
+from mathlib.Instances.Parts.Data use basics, cancel_orders, orders, sets
+from mathlib.Order.ConditionallyCompletePartialOrder.Basic use cs_sup-Iic
+from mathlib.Order.Directed use IsDirectedOrder, exists_ge-ge
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection
+from mathlib.Order.Hom.CompleteLattice use CompleteLatticeHom
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Vectors use vectors
+mod AddSubmonoid where
+mod Finsupp where
+mod Set where
+mod Submodule where
+PointedCone R E = Submodule (Nonneg R) E
+pub mod ConvexCone where
+pub mod ConvexCone where
+pub mod PointedCone where
+pub mod PointedCone where
 pub ruleset simps = (PointedCone.coe-of_cone_comb, PointedCone.of_submodule-lineal,
-    PointedCone.mem-lineal, PointedCone.to_convex_cone-map, PointedCone.mem-positive,
-    PointedCone.support-eq, PointedCone.to_convex_cone-positive, ConvexCone.to_pointed_cone-top,
-    PointedCone.Pointed-to_convex_cone, PointedCone.mem-to_convex_cone, PointedCone.mem-map,
-    PointedCone.of_submodule-to_submodule, PointedCone.mem-comap, PointedCone.coe-map,
-    PointedCone.coe-of_submodule, ConvexCone.coe-to_pointed_cone, PointedCone.coe-comap,
-    PointedCone.comap-id, PointedCone.coe-positive, ConvexCone.mem-to_pointed_cone,
-    PointedCone.hull-neg-pair-eq-span-singleton, PointedCone.coe-lineal, PointedCone.map-id)
+use mathlib.Algebra.Group.SelfInv.IsSelfNeg
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+use mathlib.Algebra.Order.Module.Defs.IsOrderedModule
+use mathlib.Algebra.Order.Nonneg.Basic.Nonneg
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Subtype.Subtype
+use mathlib.Order.GaloisConnection.Defs.GaloisConnection
+use mathlib.Order.Hom.CompleteLattice.CompleteLatticeHom
+use mathlib.Order.Hom.CompleteLattice.SInfHom
+use std.Logic.Iff

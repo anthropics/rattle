@@ -1,14 +1,14 @@
+
+
+    resolver-waiting-impl-Waiting-take_woken-given {0}
+  loop-self = λ now. All (λ it. it < now.count) now.positions;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Waiting {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub resolver-waiting-impl-Waiting-take_woken :
 from Prim.Native.Nat use ◌-◌, ◌<◌
 from Rattle.resolve.crate.given {𝓁} use resolver-waiting-impl-Waiting-take_woken-given
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Quantifiers use All
-
-abbrev pub resolver-waiting-impl-Waiting-take_woken :
-    resolver-waiting-impl-Waiting-take_woken-given {0}
+mod Waiting {𝓁} ⦃this_target : ThisTarget⦄ where
 resolver-waiting-impl-Waiting-take_woken = record {
-  loop-self = λ now. All (λ it. it < now.count) now.positions;
 }

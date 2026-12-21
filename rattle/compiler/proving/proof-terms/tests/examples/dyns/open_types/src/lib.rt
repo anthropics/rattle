@@ -1,134 +1,134 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A `dyn` that leaves an associated type open, or whose trait bounds its other types.
 
-pub trait Heavy: Clone + Drop {
-    fn weight(&self) -> u8
-        ensures { result < 10 };
-}
 
-pub trait Source: Drop {
-    type Item: Heavy;
 
-    fn size(&self) -> u8;
 
-    fn take(&self) -> Self::Item;
 
-    fn all(&self) -> Vec<Self::Item>;
 
-    fn put(&self, item: Self::Item) -> bool;
-}
 
-/// This method doesn't need the `dyn` opened.
-pub fn size(source: &dyn Source) -> u8 {
-    source.size()
-}
 
-pub fn weigh(source: &dyn Source) -> u8
-    ensures { result ≤ 10 }
-{
-    let item = source.take();
-    source.put(item.clone());
-    item.weight() + 1
-}
 
-pub fn count(source: Box<dyn Source>) -> usize {
-    source.all().len()
-}
 
-pub fn any_source<S: Source + Send + 'static>(source: S) -> Box<dyn Source>
-where
-    S::Item: Send,
-{
-    Box::new(source)
-}
 
-// The hidden type's own has a lifetime, or is generic.
 
-pub trait Peek {
-    type View;
 
-    fn peek(&self) -> Self::View;
-}
 
-pub struct Lent<'a, T>(&'a T);
 
-impl<'a, T> Peek for Lent<'a, T> {
-    type View = &'a T;
 
-    fn peek(&self) -> &'a T {
-        self.0
-    }
-}
 
-pub fn hide<'b, 'a: 'b, T: 'a>(lent: &'b Lent<'a, T>) -> &'b (dyn Peek + 'a) {
-    lent
-}
 
-// One type is given, and another is left open. Each has a bound, and so does the parameter.
 
-pub trait Convert<T: Drop> {
-    type Middle: Drop;
-    type Output: Drop;
 
-    fn start(&self, value: T) -> Self::Middle;
 
-    fn finish(&self, middle: Self::Middle) -> Self::Output;
 
-    final fn convert(&self, value: T) -> Self::Output {
-        self.finish(self.start(value))
-    }
-}
 
-pub fn convert(converter: &dyn Convert<u8, Output = bool>) -> bool {
-    converter.start(0);
-    converter.convert(1)
-}
 
-#[derive(Drop)]
-pub struct IsZero;
 
-impl Convert<u8> for IsZero {
-    type Middle = Box<u8>;
-    type Output = bool;
 
-    fn start(&self, value: u8) -> Box<u8> {
-        Box::new(value)
-    }
 
-    fn finish(&self, middle: Box<u8>) -> bool {
+
+
+
+
+
+
+
+
+
+
         *middle == 0
-    }
-}
-
-pub fn one_is_zero() -> bool {
-    convert(&IsZero)
-}
-
-// A clause relates two values of an open type.
-
-pub trait Ticket {
-    type Item;
-
-    ghost number: { Self-Item → ℕ };
-
-    fn renew(&self, item: Self::Item) -> Self::Item
+        Box::new(value)
         ensures { number result ≡ number item };
-}
-
-impl Ticket for IsZero {
-    type Item = u8;
-
-    ghost number = { λ it. it };
-
-    fn renew(&self, item: u8) -> u8 {
+        ensures { result < 10 };
         item
-    }
-}
-
-pub fn take_ticket(ticket: &dyn Ticket) {}
-
-pub fn give_ticket() {
+        self.0
+        self.finish(self.start(value))
+    Box::new(source)
+    convert(&IsZero)
+    converter.convert(1)
+    converter.start(0);
+    ensures { result ≤ 10 }
+    final fn convert(&self, value: T) -> Self::Output {
+    fn all(&self) -> Vec<Self::Item>;
+    fn finish(&self, middle: Box<u8>) -> bool {
+    fn finish(&self, middle: Self::Middle) -> Self::Output;
+    fn peek(&self) -> &'a T {
+    fn peek(&self) -> Self::View;
+    fn put(&self, item: Self::Item) -> bool;
+    fn renew(&self, item: Self::Item) -> Self::Item
+    fn renew(&self, item: u8) -> u8 {
+    fn size(&self) -> u8;
+    fn start(&self, value: T) -> Self::Middle;
+    fn start(&self, value: u8) -> Box<u8> {
+    fn take(&self) -> Self::Item;
+    fn weight(&self) -> u8
+    ghost number = { λ it. it };
+    ghost number: { Self-Item → ℕ };
+    item.weight() + 1
+    lent
+    let item = source.take();
+    S::Item: Send,
+    source.all().len()
+    source.put(item.clone());
+    source.size()
     take_ticket(&IsZero)
+    type Item = u8;
+    type Item: Heavy;
+    type Item;
+    type Middle = Box<u8>;
+    type Middle: Drop;
+    type Output = bool;
+    type Output: Drop;
+    type View = &'a T;
+    type View;
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+// A clause relates two values of an open type.
+// Copyright 2026 Anthropic PBC
+// One type is given, and another is left open. Each has a bound, and so does the parameter.
+// SPDX-License-Identifier: Apache-2.0
+// The hidden type's own has a lifetime, or is generic.
+//! A `dyn` that leaves an associated type open, or whose trait bounds its other types.
+/// This method doesn't need the `dyn` opened.
+impl Convert<u8> for IsZero {
+impl Ticket for IsZero {
+impl<'a, T> Peek for Lent<'a, T> {
+pub fn any_source<S: Source + Send + 'static>(source: S) -> Box<dyn Source>
+pub fn convert(converter: &dyn Convert<u8, Output = bool>) -> bool {
+pub fn count(source: Box<dyn Source>) -> usize {
+pub fn give_ticket() {
+pub fn hide<'b, 'a: 'b, T: 'a>(lent: &'b Lent<'a, T>) -> &'b (dyn Peek + 'a) {
+pub fn one_is_zero() -> bool {
+pub fn size(source: &dyn Source) -> u8 {
+pub fn take_ticket(ticket: &dyn Ticket) {}
+pub fn weigh(source: &dyn Source) -> u8
+pub struct IsZero;
+pub struct Lent<'a, T>(&'a T);
+pub trait Convert<T: Drop> {
+pub trait Heavy: Clone + Drop {
+pub trait Peek {
+pub trait Source: Drop {
+pub trait Ticket {
+where
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

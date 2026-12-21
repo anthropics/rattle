@@ -1,14 +1,14 @@
+
+
+    ownership-shared-impl-Builder-a-anchor_at-given {0}
+  loop-position = λ now. now.position-iterator.end ≤ length now.behind.now.links;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Shared {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub ownership-shared-impl-Builder-a-anchor_at :
+from native.List use length
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 from Rattle.proof_terms.crate.given {𝓁} use ownership-shared-impl-Builder-a-anchor_at-given
-from native.List use length
-
-abbrev pub ownership-shared-impl-Builder-a-anchor_at :
-    ownership-shared-impl-Builder-a-anchor_at-given {0}
+from RattleGenerated.Prelude use ThisTarget
+mod Shared {𝓁} ⦃this_target : ThisTarget⦄ where
 ownership-shared-impl-Builder-a-anchor_at = record {
-  loop-position = λ now. now.position-iterator.end ≤ length now.behind.now.links;
 }

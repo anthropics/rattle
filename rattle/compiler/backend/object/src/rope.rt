@@ -1,8 +1,341 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            bytes,
+            bytes: Vec::with_capacity(capacity),
+            done: Rope::new(),
+            len,
+            len,
+            len: 0,
+            len: self.len,
+            let earlier = std::mem::replace(&mut self.bytes, vec![byte]);
+            mut done,
+            None => Err(input.error(DecodeErrorKind::InvalidValue)),
+            rope.push(chunk);
+            run.write_to(out);
+            runs: self.runs.clone(),
+            runs: vec![Run::new(bytes, 0)],
+            runs: vec![Run::new(Vec::new(), len)],
+            runs: Vec::new(),
+            self.bytes.push(byte);
+            self.bytes.push(byte);
+            self.bytes.resize(self.bytes.len() + self.zeros, 0);
+            self.done.push_run(Run::new(earlier, self.zeros));
+            self.push_after_zeros(byte);
+            self.push_run(run);
+            self.push_zeros(1);
+            Some(rope) => Ok(rope),
+            zeros,
+            zeros: 0,
+          (len ≡ length bytes) × (len < 2 ^ 64) × All (λ byte. byte < 256) bytes
+        (self.bytes.as_slice(), self.zeros)
+        (zeros as u64).encode(out);
+        All (λ byte. byte < 256) bytes
+        done
+        done.push_run(Run::new(bytes, zeros));
+        ensures bytes { self.new ≡ self.old ++ other }
+        ensures fits { length (joined runs) < 2 ^ 64 → result ≡ Some (joined runs) }
+        ensures fits { length self.now < 2 ^ 64 }
+        ensures in_range { All (λ byte. byte < 256) other }
+        ensures in_range { All (λ byte. byte < 256) self.now }
+        ensures len { length self.now ≡ length result.0.now + result.1 }
+        ensures overflows { 2 ^ 64 ≤ length (joined runs) → result ≡ None }
+        ensures whole { joined result.now ≡ self.now }
+        ensures whole { self.now ≡ result.0.now ++ replicate result.1 0 }
+        ensures { joined result ≡ self }
+        ensures { out.new ≡ out.old ++ self.now }
+        ensures { out.new ≡ out.old ++ self.now }
+        ensures { result ≡ [] }
+        ensures { result ≡ [] }
+        ensures { result ≡ bytes ++ replicate zeros 0 }
+        ensures { result ≡ bytes }
+        ensures { result ≡ flat_map (λ list. list) chunks }
+        ensures { result ≡ length self.now }
+        ensures { result ≡ length self.now }
+        ensures { result ≡ replicate len 0 }
+        ensures { result ≡ self }
+        ensures { result ≡ self.now }
+        ensures { result ≡ true → self.now ≡ replicate (length self.now) 0 }
+        ensures { self.new ≡ self.old ++ [ byte ] }
+        ensures { self.new ≡ self.old ++ [ byte ] }
+        ensures { self.new ≡ self.old ++ chunk }
+        ensures { self.new ≡ self.old ++ joined runs }
+        ensures { self.new ≡ self.old ++ replicate count 0 }
+        ensures { self.new ≡ self.old ++ run }
+        for chunk in chunks {
+        for run in runs {
+        for run in self.runs() {
+        if byte == 0 {
+        if self.zeros < MIN_HOLE_BYTES {
+        IfSome result λ it. (it ≡ length bytes) × All (λ byte. byte < 256) bytes
+        len = len.checked_add(bytes.len())?.checked_add(zeros)?;
+        length done + length bytes + zeros < 2 ^ 64
+        let (bytes, zeros) = run.parts();
+        let (bytes, zeros) = run.parts();
+        let (bytes, zeros) = self.parts();
+        let bytes = input.read_long_bytes()?.to_vec();
+        let bytes = joined runs in
+        let bytes = joined runs.now in
+        let len = bytes.len();
+        let len = len_of(&runs)?;
+        let mut out = Vec::with_capacity(self.len);
+        let mut rope = Rope::new();
+        let Rope { mut runs, len } = other;
+        let Rope { runs, .. } = self;
+        let RopeBuilder {
+        let zeros = u64::decode(input)?;
+        match Rope::from_runs(input.read_list()?) {
+        Ok(Run::new(bytes, zeros as usize))
+        out
+        out.extend_from_slice(&self.bytes);
+        out.reserve(self.zeros);
+        out.resize(out.len() + self.zeros, 0);
+        out.write_list(self.runs());
+        out.write_long_bytes(bytes);
+        requires { length (flat_map (λ list. list) chunks) < 2 ^ 64 }
+        requires { length self.old + 1 < 2 ^ 64 }
+        requires { length self.old + 1 < 2 ^ 64 }
+        requires { length self.old + count < 2 ^ 64 }
+        requires { length self.old + length (joined runs) < 2 ^ 64 }
+        requires { length self.old + length chunk < 2 ^ 64 }
+        requires { length self.old + length other < 2 ^ 64 }
+        requires { length self.old + length run < 2 ^ 64 }
+        rope
+        Rope {
+        Rope {
+        Rope {
+        Rope {
+        RopeBuilder {
+        Run { bytes, zeros }
+        Run::new(self.bytes.clone(), self.zeros)
+        runs
+        self.done.len() + self.bytes.len() + self.zeros
+        self.done.len() == 0 && self.bytes.is_empty()
+        self.len
+        self.len += bytes.len() + zeros;
+        self.len += len;
+        self.len >= MIN_HOLE_BYTES && self.runs.iter().any(|run| run.zeros >= MIN_HOLE_BYTES)
+        self.push_run(Run::new(chunk, 0));
+        self.runs.append(&mut runs);
+        self.runs.as_slice()
+        self.runs.push(run);
+        self.write_to(&mut out);
+        self.zeros += count;
+        self.zeros = 0;
+        Some(Rope { runs, len })
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } = self;
+        } else if self.zeros == 0 {
+        } else {
+        } else {
+        λ bytes zeros. bytes ++ replicate zeros 0
+        λ done bytes zeros. done ++ (bytes ++ replicate zeros 0)
+        λ runs len. joined runs
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    /// Gives `None` if the length doesn't fit in a `usize`.
+    /// So does this.
+    /// The bytes, and the number of zeros.
+    /// This stores every zero.
+    /// Whether it has zeros that are worth leaving out of a copy.
+    bytes: Vec<u8>,
+    bytes: Vec<u8>,
+    done: Rope,
+    ensures none { result ≡ None → 2 ^ 64 ≤ length (joined runs.now) }
+    ensures some {
+    fn clone(&self) -> Self {
+    fn clone(&self) -> Self {
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    fn encode(&self, out: &mut Encoder) {
+    fn encode(&self, out: &mut Encoder) {
+    fn push_after_zeros(&mut self, byte: u8)
+    fn write_to(&self, out: &mut Vec<u8>)
+    for run in runs {
+    ghost exact = { always };
+    ghost exact = { always };
+    ghost format = { format_of_Rope };
+    ghost format = { format_of_Run };
+    ghost invariant: {
+    ghost invariant: {
+    ghost invariant: {
+    ghost is_clone = { λ original clone. clone ≡ original };
+    ghost is_clone = { λ original clone. clone ≡ original };
+    ghost Rope = {
+    ghost RopeBuilder = {
+    ghost Run = {
+    ghost Value = { List ℕ };
+    ghost Value = { List ℕ };
+    ghost Value = { List ℕ };
+    ghost { from Rattle.core.specs.Traits.Clone use always };
+    ghost { from Rattle.core.specs.Traits.Clone use always };
+    len: usize,
+    let mut len: usize = 0;
+    pub fn append(&mut self, other: Rope)
+    pub fn extend(&mut self, runs: Vec<Run>)
+    pub fn finish(self) -> Rope
+    pub fn from_chunks(chunks: Vec<Vec<u8>>) -> Self
+    pub fn from_runs(runs: Vec<Run>) -> Option<Self>
+    pub fn from_vec(bytes: Vec<u8>) -> Self
+    pub fn has_holes(&self) -> bool {
+    pub fn into_runs(self) -> Vec<Run>
+    pub fn is_all_zeros(&self) -> bool
+    pub fn len(&self) -> usize
+    pub fn len(&self) -> usize
+    pub fn new() -> Self
+    pub fn new(bytes: Vec<u8>, zeros: usize) -> Self
+    pub fn parts(&self) -> (&[u8], usize)
+    pub fn push(&mut self, byte: u8)
+    pub fn push(&mut self, chunk: Vec<u8>)
+    pub fn push_run(&mut self, run: Run)
+    pub fn push_zeros(&mut self, count: usize)
+    pub fn runs(&self) -> &[Run]
+    pub fn to_vec(&self) -> Vec<u8>
+    pub fn with_capacity(capacity: usize) -> Self
+    pub fn write_to(&self, out: &mut Vec<u8>)
+    pub fn zeros(len: usize) -> Self
+    runs: Vec<Run>,
+    Some(len)
+    zeros: usize,
+    zeros: usize,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    },
+    },
+    },
+    };
+    };
+    };
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The bytes of a static or an executable, which may be mostly zeros.
-
+/// Bytes that lie in several runs, so that threads can fill them apart and nothing is copied.
+/// Makes a rope a byte at a time, with a hole wherever there are enough zeros.
+/// Some bytes, and then zeros that take no memory.
+fn len_of(runs: &[Run]) -> Option<usize>
+ghost { from native.List use replicate };
 ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
 ghost { from Rattle.object.specs.Formats.Rope use format as format_of_Rope };
 ghost { from Rattle.object.specs.Formats.RopeRun use format as format_of_Run };
@@ -10,367 +343,34 @@ ghost { from Rattle.object.specs.Rope use joined };
 ghost { from RattleLemmas.Lists use flat_map };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Quantifiers use All };
-ghost { from native.List use replicate };
-
+impl Clone for Rope {
+impl Clone for Run {
+impl Encode for Rope {
+impl Encode for Run {
+impl Model for Rope {
+impl Model for RopeBuilder {
+impl Model for Run {
+impl Rope {
+impl RopeBuilder {
+impl Run {
+pub struct Rope {
+pub struct RopeBuilder {
+pub struct Run {
 use encoding::{DecodeError, DecodeErrorKind, Decoder, Encode, Encoder};
 use limits::MIN_HOLE_BYTES;
 use std::marker::Model;
-
-/// Some bytes, and then zeros that take no memory.
-#[derive(Drop)]
-pub struct Run {
-    bytes: Vec<u8>,
-    zeros: usize,
-    ghost invariant: {
-        All (λ byte. byte < 256) bytes
-    },
-}
-
-impl Model for Run {
-    ghost Value = { List ℕ };
-
-    ghost Run = {
-        λ bytes zeros. bytes ++ replicate zeros 0
-    };
-}
-
-impl Run {
-    pub fn new(bytes: Vec<u8>, zeros: usize) -> Self
-        ensures { result ≡ bytes ++ replicate zeros 0 }
-    {
-        Run { bytes, zeros }
-    }
-
-    /// The bytes, and the number of zeros.
-    #[inline]
-    pub fn parts(&self) -> (&[u8], usize)
-        ensures whole { self.now ≡ result.0.now ++ replicate result.1 0 }
-        ensures len { length self.now ≡ length result.0.now + result.1 }
-        ensures in_range { All (λ byte. byte < 256) self.now }
-    {
-        (self.bytes.as_slice(), self.zeros)
-    }
-
-    #[inline]
-    fn write_to(&self, out: &mut Vec<u8>)
-        ensures { out.new ≡ out.old ++ self.now }
-    {
-        out.extend_from_slice(&self.bytes);
-        out.reserve(self.zeros);
-        out.resize(out.len() + self.zeros, 0);
-    }
-}
-
-impl Clone for Run {
-    ghost { from Rattle.core.specs.Traits.Clone use always };
-
-    ghost is_clone = { λ original clone. clone ≡ original };
-    ghost exact = { always };
-
-    fn clone(&self) -> Self {
-        Run::new(self.bytes.clone(), self.zeros)
-    }
-}
-
-impl Encode for Run {
-    ghost format = { format_of_Run };
-
-    fn encode(&self, out: &mut Encoder) {
-        let (bytes, zeros) = self.parts();
-        out.write_long_bytes(bytes);
-        (zeros as u64).encode(out);
-    }
-
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let bytes = input.read_long_bytes()?.to_vec();
-        let zeros = u64::decode(input)?;
-        Ok(Run::new(bytes, zeros as usize))
-    }
-}
-
-/// Bytes that lie in several runs, so that threads can fill them apart and nothing is copied.
-#[derive(Drop)]
-pub struct Rope {
-    runs: Vec<Run>,
-    len: usize,
-    ghost invariant: {
-        let bytes = joined runs in
-          (len ≡ length bytes) × (len < 2 ^ 64) × All (λ byte. byte < 256) bytes
-    },
-}
-
-impl Model for Rope {
-    ghost Value = { List ℕ };
-
-    ghost Rope = {
-        λ runs len. joined runs
-    };
-}
-
-impl Rope {
-    pub fn new() -> Self
-        ensures { result ≡ [] }
-    {
-        Rope {
-            runs: Vec::new(),
-            len: 0,
-        }
-    }
-
-    pub fn from_vec(bytes: Vec<u8>) -> Self
-        ensures { result ≡ bytes }
-    {
-        let len = bytes.len();
-        Rope {
-            runs: vec![Run::new(bytes, 0)],
-            len,
-        }
-    }
-
-    pub fn zeros(len: usize) -> Self
-        ensures { result ≡ replicate len 0 }
-    {
-        Rope {
-            runs: vec![Run::new(Vec::new(), len)],
-            len,
-        }
-    }
-
-    pub fn from_chunks(chunks: Vec<Vec<u8>>) -> Self
-        requires { length (flat_map (λ list. list) chunks) < 2 ^ 64 }
-        ensures { result ≡ flat_map (λ list. list) chunks }
-    {
-        let mut rope = Rope::new();
-        for chunk in chunks {
-            rope.push(chunk);
-        }
-        rope
-    }
-
-    /// Gives `None` if the length doesn't fit in a `usize`.
-    pub fn from_runs(runs: Vec<Run>) -> Option<Self>
-        ensures fits { length (joined runs) < 2 ^ 64 → result ≡ Some (joined runs) }
-        ensures overflows { 2 ^ 64 ≤ length (joined runs) → result ≡ None }
-    {
-        let len = len_of(&runs)?;
-        Some(Rope { runs, len })
-    }
-
-    #[inline]
-    pub fn len(&self) -> usize
-        ensures { result ≡ length self.now }
-    {
-        self.len
-    }
-
-    #[inline]
-    pub fn runs(&self) -> &[Run]
-        ensures whole { joined result.now ≡ self.now }
-        ensures fits { length self.now < 2 ^ 64 }
-    {
-        self.runs.as_slice()
-    }
-
-    pub fn into_runs(self) -> Vec<Run>
-        ensures { joined result ≡ self }
-    {
-        let Rope { runs, .. } = self;
-        runs
-    }
-
-    /// Whether it has zeros that are worth leaving out of a copy.
-    #[inline]
-    pub fn has_holes(&self) -> bool {
-        self.len >= MIN_HOLE_BYTES && self.runs.iter().any(|run| run.zeros >= MIN_HOLE_BYTES)
-    }
-
-    pub fn push(&mut self, chunk: Vec<u8>)
-        requires { length self.old + length chunk < 2 ^ 64 }
-        ensures { self.new ≡ self.old ++ chunk }
-    {
-        self.push_run(Run::new(chunk, 0));
-    }
-
-    pub fn push_run(&mut self, run: Run)
-        requires { length self.old + length run < 2 ^ 64 }
-        ensures { self.new ≡ self.old ++ run }
-    {
-        let (bytes, zeros) = run.parts();
-        self.len += bytes.len() + zeros;
-        self.runs.push(run);
-    }
-
-    pub fn extend(&mut self, runs: Vec<Run>)
-        requires { length self.old + length (joined runs) < 2 ^ 64 }
-        ensures { self.new ≡ self.old ++ joined runs }
-    {
-        for run in runs {
-            self.push_run(run);
-        }
-    }
-
-    pub fn append(&mut self, other: Rope)
-        requires { length self.old + length other < 2 ^ 64 }
-        ensures bytes { self.new ≡ self.old ++ other }
-        ensures in_range { All (λ byte. byte < 256) other }
-    {
-        let Rope { mut runs, len } = other;
-        self.len += len;
-        self.runs.append(&mut runs);
-    }
-
-    /// This stores every zero.
-    #[inline]
-    pub fn write_to(&self, out: &mut Vec<u8>)
-        ensures { out.new ≡ out.old ++ self.now }
-    {
-        for run in self.runs() {
-            run.write_to(out);
-        }
-    }
-
-    /// So does this.
-    pub fn to_vec(&self) -> Vec<u8>
-        ensures { result ≡ self.now }
-    {
-        let mut out = Vec::with_capacity(self.len);
-        self.write_to(&mut out);
-        out
-    }
-}
-
-impl Clone for Rope {
-    ghost { from Rattle.core.specs.Traits.Clone use always };
-
-    ghost is_clone = { λ original clone. clone ≡ original };
-    ghost exact = { always };
-
-    fn clone(&self) -> Self {
-        Rope {
-            runs: self.runs.clone(),
-            len: self.len,
-        }
-    }
-}
-
-impl Encode for Rope {
-    ghost format = { format_of_Rope };
-
-    fn encode(&self, out: &mut Encoder) {
-        out.write_list(self.runs());
-    }
-
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        match Rope::from_runs(input.read_list()?) {
-            Some(rope) => Ok(rope),
-            None => Err(input.error(DecodeErrorKind::InvalidValue)),
-        }
-    }
-}
-
-/// Makes a rope a byte at a time, with a hole wherever there are enough zeros.
-#[derive(Drop)]
-pub struct RopeBuilder {
-    done: Rope,
-    bytes: Vec<u8>,
-    zeros: usize,
-    ghost invariant: {
-        length done + length bytes + zeros < 2 ^ 64
-    },
-}
-
-impl Model for RopeBuilder {
-    ghost Value = { List ℕ };
-
-    ghost RopeBuilder = {
-        λ done bytes zeros. done ++ (bytes ++ replicate zeros 0)
-    };
-}
-
-impl RopeBuilder {
-    pub fn with_capacity(capacity: usize) -> Self
-        ensures { result ≡ [] }
-    {
-        RopeBuilder {
-            done: Rope::new(),
-            bytes: Vec::with_capacity(capacity),
-            zeros: 0,
-        }
-    }
-
-    #[inline]
-    pub fn len(&self) -> usize
-        ensures { result ≡ length self.now }
-    {
-        self.done.len() + self.bytes.len() + self.zeros
-    }
-
-    pub fn is_all_zeros(&self) -> bool
-        ensures { result ≡ true → self.now ≡ replicate (length self.now) 0 }
-    {
-        self.done.len() == 0 && self.bytes.is_empty()
-    }
-
-    #[inline]
-    pub fn push(&mut self, byte: u8)
-        requires { length self.old + 1 < 2 ^ 64 }
-        ensures { self.new ≡ self.old ++ [ byte ] }
-    {
-        if byte == 0 {
-            self.push_zeros(1);
-        } else if self.zeros == 0 {
-            self.bytes.push(byte);
-        } else {
-            self.push_after_zeros(byte);
-        }
-    }
-
-    #[inline]
-    pub fn push_zeros(&mut self, count: usize)
-        requires { length self.old + count < 2 ^ 64 }
-        ensures { self.new ≡ self.old ++ replicate count 0 }
-    {
-        self.zeros += count;
-    }
-
-    fn push_after_zeros(&mut self, byte: u8)
-        requires { length self.old + 1 < 2 ^ 64 }
-        ensures { self.new ≡ self.old ++ [ byte ] }
-    {
-        if self.zeros < MIN_HOLE_BYTES {
-            self.bytes.resize(self.bytes.len() + self.zeros, 0);
-            self.bytes.push(byte);
-        } else {
-            let earlier = std::mem::replace(&mut self.bytes, vec![byte]);
-            self.done.push_run(Run::new(earlier, self.zeros));
-        }
-        self.zeros = 0;
-    }
-
-    pub fn finish(self) -> Rope
-        ensures { result ≡ self }
-    {
-        let RopeBuilder {
-            mut done,
-            bytes,
-            zeros,
-        } = self;
-        done.push_run(Run::new(bytes, zeros));
-        done
-    }
-}
-
-fn len_of(runs: &[Run]) -> Option<usize>
-    ensures some {
-        let bytes = joined runs.now in
-        IfSome result λ it. (it ≡ length bytes) × All (λ byte. byte < 256) bytes
-    }
-    ensures none { result ≡ None → 2 ^ 64 ≤ length (joined runs.now) }
 {
-    let mut len: usize = 0;
-    for run in runs {
-        let (bytes, zeros) = run.parts();
-        len = len.checked_add(bytes.len())?.checked_add(zeros)?;
-    }
-    Some(len)
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

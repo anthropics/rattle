@@ -1,9 +1,128 @@
+
+
+
+
+
+
+
+
+
+
+
+
+                              (grind_qf only within);
+                            subst (λ (it : Host). depth ≤ it.limits.max_type_depth) e
+                        later)
+                        lower =
+                      (record {
+                      },
+                  | false ↦ λ _. later
+                  | true ↦ λ within.
+                (cond b (type_depth depth ∷ depths_within host rest) (depths_within host rest))) [
+                ])
+              (just_starts s s.constant starts.0))
+              (static_code all ++ (loading.launcher.loader.statics inputs ++ []))
+              starts.1)
+            (append-nil (loading.launcher.loader.statics inputs))))
+            (one_starts program placement same_types s s.value values.0
+            all_start program placement same_types loading is_defined inputs are rest values.1
+            some (concrete_of (s.type (same_types i).target), value (same_types i).target)))
+            test ≡ b
+            value_if_described program placement s ≡ first_values program.declarations.target s)
+            → AllHold basics markers callees
+          (is_value ∙ λ i.
+          (λ (s : AnyStatic).
+          all
+          along (statics_bytes program placement)
+          as (λ b.
+          value_if_described program placement s ≡ first_values program.declarations.target s)
+          {v = value S.declarations.target} program placement s.mir same_types
+          ∗ statics_bytes program placement
+        (λ (s : AnyStatic).
+        all
+        begin [ "started", "this", "rest" ]
+        facts_hold basics markers callees host e uses given rest)
+        finish [ "this", "rest" ] itself
+        mono itself (
+        refl
+        static_points {c = concrete_of (s.type S.declarations.target)}
+        update [ "started", "rest" ] [ "rest" ] (
+        update [ "this" ] [ "this" ]
+        ⇛ mean (fstatic s.mir.id (s.type S.declarations.target) s.model)
+        ⇛ mean (fstatics (static_entries S.declarations.target all ++ loading.sharing.entries))
+        ≡ first_values program.declarations.target (record s { value = value })
+      (each.0, λ may. once_listed goal rest each.1 λ later. proof (may, later))
+      (elim test
+      (items : Items Weakening) → AreListed (IsAmong (without_ids items)) → MayWeakenBy items
+      (record { lower = subst one.Holds e one.proof },
+      are_listed rest λ I a s h. has I a s (inr h))
+      by do
+      depths_hold basics markers callees host e rest
+      entailed (
+      let later = depths_hold basics markers callees host e rest in
+      let test = leb depth host.limits.max_type_depth in
+      starts_as_denoted program placement same_types s starts
+      → (all : List AnyStatic)
+      → (asked : List Use) → AllHold basics markers callees (depths_within host asked)
+      → (facts : List (HostFact host)) → AllHold basics markers callees (with_facts uses facts)
+      → (inputs : loading.launcher.Input) → loading.launcher.loader.may_give inputs ≡ true
+      → (loading : KnownLoader) → Sees (sharing_crate loading.sharing).exports
+      → (MayWeakenBy items → goal)
+      → (s : AnyStatic) (value : Option (Target → Value))
+      → (uses : List Use) → AllHold basics markers callees uses
+      → bind value (λ _. first_value program placement s.mir)
+      → EachItem P items
+      → ended_with 1 (loading.launcher.model inputs)
+      → Every
+      → Every (λ (one : ℕ × Weakening). IsSound one.1) items
+      → Every (λ (one : ℕ × X). P one.0 one.1) items
+      → Every CanStart all
+      → host ≡ the_host
+      → host ≡ the_host
+      → program.declarations ≡ S.declarations
+      → program.declarations ≡ S.declarations
+      → StartsWith s value
+      → static_bytes program placement s.mir
+      → WithWeakenings (without_ids items) goal
+      ▸ loading.starts program placement inputs are same_types is_defined
+    (placement : Placement program.declarations.target)
+    begin [ "this" ]
+    finish [ "this" ] itself
+    KnownLoader, sharing_crate, static_code, static_entries
+    p ← obtain "this" (
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    update [ "this" ] [ "this" ] (starts p)
+    → Every
+  abbrev pub MayWeakenBy : Items Weakening → Type (𝓁 + 1)
+  all_start program placement same_types loading is_defined inputs are (s ∷ rest) values starts =
+  all_start program placement same_types loading is_defined inputs are [] _ _ =
+  are_listed (_ ∷ rest) has = (record { listed = λ x. has _ _ _ (inl (case_of x)) },
+  are_listed [] _ = tt
+  as_items _ [] _ = tt
+  as_items P (_ ∷ rest) each = (each.0, as_items P rest each.1)
+  depths_hold _ _ _ _ _ [] = tt
+  depths_hold basics markers callees host e (_ ∷ rest) =
+  depths_hold basics markers callees host e (type_depth depth ∷ rest) =
+  facts_hold _ _ _ _ _ _ given [] = given
+  facts_hold basics markers callees host e uses given (one ∷ rest) =
+  MayWeakenBy = Every λ (one : ℕ × Weakening). MayWeaken one.1
+  once_listed _ [] _ proof = proof tt
+  once_listed goal (_ ∷ rest) each proof =
+  one_starts : (program : Program) (placement : Placement program.declarations.target)
+  one_starts program placement same_types s (some value) is_value starts = by do
+  one_starts program placement same_types s none _ starts =
+  pub all_start : (program : Program) (placement : Placement program.declarations.target)
+  pub are_listed :
+  pub as_items {ℓ} : {X : Type ℓ} (P : ℕ → X → Type (𝓁 + 1)) (items : Items X)
+  pub depths_hold : (basics : HasRuntime) (markers : Markers) (callees : ℕ) (host : Host)
+  pub facts_hold : (basics : HasRuntime) (markers : Markers) (callees : ℕ) (host : Host)
+  pub once_listed : (goal : Type (𝓁 + 2)) (items : Items Weakening)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What a linked program starts with: its weakenings, its host's facts and its statics.
-
-mod Starting {𝓁} where
+abbrev pub HasFirstValues : List AnyStatic → Program → Type 0
+abbrev pub without_ids : Items Weakening → List Weakening
+from native.Bool use leb
 from Prim.Native.Nat use ℕ, ◌≤◌
 from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
 from RattleContracts.Crate {𝓁} use Sees, WithWeakenings
@@ -22,7 +141,6 @@ from RattleMachine.Statics use Placement
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Name {𝓁} use concrete_of
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
 from RattleSep.Script {𝓁} use ◌▸◌
 from RattleSep.State.Initial {𝓁} use static_bytes, statics_bytes
@@ -38,134 +156,16 @@ from RattleSpecs.Runtime {𝓁} use HasRuntime
 from RattleSpecs.Weakening {𝓁} use IsSound, MayWeaken, Weakening
 from RattleStatements.Linking.Holdings {𝓁} use just_starts
 from RattleStatements.Linking.Launching {𝓁} use
-    KnownLoader, sharing_crate, static_code, static_entries
 from RattleStatements.Linking.Programs {𝓁} use HostFact, depths_within, with_facts
 from RattleStatements.Linking.Statics {𝓁} use starts_as_denoted
 from RattleTypes.Tracking {𝓁} use ended_with
-from native.Bool use leb
 from std.Bool use cond, false, true
 from std.List use List, [], append-nil, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Option use Option, none, some
 from std.Path use refl, subst, ◌∙◌, ◌≡◌
-
-abbrev pub without_ids : Items Weakening → List Weakening
-without_ids [] = []
-without_ids (one ∷ rest) = one.1 ∷ without_ids rest
-
-abbrev pub HasFirstValues : List AnyStatic → Program → Type 0
 HasFirstValues all program =
-    (placement : Placement program.declarations.target)
-    → Every
-        (λ (s : AnyStatic).
-          value_if_described program placement s ≡ first_values program.declarations.target s)
-        all
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub as_items {ℓ} : {X : Type ℓ} (P : ℕ → X → Type (𝓁 + 1)) (items : Items X)
-      → Every (λ (one : ℕ × X). P one.0 one.1) items
-      → EachItem P items
-  as_items _ [] _ = tt
-  as_items P (_ ∷ rest) each = (each.0, as_items P rest each.1)
-
-  abbrev pub MayWeakenBy : Items Weakening → Type (𝓁 + 1)
-  MayWeakenBy = Every λ (one : ℕ × Weakening). MayWeaken one.1
-
-  pub once_listed : (goal : Type (𝓁 + 2)) (items : Items Weakening)
-      → Every (λ (one : ℕ × Weakening). IsSound one.1) items
-      → (MayWeakenBy items → goal)
-      → WithWeakenings (without_ids items) goal
-  once_listed _ [] _ proof = proof tt
-  once_listed goal (_ ∷ rest) each proof =
-      (each.0, λ may. once_listed goal rest each.1 λ later. proof (may, later))
-
-  pub are_listed :
-      (items : Items Weakening) → AreListed (IsAmong (without_ids items)) → MayWeakenBy items
-  are_listed [] _ = tt
-  are_listed (_ ∷ rest) has = (record { listed = λ x. has _ _ _ (inl (case_of x)) },
-      are_listed rest λ I a s h. has I a s (inr h))
-
-  pub facts_hold : (basics : HasRuntime) (markers : Markers) (callees : ℕ) (host : Host)
-      → host ≡ the_host
-      → (uses : List Use) → AllHold basics markers callees uses
-      → (facts : List (HostFact host)) → AllHold basics markers callees (with_facts uses facts)
-  facts_hold _ _ _ _ _ _ given [] = given
-  facts_hold basics markers callees host e uses given (one ∷ rest) =
-      (record { lower = subst one.Holds e one.proof },
-        facts_hold basics markers callees host e uses given rest)
-
-  one_starts : (program : Program) (placement : Placement program.declarations.target)
-      → program.declarations ≡ S.declarations
-      → (s : AnyStatic) (value : Option (Target → Value))
-      → bind value (λ _. first_value program placement s.mir)
-        ≡ first_values program.declarations.target (record s { value = value })
-      → StartsWith s value
-      → static_bytes program placement s.mir
-        ⇛ mean (fstatic s.mir.id (s.type S.declarations.target) s.model)
-  one_starts program placement same_types s none _ starts =
-      starts_as_denoted program placement same_types s starts
-  one_starts program placement same_types s (some value) is_value starts = by do
-    begin [ "this" ]
-    p ← obtain "this" (
-        static_points {c = concrete_of (s.type S.declarations.target)}
-          {v = value S.declarations.target} program placement s.mir same_types
-          (is_value ∙ λ i.
-            some (concrete_of (s.type (same_types i).target), value (same_types i).target)))
-    update [ "this" ] [ "this" ] (starts p)
-    finish [ "this" ] itself
-
-  pub depths_hold : (basics : HasRuntime) (markers : Markers) (callees : ℕ) (host : Host)
-      → host ≡ the_host
-      → (asked : List Use) → AllHold basics markers callees (depths_within host asked)
-  depths_hold _ _ _ _ _ [] = tt
-  depths_hold basics markers callees host e (type_depth depth ∷ rest) =
-      let later = depths_hold basics markers callees host e rest in
-      let test = leb depth host.limits.max_type_depth in
-      (elim test
-          as (λ b.
-            test ≡ b
-            → AllHold basics markers callees
-                (cond b (type_depth depth ∷ depths_within host rest) (depths_within host rest))) [
-                  | true ↦ λ within.
-                      (record {
-                        lower =
-                            subst (λ (it : Host). depth ≤ it.limits.max_type_depth) e
-                              (grind_qf only within);
-                      },
-                        later)
-                  | false ↦ λ _. later
-                ])
-        refl
-  depths_hold basics markers callees host e (_ ∷ rest) =
-      depths_hold basics markers callees host e rest
-
-  pub all_start : (program : Program) (placement : Placement program.declarations.target)
-      → program.declarations ≡ S.declarations
-      → (loading : KnownLoader) → Sees (sharing_crate loading.sharing).exports
-      → (inputs : loading.launcher.Input) → loading.launcher.loader.may_give inputs ≡ true
-      → (all : List AnyStatic)
-      → Every
-          (λ (s : AnyStatic).
-            value_if_described program placement s ≡ first_values program.declarations.target s)
-          all
-      → Every CanStart all
-      → ended_with 1 (loading.launcher.model inputs)
-          ∗ statics_bytes program placement
-              (static_code all ++ (loading.launcher.loader.statics inputs ++ []))
-        ⇛ mean (fstatics (static_entries S.declarations.target all ++ loading.sharing.entries))
-  all_start program placement same_types loading is_defined inputs are [] _ _ =
-      entailed (
-        mono itself (
-          along (statics_bytes program placement)
-            (append-nil (loading.launcher.loader.statics inputs))))
-      ▸ loading.starts program placement inputs are same_types is_defined
-  all_start program placement same_types loading is_defined inputs are (s ∷ rest) values starts =
-      by do
-        begin [ "started", "this", "rest" ]
-        update [ "this" ] [ "this" ]
-            (one_starts program placement same_types s s.value values.0
-              (just_starts s s.constant starts.0))
-        update [ "started", "rest" ] [ "rest" ] (
-            all_start program placement same_types loading is_defined inputs are rest values.1
-              starts.1)
-        finish [ "this", "rest" ] itself
+mod Starting {𝓁} where
+without_ids (one ∷ rest) = one.1 ∷ without_ids rest
+without_ids [] = []

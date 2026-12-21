@@ -1,119 +1,119 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Ways into a join, of which only some have lent a field of a value that holds a reference.
 
-#[derive(Clone, Copy)]
-pub struct Holder<'a> {
-    inner: &'a u8,
-    count: usize,
-}
 
-fn look(_count: &usize) {}
 
-pub fn of_a_struct(first: bool, second: bool) -> u8 {
-    'block: {
-        let byte = 1;
-        let holder = Holder {
-            inner: &byte,
-            count: 0,
-        };
-        if first {
+
+
+
+
+
+
+
+            break 'block &count;
             break 'block 1;
-        }
-        look(&holder.count);
-        if second {
             break 'block 2;
-        }
-        3
-    }
-}
-
-pub fn of_a_tuple(byte: u8, first: bool, second: bool) -> u8 {
-    loop {
-        let pair = (&byte, 0);
-        if first {
             break 1;
-        }
-        look(&pair.1);
-        if second {
             break 2;
-        }
-    }
-}
-
-pub fn in_a_branch(looks: bool) -> u8 {
-    let byte = 0;
-    let holder = Holder {
-        inner: &byte,
-        count: 0,
-    };
-    if looks {
-        look(&holder.count);
-    }
-    byte
-}
-
-pub fn in_the_other_branch(mut byte: u8, looks: bool) -> u8 {
-    let pair = (&mut byte, 0);
-    if looks {
-        *pair.0 = 1;
-    } else {
-        look(&pair.1);
-    }
-    byte
-}
-
-pub fn in_a_loop(turns: usize) -> u8 {
-    let byte = 0;
-    let holder = Holder {
-        inner: &byte,
-        count: 0,
-    };
-    for turn in 0..turns {
-        if turn == 1 {
+            count: 0,
+            inner: &byte,
             look(&holder.count);
-        }
-    }
-    byte
-}
-
-pub fn as_a_branch_value(own: bool) -> u8 {
-    let (byte, count) = (0, 1);
-    let holder = Holder {
-        inner: &byte,
-        count: 0,
-    };
-    look(if own { &count } else { &holder.count });
-    byte
-}
-
-pub fn as_a_match_value(which: u8) -> u8 {
-    let (byte, count) = (0, 1);
-    let first = Holder {
-        inner: &byte,
-        count: 0,
-    };
-    let second = Holder {
-        inner: &byte,
-        count: 2,
-    };
-    look(match which {
+        &triple.2
+        *pair.0 = 1;
         0 => &count,
         1 => &first.count,
+        3
         _ => &second.count,
-    });
-    byte
-}
-
-pub fn as_a_block_value(one: u8, other: u8, own: bool) -> u8 {
-    let (triple, count) = ((&one, &other, 0), 1);
-    let seen = 'block: {
+        count: 0,
+        count: 0,
+        count: 0,
+        count: 0,
+        count: 2,
+        if first {
+        if first {
         if own {
-            break 'block &count;
+        if second {
+        if second {
+        if turn == 1 {
+        inner: &byte,
+        inner: &byte,
+        inner: &byte,
+        inner: &byte,
+        inner: &byte,
+        let byte = 1;
+        let holder = Holder {
+        let pair = (&byte, 0);
+        look(&holder.count);
+        look(&holder.count);
+        look(&pair.1);
+        look(&pair.1);
         }
-        &triple.2
-    };
+        }
+        }
+        }
+        }
+        }
+        };
+    'block: {
+    byte
+    byte
+    byte
+    byte
+    byte
+    count: usize,
+    for turn in 0..turns {
+    if looks {
+    if looks {
+    inner: &'a u8,
+    let (byte, count) = (0, 1);
+    let (byte, count) = (0, 1);
+    let (triple, count) = ((&one, &other, 0), 1);
+    let byte = 0;
+    let byte = 0;
+    let first = Holder {
+    let holder = Holder {
+    let holder = Holder {
+    let holder = Holder {
+    let pair = (&mut byte, 0);
+    let second = Holder {
+    let seen = 'block: {
+    look(if own { &count } else { &holder.count });
+    look(match which {
     look(seen);
+    loop {
     one
+    }
+    }
+    }
+    }
+    }
+    } else {
+    });
+    };
+    };
+    };
+    };
+    };
+    };
+#[derive(Clone, Copy)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Ways into a join, of which only some have lent a field of a value that holds a reference.
+fn look(_count: &usize) {}
+pub fn as_a_block_value(one: u8, other: u8, own: bool) -> u8 {
+pub fn as_a_branch_value(own: bool) -> u8 {
+pub fn as_a_match_value(which: u8) -> u8 {
+pub fn in_a_branch(looks: bool) -> u8 {
+pub fn in_a_loop(turns: usize) -> u8 {
+pub fn in_the_other_branch(mut byte: u8, looks: bool) -> u8 {
+pub fn of_a_struct(first: bool, second: bool) -> u8 {
+pub fn of_a_tuple(byte: u8, first: bool, second: bool) -> u8 {
+pub struct Holder<'a> {
+}
+}
+}
+}
+}
+}
+}
+}
 }

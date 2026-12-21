@@ -1,11 +1,43 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- All that a client knows of `receive`, which follows from its signature and its clause. It is the same
--- whether or not the function is async.
+
+
+
+
+
+
+        HasPart (witness 0) 0 (concrete_of T)
+        × Covers (any_caller partial_fold) members.needs)
+        × HasPart (witness 0) 1 (witness 1)
+      (λ g. [ ptr g.0, g.1 ]) (λ _. []) (λ g. fchannel κ n g.0 ⋆ fown (Mut κ U8) (mut g.2 g.3) g.1)
+      fact_bound (
+      λ g. fown T (unfinished (mut g.2 g.3) nil)
+      ∷ is_future (witness 0) (witness 1) (receive_future g T members);
+    (1117, λ a. record no_type { owned = λ m _. ftracks (name_in m) (datum_model (unmarked a)) }),
+    safely [ reference, reference ] (concrete_of T) (Pointer × Value × ℕ × Model)
+  ];
+  bounds = λ g T witness members.
+  canceled = members.canceled;
+  Captures = Lifetime × ℕ;
+  contract = λ g T _. receive_contract g T;
+  definitions = [
+  function = plain_callee receive_id;
+  Members = Unstated;
+  pub canceled : Model → List (ℕ × Model)
+  pub needs : Needs
 --
 --     ensures { out.new ≡ n }
-mod Receive {𝓁} where
+-- All that a client knows of `receive`, which follows from its signature and its clause. It is the same
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- The clause, by name, so that a `dyn` can carry it.
+-- The ghost members that the signature leaves open.
+-- whether or not the function is async.
+abbrev pub clause_exports : Exports
+abbrev pub receive : ImplTrait
+abbrev pub receive_contract : Lifetime × ℕ → Name → Contract
+abbrev pub receive_future : Lifetime × ℕ → Name → Unstated → Future
+abbrev pub Received : ℕ → Name
+clause_exports = record no_exports {
 from Prim.Native.Nat use ℕ
 from RattleContracts.Crate {𝓁} use Exports, no_exports
 from RattleContracts.Forms.ImplTrait {𝓁} use ImplTrait
@@ -31,44 +63,12 @@ from RattleSpecs.Forms.Picking {0, 𝓁} use Contract
 from RattleSpecs.Witness {𝓁} use HasPart, any_caller
 from RattleTriples.Fold use partial_fold
 from std.List use List, [], ◌∷◌
-
--- The clause, by name, so that a `dyn` can carry it.
-abbrev pub Received : ℕ → Name
-Received n = item unit_type 1117 (fixed (datum (a_model (number n))))
-
-abbrev pub clause_exports : Exports
-clause_exports = record no_exports {
-  definitions = [
-    (1117, λ a. record no_type { owned = λ m _. ftracks (name_in m) (datum_model (unmarked a)) }),
-  ];
-}
-
--- The ghost members that the signature leaves open.
+mod Receive {𝓁} where
 pub record Unstated : Type (𝓁 + 1) where
-  pub needs : Needs
-  pub canceled : Model → List (ℕ × Model)
-
-abbrev pub receive_future : Lifetime × ℕ → Name → Unstated → Future
-receive_future (κ, n) T members = record (task_future T κ (Received n) members.needs) {
-  canceled = members.canceled;
-}
-
-abbrev pub receive_contract : Lifetime × ℕ → Name → Contract
-receive_contract (κ, n) T =
-    safely [ reference, reference ] (concrete_of T) (Pointer × Value × ℕ × Model)
-      (λ g. [ ptr g.0, g.1 ]) (λ _. []) (λ g. fchannel κ n g.0 ⋆ fown (Mut κ U8) (mut g.2 g.3) g.1)
-      λ g. fown T (unfinished (mut g.2 g.3) nil)
-
-abbrev pub receive : ImplTrait
 receive = record {
-  function = plain_callee receive_id;
-  Captures = Lifetime × ℕ;
-  Members = Unstated;
-  bounds = λ g T witness members.
-      fact_bound (
-        HasPart (witness 0) 0 (concrete_of T)
-        × HasPart (witness 0) 1 (witness 1)
-        × Covers (any_caller partial_fold) members.needs)
-      ∷ is_future (witness 0) (witness 1) (receive_future g T members);
-  contract = λ g T _. receive_contract g T;
+receive_contract (κ, n) T =
+receive_future (κ, n) T members = record (task_future T κ (Received n) members.needs) {
+Received n = item unit_type 1117 (fixed (datum (a_model (number n))))
+}
+}
 }

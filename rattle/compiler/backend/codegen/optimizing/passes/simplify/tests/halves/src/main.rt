@@ -1,9 +1,93 @@
+
+
+
+
+
+
+
+
+
+                return true;
+            dst,
+            if is_op(f.insts[row - 1], BinOp::Mul) && is_op(f.insts[row], BinOp::MulHigh) {
+            let row = (block.insts.first + k) as usize;
+            lhs,
+            op,
+            rhs,
+            s,
+            }
+        build::push_result(f, param);
+        checked_product(t.function);
+        cond: Cond::Ne,
+        effort,
+        f,
+        for k in 1..block.insts.len {
+        Inst::Bin {
+        lanes::NONE,
+        let holds = simplifies(t) && are_neighbors(t.function);
+        let param = build::fresh(f, Class::Int);
+        let t = &mut tables.passes;
+        lhs: reg(high),
+        parts_exits: true,
+        println!("the halves are neighbors: {}", holds);
+        rhs: imm(0),
+        t.equations,
+        t.function,
+        t.middle.saved,
+        t.middle.simplify,
+        t.middle.spare,
+        unroll_growth: 0,
+        unrolls: true,
+        vectorizes: false,
+        w: Width::W64,
+        }
+        },
+    );
+    );
+    build::clear(f);
+    build::end(f, block, Term::Return { values });
+    build::end(f, entry, Term::Branch { test, yes, no });
+    build::push(
+    build::push_operand(f, value);
+    build::start(f, block);
+    build::start(f, entry);
+    dst
+    f.params = support::run::from(0, 2);
+    false
+    for _ in 0..2 {
+    for block in &f.blocks[..f.nblocks] {
+    give(f, no, reg(low));
+    give(f, yes, imm(0));
+    if let Some(mut tables) = o3_worker::zeroed::tables() {
+    let (entry, yes, no) = (build::label(f), build::label(f), build::label(f));
+    let (s, lhs, rhs) = (Size::S64, reg(Reg { id: 0 }), reg(Reg { id: 1 }));
+    let dst = build::fresh(f, Class::Int);
+    let effort = Effort {
+    let first = f.noperands;
+    let high = half(f, BinOp::MulHigh);
+    let low = half(f, BinOp::Mul);
+    let outcome = simplify(
+    let test = Test::Int {
+    let values = support::run::from(first, first + 1);
+    matches!(inst, Inst::Bin { op, .. } if op as u32 == wanted as u32)
+    matches!(outcome, Outcome::Ok)
+    }
+    }
+    }
+    };
+    };
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The halves of a checked product stay side by side, where selection makes one instruction of
 //! them.
-
+/// Returns the product of its two arguments, or 0 if it overflows.
+fn are_neighbors(f: &Func) -> bool {
+fn checked_product(f: &mut Func) {
+fn give(f: &mut Func, block: Label, value: Operand) {
+fn half(f: &mut Func, op: BinOp) -> Reg {
+fn is_op(inst: Inst, wanted: BinOp) -> bool {
+fn main() {
+fn simplifies(t: &mut Tables) -> bool {
 use ids::{Class, Label};
 use machine::{Size, Width};
 use mid::{BinOp, Cond, Func, Inst, Operand, Reg, Term, Test};
@@ -12,94 +96,10 @@ use mid_func::{build, lanes};
 use o3_passes::Tables;
 use refusal::Outcome;
 use simplify::{Effort, simplify};
-
-fn half(f: &mut Func, op: BinOp) -> Reg {
-    let dst = build::fresh(f, Class::Int);
-    let (s, lhs, rhs) = (Size::S64, reg(Reg { id: 0 }), reg(Reg { id: 1 }));
-    build::push(
-        f,
-        Inst::Bin {
-            op,
-            s,
-            dst,
-            lhs,
-            rhs,
-        },
-    );
-    dst
 }
-
-fn give(f: &mut Func, block: Label, value: Operand) {
-    build::start(f, block);
-    let first = f.noperands;
-    build::push_operand(f, value);
-    let values = support::run::from(first, first + 1);
-    build::end(f, block, Term::Return { values });
 }
-
-/// Returns the product of its two arguments, or 0 if it overflows.
-fn checked_product(f: &mut Func) {
-    build::clear(f);
-    for _ in 0..2 {
-        let param = build::fresh(f, Class::Int);
-        build::push_result(f, param);
-    }
-    f.params = support::run::from(0, 2);
-    let (entry, yes, no) = (build::label(f), build::label(f), build::label(f));
-    build::start(f, entry);
-    let low = half(f, BinOp::Mul);
-    let high = half(f, BinOp::MulHigh);
-    let test = Test::Int {
-        cond: Cond::Ne,
-        w: Width::W64,
-        lhs: reg(high),
-        rhs: imm(0),
-    };
-    build::end(f, entry, Term::Branch { test, yes, no });
-    give(f, yes, imm(0));
-    give(f, no, reg(low));
 }
-
-fn is_op(inst: Inst, wanted: BinOp) -> bool {
-    matches!(inst, Inst::Bin { op, .. } if op as u32 == wanted as u32)
 }
-
-fn are_neighbors(f: &Func) -> bool {
-    for block in &f.blocks[..f.nblocks] {
-        for k in 1..block.insts.len {
-            let row = (block.insts.first + k) as usize;
-            if is_op(f.insts[row - 1], BinOp::Mul) && is_op(f.insts[row], BinOp::MulHigh) {
-                return true;
-            }
-        }
-    }
-    false
 }
-
-fn simplifies(t: &mut Tables) -> bool {
-    let effort = Effort {
-        unrolls: true,
-        vectorizes: false,
-        parts_exits: true,
-        unroll_growth: 0,
-    };
-    let outcome = simplify(
-        t.function,
-        t.middle.spare,
-        t.middle.saved,
-        t.middle.simplify,
-        t.equations,
-        effort,
-        lanes::NONE,
-    );
-    matches!(outcome, Outcome::Ok)
 }
-
-fn main() {
-    if let Some(mut tables) = o3_worker::zeroed::tables() {
-        let t = &mut tables.passes;
-        checked_product(t.function);
-        let holds = simplifies(t) && are_neighbors(t.function);
-        println!("the halves are neighbors: {}", holds);
-    }
 }

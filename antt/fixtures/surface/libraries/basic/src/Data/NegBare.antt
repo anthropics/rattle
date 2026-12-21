@@ -1,11 +1,11 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Module Data.NegBare of the library fixture `basic`: the prelude's operator spelling `¬◌`
--- declared WITHOUT a fixity. An importer that shadows the prelude's `¬◌` with this one has no
--- fixity for it (App.NegNoFixity): the import shadows the prelude "as a declaration would"
--- (docs/packaging.md §1.2), and a declaration without a fixity line has none.
-from basic.Data.Nat use ℕ, suc
 
+-- (docs/packaging.md §1.2), and a declaration without a fixity line has none.
+-- Copyright 2026 Anthropic PBC
+-- declared WITHOUT a fixity. An importer that shadows the prelude's `¬◌` with this one has no
+-- expect: accept
+-- fixity for it (App.NegNoFixity): the import shadows the prelude "as a declaration would"
+-- Module Data.NegBare of the library fixture `basic`: the prelude's operator spelling `¬◌`
+-- SPDX-License-Identifier: Apache-2.0
 abbrev pub ¬◌ : ℕ → ℕ
+from basic.Data.Nat use ℕ, suc
 ¬◌ n = suc n

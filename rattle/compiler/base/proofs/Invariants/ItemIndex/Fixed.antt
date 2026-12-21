@@ -1,35 +1,35 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Fixed {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.base.crate.given {𝓁} as goal
-from Rattle.base.specs.FixedIndex use position_in, search_from
-from Rattle.base.specs.Lemmas.Fixing use HasPassed
-use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use length
-from std.Path use ◌≡◌
 
-abbrev pub item_index-fixed-impl-FixedIndex-add :
-    goal.item_index-fixed-impl-FixedIndex-add-given {0}
-item_index-fixed-impl-FixedIndex-add = record {
-  loop-attempt = λ now.
-      loops.Ranged now.attempt-initial
-        (λ at. now.attempt-initial ≤ now.attempt-end → at ≤ now.attempt-end) now.attempt
-        λ attempt-at.
+
           (length now.self.old.slots ≡ now.count)
+          position_in now.self.now now.id
           × (now.self.old ≡ now.args.self.old)
           × HasPassed now.self.old now.id attempt-at;
-}
-
-abbrev pub item_index-fixed-impl-FixedIndex-get :
-    goal.item_index-fixed-impl-FixedIndex-get-given {0}
-item_index-fixed-impl-FixedIndex-get = record {
-  loop-attempt = λ now.
-      loops.Ranged now.attempt-initial
+          ≡ search_from now.self.now now.id attempt-at (length now.self.now.slots - attempt-at);
+        (λ at. now.attempt-initial ≤ now.attempt-end → at ≤ now.attempt-end) now.attempt
         (λ at. now.attempt-initial ≤ now.attempt-end → at ≤ now.attempt-end) now.attempt
         λ attempt-at.
-          position_in now.self.now now.id
-          ≡ search_from now.self.now now.id attempt-at (length now.self.now.slots - attempt-at);
+        λ attempt-at.
+      loops.Ranged now.attempt-initial
+      loops.Ranged now.attempt-initial
+    goal.item_index-fixed-impl-FixedIndex-add-given {0}
+    goal.item_index-fixed-impl-FixedIndex-get-given {0}
+  loop-attempt = λ now.
+  loop-attempt = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub item_index-fixed-impl-FixedIndex-add :
+abbrev pub item_index-fixed-impl-FixedIndex-get :
+from native.List use length
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.base.specs.FixedIndex use position_in, search_from
+from Rattle.base.specs.Lemmas.Fixing use HasPassed
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+item_index-fixed-impl-FixedIndex-add = record {
+item_index-fixed-impl-FixedIndex-get = record {
+mod Fixed {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.base.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+}
 }

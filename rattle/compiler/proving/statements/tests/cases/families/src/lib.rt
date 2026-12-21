@@ -1,46 +1,46 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    type Held = Through<Plain>;
+    type Held = Through<Refs>;
+    type Held: Gives;
+    type Of<'a, T> = &'a T where T: 'a;
+    type Of<'a, T> = T where T: 'a;
+    type Of<'a, T> where T: 'a;
+    type Out = F::Of<'static, u8>;
+    type Out;
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! An associated type that takes both a lifetime and a type, reached through an impl.
-
-pub trait Lend {
-    type Of<'a, T> where T: 'a;
-}
-
-pub struct Refs;
-
-impl Lend for Refs {
-    type Of<'a, T> = &'a T where T: 'a;
-}
-
-pub struct Plain;
-
-impl Lend for Plain {
-    type Of<'a, T> = T where T: 'a;
-}
-
-pub trait Gives {
-    type Out;
-}
-
-pub struct Through<F>(F);
-
-impl<F: Lend> Gives for Through<F> {
-    type Out = F::Of<'static, u8>;
-}
-
-pub trait Holds {
-    type Held: Gives;
-}
-
-pub struct HoldsRefs;
-
-impl Holds for HoldsRefs {
-    type Held = Through<Refs>;
-}
-
-pub struct HoldsPlain;
-
 impl Holds for HoldsPlain {
-    type Held = Through<Plain>;
+impl Holds for HoldsRefs {
+impl Lend for Plain {
+impl Lend for Refs {
+impl<F: Lend> Gives for Through<F> {
+pub struct HoldsPlain;
+pub struct HoldsRefs;
+pub struct Plain;
+pub struct Refs;
+pub struct Through<F>(F);
+pub trait Gives {
+pub trait Holds {
+pub trait Lend {
+}
+}
+}
+}
+}
+}
+}
 }

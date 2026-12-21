@@ -1,11 +1,127 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Builds a chain of crates, moves to an edited copy in the same sessions, and prints what reran.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                .is_ok()
+                .load(&Disk, &format!("{folder}/{root}"), pool)
+                add_name(session, id, &mut text);
+            &[],
+            &units,
+            codegen.push(layouts);
+            CompilationConfig::default(),
+            CompilationConfig::default(),
+            dependencies.push(interface);
+            EffortConfig::default(),
+            EffortConfig::default(),
+            if let (Pass::Check, Key::Mir(id)) | (Pass::Compile, Key::Code(id)) = (pass, *key) {
+            library.clone(),
+            Mode::Incremental,
+            Mode::OneShot,
+            name,
+            name,
+            session
+            text.push_str(&format!("{} ", function.name().as_str()));
+            Vec::new(),
+            }
+        ));
+        );
+        );
+        // This counts as an edit, so `executed` starts again even if nothing else has changed.
+        assert!(
+        assert!(session.load(&Disk, &root, &pool).is_ok());
+        below = Some(interfaces(session, pool));
+        crates.push(Session::new(
+        eprintln!("usage: reruns LIBRARY FOLDER EDITED_FOLDER");
+        for key in session.executed() {
+        if function.id() == id {
+        if let Some((interface, layouts)) = below {
+        interface,
+        let (_, root) = CRATES.get(index).copied().expect("the crate is listed");
+        let (interface, layouts) = interfaces(&mut session, &pool);
+        let (mut dependencies, mut codegen) = (library.clone(), units.clone());
+        let mut session = Session::new(
+        let root = format!("{folder}/{name}/src/lib.rt");
+        let session = crates.get_mut(index).expect("the crate has a session");
+        library.push(interface);
+        return ExitCode::FAILURE;
+        session.codegen_interface(pool).expect("the crate compiles"),
+        session.object(pool).expect("the crate compiles");
+        session.set_codegen_interfaces(&[]);
+        session.set_codegen_interfaces(&codegen);
+        session.set_interfaces(dependencies);
+        units.push(layouts);
+        }
+        }
+        }
+    (
+    ("a", "a/src/lib.rt"),
+    ("b", "b/src/lib.rt"),
+    ("c", "c/src/main.rt"),
+    )
+    build(&library, &units, &mut crates, after.as_str(), &pool);
+    build(&library, &units, &mut crates, before.as_str(), &pool);
+    Check,
+    Compile,
+    crates: &mut Vec<Session>,
+    ExitCode::SUCCESS
+    folder: &str,
+    for (name, _) in CRATES {
+    for function in session.mir(id).expect("the batch was checked").functions() {
+    for index in 0..crates.len() {
+    for name in LIBRARY {
+    for session in crates {
+    let (mut library, mut units) = (Vec::new(), Vec::new());
+    let [_, folder, before, after] = words.as_slice() else {
+    let interface = session.interface(pool).expect("the crate compiles");
+    let mut below: Option<(Interface, Arc<Unit>)> = None;
+    let mut crates = Vec::new();
+    let mut text = String::new();
+    let pool = Pool::new(1);
+    let words: Vec<String> = std::env::args().collect();
+    library: &Vec<Interface>,
+    pool: &Pool,
+    println!("rechecked: {}", names(&crates, Pass::Check));
+    println!("recompiled: {}", names(&crates, Pass::Compile));
+    text
+    units: &Vec<Arc<Unit>>,
+    }
+    }
+    }
+    }
+    }
+    };
 #![targets("x86_64-linux")]
 #![total(derives)]
-
+#[derive(Clone, Copy)]
+#[unconfined]
+#[unconfined]
+) {
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Builds a chain of crates, moves to an edited copy in the same sessions, and prints what reran.
+/// The functions for which this pass ran.
+];
+const CRATES: [(&str, &str); 3] = [
+const LIBRARY: [&str; 7] = ["core", "os", "access", "heap", "global", "alloc", "std"];
+enum Pass {
+fn add_name(session: &Session, id: ItemId, text: &mut String) {
+fn build(
+fn interfaces(session: &mut Session, pool: &Pool) -> (Interface, Arc<Unit>) {
+fn main() -> ExitCode {
+fn names(crates: &[Session], pass: Pass) -> String {
 use base::ItemId;
 use codegen::Unit;
 use driver::{Key, Session};
@@ -16,125 +132,9 @@ use pool::Pool;
 use resolve::Interface;
 use std::process::ExitCode;
 use std::sync::Arc;
-
-const LIBRARY: [&str; 7] = ["core", "os", "access", "heap", "global", "alloc", "std"];
-
-const CRATES: [(&str, &str); 3] = [
-    ("a", "a/src/lib.rt"),
-    ("b", "b/src/lib.rt"),
-    ("c", "c/src/main.rt"),
-];
-
-#[unconfined]
-fn main() -> ExitCode {
-    let words: Vec<String> = std::env::args().collect();
-    let [_, folder, before, after] = words.as_slice() else {
-        eprintln!("usage: reruns LIBRARY FOLDER EDITED_FOLDER");
-        return ExitCode::FAILURE;
-    };
-
-    let pool = Pool::new(1);
-    let (mut library, mut units) = (Vec::new(), Vec::new());
-    for name in LIBRARY {
-        let mut session = Session::new(
-            Mode::OneShot,
-            name,
-            CompilationConfig::default(),
-            EffortConfig::default(),
-            library.clone(),
-            &units,
-        );
-        let root = format!("{folder}/{name}/src/lib.rt");
-        assert!(session.load(&Disk, &root, &pool).is_ok());
-
-        let (interface, layouts) = interfaces(&mut session, &pool);
-        library.push(interface);
-        units.push(layouts);
-    }
-
-    let mut crates = Vec::new();
-    for (name, _) in CRATES {
-        crates.push(Session::new(
-            Mode::Incremental,
-            name,
-            CompilationConfig::default(),
-            EffortConfig::default(),
-            Vec::new(),
-            &[],
-        ));
-    }
-    build(&library, &units, &mut crates, before.as_str(), &pool);
-    build(&library, &units, &mut crates, after.as_str(), &pool);
-
-    println!("rechecked: {}", names(&crates, Pass::Check));
-    println!("recompiled: {}", names(&crates, Pass::Compile));
-    ExitCode::SUCCESS
 }
-
-#[unconfined]
-fn build(
-    library: &Vec<Interface>,
-    units: &Vec<Arc<Unit>>,
-    crates: &mut Vec<Session>,
-    folder: &str,
-    pool: &Pool,
-) {
-    let mut below: Option<(Interface, Arc<Unit>)> = None;
-
-    for index in 0..crates.len() {
-        let (mut dependencies, mut codegen) = (library.clone(), units.clone());
-        if let Some((interface, layouts)) = below {
-            dependencies.push(interface);
-            codegen.push(layouts);
-        }
-
-        let session = crates.get_mut(index).expect("the crate has a session");
-        let (_, root) = CRATES.get(index).copied().expect("the crate is listed");
-        // This counts as an edit, so `executed` starts again even if nothing else has changed.
-        session.set_codegen_interfaces(&[]);
-        session.set_interfaces(dependencies);
-        session.set_codegen_interfaces(&codegen);
-        assert!(
-            session
-                .load(&Disk, &format!("{folder}/{root}"), pool)
-                .is_ok()
-        );
-        session.object(pool).expect("the crate compiles");
-        below = Some(interfaces(session, pool));
-    }
 }
-
-fn interfaces(session: &mut Session, pool: &Pool) -> (Interface, Arc<Unit>) {
-    let interface = session.interface(pool).expect("the crate compiles");
-    (
-        interface,
-        session.codegen_interface(pool).expect("the crate compiles"),
-    )
 }
-
-#[derive(Clone, Copy)]
-enum Pass {
-    Check,
-    Compile,
 }
-
-/// The functions for which this pass ran.
-fn names(crates: &[Session], pass: Pass) -> String {
-    let mut text = String::new();
-    for session in crates {
-        for key in session.executed() {
-            if let (Pass::Check, Key::Mir(id)) | (Pass::Compile, Key::Code(id)) = (pass, *key) {
-                add_name(session, id, &mut text);
-            }
-        }
-    }
-    text
 }
-
-fn add_name(session: &Session, id: ItemId, text: &mut String) {
-    for function in session.mir(id).expect("the batch was checked").functions() {
-        if function.id() == id {
-            text.push_str(&format!("{} ", function.name().as_str()));
-        }
-    }
 }

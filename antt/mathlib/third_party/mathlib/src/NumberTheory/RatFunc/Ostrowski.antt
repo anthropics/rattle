@@ -1,58 +1,670 @@
--- Copyright (c) 2025 María Inés de Frutos-Fernández & Xavier Généreux. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: María Inés de Frutos-Fernández, Xavier Généreux
--- Modified by Anthropic, 2026-12-13
---
--- # Ostrowski's theorem for K(X)
---
--- This file proves Ostrowski's theorem for the field of rational functions K(X), where `K` is any
--- field: if `v` is a valuation on K(X) which is trivial on elements of `K`, then `v` is
--- equivalent to either the `I`-adic valuation for some `I : HeightOneSpectrum (K [X])`, or to the
--- valuation at infinity `RatFunc.infty_valuation K`.
---
--- ## Main results
--- - `RatFunc.valuation-IsEquiv-infty-or_adic`: Ostrowski's theorem for K(X).
 
-use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
-from mathlib.Algebra.EuclideanDomain.Defs use
-    EuclideanDomain-has_div, EuclideanDomain-has_mod, EuclideanDomain-to_comm_ring
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-from mathlib.Algebra.Group.Nat.Units use Nat-unique_add_units
-from mathlib.Algebra.Group.TypeTags.Basic use Multiplicative-coded, Multiplicative-inhabited
-from mathlib.Algebra.Group.WithOne.Defs use
-    WithZero-coded, WithZero-has_zero, WithZero-nontrivial, ◌ᵐ⁰
-use mathlib.Algebra.GroupWithZero.Defs.GroupWithZero
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom
-use mathlib.Algebra.GroupWithZero.Units.Basic.Ne
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀, map-eq-zero, map-zpow₀
-from mathlib.Algebra.Order.Group.Units use Units-is_ordered_monoid
-from mathlib.Algebra.Order.Kleene use IdemCommSemiring-to_comm_semiring
-use mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right
-from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use
-    Multiplicative-partial_order, Multiplicative-preorder
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
-    WithBot-add_left_mono, WithBot-add_monoid_with_one, WithBot-char_zero, WithBot-zero_le_one_class
-from mathlib.Algebra.Order.Monoid.Units use Units-linear_order
-from mathlib.Algebra.Order.Ring.WithTop use WithBot-is_ordered_ring, WithBot-semiring
-from mathlib.Algebra.Polynomial.FieldDivision use Polynomial-euclidean_domain
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Basic.ExistsUnique use ∃!, ∃!ᵖ
-use mathlib.Basic.ExistsUnique.ExistsUnique
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Xor
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Order.Classes use Std-IsLinearOrder-to_is_linear_preorder
-use mathlib.Core.Prelude.Or
-from mathlib.Data.Int.Order.Basic use Int-partial_order, Int-preorder
-from mathlib.FieldTheory.RatFunc.Basic use
-    RatFunc-algebra, RatFunc-field, RatFunc-has_div, RatFunc-is_fraction_ring_polynomial
-from mathlib.FieldTheory.RatFunc.Defs use RatFunc-coded, ◌⟮X⟯
-from mathlib.FieldTheory.RatFunc.Valuation use RatFunc-is_trivial_on_with_zero
-use mathlib.LinearAlgebra.Span.Defs.Submodule
-use mathlib.Order.WellFounded.WellFounded
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                (sym (sym (ap (λ x. x * γ.val) (cv a)) ∙ hab ∙ cv b))
+                                γ.val λ e. ha (cv a ∙ e))) ∣₁)
+                            (mul-eq-zero.0 (hab ∙ (map-eq-zero v.to_monoid_with_zero_hom).1 e)) ha
+                            (Units.ne-zero γ))
+                            Units.val-zpow-eq-zpow-val (IsUnit.unit hu) (kb - ka)
+                            ∙ ap (λ x. x / ⟦ v ⟧ a)
+                            ∙ ap (λ x. x ^ (kb - ka)) (IsUnit.unit_spec hu)
+                            ∙ ap₂ (λ x y. x / y) (sym hkb) (sym hka)
+                            ∙ mul-div_cancel_left₀ ⦃mdcM₀ = GroupWithZero.to_mul_div_cancel_class⦄
+                            ∙ zpow-sub₀ h0 kb ka
+                          or_elim
+                          Units.val_inj.0 (
+                        (Associates.factors (Associates.mk (Ideal.span ｛ r ｝ˢ)))))
+                        (Associates.mk (valuation_ideal hle).as_ideal)
+                        (exists_zpow-uniformizing_polynomial λ e.
+                        (uniformizing_polynomial hle * (q / uniformizing_polynomial hle)))
+                        (Valuation.IsEquiv.trans (Valuation.IsEquiv.symm hw') hw),
+                        (Valuation.IsEquiv.trans (Valuation.IsEquiv.symm hw) nonv)))
+                        (Valuation.IsEquiv.trans (Valuation.IsEquiv.symm hw.0) nonv))))
+                        hp0
+                        λ kb hkb. ∣ (kb - ka,
+                      (Associates.factors (Associates.mk (Ideal.span ｛ r ｝ˢ))))
+                      (Associates.factors (Associates.mk (Ideal.span ｛ r ｝ˢ))))
+                      (Associates.factors (Associates.mk (Ideal.span ｛ r ｝ˢ))))
+                      (Associates.mk (valuation_ideal hle).as_ideal)
+                      (Associates.mk (valuation_ideal hle).as_ideal)
+                      (Associates.mk (valuation_ideal hle).as_ideal)
+                      (e ∙ sym (map-zero (algebra_map (K [X]) (K ⟮X⟯))))))
+                      (hab ∙ mul_comm a b) λ u. H (or_inl u)))
+                      (map-zero (algebra_map (K [X]) (K ⟮X⟯)))
+                      (zero-lt-one ⦃h = NeZero.one⦄),
+                      - ↑ℤ Associates.count
+                      adic_valuation-not-IsEquiv-infty-valuation pw
+                      adic_valuation-not-IsEquiv-infty-valuation pw
+                      HeightOneSpectrum.eq_of_valuation-IsEquiv-valuation ⦃ddR = _⦄
+                      K⦄
+                      obtain
+                      λ e. ha ((map-eq-zero v.to_monoid_with_zero_hom).1 e))
+                      ∙ map-pow v (coe_polynomial (uniformizing_polynomial hle)) m
+                      ∙ map-pow v (coe_polynomial (uniformizing_polynomial hle)) n
+                      ∙ map-pow v (coe_polynomial (uniformizing_polynomial hle)) np)
+                      ∙ map-pow v (coe_polynomial (uniformizing_polynomial hle)) nq))
+                      ∙ sym (zpow-nat_cast _ m))
+                      ∙ sym (zpow-nat_cast _ n))
+                      ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧
+                      ⦃fsmRA = IsFractionRing.faithful_smul_fraction_ring (K [X]) (K ⟮X⟯)⦄).1
+                    (Associates.mk (Ideal.span ｛ p ｝ˢ))))
+                    (e1
+                    (e2
+                    (exists_zpow-uniformizing_polynomial
+                    (HeightOneSpectrum.valuation_of_algebra_map (valuation_ideal hle) p ∙ iv p hp0)
+                    (HeightOneSpectrum.valuation_of_algebra_map (valuation_ideal hle) q ∙ iv q hq))
+                    (map-zero (algebra_map (K [X]) (K ⟮X⟯)))
+                    (one-le-Valuation-factor hne (rw (mul_comm a b) at (rw hab at hl), (z.1, z.0))
+                    (one-le-Valuation-factor hne (rw hab at hl, z) hab λ u. H (or_inr u))
+                    (Polynomial.Valuation-le-one_of_Valuation-X-le-one K hle r, hr))
+                    (q / uniformizing_polynomial hle))
+                    (subst (λ x. ⟦ v ⟧ x < 𝟙) ∨_em (rw hab at hl))))
+                    (Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one hle
+                    (Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one hle hq
+                    (Valuation-eq-Valuation-X-zpow-int_degree_of_one-lt-Valuation-X hlt' hf)
+                    (λ e2. (lt_self_iff_false 𝟙).0 (rw (Valuation.map-div, e1, e2, div-one) at hl))
+                    (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
+                    - ↑ℤ Associates.count
+                    - ↑ℤ Associates.count
+                    - ↑ℤ Associates.count
+                    < y)
+                    e))))
+                    hq)
+                    Iff.rfl))
+                    Injective.unfold (IsFractionRing.injective (K [X]) (K ⟮X⟯)) q 𝟘
+                    subst (λ y. y < 𝟙) (sym (map-zero (infty_valuation K)))
+                    λ hu. obtain (ExistsUnique.unfold hu) λ pw hw.
+                    λ ka hka.
+                    λ nonv.
+                    ⟦ v ⟧ (
+                    ⦃fsmRA = IsFractionRing.faithful_smul_fraction_ring (K [X]) (K ⟮X⟯)⦄).0
+                    ⦃ufmα = Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one-unique_factorization_monoid
+                  ((map-eq-zero v).0 e)) in
+                  (enc hr0)) ∣₁)
+                  (ExistsUnique.intro pw hw λ pw' hw'.
+                  (FaithfulSMul.algebra_map-eq-zero_iff (K [X]) (K ⟮X⟯)
+                  (K ⟮X⟯)
+                  (lt_iff_le-and-ne.1
+                  (map-mul (algebra_map (K [X]) (K ⟮X⟯)) (uniformizing_polynomial hle)
+                  (map-zero (HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle)))
+                  (Right.one-le-mul
+                  (Set.mem-of_pred.1 (in_and hlt (enc hnq))) (Polynomial.degree-mod-lt q hπ0))
+                  (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
+                  (set_of λ r. ⟦ v ⟧ (coe_polynomial r) <ᵖ 𝟙 ∧ᵖ r ≢ᵖ 𝟘)
+                  (subst (λ x. x < 𝟙) (map-mul v (coe_polynomial a) (coe_polynomial b))
+                  (sym (h1 q hnq)) (h2 q))
+                  (uniformizing_polynomial hle * (q / uniformizing_polynomial hle)))
+                  (uniformizing_polynomial hle * (q / uniformizing_polynomial hle)))
+                  (Valuation-eq-Valuation-X-zpow-int_degree_of_one-lt-Valuation-X hlt hf) Iff.rfl)
+                  (λ _. zero-le, λ _. zero-le)))
+                  (λ e. h (ap (λ z. z / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) e ∙ zero-div _))
+                  (λ e. hq (
+                  (λ y.
+                  (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p) (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
+                  / ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ b
+                  ap (λ x. ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ x / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) e
+                  Associates.factors
+                  else WithZero.exp (
+                  hne))
+                  mk q
+                  obtain
+                  or_inl (nonv,
+                  subst (λ x. x < 𝟙 ↔ ⟦ infty_valuation K ⟧ f < 𝟙)
+                  then 𝟘
+                  u)
+                  λ _. subst (λ y. y < 𝟙) (sym (map-zero v)) (zero-lt-one ⦃h = NeZero.one⦄)))
+                  ∙ algebra_map-C r
+                  ∙ ap (λ f. ⟦ f ⟧ r) (sym (algebra_map-eq-C {K = K})))
+                  ∙ ap (λ w. w.val) (sym hk)
+                  ∙ ap (λ x. x / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
+                  ∙ ap (λ x. x ^ k) (IsUnit.unit_spec hu)
+                  ∙ one-mul γ.val
+                  ∙ sym (cv (coe_polynomial (uniformizing_polynomial hle) ^ k))) ∣₁)) ∣₁)
+                  ∙ sym (map-zpow₀ v (coe_polynomial (uniformizing_polynomial hle)) k)
+                  ∙ Units.val-zpow-eq-zpow-val (IsUnit.unit hu) k
+                  ∙ zero-div _))
+                  ≤ 𝟙
+                  ⟦ v ⟧ g ≤ 𝟙 ↔ ⟦ HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle) ⟧ g ≤ 𝟙)
+                (Associates.factors (Associates.mk (Ideal.span ｛ p ｝ˢ)))
+                (Associates.factors (Associates.mk (Ideal.span ｛ p ｝ˢ))) in
+                (Associates.factors (Associates.mk (Ideal.span ｛ q ｝ˢ))) in
+                (coe_polynomial-eq-algebra_map (𝐂 r)
+                (FaithfulSMul.algebra_map-eq-zero_iff (K [X]) (K ⟮X⟯)
+                (ifeq (map-zero v)
+                (Iff.trans (go (int_degree f)) (
+                (K ⟮X⟯)
+                (map-add (algebra_map (K [X]) (K ⟮X⟯)) (q % uniformizing_polynomial hle)
+                (Polynomial.Valuation-le-one_of_Valuation-X-le-one K hle _))
+                (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle)));
+                (subst (λ x. ⟦ v ⟧ f < 𝟙 ↔ x < 𝟙)
+                (sym (coe_polynomial-eq-algebra_map (uniformizing_polynomial hle)) ∙ e)))
+                (sym h0)
+                (sym Units.val-one) (Valuation-uniformizing_polynomial-lt-one hle)))
+                (WithZero.exp-lt-exp.1 (zero-lt-one ⦃h = NeZero.one ⦃ntM₀ = Int.nontrivial⦄⦄)))
+                (λ _.
+                (λ e1.
+                (λ g.
+                ap (λ x. x * γ.val) (cv 𝟙 ∙ map-one v)
+                ap (λ x. ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ x) e
+                ap (λ x. ⟦ v ⟧ x)
+                ap (λ z. ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ z / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) e
+                div-eq-zero_iff.1 (or_inl (
+                g ≢ 𝟘
+                Grind.Order.le-lt_trans
+                HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
+                in_and
+                int_degree-div
+                let (ha, hb) = hx in
+                let nonv = Valuation-IsEquiv-infty_valuation_of_one-lt-Valuation-X hlt in
+                obtain hb λ b hab.
+                or_inr
+                subst
+                u)
+                Valuation.IsEquivᵖ v (HeightOneSpectrum.valuation (K ⟮X⟯) u))
+                WellFounded.min Polynomial.degree-lt-wf
+                WellFounded.not-lt-min Polynomial.degree-lt-wf
+                WithZero.log-one)
+                Xor.fold (
+                λ e. hn (hab ∙ mul-eq-zero.1 (or_inr e))) in
+                λ n. mk p n λ e. hw (
+                → ⟦ v ⟧ g ≤ 𝟙 ↔ ⟦ HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle) ⟧ g ≤ 𝟙}
+                ↔ ⟦ HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle) ⟧
+                ∙ ap (λ z. z / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
+                ∙ ap₂ (λ x y. x / y)
+                ∙ ap₂ (λ x y. x / y)
+                ∙ ap₂ ◌-◌ int_degree-Polynomial int_degree-Polynomial))
+                ∙ ap₂ ◌/◌
+                ∙ map-mul v _ _))
+                ∙ map-zero (algebra_map (K [X]) (K ⟮X⟯))))) in
+                ∙ sym (zpow-sub₀ h0 (↑ℤ n) (↑ℤ m))) ∣₁
+                ∙ zero-div _))
+                ≡ WithZero.exp (
+                ≡ WithZero.exp (
+                ≡ WithZero.exp (
+                ≤ 𝟙
+                ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧
+              ((map-eq-zero v).0 e ∙ sym (map-zero (algebra_map (K [X]) (K ⟮X⟯)))))
+              ((Valuation.IsEquiv.iff_val-le-one.0 h X).0 (HeightOneSpectrum.valuation-le-one p 𝐗)))
+              (e ∙ sym (map-zero (algebra_map (K [X]) (K ⟮X⟯))))
+              (hq1 q λ e. h.0 (EuclideanDomain.mod-eq-zero.0 e))
+              (Iff.trans (Iff.not (Iff.symm (one-le-zpow_iff_right₀ hlt'))) not-le))
+              (Iff.trans (key np nq) (Iff.symm (key2 np nq)))
+              (K ⟮X⟯)
+              (K ⟮X⟯)
+              (map-div₀ (HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle))
+              (map-div₀ v (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p) (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
+              (map-mul (algebra_map (K [X]) (K ⟮X⟯)) (uniformizing_polynomial hle ^ k) q)
+              (map-pow (algebra_map (K [X]) (K ⟮X⟯)) (uniformizing_polynomial hle) k)
+              (MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom)
+              (mul-lt-one_of_lt_of_le (hπ ⬝₀)
+              (pow-le-pow_iff_right_of_lt-one₀ h0lt (Valuation-uniformizing_polynomial-lt-one hle))
+              (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
+              (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
+              (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle)
+              (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle))
+              (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle)) ⬝₀
+              (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle))) ⬝₁)
+              (Subgroup.ext λ γ. (mp γ, mpr γ)))
+              (subst (λ x. x < WithZero.exp (# 1)) WithZero.exp-zero
+              (subst (λ y. ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) < y)
+              (sym (
+              (sym (
+              (sym (EuclideanDomain.mod-add-div q (uniformizing_polynomial hle)))
+              (sym c)
+              (uniformizing_polynomial hle) 𝟘
+              (Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one hq))
+              (Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one λ e. h (
+              (valuation_ideal hle))
+              (vp p λ e. h (
+              (vp q hq)
+              (λ e. one-ne-zero ⦃h = NeZero.one⦄ (sym (cv 𝟙 ∙ map-one v) ∙ e),
+              (λ hlt.
+              < 𝟙
+              ^ Associates.count (Associates.mk (valuation_ideal hle).as_ideal) (
+              ^ int_degree (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
+              ap (λ x. ⟦ v ⟧ x)
+              Associates.count (Associates.mk (valuation_ideal hle).as_ideal)
+              Associates.count (Associates.mk (valuation_ideal hle).as_ideal)
+              by_em (⟦ v ⟧ (coe_polynomial p) ≡ 𝟙)
+              coe_polynomial (
+              coe_polynomial (uniformizing_polynomial hle)
+              Grind.Order.le_of_not-lt λ hlt.
+              Grind.Order.lt_unsat 𝟙 (
+              HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
+              hne
+              hne)
+              Iff.trans
+              inj0 (uniformizing_polynomial hle)
+              Irreducible-min-Polynomial-Valuation-lt-one-and-ne-zero {v = v}
+              let z : a ≢ 𝟘 × b ≢ 𝟘 = (λ e. hn (hab ∙ mul-eq-zero.1 (or_inl e)),
+              map-div₀ v x y
+              p)
+              Polynomial.degree-eq-nat_degree hab.1.1,
+              q ≢ 𝟘
+              r ≢ 𝟘
+              r ≢ 𝟘
+              r ≢ 𝟘
+              subst
+              subst (λ x. ⟦ v ⟧ x < 𝟙 ↔ ⟦ infty_valuation K ⟧ x < 𝟙) (sym e)
+              unfold coe_polynomial in map-mul (algebra_map (K [X]) (K ⟮X⟯)) a b in
+              unfold Set ◌∈ᵖ◌ in
+              uniformizing_polynomial-ne-zero hle (
+              uniformizing_polynomial-ne-zero;
+              w ≢ 𝟘
+              zero-lt-one in
+              {P = λ g.
+              λ a hx.
+              λ hge. obtain (valuation-IsEquiv_adic_of_valuation-X-le-one hge) λ pw hw. Xor.fold (
+              ← Nat.cast-add (Polynomial.nat_degree a) (Polynomial.nat_degree b))
+              → (ifᶜ r ≡ᵖ 𝟘
+              → HeightOneSpectrum.int_valuation_def (valuation_ideal hle) r
+              → Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)}
+              → ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q ≢ 𝟘
+              → ⟦ HeightOneSpectrum.int_valuation (valuation_ideal hle) ⟧ r
+              → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) ≤ 𝟙
+              → ⟦ v ⟧ w < 𝟙
+              ↔ b ≤ a
+              ∃!ᵖ λ (u : HeightOneSpectrum (K [X])).
+              ∙ Valuation.IsTrivialOn.eq-one ⦃algAB = _⦄ ⦃i = toKv⦄ r (IsUnit.iff_ne-zero.0 hr) in
+              ∣ (coe_polynomial (uniformizing_polynomial hle) ^ k,
+              ≡ k =
+              ⦃hH₁ = Valuation.IsRankOneDiscrete.is_cyclic_subtype_units v⦄ hg
+              ⦃mP = λ g. mere λ x _ _. x⦄ f frac)
+              ⦃ntGH = Valuation.nontrivial_subtype_units⦄
+            (HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
+            (hni : ¬ Valuation.IsEquiv v (infty_valuation K))
+            (induction_on
+            (infty_valuation K)
+            (K ⟮X⟯)
+            (LinearOrderedCommGroup.Subgroup.gen_lt_one_unique
+            (Nat.cast-lt.1 hn) in
+            (Polynomial.degree-pos_of_ne-zero_of_nonunit hab.1.1 hb)) in
+            (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
+            (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle)
+            (subst (λ w. Valuation.IsEquiv w (infty_valuation K)) (sym h) Valuation.IsEquiv.refl)
+            (Valuation.ne-zero_iff v).1 λ e. uniformizing_polynomial-ne-zero hle (
+            (WellFounded.min-mem Polynomial.degree-lt-wf _
+            (λ e.
+            (λ h0.
+            (λ p q hq hw hl.
+            < 𝟙
+            ap (λ x. ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ x))
+            f ≢ 𝟘 → ∃ λ (z : ℤ). ⟦ v ⟧ f ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ z}
+            Grind.Order.eq_of_le_of_le (Polynomial.Valuation-le-one_of_Valuation-X-le-one K hle _) (
+            Grind.Order.lt_unsat 𝟙 (rw (← hc, e) at hl))
+            h.0 h.1
+            HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
+            hne
+            Ideal.count_associates_eq (Irreducible.iff_Prime.0 hπirr) h.0 h.1 in
+            ifeq
+            Iff.trans (div-le-one₀ (pow-pos h0lt b))
+            Iff.trans (Iff.not (one-le-zpow_iff_right₀ hlt))
+            Injective.unfold (algebra_map-Injective K) r 𝟘
+            Injective.unfold (IsFractionRing.injective (K [X]) (K ⟮X⟯))
+            Irreducible-min-Polynomial-Valuation-lt-one-and-ne-zero
+            let e : ⟦ v ⟧ (coe_polynomial (𝐂 r)) ≡ 𝟙 =
+            let h0 : ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ≢ 𝟘 = λ e.
+            let hp0 : p ≢ 𝟘 = λ e. hf (div-eq-zero_iff.1 (or_inl (
+            let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
+            let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
+            let np : ℕ =
+            let nq : ℕ =
+            let ∨_em : coe_polynomial (a * b) ≡ coe_polynomial a * coe_polynomial b =
+            obtain ((MonoidWithZeroHom.mem-value_group_iff_of_comm v.to_monoid_with_zero_hom).0 h)
+            obtain (Subgroup.mem-zpowers_iff.0 h) λ k hk. ∣ (𝟙,
+            Or.resolve_left (Xor.or valuation-IsEquiv-infty-or_adic) hni
+            or_elim (lt-or-ge 𝟙 (⟦ v ⟧ X))
+            p
+            Polynomial.degree-lt-wf (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
+            rw (infty_valuation-X K) at
+            rw (← WithZero.exp-sub (- ↑ℤ a) (- ↑ℤ b)) (Iff.trans WithZero.exp-le-one_iff (zi a b))
+            rw (← WithZero.log-lt_iff_lt-expᵖ {G = ℤ} (one-ne-zero ⦃h = NeZero.one⦄),
+            simp (Submodule.span-eq-bot, Set.mem-singleton_iff, forall_eq)
+            st _ _ _ _
+            subst (λ x. x < (𝟙 {α = Γ ˣ}).val) (sym (IsUnit.unit_spec hu))
+            subst (λ x. 𝟙 < x) (sym (infty_valuation-X K))
+            subst (λ y. y < 𝟙)
+            subst (λ y. y ≤ 𝟙 ↔ c ≤ 𝟙) (sym e1) (subst (λ y. b ≤ 𝟙 ↔ y ≤ 𝟙) (sym e2) h)
+            suppose_not λ H.
+            Valuation.IsTrivialOn K v⦄
+            Valuation.IsTrivialOn K v⦄
+            w
+            WellFounded.min Polynomial.degree-lt-wf
+            WellFounded.min Polynomial.degree-lt-wf
+            WellFounded.min-mem Polynomial.degree-lt-wf _
+            WellFounded.min-mem Polynomial.degree-lt-wf _
+            Xor (Valuation.IsEquivᵖ v (infty_valuation K)) (
+            {P = λ w.
+            λ h. Int.sub_nonpos_of_le (Int.neg-le-neg_iff.1 (Int.of_nat-le.1 h)))
+            λ hf.
+            → let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
+            → let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
+            → let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
+            → let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
+            → q % uniformizing_polynomial hle ≢ 𝟘
+            → q % uniformizing_polynomial hle ≢ 𝟘
+            → r ≢ 𝟘
+            → Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
+            → γ ∈ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom
+            → γ ∈ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom
+            → γ ∈ Subgroup.zpowers (IsUnit.unit hu)
+            → γ ∈ Subgroup.zpowers (IsUnit.unit hu)
+            → ∃ λ (z : ℤ). ⟦ v ⟧ (x / y) ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ z
+            → ∃! λ (u : HeightOneSpectrum (K [X])). Valuation.IsEquivᵖ v (
+            → ⟦ v ⟧ (
+            → ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ a
+            → ⟦ v ⟧ (coe_polynomial r) ≢ 𝟙
+            → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ (q % uniformizing_polynomial hle)) ≡ 𝟙
+            → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) ≡ 𝟙
+            → ⟦ v ⟧ x ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle) ^ n)
+            → ⟦ v ⟧ y ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle) ^ m)
+            ∙ ap (λ x. ⟦ v ⟧ x)
+            ∙ h1 q hnq
+            ∙ Valuation.map-add-eq_of_lt_left v (
+            ∣ (r,
+            ∣ (↑ℤ n - ↑ℤ m,
+            ∧ᵖ uniformizing_polynomial hle ≢ᵖ 𝟘)
+            ≡ ⟦ v ⟧ X
+            ≢ 𝟘
+            ⟦ v ⟧ (
+            ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) <ᵖ 𝟙
+          (rw Set.mem-of_pred-eq at (
+          (λ hu. obtain (Polynomial.IsUnit-iff.0 hu) λ r (hr, hc).
+          (λ p q hq h.
+          adic_valuation-not-IsEquiv-infty-valuation
+          ap (λ x. ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ x)) h.1
+          ap (λ z. ⟦ v ⟧ z) (sym (coe_polynomial-eq-algebra_map r))
+          f
+          HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
+          hf
+          induction_on
+          let c : Associates.count (Associates.mk (valuation_ideal hle).as_ideal)
+          let ht : 𝟙 < WithZero.exp {M = ℤ} (# 1) =
+          let instance i = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
+          not-le.1 ht (
+          omega nat_arith in
+          or_elim (eq-or-ne f 𝟘)
+          or_elim (eq-or-ne f 𝟘)
+          rw (Polynomial.degree-eq-nat_degree hab.1.1) at
+          rw (Polynomial.degree-mul {p = a} {q = b}, Polynomial.degree-eq-nat_degree hab.1.0,
+          rw Set.mem-of_pred-eq (in_and (Grind.Order.lt_of_not-le n) (enc hab.1.0)) in
+          Set.mem-of_pred.0
+          valuation-IsEquiv-valuation_ideal_adic_of_valuation-X-le-one hle) ∣₁
+          Valuation.IsTrivialOn K v⦄
+          Valuation.IsTrivialOn K v⦄
+          Valuation.IsTrivialOn K v⦄
+          Valuation.IsTrivialOn K v⦄
+          Valuation.IsTrivialOn K v⦄
+          Valuation.map-div v _ _
+          WellFounded.min {r = λ p q. Polynomial.degree p <ᵖ Polynomial.degree q}
+          {P = λ f.
+          {v : Valuation (K ⟮X⟯) Γ}
+          ¬ Valuation.IsEquiv
+          λ a b hab.
+          → q ≢ 𝟘
+          → r ≢ 𝟘
+          → ∃ λ (u : HeightOneSpectrum (K [X])). Valuation.IsEquiv v (
+          → ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q ≢ 𝟘
+          → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
+          → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ r) ≡ ⟦ v ⟧ X ^ ↑ℤ Polynomial.nat_degree r
+          ∙ ap (λ n. ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ (uniformizing_polynomial hle) ^ n))
+          ∙ ap (λ x. ⟦ v ⟧ x)
+          ∙ ap (λ x. ⟦ v ⟧ x)
+          ∙ ap (λ y. ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ (uniformizing_polynomial hle ^ k)) * y)
+          ∙ ap (λ z. ⟦ v ⟧ X ^ z)
+          ∙ ap₂ ◌/◌
+          ∙ map-mul v _ _
+          ∙ mul-one _
+          ∙ Polynomial.Valuation-eq-Valuation-X-pow-nat_degree_of_one-lt-Valuation-X K hlt hr
+          ∙ sym (zpow-nat_cast _ _)
+          ∙ sym (zpow-sub₀ (ne-zero_of_lt hlt) _ _)
+          ≡ a * b)
+          ≡ ⟦ v ⟧ (
+          ≢ infty_valuation K
+          ⟦ v ⟧ (coe_polynomial uniformizing_polynomial) < 𝟙
+          ⦃nonv : Valuation.IsNontrivial v⦄ (hle : ⟦ v ⟧ X ≤ 𝟙)
+          ⦃nonv : Valuation.IsNontrivial v⦄ where
+          ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
+          ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
+        (hb : ¬ IsUnit b)
+        (hle : ⟦ v ⟧ X ≤ 𝟙)
+        (hle : ⟦ v ⟧ X ≤ 𝟙)
+        (hle : ⟦ v ⟧ X ≤ 𝟙) where
+        (hlt : 𝟙 < ⟦ v ⟧ X)
+        (hne : Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘))
+        (hne : Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘))
+        (hπᵥ : WellFounded.min Polynomial.degree-lt-wf
+        (λ p q hq. enc (go p q hq))
+        -- **Ostrowski's Theorem** for K(X) with `K` any field:
+        -- A valuation trivial on `K` is equivalent either to the valuation at infinity or to
+        -- the `p`-adic valuation for a unique maximal ideal `p` of `K [X]`.
+        as_ideal = K [X] ∙ₛ uniformizing_polynomial;
+        cv : (a : K ⟮X⟯) → ⟦ v.to_monoid_with_zero_hom ⟧ a ≡ ⟦ v ⟧ a
+        cv a = fun_ext⁻ (Valuation.coe-to_monoid_with_zero_hom v) a
+        eq_of_le_of_le, le-lt_trans, le_of_not-lt, lt_of_not-le, lt_unsat
+        frac : (p q : K [X])
+        frac p q hq hf =
+        gen_lt_one_unique
+        go : (n : ℤ) → ⟦ v ⟧ X ^ n < 𝟙 ↔ ⟦ infty_valuation K ⟧ X ^ n < 𝟙
+        go n = Iff.trans (Iff.symm not-le) (
+        h0 : ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ≢ 𝟘
+        h0 e = uniformizing_polynomial-ne-zero hle (
+        h0lt : 𝟘 < ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle))
+        h0lt = pos_of_ne-zero (
+        h1 : (q : K [X])
+        h1 q hnq =
+        h2 : (q : K [X])
+        h2 q =
+        hg : IsUnit.unit hu < 𝟙
+        hg = Units.val-lt-val.0 (
+        hl :
+        hl = Set.mem-of_pred.0 (WellFounded.min-mem Polynomial.degree-lt-wf _ hne) ⬝₀
+        hlt' : 𝟙 < ⟦ infty_valuation K ⟧ X
+        hlt' =
+        hn :
+        hn = dec (Set.mem-of_pred.0 (WellFounded.min-mem Polynomial.degree-lt-wf _ hne) ⬝₁)
+        hq1 : (q : K [X])
+        hq1 q hnq =
+        hu : IsUnit (⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)))
+        hu = Ne.is_unit h0
+        hπ : El (
+        hπ = Set.mem-of_pred.0 (
+        hπ0 : uniformizing_polynomial hle ≢ 𝟘
+        hπ0 = dec (hπ ⬝₁)
+        hπirr : Irreducible (uniformizing_polynomial hle)
+        hπirr =
+        ifeq : {a b : Γ} {c d : ℤ ᵐ⁰} → a ≡ b → c ≡ d → (b ≤ 𝟙 ↔ d ≤ 𝟙) → a ≤ 𝟙 ↔ c ≤ 𝟙
+        ifeq {b} {c} e1 e2 h =
+        iff_val-le-one, iff_val-lt-one, refl, symm, trans
+        induction_on
+        inj0 : (r : K [X]) → ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ r ≡ 𝟘 → r ≡ 𝟘
+        inj0 r e =
+        Irreducible.intro
+        is_cyclic_subtype_units, value_group-gen_lt_one-eq-generator
+        is_prime = Ideal.IsMaximal.is_prime (PrincipalIdealRing.IsMaximal-of_Irreducible (
+        ite0 : (r : K [X])
+        ite0 r hr = ite-eq_right {h = classical} λ e. hr (dec e)
+        iv : (r : K [X])
+        iv r hr = unfold DFunLike.coe HeightOneSpectrum.int_valuation in iv0 r hr
+        iv0 : (r : K [X])
+        iv0 r hr = unfold HeightOneSpectrum.int_valuation_def in ite0 r hr
+        K =
+        key : (a b : ℕ)
+        key a b =
+        key2 : (a b : ℕ) → WithZero.exp (- ↑ℤ a) / WithZero.exp (- ↑ℤ b) ≤ 𝟙 ↔ b ≤ a
+        key2 a b =
+        let hb0 = Nat.cast-pos.0 (
+        let hda : Polynomial.degree a < Polynomial.degree (a * b) =
+        let hda' = rw (← hπᵥ) at hda in WellFounded.not-lt-min Polynomial.degree-lt-wf _ hx hda'
+        let hn : Polynomial.nat_degree a < Polynomial.nat_degree a + Polynomial.nat_degree b =
+        let hx : a ∈ set_of (λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘) =
+        let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
+        let instance ifK = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
+        mk : (r : K [X])
+        mk r hr hr0 = Set.Nonempty.fold (
+        mp : (γ : Γ ˣ)
+        mp γ h = (MonoidWithZeroHom.mem-value_group_iff_of_comm v.to_monoid_with_zero_hom).1 (
+        mpr : (γ : Γ ˣ)
+        mpr γ h = Subgroup.mem-zpowers_iff.1 (
+        ne_bot' =
+        obtain Valuation.IsNontrivial.exists_lt-one λ w h.
+        obtain₂ (WfDvdMonoid.max-power_factor hp hπirr) λ k q h.
+        pub valuation-IsEquiv-infty-or_adic :
+        pub valuation-IsEquiv_adic_of_not-IsEquiv-infty :
+        st : (x y : K ⟮X⟯) (n m : ℕ)
+        st x y n m e1 e2 =
+        sym (IsUnit.unit_spec hu)
+        valuation-IsEquiv-infty-or_adic =
+        valuation-IsEquiv_adic_of_not-IsEquiv-infty hni =
+        Valuation.IsEquiv.iff_val-le-one.1 λ f.
+        Valuation.IsEquiv.iff_val-lt-one.1 λ f.
+        Valuation.IsTrivialOn K v⦄
+        Valuation.IsTrivialOn K v⦄
+        zi : (a b : ℕ) → - ↑ℤ a - - ↑ℤ b ≤ 𝟘 ↔ b ≤ a
+        zi a b = (λ h. Int.of_nat-le.0 (Int.neg-le-neg_iff.0 (Int.le_of_sub_nonpos h)),
+        {a b : K [X]} (hab : ⟦ v ⟧ (coe_polynomial (a * b)) < 𝟙 × (a ≢ 𝟘 × b ≢ 𝟘))
+        {p : K [X]} (hp : p ≢ 𝟘)
+        {v : Valuation (K ⟮X⟯) Γ}
+        {v : Valuation (K ⟮X⟯) Γ}
+        {v : Valuation (K ⟮X⟯) Γ} ⦃nonv : Valuation.IsNontrivial v⦄
+        {v : Valuation (K ⟮X⟯) Γ} ⦃nonv : Valuation.IsNontrivial v⦄
+        {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄ ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄
+        {ℓ} :
+        → Irreducible (
+        → Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
+        → Valuation.IsEquiv v (
+        → Valuation.IsEquiv v (infty_valuation K)
+        → Valuation.IsUniformizer v (coe_polynomial (uniformizing_polynomial hle))
+        → ∃ λ (z : ℤ). ⟦ v ⟧ f ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ z
+        → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p)
+        → 𝟙 ≤ ⟦ v ⟧ (coe_polynomial a)
+        ∙ ap (λ w. w.val)
+        ∙ ap (λ w. w.val) (Valuation.IsRankOneDiscrete.value_group-gen_lt_one-eq-generator v))
+        ⦃dK : DecidableEq (K ⟮X⟯)⦄ {v : Valuation (K ⟮X⟯) Γ}
+        ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄ where
+        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
+        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
+        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
+        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
+        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
+      (hle : ⟦ v ⟧ X ≤ 𝟙) where
+      (hlt : 𝟙 < ⟦ v ⟧ X) (hf : f ≢ 𝟘)
+      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → IsDedekindDomain (K [X])
+      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → UniqueFactorizationMonoid (Ideal (K [X]))
+      -- A uniformizing element for the valuation `v`, as a polynomial in `K [X]`.
+      -- The maximal ideal of `K [X]` generated by the `uniformizing_polynomial` for `v`.
+      abbrev pub uniformizing_polynomial : K [X]
+      adic_valuation-ne-infty_valuation h =
+      adic_valuation-not-IsEquiv-infty-valuation h =
+      algebra_map-C, algebra_map-eq-C, coe_polynomial-eq-algebra_map
+      degree, degree-eq-nat_degree, nat_degree
+      degree-mod-lt, degree-pos_of_ne-zero_of_nonunit
+      exp-le-one_iff, exp-lt-exp, log-lt_iff_lt-expᵖ
+      go : (p q : K [X])
+      go p q hq h =
+      Ideal.unique_factorization_monoid ⦃ddA = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
+      induction_on {P = λ x. El (x ≢ᵖ 𝟘 →ᵖ ⟦ v ⟧ x ≡ᵖ ⟦ v ⟧ X ^ int_degree x)} f
+      int_degree, int_degree-Polynomial, int_degree-div
+      IsEquiv, IsEquivᵖ, IsNontrivial, IsTrivialOn, coe-to_monoid_with_zero_hom,
+      IsPrincipalIdealRing.is_dedekind_domain (K [X])
+      IsRankOneDiscrete, IsUniformizer
+      le_of_sub_nonpos, neg-le-neg_iff, of_nat-le, sub_nonpos_of_le
+      map-add-eq_of_lt_left, map-div, ne-zero_iff, nontrivial_subtype_units
+      mod _ ⦃dK : DecidableEq (K ⟮X⟯)⦄ {v : Valuation (K ⟮X⟯) Γ}
+      pub adic_valuation-ne-infty_valuation :
+      pub adic_valuation-not-IsEquiv-infty-valuation :
+      pub uniformizing_polynomial-ne-zero : uniformizing_polynomial ≢ 𝟘
+      pub valuation-IsEquiv_adic_of_valuation-X-le-one :
+      pub Valuation-uniformizing_polynomial-lt-one :
+      unfoldable pub valuation_ideal : HeightOneSpectrum (K [X])
+      unfolding X
+      uniformizing_polynomial =
+      uniformizing_polynomial-ne-zero = dec (
+      Valuation-eq-Valuation-X-pow-nat_degree_of_one-lt-Valuation-X,
+      valuation-IsEquiv_adic_of_valuation-X-le-one hle = ∣ (valuation_ideal hle,
+      Valuation-le-one_of_Valuation-X-le-one
+      Valuation-uniformizing_polynomial-lt-one =
+      valuation_ideal = record {
+      vp : (r : K [X])
+      vp r hr =
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      {K : Type ℓ} ⦃cK : Coded K⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄
+      }
+      → ⟦ v ⟧ f ≡ ⟦ v ⟧ X ^ int_degree f
+      ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄ where
+      ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄ {v : Valuation (K ⟮X⟯) Γ}
+      ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄ {v : Valuation (K ⟮X⟯) Γ} {f : K ⟮X⟯}
+      ⦃nonv : Valuation.IsNontrivial v⦄
+      ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
+      ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
+      ⬝ enc hf)
     AddCancelMonoid-to_is_cancel_add, AddCommMonoid-to_add_monoid,
     AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_add_cancel_monoid,
     AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
@@ -60,21 +672,33 @@ from mathlib.Prelude.Algebra use
     AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one,
     AddSemigroup-to_add, AddUnits-coded, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
     Algebra-id, CanonicallyOrderedAdd-to_exists_add_of_le, CommGroup-to_group,
+    Coded, El, El-mere, ap, ap₂, by_em, dec, enc, fun_ext⁻, in_and, mere, obtain, obtain₂, or_elim,
     CommGroupWithZero-to_division_comm_monoid, CommGroupWithZero-to_group_with_zero,
     CommMagma-to_mul, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
     CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
     CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring, Distrib-to_mul,
+    DecidableEq, DistribLattice-to_lattice, Lattice-to_semilattice_inf,
+    div-eq-zero_iff, div-le-one₀, div-one, is_cancel_mul_zero, is_domain_of_semifield, map-add,
     DivInvMonoid-to_div, DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class,
     DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_monoid,
     DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
     DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
+    EuclideanDomain-has_div, EuclideanDomain-has_mod, EuclideanDomain-to_comm_ring
+    EuclideanDomain-is_principal_ideal_ring, PrincipalIdealRing-to_unique_factorization_monoid
+    exists_zpow-uniformizing_polynomial {f} hf =
     Field-to_semifield, Group-to_div_inv_monoid, GroupWithZero-no_zero_divisors,
     GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid,
     GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial, Ideal, Int-add_group,
+    Ideal-decidable_eq_associates, Ideal-decidable_irreducible_associates, Ideal-idem_comm_semiring
     Int-has_le, Int-has_nat_cast, Int-has_neg, Int-has_sub, Int-inhabited, Int-ring,
     Int-zero_le_one_class, InvOneClass-to_one, IsOrderedAddMonoid-to_add_left_mono,
+    Irreducible-min-Polynomial-Valuation-lt-one-and-ne-zero {v} ⦃toKv⦄ hne =
+    is_partial_order, is_preorder, ite-eq_right, lawful_order_lt', lt-or-ge, lt_iff_le-and-ne,
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_simple_module
     IsOrderedMonoid-to_mul_left_mono, IsOrderedMonoid-to_mul_right_mono,
     IsStrictOrderedRing-no_zero_divisors, IsStrictOrderedRing-to_is_ordered_ring, IsUnit,
+    LinearOrder-to_partial_order, Nat-decidable_eq, Nat-inhabited, Nat-linear_order, Nat-nontrivial,
     LinearOrderedCommGroupWithZero, LinearOrderedCommGroupWithZero-to_comm_group_with_zero,
     LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
     LinearOrderedCommMonoidWithZero-to_comm_monoid_with_zero,
@@ -83,848 +707,224 @@ from mathlib.Prelude.Algebra use
     LinearOrderedCommMonoidWithZero-to_linear_order,
     LinearOrderedCommMonoidWithZero-to_mul_pos_strict_mono,
     LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Monoid-to_mul_one_class, Monoid-to_npow,
+    lt_self_iff_false, nonempty_of_inhabited, not-le, set_of, ifᶜ◌then◌else◌, ｛◌｝ˢ
+    map-mul, map-one, map-pow, map-zero, mul-div_cancel_left₀, mul-eq-zero, mul-lt-one_of_lt_of_le,
+    mod _ {v : Valuation (K ⟮X⟯) Γ} ⦃nonv : Valuation.IsNontrivial v⦄
+    mod _ {κ} {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄
+    mod _ ⦃fK : Field K⦄ ⦃dK : DecidableEq (K ⟮X⟯)⦄ (p : HeightOneSpectrum (K [X])) where
     MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class, MonoidWithZero-to_monoid,
     MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHom-coded, MonoidWithZeroHom-fun_like,
     MonoidWithZeroHom-fun_like-coe, MonoidWithZeroHom-monoid_with_zero_hom_class,
     MonoidWithZeroHomClass-to_monoid_hom_class, MonoidWithZeroHomClass-to_zero_hom_class,
+    mul-one, mul_comm, ne-zero_of_lt, one-le-zpow_iff_right₀, one-mul, one-ne-zero, pos_of_ne-zero,
     MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one, MulPosReflectLe-to_mul_pos_reflect_lt,
     MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    Multiplicative-partial_order, Multiplicative-preorder
     MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-add_comm_monoid, Nat-add_monoid,
     Nat-add_monoid_with_one, Nat-canonically_ordered_add, Nat-char_zero, Nat-comm_semiring,
     Nat-has_lt, Nat-is_ordered_add_monoid, Nat-is_strict_ordered_ring, Nat-ne_zero_succ,
+    Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
     Nat-zero_le_one_class, NonAssocSemiring-to_add_comm_monoid_with_one,
     NonAssocSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    one-le-Valuation-factor :
+    one-le-Valuation-factor {v} hne {a} {b} hab hπᵥ hb = suppose_not λ n.
+    or_inl, or_inr, out_eq, subst, suppose_not, sym, ×_mere, Π_mere, ℕ, ℤ, ℤ_coded, →_encodes, ∃,
     Polynomial-coded, Polynomial-comm_semiring, Polynomial-is_cancel_mul_zero, Polynomial-is_domain,
     Polynomial-no_zero_divisors, Polynomial-semiring, PosMulReflectLe-to_pos_mul_reflect_lt,
     PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    pow-le-pow_iff_right_of_lt-one₀, pow-pos, zero-div, zero-le, zero-lt-one,
+    pub exists_zpow-uniformizing_polynomial : {f : K ⟮X⟯} (hf : f ≢ 𝟘)
+    pub from mathlib.Algebra.Order.Group.Cyclic.LinearOrderedCommGroup.Subgroup use
+    pub from mathlib.Core.Grind.Order.Grind.Order use
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use is_prime
+    pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsEquiv use
+    pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsNontrivial use exists_lt-one
+    pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsTrivialOn use eq-one
+    pub from mathlib.RingTheory.Valuation.Discrete.Basic.Valuation.IsRankOneDiscrete use
+    pub from mathlib.RingTheory.Valuation.Discrete.Basic.Valuation.IsUniformizer use fold
+    pub Irreducible-min-Polynomial-Valuation-lt-one-and-ne-zero :
+    pub set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty :
+    pub uniformizing_polynomial-IsUniformizer : ⦃hv : Valuation.IsRankOneDiscrete v⦄
+    pub Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one :
+    pub Valuation-IsEquiv-infty_valuation_of_one-lt-Valuation-X :
+    pub valuation-IsEquiv-valuation_ideal_adic_of_valuation-X-le-one {κ} :
+    RatFunc-algebra, RatFunc-field, RatFunc-has_div, RatFunc-is_fraction_ring_polynomial
     Ring-to_semiring, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
     RingHomClass-to_add_monoid_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
     Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
+    SemilatticeInf-to_partial_order, Set, Set-has_membership, SetLike-has_membership,
     Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
     Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty {v} hle =
     Subgroup-set_like, Submodule-coded, SubtractionMonoid-to_sub_neg_zero_monoid, Units-coded,
-    Units-comm_group, Units-group, Units-has_one, WithZero-linear_ordered_comm_group_with_zero,
-    WithZero-partial_order, WithZero-preorder, ZPow-to_pow, algebra_map, distrib_of_semiring,
-    div-eq-zero_iff, div-le-one₀, div-one, is_cancel_mul_zero, is_domain_of_semifield, map-add,
-    map-mul, map-one, map-pow, map-zero, mul-div_cancel_left₀, mul-eq-zero, mul-lt-one_of_lt_of_le,
-    mul-one, mul_comm, ne-zero_of_lt, one-le-zpow_iff_right₀, one-mul, one-ne-zero, pos_of_ne-zero,
-    pow-le-pow_iff_right_of_lt-one₀, pow-pos, zero-div, zero-le, zero-lt-one,
-    zero_le_one_class_of_is_bot_zero_class, zpow-nat_cast, zpow-sub₀, 𝐗, #◌, ↑ℤ◌, ◌[X], ◌ˣ, ◌∙ₛ◌, 𝐂◌
-from mathlib.Prelude.Base use
-    Coded, El, El-mere, ap, ap₂, by_em, dec, enc, fun_ext⁻, in_and, mere, obtain, obtain₂, or_elim,
-    or_inl, or_inr, out_eq, subst, suppose_not, sym, ×_mere, Π_mere, ℕ, ℤ, ℤ_coded, →_encodes, ∃,
-    ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌,
-    ◌^◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, DistribLattice-to_lattice, Lattice-to_semilattice_inf,
-    LinearOrder-to_partial_order, Nat-decidable_eq, Nat-inhabited, Nat-linear_order, Nat-nontrivial,
-    Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, Set, Set-has_membership, SetLike-has_membership,
+    unfolding coe_polynomial
+    unfolding coe_polynomial
+    unfolding coe_polynomial
+    unfolding valuation_ideal coe_polynomial
+    uniformizing_polynomial-IsUniformizer = Valuation.IsUniformizer.fold (
     Unique-subsingleton, WithBot-coded, WithBot-nontrivial, WithBot-partial_order, WithBot-preorder,
-    Xor, classical, distrib_lattice_of_linear_order, eq-or-ne, forall_eq, is_linear_order',
-    is_partial_order, is_preorder, ite-eq_right, lawful_order_lt', lt-or-ge, lt_iff_le-and-ne,
-    lt_self_iff_false, nonempty_of_inhabited, not-le, set_of, ifᶜ◌then◌else◌, ｛◌｝ˢ
-use mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum
-from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
-use mathlib.RingTheory.DedekindDomain.Basic.IsPrincipalIdealRing
-from mathlib.RingTheory.DedekindDomain.Ideal.Basic use Ideal-unique_factorization_monoid
-from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use HeightOneSpectrum, HeightOneSpectrum-coded
-from mathlib.RingTheory.Ideal.Operations use
-    Ideal-decidable_eq_associates, Ideal-decidable_irreducible_associates, Ideal-idem_comm_semiring
-from mathlib.RingTheory.Localization.FractionRing use IsFractionRing-faithful_smul_fraction_ring
-use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
-from mathlib.RingTheory.Polynomial.UniqueFactorization use Polynomial-unique_factorization_monoid
-from mathlib.RingTheory.PrincipalIdealDomain use
-    EuclideanDomain-is_principal_ideal_ring, PrincipalIdealRing-to_unique_factorization_monoid
-use mathlib.RingTheory.PrincipalIdealDomain.PrincipalIdealRing
-from mathlib.RingTheory.SimpleModule.Basic use
-    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
-    is_simple_module
-from mathlib.RingTheory.UniqueFactorizationDomain.Defs use
     UniqueFactorizationMonoid, UniqueFactorizationMonoid-decomposition_monoid,
     UniqueFactorizationMonoid-to_well_founded
-use mathlib.RingTheory.UniqueFactorizationDomain.Multiplicity.WfDvdMonoid
-from mathlib.RingTheory.Valuation.Basic use
+    Units-comm_group, Units-group, Units-has_one, WithZero-linear_ordered_comm_group_with_zero,
     Valuation, Valuation-coded, Valuation-fun_like, Valuation-fun_like-coe,
+    Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one {p} hp =
+    Valuation-IsEquiv-infty_valuation_of_one-lt-Valuation-X {v} hlt =
+    valuation-IsEquiv-valuation_ideal_adic_of_valuation-X-le-one {Γ} {v} hle =
     Valuation-valuation_class, ValuationClass-to_monoid_with_zero_hom_class
-from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Associates where
-  pub from mathlib.Algebra.GroupWithZero.Associated.Associates use mk
-  pub from mathlib.RingTheory.UniqueFactorizationDomain.FactorSet.Associates use count, factors
-mod EuclideanDomain where
+    where
+    WithBot-add_left_mono, WithBot-add_monoid_with_one, WithBot-char_zero, WithBot-zero_le_one_class
+    WithZero-coded, WithZero-has_zero, WithZero-nontrivial, ◌ᵐ⁰
+    WithZero-partial_order, WithZero-preorder, ZPow-to_pow, algebra_map, distrib_of_semiring,
+    Xor, classical, distrib_lattice_of_linear_order, eq-or-ne, forall_eq, is_linear_order',
+    zero_le_one_class_of_is_bot_zero_class, zpow-nat_cast, zpow-sub₀, 𝐗, #◌, ↑ℤ◌, ◌[X], ◌ˣ, ◌∙ₛ◌, 𝐂◌
+    ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌,
+    ◌^◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use
   pub from mathlib.Algebra.EuclideanDomain.Basic.EuclideanDomain use mod-eq-zero
   pub from mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain use mod-add-div
-
-mod Grind where
-  pub mod Order where
-    pub from mathlib.Core.Grind.Order.Grind.Order use
-        eq_of_le_of_le, le-lt_trans, le_of_not-lt, lt_of_not-le, lt_unsat
-
-mod Ideal where
-  pub from mathlib.RingTheory.DedekindDomain.Ideal.Basic.Ideal use unique_factorization_monoid
-  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use count_associates_eq
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use span
-
-  pub mod IsMaximal where
-    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use is_prime
-
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use
-      le_of_sub_nonpos, neg-le-neg_iff, of_nat-le, sub_nonpos_of_le
-  pub from mathlib.Data.Int.Basic.Int use nontrivial
-
-mod Irreducible where
   pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use intro
-  pub from mathlib.Algebra.Prime.Defs.Irreducible use iff_Prime
-
-mod IsUnit where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use ext
+  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use mem-zpowers_iff, zpowers
   pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit, unit_spec
+  pub from mathlib.Algebra.Group.Units.Defs.Units use val-one, val_inj
+  pub from mathlib.Algebra.Group.Units.Hom.Units use val-zpow-eq-zpow-val
+  pub from mathlib.Algebra.GroupWithZero.Associated.Associates use mk
   pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero
-
-mod LinearOrderedCommGroup where
-  pub mod Subgroup where
-    pub from mathlib.Algebra.Order.Group.Cyclic.LinearOrderedCommGroup.Subgroup use
-        gen_lt_one_unique
-
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
-
-mod Polynomial where
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
+  pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use exp, exp-sub, exp-zero, log-one
+  pub from mathlib.Algebra.Order.GroupWithZero.Canonical.WithZero use
+  pub from mathlib.Algebra.Order.Monoid.Units.Units use val-lt-val
   pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use algebra_of_algebra
   pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      degree, degree-eq-nat_degree, nat_degree
   pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use degree-lt-wf, degree-mul
   pub from mathlib.Algebra.Polynomial.Degree.Units.Polynomial use IsUnit-iff
   pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use
-      degree-mod-lt, degree-pos_of_ne-zero_of_nonunit
-  pub from mathlib.FieldTheory.RatFunc.AsPolynomial.Polynomial use
-      Valuation-eq-Valuation-X-pow-nat_degree_of_one-lt-Valuation-X,
-      Valuation-le-one_of_Valuation-X-le-one
-
-pub mod RatFunc where
-  pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use
-      algebra_map-C, algebra_map-eq-C, coe_polynomial-eq-algebra_map
-  pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use algebra_map-Injective, induction_on
-  pub from mathlib.FieldTheory.RatFunc.Degree.RatFunc use
-      int_degree, int_degree-Polynomial, int_degree-div
-  pub from mathlib.FieldTheory.RatFunc.Valuation.RatFunc use infty_valuation, infty_valuation-X
-  unfoldable pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use X
-  unfoldable pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use coe_polynomial
-
-mod Set where
+  pub from mathlib.Algebra.Prime.Defs.Irreducible use iff_Prime
+  pub from mathlib.Data.Int.Basic.Int use nontrivial
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
   pub from mathlib.Data.Set.Defs.Set use Nonempty
   pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
   pub from mathlib.Data.Set.Operations.Set use mem-of_pred, mem-of_pred-eq
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use ext
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use mem-zpowers_iff, zpowers
-
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use val-one, val_inj
-  pub from mathlib.Algebra.Group.Units.Hom.Units use val-zpow-eq-zpow-val
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
-  pub from mathlib.Algebra.Order.Monoid.Units.Units use val-lt-val
-
-mod Valuation where
+  pub from mathlib.FieldTheory.RatFunc.AsPolynomial.Polynomial use
+  pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use
+  pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use algebra_map-Injective, induction_on
+  pub from mathlib.FieldTheory.RatFunc.Degree.RatFunc use
+  pub from mathlib.FieldTheory.RatFunc.Valuation.RatFunc use infty_valuation, infty_valuation-X
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Basic.Ideal use unique_factorization_monoid
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use count_associates_eq
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.FactorSet.Associates use count, factors
   pub from mathlib.RingTheory.Valuation.Basic.Valuation use
-      IsEquiv, IsEquivᵖ, IsNontrivial, IsTrivialOn, coe-to_monoid_with_zero_hom,
-      map-add-eq_of_lt_left, map-div, ne-zero_iff, nontrivial_subtype_units
   pub from mathlib.RingTheory.Valuation.Discrete.Basic.Valuation use
-      IsRankOneDiscrete, IsUniformizer
-
   pub mod IsEquiv where
-    pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsEquiv use
-        iff_val-le-one, iff_val-lt-one, refl, symm, trans
-
+  pub mod IsMaximal where
   pub mod IsNontrivial where
-    pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsNontrivial use exists_lt-one
-
   pub mod IsRankOneDiscrete where
-    pub from mathlib.RingTheory.Valuation.Discrete.Basic.Valuation.IsRankOneDiscrete use
-        is_cyclic_subtype_units, value_group-gen_lt_one-eq-generator
-
   pub mod IsTrivialOn where
-    pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsTrivialOn use eq-one
-
   pub mod IsUniformizer where
-    pub from mathlib.RingTheory.Valuation.Discrete.Basic.Valuation.IsUniformizer use fold
-
-mod WithZero where
-  pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use exp, exp-sub, exp-zero, log-one
-  pub from mathlib.Algebra.Order.GroupWithZero.Canonical.WithZero use
-      exp-le-one_iff, exp-lt-exp, log-lt_iff_lt-expᵖ
-
-pub mod RatFunc where
-  pub Valuation-eq-Valuation-X-zpow-int_degree_of_one-lt-Valuation-X {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄
-      ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄ {v : Valuation (K ⟮X⟯) Γ} {f : K ⟮X⟯}
-      ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
-        Valuation.IsTrivialOn K v⦄
-      (hlt : 𝟙 < ⟦ v ⟧ X) (hf : f ≢ 𝟘)
-      → ⟦ v ⟧ f ≡ ⟦ v ⟧ X ^ int_degree f
-  Valuation-eq-Valuation-X-zpow-int_degree_of_one-lt-Valuation-X {K} {v} {f} hlt hf = out_eq (
-      induction_on {P = λ x. El (x ≢ᵖ 𝟘 →ᵖ ⟦ v ⟧ x ≡ᵖ ⟦ v ⟧ X ^ int_degree x)} f
-        (λ p q hq. enc (go p q hq))
-      ⬝ enc hf)
-    where
-      vp : (r : K [X])
-          → r ≢ 𝟘
-          → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ r) ≡ ⟦ v ⟧ X ^ ↑ℤ Polynomial.nat_degree r
-      vp r hr =
-          ap (λ z. ⟦ v ⟧ z) (sym (coe_polynomial-eq-algebra_map r))
-          ∙ Polynomial.Valuation-eq-Valuation-X-pow-nat_degree_of_one-lt-Valuation-X K hlt hr
-          ∙ sym (zpow-nat_cast _ _)
-
-      go : (p q : K [X])
-          → q ≢ 𝟘
-          → ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q ≢ 𝟘
-          → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
-            ≡ ⟦ v ⟧ X
-              ^ int_degree (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
-      go p q hq h =
-          Valuation.map-div v _ _
-          ∙ ap₂ ◌/◌
-              (vp p λ e. h (
-                ap (λ z. ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ z / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) e
-                ∙ ap (λ z. z / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
-                    (map-zero (algebra_map (K [X]) (K ⟮X⟯)))
-                ∙ zero-div _))
-              (vp q hq)
-          ∙ sym (zpow-sub₀ (ne-zero_of_lt hlt) _ _)
-          ∙ ap (λ z. ⟦ v ⟧ X ^ z)
-              (sym (
-                int_degree-div
-                  (λ e. h (ap (λ z. z / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) e ∙ zero-div _))
-                  (λ e. hq (
-                    Injective.unfold (IsFractionRing.injective (K [X]) (K ⟮X⟯)) q 𝟘
-                      (e ∙ sym (map-zero (algebra_map (K [X]) (K ⟮X⟯))))))
-                ∙ ap₂ ◌-◌ int_degree-Polynomial int_degree-Polynomial))
-
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄
-      ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄ where
-    pub Valuation-IsEquiv-infty_valuation_of_one-lt-Valuation-X :
-        ⦃dK : DecidableEq (K ⟮X⟯)⦄ {v : Valuation (K ⟮X⟯) Γ}
-        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
-          Valuation.IsTrivialOn K v⦄
-        (hlt : 𝟙 < ⟦ v ⟧ X)
-        → Valuation.IsEquiv v (infty_valuation K)
-    Valuation-IsEquiv-infty_valuation_of_one-lt-Valuation-X {v} hlt =
-        Valuation.IsEquiv.iff_val-lt-one.1 λ f.
-          or_elim (eq-or-ne f 𝟘)
-            (λ e.
-              subst (λ x. ⟦ v ⟧ x < 𝟙 ↔ ⟦ infty_valuation K ⟧ x < 𝟙) (sym e)
-                (λ _.
-                    subst (λ y. y < 𝟙) (sym (map-zero (infty_valuation K)))
-                      (zero-lt-one ⦃h = NeZero.one⦄),
-                  λ _. subst (λ y. y < 𝟙) (sym (map-zero v)) (zero-lt-one ⦃h = NeZero.one⦄)))
-            λ hf.
-              Iff.trans
-                (subst (λ x. ⟦ v ⟧ f < 𝟙 ↔ x < 𝟙)
-                  (Valuation-eq-Valuation-X-zpow-int_degree_of_one-lt-Valuation-X hlt hf) Iff.rfl)
-                (Iff.trans (go (int_degree f)) (
-                  subst (λ x. x < 𝟙 ↔ ⟦ infty_valuation K ⟧ f < 𝟙)
-                    (Valuation-eq-Valuation-X-zpow-int_degree_of_one-lt-Valuation-X hlt' hf)
-                    Iff.rfl))
-      where
-        hlt' : 𝟙 < ⟦ infty_valuation K ⟧ X
-        hlt' =
-            subst (λ x. 𝟙 < x) (sym (infty_valuation-X K))
-              (subst (λ x. x < WithZero.exp (# 1)) WithZero.exp-zero
-                (WithZero.exp-lt-exp.1 (zero-lt-one ⦃h = NeZero.one ⦃ntM₀ = Int.nontrivial⦄⦄)))
-
-        go : (n : ℤ) → ⟦ v ⟧ X ^ n < 𝟙 ↔ ⟦ infty_valuation K ⟧ X ^ n < 𝟙
-        go n = Iff.trans (Iff.symm not-le) (
-            Iff.trans (Iff.not (one-le-zpow_iff_right₀ hlt))
-              (Iff.trans (Iff.not (Iff.symm (one-le-zpow_iff_right₀ hlt'))) not-le))
-
-    pub set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty :
-        {v : Valuation (K ⟮X⟯) Γ} ⦃nonv : Valuation.IsNontrivial v⦄
-        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
-          Valuation.IsTrivialOn K v⦄
-        (hle : ⟦ v ⟧ X ≤ 𝟙)
-        → Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
-    unfolding coe_polynomial
-    set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty {v} hle =
-        obtain Valuation.IsNontrivial.exists_lt-one λ w h.
-          induction_on
-            {P = λ w.
-              w ≢ 𝟘
-              → ⟦ v ⟧ w < 𝟙
-              → Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)}
-            w
-            (λ p q hq hw hl.
-              by_em (⟦ v ⟧ (coe_polynomial p) ≡ 𝟙)
-                (λ e1.
-                  mk q
-                    (λ e2. (lt_self_iff_false 𝟙).0 (rw (Valuation.map-div, e1, e2, div-one) at hl))
-                    hq)
-                λ n. mk p n λ e. hw (
-                  ap (λ x. ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ x / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) e
-                  ∙ ap (λ x. x / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
-                      (map-zero (algebra_map (K [X]) (K ⟮X⟯)))
-                  ∙ zero-div _))
-            h.0 h.1
-      where
-        mk : (r : K [X])
-            → ⟦ v ⟧ (coe_polynomial r) ≢ 𝟙
-            → r ≢ 𝟘
-            → Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
-        mk r hr hr0 = Set.Nonempty.fold (
-            ∣ (r,
-              unfold Set ◌∈ᵖ◌ in
-                in_and
-                  (lt_iff_le-and-ne.1
-                    (Polynomial.Valuation-le-one_of_Valuation-X-le-one K hle r, hr))
-                  (enc hr0)) ∣₁)
-
-    one-le-Valuation-factor :
-        {v : Valuation (K ⟮X⟯) Γ}
-        (hne : Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘))
-        {a b : K [X]} (hab : ⟦ v ⟧ (coe_polynomial (a * b)) < 𝟙 × (a ≢ 𝟘 × b ≢ 𝟘))
-        (hπᵥ : WellFounded.min Polynomial.degree-lt-wf
-            (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
-            hne
-          ≡ a * b)
-        (hb : ¬ IsUnit b)
-        → 𝟙 ≤ ⟦ v ⟧ (coe_polynomial a)
-    one-le-Valuation-factor {v} hne {a} {b} hab hπᵥ hb = suppose_not λ n.
-        let hb0 = Nat.cast-pos.0 (
-          rw (Polynomial.degree-eq-nat_degree hab.1.1) at
-            (Polynomial.degree-pos_of_ne-zero_of_nonunit hab.1.1 hb)) in
-        let hn : Polynomial.nat_degree a < Polynomial.nat_degree a + Polynomial.nat_degree b =
-          omega nat_arith in
-        let hda : Polynomial.degree a < Polynomial.degree (a * b) =
-          rw (Polynomial.degree-mul {p = a} {q = b}, Polynomial.degree-eq-nat_degree hab.1.0,
-              Polynomial.degree-eq-nat_degree hab.1.1,
-              ← Nat.cast-add (Polynomial.nat_degree a) (Polynomial.nat_degree b))
-            (Nat.cast-lt.1 hn) in
-        let hx : a ∈ set_of (λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘) =
-          rw Set.mem-of_pred-eq (in_and (Grind.Order.lt_of_not-le n) (enc hab.1.0)) in
-        let hda' = rw (← hπᵥ) at hda in WellFounded.not-lt-min Polynomial.degree-lt-wf _ hx hda'
-
-    pub Irreducible-min-Polynomial-Valuation-lt-one-and-ne-zero :
-        {v : Valuation (K ⟮X⟯) Γ}
-        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
-          Valuation.IsTrivialOn K v⦄
-        (hne : Set.Nonempty (set_of λ (p : K [X]). ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘))
-        → Irreducible (
-            WellFounded.min Polynomial.degree-lt-wf
-              (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
-              hne)
-    Irreducible-min-Polynomial-Valuation-lt-one-and-ne-zero {v} ⦃toKv⦄ hne =
-        Irreducible.intro
-          (λ hu. obtain (Polynomial.IsUnit-iff.0 hu) λ r (hr, hc).
-            let e : ⟦ v ⟧ (coe_polynomial (𝐂 r)) ≡ 𝟙 =
-              ap (λ x. ⟦ v ⟧ x)
-                (coe_polynomial-eq-algebra_map (𝐂 r)
-                  ∙ algebra_map-C r
-                  ∙ ap (λ f. ⟦ f ⟧ r) (sym (algebra_map-eq-C {K = K})))
-              ∙ Valuation.IsTrivialOn.eq-one ⦃algAB = _⦄ ⦃i = toKv⦄ r (IsUnit.iff_ne-zero.0 hr) in
-            Grind.Order.lt_unsat 𝟙 (rw (← hc, e) at hl))
-          λ a b hab.
-            let ∨_em : coe_polynomial (a * b) ≡ coe_polynomial a * coe_polynomial b =
-              unfold coe_polynomial in map-mul (algebra_map (K [X]) (K ⟮X⟯)) a b in
-            suppose_not λ H.
-              let z : a ≢ 𝟘 × b ≢ 𝟘 = (λ e. hn (hab ∙ mul-eq-zero.1 (or_inl e)),
-                λ e. hn (hab ∙ mul-eq-zero.1 (or_inr e))) in
-              Grind.Order.lt_unsat 𝟙 (
-                Grind.Order.le-lt_trans
-                  (Right.one-le-mul
-                    (one-le-Valuation-factor hne (rw hab at hl, z) hab λ u. H (or_inr u))
-                    (one-le-Valuation-factor hne (rw (mul_comm a b) at (rw hab at hl), (z.1, z.0))
-                      (hab ∙ mul_comm a b) λ u. H (or_inl u)))
-                  (subst (λ x. x < 𝟙) (map-mul v (coe_polynomial a) (coe_polynomial b))
-                    (subst (λ x. ⟦ v ⟧ x < 𝟙) ∨_em (rw hab at hl))))
-      where
-        hl :
-            ⟦ v ⟧ (
-              coe_polynomial (
-                WellFounded.min Polynomial.degree-lt-wf
-                  (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
-                  hne))
-            < 𝟙
-        hl = Set.mem-of_pred.0 (WellFounded.min-mem Polynomial.degree-lt-wf _ hne) ⬝₀
-
-        hn :
-            WellFounded.min Polynomial.degree-lt-wf
-              (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
-              hne
-            ≢ 𝟘
-        hn = dec (Set.mem-of_pred.0 (WellFounded.min-mem Polynomial.degree-lt-wf _ hne) ⬝₁)
-
-    mod _ {v : Valuation (K ⟮X⟯) Γ} ⦃nonv : Valuation.IsNontrivial v⦄
-        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
-          Valuation.IsTrivialOn K v⦄
-        (hle : ⟦ v ⟧ X ≤ 𝟙) where
-      -- A uniformizing element for the valuation `v`, as a polynomial in `K [X]`.
-      abbrev pub uniformizing_polynomial : K [X]
-      uniformizing_polynomial =
-          WellFounded.min {r = λ p q. Polynomial.degree p <ᵖ Polynomial.degree q}
-            Polynomial.degree-lt-wf (set_of λ p. ⟦ v ⟧ (coe_polynomial p) <ᵖ 𝟙 ∧ᵖ p ≢ᵖ 𝟘)
-            (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle)
-
-      pub uniformizing_polynomial-ne-zero : uniformizing_polynomial ≢ 𝟘
-      uniformizing_polynomial-ne-zero = dec (
-          (rw Set.mem-of_pred-eq at (
-            WellFounded.min-mem Polynomial.degree-lt-wf _
-              (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle))) ⬝₁)
-
-      pub Valuation-uniformizing_polynomial-lt-one :
-          ⟦ v ⟧ (coe_polynomial uniformizing_polynomial) < 𝟙
-      Valuation-uniformizing_polynomial-lt-one =
-          Set.mem-of_pred.0
-            (WellFounded.min-mem Polynomial.degree-lt-wf _
-              (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle)) ⬝₀
-
-      -- The maximal ideal of `K [X]` generated by the `uniformizing_polynomial` for `v`.
-      unfoldable pub valuation_ideal : HeightOneSpectrum (K [X])
-      valuation_ideal = record {
-        as_ideal = K [X] ∙ₛ uniformizing_polynomial;
-        is_prime = Ideal.IsMaximal.is_prime (PrincipalIdealRing.IsMaximal-of_Irreducible (
-              Irreducible-min-Polynomial-Valuation-lt-one-and-ne-zero {v = v}
-                (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle)));
-        ne_bot' =
-            simp (Submodule.span-eq-bot, Set.mem-singleton_iff, forall_eq)
-              uniformizing_polynomial-ne-zero;
-      }
-
+  pub mod Nonempty where
+  pub mod Order where
+  pub mod Subgroup where
   pub Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one-unique_factorization_monoid
-        {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → UniqueFactorizationMonoid (Ideal (K [X]))
-  Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one-unique_factorization_monoid
-        K =
-      Ideal.unique_factorization_monoid ⦃ddA = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
-
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄
-      ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄ {v : Valuation (K ⟮X⟯) Γ}
-      ⦃nonv : Valuation.IsNontrivial v⦄
-      ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
-        Valuation.IsTrivialOn K v⦄
-      (hle : ⟦ v ⟧ X ≤ 𝟙) where
-    pub Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one :
-        {p : K [X]} (hp : p ≢ 𝟘)
-        → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p)
-          ≡ ⟦ v ⟧ (
-              coe_polynomial (uniformizing_polynomial hle)
-              ^ Associates.count (Associates.mk (valuation_ideal hle).as_ideal) (
-                  Associates.factors
-                    ⦃ufmα = Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one-unique_factorization_monoid
-                      K⦄
-                    (Associates.mk (Ideal.span ｛ p ｝ˢ))))
-    unfolding valuation_ideal coe_polynomial
-    Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one {p} hp =
-        let instance ifK = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
-        obtain₂ (WfDvdMonoid.max-power_factor hp hπirr) λ k q h.
-          let c : Associates.count (Associates.mk (valuation_ideal hle).as_ideal)
-                (Associates.factors (Associates.mk (Ideal.span ｛ p ｝ˢ)))
-              ≡ k =
-            Ideal.count_associates_eq (Irreducible.iff_Prime.0 hπirr) h.0 h.1 in
-          ap (λ x. ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ x)) h.1
-          ∙ ap (λ x. ⟦ v ⟧ x)
-              (map-mul (algebra_map (K [X]) (K ⟮X⟯)) (uniformizing_polynomial hle ^ k) q)
-          ∙ map-mul v _ _
-          ∙ ap (λ y. ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ (uniformizing_polynomial hle ^ k)) * y)
-              (hq1 q λ e. h.0 (EuclideanDomain.mod-eq-zero.0 e))
-          ∙ mul-one _
-          ∙ ap (λ x. ⟦ v ⟧ x)
-              (map-pow (algebra_map (K [X]) (K ⟮X⟯)) (uniformizing_polynomial hle) k)
-          ∙ ap (λ n. ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ (uniformizing_polynomial hle) ^ n))
-              (sym c)
-      where
-        hπirr : Irreducible (uniformizing_polynomial hle)
-        hπirr =
-            Irreducible-min-Polynomial-Valuation-lt-one-and-ne-zero
-              (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle)
-
-        hπ : El (
-            ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) <ᵖ 𝟙
-            ∧ᵖ uniformizing_polynomial hle ≢ᵖ 𝟘)
-        hπ = Set.mem-of_pred.0 (
-            WellFounded.min-mem Polynomial.degree-lt-wf _
-              (set_of_pred-Polynomial-Valuation-lt-one-and-ne-zero-Nonempty hle))
-
-        hπ0 : uniformizing_polynomial hle ≢ 𝟘
-        hπ0 = dec (hπ ⬝₁)
-
-        h1 : (q : K [X])
-            → q % uniformizing_polynomial hle ≢ 𝟘
-            → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ (q % uniformizing_polynomial hle)) ≡ 𝟙
-        h1 q hnq =
-            Grind.Order.eq_of_le_of_le (Polynomial.Valuation-le-one_of_Valuation-X-le-one K hle _) (
-              Grind.Order.le_of_not-lt λ hlt.
-                WellFounded.not-lt-min Polynomial.degree-lt-wf
-                  (set_of λ r. ⟦ v ⟧ (coe_polynomial r) <ᵖ 𝟙 ∧ᵖ r ≢ᵖ 𝟘)
-                  (Set.mem-of_pred.1 (in_and hlt (enc hnq))) (Polynomial.degree-mod-lt q hπ0))
-
-        h2 : (q : K [X])
-            → ⟦ v ⟧ (
-                ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧
-                  (uniformizing_polynomial hle * (q / uniformizing_polynomial hle)))
-              < 𝟙
-        h2 q =
-            subst (λ y. y < 𝟙)
-              (sym (
-                ap (λ x. ⟦ v ⟧ x)
-                  (map-mul (algebra_map (K [X]) (K ⟮X⟯)) (uniformizing_polynomial hle)
-                    (q / uniformizing_polynomial hle))
-                ∙ map-mul v _ _))
-              (mul-lt-one_of_lt_of_le (hπ ⬝₀)
-                (Polynomial.Valuation-le-one_of_Valuation-X-le-one K hle _))
-
-        hq1 : (q : K [X])
-            → q % uniformizing_polynomial hle ≢ 𝟘
-            → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) ≡ 𝟙
-        hq1 q hnq =
-            ap (λ x. ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ x))
-              (sym (EuclideanDomain.mod-add-div q (uniformizing_polynomial hle)))
-            ∙ ap (λ x. ⟦ v ⟧ x)
-                (map-add (algebra_map (K [X]) (K ⟮X⟯)) (q % uniformizing_polynomial hle)
-                  (uniformizing_polynomial hle * (q / uniformizing_polynomial hle)))
-            ∙ Valuation.map-add-eq_of_lt_left v (
-                subst
-                  (λ y.
-                    ⟦ v ⟧ (
-                      ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧
-                        (uniformizing_polynomial hle * (q / uniformizing_polynomial hle)))
-                    < y)
-                  (sym (h1 q hnq)) (h2 q))
-            ∙ h1 q hnq
-
-    pub exists_zpow-uniformizing_polynomial : {f : K ⟮X⟯} (hf : f ≢ 𝟘)
-        → ∃ λ (z : ℤ). ⟦ v ⟧ f ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ z
-    unfolding coe_polynomial
-    exists_zpow-uniformizing_polynomial {f} hf =
-        induction_on
-          {P = λ f.
-            f ≢ 𝟘 → ∃ λ (z : ℤ). ⟦ v ⟧ f ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ z}
-          f
-          (λ p q hq h.
-            st _ _ _ _
-              (Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one λ e. h (
-                div-eq-zero_iff.1 (or_inl (
-                  (FaithfulSMul.algebra_map-eq-zero_iff (K [X]) (K ⟮X⟯)
-                      ⦃fsmRA = IsFractionRing.faithful_smul_fraction_ring (K [X]) (K ⟮X⟯)⦄).1
-                    e))))
-              (Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one hq))
-          hf
-      where
-        st : (x y : K ⟮X⟯) (n m : ℕ)
-            → ⟦ v ⟧ x ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle) ^ n)
-            → ⟦ v ⟧ y ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle) ^ m)
-            → ∃ λ (z : ℤ). ⟦ v ⟧ (x / y) ≡ ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ z
-        st x y n m e1 e2 =
-            let h0 : ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ≢ 𝟘 = λ e.
-              uniformizing_polynomial-ne-zero hle (
-                (FaithfulSMul.algebra_map-eq-zero_iff (K [X]) (K ⟮X⟯)
-                    ⦃fsmRA = IsFractionRing.faithful_smul_fraction_ring (K [X]) (K ⟮X⟯)⦄).0
-                  ((map-eq-zero v).0 e)) in
-            ∣ (↑ℤ n - ↑ℤ m,
-              map-div₀ v x y
-                ∙ ap₂ ◌/◌
-                    (e1
-                      ∙ map-pow v (coe_polynomial (uniformizing_polynomial hle)) n
-                      ∙ sym (zpow-nat_cast _ n))
-                    (e2
-                      ∙ map-pow v (coe_polynomial (uniformizing_polynomial hle)) m
-                      ∙ sym (zpow-nat_cast _ m))
-                ∙ sym (zpow-sub₀ h0 (↑ℤ n) (↑ℤ m))) ∣₁
-
-    pub uniformizing_polynomial-IsUniformizer : ⦃hv : Valuation.IsRankOneDiscrete v⦄
-        → Valuation.IsUniformizer v (coe_polynomial (uniformizing_polynomial hle))
-    unfolding coe_polynomial
-    uniformizing_polynomial-IsUniformizer = Valuation.IsUniformizer.fold (
-        sym (IsUnit.unit_spec hu)
-        ∙ ap (λ w. w.val)
-            (LinearOrderedCommGroup.Subgroup.gen_lt_one_unique
-              (MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom)
-              ⦃ntGH = Valuation.nontrivial_subtype_units⦄
-              ⦃hH₁ = Valuation.IsRankOneDiscrete.is_cyclic_subtype_units v⦄ hg
-              (Subgroup.ext λ γ. (mp γ, mpr γ)))
-        ∙ ap (λ w. w.val) (Valuation.IsRankOneDiscrete.value_group-gen_lt_one-eq-generator v))
-      where
-        h0 : ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ≢ 𝟘
-        h0 e = uniformizing_polynomial-ne-zero hle (
-            Injective.unfold (IsFractionRing.injective (K [X]) (K ⟮X⟯))
-              (uniformizing_polynomial hle) 𝟘
-              ((map-eq-zero v).0 e ∙ sym (map-zero (algebra_map (K [X]) (K ⟮X⟯)))))
-
-        hu : IsUnit (⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)))
-        hu = Ne.is_unit h0
-
-        hg : IsUnit.unit hu < 𝟙
-        hg = Units.val-lt-val.0 (
-            subst (λ x. x < (𝟙 {α = Γ ˣ}).val) (sym (IsUnit.unit_spec hu))
-              (subst (λ y. ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) < y)
-                (sym Units.val-one) (Valuation-uniformizing_polynomial-lt-one hle)))
-
-        cv : (a : K ⟮X⟯) → ⟦ v.to_monoid_with_zero_hom ⟧ a ≡ ⟦ v ⟧ a
-        cv a = fun_ext⁻ (Valuation.coe-to_monoid_with_zero_hom v) a
-
-        mp : (γ : Γ ˣ)
-            → γ ∈ Subgroup.zpowers (IsUnit.unit hu)
-            → γ ∈ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom
-        mp γ h = (MonoidWithZeroHom.mem-value_group_iff_of_comm v.to_monoid_with_zero_hom).1 (
-            obtain (Subgroup.mem-zpowers_iff.0 h) λ k hk. ∣ (𝟙,
-              (λ e. one-ne-zero ⦃h = NeZero.one⦄ (sym (cv 𝟙 ∙ map-one v) ∙ e),
-              ∣ (coe_polynomial (uniformizing_polynomial hle) ^ k,
-                ap (λ x. x * γ.val) (cv 𝟙 ∙ map-one v)
-                  ∙ one-mul γ.val
-                  ∙ ap (λ w. w.val) (sym hk)
-                  ∙ Units.val-zpow-eq-zpow-val (IsUnit.unit hu) k
-                  ∙ ap (λ x. x ^ k) (IsUnit.unit_spec hu)
-                  ∙ sym (map-zpow₀ v (coe_polynomial (uniformizing_polynomial hle)) k)
-                  ∙ sym (cv (coe_polynomial (uniformizing_polynomial hle) ^ k))) ∣₁)) ∣₁)
-
-        mpr : (γ : Γ ˣ)
-            → γ ∈ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom
-            → γ ∈ Subgroup.zpowers (IsUnit.unit hu)
-        mpr γ h = Subgroup.mem-zpowers_iff.1 (
-            obtain ((MonoidWithZeroHom.mem-value_group_iff_of_comm v.to_monoid_with_zero_hom).0 h)
-              λ a hx.
-                let (ha, hb) = hx in
-                obtain hb λ b hab.
-                  obtain
-                    (exists_zpow-uniformizing_polynomial
-                      λ e. ha ((map-eq-zero v.to_monoid_with_zero_hom).1 e))
-                    λ ka hka.
-                      obtain
-                        (exists_zpow-uniformizing_polynomial λ e.
-                          or_elim
-                            (mul-eq-zero.0 (hab ∙ (map-eq-zero v.to_monoid_with_zero_hom).1 e)) ha
-                            (Units.ne-zero γ))
-                        λ kb hkb. ∣ (kb - ka,
-                          Units.val_inj.0 (
-                            Units.val-zpow-eq-zpow-val (IsUnit.unit hu) (kb - ka)
-                            ∙ ap (λ x. x ^ (kb - ka)) (IsUnit.unit_spec hu)
-                            ∙ zpow-sub₀ h0 kb ka
-                            ∙ ap₂ (λ x y. x / y) (sym hkb) (sym hka)
-                            ∙ ap (λ x. x / ⟦ v ⟧ a)
-                                (sym (sym (ap (λ x. x * γ.val) (cv a)) ∙ hab ∙ cv b))
-                            ∙ mul-div_cancel_left₀ ⦃mdcM₀ = GroupWithZero.to_mul_div_cancel_class⦄
-                                γ.val λ e. ha (cv a ∙ e))) ∣₁)
-
+  pub Valuation-eq-Valuation-X-zpow-int_degree_of_one-lt-Valuation-X {ℓ κ} :
   pub valuation-IsEquiv-valuation_ideal_adic_of_valuation-X-le-one-is_dedekind_domain {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → IsDedekindDomain (K [X])
+  unfoldable pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use X
+  unfoldable pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use coe_polynomial
+  Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one-unique_factorization_monoid
+  Valuation-eq-Valuation-X-zpow-int_degree_of_one-lt-Valuation-X {K} {v} {f} hlt hf = out_eq (
   valuation-IsEquiv-valuation_ideal_adic_of_valuation-X-le-one-is_dedekind_domain K =
-      IsPrincipalIdealRing.is_dedekind_domain (K [X])
-
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ where
-    pub valuation-IsEquiv-valuation_ideal_adic_of_valuation-X-le-one {κ} :
-        {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄ ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄
-        {v : Valuation (K ⟮X⟯) Γ} ⦃nonv : Valuation.IsNontrivial v⦄
-        ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
-          Valuation.IsTrivialOn K v⦄
-        (hle : ⟦ v ⟧ X ≤ 𝟙)
-        → Valuation.IsEquiv v (
-            HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
-              (K ⟮X⟯)
-              (valuation_ideal hle))
-    valuation-IsEquiv-valuation_ideal_adic_of_valuation-X-le-one {Γ} {v} hle =
-        let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
-        Valuation.IsEquiv.iff_val-le-one.1 λ f.
-          or_elim (eq-or-ne f 𝟘)
-            (λ h0.
-              subst
-                (λ g.
-                  ⟦ v ⟧ g ≤ 𝟙 ↔ ⟦ HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle) ⟧ g ≤ 𝟙)
-                (sym h0)
-                (ifeq (map-zero v)
-                  (map-zero (HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle)))
-                  (λ _. zero-le, λ _. zero-le)))
-            (induction_on
-              {P = λ g.
-                g ≢ 𝟘
-                → ⟦ v ⟧ g ≤ 𝟙 ↔ ⟦ HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle) ⟧ g ≤ 𝟙}
-              ⦃mP = λ g. mere λ x _ _. x⦄ f frac)
-      where
-        ifeq : {a b : Γ} {c d : ℤ ᵐ⁰} → a ≡ b → c ≡ d → (b ≤ 𝟙 ↔ d ≤ 𝟙) → a ≤ 𝟙 ↔ c ≤ 𝟙
-        ifeq {b} {c} e1 e2 h =
-            subst (λ y. y ≤ 𝟙 ↔ c ≤ 𝟙) (sym e1) (subst (λ y. b ≤ 𝟙 ↔ y ≤ 𝟙) (sym e2) h)
-
-        inj0 : (r : K [X]) → ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ r ≡ 𝟘 → r ≡ 𝟘
-        inj0 r e =
-            Injective.unfold (algebra_map-Injective K) r 𝟘
-              (e ∙ sym (map-zero (algebra_map (K [X]) (K ⟮X⟯))))
-
-        h0lt : 𝟘 < ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle))
-        h0lt = pos_of_ne-zero (
-            (Valuation.ne-zero_iff v).1 λ e. uniformizing_polynomial-ne-zero hle (
-              inj0 (uniformizing_polynomial hle)
-                (sym (coe_polynomial-eq-algebra_map (uniformizing_polynomial hle)) ∙ e)))
-
-        key : (a b : ℕ)
-            → ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ a
-                  / ⟦ v ⟧ (coe_polynomial (uniformizing_polynomial hle)) ^ b
-                ≤ 𝟙
-              ↔ b ≤ a
-        key a b =
-            Iff.trans (div-le-one₀ (pow-pos h0lt b))
-              (pow-le-pow_iff_right_of_lt-one₀ h0lt (Valuation-uniformizing_polynomial-lt-one hle))
-
-        zi : (a b : ℕ) → - ↑ℤ a - - ↑ℤ b ≤ 𝟘 ↔ b ≤ a
-        zi a b = (λ h. Int.of_nat-le.0 (Int.neg-le-neg_iff.0 (Int.le_of_sub_nonpos h)),
-            λ h. Int.sub_nonpos_of_le (Int.neg-le-neg_iff.1 (Int.of_nat-le.1 h)))
-
-        key2 : (a b : ℕ) → WithZero.exp (- ↑ℤ a) / WithZero.exp (- ↑ℤ b) ≤ 𝟙 ↔ b ≤ a
-        key2 a b =
-            rw (← WithZero.exp-sub (- ↑ℤ a) (- ↑ℤ b)) (Iff.trans WithZero.exp-le-one_iff (zi a b))
-
-        ite0 : (r : K [X])
-            → let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
-              r ≢ 𝟘
-              → (ifᶜ r ≡ᵖ 𝟘
-                  then 𝟘
-                  else WithZero.exp (
-                      - ↑ℤ Associates.count
-                        (Associates.mk (valuation_ideal hle).as_ideal)
-                        (Associates.factors (Associates.mk (Ideal.span ｛ r ｝ˢ)))))
-                ≡ WithZero.exp (
-                    - ↑ℤ Associates.count
-                      (Associates.mk (valuation_ideal hle).as_ideal)
-                      (Associates.factors (Associates.mk (Ideal.span ｛ r ｝ˢ))))
-        ite0 r hr = ite-eq_right {h = classical} λ e. hr (dec e)
-
-        iv0 : (r : K [X])
-            → let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
-              r ≢ 𝟘
-              → HeightOneSpectrum.int_valuation_def (valuation_ideal hle) r
-                ≡ WithZero.exp (
-                    - ↑ℤ Associates.count
-                      (Associates.mk (valuation_ideal hle).as_ideal)
-                      (Associates.factors (Associates.mk (Ideal.span ｛ r ｝ˢ))))
-        iv0 r hr = unfold HeightOneSpectrum.int_valuation_def in ite0 r hr
-
-        iv : (r : K [X])
-            → let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
-              r ≢ 𝟘
-              → ⟦ HeightOneSpectrum.int_valuation (valuation_ideal hle) ⟧ r
-                ≡ WithZero.exp (
-                    - ↑ℤ Associates.count
-                      (Associates.mk (valuation_ideal hle).as_ideal)
-                      (Associates.factors (Associates.mk (Ideal.span ｛ r ｝ˢ))))
-        iv r hr = unfold DFunLike.coe HeightOneSpectrum.int_valuation in iv0 r hr
-
-        frac : (p q : K [X])
-            → let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
-              q ≢ 𝟘
-              → ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q ≢ 𝟘
-              → ⟦ v ⟧ (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q) ≤ 𝟙
-                ↔ ⟦ HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle) ⟧
-                    (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p / ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
-                  ≤ 𝟙
-        frac p q hq hf =
-            let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
-            let hp0 : p ≢ 𝟘 = λ e. hf (div-eq-zero_iff.1 (or_inl (
-                ap (λ x. ⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ x) e
-                ∙ map-zero (algebra_map (K [X]) (K ⟮X⟯))))) in
-            let np : ℕ =
-              Associates.count (Associates.mk (valuation_ideal hle).as_ideal)
-                (Associates.factors (Associates.mk (Ideal.span ｛ p ｝ˢ))) in
-            let nq : ℕ =
-              Associates.count (Associates.mk (valuation_ideal hle).as_ideal)
-                (Associates.factors (Associates.mk (Ideal.span ｛ q ｝ˢ))) in
-            ifeq
-              (map-div₀ v (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p) (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
-                ∙ ap₂ (λ x y. x / y)
-                    (Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one hle
-                        hp0
-                      ∙ map-pow v (coe_polynomial (uniformizing_polynomial hle)) np)
-                    (Valuation-eq-Valuation-uniformizing_polynomial-pow_of_Valuation-X-le-one hle hq
-                      ∙ map-pow v (coe_polynomial (uniformizing_polynomial hle)) nq))
-              (map-div₀ (HeightOneSpectrum.valuation (K ⟮X⟯) (valuation_ideal hle))
-                  (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ p) (⟦ algebra_map (K [X]) (K ⟮X⟯) ⟧ q)
-                ∙ ap₂ (λ x y. x / y)
-                    (HeightOneSpectrum.valuation_of_algebra_map (valuation_ideal hle) p ∙ iv p hp0)
-                    (HeightOneSpectrum.valuation_of_algebra_map (valuation_ideal hle) q ∙ iv q hq))
-              (Iff.trans (key np nq) (Iff.symm (key2 np nq)))
-
-    mod _ ⦃fK : Field K⦄ ⦃dK : DecidableEq (K ⟮X⟯)⦄ (p : HeightOneSpectrum (K [X])) where
-      pub adic_valuation-not-IsEquiv-infty-valuation :
-          ¬ Valuation.IsEquiv
-            (HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
-              (K ⟮X⟯)
-              p)
-            (infty_valuation K)
-      unfolding X
-      adic_valuation-not-IsEquiv-infty-valuation h =
-          let instance i = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
-          let ht : 𝟙 < WithZero.exp {M = ℤ} (# 1) =
-            rw (← WithZero.log-lt_iff_lt-expᵖ {G = ℤ} (one-ne-zero ⦃h = NeZero.one⦄),
-                WithZero.log-one)
-              zero-lt-one in
-          not-le.1 ht (
-            rw (infty_valuation-X K) at
-              ((Valuation.IsEquiv.iff_val-le-one.0 h X).0 (HeightOneSpectrum.valuation-le-one p 𝐗)))
-
-      pub adic_valuation-ne-infty_valuation :
-          HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
-            (K ⟮X⟯)
-            p
-          ≢ infty_valuation K
-      adic_valuation-ne-infty_valuation h =
-          adic_valuation-not-IsEquiv-infty-valuation
-            (subst (λ w. Valuation.IsEquiv w (infty_valuation K)) (sym h) Valuation.IsEquiv.refl)
-
-    mod _ {κ} {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃fK : Field K⦄
-        ⦃gΓ : LinearOrderedCommGroupWithZero Γ⦄ where
-      pub valuation-IsEquiv_adic_of_valuation-X-le-one :
-          {v : Valuation (K ⟮X⟯) Γ}
-          ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
-            Valuation.IsTrivialOn K v⦄
-          ⦃nonv : Valuation.IsNontrivial v⦄ (hle : ⟦ v ⟧ X ≤ 𝟙)
-          → ∃ λ (u : HeightOneSpectrum (K [X])). Valuation.IsEquiv v (
-              HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
-                (K ⟮X⟯)
-                u)
-      valuation-IsEquiv_adic_of_valuation-X-le-one hle = ∣ (valuation_ideal hle,
-          valuation-IsEquiv-valuation_ideal_adic_of_valuation-X-le-one hle) ∣₁
-
-      mod _ ⦃dK : DecidableEq (K ⟮X⟯)⦄ {v : Valuation (K ⟮X⟯) Γ}
-          ⦃toKv : let instance i = Polynomial.algebra_of_algebra {R = K} {A = K} in
-            Valuation.IsTrivialOn K v⦄
-          ⦃nonv : Valuation.IsNontrivial v⦄ where
-        -- **Ostrowski's Theorem** for K(X) with `K` any field:
-        -- A valuation trivial on `K` is equivalent either to the valuation at infinity or to
-        -- the `p`-adic valuation for a unique maximal ideal `p` of `K [X]`.
-        pub valuation-IsEquiv-infty-or_adic :
-            let instance dd = IsPrincipalIdealRing.is_dedekind_domain (K [X]) in
-            Xor (Valuation.IsEquivᵖ v (infty_valuation K)) (
-              ∃!ᵖ λ (u : HeightOneSpectrum (K [X])).
-                Valuation.IsEquivᵖ v (HeightOneSpectrum.valuation (K ⟮X⟯) u))
-        valuation-IsEquiv-infty-or_adic =
-            or_elim (lt-or-ge 𝟙 (⟦ v ⟧ X))
-              (λ hlt.
-                let nonv = Valuation-IsEquiv-infty_valuation_of_one-lt-Valuation-X hlt in
-                Xor.fold (
-                  or_inl (nonv,
-                    λ hu. obtain (ExistsUnique.unfold hu) λ pw hw.
-                      adic_valuation-not-IsEquiv-infty-valuation pw
-                        (Valuation.IsEquiv.trans (Valuation.IsEquiv.symm hw.0) nonv))))
-              λ hge. obtain (valuation-IsEquiv_adic_of_valuation-X-le-one hge) λ pw hw. Xor.fold (
-                or_inr
-                  (ExistsUnique.intro pw hw λ pw' hw'.
-                      HeightOneSpectrum.eq_of_valuation-IsEquiv-valuation ⦃ddR = _⦄
-                        (Valuation.IsEquiv.trans (Valuation.IsEquiv.symm hw') hw),
-                    λ nonv.
-                      adic_valuation-not-IsEquiv-infty-valuation pw
-                        (Valuation.IsEquiv.trans (Valuation.IsEquiv.symm hw) nonv)))
-
-        pub valuation-IsEquiv_adic_of_not-IsEquiv-infty :
-            (hni : ¬ Valuation.IsEquiv v (infty_valuation K))
-            → ∃! λ (u : HeightOneSpectrum (K [X])). Valuation.IsEquivᵖ v (
-                HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain (K [X])⦄
-                  (K ⟮X⟯)
-                  u)
-        valuation-IsEquiv_adic_of_not-IsEquiv-infty hni =
-            Or.resolve_left (Xor.or valuation-IsEquiv-infty-or_adic) hni
+--
+--
+--
+-- # Ostrowski's theorem for K(X)
+-- ## Main results
+-- - `RatFunc.valuation-IsEquiv-infty-or_adic`: Ostrowski's theorem for K(X).
+-- Authors: María Inés de Frutos-Fernández, Xavier Généreux
+-- Copyright (c) 2025 María Inés de Frutos-Fernández & Xavier Généreux. All rights reserved.
+-- equivalent to either the `I`-adic valuation for some `I : HeightOneSpectrum (K [X])`, or to the
+-- field: if `v` is a valuation on K(X) which is trivial on elements of `K`, then `v` is
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file proves Ostrowski's theorem for the field of rational functions K(X), where `K` is any
+-- valuation at infinity `RatFunc.infty_valuation K`.
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
+from mathlib.Algebra.EuclideanDomain.Defs use
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
+from mathlib.Algebra.Group.Nat.Units use Nat-unique_add_units
+from mathlib.Algebra.Group.TypeTags.Basic use Multiplicative-coded, Multiplicative-inhabited
+from mathlib.Algebra.Group.WithOne.Defs use
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀, map-eq-zero, map-zpow₀
+from mathlib.Algebra.Order.Group.Units use Units-is_ordered_monoid
+from mathlib.Algebra.Order.Kleene use IdemCommSemiring-to_comm_semiring
+from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
+from mathlib.Algebra.Order.Monoid.Units use Units-linear_order
+from mathlib.Algebra.Order.Ring.WithTop use WithBot-is_ordered_ring, WithBot-semiring
+from mathlib.Algebra.Polynomial.FieldDivision use Polynomial-euclidean_domain
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Basic.ExistsUnique use ∃!, ∃!ᵖ
+from mathlib.Core.Data.Order.Classes use Std-IsLinearOrder-to_is_linear_preorder
+from mathlib.Data.Int.Order.Basic use Int-partial_order, Int-preorder
+from mathlib.FieldTheory.RatFunc.Basic use
+from mathlib.FieldTheory.RatFunc.Defs use RatFunc-coded, ◌⟮X⟯
+from mathlib.FieldTheory.RatFunc.Valuation use RatFunc-is_trivial_on_with_zero
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
+from mathlib.RingTheory.DedekindDomain.Ideal.Basic use Ideal-unique_factorization_monoid
+from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use HeightOneSpectrum, HeightOneSpectrum-coded
+from mathlib.RingTheory.Ideal.Operations use
+from mathlib.RingTheory.Localization.FractionRing use IsFractionRing-faithful_smul_fraction_ring
+from mathlib.RingTheory.Polynomial.UniqueFactorization use Polynomial-unique_factorization_monoid
+from mathlib.RingTheory.PrincipalIdealDomain use
+from mathlib.RingTheory.SimpleModule.Basic use
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use
+from mathlib.RingTheory.Valuation.Basic use
+from mathlib.Solve.Omega use nat_arith
+from std.Logic use ◌≢◌
+mod Associates where
+mod EuclideanDomain where
+mod Grind where
+mod Ideal where
+mod Int where
+mod Irreducible where
+mod IsUnit where
+mod LinearOrderedCommGroup where
+mod Nat where
+mod Polynomial where
+mod Set where
+mod Subgroup where
+mod Units where
+mod Valuation where
+mod WithZero where
+pub mod RatFunc where
+pub mod RatFunc where
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.GroupWithZero.Defs.GroupWithZero
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom
+use mathlib.Algebra.GroupWithZero.Units.Basic.Ne
+use mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right
+use mathlib.Basic.ExistsUnique.ExistsUnique
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Logic.Basic.Xor
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Or
+use mathlib.LinearAlgebra.Span.Defs.Submodule
+use mathlib.Order.WellFounded.WellFounded
+use mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum
+use mathlib.RingTheory.DedekindDomain.Basic.IsPrincipalIdealRing
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+use mathlib.RingTheory.PrincipalIdealDomain.PrincipalIdealRing
+use mathlib.RingTheory.UniqueFactorizationDomain.Multiplicity.WfDvdMonoid
+use std.Logic.Iff

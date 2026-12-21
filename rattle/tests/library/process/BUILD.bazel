@@ -1,32 +1,32 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "PANICKED", "program_test")
 
-# Don't regenerate the output with the compiler that it tests.
-program_test(
-    name = "exit",
-    srcs = ["exit.rt"],
+
+
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
     interpret = False,
-    output = "exit.stdout",
-    root = "exit.rt",
-    status = 7,
-    deps = ["//library/std"],
-)
-
-program_test(
+    name = "exit",
     name = "hooks",
-    srcs = ["hooks.rt"],
-    output = "hooks.stdout",
-    root = "hooks.rt",
-    status = PANICKED,
-    deps = ["//library/std"],
-)
-
-program_test(
     name = "variables",
-    srcs = ["variables.rs"],
+    output = "exit.stdout",
+    output = "hooks.stdout",
     output = "variables.stdout",
+    root = "exit.rt",
+    root = "hooks.rt",
     root = "variables.rs",
-    deps = ["//library/std"],
+    srcs = ["exit.rt"],
+    srcs = ["hooks.rt"],
+    srcs = ["variables.rs"],
+    status = 7,
+    status = PANICKED,
+# Copyright 2026 Anthropic PBC
+# Don't regenerate the output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+load("//tests:defs.bzl", "PANICKED", "program_test")
+program_test(
+program_test(
+program_test(

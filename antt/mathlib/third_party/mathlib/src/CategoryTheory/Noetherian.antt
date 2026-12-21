@@ -1,106 +1,106 @@
--- Copyright (c) 2022 Kim Morrison. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      (is_artinian_object : (X : C) → IsArtinianObject 𝒞 X)
+      (is_noetherian_object : (X : C) → IsNoetherianObject 𝒞 X)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C}
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C}
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Enc (Artinian {ℓ, κ, μ} 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Enc (Noetherian {ℓ, κ, μ} 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (Artinian {ℓ, κ, μ} 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (Noetherian {ℓ, κ, μ} 𝒞)
+      → Artinian {ℓ, κ, μ} 𝒞
+      → Noetherian {ℓ, κ, μ} 𝒞
+      ⦃to_essentially_small : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+      ⦃to_essentially_small : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+    is_artinian_object = is_artinian_object;
+    is_noetherian_object = is_noetherian_object;
+    to_essentially_small = to_essentially_small;
+    to_essentially_small = to_essentially_small;
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Artinian {ℓ, κ, μ} 𝒞⦄
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Artinian {ℓ, κ, μ} 𝒞⦄ (X : C)
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Noetherian {ℓ, κ, μ} 𝒞⦄
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Noetherian {ℓ, κ, μ} 𝒞⦄ (X : C)
+    → EssentiallySmall {ℓ, κ, μ} 𝒞
+    → EssentiallySmall {ℓ, κ, μ} 𝒞
+    → IsArtinianObject 𝒞 X
+    → IsNoetherianObject 𝒞 X
+  encodes = by_prf λ x _ _. x
+  encodes = by_prf λ x _ _. x
+  instance abbrev pub encodes {ℓ κ μ} :
+  instance abbrev pub encodes {ℓ κ μ} :
+  instance pub mere {ℓ κ μ} :
+  instance pub mere {ℓ κ μ} :
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mk ⦃to_essentially_small⦄ is_artinian_object = record {
+  mk ⦃to_essentially_small⦄ is_noetherian_object = record {
+  pub from mathlib.Prelude.Base use mere
+  pub is_artinian_object : (X : C) → IsArtinianObject 𝒞 X
+  pub is_noetherian_object : (X : C) → IsNoetherianObject 𝒞 X
+  pub mk {ℓ κ μ} :
+  pub mk {ℓ κ μ} :
+  pub open to_essentially_small use *
+  pub open to_essentially_small use *
+  pub to_essentially_small : EssentiallySmall {ℓ, κ, μ} 𝒞
+  pub to_essentially_small : EssentiallySmall {ℓ, κ, μ} 𝒞
+  }
+  }
+--
+--
+--
 --
 -- # Artinian and Noetherian categories
---
--- An Artinian category is a category in which objects do not
--- have infinite decreasing sequences of subobjects.
---
+-- A category is Artinian if it is essentially small and all objects are Artinian.
+-- A category is Noetherian if it is essentially small and all objects are Noetherian.
 -- A Noetherian category is a category in which objects do not
+-- An Artinian category is a category in which objects do not
+-- Authors: Kim Morrison
+-- Copyright (c) 2022 Kim Morrison. All rights reserved.
+-- have infinite decreasing sequences of subobjects.
 -- have infinite increasing sequences of subobjects.
---
--- Note: In the file, `mathlib.CategoryTheory.Subobject.ArtinianObject`,
 -- it is shown that any nonzero Artinian object has a simple subobject.
-
+-- Modified by Anthropic, 2026-12-13
+-- Note: In the file, `mathlib.CategoryTheory.Subobject.ArtinianObject`,
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+abbrev pub Artinianᵖ {ℓ κ μ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
+abbrev pub Noetherianᵖ {ℓ κ μ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
+Artinian-is_artinian_object ⦃i⦄ X = i.is_artinian_object X
+Artinian-to_essentially_small ⦃i⦄ = i.to_essentially_small
+Artinianᵖ 𝒞 = ⟪ Artinian {ℓ, κ, μ} 𝒞 ⟫
 from mathlib.CategoryTheory.Category.Basic use Category
 from mathlib.CategoryTheory.EssentiallySmall use EssentiallySmall
 from mathlib.CategoryTheory.Subobject.ArtinianObject use IsArtinianObject
 from mathlib.CategoryTheory.Subobject.NoetherianObject use IsNoetherianObject
 from mathlib.Prelude.Base use Coded, Enc, Mere, by_prf, Ω, ⟪◌⟫
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- A category is Noetherian if it is essentially small and all objects are Noetherian.
-pub record Noetherian {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) : Type ℓ where
-  pub to_essentially_small : EssentiallySmall {ℓ, κ, μ} 𝒞
-  pub open to_essentially_small use *
-  pub is_noetherian_object : (X : C) → IsNoetherianObject 𝒞 X
-
-abbrev pub Noetherianᵖ {ℓ κ μ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
-Noetherianᵖ 𝒞 = ⟪ Noetherian {ℓ, κ, μ} 𝒞 ⟫
-
-pub mod Noetherian where
-  instance abbrev pub encodes {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Enc (Noetherian {ℓ, κ, μ} 𝒞)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (Noetherian {ℓ, κ, μ} 𝒞)
-  mere = Root.mere λ x _ _. x
-
-  pub mk {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C}
-      ⦃to_essentially_small : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
-      (is_noetherian_object : (X : C) → IsNoetherianObject 𝒞 X)
-      → Noetherian {ℓ, κ, μ} 𝒞
-  mk ⦃to_essentially_small⦄ is_noetherian_object = record {
-    to_essentially_small = to_essentially_small;
-    is_noetherian_object = is_noetherian_object;
-  }
-
-pub from Noetherian use encodes as Noetherian-encodes, mere as Noetherian-mere
-
-instance pub Noetherian-to_essentially_small {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Noetherian {ℓ, κ, μ} 𝒞⦄
-    → EssentiallySmall {ℓ, κ, μ} 𝒞
-Noetherian-to_essentially_small ⦃i⦄ = i.to_essentially_small
-
-pub Noetherian-is_noetherian_object {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Noetherian {ℓ, κ, μ} 𝒞⦄ (X : C)
-    → IsNoetherianObject 𝒞 X
-Noetherian-is_noetherian_object ⦃i⦄ = i.is_noetherian_object
-
--- A category is Artinian if it is essentially small and all objects are Artinian.
-pub record Artinian {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) : Type ℓ where
-  pub to_essentially_small : EssentiallySmall {ℓ, κ, μ} 𝒞
-  pub open to_essentially_small use *
-  pub is_artinian_object : (X : C) → IsArtinianObject 𝒞 X
-
-abbrev pub Artinianᵖ {ℓ κ μ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
-Artinianᵖ 𝒞 = ⟪ Artinian {ℓ, κ, μ} 𝒞 ⟫
-
-pub mod Artinian where
-  instance abbrev pub encodes {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Enc (Artinian {ℓ, κ, μ} 𝒞)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (Artinian {ℓ, κ, μ} 𝒞)
-  mere = Root.mere λ x _ _. x
-
-  pub mk {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C}
-      ⦃to_essentially_small : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
-      (is_artinian_object : (X : C) → IsArtinianObject 𝒞 X)
-      → Artinian {ℓ, κ, μ} 𝒞
-  mk ⦃to_essentially_small⦄ is_artinian_object = record {
-    to_essentially_small = to_essentially_small;
-    is_artinian_object = is_artinian_object;
-  }
-
-pub from Artinian use encodes as Artinian-encodes, mere as Artinian-mere
-
 instance pub Artinian-to_essentially_small {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Artinian {ℓ, κ, μ} 𝒞⦄
-    → EssentiallySmall {ℓ, κ, μ} 𝒞
-Artinian-to_essentially_small ⦃i⦄ = i.to_essentially_small
-
+instance pub Noetherian-to_essentially_small {ℓ κ μ} :
+mod Root where
+Noetherian-is_noetherian_object ⦃i⦄ = i.is_noetherian_object
+Noetherian-to_essentially_small ⦃i⦄ = i.to_essentially_small
+Noetherianᵖ 𝒞 = ⟪ Noetherian {ℓ, κ, μ} 𝒞 ⟫
 pub Artinian-is_artinian_object {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Artinian {ℓ, κ, μ} 𝒞⦄ (X : C)
-    → IsArtinianObject 𝒞 X
-Artinian-is_artinian_object ⦃i⦄ X = i.is_artinian_object X
-
--- ── rulesets
+pub from Artinian use encodes as Artinian-encodes, mere as Artinian-mere
+pub from Noetherian use encodes as Noetherian-encodes, mere as Noetherian-mere
+pub mod Artinian where
+pub mod Noetherian where
+pub Noetherian-is_noetherian_object {ℓ κ μ} :
+pub record Artinian {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) : Type ℓ where
+pub record Noetherian {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) : Type ℓ where
 pub ruleset unmarked = (Artinian-is_artinian_object, Noetherian-is_noetherian_object)

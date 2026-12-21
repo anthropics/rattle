@@ -1,8 +1,49 @@
+
+
+
+
+
+
+
+
+
+
+
+
+      {L : Type ℓ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃aL : Algebra K L⦄ (σ τ : L ≃ₐ⟨ K ⟩ L)
+      → (σ * τ) ⁻¹ * σ ≡ τ ⁻¹
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (f : E →L⟨ ℝ ⟩ E)
+    → ‖ f ‖ ≡ ContinuousLinearMap.op_norm f
+  additive_sum x y = refl
+  in_galois_group σ τ = simp group_rules
+  in_integers a b = simp algebra_simps
+  in_units u v w h = rw h
+  mul_apply f g x = refl
+  pub additive_sum : (x y : G) → Additive.of_mul· x + Additive.of_mul· y ≡ Additive.of_mul· (x * y)
+  pub from mathlib.Algebra.Group.TypeTags.Basic.Additive use of_mul·
+  pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndunion
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub in_galois_group :
+  pub in_integers : (a b : 𝓞 K) → a * 𝟘 + 𝟙 * b ≡ b
+  pub in_units : (u v w : K ˣ) → u * v ≡ w → u * v * w ≡ w * w
+  pub mul_apply : (f g : G →* G) (x : G) → ⟦ f * g ⟧ x ≡ ⟦ f ⟧ x * ⟦ g ⟧ x
+  pub top_coe : ⟦ ⊤ {α = Subgroup G} ⟧ ≡ Set.univ
+  pub under_union : (s t u : Finset α) → s ∪ t ≡ u → ♯ ((s ∪ t) ∩ u) ≡ ♯ (u ∩ u)
+  pub union_val : (s t : Finset α) → (s ∪ t).val ≡ Multiset.ndunion s.val t.val
+  top_coe = refl
+  under_union s t u h = rw h
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use op_norm
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
+  unfoldable pub from mathlib.Data.Finset.Lattice.Basic.Finset use union
+  unfolding Additive DFunLike.coe
+  unfolding DFunLike.coe
+  unfolding Finset.union
+  unfolding SetLike.coe
+  union_val s t = refl
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- Where the operations stop at a name, and what opens them.
-
 from mathlib.Algebra.Algebra.Defs use Algebra
 from mathlib.Algebra.Algebra.Equiv use ◌≃ₐ⟨◌⟩◌
 from mathlib.Algebra.Field.Defs use Field
@@ -26,60 +67,19 @@ from mathlib.Prelude.Base use Coded, refl, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌⁻�
 from mathlib.Prelude.Topology use ◌→L⟨◌⟩◌
 from mathlib.Rules.AlgebraSimps use algebra_simps
 from mathlib.SolverAdapter.Words use group_rules
-mod Additive where
-  pub from mathlib.Algebra.Group.TypeTags.Basic.Additive use of_mul·
-mod ContinuousLinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use op_norm
-mod DFunLike where
-  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
-mod Finset where
-  unfoldable pub from mathlib.Data.Finset.Lattice.Basic.Finset use union
-mod Multiset where
-  pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndunion
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-mod SetLike where
-  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-  pub union_val : (s t : Finset α) → (s ∪ t).val ≡ Multiset.ndunion s.val t.val
-  unfolding Finset.union
-  union_val s t = refl
-
-  pub under_union : (s t u : Finset α) → s ∪ t ≡ u → ♯ ((s ∪ t) ∩ u) ≡ ♯ (u ∩ u)
-  under_union s t u h = rw h
-
-mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ where
-  pub top_coe : ⟦ ⊤ {α = Subgroup G} ⟧ ≡ Set.univ
-  unfolding SetLike.coe
-  top_coe = refl
-
-  pub mul_apply : (f g : G →* G) (x : G) → ⟦ f * g ⟧ x ≡ ⟦ f ⟧ x * ⟦ g ⟧ x
-  unfolding DFunLike.coe
-  mul_apply f g x = refl
-
-  pub additive_sum : (x y : G) → Additive.of_mul· x + Additive.of_mul· y ≡ Additive.of_mul· (x * y)
-  unfolding Additive DFunLike.coe
-  additive_sum x y = refl
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-  pub in_integers : (a b : 𝓞 K) → a * 𝟘 + 𝟙 * b ≡ b
-  in_integers a b = simp algebra_simps
-
-  pub in_units : (u v w : K ˣ) → u * v ≡ w → u * v * w ≡ w * w
-  in_units u v w h = rw h
-
-  pub in_galois_group :
-      {L : Type ℓ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃aL : Algebra K L⦄ (σ τ : L ≃ₐ⟨ K ⟩ L)
-      → (σ * τ) ⁻¹ * σ ≡ τ ⁻¹
-  in_galois_group σ τ = simp group_rules
-
-pub gauss_re : (z w : GaussianInt) → (z + w).re ≡ z.re + w.re
-unfolding Zsqrtd-computes
 gauss_re z w = refl
-
-pub operator_norm {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (f : E →L⟨ ℝ ⟩ E)
-    → ‖ f ‖ ≡ ContinuousLinearMap.op_norm f
-unfolding ContinuousLinearMap.op_norm norm
+mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ where
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+mod Additive where
+mod ContinuousLinearMap where
+mod DFunLike where
+mod Finset where
+mod Multiset where
+mod Set where
+mod SetLike where
 operator_norm f = refl
+pub gauss_re : (z w : GaussianInt) → (z + w).re ≡ z.re + w.re
+pub operator_norm {ℓ} :
+unfolding ContinuousLinearMap.op_norm norm
+unfolding Zsqrtd-computes

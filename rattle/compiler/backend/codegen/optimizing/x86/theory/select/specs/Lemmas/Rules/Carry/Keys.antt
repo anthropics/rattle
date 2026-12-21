@@ -1,7 +1,281 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + 1))))
+            && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + of_bool v))))
+            && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + of_bool v))))
+            && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + of_bool v))))
+            differ (sign_bit w a) (sign_bit w b)
+            differ (sign_bit w a) (sign_bit w b)
+            differ (sign_bit w a) (sign_bit w b)
+            differ (sign_bit w a) (sign_bit w b)
+            differ-false (sign_bit w (wrapping_sub w a (b + 1))),
+            differ-false (sign_bit w (wrapping_sub w a (b + 1))), flipped (2 ^ bits w) a b f g,
+            sign_stays w a b f g n (not_lowest w a b f g l k))
+            sign_stays w a b f g n (not_lowest w a b f g l k))
+          (same_half w a b f g l k)
+          (same_half w a b f g l k)
+          ap (λ (x : ℕ). x % 2 ^ bits w) e
+          false_unless_Passes (ltb a (b + 0)) λ t. omega (lt_of_Passes-ltb a (b + 0) t))
+          ∙ add-mod_left (2 ^ bits w) (a - (b + 1))
+          ∙ mod-eq_of_lt omega in
+          ≡ cond (eqb a b) v (ltb_by_signs (to_ℤ w a) (to_ℤ w b))
+          ≡ cond (eqb a b) v (ltb_by_signs (to_ℤ w a) (to_ℤ w b))
+          ≡ cond (eqb a b) v (ltb_by_signs (to_ℤ w a) (to_ℤ w b))
+          ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
+          ⊎ ((2 ^ sign_place w ≤ a) × (to_ℤ w a ≡ negsuc (2 ^ bits w - suc a)))
+          ⊎ ((2 ^ sign_place w ≤ a) × (to_ℤ w a ≡ negsuc (2 ^ bits w - suc a)))
+          ⊎ ((2 ^ sign_place w ≤ a) × (to_ℤ w a ≡ negsuc (2 ^ bits w - suc a)))
+          ⊎ ((2 ^ sign_place w ≤ b) × (to_ℤ w b ≡ negsuc (2 ^ bits w - suc b)))
+          ⊎ ((2 ^ sign_place w ≤ b) × (to_ℤ w b ≡ negsuc (2 ^ bits w - suc b)))
+          ⊎ ((2 ^ sign_place w ≤ b) × (to_ℤ w b ≡ negsuc (2 ^ bits w - suc b)))
+        && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (a + c))))
+        && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + 1))))
+        ((a < 2 ^ sign_place w) × (to_ℤ w a ≡ pos a))
+        ((a < 2 ^ sign_place w) × (to_ℤ w a ≡ pos a))
+        ((a < 2 ^ sign_place w) × (to_ℤ w a ≡ pos a))
+        (a < b) ⊎ (b ≤ a)
+        (a < b) ⊎ (b ≤ a)
+        a ≡ b
+        differ (sign_bit w a) (sign_bit w a)
+        differ (sign_bit w a) (sign_bit w b)
+        false_unless_Passes (ltb a (b + 1)) λ t. omega (lt_of_Passes-ltb a (b + 1) t),
+        false_unless_Passes (ltb a b) λ t. omega (lt_of_Passes-ltb a b t))
+        false_unless_Passes (ltb a b) λ t. omega (lt_of_Passes-ltb a b t))
+        false_unless_Passes (ltb a b) λ t. omega (lt_of_Passes-ltb a b t))
+        false_unless_Passes (ltb b a) λ t. omega (lt_of_Passes-ltb b a t))
+        let e : a + 2 ^ bits w - (b + 1) < 2 ^ bits w = omega in
+        let e : a + 2 ^ bits w - (b + 1) ≡ 2 ^ bits w + (a - (b + 1)) = omega in
+        let e : a ≡ b = omega in
+        let e : a ≡ b = omega in
+        let k : a < b + 2 ^ sign_place w = omega (x.0, y.0) in
+        let k : a < b + 2 ^ sign_place w = omega (x.0, y.0) in
+        let l : b < a + 2 ^ sign_place w = omega (x.0, y.0) in
+        let l : b < a + 2 ^ sign_place w = omega (x.0, y.0) in
+        let m : wrapping_sub w a (b + 1) ≡ a - (b + 1) =
+        let n₂ = two-pow-bits w in
+        let p = two-pow-bits w in
+        let z : b + 0 ≡ b = omega in rw (ne_false a b λ e. omega) (ap (ltb a) z)
+        mixed_down (sign_bit w (wrapping_sub w a (b + 1))))
+        mixed_up (sign_bit w (wrapping_sub w a (b + 1))))
+        rw (diff_over w a b f g l, m) omega
+        rw (diff_under w a b g l, mod-eq_of_lt e) omega
+        rw (eq-true a b e,
+        rw (eq-true a b e, true_of_Passes (ltb a (b + 1)) (Passes-ltb a (b + 1) omega))
+        rw (ne_false a b λ e. omega, ne_false b a λ e. omega) (order_turned s w a b f g λ e. omega)
+        rw (ne_false a b λ e. omega, ne_false b a λ e. omega) (order_turned s w a b f g λ e. omega)
+        rw (x.1, y.1) (le_lt (2 ^ bits w - suc b) (2 ^ bits w - suc a) λ e. n (omega e))
+        rw (x.1, y.1, flipped (2 ^ bits w) a b f g, flipped (2 ^ bits w) b a g f) (ne_order a b n)
+        rw (x.1, y.1, msb_no w a x.0, msb_no w b y.0,
+        rw (x.1, y.1, msb_yes w a x.0, msb_yes w b y.0,
+        true_of_Passes (ltb a (b + 1)) (Passes-ltb a (b + 1) omega),
+        true_of_Passes (ltb a b) (Passes-ltb a b l))
+        true_of_Passes (ltb a b) (Passes-ltb a b l))
+        ¬ (a ≡ b)
+        → ((b < 2 ^ sign_place w) × (to_ℤ w b ≡ pos b))
+        → ((b < 2 ^ sign_place w) × (to_ℤ w b ≡ pos b))
+        → ((b < 2 ^ sign_place w) × (to_ℤ w b ≡ pos b))
+        → (b < a) ⊎ (a ≤ b)
+        → (b < a) ⊎ (a ≤ b)
+        → (v : Bool)
+        → (v : Bool)
+        → (v : Bool)
+        → (v : Bool) → ltb a (b + of_bool v) ≡ cond (eqb a b) v (ltb a b)
+        → differ (sign_bit w (wrapping_sub w a (b + 1))) (
+        → differ (sign_bit w (wrapping_sub w a (b + of_bool v))) (
+        → differ (sign_bit w (wrapping_sub w a (b + of_bool v))) (
+        → differ (sign_bit w (wrapping_sub w a (b + of_bool v))) (
+        → leb_by_signs (to_ℤ w a) (to_ℤ w b) ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
+        → not (ltb_by_signs (to_ℤ w b) (to_ℤ w a)) ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
+      λ t. Passes-leb _ _ (omega (le_of_Passes-leb _ _ t, e, h))
+      ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
+      ≡ sign_bit w (wrapping_sub w a (a + c))
+    apart :
+    apart n false = let z : b + 0 ≡ b = omega in rw (ne_false a b n, z) (less_as w a b f g)
+    apart n true = rw (ne_false a b n) (sbb_less w a b f g n)
+    Bool-same _ _ (λ t. Passes-leb _ _ (omega (le_of_Passes-leb _ _ t, e)))
+    Bool-same, diff, diff_over, diff_under, differ-false, eq-true, flipped, less_as, mixed_down,
+    by (inl l) =
+    by (inl l) = rw (true_of_Passes (leb a b) (Passes-leb a b omega),
+    by (inl l) = rw (true_of_Passes (ltb a b) (Passes-ltb a b l),
+    by (inl l) = λ e. let n = two-pow-bits w in absurd (omega (diff_under w a b g l, e))
+    by (inl l) o =
+    by (inl l) o false = let z : b + 0 ≡ b = omega in rw (ne_false a b λ e. omega) (ap (ltb a) z)
+    by (inl l) o true = rw (ne_false a b λ e. omega,
+    by (inl l) o v = apart (λ e. omega) v
+    by (inl x) (inl y) =
+    by (inl x) (inl y) = rw (x.1, y.1) (le_lt a b n)
+    by (inl x) (inl y) = rw (x.1, y.1) (ne_order a b n)
+    by (inl x) (inr y) = rw (x.1, y.1)
+    by (inl x) (inr y) = rw (x.1, y.1)
+    by (inl x) (inr y) = rw (x.1, y.1, msb_no w a x.0, msb_yes w b y.0,
+    by (inr l) (inl k) =
+    by (inr l) (inl k) false =
+    by (inr l) (inl k) true = rw (ne_false a b λ e. omega,
+    by (inr l) (inl k) v = apart (λ e. omega) v
+    by (inr l) (inr k) = let e : a ≡ b = omega in rw (← e, eq-true a a refl)
+    by (inr l) (inr k) false =
+    by (inr l) (inr k) true =
+    by (inr l) (inr k) v = equal omega v
+    by (inr l) =
+    by (inr l) = rw (false_unless_Passes (leb a b) λ t. omega (le_of_Passes-leb a b t),
+    by (inr l) = rw (true_of_Passes (ltb b a) (Passes-ltb b a omega),
+    by (inr l) = λ e. absurd (omega (diff_over w a b f g l, e))
+    by (inr x) (inl y) = rw (x.1, y.1)
+    by (inr x) (inl y) = rw (x.1, y.1)
+    by (inr x) (inl y) = rw (x.1, y.1, msb_yes w a x.0, msb_no w b y.0,
+    by (inr x) (inr y) =
+    by (inr x) (inr y) =
+    by (inr x) (inr y) =
+    by :
+    by :
+    by :
+    by :
+    by :
+    by : (a < b) ⊎ (b ≤ a) → (b < a) ⊎ (a ≤ b) → not (keyed s w b a t) ≡ keyed s w a b (not t)
+    by : (a < b) ⊎ (b ≤ a) → leb a b ≡ ltb a b
+    by : (a < b) ⊎ (b ≤ a) → not (ltb b a) ≡ ltb a b
+    by : (a < b) ⊎ (b ≤ a) → wrapping_sub w a (b + 1) + 1 ≡ diff w a b
+    by : (a < b) ⊎ (b ≤ a) → ¬ (diff w a b ≡ 2 ^ sign_place w)
+    equal :
+    equal e false = rw (← e, eq-true a a refl, sbb_equal w a 0 omega, zero_word w a f)
+    equal e true = rw (← e, eq-true a a refl, sbb_equal w a 1 omega, top_word w a f)
+    let e : a + 2 ^ bits w - (a + 1) < 2 ^ bits w = omega in
+    let e = one_less w a b f g n in
+    let m : wrapping_sub w a (a + 1) ≡ a + 2 ^ bits w - (a + 1) = mod-eq_of_lt e in
+    let p = two-pow-bits w in
+    let p = two-pow-bits w in
+    let z : wrapping_sub w a (a + 0) ≡ 0 = diff_over w a (a + 0) omega omega omega ∙ omega in
+    mixed_up, msb_no, msb_yes, ne_false, order, same_half
+    msb_no w _ (omega z)
+    msb_yes w _ (omega m)
+    Passes-leb, Passes-ltb, false_unless_Passes, le_of_Passes-leb, lt_of_Passes-ltb, true_of_Passes
+    rw (differ-same (sign_bit w a), differ-false (sign_bit w (wrapping_sub w a (a + c))))
+    rw (holds_is, alu_flags_is AluOp.Sbb v w a b f g) (sbb_keyed_number s w a b v f g)
+    → (k ≡ Cond.Sgt) ⊎ (k ≡ Cond.Sge)
+    → (k ≡ Cond.Slt) ⊎ (k ≡ Cond.Sle)
+    → (k ≡ Cond.Ugt) ⊎ (k ≡ Cond.Uge)
+    → (k ≡ Cond.Ult) ⊎ (k ≡ Cond.Ule)
+    → (u x : ℕ) → u < 2 ^ 64
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < 2 ^ bits w
+    → a < b + 2 ^ sign_place w
+    → answer (below_cond s) (flags_number AluOp.Sbb (of_bool v) w a b) ≡ some (keyed s w a b v)
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < 2 ^ bits w
+    → b < a + 2 ^ sign_place w
+    → compare k w a b ≡ compare Cond.Slt w a b
+    → compare k w a b ≡ compare Cond.Slt w b a
+    → compare k w a b ≡ compare Cond.Ult w a b
+    → compare k w a b ≡ compare Cond.Ult w b a
+    → differ (sign_bit w (wrapping_sub w a (a + c))) (
+    → differ (sign_bit w (wrapping_sub w a (b + 1))) (
+    → eqb a b ≡ false
+    → eqb a b ≡ false
+    → eqb b a ≡ false
+    → eqb b a ≡ false
+    → holds (below_cond s) (alu_flags AluOp.Sbb (of_bool v) w a b) ≡ some (keyed s w a b v)
+    → imm_width i ≡ width (wide s)
+    → leb_by_signs (to_ℤ w a) (to_ℤ w b) ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
+    → low_part (imm_width i) (imm_val i) ≡ truncate (size s) y
+    → low_part (size s) (imm_val i) ≡ truncate (size s) y
+    → low_part (width w) u ≡ truncate (size s) x
+    → not (keyed s w b a t) ≡ keyed s w a b (not t)
+    → not (order_of s w b a) ≡ order_of s w a b
+    → sign_bit w (wrapping_sub w a (b + 1)) ≡ sign_bit w (diff w a b)
+    → u ≡ x
+    → w ≡ wide s
+    → wrapping_sub w a (a + c) < 2 ^ bits w
+    → wrapping_sub w a (b + 1) + 1 ≡ diff w a b
+    → ¬ (a ≡ b)
+    → ¬ (a ≡ b)
+    → ¬ (a ≡ b)
+    → ¬ (a ≡ b)
+    → ¬ (a ≡ b)
+    → ¬ (diff w a b ≡ 2 ^ sign_place w)
+    → ¬ (diff w a b ≡ 2 ^ sign_place w)
+  where
+  where
+  where
+  where
+  where
+  where
+  where
+  where
+  where
+  where
+-- ---- an order of two keys, where sbb takes the borrow that cmp left
+-- ---- keys that differ: a test of the one and a test of the other agree
+-- a below b, and t where they are equal
+-- a register of 32 or 64 bits, read at its width
+-- An order of two keys, where sbb takes the borrow that cmp left.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- An order of two keys, where sbb takes the borrow that cmp left.
+-- the difference of two numbers in one half of the range is not the lowest number
+-- the flags of sbb where one is borrowed, and the keys are not equal
+-- the flags of sbb where the keys are equal
+-- the same word with one more taken away, where it is not 0
+-- the sign of a difference stays with one taken away, unless the difference is the lowest number
+-- the word of an instruction, read at its width
+abbrev pub below_cond : Bool → XCond
+abbrev pub keyed : Bool → W → ℕ → ℕ → Bool → Bool
+abbrev pub order_of : Bool → W → ℕ → ℕ → Bool
+above_either k w a b (inl e) n = rw e refl
+above_either k w a b (inr e) n = rw e (le_lt b a (ne_of b a n))
+below_cond false = XCond.B
+below_cond true = XCond.L
+below_either k w a b (inl e) n = rw e refl
+below_either k w a b (inr e) n = rw e (le_lt a b (ne_of a b n))
+differ-same : (x : Bool) → differ x x ≡ false
+differ-same false = refl
+differ-same true = refl
+from native.Bool use eqb, leb, ltb
+from native.Nat use add-mod_left, mod-eq_of_lt
 from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.lower_ops.specs.Lemmas.Wrap use to_z_cases
 from Rattle.machine.specs.Sizes use size, width
@@ -9,8 +283,6 @@ from Rattle.machine.types use Size, Width
 from Rattle.mid.specs.Ops use compare
 from Rattle.mid.types use Cond
 from Rattle.selected.specs.Lemmas.Compare use
-    Bool-same, diff, diff_over, diff_under, differ-false, eq-true, flipped, less_as, mixed_down,
-    mixed_up, msb_no, msb_yes, ne_false, order, same_half
 from Rattle.x64.specs.Flags use holds
 from Rattle.x64.specs.Places use imm_val, imm_width
 from Rattle.x64.specs.Values use alu_flags
@@ -21,343 +293,71 @@ from Rattle.x64_theory.specs.Lemmas.Conds use answer, holds_is
 from RattleIntegers.Integer use negsuc, pos
 from RattleLemmas.Integers use leb_by_signs, ltb_by_signs
 from RattleLemmas.Proofs.Tests use
-    Passes-leb, Passes-ltb, false_unless_Passes, le_of_Passes-leb, lt_of_Passes-ltb, true_of_Passes
 from RattleLemmas.Proofs.Widths use two-pow-bits
 from RattleLemmas.Tests use differ
 from RattleLemmas.Widths use Width as W, bits, of_bool, sign_place, to_ℤ
 from RattleLemmas.Words use low_part, sign_bit, truncate, wrapping_sub
-from native.Bool use eqb, leb, ltb
-from native.Nat use add-mod_left, mod-eq_of_lt
 from std.Bool use Bool, cond, false, not, true, true≢false, ◌&&◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
--- ---- an order of two keys, where sbb takes the borrow that cmp left
-abbrev pub order_of : Bool → W → ℕ → ℕ → Bool
-order_of false w a b = compare Cond.Ult w a b
-order_of true w a b = compare Cond.Slt w a b
-
--- a below b, and t where they are equal
-abbrev pub keyed : Bool → W → ℕ → ℕ → Bool → Bool
-keyed s w a b t = cond (eqb a b) t (order_of s w a b)
-
-abbrev pub below_cond : Bool → XCond
-below_cond false = XCond.B
-below_cond true = XCond.L
-
--- the same word with one more taken away, where it is not 0
-one_less : (w : W) (a b : ℕ)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → ¬ (a ≡ b)
-    → wrapping_sub w a (b + 1) + 1 ≡ diff w a b
-one_less w a b f g n = by (order a b)
-  where
-    by : (a < b) ⊎ (b ≤ a) → wrapping_sub w a (b + 1) + 1 ≡ diff w a b
-    by (inl l) =
-        let n₂ = two-pow-bits w in
-        let e : a + 2 ^ bits w - (b + 1) < 2 ^ bits w = omega in
-        rw (diff_under w a b g l, mod-eq_of_lt e) omega
-    by (inr l) =
-        let e : a + 2 ^ bits w - (b + 1) ≡ 2 ^ bits w + (a - (b + 1)) = omega in
-        let m : wrapping_sub w a (b + 1) ≡ a - (b + 1) =
-          ap (λ (x : ℕ). x % 2 ^ bits w) e
-          ∙ add-mod_left (2 ^ bits w) (a - (b + 1))
-          ∙ mod-eq_of_lt omega in
-        rw (diff_over w a b f g l, m) omega
-
--- the sign of a difference stays with one taken away, unless the difference is the lowest number
-sign_stays : (w : W) (a b : ℕ)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → ¬ (a ≡ b)
-    → ¬ (diff w a b ≡ 2 ^ sign_place w)
-    → sign_bit w (wrapping_sub w a (b + 1)) ≡ sign_bit w (diff w a b)
-sign_stays w a b f g n h =
-    let e = one_less w a b f g n in
-    Bool-same _ _ (λ t. Passes-leb _ _ (omega (le_of_Passes-leb _ _ t, e)))
-      λ t. Passes-leb _ _ (omega (le_of_Passes-leb _ _ t, e, h))
-
--- the difference of two numbers in one half of the range is not the lowest number
-not_lowest : (w : W) (a b : ℕ)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → b < a + 2 ^ sign_place w
-    → a < b + 2 ^ sign_place w
-    → ¬ (diff w a b ≡ 2 ^ sign_place w)
-not_lowest w a b f g h k = by (order a b)
-  where
-    by : (a < b) ⊎ (b ≤ a) → ¬ (diff w a b ≡ 2 ^ sign_place w)
-    by (inl l) = λ e. let n = two-pow-bits w in absurd (omega (diff_under w a b g l, e))
-    by (inr l) = λ e. absurd (omega (diff_over w a b f g l, e))
-
-differ-same : (x : Bool) → differ x x ≡ false
-differ-same true = refl
-differ-same false = refl
-
--- the flags of sbb where one is borrowed, and the keys are not equal
-sbb_less : (w : W) (a b : ℕ)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → ¬ (a ≡ b)
-    → differ (sign_bit w (wrapping_sub w a (b + 1))) (
-        differ (sign_bit w a) (sign_bit w b)
-        && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + 1))))
-      ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
-sbb_less w a b f g n = by (to_z_cases w a) (to_z_cases w b)
-  where
-    by :
-        ((a < 2 ^ sign_place w) × (to_ℤ w a ≡ pos a))
-          ⊎ ((2 ^ sign_place w ≤ a) × (to_ℤ w a ≡ negsuc (2 ^ bits w - suc a)))
-        → ((b < 2 ^ sign_place w) × (to_ℤ w b ≡ pos b))
-          ⊎ ((2 ^ sign_place w ≤ b) × (to_ℤ w b ≡ negsuc (2 ^ bits w - suc b)))
-        → differ (sign_bit w (wrapping_sub w a (b + 1))) (
-            differ (sign_bit w a) (sign_bit w b)
-            && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + 1))))
-          ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
-    by (inl x) (inl y) =
-        let l : b < a + 2 ^ sign_place w = omega (x.0, y.0) in
-        let k : a < b + 2 ^ sign_place w = omega (x.0, y.0) in
-        rw (x.1, y.1, msb_no w a x.0, msb_no w b y.0,
-            differ-false (sign_bit w (wrapping_sub w a (b + 1))),
-            sign_stays w a b f g n (not_lowest w a b f g l k))
-          (same_half w a b f g l k)
-    by (inl x) (inr y) = rw (x.1, y.1, msb_no w a x.0, msb_yes w b y.0,
-        mixed_up (sign_bit w (wrapping_sub w a (b + 1))))
-    by (inr x) (inl y) = rw (x.1, y.1, msb_yes w a x.0, msb_no w b y.0,
-        mixed_down (sign_bit w (wrapping_sub w a (b + 1))))
-    by (inr x) (inr y) =
-        let p = two-pow-bits w in
-        let l : b < a + 2 ^ sign_place w = omega (x.0, y.0) in
-        let k : a < b + 2 ^ sign_place w = omega (x.0, y.0) in
-        rw (x.1, y.1, msb_yes w a x.0, msb_yes w b y.0,
-            differ-false (sign_bit w (wrapping_sub w a (b + 1))), flipped (2 ^ bits w) a b f g,
-            sign_stays w a b f g n (not_lowest w a b f g l k))
-          (same_half w a b f g l k)
-
--- the flags of sbb where the keys are equal
-sbb_equal : (w : W) (a c : ℕ)
-    → wrapping_sub w a (a + c) < 2 ^ bits w
-    → differ (sign_bit w (wrapping_sub w a (a + c))) (
-        differ (sign_bit w a) (sign_bit w a)
-        && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (a + c))))
-      ≡ sign_bit w (wrapping_sub w a (a + c))
-sbb_equal w a c h =
-    rw (differ-same (sign_bit w a), differ-false (sign_bit w (wrapping_sub w a (a + c))))
-
-key_unsigned : (a b : ℕ) (v : Bool) → ltb a (b + of_bool v) ≡ cond (eqb a b) v (ltb a b)
-key_unsigned a b v = by (order a b) (order b a) v
-  where
-    by :
-        (a < b) ⊎ (b ≤ a)
-        → (b < a) ⊎ (a ≤ b)
-        → (v : Bool) → ltb a (b + of_bool v) ≡ cond (eqb a b) v (ltb a b)
-    by (inl l) o true = rw (ne_false a b λ e. omega,
-        true_of_Passes (ltb a (b + 1)) (Passes-ltb a (b + 1) omega),
-        true_of_Passes (ltb a b) (Passes-ltb a b l))
-    by (inl l) o false = let z : b + 0 ≡ b = omega in rw (ne_false a b λ e. omega) (ap (ltb a) z)
-    by (inr l) (inl k) true = rw (ne_false a b λ e. omega,
-        false_unless_Passes (ltb a (b + 1)) λ t. omega (lt_of_Passes-ltb a (b + 1) t),
-        false_unless_Passes (ltb a b) λ t. omega (lt_of_Passes-ltb a b t))
-    by (inr l) (inl k) false =
-        let z : b + 0 ≡ b = omega in rw (ne_false a b λ e. omega) (ap (ltb a) z)
-    by (inr l) (inr k) true =
-        let e : a ≡ b = omega in
-        rw (eq-true a b e, true_of_Passes (ltb a (b + 1)) (Passes-ltb a (b + 1) omega))
-    by (inr l) (inr k) false =
-        let e : a ≡ b = omega in
-        rw (eq-true a b e,
-          false_unless_Passes (ltb a (b + 0)) λ t. omega (lt_of_Passes-ltb a (b + 0) t))
-
-top_word : (w : W) (a : ℕ) → a < 2 ^ bits w → sign_bit w (wrapping_sub w a (a + 1)) ≡ true
-top_word w a f =
-    let p = two-pow-bits w in
-    let e : a + 2 ^ bits w - (a + 1) < 2 ^ bits w = omega in
-    let m : wrapping_sub w a (a + 1) ≡ a + 2 ^ bits w - (a + 1) = mod-eq_of_lt e in
-    msb_yes w _ (omega m)
-
-zero_word : (w : W) (a : ℕ) → a < 2 ^ bits w → sign_bit w (wrapping_sub w a (a + 0)) ≡ false
-zero_word w a f =
-    let p = two-pow-bits w in
-    let z : wrapping_sub w a (a + 0) ≡ 0 = diff_over w a (a + 0) omega omega omega ∙ omega in
-    msb_no w _ (omega z)
-
-sbb_keyed_number : (s : Bool) (w : W) (a b : ℕ) (v : Bool)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → answer (below_cond s) (flags_number AluOp.Sbb (of_bool v) w a b) ≡ some (keyed s w a b v)
-unfolding compare
-sbb_keyed_number false w a b v f g = ap some (key_unsigned a b v)
-sbb_keyed_number true w a b v f g = ap some (by (order a b) (order b a) v)
-  where
-    apart :
-        ¬ (a ≡ b)
-        → (v : Bool)
-        → differ (sign_bit w (wrapping_sub w a (b + of_bool v))) (
-            differ (sign_bit w a) (sign_bit w b)
-            && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + of_bool v))))
-          ≡ cond (eqb a b) v (ltb_by_signs (to_ℤ w a) (to_ℤ w b))
-    apart n true = rw (ne_false a b n) (sbb_less w a b f g n)
-    apart n false = let z : b + 0 ≡ b = omega in rw (ne_false a b n, z) (less_as w a b f g)
-
-    equal :
-        a ≡ b
-        → (v : Bool)
-        → differ (sign_bit w (wrapping_sub w a (b + of_bool v))) (
-            differ (sign_bit w a) (sign_bit w b)
-            && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + of_bool v))))
-          ≡ cond (eqb a b) v (ltb_by_signs (to_ℤ w a) (to_ℤ w b))
-    equal e true = rw (← e, eq-true a a refl, sbb_equal w a 1 omega, top_word w a f)
-    equal e false = rw (← e, eq-true a a refl, sbb_equal w a 0 omega, zero_word w a f)
-
-    by :
-        (a < b) ⊎ (b ≤ a)
-        → (b < a) ⊎ (a ≤ b)
-        → (v : Bool)
-        → differ (sign_bit w (wrapping_sub w a (b + of_bool v))) (
-            differ (sign_bit w a) (sign_bit w b)
-            && differ (sign_bit w a) (sign_bit w (wrapping_sub w a (b + of_bool v))))
-          ≡ cond (eqb a b) v (ltb_by_signs (to_ℤ w a) (to_ℤ w b))
-    by (inl l) o v = apart (λ e. omega) v
-    by (inr l) (inl k) v = apart (λ e. omega) v
-    by (inr l) (inr k) v = equal omega v
-
-pub sbb_keyed : (s : Bool) (w : W) (a b : ℕ) (v : Bool)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → holds (below_cond s) (alu_flags AluOp.Sbb (of_bool v) w a b) ≡ some (keyed s w a b v)
-sbb_keyed s w a b v f g =
-    rw (holds_is, alu_flags_is AluOp.Sbb v w a b f g) (sbb_keyed_number s w a b v f g)
-
-ne_order : (a b : ℕ) → ¬ (a ≡ b) → not (ltb b a) ≡ ltb a b
-ne_order a b n = by (order a b)
-  where
-    by : (a < b) ⊎ (b ≤ a) → not (ltb b a) ≡ ltb a b
-    by (inl l) = rw (true_of_Passes (ltb a b) (Passes-ltb a b l),
-        false_unless_Passes (ltb b a) λ t. omega (lt_of_Passes-ltb b a t))
-    by (inr l) = rw (true_of_Passes (ltb b a) (Passes-ltb b a omega),
-        false_unless_Passes (ltb a b) λ t. omega (lt_of_Passes-ltb a b t))
-
-order_turned : (s : Bool) (w : W) (a b : ℕ)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → ¬ (a ≡ b)
-    → not (order_of s w b a) ≡ order_of s w a b
-unfolding compare
-order_turned false w a b f g n = ne_order a b n
-order_turned true w a b f g n = by (to_z_cases w a) (to_z_cases w b)
-  where
-    by :
-        ((a < 2 ^ sign_place w) × (to_ℤ w a ≡ pos a))
-          ⊎ ((2 ^ sign_place w ≤ a) × (to_ℤ w a ≡ negsuc (2 ^ bits w - suc a)))
-        → ((b < 2 ^ sign_place w) × (to_ℤ w b ≡ pos b))
-          ⊎ ((2 ^ sign_place w ≤ b) × (to_ℤ w b ≡ negsuc (2 ^ bits w - suc b)))
-        → not (ltb_by_signs (to_ℤ w b) (to_ℤ w a)) ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
-    by (inl x) (inl y) = rw (x.1, y.1) (ne_order a b n)
-    by (inl x) (inr y) = rw (x.1, y.1)
-    by (inr x) (inl y) = rw (x.1, y.1)
-    by (inr x) (inr y) =
-        rw (x.1, y.1, flipped (2 ^ bits w) a b f g, flipped (2 ^ bits w) b a g f) (ne_order a b n)
-
-pub keyed_turned : (s : Bool) (w : W) (a b : ℕ) (t : Bool)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → not (keyed s w b a t) ≡ keyed s w a b (not t)
-keyed_turned s w a b t f g = by (order a b) (order b a)
-  where
-    by : (a < b) ⊎ (b ≤ a) → (b < a) ⊎ (a ≤ b) → not (keyed s w b a t) ≡ keyed s w a b (not t)
-    by (inl l) o =
-        rw (ne_false a b λ e. omega, ne_false b a λ e. omega) (order_turned s w a b f g λ e. omega)
-    by (inr l) (inl k) =
-        rw (ne_false a b λ e. omega, ne_false b a λ e. omega) (order_turned s w a b f g λ e. omega)
-    by (inr l) (inr k) = let e : a ≡ b = omega in rw (← e, eq-true a a refl)
-
--- a register of 32 or 64 bits, read at its width
-pub to_word_low : (s : Size) (w : Width)
-    → w ≡ wide s
-    → (u x : ℕ) → u < 2 ^ 64
-    → u ≡ x
-    → low_part (width w) u ≡ truncate (size s) x
-to_word_low Size.S32 w k u x p e = rw (k, e) refl
-to_word_low Size.S64 w k u x p e = rw (k, ← e, mod-eq_of_lt p) refl
-
-pub width_wide : (s : Size) (w : Width) → w ≡ wide s → width w ≡ size s
-width_wide Size.S32 w k = rw k refl
-width_wide Size.S64 w k = rw k refl
-
--- the word of an instruction, read at its width
-pub imm_word_low : (s : Size) (i : Imm) (y : ℕ)
-    → imm_width i ≡ width (wide s)
-    → low_part (size s) (imm_val i) ≡ truncate (size s) y
-    → low_part (imm_width i) (imm_val i) ≡ truncate (size s) y
 imm_word_low Size.S32 i y e l = rw e l
 imm_word_low Size.S64 i y e l = rw e l
-
--- ---- keys that differ: a test of the one and a test of the other agree
-ne_of : (a b : ℕ) → eqb a b ≡ false → ¬ (a ≡ b)
-ne_of a b n e = true≢false (sym (eq-true a b e) ∙ n)
-
+key_unsigned : (a b : ℕ) (v : Bool) → ltb a (b + of_bool v) ≡ cond (eqb a b) v (ltb a b)
+key_unsigned a b v = by (order a b) (order b a) v
+keyed s w a b t = cond (eqb a b) t (order_of s w a b)
+keyed_turned s w a b t f g = by (order a b) (order b a)
 le_lt : (a b : ℕ) → ¬ (a ≡ b) → leb a b ≡ ltb a b
 le_lt a b n = by (order a b)
-  where
-    by : (a < b) ⊎ (b ≤ a) → leb a b ≡ ltb a b
-    by (inl l) = rw (true_of_Passes (leb a b) (Passes-leb a b omega),
-        true_of_Passes (ltb a b) (Passes-ltb a b l))
-    by (inr l) = rw (false_unless_Passes (leb a b) λ t. omega (le_of_Passes-leb a b t),
-        false_unless_Passes (ltb a b) λ t. omega (lt_of_Passes-ltb a b t))
-
 le_z_lt : (w : W) (a b : ℕ)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → ¬ (a ≡ b)
-    → leb_by_signs (to_ℤ w a) (to_ℤ w b) ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
 le_z_lt w a b f g n = by (to_z_cases w a) (to_z_cases w b)
-  where
-    by :
-        ((a < 2 ^ sign_place w) × (to_ℤ w a ≡ pos a))
-          ⊎ ((2 ^ sign_place w ≤ a) × (to_ℤ w a ≡ negsuc (2 ^ bits w - suc a)))
-        → ((b < 2 ^ sign_place w) × (to_ℤ w b ≡ pos b))
-          ⊎ ((2 ^ sign_place w ≤ b) × (to_ℤ w b ≡ negsuc (2 ^ bits w - suc b)))
-        → leb_by_signs (to_ℤ w a) (to_ℤ w b) ≡ ltb_by_signs (to_ℤ w a) (to_ℤ w b)
-    by (inl x) (inl y) = rw (x.1, y.1) (le_lt a b n)
-    by (inl x) (inr y) = rw (x.1, y.1)
-    by (inr x) (inl y) = rw (x.1, y.1)
-    by (inr x) (inr y) =
-        rw (x.1, y.1) (le_lt (2 ^ bits w - suc b) (2 ^ bits w - suc a) λ e. n (omega e))
-
-pub below_either : (k : Cond) (w : W) (a b : ℕ)
-    → (k ≡ Cond.Ult) ⊎ (k ≡ Cond.Ule)
-    → eqb a b ≡ false
-    → compare k w a b ≡ compare Cond.Ult w a b
-unfolding compare
-below_either k w a b (inl e) n = rw e refl
-below_either k w a b (inr e) n = rw e (le_lt a b (ne_of a b n))
-
-pub above_either : (k : Cond) (w : W) (a b : ℕ)
-    → (k ≡ Cond.Ugt) ⊎ (k ≡ Cond.Uge)
-    → eqb b a ≡ false
-    → compare k w a b ≡ compare Cond.Ult w b a
-unfolding compare
-above_either k w a b (inl e) n = rw e refl
-above_either k w a b (inr e) n = rw e (le_lt b a (ne_of b a n))
-
-pub less_either : (k : Cond) (w : W) (a b : ℕ)
-    → (k ≡ Cond.Slt) ⊎ (k ≡ Cond.Sle)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → eqb a b ≡ false
-    → compare k w a b ≡ compare Cond.Slt w a b
-unfolding compare
 less_either k w a b (inl e) f g n = rw e refl
 less_either k w a b (inr e) f g n = rw e (le_z_lt w a b f g (ne_of a b n))
-
-pub more_either : (k : Cond) (w : W) (a b : ℕ)
-    → (k ≡ Cond.Sgt) ⊎ (k ≡ Cond.Sge)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → eqb b a ≡ false
-    → compare k w a b ≡ compare Cond.Slt w b a
-unfolding compare
 more_either k w a b (inl e) f g n = rw e refl
 more_either k w a b (inr e) f g n = rw e (le_z_lt w b a g f (ne_of b a n))
+ne_of : (a b : ℕ) → eqb a b ≡ false → ¬ (a ≡ b)
+ne_of a b n e = true≢false (sym (eq-true a b e) ∙ n)
+ne_order : (a b : ℕ) → ¬ (a ≡ b) → not (ltb b a) ≡ ltb a b
+ne_order a b n = by (order a b)
+not_lowest : (w : W) (a b : ℕ)
+not_lowest w a b f g h k = by (order a b)
+one_less : (w : W) (a b : ℕ)
+one_less w a b f g n = by (order a b)
+order_of false w a b = compare Cond.Ult w a b
+order_of true w a b = compare Cond.Slt w a b
+order_turned : (s : Bool) (w : W) (a b : ℕ)
+order_turned false w a b f g n = ne_order a b n
+order_turned true w a b f g n = by (to_z_cases w a) (to_z_cases w b)
+pub above_either : (k : Cond) (w : W) (a b : ℕ)
+pub below_either : (k : Cond) (w : W) (a b : ℕ)
+pub imm_word_low : (s : Size) (i : Imm) (y : ℕ)
+pub keyed_turned : (s : Bool) (w : W) (a b : ℕ) (t : Bool)
+pub less_either : (k : Cond) (w : W) (a b : ℕ)
+pub more_either : (k : Cond) (w : W) (a b : ℕ)
+pub sbb_keyed : (s : Bool) (w : W) (a b : ℕ) (v : Bool)
+pub to_word_low : (s : Size) (w : Width)
+pub width_wide : (s : Size) (w : Width) → w ≡ wide s → width w ≡ size s
+sbb_equal : (w : W) (a c : ℕ)
+sbb_equal w a c h =
+sbb_keyed s w a b v f g =
+sbb_keyed_number : (s : Bool) (w : W) (a b : ℕ) (v : Bool)
+sbb_keyed_number false w a b v f g = ap some (key_unsigned a b v)
+sbb_keyed_number true w a b v f g = ap some (by (order a b) (order b a) v)
+sbb_less : (w : W) (a b : ℕ)
+sbb_less w a b f g n = by (to_z_cases w a) (to_z_cases w b)
+sign_stays : (w : W) (a b : ℕ)
+sign_stays w a b f g n h =
+to_word_low Size.S32 w k u x p e = rw (k, e) refl
+to_word_low Size.S64 w k u x p e = rw (k, ← e, mod-eq_of_lt p) refl
+top_word : (w : W) (a : ℕ) → a < 2 ^ bits w → sign_bit w (wrapping_sub w a (a + 1)) ≡ true
+top_word w a f =
+unfolding compare
+unfolding compare
+unfolding compare
+unfolding compare
+unfolding compare
+unfolding compare
+width_wide Size.S32 w k = rw k refl
+width_wide Size.S64 w k = rw k refl
+zero_word : (w : W) (a : ℕ) → a < 2 ^ bits w → sign_bit w (wrapping_sub w a (a + 0)) ≡ false
+zero_word w a f =

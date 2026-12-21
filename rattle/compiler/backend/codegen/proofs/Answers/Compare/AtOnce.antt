@@ -1,84 +1,84 @@
+
+
+
+
+
+
+
+            (rw known.in_ok-check_crates.is at known.check_crates.ensures.value);
+          (rw known.in_ok-check_crate.is at known.check_crate.ensures.value)))
+          subst⁻¹ (Every (CoversCrate known.in_ok-sides.field-0)) it.are_these.1
+          ∷ known.borrow-next.new =
+        every_last _ _ loop.holds
+        known.args.all.now known.map-answers.result known.map-answers.ensures.value)
+      (grind usual)
+      (maps_each (λ named answer. IsTrue answer → covers named) (λ _ _ post. grind usual)
+      (rw (seen_next _ _ _ inside item) (every_last _ _ loop.holds (grind usual)))
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+      are_noted = it.are_noted;
+      are_these = it.are_these;
+      each =
+      indexes = it.indexes;
+      refl)
+      rw (seen_next _ _ _ inside item) (
+      rw known.in-Some.is at known.next.ensures.value.lower in
+      rw known.in-Some.is at known.next.ensures.value.lower in
+      sides = known.in_ok-sides.field-0;
+    (record {
+    every_passed covers known.args.all.now known.map-answers.result
+    goal.compare-at_once-all_true-loop-answer-preserved-goal
+    goal.compare-at_once-check_crates-loop-it-preserved-goal
+    goal.compare-at_once-check_functions-returns-then-all_true-goal
+    goal.compare-at_once-covered-returns-clause-covers-goal
+    let covers = CoversFunction known.args.sides.now in
+    let inside = loops.counted_inside loop same steps in
+    let inside = loops.counted_inside loop same steps in
+    let it = rw known.in_ok-sides.is at known.arranged-sides.ensures.value in
+    let item = loops.counted_item loop same steps known.in-Some.field-0.now in
+    let item = loops.counted_item loop same steps known.in-Some.field-0.now in
+    let loop = known.loop-answer.invariant in
+    let loop = known.loop-answer.invariant in
+    let loop = known.loop-it.invariant in
+    let loop = known.loop-it.invariant in
+    let same : known.into_iter.result ≡ known.args.all.now = grind_qf in
+    let same : known.into_iter.result ≡ known.args.all.now = grind_qf in
+    let same : known.into_iter.result ≡ known.args.answers.now = grind_qf in
+    let same : known.into_iter.result ≡ known.args.answers.now = grind_qf in
+    let steps : known.loop-answer.answer-iterator ≡ [] =
+    let steps : known.loop-answer.answer-iterator ≡ known.in-Some.field-0.now
+    let steps : known.loop-it.it-iterator ≡ [] =
+    let steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+    loops.counted_step loop steps
+    loops.counted_step loop steps (
+    rw (take_of_length-le _ (loops.counted_ended loop same steps)) at loop.holds
+    },
+    λ _. rw (take_of_length-le _ (loops.counted_ended loop same steps)) at loop.holds
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod AtOnce {𝓁} ⦃this_target : ThisTarget⦄ where
+compare-at_once-all_true-loop-answer-preserved known =
+compare-at_once-all_true-returns known =
+compare-at_once-check_crates-loop-it-preserved known =
+compare-at_once-check_crates-returns known =
+compare-at_once-check_functions-returns-then-all_true known =
+compare-at_once-covered-returns-clause-covers known =
+from native.List use take_of_length-le
 from Prim.Native.Nat use ◌-◌
-use Rattle.codegen.crate.needs {𝓁} as goal
 from Rattle.codegen.specs.Internal.Index use Every
 from Rattle.codegen.specs.Internal.Sides use CoversCrate, CoversFunction
 from Rattle.codegen.specs.Lemmas.Joining use every_last, every_passed
 from Rattle.codegen.specs.Lemmas.Lists use seen_next
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use maps_each, usual
-use Rattle.goal_lemmas.specs.Loops as loops
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Tests use IsTrue
-from native.List use take_of_length-le
 from std.List use [], ◌∷◌
 from std.Path use refl, subst⁻¹, ◌≡◌
-
-pub compare-at_once-covered-returns-clause-covers :
-    goal.compare-at_once-covered-returns-clause-covers-goal
-compare-at_once-covered-returns-clause-covers known =
-    let it = rw known.in_ok-sides.is at known.arranged-sides.ensures.value in
-    (record {
-      sides = known.in_ok-sides.field-0;
-      each =
-          subst⁻¹ (Every (CoversCrate known.in_ok-sides.field-0)) it.are_these.1
-            (rw known.in_ok-check_crates.is at known.check_crates.ensures.value);
-      are_these = it.are_these;
-      are_noted = it.are_noted;
-      indexes = it.indexes;
-    },
-      refl)
-
-pub compare-at_once-check_crates-loop-it-preserved :
-    goal.compare-at_once-check_crates-loop-it-preserved-goal
-compare-at_once-check_crates-loop-it-preserved known =
-    let same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let loop = known.loop-it.invariant in
-    let steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let inside = loops.counted_inside loop same steps in
-    let item = loops.counted_item loop same steps known.in-Some.field-0.now in
-    loops.counted_step loop steps (
-      rw (seen_next _ _ _ inside item) (
-        every_last _ _ loop.holds
-          (rw known.in_ok-check_crate.is at known.check_crate.ensures.value)))
-
-pub compare-at_once-check_crates-returns : goal.compare-at_once-check_crates-returns-goal
-compare-at_once-check_crates-returns known =
-    let same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let loop = known.loop-it.invariant in
-    let steps : known.loop-it.it-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    rw (take_of_length-le _ (loops.counted_ended loop same steps)) at loop.holds
-
-pub compare-at_once-check_functions-returns-then-all_true :
-    goal.compare-at_once-check_functions-returns-then-all_true-goal
-compare-at_once-check_functions-returns-then-all_true known =
-    let covers = CoversFunction known.args.sides.now in
-    every_passed covers known.args.all.now known.map-answers.result
-      (maps_each (λ named answer. IsTrue answer → covers named) (λ _ _ post. grind usual)
-        known.args.all.now known.map-answers.result known.map-answers.ensures.value)
-      (grind usual)
-
+mod AtOnce {𝓁} ⦃this_target : ThisTarget⦄ where
 pub compare-at_once-all_true-loop-answer-preserved :
-    goal.compare-at_once-all_true-loop-answer-preserved-goal
-compare-at_once-all_true-loop-answer-preserved known =
-    let same : known.into_iter.result ≡ known.args.answers.now = grind_qf in
-    let loop = known.loop-answer.invariant in
-    let steps : known.loop-answer.answer-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let inside = loops.counted_inside loop same steps in
-    let item = loops.counted_item loop same steps known.in-Some.field-0.now in
-    loops.counted_step loop steps
-      (rw (seen_next _ _ _ inside item) (every_last _ _ loop.holds (grind usual)))
-
 pub compare-at_once-all_true-returns : goal.compare-at_once-all_true-returns-goal
-compare-at_once-all_true-returns known =
-    let same : known.into_iter.result ≡ known.args.answers.now = grind_qf in
-    let loop = known.loop-answer.invariant in
-    let steps : known.loop-answer.answer-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    λ _. rw (take_of_length-le _ (loops.counted_ended loop same steps)) at loop.holds
+pub compare-at_once-check_crates-loop-it-preserved :
+pub compare-at_once-check_crates-returns : goal.compare-at_once-check_crates-returns-goal
+pub compare-at_once-check_functions-returns-then-all_true :
+pub compare-at_once-covered-returns-clause-covers :
+use Rattle.codegen.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops

@@ -1,14 +1,14 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-program_test(
-    name = "variables",
-    crate_env = {
         "EMPTY": "",
         "GREETING": "a \"b\" = c",
-    },
-    output = "expected.txt",
+    crate_env = {
     deps = ["//library/std"],
+    name = "variables",
+    output = "expected.txt",
+    },
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//tests:defs.bzl", "program_test")
+program_test(

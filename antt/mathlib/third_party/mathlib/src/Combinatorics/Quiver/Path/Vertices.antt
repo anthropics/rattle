@@ -1,362 +1,362 @@
--- Copyright (c) 2025 Matteo Cipollina. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Matteo Cipollina
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        (ap (λ r. Path.cons r e) hq, tailc (vertices q₂) t n))
+                        (enc (Std.le_refl (length p₁))))
+                        (simp (List.length-drop_last, vertices-length, Nat.sub_self))) in
+                      (simp (List.length-drop_last, vertices-length)
+                      Path.cons q e ≡ comp p₁ p₂ × x ∉ List.tail (vertices p₂))
+                      witness₂ q₁ (Path.cons q₂ e)
+                      {h₂ = h}
+                    (p₁ : Path quiV a w) (p₂ : Path quiV w b)
+                    (sym h) (witness₂ (Path.cons q e) Path.nil (refl, List.not-mem-nil)))
+                    (λ m. obtain₂ (go q m) λ q₁ q₂ (hq, t).
+                    (λ x. ∃₂ λ (p₁ : Path quiV a x) (p₂ : Path quiV x w).
+                    List.get_elem-append_right {bs = vertices p₂}
+                    λ h. absurd (n h)
+                    → p ≡ comp p₁ p₂
+                    → ∃₂ λ (p₁ : Path quiV a v) (p₂ : Path quiV v b). p ≡ comp p₁ p₂)
+                    ∙ z p₂ (length p₁ - List.length (List.drop_last (vertices p₁))) _
+                  (h ∙ sym e) witness₂ p₁ p₂ hp
+                  (λ w.
+                  or_elim ((mem-vertices-cons q e).0 hv)
+                  subst
+                  λ h. sym (
+                (λ _. get_elem-vertices-zero q) h
+                (λ e. rw (← e) (witness₂ Path.nil Path.nil (refl, List.not-mem-nil)))
+                (λ h.
+                p ≡ comp p₁ p₂ × v ∉ List.tail (vertices p₂)
+                rw (hp, ← hl, vertices-comp)
+                subst
+                λ d p₁ p₂ (hp, hl). witness₃ d p₁ (Path.cons p₂ e) (simp (comp-cons, hp), hl))
+                λ k. or_elim (List.mem-cons.0 k) n List.not-mem-nil
+                λ m. absurd (List.not-mem-nil m)
+                λ n.
+              (Iff.trans List.mem-singleton (Iff.symm Set.mem-singleton_iff))
+              ap_proof (get_elem ⦃inst = List.has_get_elem⦄ (vertices p₂)) (rw e (Nat.sub_self n)) _
+              by_em (v ≡ w)
+              let g : (hn : n < List.length (vertices p)) → v ≡ vertices p ⟬ n ⟭' hn =
+              obtain₃ (exists_eq-comp-and-length-eq_of_lt-length n hn) λ w p₁ p₂ (hp, (_, e)).
+              obtain₃ (exists_eq-comp_of_le-length p' h)
+              or_elim (List.mem-append.0 (rw List.concat-eq-append at m)) t
+              or_elim (List.mem-cons.0 hv)
+              subst (λ i. (h : i < List.length (vertices q)) → vertices q ⟬ i ⟭' h ≡ c) (sym e)
+              witness₃ v p₁ p₂ (hp, (hl, g hn))
+              → comp p q ≡ Path.nil
+              → i ≡ 0
+              → length p ≡ 0
+              → length q ≡ 0
+              → v ∈ vertices p
+              → vertices q ⟬ i ⟭' h ≡ c
+              → ∃₂ λ (p₁ : Path quiV a v) (p₂ : Path quiV v d).
+              ∙ get_elem-vertices-zero p₂))
+            (sym (vertices-comp p₁ p₂))
+            (witness₃ b Path.nil Path.nil (refl, refl))
+            (λ h.
+            (λ k. rw (List.get_elem-append_right (rw e (Std.le_refl n))) (
+            h
+            Iff.trans Set.mem-of_pred
+            p ≡ comp p₁ p₂ × (length p₁ ≡ n × v ≡ vertices p ⟬ n ⟭' hn)
+            p ≡ comp p₁ p₂ × v ∉ List.tail (vertices p₂)
+            rw (List.length-drop_last, vertices-length) refl in
+            rw List.concat-eq-append (Iff.trans List.mem-append (Iff.or Iff.rfl List.mem-singleton))
+            simp (vertices-cons, List.concat-eq-append, List.length-append, vertices-length p')
+            λ h. rw h (witness₃ b (Path.cons p' e) Path.nil (refl, refl))
+            λ n hn h.
+            λ v p₁ p₂ (hp, hl).
+            → List.concat l x ⟬ 0 ⟭' h ≡ l ⟬ 0 ⟭' h0
+            → List.head (List.concat l x) h ≡ List.head l h'
+            → vertices (Path.cons p e) ≡ List.concat (vertices p) c
+            → x ∈ vertices (Path.cons p e) ↔ x ∈ vertices p ∨₁ x ≡ c
+          (h : length p₁ < List.length (vertices (comp p₁ p₂)))
+          (sym (vertices-get_last p (vertices-ne-nil p)))
+          (λ h. (nil_of_comp-eq-nil_left h, nil_of_comp-eq-nil_right h), λ hs. go p q hs.0 hs.1)
+          go (Path.cons d x) q hp hq = cc only hp
+          go : {c : V} (p : Path quiV a c) (q : Path quiV c a)
+          go : {d : V} (p : Path quiV a d)
+          go Path.nil hv =
+          go Path.nil q hp hq = nil-comp q ∙ (length-eq-zero_iff q).0 hq
+          go {d = w} (Path.cons q e) hv =
+          let e : List.length (List.drop_last (vertices p₁)) ≡ n =
+          let n = length p₁ in
+          Nat.eq-zero_of_add-eq-zero_left (sym (length-comp p q) ∙ ap length h)
+          Nat.eq-zero_of_add-eq-zero_right (sym (length-comp p q) ∙ ap length h)
+          obtain₂ ((List.exists_mem_iff_get_elem {p = λ x. v ≡ x}).0 (∣ (v, (hv, refl)) ∣₁))
+          obtain₃ (exists_eq-comp_of_le-length p (Nat.le_of_lt-succ (rw vertices-length at hn)))
+          or_elim (Nat.le-succ_iff.0 hn)
+          rw (simp (length-nil, nonpos_iff_eq-zero) at hn)
+          rw (vertices-get_last p (vertices-ne-nil p)) at (List.get_last-mem (vertices-ne-nil p))
+          subst (λ L. (k : n < List.length L) → List.get L (Fin.mk n k) ≡ c)
+          tailc (x ∷ l) t n m =
+          tailc : {w : V} (l : List V) → v ∉ List.tail l → v ≢ w → v ∉ List.tail (List.concat l w)
+          tailc [] t n m = List.not-mem-nil m
+          z : {c d : V} (q : Path quiV c d) (i : ℕ) (h : i < List.length (vertices q))
+          z {c} q i h e =
+          {a b : V} {p : Path quiV a b} {q : Path quiV b a} (h : comp p q ≡ Path.nil) → length p ≡ 0
+          {a b : V} {p : Path quiV a b} {q : Path quiV b a} (h : comp p q ≡ Path.nil) → length q ≡ 0
+          {a b c : V} (p₁ : Path quiV a c) (p₂ : Path quiV c b)
+          {i j : V} (e : i ⟶q⟨ quiV ⟩ j) → List.tail (vertices (Hom-to_path e)) ≡ j ∷ []
+          → comp p q ≡ Path.nil ↔ length p ≡ 0 × length q ≡ 0
+          → List.get (vertices (comp p₁ p₂)) (Fin.mk (length p₁) h) ≡ c
+          → ∃₂ λ (p₁ : Path quiV a v) (p₂ : Path quiV v b).
+          → ∃₂ λ (p₁ : Path quiV a v) (p₂ : Path quiV v b). p ≡ comp p₁ p₂
+          → ∃₃ λ (v : V) (p₁ : Path quiV a v) (p₂ : Path quiV v b).
+          → ∃₃ λ (v : V) (p₁ : Path quiV a v) (p₂ : Path quiV v b). p ≡ comp p₁ p₂ × length p₁ ≡ n
+        (e : b ⟶q⟨ quiV ⟩ c)
+        (h : vertices p ≢ [])
+        (h : vertices p ≢ [])
+        (p : Path quiV a b) where
+        (q : Path quiV b c)
+        -- The length of vertices list equals path length plus one
+        -- The vertex list of `cons`.
+        ap (λ x. List.drop_last (vertices p) ++ x ∷ [])
+        comp-cons, length-comp, length-nil, nil-at, nil-comp
+        g (y ∷ z ∷ l) k = g (z ∷ l) _
+        g : (l : List V) (k : List.concat l c ≢ []) → List.get_last (List.concat l c) k ≡ c
+        g [ y ] k = refl
+        g [] k = refl
+        go (Path.cons d x) h _ = cc only h
+        go : {b : V} (q : Path quiV a b) → length q ≡ 0 → p ≍ q → p ≡ Path.nil
+        go Path.nil _ h = eq_of_heq h
+        hc (vertices p) c h (vertices-ne-nil p) ∙ vertices-head-eq p (vertices-ne-nil p)
+        hc (y ∷ l) x h h' = refl
+        hc : (l : List V) (x : V) (h : List.concat l x ≢ []) (h' : l ≢ [])
+        hc [] x h h' = absurd (h' refl)
+        hd : {l : List V} {x : V} (h : 0 < List.length (List.concat l x)) (h0 : 0 < List.length l)
+        hd _ (length-vertices-pos p) ∙ get_elem-vertices-zero p
+        hd {l = []} h h0 = absurd (lt_irrefl 0 h0)
+        hd {l = y ∷ l'} h h0 = refl
+        length-vertices-pos p = rw (vertices-length p) (Nat.succ-pos (length p))
+        mem-vertices-cons p e =
+        pub length-vertices-pos : {b : V} (p : Path quiV a b) → 0 < List.length (vertices p)
+        pub mem-vertices-cons : {b c : V} (p : Path quiV a b) (e : b ⟶q⟨ quiV ⟩ c) {x : V}
+        pub vertices-cons : {b c : V} (p : Path quiV a b) (e : b ⟶q⟨ quiV ⟩ c)
+        pub vertices-length : {b : V} (p : Path quiV a b) → List.length (vertices p) ≡ length p + 1
+        pub vertices-ne-nil : {b : V} (p : Path quiV a b) → vertices p ≢ []
+        pub vertices_set-nil : set_of (◌∈ᵖ vertices (nil-at ⦃quiV = quiV⦄ {a = a})) ≡ ｛ a ｝ˢ
+        rw (List.concat-eq-append, List.concat-eq-append, vertices-comp p q, List.append_assoc)
+        rw (List.concat-eq-append, List.head?-append, vertices-head? p) refl
+        rw List.concat-eq-append (List.mem-append.1 (or_inl (start_mem-vertices p)))
+        unfolding vertices
+        unfolding vertices
+        unfolding vertices
+        unfolding vertices length
+        vertices-cons p e = refl
+        vertices-length (Path.cons {b = b'} p' _) =
+        vertices-length Path.nil = refl
+        vertices-ne-nil p = List.length-pos_iff_ne-nil.0 (length-vertices-pos p)
+        vertices_set-nil = Set.ext_iff.1 λ x.
+        where
+        where
+        where
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a : V} (p : Path quiV a a)
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b c : V} (p : Path quiV a b)
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b c : V} (p : Path quiV a b)
+        {V : Type ℓ} ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} → Path quiV a b → List V
+        → a ∈ vertices p
+        → end (Path.cons p e) ≡ c
+        → length p ≡ 0 ↔ p ≡ Path.nil
+        → List.drop_last (vertices p) ++ b ∷ [] ≡ vertices p
+        → List.get_last (vertices p) h ≡ b
+        → List.head (vertices p) h ≡ a
+        → List.head? (vertices p) ≡ some a
+        → vertices (comp p q) ≡ List.drop_last (vertices p) ++ vertices q
+        → vertices p ⟬ 0 ⟭' length-vertices-pos p ≡ a
+        ∙ List.drop_last-concat-get_last (vertices-ne-nil p)
+      -- A path `p` decomposes at the vertex sitting in position `n` of `Path-vertices p`
+      -- decomposed as a concatenation of a subpath from `a` to `v` and a subpath from `v` to `b`.
+      -- Given a path `p : Path a b` and an index `n ≤ Path-length p`,
+      -- If a composition is `nil`, the left component has length zero (proved via lengths).
+      -- If a composition is `nil`, the right component must be `nil`
+      -- If a vertex `v` occurs in the list of vertices of a path `p : Path a b`, then `p` can be
+      -- Split a path at the *last* occurrence of a vertex.
+      -- we can split `p ≡ Path-comp p₁ p₂` with `Quiver.Path.length p₁ ≡ n`.
+      append_assoc, concat-eq-append, drop_last, length-append
+      comp-eq-nil_iff {a} {p} {q} =
+      drop_last-concat-get_last, get_last-mem, head?-append, length-drop_last, mem-append, mem-cons,
+      end-mem-vertices p =
+      exists_eq-comp-and-length-eq_of_lt-length n hn =
+      exists_eq-comp-and-not_mem-tail_of_mem-vertices {v} hv = go p hv
+      exists_eq-comp_of_le-length {b} (Path.cons {b = b'} p' e) hn =
+      exists_eq-comp_of_le-length {b} Path.nil hn =
+      exists_eq-comp_of_mem-vertices {v} hv =
+      mem-singleton, not-mem-nil
+      mod _ {a : V} where
+      nil_of_comp-eq-nil_left {p} {q} h =
+      nil_of_comp-eq-nil_right {p} {q} h =
+      pub comp-eq-nil_iff : {a b : V} {p : Path quiV a b} {q : Path quiV b a}
+      pub end-mem-vertices : {a b : V} (p : Path quiV a b) → b ∈ vertices p
+      pub exists_eq-comp-and-length-eq_of_lt-length : (n : ℕ) (hn : n < List.length (vertices p))
+      pub exists_eq-comp-and-not_mem-tail_of_mem-vertices : {v : V} (hv : v ∈ vertices p)
+      pub exists_eq-comp_of_le-length : {a b : V} (p : Path quiV a b) {n : ℕ} (hn : n ≤ length p)
+      pub exists_eq-comp_of_mem-vertices : {v : V} (hv : v ∈ vertices p)
+      pub nil_of_comp-eq-nil_left :
+      pub nil_of_comp-eq-nil_right :
+      pub vertices-comp-get-length-eq :
+      pub vertices-nil : (a : V) → vertices ⦃quiV = quiV⦄ {b = a} Path.nil ≡ a ∷ []
+      pub vertices-to_path : {i j : V} (e : i ⟶q⟨ quiV ⟩ j) → vertices (Hom-to_path e) ≡ i ∷ j ∷ []
+      pub vertices-to_path-tail :
+      unfolding comp length
+      unfolding length
+      unfolding length
+      unfolding length
+      unfolding List.tail
+      unfolding List.tail vertices comp
+      unfolding Nat.sub length
+      unfolding Nat.sub length
+      unfolding vertices
+      unfolding vertices Hom-to_path
+      vertices-comp-get-length-eq {c} p₁ p₂ h =
+      vertices-nil a = refl
+      vertices-to_path e = refl
+      vertices-to_path-tail e = ap List.tail (vertices-to_path e)
+      where
+      where
+      where
+      where
+    -- The end vertex of a path. A path `p : Path a b` has `Path-end p ≡ b`.
+    -- The head of the vertices list is the start vertex
+    -- The head of the vertices list is the start vertex.
+    -- The list of vertices in a path, including the start and end vertices.
+    abbrev pub end {ℓ κ} : {V : Type ℓ} ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} → Path quiV a b → V
+    add_monoids, basics, cancel_orders, class_codes, lists, naturals, ordered_monoids, orders
+    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
+    Coded, List, ap, ap_proof, by_em, enc, eq_of_heq, obtain₂, obtain₃, or_elim, or_inl, refl, some,
+    drop_last-append-end-eq p =
+    end {b} c = b
+    end-cons p e = refl
+    get_elem-vertices-zero {V} ⦃quiV = qV⦄ (Path.cons p e) =
+    get_elem-vertices-zero {V} ⦃quiV = qV⦄ Path.nil = refl
+    length-eq-zero_iff {V} ⦃quiV⦄ {a} p = (λ h. go p h (HEq.refl p), λ e. rw e)
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ where
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ where
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ where
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V}
+    Nat-add_cancel_comm_monoid, is_right_cancel_add_of_add_right_reflect_le, nonpos_iff_eq-zero
+    pub drop_last-append-end-eq {ℓ κ} :
+    pub end-cons {ℓ κ} :
+    pub from mathlib.Combinatorics.Quiver.Path.Quiver.Path use
+    pub get_elem-vertices-zero {ℓ κ} :
+    pub length-eq-zero_iff {ℓ κ} :
+    pub start_mem-vertices {ℓ κ} :
+    pub vertices-comp {ℓ κ} :
+    pub vertices-get_last {ℓ κ} :
+    pub vertices-head-eq {ℓ κ} :
+    pub vertices-head? {ℓ κ} :
+    Quiver.Path.drop_last-append-end-eq, Quiver.Path.vertices-comp,
+    Quiver.Path.end-mem-vertices, Quiver.Path.vertices-nil, Quiver.Path.vertices-head?)
+    Quiver.Path.get_elem-vertices-zero, Quiver.Path.vertices-cons, Quiver.Path.vertices-to_path,
+    Quiver.Path.length-eq-zero_iff, Quiver.Path.vertices-get_last,
+    start_mem-vertices (Path.cons p e) =
+    start_mem-vertices Path.nil = List.mem-singleton.1 refl
+    subst, sym, witness₂, witness₃, ℕ, ∃₂, ∃₃, -◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌,
+    unfoldable pub from mathlib.Combinatorics.Quiver.Path.Quiver.Path use comp, length
+    unfoldable pub vertices {ℓ κ} :
+    unfolding length
+    unfolding List.get_last vertices
+    unfolding List.head vertices
+    unfolding List.head? Option.or vertices
+    unfolding vertices
+    unfolding vertices
+    unfolding vertices comp
+    vertices (Path.cons p e) = List.concat (vertices p) (end (Path.cons p e))
+    vertices {a} Path.nil = [ a ]
+    vertices-comp p (Path.cons q e) =
+    vertices-comp p Path.nil = sym (drop_last-append-end-eq p)
+    vertices-get_last {V} (Path.cons {c = c} p e) h = g (vertices p) h
+    vertices-get_last {V} Path.nil h = refl
+    vertices-head-eq {V} (Path.cons {c = c} p e) h =
+    vertices-head-eq {V} Path.nil h = refl
+    vertices-head? (Path.cons p e) =
+    vertices-head? Path.nil = refl
+    ◌∨₁◌, ◌≡◌, ◌≤◌
+  -- ### Path vertices decomposition
+  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero_of_add-eq-zero_left, sub_self
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use eq-zero_of_add-eq-zero_right, le-succ_iff
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_lt-succ, succ-pos
+  pub from mathlib.Base.Primitives.HEq use refl
+  pub from mathlib.Combinatorics.Quiver.Path.Quiver use Path
+  pub from mathlib.Core.Data.List.Basic.List use
+  pub from mathlib.Core.Data.List.BasicAux.List use get_elem-append_right
+  pub from mathlib.Core.Data.List.Lemmas.List use
+  pub from mathlib.Core.GetElem.List use has_get_elem
+  pub from mathlib.Core.Prelude.List use concat, get, length
+  pub from mathlib.Data.List.Basic.List use exists_mem_iff_get_elem, length-pos_iff_ne-nil
+  pub from mathlib.Data.Set.Defs.Set use ext_iff
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
+  pub mod Path where
+  pub mod Path where
+  pub mod Path where
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+  unfoldable pub from mathlib.Combinatorics.Quiver.Path.Quiver use Hom-to_path
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, head, head?, tail
+--
 --
 -- # Path Vertices
---
+-- Authors: Matteo Cipollina
+-- Copyright (c) 2025 Matteo Cipollina. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- This file provides lemmas for reasoning about the vertices of a path.
-
+-- ── rulesets
 from mathlib.Algebra.Arithmetic.NatInternalLinear use Linear-PolyCnstr-has_beq
 from mathlib.Base.Notation use ◌≢◌
 from mathlib.Combinatorics.Quiver.Basic use Quiver, ◌⟶q⟨◌⟩◌
 from mathlib.Combinatorics.Quiver.Path use Quiver-Path-coded
-use mathlib.Core.Data.Option.Basic.Option
-use mathlib.Core.Data.Order.Lemmas.Std
 from mathlib.Core.GetElem use get_elem, ◌⟬◌⟭'◌
-use mathlib.Core.Prelude.Fin
 from mathlib.Instances.Parts.Data use
-    add_monoids, basics, cancel_orders, class_codes, lists, naturals, ordered_monoids, orders
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    Nat-add_cancel_comm_monoid, is_right_cancel_add_of_add_right_reflect_le, nonpos_iff_eq-zero
 from mathlib.Prelude.Base use
-    Coded, List, ap, ap_proof, by_em, enc, eq_of_heq, obtain₂, obtain₃, or_elim, or_inl, refl, some,
-    subst, sym, witness₂, witness₃, ℕ, ∃₂, ∃₃, -◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌,
-    ◌∨₁◌, ◌≡◌, ◌≤◌
 from mathlib.Prelude.Basic use Bool-decidable_eq, Set-has_membership, lt_irrefl, set_of, ◌≍◌, ｛◌｝ˢ
 from std.List use [], ◌∷◌
-use std.Logic.Iff
 mod HEq where
-  pub from mathlib.Base.Primitives.HEq use refl
 mod List where
-  pub from mathlib.Core.Data.List.Basic.List use
-      append_assoc, concat-eq-append, drop_last, length-append
-  pub from mathlib.Core.Data.List.BasicAux.List use get_elem-append_right
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      drop_last-concat-get_last, get_last-mem, head?-append, length-drop_last, mem-append, mem-cons,
-      mem-singleton, not-mem-nil
-  pub from mathlib.Core.GetElem.List use has_get_elem
-  pub from mathlib.Core.Prelude.List use concat, get, length
-  pub from mathlib.Data.List.Basic.List use exists_mem_iff_get_elem, length-pos_iff_ne-nil
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, head, head?, tail
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero_of_add-eq-zero_left, sub_self
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use eq-zero_of_add-eq-zero_right, le-succ_iff
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_lt-succ, succ-pos
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-pub mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Path.Quiver use Path
-  unfoldable pub from mathlib.Combinatorics.Quiver.Path.Quiver use Hom-to_path
-
-  pub mod Path where
-    pub from mathlib.Combinatorics.Quiver.Path.Quiver.Path use
-        comp-cons, length-comp, length-nil, nil-at, nil-comp
-    unfoldable pub from mathlib.Combinatorics.Quiver.Path.Quiver.Path use comp, length
-
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext_iff
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
-
 pub mod Quiver where
-  pub mod Path where
-    -- The end vertex of a path. A path `p : Path a b` has `Path-end p ≡ b`.
-    abbrev pub end {ℓ κ} : {V : Type ℓ} ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} → Path quiV a b → V
-    end {b} c = b
-
-    pub end-cons {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b c : V} (p : Path quiV a b)
-        (e : b ⟶q⟨ quiV ⟩ c)
-        → end (Path.cons p e) ≡ c
-    end-cons p e = refl
-
-    -- The list of vertices in a path, including the start and end vertices.
-    unfoldable pub vertices {ℓ κ} :
-        {V : Type ℓ} ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} → Path quiV a b → List V
-    vertices {a} Path.nil = [ a ]
-    vertices (Path.cons p e) = List.concat (vertices p) (end (Path.cons p e))
-
-    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ where
-      pub vertices-nil : (a : V) → vertices ⦃quiV = quiV⦄ {b = a} Path.nil ≡ a ∷ []
-      unfolding vertices
-      vertices-nil a = refl
-
-      mod _ {a : V} where
-        pub vertices-cons : {b c : V} (p : Path quiV a b) (e : b ⟶q⟨ quiV ⟩ c)
-            → vertices (Path.cons p e) ≡ List.concat (vertices p) c
-        unfolding vertices
-        vertices-cons p e = refl
-
-        -- The vertex list of `cons`.
-        pub mem-vertices-cons : {b c : V} (p : Path quiV a b) (e : b ⟶q⟨ quiV ⟩ c) {x : V}
-            → x ∈ vertices (Path.cons p e) ↔ x ∈ vertices p ∨₁ x ≡ c
-        unfolding vertices
-        mem-vertices-cons p e =
-            rw List.concat-eq-append (Iff.trans List.mem-append (Iff.or Iff.rfl List.mem-singleton))
-
-        pub vertices_set-nil : set_of (◌∈ᵖ vertices (nil-at ⦃quiV = quiV⦄ {a = a})) ≡ ｛ a ｝ˢ
-        unfolding vertices
-        vertices_set-nil = Set.ext_iff.1 λ x.
-            Iff.trans Set.mem-of_pred
-              (Iff.trans List.mem-singleton (Iff.symm Set.mem-singleton_iff))
-
-        -- The length of vertices list equals path length plus one
-        pub vertices-length : {b : V} (p : Path quiV a b) → List.length (vertices p) ≡ length p + 1
-        unfolding vertices length
-        vertices-length Path.nil = refl
-        vertices-length (Path.cons {b = b'} p' _) =
-            simp (vertices-cons, List.concat-eq-append, List.length-append, vertices-length p')
-
-        pub length-vertices-pos : {b : V} (p : Path quiV a b) → 0 < List.length (vertices p)
-        length-vertices-pos p = rw (vertices-length p) (Nat.succ-pos (length p))
-
-        pub vertices-ne-nil : {b : V} (p : Path quiV a b) → vertices p ≢ []
-        vertices-ne-nil p = List.length-pos_iff_ne-nil.0 (length-vertices-pos p)
-
-    pub start_mem-vertices {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
-        → a ∈ vertices p
-    unfolding vertices
-    start_mem-vertices Path.nil = List.mem-singleton.1 refl
-    start_mem-vertices (Path.cons p e) =
-        rw List.concat-eq-append (List.mem-append.1 (or_inl (start_mem-vertices p)))
-
-    -- The head of the vertices list is the start vertex
-    pub vertices-head? {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
-        → List.head? (vertices p) ≡ some a
-    unfolding List.head? Option.or vertices
-    vertices-head? Path.nil = refl
-    vertices-head? (Path.cons p e) =
-        rw (List.concat-eq-append, List.head?-append, vertices-head? p) refl
-
-    -- The head of the vertices list is the start vertex.
-    pub vertices-head-eq {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
-        (h : vertices p ≢ [])
-        → List.head (vertices p) h ≡ a
-    unfolding List.head vertices
-    vertices-head-eq {V} Path.nil h = refl
-    vertices-head-eq {V} (Path.cons {c = c} p e) h =
-        hc (vertices p) c h (vertices-ne-nil p) ∙ vertices-head-eq p (vertices-ne-nil p)
-      where
-        hc : (l : List V) (x : V) (h : List.concat l x ≢ []) (h' : l ≢ [])
-            → List.head (List.concat l x) h ≡ List.head l h'
-        hc [] x h h' = absurd (h' refl)
-        hc (y ∷ l) x h h' = refl
-
-    pub get_elem-vertices-zero {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
-        → vertices p ⟬ 0 ⟭' length-vertices-pos p ≡ a
-    unfolding vertices
-    get_elem-vertices-zero {V} ⦃quiV = qV⦄ Path.nil = refl
-    get_elem-vertices-zero {V} ⦃quiV = qV⦄ (Path.cons p e) =
-        hd _ (length-vertices-pos p) ∙ get_elem-vertices-zero p
-      where
-        hd : {l : List V} {x : V} (h : 0 < List.length (List.concat l x)) (h0 : 0 < List.length l)
-            → List.concat l x ⟬ 0 ⟭' h ≡ l ⟬ 0 ⟭' h0
-        hd {l = []} h h0 = absurd (lt_irrefl 0 h0)
-        hd {l = y ∷ l'} h h0 = refl
-
-    pub vertices-get_last {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
-        (h : vertices p ≢ [])
-        → List.get_last (vertices p) h ≡ b
-    unfolding List.get_last vertices
-    vertices-get_last {V} Path.nil h = refl
-    vertices-get_last {V} (Path.cons {c = c} p e) h = g (vertices p) h
-      where
-        g : (l : List V) (k : List.concat l c ≢ []) → List.get_last (List.concat l c) k ≡ c
-        g [] k = refl
-        g [ y ] k = refl
-        g (y ∷ z ∷ l) k = g (z ∷ l) _
-
-    pub drop_last-append-end-eq {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V} (p : Path quiV a b)
-        → List.drop_last (vertices p) ++ b ∷ [] ≡ vertices p
-    drop_last-append-end-eq p =
-        ap (λ x. List.drop_last (vertices p) ++ x ∷ [])
-          (sym (vertices-get_last p (vertices-ne-nil p)))
-        ∙ List.drop_last-concat-get_last (vertices-ne-nil p)
-
-    pub vertices-comp {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b c : V} (p : Path quiV a b)
-        (q : Path quiV b c)
-        → vertices (comp p q) ≡ List.drop_last (vertices p) ++ vertices q
-    unfolding vertices comp
-    vertices-comp p Path.nil = sym (drop_last-append-end-eq p)
-    vertices-comp p (Path.cons q e) =
-        rw (List.concat-eq-append, List.concat-eq-append, vertices-comp p q, List.append_assoc)
-
-    pub length-eq-zero_iff {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a : V} (p : Path quiV a a)
-        → length p ≡ 0 ↔ p ≡ Path.nil
-    unfolding length
-    length-eq-zero_iff {V} ⦃quiV⦄ {a} p = (λ h. go p h (HEq.refl p), λ e. rw e)
-      where
-        go : {b : V} (q : Path quiV a b) → length q ≡ 0 → p ≍ q → p ≡ Path.nil
-        go Path.nil _ h = eq_of_heq h
-        go (Path.cons d x) h _ = cc only h
-
-    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ where
-      pub vertices-comp-get-length-eq :
-          {a b c : V} (p₁ : Path quiV a c) (p₂ : Path quiV c b)
-          (h : length p₁ < List.length (vertices (comp p₁ p₂)))
-          → List.get (vertices (comp p₁ p₂)) (Fin.mk (length p₁) h) ≡ c
-      unfolding Nat.sub length
-      vertices-comp-get-length-eq {c} p₁ p₂ h =
-          let n = length p₁ in
-          let e : List.length (List.drop_last (vertices p₁)) ≡ n =
-            rw (List.length-drop_last, vertices-length) refl in
-          subst (λ L. (k : n < List.length L) → List.get L (Fin.mk n k) ≡ c)
-            (sym (vertices-comp p₁ p₂))
-            (λ k. rw (List.get_elem-append_right (rw e (Std.le_refl n))) (
-              ap_proof (get_elem ⦃inst = List.has_get_elem⦄ (vertices p₂)) (rw e (Nat.sub_self n)) _
-              ∙ get_elem-vertices-zero p₂))
-            h
-
-      pub vertices-to_path : {i j : V} (e : i ⟶q⟨ quiV ⟩ j) → vertices (Hom-to_path e) ≡ i ∷ j ∷ []
-      unfolding vertices Hom-to_path
-      vertices-to_path e = refl
-
-      pub vertices-to_path-tail :
-          {i j : V} (e : i ⟶q⟨ quiV ⟩ j) → List.tail (vertices (Hom-to_path e)) ≡ j ∷ []
-      unfolding List.tail
-      vertices-to_path-tail e = ap List.tail (vertices-to_path e)
-
-      -- If a composition is `nil`, the left component has length zero (proved via lengths).
-      pub nil_of_comp-eq-nil_left :
-          {a b : V} {p : Path quiV a b} {q : Path quiV b a} (h : comp p q ≡ Path.nil) → length p ≡ 0
-      unfolding length
-      nil_of_comp-eq-nil_left {p} {q} h =
-          Nat.eq-zero_of_add-eq-zero_right (sym (length-comp p q) ∙ ap length h)
-
-      -- If a composition is `nil`, the right component must be `nil`
-      pub nil_of_comp-eq-nil_right :
-          {a b : V} {p : Path quiV a b} {q : Path quiV b a} (h : comp p q ≡ Path.nil) → length q ≡ 0
-      unfolding length
-      nil_of_comp-eq-nil_right {p} {q} h =
-          Nat.eq-zero_of_add-eq-zero_left (sym (length-comp p q) ∙ ap length h)
-
-      pub comp-eq-nil_iff : {a b : V} {p : Path quiV a b} {q : Path quiV b a}
-          → comp p q ≡ Path.nil ↔ length p ≡ 0 × length q ≡ 0
-      unfolding length
-      comp-eq-nil_iff {a} {p} {q} =
-          (λ h. (nil_of_comp-eq-nil_left h, nil_of_comp-eq-nil_right h), λ hs. go p q hs.0 hs.1)
-        where
-          go : {c : V} (p : Path quiV a c) (q : Path quiV c a)
-              → length p ≡ 0
-              → length q ≡ 0
-              → comp p q ≡ Path.nil
-          go Path.nil q hp hq = nil-comp q ∙ (length-eq-zero_iff q).0 hq
-          go (Path.cons d x) q hp hq = cc only hp
-
-      pub end-mem-vertices : {a b : V} (p : Path quiV a b) → b ∈ vertices p
-      end-mem-vertices p =
-          rw (vertices-get_last p (vertices-ne-nil p)) at (List.get_last-mem (vertices-ne-nil p))
-
-  -- ### Path vertices decomposition
-
-  pub mod Path where
-    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ where
-      -- Given a path `p : Path a b` and an index `n ≤ Path-length p`,
-      -- we can split `p ≡ Path-comp p₁ p₂` with `Quiver.Path.length p₁ ≡ n`.
-      pub exists_eq-comp_of_le-length : {a b : V} (p : Path quiV a b) {n : ℕ} (hn : n ≤ length p)
-          → ∃₃ λ (v : V) (p₁ : Path quiV a v) (p₂ : Path quiV v b). p ≡ comp p₁ p₂ × length p₁ ≡ n
-      unfolding comp length
-      exists_eq-comp_of_le-length {b} Path.nil hn =
-          rw (simp (length-nil, nonpos_iff_eq-zero) at hn)
-            (witness₃ b Path.nil Path.nil (refl, refl))
-      exists_eq-comp_of_le-length {b} (Path.cons {b = b'} p' e) hn =
-          or_elim (Nat.le-succ_iff.0 hn)
-            (λ h.
-              obtain₃ (exists_eq-comp_of_le-length p' h)
-                λ d p₁ p₂ (hp, hl). witness₃ d p₁ (Path.cons p₂ e) (simp (comp-cons, hp), hl))
-            λ h. rw h (witness₃ b (Path.cons p' e) Path.nil (refl, refl))
-
-    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {a b : V}
-        (p : Path quiV a b) where
-      -- A path `p` decomposes at the vertex sitting in position `n` of `Path-vertices p`
-      pub exists_eq-comp-and-length-eq_of_lt-length : (n : ℕ) (hn : n < List.length (vertices p))
-          → ∃₃ λ (v : V) (p₁ : Path quiV a v) (p₂ : Path quiV v b).
-            p ≡ comp p₁ p₂ × (length p₁ ≡ n × v ≡ vertices p ⟬ n ⟭' hn)
-      unfolding Nat.sub length
-      exists_eq-comp-and-length-eq_of_lt-length n hn =
-          obtain₃ (exists_eq-comp_of_le-length p (Nat.le_of_lt-succ (rw vertices-length at hn)))
-            λ v p₁ p₂ (hp, hl).
-              let g : (hn : n < List.length (vertices p)) → v ≡ vertices p ⟬ n ⟭' hn =
-                rw (hp, ← hl, vertices-comp)
-                  λ h. sym (
-                    List.get_elem-append_right {bs = vertices p₂}
-                      (simp (List.length-drop_last, vertices-length)
-                        (enc (Std.le_refl (length p₁))))
-                      {h₂ = h}
-                    ∙ z p₂ (length p₁ - List.length (List.drop_last (vertices p₁))) _
-                        (simp (List.length-drop_last, vertices-length, Nat.sub_self))) in
-              witness₃ v p₁ p₂ (hp, (hl, g hn))
-        where
-          z : {c d : V} (q : Path quiV c d) (i : ℕ) (h : i < List.length (vertices q))
-              → i ≡ 0
-              → vertices q ⟬ i ⟭' h ≡ c
-          z {c} q i h e =
-              subst (λ i. (h : i < List.length (vertices q)) → vertices q ⟬ i ⟭' h ≡ c) (sym e)
-                (λ _. get_elem-vertices-zero q) h
-
-      -- If a vertex `v` occurs in the list of vertices of a path `p : Path a b`, then `p` can be
-      -- decomposed as a concatenation of a subpath from `a` to `v` and a subpath from `v` to `b`.
-      pub exists_eq-comp_of_mem-vertices : {v : V} (hv : v ∈ vertices p)
-          → ∃₂ λ (p₁ : Path quiV a v) (p₂ : Path quiV v b). p ≡ comp p₁ p₂
-      exists_eq-comp_of_mem-vertices {v} hv =
-          obtain₂ ((List.exists_mem_iff_get_elem {p = λ x. v ≡ x}).0 (∣ (v, (hv, refl)) ∣₁))
-            λ n hn h.
-              obtain₃ (exists_eq-comp-and-length-eq_of_lt-length n hn) λ w p₁ p₂ (hp, (_, e)).
-                subst
-                  (λ w.
-                    (p₁ : Path quiV a w) (p₂ : Path quiV w b)
-                    → p ≡ comp p₁ p₂
-                    → ∃₂ λ (p₁ : Path quiV a v) (p₂ : Path quiV v b). p ≡ comp p₁ p₂)
-                  (h ∙ sym e) witness₂ p₁ p₂ hp
-
-      -- Split a path at the *last* occurrence of a vertex.
-      pub exists_eq-comp-and-not_mem-tail_of_mem-vertices : {v : V} (hv : v ∈ vertices p)
-          → ∃₂ λ (p₁ : Path quiV a v) (p₂ : Path quiV v b).
-            p ≡ comp p₁ p₂ × v ∉ List.tail (vertices p₂)
-      unfolding List.tail vertices comp
-      exists_eq-comp-and-not_mem-tail_of_mem-vertices {v} hv = go p hv
-        where
-          tailc : {w : V} (l : List V) → v ∉ List.tail l → v ≢ w → v ∉ List.tail (List.concat l w)
-          tailc [] t n m = List.not-mem-nil m
-          tailc (x ∷ l) t n m =
-              or_elim (List.mem-append.0 (rw List.concat-eq-append at m)) t
-                λ k. or_elim (List.mem-cons.0 k) n List.not-mem-nil
-
-          go : {d : V} (p : Path quiV a d)
-              → v ∈ vertices p
-              → ∃₂ λ (p₁ : Path quiV a v) (p₂ : Path quiV v d).
-                p ≡ comp p₁ p₂ × v ∉ List.tail (vertices p₂)
-          go Path.nil hv =
-              or_elim (List.mem-cons.0 hv)
-                (λ e. rw (← e) (witness₂ Path.nil Path.nil (refl, List.not-mem-nil)))
-                λ m. absurd (List.not-mem-nil m)
-          go {d = w} (Path.cons q e) hv =
-              by_em (v ≡ w)
-                (λ h.
-                  subst
-                    (λ x. ∃₂ λ (p₁ : Path quiV a x) (p₂ : Path quiV x w).
-                      Path.cons q e ≡ comp p₁ p₂ × x ∉ List.tail (vertices p₂))
-                    (sym h) (witness₂ (Path.cons q e) Path.nil (refl, List.not-mem-nil)))
-                λ n.
-                  or_elim ((mem-vertices-cons q e).0 hv)
-                    (λ m. obtain₂ (go q m) λ q₁ q₂ (hq, t).
-                      witness₂ q₁ (Path.cons q₂ e)
-                        (ap (λ r. Path.cons r e) hq, tailc (vertices q₂) t n))
-                    λ h. absurd (n h)
-
--- ── rulesets
+pub mod Quiver where
 pub ruleset simps = (Quiver.Path.vertices-length, Quiver.Path.vertices-head-eq,
-    Quiver.Path.length-eq-zero_iff, Quiver.Path.vertices-get_last,
-    Quiver.Path.drop_last-append-end-eq, Quiver.Path.vertices-comp,
-    Quiver.Path.get_elem-vertices-zero, Quiver.Path.vertices-cons, Quiver.Path.vertices-to_path,
-    Quiver.Path.end-mem-vertices, Quiver.Path.vertices-nil, Quiver.Path.vertices-head?)
+use mathlib.Core.Data.Option.Basic.Option
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.Fin
+use std.Logic.Iff

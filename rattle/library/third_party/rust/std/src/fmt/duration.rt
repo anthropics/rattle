@@ -1,137 +1,137 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (self.carry, self.fraction) = (1, 0);
+            f.pad_before(number.len(places).saturating_add(around), Alignment::Left)?
+            integer::show(f, true, self.fraction as u64, Radix::Decimal)?;
+            is_tie = is_tie && last == 0;
+            last = self.fraction % 10;
+            let around = sign.len().saturating_add(unit.chars().count());
+            return Ok(());
+            return self;
+            self.fraction /= 10;
+            self.fraction /= 10;
+            self.places -= 1;
+            self.places -= 1;
+            write_zeros(f, self.places.saturating_sub(digit_count(self.fraction as u64)))?;
+        "cannot convert float seconds to Duration: value is either too big or NaN"
+        "cannot convert float seconds to Duration: value is negative"
+        (Decimal { whole: (nanos / 1_000) as u64, carry: 0, fraction: nanos % 1_000, places: 3 }, "µs")
+        (Decimal { whole: (nanos / 1_000_000) as u64, carry: 0, fraction: nanos % 1_000_000, places: 6 }, "ms")
+        (Decimal { whole: nanos as u64, carry: 0, fraction: 0, places: 0 }, "ns")
+        (Decimal { whole: secs, carry: 0, fraction: nanos, places: 9 }, "s")
+        // The greatest `u64` has as many digits as the number after it.
+        ensures { specs.fmt.Shows specs.fmt.message f.old f.new result }
+        f.write_str(".")?;
+        if digit_count(self.fraction as u64) > self.places {
+        if last < 5 || last == 5 && is_tie && !is_odd {
+        if places == 0 {
+        if places == 0 { whole } else { whole.saturating_add(1).saturating_add(places) }
+        if self.places > 0 {
+        let (mut last, mut is_tie) = (0, true);
+        let is_odd = if self.places == 0 { self.whole % 2 == 1 } else { self.fraction % 2 == 1 };
+        let whole = digit_count(self.whole.saturating_add(self.carry));
+        None => 0,
+        None => 1,
+        None => number.trimmed(),
+        self
+        self
+        self.fraction += 1;
+        Some(_) => {
+        Some(place) => (place as usize).saturating_add(1),
+        Some(precision) => number.rounded(precision),
+        while self.places > 0 && self.fraction % 10 == 0 {
+        while self.places > precision {
+        wide::show(f, true, self.whole as u128 + self.carry as u128, Radix::Decimal)?;
+        write_zeros(f, places.saturating_sub(self.places))
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    // Unlike `Formatter::pad`, this doesn't cut the text at the precision.
+    /// A tie goes to an even digit.
+    /// How many characters it takes with that many places.
+    /// It ends at its last digit that isn't 0.
+    /// Zeros follow its own places. The formatter has no options.
+    carry: u64,
+    ensures { specs.fmt.Shows specs.fmt.message f.old f.new result }
+    f.debug_struct("TryFromFloatSecsError").field("kind", &kind).finish()
+    f.repeat(f.fill(), after)
+    f.replace_options(outer);
+    f.write_any(sign)?;
+    f.write_str(unit)?;
+    fn len(self, places: usize) -> usize {
+    fn rounded(mut self, precision: usize) -> Decimal {
+    fn show(self, places: usize, f: &mut Formatter<'_>) -> fmt::Result
+    fn trimmed(mut self) -> Decimal {
+    fraction: u32,
+    if error.is_negative() {
+    let (number, unit) = if secs > 0 {
+    let (secs, nanos) = (duration.as_secs(), duration.subsec_nanos());
+    let (sign, places) = (f.sign(true), f.precision().unwrap_or(number.places));
+    let after = match f.width() {
+    let kind = if error.is_negative() { Kind::Negative } else { Kind::OverflowOrNan };
+    let number = match f.precision() {
+    let outcome = number.show(places, f);
+    let outer = f.replace_options(Options::new());
+    match number.checked_ilog10() {
+    Negative,
+    outcome?;
+    OverflowOrNan,
+    places: usize,
+    whole: u64,
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    } else if nanos >= 1_000 {
+    } else if nanos >= 1_000_000 {
+    } else {
+    } else {
+    };
+    };
+    };
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
+#[partial]
 // Modified by Anthropic, 2026-12-14
-
 //! Showing a `Duration`, and the error in making one.
-
+/// `whole` and `carry` before the point, and `fraction` in `places` digits after it.
+/// In the largest unit that fits, such as `1.5s` or `20ms`.
+enum Kind {
+fn digit_count(number: u64) -> usize {
+impl Decimal {
+pub(super) fn debug_error(error: &TryFromFloatSecsError, f: &mut Formatter<'_>) -> fmt::Result {
+pub(super) fn message(error: &TryFromFloatSecsError) -> &'static str {
+pub(super) fn show(duration: Duration, f: &mut Formatter<'_>) -> fmt::Result
+struct Decimal {
 use core::time::{Duration, TryFromFloatSecsError};
 use crate::fmt::float::plain::write_zeros;
 use crate::fmt::formatter::Options;
 use crate::fmt::integer::{self, Radix, wide};
 use crate::fmt::{self, Alignment, Debug, Formatter};
-
-/// In the largest unit that fits, such as `1.5s` or `20ms`.
-pub(super) fn show(duration: Duration, f: &mut Formatter<'_>) -> fmt::Result
-    ensures { specs.fmt.Shows specs.fmt.message f.old f.new result }
 {
-    let (secs, nanos) = (duration.as_secs(), duration.subsec_nanos());
-    let (number, unit) = if secs > 0 {
-        (Decimal { whole: secs, carry: 0, fraction: nanos, places: 9 }, "s")
-    } else if nanos >= 1_000_000 {
-        (Decimal { whole: (nanos / 1_000_000) as u64, carry: 0, fraction: nanos % 1_000_000, places: 6 }, "ms")
-    } else if nanos >= 1_000 {
-        (Decimal { whole: (nanos / 1_000) as u64, carry: 0, fraction: nanos % 1_000, places: 3 }, "µs")
-    } else {
-        (Decimal { whole: nanos as u64, carry: 0, fraction: 0, places: 0 }, "ns")
-    };
-    let number = match f.precision() {
-        Some(precision) => number.rounded(precision),
-        None => number.trimmed(),
-    };
-    let (sign, places) = (f.sign(true), f.precision().unwrap_or(number.places));
-
-    // Unlike `Formatter::pad`, this doesn't cut the text at the precision.
-    let after = match f.width() {
-        Some(_) => {
-            let around = sign.len().saturating_add(unit.chars().count());
-            f.pad_before(number.len(places).saturating_add(around), Alignment::Left)?
-        }
-        None => 0,
-    };
-    f.write_any(sign)?;
-    let outer = f.replace_options(Options::new());
-    let outcome = number.show(places, f);
-    f.replace_options(outer);
-    outcome?;
-    f.write_str(unit)?;
-    f.repeat(f.fill(), after)
 }
-
-/// `whole` and `carry` before the point, and `fraction` in `places` digits after it.
-#[derive(Clone, Copy)]
-struct Decimal {
-    whole: u64,
-    carry: u64,
-    fraction: u32,
-    places: usize,
 }
-
-impl Decimal {
-    /// It ends at its last digit that isn't 0.
-    fn trimmed(mut self) -> Decimal {
-        while self.places > 0 && self.fraction % 10 == 0 {
-            self.fraction /= 10;
-            self.places -= 1;
-        }
-        self
-    }
-
-    /// A tie goes to an even digit.
-    fn rounded(mut self, precision: usize) -> Decimal {
-        let (mut last, mut is_tie) = (0, true);
-        while self.places > precision {
-            is_tie = is_tie && last == 0;
-            last = self.fraction % 10;
-            self.fraction /= 10;
-            self.places -= 1;
-        }
-        let is_odd = if self.places == 0 { self.whole % 2 == 1 } else { self.fraction % 2 == 1 };
-        if last < 5 || last == 5 && is_tie && !is_odd {
-            return self;
-        }
-
-        self.fraction += 1;
-        if digit_count(self.fraction as u64) > self.places {
-            (self.carry, self.fraction) = (1, 0);
-        }
-        self
-    }
-
-    /// How many characters it takes with that many places.
-    fn len(self, places: usize) -> usize {
-        // The greatest `u64` has as many digits as the number after it.
-        let whole = digit_count(self.whole.saturating_add(self.carry));
-        if places == 0 { whole } else { whole.saturating_add(1).saturating_add(places) }
-    }
-
-    /// Zeros follow its own places. The formatter has no options.
-    fn show(self, places: usize, f: &mut Formatter<'_>) -> fmt::Result
-        ensures { specs.fmt.Shows specs.fmt.message f.old f.new result }
-    {
-        wide::show(f, true, self.whole as u128 + self.carry as u128, Radix::Decimal)?;
-        if places == 0 {
-            return Ok(());
-        }
-        f.write_str(".")?;
-        if self.places > 0 {
-            write_zeros(f, self.places.saturating_sub(digit_count(self.fraction as u64)))?;
-            integer::show(f, true, self.fraction as u64, Radix::Decimal)?;
-        }
-        write_zeros(f, places.saturating_sub(self.places))
-    }
 }
-
-fn digit_count(number: u64) -> usize {
-    match number.checked_ilog10() {
-        Some(place) => (place as usize).saturating_add(1),
-        None => 1,
-    }
 }
-
-#[partial]
-pub(super) fn debug_error(error: &TryFromFloatSecsError, f: &mut Formatter<'_>) -> fmt::Result {
-    let kind = if error.is_negative() { Kind::Negative } else { Kind::OverflowOrNan };
-    f.debug_struct("TryFromFloatSecsError").field("kind", &kind).finish()
 }
-
-#[derive(Clone, Copy, Debug)]
-enum Kind {
-    Negative,
-    OverflowOrNan,
 }
-
-pub(super) fn message(error: &TryFromFloatSecsError) -> &'static str {
-    if error.is_negative() {
-        "cannot convert float seconds to Duration: value is negative"
-    } else {
-        "cannot convert float seconds to Duration: value is either too big or NaN"
-    }
 }

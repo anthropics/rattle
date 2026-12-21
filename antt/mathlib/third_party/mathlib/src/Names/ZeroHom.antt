@@ -1,36 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ZeroHom`.
 
-pub from mathlib.Algebra.Group.Hom.Basic.ZeroHom use
+
     add-comp, add_apply, coe-add, coe-neg, coe-sub, has_add, has_neg, has_sub, neg-comp, neg_apply,
-    sub-comp, sub_apply
-pub from mathlib.Algebra.Group.Hom.Defs use ZeroHom
-pub from mathlib.Algebra.Group.Hom.Defs.ZeroHom use
+    add_comm_group, add_comm_monoid, add_group, add_monoid, has_nsmul, has_zsmul, is_cancel_add,
     cancel_left, cancel_right, coded, coe-coe, coe-comp, coe-copy, coe-copy-eq, coe-id, coe-mk,
+    coe-smul, is_central_scalar, is_scalar_tower, mul_action_with_zero, smul-comp, smul_apply,
     comp, comp-id, comp-zero, comp_apply, comp_assoc, ext, ext_iff, fun_like, has_zero, id, id-comp,
     id_apply, inhabited, inverse_apply, map-zero, map-zero', mk, mk-coe, subsingleton,
-    to_fun-eq-coe, zero-comp, zero_apply, zero_hom_class
-unfoldable pub from mathlib.Algebra.Group.Hom.Defs.ZeroHom use copy, inverse
-pub from mathlib.Algebra.Group.Hom.Instances.ZeroHom use
-    add_comm_group, add_comm_monoid, add_group, add_monoid, has_nsmul, has_zsmul, is_cancel_add,
     is_left_cancel_add, is_right_cancel_add, nsmul_apply, zsmul_apply
-pub from mathlib.Algebra.Group.Pi.Lemmas.ZeroHom use coe-single, single_apply
-unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.ZeroHom use single
-pub from mathlib.Algebra.GroupWithZero.Action.Defs.ZeroHom use smul_zero_class
-pub from mathlib.Algebra.GroupWithZero.Action.Hom.ZeroHom use
-    coe-smul, is_central_scalar, is_scalar_tower, mul_action_with_zero, smul-comp, smul_apply,
-    smul_comm_class, smul_with_zero, smul_zero_class_zero_hom
-pub from mathlib.Algebra.Module.Hom.ZeroHom use has_module
-pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.ZeroHom use
-    with_bot_map_apply, with_top_map_apply
-unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.ZeroHom use
-    with_bot_map, with_top_map
-unfoldable pub from mathlib.Data.ENat.Basic.ZeroHom use enat_map
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Group.Hom.Basic.ZeroHom.add_apply,
     mathlib.Algebra.Group.Hom.Basic.ZeroHom.neg_apply,
     mathlib.Algebra.Group.Hom.Basic.ZeroHom.sub_apply,
     mathlib.Algebra.Group.Hom.Defs.ZeroHom.coe-coe, mathlib.Algebra.Group.Hom.Defs.ZeroHom.coe-comp,
@@ -50,3 +27,26 @@ pub ruleset simps = (mathlib.Algebra.Group.Hom.Basic.ZeroHom.add_apply,
     mathlib.Algebra.GroupWithZero.Action.Hom.ZeroHom.smul_apply,
     mathlib.Algebra.Order.Monoid.Unbundled.WithTop.ZeroHom.with_bot_map_apply,
     mathlib.Algebra.Order.Monoid.Unbundled.WithTop.ZeroHom.with_top_map_apply)
+    smul_comm_class, smul_with_zero, smul_zero_class_zero_hom
+    sub-comp, sub_apply
+    to_fun-eq-coe, zero-comp, zero_apply, zero_hom_class
+    with_bot_map, with_top_map
+    with_bot_map_apply, with_top_map_apply
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `ZeroHom`.
+-- ── rulesets
+pub from mathlib.Algebra.Group.Hom.Basic.ZeroHom use
+pub from mathlib.Algebra.Group.Hom.Defs use ZeroHom
+pub from mathlib.Algebra.Group.Hom.Defs.ZeroHom use
+pub from mathlib.Algebra.Group.Hom.Instances.ZeroHom use
+pub from mathlib.Algebra.Group.Pi.Lemmas.ZeroHom use coe-single, single_apply
+pub from mathlib.Algebra.GroupWithZero.Action.Defs.ZeroHom use smul_zero_class
+pub from mathlib.Algebra.GroupWithZero.Action.Hom.ZeroHom use
+pub from mathlib.Algebra.Module.Hom.ZeroHom use has_module
+pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.ZeroHom use
+pub ruleset simps = (mathlib.Algebra.Group.Hom.Basic.ZeroHom.add_apply,
+unfoldable pub from mathlib.Algebra.Group.Hom.Defs.ZeroHom use copy, inverse
+unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.ZeroHom use single
+unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.ZeroHom use
+unfoldable pub from mathlib.Data.ENat.Basic.ZeroHom use enat_map

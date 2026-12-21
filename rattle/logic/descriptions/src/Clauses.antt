@@ -1,9 +1,80 @@
+
+
+
+
+
+
+
+
+
+
+
+              fobservation ((clauses a.ghost).Ensures a.models o.0) ⋆ starred.post a o.0 o.1 ]
+            (λ a _. fobservation ((clauses a.ghost).Requires a.models) ⋆ starred.pre a)
+            (λ a _. fobservation ((clauses a.ghost).Requires a.models))
+            λ a _ m. fobservation ((clauses a.ghost).Ensures a.models m) ]
+            λ a _ o.
+          exit = λ a v o. fgiven (v ≡ o.1) (typed_signature.exit a v o.0);
+          Out = Model × Value;
+        (record typed_signature {
+        [ a_triple (Unit {𝓁}) (λ a _. (clauses a.ghost).needs a.models)
+        [ a_triple (Unit {𝓁}) (λ a _. (clauses a.ghost).needs a.models)
+        fleft receiver (clauses a.ghost).parameters a.values (fown (clauses a.ghost).result m v);
+        })
+      (pointer_of (first_value values))
+      header
+      header typed_signature
+    (clauses : Ghost → Clauses) where
+    arguments = λ a. from_values (spread (clauses a.ghost).parameters a.values);
+    bounds = [];
+    cond may_be_pinned fpinned fplace (arg_0 parameters) (left_of m)
+    during = λ a. (clauses a.ghost).during;
+    entry = λ a. farguments receiver (clauses a.ghost).parameters a.models a.values;
+    exit = λ a v m.
+    froom (arg_0 parameters) (pointer_of (first_value values)) ⋆ result
+    In = Arguments Ghost;
+    Out = Model;
+    parameters = parameters;
+    permissions = none;
+    result = result;
+    ⋆ ffields (arg_1 parameters) (right_of m) (other_values values)
+  -- What the types own on entry and on exit.
+  abbrev pub fensures* : Option (Starred Ghost) → (result : Model) → Value → Formula
+  abbrev pub frequires* : Option (Starred Ghost) → Formula
+  abbrev pub header_for : Option (Starred Ghost) → Header
+  abbrev pub typed_signature : Signature
+  fensures* (some starred) m v = starred.post a m v
+  fensures* none _ _ = ftrue
+  frequires* (some starred) = starred.pre a
+  frequires* none = ftrue
+  header_for (some starred) =
+  header_for none =
+  pub during : Lifetime
+  pub Ensures : (arguments result : Model) → Ends → Type 𝓁
+  pub ghost : Ghost
+  pub models : Model
+  pub needs : (arguments : Model) → Needs
+  pub parameters : Name
+  pub post : Arguments Ghost → (result : Model) → Value → Formula
+  pub pre : Arguments Ghost → Formula
+  pub Requires : (arguments : Model) → Ends → Type 𝓁
+  pub result : Name
+  pub values : Values
+  typed_signature = record {
+  }
+-- A signature with plain clauses, as one triple of a spec.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A signature with plain clauses, as one triple of a spec.
-
-mod Clauses {𝓁} where
+-- The clauses read one model that lists the arguments', and may speak of last values.
+-- What `requires*` and `ensures*` say. Unlike a plain clause, they can own something.
+-- What a caller picks. The ghost has the lifetimes and any ghost parameters.
+-- What the callee gives back: its result, and any place that it emptied.
+abbrev pub farguments : Receiver → (parameters : Name) → Model → Values → Formula
+abbrev pub fleft : Receiver → (parameters : Name) → Values → (result : Formula) → Formula
+farguments (in_place may_be_pinned) parameters m values =
+farguments as_a_value parameters m values = ffields parameters m values
+fleft (in_place _) parameters values result =
+fleft as_a_value _ _ result = result
 from RattleDescriptions.Calls use Receiver, as_a_value, in_place
 from RattleLanguage.Types use Concrete
 from RattleLanguage.Value use Value, Values, from_values
@@ -23,80 +94,9 @@ from std.Bool use cond
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
-
--- The clauses read one model that lists the arguments', and may speak of last values.
-pub record Clauses : Type (𝓁 + 1) where
-  pub parameters : Name
-  pub result : Name
-  pub during : Lifetime
-  pub needs : (arguments : Model) → Needs
-  pub Requires : (arguments : Model) → Ends → Type 𝓁
-  pub Ensures : (arguments result : Model) → Ends → Type 𝓁
-
--- What a caller picks. The ghost has the lifetimes and any ghost parameters.
-pub record Arguments (Ghost : Type 𝓁) : Type 𝓁 where
-  pub ghost : Ghost
-  pub models : Model
-  pub values : Values
-
-abbrev pub farguments : Receiver → (parameters : Name) → Model → Values → Formula
-farguments as_a_value parameters m values = ffields parameters m values
-farguments (in_place may_be_pinned) parameters m values =
-    cond may_be_pinned fpinned fplace (arg_0 parameters) (left_of m)
-      (pointer_of (first_value values))
-    ⋆ ffields (arg_1 parameters) (right_of m) (other_values values)
-
--- What the callee gives back: its result, and any place that it emptied.
-abbrev pub fleft : Receiver → (parameters : Name) → Values → (result : Formula) → Formula
-fleft as_a_value _ _ result = result
-fleft (in_place _) parameters values result =
-    froom (arg_0 parameters) (pointer_of (first_value values)) ⋆ result
-
--- What `requires*` and `ensures*` say. Unlike a plain clause, they can own something.
-pub record Starred (Ghost : Type 𝓁) : Type (𝓁 + 1) where
-  pub pre : Arguments Ghost → Formula
-  pub post : Arguments Ghost → (result : Model) → Value → Formula
-
-mod _ {Ghost : Type 𝓁} (a : Arguments Ghost) where
-  abbrev pub frequires* : Option (Starred Ghost) → Formula
-  frequires* none = ftrue
-  frequires* (some starred) = starred.pre a
-
-  abbrev pub fensures* : Option (Starred Ghost) → (result : Model) → Value → Formula
-  fensures* none _ _ = ftrue
-  fensures* (some starred) m v = starred.post a m v
-
 mod _ (receiver : Receiver) (parameters : List Concrete) (result : Concrete) (Ghost : Type 𝓁)
-    (clauses : Ghost → Clauses) where
-  -- What the types own on entry and on exit.
-  abbrev pub typed_signature : Signature
-  typed_signature = record {
-    bounds = [];
-    permissions = none;
-    parameters = parameters;
-    result = result;
-    In = Arguments Ghost;
-    Out = Model;
-    arguments = λ a. from_values (spread (clauses a.ghost).parameters a.values);
-    during = λ a. (clauses a.ghost).during;
-    entry = λ a. farguments receiver (clauses a.ghost).parameters a.models a.values;
-    exit = λ a v m.
-        fleft receiver (clauses a.ghost).parameters a.values (fown (clauses a.ghost).result m v);
-  }
-
-  abbrev pub header_for : Option (Starred Ghost) → Header
-  header_for none =
-      header typed_signature
-        [ a_triple (Unit {𝓁}) (λ a _. (clauses a.ghost).needs a.models)
-            (λ a _. fobservation ((clauses a.ghost).Requires a.models))
-            λ a _ m. fobservation ((clauses a.ghost).Ensures a.models m) ]
-  header_for (some starred) =
-      header
-        (record typed_signature {
-          Out = Model × Value;
-          exit = λ a v o. fgiven (v ≡ o.1) (typed_signature.exit a v o.0);
-        })
-        [ a_triple (Unit {𝓁}) (λ a _. (clauses a.ghost).needs a.models)
-            (λ a _. fobservation ((clauses a.ghost).Requires a.models) ⋆ starred.pre a)
-            λ a _ o.
-              fobservation ((clauses a.ghost).Ensures a.models o.0) ⋆ starred.post a o.0 o.1 ]
+mod _ {Ghost : Type 𝓁} (a : Arguments Ghost) where
+mod Clauses {𝓁} where
+pub record Arguments (Ghost : Type 𝓁) : Type 𝓁 where
+pub record Clauses : Type (𝓁 + 1) where
+pub record Starred (Ghost : Type 𝓁) : Type (𝓁 + 1) where

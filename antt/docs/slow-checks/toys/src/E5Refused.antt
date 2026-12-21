@@ -1,35 +1,35 @@
--- expect: accept
+
+
+
+
+
+
+
+
+  pub elems : N
+  s : N → N
+  z : N
 -- Copyright 2026 Anthropic PBC
+-- expect: accept
 -- SPDX-License-Identifier: Apache-2.0
 -- Toy of docs/slow-checks/5-order.md: `plain` of E5OneProdLast as the declaration `same`, made larger.
-pub data N : Type 0 where
-  z : N
-  s : N → N
-
-pub record Box : Type 0 where
-  pub elems : N
-
-abbrev univ : Box → N
-univ b = b.elems
-
 abbrev inst : N → Box
-inst n = record { elems = n }
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : N → N → N
-z + n = n
-s m + n = s (m + n)
-
-abbrev pow2 : N → N
-pow2 z = s z
-pow2 (s n) = pow2 n + pow2 n
-
 abbrev loop : N → N → N
-loop z x = x
-loop (s n) x = loop n (s x)
-
+abbrev pow2 : N → N
 abbrev prod : N → N
+abbrev univ : Box → N
+abbrev ◌+◌ : N → N → N
+infixl 6 ◌+◌
+inst n = record { elems = n }
+loop (s n) x = loop n (s x)
+loop z x = x
+pow2 (s n) = pow2 n + pow2 n
+pow2 z = s z
 prod x = loop (pow2 20) x
-
+pub data N : Type 0 where
+pub record Box : Type 0 where
+s m + n = s (m + n)
 same : (x : N) → Id N (univ (inst (prod x))) (prod x)
 same x = refl
+univ b = b.elems
+z + n = n

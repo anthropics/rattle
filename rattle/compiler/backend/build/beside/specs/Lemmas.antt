@@ -1,8 +1,60 @@
+
+
+
+
+
+
+
+
+
+          it.if_closed (correct_is_closed limits linux_calls crates verified.typed verified.loads));
+        executable_meets_claim verified (file_of bytes) (
+      IsCompiledBeside no_foreign_code limits config crates main bytes
+      → BuildsBeside more limits config crates main bytes
+      → IsBuiltFrom limits config crates main bytes
+      → IsBuiltFrom limits config crates main bytes
+    (foreign : Foreign)
+    is_compiled = it.if_closed;
+    meets = λ _ verified.
+    rw within.is_whole (in_right it within.before _ (in_left it part within.after listed))
+    {bytes : List ℕ} where
+    {uses_avx512 : Bool} {more : List Definition} {functions : List (Named Function)}
+    → (id : ℕ) → Lacks more id
+    → (it : Definition) → IsIn it part
+    → Beside functions
+    → foreign id ≡ no_foreign_code id
+    → HoldsForeign uses_avx512 foreign more
+    → HoldsForeign uses_avx512 foreign more
+    → IsClosed (with_foreign program foreign)
+    → IsClosed (with_foreign program foreign)
+    → IsClosed program
+    → IsClosed program
+    → IsIn it whole
+    → IsPartOf part whole
+    → IsTame foreign
+    → LacksAll more functions
+  avoids = λ it listed. is_unused holds it.id (lacks.each it listed);
+  bodies = it.bodies;
+  builds_alone it = is_built_alone (it.each no_foreign_code (holds_no_foreign _) no_code_is_tame)
+  foreign = foreign;
+  is_built_alone it = record {
+  is_tame = is_tame;
+  methods = it.methods;
+  pub builds_alone : {more : List Definition}
+  pub is_built_alone :
+  static_functions = it.static_functions;
+  static_terms = it.static_terms;
+  static_values = it.static_values;
+  terms = it.terms;
+  | inl is_absent ↦ is_absent
+  | inr (it, _) ↦ absurd (lacks.each _ it.is_defined.is_listed it.is_defined.has_symbol)
+  }
+-- Adding foreign code to a program, and having none.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Adding foreign code to a program, and having none.
-
+]
+abbrev pub beside_of :
+beside_of foreign holds is_tame lacks = record {
 from Prim.Native.Nat use ℕ
 from Rattle.beside.specs.Beside use Beside, BuildsBeside, IsCompiledBeside, Lacks, LacksAll
 from Rattle.codegen.specs.Closed use IsClosed
@@ -29,66 +81,14 @@ from std.Bool use Bool
 from std.List use List
 from std.Logic use inl, inr
 from std.Path use ◌≡◌
-
-pub still_closed : (program : Program) (foreign : Foreign)
-    → IsClosed program
-    → IsClosed (with_foreign program foreign)
-still_closed _ _ it = record {
-  terms = it.terms;
-  methods = it.methods;
-  bodies = it.bodies;
-  static_terms = it.static_terms;
-  static_functions = it.static_functions;
-  static_values = it.static_values;
-}
-
-pub was_closed : (program : Program) (foreign : Foreign)
-    → IsClosed (with_foreign program foreign)
-    → IsClosed program
-was_closed program foreign = still_closed (with_foreign program foreign) program.foreign
-
-pub is_unused : {uses_avx512 : Bool} {foreign : Foreign} {more : List Definition}
-    → HoldsForeign uses_avx512 foreign more
-    → (id : ℕ) → Lacks more id
-    → foreign id ≡ no_foreign_code id
-is_unused holds id lacks = elim (holds.each id) [
-  | inl is_absent ↦ is_absent
-  | inr (it, _) ↦ absurd (lacks.each _ it.is_defined.is_listed it.is_defined.has_symbol)
-]
-
-pub in_whole : {part whole : List Definition}
-    → IsPartOf part whole
-    → (it : Definition) → IsIn it part
-    → IsIn it whole
 in_whole {part} within it listed =
-    rw within.is_whole (in_right it within.before _ (in_left it part within.after listed))
-
-abbrev pub beside_of :
-    {uses_avx512 : Bool} {more : List Definition} {functions : List (Named Function)}
-    (foreign : Foreign)
-    → HoldsForeign uses_avx512 foreign more
-    → IsTame foreign
-    → LacksAll more functions
-    → Beside functions
-beside_of foreign holds is_tame lacks = record {
-  foreign = foreign;
-  is_tame = is_tame;
-  avoids = λ it listed. is_unused holds it.id (lacks.each it listed);
-}
-
+is_unused holds id lacks = elim (holds.each id) [
 mod _ {limits : CompilationConfig} {config : RuntimeConfig} {crates : List CrateCode} {main : ℕ}
-    {bytes : List ℕ} where
-  pub is_built_alone :
-      IsCompiledBeside no_foreign_code limits config crates main bytes
-      → IsBuiltFrom limits config crates main bytes
-  is_built_alone it = record {
-    meets = λ _ verified.
-        executable_meets_claim verified (file_of bytes) (
-          it.if_closed (correct_is_closed limits linux_calls crates verified.typed verified.loads));
-    is_compiled = it.if_closed;
-  }
-
-  pub builds_alone : {more : List Definition}
-      → BuildsBeside more limits config crates main bytes
-      → IsBuiltFrom limits config crates main bytes
-  builds_alone it = is_built_alone (it.each no_foreign_code (holds_no_foreign _) no_code_is_tame)
+pub in_whole : {part whole : List Definition}
+pub is_unused : {uses_avx512 : Bool} {foreign : Foreign} {more : List Definition}
+pub still_closed : (program : Program) (foreign : Foreign)
+pub was_closed : (program : Program) (foreign : Foreign)
+still_closed _ _ it = record {
+was_closed program foreign = still_closed (with_foreign program foreign) program.foreign
+}
+}

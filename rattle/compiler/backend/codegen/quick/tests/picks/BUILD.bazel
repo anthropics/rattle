@@ -1,15 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
 
-# Not proved, so run it only in a sandbox.
-printing_test(
-    name = "flat_picks",
-    const_eval = True,
-    in_source = True,
-    proved = False,
-    deps = [
         "//compiler/backend/abi/layout",
         "//compiler/backend/codegen/baseline/tests/programs:test_programs",
         "//compiler/backend/codegen/baseline:x64_backend",
@@ -18,4 +8,14 @@ printing_test(
         "//compiler/mir",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    in_source = True,
+    name = "flat_picks",
+    proved = False,
+# Copyright 2026 Anthropic PBC
+# Not proved, so run it only in a sandbox.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//compiler/test-harness:defs.bzl", "printing_test")
+printing_test(

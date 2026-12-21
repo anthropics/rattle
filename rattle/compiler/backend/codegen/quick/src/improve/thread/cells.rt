@@ -1,29 +1,29 @@
+
+
+
+
+
+
+    pub bits: u64,
+    pub bytes: u8,
+    pub known: Known,
+    pub known: Known,
+    pub new: Value,
+    pub old: Value,
+    pub variable: Variable,
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What is known on a way.
-
-use flat_ir::{Value, Variable};
-
-/// The low bytes of a word.
-#[derive(Clone, Copy)]
-pub struct Known {
-    pub bytes: u8,
-    pub bits: u64,
-}
-
-pub const UNKNOWN: Known = Known { bytes: 0, bits: 0 };
-
 /// A value of the old program, and the new one that is the same.
-#[derive(Clone, Copy)]
+/// The low bytes of a word.
+pub const UNKNOWN: Known = Known { bytes: 0, bits: 0 };
 pub struct Cell {
-    pub old: Value,
-    pub new: Value,
-    pub known: Known,
-}
-
-#[derive(Clone, Copy)]
 pub struct Held {
-    pub variable: Variable,
-    pub known: Known,
+pub struct Known {
+use flat_ir::{Value, Variable};
+}
+}
 }

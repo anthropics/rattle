@@ -1,71 +1,71 @@
+
+
+
+
+
+              (rw way.in-Body.is way.leaves.ensures.value)))
+              (rw way.in-Inside.is way.alone.ensures.value)))
+              (way.borrow-alone-in-Inside.new, way.borrow-alone.new) _
+              (way.borrow-leaves-in-Body.new, way.borrow-leaves.new) _
+            (goes_lifted it (view known.args.self.old) known.args.task
+            (goes_lifted it (view known.args.self.old) known.args.task
+            (holding known.args.self.old way.borrow-alone-in-Inside.new way.borrow-alone.new)
+            (holding known.args.self.old way.borrow-leaves-in-Body.new way.borrow-leaves.new)
+            way.alone.result refl
+            way.leaves.result refl
+            way.value-is)
+            way.value-is)
+          (goes_borrowed view names (lifted it) known.args.self.old known.args.task
+          (goes_borrowed view names (lifted it) known.args.self.old known.args.task
+          exits = generics.R-Rewriter.exits;
+          exits = generics.R-Rewriter.exits;
+          reading = generics.R-Rewriter.reading;
+          reading = generics.R-Rewriter.reading;
+          rewriting = generics.R-Rewriter.rewriting;
+          rewriting = generics.R-Rewriter.rewriting;
+          scoping = generics.R-Rewriter.scoping;
+          scoping = generics.R-Rewriter.scoping;
+          table = generics.R-Rewriter.table;
+          table = generics.R-Rewriter.table;
+          typing = generics.R-Rewriter.typing;
+          typing = generics.R-Rewriter.typing;
+        let it = steps (record {
+        let it = steps (record {
+        rw (ended_at known.args.self known.end-self, way.self-rewriter-is, way.self-out-is,
+        rw (ended_at known.args.self known.end-self, way.self-rewriter-is, way.self-out-is,
+        }) in
+        }) in
+    | inl way ↦
+    | inr way ↦
+    → goal.walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-start-returns-goal
+    ⦃hidden-0 : body-BodyBuf-read-Hidden⦄ ⦃hidden-1 : buffers-ArmBuf-read-Hidden⦄
+  ];
+  goes = elim known.match-task.branch [
+  out = record it.out { old = out };
+  rewriter = record it.rewriter { old = rewriter };
+  shrinks = elim known.match-task.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ];
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod ImplMachineTaskBForRewriteXRStart {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+abbrev holding : {R : Type 0} → Rewrite R → R → Writer → Rewrite R
+abbrev names : {R : Type 0} → Rewrite R → R × Writer
+abbrev view : {R : Type 0} → Rewrite R → R × Writer
 from Prim.Native.Nat use ◌-◌
 from Rattle.mir.contracts {𝓁} use body-BodyBuf-read-Hidden, buffers-ArmBuf-read-Hidden
-use Rattle.mir_optimizer.crate.needs {𝓁} as goal
 from Rattle.mir_optimizer.crate.proofs.Borrows {𝓁} use ended_at
 from Rattle.mir_optimizer.specs.Steps.Rewriting use steps
 from Rattle.mir_optimizer.types use walk-rewriting-Rewrite as Rewrite, writer-Writer as Writer
 from Rattle.stack.specs.Lemmas.Contracts use goes_borrowed, goes_lifted
 from Rattle.stack.specs.Machine use lifted
+from RattleGenerated.Prelude use ThisTarget
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl
-
-abbrev view : {R : Type 0} → Rewrite R → R × Writer
-view it = (it.rewriter.old, it.out.old)
-
-abbrev names : {R : Type 0} → Rewrite R → R × Writer
-names it = (it.rewriter.new, it.out.new)
-
-abbrev holding : {R : Type 0} → Rewrite R → R → Writer → Rewrite R
 holding it rewriter out = record {
-  rewriter = record it.rewriter { old = rewriter };
-  out = record it.out { old = out };
-}
-
+mod ImplMachineTaskBForRewriteXRStart {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+names it = (it.rewriter.new, it.out.new)
 pub walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-start-returns :
-    ⦃hidden-0 : body-BodyBuf-read-Hidden⦄ ⦃hidden-1 : buffers-ArmBuf-read-Hidden⦄
-    → goal.walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-start-returns-goal
+use Rattle.mir_optimizer.crate.needs {𝓁} as goal
+view it = (it.rewriter.old, it.out.old)
 walk-rewriting-impl-Machine-Task-b-for-Rewrite-x-R-start-returns generics known = record {
-  goes = elim known.match-task.branch [
-    | inl way ↦
-        let it = steps (record {
-          rewriting = generics.R-Rewriter.rewriting;
-          table = generics.R-Rewriter.table;
-          scoping = generics.R-Rewriter.scoping;
-          exits = generics.R-Rewriter.exits;
-          reading = generics.R-Rewriter.reading;
-          typing = generics.R-Rewriter.typing;
-        }) in
-        rw (ended_at known.args.self known.end-self, way.self-rewriter-is, way.self-out-is,
-            way.value-is)
-          (goes_borrowed view names (lifted it) known.args.self.old known.args.task
-            (holding known.args.self.old way.borrow-leaves-in-Body.new way.borrow-leaves.new)
-            way.leaves.result refl
-            (goes_lifted it (view known.args.self.old) known.args.task
-              (way.borrow-leaves-in-Body.new, way.borrow-leaves.new) _
-              (rw way.in-Body.is way.leaves.ensures.value)))
-    | inr way ↦
-        let it = steps (record {
-          rewriting = generics.R-Rewriter.rewriting;
-          table = generics.R-Rewriter.table;
-          scoping = generics.R-Rewriter.scoping;
-          exits = generics.R-Rewriter.exits;
-          reading = generics.R-Rewriter.reading;
-          typing = generics.R-Rewriter.typing;
-        }) in
-        rw (ended_at known.args.self known.end-self, way.self-rewriter-is, way.self-out-is,
-            way.value-is)
-          (goes_borrowed view names (lifted it) known.args.self.old known.args.task
-            (holding known.args.self.old way.borrow-alone-in-Inside.new way.borrow-alone.new)
-            way.alone.result refl
-            (goes_lifted it (view known.args.self.old) known.args.task
-              (way.borrow-alone-in-Inside.new, way.borrow-alone.new) _
-              (rw way.in-Inside.is way.alone.ensures.value)))
-  ];
-  shrinks = elim known.match-task.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ];
+}
 }

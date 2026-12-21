@@ -1,36 +1,217 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov, Johannes Hölzl
--- Modified by Anthropic, 2026-12-13
---
--- # Order continuity
---
--- We say that a function is *left order continuous* if it sends all least upper bounds
--- to least upper bounds. The order dual notion is called *right order continuity*.
---
--- For monotone functions `ℝ → ℝ` these notions correspond to the usual left and right continuity.
---
--- We prove some basic lemmas (`LeftOrdContinuous.map-sup`, `LeftOrdContinuous.map-s_sup` etc) and
--- prove that a `RelIso` is both left and right order continuous.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Nat
-from mathlib.Order.Bounds.Basic use
-    lower_bounds-insert, lower_bounds-singleton, upper_bounds-insert, upper_bounds-singleton
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.OrderDual.OrderDual
-use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Prelude.Base use
-    Coded, El, El-reads, Nonempty, ap, ap_left, code_of, dec, enc, eq-true, in_and, in_ex, in_left,
-    in_refl, in_right, in_true, insert, out_and, refl, subst, suc, sym, zero, Π_reads, Ω, ℕ, ∃ᵖ, ⊤ᵖ,
-    ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∩◌, ◌∩⟬◌⟭◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      ∙ ap (⊤ᵖ ∧ᵖ◌) (Set.mem-Iciᵖ ∙ Std.le_reflᵖ a₂))
+                    ∙ and_self ⊤ᵖ)
+                  ((ap_left ◌∧ᵖ◌ (Set.mem-Iciᵖ ∙ eq-true h)
+                  in_true))))) in
+                Eq.mpr⁰
+              dec (
+            ((Set.mem-inter_iff a _ _).1 (Set.mem-Iic.1 (Std.ge_refl a), Set.mem-Iic.1 h)) in
+            (IsLeast.is_glb h))).0)
+            (Set.mem-inter_iff a₂ (Set.Ici a₁) (Set.Ici a₂)).1 (
+            (sym (lower_bounds-insert a ｛ b ｝ˢ ∙ ap (λ Y. Set.Iic a ∩ Y) lower_bounds-singleton))
+            IsGlb.pair))
+          (Iff.trans (Iff.and (le_iff hf h) (Iff.not (le_iff hf h))) (Iff.symm lt_iff_le-not-ge))
+          (Set.Nonempty.image f sne))
+          («unfold» hf (insert ⦃i = Set.has_insert⦄ x ｛ y ｝ˢ) (x ⊓ y) (Set.insert-Nonempty x ｛ y ｝ˢ)
+          («unfold» hg (f '' s) (f x) (Set.Nonempty.image f hne) («unfold» hf s x hne hl))
+          coe 1 0 (i. a₂ ∈ Set.Ici a₁ ∩⟬ Set.has_inter ⟭ upper_bounds-singleton {a = a₂} i) (
+          subst (λ X. a ∈ X)
+          «unfold» hf s x (Set.Nonempty.fold (∣ (x, (IsLeast.unfold h).0) ∣₁))
+        (f : α → β) (hf : LeftOrdContinuous f) (h : Injective f) → α ↪o β
+        (h : Injective f)
+        (h : Injective f)
+        (hf : LeftOrdContinuous f) {s : Set α} (sne : Set.Nonempty s) (sbdd : BddAbove s)
+        (hf : LeftOrdContinuous f) ⦃neι : Nonempty ι⦄ (g : ι → α)
+        (hf : RightOrdContinuous f) {s : Set α} {x : α} (h : IsLeast s x) → IsLeast (f '' s) (f x)
+        (hf : RightOrdContinuous f) ⦃neι : Nonempty ι⦄ (g : ι → α)
+        (Iff.trans (Iff.and (le_iff hf h) (Iff.not (le_iff hf h))) (Iff.symm lt_iff_le-not-ge))
+        (IsLeast.unfold (map-IsLeast hf g)).1 ⬝ f b ⬝ Set.mem-image_of_mem f mb
+        (out_and (
+        (out_and («unfold» hf s x (in_ex x (IsGreatest.unfold h).0) (IsGreatest.is_lub h))).0)
+        (rw (Set.image-insert-eq, Set.image-singleton) at
+        (rw (Set.image-insert-eq, Set.image-singleton) IsLub.pair)
+        (rw (← map-inf hf x y) (Iff.trans (Injective.eq_iff h) inf-eq_right))
+        (rw (← map-sup hf x y) (Iff.trans (Injective.eq_iff h) sup-eq_right))
+        (Set.Nonempty.image f sne))
+        («unfold» hg (f '' s) (f x) (Set.Nonempty.image f hne) («unfold» hf s x hne hl))
+        coe 1 0 (i. a₂ ∈ upper_bounds-insert a₁ ｛ a₂ ｝ˢ i) (
+        Iff.trans lt_iff_le-not-ge
+        IsGlb.pair
+        IsLub.cs_sup-eq («unfold» hf s (s_sup s) sne (IsLub.cs_sup sne sbdd))
+        let g = IsLeast.fold (ma, u) in
+        let ma : a ∈ insert ⦃i = Set.has_insert⦄ a ｛ b ｝ˢ = in_left in_refl in
+        let mb : b ∈ insert ⦃i = Set.has_insert⦄ a ｛ b ｝ˢ = in_right in_refl in
+        let u : a ∈ lower_bounds (insert ⦃i = Set.has_insert⦄ a ｛ b ｝ˢ) =
+        rw (← Set.image-image g f s)
+        {f : α → β} (hf : LeftOrdContinuous f) (h : Injective f) {x y : α} → f x < f y ↔ x < y
+        {g : β → γ} {f : α → β} (hg : RightOrdContinuous g) (hf : RightOrdContinuous f)
+        {s : Set α} (hs : Set.Nonempty s) where
+        {s : Set α} (hs : Set.Nonempty s) where
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β}
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β}
+        → f (s_sup s) ≡ s_sup (f '' s)
+        → f (⨅ g) ≡ ⨅ λ (i : ι). f (g i)
+        → f (⨆ g) ≡ ⨆ λ (i : ι). f (g i)
+        → IsGlb (f '' s) (f x)
+        → IsGlb s x
+        → IsGreatest (f '' s) (f x)
+        → IsLub (f '' s) (f x)
+        → IsLub s x
+        → RightOrdContinuous (g ∘ f)
+        → Set.Nonempty s
+        → Set.Nonempty s
+        → ⟦ to_order_embedding f hf h ⟧ ≡ f
+        → ⟦ to_order_embedding f hf h ⟧ ≡ f
+        ⦃lα : ConditionallyCompleteLattice α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ {f : α → β}
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f)
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : LeftOrdContinuous f)
+        ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : RightOrdContinuous f) → Monotone f
+      (hg : LeftOrdContinuous g) (hf : LeftOrdContinuous f)
+      (sne : Set.Nonempty s) (sbdd : BddBelow s)
+      code_of ((s : Set α) (x : α) → Set.Nonempty s → IsGlb s x → IsGlb (f '' s) (f x))
+      code_of ((s : Set α) (x : α) → Set.Nonempty s → IsLub s x → IsLub (f '' s) (f x))
+      Iff.trans (Iff.symm inf-eq_right)
+      Iff.trans (Iff.symm sup-eq_right)
+      Iff.trans lt_iff_le-not-ge
+      image-id, image-image, image-insert-eq, image-singleton, range-Nonempty, range-comp
+      IsGlb.cs_inf-eq («unfold» hf s (s_inf s) sne (IsGlb.cs_inf sne sbdd))
+      IsGlb.unique
+      IsLub.unique («unfold» hf _ _ (Set.insert-Nonempty x ｛ y ｝ˢ) IsLub.pair)
+      let this : IsGreatest ｛ a₁ ， a₂ ｝ˢ a₂ = in_and (in_right in_refl) (
+      map-IsGreatest hf this ⬝₁ ⬝ f a₁ ⬝ Set.mem-image_of_mem f (in_left in_refl)
+      map-s_inf = map-s_inf' ∙ s_inf-image
+      map-s_inf' = sym (IsGlb.s_inf-eq («unfold» hf s (s_inf s) hs (IsGlb.s_inf s)))
+      map-s_sup = map-s_sup' ∙ s_sup-image
+      map-s_sup' = sym (IsLub.s_sup-eq («unfold» hf s (s_sup s) hs (IsLub.s_sup s)))
+      map_rel_iff'' = unfold DFunLike.coe in λ _ _. le_iff hf h;
+      OrderDual.of_dual OrderDual.to_dual RightOrdContinuousᵖ Set.image lower_bounds upper_bounds
+      OrderDual.of_dual OrderDual.to_dual RightOrdContinuousᵖ Set.image lower_bounds upper_bounds
+      pub map-s_inf : f (s_inf s) ≡ ⨅∈ s f
+      pub map-s_inf' : f (s_inf s) ≡ s_inf (f '' s)
+      pub map-s_sup : f (s_sup s) ≡ ⨆∈ s f
+      pub map-s_sup' : f (s_sup s) ≡ s_sup (f '' s)
+      rw (← Set.image-image g f s)
+      to_embedding = record { to_fun = f; inj'' = h };
+      {f : α → β}
+      {f : α → β}
+      {f : α → β} (h : (s : Set α) (x : α) → Set.Nonempty s → IsGlb s x → IsGlb (f '' s) (f x))
+      {f : α → β} (h : (s : Set α) (x : α) → Set.Nonempty s → IsLub s x → IsLub (f '' s) (f x))
+      {f : α → β} (hf : LeftOrdContinuous f)
+      {f : α → β} (hf : LeftOrdContinuous f) {g : ι → α} (hg : BddAbove (Set.range g))
+      {f : α → β} (hf : RightOrdContinuous f) {g : ι → α} (hg : BddBelow (Set.range g))
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : ConditionallyCompleteLattice α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {f : α → α} (hf : LeftOrdContinuous f) (n : ℕ)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {f : α → α} (hf : RightOrdContinuous f) (n : ℕ)
+      → f (s_inf s) ≡ s_inf (f '' s)
+      → f (x ⊓ y) ≡ f x ⊓ f y
+      → f (x ⊔ y) ≡ f x ⊔ f y
+      → f (⨅ g) ≡ ⨅ λ (i : ι). f (g i)
+      → f (⨆ g) ≡ ⨆ λ (i : ι). f (g i)
+      → f x ≤ f y ↔ x ≤ y
+      → f y < f x ↔ y < x
+      → f y ≤ f x ↔ y ≤ x
+      → LeftOrdContinuous (f ^⟨ n ⟩)
+      → LeftOrdContinuous (g ∘ f)
+      → LeftOrdContinuous (OrderDual.to_dual· ∘ f ∘ OrderDual.of_dual·)
+      → LeftOrdContinuous f
+      → LeftOrdContinuous f
+      → Monotone f
+      → RightOrdContinuous (f ^⟨ n ⟩)
+      → RightOrdContinuous (OrderDual.to_dual· ∘ f ∘ OrderDual.of_dual·)
+      → RightOrdContinuous f
+      → RightOrdContinuous f
+      → α ↪o β
+      ◌≤ᵖ◌
+      ◌≤ᵖ◌
+      ⦃lα : ConditionallyCompleteLattice α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ ⦃neι : Nonempty ι⦄
+      ⦃lα : ConditionallyCompleteLattice α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ ⦃neι : Nonempty ι⦄
+      ⦃lβ : ConditionallyCompleteLattice β⦄ {f : α → β} (hf : RightOrdContinuous f) {s : Set α}
+      ⦃lβ : SemilatticeInf β⦄ (f : α → β) (hf : RightOrdContinuous f) (h : Injective f)
+      ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f) (h : Injective f) {x y : α}
+      ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f) (h : Injective f) {x y : α}
+      ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f) (x y : α)
+      ⦃lβ : SemilatticeSup β⦄ where
+      ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : LeftOrdContinuous f) (h : Injective f) {x y : α}
+      ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : LeftOrdContinuous f) (x y : α)
+      ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {g : β → γ} {f : α → β}
+      ⦃oβ : Preorder β⦄ (e : α ≃o β) where
+      ⦃oβ : Preorder β⦄ {f : α → β} where
+      ⦃oβ : Preorder β⦄ {f : α → β} where
+      ⦃oβ : Preorder β⦄ {f : α → β} {g : β → α} (gc : GaloisConnection f g) where
+    (LeftOrdContinuous.coe-to_order_embedding, RightOrdContinuous.coe-to_order_embedding)
+    -- A left adjoint in a Galois connection is left-continuous in the order-theoretic sense.
+    -- A right adjoint in a Galois connection is right-continuous in the order-theoretic sense.
+    -- Convert an injective left order continuous function to an order embedding.
     BddAbove, BddBelow, CompleteLattice, CompleteLattice-to_complete_semilattice_inf,
+    Coded, El, El-reads, Nonempty, ap, ap_left, code_of, dec, enc, eq-true, in_and, in_ex, in_left,
+    coe-to_order_embedding hf h = refl
+    coe-to_order_embedding hf h = refl
+    comp {g} {f} hg hf = fold λ s x hne hl.
     CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_conditionally_complete_lattice,
     CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeInf-to_order_inf_set,
     CompleteSemilatticeSup-to_order_sup_set, CompleteSemilatticeSup-to_sup_set,
@@ -39,407 +220,226 @@ from mathlib.Prelude.Basic use
     ConditionallyCompleteLattice-to_inf_set, ConditionallyCompleteLattice-to_sup_set,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderSup-to_partial_order, Embedding-fun_like-coe, Injective, IsGlb,
+    in_refl, in_right, in_true, insert, out_and, refl, subst, suc, sym, zero, Π_reads, Ω, ℕ, ∃ᵖ, ⊤ᵖ,
     IsGlbᵖ, IsGreatest, IsGreatestᵖ, IsLeast, IsLeastᵖ, IsLub, IsLubᵖ, Le-le-has_refl, Monotone,
+    left_ord_continuous = grind (GaloisConnection.left_ord_continuous, to_GaloisConnection)
+    left_ord_continuous = LeftOrdContinuous.fold λ s x _. IsLub-l-image gc
+    lower_bounds, lt_iff_le-not-ge, s_inf, s_inf-image, s_sup, s_sup-image, sup-eq_right,
+    lower_bounds-insert, lower_bounds-singleton, upper_bounds-insert, upper_bounds-singleton
+    lt_iff hf h =
+    map-cs_sup {f} hf {s} sne sbdd = sym (
+    map-i_inf {f} hf g = map-s_inf' hf (Set.range-Nonempty g) ∙ ap s_inf (sym (Set.range-comp f g))
+    map-i_sup {f} hf g = map-s_sup' hf (Set.range-Nonempty g) ∙ ap s_sup (sym (Set.range-comp f g))
+    map-IsGreatest hf {s} {x} h = IsGreatest.fold (Set.mem-image_of_mem f (IsGreatest.unfold h).0,
+    map-IsLeast hf {s} {x} h = IsLeast.fold (Set.mem-image_of_mem f (IsLeast.unfold h).0,
+    map_rel_iff'' = unfold DFunLike.coe in forall_comm.1 λ _ _. le_iff hf h;
+    mod _ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β} (hf : LeftOrdContinuous f)
+    mod _ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β} (hf : RightOrdContinuous f)
+    mono {f} hf = Monotone.fold λ a b h.
     OrderDual-preorder, OrderEmbedding-fun_like-coe, OrderIso-fun_like-coe, Preorder,
+    pub coe-to_order_embedding :
+    pub coe-to_order_embedding :
+    pub comp {μ} :
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+    pub from mathlib.Data.Set.Image.Set.Nonempty use image
+    pub left_ord_continuous : LeftOrdContinuous f
+    pub left_ord_continuous : LeftOrdContinuous ⟦ e ⟧
+    pub lt_iff :
+    pub map-cs_sup :
+    pub map-i_inf {μ} :
+    pub map-i_sup {μ} :
+    pub map-IsGreatest : (hf : LeftOrdContinuous f) {s : Set α} {x : α} (h : IsGreatest s x)
+    pub map-IsLeast :
+    pub mono :
+    pub right_ord_continuous : RightOrdContinuous g
+    pub right_ord_continuous : RightOrdContinuous ⟦ e ⟧
+    pub «unfold» : (h : LeftOrdContinuous f) (s : Set α) (x : α)
+    pub «unfold» : (h : RightOrdContinuous f) (s : Set α) (x : α)
+    right_ord_continuous = GaloisConnection.right_ord_continuous (to_GaloisConnection (symm e))
+    right_ord_continuous = RightOrdContinuous.fold λ s x _. IsGlb-u-image gc
     SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup, Set,
     Set-has_inter, Set-has_membership, and_self, forall_comm, i_inf, i_sup, id, inf-eq_right,
-    lower_bounds, lt_iff_le-not-ge, s_inf, s_inf-image, s_sup, s_sup-image, sup-eq_right,
+    to_embedding = record { to_fun = f; inj'' = h };
+    to_order_embedding f hf h = record {
+    unfoldable pub to_order_embedding :
+    unfolding DFunLike.coe symm RelIso.symm
+    unfolding DFunLike.coe to_order_embedding
+    unfolding DFunLike.coe to_order_embedding
+    unfolding i_inf
+    unfolding i_sup
+    unfolding IsGlbᵖ IsGreatestᵖ
+    unfolding IsLeastᵖ IsLubᵖ Set.Nonemptyᵖ ∃ᵖ
+    unfolding LeftOrdContinuousᵖ
+    unfolding RightOrdContinuousᵖ
+    unfolding Set.Unwrapᵖ Set.insert Set.singleton lower_bounds ◌∈ᵖ◌ ◌∨ᵖ◌
     upper_bounds, ⨅∈, ⨆∈, ◌''◌, ◌↪o◌, ◌∘◌, ◌≃o◌, ⨅◌, ⨆◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
-use std.Logic.Iff
-mod Eq where
+    }
+    «unfold» h = dec h
+    «unfold» h = dec h
+    ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∩◌, ◌∩⟬◌⟭◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+  -- ### Definitions
+  -- A function `f` between preorders is left order continuous if it preserves all suprema of
+  -- A function `f` between preorders is right order continuous if it preserves all infima of
+  -- complete lattices and conditionally complete lattices.
+  -- complete lattices and conditionally complete lattices.
+  -- Convert an injective right order continuous function to an order embedding.
+  -- nonempty sets.  We define it using `IsGlb` instead of `s_inf` so that the proof works both for
+  -- nonempty sets. We define it using `IsLub` instead of `s_sup` so that the proof works both for
+  abbrev pub LeftOrdContinuous : Type 0
+  abbrev pub RightOrdContinuous : Type 0
+  comp {g} {f} hg hf = fold λ s x hne hl.
+  dual h = h
+  dual h = h
+  fold h = enc h
+  fold h = enc h
+  id α = fold λ s x _ h. rw (Set.image-id s) h
+  id α = fold λ s x _ h. rw (Set.image-id s) h
+  iterate hf (suc n) = comp (iterate hf n) hf
+  iterate hf (suc n) = comp (iterate hf n) hf
+  iterate {α} hf zero = id α
+  iterate {α} hf zero = id α
+  le_iff hf h {x} {y} =
+  le_iff hf h {x} {y} =
+  LeftOrdContinuous = El LeftOrdContinuousᵖ
+  LeftOrdContinuousᵖ =
+  lt_iff hf h =
+  map-ci_inf {f} hf {g} hg = rw (map-cs_inf hf (Set.range-Nonempty g) hg, ← Set.range-comp f g)
+  map-ci_sup {f} hf {g} hg = rw (map-cs_sup hf (Set.range-Nonempty g) hg, ← Set.range-comp f g)
+  map-cs_inf {f} hf {s} sne sbdd = sym (
+  map-inf hf x y =
+  map-sup hf x y =
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+  mono {f} hf = Monotone.fold λ a₁ a₂ h.
+  pub comp {ℓ κ μ} :
+  pub dual {ℓ κ} :
+  pub dual {ℓ κ} :
+  pub fold {ℓ κ} :
+  pub fold {ℓ κ} :
   pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
-pub mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use IsGlb-u-image, IsLub-l-image
-mod IsGlb where
-  pub from mathlib.Order.Bounds.Basic.IsGlb use pair, s_inf-eq, unique
-  pub from mathlib.Order.CompleteLattice.Defs.IsGlb use s_inf
-  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.IsGlb use cs_inf, cs_inf-eq
-mod IsGreatest where
-  pub from mathlib.Order.Bounds.Basic.IsGreatest use is_lub
-  pub from mathlib.Order.Bounds.Defs.IsGreatest use fold, «unfold»
-mod IsLeast where
-  pub from mathlib.Order.Bounds.Basic.IsLeast use is_glb
-  pub from mathlib.Order.Bounds.Defs.IsLeast use fold, «unfold»
-mod IsLub where
-  pub from mathlib.Order.Bounds.Basic.IsLub use pair, s_sup-eq, unique
-  pub from mathlib.Order.CompleteLattice.Defs.IsLub use s_sup
-  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.IsLub use cs_sup, cs_sup-eq
-pub mod OrderIso where
-  pub from mathlib.Order.GaloisConnection.Basic.OrderIso use to_GaloisConnection
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
-
-mod Set where
+  pub from mathlib.Core.Data.Order.Lemmas.Std use le_reflᵖ
   pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
   pub from mathlib.Data.Set.Defs.Set use Nonempty, has_insert, has_inter
   pub from mathlib.Data.Set.Image.Set use
-      image-id, image-image, image-insert-eq, image-singleton, range-Nonempty, range-comp
   pub from mathlib.Data.Set.Insert.Set use insert-Nonempty
   pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, range
+  pub from mathlib.Order.Bounds.Basic.IsGlb use pair, s_inf-eq, unique
+  pub from mathlib.Order.Bounds.Basic.IsGreatest use is_lub
+  pub from mathlib.Order.Bounds.Basic.IsLeast use is_glb
+  pub from mathlib.Order.Bounds.Basic.IsLub use pair, s_sup-eq, unique
+  pub from mathlib.Order.Bounds.Defs.IsGreatest use fold, «unfold»
+  pub from mathlib.Order.Bounds.Defs.IsLeast use fold, «unfold»
+  pub from mathlib.Order.CompleteLattice.Defs.IsGlb use s_inf
+  pub from mathlib.Order.CompleteLattice.Defs.IsLub use s_sup
+  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.IsGlb use cs_inf, cs_inf-eq
+  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.IsLub use cs_sup, cs_sup-eq
+  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use IsGlb-u-image, IsLub-l-image
+  pub from mathlib.Order.GaloisConnection.Basic.OrderIso use to_GaloisConnection
   pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, mem-Iciᵖ, mem-Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ, image, insert, singleton
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-    pub from mathlib.Data.Set.Image.Set.Nonempty use image
-
-mod Std where
-  pub from mathlib.Core.Data.Order.Lemmas.Std use le_reflᵖ
   pub from mathlib.Order.RelClasses.Std use ge_refl
-
-mod Root where
   pub from mathlib.Prelude.Basic use id
-
-mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (f : α → β) where
-  -- ### Definitions
-
-  unfoldable pub LeftOrdContinuousᵖ : Ω
-  LeftOrdContinuousᵖ =
-      code_of ((s : Set α) (x : α) → Set.Nonempty s → IsLub s x → IsLub (f '' s) (f x))
-
-  -- A function `f` between preorders is left order continuous if it preserves all suprema of
-  -- nonempty sets. We define it using `IsLub` instead of `s_sup` so that the proof works both for
-  -- complete lattices and conditionally complete lattices.
-  abbrev pub LeftOrdContinuous : Type 0
-  LeftOrdContinuous = El LeftOrdContinuousᵖ
-
-  unfoldable pub RightOrdContinuousᵖ : Ω
-  RightOrdContinuousᵖ =
-      code_of ((s : Set α) (x : α) → Set.Nonempty s → IsGlb s x → IsGlb (f '' s) (f x))
-
-  -- A function `f` between preorders is right order continuous if it preserves all infima of
-  -- nonempty sets.  We define it using `IsGlb` instead of `s_inf` so that the proof works both for
-  -- complete lattices and conditionally complete lattices.
-  abbrev pub RightOrdContinuous : Type 0
-  RightOrdContinuous = El RightOrdContinuousᵖ
-
-pub mod RightOrdContinuous where
-  pub fold {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β} (h : (s : Set α) (x : α) → Set.Nonempty s → IsGlb s x → IsGlb (f '' s) (f x))
-      → RightOrdContinuous f
-  unfolding RightOrdContinuousᵖ
-  fold h = enc h
-
-  pub id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → RightOrdContinuous (Root.id {α = α})
-  id α = fold λ s x _ h. rw (Set.image-id s) h
-
-pub mod LeftOrdContinuous where
-  pub fold {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β} (h : (s : Set α) (x : α) → Set.Nonempty s → IsLub s x → IsLub (f '' s) (f x))
-      → LeftOrdContinuous f
-  unfolding LeftOrdContinuousᵖ
-  fold h = enc h
-
   pub id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → LeftOrdContinuous (Root.id {α = α})
-  id α = fold λ s x _ h. rw (Set.image-id s) h
-
-  pub dual {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β}
-      → LeftOrdContinuous f
-      → RightOrdContinuous (OrderDual.to_dual· ∘ f ∘ OrderDual.of_dual·)
-  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ LeftOrdContinuousᵖ
-      OrderDual.of_dual OrderDual.to_dual RightOrdContinuousᵖ Set.image lower_bounds upper_bounds
-      ◌≤ᵖ◌
-  dual h = h
-
-pub mod RightOrdContinuous where
-  pub dual {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β}
-      → RightOrdContinuous f
-      → LeftOrdContinuous (OrderDual.to_dual· ∘ f ∘ OrderDual.of_dual·)
-  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ LeftOrdContinuousᵖ
-      OrderDual.of_dual OrderDual.to_dual RightOrdContinuousᵖ Set.image lower_bounds upper_bounds
-      ◌≤ᵖ◌
-  dual h = h
-
-pub mod LeftOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} where
-    pub «unfold» : (h : LeftOrdContinuous f) (s : Set α) (x : α)
-        → Set.Nonempty s
-        → IsLub s x
-        → IsLub (f '' s) (f x)
-    unfolding LeftOrdContinuousᵖ
-    «unfold» h = dec h
-
-    pub map-IsGreatest : (hf : LeftOrdContinuous f) {s : Set α} {x : α} (h : IsGreatest s x)
-        → IsGreatest (f '' s) (f x)
-    unfolding IsLeastᵖ IsLubᵖ Set.Nonemptyᵖ ∃ᵖ
-    map-IsGreatest hf {s} {x} h = IsGreatest.fold (Set.mem-image_of_mem f (IsGreatest.unfold h).0,
-        (out_and («unfold» hf s x (in_ex x (IsGreatest.unfold h).0) (IsGreatest.is_lub h))).0)
-
-pub mod RightOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} where
-    pub «unfold» : (h : RightOrdContinuous f) (s : Set α) (x : α)
-        → Set.Nonempty s
-        → IsGlb s x
-        → IsGlb (f '' s) (f x)
-    unfolding RightOrdContinuousᵖ
-    «unfold» h = dec h
-
-    pub map-IsLeast :
-        (hf : RightOrdContinuous f) {s : Set α} {x : α} (h : IsLeast s x) → IsLeast (f '' s) (f x)
-    unfolding IsGlbᵖ IsGreatestᵖ
-    map-IsLeast hf {s} {x} h = IsLeast.fold (Set.mem-image_of_mem f (IsLeast.unfold h).0,
-        (out_and (
-          «unfold» hf s x (Set.Nonempty.fold (∣ (x, (IsLeast.unfold h).0) ∣₁))
-            (IsLeast.is_glb h))).0)
-
-pub mod LeftOrdContinuous where
-  pub mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β} (hf : LeftOrdContinuous f)
-      → Monotone f
-  unfolding IsGreatestᵖ Set Set.insert Set.singleton upper_bounds ◌∈ᵖ◌
-  mono {f} hf = Monotone.fold λ a₁ a₂ h.
-      let this : IsGreatest ｛ a₁ ， a₂ ｝ˢ a₂ = in_and (in_right in_refl) (
-        coe 1 0 (i. a₂ ∈ upper_bounds-insert a₁ ｛ a₂ ｝ˢ i) (
-          coe 1 0 (i. a₂ ∈ Set.Ici a₁ ∩⟬ Set.has_inter ⟭ upper_bounds-singleton {a = a₂} i) (
-            (Set.mem-inter_iff a₂ (Set.Ici a₁) (Set.Ici a₂)).1 (
-              dec (
-                Eq.mpr⁰
-                  ((ap_left ◌∧ᵖ◌ (Set.mem-Iciᵖ ∙ eq-true h)
-                      ∙ ap (⊤ᵖ ∧ᵖ◌) (Set.mem-Iciᵖ ∙ Std.le_reflᵖ a₂))
-                    ∙ and_self ⊤ᵖ)
-                  in_true))))) in
-      map-IsGreatest hf this ⬝₁ ⬝ f a₁ ⬝ Set.mem-image_of_mem f (in_left in_refl)
-
-pub mod RightOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub mono :
-        ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : RightOrdContinuous f) → Monotone f
-    unfolding Set.Unwrapᵖ Set.insert Set.singleton lower_bounds ◌∈ᵖ◌ ◌∨ᵖ◌
-    mono {f} hf = Monotone.fold λ a b h.
-        let ma : a ∈ insert ⦃i = Set.has_insert⦄ a ｛ b ｝ˢ = in_left in_refl in
-        let mb : b ∈ insert ⦃i = Set.has_insert⦄ a ｛ b ｝ˢ = in_right in_refl in
-        let u : a ∈ lower_bounds (insert ⦃i = Set.has_insert⦄ a ｛ b ｝ˢ) =
-          subst (λ X. a ∈ X)
-            (sym (lower_bounds-insert a ｛ b ｝ˢ ∙ ap (λ Y. Set.Iic a ∩ Y) lower_bounds-singleton))
-            ((Set.mem-inter_iff a _ _).1 (Set.mem-Iic.1 (Std.ge_refl a), Set.mem-Iic.1 h)) in
-        let g = IsLeast.fold (ma, u) in
-        (IsLeast.unfold (map-IsLeast hf g)).1 ⬝ f b ⬝ Set.mem-image_of_mem f mb
-
-    pub comp {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄
-        {g : β → γ} {f : α → β} (hg : RightOrdContinuous g) (hf : RightOrdContinuous f)
-        → RightOrdContinuous (g ∘ f)
-    comp {g} {f} hg hf = fold λ s x hne hl.
-        rw (← Set.image-image g f s)
-          («unfold» hg (f '' s) (f x) (Set.Nonempty.image f hne) («unfold» hf s x hne hl))
-
-pub mod LeftOrdContinuous where
-  pub comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {g : β → γ} {f : α → β}
-      (hg : LeftOrdContinuous g) (hf : LeftOrdContinuous f)
-      → LeftOrdContinuous (g ∘ f)
-  comp {g} {f} hg hf = fold λ s x hne hl.
-      rw (← Set.image-image g f s)
-        («unfold» hg (f '' s) (f x) (Set.Nonempty.image f hne) («unfold» hf s x hne hl))
-
-pub mod RightOrdContinuous where
+  pub id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → RightOrdContinuous (Root.id {α = α})
   pub iterate {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {f : α → α} (hf : RightOrdContinuous f) (n : ℕ)
-      → RightOrdContinuous (f ^⟨ n ⟩)
-  unfolding Nat.iterate
-  iterate {α} hf zero = id α
-  iterate hf (suc n) = comp (iterate hf n) hf
-
-pub mod LeftOrdContinuous where
   pub iterate {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {f : α → α} (hf : LeftOrdContinuous f) (n : ℕ)
-      → LeftOrdContinuous (f ^⟨ n ⟩)
-  unfolding Nat.iterate
-  iterate {α} hf zero = id α
-  iterate hf (suc n) = comp (iterate hf n) hf
-
-pub mod RightOrdContinuous where
-  pub map-inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f) (x y : α)
-      → f (x ⊓ y) ≡ f x ⊓ f y
-  map-inf hf x y =
-      IsGlb.unique
-        (rw (Set.image-insert-eq, Set.image-singleton) at
-          («unfold» hf (insert ⦃i = Set.has_insert⦄ x ｛ y ｝ˢ) (x ⊓ y) (Set.insert-Nonempty x ｛ y ｝ˢ)
-            IsGlb.pair))
-        IsGlb.pair
-
-pub mod LeftOrdContinuous where
-  pub map-sup {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : LeftOrdContinuous f) (x y : α)
-      → f (x ⊔ y) ≡ f x ⊔ f y
-  map-sup hf x y =
-      IsLub.unique («unfold» hf _ _ (Set.insert-Nonempty x ｛ y ｝ˢ) IsLub.pair)
-        (rw (Set.image-insert-eq, Set.image-singleton) IsLub.pair)
-
-pub mod RightOrdContinuous where
   pub le_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f) (h : Injective f) {x y : α}
-      → f y ≤ f x ↔ y ≤ x
-  le_iff hf h {x} {y} =
-      Iff.trans (Iff.symm inf-eq_right)
-        (rw (← map-inf hf x y) (Iff.trans (Injective.eq_iff h) inf-eq_right))
-
-pub mod LeftOrdContinuous where
   pub le_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : LeftOrdContinuous f) (h : Injective f) {x y : α}
-      → f x ≤ f y ↔ x ≤ y
-  le_iff hf h {x} {y} =
-      Iff.trans (Iff.symm sup-eq_right)
-        (rw (← map-sup hf x y) (Iff.trans (Injective.eq_iff h) sup-eq_right))
-
-pub mod RightOrdContinuous where
   pub lt_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f) (h : Injective f) {x y : α}
-      → f y < f x ↔ y < x
-  lt_iff hf h =
-      Iff.trans lt_iff_le-not-ge
-        (Iff.trans (Iff.and (le_iff hf h) (Iff.not (le_iff hf h))) (Iff.symm lt_iff_le-not-ge))
-
-pub mod LeftOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ where
-    pub lt_iff :
-        {f : α → β} (hf : LeftOrdContinuous f) (h : Injective f) {x y : α} → f x < f y ↔ x < y
-    lt_iff hf h =
-        Iff.trans lt_iff_le-not-ge
-          (Iff.trans (Iff.and (le_iff hf h) (Iff.not (le_iff hf h))) (Iff.symm lt_iff_le-not-ge))
-
-    -- Convert an injective left order continuous function to an order embedding.
-    unfoldable pub to_order_embedding :
-        (f : α → β) (hf : LeftOrdContinuous f) (h : Injective f) → α ↪o β
-    to_order_embedding f hf h = record {
-      to_embedding = record { to_fun = f; inj'' = h };
-      map_rel_iff'' = unfold DFunLike.coe in λ _ _. le_iff hf h;
-    }
-
-pub mod RightOrdContinuous where
-  -- Convert an injective right order continuous function to an order embedding.
-  unfoldable pub to_order_embedding {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ (f : α → β) (hf : RightOrdContinuous f) (h : Injective f)
-      → α ↪o β
-  to_order_embedding f hf h = record {
-    to_embedding = record { to_fun = f; inj'' = h };
-    map_rel_iff'' = unfold DFunLike.coe in forall_comm.1 λ _ _. le_iff hf h;
-  }
-
-pub mod LeftOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub coe-to_order_embedding :
-        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : LeftOrdContinuous f)
-        (h : Injective f)
-        → ⟦ to_order_embedding f hf h ⟧ ≡ f
-    unfolding DFunLike.coe to_order_embedding
-    coe-to_order_embedding hf h = refl
-
-    mod _ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β} (hf : LeftOrdContinuous f)
-        {s : Set α} (hs : Set.Nonempty s) where
-      pub map-s_sup' : f (s_sup s) ≡ s_sup (f '' s)
-      map-s_sup' = sym (IsLub.s_sup-eq («unfold» hf s (s_sup s) hs (IsLub.s_sup s)))
-
-      pub map-s_sup : f (s_sup s) ≡ ⨆∈ s f
-      map-s_sup = map-s_sup' ∙ s_sup-image
-
-pub mod RightOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub coe-to_order_embedding :
-        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f)
-        (h : Injective f)
-        → ⟦ to_order_embedding f hf h ⟧ ≡ f
-    unfolding DFunLike.coe to_order_embedding
-    coe-to_order_embedding hf h = refl
-
-    mod _ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β} (hf : RightOrdContinuous f)
-        {s : Set α} (hs : Set.Nonempty s) where
-      pub map-s_inf' : f (s_inf s) ≡ s_inf (f '' s)
-      map-s_inf' = sym (IsGlb.s_inf-eq («unfold» hf s (s_inf s) hs (IsGlb.s_inf s)))
-
-      pub map-s_inf : f (s_inf s) ≡ ⨅∈ s f
-      map-s_inf = map-s_inf' ∙ s_inf-image
-
-    pub map-i_inf {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β}
-        (hf : RightOrdContinuous f) ⦃neι : Nonempty ι⦄ (g : ι → α)
-        → f (⨅ g) ≡ ⨅ λ (i : ι). f (g i)
-    unfolding i_inf
-    map-i_inf {f} hf g = map-s_inf' hf (Set.range-Nonempty g) ∙ ap s_inf (sym (Set.range-comp f g))
-
-pub mod LeftOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub map-i_sup {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β}
-        (hf : LeftOrdContinuous f) ⦃neι : Nonempty ι⦄ (g : ι → α)
-        → f (⨆ g) ≡ ⨆ λ (i : ι). f (g i)
-    unfolding i_sup
-    map-i_sup {f} hf g = map-s_sup' hf (Set.range-Nonempty g) ∙ ap s_sup (sym (Set.range-comp f g))
-
-    pub map-cs_sup :
-        ⦃lα : ConditionallyCompleteLattice α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ {f : α → β}
-        (hf : LeftOrdContinuous f) {s : Set α} (sne : Set.Nonempty s) (sbdd : BddAbove s)
-        → f (s_sup s) ≡ s_sup (f '' s)
-    map-cs_sup {f} hf {s} sne sbdd = sym (
-        IsLub.cs_sup-eq («unfold» hf s (s_sup s) sne (IsLub.cs_sup sne sbdd))
-          (Set.Nonempty.image f sne))
-
-pub mod RightOrdContinuous where
-  pub map-cs_inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : ConditionallyCompleteLattice α⦄
-      ⦃lβ : ConditionallyCompleteLattice β⦄ {f : α → β} (hf : RightOrdContinuous f) {s : Set α}
-      (sne : Set.Nonempty s) (sbdd : BddBelow s)
-      → f (s_inf s) ≡ s_inf (f '' s)
-  map-cs_inf {f} hf {s} sne sbdd = sym (
-      IsGlb.cs_inf-eq («unfold» hf s (s_inf s) sne (IsGlb.cs_inf sne sbdd))
-        (Set.Nonempty.image f sne))
-
-pub mod LeftOrdContinuous where
-  pub map-ci_sup {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃lα : ConditionallyCompleteLattice α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ ⦃neι : Nonempty ι⦄
-      {f : α → β} (hf : LeftOrdContinuous f) {g : ι → α} (hg : BddAbove (Set.range g))
-      → f (⨆ g) ≡ ⨆ λ (i : ι). f (g i)
-  unfolding i_sup
-  map-ci_sup {f} hf {g} hg = rw (map-cs_sup hf (Set.range-Nonempty g) hg, ← Set.range-comp f g)
-
-pub mod RightOrdContinuous where
   pub map-ci_inf {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃lα : ConditionallyCompleteLattice α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ ⦃neι : Nonempty ι⦄
-      {f : α → β} (hf : RightOrdContinuous f) {g : ι → α} (hg : BddBelow (Set.range g))
-      → f (⨅ g) ≡ ⨅ λ (i : ι). f (g i)
+  pub map-ci_sup {ℓ κ μ} :
+  pub map-cs_inf {ℓ κ} :
+  pub map-inf {ℓ κ} :
+  pub map-sup {ℓ κ} :
+  pub mod Nonempty where
+  pub mono {ℓ κ} :
+  RightOrdContinuous = El RightOrdContinuousᵖ
+  RightOrdContinuousᵖ =
+  to_order_embedding f hf h = record {
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ, image, insert, singleton
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
+  unfoldable pub LeftOrdContinuousᵖ : Ω
+  unfoldable pub RightOrdContinuousᵖ : Ω
+  unfoldable pub to_order_embedding {ℓ κ} :
+  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ LeftOrdContinuousᵖ
+  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ LeftOrdContinuousᵖ
   unfolding i_inf
-  map-ci_inf {f} hf {g} hg = rw (map-cs_inf hf (Set.range-Nonempty g) hg, ← Set.range-comp f g)
-
-pub mod GaloisConnection where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {g : β → α} (gc : GaloisConnection f g) where
-    -- A left adjoint in a Galois connection is left-continuous in the order-theoretic sense.
-    pub left_ord_continuous : LeftOrdContinuous f
-    left_ord_continuous = LeftOrdContinuous.fold λ s x _. IsLub-l-image gc
-
-    -- A right adjoint in a Galois connection is right-continuous in the order-theoretic sense.
-    pub right_ord_continuous : RightOrdContinuous g
-    right_ord_continuous = RightOrdContinuous.fold λ s x _. IsGlb-u-image gc
-
-pub mod OrderIso where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ (e : α ≃o β) where
-    pub left_ord_continuous : LeftOrdContinuous ⟦ e ⟧
-    left_ord_continuous = grind (GaloisConnection.left_ord_continuous, to_GaloisConnection)
-
-    pub right_ord_continuous : RightOrdContinuous ⟦ e ⟧
-    unfolding DFunLike.coe symm RelIso.symm
-    right_ord_continuous = GaloisConnection.right_ord_continuous (to_GaloisConnection (symm e))
-
+  unfolding i_sup
+  unfolding IsGreatestᵖ Set Set.insert Set.singleton upper_bounds ◌∈ᵖ◌
+  unfolding LeftOrdContinuousᵖ
+  unfolding Nat.iterate
+  unfolding Nat.iterate
+  unfolding RightOrdContinuousᵖ
+  }
+--
+--
+--
+--
+-- # Order continuity
+-- Authors: Yury Kudryashov, Johannes Hölzl
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- For monotone functions `ℝ → ℝ` these notions correspond to the usual left and right continuity.
+-- Modified by Anthropic, 2026-12-13
+-- prove that a `RelIso` is both left and right order continuous.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- to least upper bounds. The order dual notion is called *right order continuity*.
+-- We prove some basic lemmas (`LeftOrdContinuous.map-sup`, `LeftOrdContinuous.map-s_sup` etc) and
+-- We say that a function is *left order continuous* if it sends all least upper bounds
 -- ── rulesets
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+from mathlib.Order.Bounds.Basic use
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (f : α → β) where
+mod Eq where
+mod IsGlb where
+mod IsGreatest where
+mod IsLeast where
+mod IsLub where
+mod Root where
+mod Set where
+mod Std where
+pub mod GaloisConnection where
+pub mod GaloisConnection where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod LeftOrdContinuous where
+pub mod OrderIso where
+pub mod OrderIso where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
+pub mod RightOrdContinuous where
 pub ruleset simps =
-    (LeftOrdContinuous.coe-to_order_embedding, RightOrdContinuous.coe-to_order_embedding)
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Iterate.Nat
+use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.OrderDual.OrderDual
+use mathlib.Order.RelIso.Basic.RelIso
+use std.Logic.Iff

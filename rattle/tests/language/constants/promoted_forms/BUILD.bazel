@@ -1,13 +1,13 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-program_test(
-    name = "promoted_forms",
-    srcs = ["main.rt"],
     const_eval = True,
+    deps = ["//library/std"],
+    name = "promoted_forms",
     proved = False,
     root = "main.rt",
-    deps = ["//library/std"],
+    srcs = ["main.rt"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//tests:defs.bzl", "program_test")
+program_test(

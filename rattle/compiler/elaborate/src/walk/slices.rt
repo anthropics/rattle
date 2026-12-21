@@ -1,214 +1,214 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    .lang_type(span, kind, &[Lifetime::Inferred], argument)
+                let argument = self.cx.types.child(pointer, 0);
+                self.cx
+                self.lend_subslice(todo, destination, source, whole, range)
+                Task::Borrowed(span, access),
+                Task::LastOperand(range),
+                Task::Lend(lent, whole),
+                Task::LendArray(span, destination, length),
+                Task::Pending(lent),
+                Task::Place(owner, need_for(access)),
+                Task::Subslice(span, destination, ty, self.tree.ty(range)),
+                then!(self, todo, [Task::Expr(Some(destination), source)]);
+            && let Some(element) = self.cx.types.argument_of(LangItem::MutSlice, ty)
+            && self.open.draft.places().is(contents, Use::Pinned)
+            // Any element does for all of them.
+            [
+            [
+            ]
+            ]
+            _ => (Access::Shared, LangItem::DerefUnsized),
+            _ => pointer,
+            _ => self.reborrow(todo, destination, source),
+            _ if self.cx.lang_of(self.tree.ty(source)) == Some(LangItem::RefStr) => {
+            ExprKind::Elements(owner) => self.lend_elements(todo, destination, owner),
+            ExprKind::Subslice(whole, range) => {
+            IsReady self.old
+            let any = self.element(span, contents, 0, element);
+            let reference = self.field(pointer, 0, 0, slice);
+            return self.call_method(todo, span, destination, lang, owner, None);
+            return self.contents(reference);
+            self,
+            self,
+            self.check_lendable(span, any);
+            self.library_item(span, LangItem::CheckedSubslice)?
+            self.note_unpin(span, Access::Unique, any);
+            self.push_call(span, destination, callee, &[range.1, slice.1]);
+            Some(kind) if need != Need::Write => {
+            Some(LangItem::MutDyn) => (Access::Unique, LangItem::DerefUnsizedMut),
+            Some(LangItem::MutSlice) => (Access::Unique, LangItem::DerefSliceMut),
+            Some(LangItem::RefSlice) => (Access::Shared, LangItem::DerefSlice),
+            Some(LangItem::RefStr) => (Access::Shared, LangItem::DerefStr),
+            todo,
+            todo,
+            trait_id.child("index")
+            }
+            }
+            }
+            × HasExpr self.old expr
+            × HasExpr self.old range
+            × HasExpr self.old whole
+        &mut self,
+        &mut self,
+        );
+        );
+        _ => None,
+        contents
+        destination: Place,
+        destination: Place,
+        ensures has { Has self.new result }
+        ensures has { IfSome result (HasCallee self.new) }
+        ensures keeps { Keeps self.old self.new }
+        ensures keeps { Keeps self.old self.new }
+        ensures keeps { Keeps self.old self.new }
+        ensures typed { HasTy self.new result }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        expr: Expr,
+        if access != Access::Shared
+        if let Some(callee) = self.subslice_callee(span, range.0, slice.0) {
+        if let Some(slice) = self.cx.types.argument_of(LangItem::PinRef, ty) {
+        LangItem::MutDyn | LangItem::PinDyn => Some(LangItem::RefDyn),
+        LangItem::MutSlice => Some(LangItem::RefSlice),
+        let (_, given) = self.cx.method(span, trait_id, range, Some(slice))?;
+        let (access, lang) = match self.cx.lang_of(self.ty_of(destination)) {
+        let (ty, span) = (self.tree.ty(owner), self.tree.span(owner));
+        let (ty, span) = (self.ty_of(destination), self.tree.span(expr));
+        let arguments = given.as_slice();
+        let contents = self.contents(pointer);
+        let function = if self.checks_at_run_time() {
+        let holder = self.temporary(span, ty);
+        let lent = self.temporary(span, ty);
+        let Some((_, length)) = self.cx.types.as_array(ty) else {
+        let span = self.tree.span(expr);
+        let trait_id = self.cx.required(span, LangItem::Subslice)?;
+        let ty = self.lent_type(span, need, self.tree.ty(expr));
+        let ty = self.ty_of(pointer);
+        match self.tree.kind(source) {
+        match shared_kind(self.cx.lang_of(pointer)) {
+        range: (Ty, Value),
+        range: Expr,
+        requires destination { Has self.old destination }
+        requires destination { Has self.old destination }
+        requires destination { Has self.old destination }
+        requires destination { Has self.old destination }
+        requires destination { Has self.old destination }
+        requires known {
+        requires known { IsReady self.old }
+        requires known { IsReady self.old × HasExpr self.old expr }
+        requires known { IsReady self.old × HasExpr self.old owner }
+        requires known { IsReady self.old × HasExpr self.old source }
+        requires known { IsReady self.old × HasTy self.old count }
+        requires known { IsReady self.old × HasTy self.old pointer }
+        requires known { IsReady self.old × HasTy self.old range × HasTy self.old slice }
+        requires known { IsReady self.old × HasTy self.old slice.0 × HasTy self.old range.0 }
+        requires pointer { Has self.old pointer }
+        requires range { HasValue self.old range.1 }
+        requires reference { HasValue self.old reference }
+        requires slice { HasValue self.old slice.1 }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { OwesPlace self.old todo.old }
+        self.assign(span, destination, Rvalue::ToSlice(reference, count));
+        self.cx.check_result(span, function, arguments, slice);
+        self.used(reference);
+        slice: (Ty, Value),
+        Some(Callee::Item(function, self.type_list(arguments)))
+        span: Span,
+        then!(
+        then!(
+        then!(self, todo, after self.lend(todo, holder, expr), [Task::Holder(holder)]);
+        todo: &mut Tasks<'a>,
+        whole: Expr,
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        };
+        };
+        };
+    )
+    )
+    /// A slice or a `dyn` pointer is lent as a shared one, except for a write.
+    /// A temporary that holds the slice or the `dyn`, so that it can be indexed or called.
+    /// Lends the kind of slice, text or `dyn` that the destination holds.
+    /// The whole is borrowed before the range is evaluated.
+    /// What a slice or a `dyn` pointer lends in this way. A pinned slice lends only to another.
+    ensures { IfSome result NamesData }
+    fn lend_elements(&mut self, todo: &mut Tasks<'a>, destination: Place, owner: Expr)
+    fn lend_subslice(
+    fn subslice_callee(&mut self, span: Span, range: Ty, slice: Ty) -> Option<Callee>
+    Has, HasCallee, HasExpr, HasTy, HasValue, IsReady, Keeps
+    match unique? {
+    pub(crate) fn lend(&mut self, todo: &mut Tasks<'a>, destination: Place, source: Expr)
+    pub(crate) fn lend_array(&mut self, span: Span, destination: Place, count: Ty, reference: Value)
+    pub(crate) fn lent_contents(&mut self, span: Span, access: Access, pointer: Place) -> Place
+    pub(crate) fn lent_type(&mut self, span: Span, need: Need, pointer: Ty) -> Ty
+    pub(crate) fn slice_holder(&mut self, todo: &mut Tasks<'a>, expr: Expr, need: Need)
+    pub(crate) fn subslice(
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.elaborate.specs.Internal.Walking use
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! `*vec` and `base[range]`, which become calls once it is known how they are borrowed.
-
+fn shared_kind(unique: Option<LangItem>) -> Option<LangItem>
+ghost {
 ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, OwesPlace, Settles };
 ghost { from Rattle.elaborate.specs.Internal.Typing use NamesData };
-ghost {
-  from Rattle.elaborate.specs.Internal.Walking use
-    Has, HasCallee, HasExpr, HasTy, HasValue, IsReady, Keeps
-};
 ghost { from RattleLemmas.Options use IfSome };
-
+impl<'a> Walk<'a> {
+use base::Span;
 use crate::op::{Callee, Rvalue, Value};
 use crate::place::{Place, Use};
 use crate::walk::places::need_for;
 use crate::walk::task::Task;
 use crate::walk::tasks::{Tasks, then};
 use crate::walk::{Need, Walk};
-use base::Span;
 use typeck::{Expr, ExprKind};
 use types::{Access, LangItem, Lifetime, Ty};
-
-impl<'a> Walk<'a> {
-    /// A temporary that holds the slice or the `dyn`, so that it can be indexed or called.
-    pub(crate) fn slice_holder(&mut self, todo: &mut Tasks<'a>, expr: Expr, need: Need)
-        requires known { IsReady self.old × HasExpr self.old expr }
-        requires todo { OwesPlace self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let span = self.tree.span(expr);
-        let ty = self.lent_type(span, need, self.tree.ty(expr));
-        let holder = self.temporary(span, ty);
-        then!(self, todo, after self.lend(todo, holder, expr), [Task::Holder(holder)]);
-    }
-
-    /// A slice or a `dyn` pointer is lent as a shared one, except for a write.
-    pub(crate) fn lent_type(&mut self, span: Span, need: Need, pointer: Ty) -> Ty
-        requires known { IsReady self.old × HasTy self.old pointer }
-        ensures keeps { Keeps self.old self.new }
-        ensures typed { HasTy self.new result }
-    {
-        match shared_kind(self.cx.lang_of(pointer)) {
-            Some(kind) if need != Need::Write => {
-                let argument = self.cx.types.child(pointer, 0);
-                self.cx
-                    .lang_type(span, kind, &[Lifetime::Inferred], argument)
-            }
-            _ => pointer,
-        }
-    }
-
-    /// Lends the kind of slice, text or `dyn` that the destination holds.
-    pub(crate) fn lend(&mut self, todo: &mut Tasks<'a>, destination: Place, source: Expr)
-        requires destination { Has self.old destination }
-        requires known { IsReady self.old × HasExpr self.old source }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        match self.tree.kind(source) {
-            ExprKind::Elements(owner) => self.lend_elements(todo, destination, owner),
-            ExprKind::Subslice(whole, range) => {
-                self.lend_subslice(todo, destination, source, whole, range)
-            }
-            _ if self.cx.lang_of(self.tree.ty(source)) == Some(LangItem::RefStr) => {
-                then!(self, todo, [Task::Expr(Some(destination), source)]);
-            }
-            _ => self.reborrow(todo, destination, source),
-        }
-    }
-
-    fn lend_elements(&mut self, todo: &mut Tasks<'a>, destination: Place, owner: Expr)
-        requires destination { Has self.old destination }
-        requires known { IsReady self.old × HasExpr self.old owner }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let (ty, span) = (self.tree.ty(owner), self.tree.span(owner));
-        let (access, lang) = match self.cx.lang_of(self.ty_of(destination)) {
-            Some(LangItem::MutSlice) => (Access::Unique, LangItem::DerefSliceMut),
-            Some(LangItem::RefSlice) => (Access::Shared, LangItem::DerefSlice),
-            Some(LangItem::RefStr) => (Access::Shared, LangItem::DerefStr),
-            Some(LangItem::MutDyn) => (Access::Unique, LangItem::DerefUnsizedMut),
-            _ => (Access::Shared, LangItem::DerefUnsized),
-        };
-        let Some((_, length)) = self.cx.types.as_array(ty) else {
-            return self.call_method(todo, span, destination, lang, owner, None);
-        };
-        then!(
-            self,
-            todo,
-            [
-                Task::Place(owner, need_for(access)),
-                Task::Borrowed(span, access),
-                Task::LendArray(span, destination, length),
-            ]
-        );
-    }
-
-    /// What a slice or a `dyn` pointer lends in this way. A pinned slice lends only to another.
-    pub(crate) fn lent_contents(&mut self, span: Span, access: Access, pointer: Place) -> Place
-        requires pointer { Has self.old pointer }
-        requires known { IsReady self.old }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { Has self.new result }
-    {
-        let ty = self.ty_of(pointer);
-        if let Some(slice) = self.cx.types.argument_of(LangItem::PinRef, ty) {
-            let reference = self.field(pointer, 0, 0, slice);
-            return self.contents(reference);
-        }
-
-        let contents = self.contents(pointer);
-        if access != Access::Shared
-            && self.open.draft.places().is(contents, Use::Pinned)
-            && let Some(element) = self.cx.types.argument_of(LangItem::MutSlice, ty)
-        {
-            // Any element does for all of them.
-            let any = self.element(span, contents, 0, element);
-            self.check_lendable(span, any);
-            self.note_unpin(span, Access::Unique, any);
-        }
-        contents
-    }
-
-    pub(crate) fn lend_array(&mut self, span: Span, destination: Place, count: Ty, reference: Value)
-        requires destination { Has self.old destination }
-        requires reference { HasValue self.old reference }
-        requires known { IsReady self.old × HasTy self.old count }
-        ensures { Keeps self.old self.new }
-    {
-        self.used(reference);
-        self.assign(span, destination, Rvalue::ToSlice(reference, count));
-    }
-
-    /// The whole is borrowed before the range is evaluated.
-    fn lend_subslice(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        destination: Place,
-        expr: Expr,
-        whole: Expr,
-        range: Expr,
-    )
-        requires destination { Has self.old destination }
-        requires known {
-            IsReady self.old
-            × HasExpr self.old expr
-            × HasExpr self.old whole
-            × HasExpr self.old range
-        }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let (ty, span) = (self.ty_of(destination), self.tree.span(expr));
-        let lent = self.temporary(span, ty);
-        then!(
-            self,
-            todo,
-            [
-                Task::Lend(lent, whole),
-                Task::Pending(lent),
-                Task::LastOperand(range),
-                Task::Subslice(span, destination, ty, self.tree.ty(range)),
-            ]
-        );
-    }
-
-    pub(crate) fn subslice(
-        &mut self,
-        span: Span,
-        destination: Place,
-        slice: (Ty, Value),
-        range: (Ty, Value),
-    )
-        requires destination { Has self.old destination }
-        requires slice { HasValue self.old slice.1 }
-        requires range { HasValue self.old range.1 }
-        requires known { IsReady self.old × HasTy self.old slice.0 × HasTy self.old range.0 }
-        ensures { Keeps self.old self.new }
-    {
-        if let Some(callee) = self.subslice_callee(span, range.0, slice.0) {
-            self.push_call(span, destination, callee, &[range.1, slice.1]);
-        }
-    }
-
-    fn subslice_callee(&mut self, span: Span, range: Ty, slice: Ty) -> Option<Callee>
-        requires known { IsReady self.old × HasTy self.old range × HasTy self.old slice }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { IfSome result (HasCallee self.new) }
-    {
-        let trait_id = self.cx.required(span, LangItem::Subslice)?;
-        let (_, given) = self.cx.method(span, trait_id, range, Some(slice))?;
-        let function = if self.checks_at_run_time() {
-            self.library_item(span, LangItem::CheckedSubslice)?
-        } else {
-            trait_id.child("index")
-        };
-
-        let arguments = given.as_slice();
-        self.cx.check_result(span, function, arguments, slice);
-        Some(Callee::Item(function, self.type_list(arguments)))
-    }
-}
-
-fn shared_kind(unique: Option<LangItem>) -> Option<LangItem>
-    ensures { IfSome result NamesData }
 {
-    match unique? {
-        LangItem::MutSlice => Some(LangItem::RefSlice),
-        LangItem::MutDyn | LangItem::PinDyn => Some(LangItem::RefDyn),
-        _ => None,
-    }
 }
+}
+};

@@ -1,52 +1,52 @@
+
+
+
+
+
+
+
+
+
+
+
+        () => { 0u8 };
+        () => { true };
+        () => { true };
+    () => { 0u8 };
+    () => { true };
+    (self::value!(), latest!(), flags::other!())
+    later::other!()
+    latest!()
+    macro_rules! other {
+    macro_rules! other {
+    macro_rules! other {
+    pub(crate) use other;
+    pub(crate) use other;
+    pub(crate) use other;
+    pub(crate) use super::numbers::*;
+    use super::numbers::*;
+    }
+    }
+    }
+// An import takes the latest `macro_rules!`, and not what an earlier import or a glob brought.
+// But it doesn't take one that comes after it.
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-// An import takes the latest `macro_rules!`, and not what an earlier import or a glob brought.
-
-macro_rules! value {
-    () => { 0u8 };
-}
-pub(crate) use value;
-
-macro_rules! value {
-    () => { true };
-}
-pub(crate) use value as latest;
-
-mod numbers {
-    macro_rules! other {
-        () => { 0u8 };
-    }
-    pub(crate) use other;
-}
-
-mod flags {
-    use super::numbers::*;
-
-    macro_rules! other {
-        () => { true };
-    }
-    pub(crate) use other;
-}
-
 fn accepted() -> (u8, bool, bool) {
-    (self::value!(), latest!(), flags::other!())
-}
-
-fn refused() -> u8 {
-    latest!()
-}
-
-// But it doesn't take one that comes after it.
-mod later {
-    pub(crate) use super::numbers::*;
-    pub(crate) use other;
-
-    macro_rules! other {
-        () => { true };
-    }
-}
-
 fn also_accepted() -> u8 {
-    later::other!()
+fn refused() -> u8 {
+macro_rules! value {
+macro_rules! value {
+mod flags {
+mod later {
+mod numbers {
+pub(crate) use value as latest;
+pub(crate) use value;
+}
+}
+}
+}
+}
+}
+}
 }

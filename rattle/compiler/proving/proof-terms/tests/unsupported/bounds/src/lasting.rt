@@ -1,75 +1,75 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-// Limit: Keeping a bound like `F: Fn(T) + 'a + 'b` for its second lifetime.
-// Error: a call that needs a bound between lifetimes
-pub mod second_lifetime {
-    use core::marker::Unconditional;
 
-    pub fn case<'a, 'b, T, F: Fn(T) + Unconditional + Drop + 'a + 'b>(
-        call: F,
-    ) -> Box<dyn Fn(T) + Drop + 'b> {
-        Box::new(call)
-    }
-}
 
-// Limit: Passing an impl for a type that isn't `'static`, if a method that a `dyn` can call by `&self` says `where Self: 'static`.
-// Error: a call that needs a bound between lifetimes
-pub mod static_method {
-    pub trait Keep {
-        fn keep(&self)
-        where
-            Self: 'static;
-    }
 
-    impl<T> Keep for Option<T> {
-        fn keep(&self)
-        where
-            Self: 'static,
-        {}
-    }
 
-    fn ignore<T: Keep>(_: &T) {}
 
-    pub fn case(byte: u8) {
-        ignore(&Some(&byte))
-    }
-}
 
-// Limit: Using a `where Self: 'static` method of a bound like `for<'a> &'a T: Trait`, if the method takes `self` by value, has no receiver or has `Self` in its result.
-// Error: through a `dyn` or a bound that lacks it
-pub mod static_among_all {
-    pub trait Keep {
-        fn keep(self)
-        where
-            Self: 'static;
-    }
 
-    pub fn case<T: 'static>(it: &'static T)
-    where
-        for<'a> &'a T: Keep,
-    {
-        it.keep()
-    }
-}
 
-// Limit: Inheriting a default that says `where Self: Weigh + 'a` and uses that bound.
-// Error: a call of a function that has no plain contract
-pub mod lasting_default {
-    pub trait Weigh {
-        fn weigh(&self) -> u8;
-    }
 
-    pub trait Carry<'a> {
-        fn carried(&self) -> u8
-        where
-            Self: Weigh + 'a,
-        {
+
+
             self.weigh()
+            Self: 'static,
+            Self: 'static;
+            Self: 'static;
+            Self: Weigh + 'a,
+        Box::new(call)
+        call: F,
+        fn carried(&self) -> u8
+        fn keep(&self)
+        fn keep(&self)
+        fn keep(self)
+        fn weigh(&self) -> u8;
+        for<'a> &'a T: Keep,
+        ignore(&Some(&byte))
+        it.keep()
+        where
+        where
+        where
+        where
+        {
+        {}
         }
-    }
-
-    pub struct Empty;
-
+    ) -> Box<dyn Fn(T) + Drop + 'b> {
+    fn ignore<T: Keep>(_: &T) {}
     impl<'a> Carry<'a> for Empty {}
+    impl<T> Keep for Option<T> {
+    pub fn case(byte: u8) {
+    pub fn case<'a, 'b, T, F: Fn(T) + Unconditional + Drop + 'a + 'b>(
+    pub fn case<T: 'static>(it: &'static T)
+    pub struct Empty;
+    pub trait Carry<'a> {
+    pub trait Keep {
+    pub trait Keep {
+    pub trait Weigh {
+    use core::marker::Unconditional;
+    where
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// Error: a call of a function that has no plain contract
+// Error: a call that needs a bound between lifetimes
+// Error: a call that needs a bound between lifetimes
+// Error: through a `dyn` or a bound that lacks it
+// Limit: Inheriting a default that says `where Self: Weigh + 'a` and uses that bound.
+// Limit: Keeping a bound like `F: Fn(T) + 'a + 'b` for its second lifetime.
+// Limit: Passing an impl for a type that isn't `'static`, if a method that a `dyn` can call by `&self` says `where Self: 'static`.
+// Limit: Using a `where Self: 'static` method of a bound like `for<'a> &'a T: Trait`, if the method takes `self` by value, has no receiver or has `Self` in its result.
+// SPDX-License-Identifier: Apache-2.0
+pub mod lasting_default {
+pub mod second_lifetime {
+pub mod static_among_all {
+pub mod static_method {
+}
+}
+}
 }

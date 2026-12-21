@@ -1,952 +1,952 @@
--- Copyright (c) 2024 Markus Himmel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
--- Modified by Anthropic, 2026-12-13
---
--- # Final functors with filtered (co)domain
---
--- If `C` is a filtered category, then the usual equivalent conditions for a functor `F : 𝒞 ⥤ 𝒟` to
--- be final can be restated. We show:
---
--- * `Functor.Final.iff_of_IsFiltered`: a concrete description of finality which is sometimes a
---   convenient way to show that a functor is final.
--- * `Functor.Final.iff_IsFiltered-StructuredArrow`: `F` is final if and only if
---   `StructuredArrow d F` is filtered for all `d : D`, which strengthens the usual statement that
---   `F` is final if and only if `StructuredArrow d F` is connected for all `d : D`.
--- * Under categories of objects of filtered categories are filtered and their forgetful functors
---   are final.
--- * If `D` is a filtered category and `F : 𝒞 ⥤ 𝒟` is fully faithful and satisfies the additional
---   condition that for every `d : D` there is an object `c : D` and a morphism `d ⟶ F.obj c`, then
---   `C` is filtered and `F` is final.
--- * Finality and initiality of diagonal functors `diag : 𝒞 ⥤ 𝒞 ×ᶜ 𝒞` and of projection functors of
---   (co)structured arrow categories.
--- * Finality of `StructuredArrow.post`, given the finality of its arguments.
---
--- ## References
---
--- * [M. Kashiwara, P. Schapira, *Categories and Sheaves*][Kashiwara2006], Section 3.2
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Opposite.Opposite
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
-from mathlib.CategoryTheory.Adjunction.Basic use
-    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, le_of_hom
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-from mathlib.CategoryTheory.Category.ULift use AsSmall, AsSmall-coded, AsSmall-small_category
-use mathlib.CategoryTheory.Category.ULift.AsSmall
-from mathlib.CategoryTheory.Comma.Basic use Comma-is_equivalence_map
-from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Overᶜ, Under-category, Underᶜ
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow,
-    StructuredArrow-category, StructuredArrowᶜ, costructured_arrow_op_equivalence
-from mathlib.CategoryTheory.Discrete.Basic use Discrete-is_iso_functor_nat_trans
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.Filtered.Basic use
-    IsCofiltered, IsCofiltered-encodes, IsCofiltered-to_is_cofiltered_or_empty, IsCofilteredOrEmpty,
-    IsFiltered, IsFiltered-encodes, IsFiltered-to_is_filtered_or_empty, IsFilteredOrEmpty,
-    Pi-is_cofiltered_or_empty, Pi-is_filtered_or_empty, is_cofiltered_or_empty_of_directed_ge,
-    is_filtered_or_empty_of_directed_le, is_filtered_or_empty_op_of_is_cofiltered_or_empty
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.Limits.Final use
-    Functor-Final-colimit_pre_is_iso, Functor-Final-encodes, Functor-Initial-encodes,
-    Functor-final_of_is_right_adjoint, Functor-initial_of_is_left_adjoint
-from mathlib.CategoryTheory.Limits.Final.Connected use
-    final_fst, final_snd, initial_fst, initial_snd
-from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsInitial, IsTerminal
-use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use
-    HasInitial, HasTerminal, initial_is_initial, terminal_is_terminal, ⊤_, ⊥_
-from mathlib.CategoryTheory.Limits.Sifted use IsSifted, IsSiftedOrEmpty
-use mathlib.CategoryTheory.Limits.Sifted.IsSifted
-from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimit
-from mathlib.CategoryTheory.Pi.Basic use Πᶜ
-from mathlib.CategoryTheory.Products.Basic use uniform_prod
-from mathlib.CategoryTheory.Yoneda use coyoneda
-use mathlib.Core.Core.Eq
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics, class_codes
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.Directed use IsCodirectedOrder, IsDirectedOrder
-from mathlib.Prelude.Base use
-    Coded, Nonempty, PUnit, ap, dec, in_eq, in_ex, in_refl, in_true, nonempty_elim, obtain, obtain₂,
-    obtain₃, out_eq, refl, sym, via, witness₂, ⇑, ∃, ∃ᵖ, ∃₂, ∃₃, ∥∥₁_map, ⊤ᵖ, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤◌,
-    ◌⬝◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Injectiveᵖ, Monotone, Opposite-coded, Preorder, Preorder-to_le, Sigma, classical_eq, ◌ᵒᵖ₀
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-to_quiver, Comma-coded, Discrete, Discrete-coded,
-    Discrete-subsingleton_discrete_hom, Functor-Faithful-id, Functor-Full-id, Functor-category,
-    Functor-is_equivalence_refl, IsIso, IsIso-id, Quiver-Hom-coded, Quiver-Hom-wrap-cast,
-    TypeCat-Fun-concrete_category-coe, colimit-ι, discrete_category, get_colimit_cocone, types, 𝟙ᶜ,
-    𝟙ᶠ, 𝟙ₛ, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-use std.Logic.Iff
 
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.IsConnected.CategoryTheory use IsConnected-is_nonempty
 
-  pub mod IsConnected where
-    pub from mathlib.CategoryTheory.IsConnected.CategoryTheory.IsConnected use iff_of_Equivalence
 
-  pub mod Pi where
-    pub from mathlib.CategoryTheory.Pi.Basic.CategoryTheory.Pi use eval
 
-  pub mod Prod where
-    pub from mathlib.CategoryTheory.Products.Basic.CategoryTheory.Prod use fst, snd
 
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-  pub from mathlib.Basic.Nonempty.Classical use arbitrary
 
-pub mod CostructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.CostructuredArrow use
-      of_costructured_arrow_proj_equivalence, of_diag_equivalence
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
-      map₂, map₂_iso_pre_equivalence_inverse_comp_proj, mk, post, post-Iso-map₂, pre,
-      pre_equivalence, proj, w
-  pub from mathlib.CategoryTheory.Limits.Final.CostructuredArrow use initial_pre
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow.Hom use left
 
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use
-      is_left_adjoint_of_is_equivalence, is_right_adjoint_of_is_equivalence
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
-      Faithful, Full, map-Injective, map-preimage, preimage
-  pub from mathlib.CategoryTheory.Limits.Final.Functor use
-      Final, Initial, final_comp, final_of_is_right_adjoint, final_op_of_initial, initial_comp,
-      initial_of_is_left_adjoint
-  pub from mathlib.CategoryTheory.Opposites.Functor use faithful_opposite_op, full_opposite_op, op
-  pub from mathlib.CategoryTheory.Products.Basic.Functor use diag
 
-  pub mod Final where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use
-        colimit_comp_coyoneda_iso, mk, of_nat_iso
 
-  pub mod Initial where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use mk, of_Final-op, of_nat_iso
 
-pub mod IsCofiltered where
-  pub from mathlib.CategoryTheory.Filtered.Basic.IsCofiltered use
-      eq, eq_condition, eq_hom, min_to_left, min_to_right, mk, nonempty, of_Equivalence,
-      of_IsFiltered-op
-  pub from mathlib.CategoryTheory.Filtered.Connected.IsCofiltered use is_connected
 
-pub mod IsCofilteredOrEmpty where
-  pub from mathlib.CategoryTheory.Filtered.Basic.IsCofilteredOrEmpty use
-      cone-objs, cone_maps, of_IsFilteredOrEmpty-op
 
-pub mod IsFiltered where
-  pub from mathlib.CategoryTheory.Filtered.Basic.IsFiltered use
-      coeq, coeq_condition, coeq_hom, left_to_max, max, mk, nonempty, of_Equivalence, right_to_max
-  pub from mathlib.CategoryTheory.Filtered.Connected.IsFiltered use is_connected
 
-pub mod IsFilteredOrEmpty where
-  pub from mathlib.CategoryTheory.Filtered.Basic.IsFilteredOrEmpty use
-      cocone_maps, mk, of_Equivalence
 
-mod IsTerminal where
-  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use from, hom_ext
 
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use symm
-  pub from mathlib.CategoryTheory.Types.Basic.Iso use to_equiv
 
-pub mod Monotone where
-  pub from mathlib.CategoryTheory.Category.Preorder.Monotone use functor
 
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-mod Nonempty where
-  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
 
-pub mod Over where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use forget, hom_mk, mk
 
-mod Quiver where
-  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-op_inj, Hom-unop_inj
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded, Hom-op
 
-pub mod StructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.StructuredArrow use
-      of_diag_equivalence, of_structured_arrow_proj_equivalence
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use
-      hom, hom-eq_iff, hom_mk, is_equivalence_map₂, map, map_iso_map₂, map₂,
-      map₂_iso_pre_equivalence_inverse_comp_proj, mk, post, post-Iso-map₂, pre, pre_equivalence,
-      proj, w_assoc
-  pub from mathlib.CategoryTheory.Limits.Final.StructuredArrow use final_pre
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow.Hom use right
 
-mod Types where
-  pub mod FilteredColimit where
-    pub from mathlib.CategoryTheory.Limits.Types.Filtered.Types.FilteredColimit use colimit-eq_iff
 
-pub mod Under where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.Under use forget, hom_mk, mk
 
-mod Root where
-  pub from mathlib.CategoryTheory.Limits.Final.Connected use
-      final_fst, final_snd, initial_fst, initial_snd
 
-pub mod Functor where
-  pub mod Final where
-    -- If `StructuredArrow d F` is filtered for any `d : D`, then `F : 𝒞 ⥤ 𝒟` is final. This is
-    -- simply because filtered categories are connected. More profoundly, the converse is also true
-    -- if `C` is filtered, see `Functor.Final.iff_IsFiltered-StructuredArrow`.
-    pub of_IsFiltered-StructuredArrow {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃filF : (d : D) → IsFiltered (StructuredArrowᶜ d F)⦄
-        → Final F
-    of_IsFiltered-StructuredArrow F = mk λ x. IsFiltered.is_connected (StructuredArrow x F)
 
-  pub mod Initial where
-    -- If `CostructuredArrow F d` is cofiltered for any `d : D`, then `F : 𝒞 ⥤ 𝒟` is initial. This
-    -- is simply because cofiltered categories are connected. More profoundly, the converse is also
-    -- true if `C` is cofiltered, see `Functor.Initial.iff_IsCofiltered-CostructuredArrow`.
-    pub of_IsCofiltered-CostructuredArrow {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃cofF : (d : D) → IsCofiltered (CostructuredArrowᶜ F d)⦄
-        → Initial F
-    of_IsCofiltered-CostructuredArrow F = mk λ d. IsCofiltered.is_connected _
 
-pub mod IsFiltered where
-  pub StructuredArrow_of_IsFiltered_of_exists {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (d : D)
-      (h₁ : ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
-      (h₂ : (c : C) (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
-        → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t)
-      → IsFiltered (StructuredArrowᶜ d F)
-  StructuredArrow_of_IsFiltered_of_exists ⦃𝒞⦄ F d h₁ h₂ = record {
-    to_is_filtered_or_empty =
-        IsFilteredOrEmpty.mk
-          (λ f g.
-            let s₁ = left_to_max _ f.right g.right in
-            let s₂ = right_to_max _ f.right g.right in
-            obtain₂ (h₂ _ (f.hom ≫ F $₁ s₁) (g.hom ≫ F $₁ s₂)) λ c t ht.
-              in_ex (StructuredArrow.mk (f.hom ≫ F $₁ (s₁ ≫ t))) (
-                in_ex
-                  {p = λ x.
-                    ∃ᵖ
-                      {α = g
-                        ⟶⟨ StructuredArrowᶜ d F ⟩
-                          StructuredArrow.mk
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                             (◌≫◌ f.hom (F $₁ ◌≫◌ (left_to_max 𝒞 f.right g.right) t))}
-                      λ z. ⊤ᵖ}
-                  (StructuredArrow.hom_mk (s₁ ≫ t) in_refl)
-                  (in_ex
-                    (StructuredArrow.hom_mk (s₂ ≫ t)
+                            map-comp ⦃cD = b⦄ ⦃𝒟 = _⦄ u s (F $₁ (dn $₁ t))
+                            ∙ ht
+                            ∙ sym (map-comp ⦃cD = b⦄ ⦃𝒟 = _⦄ u s' (F $₁ (dn $₁ t))))))),
+                          StructuredArrow.mk
+                        (F ⋙ e'.functor)⦄
+                        map-Injective ⦃cD = b⦄ ⦃𝒟 = _⦄ e'.functor
+                        ⟶⟨ StructuredArrowᶜ d F ⟩
+                        ⬝ _
+                        ⬝ _
+                        ⬝ in_eq (
+                      (e.inverse ⋙ F ⋙ e'.functor) ⦃foeC = this⦄
+                      (u $₁ s) (u $₁ s'))
                       (via (sym ht) (simp (Functor.map-comp, Category.assoc))))
-                    in_true)))
-          λ f g η μ'.
-            let s₁ = StructuredArrow.Hom.right η in
-            let s₂ = StructuredArrow.Hom.right μ' in
-            let coeq_hom = IsFiltered.coeq_hom s₁ s₂ in
-            let Z = StructuredArrow.mk (f.hom ≫ F $₁ (s₁ ≫ coeq_hom)) in
-            let k =
-              StructuredArrow.hom_mk coeq_hom
-                (in_eq (simp (Functor.map-comp, StructuredArrow.w_assoc))) in
-            in_ex Z (
-              in_ex k (
-                in_eq
-                  unfold CategoryStruct-comp in
-                    (StructuredArrow.hom-eq_iff (η ≫ k) (μ' ≫ k)).1 (coeq_condition s₁ s₂)));
-    nonempty' = obtain h₁ λ c h. nonempty_elim h λ f. Nonempty.intro (StructuredArrow.mk f);
-  }
-
-pub mod IsCofiltered where
-  pub CostructuredArrow_of_IsCofiltered_of_exists {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (d : D)
-      (h₁ : ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
-      (h₂ : (c : C) (s s' : F.obj c ⟶⟨ 𝒟 ⟩ d)
-        → ∃₂ λ (c' : C) (t : c' ⟶⟨ 𝒞 ⟩ c). F $₁ t ≫ s ≡ F $₁ t ≫ s')
-      → IsCofiltered (CostructuredArrowᶜ F d)
-  unfolding CategoryStruct-comp
-  CostructuredArrow_of_IsCofiltered_of_exists F d h₁ h₂ =
-      let this : IsFiltered ((CostructuredArrowᶜ F d) ᵒᵖᶜ) =
-        let this' =
-          IsFiltered.StructuredArrow_of_IsFiltered_of_exists (Functor.op F) (d ᵒᵖ₀)
-            (obtain h₁ λ c h. nonempty_elim h λ t. ∣ (c ᵒᵖ₀, Nonempty.intro (t ᵒᵖ₁)) ∣₁)
-            λ c s s'.
-              obtain₂ (h₂ c.unop (s ᵘⁿᵒᵖ₁) (s' ᵘⁿᵒᵖ₁)) λ c' t ht.
-                witness₂ (c' ᵒᵖ₀) (t ᵒᵖ₁) (Injective.unfold Quiver.Hom-unop_inj _ _ ht) in
-        IsFiltered.of_Equivalence ⦃filC = this'⦄
-          (Equivalence.symm (costructured_arrow_op_equivalence F d)) in
-      of_IsFiltered-op (CostructuredArrow F d) ⦃filC = this⦄
-
-pub exists_eq_of_IsCofiltered-CostructuredArrow {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {d : D} ⦃cofFd : IsCofiltered (CostructuredArrowᶜ F d)⦄
-    {c₁ c₂ : C} (s₁ : F.obj c₁ ⟶⟨ 𝒟 ⟩ d) (s₂ : F.obj c₂ ⟶⟨ 𝒟 ⟩ d)
-    → ∃₃ λ (c : C) (t₁ : c ⟶⟨ 𝒞 ⟩ c₁) (t₂ : c ⟶⟨ 𝒞 ⟩ c₂). F $₁ t₁ ≫ s₁ ≡ F $₁ t₂ ≫ s₂
-exists_eq_of_IsCofiltered-CostructuredArrow F s₁ s₂ =
-    obtain
-      (IsCofilteredOrEmpty.cone-objs (CostructuredArrow.mk s₁) (CostructuredArrow.mk {S = F} s₂))
-      λ W r. obtain r λ p₁ r2. obtain r2 λ p₂ _. ∣ (W.left,
-        ∣ (CostructuredArrow.Hom.left p₁,
-          ∣ (CostructuredArrow.Hom.left p₂,
-            CostructuredArrow.w p₁ ∙ sym (CostructuredArrow.w p₂)) ∣₁) ∣₁) ∣₁
-
-pub mod Functor where
-  pub mod Final where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ where
-      -- If `C` is filtered, then we can give an explicit condition for a functor `F : 𝒞 ⥤ 𝒟` to
-      -- be final. The converse is also true, see `Functor.Final.iff_of_IsFiltered`.
-      pub of_exists_of_IsFiltered :
-          (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄
-          (h₁ : (d : D) → ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
-          (h₂ : (d : D) (c : C) (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
-            → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t)
-          → Final F
-      of_exists_of_IsFiltered F h₁ h₂ =
-          of_IsFiltered-StructuredArrow F
-            ⦃filF = λ d. IsFiltered.StructuredArrow_of_IsFiltered_of_exists F d (h₁ d) (h₂ d)⦄
-
-      -- The inclusion of a terminal object is final.
-      pub const_of_IsTerminal :
-          ⦃filC : IsFiltered 𝒞⦄ {X : D} (hX : IsTerminal 𝒟 X) → Final ((const 𝒞 𝒟).obj X)
-      const_of_IsTerminal hX =
-          of_exists_of_IsFiltered _
-            (λ d. ∣ (Nonempty.some (IsFiltered.nonempty {ℓ, κ}),
-              Nonempty.intro (IsTerminal.from hX d)) ∣₁)
-            λ d c s s'. ∣ (c, ∣ (𝟙ᶜ c, IsTerminal.hom_ext hX _ _) ∣₁) ∣₁
-
-      -- The inclusion of the terminal object is final.
-      pub const-terminal :
-          ⦃filC : IsFiltered 𝒞⦄ ⦃terD : HasTerminal 𝒟⦄ → Final ((const 𝒞 𝒟).obj (⊤_ 𝒟))
-      const-terminal = const_of_IsTerminal (terminal_is_terminal 𝒟)
-
-  pub mod Initial where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ where
-      -- If `C` is cofiltered, then we can give an explicit condition for a functor `F : 𝒞 ⥤ 𝒟` to
-      -- be initial. The converse is also true, see `Functor.Initial.iff_of_IsCofiltered`.
-      pub of_exists_of_IsCofiltered :
-          (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄
-          (h₁ : (d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
-          (h₂ : (d : D) (c : C) (s s' : F.obj c ⟶⟨ 𝒟 ⟩ d)
-            → ∃₂ λ (c' : C) (t : c' ⟶⟨ 𝒞 ⟩ c). F $₁ t ≫ s ≡ F $₁ t ≫ s')
-          → Initial F
-      of_exists_of_IsCofiltered F h₁ h₂ =
-          of_IsCofiltered-CostructuredArrow F
-            ⦃cofF = λ d. IsCofiltered.CostructuredArrow_of_IsCofiltered_of_exists F d (h₁ d) (h₂ d)⦄
-
-      -- The inclusion of an initial object is initial.
-      pub const_of_IsInitial :
-          ⦃cofC : IsCofiltered 𝒞⦄ {X : D} (hX : IsInitial 𝒟 X) → Initial ((const 𝒞 𝒟).obj X)
-      const_of_IsInitial hX =
-          of_exists_of_IsCofiltered _
-            (λ d. ∣ (Nonempty.some (IsCofiltered.nonempty {ℓ, κ}),
-              Nonempty.intro (IsInitial.to hX d)) ∣₁)
-            λ d c s s'. ∣ (c, ∣ (𝟙ᶜ c, IsInitial.hom_ext hX _ _) ∣₁) ∣₁
-
-  -- The inclusion of the initial object is initial.
-  pub initial-const-initial {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃cofC : IsCofiltered 𝒞⦄ ⦃iniD : HasInitial 𝒟⦄
-      → Initial ((const 𝒞 𝒟).obj (⊥_ 𝒟))
-  initial-const-initial ⦃𝒟⦄ = Initial.const_of_IsInitial (initial_is_initial 𝒟)
-
-pub mod IsFilteredOrEmpty where
-  -- In this situation, `F` is also final, see
-  -- `Functor.Final.of_exists_of_IsFiltered_of_fully_faithful`.
-  pub of_exists_of_IsFiltered_of_fully_faithful {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeD : IsFilteredOrEmpty 𝒟⦄ ⦃fullF : Functor.Full F⦄
-      ⦃faiF : Functor.Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
-      → IsFilteredOrEmpty 𝒞
-  of_exists_of_IsFiltered_of_fully_faithful ⦃𝒟⦄ F h =
-      mk
-        (λ c c'. obtain (h (IsFiltered.max 𝒟 (F.obj c) (F.obj c'))) λ c₀ ne. nonempty_elim ne λ f.
-          in_ex c₀ (
-            in_ex (Functor.preimage F (IsFiltered.left_to_max 𝒟 _ _ ≫ f))
-              (in_ex (Functor.preimage F (IsFiltered.right_to_max 𝒟 _ _ ≫ f)) in_true)))
-        λ c c' f g. obtain (h (IsFiltered.coeq (F $₁ f) (F $₁ g))) λ c₀ ne. nonempty_elim ne λ f₀.
-          in_ex c₀ (
-            in_ex (Functor.preimage F (IsFiltered.coeq_hom (F $₁ f) (F $₁ g) ≫ f₀)) (
-              in_eq (
-                Injective.unfold (Functor.map-Injective F) _ _ (
-                  rw (Functor.map-comp, Functor.map-comp, Functor.map-preimage, ← Category.assoc,
+                      dec (
+                      {α = g
+                      λ z. ⊤ᵖ}
                       ← Category.assoc, IsFiltered.coeq_condition)
+                      ⦃finalF = final_comp ⦃cC = a⦄ ⦃𝒞 = _⦄ ⦃cE = b⦄ ⦃ℰ = _⦄ e.inverse
+                      ⦃i = AsSmall.small_category {ℓ, κ, ℓ ⊔ μ ⊔ κ ⊔ ν}⦄) =
+                    (exists_coeq_of_LocallySmall ⦃cC = a⦄ ⦃𝒞 = _⦄ ⦃cD = b⦄ ⦃𝒟 = _⦄
+                    (StructuredArrow.hom-eq_iff (η ≫ k) (μ' ≫ k)).1 (coeq_condition s₁ s₂)));
+                    (StructuredArrow.hom_mk (s₂ ≫ t)
+                    in_true)))
                     refl))))
-
-pub mod IsCofilteredOrEmpty where
-  -- In this situation, `F` is also initial, see
-  -- `Functor.Initial.of_exists_of_IsCofiltered_of_fully_faithful`.
-  pub of_exists_of_IsCofiltered_of_fully_faithful {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeD : IsCofilteredOrEmpty 𝒟⦄ ⦃fullF : Functor.Full F⦄
-      ⦃faiF : Functor.Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
-      → IsCofilteredOrEmpty 𝒞
-  of_exists_of_IsCofiltered_of_fully_faithful {C} F h =
-      of_IsFilteredOrEmpty-op C
-        ⦃foeC = IsFilteredOrEmpty.of_exists_of_IsFiltered_of_fully_faithful (Functor.op F)
-          ⦃fullF = Functor.full_opposite_op {F = F}⦄ ⦃faiF = Functor.faithful_opposite_op {F = F}⦄
-          λ d.
-            obtain (h d.unop) λ c t.
-              ∣ (Opposite.op c, Nonempty.cases_on t λ f. Nonempty.intro (Quiver.Hom-op f)) ∣₁⦄
-
-pub mod IsFiltered where
-  -- In this situation, `F` is also final, see
-  -- `Functor.Final.of_exists_of_IsFiltered_of_fully_faithful`.
-  pub of_exists_of_IsFiltered_of_fully_faithful {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃filD : IsFiltered 𝒟⦄ ⦃fullF : Functor.Full F⦄
-      ⦃faiF : Functor.Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
-      → IsFiltered 𝒞
-  of_exists_of_IsFiltered_of_fully_faithful {D} F h =
-      mk ⦃to_is_filtered_or_empty = IsFilteredOrEmpty.of_exists_of_IsFiltered_of_fully_faithful F h⦄
-        ⦃nonempty = obtain (h (Classical.arbitrary D ⦃h = nonempty {μ, ν}⦄))
-          λ c _. Nonempty.intro c⦄
-
-pub mod IsCofiltered where
-  -- In this situation, `F` is also initial, see
-  -- `Functor.Initial.of_exists_of_IsCofiltered_of_fully_faithful`.
-  pub of_exists_of_IsCofiltered_of_fully_faithful {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃cofD : IsCofiltered 𝒟⦄ ⦃fullF : Functor.Full F⦄
-      ⦃faiF : Functor.Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
-      → IsCofiltered 𝒞
-  of_exists_of_IsCofiltered_of_fully_faithful {D} F h =
-      mk
-        ⦃to_is_cofiltered_or_empty = IsCofilteredOrEmpty.of_exists_of_IsCofiltered_of_fully_faithful
-          F h⦄
-        ⦃nonempty = obtain (h (Classical.arbitrary D ⦃h = nonempty {μ, ν}⦄))
-          λ c _. Nonempty.intro c⦄
-
-pub mod Functor where
-  pub mod Final where
-    -- In this situation, `C` is also filtered, see
-    -- `IsFilteredOrEmpty.of_exists_of_IsFiltered_of_fully_faithful`.
-    pub of_exists_of_IsFiltered_of_fully_faithful {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeD : IsFilteredOrEmpty 𝒟⦄ ⦃fullF : Full F⦄
-        ⦃faiF : Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
-        → Final F
-    of_exists_of_IsFiltered_of_fully_faithful F h =
-        of_exists_of_IsFiltered F
-          ⦃foeC = IsFilteredOrEmpty.of_exists_of_IsFiltered_of_fully_faithful F h⦄ h
-          λ d c s s'. obtain (h (IsFiltered.coeq s s')) λ c₀ hf. nonempty_elim hf λ f. ∣ (c₀,
-            ∣ (preimage F (IsFiltered.coeq_hom s s' ≫ f),
-              rw (map-preimage F, ← Category.assoc s, ← Category.assoc s',
+                    λ c' t ht. witness₂ (dn.obj c') (dn $₁ t) (
+                    ∃ᵖ
+                    ∣ (f.right, Nonempty.intro (StructuredArrow.hom f)) ∣₁,
+                    ⌜◌⌝ₛ (AsSmall {ℓ, κ, ℓ ⊔ μ ⊔ κ ⊔ ν} 𝒞)
+                  (Function.update_self s i λ t. Nonempty.some (filI t).nonempty')))
+                  (in_ex
+                  (StructuredArrow.hom_mk (s₁ ≫ t) in_refl)
+                  IsFilteredOrEmpty.of_Equivalence ⦃cD = a⦄ ⦃𝒟 = _⦄ e in
+                  let dn = AsSmall.down {ℓ, κ, ℓ ⊔ μ ⊔ κ ⊔ ν} 𝒞 in
+                  let u = AsSmall.up {μ, ν, ℓ ⊔ μ ⊔ κ ⊔ ν} 𝒟 in
+                  obtain₂
+                  rw (Functor.map-comp, Functor.map-comp, Functor.map-preimage, ← Category.assoc,
+                  unfold CategoryStruct-comp in
+                  witness₂ c'.unop (t ᵘⁿᵒᵖ₁) (Injective.unfold Quiver.Hom-op_inj _ _ ht)),
+                  {p = λ x.
+                  λ (f : StructuredArrow d F).
+                  λ c h. nonempty_elim h λ t. ∣ (c.unop, Nonempty.intro (t ᵘⁿᵒᵖ₁)) ∣₁,
+                (in_eq (simp (Functor.map-comp, StructuredArrow.w_assoc))) in
+                (sym (map-comp F t₂ q) ∙ ap (F $₁◌) (sym (IsFiltered.coeq_condition t₁ t₂))))
+                ap (λ a. ⟨ i ⟶⟨ ℐ s ⟩ a ⟩)
+                in_eq
+                in_ex
+                Injective.unfold (Functor.map-Injective F) _ _ (
                 IsFiltered.coeq_condition s s')) ∣₁) ∣₁
-
-  pub mod Initial where
-    -- In this situation, `C` is also cofiltered, see
-    -- `IsCofilteredOrEmpty.of_exists_of_IsCofiltered_of_fully_faithful`.
-    pub of_exists_of_IsCofiltered_of_fully_faithful {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeD : IsCofilteredOrEmpty 𝒟⦄ ⦃fullF : Full F⦄
-        ⦃faiF : Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
-        → Initial F
-    of_exists_of_IsCofiltered_of_fully_faithful F h =
-        of_Final-op F
-          ⦃finalF = Final.of_exists_of_IsFiltered_of_fully_faithful (op F)
-            ⦃fullF = full_opposite_op {F = F}⦄ ⦃faiF = faithful_opposite_op {F = F}⦄
-            λ d.
-              obtain (h d.unop)
+                let instance j = mathlib.CategoryTheory.Limits.Final.Functor.Final-out ⦃i = hF⦄ d in
+                nonempty_elim (CategoryTheory.IsConnected-is_nonempty {ℓ ⊔ ν, κ})
+                obtain (h₁ (d ᵒᵖ₀))
+                obtain₂ (h₂ (d ᵒᵖ₀) (c ᵒᵖ₀) (s ᵒᵖ₁) (s' ᵒᵖ₁)) λ c' t ht.
+                witness₂ (c' ᵒᵖ₀) (t ᵒᵖ₁) (Injective.unfold Quiver.Hom-unop_inj _ _ ht) in
                 λ c f. nonempty_elim f λ g. ∣ (Opposite.op c, Nonempty.intro (Quiver.Hom-op g)) ∣₁⦄
-
-pub mod IsFiltered where
-  -- Any under category on a filtered or empty category is filtered.
-  -- (Note that under categories are always cofiltered since they have an initial object.)
-  instance pub under {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (c : C)
-      → IsFiltered (Underᶜ 𝒞 c)
-  under ⦃𝒞⦄ c =
-      StructuredArrow_of_IsFiltered_of_exists (𝟭 𝒞) c (∣ (c, Nonempty.intro (𝟙⟨ 𝒞 ⟩ c)) ∣₁)
-        λ c'. IsFilteredOrEmpty.cocone_maps
-
-pub from IsFiltered use under as IsFiltered-under
-
-pub mod IsCofiltered where
-  -- Any over category on a cofiltered or empty category is cofiltered.
-  -- (Note that over categories are always filtered since they have a terminal object.)
-  instance pub over {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (c : C)
-      → IsCofiltered (Overᶜ 𝒞 c)
-  over c =
-      CostructuredArrow_of_IsCofiltered_of_exists (𝟭 _) c (∣ (c, Nonempty.intro (𝟙ᶜ c)) ∣₁)
-        λ _. IsCofilteredOrEmpty.cone_maps
-
-pub from IsCofiltered use over as IsCofiltered-over
-
-pub mod Under where
-  -- The forgetful functor of the under category on any filtered or empty category is final.
-  instance pub final_forget {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (c : C)
-      → Functor.Final (forget 𝒞 c)
-  final_forget ⦃𝒞⦄ c =
-      Functor.Final.of_exists_of_IsFiltered (forget 𝒞 c)
-        (λ c'. ∣ (mk (IsFiltered.left_to_max 𝒞 c c'),
-          Nonempty.intro (IsFiltered.right_to_max 𝒞 c c')) ∣₁)
-        λ _ x s s'.
-          witness₂ (mk (x.hom ≫ IsFiltered.coeq_hom s s'))
-            (hom_mk (IsFiltered.coeq_hom s s') in_refl) (rw IsFiltered.coeq_condition)
-
-pub from Under use final_forget as Under-final_forget
-
-pub mod Over where
-  -- The forgetful functor of the over category on any cofiltered or empty category is initial.
-  instance pub initial_forget {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (c : C)
-      → Functor.Initial (forget 𝒞 c)
-  initial_forget ⦃𝒞⦄ c =
-      Functor.Initial.of_exists_of_IsCofiltered (forget 𝒞 c)
-        (λ c'. ∣ (mk (IsCofiltered.min_to_left 𝒞 c c'),
-          Nonempty.intro (IsCofiltered.min_to_right 𝒞 c c')) ∣₁)
-        λ _ x s s'.
-          witness₂ (mk (IsCofiltered.eq_hom s s' ≫ x.hom))
-            (hom_mk (IsCofiltered.eq_hom s s') in_refl) (rw IsCofiltered.eq_condition)
-
-pub from Over use initial_forget as Over-initial_forget
-
-pub mod Functor where
-  pub mod Final where
-    -- Implementation.
-    pub exists_coeq_of_LocallySmall {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, ℓ} C⦄ {D : Type κ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {κ, ℓ} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄ ⦃finalF : Final F⦄ {d : D}
-        {c : C} (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
-        → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t
-    unfolding DFunLike.coe Injectiveᵖ
-    exists_coeq_of_LocallySmall ⦃𝒟⦄ F {d} {c} s s' =
-        let H = F ⋙ (coyoneda 𝒟).obj (d ᵒᵖ₀) in
-        let this : ⟦ colimit-ι H c ⟧ s ≡ ⟦ colimit-ι H c ⟧ s' =
-          let instance code₁ =
+                λ d c s s'.
+                → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t)
+                → ∃₂ λ (c' : C) (t : c' ⟶⟨ 𝒞 ⟩ c). F $₁ t ≫ s ≡ F $₁ t ≫ s')
+                ⦃equF = Equivalence.is_equivalence_inverse q⦄⦄⦄
+              (((iff_of_IsCofiltered F).0 hF).0 d) (((iff_of_IsCofiltered F).0 hF).1 d),
+              (((iff_of_IsFiltered F).0 hF).0 d) (((iff_of_IsFiltered F).0 hF).1 d),
+              (in_eq (
+              (in_ex (Functor.preimage F (IsFiltered.right_to_max 𝒟 _ _ ≫ f)) in_true)))
+              (IsCofiltered.eq_condition f g))
+              (IsFiltered.coeq_condition f g))
+              (Sigma.mk (IsCofiltered.eq f g) (IsCofiltered.eq_hom f g)) in
+              (Sigma.mk (IsFiltered.coeq f g) (IsFiltered.coeq_hom f g)) in
+              (λ t. Sigma.mk (c t) (𝟙⟨ ℐ t ⟩ (c t))) s
+              (λ t. Sigma.mk (c t) (𝟙⟨ ℐ t ⟩ (c t))) s
+              (𝟙⟨ ℐ s ⟩ i))) ∣₁)
+              in_eq (
+              in_ex (StructuredArrow.mk (f.hom ≫ F $₁ (s₁ ≫ t))) (
+              in_ex k (
+              let this : IsFilteredOrEmpty (
+              Nonempty.intro (IsInitial.to hX d)) ∣₁)
+              Nonempty.intro (IsTerminal.from hX d)) ∣₁)
+              obtain (h d.unop)
+              obtain₂ (h₂ c.unop (s ᵘⁿᵒᵖ₁) (s' ᵘⁿᵒᵖ₁)) λ c' t ht.
+              rw (map-preimage F, ← Category.assoc s, ← Category.assoc s',
+              StructuredArrow.hom_mk coeq_hom
+              λ _ c _ _. witness₂ c (𝟙ₛ c) refl))
+              λ d c s s'.
+              λ d c s s'. ∣ (c, ∣ (𝟙⟨ Preorder.small_category J₁ ⟩ c, refl) ∣₁) ∣₁))
+              ∣ (Opposite.op c, Nonempty.cases_on t λ f. Nonempty.intro (Quiver.Hom-op f)) ∣₁⦄
+              ⦃equF = Equivalence.is_equivalence_inverse q⦄⦄⦄
+              ⦃laF = Functor.is_left_adjoint_of_is_equivalence
+              ⦃raF = Functor.is_right_adjoint_of_is_equivalence ⦃equF = ihα⦄⦄⦄⦄⦄
             (get_colimit_cocone (F ⋙ (coyoneda 𝒟).obj (d ᵒᵖ₀))).cocone.pt.coded in
-          out_eq (
+            (hom_mk (IsCofiltered.eq_hom s s') in_refl) (rw IsCofiltered.eq_condition)
+            (hom_mk (IsFiltered.coeq_hom s s') in_refl) (rw IsFiltered.coeq_condition)
+            (obtain h₁ λ c h. nonempty_elim h λ t. ∣ (c ᵒᵖ₀, Nonempty.intro (t ᵒᵖ₁)) ∣₁)
+            (rw (Function.update_self s i λ t. Nonempty.some (cofI t).nonempty') (𝟙⟨ ℐ s ⟩ i))) ∣₁)
+            (rw (Function.update_self ⦃cβ = λ s. Sigma.coded ⦃cβ = λ c'. Quiver.Hom-coded⦄⦄)
+            (rw (Function.update_self ⦃cβ = λ s. Sigma.coded ⦃cβ = λ c'. Quiver.Hom-coded⦄⦄)
+            (λ d.
+            (λ d.
+            (λ d. ∣ (Nonempty.some (IsCofiltered.nonempty {ℓ, κ}),
+            (λ d. ∣ (Nonempty.some (IsFiltered.nonempty {ℓ, κ}),
+            ap (s ≫◌) (map-comp F t₁ q)
+            CostructuredArrow.w p₁ ∙ sym (CostructuredArrow.w p₂)) ∣₁) ∣₁) ∣₁
+            e in
+            Eq.mpr
             Equiv.injective (Iso.to_equiv (colimit_comp_coyoneda_iso F d))
+            e⦄ in
+            Function.update {β = λ s. Sigma λ (c' : I s). c s ⟶⟨ ℐ s ⟩ c'}
+            Function.update {β = λ s. Sigma λ (c' : I s). c' ⟶⟨ ℐ s ⟩ c s}
+            in_ex (Functor.preimage F (IsFiltered.coeq_hom (F $₁ f) (F $₁ g) ≫ f₀)) (
+            in_ex (Functor.preimage F (IsFiltered.left_to_max 𝒟 _ _ ≫ f))
+            in_ex Z (
+            IsCofiltered.CostructuredArrow_of_IsCofiltered_of_exists F d
+            IsFiltered.StructuredArrow_of_IsFiltered_of_exists F d
+            let (h₁, h₂) = (Final.iff_of_IsFiltered (op F)).0 (final_op_of_initial F ⦃iniF = hF⦄) in
+            let coeq_hom = IsFiltered.coeq_hom s₁ s₂ in
+            let instance ihF = final_comp ⦃cE = b⦄ ⦃ℰ = _⦄ F e'.functor ⦃hF = hF⦄ in
+            let k =
+            let s₁ = left_to_max _ f.right g.right in
+            let s₁ = StructuredArrow.Hom.right η in
+            let s₂ = right_to_max _ f.right g.right in
+            let s₂ = StructuredArrow.Hom.right μ' in
+            let Z = StructuredArrow.mk (f.hom ≫ F $₁ (s₁ ≫ coeq_hom)) in
+            obtain (h d.unop) λ c t.
+            obtain₂ (h₂ _ (f.hom ≫ F $₁ s₁) (g.hom ≫ F $₁ s₂)) λ c t ht.
+            witness₂ c (𝟙⟨ 𝒞 ⟩ c) (Subsingleton.elim (F $₁ 𝟙⟨ 𝒞 ⟩ c ≫ x) (F $₁ 𝟙⟨ 𝒞 ⟩ c ≫ x'))
+            witness₂ c (𝟙⟨ 𝒞 ⟩ c) (Subsingleton.elim (x ≫ F $₁ 𝟙⟨ 𝒞 ⟩ c) (x' ≫ F $₁ 𝟙⟨ 𝒞 ⟩ c))
+            × ((d : D) (c : C) (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
+            × ((d : D) (c : C) (s s' : F.obj c ⟶⟨ 𝒟 ⟩ d)
+            λ c s s'.
+            λ d c s s'. ∣ (c, ∣ (𝟙ᶜ c, IsInitial.hom_ext hX _ _) ∣₁) ∣₁
+            λ d c s s'. ∣ (c, ∣ (𝟙ᶜ c, IsTerminal.hom_ext hX _ _) ∣₁) ∣₁
+            λ d.
+            λ h. (λ j₂. obtain (h j₂) λ j₁ h₁. ∣ (j₁, Nonempty.intro (hom_of_le h₁)) ∣₁,
+            λ h. (λ j₂. ∥∥₁_map (h j₂) λ (j₁, l). (j₁, Nonempty.intro (hom_of_le l)),
+            → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t)
+            → ∃₂ λ (c' : C) (t : c' ⟶⟨ 𝒞 ⟩ c). F $₁ t ≫ s ≡ F $₁ t ≫ s')
+            ∙ ap (s' ≫◌)
+            ∙ Category.assoc _ _ _
+            ∙ Reassoc.eq-whisker' e (F $₁ q)
+            ∙ sym (Category.assoc _ _ _)
+            ∣ (preimage F (IsFiltered.coeq_hom s s' ≫ f),
+            ⦃cofF = λ d. IsCofiltered.CostructuredArrow_of_IsCofiltered_of_exists F d (h₁ d) (h₂ d)⦄
+            ⦃filF = λ d. IsFiltered.StructuredArrow_of_IsFiltered_of_exists F d (h₁ d) (h₂ d)⦄
+            ⦃fullF = full_opposite_op {F = F}⦄ ⦃faiF = faithful_opposite_op {F = F}⦄
+            ⦃hG = Functor.final_of_is_right_adjoint M
+            ⦃iniF = Functor.initial_of_is_left_adjoint q.inverse
+            ⦃iniG = initial_proj_of_is_cofiltered (pre T S e) (mk u)⦄⦄
+            ⦃raF = Functor.is_right_adjoint_of_is_equivalence
+            ⬝ in_refl) in
             ⬝ ⟦ colimit-ι H c ⟧ s
             ⬝ ⟦ colimit-ι H c ⟧ s'
-            ⬝ in_refl) in
-        obtain₃ ((Types.FilteredColimit.colimit-eq_iff H).0 this) λ c' t₁ t₂ h.
+          (Equivalence.symm (costructured_arrow_op_equivalence F d)) in
+          (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄
+          (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄
+          (Functor.Initial.iff_IsCofiltered-CostructuredArrow (T ⋙ S)).0 (Functor.initial_comp T S)
+          (h₁ : (d : D) → ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
+          (h₁ : (d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
+          (h₂ : (d : D) (c : C) (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
+          (h₂ : (d : D) (c : C) (s s' : F.obj c ⟶⟨ 𝒟 ⟩ d)
+          (Iso.symm (map₂_iso_pre_equivalence_inverse_comp_proj T S d e u))
+          (Iso.symm (post-Iso-map₂ X T S))
+          (of_costructured_arrow_proj_equivalence T Y X)).1
+          (λ (h, _) j₂. obtain (h j₂) λ j₁ h. nonempty_elim h λ φ. ∣ (j₁, le_of_hom φ) ∣₁,
+          (λ _. ∣ (Classical.choice cofC.nonempty', Nonempty.intro (Discrete.eq_to_hom in_refl)) ∣₁)
+          (λ _. ∣ (Classical.choice filC.nonempty', Nonempty.intro (Discrete.eq_to_hom in_refl)) ∣₁)
+          (λ f g.
+          (λ h j₂. obtain (h.0 j₂) λ j₁ φ. ∣ (j₁, Nonempty.cases_on φ le_of_hom) ∣₁,
+          F h⦄
+          in_ex c₀ (
+          in_ex c₀ (
+          IsFiltered.StructuredArrow_of_IsFiltered_of_exists (Functor.op F) (d ᵒᵖ₀)
           let e : s ≫ F $₁ t₁ ≡ s' ≫ F $₁ t₂ = h in
+          let instance code₁ =
           let q = IsFiltered.coeq_hom t₁ t₂ in
+          let u =
+          let u =
+          Nonempty.intro
+          Nonempty.intro (
+          Nonempty.intro (IsCofiltered.min_to_right 𝒞 c c')) ∣₁)
+          Nonempty.intro (IsFiltered.right_to_max 𝒞 c c')) ∣₁)
+          of_exists_of_IsCofiltered _
+          of_exists_of_IsFiltered _
+          of_IsCofiltered-CostructuredArrow F
+          of_IsFiltered-StructuredArrow F
+          out_eq (
+          witness₂ (mk (IsCofiltered.eq_hom s s' ≫ x.hom))
+          witness₂ (mk (x.hom ≫ IsFiltered.coeq_hom s s'))
+          witness₂ (λ t. (u t).fst) (⇑ λ t. (u t).snd)
+          witness₂ (λ t. (u t).fst) (⇑ λ t. (u t).snd)
           witness₂ _ (t₁ ≫ q) (
-            ap (s ≫◌) (map-comp F t₁ q)
-            ∙ sym (Category.assoc _ _ _)
-            ∙ Reassoc.eq-whisker' e (F $₁ q)
-            ∙ Category.assoc _ _ _
-            ∙ ap (s' ≫◌)
-                (sym (map-comp F t₂ q) ∙ ap (F $₁◌) (sym (IsFiltered.coeq_condition t₁ t₂))))
-
-    -- If `C` is filtered, then we can give an explicit condition for a functor `F : 𝒞 ⥤ 𝒟` to
-    -- be final.
-    pub iff_of_IsFiltered {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄
-        → Final F
+          λ _ c x x'.
+          λ _ c x x'.
+          λ c _. Nonempty.intro c⦄
+          λ c _. Nonempty.intro c⦄
+          λ d c s s'. obtain (h (IsFiltered.coeq s s')) λ c₀ hf. nonempty_elim hf λ f. ∣ (c₀,
+          λ d.
+          λ f g η μ'.
+          λ h. of_exists_of_IsCofiltered F h.0 h.1)
+          λ h. of_exists_of_IsFiltered F h.0 h.1)
+          λ hh. of_IsCofiltered-CostructuredArrow F ⦃cofF = hh⦄)
+          λ hh. of_IsFiltered-StructuredArrow F ⦃filF = hh⦄)
+          → Final F
+          → Initial F
           ↔ ((d : D) → ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
-            × ((d : D) (c : C) (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
-                → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t)
-    unfolding AsSmall AsSmall.unwrap Injectiveᵖ Nat.Subtype.denumerable Nat.pow Nat.pred
-        Nat.shift_right Nat.sub
-    iff_of_IsFiltered ⦃cC⦄ ⦃𝒞⦄ ⦃cD⦄ ⦃𝒟⦄ F ⦃foeC⦄ =
+          ↔ ((d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
+          ∣ (CostructuredArrow.Hom.left p₂,
+          ⦃cofC : IsCofiltered 𝒞⦄ {X : D} (hX : IsInitial 𝒟 X) → Initial ((const 𝒞 𝒟).obj X)
+          ⦃filC : IsFiltered 𝒞⦄ {X : D} (hX : IsTerminal 𝒟 X) → Final ((const 𝒞 𝒟).obj X)
+          ⦃filC : IsFiltered 𝒞⦄ ⦃terD : HasTerminal 𝒟⦄ → Final ((const 𝒞 𝒟).obj (⊤_ 𝒟))
+          ⦃finalF = Final.of_exists_of_IsFiltered_of_fully_faithful (op F)
+          ⦃foeC = IsFilteredOrEmpty.of_exists_of_IsFiltered_of_fully_faithful F h⦄ h
+          ⦃fullF = Functor.full_opposite_op {F = F}⦄ ⦃faiF = Functor.faithful_opposite_op {F = F}⦄
+          ⦃hF = Functor.final_of_is_right_adjoint q.inverse
+          ⦃hG = Functor.final_comp proj M ⦃hF = final_proj_of_is_filtered _ _⦄
+          ⦃i = (Functor.Final.iff_IsFiltered-StructuredArrow (T ⋙ S)).0 (Functor.final_comp T S)
+          ⦃iniF = Functor.initial_comp q.inverse (proj (pre T S e) (mk u))
+        ((Functor.final_comp (Under.forget 𝒞 X) T).out Y)
+        ((Functor.initial_comp (Over.forget 𝒞 X) T).out Y)
+        (e : E) (u : S.obj d ⟶⟨ ℰ ⟩ e)
+        (F : 𝒞 ⥤ ⌜ Discrete (PUnit {μ}) ⌝ₛ)
+        (F : 𝒞 ⥤ ⌜ Discrete (PUnit {μ}) ⌝ₛ)
+        (Functor.Final.iff_IsFiltered-StructuredArrow _).0 (Under.final_forget X.0) in
+        (Functor.Initial.iff_IsCofiltered-CostructuredArrow _).0 (Over.initial_forget X.0) in
+        (Iso.symm (map₂_iso_pre_equivalence_inverse_comp_proj {T = T} {S = S} d e u α))
+        (T : 𝒞 ⥤ 𝒟) ⦃iniT : Functor.Initial T⦄ (S : 𝒟 ⥤ ℰ) ⦃iniS : Functor.Initial S⦄ (d : D)
+        (X : D) (T : 𝒞 ⥤ 𝒟) ⦃iniT : Functor.Initial T⦄ (S : 𝒟 ⥤ ℰ) ⦃iniS : Functor.Initial S⦄
+        (λ c c'. obtain (h (IsFiltered.max 𝒟 (F.obj c) (F.obj c'))) λ c₀ ne. nonempty_elim ne λ f.
+        (λ c'. ∣ (mk (IsCofiltered.min_to_left 𝒞 c c'),
+        (λ c'. ∣ (mk (IsFiltered.left_to_max 𝒞 c c'),
+        (λ hF d.
+        (λ hF d.
+        (λ hF.
+        (λ hF.
+        (λ i. ∣ (Function.update (λ t. Nonempty.some (cofI t).nonempty') s i,
+        (λ i. ∣ (Function.update (λ t. Nonempty.some (filI t).nonempty') s i,
+        colimit_comp_coyoneda_iso, mk, of_nat_iso
+        Functor.Initial.of_nat_iso
+        Functor.Initial.of_nat_iso ⦃iniF = initial_map₂_id T S _ _ _⦄
+        Iff.trans (Functor.Final.iff_of_IsFiltered (functor hf))
+        Iff.trans (Functor.Initial.iff_of_IsCofiltered _)
+        is_equivalence_map₂ {R = T ⋙ S} {R' = T'} {F = 𝟭 𝒞} {G = 𝟭 ℰ} (𝟙⟨ ℰ ⟩ e) α in
+        IsFiltered-to_is_filtered_or_empty
+        IsFiltered.of_Equivalence ⦃filC = this'⦄
+        IsFilteredOrEmpty.mk
         let a = AsSmall.coded {ℓ, κ, ℓ ⊔ κ ⊔ μ ⊔ ν} {𝒟 = 𝒞} in
         let b = AsSmall.coded {μ, ν, ℓ ⊔ κ ⊔ μ ⊔ ν} {𝒟 = 𝒟} in
         let e = AsSmall.equiv {ℓ, κ, ℓ ⊔ μ ⊔ κ ⊔ ν} 𝒞 in
         let e' = AsSmall.equiv {μ, ν, ℓ ⊔ μ ⊔ κ ⊔ ν} 𝒟 in
+        let H = F ⋙ (coyoneda 𝒟).obj (d ᵒᵖ₀) in
+        let instance icf =
+        let instance ie = initial_pre T S e in
         let instance i𝒞 = Equivalence.is_equivalence_inverse ⦃cD = a⦄ ⦃𝒟 = _⦄ e in
         let instance i𝒟 = Equivalence.is_equivalence_functor ⦃cD = b⦄ ⦃𝒟 = _⦄ e' in
         let instance i𝒟' = Equivalence.faithful_functor ⦃cE = b⦄ ⦃ℰ = _⦄ e' in
-        (λ hF.
-            let instance ihF = final_comp ⦃cE = b⦄ ⦃ℰ = _⦄ F e'.functor ⦃hF = hF⦄ in
-            (λ d.
-                let instance j = mathlib.CategoryTheory.Limits.Final.Functor.Final-out ⦃i = hF⦄ d in
-                nonempty_elim (CategoryTheory.IsConnected-is_nonempty {ℓ ⊔ ν, κ})
-                  λ (f : StructuredArrow d F).
-                    ∣ (f.right, Nonempty.intro (StructuredArrow.hom f)) ∣₁,
-              let this : IsFilteredOrEmpty (
-                    ⌜◌⌝ₛ (AsSmall {ℓ, κ, ℓ ⊔ μ ⊔ κ ⊔ ν} 𝒞)
-                      ⦃i = AsSmall.small_category {ℓ, κ, ℓ ⊔ μ ⊔ κ ⊔ ν}⦄) =
-                  IsFilteredOrEmpty.of_Equivalence ⦃cD = a⦄ ⦃𝒟 = _⦄ e in
-                λ d c s s'.
-                  let u = AsSmall.up {μ, ν, ℓ ⊔ μ ⊔ κ ⊔ ν} 𝒟 in
-                  let dn = AsSmall.down {ℓ, κ, ℓ ⊔ μ ⊔ κ ⊔ ν} 𝒞 in
-                  obtain₂
-                    (exists_coeq_of_LocallySmall ⦃cC = a⦄ ⦃𝒞 = _⦄ ⦃cD = b⦄ ⦃𝒟 = _⦄
-                      (e.inverse ⋙ F ⋙ e'.functor) ⦃foeC = this⦄
-                      ⦃finalF = final_comp ⦃cC = a⦄ ⦃𝒞 = _⦄ ⦃cE = b⦄ ⦃ℰ = _⦄ e.inverse
-                        (F ⋙ e'.functor)⦄
-                      (u $₁ s) (u $₁ s'))
-                    λ c' t ht. witness₂ (dn.obj c') (dn $₁ t) (
-                      dec (
-                        map-Injective ⦃cD = b⦄ ⦃𝒟 = _⦄ e'.functor
-                        ⬝ _
-                        ⬝ _
-                        ⬝ in_eq (
-                            map-comp ⦃cD = b⦄ ⦃𝒟 = _⦄ u s (F $₁ (dn $₁ t))
-                            ∙ ht
-                            ∙ sym (map-comp ⦃cD = b⦄ ⦃𝒟 = _⦄ u s' (F $₁ (dn $₁ t))))))),
-          λ h. of_exists_of_IsFiltered F h.0 h.1)
-
-  pub mod Initial where
-    -- If `C` is cofiltered, then we can give an explicit condition for a functor `F : 𝒞 ⥤ 𝒟` to
-    -- be initial.
-    pub iff_of_IsCofiltered {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄
-        → Initial F
-          ↔ ((d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
-            × ((d : D) (c : C) (s s' : F.obj c ⟶⟨ 𝒟 ⟩ d)
-                → ∃₂ λ (c' : C) (t : c' ⟶⟨ 𝒞 ⟩ c). F $₁ t ≫ s ≡ F $₁ t ≫ s')
-    unfolding CategoryStruct-comp
-    iff_of_IsCofiltered F =
-        (λ hF.
-            let (h₁, h₂) = (Final.iff_of_IsFiltered (op F)).0 (final_op_of_initial F ⦃iniF = hF⦄) in
-            (λ d.
-                obtain (h₁ (d ᵒᵖ₀))
-                  λ c h. nonempty_elim h λ t. ∣ (c.unop, Nonempty.intro (t ᵘⁿᵒᵖ₁)) ∣₁,
-              λ d c s s'.
-                obtain₂ (h₂ (d ᵒᵖ₀) (c ᵒᵖ₀) (s ᵒᵖ₁) (s' ᵒᵖ₁)) λ c' t ht.
-                  witness₂ c'.unop (t ᵘⁿᵒᵖ₁) (Injective.unfold Quiver.Hom-op_inj _ _ ht)),
-          λ h. of_exists_of_IsCofiltered F h.0 h.1)
-
-  pub mod Final where
-    pub exists_coeq {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄ ⦃finalF : Final F⦄ {d : D}
-        {c : C} (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
-        → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t
-    exists_coeq F s s' = grind iff_of_IsFiltered
-
-  pub mod Initial where
-    pub exists_eq {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ ⦃iniF : Initial F⦄
-        {d : D} {c : C} (s s' : F.obj c ⟶⟨ 𝒟 ⟩ d)
-        → ∃₂ λ (c' : C) (t : c' ⟶⟨ 𝒞 ⟩ c). F $₁ t ≫ s ≡ F $₁ t ≫ s'
-    exists_eq F s s' = grind iff_of_IsCofiltered
-
-  pub mod Final where
-    -- If `C` is filtered, then `F : 𝒞 ⥤ 𝒟` is final if and only if `StructuredArrow d F` is
-    -- filtered for all `d : D`.
-    pub iff_IsFiltered-StructuredArrow {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄
-        → Final F ↔ ((d : D) → IsFiltered (StructuredArrowᶜ d F))
-    iff_IsFiltered-StructuredArrow F =
-        (λ hF d.
-            IsFiltered.StructuredArrow_of_IsFiltered_of_exists F d
-              (((iff_of_IsFiltered F).0 hF).0 d) (((iff_of_IsFiltered F).0 hF).1 d),
-          λ hh. of_IsFiltered-StructuredArrow F ⦃filF = hh⦄)
-
-  pub mod Initial where
-    -- If `C` is cofiltered, then `F : 𝒞 ⥤ 𝒟` is initial if and only if `CostructuredArrow F d` is
-    -- cofiltered for all `d : D`.
-    pub iff_IsCofiltered-CostructuredArrow {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄
-        → Initial F ↔ ((d : D) → IsCofiltered (CostructuredArrowᶜ F d))
-    iff_IsCofiltered-CostructuredArrow F =
-        (λ hF d.
-            IsCofiltered.CostructuredArrow_of_IsCofiltered_of_exists F d
-              (((iff_of_IsCofiltered F).0 hF).0 d) (((iff_of_IsCofiltered F).0 hF).1 d),
-          λ hh. of_IsCofiltered-CostructuredArrow F ⦃cofF = hh⦄)
-
-pub mod StructuredArrow where
-  -- If `C` is filtered, then the structured arrow category on the diagonal functor `𝒞 ⥤ 𝒞 ×ᶜ 𝒞` is
-  -- filtered as well.
-  instance pub is_filtered {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (X : C × C)
-      → IsFiltered (StructuredArrowᶜ X (Functor.diag 𝒞))
-  is_filtered {C} ⦃𝒞⦄ X =
-      let this : (Y : C) → IsFiltered (StructuredArrowᶜ Y (Under.forget 𝒞 X.0)) =
-        (Functor.Final.iff_IsFiltered-StructuredArrow _).0 (Under.final_forget X.0) in
-      IsFiltered.of_Equivalence ⦃filC = this X.1⦄ (Equivalence.symm (of_diag_equivalence 𝒞 X))
-
-pub from StructuredArrow use is_filtered as StructuredArrow-is_filtered
-
-pub mod Functor where
-  -- The diagonal functor on any filtered category is final.
-  instance pub final_diag_of_is_filtered {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄
-      → Final (diag 𝒞)
-  final_diag_of_is_filtered = Final.of_IsFiltered-StructuredArrow _
-
-pub from Functor use final_diag_of_is_filtered as Functor-final_diag_of_is_filtered
-
-pub mod IsFilteredOrEmpty where
-  pub is_sifted_or_empty {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄
-      → IsSiftedOrEmpty 𝒞
-  is_sifted_or_empty = Functor.final_diag_of_is_filtered
-
-pub mod IsFiltered where
-  pub is_sifted {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃filC : IsFiltered 𝒞⦄ → IsSifted 𝒞
-  is_sifted = IsSifted.mk ⦃nonempty = nonempty {ℓ, κ}⦄
-
-pub mod CostructuredArrow where
-  -- If `C` is cofiltered, then the costructured arrow category on the diagonal functor `𝒞 ⥤ 𝒞 ×ᶜ 𝒞`
-  -- is cofiltered as well.
-  instance pub is_cofiltered {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (X : C × C)
-      → IsCofiltered (CostructuredArrowᶜ (Functor.diag 𝒞) X)
-  is_cofiltered {C} ⦃𝒞⦄ X =
-      let this : (Y : C) → IsCofiltered (CostructuredArrowᶜ (Over.forget 𝒞 X.0) Y) =
-        (Functor.Initial.iff_IsCofiltered-CostructuredArrow _).0 (Over.initial_forget X.0) in
-      IsCofiltered.of_Equivalence ⦃cofC = this X.1⦄ (Equivalence.symm (of_diag_equivalence 𝒞 X))
-
-pub from CostructuredArrow use is_cofiltered as CostructuredArrow-is_cofiltered
-
-pub mod Functor where
-  -- The diagonal functor on any cofiltered category is initial.
-  instance pub initial_diag_of_is_filtered {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄
-      → Initial (diag 𝒞)
-  initial_diag_of_is_filtered = Initial.of_IsCofiltered-CostructuredArrow _
-
-  pub mod Final where
-    -- If `C` is filtered, then every functor `F : 𝒞 ⥤ Discrete PUnit` is final.
-    pub of_IsFiltered_of_PUnit {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃filC : IsFiltered 𝒞⦄
-        (F : 𝒞 ⥤ ⌜ Discrete (PUnit {μ}) ⌝ₛ)
-        → Final F
-    of_IsFiltered_of_PUnit ⦃𝒞⦄ ⦃filC⦄ F =
-        of_exists_of_IsFiltered F
-          (λ _. ∣ (Classical.choice filC.nonempty', Nonempty.intro (Discrete.eq_to_hom in_refl)) ∣₁)
-          λ _ c x x'.
-            witness₂ c (𝟙⟨ 𝒞 ⟩ c) (Subsingleton.elim (x ≫ F $₁ 𝟙⟨ 𝒞 ⟩ c) (x' ≫ F $₁ 𝟙⟨ 𝒞 ⟩ c))
-
-  pub mod Initial where
-    -- If `C` is cofiltered, then every functor `F : 𝒞 ⥤ Discrete PUnit` is initial.
-    pub of_IsCofiltered-PUnit {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃cofC : IsCofiltered 𝒞⦄
-        (F : 𝒞 ⥤ ⌜ Discrete (PUnit {μ}) ⌝ₛ)
-        → Initial F
-    of_IsCofiltered-PUnit ⦃𝒞⦄ ⦃cofC⦄ F =
+        let q = pre_equivalence T (mk u) in
+        let this : ⟦ colimit-ι H c ⟧ s ≡ ⟦ colimit-ι H c ⟧ s' =
+        let this' =
+        Nat.shift_right Nat.sub
+        obtain₃ ((Types.FilteredColimit.colimit-eq_iff H).0 this) λ c' t₁ t₂ h.
         of_exists_of_IsCofiltered F
-          (λ _. ∣ (Classical.choice cofC.nonempty', Nonempty.intro (Discrete.eq_to_hom in_refl)) ∣₁)
-          λ _ c x x'.
-            witness₂ c (𝟙⟨ 𝒞 ⟩ c) (Subsingleton.elim (F $₁ 𝟙⟨ 𝒞 ⟩ c ≫ x) (F $₁ 𝟙⟨ 𝒞 ⟩ c ≫ x'))
-
-pub from Functor use initial_diag_of_is_filtered as Functor-initial_diag_of_is_filtered
-
-pub mod StructuredArrow where
-  -- The functor `StructuredArrow.proj : StructuredArrow Y T ⥤ 𝒞` is final if `T : 𝒞 ⥤ 𝒟` is final
-  -- and `C` is filtered.
-  instance pub final_proj_of_is_filtered {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (T : 𝒞 ⥤ 𝒟) ⦃finalT : Functor.Final T⦄
-      (Y : D)
-      → Functor.Final (proj Y T)
-  final_proj_of_is_filtered ⦃𝒞⦄ T Y = Functor.Final.mk λ X.
-      (CategoryTheory.IsConnected.iff_of_Equivalence (of_structured_arrow_proj_equivalence T Y X)).1
-        ((Functor.final_comp (Under.forget 𝒞 X) T).out Y)
-
-pub from StructuredArrow use final_proj_of_is_filtered as StructuredArrow-final_proj_of_is_filtered
-
-pub mod CostructuredArrow where
-  -- The functor `CostructuredArrow.proj : CostructuredArrow T Y ⥤ 𝒞` is initial if `T : 𝒞 ⥤ 𝒟` is
-  -- initial and `C` is cofiltered.
-  instance pub initial_proj_of_is_cofiltered {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (T : 𝒞 ⥤ 𝒟) ⦃iniT : Functor.Initial T⦄
-      (Y : D)
-      → Functor.Initial (proj T Y)
-  initial_proj_of_is_cofiltered ⦃𝒞⦄ T Y = Functor.Initial.mk λ X.
-      (CategoryTheory.IsConnected.iff_of_Equivalence
-          (of_costructured_arrow_proj_equivalence T Y X)).1
-        ((Functor.initial_comp (Over.forget 𝒞 X) T).out Y)
-
-pub from CostructuredArrow use
-    initial_proj_of_is_cofiltered as CostructuredArrow-initial_proj_of_is_cofiltered
-
-pub mod StructuredArrow where
-  -- The functor `StructuredArrow d T ⥤ StructuredArrow e (T ⋙ S)` that `u : e ⟶ S.obj d`
-  -- induces via `StructuredArrow.map₂` is final, if `T` and `S` are final and the domain of `T` is
-  -- filtered.
-  pub final_map₂_id {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃filC : IsFiltered 𝒞⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
-      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ {T : 𝒞 ⥤ 𝒟} ⦃finalT : Functor.Final T⦄ {S : 𝒟 ⥤ ℰ}
-      ⦃finalS : Functor.Final S⦄ {T' : 𝒞 ⥤ ℰ} {d : D} {e : E} (u : e ⟶⟨ ℰ ⟩ S.obj d)
-      (α : T ⋙ S ⟹ T') ⦃isoα : IsIso α⦄
-      → Functor.Final (map₂ {R' = T'} {F = 𝟭 𝒞} {G = S} u α)
-  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-  final_map₂_id ⦃𝒞⦄ ⦃ℰ⦄ {T} {S} {T'} {d} {e} u α =
-      let instance ie = final_pre T S e in
-      let M = map₂ {F = 𝟭 𝒞} {G = 𝟭 ℰ} (𝟙⟨ ℰ ⟩ e) α in
-      let instance ihα =
-        is_equivalence_map₂ {R = T ⋙ S} {R' = T'} {F = 𝟭 𝒞} {G = 𝟭 ℰ} (𝟙⟨ ℰ ⟩ e) α in
-      let instance ithis =
-        IsFiltered-to_is_filtered_or_empty
-          ⦃i = (Functor.Final.iff_IsFiltered-StructuredArrow (T ⋙ S)).0 (Functor.final_comp T S)
-            e⦄ in
-      let q = pre_equivalence T {e = e} (mk {Y = d} u) in
-      let proj = StructuredArrow.proj (mk {Y = d} u) (pre e T S) in
-      Functor.Final.of_nat_iso
+        of_exists_of_IsFiltered F
+        of_exists_of_IsFiltered F
+        of_Final-op F
+        {c : C} (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
+        {c : C} (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃cofC : IsCofiltered 𝒞⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃filC : IsFiltered 𝒞⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, ℓ} C⦄ {D : Type κ} ⦃cD : Coded D⦄
+        {d : D} {c : C} (s s' : F.obj c ⟶⟨ 𝒟 ⟩ d)
+        λ _ c f g.
+        λ _ c f g.
+        λ _ x s s'.
+        λ _ x s s'.
+        λ _. IsCofilteredOrEmpty.cone_maps
+        λ c c' f g. obtain (h (IsFiltered.coeq (F $₁ f) (F $₁ g))) λ c₀ ne. nonempty_elim ne λ f₀.
+        λ c'. IsFilteredOrEmpty.cocone_maps
+        → Final F
+        → Final F
+        → Final F
+        → Final F
+        → Final F ↔ ((d : D) → IsFiltered (StructuredArrowᶜ d F))
+        → Functor.Final (functor hf) ↔ ((j₂ : J₂) → ∃ λ (j₁ : J₁). j₂ ≤ f j₁)
+        → Functor.Initial (functor hf) ↔ ((j₁ : J₂) → ∃ λ (j₂ : J₁). f j₂ ≤ j₁)
+        → Functor.Initial (map₂ {U = T ⋙ S} {F = 𝟭 𝒞} {G = S} (𝟙ᶠ (T ⋙ S)) u)
+        → Functor.Initial (post T S X)
+        → Initial F
+        → Initial F
+        → Initial F
+        → Initial F
+        → Initial F ↔ ((d : D) → IsCofiltered (CostructuredArrowᶜ F d))
+        → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t
+        → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t
+        → ∃₂ λ (c' : C) (t : c ⟶⟨ 𝒞 ⟩ c'). s ≫ F $₁ t ≡ s' ≫ F $₁ t)
+        → ∃₂ λ (c' : C) (t : c' ⟶⟨ 𝒞 ⟩ c). F $₁ t ≫ s ≡ F $₁ t ≫ s'
+        → ∃₂ λ (c' : C) (t : c' ⟶⟨ 𝒞 ⟩ c). F $₁ t ≫ s ≡ F $₁ t ≫ s')
+        ∣ (CostructuredArrow.Hom.left p₁,
+        ⦃cofC : IsCofiltered 𝒞⦄ → Functor.Initial ⦃𝒞 = _⦄ (CategoryTheory.Prod.snd 𝒞 𝒟)
+        ⦃cofD : IsCofiltered 𝒟⦄ → Functor.Initial ⦃𝒞 = _⦄ (CategoryTheory.Prod.fst 𝒞 𝒟)
+        ⦃faiF : Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
+        ⦃faiF : Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
+        ⦃filC : IsFiltered 𝒞⦄ → Functor.Final ⦃𝒞 = _⦄ (CategoryTheory.Prod.snd 𝒞 𝒟)
+        ⦃filD : IsFiltered 𝒟⦄ → Functor.Final ⦃𝒞 = _⦄ (CategoryTheory.Prod.fst 𝒞 𝒟)
         ⦃finalF = Functor.final_comp q.inverse (proj ⋙ M)
-          ⦃hF = Functor.final_of_is_right_adjoint q.inverse
-            ⦃raF = Functor.is_right_adjoint_of_is_equivalence
-              ⦃equF = Equivalence.is_equivalence_inverse q⦄⦄⦄
-          ⦃hG = Functor.final_comp proj M ⦃hF = final_proj_of_is_filtered _ _⦄
-            ⦃hG = Functor.final_of_is_right_adjoint M
-              ⦃raF = Functor.is_right_adjoint_of_is_equivalence ⦃equF = ihα⦄⦄⦄⦄⦄
-        (Iso.symm (map₂_iso_pre_equivalence_inverse_comp_proj {T = T} {S = S} d e u α))
-
-  -- `StructuredArrow.map` is final if the functor `T` is final and its domain is filtered.
-  instance pub final_map {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃filC : IsFiltered 𝒞⦄ {S S' : D} (f : S ⟶⟨ 𝒟 ⟩ S') (T : 𝒞 ⥤ 𝒟)
-      ⦃finalT : Functor.Final T⦄
-      → Functor.Final (map 𝒞 {T = T} f)
-  final_map ⦃𝒞⦄ ⦃𝒟⦄ f T =
+        ⦃foeC = IsFilteredOrEmpty.of_exists_of_IsFiltered_of_fully_faithful (Functor.op F)
+        ⦃nonempty = obtain (h (Classical.arbitrary D ⦃h = nonempty {μ, ν}⦄))
+        ⦃nonempty = obtain (h (Classical.arbitrary D ⦃h = nonempty {μ, ν}⦄))
+        ⦃to_is_cofiltered_or_empty = IsCofilteredOrEmpty.of_exists_of_IsCofiltered_of_fully_faithful
+        ⦃𝒟 : Category {κ, ℓ} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄ ⦃finalF : Final F⦄ {d : D}
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ ⦃iniF : Initial F⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeD : IsCofilteredOrEmpty 𝒟⦄ ⦃fullF : Full F⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃cofF : (d : D) → IsCofiltered (CostructuredArrowᶜ F d)⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃filF : (d : D) → IsFiltered (StructuredArrowᶜ d F)⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄ ⦃finalF : Final F⦄ {d : D}
+        ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeD : IsFilteredOrEmpty 𝒟⦄ ⦃fullF : Full F⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ where
+        ⦃𝒟 : Category {μ, ν} D⦄ where
+      (CategoryTheory.IsConnected.iff_of_Equivalence
+      (CategoryTheory.IsConnected.iff_of_Equivalence (of_structured_arrow_proj_equivalence T Y X)).1
+      (h₁ : ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
+      (h₁ : ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
+      (h₂ : (c : C) (s s' : d ⟶⟨ 𝒟 ⟩ F.obj c)
+      (h₂ : (c : C) (s s' : F.obj c ⟶⟨ 𝒟 ⟩ d)
+      (IsCofilteredOrEmpty.cone-objs (CostructuredArrow.mk s₁) (CostructuredArrow.mk {S = F} s₂))
+      (Y : D)
+      (Y : D)
+      (α : T ⋙ S ⟹ T') ⦃isoα : IsIso α⦄
+      -- be final. The converse is also true, see `Functor.Final.iff_of_IsFiltered`.
+      -- be initial. The converse is also true, see `Functor.Initial.iff_of_IsCofiltered`.
+      -- If `C` is cofiltered, then we can give an explicit condition for a functor `F : 𝒞 ⥤ 𝒟` to
+      -- If `C` is filtered, then we can give an explicit condition for a functor `F : 𝒞 ⥤ 𝒟` to
+      -- The inclusion of a terminal object is final.
+      -- The inclusion of an initial object is initial.
+      -- The inclusion of the terminal object is final.
+      cocone_maps, mk, of_Equivalence
+      coeq, coeq_condition, coeq_hom, left_to_max, max, mk, nonempty, of_Equivalence, right_to_max
+      cone-objs, cone_maps, of_IsFilteredOrEmpty-op
+      const-terminal = const_of_IsTerminal (terminal_is_terminal 𝒟)
+      const_of_IsInitial hX =
+      const_of_IsTerminal hX =
+      CostructuredArrow_of_IsCofiltered_of_exists (𝟭 _) c (∣ (c, Nonempty.intro (𝟙ᶜ c)) ∣₁)
+      eq, eq_condition, eq_hom, min_to_left, min_to_right, mk, nonempty, of_Equivalence,
+      Faithful, Full, map-Injective, map-preimage, preimage
+      Final, Initial, final_comp, final_of_is_right_adjoint, final_op_of_initial, initial_comp,
+      final_fst, final_snd, initial_fst, initial_snd
+      Functor.Final.of_exists_of_IsFiltered (forget 𝒞 c)
+      Functor.Final.of_exists_of_IsFiltered ⦃𝒞 = _⦄ (CategoryTheory.Pi.eval I s)
+      Functor.Final.of_nat_iso
+      Functor.Final.of_nat_iso ⦃finalF = final_map₂_id {S = S} _ _⦄ (Iso.symm (post-Iso-map₂ X T S))
+      Functor.Final.of_nat_iso ⦃finalF = this'⦄ (Iso.symm (map_iso_map₂ 𝒞 f))
+      Functor.Initial.of_exists_of_IsCofiltered (forget 𝒞 c)
+      Functor.Initial.of_exists_of_IsCofiltered ⦃𝒞 = _⦄ (CategoryTheory.Pi.eval I s)
+      hom, hom-eq_iff, hom_mk, is_equivalence_map₂, map, map_iso_map₂, map₂,
+      initial_of_is_left_adjoint
+      is_left_adjoint_of_is_equivalence, is_right_adjoint_of_is_equivalence
+      IsCofiltered.of_Equivalence ⦃cofC = this X.1⦄ (Equivalence.symm (of_diag_equivalence 𝒞 X))
+      IsFiltered.of_Equivalence ⦃filC = this X.1⦄ (Equivalence.symm (of_diag_equivalence 𝒞 X))
+      let instance ie = final_pre T S e in
+      let instance ihα =
+      let instance ithis =
+      let instance iα = classical_eq {α = α} in
+      let instance iα = classical_eq {α = α} in
+      let M = map₂ {F = 𝟭 𝒞} {G = 𝟭 ℰ} (𝟙⟨ ℰ ⟩ e) α in
+      let proj = StructuredArrow.proj (mk {Y = d} u) (pre e T S) in
+      let q = pre_equivalence T {e = e} (mk {Y = d} u) in
+      let this : (Y : C) → IsCofiltered (CostructuredArrowᶜ (Over.forget 𝒞 X.0) Y) =
+      let this : (Y : C) → IsFiltered (StructuredArrowᶜ Y (Under.forget 𝒞 X.0)) =
+      let this : IsFiltered ((CostructuredArrowᶜ F d) ᵒᵖᶜ) =
       let this = IsIso.id T in
       let this' = final_map₂_id {S = 𝟭 𝒟} f (𝟙ᶠ T) ⦃isoα = this⦄ in
-      Functor.Final.of_nat_iso ⦃finalF = this'⦄ (Iso.symm (map_iso_map₂ 𝒞 f))
-
-  -- `StructuredArrow.post X T S` is final if `T` and `S` are final and the domain of `T` is
-  -- filtered.
-  pub final_post {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      map₂, map₂_iso_pre_equivalence_inverse_comp_proj, mk, post, post-Iso-map₂, pre,
+      map₂_iso_pre_equivalence_inverse_comp_proj, mk, post, post-Iso-map₂, pre, pre_equivalence,
+      mk
+      mk
+      mk ⦃to_is_filtered_or_empty = IsFilteredOrEmpty.of_exists_of_IsFiltered_of_fully_faithful F h⦄
+      of_costructured_arrow_proj_equivalence, of_diag_equivalence
+      of_diag_equivalence, of_structured_arrow_proj_equivalence
+      of_exists_of_IsCofiltered F h₁ h₂ =
+      of_exists_of_IsFiltered F h₁ h₂ =
+      of_IsFiltered-op
+      of_IsFiltered-op (CostructuredArrow F d) ⦃filC = this⦄
+      of_IsFilteredOrEmpty-op C
+      pre_equivalence, proj, w
+      proj, w_assoc
+      pub const-terminal :
+      pub const_of_IsInitial :
+      pub const_of_IsTerminal :
+      pub of_exists_of_IsCofiltered :
+      pub of_exists_of_IsFiltered :
+      StructuredArrow_of_IsFiltered_of_exists (𝟭 𝒞) c (∣ (c, Nonempty.intro (𝟙⟨ 𝒞 ⟩ c)) ∣₁)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (c : C)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (c : C)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (X : C × C)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃filC : IsFiltered 𝒞⦄ → IsSifted 𝒞
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (c : C)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (c : C)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (X : C × C)
       {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃filC : IsFiltered 𝒞⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
-      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (X : D) (T : 𝒞 ⥤ 𝒟) ⦃finalT : Functor.Final T⦄ (S : 𝒟 ⥤ ℰ)
-      ⦃finalS : Functor.Final S⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      λ W r. obtain r λ p₁ r2. obtain r2 λ p₂ _. ∣ (W.left,
+      → Final (diag 𝒞)
+      → Functor.Final (forget 𝒞 c)
+      → Functor.Final (map 𝒞 {T = T} f)
+      → Functor.Final (map₂ {R' = T'} {F = 𝟭 𝒞} {G = S} u α)
       → Functor.Final (post X T S)
-  final_post X T S =
-      Functor.Final.of_nat_iso ⦃finalF = final_map₂_id {S = S} _ _⦄ (Iso.symm (post-Iso-map₂ X T S))
-
-pub from StructuredArrow use final_map as StructuredArrow-final_map
-
-pub mod CostructuredArrow where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃cofC : IsCofiltered 𝒞⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
-      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ where
-    -- The functor `CostructuredArrow T d ⥤ CostructuredArrow (T ⋙ S) e` that `u : S.obj d ⟶ e`
-    -- induces via `CostructuredArrow.map₂` is initial, if `T` and `S` are initial and the domain of
-    -- `T` is cofiltered.
-    pub initial_map₂_id :
-        (T : 𝒞 ⥤ 𝒟) ⦃iniT : Functor.Initial T⦄ (S : 𝒟 ⥤ ℰ) ⦃iniS : Functor.Initial S⦄ (d : D)
-        (e : E) (u : S.obj d ⟶⟨ ℰ ⟩ e)
-        → Functor.Initial (map₂ {U = T ⋙ S} {F = 𝟭 𝒞} {G = S} (𝟙ᶠ (T ⋙ S)) u)
-    initial_map₂_id T S d e u =
-        let instance ie = initial_pre T S e in
-        let instance icf =
-          (Functor.Initial.iff_IsCofiltered-CostructuredArrow (T ⋙ S)).0 (Functor.initial_comp T S)
-            e in
-        let q = pre_equivalence T (mk u) in
-        Functor.Initial.of_nat_iso
-          ⦃iniF = Functor.initial_comp q.inverse (proj (pre T S e) (mk u))
-            ⦃iniF = Functor.initial_of_is_left_adjoint q.inverse
-              ⦃laF = Functor.is_left_adjoint_of_is_equivalence
-                ⦃equF = Equivalence.is_equivalence_inverse q⦄⦄⦄
-            ⦃iniG = initial_proj_of_is_cofiltered (pre T S e) (mk u)⦄⦄
-          (Iso.symm (map₂_iso_pre_equivalence_inverse_comp_proj T S d e u))
-
-    -- `CostructuredArrow.post T S X` is initial if `T` and `S` are initial and the domain of `T` is
-    -- cofiltered.
-    pub initial_post :
-        (X : D) (T : 𝒞 ⥤ 𝒟) ⦃iniT : Functor.Initial T⦄ (S : 𝒟 ⥤ ℰ) ⦃iniS : Functor.Initial S⦄
-        → Functor.Initial (post T S X)
-    initial_post X T S =
-        Functor.Initial.of_nat_iso ⦃iniF = initial_map₂_id T S _ _ _⦄
-          (Iso.symm (post-Iso-map₂ X T S))
-
-mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {I : α → Type κ} ⦃cI : (a : α) → Coded (I a)⦄
-    ⦃ℐ : (s : α) → Category {κ, μ} (I s)⦄ where
-  instance pub final_eval : ⦃filI : (s : α) → IsFiltered (ℐ s)⦄ (s : α)
+      → Functor.Final (proj Y T)
       → Functor.Final ⦃𝒞 = Πᶜ ℐ⦄ (CategoryTheory.Pi.eval I s)
-  final_eval ⦃filI⦄ s =
-      let instance iα = classical_eq {α = α} in
-      Functor.Final.of_exists_of_IsFiltered ⦃𝒞 = _⦄ (CategoryTheory.Pi.eval I s)
-        (λ i. ∣ (Function.update (λ t. Nonempty.some (filI t).nonempty') s i,
-          Nonempty.intro (
-            Eq.mpr
-              (in_eq (
-                ap (λ a. ⟨ i ⟶⟨ ℐ s ⟩ a ⟩)
-                  (Function.update_self s i λ t. Nonempty.some (filI t).nonempty')))
-              (𝟙⟨ ℐ s ⟩ i))) ∣₁)
-        λ _ c f g.
-          let u =
-            Function.update {β = λ s. Sigma λ (c' : I s). c s ⟶⟨ ℐ s ⟩ c'}
-              (λ t. Sigma.mk (c t) (𝟙⟨ ℐ t ⟩ (c t))) s
-              (Sigma.mk (IsFiltered.coeq f g) (IsFiltered.coeq_hom f g)) in
-          witness₂ (λ t. (u t).fst) (⇑ λ t. (u t).snd)
-            (rw (Function.update_self ⦃cβ = λ s. Sigma.coded ⦃cβ = λ c'. Quiver.Hom-coded⦄⦄)
-              (IsFiltered.coeq_condition f g))
-
-  instance pub initial_eval : ⦃cofI : (s : α) → IsCofiltered (ℐ s)⦄ (s : α)
+      → Functor.Initial (forget 𝒞 c)
+      → Functor.Initial (proj T Y)
       → Functor.Initial ⦃𝒞 = Πᶜ ℐ⦄ (CategoryTheory.Pi.eval I s)
-  initial_eval ⦃cofI⦄ s =
-      let instance iα = classical_eq {α = α} in
-      Functor.Initial.of_exists_of_IsCofiltered ⦃𝒞 = _⦄ (CategoryTheory.Pi.eval I s)
-        (λ i. ∣ (Function.update (λ t. Nonempty.some (cofI t).nonempty') s i,
-          Nonempty.intro
-            (rw (Function.update_self s i λ t. Nonempty.some (cofI t).nonempty') (𝟙⟨ ℐ s ⟩ i))) ∣₁)
-        λ _ c f g.
-          let u =
-            Function.update {β = λ s. Sigma λ (c' : I s). c' ⟶⟨ ℐ s ⟩ c s}
-              (λ t. Sigma.mk (c t) (𝟙⟨ ℐ t ⟩ (c t))) s
-              (Sigma.mk (IsCofiltered.eq f g) (IsCofiltered.eq_hom f g)) in
-          witness₂ (λ t. (u t).fst) (⇑ λ t. (u t).snd)
-            (rw (Function.update_self ⦃cβ = λ s. Sigma.coded ⦃cβ = λ c'. Quiver.Hom-coded⦄⦄)
-              (IsCofiltered.eq_condition f g))
-
-pub mod IsFiltered where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ where
-    instance pub final_fst :
-        ⦃filD : IsFiltered 𝒟⦄ → Functor.Final ⦃𝒞 = _⦄ (CategoryTheory.Prod.fst 𝒞 𝒟)
-    final_fst = Root.final_fst ⦃conD = is_connected D⦄
-
-    instance pub final_snd :
-        ⦃filC : IsFiltered 𝒞⦄ → Functor.Final ⦃𝒞 = _⦄ (CategoryTheory.Prod.snd 𝒞 𝒟)
-    final_snd = Root.final_snd ⦃conC = is_connected C⦄
-
-    instance pub initial_fst :
-        ⦃cofD : IsCofiltered 𝒟⦄ → Functor.Initial ⦃𝒞 = _⦄ (CategoryTheory.Prod.fst 𝒞 𝒟)
-    initial_fst = Root.initial_fst ⦃conD = IsCofiltered.is_connected D⦄
-
-    instance pub initial_snd :
-        ⦃cofC : IsCofiltered 𝒞⦄ → Functor.Initial ⦃𝒞 = _⦄ (CategoryTheory.Prod.snd 𝒞 𝒟)
-    initial_snd = Root.initial_snd ⦃conC = IsCofiltered.is_connected C⦄
-
-pub from IsFiltered use
-    final_fst as IsFiltered-final_fst, final_snd as IsFiltered-final_snd,
-    initial_fst as IsFiltered-initial_fst, initial_snd as IsFiltered-initial_snd
-
-pub mod Monotone where
-  mod _ {ℓ κ} {J₁ : Type ℓ} ⦃cJ₁ : Coded J₁⦄ {J₂ : Type κ} ⦃cJ₂ : Coded J₂⦄ ⦃oJ₁ : Preorder J₁⦄
+      → Initial ((const 𝒞 𝒟).obj (⊥_ 𝒟))
+      → Initial (diag 𝒞)
+      → IsCofiltered (CostructuredArrowᶜ (Functor.diag 𝒞) X)
+      → IsCofiltered (CostructuredArrowᶜ F d)
+      → IsCofiltered (Overᶜ 𝒞 c)
+      → IsCofiltered 𝒞
+      → IsCofilteredOrEmpty 𝒞
+      → IsFiltered (StructuredArrowᶜ d F)
+      → IsFiltered (StructuredArrowᶜ X (Functor.diag 𝒞))
+      → IsFiltered (Underᶜ 𝒞 c)
+      → IsFiltered 𝒞
+      → IsFilteredOrEmpty 𝒞
+      → IsSiftedOrEmpty 𝒞
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃cofC : IsCofiltered 𝒞⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
+      ⦃faiF : Functor.Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
+      ⦃faiF : Functor.Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (d ⟶⟨ 𝒟 ⟩ F.obj c))
+      ⦃faiF : Functor.Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
+      ⦃faiF : Functor.Faithful F⦄ (h : (d : D) → ∃ λ (c : C). Nonempty (F.obj c ⟶⟨ 𝒟 ⟩ d))
+      ⦃finalS : Functor.Final S⦄
+      ⦃finalS : Functor.Final S⦄ {T' : 𝒞 ⥤ ℰ} {d : D} {e : E} (u : e ⟶⟨ ℰ ⟩ S.obj d)
+      ⦃finalT : Functor.Final T⦄
       ⦃oJ₂ : Preorder J₂⦄ where
-    pub Final-functor_iff : ⦃doJ₁ : IsDirectedOrder J₁⦄ {f : J₁ → J₂} (hf : Monotone f)
-        → Functor.Final (functor hf) ↔ ((j₂ : J₂) → ∃ λ (j₁ : J₁). j₂ ≤ f j₁)
-    Final-functor_iff hf =
-        Iff.trans (Functor.Final.iff_of_IsFiltered (functor hf))
-          (λ h j₂. obtain (h.0 j₂) λ j₁ φ. ∣ (j₁, Nonempty.cases_on φ le_of_hom) ∣₁,
-            λ h. (λ j₂. ∥∥₁_map (h j₂) λ (j₁, l). (j₁, Nonempty.intro (hom_of_le l)),
-              λ d c s s'. ∣ (c, ∣ (𝟙⟨ Preorder.small_category J₁ ⟩ c, refl) ∣₁) ∣₁))
-
-    pub Initial-functor_iff : ⦃coJ₁ : IsCodirectedOrder J₁⦄ {f : J₁ → J₂} (hf : Monotone f)
-        → Functor.Initial (functor hf) ↔ ((j₁ : J₂) → ∃ λ (j₂ : J₁). f j₂ ≤ j₁)
-    Initial-functor_iff hf =
-        Iff.trans (Functor.Initial.iff_of_IsCofiltered _)
-          (λ (h, _) j₂. obtain (h j₂) λ j₁ h. nonempty_elim h λ φ. ∣ (j₁, le_of_hom φ) ∣₁,
-            λ h. (λ j₂. obtain (h j₂) λ j₁ h₁. ∣ (j₁, Nonempty.intro (hom_of_le h₁)) ∣₁,
-              λ _ c _ _. witness₂ c (𝟙ₛ c) refl))
-
--- ── rulesets
-pub ruleset unmarked = (StructuredArrow.final_map₂_id, StructuredArrow.final_post,
+      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (X : D) (T : 𝒞 ⥤ 𝒟) ⦃finalT : Functor.Final T⦄ (S : 𝒟 ⥤ ℰ)
+      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ where
+      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ {T : 𝒞 ⥤ 𝒟} ⦃finalT : Functor.Final T⦄ {S : 𝒟 ⥤ ℰ}
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (d : D)
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃coeD : IsCofilteredOrEmpty 𝒟⦄ ⦃fullF : Functor.Full F⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃cofD : IsCofiltered 𝒟⦄ ⦃fullF : Functor.Full F⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃filD : IsFiltered 𝒟⦄ ⦃fullF : Functor.Full F⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (d : D)
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃foeD : IsFilteredOrEmpty 𝒟⦄ ⦃fullF : Functor.Full F⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ where
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃coeC : IsCofilteredOrEmpty 𝒞⦄ (T : 𝒞 ⥤ 𝒟) ⦃iniT : Functor.Initial T⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃cofC : IsCofiltered 𝒞⦄ ⦃iniD : HasInitial 𝒟⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃filC : IsFiltered 𝒞⦄ {S S' : D} (f : S ⟶⟨ 𝒟 ⟩ S') (T : 𝒞 ⥤ 𝒟)
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃foeC : IsFilteredOrEmpty 𝒞⦄ (T : 𝒞 ⥤ 𝒟) ⦃finalT : Functor.Final T⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃filC : IsFiltered 𝒞⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃filC : IsFiltered 𝒞⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
+    -- `CostructuredArrow.post T S X` is initial if `T` and `S` are initial and the domain of `T` is
+    -- `IsCofilteredOrEmpty.of_exists_of_IsCofiltered_of_fully_faithful`.
+    -- `IsFilteredOrEmpty.of_exists_of_IsFiltered_of_fully_faithful`.
+    -- `T` is cofiltered.
+    -- be final.
+    -- be initial.
+    -- cofiltered for all `d : D`.
+    -- cofiltered.
+    -- filtered for all `d : D`.
+    -- If `C` is cofiltered, then `F : 𝒞 ⥤ 𝒟` is initial if and only if `CostructuredArrow F d` is
+    -- If `C` is cofiltered, then every functor `F : 𝒞 ⥤ Discrete PUnit` is initial.
+    -- If `C` is cofiltered, then we can give an explicit condition for a functor `F : 𝒞 ⥤ 𝒟` to
+    -- if `C` is filtered, see `Functor.Final.iff_IsFiltered-StructuredArrow`.
+    -- If `C` is filtered, then `F : 𝒞 ⥤ 𝒟` is final if and only if `StructuredArrow d F` is
+    -- If `C` is filtered, then every functor `F : 𝒞 ⥤ Discrete PUnit` is final.
+    -- If `C` is filtered, then we can give an explicit condition for a functor `F : 𝒞 ⥤ 𝒟` to
+    -- If `CostructuredArrow F d` is cofiltered for any `d : D`, then `F : 𝒞 ⥤ 𝒟` is initial. This
+    -- If `StructuredArrow d F` is filtered for any `d : D`, then `F : 𝒞 ⥤ 𝒟` is final. This is
+    -- Implementation.
+    -- In this situation, `C` is also cofiltered, see
+    -- In this situation, `C` is also filtered, see
+    -- induces via `CostructuredArrow.map₂` is initial, if `T` and `S` are initial and the domain of
+    -- is simply because cofiltered categories are connected. More profoundly, the converse is also
+    -- simply because filtered categories are connected. More profoundly, the converse is also true
+    -- The functor `CostructuredArrow T d ⥤ CostructuredArrow (T ⋙ S) e` that `u : S.obj d ⟶ e`
+    -- true if `C` is cofiltered, see `Functor.Initial.iff_IsCofiltered-CostructuredArrow`.
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-to_quiver, Comma-coded, Discrete, Discrete-coded,
+    Coded, Nonempty, PUnit, ap, dec, in_eq, in_ex, in_refl, in_true, nonempty_elim, obtain, obtain₂,
+    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow,
     CostructuredArrow.initial_map₂_id, CostructuredArrow.initial_post)
+    Discrete-subsingleton_discrete_hom, Functor-Faithful-id, Functor-Full-id, Functor-category,
+    exists_coeq F s s' = grind iff_of_IsFiltered
+    exists_coeq_of_LocallySmall ⦃𝒟⦄ F {d} {c} s s' =
+    exists_eq F s s' = grind iff_of_IsCofiltered
+    Final-functor_iff hf =
+    final_fst = Root.final_fst ⦃conD = is_connected D⦄
+    final_fst as IsFiltered-final_fst, final_snd as IsFiltered-final_snd,
+    final_fst, final_snd, initial_fst, initial_snd
+    final_snd = Root.final_snd ⦃conC = is_connected C⦄
+    Functor-Final-colimit_pre_is_iso, Functor-Final-encodes, Functor-Initial-encodes,
+    Functor-final_of_is_right_adjoint, Functor-initial_of_is_left_adjoint
+    Functor-is_equivalence_refl, IsIso, IsIso-id, Quiver-Hom-coded, Quiver-Hom-wrap-cast,
+    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
+    HasInitial, HasTerminal, initial_is_initial, terminal_is_terminal, ⊤_, ⊥_
+    iff_IsCofiltered-CostructuredArrow F =
+    iff_IsFiltered-StructuredArrow F =
+    iff_of_IsCofiltered F =
+    iff_of_IsFiltered ⦃cC⦄ ⦃𝒞⦄ ⦃cD⦄ ⦃𝒟⦄ F ⦃foeC⦄ =
+    Initial-functor_iff hf =
+    initial_fst = Root.initial_fst ⦃conD = IsCofiltered.is_connected D⦄
+    initial_fst as IsFiltered-initial_fst, initial_snd as IsFiltered-initial_snd
+    initial_map₂_id T S d e u =
+    initial_post X T S =
+    initial_proj_of_is_cofiltered as CostructuredArrow-initial_proj_of_is_cofiltered
+    initial_snd = Root.initial_snd ⦃conC = IsCofiltered.is_connected C⦄
+    Injectiveᵖ, Monotone, Opposite-coded, Preorder, Preorder-to_le, Sigma, classical_eq, ◌ᵒᵖ₀
+    instance pub final_fst :
+    instance pub final_snd :
+    instance pub initial_fst :
+    instance pub initial_snd :
+    is_filtered_or_empty_of_directed_le, is_filtered_or_empty_op_of_is_cofiltered_or_empty
+    IsCofiltered, IsCofiltered-encodes, IsCofiltered-to_is_cofiltered_or_empty, IsCofilteredOrEmpty,
+    IsFiltered, IsFiltered-encodes, IsFiltered-to_is_filtered_or_empty, IsFilteredOrEmpty,
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    nonempty' = obtain h₁ λ c h. nonempty_elim h λ f. Nonempty.intro (StructuredArrow.mk f);
+    obtain
+    obtain₃, out_eq, refl, sym, via, witness₂, ⇑, ∃, ∃ᵖ, ∃₂, ∃₃, ∥∥₁_map, ⊤ᵖ, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤◌,
+    of_exists_of_IsCofiltered_of_fully_faithful F h =
+    of_exists_of_IsFiltered_of_fully_faithful F h =
+    of_IsCofiltered-CostructuredArrow F = mk λ d. IsCofiltered.is_connected _
+    of_IsCofiltered-PUnit ⦃𝒞⦄ ⦃cofC⦄ F =
+    of_IsFiltered-StructuredArrow F = mk λ x. IsFiltered.is_connected (StructuredArrow x F)
+    of_IsFiltered_of_PUnit ⦃𝒞⦄ ⦃filC⦄ F =
+    Pi-is_cofiltered_or_empty, Pi-is_filtered_or_empty, is_cofiltered_or_empty_of_directed_ge,
+    pub exists_coeq {ℓ κ μ ν} :
+    pub exists_coeq_of_LocallySmall {ℓ κ} :
+    pub exists_eq {ℓ κ μ ν} :
+    pub Final-functor_iff : ⦃doJ₁ : IsDirectedOrder J₁⦄ {f : J₁ → J₂} (hf : Monotone f)
+    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow.Hom use left
+    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow.Hom use right
+    pub from mathlib.CategoryTheory.IsConnected.CategoryTheory.IsConnected use iff_of_Equivalence
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use mk, of_Final-op, of_nat_iso
+    pub from mathlib.CategoryTheory.Limits.Types.Filtered.Types.FilteredColimit use colimit-eq_iff
+    pub from mathlib.CategoryTheory.Pi.Basic.CategoryTheory.Pi use eval
+    pub from mathlib.CategoryTheory.Products.Basic.CategoryTheory.Prod use fst, snd
+    pub iff_IsCofiltered-CostructuredArrow {ℓ κ μ ν} :
+    pub iff_IsFiltered-StructuredArrow {ℓ κ μ ν} :
+    pub iff_of_IsCofiltered {ℓ κ μ ν} :
+    pub iff_of_IsFiltered {ℓ κ μ ν} :
+    pub Initial-functor_iff : ⦃coJ₁ : IsCodirectedOrder J₁⦄ {f : J₁ → J₂} (hf : Monotone f)
+    pub initial_map₂_id :
+    pub initial_post :
+    pub of_exists_of_IsCofiltered_of_fully_faithful {ℓ κ μ ν} :
+    pub of_exists_of_IsFiltered_of_fully_faithful {ℓ κ μ ν} :
+    pub of_IsCofiltered-CostructuredArrow {ℓ κ μ ν} :
+    pub of_IsCofiltered-PUnit {ℓ κ μ} :
+    pub of_IsFiltered-StructuredArrow {ℓ κ μ ν} :
+    pub of_IsFiltered_of_PUnit {ℓ κ μ} :
+    StructuredArrow-category, StructuredArrowᶜ, costructured_arrow_op_equivalence
+    to_is_filtered_or_empty =
+    TypeCat-Fun-concrete_category-coe, colimit-ι, discrete_category, get_colimit_cocone, types, 𝟙ᶜ,
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+    unfolding AsSmall AsSmall.unwrap Injectiveᵖ Nat.Subtype.denumerable Nat.pow Nat.pred
+    unfolding CategoryStruct-comp
+    unfolding DFunLike.coe Injectiveᵖ
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    {c₁ c₂ : C} (s₁ : F.obj c₁ ⟶⟨ 𝒟 ⟩ d) (s₂ : F.obj c₂ ⟶⟨ 𝒟 ⟩ d)
+    → ∃₃ λ (c : C) (t₁ : c ⟶⟨ 𝒞 ⟩ c₁) (t₂ : c ⟶⟨ 𝒞 ⟩ c₂). F $₁ t₁ ≫ s₁ ≡ F $₁ t₂ ≫ s₂
+    ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    ⦃ℐ : (s : α) → Category {κ, μ} (I s)⦄ where
+    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {d : D} ⦃cofFd : IsCofiltered (CostructuredArrowᶜ F d)⦄
+    𝟙ᶠ, 𝟙ₛ, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
+  -- (Note that over categories are always filtered since they have a terminal object.)
+  -- (Note that under categories are always cofiltered since they have an initial object.)
+  -- `Functor.Final.of_exists_of_IsFiltered_of_fully_faithful`.
+  -- `Functor.Final.of_exists_of_IsFiltered_of_fully_faithful`.
+  -- `Functor.Initial.of_exists_of_IsCofiltered_of_fully_faithful`.
+  -- `Functor.Initial.of_exists_of_IsCofiltered_of_fully_faithful`.
+  -- `StructuredArrow.map` is final if the functor `T` is final and its domain is filtered.
+  -- `StructuredArrow.post X T S` is final if `T` and `S` are final and the domain of `T` is
+  -- and `C` is filtered.
+  -- Any over category on a cofiltered or empty category is cofiltered.
+  -- Any under category on a filtered or empty category is filtered.
+  -- filtered as well.
+  -- filtered.
+  -- filtered.
+  -- If `C` is cofiltered, then the costructured arrow category on the diagonal functor `𝒞 ⥤ 𝒞 ×ᶜ 𝒞`
+  -- If `C` is filtered, then the structured arrow category on the diagonal functor `𝒞 ⥤ 𝒞 ×ᶜ 𝒞` is
+  -- In this situation, `F` is also final, see
+  -- In this situation, `F` is also final, see
+  -- In this situation, `F` is also initial, see
+  -- In this situation, `F` is also initial, see
+  -- induces via `StructuredArrow.map₂` is final, if `T` and `S` are final and the domain of `T` is
+  -- initial and `C` is cofiltered.
+  -- is cofiltered as well.
+  -- The diagonal functor on any cofiltered category is initial.
+  -- The diagonal functor on any filtered category is final.
+  -- The forgetful functor of the over category on any cofiltered or empty category is initial.
+  -- The forgetful functor of the under category on any filtered or empty category is final.
+  -- The functor `CostructuredArrow.proj : CostructuredArrow T Y ⥤ 𝒞` is initial if `T : 𝒞 ⥤ 𝒟` is
+  -- The functor `StructuredArrow d T ⥤ StructuredArrow e (T ⋙ S)` that `u : e ⟶ S.obj d`
+  -- The functor `StructuredArrow.proj : StructuredArrow Y T ⥤ 𝒞` is final if `T : 𝒞 ⥤ 𝒟` is final
+  -- The inclusion of the initial object is initial.
+  CostructuredArrow_of_IsCofiltered_of_exists F d h₁ h₂ =
+  final_diag_of_is_filtered = Final.of_IsFiltered-StructuredArrow _
+  final_eval ⦃filI⦄ s =
+  final_forget ⦃𝒞⦄ c =
+  final_map ⦃𝒞⦄ ⦃𝒟⦄ f T =
+  final_map₂_id ⦃𝒞⦄ ⦃ℰ⦄ {T} {S} {T'} {d} {e} u α =
+  final_post X T S =
+  final_proj_of_is_filtered ⦃𝒞⦄ T Y = Functor.Final.mk λ X.
+  initial-const-initial ⦃𝒟⦄ = Initial.const_of_IsInitial (initial_is_initial 𝒟)
+  initial_diag_of_is_filtered = Initial.of_IsCofiltered-CostructuredArrow _
+  initial_eval ⦃cofI⦄ s =
+  initial_forget ⦃𝒞⦄ c =
+  initial_proj_of_is_cofiltered ⦃𝒞⦄ T Y = Functor.Initial.mk λ X.
+  instance pub final_diag_of_is_filtered {ℓ κ} :
+  instance pub final_eval : ⦃filI : (s : α) → IsFiltered (ℐ s)⦄ (s : α)
+  instance pub final_forget {ℓ κ} :
+  instance pub final_map {ℓ κ μ ν} :
+  instance pub final_proj_of_is_filtered {ℓ κ μ ν} :
+  instance pub initial_diag_of_is_filtered {ℓ κ} :
+  instance pub initial_eval : ⦃cofI : (s : α) → IsCofiltered (ℐ s)⦄ (s : α)
+  instance pub initial_forget {ℓ κ} :
+  instance pub initial_proj_of_is_cofiltered {ℓ κ μ ν} :
+  instance pub is_cofiltered {ℓ κ} :
+  instance pub is_filtered {ℓ κ} :
+  instance pub over {ℓ κ} :
+  instance pub under {ℓ κ} :
+  is_cofiltered {C} ⦃𝒞⦄ X =
+  is_filtered {C} ⦃𝒞⦄ X =
+  is_sifted = IsSifted.mk ⦃nonempty = nonempty {ℓ, κ}⦄
+  is_sifted_or_empty = Functor.final_diag_of_is_filtered
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+  mod _ {ℓ κ} {J₁ : Type ℓ} ⦃cJ₁ : Coded J₁⦄ {J₂ : Type κ} ⦃cJ₂ : Coded J₂⦄ ⦃oJ₁ : Preorder J₁⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+  of_exists_of_IsCofiltered_of_fully_faithful {C} F h =
+  of_exists_of_IsCofiltered_of_fully_faithful {D} F h =
+  of_exists_of_IsFiltered_of_fully_faithful {D} F h =
+  of_exists_of_IsFiltered_of_fully_faithful ⦃𝒟⦄ F h =
+  over c =
+  pub CostructuredArrow_of_IsCofiltered_of_exists {ℓ κ μ ν} :
+  pub final_map₂_id {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  pub final_post {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Classical use arbitrary
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use
+  pub from mathlib.CategoryTheory.Category.Preorder.Monotone use functor
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.CostructuredArrow use
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use forget, hom_mk, mk
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.StructuredArrow use
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.Under use forget, hom_mk, mk
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use
+  pub from mathlib.CategoryTheory.Filtered.Basic.IsCofiltered use
+  pub from mathlib.CategoryTheory.Filtered.Basic.IsCofilteredOrEmpty use
+  pub from mathlib.CategoryTheory.Filtered.Basic.IsFiltered use
+  pub from mathlib.CategoryTheory.Filtered.Basic.IsFilteredOrEmpty use
+  pub from mathlib.CategoryTheory.Filtered.Connected.IsCofiltered use is_connected
+  pub from mathlib.CategoryTheory.Filtered.Connected.IsFiltered use is_connected
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
+  pub from mathlib.CategoryTheory.IsConnected.CategoryTheory use IsConnected-is_nonempty
+  pub from mathlib.CategoryTheory.Iso.Iso use symm
+  pub from mathlib.CategoryTheory.Limits.Final.Connected use
+  pub from mathlib.CategoryTheory.Limits.Final.CostructuredArrow use initial_pre
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use
+  pub from mathlib.CategoryTheory.Limits.Final.StructuredArrow use final_pre
+  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use from, hom_ext
+  pub from mathlib.CategoryTheory.Opposites.Functor use faithful_opposite_op, full_opposite_op, op
+  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-op_inj, Hom-unop_inj
+  pub from mathlib.CategoryTheory.Products.Basic.Functor use diag
+  pub from mathlib.CategoryTheory.Types.Basic.Iso use to_equiv
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded, Hom-op
+  pub initial-const-initial {ℓ κ μ ν} :
+  pub is_sifted {ℓ κ} :
+  pub is_sifted_or_empty {ℓ κ} :
+  pub mod FilteredColimit where
+  pub mod Final where
+  pub mod Final where
+  pub mod Final where
+  pub mod Final where
+  pub mod Final where
+  pub mod Final where
+  pub mod Final where
+  pub mod Final where
+  pub mod Hom where
+  pub mod Hom where
+  pub mod Initial where
+  pub mod Initial where
+  pub mod Initial where
+  pub mod Initial where
+  pub mod Initial where
+  pub mod Initial where
+  pub mod Initial where
+  pub mod Initial where
+  pub mod IsConnected where
+  pub mod Pi where
+  pub mod Prod where
+  pub mod Subtype where
+  pub of_exists_of_IsCofiltered_of_fully_faithful {ℓ κ μ ν} :
+  pub of_exists_of_IsCofiltered_of_fully_faithful {ℓ κ μ ν} :
+  pub of_exists_of_IsFiltered_of_fully_faithful {ℓ κ μ ν} :
+  pub of_exists_of_IsFiltered_of_fully_faithful {ℓ κ μ ν} :
+  pub StructuredArrow_of_IsFiltered_of_exists {ℓ κ μ ν} :
+  StructuredArrow_of_IsFiltered_of_exists ⦃𝒞⦄ F d h₁ h₂ = record {
+  under ⦃𝒞⦄ c =
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
+  unfolding CategoryStruct-comp
+  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
+  }
+--
+--
+--
+--
+--
+--   (co)structured arrow categories.
+--   `C` is filtered and `F` is final.
+--   `F` is final if and only if `StructuredArrow d F` is connected for all `d : D`.
+--   `StructuredArrow d F` is filtered for all `d : D`, which strengthens the usual statement that
+--   are final.
+--   condition that for every `d : D` there is an object `c : D` and a morphism `d ⟶ F.obj c`, then
+--   convenient way to show that a functor is final.
+-- # Final functors with filtered (co)domain
+-- ## References
+-- * [M. Kashiwara, P. Schapira, *Categories and Sheaves*][Kashiwara2006], Section 3.2
+-- * `Functor.Final.iff_IsFiltered-StructuredArrow`: `F` is final if and only if
+-- * `Functor.Final.iff_of_IsFiltered`: a concrete description of finality which is sometimes a
+-- * Finality and initiality of diagonal functors `diag : 𝒞 ⥤ 𝒞 ×ᶜ 𝒞` and of projection functors of
+-- * Finality of `StructuredArrow.post`, given the finality of its arguments.
+-- * If `D` is a filtered category and `F : 𝒞 ⥤ 𝒟` is fully faithful and satisfies the additional
+-- * Under categories of objects of filtered categories are filtered and their forgetful functors
+-- Authors: Markus Himmel
+-- be final can be restated. We show:
+-- Copyright (c) 2024 Markus Himmel. All rights reserved.
+-- If `C` is a filtered category, then the usual equivalent conditions for a functor `F : 𝒞 ⥤ 𝒟` to
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+exists_eq_of_IsCofiltered-CostructuredArrow F s₁ s₂ =
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
+from mathlib.CategoryTheory.Adjunction.Basic use
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, le_of_hom
+from mathlib.CategoryTheory.Category.ULift use AsSmall, AsSmall-coded, AsSmall-small_category
+from mathlib.CategoryTheory.Comma.Basic use Comma-is_equivalence_map
+from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Overᶜ, Under-category, Underᶜ
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+from mathlib.CategoryTheory.Discrete.Basic use Discrete-is_iso_functor_nat_trans
+from mathlib.CategoryTheory.Filtered.Basic use
+from mathlib.CategoryTheory.Limits.Final use
+from mathlib.CategoryTheory.Limits.Final.Connected use
+from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsInitial, IsTerminal
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use
+from mathlib.CategoryTheory.Limits.Sifted use IsSifted, IsSiftedOrEmpty
+from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimit
+from mathlib.CategoryTheory.Pi.Basic use Πᶜ
+from mathlib.CategoryTheory.Products.Basic use uniform_prod
+from mathlib.CategoryTheory.Yoneda use coyoneda
+from mathlib.Instances.Parts.Base use basics, class_codes
+from mathlib.Order.Directed use IsCodirectedOrder, IsDirectedOrder
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {I : α → Type κ} ⦃cI : (a : α) → Coded (I a)⦄
+mod CategoryTheory where
+mod Classical where
+mod Iso where
+mod IsTerminal where
+mod Nat where
+mod Nonempty where
+mod Quiver where
+mod Root where
+mod Types where
+pub exists_eq_of_IsCofiltered-CostructuredArrow {ℓ κ μ ν} :
+pub from CostructuredArrow use
+pub from CostructuredArrow use is_cofiltered as CostructuredArrow-is_cofiltered
+pub from Functor use final_diag_of_is_filtered as Functor-final_diag_of_is_filtered
+pub from Functor use initial_diag_of_is_filtered as Functor-initial_diag_of_is_filtered
+pub from IsCofiltered use over as IsCofiltered-over
+pub from IsFiltered use
+pub from IsFiltered use under as IsFiltered-under
+pub from Over use initial_forget as Over-initial_forget
+pub from StructuredArrow use final_map as StructuredArrow-final_map
+pub from StructuredArrow use final_proj_of_is_filtered as StructuredArrow-final_proj_of_is_filtered
+pub from StructuredArrow use is_filtered as StructuredArrow-is_filtered
+pub from Under use final_forget as Under-final_forget
+pub mod CostructuredArrow where
+pub mod CostructuredArrow where
+pub mod CostructuredArrow where
+pub mod CostructuredArrow where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod IsCofiltered where
+pub mod IsCofiltered where
+pub mod IsCofiltered where
+pub mod IsCofiltered where
+pub mod IsCofilteredOrEmpty where
+pub mod IsCofilteredOrEmpty where
+pub mod IsFiltered where
+pub mod IsFiltered where
+pub mod IsFiltered where
+pub mod IsFiltered where
+pub mod IsFiltered where
+pub mod IsFiltered where
+pub mod IsFilteredOrEmpty where
+pub mod IsFilteredOrEmpty where
+pub mod IsFilteredOrEmpty where
+pub mod Monotone where
+pub mod Monotone where
+pub mod Over where
+pub mod Over where
+pub mod StructuredArrow where
+pub mod StructuredArrow where
+pub mod StructuredArrow where
+pub mod StructuredArrow where
+pub mod Under where
+pub mod Under where
+pub ruleset unmarked = (StructuredArrow.final_map₂_id, StructuredArrow.final_post,
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Opposite.Opposite
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Category.Preorder.Preorder
+use mathlib.CategoryTheory.Category.ULift.AsSmall
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
+use mathlib.CategoryTheory.Limits.Sifted.IsSifted
+use mathlib.Core.Core.Eq
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Function
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+use std.Logic.Iff

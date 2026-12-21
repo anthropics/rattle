@@ -1,11 +1,24 @@
+
+
+
+
+
+
+
+-- A bare numeral has no type.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What `Source` is written with. `glue` passes these names on to generated statements.
-
+abbrev pub cons {ℓ} : {A : Type ℓ} → A → List A → List A
+abbrev pub ForSome {ℓ ℓ'} : (A : Type ℓ) → (A → Type ℓ') → Type (ℓ ⊔ ℓ')
+abbrev pub natural : ℕ → ℕ
+abbrev pub nil {ℓ} : {A : Type ℓ} → List A
+cons first rest = first ∷ rest
+ForSome A Holds = (x : A) × Holds x
 from Prim.Native.Nat use ℕ
 from std.List use List, [], ◌∷◌
-
+natural n = n
+nil = []
 pub mod Claims
 pub mod Conditions
 pub mod Constants
@@ -22,16 +35,3 @@ pub mod Special
 pub mod Specs
 pub mod Stages
 pub mod Types
-
-abbrev pub nil {ℓ} : {A : Type ℓ} → List A
-nil = []
-
-abbrev pub cons {ℓ} : {A : Type ℓ} → A → List A → List A
-cons first rest = first ∷ rest
-
-abbrev pub ForSome {ℓ ℓ'} : (A : Type ℓ) → (A → Type ℓ') → Type (ℓ ⊔ ℓ')
-ForSome A Holds = (x : A) × Holds x
-
--- A bare numeral has no type.
-abbrev pub natural : ℕ → ℕ
-natural n = n

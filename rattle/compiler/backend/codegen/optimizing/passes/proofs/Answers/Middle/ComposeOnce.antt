@@ -1,38 +1,38 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod ComposeOnce {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.expand_theory.specs.Lemmas.Refines use expanded_refines
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.o3_passes.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Lemmas.Editing.Copying use Copy-is
-from Rattle.wide_run.specs.Lemmas.Same use ⊑_refl
-from std.Path use refl
 
-pub middle-compose_once-returns-then-not-fits-clause-refines :
-    goal.middle-compose_once-returns-then-not-fits-clause-refines-goal
-middle-compose_once-returns-then-not-fits-clause-refines known =
-    bridge.but known.args.spare.new (simp (known.end-spare, known.end-function) (⊑_refl _, refl))
 
-pub middle-compose_once-returns-then-not-fits-2-clause-refines :
-    goal.middle-compose_once-returns-then-not-fits-2-clause-refines-goal
-middle-compose_once-returns-then-not-fits-2-clause-refines known =
-    bridge.but known.args.spare.new (simp (known.end-spare, known.end-function) (⊑_refl _, refl))
 
-pub middle-compose_once-returns-clause-refines :
-    goal.middle-compose_once-returns-clause-refines-goal
-middle-compose_once-returns-clause-refines known =
-    let copied =
-      (Copy-is _ _
-        ((rw known.if-not-fits-else-not-compose.is at known.fits-else-not-compose.ensures.value) tt)
-        known.replace_with.ensures.value).1 in
-    bridge.but known.args.spare.new (
-      simp known.end-spare
-        (rw copied (
-            expanded_refines _ _ (
-              ((simp known.end-spare at
                   (bridge.beside known.args.spare.new known.compose.ensures.value.1)).0)
                 known.if-not-compose.is)),
+              ((simp known.end-spare at
+            expanded_refines _ _ (
           refl))
+        ((rw known.if-not-fits-else-not-compose.is at known.fits-else-not-compose.ensures.value) tt)
+        (rw copied (
+        known.replace_with.ensures.value).1 in
+      (Copy-is _ _
+      simp known.end-spare
+    bridge.but known.args.spare.new (
+    bridge.but known.args.spare.new (simp (known.end-spare, known.end-function) (⊑_refl _, refl))
+    bridge.but known.args.spare.new (simp (known.end-spare, known.end-function) (⊑_refl _, refl))
+    goal.middle-compose_once-returns-clause-refines-goal
+    goal.middle-compose_once-returns-then-not-fits-2-clause-refines-goal
+    goal.middle-compose_once-returns-then-not-fits-clause-refines-goal
+    let copied =
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ◌-◌
+from Rattle.expand_theory.specs.Lemmas.Refines use expanded_refines
+from Rattle.simplify.specs.Lemmas.Editing.Copying use Copy-is
+from Rattle.wide_run.specs.Lemmas.Same use ⊑_refl
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use refl
+middle-compose_once-returns-clause-refines known =
+middle-compose_once-returns-then-not-fits-2-clause-refines known =
+middle-compose_once-returns-then-not-fits-clause-refines known =
+mod ComposeOnce {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+pub middle-compose_once-returns-clause-refines :
+pub middle-compose_once-returns-then-not-fits-2-clause-refines :
+pub middle-compose_once-returns-then-not-fits-clause-refines :
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.o3_passes.crate.needs {𝓁} as goal

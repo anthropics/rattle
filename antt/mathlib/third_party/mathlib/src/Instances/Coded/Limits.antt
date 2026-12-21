@@ -1,8 +1,40 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
+
+
+
+
+
+
+
+
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {p : HasFiniteProducts 𝒞}
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {z : HasZeroObject 𝒞}
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {z : HasZeroObject 𝒞}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
+      {m : MorphismProperty.IsMultiplicative P}
+      → Coded (Dial 𝒞 ⦃fpC = p⦄)
+      → Coded (InjectiveResolution 𝒞 ⦃zoC = z⦄ Z)
+      → Coded (ProjectiveResolution 𝒞 ⦃zoC = z⦄ Z)
+      → Coded (WideSubcategory P ⦃mulP = m⦄)
+      ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C}
+      ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C}
+  coded' {m} = WideSubcategory.coded ⦃mulP = m⦄
+  coded' {p} = Dial.coded ⦃fpC = p⦄
+  coded' {z} = InjectiveResolution.coded ⦃zoC = z⦄
+  coded' {z} = ProjectiveResolution.coded ⦃zoC = z⦄
+  instance abbrev pub coded' {ℓ κ} :
+  instance abbrev pub coded' {ℓ κ} :
+  instance abbrev pub coded' {ℓ κ} :
+  instance abbrev pub coded' {ℓ κ} :
+  pub from mathlib.CategoryTheory.Dialectica.Basic.Dial use coded
+  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use IsMultiplicative
+  pub from mathlib.CategoryTheory.Preadditive.Injective.Resolution.InjectiveResolution use coded
+  pub from mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution use coded
+  pub from mathlib.CategoryTheory.WideSubcategory.WideSubcategory use coded
 -- `Coded` for the `all_` sets; `Coded.antt` says why.
+-- Copyright 2026 Anthropic PBC
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apache-2.0
 from mathlib.CategoryTheory.Category.Basic use Category, ◌ˢᵗ
 from mathlib.CategoryTheory.Dialectica.Basic use Dial
 from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use HasFiniteProducts
@@ -13,48 +45,16 @@ from mathlib.CategoryTheory.Preadditive.Injective.Resolution use InjectiveResolu
 from mathlib.CategoryTheory.Preadditive.Projective.Resolution use ProjectiveResolution
 from mathlib.CategoryTheory.WideSubcategory use WideSubcategory
 from mathlib.Prelude.Base use Coded
-pub mod Dial where
-  pub from mathlib.CategoryTheory.Dialectica.Basic.Dial use coded
-pub mod InjectiveResolution where
-  pub from mathlib.CategoryTheory.Preadditive.Injective.Resolution.InjectiveResolution use coded
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use IsMultiplicative
-pub mod ProjectiveResolution where
-  pub from mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution use coded
-pub mod WideSubcategory where
-  pub from mathlib.CategoryTheory.WideSubcategory.WideSubcategory use coded
-
-pub mod InjectiveResolution where
-  instance abbrev pub coded' {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {z : HasZeroObject 𝒞}
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C}
-      → Coded (InjectiveResolution 𝒞 ⦃zoC = z⦄ Z)
-  coded' {z} = InjectiveResolution.coded ⦃zoC = z⦄
-
-pub from InjectiveResolution use coded' as InjectiveResolution-coded'
-
-pub mod ProjectiveResolution where
-  instance abbrev pub coded' {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {z : HasZeroObject 𝒞}
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C}
-      → Coded (ProjectiveResolution 𝒞 ⦃zoC = z⦄ Z)
-  coded' {z} = ProjectiveResolution.coded ⦃zoC = z⦄
-
-pub from ProjectiveResolution use coded' as ProjectiveResolution-coded'
-
-pub mod Dial where
-  instance abbrev pub coded' {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {p : HasFiniteProducts 𝒞}
-      → Coded (Dial 𝒞 ⦃fpC = p⦄)
-  coded' {p} = Dial.coded ⦃fpC = p⦄
-
 pub from Dial use coded' as Dial-coded'
-
-pub mod WideSubcategory where
-  instance abbrev pub coded' {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
-      {m : MorphismProperty.IsMultiplicative P}
-      → Coded (WideSubcategory P ⦃mulP = m⦄)
-  coded' {m} = WideSubcategory.coded ⦃mulP = m⦄
-
+pub from InjectiveResolution use coded' as InjectiveResolution-coded'
+pub from ProjectiveResolution use coded' as ProjectiveResolution-coded'
 pub from WideSubcategory use coded' as WideSubcategory-coded'
+pub mod Dial where
+pub mod Dial where
+pub mod InjectiveResolution where
+pub mod InjectiveResolution where
+pub mod ProjectiveResolution where
+pub mod ProjectiveResolution where
+pub mod WideSubcategory where
+pub mod WideSubcategory where

@@ -1,51 +1,51 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Table {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use min, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
-from Rattle.common.specs.Codes use lengths_of
-use Rattle.lean_inflate.crate.given {𝓁} as given
-from Rattle.lean_inflate.specs.Entries use Linked, Owns, Sound
-from native.List use get_or
-from std.Path use ◌≡◌
 
-abbrev pub table-impl-Table-fill : given.table-impl-Table-fill-given
-table-impl-Table-fill = record {
-  levels = λ now.
-      Linked (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.count
-        now.root.old now.subs.old
-      × (12 ≤ now.bits × now.bits ≤ 16 × now.count ≤ now.k × now.count ≤ 288)
-      × get_or now.code.now.first now.bits 0 ≤ now.k;
-  levels-measure = λ now. 16 - now.bits;
-  symbols = λ now.
-      Linked (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.count
-        now.root.old now.subs.old
-      × (now.count ≤ now.k × now.count ≤ 288)
-      × get_or now.code.now.first now.bits 0 ≤ now.k;
-  symbols-measure = λ now. get_or now.code.first (now.bits + 1) 0 - now.k;
-}
 
-abbrev pub table-fill_root : given.table-fill_root-given
-table-fill_root = record {
-  levels = λ now.
-      Sound (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.bits
+
         now.root.old
-      × now.bits ≤ 11
-      × get_or now.code.now.first (now.bits + 1) 0 ≤ now.k;
-  levels-measure = λ now. 11 - now.bits;
-  symbols = λ now.
-      Sound (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.bits
         now.root.old
-      × get_or now.code.now.first now.bits 0 ≤ now.k;
-  symbols-measure = λ now. get_or now.code.first (now.bits + 1) 0 - now.k;
-}
-
-abbrev pub table-fill_slots : given.table-fill_slots-given
-table-fill_slots = record {
-  slots = λ now.
+        now.root.old now.subs.old
+        now.root.old now.subs.old
+      Linked (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.count
+      Linked (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.count
       Owns now.entry now.args.base now.stride (min now.base 16) now.args.slots.old now.slots.old
+      Sound (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.bits
+      Sound (lengths_of now.code.now) now.numbers.first now.numbers.extras.now now.k now.bits
+      × (12 ≤ now.bits × now.bits ≤ 16 × now.count ≤ now.k × now.count ≤ 288)
       × (now.base % now.stride ≡ now.args.base)
       × (now.base + now.stride * now.count ≡ now.args.base + 16);
+      × (now.count ≤ now.k × now.count ≤ 288)
+      × get_or now.code.now.first (now.bits + 1) 0 ≤ now.k;
+      × get_or now.code.now.first now.bits 0 ≤ now.k;
+      × get_or now.code.now.first now.bits 0 ≤ now.k;
+      × get_or now.code.now.first now.bits 0 ≤ now.k;
+      × now.bits ≤ 11
+  levels = λ now.
+  levels = λ now.
+  levels-measure = λ now. 11 - now.bits;
+  levels-measure = λ now. 16 - now.bits;
+  slots = λ now.
   slots-measure = λ now. now.count;
+  symbols = λ now.
+  symbols = λ now.
+  symbols-measure = λ now. get_or now.code.first (now.bits + 1) 0 - now.k;
+  symbols-measure = λ now. get_or now.code.first (now.bits + 1) 0 - now.k;
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub table-fill_root : given.table-fill_root-given
+abbrev pub table-fill_slots : given.table-fill_slots-given
+abbrev pub table-impl-Table-fill : given.table-impl-Table-fill-given
+from native.List use get_or
+from Prim.Native.Nat use min, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.common.specs.Codes use lengths_of
+from Rattle.lean_inflate.specs.Entries use Linked, Owns, Sound
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+mod Table {𝓁} ⦃this_target : ThisTarget⦄ where
+table-fill_root = record {
+table-fill_slots = record {
+table-impl-Table-fill = record {
+use Rattle.lean_inflate.crate.given {𝓁} as given
+}
+}
 }

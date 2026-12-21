@@ -1,8 +1,50 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      → Between new base (statement ⨾ old) (append piece rest)
+      → Between new base old rest
+      → length base ≡ new.first
+    (item : Named Function) × IsIn item items × (is_alone (body_of item.item.body) ≡ false)
+    (item : Named Function) → IsIn item items → is_alone (body_of item.item.body) ≡ true
+  pub appends : after ≡ append before piece
+  pub appends : new ≡ old ++ more
+  pub first : get_elem? (map ty_of types) position ≡ some (ty_of ty)
+  pub inside : position + 1 < length types
+  pub integer : is_integer (ty_of ty) ≡ true
+  pub more : List Ty
+  pub names : type_updated name ty
+  pub numbers : new.first + length new.types.now < 2 ^ 32
+  pub piece : Body
+  pub plain : PlainFunction (some (function_of old)) (some (function_of new))
+  pub second : get_elem? (map ty_of types) (position + 1) ≡ some (ty_of ty)
+  pub small : are_small more ≡ true
+  pub test : get_elem? (map ty_of new.types.now) 0 ≡ some Mir.bool
+  pub under : (base : List Mir.Ty) (old rest : Body)
+  pub under : (base : List Mir.Ty) → length base ≡ new.first → Between new base old body
 -- Copyright 2026 Anthropic PBC
+-- It has written a piece that stands for the statement.
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the steps of the rewrite ensure.
-
+abbrev pub are_small : List Ty → Bool
+abbrev pub AreAlone : List (Named Function) → Type 0
+abbrev pub Between : Variables → (base : List Mir.Ty) (old new : Body) → Type 0
+abbrev pub SaysIfAlone : List (Named Function) → Bool → Type 0
+abbrev pub type_updated : Intrinsic → Ty → Type 0
+are_small types = all (λ ty. is_integer ty || is_bool ty) (map ty_of types)
+AreAlone items =
+Between new base = PlainBody new.first (base ++ map ty_of new.types.now)
+from native.List use get_elem?, length
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
 from Rattle.codegen.types use unit-Named as Named
 from Rattle.mir.specs.Bodies use body_of
@@ -15,66 +57,24 @@ from Rattle.one_thread.specs.Pass use is_alone
 from Rattle.plain_atomics.types use rewrite-Variables as Variables
 from RattleDenotation.Coroutine use append
 from RattleLanguage.Options use all
-use RattleLanguage.Syntax as Mir
 from RattleLanguage.Syntax use Body, Statement, ◌⨾◌
 from RattleOneThread.Plain use PlainBody, PlainFunction, is_bool, is_integer
 from RattleTables.Table use IsIn
-from native.List use get_elem?, length
 from std.Bool use Bool, false, true, ◌||◌
 from std.List use List, map, ◌++◌
 from std.Option use some
 from std.Path use ◌≡◌
-
-abbrev pub are_small : List Ty → Bool
-are_small types = all (λ ty. is_integer ty || is_bool ty) (map ty_of types)
-
 pub record AddsIntegers (old new : List Ty) : Type 0 where
-  pub more : List Ty
-  pub appends : new ≡ old ++ more
-  pub small : are_small more ≡ true
-
-abbrev pub type_updated : Intrinsic → Ty → Type 0
-type_updated (Intrinsic-variants.Swap _ own) ty = own ≡ ty
-type_updated (Intrinsic-variants.Fetch _ _ own) ty = own ≡ ty
-type_updated (Intrinsic-variants.CompareExchange _ own) ty = own ≡ ty
-type_updated _ _ = ⊥
-
-pub record Updates (name : Intrinsic) (ty : Ty) : Type 0 where
-  pub names : type_updated name ty
-  pub integer : is_integer (ty_of ty) ≡ true
-
-pub record HasPair (types : List Ty) (ty : Ty) (position : ℕ) : Type 0 where
-  pub inside : position + 1 < length types
-  pub first : get_elem? (map ty_of types) position ≡ some (ty_of ty)
-  pub second : get_elem? (map ty_of types) (position + 1) ≡ some (ty_of ty)
-
-pub record HasRoom (new : Variables) : Type 0 where
-  pub numbers : new.first + length new.types.now < 2 ^ 32
-  pub test : get_elem? (map ty_of new.types.now) 0 ≡ some Mir.bool
-
-abbrev pub Between : Variables → (base : List Mir.Ty) (old new : Body) → Type 0
-Between new base = PlainBody new.first (base ++ map ty_of new.types.now)
-
-pub record IsPlain (new : Variables) (old body : Body) : Type 0 where
-  pub under : (base : List Mir.Ty) → length base ≡ new.first → Between new base old body
-
--- It has written a piece that stands for the statement.
 pub record Extends (new : Variables) (statement : Statement) (before after : Body) : Type 0 where
-  pub piece : Body
-  pub appends : after ≡ append before piece
-  pub under : (base : List Mir.Ty) (old rest : Body)
-      → length base ≡ new.first
-      → Between new base old rest
-      → Between new base (statement ⨾ old) (append piece rest)
-
+pub record HasPair (types : List Ty) (ty : Ty) (position : ℕ) : Type 0 where
+pub record HasRoom (new : Variables) : Type 0 where
+pub record IsPlain (new : Variables) (old body : Body) : Type 0 where
 pub record IsPlainVersion (old new : Function) : Type 0 where
-  pub plain : PlainFunction (some (function_of old)) (some (function_of new))
-
-abbrev pub AreAlone : List (Named Function) → Type 0
-AreAlone items =
-    (item : Named Function) → IsIn item items → is_alone (body_of item.item.body) ≡ true
-
-abbrev pub SaysIfAlone : List (Named Function) → Bool → Type 0
-SaysIfAlone items true = AreAlone items
+pub record Updates (name : Intrinsic) (ty : Ty) : Type 0 where
 SaysIfAlone items false =
-    (item : Named Function) × IsIn item items × (is_alone (body_of item.item.body) ≡ false)
+SaysIfAlone items true = AreAlone items
+type_updated (Intrinsic-variants.CompareExchange _ own) ty = own ≡ ty
+type_updated (Intrinsic-variants.Fetch _ _ own) ty = own ≡ ty
+type_updated (Intrinsic-variants.Swap _ own) ty = own ≡ ty
+type_updated _ _ = ⊥
+use RattleLanguage.Syntax as Mir

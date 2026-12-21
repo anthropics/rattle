@@ -1,8 +1,43 @@
+
+
+
+
+
+
+
+
+
+    (earlier : List Event) × (last : Event) × (status : ℕ) × (earlier ++ [ last ] ≡ trace)
+    (it : SystemRequest)
+    outside.sets_back (record { request = call.request; received = received; result = result })
+    × Final (exited status) (calls_of earlier)
+    × IsExit last status
+    → (is_free it ≡ true) × (outside.may_hang it ≡ false)
+    → is_report it.name ≡ true
+  -- The answers that come only finitely often, such as an interruption, or input that ends.
+  -- The calls that need never return, as where a server waits.
+  abbrev pub is_of : Event → Bool
+  abbrev pub only_events : List Event → List Event
+  exited : (status : ℕ) → Ending
+  is_of (replied _ call) = test call.request
+  is_of (requested _ request) = test request
+  is_of _ = false
+  only_events (event ∷ rest) = cond (is_of event) (event ∷ only_events rest) (only_events rest)
+  only_events [] = []
+  pub may_hang : SystemRequest → Bool
+  pub sets_back : Exchange → Bool
+  with_result : Value → Ending
 -- Copyright 2026 Anthropic PBC
+-- How a program may end without aborting.
+-- Reports need no permission, and return.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The trace ends with an exit that the claim allows.
 -- What a claim assumes of the world outside the program.
-
+abbrev pub ExitsAs {κ} : (Final : Ending → List Exchange → Type κ) (trace : List Event) → Type κ
+abbrev pub FreesReports : Outside → (is_free : SystemRequest → Bool) → Type 0
+abbrev pub is_setback : Outside → (request : Request) → RequestChoice request → Bool
+ExitsAs Final trace =
+FreesReports outside is_free =
 from Prim.Native.Nat use ℕ
 from RattleDenotation.Operations use Request, await_reply
 from RattleDenotation.Platform use Event, Exchange, SystemRequest, replied, requested
@@ -14,43 +49,8 @@ from RattleMachine.World use RequestChoice
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
-
-pub record Outside : Type 0 where
-  -- The calls that need never return, as where a server waits.
-  pub may_hang : SystemRequest → Bool
-  -- The answers that come only finitely often, such as an interruption, or input that ends.
-  pub sets_back : Exchange → Bool
-
--- Reports need no permission, and return.
-abbrev pub FreesReports : Outside → (is_free : SystemRequest → Bool) → Type 0
-FreesReports outside is_free =
-    (it : SystemRequest)
-    → is_report it.name ≡ true
-    → (is_free it ≡ true) × (outside.may_hang it ≡ false)
-
--- How a program may end without aborting.
-pub data Ending : Type 0 where
-  with_result : Value → Ending
-  exited : (status : ℕ) → Ending
-
--- The trace ends with an exit that the claim allows.
-abbrev pub ExitsAs {κ} : (Final : Ending → List Exchange → Type κ) (trace : List Event) → Type κ
-ExitsAs Final trace =
-    (earlier : List Event) × (last : Event) × (status : ℕ) × (earlier ++ [ last ] ≡ trace)
-    × IsExit last status
-    × Final (exited status) (calls_of earlier)
-
-mod _ (test : SystemRequest → Bool) where
-  abbrev pub is_of : Event → Bool
-  is_of (requested _ request) = test request
-  is_of (replied _ call) = test call.request
-  is_of _ = false
-
-  abbrev pub only_events : List Event → List Event
-  only_events [] = []
-  only_events (event ∷ rest) = cond (is_of event) (event ∷ only_events rest) (only_events rest)
-
-abbrev pub is_setback : Outside → (request : Request) → RequestChoice request → Bool
-is_setback outside (await_reply call) (received, result) =
-    outside.sets_back (record { request = call.request; received = received; result = result })
 is_setback _ _ _ = false
+is_setback outside (await_reply call) (received, result) =
+mod _ (test : SystemRequest → Bool) where
+pub data Ending : Type 0 where
+pub record Outside : Type 0 where

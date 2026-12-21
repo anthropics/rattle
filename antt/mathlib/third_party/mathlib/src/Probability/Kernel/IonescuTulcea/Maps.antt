@@ -1,393 +1,393 @@
--- Copyright (c) 2025 Etienne Marion. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Etienne Marion
--- Modified by Anthropic, 2026-12-13
---
--- # Auxiliary maps for Ionescu-Tulcea theorem
---
--- This file contains auxiliary maps which are used to prove the Ionescu-Tulcea theorem.
 
-from mathlib.Base.Codes use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Ext.Prod
-from mathlib.Instances.Parts.Data use finsets, lattices, naturals, sets
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    MeasurableSpace-pi, Prod-measurable_space, measurable-fst, measurable-snd
-from mathlib.MeasureTheory.MeasurableSpace.Defs use Measurable, MeasurableSpace
-from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe, ◌≃ᵐ◌
-use mathlib.Order.Defs.Lattice.Lattice
-from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrder, LocallyFiniteOrderBot
-use mathlib.Order.Restriction.Preorder
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, by_em, dec, eq-false, eq-true, fun_ext, in_all, in_eq,
-    in_refl, is_false, is_true, out_false, out_not, propext, refl, subst, sym, Π_coded, Σ_coded, ℕ,
-    ↔_mp, ↔_mpr, ↥◌, ◌+◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableLe, DistribLattice-to_lattice, Equiv-equiv_like-coe, LinearOrder,
-    LinearOrder-to_partial_order, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeInf-to_partial_order, Set, distrib_lattice_of_linear_order, dite, dite-eq_left,
-    dite-eq_left_of_eq-true, dite-eq_right, dite-eq_right_of_eq-false, infer_instance, ite_self,
-    le_trans, not-le, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌
-use mathlib.Probability.Kernel.IonescuTulcea as Up
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec, rec_refl
-mod Finset where
-  pub from mathlib.Order.Interval.Finset.Basic.Finset use
-      Iic-subset-Iic, Ioc-subset-Iic_self, Ioc-subset-Ioc_left, Ioc-subset-Ioc_right, right_mem-Ioc
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, Ioc, mem-Iic, mem-Ioc
-  unfoldable pub from mathlib.Data.Finset.Pi.Finset use restrict₂
-pub mod Measurable where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      eval, of_eval, pi_apply, prod_mk
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use id
-pub mod MeasurableEquiv where
-  unfoldable pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv use symm
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
-  pub from mathlib.Order.Interval.Finset.Nat.Nat use mem-Ioc-succ, mem-Ioc-succ'
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Operations.Set use mem-pi, mem-preimage, mem-prod, mem-univ, pi
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Ioi
 
-mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ where
-  -- Gluing `Ioc a b` and `Ioc b c` into `Ioc a c`.
-  unfoldable pub ioc_prod_ioc {κ} :
-      ⦃oι' : LocallyFiniteOrder ι⦄ ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} (a b c : ι)
-      (x : ((i : ↥ (Finset.Ioc a b)) → X i.0) × ((i : ↥ (Finset.Ioc b c)) → X i.0))
-      (i : ↥ (Finset.Ioc a c))
-      → X i.0
-  ioc_prod_ioc a b c x i =
-      dite (i.0 ≤ᵖ b) (λ h. x.0 (i.0, Finset.mem-Ioc.1 ((Finset.mem-Ioc.0 i.1).0, h)))
-        λ h. x.1 (i.0, Finset.mem-Ioc.1 (not-le.0 (out_not h), (Finset.mem-Ioc.0 i.1).1))
 
-  pub iic_prod_ioc-mem-Iic :
-      ⦃oι' : LocallyFiniteOrderBot ι⦄ (a b : ι) (i : ↥ (Finset.Iic b)) (h : i.0 ≤ a)
-      → i.0 ∈ Finset.Iic a
-  iic_prod_ioc-mem-Iic a b i h = Finset.mem-Iic.1 h
 
-  pub iic_prod_ioc-mem-Ioc :
-      ⦃oι' : LocallyFiniteOrder ι⦄ ⦃oι'' : LocallyFiniteOrderBot ι⦄ (a b : ι) (i : ↥ (Finset.Iic b))
-      (h : ¬ i.0 ≤ a)
-      → i.0 ∈ Finset.Ioc a b
-  iic_prod_ioc-mem-Ioc a b i h = Finset.mem-Ioc.1 (not-le.0 h, Finset.mem-Iic.0 i.1)
 
-  -- Gluing `Iic a` and `Ioc a b` into `Iic b`. If `b < a`, this is just a projection on the first
-  -- coordinate followed by a restriction, see `iic_prod_ioc-le`.
-  unfoldable pub iic_prod_ioc {κ} :
-      ⦃oι' : LocallyFiniteOrder ι⦄ ⦃dι : DecidableLe ι⦄ {X : ι → Type κ}
-      ⦃oι'' : LocallyFiniteOrderBot ι⦄ (a b : ι)
-      (x : ((i : ↥ (Finset.Iic a)) → X i.0) × ((i : ↥ (Finset.Ioc a b)) → X i.0))
-      (i : ↥ (Finset.Iic b))
-      → X i.0
-  iic_prod_ioc a b x i =
-      dite (i.0 ≤ᵖ a) (λ h. x.0 (i.0, iic_prod_ioc-mem-Iic a b i h))
-        λ h. x.1 (i.0, iic_prod_ioc-mem-Ioc a b i (out_not h))
 
-pub mod Measurable where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ where
-    pub ioc_prod_ioc {κ} :
-        ⦃oι' : LocallyFiniteOrder ι⦄ ⦃dι : DecidableLe ι⦄ {X : ι → Type κ}
-        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ {a b c : ι}
-        → Measurable (Up.Maps.ioc_prod_ioc {X = X} a b c)
-    unfolding Up.Maps.ioc_prod_ioc
-    ioc_prod_ioc {b} = Measurable.of_eval λ i.
-        by_em (i.0 ≤ b)
-          (λ h. simp (dite-eq_left_of_eq-true (is_true h)) (Measurable.eval measurable-fst))
-          λ h. simp (dite-eq_right_of_eq-false (is_false h)) (Measurable.eval measurable-snd)
 
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrder ι⦄
-    ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-    ⦃oι'' : LocallyFiniteOrderBot ι⦄ where
-  pub iic_prod_ioc_def : (a b : ι)
-      → iic_prod_ioc {X = X} a b ≡ λ x i.
-          dite
-            (i.0 ≤ᵖ a)
-            (λ h. x.0 (i.0, Finset.mem-Iic.1 h))
-            λ h. x.1 (i.0, Finset.mem-Ioc.1 (not-le.0 (out_not h), Finset.mem-Iic.0 i.1))
-  unfolding iic_prod_ioc
-  iic_prod_ioc_def a b = refl
 
-  pub frestrict_le₂-comp-iic_prod_ioc :
-      {a b : ι} (hab : a ≤ b) → Preorder.frestrict_le₂ {π = X} hab ∘ iic_prod_ioc a b ≡ λ a. a.0
-  unfolding Finset.restrict₂ iic_prod_ioc Preorder.frestrict_le₂ ◌≤ᵖ◌
-  frestrict_le₂-comp-iic_prod_ioc {a} {b} hab = fun_ext λ x. fun_ext λ i.
-      dite-eq_left ((Finset.mem-Iic {a = a}).0 i.1)
-        {t = λ x'. x.0 (i.0,
-          iic_prod_ioc-mem-Iic ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι''⦄ a b (i.0,
-              ◌⬝◌
-                (◌⬝◌ ((Finset.Iic-subset-Iic {α = ι} ⦃cα = cι⦄ ⦃oα' = oι''⦄ {a = a} {b = b}).1 hab)
-                  i.0)
-                i.1)
-            x')}
-        {e = λ x'. x.1 (i.0,
-          iic_prod_ioc-mem-Ioc ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι'⦄ ⦃oι'' = oι''⦄ a b (i.0,
-              ◌⬝◌
-                (◌⬝◌ ((Finset.Iic-subset-Iic {α = ι} ⦃cα = cι⦄ ⦃oα' = oι''⦄ {a = a} {b = b}).1 hab)
-                  i.0)
-                i.1)
-            (mathlib.Base.Steps.out_not {p = ◌≤ᵖ◌ i.0 a} x'))}
 
-  pub restrict₂-comp-iic_prod_ioc :
-      (a b : ι) → Finset.restrict₂ {π = X} Finset.Ioc-subset-Iic_self ∘ iic_prod_ioc a b ≡ λ a. a.1
-  unfolding Finset.restrict₂ iic_prod_ioc
-  restrict₂-comp-iic_prod_ioc a b = fun_ext λ x. fun_ext λ i.
-      dite-eq_right_of_eq-false {dc = infer_instance} (
-        propext
-          (λ h. absurd (not-le.1 ((Finset.mem-Ioc {a = a} {b = b} {x = i.0}).0 (dec i.1)).0 h),
-            λ y. absurd (out_false y)))
 
-  pub iic_prod_ioc_self : (a : ι) → iic_prod_ioc {X = X} a a ≡ λ x. x.0
-  unfolding iic_prod_ioc
-  iic_prod_ioc_self a = fun_ext λ x. fun_ext λ i.
-      dite-eq_left {c = i.0 ≤ᵖ a} ((Finset.mem-Iic {a = a} {x = i.0}).0 (dec i.1))
-        {t = λ x'. x.0 (i.0, iic_prod_ioc-mem-Iic ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι''⦄ a a i x')}
-        {e = λ x'. x.1 (i.0,
-          iic_prod_ioc-mem-Ioc ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι'⦄ ⦃oι'' = oι''⦄ a a i (
-            out_not
-              {p = ◌≤ᵖ◌
-                ⦃i = Preorder-to_le {α = ι}
-                  ⦃i = PartialOrder-to_preorder {α = ι}
-                    ⦃i = SemilatticeInf-to_partial_order {α = ι}
-                      ⦃i = Lattice.to_semilattice_inf {α = ι}
-                        ⦃i = DistribLattice-to_lattice {α = ι}
+
+
+
+
+
+
+
+
+
+
+
+
                           ⦃i = distrib_lattice_of_linear_order {α = ι} ⦃cα = cι⦄ ⦃oα = oι⦄⦄⦄⦄⦄⦄⦄
-                i.0 a}
-              x'))}
-
-  pub iic_prod_ioc-le :
-      {a b : ι} (hba : b ≤ a) → iic_prod_ioc {X = X} a b ≡ Preorder.frestrict_le₂ hba ∘ λ a. a.0
-  unfolding Finset.restrict₂ iic_prod_ioc Preorder.frestrict_le₂ ◌≤ᵖ◌
-  iic_prod_ioc-le {a} {b} hba = fun_ext λ x. fun_ext λ i.
-      dite-eq_left {c = i.0 ≤ᵖ a}
-        (le_trans {α = ι} ((Finset.mem-Iic {a = b} {x = i.0}).0 (dec i.1)) hba)
-        {t = λ x'. x.0 (i.0, iic_prod_ioc-mem-Iic ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι''⦄ a b i x')}
-        {e = λ x'. x.1 (i.0,
-          iic_prod_ioc-mem-Ioc ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι'⦄ ⦃oι'' = oι''⦄ a b i (
-            out_not
-              {p = ◌≤ᵖ◌
-                ⦃i = Preorder-to_le {α = ι}
-                  ⦃i = PartialOrder-to_preorder {α = ι}
-                    ⦃i = SemilatticeInf-to_partial_order {α = ι}
-                      ⦃i = Lattice.to_semilattice_inf {α = ι}
-                        ⦃i = DistribLattice-to_lattice {α = ι}
                           ⦃i = distrib_lattice_of_linear_order {α = ι} ⦃cα = cι⦄ ⦃oα = oι⦄⦄⦄⦄⦄⦄⦄
-                i.0 a}
-              x'))}
-
-  pub iic_prod_ioc-comp-restrict₂ :
-      {a b : ι} → Finset.restrict₂ {π = X} Finset.Ioc-subset-Iic_self ∘ iic_prod_ioc a b ≡ λ a. a.1
-  unfolding Finset.restrict₂ iic_prod_ioc
-  iic_prod_ioc-comp-restrict₂ {a} {b} = fun_ext λ x. fun_ext λ i.
-      dite-eq_right_of_eq-false {dc = infer_instance} (
-        propext
-          (λ h. absurd (not-le.1 ((Finset.mem-Ioc {a = a} {b = b} {x = i.0}).0 (dec i.1)).0 h),
-            λ y. absurd (out_false y)))
-
-pub mod Measurable where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrder ι⦄
-      ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃oι'' : LocallyFiniteOrderBot ι⦄ where
-    pub iic_prod_ioc : ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ {m n : ι}
-        → Measurable (Up.Maps.iic_prod_ioc {X = X} m n)
-    unfolding Up.Maps.iic_prod_ioc
-    iic_prod_ioc {m} {n} = Measurable.of_eval λ i.
-        by_em (El (i.0 ≤ᵖ m))
-          (λ h.
-            subst Measurable
-              (sym (
-                fun_ext λ c.
+                        ⦃i = DistribLattice-to_lattice {α = ι}
+                        ⦃i = DistribLattice-to_lattice {α = ι}
+                      (((Finset.mem-Ioc {a = a} {b = c} {x = i.0}).0 (dec i.1)).0, hi))
+                      (not-le.0 hi, ((Finset.mem-Ioc {a = a} {b = c} {x = i.0}).0 (dec i.1)).1))
+                      refl)))
+                      ⦃i = Lattice.to_semilattice_inf {α = ι}
+                      ⦃i = Lattice.to_semilattice_inf {α = ι}
+                    ((Finset.mem-Ioc {a = a} {b = b} {x = i.0}).0 (dec i.1)).1 {α = X i.0})
+                    (Measurable.eval {X = λ i. X i.0} measurable-fst))
+                    (Measurable.eval {X = λ i. X i.0} measurable-snd);
+                    (not-le.1 ((Finset.mem-Ioc {a = a} {b = b} {x = i.0}).0 (dec i.1)).0)
+                    (not-le.1 ((Finset.mem-Ioc {a = b} {b = c} {x = i.0}).0 (dec i.1)).0)
+                    (Set.mem-univ _))),
+                    Finset.mem-Ioc.1
+                    Finset.mem-Ioc.1
+                    refl)))
+                    simp (dite-eq_right_of_eq-false (eq-false (not-le.1 (Finset.mem-Ioc.0 i.1).0)))
+                    {e = λ x. c.1 (i.0, iic_prod_ioc-mem-Ioc m n i (out_not x))}))
+                    {e = λ x. c.1 (i.0, iic_prod_ioc-mem-Ioc m n i (out_not x))}))
+                    {α = X i.0})
+                    {α = X i.0})
+                    λ hi. simp (dite-eq_right_of_eq-false (eq-false hi)) refl));
+                    λ i. simp (dite-eq_left_of_eq-true (eq-true (Finset.mem-Iic.0 i.1))) refl)
+                    ⦃i = SemilatticeInf-to_partial_order {α = ι}
+                    ⦃i = SemilatticeInf-to_partial_order {α = ι}
+                  (a'.0, (Finset.Iic-subset-Iic {a = a} {b = b}).1 hab ⬝ a'.0 ⬝ a'.1))
+                  (a'.0, Finset.Ioc-subset-Iic_self {a = a} {b = b} ⬝ a'.0 ⬝ a'.1));
+                  (dite-eq_left {c = i.0 ≤ᵖ b}
+                  (dite-eq_right {c = i.0 ≤ᵖ a}
+                  (dite-eq_right {c = i.0 ≤ᵖ b}
+                  (fun_ext
+                  (fun_ext λ i.
+                  (h (i.0, Finset.Iic-subset-Iic.1 hab ⬝ i.0 ⬝ i.1) (Set.mem-univ _)),
+                  (h (i.0, Finset.Ioc-subset-Iic_self {a = a} {b = b} ⬝ i.0 ⬝ i.1)
+                  (Set.mem-univ _)))
+                  (Set.mem-univ _)))
+                  (Set.mem-univ _)))
+                  at
+                  at (h (i.0, Finset.Ioc-subset-Ioc_left hab ⬝ i.0 ⬝ i.1) (Set.mem-univ _))),
+                  at (h (i.0, Finset.Ioc-subset-Ioc_right hbc ⬝ i.0 ⬝ i.1) (Set.mem-univ _)),
+                  by_em (i.0 ≤ a) (λ hi. simp (dite-eq_left_of_eq-true (eq-true hi)) refl)
                   dite-eq_left h {t = λ x. c.0 (i.0, iic_prod_ioc-mem-Iic m n i x)}
-                    {e = λ x. c.1 (i.0, iic_prod_ioc-mem-Ioc m n i (out_not x))}))
-              (Measurable.eval measurable-fst))
-          λ h.
-            subst Measurable
-              (sym (
-                fun_ext λ c.
                   dite-eq_right h {t = λ x. c.0 (i.0, iic_prod_ioc-mem-Iic m n i x)}
-                    {e = λ x. c.1 (i.0, iic_prod_ioc-mem-Ioc m n i (out_not x))}))
+                  i.0)
+                  i.0)
+                  simp (dite-eq_left_of_eq-true (is_true h))
+                  simp (dite-eq_right_of_eq-false (eq-false (↔_mpr not-le (↔_mp Set.mem-Ioi i.1))))
+                  simp (dite-eq_right_of_eq-false (is_false h))
+                  λ h. x.1 (i.0, iic_prod_ioc-mem-Ioc a b i (out_not h)))
+                  λ i. simp (dite-eq_left_of_eq-true (eq-true (↔_mp Finset.mem-Iic i.1))) refl)
+                  ⦃i = PartialOrder-to_preorder {α = ι}
+                  ⦃i = PartialOrder-to_preorder {α = ι}
+                (fun_ext
+                (fun_ext λ i.
+                (λ h.
+                (◌⬝◌ ((Finset.Iic-subset-Iic {α = ι} ⦃cα = cι⦄ ⦃oα' = oι''⦄ {a = a} {b = b}).1 hab)
+                (◌⬝◌ ((Finset.Iic-subset-Iic {α = ι} ⦃cα = cι⦄ ⦃oα' = oι''⦄ {a = a} {b = b}).1 hab)
+                dite (i.0 ≤ᵖ a) (λ h. x.0 (i.0, iic_prod_ioc-mem-Iic a b i h))
+                fun_ext λ c.
+                fun_ext λ c.
+                fun_ext λ i.
+                h1 (i.0,
+                h2 (i.0,
+                h2 (i.0, Finset.mem-Ioc.1 (not-le.0 hi, (Finset.mem-Iic {α = ι}).0 (dec i.1)))
+                i.0 a}
+                i.0 a}
+                i.1)
+                i.1)
+                Measurable.pi_apply
+                Measurable.pi_apply
+                Prod.ext
+                rw
+                rw
+                rw
+                rw (dite-eq_left (Finset.mem-Iic.0 (dec i.1)) {α = X i.0}) at
+                rw (dite-eq_left hi {α = X i.0}) (h1 (i.0, Finset.mem-Iic.1 hi) (Set.mem-univ _)))
+                λ h.
+                λ hi. x.1 (i, ↔_mpr Set.mem-Ioi (↔_mp not-le (out_not hi))))
+                λ i. x (i.0, Finset.mem-Iic.1 (Finset.mem-Ioc.0 i.1).1)))
+                ⦃i = Preorder-to_le {α = ι}
+                ⦃i = Preorder-to_le {α = ι}
+              (in_all λ _. in_eq (
+              (in_all λ _. in_eq (
+              (Measurable.eval measurable-fst))
               (Measurable.eval measurable-snd)
-
-pub mod MeasurableEquiv where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ where
-    mod _ {κ} ⦃oι' : LocallyFiniteOrder ι⦄ ⦃dι : DecidableLe ι⦄ {X : ι → Type κ}
+              (Measurable.of_eval λ a'.
+              (Measurable.of_eval λ a'.
+              (sym (
+              (sym (
+              (λ hi.
+              (λ hi. rw (dite-eq_left {c = i.0 ≤ᵖ b} hi {α = X i.0}) (
+              (λ hi. simp (dite-eq_left_of_eq-true (is_true hi)) (Measurable.eval measurable-fst))
+              (λ x i.
+              (λ x. (λ i. x (i.0, Finset.mem-Iic.1 (le_trans (Finset.mem-Iic.0 i.1) hab)),
+              by_em (x.0 ≤ a)
+              dite (i ≤ᵖ a) (λ hi. x.0 (i, ↔_mpr Finset.mem-Iic hi))
+              Prod.ext
+              rw (Nat.mem-Ioc-succ' i) (Eq.rec_refl ℕ ℕ_coded (a + 1) (λ x _. X x) _ in_refl)));
+              x'))}
+              x'))}
+              {p = ◌≤ᵖ◌
+              {p = ◌≤ᵖ◌
+              λ hi. rw (dite-eq_right {c = i.0 ≤ᵖ a} hi {α = X i.0}) (
+              λ hi. rw (dite-eq_right {c = i.0 ≤ᵖ b} hi {α = X i.0}) (
+              λ hi. simp (dite-eq_right_of_eq-false (is_false hi)) (Measurable.eval measurable-snd);
+              λ i _.
+              λ i _.
+              ◌⬝◌
+              ◌⬝◌
+            (i.0 ≤ᵖ a)
+            (in_all λ _. in_eq (
+            (in_all λ _. in_eq (simp ite_self));
+            (mathlib.Base.Steps.out_not {p = ◌≤ᵖ◌ i.0 a} x'))}
+            (Measurable.of_eval λ a. Measurable.pi_apply a.0);
+            (λ h. x.0 (i.0, Finset.mem-Iic.1 h))
+            (λ i _.
+            (λ i _.
+            (λ x i.
+            (λ x. (λ i. x i.0, λ i. x i.0))
+            by_em (i ≤ a)
+            by_em (i.0 ≤ a)
+            by_em (i.0 ≤ b)
+            Equiv.mk
+            fun_ext λ i.
+            Measurable.id);
+            Measurable.of_eval λ x.
+            Measurable.prod_mk
+            out_not
+            out_not
+            subst Measurable
+            subst Measurable
+            unfold DFunLike.coe ◌≤ᵖ◌ in
+            unfold DFunLike.coe ◌≤ᵖ◌ in
+            x')}
+            λ h. x.1 (i.0, Finset.mem-Ioc.1 (not-le.0 (out_not h), Finset.mem-Iic.0 i.1))
+            λ y. absurd (out_false y)))
+            λ y. absurd (out_false y)))
+          (((i : ↥ (Finset.Iic a)) → X i.0) × ((i : ↥ (Finset.Ioc a b)) → X i.0))
+          (in_all λ x. in_eq (
+          (in_all λ x. in_eq (Eq.rec_refl ℕ ℕ_coded (a + 1) (λ x _. X x) x in_refl))
+          (Preorder.frestrict_le₂ hab x, Finset.restrict₂ Finset.Ioc-subset-Iic_self x)
+          (λ h.
+          (λ h. absurd (not-le.1 ((Finset.mem-Ioc {a = a} {b = b} {x = i.0}).0 (dec i.1)).0 h),
+          (λ h. absurd (not-le.1 ((Finset.mem-Ioc {a = a} {b = b} {x = i.0}).0 (dec i.1)).0 h),
+          (λ h. simp (dite-eq_left_of_eq-true (is_true h)) (Measurable.eval measurable-fst))
+          (λ x. x (a + 1, ↔_mpr Finset.right_mem-Ioc (Nat.lt-succ_self a)))
+          dite
+          Equiv.mk
+          iic_prod_ioc-mem-Iic ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι''⦄ a b (i.0,
+          iic_prod_ioc-mem-Ioc ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι'⦄ ⦃oι'' = oι''⦄ a a i (
+          iic_prod_ioc-mem-Ioc ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι'⦄ ⦃oι'' = oι''⦄ a b (i.0,
+          iic_prod_ioc-mem-Ioc ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι'⦄ ⦃oι'' = oι''⦄ a b i (
+          Measurable.of_eval λ i.
+          Measurable.prod_mk (Measurable.of_eval λ a. Measurable.pi_apply a.0)
+          subst Measurable (sym (fun_ext λ x. Eq.rec_refl ℕ ℕ_coded (a + 1) (λ x _. X x) x _))
+          unfold DFunLike.coe in
+          unfold DFunLike.coe in
+          ×ˢ Set.pi Set.univ (Finset.restrict₂ (Finset.Ioc-subset-Ioc_left hab) s)
+          ×ˢ Set.pi Set.univ (Finset.restrict₂ Finset.Ioc-subset-Iic_self s)
+          λ (h1, h2) i _.
+          λ (h1, h2) i _.
+          λ h.
+          λ h. simp (dite-eq_right_of_eq-false (is_false h)) (Measurable.eval measurable-snd)
+          ≃ᵐ ((i : ↥ (Finset.Iic b)) → X i.0)
+        (le_trans {α = ι} ((Finset.mem-Iic {a = b} {x = i.0}).0 (dec i.1)) hba)
+        (λ h.
+        (λ h.
+        by_em (El (i.0 ≤ᵖ m))
+        by_em (i.0 ≤ b)
+        Equiv.mk (λ x i. Eq.rec {motive = λ x _. X x} x (in_eq (sym (↔_mp Nat.mem-Ioc-succ i.1))))
+        Measurable.of_eval λ i. rw (Nat.mem-Ioc-succ' i) (
+        Measurable.pi_apply (a + 1, Finset.right_mem-Ioc.1 (Nat.lt-succ_self a));
+        measurable_inv_fun' =
+        measurable_to_fun' =
+        propext
+        propext
+        to_equiv =
+        unfold DFunLike.coe in
+        unfold DFunLike.coe in
+        {e = λ x'. x.1 (i.0,
+        {e = λ x'. x.1 (i.0,
+        {e = λ x'. x.1 (i.0,
+        {t = λ x'. x.0 (i.0,
+        {t = λ x'. x.0 (i.0, iic_prod_ioc-mem-Iic ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι''⦄ a a i x')}
+        {t = λ x'. x.0 (i.0, iic_prod_ioc-mem-Iic ⦃cι = cι⦄ ⦃oι = oι⦄ ⦃oι' = oι''⦄ a b i x')}
+        λ h. x.1 (i.0, Finset.mem-Ioc.1 (not-le.0 (out_not h), (Finset.mem-Ioc.0 i.1).1))
+        λ h. x.1 (i.0, iic_prod_ioc-mem-Ioc a b i (out_not h))
+        → (((i : ↥ (Finset.Iic a)) → X i.0) × ((i : ↥ (Set.Ioi a)) → X i.0)) ≃ᵐ ((n : ι) → X n)
+        → Measurable (Up.Maps.iic_prod_ioc {X = X} m n)
+        → Measurable (Up.Maps.ioc_prod_ioc {X = X} a b c)
+        ≡ Set.pi Set.univ (Finset.restrict₂ (Finset.Ioc-subset-Ioc_right hbc) s)
+        ≡ Set.pi Set.univ (Preorder.frestrict_le₂ hab s)
+        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ {a b c : ι}
         ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι'' : LocallyFiniteOrderBot ι⦄
+        ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
         ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ {a b : ι} (hab : a ≤ b) where
+        ⦃oι' : LocallyFiniteOrder ι⦄ ⦃dι : DecidableLe ι⦄ {X : ι → Type κ}
+        ⦃oι' : LocallyFiniteOrderBot ι⦄ ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ (a : ι)
+      (a b : ι) → Finset.restrict₂ {π = X} Finset.Ioc-subset-Iic_self ∘ iic_prod_ioc a b ≡ λ a. a.1
+      (h : ¬ i.0 ≤ a)
+      (i : ↥ (Finset.Iic b))
+      (i : ↥ (Finset.Ioc a c))
+      (s : (i : ↥ (Finset.Iic b)) → Set (X i.0))
+      (x : ((i : ↥ (Finset.Iic a)) → X i.0) × ((i : ↥ (Finset.Ioc a b)) → X i.0))
+      (x : ((i : ↥ (Finset.Ioc a b)) → X i.0) × ((i : ↥ (Finset.Ioc b c)) → X i.0))
       -- Gluing `Iic a` and `Ioc a b` into `Iic b`. This version requires `a ≤ b` to get a
       -- measurable equivalence.
-      unfoldable pub iic_prod_ioc :
-          (((i : ↥ (Finset.Iic a)) → X i.0) × ((i : ↥ (Finset.Ioc a b)) → X i.0))
-          ≃ᵐ ((i : ↥ (Finset.Iic b)) → X i.0)
-      iic_prod_ioc = record {
-        to_equiv =
-            Equiv.mk
-              (λ x i.
-                dite (i.0 ≤ᵖ a) (λ h. x.0 (i.0, iic_prod_ioc-mem-Iic a b i h))
-                  λ h. x.1 (i.0, iic_prod_ioc-mem-Ioc a b i (out_not h)))
-              (λ x. (λ i. x (i.0, Finset.mem-Iic.1 (le_trans (Finset.mem-Iic.0 i.1) hab)),
-                λ i. x (i.0, Finset.mem-Iic.1 (Finset.mem-Ioc.0 i.1).1)))
-              (in_all λ _. in_eq (
-                Prod.ext
-                  (fun_ext
-                    λ i. simp (dite-eq_left_of_eq-true (eq-true (Finset.mem-Iic.0 i.1))) refl)
-                  (fun_ext λ i.
-                    simp (dite-eq_right_of_eq-false (eq-false (not-le.1 (Finset.mem-Ioc.0 i.1).0)))
-                      refl)))
-              (in_all λ _. in_eq (
-                fun_ext λ i.
-                  by_em (i.0 ≤ a) (λ hi. simp (dite-eq_left_of_eq-true (eq-true hi)) refl)
-                    λ hi. simp (dite-eq_right_of_eq-false (eq-false hi)) refl));
-        measurable_to_fun' =
-            unfold DFunLike.coe ◌≤ᵖ◌ in
-            Measurable.of_eval λ x.
-              by_em (x.0 ≤ a)
-                (λ h.
-                  simp (dite-eq_left_of_eq-true (is_true h))
-                    (Measurable.eval {X = λ i. X i.0} measurable-fst))
-                λ h.
-                  simp (dite-eq_right_of_eq-false (is_false h))
-                    (Measurable.eval {X = λ i. X i.0} measurable-snd);
-        measurable_inv_fun' =
-            unfold DFunLike.coe ◌≤ᵖ◌ in
-            Measurable.prod_mk
-              (Measurable.of_eval λ a'.
-                Measurable.pi_apply
-                  (a'.0, (Finset.Iic-subset-Iic {a = a} {b = b}).1 hab ⬝ a'.0 ⬝ a'.1))
-              (Measurable.of_eval λ a'.
-                Measurable.pi_apply
-                  (a'.0, Finset.Ioc-subset-Iic_self {a = a} {b = b} ⬝ a'.0 ⬝ a'.1));
-      }
-
-      pub coe-iic_prod_ioc : ⟦ iic_prod_ioc ⟧ ≡ Up.Maps.iic_prod_ioc a b
-      unfolding Up.Maps.iic_prod_ioc DFunLike.coe iic_prod_ioc
       coe-iic_prod_ioc = refl
-
-      pub coe-iic_prod_ioc_symm : ⟦ symm iic_prod_ioc ⟧ ≡ λ x.
-          (Preorder.frestrict_le₂ hab x, Finset.restrict₂ Finset.Ioc-subset-Iic_self x)
-      unfolding DFunLike.coe Finset.restrict₂ iic_prod_ioc symm Preorder.frestrict_le₂
       coe-iic_prod_ioc_symm = refl
-
-    -- Gluing `Iic a` and `Ioi a` into `ι`, version as a measurable equivalence on dependent
-    -- functions.
-    unfoldable pub iic_prod_ioi {κ} :
-        ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-        ⦃oι' : LocallyFiniteOrderBot ι⦄ ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ (a : ι)
-        → (((i : ↥ (Finset.Iic a)) → X i.0) × ((i : ↥ (Set.Ioi a)) → X i.0)) ≃ᵐ ((n : ι) → X n)
-    iic_prod_ioi a = record {
-      to_equiv =
-          Equiv.mk
-            (λ x i.
-              dite (i ≤ᵖ a) (λ hi. x.0 (i, ↔_mpr Finset.mem-Iic hi))
-                λ hi. x.1 (i, ↔_mpr Set.mem-Ioi (↔_mp not-le (out_not hi))))
-            (λ x. (λ i. x i.0, λ i. x i.0))
-            (in_all λ _. in_eq (
-              Prod.ext
-                (fun_ext
-                  λ i. simp (dite-eq_left_of_eq-true (eq-true (↔_mp Finset.mem-Iic i.1))) refl)
-                (fun_ext λ i.
-                  simp (dite-eq_right_of_eq-false (eq-false (↔_mpr not-le (↔_mp Set.mem-Ioi i.1))))
-                    refl)))
-            (in_all λ _. in_eq (simp ite_self));
-      measurable_to_fun' =
-          unfold DFunLike.coe in
-          Measurable.of_eval λ i.
-            by_em (i ≤ a)
-              (λ hi. simp (dite-eq_left_of_eq-true (is_true hi)) (Measurable.eval measurable-fst))
-              λ hi. simp (dite-eq_right_of_eq-false (is_false hi)) (Measurable.eval measurable-snd);
+      dite (i.0 ≤ᵖ a) (λ h. x.0 (i.0, iic_prod_ioc-mem-Iic a b i h))
+      dite (i.0 ≤ᵖ b) (λ h. x.0 (i.0, Finset.mem-Ioc.1 ((Finset.mem-Ioc.0 i.1).0, h)))
+      dite-eq_left ((Finset.mem-Iic {a = a}).0 i.1)
+      dite-eq_left {c = i.0 ≤ᵖ a}
+      dite-eq_left {c = i.0 ≤ᵖ a} ((Finset.mem-Iic {a = a} {x = i.0}).0 (dec i.1))
+      dite-eq_right_of_eq-false {dc = infer_instance} (
+      dite-eq_right_of_eq-false {dc = infer_instance} (
+      eval, of_eval, pi_apply, prod_mk
+      Iic-subset-Iic, Ioc-subset-Iic_self, Ioc-subset-Ioc_left, Ioc-subset-Ioc_right, right_mem-Ioc
+      iic_prod_ioc = record {
       measurable_inv_fun' =
-          unfold DFunLike.coe in
-          Measurable.prod_mk (Measurable.of_eval λ a. Measurable.pi_apply a.0)
-            (Measurable.of_eval λ a. Measurable.pi_apply a.0);
-    }
-
-  -- Identifying `｛ a + 1 ｝` with `Ioc a (a + 1)`, as a measurable equiv on dependent functions.
-  unfoldable pub pi_singleton {ℓ} :
-      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄ (a : ℕ)
-      → X (a + 1) ≃ᵐ ((i : ↥ (Finset.Ioc a (a + 1))) → X i.0)
-  pi_singleton {X} a = record {
-    to_equiv =
-        Equiv.mk (λ x i. Eq.rec {motive = λ x _. X x} x (in_eq (sym (↔_mp Nat.mem-Ioc-succ i.1))))
-          (λ x. x (a + 1, ↔_mpr Finset.right_mem-Ioc (Nat.lt-succ_self a)))
-          (in_all λ x. in_eq (Eq.rec_refl ℕ ℕ_coded (a + 1) (λ x _. X x) x in_refl))
-          (in_all λ x. in_eq (
-            fun_ext λ i.
-              rw (Nat.mem-Ioc-succ' i) (Eq.rec_refl ℕ ℕ_coded (a + 1) (λ x _. X x) _ in_refl)));
-    measurable_to_fun' =
-        unfold DFunLike.coe in
-        Measurable.of_eval λ i. rw (Nat.mem-Ioc-succ' i) (
-          subst Measurable (sym (fun_ext λ x. Eq.rec_refl ℕ ℕ_coded (a + 1) (λ x _. X x) x _))
-            Measurable.id);
-    measurable_inv_fun' =
-        unfold DFunLike.coe in
-        Measurable.pi_apply (a + 1, Finset.right_mem-Ioc.1 (Nat.lt-succ_self a));
-  }
-
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrder ι⦄
-    ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ where
-  pub ioc_prod_ioc-preimage :
+      measurable_to_fun' =
+      pub coe-iic_prod_ioc : ⟦ iic_prod_ioc ⟧ ≡ Up.Maps.iic_prod_ioc a b
+      pub coe-iic_prod_ioc_symm : ⟦ symm iic_prod_ioc ⟧ ≡ λ x.
+      simp (Set.mem-preimage, Set.mem-prod, Set.mem-pi)
+      simp (Set.mem-preimage, Set.mem-prod, Set.mem-pi)
+      to_equiv =
+      unfoldable pub iic_prod_ioc :
+      unfolding DFunLike.coe Finset.restrict₂ iic_prod_ioc symm Preorder.frestrict_le₂
+      unfolding Up.Maps.iic_prod_ioc DFunLike.coe iic_prod_ioc
+      {a b : ι} (hab : a ≤ b) → Preorder.frestrict_le₂ {π = X} hab ∘ iic_prod_ioc a b ≡ λ a. a.0
+      {a b : ι} (hba : b ≤ a) → iic_prod_ioc {X = X} a b ≡ Preorder.frestrict_le₂ hba ∘ λ a. a.0
+      {a b : ι} → Finset.restrict₂ {π = X} Finset.Ioc-subset-Iic_self ∘ iic_prod_ioc a b ≡ λ a. a.1
       {a b c : ι} (hab : a ≤ b) (hbc : b ≤ c) (s : (i : ↥ (Finset.Ioc a c)) → Set (X i.0))
-      → ioc_prod_ioc a b c ⁻¹' Set.pi Set.univ s
-        ≡ Set.pi Set.univ (Finset.restrict₂ (Finset.Ioc-subset-Ioc_right hbc) s)
-          ×ˢ Set.pi Set.univ (Finset.restrict₂ (Finset.Ioc-subset-Ioc_left hab) s)
-  unfolding Finset.restrict₂ ioc_prod_ioc ◌≤ᵖ◌
-  ioc_prod_ioc-preimage {a} {b} {c} hab hbc s = Set.ext λ x.
-      simp (Set.mem-preimage, Set.mem-prod, Set.mem-pi)
-        (λ h.
-            (λ i _.
-                rw
-                  (dite-eq_left {c = i.0 ≤ᵖ b}
-                    ((Finset.mem-Ioc {a = a} {b = b} {x = i.0}).0 (dec i.1)).1 {α = X i.0})
-                  at (h (i.0, Finset.Ioc-subset-Ioc_right hbc ⬝ i.0 ⬝ i.1) (Set.mem-univ _)),
-              λ i _.
-                rw
-                  (dite-eq_right {c = i.0 ≤ᵖ b}
-                    (not-le.1 ((Finset.mem-Ioc {a = b} {b = c} {x = i.0}).0 (dec i.1)).0)
-                    {α = X i.0})
-                  at (h (i.0, Finset.Ioc-subset-Ioc_left hab ⬝ i.0 ⬝ i.1) (Set.mem-univ _))),
-          λ (h1, h2) i _.
-            by_em (i.0 ≤ b)
-              (λ hi. rw (dite-eq_left {c = i.0 ≤ᵖ b} hi {α = X i.0}) (
-                h1 (i.0,
-                    Finset.mem-Ioc.1
-                      (((Finset.mem-Ioc {a = a} {b = c} {x = i.0}).0 (dec i.1)).0, hi))
-                  (Set.mem-univ _)))
-              λ hi. rw (dite-eq_right {c = i.0 ≤ᵖ b} hi {α = X i.0}) (
-                h2 (i.0,
-                    Finset.mem-Ioc.1
-                      (not-le.0 hi, ((Finset.mem-Ioc {a = a} {b = c} {x = i.0}).0 (dec i.1)).1))
-                  (Set.mem-univ _)))
-
-  pub iic_prod_ioc-preimage :
-      ⦃oι'' : LocallyFiniteOrderBot ι⦄ {a b : ι} (hab : a ≤ b)
-      (s : (i : ↥ (Finset.Iic b)) → Set (X i.0))
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄ (a : ℕ)
+      }
+      → i.0 ∈ Finset.Iic a
+      → i.0 ∈ Finset.Ioc a b
       → iic_prod_ioc a b ⁻¹' Set.pi Set.univ s
-        ≡ Set.pi Set.univ (Preorder.frestrict_le₂ hab s)
-          ×ˢ Set.pi Set.univ (Finset.restrict₂ Finset.Ioc-subset-Iic_self s)
-  unfolding Finset.restrict₂ iic_prod_ioc Preorder.frestrict_le₂ ◌≤ᵖ◌
+      → iic_prod_ioc {X = X} a b ≡ λ x i.
+      → ioc_prod_ioc a b c ⁻¹' Set.pi Set.univ s
+      → X (a + 1) ≃ᵐ ((i : ↥ (Finset.Ioc a (a + 1))) → X i.0)
+      → X i.0
+      → X i.0
+      ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+      ⦃oι' : LocallyFiniteOrder ι⦄ ⦃dι : DecidableLe ι⦄ {X : ι → Type κ}
+      ⦃oι' : LocallyFiniteOrder ι⦄ ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} (a b c : ι)
+      ⦃oι' : LocallyFiniteOrder ι⦄ ⦃oι'' : LocallyFiniteOrderBot ι⦄ (a b : ι) (i : ↥ (Finset.Iic b))
+      ⦃oι' : LocallyFiniteOrderBot ι⦄ (a b : ι) (i : ↥ (Finset.Iic b)) (h : i.0 ≤ a)
+      ⦃oι'' : LocallyFiniteOrderBot ι⦄ (a b : ι)
+      ⦃oι'' : LocallyFiniteOrderBot ι⦄ where
+      ⦃oι'' : LocallyFiniteOrderBot ι⦄ {a b : ι} (hab : a ≤ b)
+    -- functions.
+    -- Gluing `Iic a` and `Ioi a` into `ι`, version as a measurable equivalence on dependent
+    Coded, El, El-coded, El-encodes, El-mere, by_em, dec, eq-false, eq-true, fun_ext, in_all, in_eq,
+    DecidableLe, DistribLattice-to_lattice, Equiv-equiv_like-coe, LinearOrder,
+    dite-eq_left_of_eq-true, dite-eq_right, dite-eq_right_of_eq-false, infer_instance, ite_self,
+    iic_prod_ioc {m} {n} = Measurable.of_eval λ i.
+    iic_prod_ioi a = record {
+    in_refl, is_false, is_true, out_false, out_not, propext, refl, subst, sym, Π_coded, Σ_coded, ℕ,
+    ioc_prod_ioc {b} = Measurable.of_eval λ i.
+    le_trans, not-le, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌
+    LinearOrder-to_partial_order, PartialOrder-to_preorder, Preorder-to_le,
+    measurable_inv_fun' =
+    measurable_to_fun' =
+    MeasurableSpace-pi, Prod-measurable_space, measurable-fst, measurable-snd
+    mod _ {κ} ⦃oι' : LocallyFiniteOrder ι⦄ ⦃dι : DecidableLe ι⦄ {X : ι → Type κ}
+    pub iic_prod_ioc : ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ {m n : ι}
+    pub ioc_prod_ioc {κ} :
+    SemilatticeInf-to_partial_order, Set, distrib_lattice_of_linear_order, dite, dite-eq_left,
+    to_equiv =
+    unfoldable pub iic_prod_ioi {κ} :
+    unfolding Up.Maps.iic_prod_ioc
+    unfolding Up.Maps.ioc_prod_ioc
+    }
+    ↔_mp, ↔_mpr, ↥◌, ◌+◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+    ⦃dι : DecidableLe ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ where
+    ⦃oι'' : LocallyFiniteOrderBot ι⦄ where
+  -- coordinate followed by a restriction, see `iic_prod_ioc-le`.
+  -- Gluing `Iic a` and `Ioc a b` into `Iic b`. If `b < a`, this is just a projection on the first
+  -- Gluing `Ioc a b` and `Ioc b c` into `Ioc a c`.
+  -- Identifying `｛ a + 1 ｝` with `Ioc a (a + 1)`, as a measurable equiv on dependent functions.
+  frestrict_le₂-comp-iic_prod_ioc {a} {b} hab = fun_ext λ x. fun_ext λ i.
+  iic_prod_ioc a b x i =
+  iic_prod_ioc-comp-restrict₂ {a} {b} = fun_ext λ x. fun_ext λ i.
+  iic_prod_ioc-le {a} {b} hba = fun_ext λ x. fun_ext λ i.
+  iic_prod_ioc-mem-Iic a b i h = Finset.mem-Iic.1 h
+  iic_prod_ioc-mem-Ioc a b i h = Finset.mem-Ioc.1 (not-le.0 h, Finset.mem-Iic.0 i.1)
   iic_prod_ioc-preimage {a} {b} hab s = Set.ext λ x.
-      simp (Set.mem-preimage, Set.mem-prod, Set.mem-pi)
-        (λ h.
-            (λ i _.
-                rw (dite-eq_left (Finset.mem-Iic.0 (dec i.1)) {α = X i.0}) at
-                  (h (i.0, Finset.Iic-subset-Iic.1 hab ⬝ i.0 ⬝ i.1) (Set.mem-univ _)),
-              λ i _.
-                rw
-                  (dite-eq_right {c = i.0 ≤ᵖ a}
-                    (not-le.1 ((Finset.mem-Ioc {a = a} {b = b} {x = i.0}).0 (dec i.1)).0)
-                    {α = X i.0})
-                  at
-                  (h (i.0, Finset.Ioc-subset-Iic_self {a = a} {b = b} ⬝ i.0 ⬝ i.1)
-                    (Set.mem-univ _))),
-          λ (h1, h2) i _.
-            by_em (i.0 ≤ a)
-              (λ hi.
-                rw (dite-eq_left hi {α = X i.0}) (h1 (i.0, Finset.mem-Iic.1 hi) (Set.mem-univ _)))
-              λ hi. rw (dite-eq_right {c = i.0 ≤ᵖ a} hi {α = X i.0}) (
-                h2 (i.0, Finset.mem-Ioc.1 (not-le.0 hi, (Finset.mem-Iic {α = ι}).0 (dec i.1)))
-                  (Set.mem-univ _)))
-
+  iic_prod_ioc_def a b = refl
+  iic_prod_ioc_self a = fun_ext λ x. fun_ext λ i.
+  ioc_prod_ioc a b c x i =
+  ioc_prod_ioc-preimage {a} {b} {c} hab hbc s = Set.ext λ x.
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrder ι⦄
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ where
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ where
+  pi_singleton {X} a = record {
+  pub frestrict_le₂-comp-iic_prod_ioc :
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
+  pub from mathlib.Base.Primitives.Eq use rec, rec_refl
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Operations.Set use mem-pi, mem-preimage, mem-prod, mem-univ, pi
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use id
+  pub from mathlib.Order.Interval.Finset.Basic.Finset use
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, Ioc, mem-Iic, mem-Ioc
+  pub from mathlib.Order.Interval.Finset.Nat.Nat use mem-Ioc-succ, mem-Ioc-succ'
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Ioi
+  pub iic_prod_ioc-comp-restrict₂ :
+  pub iic_prod_ioc-le :
+  pub iic_prod_ioc-mem-Iic :
+  pub iic_prod_ioc-mem-Ioc :
+  pub iic_prod_ioc-preimage :
+  pub iic_prod_ioc_def : (a b : ι)
+  pub iic_prod_ioc_self : (a : ι) → iic_prod_ioc {X = X} a a ≡ λ x. x.0
+  pub ioc_prod_ioc-preimage :
+  pub restrict₂-comp-iic_prod_ioc :
+  restrict₂-comp-iic_prod_ioc a b = fun_ext λ x. fun_ext λ i.
+  unfoldable pub from mathlib.Data.Finset.Pi.Finset use restrict₂
+  unfoldable pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv use symm
+  unfoldable pub iic_prod_ioc {κ} :
+  unfoldable pub ioc_prod_ioc {κ} :
+  unfoldable pub pi_singleton {ℓ} :
+  unfolding Finset.restrict₂ iic_prod_ioc
+  unfolding Finset.restrict₂ iic_prod_ioc
+  unfolding Finset.restrict₂ iic_prod_ioc Preorder.frestrict_le₂ ◌≤ᵖ◌
+  unfolding Finset.restrict₂ iic_prod_ioc Preorder.frestrict_le₂ ◌≤ᵖ◌
+  unfolding Finset.restrict₂ iic_prod_ioc Preorder.frestrict_le₂ ◌≤ᵖ◌
+  unfolding Finset.restrict₂ ioc_prod_ioc ◌≤ᵖ◌
+  unfolding iic_prod_ioc
+  unfolding iic_prod_ioc
+  }
+--
+--
+-- # Auxiliary maps for Ionescu-Tulcea theorem
+-- Authors: Etienne Marion
+-- Copyright (c) 2025 Etienne Marion. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file contains auxiliary maps which are used to prove the Ionescu-Tulcea theorem.
 -- ── rulesets
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Instances.Parts.Data use finsets, lattices, naturals, sets
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use
+from mathlib.MeasureTheory.MeasurableSpace.Defs use Measurable, MeasurableSpace
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe, ◌≃ᵐ◌
+from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrder, LocallyFiniteOrderBot
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrder ι⦄
+mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrder ι⦄
+mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ where
+mod Eq where
+mod Finset where
+mod Nat where
+mod Set where
+pub mod Measurable where
+pub mod Measurable where
+pub mod Measurable where
+pub mod MeasurableEquiv where
+pub mod MeasurableEquiv where
 pub ruleset fun_prop = (Measurable.ioc_prod_ioc, Measurable.iic_prod_ioc)
-
 pub ruleset simps = (iic_prod_ioc_self)
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Ext.Prod
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Defs.Lattice.Lattice
+use mathlib.Order.Restriction.Preorder
+use mathlib.Probability.Kernel.IonescuTulcea as Up

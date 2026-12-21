@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `TypeMismatch`, codes from `a` to `c`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `annotation-against-the-domain` | `AnnotationAgainstTheDomain` | The type written on a binder of a λ is another than the function's domain at that binder. `expected`: the domain. `actual`: the annotation. | `expected: ShownTerm`; `actual: ShownTerm`; `reason: Reason` |
 | `bare-constructor-at-other-parameters` | `BareConstructorAtOtherParameters` | Inside a block, or under a `mod … where` line, a constructor of one of its data types is written by its bare name, and the expected type has other parameters than the block's. `whole`: how it is written at other parameters; none: antt knows no text for that. `unwritten`: a list literal stands for the name. `guest`: antt read the text for a front end, which has the paths that this lends. | `constructor: Box<NamedItem>`; `expected: ShownTerm`; `whole: Option<Quoted>`; `unwritten: bool`; `guest: bool`; `reason: Reason` |
 | `binder-annotated-as-a-proof` | `BinderAnnotatedAsAProof` | A binder of a λ is annotated with the proofs of a cofibration. | none |
@@ -20,3 +18,5 @@ Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are
 | `constructor-does-not-fit-the-binders` | `ConstructorDoesNotFitTheBinders` | A point constructor, with the variables that the expected type's binders give it, does not take all of those binders. `written`: the arguments that are written. `left_open`: the places that a section leaves open. `takes`: how many of the binders it takes. | `constructor: NamedItem`; `written: usize`; `left_open: usize`; `bound: Bound`; `counts: Box<Fields>`; `takes: usize` |
 | `constructor-given-too-few-arguments` | `ConstructorGivenTooFewArguments` | A point constructor is given fewer arguments than it has fields, and the expected type's binders do not make up for them. | `constructor: NamedItem`; `written: usize`; `counts: Box<Fields>`; `bound: Bound` |
 | `constructor-used-as-a-function` | `ConstructorUsedAsAFunction` | A constructor is η-expanded over the expected type's binders, and one of them has another type than the place that it fills. `wants`: the type of the place. `binds`: the binder's type. | `constructor: NamedItem`; `place: FilledByABinder`; `wants: ShownTerm`; `binds: ShownTerm`; `reason: Reason` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

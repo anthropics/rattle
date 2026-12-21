@@ -1,12 +1,83 @@
+
+
+
+
+
+
+
+
+
+
+
+                  (loaded program op base base placement now (load_bytes core.mem op.width at))
+                  ≡ store_bytes old.mem op.width at (word_at old word % 256 ^ op.width) byte)
+                → new.mem byte
+                ≡ true))
+              (loaded program op base base placement now (load_bytes old.mem op.width at)) old)
+            (address program placement now op ≡ some at)
+            (address program placement now op ≡ some at)
+            (computed program placement now symbol op ≡ some word)
+            KeepsBut scratch old new
+            YieldsBeside to
+            × ((byte : ℕ)
+            × (has_class program placement now op
+            × (has_class program placement now op word ≡ true))
+            × (new.gpr 0 ≡ pointer_in is_held base old))
+            × CanRead core word)
+            × May can_read core op.width at
+            × May can_write core op.width at
+          (λ _ _ old new.
+          (λ _ _. YieldsBeside to word) lines
+          (λ _. Then placement now) lines
+          (λ placement now _.
+          (λ placement now core.
+          (λ placement now core.
+          (λ placement now old.
+          lines
+          lines
+          → Spells (pointer_in is_held base core) word)
+          → value program placement now op.a ≡ some word
+      (at : ℕ)
+      (at : ℕ)
+      (If : Placement → State → Core → Type 0)
+      (placement : Placement) (now : State)
+      (symbol : ℕ → ℕ) (word : Word)
+      (Then : Placement → State → (old new : Core) → Type 0)
+      CanRead core base
+      Yields program op base base to to word old new
+      × ((word : Word)
+      × (¬ (to ≡ 0) → new.gpr 0 ≡ pointer_in is_held base old)
+      λ _ old new. Spares [ 0 ] old new × (new.gpr 0 ≡ pointer_in is_held base old)
+      → List Line
+      → Runs (λ _ core. IsPointer placement now core × If placement now core)
+      → Through
+      → Through
+      → Through
+      → Type 0
+    CanRead, KeepsBut, May, Runs, Spares, Yields, loaded, scratch, word_at
+    Runs (λ _ core. CanRead core base)
+  abbrev pub IsPointer : Placement → State → Core → Type 0
+  abbrev pub LoadsThrough : (to : ℕ) → List Line → Type 0
+  abbrev pub PointsThrough : (to : ℕ) → List Line → Type 0
+  abbrev pub StoresThrough : (word : Place) → List Line → Type 0
+  abbrev pub Through :
+  abbrev pub YieldsBeside : (to : ℕ) (word : Word) (old new : Core) → Type 0
+  IsPointer placement now core =
+  LoadsThrough to lines =
+  PointsThrough to lines =
+  StoresThrough word lines =
+  Through If Then lines =
+  YieldsBeside to word old new =
+-- Accesses through a pointer that `rax` has, or gets from its slot.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Accesses through a pointer that `rax` has, or gets from its slot.
-
+abbrev pub Brings : (is_held : Bool) (base : Place) → List Line → Type 0
+abbrev pub IsThrough : Op → Type 0
+abbrev pub pointer_in : (is_held : Bool) (base : Place) → Core → ℕ
+Brings is_held base =
 from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
 from Rattle.flat.specs.Internal.Writing.Accessing use HasAddress
 from Rattle.flat.specs.Internal.Writing.Effects use
-    CanRead, KeepsBut, May, Runs, Spares, Yields, loaded, scratch, word_at
 from Rattle.flat.types use emit-Place as Place
 from Rattle.flat_ir.specs.Meaning use State, address, computed, has_class, value
 from Rattle.flat_ir.specs.Program use Placement, Program
@@ -20,77 +91,6 @@ from std.Bool use Bool, cond, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use ◌≡◌
-
-abbrev pub IsThrough : Op → Type 0
 IsThrough op = HasAddress op × (op.b ≡ 0) × ¬ (op.width ≡ 16)
-
-abbrev pub pointer_in : (is_held : Bool) (base : Place) → Core → ℕ
-pointer_in is_held base core = cond is_held (core.gpr 0) (word_at core base)
-
-abbrev pub Brings : (is_held : Bool) (base : Place) → List Line → Type 0
-Brings is_held base =
-    Runs (λ _ core. CanRead core base)
-      λ _ old new. Spares [ 0 ] old new × (new.gpr 0 ≡ pointer_in is_held base old)
-
 mod _ (program : Program) (op : Op) (is_held : Bool) (base : Place) where
-  abbrev pub IsPointer : Placement → State → Core → Type 0
-  IsPointer placement now core =
-      CanRead core base
-      × ((word : Word)
-          → value program placement now op.a ≡ some word
-          → Spells (pointer_in is_held base core) word)
-
-  abbrev pub Through :
-      (If : Placement → State → Core → Type 0)
-      (Then : Placement → State → (old new : Core) → Type 0)
-      → List Line
-      → Type 0
-  Through If Then lines =
-      (placement : Placement) (now : State)
-      → Runs (λ _ core. IsPointer placement now core × If placement now core)
-          (λ _. Then placement now) lines
-
-  abbrev pub YieldsBeside : (to : ℕ) (word : Word) (old new : Core) → Type 0
-  YieldsBeside to word old new =
-      Yields program op base base to to word old new
-      × (¬ (to ≡ 0) → new.gpr 0 ≡ pointer_in is_held base old)
-
-  abbrev pub LoadsThrough : (to : ℕ) → List Line → Type 0
-  LoadsThrough to lines =
-      (at : ℕ)
-      → Through
-          (λ placement now core.
-            (address program placement now op ≡ some at)
-            × May can_read core op.width at
-            × (has_class program placement now op
-                  (loaded program op base base placement now (load_bytes core.mem op.width at))
-                ≡ true))
-          (λ placement now old.
-            YieldsBeside to
-              (loaded program op base base placement now (load_bytes old.mem op.width at)) old)
-          lines
-
-  abbrev pub PointsThrough : (to : ℕ) → List Line → Type 0
-  PointsThrough to lines =
-      (symbol : ℕ → ℕ) (word : Word)
-      → Through
-          (λ placement now _.
-            (computed program placement now symbol op ≡ some word)
-            × (has_class program placement now op word ≡ true))
-          (λ _ _. YieldsBeside to word) lines
-
-  abbrev pub StoresThrough : (word : Place) → List Line → Type 0
-  StoresThrough word lines =
-      (at : ℕ)
-      → Through
-          (λ placement now core.
-            (address program placement now op ≡ some at)
-            × May can_write core op.width at
-            × CanRead core word)
-          (λ _ _ old new.
-            KeepsBut scratch old new
-            × ((byte : ℕ)
-                → new.mem byte
-                  ≡ store_bytes old.mem op.width at (word_at old word % 256 ^ op.width) byte)
-            × (new.gpr 0 ≡ pointer_in is_held base old))
-          lines
+pointer_in is_held base core = cond is_held (core.gpr 0) (word_at core base)

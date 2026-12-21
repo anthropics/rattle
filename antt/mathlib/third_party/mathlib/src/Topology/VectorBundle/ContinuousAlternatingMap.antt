@@ -1,1333 +1,1333 @@
--- Copyright (c) 2026 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov, Heather Macbeth, Floris van Doorn
--- Modified by Anthropic, 2026-12-13
---
--- # The vector bundle of continuous alternating multilinear maps
---
--- We define the topological vector bundle of continuous alternating maps
--- between two vector bundles over the same base.
---
--- Consider topological vector bundles with fibers `E₁ x`, `E₂ x`, `x : B`, with model fibers `F₁`
--- and `F₂`, and a finite index type `ι`. If `F₁` and `F₂` are normed spaces over a nontrivially
--- normed field `𝕜`, then we define a vector bundle whose fiber is the space of continuous
--- `𝕜`-linear alternating maps from `E₁ x` to `E₂ x` indexed by `ι`, with model fiber the space of
--- continuous `𝕜`-linear alternating maps from `F₁` to `F₂` indexed by `ι`.
---
--- The topology on the total space is constructed from the trivializations for `E₁` and `E₂` and the
--- norm-topology on the model fiber (the continuous `𝕜`-linear alternating maps from `F₁` to `F₂`
--- indexed by `ι`) using the `VectorPrebundle` construction.
 
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap
-use mathlib.Algebra.Notation.Defs.Zero
-from mathlib.Analysis.Normed.Module.Alternating.Basic use
-    ContinuousAlternatingMap-normed_add_comm_group, ContinuousAlternatingMap-normed_space
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Bundle use Bundle-TotalSpace-coded
-use mathlib.Data.Fintype.Basic.Nonempty
-use mathlib.Data.Prod.Basic.Prod
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Data use basics, sets
-use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
-use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
-    CommSemiring-to_semiring, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-semilinear_map_class, Module, Module-to_distrib_mul_action, MulZeroClass-to_zero,
-    NegZeroClass-to_zero, RingHomInvPair-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    SemilinearMapClass-to_add_hom_class, SemilinearMapClass-to_mul_action_semi_hom_class,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, Zero-nonempty, map-add, mul_zero_class_of_semiring,
-    smul_comm_class_self
-from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
-    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space
-from mathlib.Prelude.Base use
-    Coded, El, Nonemptyᵖ, U, U-coded, ap, dec, enc, fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_ex,
-    in_refl, nonempty_elim, obtain, out_and, out_eq, out_ex, refl, subst, subst⁻¹, sym, ∀ᵖ, ∃ᵖ, ∃₄ᵖ,
-    ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Finite, Finite-of_fintype, Fintype, Set, nonempty_of_inhabited, set_of, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌
-from mathlib.Prelude.Topology use
-    ContinuousAdd, ContinuousAt, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-coded,
-    ContinuousLinearMap-continuous_map_class, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module, ContinuousOn, ContinuousOnᵖ,
-    ContinuousWithinAt, IsInducing, IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_add,
-    Prod-topological_space, PseudoMetricSpace-to_uniform_space, TopologicalSpace,
-    UniformSpace-to_topological_space, map-Continuous, ◌→L⟨◌⟩◌
-from mathlib.Topology.Algebra.Module.Alternating.Basic use
-    ContinuousAlternatingMap, ContinuousAlternatingMap-add_comm_group,
-    ContinuousAlternatingMap-add_comm_monoid, ContinuousAlternatingMap-coded,
-    ContinuousAlternatingMap-fun_like-coe, ContinuousAlternatingMap-has_module,
-    ContinuousAlternatingMap-inhabited
-from mathlib.Topology.Algebra.Module.Alternating.Topology use
-    ContinuousAlternatingMap-continuous_const_smul,
-    ContinuousAlternatingMap-is_topological_add_group, ContinuousAlternatingMap-topological_space
-use mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-topological_space
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
-from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
-use mathlib.Topology.Constructions.SumProd.IsInducing
-use mathlib.Topology.ContinuousOn.Continuous
-from mathlib.Topology.FiberBundle.Basic use
-    FiberBundle, MemTrivializationAtlas, MemTrivializationAtlas-encodes, MemTrivializationAtlasᵖ,
-    mem-base_set-trivialization_at, mem_trivialization_atlas_trivialization_at, trivialization_at
-use mathlib.Topology.FiberBundle.Basic.FiberPrebundle
-use mathlib.Topology.FiberBundle.Basic.MemTrivializationAtlas
-from mathlib.Topology.FiberBundle.Trivialization use Bundle-Pretrivialization-coded
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-from mathlib.Topology.VectorBundle.Basic use
-    Bundle-Pretrivialization-IsLinear-encodes, Bundle-Pretrivialization-IsLinear-mere, VectorBundle,
-    VectorPrebundle, trivialization_linear
-use mathlib.Topology.VectorBundle.Basic.VectorPrebundle
 
-pub mod Bundle where
-  pub from mathlib.Data.Bundle.Bundle use TotalSpace
-  pub from mathlib.Topology.FiberBundle.Trivialization.Bundle use Pretrivialization, Trivialization
 
-  pub mod Pretrivialization where
-    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Pretrivialization use
-        symm_apply, symm_coe-proj
-    pub from mathlib.Topology.VectorBundle.Basic.Bundle.Pretrivialization use IsLinear
-    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Pretrivialization use
-        symm, to_fun'
-    unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle.Pretrivialization use
-        linear_equiv_at
 
-    pub mod IsLinear where
-      pub from mathlib.Topology.VectorBundle.Basic.Bundle.Pretrivialization.IsLinear use mk
 
-  pub mod TotalSpace where
-    pub from mathlib.Data.Bundle.Bundle.TotalSpace use mk, mk_inj
 
-  pub mod Trivialization where
-    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
-        apply_mk_symm, symm, symm_apply_apply_mk
-    pub from mathlib.Topology.VectorBundle.Basic.Bundle.Trivialization use
-        IsLinear, coe-linear_map_at_of_mem, continuous_linear_map_at_apply, coord_change_l,
-        coord_change_l_apply, linear_map_at_def_of_mem, symm_l, symm_l_apply
-    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
-        to_fun', to_pretrivialization
-    unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle.Trivialization use
-        continuous_linear_equiv_at, continuous_linear_map_at, linear_equiv_at
 
-pub mod ContinuousAlternatingMap where
-  pub from mathlib.Analysis.Normed.Module.Alternating.Basic.ContinuousAlternatingMap use
-      Continuous-comp_continuous_linear_map_clm
-  pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use ext
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
-      comp_continuous_linear_map, comp_continuous_linear_mapₗ
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap use
-      comp_continuous_linear_map_clm
 
-mod ContinuousLinearEquiv where
-  pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousLinearEquiv use
-      continuous_alternating_map_congr_apply
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousLinearEquiv use
-      continuous_alternating_map_congr_right_equiv
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousLinearEquiv use
-      continuous_alternating_map_congr, continuous_alternating_map_congr_left,
-      continuous_alternating_map_congr_right
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      symm, to_continuous_linear_map, to_homeomorph, trans
 
-mod ContinuousLinearMap where
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousLinearMap use
-      comp_continuous_alternating_map, comp_continuous_alternating_mapₗ
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousLinearMap use
-      comp_continuous_alternating_map_clm
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousLinearMap use
-      comp_continuous_multilinear_map
 
-mod ContinuousOn where
-  pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousOn use clm-comp
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use mono
-  pub from mathlib.Topology.VectorBundle.Basic.ContinuousOn use coord_change
 
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec_refl
 
-pub mod FiberBundle where
-  pub from mathlib.Topology.FiberBundle.Basic.FiberBundle use
-      ContinuousAt-TotalSpace, ContinuousWithinAt-TotalSpace
 
-mod IsOpen where
-  pub from mathlib.Topology.Constructions.SumProd.IsOpen use prod
-  pub from mathlib.Topology.Defs.Basic.IsOpen use inter, univ
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use semilinear_map_class
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.LinearMap use comp_multilinear_map
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-prod, mem-univ, mk-mem-prod
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-mod Root where
-  pub from mathlib.Topology.Algebra.Module.Alternating.Basic use ContinuousAlternatingMap
 
-  pub mod ContinuousAlternatingMap where
-    pub from mathlib.Analysis.Normed.Module.Alternating.Basic.ContinuousAlternatingMap use
-        Continuous-comp_continuous_linear_map_clm
-    pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
-        comp_continuous_linear_map, ext
 
-pub mod ContinuousAlternatingMap where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {B₁ : Type ℓ₃} ⦃cB₁ : Coded B₁⦄ (F₁ : Type ℓ₄)
-      ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B₁ → Type ℓ₅}
-      ⦃cE₁ : (a : B₁) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B₁) → AddCommGroup (E₁ x)⦄
-      ⦃mod𝕜E₁ : (x : B₁) → Module 𝕜 (E₁ x)⦄ ⦃tB₁ : TopologicalSpace B₁⦄
-      ⦃tF₁E₁ : TopologicalSpace (Bundle.TotalSpace F₁ E₁)⦄
-      ⦃tE₁ : (x : B₁) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-      ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {B₂ : Type ℓ₆} ⦃cB₂ : Coded B₂⦄ (F₂ : Type ℓ₇) ⦃cF₂ : Coded F₂⦄
-      ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ where
-    -- ### Continuous alternating map between fibers written in coordinates
 
-    -- When `ϕ` is a continuous alternating map
-    -- between the fibers `E₁ x` and `E₂ y` of two vector bundles `E` and `E'`,
-    -- `in_coordinates F E F' E' x₀ x y₀ y ϕ`
-    -- is a coordinate change of this continuous linear map
-    -- w.r.t. the chart around `x₀` and the chart around `y₀`.
-    --
-    -- It is defined by composing `ϕ` with appropriate coordinate changes
-    -- given by the vector bundles `E₁` and `E₂`.
-    -- We use the operations `Bundle.Trivialization.continuous_linear_map_at` and
-    -- `Bundle.Trivialization.symm_l` in the definition, instead of
-    -- `Bundle.Trivialization.continuous_linear_equiv_at`, so that
-    -- `in_coordinates` is defined everywhere.
-    -- See also `ContinuousAlternatingMap.in_coordinates-eq`.
-    --
-    -- This is the (second component of the) underlying function
-    -- of a trivialization of the bundle of continuous alternating maps,
-    -- see `FiberBundle.trivialization_at-ContinuousAlternatingMap_apply`.
-    --
-    -- However, note that `in_coordinates` is
-    -- defined even when `x` and `y` live in different base sets.
-    -- Therefore, it is also convenient when working with the bundle of continuous alternating maps
-    -- between pulled back bundles.
-    unfoldable pub in_coordinates {ℓ₈} :
-        {E₂ : B₂ → Type ℓ₈} ⦃cE₂ : (a : B₂) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B₂) → AddCommGroup (E₂ x)⦄
-        ⦃mod𝕜E₂ : (x : B₂) → Module 𝕜 (E₂ x)⦄ ⦃tB₂ : TopologicalSpace B₂⦄
-        ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄
-        ⦃tE₂ : (x : B₂) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-        ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ (x₀ x : B₁) (y₀ y : B₂)
-        (ϕ : ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ y) ι)
-        → ContinuousAlternatingMap 𝕜 F₁ F₂ ι
-    in_coordinates {E₂} x₀ x y₀ y ϕ =
-        comp_continuous_linear_map
-          (ContinuousLinearMap.comp_continuous_alternating_map
-            (Bundle.Trivialization.continuous_linear_map_at 𝕜 (trivialization_at F₂ E₂ y₀) y) ϕ)
-          (Bundle.Trivialization.symm_l 𝕜 (trivialization_at F₁ E₁ x₀) x)
 
-    -- Rewrite `in_coordinates` using continuous linear equivalences.
-    pub in_coordinates-eq {ℓ₈} :
-        {E₂ : B₂ → Type ℓ₈} ⦃cE₂ : (a : B₂) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B₂) → AddCommGroup (E₂ x)⦄
-        ⦃mod𝕜E₂ : (x : B₂) → Module 𝕜 (E₂ x)⦄ ⦃tB₂ : TopologicalSpace B₂⦄
-        ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄
-        ⦃tE₂ : (x : B₂) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-        ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ {x₀ x : B₁} {y₀ y : B₂}
-        {ϕ : ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ y) ι}
-        (hx : x ∈ (trivialization_at F₁ E₁ x₀).base_set)
-        (hy : y ∈ (trivialization_at F₂ E₂ y₀).base_set)
-        → in_coordinates {E₂ = E₂} x₀ x y₀ y ϕ
-          ≡ comp_continuous_linear_map
-              (ContinuousLinearMap.comp_continuous_alternating_map
-                (ContinuousLinearEquiv.to_continuous_linear_map (
-                  Bundle.Trivialization.continuous_linear_equiv_at 𝕜
-                    (trivialization_at F₂ E₂ y₀)
-                    y hy))
-                ϕ)
-              (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm (
-                  Bundle.Trivialization.continuous_linear_equiv_at 𝕜
-                    (trivialization_at F₁ E₁ x₀)
-                    x hx)))
-    unfolding Bundle.Pretrivialization.symm Bundle.Trivialization.continuous_linear_equiv_at
-        Bundle.Trivialization.continuous_linear_map_at Bundle.Trivialization.to_fun' in_coordinates
-        comp_continuous_linear_map ContinuousLinearEquiv.symm
-        ContinuousLinearEquiv.to_continuous_linear_map
-        ContinuousLinearMap.comp_continuous_alternating_map
-        ContinuousLinearMap.comp_continuous_multilinear_map
-        ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
-        LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
-    in_coordinates-eq {E₂} {x₀} {x} {y₀} {y} hx hy = ext λ v.
-        simp (Bundle.Trivialization.symm_l_apply (trivialization_at F₁ E₁ x₀) _)
-          (rw (Bundle.Trivialization.coe-linear_map_at_of_mem (trivialization_at F₂ E₂ y₀) hy) refl)
 
--- ### Pretrivialization of the bundle of continuous alternating maps
 
-pub mod Bundle where
-  pub mod Pretrivialization where
-    -- Assume `eᵢ` and `eᵢ'` are trivializations of the bundles `Eᵢ` over base `B` with fiber `Fᵢ`
-    -- (i ∈ {1, 2}), then
-    -- `continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂ e₂'` is the
-    -- coordinate change function between the two induced (pre)trivializations
-    -- `Bundle.Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂` and
-    -- `Bundle.Pretrivialization.continuous_alternating_map 𝕜 ι e₁' e₂'` of the bundle of continuous
-    -- alternating maps.
-    unfoldable pub continuous_alternating_map_coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-        (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄
-        ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
-        ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
-        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-        {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-        (e₁ e₁' : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
-        (e₂ e₂' : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
-        ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₁' : Trivialization.IsLinear 𝕜 e₁'⦄
-        ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄ ⦃lin𝕜e₂' : Trivialization.IsLinear 𝕜 e₂'⦄ (b : B)
-        → Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι →L⟨ 𝕜 ⟩ Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι
-    continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂ e₂' b =
-        ContinuousLinearEquiv.to_continuous_linear_map (
-          ContinuousLinearEquiv.continuous_alternating_map_congr
-            (ContinuousLinearEquiv.symm (Trivialization.coord_change_l 𝕜 e₁' e₁ b))
-            (Trivialization.coord_change_l 𝕜 e₂ e₂' b))
 
-    pub ContinuousOn-continuous_alternating_map_coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄
-        ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
-        ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
-        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-        {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-        ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-        ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃finι : Finite ι⦄
-        ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
-        {e₁ e₁' : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj}
-        {e₂ e₂' : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
-        ⦃mtae₁ : MemTrivializationAtlas e₁⦄ ⦃mtae₁' : MemTrivializationAtlas e₁'⦄
-        ⦃mtae₂ : MemTrivializationAtlas e₂⦄ ⦃mtae₂' : MemTrivializationAtlas e₂'⦄
-        → ContinuousOn
-            (continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂ e₂')
-            (e₁.base_set ∩ e₂.base_set ∩ (e₁'.base_set ∩ e₂'.base_set))
-    unfolding continuous_alternating_map_coord_change
-        mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap.comp_continuous_linear_map_clm
-        mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_mapₗ
-        ContinuousLinearEquiv.continuous_alternating_map_congr
-        ContinuousLinearEquiv.continuous_alternating_map_congr_left
-        ContinuousLinearEquiv.continuous_alternating_map_congr_right
-        ContinuousLinearEquiv.continuous_alternating_map_congr_right_equiv
-        ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
-        ContinuousLinearEquiv.trans ContinuousLinearMap.comp
-        ContinuousLinearMap.comp_continuous_alternating_map_clm
-        ContinuousLinearMap.comp_continuous_alternating_mapₗ DFunLike.coe LinearEquiv.trans
-        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ Set.Subsetᵖ ◌≤ᵖ◌
-    ContinuousOn-continuous_alternating_map_coord_change {𝕜} {ι} {F₁} {F₂} {e₁} {e₁'} {e₂} {e₂'} =
-        nonempty_elim (Nonempty.fintype ι) λ fι.
-          let instance i = fι in
-          ContinuousOn.clm-comp {E = Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι}
-            {F = Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι}
-            (Continuous.comp-ContinuousOn
-              (map-Continuous
-                (ContinuousLinearMap.comp_continuous_alternating_map_clm 𝕜 F₁ F₂ F₂ ι))
-              (ContinuousOn.mono (ContinuousOn.coord_change 𝕜 e₂ e₂') (
-                dec (
-                  Set.Subset.fold λ x h.
-                    let m = Set.mem-inter_iff x in
-                    let p = (m _ _).0 h in (m _ _).1 (((m _ _).0 p.0).1, ((m _ _).0 p.1).1)))))
-            (Continuous.comp-ContinuousOn
-              Root.ContinuousAlternatingMap.Continuous-comp_continuous_linear_map_clm
-              (ContinuousOn.mono (ContinuousOn.coord_change 𝕜 e₁' e₁) (
-                dec (
-                  Set.Subset.fold λ x h.
-                    let m = Set.mem-inter_iff x in
-                    let p = (m _ _).0 h in (m _ _).1 (((m _ _).0 p.1).0, ((m _ _).0 p.0).0)))))
 
-    -- Given trivializations `e₁`, `e₂` for vector bundles `E₁`, `E₂` over a base `B`,
-    -- `continuous_alternating_map 𝕜 ι e₁ e₂` is the induced pretrivialization
-    -- for the continuous `σ`-semilinear maps from `E₁` to `E₂`. That is, the map which will later
-    -- become a trivialization, after the bundle of continuous semilinear maps is equipped with the
-    -- right topological vector bundle structure.
-    unfoldable pub continuous_alternating_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-        (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄
-        ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
-        ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
-        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-        {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-        ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-        ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-        (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
-        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
-        ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄
-        → Pretrivialization
-            (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-            λ (a : TotalSpace
-                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
-              a.proj
-    continuous_alternating_map 𝕜 ι {F₁} {F₂} e₁ e₂ = record {
-      to_partial_equiv = record {
-        to_fun = λ p. (p.proj,
-            ContinuousLinearMap.comp_continuous_alternating_map
-              (Trivialization.continuous_linear_map_at 𝕜 e₂ p.proj)
-              (Root.ContinuousAlternatingMap.comp_continuous_linear_map p.snd
-                (Trivialization.symm_l 𝕜 e₁ p.proj)));
-        inv_fun = λ p. record {
-          proj = p.0;
-          snd =
-              ContinuousLinearMap.comp_continuous_alternating_map (Trivialization.symm_l 𝕜 e₂ p.0) (
-                Root.ContinuousAlternatingMap.comp_continuous_linear_map p.1
-                  (Trivialization.continuous_linear_map_at 𝕜 e₁ p.0));
-        };
-        source = (λ s. s.proj) ⁻¹' (e₁.base_set ∩ e₂.base_set);
-        target = (e₁.base_set ∩ e₂.base_set) ×ˢ Set.univ;
-        map_source'' = λ _ h. Set.mk-mem-prod (Set.mem-preimage.0 h) (Set.mem-univ _);
-        map_target'' = λ _ h. Set.mem-preimage.1 (Set.mem-prod.0 h).0;
-        left_inv'' =
-            unfold mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
-              ContinuousLinearMap.comp_continuous_alternating_map
-              ContinuousLinearMap.comp_continuous_multilinear_map
-              ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
-              LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map Set Set.inter ◌∈ᵖ◌ in
-            λ x a.
-              let (h₁, h₂) = out_and a in
-              let m₁ : x.proj ∈ e₁.base_set = dec h₁ in
-              let m₂ : x.proj ∈ e₂.base_set = dec h₂ in
-              in_eq (
-                (TotalSpace.mk_inj {F = Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι}).1 (
-                  Root.ContinuousAlternatingMap.ext λ v.
-                    simp (Trivialization.continuous_linear_map_at_apply 𝕜 e₁ x.proj,
-                      Trivialization.coe-linear_map_at_of_mem {R = 𝕜} e₁ m₁,
-                      Trivialization.continuous_linear_map_at_apply 𝕜 e₂ x.proj,
-                      Trivialization.coe-linear_map_at_of_mem {R = 𝕜} e₂ m₂,
-                      Trivialization.symm_l_apply {R = 𝕜} e₁ m₁,
-                      Trivialization.symm_apply_apply_mk e₁ m₁,
-                      Trivialization.symm_l_apply {R = 𝕜} e₂ m₂,
-                      Trivialization.symm_apply_apply_mk e₂ m₂)));
-        right_inv'' =
-            unfold mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
-              ContinuousLinearMap.comp_continuous_alternating_map
-              ContinuousLinearMap.comp_continuous_multilinear_map
-              ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
-              LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map Set Set.inter Set.prod
-              ◌∈ᵖ◌ in
-            λ (x', f) a.
-              let (l, _) = out_and a in
-              let (h₁, h₂) = out_and l in
-              let m₁ : x' ∈ e₁.base_set = dec h₁ in
-              let m₂ : x' ∈ e₂.base_set = dec h₂ in
-              in_eq (
-                (Prod.mk_right_inj {a = x'}).1 (
-                  Root.ContinuousAlternatingMap.ext λ v.
-                    simp (Trivialization.continuous_linear_map_at_apply 𝕜 e₂ x',
-                      Trivialization.coe-linear_map_at_of_mem {R = 𝕜} e₂ m₂,
-                      Trivialization.symm_l_apply {R = 𝕜} e₁ m₁,
-                      Trivialization.continuous_linear_map_at_apply 𝕜 e₁ x',
-                      Trivialization.coe-linear_map_at_of_mem {R = 𝕜} e₁ m₁,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                      (Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂) b v;
+                                    Pretrivialization.symm ⦃neE = _⦄
+                                  ((Set.mem-inter_iff b _ _).0 h₁).0)
+                                proj = b;
+                                snd =
+                                v))).1)
+                                ∩ y.base_set
+                                ⦃neE = vector_prebundle-exists_coord_change-nonempty E₁ E₂⦄ e b
+                              Pretrivialization.symm
+                              proj = b;
+                              snd = Pretrivialization.symm ⦃neE = _⦄ x b v;
+                              v)))))
+                              })).1))
+                              ∙ Trivialization.coe-linear_map_at_of_mem e₁
+                              ≡ᵖ (Pretrivialization.to_fun' y (record {
+                              ⟦ f b ⟧ v
+                            (Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂).base_set
+                            (Trivialization.continuous_linear_map_at_apply 𝕜 e₁ b
+                            _))
+                            b ∈ᵖ (Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂).base_set
+                            Bundle.TotalSpace.mk b (
+                            Pretrivialization.continuous_alternating_map_coord_change_apply b hb
+                            })).1))
+                            →ᵖ ∀ᵖ λ v.
+                            ∩ y.base_set)
+                            ≡ᵖ (Pretrivialization.to_fun' e' (record {
+                            ⟦ f b ⟧ v
+                            ⦃x = x⦄ in
+                            ⦃x = x⦄ in
+                          (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
+                          (in_all λ b. in_all λ hb. in_all λ v. in_eq (
+                          (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                          (Trivialization.symm_l_apply e₁' m₁' (v i))
+                          (x : El (MemTrivializationAtlasᵖ e₁)).
+                          b ∈ᵖ x.base_set ∩ e'.base_set
+                          ContinuousOnᵖ f (
+                          e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂
+                          e₂')
+                          let instance ix' = dec {P = MemTrivializationAtlas e₂} x in
+                          Pretrivialization.ContinuousOn-continuous_alternating_map_coord_change
+                          vector_prebundle-Pretrivialization-IsLinear'-is_linear_target 𝕜 e₂
+                          vector_prebundle-Pretrivialization-IsLinear'-is_linear_target 𝕜 e₂
+                          λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
+                          →ᵖ ∀ᵖ λ v.
+                          ∧ᵖ ∀ᵖ λ b.
+                          ⦃x = x'⦄⦄)
+                          ⦃x = x⦄ in
+                          ⦃x = x⦄ in
+                          ⦃x = x⦄⦄
+                        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
+                        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
+                        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
+                        (in_and
+                        (mem-base_set-trivialization_at F₁ E₁ b),
+                        (mem-base_set-trivialization_at F₂ E₂ b))
+                        (Pretrivialization.continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂
+                        (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                        (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                        (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                        (x : El (MemTrivializationAtlasᵖ e₁))
+                        (x : El (MemTrivializationAtlasᵖ e₁)).
+                        (x : El (MemTrivializationAtlasᵖ e₁)).
+                        (x' : El (MemTrivializationAtlasᵖ e₂)).
+                        a.proj).
+                        ap (DFunLike.coe (Trivialization.continuous_linear_map_at 𝕜 e₁ b))
+                        ContinuousOnᵖ f (x.base_set ∩ e'.base_set)
+                        e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂)
+                        e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂)
+                        let instance ix = dec {P = MemTrivializationAtlas e₁} x in
+                        let instance ix' =
+                        let instance ix' =
+                        vector_prebundle-Pretrivialization-IsLinear'-is_linear_source 𝕜 e₁
+                        vector_prebundle-Pretrivialization-IsLinear'-is_linear_source 𝕜 e₁
+                        λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
+                        λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
+                        λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
+                        λ (x : El (MemTrivializationAtlasᵖ e₂)).
+                        →L⟨ 𝕜 ⟩ Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι).
+                        ∃ᵖ λ f.
+                        ∙ fun_ext⁻
+                        ∙ Trivialization.coe-linear_map_at_of_mem e₂' m₂')
+                        ∧ᵖ ∀ᵖ λ b.
+                        ≡ᵖ (Pretrivialization.to_fun' e' (
+                        ⟦ f b ⟧ v
+                        ⦃lin𝕜e₁ = vector_prebundle-Pretrivialization-IsLinear'-is_linear_source 𝕜 e₁
+                        ⦃lin𝕜e₂ = vector_prebundle-Pretrivialization-IsLinear'-is_linear_target 𝕜 e₂
+                      ((Set.mem-inter_iff b _ _).1 (m₁', ((Set.mem-inter_iff b _ _).0 h₁).0)) (v i)
+                      (E₁ x) (E₂ x) ι ⟩)
+                      (in_ex
+                      (record { proj = b; snd = s })).1 ⟧
+                      (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                      (sym (out_eq p'))
+                      (Trivialization.continuous_linear_map_at 𝕜 e₁ p.0)))
+                      (Trivialization.continuous_linear_map_at_apply 𝕜 e₂' b
+                      (λ y. El (
+                      _))
+                      a.proj).
+                      a.proj).
+                      a.proj).
+                      b ∈ᵖ e.base_set ∩ e'.base_set
+                      e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂
+                      let instance ix =
+                      let instance ix =
+                      proj = b;
+                      snd = Trivialization.symm ⦃neE = in_all λ _. Zero.nonempty⦄ e₂ b (⟦ L ⟧ w);
                       Trivialization.apply_mk_symm e₁ m₁, Trivialization.symm_l_apply {R = 𝕜} e₂ m₂,
                       Trivialization.apply_mk_symm e₂ m₂)));
-      };
-      open_target' = IsOpen.prod (IsOpen.inter e₁.open_base_set' e₂.open_base_set') IsOpen.univ;
-      base_set = e₁.base_set ∩ e₂.base_set;
-      open_base_set' = IsOpen.inter e₁.open_base_set' e₂.open_base_set';
-      source_eq' = in_refl;
-      target_eq' = in_refl;
-      proj_to_fun' = λ _ _. in_refl;
-    }
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄
-        {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
-        {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ where
-      instance pub continuous_alternating_map-is_linear {ℓ₆ ℓ₇} :
-          {tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)} {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄
-          ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇}
-          ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ {tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)}
-          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁ ⦃tFE = tF₁E₁⦄⦄
-          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂ ⦃tFE = tF₂E₂⦄⦄
-          ⦃caE₂ : (x : B) → ContinuousAdd (E₂ x)⦄ ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-          {e₁ : Trivialization F₁ ⦃tZ = tF₁E₁⦄ λ a. a.proj}
-          {e₂ : Trivialization F₂ ⦃tZ = tF₂E₂⦄ λ a. a.proj}
-          ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 ⦃tFE = tF₁E₁⦄ e₁⦄
-          ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 ⦃tFE = tF₂E₂⦄ e₂⦄
-          → IsLinear 𝕜 (continuous_alternating_map 𝕜 ι ⦃tF₁E₁ = tF₁E₁⦄ ⦃tF₂E₂ = tF₂E₂⦄ e₁ e₂)
-      unfolding continuous_alternating_map to_fun'
-          mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
-          ContinuousLinearMap.comp_continuous_alternating_map
-          ContinuousLinearMap.comp_continuous_multilinear_map
-          ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
-          LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
-      continuous_alternating_map-is_linear {F₂} {E₂} {tF₂E₂} {e₂} = IsLinear.mk λ b hb.
-          IsLinearMap.mk
-            (λ L L'. in_eq (
-              mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.ext λ v.
-                map-add {M = E₂ b} {N = F₂}
-                  ⦃ahF = SemilinearMapClass-to_add_hom_class ⦃i = LinearMap.semilinear_map_class⦄⦄
-                  (Trivialization.continuous_linear_map_at 𝕜 ⦃tFE = tF₂E₂⦄ e₂ b).to_linear_map _ _))
-            λ c L. in_eq (
-              mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.ext λ v.
-                map-smul {M = 𝕜} {X = E₂ b} {Y = F₂}
-                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
-                    ⦃i = LinearMap.semilinear_map_class⦄⦄
-                  (Trivialization.continuous_linear_map_at 𝕜 ⦃tFE = tF₂E₂⦄ e₂ b).to_linear_map _ _)
-
-      mod _ {ℓ₆ ℓ₇} ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄
-          ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇}
-          ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-          {e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj}
-          {e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
-          ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄ where
-        pub continuous_alternating_map_apply :
-            (p : TotalSpace
-              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-              λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-            → to_fun' (continuous_alternating_map 𝕜 ι e₁ e₂) p ≡ (p.proj,
-                ContinuousLinearMap.comp_continuous_alternating_map
-                  (Trivialization.continuous_linear_map_at 𝕜 e₂ p.proj)
-                  (Root.ContinuousAlternatingMap.comp_continuous_linear_map p.snd
-                    (Trivialization.symm_l 𝕜 e₁ p.proj)))
-        unfolding continuous_alternating_map to_fun'
-        continuous_alternating_map_apply p = refl
-
-        pub continuous_alternating_map_symm_apply :
-            (p : B × Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-            → (PartialEquiv.symm (continuous_alternating_map 𝕜 ι e₁ e₂).to_partial_equiv).to_fun p
-              ≡ Bundle.TotalSpace.mk p.0 (
-                  ContinuousLinearMap.comp_continuous_alternating_map
-                    (Trivialization.symm_l 𝕜 e₂ p.0)
-                    (Root.ContinuousAlternatingMap.comp_continuous_linear_map p.1
-                      (Trivialization.continuous_linear_map_at 𝕜 e₁ p.0)))
-        unfolding continuous_alternating_map PartialEquiv.symm
-        continuous_alternating_map_symm_apply p = refl
-
-    pub continuous_alternating_map_symm_apply'-nonempty {ℓ₁ ℓ₂ ℓ₃ ℓ₅ ℓ₇} :
-        (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        {B : Type ℓ₃} (E₁ : B → Type ℓ₅) ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
-        ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
-        (E₂ : B → Type ℓ₇) ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
-        ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
-        → El (∀ᵖ λ (x : B). Nonemptyᵖ (Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι))
-    continuous_alternating_map_symm_apply'-nonempty 𝕜 ι E₁ E₂ = in_all λ _. nonempty_of_inhabited
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄
-        {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
-        {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
-        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-        {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-        ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-        ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-        {e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj} where
-      pub continuous_alternating_map_symm_apply' :
-          {e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
-          ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄ {b : B}
-          (hb : b ∈ e₁.base_set ∩ e₂.base_set) (L : Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-          → symm ⦃neE = continuous_alternating_map_symm_apply'-nonempty 𝕜 ι E₁ E₂⦄
-              (continuous_alternating_map 𝕜 ι e₁ e₂)
-              b L
-            ≡ ContinuousLinearMap.comp_continuous_alternating_map (Trivialization.symm_l 𝕜 e₂ b) (
-                Root.ContinuousAlternatingMap.comp_continuous_linear_map L
-                  (Trivialization.continuous_linear_map_at 𝕜 e₁ b))
-      unfolding continuous_alternating_map PartialEquiv.symm
-      continuous_alternating_map_symm_apply' {e₂} {b} hb L =
-          let e = continuous_alternating_map 𝕜 ι e₁ e₂ in
-          let p = (PartialEquiv.symm e.to_partial_equiv).to_fun (b, L) in
-          symm_apply e hb L
-          ∙ Eq.rec_refl (U {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₇}) (U-coded {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₇})
-              ⟨ mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap 𝕜
-                (E₁ p.proj) (E₂ p.proj) ι ⟩
-              (λ x _. x.carrier) p.snd
-              (in_eq (
-                ap
-                  (λ x.
-                    ⟨ mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap 𝕜
-                      (E₁ x) (E₂ x) ι ⟩)
-                  (symm_coe-proj {y = L} e hb)))
-
-      pub continuous_alternating_map_coord_change_apply :
-          {e₁' : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj}
-          {e₂ e₂' : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
-          ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₁' : Trivialization.IsLinear 𝕜 e₁'⦄
-          ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄ ⦃lin𝕜e₂' : Trivialization.IsLinear 𝕜 e₂'⦄ (b : B)
-          (hb : b ∈ e₁.base_set ∩ e₂.base_set ∩ (e₁'.base_set ∩ e₂'.base_set))
-          (L : Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-          → ⟦ continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂ e₂' b ⟧ L
-            ≡ (to_fun' (continuous_alternating_map 𝕜 ι e₁' e₂') (
-                Bundle.TotalSpace.mk b (
-                  symm ⦃neE = continuous_alternating_map_symm_apply'-nonempty 𝕜 ι E₁ E₂⦄
+                      Trivialization.coe-linear_map_at_of_mem {R = 𝕜} e₁ m₁,
+                      Trivialization.coe-linear_map_at_of_mem {R = 𝕜} e₁ m₁,
+                      Trivialization.coe-linear_map_at_of_mem {R = 𝕜} e₂ m₂,
+                      Trivialization.coe-linear_map_at_of_mem {R = 𝕜} e₂ m₂,
+                      Trivialization.continuous_linear_map_at_apply 𝕜 e₁ x',
+                      Trivialization.continuous_linear_map_at_apply 𝕜 e₂ x.proj,
+                      Trivialization.linear_map_at_def_of_mem (trivialization_at F₂ E₂ b)
+                      Trivialization.symm_apply_apply_mk e₁ m₁,
+                      Trivialization.symm_apply_apply_mk e₂ m₂)));
+                      Trivialization.symm_l_apply (trivialization_at F₁ E₁ b)
+                      Trivialization.symm_l_apply {R = 𝕜} e₁ m₁,
+                      Trivialization.symm_l_apply {R = 𝕜} e₁ m₁,
+                      Trivialization.symm_l_apply {R = 𝕜} e₂ m₂,
+                      λ (a : TotalSpace
+                      λ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
+                      λ (x : El (MemTrivializationAtlasᵖ e₂)).
+                      λ (x : El (MemTrivializationAtlasᵖ e₂)).
+                      → Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι
+                      →ᵖ ∀ᵖ λ (v : Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι).
+                      ∃ᵖ λ f.
                     (continuous_alternating_map 𝕜 ι e₁ e₂)
+                    (continuous_linear_map_at 𝕜 e₂ p.proj)
+                    (ContinuousLinearEquiv.continuous_alternating_map_congr {ι = ι} L₁ L₂))))
+                    (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                    (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                    (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                    (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                    (Root.ContinuousAlternatingMap.comp_continuous_linear_map p.1
+                    (subst
+                    (sym (out_eq p))
+                    (Trivialization.symm_l 𝕜 e₁ p.proj)))
+                    (Trivialization.symm_l 𝕜 e₂ p.0)
+                    (Trivialization.symm_l_apply e₂ m₂ _)
+                    (Trivialization.to_fun' e₂' (record {
+                    (trivialization_at F₁ E₁ b)
+                    (trivialization_at F₁ E₁ x₀)
+                    (trivialization_at F₂ E₂ b))
+                    (trivialization_at F₂ E₂ y₀)
+                    (λ x. El (
                     b L))).1
-      unfolding continuous_alternating_map continuous_alternating_map_coord_change to_fun'
-          mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
+                    ContinuousOnᵖ f (e.base_set ∩ e'.base_set)
+                    in_refl)))
+                    let m = Set.mem-inter_iff x in
+                    let m = Set.mem-inter_iff x in
+                    let p = (m _ _).0 h in (m _ _).1 (((m _ _).0 p.0).1, ((m _ _).0 p.1).1)))))
+                    let p = (m _ _).0 h in (m _ _).1 (((m _ _).0 p.1).0, ((m _ _).0 p.0).0)))))
+                    p.snd)
+                    refl)
+                    simp (Trivialization.continuous_linear_map_at_apply 𝕜 e₁ x.proj,
+                    simp (Trivialization.continuous_linear_map_at_apply 𝕜 e₂ x',
+                    Trivialization.coord_change_l_apply e₁' e₁
+                    v)
+                    x hx)))
+                    y hy))
+                    {E = λ x. Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι} b)
+                    })).1)
+                    λ (a : TotalSpace
+                    λ (a : TotalSpace
+                    λ (a : TotalSpace
+                    λ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
+                    λ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
+                    λ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
+                    λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
+                    ∃₄ᵖ
+                    ∙ sym (
+                    ∧ᵖ ∀ᵖ λ (b : B).
+                    ⟨ mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap 𝕜
+                    ⦃i = LinearMap.semilinear_map_class⦄⦄
+                  (ContinuousLinearMap.comp_continuous_alternating_map
+                  (f x).proj
+                  (f x).proj
+                  (f x).proj
+                  (f x).proj
+                  (f x).snd)
+                  (f x).snd)
+                  (f x₀).proj
+                  (f x₀).proj
+                  (f x₀).proj
+                  (f x₀).proj
+                  (fun_ext λ i.
+                  (mem-base_set-trivialization_at F₂ E₂ x);
+                  (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                  (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                  (Root.ContinuousAlternatingMap.comp_continuous_linear_map p.snd
+                  (symm_coe-proj {y = L} e hb)))
+                  (symm_l 𝕜 e₁ p.proj))
+                  (Trivialization.continuous_linear_map_at 𝕜 e₁ b))
+                  (Trivialization.continuous_linear_map_at 𝕜 e₁ p.0));
+                  (Trivialization.continuous_linear_map_at 𝕜 e₂ p.proj)
+                  (Trivialization.continuous_linear_map_at 𝕜 ⦃tFE = tF₂E₂⦄ e₂ b).to_linear_map _ _)
+                  (Trivialization.continuous_linear_map_at 𝕜 ⦃tFE = tF₂E₂⦄ e₂ b).to_linear_map _ _))
+                  (λ w.
+                  (λ x.
+                  a.proj)
+                  ap (DFunLike.coe (Trivialization.continuous_linear_map_at 𝕜 e₂' b))
+                  Bundle.Trivialization.continuous_linear_equiv_at 𝕜
+                  Bundle.Trivialization.continuous_linear_equiv_at 𝕜
+                  ContinuousLinearMap.comp_continuous_alternating_map
+                  in_ex (enc (mem_trivialization_atlas_trivialization_at ⦃fbFE = fbF₂E₂⦄ x))
+                  let instance m₁ : MemTrivializationAtlas e₁ = dec h₁ in
+                  let instance m₂ : MemTrivializationAtlas e₂ = dec h₂ in
+                  let instance m₃ : MemTrivializationAtlas e₁' = dec h₁' in
+                  let instance m₄ : MemTrivializationAtlas e₂' = dec h₂' in
+                  Pretrivialization.continuous_alternating_map 𝕜 ι
+                  Root.ContinuousAlternatingMap.ext λ v.
+                  Root.ContinuousAlternatingMap.ext λ v.
+                  Set.Subset.fold λ x h.
+                  Set.Subset.fold λ x h.
+                  simp (ContinuousLinearEquiv.continuous_alternating_map_congr_apply,
+                  subst
+                  symm ⦃neE = continuous_alternating_map_symm_apply'-nonempty 𝕜 ι E₁ E₂⦄
+                  λ (e : Pretrivialization
+                  λ (f : B
+                  λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
+                  λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
+                  ∃₄ᵖ
+                  ∃₄ᵖ
+                  ∃₄ᵖ
+                  ∙ fun_ext⁻
+                  ⟦ (to_fun' (continuous_alternating_map 𝕜 ι e₁' e₂')
+                  ⦃ahF = SemilinearMapClass-to_add_hom_class ⦃i = LinearMap.semilinear_map_class⦄⦄
+                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
+                (ContinuousLinearEquiv.to_continuous_linear_map (
+                (ContinuousLinearMap.comp_continuous_alternating_map_clm 𝕜 F₁ F₂ F₂ ι))
+                (E₁ p.proj) (E₂ p.proj) ι ⟩
+                (fun_ext λ φ. Root.ContinuousAlternatingMap.ext λ v.
+                (Homeomorph.is_inducing (ContinuousLinearEquiv.to_homeomorph
+                (in_ex (in_ex e₁ (in_ex e₂ (in_ex (enc he₁) (in_ex (enc he₂) in_refl)))) in_refl)))
+                (mem-base_set-trivialization_at F₁ E₁ b) in
+                (mem-base_set-trivialization_at F₂ E₂ b) in
+                (Prod.mk_right_inj {a = x'}).1 (
+                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+                (sym (continuous_alternating_map_symm_apply' {e₂ = e₂} h₁ L))
+                (TotalSpace.mk_inj {F = Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι}).1 (
+                (Trivialization.symm_l 𝕜 e₁ p.proj)));
+                (trivialization_at F₁ E₁ x)
+                (trivialization_at F₂ E₂ x)
+                (trivialization_at F₂ E₂ x);
+                (λ (e : Pretrivialization
+                (λ (e : Pretrivialization
+                (λ (e : Pretrivialization
+                (λ (s : Root.ContinuousAlternatingMap 𝕜 (E₁ b) (E₂ b) ι).
+                a.proj)
+                a.proj)
+                ap
+                Bundle.TotalSpace.mk b (
+                ContinuousAlternatingMap.in_coordinates F₁ {E₁ = E₁} F₂ {E₂ = E₂}
+                ContinuousAlternatingMap.in_coordinates F₁ {E₁ = E₁} F₂ {E₂ = E₂}
+                ContinuousLinearMap.comp_continuous_alternating_map
+                dec (
+                dec (
+                e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂;
+                in_and (mem-base_set-trivialization_at F₁ E₁ x)
+                in_ex (enc (mem_trivialization_atlas_trivialization_at ⦃fbFE = fbF₁E₁⦄ x)) (
+                let instance ix' = trivialization_linear 𝕜 e₂ ⦃mtae = dec x⦄ in
+                map-add {M = E₂ b} {N = F₂}
+                map-smul {M = 𝕜} {X = E₂ b} {Y = F₂}
+                obtain (out_ex r) λ h₂' p'.
+                Pretrivialization.continuous_alternating_map-is_linear
+                Pretrivialization.to_fun' (
+                Root.ContinuousAlternatingMap.comp_continuous_linear_map
+                Root.ContinuousAlternatingMap.comp_continuous_linear_map L
+                Root.ContinuousAlternatingMap.comp_continuous_linear_map p.1
+                x.snd)
+                λ (a : TotalSpace
+                λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι
+                λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+                λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
+                λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
+                ϕ)
+                ∃ᵖ
+                ∘ TotalSpace.mk {F = Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι}
+              (continuous_alternating_map 𝕜 ι e₁ e₂)
+              (continuous_alternating_map 𝕜 ι e₁ e₂)
+              (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+              (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm (
+              (ContinuousLinearMap.comp_continuous_alternating_map
+              (ContinuousOn.mono (ContinuousOn.coord_change 𝕜 e₁' e₁) (
+              (ContinuousOn.mono (ContinuousOn.coord_change 𝕜 e₂ e₂') (
+              (in_eq (
+              (map-Continuous
+              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+              (Root.ContinuousAlternatingMap.comp_continuous_linear_map p.snd
+              (Trivialization.continuous_linear_map_at 𝕜 e₂ p.proj)
+              (λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+              (λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+              (λ x _. x.carrier) p.snd
+              (λ x.
+              (λ x.
+              (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+              a.proj
+              a.proj
+              b L
+              ContinuousAlternatingMap.in_coordinates F₁ {E₁ = E₁} F₂ {E₂ = E₂} x₀ x.proj x₀ x.proj
+              ContinuousLinearMap.comp_continuous_alternating_map
+              ContinuousLinearMap.comp_continuous_alternating_map
+              ContinuousLinearMap.comp_continuous_alternating_map (Trivialization.symm_l 𝕜 e₂ p.0) (
+              ContinuousLinearMap.comp_continuous_multilinear_map
+              ContinuousLinearMap.comp_continuous_multilinear_map
+              ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
+              ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
+              enc (vector_prebundle-Pretrivialization-IsLinear' F₁ E₁ F₂ E₂);
+              in_eq (
+              in_eq (
+              in_ex (Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂)
+              in_ex (trivialization_at F₂ E₂ x) (
+              let (h₁, h₂) = out_and a in
+              let (h₁, h₂) = out_and l in
+              let (l, _) = out_and a in
+              let instance ix = mem_trivialization_atlas_trivialization_at ⦃fbFE = fbF₁E₁⦄ x in
+              let instance ix = trivialization_linear 𝕜 e₁ ⦃mtae = dec x⦄ in
+              let instance ix' = mem_trivialization_atlas_trivialization_at ⦃fbFE = fbF₂E₂⦄ x in
+              let instance i₁ = trivialization_linear 𝕜 e₁ ⦃mtae = dec h₁⦄ in
+              let instance i₂ = trivialization_linear 𝕜 e₂ ⦃mtae = dec h₂⦄ in
+              let m₁ : x' ∈ e₁.base_set = dec h₁ in
+              let m₁ : x.proj ∈ e₁.base_set = dec h₁ in
+              let m₂ : x' ∈ e₂.base_set = dec h₂ in
+              let m₂ : x.proj ∈ e₂.base_set = dec h₂ in
+              LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map Set Set.inter Set.prod
+              LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map Set Set.inter ◌∈ᵖ◌ in
+              mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.ext λ v.
+              mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.ext λ v.
+              obtain (out_ex he') λ e₁' r. obtain (out_ex r) λ e₂' r. obtain (out_ex r) λ h₁' r.
+              Pretrivialization.continuous_alternating_map 𝕜 ι (trivialization_at F₁ E₁ x)
+              Root.ContinuousAlternatingMap.Continuous-comp_continuous_linear_map_clm
+              s x₀
+              subst (λ g. IsInducing g)
+              subst⁻¹ (λ e. Pretrivialization.IsLinear 𝕜 e) (out_eq h)
+              TotalSpace
+              Trivialization.continuous_linear_equiv_at 𝕜 (trivialization_at F₁ E₁ b) b
+              Trivialization.continuous_linear_equiv_at 𝕜 (trivialization_at F₂ E₂ b) b
+              unfold Pretrivialization.continuous_alternating_map Set Set.inter ◌∈ᵖ◌ in
+              x₀
+              x₀)
+              λ (a : TotalSpace
+              λ (a : TotalSpace
+              λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+              λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+              λ x.
+              λ x.
+              ∈ set_of
+              ∙ ap
+              ∙ sym (
+              ≡ Bundle.TotalSpace.mk p.0 (
+              ◌∈ᵖ◌ in
+              ⟨ mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap 𝕜
+              ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
+              ⦃tFE = _⦄
+              ⦃tFE = topological_space_total_space⦄
+              ⦃tFE = topological_space_total_space⦄
+            (Bundle.Trivialization.continuous_linear_map_at 𝕜 (trivialization_at F₂ E₂ y₀) y) ϕ)
+            (Continuous.comp-ContinuousOn
+            (Continuous.comp-ContinuousOn
+            (continuous_alternating_map 𝕜 ι e₁ e₂).base_set ≡ e₁.base_set ∩ e₂.base_set
+            (continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂ e₂')
+            (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+            (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+            (ContinuousLinearEquiv.symm (Trivialization.coord_change_l 𝕜 e₁' e₁ b))
+            (e : Pretrivialization
+            (e : Pretrivialization
+            (e₁.base_set ∩ e₂.base_set ∩ (e₁'.base_set ∩ e₂'.base_set))
+            (E₂ : B → Type ℓ₇) ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+            (E₂ : B → Type ℓ₇) ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+            (E₂ : B → Type ℓ₇) ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+            (p : B × Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+            (p : TotalSpace
+            (p : TotalSpace
+            (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+            (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+            (Trivialization.coord_change_l 𝕜 e₂ e₂' b))
+            (Trivialization.coord_change_l_apply e₂ e₂' ((Set.mem-inter_iff b _ _).1 (m₂, m₂')) _
+            (trivialization_at
+            (trivialization_at F₁ E₁ x₀)
+            (trivialization_at F₂ E₂ x₀)
+            (λ L L'. in_eq (
+            ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
+            ContinuousLinearEquiv.to_homeomorph ContinuousLinearMap.comp_continuous_alternating_map
+            ContinuousLinearMap.comp_continuous_alternating_map
+            ContinuousLinearMap.comp_continuous_alternating_map
+            ContinuousLinearMap.comp_continuous_multilinear_map
+            ContinuousLinearMap.comp_continuous_multilinear_map
+            ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
+            ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
+            dec (
+            FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
+            FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
+            in_ex (trivialization_at F₁ E₁ x) (
+            IsInducing.const-prod.1 (
+            let instance itF₂E₂ = tF₂E₂ in
+            let instance m₁ = mem_trivialization_atlas_trivialization_at {F = F₁} {E = E₁} b in
+            let instance m₂ = mem_trivialization_atlas_trivialization_at {F = F₂} {E = E₂} b in
+            let L₁ =
+            let L₂ =
+            LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
+            LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
+            mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
+            mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
+            MemTrivializationAtlas ⦃tFE = _⦄ ⦃fbFE = ContinuousAlternatingMap.fiber_bundle⦄
+            obtain (out_ex r) λ e₂ r. obtain (out_ex r) λ h₁ r. obtain (out_ex r) λ h₂ h.
+            obtain (out_ex r) λ e₂ r. obtain (out_ex r) λ h₁ r. obtain (out_ex r) λ h₂ p.
+            Pretrivialization.to_fun' Trivialization.continuous_linear_equiv_at
+            Trivialization.continuous_linear_map_at Trivialization.linear_equiv_at
+            Trivialization.to_fun' Trivialization.to_pretrivialization
+            unfold mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
+            unfold mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
+            VectorPrebundle.trivialization_of_mem_pretrivialization_atlas
+            VectorPrebundle.trivialization_of_mem_pretrivialization_atlas
+            x
+            {F = Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι}
+            λ (a : TotalSpace
+            λ (a : TotalSpace
+            λ (x : B). ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+            λ (x : B). ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+            λ (x', f) a.
+            λ c L. in_eq (
+            λ x a.
+            → (e' : Pretrivialization
+            → (PartialEquiv.symm (continuous_alternating_map 𝕜 ι e₁ e₂).to_partial_equiv).to_fun p
+            → e ∈ set_of
+            → e ∈ set_of
+            → e' ∈ set_of
+            → El (
+            → IsInducing (
+            → Pretrivialization.continuous_alternating_map 𝕜 ι
+            → Pretrivialization.IsLinear 𝕜 e
+            → to_fun' (continuous_alternating_map 𝕜 ι e₁ e₂) p ≡ (p.proj,
+            → to_fun' ⦃tZ = _⦄ (continuous_alternating_map 𝕜 ι e₁ e₂) p ≡ (p.proj,
+            → VectorPrebundle 𝕜
+            ∙ ap
+            ≡ (to_fun' (continuous_alternating_map 𝕜 ι e₁' e₂') (
+            ≡ ContinuousLinearMap.comp_continuous_alternating_map (Trivialization.symm_l 𝕜 e₂ b) (
+            ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+            ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+            ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+            ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+            ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+            ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+            ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+            ⦃tZ = Bundle.ContinuousAlternatingMap.topological_space_total_space⦄
+            ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ (x : B)
+            ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+            ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+          (Bundle.ContinuousAlternatingMap.vector_prebundle 𝕜 ι F₁ E₁ F₂ E₂)
+          (Bundle.Trivialization.symm_l 𝕜 (trivialization_at F₁ E₁ x₀) x)
+          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+          (ContinuousLinearMap.comp_continuous_alternating_map
+          (E₁ : B → Type ℓ₅) ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+          (F₁ : Type ℓ₄) ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
+          (hb : b ∈ e₁.base_set ∩ e₂.base_set ∩ (e₁'.base_set ∩ e₂'.base_set))
+          (hb : b ∈ e₁.base_set ∩ e₂.base_set) (L : Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+          (in_ex e₁ (in_ex e₂ (in_ex (enc he₁) (in_ex (enc he₂) in_refl))))
+          (L : Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+          (rw (Bundle.Trivialization.coe-linear_map_at_of_mem (trivialization_at F₂ E₂ y₀) hy) refl)
+          (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+          (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+          (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+          (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
+          ContinuousLinearEquiv.continuous_alternating_map_congr
           ContinuousLinearEquiv.continuous_alternating_map_congr
           ContinuousLinearEquiv.continuous_alternating_map_congr_left
           ContinuousLinearEquiv.continuous_alternating_map_congr_right
           ContinuousLinearEquiv.continuous_alternating_map_congr_right_equiv
           ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
           ContinuousLinearEquiv.trans ContinuousLinearMap.comp_continuous_alternating_map
+          ContinuousLinearMap.comp_continuous_alternating_map
           ContinuousLinearMap.comp_continuous_multilinear_map
+          ContinuousLinearMap.comp_continuous_multilinear_map
+          ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
           ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe LinearEquiv.trans
-          LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
-      continuous_alternating_map_coord_change_apply {e₁'} {e₂} {e₂'} b hb L =
-          Root.ContinuousAlternatingMap.ext λ v.
-            (Trivialization.coord_change_l_apply e₂ e₂' ((Set.mem-inter_iff b _ _).1 (m₂, m₂')) _
-              ∙ ap
-                  (λ w.
-                    (Trivialization.to_fun' e₂' (record {
-                      proj = b;
-                      snd = Trivialization.symm ⦃neE = in_all λ _. Zero.nonempty⦄ e₂ b (⟦ L ⟧ w);
-                    })).1)
-                  (fun_ext λ i.
-                    Trivialization.coord_change_l_apply e₁' e₁
-                      ((Set.mem-inter_iff b _ _).1 (m₁', ((Set.mem-inter_iff b _ _).0 h₁).0)) (v i)
-                    ∙ sym (
-                        ap (DFunLike.coe (Trivialization.continuous_linear_map_at 𝕜 e₁ b))
-                          (Trivialization.symm_l_apply e₁' m₁' (v i))
-                        ∙ fun_ext⁻
-                            (Trivialization.continuous_linear_map_at_apply 𝕜 e₁ b
-                              ∙ Trivialization.coe-linear_map_at_of_mem e₁
-                                  ((Set.mem-inter_iff b _ _).0 h₁).0)
-                            _))
-              ∙ sym (
-                  ap (DFunLike.coe (Trivialization.continuous_linear_map_at 𝕜 e₂' b))
-                    (Trivialization.symm_l_apply e₂ m₂ _)
-                  ∙ fun_ext⁻
-                      (Trivialization.continuous_linear_map_at_apply 𝕜 e₂' b
-                        ∙ Trivialization.coe-linear_map_at_of_mem e₂' m₂')
-                      _))
-            ∙ ap
-                (λ (s : Root.ContinuousAlternatingMap 𝕜 (E₁ b) (E₂ b) ι).
-                  ⟦ (to_fun' (continuous_alternating_map 𝕜 ι e₁' e₂')
-                      (record { proj = b; snd = s })).1 ⟧
-                    v)
-                (sym (continuous_alternating_map_symm_apply' {e₂ = e₂} h₁ L))
-        where
+          ContinuousOn.clm-comp {E = Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι}
+          exists_coord_change' = vector_prebundle-exists_coord_change E₂;
           h₁ : b ∈ e₁.base_set ∩ e₂.base_set
           h₁ = ((Set.mem-inter_iff b _ _).0 hb).0
-
           h₃ : b ∈ e₁'.base_set ∩ e₂'.base_set
           h₃ = ((Set.mem-inter_iff b _ _).0 hb).1
-
-          m₂ : b ∈ e₂.base_set
-          m₂ = ((Set.mem-inter_iff b _ _).0 h₁).1
-
-          m₁' : b ∈ e₁'.base_set
-          m₁' = ((Set.mem-inter_iff b _ _).0 h₃).0
-
-          m₂' : b ∈ e₂'.base_set
-          m₂' = ((Set.mem-inter_iff b _ _).0 h₃).1
-
-  from Pretrivialization use
-      continuous_alternating_map-is_linear as Pretrivialization-continuous_alternating_map-is_linear
-
-  pub mod ContinuousAlternatingMap where
-    mod _ {ℓ₁ ℓ₃} (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {B : Type ℓ₃}
-        ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ where
-      -- ### Vector (pre)bundle structure
-
-      pub vector_prebundle-Pretrivialization-IsLinear'-is_linear_target {ℓ₆ ℓ₇} :
-          {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
-          ⦃x : El (MemTrivializationAtlasᵖ e₂)⦄
-          → Trivialization.IsLinear 𝕜 e₂
-      vector_prebundle-Pretrivialization-IsLinear'-is_linear_target e₂ ⦃x⦄ =
-          trivialization_linear 𝕜 e₂ ⦃mtae = dec x⦄
-
-      pub vector_prebundle-Pretrivialization-IsLinear'-is_linear_source {ℓ₄ ℓ₅} :
-          {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
-          {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-          ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
-          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-          ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
-          ⦃x : El (MemTrivializationAtlasᵖ e₁)⦄
-          → Trivialization.IsLinear 𝕜 e₁
-      vector_prebundle-Pretrivialization-IsLinear'-is_linear_source e₁ ⦃x⦄ =
-          trivialization_linear 𝕜 e₁ ⦃mtae = dec x⦄
-
-    mod _ {ℓ₁ ℓ₂} (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-      mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-          ⦃tB : TopologicalSpace B⦄ (F₁ : Type ℓ₄) ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄
-          ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ (E₁ : B → Type ℓ₅) ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
-          ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
-          ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄ ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
-          ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄ ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ (F₂ : Type ℓ₆) ⦃cF₂ : Coded F₂⦄
-          ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ (E₂ : B → Type ℓ₇)
-          ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄ where
-        pub vector_prebundle-total_space_mk-IsInducing : (b : B)
-            → IsInducing (
-                Pretrivialization.to_fun' (
-                  Pretrivialization.continuous_alternating_map 𝕜 ι
-                    (trivialization_at F₁ E₁ b)
-                    (trivialization_at F₂ E₂ b))
-                ∘ TotalSpace.mk {F = Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι}
-                    {E = λ x. Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι} b)
-        unfolding Pretrivialization.continuous_alternating_map Pretrivialization.linear_equiv_at
-            Pretrivialization.to_fun' Trivialization.continuous_linear_equiv_at
-            Trivialization.continuous_linear_map_at Trivialization.linear_equiv_at
-            Trivialization.to_fun' Trivialization.to_pretrivialization
-            mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
-            ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
-            ContinuousLinearEquiv.to_homeomorph ContinuousLinearMap.comp_continuous_alternating_map
-            ContinuousLinearMap.comp_continuous_multilinear_map
-            ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
-            LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
-        vector_prebundle-total_space_mk-IsInducing b =
-            let instance m₁ = mem_trivialization_atlas_trivialization_at {F = F₁} {E = E₁} b in
-            let instance m₂ = mem_trivialization_atlas_trivialization_at {F = F₂} {E = E₂} b in
-            let L₁ =
-              Trivialization.continuous_linear_equiv_at 𝕜 (trivialization_at F₁ E₁ b) b
-                (mem-base_set-trivialization_at F₁ E₁ b) in
-            let L₂ =
-              Trivialization.continuous_linear_equiv_at 𝕜 (trivialization_at F₂ E₂ b) b
-                (mem-base_set-trivialization_at F₂ E₂ b) in
-            IsInducing.const-prod.1 (
-              subst (λ g. IsInducing g)
-                (fun_ext λ φ. Root.ContinuousAlternatingMap.ext λ v.
-                  simp (ContinuousLinearEquiv.continuous_alternating_map_congr_apply,
-                      Trivialization.symm_l_apply (trivialization_at F₁ E₁ b)
-                        (mem-base_set-trivialization_at F₁ E₁ b),
-                      Trivialization.linear_map_at_def_of_mem (trivialization_at F₂ E₂ b)
-                        (mem-base_set-trivialization_at F₂ E₂ b))
-                    refl)
-                (Homeomorph.is_inducing (ContinuousLinearEquiv.to_homeomorph
-                    (ContinuousLinearEquiv.continuous_alternating_map_congr {ι = ι} L₁ L₂))))
-
-        pub vector_prebundle-Pretrivialization-IsLinear' :
-            (e : Pretrivialization
-              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-              λ (a : TotalSpace
-                  (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                  λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
-                a.proj)
-            → e ∈ set_of
-                (λ (e : Pretrivialization
-                    (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                    λ (a : TotalSpace
-                        (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                        λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
-                      a.proj).
-                  ∃₄ᵖ
-                    λ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
-                        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
-                        (x : El (MemTrivializationAtlasᵖ e₁))
-                        (x' : El (MemTrivializationAtlasᵖ e₂)).
-                      e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂
-                        ⦃lin𝕜e₁ = vector_prebundle-Pretrivialization-IsLinear'-is_linear_source 𝕜 e₁
-                          ⦃x = x⦄⦄
-                        ⦃lin𝕜e₂ = vector_prebundle-Pretrivialization-IsLinear'-is_linear_target 𝕜 e₂
-                          ⦃x = x'⦄⦄)
-            → Pretrivialization.IsLinear 𝕜 e
-        unfolding Set ◌∈ᵖ◌
-        vector_prebundle-Pretrivialization-IsLinear' = λ e a. obtain (out_ex a) λ e₁ r.
-            obtain (out_ex r) λ e₂ r. obtain (out_ex r) λ h₁ r. obtain (out_ex r) λ h₂ h.
-              let instance i₁ = trivialization_linear 𝕜 e₁ ⦃mtae = dec h₁⦄ in
-              let instance i₂ = trivialization_linear 𝕜 e₂ ⦃mtae = dec h₂⦄ in
-              subst⁻¹ (λ e. Pretrivialization.IsLinear 𝕜 e) (out_eq h)
-                Pretrivialization.continuous_alternating_map-is_linear
-
-      pub vector_prebundle-exists_coord_change-nonempty {ℓ₃ ℓ₅ ℓ₇} :
-          {B : Type ℓ₃} (E₁ : B → Type ℓ₅) ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
-          ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
-          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ (E₂ : B → Type ℓ₇)
-          ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
-          ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-          → El (∀ᵖ λ (x : B). Nonemptyᵖ (Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι))
-      vector_prebundle-exists_coord_change-nonempty E₁ E₂ = in_all λ _. Zero.nonempty
-
-      mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄
-          (F₁ : Type ℓ₄) ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
-          (E₁ : B → Type ℓ₅) ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-          ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
-          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-          ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ (F₂ : Type ℓ₆) ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
-          ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ where
-        pub vector_prebundle-exists_coord_change {ℓ₇} :
-            (E₂ : B → Type ℓ₇) ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-            ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-            ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-            ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-            (e : Pretrivialization
-              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-              λ (a : TotalSpace
-                  (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                  λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
-                a.proj)
-            → e ∈ set_of
-                (λ (e : Pretrivialization
-                    (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                    λ (a : TotalSpace
-                        (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                        λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
-                      a.proj).
-                  ∃₄ᵖ
-                    λ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
-                        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
-                        (x : El (MemTrivializationAtlasᵖ e₁)).
-                      let instance ix =
-                        vector_prebundle-Pretrivialization-IsLinear'-is_linear_source 𝕜 e₁
-                          ⦃x = x⦄ in
-                      λ (x : El (MemTrivializationAtlasᵖ e₂)).
-                        let instance ix' =
-                          vector_prebundle-Pretrivialization-IsLinear'-is_linear_target 𝕜 e₂
-                            ⦃x = x⦄ in
-                        e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂)
-            → (e' : Pretrivialization
-                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                λ (a : TotalSpace
-                    (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                    λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
-                  a.proj)
-            → e' ∈ set_of
-                (λ (e : Pretrivialization
-                    (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                    λ (a : TotalSpace
-                        (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                        λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
-                      a.proj).
-                  ∃₄ᵖ
-                    λ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
-                        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
-                        (x : El (MemTrivializationAtlasᵖ e₁)).
-                      let instance ix =
-                        vector_prebundle-Pretrivialization-IsLinear'-is_linear_source 𝕜 e₁
-                          ⦃x = x⦄ in
-                      λ (x : El (MemTrivializationAtlasᵖ e₂)).
-                        let instance ix' =
-                          vector_prebundle-Pretrivialization-IsLinear'-is_linear_target 𝕜 e₂
-                            ⦃x = x⦄ in
-                        e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂)
-            → El (
-                ∃ᵖ
-                  λ (f : B
-                      → Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι
-                        →L⟨ 𝕜 ⟩ Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι).
-                    ContinuousOnᵖ f (e.base_set ∩ e'.base_set)
-                    ∧ᵖ ∀ᵖ λ (b : B).
-                      b ∈ᵖ e.base_set ∩ e'.base_set
-                      →ᵖ ∀ᵖ λ (v : Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι).
-                        ⟦ f b ⟧ v
-                        ≡ᵖ (Pretrivialization.to_fun' e' (
-                            Bundle.TotalSpace.mk b (
-                              Pretrivialization.symm
-                                ⦃neE = vector_prebundle-exists_coord_change-nonempty E₁ E₂⦄ e b
-                                v))).1)
-        unfolding Pretrivialization.continuous_alternating_map Set ◌∈ᵖ◌
-        vector_prebundle-exists_coord_change E₂ e he e' he' = obtain (out_ex he) λ e₁ r.
-            obtain (out_ex r) λ e₂ r. obtain (out_ex r) λ h₁ r. obtain (out_ex r) λ h₂ p.
-              obtain (out_ex he') λ e₁' r. obtain (out_ex r) λ e₂' r. obtain (out_ex r) λ h₁' r.
-                obtain (out_ex r) λ h₂' p'.
-                  let instance m₁ : MemTrivializationAtlas e₁ = dec h₁ in
-                  let instance m₂ : MemTrivializationAtlas e₂ = dec h₂ in
-                  let instance m₃ : MemTrivializationAtlas e₁' = dec h₁' in
-                  let instance m₄ : MemTrivializationAtlas e₂' = dec h₂' in
-                  subst
-                    (λ x. El (
-                      ∃ᵖ λ f.
-                        ContinuousOnᵖ f (x.base_set ∩ e'.base_set)
-                        ∧ᵖ ∀ᵖ λ b.
-                          b ∈ᵖ x.base_set ∩ e'.base_set
-                          →ᵖ ∀ᵖ λ v.
-                            ⟦ f b ⟧ v
-                            ≡ᵖ (Pretrivialization.to_fun' e' (record {
-                              proj = b;
-                              snd = Pretrivialization.symm ⦃neE = _⦄ x b v;
-                            })).1))
-                    (sym (out_eq p))
-                    (subst
-                      (λ y. El (
-                        ∃ᵖ λ f.
-                          ContinuousOnᵖ f (
-                            (Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂).base_set
-                            ∩ y.base_set)
-                          ∧ᵖ ∀ᵖ λ b.
-                            b ∈ᵖ (Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂).base_set
-                                ∩ y.base_set
-                            →ᵖ ∀ᵖ λ v.
-                              ⟦ f b ⟧ v
-                              ≡ᵖ (Pretrivialization.to_fun' y (record {
-                                proj = b;
-                                snd =
-                                    Pretrivialization.symm ⦃neE = _⦄
-                                      (Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂) b v;
-                              })).1))
-                      (sym (out_eq p'))
-                      (in_ex
-                        (Pretrivialization.continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂
-                          e₂')
-                        (in_and
-                          Pretrivialization.ContinuousOn-continuous_alternating_map_coord_change
-                          (in_all λ b. in_all λ hb. in_all λ v. in_eq (
-                            Pretrivialization.continuous_alternating_map_coord_change_apply b hb
-                              v)))))
-
-        pub vector_prebundle-Pretrivialization-mem-atlas {ℓ₇} :
-            (E₂ : B → Type ℓ₇) ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-            ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-            ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-            ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ (x : B)
-            → Pretrivialization.continuous_alternating_map 𝕜 ι
-                (trivialization_at F₁ E₁ x)
-                (trivialization_at F₂ E₂ x)
-              ∈ set_of
-                  λ (e : Pretrivialization
-                      (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                      λ (a : TotalSpace
-                          (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                          λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
-                        a.proj).
-                    ∃₄ᵖ
-                      λ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
-                          (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
-                          (x : El (MemTrivializationAtlasᵖ e₁)).
-                        let instance ix = dec {P = MemTrivializationAtlas e₁} x in
-                        λ (x : El (MemTrivializationAtlasᵖ e₂)).
-                          let instance ix' = dec {P = MemTrivializationAtlas e₂} x in
-                          e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂
-        unfolding Set ◌∈ᵖ◌
-        vector_prebundle-Pretrivialization-mem-atlas E₂ ⦃fbF₂E₂⦄ = λ x.
-            in_ex (trivialization_at F₁ E₁ x) (
-              in_ex (trivialization_at F₂ E₂ x) (
-                in_ex (enc (mem_trivialization_atlas_trivialization_at ⦃fbFE = fbF₁E₁⦄ x)) (
-                  in_ex (enc (mem_trivialization_atlas_trivialization_at ⦃fbFE = fbF₂E₂⦄ x))
-                    in_refl)))
-
-        -- The continuous `σ`-semilinear maps between two topological vector bundles form a
-        -- `VectorPrebundle` (this is an auxiliary construction for the `VectorBundle` structure, in
-        -- which the pretrivializations are collated but no topology on the total space is
-        -- provided).
-        unfoldable pub vector_prebundle {ℓ₇} :
-            (E₂ : B → Type ℓ₇) ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-            ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-            ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-            ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-            ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-            → VectorPrebundle 𝕜
-                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι
-        unfolding Pretrivialization.continuous_alternating_map Set Set.inter ◌∈ᵖ◌
-        vector_prebundle E₂ ⦃fbF₂E₂⦄ = record {
-          pretrivialization_atlas = set_of λ e. ∃₄ᵖ λ e₁ e₂ x.
-              let instance ix = trivialization_linear 𝕜 e₁ ⦃mtae = dec x⦄ in
-              λ x.
-                let instance ix' = trivialization_linear 𝕜 e₂ ⦃mtae = dec x⦄ in
-                e ≡ᵖ Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂;
-          pretrivialization_linear'' =
-              enc (vector_prebundle-Pretrivialization-IsLinear' F₁ E₁ F₂ E₂);
-          pretrivialization_at = λ x.
-              let instance ix = mem_trivialization_atlas_trivialization_at ⦃fbFE = fbF₁E₁⦄ x in
-              let instance ix' = mem_trivialization_atlas_trivialization_at ⦃fbFE = fbF₂E₂⦄ x in
-              Pretrivialization.continuous_alternating_map 𝕜 ι (trivialization_at F₁ E₁ x)
-                (trivialization_at F₂ E₂ x);
-          mem_base_pretrivialization_at' =
-              unfold Pretrivialization.continuous_alternating_map Set Set.inter ◌∈ᵖ◌ in
-              λ x.
-                in_and (mem-base_set-trivialization_at F₁ E₁ x)
-                  (mem-base_set-trivialization_at F₂ E₂ x);
-          pretrivialization_mem_atlas' = vector_prebundle-Pretrivialization-mem-atlas E₂;
-          exists_coord_change' = vector_prebundle-exists_coord_change E₂;
-          total_space_mk_is_inducing' = vector_prebundle-total_space_mk-IsInducing F₁ E₁ F₂ E₂;
-        }
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-        ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄
-        ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
-        ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
-        ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄ ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
-        ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄ ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄
-        ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ where
-      -- Topology on the total space of the continuous `σ`-semilinear maps between two "normable"
-      -- vector bundles over the same base.
-      instance abbrev pub topological_space_total_space {ℓ₇} :
-          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-          → TopologicalSpace (
-              TotalSpace
-                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-      topological_space_total_space {E₂} =
-          VectorPrebundle.total_space_topology (vector_prebundle 𝕜 ι F₁ E₁ F₂ E₂)
-
-      -- The continuous `σ`-semilinear maps between two vector bundles form a fiber bundle.
-      instance abbrev pub fiber_bundle {ℓ₇} :
-          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-          → FiberBundle
-              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-              (λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-              ⦃tFE = topological_space_total_space⦄
-      fiber_bundle {E₂} = VectorPrebundle.to_fiber_bundle (vector_prebundle 𝕜 ι F₁ E₁ F₂ E₂)
-
-      -- The continuous `σ`-semilinear maps between two vector bundles form a vector bundle.
-      instance pub vector_bundle {ℓ₇} :
-          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-          → VectorBundle 𝕜
-              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-              (λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-              ⦃tFE = topological_space_total_space⦄
-      vector_bundle = VectorPrebundle.to_vector_bundle _
-
-  from ContinuousAlternatingMap use
-      topological_space_total_space as ContinuousAlternatingMap-topological_space_total_space,
-      fiber_bundle as ContinuousAlternatingMap-fiber_bundle,
-      vector_bundle as ContinuousAlternatingMap-vector_bundle
-
-  -- ### Trivialization of the bundle of continuous alternating maps
-
-  pub mod Trivialization where
-    -- Given trivializations `e₁`, `e₂` in the atlas for vector bundles `E₁`, `E₂` over a base `B`,
-    -- the induced trivialization for the continuous `σ`-semilinear maps from `E₁` to `E₂`,
-    -- whose base set is `e₁.base_set ∩ e₂.base_set`.
-    unfoldable pub continuous_alternating_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-        (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄}
-        ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
-        ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
-        ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-        ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
-        ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄
-        ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄ ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄
-        ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
-        ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
-        ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-        ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-        (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
-        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj) ⦃he₁ : MemTrivializationAtlas e₁⦄
-        ⦃he₂ : MemTrivializationAtlas e₂⦄
-        → Trivialization
-            (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-            ⦃tZ = Bundle.ContinuousAlternatingMap.topological_space_total_space⦄
-            λ (a : TotalSpace
-                (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-                λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι).
-              a.proj
-    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle Set ◌∈ᵖ◌
-    continuous_alternating_map 𝕜 ι {F₁} {E₁} {F₂} {E₂} e₁ e₂ ⦃he₁⦄ ⦃he₂⦄ =
-        VectorPrebundle.trivialization_of_mem_pretrivialization_atlas
-          (Bundle.ContinuousAlternatingMap.vector_prebundle 𝕜 ι F₁ E₁ F₂ E₂)
-          (in_ex e₁ (in_ex e₂ (in_ex (enc he₁) (in_ex (enc he₂) in_refl))))
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-        ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄
-        ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
-        ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ where
-      instance pub mem_trivialization_atlas_continuous_alternating_map {ℓ₆ ℓ₇} :
-          {tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)} ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
-          ⦃fbF₁E₁ : FiberBundle F₁ E₁ ⦃tFE = tF₁E₁⦄⦄ ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁ ⦃tFE = tF₁E₁⦄⦄
-          {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
-          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ {tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)}
-          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂ ⦃tFE = tF₂E₂⦄⦄
-          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂ ⦃tFE = tF₂E₂⦄⦄
-          ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-          {e₁ : Trivialization F₁ ⦃tZ = tF₁E₁⦄ λ a. a.proj}
-          {e₂ : Trivialization F₂ ⦃tZ = tF₂E₂⦄ λ a. a.proj}
-          ⦃he₁ : MemTrivializationAtlas ⦃tFE = tF₁E₁⦄ e₁⦄
-          ⦃he₂ : MemTrivializationAtlas ⦃tFE = tF₂E₂⦄ e₂⦄
-          → let instance itF₁E₁ = tF₁E₁ in
-            let instance itF₂E₂ = tF₂E₂ in
-            MemTrivializationAtlas ⦃tFE = _⦄ ⦃fbFE = ContinuousAlternatingMap.fiber_bundle⦄
-              (continuous_alternating_map 𝕜 ι e₁ e₂)
-      unfolding ContinuousAlternatingMap.vector_prebundle continuous_alternating_map Set
-          VectorPrebundle.trivialization_of_mem_pretrivialization_atlas ◌∈ᵖ◌
-      mem_trivialization_atlas_continuous_alternating_map {tF₁E₁} {tF₂E₂} {e₁} {e₂} ⦃he₁⦄ ⦃he₂⦄ =
+          IsLinearMap.mk
+          let e = continuous_alternating_map 𝕜 ι e₁ e₂ in
+          let instance i = fι in
           let instance itF₁E₁ = tF₁E₁ in
           let instance itF₂E₂ = tF₂E₂ in
+          let p = (PartialEquiv.symm e.to_partial_equiv).to_fun (b, L) in
+          LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
+          LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
+          mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
+          mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
+          mem_base_pretrivialization_at' =
           MemTrivializationAtlas.mk ⦃tFE = _⦄ ⦃fbFE = _⦄ (
-            dec (
-              in_ex (Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂)
-                (in_ex (in_ex e₁ (in_ex e₂ (in_ex (enc he₁) (in_ex (enc he₂) in_refl)))) in_refl)))
-
-      mod _ {ℓ₆ ℓ₇} ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
-          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-          ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
-          ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄
-          ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄ ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄
-          ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
-          ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
-          ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-          {e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj}
-          {e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
-          ⦃he₁ : MemTrivializationAtlas e₁⦄ ⦃he₂ : MemTrivializationAtlas e₂⦄ where
-        pub base_set-continuous_alternating_map :
-            (continuous_alternating_map 𝕜 ι e₁ e₂).base_set ≡ e₁.base_set ∩ e₂.base_set
-        unfolding Pretrivialization.continuous_alternating_map continuous_alternating_map
-            FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
-            VectorPrebundle.trivialization_of_mem_pretrivialization_atlas
-        base_set-continuous_alternating_map = refl
-
-        pub continuous_alternating_map_apply :
-            (p : TotalSpace
-              (Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-              λ (x : B). Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-            → to_fun' ⦃tZ = _⦄ (continuous_alternating_map 𝕜 ι e₁ e₂) p ≡ (p.proj,
-                Root.ContinuousAlternatingMap.comp_continuous_linear_map
-                  (ContinuousLinearMap.comp_continuous_alternating_map
-                    (continuous_linear_map_at 𝕜 e₂ p.proj)
-                    p.snd)
-                  (symm_l 𝕜 e₁ p.proj))
-        unfolding Pretrivialization.continuous_alternating_map continuous_alternating_map to_fun'
-            mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_map
-            ContinuousLinearMap.comp_continuous_alternating_map
-            ContinuousLinearMap.comp_continuous_multilinear_map
-            ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
-            FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
-            LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
-            VectorPrebundle.trivialization_of_mem_pretrivialization_atlas
-        continuous_alternating_map_apply p = refl
-
-  from Trivialization use
-      mem_trivialization_atlas_continuous_alternating_map as Trivialization-mem_trivialization_atlas_continuous_alternating_map
-
-pub from Bundle.Pretrivialization use
-    continuous_alternating_map-is_linear as Bundle-Pretrivialization-continuous_alternating_map-is_linear
-pub from Bundle.ContinuousAlternatingMap use
-    topological_space_total_space as Bundle-ContinuousAlternatingMap-topological_space_total_space,
-    fiber_bundle as Bundle-ContinuousAlternatingMap-fiber_bundle,
-    vector_bundle as Bundle-ContinuousAlternatingMap-vector_bundle
-pub from Bundle.Trivialization use
-    mem_trivialization_atlas_continuous_alternating_map as Bundle-Trivialization-mem_trivialization_atlas_continuous_alternating_map
-
-pub mod FiberBundle where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-      ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄
-      ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
-      ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
-      ⦃tF₁E₁ : TopologicalSpace (Bundle.TotalSpace F₁ E₁)⦄ ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
-      ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄ ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄
-      ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇}
-      ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
-      ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄
-      ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
-      ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
-      ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄ (x₀ : B) where
-    -- ### Lemmas about `trivialization_at` for the bundle of continuous alternating maps
-
-    pub trivialization_at-continuous_alternating_map :
-        trivialization_at
-          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-          (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-          ⦃tFE = Bundle.ContinuousAlternatingMap.topological_space_total_space⦄
-          ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
+          m₁' : b ∈ e₁'.base_set
+          m₁' = ((Set.mem-inter_iff b _ _).0 h₃).0
+          m₂ : b ∈ e₂.base_set
+          m₂ = ((Set.mem-inter_iff b _ _).0 h₁).1
+          m₂' : b ∈ e₂'.base_set
+          m₂' = ((Set.mem-inter_iff b _ _).0 h₃).1
+          pretrivialization_at = λ x.
+          pretrivialization_atlas = set_of λ e. ∃₄ᵖ λ e₁ e₂ x.
+          pretrivialization_linear'' =
+          pretrivialization_mem_atlas' = vector_prebundle-Pretrivialization-mem-atlas E₂;
+          proj = p.0;
+          Root.ContinuousAlternatingMap.ext λ v.
+          snd =
+          symm_apply e hb L
+          total_space_mk_is_inducing' = vector_prebundle-total_space_mk-IsInducing F₁ E₁ F₂ E₂;
+          trivialization_linear 𝕜 e₁ ⦃mtae = dec x⦄
+          trivialization_linear 𝕜 e₂ ⦃mtae = dec x⦄
+          VectorPrebundle.total_space_topology (vector_prebundle 𝕜 ι F₁ E₁ F₂ E₂)
+          VectorPrebundle.trivialization_of_mem_pretrivialization_atlas ◌∈ᵖ◌
           x₀
-        ≡ Bundle.Trivialization.continuous_alternating_map 𝕜 ι
-            (trivialization_at F₁ E₁ x₀)
-            (trivialization_at F₂ E₂ x₀)
-    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle
-        Bundle.Trivialization.continuous_alternating_map
-        VectorPrebundle.trivialization_of_mem_pretrivialization_atlas
-    trivialization_at-continuous_alternating_map = refl
-
-    pub trivialization_at-ContinuousAlternatingMap_apply :
-        (x : Bundle.TotalSpace
-          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
+          x₀
+          x₀).base_set
+          x₀).source
+          x₀).target
+          {B : Type ℓ₃} (E₁ : B → Type ℓ₅) ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
+          {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+          {e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj}
+          {e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj}
+          {e₁ : Trivialization F₁ ⦃tZ = tF₁E₁⦄ λ a. a.proj}
+          {e₁ : Trivialization F₁ ⦃tZ = tF₁E₁⦄ λ a. a.proj}
+          {e₁' : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj}
+          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+          {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+          {e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
+          {e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
+          {e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
+          {e₂ : Trivialization F₂ ⦃tZ = tF₂E₂⦄ λ a. a.proj}
+          {e₂ : Trivialization F₂ ⦃tZ = tF₂E₂⦄ λ a. a.proj}
+          {e₂ e₂' : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
+          {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
+          {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+          {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+          {tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)} {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄
+          {tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)} ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
+          × ContinuousAt
+          × ContinuousWithinAt
+          ×ˢ Set.univ
           λ (x : B). ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-        → Bundle.Trivialization.to_fun' ⦃tZ = _⦄
-            (trivialization_at
-              (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-              (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-              ⦃tFE = _⦄
-              ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
-              x₀)
-            x
+          ⁻¹' ((trivialization_at F₁ E₁ x₀).base_set ∩ (trivialization_at F₂ E₂ x₀).base_set)
+          → El (∀ᵖ λ (x : B). Nonemptyᵖ (Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι))
+          → FiberBundle
+          → IsLinear 𝕜 (continuous_alternating_map 𝕜 ι ⦃tF₁E₁ = tF₁E₁⦄ ⦃tF₂E₂ = tF₂E₂⦄ e₁ e₂)
+          → let instance itF₁E₁ = tF₁E₁ in
+          → symm ⦃neE = continuous_alternating_map_symm_apply'-nonempty 𝕜 ι E₁ E₂⦄
+          → TopologicalSpace (
+          → Trivialization.IsLinear 𝕜 e₁
+          → Trivialization.IsLinear 𝕜 e₂
+          → VectorBundle 𝕜
+          → ⟦ continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂ e₂' b ⟧ L
+          ∙ Eq.rec_refl (U {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₇}) (U-coded {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₇})
           ≡ (x.proj,
-              ContinuousAlternatingMap.in_coordinates F₁ {E₁ = E₁} F₂ {E₂ = E₂} x₀ x.proj x₀ x.proj
-                x.snd)
-    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle Bundle.Trivialization.to_fun'
+          ≡ comp_continuous_linear_map
+          ⦃caE₂ : (x : B) → ContinuousAdd (E₂ x)⦄ ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+          ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+          ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+          ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+          ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+          ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄ where
+          ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
+          ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
+          ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
+          ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
+          ⦃fbF₁E₁ : FiberBundle F₁ E₁ ⦃tFE = tF₁E₁⦄⦄ ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁ ⦃tFE = tF₁E₁⦄⦄
+          ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄ ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ (F₂ : Type ℓ₆) ⦃cF₂ : Coded F₂⦄
+          ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
+          ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
+          ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
+          ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄ ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄
+          ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ (E₂ : B → Type ℓ₇)
+          ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇}
+          ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇}
+          ⦃he₁ : MemTrivializationAtlas e₁⦄ ⦃he₂ : MemTrivializationAtlas e₂⦄ where
+          ⦃he₁ : MemTrivializationAtlas ⦃tFE = tF₁E₁⦄ e₁⦄
+          ⦃he₂ : MemTrivializationAtlas ⦃tFE = tF₂E₂⦄ e₂⦄
+          ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₁' : Trivialization.IsLinear 𝕜 e₁'⦄
+          ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄ where
+          ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄ {b : B}
+          ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 ⦃tFE = tF₁E₁⦄ e₁⦄
+          ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄ ⦃lin𝕜e₂' : Trivialization.IsLinear 𝕜 e₂'⦄ (b : B)
+          ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 ⦃tFE = tF₂E₂⦄ e₂⦄
+          ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
+          ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
+          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ {tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)}
+          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ {tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)}
+          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
+          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+          ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+          ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ (E₁ : B → Type ℓ₅) ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
+          ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ where
+          ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄
+          ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+          ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+          ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+          ⦃tB : TopologicalSpace B⦄ (F₁ : Type ℓ₄) ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄
+          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ (E₂ : B → Type ℓ₇)
+          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁ ⦃tFE = tF₁E₁⦄⦄
+          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+          ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂ ⦃tFE = tF₂E₂⦄⦄
+          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂ ⦃tFE = tF₂E₂⦄⦄
+          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+          ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+          ⦃tFE = _⦄
+          ⦃tFE = _⦄
+          ⦃tFE = _⦄
+          ⦃tFE = Bundle.ContinuousAlternatingMap.topological_space_total_space⦄
+          ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄ ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
+          ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
+          ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
+          ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ (F₂ : Type ℓ₆) ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
+          ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
+          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂ ⦃tFE = tF₂E₂⦄⦄
+          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
+          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+          ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+          ⦃x : El (MemTrivializationAtlasᵖ e₁)⦄
+          ⦃x : El (MemTrivializationAtlasᵖ e₂)⦄
+        (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
+        (e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
+        (e₁ e₁' : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj)
+        (E₂ : B → Type ℓ₇) ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
+        (e₂ : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj) ⦃he₁ : MemTrivializationAtlas e₁⦄
+        (e₂ e₂' : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj)
+        (hx : x ∈ (trivialization_at F₁ E₁ x₀).base_set)
+        (hy : y ∈ (trivialization_at F₂ E₂ y₀).base_set)
+        (trivialization_at
+        (trivialization_at
+        (trivialization_at
+        (x : Bundle.TotalSpace
+        (ϕ : ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ y) ι)
+        (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        -- `VectorPrebundle` (this is an auxiliary construction for the `VectorBundle` structure, in
+        -- provided).
+        -- The continuous `σ`-semilinear maps between two topological vector bundles form a
+        -- which the pretrivializations are collated but no topology on the total space is
+        apply_mk_symm, symm, symm_apply_apply_mk
+        base_set-continuous_alternating_map = refl
+        Bundle.Trivialization.continuous_alternating_map
+        Bundle.Trivialization.continuous_linear_map_at Bundle.Trivialization.to_fun' in_coordinates
+        comp_continuous_linear_map
+        comp_continuous_linear_map ContinuousLinearEquiv.symm
+        comp_continuous_linear_map, ext
+        Continuous-comp_continuous_linear_map_clm
+        continuous_alternating_map_apply p = refl
+        continuous_alternating_map_apply p = refl
+        continuous_alternating_map_symm_apply p = refl
+        continuous_linear_equiv_at, continuous_linear_map_at, linear_equiv_at
         ContinuousAlternatingMap.in_coordinates ContinuousAlternatingMap.comp_continuous_linear_map
+        ContinuousLinearEquiv.continuous_alternating_map_congr
+        ContinuousLinearEquiv.continuous_alternating_map_congr_left
+        ContinuousLinearEquiv.continuous_alternating_map_congr_right
+        ContinuousLinearEquiv.continuous_alternating_map_congr_right_equiv
+        ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
+        ContinuousLinearEquiv.to_continuous_linear_map
+        ContinuousLinearEquiv.to_continuous_linear_map (
+        ContinuousLinearEquiv.trans ContinuousLinearMap.comp
         ContinuousLinearMap.comp_continuous_alternating_map
+        ContinuousLinearMap.comp_continuous_alternating_map
+        ContinuousLinearMap.comp_continuous_alternating_map_clm
+        ContinuousLinearMap.comp_continuous_alternating_mapₗ DFunLike.coe LinearEquiv.trans
+        ContinuousLinearMap.comp_continuous_multilinear_map
         ContinuousLinearMap.comp_continuous_multilinear_map
         ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
+        ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
+        coord_change_l_apply, linear_map_at_def_of_mem, symm_l, symm_l_apply
+        FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
+        FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
+        FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
         FiberPrebundle.trivialization_of_mem_pretrivialization_atlas LinearMap.comp_multilinear_map
+        inv_fun = λ p. record {
+        IsLinear, coe-linear_map_at_of_mem, continuous_linear_map_at_apply, coord_change_l,
+        left_inv'' =
+        linear_equiv_at
+        LinearMap.comp_multilinear_map MultilinearMap.comp_linear_map
+        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ Set.Subsetᵖ ◌≤ᵖ◌
+        map_source'' = λ _ h. Set.mk-mem-prod (Set.mem-preimage.0 h) (Set.mem-univ _);
+        map_target'' = λ _ h. Set.mem-preimage.1 (Set.mem-prod.0 h).0;
+        mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap.comp_continuous_linear_mapₗ
+        mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap.comp_continuous_linear_map_clm
         MultilinearMap.comp_linear_map VectorPrebundle.to_fiber_prebundle
-    trivialization_at-ContinuousAlternatingMap_apply x = refl
-
-    pub trivialization_at-ContinuousAlternatingMap-source :
-        (trivialization_at
-          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-          (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-          ⦃tFE = _⦄
-          ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
-          x₀).source
-        ≡ (λ a. a.proj)
-          ⁻¹' ((trivialization_at F₁ E₁ x₀).base_set ∩ (trivialization_at F₂ E₂ x₀).base_set)
-    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle
-        FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
+        nonempty_elim (Nonempty.fintype ι) λ fι.
+        pub base_set-continuous_alternating_map :
+        pub continuous_alternating_map_apply :
+        pub continuous_alternating_map_apply :
+        pub continuous_alternating_map_symm_apply :
+        pub vector_prebundle-exists_coord_change {ℓ₇} :
+        pub vector_prebundle-Pretrivialization-IsLinear' :
+        pub vector_prebundle-Pretrivialization-mem-atlas {ℓ₇} :
+        pub vector_prebundle-total_space_mk-IsInducing : (b : B)
+        right_inv'' =
+        simp (Bundle.Trivialization.symm_l_apply (trivialization_at F₁ E₁ x₀) _)
+        source = (λ s. s.proj) ⁻¹' (e₁.base_set ∩ e₂.base_set);
+        symm, to_fun'
+        symm_apply, symm_coe-proj
+        target = (e₁.base_set ∩ e₂.base_set) ×ˢ Set.univ;
+        to_fun = λ p. (p.proj,
+        to_fun', to_pretrivialization
+        trivialization_at
+        unfoldable pub vector_prebundle {ℓ₇} :
+        unfolding continuous_alternating_map PartialEquiv.symm
+        unfolding continuous_alternating_map to_fun'
+        unfolding Pretrivialization.continuous_alternating_map continuous_alternating_map
+        unfolding Pretrivialization.continuous_alternating_map continuous_alternating_map to_fun'
+        unfolding Pretrivialization.continuous_alternating_map Pretrivialization.linear_equiv_at
+        unfolding Pretrivialization.continuous_alternating_map Set Set.inter ◌∈ᵖ◌
+        unfolding Pretrivialization.continuous_alternating_map Set ◌∈ᵖ◌
+        unfolding Set ◌∈ᵖ◌
+        unfolding Set ◌∈ᵖ◌
+        vector_prebundle E₂ ⦃fbF₂E₂⦄ = record {
+        vector_prebundle-exists_coord_change E₂ e he e' he' = obtain (out_ex he) λ e₁ r.
+        vector_prebundle-Pretrivialization-IsLinear' = λ e a. obtain (out_ex a) λ e₁ r.
+        vector_prebundle-Pretrivialization-mem-atlas E₂ ⦃fbF₂E₂⦄ = λ x.
+        vector_prebundle-total_space_mk-IsInducing b =
         VectorPrebundle.to_fiber_prebundle
-    trivialization_at-ContinuousAlternatingMap-source = refl
-
-    pub trivialization_at-ContinuousAlternatingMap-target :
-        (trivialization_at
-          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-          (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-          ⦃tFE = _⦄
-          ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
-          x₀).target
-        ≡ ((trivialization_at F₁ E₁ x₀).base_set ∩ (trivialization_at F₂ E₂ x₀).base_set)
-          ×ˢ Set.univ
-    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle
-        FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
         VectorPrebundle.to_fiber_prebundle
-    trivialization_at-ContinuousAlternatingMap-target = refl
-
-    pub trivialization_at-ContinuousAlternatingMap-base_set :
-        (trivialization_at
-          (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-          (λ x. ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-          ⦃tFE = _⦄
-          ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄
-          x₀).base_set
-        ≡ (trivialization_at F₁ E₁ x₀).base_set ∩ (trivialization_at F₂ E₂ x₀).base_set
-    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle
-        FiberPrebundle.trivialization_of_mem_pretrivialization_atlas
         VectorPrebundle.to_fiber_prebundle
-    trivialization_at-ContinuousAlternatingMap-base_set = refl
-
--- ### Continuity of maps to the total space of the bundle of continuous alternating maps
-
-pub mod ContinuousWithinAt where
-  pub ContinuousAlternatingMap_bundle {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄}
-      ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
-      ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-      ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (Bundle.TotalSpace F₁ E₁)⦄
-      ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-      ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
-      ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄
-      ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄ ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄
-      ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
-      ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
-      ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄ ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-      {X : Type ℓ₈} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} {x₀ : X}
-      (f : X
+        VectorPrebundle.trivialization_of_mem_pretrivialization_atlas
+        VectorPrebundle.trivialization_of_mem_pretrivialization_atlas
+        where
+        {B : Type ℓ₃} (E₁ : B → Type ℓ₅) ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
+        {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄
+        {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄
+        {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄
+        {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+        {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+        {e₁ : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj} where
+        {e₁ e₁' : Trivialization F₁ λ (a : TotalSpace F₁ E₁). a.proj}
+        {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+        {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+        {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+        {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+        {E₂ : B₂ → Type ℓ₈} ⦃cE₂ : (a : B₂) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B₂) → AddCommGroup (E₂ x)⦄
+        {E₂ : B₂ → Type ℓ₈} ⦃cE₂ : (a : B₂) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B₂) → AddCommGroup (E₂ x)⦄
+        {e₂ e₂' : Trivialization F₂ λ (a : TotalSpace F₂ E₂). a.proj}
+        {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
+        {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄
+        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+        {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄
+        {ϕ : ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ y) ι}
+        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        }
+        };
         → Bundle.TotalSpace
-            (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-            λ (x : B). ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-      → ContinuousWithinAt ⦃tY = Bundle.ContinuousAlternatingMap.topological_space_total_space⦄ f s
-          x₀
-        ↔ ContinuousWithinAt (λ x. (f x).proj) s x₀
-          × ContinuousWithinAt
-              (λ x.
-                ContinuousAlternatingMap.in_coordinates F₁ {E₁ = E₁} F₂ {E₂ = E₂}
-                  (f x₀).proj
-                  (f x).proj
-                  (f x₀).proj
-                  (f x).proj
-                  (f x).snd)
-              s x₀
-  unfolding Bundle.ContinuousAlternatingMap.vector_prebundle Bundle.Trivialization.to_fun'
-      ContinuousAlternatingMap.in_coordinates ContinuousAlternatingMap.comp_continuous_linear_map
-      ContinuousLinearMap.comp_continuous_alternating_map
-      ContinuousLinearMap.comp_continuous_multilinear_map
-      ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
-      FiberPrebundle.trivialization_of_mem_pretrivialization_atlas LinearMap.comp_multilinear_map
-      MultilinearMap.comp_linear_map VectorPrebundle.to_fiber_prebundle
-  ContinuousAlternatingMap_bundle f =
-      FiberBundle.ContinuousWithinAt-TotalSpace _ ⦃tFE = _⦄
-        ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄ f
-
-pub mod ContinuousAt where
-  pub ContinuousAlternatingMap_bundle {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄}
-      ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
-      ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
-      ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (Bundle.TotalSpace F₁ E₁)⦄
-      ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
-      ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
-      ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄
-      ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄ ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄
-      ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
-      ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
-      ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄ ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
-      {X : Type ℓ₈} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x₀ : X}
-      (f : X
         → Bundle.TotalSpace
-            (ContinuousAlternatingMap 𝕜 F₁ F₂ ι)
-            λ (x : B). ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι)
-      → ContinuousAt ⦃tY = Bundle.ContinuousAlternatingMap.topological_space_total_space⦄ f x₀
+        → Bundle.Trivialization.to_fun' ⦃tZ = _⦄
+        → ContinuousAlternatingMap 𝕜 F₁ F₂ ι
+        → ContinuousOn
+        → El (∀ᵖ λ (x : B). Nonemptyᵖ (Root.ContinuousAlternatingMap 𝕜 (E₁ x) (E₂ x) ι))
+        → in_coordinates {E₂ = E₂} x₀ x y₀ y ϕ
+        → Pretrivialization
+        → Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι →L⟨ 𝕜 ⟩ Root.ContinuousAlternatingMap 𝕜 F₁ F₂ ι
+        → Trivialization
         ↔ ContinuousAt (λ x. (f x).proj) x₀
-          × ContinuousAt
-              (λ x.
-                ContinuousAlternatingMap.in_coordinates F₁ {E₁ = E₁} F₂ {E₂ = E₂}
-                  (f x₀).proj
-                  (f x).proj
-                  (f x₀).proj
-                  (f x).proj
-                  (f x).snd)
-              x₀
-  unfolding Bundle.ContinuousAlternatingMap.vector_prebundle Bundle.Trivialization.to_fun'
+        ↔ ContinuousWithinAt (λ x. (f x).proj) s x₀
+        ≡ ((trivialization_at F₁ E₁ x₀).base_set ∩ (trivialization_at F₂ E₂ x₀).base_set)
+        ≡ (trivialization_at F₁ E₁ x₀).base_set ∩ (trivialization_at F₂ E₂ x₀).base_set
+        ≡ (λ a. a.proj)
+        ≡ Bundle.Trivialization.continuous_alternating_map 𝕜 ι
+        ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ where
+        ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+        ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+        ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+        ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+        ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
+        ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+        ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄ f
+        ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄ f
+        ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄ ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄
+        ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
+        ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄}
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
+        ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
+        ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
+        ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ where
+        ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄ ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄
+        ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
+        ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
+        ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
+        ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ where
+        ⦃he₂ : MemTrivializationAtlas e₂⦄
+        ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₁' : Trivialization.IsLinear 𝕜 e₁'⦄
+        ⦃lin𝕜e₁ : Trivialization.IsLinear 𝕜 e₁⦄ ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄
+        ⦃lin𝕜e₂ : Trivialization.IsLinear 𝕜 e₂⦄ ⦃lin𝕜e₂' : Trivialization.IsLinear 𝕜 e₂'⦄ (b : B)
+        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ where
+        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
+        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
+        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
+        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
+        ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
+        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
+        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+        ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
+        ⦃mod𝕜E₂ : (x : B₂) → Module 𝕜 (E₂ x)⦄ ⦃tB₂ : TopologicalSpace B₂⦄
+        ⦃mod𝕜E₂ : (x : B₂) → Module 𝕜 (E₂ x)⦄ ⦃tB₂ : TopologicalSpace B₂⦄
+        ⦃mtae₁ : MemTrivializationAtlas e₁⦄ ⦃mtae₁' : MemTrivializationAtlas e₁'⦄
+        ⦃mtae₂ : MemTrivializationAtlas e₂⦄ ⦃mtae₂' : MemTrivializationAtlas e₂'⦄
+        ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
+        ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
+        ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄
+        ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+        ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄
+        ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄
+        ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+        ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+        ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+        ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+        ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
+        ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+        ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+        ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃finι : Finite ι⦄
+        ⦃tE₂ : (x : B₂) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+        ⦃tE₂ : (x : B₂) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+        ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄ ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
+        ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄
+        ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄
+        ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
+        ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
+        ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
+        ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ (x₀ x : B₁) (y₀ y : B₂)
+        ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ {x₀ x : B₁} {y₀ y : B₂}
+      (f : X
+      (f : X
+      -- ### Vector (pre)bundle structure
+      -- The continuous `σ`-semilinear maps between two vector bundles form a fiber bundle.
+      -- The continuous `σ`-semilinear maps between two vector bundles form a vector bundle.
+      -- Topology on the total space of the continuous `σ`-semilinear maps between two "normable"
+      -- vector bundles over the same base.
+      base_set = e₁.base_set ∩ e₂.base_set;
+      comp
+      comp_continuous_alternating_map, comp_continuous_alternating_mapₗ
+      comp_continuous_alternating_map_clm
+      comp_continuous_linear_map, comp_continuous_linear_mapₗ
+      comp_continuous_linear_map_clm
+      comp_continuous_multilinear_map
+      Continuous-comp_continuous_linear_map_clm
+      continuous_alternating_map-is_linear as Pretrivialization-continuous_alternating_map-is_linear
+      continuous_alternating_map-is_linear {F₂} {E₂} {tF₂E₂} {e₂} = IsLinear.mk λ b hb.
+      continuous_alternating_map_congr, continuous_alternating_map_congr_left,
+      continuous_alternating_map_congr_apply
+      continuous_alternating_map_congr_right
+      continuous_alternating_map_congr_right_equiv
+      continuous_alternating_map_coord_change_apply {e₁'} {e₂} {e₂'} b hb L =
+      continuous_alternating_map_symm_apply' {e₂} {b} hb L =
       ContinuousAlternatingMap.in_coordinates ContinuousAlternatingMap.comp_continuous_linear_map
+      ContinuousAlternatingMap.in_coordinates ContinuousAlternatingMap.comp_continuous_linear_map
+      ContinuousAt-TotalSpace, ContinuousWithinAt-TotalSpace
+      ContinuousLinearMap.comp_continuous_alternating_map
       ContinuousLinearMap.comp_continuous_alternating_map
       ContinuousLinearMap.comp_continuous_multilinear_map
+      ContinuousLinearMap.comp_continuous_multilinear_map
       ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
-      FiberPrebundle.trivialization_of_mem_pretrivialization_atlas LinearMap.comp_multilinear_map
-      MultilinearMap.comp_linear_map VectorPrebundle.to_fiber_prebundle
-  ContinuousAlternatingMap_bundle f =
+      ContinuousMultilinearMap.comp_continuous_linear_map DFunLike.coe
+      fiber_bundle as ContinuousAlternatingMap-fiber_bundle,
+      fiber_bundle {E₂} = VectorPrebundle.to_fiber_bundle (vector_prebundle 𝕜 ι F₁ E₁ F₂ E₂)
       FiberBundle.ContinuousAt-TotalSpace _ ⦃tFE = _⦄
-        ⦃fbFE = Bundle.ContinuousAlternatingMap.fiber_bundle⦄ f
-
--- ── rulesets
-pub ruleset simps = (FiberBundle.trivialization_at-ContinuousAlternatingMap-base_set,
+      FiberBundle.ContinuousWithinAt-TotalSpace _ ⦃tFE = _⦄
+      FiberPrebundle.trivialization_of_mem_pretrivialization_atlas LinearMap.comp_multilinear_map
+      FiberPrebundle.trivialization_of_mem_pretrivialization_atlas LinearMap.comp_multilinear_map
+      instance abbrev pub fiber_bundle {ℓ₇} :
+      instance abbrev pub topological_space_total_space {ℓ₇} :
+      instance pub continuous_alternating_map-is_linear {ℓ₆ ℓ₇} :
+      instance pub mem_trivialization_atlas_continuous_alternating_map {ℓ₆ ℓ₇} :
+      instance pub vector_bundle {ℓ₇} :
+      mem_trivialization_atlas_continuous_alternating_map as Trivialization-mem_trivialization_atlas_continuous_alternating_map
+      mem_trivialization_atlas_continuous_alternating_map {tF₁E₁} {tF₂E₂} {e₁} {e₂} ⦃he₁⦄ ⦃he₂⦄ =
+      mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
+      mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄
+      mod _ {ℓ₆ ℓ₇} ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
+      mod _ {ℓ₆ ℓ₇} ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄
+      MultilinearMap.comp_linear_map VectorPrebundle.to_fiber_prebundle
+      MultilinearMap.comp_linear_map VectorPrebundle.to_fiber_prebundle
+      open_base_set' = IsOpen.inter e₁.open_base_set' e₂.open_base_set';
+      open_target' = IsOpen.prod (IsOpen.inter e₁.open_base_set' e₂.open_base_set') IsOpen.univ;
+      proj_to_fun' = λ _ _. in_refl;
+      pub continuous_alternating_map_coord_change_apply :
+      pub continuous_alternating_map_symm_apply' :
+      pub from mathlib.Topology.VectorBundle.Basic.Bundle.Pretrivialization.IsLinear use mk
+      pub vector_prebundle-exists_coord_change-nonempty {ℓ₃ ℓ₅ ℓ₇} :
+      pub vector_prebundle-Pretrivialization-IsLinear'-is_linear_source {ℓ₄ ℓ₅} :
+      pub vector_prebundle-Pretrivialization-IsLinear'-is_linear_target {ℓ₆ ℓ₇} :
+      source_eq' = in_refl;
+      symm, to_continuous_linear_map, to_homeomorph, trans
+      target_eq' = in_refl;
+      to_partial_equiv = record {
+      topological_space_total_space as ContinuousAlternatingMap-topological_space_total_space,
+      topological_space_total_space {E₂} =
+      unfolding continuous_alternating_map continuous_alternating_map_coord_change to_fun'
+      unfolding continuous_alternating_map PartialEquiv.symm
+      unfolding continuous_alternating_map to_fun'
+      unfolding ContinuousAlternatingMap.vector_prebundle continuous_alternating_map Set
+      vector_bundle = VectorPrebundle.to_vector_bundle _
+      vector_bundle as ContinuousAlternatingMap-vector_bundle
+      vector_prebundle-exists_coord_change-nonempty E₁ E₂ = in_all λ _. Zero.nonempty
+      vector_prebundle-Pretrivialization-IsLinear'-is_linear_source e₁ ⦃x⦄ =
+      vector_prebundle-Pretrivialization-IsLinear'-is_linear_target e₂ ⦃x⦄ =
+      {X : Type ℓ₈} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} {x₀ : X}
+      {X : Type ℓ₈} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x₀ : X}
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      };
+      → ContinuousAt ⦃tY = Bundle.ContinuousAlternatingMap.topological_space_total_space⦄ f x₀
+      → ContinuousWithinAt ⦃tY = Bundle.ContinuousAlternatingMap.topological_space_total_space⦄ f s
+      ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+      ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄
+      ⦃cE₁ : (a : B₁) → Coded (E₁ a)⦄ ⦃gE₁ : (x : B₁) → AddCommGroup (E₁ x)⦄
+      ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄
+      ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
+      ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅}
+      ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B₁ → Type ℓ₅}
+      ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄ (x₀ : B) where
+      ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄ ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄
+      ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
+      ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄
+      ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄}
+      ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄}
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {B₁ : Type ℓ₃} ⦃cB₁ : Coded B₁⦄ (F₁ : Type ℓ₄)
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃ftι : Fintype ι⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
+      ⦃gE₁ : (x : B) → AddCommGroup (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄
+      ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄ ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄
+      ⦃gE₂ : (x : B) → AddCommGroup (E₂ x)⦄ ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄
+      ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ where
+      ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇}
+      ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (Bundle.TotalSpace F₁ E₁)⦄
+      ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ ⦃tF₁E₁ : TopologicalSpace (Bundle.TotalSpace F₁ E₁)⦄
+      ⦃mod𝕜E₁ : (x : B₁) → Module 𝕜 (E₁ x)⦄ ⦃tB₁ : TopologicalSpace B₁⦄
+      ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄ ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄
+      ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ {E₁ : B → Type ℓ₅} ⦃cE₁ : (a : B) → Coded (E₁ a)⦄
+      ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄
+      ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ {E₂ : B → Type ℓ₇} ⦃cE₂ : (a : B) → Coded (E₂ a)⦄
+      ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄ ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+      ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄ ⦃csm𝕜E₂ : (x : B) → ContinuousSMul 𝕜 (E₂ x)⦄
+      ⦃tB : TopologicalSpace B⦄ {F₁ : Type ℓ₄} ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄
+      ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+      ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+      ⦃tE₁ : (x : B₁) → TopologicalSpace (E₁ x)⦄ ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄
+      ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄
+      ⦃tF₁E₁ : TopologicalSpace (Bundle.TotalSpace F₁ E₁)⦄
+      ⦃tF₁E₁ : TopologicalSpace (Bundle.TotalSpace F₁ E₁)⦄ ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄
+      ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
+      ⦃tF₂E₂ : TopologicalSpace (Bundle.TotalSpace F₂ E₂)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
+      ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {B₂ : Type ℓ₆} ⦃cB₂ : Coded B₂⦄ (F₂ : Type ℓ₇) ⦃cF₂ : Coded F₂⦄
+      ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
+      ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄ {F₂ : Type ℓ₆} ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄
+      ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃tagE₂ : (x : B) → IsTopologicalAddGroup (E₂ x)⦄
+    --
+    --
+    --
+    -- ### Continuous alternating map between fibers written in coordinates
+    -- ### Lemmas about `trivialization_at` for the bundle of continuous alternating maps
+    -- (i ∈ {1, 2}), then
+    -- `Bundle.Pretrivialization.continuous_alternating_map 𝕜 ι e₁ e₂` and
+    -- `Bundle.Pretrivialization.continuous_alternating_map 𝕜 ι e₁' e₂'` of the bundle of continuous
+    -- `Bundle.Trivialization.continuous_linear_equiv_at`, so that
+    -- `Bundle.Trivialization.symm_l` in the definition, instead of
+    -- `continuous_alternating_map 𝕜 ι e₁ e₂` is the induced pretrivialization
+    -- `continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂ e₂'` is the
+    -- `in_coordinates F E F' E' x₀ x y₀ y ϕ`
+    -- `in_coordinates` is defined everywhere.
+    -- alternating maps.
+    -- Assume `eᵢ` and `eᵢ'` are trivializations of the bundles `Eᵢ` over base `B` with fiber `Fᵢ`
+    -- become a trivialization, after the bundle of continuous semilinear maps is equipped with the
+    -- between pulled back bundles.
+    -- between the fibers `E₁ x` and `E₂ y` of two vector bundles `E` and `E'`,
+    -- coordinate change function between the two induced (pre)trivializations
+    -- defined even when `x` and `y` live in different base sets.
+    -- for the continuous `σ`-semilinear maps from `E₁` to `E₂`. That is, the map which will later
+    -- given by the vector bundles `E₁` and `E₂`.
+    -- Given trivializations `e₁`, `e₂` for vector bundles `E₁`, `E₂` over a base `B`,
+    -- Given trivializations `e₁`, `e₂` in the atlas for vector bundles `E₁`, `E₂` over a base `B`,
+    -- However, note that `in_coordinates` is
+    -- is a coordinate change of this continuous linear map
+    -- It is defined by composing `ϕ` with appropriate coordinate changes
+    -- of a trivialization of the bundle of continuous alternating maps,
+    -- Rewrite `in_coordinates` using continuous linear equivalences.
+    -- right topological vector bundle structure.
+    -- see `FiberBundle.trivialization_at-ContinuousAlternatingMap_apply`.
+    -- See also `ContinuousAlternatingMap.in_coordinates-eq`.
+    -- the induced trivialization for the continuous `σ`-semilinear maps from `E₁` to `E₂`,
+    -- Therefore, it is also convenient when working with the bundle of continuous alternating maps
+    -- This is the (second component of the) underlying function
+    -- w.r.t. the chart around `x₀` and the chart around `y₀`.
+    -- We use the operations `Bundle.Trivialization.continuous_linear_map_at` and
+    -- When `ϕ` is a continuous alternating map
+    -- whose base set is `e₁.base_set ∩ e₂.base_set`.
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    Bundle-Pretrivialization-IsLinear-encodes, Bundle-Pretrivialization-IsLinear-mere, VectorBundle,
     Bundle.Trivialization.base_set-continuous_alternating_map,
+    Coded, El, Nonemptyᵖ, U, U-coded, ap, dec, enc, fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_ex,
+    CommSemiring-to_semiring, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    continuous_alternating_map 𝕜 ι {F₁} {E₁} {F₂} {E₂} e₁ e₂ ⦃he₁⦄ ⦃he₂⦄ =
+    continuous_alternating_map 𝕜 ι {F₁} {F₂} e₁ e₂ = record {
+    continuous_alternating_map-is_linear as Bundle-Pretrivialization-continuous_alternating_map-is_linear
+    continuous_alternating_map_coord_change 𝕜 ι e₁ e₁' e₂ e₂' b =
+    continuous_alternating_map_symm_apply'-nonempty 𝕜 ι E₁ E₂ = in_all λ _. nonempty_of_inhabited
+    ContinuousAdd, ContinuousAt, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-coded,
+    ContinuousAlternatingMap, ContinuousAlternatingMap-add_comm_group,
+    ContinuousAlternatingMap-add_comm_monoid, ContinuousAlternatingMap-coded,
+    ContinuousAlternatingMap-continuous_const_smul,
+    ContinuousAlternatingMap-fun_like-coe, ContinuousAlternatingMap-has_module,
+    ContinuousAlternatingMap-inhabited
+    ContinuousAlternatingMap-is_topological_add_group, ContinuousAlternatingMap-topological_space
+    ContinuousAlternatingMap-normed_add_comm_group, ContinuousAlternatingMap-normed_space
+    ContinuousLinearMap-continuous_map_class, ContinuousLinearMap-fun_like,
+    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module, ContinuousOn, ContinuousOnᵖ,
+    ContinuousLinearMap-topological_space
+    ContinuousOn-continuous_alternating_map_coord_change {𝕜} {ι} {F₁} {F₂} {e₁} {e₁'} {e₂} {e₂'} =
+    ContinuousWithinAt, IsInducing, IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_add,
+    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_comm_ring,
+    fiber_bundle as Bundle-ContinuousAlternatingMap-fiber_bundle,
+    FiberBundle, MemTrivializationAtlas, MemTrivializationAtlas-encodes, MemTrivializationAtlasᵖ,
     FiberBundle.trivialization_at-ContinuousAlternatingMap-source,
     FiberBundle.trivialization_at-ContinuousAlternatingMap-target)
-
-pub ruleset mfld_simps = (FiberBundle.trivialization_at-ContinuousAlternatingMap-source,
     FiberBundle.trivialization_at-ContinuousAlternatingMap-target)
+    Field-to_division_ring, Field-to_semifield, LinearMap-coded, LinearMap-fun_like,
+    Finite, Finite-of_fintype, Fintype, Set, nonempty_of_inhabited, set_of, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌
+    in_coordinates {E₂} x₀ x y₀ y ϕ =
+    in_coordinates-eq {E₂} {x₀} {x} {y₀} {y} hx hy = ext λ v.
+    in_refl, nonempty_elim, obtain, out_and, out_eq, out_ex, refl, subst, subst⁻¹, sym, ∀ᵖ, ∃ᵖ, ∃₄ᵖ,
+    LinearMap-semilinear_map_class, Module, Module-to_distrib_mul_action, MulZeroClass-to_zero,
+    mem-base_set-trivialization_at, mem_trivialization_atlas_trivialization_at, trivialization_at
+    mem_trivialization_atlas_continuous_alternating_map as Bundle-Trivialization-mem_trivialization_atlas_continuous_alternating_map
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+    mod _ {ℓ₁ ℓ₂} (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type ℓ₂) ⦃cι : Coded ι⦄
+    mod _ {ℓ₁ ℓ₃} (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {B : Type ℓ₃}
+    NegZeroClass-to_zero, RingHomInvPair-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
+    Prod-topological_space, PseudoMetricSpace-to_uniform_space, TopologicalSpace,
+    pub continuous_alternating_map_symm_apply'-nonempty {ℓ₁ ℓ₂ ℓ₃ ℓ₅ ℓ₇} :
+    pub ContinuousOn-continuous_alternating_map_coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+    pub from mathlib.Analysis.Normed.Module.Alternating.Basic.ContinuousAlternatingMap use
+    pub from mathlib.Data.Bundle.Bundle.TotalSpace use mk, mk_inj
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
+    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Pretrivialization use
+    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
+    pub from mathlib.Topology.VectorBundle.Basic.Bundle.Pretrivialization use IsLinear
+    pub from mathlib.Topology.VectorBundle.Basic.Bundle.Trivialization use
+    pub in_coordinates-eq {ℓ₈} :
+    pub mod IsLinear where
+    pub trivialization_at-continuous_alternating_map :
+    pub trivialization_at-ContinuousAlternatingMap-base_set :
+    pub trivialization_at-ContinuousAlternatingMap-source :
+    pub trivialization_at-ContinuousAlternatingMap-target :
+    pub trivialization_at-ContinuousAlternatingMap_apply :
+    SemilinearMapClass-to_add_hom_class, SemilinearMapClass-to_mul_action_semi_hom_class,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    smul_comm_class_self
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, Zero-nonempty, map-add, mul_zero_class_of_semiring,
+    topological_space_total_space as Bundle-ContinuousAlternatingMap-topological_space_total_space,
+    trivialization_at-continuous_alternating_map = refl
+    trivialization_at-ContinuousAlternatingMap-base_set = refl
+    trivialization_at-ContinuousAlternatingMap-source = refl
+    trivialization_at-ContinuousAlternatingMap-target = refl
+    trivialization_at-ContinuousAlternatingMap_apply x = refl
+    unfoldable pub continuous_alternating_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+    unfoldable pub continuous_alternating_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+    unfoldable pub continuous_alternating_map_coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Pretrivialization use
+    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
+    unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle.Pretrivialization use
+    unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle.Trivialization use
+    unfoldable pub in_coordinates {ℓ₈} :
+    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle
+    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle
+    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle
+    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle
+    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle Bundle.Trivialization.to_fun'
+    unfolding Bundle.ContinuousAlternatingMap.vector_prebundle Set ◌∈ᵖ◌
+    unfolding Bundle.Pretrivialization.symm Bundle.Trivialization.continuous_linear_equiv_at
+    unfolding continuous_alternating_map_coord_change
+    UniformSpace-to_topological_space, map-Continuous, ◌→L⟨◌⟩◌
+    vector_bundle as Bundle-ContinuousAlternatingMap-vector_bundle
+    VectorPrebundle, trivialization_linear
+    }
+    ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧, ⟨◌⟩
+  -- ### Trivialization of the bundle of continuous alternating maps
+  ContinuousAlternatingMap_bundle f =
+  ContinuousAlternatingMap_bundle f =
+  from ContinuousAlternatingMap use
+  from Pretrivialization use
+  from Trivialization use
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+  pub ContinuousAlternatingMap_bundle {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+  pub ContinuousAlternatingMap_bundle {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use semilinear_map_class
+  pub from mathlib.Analysis.Normed.Module.Alternating.Basic.ContinuousAlternatingMap use
+  pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousOn use clm-comp
+  pub from mathlib.Base.Primitives.Eq use rec_refl
+  pub from mathlib.Data.Bundle.Bundle use TotalSpace
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-prod, mem-univ, mk-mem-prod
+  pub from mathlib.Topology.Algebra.Module.Alternating.Basic use ContinuousAlternatingMap
+  pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use ext
+  pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousLinearEquiv use
+  pub from mathlib.Topology.Constructions.SumProd.IsOpen use prod
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use mono
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter, univ
+  pub from mathlib.Topology.FiberBundle.Basic.FiberBundle use
+  pub from mathlib.Topology.FiberBundle.Trivialization.Bundle use Pretrivialization, Trivialization
+  pub from mathlib.Topology.VectorBundle.Basic.ContinuousOn use coord_change
+  pub mod ContinuousAlternatingMap where
+  pub mod ContinuousAlternatingMap where
+  pub mod Pretrivialization where
+  pub mod Pretrivialization where
+  pub mod Subset where
+  pub mod TotalSpace where
+  pub mod Trivialization where
+  pub mod Trivialization where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.LinearMap use comp_multilinear_map
+  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousLinearEquiv use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousLinearMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousLinearEquiv use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousLinearMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousLinearMap use
+  unfolding Bundle.ContinuousAlternatingMap.vector_prebundle Bundle.Trivialization.to_fun'
+  unfolding Bundle.ContinuousAlternatingMap.vector_prebundle Bundle.Trivialization.to_fun'
+--
+--
+--
+--
+-- # The vector bundle of continuous alternating multilinear maps
+-- ### Continuity of maps to the total space of the bundle of continuous alternating maps
+-- ### Pretrivialization of the bundle of continuous alternating maps
+-- `𝕜`-linear alternating maps from `E₁ x` to `E₂ x` indexed by `ι`, with model fiber the space of
+-- and `F₂`, and a finite index type `ι`. If `F₁` and `F₂` are normed spaces over a nontrivially
+-- Authors: Yury Kudryashov, Heather Macbeth, Floris van Doorn
+-- between two vector bundles over the same base.
+-- Consider topological vector bundles with fibers `E₁ x`, `E₂ x`, `x : B`, with model fibers `F₁`
+-- continuous `𝕜`-linear alternating maps from `F₁` to `F₂` indexed by `ι`.
+-- Copyright (c) 2026 Yury Kudryashov. All rights reserved.
+-- indexed by `ι`) using the `VectorPrebundle` construction.
+-- Modified by Anthropic, 2026-12-13
+-- norm-topology on the model fiber (the continuous `𝕜`-linear alternating maps from `F₁` to `F₂`
+-- normed field `𝕜`, then we define a vector bundle whose fiber is the space of continuous
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The topology on the total space is constructed from the trivializations for `E₁` and `E₂` and the
+-- We define the topological vector bundle of continuous alternating maps
+-- ── rulesets
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Analysis.Normed.Module.Alternating.Basic use
+from mathlib.Data.Bundle use Bundle-TotalSpace-coded
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Data use basics, sets
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.Module.Alternating.Basic use
+from mathlib.Topology.Algebra.Module.Alternating.Topology use
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+from mathlib.Topology.FiberBundle.Basic use
+from mathlib.Topology.FiberBundle.Trivialization use Bundle-Pretrivialization-coded
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+from mathlib.Topology.VectorBundle.Basic use
+mod ContinuousLinearEquiv where
+mod ContinuousLinearMap where
+mod ContinuousOn where
+mod Eq where
+mod IsOpen where
+mod LinearMap where
+mod Root where
+mod Set where
+pub from Bundle.ContinuousAlternatingMap use
+pub from Bundle.Pretrivialization use
+pub from Bundle.Trivialization use
+pub mod Bundle where
+pub mod Bundle where
+pub mod ContinuousAlternatingMap where
+pub mod ContinuousAlternatingMap where
+pub mod ContinuousAt where
+pub mod ContinuousWithinAt where
+pub mod FiberBundle where
+pub mod FiberBundle where
+pub ruleset mfld_simps = (FiberBundle.trivialization_at-ContinuousAlternatingMap-source,
+pub ruleset simps = (FiberBundle.trivialization_at-ContinuousAlternatingMap-base_set,
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap
+use mathlib.Algebra.Notation.Defs.Zero
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Data.Fintype.Basic.Nonempty
+use mathlib.Data.Prod.Basic.Prod
+use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
+use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
+use mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap
+use mathlib.Topology.Constructions.SumProd.IsInducing
+use mathlib.Topology.ContinuousOn.Continuous
+use mathlib.Topology.FiberBundle.Basic.FiberPrebundle
+use mathlib.Topology.FiberBundle.Basic.MemTrivializationAtlas
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+use mathlib.Topology.VectorBundle.Basic.VectorPrebundle

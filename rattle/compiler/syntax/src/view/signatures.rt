@@ -1,232 +1,232 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                access: Access::at(node, 1),
+                bounds: node.get(2),
+                bounds: node.get(2),
+                bounds: node.get(2),
+                default: node.get(3),
+                default: node.get(3),
+                least: node.get(1),
+                lifetime: node.get(0),
+                lifetimes: node.get(0),
+                name: node.get(0),
+                name: node.get(3),
+                pattern: node.get(0),
+                subject: node.get(1),
+                ty: node.get(1),
+                ty: node.get(2),
+            _ => GenericKind::Type {
+            _ => Parameter::Pattern {
+            _ => Predicate::Bounded {
+            attributes,
+            Form::ConstParameter => GenericKind::Const {
+            Form::LevelBound => Predicate::LevelBound {
+            Form::LevelParameter => GenericKind::Level,
+            Form::LifetimeParameter => GenericKind::Lifetime {
+            Form::Logic => Predicate::Logic { name: node.get(0) },
+            Form::Receiver => Parameter::Receiver {
+            has_star: node.get(1),
+            keyword: node.get(0),
+            kind,
+            name,
+            name: node.get(2),
+            text: node.get(3),
+            },
+            },
+            },
+            },
+            },
+            },
+            },
+        access: Access,
+        bounds: List<'a, Bound<'a>>,
+        bounds: List<'a, Bound<'a>>,
+        Clause {
+        default: Option<GenericArgument<'a>>,
+        default: Option<Type<'a>>,
+        ensures { result ≡ self.attributes }
+        ensures { result ≡ self.has_star }
+        ensures { result ≡ self.keyword }
+        ensures { result ≡ self.kind }
+        ensures { result ≡ self.name }
+        ensures { result ≡ self.name }
+        ensures { result ≡ self.text }
+        Generic {
+        let attributes = node.get(0);
+        let kind = match node.form() {
+        let name = node.get(1);
+        lifetime: Option<Ident<'a>>,
+        lifetimes: List<'a, Ident<'a>>,
+        match node.form() {
+        match node.form() {
+        name: Ident<'a>,
+        pattern: Pattern<'a>,
+        self.attributes
+        self.has_star
+        self.keyword
+        self.kind
+        self.name
+        self.name
+        self.text
+        subject: GenericArgument<'a>,
+        ty: Option<Type<'a>>,
+        ty: Type<'a>,
+        }
+        }
+        }
+        }
+        };
+    /// `&self`, `&'a mut self` and so on.
+    /// `for<lifetimes> subject: bounds`. The subject is a type or a lifetime.
+    /// `l >= 1`. A later pass checks that `least` is a level.
+    /// `level l`, a universe level.
+    /// `logic l`
+    /// `self` counts as a name here. A later pass checks where a type may be left out.
+    attributes: List<'a, Attribute<'a>>,
+    Bounded {
+    Const {
+    fn of(node: Subtree<'a>) -> Self {
+    fn of(node: Subtree<'a>) -> Self {
+    fn of(node: Subtree<'a>) -> Self {
+    fn of(node: Subtree<'a>) -> Self {
+    ghost denotes = { clause_of };
+    ghost denotes = { generic_of };
+    ghost denotes = { parameter_of };
+    ghost denotes = { predicate_of };
+    ghost role = { Role.of Sort.clause };
+    ghost role = { Role.of Sort.generic };
+    ghost role = { Role.of Sort.parameter };
+    ghost role = { Role.of Sort.predicate };
+    ghost shape = { Shape.syntax Sort.clause };
+    ghost shape = { Shape.syntax Sort.generic };
+    ghost shape = { Shape.syntax Sort.parameter };
+    ghost shape = { Shape.syntax Sort.predicate };
+    ghost { from Rattle.syntax.specs.Views use clause_of };
+    ghost { from Rattle.syntax.specs.Views use generic_of };
+    ghost { from Rattle.syntax.specs.Views use parameter_of };
+    ghost { from Rattle.syntax.specs.Views use predicate_of };
+    has_star: bool,
+    keyword: Ident<'a>,
+    kind: GenericKind<'a>,
+    Level,
+    LevelBound { name: Ident<'a>, least: Expr<'a> },
+    Lifetime { bounds: List<'a, Bound<'a>> },
+    Logic { name: Ident<'a> },
+    name: Ident<'a>,
+    name: Option<Ident<'a>>,
+    Pattern {
+    pub fn attributes(self) -> List<'a, Attribute<'a>>
+    pub fn has_star(self) -> bool
+    pub fn keyword(self) -> Ident<'a>
+    pub fn kind(self) -> GenericKind<'a>
+    pub fn name(self) -> Ident<'a>
+    pub fn name(self) -> Option<Ident<'a>>
+    pub fn text(self) -> Term<'a>
+    Receiver {
+    text: Term<'a>,
+    Type {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    },
+    },
+    },
+    },
+    },
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Views of generics, parameters and clauses.
-
+/// `for "processor" { text }`, the name has its quotes.
+/// `keyword name { text }`, `keyword* name { text }` or `ghost name: { text }`. In
+/// One part of a `where`, or a `logic l`. A later pass checks that it is last.
 ghost { from Rattle.syntax.specs.Ast use Sort };
 ghost { from Rattle.syntax.specs.Internal.Tree use Role, Shape };
-
+impl HasRole for Clause<'_> {
+impl HasRole for Generic<'_> {
+impl HasRole for Parameter<'_> {
+impl HasRole for Predicate<'_> {
+impl<'a> Clause<'a> {
+impl<'a> Generic<'a> {
+impl<'a> View<'a> for Clause<'a> {
+impl<'a> View<'a> for Generic<'a> {
+impl<'a> View<'a> for Parameter<'a> {
+impl<'a> View<'a> for Predicate<'a> {
+pub enum GenericKind<'a> {
+pub enum Parameter<'a> {
+pub enum Predicate<'a> {
+pub struct Clause<'a> {
+pub struct Generic<'a> {
 use crate::form::Form;
 use crate::view::expressions::Expr;
 use crate::view::items::Attribute;
 use crate::view::patterns::Pattern;
 use crate::view::types::{Access, Bound, GenericArgument, Type};
 use crate::view::{HasRole, Ident, List, Subtree, Term, View};
-
-#[derive(Clone, Copy)]
-pub struct Generic<'a> {
-    attributes: List<'a, Attribute<'a>>,
-    name: Ident<'a>,
-    kind: GenericKind<'a>,
 }
-
-impl<'a> Generic<'a> {
-    pub fn attributes(self) -> List<'a, Attribute<'a>>
-        ensures { result ≡ self.attributes }
-    {
-        self.attributes
-    }
-
-    pub fn name(self) -> Ident<'a>
-        ensures { result ≡ self.name }
-    {
-        self.name
-    }
-
-    pub fn kind(self) -> GenericKind<'a>
-        ensures { result ≡ self.kind }
-    {
-        self.kind
-    }
 }
-
-impl HasRole for Generic<'_> {
-    ghost role = { Role.of Sort.generic };
 }
-
-impl<'a> View<'a> for Generic<'a> {
-    ghost { from Rattle.syntax.specs.Views use generic_of };
-
-    ghost shape = { Shape.syntax Sort.generic };
-
-    ghost denotes = { generic_of };
-
-    fn of(node: Subtree<'a>) -> Self {
-        let attributes = node.get(0);
-        let name = node.get(1);
-        let kind = match node.form() {
-            Form::LifetimeParameter => GenericKind::Lifetime {
-                bounds: node.get(2),
-            },
-            Form::ConstParameter => GenericKind::Const {
-                ty: node.get(2),
-                default: node.get(3),
-            },
-            Form::LevelParameter => GenericKind::Level,
-            _ => GenericKind::Type {
-                bounds: node.get(2),
-                default: node.get(3),
-            },
-        };
-        Generic {
-            attributes,
-            name,
-            kind,
-        }
-    }
 }
-
-#[derive(Clone, Copy)]
-pub enum GenericKind<'a> {
-    Lifetime { bounds: List<'a, Bound<'a>> },
-    Type {
-        bounds: List<'a, Bound<'a>>,
-        default: Option<Type<'a>>,
-    },
-    Const {
-        ty: Type<'a>,
-        default: Option<GenericArgument<'a>>,
-    },
-    /// `level l`, a universe level.
-    Level,
 }
-
-/// One part of a `where`, or a `logic l`. A later pass checks that it is last.
-#[derive(Clone, Copy)]
-pub enum Predicate<'a> {
-    /// `for<lifetimes> subject: bounds`. The subject is a type or a lifetime.
-    Bounded {
-        lifetimes: List<'a, Ident<'a>>,
-        subject: GenericArgument<'a>,
-        bounds: List<'a, Bound<'a>>,
-    },
-    /// `l >= 1`. A later pass checks that `least` is a level.
-    LevelBound { name: Ident<'a>, least: Expr<'a> },
-    /// `logic l`
-    Logic { name: Ident<'a> },
 }
-
-impl HasRole for Predicate<'_> {
-    ghost role = { Role.of Sort.predicate };
 }
-
-impl<'a> View<'a> for Predicate<'a> {
-    ghost { from Rattle.syntax.specs.Views use predicate_of };
-
-    ghost shape = { Shape.syntax Sort.predicate };
-
-    ghost denotes = { predicate_of };
-
-    fn of(node: Subtree<'a>) -> Self {
-        match node.form() {
-            Form::Logic => Predicate::Logic { name: node.get(0) },
-            Form::LevelBound => Predicate::LevelBound {
-                name: node.get(0),
-                least: node.get(1),
-            },
-            _ => Predicate::Bounded {
-                lifetimes: node.get(0),
-                subject: node.get(1),
-                bounds: node.get(2),
-            },
-        }
-    }
 }
-
-#[derive(Clone, Copy)]
-pub enum Parameter<'a> {
-    /// `self` counts as a name here. A later pass checks where a type may be left out.
-    Pattern {
-        pattern: Pattern<'a>,
-        ty: Option<Type<'a>>,
-    },
-    /// `&self`, `&'a mut self` and so on.
-    Receiver {
-        lifetime: Option<Ident<'a>>,
-        access: Access,
-        name: Ident<'a>,
-    },
 }
-
-impl HasRole for Parameter<'_> {
-    ghost role = { Role.of Sort.parameter };
 }
-
-impl<'a> View<'a> for Parameter<'a> {
-    ghost { from Rattle.syntax.specs.Views use parameter_of };
-
-    ghost shape = { Shape.syntax Sort.parameter };
-
-    ghost denotes = { parameter_of };
-
-    fn of(node: Subtree<'a>) -> Self {
-        match node.form() {
-            Form::Receiver => Parameter::Receiver {
-                lifetime: node.get(0),
-                access: Access::at(node, 1),
-                name: node.get(3),
-            },
-            _ => Parameter::Pattern {
-                pattern: node.get(0),
-                ty: node.get(1),
-            },
-        }
-    }
 }
-
-/// `keyword name { text }`, `keyword* name { text }` or `ghost name: { text }`. In
-/// `for "processor" { text }`, the name has its quotes.
-#[derive(Clone, Copy)]
-pub struct Clause<'a> {
-    keyword: Ident<'a>,
-    has_star: bool,
-    name: Option<Ident<'a>>,
-    text: Term<'a>,
 }
-
-impl<'a> Clause<'a> {
-    pub fn keyword(self) -> Ident<'a>
-        ensures { result ≡ self.keyword }
-    {
-        self.keyword
-    }
-
-    pub fn has_star(self) -> bool
-        ensures { result ≡ self.has_star }
-    {
-        self.has_star
-    }
-
-    pub fn name(self) -> Option<Ident<'a>>
-        ensures { result ≡ self.name }
-    {
-        self.name
-    }
-
-    pub fn text(self) -> Term<'a>
-        ensures { result ≡ self.text }
-    {
-        self.text
-    }
 }
-
-impl HasRole for Clause<'_> {
-    ghost role = { Role.of Sort.clause };
 }
-
-impl<'a> View<'a> for Clause<'a> {
-    ghost { from Rattle.syntax.specs.Views use clause_of };
-
-    ghost shape = { Shape.syntax Sort.clause };
-
-    ghost denotes = { clause_of };
-
-    fn of(node: Subtree<'a>) -> Self {
-        Clause {
-            keyword: node.get(0),
-            has_star: node.get(1),
-            name: node.get(2),
-            text: node.get(3),
-        }
-    }
 }

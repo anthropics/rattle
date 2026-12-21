@@ -1,1135 +1,1135 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta, Edward Ayers
--- Modified by Anthropic, 2026-12-13
---
--- # Presieves
---
--- A presieve on an object `X` of a category `C` is an arbitrary predicate on morphisms with
--- codomain `X`. Unlike a sieve, a presieve is not required to be closed under precomposition.
--- Presieves are useful for specifying generating families of arrows before passing to the sieve
--- they generate.
---
--- This file develops the basic theory of presieves. It defines singleton presieves and presieves
--- `Presieve.of_arrows` associated to indexed families of arrows, together with binding and
--- pullback constructions. It also defines pullback and pushforward along a fixed morphism, the
--- associated Galois connection, and the category, diagram, and cocone determined by a presieve.
--- Finally, `Presieve.uncurry` realizes a presieve as a set in a sigma type.
---
--- Functorial operations induced by a functor between categories are developed in
--- `mathlib.CategoryTheory.Sites.Sieves.Functoriality`.
---
--- ## Tags
---
--- presieve, pullback
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Overᶜ
-use mathlib.CategoryTheory.Comma.Over.Basic.Over
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl, eq_to_hom_trans_assoc
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullback-encodes, HasPullback-mere, HasPullback-of, HasPullbacks, HasPullbackᵖ,
-    pullback, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-use mathlib.Core.Core.PSigma
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Order.CompleteLattice.Basic.Pi
-use mathlib.Order.CompleteLattice.Basic.Prop
-use mathlib.Order.CompleteLattice.Defs.CompleteLattice
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ
-use mathlib.Order.GaloisConnection.Defs.GaloisConnection
-from mathlib.Prelude.Base use
-    Coded, El, El-prop, Enc, Mere, Nonemptyᵖ, PUnit, Subtype, U, ap, by_fields, by_prf, dec, enc,
-    eq_of_heq, fun_ext, heq_of_eq, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, in_true, logicᵖ,
-    nonempty_elim, obtain, obtain₃, of_true, out_all, out_and, out_eq, out_ex, out_false, prf,
-    propext, recode, refl, subst, subst⁻¹, sym, unbox, witness₂, witness₃, Π_coded, Ω, ∀ᵖ, ∃ᵖ, ∃₂,
-    ∃₃, ∃₄ᵖ, ↥◌, ◌<ᵖ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤ᵖ⟬◌⟭◌, ◌≤◌, ◌≤⟬◌⟭◌,
-    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          (λ i' _ r. rw (← r) (of_arrows-mk (Sigma.mk i i'))) l f r)
+                          Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_trans';
+                          Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).lt_iff_le_not_ge';
+                          {motive = λ Y w _. (f : Y ⟶⟨ 𝒞 ⟩ X) → w ≫ g i ≡ f → El (R Y f)}
+                        (mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.pullback f.snd b)
+                        (pullback-snd f.snd b))
+                        (Root.pullback k f) (pullback-snd k f))}
+                        (w₅ : Y ⟶⟨ 𝒞 ⟩ w)
+                        of_arrows-rec
+                        Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_antisymm';
+                        → El (of_arrows (W w w₃ w₄) (k w w₃ w₄) Y w₅) × w₅ ≫ w₃ ≡ f
+                        → El (R Y f)}
+                        ⦃lβ = λ _.
+                        ⦃lβ = λ _.
+                        ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_refl';
+                      (in_and ht (in_eq (Sigma.ext refl (heq_of_eq hv))))) ∣₁)) ∣₁),
+                      (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                      (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                      (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                      (λ i _ (l, r).
+                      of_arrows (λ (i : ι). Root.pullback (g i) f) (λ x. pullback-snd (g x) f)
+                      Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_sup_right';
+                      Sigma.mk
+                      unfold ◌<ᵖ◌ ◌≤ᵖ◌ in
+                      unfold ◌≤ᵖ◌ in
+                      unfold ◌≤ᵖ◌ in
+                      w' w,
+                      {motive = λ w w₃ w₄.
+                      ⦃lβ = λ _.
+                      ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
+                      ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
+                    (mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.pullback h f)
+                    (mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.pullback w.snd b)
+                    (of_arrows-mk i.fst) (of_arrows-mk i.snd))
+                    (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                    (pullback-snd h f))}
+                    (pullback-snd w.snd b)
+                    (uncurry s)}
+                    (v ≫ f i))}
+                    (λ f.
+                    El (
+                    in_ex (Sigma.mk x.fst g)
+                    let instance j = has_pullback {R = of_arrows Z g} f r in
+                    of_arrows-rec
+                    Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                    Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                    sym (mathlib.CategoryTheory.Category.Basic.Category.assoc k f g)
+                    unfold ◌≤ᵖ◌ in
+                    ∙ ap (λ n. n ≫ g) (out_eq (out_and hk).0)
+                    ∙ out_eq (out_and hm).0))
+                    ⦃lβ = λ _.
+                    ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_sup_left';
+                    ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).sup_le';
+                  (BoundedOrder-to_order_bot {α = (i : C) → (i ⟶⟨ 𝒞 ⟩ X) → Ω}).bot_le';
+                  (BoundedOrder-to_order_top {α = (i : C) → (i ⟶⟨ 𝒞 ⟩ X) → Ω}).le_top';
+                  (dec a)
+                  (in_eq (
+                  (out_and hk).1))
+                  (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                  (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                  (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                  bind-comp (g i.fst) {R = λ x x' x''. of_arrows (W x x' x'') (k x x' x'')}
+                  El (bind (of_arrows Z g) (λ x f H. of_arrows (W x f H) (k x f H)) Y f)}
+                  le_refl' =
+                  le_trans' =
+                  let instance iX' =
+                  let instance iX' =
+                  lt_iff_le_not_ge' =
+                  mathlib.CategoryTheory.Category.Basic.Category.assoc k f g
+                  of_arrows (λ (p : Sigma σ). Y p.fst p.snd) (λ p. g p.fst p.snd ≫ f p.fst) Z
+                  of_arrows-mk r)
+                  singleton (pullback-snd g f)
+                  to_le = record { le = ◌≤ᵖ◌ };
+                  to_lt = record { lt = ◌<ᵖ◌ };
+                  unfold ◌≤ᵖ◌ in
+                  unfold ◌≤ᵖ◌ in
+                  unfold ◌≤ᵖ◌ in
+                  unfold ◌≤ᵖ◌ in
+                  unfold ◌≤ᵖ◌ in
+                  {motive = λ _ k r.
+                  {P = λ w. ∃₃ λ g' f' H. El (of_arrows (W w f' H) (k w f' H) Y g') × g' ≫ f' ≡ f}
+                  λ _ h. obtain₃ h λ w _ w'.
+                  ∙ out_eq (out_and hk).0)
+                  ∙ out_eq (out_and hk).0))
+                  ∣ (hf,
+                  ≡ x}
+                  ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).inf_le_left';
+                  ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).inf_le_right';
+                  ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_inf';
+                (HEq.refl g),
+                (in_and (in_eq (mathlib.CategoryTheory.Category.Basic.Category.comp-id fg)) r))
+                (in_eq (
+                (in_ex k (in_and in_refl (out_and hk).1))),
+                (out_and hk).1,
+                (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+                (sym (mathlib.CategoryTheory.Category.Basic.Category.comp-id k)
+                (λ x. x.0.fst)
+                (λ x. x.0.snd)
+                El (
+                El (of_arrows (λ (i : ι). Root.pullback (g i) f) (λ x. pullback-snd (g x) f) T h)}
+                eq_to_hom_refl Z (in_eq (sym h ∙ h)),
+                in_and
+                le_antisymm' =
+                let instance j = has_pullback {R = singleton g} f r in
+                mathlib.CategoryTheory.Category.Basic.Category.id-comp)))
+                mathlib.CategoryTheory.Category.Basic.Category.id-comp, El-prop)))
+                obtain
+                of_arrows-rec
+                rw (← h') (in_ex i.fst (in_ex w.snd (in_ex i.snd (in_ex hf (in_and hg in_refl))))))
+                Set.mem-i_union.1 (
+                singleton-mk)
+                to_preorder = record {
+                unfold ◌≤ᵖ◌ in
+                unfold ◌≤ᵖ◌ in
+                unfold ◌≤ᵖ◌ in
+                V k
+                W (Z i.fst) (g i.fst) (of_arrows-mk i.fst) i.snd)
+                w ∈ uncurry s
+                X (of_arrows-idx {f = f} {g = i.0.snd} unfold uncurry Set ◌∈ᵖ◌ in i.1))
+                x.fst ≡ Y
+                {motive = λ Y f _.
+                {motive = λ Z v _. El (
+                };
+                × Sigma.mk
+                λ i.
+                λ j. of_arrows-mk (Sigma.mk i j))
+                → x ∈ ◌''◌ {β = Sigma λ Y. Y ⟶⟨ 𝒞 ⟩ B}
+                → x.snd ≍ a
+                ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).is_glb_s_inf';
+                ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).is_lub_s_sup';
+              (dec a) λ w (hu, h'). rw (← h') (pullback_arrows-mk w.fst w.snd hu))
+              (dec hx)
+              (grind only (of_arrows-hom-idx hg, eq_to_hom_trans_assoc (in_eq (sym h)) (in_eq h),
+              (h ⬝ (λ Z v. Sigma.mk {β = λ Y. Y ⟶⟨ 𝒞 ⟩ X} Z v ≡ᵖ Sigma.mk Y u) ⬝ in_refl)),
+              (HEq.refl x.snd),
+              (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+              (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+              (λ (i : Sigma λ (i : ι). j (Z i) (g i) (of_arrows-mk i)).
+              (λ (i : ↥ (uncurry (of_arrows X f))).
+              (λ Y u hu h h'. rw (Sigma.ext h h') (in_ex (Sigma.mk Y u) (in_and hu in_refl))) a refl
+              bot_le' =
+              El (of_arrows (λ p. Y p.fst p.snd) (λ p. g p.fst p.snd ≫ f p.fst) W u)}
+              eq_to_hom_refl _ in_refl in
+              f = t.1.1.0;
+              fac' = t.1.1.1.1.1;
+              g = t.1.0;
+              hf' = t.1.1.1.0;
+              hg' = t.1.1.1.1.0;
+              in_and
+              in_ex fg
+              in_ex k (
+              in_refl)
+              le_sup_left' =
+              le_sup_right' =
+              le_top' =
+              of_arrows-rec
+              of_arrows-rec
+              r singleton-mk
+              rw (of_arrows-hom-idx x, eq_to_hom_trans_assoc _ _, eq_to_hom_refl Z _,
+              Sigma.mk {β = λ W. W ⟶⟨ 𝒞 ⟩ X} Z g
+              singleton-cases_on {motive = λ _ a _. g ≍ a → f ≡ g} a (λ h. sym (eq_of_heq h))
+              subst (λ m. El (R Z m))
+              subst⁻¹ (λ i. El (singleton (f default) (Y i) (f i))) (Subsingleton.elim i default)
+              sup = SemilatticeSup-sup;
+              sup_le' =
+              to_bot = record { bot = ⊥ₒ };
+              to_partial_order = record {
+              to_top = record { top = ⊤ };
+              unfold ◌≤ᵖ◌ in
+              unfold ◌≤ᵖ◌ in
+              Y = t.0;
+              {motive = λ _ h r.
+              {motive = λ T h _.
+              {motive = λ Y a _.
+              {P = λ (w : Sigma λ Y. Y ⟶⟨ 𝒞 ⟩ X).
+              };
+              λ _ k r.
+              λ i e. subst (λ z. z ∈ uncurry (of_arrows Y f)) e (of_arrows-mk i))
+              λ i. f (of_arrows-idx unfold uncurry Set ◌∈ᵖ◌ in i.1)
+              λ i. obtain (Surjective.unfold ha i) λ j h. rw (← h) (of_arrows-mk j))
+              λ ij. k (Z ij.fst) (g ij.fst) (of_arrows-mk ij.fst) ij.snd ≫ g ij.fst
+              λ k. pullback_arrows-mk (Z k) (g k) (of_arrows-mk k),
+              λ w (hg, h').
+              ∈ Set.range λ j. Sigma.mk {β = λ W. W ⟶⟨ 𝒞 ⟩ X} (Y j) (f j)}
+              ∣ (Sigma.mk Y f,
+              ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
+              ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
+            (in_all₃ λ _ _ x. x ⬝ of_arrows Y f ⬝ of_arrows-mk default)
+            (in_all₃ λ Z g. Prf.ind go))
+            (of_arrows-le_iff.1 λ i.
+            (pullback-snd h f ⦃pulfg = Presieve.has_pullback {R = R} f hRh⦄)
+            (pullback_arrows-mk Z g singleton-mk))
+            (Root.pullback h f ⦃pulfg = Presieve.has_pullback {R = R} f hRh⦄)
+            (singleton-unfold f Y₂ a t (λ x x'. PSigma.mk {β = λ Y₁. Y₁ ⟶⟨ 𝒞 ⟩ X} Y₁ f ≡ᵖ (x, x'))
+            (λ a.
+            (λ s. (s.Y, (s.g, (s.f, (s.hf', (s.hg', s.fac'))))))
+            (λ t. record {
+            ap (λ k. eq_to_hom (𝒞 ˢᵗ) (in_eq p) ≫ k) of_arrows-eq-eq_to_hom-comp-hom-idx
+            inf = Lattice-inf;
+            inf_le_left' =
+            inf_le_right' =
+            le_inf' =
+            let e : eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (dec {P = Y i ≡ Y i} in_refl))) ≡ _ =
+            let h = of_arrows-obj-idx hg in
+            let h = of_arrows-obj-idx x in
+            motive (Root.pullback h f) (pullback-snd h f) (pullback_arrows-mk Z h hRh))
+            obtain
+            obtain (out_ex hp) λ g hg. rw (← out_eq (out_and hg).0) (hle ⬝ Z ⬝ g ⬝ (out_and hg).1))
+            obtain (Set.mem-range.0 h)
+            obtain {P = λ w. w ∈ uncurry (t i.fst i.snd hf) × Sigma.map id (λ _ g. g ≫ i.snd) w ≡ x}
+            obtain₃ h λ g f hf (ht, hv). Set.mem-i_union.1 (
+            of_arrows-mk' (of_arrows-idx (of_arrows-idx x).1) (in_eq (sym h)) (
+            of_arrows-mk' (Sigma.mk Z g, hg) (in_eq (sym h))
+            of_arrows-rec {motive = λ i j _. El (of_arrows (Y ∘ a) (λ i. f (a i)) i j)}
+            Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+            Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+            pullback_arrows-rec
+            pullback_arrows-rec
+            Sigma.map id (λ _ g. g ≫ i.snd) '' uncurry (t i.fst i.snd unfold uncurry Set ◌∈ᵖ◌ in h)
+            singleton-cases_on
+            subst (λ z. z ∈ uncurry (singleton u)) (sym (Set.mem-singleton_iff.0 h)) singleton-mk)
+            t
+            to_order_bot = record {
+            to_order_top = record {
+            to_semilattice_sup = record {
+            witness₂ i in_refl (rw (e, Root.Category.id-comp)))
+            {motive = λ W u _.
+            {motive = λ Z g _.
+            {V : C} {u : V ⟶⟨ 𝒞 ⟩ X} → OfArrowsᴰ U g V u → El (of_arrows U (λ x. g x ≫ f) V (u ≫ f))
+            | bind_of_arrows-mkᴰ i Z g hg ↦ prf (mk i Z g hg)
+            | of_arrows-mkᴰ i ↦ prf (mk i)
+            | pullback_arrows-mkᴰ Z h hRh ↦ prf (mk Z h hRh)
+            })
+            };
+            };
+            };
+            λ _. Id.refl
+            λ a. rw (← a) singleton-mk)
+            λ g hg. rw (out_eq hg, eq_to_hom_refl _ _, Root.Category.id-comp) (of_arrows-mk i))
+            λ h. Exists.elim (out_ex h) λ m hm. Exists.elim (out_ex (out_and hm).1) λ k hk.
+            λ i Z v.
+            λ i. Set.mem-range.1 (∣ (i, refl) ∣₁),
+            λ ij. k (Z ij.fst) (g ij.fst) (of_arrows-mk ij.fst) ij.snd ≫ g ij.fst in
+            λ p. bind_of_arrows-mk p.fst (g p.fst p.snd) (of_arrows-mk p.snd))
+            λ r.
+            λ Z g. of_arrows-rec {motive = λ i j _. El (of_arrows Y f i j)} λ k. of_arrows-mk (a k)
+            → (g : Z ⟶⟨ 𝒞 ⟩ X) → El (R Z g)
+            → El (R V k)
+            → El (R Y f)
+            → El (singleton (pullback-snd g f) V k)
+            → HasPullback f g)
+            → OfArrowsᴰ {ι = Subtype λ (x : Sigma λ Z. Z ⟶⟨ 𝒞 ⟩ X). R x.fst x.snd}
+            → PullbackArrowsᴰ f (singleton g) V k
+            ∀ᵖ λ g. g ≡ᵖ eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (out_eq h))) ≫ f i →ᵖ of_arrows Y f Z g}
+            ∙ eq_to_hom_trans_assoc (in_eq p) (in_eq (sym p)) _
+            ∙ rw (eq_to_hom_refl _ _) (Root.Category.id-comp _))
+            ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
+          (a b : Presieve 𝒞 X) → Lattice-inf a b ≤⟬ Le.mk ◌≤ᵖ◌ ⟭ a
+          (a b : Presieve 𝒞 X) → Lattice-inf a b ≤⟬ Le.mk ◌≤ᵖ◌ ⟭ b
+          (ha : Surjective a)
+          (has_pullbacks : (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ X)
+          (in_all₂
+          (in_all₃ λ _ g h. of_arrows-mk (record { obj = Over.mk g; property' = h }))
+          (in_all₃ λ i j a. obtain (out_ex a) λ u r. rw (← out_eq (r ⬝₀)) (Prf.ind go (r ⬝₁)))
+          (in_all₃ λ Z g hg.
+          (in_all₃ λ Z g x.
+          (le_antisymm (in_all₃ λ Z g hg. of_arrows-mk (Sigma.mk Z g, hg))
+          (mk : motive Y₁ f singleton-mk) {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X} (t : El (singleton f Y₂ a))
+          (of_arrows-le_iff.1 λ i. in_ex (g i) (in_and in_refl (of_arrows-mk i)))
+          (of_arrows-rec {motive = λ T h _. El (pullback_arrows f (of_arrows Z g) T h)}
+          (Over.forget_cocone 𝒞 X)
+          (sym (out_eq h))
+          (λ (t : BindOfArrowsᴰ Y₁ f R Y₂ a). elim t as (λ Y a t. El ⟪ motive Y a (prf t) ⟫) [
+          (λ (t : OfArrowsᴰ Y₁ f Y₂ a). elim t as (λ Y a t. El ⟪ motive Y a (prf t) ⟫) [
+          (λ (t : PullbackArrowsᴰ f R Y₂ a). elim t as (λ Y a t. El ⟪ motive Y a (prf t) ⟫) [
+          (λ a.
+          (λ h. Exists.elim (out_ex h) λ k hk.
+          (λ h. Exists.elim (out_ex h) λ k hk. in_ex (k ≫ f) (
+          (λ i.
+          ])
+          ])
+          ])
+          bind_of_arrows-rec
+          by_fields (_ × (_ × (_ × (_ × (_ × _)))))
+          dec (obtain (out_ex (Exists.choose_spec (enc (of_arrows_surj f g hf)))) λ _ x. x)
+          dec (obtain (out_ex (Exists.choose_spec (enc (of_arrows_surj f g hf)))) λ x _. x)
+          El (pullback_arrows f R (Root.pullback h f) (pullback-snd h f))
+          Eq.rec {motive = λ x _. (x' : El (singleton f x.0 x.1)) → motive x.0 x.1 x'} (λ _. mk)
+          g : ((i : _) → El (R (Y i) (f i))) → (W a : _) → El (of_arrows Y f W a) → El (R W a)
+          g h W a m = nonempty_elim m (k h)
+          g ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq (sym of_arrows-obj-idx)) ≫ f of_arrows-idx
+          hg
+          in_all₃
+          in_all₃ λ Z g.
+          is_glb_s_inf' =
+          is_lub_s_sup' =
+          k : ((i : _) → El (R (Y i) (f i))) → {W a : _} → OfArrowsᴰ Y f W a → El (R W a)
+          k h (of_arrows-mkᴰ i) = h i
+          le_antisymm
+          let p = of_arrows-obj-idx in
+          Nonempty.intro (record { Y = Y; g = g; f = f; hf' = hf; hg' = hg; fac' = in_eq fac }))
+          of_arrows (λ i. W (Z i.fst) (g i.fst) (of_arrows-mk i.fst) i.snd)
+          of_arrows-rec {motive = λ W u _. El (bind_of_arrows X f (λ i. of_arrows (Y i) (g i)) W u)}
+          Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
+          propext
+          R ≡ of_arrows Y f
+          singleton-cases_on {motive = λ W h _. El (pullback_arrows f (singleton g) W h)} a
+          sym (
+          t)
+          t)
+          t)
+          to_bounded_order = record {
+          to_inf_set = record { s_inf = s_inf };
+          to_lattice = record {
+          to_sup_set = record { s_sup = s_sup };
+          {f : Y ⟶⟨ 𝒞 ⟩ X} (has_pullback : (Z : C) (h : Z ⟶⟨ 𝒞 ⟩ X) → El (R Z h) → HasPullback h f)
+          {motive = λ x x' _. ∃₂ λ i h. x' ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (dec h))) ≫ f i}
+          {motive = λ Z h.
+          {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X} (t : El (singleton f Y₂ a)) (mk : motive Y₁ f singleton-mk)
+          {Z₁ : C} {h₁ : Z₁ ⟶⟨ 𝒞 ⟩ X} (s : BindStruct S R h₁) {Z₂ : C} (h₂ : X ⟶⟨ 𝒞 ⟩ Z₂)
+          {σ : Type ν} ⦃cσ : Coded σ⦄ {X : C} {Y : ι → C} (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) (a : σ → ι)
+          {σ : Type ν} ⦃cσ : Coded σ⦄ {X : C} {Y : ι → C} (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) {a : σ → ι}
+          };
+          };
+          λ _ _ f _ x _. recode (has_limit_of_has_limits_of_shape (cospan f x))
+          λ a.
+          λ a. obtain (Set.mem-i_union.0 a) λ i hi. obtain (Set.mem-i_union.0 hi) λ hf hx.
+          λ h.
+          λ h.
+          λ hle. in_all₃ λ Z fg hp.
+          λ Y. fun_ext λ g. ap (R Y) (mathlib.CategoryTheory.Category.Basic.Category.comp-id g)
+          → El (R Y f)
+          → El (R Z h)
+          → HasPairwisePullbacks R
+          → HasPullback f g
+          → HasPullback h f
+          → HasPullbacks R f
+          → let instance i = has_pullback {R = R} f hRh in
+          → Mere (motive Y a t)⦄
+          → Mere (motive Y a t)⦄
+          → motive Y₂ a t
+          → motive Y₂ a t
+          → motive Z (g ≫ f i) (bind_of_arrows-mk i g hg))
+          → of_arrows (Y ∘ a) (λ i. f (a i)) ≡ of_arrows Y f
+          → of_arrows (Y ∘ a) (λ i. f (a i)) ≤ of_arrows Y f
+          → of_arrows Y f ≡ singleton (f default)
+          → of_arrows Y f ≤ R ↔ ((i : ι) → El (R (Y i) (f i)))
+          → s.g ≫ s.f ≫ h₂ ≡ h₁ ≫ h₂
+          → W Y f H i ⟶⟨ 𝒞 ⟩ Y)
+          → {g : Z ⟶⟨ 𝒞 ⟩ X} → El (R Z g)
+          ∃₃ λ (g : Z ⟶⟨ 𝒞 ⟩ Y) (f : Y ⟶⟨ 𝒞 ⟩ X) (H : El (S Y f)). El (R Y f H Z g) × g ≫ f ≡ h}
+          ≡ (λ f. Sigma.mk (Root.pullback f.snd b) (pullback-snd f.snd b)) '' uncurry s
+          ≡ of_arrows
+          ≡ of_arrows
+          ≡ pullback_arrows f (of_arrows Z g)
+          ≡ R ≤ᵖ⟬ CompleteLattice.to_complete_semilattice_inf.to_le ⟭ pullback f T
+          ≡ ⋃ λ (i : Sigma λ (Y : C). Y ⟶⟨ 𝒞 ⟩ X). ⋃ λ (h : i ∈ uncurry s).
+          ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).inf_le_left'
+          ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).inf_le_right'
+        (b : BindStruct S R h)
+        (dec H)
+        (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X)
+        (f : X ⟶⟨ 𝒞 ⟩ Y)
+        (g : (i : ι) → Z i ⟶⟨ 𝒞 ⟩ X) ⦃pulgf : (i : ι) → HasPullback (g i) f⦄
+        (g : (i : ι) → Z i ⟶⟨ 𝒞 ⟩ X) ⦃pulgf : (i : ι) → HasPullback (g i) f⦄
+        (g : Z ⟶⟨ 𝒞 ⟩ X) (hg : El (of_arrows Y f Z g))
+        (g : Z ⟶⟨ 𝒞 ⟩ Y i) (hg : El (R i Z g))
+        (h : Z ⟶⟨ 𝒞 ⟩ X) (hRh : El (R Z h))
+        (i : ι) (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ Y i) → El (R i Z g) → BindOfArrowsᴰ Y f R Z (g ≫ f i)
+        (in_all₃ λ W u.
+        (in_all₃ λ W u.
+        (j : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (of_arrows Z g Y f) → Type ν)
+        (k : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (H : El (of_arrows Z g Y f)) (i : j Y f H)
+        (mk : (i : ι) (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ Y₁ i) (hg : El (R i Z g))
+        (mk : (i : ι) → motive (Y₁ i) (f i) (of_arrows-mk i))
+        (mk : (i : ι) → motive (Y₁ i) (f i) (of_arrows-mk i)) {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X}
+        (mk : (Z : C) (h : Z ⟶⟨ 𝒞 ⟩ X) (hRh : El (R Z h))
+        (of_arrows-rec
+        (P : Presieve 𝒞 X) {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (P Y f)) → Category P
+        (Pi.complete_lattice
+        (Pi.complete_lattice
+        (s : BindStruct S R h) where
+        (S : Presieve 𝒞 X) → FullSubcategoryᶜ (Overᶜ 𝒞 X) (λ f. S f.left (Over.hom f)) ⥤ 𝒞
+        (t : El (of_arrows Y₁ f Y₂ a))
+        (W : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (H : El (of_arrows Z g Y f)) → j Y f H → C)
+        (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) (R : (i : ι) → Presieve 𝒞 (Y i)) → Presieve 𝒞 X
+        (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (R Y f) → (g : Z ⟶⟨ 𝒞 ⟩ X) → El (R Z g) → HasPullback f g
+        (λ a.
+        (λ a. obtain {P = λ Y. ∃₃ λ g f H. El (t Y f H x.fst g) × g ≫ f ≡ x.snd} (dec a) λ Y h.
+        (λ h. Set.mem-singleton_iff.1 (out_eq
+        (λ hle. in_all₃ λ Z g hg. hle ⬝ Z ⬝ (g ≫ f) ⬝ pushforward_apply_comp {R = R} hg,
+        ap (pushforward g) (sym (of_arrows-PUnit f))
+        Cocone.whisker (ObjectProperty.ι (Overᶜ 𝒞 X) λ f. S f.left (Over.hom f))
+        Eq.rec⁰
+        fun_ext
+        fun_ext λ h. ap (R W) (sym (mathlib.CategoryTheory.Category.Basic.Category.assoc h f g))
+        fun_ext λ Y. fun_ext λ f.
+        go (of_arrows-mkᴰ i) = i.1
+        go (of_arrows-mkᴰ k) = of_arrows-mk k
+        go (pullback_arrows-mkᴰ Z' h r) =
+        go :
+        go : {V : C} {k : V ⟶⟨ 𝒞 ⟩ X}
+        go : {V : C} {k : V ⟶⟨ 𝒞 ⟩ Y}
+        grind (GaloisConnection-pushforward-pullback, GaloisConnection.l-u-le)
+        grind (GaloisConnection-pushforward-pullback, GaloisConnection.le-u-l)
+        HasPairwisePullbacks.has_pullbacks {R = of_arrows X π} (of_arrows-mk a) (of_arrows-mk b)
+        HasPairwisePullbacks.mk
+        HasPullbacks.mk λ _ h _. recode (has_limit_of_has_limits_of_shape (cospan h f))
+        HasPullbacks.mk λ W a. of_arrows-rec {motive = λ W a _. HasPullback a f} pulgf
+        HasPullbacks.mk λ Z' h hh. dec (hh ⬝ (λ Z'' h'. HasPullbackᵖ h' f) ⬝ enc pulgf)
+        le_antisymm
+        le_antisymm
+        le_antisymm (in_all₃ λ _ _. of_arrows-rec {motive = λ k l _. El (R k l)} λ i. i.property')
+        let instance iX =
+        let R =
+        of_arrows-rec
+        of_true (simp (pushforward-le_iff_le-pullbackᵖ, logicᵖ))
+        out = enc i.has_pullbacks' ⬝ Y ⬝ Z ⬝ f ⬝ h₁ ⬝ g ⬝ h₂;
+        Prf.ind
+        Prf.ind
+        Prf.ind
+        propext
+        propext
+        propext
+        record {
+        where
+        witness₃ ⟨ Subtype (λ x. R x.fst x.snd) ⟩ (λ x. x.0.fst) (λ x. x.0.snd)
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {S : Presieve 𝒞 X}
+        {g : Y ⟶⟨ 𝒞 ⟩ S} (hf : El (of_arrows X f Y g)) where
+        {g : Z ⟶⟨ 𝒞 ⟩ X} (i : ι) (h : Z ≐ Y i) (hg : g ≡ eq_to_hom (𝒞 ˢᵗ) h ≫ f i)
+        {h : Z ⟶⟨ 𝒞 ⟩ X}
+        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) → El (bind_of_arrows Y₁ f R Y a) → Type ν}
+        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) → El (of_arrows Y₁ f Y a) → Type ν}
+        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) → El (of_arrows Y₁ f Y a) → Type ν}
+        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) → El (singleton f Y a) → Type μ} where
+        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ Y₁) → El (pullback_arrows f R Y a) → Type μ}
+        {P = λ Y.
+        {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} where
+        {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X}
+        {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X}
+        {R : Presieve 𝒞 X} where
+        {X : C} (R : Presieve 𝒞 X) ⦃pulC : Root.HasPullbacks 𝒞⦄ → HasPairwisePullbacks R
+        {X : C} (s : Presieve 𝒞 X) (t : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (s Y f) → Presieve 𝒞 Y)
+        {X : C} (s : Presieve 𝒞 X) ⦃pulC : Root.HasPullbacks 𝒞⦄ {B : C} (b : B ⟶⟨ 𝒞 ⟩ X)
+        {X : C} {R : Presieve 𝒞 X} {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃i : HasPullbacks R f⦄ {Z : C}
+        {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) {ι : Type μ} ⦃cι : Coded ι⦄ (Z : ι → C)
+        {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) {ι : Type μ} ⦃cι : Coded ι⦄ (Z : ι → C)
+        {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) → of_arrows (λ (_ : PUnit {μ}). Y) (λ _. f) ≡ singleton f
+        {X Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ X) ⦃pulgf : HasPullback g f⦄
+        {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {R : Presieve 𝒞 X} {g : Z ⟶⟨ 𝒞 ⟩ X} (hg : El (R Z g))
+        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 X) → pushforward f (pullback f R) ≤ R
+        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 X) ⦃pulRf : HasPullbacks R f⦄ → Presieve 𝒞 Y
+        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Y) (T : Presieve 𝒞 X)
+        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Y) → R ≤ pullback f (pushforward f R)
+        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) → GaloisConnection (pushforward f) (pullback f)
+        {Y : C} where
+        {Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {R : Presieve 𝒞 X} ⦃pulRf : HasPullbacks R f⦄ (Z : C)
+        {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} (i : ι) → El (of_arrows Y f (Y i) (f i))
+        {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {R : (i : ι) → Presieve 𝒞 (Y i)} (i : ι) {Z : C}
+        {Y₁ : C} {f : Y₁ ⟶⟨ 𝒞 ⟩ X} {R : Presieve 𝒞 X} ⦃pulRf : HasPullbacks R f⦄
+        {Y₁ : ι → C} {f : (i : ι) → Y₁ i ⟶⟨ 𝒞 ⟩ X}
+        {Y₁ : ι → C} {f : (i : ι) → Y₁ i ⟶⟨ 𝒞 ⟩ X} {R : (i : ι) → Presieve 𝒞 (Y₁ i)}
+        {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X} (t : El (bind_of_arrows Y₁ f R Y₂ a))
+        {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X} (t : El (of_arrows Y₁ f Y₂ a))
+        {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ Y₁} (t : El (pullback_arrows f R Y₂ a))
+        {α : Type μ} {X : α → C} {B : C} (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
+        {ι : Type μ} ⦃cι : Coded ι⦄ {S : C} {X : ι → C} (f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S)
+        {ι : Type μ} ⦃cι : Coded ι⦄ {U : ι → C} {X Y : C} (g : (i : ι) → U i ⟶⟨ 𝒞 ⟩ X)
+        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X)
+        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} (Z : ι → C) (g : (i : ι) → Z i ⟶⟨ 𝒞 ⟩ X)
+        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} {Y : ι → C} (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) {Z : C}
+        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {Z : C}
+        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} {Y₁ : ι → C} {f : (i : ι) → Y₁ i ⟶⟨ 𝒞 ⟩ X}
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄ {X : C} {Y : ι → C}
+        }
+        λ (Y : C) h. obtain₃ h λ g f hf (hg, fac).
+        λ a.
+        → ((P : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Ω) → El (P Y f) → El (P x x'))
+        → (P : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Ω) → El (P Y f)
+        → bind (of_arrows Z g) (λ x f H. of_arrows (W x f H) (k x f H))
+        → El (bind_of_arrows Y f R Z (g ≫ f i))
+        → El (of_arrows Y f Z g)
+        → El (P x x')
+        → El (Presieve.bind S R Z h)
+        → El (pullback f R Z g) ↔ El (R Z (g ≫ f))
+        → El (pushforward f R Z (g ≫ f))
+        → El (R Z h)
+        → El (singleton f x x')
+        → El (singleton f x x')
+        → HasPullback (π a) (π b)
+        → HasPullback h f
+        → HasPullbacks (of_arrows Z g) f
+        → HasPullbacks (singleton g) f
+        → HasPullbacks R f
+        → let instance i = has_pullback {R = R} f hRh in
+        → let instance iX =
+        → let instance iX =
+        → motive Y₂ a t
+        → motive Y₂ a t
+        → motive Y₂ a t
+        → motive Y₂ a t
+        → of_arrows (λ (f : Category R). f.obj.left) (λ f. Over.hom f.obj) ≡ R
+        → of_arrows (λ (i : ι). Root.pullback (g i) f) (λ x. pullback-snd (g x) f)
+        → of_arrows X f
+        → of_arrows Y f ≡ ⊥ₒ
+        → pullback (f ≫ g) R ≡ pullback f (pullback g R)
+        → pullback_arrows f (singleton g) ≡ singleton (pullback-snd g f)
+        → PullbackArrowsᴰ f R
+        → pushforward (f ≫ g) R ≡ pushforward g (pushforward f R)
+        → pushforward f (of_arrows U g) ≡ of_arrows U λ x. g x ≫ f
+        → pushforward f R ≤ T ↔ R ≤ pullback f T
+        → pushforward f R ≤ᵖ⟬ CompleteLattice.to_complete_semilattice_inf.to_le ⟭ T
+        → pushforward g (singleton f) ≡ singleton (f ≫ g)
+        → uncurry (bind s t)
+        → uncurry (of_arrows Y f) ≡ Set.range λ (i : ι). Sigma.mk (Y i) (f i)
+        → uncurry (pullback_arrows b s)
+        → ∃₂ λ (i : ι) (h : Y i ≐ Z). g ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (dec h))) ≫ f i
+        → ∃₃ λ (ι : U {ℓ ⊔ κ}) (Y : ι.carrier → C) (f : (i : ι.carrier) → Y i ⟶⟨ 𝒞 ⟩ X).
+        ∙ of_arrows-PUnit (f ≫ g)
+        ∙ pushforward-of_arrows {ι = PUnit {0}} (λ _. f) g
+        ≡ of_arrows (λ (p : Sigma σ). Y p.fst p.snd) λ p. g p.fst p.snd ≫ f p.fst
+        ⦃cj : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (a : El (of_arrows Z g Y f)) → Coded (j Y f a)⦄
+        ⦃m_motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) (t : El (bind_of_arrows Y₁ f R Y a))
+        ⦃m_motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) (t : El (of_arrows Y₁ f Y a)) → Mere (motive Y a t)⦄
+        ⦃m_motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) (t : El (of_arrows Y₁ f Y a)) → Mere (motive Y a t)⦄
+        ⦃m_motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ Y₁) (t : El (pullback_arrows f R Y a))
+        ⦃ppXπ : HasPairwisePullbacks (of_arrows X π)⦄ (a b : α)
+        ⦃pulC : Root.HasPullbacks 𝒞⦄ {X : C} (R : Presieve 𝒞 X) {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+        ⬝ g
+        ⬝ in_eq hg
+      (f : Y ⟶⟨ 𝒞 ⟩ X)
+      (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 X) ⦃pulRf : Presieve.HasPullbacks R f⦄
+      (H : El (bind S R Z h))
+      (h₁ : El (S Y f)) (h₂ : El (R Y f h₁ Z g))
+      (R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y)
+      (R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y) {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ X)
+      (R : Presieve 𝒞 X) {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) : Type (ℓ ⊔ κ) where
+      (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) (R : (i : ι) → Presieve 𝒞 (Y i))
+      (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Type (μ ⊔ ℓ ⊔ κ) where
+      -- If `g : Y ⟶ S` is in the presieve given by the indexed family `fᵢ`, this is a choice of
+      -- index such that `g ≡ fᵢ` modulo `eq_to_hom`. Note: This should generally not be used! If
+      -- possible, use the induction principle for the type `of_arrows` instead.
+      : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Type (μ ⊔ ℓ ⊔ κ) where
+      : (Y' : C) → (Y' ⟶⟨ 𝒞 ⟩ Y) → Type (ℓ ⊔ κ) where
+      : Type (ℓ ⊔ κ) where
+      abbrev pub coded : {P : Presieve 𝒞 X} → Coded (Category P)
+      abbrev pub singleton-cases_on :
+      abbrev pub singleton-rec :
+      coded =
+      coded = ObjectProperty.FullSubcategory.coded
+      encodes = by_prf λ x _ _. x
+      encodes = by_prf λ x _ _. x
+      encodes as HasPairwisePullbacks-encodes, mere as HasPairwisePullbacks-mere
+      fac = out_eq s.fac'
+      fac_assoc s h₂ = sym (Root.Category.assoc s.g s.f h₂) ∙ Reassoc.eq-whisker' (dec s.fac') h₂
+      has_pullback f ⦃i⦄ {Z} {h} h' = record { out = enc i.has_pullback' ⬝ Z ⬝ h ⬝ h' }
+      has_pullbacks ⦃i⦄ {Y} {Z} {f} h₁ {g} h₂ = record {
+      hf = s.hf'
+      hg s = dec s.hg'
+      instance abbrev pub coded : {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X} → Coded (BindStruct S R h)
+      instance abbrev pub encodes : Enc (HasPairwisePullbacks R)
+      instance abbrev pub encodes : {f : Y ⟶⟨ 𝒞 ⟩ X} → Enc (HasPullbacks R f)
+      instance pub mere : Mere (HasPairwisePullbacks R)
+      instance pub mere : {f : Y ⟶⟨ 𝒞 ⟩ X} → Mere (HasPullbacks R f)
+      le_antisymm
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mk has_pullback = record { has_pullback' = has_pullback }
+      mk has_pullbacks = record { has_pullbacks' = has_pullbacks }
+      obtain
+      of_arrows-comp-eq_of_Surjective {Y} f {a} ha = le_antisymm (of_arrows-comp-le f a) (
+      of_arrows-comp-le {Y} f a =
+      of_arrows-eq-eq_to_hom-comp-hom-idx =
+      of_arrows-hom-idx =
+      of_arrows-idx = Exists.choose (enc (of_arrows_surj f g hf))
+      of_arrows-le_iff {Y} {f} {R} = (λ h i. h ⬝ _ ⬝ _ ⬝ of_arrows-mk i, λ h. in_all₃ (g h))
+      of_arrows-obj-idx =
+      of_arrows_of_Unique {Y} f =
+      pub fac : s.g ≫ s.f ≡ h
+      pub fac_assoc :
+      pub has_pullback : (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃i : HasPullbacks R f⦄ {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X}
+      pub has_pullbacks : ⦃i : HasPairwisePullbacks R⦄ {Y Z : C} {f : Y ⟶⟨ 𝒞 ⟩ X}
+      pub hf : El (S s.Y s.f)
+      pub hg : {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X} (s : BindStruct S R h) → El (R s.Y s.f s.hf' Z s.g)
+      pub mk :
+      pub mk :
+      pub of_arrows-comp-eq_of_Surjective {ν} :
+      pub of_arrows-comp-le {ν} :
+      pub of_arrows-eq-eq_to_hom-comp-hom-idx :
+      pub of_arrows-hom-idx : f of_arrows-idx ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq of_arrows-obj-idx) ≫ g
+      pub of_arrows-le_iff : {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {R : Presieve 𝒞 X}
+      pub of_arrows-obj-idx : X of_arrows-idx ≡ Y
+      pub of_arrows_of_Unique : ⦃uqι : Unique ι⦄ {X : C} {Y : ι → C} (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X)
+      pub singleton-eq_iff_domain : (g : Y ⟶⟨ 𝒞 ⟩ X) → El (singleton f Y g) ↔ f ≡ g
+      pub singleton-le_iff : {R : Presieve 𝒞 X} → singleton f ≤ R ↔ El (R Y f)
+      pub singleton_self : El (singleton f Y f)
+      singleton-cases_on t mk = singleton-rec mk t
+      singleton-eq_iff_domain g =
+      singleton-le_iff {R} = (λ hf. hf ⬝ Y ⬝ f ⬝ singleton-mk, λ hf. in_all₃ λ Z g h. h ⬝ R ⬝ hf)
+      singleton-rec mk {Y₂} {a} t =
+      singleton_self = singleton-mk
+      unfoldable pub of_arrows-idx : ι
+      unfolding Nonemptyᵖ of_arrows ◌≤ᵖ◌
+      unfolding of_arrows-idx
+      unfolding of_arrows-idx
+      unfolding singleton ◌≤ᵖ◌
+      unfolding singleton ◌≤ᵖ◌
+      unfolding ◌≤ᵖ◌
+      unfolding ◌≤ᵖ◌
+      where
+      where
+      where
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Root.Category {ℓ, κ} C} {X : C} → Coded (Presieve 𝒞 X)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (R : Presieve 𝒞 X) {Y : C}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (R : Presieve 𝒞 X) → Ω
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {S : Presieve 𝒞 X}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {S : C}
+      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ (X : C) → Inhabited (Presieve 𝒞 X)
+      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (S : Presieve 𝒞 X)
+      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (s : Presieve 𝒞 X)
+      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (R : Presieve 𝒞 X)
+      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (R : Presieve 𝒞 Y)
+      {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X}
+      {S : Presieve 𝒞 X} {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} {g : Z ⟶⟨ 𝒞 ⟩ Y}
+      {X : C} (R : Presieve 𝒞 X) : Type (ℓ ⊔ κ) where
+      {X : ι → C} (f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S) {σ : ι → Type ν} ⦃cσ : (a : ι) → Coded (σ a)⦄
+      {Y : (i : ι) → σ i → C} (g : (i : ι) (j : σ i) → Y i j ⟶⟨ 𝒞 ⟩ X i)
+      }
+      → bind_of_arrows X f (λ i. of_arrows (Y i) (g i))
+      → BindStruct S R h
+      → El (bind S R Z (g ≫ f))
+      → Presieve 𝒞 X
+      → Presieve 𝒞 X
+      → Presieve 𝒞 Y
+      → Set (Sigma λ (Y : C). Y ⟶⟨ 𝒞 ⟩ X)
+      → Ω
+      ∃₄ᵖ λ (Y : C) (g : Z ⟶⟨ 𝒞 ⟩ Y) (f : Y ⟶⟨ 𝒞 ⟩ X) (H : El (S Y f)). R Y f H Z g ∧ᵖ g ≫ f ≡ᵖ h
+    (f : Y ⟶⟨ 𝒞 ⟩ X) where
+    -- `Presieve.bind-of_arrows-le-bind_of_arrows`.
+    -- A convenient constructor for a refinement of a presieve of the form `of_arrows`. This
+    -- a morphism in the family of presieves `R`
+    -- a morphism in the presieve `S`
+    -- between them in `Sieve.pullback_arrows_comm`.
+    -- Construct an object of `Category P`.
+    -- Construct the presieve given by the family of arrows indexed by `ι`.
+    -- contains a sieve obtained by `Sieve.bind` and `Sieve.of_arrows`, see
+    -- For all arrows `f` and `g` in `R`, the pullback of `f` and `g` exists.
+    -- Given a sieve `S` on `X : C`, its associated cocone `cocone S` is defined to be
+    -- Given a sieve `S` on `X : C`, its associated diagram `diagram S` is defined to be
+    -- of arrows in `S` to `C`.
+    -- presieve on `X`.
+    -- Pullback a presieve along a fixed map, by taking the pullback in the category.
+    -- The full subcategory of the over category C/X consisting of arrows which belong to a
+    -- the intermediate object
+    -- the natural cocone over the diagram defined above with cocone point `X`.
+    -- the natural functor from the full subcategory of the over category C/X consisting
+    -- The singleton presieve.
+    -- This is not the same as the underlying presieve of `Sieve.pullback`, but there is a relation
+    abbrev pub Category : (P : Presieve 𝒞 X) → Type (ℓ ⊔ κ)
+    abbrev pub category_mk :
+    abbrev pub cocone : (S : Presieve 𝒞 X) → Cocone (diagram S)
+    abbrev pub diagram :
+    bind b = in_ex b.Y (in_ex b.g (in_ex b.f (in_ex b.hf' (in_and b.hg' b.fac'))))
+    bind_of_arrows Y f R Y' a = ⟪ BindOfArrowsᴰ Y f R Y' a ⟫
+    bind_of_arrows-mk i {Z} g hg = prf (bind_of_arrows-mkᴰ i Z g hg)
+    bind_of_arrows-mkᴰ :
+    bind_of_arrows-rec {Y₁} {f} {R} {motive} mk {Y₂} {a} t = unbox (
     BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice,
+    Category P = ObjectProperty.FullSubcategory (Overᶜ 𝒞 X) λ f. P f.left (Over.hom f)
+    Category, Category-to_category_struct, Cocone, Comma-coded, Discrete-coded, FullSubcategoryᶜ,
+    category_mk P f hf = record { obj = Over.mk f; property' = hf }
+    cocone S =
+    Coded, El, El-prop, Enc, Mere, Nonemptyᵖ, PUnit, Subtype, U, ap, by_fields, by_prf, dec, enc,
+    complete_lattice X =
+    complete_lattice-inf-le_left X =
+    complete_lattice-inf-le_right X =
     CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
     CompleteLattice-to_inf_set, CompleteLattice-to_lattice, CompleteLattice-to_sup_set, Inhabited,
-    IsEmpty, Lattice-inf, Monotone, OrderBot-to_bot, OrderTop-to_top, PUnit-unique,
-    Pi-complete_lattice, Pi-inhabited, Prop-inhabited, SemilatticeSup-sup, Set, Set-Elem-sort,
-    Set-has_membership, Sigma, Surjective, Unique, Unique-inhabited, Unique-subsingleton, default,
+    diagram S = ObjectProperty.ι (Overᶜ 𝒞 X) (λ f. S f.left (Over.hom f)) ⋙ Over.forget 𝒞 X
+    encodes as Presieve-HasPairwisePullbacks-encodes, mere as Presieve-HasPairwisePullbacks-mere
+    encodes as Presieve-HasPullbacks-encodes, mere as Presieve-HasPullbacks-mere
     eq-bot_iff, id, le_antisymm, s_inf, s_sup, set_of, ⊤, ⊥ₒ, ⋃◌, ◌''◌, ◌∘◌, ◌≍◌, ｛◌｝ˢ
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Cocone, Comma-coded, Discrete-coded, FullSubcategoryᶜ,
+    eq_of_heq, fun_ext, heq_of_eq, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, in_true, logicᵖ,
+    exists_eq-of_arrows {X} R =
+    GaloisConnection-pushforward-pullback f =
+    has_pairwise_pullbacks R =
+    has_pullback f h' = search HasPullbacks.has_pullback
+    has_pullback_of_arrows {X} π a b =
+    has_pullbacks_of_arrows f Z g ⦃pulgf⦄ =
+    has_pullbacks_of_has_pullbacks as Presieve-has_pullbacks_of_has_pullbacks,
+    has_pullbacks_of_has_pullbacks R f =
+    has_pullbacks_singleton as Presieve-has_pullbacks_singleton
+    has_pullbacks_singleton f g ⦃pulgf⦄ =
     HasLimit-encodes, ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
+    HasPullback, HasPullback-encodes, HasPullback-mere, HasPullback-of, HasPullbacks, HasPullbackᵖ,
+    instance abbrev pub complete_lattice : (X : C) → CompleteLattice (Presieve 𝒞 X)
+    instance pub has_pairwise_pullbacks :
+    instance pub has_pullbacks_of_arrows {μ} :
+    instance pub has_pullbacks_of_has_pullbacks :
+    instance pub has_pullbacks_singleton :
+    IsEmpty, Lattice-inf, Monotone, OrderBot-to_bot, OrderTop-to_top, PUnit-unique,
+    le-pullback-pushforward f R =
+    mod _ {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) where
+    mod _ {μ} {Y₁ : C} {f : Y₁ ⟶⟨ 𝒞 ⟩ X}
+    mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ where
+    mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ {S : C} {X : ι → C} {f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S} {Y : C}
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C}
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {R : Presieve 𝒞 X}
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {S : Presieve 𝒞 X}
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {S : Presieve 𝒞 X}
+    Monotone-pullback f = GaloisConnection.Monotone-u (GaloisConnection-pushforward-pullback f)
+    Monotone-pushforward f = GaloisConnection.Monotone-l (GaloisConnection-pushforward-pullback f)
+    nonempty_elim, obtain, obtain₃, of_true, out_all, out_and, out_eq, out_ex, out_false, prf,
+    of_arrows Y f Y' a = ⟪ OfArrowsᴰ Y f Y' a ⟫
+    of_arrows-bind {X} Z g j W k =
+    of_arrows-cases_on {motive} t mk = of_arrows-rec {motive = motive} mk t
+    of_arrows-Category R =
+    of_arrows-eq-of_arrows-uncurry f =
+    of_arrows-mk i = prf (of_arrows-mkᴰ i)
+    of_arrows-mk' {Y} {f} {Z} {g} i h hg =
+    of_arrows-mkᴰ : (i : ι) → OfArrowsᴰ Y f (Y i) (f i)
+    of_arrows-pullback f {ι} Z g = fun_ext λ _. fun_ext λ _.
+    of_arrows-PUnit f = of_arrows_of_Unique _
+    of_arrows-rec {Y₁} {f} {motive} mk {Y₂} {a} t = unbox (
+    of_arrows_of_IsEmpty f = eq-bot_iff.1 (of_arrows-le_iff.1 (IsEmpty.forall_iff.1 tt))
+    of_arrows_surj {Y} f g hg =
+    Pi-complete_lattice, Pi-inhabited, Prop-inhabited, SemilatticeSup-sup, Set, Set-Elem-sort,
+    Presieve.pullback-id, Presieve.pushforward-id, Presieve.uncurry-pullback_arrows,
+    Presieve.singleton-eq_iff_domain, Presieve.bind-comp, Presieve.pullback_iff,
+    Presieve.uncurry-bind)
+    Presieve.uncurry-singleton, Presieve.singleton-le_iff, CategoryTheory.top_apply,
+    propext, recode, refl, subst, subst⁻¹, sym, unbox, witness₂, witness₃, Π_coded, Ω, ∀ᵖ, ∃ᵖ, ∃₂,
+    pub bind {ℓ κ} :
+    pub bind_of_arrows-mk :
+    pub bind_of_arrows-rec {ν} :
+    pub complete_lattice-inf-le_left : (X : C)
+    pub complete_lattice-inf-le_right : (X : C)
+    pub exists_eq-of_arrows : {X : C} (R : Presieve 𝒞 X)
+    pub f : Y ⟶⟨ 𝒞 ⟩ X
+    pub fac' : g ≫ f ≐ h
+    pub from mathlib.CategoryTheory.Category.Basic.Category use assoc, id-comp
+    pub g : Z ⟶⟨ 𝒞 ⟩ Y
+    pub GaloisConnection-pushforward-pullback :
+    pub has_pullback :
+    pub has_pullback' : (Z : C) (h : Z ⟶⟨ 𝒞 ⟩ X) → El (R Z h) → HasPullback h f
+    pub has_pullback_of_arrows {μ} :
+    pub has_pullbacks' :
+    pub hf' : El (S Y f)
+    pub hg' : El (R Y f hf' Z g)
+    pub le-pullback-pushforward :
+    pub mod Category where
+    pub Monotone-pullback : {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) → Monotone (pullback f)
+    pub Monotone-pushforward : {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) → Monotone (pushforward f)
+    pub of_arrows-bind {μ ν} :
+    pub of_arrows-cases_on {μ ν} :
+    pub of_arrows-Category : {S : C} (R : Presieve 𝒞 S)
+    pub of_arrows-eq-of_arrows-uncurry {μ} :
+    pub of_arrows-mk :
+    pub of_arrows-mk' {μ} :
+    pub of_arrows-pullback {μ} :
+    pub of_arrows-PUnit {μ} :
+    pub of_arrows-rec {ν} :
+    pub of_arrows_of_IsEmpty {μ} :
+    pub of_arrows_surj {μ} :
+    pub pullback-comp : {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Z) (g : X ⟶⟨ 𝒞 ⟩ Z)
+    pub pullback-id : (R : Presieve 𝒞 X) → pullback (𝟙⟨ 𝒞 ⟩ X) R ≡ R
+    pub pullback-singleton : {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ X) ⦃pulgf : HasPullback g f⦄
+    pub pullback_arrows-mk :
+    pub pullback_arrows-rec {μ} :
+    pub pullback_iff : {Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {R : Presieve 𝒞 X} {Z : C} {g : Z ⟶⟨ 𝒞 ⟩ Y}
+    pub pushforward-comp : {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Y) (g : X ⟶⟨ 𝒞 ⟩ Z)
+    pub pushforward-id : (R : Presieve 𝒞 X) → pushforward (𝟙⟨ 𝒞 ⟩ X) R ≡ R
+    pub pushforward-le_iff_le-pullback :
+    pub pushforward-of_arrows {μ} :
+    pub pushforward-pullback-le :
+    pub pushforward-singleton : {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+    pub pushforward_apply_comp :
+    pub singleton-fold : (f : Y ⟶⟨ 𝒞 ⟩ X) (x : C) (x' : x ⟶⟨ 𝒞 ⟩ X)
+    pub singleton-mk : {f : Y ⟶⟨ 𝒞 ⟩ X} → El (singleton f Y f)
+    pub singleton-unfold : (f : Y ⟶⟨ 𝒞 ⟩ X) (x : C) (x' : x ⟶⟨ 𝒞 ⟩ X)
+    pub uncurry-bind :
+    pub uncurry-of_arrows {μ} :
+    pub uncurry-pullback_arrows :
+    pub uncurry-singleton : {X Y : C} (u : Y ⟶⟨ 𝒞 ⟩ X) → uncurry (singleton u) ≡ ｛ Sigma.mk Y u ｝ˢ
+    pub Y : C
+    pullback, pullback-snd
+    pullback-comp f R g = fun_ext λ W.
+    pullback-id R =
+    pullback-singleton {Y} {Z} f g = fun_ext λ W. fun_ext λ h. propext (Prf.ind go,
+    pullback_arrows f R Y a = ⟪ PullbackArrowsᴰ f R Y a ⟫
+    pullback_arrows-mk Z h hRh = prf (pullback_arrows-mkᴰ Z h hRh)
+    pullback_arrows-mkᴰ : (Z : C) (h : Z ⟶⟨ 𝒞 ⟩ X) (hRh : El (R Z h))
+    pullback_arrows-rec {f} {R} {motive} mk {Y₂} {a} t = unbox (
+    pullback_iff = Iff.rfl
+    pushforward-comp f R g = fun_ext λ W. fun_ext λ fg.
+    pushforward-id R = fun_ext λ Z. fun_ext λ fg.
+    pushforward-le_iff_le-pullback f R T =
+    pushforward-le_iff_le-pullbackᵖ : {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Y) (T : Presieve 𝒞 X)
+    pushforward-le_iff_le-pullbackᵖ f R T = propext (pushforward-le_iff_le-pullback f R T)
+    pushforward-of_arrows {U} {X} g f =
+    pushforward-pullback-le f R =
+    pushforward-singleton f g =
+    pushforward_apply_comp {g} hg = in_ex g (in_and in_refl hg)
     Quiver-Hom-coded, WalkingPair-coded, discrete_category, has_limit_of_has_limits_of_shape, ◌ˢᵗ,
+    Set-has_membership, Sigma, Surjective, Unique, Unique-inhabited, Unique-subsingleton, default,
+    singleton f x x' = ∀ᵖ λ (P : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Ω). P Y f →ᵖ P x x'
+    singleton-fold f _ _ x = in_all λ P. in_all (x P)
+    singleton-mk {f} = singleton-fold f Y f λ _ x. x
+    singleton-unfold f _ _ x P = out_all (x ⬝ P)
+    uncurry-bind s t = Set.ext λ x.
+    uncurry-of_arrows {X} Y f = Set.ext λ x.
+    uncurry-pullback_arrows {X} s {B} b = Set.ext λ x.
+    uncurry-singleton {X} {Y} u = Set.ext λ x.
+    unfoldable pub bind_of_arrows :
+    unfoldable pub of_arrows : (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) → Presieve 𝒞 X
+    unfoldable pub pullback_arrows :
+    unfoldable pub singleton : (f : Y ⟶⟨ 𝒞 ⟩ X) → Presieve 𝒞 X
+    unfolding bind
+    unfolding bind uncurry Set.Unwrapᵖ Set.image Sigma.map ◌∈ᵖ◌
+    unfolding bind_of_arrows
+    unfolding bind_of_arrows
+    unfolding GaloisConnectionᵖ pullback pushforward
+    unfolding of_arrows
+    unfolding of_arrows
+    unfolding of_arrows pushforward ◌≤ᵖ◌
+    unfolding of_arrows ◌≤ᵖ◌
+    unfolding Presieve.bind
+    unfolding pullback
+    unfolding pullback
+    unfolding pullback
+    unfolding pullback pushforward ◌≤ᵖ◌
+    unfolding pullback_arrows
+    unfolding pullback_arrows
+    unfolding pullback_arrows
+    unfolding pushforward
+    unfolding pushforward
+    unfolding pushforward
+    unfolding singleton
+    unfolding singleton
+    unfolding singleton
+    unfolding singleton uncurry Set.Unwrapᵖ ◌∈ᵖ◌
+    unfolding uncurry Set Set.image ◌∈ᵖ◌
+    unfolding uncurry Set ◌∈ᵖ◌
+    unfolding uncurry Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding ◌≤ᵖ◌
+    unfolding ◌≤ᵖ◌
+    unfolding ◌≤ᵖ◌
+    ∃₃, ∃₄ᵖ, ↥◌, ◌<ᵖ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤ᵖ⟬◌⟭◌, ◌≤◌, ◌≤⟬◌⟭◌,
     ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-use std.Logic.Iff
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec, rec⁰
-mod Exists where
+    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
+  -- `bind S R h`.
+  -- A presieve `R` has pullbacks along `f` if for every `h` in `R`, the pullback
+  -- arrows `f` and `g` in `R`, the pullback of `f` and `g` exists.
+  -- Compose a presieve on the right with a morphism.
+  -- Given a presieve `R` on `X`, the predicate `HasPairwisePullbacks R` means that for all
+  -- Given a presieve `S` on `X`, and presieve `R` on `Y` for each `f : Y ⟶ X` in `S`, produce a
+  -- given by all morphisms `g : Z ⟶ X` such that `g ≫ f` is in `R`.
+  -- If a morphism `h` satisfies `bind S R h`, this is a choice of a structure
+  -- in `BindStruct S R h`.
+  -- presieve on `X`: {g ≫ f | f : Y ⟶ X in S, g : Z ⟶ Y in R f}.
+  -- Structure which contains the data and properties for a morphism `h` satisfying
+  -- The pullback of a presieve `R` on `Y` along a morphism `f : X ⟶ Y` is the presieve on `X`
+  -- Uncurry a presieve to one set over the sigma type.
+  -- with `f` exists.
+  abbrev pub coded {ℓ κ} :
+  abbrev pub HasPairwisePullbacksᵖ {ℓ κ} :
+  abbrev pub HasPullbacksᵖ {ℓ κ} :
+  bind {C} ⦃𝒞⦄ {X} S R Z h =
+  bind-bind_struct {C} ⦃𝒞⦄ {X} {S} {R} {Z} {h} H = Nonempty.some (
+  bind-comp {Y} f {g} h₁ h₂ = in_ex Y (in_ex g (in_ex f (in_ex h₁ (in_and h₂ in_refl))))
+  bind_of_arrows-of_arrows {X} f {σ} {Y} g =
+  bot_apply = (out_false, absurd)
+  coded = Π_coded
+  from BindStruct use coded as BindStruct-coded
+  from HasPairwisePullbacks use
+  from HasPullbacks use encodes as HasPullbacks-encodes, mere as HasPullbacks-mere
+  HasPairwisePullbacksᵖ R = ⟪ HasPairwisePullbacks R ⟫
+  HasPullbacksᵖ R f = ⟪ HasPullbacks R f ⟫
+  inhabited X = record { default = default }
+  instance abbrev pub inhabited {ℓ κ} :
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} {X : C} where
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} {X : C} where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y : C} where
+  pub bind-comp {ℓ κ} :
+  pub bind_of_arrows-of_arrows {ℓ κ μ ν} :
+  pub bot_apply : El (⊥ₒ {α = Presieve 𝒞 X} Y f) ↔ ⊥
+  pub data BindOfArrowsᴰ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} {X : C}
+  pub data OfArrowsᴰ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} {X : C}
+  pub data PullbackArrowsᴰ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y : C}
+  pub from mathlib.Base.Codes.Inductive.Prf use ind
   pub from mathlib.Base.Exact.Aliases.Exists use «elim»
-  pub from mathlib.Core.Classical.Exists use choose, choose_spec
-mod HEq where
-  pub from mathlib.Base.Primitives.HEq use refl
-mod Le where
   pub from mathlib.Base.Notation.Classes.Le use mk
-mod Nonempty where
+  pub from mathlib.Base.Primitives.Eq use rec, rec⁰
+  pub from mathlib.Base.Primitives.HEq use refl
   pub from mathlib.Base.Primitives.Nonempty use intro
   pub from mathlib.Basic.Nonempty.Nonempty use some
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
-mod Set where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullbacks, pullback
+  pub from mathlib.Core.Classical.Exists use choose, choose_spec
+  pub from mathlib.Core.Core.Sigma use mk
+  pub from mathlib.Core.Ext.Sigma use ext
   pub from mathlib.Data.Set.Defs.Set use ext
   pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
   pub from mathlib.Data.Set.Operations.Set use mem-range, range
   pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
-mod Sigma where
-  pub from mathlib.Core.Core.Sigma use mk
-  pub from mathlib.Core.Ext.Sigma use ext
-  unfoldable pub from mathlib.Data.Sigma.Basic.Sigma use map
-
-mod Root where
   pub from mathlib.Prelude.Base use mere
   pub from mathlib.Prelude.Category use Category
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullbacks, pullback
-
+  pub mod BindStruct where
+  pub mod BindStruct where
   pub mod Category where
-    pub from mathlib.CategoryTheory.Category.Basic.Category use assoc, id-comp
-
--- A predicate on arrows with codomain `X`.
-abbrev pub Presieve {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (X : C) → Type (ℓ ⊔ κ)
-Presieve {C} 𝒞 X = (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Ω
-
-pub mod Presieve where
-  abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Root.Category {ℓ, κ} C} {X : C} → Coded (Presieve 𝒞 X)
-  coded = Π_coded
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
-    pub complete_lattice-inf-le_left : (X : C)
-        → let instance iX =
-            Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-              ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
-          (a b : Presieve 𝒞 X) → Lattice-inf a b ≤⟬ Le.mk ◌≤ᵖ◌ ⟭ a
-    unfolding ◌≤ᵖ◌
-    complete_lattice-inf-le_left X =
-        (Pi.complete_lattice
-          ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).inf_le_left'
-
-    pub complete_lattice-inf-le_right : (X : C)
-        → let instance iX =
-            Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-              ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
-          (a b : Presieve 𝒞 X) → Lattice-inf a b ≤⟬ Le.mk ◌≤ᵖ◌ ⟭ b
-    unfolding ◌≤ᵖ◌
-    complete_lattice-inf-le_right X =
-        (Pi.complete_lattice
-          ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).inf_le_right'
-
-    instance abbrev pub complete_lattice : (X : C) → CompleteLattice (Presieve 𝒞 X)
-    complete_lattice X =
-        let instance iX =
-          Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-            ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
-        record {
-          to_lattice = record {
-            to_semilattice_sup = record {
-              to_partial_order = record {
-                to_preorder = record {
-                  to_le = record { le = ◌≤ᵖ◌ };
-                  to_lt = record { lt = ◌<ᵖ◌ };
-                  le_refl' =
-                      unfold ◌≤ᵖ◌ in
-                      (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                        ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_refl';
-                  le_trans' =
-                      unfold ◌≤ᵖ◌ in
-                      (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                        ⦃lβ = λ _.
-                          Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_trans';
-                  lt_iff_le_not_ge' =
-                      unfold ◌<ᵖ◌ ◌≤ᵖ◌ in
-                      (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                        ⦃lβ = λ _.
-                          Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).lt_iff_le_not_ge';
-                };
-                le_antisymm' =
-                    unfold ◌≤ᵖ◌ in
-                    (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                      ⦃lβ = λ _.
-                        Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_antisymm';
-              };
-              sup = SemilatticeSup-sup;
-              le_sup_left' =
-                  unfold ◌≤ᵖ◌ in
-                  (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                    ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_sup_left';
-              le_sup_right' =
-                  unfold ◌≤ᵖ◌ in
-                  (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                    ⦃lβ = λ _.
-                      Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_sup_right';
-              sup_le' =
-                  unfold ◌≤ᵖ◌ in
-                  (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                    ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).sup_le';
-            };
-            inf = Lattice-inf;
-            inf_le_left' =
-                unfold ◌≤ᵖ◌ in
-                (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                  ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).inf_le_left';
-            inf_le_right' =
-                unfold ◌≤ᵖ◌ in
-                (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                  ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).inf_le_right';
-            le_inf' =
-                unfold ◌≤ᵖ◌ in
-                (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                  ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).le_inf';
-          };
-          to_sup_set = record { s_sup = s_sup };
-          is_lub_s_sup' =
-              unfold ◌≤ᵖ◌ in
-              (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).is_lub_s_sup';
-          to_inf_set = record { s_inf = s_inf };
-          is_glb_s_inf' =
-              unfold ◌≤ᵖ◌ in
-              (Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄).is_glb_s_inf';
-          to_bounded_order = record {
-            to_order_top = record {
-              to_top = record { top = ⊤ };
-              le_top' =
-                  unfold ◌≤ᵖ◌ in
-                  let instance iX' =
-                    Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                      ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
-                  (BoundedOrder-to_order_top {α = (i : C) → (i ⟶⟨ 𝒞 ⟩ X) → Ω}).le_top';
-            };
-            to_order_bot = record {
-              to_bot = record { bot = ⊥ₒ };
-              bot_le' =
-                  unfold ◌≤ᵖ◌ in
-                  let instance iX' =
-                    Pi.complete_lattice {α = C} {β = λ Y. (Y ⟶⟨ 𝒞 ⟩ X) → Ω}
-                      ⦃lβ = λ _. Pi.complete_lattice ⦃lβ = λ _. Prop.complete_lattice⦄⦄ in
-                  (BoundedOrder-to_order_bot {α = (i : C) → (i ⟶⟨ 𝒞 ⟩ X) → Ω}).bot_le';
-            };
-          };
-        }
-
-  instance abbrev pub inhabited {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ (X : C) → Inhabited (Presieve 𝒞 X)
-  inhabited X = record { default = default }
-
-pub from Presieve use complete_lattice as Presieve-complete_lattice, inhabited as Presieve-inhabited
-
-pub mod CategoryTheory {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-    (f : Y ⟶⟨ 𝒞 ⟩ X) where
-  pub top_apply : El (⊤ {α = Presieve 𝒞 X} Y f)
-  top_apply = in_true
-
-  pub bot_apply : El (⊥ₒ {α = Presieve 𝒞 X} Y f) ↔ ⊥
-  bot_apply = (out_false, absurd)
-
-pub mod Presieve where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} where
-    -- The full subcategory of the over category C/X consisting of arrows which belong to a
-    -- presieve on `X`.
-    abbrev pub Category : (P : Presieve 𝒞 X) → Type (ℓ ⊔ κ)
-    Category P = ObjectProperty.FullSubcategory (Overᶜ 𝒞 X) λ f. P f.left (Over.hom f)
-
-    pub mod Category where
-      abbrev pub coded : {P : Presieve 𝒞 X} → Coded (Category P)
-      coded = ObjectProperty.FullSubcategory.coded
-
-    -- Construct an object of `Category P`.
-    abbrev pub category_mk :
-        (P : Presieve 𝒞 X) {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (P Y f)) → Category P
-    category_mk P f hf = record { obj = Over.mk f; property' = hf }
-
-    -- Given a sieve `S` on `X : C`, its associated diagram `diagram S` is defined to be
-    -- the natural functor from the full subcategory of the over category C/X consisting
-    -- of arrows in `S` to `C`.
-    abbrev pub diagram :
-        (S : Presieve 𝒞 X) → FullSubcategoryᶜ (Overᶜ 𝒞 X) (λ f. S f.left (Over.hom f)) ⥤ 𝒞
-    diagram S = ObjectProperty.ι (Overᶜ 𝒞 X) (λ f. S f.left (Over.hom f)) ⋙ Over.forget 𝒞 X
-
-    -- Given a sieve `S` on `X : C`, its associated cocone `cocone S` is defined to be
-    -- the natural cocone over the diagram defined above with cocone point `X`.
-    abbrev pub cocone : (S : Presieve 𝒞 X) → Cocone (diagram S)
-    cocone S =
-        Cocone.whisker (ObjectProperty.ι (Overᶜ 𝒞 X) λ f. S f.left (Over.hom f))
-          (Over.forget_cocone 𝒞 X)
-
-  -- Given a presieve `S` on `X`, and presieve `R` on `Y` for each `f : Y ⟶ X` in `S`, produce a
-  -- presieve on `X`: {g ≫ f | f : Y ⟶ X in S, g : Z ⟶ Y in R f}.
-  unfoldable pub bind {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (S : Presieve 𝒞 X)
-      (R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y)
-      → Presieve 𝒞 X
-  bind {C} ⦃𝒞⦄ {X} S R Z h =
-      ∃₄ᵖ λ (Y : C) (g : Z ⟶⟨ 𝒞 ⟩ Y) (f : Y ⟶⟨ 𝒞 ⟩ X) (H : El (S Y f)). R Y f H Z g ∧ᵖ g ≫ f ≡ᵖ h
-
-  -- Structure which contains the data and properties for a morphism `h` satisfying
-  -- `bind S R h`.
-  pub record BindStruct {ℓ κ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (S : Presieve 𝒞 X)
-      (R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y) {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ X)
-      : Type (ℓ ⊔ κ) where
-    -- the intermediate object
-    pub Y : C
-    -- a morphism in the family of presieves `R`
-    pub g : Z ⟶⟨ 𝒞 ⟩ Y
-    -- a morphism in the presieve `S`
-    pub f : Y ⟶⟨ 𝒞 ⟩ X
-    pub hf' : El (S Y f)
-    pub hg' : El (R Y f hf' Z g)
-    pub fac' : g ≫ f ≐ h
-
-  pub mod BindStruct where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {S : Presieve 𝒞 X}
-        {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} where
-      instance abbrev pub coded : {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X} → Coded (BindStruct S R h)
-      coded =
-          by_fields (_ × (_ × (_ × (_ × (_ × _)))))
-            (λ s. (s.Y, (s.g, (s.f, (s.hf', (s.hg', s.fac'))))))
-            (λ t. record {
-              Y = t.0;
-              g = t.1.0;
-              f = t.1.1.0;
-              hf' = t.1.1.1.0;
-              hg' = t.1.1.1.1.0;
-              fac' = t.1.1.1.1.1;
-            })
-            λ _. Id.refl
-
-      pub hg : {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X} (s : BindStruct S R h) → El (R s.Y s.f s.hf' Z s.g)
-      hg s = dec s.hg'
-
-      pub fac_assoc :
-          {Z₁ : C} {h₁ : Z₁ ⟶⟨ 𝒞 ⟩ X} (s : BindStruct S R h₁) {Z₂ : C} (h₂ : X ⟶⟨ 𝒞 ⟩ Z₂)
-          → s.g ≫ s.f ≫ h₂ ≡ h₁ ≫ h₂
-      fac_assoc s h₂ = sym (Root.Category.assoc s.g s.f h₂) ∙ Reassoc.eq-whisker' (dec s.fac') h₂
-
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {S : Presieve 𝒞 X}
-        {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X}
-        (s : BindStruct S R h) where
-      pub hf : El (S s.Y s.f)
-      hf = s.hf'
-
-      pub fac : s.g ≫ s.f ≡ h
-      fac = out_eq s.fac'
-
-  from BindStruct use coded as BindStruct-coded
-
-  -- If a morphism `h` satisfies `bind S R h`, this is a choice of a structure
-  -- in `BindStruct S R h`.
-  unfoldable pub bind-bind_struct {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {S : Presieve 𝒞 X}
-      {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X}
-      (H : El (bind S R Z h))
-      → BindStruct S R h
-  unfolding bind
-  bind-bind_struct {C} ⦃𝒞⦄ {X} {S} {R} {Z} {h} H = Nonempty.some (
-      obtain
-        {P = λ Y.
-          ∃₃ λ (g : Z ⟶⟨ 𝒞 ⟩ Y) (f : Y ⟶⟨ 𝒞 ⟩ X) (H : El (S Y f)). El (R Y f H Z g) × g ≫ f ≡ h}
-        (dec H)
-        λ (Y : C) h. obtain₃ h λ g f hf (hg, fac).
-          Nonempty.intro (record { Y = Y; g = g; f = f; hf' = hf; hg' = hg; fac' = in_eq fac }))
-
-  pub mod BindStruct where
-    pub bind {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {S : Presieve 𝒞 X}
-        {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X}
-        (b : BindStruct S R h)
-        → El (Presieve.bind S R Z h)
-    unfolding Presieve.bind
-    bind b = in_ex b.Y (in_ex b.g (in_ex b.f (in_ex b.hf' (in_and b.hg' b.fac'))))
-
-  pub bind-comp {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
-      {S : Presieve 𝒞 X} {R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S Y f) → Presieve 𝒞 Y} {g : Z ⟶⟨ 𝒞 ⟩ Y}
-      (h₁ : El (S Y f)) (h₂ : El (R Y f h₁ Z g))
-      → El (bind S R Z (g ≫ f))
-  unfolding bind
-  bind-comp {Y} f {g} h₁ h₂ = in_ex Y (in_ex g (in_ex f (in_ex h₁ (in_and h₂ in_refl))))
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y : C} where
-    -- The singleton presieve.
-    unfoldable pub singleton : (f : Y ⟶⟨ 𝒞 ⟩ X) → Presieve 𝒞 X
-    singleton f x x' = ∀ᵖ λ (P : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Ω). P Y f →ᵖ P x x'
-
-    pub singleton-fold : (f : Y ⟶⟨ 𝒞 ⟩ X) (x : C) (x' : x ⟶⟨ 𝒞 ⟩ X)
-        → ((P : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Ω) → El (P Y f) → El (P x x'))
-        → El (singleton f x x')
-    unfolding singleton
-    singleton-fold f _ _ x = in_all λ P. in_all (x P)
-
-    pub singleton-unfold : (f : Y ⟶⟨ 𝒞 ⟩ X) (x : C) (x' : x ⟶⟨ 𝒞 ⟩ X)
-        → El (singleton f x x')
-        → (P : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Ω) → El (P Y f)
-        → El (P x x')
-    unfolding singleton
-    singleton-unfold f _ _ x P = out_all (x ⬝ P)
-
-    pub singleton-mk : {f : Y ⟶⟨ 𝒞 ⟩ X} → El (singleton f Y f)
-    singleton-mk {f} = singleton-fold f Y f λ _ x. x
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} where
-    mod _ {μ} {Y₁ : C} {f : Y₁ ⟶⟨ 𝒞 ⟩ X}
-        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) → El (singleton f Y a) → Type μ} where
-      abbrev pub singleton-rec :
-          (mk : motive Y₁ f singleton-mk) {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X} (t : El (singleton f Y₂ a))
-          → motive Y₂ a t
-      singleton-rec mk {Y₂} {a} t =
-          Eq.rec {motive = λ x _. (x' : El (singleton f x.0 x.1)) → motive x.0 x.1 x'} (λ _. mk)
-            (singleton-unfold f Y₂ a t (λ x x'. PSigma.mk {β = λ Y₁. Y₁ ⟶⟨ 𝒞 ⟩ X} Y₁ f ≡ᵖ (x, x'))
-              in_refl)
-            t
-
-      abbrev pub singleton-cases_on :
-          {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X} (t : El (singleton f Y₂ a)) (mk : motive Y₁ f singleton-mk)
-          → motive Y₂ a t
-      singleton-cases_on t mk = singleton-rec mk t
-
-    mod _ {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) where
-      pub singleton-eq_iff_domain : (g : Y ⟶⟨ 𝒞 ⟩ X) → El (singleton f Y g) ↔ f ≡ g
-      singleton-eq_iff_domain g =
-          (λ a.
-              singleton-cases_on {motive = λ _ a _. g ≍ a → f ≡ g} a (λ h. sym (eq_of_heq h))
-                (HEq.refl g),
-            λ a. rw (← a) singleton-mk)
-
-      pub singleton_self : El (singleton f Y f)
-      singleton_self = singleton-mk
-
-      pub singleton-le_iff : {R : Presieve 𝒞 X} → singleton f ≤ R ↔ El (R Y f)
-      unfolding singleton ◌≤ᵖ◌
-      singleton-le_iff {R} = (λ hf. hf ⬝ Y ⬝ f ⬝ singleton-mk, λ hf. in_all₃ λ Z g h. h ⬝ R ⬝ hf)
-
-  -- A presieve `R` has pullbacks along `f` if for every `h` in `R`, the pullback
-  -- with `f` exists.
-  pub record HasPullbacks {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C}
-      (R : Presieve 𝒞 X) {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) : Type (ℓ ⊔ κ) where
-    pub has_pullback' : (Z : C) (h : Z ⟶⟨ 𝒞 ⟩ X) → El (R Z h) → HasPullback h f
-
-  abbrev pub HasPullbacksᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (R : Presieve 𝒞 X) {Y : C}
-      (f : Y ⟶⟨ 𝒞 ⟩ X)
-      → Ω
-  HasPullbacksᵖ R f = ⟪ HasPullbacks R f ⟫
-
-  pub mod HasPullbacks where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} {R : Presieve 𝒞 X}
-        {Y : C} where
-      instance abbrev pub encodes : {f : Y ⟶⟨ 𝒞 ⟩ X} → Enc (HasPullbacks R f)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : {f : Y ⟶⟨ 𝒞 ⟩ X} → Mere (HasPullbacks R f)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          {f : Y ⟶⟨ 𝒞 ⟩ X} (has_pullback : (Z : C) (h : Z ⟶⟨ 𝒞 ⟩ X) → El (R Z h) → HasPullback h f)
-          → HasPullbacks R f
-      mk has_pullback = record { has_pullback' = has_pullback }
-
-      pub has_pullback : (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃i : HasPullbacks R f⦄ {Z : C} {h : Z ⟶⟨ 𝒞 ⟩ X}
-          → El (R Z h)
-          → HasPullback h f
-      has_pullback f ⦃i⦄ {Z} {h} h' = record { out = enc i.has_pullback' ⬝ Z ⬝ h ⬝ h' }
-
-  from HasPullbacks use encodes as HasPullbacks-encodes, mere as HasPullbacks-mere
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
-    pub has_pullback :
-        {X : C} {R : Presieve 𝒞 X} {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃i : HasPullbacks R f⦄ {Z : C}
-        {h : Z ⟶⟨ 𝒞 ⟩ X}
-        → El (R Z h)
-        → HasPullback h f
-    has_pullback f h' = search HasPullbacks.has_pullback
-
-    instance pub has_pullbacks_of_has_pullbacks :
-        ⦃pulC : Root.HasPullbacks 𝒞⦄ {X : C} (R : Presieve 𝒞 X) {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
-        → HasPullbacks R f
-    has_pullbacks_of_has_pullbacks R f =
-        HasPullbacks.mk λ _ h _. recode (has_limit_of_has_limits_of_shape (cospan h f))
-
-    instance pub has_pullbacks_singleton :
-        {X Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ X) ⦃pulgf : HasPullback g f⦄
-        → HasPullbacks (singleton g) f
-    unfolding singleton
-    has_pullbacks_singleton f g ⦃pulgf⦄ =
-        HasPullbacks.mk λ Z' h hh. dec (hh ⬝ (λ Z'' h'. HasPullbackᵖ h' f) ⬝ enc pulgf)
-
-pub from Presieve.BindStruct use coded as Presieve-BindStruct-coded
-pub from Presieve.HasPullbacks use
-    encodes as Presieve-HasPullbacks-encodes, mere as Presieve-HasPullbacks-mere
-pub from Presieve use
-    has_pullbacks_of_has_pullbacks as Presieve-has_pullbacks_of_has_pullbacks,
-    has_pullbacks_singleton as Presieve-has_pullbacks_singleton
-
-pub mod Presieve where
-  pub data PullbackArrowsᴰ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y : C}
-      (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 X) ⦃pulRf : Presieve.HasPullbacks R f⦄
-      : (Y' : C) → (Y' ⟶⟨ 𝒞 ⟩ Y) → Type (ℓ ⊔ κ) where
-    pullback_arrows-mkᴰ : (Z : C) (h : Z ⟶⟨ 𝒞 ⟩ X) (hRh : El (R Z h))
-        → PullbackArrowsᴰ f R
-            (Root.pullback h f ⦃pulfg = Presieve.has_pullback {R = R} f hRh⦄)
-            (pullback-snd h f ⦃pulfg = Presieve.has_pullback {R = R} f hRh⦄)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} where
-    -- Pullback a presieve along a fixed map, by taking the pullback in the category.
-    -- This is not the same as the underlying presieve of `Sieve.pullback`, but there is a relation
-    -- between them in `Sieve.pullback_arrows_comm`.
-    unfoldable pub pullback_arrows :
-        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 X) ⦃pulRf : HasPullbacks R f⦄ → Presieve 𝒞 Y
-    pullback_arrows f R Y a = ⟪ PullbackArrowsᴰ f R Y a ⟫
-
-    pub pullback_arrows-mk :
-        {Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {R : Presieve 𝒞 X} ⦃pulRf : HasPullbacks R f⦄ (Z : C)
-        (h : Z ⟶⟨ 𝒞 ⟩ X) (hRh : El (R Z h))
-        → let instance i = has_pullback {R = R} f hRh in
-          El (pullback_arrows f R (Root.pullback h f) (pullback-snd h f))
-    unfolding pullback_arrows
-    pullback_arrows-mk Z h hRh = prf (pullback_arrows-mkᴰ Z h hRh)
-
-    pub pullback_arrows-rec {μ} :
-        {Y₁ : C} {f : Y₁ ⟶⟨ 𝒞 ⟩ X} {R : Presieve 𝒞 X} ⦃pulRf : HasPullbacks R f⦄
-        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ Y₁) → El (pullback_arrows f R Y a) → Type μ}
-        ⦃m_motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ Y₁) (t : El (pullback_arrows f R Y a))
-          → Mere (motive Y a t)⦄
-        (mk : (Z : C) (h : Z ⟶⟨ 𝒞 ⟩ X) (hRh : El (R Z h))
-          → let instance i = has_pullback {R = R} f hRh in
-            motive (Root.pullback h f) (pullback-snd h f) (pullback_arrows-mk Z h hRh))
-        {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ Y₁} (t : El (pullback_arrows f R Y₂ a))
-        → motive Y₂ a t
-    unfolding pullback_arrows
-    pullback_arrows-rec {f} {R} {motive} mk {Y₂} {a} t = unbox (
-        Prf.ind
-          (λ (t : PullbackArrowsᴰ f R Y₂ a). elim t as (λ Y a t. El ⟪ motive Y a (prf t) ⟫) [
-            | pullback_arrows-mkᴰ Z h hRh ↦ prf (mk Z h hRh)
-          ])
-          t)
-
-    pub pullback-singleton : {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ X) ⦃pulgf : HasPullback g f⦄
-        → pullback_arrows f (singleton g) ≡ singleton (pullback-snd g f)
-    unfolding pullback_arrows
-    pullback-singleton {Y} {Z} f g = fun_ext λ W. fun_ext λ h. propext (Prf.ind go,
-        λ a.
-          singleton-cases_on {motive = λ W h _. El (pullback_arrows f (singleton g) W h)} a
-            (pullback_arrows-mk Z g singleton-mk))
-      where
-        go : {V : C} {k : V ⟶⟨ 𝒞 ⟩ Y}
-            → PullbackArrowsᴰ f (singleton g) V k
-            → El (singleton (pullback-snd g f) V k)
-        go (pullback_arrows-mkᴰ Z' h r) =
-            singleton-cases_on
-              {motive = λ _ h r.
-                let instance j = has_pullback {R = singleton g} f r in
-                El (
-                  singleton (pullback-snd g f)
-                    (mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.pullback h f)
-                    (pullback-snd h f))}
-              r singleton-mk
-
-  pub data OfArrowsᴰ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} {X : C}
-      (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Type (μ ⊔ ℓ ⊔ κ) where
-    of_arrows-mkᴰ : (i : ι) → OfArrowsᴰ Y f (Y i) (f i)
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} {X : C} where
-    -- Construct the presieve given by the family of arrows indexed by `ι`.
-    unfoldable pub of_arrows : (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) → Presieve 𝒞 X
-    of_arrows Y f Y' a = ⟪ OfArrowsᴰ Y f Y' a ⟫
-
-    pub of_arrows-mk :
-        {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} (i : ι) → El (of_arrows Y f (Y i) (f i))
-    unfolding of_arrows
-    of_arrows-mk i = prf (of_arrows-mkᴰ i)
-
-    pub of_arrows-rec {ν} :
-        {Y₁ : ι → C} {f : (i : ι) → Y₁ i ⟶⟨ 𝒞 ⟩ X}
-        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) → El (of_arrows Y₁ f Y a) → Type ν}
-        ⦃m_motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) (t : El (of_arrows Y₁ f Y a)) → Mere (motive Y a t)⦄
-        (mk : (i : ι) → motive (Y₁ i) (f i) (of_arrows-mk i)) {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X}
-        (t : El (of_arrows Y₁ f Y₂ a))
-        → motive Y₂ a t
-    unfolding of_arrows
-    of_arrows-rec {Y₁} {f} {motive} mk {Y₂} {a} t = unbox (
-        Prf.ind
-          (λ (t : OfArrowsᴰ Y₁ f Y₂ a). elim t as (λ Y a t. El ⟪ motive Y a (prf t) ⟫) [
-            | of_arrows-mkᴰ i ↦ prf (mk i)
-          ])
-          t)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
-    pub of_arrows-cases_on {μ ν} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} {Y₁ : ι → C} {f : (i : ι) → Y₁ i ⟶⟨ 𝒞 ⟩ X}
-        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) → El (of_arrows Y₁ f Y a) → Type ν}
-        ⦃m_motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) (t : El (of_arrows Y₁ f Y a)) → Mere (motive Y a t)⦄
-        {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X} (t : El (of_arrows Y₁ f Y₂ a))
-        (mk : (i : ι) → motive (Y₁ i) (f i) (of_arrows-mk i))
-        → motive Y₂ a t
-    of_arrows-cases_on {motive} t mk = of_arrows-rec {motive = motive} mk t
-
-    pub of_arrows-mk' {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {Z : C}
-        {g : Z ⟶⟨ 𝒞 ⟩ X} (i : ι) (h : Z ≐ Y i) (hg : g ≡ eq_to_hom (𝒞 ˢᵗ) h ≫ f i)
-        → El (of_arrows Y f Z g)
-    of_arrows-mk' {Y} {f} {Z} {g} i h hg =
-        Eq.rec⁰
-          {motive = λ Z h.
-            ∀ᵖ λ g. g ≡ᵖ eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (out_eq h))) ≫ f i →ᵖ of_arrows Y f Z g}
-          (in_all₂
-            λ g hg. rw (out_eq hg, eq_to_hom_refl _ _, Root.Category.id-comp) (of_arrows-mk i))
-          (sym (out_eq h))
-        ⬝ g
-        ⬝ in_eq hg
-
-    instance pub has_pullbacks_of_arrows {μ} :
-        {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) {ι : Type μ} ⦃cι : Coded ι⦄ (Z : ι → C)
-        (g : (i : ι) → Z i ⟶⟨ 𝒞 ⟩ X) ⦃pulgf : (i : ι) → HasPullback (g i) f⦄
-        → HasPullbacks (of_arrows Z g) f
-    has_pullbacks_of_arrows f Z g ⦃pulgf⦄ =
-        HasPullbacks.mk λ W a. of_arrows-rec {motive = λ W a _. HasPullback a f} pulgf
-
-    pub of_arrows-pullback {μ} :
-        {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) {ι : Type μ} ⦃cι : Coded ι⦄ (Z : ι → C)
-        (g : (i : ι) → Z i ⟶⟨ 𝒞 ⟩ X) ⦃pulgf : (i : ι) → HasPullback (g i) f⦄
-        → of_arrows (λ (i : ι). Root.pullback (g i) f) (λ x. pullback-snd (g x) f)
-          ≡ pullback_arrows f (of_arrows Z g)
-    of_arrows-pullback f {ι} Z g = fun_ext λ _. fun_ext λ _.
-        propext
-          (of_arrows-rec {motive = λ T h _. El (pullback_arrows f (of_arrows Z g) T h)}
-              λ k. pullback_arrows-mk (Z k) (g k) (of_arrows-mk k),
-            pullback_arrows-rec
-              {motive = λ T h _.
-                El (of_arrows (λ (i : ι). Root.pullback (g i) f) (λ x. pullback-snd (g x) f) T h)}
-              λ _ k r.
-                of_arrows-rec
-                  {motive = λ _ k r.
-                    let instance j = has_pullback {R = of_arrows Z g} f r in
-                    El (
-                      of_arrows (λ (i : ι). Root.pullback (g i) f) (λ x. pullback-snd (g x) f)
-                        (Root.pullback k f) (pullback-snd k f))}
-                  of_arrows-mk r)
-
-    pub of_arrows-bind {μ ν} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} (Z : ι → C) (g : (i : ι) → Z i ⟶⟨ 𝒞 ⟩ X)
-        (j : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (of_arrows Z g Y f) → Type ν)
-        ⦃cj : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (a : El (of_arrows Z g Y f)) → Coded (j Y f a)⦄
-        (W : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (H : El (of_arrows Z g Y f)) → j Y f H → C)
-        (k : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (H : El (of_arrows Z g Y f)) (i : j Y f H)
-          → W Y f H i ⟶⟨ 𝒞 ⟩ Y)
-        → bind (of_arrows Z g) (λ x f H. of_arrows (W x f H) (k x f H))
-          ≡ of_arrows
-              (λ (i : Sigma λ (i : ι). j (Z i) (g i) (of_arrows-mk i)).
-                W (Z i.fst) (g i.fst) (of_arrows-mk i.fst) i.snd)
-              λ ij. k (Z ij.fst) (g ij.fst) (of_arrows-mk ij.fst) ij.snd ≫ g ij.fst
-    unfolding bind
-    of_arrows-bind {X} Z g j W k =
-        let R =
-          of_arrows (λ i. W (Z i.fst) (g i.fst) (of_arrows-mk i.fst) i.snd)
-            λ ij. k (Z ij.fst) (g ij.fst) (of_arrows-mk ij.fst) ij.snd ≫ g ij.fst in
-        fun_ext λ Y. fun_ext λ f.
-          propext
-            (λ a.
-                obtain
-                  {P = λ w. ∃₃ λ g' f' H. El (of_arrows (W w f' H) (k w f' H) Y g') × g' ≫ f' ≡ f}
-                  (dec a)
-                  λ _ h. obtain₃ h λ w _ w'.
-                    of_arrows-rec
-                      {motive = λ w w₃ w₄.
-                        (w₅ : Y ⟶⟨ 𝒞 ⟩ w)
-                        → El (of_arrows (W w w₃ w₄) (k w w₃ w₄) Y w₅) × w₅ ≫ w₃ ≡ f
-                        → El (R Y f)}
-                      (λ i _ (l, r).
-                        of_arrows-rec
-                          {motive = λ Y w _. (f : Y ⟶⟨ 𝒞 ⟩ X) → w ≫ g i ≡ f → El (R Y f)}
-                          (λ i' _ r. rw (← r) (of_arrows-mk (Sigma.mk i i'))) l f r)
-                      w' w,
-              of_arrows-rec
-                {motive = λ Y f _.
-                  El (bind (of_arrows Z g) (λ x f H. of_arrows (W x f H) (k x f H)) Y f)}
-                λ i.
-                  bind-comp (g i.fst) {R = λ x x' x''. of_arrows (W x x' x'') (k x x' x'')}
-                    (of_arrows-mk i.fst) (of_arrows-mk i.snd))
-
-    pub of_arrows_surj {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} {Y : ι → C} (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) {Z : C}
-        (g : Z ⟶⟨ 𝒞 ⟩ X) (hg : El (of_arrows Y f Z g))
-        → ∃₂ λ (i : ι) (h : Y i ≐ Z). g ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (dec h))) ≫ f i
-    of_arrows_surj {Y} f g hg =
-        of_arrows-rec
-          {motive = λ x x' _. ∃₂ λ i h. x' ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (dec h))) ≫ f i}
-          (λ i.
-            let e : eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (dec {P = Y i ≡ Y i} in_refl))) ≡ _ =
-              eq_to_hom_refl _ in_refl in
-            witness₂ i in_refl (rw (e, Root.Category.id-comp)))
-          hg
-
-    pub exists_eq-of_arrows : {X : C} (R : Presieve 𝒞 X)
-        → ∃₃ λ (ι : U {ℓ ⊔ κ}) (Y : ι.carrier → C) (f : (i : ι.carrier) → Y i ⟶⟨ 𝒞 ⟩ X).
-          R ≡ of_arrows Y f
-    unfolding of_arrows ◌≤ᵖ◌
-    exists_eq-of_arrows {X} R =
-        witness₃ ⟨ Subtype (λ x. R x.fst x.snd) ⟩ (λ x. x.0.fst) (λ x. x.0.snd)
-          (le_antisymm (in_all₃ λ Z g hg. of_arrows-mk (Sigma.mk Z g, hg))
-            (in_all₃ λ Z g. Prf.ind go))
-      where
-        go : {V : C} {k : V ⟶⟨ 𝒞 ⟩ X}
-            → OfArrowsᴰ {ι = Subtype λ (x : Sigma λ Z. Z ⟶⟨ 𝒞 ⟩ X). R x.fst x.snd}
-                (λ x. x.0.fst)
-                (λ x. x.0.snd)
-                V k
-            → El (R V k)
-        go (of_arrows-mkᴰ i) = i.1
-
-    pub of_arrows-Category : {S : C} (R : Presieve 𝒞 S)
-        → of_arrows (λ (f : Category R). f.obj.left) (λ f. Over.hom f.obj) ≡ R
-    unfolding ◌≤ᵖ◌
-    of_arrows-Category R =
-        le_antisymm (in_all₃ λ _ _. of_arrows-rec {motive = λ k l _. El (R k l)} λ i. i.property')
-          (in_all₃ λ _ g h. of_arrows-mk (record { obj = Over.mk g; property' = h }))
-
-    mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ {S : C} {X : ι → C} {f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S} {Y : C}
-        {g : Y ⟶⟨ 𝒞 ⟩ S} (hf : El (of_arrows X f Y g)) where
-      -- If `g : Y ⟶ S` is in the presieve given by the indexed family `fᵢ`, this is a choice of
-      -- index such that `g ≡ fᵢ` modulo `eq_to_hom`. Note: This should generally not be used! If
-      -- possible, use the induction principle for the type `of_arrows` instead.
-      unfoldable pub of_arrows-idx : ι
-      of_arrows-idx = Exists.choose (enc (of_arrows_surj f g hf))
-
-      pub of_arrows-obj-idx : X of_arrows-idx ≡ Y
-      unfolding of_arrows-idx
-      of_arrows-obj-idx =
-          dec (obtain (out_ex (Exists.choose_spec (enc (of_arrows_surj f g hf)))) λ x _. x)
-
-      pub of_arrows-eq-eq_to_hom-comp-hom-idx :
-          g ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq (sym of_arrows-obj-idx)) ≫ f of_arrows-idx
-      unfolding of_arrows-idx
-      of_arrows-eq-eq_to_hom-comp-hom-idx =
-          dec (obtain (out_ex (Exists.choose_spec (enc (of_arrows_surj f g hf)))) λ _ x. x)
-
-      pub of_arrows-hom-idx : f of_arrows-idx ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq of_arrows-obj-idx) ≫ g
-      of_arrows-hom-idx =
-          let p = of_arrows-obj-idx in
-          sym (
-            ap (λ k. eq_to_hom (𝒞 ˢᵗ) (in_eq p) ≫ k) of_arrows-eq-eq_to_hom-comp-hom-idx
-            ∙ eq_to_hom_trans_assoc (in_eq p) (in_eq (sym p)) _
-            ∙ rw (eq_to_hom_refl _ _) (Root.Category.id-comp _))
-
-    mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ where
-      pub of_arrows-comp-le {ν} :
-          {σ : Type ν} ⦃cσ : Coded σ⦄ {X : C} {Y : ι → C} (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) (a : σ → ι)
-          → of_arrows (Y ∘ a) (λ i. f (a i)) ≤ of_arrows Y f
-      unfolding ◌≤ᵖ◌
-      of_arrows-comp-le {Y} f a =
-          in_all₃
-            λ Z g. of_arrows-rec {motive = λ i j _. El (of_arrows Y f i j)} λ k. of_arrows-mk (a k)
-
-      pub of_arrows-comp-eq_of_Surjective {ν} :
-          {σ : Type ν} ⦃cσ : Coded σ⦄ {X : C} {Y : ι → C} (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) {a : σ → ι}
-          (ha : Surjective a)
-          → of_arrows (Y ∘ a) (λ i. f (a i)) ≡ of_arrows Y f
-      unfolding ◌≤ᵖ◌
-      of_arrows-comp-eq_of_Surjective {Y} f {a} ha = le_antisymm (of_arrows-comp-le f a) (
-          in_all₃ λ Z g.
-            of_arrows-rec {motive = λ i j _. El (of_arrows (Y ∘ a) (λ i. f (a i)) i j)}
-              λ i. obtain (Surjective.unfold ha i) λ j h. rw (← h) (of_arrows-mk j))
-
-      pub of_arrows-le_iff : {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {R : Presieve 𝒞 X}
-          → of_arrows Y f ≤ R ↔ ((i : ι) → El (R (Y i) (f i)))
-      unfolding Nonemptyᵖ of_arrows ◌≤ᵖ◌
-      of_arrows-le_iff {Y} {f} {R} = (λ h i. h ⬝ _ ⬝ _ ⬝ of_arrows-mk i, λ h. in_all₃ (g h))
-        where
-          k : ((i : _) → El (R (Y i) (f i))) → {W a : _} → OfArrowsᴰ Y f W a → El (R W a)
-          k h (of_arrows-mkᴰ i) = h i
-
-          g : ((i : _) → El (R (Y i) (f i))) → (W a : _) → El (of_arrows Y f W a) → El (R W a)
-          g h W a m = nonempty_elim m (k h)
-
-      pub of_arrows_of_Unique : ⦃uqι : Unique ι⦄ {X : C} {Y : ι → C} (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X)
-          → of_arrows Y f ≡ singleton (f default)
-      unfolding singleton ◌≤ᵖ◌
-      of_arrows_of_Unique {Y} f =
-          le_antisymm
-            (of_arrows-le_iff.1 λ i.
-              subst⁻¹ (λ i. El (singleton (f default) (Y i) (f i))) (Subsingleton.elim i default)
-                singleton-mk)
-            (in_all₃ λ _ _ x. x ⬝ of_arrows Y f ⬝ of_arrows-mk default)
-
-    pub of_arrows-PUnit {μ} :
-        {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) → of_arrows (λ (_ : PUnit {μ}). Y) (λ _. f) ≡ singleton f
-    of_arrows-PUnit f = of_arrows_of_Unique _
-
-    pub of_arrows_of_IsEmpty {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄ {X : C} {Y : ι → C}
-        (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X)
-        → of_arrows Y f ≡ ⊥ₒ
-    of_arrows_of_IsEmpty f = eq-bot_iff.1 (of_arrows-le_iff.1 (IsEmpty.forall_iff.1 tt))
-
-pub from Presieve use has_pullbacks_of_arrows as Presieve-has_pullbacks_of_arrows
-
-pub mod Presieve where
-  pub data BindOfArrowsᴰ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} {X : C}
-      (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) (R : (i : ι) → Presieve 𝒞 (Y i))
-      : (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Type (μ ⊔ ℓ ⊔ κ) where
-    bind_of_arrows-mkᴰ :
-        (i : ι) (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ Y i) → El (R i Z g) → BindOfArrowsᴰ Y f R Z (g ≫ f i)
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} {X : C} where
-    -- A convenient constructor for a refinement of a presieve of the form `of_arrows`. This
-    -- contains a sieve obtained by `Sieve.bind` and `Sieve.of_arrows`, see
-    -- `Presieve.bind-of_arrows-le-bind_of_arrows`.
-    unfoldable pub bind_of_arrows :
-        (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X) (R : (i : ι) → Presieve 𝒞 (Y i)) → Presieve 𝒞 X
-    bind_of_arrows Y f R Y' a = ⟪ BindOfArrowsᴰ Y f R Y' a ⟫
-
-    pub bind_of_arrows-mk :
-        {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {R : (i : ι) → Presieve 𝒞 (Y i)} (i : ι) {Z : C}
-        (g : Z ⟶⟨ 𝒞 ⟩ Y i) (hg : El (R i Z g))
-        → El (bind_of_arrows Y f R Z (g ≫ f i))
-    unfolding bind_of_arrows
-    bind_of_arrows-mk i {Z} g hg = prf (bind_of_arrows-mkᴰ i Z g hg)
-
-    pub bind_of_arrows-rec {ν} :
-        {Y₁ : ι → C} {f : (i : ι) → Y₁ i ⟶⟨ 𝒞 ⟩ X} {R : (i : ι) → Presieve 𝒞 (Y₁ i)}
-        {motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) → El (bind_of_arrows Y₁ f R Y a) → Type ν}
-        ⦃m_motive : (Y : C) (a : Y ⟶⟨ 𝒞 ⟩ X) (t : El (bind_of_arrows Y₁ f R Y a))
-          → Mere (motive Y a t)⦄
-        (mk : (i : ι) (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ Y₁ i) (hg : El (R i Z g))
-          → motive Z (g ≫ f i) (bind_of_arrows-mk i g hg))
-        {Y₂ : C} {a : Y₂ ⟶⟨ 𝒞 ⟩ X} (t : El (bind_of_arrows Y₁ f R Y₂ a))
-        → motive Y₂ a t
-    unfolding bind_of_arrows
-    bind_of_arrows-rec {Y₁} {f} {R} {motive} mk {Y₂} {a} t = unbox (
-        Prf.ind
-          (λ (t : BindOfArrowsᴰ Y₁ f R Y₂ a). elim t as (λ Y a t. El ⟪ motive Y a (prf t) ⟫) [
-            | bind_of_arrows-mkᴰ i Z g hg ↦ prf (mk i Z g hg)
-          ])
-          t)
-
-  pub bind_of_arrows-of_arrows {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {S : C}
-      {X : ι → C} (f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S) {σ : ι → Type ν} ⦃cσ : (a : ι) → Coded (σ a)⦄
-      {Y : (i : ι) → σ i → C} (g : (i : ι) (j : σ i) → Y i j ⟶⟨ 𝒞 ⟩ X i)
-      → bind_of_arrows X f (λ i. of_arrows (Y i) (g i))
-        ≡ of_arrows (λ (p : Sigma σ). Y p.fst p.snd) λ p. g p.fst p.snd ≫ f p.fst
-  unfolding ◌≤ᵖ◌
-  bind_of_arrows-of_arrows {X} f {σ} {Y} g =
-      le_antisymm
-        (in_all₃ λ W u.
-          bind_of_arrows-rec
-            {motive = λ W u _.
-              El (of_arrows (λ p. Y p.fst p.snd) (λ p. g p.fst p.snd ≫ f p.fst) W u)}
-            λ i Z v.
-              of_arrows-rec
-                {motive = λ Z v _. El (
-                  of_arrows (λ (p : Sigma σ). Y p.fst p.snd) (λ p. g p.fst p.snd ≫ f p.fst) Z
-                    (v ≫ f i))}
-                λ j. of_arrows-mk (Sigma.mk i j))
-        (in_all₃ λ W u.
-          of_arrows-rec {motive = λ W u _. El (bind_of_arrows X f (λ i. of_arrows (Y i) (g i)) W u)}
-            λ p. bind_of_arrows-mk p.fst (g p.fst p.snd) (of_arrows-mk p.snd))
-
-  -- Compose a presieve on the right with a morphism.
-  unfoldable pub pushforward {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (R : Presieve 𝒞 X)
-      → Presieve 𝒞 Y
-  pushforward ⦃𝒞⦄ {X} f R Z fg = ∃ᵖ λ (g : Z ⟶⟨ 𝒞 ⟩ X). g ≫ f ≡ᵖ fg ∧ᵖ R Z g
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
-    pub pushforward_apply_comp :
-        {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {R : Presieve 𝒞 X} {g : Z ⟶⟨ 𝒞 ⟩ X} (hg : El (R Z g))
-        → El (pushforward f R Z (g ≫ f))
-    unfolding pushforward
-    pushforward_apply_comp {g} hg = in_ex g (in_and in_refl hg)
-
-    pub pushforward-of_arrows {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {U : ι → C} {X Y : C} (g : (i : ι) → U i ⟶⟨ 𝒞 ⟩ X)
-        (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → pushforward f (of_arrows U g) ≡ of_arrows U λ x. g x ≫ f
-    unfolding of_arrows pushforward ◌≤ᵖ◌
-    pushforward-of_arrows {U} {X} g f =
-        le_antisymm
-          (in_all₃ λ i j a. obtain (out_ex a) λ u r. rw (← out_eq (r ⬝₀)) (Prf.ind go (r ⬝₁)))
-          (of_arrows-le_iff.1 λ i. in_ex (g i) (in_and in_refl (of_arrows-mk i)))
-      where
-        go :
-            {V : C} {u : V ⟶⟨ 𝒞 ⟩ X} → OfArrowsᴰ U g V u → El (of_arrows U (λ x. g x ≫ f) V (u ≫ f))
-        go (of_arrows-mkᴰ k) = of_arrows-mk k
-
-    pub pushforward-singleton : {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-        → pushforward g (singleton f) ≡ singleton (f ≫ g)
-    pushforward-singleton f g =
-        ap (pushforward g) (sym (of_arrows-PUnit f))
-        ∙ pushforward-of_arrows {ι = PUnit {0}} (λ _. f) g
-        ∙ of_arrows-PUnit (f ≫ g)
-
-  -- The pullback of a presieve `R` on `Y` along a morphism `f : X ⟶ Y` is the presieve on `X`
-  -- given by all morphisms `g : Z ⟶ X` such that `g ≫ f` is in `R`.
-  unfoldable pub pullback {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (R : Presieve 𝒞 Y)
-      → Presieve 𝒞 X
-  pullback f R x g = R x (g ≫ f)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} where
-    pub pullback_iff : {Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {R : Presieve 𝒞 X} {Z : C} {g : Z ⟶⟨ 𝒞 ⟩ Y}
-        → El (pullback f R Z g) ↔ El (R Z (g ≫ f))
-    unfolding pullback
-    pullback_iff = Iff.rfl
-
-    pub pushforward-le_iff_le-pullback :
-        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Y) (T : Presieve 𝒞 X)
-        → pushforward f R ≤ T ↔ R ≤ pullback f T
-    unfolding pullback pushforward ◌≤ᵖ◌
-    pushforward-le_iff_le-pullback f R T =
-        (λ hle. in_all₃ λ Z g hg. hle ⬝ Z ⬝ (g ≫ f) ⬝ pushforward_apply_comp {R = R} hg,
-          λ hle. in_all₃ λ Z fg hp.
-            obtain (out_ex hp) λ g hg. rw (← out_eq (out_and hg).0) (hle ⬝ Z ⬝ g ⬝ (out_and hg).1))
-
-    pushforward-le_iff_le-pullbackᵖ : {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Y) (T : Presieve 𝒞 X)
-        → pushforward f R ≤ᵖ⟬ CompleteLattice.to_complete_semilattice_inf.to_le ⟭ T
-          ≡ R ≤ᵖ⟬ CompleteLattice.to_complete_semilattice_inf.to_le ⟭ pullback f T
-    pushforward-le_iff_le-pullbackᵖ f R T = propext (pushforward-le_iff_le-pullback f R T)
-
-    pub GaloisConnection-pushforward-pullback :
-        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) → GaloisConnection (pushforward f) (pullback f)
-    unfolding GaloisConnectionᵖ pullback pushforward
-    GaloisConnection-pushforward-pullback f =
-        of_true (simp (pushforward-le_iff_le-pullbackᵖ, logicᵖ))
-
-    pub Monotone-pushforward : {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) → Monotone (pushforward f)
-    Monotone-pushforward f = GaloisConnection.Monotone-l (GaloisConnection-pushforward-pullback f)
-
-    pub Monotone-pullback : {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) → Monotone (pullback f)
-    Monotone-pullback f = GaloisConnection.Monotone-u (GaloisConnection-pushforward-pullback f)
-
-    pub pushforward-pullback-le :
-        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 X) → pushforward f (pullback f R) ≤ R
-    pushforward-pullback-le f R =
-        grind (GaloisConnection-pushforward-pullback, GaloisConnection.l-u-le)
-
-    pub le-pullback-pushforward :
-        {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Y) → R ≤ pullback f (pushforward f R)
-    le-pullback-pushforward f R =
-        grind (GaloisConnection-pushforward-pullback, GaloisConnection.le-u-l)
-
-    pub pullback-id : (R : Presieve 𝒞 X) → pullback (𝟙⟨ 𝒞 ⟩ X) R ≡ R
-    unfolding pullback
-    pullback-id R =
-        fun_ext
-          λ Y. fun_ext λ g. ap (R Y) (mathlib.CategoryTheory.Category.Basic.Category.comp-id g)
-
-    pub pullback-comp : {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Z) (g : X ⟶⟨ 𝒞 ⟩ Z)
-        → pullback (f ≫ g) R ≡ pullback f (pullback g R)
-    unfolding pullback
-    pullback-comp f R g = fun_ext λ W.
-        fun_ext λ h. ap (R W) (sym (mathlib.CategoryTheory.Category.Basic.Category.assoc h f g))
-
-    pub pushforward-id : (R : Presieve 𝒞 X) → pushforward (𝟙⟨ 𝒞 ⟩ X) R ≡ R
-    unfolding pushforward
-    pushforward-id R = fun_ext λ Z. fun_ext λ fg.
-        propext
-          (λ h. Exists.elim (out_ex h) λ k hk.
-              subst (λ m. El (R Z m))
-                (sym (mathlib.CategoryTheory.Category.Basic.Category.comp-id k)
-                  ∙ out_eq (out_and hk).0)
-                (out_and hk).1,
-            λ r.
-              in_ex fg
-                (in_and (in_eq (mathlib.CategoryTheory.Category.Basic.Category.comp-id fg)) r))
-
-    pub pushforward-comp : {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (R : Presieve 𝒞 Y) (g : X ⟶⟨ 𝒞 ⟩ Z)
-        → pushforward (f ≫ g) R ≡ pushforward g (pushforward f R)
-    unfolding pushforward
-    pushforward-comp f R g = fun_ext λ W. fun_ext λ fg.
-        propext
-          (λ h. Exists.elim (out_ex h) λ k hk. in_ex (k ≫ f) (
-              in_and
-                (in_eq (
-                  mathlib.CategoryTheory.Category.Basic.Category.assoc k f g
-                  ∙ out_eq (out_and hk).0))
-                (in_ex k (in_and in_refl (out_and hk).1))),
-            λ h. Exists.elim (out_ex h) λ m hm. Exists.elim (out_ex (out_and hm).1) λ k hk.
-              in_ex k (
-                in_and
-                  (in_eq (
-                    sym (mathlib.CategoryTheory.Category.Basic.Category.assoc k f g)
-                    ∙ ap (λ n. n ≫ g) (out_eq (out_and hk).0)
-                    ∙ out_eq (out_and hm).0))
-                  (out_and hk).1))
-
-  -- Given a presieve `R` on `X`, the predicate `HasPairwisePullbacks R` means that for all
-  -- arrows `f` and `g` in `R`, the pullback of `f` and `g` exists.
-  pub record HasPairwisePullbacks {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄
-      {X : C} (R : Presieve 𝒞 X) : Type (ℓ ⊔ κ) where
-    -- For all arrows `f` and `g` in `R`, the pullback of `f` and `g` exists.
-    pub has_pullbacks' :
-        (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (R Y f) → (g : Z ⟶⟨ 𝒞 ⟩ X) → El (R Z g) → HasPullback f g
-
-  abbrev pub HasPairwisePullbacksᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (R : Presieve 𝒞 X) → Ω
-  HasPairwisePullbacksᵖ R = ⟪ HasPairwisePullbacks R ⟫
-
   pub mod HasPairwisePullbacks where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C}
-        {R : Presieve 𝒞 X} where
-      instance abbrev pub encodes : Enc (HasPairwisePullbacks R)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (HasPairwisePullbacks R)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (has_pullbacks : (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ X)
-            → El (R Y f)
-            → (g : Z ⟶⟨ 𝒞 ⟩ X) → El (R Z g)
-            → HasPullback f g)
-          → HasPairwisePullbacks R
-      mk has_pullbacks = record { has_pullbacks' = has_pullbacks }
-
-      pub has_pullbacks : ⦃i : HasPairwisePullbacks R⦄ {Y Z : C} {f : Y ⟶⟨ 𝒞 ⟩ X}
-          → El (R Y f)
-          → {g : Z ⟶⟨ 𝒞 ⟩ X} → El (R Z g)
-          → HasPullback f g
-      has_pullbacks ⦃i⦄ {Y} {Z} {f} h₁ {g} h₂ = record {
-        out = enc i.has_pullbacks' ⬝ Y ⬝ Z ⬝ f ⬝ h₁ ⬝ g ⬝ h₂;
-      }
-
-  from HasPairwisePullbacks use
-      encodes as HasPairwisePullbacks-encodes, mere as HasPairwisePullbacks-mere
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
-    instance pub has_pairwise_pullbacks :
-        {X : C} (R : Presieve 𝒞 X) ⦃pulC : Root.HasPullbacks 𝒞⦄ → HasPairwisePullbacks R
-    has_pairwise_pullbacks R =
-        HasPairwisePullbacks.mk
-          λ _ _ f _ x _. recode (has_limit_of_has_limits_of_shape (cospan f x))
-
-    pub has_pullback_of_arrows {μ} :
-        {α : Type μ} {X : α → C} {B : C} (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
-        ⦃ppXπ : HasPairwisePullbacks (of_arrows X π)⦄ (a b : α)
-        → HasPullback (π a) (π b)
-    has_pullback_of_arrows {X} π a b =
-        HasPairwisePullbacks.has_pullbacks {R = of_arrows X π} (of_arrows-mk a) (of_arrows-mk b)
-
-  -- Uncurry a presieve to one set over the sigma type.
-  unfoldable pub uncurry {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (s : Presieve 𝒞 X)
-      → Set (Sigma λ (Y : C). Y ⟶⟨ 𝒞 ⟩ X)
+  pub mod HasPullbacks where
+  pub record BindStruct {ℓ κ} {C : Type ℓ} ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} (S : Presieve 𝒞 X)
+  pub record HasPairwisePullbacks {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄
+  pub record HasPullbacks {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C}
+  pub top_apply : El (⊤ {α = Presieve 𝒞 X} Y f)
+  pullback f R x g = R x (g ≫ f)
+  pushforward ⦃𝒞⦄ {X} f R Z fg = ∃ᵖ λ (g : Z ⟶⟨ 𝒞 ⟩ X). g ≫ f ≡ᵖ fg ∧ᵖ R Z g
+  top_apply = in_true
   uncurry s = set_of λ u. s u.fst u.snd
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ where
-    pub uncurry-singleton : {X Y : C} (u : Y ⟶⟨ 𝒞 ⟩ X) → uncurry (singleton u) ≡ ｛ Sigma.mk Y u ｝ˢ
-    unfolding singleton uncurry Set.Unwrapᵖ ◌∈ᵖ◌
-    uncurry-singleton {X} {Y} u = Set.ext λ x.
-        (λ h. Set.mem-singleton_iff.1 (out_eq
-              (h ⬝ (λ Z v. Sigma.mk {β = λ Y. Y ⟶⟨ 𝒞 ⟩ X} Z v ≡ᵖ Sigma.mk Y u) ⬝ in_refl)),
-          λ h.
-            subst (λ z. z ∈ uncurry (singleton u)) (sym (Set.mem-singleton_iff.0 h)) singleton-mk)
-
-    pub uncurry-pullback_arrows :
-        {X : C} (s : Presieve 𝒞 X) ⦃pulC : Root.HasPullbacks 𝒞⦄ {B : C} (b : B ⟶⟨ 𝒞 ⟩ X)
-        → uncurry (pullback_arrows b s)
-          ≡ (λ f. Sigma.mk (Root.pullback f.snd b) (pullback-snd f.snd b)) '' uncurry s
-    unfolding uncurry Set Set.image ◌∈ᵖ◌
-    uncurry-pullback_arrows {X} s {B} b = Set.ext λ x.
-        (λ a.
-            pullback_arrows-rec
-              {motive = λ Y a _.
-                x.fst ≡ Y
-                → x.snd ≍ a
-                → x ∈ ◌''◌ {β = Sigma λ Y. Y ⟶⟨ 𝒞 ⟩ B}
-                    (λ f.
-                      Sigma.mk
-                        (mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.pullback f.snd b)
-                        (pullback-snd f.snd b))
-                    (uncurry s)}
-              (λ Y u hu h h'. rw (Sigma.ext h h') (in_ex (Sigma.mk Y u) (in_and hu in_refl))) a refl
-              (HEq.refl x.snd),
-          λ a.
-            obtain
-              {P = λ (w : Sigma λ Y. Y ⟶⟨ 𝒞 ⟩ X).
-                w ∈ uncurry s
-                × Sigma.mk
-                    (mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.pullback w.snd b)
-                    (pullback-snd w.snd b)
-                  ≡ x}
-              (dec a) λ w (hu, h'). rw (← h') (pullback_arrows-mk w.fst w.snd hu))
-
-    pub uncurry-bind :
-        {X : C} (s : Presieve 𝒞 X) (t : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (s Y f) → Presieve 𝒞 Y)
-        → uncurry (bind s t)
-          ≡ ⋃ λ (i : Sigma λ (Y : C). Y ⟶⟨ 𝒞 ⟩ X). ⋃ λ (h : i ∈ uncurry s).
-            Sigma.map id (λ _ g. g ≫ i.snd) '' uncurry (t i.fst i.snd unfold uncurry Set ◌∈ᵖ◌ in h)
-    unfolding bind uncurry Set.Unwrapᵖ Set.image Sigma.map ◌∈ᵖ◌
-    uncurry-bind s t = Set.ext λ x.
-        (λ a. obtain {P = λ Y. ∃₃ λ g f H. El (t Y f H x.fst g) × g ≫ f ≡ x.snd} (dec a) λ Y h.
-            obtain₃ h λ g f hf (ht, hv). Set.mem-i_union.1 (
-              ∣ (Sigma.mk Y f,
-                Set.mem-i_union.1 (
-                  ∣ (hf,
-                    in_ex (Sigma.mk x.fst g)
-                      (in_and ht (in_eq (Sigma.ext refl (heq_of_eq hv))))) ∣₁)) ∣₁),
-          λ a. obtain (Set.mem-i_union.0 a) λ i hi. obtain (Set.mem-i_union.0 hi) λ hf hx.
-            obtain {P = λ w. w ∈ uncurry (t i.fst i.snd hf) × Sigma.map id (λ _ g. g ≫ i.snd) w ≡ x}
-              (dec hx)
-              λ w (hg, h').
-                rw (← h') (in_ex i.fst (in_ex w.snd (in_ex i.snd (in_ex hf (in_and hg in_refl))))))
-
-    pub uncurry-of_arrows {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {X : C} (Y : ι → C) (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X)
-        → uncurry (of_arrows Y f) ≡ Set.range λ (i : ι). Sigma.mk (Y i) (f i)
-    unfolding uncurry Set ◌∈ᵖ◌
-    uncurry-of_arrows {X} Y f = Set.ext λ x.
-        (of_arrows-rec
-            {motive = λ Z g _.
-              Sigma.mk {β = λ W. W ⟶⟨ 𝒞 ⟩ X} Z g
-              ∈ Set.range λ j. Sigma.mk {β = λ W. W ⟶⟨ 𝒞 ⟩ X} (Y j) (f j)}
-            λ i. Set.mem-range.1 (∣ (i, refl) ∣₁),
-          λ h.
-            obtain (Set.mem-range.0 h)
-              λ i e. subst (λ z. z ∈ uncurry (of_arrows Y f)) e (of_arrows-mk i))
-
-    pub of_arrows-eq-of_arrows-uncurry {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {S : C} {X : ι → C} (f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S)
-        → of_arrows X f
-          ≡ of_arrows
-              (λ (i : ↥ (uncurry (of_arrows X f))).
-                X (of_arrows-idx {f = f} {g = i.0.snd} unfold uncurry Set ◌∈ᵖ◌ in i.1))
-              λ i. f (of_arrows-idx unfold uncurry Set ◌∈ᵖ◌ in i.1)
-    unfolding uncurry Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    of_arrows-eq-of_arrows-uncurry f =
-        le_antisymm
-          (in_all₃ λ Z g hg.
-            let h = of_arrows-obj-idx hg in
-            of_arrows-mk' (Sigma.mk Z g, hg) (in_eq (sym h))
-              (grind only (of_arrows-hom-idx hg, eq_to_hom_trans_assoc (in_eq (sym h)) (in_eq h),
-                eq_to_hom_refl Z (in_eq (sym h ∙ h)),
-                mathlib.CategoryTheory.Category.Basic.Category.id-comp, El-prop)))
-          (in_all₃ λ Z g x.
-            let h = of_arrows-obj-idx x in
-            of_arrows-mk' (of_arrows-idx (of_arrows-idx x).1) (in_eq (sym h)) (
-              rw (of_arrows-hom-idx x, eq_to_hom_trans_assoc _ _, eq_to_hom_refl Z _,
-                mathlib.CategoryTheory.Category.Basic.Category.id-comp)))
-
-pub from Presieve.HasPairwisePullbacks use
-    encodes as Presieve-HasPairwisePullbacks-encodes, mere as Presieve-HasPairwisePullbacks-mere
-pub from Presieve use has_pairwise_pullbacks as Presieve-has_pairwise_pullbacks
-
+  unfoldable pub bind {ℓ κ} :
+  unfoldable pub bind-bind_struct {ℓ κ} :
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
+  unfoldable pub from mathlib.Data.Sigma.Basic.Sigma use map
+  unfoldable pub pullback {ℓ κ} :
+  unfoldable pub pushforward {ℓ κ} :
+  unfoldable pub uncurry {ℓ κ} :
+  unfolding bind
+  unfolding bind
+  unfolding ◌≤ᵖ◌
+--
+--
+--
+--
+--
+--
+-- # Presieves
+-- ## Tags
+-- `mathlib.CategoryTheory.Sites.Sieves.Functoriality`.
+-- `Presieve.of_arrows` associated to indexed families of arrows, together with binding and
+-- A predicate on arrows with codomain `X`.
+-- A presieve on an object `X` of a category `C` is an arbitrary predicate on morphisms with
+-- associated Galois connection, and the category, diagram, and cocone determined by a presieve.
+-- Authors: Bhavik Mehta, Edward Ayers
+-- codomain `X`. Unlike a sieve, a presieve is not required to be closed under precomposition.
+-- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Finally, `Presieve.uncurry` realizes a presieve as a set in a sigma type.
+-- Functorial operations induced by a functor between categories are developed in
+-- Modified by Anthropic, 2026-12-13
+-- presieve, pullback
+-- Presieves are useful for specifying generating families of arrows before passing to the sieve
+-- pullback constructions. It also defines pullback and pushforward along a fixed morphism, the
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- they generate.
+-- This file develops the basic theory of presieves. It defines singleton presieves and presieves
 -- ── rulesets
+abbrev pub Presieve {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (X : C) → Type (ℓ ⊔ κ)
+from mathlib.Base.Steps use in_all₂
+from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Overᶜ
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl, eq_to_hom_trans_assoc
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+mod Eq where
+mod Exists where
+mod HEq where
+mod Le where
+mod Nonempty where
+mod Prf where
+mod Root where
+mod Set where
+mod Sigma where
+Presieve {C} 𝒞 X = (Y : C) → (Y ⟶⟨ 𝒞 ⟩ X) → Ω
+pub from Presieve use
+pub from Presieve use complete_lattice as Presieve-complete_lattice, inhabited as Presieve-inhabited
+pub from Presieve use has_pairwise_pullbacks as Presieve-has_pairwise_pullbacks
+pub from Presieve use has_pullbacks_of_arrows as Presieve-has_pullbacks_of_arrows
+pub from Presieve.BindStruct use coded as Presieve-BindStruct-coded
+pub from Presieve.HasPairwisePullbacks use
+pub from Presieve.HasPullbacks use
+pub mod CategoryTheory {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
+pub mod Presieve where
+pub mod Presieve where
+pub mod Presieve where
+pub mod Presieve where
 pub ruleset simps = (Presieve.uncurry-of_arrows, Presieve.BindStruct.fac_assoc,
-    Presieve.uncurry-singleton, Presieve.singleton-le_iff, CategoryTheory.top_apply,
-    Presieve.singleton-eq_iff_domain, Presieve.bind-comp, Presieve.pullback_iff,
-    Presieve.pullback-id, Presieve.pushforward-id, Presieve.uncurry-pullback_arrows,
-    Presieve.uncurry-bind)
-
 pub ruleset unmarked = (Presieve.has_pullback_of_arrows)
+use mathlib.Basic.IsEmpty.Defs.IsEmpty
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Comma.Over.Basic.Over
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
+use mathlib.Core.Core.PSigma
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Order.CompleteLattice.Basic.Pi
+use mathlib.Order.CompleteLattice.Basic.Prop
+use mathlib.Order.CompleteLattice.Defs.CompleteLattice
+use mathlib.Order.GaloisConnection.Defs.GaloisConnection
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+use std.Logic.Iff

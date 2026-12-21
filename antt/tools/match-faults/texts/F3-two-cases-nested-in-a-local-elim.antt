@@ -1,16 +1,16 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- A local `elim` that is not flat: two cases of one constructor.
--- FAULTS: m2t m2
--- WATCH: f
--- TRUE: ok
 
-data B2 : Type 0 where
+
+
   b2 : Bool → B2
-
+-- A local `elim` that is not flat: two cases of one constructor.
+-- Copyright 2026 Anthropic PBC
+-- FAULTS: m2t m2
+-- SPDX-License-Identifier: Apache-2.0
+-- TRUE: ok
+-- WATCH: f
 abbrev f : B2 → Bool
+data B2 : Type 0 where
 f x = elim x [ b2 true ↦ false | b2 false ↦ true ]
-
 ok : Id Bool (f (b2 true)) false
 ok = refl

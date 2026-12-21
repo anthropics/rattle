@@ -1,8 +1,35 @@
+
+
+              (("thread", on_thread t) ∷ (out, shared T [] m p) ∷ remove "thread" Γ)
+              ((x, (non_null_type, ptr p)) ∷ A)
+              s)
+          (local_type X.frame x, hypothesis "thread" Γ)
+          (some non_null_type, on_thread t)
+          → After X
+        (along (λ (z : Option Concrete × Assertion). z.1) e ⨾ the_static it t)
+      {T : Name} {m : Model} (t : Thread)
+      {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ} {id : StaticId}
+      → ((p : Pointer)
+      → (out : String)
+      → At X Γ A (assign x (static_pointer id)) s
+      → HasStatic id T m
+      → ◌≡◌ {A = Option Concrete × Assertion}
+    found ← obtain "found" itself
+    have [ "found", "thread", "static" ] [ "thread", out ] drop_emp
+    have [ "static" ] [ "at", "static" ] itself
+    have [ "thread" ] [ "thread", "static" ]
+    is ← obtain "at" itself
+    next z.0
+    p ← performing [ "at" ] "found" refl finds_static (find_static_rule id z.0 is)
+    receiving (λ i. (e i).0) (ap (λ q. some (ptr q)) (sym found)) z.1
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    z ← obtain "static" itself
+  -- The equation is `refl`.
+  finding_static {id} {T} t it out e next = do
+  pub finding_static :
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The script step that takes a static's address.
-mod Statics {𝓁} where
 from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources
@@ -14,7 +41,6 @@ from RattleOwnership.Meaning {𝓁} use shared
 from RattleOwnership.Model use Model
 from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Values use non_null_type
 from RattleSep.Operations.Provenance {𝓁} use find_static_rule
 from RattleSep.Statements.Control {𝓁} use Activation, Stack
@@ -31,31 +57,5 @@ from RattleSpecs.Steps {0, 𝓁} use on_thread
 from std.List use [], ◌∷◌
 from std.Option use Option, some
 from std.Path use ap, refl, sym, ◌≡◌
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ where
-  -- The equation is `refl`.
-  pub finding_static :
-      {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ} {id : StaticId}
-      {T : Name} {m : Model} (t : Thread)
-      → HasStatic id T m
-      → (out : String)
-      → ◌≡◌ {A = Option Concrete × Assertion}
-          (local_type X.frame x, hypothesis "thread" Γ)
-          (some non_null_type, on_thread t)
-      → ((p : Pointer)
-          → After X
-              (("thread", on_thread t) ∷ (out, shared T [] m p) ∷ remove "thread" Γ)
-              ((x, (non_null_type, ptr p)) ∷ A)
-              s)
-      → At X Γ A (assign x (static_pointer id)) s
-  finding_static {id} {T} t it out e next = do
-    have [ "thread" ] [ "thread", "static" ]
-        (along (λ (z : Option Concrete × Assertion). z.1) e ⨾ the_static it t)
-    z ← obtain "static" itself
-    have [ "static" ] [ "at", "static" ] itself
-    is ← obtain "at" itself
-    p ← performing [ "at" ] "found" refl finds_static (find_static_rule id z.0 is)
-    found ← obtain "found" itself
-    receiving (λ i. (e i).0) (ap (λ q. some (ptr q)) (sym found)) z.1
-    have [ "found", "thread", "static" ] [ "thread", out ] drop_emp
-    next z.0
+mod Statics {𝓁} where

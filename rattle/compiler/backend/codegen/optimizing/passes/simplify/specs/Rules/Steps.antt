@@ -1,7 +1,17 @@
+
+
+
+        λ ρ. (truncate (width w) (operand ρ x) + by) % 2 ^ bits (width w)
+    (fs : List Fact) (sc : ℕ → Bool)
+    → Equal fs (λ ρ. truncate (width w) (operand ρ a))
+    → Has sc a
+    → Knows fs sc out v
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- the low bits of a are those of x and by
 -- What walk/deciding/steps.rt reads of a word that took a step.
+abbrev pub IsOrder : Cond → Type 0
+abbrev pub Moved : Func → Values → Width → Operand → ℕ → Operand → Type 0
 from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
 from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
@@ -17,15 +27,5 @@ from std.Bool use Bool
 from std.List use List
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-
-abbrev pub IsOrder : Cond → Type 0
 IsOrder c = (c ≡ Cond.Ult) ⊎ (c ≡ Cond.Slt)
-
--- the low bits of a are those of x and by
-abbrev pub Moved : Func → Values → Width → Operand → ℕ → Operand → Type 0
 Moved out v w a by x =
-    (fs : List Fact) (sc : ℕ → Bool)
-    → Knows fs sc out v
-    → Has sc a
-    → Equal fs (λ ρ. truncate (width w) (operand ρ a))
-        λ ρ. (truncate (width w) (operand ρ x) + by) % 2 ^ bits (width w)

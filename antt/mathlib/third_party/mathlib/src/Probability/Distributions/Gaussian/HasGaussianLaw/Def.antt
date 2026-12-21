@@ -1,76 +1,76 @@
--- Copyright (c) 2025 Etienne Marion. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Etienne Marion
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+        (aemeasurable : AeMeasurable X P)
+        (is_gaussian_map : IsGaussian (Measure.map ⦃msα = mΩ⦄ X P))
+        → HasGaussianLaw X P
+      (h : HasGaussianLaw X P) where
+      aemeasurable' = aemeasurable;
+      is_gaussian_map' = is_gaussian_map;
+      ⦃modE : Module ℝ E⦄ ⦃mE : MeasurableSpace E⦄ {X : Ω₀ → E} {P : Measure Ω₀}
+      ⦃modE : Module ℝ E⦄ ⦃mE : MeasurableSpace E⦄ {X : Ω₀ → E} {P : Measure⟬ mΩ ⟭} where
+    (X : Ω₀ → E) (P : Measure⟬ mΩ ⟭)
+    aemeasurable = h.aemeasurable'
+    encodes = by_prf λ x _ _. x
+    instance abbrev pub encodes : Enc (HasGaussianLaw X P)
+    instance pub mere : Mere (HasGaussianLaw X P)
+    IsGaussian-map = h.is_gaussian_map'
+    mere = Root.mere λ x _ _. x
+    mk aemeasurable is_gaussian_map = record {
+    pub aemeasurable : AeMeasurable X P
+    pub IsGaussian-map : IsGaussian (Measure.map X P)
+    pub mk :
+    {mΩ : MeasurableSpace Ω₀} ⦃tE : TopologicalSpace E⦄ ⦃mE' : AddCommMonoid E⦄ ⦃modE : Module ℝ E⦄
+    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type κ} ⦃cE : Coded E⦄ {mΩ : MeasurableSpace Ω₀}
+    }
+    → Ω
+    ⦃mE : MeasurableSpace E⦄ (X : Ω₀ → E) (P : Measure⟬ mΩ ⟭) : Type κ where
+    ⦃tE : TopologicalSpace E⦄ ⦃mE' : AddCommMonoid E⦄ ⦃modE : Module ℝ E⦄ ⦃mE : MeasurableSpace E⦄
+  mod _ {mΩ : MeasurableSpace Ω₀} ⦃tE : TopologicalSpace E⦄ ⦃mE' : AddCommMonoid E⦄
+  mod _ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE' : AddCommMonoid E⦄
+  pub aemeasurable' : AeMeasurable X P
+  pub from mathlib.Prelude.Base use mere
+  pub is_gaussian_map' : IsGaussian (Measure.map ⦃msα = mΩ⦄ X P)
 --
+--
+--
+--
+--
+--
+--   `P`.
 -- # Gaussian random variables
---
+-- ## Main definition
+-- ## Tags
+-- * `HasGaussianLaw X P`: The random variable `X` has a Gaussian distribution under the measure
+-- `IsGaussian (Measure.map X P)`.
+-- `X` has a Gaussian distribution.
+-- Authors: Etienne Marion
+-- Copyright (c) 2025 Etienne Marion. All rights reserved.
+-- Gaussian random variable
 -- In this file we define a predicate `HasGaussianLaw X P`, which states that under the probability
 -- measure `P`, the random variable `X` has a Gaussian distribution, i.e.
--- `IsGaussian (Measure.map X P)`.
---
--- ## Main definition
---
--- * `HasGaussianLaw X P`: The random variable `X` has a Gaussian distribution under the measure
---   `P`.
---
--- ## Tags
---
--- Gaussian random variable
-
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The predicate `HasGaussianLaw X P` means that under the measure `P`,
+-- ── rulesets
+abbrev pub HasGaussianLawᵖ {ℓ κ} :
 from mathlib.Basic.Real.Basic use Real-semiring, ℝ
-use mathlib.MeasureTheory.Measure.Map.Measure
 from mathlib.Prelude.Algebra use AddCommMonoid, Module
 from mathlib.Prelude.Base use Coded, Enc, Mere, by_prf, Ω, ⟪◌⟫
 from mathlib.Prelude.Measure use AeMeasurable, MeasurableSpace, Measure, Measure⟬◌⟭
 from mathlib.Probability.Distributions.Gaussian.Basic use IsGaussian
 from mathlib.Topology.Defs.Basic use TopologicalSpace
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- The predicate `HasGaussianLaw X P` means that under the measure `P`,
--- `X` has a Gaussian distribution.
-pub record HasGaussianLaw {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type κ} ⦃cE : Coded E⦄
-    {mΩ : MeasurableSpace Ω₀} ⦃tE : TopologicalSpace E⦄ ⦃mE' : AddCommMonoid E⦄ ⦃modE : Module ℝ E⦄
-    ⦃mE : MeasurableSpace E⦄ (X : Ω₀ → E) (P : Measure⟬ mΩ ⟭) : Type κ where
-  pub aemeasurable' : AeMeasurable X P
-  pub is_gaussian_map' : IsGaussian (Measure.map ⦃msα = mΩ⦄ X P)
-
-abbrev pub HasGaussianLawᵖ {ℓ κ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type κ} ⦃cE : Coded E⦄ {mΩ : MeasurableSpace Ω₀}
-    ⦃tE : TopologicalSpace E⦄ ⦃mE' : AddCommMonoid E⦄ ⦃modE : Module ℝ E⦄ ⦃mE : MeasurableSpace E⦄
-    (X : Ω₀ → E) (P : Measure⟬ mΩ ⟭)
-    → Ω
 HasGaussianLawᵖ X P = ⟪ HasGaussianLaw X P ⟫
-
-pub mod HasGaussianLaw {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-  mod _ {mΩ : MeasurableSpace Ω₀} ⦃tE : TopologicalSpace E⦄ ⦃mE' : AddCommMonoid E⦄
-      ⦃modE : Module ℝ E⦄ ⦃mE : MeasurableSpace E⦄ {X : Ω₀ → E} {P : Measure⟬ mΩ ⟭} where
-    instance abbrev pub encodes : Enc (HasGaussianLaw X P)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (HasGaussianLaw X P)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (aemeasurable : AeMeasurable X P)
-        (is_gaussian_map : IsGaussian (Measure.map ⦃msα = mΩ⦄ X P))
-        → HasGaussianLaw X P
-    mk aemeasurable is_gaussian_map = record {
-      aemeasurable' = aemeasurable;
-      is_gaussian_map' = is_gaussian_map;
-    }
-
-  mod _ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE' : AddCommMonoid E⦄
-      ⦃modE : Module ℝ E⦄ ⦃mE : MeasurableSpace E⦄ {X : Ω₀ → E} {P : Measure Ω₀}
-      (h : HasGaussianLaw X P) where
-    pub aemeasurable : AeMeasurable X P
-    aemeasurable = h.aemeasurable'
-
-    pub IsGaussian-map : IsGaussian (Measure.map X P)
-    IsGaussian-map = h.is_gaussian_map'
-
+mod Root where
 pub from HasGaussianLaw use encodes as HasGaussianLaw-encodes, mere as HasGaussianLaw-mere
-
--- ── rulesets
+pub mod HasGaussianLaw {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+pub record HasGaussianLaw {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type κ} ⦃cE : Coded E⦄
 pub ruleset fun_prop = (HasGaussianLaw.aemeasurable)
+use mathlib.MeasureTheory.Measure.Map.Measure

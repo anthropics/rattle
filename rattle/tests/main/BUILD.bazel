@@ -1,21 +1,21 @@
+
+
+        ("alias", 7, []),
+        ("failure", 1, ["//library/std"]),
+        ("never", PANICKED, []),
+        ("success", 0, ["//library/std"]),
+        ("unit", 0, []),
+        deps = deps,
+        name = name,
+        root = name + ".rt",
+        srcs = [name + ".rt"],
+        status = status,
+    )
+    ]
+    for name, status, deps in [
+    program_test(
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
-load("//tests:defs.bzl", "PANICKED", "program_test")
-
 [
-    program_test(
-        name = name,
-        srcs = [name + ".rt"],
-        root = name + ".rt",
-        status = status,
-        deps = deps,
-    )
-    for name, status, deps in [
-        ("unit", 0, []),
-        ("never", PANICKED, []),
-        ("alias", 7, []),
-        ("success", 0, ["//library/std"]),
-        ("failure", 1, ["//library/std"]),
-    ]
 ]
+load("//tests:defs.bzl", "PANICKED", "program_test")

@@ -1,130 +1,130 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    FunctionRef::Function(Fixed::Identity.id(), List::new(&generic_args));
+                    let condition = self.operand(Ty::Bool);
+                    self.close_if(condition);
+                    self.close_loop();
+                    self.open();
+                    self.open_loop(Constant(Ty::Usize, 2));
+                    self.some_moves(homes, 3, depth - 1);
+                    self.some_moves(homes, 4, depth - 1);
+                7 => self.slide_pair(homes),
+                8 => {
+                9 => {
+                array,
+                choice => self.one_move(homes, choice),
+                let generic_args = [GenericArg::Known(term)];
+                let identity =
+                locals,
+                self.push(Statement::Call(local, identity, List::new(&[other])));
+                self.push(Statement::Store(at, Copy(local)));
+                single,
+                ty,
+                }
+                }
+            (0 | 1, _) => self.push(Statement::Assign(local, Rvalue::Load(at))),
+            (2 | 3, _) => self.push(Statement::Store(at, other)),
+            (4, Ty::Term(term)) => {
+            10,
+            2,
+            _ => self.push(Statement::Assign(local, Rvalue::Operand(other))),
+            Copy(self.random.pick(&homes.locals)),
+            Homes {
+            match self.random.below(if depth == 0 { 8 } else { 10 }) {
+            place(Copy(homes.array), ty, &further)
+            place(Copy(homes.single), ty, &[])
+            Rvalue::AddressOf(place(Copy(homes.array), ty, &further)),
+            self.load(Copy(array), mir_array),
+            self.load(Copy(single), mir_ty),
+            self.random.below(3) as u64,
+            self.random.pick(&homes.locals),
+            Ty::NonNull,
+            Ty::Usize,
+            }
+            }
+            },
+        ))];
+        );
+        );
+        );
+        );
+        for _ in 0..1 + self.random.below(most) {
+        let (local, other) = (
+        let (mir_ty, mir_array) = (self.ty(ty), self.ty(array_ty));
+        let (one, three) = (
+        let (one, three) = (self.value(ty), self.value(array_ty));
+        let (single, array) = (self.open_storage(), self.open_storage());
+        let (ty, pair) = (self.ty(homes.ty), self.ty(pair_ty));
+        let (value, mir_ty) = (self.value(ty), self.ty(ty));
+        let array_ty = self.intern(Type::Array(ty, 3));
+        let at = if self.random.one_in(2) {
+        let both = self.load(Copy(homes.array), pair);
+        let further = [Projection::Further(Constant(
+        let further = [Projection::Further(Constant(Ty::Usize, 1))];
+        let last = self.random.pick(&locals);
+        let local = self.local(mir_ty);
+        let locals = [self.new_value(ty), self.new_value(ty), self.new_value(ty)];
+        let may_label = std::mem::replace(&mut self.may_label, false);
+        let pair_ty = self.intern(Type::Array(homes.ty, 2));
+        let second = self.compute(
+        let ty = self.any_type();
+        let ty = self.ty(homes.ty);
+        local
+        match (choice, ty) {
+        self.close_storage(array, mir_array);
+        self.close_storage(single, mir_ty);
+        self.may_label = may_label;
+        self.push(Statement::Assign(local, Rvalue::Operand(value)));
+        self.show(Copy(last), ty);
+        self.show(one, ty);
+        self.show(three, array_ty);
+        self.some_moves(
+        self.store(Copy(array), mir_array, three);
+        self.store(Copy(single), mir_ty, one);
+        self.store(second, pair, both);
+        }
+        }
+        } else {
+        };
+    /// Moves two elements up by one, as one value.
+    array: Local,
+    fn new_value(&mut self, ty: TypeId) -> Local {
+    fn one_move(&mut self, homes: Homes, choice: u32) {
+    fn slide_pair(&mut self, homes: Homes) {
+    fn some_moves(&mut self, homes: Homes, most: u32, depth: u32) {
+    locals: [Local; 3],
+    pub fn shuffle_values(&mut self) {
+    single: Local,
+    ty: TypeId,
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Moves a few values of one type around, with nothing printed in between, to test leaving out copies.
-
+/// Three locals, storage for one value, and storage for three.
+impl Generator {
+struct Homes {
 use crate::generator::Generator;
 use crate::program::Fixed;
 use crate::types::{Type, TypeId};
 use crate::values::place;
 use mir::Operand::{Constant, Copy};
 use mir::{FunctionRef, GenericArg, List, Local, Projection, Rvalue, Statement, Ty};
-
-/// Three locals, storage for one value, and storage for three.
-#[derive(Clone, Copy)]
-struct Homes {
-    ty: TypeId,
-    locals: [Local; 3],
-    single: Local,
-    array: Local,
 }
-
-impl Generator {
-    pub fn shuffle_values(&mut self) {
-        let ty = self.any_type();
-        let array_ty = self.intern(Type::Array(ty, 3));
-        let (mir_ty, mir_array) = (self.ty(ty), self.ty(array_ty));
-        let may_label = std::mem::replace(&mut self.may_label, false);
-
-        let locals = [self.new_value(ty), self.new_value(ty), self.new_value(ty)];
-        let (one, three) = (self.value(ty), self.value(array_ty));
-        let (single, array) = (self.open_storage(), self.open_storage());
-        self.store(Copy(single), mir_ty, one);
-        self.store(Copy(array), mir_array, three);
-
-        self.some_moves(
-            Homes {
-                ty,
-                locals,
-                single,
-                array,
-            },
-            10,
-            2,
-        );
-
-        let last = self.random.pick(&locals);
-        self.show(Copy(last), ty);
-        let (one, three) = (
-            self.load(Copy(single), mir_ty),
-            self.load(Copy(array), mir_array),
-        );
-        self.show(one, ty);
-        self.show(three, array_ty);
-
-        self.close_storage(array, mir_array);
-        self.close_storage(single, mir_ty);
-        self.may_label = may_label;
-    }
-
-    fn new_value(&mut self, ty: TypeId) -> Local {
-        let (value, mir_ty) = (self.value(ty), self.ty(ty));
-        let local = self.local(mir_ty);
-        self.push(Statement::Assign(local, Rvalue::Operand(value)));
-        local
-    }
-
-    fn some_moves(&mut self, homes: Homes, most: u32, depth: u32) {
-        for _ in 0..1 + self.random.below(most) {
-            match self.random.below(if depth == 0 { 8 } else { 10 }) {
-                8 => {
-                    let condition = self.operand(Ty::Bool);
-                    self.open();
-                    self.some_moves(homes, 3, depth - 1);
-                    self.close_if(condition);
-                }
-                9 => {
-                    self.open_loop(Constant(Ty::Usize, 2));
-                    self.some_moves(homes, 4, depth - 1);
-                    self.close_loop();
-                }
-                7 => self.slide_pair(homes),
-                choice => self.one_move(homes, choice),
-            }
-        }
-    }
-
-    fn one_move(&mut self, homes: Homes, choice: u32) {
-        let ty = self.ty(homes.ty);
-        let (local, other) = (
-            self.random.pick(&homes.locals),
-            Copy(self.random.pick(&homes.locals)),
-        );
-        let further = [Projection::Further(Constant(
-            Ty::Usize,
-            self.random.below(3) as u64,
-        ))];
-        let at = if self.random.one_in(2) {
-            place(Copy(homes.single), ty, &[])
-        } else {
-            place(Copy(homes.array), ty, &further)
-        };
-
-        match (choice, ty) {
-            (0 | 1, _) => self.push(Statement::Assign(local, Rvalue::Load(at))),
-            (2 | 3, _) => self.push(Statement::Store(at, other)),
-            (4, Ty::Term(term)) => {
-                let generic_args = [GenericArg::Known(term)];
-                let identity =
-                    FunctionRef::Function(Fixed::Identity.id(), List::new(&generic_args));
-                self.push(Statement::Call(local, identity, List::new(&[other])));
-                self.push(Statement::Store(at, Copy(local)));
-            }
-            _ => self.push(Statement::Assign(local, Rvalue::Operand(other))),
-        }
-    }
-
-    /// Moves two elements up by one, as one value.
-    fn slide_pair(&mut self, homes: Homes) {
-        let pair_ty = self.intern(Type::Array(homes.ty, 2));
-        let (ty, pair) = (self.ty(homes.ty), self.ty(pair_ty));
-        let further = [Projection::Further(Constant(Ty::Usize, 1))];
-
-        let second = self.compute(
-            Ty::NonNull,
-            Rvalue::AddressOf(place(Copy(homes.array), ty, &further)),
-        );
-        let both = self.load(Copy(homes.array), pair);
-        self.store(second, pair, both);
-    }
 }

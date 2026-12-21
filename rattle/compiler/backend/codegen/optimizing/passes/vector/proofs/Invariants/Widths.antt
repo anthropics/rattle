@@ -1,26 +1,26 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Widths {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.vector.crate.given {𝓁} as goal
-from Rattle.vector.specs.Sizes use WidthsSized
-from Rattle.vector.specs.View use len_of
 
-abbrev pub widths-impl-Widths-fill : goal.widths-impl-Widths-fill-given {0}
-widths-impl-Widths-fill = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+
         λ row-at. (row-at ≤ now.row-end) × WidthsSized now.self.old;
+        λ row-at. Unit;
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+  loop-row = λ now.
+  loop-row = λ now.
   loop-row-2 = λ now. (now.row ≤ len_of now.f.now now.t.now) × WidthsSized now.self.old;
   loop-row-2-measure = λ now. now.row;
-}
-
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub widths-impl-Widths-fill : goal.widths-impl-Widths-fill-given {0}
 abbrev pub widths-impl-Widths-working : goal.widths-impl-Widths-working-given {0}
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.vector.specs.Sizes use WidthsSized
+from Rattle.vector.specs.View use len_of
+from RattleGenerated.Prelude use ThisTarget
+mod Widths {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.vector.crate.given {𝓁} as goal
+widths-impl-Widths-fill = record {
 widths-impl-Widths-working = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+}
 }

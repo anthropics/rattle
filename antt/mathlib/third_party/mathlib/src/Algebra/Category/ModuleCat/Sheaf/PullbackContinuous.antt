@@ -1,710 +1,710 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # Pullback of sheaves of modules
---
--- Let `S` and `R` be sheaves of rings over sites `(C, J)` and `(D, K)` respectively. Let
--- `F : 𝒞 ⥤ 𝒟` be a continuous functor between these sites, and let φ be a morphism of sheaves of
--- rings from `S` to the pushforward of `R` along `F`.
---
--- In this file, we define the pullback functor for sheaves of modules
--- `pullback {_, _, _, _, _, κ} φ : SheafOfModules {_, _, _, κ} S ⥤ SheafOfModules {_, _, _, κ} R`
--- that is left adjoint to `pushforward {_, _, _, _, _, κ} φ`. We show that it exists
--- under suitable assumptions, and prove that the pullback of (pre)sheaves of
--- modules commutes with the sheafification.
---
--- From the compatibility of `pushforward` with respect to composition, we deduce
--- similar pseudofunctor-like properties of the `pullback` functors.
 
-from mathlib.Algebra.Category.Grp.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        ((forget S).obj X'))
+                        (⇓ φ).hom)
+                      ((PresheafOfModules.pullback {F = F} {R = R.obj} (⇓ φ).hom).obj
+                      (fully_faithful_forget {ℓ₁, ℓ₂, ℓ₅, ℓ₆} S)))));
+                      (PresheafOfModules.pullback_pushforward_adjunction {F = F} {R = R.obj}
+                      (PresheafOfModules.sheafification_adjunction {J = K} (𝟙ᶠ R.obj))
+                      X.val Y.val) ⟧
+                      Y) ⟧
+                      ⦃raφ = raφ⦄)
+                    (PresheafOfModules.pullback_pushforward_adjunction {F = F} (⇓ φ).hom
+                    Adjunction.hom_equiv
+                    Adjunction.hom_equiv
+                    F'.val G.val)
+                  $₁ (a₁₁ ≫ Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇ $₁ a₁₄))
+                  $₁ 𝟙⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₅)
+                  (Adjunction.hom_equiv
+                  (Equiv.symm (Functor.FullyFaithful.hom_equiv
+                  (forget S $₁ g)));
+                  (pullback_pushforward_adjunction {F = F} φ)
+                  (pullback_pushforward_adjunction {F = G} ψ ⦃raφ = raψ⦄))
+                  (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ)) ⟧
+                  z)
+                $₁ (a₁₁ ≫ Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇ $₁ a₁₄)))
+                $₁ 𝟙⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₅))
+                ((PresheafOfModules.pullback {F = F} (⇓ φ).hom ⦃raφ = raφ⦄).obj ((forget S).obj F'))
+                (Adjunction.comp
+                (forget S $₁ f) (forget S $₁ g))
+                (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ)))
+                (PresheafOfModules.pullback {F = F} {R = R.obj} (⇓ φ).hom $₁ (forget S $₁ f))
+                (PresheafOfModules.pullback_pushforward_adjunction {F = F} {R = R.obj} (⇓ φ).hom)
+                (PresheafOfModules.sheafification_adjunction {J = K} (𝟙ᶠ R.obj))
+                (PresheafOfModules.sheafification_adjunction {R = R} (𝟙ᶠ R.obj) ⦃welbJ = welbK⦄)
+                (pullback ψ')
+                (pullback_comp {F = F} φ {G = G} ψ ⦃raψ = raψ⦄)
+                (pullback_pushforward_adjunction ⦃conF = conF'⦄
+                (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat {ℓ₇} ⌝ J K $₁ ψ)) =
+                (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ)
+                (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ)
+                (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ))
+                (⟦ Equiv.symm (
+                (𝟙⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₅)
+                (𝟙⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₅)
+                a₁₄⦄)
+                Equiv.trans
+                G)
+                {G = G'}
+                ψ')
+                ≫ Functor.sheaf_pushforward_continuous (a₃ ⋙ a₉) ⌜ RingCat {ℓ₉} ⌝ a₁ a₇ $₁ a₁₄)
+                ≫ Functor.sheaf_pushforward_continuous (𝟭 catα₁) ⌜ RingCat {ℓ₅} ⌝ a₁ a₁ $₁ a₆)
+                ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂
+                ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂
+                ⟦ Equiv.symm (
+                ⦃raφ = pullback_comp-is_right_adjoint ψ⦄
+              ((a₆ ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂ $₁ a₁₁)
+              (Adjunction.hom_equiv
+              (Adjunction.hom_equiv_naturality_left_symm
+              (Adjunction.id (SheafOfModulesᶜ {ℓ, κ, μ, ν} S))
+              (a₆
+              (a₆
+              (a₆ ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂ $₁ a₁₁)
+              (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
+              (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
+              (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
+              (pullback_comp ψ).inv
+              (pullback_pushforward_adjunction {F = 𝟭 𝒞} (𝟙⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ S)) ⟧
+              (PullbackConstruction-adjunction-cast {a₃ = F} {a₆ = φ} {a₈ = G} (
+              (λ z.
+              (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat {ℓ₇} ⌝ J K $₁ ψ))
+              (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ))
+              (⇓ a₆).hom)
+              (⇓ φ).hom ⦃raφ = raφ⦄)
+              (𝟙⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₄
+              (𝟙⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₄)
+              (𝟙⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₄)
+              a₆
+              a₆
+              pushforward {ℓ₁, ℓ₂, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conF'⦄
+              pushforward {ℓ₁, ℓ₂, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conF'⦄
+              {R = (sheaf_to_presheaf a₂ ⌜ RingCat {ℓ₅} ⌝).obj a₅}
+              ≫ Functor.sheaf_pushforward_continuous (a₃ ⋙ a₉) ⌜ RingCat {ℓ₉} ⌝ a₁ a₇ $₁ a₁₄))
+              ≫ Functor.sheaf_pushforward_continuous (𝟭 catα₁) ⌜ RingCat {ℓ₅} ⌝ a₁ a₁ $₁ a₆))
+              ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂
+              ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂
+              ◌≫◌ ⦃catC = Category-to_category_struct⦄ φ
+              ⦃conG = conG⦄ ⦃conF' = conF'⦄ ψ ⦃raψ = raψ⦄ in
+              ⦃raφ = pullback-comp-id-cast-is_right_adjoint {ℓ₆} a₆⦄
+              ⦃raφ = pullback-id-comp-cast-is_right_adjoint {ℓ₆} a₆⦄
+              ⦃raφ = pullback_assoc-cast-is_right_adjoint {ℓ₁₀} a₆ {a₉ = a₉} a₁₁ {a₁₂ = a₁₂} a₁₄⦄
+              ⦃raφ = pullback_assoc-cast-is_right_adjoint_comp {ℓ₁₀} a₆ {a₉ = a₉} a₁₁ {a₁₂ = a₁₂}
+              𝟙⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₄
+            (Functor.sheaf_pushforward_continuous a₁₂ ⌜ RingCat {ℓ₉} ⌝ a₇ a₈).obj a₁₃)
+            (Functor.sheaf_pushforward_continuous a₁₂ ⌜ RingCat {ℓ₉} ⌝ a₇ a₈).obj a₁₃)
+            (Functor.sheaf_pushforward_continuous a₁₂ ⌜ RingCat {ℓ₉} ⌝ a₇ a₈).obj a₁₃}
+            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅)
+            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅)
+            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅}
+            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅}
+            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂).obj a₅)
+            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂).obj a₅)
+            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂).obj a₅}
+            (Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇).obj a₁₀)
+            (Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇).obj a₁₀)
+            (Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇).obj a₁₀}
+            (Functor.sheaf_pushforward_continuous F ⌜ RingCat {ℓ₇} ⌝ J K).obj R)
+            (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
+            (PresheafOfModules.pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
+            (PresheafOfModules.sheafification_adjunction {R = R} (𝟙ᶠ R.obj) ⦃welbJ = welbK⦄)))
+            (pullback_id S).hom
+            (pullback_pushforward_adjunction {F = F ⋙ G} ⦃conF = conF'⦄ (
+            (pullback_pushforward_adjunction {F = F} φ ⦃raφ = raφ⦄)
+            (pullback_pushforward_adjunction {F = G} ψ ⦃raφ = raψ⦄)
+            (pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₇, ℓ₈} {F = F} φ ⦃raφ = raφ⦄)
+            (pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conF'⦄
+            (pullback_pushforward_adjunction {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {F = G} ψ ⦃raφ = raψ⦄)
+            (pushforward {ℓ, κ, ℓ, κ, μ, ν} {F = 𝟭 𝒞} {R = S} (𝟙⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ S))
+            (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conG⦄ ψ)⦄
+            (pushforward_comp {F = F} φ {K' = K'} {G = G} ψ)
+            (pushforward_comp {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {F = F} φ {G = G} ψ)
+            (⇓ φ).hom)⦄
+            (⇓ φ).hom)⦄
+            (𝟙⟨ FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ RingCat ⌝) (Presheaf.IsSheafᵖ J) ⟩ S))
+            (𝟙⟨ FullSubcategoryᶜ (𝒟 ᵒᵖᶜ ⥤ᶜ ⌜ RingCat ⌝) (Presheaf.IsSheafᵖ K) ⟩ R))
+            ap
+            Equiv.trans
+            Functor.iso_whisker_left (pullback φ) (pullback_id R)
+            Functor.iso_whisker_right (pullback_id S) (pullback φ)
+            is_right_adjoint_pushforward_comp {ℓ₈} φ ⦃raφ = raφ⦄ {K' = K'} {G = G} {R' = R'}
+            is_right_adjoint_pushforward_comp φ {G = G} ψ in
+            Iso.symm (Functor.associator (pullback φ ⦃raφ = raφ⦄) (pullback ψ) (pullback ψ'))
+            pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = a₅} ⦃conF = cona₃⦄ (
+            pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = a₅} ⦃conF = cona₃⦄ (
+            pushforward {ℓ₁, ℓ₂, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conF'⦄
+            pushforward {ℓ₁, ℓ₂, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {R = a₁₃} ⦃conF = cona₃'''⦄ (
+            pushforward {ℓ₁, ℓ₂, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {R = a₁₃} ⦃conF = cona₃''⦄ (
+            {R = (sheaf_to_presheaf K ⌜ RingCat ⌝).obj R}
+            {R = (sheaf_to_presheaf K ⌜ RingCat ⌝).obj R}
+            ∙ Adjunction.hom_equiv_naturality_left_symm
+            ≅ᶠ pullback {F = F ⋙ G}
+            ≡ (pushforward_comp {F = F} φ ⦃conG = conG⦄ ψ).hom
+            ≪≫ Functor.iso_whisker_right
+            ≪≫ Functor.left_unitor (pullback φ))
+            ≪≫ Functor.right_unitor (pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F} φ))
+            ≪≫ pullback_comp
+            ⋙ PresheafOfModules.pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F} (⇓ φ).hom
+            ⋙ PresheafOfModules.sheafification (𝟙ᶠ R.obj)
+            ⋙ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆ ⦃raφ = raa₆⦄
+            ⋙ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆ ⦃raφ = raa₆⦄
+            ⋙ pullback {ℓ₃, ℓ₄, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = 𝟭 catα₂} {R = a₅}
+            ⋙ pullback {ℓ₃, ℓ₄, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = 𝟭 catα₂} {R = a₅}
+            ⋙ pullback {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁
+            ⋙ pullback {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁
+            ⋙ pullback {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄
+            ⋙ pullback {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄
+            ⟦ conjugate_equiv
+            ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩
+            ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩
+            ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩
+          (a₁₁ ≫ Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat ⌝ a₂ a₇ $₁ a₁₄)
+          (a₆ ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat ⌝ a₁ a₂ $₁ a₁₁)
+          (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅}
+          (Functor.sheaf_pushforward_continuous F ⌜ RingCat {ℓ₅} ⌝ J K).obj R)
+          (Functor.sheaf_pushforward_continuous G' ⌜ RingCat ⌝ K' K'').obj R'')
+          (PresheafOfModules.sheafification_adjunction {R = S} (𝟙ᶠ S.obj) ⦃welbJ = welbJ⦄)
+          (pullback_pushforward_adjunction
+          (pullback_pushforward_adjunction {F = 𝟭 𝒟}
+          (pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ)
+          (pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ))
+          (PullbackConstruction-adjunction {F = F} φ ⦃wsK = wsK⦄)
+          (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ)⦄
+          (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₇, ℓ₈} {R = R} ⦃conF = conF⦄ φ)⦄
+          (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₇, ℓ₈} {R = R} ⦃conF = conF⦄ φ)⦄
+          (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conG⦄ ψ)⦄
+          (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁)⦄
+          (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁)⦄
+          (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁)⦄
+          (pushforward {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄)⦄
+          (pushforward {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄)⦄
+          (pushforward {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄)⦄
+          (pushforward_id S)
+          (ψ : R
+          (ψ : R
+          (ψ : R
+          (⇓ a₆).hom)⦄
+          (⇓ φ).hom)⦄
+          (⇓ φ).hom)⦄
+          (𝟙⟨ FullSubcategoryᶜ (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ RingCat {ℓ₅} ⌝) (Presheaf.IsSheafᵖ a₁) ⟩ a₄) {G = a₃}
+          (𝟙⟨ FullSubcategoryᶜ (catα₂ ᵒᵖᶜ ⥤ᶜ ⌜ RingCat ⌝) (Presheaf.IsSheafᵖ a₂) ⟩ a₅)
+          _ (pushforward_id R) (pushforward-id-comp {F = F} φ)
+          Adjunction.comp
+          Adjunction.conjugate_equiv-left_adjoint_comp_iso-inv
+          Adjunction.left_adjoint_comp_iso
+          a₆
+          let instance iraψ : Functor.IsRightAdjoint (
+          let instance iraψ =
+          PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
+          PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
+          {R = (sheaf_to_presheaf a₂ ⌜ RingCat {ℓ₅} ⌝).obj a₅}
+          {R = (sheaf_to_presheaf K ⌜ RingCat {ℓ₅} ⌝).obj R}
+          {R = (sheaf_to_presheaf K ⌜ RingCat ⌝).obj R}
+          → Functor.IsRightAdjoint (
+          → let instance i = pullback_comp-is_right_adjoint ψ ⦃raψ = raψ⦄ in
+          → pullback {F = F} φ ⋙ pullback {F = G} ψ ⦃raφ = raψ⦄
+          ≅ᶠ forget S
+          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃ ⋙ 𝟭 catα₂}
+          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆)
+          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆)
+          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = 𝟭 catα₁ ⋙ a₃}
+          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = (a₃ ⋙ a₉) ⋙ a₁₂}
+          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₃ ⋙ a₉ ⋙ a₁₂}
+          ≅ᶠ 𝟭 (SheafOfModulesᶜ S)
+          ≡ (pushforward_id S).inv
+          ≪≫ pullback_comp φ (ψ ≫ Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K' $₁ ψ')
+          ⋙ forget {ℓ₁, ℓ₂, ℓ₅, ℓ₆} a₄
+          ⋙ PresheafOfModules.pullback {F = F} (⇓ φ).hom
+          ⋙ PresheafOfModules.pushforward {F = a₃}
+          ⋙ PresheafOfModules.restrict_scalars (𝟙ᶠ a₄.obj)
+          ⋙ PresheafOfModules.sheafification (𝟙ᶠ a₅.obj)
+          ⋙ PresheafOfModules.sheafification (𝟙ᶠ a₅.obj)
+          ⋙ PresheafOfModules.sheafification (𝟙ᶠ R.obj)
+          ⋙ PresheafOfModules.sheafification {R = R} (𝟙ᶠ R.obj)
+          ⋙ pullback {R = R} ⦃conF = conF⦄ φ ⦃raφ = is_right_adjoint_pushforward {F = F} φ⦄
+          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₉} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₉} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₉} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₉} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₉} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₉} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₇ ⌜ RingCat {ℓ₉} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₇ ⌜ RingCat {ℓ₉} ⌝ ⟩
+          ⟶⟨ Sheafᶜ a₇ ⌜ RingCat {ℓ₉} ⌝ ⟩
+          ⟶⟨ Sheafᶜ J ⌜ RingCat {ℓ₇} ⌝ ⟩
+          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
+          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
+          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
+          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
+          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
+          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
+          ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩
+          ⦃raF = Functor.is_right_adjoint_comp ⦃raF = raψ⦄ ⦃raG = raφ⦄⦄
+          ⦃raφ = is_right_adjoint_pushforward_comp {F = a₃} a₆ {G = a₉} a₁₁⦄ {G = a₁₂} a₁₄
+          ⦃raψ : Functor.IsRightAdjoint
+          ⦃raψ : Functor.IsRightAdjoint (pushforward {R = R'} ⦃conF = conG⦄ ψ)⦄
+          ⦃raψ : Functor.IsRightAdjoint (pushforward ⦃conF = conG⦄ ψ)⦄
+          ⦃raψ = is_right_adjoint_pushforward_comp {F = a₉} a₁₁ {G = a₁₂} a₁₄⦄
+        (Adjunction.comp
+        (a₁₁ : a₅
+        (a₁₁ : a₅
+        (a₁₄ : a₁₀
+        (a₁₄ : a₁₀
+        (a₆ : a₄
+        (a₆ : a₄
+        (a₆ : a₄
+        (a₆ : a₄
+        (pullback_pushforward_adjunction ψ) (pullback_pushforward_adjunction ψ') _ _ _ _ _ _ _
+        (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ)⦄ where
+        (pushforward_assoc {F = F} φ {G = G} ψ {G' = G'} ψ')
+        (sheafification_comp_pullback-cast {a₃ = F} {a₆ = φ} ⦃h = wsK⦄ (
+        (x : pullback {ℓ₁, ℓ₂, ℓ₁, ℓ₂, ℓ₅, ℓ₆} {F = 𝟭 catα₁} {R = a₄}
+        (x : pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆
+        (x : pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} a₆
+        (φ : S
+        (φ : S
+        (φ : S
+        (φ : S
+        (φ : S
+        (φ : S
+        (φ : S
+        (ψ : R
+        Adjunction.conjugate_equiv-left_adjoint_id_iso-hom _ (pushforward_id S)
+        Adjunction.is_right_adjoint (PullbackConstruction-adjunction {F = F} φ)
+        Adjunction.left_adjoint_comp_iso-comp-id (pullback_pushforward_adjunction φ)
+        Adjunction.left_adjoint_comp_iso-id-comp _ _ _ _ (pushforward-comp-id {F = F} φ)
+        Adjunction.left_adjoint_id_iso
+        Adjunction.left_adjoint_uniq
+        Functor.iso_whisker_left (pullback φ) (pullback_comp ψ ψ' ⦃raψ = raψ'⦄)
+        Functor.IsRightAdjoint.of_iso (Iso.symm (pushforward_id S))
+        Functor.IsRightAdjoint.of_iso (pushforward_comp {F = F} φ ⦃conG = conG⦄ ψ)
+        hom_equiv
+        hom_equiv = λ F' G.
+        hom_equiv_naturality_left_symm' = λ X' X Y f g. in_eq (
+        hom_equiv_naturality_right' = λ _ _ _ _ _. in_refl;
+        is_right_adjoint_pushforward_comp {F = a₃} a₆ {G = 𝟭 catα₂}
+        is_right_adjoint_pushforward_comp {F = a₃} a₆ ⦃conG = cona₉'⦄
+        is_right_adjoint_pushforward_comp {ℓ₁, ℓ₂, ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = 𝟭 catα₁}
+        is_right_adjoint_pushforward_comp ⦃conF = cona₃'⦄
+        let instance c' = RingCat.carrier_coded {ℓ₅} in
+        let instance c' = RingCat.carrier_coded {ℓ₅} in
+        let instance iwelbK = is_right_adjoint_pushforward φ ⦃wsK = wsK⦄ in
+        let instance j = is_right_adjoint_pushforward_comp {F = F} φ {G = G} ψ ⦃raψ = raψ⦄ in
+        map'
+        PresheafOfModules.pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} (⇓ a₆).hom
+        PresheafOfModules.pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} (⇓ a₆).hom
+        PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃}
+        PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
+        PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
+        pullback_comp (𝟙⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ S) {G = F} φ ⦃raψ = raφ⦄
+        pullback_comp φ (𝟙⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩ R)
+        {a₁₀ : Sheaf a₇ ⌜ RingCat {ℓ₉} ⌝} ⦃cona₉ : Functor.IsContinuous a₉ a₂ a₇⦄
+        {a₁₀ : Sheaf a₇ ⌜ RingCat {ℓ₉} ⌝} ⦃cona₉ : Functor.IsContinuous a₉ a₂ a₇⦄
+        {a₁₀ : Sheaf a₇ ⌜ RingCat {ℓ₉} ⌝} ⦃cona₉ : Functor.IsContinuous a₉ a₂ a₇⦄
+        {a₁₁ : a₅
+        {a₁₂ : catα₃ ⥤ catα₄} {a₁₃ : Sheaf a₈ ⌜ RingCat {ℓ₉} ⌝}
+        {a₁₂ : catα₃ ⥤ catα₄} {a₁₃ : Sheaf a₈ ⌜ RingCat {ℓ₉} ⌝}
+        {a₁₂ : catα₃ ⥤ catα₄} {a₁₃ : Sheaf a₈ ⌜ RingCat {ℓ₉} ⌝}
+        {a₁₄ : a₁₀
+        {a₆ : a₄
+        {a₆ : a₄
+        {a₆ : a₄
+        {a₇ : GrothendieckTopology catα₃} {a₈ : GrothendieckTopology catα₄} {a₉ : catα₂ ⥤ catα₃}
+        {a₇ : GrothendieckTopology catα₃} {a₈ : GrothendieckTopology catα₄} {a₉ : catα₂ ⥤ catα₃}
+        {a₇ : GrothendieckTopology catα₃} {a₈ : GrothendieckTopology catα₄} {a₉ : catα₂ ⥤ catα₃}
+        {K' : GrothendieckTopology 𝒟'} {G : 𝒟 ⥤ 𝒟'} {R' : Sheaf K' ⌜ RingCat {ℓ₇} ⌝}
+        {K' : GrothendieckTopology 𝒟'} {G : 𝒟 ⥤ 𝒟'} {R' : Sheaf K' ⌜ RingCat ⌝}
+        → Functor.IsLeftAdjoint (pullback φ ⦃raφ = raφ⦄)
+        → Functor.IsRightAdjoint
+        → Functor.IsRightAdjoint (
+        → Functor.IsRightAdjoint (
+        → Functor.IsRightAdjoint (
+        → Functor.IsRightAdjoint (
+        → Functor.IsRightAdjoint (
+        → Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ)
+        → pullback {ℓ, κ, ℓ, κ, μ, ν} {F = 𝟭 𝒞} (𝟙⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ S)
+        → pullback {ℓ₁, ℓ₂, ℓ₁, ℓ₂, ℓ₅, ℓ₆} {F = 𝟭 catα₁} {R = a₄}
+        → pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆
+        → pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} a₆
+        → pullback φ ⦃raφ = raφ⦄ ⊣ pushforward {F = F} φ
+        → pullback ⦃conF = conF⦄ φ ⦃raφ = is_right_adjoint_pushforward φ⦄
+        → SheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₅, ℓ₆} S ⥤ SheafOfModulesᶜ {ℓ₃, ℓ₄, ℓ₅, ℓ₆} R
+        → ⟦ conjugate_equiv
+        ≅ᶠ PresheafOfModules.pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F} (⇓ φ).hom
+        ≡ pullback-comp-id-cast (
+        ≡ pullback-id-comp-cast (
+        ≡ pullback_assoc-cast (
+        ⊣ (forget {ℓ₃, ℓ₄, ℓ₅, ℓ₆} a₅ ⋙ PresheafOfModules.restrict_scalars (𝟙ᶠ a₅.obj))
+        ⊣ pushforward {F = a₃} {R = a₅} a₆
+        ⊣ pushforward {F = F} φ
+        ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
+        ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩
+        ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
+        ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
+        ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
+        ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
+        ⟶⟨ Sheafᶜ K' ⌜ RingCat ⌝ ⟩
+        ⦃cona₁₂ : Functor.IsContinuous a₁₂ a₇ a₈⦄
+        ⦃cona₁₂ : Functor.IsContinuous a₁₂ a₇ a₈⦄ ⦃cona₉' : Functor.IsContinuous (a₉ ⋙ a₁₂) a₂ a₈⦄
+        ⦃cona₁₂ : Functor.IsContinuous a₁₂ a₇ a₈⦄ ⦃cona₉' : Functor.IsContinuous (a₉ ⋙ a₁₂) a₂ a₈⦄
+        ⦃cona₃' : Functor.IsContinuous (a₃ ⋙ a₉) a₁ a₇⦄
+        ⦃cona₃' : Functor.IsContinuous (a₃ ⋙ a₉) a₁ a₇⦄
+        ⦃cona₃'' : Functor.IsContinuous ((a₃ ⋙ a₉) ⋙ a₁₂) a₁ a₈⦄
+        ⦃cona₃'' : Functor.IsContinuous ((a₃ ⋙ a₉) ⋙ a₁₂) a₁ a₈⦄
+        ⦃cona₃''' : Functor.IsContinuous (a₃ ⋙ a₉ ⋙ a₁₂) a₁ a₈⦄
+        ⦃cona₃''' : Functor.IsContinuous (a₃ ⋙ a₉ ⋙ a₁₂) a₁ a₈⦄
+        ⦃conG : Functor.IsContinuous G K K'⦄ ⦃conF' : Functor.IsContinuous (F ⋙ G) J K'⦄
+        ⦃conG : Functor.IsContinuous G K K'⦄ ⦃conF' : Functor.IsContinuous (F ⋙ G) J K'⦄ where
+        ⦃raa₁₁ : Functor.IsRightAdjoint
+        ⦃raa₁₁ : Functor.IsRightAdjoint
+        ⦃raa₁₁ : Functor.IsRightAdjoint
+        ⦃raa₁₄ : Functor.IsRightAdjoint
+        ⦃raa₁₄ : Functor.IsRightAdjoint
+        ⦃raa₁₄ : Functor.IsRightAdjoint
+        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} {R = a₅} a₆)⦄
+        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} {R = a₅} a₆)⦄
+        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} {R = a₅} a₆)⦄
+        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} {R = a₅} a₆)⦄
+        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} {R = a₅} a₆)⦄
+        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} {R = a₅} a₆)⦄
+        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} {R = a₅} a₆)⦄
+        ⦃raφ : Functor.IsRightAdjoint
+        ⦃raφ : Functor.IsRightAdjoint
+        ⦃raφ : Functor.IsRightAdjoint
+        ⦃raφ : Functor.IsRightAdjoint (
+        ⦃raφ : Functor.IsRightAdjoint (
+        ⦃raφ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} ⦃conF = conF⦄ φ)⦄
+        ⦃raφ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} ⦃conF = conF⦄ φ)⦄
+        ⦃raψ : Functor.IsRightAdjoint
+        ⦃welbK : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} K⦄
+        ⦃welbK : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} K⦄
+        ⦃wsK : HasWeakSheafify K ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
+        ⦃wsK : HasWeakSheafify K ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
+      (x : let instance c = RingCat.hom_coded {ℓ₅} in
+      (φ : S
+      (φ : S
+      (φ : S
+      (φ : S
+      (ψ : R
+      (ψ' : R'
+      -- The composition of two pullback functors on sheaves of modules identifies
+      -- to the pullback for the composition.
+      Adjunction.left_adjoint_comp_iso_assoc (pullback_pushforward_adjunction φ)
+      Adjunction.left_adjoint_uniq
+      Adjunction.mk_of_hom_equiv (record {
+      comp, hom_equiv_naturality_left_symm, id, is_left_adjoint, is_right_adjoint, mk_of_hom_equiv,
+      conjugate_equiv-left_adjoint_comp_iso-inv, conjugate_equiv-left_adjoint_id_iso-hom,
+      conjugate_equiv-pullback_comp-inv ψ ⦃raψ⦄ =
+      fully_faithful_forget
+      Functor.FullyFaithful.hom_equiv ModuleCat-carrier ModuleCat.RestrictScalars.map'
+      IsContinuous, sheaf_pushforward_continuous
+      IsLeftAdjoint, IsRightAdjoint, is_right_adjoint_comp, left_adjoint
+      left_adjoint_comp_iso, left_adjoint_comp_iso-comp-id, left_adjoint_comp_iso-id-comp,
+      left_adjoint_comp_iso_assoc
+      left_adjoint_id_iso
+      let instance c = RingCat.hom_coded {ℓ₅} in
+      let instance c = RingCat.hom_coded {ℓ₅} in
+      let instance c' = RingCat.carrier_coded {ℓ₅} in
+      let instance c' = RingCat.carrier_coded {ℓ₅} in
+      let instance iwelbK = is_right_adjoint_pushforward {R = R} ⦃conF = conF⦄ φ ⦃wsK = wsK⦄ in
+      of_is_right_adjoint
+      pub conjugate_equiv-pullback_comp-inv :
+      pub pullback_comp-is_right_adjoint :
+      pullback, pullback_pushforward_adjunction
+      pullback_comp ψ ⦃raψ⦄ =
+      pullback_comp-is_right_adjoint ψ = is_right_adjoint_pushforward_comp φ {G = G} ψ
+      PullbackConstruction-adjunction-cast
+      PullbackConstruction-adjunction-cast fully_faithful_forget
+      pushforward, pushforward-comp-id, pushforward-id-comp, pushforward_assoc, pushforward_comp,
+      pushforward_assoc-cast
+      pushforward_id
+      restrict_scalars
+      sheafification, sheafification_adjunction
+      unfoldable pub pullback_comp :
+      unfolding pullback_comp
+      {a₁ : GrothendieckTopology catα₁} {a₂ : GrothendieckTopology catα₂} {a₃ : catα₁ ⥤ catα₂}
+      {a₁ : GrothendieckTopology catα₁} {a₂ : GrothendieckTopology catα₂} {a₃ : catα₁ ⥤ catα₂}
+      {a₂ : GrothendieckTopology catα₂} {a₃ : catα₁ ⥤ catα₂} {a₄ : Sheaf a₁ ⌜ RingCat {ℓ₅} ⌝}
+      {a₄ : Sheaf a₁ ⌜ RingCat {ℓ₅} ⌝} {a₅ : Sheaf a₂ ⌜ RingCat {ℓ₅} ⌝}
+      {a₄ : Sheaf a₁ ⌜ RingCat {ℓ₉} ⌝} {a₅ : Sheaf a₂ ⌜ RingCat {ℓ₉} ⌝}
+      {a₅ : Sheaf a₂ ⌜ RingCat {ℓ₅} ⌝} ⦃cona₃ : Functor.IsContinuous a₃ a₁ a₂⦄
+      {a₆ : a₄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₅} ⌝} {R : Sheaf K ⌜ RingCat ⌝}
+      {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₇} ⌝} {R : Sheaf K ⌜ RingCat {ℓ₇} ⌝}
+      {J : GrothendieckTopology 𝒞} {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟}
+      {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₅} ⌝}
+      {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₅} ⌝}
+      {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₅} ⌝}
+      {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat ⌝} {R : Sheaf K ⌜ RingCat ⌝}
+      {K'' : GrothendieckTopology 𝒟''} {G : 𝒟 ⥤ 𝒟'} {R' : Sheaf K' ⌜ RingCat ⌝}
+      {R : Sheaf K ⌜ RingCat {ℓ₅} ⌝} ⦃conF : Functor.IsContinuous F J K⦄
+      {R : Sheaf K ⌜ RingCat {ℓ₅} ⌝} ⦃conF : Functor.IsContinuous F J K⦄ where
+      {R : Sheaf K ⌜ RingCat {ℓ₅} ⌝} ⦃conF : Functor.IsContinuous F J K⦄ where
+      {R'' : Sheaf K'' ⌜ RingCat ⌝} ⦃conG' : Functor.IsContinuous G' K' K''⦄
+      {S : Sheaf J ⌜ RingCat ⌝} {R : Sheaf K ⌜ RingCat {ℓ₅} ⌝} ⦃conF : Functor.IsContinuous F J K⦄
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+      {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄
+      {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄
+      })
+      → forget {ℓ₁, ℓ₂, ℓ₅, ℓ₆} S
+      → let instance c = RingCat.hom_coded {ℓ₅} in
+      → let instance i = is_right_adjoint_pushforward_comp {F = G} ψ {G = G'} ψ' ⦃raψ = raψ'⦄ in
+      → PresheafOfModules.sheafification (𝟙ᶠ S.obj)
+      ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {a₁ : GrothendieckTopology catα₁}
+      ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄ {α₄ : Type ℓ₇} ⦃cα₄ : Coded α₄⦄ ⦃catα₄ : Category {ℓ₇, ℓ₈} α₄⦄
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {D' : Type ℓ₅} ⦃cD' : Coded D'⦄
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
+      ⦃cD'' : Coded D''⦄ ⦃𝒟'' : Category D''⦄ {J : GrothendieckTopology 𝒞}
+      ⦃cona₃ : Functor.IsContinuous a₃ a₁ a₂⦄ where
+      ⦃cona₃ : Functor.IsContinuous a₃ a₁ a₂⦄ where
+      ⦃conF : Functor.IsContinuous F J K⦄
+      ⦃conF : Functor.IsContinuous F J K⦄
+      ⦃conF : Functor.IsContinuous F J K⦄ where
+      ⦃conF'' : Functor.IsContinuous ((F ⋙ G) ⋙ G') J K''⦄
+      ⦃conF''' : Functor.IsContinuous (F ⋙ G ⋙ G') J K''⦄
+      ⦃conG : Functor.IsContinuous G K K'⦄ ⦃conF' : Functor.IsContinuous (F ⋙ G) J K'⦄
+      ⦃conG'' : Functor.IsContinuous (G ⋙ G') K K''⦄
+      ⦃h : HasWeakSheafify a₂ ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
+      ⦃raa₆ : Functor.IsRightAdjoint (
+      ⦃raφ : Functor.IsRightAdjoint
+      ⦃raφ : Functor.IsRightAdjoint (
+      ⦃raφ : Functor.IsRightAdjoint (
+      ⦃raφ : Functor.IsRightAdjoint (pushforward ⦃conF = conF⦄ φ)⦄ {K' : GrothendieckTopology 𝒟'}
+      ⦃raψ : Functor.IsRightAdjoint (pushforward ⦃conF = conG⦄ ψ)⦄ {G' : 𝒟' ⥤ 𝒟''}
+      ⦃raψ' : Functor.IsRightAdjoint (pushforward {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = G'} {R = R''} ψ')⦄
+      ⦃welba₂ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} a₂⦄
+      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₆} J⦄
+      ⦃welbK : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} K⦄
+      ⦃welbK : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} K⦄
+      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
+      ⦃wsK : HasWeakSheafify K ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
+      ⦃wsK : HasWeakSheafify K ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {D' : Type ℓ₅} ⦃cD' : Coded D'⦄ ⦃𝒟' : Category D'⦄ {D'' : Type ℓ₇}
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞} {K : GrothendieckTopology 𝒟}
+      ⦃𝒟' : Category {ℓ₅, ℓ₆} D'⦄ {J : GrothendieckTopology 𝒞} {K : GrothendieckTopology 𝒟}
+    (SheafOfModules.is_right_adjoint_pushforward_comp, SheafOfModules.is_right_adjoint_pushforward)
+    -- `S ⟶ (Functor.sheaf_pushforward_continuous F (RingCat {ℓ₅}) J K).obj R`, this is the
+    -- adjunction between the corresponding pullback and pushforward functors on the categories
+    -- category of sheaves of modules.
+    -- Given a continuous functor between sites `F`, and a morphism of sheaves of rings
+    -- of rings `S ⟶ (Functor.sheaf_pushforward_continuous F (RingCat {ℓ₅}) J K).obj R`, defined as
+    -- of sheaves of modules.
+    -- of the forget functor to presheaves, the pullback on presheaves of modules, and
+    -- the left adjoint functor to the pushforward, when it exists.
+    -- The pullback by the identity morphism identifies to the identity functor of the
+    -- The pullback functor `SheafOfModules S ⥤ SheafOfModules R` induced by a morphism of sheaves
+    -- The pullback functor on sheaves of modules can be described as a composition
+    -- the sheafification functor.
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
     AddCommGrpCat, AddCommGrpCat-carrier-type, AddCommGrpCat-category, AddCommGrpCat-coded,
     AddCommGrpCat-concrete_category, AddCommGrpCat-str
-from mathlib.Algebra.Category.ModuleCat.Basic use ModuleCat-carrier
-from mathlib.Algebra.Category.ModuleCat.Presheaf use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, FullSubcategoryᶜ, Functor-category, Functor-coded,
+    conjugate_equiv-pullback_id-hom S =
+    Functor-is_equivalence_refl, IsIso-id, ObjectProperty-FullSubcategory-category,
+    instance pub is_left_adjoint_pullback {ℓ₆} :
+    instance pub is_right_adjoint_pushforward_id {μ ν} : {S : Sheaf J ⌜ RingCat {μ} ⌝}
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+    is_left_adjoint_pullback as SheafOfModules-is_left_adjoint_pullback,
+    is_left_adjoint_pullback φ = Adjunction.is_left_adjoint (pullback_pushforward_adjunction φ)
+    is_right_adjoint_pushforward φ =
+    is_right_adjoint_pushforward_comp φ ⦃raφ⦄ ⦃conG⦄ ψ ⦃raψ⦄ =
+    is_right_adjoint_pushforward_id as SheafOfModules-is_right_adjoint_pushforward_id
+    is_right_adjoint_pushforward_id {S} =
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    mod _ {ℓ₈}
+    ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, 𝟙ᶠ, 𝟭, ⌜◌⌝,
     PresheafOfModules-category, PresheafOfModules-coded
-from mathlib.Algebra.Category.ModuleCat.Sheaf use
-    SheafOfModules-category, SheafOfModules-coded, SheafOfModulesᶜ
-from mathlib.Algebra.Category.Ring.Basic use
+    pub conjugate_equiv-pullback_id-hom {μ ν} : (S : Sheaf J ⌜ RingCat {μ} ⌝)
+    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsRightAdjoint use of_iso
+    pub is_right_adjoint_pushforward {ℓ₆} :
+    pub is_right_adjoint_pushforward_comp {ℓ₈} :
+    pub pullback-comp-id :
+    pub pullback-comp-id-cast-is_right_adjoint {ℓ₆} :
+    pub pullback-id-comp :
+    pub pullback-id-comp-cast-is_right_adjoint {ℓ₆} :
+    pub pullback_assoc-cast-is_right_adjoint {ℓ₁₀} :
+    pub pullback_assoc-cast-is_right_adjoint_comp {ℓ₁₀} :
+    pullback φ = Functor.left_adjoint (pushforward {F = F} φ)
+    pullback-comp-id =
+    pullback-comp-id-cast x = x
+    pullback-comp-id-cast-is_right_adjoint a₆ =
+    pullback-id-comp =
+    pullback-id-comp-cast x = x
+    pullback-id-comp-cast-is_right_adjoint a₆ =
+    pullback_assoc-cast x = x
+    pullback_assoc-cast-is_right_adjoint a₆ {a₇} {a₉} a₁₁ {a₁₂} ⦃cona₉'⦄ a₁₄ =
+    pullback_assoc-cast-is_right_adjoint_comp a₆ {a₉} ⦃cona₃'⦄ a₁₁ {a₁₂} a₁₄ =
+    pullback_id S =
+    pullback_iso φ ⦃wsK⦄ =
+    pullback_pushforward_adjunction φ = Adjunction.of_is_right_adjoint (pushforward {F = F} φ)
+    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
     RingCat, RingCat-carrier-type, RingCat-category, RingCat-coded, RingCat-concrete_category,
     RingCat-ring
-use mathlib.Algebra.Category.Ring.Basic.RingCat
+    SheafOfModules-category, SheafOfModules-coded, SheafOfModulesᶜ
+    SheafOfModules.conjugate_equiv-pullback_comp-inv)
+    unfoldable abbrev pub pullback-comp-id-cast {ℓ₆} :
+    unfoldable abbrev pub pullback-id-comp-cast {ℓ₆} :
+    unfoldable abbrev pub pullback_assoc-cast {ℓ₁₀} :
+    unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat.RestrictScalars use
+    unfoldable pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
+    unfoldable pub pullback {ℓ₆} :
+    unfoldable pub pullback_id {μ ν} : (S : Sheaf J ⌜ RingCat {μ} ⌝)
+    unfoldable pub pullback_iso {ℓ₆} :
+    unfoldable pub pullback_pushforward_adjunction {ℓ₆} :
+    unfolding Adjunction.left_adjoint_id_iso pullback_id
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
+    unfolding CategoryStruct-comp DFunLike.coe
+    unfolding pullback
+    unfolding pullback-comp-id-cast pullback_comp pullback_id
+    unfolding pullback-id-comp-cast pullback_comp pullback_id
+    Zero-coded, ap, in_eq, in_refl, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded,
+    ℚ_coded, ℤ_coded, →_encodes, ⇓, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes,
+    ⊥_mere, ◌∙◌, ◌≡◌, ⟦◌⟧
+    ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+  -- Construction of a left adjoint to the functor `pushforward {_, _, _, _, _, ℓ₆} φ` by using the
+  -- pullback of presheaves of modules and the sheafification.
+  -- The pullback of (pre)sheaves of modules commutes with the sheafification.
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞} where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRings.PresheafOfModules use
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pullback.PresheafOfModules use
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules use pushforward
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification.PresheafOfModules use
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.AddCommGrpCat use WEqualsLocallyBijective
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PushforwardContinuous.SheafOfModules use
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules use forget
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use
+  pub from mathlib.CategoryTheory.Adjunction.CompositionIso.Adjunction use
+  pub from mathlib.CategoryTheory.Adjunction.Unique.Adjunction use left_adjoint_uniq
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor, right_unitor
+  pub from mathlib.CategoryTheory.Sites.Continuous.Functor use
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left, iso_whisker_right
+  pub mod FullyFaithful where
+  pub mod IsRightAdjoint where
+  pub mod RestrictScalars where
+  pub pullback_assoc {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+  pullback_assoc {F} φ {G} ψ {G'} ψ' =
+  PullbackConstruction-adjunction {J} {K} {F} {S} {R} φ ⦃raφ⦄ ⦃wsK⦄ ⦃welbK⦄ =
+  sheafification_comp_pullback {F} {S} {R} ⦃conF⦄ φ ⦃raφ⦄ ⦃wsK⦄ ⦃welbK⦄ ⦃welbJ⦄ =
+  sheafification_comp_pullback-cast x = x
+  unfoldable abbrev pub sheafification_comp_pullback-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PullbackContinuousCasts.SheafOfModules use
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PushforwardContinuous.SheafOfModules use
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules use
+  unfoldable pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use hom_equiv
+  unfoldable pub from mathlib.CategoryTheory.Adjunction.CompositionIso.Adjunction use
+  unfoldable pub PullbackConstruction-adjunction {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  unfoldable pub sheafification_comp_pullback {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  unfolding Adjunction.hom_equiv CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.trans
+  unfolding CategoryStruct-id DFunLike.coe ModuleCat-carrier ModuleCat.RestrictScalars.map'
+  unfolding pullback_comp pushforward_assoc-cast
+--
+--
+--
+--
+-- # Pullback of sheaves of modules
+-- `F : 𝒞 ⥤ 𝒟` be a continuous functor between these sites, and let φ be a morphism of sheaves of
+-- `pullback {_, _, _, _, _, κ} φ : SheafOfModules {_, _, _, κ} S ⥤ SheafOfModules {_, _, _, κ} R`
+-- Authors: Joël Riou
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- From the compatibility of `pushforward` with respect to composition, we deduce
+-- In this file, we define the pullback functor for sheaves of modules
+-- Let `S` and `R` be sheaves of rings over sites `(C, J)` and `(D, K)` respectively. Let
+-- Modified by Anthropic, 2026-12-13
+-- modules commutes with the sheafification.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- rings from `S` to the pushforward of `R` along `F`.
+-- similar pseudofunctor-like properties of the `pullback` functors.
+-- that is left adjoint to `pushforward {_, _, _, _, _, κ} φ`. We show that it exists
+-- under suitable assumptions, and prove that the pullback of (pre)sheaves of
+-- ── rulesets
+from mathlib.Algebra.Category.Grp.Basic use
+from mathlib.Algebra.Category.ModuleCat.Basic use ModuleCat-carrier
+from mathlib.Algebra.Category.ModuleCat.Presheaf use
+from mathlib.Algebra.Category.ModuleCat.Sheaf use
+from mathlib.Algebra.Category.Ring.Basic use
 from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
 from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
 from mathlib.Algebra.Group.Monoid use AddMonoid-to_add_zero_class, AddZeroClass-to_add_zero
 from mathlib.Algebra.Ring.Defs use Ring-to_semiring, Semiring-to_non_assoc_semiring
 from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
 from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
 from mathlib.Base.Rat.Fraction use Frac-coded
 from mathlib.Base.Real.Cut use Real-coded
 from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence, ◌⊣◌
 from mathlib.CategoryTheory.Adjunction.Mates use conjugate_equiv
-use mathlib.CategoryTheory.Iso.Iso
 from mathlib.CategoryTheory.Sites.Continuous use Functor-is_continuous_id
 from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
 from mathlib.CategoryTheory.Sites.LocallyInjective use Presheaf-is_locally_injective
 from mathlib.CategoryTheory.Sites.LocallySurjective use Presheaf-is_locally_surjective_of_iso
 from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ, sheaf_to_presheaf
-use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
 from mathlib.CategoryTheory.Sites.Sheafification use HasWeakSheafify
-use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
-    Zero-coded, ap, in_eq, in_refl, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded,
-    ℚ_coded, ℤ_coded, →_encodes, ⇓, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes,
-    ⊥_mere, ◌∙◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Opposite-coded
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, FullSubcategoryᶜ, Functor-category, Functor-coded,
-    Functor-is_equivalence_refl, IsIso-id, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, 𝟙ᶠ, 𝟭, ⌜◌⌝,
-    ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 mod AddCommGrpCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.AddCommGrpCat use WEqualsLocallyBijective
 mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      comp, hom_equiv_naturality_left_symm, id, is_left_adjoint, is_right_adjoint, mk_of_hom_equiv,
-      of_is_right_adjoint
-  pub from mathlib.CategoryTheory.Adjunction.CompositionIso.Adjunction use
-      conjugate_equiv-left_adjoint_comp_iso-inv, conjugate_equiv-left_adjoint_id_iso-hom,
-      left_adjoint_comp_iso, left_adjoint_comp_iso-comp-id, left_adjoint_comp_iso-id-comp,
-      left_adjoint_comp_iso_assoc
-  pub from mathlib.CategoryTheory.Adjunction.Unique.Adjunction use left_adjoint_uniq
-  unfoldable pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use hom_equiv
-  unfoldable pub from mathlib.CategoryTheory.Adjunction.CompositionIso.Adjunction use
-      left_adjoint_id_iso
-
 mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use
-      IsLeftAdjoint, IsRightAdjoint, is_right_adjoint_comp, left_adjoint
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor, right_unitor
-  pub from mathlib.CategoryTheory.Sites.Continuous.Functor use
-      IsContinuous, sheaf_pushforward_continuous
-  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left, iso_whisker_right
-
-  pub mod FullyFaithful where
-    unfoldable pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
-        hom_equiv
-
-  pub mod IsRightAdjoint where
-    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsRightAdjoint use of_iso
-
 mod ModuleCat where
-  pub mod RestrictScalars where
-    unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat.RestrictScalars use
-        map'
-
 mod PresheafOfModules where
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRings.PresheafOfModules use
-      restrict_scalars
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pullback.PresheafOfModules use
-      pullback, pullback_pushforward_adjunction
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules use pushforward
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification.PresheafOfModules use
-      sheafification, sheafification_adjunction
-
-pub mod SheafOfModules where
-  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules use forget
-  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PushforwardContinuous.SheafOfModules use
-      pushforward, pushforward-comp-id, pushforward-id-comp, pushforward_assoc, pushforward_comp,
-      pushforward_id
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules use
-      fully_faithful_forget
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PullbackContinuousCasts.SheafOfModules use
-      PullbackConstruction-adjunction-cast
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PushforwardContinuous.SheafOfModules use
-      pushforward_assoc-cast
-
-pub mod SheafOfModules where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
-      {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₅} ⌝}
-      {R : Sheaf K ⌜ RingCat {ℓ₅} ⌝} ⦃conF : Functor.IsContinuous F J K⦄ where
-    -- The pullback functor `SheafOfModules S ⥤ SheafOfModules R` induced by a morphism of sheaves
-    -- of rings `S ⟶ (Functor.sheaf_pushforward_continuous F (RingCat {ℓ₅}) J K).obj R`, defined as
-    -- the left adjoint functor to the pushforward, when it exists.
-    unfoldable pub pullback {ℓ₆} :
-        (φ : S
-          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
-        ⦃raφ : Functor.IsRightAdjoint
-          (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ)⦄
-        → SheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₅, ℓ₆} S ⥤ SheafOfModulesᶜ {ℓ₃, ℓ₄, ℓ₅, ℓ₆} R
-    pullback φ = Functor.left_adjoint (pushforward {F = F} φ)
-
-    -- Given a continuous functor between sites `F`, and a morphism of sheaves of rings
-    -- `S ⟶ (Functor.sheaf_pushforward_continuous F (RingCat {ℓ₅}) J K).obj R`, this is the
-    -- adjunction between the corresponding pullback and pushforward functors on the categories
-    -- of sheaves of modules.
-    unfoldable pub pullback_pushforward_adjunction {ℓ₆} :
-        (φ : S
-          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
-        ⦃raφ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} ⦃conF = conF⦄ φ)⦄
-        → pullback φ ⦃raφ = raφ⦄ ⊣ pushforward {F = F} φ
-    unfolding pullback
-    pullback_pushforward_adjunction φ = Adjunction.of_is_right_adjoint (pushforward {F = F} φ)
-
-    instance pub is_left_adjoint_pullback {ℓ₆} :
-        (φ : S
-          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
-        ⦃raφ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} ⦃conF = conF⦄ φ)⦄
-        → Functor.IsLeftAdjoint (pullback φ ⦃raφ = raφ⦄)
-    is_left_adjoint_pullback φ = Adjunction.is_left_adjoint (pullback_pushforward_adjunction φ)
-
-  -- Construction of a left adjoint to the functor `pushforward {_, _, _, _, _, ℓ₆} φ` by using the
-  -- pullback of presheaves of modules and the sheafification.
-  unfoldable pub PullbackConstruction-adjunction {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞} {K : GrothendieckTopology 𝒟}
-      {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₅} ⌝} {R : Sheaf K ⌜ RingCat ⌝}
-      ⦃conF : Functor.IsContinuous F J K⦄
-      (φ : S
-        ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
-      ⦃raφ : Functor.IsRightAdjoint (
-        PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
-          {R = (sheaf_to_presheaf K ⌜ RingCat ⌝).obj R}
-          (⇓ φ).hom)⦄
-      ⦃wsK : HasWeakSheafify K ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
-      ⦃welbK : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} K⦄
-      → forget {ℓ₁, ℓ₂, ℓ₅, ℓ₆} S
-          ⋙ PresheafOfModules.pullback {F = F} (⇓ φ).hom
-          ⋙ PresheafOfModules.sheafification {R = R} (𝟙ᶠ R.obj)
-        ⊣ pushforward {F = F} φ
-  unfolding Adjunction.hom_equiv CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.trans
-      Functor.FullyFaithful.hom_equiv ModuleCat-carrier ModuleCat.RestrictScalars.map'
-      PullbackConstruction-adjunction-cast fully_faithful_forget
-  PullbackConstruction-adjunction {J} {K} {F} {S} {R} φ ⦃raφ⦄ ⦃wsK⦄ ⦃welbK⦄ =
-      let instance c = RingCat.hom_coded {ℓ₅} in
-      let instance c' = RingCat.carrier_coded {ℓ₅} in
-      Adjunction.mk_of_hom_equiv (record {
-        hom_equiv = λ F' G.
-            Equiv.trans
-              (Adjunction.hom_equiv
-                (PresheafOfModules.sheafification_adjunction {R = R} (𝟙ᶠ R.obj) ⦃welbJ = welbK⦄)
-                ((PresheafOfModules.pullback {F = F} (⇓ φ).hom ⦃raφ = raφ⦄).obj ((forget S).obj F'))
-                G)
-              (PullbackConstruction-adjunction-cast {a₃ = F} {a₆ = φ} {a₈ = G} (
-                Equiv.trans
-                  (Adjunction.hom_equiv
-                    (PresheafOfModules.pullback_pushforward_adjunction {F = F} (⇓ φ).hom
-                      ⦃raφ = raφ⦄)
-                    F'.val G.val)
-                  (Equiv.symm (Functor.FullyFaithful.hom_equiv
-                      (fully_faithful_forget {ℓ₁, ℓ₂, ℓ₅, ℓ₆} S)))));
-        hom_equiv_naturality_left_symm' = λ X' X Y f g. in_eq (
-            ap
-              (λ z.
-                ⟦ Equiv.symm (
-                    Adjunction.hom_equiv
-                      (PresheafOfModules.sheafification_adjunction {J = K} (𝟙ᶠ R.obj))
-                      ((PresheafOfModules.pullback {F = F} {R = R.obj} (⇓ φ).hom).obj
-                        ((forget S).obj X'))
-                      Y) ⟧
-                  z)
-              (Adjunction.hom_equiv_naturality_left_symm
-                (PresheafOfModules.pullback_pushforward_adjunction {F = F} {R = R.obj} (⇓ φ).hom)
-                (forget S $₁ f) (forget S $₁ g))
-            ∙ Adjunction.hom_equiv_naturality_left_symm
-                (PresheafOfModules.sheafification_adjunction {J = K} (𝟙ᶠ R.obj))
-                (PresheafOfModules.pullback {F = F} {R = R.obj} (⇓ φ).hom $₁ (forget S $₁ f))
-                (⟦ Equiv.symm (
-                    Adjunction.hom_equiv
-                      (PresheafOfModules.pullback_pushforward_adjunction {F = F} {R = R.obj}
-                        (⇓ φ).hom)
-                      X.val Y.val) ⟧
-                  (forget S $₁ g)));
-        hom_equiv_naturality_right' = λ _ _ _ _ _. in_refl;
-      })
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
-      {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₅} ⌝}
-      {R : Sheaf K ⌜ RingCat {ℓ₅} ⌝} ⦃conF : Functor.IsContinuous F J K⦄ where
-    pub is_right_adjoint_pushforward {ℓ₆} :
-        (φ : S
-          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
-        ⦃raφ : Functor.IsRightAdjoint (
-          PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
-            {R = (sheaf_to_presheaf K ⌜ RingCat ⌝).obj R}
-            (⇓ φ).hom)⦄
-        ⦃wsK : HasWeakSheafify K ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
-        ⦃welbK : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} K⦄
-        → Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ)
-    is_right_adjoint_pushforward φ =
-        Adjunction.is_right_adjoint (PullbackConstruction-adjunction {F = F} φ)
-
-    -- The pullback functor on sheaves of modules can be described as a composition
-    -- of the forget functor to presheaves, the pullback on presheaves of modules, and
-    -- the sheafification functor.
-    unfoldable pub pullback_iso {ℓ₆} :
-        (φ : S
-          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
-        ⦃raφ : Functor.IsRightAdjoint (
-          PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
-            {R = (sheaf_to_presheaf K ⌜ RingCat ⌝).obj R}
-            (⇓ φ).hom)⦄
-        ⦃wsK : HasWeakSheafify K ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
-        ⦃welbK : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} K⦄
-        → pullback ⦃conF = conF⦄ φ ⦃raφ = is_right_adjoint_pushforward φ⦄
-          ≅ᶠ forget S
-            ⋙ PresheafOfModules.pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F} (⇓ φ).hom
-            ⋙ PresheafOfModules.sheafification (𝟙ᶠ R.obj)
-    pullback_iso φ ⦃wsK⦄ =
-        let instance iwelbK = is_right_adjoint_pushforward φ ⦃wsK = wsK⦄ in
-        Adjunction.left_adjoint_uniq
-          (pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ)
-          (PullbackConstruction-adjunction {F = F} φ ⦃wsK = wsK⦄)
-
-  unfoldable abbrev pub sheafification_comp_pullback-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-      ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {a₁ : GrothendieckTopology catα₁}
-      {a₂ : GrothendieckTopology catα₂} {a₃ : catα₁ ⥤ catα₂} {a₄ : Sheaf a₁ ⌜ RingCat {ℓ₅} ⌝}
-      {a₅ : Sheaf a₂ ⌜ RingCat {ℓ₅} ⌝} ⦃cona₃ : Functor.IsContinuous a₃ a₁ a₂⦄
-      {a₆ : a₄
-        ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
-          (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅}
-      ⦃raa₆ : Functor.IsRightAdjoint (
-        PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃}
-          {R = (sheaf_to_presheaf a₂ ⌜ RingCat {ℓ₅} ⌝).obj a₅}
-          (⇓ a₆).hom)⦄
-      ⦃h : HasWeakSheafify a₂ ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
-      ⦃welba₂ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} a₂⦄
-      (x : let instance c = RingCat.hom_coded {ℓ₅} in
-        let instance c' = RingCat.carrier_coded {ℓ₅} in
-        PresheafOfModules.pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} (⇓ a₆).hom
-          ⋙ PresheafOfModules.sheafification (𝟙ᶠ a₅.obj)
-        ⊣ (forget {ℓ₃, ℓ₄, ℓ₅, ℓ₆} a₅ ⋙ PresheafOfModules.restrict_scalars (𝟙ᶠ a₅.obj))
-          ⋙ PresheafOfModules.pushforward {F = a₃}
-              {R = (sheaf_to_presheaf a₂ ⌜ RingCat {ℓ₅} ⌝).obj a₅}
-              (⇓ a₆).hom)
-      → let instance c = RingCat.hom_coded {ℓ₅} in
-        let instance c' = RingCat.carrier_coded {ℓ₅} in
-        PresheafOfModules.pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} (⇓ a₆).hom
-          ⋙ PresheafOfModules.sheafification (𝟙ᶠ a₅.obj)
-        ⊣ pushforward {F = a₃} {R = a₅} a₆
-          ⋙ forget {ℓ₁, ℓ₂, ℓ₅, ℓ₆} a₄
-          ⋙ PresheafOfModules.restrict_scalars (𝟙ᶠ a₄.obj)
-  unfolding CategoryStruct-id DFunLike.coe ModuleCat-carrier ModuleCat.RestrictScalars.map'
-  sheafification_comp_pullback-cast x = x
-
-  -- The pullback of (pre)sheaves of modules commutes with the sheafification.
-  unfoldable pub sheafification_comp_pullback {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄
-      {J : GrothendieckTopology 𝒞} {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟}
-      {S : Sheaf J ⌜ RingCat ⌝} {R : Sheaf K ⌜ RingCat {ℓ₅} ⌝} ⦃conF : Functor.IsContinuous F J K⦄
-      (φ : S
-        ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩
-          (Functor.sheaf_pushforward_continuous F ⌜ RingCat {ℓ₅} ⌝ J K).obj R)
-      ⦃raφ : Functor.IsRightAdjoint (
-        PresheafOfModules.pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
-          {R = (sheaf_to_presheaf K ⌜ RingCat {ℓ₅} ⌝).obj R}
-          (⇓ φ).hom)⦄
-      ⦃wsK : HasWeakSheafify K ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
-      ⦃welbK : AddCommGrpCat.WEqualsLocallyBijective {ℓ₃, ℓ₄, ℓ₆} K⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₆} ⌝⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₆} J⦄
-      → PresheafOfModules.sheafification (𝟙ᶠ S.obj)
-          ⋙ pullback {R = R} ⦃conF = conF⦄ φ ⦃raφ = is_right_adjoint_pushforward {F = F} φ⦄
-        ≅ᶠ PresheafOfModules.pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F} (⇓ φ).hom
-          ⋙ PresheafOfModules.sheafification (𝟙ᶠ R.obj)
-  sheafification_comp_pullback {F} {S} {R} ⦃conF⦄ φ ⦃raφ⦄ ⦃wsK⦄ ⦃welbK⦄ ⦃welbJ⦄ =
-      let instance iwelbK = is_right_adjoint_pushforward {R = R} ⦃conF = conF⦄ φ ⦃wsK = wsK⦄ in
-      let instance c = RingCat.hom_coded {ℓ₅} in
-      let instance c' = RingCat.carrier_coded {ℓ₅} in
-      Adjunction.left_adjoint_uniq
-        (Adjunction.comp
-          (PresheafOfModules.sheafification_adjunction {R = S} (𝟙ᶠ S.obj) ⦃welbJ = welbJ⦄)
-          (pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ))
-        (sheafification_comp_pullback-cast {a₃ = F} {a₆ = φ} ⦃h = wsK⦄ (
-          Adjunction.comp
-            (PresheafOfModules.pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F}
-              (⇓ φ).hom ⦃raφ = raφ⦄)
-            (PresheafOfModules.sheafification_adjunction {R = R} (𝟙ᶠ R.obj) ⦃welbJ = welbK⦄)))
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞} where
-    instance pub is_right_adjoint_pushforward_id {μ ν} : {S : Sheaf J ⌜ RingCat {μ} ⌝}
-        → Functor.IsRightAdjoint
-            (pushforward {ℓ, κ, ℓ, κ, μ, ν} {F = 𝟭 𝒞} {R = S} (𝟙⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ S))
-    is_right_adjoint_pushforward_id {S} =
-        Functor.IsRightAdjoint.of_iso (Iso.symm (pushforward_id S))
-
-    -- The pullback by the identity morphism identifies to the identity functor of the
-    -- category of sheaves of modules.
-    unfoldable pub pullback_id {μ ν} : (S : Sheaf J ⌜ RingCat {μ} ⌝)
-        → pullback {ℓ, κ, ℓ, κ, μ, ν} {F = 𝟭 𝒞} (𝟙⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ S)
-          ≅ᶠ 𝟭 (SheafOfModulesᶜ S)
-    pullback_id S =
-        Adjunction.left_adjoint_id_iso
-          (pullback_pushforward_adjunction
-            (𝟙⟨ FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ RingCat ⌝) (Presheaf.IsSheafᵖ J) ⟩ S))
-          (pushforward_id S)
-
-    pub conjugate_equiv-pullback_id-hom {μ ν} : (S : Sheaf J ⌜ RingCat {μ} ⌝)
-        → ⟦ conjugate_equiv
-              (Adjunction.id (SheafOfModulesᶜ {ℓ, κ, μ, ν} S))
-              (pullback_pushforward_adjunction {F = 𝟭 𝒞} (𝟙⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ S)) ⟧
-            (pullback_id S).hom
-          ≡ (pushforward_id S).inv
-    unfolding Adjunction.left_adjoint_id_iso pullback_id
-    conjugate_equiv-pullback_id-hom S =
-        Adjunction.conjugate_equiv-left_adjoint_id_iso-hom _ (pushforward_id S)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {D' : Type ℓ₅} ⦃cD' : Coded D'⦄
-      ⦃𝒟' : Category {ℓ₅, ℓ₆} D'⦄ {J : GrothendieckTopology 𝒞} {K : GrothendieckTopology 𝒟}
-      {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₇} ⌝} {R : Sheaf K ⌜ RingCat {ℓ₇} ⌝}
-      ⦃conF : Functor.IsContinuous F J K⦄ where
-    pub is_right_adjoint_pushforward_comp {ℓ₈} :
-        (φ : S
-          ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
-        ⦃raφ : Functor.IsRightAdjoint
-          (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₇, ℓ₈} {R = R} ⦃conF = conF⦄ φ)⦄
-        {K' : GrothendieckTopology 𝒟'} {G : 𝒟 ⥤ 𝒟'} {R' : Sheaf K' ⌜ RingCat ⌝}
-        ⦃conG : Functor.IsContinuous G K K'⦄ ⦃conF' : Functor.IsContinuous (F ⋙ G) J K'⦄
-        (ψ : R
-          ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
-        ⦃raψ : Functor.IsRightAdjoint
-          (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conG⦄ ψ)⦄
-        → Functor.IsRightAdjoint (
-            pushforward {ℓ₁, ℓ₂, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conF'⦄
-              (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ))
-    is_right_adjoint_pushforward_comp φ ⦃raφ⦄ ⦃conG⦄ ψ ⦃raψ⦄ =
-        Functor.IsRightAdjoint.of_iso (pushforward_comp {F = F} φ ⦃conG = conG⦄ ψ)
-          ⦃raF = Functor.is_right_adjoint_comp ⦃raF = raψ⦄ ⦃raG = raφ⦄⦄
-
-    mod _ {ℓ₈}
-        (φ : S
-          ⟶⟨ Sheafᶜ J ⌜ RingCat {ℓ₇} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous F ⌜ RingCat {ℓ₇} ⌝ J K).obj R)
-        ⦃raφ : Functor.IsRightAdjoint
-          (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₇, ℓ₈} {R = R} ⦃conF = conF⦄ φ)⦄
-        {K' : GrothendieckTopology 𝒟'} {G : 𝒟 ⥤ 𝒟'} {R' : Sheaf K' ⌜ RingCat {ℓ₇} ⌝}
-        ⦃conG : Functor.IsContinuous G K K'⦄ ⦃conF' : Functor.IsContinuous (F ⋙ G) J K'⦄ where
-      pub pullback_comp-is_right_adjoint :
-          (ψ : R
-            ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩
-              (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
-          ⦃raψ : Functor.IsRightAdjoint
-            (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conG⦄ ψ)⦄
-          → Functor.IsRightAdjoint (
-              pushforward {ℓ₁, ℓ₂, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conF'⦄
-                (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ))
-      pullback_comp-is_right_adjoint ψ = is_right_adjoint_pushforward_comp φ {G = G} ψ
-
-      -- The composition of two pullback functors on sheaves of modules identifies
-      -- to the pullback for the composition.
-      unfoldable pub pullback_comp :
-          (ψ : R
-            ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩
-              (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
-          ⦃raψ : Functor.IsRightAdjoint (pushforward {R = R'} ⦃conF = conG⦄ ψ)⦄
-          → pullback {F = F} φ ⋙ pullback {F = G} ψ ⦃raφ = raψ⦄
-            ≅ᶠ pullback {F = F ⋙ G}
-                (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ)
-                ⦃raφ = pullback_comp-is_right_adjoint ψ⦄
-      pullback_comp ψ ⦃raψ⦄ =
-          let instance iraψ : Functor.IsRightAdjoint (
-              pushforward {ℓ₁, ℓ₂, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conF'⦄
-                (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat {ℓ₇} ⌝ J K $₁ ψ)) =
-            is_right_adjoint_pushforward_comp φ {G = G} ψ in
-          Adjunction.left_adjoint_comp_iso
-            (pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₇, ℓ₈} {F = F} φ ⦃raφ = raφ⦄)
-            (pullback_pushforward_adjunction {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {F = G} ψ ⦃raφ = raψ⦄)
-            (pullback_pushforward_adjunction {ℓ₁, ℓ₂, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {R = R'} ⦃conF = conF'⦄
-              (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat {ℓ₇} ⌝ J K $₁ ψ))
-            (pushforward_comp {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈} {F = F} φ {G = G} ψ)
-
-      pub conjugate_equiv-pullback_comp-inv :
-          (ψ : R
-            ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩
-              (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
-          ⦃raψ : Functor.IsRightAdjoint (pushforward ⦃conF = conG⦄ ψ)⦄
-          → let instance i = pullback_comp-is_right_adjoint ψ ⦃raψ = raψ⦄ in
-            ⟦ conjugate_equiv
-                (Adjunction.comp
-                  (pullback_pushforward_adjunction {F = F} φ)
-                  (pullback_pushforward_adjunction {F = G} ψ ⦃raφ = raψ⦄))
-                (pullback_pushforward_adjunction ⦃conF = conF'⦄
-                  (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ)) ⟧
-              (pullback_comp ψ).inv
-            ≡ (pushforward_comp {F = F} φ ⦃conG = conG⦄ ψ).hom
-      unfolding pullback_comp
-      conjugate_equiv-pullback_comp-inv ψ ⦃raψ⦄ =
-          let instance iraψ =
-            is_right_adjoint_pushforward_comp {ℓ₈} φ ⦃raφ = raφ⦄ {K' = K'} {G = G} {R' = R'}
-              ⦃conG = conG⦄ ⦃conF' = conF'⦄ ψ ⦃raψ = raψ⦄ in
-          Adjunction.conjugate_equiv-left_adjoint_comp_iso-inv
-            (pullback_pushforward_adjunction {F = F} φ ⦃raφ = raφ⦄)
-            (pullback_pushforward_adjunction {F = G} ψ ⦃raφ = raψ⦄)
-            (pullback_pushforward_adjunction {F = F ⋙ G} ⦃conF = conF'⦄ (
-              ◌≫◌ ⦃catC = Category-to_category_struct⦄ φ
-                (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ)))
-            (pushforward_comp {F = F} φ {K' = K'} {G = G} ψ)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
-      {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄
-      ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄ {α₄ : Type ℓ₇} ⦃cα₄ : Coded α₄⦄ ⦃catα₄ : Category {ℓ₇, ℓ₈} α₄⦄
-      {a₁ : GrothendieckTopology catα₁} {a₂ : GrothendieckTopology catα₂} {a₃ : catα₁ ⥤ catα₂}
-      {a₄ : Sheaf a₁ ⌜ RingCat {ℓ₉} ⌝} {a₅ : Sheaf a₂ ⌜ RingCat {ℓ₉} ⌝}
-      ⦃cona₃ : Functor.IsContinuous a₃ a₁ a₂⦄ where
-    pub pullback_assoc-cast-is_right_adjoint {ℓ₁₀} :
-        (a₆ : a₄
-          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₉} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂).obj a₅)
-        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} {R = a₅} a₆)⦄
-        {a₇ : GrothendieckTopology catα₃} {a₈ : GrothendieckTopology catα₄} {a₉ : catα₂ ⥤ catα₃}
-        {a₁₀ : Sheaf a₇ ⌜ RingCat {ℓ₉} ⌝} ⦃cona₉ : Functor.IsContinuous a₉ a₂ a₇⦄
-        (a₁₁ : a₅
-          ⟶⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₉} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇).obj a₁₀)
-        ⦃raa₁₁ : Functor.IsRightAdjoint
-          (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁)⦄
-        {a₁₂ : catα₃ ⥤ catα₄} {a₁₃ : Sheaf a₈ ⌜ RingCat {ℓ₉} ⌝}
-        ⦃cona₁₂ : Functor.IsContinuous a₁₂ a₇ a₈⦄ ⦃cona₉' : Functor.IsContinuous (a₉ ⋙ a₁₂) a₂ a₈⦄
-        ⦃cona₃''' : Functor.IsContinuous (a₃ ⋙ a₉ ⋙ a₁₂) a₁ a₈⦄
-        (a₁₄ : a₁₀
-          ⟶⟨ Sheafᶜ a₇ ⌜ RingCat {ℓ₉} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₁₂ ⌜ RingCat {ℓ₉} ⌝ a₇ a₈).obj a₁₃)
-        ⦃raa₁₄ : Functor.IsRightAdjoint
-          (pushforward {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄)⦄
-        → Functor.IsRightAdjoint (
-            pushforward {ℓ₁, ℓ₂, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {R = a₁₃} ⦃conF = cona₃'''⦄ (
-              a₆
-              ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂
-                $₁ (a₁₁ ≫ Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇ $₁ a₁₄)))
-    pullback_assoc-cast-is_right_adjoint a₆ {a₇} {a₉} a₁₁ {a₁₂} ⦃cona₉'⦄ a₁₄ =
-        is_right_adjoint_pushforward_comp {F = a₃} a₆ ⦃conG = cona₉'⦄
-          (a₁₁ ≫ Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat ⌝ a₂ a₇ $₁ a₁₄)
-          ⦃raψ = is_right_adjoint_pushforward_comp {F = a₉} a₁₁ {G = a₁₂} a₁₄⦄
-
-    pub pullback_assoc-cast-is_right_adjoint_comp {ℓ₁₀} :
-        (a₆ : a₄
-          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₉} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂).obj a₅)
-        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} {R = a₅} a₆)⦄
-        {a₇ : GrothendieckTopology catα₃} {a₈ : GrothendieckTopology catα₄} {a₉ : catα₂ ⥤ catα₃}
-        {a₁₀ : Sheaf a₇ ⌜ RingCat {ℓ₉} ⌝} ⦃cona₉ : Functor.IsContinuous a₉ a₂ a₇⦄
-        ⦃cona₃' : Functor.IsContinuous (a₃ ⋙ a₉) a₁ a₇⦄
-        (a₁₁ : a₅
-          ⟶⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₉} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇).obj a₁₀)
-        ⦃raa₁₁ : Functor.IsRightAdjoint
-          (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁)⦄
-        {a₁₂ : catα₃ ⥤ catα₄} {a₁₃ : Sheaf a₈ ⌜ RingCat {ℓ₉} ⌝}
-        ⦃cona₁₂ : Functor.IsContinuous a₁₂ a₇ a₈⦄
-        ⦃cona₃'' : Functor.IsContinuous ((a₃ ⋙ a₉) ⋙ a₁₂) a₁ a₈⦄
-        (a₁₄ : a₁₀
-          ⟶⟨ Sheafᶜ a₇ ⌜ RingCat {ℓ₉} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₁₂ ⌜ RingCat {ℓ₉} ⌝ a₇ a₈).obj a₁₃)
-        ⦃raa₁₄ : Functor.IsRightAdjoint
-          (pushforward {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄)⦄
-        → Functor.IsRightAdjoint (
-            pushforward {ℓ₁, ℓ₂, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {R = a₁₃} ⦃conF = cona₃''⦄ (
-              (a₆ ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂ $₁ a₁₁)
-              ≫ Functor.sheaf_pushforward_continuous (a₃ ⋙ a₉) ⌜ RingCat {ℓ₉} ⌝ a₁ a₇ $₁ a₁₄))
-    pullback_assoc-cast-is_right_adjoint_comp a₆ {a₉} ⦃cona₃'⦄ a₁₁ {a₁₂} a₁₄ =
-        is_right_adjoint_pushforward_comp ⦃conF = cona₃'⦄
-          (a₆ ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat ⌝ a₁ a₂ $₁ a₁₁)
-          ⦃raφ = is_right_adjoint_pushforward_comp {F = a₃} a₆ {G = a₉} a₁₁⦄ {G = a₁₂} a₁₄
-
-    unfoldable abbrev pub pullback_assoc-cast {ℓ₁₀} :
-        {a₆ : a₄
-          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₉} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂).obj a₅}
-        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} {R = a₅} a₆)⦄
-        {a₇ : GrothendieckTopology catα₃} {a₈ : GrothendieckTopology catα₄} {a₉ : catα₂ ⥤ catα₃}
-        {a₁₀ : Sheaf a₇ ⌜ RingCat {ℓ₉} ⌝} ⦃cona₉ : Functor.IsContinuous a₉ a₂ a₇⦄
-        ⦃cona₃' : Functor.IsContinuous (a₃ ⋙ a₉) a₁ a₇⦄
-        {a₁₁ : a₅
-          ⟶⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₉} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇).obj a₁₀}
-        ⦃raa₁₁ : Functor.IsRightAdjoint
-          (pushforward {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁)⦄
-        {a₁₂ : catα₃ ⥤ catα₄} {a₁₃ : Sheaf a₈ ⌜ RingCat {ℓ₉} ⌝}
-        ⦃cona₁₂ : Functor.IsContinuous a₁₂ a₇ a₈⦄ ⦃cona₉' : Functor.IsContinuous (a₉ ⋙ a₁₂) a₂ a₈⦄
-        ⦃cona₃'' : Functor.IsContinuous ((a₃ ⋙ a₉) ⋙ a₁₂) a₁ a₈⦄
-        ⦃cona₃''' : Functor.IsContinuous (a₃ ⋙ a₉ ⋙ a₁₂) a₁ a₈⦄
-        {a₁₄ : a₁₀
-          ⟶⟨ Sheafᶜ a₇ ⌜ RingCat {ℓ₉} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₁₂ ⌜ RingCat {ℓ₉} ⌝ a₇ a₈).obj a₁₃}
-        ⦃raa₁₄ : Functor.IsRightAdjoint
-          (pushforward {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄)⦄
-        (x : pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} a₆
-            ⋙ pullback {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁
-            ⋙ pullback {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄
-          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = (a₃ ⋙ a₉) ⋙ a₁₂}
-              ((a₆ ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂ $₁ a₁₁)
-                ≫ Functor.sheaf_pushforward_continuous (a₃ ⋙ a₉) ⌜ RingCat {ℓ₉} ⌝ a₁ a₇ $₁ a₁₄)
-              ⦃raφ = pullback_assoc-cast-is_right_adjoint_comp {ℓ₁₀} a₆ {a₉ = a₉} a₁₁ {a₁₂ = a₁₂}
-                a₁₄⦄)
-        → pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₉, ℓ₁₀} {F = a₃} a₆
-            ⋙ pullback {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₉, ℓ₁₀} {F = a₉} {R = a₁₀} a₁₁
-            ⋙ pullback {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₁₂} {R = a₁₃} a₁₄
-          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = a₃ ⋙ a₉ ⋙ a₁₂}
-              (a₆
-                ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₉} ⌝ a₁ a₂
-                  $₁ (a₁₁ ≫ Functor.sheaf_pushforward_continuous a₉ ⌜ RingCat {ℓ₉} ⌝ a₂ a₇ $₁ a₁₄))
-              ⦃raφ = pullback_assoc-cast-is_right_adjoint {ℓ₁₀} a₆ {a₉ = a₉} a₁₁ {a₁₂ = a₁₂} a₁₄⦄
-    unfolding CategoryStruct-comp DFunLike.coe
-    pullback_assoc-cast x = x
-
-  pub pullback_assoc {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {D' : Type ℓ₅} ⦃cD' : Coded D'⦄ ⦃𝒟' : Category D'⦄ {D'' : Type ℓ₇}
-      ⦃cD'' : Coded D''⦄ ⦃𝒟'' : Category D''⦄ {J : GrothendieckTopology 𝒞}
-      {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat ⌝} {R : Sheaf K ⌜ RingCat ⌝}
-      ⦃conF : Functor.IsContinuous F J K⦄
-      (φ : S
-        ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
-      ⦃raφ : Functor.IsRightAdjoint (pushforward ⦃conF = conF⦄ φ)⦄ {K' : GrothendieckTopology 𝒟'}
-      {K'' : GrothendieckTopology 𝒟''} {G : 𝒟 ⥤ 𝒟'} {R' : Sheaf K' ⌜ RingCat ⌝}
-      ⦃conG : Functor.IsContinuous G K K'⦄ ⦃conF' : Functor.IsContinuous (F ⋙ G) J K'⦄
-      (ψ : R
-        ⟶⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K').obj R')
-      ⦃raψ : Functor.IsRightAdjoint (pushforward ⦃conF = conG⦄ ψ)⦄ {G' : 𝒟' ⥤ 𝒟''}
-      {R'' : Sheaf K'' ⌜ RingCat ⌝} ⦃conG' : Functor.IsContinuous G' K' K''⦄
-      ⦃conG'' : Functor.IsContinuous (G ⋙ G') K K''⦄
-      ⦃conF'' : Functor.IsContinuous ((F ⋙ G) ⋙ G') J K''⦄
-      ⦃conF''' : Functor.IsContinuous (F ⋙ G ⋙ G') J K''⦄
-      (ψ' : R'
-        ⟶⟨ Sheafᶜ K' ⌜ RingCat ⌝ ⟩
-          (Functor.sheaf_pushforward_continuous G' ⌜ RingCat ⌝ K' K'').obj R'')
-      ⦃raψ' : Functor.IsRightAdjoint (pushforward {ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀} {F = G'} {R = R''} ψ')⦄
-      → let instance i = is_right_adjoint_pushforward_comp {F = G} ψ {G = G'} ψ' ⦃raψ = raψ'⦄ in
-        let instance j = is_right_adjoint_pushforward_comp {F = F} φ {G = G} ψ ⦃raψ = raψ⦄ in
-        Functor.iso_whisker_left (pullback φ) (pullback_comp ψ ψ' ⦃raψ = raψ'⦄)
-          ≪≫ pullback_comp φ (ψ ≫ Functor.sheaf_pushforward_continuous G ⌜ RingCat ⌝ K K' $₁ ψ')
-        ≡ pullback_assoc-cast (
-            Iso.symm (Functor.associator (pullback φ ⦃raφ = raφ⦄) (pullback ψ) (pullback ψ'))
-            ≪≫ Functor.iso_whisker_right
-                (pullback_comp {F = F} φ {G = G} ψ ⦃raψ = raψ⦄)
-                (pullback ψ')
-            ≪≫ pullback_comp
-                (φ ≫ Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K $₁ ψ)
-                {G = G'}
-                ψ')
-  unfolding pullback_comp pushforward_assoc-cast
-  pullback_assoc {F} φ {G} ψ {G'} ψ' =
-      Adjunction.left_adjoint_comp_iso_assoc (pullback_pushforward_adjunction φ)
-        (pullback_pushforward_adjunction ψ) (pullback_pushforward_adjunction ψ') _ _ _ _ _ _ _
-        (pushforward_assoc {F = F} φ {G = G} ψ {G' = G'} ψ')
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
-      {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄
-      {a₁ : GrothendieckTopology catα₁} {a₂ : GrothendieckTopology catα₂} {a₃ : catα₁ ⥤ catα₂}
-      {a₄ : Sheaf a₁ ⌜ RingCat {ℓ₅} ⌝} {a₅ : Sheaf a₂ ⌜ RingCat {ℓ₅} ⌝}
-      ⦃cona₃ : Functor.IsContinuous a₃ a₁ a₂⦄ where
-    pub pullback-id-comp-cast-is_right_adjoint {ℓ₆} :
-        (a₆ : a₄
-          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅)
-        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} {R = a₅} a₆)⦄
-        → Functor.IsRightAdjoint (
-            pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = a₅} ⦃conF = cona₃⦄ (
-              𝟙⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₄
-              ≫ Functor.sheaf_pushforward_continuous (𝟭 catα₁) ⌜ RingCat {ℓ₅} ⌝ a₁ a₁ $₁ a₆))
-    pullback-id-comp-cast-is_right_adjoint a₆ =
-        is_right_adjoint_pushforward_comp {ℓ₁, ℓ₂, ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = 𝟭 catα₁}
-          (𝟙⟨ FullSubcategoryᶜ (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ RingCat {ℓ₅} ⌝) (Presheaf.IsSheafᵖ a₁) ⟩ a₄) {G = a₃}
-          a₆
-
-    unfoldable abbrev pub pullback-id-comp-cast {ℓ₆} :
-        {a₆ : a₄
-          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅}
-        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} {R = a₅} a₆)⦄
-        (x : pullback {ℓ₁, ℓ₂, ℓ₁, ℓ₂, ℓ₅, ℓ₆} {F = 𝟭 catα₁} {R = a₄}
-              (𝟙⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₄)
-            ⋙ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆ ⦃raφ = raa₆⦄
-          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆)
-        → pullback {ℓ₁, ℓ₂, ℓ₁, ℓ₂, ℓ₅, ℓ₆} {F = 𝟭 catα₁} {R = a₄}
-              (𝟙⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₄)
-            ⋙ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆ ⦃raφ = raa₆⦄
-          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = 𝟭 catα₁ ⋙ a₃}
-              (𝟙⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₄
-                ≫ Functor.sheaf_pushforward_continuous (𝟭 catα₁) ⌜ RingCat {ℓ₅} ⌝ a₁ a₁ $₁ a₆)
-              ⦃raφ = pullback-id-comp-cast-is_right_adjoint {ℓ₆} a₆⦄
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
-    pullback-id-comp-cast x = x
-
-    pub pullback-comp-id-cast-is_right_adjoint {ℓ₆} :
-        (a₆ : a₄
-          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅)
-        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} {R = a₅} a₆)⦄
-        → Functor.IsRightAdjoint (
-            pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = a₅} ⦃conF = cona₃⦄ (
-              a₆
-              ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂
-                $₁ 𝟙⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₅))
-    pullback-comp-id-cast-is_right_adjoint a₆ =
-        is_right_adjoint_pushforward_comp {F = a₃} a₆ {G = 𝟭 catα₂}
-          (𝟙⟨ FullSubcategoryᶜ (catα₂ ᵒᵖᶜ ⥤ᶜ ⌜ RingCat ⌝) (Presheaf.IsSheafᵖ a₂) ⟩ a₅)
-
-    unfoldable abbrev pub pullback-comp-id-cast {ℓ₆} :
-        {a₆ : a₄
-          ⟶⟨ Sheafᶜ a₁ ⌜ RingCat {ℓ₅} ⌝ ⟩
-            (Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂).obj a₅}
-        ⦃raa₆ : Functor.IsRightAdjoint (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} {R = a₅} a₆)⦄
-        (x : pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆
-            ⋙ pullback {ℓ₃, ℓ₄, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = 𝟭 catα₂} {R = a₅}
-                (𝟙⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₅)
-          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆)
-        → pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃} a₆
-            ⋙ pullback {ℓ₃, ℓ₄, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = 𝟭 catα₂} {R = a₅}
-                (𝟙⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₅)
-          ≅ᶠ pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = a₃ ⋙ 𝟭 catα₂}
-              (a₆
-                ≫ Functor.sheaf_pushforward_continuous a₃ ⌜ RingCat {ℓ₅} ⌝ a₁ a₂
-                  $₁ 𝟙⟨ Sheafᶜ a₂ ⌜ RingCat {ℓ₅} ⌝ ⟩ a₅)
-              ⦃raφ = pullback-comp-id-cast-is_right_adjoint {ℓ₆} a₆⦄
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
-    pullback-comp-id-cast x = x
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
-      {K : GrothendieckTopology 𝒟} {F : 𝒞 ⥤ 𝒟} {S : Sheaf J ⌜ RingCat {ℓ₅} ⌝}
-      {R : Sheaf K ⌜ RingCat {ℓ₅} ⌝} ⦃conF : Functor.IsContinuous F J K⦄
-      (φ : S
-        ⟶⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ (Functor.sheaf_pushforward_continuous F ⌜ RingCat ⌝ J K).obj R)
-      ⦃raφ : Functor.IsRightAdjoint
-        (pushforward {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {R = R} ⦃conF = conF⦄ φ)⦄ where
-    pub pullback-id-comp :
-        pullback_comp (𝟙⟨ Sheafᶜ J ⌜ RingCat ⌝ ⟩ S) {G = F} φ ⦃raψ = raφ⦄
-        ≡ pullback-id-comp-cast (
-            Functor.iso_whisker_right (pullback_id S) (pullback φ)
-            ≪≫ Functor.left_unitor (pullback φ))
-    unfolding pullback-id-comp-cast pullback_comp pullback_id
-    pullback-id-comp =
-        Adjunction.left_adjoint_comp_iso-id-comp _ _ _ _ (pushforward-comp-id {F = F} φ)
-
-    pub pullback-comp-id :
-        pullback_comp φ (𝟙⟨ Sheafᶜ K ⌜ RingCat ⌝ ⟩ R)
-        ≡ pullback-comp-id-cast (
-            Functor.iso_whisker_left (pullback φ) (pullback_id R)
-            ≪≫ Functor.right_unitor (pullback {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} {F = F} φ))
-    unfolding pullback-comp-id-cast pullback_comp pullback_id
-    pullback-comp-id =
-        Adjunction.left_adjoint_comp_iso-comp-id (pullback_pushforward_adjunction φ)
-          (pullback_pushforward_adjunction {F = 𝟭 𝒟}
-            (𝟙⟨ FullSubcategoryᶜ (𝒟 ᵒᵖᶜ ⥤ᶜ ⌜ RingCat ⌝) (Presheaf.IsSheafᵖ K) ⟩ R))
-          _ (pushforward_id R) (pushforward-id-comp {F = F} φ)
-
 pub from SheafOfModules use
-    is_left_adjoint_pullback as SheafOfModules-is_left_adjoint_pullback,
-    is_right_adjoint_pushforward_id as SheafOfModules-is_right_adjoint_pushforward_id
-
--- ── rulesets
-pub ruleset unmarked =
-    (SheafOfModules.is_right_adjoint_pushforward_comp, SheafOfModules.is_right_adjoint_pushforward)
-
+pub mod SheafOfModules where
+pub mod SheafOfModules where
 pub ruleset simps = (SheafOfModules.conjugate_equiv-pullback_id-hom,
-    SheafOfModules.conjugate_equiv-pullback_comp-inv)
+pub ruleset unmarked =
+use mathlib.Algebra.Category.Ring.Basic.RingCat
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
+use mathlib.Logic.Equiv.Defs.Equiv

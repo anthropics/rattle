@@ -1,75 +1,75 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//= 01 02 99 02 99 01 02 99 01 01 02 99 02 99 01 99 01 02 returns 0
 
-mod support;
-use support::*;
 
-fn a() {
-    let p = (L(1), L(2));
-    {
-        let c = move || if let (_, x) = p {};
-    }
-    end();
-}
-fn b() {
-    let p = (L(1), L(2));
-    {
-        let c = move || match p {
-            (_, x) => {}
-        };
-    }
-    end();
-}
-fn c() {
-    let p = (L(1), L(2));
-    {
-        let c = move || {
-            let (_, x) = p else { return };
-        };
-    }
-    end();
-}
-fn d() {
-    let p = (L(1), L(2));
-    {
-        let c = || {
-            while let (_, x) = p {
                 break;
-            }
-        };
-    }
-    end();
-}
-fn e() {
-    let p = (L(1), L(2));
-    {
-        let c = move || match 0u8 {
+            (_, x) => {}
+            _ => {}
+            _ => {}
             _ if let _ = p.1 => {}
-            _ => {}
-        };
-    }
-    end();
-}
-fn f() {
-    let p = (L(1), L(2));
-    {
+            let (_, x) = p else { return };
+            while let (_, x) = p {
+            }
+        let c = move || if let (_, x) = p {};
+        let c = move || match 0u8 {
         let c = move || match p {
-            _ => {}
+        let c = move || match p {
+        let c = move || {
+        let c = || {
         };
-    }
-    end();
-}
-fn t() {
+        };
+        };
+        };
+        };
+    0
     a();
     b();
     c();
     d();
     e();
+    end();
+    end();
+    end();
+    end();
+    end();
+    end();
     f();
-}
-fn main() -> u8 {
+    let p = (L(1), L(2));
+    let p = (L(1), L(2));
+    let p = (L(1), L(2));
+    let p = (L(1), L(2));
+    let p = (L(1), L(2));
+    let p = (L(1), L(2));
     t();
-    0
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//= 01 02 99 02 99 01 02 99 01 01 02 99 02 99 01 99 01 02 returns 0
+fn a() {
+fn b() {
+fn c() {
+fn d() {
+fn e() {
+fn f() {
+fn main() -> u8 {
+fn t() {
+mod support;
+use support::*;
+}
+}
+}
+}
+}
+}
+}
 }

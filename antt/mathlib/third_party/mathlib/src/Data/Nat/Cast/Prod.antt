@@ -1,10 +1,48 @@
--- Copyright (c) 2014 Mario Carneiro. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+          (simp (Nat.cast-add {R = β} n 1, Nat.cast-one)))
+        (n : ℕ) → （ ℕ↑ {R = α} (n + 1) ， ℕ↑ {R = β} (n + 1) ） ≐ (ℕ↑ n, ℕ↑ n) + 𝟙
+        ext (simp (Nat.cast-add {R = α} n 1, Nat.cast-one))
+      nat_cast_succ' = add_monoid_with_one-nat_cast-succ;
+      nat_cast_zero' = add_monoid_with_one-nat_cast-zero;
+      to_add_monoid = add_monoid;
+      to_nat_cast = record { nat_cast = λ n. (ℕ↑ n, ℕ↑ n) };
+      to_one = has_one;
+      ⦃mβ : AddMonoidWithOne β⦄ where
+    add_monoid_with_one = record {
+    add_monoid_with_one-nat_cast-succ n = in_eq (
+    add_monoid_with_one-nat_cast-zero = in_eq (ext (simp Nat.cast-zero) (simp Nat.cast-zero))
+    AddMonoidWithOne, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one
+    fst-nat_cast n = refl
+    fst-of_nat n = refl
+    instance abbrev pub add_monoid_with_one : AddMonoidWithOne (α × β)
+    pub add_monoid_with_one-nat_cast-succ :
+    pub add_monoid_with_one-nat_cast-zero : （ ℕ↑ {R = α} 0 ， ℕ↑ {R = β} 0 ） ≐ 𝟘
+    pub fst-nat_cast : (n : ℕ) → (ℕ↑ {R = α × β} n).0 ≡ ℕ↑ n
+    pub fst-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = α × β} n).0 ≡ ℕ↑ n
+    pub snd-nat_cast : (n : ℕ) → (ℕ↑ {R = α × β} n).1 ≡ ℕ↑ n
+    pub snd-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = α × β} n).1 ≡ ℕ↑ n
+    snd-nat_cast n = refl
+    snd-of_nat n = refl
+    }
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoidWithOne α⦄
+  pub from mathlib.Algebra.Group.Prod.Prod use add_monoid
+  pub from mathlib.Algebra.Notation.Prod.Prod use has_one
+  pub from mathlib.Core.Ext.Prod use ext
 --
 -- # The product of two `AddMonoidWithOne`s.
-
+-- Authors: Mario Carneiro
+-- Copyright (c) 2014 Mario Carneiro. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Algebra.Group.Monoid use AddMonoid-to_add, AddMonoid-to_zero
@@ -12,47 +50,9 @@ from mathlib.Algebra.Group.Prod use Prod-add_monoid
 from mathlib.Algebra.Notation.Prod use Prod-has_one
 from mathlib.Core.Prelude use （◌，◌）
 from mathlib.Data.Nat.Cast.Defs use
-    AddMonoidWithOne, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
-    AddMonoidWithOne-to_one
-use mathlib.Data.Nat.Cast.Defs.Nat
 from mathlib.Data.Nat.Init use AtLeastTwo
 from mathlib.Prelude.Base use Coded, in_eq, refl, ℕ, 𝟘, 𝟙, ◌+◌, ◌≐◌, ◌≡◌
-pub mod Prod where
-  pub from mathlib.Algebra.Group.Prod.Prod use add_monoid
-  pub from mathlib.Algebra.Notation.Prod.Prod use has_one
-  pub from mathlib.Core.Ext.Prod use ext
-
-pub mod Prod where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoidWithOne α⦄
-      ⦃mβ : AddMonoidWithOne β⦄ where
-    pub add_monoid_with_one-nat_cast-zero : （ ℕ↑ {R = α} 0 ， ℕ↑ {R = β} 0 ） ≐ 𝟘
-    add_monoid_with_one-nat_cast-zero = in_eq (ext (simp Nat.cast-zero) (simp Nat.cast-zero))
-
-    pub add_monoid_with_one-nat_cast-succ :
-        (n : ℕ) → （ ℕ↑ {R = α} (n + 1) ， ℕ↑ {R = β} (n + 1) ） ≐ (ℕ↑ n, ℕ↑ n) + 𝟙
-    add_monoid_with_one-nat_cast-succ n = in_eq (
-        ext (simp (Nat.cast-add {R = α} n 1, Nat.cast-one))
-          (simp (Nat.cast-add {R = β} n 1, Nat.cast-one)))
-
-    instance abbrev pub add_monoid_with_one : AddMonoidWithOne (α × β)
-    add_monoid_with_one = record {
-      to_nat_cast = record { nat_cast = λ n. (ℕ↑ n, ℕ↑ n) };
-      to_add_monoid = add_monoid;
-      to_one = has_one;
-      nat_cast_zero' = add_monoid_with_one-nat_cast-zero;
-      nat_cast_succ' = add_monoid_with_one-nat_cast-succ;
-    }
-
-    pub fst-nat_cast : (n : ℕ) → (ℕ↑ {R = α × β} n).0 ≡ ℕ↑ n
-    fst-nat_cast n = refl
-
-    pub fst-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = α × β} n).0 ≡ ℕ↑ n
-    fst-of_nat n = refl
-
-    pub snd-nat_cast : (n : ℕ) → (ℕ↑ {R = α × β} n).1 ≡ ℕ↑ n
-    snd-nat_cast n = refl
-
-    pub snd-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = α × β} n).1 ≡ ℕ↑ n
-    snd-of_nat n = refl
-
 pub from Prod use add_monoid_with_one as Prod-add_monoid_with_one
+pub mod Prod where
+pub mod Prod where
+use mathlib.Data.Nat.Cast.Defs.Nat

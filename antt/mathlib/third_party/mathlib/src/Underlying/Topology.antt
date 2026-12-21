@@ -1,7 +1,26 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
+
+
+
+      mathlib.Topology.Algebra.Field.IsTopologicalDivisionRing-to_is_topological_ring
+      mathlib.Topology.Algebra.Order.Field.IsStrictOrderedRing.topological_ring
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ ⦃tK : TopologicalSpace K⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃proα : ProperSpace α⦄
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      → CompleteSpace α
+      → IsTopologicalRing K
+      → IsTopologicalRing 𝕜
+      ⦃i : IsTopologicalDivisionRing K⦄
+      ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+  complete_of_proper = mathlib.Topology.MetricSpace.ProperSpace.complete_of_proper
+  instance abbrev pub complete_of_proper {ℓ} :
+  instance abbrev pub IsStrictOrderedRing-topological_ring {ℓ} :
+  instance abbrev pub IsTopologicalDivisionRing-to_is_topological_ring {ℓ} :
+  IsStrictOrderedRing-topological_ring =
+  IsTopologicalDivisionRing-to_is_topological_ring =
+-- Copyright 2026 Anthropic PBC
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apache-2.0
 from mathlib.Algebra.Field.Defs use DivisionRing, DivisionRing-to_ring, Field, Field-to_comm_ring
 from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing
 from mathlib.Algebra.Ring.Defs use CommRing-to_ring
@@ -17,24 +36,5 @@ from mathlib.Topology.MetricSpace.ProperSpace use ProperSpace
 from mathlib.Topology.MetricSpace.Pseudo.Defs use PseudoMetricSpace
 from mathlib.Topology.Order.Basic use OrderTopology
 from mathlib.Topology.UniformSpace.Cauchy use CompleteSpace
-
 pub mod First where
-  instance abbrev pub IsTopologicalDivisionRing-to_is_topological_ring {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃i : IsTopologicalDivisionRing K⦄
-      → IsTopologicalRing K
-  IsTopologicalDivisionRing-to_is_topological_ring =
-      mathlib.Topology.Algebra.Field.IsTopologicalDivisionRing-to_is_topological_ring
-
-  instance abbrev pub complete_of_proper {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃proα : ProperSpace α⦄
-      → CompleteSpace α
-  complete_of_proper = mathlib.Topology.MetricSpace.ProperSpace.complete_of_proper
-
 pub mod Second where
-  instance abbrev pub IsStrictOrderedRing-topological_ring {ℓ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
-      ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
-      → IsTopologicalRing 𝕜
-  IsStrictOrderedRing-topological_ring =
-      mathlib.Topology.Algebra.Order.Field.IsStrictOrderedRing.topological_ring

@@ -1,46 +1,46 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A λ or a `let` may END an application or an operator sequence without parentheses, and reaches as
--- far right as it can (docs/elaborator/s2-lexing-layout-mixfix.md §2.3 "What may end a sequence").
--- The resolver takes it as an operand,
--- like the parenthesized one, whatever the operator before it: `same` holds by `refl`.
--- The shape is a contract of Rattle's, the use that it was asked for: each `W ℕ` is bound by `◌>>=◌`.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-abbrev W : Type 0 → Type 1
-W A = (A → Type 0) → Type 0
 
-infixl 1 ◌>>=◌
-abbrev ◌>>=◌ : {A B : Type 0} → W A → (A → W B) → W B
-m >>= f = λ k. m (λ a. f a k)
 
-abbrev claim : Type 0 → W ℕ
-claim P = λ _. P
 
-abbrev after : (ℕ → W ℕ) → W ℕ
-after f = f zero
 
-mod _ (dst at src len : W ℕ) (copied : ℕ → ℕ → ℕ → ℕ → ℕ) (Same : ℕ → ℕ → Type 0) where
-  abbrev parenthesized : W ℕ
-  parenthesized = dst >>= (λ d₀. at >>= (λ a. src >>= (λ s. len >>= (λ l.
+
+
+
+
+
       after (λ _. dst >>= (λ d₁. claim (Same d₁ (copied d₀ a s l))))))))
-
-  abbrev bare : W ℕ
-  bare = dst >>= λ d₀. at >>= λ a. src >>= λ s. len >>= λ l.
       after λ _. dst >>= λ d₁. claim (Same d₁ (copied d₀ a s l))
-
+  abbrev bare : W ℕ
+  abbrev parenthesized : W ℕ
   abbrev same : Id (W ℕ) parenthesized bare
+  bare = dst >>= λ d₀. at >>= λ a. src >>= λ s. len >>= λ l.
+  parenthesized = dst >>= (λ d₀. at >>= (λ a. src >>= (λ s. len >>= (λ l.
   same = refl
-
+  suc : ℕ → ℕ
+  zero : ℕ
 -- a `let` likewise, and the last argument of a keyword form
-abbrev twice : (ℕ → ℕ) → ℕ → ℕ
-twice f n = f (f n)
-
+-- A λ or a `let` may END an application or an operator sequence without parentheses, and reaches as
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- far right as it can (docs/elaborator/s2-lexing-layout-mixfix.md §2.3 "What may end a sequence").
+-- like the parenthesized one, whatever the operator before it: `same` holds by `refl`.
+-- SPDX-License-Identifier: Apache-2.0
+-- The resolver takes it as an operand,
+-- The shape is a contract of Rattle's, the use that it was asked for: each `W ℕ` is bound by `◌>>=◌`.
+abbrev after : (ℕ → W ℕ) → W ℕ
+abbrev claim : Type 0 → W ℕ
 abbrev four : ℕ
-four = twice suc let two = suc (suc zero) in two
-
 abbrev moved : ℕ → ℕ
+abbrev twice : (ℕ → ℕ) → ℕ → ℕ
+abbrev W : Type 0 → Type 1
+abbrev ◌>>=◌ : {A B : Type 0} → W A → (A → W B) → W B
+after f = f zero
+claim P = λ _. P
+data ℕ : Type 0 where
+four = twice suc let two = suc (suc zero) in two
+infixl 1 ◌>>=◌
+m >>= f = λ k. m (λ a. f a k)
+mod _ (dst at src len : W ℕ) (copied : ℕ → ℕ → ℕ → ℕ → ℕ) (Same : ℕ → ℕ → Type 0) where
 moved = coe 0 1 (i. ℕ → ℕ) λ n. suc n
+twice f n = f (f n)
+W A = (A → Type 0) → Type 0

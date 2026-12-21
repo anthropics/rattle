@@ -1,526 +1,526 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Additional lemmas about sum types
 
-from mathlib.Core.Core use PSum-coded, Sum-decidable_eq, cast-eq, imp_selfᵖ
-from mathlib.Core.Data.Function use
-    Injective, Injectiveᵖ, LeftInverse, RightInverse, Surjective, Surjectiveᵖ
-use mathlib.Core.Data.Option.Basic.Option
-from mathlib.Core.Data.Sum.Basic use Sum-LiftRel-mere
-from mathlib.Core.Prelude use DecidableEq, cast, ◌∘◌
-from mathlib.Core.PropLemmas use and-and-and_commᵖ
-from mathlib.Core.SimpLemmas use not-andᵖ
-use mathlib.Core.SimpLemmas.Bool
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Logic.Function.Defs use Bijective, Bijectiveᵖ
-from mathlib.Prelude.Base use
-    Coded, El, Mere, ap, dec, enc, eqv, false, fun_ext, fun_ext⁻, iff_by, in_all, in_and, in_eq,
-    in_ex, in_left, in_refl, in_right, logicᵖ, obtain, of_true, or_elim, out_and, out_eq, path_j,
-    refl, subst, sym, true, Ω, ∃, ∃ᵖ, ∃₂, ∥∥₁_map, ◌→ᵖ◌, ◌↔◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌,
-    ◌⬝◌, ⟨◌⟩
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod Bijective where
-  pub from mathlib.Logic.Function.Basic.Bijective use injective, surjective
-  pub from mathlib.Logic.Function.Defs.Bijective use fold
-mod Function where
-  pub from mathlib.Core.Core.Function use comp_apply
-  pub from mathlib.Logic.Function.Basic.Function use
-      rec_update, update, update-comp-eq_of_Injective, update-comp-eq_of_forall_ne, update-eq_iff,
-      update_apply_of_Injective, update_of_ne, update_self
-pub mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use comp, fold, ne, «unfold»
-  pub from mathlib.Logic.Function.Basic.Injective use of_comp
-pub mod PSum where
-  pub from mathlib.Base.Std.Types.PSum use inl, inr
-  pub from mathlib.Core.Core.PSum use inl-at, inr-at
 
-pub mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inl-con, inr, inr-con
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at, rec
-  pub from mathlib.Core.Data.Sum.Basic.Sum use
-      LiftRel, is_left-inl, is_left-inr, is_right-inl, is_right-inr, not-LiftRel-inl-inr,
-      not-LiftRel-inr-inl
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use
-      get_left-eq_iff, get_right-eq_iff, inl-ne-inr, inr-ne-inl, is_right-eq-falseᵖ, swap-swap
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use
-      «elim», get_left, get_left?, get_right, get_right?, is_left, is_right, map, swap
 
-  pub mod LiftRel where
-    pub from mathlib.Core.Data.Sum.Basic.Sum.LiftRel use inl, inl-inl, inr, inr-inr, «unfold»
 
-pub mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
 
-pub not-is_left-and-is_right {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x : α ⊎ β}
-    → ¬ (Sum.is_left x ≡ true × Sum.is_right x ≡ true)
-not-is_left-and-is_right =
-    of_true (simp (Sum.is_right-eq-falseᵖ, Bool.not-eq-true, not-andᵖ, imp_selfᵖ))
 
-pub mod Sum where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub elim_swap {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → γ} {g : β → γ} → Sum.elim f g ∘ swap ≡ Sum.elim g f
-    unfolding swap
-    elim_swap {f} {g} = fun_ext k
-      where
-        k : (t : β ⊎ α) → Sum.elim f g (swap t) ≡ Sum.elim g f t
-        k (inl b) = refl
-        k (inr a) = refl
 
-    pub exists_sum {μ ν} :
-        {γ : α ⊎ β → Type μ} ⦃cγ : (a : α ⊎ β) → Coded (γ a)⦄ (p : ((ab : α ⊎ β) → γ ab) → Type ν)
-        ⦃mp : (a : (ab : α ⊎ β) → γ ab) → Mere (p a)⦄
-        → ∃ (λ (fab : (ab : α ⊎ β) → γ ab). p fab)
-          ↔ ∃₂ λ (fa : (val : α) → γ (inl val)) (fb : (val : β) → γ (inr val)).
-            p λ t. elim t as γ [ inl val ↦ fa val | inr val ↦ fb val ]
-    exists_sum {γ} p =
-        (λ e.
-            obtain e λ fab h.
-              ∣ (λ a. fab (inl a), ∣ (λ b. fab (inr b), subst p (fun_ext (q fab)) h) ∣₁) ∣₁,
-          λ e. obtain e λ fa e2. obtain e2 λ fb h. ∣ (_, h) ∣₁)
-      where
-        q : (fab : (ab : α ⊎ β) → γ ab) (t : α ⊎ β)
-            → fab t ≡ elim t as γ [ inl val ↦ fab (inl val) | inr val ↦ fab (inr val) ]
-        q fab (inl a) = refl
-        q fab (inr b) = refl
 
-    pub inl-Injective : Injective (inl-at {α = α} {β = β})
-    unfolding Injectiveᵖ Sum.elim
-    inl-Injective =
-        let h : (a₁ a₂ : α) → inl-at {β = β} a₁ ≡ inl-at a₂ → a₁ ≡ a₂ =
-          λ a b. ap (Sum.elim (λ y. y) λ _. a) in
-        enc h
 
-    pub inr-Injective : Injective (inr-at {α = α} {β = β})
-    unfolding Injectiveᵖ Sum.elim
-    inr-Injective =
-        let h : (a₁ a₂ : β) → inr-at {α = α} a₁ ≡ inr-at a₂ → a₁ ≡ a₂ =
-          λ a b. ap (Sum.elim (λ _. a) λ y. y) in
-        enc h
 
-    pub sum_rec_congr {μ} :
-        (P : α ⊎ β → Type μ) ⦃cP : (a : α ⊎ β) → Coded (P a)⦄ (f : (i : α) → P (inl i))
-        (g : (i : β) → P (inr i)) {x y : α ⊎ β} (h : x ≡ y)
-        → elim x as P [ inl i ↦ f i | inr i ↦ g i ]
-          ≡ cast (in_eq (ap (λ a. ⟨ P a ⟩) (sym h))) (elim y as P [ inl i ↦ f i | inr i ↦ g i ])
-    sum_rec_congr P f g {x} h =
-        path_j
-          (λ z e.
-            (elim x as P [ inl i ↦ f i | inr i ↦ g i ])
-            ≡ cast (in_eq (ap (λ a. ⟨ P a ⟩) (sym e))) (elim z as P [ inl i ↦ f i | inr i ↦ g i ]))
-          (sym
-            (cast-eq (in_eq (ap (λ a. ⟨ P a ⟩) refl)) (elim x as P [ inl i ↦ f i | inr i ↦ g i ])))
-          h
 
-    pub eq_left_iff_get_left-eq :
-        {x : α ⊎ β} {a : α} → x ≡ inl a ↔ ∃ λ (h : is_left x ≐ true). get_left x h ≡ a
-    eq_left_iff_get_left-eq {x} =
-        (λ e.
-            let h : is_left x ≡ true = rw e is_left-inl in
-            ∣ (in_eq h, (get_left-eq_iff (in_eq h)).1 e) ∣₁,
-          λ e. obtain e λ h. (get_left-eq_iff h).0)
 
-    pub eq_right_iff_get_right-eq :
-        {x : α ⊎ β} {b : β} → x ≡ inr b ↔ ∃ λ (h : is_right x ≐ true). get_right x h ≡ b
-    eq_right_iff_get_right-eq {x} =
-        (λ e.
-            let h : is_right x ≡ true = rw e is_right-inr in
-            ∣ (in_eq h, (get_right-eq_iff (in_eq h)).1 e) ∣₁,
-          λ e. obtain e λ h. (get_right-eq_iff h).0)
 
-    pub get_left-eq-get_left? :
-        {x : α ⊎ β} (h₁ : is_left x ≐ true) (h₂ : Option.is_some (get_left? x) ≐ true)
-        → get_left x h₁ ≡ Option.get (get_left? x) h₂
-    unfolding get_left get_left?
-    get_left-eq-get_left? {x = inl a} h₁ h₂ = refl
-    get_left-eq-get_left? {x = inr b} h₁ h₂ = cc (rw is_left-inr at (out_eq h₁))
 
-    pub get_right-eq-get_right? :
-        {x : α ⊎ β} (h₁ : is_right x ≐ true) (h₂ : Option.is_some (get_right? x) ≐ true)
-        → get_right x h₁ ≡ Option.get (get_right? x) h₂
-    unfolding get_right get_right?
-    get_right-eq-get_right? {x = inr a} h₁ h₂ = refl
-    get_right-eq-get_right? {x = inl b} h₁ h₂ = cc (rw is_right-inl at (out_eq h₁))
 
-    pub is_some-get_left?_iff_is_left :
-        {x : α ⊎ β} → Option.is_some (get_left? x) ≡ true ↔ is_left x ≡ true
-    unfolding get_left? is_left
-    is_some-get_left?_iff_is_left {x = inl a} = Iff.rfl
-    is_some-get_left?_iff_is_left {x = inr a} = Iff.rfl
 
-    pub is_some-get_right?_iff_is_right :
-        {x : α ⊎ β} → Option.is_some (get_right? x) ≡ true ↔ is_right x ≡ true
-    unfolding get_right? is_right
-    is_some-get_right?_iff_is_right {x = inl a} = Iff.rfl
-    is_some-get_right?_iff_is_right {x = inr a} = Iff.rfl
 
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ where
-      pub update_elim_inl :
-          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α → γ} {g : β → γ} {i : α} {x : γ}
-          → Function.update (Sum.elim f g) (inl i) x ≡ Sum.elim (Function.update f i x) g
-      unfolding Sum.elim
-      update_elim_inl {f} {g} {i} {x} =
-          Function.update-eq_iff.1 (sym (Function.update_self i x f), k)
-        where
-          k : (t : α ⊎ β) → t ≢ inl i → Sum.elim f g t ≡ Sum.elim (Function.update f i x) g t
-          k (inl j) n = sym (Function.update_of_ne (λ e. n (ap inl e)) x f)
-          k (inr j) n = refl
 
-      pub update_elim_inr :
-          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α → γ} {g : β → γ} {i : β} {x : γ}
-          → Function.update (Sum.elim f g) (inr i) x ≡ Sum.elim f (Function.update g i x)
-      unfolding Sum.elim
-      update_elim_inr {f} {g} {i} {x} =
-          Function.update-eq_iff.1 (sym (Function.update_self i x g), k)
-        where
-          k : (t : α ⊎ β) → t ≢ inr i → Sum.elim f g t ≡ Sum.elim f (Function.update g i x) t
-          k (inl j) n = refl
-          k (inr j) n = sym (Function.update_of_ne (λ e. n (ap inr e)) x g)
 
-      pub update-inl-comp-inl :
-          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {x : γ}
-          → Function.update f (inl i) x ∘ inl ≡ Function.update (f ∘ inl) i x
-      update-inl-comp-inl {f} {i} {x} = Function.update-comp-eq_of_Injective f inl-Injective i x
 
-      pub update-inl_apply_inl :
-          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i j : α} {x : γ}
-          → Function.update f (inl i) x (inl j) ≡ Function.update (f ∘ inl) i x j
-      update-inl_apply_inl {f} {i} {j} {x} =
-          Function.update_apply_of_Injective f inl-Injective i x j
 
-      pub update-inl-comp-inr : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {x : γ}
-          → Function.update f (inl i) x ∘ inr-at ≡ f ∘ inr
-      update-inl-comp-inr {f} {x} = Function.update-comp-eq_of_forall_ne f x λ _. inr-ne-inl
 
-      pub update-inl_apply_inr : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {j : β} {x : γ}
-          → Function.update f (inl i) x (inr j) ≡ f (inr j)
-      update-inl_apply_inr = search (inr-ne-inl, Function.update_of_ne)
 
-      pub update-inr-comp-inl : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : β} {x : γ}
-          → Function.update f (inr i) x ∘ inl-at ≡ f ∘ inl
-      update-inr-comp-inl {f} {x} = Function.update-comp-eq_of_forall_ne f x λ _. inl-ne-inr
 
-      pub update-inr_apply_inl : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {j : β} {x : γ}
-          → Function.update f (inr j) x (inl i) ≡ f (inl i)
-      update-inr_apply_inl = search (inl-ne-inr, Function.update_of_ne)
 
-      pub update-inr-comp-inr :
-          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : β} {x : γ}
-          → Function.update f (inr i) x ∘ inr ≡ Function.update (f ∘ inr) i x
-      update-inr-comp-inr {f} {i} {x} = Function.update-comp-eq_of_Injective f inr-Injective i x
 
-      pub update-inr_apply_inr :
-          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i j : β} {x : γ}
-          → Function.update f (inr i) x (inr j) ≡ Function.update (f ∘ inr) i x j
-      update-inr_apply_inr = grind (update-inr-comp-inr, Function.comp_apply)
 
-    mod _ {μ} {γ : α ⊎ β → Type μ} ⦃cγ : (a : α ⊎ β) → Coded (γ a)⦄ where
-      pub update-inl_apply_inl' :
-          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : (i : α ⊎ β) → γ i} {i : α}
-          {x : γ (inl i)} (j : α)
-          → Function.update f (inl i) x (inl j) ≡ Function.update (λ j. f (inl j)) i x j
-      update-inl_apply_inl' {f} {i} {x} j = Function.update_apply_of_Injective f inl-Injective i x j
 
-      pub update-inr_apply_inr' :
-          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : (i : α ⊎ β) → γ i} {i : β}
-          {x : γ (inr i)} (j : β)
-          → Function.update f (inr i) x (inr j) ≡ Function.update (λ j. f (inr j)) i x j
-      update-inr_apply_inr' {f} {i} {x} j = Function.update_apply_of_Injective f inr-Injective i x j
 
-      pub rec_update_left :
-          ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ (f : (a : α) → γ (inl a))
-          (g : (b : β) → γ (inr b)) (a : α) (x : γ (inl a))
-          → (λ t. elim t as γ [ inl a' ↦ Function.update f a x a' | inr b ↦ g b ])
-            ≡ Function.update (λ (t : α ⊎ β). elim t as γ [ inl a ↦ f a | inr b ↦ g b ]) (inl a) x
-      rec_update_left f g a x =
-          Function.rec_update inl-Injective (λ f'. rec {motive = γ} f' g) (λ _ _. refl) h2 f a x
-        where
-          h2 : (f₁ f₂ : (i : α) → γ (inl-at i)) (k : α ⊎ β)
-              → ((i : α) → inl-at i ≢ k)
-              → rec {motive = γ} f₁ g k ≡ rec {motive = γ} f₂ g k
-          h2 f₁ f₂ (inl-con a) n = absurd (n a refl)
-          h2 f₁ f₂ (inr-con b) n = refl
 
-      pub rec_update_right :
-          ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ (f : (a : α) → γ (inl a))
-          (g : (b : β) → γ (inr b)) (b : β) (x : γ (inr b))
-          → (λ t. elim t as γ [ inl a ↦ f a | inr b' ↦ Function.update g b x b' ])
-            ≡ Function.update (λ (t : α ⊎ β). elim t as γ [ inl a ↦ f a | inr b ↦ g b ]) (inr b) x
-      rec_update_right f g b x =
-          Function.rec_update inr-Injective (rec {motive = γ} f) (λ _ _. refl) h2 g b x
-        where
-          h2 : (g₁ g₂ : (i : β) → γ (inr-at i)) (k : α ⊎ β)
-              → ((i : β) → inr-at i ≢ k)
-              → rec {motive = γ} f g₁ k ≡ rec {motive = γ} f g₂ k
-          h2 g₁ g₂ (inr-con a) n = absurd (n a refl)
-          h2 g₁ g₂ (inl-con b) n = refl
 
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ (f : α → γ)
-        (g : β → γ) where
-      pub elim_update_left : (a : α) (x : γ)
-          → Sum.elim (Function.update f a x) g ≡ Function.update (Sum.elim f g) (inl a) x
-      unfolding Sum.elim
-      elim_update_left a x = rec_update_left f g a x
 
-      pub elim_update_right : (b : β) (x : γ)
-          → Sum.elim f (Function.update g b x) ≡ Function.update (Sum.elim f g) (inr b) x
-      unfolding Sum.elim
-      elim_update_right b x = rec_update_right f g b x
 
-    pub swap-LeftInverse : LeftInverse (swap {α = α} {β = β}) swap
-    swap-LeftInverse = of_true (simp (swap-swap, logicᵖ))
 
-    pub swap-RightInverse : RightInverse (swap {α = α} {β = β}) swap
-    swap-RightInverse = of_true (simp (swap-swap, logicᵖ))
 
-  pub mod LiftRel where
-    pub iff {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : Type μ} ⦃cβ : Coded β⦄
-        {δ : Type ν} ⦃cδ : Coded δ⦄ (r : α → γ → Ω) (s : β → δ → Ω) (a : α ⊎ β) (b : γ ⊎ δ)
-        → LiftRel r s a b
-          ↔ ∃₂ (λ (a' : α) (c : γ). El (r a' c) × (a ≡ Sum.inl a' × b ≡ Sum.inl c))
-            ∨₁ ∃₂ λ (b' : β) (d : δ). El (s b' d) × (a ≡ Sum.inr b' × b ≡ Sum.inr d)
-    iff r s a b =
-        (λ h. dec (
-            Sum.LiftRel.unfold r s a b h.out
-              (λ a b.
-                (∃ᵖ λ a'. ∃ᵖ λ c. r a' c ∧ᵖ (a ≡ᵖ inl-at a' ∧ᵖ b ≡ᵖ inl-at c))
-                ∨ᵖ ∃ᵖ λ b'. ∃ᵖ λ d. s b' d ∧ᵖ (a ≡ᵖ inr-at b' ∧ᵖ b ≡ᵖ inr-at d))
-              (λ a c h. in_left (in_ex a (in_ex c (in_and h (in_and in_refl in_refl)))))
-              λ b d h. in_right (in_ex b (in_ex d (in_and h (in_and in_refl in_refl))))),
-          λ h.
-            or_elim h (λ e. obtain e λ a' e2. obtain e2 λ c t. rw (t.1.0, t.1.1) (inl t.0))
-              λ e. obtain e λ b' e2. obtain e2 λ d t. rw (t.1.0, t.1.1) (inr t.0))
 
-    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-        ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ {r : α → γ → Ω} {s : β → δ → Ω} where
-      pub is_left_congr :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h : LiftRel r s x y) → is_left x ≡ true ↔ is_left y ≡ true
-      unfolding is_left
-      is_left_congr {x} {y} h =
-          let q =
-            Sum.LiftRel.unfold r s x y h.out
-              (λ a b.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                 (is_left a ≡ᵖ true →ᵖ is_left b ≡ᵖ true)
-                ∧ᵖ (is_left b ≡ᵖ true →ᵖ is_left a ≡ᵖ true))
-              (λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e))
-              λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e) in
-          (λ e. out_eq ((out_and q).0 ⬝ in_eq e), λ e. out_eq ((out_and q).1 ⬝ in_eq e))
-
-      pub is_right_congr :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h : LiftRel r s x y) → is_right x ≡ true ↔ is_right y ≡ true
-      unfolding is_right
-      is_right_congr {x} {y} h =
-          let q =
-            Sum.LiftRel.unfold r s x y h.out
-              (λ a b.
                 (is_right a ≡ᵖ true →ᵖ is_right b ≡ᵖ true)
+                (∃ᵖ λ a'. ∃ᵖ λ c. r a' c ∧ᵖ (a ≡ᵖ inl-at a' ∧ᵖ b ≡ᵖ inl-at c))
+                ∧ᵖ (is_left b ≡ᵖ true →ᵖ is_left a ≡ᵖ true))
                 ∧ᵖ (is_right b ≡ᵖ true →ᵖ is_right a ≡ᵖ true))
+                ∨ᵖ ∃ᵖ λ b'. ∃ᵖ λ d. s b' d ∧ᵖ (a ≡ᵖ inr-at b' ∧ᵖ b ≡ᵖ inr-at d))
               (λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e))
+              (λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e))
+              (λ a b.
+              (λ a b.
+              (λ a b.
+              (λ a c h. in_left (in_ex a (in_ex c (in_and h (in_and in_refl in_refl)))))
+              Injective.of_comp {f = inr-at} (Injective.comp h inr-Injective)),
+              Surjective.fold λ d. obtain (Surjective.unfold h (inr d)) (m d)),
               λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e) in
-          (λ e. out_eq ((out_and q).0 ⬝ in_eq e), λ e. out_eq ((out_and q).1 ⬝ in_eq e))
-
-      pub is_left_left : {x : α ⊎ β} {c : γ} (h : LiftRel r s x (Sum.inl c)) → is_left x ≡ true
-      unfolding is_left
-      is_left_left {x} {c} h = out_eq (
-          Sum.LiftRel.unfold r s x (inl-at c) h.out
-            (λ a b. (is_left b ≡ᵖ true) →ᵖ (is_left a ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
-            (λ _ _ _. in_all λ e. e)
-          ⬝ in_refl)
-
-      pub is_left_right : {y : γ ⊎ δ} {a : α} (h : LiftRel r s (Sum.inl a) y) → is_left y ≡ true
-      unfolding is_left
-      is_left_right {y} {a} h = out_eq (
-          Sum.LiftRel.unfold r s (inl-at a) y h.out
-            (λ a b. (is_left a ≡ᵖ true) →ᵖ (is_left b ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
-            (λ _ _ _. in_all λ e. e)
-          ⬝ in_refl)
-
-      pub is_right_left : {x : α ⊎ β} {d : δ} (h : LiftRel r s x (Sum.inr d)) → is_right x ≡ true
-      unfolding is_right
-      is_right_left {x} {d} h = out_eq (
-          Sum.LiftRel.unfold r s x (inr-at d) h.out
-            (λ a b. (is_right b ≡ᵖ true) →ᵖ (is_right a ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
-            (λ _ _ _. in_all λ e. e)
-          ⬝ in_refl)
-
-      pub is_right_right : {y : γ ⊎ δ} {b : β} (h : LiftRel r s (Sum.inr b) y) → is_right y ≡ true
-      unfolding is_right
-      is_right_right {y} {b} h = out_eq (
-          Sum.LiftRel.unfold r s (inr-at b) y h.out
-            (λ a b. (is_right a ≡ᵖ true) →ᵖ (is_right b ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
-            (λ _ _ _. in_all λ e. e)
-          ⬝ in_refl)
-
-      pub exists_of_is_left_left :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_left x ≡ true)
-          → ∃₂ λ (a : α) (c : γ). El (r a c) × (x ≡ Sum.inl a × y ≡ Sum.inl c)
-      unfolding is_left
-      exists_of_is_left_left {x} {y} h₁ h₂ = go x y h₁ h₂
-        where
-          go : (x' : α ⊎ β) (y' : γ ⊎ δ)
-              → LiftRel r s x' y'
+              λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e) in
+              λ a b. Injective.ne h inl-ne-inr)),
+              λ b d h. in_right (in_ex b (in_ex d (in_and h (in_and in_refl in_refl))))),
+              λ e. obtain e λ b' e2. obtain e2 λ d t. rw (t.1.0, t.1.1) (inr t.0))
+              → ((i : α) → inl-at i ≢ k)
+              → ((i : β) → inr-at i ≢ k)
               → is_left x' ≡ true
+              → is_right x' ≡ true
+              → LiftRel r s x' y'
+              → LiftRel r s x' y'
+              → rec {motive = γ} f g₁ k ≡ rec {motive = γ} f g₂ k
+              → rec {motive = γ} f₁ g k ≡ rec {motive = γ} f₂ g k
               → ∃ λ a. ∃ λ c. El (r a c) × (x' ≡ Sum.inl a × y' ≡ Sum.inl c)
+              → ∃ λ b. ∃ λ d. El (s b d) × (x' ≡ Sum.inr b × y' ≡ Sum.inr d)
+              ∣ (λ a. fab (inl a), ∣ (λ b. fab (inr b), subst p (fun_ext (q fab)) h) ∣₁) ∣₁,
+            (cast-eq (in_eq (ap (λ a. ⟨ P a ⟩) refl)) (elim x as P [ inl i ↦ f i | inr i ↦ g i ])))
+            (elim x as P [ inl i ↦ f i | inr i ↦ g i ])
+            (λ _ _ _. in_all λ e. e)
+            (λ _ _ _. in_all λ e. e)
+            (λ _ _ _. in_all λ e. e)
+            (λ _ _ _. in_all λ e. e)
+            (λ a b. (is_left a ≡ᵖ true) →ᵖ (is_left b ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
+            (λ a b. (is_left b ≡ᵖ true) →ᵖ (is_left a ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
+            (λ a b. (is_right a ≡ᵖ true) →ᵖ (is_right b ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
+            (λ a b. (is_right b ≡ᵖ true) →ᵖ (is_right a ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
+            let h : is_left x ≡ true = rw e is_left-inl in
+            let h : is_right x ≡ true = rw e is_right-inr in
+            obtain e λ fab h.
+            or_elim h (λ e. obtain e λ a' e2. obtain e2 λ c t. rw (t.1.0, t.1.1) (inl t.0))
+            p λ t. elim t as γ [ inl val ↦ fa val | inr val ↦ fb val ]
+            Sum.LiftRel.unfold r s a b h.out
+            Sum.LiftRel.unfold r s x y h.out
+            Sum.LiftRel.unfold r s x y h.out
+            λ (hf, (hg, hfg)). Injective.sum_elim hf hg hfg)
+            λ (hf, hg). Injective.sum_map hf hg)
+            λ (hf, hg). Surjective.sum_map hf hg)
+            → fab t ≡ elim t as γ [ inl val ↦ fab (inl val) | inr val ↦ fab (inr val) ]
+            ∣ (in_eq h, (get_left-eq_iff (in_eq h)).1 e) ∣₁,
+            ∣ (in_eq h, (get_right-eq_iff (in_eq h)).1 e) ∣₁,
+            ∨₁ ∃₂ λ (b' : β) (d : δ). El (s b' d) × (a ≡ Sum.inr b' × b ≡ Sum.inr d)
+            ≡ cast (in_eq (ap (λ a. ⟨ P a ⟩) (sym e))) (elim z as P [ inl i ↦ f i | inr i ↦ g i ]))
+            ≡ Function.update (λ (t : α ⊎ β). elim t as γ [ inl a ↦ f a | inr b ↦ g b ]) (inl a) x
+            ≡ Function.update (λ (t : α ⊎ β). elim t as γ [ inl a ↦ f a | inr b ↦ g b ]) (inr b) x
+          (g : (b : β) → γ (inr b)) (a : α) (x : γ (inl a))
+          (g : (b : β) → γ (inr b)) (b : β) (x : γ (inr b))
+          (sym
+          (λ e. out_eq ((out_and q).0 ⬝ in_eq e), λ e. out_eq ((out_and q).1 ⬝ in_eq e))
+          (λ e. out_eq ((out_and q).0 ⬝ in_eq e), λ e. out_eq ((out_and q).1 ⬝ in_eq e))
+          (λ h. (Injective.comp h inl-Injective, (Injective.comp h inr-Injective,
+          (λ h. (Injective.of_comp {f = inl-at} (Injective.comp h inl-Injective),
+          (λ h. (Surjective.fold λ c. obtain (Surjective.unfold h (inl c)) (l c),
+          (λ z e.
+          Function.rec_update inl-Injective (λ f'. rec {motive = γ} f' g) (λ _ _. refl) h2 f a x
+          Function.rec_update inr-Injective (rec {motive = γ} f) (λ _ _. refl) h2 g b x
+          Function.update-eq_iff.1 (sym (Function.update_self i x f), k)
+          Function.update-eq_iff.1 (sym (Function.update_self i x g), k)
+          Function.update_apply_of_Injective f inl-Injective i x j
           go (Sum.inl a) (Sum.inl c) h _ = ∣ (a, ∣ (c, (inl-inl.0 h, (refl, refl))) ∣₁) ∣₁
           go (Sum.inl a) (Sum.inr d) h _ = absurd (not-LiftRel-inl-inr h)
-          go (Sum.inr b) y' h e = absurd (subst (λ t. elim t [ false ↦ Unit | true ↦ ⊥ ]) e tt)
-
-      pub exists_of_is_left_right :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_left y ≡ true)
-          → ∃₂ λ (a : α) (c : γ). El (r a c) × (x ≡ Sum.inl a × y ≡ Sum.inl c)
-      exists_of_is_left_right h₁ h₂ = grind (is_left_congr, exists_of_is_left_left)
-
-      pub exists_of_is_right_left :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_right x ≡ true)
-          → ∃₂ λ (b : β) (d : δ). El (s b d) × (x ≡ Sum.inr b × y ≡ Sum.inr d)
-      unfolding is_right
-      exists_of_is_right_left {x} {y} h₁ h₂ = go x y h₁ h₂
-        where
-          go : (x' : α ⊎ β) (y' : γ ⊎ δ)
-              → LiftRel r s x' y'
-              → is_right x' ≡ true
-              → ∃ λ b. ∃ λ d. El (s b d) × (x' ≡ Sum.inr b × y' ≡ Sum.inr d)
-          go (Sum.inr b) (Sum.inr d) h _ = ∣ (b, ∣ (d, (inr-inr.0 h, (refl, refl))) ∣₁) ∣₁
-          go (Sum.inr b) (Sum.inl c) h _ = absurd (not-LiftRel-inr-inl h)
           go (Sum.inl a) y' h e = absurd (subst (λ t. elim t [ false ↦ Unit | true ↦ ⊥ ]) e tt)
-
-      pub exists_of_is_right_right :
+          go (Sum.inr b) (Sum.inl c) h _ = absurd (not-LiftRel-inr-inl h)
+          go (Sum.inr b) (Sum.inr d) h _ = ∣ (b, ∣ (d, (inr-inr.0 h, (refl, refl))) ∣₁) ∣₁
+          go (Sum.inr b) y' h e = absurd (subst (λ t. elim t [ false ↦ Unit | true ↦ ⊥ ]) e tt)
+          go : (x' : α ⊎ β) (y' : γ ⊎ δ)
+          go : (x' : α ⊎ β) (y' : γ ⊎ δ)
+          h
+          h2 : (f₁ f₂ : (i : α) → γ (inl-at i)) (k : α ⊎ β)
+          h2 : (g₁ g₂ : (i : β) → γ (inr-at i)) (k : α ⊎ β)
+          h2 f₁ f₂ (inl-con a) n = absurd (n a refl)
+          h2 f₁ f₂ (inr-con b) n = refl
+          h2 g₁ g₂ (inl-con b) n = refl
+          h2 g₁ g₂ (inr-con a) n = absurd (n a refl)
+          k (inl j) n = refl
+          k (inl j) n = sym (Function.update_of_ne (λ e. n (ap inl e)) x f)
+          k (inr j) n = refl
+          k (inr j) n = sym (Function.update_of_ne (λ e. n (ap inr e)) x g)
+          k : (t : α ⊎ β) → t ≢ inl i → Sum.elim f g t ≡ Sum.elim (Function.update f i x) g t
+          k : (t : α ⊎ β) → t ≢ inr i → Sum.elim f g t ≡ Sum.elim f (Function.update g i x) t
+          l : (c : γ) (z : α ⊎ β) → map f g z ≡ inl c → ∃ λ a. f a ≡ c
+          l c (inl a) e = ∣ (a, Injective.unfold inl-Injective _ _ e) ∣₁
+          l c (inr b) e = absurd (subst (λ t. elim t [ inl _ ↦ ⊥ | inr _ ↦ Unit ]) e tt)
+          let q =
+          let q =
+          m : (d : δ) (z : α ⊎ β) → map f g z ≡ inr d → ∃ λ b. g b ≡ d
+          m d (inl a) e = absurd (subst (λ t. elim t [ inl _ ↦ Unit | inr _ ↦ ⊥ ]) e tt)
+          m d (inr b) e = ∣ (b, Injective.unfold inr-Injective _ _ e) ∣₁
+          Sum.LiftRel.unfold r s (inl-at a) y h.out
+          Sum.LiftRel.unfold r s (inr-at b) y h.out
+          Sum.LiftRel.unfold r s x (inl-at c) h.out
+          Sum.LiftRel.unfold r s x (inr-at d) h.out
+          {x : α ⊎ β} {y : γ ⊎ δ} (h : LiftRel r s x y) → is_left x ≡ true ↔ is_left y ≡ true
+          {x : α ⊎ β} {y : γ ⊎ δ} (h : LiftRel r s x y) → is_right x ≡ true ↔ is_right y ≡ true
+          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_left x ≡ true)
+          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_left y ≡ true)
+          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_right x ≡ true)
           {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_right y ≡ true)
+          {x : γ (inl i)} (j : α)
+          {x : γ (inr i)} (j : β)
+          λ a b. ap (Sum.elim (λ _. a) λ y. y) in
+          λ a b. ap (Sum.elim (λ y. y) λ _. a) in
+          λ e. obtain e λ fa e2. obtain e2 λ fb h. ∣ (_, h) ∣₁)
+          λ e. obtain e λ h. (get_left-eq_iff h).0)
+          λ e. obtain e λ h. (get_right-eq_iff h).0)
+          λ h.
+          → (λ t. elim t as γ [ inl a ↦ f a | inr b' ↦ Function.update g b x b' ])
+          → (λ t. elim t as γ [ inl a' ↦ Function.update f a x a' | inr b ↦ g b ])
+          → Function.update (Sum.elim f g) (inl i) x ≡ Sum.elim (Function.update f i x) g
+          → Function.update (Sum.elim f g) (inr i) x ≡ Sum.elim f (Function.update g i x)
+          → Function.update f (inl i) x (inl j) ≡ Function.update (f ∘ inl) i x j
+          → Function.update f (inl i) x (inl j) ≡ Function.update (λ j. f (inl j)) i x j
+          → Function.update f (inl i) x (inr j) ≡ f (inr j)
+          → Function.update f (inl i) x ∘ inl ≡ Function.update (f ∘ inl) i x
+          → Function.update f (inl i) x ∘ inr-at ≡ f ∘ inr
+          → Function.update f (inr i) x (inr j) ≡ Function.update (f ∘ inr) i x j
+          → Function.update f (inr i) x (inr j) ≡ Function.update (λ j. f (inr j)) i x j
+          → Function.update f (inr i) x ∘ inl-at ≡ f ∘ inl
+          → Function.update f (inr i) x ∘ inr ≡ Function.update (f ∘ inr) i x
+          → Function.update f (inr j) x (inl i) ≡ f (inl i)
+          → Injective (Sum.elim f g) ↔ Injective f × (Injective g × ((a : α) (b : β) → f a ≢ g b))
+          → Sum.elim (Function.update f a x) g ≡ Function.update (Sum.elim f g) (inl a) x
+          → Sum.elim f (Function.update g b x) ≡ Function.update (Sum.elim f g) (inr b) x
+          → ∃₂ λ (a : α) (c : γ). El (r a c) × (x ≡ Sum.inl a × y ≡ Sum.inl c)
+          → ∃₂ λ (a : α) (c : γ). El (r a c) × (x ≡ Sum.inl a × y ≡ Sum.inl c)
           → ∃₂ λ (b : β) (d : δ). El (s b d) × (x ≡ Sum.inr b × y ≡ Sum.inr d)
-      exists_of_is_right_right h₁ h₂ = grind (is_right_congr, exists_of_is_right_left)
-
-pub mod Injective where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub sum_elim {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → γ} {g : β → γ}
+          → ∃₂ λ (b : β) (d : δ). El (s b d) × (x ≡ Sum.inr b × y ≡ Sum.inr d)
+          ↔ ∃₂ (λ (a' : α) (c : γ). El (r a' c) × (a ≡ Sum.inl a' × b ≡ Sum.inl c))
+          ↔ ∃₂ λ (fa : (val : α) → γ (inl val)) (fb : (val : β) → γ (inr val)).
+          ≡ cast (in_eq (ap (λ a. ⟨ P a ⟩) (sym h))) (elim y as P [ inl i ↦ f i | inr i ↦ g i ])
+          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : (i : α ⊎ β) → γ i} {i : α}
+          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α → γ} {g : β → γ} {i : α} {x : γ}
+          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {x : γ}
+          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i j : α} {x : γ}
+          ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ (f : (a : α) → γ (inl a))
+          ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ (f : (a : α) → γ (inl a))
+          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : (i : α ⊎ β) → γ i} {i : β}
+          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α → γ} {g : β → γ} {i : β} {x : γ}
+          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : β} {x : γ}
+          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i j : β} {x : γ}
+          ⬝ in_refl)
+          ⬝ in_refl)
+          ⬝ in_refl)
+          ⬝ in_refl)
+        (g : (i : β) → P (inr i)) {x y : α ⊎ β} (h : x ≡ y)
+        (g : β → γ) where
         (hf : Injective f) (hg : Injective g) (hfg : (a : α) (b : β) → f a ≢ g b)
-        → Injective (Sum.elim f g)
-    unfolding Injectiveᵖ Sum.elim
-    sum_elim {β} {f} {g} hf hg hfg =
-        let h : (a₁ a₂ : α ⊎ β) → Sum.elim f g a₁ ≡ Sum.elim f g a₂ → a₁ ≡ a₂ = go in enc h
-      where
-        go : (a b : α ⊎ β) → Sum.elim f g a ≡ Sum.elim f g b → a ≡ b
+        (P : α ⊎ β → Type μ) ⦃cP : (a : α ⊎ β) → Coded (P a)⦄ (f : (i : α) → P (inl i))
+        (λ e.
+        (λ e.
+        (λ e.
+        (λ h. dec (
+        enc h
+        enc h
         go (Sum.inl-con x) (Sum.inl-con y) h = ap Sum.inl-at (Injective.unfold hf x y h)
         go (Sum.inl-con x) (Sum.inr-con y) h = absurd (hfg x y h)
         go (Sum.inr-con x) (Sum.inl-con y) h = absurd (hfg y x (sym h))
         go (Sum.inr-con x) (Sum.inr-con y) h = ap Sum.inr-at (Injective.unfold hg x y h)
-
-    pub sum_map {κ μ ν} :
-        {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄ {β' : Type ν} ⦃cβ' : Coded β'⦄
-        {f : α → β} {g : α' → β'} (hf : Injective f) (hg : Injective g)
-        → Injective (Sum.map f g)
-    unfolding Sum.map
-    sum_map hf hg =
+        go : (a b : α ⊎ β) → Sum.elim f g a ≡ Sum.elim f g b → a ≡ b
+        k (inl b) = refl
+        k (inr a) = refl
+        k : (t : β ⊎ α) → Sum.elim f g (swap t) ≡ Sum.elim g f t
+        let h : (a₁ a₂ : α ⊎ β) → Sum.elim f g a₁ ≡ Sum.elim f g a₂ → a₁ ≡ a₂ = go in enc h
+        let h : (a₁ a₂ : α) → inl-at {β = β} a₁ ≡ inl-at a₂ → a₁ ≡ a₂ =
+        let h : (a₁ a₂ : β) → inr-at {α = α} a₁ ≡ inr-at a₂ → a₁ ≡ a₂ =
+        path_j
+        q : (fab : (ab : α ⊎ β) → γ ab) (t : α ⊎ β)
+        q fab (inl a) = refl
+        q fab (inr b) = refl
         sum_elim (comp Sum.inl-Injective hf) (comp Sum.inr-Injective hg) λ a b. Sum.inl-ne-inr
-
-pub mod Surjective where
-  pub sum_map {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      {β' : Type ν} ⦃cβ' : Coded β'⦄ {f : α → β} {g : α' → β'} (hf : Surjective f)
+        where
+        where
+        where
+        where
+        where
+        where
+        where
+        {f : α → β} {g : α' → β'} (hf : Injective f) (hg : Injective g)
+        {x : α ⊎ β} (h₁ : is_left x ≐ true) (h₂ : Option.is_some (get_left? x) ≐ true)
+        {x : α ⊎ β} (h₁ : is_right x ≐ true) (h₂ : Option.is_some (get_right? x) ≐ true)
+        {x : α ⊎ β} {a : α} → x ≡ inl a ↔ ∃ λ (h : is_left x ≐ true). get_left x h ≡ a
+        {x : α ⊎ β} {b : β} → x ≡ inr b ↔ ∃ λ (h : is_right x ≐ true). get_right x h ≡ b
+        {x : α ⊎ β} → Option.is_some (get_left? x) ≡ true ↔ is_left x ≡ true
+        {x : α ⊎ β} → Option.is_some (get_right? x) ≡ true ↔ is_right x ≡ true
+        {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : Type μ} ⦃cβ : Coded β⦄
+        {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄ {β' : Type ν} ⦃cβ' : Coded β'⦄
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → γ} {g : β → γ}
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → γ} {g : β → γ} → Sum.elim f g ∘ swap ≡ Sum.elim g f
+        {γ : α ⊎ β → Type μ} ⦃cγ : (a : α ⊎ β) → Coded (γ a)⦄ (p : ((ab : α ⊎ β) → γ ab) → Type ν)
+        {δ : Type ν} ⦃cδ : Coded δ⦄ (r : α → γ → Ω) (s : β → δ → Ω) (a : α ⊎ β) (b : γ ⊎ δ)
+        → elim x as P [ inl i ↦ f i | inr i ↦ g i ]
+        → get_left x h₁ ≡ Option.get (get_left? x) h₂
+        → get_right x h₁ ≡ Option.get (get_right? x) h₂
+        → Injective (Sum.elim f g)
+        → Injective (Sum.map f g)
+        → LiftRel r s a b
+        → ∃ (λ (fab : (ab : α ⊎ β) → γ ab). p fab)
+        ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ {r : α → γ → Ω} {s : β → δ → Ω} where
+        ⦃mp : (a : (ab : α ⊎ β) → γ ab) → Mere (p a)⦄
       (hg : Surjective g)
-      → Surjective (Sum.map f g)
-  unfolding Sum.map
-  sum_map {β} {β'} {f} {g} hf hg = fold go
-    where
-      go : (b : β ⊎ β') → ∃ λ a. Sum.map f g a ≡ b
+      elim_Injective =
+      elim_Injective' = Injective.fold λ g₁ g₂ hg. fun_ext λ b. fun_ext⁻ hg (inr-at b)
+      elim_update_left a x = rec_update_left f g a x
+      elim_update_right b x = rec_update_right f g b x
+      exists_of_is_left_left {x} {y} h₁ h₂ = go x y h₁ h₂
+      exists_of_is_left_right h₁ h₂ = grind (is_left_congr, exists_of_is_left_left)
+      exists_of_is_right_left {x} {y} h₁ h₂ = go x y h₁ h₂
+      exists_of_is_right_right h₁ h₂ = grind (is_right_congr, exists_of_is_right_left)
+      get_left-eq_iff, get_right-eq_iff, inl-ne-inr, inr-ne-inl, is_right-eq-falseᵖ, swap-swap
       go (Sum.inl y) = ∥∥₁_map (Surjective.unfold hf y) λ (x', hx). (Sum.inl x', ap Sum.inl-at hx)
       go (Sum.inr y) = ∥∥₁_map (Surjective.unfold hg y) λ (x', hx). (Sum.inr x', ap Sum.inr-at hx)
-
-pub mod Bijective where
-  pub sum_map {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      {β' : Type ν} ⦃cβ' : Coded β'⦄ {f : α → β} {g : α' → β'} (hf : Bijective f) (hg : Bijective g)
-      → Bijective (Sum.map f g)
-  sum_map hf hg = fold (Injective.sum_map (injective hf) (injective hg),
-      Surjective.sum_map (surjective hf) (surjective hg))
-
-pub mod Sum where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-      ⦃cγ : Coded γ⦄ where
-    mod _ {f : α → γ} where
-      pub elim_Injective : {g : β → γ}
-          → Injective (Sum.elim f g) ↔ Injective f × (Injective g × ((a : α) (b : β) → f a ≢ g b))
-      unfolding Sum.elim
-      elim_Injective =
-          (λ h. (Injective.comp h inl-Injective, (Injective.comp h inr-Injective,
-              λ a b. Injective.ne h inl-ne-inr)),
-            λ (hf, (hg, hfg)). Injective.sum_elim hf hg hfg)
-
-      pub elim_Injective' : Injective (Sum.elim {β = β} f)
-      unfolding Sum.elim
-      elim_Injective' = Injective.fold λ g₁ g₂ hg. fun_ext λ b. fun_ext⁻ hg (inr-at b)
-
-    mod _ {ν} {δ : Type ν} ⦃cδ : Coded δ⦄ {f : α → γ} {g : β → δ} where
-      pub map-Injective : Injective (map f g) ↔ Injective f × Injective g
-      unfolding map
+      go : (b : β ⊎ β') → ∃ λ a. Sum.map f g a ≡ b
+      is_left_congr {x} {y} h =
+      is_left_left {x} {c} h = out_eq (
+      is_left_right {y} {a} h = out_eq (
+      is_right_congr {x} {y} h =
+      is_right_left {x} {d} h = out_eq (
+      is_right_right {y} {b} h = out_eq (
+      LiftRel, is_left-inl, is_left-inr, is_right-inl, is_right-inr, not-LiftRel-inl-inr,
+      map-Bijective = iff_by (simp (and-and-and_commᵖ, map-Surjectiveᵖ, map-Injectiveᵖ))
       map-Injective =
-          (λ h. (Injective.of_comp {f = inl-at} (Injective.comp h inl-Injective),
-              Injective.of_comp {f = inr-at} (Injective.comp h inr-Injective)),
-            λ (hf, hg). Injective.sum_map hf hg)
-
       map-Injectiveᵖ : Injectiveᵖ (map f g) ≡ Injectiveᵖ f ∧ᵖ Injectiveᵖ g
       map-Injectiveᵖ = eqv map-Injective
-
-      pub map-Surjective : Surjective (map f g) ↔ Surjective f × Surjective g
-      unfolding map
       map-Surjective =
-          (λ h. (Surjective.fold λ c. obtain (Surjective.unfold h (inl c)) (l c),
-              Surjective.fold λ d. obtain (Surjective.unfold h (inr d)) (m d)),
-            λ (hf, hg). Surjective.sum_map hf hg)
-        where
-          l : (c : γ) (z : α ⊎ β) → map f g z ≡ inl c → ∃ λ a. f a ≡ c
-          l c (inl a) e = ∣ (a, Injective.unfold inl-Injective _ _ e) ∣₁
-          l c (inr b) e = absurd (subst (λ t. elim t [ inl _ ↦ ⊥ | inr _ ↦ Unit ]) e tt)
-
-          m : (d : δ) (z : α ⊎ β) → map f g z ≡ inr d → ∃ λ b. g b ≡ d
-          m d (inr b) e = ∣ (b, Injective.unfold inr-Injective _ _ e) ∣₁
-          m d (inl a) e = absurd (subst (λ t. elim t [ inl _ ↦ Unit | inr _ ↦ ⊥ ]) e tt)
-
       map-Surjectiveᵖ : Surjectiveᵖ (map f g) ≡ Surjectiveᵖ f ∧ᵖ Surjectiveᵖ g
       map-Surjectiveᵖ = eqv map-Surjective
-
+      not-LiftRel-inr-inl
+      pub elim_Injective : {g : β → γ}
+      pub elim_Injective' : Injective (Sum.elim {β = β} f)
+      pub elim_update_left : (a : α) (x : γ)
+      pub elim_update_right : (b : β) (x : γ)
+      pub exists_of_is_left_left :
+      pub exists_of_is_left_right :
+      pub exists_of_is_right_left :
+      pub exists_of_is_right_right :
+      pub is_left_congr :
+      pub is_left_left : {x : α ⊎ β} {c : γ} (h : LiftRel r s x (Sum.inl c)) → is_left x ≡ true
+      pub is_left_right : {y : γ ⊎ δ} {a : α} (h : LiftRel r s (Sum.inl a) y) → is_left y ≡ true
+      pub is_right_congr :
+      pub is_right_left : {x : α ⊎ β} {d : δ} (h : LiftRel r s x (Sum.inr d)) → is_right x ≡ true
+      pub is_right_right : {y : γ ⊎ δ} {b : β} (h : LiftRel r s (Sum.inr b) y) → is_right y ≡ true
       pub map-Bijective : Bijective (map f g) ↔ Bijective f × Bijective g
+      pub map-Injective : Injective (map f g) ↔ Injective f × Injective g
+      pub map-Surjective : Surjective (map f g) ↔ Surjective f × Surjective g
+      pub rec_update_left :
+      pub rec_update_right :
+      pub update-inl-comp-inl :
+      pub update-inl-comp-inr : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {x : γ}
+      pub update-inl_apply_inl :
+      pub update-inl_apply_inl' :
+      pub update-inl_apply_inr : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {j : β} {x : γ}
+      pub update-inr-comp-inl : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : β} {x : γ}
+      pub update-inr-comp-inr :
+      pub update-inr_apply_inl : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {j : β} {x : γ}
+      pub update-inr_apply_inr :
+      pub update-inr_apply_inr' :
+      pub update_elim_inl :
+      pub update_elim_inr :
+      rec_update, update, update-comp-eq_of_Injective, update-comp-eq_of_forall_ne, update-eq_iff,
+      rec_update_left f g a x =
+      rec_update_right f g b x =
+      Surjective.sum_map (surjective hf) (surjective hg))
       unfolding Bijectiveᵖ Injectiveᵖ map Surjectiveᵖ
-      map-Bijective = iff_by (simp (and-and-and_commᵖ, map-Surjectiveᵖ, map-Injectiveᵖ))
-
-pub mod Sum3 {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ} where
-  -- ### Ternary sum
-  --
-  -- Abbreviations for the maps from the summands to `α ⊎ β ⊎ γ`.
-
-  -- The map from the first summand into a ternary sum.
-  abbrev pub in₀ : α → α ⊎ β ⊎ γ
-  in₀ a = Sum.inl a
-
-  -- The map from the second summand into a ternary sum.
-  abbrev pub in₁ : (b : β) → α ⊎ β ⊎ γ
-  in₁ b = Sum.inr (Sum.inl b)
-
-  -- The map from the third summand into a ternary sum.
-  abbrev pub in₂ : (c : γ) → α ⊎ β ⊎ γ
-  in₂ c = Sum.inr (Sum.inr c)
-
-pub mod PSum where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+      unfolding is_left
+      unfolding is_left
+      unfolding is_left
+      unfolding is_left
+      unfolding is_right
+      unfolding is_right
+      unfolding is_right
+      unfolding is_right
+      unfolding map
+      unfolding map
+      unfolding Sum.elim
+      unfolding Sum.elim
+      unfolding Sum.elim
+      unfolding Sum.elim
+      unfolding Sum.elim
+      unfolding Sum.elim
+      update-inl-comp-inl {f} {i} {x} = Function.update-comp-eq_of_Injective f inl-Injective i x
+      update-inl-comp-inr {f} {x} = Function.update-comp-eq_of_forall_ne f x λ _. inr-ne-inl
+      update-inl_apply_inl {f} {i} {j} {x} =
+      update-inl_apply_inl' {f} {i} {x} j = Function.update_apply_of_Injective f inl-Injective i x j
+      update-inl_apply_inr = search (inr-ne-inl, Function.update_of_ne)
+      update-inr-comp-inl {f} {x} = Function.update-comp-eq_of_forall_ne f x λ _. inl-ne-inr
+      update-inr-comp-inr {f} {i} {x} = Function.update-comp-eq_of_Injective f inr-Injective i x
+      update-inr_apply_inl = search (inl-ne-inr, Function.update_of_ne)
+      update-inr_apply_inr = grind (update-inr-comp-inr, Function.comp_apply)
+      update-inr_apply_inr' {f} {i} {x} j = Function.update_apply_of_Injective f inr-Injective i x j
+      update_apply_of_Injective, update_of_ne, update_self
+      update_elim_inl {f} {g} {i} {x} =
+      update_elim_inr {f} {g} {i} {x} =
+      where
+      where
+      where
+      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {β' : Type ν} ⦃cβ' : Coded β'⦄ {f : α → β} {g : α' → β'} (hf : Bijective f) (hg : Bijective g)
+      {β' : Type ν} ⦃cβ' : Coded β'⦄ {f : α → β} {g : α' → β'} (hf : Surjective f)
+      «elim», get_left, get_left?, get_right, get_right?, is_left, is_right, map, swap
+      → Bijective (Sum.map f g)
+      → Surjective (Sum.map f g)
+      ⦃cγ : Coded γ⦄ where
     -- ### PSum
-
-    pub inl-Injective : Injective (inl-at {α = α} {β = β})
+    Coded, El, Mere, ap, dec, enc, eqv, false, fun_ext, fun_ext⁻, iff_by, in_all, in_and, in_eq,
+    elim_swap {f} {g} = fun_ext k
+    eq_left_iff_get_left-eq {x} =
+    eq_right_iff_get_right-eq {x} =
+    exists_sum {γ} p =
+    get_left-eq-get_left? {x = inl a} h₁ h₂ = refl
+    get_left-eq-get_left? {x = inr b} h₁ h₂ = cc (rw is_left-inr at (out_eq h₁))
+    get_right-eq-get_right? {x = inl b} h₁ h₂ = cc (rw is_right-inl at (out_eq h₁))
+    get_right-eq-get_right? {x = inr a} h₁ h₂ = refl
+    iff r s a b =
+    in_ex, in_left, in_refl, in_right, logicᵖ, obtain, of_true, or_elim, out_and, out_eq, path_j,
+    Injective, Injectiveᵖ, LeftInverse, RightInverse, Surjective, Surjectiveᵖ
+    inl-Injective =
     inl-Injective = Injective.fold λ a b. ap λ t. elim t [ inl x ↦ x | inr _ ↦ a ]
-
-    pub inr-Injective : Injective (inr-at {α = α} {β = β})
+    inr-Injective =
     inr-Injective = Injective.fold λ a b. ap λ t. elim t [ inl _ ↦ a | inr x ↦ x ]
-
--- ── rulesets
-pub ruleset simps = (Sum.elim_Injective, Sum.swap-RightInverse, Sum.update-inr-comp-inl,
-    Sum.map-Injective, Sum.map-Surjective, Sum.map-Bijective, Sum.is_some-get_left?_iff_is_left,
-    Sum.update-inr_apply_inr', Sum.update-inl_apply_inl', Sum.rec_update_left, Sum.elim_swap,
+    is_some-get_left?_iff_is_left {x = inl a} = Iff.rfl
+    is_some-get_left?_iff_is_left {x = inr a} = Iff.rfl
+    is_some-get_right?_iff_is_right {x = inl a} = Iff.rfl
+    is_some-get_right?_iff_is_right {x = inr a} = Iff.rfl
+    mod _ {f : α → γ} where
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ where
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ (f : α → γ)
+    mod _ {μ} {γ : α ⊎ β → Type μ} ⦃cγ : (a : α ⊎ β) → Coded (γ a)⦄ where
+    mod _ {ν} {δ : Type ν} ⦃cδ : Coded δ⦄ {f : α → γ} {g : β → δ} where
+    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+    of_true (simp (Sum.is_right-eq-falseᵖ, Bool.not-eq-true, not-andᵖ, imp_selfᵖ))
+    pub elim_swap {μ} :
+    pub eq_left_iff_get_left-eq :
+    pub eq_right_iff_get_right-eq :
+    pub exists_sum {μ ν} :
+    pub from mathlib.Core.Data.Sum.Basic.Sum.LiftRel use inl, inl-inl, inr, inr-inr, «unfold»
+    pub get_left-eq-get_left? :
+    pub get_right-eq-get_right? :
+    pub iff {ℓ κ μ ν} :
+    pub inl-Injective : Injective (inl-at {α = α} {β = β})
+    pub inl-Injective : Injective (inl-at {α = α} {β = β})
+    pub inr-Injective : Injective (inr-at {α = α} {β = β})
+    pub inr-Injective : Injective (inr-at {α = α} {β = β})
+    pub is_some-get_left?_iff_is_left :
+    pub is_some-get_right?_iff_is_right :
+    pub sum_elim {κ μ} :
+    pub sum_map {κ μ ν} :
+    pub sum_rec_congr {μ} :
+    pub swap-LeftInverse : LeftInverse (swap {α = α} {β = β}) swap
+    pub swap-RightInverse : RightInverse (swap {α = α} {β = β}) swap
+    refl, subst, sym, true, Ω, ∃, ∃ᵖ, ∃₂, ∥∥₁_map, ◌→ᵖ◌, ◌↔◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌,
+    Sum.elim_update_right, Sum.elim_update_left)
     Sum.is_some-get_right?_iff_is_right, Sum.elim_Injective', Sum.rec_update_right,
+    Sum.map-Injective, Sum.map-Surjective, Sum.map-Bijective, Sum.is_some-get_left?_iff_is_left,
     Sum.update-inl-comp-inl, Sum.update-inl_apply_inl, Sum.swap-LeftInverse, Sum.update_elim_inr,
     Sum.update-inl-comp-inr, Sum.update_elim_inl, Sum.update-inr-comp-inr, Sum.update-inr_apply_inr,
-    Sum.elim_update_right, Sum.elim_update_left)
+    Sum.update-inr_apply_inr', Sum.update-inl_apply_inl', Sum.rec_update_left, Sum.elim_swap,
+    sum_elim {β} {f} {g} hf hg hfg =
+    sum_map hf hg =
+    sum_rec_congr P f g {x} h =
+    swap-LeftInverse = of_true (simp (swap-swap, logicᵖ))
+    swap-RightInverse = of_true (simp (swap-swap, logicᵖ))
+    unfolding get_left get_left?
+    unfolding get_left? is_left
+    unfolding get_right get_right?
+    unfolding get_right? is_right
+    unfolding Injectiveᵖ Sum.elim
+    unfolding Injectiveᵖ Sum.elim
+    unfolding Injectiveᵖ Sum.elim
+    unfolding Sum.map
+    unfolding swap
+    where
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x : α ⊎ β}
+    → ¬ (Sum.is_left x ≡ true × Sum.is_right x ≡ true)
+    ◌⬝◌, ⟨◌⟩
+  --
+  -- ### Ternary sum
+  -- Abbreviations for the maps from the summands to `α ⊎ β ⊎ γ`.
+  -- The map from the first summand into a ternary sum.
+  -- The map from the second summand into a ternary sum.
+  -- The map from the third summand into a ternary sum.
+  abbrev pub in₀ : α → α ⊎ β ⊎ γ
+  abbrev pub in₁ : (b : β) → α ⊎ β ⊎ γ
+  abbrev pub in₂ : (c : γ) → α ⊎ β ⊎ γ
+  in₀ a = Sum.inl a
+  in₁ b = Sum.inr (Sum.inl b)
+  in₂ c = Sum.inr (Sum.inr c)
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub from mathlib.Base.Std.Types.PSum use inl, inr
+  pub from mathlib.Base.Std.Types.Sum use inl, inl-con, inr, inr-con
+  pub from mathlib.Core.Core.Function use comp_apply
+  pub from mathlib.Core.Core.PSum use inl-at, inr-at
+  pub from mathlib.Core.Core.Sum use inl-at, inr-at, rec
+  pub from mathlib.Core.Data.Function.Injective use comp, fold, ne, «unfold»
+  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
+  pub from mathlib.Core.Data.Sum.Basic.Sum use
+  pub from mathlib.Core.Data.Sum.Lemmas.Sum use
+  pub from mathlib.Logic.Function.Basic.Bijective use injective, surjective
+  pub from mathlib.Logic.Function.Basic.Function use
+  pub from mathlib.Logic.Function.Basic.Injective use of_comp
+  pub from mathlib.Logic.Function.Defs.Bijective use fold
+  pub mod LiftRel where
+  pub mod LiftRel where
+  pub sum_map {ℓ κ μ ν} :
+  pub sum_map {ℓ κ μ ν} :
+  sum_map hf hg = fold (Injective.sum_map (injective hf) (injective hg),
+  sum_map {β} {β'} {f} {g} hf hg = fold go
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use
+  unfolding Sum.map
+--
+-- # Additional lemmas about sum types
+-- Authors: Mario Carneiro, Yury Kudryashov
+-- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+from mathlib.Core.Core use PSum-coded, Sum-decidable_eq, cast-eq, imp_selfᵖ
+from mathlib.Core.Data.Function use
+from mathlib.Core.Data.Sum.Basic use Sum-LiftRel-mere
+from mathlib.Core.Prelude use DecidableEq, cast, ◌∘◌
+from mathlib.Core.PropLemmas use and-and-and_commᵖ
+from mathlib.Core.SimpLemmas use not-andᵖ
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Logic.Function.Defs use Bijective, Bijectiveᵖ
+from mathlib.Prelude.Base use
+from std.Logic use ◌≢◌
+mod Function where
+not-is_left-and-is_right =
+pub mod Bijective where
+pub mod Bijective where
+pub mod Injective where
+pub mod Injective where
+pub mod PSum where
+pub mod PSum where
+pub mod Sum where
+pub mod Sum where
+pub mod Sum where
+pub mod Sum3 {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ} where
+pub mod Surjective where
+pub mod Surjective where
+pub not-is_left-and-is_right {ℓ κ} :
+pub ruleset simps = (Sum.elim_Injective, Sum.swap-RightInverse, Sum.update-inr-comp-inl,
+use mathlib.Core.Data.Option.Basic.Option
+use mathlib.Core.SimpLemmas.Bool
+use std.Logic.Iff

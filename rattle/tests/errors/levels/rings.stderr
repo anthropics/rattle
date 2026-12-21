@@ -1,13 +1,13 @@
-error: a type that contains itself has to do so at its own levels
- --> rings.rt:8:1
-  |
-8 | struct Swaps<level m, level n>(Option<Box<Swaps<n, m>>>);
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: a type that contains itself has to do so at its own levels
-  --> rings.rt:10:1
+
    |
-10 | struct Through<level m>(Option<Box<Plain>>);
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
+  --> rings.rt:10:1
+  |
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ --> rings.rt:8:1
+10 | struct Through<level m>(Option<Box<Plain>>);
+8 | struct Swaps<level m, level n>(Option<Box<Swaps<n, m>>>);
+error: a type that contains itself has to do so at its own levels
+error: a type that contains itself has to do so at its own levels
 found 2 errors

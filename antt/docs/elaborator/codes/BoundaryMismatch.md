@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `BoundaryMismatch`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/boundary_mismatch.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `boundary-condition-failed-after-waiting` | `BoundaryConditionFailedAfterWaiting` | A comparison that a boundary rests on, and of which its maker's description does not speak (there is none, or it is an equation of levels or of universes met under a described one), had to wait for a metavariable, and failed once that was solved. The error's place is where the comparison was made. `reason`: the solver's. | `pair: Box<PairThatWaited>`; `reason: Reason`; `waited: Box<Waited>` |
 | `cap-of-a-pair-at-a-composite-type` | `CapOfAPairAtACompositeType` | In a pair that is checked against a composite type, `hcom r s A [ φ ↦ z. B ]`, the cap is not a side coerced back along the type's tube. `face`: the side's face. | `face: ShownTerm`; `want: ShownTerm`; `got: ShownTerm`; `reason: Reason` |
 | `differs-from-the-boundary-of-its-extension-type` | `DiffersFromTheBoundaryOfItsExtensionType` | What is checked against an extension (path) type differs, on a face, from what the type requires there. `beneath`: the binders beneath which all the terms stand, if there are any. `what`: what is checked, as the caller names it: "this λ's body", "the `loop` case". `waited`: the comparison had to wait for a metavariable, and failed once that was solved; none: it failed at once. | `beneath: Option<Box<Beneath>>`; `face: ShownTerm`; `what: Box<NotYet>`; `got: ShownTerm`; `want: ShownTerm`; `unnamed: UnnamedHypotheses`; `reason: Reason`; `waited: Option<Box<Waited>>` |
@@ -17,3 +15,5 @@ Declared in `crates/antt-elab/src/matter/boundary_mismatch.rs`. What the columns
 | `sides-of-a-pair-at-a-composite-type-disagree` | `SidesOfAPairAtACompositeTypeDisagree` | In a pair that is checked against a composite type, two sides differ where both their faces hold. `want`: the earlier side. | `face: ShownTerm`; `earlier: ShownTerm`; `got: ShownTerm`; `want: ShownTerm`; `reason: Reason` |
 | `text-differs-between-alternatives` | `TextDiffersBetweenAlternatives` | A text at `[φ ∨ ψ] → A`, which is elaborated once under each alternative, comes out differently under two of them where both hold. `face`: where both hold; none: the context gives it already. `earlier`: the earlier alternative. `want`: the text as it is elaborated under the earlier alternative. `waited`: the comparison had to wait for a metavariable, and failed once that was solved; none: it failed at once. | `face: Option<ShownTerm>`; `earlier: ShownTerm`; `got: ShownTerm`; `want: ShownTerm`; `unnamed: UnnamedHypotheses`; `reason: Reason`; `waited: Option<Box<Waited>>` |
 | `tube-does-not-start-at-the-cap` | `TubeDoesNotStartAtTheCap` | A tube of a composition does not start at the cap. `face`: the tube's face. `start`: where the tube starts: `j = r` by the tube's own binder, or `r` alone if it names none. `want`: the cap. `waited`: the comparison had to wait for a metavariable, and failed once that was solved; none: it failed at once. | `former: Former`; `face: ShownTerm`; `got: ShownTerm`; `start: ShownTerm`; `want: ShownTerm`; `unnamed: UnnamedHypotheses`; `reason: Reason`; `waited: Option<Box<Waited>>` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

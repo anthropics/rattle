@@ -1,6 +1,31 @@
+
+
+
+
+          → with_triples count (unread input b) K ≡ K ts (unread input read.0))
+          ≡ some (lengths_of t.main.code, lengths_of t.back.code, unread input after))
+      (K : List ℕ → List ℕ → Codes) → with_triples count (unread input b) K ≡ none
+      (ts : List ℕ) × Reads input read.0 0
+      Reads input after 0
+      Reads input after 0
+      × ((K : List ℕ → List ℕ → Codes)
+      × (header (unread input b)
+      × (lengths_after (words cs) total [] (unread input b) ≡ some (ls, unread input after))
+      × (read.1 ≡ length_code ts)
+      × AllLe 15 ls
+      × AllLe 15 read.1
+      × Ready t
+  abbrev pub ReadsHeader : Tables → Option Bits → Type 0
+  abbrev pub ReadsLengths : (cs : List ℕ) (total : ℕ) (ls : List ℕ) → Option Bits → Type 0
+  abbrev pub ReadsTriples : (count : ℕ) → Option (Bits × List ℕ) → Type 0
+  ReadsHeader t (some after) =
+  ReadsHeader t none = header (unread input b) ≡ none
+  ReadsLengths cs total ls (some after) =
+  ReadsLengths cs total ls none = lengths_after (words cs) total [] (unread input b) ≡ none
+  ReadsTriples count (some read) =
+  ReadsTriples count none =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the parts of a block's header are read as.
 from Prim.Native.Nat use ℕ
 from Rattle.common.specs.Codes use lengths_of
@@ -17,29 +42,4 @@ from Rattle.lemmas.specs.Steps use lengths_after
 from std.List use List, []
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
-
 mod _ (input : List ℕ) (b : Bits) where
-  abbrev pub ReadsTriples : (count : ℕ) → Option (Bits × List ℕ) → Type 0
-  ReadsTriples count none =
-      (K : List ℕ → List ℕ → Codes) → with_triples count (unread input b) K ≡ none
-  ReadsTriples count (some read) =
-      (ts : List ℕ) × Reads input read.0 0
-      × (read.1 ≡ length_code ts)
-      × AllLe 15 read.1
-      × ((K : List ℕ → List ℕ → Codes)
-          → with_triples count (unread input b) K ≡ K ts (unread input read.0))
-
-  abbrev pub ReadsLengths : (cs : List ℕ) (total : ℕ) (ls : List ℕ) → Option Bits → Type 0
-  ReadsLengths cs total ls none = lengths_after (words cs) total [] (unread input b) ≡ none
-  ReadsLengths cs total ls (some after) =
-      Reads input after 0
-      × AllLe 15 ls
-      × (lengths_after (words cs) total [] (unread input b) ≡ some (ls, unread input after))
-
-  abbrev pub ReadsHeader : Tables → Option Bits → Type 0
-  ReadsHeader t none = header (unread input b) ≡ none
-  ReadsHeader t (some after) =
-      Reads input after 0
-      × Ready t
-      × (header (unread input b)
-          ≡ some (lengths_of t.main.code, lengths_of t.back.code, unread input after))

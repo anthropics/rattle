@@ -1,19 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:logic.bzl", "logic_test")
 
-_CORE = ["//library/core:core_files"]
 
-[
-    logic_test(
-        name = name + "_test",
-        size = size,
-        compiler = "//bazel:rattle",
-        data = data + ["//tests/prover:steps.sh"],
-        program = name + ".sh",
-    )
-    for name, size, data in [
         ("bounds", "medium", _CORE),
         ("builds", "medium", []),
         ("cuts", "large", []),
@@ -23,5 +10,18 @@ _CORE = ["//library/core:core_files"]
         ("shared", "medium", _CORE),
         ("stale", "medium", []),
         ("trial", "medium", []),
+        compiler = "//bazel:rattle",
+        data = data + ["//tests/prover:steps.sh"],
+        name = name + "_test",
+        program = name + ".sh",
+        size = size,
+    )
     ]
+    for name, size, data in [
+    logic_test(
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+[
 ]
+_CORE = ["//library/core:core_files"]
+load("//bazel:logic.bzl", "logic_test")

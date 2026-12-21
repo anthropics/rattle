@@ -1,13 +1,13 @@
-error: an `Unconditional` `dyn` needs an `Fn` trait, and no other with ghost members
-  --> unconditional.rt:15:28
-   |
-15 | fn alone(it: &(dyn Plain + Unconditional)) {}
-   |                            ^^^^^^^^^^^^^
 
-error: an `Unconditional` `dyn` needs an `Fn` trait, and no other with ghost members
-  --> unconditional.rt:17:42
+
    |
-17 | fn with_ghosts(it: &(dyn Fn() + Locked + Unconditional)) {}
+   |
    |                                          ^^^^^^^^^^^^^
-
+   |                            ^^^^^^^^^^^^^
+  --> unconditional.rt:15:28
+  --> unconditional.rt:17:42
+15 | fn alone(it: &(dyn Plain + Unconditional)) {}
+17 | fn with_ghosts(it: &(dyn Fn() + Locked + Unconditional)) {}
+error: an `Unconditional` `dyn` needs an `Fn` trait, and no other with ghost members
+error: an `Unconditional` `dyn` needs an `Fn` trait, and no other with ghost members
 found 2 errors

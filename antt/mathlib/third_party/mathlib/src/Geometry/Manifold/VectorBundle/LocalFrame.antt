@@ -1,1132 +1,1132 @@
--- Copyright (c) 2025 Michael Rothgang. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Massot, Michael Rothgang
--- Modified by Anthropic, 2026-12-13
---
--- # Local frames in a vector bundle
---
--- Let `V → M` be a finite rank smooth vector bundle with standard fiber `F`. A family of sections
--- `s i` of `V → M` is called a **C^k local frame** on a set `U ⊆ M` iff each section `s i` is C^k
--- on `U`, and the section values `s i x` form a basis for each `x ∈ U`. We define a predicate
--- `IsLocalFrameOn` for a collection of sections to be a local frame on a set, and define basic
--- notions (such as the coefficients of a section w.r.t. a local frame, and checking the smoothness
--- of `t` via its coefficients in a local frame).
---
--- Given a basis `b` for `F` and a local trivialization `e` for `V`, we construct a **smooth local
--- frame** on `V` w.r.t. `e` and `b`, i.e. a collection of sections `sᵢ` of `V` which is smooth on
--- `e.base_set` such that {sᵢ x} is a basis of `V x` for each `x ∈ e.base_set`. Any section `s` of
--- `e` can be uniquely written as s = ∑_i f^i sᵢ near `x`, and `s` is smooth at `x` iff the
--- functions f^i are.
---
--- In this file, we prove the latter statement for finite-rank bundles (with coefficients in a
--- complete field).
---
--- ## Main definitions and results
---
--- * `IsLocalFrameOn`: a family of sections `s i` of `V → M` is called a **C^k local frame** on a
---   set `U ⊆ M` iff each section `s i` is C^k on `U`, and the section values `s i x` form a basis
---   for each `x ∈ U`
---
--- Suppose {sᵢ} is a local frame on `U`, and `hs : IsLocalFrameOn s U`.
--- * `IsLocalFrameOn.to_basis_at hs`: for each `x ∈ U`, the vectors `sᵢ x` form a basis of `F`
--- * `IsLocalFrameOn.coeff hs` describes the coefficient of sections of `V` w.r.t. {sᵢ}.
---   `IsLocalFrameOn.coeff hs i` is a family of fiberwise linear maps `(x : _) → V x →ₗ⟨ 𝕜 ⟩ 𝕜`. The
---   coefficient function of a section `t` is
---   `⟦ LinearMap.pi_apply ⟧₂ (IsLocalFrameOn.coeff hs i) t`.
--- * `IsLocalFrameOn.Eventually-eq-sum-coeff-smul hs`: for a local frame {sᵢ} near `x`, for each
---   section `t` we have `t ≡ ∑ λ i. ⟦ LinearMap.pi_apply ⟧₂ (IsLocalFrameOn.coeff hs i) t • s i`
---   near `x`.
--- * `IsLocalFrameOn.coeff-sum-eq hs t hx` proves that
---   `t x ≡ ∑ λ i. IsLocalFrameOn.coeff hs i x (t x) • sᵢ x`, provided that `hx : x ∈ U`.
--- * `IsLocalFrameOn.coeff_congr hs`: the coefficient `IsLocalFrameOn.coeff hs i` of `t` in the
---   local frame {sᵢ} only depends on `t` at `x`.
--- * `IsLocalFrameOn.eq_iff_coeff hs`: two sections `t` and `t'` are equal at `x` if and only if
---   their coefficients at `x` w.r.t. {sᵢ} agree.
--- * `IsLocalFrameOn.ContMDiffOn-of_coeff hs`: a section `t` is C^k on `U` if each coefficient
---   `⟦ LinearMap.pi_apply ⟧₂ (IsLocalFrameOn.coeff hs i) t` is C^k on `U`
--- * `IsLocalFrameOn.ContMDiffAt-of_coeff hs`: a section `t` is C^k at `x ∈ U`
---   if all of its frame coefficients are
--- * `IsLocalFrameOn.ContMDiffOn-of_coeff`: a section `t` is C^k on an open set `t ⊆ U` iff all of
---   its frame coefficients are
--- * `MDifferentiable` versions of the previous three
---   statements
---
--- In the following lemmas, let `e` be a compatible local trivialization of `V`, and `b` a basis of
--- the model fiber `F`.
--- * `Bundle.Trivialization.basis_at e b`: for each `x ∈ e.base_set`
---   return the basis of `V x` induced by `e` and `b`
--- * `Bundle.Trivialization.local_frame e b`: the local frame on `V` induced by `e` and `b`.
---   Use `Bundle.Trivialization.local_frame e b i` to access the i-th section in that frame.
--- * `Bundle.Trivialization.ContMDiffOn-local_frame-base_set`: each section
---   `Bundle.Trivialization.local_frame e b i` is smooth on `e.base_set`
--- * `Bundle.Trivialization.local_frame_coeff b e i` describes the `i`-th coefficient of sections of
---   `V` w.r.t. `Bundle.Trivialization.local_frame e b`: it is a family of fiberwise linear maps
---   `(x : _) → V x →ₗ⟨ 𝕜 ⟩ 𝕜`, and the coefficient function of a section `s` is
---   `(LinearMap.pi_apply (Bundle.Trivialization.local_frame_coeff b e i)) s`.
--- * `Bundle.Trivialization.Eventually-eq-local_frame-sum-coeff-smul e b`: near `x`, we have
---   `s ≡ ∑ λ i. (LinearMap.pi_apply (Bundle.Trivialization.local_frame_coeff b e i) s) •
---   Bundle.Trivialization.local_frame e b i`
--- * `Bundle.Trivialization.local_frame_coeff_congr e b`: the coefficient
---   `Bundle.Trivialization.local_frame_coeff b e i` of `s` in the local frame induced by `e` and
---   `b` at `x` only depends on `s` at `x`.
--- * `ContMDiffOn.local_frame_coeff`: if `s` is a C^k section, each coefficient
---   `⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s` is C^k on
---   `e.base_set`
--- * `ContMDiffAt.iff_local_frame_coeff`: a section `s` is C^k at `x ∈ e.base_set` iff all of its
---   frame coefficients are
--- * `ContMDiffOn.iff_local_frame_coeff`: a section `s` is C^k on an open set `t ⊆ e.base_set` iff
---   all of its frame coefficients are
---
--- ## Note
---
--- This file proves smoothness criteria in terms of coefficients for local frames induced by a
--- trivialization.
---
--- ## Implementation notes
---
--- Local frames use the junk value pattern: they are defined on all of `M`, but their value is
--- only meaningful on the set on which they are a local frame.
---
--- ## Tags
--- vector bundle, local frame, smoothness
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
-use mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap
-from mathlib.Analysis.Normed.Group.Constructions use Prod-normed_add_comm_group
-from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_normed_space
-from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-from mathlib.Data.Bundle use Bundle-TotalSpace-coded, T%
-from mathlib.Data.ENat.Defs use ℕ∞
-use mathlib.Data.Fintype.Defs.Finset
-use mathlib.Data.Fintype.EquivFin.Fintype
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.Geometry.Manifold.ChartedSpace use
-    ChartedSpace, ModelProd-topological_space, charted_space_self
-from mathlib.Geometry.Manifold.ContMDiff.Defs use ContMDiffAt, ContMDiffOn
-use mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffWithinAt
-from mathlib.Geometry.Manifold.IsManifold.Basic use ModelWithCorners, 𝓘
-use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
-from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiableAt, MDifferentiableOn
-use mathlib.Geometry.Manifold.VectorBundle as Up
-from mathlib.Geometry.Manifold.VectorBundle.Basic use
-    ContMDiffVectorBundle, FiberBundle-charted_space
-from mathlib.Instances.Parts.Analysis use
-    basics, complete_lattices, direct_sums, extended_naturals, fields, finsupps, function_orders,
-    modules, normed_spaces, sets, with_ends
-from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-use mathlib.LinearAlgebra.Span.Defs.Submodule
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Filter.Basic.EventuallyEq
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      (one-ne-zero ⦃h = NeZero.char_zero_one⦄)))) in
+                    (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+                    (λ x. Bundle.TotalSpace.mk' F x (t x)) v)
+                    ContMDiffOn.mdifferentiable_on (hs.cont_mdiff_on' i)
+                  (ContMDiffOn.mdifferentiable_on (hs.cont_mdiff_on' i)
+                  (FiberBundle.mem-base_set-trivialization_at' {F = F} {E = V} x)))⦄
+                  (fun_ext hss') (hs.linear_independent' x hxe) (hs.generating' x hxe))))
+                  ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n
+                  hu))
+                  MDifferentiableOn.smul_section (h i) (
+                  rw k (ap (λ p. p.1) (apply_mk_symm e hy (⟦ b ⟧ᵇ i))))
+                  {e = λ _. 𝟘} (propext (λ _. in_true, λ _. hx)) in
+                  λ i _. ContMDiffOn.smul_section (h i) (cont_mdiff_on hs i))
+                  λ x. Bundle.TotalSpace.mk' F x (t x))
+                (ap_proof₂ {Q = λ x. ⊤ ≤ Submodule.span 𝕜 (Set.range x)} (λ _. Basis.mk)
+                (Basis.coe-mk (lf.linear_independent' x hx) (IsLocalFrameOn.generating lf hx)) j
+                (ContMDiffOn.sum_section {s = Finset.univ}
+                (generating hs hx))
+                (linear_independent hs hx))
+                (MDifferentiableOn I (ModelWithCorners.prod I (𝓘 𝕜 F))
+                (simp (local_frame_apply_of_mem-base_set _ _ hx));
+                (simp (local_frame_apply_of_mem-base_set _ _ hx));
+                (sym e) ContMDiffOn.empty)
+                (sym e) MDifferentiableOn.empty)
+                (λ v.
+                (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+                (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+                (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+                (𝓘 𝕜 𝕜)
+                (𝓘 𝕜 𝕜)
+                (𝓘 𝕜 𝕜)
+                Bundle.Trivialization.linear_equiv_at 𝕜 (trivialization_at F V x) x
+                e.base_set)
+                k
+                k
+                k
+                let k : ⟦ basis_at e b hy ⟧ᵇ i ≡ symm ⦃neE = _⦄ e y (⟦ b ⟧ᵇ i) = refl in
+                MDifferentiableOn.mdifferentiable_at
+                MDifferentiableOn.unfold (
+                t)
+                x')
+                λ y hy. ap (Bundle.TotalSpace.mk' F y) (coeff-sum-eq hs t hy)
+                λ y hy. ap (Bundle.TotalSpace.mk' F y) (coeff-sum-eq hs t hy)
+                λ y hy. ap (Bundle.TotalSpace.mk' F y) (sym (hs' i y hy))
+                ⟦ LinearMap.to_continuous_linear_map {𝕜 = 𝕜} {E = F} {F' = 𝕜} ⟧ (Basis.coord b i)}
+              (IsLocalFrameOn-local_frame-base_set I 𝟙 e b) hss' i
+              (IsOpen-base_set e, hxe))) ∣₁)
+              (IsOpen.mem-nhds ht hx)))
+              (ModelWithCorners.prod I (𝓘 𝕜 F))
+              (λ _ h. enc (eq-sum-local_frame_coeff-smul {I = I} {e = e} {b = b} {s = s} h),
+              (λ x. Bundle.TotalSpace.mk' F x (s i x))
+              (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+              (𝓘 𝕜 𝕜)
+              ap (λ (B : Basis ι 𝕜 (V x)). ⟦ Basis.coord B i ⟧ (s x)) hb
+              ap (λ c. ⟦ Basis.coord c i ⟧ (t x))
+              ContDiffAt.const ContDiffAt.id) in
+              ContMDiffAt.smul_section (h i) (ContMDiffOn.cont_mdiff_at (cont_mdiff_on hs i) hu))
+              ContMDiffOn.congr
+              ContMDiffOn.congr (cont_mdiff_on hs i)
+              fun_ext⁻
+              let almost = MDifferentiableOn.sum_section λ i _. MDifferentiableOn.fold (
+              let instance ft = fintype_of_finite_dimensional hs hx in
+              let instance ihx = fintype_of_finite_dimensional hs hx in
+              MDifferentiableAt.smul_section (h i) (
+              MDifferentiableOn.congr almost
+              n
+              rw (local_frame_apply_of_mem-base_set e b hy)
+              s x' ≡ᵖ ∑ λ (i : ι). ⟦ local_frame_coeff I e b i x' ⟧ (s x') • local_frame e b i x'
+              subst
+              subst
+              subst (λ v. LinearIndependent 𝕜 v) (fun_ext λ i. hs' i x hx)
+              subst (λ v. ⊤ ≤ Submodule.span 𝕜 (Set.range v)) (fun_ext λ i. hs' i x hx)
+              u
+              via (Basis.linear_independent (basis_at e b hx))
+              via (ge_of_eq (Basis.span-eq (basis_at e b hx)))
+              x')
+              {f = λ _.
+              λ _. simp (Bundle.TotalSpace.mk_injᵖ, logic) tt)
+              λ y e. in_eq (ap (Bundle.TotalSpace.mk' F y) (out_eq e)))
+              ∙ Basis.coord_apply (basis_at e b hx) i (s x))
+              ∙ dite-eq_left_of_eq-true {dc = _} {t = λ h. ⟦ basis_at {x = x} e b (dec h) ⟧ᵇ j}
+              ≡ ⟦ ⟦ b.repr ⟧ (to_fun' e (TotalSpace.mk' F x (s x))).1 ⟧ i
+              ⦃tM' = tFV⦄
+            (b : Basis ι 𝕜 F)
+            (b : Basis ι 𝕜 F) ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ (i : ι) (x : M)
+            (Bundle.Trivialization.IsLocalFrameOn-local_frame-base_set I k e b) hi
+            (Bundle.Trivialization.to_fun' e (Bundle.TotalSpace.mk' F x (s x))).1 =
+            (ContMDiffAt.sum_section {s = Finset.univ} λ i _.
+            (ContMDiffOn.const {c = ⟦ b ⟧ᵇ i})
+            (e : Trivialization F λ (a : TotalSpace F V). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
+            (e : Trivialization F λ (a : TotalSpace F V). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
+            (EqOn.fold λ y hy. Bundle.Trivialization.local_frame_coeff-eq-coeff e {s = s} hy))
+            (Eventually.mono (Eventually-eq-sum-coeff-smul hs t hu)
+            (Eventually.mono (Eventually-eq-sum-coeff-smul hs t hu)
+            (fun_ext λ i. ap₂ ◌•◌ (sym (coeff_apply_of_mem hs hx t i)) (to_basis_at-coe hs hx i))
+            (hss' : s x ≡ s' x)
+            (hx : x' ∈ e.base_set)
+            (hxe : x ∈ e.base_set)
+            (hxe : x ∈ e.base_set) {i : ι}
+            (i : ι)
+            (i : ι)
+            (i : ι)
+            (IsOpen.mem-nhds e.open_base_set' hx))
+            (MDifferentiableAt.sum_section {s = Finset.univ} λ i _.
+            (ModelWithCorners.prod I (𝓘 𝕜 F))
+            (n : WithTop ℕ∞) {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+            (propext (λ _. in_true, λ _. hx)))
+            (s : (x : M) → V x) (i : ι)
+            (T% F (Bundle.Trivialization.local_frame e b i))
+            (to_basis_at hs hx)
+            (λ e.
+            (λ e.
+            (λ hxe. simp (dite-eq_left_of_eq-true (is_true hxe)) (
+            (λ x hx.
+            (λ x hx.
+            (λ x hx. generating hs (Set.Subset.unfold hu'u x hx))
+            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+            (⟦ LinearMap.to_continuous_linear_map {𝕜 = 𝕜} {E = F} {F' = 𝕜} ⟧ (Basis.coord b i))
+            (𝓘 𝕜 𝕜)
+            (𝓘 𝕜 𝕜)
+            (𝓘 𝕜 𝕜)
+            (𝓘 𝕜 𝕜)
+            (𝓘 𝕜 𝕜)
+            ContDiffAt.clm_apply
+            ContMDiffWithinAt.cont_mdiff_at (ContMDiffOn.unfold (h i) x hx)
+            e.base_set
+            e.base_set
+            fun_ext (Basis.coord_apply b i))
+            IsLocalFrameOn.coeff (IsLocalFrameOn-local_frame-base_set 𝟙 e b) i x
+            IsLocalFrameOn.coeff-sum-eq (IsLocalFrameOn-local_frame-base_set I 𝟙 e b) s hx
+            IsLocalFrameOn.coeff_apply_of_not_mem (IsLocalFrameOn-local_frame-base_set I 𝟙 e b) hx i
+            IsLocalFrameOn.coeff_congr {t = s} {t' = s'}
+            IsLocalFrameOn.to_basis_at LinearEquiv.trans
+            k
+            k
+            k
+            let hb : IsLocalFrameOn.to_basis_at lf hx ≡ basis_at e b hx = Basis.eq_of_apply_eq λ j.
+            let lf = IsLocalFrameOn-local_frame-base_set I 𝟙 e b in
+            linear_equiv_at symm DFunLike.coe Equiv.trans IsLocalFrameOn.coeff
+            linear_equiv_at to_fun' to_pretrivialization DFunLike.coe LinearEquiv.trans
+            n
+            rw (dite-eq_left_of_eq-true {dc = _} (propext (λ _. in_true, λ _. hx))) (
+            rw (local_frame_coeff_apply_of_mem-base_set e b hxe s i, Basis.map-repr)
+            t
+            t
+            x
+            x
+            {b : Basis ι 𝕜 F} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x' : M} {s : (x : M) → V x}
+            {e : Trivialization F λ (a : TotalSpace F V). a.proj} ⦃mtae : MemTrivializationAtlas e⦄
+            {f₁ = λ x. (to_fun' e (record { proj = x; snd = local_frame e b i x })).1}
+            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
+            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
+            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
+            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
+            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
+            {t = λ h. Basis.coord (to_basis_at hs h) i} {e = λ _. 𝟘}
+            {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (TotalSpace F V)⦄
+            {x = y}) in
+            λ hxe. simp (dite-eq_right_of_eq-false (is_false hxe))
+            λ i.
+            λ i. ContMDiffOn.mono (cont_mdiff_on hs i) hu'u
+            λ n. obtain (Set.Nonempty.unfold n) λ _ hx.
+            λ ne. obtain (Set.Nonempty.unfold ne) λ x hx.
+            λ y hy.
+            λ y hy. Bundle.Trivialization.local_frame_coeff-eq-coeff e {b = b} {s = s} hy {i = i}))
+            → ContMDiffAt I
+            → ContMDiffOn I
+            → ContMDiffOn I
+            → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s i)) u)
+            → IsLocalFrameOn I F n (local_frame e b) e.base_set
+            → local_frame_coeff I e b i x ≡ 𝟘
+            → s x' ≡ ∑ λ (i : ι). ⟦ local_frame_coeff I e b i x' ⟧ (s x') • local_frame e b i x'
+            → V x →ₗ⟨ 𝕜 ⟩ 𝕜
+            → ∀ᶠ (𝓝 x) λ x'.
+            → ⟦ local_frame_coeff I e b i x ⟧ (s x)
+            → ⟦ local_frame_coeff I e b i x ⟧ (s x) ≡ ⟦ local_frame_coeff I e b i x ⟧ (s' x)
+            → ⟦ local_frame_coeff I e b i x ⟧ (s x) ≡ ⟦ ⟦ (basis_at e b hx).repr ⟧ (s x) ⟧ i
+            ∣ (e.base_set,
+            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} (hx : x ∈ e.base_set)
+            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} (hx : x ∉ e.base_set) (i : ι)
+            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} {s : (x : M) → V x}
+            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} {s : (x : M) → V x}
+            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} {s s' : (x : M) → V x} {i : ι}
+            ⦃cmdvbn : ContMDiffVectorBundle n F V I⦄
+            ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+            ⦃fdKV = Module.Finite.equiv (LinearEquiv.symm (
+            ⦃ftι : Fintype ι⦄ {I : ModelWithCorners 𝕜 E H}
+            ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
+            ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+            ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F)
+            ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F)
+            ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F)
+            ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃ftι : Fintype ι⦄
+            ⦃mtae : MemTrivializationAtlas e⦄ {b : Basis ι 𝕜 F}
+            ⦃tFV : TopologicalSpace (TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+            ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄
+            ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+          ((Bundle.Trivialization.MDifferentiableAt-section_iff I e s hxe).0 hs))
+          (b : Basis ι 𝕜 F)
+          (b : Basis ι 𝕜 F) (i : ι)
+          (Bundle.Trivialization.IsLocalFrameOn-local_frame-base_set I n e b)
+          (Bundle.Trivialization.IsLocalFrameOn-local_frame-base_set I 𝟙 e b) hi e.open_base_set'
+          (Bundle.Trivialization.IsOpen-base_set e) hx i
+          (coeff_congr {t = t} {t' = t'} hs, eq_of_coeff-eq hs hx {t = t} {t' = t'})
+          (comp x g ((Bundle.Trivialization.ContMDiffAt-section_iff e hxe).0 hs))
+          (cont_mdiff_at hs (IsOpen.mem-nhds ht hx)) i)
+          (cont_mdiff_on : (i : ι)
+          (ContinuousLinearMap.differentiable_at
+          (ContMDiffAt.iff_local_frame_coeff b (Set.Subset.unfold ht' x hx)).1 λ i.
+          (dite-eq_left_of_eq-true {dc = Classical.prop_decidable (◌∈ᵖ◌ x u)}
+          (e : Trivialization F λ (a : TotalSpace F V). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
+          (e : Trivialization F λ (a : TotalSpace F V). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
+          (EventuallyEq.of_mem (IsOpen.mem-nhds (Bundle.Trivialization.IsOpen-base_set e) hxe)
+          (generating : (x : M) → x ∈ u → ⊤ ≤ Submodule.span 𝕜 (Set.range λ (x' : ι). s x' x))
+          (h : (i : ι) → ContMDiffAt I (𝓘 𝕜 𝕜) n (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) x)
+          (h : (i : ι) → ContMDiffAt I (𝓘 𝕜 𝕜) n (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) x)
+          (h : (i : ι) → ContMDiffOn I (𝓘 𝕜 𝕜) n (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) u)
+          (h : (i : ι) → MDifferentiableAt I (𝓘 𝕜 𝕜) (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) x)
+          (h : (i : ι) → MDifferentiableAt I (𝓘 𝕜 𝕜) (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) x)
+          (h : (i : ι) → MDifferentiableOn I (𝓘 𝕜 𝕜) (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) u)
+          (hs : IsLocalFrameOn I F n s u) (hs' : (i : ι) (x : M) → x ∈ u → s i x ≡ s' i x)
+          (hs : IsLocalFrameOn I F n s u) (hu : IsOpen u) (hx : x ∈ u) (i : ι)
+          (hs : IsLocalFrameOn I F n s u) (hu'u : u' ⊆ u)
+          (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u)
+          (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u)
+          (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u)
+          (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u) (i : ι)
+          (hs : IsLocalFrameOn I F n s u) (i : ι) (x : M)
+          (hss' : (i : ι) → s i x ≡ s' i x) {t : (x : M) → V x} (i : ι)
+          (hu : IsOpen u) (hx : x ∈ u)
+          (hu : IsOpen u) (hx : x ∈ u)
+          (hu : u ∈ 𝓝 x)
+          (hu : u ∈ 𝓝 x)
+          (i : ι)
+          (linear_independent : (x : M) → x ∈ u → LinearIndependent 𝕜 λ (x' : ι). s x' x)
+          (mdifferentiable_at hs (IsOpen.mem-nhds ht hx)) i)
+          (propext (λ h. absurd (hx h), λ b. absurd (out_false b)))
+          (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
+          (𝓘 𝕜 𝕜)
+          at
+          by_em (x ∈ u)
+          cont_mdiff_on' = ContMDiffOn-local_frame-base_set n e b;
+          ContMDiffAt.congr_of_EventuallyEq
+          ContMDiffOn.congr
+          ContMDiffOn.cont_mdiff_at (cont_mdiff_on hs i) (IsOpen.mem-nhds hu hx)
+          DFunLike.coe Equiv.trans LinearEquiv.trans
+          EqOn.fold
+          FiniteDimensional.fintype_basis_index
+          generating' = λ _ hx.
+          hx)
+          iff_ContDiffAt.1 (
+          IsLocalFrameOn.ContMDiffAt-of_coeff
+          let instance ft = fintype_of_finite_dimensional hs (mem_of_mem-nhds hu) in
+          let instance ihx = fintype_of_finite_dimensional hs hx in
+          let instance k = fintype_of_finite_dimensional hs (mem_of_mem-nhds hu) in
+          linear_independent' = λ _ hx.
+          MDifferentiableAt.congr_of_EventuallyEq
+          mk
+          mk (λ x hx. linear_independent hs (Set.Subset.unfold hu'u x hx))
+          or_elim (Set.eq-empty-or-Nonempty u)
+          or_elim (Set.eq-empty-or-Nonempty u)
+          Up.LocalFrame.IsLocalFrameOn.ContMDiffAt-of_coeff hs h (IsOpen.mem-nhds hu hx)
+          Up.LocalFrame.IsLocalFrameOn.MDifferentiableAt-of_coeff hs h (IsOpen.mem-nhds hu hx)
+          x
+          {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+          {I : ModelWithCorners 𝕜 E H} (n : WithTop ℕ∞) {V : M → Type ℓ₆}
+          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞}
+          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞}
+          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
+          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
+          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
+          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {x : M} {n : WithTop ℕ∞}
+          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {x : M} {n : WithTop ℕ∞}
+          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {x : M} {n : WithTop ℕ∞}
+          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u u' : Set M} {n : WithTop ℕ∞}
+          {I : ModelWithCorners 𝕜 E H} {s s' : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞}
+          {I : ModelWithCorners 𝕜 E H} {s s' : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞}
+          {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+          {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M} {t t' : (x : M) → V x}
+          {s : ι → (x : M) → V x} {u : Set M} {x : M} {n : WithTop ℕ∞}
+          {t : (x : M) → V x} (hs : IsLocalFrameOn I F n s u) ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
+          {t : (x : M) → V x} (hs : IsLocalFrameOn I F n s u) ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
+          {t : (x : M) → V x} (hs : IsLocalFrameOn I F n s u) ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
+          {t t' : (x : M) → V x} (hs : IsLocalFrameOn I F n s u) (htt' : t x ≡ t' x) (i : ι)
+          {u : Set M} {t : (x : M) → V x} (hs : IsLocalFrameOn I F 𝟙 s u)
+          {u : Set M} {x : M} {t : (x : M) → V x} (hs : IsLocalFrameOn I F 𝟙 s u)
+          {u : Set M} {x : M} {t : (x : M) → V x} (hs : IsLocalFrameOn I F 𝟙 s u)
+          {x : M} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
+          {x : M} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
+          {x : M} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
+          {x : M} (hs : IsLocalFrameOn I F n s u) (hs' : IsLocalFrameOn I F n s' u)
+          → (x : M) → V x
+          → Basis ι 𝕜 (V x)
+          → Basis ι 𝕜 (V x)
+          → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s i)) x
+          → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) x
+          → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) x
+          → ContMDiffOn I
+          → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (local_frame e b i)) e.base_set
+          → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) u
+          → Fintype ι
+          → IsLocalFrameOn I F n s u
+          → IsLocalFrameOn I F n s u'
+          → IsLocalFrameOn I F n s' u
+          → LinearIndependent 𝕜 λ (x' : ι). s x' x
+          → local_frame e b i x ≡ ⟦ basis_at e b hx ⟧ᵇ i
+          → local_frame e b i x ≡ 𝟘
+          → MDifferentiableAt I
+          → MDifferentiableAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F t) x
+          → MDifferentiableAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F t) x
+          → MDifferentiableOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F t) u
+          → t x ≡ t' x ↔ ((i : ι) → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ coeff hs i x ⟧ (t' x))
+          → V x →ₗ⟨ 𝕜 ⟩ 𝕜
+          → ι
+          → ⊤ ≤ Submodule.span 𝕜 (Set.range λ (x' : ι). s x' x)
+          → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ coeff hs i x ⟧ (t' x)
+          → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ coeff hs' i x ⟧ (t x)
+          → ⟦ Up.LocalFrame.IsLocalFrameOn.to_basis_at hs hx ⟧ᵇ i ≡ s i x
+          ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+          ⦃cmdvbn : ContMDiffVectorBundle n F V I⦄
+          ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (TotalSpace F V)⦄
+          ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ where
+          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+          ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+          ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
+          ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+          ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) (hx : x ∈ e.base_set)
+          ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) {i : ι} (hx : x ∈ e.base_set)
+          ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) {i : ι} (hx : x ∉ e.base_set)
+          ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+          ⦃tFV : TopologicalSpace (TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+          ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
+          ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄
+          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x}
+          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x}
+          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x}
+          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄ {I : ModelWithCorners 𝕜 E H}
+          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄ {I : ModelWithCorners 𝕜 E H}
+        (comp x (iff_DifferentiableAt.1 (d _))
+        (e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj)
+        (EventuallyEq.of_mem (IsOpen.mem-nhds (Bundle.Trivialization.IsOpen-base_set e) hxe) (
+        (h : (i : ι) → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ coeff hs i x ⟧ (t' x))
+        (hs : ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) x) (i : ι)
+        (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) e.base_set) (i : ι)
+        (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u) {t t' : (x : M) → V x}
+        (hs : IsLocalFrameOn I F n s u) (t : (x : M) → V x) (hu'' : u ∈ 𝓝 x)
+        (hs : IsLocalFrameOn I F n s u) (t : (x : M) → V x) (hx : x ∈ u)
+        (hs : MDifferentiableOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F s) e.base_set) (i : ι)
+        (hs : MDifferentiableOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F s) t) (i : ι)
+        (ht' : t ⊆ e.base_set)
+        (ht' : t ⊆ e.base_set) (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) t)
+        (hx : x ∈ u) (t : (x : M) → V x) (i : ι)
+        (hx : x ∉ u) (i : ι)
+        (i : ι)
+        --
+        -- `e` of `V` around `x`, we have s = ∑_i cᵢ • sᵢ near `x`, where cᵢ is
+        -- `local_frame e b i` is indeed a local frame on `e.base_set`
+        -- `local_frame e b i`.
+        -- `local_frame e b i`.
+        -- `⟦ LinearMap.pi_apply ⟧₂ (local_frame_coeff I e b i) s` and sᵢ is
+        -- A local frame locally spans the space of sections for `V`: for each local trivialization
+        -- Coefficients of a section `s` of `V` w.r.t. the local frame
+        -- equals the coefficient of "`s x` read in the trivialization `e`" for `b i`.
+        -- If x is outside of `e.base_set`, this returns the junk value 0.
+        -- Suppose `e` is a compatible trivialization around `x ∈ M`, and `s` a bundle section.
+        -- The representation of `s` in a local frame at `x` only depends on `s` at `x`.
+        -- Then the coefficient of `s` w.r.t. the local frame induced by `b` and `e`
+        ap {A = V x →ₗ⟨ 𝕜 ⟩ 𝕜} (λ f. ⟦ f ⟧ (t x))
+        coeff-sum-eq hs t hx
+        congr_of_EventuallyEq
+        cont_mdiff_on' = cont_mdiff_on;
+        ContMDiffAt-section_iff, ContMDiffOn-section_base_set_iff
+        ContMDiffAt.local_frame_coeff b (Set.Subset.unfold ht' x hx)
+        dite-eq_right_of_eq-false {dc = Classical.prop_decidable (◌∈ᵖ◌ x u)}
+        eq-sum-local_frame_coeff-smul {I} {e} {b} {s} hx =
+        Eventually-eq-local_frame-sum-coeff-smul {I} e b {s} hxe = Eventually.nhds_iff.1 (
+        Eventually.of_mem hu'' λ y hy. in_eq (coeff-sum-eq hs t hy)
+        generating' = generating;
+        IsLocalFrameOn-local_frame-base_set n e b = record {
+        IsLocalFrameOn.cont_mdiff_at
+        IsLocalFrameOn.MDifferentiableAt-of_coeff_aux
+        IsLocalFrameOn.to_basis_at
+        IsOpen-base_set, apply_mk_symm
+        let g : ContMDiffAt (𝓘 𝕜 F) (𝓘 𝕜 𝕜) k (λ v. ⟦ ⟦ b.repr ⟧ v ⟧ i)
+        let instance fι : Fintype ι = Fintype.of_finite ι in
+        linear_equiv_at
+        linear_equiv_at
+        linear_independent' = linear_independent;
+        LinearMap.to_continuous_linear_map Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
+        local_frame_coeff e b i x =
+        local_frame_coeff-eq-coeff e {b} {s} hxe {i} =
+        local_frame_coeff_apply_of_mem-base_set {I} e b {x} hx s i =
+        local_frame_coeff_apply_of_not_mem-base_set {I} e b hx i =
+        local_frame_coeff_congr {I} e b {s} {s'} {i} hss' =
+        MDifferentiableAt-section_iff
+        MDifferentiableAt.local_frame_coeff b (Set.Subset.unfold ht' x hx)
+        pub eq-sum-local_frame_coeff-smul :
+        pub Eventually-eq-local_frame-sum-coeff-smul :
+        pub IsLocalFrameOn-local_frame-base_set {ℓ₆ ℓ₇} :
+        pub local_frame_coeff-eq-coeff :
+        pub local_frame_coeff_apply_of_mem-base_set :
+        pub local_frame_coeff_apply_of_not_mem-base_set :
+        pub local_frame_coeff_congr :
+        rw (LinearMap.coe-to_continuous_linear_map' {𝕜 = 𝕜} {E = F} {F' = 𝕜} (Basis.coord b i),
+        sym (Basis.sum-repr (to_basis_at hs hx) (t x))
+        symm, to_fun', to_pretrivialization
+        to_fun'
+        unfoldable pub local_frame_coeff {ℓ₆ ℓ₇} :
+        unfolding Basis.map basis_at local_frame local_frame_coeff Pretrivialization.linear_equiv_at
+        unfolding basis_at Pretrivialization.linear_equiv_at Pretrivialization.to_fun'
+        unfolding local_frame_coeff
+        unfolding local_frame_coeff
+        unfolding local_frame_coeff
+        Up.LocalFrame.ContMDiffOn.iff_local_frame_coeff b e.open_base_set' (subset_refl _)
+        Up.LocalFrame.ContMDiffOn.local_frame_coeff b e.open_base_set' (subset_refl _) hs i
+        Up.LocalFrame.MDifferentiableOn.local_frame_coeff b e.open_base_set' (subset_refl _) hs i
+        {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
+        {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
+        {I : ModelWithCorners 𝕜 E H} (n : WithTop ℕ∞) {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
+        {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
+        {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
+        {I : ModelWithCorners 𝕜 E H} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
+        {I : ModelWithCorners 𝕜 E H} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
+        {k : WithTop ℕ∞} ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄
+        {M : Type ℓ₂} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
+        {n : WithTop ℕ∞} {s : ι → (x : M) → V x} {u : Set M} where
+        {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M} (hs : IsLocalFrameOn I F n s u)
+        {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M} (hs : IsLocalFrameOn I F n s u)
+        {t : Set M} (ht : IsOpen t) (ht' : t ⊆ e.base_set)
+        {t : Set M} {k : WithTop ℕ∞} ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄ (ht : IsOpen t)
+        {t : Set M} {k : WithTop ℕ∞} ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄ (ht : IsOpen t)
+        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ where
+        }
+        λ h. fold λ x hx. ContMDiffAt.cont_mdiff_within_at (
+        λ hi.
+        → coeff hs i x ≡ 𝟘
+        → ContMDiffAt I
+        → ContMDiffAt I
+        → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) x' ↔ (
+        → ContMDiffOn I
+        → ContMDiffOn I
+        → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) e.base_set ↔ (
+        → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) t ↔ (
+        → MDifferentiableOn I
+        → MDifferentiableOn I
+        → t x ≡ t' x
+        → t x ≡ ∑ λ (i : ι). ⟦ coeff hs i x ⟧ (t x) • s i x
+        → ∀ᶠ (𝓝 x) λ x'. t x' ≡ᵖ ∑ λ (i : ι). ⟦ coeff hs i x' ⟧ (t x') • s i x'
+        → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ ⟦ (to_basis_at hs hx).repr ⟧ (t x) ⟧ i
+        ∙ ap (λ c. ∑ λ (i : ι). c i • s i x) (fun_ext h)
+        ∙ ap (λ f. ∑ f)
+        ∙ Basis.coord_apply _ i (t x)
+        ∙ sym (coeff-sum-eq hs t' hx)
+        ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+        ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
+        ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄ (hx : x' ∈ e.base_set)
+        ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄ (hxe : x ∈ e.base_set)
+        ⦃cmdvbn : ContMDiffVectorBundle n F V I⦄ {x : M}
+        ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} {k : WithTop ℕ∞} {x : M}
+        ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} {k : WithTop ℕ∞} {x' : M}
+        ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (TotalSpace F V)⦄
+        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ where
+        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ where
+        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
+        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
+        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
+        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄
+        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄
+        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄
+        ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+        ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+        ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₄}
+        ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) (i : ι) (hx : x ∈ e.base_set)
+        ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+        ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
+      (hs : MDifferentiableAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F s) x) (i : ι)
+      (i : ι) → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) ⦃tM' = tFV⦄ n (T% F (s i)) u
+      (x : M) → x ∈ u → ⊤ {α = Submodule 𝕜 (V x)} ≤ Submodule.span 𝕜 (Set.range λ (x' : ι). s x' x)
+      --
+      -- `b` of the model fiber `F`. Use `local_frame e b i` to access the `i`-th
+      -- `s i`, then `t` is C^n on `u`.
+      -- a section `t` has equal frame coefficients in them.
+      -- coefficients at `x ∈ u` w.r.t. `s i`, then `t` is C^n at `x`.
+      -- coefficients at `x` w.r.t. `s i`, then `t` is differentiable at `x`.
+      -- Coefficients of a section `s` of `V` w.r.t. a local frame {s i} on `u`. Outside of `u`,
+      -- Each local frame {sᵢ} ∈ Γ(E) of a C^k vector bundle, defined by a local trivialization `e`,
+      -- Given a compatible local trivialization `e` of `V` and a basis `b` of the model fiber `F`,
+      -- Given a local frame `s i` on `u`, if a section `t` has C^k coefficients on `u` w.r.t.
+      -- Given a local frame `s i` on `u`, if a section `t` has differentiable coefficients on `u`
+      -- Given a local frame `s i` on a neighborhood `u` of `x`,
+      -- Given a local frame `s i` on a neighborhood `u` of `x`, if a section `t` has differentiable
+      -- Given a local frame `s i` on an open set `u` containing `x`, if a section `t` has C^k
+      -- Given a local frame `s i` on open set `u` containing `x`, if a section `t`
+      -- Given a local frame {s i} on U ∋ x, returns the basis {s i} of `V x`
+      -- has differentiable coefficients at `x ∈ u` w.r.t. `s i`, then `t` is differentiable at `x`.
+      -- If `s ≡ s'` on `u` and `s i` is a local frame on `u`, then so is `s'`.
+      -- If `s` and `s'` are local frames which are equal at `x`,
+      -- If `x` is outside of `e.base_set`, this returns the junk value 0.
+      -- if a section `t` has C^k coefficients at `x` w.r.t. `s i`, then `t` is C^n at `x`.
+      -- If {sᵢ} is a local frame on a vector bundle, `F` being finite-dimensional implies the
+      -- indexing set being finite.
+      -- is C^k on `e.base_set`.
+      -- local frame at `x` agree.
+      -- return the corresponding basis of `V x`.
+      -- section in that frame.
+      -- The coefficients of `t` in a local frame at `x` only depend on `t` at `x`.
+      -- The local frame on `V` induced by a compatible local trivialization `e` of `V` and a basis
+      -- this returns the junk value 0.
+      -- Two sections `s` and `t` are equal at `x` if and only if their coefficients w.r.t. some
+      -- w.r.t. `s i`, then `t` is differentiable on `u`.
+      abbrev pub fintype_of_finite_dimensional :
+      basis_at {x} e b hx = Basis.map b (LinearEquiv.symm (linear_equiv_at 𝕜 e x hx))
+      coe-mk, linear_independent, mk, mk_apply, span-eq
+      coe-to_continuous_linear_map'
+      coeff {u} hs i x = diteᶜ (x ∈ᵖ u) (λ hx. Basis.coord (to_basis_at hs hx) i) λ _. 𝟘
+      coeff-eq_of_eq {u} {x} hs hs' hss' {t} i =
+      coeff_congr {x} hs htt' i = ap ⟦ coeff hs i x ⟧ htt'
+      comp, congr_of_EventuallyEq, mdifferentiable_within_at
+      congr hs hs' =
+      congr, cont_mdiff_at, empty, fold, mono, «unfold»
+      congr, empty, mdifferentiable_at
+      congr_of_EventuallyEq
+      congr_of_EventuallyEq, cont_mdiff_within_at
+      cont_mdiff_at hs hu hx i =
+      cont_mdiff_on h = h.cont_mdiff_on'
+      ContMDiffAt-of_coeff {s} {t} hs h hu =
+      ContMDiffAt-of_coeff_aux hs h hu hx =
+      ContMDiffOn-local_frame-base_set n e b i = (ContMDiffOn-section_base_set_iff _).1 (
+      ContMDiffOn-of_coeff {I} {s} {u} {n} {t} hs h =
+      coord_apply, eq_of_apply_eq, map-repr, sum-repr
+      eq_iff_coeff {t} {t'} hs hx =
+      fintype_of_finite_dimensional {x} hs hx =
+      generating h {x} hx = h.generating' x hx
+      let d : (y : F) → DifferentiableAt 𝕜 (λ v. ⟦ ⟦ b.repr ⟧ v ⟧ i) y = λ y.
+      linear_independent h {x} hx = dec (h.linear_independent' x hx)
+      local_frame e b a x = diteᶜ (x ∈ᵖ e.base_set) (λ hx. ⟦ basis_at e b hx ⟧ᵇ a) λ _. 𝟘
+      local_frame_apply_of_mem-base_set e b hx = simp (dite-eq_left_of_eq-true (eq-true hx)) refl
+      local_frame_apply_of_not_mem e b hx = rw (dite-eq_right_of_eq-false (is_false hx))
+      MDifferentiableAt-of_coeff {t} hs h hu =
+      MDifferentiableAt-of_coeff_aux hs h hu hx =
+      MDifferentiableOn-of_coeff {I} {u} {t} hs h =
+      mk linear_independent generating cont_mdiff_on = record {
+      mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      mod _ {ℓ₄ ℓ₅} (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄
+      mono hs hu'u =
+      pub coeff-eq_of_eq :
+      pub coeff_congr :
+      pub congr :
+      pub cont_mdiff_at :
+      pub cont_mdiff_on : (h : IsLocalFrameOn I F n s u) (i : ι)
+      pub ContMDiffAt-of_coeff :
+      pub ContMDiffAt-of_coeff_aux :
+      pub ContMDiffOn-local_frame-base_set {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      pub ContMDiffOn-of_coeff :
+      pub eq_iff_coeff :
+      pub generating : (h : IsLocalFrameOn I F n s u) {x : M} (hx : x ∈ u)
+      pub linear_independent : (h : IsLocalFrameOn I F n s u) {x : M} (hx : x ∈ u)
+      pub local_frame_apply_of_mem-base_set :
+      pub local_frame_apply_of_not_mem :
+      pub MDifferentiableAt-of_coeff :
+      pub MDifferentiableAt-of_coeff_aux :
+      pub MDifferentiableOn-of_coeff :
+      pub mk :
+      pub mono :
+      pub to_basis_at-coe :
+      smul_section, sum_section
+      smul_section, sum_section
+      smul_section, sum_section
+      smul_section, sum_section
+      to_basis_at {x} hs hx = Basis.mk (hs.linear_independent' x hx) (hs.generating' x hx)
+      to_basis_at-coe hs hx i = Basis.mk_apply _ _ i
+      to_continuous_linear_map
+      unfoldable pub basis_at :
+      unfoldable pub coeff :
+      unfoldable pub local_frame :
+      unfoldable pub to_basis_at :
+      unfolding Basis.map basis_at Pretrivialization.linear_equiv_at linear_equiv_at symm
+      unfolding DFunLike.coe coeff to_basis_at
+      unfolding DFunLike.coe EventuallyEqᵖ Eventuallyᵖ LinearMap.pi_apply
+      unfolding DFunLike.coe EventuallyEqᵖ LinearMap.pi_apply
+      unfolding DFunLike.coe LinearMap.pi_apply
+      unfolding DFunLike.coe LinearMap.pi_apply
+      unfolding local_frame
+      unfolding local_frame
+      unfolding Set.Subsetᵖ ◌≤ᵖ◌
+      unfolding to_basis_at
+      {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
+      {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
+      {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
+      {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+      {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      {I : ModelWithCorners 𝕜 E H} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
+      {I : ModelWithCorners 𝕜 E H} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
+      {u : Set M}
+      {u : Set M}
+      {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
+      {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      }
+      λ hi.
+      → Enc (IsLocalFrameOn I F n s u)
+      → MDifferentiableAt I
+      → MDifferentiableAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F s) x' ↔ (
+      → Mere (IsLocalFrameOn I F n s u)
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
+      ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
+      ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} where
+      ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} where
+      ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} {x : M} (hxe : x ∈ e.base_set)
+      ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} {x' : M} (hx : x' ∈ e.base_set)
+      ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄
+      ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄
+      ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {n : WithTop ℕ∞} {s : ι → (x : M) → V x}
+      ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {n : WithTop ℕ∞} {s : ι → (x : M) → V x}
+      ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆}
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆}
+      ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
+      ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+      ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+      ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+      ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
+      ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
+      ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
+    (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    (n : WithTop ℕ∞) (s : ι → (x : M) → V x) (u : Set M)
+    (u : Set M) : Type (ℓ₄ ⊔ ℓ₇) where
+    -- ### Determining smoothness of a section via its local frame coefficients
+    -- `e`
+    -- A local frame locally spans the space of sections for `V`: for each local frame `s i` on an
+    -- A section `s` of `V` is C^k at `x ∈ e.base_set` iff each of its coefficients in a local frame
+    -- A section `s` of `V` is C^k on `t ⊆ e.base_set` iff each of its coefficients in a local frame
+    -- A section `s` of `V` is C^k on a trivialization domain `e.base_set` iff each of its
+    -- and `b`
+    -- bundle metric).
+    -- coefficients in a local frame induced by a local trivialization are. In many contexts, this
+    -- coefficients in a local frame near `x` is
+    -- If `s` is C^k at `x`, so is its i-th coefficient in the local frame near `x` induced by `e`
+    -- If `s` is C^k on `e.base_set`, so is its i-th coefficient in the local frame induced by `e`
+    -- If `s` is C^k on `t ⊆ e.base_set`, so is its i-th coefficient in the local frame induced by
+    -- If `s` is differentiable on `e.base_set`, so is its i-th coefficient in the local frame
+    -- If `s` is differentiable on `t ⊆ e.base_set`, so is its i-th coefficient in the local frame
+    -- induced by `e`
+    -- induced by `e`
+    -- near `x` is
+    -- near `x` is
+    -- near `x`.
+    -- open set `u` around `x`, we have `t ≡ ∑ λ i. coeff hs i x (t x) • (s i x)`
+    -- statement holds for *any* local frame (e.g., for all real bundles which admit a continuous
+    -- We show that for finite rank bundles over a complete field, a section is smooth iff its
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
     AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
     AddZero-to_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid, CommSemiring-to_comm_monoid,
-    DivisionRing-to_ring, Field-to_comm_ring, LinearMap-add_comm_monoid, LinearMap-coded,
-    LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_module,
-    LinearMap-semilinear_map_class, Module, Monoid-to_mul_action, Monoid-to_semigroup,
-    NegZeroClass-to_zero, Pi-add_comm_monoid, Ring-to_add_comm_group, RingHomInvPair-ids,
-    Semifield-to_comm_semiring, SemigroupAction-to_smul, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_add_monoid, Submodule, Submodule-coded, Submodule-has_top,
-    Submodule-partial_order, Zero-nonempty, one-ne-zero, smul_comm_class_of_is_scalar_tower, ∑◌,
-    ◌→ₗ⟨◌⟩◌, ⟦◌⟧₂
-from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField, NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
-    NormedField-to_field, NormedSpace, Prod-normed_space,
-    SeminormedAddCommGroup-to_pseudo_metric_space
-from mathlib.Prelude.Base use
-    Coded, Enc, Mere, ap, ap_proof₂, ap₂, by_em, by_prf, dec, enc, eq-true, fun_ext, fun_ext⁻,
-    in_eq, in_true, is_false, is_true, logic, obtain, or_elim, out_eq, out_false, propext, refl,
-    subst, sym, via, Ω, 𝟘, 𝟙, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
+    base_set-local_frame_coeff hs i =
+    base_set-local_frame_coeff hs i =
+    base_set_iff_local_frame_coeff =
+    basics, complete_lattices, direct_sums, extended_naturals, fields, finsupps, function_orders,
+    Bundle.Trivialization.local_frame_coeff_apply_of_mem-base_set,
+    Bundle.Trivialization.local_frame_coeff_apply_of_not_mem-base_set,
     ChainCompletePartialOrder-to_partial_order, EquivLike-to_fun_like, Finite, Finite-of_fintype,
-    Fintype, Set, WithTop, dite-eq_left_of_eq-true, dite-eq_right_of_eq-false, diteᶜ, ge_of_eq,
-    subset_refl, ⊤, ◌⊆◌
-from mathlib.Prelude.Topology use
+    ChartedSpace, ModelProd-topological_space, charted_space_self
+    Coded, Enc, Mere, ap, ap_proof₂, ap₂, by_em, by_prf, dec, enc, eq-true, fun_ext, fun_ext⁻,
+    coeff-sum-eq {x} hs t hx =
+    coeff_apply_of_mem {V} {u} {x} hs hx t i =
+    coeff_apply_of_not_mem {u} {x} hs hx i =
     CompleteSpace, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like-coe,
     ContinuousLinearMap-has_module, EventuallyEqᵖ, Eventuallyᵖ, Filter-has_membership, IsOpen,
-    TopologicalSpace, mem_of_mem-nhds, ∀ᶠ, ◌→L⟨◌⟩◌, 𝓝◌
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-from mathlib.Topology.FiberBundle.Basic use
+    ContMDiffVectorBundle, FiberBundle-charted_space
+    DivisionRing-to_ring, Field-to_comm_ring, LinearMap-add_comm_monoid, LinearMap-coded,
+    eq_of_coeff-eq {ι} {s} {x} hs hx {t} {t'} h =
+    Eventually-eq-sum-coeff-smul hs t hu'' =
     FiberBundle, MemTrivializationAtlas, mem_trivialization_atlas_trivialization_at,
-    trivialization_at
-use mathlib.Topology.FiberBundle.Basic.FiberBundle
-use mathlib.Topology.Neighborhoods.IsOpen
-from mathlib.Topology.VectorBundle.Basic use VectorBundle, trivialization_linear
-mod Basis where
-  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use
-      coe-mk, linear_independent, mk, mk_apply, span-eq
-  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use
-      coord_apply, eq_of_apply_eq, map-repr, sum-repr
-  unfoldable pub from mathlib.LinearAlgebra.Basis.Defs.Basis use coord, map
-
-pub mod Bundle where
-  pub from mathlib.Data.Bundle.Bundle use TotalSpace
-  pub from mathlib.Topology.FiberBundle.Trivialization.Bundle use Trivialization
-
-  pub mod Pretrivialization where
-    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Pretrivialization use
-        to_fun'
-    unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle.Pretrivialization use
-        linear_equiv_at
-
-  pub mod TotalSpace where
+    Fintype, Set, WithTop, dite-eq_left_of_eq-true, dite-eq_right_of_eq-false, diteᶜ, ge_of_eq,
+    iff_local_frame_coeff ht ht' = (Up.LocalFrame.ContMDiffOn.local_frame_coeff b ht ht',
+    iff_local_frame_coeff {I} {e} b {k} hx = (local_frame_coeff b hx,
+    in_eq, in_true, is_false, is_true, logic, obtain, or_elim, out_eq, out_false, propext, refl,
+    IsLocalFrameOn.coeff_apply_of_mem)
+    IsLocalFrameOn.to_basis_at-coe, IsLocalFrameOn.coeff_apply_of_not_mem,
+    LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_module,
+    LinearMap-semilinear_map_class, Module, Monoid-to_mul_action, Monoid-to_semigroup,
+    local_frame_coeff ht ht' hs i = fold λ x hx. ContMDiffAt.cont_mdiff_within_at (
+    local_frame_coeff ht ht' hs i = fold λ x hx. MDifferentiableAt.mdifferentiable_within_at (
+    local_frame_coeff {ι} {e} b {s} {k} {x} hxe hs i =
+    local_frame_of_mem {I} n e b i hx =
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+    mod _ {ℓ₆ ℓ₇} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+    mod _ {ℓ₆ ℓ₇} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+    mod _ {ℓ₆ ℓ₇} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+    modules, normed_spaces, sets, with_ends
+    NegZeroClass-to_zero, Pi-add_comm_monoid, Ring-to_add_comm_group, RingHomInvPair-ids,
+    NontriviallyNormedField, NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NormedField-to_field, NormedSpace, Prod-normed_space,
+    pub base_set-local_frame_coeff :
+    pub base_set-local_frame_coeff :
+    pub base_set_iff_local_frame_coeff : {k : WithTop ℕ∞} ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄
+    pub coeff-sum-eq {ℓ₆ ℓ₇} :
+    pub coeff_apply_of_mem {ℓ₆ ℓ₇} :
+    pub coeff_apply_of_not_mem {ℓ₆ ℓ₇} :
+    pub eq_of_coeff-eq {ℓ₆ ℓ₇} :
+    pub Eventually-eq-sum-coeff-smul {ℓ₆ ℓ₇} :
     pub from mathlib.Data.Bundle.Bundle.TotalSpace use mk', mk_injᵖ
-
-  pub mod Trivialization where
-    pub from mathlib.Geometry.Manifold.VectorBundle.Basic.Bundle.Trivialization use
-        ContMDiffAt-section_iff, ContMDiffOn-section_base_set_iff
-    pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.Bundle.Trivialization use
-        MDifferentiableAt-section_iff
-    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
-        IsOpen-base_set, apply_mk_symm
-    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
-        symm, to_fun', to_pretrivialization
-    unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle.Trivialization use
-        linear_equiv_at
-
-mod ContDiffAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffAt use const, id
-  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt use clm_apply
-
-pub mod ContMDiffAt where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt use comp
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffAt use
-      congr_of_EventuallyEq, cont_mdiff_within_at
-  pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContMDiffAt use iff_ContDiffAt
-  pub from mathlib.Geometry.Manifold.VectorBundle.ContMDiffSection.ContMDiffAt use
-      smul_section, sum_section
-
-pub mod ContMDiffOn where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffOn use const
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffOn use
-      congr, cont_mdiff_at, empty, fold, mono, «unfold»
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiffOn use mdifferentiable_on
-  pub from mathlib.Geometry.Manifold.VectorBundle.ContMDiffSection.ContMDiffOn use
-      smul_section, sum_section
-
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono, of_mem
-  pub from mathlib.Topology.Neighborhoods.Eventually use nhds_iff
-
-mod Finsupp where
-  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use apply_add_hom
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lapply
-
-mod LinearMap where
-  pub from mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap use
-      coe-to_continuous_linear_map'
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearMap use pi_apply
-  unfoldable pub from mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap use
-      to_continuous_linear_map
-
-pub mod MDifferentiableAt where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableAt use
-      comp, congr_of_EventuallyEq, mdifferentiable_within_at
-  pub from mathlib.Geometry.Manifold.MFDeriv.FDeriv.MDifferentiableAt use iff_DifferentiableAt
-  pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.MDifferentiableAt use
-      smul_section, sum_section
-
-pub mod MDifferentiableOn where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableOn use
-      congr, empty, mdifferentiable_at
-  pub from mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiableOn use fold, «unfold»
-  pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.MDifferentiableOn use
-      smul_section, sum_section
-
-mod Module where
-  pub mod Finite where
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use equiv
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty
-  pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-
-  pub mod Nonempty where
     pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-  pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- A family of sections `s i` of `V → M` is called a **C^k local frame** on a set `U ⊆ M` iff
--- - the section values `s i x` form a basis for each `x ∈ U`,
--- - each section `s i` is C^k on `U`.
-pub record IsLocalFrameOn {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
-    (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    pub from mathlib.Geometry.Manifold.VectorBundle.Basic.Bundle.Trivialization use
+    pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.Bundle.Trivialization use
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use equiv
+    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
+    pub iff_local_frame_coeff :
+    pub iff_local_frame_coeff {ℓ₆ ℓ₇} :
+    pub local_frame_coeff :
+    pub local_frame_coeff :
+    pub local_frame_coeff {ℓ₆ ℓ₇} :
+    pub local_frame_of_mem {ℓ₆ ℓ₇} :
+    Semifield-to_comm_semiring, SemigroupAction-to_smul, Semiring-to_add_comm_monoid,
+    SeminormedAddCommGroup-to_pseudo_metric_space
+    Submodule-partial_order, Zero-nonempty, one-ne-zero, smul_comm_class_of_is_scalar_tower, ∑◌,
+    SubNegMonoid-to_add_monoid, Submodule, Submodule-coded, Submodule-has_top,
+    subset_refl, ⊤, ◌⊆◌
+    subst, sym, via, Ω, 𝟘, 𝟙, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
+    TopologicalSpace, mem_of_mem-nhds, ∀ᶠ, ◌→L⟨◌⟩◌, 𝓝◌
+    trivialization_at
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Pretrivialization use
+    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
+    unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle.Pretrivialization use
+    unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle.Trivialization use
+    unfolding Basis.coord DFunLike.coe Finsupp.apply_add_hom Finsupp.lapply LinearMap.pi_apply
+    unfolding Bundle.Trivialization.local_frame_coeff IsLocalFrameOn.coeff
+    unfolding coeff
+    unfolding coeff
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+    → Ω
+    ◌→ₗ⟨◌⟩◌, ⟦◌⟧₂
+    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
     ⦃chaHM : ChartedSpace H M⦄ (F : Type ℓ₅) ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄
+    ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ (n : WithTop ℕ∞) (s : ι → (x : M) → V x)
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆}
+    ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
+    ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
     ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
     ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-    ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-    ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ (n : WithTop ℕ∞) (s : ι → (x : M) → V x)
-    (u : Set M) : Type (ℓ₄ ⊔ ℓ₇) where
-  pub linear_independent' : (x : M) → x ∈ u → LinearIndependent 𝕜 λ (x' : ι). s x' x
-  pub generating' :
-      (x : M) → x ∈ u → ⊤ {α = Submodule 𝕜 (V x)} ≤ Submodule.span 𝕜 (Set.range λ (x' : ι). s x' x)
-  pub cont_mdiff_on' :
-      (i : ι) → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) ⦃tM' = tFV⦄ n (T% F (s i)) u
-
-abbrev pub IsLocalFrameOnᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
     ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄
     ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ (F : Type ℓ₅) ⦃cF : Coded F⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆}
-    ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄
-    ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
     ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
-    (n : WithTop ℕ∞) (s : ι → (x : M) → V x) (u : Set M)
-    → Ω
-IsLocalFrameOnᵖ I F n s u = ⟪ IsLocalFrameOn I F n s u ⟫
-
-pub mod IsLocalFrameOn {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
-  instance abbrev pub encodes {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-      ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {n : WithTop ℕ∞} {s : ι → (x : M) → V x}
-      {u : Set M}
-      → Enc (IsLocalFrameOn I F n s u)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-      ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {n : WithTop ℕ∞} {s : ι → (x : M) → V x}
-      {u : Set M}
-      → Mere (IsLocalFrameOn I F n s u)
-  mere = Root.mere λ x _ _. x
-
-  mod _ {ℓ₄ ℓ₅} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
-      {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
-    mod _ {ℓ₆ ℓ₇} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
-        {n : WithTop ℕ∞} {s : ι → (x : M) → V x} {u : Set M} where
-      pub mk :
-          (linear_independent : (x : M) → x ∈ u → LinearIndependent 𝕜 λ (x' : ι). s x' x)
-          (generating : (x : M) → x ∈ u → ⊤ ≤ Submodule.span 𝕜 (Set.range λ (x' : ι). s x' x))
-          (cont_mdiff_on : (i : ι)
-            → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s i)) u)
-          → IsLocalFrameOn I F n s u
-      mk linear_independent generating cont_mdiff_on = record {
-        linear_independent' = linear_independent;
-        generating' = generating;
-        cont_mdiff_on' = cont_mdiff_on;
-      }
-
-      pub linear_independent : (h : IsLocalFrameOn I F n s u) {x : M} (hx : x ∈ u)
-          → LinearIndependent 𝕜 λ (x' : ι). s x' x
-      linear_independent h {x} hx = dec (h.linear_independent' x hx)
-
-      pub generating : (h : IsLocalFrameOn I F n s u) {x : M} (hx : x ∈ u)
-          → ⊤ ≤ Submodule.span 𝕜 (Set.range λ (x' : ι). s x' x)
-      generating h {x} hx = h.generating' x hx
-
-      pub cont_mdiff_on : (h : IsLocalFrameOn I F n s u) (i : ι)
-          → ContMDiffOn I
-              (ModelWithCorners.prod I (𝓘 𝕜 F))
-              ⦃tM' = tFV⦄
-              n
-              (λ x. Bundle.TotalSpace.mk' F x (s i x))
-              u
-      cont_mdiff_on h = h.cont_mdiff_on'
-
-    mod _ {ℓ₆ ℓ₇} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ where
-      -- If `s ≡ s'` on `u` and `s i` is a local frame on `u`, then so is `s'`.
-      pub congr :
-          {I : ModelWithCorners 𝕜 E H} {s s' : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞}
-          (hs : IsLocalFrameOn I F n s u) (hs' : (i : ι) (x : M) → x ∈ u → s i x ≡ s' i x)
-          → IsLocalFrameOn I F n s' u
-      congr hs hs' =
-          mk
-            (λ x hx.
-              subst (λ v. LinearIndependent 𝕜 v) (fun_ext λ i. hs' i x hx)
-                (linear_independent hs hx))
-            (λ x hx.
-              subst (λ v. ⊤ ≤ Submodule.span 𝕜 (Set.range v)) (fun_ext λ i. hs' i x hx)
-                (generating hs hx))
-            λ i.
-              ContMDiffOn.congr (cont_mdiff_on hs i)
-                λ y hy. ap (Bundle.TotalSpace.mk' F y) (sym (hs' i y hy))
-
-      pub mono :
-          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u u' : Set M} {n : WithTop ℕ∞}
-          (hs : IsLocalFrameOn I F n s u) (hu'u : u' ⊆ u)
-          → IsLocalFrameOn I F n s u'
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      mono hs hu'u =
-          mk (λ x hx. linear_independent hs (Set.Subset.unfold hu'u x hx))
-            (λ x hx. generating hs (Set.Subset.unfold hu'u x hx))
-            λ i. ContMDiffOn.mono (cont_mdiff_on hs i) hu'u
-
-      pub cont_mdiff_at :
-          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {x : M} {n : WithTop ℕ∞}
-          (hs : IsLocalFrameOn I F n s u) (hu : IsOpen u) (hx : x ∈ u) (i : ι)
-          → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s i)) x
-      cont_mdiff_at hs hu hx i =
-          ContMDiffOn.cont_mdiff_at (cont_mdiff_on hs i) (IsOpen.mem-nhds hu hx)
-
-      -- Given a local frame {s i} on U ∋ x, returns the basis {s i} of `V x`
-      unfoldable pub to_basis_at :
-          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {x : M} {n : WithTop ℕ∞}
-          (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u)
-          → Basis ι 𝕜 (V x)
-      to_basis_at {x} hs hx = Basis.mk (hs.linear_independent' x hx) (hs.generating' x hx)
-
-      pub to_basis_at-coe :
-          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {x : M} {n : WithTop ℕ∞}
-          (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u) (i : ι)
-          → ⟦ Up.LocalFrame.IsLocalFrameOn.to_basis_at hs hx ⟧ᵇ i ≡ s i x
-      unfolding to_basis_at
-      to_basis_at-coe hs hx i = Basis.mk_apply _ _ i
-
-      -- If {sᵢ} is a local frame on a vector bundle, `F` being finite-dimensional implies the
-      -- indexing set being finite.
-      abbrev pub fintype_of_finite_dimensional :
-          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄ {I : ModelWithCorners 𝕜 E H}
-          {s : ι → (x : M) → V x} {u : Set M} {x : M} {n : WithTop ℕ∞}
-          (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u)
-          → Fintype ι
-      fintype_of_finite_dimensional {x} hs hx =
-          FiniteDimensional.fintype_basis_index
-            ⦃fdKV = Module.Finite.equiv (LinearEquiv.symm (
-                Bundle.Trivialization.linear_equiv_at 𝕜 (trivialization_at F V x) x
-                  (FiberBundle.mem-base_set-trivialization_at' {F = F} {E = V} x)))⦄
-            (to_basis_at hs hx)
-
-      -- Coefficients of a section `s` of `V` w.r.t. a local frame {s i} on `u`. Outside of `u`,
-      -- this returns the junk value 0.
-      unfoldable pub coeff :
-          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞}
-          (hs : IsLocalFrameOn I F n s u) (i : ι) (x : M)
-          → V x →ₗ⟨ 𝕜 ⟩ 𝕜
-      coeff {u} hs i x = diteᶜ (x ∈ᵖ u) (λ hx. Basis.coord (to_basis_at hs hx) i) λ _. 𝟘
-
-    pub coeff_apply_of_not_mem {ℓ₆ ℓ₇} :
-        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
-        {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M} (hs : IsLocalFrameOn I F n s u)
-        (hx : x ∉ u) (i : ι)
-        → coeff hs i x ≡ 𝟘
-    unfolding coeff
-    coeff_apply_of_not_mem {u} {x} hs hx i =
-        dite-eq_right_of_eq-false {dc = Classical.prop_decidable (◌∈ᵖ◌ x u)}
-          (propext (λ h. absurd (hx h), λ b. absurd (out_false b)))
-
-    pub coeff_apply_of_mem {ℓ₆ ℓ₇} :
-        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
-        {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M} (hs : IsLocalFrameOn I F n s u)
-        (hx : x ∈ u) (t : (x : M) → V x) (i : ι)
-        → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ ⟦ (to_basis_at hs hx).repr ⟧ (t x) ⟧ i
-    unfolding coeff
-    coeff_apply_of_mem {V} {u} {x} hs hx t i =
-        ap {A = V x →ₗ⟨ 𝕜 ⟩ 𝕜} (λ f. ⟦ f ⟧ (t x))
-          (dite-eq_left_of_eq-true {dc = Classical.prop_decidable (◌∈ᵖ◌ x u)}
-            {t = λ h. Basis.coord (to_basis_at hs h) i} {e = λ _. 𝟘}
-            (propext (λ _. in_true, λ _. hx)))
-        ∙ Basis.coord_apply _ i (t x)
-
-    pub coeff-sum-eq {ℓ₆ ℓ₇} :
-        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄
-        {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
-        (hs : IsLocalFrameOn I F n s u) (t : (x : M) → V x) (hx : x ∈ u)
-        → t x ≡ ∑ λ (i : ι). ⟦ coeff hs i x ⟧ (t x) • s i x
-    coeff-sum-eq {x} hs t hx =
-        sym (Basis.sum-repr (to_basis_at hs hx) (t x))
-        ∙ ap (λ f. ∑ f)
-            (fun_ext λ i. ap₂ ◌•◌ (sym (coeff_apply_of_mem hs hx t i)) (to_basis_at-coe hs hx i))
-
-    pub eq_of_coeff-eq {ℓ₆ ℓ₇} :
-        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄
-        {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
-        (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u) {t t' : (x : M) → V x}
-        (h : (i : ι) → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ coeff hs i x ⟧ (t' x))
-        → t x ≡ t' x
-    eq_of_coeff-eq {ι} {s} {x} hs hx {t} {t'} h =
-        let instance fι : Fintype ι = Fintype.of_finite ι in
-        coeff-sum-eq hs t hx
-        ∙ ap (λ c. ∑ λ (i : ι). c i • s i x) (fun_ext h)
-        ∙ sym (coeff-sum-eq hs t' hx)
-
-    -- A local frame locally spans the space of sections for `V`: for each local frame `s i` on an
-    -- open set `u` around `x`, we have `t ≡ ∑ λ i. coeff hs i x (t x) • (s i x)`
-    -- near `x`.
-    pub Eventually-eq-sum-coeff-smul {ℓ₆ ℓ₇} :
-        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄
-        {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
-        (hs : IsLocalFrameOn I F n s u) (t : (x : M) → V x) (hu'' : u ∈ 𝓝 x)
-        → ∀ᶠ (𝓝 x) λ x'. t x' ≡ᵖ ∑ λ (i : ι). ⟦ coeff hs i x' ⟧ (t x') • s i x'
-    Eventually-eq-sum-coeff-smul hs t hu'' =
-        Eventually.of_mem hu'' λ y hy. in_eq (coeff-sum-eq hs t hy)
-
-    mod _ {ℓ₆ ℓ₇} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ where
-      -- The coefficients of `t` in a local frame at `x` only depend on `t` at `x`.
-      pub coeff_congr :
-          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
-          {t t' : (x : M) → V x} (hs : IsLocalFrameOn I F n s u) (htt' : t x ≡ t' x) (i : ι)
-          → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ coeff hs i x ⟧ (t' x)
-      coeff_congr {x} hs htt' i = ap ⟦ coeff hs i x ⟧ htt'
-
-      -- If `s` and `s'` are local frames which are equal at `x`,
-      -- a section `t` has equal frame coefficients in them.
-      pub coeff-eq_of_eq :
-          {I : ModelWithCorners 𝕜 E H} {s s' : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞}
-          {x : M} (hs : IsLocalFrameOn I F n s u) (hs' : IsLocalFrameOn I F n s' u)
-          (hss' : (i : ι) → s i x ≡ s' i x) {t : (x : M) → V x} (i : ι)
-          → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ coeff hs' i x ⟧ (t x)
-      unfolding DFunLike.coe coeff to_basis_at
-      coeff-eq_of_eq {u} {x} hs hs' hss' {t} i =
-          by_em (x ∈ u)
-            (λ hxe. simp (dite-eq_left_of_eq-true (is_true hxe)) (
-              ap (λ c. ⟦ Basis.coord c i ⟧ (t x))
-                (ap_proof₂ {Q = λ x. ⊤ ≤ Submodule.span 𝕜 (Set.range x)} (λ _. Basis.mk)
-                  (fun_ext hss') (hs.linear_independent' x hxe) (hs.generating' x hxe))))
-            λ hxe. simp (dite-eq_right_of_eq-false (is_false hxe))
-
-      -- Two sections `s` and `t` are equal at `x` if and only if their coefficients w.r.t. some
-      -- local frame at `x` agree.
-      pub eq_iff_coeff :
-          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄ {I : ModelWithCorners 𝕜 E H}
-          {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M} {t t' : (x : M) → V x}
-          (hs : IsLocalFrameOn I F n s u) (hx : x ∈ u)
-          → t x ≡ t' x ↔ ((i : ι) → ⟦ coeff hs i x ⟧ (t x) ≡ ⟦ coeff hs i x ⟧ (t' x))
-      eq_iff_coeff {t} {t'} hs hx =
-          let instance ihx = fintype_of_finite_dimensional hs hx in
-          (coeff_congr {t = t} {t' = t'} hs, eq_of_coeff-eq hs hx {t = t} {t' = t'})
-
-      -- Given a local frame `s i` on `u`, if a section `t` has C^k coefficients on `u` w.r.t.
-      -- `s i`, then `t` is C^n on `u`.
-      pub ContMDiffOn-of_coeff :
-          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞}
-          {t : (x : M) → V x} (hs : IsLocalFrameOn I F n s u) ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
-          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-          (h : (i : ι) → ContMDiffOn I (𝓘 𝕜 𝕜) n (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) u)
-          → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) u
-      unfolding DFunLike.coe LinearMap.pi_apply
-      ContMDiffOn-of_coeff {I} {s} {u} {n} {t} hs h =
-          or_elim (Set.eq-empty-or-Nonempty u)
-            (λ e.
-              subst
-                (λ v.
-                  ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n
-                    (λ x. Bundle.TotalSpace.mk' F x (t x)) v)
-                (sym e) ContMDiffOn.empty)
-            λ ne. obtain (Set.Nonempty.unfold ne) λ x hx.
-              let instance ft = fintype_of_finite_dimensional hs hx in
-              ContMDiffOn.congr
-                (ContMDiffOn.sum_section {s = Finset.univ}
-                  λ i _. ContMDiffOn.smul_section (h i) (cont_mdiff_on hs i))
-                λ y hy. ap (Bundle.TotalSpace.mk' F y) (coeff-sum-eq hs t hy)
-
-      -- Given a local frame `s i` on a neighborhood `u` of `x`,
-      -- if a section `t` has C^k coefficients at `x` w.r.t. `s i`, then `t` is C^n at `x`.
-      pub ContMDiffAt-of_coeff :
-          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
-          {t : (x : M) → V x} (hs : IsLocalFrameOn I F n s u) ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
-          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-          (h : (i : ι) → ContMDiffAt I (𝓘 𝕜 𝕜) n (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) x)
-          (hu : u ∈ 𝓝 x)
-          → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) x
-      unfolding DFunLike.coe EventuallyEqᵖ Eventuallyᵖ LinearMap.pi_apply
-      ContMDiffAt-of_coeff {s} {t} hs h hu =
-          let instance ft = fintype_of_finite_dimensional hs (mem_of_mem-nhds hu) in
-          ContMDiffAt.congr_of_EventuallyEq
-            (ContMDiffAt.sum_section {s = Finset.univ} λ i _.
-              ContMDiffAt.smul_section (h i) (ContMDiffOn.cont_mdiff_at (cont_mdiff_on hs i) hu))
-            (Eventually.mono (Eventually-eq-sum-coeff-smul hs t hu)
-              λ y e. in_eq (ap (Bundle.TotalSpace.mk' F y) (out_eq e)))
-
-      -- Given a local frame `s i` on an open set `u` containing `x`, if a section `t` has C^k
-      -- coefficients at `x ∈ u` w.r.t. `s i`, then `t` is C^n at `x`.
-      pub ContMDiffAt-of_coeff_aux :
-          {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x} {u : Set M} {n : WithTop ℕ∞} {x : M}
-          {t : (x : M) → V x} (hs : IsLocalFrameOn I F n s u) ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
-          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-          (h : (i : ι) → ContMDiffAt I (𝓘 𝕜 𝕜) n (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) x)
-          (hu : IsOpen u) (hx : x ∈ u)
-          → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) x
-      ContMDiffAt-of_coeff_aux hs h hu hx =
-          Up.LocalFrame.IsLocalFrameOn.ContMDiffAt-of_coeff hs h (IsOpen.mem-nhds hu hx)
-
-      -- Given a local frame `s i` on `u`, if a section `t` has differentiable coefficients on `u`
-      -- w.r.t. `s i`, then `t` is differentiable on `u`.
-      pub MDifferentiableOn-of_coeff :
-          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x}
-          {u : Set M} {t : (x : M) → V x} (hs : IsLocalFrameOn I F 𝟙 s u)
-          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-          (h : (i : ι) → MDifferentiableOn I (𝓘 𝕜 𝕜) (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) u)
-          → MDifferentiableOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F t) u
-      unfolding DFunLike.coe LinearMap.pi_apply
-      MDifferentiableOn-of_coeff {I} {u} {t} hs h =
-          or_elim (Set.eq-empty-or-Nonempty u)
-            (λ e.
-              subst
-                (MDifferentiableOn I (ModelWithCorners.prod I (𝓘 𝕜 F))
-                  λ x. Bundle.TotalSpace.mk' F x (t x))
-                (sym e) MDifferentiableOn.empty)
-            λ n. obtain (Set.Nonempty.unfold n) λ _ hx.
-              let instance ihx = fintype_of_finite_dimensional hs hx in
-              let almost = MDifferentiableOn.sum_section λ i _. MDifferentiableOn.fold (
-                MDifferentiableOn.unfold (
-                  MDifferentiableOn.smul_section (h i) (
-                    ContMDiffOn.mdifferentiable_on (hs.cont_mdiff_on' i)
-                      (one-ne-zero ⦃h = NeZero.char_zero_one⦄)))) in
-              MDifferentiableOn.congr almost
-                λ y hy. ap (Bundle.TotalSpace.mk' F y) (coeff-sum-eq hs t hy)
-
-      -- Given a local frame `s i` on a neighborhood `u` of `x`, if a section `t` has differentiable
-      -- coefficients at `x` w.r.t. `s i`, then `t` is differentiable at `x`.
-      pub MDifferentiableAt-of_coeff :
-          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x}
-          {u : Set M} {x : M} {t : (x : M) → V x} (hs : IsLocalFrameOn I F 𝟙 s u)
-          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-          (h : (i : ι) → MDifferentiableAt I (𝓘 𝕜 𝕜) (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) x)
-          (hu : u ∈ 𝓝 x)
-          → MDifferentiableAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F t) x
-      unfolding DFunLike.coe EventuallyEqᵖ LinearMap.pi_apply
-      MDifferentiableAt-of_coeff {t} hs h hu =
-          let instance k = fintype_of_finite_dimensional hs (mem_of_mem-nhds hu) in
-          MDifferentiableAt.congr_of_EventuallyEq
-            (MDifferentiableAt.sum_section {s = Finset.univ} λ i _.
-              MDifferentiableAt.smul_section (h i) (
-                MDifferentiableOn.mdifferentiable_at
-                  (ContMDiffOn.mdifferentiable_on (hs.cont_mdiff_on' i)
-                    (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
-                  hu))
-            (Eventually.mono (Eventually-eq-sum-coeff-smul hs t hu)
-              λ _. simp (Bundle.TotalSpace.mk_injᵖ, logic) tt)
-
-      -- Given a local frame `s i` on open set `u` containing `x`, if a section `t`
-      -- has differentiable coefficients at `x ∈ u` w.r.t. `s i`, then `t` is differentiable at `x`.
-      pub MDifferentiableAt-of_coeff_aux :
-          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H} {s : ι → (x : M) → V x}
-          {u : Set M} {x : M} {t : (x : M) → V x} (hs : IsLocalFrameOn I F 𝟙 s u)
-          ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-          (h : (i : ι) → MDifferentiableAt I (𝓘 𝕜 𝕜) (⟦ LinearMap.pi_apply ⟧₂ (coeff hs i) t) x)
-          (hu : IsOpen u) (hx : x ∈ u)
-          → MDifferentiableAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F t) x
-      MDifferentiableAt-of_coeff_aux hs h hu hx =
-          Up.LocalFrame.IsLocalFrameOn.MDifferentiableAt-of_coeff hs h (IsOpen.mem-nhds hu hx)
-
-pub from IsLocalFrameOn use encodes as IsLocalFrameOn-encodes, mere as IsLocalFrameOn-mere
-
-pub mod Bundle where
-  pub mod Trivialization where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        {M : Type ℓ₂} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₄}
-        ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (TotalSpace F V)⦄
-        ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
-        ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
-        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ where
-      -- Given a compatible local trivialization `e` of `V` and a basis `b` of the model fiber `F`,
-      -- return the corresponding basis of `V x`.
-      unfoldable pub basis_at :
-          {x : M} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
-          ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) (hx : x ∈ e.base_set)
-          → Basis ι 𝕜 (V x)
-      basis_at {x} e b hx = Basis.map b (LinearEquiv.symm (linear_equiv_at 𝕜 e x hx))
-
-      -- The local frame on `V` induced by a compatible local trivialization `e` of `V` and a basis
-      -- `b` of the model fiber `F`. Use `local_frame e b i` to access the `i`-th
-      -- section in that frame.
-      --
-      -- If `x` is outside of `e.base_set`, this returns the junk value 0.
-      unfoldable pub local_frame :
-          (e : Trivialization F λ (a : TotalSpace F V). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
-          (b : Basis ι 𝕜 F)
-          → ι
-          → (x : M) → V x
-      local_frame e b a x = diteᶜ (x ∈ᵖ e.base_set) (λ hx. ⟦ basis_at e b hx ⟧ᵇ a) λ _. 𝟘
-
-      pub local_frame_apply_of_mem-base_set :
-          {x : M} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
-          ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) {i : ι} (hx : x ∈ e.base_set)
-          → local_frame e b i x ≡ ⟦ basis_at e b hx ⟧ᵇ i
-      unfolding local_frame
-      local_frame_apply_of_mem-base_set e b hx = simp (dite-eq_left_of_eq-true (eq-true hx)) refl
-
-      pub local_frame_apply_of_not_mem :
-          {x : M} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
-          ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) {i : ι} (hx : x ∉ e.base_set)
-          → local_frame e b i x ≡ 𝟘
-      unfolding local_frame
-      local_frame_apply_of_not_mem e b hx = rw (dite-eq_right_of_eq-false (is_false hx))
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-        ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-        ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
-      -- Each local frame {sᵢ} ∈ Γ(E) of a C^k vector bundle, defined by a local trivialization `e`,
-      -- is C^k on `e.base_set`.
-      pub ContMDiffOn-local_frame-base_set {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-          {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
-          {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          {I : ModelWithCorners 𝕜 E H} (n : WithTop ℕ∞) {V : M → Type ℓ₆}
-          ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (TotalSpace F V)⦄
-          ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
-          ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄
-          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
-          ⦃cmdvbn : ContMDiffVectorBundle n F V I⦄
-          (e : Trivialization F λ (a : TotalSpace F V). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
-          (b : Basis ι 𝕜 F) (i : ι)
-          → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (local_frame e b i)) e.base_set
-      unfolding Basis.map basis_at Pretrivialization.linear_equiv_at linear_equiv_at symm
-          DFunLike.coe Equiv.trans LinearEquiv.trans
-      ContMDiffOn-local_frame-base_set n e b i = (ContMDiffOn-section_base_set_iff _).1 (
-          ContMDiffOn.congr
-            {f₁ = λ x. (to_fun' e (record { proj = x; snd = local_frame e b i x })).1}
-            (ContMDiffOn.const {c = ⟦ b ⟧ᵇ i})
-            λ y hy.
-              rw (local_frame_apply_of_mem-base_set e b hy)
-                let k : ⟦ basis_at e b hy ⟧ᵇ i ≡ symm ⦃neE = _⦄ e y (⟦ b ⟧ᵇ i) = refl in
-                  rw k (ap (λ p. p.1) (apply_mk_symm e hy (⟦ b ⟧ᵇ i))))
-
-      mod _ {ℓ₄ ℓ₅} (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄
-          ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
-          ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
-        -- `local_frame e b i` is indeed a local frame on `e.base_set`
-        pub IsLocalFrameOn-local_frame-base_set {ℓ₆ ℓ₇} :
-            (n : WithTop ℕ∞) {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-            ⦃tFV : TopologicalSpace (TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-            ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-            ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
-            ⦃cmdvbn : ContMDiffVectorBundle n F V I⦄
-            (e : Trivialization F λ (a : TotalSpace F V). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
-            (b : Basis ι 𝕜 F)
-            → IsLocalFrameOn I F n (local_frame e b) e.base_set
-        IsLocalFrameOn-local_frame-base_set n e b = record {
-          linear_independent' = λ _ hx.
-              via (Basis.linear_independent (basis_at e b hx))
-                (simp (local_frame_apply_of_mem-base_set _ _ hx));
-          generating' = λ _ hx.
-              via (ge_of_eq (Basis.span-eq (basis_at e b hx)))
-                (simp (local_frame_apply_of_mem-base_set _ _ hx));
-          cont_mdiff_on' = ContMDiffOn-local_frame-base_set n e b;
-        }
-
-        -- Coefficients of a section `s` of `V` w.r.t. the local frame
-        -- `local_frame e b i`.
-        --
-        -- If x is outside of `e.base_set`, this returns the junk value 0.
-        unfoldable pub local_frame_coeff {ℓ₆ ℓ₇} :
-            {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (TotalSpace F V)⦄
-            ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
-            ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄
-            ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
-            (e : Trivialization F λ (a : TotalSpace F V). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
-            (b : Basis ι 𝕜 F) ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ (i : ι) (x : M)
-            → V x →ₗ⟨ 𝕜 ⟩ 𝕜
-        local_frame_coeff e b i x =
-            IsLocalFrameOn.coeff (IsLocalFrameOn-local_frame-base_set 𝟙 e b) i x
-
-      mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-          ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-          ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-          ⦃tFV : TopologicalSpace (TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-          ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-          ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄ where
-        pub local_frame_coeff_apply_of_not_mem-base_set :
-            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
-            ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F)
-            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} (hx : x ∉ e.base_set) (i : ι)
-            → local_frame_coeff I e b i x ≡ 𝟘
-        unfolding local_frame_coeff
-        local_frame_coeff_apply_of_not_mem-base_set {I} e b hx i =
-            IsLocalFrameOn.coeff_apply_of_not_mem (IsLocalFrameOn-local_frame-base_set I 𝟙 e b) hx i
-
-        pub local_frame_coeff_apply_of_mem-base_set :
-            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
-            ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F)
-            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} (hx : x ∈ e.base_set)
-            (s : (x : M) → V x) (i : ι)
-            → ⟦ local_frame_coeff I e b i x ⟧ (s x) ≡ ⟦ ⟦ (basis_at e b hx).repr ⟧ (s x) ⟧ i
-        unfolding Basis.map basis_at local_frame local_frame_coeff Pretrivialization.linear_equiv_at
-            linear_equiv_at symm DFunLike.coe Equiv.trans IsLocalFrameOn.coeff
-            IsLocalFrameOn.to_basis_at LinearEquiv.trans
-        local_frame_coeff_apply_of_mem-base_set {I} e b {x} hx s i =
-            let lf = IsLocalFrameOn-local_frame-base_set I 𝟙 e b in
-            let hb : IsLocalFrameOn.to_basis_at lf hx ≡ basis_at e b hx = Basis.eq_of_apply_eq λ j.
-              fun_ext⁻
-                (Basis.coe-mk (lf.linear_independent' x hx) (IsLocalFrameOn.generating lf hx)) j
-              ∙ dite-eq_left_of_eq-true {dc = _} {t = λ h. ⟦ basis_at {x = x} e b (dec h) ⟧ᵇ j}
-                  {e = λ _. 𝟘} (propext (λ _. in_true, λ _. hx)) in
-            rw (dite-eq_left_of_eq-true {dc = _} (propext (λ _. in_true, λ _. hx))) (
-              ap (λ (B : Basis ι 𝕜 (V x)). ⟦ Basis.coord B i ⟧ (s x)) hb
-              ∙ Basis.coord_apply (basis_at e b hx) i (s x))
-
-        pub eq-sum-local_frame_coeff-smul :
-            ⦃ftι : Fintype ι⦄ {I : ModelWithCorners 𝕜 E H}
-            {e : Trivialization F λ (a : TotalSpace F V). a.proj} ⦃mtae : MemTrivializationAtlas e⦄
-            {b : Basis ι 𝕜 F} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x' : M} {s : (x : M) → V x}
-            (hx : x' ∈ e.base_set)
-            → s x' ≡ ∑ λ (i : ι). ⟦ local_frame_coeff I e b i x' ⟧ (s x') • local_frame e b i x'
-        unfolding local_frame_coeff
-        eq-sum-local_frame_coeff-smul {I} {e} {b} {s} hx =
-            IsLocalFrameOn.coeff-sum-eq (IsLocalFrameOn-local_frame-base_set I 𝟙 e b) s hx
-
-        -- A local frame locally spans the space of sections for `V`: for each local trivialization
-        -- `e` of `V` around `x`, we have s = ∑_i cᵢ • sᵢ near `x`, where cᵢ is
-        -- `⟦ LinearMap.pi_apply ⟧₂ (local_frame_coeff I e b i) s` and sᵢ is
-        -- `local_frame e b i`.
-        pub Eventually-eq-local_frame-sum-coeff-smul :
-            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
-            ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃ftι : Fintype ι⦄
-            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} {s : (x : M) → V x}
-            (hxe : x ∈ e.base_set)
-            → ∀ᶠ (𝓝 x) λ x'.
-              s x' ≡ᵖ ∑ λ (i : ι). ⟦ local_frame_coeff I e b i x' ⟧ (s x') • local_frame e b i x'
-        Eventually-eq-local_frame-sum-coeff-smul {I} e b {s} hxe = Eventually.nhds_iff.1 (
-            ∣ (e.base_set,
-              (λ _ h. enc (eq-sum-local_frame_coeff-smul {I = I} {e = e} {b = b} {s = s} h),
-              (IsOpen-base_set e, hxe))) ∣₁)
-
-        -- The representation of `s` in a local frame at `x` only depends on `s` at `x`.
-        pub local_frame_coeff_congr :
-            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
-            ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F)
-            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} {s s' : (x : M) → V x} {i : ι}
-            (hss' : s x ≡ s' x)
-            → ⟦ local_frame_coeff I e b i x ⟧ (s x) ≡ ⟦ local_frame_coeff I e b i x ⟧ (s' x)
-        unfolding local_frame_coeff
-        local_frame_coeff_congr {I} e b {s} {s'} {i} hss' =
-            IsLocalFrameOn.coeff_congr {t = s} {t' = s'}
-              (IsLocalFrameOn-local_frame-base_set I 𝟙 e b) hss' i
-
-        -- Suppose `e` is a compatible trivialization around `x ∈ M`, and `s` a bundle section.
-        -- Then the coefficient of `s` w.r.t. the local frame induced by `b` and `e`
-        -- equals the coefficient of "`s x` read in the trivialization `e`" for `b i`.
-        pub local_frame_coeff-eq-coeff :
-            {I : ModelWithCorners 𝕜 E H} (e : Trivialization F λ (a : TotalSpace F V). a.proj)
-            ⦃mtae : MemTrivializationAtlas e⦄ {b : Basis ι 𝕜 F}
-            ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ {x : M} {s : (x : M) → V x}
-            (hxe : x ∈ e.base_set) {i : ι}
-            → ⟦ local_frame_coeff I e b i x ⟧ (s x)
-              ≡ ⟦ ⟦ b.repr ⟧ (to_fun' e (TotalSpace.mk' F x (s x))).1 ⟧ i
-        unfolding basis_at Pretrivialization.linear_equiv_at Pretrivialization.to_fun'
-            linear_equiv_at to_fun' to_pretrivialization DFunLike.coe LinearEquiv.trans
-        local_frame_coeff-eq-coeff e {b} {s} hxe {i} =
-            rw (local_frame_coeff_apply_of_mem-base_set e b hxe s i, Basis.map-repr)
-
-pub mod ContMDiffAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
-    pub local_frame_of_mem {ℓ₆ ℓ₇} :
-        {I : ModelWithCorners 𝕜 E H} (n : WithTop ℕ∞) {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
-        ⦃cmdvbn : ContMDiffVectorBundle n F V I⦄ {x : M}
-        (e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj)
-        ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) (i : ι) (hx : x ∈ e.base_set)
-        → ContMDiffAt I
-            (ModelWithCorners.prod I (𝓘 𝕜 F))
-            n
-            (T% F (Bundle.Trivialization.local_frame e b i))
-            x
-    local_frame_of_mem {I} n e b i hx =
-        IsLocalFrameOn.cont_mdiff_at
-          (Bundle.Trivialization.IsLocalFrameOn-local_frame-base_set I n e b)
-          (Bundle.Trivialization.IsOpen-base_set e) hx i
-
-    -- ### Determining smoothness of a section via its local frame coefficients
-    -- We show that for finite rank bundles over a complete field, a section is smooth iff its
-    -- coefficients in a local frame induced by a local trivialization are. In many contexts, this
-    -- statement holds for *any* local frame (e.g., for all real bundles which admit a continuous
-    -- bundle metric).
-
-    -- If `s` is C^k at `x`, so is its i-th coefficient in the local frame near `x` induced by `e`
-    -- and `b`
-    pub local_frame_coeff {ℓ₆ ℓ₇} :
-        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
-        {I : ModelWithCorners 𝕜 E H} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
-        {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
-        ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-        ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} {k : WithTop ℕ∞} {x : M}
-        ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄ (hxe : x ∈ e.base_set)
-        (hs : ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) x) (i : ι)
-        → ContMDiffAt I
-            (𝓘 𝕜 𝕜)
-            k
-            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-            x
-    unfolding Basis.coord DFunLike.coe Finsupp.apply_add_hom Finsupp.lapply LinearMap.pi_apply
-        LinearMap.to_continuous_linear_map Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-    local_frame_coeff {ι} {e} b {s} {k} {x} hxe hs i =
-        let g : ContMDiffAt (𝓘 𝕜 F) (𝓘 𝕜 𝕜) k (λ v. ⟦ ⟦ b.repr ⟧ v ⟧ i)
-            (Bundle.Trivialization.to_fun' e (Bundle.TotalSpace.mk' F x (s x))).1 =
-          iff_ContDiffAt.1 (
-            ContDiffAt.clm_apply
-              {f = λ _.
-                ⟦ LinearMap.to_continuous_linear_map {𝕜 = 𝕜} {E = F} {F' = 𝕜} ⟧ (Basis.coord b i)}
-              ContDiffAt.const ContDiffAt.id) in
-        congr_of_EventuallyEq
-          (comp x g ((Bundle.Trivialization.ContMDiffAt-section_iff e hxe).0 hs))
-          (EventuallyEq.of_mem (IsOpen.mem-nhds (Bundle.Trivialization.IsOpen-base_set e) hxe)
-            (EqOn.fold λ y hy. Bundle.Trivialization.local_frame_coeff-eq-coeff e {s = s} hy))
-
-    -- A section `s` of `V` is C^k at `x ∈ e.base_set` iff each of its coefficients in a local frame
-    -- near `x` is
-    pub iff_local_frame_coeff {ℓ₆ ℓ₇} :
-        {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-        ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
-        {I : ModelWithCorners 𝕜 E H} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
-        {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
-        ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-        ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} {k : WithTop ℕ∞} {x' : M}
-        ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄ (hx : x' ∈ e.base_set)
-        → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) x' ↔ (
-            (i : ι)
-            → ContMDiffAt I
-                (𝓘 𝕜 𝕜)
-                k
-                (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-                x')
-    unfolding Bundle.Trivialization.local_frame_coeff IsLocalFrameOn.coeff
-        IsLocalFrameOn.to_basis_at
-    iff_local_frame_coeff {I} {e} b {k} hx = (local_frame_coeff b hx,
-        λ hi.
-          IsLocalFrameOn.ContMDiffAt-of_coeff
-            (Bundle.Trivialization.IsLocalFrameOn-local_frame-base_set I k e b) hi
-            (IsOpen.mem-nhds e.open_base_set' hx))
-
-pub mod ContMDiffOn where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆}
-      ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄
-      ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
-      ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
-      {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
-      {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-      ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} where
-    -- If `s` is C^k on `t ⊆ e.base_set`, so is its i-th coefficient in the local frame induced by
-    -- `e`
-    pub local_frame_coeff :
-        {t : Set M} {k : WithTop ℕ∞} ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄ (ht : IsOpen t)
-        (ht' : t ⊆ e.base_set) (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) t)
-        (i : ι)
-        → ContMDiffOn I
-            (𝓘 𝕜 𝕜)
-            k
-            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-            t
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    local_frame_coeff ht ht' hs i = fold λ x hx. ContMDiffAt.cont_mdiff_within_at (
-        ContMDiffAt.local_frame_coeff b (Set.Subset.unfold ht' x hx)
-          (cont_mdiff_at hs (IsOpen.mem-nhds ht hx)) i)
-
-    -- If `s` is C^k on `e.base_set`, so is its i-th coefficient in the local frame induced by `e`
-    pub base_set-local_frame_coeff :
-        {k : WithTop ℕ∞} ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄
-        (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) e.base_set) (i : ι)
-        → ContMDiffOn I
-            (𝓘 𝕜 𝕜)
-            k
-            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-            e.base_set
-    base_set-local_frame_coeff hs i =
-        Up.LocalFrame.ContMDiffOn.local_frame_coeff b e.open_base_set' (subset_refl _) hs i
-
-    -- A section `s` of `V` is C^k on `t ⊆ e.base_set` iff each of its coefficients in a local frame
-    -- near `x` is
-    pub iff_local_frame_coeff :
-        {t : Set M} {k : WithTop ℕ∞} ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄ (ht : IsOpen t)
-        (ht' : t ⊆ e.base_set)
-        → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) t ↔ (
-            (i : ι)
-            → ContMDiffOn I
-                (𝓘 𝕜 𝕜)
-                k
-                (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-                t)
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    iff_local_frame_coeff ht ht' = (Up.LocalFrame.ContMDiffOn.local_frame_coeff b ht ht',
-        λ h. fold λ x hx. ContMDiffAt.cont_mdiff_within_at (
-          (ContMDiffAt.iff_local_frame_coeff b (Set.Subset.unfold ht' x hx)).1 λ i.
-            ContMDiffWithinAt.cont_mdiff_at (ContMDiffOn.unfold (h i) x hx)
-              (IsOpen.mem-nhds ht hx)))
-
-    -- A section `s` of `V` is C^k on a trivialization domain `e.base_set` iff each of its
-    -- coefficients in a local frame near `x` is
-    pub base_set_iff_local_frame_coeff : {k : WithTop ℕ∞} ⦃cmdvbk : ContMDiffVectorBundle k F V I⦄
-        → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) k (T% F s) e.base_set ↔ (
-            (i : ι)
-            → ContMDiffOn I
-                (𝓘 𝕜 𝕜)
-                k
-                (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-                e.base_set)
-    base_set_iff_local_frame_coeff =
-        Up.LocalFrame.ContMDiffOn.iff_local_frame_coeff b e.open_base_set' (subset_refl _)
-
-pub mod MDifferentiableAt where
-  -- If `s` is differentiable at `x`, so is its i-th coefficient in the local frame near `x` induced
-  -- by `e` and `b`
-  pub local_frame_coeff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-      ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
-      {I : ModelWithCorners 𝕜 E H} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
-      {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-      ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} {x : M} (hxe : x ∈ e.base_set)
-      (hs : MDifferentiableAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F s) x) (i : ι)
-      → MDifferentiableAt I
-          (𝓘 𝕜 𝕜)
-          (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-          x
-  unfolding DFunLike.coe LinearMap.pi_apply Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-  local_frame_coeff {𝕜} {E} {F} {ι} {I} {e} b {s} {x} hxe hs i =
-      let d : (y : F) → DifferentiableAt 𝕜 (λ v. ⟦ ⟦ b.repr ⟧ v ⟧ i) y = λ y.
-        rw (LinearMap.coe-to_continuous_linear_map' {𝕜 = 𝕜} {E = F} {F' = 𝕜} (Basis.coord b i),
-            fun_ext (Basis.coord_apply b i))
-          at
-          (ContinuousLinearMap.differentiable_at
-            (⟦ LinearMap.to_continuous_linear_map {𝕜 = 𝕜} {E = F} {F' = 𝕜} ⟧ (Basis.coord b i))
-            {x = y}) in
-      congr_of_EventuallyEq
-        (comp x (iff_DifferentiableAt.1 (d _))
-          ((Bundle.Trivialization.MDifferentiableAt-section_iff I e s hxe).0 hs))
-        (EventuallyEq.of_mem (IsOpen.mem-nhds (Bundle.Trivialization.IsOpen-base_set e) hxe) (
-          EqOn.fold
-            λ y hy. Bundle.Trivialization.local_frame_coeff-eq-coeff e {b = b} {s = s} hy {i = i}))
-
-pub mod MDifferentiableOn where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆}
-      ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄
-      ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
-      ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
-      {ι : Type ℓ₇} ⦃cι : Coded ι⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
-      {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-      ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} where
-    -- If `s` is differentiable on `t ⊆ e.base_set`, so is its i-th coefficient in the local frame
-    -- induced by `e`
-    pub local_frame_coeff :
-        {t : Set M} (ht : IsOpen t) (ht' : t ⊆ e.base_set)
-        (hs : MDifferentiableOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F s) t) (i : ι)
-        → MDifferentiableOn I
-            (𝓘 𝕜 𝕜)
-            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-            t
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    local_frame_coeff ht ht' hs i = fold λ x hx. MDifferentiableAt.mdifferentiable_within_at (
-        MDifferentiableAt.local_frame_coeff b (Set.Subset.unfold ht' x hx)
-          (mdifferentiable_at hs (IsOpen.mem-nhds ht hx)) i)
-
-    -- If `s` is differentiable on `e.base_set`, so is its i-th coefficient in the local frame
-    -- induced by `e`
-    pub base_set-local_frame_coeff :
-        (hs : MDifferentiableOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F s) e.base_set) (i : ι)
-        → MDifferentiableOn I
-            (𝓘 𝕜 𝕜)
-            (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-            e.base_set
-    base_set-local_frame_coeff hs i =
-        Up.LocalFrame.MDifferentiableOn.local_frame_coeff b e.open_base_set' (subset_refl _) hs i
-
-pub mod MDifferentiableAt where
   -- A section `s` of `V` is differentiable at `x ∈ e.base_set` iff each of its coefficients in a
+  -- by `e` and `b`
+  -- If `s` is differentiable at `x`, so is its i-th coefficient in the local frame near `x` induced
   -- local frame near `x` is
-  pub iff_local_frame_coeff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
-      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
-      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
-      ⦃fbFV : FiberBundle F V⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
-      {I : ModelWithCorners 𝕜 E H} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
-      {e : Bundle.Trivialization F λ (a : Bundle.TotalSpace F V). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ (b : Basis ι 𝕜 F) ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄
-      ⦃cpl𝕜 : CompleteSpace 𝕜⦄ {s : (x : M) → V x} {x' : M} (hx : x' ∈ e.base_set)
-      → MDifferentiableAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) (T% F s) x' ↔ (
-          (i : ι)
-          → MDifferentiableAt I
-              (𝓘 𝕜 𝕜)
-              (⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s)
-              x')
-  unfolding Bundle.Trivialization.local_frame_coeff
+  encodes = by_prf λ x _ _. x
   iff_local_frame_coeff {I} {e} b hx = (local_frame_coeff b hx,
-      λ hi.
-        IsLocalFrameOn.MDifferentiableAt-of_coeff_aux
-          (Bundle.Trivialization.IsLocalFrameOn-local_frame-base_set I 𝟙 e b) hi e.open_base_set'
-          hx)
-
+  instance abbrev pub encodes {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  instance pub mere {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  local_frame_coeff {𝕜} {E} {F} {ι} {I} {e} b {s} {x} hxe hs i =
+  mere = Root.mere λ x _ _. x
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₄ ℓ₅} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+  pub cont_mdiff_on' :
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffAt use const, id
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt use clm_apply
+  pub from mathlib.Data.Bundle.Bundle use TotalSpace
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty
+  pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt use comp
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffOn use const
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffAt use
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffOn use
+  pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContMDiffAt use iff_ContDiffAt
+  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiffOn use mdifferentiable_on
+  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableAt use
+  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableOn use
+  pub from mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiableOn use fold, «unfold»
+  pub from mathlib.Geometry.Manifold.MFDeriv.FDeriv.MDifferentiableAt use iff_DifferentiableAt
+  pub from mathlib.Geometry.Manifold.VectorBundle.ContMDiffSection.ContMDiffAt use
+  pub from mathlib.Geometry.Manifold.VectorBundle.ContMDiffSection.ContMDiffOn use
+  pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.MDifferentiableAt use
+  pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.MDifferentiableOn use
+  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use
+  pub from mathlib.Order.Filter.Basic.Eventually use mono, of_mem
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap use
+  pub from mathlib.Topology.FiberBundle.Trivialization.Bundle use Trivialization
+  pub from mathlib.Topology.Neighborhoods.Eventually use nhds_iff
+  pub generating' :
+  pub iff_local_frame_coeff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  pub linear_independent' : (x : M) → x ∈ u → LinearIndependent 𝕜 λ (x' : ι). s x' x
+  pub local_frame_coeff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  pub mod Finite where
+  pub mod Nonempty where
+  pub mod Pretrivialization where
+  pub mod Subset where
+  pub mod Subtype where
+  pub mod TotalSpace where
+  pub mod Trivialization where
+  pub mod Trivialization where
+  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use apply_add_hom
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearMap use pi_apply
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.LinearAlgebra.Basis.Defs.Basis use coord, map
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lapply
+  unfoldable pub from mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap use
+  unfolding Bundle.Trivialization.local_frame_coeff
+  unfolding DFunLike.coe LinearMap.pi_apply Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   `(LinearMap.pi_apply (Bundle.Trivialization.local_frame_coeff b e i)) s`.
+--   `(x : _) → V x →ₗ⟨ 𝕜 ⟩ 𝕜`, and the coefficient function of a section `s` is
+--   `b` at `x` only depends on `s` at `x`.
+--   `Bundle.Trivialization.local_frame e b i` is smooth on `e.base_set`
+--   `Bundle.Trivialization.local_frame_coeff b e i` of `s` in the local frame induced by `e` and
+--   `e.base_set`
+--   `IsLocalFrameOn.coeff hs i` is a family of fiberwise linear maps `(x : _) → V x →ₗ⟨ 𝕜 ⟩ 𝕜`. The
+--   `s ≡ ∑ λ i. (LinearMap.pi_apply (Bundle.Trivialization.local_frame_coeff b e i) s) •
+--   `t x ≡ ∑ λ i. IsLocalFrameOn.coeff hs i x (t x) • sᵢ x`, provided that `hx : x ∈ U`.
+--   `V` w.r.t. `Bundle.Trivialization.local_frame e b`: it is a family of fiberwise linear maps
+--   `⟦ LinearMap.pi_apply ⟧₂ (Bundle.Trivialization.local_frame_coeff I e b i) s` is C^k on
+--   `⟦ LinearMap.pi_apply ⟧₂ (IsLocalFrameOn.coeff hs i) t` is C^k on `U`
+--   `⟦ LinearMap.pi_apply ⟧₂ (IsLocalFrameOn.coeff hs i) t`.
+--   all of its frame coefficients are
+--   Bundle.Trivialization.local_frame e b i`
+--   coefficient function of a section `t` is
+--   for each `x ∈ U`
+--   frame coefficients are
+--   if all of its frame coefficients are
+--   its frame coefficients are
+--   local frame {sᵢ} only depends on `t` at `x`.
+--   near `x`.
+--   return the basis of `V x` induced by `e` and `b`
+--   section `t` we have `t ≡ ∑ λ i. ⟦ LinearMap.pi_apply ⟧₂ (IsLocalFrameOn.coeff hs i) t • s i`
+--   set `U ⊆ M` iff each section `s i` is C^k on `U`, and the section values `s i x` form a basis
+--   statements
+--   their coefficients at `x` w.r.t. {sᵢ} agree.
+--   Use `Bundle.Trivialization.local_frame e b i` to access the i-th section in that frame.
+-- # Local frames in a vector bundle
+-- ## Implementation notes
+-- ## Main definitions and results
+-- ## Note
+-- ## Tags
+-- * `Bundle.Trivialization.basis_at e b`: for each `x ∈ e.base_set`
+-- * `Bundle.Trivialization.ContMDiffOn-local_frame-base_set`: each section
+-- * `Bundle.Trivialization.Eventually-eq-local_frame-sum-coeff-smul e b`: near `x`, we have
+-- * `Bundle.Trivialization.local_frame e b`: the local frame on `V` induced by `e` and `b`.
+-- * `Bundle.Trivialization.local_frame_coeff b e i` describes the `i`-th coefficient of sections of
+-- * `Bundle.Trivialization.local_frame_coeff_congr e b`: the coefficient
+-- * `ContMDiffAt.iff_local_frame_coeff`: a section `s` is C^k at `x ∈ e.base_set` iff all of its
+-- * `ContMDiffOn.iff_local_frame_coeff`: a section `s` is C^k on an open set `t ⊆ e.base_set` iff
+-- * `ContMDiffOn.local_frame_coeff`: if `s` is a C^k section, each coefficient
+-- * `IsLocalFrameOn.coeff hs` describes the coefficient of sections of `V` w.r.t. {sᵢ}.
+-- * `IsLocalFrameOn.coeff-sum-eq hs t hx` proves that
+-- * `IsLocalFrameOn.coeff_congr hs`: the coefficient `IsLocalFrameOn.coeff hs i` of `t` in the
+-- * `IsLocalFrameOn.ContMDiffAt-of_coeff hs`: a section `t` is C^k at `x ∈ U`
+-- * `IsLocalFrameOn.ContMDiffOn-of_coeff hs`: a section `t` is C^k on `U` if each coefficient
+-- * `IsLocalFrameOn.ContMDiffOn-of_coeff`: a section `t` is C^k on an open set `t ⊆ U` iff all of
+-- * `IsLocalFrameOn.eq_iff_coeff hs`: two sections `t` and `t'` are equal at `x` if and only if
+-- * `IsLocalFrameOn.Eventually-eq-sum-coeff-smul hs`: for a local frame {sᵢ} near `x`, for each
+-- * `IsLocalFrameOn.to_basis_at hs`: for each `x ∈ U`, the vectors `sᵢ x` form a basis of `F`
+-- * `IsLocalFrameOn`: a family of sections `s i` of `V → M` is called a **C^k local frame** on a
+-- * `MDifferentiable` versions of the previous three
+-- - each section `s i` is C^k on `U`.
+-- - the section values `s i x` form a basis for each `x ∈ U`,
+-- `e.base_set` such that {sᵢ x} is a basis of `V x` for each `x ∈ e.base_set`. Any section `s` of
+-- `e` can be uniquely written as s = ∑_i f^i sᵢ near `x`, and `s` is smooth at `x` iff the
+-- `IsLocalFrameOn` for a collection of sections to be a local frame on a set, and define basic
+-- `s i` of `V → M` is called a **C^k local frame** on a set `U ⊆ M` iff each section `s i` is C^k
+-- A family of sections `s i` of `V → M` is called a **C^k local frame** on a set `U ⊆ M` iff
+-- Authors: Patrick Massot, Michael Rothgang
+-- complete field).
+-- Copyright (c) 2025 Michael Rothgang. All rights reserved.
+-- frame** on `V` w.r.t. `e` and `b`, i.e. a collection of sections `sᵢ` of `V` which is smooth on
+-- functions f^i are.
+-- Given a basis `b` for `F` and a local trivialization `e` for `V`, we construct a **smooth local
+-- In the following lemmas, let `e` be a compatible local trivialization of `V`, and `b` a basis of
+-- In this file, we prove the latter statement for finite-rank bundles (with coefficients in a
+-- Let `V → M` be a finite rank smooth vector bundle with standard fiber `F`. A family of sections
+-- Local frames use the junk value pattern: they are defined on all of `M`, but their value is
+-- Modified by Anthropic, 2026-12-13
+-- notions (such as the coefficients of a section w.r.t. a local frame, and checking the smoothness
+-- of `t` via its coefficients in a local frame).
+-- on `U`, and the section values `s i x` form a basis for each `x ∈ U`. We define a predicate
+-- only meaningful on the set on which they are a local frame.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Suppose {sᵢ} is a local frame on `U`, and `hs : IsLocalFrameOn s U`.
+-- the model fiber `F`.
+-- This file proves smoothness criteria in terms of coefficients for local frames induced by a
+-- trivialization.
+-- vector bundle, local frame, smoothness
 -- ── rulesets
+abbrev pub IsLocalFrameOnᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Group.Constructions use Prod-normed_add_comm_group
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_normed_space
+from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
+from mathlib.Data.Bundle use Bundle-TotalSpace-coded, T%
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Geometry.Manifold.ChartedSpace use
+from mathlib.Geometry.Manifold.ContMDiff.Defs use ContMDiffAt, ContMDiffOn
+from mathlib.Geometry.Manifold.IsManifold.Basic use ModelWithCorners, 𝓘
+from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiableAt, MDifferentiableOn
+from mathlib.Geometry.Manifold.VectorBundle.Basic use
+from mathlib.Instances.Parts.Analysis use
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
+from mathlib.Topology.FiberBundle.Basic use
+from mathlib.Topology.VectorBundle.Basic use VectorBundle, trivialization_linear
+IsLocalFrameOnᵖ I F n s u = ⟪ IsLocalFrameOn I F n s u ⟫
+mod Basis where
+mod ContDiffAt where
+mod Eventually where
+mod Finsupp where
+mod LinearMap where
+mod Module where
+mod Nat where
+mod Root where
+mod Set where
+pub from IsLocalFrameOn use encodes as IsLocalFrameOn-encodes, mere as IsLocalFrameOn-mere
+pub mod Bundle where
+pub mod Bundle where
+pub mod ContMDiffAt where
+pub mod ContMDiffAt where
+pub mod ContMDiffOn where
+pub mod ContMDiffOn where
+pub mod IsLocalFrameOn {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+pub mod MDifferentiableAt where
+pub mod MDifferentiableAt where
+pub mod MDifferentiableAt where
+pub mod MDifferentiableOn where
+pub mod MDifferentiableOn where
+pub record IsLocalFrameOn {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
 pub ruleset simps = (Bundle.Trivialization.local_frame_apply_of_mem-base_set,
-    IsLocalFrameOn.to_basis_at-coe, IsLocalFrameOn.coeff_apply_of_not_mem,
-    Bundle.Trivialization.local_frame_coeff_apply_of_not_mem-base_set,
-    Bundle.Trivialization.local_frame_coeff_apply_of_mem-base_set,
-    IsLocalFrameOn.coeff_apply_of_mem)
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+use mathlib.Data.Fintype.Defs.Finset
+use mathlib.Data.Fintype.EquivFin.Fintype
+use mathlib.Data.Set.Operations.EqOn
+use mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffWithinAt
+use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
+use mathlib.Geometry.Manifold.VectorBundle as Up
+use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
+use mathlib.LinearAlgebra.Span.Defs.Submodule
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Filter.Basic.EventuallyEq
+use mathlib.Topology.FiberBundle.Basic.FiberBundle
+use mathlib.Topology.Neighborhoods.IsOpen

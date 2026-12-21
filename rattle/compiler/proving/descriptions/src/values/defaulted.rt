@@ -1,273 +1,273 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A witness that a `dyn` hides. Its trait's clauses see it at its default members.
 
-use super::inherited::open_routes;
-use super::{
-    Arguments, Node, Region, Trail, Value, Values, bindings, fixed_part, fixed_within, if_described,
-};
-use crate::Error;
-use types::{Awaited, BoundRef, Head, HeadRef, Part, PartRef, TraitRef};
-use walk::OwnedPreorder;
 
-/// `Future`'s part after `Self`.
-const OUTPUT: usize = 1;
 
-/// What is fixed below a witness, each after its route from there.
-type Below<'a> = Vec<(Vec<usize>, Value<'a>)>;
 
-/// Each completes the witness that it names first. The number is how many bounds lead to its parts.
-#[derive(Drop)]
-enum Job<'a> {
-    AddPart(Value<'a>, Value<'a>),
-    AddBound(Value<'a>, BoundRef<'a>, Arguments<'a>, Below<'a>, usize),
-    /// The arguments are the trait's, and then the witness.
-    FillTables(Value<'a>, Arguments<'a>, usize),
-}
 
-impl<'a> Values<'a> {
-    /// `subject` is the first argument, and `types` are its associated types, in order. They end
-    /// with one for each of the trait's [`open_routes`].
-    pub fn defaulted(
-        &mut self,
-        of: TraitRef<'a>,
-        subject: &Value<'a>,
-        arguments: &Arguments<'a>,
-        types: &[Value<'a>],
-    ) -> Result<Value<'a>, Error> {
-        self.defaulted_with(of, subject, arguments, types, None)
-    }
 
-    /// The same, but a bound on another type may leave an associated type open if no method reads it. The
-    /// subject then stands in for it.
-    pub fn defaulted_in_dyn(
-        &mut self,
-        of: TraitRef<'a>,
-        subject: &Value<'a>,
-        arguments: &Arguments<'a>,
-        types: &[Value<'a>],
-    ) -> Result<Value<'a>, Error> {
-        let unread = if of.methods_read_a_bound() {
-            None
-        } else {
-            Some(subject)
-        };
-        self.defaulted_with(of, subject, arguments, types, unread)
-    }
 
-    fn defaulted_with(
-        &mut self,
-        of: TraitRef<'a>,
-        subject: &Value<'a>,
-        arguments: &Arguments<'a>,
-        types: &[Value<'a>],
-        unread: Option<&Value<'a>>,
-    ) -> Result<Value<'a>, Error> {
-        if !of.can_spell_out_members() {
-            return Err(Error::AtSearchLimit);
-        }
 
-        let (routes, mut below) = (open_routes(of), Vec::new());
-        let mut position = types.len().saturating_sub(routes.len());
-        for route in routes {
-            below.push((
-                route,
-                types.get(position).cloned().ok_or(Error::NotDescribedYet)?,
-            ));
-            position = position.saturating_add(1);
-        }
 
-        let mut trail = Trail::new(self.items);
-        let (witness, jobs) = self.start_defaulted(
-            of,
-            subject,
-            arguments,
-            types,
-            &below,
-            trail.enter(0, of)?,
-        )?;
-        let mut agenda = OwnedPreorder::over(jobs);
-        while let Some(job) = agenda.next() {
-            match &job {
-                Job::AddPart(owner, part) => self.add_part(owner, part),
-                Job::AddBound(owner, bound, at, below, depth) => {
-                    let deeper = trail.enter(*depth, bound.of)?;
-                    agenda.enter(self.add_bound(
-                        owner,
+
+
+
+
+
+
+
+
+
+                        (below.clone(), unread),
                         *bound,
                         at,
-                        (below.clone(), unread),
                         deeper,
-                    )?);
-                }
-                Job::FillTables(owner, inside, depth) => agenda.enter(self.fill_tables(
-                    owner, inside, *depth,
-                )?),
-            }
-        }
-        Ok(witness)
-    }
-
-    /// The witness, and the jobs that complete it.
-    fn start_defaulted(
-        &mut self,
-        of: TraitRef<'a>,
-        subject: &Value<'a>,
-        arguments: &Arguments<'a>,
-        types: &[Value<'a>],
-        below: &Below<'a>,
-        depth: usize,
-    ) -> Result<(Value<'a>, Vec<Job<'a>>), Error> {
-        let mut types = types.iter();
-        let witness = self.add(Node::Defaulted(of, arguments.clone(), vec![subject.clone()]));
-        let mut inside = arguments.clone();
-        inside.values.push(witness.clone());
-
-        let mut jobs = Vec::new();
-        for (index, part) in of.parts().into_iter().enumerate().skip(1) {
-            let owner = witness.clone();
-            jobs.push(match part {
-                PartRef::Type(_) => Job::AddPart(
-                    owner,
-                    types.next().cloned().ok_or(Error::NotDescribedYet)?,
-                ),
-                PartRef::Witness(bound) if of.leaves_out(index) => Job::AddPart(
-                    owner,
-                    self.left_out(bound.of),
-                ),
-                PartRef::Witness(_) if let Some(shared) = part_in(below, index) => Job::AddPart(
-                    owner, shared,
-                ),
-                PartRef::Witness(bound) => Job::AddBound(
-                    owner,
-                    bound,
-                    inside.clone(),
-                    fixed_within(below, index),
-                    depth,
-                ),
-                PartRef::Family(family) => {
-                    let (family, mut parts) = (if_described(family)?, vec![subject.clone()]);
-                    if family.get().has_type() && of.awaited_at(family.index()).is_none() {
+                        None => unread.cloned().ok_or(Error::NotDescribedYet)?,
+                        owner,
                         parts.push(types.next().cloned().ok_or(Error::NotDescribedYet)?);
-                    }
-                    let table = Node::Defaulted(family.as_trait(), Arguments::none(), parts);
+                        Some(given) => given,
+                    )?);
+                    agenda.enter(self.add_bound(
+                    bound,
+                    depth,
+                    fixed_within(below, index),
+                    if family.get().has_type() && of.awaited_at(family.index()).is_none() {
+                    inside.clone(),
                     Job::AddPart(owner, self.add(table))
-                }
-            });
-        }
-        jobs.push(Job::FillTables(witness.clone(), inside, depth));
-        Ok((witness, jobs))
-    }
-
-    fn fill_tables(
-        &mut self,
-        witness: &Value<'a>,
-        inside: &Arguments<'a>,
-        depth: usize,
-    ) -> Result<Vec<Job<'a>>, Error> {
-        let mut jobs = Vec::new();
-        for (family, table) in self.families_of(witness)? {
-            let at = inside.clone().with_arguments(family.get().lifetime_count());
-            if let Some(of) = self.trait_of(witness)
-                && let Some(it) = of.awaited_at(family.index())
-                && family.get().has_type()
-            {
-                let object = self.object_for(it, &at)?;
-                self.add_part(&table, &object);
-            }
-            for part in family.as_trait().parts() {
-                if let PartRef::Witness(bound) = part {
                     jobs.push(Job::AddBound(table.clone(), bound, at.clone(), Vec::new(), depth));
-                }
-            }
-        }
-        Ok(jobs)
-    }
-
-    /// The `dyn Future<Output = ..> + Drop` that stands for a method's future.
-    fn object_for(&mut self, it: Awaited<'a>, at: &Arguments<'a>) -> Result<Value<'a>, Error> {
-        let output = fixed_part(it.future.1.ty, OUTPUT).ok_or(Error::NotDescribedYet)?;
-        let (mut listed, fixed) = (Arguments::none(), vec![self.evaluate(output, at)?]);
-        listed.regions.push(Region::Static);
-        listed.values.push(self.listed_as(it.future.1, fixed, at));
-        listed
-            .values
-            .push(self.listed_as(it.drop.1, Vec::new(), at));
-        Ok(self.add(Node::Built(HeadRef::Plain(Head::Dyn), listed)))
-    }
-
-    fn listed_as(
-        &mut self,
-        bound: BoundRef<'a>,
-        fixed: Vec<Value<'a>>,
-        at: &Arguments<'a>,
-    ) -> Value<'a> {
-        let mut own = Arguments::none();
-        own.values = fixed;
-        own.levels = at.levels_of(bound.ty);
-        self.add(Node::Built(
-            HeadRef::Bound {
-                of: bound.of,
+                    let (family, mut parts) = (if_described(family)?, vec![subject.clone()]);
+                    let deeper = trail.enter(*depth, bound.of)?;
+                    let table = Node::Defaulted(family.as_trait(), Arguments::none(), parts);
+                    None => match part_in(&below, index) {
+                    owner,
+                    owner,
+                    owner,
+                    owner, inside, *depth,
+                    owner, shared,
+                    self.left_out(bound.of),
+                    Some(fixed) => self.evaluate(fixed, at)?,
+                    types.next().cloned().ok_or(Error::NotDescribedYet)?,
+                    }
+                    },
+                && family.get().has_type()
+                && let Some(it) = of.awaited_at(family.index())
+                ),
+                ),
+                ),
+                ),
+                )?),
+                below.push((route, self.evaluate(ty, at)?));
                 binds: 0,
                 has_self: false,
-            },
-            own,
-        ))
-    }
-
-    fn add_bound(
-        &mut self,
-        owner: &Value<'a>,
-        bound: BoundRef<'a>,
-        at: &Arguments<'a>,
-        (mut below, unread): (Below<'a>, Option<&Value<'a>>),
-        depth: usize,
-    ) -> Result<Vec<Job<'a>>, Error> {
-        let open = open_routes(bound.of);
-        for (route, ty) in bindings(bound.ty) {
-            if leads_to_any(&route, &open) {
-                below.push((route, self.evaluate(ty, at)?));
-            }
-        }
-
-        let mut types = Vec::new();
-        for (index, part) in bound.of.get().parts().iter().enumerate().skip(1) {
-            if let Part::Type(_) = part {
+                if let PartRef::Witness(bound) = part {
+                Job::AddBound(owner, bound, at, below, depth) => {
+                Job::AddPart(owner, part) => self.add_part(owner, part),
+                Job::FillTables(owner, inside, depth) => agenda.enter(self.fill_tables(
+                let object = self.object_for(it, &at)?;
+                of: bound.of,
+                PartRef::Family(family) => {
+                PartRef::Type(_) => Job::AddPart(
+                PartRef::Witness(_) if let Some(shared) = part_in(below, index) => Job::AddPart(
+                PartRef::Witness(bound) => Job::AddBound(
+                PartRef::Witness(bound) if of.leaves_out(index) => Job::AddPart(
+                route,
+                self.add_part(&table, &object);
+                types.get(position).cloned().ok_or(Error::NotDescribedYet)?,
                 types.push(match fixed_part(bound.ty, index) {
-                    Some(fixed) => self.evaluate(fixed, at)?,
-                    None => match part_in(&below, index) {
-                        Some(given) => given,
-                        None => unread.cloned().ok_or(Error::NotDescribedYet)?,
-                    },
+                }
+                }
+                }
                 });
-            }
-        }
-        let (subject, arguments) = self.first_and_arguments(bound.ty, bound.subject, at)?;
-        let (witness, mut jobs) = self.start_defaulted(
-            bound.of, &subject, &arguments, &types, &below, depth,
-        )?;
-        jobs.push(Job::AddPart(owner.clone(), witness));
-        Ok(jobs)
-    }
-}
-
-fn part_in<'a>(below: &Below<'a>, index: usize) -> Option<Value<'a>> {
-    for (route, value) in below {
-        if let &[only] = route.as_slice()
             && only == index
-        {
+            &below,
+            ));
+            .push(self.listed_as(it.drop.1, Vec::new(), at));
+            .values
+            arguments,
+            below.push((
+            bound.of, &subject, &arguments, &types, &below, depth,
+            for part in family.as_trait().parts() {
+            HeadRef::Bound {
+            if leads_to_any(&route, &open) {
+            if let Part::Type(_) = part {
+            if let Some(of) = self.trait_of(witness)
+            jobs.push(match part {
+            let at = inside.clone().with_arguments(family.get().lifetime_count());
+            let owner = witness.clone();
+            match &job {
+            None
+            of,
+            own,
+            position = position.saturating_add(1);
+            return Err(Error::AtSearchLimit);
             return Some(value.clone());
-        }
-    }
-    None
-}
-
-fn leads_to_any(start: &[usize], routes: &[Vec<usize>]) -> bool {
-    for route in routes {
-        if route.as_slice().starts_with(start) {
             return true;
+            Some(subject)
+            subject,
+            trail.enter(0, of)?,
+            types,
+            {
+            }
+            }
+            }
+            }
+            }
+            });
+            },
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        (mut below, unread): (Below<'a>, Option<&Value<'a>>),
+        ))
+        )?;
+        )?;
+        arguments: &Arguments<'a>,
+        arguments: &Arguments<'a>,
+        arguments: &Arguments<'a>,
+        arguments: &Arguments<'a>,
+        at: &Arguments<'a>,
+        at: &Arguments<'a>,
+        below: &Below<'a>,
+        bound: BoundRef<'a>,
+        bound: BoundRef<'a>,
+        depth: usize,
+        depth: usize,
+        depth: usize,
+        fixed: Vec<Value<'a>>,
+        for (family, table) in self.families_of(witness)? {
+        for (index, part) in bound.of.get().parts().iter().enumerate().skip(1) {
+        for (index, part) in of.parts().into_iter().enumerate().skip(1) {
+        for (route, ty) in bindings(bound.ty) {
+        for route in routes {
+        if !of.can_spell_out_members() {
+        if let &[only] = route.as_slice()
+        if route.as_slice().starts_with(start) {
+        inside.values.push(witness.clone());
+        inside: &Arguments<'a>,
+        jobs.push(Job::AddPart(owner.clone(), witness));
+        jobs.push(Job::FillTables(witness.clone(), inside, depth));
+        let (mut listed, fixed) = (Arguments::none(), vec![self.evaluate(output, at)?]);
+        let (routes, mut below) = (open_routes(of), Vec::new());
+        let (subject, arguments) = self.first_and_arguments(bound.ty, bound.subject, at)?;
+        let (witness, jobs) = self.start_defaulted(
+        let (witness, mut jobs) = self.start_defaulted(
+        let mut agenda = OwnedPreorder::over(jobs);
+        let mut inside = arguments.clone();
+        let mut jobs = Vec::new();
+        let mut jobs = Vec::new();
+        let mut own = Arguments::none();
+        let mut position = types.len().saturating_sub(routes.len());
+        let mut trail = Trail::new(self.items);
+        let mut types = types.iter();
+        let mut types = Vec::new();
+        let open = open_routes(bound.of);
+        let output = fixed_part(it.future.1.ty, OUTPUT).ok_or(Error::NotDescribedYet)?;
+        let unread = if of.methods_read_a_bound() {
+        let witness = self.add(Node::Defaulted(of, arguments.clone(), vec![subject.clone()]));
+        listed
+        listed.regions.push(Region::Static);
+        listed.values.push(self.listed_as(it.future.1, fixed, at));
+        of: TraitRef<'a>,
+        of: TraitRef<'a>,
+        of: TraitRef<'a>,
+        of: TraitRef<'a>,
+        Ok((witness, jobs))
+        Ok(jobs)
+        Ok(jobs)
+        Ok(self.add(Node::Built(HeadRef::Plain(Head::Dyn), listed)))
+        Ok(witness)
+        own.levels = at.levels_of(bound.ty);
+        own.values = fixed;
+        owner: &Value<'a>,
+        self.add(Node::Built(
+        self.defaulted_with(of, subject, arguments, types, None)
+        self.defaulted_with(of, subject, arguments, types, unread)
+        subject: &Value<'a>,
+        subject: &Value<'a>,
+        subject: &Value<'a>,
+        subject: &Value<'a>,
+        types: &[Value<'a>],
+        types: &[Value<'a>],
+        types: &[Value<'a>],
+        types: &[Value<'a>],
+        unread: Option<&Value<'a>>,
+        while let Some(job) = agenda.next() {
+        witness: &Value<'a>,
+        {
         }
-    }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        };
+    ) -> Result<(Value<'a>, Vec<Job<'a>>), Error> {
+    ) -> Result<Value<'a>, Error> {
+    ) -> Result<Value<'a>, Error> {
+    ) -> Result<Value<'a>, Error> {
+    ) -> Result<Vec<Job<'a>>, Error> {
+    ) -> Result<Vec<Job<'a>>, Error> {
+    ) -> Value<'a> {
+    /// `subject` is the first argument, and `types` are its associated types, in order. They end
+    /// subject then stands in for it.
+    /// The `dyn Future<Output = ..> + Drop` that stands for a method's future.
+    /// The arguments are the trait's, and then the witness.
+    /// The same, but a bound on another type may leave an associated type open if no method reads it. The
+    /// The witness, and the jobs that complete it.
+    /// with one for each of the trait's [`open_routes`].
+    AddBound(Value<'a>, BoundRef<'a>, Arguments<'a>, Below<'a>, usize),
+    AddPart(Value<'a>, Value<'a>),
+    Arguments, Node, Region, Trail, Value, Values, bindings, fixed_part, fixed_within, if_described,
     false
+    FillTables(Value<'a>, Arguments<'a>, usize),
+    fn add_bound(
+    fn defaulted_with(
+    fn fill_tables(
+    fn listed_as(
+    fn object_for(&mut self, it: Awaited<'a>, at: &Arguments<'a>) -> Result<Value<'a>, Error> {
+    fn start_defaulted(
+    for (route, value) in below {
+    for route in routes {
+    None
+    pub fn defaulted(
+    pub fn defaulted_in_dyn(
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A witness that a `dyn` hides. Its trait's clauses see it at its default members.
+/// `Future`'s part after `Self`.
+/// Each completes the witness that it names first. The number is how many bounds lead to its parts.
+/// What is fixed below a witness, each after its route from there.
+const OUTPUT: usize = 1;
+enum Job<'a> {
+fn leads_to_any(start: &[usize], routes: &[Vec<usize>]) -> bool {
+fn part_in<'a>(below: &Below<'a>, index: usize) -> Option<Value<'a>> {
+impl<'a> Values<'a> {
+type Below<'a> = Vec<(Vec<usize>, Value<'a>)>;
+use crate::Error;
+use super::inherited::open_routes;
+use super::{
+use types::{Awaited, BoundRef, Head, HeadRef, Part, PartRef, TraitRef};
+use walk::OwnedPreorder;
 }
+}
+}
+}
+};

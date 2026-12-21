@@ -1,35 +1,35 @@
+
+
+
+
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        now.name λ name-at. AreSafe now.self.now name-at;
+        λ position-at. AreSteps now.self.now position-at;
+        λ position-at. Unit;
+      loops.Ranged now.name-initial (λ at. now.name-initial ≤ now.name-end → at ≤ now.name-end)
+      loops.Ranged now.position-initial
+      loops.Ranged now.position-initial
+    goal.improve-thread-picks-check-impl-Pick-a-are_safe-given {0}
+    goal.improve-thread-picks-check-impl-Pick-a-are_steps-given {0}
+    goal.improve-thread-picks-check-impl-Pick-a-leaves-given {0}
+  loop-name = λ now.
+  loop-position = λ now.
+  loop-position = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Check {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.flat.crate.given {𝓁} as goal
-from Rattle.flat.specs.Picking.Checking use AreSafe, AreSteps
-use Rattle.goal_lemmas.specs.Loops as loops
-
 abbrev pub improve-thread-picks-check-impl-Pick-a-are_safe :
-    goal.improve-thread-picks-check-impl-Pick-a-are_safe-given {0}
-improve-thread-picks-check-impl-Pick-a-are_safe = record {
-  loop-name = λ now.
-      loops.Ranged now.name-initial (λ at. now.name-initial ≤ now.name-end → at ≤ now.name-end)
-        now.name λ name-at. AreSafe now.self.now name-at;
-}
-
 abbrev pub improve-thread-picks-check-impl-Pick-a-are_steps :
-    goal.improve-thread-picks-check-impl-Pick-a-are_steps-given {0}
-improve-thread-picks-check-impl-Pick-a-are_steps = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. AreSteps now.self.now position-at;
-}
-
 abbrev pub improve-thread-picks-check-impl-Pick-a-leaves :
-    goal.improve-thread-picks-check-impl-Pick-a-leaves-given {0}
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.flat.specs.Picking.Checking use AreSafe, AreSteps
+from RattleGenerated.Prelude use ThisTarget
+improve-thread-picks-check-impl-Pick-a-are_safe = record {
+improve-thread-picks-check-impl-Pick-a-are_steps = record {
 improve-thread-picks-check-impl-Pick-a-leaves = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
+mod Check {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.flat.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}
 }

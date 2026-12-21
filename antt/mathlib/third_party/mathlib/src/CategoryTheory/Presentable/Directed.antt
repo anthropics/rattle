@@ -1,51 +1,1338 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # `κ`-filtered categories and `κ`-directed poset
---
--- In this file, we formalize the proof by Deligne (SGA 4 I 8.1.6) that for
--- any (small) filtered category `J`, there exists a final functor `F : α ⥤ 𝒥`
--- where `α` is a directed partially ordered set (`IsFiltered.exists_IsDirected`).
--- The construction applies more generally to `κ`-filtered categories and
--- `κ`-directed posets (`IsCardinalFiltered.exists_Cardinal_directed`).
---
--- Note: the argument by Deligne is reproduced (without reference) in the book
--- by Adámek and Rosický (theorem 1.5), but with a mistake:
--- the construction by Deligne involves considering diagrams
--- (see `IsCardinalFiltered.exists_cardinal_directed-DiagramWithUniqueTerminal`)
--- which are not necessarily *subcategories* (the class of morphisms `W` does not
--- have to be multiplicative.)
---
--- ## References
--- * [Alexander Grothendieck and Jean-Louis Verdier, *Exposé I : Préfaisceaux*,
---   SGA 4 I 8.1.6][sga-4-tome-1]
--- * [Adámek, J. and Rosický, J., *Locally presentable and accessible
---   categories*][Adamek_Rosicky_1994]
 
-use mathlib.Basic.Logic.Basic.Classical
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.CategoryTheory.Category.Basic.Category
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                              (D k).is_terminal f hk (u k)))))))
+                                            exists_cardinal_directed-Diagram-IsTerminal-comm_assoc
+                                          in_eq (
+                                        in_and (Wφ k b t) (
+                                      D.is_terminal g hg v))))))
+                                      in_and (Wφ k a s) (
+                                    exists_cardinal_directed-Diagram-IsTerminal-comm_assoc
+                                    exists_cardinal_directed-Diagram-src (D k).to_diagram hk in
+                                    exists_cardinal_directed-Diagram-tgt (D k).to_diagram hk in
+                                    in_ex (φ k b t) (
+                                  (in_eq (
+                                  in_ex (φ k a s) (
+                                  let s =
+                                  let t =
+                                (in_and pid (in_and pid (in_eq (Category.comp-id (𝟙⟨ 𝒥 ⟩ m₁))))))))
+                                (in_and W₁ (in_and W₁ (in_eq (Category.comp-id _))))))
+                                in_and (in_right (MorphismProperty.of_homs-mk (k, D.tgt' i k g hg)))
+                                λ k hk.
+                              (hX : El (D.P X)) → Arrow.mk g ≐ Arrow.mk (φ (X, hX))}
+                              (in_and pid (in_eq (Category.comp-id (φ x))))))) in
+                              (in_and W₁ (in_eq (Category.comp-id _)))));
+                              (l₁ l₂ : z ⟶⟨ 𝒥 ⟩ m) → El (G.W z m l₁) → El (G.W z m l₂) → l₁ ≐ l₂)
+                              (λ _. in_eq refl) h))))
+                              exists_Cardinal_directed-eq-id_of_D₂-W D hι u hD hl₁
+                              in_and (in_right (MorphismProperty.of_homs-mk (i, D.src' i k g hg))) (
+                              in_ex (𝟙⟨ 𝒥 ⟩ m)
+                              in_ex (𝟙⟨ 𝒥 ⟩ m₁)
+                              obtain ((MorphismProperty.i_sup_iff (λ (k : ι). (D k).W) f).0 e)
+                              {motive = λ X _ _ _. El (D.P X) → El (D.P m₁)} (λ _ p. p) h hk)))
+                              {motive = λ X Y g _. Arrow.mk g ≐ Arrow.mk (𝟙⟨ 𝒥 ⟩ m₁)}
+                              ∀ᵖ λ (p : b ≐ m). g ≫ eq_to_hom i𝒥 p ≡ᵖ φ i a q)
+                              ∙ sym (exists_Cardinal_directed-eq-id_of_D₂-W D hι u hD hl₂)))
+                            (in_ex (𝟙⟨ 𝒥 ⟩ m) W₁))
+                            (in_right (ObjectProperty.of_obj-mk PUnit.unit))
+                            (l₁ l₂ : X ⟶⟨ 𝒥 ⟩ m₁) → El (D₄.W X m₁ l₁) → El (D₄.W X m₁ l₂) → l₁ ≐ l₂}
+                            (out_eq (of_homs-elim e (λ a _ _. a ≡ᵖ m) λ _. in_refl)) hj)))
+                            (out_eq e)
+                            (λ e.
+                            (λ l₁ l₂ hl₁ hl₂. in_eq (
+                            (λ x hX. in_eq refl) h hk))) in
+                            (λ z.
+                            in_and (in_right (MorphismProperty.of_homs-mk x))
+                            in_and (Wφ x.fst x.snd.0 x.snd.1)
+                            in_eq (out_eq (H i j hi l₁ hl₁) ∙ sym (out_eq (H i j hi l₂ hl₂))))
+                            in_eq (rw (etr p, Category.comp-id) (h.1 x.fst i x.snd.0 x.snd.1 q)))
+                            in_ex (φ (k, D.tgt' i k g hg)) (
+                            in_ex (𝟙⟨ 𝒥 ⟩ m₁) (
+                            l₁ l₂ hl₁ hl₂)
+                            MorphismProperty.of_homs-rec
+                            MorphismProperty.of_homs-rec
+                            {motive = λ X Y g _.
+                            {X = λ x. j} λ i. 𝟙⟨◌⟩ 𝒥 j)
+                            λ e. of_homs-elim e R λ _. in_ex (𝟙⟨ 𝒥 ⟩ m) (
+                            ∀ᵖ λ (q : El ((D i).P a)).
+                          (MorphismProperty.of_homs {ℓ, ℓ, 0} {C = J} ⦃𝒞 = 𝒥⦄ {ι = Unit'}
+                          (MorphismProperty.of_homs-rec {motive = λ X Y g _. El (M X Y g)} λ _.
+                          (rw (Q m) (in_right in_refl))
+                          (λ _ l₁ l₂ e₁ e₂. in_eq (out_eq (B l₁ e₁) ∙ sym (out_eq (B l₂ e₂)))) hk l₁
+                          (λ a b g.
+                          (λ hg. in_ex (φ (i, D.src' i k g hg)) (
+                          (λ x. in_all λ q. in_all λ p.
+                          exists_cardinal_directed-Diagram-IsTerminal-lift hk
+                          f.hom).0
+                          in_ex (𝟙⟨ 𝒥 ⟩ m) (
+                          in_ex (𝟙⟨ 𝒥 ⟩ m₁) (
+                          l₂ e₁ e₂)
+                          MorphismProperty.of_homs-rec
+                          obtain (out_ex e) λ i hi.
+                          or_elim (out_or e)
+                          out_eq (
+                          subst
+                          subst (λ z. El ((D i).P z))
+                          subst (λ z. El (∃ᵖ λ (l : z ⟶⟨ 𝒥 ⟩ m). G.W z m l)) (out_eq e)
+                          {motive = λ X _.
+                          ≫ exists_cardinal_directed-Diagram-IsTerminal-lift D.is_terminal h)))
+                        (Arrow.mk_inj m₁ m₁).0 (
+                        (Preorder.small_category (Ordinal.ToType (Cardinal.ord κ))),
+                        (λ e.
+                        (λ e.
+                        (λ e. obtain (out_ex e) λ i hi. in_ex (φ i j hi) (Wφ i j hi))
+                        ex_falso (hD k (exists_cardinal_directed-Diagram-tgt (D k).to_diagram hk)))
+                        exists_cardinal_directed-Diagram-IsTerminal-lift hj {j = m}
+                        h)) in
+                        hD i (
+                        hf)))))))) ∣₁);
+                        in_ex (φ x) (
+                        ObjectProperty.of_obj-rec ⦃catC = _⦄
+                        of_homs-elim e
+                        or_elim (out_or hg)
+                        out_eq (
+                        {motive = λ X _. El (∃ᵖ λ (l : X ⟶⟨ 𝒥 ⟩ m₁). D₄.W X m₁ l)}
+                        λ _. in_eq refl);
+                        λ _. in_ex (𝟙⟨ 𝒥 ⟩ m₁) pid))
+                        λ e.
+                        λ e.
+                        λ e. of_homs-elim e R λ x. in_ex (φ x.fst x.snd.0 x.snd.1) (
+                        λ h. absurd (h₁ (
+                        ≫ exists_cardinal_directed-Diagram-IsTerminal-lift (D i).is_terminal hi)))
+                        ⬝ hj
+                        ⬝ in_refl))) in
+                      ((MorphismProperty.i_sup_iff (λ (k : ι). (D k).W) f).1 (∣ (i, hf) ∣₁))))
+                      (Arrow.mk_inj k m₁).0 (
+                      (D.top, exists_cardinal_directed-Diagram-IsTerminal-prop D.is_terminal)))
+                      (h.0 i).false' (
+                      (IsFiltered.coeq_condition (f₁ ≫ t) (f₂ ≫ t)))) ∣₁) ∣₁)
+                      (MorphismProperty.Arrow.mk-mem-to_set_iff
+                      (MorphismProperty.of_homs-rec {motive = λ X Y g _. El (M X Y g)} λ x.
+                      (ObjectProperty.of_obj-rec ⦃catC = _⦄
+                      (ObjectProperty.of_obj-rec ⦃catC = _⦄ {motive = λ X _. X ≐ m₁}
+                      (out_eq (
+                      (Preorder.small_category (Ordinal.ToType (Cardinal.ord κ))))
+                      (λ e. obtain ((MorphismProperty.i_sup_iff (λ (k : ι). (D k).W) f).0 e) λ k hk.
+                      (λ h. absurd (hne (
+                      (λ hg.
+                      (λ hk. in_eq (out_eq (A k hk l₁ e₁) ∙ sym (out_eq (A k hk l₂ e₂))))
+                      (λ hk. in_ex (φ (k, hk)) (in_right (MorphismProperty.of_homs-mk (k, hk))))
+                      e.0,
+                      MorphismProperty.of_homs-rec {motive = λ X _ _ _. El (D.P X)} (λ x. x.1)
+                      or_elim (out_or (rw (Q j) at hj))
+                      or_elim (out_or (rw (Q j) at hj))
+                      or_elim (out_or h) (λ h. absurd (h₁ (D.tgt' k m₁ l h)))
+                      or_elim (out_or hf)
+                      λ e. ex_falso (
+                      λ h. in_eq (
+                      λ hk.
+                      ⦃oX = PartialOrder-to_preorder⦄ {x = D} {y = D'} (hom_of_le le))
+                    ((MorphismProperty.of_homs_iff (λ x. 𝟙⟨◌⟩ 𝒥 j) f.hom).0 (
+                    (Category.id-comp v) in
+                    (CategoryTheory.Prod.fst 𝒥
+                    (hL, HasCardinalLt.of_Finite shape.R.carrier κ hκ0)),
+                    (out_or (rw (Q j) at (exists_cardinal_directed-Diagram-IsTerminal-prop hj)))
+                    (rw (Category.assoc f₁ t, Category.assoc f₂ t) at
+                    (λ e. obtain (out_ex e) λ i hi. ex_falso (
+                    (λ h.
+                    (λ j hj l₁ l₂ hl₁ hl₂.
+                    (λ j hj.
+                    hom_of_le (Order.le-succ e.1));
+                    in_and (MorphismProperty.of_homs-mk PUnit.unit) (in_eq (Category.comp-id _))))))
+                    le_of_hom {X = exists_cardinal_directed-DiagramWithUniqueTerminal J κ}
+                    MorphismProperty.of_homs-mk
+                    or_elim (out_or (exists_cardinal_directed-Diagram-IsTerminal-prop hk))
+                    or_elim (out_or e)
+                    or_elim (out_or h) (λ h. absurd (h₁ (D.src' m₁ m₁ l h)))
+                    or_elim (out_or hg)
+                    or_elim (out_or hk)
+                    or_elim (out_or hk)
+                    out_eq (h₂ j t (Exists.choose (h₁ j t)) lj (Exists.choose_spec (h₁ j t)) hlj))
+                    rw (etr in_refl, Category.comp-id) at
+                    λ a b f hf.
+                    λ e. in_eq (sym (out_eq e));
+                    λ h. in_eq (
+                    ⋙ CategoryTheory.Prod.fst 𝒥
+                    ⦃hF = hF⦄))))
+                  (_ : e ⟶⟨ 𝒥 ×ᶜ Preorder.small_category (Ordinal.ToType (Cardinal.ord κ)) ⟩ m).
+                  (a b : x ⟶⟨ 𝒥 ⟩ j)
+                  (exists_cardinal_directed-Diagram-IsTerminal-lift (D x.fst).is_terminal x.snd.1)
+                  (exists_cardinal_directed-Diagram-single {κ = κ} j).W x j li
+                  (HasCardinalLt.sum_iff _ _ κ hκ0).1
+                  (h₂ ⬝₁)));
+                  (i' j : J) (f : i' ⟶⟨ 𝒥 ⟩ j) (hf : El (D.W i' j f))
+                  (in_all λ i. in_all in_left) in
+                  (in_all λ j. in_all λ hj. rw (Q j) (in_left (in_ex i hj)))) ∣₁
+                  (in_all₃ λ X Y f. in_all λ hf. in_left (in_left
+                  (in_eq fac);
+                  (in_left (exists_cardinal_directed-Diagram-IsTerminal-prop D.is_terminal))
+                  (in_right (
+                  (simp MorphismProperty.i_sup_iff at hf) λ k hi. in_ex k ((D k).src' i j f hi));
+                  (simp MorphismProperty.i_sup_iff at hf) λ k hi. in_ex k ((D k).tgt' i j f hi));
+                  (u x.fst))
+                  (λ _ e. eq_of_heq {a = f} e) h (HEq.refl f) in
+                  (λ _ h. rw (eq_of_heq h)) (HEq.refl f))
+                  (λ e.
+                  (λ h.
+                  (λ k hk l₁ l₂ e₁ e₂.
+                  (λ k hk.
+                  (𝟙ᶜ ⦃catC = mathlib.CategoryTheory.Category.Basic.Category-to_category_struct⦄
+                  D₄.W X m₁ li ∧ᵖ D₄.W Y m₁ lj ∧ᵖ g ≫ lj ≡ᵖ li in
+                  exists_cardinal_directed-Diagram-IsTerminal-lift (D x.fst).is_terminal x.snd.1
+                  exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique W₁
+                  Functor.final_comp F
+                  in_and (MorphismProperty.of_homs-mk PUnit.unit) (
+                  or_elim
+                  or_elim (out_or hl)
+                  subst (λ w. f₁ ≫ w ≡ f₂ ≫ w) (sym e)
+                  λ e. in_eq (
+                  λ h. absurd (h₁ (
+                  λ i hi. absurd (hD i ((D i).src' m m f hi)))
+                  λ i k g hg.
+                  → a ≡ b)
+                  → El ((exists_cardinal_directed-Diagram-single {κ = κ} j).W x j a)
+                  → El ((exists_cardinal_directed-Diagram-single {κ = κ} j).W x j b)
+                  → El (D₄.W k m₁ l)
+                  → exists_cardinal_directed-Diagram-IsTerminal D₁.to_diagram j
+                  → f ≫⟨ 𝒥 ⟩ x j (D.tgt' i' j f hf) ≐ x i' (D.src' i' j f hf))
+                  → j ≐ D₂.top)
+                  → l ≐ φ (k, hk) =
+                  ∃_imp (λ _ x. in_eq x)
+                  ∧ᵖ (exists_cardinal_directed-Diagram-single {κ = κ} j).W y j lj
+                  ∧ᵖ ◌≫◌ ⦃catC = 𝒥.to_category_struct⦄ f lj ≡ᵖ li)}
+                  ≡ v =
+                  ≫ u x.fst)
+                (ap (λ p. p.0) e, Prod.ext_iff.1 (ap (λ p. p.1.fst) e, ap (λ p. p.1.snd.0) e))))
+                (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le';
+                (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le';
+                (e.0, Order.succ e.1) =
+                (Exists.cases_on {motive = λ _. ∃ᵖ λ (k : ι). (D k).P i}
+                (Exists.cases_on {motive = λ _. ∃ᵖ λ (k : ι). (D k).P j}
+                (exists_cardinal_directed-Diagram-IsTerminal-lift (D i).is_terminal hi) in
+                (exists_Cardinal_directed-functor_map-id _)));
+                (F
+                (HasCardinalLt.sum_iff _ _ κ hκ0).1 (hL, hL)))) in
+                (h₃' : (j : J)
+                (in_left (in_ex x.fst (Subtype.property x.snd))))
+                (le_antisymm (h₁ ⬝₀) (h₂ ⬝₀))
+                (le_antisymm ⦃oα = Pi.partial_order ⦃oπ = λ _. Prop.partial_order⦄⦄ (h₁ ⬝₁)
+                (simp ObjectProperty.singleton_iff at h₁) (λ a b h₂ h₃. c a h₂ ∙ sym (c b h₃)) a b
+                (sym (back (lp a b) i)) a.comm';
+                (sym (back (lp a b) i)) a.uniq';
+                (λ (x : Sigma λ k. Subtype (D k).P).
+                (λ x.
+                (λ x.
+                (◌≤ᵖ◌ ⦃i = l⦄ a.W b.W ∧ᵖ a.P ≤ᵖ b.P) ∧ᵖ ¬ᵖ (◌≤ᵖ◌ ⦃i = l⦄ b.W a.W ∧ᵖ b.P ≤ᵖ a.P);
+                a b g
+                a.hlift';
+                e.1 (Order.max_of_succ-le (le_of_hom g.out.1)))
+                exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique pid
+                exists_cardinal_directed-Diagram-IsTerminal-uniq hm₁
+                h₂ h₃))
+                in_and
+                in_and (in_all₃ λ X Y g. in_all λ h. in_left (in_left h))
+                in_and (le_trans {a = x.W} (h₁ ⬝₀) (h₂ ⬝₀)) (le_trans {a = x.P} (h₁ ⬝₁) (h₂ ⬝₁));
+                in_ex (𝟙⟨ 𝒥 ⟩ j) (
+                in_left (in_right (MorphismProperty.of_homs-mk PUnit.unit)) in
+                is_terminal = hm₁;
+                is_terminal = h₃;
+                IsEmpty (m ⟶⟨ 𝒥 ×ᶜ Preorder.small_category (Ordinal.ToType (Cardinal.ord κ)) ⟩ e)
+                let instance cα = α.coded in
+                let instance ix = x.to_preorder in
+                MorphismProperty.of_homs-cases_on {motive = λ _ _ x _. f ≍ x → f ≡ 𝟙⟨ 𝒥 ⟩ m} h
+                MorphismProperty.of_homs-rec {motive = λ _ _ g _. f ≍ g → f ≡ 𝟙⟨ 𝒥 ⟩ j}
+                obtain (simp MorphismProperty.i_sup_iff at hf)
+                or_elim (out_or hf)
+                or_elim (out_or hl)
+                rw (out_eq (h₂ i s (Exists.choose (h₁ i s)) li (Exists.choose_spec (h₁ i s)) hli),
+                to_diagram = D₁.to_diagram;
+                to_diagram = D₄;
+                top = D₂.top;
+                top = m₁;
+                unfold ◌≤ᵖ◌ in
+                unfold ◌≤ᵖ◌ in
+                uniq_terminal' = h₃';
+                uniq_terminal' = λ k hk.
+                λ h. hne (exists_cardinal_directed-Diagram-IsTerminal-lift D.is_terminal h) in
+                λ i. exists_cardinal_directed-Diagram-h_p (D i).to_diagram))
+                λ k hk l hl.
+                λ x. exists_cardinal_directed-Diagram-IsTerminal-lift D.is_terminal x.1 ≫ v in
+                → El ((exists_cardinal_directed-Diagram-single {κ = κ} j).W j j f)
+                → El (G.W j m f)
+                → f ≐ φ i j hj =
+                → f ≡ 𝟙⟨ 𝒥 ⟩ j =
+                ∃₂ᵖ λ (li : X ⟶⟨ 𝒥 ⟩ m₁) (lj : Y ⟶⟨ 𝒥 ⟩ m₁).
+                ∃₂ᵖ λ li lj.
+                ∙ rw (exists_cardinal_directed-Diagram-IsTerminal-lift_self D.is_terminal)
+                ∣ (hom_of_le le,
+                ≡ exists_cardinal_directed-Diagram-IsTerminal-lift (D i₂).is_terminal hj₂ ≫ u i₂)
+                ◌≫◌ ⦃catC = 𝒥.to_category_struct⦄
+              ((HasCardinalLt.iff_of_equiv (WalkingMultispan.equiv shape) κ).1 (
+              (exists_cardinal_directed-Diagram-IsTerminal-lift (D x.fst).is_terminal x.snd.1)
+              (exists_cardinal_directed-Diagram-src (exists_cardinal_directed-D₁ m))
+              (exists_cardinal_directed-Diagram-tgt (exists_cardinal_directed-D₁ m))
+              (h.0 i).false'
+              (HasCardinalLt.sigma (λ i. Subtype (D i).P) κ hι λ i. (D i).h_p'))
+              (in_ex (𝟙⟨ 𝒥 ⟩ j) (MorphismProperty.of_homs-mk PUnit.unit)))
+              (IsCardinalFiltered.aleph0_iff {ℓ, ℓ, ℓ} _).0 (dec w') in
+              (rw (exists_Cardinal_directed-D₁-P m m) (in_right in_refl))
+              (rw (exists_Cardinal_directed-D₁-P m x.snd.0)
+              (u x.fst);
+              (witness₃ (enc (is_directed_order α.carrier ⦃filα = this'⦄)) this'.nonempty' F h)
+              (λ _. in_ex (𝟙⟨ 𝒥 ⟩ j) (
+              (λ hf.
+              (λ x.
+              any_proof (exists_cardinal_directed-functor_map ⦃𝒥 = 𝒥⦄)
+              exists_cardinal_directed-Diagram-IsTerminal-lift (D i).is_terminal hj ≫ u i in
+              exists_cardinal_directed-Diagram-IsTerminal-lift (D x.0.0).is_terminal (x.1 ⬝₀)
+              exists_cardinal_directed-Diagram-IsTerminal-lift (D x.0.1.0).is_terminal (x.1 ⬝₁)
+              exists_cardinal_directed-Diagram-IsTerminal-lift (D x.fst).is_terminal x.snd.1
+              exists_cardinal_directed-DiagramWithUniqueTerminal-ext J κ
+              exists_Cardinal_directed-Final-functor) ∣₁) ∣₁) ∣₁) ∣₁
+              h;
+              HasCardinalLt.sigma (λ i. Subtype (D i).P) κ hι
+              h₂₃ ⬝₀
+              in_left (in_right (MorphismProperty.of_homs-mk tt)) in
+              in_right (MorphismProperty.of_homs-mk (record { fst = i; snd = (j, hj) })) in
+              is_terminal =
+              is_terminal = Subsingleton.elim D₁.is_terminal h₃ i;
+              let A : (k : J) (hk : El (D.P k)) (l : k ⟶⟨ 𝒥 ⟩ m₁)
+              let B : (l : m₁ ⟶⟨ 𝒥 ⟩ m₁) → El (D₄.W m₁ m₁ l) → l ≐ 𝟙⟨ 𝒥 ⟩ m₁ = λ l hl.
+              let D' : exists_cardinal_directed-DiagramWithUniqueTerminal J κ = record {
+              let D₄ = exists_cardinal_directed-D₄ D φ in
+              let e : exists_cardinal_directed-functor_map {κ = κ} {D₁ = D} {D₂ = D'} (
+              let hj = rw (← ap (Arrow.left_func 𝒥).obj hi) at w.snd.1 in absurd (hD w.fst hj)
+              let hm₁ : exists_cardinal_directed-Diagram-IsTerminal D₄ m₁ =
+              let hne : m₁ ⟶⟨ 𝒥 ⟩ D.top → ⊥ = λ h. IsEmpty.false ⦃i = hm₀⦄ (u ≫ h) in
+              let h₁ : El (D.P m₁) → ⊥ =
+              let instance iJ = Pi.preorder {ι = J} ⦃oπ = λ _. Prop.partial_order.to_preorder⦄ in
+              let instance iJ = Pi.preorder {ι = J} ⦃oπ = λ _. Prop.partial_order.to_preorder⦄ in
+              let instance i𝒥' = 𝒥.to_category_struct in
+              let instance i𝒥' = 𝒥.to_category_struct in
+              let le : D ≤ D' =
+              let M : (X Y : J) → X ⟶⟨ 𝒥 ⟩ Y → Ω = λ X Y g.
+              let m₁ = IsFiltered.coeq (f₁ ≫ t) (f₂ ≫ t) in
+              let pid : El (D₄.W m₁ m₁ (𝟙⟨ 𝒥 ⟩ m₁)) =
+              let u = IsFiltered.coeq_hom (f₁ ≫ t) (f₂ ≫ t) in
+              let v = t ≫ u in
+              let φ : (x : Subtype D.P) → x.0 ⟶⟨ 𝒥 ⟩ m₁ =
+              MorphismProperty.HasCardinalLt.sup D₁.h_w' D₂.h_w'
+              Nonempty.intro (𝟙⟨ 𝒥 ⟩ j)) ∣₁,
+              not-IsMax ⦃nmoα = Cardinal.no_max_order (Cardinal.IsRegular.aleph0-le (dec Fact.out))⦄
+              ObjectProperty.HasCardinalLt.sup ⦃𝒞 = 𝒥⦄ D₁.h_p' D₂.h_p'
+              or_elim (out_or a) (λ h. in_left (D₁.src' i j f h)) λ h. in_right (D₂.src' i j f h);
+              or_elim (out_or a) (λ h. in_left (D₁.tgt' i j f h)) λ h. in_right (D₂.tgt' i j f h);
+              out =
+              Prod.ext_iff.1
+              simp (i_sup_apply {β = λ _. Ω} {f = λ i. (D i).P}, i_sup-Prop-eq {p = λ k. (D k).P i})
+              simp (i_sup_apply {β = λ _. Ω} {f = λ i. (D i).P}, i_sup-Prop-eq {p = λ k. (D k).P j})
+              subst
+              subst
+              subst (λ x. (j : J) (hj : El (D.P j)) (φ : j ⟶⟨ 𝒥 ⟩ e) → El (D.W j e φ) → x j hj ≐ φ)
+              subst (λ x. (j : J) (hj : El (D.P j)) → El (D.W j e (x j hj))) (sym (back (lp a b) i))
+              Subtype.ext (sym (dec (Exists.choose_spec (in_exists (
+              sym (Category.assoc _ _ _)
+              to_diagram = D₁.to_diagram;
+              to_diagram = G;
+              top = D₁.top;
+              top = m;
+              unfold ◌<ᵖ◌ ◌≤ᵖ◌ in let instance i𝒥' = 𝒥.to_category_struct in λ _ _. iff_by refl;
+              unfold ◌≤ᵖ◌ in
+              unfold ◌≤ᵖ◌ in
+              uniq_terminal' = D₁.uniq_terminal';
+              uniq_terminal' = λ j hj.
+              {motive = λ x y f _. El (
+              {P = λ li lj. El (D.W i e li) × (El (D.W j e lj) × x ≫ lj ≡ li)} (dec (h₃ i j x hf))
+              } =
+              } in
+              λ (li : i ⟶⟨ 𝒥 ⟩ e) (lj : j ⟶⟨ 𝒥 ⟩ e). D.W i e li ∧ᵖ D.W j e lj ∧ᵖ f ≫⟨ 𝒥 ⟩ lj ≡ᵖ li))
+              λ (li : i ⟶⟨ 𝒥 ⟩ e) lj (hli, (hlj, fac)).
+              λ (m : J × Ordinal.ToType (Cardinal.ord κ))
+              λ f h.
+              λ h.
+              λ hO. Prf.ind (go i j f) hO ⬝₀;
+              λ hO. Prf.ind (go i j f) hO ⬝₁;
+              λ i j hj f hf.
+              λ i.
+              λ x x' x'' h₁ h₂.
+              λ x. in_and (le_refl x.W) (le_refl x.P);
+              → D₁ ≡ record {
+              → exists_cardinal_directed-Diagram-IsTerminal D₂.to_diagram j
+              → exists_cardinal_directed-Diagram-IsTerminal-lift (D i₁).is_terminal hj₁ ≫ u i₁
+              → j ≐ D₂.top)
+              ∃ λ (_ : Unit'). ⟮◌，◌⟯ j (ObjectProperty.of_obj-mk ⦃catC = _⦄ PUnit.unit) ≡ (v, q)}
+              ∃₂ᵖ λ (li : a ⟶⟨ 𝒥 ⟩ m) (lj : b ⟶⟨ 𝒥 ⟩ m). G.W a m li ∧ᵖ G.W b m lj ∧ᵖ f ≫ lj ≡ᵖ li in
+              ∙ Category.assoc _ _ _)
+              ∙ Multicofork.condition c ((i₁, (i₂, j)), in_and h₁ h₂)
+              ∣ (D',
+              ∣ (PUnit.unit, Subtype.ext ((ObjectProperty.singleton_iff {ℓ, ℓ} j k).0 hk)) ∣₁);
+              ∥∥₁_map r₃ λ (F, hF).
+              ≫ t₀ x.0.0
+              ≫ t₀ x.0.1.0
+              ≫ t₁ x.0.0;
+              ≫ t₁ x.0.1.0;
+              ≫ u x.fst
+              ⟶⟨ 𝒥 ×ᶜ Preorder.small_category (Ordinal.ToType (Cardinal.ord κ)) ⟩
+              ⬝ _
+              ⬝ _
+              ⬝ _
+              ⬝ exists_cardinal_directed-Diagram-IsTerminal-hlift D₂.is_terminal _
+            (a b : J) (g : a ⟶⟨ 𝒥 ⟩ b)
+            (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le';
+            (exists_cardinal_directed-Diagram-IsTerminal-prop h)
+            (HasCardinalLt.of_Finite Unit' κ (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le')
+            (HasCardinalLt.of_Finite Unit' κ (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le')
+            (HasCardinalLt.prod hκ0 hι (
+            (HasCardinalLt.sum_iff _ _ κ hκ0).1
+            (h₂' : (j : J)
+            (Injective.fold λ a b e. Subtype.ext (
+            (IsEmpty.mk λ g.
+            (MorphismProperty.HasCardinalLt.of_homs
+            (Surjective.fold λ (f, hf). ∣ (PUnit.unit,
+            (Surjective.fold λ (k, hk).
+            (λ _ h. rw h (ObjectProperty.of_obj-mk ⦃catC = 𝒥.to_category_struct⦄ PUnit.unit)) refl;
+            (λ _ h. rw h (ObjectProperty.of_obj-mk ⦃catC = 𝒥.to_category_struct⦄ PUnit.unit)) refl;
+            (λ _. (Arrow.mk (𝟙⟨ 𝒥 ⟩ j), MorphismProperty.of_homs-mk PUnit.unit))
+            (λ _. (j, (ObjectProperty.singleton_iff {ℓ, ℓ} j j).1 refl))
+            (λ _. ∣ (PUnit.unit, refl) ∣₁) p)
+            exists_cardinal_directed-functor_map h₁₂ ≫ exists_cardinal_directed-functor_map h₂₃ ≫ h
+            fL
+            Functor.Final F
+            Functor.Final F
+            Functor.Final F
+            in_and
+            is_terminal = h₂;
+            let G = exists_cardinal_directed-D₂ D hι u in
+            let H : (i : ι) (j : J) (hj : El ((D i).P j)) (f : j ⟶⟨ 𝒥 ⟩ m)
+            let hD : (i : ι) → ¬ El ((D i).P m) = λ i hi.
+            let instance c = 𝒥.to_category_struct in
+            let instance i𝒥 = 𝒥.to_category_struct in
+            let instance i𝒥' = 𝒥.to_category_struct in
+            let Q = exists_Cardinal_directed-D₂-P D hι u in
+            let R : (a b : J) → a ⟶⟨ 𝒥 ⟩ b → Ω = λ a b f.
+            let s = D.src' i j x hf in
+            let t = D.tgt' i j x hf in
+            let this' : IsFiltered ⌜ α.carrier ⌝ₛ =
+            let Wφ : (i : ι) (j : J) (hj : El ((D i).P j)) → El (G.W j m (φ i j hj)) = λ i j hj.
+            let W₁ : El (G.W m m (𝟙⟨ 𝒥 ⟩ m)) =
+            let φ : (i : ι) (j : J) → El ((D i).P j) → j ⟶⟨ 𝒥 ⟩ m = λ i j hj.
+            lt = λ a b.
+            MorphismProperty.of_homs-rec
+            obtain (simp MorphismProperty.of_homs_iff at hf) λ w hi.
+            obtain₂ {β = λ _. j ⟶⟨ 𝒥 ⟩ e}
+            or_elim (out_or h)
+            or_elim (out_or h)
+            or_elim (out_or h)
+            record {
+            rw (← out_eq (h₂' D₁.top D₁.is_terminal)) λ h₃ _ i. record {
+            rw (← simp ObjectProperty.singleton_iff at h)
+            to_diagram = D₂.to_diagram;
+            top = D₂.top;
+            unfold ◌≤ᵖ◌ in
+            unfold ◌≤ᵖ◌ in
+            uniq_terminal' = h₂';
+            witness₂ α w
+            {motive = λ _ Y _ _. k ≡ Y → El (ObjectProperty.of_obj (𝒥 ˢᵗ) (λ (_ : Unit). j) k)} a
+            {motive = λ v q.
+            {motive = λ X _ _ _. i ≡ X → El (ObjectProperty.of_obj (𝒥 ˢᵗ) (λ (_ : Unit). j) i)} a
+            } in
+            } in
+            },
+            λ _ _ h₁ h₂. in_eq (
+            λ i₁ i₂ j h₁ h₂.
+            λ j D f₁ f₂. obtain₂ (hJ D.top) λ m₀ t hm₀.
+            λ x h₁ a b h₂ h₃. in_eq (
+            λ x. in_right (ObjectProperty.of_obj-mk ⦃catC = _⦄ PUnit.unit);
+            → El ((exists_cardinal_directed-D₁ m).P a ∧ᵖ (exists_cardinal_directed-D₁ m).P b)
+            → MorphismProperty.OfHomsᴰ {Y = λ _. m}
+            ∃₂ᵖ
+            ∣ (exists_cardinal_directed-functor J κ,
+            ∣ (record {
+            ∥∥₁_map r₂ λ (h, r₃). (h,
+            ≡ exists_cardinal_directed-functor_map (le_trans h₁₂ h₂₃) ≫ h
+            ⊔ MorphismProperty.of_homs (λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ m)
+            ⊔ MorphismProperty.of_homs λ (x : Sigma λ (i : ι). Subtype (D i).P).
+            ◌≫◌ ⦃catC = 𝒥.to_category_struct⦄
+          ((i : ι) → IsEmpty (m ⟶⟨ 𝒥 ⟩ (D i).top))
+          (D : ι → exists_cardinal_directed-DiagramWithUniqueTerminal J κ) (hι : HasCardinalLt ι κ)
+          (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le';
+          (exists_cardinal_directed-Diagram-i_sup (λ i. (D i).to_diagram) hι)
+          (exists_cardinal_directed-Diagram-IsTerminal-prop h) h.prop_id'
+          (exists_cardinal_directed-Diagram-single m)
+          (exists_cardinal_directed-Diagram-single m₁)
+          (exists_cardinal_directed-D₁ m).W
+          (exists_cardinal_directed-D₂ u).W
+          (h ⬝₁ ⬝ D₁.top ⬝ exists_cardinal_directed-Diagram-IsTerminal-prop D₁.is_terminal)
+          (HasCardinalLt.iff_of_equiv (WalkingMultispan.arrow_equiv shape) κ).1 (
+          (IsFiltered.of_IsCardinalFiltered _ κ ⦃cfJκ = i₁⦄).to_is_filtered_or_empty in
+          (let c : (f : j ⟶⟨ 𝒥 ⟩ j)
+          (MorphismProperty.of_homs-mk PUnit.unit)
+          (Reassoc.eq-whisker' (exists_cardinal_directed-Diagram-IsTerminal-comm t f hf) h)
+          (λ _ h.
+          (λ _ h. rw h) refl);
+          (λ h.
+          (λ i. IsEmpty.mk λ hi. e₀ i (t₁ i ≫ Multicofork.π c tt ≫ hi),
+          (λ j. ∣ (exists_cardinal_directed-DiagramWithUniqueTerminal-single j,
+          comm' =
+          exists_cardinal_directed-Diagram-IsTerminal-comm D₃.is_terminal _
+          exists_cardinal_directed-D₃ in
+          exists_cardinal_directed-functor_map h₁₂ ≫⟨ 𝒥 ⟩ exists_cardinal_directed-functor_map h₂₃
+          f ≫ exists_cardinal_directed-Diagram-IsTerminal-lift t (D.tgt' i j f hf) ≫ h
+          fst = λ x.
+          h_p' =
+          h_p' = ObjectProperty.HasCardinalLt.i_sup ⦃𝒞 = 𝒥⦄ (λ i. (D i).h_p') hι;
+          h_w' =
+          h_w' = MorphismProperty.HasCardinalLt.i_sup (λ i. (D i).h_w') hι;
+          HasCardinalLt.of_Injective
+          HasCardinalLt.of_Surjective
+          HasCardinalLt.of_Surjective
+          hlift' =
+          le_refl' =
+          le_trans' =
+          left = λ x. x.0.1.1;
+          let instance c = 𝒥.to_category_struct in
+          let instance iw = w.to_preorder in
+          let instance ix = x.to_preorder in
+          let instance ix = x.to_preorder in
+          let instance ix = x.to_preorder in
+          let instance i𝒥 = 𝒥.to_category_struct in
+          let t : e
+          let x' : (h₃ : exists_cardinal_directed-Diagram-IsTerminal D₁.to_diagram D₂.top)
+          lift = lp a b i;
+          lt_iff_le_not_ge' =
+          MorphismProperty.HasCardinalLt.sup (exists_cardinal_directed-D₁ m).h_w'
+          MorphismProperty.of_homs-cases_on
+          MorphismProperty.of_homs-cases_on
+          MorphismProperty.of_homs-cases_on {motive = λ _ Y _ _. El (s.P Y)} h
+          MorphismProperty.of_homs-cases_on {motive = λ X _ _ _. El (s.P X)} h λ x. in_left x.1;
+          ObjectProperty.of_obj-rec ⦃catC = _⦄
+          obtain₂ (exists_Cardinal_directed-IsCardinalFiltered-aux J κ hJ D hι) λ m u h.
+          P = D₁.P ⊔ D₂.P;
+          P = ⨆ λ (i : ι). (D i).P;
+          right = λ _. max 𝒥 m₀ hι;
+          snd = λ x.
+          src' = λ i j f a.
+          src' = λ i j f hf.
+          sym (Category.assoc _ _ h)
+          tgt' = λ i j f a.
+          tgt' = λ i j f hf.
+          to_le = record { le = λ D₁ D₂. ◌≤ᵖ◌ ⦃i = l⦄ D₁.W D₂.W ∧ᵖ D₁.P ≤ᵖ D₂.P };
+          to_lt = record {
+          unfold law in
+          unfold law in λ _ _ _ _ _. in_eq (simp exists_Cardinal_directed-functor_map-comp refl);
+          unfold MorphismProperty.of_homs in
+          unfold MorphismProperty.of_homs in
+          unfold MorphismProperty.to_set Set ◌∈ᵖ◌ in
+          uniq' =
+          W = D₁.W ⊔ D₂.W;
+          W = ⨆ λ (i : ι). (D i).W;
+          witness₂ (e.0, Order.succ e.1) t
+          x' h₂ h₂' in
+          {i j : J} {f : i ⟶⟨ 𝒥 ⟩ j} → El (s.W i j f) → El (s.P i)
+          {i j : J} {f : i ⟶⟨ 𝒥 ⟩ j} → El (s.W i j f) → El (s.P j)
+          {ι : Type ℓ} ⦃cι : Coded ι⦄
+          } =
+          };
+          × ((i₁ i₂ : ι) (j : J) (hj₁ : El ((D i₁).P j)) (hj₂ : El ((D i₂).P j))
+          λ (_ : El (IsCardinalFilteredᵖ ⌜ α.carrier ⌝ₛ κ)) (F : ⌜ α.carrier ⌝ₛ ⥤ 𝒥).
+          λ (_ : El (IsCardinalFilteredᵖ ⌜ α.carrier ⌝ₛ κ)) (F : ⌜ α.carrier ⌝ₛ ⥤ 𝒥).
+          λ (_ : El (IsDirectedᵖ α.carrier ◌≤ᵖ◌)) (_ : Nonempty α.carrier) (F : ⌜ α.carrier ⌝ₛ ⥤ 𝒥).
+          λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ j
+          λ (w, p). exists_cardinal_directed-Diagram-ext w p)
+          λ _ _ _ h.
+          λ _. in_eq (simp (
+          λ hf.
+          λ i j f h.
+          λ i j f h.
+          λ w' F h.
+          → D₁ ≡ record {
+          → let instance i𝒥 = 𝒥.to_category_struct in
+          → ∃ λ (j : exists_cardinal_directed-DiagramWithUniqueTerminal J κ). (k : ι) → D k ≤ j
+          → ∃₂
+          ∙ Reassoc.eq-whisker' exists_Cardinal_directed-functor_map-comp h
+          ∣ (enc (exists_Cardinal_directed-is_cardinal_filtered J κ hJ),
+          ∥∥₁_map r λ (x, r₂). (x,
+          ≡ exists_cardinal_directed-Diagram-IsTerminal-lift t (D.src' i j f hf)
+          ≡ exists_cardinal_directed-Diagram-IsTerminal-lift t (D.src' i j f hf) ≫ h
+          ≡ exists_cardinal_directed-functor_map (le_trans h₁₂ h₂₃)
+          ≡ ObjectProperty.of_obj (𝒥 ˢᵗ) (λ (_ : Unit {0}). j) a
+          ≡ ⨆ (λ (i : ι). (D i).W)
+          ≡ ⨆ (λ (i : ι). (D i).W) ⊔ MorphismProperty.of_homs λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ m
+          ≡ 𝟙⟨ 𝒥 ⟩ e
+          ⊔ MorphismProperty.of_homs {Y = λ _. m} λ (x : Sigma λ i. Subtype (D i).P).
+          ⦃𝒥 = Preorder.small_category (Ordinal.ToType (Cardinal.ord κ))⦄ κ in
+        (a : J) → (exists_cardinal_directed-D₄ D φ).P a ≡ D.P a ∨ᵖ m₁ ≡ᵖ a
+        (a : J) → exists_cardinal_directed-Diagram-i_sup.P a ≡ (⨆ λ (i : ι). (D i).P) a
+        (a : J) → exists_cardinal_directed-Diagram-sup.P a ≡ (D₁.P ⊔ D₂.P) a
+        (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
+        (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
+        (exists_cardinal_directed-D₄ D φ).W
+        (Functor.Final.iff_of_IsFiltered _).1
+        (h : exists_cardinal_directed-Diagram-IsTerminal D e)
+        (h : exists_cardinal_directed-Diagram-IsTerminal D e) → El (D.P e)
+        (hf : El (D.W i j f))
+        (hf : El (D.W i j f)) {Z : J} (h : e ⟶⟨ 𝒥 ⟩ Z)
+        (h₂₃ : D₂ ≤ D₃) where
+        (j : J) → exists_cardinal_directed-Diagram-IsTerminal to_diagram j → j ≐ top
+        (m a : J) → (exists_cardinal_directed-D₁ m).P a ≡ ∃ᵖ (λ (a' : ι). (D a').P a) ∨ᵖ m ≡ᵖ a
+        (Surjective.fold λ (_, p).
+        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
+        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
+        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {j : J} (hj : El (D.P j))
+        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {j : J} (hj : El (D.P j))
+        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {j : J} (hj : El (D.P j)) → j ⟶⟨ 𝒥 ⟩ e
+        (α,
+        Coded (exists_cardinal_directed-Diagram-IsTerminal D e)
+        comm' = λ i j x hf.
+        exists_cardinal_directed-Diagram-i_sup.W ≡ ⨆ λ (i : ι). (D i).W
+        exists_cardinal_directed-Diagram-IsTerminal-lift D₂.is_terminal
+        exists_cardinal_directed-Diagram-IsTerminal-lift_self D.is_terminal
+        exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique
+        exists_cardinal_directed-Diagram-IsTerminal-uniq h
+        exists_cardinal_directed-Diagram-single.W ≡ MorphismProperty.of_homs
+        exists_cardinal_directed-Diagram-sup
+        exists_cardinal_directed-Diagram-sup D.to_diagram
+        exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₁
+        exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₁
+        exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₁ exists_cardinal_directed-D₂
+        exists_cardinal_directed-Diagram-sup.W ≡ D₁.W ⊔ D₂.W
+        exists_cardinal_directed-DiagramWithUniqueTerminal-single exists_cardinal_directed-D₃
+        exists_cardinal_directed-D₃
+        exists_cardinal_directed-D₃
+        exists_cardinal_directed-D₃ exists_cardinal_directed-D₄
+        exists_cardinal_directed-D₃.W ≡ D.W ⊔ MorphismProperty.of_homs λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ m₁
+        exists_cardinal_directed-D₄ exists_cardinal_directed-functor_map
+        fst = λ _. tt;
+        Functor.Final (exists_cardinal_directed-functor J κ)
+        go :
+        go _ _ _ (MorphismProperty.of_homs-mkᴰ x) =
+        h_p' = rw (back b i) x.h_p';
+        h_w' = rw (back a i) x.h_w';
+        hlift' = λ j hj. Exists.choose_spec (h₁ j hj);
+        i_sup, of_homs, sup
+        i_sup, sup
+        IsFiltered.of_IsCardinalFiltered (Ordinal.ToType (Cardinal.ord κ))
+        L = ⟨ Subtype (λ (x : ι × (ι × J)). (D x.0).P x.1.1 ∧ᵖ (D x.1.0).P x.1.1) ⟩;
+        le_antisymm' =
+        let c : Multicofork index = cocone (MultispanIndex.multispan index) (
+        let index : MultispanIndex shape 𝒥 = record {
+        let instance cα = α.coded in
+        let instance cα = α.coded in
+        let instance cα = α.coded in
+        let instance cα = α.coded in
+        let instance i₁ = exists_Cardinal_directed-is_cardinal_filtered J κ hJ in
+        let instance i₂ =
+        let instance i₃ = (IsFiltered.of_IsCardinalFiltered J ⦃𝒥 = 𝒥⦄ κ).to_is_filtered_or_empty in
+        let instance i𝒥 = 𝒥.to_category_struct in
+        let instance i𝒥 = 𝒥.to_category_struct in
+        let instance i𝒥 = 𝒥.to_category_struct in
+        let t₁ = to_max 𝒥 m₀ hι in
+        lift = λ j hj. Exists.choose (h₁ j hj);
+        lp : (a b : exists_cardinal_directed-Diagram-IsTerminal D e) → a.lift ≡ b.lift
+        lp a b = fun_ext λ j. fun_ext λ hj. out_eq (a.uniq' j hj _ (b.hlift' j hj))
+        mk-mem-to_set_iff
+        MorphismProperty.HasCardinalLt.sup s.h_w' (MorphismProperty.HasCardinalLt.of_homs φ D.h_p')
+        MorphismProperty.of_homs-cases_on {motive = λ X _ _ _. j' ≡ X → j' ≡ j} hj.prop_id'
+        or_elim (out_or (rw (exists_Cardinal_directed-D₂-W u) at hf))
+        P = b i;
+        prop_id' = prop_id;
+        R = ⟨ Unit ⟩;
+        record a {
+        record {
+        record {
+        rw (← exists_cardinal_directed-Diagram-ext hW hP) λ h₂ h₂'.
+        rw Category.assoc at
+        simp (ObjectProperty.prop_i_sup_iffᵖ, ObjectProperty.singleton_iffᵖ)
+        snd = λ _. tt;
+        src' = rw (back a i, back b i) x.src';
+        Subsingleton (exists_cardinal_directed-Diagram-IsTerminal D e)
+        tgt' = rw (back a i, back b i) x.tgt';
+        to_preorder = record {
+        unfold exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
+        unfold exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₃ in
+        uniq' = λ j hj φ hφ. h₂ j hj _ φ (Exists.choose_spec (h₁ j hj)) hφ;
+        W = a i;
+        witness₂ c.pt (λ i. (t₀ i ≫ t₁ i) ≫ Multicofork.π c tt)
+        {D₁ D₂ : exists_cardinal_directed-DiagramWithUniqueTerminal J κ} (h : D₁ ≤ D₂)
+        {f : m ⟶⟨ 𝒥 ⟩ m} (hf : El ((exists_cardinal_directed-D₂ u).W m m f))
+        {m : J} (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m) (hD : (i : ι) → ¬ El ((D i).P m))
+        {m : J} (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m) → exists_cardinal_directed-Diagram J κ
+        {x y : exists_cardinal_directed-Diagram J κ} where
+        {X Y : exists_cardinal_directed-DiagramWithUniqueTerminal J κ} (h : X ⟶ₛ Y)
+        {φ : j ⟶⟨ 𝒥 ⟩ e} (hφ : El (D.W j e φ))
+        }
+        }
+        }
+        } in
+        };
+        λ (hW, hP). exists_cardinal_directed-DiagramWithUniqueTerminal-ext J κ hW hP)
+        λ (x : PartialOrder α.carrier).
+        λ (x : PartialOrder α.carrier).
+        λ h. obtain₃ h λ w.
+        λ i j f a. or_elim (out_or a) (s.src' i j f) λ h.
+        λ i j f a. or_elim (out_or a) (s.tgt' i j f) λ h.
+        → (exists_cardinal_directed-D₁ m).W
+        → (exists_cardinal_directed-D₂ u).P a ≡ ∃ᵖ (λ (a' : ι). (D a').P a) ∨ᵖ m ≡ᵖ a
+        → (l₁ l₂ : j ⟶⟨ 𝒥 ⟩ e) → El (D.W j e l₁)
+        → D₁.top ⟶⟨ 𝒥 ⟩ D₂.top
+        → El (
+        → El (D.P j)
+        → El (D.W i j f)
+        → El (D.W j e (exists_cardinal_directed-Diagram-IsTerminal-lift t hj))
+        → El (D.W j e l₂)
+        → exists_cardinal_directed-Diagram-IsTerminal-lift h
+        → exists_cardinal_directed-Diagram-IsTerminal-lift t hj ≡ φ
+        → exists_cardinal_directed-Diagram-single.P a
+        → exists_cardinal_directed-functor $₁ h ≡ exists_cardinal_directed-functor_map (le_of_hom h)
+        → exists_cardinal_directed-functor.obj D ≡ D.top
+        → exists_cardinal_directed-functor_map (le_refl D) ≡ 𝟙⟨ 𝒥 ⟩ D.top
+        → f ≡ 𝟙⟨ 𝒥 ⟩ m
+        → f ≫⟨ 𝒥 ⟩ exists_cardinal_directed-Diagram-IsTerminal-lift t (D.tgt' i j f hf)
+        → f ≫⟨ 𝒥 ⟩ lift j (D.tgt' i j f hf) ≐ lift i (D.src' i j f hf)
+        → let instance i𝒥 = 𝒥.to_category_struct in
+        → let instance i𝒥 = 𝒥.to_category_struct in
+        → l₁ ≐ l₂)
+        ∃₂ λ (m : J) (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m).
+        ∃₄ λ (x : PartialOrder α.carrier).
+        ∣ (exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order J κ,
+        ≡ D.W ⊔ MorphismProperty.of_homs (λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ m₁) ⊔ MorphismProperty.of_homs φ
+        ⌜ exists_cardinal_directed-DiagramWithUniqueTerminal J κ ⌝ₛ ⥤ 𝒥
+        ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}} → Coded (exists_cardinal_directed-Diagram J κ)
+      (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ) (m₁ : J) where
+      (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ) {m₁ : J}
+      (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ) {m₁ : J}
+      (D : ι → exists_cardinal_directed-Diagram J κ) (hι : HasCardinalLt ι κ) where
+      (D : ι → exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
+      (hJ : (e : J) → ∃₂ λ (m : J) (_ : e ⟶⟨ 𝒥 ⟩ m). IsEmpty (m ⟶⟨ 𝒥 ⟩ e))
+      (hJ : (e : J) → ∃₂ λ (m : J) (_ : e ⟶⟨ 𝒥 ⟩ m). IsEmpty (m ⟶⟨ 𝒥 ⟩ e)) where
+      (hJ : (e : J) → ∃₂ λ (m : J) (_ : e ⟶⟨ 𝒥 ⟩ m). IsEmpty (m ⟶⟨ 𝒥 ⟩ e)) {ι : Type ℓ}
+      (hP : D₁.P ≡ D₂.P)
+      (hι : HasCardinalLt ι κ)
+      (hι : HasCardinalLt ι κ) where
+      (h₁ : (j : J) → El (D.P j) → El (∃ᵖ λ (lift : j ⟶⟨ 𝒥 ⟩ e). D.W j e lift))
+      (h₂ : (j : J)
+      (h₃ : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j)
+      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
+      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
+      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
+      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
+      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
+      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
+      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃filJ : IsFiltered 𝒥⦄
+      (s : exists_cardinal_directed-Diagram J κ)
+      (s : exists_cardinal_directed-Diagram-IsTerminal D e)
+      (s : exists_cardinal_directed-DiagramWithUniqueTerminal J κ) (j : J)
+      (κ : Cardinal {ℓ}) : Type ℓ where
+      (λ e. (ap (λ D. D.W) e, ap (λ D. D.P) e),
+      (φ : (x : Subtype D.P) → x.0 ⟶⟨ 𝒥 ⟩ m₁)
+      (φ : (x : Subtype D.P) → x.0 ⟶⟨ 𝒥 ⟩ m₁) where
+      : Type ℓ where
+      aleph0_iff, cocone, max, preorder, to_max
+      coeq, coeq_condition, coeq_hom, is_directed_order
+      etr : {X : J} (p : X ≐ X) → eq_to_hom 𝒥.to_category_struct p ≡ 𝟙⟨ 𝒥 ⟩ X
+      etr {X} p = unfold Eq.mpr eq_to_hom in Eq.rec_refl _ U-coded _ (λ x _. x.carrier) (𝟙⟨ 𝒥 ⟩ X) _
+      exists_cardinal_directed-Diagram-coded, exists_cardinal_directed-Diagram-IsTerminal-coded)
+      exists_cardinal_directed-Diagram-ext a b i = record {
+      exists_cardinal_directed-Diagram-ext_iff = (λ e. (ap (λ d. d.W) e, ap (λ d. d.P) e),
+      exists_cardinal_directed-Diagram-h_p = s.h_p'
+      exists_cardinal_directed-Diagram-src {i} {j} {f} = s.src' i j f
+      exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₁ exists_cardinal_directed-D₂
+      exists_cardinal_directed-Diagram-tgt {i} {j} {f} = s.tgt' i j f
+      exists_Cardinal_directed-functor_map-comp =
+      exists_Cardinal_directed-functor_map-comp_assoc h =
+      Fact-IsRegular-aleph0, IsRegular, IsRegularᵖ
+      Finite.of_Surjective (λ (_ : Unit'). (j, ObjectProperty.of_obj-mk ⦃catC = _⦄ PUnit.unit))
+      fL : shape.L.carrier → ι × Sigma λ i. Subtype (D i).P
+      fL x = (x.0.0, Sigma.mk x.0.1.0 (x.0.1.1, x.1 ⬝₁))
+      h1 : (i : ι) → ∃ λ (m : J). ∃ λ (t : (D i).top ⟶⟨ 𝒥 ⟩ m). ¬ (m ⟶⟨ 𝒥 ⟩ (D i).top)
+      h1 i = ∥∥₁_map (hJ (D i).top) λ (m, h). (m, ∥∥₁_map h λ (t, e). (t, IsEmpty.false ⦃i = e⦄))
+      h_p' =
+      h_p' = (exists_cardinal_directed-D₁ m).h_p';
+      h_w' =
+      h_w' =
+      hJ : (e : J × Ordinal.ToType (Cardinal.ord κ))
+      hJ e =
+      hL : HasCardinalLt shape.L.carrier κ
+      hL =
+      hκ0 : ℵ₀ ≤ κ
+      hκ0 = Cardinal.IsRegular.aleph0-le (dec Fact.out)
+      let instance cK = K.coded in main D ((HasCardinalLt.iff_Cardinal-mk-lt K.carrier κ).1 hK)
+      let instance f =
+      let instance i = Cardinal.Fact-IsRegular-aleph0 {ℓ} in
+      let instance i𝒥 = 𝒥.to_category_struct in
+      let instance i𝒥 = 𝒥.to_category_struct in
+      let l = (ChainCompletePartialOrder.of_complete_lattice).to_le in
+      let this = (IsCardinalFiltered.aleph0_iff J).1 filJ in
+      let x : (h₂ : exists_cardinal_directed-Diagram-IsTerminal D₂.to_diagram D₂.top)
+      main :
+      main {ι} D hι =
+      map = λ _ _ h. exists_cardinal_directed-functor_map (le_of_hom h);
+      map_comp' =
+      map_id' =
+      obj = λ D. D.top;
+      obtain (Classical.axiom_of_choice h1) λ m₀ h₀. obtain (Classical.axiom_of_choice h₀) λ t₀ e₀.
+      obtain (IsCardinalFiltered.exists_Cardinal_directed J ℵ₀ ⦃cfJκ = this⦄) λ α.
+      of_homs, to_set
+      of_IsCardinalFiltered
+      of_obj, of_obj-mk, of_obj-rec, singleton_iff, singleton_iffᵖ
+      OfHomsᴰ, i_sup_iff, of_homs-cases_on, of_homs-mk, of_homs-mkᴰ, of_homs-rec, of_homs_iff
+      out_eq (s.uniq_terminal' j h)
+      P = (exists_cardinal_directed-D₁ m).P;
+      P = ObjectProperty.of_obj (𝒥 ˢᵗ) λ (_ : Unit). j;
+      pub exists_cardinal_directed-Diagram-ext : (W : x.W ≡ y.W) (P : x.P ≡ y.P) → x ≡ y
+      pub exists_cardinal_directed-Diagram-ext_iff : x ≡ y ↔ x.W ≡ y.W × x.P ≡ y.P
+      pub exists_cardinal_directed-Diagram-h_p : ObjectProperty.HasCardinalLt 𝒥 s.P κ
+      pub exists_cardinal_directed-Diagram-src :
+      pub exists_cardinal_directed-Diagram-tgt :
+      pub exists_Cardinal_directed-functor_map-comp :
+      pub exists_Cardinal_directed-functor_map-comp_assoc : {Z : J} (h : D₃.top ⟶⟨ 𝒥 ⟩ Z)
+      record {
+      record {
+      s : exists_cardinal_directed-Diagram J κ
+      s = exists_cardinal_directed-D₃ D m₁
+      shape : MultispanShape {ℓ, ℓ}
+      shape = record {
+      src' =
+      src' = λ i _ _ a.
+      tgt' =
+      tgt' = λ _ k _ a.
+      unfolding exists_cardinal_directed-functor_map
+      W =
+      W = MorphismProperty.of_homs λ (_ : Unit). 𝟙⟨ 𝒥 ⟩ j;
+      where
+      where
+      x D₂.is_terminal D₂.uniq_terminal'
+      {D : exists_cardinal_directed-Diagram J κ} {e : J}
+      {D : exists_cardinal_directed-Diagram J κ} {e : J} (prop_id : El (D.W e e (𝟙⟨ 𝒥 ⟩ e)))
+      {D : exists_cardinal_directed-Diagram J κ} {e : J} where
+      {D₁ D₂ : exists_cardinal_directed-DiagramWithUniqueTerminal J κ}
+      {D₁ D₂ : exists_cardinal_directed-DiagramWithUniqueTerminal J κ} (hW : D₁.W ≡ D₂.W)
+      {F : (x : S) → X x ⟶⟨ 𝒥 ⟩ m} {g : a ⟶⟨ 𝒥 ⟩ b}
+      {F : (x : S) → X x ⟶⟨ 𝒥 ⟩ m} {g : a ⟶⟨ 𝒥 ⟩ b} (R : (a b : J) → a ⟶⟨ 𝒥 ⟩ b → Ω)
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {S : Type μ} {X : S → J} {m a b : J}
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {S : Type μ} {X : S → J} {m a b : J}
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+      {κ : Cardinal {ℓ}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      {κ : Cardinal {ℓ₁}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      }
+      }
+      }
+      }
+      → ((x : S) → El (R (X x) m (F x)))
+      → (R : (a b : J) → a ⟶⟨ 𝒥 ⟩ b → Ω) → ((x : S) → El (R (X x) m (F x)))
+      → Coded (exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
+      → D₁ ≡ D₂
+      → D₁ ≡ D₂ ↔ D₁.W ≡ D₂.W × D₁.P ≡ D₂.P
+      → El (D.W e e (𝟙⟨ 𝒥 ⟩ e))
+      → El (MorphismProperty.of_homs F a b g)
+      → El (R a b g)
+      → El (R a b g)
+      → exists_cardinal_directed-Diagram J κ
+      → exists_cardinal_directed-Diagram-IsTerminal D e
+      → exists_cardinal_directed-Diagram-IsTerminal s.to_diagram j
+      → exists_cardinal_directed-DiagramWithUniqueTerminal J κ
+      → Finite (Subtype (exists_cardinal_directed-Diagram-single {κ = κ} j).P)
+      → IsCardinalFiltered ⌜ exists_cardinal_directed-DiagramWithUniqueTerminal J κ ⌝ₛ κ
+      → j ≡ s.top
+      → let instance i𝒥 = 𝒥.to_category_struct in
+      → MorphismProperty.HasCardinalLt s.W κ
+      → MorphismProperty.OfHomsᴰ {X = X} F a b g
+      → PartialOrder (exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
+      → ∃ λ (α : U {ℓ}).
+      → ∃₄ λ (α : U {ℓ}).
+      ∥∥₁_map (exists_Cardinal_directed-aux (J × Ordinal.ToType (Cardinal.ord κ)) κ hJ) λ (α, r).
+      ⦃cι : Coded ι⦄ (D : ι → exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ (D₁ D₂ : exists_cardinal_directed-Diagram J κ) where
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ (j : J)
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ (j : J)
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ (j : J) where
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
+      ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ}) : Type ℓ where
+      ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}} (D : exists_cardinal_directed-Diagram J κ) (e : J)
+    -- `top` is terminal
+    -- Auxiliary definition for `functor`.
+    -- Auxiliary definition for `IsCardinalFiltered.exists_Cardinal_directed-Final-functor`.
+    -- Auxiliary definition for `IsCardinalFiltered.exists_Cardinal_directed-is_cardinal_filtered`.
+    -- Auxiliary definition for `IsCardinalFiltered.exists_Cardinal_directed-is_cardinal_filtered`.
+    -- its terminal object.
+    -- The diagram containing a single object (and its identity morphism).
+    -- The functor which sends a `κ`-bounded diagram with a unique terminal object to
+    -- the morphisms which belong to the diagram
+    -- the objects in the diagram
+    -- the terminal object
+    -- The union of a `κ`-bounded family of `κ`-bounded diagrams.
+    -- The union of two `κ`-bounded diagrams.
+    -- the unique map to the terminal object in the diagram
+    abbrev pub exists_cardinal_directed-Diagram-IsTerminal-lift :
+    abbrev pub exists_cardinal_directed-functor :
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    Coded, El, Nonempty, Subtype, U, U-coded, any_proof, ap, back, codes, dec, enc, eq_of_heq,
+    Comma-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, SmallCategory, 𝟙ᶜ,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_sup,
+    CompleteLattice-to_conditionally_complete_lattice, CompleteSemilatticeSup-to_sup_set,
+    ConditionallyCompleteLattice-to_lattice, Fact, Finite, Finite-of_fintype, IsEmpty,
+    exists_Cardinal_directed-aux = ∣ (_,
+    exists_cardinal_directed-Diagram-coded = hlevel (codes, Quiver.Hom-coded)
+    exists_cardinal_directed-Diagram-coded as IsCardinalFiltered-exists_cardinal_directed-Diagram-coded,
+    exists_cardinal_directed-Diagram-i_sup =
+    exists_cardinal_directed-Diagram-i_sup-P a = refl
+    exists_cardinal_directed-Diagram-i_sup-W = refl
+    exists_cardinal_directed-Diagram-IsTerminal-coded = hlevel (codes, Quiver.Hom-coded)
+    exists_cardinal_directed-Diagram-IsTerminal-coded as IsCardinalFiltered-exists_cardinal_directed-Diagram-IsTerminal-coded,
+    exists_cardinal_directed-Diagram-IsTerminal-comm t {i} {j} f hf = dec (t.comm' i j f hf)
+    exists_cardinal_directed-Diagram-IsTerminal-comm_assoc t f hf h =
+    exists_cardinal_directed-Diagram-IsTerminal-hlift t {j} hj = dec (t.hlift' j hj)
+    exists_cardinal_directed-Diagram-IsTerminal-lift t {j} hj = t.lift j hj
+    exists_cardinal_directed-Diagram-IsTerminal-lift_self h =
+    exists_cardinal_directed-Diagram-IsTerminal-prop h = D.src' e e (𝟙⟨ 𝒥 ⟩ e) h.prop_id'
+    exists_cardinal_directed-Diagram-IsTerminal-subsingleton = Subsingleton.intro λ a b. in_eq λ i.
+    exists_cardinal_directed-Diagram-IsTerminal-subsingleton as IsCardinalFiltered-exists_cardinal_directed-Diagram-IsTerminal-subsingleton,
+    exists_cardinal_directed-Diagram-IsTerminal-uniq t {j} hj {φ} hφ = out_eq (t.uniq' j hj φ hφ)
+    exists_cardinal_directed-Diagram-single = record {
+    exists_cardinal_directed-Diagram-single-P a = refl
+    exists_cardinal_directed-Diagram-single-W = refl
+    exists_cardinal_directed-Diagram-sup =
+    exists_cardinal_directed-Diagram-sup-P a = refl
+    exists_cardinal_directed-Diagram-sup-W = refl
+    exists_cardinal_directed-DiagramWithUniqueTerminal-coded as IsCardinalFiltered-exists_cardinal_directed-DiagramWithUniqueTerminal-coded,
+    exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order as IsCardinalFiltered-exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order,
+    exists_cardinal_directed-D₁ m =
+    exists_Cardinal_directed-D₁-P m a =
+    exists_Cardinal_directed-D₁-W m = refl
+    exists_cardinal_directed-D₂ {m} u = record {
+    exists_Cardinal_directed-D₂-P {m} u a = exists_Cardinal_directed-D₁-P m a
+    exists_Cardinal_directed-D₂-W u = refl
+    exists_cardinal_directed-D₃ =
+    exists_Cardinal_directed-D₃-P a = simp ObjectProperty.singleton_iffᵖ
+    exists_Cardinal_directed-D₃-W = refl
+    exists_Cardinal_directed-D₄-P a = exists_Cardinal_directed-D₃-P D m₁ a
+    exists_Cardinal_directed-D₄-W = refl
+    exists_Cardinal_directed-eq-id_of_D₂-W {m} u hD {f} hf =
+    exists_Cardinal_directed-Final-functor =
+    exists_cardinal_directed-finite_single as IsCardinalFiltered-exists_cardinal_directed-finite_single
+    exists_cardinal_directed-functor = record {
+    exists_Cardinal_directed-functor-map h = refl
+    exists_Cardinal_directed-functor-obj D = refl
+    exists_cardinal_directed-functor_map {D₁} {D₂} h =
+    exists_Cardinal_directed-functor_map-id D =
+    fun_ext, iff_by, in_all, in_all₃, in_and, in_eq, in_ex, in_exists, in_left, in_refl, in_right,
+    h_p' = s.h_p';
+    h_w' =
+    instance pub exists_cardinal_directed-Diagram-coded :
+    instance pub exists_cardinal_directed-Diagram-IsTerminal-coded :
+    instance pub exists_cardinal_directed-Diagram-IsTerminal-subsingleton :
+    is_terminal =
+    IsCardinalFiltered, IsCardinalFiltered-encodes, IsCardinalFilteredᵖ,
+    IsCardinalFiltered.exists_cardinal_directed-Diagram-i_sup-P)
+    IsCardinalFiltered.exists_cardinal_directed-Diagram-i_sup-W,
+    IsCardinalFiltered.exists_cardinal_directed-Diagram-single-P,
+    IsCardinalFiltered.exists_cardinal_directed-Diagram-single-W,
+    IsCardinalFiltered.exists_cardinal_directed-Diagram-sup-P,
+    IsCardinalFiltered.exists_cardinal_directed-Diagram-sup-W,
+    IsCardinalFiltered.exists_Cardinal_directed-D₁-P,
+    IsCardinalFiltered.exists_Cardinal_directed-D₁-W,
+    IsCardinalFiltered.exists_Cardinal_directed-D₂-P,
+    IsCardinalFiltered.exists_Cardinal_directed-D₂-W,
+    IsCardinalFiltered.exists_Cardinal_directed-D₃-P,
+    IsCardinalFiltered.exists_Cardinal_directed-D₃-W,
+    IsCardinalFiltered.exists_Cardinal_directed-D₄-P,
+    IsCardinalFiltered.exists_Cardinal_directed-D₄-W,
+    IsCardinalFiltered.exists_Cardinal_directed-functor_map-comp,
+    IsCardinalFiltered.exists_Cardinal_directed-functor_map-comp_assoc,
+    IsCardinalFiltered.exists_Cardinal_directed-functor_map-id,
+    Lattice-to_semilattice_sup, PUnit-fintype, PartialOrder, PartialOrder-to_preorder, Pi-has_max,
+    law, obtain, obtain₂, obtain₃, or_elim, out_eq, out_ex, out_or, refl, subst, sym, witness₂,
+    le_trans, ◌≍◌, ⟮◌，◌⟯, ⨆◌
+    mod _ {D₁ D₂ D₃ : exists_cardinal_directed-DiagramWithUniqueTerminal J κ} (h₁₂ : D₁ ≤ D₂)
+    mod _ ⦃a : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+    mod _ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}} (s : exists_cardinal_directed-Diagram J κ) where
+    MorphismProperty, MorphismProperty-complete_boolean_algebra
+    Multicofork, MultispanIndex, MultispanShape, WalkingMultispan-coded,
+    Ordinal-ToType-is_cardinal_filtered, is_cardinal_filtered_prod
+    Ordinal-ToType-succ_order, Ordinal-coded, Ordinal-partial_order, Ordinal-small_iio
+    P = s.P;
+    Pi-sup_set, Preorder-to_le, Prop-complete_lattice, SemilatticeSup-to_max, Set, Sigma,
+    pub comm' : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) (hf : El (D.W i j f))
+    pub exists_Cardinal_directed-aux : ∃₄ λ (α : U {ℓ}).
+    pub exists_cardinal_directed-Diagram-i_sup-P :
+    pub exists_cardinal_directed-Diagram-i_sup-W :
+    pub exists_cardinal_directed-Diagram-IsTerminal-comm :
+    pub exists_cardinal_directed-Diagram-IsTerminal-comm_assoc :
+    pub exists_cardinal_directed-Diagram-IsTerminal-hlift :
+    pub exists_cardinal_directed-Diagram-IsTerminal-lift_self :
+    pub exists_cardinal_directed-Diagram-IsTerminal-prop :
+    pub exists_cardinal_directed-Diagram-IsTerminal-uniq :
+    pub exists_cardinal_directed-Diagram-single-P : (a : J)
+    pub exists_cardinal_directed-Diagram-single-W :
+    pub exists_cardinal_directed-Diagram-sup-P :
+    pub exists_cardinal_directed-Diagram-sup-W :
+    pub exists_Cardinal_directed-D₁-P :
+    pub exists_Cardinal_directed-D₁-W : (m : J)
+    pub exists_Cardinal_directed-D₂-P : {m : J} (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m) (a : J)
+    pub exists_Cardinal_directed-D₂-W : {m : J} (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m)
+    pub exists_Cardinal_directed-D₃-P : (a : J) → exists_cardinal_directed-D₃.P a ≡ D.P a ∨ᵖ m₁ ≡ᵖ a
+    pub exists_Cardinal_directed-D₃-W :
+    pub exists_Cardinal_directed-D₄-P :
+    pub exists_Cardinal_directed-D₄-W :
+    pub exists_Cardinal_directed-eq-id_of_D₂-W :
+    pub exists_Cardinal_directed-Final-functor :
+    pub exists_Cardinal_directed-functor-map :
+    pub exists_Cardinal_directed-functor-obj :
+    pub exists_Cardinal_directed-functor_map-id :
+    pub from mathlib.CategoryTheory.Filtered.Final.Functor.Final use iff_of_IsFiltered
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use
+    pub from mathlib.CategoryTheory.MorphismProperty.HasCardinalLt.MorphismProperty.HasCardinalLt use
+    pub from mathlib.CategoryTheory.ObjectProperty.HasCardinalLt.ObjectProperty.HasCardinalLt use
+    pub from mathlib.CategoryTheory.Products.Basic.CategoryTheory.Prod use fst
+    pub from mathlib.SetTheory.Cardinal.Regular.Cardinal.IsRegular use aleph0-le
+    pub h_p' : ObjectProperty.HasCardinalLt 𝒥 P κ
+    pub h_w' : MorphismProperty.HasCardinalLt W κ
+    pub hlift' : (j : J) (hj : El (D.P j)) → El (D.W j e (lift j hj))
+    pub is_terminal : exists_cardinal_directed-Diagram-IsTerminal to_diagram top
+    pub lift : (j : J) → El (D.P j) → j ⟶⟨ 𝒥 ⟩ e
+    pub open to_diagram use *
+    pub P : ObjectProperty (𝒥 ˢᵗ)
+    pub prop_id' : El (D.W e e (𝟙⟨ 𝒥 ⟩ e))
+    pub src' : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → El (W i j f) → El (P i)
+    pub tgt' : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → El (W i j f) → El (P j)
+    pub to_diagram : exists_cardinal_directed-Diagram J κ
+    pub top : J
+    pub uniq' : (j : J) (hj : El (D.P j)) (φ : j ⟶⟨ 𝒥 ⟩ e) → El (D.W j e φ) → lift j hj ≐ φ
+    pub uniq_terminal' :
+    pub W : MorphismProperty (𝒥 ˢᵗ)
+    src' =
+    Subsingleton, Subtype-preorder, Unit', i_sup-Prop-eq, i_sup_apply, le_antisymm, le_refl,
+    tgt' =
+    to_diagram = exists_cardinal_directed-Diagram-single j;
+    top = j;
+    unfoldable pub exists_cardinal_directed-Diagram-i_sup : exists_cardinal_directed-Diagram J κ
+    unfoldable pub exists_cardinal_directed-Diagram-single : exists_cardinal_directed-Diagram J κ
+    unfoldable pub exists_cardinal_directed-Diagram-sup : exists_cardinal_directed-Diagram J κ
+    unfoldable pub exists_cardinal_directed-D₁ : (m : J) → exists_cardinal_directed-Diagram J κ
+    unfoldable pub exists_cardinal_directed-D₂ :
+    unfoldable pub exists_cardinal_directed-D₃ : exists_cardinal_directed-Diagram J κ
+    unfoldable pub exists_cardinal_directed-functor_map :
+    unfolding exists_cardinal_directed-Diagram-i_sup
+    unfolding exists_cardinal_directed-Diagram-i_sup
+    unfolding exists_cardinal_directed-Diagram-i_sup exists_cardinal_directed-Diagram-single
+    unfolding exists_cardinal_directed-Diagram-i_sup exists_cardinal_directed-Diagram-single
+    unfolding exists_cardinal_directed-Diagram-i_sup exists_cardinal_directed-Diagram-single
+    unfolding exists_cardinal_directed-Diagram-single
+    unfolding exists_cardinal_directed-Diagram-single
+    unfolding exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
+    unfolding exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
+    unfolding exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
+    unfolding exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
+    unfolding exists_cardinal_directed-Diagram-sup
+    unfolding exists_cardinal_directed-Diagram-sup
+    unfolding exists_cardinal_directed-D₂
+    unfolding exists_cardinal_directed-D₄
+    unfolding exists_cardinal_directed-functor_map
+    unfolding ◌≤ᵖ◌
+    uniq_terminal' = λ j' hj. in_eq (
+    W = s.W ⊔ MorphismProperty.of_homs φ;
+    WalkingMultispan-small_category
+    where
+    where
+    where
+    where
+    witness₃, Ω, ∀ᵖ, ∃, ∃_imp, ∃ᵖ, ∃₂, ∃₂ᵖ, ∃₄, ∥∥₁_map, ¬ᵖ◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≐◌,
+    }
+    }
+    }
+    ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩
+  --
+  -- (and its identity morphism).
+  -- `IsCardinalFiltered.exists_Cardinal_directed` below in the particular
+  -- `J × Ordinal.ToType (Cardinal.ord κ)`.
+  -- are compatible with precomposition with morphisms in `D`.
+  -- Auxiliary definition for `IsCardinalFiltered.exists_Cardinal_directed-Final-functor`.
+  -- case the `κ`-filtered category `J` has no object `m : J` such that for any
+  -- Constructor for `exists_cardinal_directed-Diagram-IsTerminal` for which no
+  -- data is provided, but only its existence.
+  -- Given a `κ`-bounded diagram `D` in a category `J`, an object `e : J`
+  -- If `κ` is a cardinal, this structure contains the data of a `κ`-bounded diagram
+  -- If `κ` is a cardinal, this structure contains the data of a `κ`-bounded diagram
+  -- in a category `J`.
+  -- is terminal if `𝟙ᶜ e` belongs to `D` and for any object `j` of `D`,
+  -- is the particular case of the main lemma
+  -- object `j : J`, there exists a map `j ⟶ m`.
+  -- The diagram with a unique terminal object containing a single object
+  -- The general case is obtained by applying the previous result to the cartesian product
+  -- The previous lemma `exists_Cardinal_directed-aux`
+  -- there is a unique morphism `j ⟶ e` in `D`, such that these unique morphisms
+  -- with a unique terminal object in a category `J`.
+  ex_falso e = elim e [ ]
+  ex_falso {ℓ} : {A : Type ℓ} → ⊥ → A
+  exists_Cardinal_directed J ⦃𝒥⦄ κ =
+  exists_cardinal_directed-Diagram-h_w s = s.h_w'
+  exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique ⦃𝒥⦄ {D} {e} prop_id h₁ h₂ h₃ =
+  exists_cardinal_directed-Diagram-IsTerminal-prop_id s = s.prop_id'
+  exists_cardinal_directed-DiagramWithUniqueTerminal-coded = hlevel (codes,
+  exists_cardinal_directed-DiagramWithUniqueTerminal-ext J κ {D₁} {D₂} hW hP =
+  exists_cardinal_directed-DiagramWithUniqueTerminal-ext_iff {J} {κ} =
+  exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order J ⦃𝒥⦄ κ =
+  exists_cardinal_directed-DiagramWithUniqueTerminal-single ⦃𝒥⦄ {κ} j = record {
+  exists_cardinal_directed-DiagramWithUniqueTerminal-uniq_terminal s j h =
+  exists_cardinal_directed-D₄ {J} {κ} ⦃hκ⦄ D {m₁} φ = record {
+  exists_cardinal_directed-finite_single J κ j =
+  exists_Cardinal_directed-is_cardinal_filtered J ⦃𝒥⦄ κ hJ = preorder _ κ λ K D hK.
+  exists_Cardinal_directed-IsCardinalFiltered-aux J ⦃𝒥⦄ κ hJ {ι} D hι =
+  exists_IsDirected J ⦃filJ⦄ =
+  instance abbrev pub exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order {ℓ} :
+  instance pub exists_cardinal_directed-DiagramWithUniqueTerminal-coded {ℓ} :
+  instance pub exists_cardinal_directed-finite_single {ℓ} :
+  mod _ {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
+  mod _ {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ}) where
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ where
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {ι : Type ℓ} ⦃cι : Coded ι⦄
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}} where
+  mod _ {ℓ₁ ℓ₂} {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
+  of_homs-elim e R r = Prf.ind (of_homs-elim_aux R r) e
+  of_homs-elim {ℓ μ} :
+  of_homs-elim_aux R r (MorphismProperty.of_homs-mkᴰ x) = r x
+  of_homs-elim_aux {ℓ μ} :
+  pub exists_Cardinal_directed {ℓ} :
+  pub exists_cardinal_directed-Diagram-h_w {ℓ} :
+  pub exists_cardinal_directed-Diagram-IsTerminal-prop_id {ℓ} :
+  pub exists_cardinal_directed-DiagramWithUniqueTerminal-ext {ℓ} :
+  pub exists_cardinal_directed-DiagramWithUniqueTerminal-ext_iff {ℓ} :
+  pub exists_cardinal_directed-DiagramWithUniqueTerminal-uniq_terminal {ℓ} :
+  pub exists_Cardinal_directed-is_cardinal_filtered {ℓ} :
+  pub exists_Cardinal_directed-IsCardinalFiltered-aux {ℓ} :
+  pub exists_IsDirected {ℓ} :
+  pub from mathlib.Base.Codes.Inductive.Prf use ind
+  pub from mathlib.Base.Exact.Aliases.Exists use cases_on
+  pub from mathlib.Base.Primitives.Eq use rec_refl
+  pub from mathlib.Base.Primitives.HEq use refl
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false, mk
+  pub from mathlib.CategoryTheory.Filtered.Basic.IsFiltered use
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final, final_comp
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+  pub from mathlib.CategoryTheory.MorphismProperty.HasCardinalLt.MorphismProperty use HasCardinalLt
+  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
+  pub from mathlib.CategoryTheory.ObjectProperty.CompleteLattice.ObjectProperty use prop_i_sup_iffᵖ
+  pub from mathlib.CategoryTheory.ObjectProperty.HasCardinalLt.ObjectProperty use HasCardinalLt
+  pub from mathlib.CategoryTheory.Presentable.IsCardinalFiltered.IsCardinalFiltered use
+  pub from mathlib.CategoryTheory.Presentable.IsCardinalFiltered.IsFiltered use
+  pub from mathlib.Core.Classical.Exists use choose, choose_spec
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use property
+  pub from mathlib.SetTheory.Cardinal.Regular.Cardinal use
+  pub from mathlib.SetTheory.Ordinal.Arithmetic.Cardinal use no_max_order
+  pub from mathlib.SetTheory.Ordinal.Basic.Cardinal use ord
+  pub mod Arrow where
+  pub mod Final where
+  pub mod HasCardinalLt where
+  pub mod HasCardinalLt where
+  pub mod IsRegular where
+  pub mod Prod where
+  pub record exists_cardinal_directed-Diagram {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
+  pub record exists_cardinal_directed-Diagram-IsTerminal {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄
+  pub record exists_cardinal_directed-DiagramWithUniqueTerminal {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄
+  unfoldable pub exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique {ℓ} :
+  unfoldable pub exists_cardinal_directed-DiagramWithUniqueTerminal-single {ℓ} :
+  unfoldable pub exists_cardinal_directed-D₄ {ℓ} :
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+  unfoldable pub from mathlib.Core.Core.Eq use mpr
+  unfolding exists_cardinal_directed-Diagram-i_sup exists_cardinal_directed-Diagram-single
+  unfolding exists_cardinal_directed-Diagram-single
+  unfolding exists_cardinal_directed-Diagram-single
+  unfolding MorphismProperty.of_homs
+  }
+  }
+--
+--
+--
+--
+--   categories*][Adamek_Rosicky_1994]
+--   SGA 4 I 8.1.6][sga-4-tome-1]
+-- # `κ`-filtered categories and `κ`-directed poset
+-- ## References
+-- (see `IsCardinalFiltered.exists_cardinal_directed-DiagramWithUniqueTerminal`)
+-- * [Adámek, J. and Rosický, J., *Locally presentable and accessible
+-- * [Alexander Grothendieck and Jean-Louis Verdier, *Exposé I : Préfaisceaux*,
+-- `κ`-bounded diagrams with a unique terminal object in `J` shall be a possible choice for `α`.
+-- `κ`-directed poset `α`, we first consider the case where there is no object `m : J` such that for
+-- `κ`-directed posets (`IsCardinalFiltered.exists_Cardinal_directed`).
+-- any (small) filtered category `J`, there exists a final functor `F : α ⥤ 𝒥`
+-- any object `j : J`, there exists a map `j ⟶ m`. Under this assumption (`hJ`), the partially
+-- Authors: Joël Riou
+-- by Adámek and Rosický (theorem 1.5), but with a mistake:
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- have to be multiplicative.)
+-- In this file, we formalize the proof by Deligne (SGA 4 I 8.1.6) that for
+-- Let `J` be a `κ`-filtered category. In order to construct a cofinal functor `α ⥤ 𝒥` with a
+-- Modified by Anthropic, 2026-12-13
+-- Note: the argument by Deligne is reproduced (without reference) in the book
+-- ordered type `IsCardinalFiltered.exists_cardinal_directed-DiagramWithUniqueTerminal J κ` of
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The construction applies more generally to `κ`-filtered categories and
+-- the construction by Deligne involves considering diagrams
+-- where `α` is a directed partially ordered set (`IsFiltered.exists_IsDirected`).
+-- which are not necessarily *subcategories* (the class of morphisms `W` does not
+-- ── rulesets
 from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, le_of_hom
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
 from mathlib.CategoryTheory.EqToHom use eq_to_hom
 from mathlib.CategoryTheory.Filtered.Basic use IsFiltered
 from mathlib.CategoryTheory.Filtered.Final use IsFiltered-final_fst
 from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
-    Multicofork, MultispanIndex, MultispanShape, WalkingMultispan-coded,
-    WalkingMultispan-small_category
+from mathlib.CategoryTheory.MorphismProperty.Basic use
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.Presentable.IsCardinalFiltered use
+from mathlib.CategoryTheory.Products.Basic use uniform_prod, ◌×ᶜ◌
+from mathlib.Instances.Parts.Data use basics, sets
+from mathlib.Logic.Small.Defs use Shrink-coded
+from mathlib.Order.Defs.Prop use Pi-has_le
+from mathlib.Order.Directed use IsDirected-encodes, IsDirectedᵖ
+from mathlib.Order.Max use not-IsMax
+from mathlib.Order.Shrink use Shrink-preorder
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+from mathlib.SetTheory.Cardinal.Defs use Cardinal, ℵ₀
+from mathlib.SetTheory.Cardinal.HasCardinalLt use HasCardinalLt
+from mathlib.SetTheory.Cardinal.Order use Cardinal-has_le
+from mathlib.SetTheory.Cardinal.Regular use Cardinal-IsRegular-encodes
+from mathlib.SetTheory.Ordinal.Basic use
+mod Cardinal where
+mod CategoryTheory where
+mod Eq where
+mod Exists where
+mod Functor where
+mod HEq where
+mod IsEmpty where
+mod MorphismProperty where
+mod Nonempty where
+mod ObjectProperty where
+mod Prf where
+mod Subtype where
+pub from IsCardinalFiltered use
+pub mod IsCardinalFiltered where
+pub mod IsCardinalFiltered where
+pub mod IsFiltered where
+pub mod IsFiltered where
+pub ruleset simps = (IsCardinalFiltered.exists_cardinal_directed-Diagram-IsTerminal-lift_self,
+use mathlib.Basic.Logic.Basic.Classical
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Category.Preorder.Preorder
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
 use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork
 use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex
 use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMultispan
-from mathlib.CategoryTheory.MorphismProperty.Basic use
-    MorphismProperty, MorphismProperty-complete_boolean_algebra
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.CategoryTheory.Presentable.IsCardinalFiltered use
-    IsCardinalFiltered, IsCardinalFiltered-encodes, IsCardinalFilteredᵖ,
-    Ordinal-ToType-is_cardinal_filtered, is_cardinal_filtered_prod
-from mathlib.CategoryTheory.Products.Basic use uniform_prod, ◌×ᶜ◌
 use mathlib.Combinatorics.Quiver.Basic.Quiver
 use mathlib.Core.Core.Sigma
 use mathlib.Core.Core.Subsingleton
@@ -54,1297 +1341,10 @@ use mathlib.Core.Data.Function.Surjective
 use mathlib.Core.Ext.Prod
 use mathlib.Core.Prelude.PUnit
 use mathlib.Data.Fintype.EquivFin.Finite
-from mathlib.Instances.Parts.Data use basics, sets
-from mathlib.Logic.Small.Defs use Shrink-coded
 use mathlib.Order.Basic.Pi
 use mathlib.Order.Basic.Prop
 use mathlib.Order.BourbakiWitt.ChainCompletePartialOrder
-from mathlib.Order.Defs.Prop use Pi-has_le
-from mathlib.Order.Directed use IsDirected-encodes, IsDirectedᵖ
-from mathlib.Order.Max use not-IsMax
-from mathlib.Order.Shrink use Shrink-preorder
 use mathlib.Order.SuccPred.Basic.Order
-from mathlib.Prelude.Base use
-    Coded, El, Nonempty, Subtype, U, U-coded, any_proof, ap, back, codes, dec, enc, eq_of_heq,
-    fun_ext, iff_by, in_all, in_all₃, in_and, in_eq, in_ex, in_exists, in_left, in_refl, in_right,
-    law, obtain, obtain₂, obtain₃, or_elim, out_eq, out_ex, out_or, refl, subst, sym, witness₂,
-    witness₃, Ω, ∀ᵖ, ∃, ∃_imp, ∃ᵖ, ∃₂, ∃₂ᵖ, ∃₄, ∥∥₁_map, ¬ᵖ◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≐◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_sup,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteSemilatticeSup-to_sup_set,
-    ConditionallyCompleteLattice-to_lattice, Fact, Finite, Finite-of_fintype, IsEmpty,
-    Lattice-to_semilattice_sup, PUnit-fintype, PartialOrder, PartialOrder-to_preorder, Pi-has_max,
-    Pi-sup_set, Preorder-to_le, Prop-complete_lattice, SemilatticeSup-to_max, Set, Sigma,
-    Subsingleton, Subtype-preorder, Unit', i_sup-Prop-eq, i_sup_apply, le_antisymm, le_refl,
-    le_trans, ◌≍◌, ⟮◌，◌⟯, ⨆◌
-from mathlib.Prelude.Category use
-    Comma-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, SmallCategory, 𝟙ᶜ,
-    ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-from mathlib.SetTheory.Cardinal.Defs use Cardinal, ℵ₀
-from mathlib.SetTheory.Cardinal.HasCardinalLt use HasCardinalLt
 use mathlib.SetTheory.Cardinal.HasCardinalLt.HasCardinalLt
-from mathlib.SetTheory.Cardinal.Order use Cardinal-has_le
-from mathlib.SetTheory.Cardinal.Regular use Cardinal-IsRegular-encodes
-from mathlib.SetTheory.Ordinal.Basic use
-    Ordinal-ToType-succ_order, Ordinal-coded, Ordinal-partial_order, Ordinal-small_iio
 use mathlib.SetTheory.Ordinal.Basic.Ordinal
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-
-mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Regular.Cardinal use
-      Fact-IsRegular-aleph0, IsRegular, IsRegularᵖ
-  pub from mathlib.SetTheory.Ordinal.Arithmetic.Cardinal use no_max_order
-  pub from mathlib.SetTheory.Ordinal.Basic.Cardinal use ord
-
-  pub mod IsRegular where
-    pub from mathlib.SetTheory.Cardinal.Regular.Cardinal.IsRegular use aleph0-le
-
-mod CategoryTheory where
-  pub mod Prod where
-    pub from mathlib.CategoryTheory.Products.Basic.CategoryTheory.Prod use fst
-
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec_refl
-  unfoldable pub from mathlib.Core.Core.Eq use mpr
-
-mod Exists where
-  pub from mathlib.Base.Exact.Aliases.Exists use cases_on
-  pub from mathlib.Core.Classical.Exists use choose, choose_spec
-
-mod Functor where
-  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final, final_comp
-
-  pub mod Final where
-    pub from mathlib.CategoryTheory.Filtered.Final.Functor.Final use iff_of_IsFiltered
-
-mod HEq where
-  pub from mathlib.Base.Primitives.HEq use refl
-
-pub mod IsCardinalFiltered where
-  pub from mathlib.CategoryTheory.Presentable.IsCardinalFiltered.IsCardinalFiltered use
-      aleph0_iff, cocone, max, preorder, to_max
-
-mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false, mk
-
-pub mod IsFiltered where
-  pub from mathlib.CategoryTheory.Filtered.Basic.IsFiltered use
-      coeq, coeq_condition, coeq_hom, is_directed_order
-  pub from mathlib.CategoryTheory.Presentable.IsCardinalFiltered.IsFiltered use
-      of_IsCardinalFiltered
-
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      OfHomsᴰ, i_sup_iff, of_homs-cases_on, of_homs-mk, of_homs-mkᴰ, of_homs-rec, of_homs_iff
-  pub from mathlib.CategoryTheory.MorphismProperty.HasCardinalLt.MorphismProperty use HasCardinalLt
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      of_homs, to_set
-
-  pub mod Arrow where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use
-        mk-mem-to_set_iff
-
-  pub mod HasCardinalLt where
-    pub from mathlib.CategoryTheory.MorphismProperty.HasCardinalLt.MorphismProperty.HasCardinalLt use
-        i_sup, of_homs, sup
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
-      of_obj, of_obj-mk, of_obj-rec, singleton_iff, singleton_iffᵖ
-  pub from mathlib.CategoryTheory.ObjectProperty.CompleteLattice.ObjectProperty use prop_i_sup_iffᵖ
-  pub from mathlib.CategoryTheory.ObjectProperty.HasCardinalLt.ObjectProperty use HasCardinalLt
-
-  pub mod HasCardinalLt where
-    pub from mathlib.CategoryTheory.ObjectProperty.HasCardinalLt.ObjectProperty.HasCardinalLt use
-        i_sup, sup
-
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use property
-
--- Let `J` be a `κ`-filtered category. In order to construct a cofinal functor `α ⥤ 𝒥` with a
--- `κ`-directed poset `α`, we first consider the case where there is no object `m : J` such that for
--- any object `j : J`, there exists a map `j ⟶ m`. Under this assumption (`hJ`), the partially
--- ordered type `IsCardinalFiltered.exists_cardinal_directed-DiagramWithUniqueTerminal J κ` of
--- `κ`-bounded diagrams with a unique terminal object in `J` shall be a possible choice for `α`.
-
-pub mod IsCardinalFiltered where
-  -- If `κ` is a cardinal, this structure contains the data of a `κ`-bounded diagram
-  -- in a category `J`.
-  pub record exists_cardinal_directed-Diagram {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      (κ : Cardinal {ℓ}) : Type ℓ where
-    -- the morphisms which belong to the diagram
-    pub W : MorphismProperty (𝒥 ˢᵗ)
-    -- the objects in the diagram
-    pub P : ObjectProperty (𝒥 ˢᵗ)
-    pub src' : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → El (W i j f) → El (P i)
-    pub tgt' : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → El (W i j f) → El (P j)
-    pub h_w' : MorphismProperty.HasCardinalLt W κ
-    pub h_p' : ObjectProperty.HasCardinalLt 𝒥 P κ
-
-  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ where
-    instance pub exists_cardinal_directed-Diagram-coded :
-        ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}} → Coded (exists_cardinal_directed-Diagram J κ)
-    exists_cardinal_directed-Diagram-coded = hlevel (codes, Quiver.Hom-coded)
-
-    mod _ ⦃a : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-        {x y : exists_cardinal_directed-Diagram J κ} where
-      pub exists_cardinal_directed-Diagram-ext : (W : x.W ≡ y.W) (P : x.P ≡ y.P) → x ≡ y
-      exists_cardinal_directed-Diagram-ext a b i = record {
-        W = a i;
-        P = b i;
-        src' = rw (back a i, back b i) x.src';
-        tgt' = rw (back a i, back b i) x.tgt';
-        h_w' = rw (back a i) x.h_w';
-        h_p' = rw (back b i) x.h_p';
-      }
-
-      pub exists_cardinal_directed-Diagram-ext_iff : x ≡ y ↔ x.W ≡ y.W × x.P ≡ y.P
-      exists_cardinal_directed-Diagram-ext_iff = (λ e. (ap (λ d. d.W) e, ap (λ d. d.P) e),
-          λ (w, p). exists_cardinal_directed-Diagram-ext w p)
-
-    mod _ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}} (s : exists_cardinal_directed-Diagram J κ) where
-      pub exists_cardinal_directed-Diagram-src :
-          {i j : J} {f : i ⟶⟨ 𝒥 ⟩ j} → El (s.W i j f) → El (s.P i)
-      exists_cardinal_directed-Diagram-src {i} {j} {f} = s.src' i j f
-
-      pub exists_cardinal_directed-Diagram-tgt :
-          {i j : J} {f : i ⟶⟨ 𝒥 ⟩ j} → El (s.W i j f) → El (s.P j)
-      exists_cardinal_directed-Diagram-tgt {i} {j} {f} = s.tgt' i j f
-
-      pub exists_cardinal_directed-Diagram-h_p : ObjectProperty.HasCardinalLt 𝒥 s.P κ
-      exists_cardinal_directed-Diagram-h_p = s.h_p'
-
-  pub exists_cardinal_directed-Diagram-h_w {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      (s : exists_cardinal_directed-Diagram J κ)
-      → MorphismProperty.HasCardinalLt s.W κ
-  exists_cardinal_directed-Diagram-h_w s = s.h_w'
-
-  -- Given a `κ`-bounded diagram `D` in a category `J`, an object `e : J`
-  -- is terminal if `𝟙ᶜ e` belongs to `D` and for any object `j` of `D`,
-  -- there is a unique morphism `j ⟶ e` in `D`, such that these unique morphisms
-  -- are compatible with precomposition with morphisms in `D`.
-  pub record exists_cardinal_directed-Diagram-IsTerminal {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄
-      ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}} (D : exists_cardinal_directed-Diagram J κ) (e : J)
-      : Type ℓ where
-    pub prop_id' : El (D.W e e (𝟙⟨ 𝒥 ⟩ e))
-    -- the unique map to the terminal object in the diagram
-    pub lift : (j : J) → El (D.P j) → j ⟶⟨ 𝒥 ⟩ e
-    pub hlift' : (j : J) (hj : El (D.P j)) → El (D.W j e (lift j hj))
-    pub uniq' : (j : J) (hj : El (D.P j)) (φ : j ⟶⟨ 𝒥 ⟩ e) → El (D.W j e φ) → lift j hj ≐ φ
-    pub comm' : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) (hf : El (D.W i j f))
-        → f ≫⟨ 𝒥 ⟩ lift j (D.tgt' i j f hf) ≐ lift i (D.src' i j f hf)
-
-  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      {D : exists_cardinal_directed-Diagram J κ} {e : J} where
-    instance pub exists_cardinal_directed-Diagram-IsTerminal-coded :
-        Coded (exists_cardinal_directed-Diagram-IsTerminal D e)
-    exists_cardinal_directed-Diagram-IsTerminal-coded = hlevel (codes, Quiver.Hom-coded)
-
-    abbrev pub exists_cardinal_directed-Diagram-IsTerminal-lift :
-        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {j : J} (hj : El (D.P j)) → j ⟶⟨ 𝒥 ⟩ e
-    exists_cardinal_directed-Diagram-IsTerminal-lift t {j} hj = t.lift j hj
-
-    pub exists_cardinal_directed-Diagram-IsTerminal-uniq :
-        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {j : J} (hj : El (D.P j))
-        {φ : j ⟶⟨ 𝒥 ⟩ e} (hφ : El (D.W j e φ))
-        → exists_cardinal_directed-Diagram-IsTerminal-lift t hj ≡ φ
-    exists_cardinal_directed-Diagram-IsTerminal-uniq t {j} hj {φ} hφ = out_eq (t.uniq' j hj φ hφ)
-
-    pub exists_cardinal_directed-Diagram-IsTerminal-comm :
-        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
-        (hf : El (D.W i j f))
-        → f ≫⟨ 𝒥 ⟩ exists_cardinal_directed-Diagram-IsTerminal-lift t (D.tgt' i j f hf)
-          ≡ exists_cardinal_directed-Diagram-IsTerminal-lift t (D.src' i j f hf)
-    exists_cardinal_directed-Diagram-IsTerminal-comm t {i} {j} f hf = dec (t.comm' i j f hf)
-
-    pub exists_cardinal_directed-Diagram-IsTerminal-hlift :
-        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {j : J} (hj : El (D.P j))
-        → El (D.W j e (exists_cardinal_directed-Diagram-IsTerminal-lift t hj))
-    exists_cardinal_directed-Diagram-IsTerminal-hlift t {j} hj = dec (t.hlift' j hj)
-
-    pub exists_cardinal_directed-Diagram-IsTerminal-comm_assoc :
-        (t : exists_cardinal_directed-Diagram-IsTerminal D e) {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
-        (hf : El (D.W i j f)) {Z : J} (h : e ⟶⟨ 𝒥 ⟩ Z)
-        → let instance i𝒥 = 𝒥.to_category_struct in
-          f ≫ exists_cardinal_directed-Diagram-IsTerminal-lift t (D.tgt' i j f hf) ≫ h
-          ≡ exists_cardinal_directed-Diagram-IsTerminal-lift t (D.src' i j f hf) ≫ h
-    exists_cardinal_directed-Diagram-IsTerminal-comm_assoc t f hf h =
-        rw Category.assoc at
-          (Reassoc.eq-whisker' (exists_cardinal_directed-Diagram-IsTerminal-comm t f hf) h)
-
-    pub exists_cardinal_directed-Diagram-IsTerminal-prop :
-        (h : exists_cardinal_directed-Diagram-IsTerminal D e) → El (D.P e)
-    exists_cardinal_directed-Diagram-IsTerminal-prop h = D.src' e e (𝟙⟨ 𝒥 ⟩ e) h.prop_id'
-
-    pub exists_cardinal_directed-Diagram-IsTerminal-lift_self :
-        (h : exists_cardinal_directed-Diagram-IsTerminal D e)
-        → exists_cardinal_directed-Diagram-IsTerminal-lift h
-            (exists_cardinal_directed-Diagram-IsTerminal-prop h)
-          ≡ 𝟙⟨ 𝒥 ⟩ e
-    exists_cardinal_directed-Diagram-IsTerminal-lift_self h =
-        exists_cardinal_directed-Diagram-IsTerminal-uniq h
-          (exists_cardinal_directed-Diagram-IsTerminal-prop h) h.prop_id'
-
-    instance pub exists_cardinal_directed-Diagram-IsTerminal-subsingleton :
-        Subsingleton (exists_cardinal_directed-Diagram-IsTerminal D e)
-    exists_cardinal_directed-Diagram-IsTerminal-subsingleton = Subsingleton.intro λ a b. in_eq λ i.
-        record a {
-          lift = lp a b i;
-          hlift' =
-              subst (λ x. (j : J) (hj : El (D.P j)) → El (D.W j e (x j hj))) (sym (back (lp a b) i))
-                a.hlift';
-          uniq' =
-              subst (λ x. (j : J) (hj : El (D.P j)) (φ : j ⟶⟨ 𝒥 ⟩ e) → El (D.W j e φ) → x j hj ≐ φ)
-                (sym (back (lp a b) i)) a.uniq';
-          comm' =
-              subst
-                (λ x.
-                  (i' j : J) (f : i' ⟶⟨ 𝒥 ⟩ j) (hf : El (D.W i' j f))
-                  → f ≫⟨ 𝒥 ⟩ x j (D.tgt' i' j f hf) ≐ x i' (D.src' i' j f hf))
-                (sym (back (lp a b) i)) a.comm';
-        }
-      where
-        lp : (a b : exists_cardinal_directed-Diagram-IsTerminal D e) → a.lift ≡ b.lift
-        lp a b = fun_ext λ j. fun_ext λ hj. out_eq (a.uniq' j hj _ (b.hlift' j hj))
-
-  pub exists_cardinal_directed-Diagram-IsTerminal-prop_id {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      {D : exists_cardinal_directed-Diagram J κ} {e : J}
-      (s : exists_cardinal_directed-Diagram-IsTerminal D e)
-      → El (D.W e e (𝟙⟨ 𝒥 ⟩ e))
-  exists_cardinal_directed-Diagram-IsTerminal-prop_id s = s.prop_id'
-
-  -- Constructor for `exists_cardinal_directed-Diagram-IsTerminal` for which no
-  -- data is provided, but only its existence.
-  unfoldable pub exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      {D : exists_cardinal_directed-Diagram J κ} {e : J} (prop_id : El (D.W e e (𝟙⟨ 𝒥 ⟩ e)))
-      (h₁ : (j : J) → El (D.P j) → El (∃ᵖ λ (lift : j ⟶⟨ 𝒥 ⟩ e). D.W j e lift))
-      (h₂ : (j : J)
-        → El (D.P j)
-        → (l₁ l₂ : j ⟶⟨ 𝒥 ⟩ e) → El (D.W j e l₁)
-        → El (D.W j e l₂)
-        → l₁ ≐ l₂)
-      (h₃ : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j)
-        → El (D.W i j f)
-        → El (
-            ∃₂ᵖ
-              λ (li : i ⟶⟨ 𝒥 ⟩ e) (lj : j ⟶⟨ 𝒥 ⟩ e). D.W i e li ∧ᵖ D.W j e lj ∧ᵖ f ≫⟨ 𝒥 ⟩ lj ≡ᵖ li))
-      → exists_cardinal_directed-Diagram-IsTerminal D e
-  exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique ⦃𝒥⦄ {D} {e} prop_id h₁ h₂ h₃ =
-      record {
-        prop_id' = prop_id;
-        lift = λ j hj. Exists.choose (h₁ j hj);
-        hlift' = λ j hj. Exists.choose_spec (h₁ j hj);
-        uniq' = λ j hj φ hφ. h₂ j hj _ φ (Exists.choose_spec (h₁ j hj)) hφ;
-        comm' = λ i j x hf.
-            let instance c = 𝒥.to_category_struct in
-            let s = D.src' i j x hf in
-            let t = D.tgt' i j x hf in
-            obtain₂ {β = λ _. j ⟶⟨ 𝒥 ⟩ e}
-              {P = λ li lj. El (D.W i e li) × (El (D.W j e lj) × x ≫ lj ≡ li)} (dec (h₃ i j x hf))
-              λ (li : i ⟶⟨ 𝒥 ⟩ e) lj (hli, (hlj, fac)).
-                rw (out_eq (h₂ i s (Exists.choose (h₁ i s)) li (Exists.choose_spec (h₁ i s)) hli),
-                    out_eq (h₂ j t (Exists.choose (h₁ j t)) lj (Exists.choose_spec (h₁ j t)) hlj))
-                  (in_eq fac);
-      }
-
-  -- If `κ` is a cardinal, this structure contains the data of a `κ`-bounded diagram
-  -- with a unique terminal object in a category `J`.
-  pub record exists_cardinal_directed-DiagramWithUniqueTerminal {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄
-      ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ}) : Type ℓ where
-    pub to_diagram : exists_cardinal_directed-Diagram J κ
-    pub open to_diagram use *
-    -- the terminal object
-    pub top : J
-    -- `top` is terminal
-    pub is_terminal : exists_cardinal_directed-Diagram-IsTerminal to_diagram top
-    pub uniq_terminal' :
-        (j : J) → exists_cardinal_directed-Diagram-IsTerminal to_diagram j → j ≐ top
-
-  instance pub exists_cardinal_directed-DiagramWithUniqueTerminal-coded {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      → Coded (exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
-  exists_cardinal_directed-DiagramWithUniqueTerminal-coded = hlevel (codes,
-      exists_cardinal_directed-Diagram-coded, exists_cardinal_directed-Diagram-IsTerminal-coded)
-
-  pub exists_cardinal_directed-DiagramWithUniqueTerminal-uniq_terminal {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      (s : exists_cardinal_directed-DiagramWithUniqueTerminal J κ) (j : J)
-      → exists_cardinal_directed-Diagram-IsTerminal s.to_diagram j
-      → j ≡ s.top
-  exists_cardinal_directed-DiagramWithUniqueTerminal-uniq_terminal s j h =
-      out_eq (s.uniq_terminal' j h)
-
-  pub exists_cardinal_directed-DiagramWithUniqueTerminal-ext {ℓ} :
-      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
-      {D₁ D₂ : exists_cardinal_directed-DiagramWithUniqueTerminal J κ} (hW : D₁.W ≡ D₂.W)
-      (hP : D₁.P ≡ D₂.P)
-      → D₁ ≡ D₂
-  exists_cardinal_directed-DiagramWithUniqueTerminal-ext J κ {D₁} {D₂} hW hP =
-      let x : (h₂ : exists_cardinal_directed-Diagram-IsTerminal D₂.to_diagram D₂.top)
-            (h₂' : (j : J)
-              → exists_cardinal_directed-Diagram-IsTerminal D₂.to_diagram j
-              → j ≐ D₂.top)
-          → D₁ ≡ record {
-            to_diagram = D₂.to_diagram;
-            top = D₂.top;
-            is_terminal = h₂;
-            uniq_terminal' = h₂';
-          } =
-        rw (← exists_cardinal_directed-Diagram-ext hW hP) λ h₂ h₂'.
-          let x' : (h₃ : exists_cardinal_directed-Diagram-IsTerminal D₁.to_diagram D₂.top)
-                (h₃' : (j : J)
-                  → exists_cardinal_directed-Diagram-IsTerminal D₁.to_diagram j
-                  → j ≐ D₂.top)
-              → D₁ ≡ record {
-                to_diagram = D₁.to_diagram;
-                top = D₂.top;
-                is_terminal = h₃;
-                uniq_terminal' = h₃';
-              } =
-            rw (← out_eq (h₂' D₁.top D₁.is_terminal)) λ h₃ _ i. record {
-              to_diagram = D₁.to_diagram;
-              top = D₁.top;
-              is_terminal = Subsingleton.elim D₁.is_terminal h₃ i;
-              uniq_terminal' = D₁.uniq_terminal';
-            } in
-          x' h₂ h₂' in
-      x D₂.is_terminal D₂.uniq_terminal'
-
-  pub exists_cardinal_directed-DiagramWithUniqueTerminal-ext_iff {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      {D₁ D₂ : exists_cardinal_directed-DiagramWithUniqueTerminal J κ}
-      → D₁ ≡ D₂ ↔ D₁.W ≡ D₂.W × D₁.P ≡ D₂.P
-  exists_cardinal_directed-DiagramWithUniqueTerminal-ext_iff {J} {κ} =
-      (λ e. (ap (λ D. D.W) e, ap (λ D. D.P) e),
-        λ (hW, hP). exists_cardinal_directed-DiagramWithUniqueTerminal-ext J κ hW hP)
-
-  instance abbrev pub exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order {ℓ} :
-      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
-      → PartialOrder (exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
-  exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order J ⦃𝒥⦄ κ =
-      let instance i𝒥 = 𝒥.to_category_struct in
-      let l = (ChainCompletePartialOrder.of_complete_lattice).to_le in
-      record {
-        to_preorder = record {
-          to_le = record { le = λ D₁ D₂. ◌≤ᵖ◌ ⦃i = l⦄ D₁.W D₂.W ∧ᵖ D₁.P ≤ᵖ D₂.P };
-          to_lt = record {
-            lt = λ a b.
-                (◌≤ᵖ◌ ⦃i = l⦄ a.W b.W ∧ᵖ a.P ≤ᵖ b.P) ∧ᵖ ¬ᵖ (◌≤ᵖ◌ ⦃i = l⦄ b.W a.W ∧ᵖ b.P ≤ᵖ a.P);
-          };
-          le_refl' =
-              unfold ◌≤ᵖ◌ in
-              let instance i𝒥' = 𝒥.to_category_struct in
-              let instance iJ = Pi.preorder {ι = J} ⦃oπ = λ _. Prop.partial_order.to_preorder⦄ in
-              λ x. in_and (le_refl x.W) (le_refl x.P);
-          le_trans' =
-              unfold ◌≤ᵖ◌ in
-              let instance i𝒥' = 𝒥.to_category_struct in
-              let instance iJ = Pi.preorder {ι = J} ⦃oπ = λ _. Prop.partial_order.to_preorder⦄ in
-              λ x x' x'' h₁ h₂.
-                in_and (le_trans {a = x.W} (h₁ ⬝₀) (h₂ ⬝₀)) (le_trans {a = x.P} (h₁ ⬝₁) (h₂ ⬝₁));
-          lt_iff_le_not_ge' =
-              unfold ◌<ᵖ◌ ◌≤ᵖ◌ in let instance i𝒥' = 𝒥.to_category_struct in λ _ _. iff_by refl;
-        };
-        le_antisymm' =
-            unfold ◌≤ᵖ◌ in
-            let instance i𝒥' = 𝒥.to_category_struct in
-            λ _ _ h₁ h₂. in_eq (
-              exists_cardinal_directed-DiagramWithUniqueTerminal-ext J κ
-                (le_antisymm (h₁ ⬝₀) (h₂ ⬝₀))
-                (le_antisymm ⦃oα = Pi.partial_order ⦃oπ = λ _. Prop.partial_order⦄⦄ (h₁ ⬝₁)
-                  (h₂ ⬝₁)));
-      }
-
-  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}} where
-    -- Auxiliary definition for `functor`.
-    unfoldable pub exists_cardinal_directed-functor_map :
-        {D₁ D₂ : exists_cardinal_directed-DiagramWithUniqueTerminal J κ} (h : D₁ ≤ D₂)
-        → D₁.top ⟶⟨ 𝒥 ⟩ D₂.top
-    unfolding ◌≤ᵖ◌
-    exists_cardinal_directed-functor_map {D₁} {D₂} h =
-        exists_cardinal_directed-Diagram-IsTerminal-lift D₂.is_terminal
-          (h ⬝₁ ⬝ D₁.top ⬝ exists_cardinal_directed-Diagram-IsTerminal-prop D₁.is_terminal)
-
-    pub exists_Cardinal_directed-functor_map-id :
-        (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
-        → exists_cardinal_directed-functor_map (le_refl D) ≡ 𝟙⟨ 𝒥 ⟩ D.top
-    unfolding exists_cardinal_directed-functor_map
-    exists_Cardinal_directed-functor_map-id D =
-        exists_cardinal_directed-Diagram-IsTerminal-lift_self D.is_terminal
-
-    mod _ {D₁ D₂ D₃ : exists_cardinal_directed-DiagramWithUniqueTerminal J κ} (h₁₂ : D₁ ≤ D₂)
-        (h₂₃ : D₂ ≤ D₃) where
-      pub exists_Cardinal_directed-functor_map-comp :
-          exists_cardinal_directed-functor_map h₁₂ ≫⟨ 𝒥 ⟩ exists_cardinal_directed-functor_map h₂₃
-          ≡ exists_cardinal_directed-functor_map (le_trans h₁₂ h₂₃)
-      unfolding exists_cardinal_directed-functor_map
-      exists_Cardinal_directed-functor_map-comp =
-          exists_cardinal_directed-Diagram-IsTerminal-comm D₃.is_terminal _
-            unfold ◌≤ᵖ◌ in
-              h₂₃ ⬝₀
-              ⬝ _
-              ⬝ _
-              ⬝ _
-              ⬝ exists_cardinal_directed-Diagram-IsTerminal-hlift D₂.is_terminal _
-
-      pub exists_Cardinal_directed-functor_map-comp_assoc : {Z : J} (h : D₃.top ⟶⟨ 𝒥 ⟩ Z)
-          → let instance i𝒥 = 𝒥.to_category_struct in
-            exists_cardinal_directed-functor_map h₁₂ ≫ exists_cardinal_directed-functor_map h₂₃ ≫ h
-            ≡ exists_cardinal_directed-functor_map (le_trans h₁₂ h₂₃) ≫ h
-      exists_Cardinal_directed-functor_map-comp_assoc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' exists_Cardinal_directed-functor_map-comp h
-
-  mod _ {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ}) where
-    -- The functor which sends a `κ`-bounded diagram with a unique terminal object to
-    -- its terminal object.
-    abbrev pub exists_cardinal_directed-functor :
-        ⌜ exists_cardinal_directed-DiagramWithUniqueTerminal J κ ⌝ₛ ⥤ 𝒥
-    exists_cardinal_directed-functor = record {
-      obj = λ D. D.top;
-      map = λ _ _ h. exists_cardinal_directed-functor_map (le_of_hom h);
-      map_id' =
-          unfold law in
-          λ _. in_eq (simp (
-              any_proof (exists_cardinal_directed-functor_map ⦃𝒥 = 𝒥⦄)
-                (exists_Cardinal_directed-functor_map-id _)));
-      map_comp' =
-          unfold law in λ _ _ _ _ _. in_eq (simp exists_Cardinal_directed-functor_map-comp refl);
-    }
-
-    pub exists_Cardinal_directed-functor-map :
-        {X Y : exists_cardinal_directed-DiagramWithUniqueTerminal J κ} (h : X ⟶ₛ Y)
-        → exists_cardinal_directed-functor $₁ h ≡ exists_cardinal_directed-functor_map (le_of_hom h)
-    exists_Cardinal_directed-functor-map h = refl
-
-    pub exists_Cardinal_directed-functor-obj :
-        (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
-        → exists_cardinal_directed-functor.obj D ≡ D.top
-    exists_Cardinal_directed-functor-obj D = refl
-
-  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ (j : J) where
-    -- The diagram containing a single object (and its identity morphism).
-    unfoldable pub exists_cardinal_directed-Diagram-single : exists_cardinal_directed-Diagram J κ
-    exists_cardinal_directed-Diagram-single = record {
-      W = MorphismProperty.of_homs λ (_ : Unit). 𝟙⟨ 𝒥 ⟩ j;
-      P = ObjectProperty.of_obj (𝒥 ˢᵗ) λ (_ : Unit). j;
-      src' = λ i _ _ a.
-          MorphismProperty.of_homs-cases_on
-            {motive = λ X _ _ _. i ≡ X → El (ObjectProperty.of_obj (𝒥 ˢᵗ) (λ (_ : Unit). j) i)} a
-            (λ _ h. rw h (ObjectProperty.of_obj-mk ⦃catC = 𝒥.to_category_struct⦄ PUnit.unit)) refl;
-      tgt' = λ _ k _ a.
-          MorphismProperty.of_homs-cases_on
-            {motive = λ _ Y _ _. k ≡ Y → El (ObjectProperty.of_obj (𝒥 ˢᵗ) (λ (_ : Unit). j) k)} a
-            (λ _ h. rw h (ObjectProperty.of_obj-mk ⦃catC = 𝒥.to_category_struct⦄ PUnit.unit)) refl;
-      h_w' =
-          unfold MorphismProperty.to_set Set ◌∈ᵖ◌ in
-          HasCardinalLt.of_Surjective
-            (HasCardinalLt.of_Finite Unit' κ (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le')
-            (λ _. (Arrow.mk (𝟙⟨ 𝒥 ⟩ j), MorphismProperty.of_homs-mk PUnit.unit))
-            (Surjective.fold λ (f, hf). ∣ (PUnit.unit,
-              Subtype.ext (sym (dec (Exists.choose_spec (in_exists (
-                  ∃_imp (λ _ x. in_eq x)
-                    ((MorphismProperty.of_homs_iff (λ x. 𝟙⟨◌⟩ 𝒥 j) f.hom).0 (
-                      (MorphismProperty.Arrow.mk-mem-to_set_iff
-                          (MorphismProperty.of_homs {ℓ, ℓ, 0} {C = J} ⦃𝒞 = 𝒥⦄ {ι = Unit'}
-                            {X = λ x. j} λ i. 𝟙⟨◌⟩ 𝒥 j)
-                          f.hom).0
-                        hf)))))))) ∣₁);
-      h_p' =
-          let instance c = 𝒥.to_category_struct in
-          HasCardinalLt.of_Surjective
-            (HasCardinalLt.of_Finite Unit' κ (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le')
-            (λ _. (j, (ObjectProperty.singleton_iff {ℓ, ℓ} j j).1 refl))
-            (Surjective.fold λ (k, hk).
-              ∣ (PUnit.unit, Subtype.ext ((ObjectProperty.singleton_iff {ℓ, ℓ} j k).0 hk)) ∣₁);
-    }
-
-    pub exists_cardinal_directed-Diagram-single-P : (a : J)
-        → exists_cardinal_directed-Diagram-single.P a
-          ≡ ObjectProperty.of_obj (𝒥 ˢᵗ) (λ (_ : Unit {0}). j) a
-    unfolding exists_cardinal_directed-Diagram-single
-    exists_cardinal_directed-Diagram-single-P a = refl
-
-    pub exists_cardinal_directed-Diagram-single-W :
-        exists_cardinal_directed-Diagram-single.W ≡ MorphismProperty.of_homs
-          λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ j
-    unfolding exists_cardinal_directed-Diagram-single
-    exists_cardinal_directed-Diagram-single-W = refl
-
-  instance pub exists_cardinal_directed-finite_single {ℓ} :
-      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ (j : J)
-      → Finite (Subtype (exists_cardinal_directed-Diagram-single {κ = κ} j).P)
-  unfolding exists_cardinal_directed-Diagram-single
-  exists_cardinal_directed-finite_single J κ j =
-      Finite.of_Surjective (λ (_ : Unit'). (j, ObjectProperty.of_obj-mk ⦃catC = _⦄ PUnit.unit))
-        (Surjective.fold λ (_, p).
-          ObjectProperty.of_obj-rec ⦃catC = _⦄
-            {motive = λ v q.
-              ∃ λ (_ : Unit'). ⟮◌，◌⟯ j (ObjectProperty.of_obj-mk ⦃catC = _⦄ PUnit.unit) ≡ (v, q)}
-            (λ _. ∣ (PUnit.unit, refl) ∣₁) p)
-
-  -- The diagram with a unique terminal object containing a single object
-  -- (and its identity morphism).
-  unfoldable pub exists_cardinal_directed-DiagramWithUniqueTerminal-single {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ (j : J)
-      → exists_cardinal_directed-DiagramWithUniqueTerminal J κ
-  unfolding exists_cardinal_directed-Diagram-single
-  exists_cardinal_directed-DiagramWithUniqueTerminal-single ⦃𝒥⦄ {κ} j = record {
-    to_diagram = exists_cardinal_directed-Diagram-single j;
-    top = j;
-    is_terminal =
-        exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique
-          (MorphismProperty.of_homs-mk PUnit.unit)
-          (λ _ h.
-            rw (← simp ObjectProperty.singleton_iff at h)
-              (in_ex (𝟙⟨ 𝒥 ⟩ j) (MorphismProperty.of_homs-mk PUnit.unit)))
-          (let c : (f : j ⟶⟨ 𝒥 ⟩ j)
-                → El ((exists_cardinal_directed-Diagram-single {κ = κ} j).W j j f)
-                → f ≡ 𝟙⟨ 𝒥 ⟩ j =
-              λ f h.
-                MorphismProperty.of_homs-rec {motive = λ _ _ g _. f ≍ g → f ≡ 𝟙⟨ 𝒥 ⟩ j}
-                  (λ _ e. eq_of_heq {a = f} e) h (HEq.refl f) in
-            λ x h₁ a b h₂ h₃. in_eq (
-              subst
-                (λ x.
-                  (a b : x ⟶⟨ 𝒥 ⟩ j)
-                  → El ((exists_cardinal_directed-Diagram-single {κ = κ} j).W x j a)
-                  → El ((exists_cardinal_directed-Diagram-single {κ = κ} j).W x j b)
-                  → a ≡ b)
-                (simp ObjectProperty.singleton_iff at h₁) (λ a b h₂ h₃. c a h₂ ∙ sym (c b h₃)) a b
-                h₂ h₃))
-          λ _ _ _ h.
-            MorphismProperty.of_homs-rec
-              {motive = λ x y f _. El (
-                ∃₂ᵖ λ li lj.
-                  (exists_cardinal_directed-Diagram-single {κ = κ} j).W x j li
-                  ∧ᵖ (exists_cardinal_directed-Diagram-single {κ = κ} j).W y j lj
-                  ∧ᵖ ◌≫◌ ⦃catC = 𝒥.to_category_struct⦄ f lj ≡ᵖ li)}
-              (λ _. in_ex (𝟙⟨ 𝒥 ⟩ j) (
-                in_ex (𝟙⟨ 𝒥 ⟩ j) (
-                  in_and (MorphismProperty.of_homs-mk PUnit.unit) (
-                    in_and (MorphismProperty.of_homs-mk PUnit.unit) (in_eq (Category.comp-id _))))))
-              h;
-    uniq_terminal' = λ j' hj. in_eq (
-        MorphismProperty.of_homs-cases_on {motive = λ X _ _ _. j' ≡ X → j' ≡ j} hj.prop_id'
-          (λ _ h. rw h) refl);
-  }
-
-  mod _ {ℓ₁ ℓ₂} {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-      {κ : Cardinal {ℓ₁}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-      (D : ι → exists_cardinal_directed-Diagram J κ) (hι : HasCardinalLt ι κ) where
-    -- The union of a `κ`-bounded family of `κ`-bounded diagrams.
-    unfoldable pub exists_cardinal_directed-Diagram-i_sup : exists_cardinal_directed-Diagram J κ
-    exists_cardinal_directed-Diagram-i_sup =
-        let instance i𝒥 = 𝒥.to_category_struct in
-        record {
-          W = ⨆ λ (i : ι). (D i).W;
-          P = ⨆ λ (i : ι). (D i).P;
-          src' = λ i j f hf.
-              simp (i_sup_apply {β = λ _. Ω} {f = λ i. (D i).P}, i_sup-Prop-eq {p = λ k. (D k).P i})
-                (Exists.cases_on {motive = λ _. ∃ᵖ λ (k : ι). (D k).P i}
-                  (simp MorphismProperty.i_sup_iff at hf) λ k hi. in_ex k ((D k).src' i j f hi));
-          tgt' = λ i j f hf.
-              simp (i_sup_apply {β = λ _. Ω} {f = λ i. (D i).P}, i_sup-Prop-eq {p = λ k. (D k).P j})
-                (Exists.cases_on {motive = λ _. ∃ᵖ λ (k : ι). (D k).P j}
-                  (simp MorphismProperty.i_sup_iff at hf) λ k hi. in_ex k ((D k).tgt' i j f hi));
-          h_w' = MorphismProperty.HasCardinalLt.i_sup (λ i. (D i).h_w') hι;
-          h_p' = ObjectProperty.HasCardinalLt.i_sup ⦃𝒞 = 𝒥⦄ (λ i. (D i).h_p') hι;
-        }
-
-    pub exists_cardinal_directed-Diagram-i_sup-W :
-        exists_cardinal_directed-Diagram-i_sup.W ≡ ⨆ λ (i : ι). (D i).W
-    unfolding exists_cardinal_directed-Diagram-i_sup
-    exists_cardinal_directed-Diagram-i_sup-W = refl
-
-    pub exists_cardinal_directed-Diagram-i_sup-P :
-        (a : J) → exists_cardinal_directed-Diagram-i_sup.P a ≡ (⨆ λ (i : ι). (D i).P) a
-    unfolding exists_cardinal_directed-Diagram-i_sup
-    exists_cardinal_directed-Diagram-i_sup-P a = refl
-
-  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ (D₁ D₂ : exists_cardinal_directed-Diagram J κ) where
-    -- The union of two `κ`-bounded diagrams.
-    unfoldable pub exists_cardinal_directed-Diagram-sup : exists_cardinal_directed-Diagram J κ
-    exists_cardinal_directed-Diagram-sup =
-        let instance i𝒥 = 𝒥.to_category_struct in
-        record {
-          W = D₁.W ⊔ D₂.W;
-          P = D₁.P ⊔ D₂.P;
-          src' = λ i j f a.
-              or_elim (out_or a) (λ h. in_left (D₁.src' i j f h)) λ h. in_right (D₂.src' i j f h);
-          tgt' = λ i j f a.
-              or_elim (out_or a) (λ h. in_left (D₁.tgt' i j f h)) λ h. in_right (D₂.tgt' i j f h);
-          h_w' =
-              MorphismProperty.HasCardinalLt.sup D₁.h_w' D₂.h_w'
-                (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le';
-          h_p' =
-              ObjectProperty.HasCardinalLt.sup ⦃𝒞 = 𝒥⦄ D₁.h_p' D₂.h_p'
-                (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le';
-        }
-
-    pub exists_cardinal_directed-Diagram-sup-P :
-        (a : J) → exists_cardinal_directed-Diagram-sup.P a ≡ (D₁.P ⊔ D₂.P) a
-    unfolding exists_cardinal_directed-Diagram-sup
-    exists_cardinal_directed-Diagram-sup-P a = refl
-
-    pub exists_cardinal_directed-Diagram-sup-W :
-        exists_cardinal_directed-Diagram-sup.W ≡ D₁.W ⊔ D₂.W
-    unfolding exists_cardinal_directed-Diagram-sup
-    exists_cardinal_directed-Diagram-sup-W = refl
-
-  pub exists_Cardinal_directed-IsCardinalFiltered-aux {ℓ} :
-      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
-      (hJ : (e : J) → ∃₂ λ (m : J) (_ : e ⟶⟨ 𝒥 ⟩ m). IsEmpty (m ⟶⟨ 𝒥 ⟩ e)) {ι : Type ℓ}
-      ⦃cι : Coded ι⦄ (D : ι → exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
-      (hι : HasCardinalLt ι κ)
-      → let instance i𝒥 = 𝒥.to_category_struct in
-        ∃₂ λ (m : J) (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m).
-          ((i : ι) → IsEmpty (m ⟶⟨ 𝒥 ⟩ (D i).top))
-          × ((i₁ i₂ : ι) (j : J) (hj₁ : El ((D i₁).P j)) (hj₂ : El ((D i₂).P j))
-              → exists_cardinal_directed-Diagram-IsTerminal-lift (D i₁).is_terminal hj₁ ≫ u i₁
-                ≡ exists_cardinal_directed-Diagram-IsTerminal-lift (D i₂).is_terminal hj₂ ≫ u i₂)
-  exists_Cardinal_directed-IsCardinalFiltered-aux J ⦃𝒥⦄ κ hJ {ι} D hι =
-      let instance i𝒥 = 𝒥.to_category_struct in
-      obtain (Classical.axiom_of_choice h1) λ m₀ h₀. obtain (Classical.axiom_of_choice h₀) λ t₀ e₀.
-        let t₁ = to_max 𝒥 m₀ hι in
-        let index : MultispanIndex shape 𝒥 = record {
-          left = λ x. x.0.1.1;
-          right = λ _. max 𝒥 m₀ hι;
-          fst = λ x.
-              exists_cardinal_directed-Diagram-IsTerminal-lift (D x.0.0).is_terminal (x.1 ⬝₀)
-              ≫ t₀ x.0.0
-              ≫ t₁ x.0.0;
-          snd = λ x.
-              exists_cardinal_directed-Diagram-IsTerminal-lift (D x.0.1.0).is_terminal (x.1 ⬝₁)
-              ≫ t₀ x.0.1.0
-              ≫ t₁ x.0.1.0;
-        } in
-        let c : Multicofork index = cocone (MultispanIndex.multispan index) (
-          (HasCardinalLt.iff_of_equiv (WalkingMultispan.arrow_equiv shape) κ).1 (
-            (HasCardinalLt.sum_iff _ _ κ hκ0).1
-              ((HasCardinalLt.iff_of_equiv (WalkingMultispan.equiv shape) κ).1 (
-                  (HasCardinalLt.sum_iff _ _ κ hκ0).1
-                    (hL, HasCardinalLt.of_Finite shape.R.carrier κ hκ0)),
-                (HasCardinalLt.sum_iff _ _ κ hκ0).1 (hL, hL)))) in
-        witness₂ c.pt (λ i. (t₀ i ≫ t₁ i) ≫ Multicofork.π c tt)
-          (λ i. IsEmpty.mk λ hi. e₀ i (t₁ i ≫ Multicofork.π c tt ≫ hi),
-            λ i₁ i₂ j h₁ h₂.
-              sym (Category.assoc _ _ _)
-              ∙ Multicofork.condition c ((i₁, (i₂, j)), in_and h₁ h₂)
-              ∙ Category.assoc _ _ _)
-    where
-      h1 : (i : ι) → ∃ λ (m : J). ∃ λ (t : (D i).top ⟶⟨ 𝒥 ⟩ m). ¬ (m ⟶⟨ 𝒥 ⟩ (D i).top)
-      h1 i = ∥∥₁_map (hJ (D i).top) λ (m, h). (m, ∥∥₁_map h λ (t, e). (t, IsEmpty.false ⦃i = e⦄))
-
-      hκ0 : ℵ₀ ≤ κ
-      hκ0 = Cardinal.IsRegular.aleph0-le (dec Fact.out)
-
-      shape : MultispanShape {ℓ, ℓ}
-      shape = record {
-        L = ⟨ Subtype (λ (x : ι × (ι × J)). (D x.0).P x.1.1 ∧ᵖ (D x.1.0).P x.1.1) ⟩;
-        R = ⟨ Unit ⟩;
-        fst = λ _. tt;
-        snd = λ _. tt;
-      }
-
-      fL : shape.L.carrier → ι × Sigma λ i. Subtype (D i).P
-      fL x = (x.0.0, Sigma.mk x.0.1.0 (x.0.1.1, x.1 ⬝₁))
-
-      hL : HasCardinalLt shape.L.carrier κ
-      hL =
-          HasCardinalLt.of_Injective
-            (HasCardinalLt.prod hκ0 hι (
-              HasCardinalLt.sigma (λ i. Subtype (D i).P) κ hι
-                λ i. exists_cardinal_directed-Diagram-h_p (D i).to_diagram))
-            fL
-            (Injective.fold λ a b e. Subtype.ext (
-              Prod.ext_iff.1
-                (ap (λ p. p.0) e, Prod.ext_iff.1 (ap (λ p. p.1.fst) e, ap (λ p. p.1.snd.0) e))))
-
-  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {ι : Type ℓ} ⦃cι : Coded ι⦄
-      {κ : Cardinal {ℓ}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-      (D : ι → exists_cardinal_directed-DiagramWithUniqueTerminal J κ)
-      (hι : HasCardinalLt ι κ) where
-    -- Auxiliary definition for `IsCardinalFiltered.exists_Cardinal_directed-is_cardinal_filtered`.
-    unfoldable pub exists_cardinal_directed-D₁ : (m : J) → exists_cardinal_directed-Diagram J κ
-    exists_cardinal_directed-D₁ m =
-        exists_cardinal_directed-Diagram-sup
-          (exists_cardinal_directed-Diagram-i_sup (λ i. (D i).to_diagram) hι)
-          (exists_cardinal_directed-Diagram-single m)
-
-    pub exists_Cardinal_directed-D₁-W : (m : J)
-        → (exists_cardinal_directed-D₁ m).W
-          ≡ ⨆ (λ (i : ι). (D i).W) ⊔ MorphismProperty.of_homs λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ m
-    unfolding exists_cardinal_directed-Diagram-i_sup exists_cardinal_directed-Diagram-single
-        exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₁
-    exists_Cardinal_directed-D₁-W m = refl
-
-    pub exists_Cardinal_directed-D₁-P :
-        (m a : J) → (exists_cardinal_directed-D₁ m).P a ≡ ∃ᵖ (λ (a' : ι). (D a').P a) ∨ᵖ m ≡ᵖ a
-    unfolding exists_cardinal_directed-Diagram-i_sup exists_cardinal_directed-Diagram-single
-        exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₁
-    exists_Cardinal_directed-D₁-P m a =
-        simp (ObjectProperty.prop_i_sup_iffᵖ, ObjectProperty.singleton_iffᵖ)
-
-    -- Auxiliary definition for `IsCardinalFiltered.exists_Cardinal_directed-is_cardinal_filtered`.
-    unfoldable pub exists_cardinal_directed-D₂ :
-        {m : J} (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m) → exists_cardinal_directed-Diagram J κ
-    exists_cardinal_directed-D₂ {m} u = record {
-      W =
-          (exists_cardinal_directed-D₁ m).W
-          ⊔ MorphismProperty.of_homs {Y = λ _. m} λ (x : Sigma λ i. Subtype (D i).P).
-            ◌≫◌ ⦃catC = 𝒥.to_category_struct⦄
-              (exists_cardinal_directed-Diagram-IsTerminal-lift (D x.fst).is_terminal x.snd.1)
-              (u x.fst);
-      P = (exists_cardinal_directed-D₁ m).P;
-      src' =
-          unfold MorphismProperty.of_homs in
-          λ i j f h.
-            or_elim (out_or h)
-              (exists_cardinal_directed-Diagram-src (exists_cardinal_directed-D₁ m))
-              λ hO. Prf.ind (go i j f) hO ⬝₀;
-      tgt' =
-          unfold MorphismProperty.of_homs in
-          λ i j f h.
-            or_elim (out_or h)
-              (exists_cardinal_directed-Diagram-tgt (exists_cardinal_directed-D₁ m))
-              λ hO. Prf.ind (go i j f) hO ⬝₁;
-      h_w' =
-          MorphismProperty.HasCardinalLt.sup (exists_cardinal_directed-D₁ m).h_w'
-            (MorphismProperty.HasCardinalLt.of_homs
-              (λ x.
-                ◌≫◌ ⦃catC = 𝒥.to_category_struct⦄
-                  (exists_cardinal_directed-Diagram-IsTerminal-lift (D x.fst).is_terminal x.snd.1)
-                  (u x.fst))
-              (HasCardinalLt.sigma (λ i. Subtype (D i).P) κ hι λ i. (D i).h_p'))
-            (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le';
-      h_p' = (exists_cardinal_directed-D₁ m).h_p';
-    }
-      where
-        go :
-            let instance i𝒥 = 𝒥.to_category_struct in
-            (a b : J) (g : a ⟶⟨ 𝒥 ⟩ b)
-            → MorphismProperty.OfHomsᴰ {Y = λ _. m}
-                (λ (x : Sigma λ k. Subtype (D k).P).
-                  exists_cardinal_directed-Diagram-IsTerminal-lift (D x.fst).is_terminal x.snd.1
-                  ≫ u x.fst)
-                a b g
-            → El ((exists_cardinal_directed-D₁ m).P a ∧ᵖ (exists_cardinal_directed-D₁ m).P b)
-        go _ _ _ (MorphismProperty.of_homs-mkᴰ x) =
-            in_and
-              (rw (exists_Cardinal_directed-D₁-P m x.snd.0)
-                (in_left (in_ex x.fst (Subtype.property x.snd))))
-              (rw (exists_Cardinal_directed-D₁-P m m) (in_right in_refl))
-
-    pub exists_Cardinal_directed-D₂-W : {m : J} (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m)
-        → let instance i𝒥 = 𝒥.to_category_struct in
-          (exists_cardinal_directed-D₂ u).W
-          ≡ ⨆ (λ (i : ι). (D i).W)
-            ⊔ MorphismProperty.of_homs (λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ m)
-            ⊔ MorphismProperty.of_homs λ (x : Sigma λ (i : ι). Subtype (D i).P).
-              exists_cardinal_directed-Diagram-IsTerminal-lift (D x.fst).is_terminal x.snd.1
-              ≫ u x.fst
-    unfolding exists_cardinal_directed-Diagram-i_sup exists_cardinal_directed-Diagram-single
-        exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₁ exists_cardinal_directed-D₂
-    exists_Cardinal_directed-D₂-W u = refl
-
-    pub exists_Cardinal_directed-D₂-P : {m : J} (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m) (a : J)
-        → (exists_cardinal_directed-D₂ u).P a ≡ ∃ᵖ (λ (a' : ι). (D a').P a) ∨ᵖ m ≡ᵖ a
-    unfolding exists_cardinal_directed-D₂
-    exists_Cardinal_directed-D₂-P {m} u a = exists_Cardinal_directed-D₁-P m a
-
-    pub exists_Cardinal_directed-eq-id_of_D₂-W :
-        {m : J} (u : (i : ι) → (D i).top ⟶⟨ 𝒥 ⟩ m) (hD : (i : ι) → ¬ El ((D i).P m))
-        {f : m ⟶⟨ 𝒥 ⟩ m} (hf : El ((exists_cardinal_directed-D₂ u).W m m f))
-        → f ≡ 𝟙⟨ 𝒥 ⟩ m
-    exists_Cardinal_directed-eq-id_of_D₂-W {m} u hD {f} hf =
-        or_elim (out_or (rw (exists_Cardinal_directed-D₂-W u) at hf))
-          (λ h.
-            or_elim (out_or h)
-              (λ hf.
-                obtain (simp MorphismProperty.i_sup_iff at hf)
-                  λ i hi. absurd (hD i ((D i).src' m m f hi)))
-              λ h.
-                MorphismProperty.of_homs-cases_on {motive = λ _ _ x _. f ≍ x → f ≡ 𝟙⟨ 𝒥 ⟩ m} h
-                  (λ _ h. rw (eq_of_heq h)) (HEq.refl f))
-          λ hf.
-            obtain (simp MorphismProperty.of_homs_iff at hf) λ w hi.
-              let hj = rw (← ap (Arrow.left_func 𝒥).obj hi) at w.snd.1 in absurd (hD w.fst hj)
-
-  ex_falso {ℓ} : {A : Type ℓ} → ⊥ → A
-  ex_falso e = elim e [ ]
-
-  of_homs-elim_aux {ℓ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {S : Type μ} {X : S → J} {m a b : J}
-      {F : (x : S) → X x ⟶⟨ 𝒥 ⟩ m} {g : a ⟶⟨ 𝒥 ⟩ b} (R : (a b : J) → a ⟶⟨ 𝒥 ⟩ b → Ω)
-      → ((x : S) → El (R (X x) m (F x)))
-      → MorphismProperty.OfHomsᴰ {X = X} F a b g
-      → El (R a b g)
-  of_homs-elim_aux R r (MorphismProperty.of_homs-mkᴰ x) = r x
-
-  of_homs-elim {ℓ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {S : Type μ} {X : S → J} {m a b : J}
-      {F : (x : S) → X x ⟶⟨ 𝒥 ⟩ m} {g : a ⟶⟨ 𝒥 ⟩ b}
-      → El (MorphismProperty.of_homs F a b g)
-      → (R : (a b : J) → a ⟶⟨ 𝒥 ⟩ b → Ω) → ((x : S) → El (R (X x) m (F x)))
-      → El (R a b g)
-  unfolding MorphismProperty.of_homs
-  of_homs-elim e R r = Prf.ind (of_homs-elim_aux R r) e
-
-  pub exists_Cardinal_directed-is_cardinal_filtered {ℓ} :
-      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
-      (hJ : (e : J) → ∃₂ λ (m : J) (_ : e ⟶⟨ 𝒥 ⟩ m). IsEmpty (m ⟶⟨ 𝒥 ⟩ e))
-      → IsCardinalFiltered ⌜ exists_cardinal_directed-DiagramWithUniqueTerminal J κ ⌝ₛ κ
-  unfolding exists_cardinal_directed-Diagram-i_sup exists_cardinal_directed-Diagram-single
-      exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₁ exists_cardinal_directed-D₂
-  exists_Cardinal_directed-is_cardinal_filtered J ⦃𝒥⦄ κ hJ = preorder _ κ λ K D hK.
-      let instance cK = K.coded in main D ((HasCardinalLt.iff_Cardinal-mk-lt K.carrier κ).1 hK)
-    where
-      etr : {X : J} (p : X ≐ X) → eq_to_hom 𝒥.to_category_struct p ≡ 𝟙⟨ 𝒥 ⟩ X
-      etr {X} p = unfold Eq.mpr eq_to_hom in Eq.rec_refl _ U-coded _ (λ x _. x.carrier) (𝟙⟨ 𝒥 ⟩ X) _
-
-      main :
-          {ι : Type ℓ} ⦃cι : Coded ι⦄
-          (D : ι → exists_cardinal_directed-DiagramWithUniqueTerminal J κ) (hι : HasCardinalLt ι κ)
-          → ∃ λ (j : exists_cardinal_directed-DiagramWithUniqueTerminal J κ). (k : ι) → D k ≤ j
-      main {ι} D hι =
-          let instance i𝒥 = 𝒥.to_category_struct in
-          obtain₂ (exists_Cardinal_directed-IsCardinalFiltered-aux J κ hJ D hι) λ m u h.
-            let Q = exists_Cardinal_directed-D₂-P D hι u in
-            let G = exists_cardinal_directed-D₂ D hι u in
-            let φ : (i : ι) (j : J) → El ((D i).P j) → j ⟶⟨ 𝒥 ⟩ m = λ i j hj.
-              exists_cardinal_directed-Diagram-IsTerminal-lift (D i).is_terminal hj ≫ u i in
-            let W₁ : El (G.W m m (𝟙⟨ 𝒥 ⟩ m)) =
-              in_left (in_right (MorphismProperty.of_homs-mk tt)) in
-            let Wφ : (i : ι) (j : J) (hj : El ((D i).P j)) → El (G.W j m (φ i j hj)) = λ i j hj.
-              in_right (MorphismProperty.of_homs-mk (record { fst = i; snd = (j, hj) })) in
-            let hD : (i : ι) → ¬ El ((D i).P m) = λ i hi.
-              (h.0 i).false'
-                (exists_cardinal_directed-Diagram-IsTerminal-lift (D i).is_terminal hi) in
-            let H : (i : ι) (j : J) (hj : El ((D i).P j)) (f : j ⟶⟨ 𝒥 ⟩ m)
-                → El (G.W j m f)
-                → f ≐ φ i j hj =
-              λ i j hj f hf.
-                or_elim (out_or hf)
-                  (λ e.
-                    or_elim (out_or e)
-                      (λ e. obtain ((MorphismProperty.i_sup_iff (λ (k : ι). (D k).W) f).0 e) λ k hk.
-                        ex_falso (hD k (exists_cardinal_directed-Diagram-tgt (D k).to_diagram hk)))
-                      λ e. ex_falso (
-                        hD i (
-                          subst (λ z. El ((D i).P z))
-                            (out_eq (of_homs-elim e (λ a _ _. a ≡ᵖ m) λ _. in_refl)) hj)))
-                  λ e. in_eq (
-                    rw (etr in_refl, Category.comp-id) at
-                      (out_eq (
-                        of_homs-elim e
-                          (λ a b g.
-                            ∀ᵖ λ (q : El ((D i).P a)).
-                              ∀ᵖ λ (p : b ≐ m). g ≫ eq_to_hom i𝒥 p ≡ᵖ φ i a q)
-                          (λ x. in_all λ q. in_all λ p.
-                            in_eq (rw (etr p, Category.comp-id) (h.1 x.fst i x.snd.0 x.snd.1 q)))
-                        ⬝ hj
-                        ⬝ in_refl))) in
-            let R : (a b : J) → a ⟶⟨ 𝒥 ⟩ b → Ω = λ a b f.
-              ∃₂ᵖ λ (li : a ⟶⟨ 𝒥 ⟩ m) (lj : b ⟶⟨ 𝒥 ⟩ m). G.W a m li ∧ᵖ G.W b m lj ∧ᵖ f ≫ lj ≡ᵖ li in
-            ∣ (record {
-              to_diagram = G;
-              top = m;
-              is_terminal =
-                  exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique W₁
-                    (λ j hj.
-                      or_elim (out_or (rw (Q j) at hj))
-                        (λ e. obtain (out_ex e) λ i hi. in_ex (φ i j hi) (Wφ i j hi))
-                        λ e.
-                          subst (λ z. El (∃ᵖ λ (l : z ⟶⟨ 𝒥 ⟩ m). G.W z m l)) (out_eq e)
-                            (in_ex (𝟙⟨ 𝒥 ⟩ m) W₁))
-                    (λ j hj l₁ l₂ hl₁ hl₂.
-                      or_elim (out_or (rw (Q j) at hj))
-                        (λ e.
-                          obtain (out_ex e) λ i hi.
-                            in_eq (out_eq (H i j hi l₁ hl₁) ∙ sym (out_eq (H i j hi l₂ hl₂))))
-                        λ e.
-                          subst
-                            (λ z.
-                              (l₁ l₂ : z ⟶⟨ 𝒥 ⟩ m) → El (G.W z m l₁) → El (G.W z m l₂) → l₁ ≐ l₂)
-                            (out_eq e)
-                            (λ l₁ l₂ hl₁ hl₂. in_eq (
-                              exists_Cardinal_directed-eq-id_of_D₂-W D hι u hD hl₁
-                              ∙ sym (exists_Cardinal_directed-eq-id_of_D₂-W D hι u hD hl₂)))
-                            l₁ l₂ hl₁ hl₂)
-                    λ a b f hf.
-                      or_elim (out_or hf)
-                        (λ e.
-                          or_elim (out_or e)
-                            (λ e.
-                              obtain ((MorphismProperty.i_sup_iff (λ (k : ι). (D k).W) f).0 e)
-                                λ k hk.
-                                  let s =
-                                    exists_cardinal_directed-Diagram-src (D k).to_diagram hk in
-                                  let t =
-                                    exists_cardinal_directed-Diagram-tgt (D k).to_diagram hk in
-                                  in_ex (φ k a s) (
-                                    in_ex (φ k b t) (
-                                      in_and (Wφ k a s) (
-                                        in_and (Wφ k b t) (
-                                          in_eq (
-                                            exists_cardinal_directed-Diagram-IsTerminal-comm_assoc
-                                              (D k).is_terminal f hk (u k)))))))
-                            λ e. of_homs-elim e R λ _. in_ex (𝟙⟨ 𝒥 ⟩ m) (
-                              in_ex (𝟙⟨ 𝒥 ⟩ m)
-                                (in_and W₁ (in_and W₁ (in_eq (Category.comp-id _))))))
-                        λ e. of_homs-elim e R λ x. in_ex (φ x.fst x.snd.0 x.snd.1) (
-                          in_ex (𝟙⟨ 𝒥 ⟩ m) (
-                            in_and (Wφ x.fst x.snd.0 x.snd.1)
-                              (in_and W₁ (in_eq (Category.comp-id _)))));
-              uniq_terminal' = λ j hj.
-                  or_elim
-                    (out_or (rw (Q j) at (exists_cardinal_directed-Diagram-IsTerminal-prop hj)))
-                    (λ e. obtain (out_ex e) λ i hi. ex_falso (
-                      (h.0 i).false' (
-                        exists_cardinal_directed-Diagram-IsTerminal-lift hj {j = m}
-                          (rw (Q m) (in_right in_refl))
-                        ≫ exists_cardinal_directed-Diagram-IsTerminal-lift (D i).is_terminal hi)))
-                    λ e. in_eq (sym (out_eq e));
-            },
-              λ i.
-                unfold ◌≤ᵖ◌ in
-                in_and
-                  (in_all₃ λ X Y f. in_all λ hf. in_left (in_left
-                      ((MorphismProperty.i_sup_iff (λ (k : ι). (D k).W) f).1 (∣ (i, hf) ∣₁))))
-                  (in_all λ j. in_all λ hj. rw (Q j) (in_left (in_ex i hj)))) ∣₁
-
-  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-      (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ) (m₁ : J) where
-    -- Auxiliary definition for `IsCardinalFiltered.exists_Cardinal_directed-Final-functor`.
-    unfoldable pub exists_cardinal_directed-D₃ : exists_cardinal_directed-Diagram J κ
-    exists_cardinal_directed-D₃ =
-        exists_cardinal_directed-Diagram-sup D.to_diagram
-          (exists_cardinal_directed-Diagram-single m₁)
-
-    pub exists_Cardinal_directed-D₃-P : (a : J) → exists_cardinal_directed-D₃.P a ≡ D.P a ∨ᵖ m₁ ≡ᵖ a
-    unfolding exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
-        exists_cardinal_directed-D₃
-    exists_Cardinal_directed-D₃-P a = simp ObjectProperty.singleton_iffᵖ
-
-    pub exists_Cardinal_directed-D₃-W :
-        exists_cardinal_directed-D₃.W ≡ D.W ⊔ MorphismProperty.of_homs λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ m₁
-    unfolding exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
-        exists_cardinal_directed-D₃
-    exists_Cardinal_directed-D₃-W = refl
-
-  -- Auxiliary definition for `IsCardinalFiltered.exists_Cardinal_directed-Final-functor`.
-  unfoldable pub exists_cardinal_directed-D₄ {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-      (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ) {m₁ : J}
-      (φ : (x : Subtype D.P) → x.0 ⟶⟨ 𝒥 ⟩ m₁)
-      → exists_cardinal_directed-Diagram J κ
-  exists_cardinal_directed-D₄ {J} {κ} ⦃hκ⦄ D {m₁} φ = record {
-    W = s.W ⊔ MorphismProperty.of_homs φ;
-    P = s.P;
-    src' =
-        unfold exists_cardinal_directed-Diagram-sup exists_cardinal_directed-D₃ in
-        λ i j f a. or_elim (out_or a) (s.src' i j f) λ h.
-          MorphismProperty.of_homs-cases_on {motive = λ X _ _ _. El (s.P X)} h λ x. in_left x.1;
-    tgt' =
-        unfold exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
-          exists_cardinal_directed-D₃ in
-        λ i j f a. or_elim (out_or a) (s.tgt' i j f) λ h.
-          MorphismProperty.of_homs-cases_on {motive = λ _ Y _ _. El (s.P Y)} h
-            λ x. in_right (ObjectProperty.of_obj-mk ⦃catC = _⦄ PUnit.unit);
-    h_w' =
-        MorphismProperty.HasCardinalLt.sup s.h_w' (MorphismProperty.HasCardinalLt.of_homs φ D.h_p')
-          (dec {P = Cardinal.IsRegular κ} hκ.out').aleph0_le';
-    h_p' = s.h_p';
-  }
-    where
-      s : exists_cardinal_directed-Diagram J κ
-      s = exists_cardinal_directed-D₃ D m₁
-
-  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ {κ : Cardinal {ℓ}}
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-      (D : exists_cardinal_directed-DiagramWithUniqueTerminal J κ) {m₁ : J}
-      (φ : (x : Subtype D.P) → x.0 ⟶⟨ 𝒥 ⟩ m₁) where
-    pub exists_Cardinal_directed-D₄-P :
-        (a : J) → (exists_cardinal_directed-D₄ D φ).P a ≡ D.P a ∨ᵖ m₁ ≡ᵖ a
-    unfolding exists_cardinal_directed-D₄
-    exists_Cardinal_directed-D₄-P a = exists_Cardinal_directed-D₃-P D m₁ a
-
-    pub exists_Cardinal_directed-D₄-W :
-        (exists_cardinal_directed-D₄ D φ).W
-        ≡ D.W ⊔ MorphismProperty.of_homs (λ (_ : Unit {0}). 𝟙⟨ 𝒥 ⟩ m₁) ⊔ MorphismProperty.of_homs φ
-    unfolding exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
-        exists_cardinal_directed-D₃ exists_cardinal_directed-D₄
-    exists_Cardinal_directed-D₄-W = refl
-
-  mod _ {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
-      (hJ : (e : J) → ∃₂ λ (m : J) (_ : e ⟶⟨ 𝒥 ⟩ m). IsEmpty (m ⟶⟨ 𝒥 ⟩ e)) where
-    pub exists_Cardinal_directed-Final-functor :
-        Functor.Final (exists_cardinal_directed-functor J κ)
-    unfolding exists_cardinal_directed-Diagram-single exists_cardinal_directed-Diagram-sup
-        exists_cardinal_directed-DiagramWithUniqueTerminal-single exists_cardinal_directed-D₃
-        exists_cardinal_directed-D₄ exists_cardinal_directed-functor_map
-    exists_Cardinal_directed-Final-functor =
-        let instance i₁ = exists_Cardinal_directed-is_cardinal_filtered J κ hJ in
-        let instance i₂ =
-          (IsFiltered.of_IsCardinalFiltered _ κ ⦃cfJκ = i₁⦄).to_is_filtered_or_empty in
-        let instance i𝒥 = 𝒥.to_category_struct in
-        let instance i₃ = (IsFiltered.of_IsCardinalFiltered J ⦃𝒥 = 𝒥⦄ κ).to_is_filtered_or_empty in
-        (Functor.Final.iff_of_IsFiltered _).1
-          (λ j. ∣ (exists_cardinal_directed-DiagramWithUniqueTerminal-single j,
-              Nonempty.intro (𝟙⟨ 𝒥 ⟩ j)) ∣₁,
-            λ j D f₁ f₂. obtain₂ (hJ D.top) λ m₀ t hm₀.
-              let u = IsFiltered.coeq_hom (f₁ ≫ t) (f₂ ≫ t) in
-              let m₁ = IsFiltered.coeq (f₁ ≫ t) (f₂ ≫ t) in
-              let v = t ≫ u in
-              let hne : m₁ ⟶⟨ 𝒥 ⟩ D.top → ⊥ = λ h. IsEmpty.false ⦃i = hm₀⦄ (u ≫ h) in
-              let h₁ : El (D.P m₁) → ⊥ =
-                λ h. hne (exists_cardinal_directed-Diagram-IsTerminal-lift D.is_terminal h) in
-              let φ : (x : Subtype D.P) → x.0 ⟶⟨ 𝒥 ⟩ m₁ =
-                λ x. exists_cardinal_directed-Diagram-IsTerminal-lift D.is_terminal x.1 ≫ v in
-              let D₄ = exists_cardinal_directed-D₄ D φ in
-              let pid : El (D₄.W m₁ m₁ (𝟙⟨ 𝒥 ⟩ m₁)) =
-                in_left (in_right (MorphismProperty.of_homs-mk PUnit.unit)) in
-              let A : (k : J) (hk : El (D.P k)) (l : k ⟶⟨ 𝒥 ⟩ m₁)
-                  → El (D₄.W k m₁ l)
-                  → l ≐ φ (k, hk) =
-                λ k hk l hl.
-                  or_elim (out_or hl)
-                    (λ h.
-                      or_elim (out_or h) (λ h. absurd (h₁ (D.tgt' k m₁ l h)))
-                        λ h. absurd (h₁ (
-                            MorphismProperty.of_homs-rec
-                              {motive = λ X _ _ _. El (D.P X) → El (D.P m₁)} (λ _ p. p) h hk)))
-                    λ h. in_eq (
-                      (Arrow.mk_inj k m₁).0 (
-                        out_eq (
-                          MorphismProperty.of_homs-rec
-                            {motive = λ X Y g _.
-                              (hX : El (D.P X)) → Arrow.mk g ≐ Arrow.mk (φ (X, hX))}
-                            (λ x hX. in_eq refl) h hk))) in
-              let B : (l : m₁ ⟶⟨ 𝒥 ⟩ m₁) → El (D₄.W m₁ m₁ l) → l ≐ 𝟙⟨ 𝒥 ⟩ m₁ = λ l hl.
-                or_elim (out_or hl)
-                  (λ h.
-                    or_elim (out_or h) (λ h. absurd (h₁ (D.src' m₁ m₁ l h)))
-                      λ h. in_eq (
-                        (Arrow.mk_inj m₁ m₁).0 (
-                          out_eq (
-                            MorphismProperty.of_homs-rec
-                              {motive = λ X Y g _. Arrow.mk g ≐ Arrow.mk (𝟙⟨ 𝒥 ⟩ m₁)}
-                              (λ _. in_eq refl) h))))
-                  λ h. absurd (h₁ (
-                      MorphismProperty.of_homs-rec {motive = λ X _ _ _. El (D.P X)} (λ x. x.1)
-                        h)) in
-              let M : (X Y : J) → X ⟶⟨ 𝒥 ⟩ Y → Ω = λ X Y g.
-                ∃₂ᵖ λ (li : X ⟶⟨ 𝒥 ⟩ m₁) (lj : Y ⟶⟨ 𝒥 ⟩ m₁).
-                  D₄.W X m₁ li ∧ᵖ D₄.W Y m₁ lj ∧ᵖ g ≫ lj ≡ᵖ li in
-              let hm₁ : exists_cardinal_directed-Diagram-IsTerminal D₄ m₁ =
-                exists_cardinal_directed-Diagram-IsTerminal-of_exists_unique pid
-                  (λ k hk.
-                    or_elim (out_or hk)
-                      (λ hk. in_ex (φ (k, hk)) (in_right (MorphismProperty.of_homs-mk (k, hk))))
-                      (ObjectProperty.of_obj-rec ⦃catC = _⦄
-                        {motive = λ X _. El (∃ᵖ λ (l : X ⟶⟨ 𝒥 ⟩ m₁). D₄.W X m₁ l)}
-                        λ _. in_ex (𝟙⟨ 𝒥 ⟩ m₁) pid))
-                  (λ k hk l₁ l₂ e₁ e₂.
-                    or_elim (out_or hk)
-                      (λ hk. in_eq (out_eq (A k hk l₁ e₁) ∙ sym (out_eq (A k hk l₂ e₂))))
-                      λ hk.
-                        ObjectProperty.of_obj-rec ⦃catC = _⦄
-                          {motive = λ X _.
-                            (l₁ l₂ : X ⟶⟨ 𝒥 ⟩ m₁) → El (D₄.W X m₁ l₁) → El (D₄.W X m₁ l₂) → l₁ ≐ l₂}
-                          (λ _ l₁ l₂ e₁ e₂. in_eq (out_eq (B l₁ e₁) ∙ sym (out_eq (B l₂ e₂)))) hk l₁
-                          l₂ e₁ e₂)
-                  λ i k g hg.
-                    or_elim (out_or hg)
-                      (λ hg.
-                        or_elim (out_or hg)
-                          (λ hg. in_ex (φ (i, D.src' i k g hg)) (
-                            in_ex (φ (k, D.tgt' i k g hg)) (
-                              in_and (in_right (MorphismProperty.of_homs-mk (i, D.src' i k g hg))) (
-                                in_and (in_right (MorphismProperty.of_homs-mk (k, D.tgt' i k g hg)))
-                                  (in_eq (
-                                    exists_cardinal_directed-Diagram-IsTerminal-comm_assoc
-                                      D.is_terminal g hg v))))))
-                          (MorphismProperty.of_homs-rec {motive = λ X Y g _. El (M X Y g)} λ _.
-                            in_ex (𝟙⟨ 𝒥 ⟩ m₁) (
-                              in_ex (𝟙⟨ 𝒥 ⟩ m₁)
-                                (in_and pid (in_and pid (in_eq (Category.comp-id (𝟙⟨ 𝒥 ⟩ m₁))))))))
-                      (MorphismProperty.of_homs-rec {motive = λ X Y g _. El (M X Y g)} λ x.
-                        in_ex (φ x) (
-                          in_ex (𝟙⟨ 𝒥 ⟩ m₁) (
-                            in_and (in_right (MorphismProperty.of_homs-mk x))
-                              (in_and pid (in_eq (Category.comp-id (φ x))))))) in
-              let D' : exists_cardinal_directed-DiagramWithUniqueTerminal J κ = record {
-                to_diagram = D₄;
-                top = m₁;
-                is_terminal = hm₁;
-                uniq_terminal' = λ k hk.
-                    or_elim (out_or (exists_cardinal_directed-Diagram-IsTerminal-prop hk))
-                      (λ h. absurd (hne (
-                          exists_cardinal_directed-Diagram-IsTerminal-lift hk
-                            (in_right (ObjectProperty.of_obj-mk PUnit.unit))
-                          ≫ exists_cardinal_directed-Diagram-IsTerminal-lift D.is_terminal h)))
-                      (ObjectProperty.of_obj-rec ⦃catC = _⦄ {motive = λ X _. X ≐ m₁}
-                        λ _. in_eq refl);
-              } in
-              let le : D ≤ D' =
-                unfold ◌≤ᵖ◌ in
-                in_and (in_all₃ λ X Y g. in_all λ h. in_left (in_left h))
-                  (in_all λ i. in_all in_left) in
-              let e : exists_cardinal_directed-functor_map {κ = κ} {D₁ = D} {D₂ = D'} (
-                    le_of_hom {X = exists_cardinal_directed-DiagramWithUniqueTerminal J κ}
-                      ⦃oX = PartialOrder-to_preorder⦄ {x = D} {y = D'} (hom_of_le le))
-                  ≡ v =
-                exists_cardinal_directed-Diagram-IsTerminal-uniq hm₁
-                  (in_left (exists_cardinal_directed-Diagram-IsTerminal-prop D.is_terminal))
-                  (in_right (
-                    MorphismProperty.of_homs-mk
-                      (D.top, exists_cardinal_directed-Diagram-IsTerminal-prop D.is_terminal)))
-                ∙ rw (exists_cardinal_directed-Diagram-IsTerminal-lift_self D.is_terminal)
-                    (Category.id-comp v) in
-              ∣ (D',
-                ∣ (hom_of_le le,
-                  subst (λ w. f₁ ≫ w ≡ f₂ ≫ w) (sym e)
-                    (rw (Category.assoc f₁ t, Category.assoc f₂ t) at
-                      (IsFiltered.coeq_condition (f₁ ≫ t) (f₂ ≫ t)))) ∣₁) ∣₁)
-
-    pub exists_Cardinal_directed-aux : ∃₄ λ (α : U {ℓ}).
-        let instance cα = α.coded in
-        λ (x : PartialOrder α.carrier).
-          let instance ix = x.to_preorder in
-          λ (_ : El (IsCardinalFilteredᵖ ⌜ α.carrier ⌝ₛ κ)) (F : ⌜ α.carrier ⌝ₛ ⥤ 𝒥).
-            Functor.Final F
-    exists_Cardinal_directed-aux = ∣ (_,
-        ∣ (exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order J κ,
-          ∣ (enc (exists_Cardinal_directed-is_cardinal_filtered J κ hJ),
-            ∣ (exists_cardinal_directed-functor J κ,
-              exists_Cardinal_directed-Final-functor) ∣₁) ∣₁) ∣₁) ∣₁
-
-  -- The previous lemma `exists_Cardinal_directed-aux`
-  -- is the particular case of the main lemma
-  -- `IsCardinalFiltered.exists_Cardinal_directed` below in the particular
-  -- case the `κ`-filtered category `J` has no object `m : J` such that for any
-  -- object `j : J`, there exists a map `j ⟶ m`.
-  --
-  -- The general case is obtained by applying the previous result to the cartesian product
-  -- `J × Ordinal.ToType (Cardinal.ord κ)`.
-
-  pub exists_Cardinal_directed {ℓ} :
-      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ (κ : Cardinal {ℓ})
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
-      → ∃₄ λ (α : U {ℓ}).
-        let instance cα = α.coded in
-        λ (x : PartialOrder α.carrier).
-          let instance ix = x.to_preorder in
-          λ (_ : El (IsCardinalFilteredᵖ ⌜ α.carrier ⌝ₛ κ)) (F : ⌜ α.carrier ⌝ₛ ⥤ 𝒥).
-            Functor.Final F
-  exists_Cardinal_directed J ⦃𝒥⦄ κ =
-      let instance f =
-        IsFiltered.of_IsCardinalFiltered (Ordinal.ToType (Cardinal.ord κ))
-          ⦃𝒥 = Preorder.small_category (Ordinal.ToType (Cardinal.ord κ))⦄ κ in
-      ∥∥₁_map (exists_Cardinal_directed-aux (J × Ordinal.ToType (Cardinal.ord κ)) κ hJ) λ (α, r).
-        (α,
-          ∥∥₁_map r λ (x, r₂). (x,
-            ∥∥₁_map r₂ λ (h, r₃). (h,
-              ∥∥₁_map r₃ λ (F, hF).
-                let instance cα = α.coded in
-                let instance ix = x.to_preorder in
-                (F
-                    ⋙ CategoryTheory.Prod.fst 𝒥
-                        (Preorder.small_category (Ordinal.ToType (Cardinal.ord κ))),
-                  Functor.final_comp F
-                    (CategoryTheory.Prod.fst 𝒥
-                      (Preorder.small_category (Ordinal.ToType (Cardinal.ord κ))))
-                    ⦃hF = hF⦄))))
-    where
-      hJ : (e : J × Ordinal.ToType (Cardinal.ord κ))
-          → ∃₂
-              λ (m : J × Ordinal.ToType (Cardinal.ord κ))
-                  (_ : e ⟶⟨ 𝒥 ×ᶜ Preorder.small_category (Ordinal.ToType (Cardinal.ord κ)) ⟩ m).
-                IsEmpty (m ⟶⟨ 𝒥 ×ᶜ Preorder.small_category (Ordinal.ToType (Cardinal.ord κ)) ⟩ e)
-      hJ e =
-          let t : e
-              ⟶⟨ 𝒥 ×ᶜ Preorder.small_category (Ordinal.ToType (Cardinal.ord κ)) ⟩
-                (e.0, Order.succ e.1) =
-            record {
-              out =
-                  (𝟙ᶜ ⦃catC = mathlib.CategoryTheory.Category.Basic.Category-to_category_struct⦄
-                      e.0,
-                    hom_of_le (Order.le-succ e.1));
-            } in
-          witness₂ (e.0, Order.succ e.1) t
-            (IsEmpty.mk λ g.
-              not-IsMax ⦃nmoα = Cardinal.no_max_order (Cardinal.IsRegular.aleph0-le (dec Fact.out))⦄
-                e.1 (Order.max_of_succ-le (le_of_hom g.out.1)))
-
-pub from IsCardinalFiltered use
-    exists_cardinal_directed-Diagram-coded as IsCardinalFiltered-exists_cardinal_directed-Diagram-coded,
-    exists_cardinal_directed-Diagram-IsTerminal-coded as IsCardinalFiltered-exists_cardinal_directed-Diagram-IsTerminal-coded,
-    exists_cardinal_directed-Diagram-IsTerminal-subsingleton as IsCardinalFiltered-exists_cardinal_directed-Diagram-IsTerminal-subsingleton,
-    exists_cardinal_directed-DiagramWithUniqueTerminal-coded as IsCardinalFiltered-exists_cardinal_directed-DiagramWithUniqueTerminal-coded,
-    exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order as IsCardinalFiltered-exists_cardinal_directed-DiagramWithUniqueTerminal-partial_order,
-    exists_cardinal_directed-finite_single as IsCardinalFiltered-exists_cardinal_directed-finite_single
-
-pub mod IsFiltered where
-  pub exists_IsDirected {ℓ} :
-      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃filJ : IsFiltered 𝒥⦄
-      → ∃ λ (α : U {ℓ}).
-        let instance cα = α.coded in
-        ∃₄ λ (x : PartialOrder α.carrier).
-          let instance ix = x.to_preorder in
-          λ (_ : El (IsDirectedᵖ α.carrier ◌≤ᵖ◌)) (_ : Nonempty α.carrier) (F : ⌜ α.carrier ⌝ₛ ⥤ 𝒥).
-            Functor.Final F
-  exists_IsDirected J ⦃filJ⦄ =
-      let instance i = Cardinal.Fact-IsRegular-aleph0 {ℓ} in
-      let this = (IsCardinalFiltered.aleph0_iff J).1 filJ in
-      obtain (IsCardinalFiltered.exists_Cardinal_directed J ℵ₀ ⦃cfJκ = this⦄) λ α.
-        let instance cα = α.coded in
-        λ h. obtain₃ h λ w.
-          let instance iw = w.to_preorder in
-          λ w' F h.
-            let this' : IsFiltered ⌜ α.carrier ⌝ₛ =
-              (IsCardinalFiltered.aleph0_iff {ℓ, ℓ, ℓ} _).0 (dec w') in
-            witness₂ α w
-              (witness₃ (enc (is_directed_order α.carrier ⦃filα = this'⦄)) this'.nonempty' F h)
-
--- ── rulesets
-pub ruleset simps = (IsCardinalFiltered.exists_cardinal_directed-Diagram-IsTerminal-lift_self,
-    IsCardinalFiltered.exists_Cardinal_directed-functor_map-id,
-    IsCardinalFiltered.exists_Cardinal_directed-D₁-W,
-    IsCardinalFiltered.exists_Cardinal_directed-D₁-P,
-    IsCardinalFiltered.exists_Cardinal_directed-D₂-W,
-    IsCardinalFiltered.exists_Cardinal_directed-D₂-P,
-    IsCardinalFiltered.exists_cardinal_directed-Diagram-i_sup-W,
-    IsCardinalFiltered.exists_Cardinal_directed-functor_map-comp,
-    IsCardinalFiltered.exists_Cardinal_directed-functor_map-comp_assoc,
-    IsCardinalFiltered.exists_cardinal_directed-Diagram-single-P,
-    IsCardinalFiltered.exists_Cardinal_directed-D₃-P,
-    IsCardinalFiltered.exists_Cardinal_directed-D₄-P,
-    IsCardinalFiltered.exists_cardinal_directed-Diagram-sup-P,
-    IsCardinalFiltered.exists_Cardinal_directed-D₄-W,
-    IsCardinalFiltered.exists_cardinal_directed-Diagram-sup-W,
-    IsCardinalFiltered.exists_Cardinal_directed-D₃-W,
-    IsCardinalFiltered.exists_cardinal_directed-Diagram-single-W,
-    IsCardinalFiltered.exists_cardinal_directed-Diagram-i_sup-P)

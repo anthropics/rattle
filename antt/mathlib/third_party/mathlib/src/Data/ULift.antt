@@ -1,208 +1,208 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          (Bijective.of_comp_iff' up-Bijective f)
+          (Bijective.of_comp_iff' up-Bijective f)
+          (Injective.of_comp_iff up-Injective f)
+          (Injective.of_comp_iff up-Injective f)
+          (Surjective.of_comp_iff' up-Bijective f)
+          (Surjective.of_comp_iff' up-Bijective f)
+        (λ _ _ k h. absurd (h k.lower refl)) f a x
+        Iff.trans (Bijective.of_comp_iff (Function.comp up f) down-Bijective)
+        Iff.trans (Bijective.of_comp_iff (up ∘ f) down-Bijective)
+        Iff.trans (Injective.of_comp_iff' (up ∘ f) down-Bijective)
+        Iff.trans (Injective.of_comp_iff' (λ a. up (f a)) down-Bijective)
+        Iff.trans (Surjective.of_comp_iff (Function.comp up f) down-Surjective)
+        Iff.trans (Surjective.of_comp_iff (up ∘ f) down-Surjective)
+        inj : (a b : ULift {κ, ℓ} α) → a.lower ≡ b.lower → a ≡ b
+        inj : (a b : α) → up a ≡ up {κ, ℓ} b → a ≡ b
+        inj a b e = ap (λ x. x.lower) e
+        inj a b e = ap up e
+        {p : ULift {κ, ℓ} α → Type μ} → ∃ (λ (x : ULift α). p x) ↔ ∃ λ (x : α). p (up x)
+        → ((x : PLift α) → p x) ↔ ((x : α) → p (up x))
+        → ((x : ULift α) → p x) ↔ ((x : α) → p (up x))
+        ≡ Function.update (λ (t : ULift {κ, ℓ} α). f t.lower) (up a) x
+      (f : (a : α) → β (record { lower = a })) (a : α) (x : β (record { lower = a }))
+      bijective, decidable_eq, injective, nonempty, surjective, symm, unique
+      Function.rec_update up-Injective (λ g t. g t.lower) (λ _ _. refl)
+      where
+      where
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : ULift {κ, ℓ} α → Type μ}
+      → (λ t. Function.update f a x t.lower)
+      ⦃cβ : (a : ULift {κ, ℓ} α) → Coded (β a)⦄ ⦃dα : DecidableEq α⦄
+    Coded, El, Mere, Nonempty, ap, enc, heq_of_eq, in_all, in_and, in_ex, in_refl, nonempty_elim,
+    decidable_eq' = Equiv.decidable_eq Equiv.plift
+    decidable_eq' = Equiv.decidable_eq Equiv.ulift
+    decidable_eq' as PLift-decidable_eq', is_empty as PLift-is_empty, is_empty⁰ as PLift-is_empty⁰
+    down-Bijective = Equiv.bijective Equiv.plift
+    down-Bijective = in_and (enc inj) (in_all λ b. in_ex (up b) in_refl)
+    down-Surjective = Equiv.surjective Equiv.plift
+    down-Surjective = in_all λ b. in_ex (up b) in_refl
+    exists = Surjective.exists up-Surjective
+    exists = Surjective.exists up-Surjective
+    forall = search (up-Surjective, Surjective.forall)
+    forall = search (up-Surjective, Surjective.forall)
+    instance abbrev pub decidable_eq' : ⦃dα : DecidableEq α⦄ → DecidableEq (PLift α)
+    instance abbrev pub decidable_eq' {κ} : ⦃dα : DecidableEq α⦄ → DecidableEq (ULift {κ, ℓ} α)
+    instance abbrev pub unique : ⦃uqα : Unique α⦄ → Unique (PLift α)
+    instance abbrev pub unique {κ} : ⦃uqα : Unique α⦄ → Unique (ULift {κ, ℓ} α)
+    instance pub is_empty : ⦃empα : IsEmpty α⦄ → IsEmpty (PLift α)
+    instance pub is_empty {κ} : ⦃empα : IsEmpty α⦄ → IsEmpty (ULift {κ, ℓ} α)
+    instance pub nonempty {κ} : ⦃neα : Nonempty α⦄ → Nonempty (ULift {κ, ℓ} α)
+    is_empty = Equiv.is_empty Equiv.plift
+    is_empty = Equiv.is_empty Equiv.ulift
+    is_empty as ULift-is_empty
+    map-Bijective =
+    map-Bijective =
+    map-Injective =
+    map-Injective =
+    map-Surjective =
+    map-Surjective =
+    nonempty = Equiv.nonempty Equiv.ulift
+    nonempty as PLift-nonempty, nonempty⁰ as PLift-nonempty⁰, unique as PLift-unique,
+    nonempty as ULift-nonempty, unique as ULift-unique, decidable_eq' as ULift-decidable_eq',
+    pub down-Bijective : Bijective λ (a : PLift α). a.lower
+    pub down-Bijective {κ} : Bijective λ (a : ULift {κ, ℓ} α). a.lower
+    pub down-Surjective : Surjective λ (a : PLift α). a.lower
+    pub down-Surjective {κ} : Surjective λ (a : ULift {κ, ℓ} α). a.lower
+    pub exists {κ μ} :
+    pub exists {κ} : {p : PLift α → Type κ} → ∃ (λ (x : PLift α). p x) ↔ ∃ λ (x : α). p (up x)
+    pub forall {κ μ} : {p : ULift {κ, ℓ} α → Type μ} ⦃mp : (a : ULift α) → Mere (p a)⦄
+    pub forall {κ} : {p : PLift α → Type κ} ⦃mp : (a : PLift α) → Mere (p a)⦄
+    pub map-Bijective : Bijective (map f) ↔ Bijective f
+    pub map-Bijective {μ ν} : Bijective (map {ℓ, κ, μ, ν} f) ↔ Bijective f
+    pub map-Injective : Injective (map f) ↔ Injective f
+    pub map-Injective {μ ν} : Injective (map {ℓ, κ, μ, ν} f) ↔ Injective f
+    pub map-Surjective : Surjective (map f) ↔ Surjective f
+    pub map-Surjective {μ ν} : Surjective (map {ℓ, κ, μ, ν} f) ↔ Surjective f
+    pub up-Bijective : Bijective (up {α = α})
+    pub up-Bijective {κ} : Bijective (up {κ, ℓ} {α = α})
+    pub up-Injective : Injective (up {α = α})
+    pub up-Injective {κ} : Injective (up {κ, ℓ} {α = α})
+    pub up-Surjective : Surjective (up {α = α})
+    pub up-Surjective {κ} : Surjective (up {κ, ℓ} {α = α})
+    pub up_inj : {x y : α} → up x ≡ up y ↔ x ≡ y
+    pub up_inj {κ} : {x y : α} → up {κ, ℓ} x ≡ up y ↔ x ≡ y
+    refl, Ω, ∃, ◌↔◌, ◌≡◌
+    ULift.map-Injective)
+    ULift.rec_update, ULift.forall, ULift.map-Bijective, PLift.exists, PLift.map-Surjective,
+    unfolding Bijectiveᵖ Injectiveᵖ Surjectiveᵖ
+    unfolding Bijectiveᵖ Injectiveᵖ Surjectiveᵖ
+    unfolding DFunLike.coe Equiv.plift
+    unfolding DFunLike.coe Equiv.plift
+    unfolding DFunLike.coe Equiv.plift
+    unfolding DFunLike.coe Equiv.plift
+    unfolding DFunLike.coe Equiv.plift
+    unfolding DFunLike.coe Equiv.ulift
+    unfolding map
+    unfolding map
+    unfolding map
+    unfolding map
+    unfolding map
+    unfolding map
+    unfolding Surjectiveᵖ
+    unfolding Surjectiveᵖ
+    unique = Equiv.unique Equiv.plift
+    unique = Equiv.unique Equiv.ulift
+    up-Bijective = Equiv.bijective (Equiv.symm Equiv.plift)
+    up-Bijective = in_and (enc inj) (in_all λ b. in_ex b.lower in_refl)
+    up-Injective = Equiv.injective (Equiv.symm Equiv.plift)
+    up-Injective = Equiv.injective (Equiv.symm Equiv.ulift)
+    up-Surjective = Equiv.surjective (Equiv.symm Equiv.plift)
+    up-Surjective = in_all λ b. in_ex b.lower in_refl
+    up_inj = grind (Eq.prop_intro, heq_of_eq)
+    up_inj = grind (heq_of_eq, Eq.prop_intro)
+  instance pub is_empty⁰ : {α : Ω} ⦃empα : IsEmpty (El α)⦄ → IsEmpty (PLift⁰ α)
+  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ → Nonempty (PLift α)
+  instance pub nonempty⁰ : {α : Ω} ⦃neα : Nonempty (El α)⦄ → Nonempty (PLift⁰ α)
+  is_empty⁰ = record { false' = λ a. IsEmpty.false a.down }
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  nonempty = Equiv.nonempty Equiv.plift
+  nonempty⁰ ⦃neα⦄ = nonempty_elim neα λ x. Nonempty.intro (record { down = x })
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false
+  pub from mathlib.Core.Prelude.Function use comp
+  pub from mathlib.Core.Prelude.PLift use up
+  pub from mathlib.Core.Prelude.ULift use up
+  pub from mathlib.Logic.Equiv.Basic.Equiv use is_empty
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+  pub from mathlib.Logic.Function.Basic.Function use rec_update, update
+  pub rec_update {ℓ κ μ} :
+  rec_update f a x =
+  unfoldable pub from mathlib.Control.ULift.PLift use map
+  unfoldable pub from mathlib.Control.ULift.ULift use map
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use plift, ulift
+--
 --
 -- # Extra lemmas about `ULift` and `PLift`
---
--- In this file we provide `Subsingleton`, `Unique`, `DecidableEq`, and emptiness instances for
--- `ULift α` and `PLift α`. We also prove `ULift.forall`, `ULift.exists`, `PLift.forall`, and
 -- `PLift.exists`.
-
+-- `ULift α` and `PLift α`. We also prove `ULift.forall`, `ULift.exists`, `PLift.forall`, and
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- In this file we provide `Subsingleton`, `Unique`, `DecidableEq`, and emptiness instances for
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
 from mathlib.Base.Std.Lifts use PLift, ULift
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.IsEmpty.Defs use IsEmpty
 from mathlib.Basic.Unique use Unique
-use mathlib.Core.Core.Eq
 from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective, Surjectiveᵖ
 from mathlib.Core.Prelude use DecidableEq, PLift-coded, PLift⁰, ◌∘◌
 from mathlib.Instances.Parts.Base use basics
+from mathlib.Logic.Function.Defs use Bijective, Bijectiveᵖ
+from mathlib.Prelude.Base use
+mod Equiv where
+mod Function where
+mod IsEmpty where
+mod Nonempty where
+pub from PLift use
+pub from ULift use
+pub mod PLift where
+pub mod PLift where
+pub mod ULift where
+pub mod ULift where
+pub ruleset simps = (ULift.map-Surjective, PLift.map-Injective, ULift.exists, PLift.map-Bijective,
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Core.Eq
 use mathlib.Logic.Function.Basic.Bijective
 use mathlib.Logic.Function.Basic.Injective
 use mathlib.Logic.Function.Basic.Surjective
-from mathlib.Logic.Function.Defs use Bijective, Bijectiveᵖ
-from mathlib.Prelude.Base use
-    Coded, El, Mere, Nonempty, ap, enc, heq_of_eq, in_all, in_and, in_ex, in_refl, nonempty_elim,
-    refl, Ω, ∃, ◌↔◌, ◌≡◌
 use std.Logic.Iff
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Basic.Equiv use is_empty
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      bijective, decidable_eq, injective, nonempty, surjective, symm, unique
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use plift, ulift
-mod Function where
-  pub from mathlib.Core.Prelude.Function use comp
-  pub from mathlib.Logic.Function.Basic.Function use rec_update, update
-mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-pub mod PLift where
-  pub from mathlib.Core.Prelude.PLift use up
-  unfoldable pub from mathlib.Control.ULift.PLift use map
-pub mod ULift where
-  pub from mathlib.Core.Prelude.ULift use up
-  unfoldable pub from mathlib.Control.ULift.ULift use map
-
-pub mod PLift where
-  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ → Nonempty (PLift α)
-  nonempty = Equiv.nonempty Equiv.plift
-
-  instance pub nonempty⁰ : {α : Ω} ⦃neα : Nonempty (El α)⦄ → Nonempty (PLift⁰ α)
-  nonempty⁰ ⦃neα⦄ = nonempty_elim neα λ x. Nonempty.intro (record { down = x })
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance abbrev pub unique : ⦃uqα : Unique α⦄ → Unique (PLift α)
-    unique = Equiv.unique Equiv.plift
-
-    instance abbrev pub decidable_eq' : ⦃dα : DecidableEq α⦄ → DecidableEq (PLift α)
-    decidable_eq' = Equiv.decidable_eq Equiv.plift
-
-    instance pub is_empty : ⦃empα : IsEmpty α⦄ → IsEmpty (PLift α)
-    is_empty = Equiv.is_empty Equiv.plift
-
-  instance pub is_empty⁰ : {α : Ω} ⦃empα : IsEmpty (El α)⦄ → IsEmpty (PLift⁰ α)
-  is_empty⁰ = record { false' = λ a. IsEmpty.false a.down }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub up-Injective : Injective (up {α = α})
-    unfolding DFunLike.coe Equiv.plift
-    up-Injective = Equiv.injective (Equiv.symm Equiv.plift)
-
-    pub up-Surjective : Surjective (up {α = α})
-    unfolding DFunLike.coe Equiv.plift
-    up-Surjective = Equiv.surjective (Equiv.symm Equiv.plift)
-
-    pub up-Bijective : Bijective (up {α = α})
-    unfolding DFunLike.coe Equiv.plift
-    up-Bijective = Equiv.bijective (Equiv.symm Equiv.plift)
-
-    pub up_inj : {x y : α} → up x ≡ up y ↔ x ≡ y
-    up_inj = grind (heq_of_eq, Eq.prop_intro)
-
-    pub down-Surjective : Surjective λ (a : PLift α). a.lower
-    unfolding DFunLike.coe Equiv.plift
-    down-Surjective = Equiv.surjective Equiv.plift
-
-    pub down-Bijective : Bijective λ (a : PLift α). a.lower
-    unfolding DFunLike.coe Equiv.plift
-    down-Bijective = Equiv.bijective Equiv.plift
-
-    pub forall {κ} : {p : PLift α → Type κ} ⦃mp : (a : PLift α) → Mere (p a)⦄
-        → ((x : PLift α) → p x) ↔ ((x : α) → p (up x))
-    forall = search (up-Surjective, Surjective.forall)
-
-    pub exists {κ} : {p : PLift α → Type κ} → ∃ (λ (x : PLift α). p x) ↔ ∃ λ (x : α). p (up x)
-    exists = Surjective.exists up-Surjective
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} where
-    pub map-Injective : Injective (map f) ↔ Injective f
-    unfolding map
-    map-Injective =
-        Iff.trans (Injective.of_comp_iff' (up ∘ f) down-Bijective)
-          (Injective.of_comp_iff up-Injective f)
-
-    pub map-Surjective : Surjective (map f) ↔ Surjective f
-    unfolding map
-    map-Surjective =
-        Iff.trans (Surjective.of_comp_iff (up ∘ f) down-Surjective)
-          (Surjective.of_comp_iff' up-Bijective f)
-
-    pub map-Bijective : Bijective (map f) ↔ Bijective f
-    unfolding map
-    map-Bijective =
-        Iff.trans (Bijective.of_comp_iff (up ∘ f) down-Bijective)
-          (Bijective.of_comp_iff' up-Bijective f)
-
-pub from PLift use
-    nonempty as PLift-nonempty, nonempty⁰ as PLift-nonempty⁰, unique as PLift-unique,
-    decidable_eq' as PLift-decidable_eq', is_empty as PLift-is_empty, is_empty⁰ as PLift-is_empty⁰
-
-pub mod ULift where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance pub nonempty {κ} : ⦃neα : Nonempty α⦄ → Nonempty (ULift {κ, ℓ} α)
-    nonempty = Equiv.nonempty Equiv.ulift
-
-    instance abbrev pub unique {κ} : ⦃uqα : Unique α⦄ → Unique (ULift {κ, ℓ} α)
-    unique = Equiv.unique Equiv.ulift
-
-    instance abbrev pub decidable_eq' {κ} : ⦃dα : DecidableEq α⦄ → DecidableEq (ULift {κ, ℓ} α)
-    decidable_eq' = Equiv.decidable_eq Equiv.ulift
-
-    instance pub is_empty {κ} : ⦃empα : IsEmpty α⦄ → IsEmpty (ULift {κ, ℓ} α)
-    is_empty = Equiv.is_empty Equiv.ulift
-
-    pub up-Injective {κ} : Injective (up {κ, ℓ} {α = α})
-    unfolding DFunLike.coe Equiv.ulift
-    up-Injective = Equiv.injective (Equiv.symm Equiv.ulift)
-
-    pub up-Surjective {κ} : Surjective (up {κ, ℓ} {α = α})
-    unfolding Surjectiveᵖ
-    up-Surjective = in_all λ b. in_ex b.lower in_refl
-
-    pub up-Bijective {κ} : Bijective (up {κ, ℓ} {α = α})
-    unfolding Bijectiveᵖ Injectiveᵖ Surjectiveᵖ
-    up-Bijective = in_and (enc inj) (in_all λ b. in_ex b.lower in_refl)
-      where
-        inj : (a b : α) → up a ≡ up {κ, ℓ} b → a ≡ b
-        inj a b e = ap (λ x. x.lower) e
-
-    pub up_inj {κ} : {x y : α} → up {κ, ℓ} x ≡ up y ↔ x ≡ y
-    up_inj = grind (Eq.prop_intro, heq_of_eq)
-
-    pub down-Surjective {κ} : Surjective λ (a : ULift {κ, ℓ} α). a.lower
-    unfolding Surjectiveᵖ
-    down-Surjective = in_all λ b. in_ex (up b) in_refl
-
-    pub down-Bijective {κ} : Bijective λ (a : ULift {κ, ℓ} α). a.lower
-    unfolding Bijectiveᵖ Injectiveᵖ Surjectiveᵖ
-    down-Bijective = in_and (enc inj) (in_all λ b. in_ex (up b) in_refl)
-      where
-        inj : (a b : ULift {κ, ℓ} α) → a.lower ≡ b.lower → a ≡ b
-        inj a b e = ap up e
-
-    pub forall {κ μ} : {p : ULift {κ, ℓ} α → Type μ} ⦃mp : (a : ULift α) → Mere (p a)⦄
-        → ((x : ULift α) → p x) ↔ ((x : α) → p (up x))
-    forall = search (up-Surjective, Surjective.forall)
-
-    pub exists {κ μ} :
-        {p : ULift {κ, ℓ} α → Type μ} → ∃ (λ (x : ULift α). p x) ↔ ∃ λ (x : α). p (up x)
-    exists = Surjective.exists up-Surjective
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} where
-    pub map-Injective {μ ν} : Injective (map {ℓ, κ, μ, ν} f) ↔ Injective f
-    unfolding map
-    map-Injective =
-        Iff.trans (Injective.of_comp_iff' (λ a. up (f a)) down-Bijective)
-          (Injective.of_comp_iff up-Injective f)
-
-    pub map-Surjective {μ ν} : Surjective (map {ℓ, κ, μ, ν} f) ↔ Surjective f
-    unfolding map
-    map-Surjective =
-        Iff.trans (Surjective.of_comp_iff (Function.comp up f) down-Surjective)
-          (Surjective.of_comp_iff' up-Bijective f)
-
-    pub map-Bijective {μ ν} : Bijective (map {ℓ, κ, μ, ν} f) ↔ Bijective f
-    unfolding map
-    map-Bijective =
-        Iff.trans (Bijective.of_comp_iff (Function.comp up f) down-Bijective)
-          (Bijective.of_comp_iff' up-Bijective f)
-
-  pub rec_update {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : ULift {κ, ℓ} α → Type μ}
-      ⦃cβ : (a : ULift {κ, ℓ} α) → Coded (β a)⦄ ⦃dα : DecidableEq α⦄
-      (f : (a : α) → β (record { lower = a })) (a : α) (x : β (record { lower = a }))
-      → (λ t. Function.update f a x t.lower)
-        ≡ Function.update (λ (t : ULift {κ, ℓ} α). f t.lower) (up a) x
-  rec_update f a x =
-      Function.rec_update up-Injective (λ g t. g t.lower) (λ _ _. refl)
-        (λ _ _ k h. absurd (h k.lower refl)) f a x
-
-pub from ULift use
-    nonempty as ULift-nonempty, unique as ULift-unique, decidable_eq' as ULift-decidable_eq',
-    is_empty as ULift-is_empty
-
--- ── rulesets
-pub ruleset simps = (ULift.map-Surjective, PLift.map-Injective, ULift.exists, PLift.map-Bijective,
-    ULift.rec_update, ULift.forall, ULift.map-Bijective, PLift.exists, PLift.map-Surjective,
-    ULift.map-Injective)

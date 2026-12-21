@@ -1,48 +1,48 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod PlainDescriptor {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Lookups.Tables use points_to_plain
-from Rattle.flat.specs.Lemmas.Readers.Lookups.Words use adds_to, has_side_value
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from RattleLemmas.Proofs.Rules use bounds
-from std.Path use refl
 
-pub calls-lookups-plain_descriptor-symbol-code-requires :
-    goal.calls-lookups-plain_descriptor-symbol-code-requires-goal
-calls-lookups-plain_descriptor-symbol-code-requires known = grind_qf
 
-pub calls-lookups-plain_descriptor-entry-address-requires :
-    goal.calls-lookups-plain_descriptor-entry-address-requires-goal
-calls-lookups-plain_descriptor-entry-address-requires known = search bounds
 
-pub calls-lookups-plain_descriptor-pointer-requires :
-    goal.calls-lookups-plain_descriptor-pointer-requires-goal
-calls-lookups-plain_descriptor-pointer-requires known = search bounds
 
-pub calls-lookups-plain_descriptor-returns-clause-meaning :
-    goal.calls-lookups-plain_descriptor-returns-clause-meaning-goal
-calls-lookups-plain_descriptor-returns-clause-meaning known = bridge.but known.args.l.new (
-    simp known.end-l
-      (points_to_plain _ _ _ _ _ _
-          ((simp known.end-l at
-            (bridge.beside known.args.l.new known.symbol-code.ensures.meaning)).0)
-          (adds_to _ _ _ _ 8 _ known.entry-address.result known.entry-address.ensures.meaning
-            λ fine is_address.
-              ((known.pointer.ensures.meaning (has_side_value is_address.base)
+
+
                   (has_side_value is_address.index)).0,
                 known.pointer.ensures.fine fine is_address)),
+              ((known.pointer.ensures.meaning (has_side_value is_address.base)
+            (bridge.beside known.args.l.new known.symbol-code.ensures.meaning)).0)
+            λ fine is_address.
+          ((simp known.end-l at
+          (adds_to _ _ _ _ 8 _ known.entry-address.result known.entry-address.ensures.meaning
         refl))
-
-pub calls-lookups-plain_descriptor-returns-clause-exists :
-    goal.calls-lookups-plain_descriptor-returns-clause-exists-goal
-calls-lookups-plain_descriptor-returns-clause-exists known = rw known.end-l (
-    grind_qf only (known.requires, known.symbol-code.ensures.exists,
+      (points_to_plain _ _ _ _ _ _
       known.entry-address.ensures.exists, known.pointer.ensures.exists))
-
-pub calls-lookups-plain_descriptor-returns-clause-flows :
+    goal.calls-lookups-plain_descriptor-entry-address-requires-goal
+    goal.calls-lookups-plain_descriptor-pointer-requires-goal
+    goal.calls-lookups-plain_descriptor-returns-clause-exists-goal
     goal.calls-lookups-plain_descriptor-returns-clause-flows-goal
+    goal.calls-lookups-plain_descriptor-returns-clause-meaning-goal
+    goal.calls-lookups-plain_descriptor-symbol-code-requires-goal
+    grind_qf only (known.requires, known.symbol-code.ensures.exists,
+    simp known.end-l
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+calls-lookups-plain_descriptor-entry-address-requires known = search bounds
+calls-lookups-plain_descriptor-pointer-requires known = search bounds
+calls-lookups-plain_descriptor-returns-clause-exists known = rw known.end-l (
 calls-lookups-plain_descriptor-returns-clause-flows known = search bounds
+calls-lookups-plain_descriptor-returns-clause-meaning known = bridge.but known.args.l.new (
+calls-lookups-plain_descriptor-symbol-code-requires known = grind_qf
+from Prim.Native.Nat use ◌-◌
+from Rattle.flat.specs.Lemmas.Readers.Lookups.Tables use points_to_plain
+from Rattle.flat.specs.Lemmas.Readers.Lookups.Words use adds_to, has_side_value
+from RattleGenerated.Prelude use ThisTarget
+from RattleLemmas.Proofs.Rules use bounds
+from std.Path use refl
+mod PlainDescriptor {𝓁} ⦃this_target : ThisTarget⦄ where
+pub calls-lookups-plain_descriptor-entry-address-requires :
+pub calls-lookups-plain_descriptor-pointer-requires :
+pub calls-lookups-plain_descriptor-returns-clause-exists :
+pub calls-lookups-plain_descriptor-returns-clause-flows :
+pub calls-lookups-plain_descriptor-returns-clause-meaning :
+pub calls-lookups-plain_descriptor-symbol-code-requires :
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge

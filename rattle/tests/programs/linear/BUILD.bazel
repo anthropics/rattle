@@ -1,30 +1,30 @@
+
+
+
+
+        "//library/core",
+        "//library/core",
+        "//library/std",
+        "//library/std",
+    ],
+    ],
+    deps = [
+    deps = [
+    deps = ["//library/std"],
+    expected = "leaks.stderr",
+    expected = "lent.stderr",
+    name = "leaks_test",
+    name = "lent_test",
+    name = "linear",
+    src = "leaks.rt",
+    src = "lent.rt",
+    status = 7,
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
+)
+)
+)
+errors_test(
+errors_test(
 load("//tests:defs.bzl", "errors_test", "program_test")
-
 program_test(
-    name = "linear",
-    status = 7,
-    deps = ["//library/std"],
-)
-
-errors_test(
-    name = "leaks_test",
-    src = "leaks.rt",
-    expected = "leaks.stderr",
-    deps = [
-        "//library/core",
-        "//library/std",
-    ],
-)
-
-errors_test(
-    name = "lent_test",
-    src = "lent.rt",
-    expected = "lent.stderr",
-    deps = [
-        "//library/core",
-        "//library/std",
-    ],
-)

@@ -1,80 +1,80 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                operations::heap_overflow();
+            // This comes before the thread's first allocation, yet `LATE` is destroyed before the heap ends.
+            free(first);
+            if operations::addr(start) == 0 {
+            let _ = replace_late(Some(late));
+            let second = Block::new();
+            second
+            }
+        Block(start)
+        let _ = Block::new();
+        let start = heap::allocate(SIZE, ALIGN);
+        thread_local::replace(&raw const LATE, late, thread_local::destroy::<Late>, thread_local::stage(&raw const LATE))
+        unsafe {
+        unsafe { heap::deallocate(self.0, SIZE, ALIGN) }
+        || (),
+        || {
+        }
+        },
+    );
+    42
+    ensures { result ≡ 42 }
+    fn drop(&mut self) {
+    fn drop(&mut self) {
+    fn new() -> Block {
+    free(second);
+    ghost decode = { λ _ _. tt };
+    ghost definition = { specs.block_definition Self-mir };
+    ghost Value = { Unit };
+    let (second, _) = thread::join(
+    let first = Block::new();
+    let late = Late(Block::new());
+    unsafe {
+    }
+    }
+    }
+    }
+#![total]
+#[thread_local(uses(heap::ENDING))]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Blocks that one thread allocates and another frees, also in a destructor while its thread ends.
-
-#![total]
-
+const ALIGN: usize = 8;
+const SIZE: usize = 24;
+fn free(_block: Block) {}
+fn main() -> u8
+fn replace_late(late: Option<Late>) -> Option<Late> {
+impl Block {
+impl Drop for Block {
+impl Drop for Late {
+static LATE: ThreadLocal<Late>;
+struct Block(*mut u8);
+struct Late(Block);
+unsafe impl Owns for Block {
+unsafe impl Send for Block {}
 use core::marker::Owns;
 use core::operations;
 use std::thread;
 use std::thread_local::{self, ThreadLocal};
-
-const SIZE: usize = 24;
-const ALIGN: usize = 8;
-
-struct Block(*mut u8);
-
-unsafe impl Owns for Block {
-    ghost Value = { Unit };
-    ghost decode = { λ _ _. tt };
-    ghost definition = { specs.block_definition Self-mir };
-}
-
-unsafe impl Send for Block {}
-
-impl Block {
-    fn new() -> Block {
-        let start = heap::allocate(SIZE, ALIGN);
-        unsafe {
-            if operations::addr(start) == 0 {
-                operations::heap_overflow();
-            }
-        }
-        Block(start)
-    }
-}
-
-impl Drop for Block {
-    fn drop(&mut self) {
-        unsafe { heap::deallocate(self.0, SIZE, ALIGN) }
-    }
-}
-
-struct Late(Block);
-
-impl Drop for Late {
-    fn drop(&mut self) {
-        let _ = Block::new();
-    }
-}
-
-#[thread_local(uses(heap::ENDING))]
-static LATE: ThreadLocal<Late>;
-
-fn replace_late(late: Option<Late>) -> Option<Late> {
-    unsafe {
-        thread_local::replace(&raw const LATE, late, thread_local::destroy::<Late>, thread_local::stage(&raw const LATE))
-    }
-}
-
-fn free(_block: Block) {}
-
-fn main() -> u8
-    ensures { result ≡ 42 }
 {
-    let first = Block::new();
-    let late = Late(Block::new());
-    let (second, _) = thread::join(
-        || {
-            // This comes before the thread's first allocation, yet `LATE` is destroyed before the heap ends.
-            let _ = replace_late(Some(late));
-            let second = Block::new();
-            free(first);
-            second
-        },
-        || (),
-    );
-    free(second);
-    42
+}
+}
+}
+}
+}
 }

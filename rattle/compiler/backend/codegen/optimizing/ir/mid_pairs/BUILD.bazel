@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "mid_pairs",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:front_logic",
-    threads = 6,
-    deps = [
+
         "//compiler/backend/codegen/optimizing/ir/mid",
         "//compiler/backend/codegen/optimizing/ir/mid_func",
         "//compiler/backend/codegen/optimizing/theory/middle/simplify:simplify_theory",
@@ -18,11 +8,21 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "mid_pairs_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":mid_pairs",
+    deps = [
+    logic = "//compiler:front_logic",
+    name = "mid_pairs",
+    name = "mid_pairs_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 6,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

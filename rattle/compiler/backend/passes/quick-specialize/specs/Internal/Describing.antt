@@ -1,8 +1,23 @@
+
+
+
+
+
+
+    (declarations : Declarations) × IsTable declarations terms
+    traverse (known declarations (output_values declarations output)) (map generic_arg_of arguments)
+    × (values : List Concrete) × IsBound terms term values
+    ≡ some values
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Generic arguments that name written terms.
-
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub AreKnown : Declarations → Output → List GenericArg → List Concrete → Type 0
+abbrev pub CanDescribe : Terms → (term : ℕ) → Type 0
+abbrev pub Ends : Body → FunctionRef → Type 0
+abbrev pub IsBound : Terms → (term : ℕ) → List Concrete → Type 0
+AreKnown declarations output arguments values =
+CanDescribe terms term =
+Ends body name = last_name body ≡ some name
 from Prim.Native.Nat use ℕ
 from Rattle.mir.specs.Meaning use generic_arg_of
 from Rattle.mir.types use rvalue-GenericArg as GenericArg
@@ -17,19 +32,4 @@ from RattleSpecializer.Meaning use last_name
 from std.List use List, map
 from std.Option use some
 from std.Path use ◌≡◌
-
-abbrev pub IsBound : Terms → (term : ℕ) → List Concrete → Type 0
 IsBound terms term values = bound_by (graph_of terms) term ≡ some values
-
-abbrev pub CanDescribe : Terms → (term : ℕ) → Type 0
-CanDescribe terms term =
-    (declarations : Declarations) × IsTable declarations terms
-    × (values : List Concrete) × IsBound terms term values
-
-abbrev pub AreKnown : Declarations → Output → List GenericArg → List Concrete → Type 0
-AreKnown declarations output arguments values =
-    traverse (known declarations (output_values declarations output)) (map generic_arg_of arguments)
-    ≡ some values
-
-abbrev pub Ends : Body → FunctionRef → Type 0
-Ends body name = last_name body ≡ some name

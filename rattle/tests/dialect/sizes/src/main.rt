@@ -1,128 +1,128 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! `?Sized`, and `str` and `[T]` in impls and paths.
-#![dialect(Rust)]
 
-use std::fmt::{Debug, Display};
-use std::ops::{Deref, DerefMut};
 
-trait Words {
-    const KIND: &'static str;
 
-    fn first_word(&self) -> &str;
 
-    fn len(&self) -> usize;
-}
 
-impl Words for str {
-    const KIND: &'static str = "text";
 
-    fn first_word(&self) -> &Self {
-        self.split(' ').next().unwrap_or(self)
-    }
 
-    // The library's `len` comes first, so this doesn't call itself.
-    fn len(&self) -> usize {
-        self.len() + Self::len(self)
-    }
-}
 
-impl Words for &str {
-    const KIND: &'static str = "reference";
 
-    fn first_word(&self) -> &str {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         "none"
-    }
-
-    fn len(&self) -> usize {
-        0
-    }
-}
-
-trait Top<T: Sized> {
-    fn top(&mut self) -> &mut T;
-}
-
-impl<T> Top<T> for [T] {
-    fn top(&mut self) -> &mut T {
-        &mut self[0]
-    }
-}
-
-trait Shout {
-    fn shout(&self) -> String;
-}
-
-impl<T: Display + ?Sized> Shout for T {
-    fn shout(&self) -> String {
-        format!("{self}!")
-    }
-}
-
-struct Label(String);
-
-impl Deref for Label {
-    type Target = str;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-struct Pair<T>([T; 2]);
-
-impl<T> DerefMut for Pair<T> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
-    }
-}
-
-impl<T> Deref for Pair<T> {
-    type Target = [T];
-
-    fn deref(&self) -> &[T] {
+        &mut self[0]
         &self.0
-    }
-}
-
-trait Holder {
-    type Held: ?Sized + Debug;
-    type Lent<'a>: ?Sized;
-
-    fn held(&self) -> &Self::Held;
-}
-
-impl Holder for Label {
-    type Held = String;
-    type Lent<'a> = &'a str;
-
-    fn held(&self) -> &String {
         &self.0
-    }
-}
-
-fn compare<T>(left: &T, right: &T)
-where
-    T: Debug + Ord + ?Sized,
-{
-    println!("{left:?} {} {right:?}", if left < right { "<" } else { ">=" });
-}
-
-fn main() {
-    let words: Vec<&str> = "a b\nc d".lines().map(|line| line.first_word()).collect();
-    println!("{words:?} {}", (&words[0]).first_word());
-    println!("{} {} {}", str::KIND, <&str>::KIND, <str as Words>::len("ab"));
-
-    let label = Label(String::from("to be"));
-    println!("{} {}", label.first_word().shout(), &label[3..]);
-    println!("{:?}", label.held());
-
-    let mut pair = Pair([1, 2]);
+        &self.0
+        0
+        format!("{self}!")
+        self.len() + Self::len(self)
+        self.split(' ').next().unwrap_or(self)
     *pair.top() += 5;
+    // The library's `len` comes first, so this doesn't call itself.
     <[_]>::reverse(&mut pair);
-    println!("{:?}", Some(&pair[..]).map(<[_]>::to_vec));
-
     compare("a", "b");
     compare(&pair[1..], &pair[..]);
+    const KIND: &'static str = "reference";
+    const KIND: &'static str = "text";
+    const KIND: &'static str;
+    fn deref(&self) -> &[T] {
+    fn deref(&self) -> &Self::Target {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+    fn first_word(&self) -> &Self {
+    fn first_word(&self) -> &str {
+    fn first_word(&self) -> &str;
+    fn held(&self) -> &Self::Held;
+    fn held(&self) -> &String {
+    fn len(&self) -> usize {
+    fn len(&self) -> usize {
+    fn len(&self) -> usize;
+    fn shout(&self) -> String {
+    fn shout(&self) -> String;
+    fn top(&mut self) -> &mut T {
+    fn top(&mut self) -> &mut T;
+    let label = Label(String::from("to be"));
+    let mut pair = Pair([1, 2]);
+    let words: Vec<&str> = "a b\nc d".lines().map(|line| line.first_word()).collect();
+    println!("{:?}", label.held());
+    println!("{:?}", Some(&pair[..]).map(<[_]>::to_vec));
+    println!("{left:?} {} {right:?}", if left < right { "<" } else { ">=" });
+    println!("{words:?} {}", (&words[0]).first_word());
+    println!("{} {} {}", str::KIND, <&str>::KIND, <str as Words>::len("ab"));
+    println!("{} {}", label.first_word().shout(), &label[3..]);
+    T: Debug + Ord + ?Sized,
+    type Held = String;
+    type Held: ?Sized + Debug;
+    type Lent<'a> = &'a str;
+    type Lent<'a>: ?Sized;
+    type Target = [T];
+    type Target = str;
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#![dialect(Rust)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! `?Sized`, and `str` and `[T]` in impls and paths.
+fn compare<T>(left: &T, right: &T)
+fn main() {
+impl Deref for Label {
+impl Holder for Label {
+impl Words for &str {
+impl Words for str {
+impl<T: Display + ?Sized> Shout for T {
+impl<T> Deref for Pair<T> {
+impl<T> DerefMut for Pair<T> {
+impl<T> Top<T> for [T] {
+struct Label(String);
+struct Pair<T>([T; 2]);
+trait Holder {
+trait Shout {
+trait Top<T: Sized> {
+trait Words {
+use std::fmt::{Debug, Display};
+use std::ops::{Deref, DerefMut};
+where
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

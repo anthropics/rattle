@@ -1,175 +1,175 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The operations on vectors, as data.
 
-use crate::{Mem, ShiftOp, Xm};
-use machine::{Float, FloatUn, Reg, Vreg, Width};
 
-/// What three vectors give, lane by lane.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Mix {
-    /// `vfmadd231ps` and `vfmadd231pd`: `first * src + dst`.
-    Singles,
-    Doubles,
-    /// `vpblendvb`: the byte of `src` where that of `dst` has its top bit set, and else of `first`.
-    Tops,
-}
 
-/// `padd`, `psub`, `pmull`, `pcmpeq`, `pcmpgt`, `pmin`, `pmax`, `punpckl` and `punpckh`. No bytes
-/// decode to `Mul` at 8 bits, or to `Mul`, least and greatest at 64.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum LaneOp {
-    Add,
-    Sub,
-    Mul,
-    Eq,
-    Gt,
-    MinSigned,
-    MaxSigned,
-    MinUnsigned,
-    MaxUnsigned,
-    UnpackLow,
-    UnpackHigh,
-    /// The saturating sums and differences: `paddus`, `psubus`, `padds` and `psubs`.
-    AddClamped,
-    SubClamped,
-    AddClampedSigned,
-    SubClampedSigned,
+
+
+
+
+
+        by: Whole,
+        count: u8,
+        dst: Vreg,
+        dst: Vreg,
+        dst: Vreg,
+        dst: Vreg,
+        dst: Vreg,
+        dst: Vreg,
+        f: Mix,
+        first: Vreg,
+        first: Vreg,
+        first: Vreg,
+        from: Width,
+        from: Width,
+        high: bool,
+        op: ShiftOp,
+        signed: bool,
+        signed: bool,
+        src: Vreg,
+        src: Vreg,
+        src: Vreg,
+        src: Xm,
+        src: Xm,
+        src: Xm,
+        to: Width,
+        w: Width,
     /// `pabs`, of the second operand.
-    Magnitude,
-    /// `pmovsx`: the lanes of the second operand's low 64 bits, at twice the width. Under VEX.L
-    /// the opcode is `Long::Widen`.
-    Extend,
-}
-
-/// The `ps` and `pd` forms of arithmetic, of `cmp`, and of `min` and `max`.
-#[derive(Clone, Copy)]
-pub enum FloatLaneOp {
-    Add,
-    Mul,
-    Sub,
-    Div,
-    Eq,
-    Lt,
-    Le,
-    Ne,
-    Of { op: FloatUn },
-    Min,
-    Max,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum PackedOp {
-    Andps,
-    Andnps,
-    Orps,
-    Xorps,
-    Packsswb,
-    Packssdw,
-    Packuswb,
-    Packusdw,
-    Pshufb,
-    Pmulhuw,
-    Pmuludq,
-    Pmaddwd,
-    Psadbw,
-    Cvtdq2ps,
-    Pmulhw,
-    Cvttps2dq,
-    /// Of the second operand's low 64 bits. Under VEX.L the opcode is `Long::WidenFloats`.
-    Cvtps2pd,
-    /// To the low 64 bits, with zeros above.
-    Cvtpd2ps,
-    /// As `Cvtps2pd`, from integers of 32 bits.
-    Cvtdq2pd,
-    /// As `Cvtpd2ps`, to integers of 32 bits, toward zero.
-    Cvttpd2dq,
-    Pmaddubsw,
-    Pmuldq,
-}
-
-/// An operation that makes 128 bits of twice as many.
-#[derive(Clone, Copy)]
-pub enum Whole {
-    Lanes { op: LaneOp, w: Width },
-    Floats { op: FloatLaneOp, f: Float },
-    Packed { op: PackedOp },
     /// `palignr`: 16 bytes from the `skip`-th on, of the second operand, the first, and then zeros.
-    Align { skip: u8 },
+    /// `pmovsx`: the lanes of the second operand's low 64 bits, at twice the width. Under VEX.L
+    /// `psll`, `psrl` and `psra` by a register: each lane by the low 64 bits of the second operand.
+    /// `vcvtps2pd` and `vcvtdq2pd`: the lanes of 128 bits, as floats of 64 bits.
+    /// `vextracti128`, of the high half.
+    /// `vfmadd231ps` and `vfmadd231pd`: `first * src + dst`.
+    /// `vinserti128`: `first`, with the low half of `src` for one of its halves.
+    /// `vpblendvb`: the byte of `src` where that of `dst` has its top bit set, and else of `first`.
+    /// `vpbroadcast` on 128 bits: the lowest lane of the second operand in each lane.
+    /// `vpbroadcast`: one lane in every lane.
+    /// `vpmovmskb`, `vmovmskps` and `vmovmskpd`.
+    /// `vpmovzx` and `vpmovsx` by four: the lowest lanes of `src`, at the width `to`.
+    /// `vpmovzx` and `vpmovsx`: the lanes of 128 bits, at twice the width.
     /// `vpsllv`, `vpsrlv` and `vpsrav`: each lane by the count in its place. VEX spells them at 32 bits
     /// and, but for `Sar`, at 64.
-    ShiftBy { op: ShiftOp, w: Width },
-    /// `psll`, `psrl` and `psra` by a register: each lane by the low 64 bits of the second operand.
+    /// As `Cvtpd2ps`, to integers of 32 bits, toward zero.
+    /// As `Cvtps2pd`, from integers of 32 bits.
     /// Bytes decode to it on 128 bits alone.
-    ShiftAll { op: ShiftOp, w: Width },
-    /// `vpbroadcast` on 128 bits: the lowest lane of the second operand in each lane.
-    Spread { w: Width },
-}
-
-/// Where `vpbroadcast` reads the lane that it repeats.
-#[derive(Clone, Copy)]
-pub enum Lane {
-    Xmm { xmm: Vreg },
-    Mem { mem: Mem },
-}
-
-/// An operation on 256 bits of vector registers.
-#[derive(Clone, Copy)]
-pub enum Long {
+    /// Of the second operand's low 64 bits. Under VEX.L the opcode is `Long::WidenFloats`.
+    /// the opcode is `Long::Widen`.
     /// The operation on each 128 bits.
-    Vector {
-        by: Whole,
-        dst: Vreg,
-        first: Vreg,
-        src: Xm,
-    },
-    Load { dst: Vreg, src: Mem },
-    Store { dst: Mem, src: Vreg },
-    Move { dst: Vreg, src: Vreg },
-    Shift {
-        op: ShiftOp,
-        w: Width,
-        dst: Vreg,
-        src: Vreg,
-        count: u8,
-    },
-    Pshufd { dst: Vreg, src: Vreg, order: u8 },
-    /// `vinserti128`: `first`, with the low half of `src` for one of its halves.
-    Insert {
-        dst: Vreg,
-        first: Vreg,
-        src: Vreg,
-        high: bool,
-    },
-    /// `vextracti128`, of the high half.
-    Extract { dst: Vreg, src: Vreg },
-    /// `vpmovmskb`, `vmovmskps` and `vmovmskpd`.
-    Signs { w: Width, dst: Reg, src: Vreg },
-    Vpermq { dst: Vreg, src: Vreg, order: u8 },
-    /// `vcvtps2pd` and `vcvtdq2pd`: the lanes of 128 bits, as floats of 64 bits.
-    WidenFloats { ints: bool, dst: Vreg, src: Xm },
-    /// `vpmovzx` and `vpmovsx`: the lanes of 128 bits, at twice the width.
-    Widen {
-        signed: bool,
-        from: Width,
-        dst: Vreg,
-        src: Xm,
-    },
-    /// `vpbroadcast`: one lane in every lane.
+    /// The saturating sums and differences: `paddus`, `psubus`, `padds` and `psubs`.
+    /// To the low 64 bits, with zeros above.
+    Add,
+    Add,
+    AddClamped,
+    AddClampedSigned,
+    Align { skip: u8 },
+    Andnps,
+    Andps,
     Broadcast { w: Width, dst: Vreg, src: Lane },
-    /// `vpmovzx` and `vpmovsx` by four: the lowest lanes of `src`, at the width `to`.
+    Cvtdq2pd,
+    Cvtdq2ps,
+    Cvtpd2ps,
+    Cvtps2pd,
+    Cvttpd2dq,
+    Cvttps2dq,
+    Div,
+    Doubles,
+    Eq,
+    Eq,
+    Extend,
+    Extract { dst: Vreg, src: Vreg },
+    Floats { op: FloatLaneOp, f: Float },
     Grow {
-        signed: bool,
-        from: Width,
-        to: Width,
-        dst: Vreg,
-        src: Vreg,
-    },
+    Gt,
+    Insert {
+    Lanes { op: LaneOp, w: Width },
+    Le,
+    Load { dst: Vreg, src: Mem },
+    Lt,
+    Magnitude,
+    Max,
+    MaxSigned,
+    MaxUnsigned,
+    Mem { mem: Mem },
+    Min,
+    MinSigned,
+    MinUnsigned,
     Mix {
-        f: Mix,
-        dst: Vreg,
-        first: Vreg,
-        src: Xm,
+    Move { dst: Vreg, src: Vreg },
+    Mul,
+    Mul,
+    Ne,
+    Of { op: FloatUn },
+    Orps,
+    Packed { op: PackedOp },
+    Packssdw,
+    Packsswb,
+    Packusdw,
+    Packuswb,
+    Pmaddubsw,
+    Pmaddwd,
+    Pmuldq,
+    Pmulhuw,
+    Pmulhw,
+    Pmuludq,
+    Psadbw,
+    Pshufb,
+    Pshufd { dst: Vreg, src: Vreg, order: u8 },
+    Shift {
+    ShiftAll { op: ShiftOp, w: Width },
+    ShiftBy { op: ShiftOp, w: Width },
+    Signs { w: Width, dst: Reg, src: Vreg },
+    Singles,
+    Spread { w: Width },
+    Store { dst: Mem, src: Vreg },
+    Sub,
+    Sub,
+    SubClamped,
+    SubClampedSigned,
+    Tops,
+    UnpackHigh,
+    UnpackLow,
+    Vector {
+    Vpermq { dst: Vreg, src: Vreg, order: u8 },
+    Widen {
+    WidenFloats { ints: bool, dst: Vreg, src: Xm },
+    Xmm { xmm: Vreg },
+    Xorps,
     },
+    },
+    },
+    },
+    },
+    },
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The operations on vectors, as data.
+/// `padd`, `psub`, `pmull`, `pcmpeq`, `pcmpgt`, `pmin`, `pmax`, `punpckl` and `punpckh`. No bytes
+/// An operation on 256 bits of vector registers.
+/// An operation that makes 128 bits of twice as many.
+/// decode to `Mul` at 8 bits, or to `Mul`, least and greatest at 64.
+/// The `ps` and `pd` forms of arithmetic, of `cmp`, and of `min` and `max`.
+/// What three vectors give, lane by lane.
+/// Where `vpbroadcast` reads the lane that it repeats.
+pub enum FloatLaneOp {
+pub enum Lane {
+pub enum LaneOp {
+pub enum Long {
+pub enum Mix {
+pub enum PackedOp {
+pub enum Whole {
+use crate::{Mem, ShiftOp, Xm};
+use machine::{Float, FloatUn, Reg, Vreg, Width};
+}
+}
+}
+}
+}
+}
 }

@@ -1,19 +1,19 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("@rules_rust//rust:defs.bzl", "rust_binary")
-load("//tests:defs.bzl", "joined_test")
 
-rust_binary(
+
+    crate = "//tests/ffi/library",
+    edition = "2024",
+    image = ":image",
+    link_deps = ["//tests/ffi/library:exports"],
+    name = "host",
     name = "image",
     srcs = ["main.rs"],
-    edition = "2024",
-    link_deps = ["//tests/ffi/library:exports"],
     tags = ["manual"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
-
+)
 joined_test(
-    name = "host",
-    crate = "//tests/ffi/library",
-    image = ":image",
-)
+load("//tests:defs.bzl", "joined_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+rust_binary(

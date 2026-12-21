@@ -1,18 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Panics in the way that its argument names.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 
-fn main() {
-    let way = std::env::args().nth(1).unwrap();
-    let mut bytes = vec![1u8, 0];
-    let cell = RefCell::new(0u8);
-    let _reader = cell.borrow();
 
-    let value = match way.as_str() {
+            0
+            bytes.copy_within(..=2, 0);
         "add" => bytes[0] + 255,
         "borrow" => *cell.borrow_mut(),
         "divide" => bytes[0] / bytes[1],
@@ -24,11 +15,20 @@ fn main() {
         "sum" => [bytes[0], 255].iter().sum(),
         "unwrap" => way.parse().unwrap(),
         "within" => {
-            bytes.copy_within(..=2, 0);
-            0
-        }
         "zero" => bytes.chunks_exact(0).len() as u8,
         _ => 0,
-    };
+        }
+    let _reader = cell.borrow();
+    let cell = RefCell::new(0u8);
+    let mut bytes = vec![1u8, 0];
+    let value = match way.as_str() {
+    let way = std::env::args().nth(1).unwrap();
     println!("{value}");
+    };
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Panics in the way that its argument names.
+fn main() {
+use std::cell::RefCell;
+use std::collections::HashMap;
 }

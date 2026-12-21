@@ -1,29 +1,29 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Any tool's `skip` is erased.
 
-#![formatter::skip::macros(pair)]
 
-macro_rules! pair {
-    () => { #[formatter::skip] const PAIR: [u8; 2] = [1,   2]; };
-}
-pair!();
 
-#[formatter::skip::attributes(derive)]
-#[derive(Clone)]
-struct Point {
-    #[formatter::skip]
-    x: u8,
-}
 
-#[cfg_attr(all(), formatter::skip)]
-fn main() {
-    #[formatter::skip]
-    let point = Point { x: PAIR[1] }.clone();
-    match point.x {
         #[formatter::skip]
         2 => {}
         _ => unreachable!(),
+    #[formatter::skip]
+    #[formatter::skip]
+    () => { #[formatter::skip] const PAIR: [u8; 2] = [1,   2]; };
+    let point = Point { x: PAIR[1] }.clone();
+    match point.x {
+    x: u8,
     }
+#![formatter::skip::macros(pair)]
+#[cfg_attr(all(), formatter::skip)]
+#[derive(Clone)]
+#[formatter::skip::attributes(derive)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Any tool's `skip` is erased.
+fn main() {
+macro_rules! pair {
+pair!();
+struct Point {
+}
+}
 }

@@ -1,1298 +1,1298 @@
--- Copyright (c) 2026 Christian Merten. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
--- Modified by Anthropic, 2026-12-13
---
--- # Limit creation properties of `Functor.op` and related constructions
---
--- We formulate conditions about `F` which imply that `F.op`, `F.unop`, `Functor.left_op F` and
--- `Functor.right_op F` create certain (co)limits and vice versa.
 
-from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ₀
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.FinCategory.Basic use fin_category_opposite
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.Cones.Cone
-from mathlib.CategoryTheory.Limits.Creates use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                (Iso.symm l.valid_lift)));
+                (Iso.symm lc.valid_lift)));
+                Functor.map_iso (cocone_right_op_of_cone_equiv 𝒥 𝒟).functor (Iso.op l.valid_lift)));
+              (Functor.map_iso (cocone_left_op_of_cone_equiv 𝒥 𝒟).inverse (Iso.symm l.valid_lift)));
+              (Functor.map_iso (cocone_right_op_of_cone_equiv _ _).functor (Iso.op lc.valid_lift)));
+              (Functor.map_iso (cocone_right_op_of_cone_equiv _ _).functor (Iso.op lc.valid_lift)));
+              (Functor.map_iso (cocone_right_op_of_cone_equiv 𝒥 𝒟).functor (Iso.op l.valid_lift)));
+              (Functor.map_iso (cocone_unop_of_cone_equiv _ _).functor (Iso.op l.valid_lift)));
+              (Functor.map_iso (cocone_unop_of_cone_equiv _ _).functor (Iso.op l.valid_lift)));
+              (Functor.map_iso (cocone_unop_of_cone_equiv _ _).functor (Iso.op lc.valid_lift)));
+              (Functor.map_iso (cocone_unop_of_cone_equiv 𝒥 𝒟).functor (Iso.op l.valid_lift)));
+              (Functor.map_iso (cone_op_equiv _ _ {F = K ⋙ F}).inverse (Iso.symm l.valid_lift)));
+              (Iso.unop (Functor.map_iso (cone_op_equiv _ _).inverse (Iso.symm l.valid_lift)));
+              (Iso.unop (Functor.map_iso (cone_op_equiv _ _).inverse (Iso.symm lc.valid_lift)));
+              Functor.map_iso (cocone_left_op_of_cone_equiv _ _ {F = K ⋙ Functor.op F}).inverse
+              Functor.map_iso (cocone_left_op_of_cone_equiv _ _ {F = K ⋙ F}).inverse
+              Functor.map_iso (cocone_left_op_of_cone_equiv _ _).inverse (Iso.symm lc.valid_lift)));
+              Iso.symm (
+            (cocone_left_op_of_cone c)
+            (cocone_left_op_of_cone c)
+            (cocone_left_op_of_cone c)
+            (cocone_left_op_of_cone c)
+            (cocone_left_op_of_cone c)
+            (cocone_left_op_of_cone c)
+            (cocone_left_op_of_cone c)
+            (cocone_left_op_of_cone c)
+            (cone_left_op_of_cocone c)
+            (cone_left_op_of_cocone c)
+            (cone_left_op_of_cocone c)
+            (cone_left_op_of_cocone c)
+            (cone_left_op_of_cocone c)
+            (cone_left_op_of_cocone c)
+            (cone_left_op_of_cocone c)
+            (cone_left_op_of_cocone c)
+            (Equivalence.symm (Discrete.opposite x.carrier)) F
+            (Equivalence.symm (Discrete.opposite x.carrier)) F
+            (Equivalence.symm (Discrete.opposite x.carrier)) F
+            (Equivalence.symm (Discrete.opposite x.carrier)) F
+            (Equivalence.symm (Discrete.opposite x.carrier)) F
+            (Equivalence.symm (Discrete.opposite x.carrier)) F
+            (Equivalence.symm (Discrete.opposite x.carrier)) F
+            (Equivalence.symm (Discrete.opposite x.carrier)) F
+            (is_colimit_cocone_left_op_of_cone (a ⋙ b) d)).lifted_cocone)
+            (is_colimit_cocone_left_op_of_cone (a ⋙ b) d)).lifted_cocone)
+            (is_colimit_cocone_left_op_of_cone (a ⋙ b) d)).lifted_cocone)).unop
+            (is_colimit_cocone_left_op_of_cone (a ⋙ b) d)).lifted_cocone)).unop
+            (is_colimit_cocone_left_op_of_cone (a ⋙ Functor.op b) d)).lifted_cocone)
+            (is_colimit_cocone_left_op_of_cone (a ⋙ Functor.op b) d)).lifted_cocone)).unop
+            (is_colimit_cocone_left_op_of_cone (a ⋙ Functor.right_op b) d)).lifted_cocone)
+            (is_colimit_cocone_left_op_of_cone (a ⋙ Functor.right_op b) d)).lifted_cocone)).unop
+            (is_limit_cone_left_op_of_cocone (a ⋙ b) d)).lifted_cone)
+            (is_limit_cone_left_op_of_cocone (a ⋙ b) d)).lifted_cone)
+            (is_limit_cone_left_op_of_cocone (a ⋙ b) d)).lifted_cone) ᵒᵖ₀)
+            (is_limit_cone_left_op_of_cocone (a ⋙ b) d)).lifted_cone) ᵒᵖ₀)
+            (is_limit_cone_left_op_of_cocone (a ⋙ Functor.op b) d)).lifted_cone)
+            (is_limit_cone_left_op_of_cocone (a ⋙ Functor.op b) d)).lifted_cone) ᵒᵖ₀)
+            (is_limit_cone_left_op_of_cocone (a ⋙ Functor.right_op b) d)).lifted_cone)
+            (is_limit_cone_left_op_of_cocone (a ⋙ Functor.right_op b) d)).lifted_cone) ᵒᵖ₀)
+            (is_limit_cone_left_op_of_cocone (K ⋙ F) h) in
+            (Iso.symm (CreatesColimit-lifts ⦃i = ccKF⦄ (Cone.op x) (IsLimit.op hc)).valid_lift)));
+            creates_limit_left_op-cast {a = K} ⦃ccab = ccKF⦄
+            creates_limit_unop-cast {a = K} ⦃ccab = ccKF⦄
+            Iso.symm
+            Iso.symm
+            Iso.symm
+            Iso.symm
+            Iso.symm
+            Iso.symm
+            Iso.symm
+            Iso.unop
+            Iso.unop
+            Iso.unop (
+            Iso.unop (
+            Iso.unop (
+            {F = Functor.left_op a ⋙ Functor.right_op b}).functor.obj
+            {F = Functor.left_op a ⋙ Functor.unop b}).functor.obj
+            {F = Functor.op a ⋙ Functor.left_op b}).functor.obj
+            ⦃ccosJF = CreatesFiniteCoproducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
+            ⦃ccosJF = CreatesFiniteCoproducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
+            ⦃ccosJF = CreatesFiniteCoproducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
+            ⦃ccosJF = CreatesFiniteCoproducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
+            ⦃closJF = CreatesFiniteProducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
+            ⦃closJF = CreatesFiniteProducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
+            ⦃closJF = CreatesFiniteProducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
+            ⦃closJF = CreatesFiniteProducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
+          ((Cocone.op c) ᵒᵖ₀))
+          ((Cocone.op c) ᵒᵖ₀))
+          ((cone_left_op_of_cocone c) ᵒᵖ₀))
+          ((cone_left_op_of_cocone c) ᵒᵖ₀))
+          (Cocone.op c ᵒᵖ₀))
+          (Cocone.op c ᵒᵖ₀))
+          (cone_left_op_of_cocone c ᵒᵖ₀))
+          (cone_left_op_of_cocone c ᵒᵖ₀))
+          (CreatesColimit-lifts ⦃i = ccab⦄
+          (CreatesColimit-lifts ⦃i = ccab⦄
+          (CreatesColimit-lifts ⦃i = ccab⦄
+          (CreatesColimit-lifts ⦃i = ccab⦄
+          (CreatesColimit-lifts ⦃i = ccab⦄
+          (CreatesColimit-lifts ⦃i = ccab⦄
+          (CreatesColimit-lifts ⦃i = ccab⦄
+          (CreatesColimit-lifts ⦃i = ccab⦄
+          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)
+          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)
+          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)).unop
+          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)).unop
+          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)).unop
+          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)).unop
+          (CreatesLimit-lifts ⦃i = clab⦄
+          (CreatesLimit-lifts ⦃i = clab⦄
+          (CreatesLimit-lifts ⦃i = clab⦄
+          (CreatesLimit-lifts ⦃i = clab⦄
+          (CreatesLimit-lifts ⦃i = clab⦄
+          (CreatesLimit-lifts ⦃i = clab⦄
+          (CreatesLimit-lifts ⦃i = clab⦄
+          (CreatesLimit-lifts ⦃i = clab⦄
+          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone)
+          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone)
+          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone) ᵒᵖ₀)
+          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone) ᵒᵖ₀)
+          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone) ᵒᵖ₀)
+          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone) ᵒᵖ₀)
+          (Functor.left_op b)
+          (Functor.left_op b)
+          (Functor.op b)
+          (Functor.op b)
+          (Functor.right_op b)
+          (Functor.right_op b)
+          (Functor.unop b)
+          (Functor.unop b)
+          (is_colimit_cocone_left_op_of_cone _ hc) in
+          (is_colimit_cocone_left_op_of_cone _ hc) in
+          (is_colimit_cocone_left_op_of_cone _ hc) in
+          (is_limit_cone_left_op_of_cocone (K ⋙ F) hc) in
+          (is_limit_cone_left_op_of_cocone (K ⋙ Functor.op F) hc) in
+          (is_limit_cone_left_op_of_cocone (K ⋙ Functor.right_op F) h) in
+          CreatesLimit-lifts ⦃i = clKF⦄ (cone_left_op_of_cocone c)
+          Functor.map_iso (cone_op_equiv 𝒥 𝒟 {F = K ⋙ F}).inverse
+          lifted_cocone = cocone_of_cone_left_op l.lifted_cone;
+          valid_lift = creates_colimit_of_unop-cast {b = F} {d = h} (
+          {F = Functor.left_op a ⋙ Functor.right_op b}).functor.obj
+          {F = Functor.left_op a ⋙ Functor.unop b}).functor.obj
+          ⦃ccosJF = creates_colimits_of_shape_of_equiv
+          ⦃ccosJF = creates_colimits_of_shape_of_equiv
+          ⦃ccosJF = creates_colimits_of_shape_of_equiv
+          ⦃ccosJF = creates_colimits_of_shape_of_equiv
+          ⦃closJF = creates_limits_of_shape_of_equiv
+          ⦃closJF = creates_limits_of_shape_of_equiv
+          ⦃closJF = creates_limits_of_shape_of_equiv
+          ⦃closJF = creates_limits_of_shape_of_equiv
+        ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (cocone_left_op_of_cone c)).unop)
+        ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (cocone_left_op_of_cone c)).unop)
+        ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (cocone_left_op_of_cone c)).unop)
+        ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (cocone_left_op_of_cone c)).unop)
+        ((Functor.map_cone
+        ((Functor.map_cone
+        (Cocone.unop (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)
+        (Cocone.unop (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)
+        (cocone_right_op_of_cone_equiv catα₃ catα₂
+        (cocone_right_op_of_cone_equiv catα₃ catα₂
+        (cocone_right_op_of_cone_equiv catα₃ catα₂ {F = Functor.left_op a ⋙ b}).functor.obj
+        (cocone_right_op_of_cone_equiv catα₃ catα₂ {F = Functor.op a ⋙ b}).functor.obj
+        (cocone_unop_of_cone_equiv catα₃ catα₂
+        (cocone_unop_of_cone_equiv catα₃ catα₂ {F = Functor.left_op a ⋙ b}).functor.obj
+        (cocone_unop_of_cone_equiv catα₃ catα₂ {F = Functor.op a ⋙ b}).functor.obj
+        (cocone_unop_of_cone_equiv catα₃ catα₂ {F = Functor.op a ⋙ Functor.op b}).functor.obj
+        (Cone.unop (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone)
+        (Cone.unop (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone)
+        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.unop F)⦄
+        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
+        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.unop F)⦄
+        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
+        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.right_op F)⦄
+        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
+        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.right_op F)⦄
+        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
+        (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.left_op F)⦄
+        (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
+        (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.left_op F)⦄
+        (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
+        (F : 𝒞 ⥤ 𝒟) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.op F)⦄
+        (F : 𝒞 ⥤ 𝒟) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.op F)⦄
+        (Functor.map_cone
+        (Functor.map_cone
+        (Functor.map_cone b
+        (Functor.map_cone b
+        (Functor.map_cone b
+        (Functor.map_cone b
+        (Functor.unop b)
+        (Functor.unop b)
+        ccKF.lifts (cocone_left_op_of_cone c) (is_colimit_cocone_left_op_of_cone (K ⋙ F) hc) in
+        Cocone.unop
+        Cocone.unop
+        Cocone.unop (CreatesColimit-lifts ⦃i = ccKF⦄ (Cone.op x) (IsLimit.op hc)).lifted_cocone;
+        cocone_of_cone_left_op {F = a}
+        cocone_of_cone_left_op {F = a}
+        cocone_of_cone_left_op {F = a}
+        cocone_of_cone_left_op {F = a}
+        Cone.unop
+        Cone.unop
+        cone_of_cocone_left_op {F = a}
+        cone_of_cocone_left_op {F = a}
+        cone_of_cocone_left_op {F = a}
+        cone_of_cocone_left_op {F = a}
+        creates_colimits_of_shape_left_op x F
+        creates_colimits_of_shape_left_op ⌜ Discrete x.carrier ⌝ₛ F
+        creates_colimits_of_shape_of_left_op x F
+        creates_colimits_of_shape_of_op x F
+        creates_colimits_of_shape_of_right_op x F
+        creates_colimits_of_shape_of_unop x F
+        creates_colimits_of_shape_op x F
+        creates_colimits_of_shape_op ⌜ Discrete x.carrier ⌝ₛ F
+        creates_colimits_of_shape_right_op x F
+        creates_colimits_of_shape_right_op ⌜ Discrete x.carrier ⌝ₛ F
+        creates_colimits_of_shape_unop x F
+        creates_colimits_of_shape_unop ⌜ Discrete x.carrier ⌝ₛ F
+        creates_limits_of_shape_left_op x F
+        creates_limits_of_shape_left_op ⌜ Discrete x.carrier ⌝ₛ F
+        creates_limits_of_shape_of_left_op x F
+        creates_limits_of_shape_of_op x F
+        creates_limits_of_shape_of_right_op x F
+        creates_limits_of_shape_of_unop x F
+        creates_limits_of_shape_op x F
+        creates_limits_of_shape_op ⌜ Discrete x.carrier ⌝ₛ F
+        creates_limits_of_shape_right_op x F
+        creates_limits_of_shape_right_op ⌜ Discrete x.carrier ⌝ₛ F
+        creates_limits_of_shape_unop x F
+        creates_limits_of_shape_unop ⌜ Discrete x.carrier ⌝ₛ F
+        CreatesColimit-lifts ⦃i = ccKF⦄ (cocone_left_op_of_cone c)
+        CreatesColimit-lifts ⦃i = ccKF⦄ (cocone_left_op_of_cone c)
+        CreatesColimit-lifts ⦃i = ccKF⦄ (cocone_left_op_of_cone x)
+        CreatesColimitsOfShape.of_defaults λ K. creates_colimit_of_left_op K F
+        CreatesColimitsOfShape.of_defaults λ K. creates_colimit_of_right_op K F
+        CreatesLimit-lifts ⦃i = clKF⦄ (cone_left_op_of_cocone c)
+        CreatesLimit-lifts ⦃i = clKF⦄ (cone_left_op_of_cocone c)
+        CreatesLimit-lifts ⦃i = clKF⦄ (cone_left_op_of_cocone c)
+        Functor.map_cocone
+        Functor.map_cocone
+        Functor.map_cocone
+        Functor.map_cocone
+        Functor.map_cocone b
+        Functor.map_cocone b
+        Functor.map_cocone b
+        Functor.map_cocone b
+        Iso.unop (
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
+        let instance i𝒥 = 𝒥 in
+        let instance i𝒥 = 𝒥 in
+        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_left_op K F
+        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_of_op K F
+        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_of_unop K F
+        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_op K F
+        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_right_op K F
+        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_unop K F
+        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_left_op K F
+        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_of_left_op K F
+        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_of_op K F
+        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_of_right_op K F
+        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_of_unop K F
+        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_op K F
+        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_right_op K F
+        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_unop K F
+        let l =
+        lifted_cocone = cocone_of_cone_left_op l.lifted_cone;
+        lifted_cocone = cocone_of_cone_left_op lc.lifted_cone;
+        lifted_cocone = cocone_of_cone_left_op lc.lifted_cone;
+        lifted_cocone = Cone.unop l.lifted_cone;
+        lifted_cocone = Cone.unop l.lifted_cone;
+        lifted_cocone = Cone.unop l.lifted_cone;
+        lifted_cocone = Cone.unop lc.lifted_cone;
+        lifted_cone = Cocone.unop l.lifted_cocone;
+        lifted_cone = Cocone.unop lc.lifted_cocone;
+        lifted_cone = Cocone.unop lc.lifted_cocone;
+        lifted_cone = cone_of_cocone_left_op l.lifted_cocone;
+        lifted_cone = cone_of_cocone_left_op l.lifted_cocone;
+        lifted_cone = cone_of_cocone_left_op l.lifted_cocone;
+        lifted_cone = cone_of_cocone_left_op lc.lifted_cocone;
+        record {
+        valid_lift =
+        valid_lift =
+        valid_lift = creates_colimit_left_op-cast {a = K} ⦃clab = clKF⦄ (
+        valid_lift = creates_colimit_of_left_op-cast {a = K} {b = F} (
+        valid_lift = creates_colimit_of_op-cast {b = F} {d = h} (
+        valid_lift = creates_colimit_of_right_op-cast {a = K} {b = F} (
+        valid_lift = creates_colimit_op-cast {a = K} ⦃clab = clKF⦄ (
+        valid_lift = creates_colimit_right_op-cast ⦃clab = clKF⦄ (
+        valid_lift = creates_colimit_unop-cast ⦃clab = clKF⦄ (
+        valid_lift = creates_limit_of_left_op-cast {b = F} (
+        valid_lift = creates_limit_of_right_op-cast {b = F} (
+        valid_lift = creates_limit_of_unop-cast {a = K} {b = F} (
+        valid_lift = creates_limit_op-cast {a = K} ⦃ccab = ccKF⦄ (
+        valid_lift = creates_limit_right_op-cast {a = K} ⦃ccab = ccKF⦄ (
+        };
+        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_left_op x F
+        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_of_left_op x F
+        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_of_op x F
+        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_of_right_op x F
+        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_of_unop x F
+        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_op x F
+        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_right_op x F
+        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_unop x F
+        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_left_op x F
+        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_of_left_op x F
+        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_of_op x F
+        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_of_right_op x F
+        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_of_unop x F
+        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_op x F
+        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_right_op x F
+        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_unop x F
+        → CreatesColimitsOfShape 𝒥 (Functor.left_op F)
+        → CreatesColimitsOfShape 𝒥 (Functor.op F)
+        → CreatesColimitsOfShape 𝒥 (Functor.right_op F)
+        → CreatesColimitsOfShape 𝒥 (Functor.unop F)
+        → CreatesColimitsOfShape 𝒥 F
+        → CreatesColimitsOfShape 𝒥 F
+        → CreatesColimitsOfShape 𝒥 F
+        → CreatesColimitsOfShape 𝒥 F
+        → CreatesLimitsOfShape 𝒥 (Functor.left_op F)
+        → CreatesLimitsOfShape 𝒥 (Functor.op F)
+        → CreatesLimitsOfShape 𝒥 (Functor.right_op F)
+        → CreatesLimitsOfShape 𝒥 (Functor.unop F)
+        → CreatesLimitsOfShape 𝒥 F
+        → CreatesLimitsOfShape 𝒥 F
+        → CreatesLimitsOfShape 𝒥 F
+        → CreatesLimitsOfShape 𝒥 F
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccF : CreatesColimits (Functor.unop F)⦄ → CreatesLimits F
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccF : CreatesColimits F⦄ → CreatesLimits (Functor.unop F)
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.unop F)⦄
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteColimits (Functor.unop F)⦄ → CreatesFiniteLimits F
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteColimits F⦄ → CreatesFiniteLimits (Functor.unop F)
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cflF : CreatesFiniteLimits (Functor.unop F)⦄ → CreatesFiniteColimits F
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cflF : CreatesFiniteLimits F⦄ → CreatesFiniteColimits (Functor.unop F)
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃clF : CreatesLimits (Functor.unop F)⦄ → CreatesColimits F
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃clF : CreatesLimits F⦄ → CreatesColimits (Functor.unop F)
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.unop F)⦄
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccF : CreatesColimits (Functor.right_op F)⦄ → CreatesLimits F
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccF : CreatesColimits F⦄ → CreatesLimits (Functor.right_op F)
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.right_op F)⦄
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cfcF : CreatesFiniteColimits (Functor.right_op F)⦄ → CreatesFiniteLimits F
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cfcF : CreatesFiniteColimits F⦄ → CreatesFiniteLimits (Functor.right_op F)
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cflF : CreatesFiniteLimits (Functor.right_op F)⦄ → CreatesFiniteColimits F
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cflF : CreatesFiniteLimits F⦄ → CreatesFiniteColimits (Functor.right_op F)
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃clF : CreatesLimits (Functor.right_op F)⦄ → CreatesColimits F
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃clF : CreatesLimits F⦄ → CreatesColimits (Functor.right_op F)
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.right_op F)⦄
+      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccF : CreatesColimits (Functor.left_op F)⦄ → CreatesLimits F
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccF : CreatesColimits F⦄ → CreatesLimits (Functor.left_op F)
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.left_op F)⦄
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteColimits (Functor.left_op F)⦄ → CreatesFiniteLimits F
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteColimits F⦄ → CreatesFiniteLimits (Functor.left_op F)
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteCoproducts F⦄ → CreatesFiniteProducts (Functor.left_op F)
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cflF : CreatesFiniteLimits (Functor.left_op F)⦄ → CreatesFiniteColimits F
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cflF : CreatesFiniteLimits F⦄ → CreatesFiniteColimits (Functor.left_op F)
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cfpF : CreatesFiniteProducts F⦄ → CreatesFiniteCoproducts (Functor.left_op F)
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃clF : CreatesLimits (Functor.left_op F)⦄ → CreatesColimits F
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃clF : CreatesLimits F⦄ → CreatesColimits (Functor.left_op F)
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.left_op F)⦄
+      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      (F : 𝒞 ⥤ 𝒟) ⦃ccF : CreatesColimits (Functor.op F)⦄ → CreatesLimits F
+      (F : 𝒞 ⥤ 𝒟) ⦃ccF : CreatesColimits F⦄ → CreatesLimits (Functor.op F)
+      (F : 𝒞 ⥤ 𝒟) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.op F)⦄
+      (F : 𝒞 ⥤ 𝒟) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      (F : 𝒞 ⥤ 𝒟) ⦃cfcF : CreatesFiniteColimits (Functor.op F)⦄ → CreatesFiniteLimits F
+      (F : 𝒞 ⥤ 𝒟) ⦃cfcF : CreatesFiniteColimits F⦄ → CreatesFiniteLimits (Functor.op F)
+      (F : 𝒞 ⥤ 𝒟) ⦃cfcF : CreatesFiniteCoproducts F⦄ → CreatesFiniteProducts (Functor.op F)
+      (F : 𝒞 ⥤ 𝒟) ⦃cflF : CreatesFiniteLimits (Functor.op F)⦄ → CreatesFiniteColimits F
+      (F : 𝒞 ⥤ 𝒟) ⦃cflF : CreatesFiniteLimits F⦄ → CreatesFiniteColimits (Functor.op F)
+      (F : 𝒞 ⥤ 𝒟) ⦃cfpF : CreatesFiniteProducts F⦄ → CreatesFiniteCoproducts (Functor.op F)
+      (F : 𝒞 ⥤ 𝒟) ⦃clF : CreatesLimits (Functor.op F)⦄ → CreatesColimits F
+      (F : 𝒞 ⥤ 𝒟) ⦃clF : CreatesLimits F⦄ → CreatesColimits (Functor.op F)
+      (F : 𝒞 ⥤ 𝒟) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.op F)⦄
+      (F : 𝒞 ⥤ 𝒟) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      CreatesColimitsOfSize.of_defaults
+      CreatesColimitsOfSize.of_defaults
+      CreatesColimitsOfSize.of_defaults
+      CreatesColimitsOfSize.of_defaults
+      CreatesColimitsOfSize.of_defaults
+      CreatesColimitsOfSize.of_defaults
+      CreatesColimitsOfSize.of_defaults
+      CreatesColimitsOfSize.of_defaults
+      CreatesLimitsOfSize.of_defaults
+      CreatesLimitsOfSize.of_defaults
+      CreatesLimitsOfSize.of_defaults
+      CreatesLimitsOfSize.of_defaults
+      CreatesLimitsOfSize.of_defaults
+      CreatesLimitsOfSize.of_defaults
+      CreatesLimitsOfSize.of_defaults
+      CreatesLimitsOfSize.of_defaults
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cJ = J.coded in
+      let instance cx = x.coded in
+      let instance cx = x.coded in
+      let instance cx = x.coded in
+      let instance cx = x.coded in
+      let instance cx = x.coded in
+      let instance cx = x.coded in
+      let instance cx = x.coded in
+      let instance cx = x.coded in
+      let l =
+      let l =
+      let l =
+      let l = clKF.lifts (Cocone.op c) (IsColimit.op h) in
+      let l = CreatesColimit-lifts ⦃i = ccKF⦄ (Cone.op c) (IsLimit.op h) in
+      let l = CreatesColimit-lifts ⦃i = ccKF⦄ (Cone.op c) (IsLimit.op hc) in
+      let l = CreatesLimit-lifts ⦃i = clKF⦄ (Cocone.op c) (IsColimit.op h) in
+      let l = CreatesLimit-lifts ⦃i = clKF⦄ (Cocone.op c) (IsColimit.op h) in
+      let lc =
+      let lc =
+      let lc =
+      let lc =
+      let lc = ccKF.lifts (Cone.op c) (IsLimit.op hc) in
+      let lc = CreatesLimit-lifts ⦃i = clKF⦄ (Cocone.op c) (IsColimit.op hc) in
+      record {
+      record {
+      record {
+      record {
+      record {
+      record {
+      record {
+      record {
+      record {
+      record {
+      record {
+      record {
+      record {
+      record {
+      {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ)
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x x'.
+      λ x'.
+      λ x'.
+      λ x'.
+      λ x'.
+      λ x'.
+      λ x'.
+      λ x'.
+      λ x'.
+      → CreatesColimit K F
+      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.left_op F)
+      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.op F)
+      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.right_op F)
+      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.unop F)
+      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
+      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
+      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
+      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
+      → CreatesFiniteCoproducts (Functor.right_op F)
+      → CreatesFiniteCoproducts (Functor.unop F)
+      → CreatesFiniteProducts (Functor.right_op F)
+      → CreatesFiniteProducts (Functor.unop F)
+      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.left_op F)
+      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.op F)
+      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.right_op F)
+      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.unop F)
+      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
+      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
+      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
+      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
+      ≅⟨ Coconeᶜ (a ⋙ b) ⟩ c
+      ≅⟨ Coconeᶜ (a ⋙ b) ⟩ c
+      ≅⟨ Coconeᶜ (a ⋙ b) ⟩ c
+      ≅⟨ Coconeᶜ (a ⋙ b) ⟩ c
+      ≅⟨ Coconeᶜ (a ⋙ Functor.left_op b) ⟩ c
+      ≅⟨ Coconeᶜ (a ⋙ Functor.op b) ⟩ c
+      ≅⟨ Coconeᶜ (a ⋙ Functor.right_op b) ⟩ c
+      ≅⟨ Coconeᶜ (a ⋙ Functor.unop b) ⟩ c
+      ≅⟨ Coconeᶜ (Functor.right_op (Functor.left_op a ⋙ b)) ⟩
+      ≅⟨ Coconeᶜ (Functor.right_op (Functor.left_op a ⋙ Functor.unop b)) ⟩
+      ≅⟨ Coconeᶜ (Functor.right_op (Functor.op a ⋙ b)) ⟩
+      ≅⟨ Coconeᶜ (Functor.right_op (Functor.op a ⋙ Functor.left_op b)) ⟩
+      ≅⟨ Coconeᶜ (Functor.unop (Functor.left_op a ⋙ b)) ⟩
+      ≅⟨ Coconeᶜ (Functor.unop (Functor.left_op a ⋙ Functor.right_op b)) ⟩
+      ≅⟨ Coconeᶜ (Functor.unop (Functor.op a ⋙ b)) ⟩
+      ≅⟨ Coconeᶜ (Functor.unop (Functor.op a ⋙ Functor.op b)) ⟩
+      ≅⟨ Coneᶜ (a ⋙ b) ⟩
+      ≅⟨ Coneᶜ (a ⋙ b) ⟩
+      ≅⟨ Coneᶜ (a ⋙ b) ⟩ ((cone_op_equiv catα₃ catα₂).inverse.obj (Cone.op c)).unop)
+      ≅⟨ Coneᶜ (a ⋙ b) ⟩ ((cone_op_equiv catα₃ catα₂).inverse.obj (Cone.op c)).unop)
+      ≅⟨ Coneᶜ (a ⋙ b) ⟩ c
+      ≅⟨ Coneᶜ (a ⋙ b) ⟩ c
+      ≅⟨ Coneᶜ (a ⋙ b) ⟩ c
+      ≅⟨ Coneᶜ (a ⋙ b) ⟩ c
+      ≅⟨ Coneᶜ (a ⋙ Functor.left_op b) ⟩ ((cone_op_equiv catα₃ catα₂).inverse.obj (Cone.op c)).unop)
+      ≅⟨ Coneᶜ (a ⋙ Functor.left_op b) ⟩ c
+      ≅⟨ Coneᶜ (a ⋙ Functor.op b) ⟩
+      ≅⟨ Coneᶜ (a ⋙ Functor.op b) ⟩ c
+      ≅⟨ Coneᶜ (a ⋙ Functor.right_op b) ⟩
+      ≅⟨ Coneᶜ (a ⋙ Functor.right_op b) ⟩ c
+      ≅⟨ Coneᶜ (a ⋙ Functor.unop b) ⟩ ((cone_op_equiv catα₃ catα₂).inverse.obj (Cone.op c)).unop)
+      ≅⟨ Coneᶜ (a ⋙ Functor.unop b) ⟩ c
+      ⦃clKF : CreatesLimit (Functor.left_op K) (Functor.unop F)⦄
+    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccKF : CreatesColimit (Functor.left_op K) (Functor.unop F)⦄
+    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccKF : CreatesColimit (Functor.op K) F⦄
+    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃clKF : CreatesLimit (Functor.op K) F⦄
+    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccKF : CreatesColimit (Functor.left_op K) (Functor.right_op F)⦄
+    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccKF : CreatesColimit (Functor.op K) F⦄
+    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃clKF : CreatesLimit (Functor.left_op K) (Functor.right_op F)⦄
+    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃clKF : CreatesLimit (Functor.op K) F⦄
+    (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccKF : CreatesColimit (Functor.left_op K) F⦄
+    (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccKF : CreatesColimit (Functor.op K) (Functor.left_op F)⦄
+    (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃clKF : CreatesLimit (Functor.left_op K) F⦄
+    (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃clKF : CreatesLimit (Functor.op K) (Functor.left_op F)⦄
+    (F : 𝒞 ⥤ 𝒟) ⦃ccKF : CreatesColimit (Functor.left_op K) F⦄
+    (F : 𝒞 ⥤ 𝒟) ⦃ccKF : CreatesColimit (Functor.op K) (Functor.op F)⦄
+    (F : 𝒞 ⥤ 𝒟) ⦃clKF : CreatesLimit (Functor.left_op K) F⦄
+    (F : 𝒞 ⥤ 𝒟) ⦃clKF : CreatesLimit (Functor.op K) (Functor.op F)⦄
+    (x : ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (
+    (x : ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (
+    (x : ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (
+    (x : ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (
+    (x : ((cone_op_equiv catα₃ catα₂).inverse.obj (
+    (x : ((cone_op_equiv catα₃ catα₂).inverse.obj (
+    (x : ((cone_op_equiv catα₃ catα₂).inverse.obj (
+    (x : ((cone_op_equiv catα₃ catα₂).inverse.obj (
+    (x : (cocone_right_op_of_cone_equiv catα₃ catα₂
+    (x : (cocone_right_op_of_cone_equiv catα₃ catα₂ {F = Functor.left_op a ⋙ b}).functor.obj (
+    (x : (cocone_right_op_of_cone_equiv catα₃ catα₂).functor.obj (
+    (x : (cocone_right_op_of_cone_equiv catα₃ catα₂).functor.obj (
+    (x : (cocone_unop_of_cone_equiv catα₃ catα₂
+    (x : (cocone_unop_of_cone_equiv catα₃ catα₂ {F = Functor.left_op a ⋙ b}).functor.obj (
+    (x : (cocone_unop_of_cone_equiv catα₃ catα₂).functor.obj (
+    (x : (cocone_unop_of_cone_equiv catα₃ catα₂).functor.obj (
+    -- colimits of shape `J`.
+    -- colimits of shape `J`.
+    -- colimits of shape `J`.
+    -- colimits of shape `J`.
+    -- creates colimits of shape `J`.
+    -- creates colimits of shape `J`.
+    -- creates colimits of shape `J`.
+    -- creates colimits of shape `J`.
+    -- creates limits of shape `J`.
+    -- creates limits of shape `J`.
+    -- creates limits of shape `J`.
+    -- creates limits of shape `J`.
+    -- creates limits of shape `J`.
+    -- creates limits of shape `J`.
+    -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of shape `J ᵒᵖ`, then `Functor.unop F : 𝒞 ⥤ 𝒟`
+    -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of shape `J ᵒᵖ`, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates
+    -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of shape `J ᵒᵖ`, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ`
+    -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of shape `J ᵒᵖ`, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ`
+    -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of shape `J ᵒᵖ`, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟`
+    -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of shape `J ᵒᵖ`, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟`
+    -- If `F : 𝒞 ⥤ 𝒟` creates colimits of shape `J ᵒᵖ`, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates
+    -- If `F : 𝒞 ⥤ 𝒟` creates limits of shape `J ᵒᵖ`, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates
+    -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of shape `J ᵒᵖ`, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ`
+    -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of shape `J ᵒᵖ`, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ`
+    -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of shape `J ᵒᵖ`, then `F : 𝒞 ⥤ 𝒟` creates
+    -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of shape `J ᵒᵖ`, then `F : 𝒞 ⥤ 𝒟` creates
+    -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of shape `J ᵒᵖ`, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟`
+    -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of shape `J ᵒᵖ`, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟`
+    -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits of shape `J ᵒᵖ`, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ`
+    -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits of shape `J ᵒᵖ`, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates
+    -- limits of shape `J`.
+    -- limits of shape `J`.
+    abbrev pub creates_colimits_of_shape_left_op :
+    abbrev pub creates_colimits_of_shape_of_left_op :
+    abbrev pub creates_colimits_of_shape_of_op :
+    abbrev pub creates_colimits_of_shape_of_right_op :
+    abbrev pub creates_colimits_of_shape_of_unop :
+    abbrev pub creates_colimits_of_shape_op : (F : 𝒞 ⥤ 𝒟) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
+    abbrev pub creates_colimits_of_shape_right_op :
+    abbrev pub creates_colimits_of_shape_unop :
+    abbrev pub creates_limits_of_shape_left_op :
+    abbrev pub creates_limits_of_shape_of_left_op :
+    abbrev pub creates_limits_of_shape_of_op :
+    abbrev pub creates_limits_of_shape_of_right_op :
+    abbrev pub creates_limits_of_shape_of_unop :
+    abbrev pub creates_limits_of_shape_op : (F : 𝒞 ⥤ 𝒟) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
+    abbrev pub creates_limits_of_shape_right_op :
+    abbrev pub creates_limits_of_shape_unop :
+    Category, Category-opposite, CategoryStruct-id, Cocone, Cocone-category, Cocone-coded, Coconeᶜ,
+    cocone_of_cone_left_op, cocone_right_op_of_cone_equiv, cocone_unop_of_cone_equiv,
+    Cone, Cone-category, Cone-coded, Coneᶜ, Discrete, Discrete-coded, Functor-coded, IsColimit,
+    cone_left_op_of_cocone, cone_of_cocone_left_op, cone_op_equiv, discrete_category, ⌜◌⌝ₛ, ◌ᵒᵖᶜ,
+    creates_colimits_of_shape_left_op F =
+    creates_colimits_of_shape_of_left_op F =
+    creates_colimits_of_shape_of_op F =
+    creates_colimits_of_shape_of_right_op F =
+    creates_colimits_of_shape_of_unop F =
+    creates_colimits_of_shape_op F =
+    creates_colimits_of_shape_right_op F =
+    creates_colimits_of_shape_unop F =
+    creates_limits_of_shape_left_op F =
+    creates_limits_of_shape_of_equiv
+    creates_limits_of_shape_of_left_op F =
+    creates_limits_of_shape_of_op F =
+    creates_limits_of_shape_of_right_op F =
+    creates_limits_of_shape_of_unop F =
+    creates_limits_of_shape_op F =
+    creates_limits_of_shape_right_op F =
+    creates_limits_of_shape_unop F =
     CreatesColimit, CreatesColimit-lifts, CreatesColimit-to_reflects_colimit, CreatesColimits,
     CreatesColimitsOfShape, CreatesColimitsOfShape-CreatesColimit, CreatesColimitsOfSize,
     CreatesColimitsOfSize-CreatesColimitsOfShape, CreatesLimit, CreatesLimit-lifts,
+    CreatesFiniteColimits, CreatesFiniteColimits-creates_finite_colimits, CreatesFiniteCoproducts,
+    CreatesFiniteCoproducts-creates, CreatesFiniteLimits, CreatesFiniteLimits-creates_finite_limits,
+    CreatesFiniteProducts, CreatesFiniteProducts-creates
     CreatesLimit-to_reflects_limit, CreatesLimits, CreatesLimitsOfShape,
     CreatesLimitsOfShape-CreatesLimit, CreatesLimitsOfSize,
     CreatesLimitsOfSize-CreatesLimitsOfShape, creates_colimits_of_shape_of_equiv,
-    creates_limits_of_shape_of_equiv
+    is_colimit_cocone_left_op_of_cone, is_limit_cone_left_op_of_cocone
+    IsLimit, Quiver-Hom-coded, cocone_left_op_of_cone, cocone_left_op_of_cone_equiv,
+    lifted_cone =
+    lifts = λ c h.
+    to_reflects_colimit = ReflectsColimit.of_unop K F;
+    valid_lift = creates_limit_of_op-cast {b = F} (
+    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ catα₂ ᵒᵖᶜ}
+    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ catα₂ ᵒᵖᶜ}
+    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ catα₂}
+    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ catα₂}
+    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ⥤ catα₂ ᵒᵖᶜ} ⦃ccab : CreatesColimit (Functor.left_op a) b⦄
+    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ⥤ catα₂ ᵒᵖᶜ} ⦃clab : CreatesLimit (Functor.left_op a) b⦄
+    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ⥤ catα₂} ⦃ccab : CreatesColimit (Functor.left_op a) b⦄
+    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ⥤ catα₂} ⦃clab : CreatesLimit (Functor.left_op a) b⦄
+    {a : catα₃ ⥤ catα₁} {b : catα₁ ᵒᵖᶜ ⥤ catα₂ ᵒᵖᶜ} ⦃ccab : CreatesColimit (Functor.op a) b⦄
+    {a : catα₃ ⥤ catα₁} {b : catα₁ ᵒᵖᶜ ⥤ catα₂ ᵒᵖᶜ} ⦃clab : CreatesLimit (Functor.op a) b⦄
+    {a : catα₃ ⥤ catα₁} {b : catα₁ ᵒᵖᶜ ⥤ catα₂} ⦃ccab : CreatesColimit (Functor.op a) b⦄
+    {a : catα₃ ⥤ catα₁} {b : catα₁ ᵒᵖᶜ ⥤ catα₂} ⦃clab : CreatesLimit (Functor.op a) b⦄
+    {a : catα₃ ⥤ catα₁} {b : catα₁ ⥤ catα₂ ᵒᵖᶜ}
+    {a : catα₃ ⥤ catα₁} {b : catα₁ ⥤ catα₂ ᵒᵖᶜ}
+    {a : catα₃ ⥤ catα₁} {b : catα₁ ⥤ catα₂} ⦃ccab : CreatesColimit (Functor.op a) (Functor.op b)⦄
+    {a : catα₃ ⥤ catα₁} {b : catα₁ ⥤ catα₂} ⦃clab : CreatesLimit (Functor.op a) (Functor.op b)⦄
+    {c : Cocone (a ⋙ b)} {d : IsColimit c}
+    {c : Cocone (a ⋙ Functor.left_op b)} {d : IsColimit c}
+    {c : Cocone (a ⋙ Functor.op b)} {d : IsColimit c}
+    {c : Cocone (a ⋙ Functor.right_op b)} {d : IsColimit c}
+    {c : Cocone (a ⋙ Functor.unop b)} {d : IsColimit c}
+    {c : Cone (a ⋙ b)} {d : IsLimit c}
+    {c : Cone (a ⋙ Functor.left_op b)} {d : IsLimit c}
+    {c : Cone (a ⋙ Functor.op b)} {d : IsLimit c}
+    {c : Cone (a ⋙ Functor.right_op b)} {d : IsLimit c}
+    {c : Cone (a ⋙ Functor.unop b)} {d : IsLimit c}
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    {d : IsColimit c}
+    {d : IsColimit c}
+    {d : IsLimit c}
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
+    → CreatesColimit K (Functor.left_op F)
+    → CreatesColimit K (Functor.op F)
+    → CreatesColimit K (Functor.right_op F)
+    → CreatesColimit K (Functor.unop F)
+    → CreatesColimit K F
+    → CreatesColimit K F
+    → CreatesColimit K F
+    → CreatesLimit K (Functor.left_op F)
+    → CreatesLimit K (Functor.op F)
+    → CreatesLimit K (Functor.right_op F)
+    → CreatesLimit K (Functor.unop F)
+    → CreatesLimit K F
+    → CreatesLimit K F
+    → CreatesLimit K F
+    → CreatesLimit K F
+    → Functor.map_cocone
+    → Functor.map_cocone (Functor.left_op b) (
+    → Functor.map_cocone (Functor.op b) (
+    → Functor.map_cocone (Functor.right_op b) (
+    → Functor.map_cocone b
+    → Functor.map_cocone b (
+    → Functor.map_cocone b (
+    → Functor.map_cocone b (
+    → Functor.map_cone
+    → Functor.map_cone (Functor.left_op b) (
+    → Functor.map_cone (Functor.op b) (
+    → Functor.map_cone (Functor.right_op b) (
+    → Functor.map_cone b
+    → Functor.map_cone b (
+    → Functor.map_cone b (
+    → Functor.map_cone b (
+    ◌≅⟨◌⟩◌, ◌⋙◌, ◌⥤◌
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
+    ⦃ccab : CreatesColimit (Functor.left_op a) (Functor.right_op b)⦄ {c : Cone (a ⋙ b)}
+    ⦃ccab : CreatesColimit (Functor.left_op a) (Functor.unop b)⦄ {c : Cone (a ⋙ b)} {d : IsLimit c}
+    ⦃ccab : CreatesColimit (Functor.op a) (Functor.left_op b)⦄ {c : Cone (a ⋙ b)} {d : IsLimit c}
+    ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
+    ⦃clab : CreatesLimit (Functor.left_op a) (Functor.right_op b)⦄ {c : Cocone (a ⋙ b)}
+    ⦃clab : CreatesLimit (Functor.left_op a) (Functor.unop b)⦄ {c : Cocone (a ⋙ b)}
+    ⦃clab : CreatesLimit (Functor.op a) (Functor.left_op b)⦄ {c : Cocone (a ⋙ b)} {d : IsColimit c}
+    ⦃𝒟 : Category {μ, ν} D⦄ where
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
+  -- `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
+  -- colimits.
+  -- colimits.
+  -- colimits.
+  -- colimits.
+  -- colimits.
+  -- colimits.
+  -- colimits.
+  -- colimits.
+  -- coproducts.
+  -- coproducts.
+  -- coproducts.
+  -- finite coproducts.
+  -- finite limits.
+  -- finite limits.
+  -- finite products.
+  -- finite products.
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits.
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits.
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite colimits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite coproducts, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite limits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite products, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits.
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits.
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits.
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits.
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite colimits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite coproducts, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite limits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite products, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
+  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
+  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits.
+  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits.
+  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite colimits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite
+  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite coproducts, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates
+  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite limits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite
+  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite products, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite
+  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits.
+  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits.
+  -- If `F : 𝒞 ⥤ 𝒟` creates colimits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits.
+  -- If `F : 𝒞 ⥤ 𝒟` creates colimits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits.
+  -- If `F : 𝒞 ⥤ 𝒟` creates finite colimits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
+  -- If `F : 𝒞 ⥤ 𝒟` creates finite coproducts, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
+  -- If `F : 𝒞 ⥤ 𝒟` creates finite limits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
+  -- If `F : 𝒞 ⥤ 𝒟` creates finite products, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
+  -- If `F : 𝒞 ⥤ 𝒟` creates limits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
+  -- If `F : 𝒞 ⥤ 𝒟` creates limits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
+  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits.
+  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits.
+  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite colimits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite
+  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite limits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite
+  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
+  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
+  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `F : 𝒞 ⥤ 𝒟` creates limits.
+  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `F : 𝒞 ⥤ 𝒟` creates limits.
+  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite colimits, then `F : 𝒞 ⥤ 𝒟` creates finite
+  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite limits, then `F : 𝒞 ⥤ 𝒟` creates finite
+  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `F : 𝒞 ⥤ 𝒟` creates colimits.
+  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `F : 𝒞 ⥤ 𝒟` creates colimits.
+  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits.
+  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits.
+  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates
+  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite
+  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits.
+  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits.
+  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits.
+  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits.
+  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
+  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
+  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
+  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
+  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
+  -- limits.
+  -- limits.
+  -- limits.
+  -- limits.
+  -- limits.
+  -- limits.
+  -- products.
+  -- products.
+  abbrev pub creates_colimit_of_unop {ℓ₅ ℓ₆} :
+  abbrev pub creates_colimits_left_op :
+  abbrev pub creates_colimits_of_left_op :
+  abbrev pub creates_colimits_of_op :
+  abbrev pub creates_colimits_of_right_op :
+  abbrev pub creates_colimits_of_size_left_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_colimits_of_size_of_left_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_colimits_of_size_of_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_colimits_of_size_of_right_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_colimits_of_size_of_unop {ℓ₅ ℓ₆} :
+  abbrev pub creates_colimits_of_size_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_colimits_of_size_right_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_colimits_of_size_unop {ℓ₅ ℓ₆} :
+  abbrev pub creates_colimits_of_unop :
+  abbrev pub creates_colimits_op :
+  abbrev pub creates_colimits_right_op :
+  abbrev pub creates_colimits_unop :
+  abbrev pub creates_finite_colimits_left_op :
+  abbrev pub creates_finite_colimits_of_left_op :
+  abbrev pub creates_finite_colimits_of_op :
+  abbrev pub creates_finite_colimits_of_right_op :
+  abbrev pub creates_finite_colimits_of_unop :
+  abbrev pub creates_finite_colimits_op :
+  abbrev pub creates_finite_colimits_right_op :
+  abbrev pub creates_finite_colimits_unop :
+  abbrev pub creates_finite_coproducts_left_op :
+  abbrev pub creates_finite_coproducts_op :
+  abbrev pub creates_finite_coproducts_right_op : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cfpF : CreatesFiniteProducts F⦄
+  abbrev pub creates_finite_coproducts_unop : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cfpF : CreatesFiniteProducts F⦄
+  abbrev pub creates_finite_limits_left_op :
+  abbrev pub creates_finite_limits_of_left_op :
+  abbrev pub creates_finite_limits_of_op :
+  abbrev pub creates_finite_limits_of_right_op :
+  abbrev pub creates_finite_limits_of_unop :
+  abbrev pub creates_finite_limits_op :
+  abbrev pub creates_finite_limits_right_op :
+  abbrev pub creates_finite_limits_unop :
+  abbrev pub creates_finite_products_left_op :
+  abbrev pub creates_finite_products_op :
+  abbrev pub creates_finite_products_right_op : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cfcF : CreatesFiniteCoproducts F⦄
+  abbrev pub creates_finite_products_unop : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteCoproducts F⦄
+  abbrev pub creates_limits_left_op :
+  abbrev pub creates_limits_of_left_op :
+  abbrev pub creates_limits_of_op :
+  abbrev pub creates_limits_of_right_op :
+  abbrev pub creates_limits_of_size_left_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_limits_of_size_of_left_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_limits_of_size_of_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_limits_of_size_of_right_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_limits_of_size_of_unop {ℓ₅ ℓ₆} :
+  abbrev pub creates_limits_of_size_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_limits_of_size_right_op {ℓ₅ ℓ₆} :
+  abbrev pub creates_limits_of_size_unop {ℓ₅ ℓ₆} :
+  abbrev pub creates_limits_of_unop :
+  abbrev pub creates_limits_op :
+  abbrev pub creates_limits_right_op :
+  abbrev pub creates_limits_unop :
+  creates_colimit_of_unop ⦃𝒥⦄ K F ⦃clKF⦄ = record {
+  creates_colimits_left_op F = creates_colimits_of_size_left_op F
+  creates_colimits_of_left_op F = creates_colimits_of_size_of_left_op F
+  creates_colimits_of_op F = creates_colimits_of_size_of_op F
+  creates_colimits_of_right_op F = creates_colimits_of_size_of_right_op F
+  creates_colimits_of_size_left_op F =
+  creates_colimits_of_size_of_left_op F =
+  creates_colimits_of_size_of_op F =
+  creates_colimits_of_size_of_right_op F =
+  creates_colimits_of_size_of_unop F =
+  creates_colimits_of_size_op F =
+  creates_colimits_of_size_right_op F =
+  creates_colimits_of_size_unop F =
+  creates_colimits_of_unop F = creates_colimits_of_size_of_unop F
+  creates_colimits_op F = creates_colimits_of_size_op F
+  creates_colimits_right_op F = creates_colimits_of_size_right_op F
+  creates_colimits_unop F = creates_colimits_of_size_unop F
+  creates_finite_colimits_left_op F = CreatesFiniteColimits.of_defaults λ J.
+  creates_finite_colimits_of_left_op F = CreatesFiniteColimits.of_defaults λ J.
+  creates_finite_colimits_of_op F = CreatesFiniteColimits.of_defaults λ J.
+  creates_finite_colimits_of_right_op F = CreatesFiniteColimits.of_defaults λ J.
+  creates_finite_colimits_of_unop F = CreatesFiniteColimits.of_defaults λ J.
+  creates_finite_colimits_op F = CreatesFiniteColimits.of_defaults λ J.
+  creates_finite_colimits_right_op F = CreatesFiniteColimits.of_defaults λ J.
+  creates_finite_colimits_unop F = CreatesFiniteColimits.of_defaults λ J.
+  creates_finite_coproducts_left_op F = CreatesFiniteCoproducts.of_defaults λ x.
+  creates_finite_coproducts_op F = CreatesFiniteCoproducts.of_defaults λ x.
+  creates_finite_coproducts_right_op F = CreatesFiniteCoproducts.of_defaults λ x.
+  creates_finite_coproducts_unop F = CreatesFiniteCoproducts.of_defaults λ x.
+  creates_finite_limits_left_op F = CreatesFiniteLimits.of_defaults λ J.
+  creates_finite_limits_of_left_op F = CreatesFiniteLimits.of_defaults λ J.
+  creates_finite_limits_of_op F = CreatesFiniteLimits.of_defaults λ J.
+  creates_finite_limits_of_right_op F = CreatesFiniteLimits.of_defaults λ J.
+  creates_finite_limits_of_unop F = CreatesFiniteLimits.of_defaults λ J.
+  creates_finite_limits_op F = CreatesFiniteLimits.of_defaults λ J.
+  creates_finite_limits_right_op F = CreatesFiniteLimits.of_defaults λ J.
+  creates_finite_limits_unop F = CreatesFiniteLimits.of_defaults λ J.
+  creates_finite_products_left_op F = CreatesFiniteProducts.of_defaults λ x.
+  creates_finite_products_op F = CreatesFiniteProducts.of_defaults λ x.
+  creates_finite_products_right_op F = CreatesFiniteProducts.of_defaults λ x.
+  creates_finite_products_unop F = CreatesFiniteProducts.of_defaults λ x.
+  creates_limits_left_op F = creates_limits_of_size_left_op F
+  creates_limits_of_left_op F = creates_limits_of_size_of_left_op F
+  creates_limits_of_op F = creates_limits_of_size_of_op F
+  creates_limits_of_right_op F = creates_limits_of_size_of_right_op F
+  creates_limits_of_size_left_op F =
+  creates_limits_of_size_of_left_op F =
+  creates_limits_of_size_of_op F =
+  creates_limits_of_size_of_right_op F =
+  creates_limits_of_size_of_unop F =
+  creates_limits_of_size_op F =
+  creates_limits_of_size_right_op F =
+  creates_limits_of_size_unop F =
+  creates_limits_of_unop F = creates_limits_of_size_of_unop F
+  creates_limits_op F = creates_limits_of_size_op F
+  creates_limits_right_op F = creates_limits_of_size_right_op F
+  creates_limits_unop F = creates_limits_of_size_unop F
+  lifts = λ c h.
+  lifts = λ c h.
+  lifts = λ c h.
+  lifts = λ c h.
+  lifts = λ c h.
+  lifts = λ c hc.
+  lifts = λ c hc.
+  lifts = λ c hc.
+  lifts = λ c hc.
+  lifts = λ c hc.
+  lifts = λ c hc.
+  lifts = λ c hc.
+  lifts = λ c hc.
+  lifts = λ x hc.
+  lifts = λ x hc. record {
+  mod _ {ℓ₅ ℓ₆} {J : Type ℓ₅} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ₅, ℓ₆} J) where
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  pub from mathlib.CategoryTheory.Iso.Iso use symm
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
+  pub from mathlib.CategoryTheory.Limits.Creates.CreatesColimitsOfShape use of_defaults
+  pub from mathlib.CategoryTheory.Limits.Creates.CreatesLimitsOfShape use of_defaults
+  pub from mathlib.CategoryTheory.Opposites.Functor use left_op, op, right_op, unop
+  pub from mathlib.CategoryTheory.Opposites.Iso use op, unop
+  to_reflects_colimit = ReflectsColimit.left_op K F;
+  to_reflects_colimit = ReflectsColimit.of_left_op K F;
+  to_reflects_colimit = ReflectsColimit.of_op K F;
+  to_reflects_colimit = ReflectsColimit.of_right_op _ _;
+  to_reflects_colimit = ReflectsColimit.op K F;
+  to_reflects_colimit = ReflectsColimit.right_op K F;
+  to_reflects_colimit = ReflectsColimit.unop K F;
+  to_reflects_limit = ReflectsLimit.left_op K F;
+  to_reflects_limit = ReflectsLimit.of_left_op K F;
+  to_reflects_limit = ReflectsLimit.of_op K F;
+  to_reflects_limit = ReflectsLimit.of_right_op K F;
+  to_reflects_limit = ReflectsLimit.of_unop K F;
+  to_reflects_limit = ReflectsLimit.op K F;
+  to_reflects_limit = ReflectsLimit.right_op K F;
+  to_reflects_limit = ReflectsLimit.unop K F;
+  }
+  };
+--
+--
+-- # Limit creation properties of `Functor.op` and related constructions
+-- `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
+-- `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
+-- `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
+-- `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `K : 𝒥 ⥤ 𝒞`.
+-- `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of `K : 𝒥 ⥤ 𝒞`.
+-- `F : 𝒞 ⥤ 𝒟` creates colimits of `K : 𝒥 ⥤ 𝒞`.
+-- `F : 𝒞 ⥤ 𝒟` creates limits of `K : 𝒥 ⥤ 𝒞`.
+-- `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
+-- `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
+-- `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
+-- `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
+-- `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `K : 𝒥 ⥤ 𝒞`.
+-- `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of `K : 𝒥 ⥤ 𝒞`.
+-- `Functor.right_op F` create certain (co)limits and vice versa.
+-- `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits of `K : 𝒥 ⥤ 𝒞`.
+-- `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits of `K : 𝒥 ⥤ 𝒞`.
+-- Authors: Christian Merten
+-- Copyright (c) 2026 Christian Merten. All rights reserved.
+-- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
+-- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
+-- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
+-- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
+-- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
+-- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
+-- If `F : 𝒞 ⥤ 𝒟` creates colimits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
+-- If `F : 𝒞 ⥤ 𝒟` creates limits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
+-- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
+-- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
+-- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
+-- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
+-- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
+-- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
+-- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We formulate conditions about `F` which imply that `F.op`, `F.unop`, `Functor.left_op F` and
+abbrev pub creates_colimit_left_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_colimit_of_left_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_colimit_of_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_colimit_of_right_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_colimit_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_colimit_right_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_colimit_unop {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_limit_left_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_limit_of_left_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_limit_of_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_limit_of_right_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_limit_of_unop {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_limit_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_limit_right_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+abbrev pub creates_limit_unop {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+creates_colimit_left_op ⦃𝒟⦄ ⦃𝒥⦄ K F ⦃clKF⦄ = record {
+creates_colimit_left_op-cast x = x
+creates_colimit_of_left_op K F ⦃clKF⦄ = record {
+creates_colimit_of_left_op-cast x = x
+creates_colimit_of_op K F ⦃clKF⦄ = record {
+creates_colimit_of_op-cast x = x
+creates_colimit_of_right_op K F ⦃clKF⦄ = record {
+creates_colimit_of_right_op-cast x = x
+creates_colimit_of_unop-cast x = x
+creates_colimit_op K F ⦃clKF⦄ = record {
+creates_colimit_op-cast x = x
+creates_colimit_right_op ⦃𝒟⦄ ⦃𝒥⦄ K F ⦃clKF⦄ = record {
+creates_colimit_right_op-cast x = x
+creates_colimit_unop K F ⦃clKF⦄ = record {
+creates_colimit_unop-cast x = x
+creates_limit_left_op K F ⦃ccKF⦄ = record {
+creates_limit_left_op-cast x = x
+creates_limit_of_left_op K F ⦃ccKF⦄ = record {
+creates_limit_of_left_op-cast x = x
+creates_limit_of_op ⦃𝒟⦄ ⦃𝒥⦄ K F ⦃ccKF⦄ = record {
+creates_limit_of_op-cast x = x
+creates_limit_of_right_op K F ⦃ccKF⦄ = record {
+creates_limit_of_right_op-cast x = x
+creates_limit_of_unop ⦃𝒟⦄ ⦃𝒥⦄ K F ⦃ccKF⦄ = record {
+creates_limit_of_unop-cast x = x
+creates_limit_op K F ⦃ccKF⦄ = record {
+creates_limit_op-cast x = x
+creates_limit_right_op K F ⦃ccKF⦄ = record {
+creates_limit_right_op-cast x = x
+creates_limit_unop K F ⦃ccKF⦄ = record {
+creates_limit_unop-cast x = x
+from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ₀
+from mathlib.CategoryTheory.FinCategory.Basic use fin_category_opposite
+from mathlib.CategoryTheory.Limits.Creates use
+from mathlib.CategoryTheory.Limits.Opposites use
+from mathlib.CategoryTheory.Limits.Preserves.Creates.Finite use
+from mathlib.Prelude.Base use Coded, El-encodes, Π_encodes, ≡_encodes
+from mathlib.Prelude.Category use
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+mod CreatesColimitsOfShape where
+mod CreatesLimitsOfShape where
+mod Functor where
+mod Iso where
+unfoldable abbrev pub creates_colimit_left_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_colimit_of_left_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_colimit_of_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_colimit_of_right_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_colimit_of_unop-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_colimit_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_colimit_right_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_colimit_unop-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_limit_left_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_limit_of_left_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_limit_of_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_limit_of_right_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_limit_of_unop-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_limit_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_limit_right_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfoldable abbrev pub creates_limit_unop-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+unfolding CategoryStruct-id
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.Cones.Cone
 use mathlib.CategoryTheory.Limits.Creates.CreatesColimitsOfSize
 use mathlib.CategoryTheory.Limits.Creates.CreatesLimitsOfSize
 use mathlib.CategoryTheory.Limits.HasLimits.IsColimit
 use mathlib.CategoryTheory.Limits.HasLimits.IsLimit
-from mathlib.CategoryTheory.Limits.Opposites use
-    is_colimit_cocone_left_op_of_cone, is_limit_cone_left_op_of_cocone
-from mathlib.CategoryTheory.Limits.Preserves.Creates.Finite use
-    CreatesFiniteColimits, CreatesFiniteColimits-creates_finite_colimits, CreatesFiniteCoproducts,
-    CreatesFiniteCoproducts-creates, CreatesFiniteLimits, CreatesFiniteLimits-creates_finite_limits,
-    CreatesFiniteProducts, CreatesFiniteProducts-creates
 use mathlib.CategoryTheory.Limits.Preserves.Creates.Finite.CreatesFiniteColimits
 use mathlib.CategoryTheory.Limits.Preserves.Creates.Finite.CreatesFiniteCoproducts
 use mathlib.CategoryTheory.Limits.Preserves.Creates.Finite.CreatesFiniteLimits
 use mathlib.CategoryTheory.Limits.Preserves.Creates.Finite.CreatesFiniteProducts
 use mathlib.CategoryTheory.Limits.Preserves.Opposites.ReflectsColimit
 use mathlib.CategoryTheory.Limits.Preserves.Opposites.ReflectsLimit
-from mathlib.Prelude.Base use Coded, El-encodes, Π_encodes, ≡_encodes
-from mathlib.Prelude.Category use
-    Category, Category-opposite, CategoryStruct-id, Cocone, Cocone-category, Cocone-coded, Coconeᶜ,
-    Cone, Cone-category, Cone-coded, Coneᶜ, Discrete, Discrete-coded, Functor-coded, IsColimit,
-    IsLimit, Quiver-Hom-coded, cocone_left_op_of_cone, cocone_left_op_of_cone_equiv,
-    cocone_of_cone_left_op, cocone_right_op_of_cone_equiv, cocone_unop_of_cone_equiv,
-    cone_left_op_of_cocone, cone_of_cocone_left_op, cone_op_equiv, discrete_category, ⌜◌⌝ₛ, ◌ᵒᵖᶜ,
-    ◌≅⟨◌⟩◌, ◌⋙◌, ◌⥤◌
-mod CreatesColimitsOfShape where
-  pub from mathlib.CategoryTheory.Limits.Creates.CreatesColimitsOfShape use of_defaults
-mod CreatesLimitsOfShape where
-  pub from mathlib.CategoryTheory.Limits.Creates.CreatesLimitsOfShape use of_defaults
-mod Functor where
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
-  pub from mathlib.CategoryTheory.Opposites.Functor use left_op, op, right_op, unop
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use symm
-  pub from mathlib.CategoryTheory.Opposites.Iso use op, unop
-
-unfoldable abbrev pub creates_limit_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ⥤ catα₂} ⦃ccab : CreatesColimit (Functor.left_op a) b⦄
-    {c : Cone (a ⋙ Functor.op b)} {d : IsLimit c}
-    (x : ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (
-        Functor.map_cocone b
-          (CreatesColimit-lifts ⦃i = ccab⦄
-            (cocone_left_op_of_cone c)
-            (is_colimit_cocone_left_op_of_cone (a ⋙ Functor.op b) d)).lifted_cocone)).unop
-      ≅⟨ Coneᶜ (a ⋙ Functor.op b) ⟩
-        ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (cocone_left_op_of_cone c)).unop)
-    → Functor.map_cone (Functor.op b) (
-        cone_of_cocone_left_op {F = a}
-          (CreatesColimit-lifts ⦃i = ccab⦄
-            (cocone_left_op_of_cone c)
-            (is_colimit_cocone_left_op_of_cone (a ⋙ Functor.op b) d)).lifted_cocone)
-      ≅⟨ Coneᶜ (a ⋙ Functor.op b) ⟩ c
-unfolding CategoryStruct-id
-creates_limit_op-cast x = x
-
--- If `F : 𝒞 ⥤ 𝒟` creates colimits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
--- `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
-abbrev pub creates_limit_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
-    (F : 𝒞 ⥤ 𝒟) ⦃ccKF : CreatesColimit (Functor.left_op K) F⦄
-    → CreatesLimit K (Functor.op F)
-creates_limit_op K F ⦃ccKF⦄ = record {
-  to_reflects_limit = ReflectsLimit.op K F;
-  lifts = λ x hc.
-      let lc =
-        CreatesColimit-lifts ⦃i = ccKF⦄ (cocone_left_op_of_cone x)
-          (is_colimit_cocone_left_op_of_cone _ hc) in
-      record {
-        lifted_cone = cone_of_cocone_left_op lc.lifted_cocone;
-        valid_lift = creates_limit_op-cast {a = K} ⦃ccab = ccKF⦄ (
-            Iso.unop (
-              Functor.map_iso (cocone_left_op_of_cone_equiv _ _ {F = K ⋙ Functor.op F}).inverse
-                (Iso.symm lc.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_limit_of_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁} {b : catα₁ ⥤ catα₂} ⦃ccab : CreatesColimit (Functor.op a) (Functor.op b)⦄
-    {c : Cone (a ⋙ b)} {d : IsLimit c}
-    (x : ((cone_op_equiv catα₃ catα₂).inverse.obj (
-        Functor.map_cocone
-          (Functor.op b)
-          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)).unop
-      ≅⟨ Coneᶜ (a ⋙ b) ⟩ ((cone_op_equiv catα₃ catα₂).inverse.obj (Cone.op c)).unop)
-    → Functor.map_cone b
-        (Cocone.unop (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)
-      ≅⟨ Coneᶜ (a ⋙ b) ⟩ c
-unfolding CategoryStruct-id
-creates_limit_of_op-cast x = x
-
--- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
--- `F : 𝒞 ⥤ 𝒟` creates limits of `K : 𝒥 ⥤ 𝒞`.
-abbrev pub creates_limit_of_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
-    (F : 𝒞 ⥤ 𝒟) ⦃ccKF : CreatesColimit (Functor.op K) (Functor.op F)⦄
-    → CreatesLimit K F
-creates_limit_of_op ⦃𝒟⦄ ⦃𝒥⦄ K F ⦃ccKF⦄ = record {
-  to_reflects_limit = ReflectsLimit.of_op K F;
-  lifts = λ x hc. record {
-    lifted_cone =
-        Cocone.unop (CreatesColimit-lifts ⦃i = ccKF⦄ (Cone.op x) (IsLimit.op hc)).lifted_cocone;
-    valid_lift = creates_limit_of_op-cast {b = F} (
-        Iso.unop (
-          Functor.map_iso (cone_op_equiv 𝒥 𝒟 {F = K ⋙ F}).inverse
-            (Iso.symm (CreatesColimit-lifts ⦃i = ccKF⦄ (Cone.op x) (IsLimit.op hc)).valid_lift)));
-  };
 }
-
-unfoldable abbrev pub creates_limit_left_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ⥤ catα₂ ᵒᵖᶜ} ⦃ccab : CreatesColimit (Functor.left_op a) b⦄
-    {c : Cone (a ⋙ Functor.left_op b)} {d : IsLimit c}
-    (x : ((cone_op_equiv catα₃ catα₂).inverse.obj (
-        Functor.map_cocone b
-          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)).unop
-      ≅⟨ Coneᶜ (a ⋙ Functor.left_op b) ⟩ ((cone_op_equiv catα₃ catα₂).inverse.obj (Cone.op c)).unop)
-    → Functor.map_cone (Functor.left_op b) (
-        cone_of_cocone_left_op {F = a}
-          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)
-      ≅⟨ Coneᶜ (a ⋙ Functor.left_op b) ⟩ c
-unfolding CategoryStruct-id
-creates_limit_left_op-cast x = x
-
--- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
--- `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
-abbrev pub creates_limit_left_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
-    (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccKF : CreatesColimit (Functor.left_op K) F⦄
-    → CreatesLimit K (Functor.left_op F)
-creates_limit_left_op K F ⦃ccKF⦄ = record {
-  to_reflects_limit = ReflectsLimit.left_op K F;
-  lifts = λ c h.
-      let l = CreatesColimit-lifts ⦃i = ccKF⦄ (Cone.op c) (IsLimit.op h) in
-      record {
-        lifted_cone = cone_of_cocone_left_op l.lifted_cocone;
-        valid_lift =
-            creates_limit_left_op-cast {a = K} ⦃ccab = ccKF⦄
-              (Iso.unop (Functor.map_iso (cone_op_equiv _ _).inverse (Iso.symm l.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_limit_of_left_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁} {b : catα₁ ⥤ catα₂ ᵒᵖᶜ}
-    ⦃ccab : CreatesColimit (Functor.op a) (Functor.left_op b)⦄ {c : Cone (a ⋙ b)} {d : IsLimit c}
-    (x : ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (
-        Functor.map_cocone
-          (Functor.left_op b)
-          (CreatesColimit-lifts ⦃i = ccab⦄
-            (cocone_left_op_of_cone c)
-            (is_colimit_cocone_left_op_of_cone (a ⋙ b) d)).lifted_cocone)).unop
-      ≅⟨ Coneᶜ (a ⋙ b) ⟩
-        ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (cocone_left_op_of_cone c)).unop)
-    → Functor.map_cone b (
-        Cocone.unop
-          (CreatesColimit-lifts ⦃i = ccab⦄
-            (cocone_left_op_of_cone c)
-            (is_colimit_cocone_left_op_of_cone (a ⋙ b) d)).lifted_cocone)
-      ≅⟨ Coneᶜ (a ⋙ b) ⟩ c
-unfolding CategoryStruct-id
-creates_limit_of_left_op-cast x = x
-
--- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
--- `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of `K : 𝒥 ⥤ 𝒞`.
-abbrev pub creates_limit_of_left_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
-    (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccKF : CreatesColimit (Functor.op K) (Functor.left_op F)⦄
-    → CreatesLimit K F
-creates_limit_of_left_op K F ⦃ccKF⦄ = record {
-  to_reflects_limit = ReflectsLimit.of_left_op K F;
-  lifts = λ c hc.
-      let l =
-        CreatesColimit-lifts ⦃i = ccKF⦄ (cocone_left_op_of_cone c)
-          (is_colimit_cocone_left_op_of_cone _ hc) in
-      record {
-        lifted_cone = Cocone.unop l.lifted_cocone;
-        valid_lift = creates_limit_of_left_op-cast {b = F} (
-            Iso.unop (
-              Functor.map_iso (cocone_left_op_of_cone_equiv _ _ {F = K ⋙ F}).inverse
-                (Iso.symm l.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_limit_right_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁} {b : catα₁ ᵒᵖᶜ ⥤ catα₂} ⦃ccab : CreatesColimit (Functor.op a) b⦄
-    {c : Cone (a ⋙ Functor.right_op b)} {d : IsLimit c}
-    (x : ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (
-        Functor.map_cocone b
-          (CreatesColimit-lifts ⦃i = ccab⦄
-            (cocone_left_op_of_cone c)
-            (is_colimit_cocone_left_op_of_cone (a ⋙ Functor.right_op b) d)).lifted_cocone)).unop
-      ≅⟨ Coneᶜ (a ⋙ Functor.right_op b) ⟩
-        ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (cocone_left_op_of_cone c)).unop)
-    → Functor.map_cone (Functor.right_op b) (
-        Cocone.unop
-          (CreatesColimit-lifts ⦃i = ccab⦄
-            (cocone_left_op_of_cone c)
-            (is_colimit_cocone_left_op_of_cone (a ⋙ Functor.right_op b) d)).lifted_cocone)
-      ≅⟨ Coneᶜ (a ⋙ Functor.right_op b) ⟩ c
-unfolding CategoryStruct-id
-creates_limit_right_op-cast x = x
-
--- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
--- `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of `K : 𝒥 ⥤ 𝒞`.
-abbrev pub creates_limit_right_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
-    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccKF : CreatesColimit (Functor.op K) F⦄
-    → CreatesLimit K (Functor.right_op F)
-creates_limit_right_op K F ⦃ccKF⦄ = record {
-  to_reflects_limit = ReflectsLimit.right_op K F;
-  lifts = λ c hc.
-      let lc =
-        CreatesColimit-lifts ⦃i = ccKF⦄ (cocone_left_op_of_cone c)
-          (is_colimit_cocone_left_op_of_cone _ hc) in
-      record {
-        lifted_cone = Cocone.unop lc.lifted_cocone;
-        valid_lift = creates_limit_right_op-cast {a = K} ⦃ccab = ccKF⦄ (
-            Iso.unop (
-              Functor.map_iso (cocone_left_op_of_cone_equiv _ _).inverse (Iso.symm lc.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_limit_of_right_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ catα₂}
-    ⦃ccab : CreatesColimit (Functor.left_op a) (Functor.right_op b)⦄ {c : Cone (a ⋙ b)}
-    {d : IsLimit c}
-    (x : ((cone_op_equiv catα₃ catα₂).inverse.obj (
-        Functor.map_cocone
-          (Functor.right_op b)
-          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)).unop
-      ≅⟨ Coneᶜ (a ⋙ b) ⟩ ((cone_op_equiv catα₃ catα₂).inverse.obj (Cone.op c)).unop)
-    → Functor.map_cone b (
-        cone_of_cocone_left_op {F = a}
-          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)
-      ≅⟨ Coneᶜ (a ⋙ b) ⟩ c
-unfolding CategoryStruct-id
-creates_limit_of_right_op-cast x = x
-
--- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
--- `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
-abbrev pub creates_limit_of_right_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
-    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccKF : CreatesColimit (Functor.left_op K) (Functor.right_op F)⦄
-    → CreatesLimit K F
-creates_limit_of_right_op K F ⦃ccKF⦄ = record {
-  to_reflects_limit = ReflectsLimit.of_right_op K F;
-  lifts = λ c hc.
-      let l = CreatesColimit-lifts ⦃i = ccKF⦄ (Cone.op c) (IsLimit.op hc) in
-      record {
-        lifted_cone = cone_of_cocone_left_op l.lifted_cocone;
-        valid_lift = creates_limit_of_right_op-cast {b = F} (
-            Iso.unop
-              (Functor.map_iso (cone_op_equiv _ _ {F = K ⋙ F}).inverse (Iso.symm l.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_limit_unop-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁} {b : catα₁ ᵒᵖᶜ ⥤ catα₂ ᵒᵖᶜ} ⦃ccab : CreatesColimit (Functor.op a) b⦄
-    {c : Cone (a ⋙ Functor.unop b)} {d : IsLimit c}
-    (x : ((cone_op_equiv catα₃ catα₂).inverse.obj (
-        Functor.map_cocone b
-          (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)).unop
-      ≅⟨ Coneᶜ (a ⋙ Functor.unop b) ⟩ ((cone_op_equiv catα₃ catα₂).inverse.obj (Cone.op c)).unop)
-    → Functor.map_cone
-        (Functor.unop b)
-        (Cocone.unop (CreatesColimit-lifts ⦃i = ccab⦄ (Cone.op c) (IsLimit.op d)).lifted_cocone)
-      ≅⟨ Coneᶜ (a ⋙ Functor.unop b) ⟩ c
-unfolding CategoryStruct-id
-creates_limit_unop-cast x = x
-
--- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
--- `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits of `K : 𝒥 ⥤ 𝒞`.
-abbrev pub creates_limit_unop {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
-    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccKF : CreatesColimit (Functor.op K) F⦄
-    → CreatesLimit K (Functor.unop F)
-creates_limit_unop K F ⦃ccKF⦄ = record {
-  to_reflects_limit = ReflectsLimit.unop K F;
-  lifts = λ c hc.
-      let lc = ccKF.lifts (Cone.op c) (IsLimit.op hc) in
-      record {
-        lifted_cone = Cocone.unop lc.lifted_cocone;
-        valid_lift =
-            creates_limit_unop-cast {a = K} ⦃ccab = ccKF⦄
-              (Iso.unop (Functor.map_iso (cone_op_equiv _ _).inverse (Iso.symm lc.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_limit_of_unop-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ catα₂ ᵒᵖᶜ}
-    ⦃ccab : CreatesColimit (Functor.left_op a) (Functor.unop b)⦄ {c : Cone (a ⋙ b)} {d : IsLimit c}
-    (x : ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (
-        Functor.map_cocone
-          (Functor.unop b)
-          (CreatesColimit-lifts ⦃i = ccab⦄
-            (cocone_left_op_of_cone c)
-            (is_colimit_cocone_left_op_of_cone (a ⋙ b) d)).lifted_cocone)).unop
-      ≅⟨ Coneᶜ (a ⋙ b) ⟩
-        ((cocone_left_op_of_cone_equiv catα₃ catα₂).inverse.obj (cocone_left_op_of_cone c)).unop)
-    → Functor.map_cone b (
-        cone_of_cocone_left_op {F = a}
-          (CreatesColimit-lifts ⦃i = ccab⦄
-            (cocone_left_op_of_cone c)
-            (is_colimit_cocone_left_op_of_cone (a ⋙ b) d)).lifted_cocone)
-      ≅⟨ Coneᶜ (a ⋙ b) ⟩ c
-unfolding CategoryStruct-id
-creates_limit_of_unop-cast x = x
-
--- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
--- `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
-abbrev pub creates_limit_of_unop {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
-    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccKF : CreatesColimit (Functor.left_op K) (Functor.unop F)⦄
-    → CreatesLimit K F
-creates_limit_of_unop ⦃𝒟⦄ ⦃𝒥⦄ K F ⦃ccKF⦄ = record {
-  to_reflects_limit = ReflectsLimit.of_unop K F;
-  lifts = λ c hc.
-      let l =
-        ccKF.lifts (cocone_left_op_of_cone c) (is_colimit_cocone_left_op_of_cone (K ⋙ F) hc) in
-      record {
-        lifted_cone = cone_of_cocone_left_op l.lifted_cocone;
-        valid_lift = creates_limit_of_unop-cast {a = K} {b = F} (
-            Iso.unop
-              (Functor.map_iso (cocone_left_op_of_cone_equiv 𝒥 𝒟).inverse (Iso.symm l.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_colimit_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ⥤ catα₂} ⦃clab : CreatesLimit (Functor.left_op a) b⦄
-    {c : Cocone (a ⋙ Functor.op b)} {d : IsColimit c}
-    (x : (cocone_right_op_of_cone_equiv catα₃ catα₂ {F = Functor.left_op a ⋙ b}).functor.obj (
-        (Functor.map_cone b
-          (CreatesLimit-lifts ⦃i = clab⦄
-            (cone_left_op_of_cocone c)
-            (is_limit_cone_left_op_of_cocone (a ⋙ Functor.op b) d)).lifted_cone) ᵒᵖ₀)
-      ≅⟨ Coconeᶜ (Functor.right_op (Functor.left_op a ⋙ b)) ⟩
-        (cocone_right_op_of_cone_equiv catα₃ catα₂ {F = Functor.left_op a ⋙ b}).functor.obj
-          ((cone_left_op_of_cocone c) ᵒᵖ₀))
-    → Functor.map_cocone (Functor.op b) (
-        cocone_of_cone_left_op {F = a}
-          (CreatesLimit-lifts ⦃i = clab⦄
-            (cone_left_op_of_cocone c)
-            (is_limit_cone_left_op_of_cocone (a ⋙ Functor.op b) d)).lifted_cone)
-      ≅⟨ Coconeᶜ (a ⋙ Functor.op b) ⟩ c
-unfolding CategoryStruct-id
-creates_colimit_op-cast x = x
-
--- If `F : 𝒞 ⥤ 𝒟` creates limits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
--- `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
-abbrev pub creates_colimit_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
-    (F : 𝒞 ⥤ 𝒟) ⦃clKF : CreatesLimit (Functor.left_op K) F⦄
-    → CreatesColimit K (Functor.op F)
-creates_colimit_op K F ⦃clKF⦄ = record {
-  to_reflects_colimit = ReflectsColimit.op K F;
-  lifts = λ c hc.
-      let lc =
-        CreatesLimit-lifts ⦃i = clKF⦄ (cone_left_op_of_cocone c)
-          (is_limit_cone_left_op_of_cocone (K ⋙ Functor.op F) hc) in
-      record {
-        lifted_cocone = cocone_of_cone_left_op lc.lifted_cone;
-        valid_lift = creates_colimit_op-cast {a = K} ⦃clab = clKF⦄ (
-            Iso.symm
-              (Functor.map_iso (cocone_right_op_of_cone_equiv _ _).functor (Iso.op lc.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_colimit_of_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁} {b : catα₁ ⥤ catα₂} ⦃clab : CreatesLimit (Functor.op a) (Functor.op b)⦄
-    {c : Cocone (a ⋙ b)} {d : IsColimit c}
-    (x : (cocone_unop_of_cone_equiv catα₃ catα₂).functor.obj (
-        (Functor.map_cone
-          (Functor.op b)
-          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone) ᵒᵖ₀)
-      ≅⟨ Coconeᶜ (Functor.unop (Functor.op a ⋙ Functor.op b)) ⟩
-        (cocone_unop_of_cone_equiv catα₃ catα₂ {F = Functor.op a ⋙ Functor.op b}).functor.obj
-          (Cocone.op c ᵒᵖ₀))
-    → Functor.map_cocone b
-        (Cone.unop (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone)
-      ≅⟨ Coconeᶜ (a ⋙ b) ⟩ c
-unfolding CategoryStruct-id
-creates_colimit_of_op-cast x = x
-
--- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
--- `F : 𝒞 ⥤ 𝒟` creates colimits of `K : 𝒥 ⥤ 𝒞`.
-abbrev pub creates_colimit_of_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
-    (F : 𝒞 ⥤ 𝒟) ⦃clKF : CreatesLimit (Functor.op K) (Functor.op F)⦄
-    → CreatesColimit K F
-creates_colimit_of_op K F ⦃clKF⦄ = record {
-  to_reflects_colimit = ReflectsColimit.of_op K F;
-  lifts = λ c h.
-      let l = CreatesLimit-lifts ⦃i = clKF⦄ (Cocone.op c) (IsColimit.op h) in
-      record {
-        lifted_cocone = Cone.unop l.lifted_cone;
-        valid_lift = creates_colimit_of_op-cast {b = F} {d = h} (
-            Iso.symm
-              (Functor.map_iso (cocone_unop_of_cone_equiv _ _).functor (Iso.op l.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_colimit_left_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ⥤ catα₂ ᵒᵖᶜ} ⦃clab : CreatesLimit (Functor.left_op a) b⦄
-    {c : Cocone (a ⋙ Functor.left_op b)} {d : IsColimit c}
-    (x : (cocone_unop_of_cone_equiv catα₃ catα₂ {F = Functor.left_op a ⋙ b}).functor.obj (
-        (Functor.map_cone b
-          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone) ᵒᵖ₀)
-      ≅⟨ Coconeᶜ (Functor.unop (Functor.left_op a ⋙ b)) ⟩
-        (cocone_unop_of_cone_equiv catα₃ catα₂ {F = Functor.left_op a ⋙ b}).functor.obj
-          ((Cocone.op c) ᵒᵖ₀))
-    → Functor.map_cocone (Functor.left_op b) (
-        cocone_of_cone_left_op {F = a}
-          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone)
-      ≅⟨ Coconeᶜ (a ⋙ Functor.left_op b) ⟩ c
-unfolding CategoryStruct-id
-creates_colimit_left_op-cast x = x
-
--- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
--- `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
-abbrev pub creates_colimit_left_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
-    (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃clKF : CreatesLimit (Functor.left_op K) F⦄
-    → CreatesColimit K (Functor.left_op F)
-creates_colimit_left_op ⦃𝒟⦄ ⦃𝒥⦄ K F ⦃clKF⦄ = record {
-  to_reflects_colimit = ReflectsColimit.left_op K F;
-  lifts = λ c h.
-      let l = clKF.lifts (Cocone.op c) (IsColimit.op h) in
-      record {
-        lifted_cocone = cocone_of_cone_left_op l.lifted_cone;
-        valid_lift = creates_colimit_left_op-cast {a = K} ⦃clab = clKF⦄ (
-            Iso.symm
-              (Functor.map_iso (cocone_unop_of_cone_equiv 𝒥 𝒟).functor (Iso.op l.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_colimit_of_left_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁} {b : catα₁ ⥤ catα₂ ᵒᵖᶜ}
-    ⦃clab : CreatesLimit (Functor.op a) (Functor.left_op b)⦄ {c : Cocone (a ⋙ b)} {d : IsColimit c}
-    (x : (cocone_right_op_of_cone_equiv catα₃ catα₂).functor.obj (
-        (Functor.map_cone
-          (Functor.left_op b)
-          (CreatesLimit-lifts ⦃i = clab⦄
-            (cone_left_op_of_cocone c)
-            (is_limit_cone_left_op_of_cocone (a ⋙ b) d)).lifted_cone) ᵒᵖ₀)
-      ≅⟨ Coconeᶜ (Functor.right_op (Functor.op a ⋙ Functor.left_op b)) ⟩
-        (cocone_right_op_of_cone_equiv catα₃ catα₂
-            {F = Functor.op a ⋙ Functor.left_op b}).functor.obj
-          (cone_left_op_of_cocone c ᵒᵖ₀))
-    → Functor.map_cocone b (
-        Cone.unop
-          (CreatesLimit-lifts ⦃i = clab⦄
-            (cone_left_op_of_cocone c)
-            (is_limit_cone_left_op_of_cocone (a ⋙ b) d)).lifted_cone)
-      ≅⟨ Coconeᶜ (a ⋙ b) ⟩ c
-unfolding CategoryStruct-id
-creates_colimit_of_left_op-cast x = x
-
--- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
--- `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `K : 𝒥 ⥤ 𝒞`.
-abbrev pub creates_colimit_of_left_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
-    (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃clKF : CreatesLimit (Functor.op K) (Functor.left_op F)⦄
-    → CreatesColimit K F
-creates_colimit_of_left_op K F ⦃clKF⦄ = record {
-  to_reflects_colimit = ReflectsColimit.of_left_op K F;
-  lifts = λ c hc.
-      let lc =
-        CreatesLimit-lifts ⦃i = clKF⦄ (cone_left_op_of_cocone c)
-          (is_limit_cone_left_op_of_cocone (K ⋙ F) hc) in
-      record {
-        lifted_cocone = Cone.unop lc.lifted_cone;
-        valid_lift = creates_colimit_of_left_op-cast {a = K} {b = F} (
-            Iso.symm
-              (Functor.map_iso (cocone_right_op_of_cone_equiv _ _).functor (Iso.op lc.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_colimit_right_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁} {b : catα₁ ᵒᵖᶜ ⥤ catα₂} ⦃clab : CreatesLimit (Functor.op a) b⦄
-    {c : Cocone (a ⋙ Functor.right_op b)} {d : IsColimit c}
-    (x : (cocone_right_op_of_cone_equiv catα₃ catα₂).functor.obj (
-        (Functor.map_cone b
-          (CreatesLimit-lifts ⦃i = clab⦄
-            (cone_left_op_of_cocone c)
-            (is_limit_cone_left_op_of_cocone (a ⋙ Functor.right_op b) d)).lifted_cone) ᵒᵖ₀)
-      ≅⟨ Coconeᶜ (Functor.right_op (Functor.op a ⋙ b)) ⟩
-        (cocone_right_op_of_cone_equiv catα₃ catα₂ {F = Functor.op a ⋙ b}).functor.obj
-          (cone_left_op_of_cocone c ᵒᵖ₀))
-    → Functor.map_cocone (Functor.right_op b) (
-        Cone.unop
-          (CreatesLimit-lifts ⦃i = clab⦄
-            (cone_left_op_of_cocone c)
-            (is_limit_cone_left_op_of_cocone (a ⋙ Functor.right_op b) d)).lifted_cone)
-      ≅⟨ Coconeᶜ (a ⋙ Functor.right_op b) ⟩ c
-unfolding CategoryStruct-id
-creates_colimit_right_op-cast x = x
-
--- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
--- `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `K : 𝒥 ⥤ 𝒞`.
-abbrev pub creates_colimit_right_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
-    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃clKF : CreatesLimit (Functor.op K) F⦄
-    → CreatesColimit K (Functor.right_op F)
-creates_colimit_right_op ⦃𝒟⦄ ⦃𝒥⦄ K F ⦃clKF⦄ = record {
-  to_reflects_colimit = ReflectsColimit.right_op K F;
-  lifts = λ c h.
-      let l =
-        CreatesLimit-lifts ⦃i = clKF⦄ (cone_left_op_of_cocone c)
-          (is_limit_cone_left_op_of_cocone (K ⋙ Functor.right_op F) h) in
-      record {
-        lifted_cocone = Cone.unop l.lifted_cone;
-        valid_lift = creates_colimit_right_op-cast ⦃clab = clKF⦄ (
-            Iso.symm
-              (Functor.map_iso (cocone_right_op_of_cone_equiv 𝒥 𝒟).functor (Iso.op l.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_colimit_of_right_op-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ catα₂}
-    ⦃clab : CreatesLimit (Functor.left_op a) (Functor.right_op b)⦄ {c : Cocone (a ⋙ b)}
-    {d : IsColimit c}
-    (x : (cocone_unop_of_cone_equiv catα₃ catα₂
-          {F = Functor.left_op a ⋙ Functor.right_op b}).functor.obj
-        ((Functor.map_cone
-          (Functor.right_op b)
-          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone) ᵒᵖ₀)
-      ≅⟨ Coconeᶜ (Functor.unop (Functor.left_op a ⋙ Functor.right_op b)) ⟩
-        (cocone_unop_of_cone_equiv catα₃ catα₂
-            {F = Functor.left_op a ⋙ Functor.right_op b}).functor.obj
-          ((Cocone.op c) ᵒᵖ₀))
-    → Functor.map_cocone b (
-        cocone_of_cone_left_op {F = a}
-          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone)
-      ≅⟨ Coconeᶜ (a ⋙ b) ⟩ c
-unfolding CategoryStruct-id
-creates_colimit_of_right_op-cast x = x
-
--- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
--- `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
-abbrev pub creates_colimit_of_right_op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ)
-    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃clKF : CreatesLimit (Functor.left_op K) (Functor.right_op F)⦄
-    → CreatesColimit K F
-creates_colimit_of_right_op K F ⦃clKF⦄ = record {
-  to_reflects_colimit = ReflectsColimit.of_right_op _ _;
-  lifts = λ c hc.
-      let lc = CreatesLimit-lifts ⦃i = clKF⦄ (Cocone.op c) (IsColimit.op hc) in
-      record {
-        lifted_cocone = cocone_of_cone_left_op lc.lifted_cone;
-        valid_lift = creates_colimit_of_right_op-cast {a = K} {b = F} (
-            Iso.symm
-              (Functor.map_iso (cocone_unop_of_cone_equiv _ _).functor (Iso.op lc.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_colimit_unop-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁} {b : catα₁ ᵒᵖᶜ ⥤ catα₂ ᵒᵖᶜ} ⦃clab : CreatesLimit (Functor.op a) b⦄
-    {c : Cocone (a ⋙ Functor.unop b)} {d : IsColimit c}
-    (x : (cocone_unop_of_cone_equiv catα₃ catα₂).functor.obj (
-        (Functor.map_cone b
-          (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone) ᵒᵖ₀)
-      ≅⟨ Coconeᶜ (Functor.unop (Functor.op a ⋙ b)) ⟩
-        (cocone_unop_of_cone_equiv catα₃ catα₂ {F = Functor.op a ⋙ b}).functor.obj
-          (Cocone.op c ᵒᵖ₀))
-    → Functor.map_cocone
-        (Functor.unop b)
-        (Cone.unop (CreatesLimit-lifts ⦃i = clab⦄ (Cocone.op c) (IsColimit.op d)).lifted_cone)
-      ≅⟨ Coconeᶜ (a ⋙ Functor.unop b) ⟩ c
-unfolding CategoryStruct-id
-creates_colimit_unop-cast x = x
-
--- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of `Functor.op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ`, then
--- `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits of `K : 𝒥 ⥤ 𝒞`.
-abbrev pub creates_colimit_unop {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞)
-    (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃clKF : CreatesLimit (Functor.op K) F⦄
-    → CreatesColimit K (Functor.unop F)
-creates_colimit_unop K F ⦃clKF⦄ = record {
-  to_reflects_colimit = ReflectsColimit.unop K F;
-  lifts = λ c h.
-      let l = CreatesLimit-lifts ⦃i = clKF⦄ (Cocone.op c) (IsColimit.op h) in
-      record {
-        lifted_cocone = Cone.unop l.lifted_cone;
-        valid_lift = creates_colimit_unop-cast ⦃clab = clKF⦄ (
-            Iso.symm
-              (Functor.map_iso (cocone_unop_of_cone_equiv _ _).functor (Iso.op l.valid_lift)));
-      };
 }
-
-unfoldable abbrev pub creates_colimit_of_unop-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-    {a : catα₃ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ catα₂ ᵒᵖᶜ}
-    ⦃clab : CreatesLimit (Functor.left_op a) (Functor.unop b)⦄ {c : Cocone (a ⋙ b)}
-    {d : IsColimit c}
-    (x : (cocone_right_op_of_cone_equiv catα₃ catα₂
-          {F = Functor.left_op a ⋙ Functor.unop b}).functor.obj
-        ((Functor.map_cone
-          (Functor.unop b)
-          (CreatesLimit-lifts ⦃i = clab⦄
-            (cone_left_op_of_cocone c)
-            (is_limit_cone_left_op_of_cocone (a ⋙ b) d)).lifted_cone) ᵒᵖ₀)
-      ≅⟨ Coconeᶜ (Functor.right_op (Functor.left_op a ⋙ Functor.unop b)) ⟩
-        (cocone_right_op_of_cone_equiv catα₃ catα₂
-            {F = Functor.left_op a ⋙ Functor.unop b}).functor.obj
-          ((cone_left_op_of_cocone c) ᵒᵖ₀))
-    → Functor.map_cocone b (
-        cocone_of_cone_left_op {F = a}
-          (CreatesLimit-lifts ⦃i = clab⦄
-            (cone_left_op_of_cocone c)
-            (is_limit_cone_left_op_of_cocone (a ⋙ b) d)).lifted_cone)
-      ≅⟨ Coconeᶜ (a ⋙ b) ⟩ c
-unfolding CategoryStruct-id
-creates_colimit_of_unop-cast x = x
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-    ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
-  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits of `Functor.left_op K : 𝒥 ᵒᵖᶜ ⥤ 𝒞`, then
-  -- `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of `K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ`.
-  abbrev pub creates_colimit_of_unop {ℓ₅ ℓ₆} :
-      {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ (K : 𝒥 ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ)
-      ⦃clKF : CreatesLimit (Functor.left_op K) (Functor.unop F)⦄
-      → CreatesColimit K F
-  creates_colimit_of_unop ⦃𝒥⦄ K F ⦃clKF⦄ = record {
-    to_reflects_colimit = ReflectsColimit.of_unop K F;
-    lifts = λ c h.
-        let l =
-          CreatesLimit-lifts ⦃i = clKF⦄ (cone_left_op_of_cocone c)
-            (is_limit_cone_left_op_of_cocone (K ⋙ F) h) in
-        record {
-          lifted_cocone = cocone_of_cone_left_op l.lifted_cone;
-          valid_lift = creates_colimit_of_unop-cast {b = F} {d = h} (
-              Iso.symm (
-                Functor.map_iso (cocone_right_op_of_cone_equiv 𝒥 𝒟).functor (Iso.op l.valid_lift)));
-        };
-  }
-
-  mod _ {ℓ₅ ℓ₆} {J : Type ℓ₅} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ₅, ℓ₆} J) where
-    -- If `F : 𝒞 ⥤ 𝒟` creates colimits of shape `J ᵒᵖ`, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates
-    -- limits of shape `J`.
-    abbrev pub creates_limits_of_shape_op : (F : 𝒞 ⥤ 𝒟) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
-        → CreatesLimitsOfShape 𝒥 (Functor.op F)
-    creates_limits_of_shape_op F =
-        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_op K F
-
-    -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of shape `J ᵒᵖ`, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟`
-    -- creates limits of shape `J`.
-    abbrev pub creates_limits_of_shape_left_op :
-        (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
-        → CreatesLimitsOfShape 𝒥 (Functor.left_op F)
-    creates_limits_of_shape_left_op F =
-        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_left_op K F
-
-    -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of shape `J ᵒᵖ`, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ`
-    -- creates limits of shape `J`.
-    abbrev pub creates_limits_of_shape_right_op :
-        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
-        → CreatesLimitsOfShape 𝒥 (Functor.right_op F)
-    creates_limits_of_shape_right_op F =
-        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_right_op K F
-
-    -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of shape `J ᵒᵖ`, then `Functor.unop F : 𝒞 ⥤ 𝒟`
-    -- creates limits of shape `J`.
-    abbrev pub creates_limits_of_shape_unop :
-        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
-        → CreatesLimitsOfShape 𝒥 (Functor.unop F)
-    creates_limits_of_shape_unop F =
-        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_unop K F
-
-    -- If `F : 𝒞 ⥤ 𝒟` creates limits of shape `J ᵒᵖ`, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates
-    -- colimits of shape `J`.
-    abbrev pub creates_colimits_of_shape_op : (F : 𝒞 ⥤ 𝒟) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
-        → CreatesColimitsOfShape 𝒥 (Functor.op F)
-    creates_colimits_of_shape_op F =
-        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_op K F
-
-    -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of shape `J ᵒᵖ`, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟`
-    -- creates colimits of shape `J`.
-    abbrev pub creates_colimits_of_shape_left_op :
-        (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
-        → CreatesColimitsOfShape 𝒥 (Functor.left_op F)
-    creates_colimits_of_shape_left_op F =
-        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_left_op K F
-
-    -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of shape `J ᵒᵖ`, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ`
-    -- creates colimits of shape `J`.
-    abbrev pub creates_colimits_of_shape_right_op :
-        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
-        → CreatesColimitsOfShape 𝒥 (Functor.right_op F)
-    creates_colimits_of_shape_right_op F =
-        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_right_op K F
-
-    -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of shape `J ᵒᵖ`, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates
-    -- colimits of shape `J`.
-    abbrev pub creates_colimits_of_shape_unop :
-        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) F⦄
-        → CreatesColimitsOfShape 𝒥 (Functor.unop F)
-    creates_colimits_of_shape_unop F =
-        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_unop K F
-
-    -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits of shape `J ᵒᵖ`, then `F : 𝒞 ⥤ 𝒟` creates
-    -- limits of shape `J`.
-    abbrev pub creates_limits_of_shape_of_op :
-        (F : 𝒞 ⥤ 𝒟) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.op F)⦄
-        → CreatesLimitsOfShape 𝒥 F
-    creates_limits_of_shape_of_op F =
-        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_of_op K F
-
-    -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits of shape `J ᵒᵖ`, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ`
-    -- creates limits of shape `J`.
-    abbrev pub creates_limits_of_shape_of_left_op :
-        (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.left_op F)⦄
-        → CreatesLimitsOfShape 𝒥 F
-    creates_limits_of_shape_of_left_op F =
-        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_of_left_op K F
-
-    -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits of shape `J ᵒᵖ`, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟`
-    -- creates limits of shape `J`.
-    abbrev pub creates_limits_of_shape_of_right_op :
-        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.right_op F)⦄
-        → CreatesLimitsOfShape 𝒥 F
-    creates_limits_of_shape_of_right_op F =
-        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_of_right_op K F
-
-    -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits of shape `J ᵒᵖ`, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ`
-    -- creates limits of shape `J`.
-    abbrev pub creates_limits_of_shape_of_unop :
-        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosJF : CreatesColimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.unop F)⦄
-        → CreatesLimitsOfShape 𝒥 F
-    creates_limits_of_shape_of_unop F =
-        let instance i𝒥 = 𝒥 in CreatesLimitsOfShape.of_defaults λ K. creates_limit_of_unop K F
-
-    -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits of shape `J ᵒᵖ`, then `F : 𝒞 ⥤ 𝒟` creates
-    -- colimits of shape `J`.
-    abbrev pub creates_colimits_of_shape_of_op :
-        (F : 𝒞 ⥤ 𝒟) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.op F)⦄
-        → CreatesColimitsOfShape 𝒥 F
-    creates_colimits_of_shape_of_op F =
-        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_of_op K F
-
-    -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits of shape `J ᵒᵖ`, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ`
-    -- creates colimits of shape `J`.
-    abbrev pub creates_colimits_of_shape_of_left_op :
-        (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.left_op F)⦄
-        → CreatesColimitsOfShape 𝒥 F
-    creates_colimits_of_shape_of_left_op F =
-        let instance i𝒥 = 𝒥 in
-        CreatesColimitsOfShape.of_defaults λ K. creates_colimit_of_left_op K F
-
-    -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits of shape `J ᵒᵖ`, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟`
-    -- creates colimits of shape `J`.
-    abbrev pub creates_colimits_of_shape_of_right_op :
-        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.right_op F)⦄
-        → CreatesColimitsOfShape 𝒥 F
-    creates_colimits_of_shape_of_right_op F =
-        let instance i𝒥 = 𝒥 in
-        CreatesColimitsOfShape.of_defaults λ K. creates_colimit_of_right_op K F
-
-    -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits of shape `J ᵒᵖ`, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates
-    -- colimits of shape `J`.
-    abbrev pub creates_colimits_of_shape_of_unop :
-        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃closJF : CreatesLimitsOfShape (𝒥 ᵒᵖᶜ) (Functor.unop F)⦄
-        → CreatesColimitsOfShape 𝒥 F
-    creates_colimits_of_shape_of_unop F =
-        let instance i𝒥 = 𝒥 in CreatesColimitsOfShape.of_defaults λ K. creates_colimit_of_unop K F
-
-  -- If `F : 𝒞 ⥤ 𝒟` creates colimits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits.
-  abbrev pub creates_limits_of_size_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ⥤ 𝒟) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
-      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.op F)
-  creates_limits_of_size_op F =
-      CreatesLimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_op x F
-
-  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits.
-  abbrev pub creates_limits_of_size_left_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
-      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.left_op F)
-  creates_limits_of_size_left_op F =
-      CreatesLimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_left_op x F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits.
-  abbrev pub creates_limits_of_size_right_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
-      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.right_op F)
-  creates_limits_of_size_right_op F =
-      CreatesLimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_right_op x F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits.
-  abbrev pub creates_limits_of_size_unop {ℓ₅ ℓ₆} :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
-      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.unop F)
-  creates_limits_of_size_unop F =
-      CreatesLimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_unop x F
-
-  -- If `F : 𝒞 ⥤ 𝒟` creates limits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
-  abbrev pub creates_colimits_of_size_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ⥤ 𝒟) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
-      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.op F)
-  creates_colimits_of_size_op F =
-      CreatesColimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_op x F
-
-  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits.
-  abbrev pub creates_colimits_of_size_left_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
-      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.left_op F)
-  creates_colimits_of_size_left_op F =
-      CreatesColimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_left_op x F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
-  abbrev pub creates_colimits_of_size_right_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
-      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.right_op F)
-  creates_colimits_of_size_right_op F =
-      CreatesColimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_right_op x F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits.
-  abbrev pub creates_colimits_of_size_unop {ℓ₅ ℓ₆} :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
-      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.unop F)
-  creates_colimits_of_size_unop F =
-      CreatesColimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_unop x F
-
-  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `F : 𝒞 ⥤ 𝒟` creates limits.
-  abbrev pub creates_limits_of_size_of_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ⥤ 𝒟) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.op F)⦄
-      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
-  creates_limits_of_size_of_op F =
-      CreatesLimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_of_op x F
-
-  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits.
-  abbrev pub creates_limits_of_size_of_left_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.left_op F)⦄
-      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
-  creates_limits_of_size_of_left_op F =
-      CreatesLimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_of_left_op x F
-
-  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits.
-  abbrev pub creates_limits_of_size_of_right_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.right_op F)⦄
-      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
-  creates_limits_of_size_of_right_op F =
-      CreatesLimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_of_right_op x F
-
-  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits.
-  abbrev pub creates_limits_of_size_of_unop {ℓ₅ ℓ₆} :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccosF : CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.unop F)⦄
-      → CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
-  creates_limits_of_size_of_unop F =
-      CreatesLimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_limits_of_shape_of_unop x F
-
-  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `F : 𝒞 ⥤ 𝒟` creates colimits.
-  abbrev pub creates_colimits_of_size_of_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ⥤ 𝒟) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.op F)⦄
-      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
-  creates_colimits_of_size_of_op F =
-      CreatesColimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_of_op x F
-
-  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
-  abbrev pub creates_colimits_of_size_of_left_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.left_op F)⦄
-      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
-  creates_colimits_of_size_of_left_op F =
-      CreatesColimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_of_left_op x F
-
-  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits.
-  abbrev pub creates_colimits_of_size_of_right_op {ℓ₅ ℓ₆} :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.right_op F)⦄
-      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
-  creates_colimits_of_size_of_right_op F =
-      CreatesColimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_of_right_op x F
-
-  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
-  abbrev pub creates_colimits_of_size_of_unop {ℓ₅ ℓ₆} :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃closF : CreatesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} (Functor.unop F)⦄
-      → CreatesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F
-  creates_colimits_of_size_of_unop F =
-      CreatesColimitsOfSize.of_defaults
-        λ x. let instance cx = x.coded in λ x. creates_colimits_of_shape_of_unop x F
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ where
-  -- If `F : 𝒞 ⥤ 𝒟` creates colimits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits.
-  abbrev pub creates_limits_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃ccF : CreatesColimits F⦄ → CreatesLimits (Functor.op F)
-  creates_limits_op F = creates_limits_of_size_op F
-
-  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits.
-  abbrev pub creates_limits_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccF : CreatesColimits F⦄ → CreatesLimits (Functor.left_op F)
-  creates_limits_left_op F = creates_limits_of_size_left_op F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits.
-  abbrev pub creates_limits_right_op :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccF : CreatesColimits F⦄ → CreatesLimits (Functor.right_op F)
-  creates_limits_right_op F = creates_limits_of_size_right_op F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits.
-  abbrev pub creates_limits_unop :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccF : CreatesColimits F⦄ → CreatesLimits (Functor.unop F)
-  creates_limits_unop F = creates_limits_of_size_unop F
-
-  -- If `F : 𝒞 ⥤ 𝒟` creates limits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
-  abbrev pub creates_colimits_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃clF : CreatesLimits F⦄ → CreatesColimits (Functor.op F)
-  creates_colimits_op F = creates_colimits_of_size_op F
-
-  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits.
-  abbrev pub creates_colimits_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃clF : CreatesLimits F⦄ → CreatesColimits (Functor.left_op F)
-  creates_colimits_left_op F = creates_colimits_of_size_left_op F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
-  abbrev pub creates_colimits_right_op :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃clF : CreatesLimits F⦄ → CreatesColimits (Functor.right_op F)
-  creates_colimits_right_op F = creates_colimits_of_size_right_op F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits.
-  abbrev pub creates_colimits_unop :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃clF : CreatesLimits F⦄ → CreatesColimits (Functor.unop F)
-  creates_colimits_unop F = creates_colimits_of_size_unop F
-
-  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `F : 𝒞 ⥤ 𝒟` creates limits.
-  abbrev pub creates_limits_of_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃ccF : CreatesColimits (Functor.op F)⦄ → CreatesLimits F
-  creates_limits_of_op F = creates_limits_of_size_of_op F
-
-  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits.
-  abbrev pub creates_limits_of_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃ccF : CreatesColimits (Functor.left_op F)⦄ → CreatesLimits F
-  creates_limits_of_left_op F = creates_limits_of_size_of_left_op F
-
-  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits.
-  abbrev pub creates_limits_of_right_op :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃ccF : CreatesColimits (Functor.right_op F)⦄ → CreatesLimits F
-  creates_limits_of_right_op F = creates_limits_of_size_of_right_op F
-
-  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits.
-  abbrev pub creates_limits_of_unop :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃ccF : CreatesColimits (Functor.unop F)⦄ → CreatesLimits F
-  creates_limits_of_unop F = creates_limits_of_size_of_unop F
-
-  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `F : 𝒞 ⥤ 𝒟` creates colimits.
-  abbrev pub creates_colimits_of_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃clF : CreatesLimits (Functor.op F)⦄ → CreatesColimits F
-  creates_colimits_of_op F = creates_colimits_of_size_of_op F
-
-  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates limits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
-  abbrev pub creates_colimits_of_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃clF : CreatesLimits (Functor.left_op F)⦄ → CreatesColimits F
-  creates_colimits_of_left_op F = creates_colimits_of_size_of_left_op F
-
-  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates colimits.
-  abbrev pub creates_colimits_of_right_op :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃clF : CreatesLimits (Functor.right_op F)⦄ → CreatesColimits F
-  creates_colimits_of_right_op F = creates_colimits_of_size_of_right_op F
-
-  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates colimits.
-  abbrev pub creates_colimits_of_unop :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃clF : CreatesLimits (Functor.unop F)⦄ → CreatesColimits F
-  creates_colimits_of_unop F = creates_colimits_of_size_of_unop F
-
-  -- If `F : 𝒞 ⥤ 𝒟` creates finite colimits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
-  -- limits.
-  abbrev pub creates_finite_limits_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃cfcF : CreatesFiniteColimits F⦄ → CreatesFiniteLimits (Functor.op F)
-  creates_finite_limits_op F = CreatesFiniteLimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_limits_of_shape_op x F
-
-  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite colimits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite
-  -- limits.
-  abbrev pub creates_finite_limits_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteColimits F⦄ → CreatesFiniteLimits (Functor.left_op F)
-  creates_finite_limits_left_op F = CreatesFiniteLimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_limits_of_shape_left_op x F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite colimits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates
-  -- finite limits.
-  abbrev pub creates_finite_limits_right_op :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cfcF : CreatesFiniteColimits F⦄ → CreatesFiniteLimits (Functor.right_op F)
-  creates_finite_limits_right_op F = CreatesFiniteLimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_limits_of_shape_right_op x F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite colimits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite
-  -- limits.
-  abbrev pub creates_finite_limits_unop :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteColimits F⦄ → CreatesFiniteLimits (Functor.unop F)
-  creates_finite_limits_unop F = CreatesFiniteLimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_limits_of_shape_unop x F
-
-  -- If `F : 𝒞 ⥤ 𝒟` creates finite limits, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
-  -- colimits.
-  abbrev pub creates_finite_colimits_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃cflF : CreatesFiniteLimits F⦄ → CreatesFiniteColimits (Functor.op F)
-  creates_finite_colimits_op F = CreatesFiniteColimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_colimits_of_shape_op x F
-
-  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite limits, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite
-  -- colimits.
-  abbrev pub creates_finite_colimits_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cflF : CreatesFiniteLimits F⦄ → CreatesFiniteColimits (Functor.left_op F)
-  creates_finite_colimits_left_op F = CreatesFiniteColimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_colimits_of_shape_left_op x F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite limits, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite
-  -- colimits.
-  abbrev pub creates_finite_colimits_right_op :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cflF : CreatesFiniteLimits F⦄ → CreatesFiniteColimits (Functor.right_op F)
-  creates_finite_colimits_right_op F = CreatesFiniteColimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_colimits_of_shape_right_op x F
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite limits, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite
-  -- colimits.
-  abbrev pub creates_finite_colimits_unop :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cflF : CreatesFiniteLimits F⦄ → CreatesFiniteColimits (Functor.unop F)
-  creates_finite_colimits_unop F = CreatesFiniteColimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_colimits_of_shape_unop x F
-
-  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite colimits, then `F : 𝒞 ⥤ 𝒟` creates finite
-  -- limits.
-  abbrev pub creates_finite_limits_of_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃cfcF : CreatesFiniteColimits (Functor.op F)⦄ → CreatesFiniteLimits F
-  creates_finite_limits_of_op F = CreatesFiniteLimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_limits_of_shape_of_op x F
-
-  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite colimits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite
-  -- limits.
-  abbrev pub creates_finite_limits_of_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteColimits (Functor.left_op F)⦄ → CreatesFiniteLimits F
-  creates_finite_limits_of_left_op F = CreatesFiniteLimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_limits_of_shape_of_left_op x F
-
-  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates
-  -- finite limits.
-  abbrev pub creates_finite_limits_of_right_op :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cfcF : CreatesFiniteColimits (Functor.right_op F)⦄ → CreatesFiniteLimits F
-  creates_finite_limits_of_right_op F = CreatesFiniteLimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_limits_of_shape_of_right_op x F
-
-  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite colimits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
-  -- limits.
-  abbrev pub creates_finite_limits_of_unop :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteColimits (Functor.unop F)⦄ → CreatesFiniteLimits F
-  creates_finite_limits_of_unop F = CreatesFiniteLimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_limits_of_shape_of_unop x F
-
-  -- If `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite limits, then `F : 𝒞 ⥤ 𝒟` creates finite
-  -- colimits.
-  abbrev pub creates_finite_colimits_of_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃cflF : CreatesFiniteLimits (Functor.op F)⦄ → CreatesFiniteColimits F
-  creates_finite_colimits_of_op F = CreatesFiniteColimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_colimits_of_shape_of_op x F
-
-  -- If `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite limits, then `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite
-  -- colimits.
-  abbrev pub creates_finite_colimits_of_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cflF : CreatesFiniteLimits (Functor.left_op F)⦄ → CreatesFiniteColimits F
-  creates_finite_colimits_of_left_op F = CreatesFiniteColimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_colimits_of_shape_of_left_op x F
-
-  -- If `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite
-  -- colimits.
-  abbrev pub creates_finite_colimits_of_right_op :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cflF : CreatesFiniteLimits (Functor.right_op F)⦄ → CreatesFiniteColimits F
-  creates_finite_colimits_of_right_op F = CreatesFiniteColimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_colimits_of_shape_of_right_op x F
-
-  -- If `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite limits, then `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
-  -- colimits.
-  abbrev pub creates_finite_colimits_of_unop :
-      (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cflF : CreatesFiniteLimits (Functor.unop F)⦄ → CreatesFiniteColimits F
-  creates_finite_colimits_of_unop F = CreatesFiniteColimits.of_defaults λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        let instance ix = fin_category_opposite ⦃𝒥 = x⦄ ⦃finJ = x'⦄ in
-        creates_colimits_of_shape_of_unop x F
-
-  -- If `F : 𝒞 ⥤ 𝒟` creates finite coproducts, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
-  -- products.
-  abbrev pub creates_finite_products_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃cfcF : CreatesFiniteCoproducts F⦄ → CreatesFiniteProducts (Functor.op F)
-  creates_finite_products_op F = CreatesFiniteProducts.of_defaults λ x.
-      let instance cx = x.coded in
-      λ x'.
-        creates_limits_of_shape_op ⌜ Discrete x.carrier ⌝ₛ F
-          ⦃ccosJF = creates_colimits_of_shape_of_equiv
-            (Equivalence.symm (Discrete.opposite x.carrier)) F
-            ⦃ccosJF = CreatesFiniteCoproducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
-
-  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite coproducts, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates
-  -- finite products.
-  abbrev pub creates_finite_products_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteCoproducts F⦄ → CreatesFiniteProducts (Functor.left_op F)
-  creates_finite_products_left_op F = CreatesFiniteProducts.of_defaults λ x.
-      let instance cx = x.coded in
-      λ x'.
-        creates_limits_of_shape_left_op ⌜ Discrete x.carrier ⌝ₛ F
-          ⦃ccosJF = creates_colimits_of_shape_of_equiv
-            (Equivalence.symm (Discrete.opposite x.carrier)) F
-            ⦃ccosJF = CreatesFiniteCoproducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite coproducts, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates
-  -- finite products.
-  abbrev pub creates_finite_products_right_op : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cfcF : CreatesFiniteCoproducts F⦄
-      → CreatesFiniteProducts (Functor.right_op F)
-  creates_finite_products_right_op F = CreatesFiniteProducts.of_defaults λ x.
-      let instance cx = x.coded in
-      λ x'.
-        creates_limits_of_shape_right_op ⌜ Discrete x.carrier ⌝ₛ F
-          ⦃ccosJF = creates_colimits_of_shape_of_equiv
-            (Equivalence.symm (Discrete.opposite x.carrier)) F
-            ⦃ccosJF = CreatesFiniteCoproducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite coproducts, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite
-  -- products.
-  abbrev pub creates_finite_products_unop : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cfcF : CreatesFiniteCoproducts F⦄
-      → CreatesFiniteProducts (Functor.unop F)
-  creates_finite_products_unop F = CreatesFiniteProducts.of_defaults λ x.
-      let instance cx = x.coded in
-      λ x'.
-        creates_limits_of_shape_unop ⌜ Discrete x.carrier ⌝ₛ F
-          ⦃ccosJF = creates_colimits_of_shape_of_equiv
-            (Equivalence.symm (Discrete.opposite x.carrier)) F
-            ⦃ccosJF = CreatesFiniteCoproducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
-
-  -- If `F : 𝒞 ⥤ 𝒟` creates finite products, then `Functor.op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite
-  -- coproducts.
-  abbrev pub creates_finite_coproducts_op :
-      (F : 𝒞 ⥤ 𝒟) ⦃cfpF : CreatesFiniteProducts F⦄ → CreatesFiniteCoproducts (Functor.op F)
-  creates_finite_coproducts_op F = CreatesFiniteCoproducts.of_defaults λ x.
-      let instance cx = x.coded in
-      λ x'.
-        creates_colimits_of_shape_op ⌜ Discrete x.carrier ⌝ₛ F
-          ⦃closJF = creates_limits_of_shape_of_equiv
-            (Equivalence.symm (Discrete.opposite x.carrier)) F
-            ⦃closJF = CreatesFiniteProducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
-
-  -- If `F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates finite products, then `Functor.left_op F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite
-  -- coproducts.
-  abbrev pub creates_finite_coproducts_left_op :
-      (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃cfpF : CreatesFiniteProducts F⦄ → CreatesFiniteCoproducts (Functor.left_op F)
-  creates_finite_coproducts_left_op F = CreatesFiniteCoproducts.of_defaults λ x.
-      let instance cx = x.coded in
-      λ x'.
-        creates_colimits_of_shape_left_op ⌜ Discrete x.carrier ⌝ₛ F
-          ⦃closJF = creates_limits_of_shape_of_equiv
-            (Equivalence.symm (Discrete.opposite x.carrier)) F
-            ⦃closJF = CreatesFiniteProducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` creates finite products, then `Functor.right_op F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ` creates
-  -- finite coproducts.
-  abbrev pub creates_finite_coproducts_right_op : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃cfpF : CreatesFiniteProducts F⦄
-      → CreatesFiniteCoproducts (Functor.right_op F)
-  creates_finite_coproducts_right_op F = CreatesFiniteCoproducts.of_defaults λ x.
-      let instance cx = x.coded in
-      λ x'.
-        creates_colimits_of_shape_right_op ⌜ Discrete x.carrier ⌝ₛ F
-          ⦃closJF = creates_limits_of_shape_of_equiv
-            (Equivalence.symm (Discrete.opposite x.carrier)) F
-            ⦃closJF = CreatesFiniteProducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄
-
-  -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` creates finite products, then `Functor.unop F : 𝒞 ⥤ 𝒟` creates finite
-  -- coproducts.
-  abbrev pub creates_finite_coproducts_unop : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃cfpF : CreatesFiniteProducts F⦄
-      → CreatesFiniteCoproducts (Functor.unop F)
-  creates_finite_coproducts_unop F = CreatesFiniteCoproducts.of_defaults λ x.
-      let instance cx = x.coded in
-      λ x'.
-        creates_colimits_of_shape_unop ⌜ Discrete x.carrier ⌝ₛ F
-          ⦃closJF = creates_limits_of_shape_of_equiv
-            (Equivalence.symm (Discrete.opposite x.carrier)) F
-            ⦃closJF = CreatesFiniteProducts-creates x.carrier ⦃ftJ = x'⦄⦄⦄

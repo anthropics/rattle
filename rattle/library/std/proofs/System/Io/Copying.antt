@@ -1,86 +1,86 @@
+
+
+
+
+
+
+
+
+
+
+
+
+        omega only (counts, is_count, adds, length-append copied more))
+      (copied ++ more, one_more copied more middle steps relays refl,
+      (copied, middle, steps, (counts, rw reader tries, writer ∙ same))
+      (copied, middle, steps, rw (reader, writer) failure)
+      (it.in_ok-relay-2.is ∙ ap Ok it.in-None-relay.is) it.end-reader it.end-writer
+      (it.in_ok-relay-2.is ∙ ap Ok it.in-Some-relay.is) it.wide_sum-total-in-Some.ensures.value
+      (it.in_ok-relay.is ∙ ap Ok it.in-None.is) it.end-reader it.end-writer
+      (it.in_ok-relay.is ∙ ap Ok it.in-Some.is) it.wide_sum-total.ensures.value
+      (it.in_ok-relay.is ∙ ap Ok it.in-Some.is) it.wide_sum-total.ensures.value
+      it.in_err-relay-2.is it.end-reader it.end-writer
+      it.in_err-relay.is it.end-reader it.end-writer
+      let (more, relays, is_count) = subst (λ it. RelaysOnce reads writes_all middle it after) is once in
+      let (tries, same) = subst (λ it. RelaysOnce reads writes_all middle it after) is once in
+      let failure = subst (λ it. RelaysOnce reads writes_all middle it after) is once in
+      → answer ≡ Err error
+      → answer ≡ Ok (Some count)
+      → answer ≡ Ok None
+      → CopiesAll reads writes_all start (Err error) last
+      → CopiesAll reads writes_all start (Ok total) last
+      → HasRelayed reads writes_all start sum after
+      → HasRelayed reads writes_all start total middle
+      → HasRelayed reads writes_all start total middle
+      → HasRelayed reads writes_all start total middle
+      → last.0 ≡ after.0
+      → last.0 ≡ after.0
+      → last.1 ≡ after.1
+      → last.1 ≡ after.1
+      → RelaysOnce reads writes_all middle answer after
+      → RelaysOnce reads writes_all middle answer after
+      → RelaysOnce reads writes_all middle answer after
+      → sum ≡ min (total + count) (2 ^ 64 - 1)
+    ends g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader-2.invariant it.relay-2.ensures.value
+    ends g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader.invariant it.relay.ensures.value
+    fails g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader-2.invariant it.relay-2.ensures.value
+    fails g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader.invariant it.relay.ensures.value
+    goes_on g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader-2.invariant it.relay-2.ensures.value
+    goes_on g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader.invariant it.relay.ensures.value
+    goes_on g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader.invariant it.relay.ensures.value
+  ends : {middle after last : R × W} {total : ℕ} {answer : Answer (Option ℕ)}
+  ends {middle} {after} (copied, steps, counts) once is reader writer =
+  fails : {middle after last : R × W} {total error : ℕ} {answer : Answer (Option ℕ)}
+  fails {middle} {after} (copied, steps, _) once is reader writer =
+  goes_on : {middle after : R × W} {total count sum : ℕ} {answer : Answer (Option ℕ)}
+  goes_on {middle} {after} (copied, steps, counts) once is adds =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the tactic leaves of `io::copy`.
-from RattleGenerated.Prelude use ThisTarget
-mod Copying {𝓁} ⦃this_target : ThisTarget⦄ where
+from native.List use length-append
 from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌
-use Rattle.std.crate.needs {𝓁} as needs
 from Rattle.std.specs.System.Io.Copying use HasRelayed, RelaysOnce
 from Rattle.std.specs.System.Io.Streams use Answer, CopiesAll, Reading, Writing, no_step, one_more
 from RattleGenerated.Prelude use Err, None, Ok, Option, Some
-from native.List use length-append
+from RattleGenerated.Prelude use ThisTarget
 from std.List use [], ◌++◌
 from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
-
-mod _ {R W : Type 0} (reads : Reading R ℕ) (writes_all : Writing W (Unit {0})) (start : R × W) where
-  goes_on : {middle after : R × W} {total count sum : ℕ} {answer : Answer (Option ℕ)}
-      → HasRelayed reads writes_all start total middle
-      → RelaysOnce reads writes_all middle answer after
-      → answer ≡ Ok (Some count)
-      → sum ≡ min (total + count) (2 ^ 64 - 1)
-      → HasRelayed reads writes_all start sum after
-  goes_on {middle} {after} (copied, steps, counts) once is adds =
-      let (more, relays, is_count) = subst (λ it. RelaysOnce reads writes_all middle it after) is once in
-      (copied ++ more, one_more copied more middle steps relays refl,
-        omega only (counts, is_count, adds, length-append copied more))
-
-  ends : {middle after last : R × W} {total : ℕ} {answer : Answer (Option ℕ)}
-      → HasRelayed reads writes_all start total middle
-      → RelaysOnce reads writes_all middle answer after
-      → answer ≡ Ok None
-      → last.0 ≡ after.0
-      → last.1 ≡ after.1
-      → CopiesAll reads writes_all start (Ok total) last
-  ends {middle} {after} (copied, steps, counts) once is reader writer =
-      let (tries, same) = subst (λ it. RelaysOnce reads writes_all middle it after) is once in
-      (copied, middle, steps, (counts, rw reader tries, writer ∙ same))
-
-  fails : {middle after last : R × W} {total error : ℕ} {answer : Answer (Option ℕ)}
-      → HasRelayed reads writes_all start total middle
-      → RelaysOnce reads writes_all middle answer after
-      → answer ≡ Err error
-      → last.0 ≡ after.0
-      → last.1 ≡ after.1
-      → CopiesAll reads writes_all start (Err error) last
-  fails {middle} {after} (copied, steps, _) once is reader writer =
-      let failure = subst (λ it. RelaysOnce reads writes_all middle it after) is once in
-      (copied, middle, steps, rw (reader, writer) failure)
-
-pub io-util-copy-loop-reader-init : needs.io-util-copy-loop-reader-init-goal
-io-util-copy-loop-reader-init _ _ = ([], no_step, refl)
-
-pub io-util-copy-returns-in_err-relay : needs.io-util-copy-returns-in_err-relay-goal
-io-util-copy-returns-in_err-relay g it =
-    fails g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader.invariant it.relay.ensures.value
-      it.in_err-relay.is it.end-reader it.end-writer
-
-pub io-util-copy-returns-else-relay : needs.io-util-copy-returns-else-relay-goal
-io-util-copy-returns-else-relay g it =
-    ends g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader.invariant it.relay.ensures.value
-      (it.in_ok-relay.is ∙ ap Ok it.in-None.is) it.end-reader it.end-writer
-
-pub io-util-copy-loop-reader-preserved : needs.io-util-copy-loop-reader-preserved-goal
-io-util-copy-loop-reader-preserved g it =
-    goes_on g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader.invariant it.relay.ensures.value
-      (it.in_ok-relay.is ∙ ap Ok it.in-Some.is) it.wide_sum-total.ensures.value
-
-pub io-util-copy-loop-reader-2-init : needs.io-util-copy-loop-reader-2-init-goal
 io-util-copy-loop-reader-2-init g it =
-    goes_on g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader.invariant it.relay.ensures.value
-      (it.in_ok-relay.is ∙ ap Ok it.in-Some.is) it.wide_sum-total.ensures.value
-
-pub io-util-copy-returns-in_err-relay-2 : needs.io-util-copy-returns-in_err-relay-2-goal
-io-util-copy-returns-in_err-relay-2 g it =
-    fails g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader-2.invariant it.relay-2.ensures.value
-      it.in_err-relay-2.is it.end-reader it.end-writer
-
-pub io-util-copy-loop-reader-2-preserved : needs.io-util-copy-loop-reader-2-preserved-goal
 io-util-copy-loop-reader-2-preserved g it =
-    goes_on g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader-2.invariant it.relay-2.ensures.value
-      (it.in_ok-relay-2.is ∙ ap Ok it.in-Some-relay.is) it.wide_sum-total-in-Some.ensures.value
-
-pub io-util-copy-returns : needs.io-util-copy-returns-goal
+io-util-copy-loop-reader-init _ _ = ([], no_step, refl)
+io-util-copy-loop-reader-preserved g it =
 io-util-copy-returns g it =
-    ends g.R-Read.read_gives g.W-Write.write_all_gives _ it.loop-reader-2.invariant it.relay-2.ensures.value
-      (it.in_ok-relay-2.is ∙ ap Ok it.in-None-relay.is) it.end-reader it.end-writer
+io-util-copy-returns-else-relay g it =
+io-util-copy-returns-in_err-relay g it =
+io-util-copy-returns-in_err-relay-2 g it =
+mod _ {R W : Type 0} (reads : Reading R ℕ) (writes_all : Writing W (Unit {0})) (start : R × W) where
+mod Copying {𝓁} ⦃this_target : ThisTarget⦄ where
+pub io-util-copy-loop-reader-2-init : needs.io-util-copy-loop-reader-2-init-goal
+pub io-util-copy-loop-reader-2-preserved : needs.io-util-copy-loop-reader-2-preserved-goal
+pub io-util-copy-loop-reader-init : needs.io-util-copy-loop-reader-init-goal
+pub io-util-copy-loop-reader-preserved : needs.io-util-copy-loop-reader-preserved-goal
+pub io-util-copy-returns : needs.io-util-copy-returns-goal
+pub io-util-copy-returns-else-relay : needs.io-util-copy-returns-else-relay-goal
+pub io-util-copy-returns-in_err-relay : needs.io-util-copy-returns-in_err-relay-goal
+pub io-util-copy-returns-in_err-relay-2 : needs.io-util-copy-returns-in_err-relay-2-goal
+use Rattle.std.crate.needs {𝓁} as needs

@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `ExpectedType`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/expected_type.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `argument-of-a-printed-blank` | `ArgumentOfAPrintedBlank` | An argument of a printed blank, as in `?0 k (i ∨ j)`, has to be typed, and is a dimension, a cofibration or a proof. `blank`: the blank, as it is written. | `blank: Quoted`; `argument_is: BinderSort` |
 | `argument-of-a-recursive-field-in-no-universe` | `ArgumentOfARecursiveFieldInNoUniverse` | The type of an argument of a recursive field, a `B` of `(ȳ : B̄) → X ē`, lies in no universe. | `argument: Option<NamedItem>`; `argument_is: Sortless`; `only_lines: Option<OnlyLines>` |
 | `b-of-a-v-type-in-no-universe` | `BOfAVTypeInNoUniverse` | The `B` of a V type `V r A B e` lies in no universe. | `b_is: Sortless`; `only_lines: Option<OnlyLines>` |
@@ -30,3 +28,5 @@ Declared in `crates/antt-elab/src/matter/expected_type.rs`. What the columns are
 | `type-of-a-record-declaration-is-no-universe` | `TypeOfARecordDeclarationIsNoUniverse` | What stands after the colon of a `record` declaration is not `Type ℓ`. | none |
 | `type-of-an-axiom-is-a-pretype` | `TypeOfAnAxiomIsAPretype` | The type of an `axiom` is a pretype. The error's place is the type as it is written. `as_written`: The type is a pretype as it is written. Else it becomes one only with the parameters of the `mod _` blocks around the axiom, which lead it. | `axiom: NamedItem`; `as_written: bool` |
 | `unfold-in-of-no-type` | `UnfoldInOfNoType` | What follows the `in` of an `unfold … in` that is read as a type is in no universe. `sort`: `None`: it is a pretype. | `sort: Option<BinderSort>` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

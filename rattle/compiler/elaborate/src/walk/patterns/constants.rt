@@ -1,183 +1,183 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Comparing a place with a pattern's constant.
 
-ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, Settles };
-ghost {
-  from Rattle.elaborate.specs.Internal.Walking use
-    CanExit, Has, HasCallee, HasExpr, HasTy, HasTys, HasValue, IsReady, Keeps
-};
-ghost { from RattleLemmas.Options use IfSome };
 
-use crate::Error;
-use crate::draft::Depth;
-use crate::op::{Callee, Name, Rvalue, Value};
-use crate::place::Place;
-use crate::walk::Walk;
-use crate::walk::places::Need;
-use crate::walk::task::Task;
-use crate::walk::tasks::{Tasks, then};
-use base::Span;
-use body::BinaryOp;
-use typeck::Expr;
-use types::{Access, Head, LangItem, Origin, Ty};
-use walk::Preorder;
 
-impl<'a> Walk<'a> {
-    pub(crate) fn compare(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        span: Span,
-        place: Place,
-        op: BinaryOp,
-        constant: Value,
-        target: Option<Depth>,
-    )
-        requires place { Has self.old place }
-        requires target { CanExit self.old target }
-        requires known { IsReady self.old × HasValue self.old constant }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let holds = self.temporary(span, self.cx.types.boolean());
-        self.assign(
-            span,
-            holds,
-            Rvalue::Binary(op, Value::Copy(place), constant),
-        );
-        self.go_on_if(todo, span, Name::None, Value::Move(holds), target);
-    }
 
-    /// An `==` that compares field by field, as a pattern does. This doesn't look inside a derived impl.
-    fn structural_equality(&mut self, span: Span, ty: Ty) -> Option<Callee>
-        requires known { IsReady self.old × HasTy self.old ty }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { IfSome result (HasCallee self.new) }
-    {
-        let boolean = self.cx.types.boolean();
-        if self.cx.witness(LangItem::PartialEq, ty).is_some() {
-            let (_, lawful) = self.find_method(span, LangItem::PartialEq, ty, None, boolean)?;
-            return self.unless_written(span, lawful);
-        }
-        let (_, loose) = self.find_method(span, LangItem::LoosePartialEq, ty, Some(ty), boolean)?;
-        self.unless_written(span, loose)
-    }
 
-    fn unless_written(&mut self, span: Span, equals: Callee) -> Option<Callee>
-        requires known { IsReady self.old × HasCallee self.old equals }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { IfSome result (HasCallee self.new) }
-    {
-        if let Callee::Item(_, arguments) = equals
-            && self.has_written_impl(self.open.draft.types(arguments))
-        {
-            self.cx.report(span, Error::UnmatchableConstant);
-            return None;
-        }
-        Some(equals)
-    }
 
-    /// Of `core`'s, only the one for function pointers counts, since a function may have several addresses.
-    fn has_written_impl(&self, arguments: &[Ty]) -> bool
-        requires known { IsReady self.now × HasTys self.now arguments.now }
-    {
-        let mut walk = Preorder::over(arguments);
-        while let Some(part) = walk.next() {
-            if self.is_written_equality(part) {
-                return true;
-            }
-            walk.enter(self.cx.types.children(part));
-        }
-        false
-    }
 
-    fn is_written_equality(&self, witness: Ty) -> bool
-        requires known { IsReady self.now × HasTy self.now witness }
-    {
-        let Head::Impl(id) = self.cx.types.head(witness) else {
-            return false;
-        };
-        let (item, it) = (self.cx.types.item(id), self.cx.types.impl_of(id));
-        if item.lang() == Some(LangItem::PartialEqForFnPtr) {
-            return true;
-        }
-        if let Some(bound) = it.implements()
-            && let Head::Bound { trait_id, .. } = item.table().head_at(bound)
-        {
-            return (Some(trait_id) == self.cx.types.lang(LangItem::PartialEq)
-                || Some(trait_id) == self.cx.types.lang(LangItem::LoosePartialEq))
+
+
+
+
                 && it.origin() != Origin::Derived
                 && Some(item.krate()) != self.cx.crate_of(LangItem::PartialEq);
-        }
-        false
-    }
-
-    pub(super) fn compare_by_impl(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        span: Span,
-        place: Place,
-        constant: Expr,
-        target: Option<Depth>,
-    )
-        requires place { Has self.old place }
-        requires target { CanExit self.old target }
-        requires known { IsReady self.old × HasExpr self.old constant }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let (ty, holds) = (
-            self.tree.ty(constant),
-            self.temporary(span, self.cx.types.boolean()),
-        );
-        let Some(equals) = self.structural_equality(span, ty) else {
+                return true;
+                || Some(trait_id) == self.cx.types.lang(LangItem::LoosePartialEq))
+            && !self.cx.is_trivial(ty)
+            && let Head::Bound { trait_id, .. } = item.table().head_at(bound)
+            && let Some(forget) = self.core_function(span, &["mem"], "forget", &[ty, witness])
+            && let Some(witness) = self.cx.witness(LangItem::Drop, ty)
+            && self.has_written_impl(self.open.draft.types(arguments))
+            holds,
+            if self.is_written_equality(part) {
+            let (_, lawful) = self.find_method(span, LangItem::PartialEq, ty, None, boolean)?;
+            return (Some(trait_id) == self.cx.types.lang(LangItem::PartialEq)
+            return false;
+            return None;
+            return self.unless_written(span, lawful);
+            return true;
             return;
-        };
-
-        self.open.draft.open_scope(span);
-        then!(self, todo, after self.place(todo, constant, Need::Read), [
+            Rvalue::Binary(op, Value::Copy(place), constant),
+            self.borrowed(span, Access::Shared, place),
+            self.borrowed(span, Access::Shared, wanted),
+            self.call_into_temporary(span, self.cx.types.unit(), forget, &[Value::Move(constant)]);
+            self.cx.report(span, Error::UnmatchableConstant);
+            self.temporary(span, self.cx.types.boolean()),
+            self.tree.ty(constant),
+            span,
             Task::CallEquals(span, holds, equals, place),
             Task::CloseScope(span),
             Task::Give(Value::Move(holds)),
             Task::GoOnIf(span, Name::None, target),
-        ]);
-    }
-
-    pub(crate) fn call_equals(
+            walk.enter(self.cx.types.children(part));
+            }
         &mut self,
-        span: Span,
-        holds: Place,
-        equals: Callee,
-        place: Place,
-        wanted: Place,
-    )
-        requires places { Has self.old holds × Has self.old place × Has self.old wanted }
-        requires equals { HasCallee self.old equals }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        let operands = [
-            self.borrowed(span, Access::Shared, place),
-            self.borrowed(span, Access::Shared, wanted),
+        &mut self,
+        &mut self,
+        );
+        );
+        ]);
         ];
-        self.push_call(span, holds, equals, &operands);
-        self.forget_constant(span, wanted);
-    }
-
-    /// A pattern makes no value, so it runs no destructor.
-    fn forget_constant(&mut self, span: Span, constant: Place)
-        requires constant { Has self.old constant }
-        requires known { IsReady self.old }
+        constant: Expr,
+        constant: Value,
+        ensures has { IfSome result (HasCallee self.new) }
+        ensures has { IfSome result (HasCallee self.new) }
+        ensures keeps { Keeps self.old self.new }
+        ensures keeps { Keeps self.old self.new }
         ensures { Keeps self.old self.new }
-    {
-        let ty = self.ty_of(constant);
+        ensures { Keeps self.old self.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        equals: Callee,
+        false
+        false
+        holds: Place,
+        if item.lang() == Some(LangItem::PartialEqForFnPtr) {
+        if let Callee::Item(_, arguments) = equals
+        if let Some(bound) = it.implements()
+        if self.cx.witness(LangItem::PartialEq, ty).is_some() {
         if self.open.draft.places().root(constant) == constant
-            && !self.cx.is_trivial(ty)
-            && let Some(witness) = self.cx.witness(LangItem::Drop, ty)
-            && let Some(forget) = self.core_function(span, &["mem"], "forget", &[ty, witness])
+        let (_, loose) = self.find_method(span, LangItem::LoosePartialEq, ty, Some(ty), boolean)?;
+        let (item, it) = (self.cx.types.item(id), self.cx.types.impl_of(id));
+        let (ty, holds) = (
+        let boolean = self.cx.types.boolean();
+        let Head::Impl(id) = self.cx.types.head(witness) else {
+        let holds = self.temporary(span, self.cx.types.boolean());
+        let mut walk = Preorder::over(arguments);
+        let operands = [
+        let Some(equals) = self.structural_equality(span, ty) else {
+        let ty = self.ty_of(constant);
+        op: BinaryOp,
+        place: Place,
+        place: Place,
+        place: Place,
+        requires constant { Has self.old constant }
+        requires equals { HasCallee self.old equals }
+        requires known { IsReady self.now × HasTy self.now witness }
+        requires known { IsReady self.now × HasTys self.now arguments.now }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old × HasCallee self.old equals }
+        requires known { IsReady self.old × HasExpr self.old constant }
+        requires known { IsReady self.old × HasTy self.old ty }
+        requires known { IsReady self.old × HasValue self.old constant }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires places { Has self.old holds × Has self.old place × Has self.old wanted }
+        requires target { CanExit self.old target }
+        requires target { CanExit self.old target }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        self.assign(
+        self.forget_constant(span, wanted);
+        self.go_on_if(todo, span, Name::None, Value::Move(holds), target);
+        self.open.draft.open_scope(span);
+        self.push_call(span, holds, equals, &operands);
+        self.unless_written(span, loose)
+        Some(equals)
+        span: Span,
+        span: Span,
+        span: Span,
+        target: Option<Depth>,
+        target: Option<Depth>,
+        then!(self, todo, after self.place(todo, constant, Need::Read), [
+        todo: &mut Tasks<'a>,
+        todo: &mut Tasks<'a>,
+        wanted: Place,
+        while let Some(part) = walk.next() {
         {
-            self.call_into_temporary(span, self.cx.types.unit(), forget, &[Value::Move(constant)]);
+        {
+        {
         }
+        }
+        }
+        }
+        }
+        }
+        };
+        };
+    )
+    )
+    )
+    /// A pattern makes no value, so it runs no destructor.
+    /// An `==` that compares field by field, as a pattern does. This doesn't look inside a derived impl.
+    /// Of `core`'s, only the one for function pointers counts, since a function may have several addresses.
+    CanExit, Has, HasCallee, HasExpr, HasTy, HasTys, HasValue, IsReady, Keeps
+    fn forget_constant(&mut self, span: Span, constant: Place)
+    fn has_written_impl(&self, arguments: &[Ty]) -> bool
+    fn is_written_equality(&self, witness: Ty) -> bool
+    fn structural_equality(&mut self, span: Span, ty: Ty) -> Option<Callee>
+    fn unless_written(&mut self, span: Span, equals: Callee) -> Option<Callee>
+    pub(crate) fn call_equals(
+    pub(crate) fn compare(
+    pub(super) fn compare_by_impl(
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.elaborate.specs.Internal.Walking use
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Comparing a place with a pattern's constant.
+ghost {
+ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, Settles };
+ghost { from RattleLemmas.Options use IfSome };
+impl<'a> Walk<'a> {
+use base::Span;
+use body::BinaryOp;
+use crate::draft::Depth;
+use crate::Error;
+use crate::op::{Callee, Name, Rvalue, Value};
+use crate::place::Place;
+use crate::walk::places::Need;
+use crate::walk::task::Task;
+use crate::walk::tasks::{Tasks, then};
+use crate::walk::Walk;
+use typeck::Expr;
+use types::{Access, Head, LangItem, Origin, Ty};
+use walk::Preorder;
 }
+};

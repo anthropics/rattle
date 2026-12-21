@@ -1,6 +1,12 @@
--- What crates assume of each call is what Linux's table has.
 
-mod EverySignature {𝓁} where
+
+          (drop 7 (known_linux limits).facts)
+          (λ (it : HostFact (linux_host limits)). of_the_host it.id it.Holds)
+      ≡ map
+    → map (λ (it : String × _). makes_system_call it.0 (named it.0)) all_shapes
+-- What crates assume of each call is what Linux's table has.
+every_signature : (limits : CompilationConfig)
+every_signature _ = refl
 from Prim.Native.String use String
 from RattleDescriptions.Linking.HostFacts {𝓁} use makes_system_call
 from RattleDescriptions.Use {𝓁} use of_the_host
@@ -12,11 +18,5 @@ from RattleLinuxSignatures.Signatures use all_shapes, named
 from RattleStatements.Linking.Programs {𝓁} use HostFact
 from std.List use drop, map
 from std.Path use refl, ◌≡◌
-
-every_signature : (limits : CompilationConfig)
-    → map (λ (it : String × _). makes_system_call it.0 (named it.0)) all_shapes
-      ≡ map
-          (λ (it : HostFact (linux_host limits)). of_the_host it.id it.Holds)
-          (drop 7 (known_linux limits).facts)
+mod EverySignature {𝓁} where
 unfolding call_table
-every_signature _ = refl

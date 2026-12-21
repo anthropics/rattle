@@ -1,59 +1,59 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- s4 §4.13: what a tactic's look-up finds may take a variable that the call cannot name.
-data N : Type 0 where
-  z : N
-  s : N → N
 
-record C : Type 0 where
+
+
+
+
+
+
+
+
+
+
+
+
+
+    instance of_k : C
+    instance of_k : C
+    of_k = record { c = k }
+    of_k = record { c = k }
   c : N
-
-f : N → N
-f n = z
-
-h : N → N
-h n = z
-
-by_c : ⦃c : C⦄ → (n : N) → Path N (f n) (h c.c)
-unfolding f h
-by_c n = λ _. z
-
-h_z : (n : N) → Path N (h n) z
-unfolding h
-h_z n = λ _. z
-
-mod _ (k : N) where
-  instance abbrev of_k : C
-  of_k = record { c = k }
-
-  named : (a : N) → Path N (f a) z
-  named a = simp (by_c, h_z)
-
   hidden : (k : N) → Path N (f k) z
   hidden k = simp (by_c, h_z)
-
+  instance abbrev of_k : C
+  named : (a : N) → Path N (f a) z
+  named a = simp (by_c, h_z)
+  of_k = record { c = k }
+  q : Q n
+  s : N → N
   split : (a : N) → Path N (f a) z
   split a = elim k [ z ↦ simp (by_c, h_z) | s _ ↦ simp (by_c, h_z) ]
-
-in_a_where_block : N → (a : N) → Path N (f a) z
-in_a_where_block k = λ k. simp (by_c, h_z)
   where
-    instance of_k : C
-    of_k = record { c = k }
-
-data Q (n : N) : Type 0 where
-  q : Q n
-
-by_q : ⦃c : C⦄ → (n : N) → Q c.c → Path N (f n) z
-unfolding f
-by_q n _ = λ _. z
-
+  where
+  z : N
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- s4 §4.13: what a tactic's look-up finds may take a variable that the call cannot name.
+-- SPDX-License-Identifier: Apache-2.0
 any_q : (n : N) → Q n
 any_q n = q
-
+by_c : ⦃c : C⦄ → (n : N) → Path N (f n) (h c.c)
+by_c n = λ _. z
+by_q : ⦃c : C⦄ → (n : N) → Q c.c → Path N (f n) z
+by_q n _ = λ _. z
+data N : Type 0 where
+data Q (n : N) : Type 0 where
+f : N → N
+f n = z
+h : N → N
+h n = z
+h_z : (n : N) → Path N (h n) z
+h_z n = λ _. z
+in_a_where_block : N → (a : N) → Path N (f a) z
+in_a_where_block k = λ k. simp (by_c, h_z)
 kept_out : N → (a : N) → Path N (f a) z
 kept_out k a = search only (by_q, any_q)
-  where
-    instance of_k : C
-    of_k = record { c = k }
+mod _ (k : N) where
+record C : Type 0 where
+unfolding f
+unfolding f h
+unfolding h

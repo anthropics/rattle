@@ -1,90 +1,90 @@
+
+
+
+
+
+
+
+                    known.scalar_type-ty.ensures.form))),
+                    rw known.unwrap.ensures.value at known.scalar.ensures.value,
+                  (remembers_more _ _ _ _ _ (refl, refl) (remembers_room _ _ _ _ _ (refl, refl)))
+                  inr (known.scalar_type-ty.ensures.exists, known.unwrap.result,
+                rw (v11.entries-is, v11.push.ensures.items, v11.grow.ensures.value)
+                rw count (
+              (omega only (had.inside, known.remember.ensures.room));
+              rw (length_next _ _) (omega only count));
+            (omega only (rw (greatest-push suc _ term) at had.inside));
+            (one_more_lasts _ _ last (
+            learns _ known.args.term known.args.known _ _ had.only known.remember.ensures.meaning;
+            rw (greatest-push suc _ known.args.term)
+            | inl v11 ↦
+            | inr v11 ↦ rw v11.entries-is (remembers_nothing _ _ _)
+          ])),
+          let (last, count) = term-holds in
+          remembers_set _ known.args.term known.args.known _ (elim (known).if-len-term.branch [
+          rw (known.put.ensures.items, length-set _ _ _)
+          rw known.push.ensures.items
+        inside =
+        only =
+        refl))
+      (rw known.put.ensures.items (
+      holds =
+      inside =
+      let had = known.invariant_of-self.invariant in
+      only = rw known.put.ensures.items (forgets _ _ term _ (refl, refl) had.only);
+      rw known.push.ensures.items (record {
+      starts = omega;
+      stays = grind_qf;
+      });
+    forgets, learns, one_more_lasts, remembers_more, remembers_nothing, remembers_room,
+    goal.from_code-forms-forget-loop-learned-preserved-goal
+    goal.from_code-forms-impl-Forms-new-invariant_of-result-goal
+    goal.from_code-forms-impl-Forms-remember-invariant_of-self-goal
+    goal.from_code-forms-remember-returns-clause-meaning-goal
+    goal.from_code-forms-scalars-loop-term-preserved-goal
+    inside = omega only (nothing_is_needed suc);
+    let had = rw (rw known.in-Some.is at known.pop.ensures.value) at known.loop-learned.invariant in
+    let had = rw (rw known.in-Some.is at known.pop.ensures.value) at known.loop-learned.invariant in
+    let term = known.in-Some.field-0 in
+    let term-holds = term-loop.holds in
+    let term-loop = known.loop-term.invariant in
+    loops.ranged_at (known.loop-term.term + 1) grind_qf (record {
+    omega only (rw (greatest-push suc _ known.in-Some.field-0) at had.inside)
+    only = λ term entry found. inl (known.scalars.ensures.value term entry found);
+    record {
+    remembers_set
+    simp known.len.ensures.value
+    }
+    })
+  invariant =
+  invariant = rw known.new.ensures.value (record {
+  });
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Forms {𝓁} ⦃this_target : ThisTarget⦄ where
+from native.List use length-set
 from Prim.Native.Nat use suc, ◌+◌, ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
 from Rattle.flat.specs.Lemmas.Readers.Code.Forms use
-    forgets, learns, one_more_lasts, remembers_more, remembers_nothing, remembers_room,
-    remembers_set
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.Loops as loops
+from RattleGenerated.Prelude use ThisTarget
 from RattleLists.Ends use length_next
 from RattleLists.Greatest use greatest-push, nothing_is_needed
-from native.List use length-set
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl
-
-pub from_code-forms-forget-put-requires : goal.from_code-forms-forget-put-requires-goal
-from_code-forms-forget-put-requires known =
-    let had = rw (rw known.in-Some.is at known.pop.ensures.value) at known.loop-learned.invariant in
-    omega only (rw (greatest-push suc _ known.in-Some.field-0) at had.inside)
-
-pub from_code-forms-forget-loop-learned-preserved :
-    goal.from_code-forms-forget-loop-learned-preserved-goal
 from_code-forms-forget-loop-learned-preserved known =
-    let term = known.in-Some.field-0 in
-    let had = rw (rw known.in-Some.is at known.pop.ensures.value) at known.loop-learned.invariant in
-    record {
-      only = rw known.put.ensures.items (forgets _ _ term _ (refl, refl) had.only);
-      inside =
-          rw (known.put.ensures.items, length-set _ _ _)
-            (omega only (rw (greatest-push suc _ term) at had.inside));
-    }
-
-pub from_code-forms-impl-Forms-new-invariant_of-result :
-    goal.from_code-forms-impl-Forms-new-invariant_of-result-goal
+from_code-forms-forget-put-requires known =
 from_code-forms-impl-Forms-new-invariant_of-result known = record {
-  invariant = rw known.new.ensures.value (record {
-    only = λ term entry found. inl (known.scalars.ensures.value term entry found);
-    inside = omega only (nothing_is_needed suc);
-  });
-}
-
-pub from_code-forms-impl-Forms-remember-invariant_of-self :
-    goal.from_code-forms-impl-Forms-remember-invariant_of-self-goal
 from_code-forms-impl-Forms-remember-invariant_of-self known = record {
-  invariant =
-      let had = known.invariant_of-self.invariant in
-      rw known.push.ensures.items (record {
-        only =
-            learns _ known.args.term known.args.known _ _ had.only known.remember.ensures.meaning;
-        inside =
-            rw (greatest-push suc _ known.args.term)
-              (omega only (had.inside, known.remember.ensures.room));
-      });
-}
-
-pub from_code-forms-remember-returns-clause-meaning :
-    goal.from_code-forms-remember-returns-clause-meaning-goal
 from_code-forms-remember-returns-clause-meaning known = bridge.but known.len.result (
-    simp known.len.ensures.value
-      (rw known.put.ensures.items (
-          remembers_set _ known.args.term known.args.known _ (elim (known).if-len-term.branch [
-            | inl v11 ↦
-                rw (v11.entries-is, v11.push.ensures.items, v11.grow.ensures.value)
-                  (remembers_more _ _ _ _ _ (refl, refl) (remembers_room _ _ _ _ _ (refl, refl)))
-            | inr v11 ↦ rw v11.entries-is (remembers_nothing _ _ _)
-          ])),
-        refl))
-
-pub from_code-forms-scalars-loop-term-preserved :
-    goal.from_code-forms-scalars-loop-term-preserved-goal
 from_code-forms-scalars-loop-term-preserved known =
-    let term-loop = known.loop-term.invariant in
-    let term-holds = term-loop.holds in
-    loops.ranged_at (known.loop-term.term + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let (last, count) = term-holds in
-          rw known.push.ensures.items
-            (one_more_lasts _ _ last (
-                rw count (
-                  inr (known.scalar_type-ty.ensures.exists, known.unwrap.result,
-                    rw known.unwrap.ensures.value at known.scalar.ensures.value,
-                    known.scalar_type-ty.ensures.form))),
-              rw (length_next _ _) (omega only count));
-    })
+mod Forms {𝓁} ⦃this_target : ThisTarget⦄ where
+pub from_code-forms-forget-loop-learned-preserved :
+pub from_code-forms-forget-put-requires : goal.from_code-forms-forget-put-requires-goal
+pub from_code-forms-impl-Forms-new-invariant_of-result :
+pub from_code-forms-impl-Forms-remember-invariant_of-self :
+pub from_code-forms-remember-returns-clause-meaning :
+pub from_code-forms-scalars-loop-term-preserved :
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}

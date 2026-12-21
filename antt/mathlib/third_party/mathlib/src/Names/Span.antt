@@ -1,27 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Span`.
 
-pub from mathlib.CategoryTheory.Bicategory.Span.Basic use Span
-pub from mathlib.CategoryTheory.Bicategory.Span.Basic.Span use
-    Hom, SpanBicat, category, coded, comp, comp-apex, comp-hom, comp-l, comp-r, has_pullback_rl,
-    hom_ext, hom_ext_iff, id, id-apex, id-hom, id-l, id-r, is_stable_under_base_change_along_l,
-    is_stable_under_base_change_along_r, mk_iso, mk_iso-hom-hom, mk_iso-inv-hom, wl, wr
-pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Span use
-    Finsupp-linear_combination-repr, repr_def
-unfoldable pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Span use repr
-pub mod Hom where
-  pub from mathlib.CategoryTheory.Bicategory.Span.Basic.Span.Hom use
-      coded, hom-l, hom-l_assoc, hom-r, hom-r_assoc
-pub mod SpanBicat where
-  pub from mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat use
+
+
       apex_iso, apex_iso-hom, apex_iso-inv, apex_iso_refl, associator-hom-hom-πᵣ-πᵣ,
+      associator, comp_lift_apex, is_limit_comp_pullback_cone, left_unitor, right_unitor, πᵣ, πₗ
       associator-hom-hom-πᵣ-πᵣ_assoc, associator-hom-hom-πᵣ-πₗ, associator-hom-hom-πᵣ-πₗ_assoc,
       associator-hom-hom-πₗ, associator-hom-hom-πₗ_assoc, associator-inv-hom-πᵣ,
       associator-inv-hom-πᵣ_assoc, associator-inv-hom-πₗ-πᵣ, associator-inv-hom-πₗ-πᵣ_assoc,
       associator-inv-hom-πₗ-πₗ, associator-inv-hom-πₗ-πₗ_assoc, bicategory, category_hom,
       category_struct, coded, comp-hom_ext_apex, comp-hom_ext_apex_iff, comp-l, comp-l_assoc,
+      coded, hom-l, hom-l_assoc, hom-r, hom-r_assoc
       comp-r, comp-r_assoc, comp_comm, comp_comm_assoc, comp_lift, comp_lift-hom, comp_lift-hom-πᵣ,
       comp_lift-hom-πₗ, comp_lift_apex-πᵣ, comp_lift_apex-πᵣ_assoc, comp_lift_apex-πₗ,
       comp_lift_apex-πₗ_assoc, comp_pullback_cone, comp_pullback_cone-fst, comp_pullback_cone-pt,
@@ -34,12 +22,16 @@ pub mod SpanBicat where
       whisker_left-hom-πᵣ, whisker_left-hom-πᵣ_assoc, whisker_left-hom-πₗ,
       whisker_left-hom-πₗ_assoc, whisker_right-hom-πᵣ, whisker_right-hom-πᵣ_assoc,
       whisker_right-hom-πₗ, whisker_right-hom-πₗ_assoc
-  unfoldable pub from mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat use
-      associator, comp_lift_apex, is_limit_comp_pullback_cone, left_unitor, right_unitor, πᵣ, πₗ
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Bicategory.Span.Basic.Span.Hom.hom-l_assoc,
+    Finsupp-linear_combination-repr, repr_def
+    Hom, SpanBicat, category, coded, comp, comp-apex, comp-hom, comp-l, comp-r, has_pullback_rl,
+    hom_ext, hom_ext_iff, id, id-apex, id-hom, id-l, id-r, is_stable_under_base_change_along_l,
+    is_stable_under_base_change_along_r, mk_iso, mk_iso-hom-hom, mk_iso-inv-hom, wl, wr
+    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.comp-hom,
+    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.has_pullback_rl,
     mathlib.CategoryTheory.Bicategory.Span.Basic.Span.Hom.hom-r_assoc,
+    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.id-hom,
+    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.is_stable_under_base_change_along_l,
+    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.is_stable_under_base_change_along_r)
     mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat.apex_iso_refl,
     mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat.associator-hom-hom-πᵣ-πᵣ,
     mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat.associator-hom-hom-πᵣ-πᵣ_assoc,
@@ -88,11 +80,19 @@ pub ruleset simps = (mathlib.CategoryTheory.Bicategory.Span.Basic.Span.Hom.hom-l
     mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat.whisker_right-hom-πᵣ_assoc,
     mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat.whisker_right-hom-πₗ,
     mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat.whisker_right-hom-πₗ_assoc,
-    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.comp-hom,
-    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.id-hom,
     mathlib.LinearAlgebra.Finsupp.LinearCombination.Span.Finsupp-linear_combination-repr)
-
+  pub from mathlib.CategoryTheory.Bicategory.Span.Basic.Span.Hom use
+  pub from mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat use
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat use
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `Span`.
+-- ── rulesets
+pub from mathlib.CategoryTheory.Bicategory.Span.Basic use Span
+pub from mathlib.CategoryTheory.Bicategory.Span.Basic.Span use
+pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Span use
+pub mod Hom where
+pub mod SpanBicat where
+pub ruleset simps = (mathlib.CategoryTheory.Bicategory.Span.Basic.Span.Hom.hom-l_assoc,
 pub ruleset unmarked = (mathlib.CategoryTheory.Bicategory.Span.Basic.Span.SpanBicat.is_iso_hom,
-    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.has_pullback_rl,
-    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.is_stable_under_base_change_along_l,
-    mathlib.CategoryTheory.Bicategory.Span.Basic.Span.is_stable_under_base_change_along_r)
+unfoldable pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Span use repr

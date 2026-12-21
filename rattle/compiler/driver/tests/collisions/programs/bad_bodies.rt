@@ -1,10 +1,42 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Each function below `send` has an error.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    () => {};
+    (it, it)
+    absent!();
+    absent()
+    Choice::Absent
+    fn loud(&self) {}
+    fn private() {}
+    inner::private()
+    it.absent()
+    it.loud()
+    it.secret()
+    Present,
+    pub fn public() {}
+    send(it)
+    send(it)
 #![dialect(Rust)]
-
+// Copyright 2026 Anthropic PBC
 // id: 256
 // id: app::absent
 // id: app::absent!
@@ -13,69 +45,37 @@
 // id: app::Raw::impl-Send
 // id: app::Speak::absent
 // id: low::Unshared::impl-Send
-
-mod inner {
-    fn private() {}
-
-    pub fn public() {}
-}
-
+// SPDX-License-Identifier: Apache-2.0
+//! Each function below `send` has an error.
 enum Choice {
-    Present,
-}
-
-struct Raw(*const u8);
-
-struct Plain(u8);
-
-trait Speak {
-    fn loud(&self) {}
-}
-
-impl Speak for Plain {}
-
-macro_rules! present {
-    () => {};
-}
-
-fn send<T: Send>(_: T) {}
-
-fn forges_send(it: Raw) {
-    send(it)
-}
-
-fn forges_foreign_send(it: low::Unshared) {
-    send(it)
-}
-
-fn forges_copy(it: Raw) -> (Raw, Raw) {
-    (it, it)
-}
-
-fn forges_impl(it: Raw) {
-    it.loud()
-}
-
-fn calls_private() {
-    inner::private()
-}
-
-fn calls_private_method(it: low::Square) -> u8 {
-    it.secret()
-}
-
 fn calls_absent() {
-    absent()
-}
-
-fn calls_absent_method<T: Speak>(it: T) {
-    it.absent()
-}
-
 fn calls_absent_macro() {
-    absent!();
-}
-
+fn calls_absent_method<T: Speak>(it: T) {
+fn calls_private() {
+fn calls_private_method(it: low::Square) -> u8 {
+fn forges_copy(it: Raw) -> (Raw, Raw) {
+fn forges_foreign_send(it: low::Unshared) {
+fn forges_impl(it: Raw) {
+fn forges_send(it: Raw) {
 fn names_absent_variant() -> Choice {
-    Choice::Absent
+fn send<T: Send>(_: T) {}
+impl Speak for Plain {}
+macro_rules! present {
+mod inner {
+struct Plain(u8);
+struct Raw(*const u8);
+trait Speak {
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

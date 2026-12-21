@@ -1,48 +1,48 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Thread locals, which the global allocator is ordered among.
 
-// Limit: A thread local whose type names a function pointer or a `dyn Fn`.
-// Error: a function pointer
-pub mod pointer {
-    std::thread_local! {
-        pub static HOOK: Option<fn()> = None;
-    }
-}
 
-// Limit: A thread local whose type names a function pointer or a `dyn Fn`.
-// Error: a function pointer
-pub mod closure {
-    std::thread_local! {
-        pub static HOOK: Option<&'static dyn Fn()> = None;
-    }
-}
 
-// Limit: A global allocator that calls `Global`, or that needs a thread local which does.
-// Error: a global allocator that calls `Global`
-pub mod allocator {
-    #[global_allocator]
-    static HEAP: std::alloc::Global = std::alloc::Global;
-}
 
-// Limit: A total definition that allocates or uses a thread local, unless its declaration asks for that to be alive.
-// Error: may be gone when the declared function is called
-pub mod definition {
-    #[unsafe(defines(below::ends))]
-    fn ends() {
-        drop(vec![1u8]);
-    }
-}
 
-// Limit: A total definition that allocates or uses a thread local, unless its declaration asks for that to be alive.
-// Error: may be gone when the declared function is called
-pub mod not_below_the_type {
-    #[unsafe(defines(below::ordered::Token))]
-    type Owned = u8;
 
-    #[unsafe(defines(below::ordered::ends))]
-    fn ends() {
         below::beside::ends();
+        drop(vec![1u8]);
+        pub static HOOK: Option<&'static dyn Fn()> = None;
+        pub static HOOK: Option<fn()> = None;
+    #[global_allocator]
+    #[unsafe(defines(below::ends))]
+    #[unsafe(defines(below::ordered::ends))]
+    #[unsafe(defines(below::ordered::Token))]
+    fn ends() {
+    fn ends() {
+    static HEAP: std::alloc::Global = std::alloc::Global;
+    std::thread_local! {
+    std::thread_local! {
+    type Owned = u8;
     }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// Error: a function pointer
+// Error: a function pointer
+// Error: a global allocator that calls `Global`
+// Error: may be gone when the declared function is called
+// Error: may be gone when the declared function is called
+// Limit: A global allocator that calls `Global`, or that needs a thread local which does.
+// Limit: A thread local whose type names a function pointer or a `dyn Fn`.
+// Limit: A thread local whose type names a function pointer or a `dyn Fn`.
+// Limit: A total definition that allocates or uses a thread local, unless its declaration asks for that to be alive.
+// Limit: A total definition that allocates or uses a thread local, unless its declaration asks for that to be alive.
+// SPDX-License-Identifier: Apache-2.0
+//! Thread locals, which the global allocator is ordered among.
+pub mod allocator {
+pub mod closure {
+pub mod definition {
+pub mod not_below_the_type {
+pub mod pointer {
+}
+}
+}
+}
 }

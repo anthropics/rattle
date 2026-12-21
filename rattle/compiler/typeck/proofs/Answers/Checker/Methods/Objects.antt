@@ -1,45 +1,45 @@
+
+
+
+
+
+
+
+
+      known =
+    goal.checker-methods-objects-any_is_indirect-loop-parts-preserved-goal
+    goal.checker-methods-objects-has_indirect_argument-any_is_indirect-requires-goal
+    goal.checker-methods-objects-has_other_self-matches!names_self-in-Witness-requires-goal
+    goal.checker-methods-objects-impl-Checker-src-dyn_arguments-instantiate-own-requires-goal
+    goal.checker-methods-objects-impl-Checker-src-shows_hidden_witness-holds_hidden_witness-else-holds_hidden_witness-requires-goal
+    goal.checker-methods-objects-names_self_after-matches!names_inherited-in-Witness-requires-goal
+    goal.checker-methods-objects-typed_bindings-loop-parts-preserved-goal
+    grind (usual, common_steps)
+    grind (usual, common_steps)
+    grind usual
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Objects {𝓁} ⦃this_target : ThisTarget⦄ where
+checker-methods-objects-any_is_indirect-loop-parts-preserved known = grind (usual, common_steps)
+checker-methods-objects-has_indirect_argument-any_is_indirect-requires known =
+checker-methods-objects-has_other_self-matches!names_self-in-Witness-requires known = grind usual
+checker-methods-objects-impl-Checker-src-dyn_arguments-instantiate-own-requires known = grind usual
+checker-methods-objects-impl-Checker-src-shows_hidden_witness-holds_hidden_witness-else-holds_hidden_witness-requires
+checker-methods-objects-names_self_after-matches!names_inherited-in-Witness-requires known =
+checker-methods-objects-typed_bindings-loop-parts-preserved known = grind (usual, common_steps)
 from Prim.Native.Nat use ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.typeck.crate.needs {𝓁} as goal
 from Rattle.typeck.specs.Ids use IsListed
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use common_steps
-
+mod Objects {𝓁} ⦃this_target : ThisTarget⦄ where
 pub checker-methods-objects-any_is_indirect-loop-parts-preserved :
-    goal.checker-methods-objects-any_is_indirect-loop-parts-preserved-goal
-checker-methods-objects-any_is_indirect-loop-parts-preserved known = grind (usual, common_steps)
-
 pub checker-methods-objects-has_indirect_argument-any_is_indirect-requires :
-    goal.checker-methods-objects-has_indirect_argument-any_is_indirect-requires-goal
-checker-methods-objects-has_indirect_argument-any_is_indirect-requires known =
-    grind (usual, common_steps)
-
 pub checker-methods-objects-has_other_self-matches!names_self-in-Witness-requires :
-    goal.checker-methods-objects-has_other_self-matches!names_self-in-Witness-requires-goal
-unfolding IsListed
-checker-methods-objects-has_other_self-matches!names_self-in-Witness-requires known = grind usual
-
 pub checker-methods-objects-impl-Checker-src-dyn_arguments-instantiate-own-requires :
-    goal.checker-methods-objects-impl-Checker-src-dyn_arguments-instantiate-own-requires-goal
-unfolding IsListed
-checker-methods-objects-impl-Checker-src-dyn_arguments-instantiate-own-requires known = grind usual
-
 pub checker-methods-objects-impl-Checker-src-shows_hidden_witness-holds_hidden_witness-else-holds_hidden_witness-requires :
-    goal.checker-methods-objects-impl-Checker-src-shows_hidden_witness-holds_hidden_witness-else-holds_hidden_witness-requires-goal
-checker-methods-objects-impl-Checker-src-shows_hidden_witness-holds_hidden_witness-else-holds_hidden_witness-requires
-      known =
-    grind (usual, common_steps)
-
 pub checker-methods-objects-names_self_after-matches!names_inherited-in-Witness-requires :
-    goal.checker-methods-objects-names_self_after-matches!names_inherited-in-Witness-requires-goal
-unfolding IsListed
-checker-methods-objects-names_self_after-matches!names_inherited-in-Witness-requires known =
-    grind usual
-
 pub checker-methods-objects-typed_bindings-loop-parts-preserved :
-    goal.checker-methods-objects-typed_bindings-loop-parts-preserved-goal
-checker-methods-objects-typed_bindings-loop-parts-preserved known = grind (usual, common_steps)
+unfolding IsListed
+unfolding IsListed
+unfolding IsListed
+use Rattle.typeck.crate.needs {𝓁} as goal

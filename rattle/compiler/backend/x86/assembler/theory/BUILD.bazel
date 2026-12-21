@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "assembler_theory",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    threads = 8,
-    deps = [
+
         "//compiler/backend/object",
         "//compiler/backend/refinement/x86:x86_processor",
         "//compiler/backend/x86/assembler",
@@ -21,11 +11,21 @@ rattle_library(
         "//compiler/backend/x86/theory/performs:x64_performs",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "assembler_theory_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":assembler_theory",
+    deps = [
+    logic = "//compiler:backend_logic",
+    name = "assembler_theory",
+    name = "assembler_theory_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 8,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

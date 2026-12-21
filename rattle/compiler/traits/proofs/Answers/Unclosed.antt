@@ -1,26 +1,26 @@
+
+
+
+        known.in-Witness.field-0 (grind usual) in
+      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
+      traits.1.0 known.args.index (Part.Family 0) (grind usual) (grind usual)
+    goal.unclosed-declares_types-loop-index-preserved-goal
+    grind usual
+    let names =
+    loops.ranged_at (known.loop-index.index + 1) (grind usual)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Unclosed {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌+◌, ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.traits.crate.needs {𝓁} as goal
 from Rattle.types.specs.Closure.Closed use HasItsTraits, NamesATrait
 from Rattle.types.types use item-Part as Part
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use common_steps
-
+mod Unclosed {𝓁} ⦃this_target : ThisTarget⦄ where
 pub unclosed-declares_types-loop-index-preserved :
-    goal.unclosed-declares_types-loop-index-preserved-goal
-unclosed-declares_types-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
-
 pub unclosed-trait_of_part-returns-in-Bound : goal.unclosed-trait_of_part-returns-in-Bound-goal
-unfolding HasItsTraits NamesATrait
+unclosed-declares_types-loop-index-preserved known =
 unclosed-trait_of_part-returns-in-Bound known = λ items traits.
-    let names =
-      traits.1.0 known.args.index (Part.Family 0) (grind usual) (grind usual)
-        known.in-Witness.field-0 (grind usual) in
-    grind usual
+unfolding HasItsTraits NamesATrait
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.traits.crate.needs {𝓁} as goal

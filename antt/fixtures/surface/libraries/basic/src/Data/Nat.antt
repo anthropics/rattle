@@ -1,24 +1,24 @@
--- expect: accept
+
+
+
+
+
+  suc : ℕ → ℕ
+  zero : ℕ
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- expect: accept
 -- Module Data.Nat of the library fixture `basic` (docs/packaging.md §1–§2): a data type, an
 -- operator with its fixity, and a private helper that importers cannot see.
-pub mod Double
-
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-pub ℕ-isSet : IsSet ℕ
-ℕ-isSet = hlevel
-
-infixl 6 ◌+◌
-abbrev pub ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev step : ℕ → ℕ
-step n = suc n
-
+-- SPDX-License-Identifier: Apache-2.0
 abbrev pub two : ℕ
+abbrev pub ◌+◌ : ℕ → ℕ → ℕ
+abbrev step : ℕ → ℕ
+infixl 6 ◌+◌
+pub data ℕ : Type 0 where
+pub mod Double
+pub ℕ-isSet : IsSet ℕ
+step n = suc n
+suc m + n = suc (m + n)
 two = step (step zero)
+zero + n = n
+ℕ-isSet = hlevel

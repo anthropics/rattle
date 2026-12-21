@@ -1,47 +1,756 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    Rvalue::Construct(*ty, *variant, List::new(values.as_slice())),
+                    target,
+                  (binary_op_of op)
+                  (operand_of address)
+                  (operand_of bytes))
+                  (operand_of operands.0)
+                  (operand_of operands.1))
+                  (seen self.now)
+                  (Syntax.add (step_mode wraps))
+                  (Syntax.truncating_cast (ty_of from) (ty_of to) (operand_of a))
+                  (ty_of ty)
+                  result
+                  Syntax.usize
+                (facts_of self.now.facts.events)
+                (facts_of self.now.facts.events)
+                (facts_of self.now.facts.events)
+                (place_at place.new)
+                (place_at place.new)
+                (place_at scratch.new.place)
+                (seen self.now)
+                (seen self.now)
+                (seen self.now)
+                (seen self.now)
+                (seen self.now)
+                (Syntax.binary
+                (Syntax.binary
+                (Syntax.binary (binary_op_of op) (ty_of ty) (operand_of a) (operand_of b))
+                (Syntax.deref (operand_of pointer) (ty_of ty))
+                (Syntax.deref (operand_of pointer) (ty_of ty))
+                (Syntax.deref (operand_of pointer) (ty_of ty))
+                (Syntax.intrinsic Syntax.addr (map operand_of operands))
+                (Syntax.unary (unary_op_of op) (ty_of ty) (operand_of a))
+                );
+                *from,
+                *to,
+                *ty,
+                .facts
+                .field(self.value(*a), *variant, *index),
+                address_of(target, &scratch.place, out)
+                Fact::Construct(*variant, values)
+                Fact::Unknown
+                Fact::Unknown
+                Fact::Unknown
+                let (left, right) = (self.value(*a), self.value(*b));
+                let values = self.values(fields.clone());
+                map_rvalue(target, rvalue, self, out);
+                operands.0, operands.1, sized, false, terms,
+                operands.0, operands.1, sized, true, terms,
+                operands.clone(),
+                operands.clone(),
+                operands.clone(),
+                operands.clone(),
+                out,
+                out,
+                out,
+                out,
+                out.assign(
+                out.assign(target, Rvalue::Binary(*op, *ty, left, right));
+                out.assign(target, Rvalue::Load(scratch.place.as_place()));
+                out.assign(target, Rvalue::VariantAt(scratch.place.as_place()));
+                result
+                result
+                result
+                result
+                result
+                Rvalue::Intrinsic(Intrinsic::WithAddr, List::new(values.as_slice())),
+                scratch,
+                self,
+                self,
+                self.arithmetic(*op, *ty, (left, right), scratch.last_sized, terms)
+                self.place(place, scratch, terms);
+                self.place(place, scratch, terms);
+                self.place(place, scratch, terms);
+                target,
+                target,
+                target,
+                target,
+                target,
+                terms terms out.old out.new target
+                terms,
+              (rvalue_of rvalue)
+              (seen self.now)
+              (seen self.old)
+              (Syntax.intrinsic Syntax.with_addr (map operand_of operands))
+              All (StepIn count) steps
+              Composed c
+              Composed c
+              Composed c
+              Justifies c
+              result
+              result
+              StateIn count self.now scratch.old
+              terms.old terms.new out.old out.new target
+              terms.old terms.new out.old out.new target
+              ValueIn count operands.0 × ValueIn count operands.1
+              × Finds c
+              × PlaceIn count (Syntax.deref (operand_of pointer) (ty_of ty))
+              λ c. Finds c (seen self.now) (Syntax.align_of (ty_of ty)) result
+              λ c. Finds c (seen self.now) (Syntax.size_of (ty_of ty)) result
+              λ c. Moves c (seen self.now) (place_of place.now) (place_at scratch.new.place)
+              λ count. FactsIn count self.now.facts × PlaceIn count (place_at place.old)
+              λ count. FactsIn count self.now.facts × PlaceIn count (place_at place.old)
+              λ count. IsTypeBelow count ty → ValueIn count a → IfSome result (ValueIn count)
+              λ count. PlaceIn count (place_of place.now) → IfSome result (ValueIn count)
+              λ count. ScratchIn count scratch.new × AssignedIn count result out.old out.new
+              λ count. ScratchIn count scratch.new × AssignedIn count result out.old out.new
+              λ count. StateIn count self.now scratch.old × PlaceIn count (place_of place.now)
+              λ count. StateIn count self.now scratch.old × RvalueIn count (rvalue_of rvalue.now)
+              λ count. StateIn count self.old scratch.old × RvalueIn count (rvalue_of rvalue)
+              λ count. ValuesIn count operands → AssignedIn count result out.old out.new
+              → FactIn count result
+              → IsTypeBelow count sized.0
+              → PlaceIn count (place_at place.new)
+              → PlaceIn count (place_at place.old)
+            && scaled.2 == wraps
+            &mut scratch.place,
+            (c : Context)
+            (c : Context)
+            (c : Context)
+            (c : Context)
+            (c : Context) (p q : Syntax.Place)
+            (c : Context) (start : Syntax.Place)
+            (c : Context) → Finds c (seen self.now) (Syntax.address_of (place_of place.now)) result
+            (c : Context) → Finds c (seen self.now) (Syntax.variant_of (operand_of a)) result
+            (count : ℕ)
+            (step_count, is_next),
+            (target < room self.old) × RvalueNames (below (room self.old)) (rvalue_of rvalue)
+            (terms : _)
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            );
+            _ => Fact::Unknown,
+            _ => None,
+            _ => None,
+            _ => operand,
+            _ => {
+            BinaryOp::Add(Mode::Strict) => self.sum(operands.0, operands.1, false),
+            BinaryOp::Add(Mode::Wrapping) => self.sum(operands.0, operands.1, true),
+            BinaryOp::Mul(Mode::Strict) => self.product(
+            BinaryOp::Mul(Mode::Wrapping) => self.product(
+            Computed
+            Computed
+            EachBy (Stands (seen self.now)) (map operand_of operands) (map operand_of result)
+            Head::Const(number) => Some(word(number)),
+            IfFactsIn self.now.facts
+            IfFactsIn self.now.facts
+            IfFactsIn self.now.facts
+            IfFactsIn self.now.facts λ count.
+            IfFactsIn self.now.facts λ count.
+            IfFactsIn self.now.facts λ count. ValueIn count bytes → FactIn count result
+            IfFactsIn self.now.facts λ count. ValueIn count operand → ValueIn count result
+            IfFactsIn self.now.facts λ count. ValuesIn count operands → ValuesIn count result
+            inside >>= 1;
+            Knows terms.now λ c. Finds c (seen self.now) (Syntax.const_value term) result
+            Learns terms.old terms.new
+            Learns terms.old terms.new
+            Learns terms.old terms.new
+            Learns terms.old terms.new λ c.
+            Learns terms.old terms.new λ c.
+            Learns terms.old terms.new λ c.
+            Learns terms.old terms.new λ c.
+            Learns terms.old terms.new λ c. Finds c (seen self.now) (rvalue_of rvalue.now) result
+            None
+            None => Fact::Unknown,
+            Onward terms.new
+            Onward terms.new
+            Onward terms.new λ count. ScratchIn count scratch.new × IfSome result (ValueIn count)
+            Onward terms.old
+            Onward terms.old
+            Onward terms.old
+            Onward terms.old
+            Onward terms.old
+            Onward terms.old λ count.
+            Onward terms.old λ count. StateIn count self.now scratch.old × ValuesIn count operands
+            out.assign(
+            place.projections.len(),
+            place.push(Projection::Field(0, 0));
+            place.push(self.step(step, inside & 1 == 1));
+            place.reset(pointer, whole);
+            place.set(base);
+            place.ty,
+            pointer,
+            Projection::Element(index) => element(self.value(index), is_inside),
+            Projection::Field(variant, index) => Projection::Field(variant, index),
+            Projection::Further(count) => Projection::Further(self.value(count)),
+            Projection::Unaligned => Projection::Unaligned,
+            return Fact::Further(pointer, scaled.0, scaled.1, wraps);
+            return Fact::Unknown;
+            return Fact::Unknown;
+            return Fact::Unknown;
+            return Fact::Unknown;
+            return Operand::Constant(Ty::Unit, 0);
+            return operand;
+            return place.push(Projection::Field(0, 0));
+            return place.set(base);
+            return self.enter_storage(pointer, ty, place, terms);
+            return;
+            return;
+            Rvalue::AddressOf(place) => self.own_pointer(place),
+            Rvalue::AddressOf(place) => {
+            Rvalue::AlignOf(ty) => self.align(*ty, terms),
+            Rvalue::Binary(op, ty, a, b) => self.binary(*op, *ty, *a, *b),
+            Rvalue::Binary(op, ty, a, b) => {
+            Rvalue::Cast(from, to, a) => self.cast(*from, *to, *a),
+            Rvalue::Construct(ty, variant, fields) => {
+            Rvalue::ConstValue(term) => self.constant(*term, terms),
+            Rvalue::Extract(a, variant, index) => self
+            Rvalue::Intrinsic(Intrinsic::Addr, List::new(values.as_slice())),
+            Rvalue::Intrinsic(Intrinsic::Addr, operands) => self.addr(
+            Rvalue::Intrinsic(Intrinsic::Repeat(ty), operands) => repeat(
+            Rvalue::Intrinsic(Intrinsic::Transmute(from, to), operands) => transmute(
+            Rvalue::Intrinsic(Intrinsic::WithAddr, operands) => self.with_addr(
+            Rvalue::Load(place) => {
+            Rvalue::Operand(a) => Some(self.stored(*a)),
+            Rvalue::SizeOf(ty) => self.size(*ty, scratch, terms),
+            Rvalue::TruncatingCast(from, to, a) => self.cast(*from, *to, *a),
+            Rvalue::Unary(op, ty, a) => self.unary(*op, *ty, *a),
+            Rvalue::VariantAt(place) => {
+            Rvalue::VariantOf(a) => self.variant(*a),
+            scratch,
+            self.value(place.pointer),
+            Some(pointer) => Fact::Addr(pointer),
+            Some(self.value(place.pointer))
+            Some(value) if is_carried(value) => value,
+            StepsName (below (room self.now)) steps × HasPlace (room self.now) place.old
+            target,
+            terms,
+            terms,
+            ty,
+            values.push(self.stored(operand));
+            }
+            }
+            }
+            }
+            }
+            }
+            → Computed
+            → Finds c
+            → Finds c
+            → Finds c (seen self.now) (Syntax.cast (ty_of from) (ty_of to) (operand_of a)) result
+            → IsTypeBelow count ty
+            → Justifies c
+            → Moves c (seen self.now) (project p [ step ]) (project q [ result ])
+            → Moves c (seen self.now) (project start steps) (place_at place.new)
+            → Moves c (seen self.now) p q
+            → Moves c (seen self.now) start (place_at place.old)
+            → ScratchIn count scratch.new × IfSome result (ValueIn count)
+            → ScratchIn count scratch.old
+          (it : _) × (slice_get operands.now index ≡ Some it) × (operand_of it ≡ Syntax.copy local)
+        &mut self,
+        &self,
+        &self,
+        &self,
+        &self,
+        &self,
+        'operands: while let Some(operand) = operands.next() {
+        'steps: while let Some(step) = steps.next() {
+        );
+        );
+        );
+        _ => false,
+        address_of(target, &scratch.place, out)
+        ensures count { length result ≡ length operands }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures items { KeepsItems terms.old terms.new }
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns { Stands (seen self.now) (operand_of operand) (operand_of result) }
+        ensures names { All (IsAllowed (below (room self.now))) (step_operands result) }
+        ensures names { Has (room self.now) result }
+        ensures names { HasEach (room self.now) result }
+        ensures names { HasNames (room self.now) result }
+        ensures names { HasNames (room self.now) result }
+        ensures names { HasNames (room self.now) result }
+        ensures names { HasNames (room self.now) result }
+        ensures names { HasNames (room self.old) result }
+        ensures names { HasPlace (room self.now) place.new }
+        ensures names { HasPlace (room self.now) place.new }
+        ensures names { HasPlace (room self.now) place.new }
+        ensures names { HasPlace (room self.now) scratch.new.place }
+        ensures names { HasPlace (room self.now) scratch.new.place }
+        ensures names { IfSome result (Has (room self.now)) }
+        ensures names { IfSome result (Has (room self.now)) }
+        ensures names { IfSome result (Has (room self.now)) }
+        ensures names { IfSome result (Has (room self.now)) }
+        ensures names { IfSome result (Has (room self.now)) }
+        ensures names { IfSome result (Has (room self.now)) }
+        ensures names { IfSome result (Has (room self.now)) }
+        ensures names { IfSome result (Has (room self.now)) }
+        ensures names { IfSome result (Has (room self.now)) }
+        ensures same { self.new ≡ self.old }
+        ensures scope { StaysScoped out.old out.new (room self.now) }
+        ensures scope { StaysScoped out.old out.new (room self.now) }
+        ensures scope { StaysScoped out.old out.new (room self.old) }
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed {
+        ensures typed { (count : ℕ) → IfSome result (ValueIn count) }
+        ensures typed { (count : ℕ) → IfSome result (ValueIn count) }
+        ensures typed { (count : ℕ) → IfSome result (ValueIn count) }
+        ensures typed { (count : ℕ) → IsTypeBelow count to → IfSome result (ValueIn count) }
+        ensures typed { (count : ℕ) → IsTypeBelow count ty → IfSome result (ValueIn count) }
+        ensures typed { IfFactsIn self.now.facts λ count. StepIn count step → StepIn count result }
+        ensures typed { Onward terms.new λ count. PlaceIn count (place_at place.new) }
+        ensures typed { Onward terms.new λ count. PlaceIn count (place_at place.new) }
+        ensures typed { Onward terms.new λ count. ScratchIn count scratch.new }
+        ensures typed { Onward terms.new λ count. ScratchIn count scratch.new }
+        ensures written {
+        enter_row(pointer, whole, ty, place, terms);
+        Fact::Further(pointer, bytes, Ty::Int(IntTy::U8), false)
+        if !is_cheap(&base.steps, usage.0, usage.1) {
+        if has_type(base, ty, terms) {
+        if let Some(scaled) = self.facts.scaled(bytes)
+        if let Ty::Unit = self.types.item(local) {
+        if place.projections.len() == 0 {
+        if starts_with(base, ty, terms) {
+        if terms.opens_with(whole, ty) {
+        if wraps {
+        IfSome result λ local.
+        index
+        integer.binary(op, self.value(a), self.value(b))
+        integer.unary(op, self.value(a))
+        let inside = self.steps_inside(place, terms);
+        let integer = Integer::of(ty)?;
+        let integer = Integer::of(ty)?;
+        let is_next = local_of(pointer) == scratch.last_computed;
+        let mut values = Table::new();
+        let Operand::Copy(local) = operand else {
+        let size = terms.size(ty)?;
+        let size = terms.size(ty)?;
+        let Some(base) = self.facts.pointee(pointer) else {
+        let Some(further) = self.as_further(&values) else {
+        let Some(pointer) = self.facts.addressed(address) else {
+        let Some(whole) = self.facts.storage(pointer) else {
+        let source = Integer::of(from)?;
+        let target = Integer::of(to)?;
+        let Ty::Usize = ty else {
+        let values = self.values(operands);
+        let values = self.values(operands);
+        let variant = self.facts.variant(self.value(a))?;
+        let whole = terms.uncovered(whole);
+        local
+        match &rvalue {
+        match local_at(&values, 0) {
+        match op {
+        match rvalue {
+        match self.facts.equal(operand) {
+        match step {
+        match terms.head(term) {
+        name_only_element(&mut scratch.place, terms);
+        op: BinaryOp,
+        Operand::Constant(Ty::Usize, bits) => bits == number,
+        operands: (Operand, Operand),
+        operands: List<'_, Operand>,
+        out.assign(
+        out: &mut Writer,
+        out: &mut Writer,
+        place: &mut PlaceBuf,
+        pointer: Operand,
+        pointer: Operand,
+        requires count { length operands ≡ 1 }
+        requires count { length operands ≡ 2 }
+        requires names {
+        requires names {
+        requires names { (target < room self.now) × HasEach (room self.now) operands }
+        requires names { (target < room self.now) × HasEach (room self.now) operands }
+        requires names { All (IsAllowed (below (room self.now))) (step_operands step) }
+        requires names { Has (room self.now) a }
+        requires names { Has (room self.now) a }
+        requires names { Has (room self.now) a }
+        requires names { Has (room self.now) a × Has (room self.now) b }
+        requires names { Has (room self.now) address × Has (room self.now) bytes }
+        requires names { Has (room self.now) operand }
+        requires names { Has (room self.now) operands.0 × Has (room self.now) operands.1 }
+        requires names { Has (room self.now) pointer }
+        requires names { Has (room self.now) pointer × HasPlace (room self.now) place.old }
+        requires names { Has (room self.now) pointer × HasPlace (room self.now) place.old }
+        requires names { HasEach (room self.now) operands }
+        requires names { PlaceNames (below (room self.now)) (place_of place.now) }
+        requires names { PlaceNames (below (room self.now)) (place_of place.now) }
+        requires names { RvalueNames (below (room self.now)) (rvalue_of rvalue.now) }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.now }
+        requires sized { IsSized self.old }
+        requires start { place_at place.old ≡ Syntax.deref (operand_of pointer) (ty_of ty) }
+        requires start { place_at place.old ≡ Syntax.deref (operand_of pointer) (ty_of ty) }
+        requires typed {
+        requires typed {
+        requires typed {
+        requires typed {
+        requires typed {
+        requires typed {
+        requires typed {
+        requires typed { IsTypeBelow (count_of terms.old) sized.0 }
+        requires { IsTypeBelow (count_of terms.old) ty }
+        requires { IsTypeBelow (count_of terms.old) ty }
+        requires { term < count_of terms.now }
+        rvalue: &Rvalue<'_>,
+        rvalue: Rvalue<'_>,
+        scratch.last_sized = (ty, size.bytes);
+        scratch.place.reset(pointer, ty);
+        scratch: &mut Scratch,
+        scratch: &mut Scratch,
+        scratch: &mut Scratch,
+        scratch: &mut Scratch,
+        self.add_steps(place.projections.clone(), inside, &mut scratch.place);
+        self.moved(further, scratch, terms);
+        self.rebase(
+        self.start(
+        self.value(operand)
+        sized: (Ty, u64),
+        Some(Operand::Constant(Ty::Int(IntTy::U32), variant as u64))
+        Some(word(size.align))
+        Some(word(size.bytes))
+        source.cast(target, self.value(a))
+        step_count: usize,
+        target: Local,
+        target: Local,
+        terms: &mut Terms<'_>,
+        terms: &mut Terms<'_>,
+        terms: &mut Terms<'_>,
+        terms: &mut Terms<'_>,
+        terms: &mut Terms<'_>,
+        terms: &mut Terms<'_>,
+        ty
+        ty: Ty,
+        ty: Ty,
+        ty: Ty,
+        usage: (usize, bool),
+        values
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        };
+        };
+        };
+        };
+        };
+        };
+    !matches!(value, Operand::Constant(Ty::Term(_), _))
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    )
+    )
+    ) -> Fact
+    ) -> Fact
+    ) -> Fact
+    ) -> Option<Operand>
+    // The rest follows the steps of `with_addr(pointer, addr(pointer) + count * size_of::<T>())`.
+    // These two only guide the choice of a rewrite.
+    /// A pointer to a storage also points to its first field or element.
+    /// Leaves the simplified place in `scratch`.
+    /// Starts a place. If the pointer is the address of one of the same type, it goes on from that.
+    /// The latest type whose size was taken, and that size.
+    /// The locals' types.
+    /// The oldest operand that is known to be equal, and may stand in another statement.
+    /// The place that is being put together.
+    /// Writes an assignment, and says what is then known of its target.
+    AssignedIn, FactIn, FactsIn, IfFactsIn, Onward, ScratchIn, StateIn, ValueIn, ValuesIn,
+    binary_op_of, operand_of, place_of, project, rvalue_of, ty_of, unary_op_of
+    BinaryOp, IntTy, Intrinsic, List, Local, Mode, Operand, Place, Projection, Rvalue, TermIndex,
+    Computed, Finds, IsSized, IsWord, Justifies, Moves, Stands, own_locals, replacing, room, seen
+    ensures learns { IsWord number result }
+    ensures names { (count : ℕ) → Has count result }
+    ensures typed { (count : ℕ) → ValueIn count result }
+    ensures {
+    ensures { IsTrue result → operand_of operand ≡ Syntax.constant Syntax.usize number }
+    fn add_steps(&self, mut steps: List<'_, Projection>, mut inside: u64, place: &mut PlaceBuf)
+    fn addr(&self, target: Local, operands: List<'_, Operand>, out: &mut Writer) -> Fact
+    fn align(&self, ty: Ty, terms: &mut Terms<'_>) -> Option<Operand>
+    fn arithmetic(
+    fn binary(&self, op: BinaryOp, ty: Ty, a: Operand, b: Operand) -> Option<Operand>
+    fn cast(&self, from: Ty, to: Ty, a: Operand) -> Option<Operand>
+    fn constant(&self, term: TermIndex, terms: &Terms<'_>) -> Option<Operand>
+    fn enter_storage(&self, pointer: Operand, ty: Ty, place: &mut PlaceBuf, terms: &mut Terms<'_>)
+    fn local(&mut self, local: Local) -> Local {
+    fn operand(&mut self, operand: Operand) -> Operand {
+    fn own_pointer(&self, place: &Place<'_>) -> Option<Operand>
+    fn rebase(
+    fn size(&self, ty: Ty, scratch: &mut Scratch, terms: &mut Terms<'_>) -> Option<Operand>
+    fn step(&self, step: Projection, is_inside: bool) -> Projection
+    fn sum(&self, address: Operand, bytes: Operand, wraps: bool) -> Fact
+    fn term(&mut self, index: TermIndex) -> TermIndex {
+    fn ty(&mut self, ty: Ty) -> Ty {
+    fn unary(&self, op: UnaryOp, ty: Ty, a: Operand) -> Option<Operand>
+    fn variant(&self, a: Operand) -> Option<Operand>
+    fn with_addr(
+    ghost maps = { replacing };
+    ghost scoping = { own_locals };
+    ghost typing = { typed_facts };
+    Has, HasEach, HasNames, HasPlace, facts_of, place_at
+    IsAllowed, PlaceNames, RvalueNames, StaysScoped, StepsName, below
+    local_of(operands.item(index))
+    match operand {
+    Operand::Constant(Ty::Usize, number)
+    pub facts: Facts,
+    pub fn compute(
+    pub fn known_value(
+    pub fn place(&self, place: &Place<'_>, scratch: &mut Scratch, terms: &mut Terms<'_>)
+    pub fn value(&self, operand: Operand) -> Operand
+    pub last_computed: Option<Local>,
+    pub last_sized: (Ty, u64),
+    pub place: PlaceBuf,
+    pub types: Table<Ty>,
+    pub(super) fn start(
+    pub(super) fn values(&self, mut operands: List<'_, Operand>) -> Table<Operand>
+    requires { index < length operands.now }
+    Ty, UnaryOp,
+    typed_facts
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.mir.specs.Meaning use
+  from Rattle.mir_optimizer.specs.Propagating.Facts use
+  from Rattle.mir_optimizer.specs.Propagating.Knowledge use
+  from Rattle.mir_optimizer.specs.Terms use IsTypeBelow, KeepsItems, Knows, Learns, count_of
+  from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use
+  from Rattle.mir_optimizer.specs.Traversal.Scoping use
+#[derive(Drop)]
+#[derive(Drop)]
+#[inline]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Simplifies one expression, by the facts that hold there.
-
+/// A constant whose type is a term may be too large for a backend to pass to a call.
+fn is_carried(value: Operand) -> bool {
+fn word(number: u64) -> Operand
 ghost {
-  from Rattle.mir.specs.Meaning use
-    binary_op_of, operand_of, place_of, project, rvalue_of, ty_of, unary_op_of
-};
 ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use
-    AssignedIn, FactIn, FactsIn, IfFactsIn, Onward, ScratchIn, StateIn, ValueIn, ValuesIn,
-    typed_facts
-};
-ghost { from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use PlaceIn, RvalueIn, StepIn };
 ghost {
-  from Rattle.mir_optimizer.specs.Propagating.Facts use
-    Has, HasEach, HasNames, HasPlace, facts_of, place_at
-};
 ghost {
-  from Rattle.mir_optimizer.specs.Propagating.Knowledge use
-    Computed, Finds, IsSized, IsWord, Justifies, Moves, Stands, own_locals, replacing, room, seen
-};
+ghost {
+ghost {
+ghost { from native.List use get_elem? as slice_get };
 ghost { from Rattle.mir_optimizer.specs.Promote.Reading use step_operands };
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Scoping use
-    IsAllowed, PlaceNames, RvalueNames, StaysScoped, StepsName, below
-};
-ghost {
-  from Rattle.mir_optimizer.specs.Terms use IsTypeBelow, KeepsItems, Knows, Learns, count_of
-};
+ghost { from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use PlaceIn, RvalueIn, StepIn };
 ghost { from RattleDenotation.Context use Context };
 ghost { from RattleLanguage.Proofs.Options use All };
-ghost { use RattleLanguage.Syntax };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
 ghost { from RattleMirOptimizer.Operands use EachBy };
 ghost { from RattleMirOptimizer.Propagate use Composed, step_mode };
-ghost { from native.List use get_elem? as slice_get };
 ghost { from std.List use map };
-
-use super::elements::{element, name_only_element, repeat, transmute};
-use super::facts::{Fact, Facts, PlaceBuf};
-use super::places::{address_of, enter_row, has_type, is_cheap, starts_with};
+ghost { use RattleLanguage.Syntax };
+impl Knowledge {
+impl Mapping for Knowledge {
+pub struct Knowledge {
+pub struct Scratch {
+pub(super) fn is_word(operand: Operand, number: u64) -> bool
+pub(super) fn local_at(operands: &Table<Operand>, index: u32) -> Option<Local>
 use crate::mapping::{Mapping, map_rvalue};
 use crate::passes::common::local_of;
 use crate::passes::fold::Integer;
@@ -49,733 +758,24 @@ use crate::table::Table;
 use crate::terms::{Head, Terms};
 use crate::writer::Writer;
 use mir::{
-    BinaryOp, IntTy, Intrinsic, List, Local, Mode, Operand, Place, Projection, Rvalue, TermIndex,
-    Ty, UnaryOp,
+use super::elements::{element, name_only_element, repeat, transmute};
+use super::facts::{Fact, Facts, PlaceBuf};
+use super::places::{address_of, enter_row, has_type, is_cheap, starts_with};
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
 };
-
-#[derive(Drop)]
-pub struct Knowledge {
-    pub facts: Facts,
-    /// The locals' types.
-    pub types: Table<Ty>,
-}
-
-#[derive(Drop)]
-pub struct Scratch {
-    /// The place that is being put together.
-    pub place: PlaceBuf,
-
-    // These two only guide the choice of a rewrite.
-    pub last_computed: Option<Local>,
-    /// The latest type whose size was taken, and that size.
-    pub last_sized: (Ty, u64),
-}
-
-impl Knowledge {
-    /// The oldest operand that is known to be equal, and may stand in another statement.
-    #[inline]
-    pub fn value(&self, operand: Operand) -> Operand
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) operand }
-        ensures learns { Stands (seen self.now) (operand_of operand) (operand_of result) }
-        ensures names { Has (room self.now) result }
-        ensures typed {
-            IfFactsIn self.now.facts λ count. ValueIn count operand → ValueIn count result
-        }
-    {
-        let Operand::Copy(local) = operand else {
-            return operand;
-        };
-        if let Ty::Unit = self.types.item(local) {
-            return Operand::Constant(Ty::Unit, 0);
-        }
-        match self.facts.equal(operand) {
-            Some(value) if is_carried(value) => value,
-            _ => operand,
-        }
-    }
-
-    pub fn known_value(
-        &self,
-        rvalue: &Rvalue<'_>,
-        scratch: &mut Scratch,
-        terms: &mut Terms<'_>,
-    ) -> Option<Operand>
-        requires sized { IsSized self.now }
-        requires names { RvalueNames (below (room self.now)) (rvalue_of rvalue.now) }
-        requires typed {
-            Onward terms.old
-              λ count. StateIn count self.now scratch.old × RvalueIn count (rvalue_of rvalue.now)
-        }
-        ensures learns {
-            Learns terms.old terms.new λ c. Finds c (seen self.now) (rvalue_of rvalue.now) result
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { IfSome result (Has (room self.now)) }
-        ensures typed {
-            Onward terms.new λ count. ScratchIn count scratch.new × IfSome result (ValueIn count)
-        }
-    {
-        match rvalue {
-            Rvalue::Operand(a) => Some(self.stored(*a)),
-            Rvalue::Unary(op, ty, a) => self.unary(*op, *ty, *a),
-            Rvalue::Binary(op, ty, a, b) => self.binary(*op, *ty, *a, *b),
-            Rvalue::Cast(from, to, a) => self.cast(*from, *to, *a),
-            Rvalue::TruncatingCast(from, to, a) => self.cast(*from, *to, *a),
-            Rvalue::Extract(a, variant, index) => self
-                .facts
-                .field(self.value(*a), *variant, *index),
-            Rvalue::VariantOf(a) => self.variant(*a),
-            Rvalue::AddressOf(place) => self.own_pointer(place),
-            Rvalue::SizeOf(ty) => self.size(*ty, scratch, terms),
-            Rvalue::AlignOf(ty) => self.align(*ty, terms),
-            Rvalue::ConstValue(term) => self.constant(*term, terms),
-            _ => None,
-        }
-    }
-
-    /// Writes an assignment, and says what is then known of its target.
-    pub fn compute(
-        &mut self,
-        target: Local,
-        rvalue: Rvalue<'_>,
-        scratch: &mut Scratch,
-        terms: &mut Terms<'_>,
-        out: &mut Writer,
-    ) -> Fact
-        requires sized { IsSized self.old }
-        requires names {
-            (target < room self.old) × RvalueNames (below (room self.old)) (rvalue_of rvalue)
-        }
-        requires typed {
-            Onward terms.old
-              λ count. StateIn count self.old scratch.old × RvalueIn count (rvalue_of rvalue)
-        }
-        ensures same { self.new ≡ self.old }
-        ensures written {
-            Computed
-              (seen self.old)
-              terms.old terms.new out.old out.new target
-              (rvalue_of rvalue)
-              result
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { HasNames (room self.old) result }
-        ensures scope { StaysScoped out.old out.new (room self.old) }
-        ensures typed {
-            Onward terms.new
-              λ count. ScratchIn count scratch.new × AssignedIn count result out.old out.new
-        }
-    {
-        match &rvalue {
-            Rvalue::AddressOf(place) => {
-                self.place(place, scratch, terms);
-                address_of(target, &scratch.place, out)
-            }
-            Rvalue::Load(place) => {
-                self.place(place, scratch, terms);
-                out.assign(target, Rvalue::Load(scratch.place.as_place()));
-                Fact::Unknown
-            }
-            Rvalue::VariantAt(place) => {
-                self.place(place, scratch, terms);
-                out.assign(target, Rvalue::VariantAt(scratch.place.as_place()));
-                Fact::Unknown
-            }
-            Rvalue::Construct(ty, variant, fields) => {
-                let values = self.values(fields.clone());
-                out.assign(
-                    target,
-                    Rvalue::Construct(*ty, *variant, List::new(values.as_slice())),
-                );
-                Fact::Construct(*variant, values)
-            }
-            Rvalue::Binary(op, ty, a, b) => {
-                let (left, right) = (self.value(*a), self.value(*b));
-                out.assign(target, Rvalue::Binary(*op, *ty, left, right));
-                self.arithmetic(*op, *ty, (left, right), scratch.last_sized, terms)
-            }
-            Rvalue::Intrinsic(Intrinsic::Repeat(ty), operands) => repeat(
-                self,
-                target,
-                *ty,
-                operands.clone(),
-                out,
-            ),
-            Rvalue::Intrinsic(Intrinsic::Transmute(from, to), operands) => transmute(
-                self,
-                target,
-                *from,
-                *to,
-                operands.clone(),
-                out,
-            ),
-            Rvalue::Intrinsic(Intrinsic::Addr, operands) => self.addr(
-                target,
-                operands.clone(),
-                out,
-            ),
-            Rvalue::Intrinsic(Intrinsic::WithAddr, operands) => self.with_addr(
-                target,
-                operands.clone(),
-                scratch,
-                terms,
-                out,
-            ),
-            _ => {
-                map_rvalue(target, rvalue, self, out);
-                Fact::Unknown
-            }
-        }
-    }
-
-    /// Leaves the simplified place in `scratch`.
-    pub fn place(&self, place: &Place<'_>, scratch: &mut Scratch, terms: &mut Terms<'_>)
-        requires sized { IsSized self.now }
-        requires names { PlaceNames (below (room self.now)) (place_of place.now) }
-        requires typed {
-            Onward terms.old
-              λ count. StateIn count self.now scratch.old × PlaceIn count (place_of place.now)
-        }
-        ensures learns {
-            Learns terms.old terms.new
-              λ c. Moves c (seen self.now) (place_of place.now) (place_at scratch.new.place)
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { HasPlace (room self.now) scratch.new.place }
-        ensures typed { Onward terms.new λ count. ScratchIn count scratch.new }
-    {
-        let inside = self.steps_inside(place, terms);
-        self.start(
-            self.value(place.pointer),
-            place.ty,
-            place.projections.len(),
-            scratch,
-            terms,
-        );
-        self.add_steps(place.projections.clone(), inside, &mut scratch.place);
-        name_only_element(&mut scratch.place, terms);
-    }
-
-    pub(super) fn values(&self, mut operands: List<'_, Operand>) -> Table<Operand>
-        requires sized { IsSized self.now }
-        requires names { HasEach (room self.now) operands }
-        ensures learns {
-            EachBy (Stands (seen self.now)) (map operand_of operands) (map operand_of result)
-        }
-        ensures names { HasEach (room self.now) result }
-        ensures typed {
-            IfFactsIn self.now.facts λ count. ValuesIn count operands → ValuesIn count result
-        }
-        ensures count { length result ≡ length operands }
-    {
-        let mut values = Table::new();
-        'operands: while let Some(operand) = operands.next() {
-            values.push(self.stored(operand));
-        }
-        values
-    }
-
-    fn unary(&self, op: UnaryOp, ty: Ty, a: Operand) -> Option<Operand>
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) a }
-        ensures learns {
-            (c : Context)
-            → Finds c
-                (seen self.now)
-                (Syntax.unary (unary_op_of op) (ty_of ty) (operand_of a))
-                result
-        }
-        ensures names { IfSome result (Has (room self.now)) }
-        ensures typed { (count : ℕ) → IsTypeBelow count ty → IfSome result (ValueIn count) }
-    {
-        let integer = Integer::of(ty)?;
-        integer.unary(op, self.value(a))
-    }
-
-    fn binary(&self, op: BinaryOp, ty: Ty, a: Operand, b: Operand) -> Option<Operand>
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) a × Has (room self.now) b }
-        ensures learns {
-            (c : Context)
-            → Finds c
-                (seen self.now)
-                (Syntax.binary (binary_op_of op) (ty_of ty) (operand_of a) (operand_of b))
-                result
-        }
-        ensures names { IfSome result (Has (room self.now)) }
-        ensures typed {
-            IfFactsIn self.now.facts
-              λ count. IsTypeBelow count ty → ValueIn count a → IfSome result (ValueIn count)
-        }
-    {
-        let integer = Integer::of(ty)?;
-        integer.binary(op, self.value(a), self.value(b))
-    }
-
-    fn cast(&self, from: Ty, to: Ty, a: Operand) -> Option<Operand>
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) a }
-        ensures learns {
-            (c : Context)
-            → Finds c (seen self.now) (Syntax.cast (ty_of from) (ty_of to) (operand_of a)) result
-              × Finds c
-                  (seen self.now)
-                  (Syntax.truncating_cast (ty_of from) (ty_of to) (operand_of a))
-                  result
-        }
-        ensures names { IfSome result (Has (room self.now)) }
-        ensures typed { (count : ℕ) → IsTypeBelow count to → IfSome result (ValueIn count) }
-    {
-        let source = Integer::of(from)?;
-        let target = Integer::of(to)?;
-        source.cast(target, self.value(a))
-    }
-
-    fn variant(&self, a: Operand) -> Option<Operand>
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) a }
-        ensures learns {
-            (c : Context) → Finds c (seen self.now) (Syntax.variant_of (operand_of a)) result
-        }
-        ensures names { IfSome result (Has (room self.now)) }
-        ensures typed { (count : ℕ) → IfSome result (ValueIn count) }
-    {
-        let variant = self.facts.variant(self.value(a))?;
-        Some(Operand::Constant(Ty::Int(IntTy::U32), variant as u64))
-    }
-
-    fn own_pointer(&self, place: &Place<'_>) -> Option<Operand>
-        requires sized { IsSized self.now }
-        requires names { PlaceNames (below (room self.now)) (place_of place.now) }
-        ensures learns {
-            (c : Context) → Finds c (seen self.now) (Syntax.address_of (place_of place.now)) result
-        }
-        ensures names { IfSome result (Has (room self.now)) }
-        ensures typed {
-            IfFactsIn self.now.facts
-              λ count. PlaceIn count (place_of place.now) → IfSome result (ValueIn count)
-        }
-    {
-        if place.projections.len() == 0 {
-            Some(self.value(place.pointer))
-        } else {
-            None
-        }
-    }
-
-    fn size(&self, ty: Ty, scratch: &mut Scratch, terms: &mut Terms<'_>) -> Option<Operand>
-        requires { IsTypeBelow (count_of terms.old) ty }
-        ensures learns {
-            Learns terms.old terms.new
-              λ c. Finds c (seen self.now) (Syntax.size_of (ty_of ty)) result
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { IfSome result (Has (room self.now)) }
-        ensures typed {
-            (count : ℕ)
-            → IsTypeBelow count ty
-            → ScratchIn count scratch.old
-            → ScratchIn count scratch.new × IfSome result (ValueIn count)
-        }
-    {
-        let size = terms.size(ty)?;
-        scratch.last_sized = (ty, size.bytes);
-        Some(word(size.bytes))
-    }
-
-    fn align(&self, ty: Ty, terms: &mut Terms<'_>) -> Option<Operand>
-        requires { IsTypeBelow (count_of terms.old) ty }
-        ensures learns {
-            Learns terms.old terms.new
-              λ c. Finds c (seen self.now) (Syntax.align_of (ty_of ty)) result
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { IfSome result (Has (room self.now)) }
-        ensures typed { (count : ℕ) → IfSome result (ValueIn count) }
-    {
-        let size = terms.size(ty)?;
-        Some(word(size.align))
-    }
-
-    fn constant(&self, term: TermIndex, terms: &Terms<'_>) -> Option<Operand>
-        requires { term < count_of terms.now }
-        ensures learns {
-            Knows terms.now λ c. Finds c (seen self.now) (Syntax.const_value term) result
-        }
-        ensures names { IfSome result (Has (room self.now)) }
-        ensures typed { (count : ℕ) → IfSome result (ValueIn count) }
-    {
-        match terms.head(term) {
-            Head::Const(number) => Some(word(number)),
-            _ => None,
-        }
-    }
-
-    /// Starts a place. If the pointer is the address of one of the same type, it goes on from that.
-    pub(super) fn start(
-        &self,
-        pointer: Operand,
-        ty: Ty,
-        step_count: usize,
-        scratch: &mut Scratch,
-        terms: &mut Terms<'_>,
-    )
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) pointer }
-        requires typed {
-            Onward terms.old λ count.
-              StateIn count self.now scratch.old
-              × PlaceIn count (Syntax.deref (operand_of pointer) (ty_of ty))
-        }
-        ensures learns {
-            Learns terms.old terms.new λ c.
-              Composed c
-                (facts_of self.now.facts.events)
-                (Syntax.deref (operand_of pointer) (ty_of ty))
-                (place_at scratch.new.place)
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { HasPlace (room self.now) scratch.new.place }
-        ensures typed { Onward terms.new λ count. ScratchIn count scratch.new }
-    {
-        let is_next = local_of(pointer) == scratch.last_computed;
-        scratch.place.reset(pointer, ty);
-        self.rebase(
-            pointer,
-            ty,
-            (step_count, is_next),
-            &mut scratch.place,
-            terms,
-        );
-    }
-
-    fn rebase(
-        &self,
-        pointer: Operand,
-        ty: Ty,
-        usage: (usize, bool),
-        place: &mut PlaceBuf,
-        terms: &mut Terms<'_>,
-    )
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) pointer × HasPlace (room self.now) place.old }
-        requires start { place_at place.old ≡ Syntax.deref (operand_of pointer) (ty_of ty) }
-        requires typed {
-            Onward terms.old
-              λ count. FactsIn count self.now.facts × PlaceIn count (place_at place.old)
-        }
-        ensures learns {
-            Learns terms.old terms.new λ c.
-              Composed c
-                (facts_of self.now.facts.events)
-                (Syntax.deref (operand_of pointer) (ty_of ty))
-                (place_at place.new)
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { HasPlace (room self.now) place.new }
-        ensures typed { Onward terms.new λ count. PlaceIn count (place_at place.new) }
-    {
-        let Some(base) = self.facts.pointee(pointer) else {
-            return self.enter_storage(pointer, ty, place, terms);
-        };
-        if !is_cheap(&base.steps, usage.0, usage.1) {
-            return;
-        }
-        if has_type(base, ty, terms) {
-            return place.set(base);
-        }
-        if starts_with(base, ty, terms) {
-            place.set(base);
-            place.push(Projection::Field(0, 0));
-        }
-    }
-
-    /// A pointer to a storage also points to its first field or element.
-    fn enter_storage(&self, pointer: Operand, ty: Ty, place: &mut PlaceBuf, terms: &mut Terms<'_>)
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) pointer × HasPlace (room self.now) place.old }
-        requires start { place_at place.old ≡ Syntax.deref (operand_of pointer) (ty_of ty) }
-        requires typed {
-            Onward terms.old
-              λ count. FactsIn count self.now.facts × PlaceIn count (place_at place.old)
-        }
-        ensures learns {
-            Learns terms.old terms.new λ c.
-              Composed c
-                (facts_of self.now.facts.events)
-                (Syntax.deref (operand_of pointer) (ty_of ty))
-                (place_at place.new)
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { HasPlace (room self.now) place.new }
-        ensures typed { Onward terms.new λ count. PlaceIn count (place_at place.new) }
-    {
-        let Some(whole) = self.facts.storage(pointer) else {
-            return;
-        };
-        let whole = terms.uncovered(whole);
-        if terms.opens_with(whole, ty) {
-            place.reset(pointer, whole);
-            return place.push(Projection::Field(0, 0));
-        }
-        enter_row(pointer, whole, ty, place, terms);
-    }
-
-    fn add_steps(&self, mut steps: List<'_, Projection>, mut inside: u64, place: &mut PlaceBuf)
-        requires sized { IsSized self.now }
-        requires names {
-            StepsName (below (room self.now)) steps × HasPlace (room self.now) place.old
-        }
-        ensures learns {
-            (c : Context) (start : Syntax.Place)
-            → Moves c (seen self.now) start (place_at place.old)
-            → Moves c (seen self.now) (project start steps) (place_at place.new)
-        }
-        ensures names { HasPlace (room self.now) place.new }
-        ensures typed {
-            IfFactsIn self.now.facts λ count.
-              All (StepIn count) steps
-              → PlaceIn count (place_at place.old)
-              → PlaceIn count (place_at place.new)
-        }
-    {
-        'steps: while let Some(step) = steps.next() {
-            place.push(self.step(step, inside & 1 == 1));
-            inside >>= 1;
-        }
-    }
-
-    fn step(&self, step: Projection, is_inside: bool) -> Projection
-        requires sized { IsSized self.now }
-        requires names { All (IsAllowed (below (room self.now))) (step_operands step) }
-        ensures learns {
-            (c : Context) (p q : Syntax.Place)
-            → Moves c (seen self.now) p q
-            → Moves c (seen self.now) (project p [ step ]) (project q [ result ])
-        }
-        ensures names { All (IsAllowed (below (room self.now))) (step_operands result) }
-        ensures typed { IfFactsIn self.now.facts λ count. StepIn count step → StepIn count result }
-    {
-        match step {
-            Projection::Element(index) => element(self.value(index), is_inside),
-            Projection::Further(count) => Projection::Further(self.value(count)),
-            Projection::Field(variant, index) => Projection::Field(variant, index),
-            Projection::Unaligned => Projection::Unaligned,
-        }
-    }
-
-    // The rest follows the steps of `with_addr(pointer, addr(pointer) + count * size_of::<T>())`.
-
-    fn addr(&self, target: Local, operands: List<'_, Operand>, out: &mut Writer) -> Fact
-        requires sized { IsSized self.now }
-        requires names { (target < room self.now) × HasEach (room self.now) operands }
-        requires count { length operands ≡ 1 }
-        ensures learns {
-            (terms : _)
-            → Computed
-                (seen self.now)
-                terms terms out.old out.new target
-                (Syntax.intrinsic Syntax.addr (map operand_of operands))
-                result
-        }
-        ensures names { HasNames (room self.now) result }
-        ensures scope { StaysScoped out.old out.new (room self.now) }
-        ensures typed {
-            IfFactsIn self.now.facts
-              λ count. ValuesIn count operands → AssignedIn count result out.old out.new
-        }
-    {
-        let values = self.values(operands);
-        out.assign(
-            target,
-            Rvalue::Intrinsic(Intrinsic::Addr, List::new(values.as_slice())),
-        );
-        match local_at(&values, 0) {
-            Some(pointer) => Fact::Addr(pointer),
-            None => Fact::Unknown,
-        }
-    }
-
-    fn arithmetic(
-        &self,
-        op: BinaryOp,
-        ty: Ty,
-        operands: (Operand, Operand),
-        sized: (Ty, u64),
-        terms: &mut Terms<'_>,
-    ) -> Fact
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) operands.0 × Has (room self.now) operands.1 }
-        requires typed { IsTypeBelow (count_of terms.old) sized.0 }
-        ensures learns {
-            Learns terms.old terms.new λ c.
-              Justifies c
-                (seen self.now)
-                (Syntax.binary
-                  (binary_op_of op)
-                  (ty_of ty)
-                  (operand_of operands.0)
-                  (operand_of operands.1))
-                result
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { HasNames (room self.now) result }
-        ensures typed {
-            IfFactsIn self.now.facts λ count.
-              ValueIn count operands.0 × ValueIn count operands.1
-              → IsTypeBelow count sized.0
-              → FactIn count result
-        }
-    {
-        let Ty::Usize = ty else {
-            return Fact::Unknown;
-        };
-        match op {
-            BinaryOp::Mul(Mode::Strict) => self.product(
-                operands.0, operands.1, sized, false, terms,
-            ),
-            BinaryOp::Mul(Mode::Wrapping) => self.product(
-                operands.0, operands.1, sized, true, terms,
-            ),
-            BinaryOp::Add(Mode::Strict) => self.sum(operands.0, operands.1, false),
-            BinaryOp::Add(Mode::Wrapping) => self.sum(operands.0, operands.1, true),
-            _ => Fact::Unknown,
-        }
-    }
-
-    fn sum(&self, address: Operand, bytes: Operand, wraps: bool) -> Fact
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) address × Has (room self.now) bytes }
-        ensures learns {
-            (c : Context)
-            → Justifies c
-                (seen self.now)
-                (Syntax.binary
-                  (Syntax.add (step_mode wraps))
-                  Syntax.usize
-                  (operand_of address)
-                  (operand_of bytes))
-                result
-        }
-        ensures names { HasNames (room self.now) result }
-        ensures typed {
-            IfFactsIn self.now.facts λ count. ValueIn count bytes → FactIn count result
-        }
-    {
-        let Some(pointer) = self.facts.addressed(address) else {
-            return Fact::Unknown;
-        };
-        if let Some(scaled) = self.facts.scaled(bytes)
-            && scaled.2 == wraps
-        {
-            return Fact::Further(pointer, scaled.0, scaled.1, wraps);
-        }
-        if wraps {
-            return Fact::Unknown;
-        }
-        Fact::Further(pointer, bytes, Ty::Int(IntTy::U8), false)
-    }
-
-    fn with_addr(
-        &self,
-        target: Local,
-        operands: List<'_, Operand>,
-        scratch: &mut Scratch,
-        terms: &mut Terms<'_>,
-        out: &mut Writer,
-    ) -> Fact
-        requires sized { IsSized self.now }
-        requires names { (target < room self.now) × HasEach (room self.now) operands }
-        requires count { length operands ≡ 2 }
-        requires typed {
-            Onward terms.old λ count. StateIn count self.now scratch.old × ValuesIn count operands
-        }
-        ensures learns {
-            Computed
-              (seen self.now)
-              terms.old terms.new out.old out.new target
-              (Syntax.intrinsic Syntax.with_addr (map operand_of operands))
-              result
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { HasNames (room self.now) result }
-        ensures scope { StaysScoped out.old out.new (room self.now) }
-        ensures typed {
-            Onward terms.new
-              λ count. ScratchIn count scratch.new × AssignedIn count result out.old out.new
-        }
-    {
-        let values = self.values(operands);
-        let Some(further) = self.as_further(&values) else {
-            out.assign(
-                target,
-                Rvalue::Intrinsic(Intrinsic::WithAddr, List::new(values.as_slice())),
-            );
-            return Fact::Unknown;
-        };
-        self.moved(further, scratch, terms);
-        address_of(target, &scratch.place, out)
-    }
-}
-
-impl Mapping for Knowledge {
-    ghost maps = { replacing };
-
-    ghost scoping = { own_locals };
-
-    ghost typing = { typed_facts };
-
-    #[inline]
-    fn operand(&mut self, operand: Operand) -> Operand {
-        self.value(operand)
-    }
-
-    #[inline]
-    fn local(&mut self, local: Local) -> Local {
-        local
-    }
-
-    #[inline]
-    fn ty(&mut self, ty: Ty) -> Ty {
-        ty
-    }
-
-    #[inline]
-    fn term(&mut self, index: TermIndex) -> TermIndex {
-        index
-    }
-}
-
-pub(super) fn local_at(operands: &Table<Operand>, index: u32) -> Option<Local>
-    requires { index < length operands.now }
-    ensures {
-        IfSome result λ local.
-          (it : _) × (slice_get operands.now index ≡ Some it) × (operand_of it ≡ Syntax.copy local)
-    }
-{
-    local_of(operands.item(index))
-}
-
-/// A constant whose type is a term may be too large for a backend to pass to a call.
-#[inline]
-fn is_carried(value: Operand) -> bool {
-    !matches!(value, Operand::Constant(Ty::Term(_), _))
-}
-
-pub(super) fn is_word(operand: Operand, number: u64) -> bool
-    ensures { IsTrue result → operand_of operand ≡ Syntax.constant Syntax.usize number }
-{
-    match operand {
-        Operand::Constant(Ty::Usize, bits) => bits == number,
-        _ => false,
-    }
-}
-
-fn word(number: u64) -> Operand
-    ensures learns { IsWord number result }
-    ensures names { (count : ℕ) → Has count result }
-    ensures typed { (count : ℕ) → ValueIn count result }
-{
-    Operand::Constant(Ty::Usize, number)
-}
+};
+};
+};
+};
+};
+};

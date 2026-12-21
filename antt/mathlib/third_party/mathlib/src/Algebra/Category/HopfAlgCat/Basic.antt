@@ -1,1215 +1,1215 @@
--- Copyright (c) 2024 Amelia Livingston. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Amelia Livingston
--- Modified by Anthropic, 2026-12-13
---
--- # The category of Hopf algebras over a commutative ring
---
--- We introduce the bundled category `HopfAlgCat` of Hopf algebras over a fixed commutative ring
--- `R` along with the forgetful functor to `BialgCat`.
---
--- This file mimics `mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat`.
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_module, algebra_map
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Category.BialgCat.Basic use
-    BialgCat, BialgCat-carrier, BialgCat-carrier-bialgebra, BialgCat-carrier-coded,
-    BialgCat-carrier-ring, BialgCat-category, BialgCat-coded, BialgCat-concrete_category, ↥ᴮᴬ◌
-use mathlib.Algebra.Category.BialgCat.Basic.BialgCat
-from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
-from mathlib.Algebra.Group.DivInvMonoid use ZSMul, ZSMul-to_smul
-use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add, AddMonoid-to_zero,
-    AddZero-to_zero, CommMonoid-to_monoid, Monoid, Monoid-to_mul, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, NPow, NSMul, NSMul-to_smul
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.Module.Defs use Module
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module,
-    ◌→ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommSemiring-to_comm_monoid,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring, Ring-coded, Ring-to_semiring, Semiring,
-    Semiring-to_add_comm_monoid
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
-from mathlib.Base.Std.Equivs use equiv_inv, equiv_left, equiv_right
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩, forget⟨◌⟩
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Types.Basic as CategoryTheory
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-from mathlib.Core.Data.Function use Injective
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Category use categories
-from mathlib.Instances.Parts.Ring use algebras, semirings, tensor_products
-from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗⟨◌⟩◌
-use mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Equiv.Defs.EquivLike
-from mathlib.Prelude.Base use
-    Add, Coded, El-encodes, IntCast, Mul, NatCast, Neg, One, SMul, SameCode-refl, Sub, U, U-coded,
-    Unwrap, Wrap, Zero, ap, codes, dec, enc, in_all, in_eq, in_refl, int_cast, law, nat_cast,
-    recode, refl, ×_encodes, Π_encodes, Σ_coded, ⇑, ⇓, ∃_encodes, ≡_encodes, 𝟘, 𝟙, -◌, ◌*⟬◌⟭◌,
-    ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌•⟬◌⟭◌, ◌↔◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
-    as_iso, hom⟨◌⟩, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-from mathlib.RingTheory.Bialgebra.Basic use Bialgebra, Bialgebra-to_algebra, Bialgebra-to_coalgebra
-from mathlib.RingTheory.Bialgebra.Equiv use
-    BialgEquiv-bialg_equiv_class, BialgEquiv-coded, BialgEquiv-equiv_like, BialgEquiv-fun_like,
-    BialgEquivClass-to_bialg_hom_class, ◌≃ₐc⟨◌⟩◌
-from mathlib.RingTheory.Bialgebra.Hom use
-    BialgHom-coded, BialgHom-fun_like, BialgHom-fun_like-coe, ◌→ₐc⟨◌⟩◌
-use mathlib.RingTheory.Bialgebra.Hom.BialgHom
-use mathlib.RingTheory.Bialgebra.Hom.BialgHomClass
-from mathlib.RingTheory.Coalgebra.Basic use
-    Coalgebra, Coalgebra-to_coalgebra_struct, CoalgebraStruct
-use mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv
-use mathlib.RingTheory.Coalgebra.Hom.CoalgHom
-from mathlib.RingTheory.HopfAlgebra.Basic use
-    HopfAlgebra, HopfAlgebra-coded, HopfAlgebra-to_hopf_algebra_struct, HopfAlgebraStruct,
-    HopfAlgebraStruct-to_bialgebra
-from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-algebra, Algebra-TensorProduct-semiring
-pub mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use to_module
-pub mod BialgEquiv where
-  unfoldable pub from mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv use symm, trans
-pub mod Coalgebra where
-  pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra use comul, counit
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use mk
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
 
-  pub mod ReflectsIsomorphisms where
-    pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor.ReflectsIsomorphisms use mk
 
-pub mod HopfAlgebra where
-  pub from mathlib.RingTheory.HopfAlgebra.Basic.HopfAlgebra use coded
 
-pub mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, inv-hom-id, is_iso_hom, symm
-  pub from mathlib.CategoryTheory.Types.Basic.Iso use to_equiv
 
-pub mod Ring where
-  pub from mathlib.Algebra.Ring.Defs.Ring use coded
 
-mod Root where
-  pub mod BialgEquiv where
-    pub from mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv use refl
 
-  pub mod Iso where
-    pub from mathlib.CategoryTheory.Iso.Iso use refl
 
--- The category of `R`-Hopf algebras.
-pub record HopfAlgCat {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ : Type (ℓ ⊔ (κ + 1)) where
-  -- The underlying type.
-  pub carrier : U {κ}
-  pub inst_ring : Ring carrier.carrier
-  pub inst_hopf_algebra :
-      let instance i = inst_ring in HopfAlgebra R carrier.carrier ⦃cA = carrier.coded⦄
 
-pub mod HopfAlgCat where
-  instance pub coded {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Coded (HopfAlgCat {ℓ, κ} R)
-  coded = hlevel (codes, Ring.coded, HopfAlgebra.coded)
 
-pub from HopfAlgCat use coded as HopfAlgCat-coded
 
-unfoldable pub HopfAlgCat-carrier {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (s : HopfAlgCat {ℓ, κ} R) → Type κ
-HopfAlgCat-carrier s = s.carrier.carrier
 
-pub mod HopfAlgCat where
-  instance unfoldable abbrev pub carrier-coded {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃rR = rR⦄}
-      → Coded (HopfAlgCat-carrier ⦃rR = rR⦄ s)
-  unfolding HopfAlgCat-carrier
-  carrier-coded {s} = s.carrier.coded
 
-unfoldable pub from HopfAlgCat use carrier-coded as HopfAlgCat-carrier-coded
 
-infixr 1000 ↥ᴴ◌
-abbrev pub ↥ᴴ◌ {ℓ κ} :
-    {R : Type ℓ} {cR : Coded R} {rR : CommRing R} (X : HopfAlgCat {ℓ, κ} R ⦃cR = cR⦄ ⦃rR = rR⦄)
-    → Type κ
-↥ᴴ◌ {cR} {rR} X = HopfAlgCat-carrier ⦃cR = cR⦄ ⦃rR = rR⦄ X
 
-pub mod HopfAlgCat where
-  unfoldable abbrev pub carrier-wrap {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃rR = rR⦄}
-      (x : s.carrier.carrier)
-      → ↥ᴴ s
-  unfolding HopfAlgCat-carrier
-  carrier-wrap x = x
 
-  instance abbrev pub carrier-wrap-cast {ℓ κ} :
-      {R : Type ℓ} {cR : Coded R} {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃cR = cR⦄ ⦃rR = rR⦄}
-      → Wrap (↥ᴴ s)
-  carrier-wrap-cast {cR} {s} = record { Inner = s.carrier.carrier; fn = carrier-wrap ⦃cR = cR⦄ }
 
-pub from HopfAlgCat use carrier-wrap-cast as HopfAlgCat-carrier-wrap-cast
 
-pub mod IntCast where
-  abbrev pub via_hopf_alg_cat_carrier {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : IntCast a.carrier.carrier)
-      → IntCast (↥ᴴ a)
-  via_hopf_alg_cat_carrier x = record { int_cast = λ a. ⇑ (int_cast ⦃i = x⦄ a) }
 
-pub mod HopfAlgCat where
-  unfoldable abbrev pub carrier-unwrap {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃rR = rR⦄} (x : ↥ᴴ s)
-      → s.carrier.carrier
-  unfolding HopfAlgCat-carrier
-  carrier-unwrap x = x
 
-  instance abbrev pub carrier-unwrap-cast {ℓ κ} :
-      {R : Type ℓ} {cR : Coded R} {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃cR = cR⦄ ⦃rR = rR⦄}
-      → Unwrap (↥ᴴ s)
-  carrier-unwrap-cast {cR} {s} = record { Inner = s.carrier.carrier; fn = carrier-unwrap ⦃cR = cR⦄ }
 
-pub from HopfAlgCat use carrier-unwrap-cast as HopfAlgCat-carrier-unwrap-cast
 
-pub mod Neg where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α} where
-    abbrev pub via_hopf_alg_cat_carrier : (x : Neg a.carrier.carrier) → Neg (↥ᴴ a)
-    via_hopf_alg_cat_carrier x = record { neg = λ a. ⇑ (-◌ ⦃i = x⦄ (⇓ a)) }
 
-pub mod Sub where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α} where
-    abbrev pub via_carrier_hopf_alg_cat : (x : Sub a.carrier.carrier) → Sub (↥ᴴ a)
-    via_carrier_hopf_alg_cat x = record { sub = λ a a''. ⇑ (⇓ a -⟬ x ⟭ ⇓ a'') }
 
-pub mod ZSMul where
-  abbrev pub via_carrier_ring {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : ZSMul a.carrier.carrier)
-      → ZSMul (↥ᴴ a)
-  via_carrier_ring x = record { zsmul = λ a a''. ⇑ (x.zsmul a (⇓ a'')) }
 
-pub mod NatCast where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : NatCast a.carrier.carrier)
-      → NatCast (↥ᴴ a)
-  via_carrier_hopf_alg_cat x = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = x⦄ a) }
 
-pub mod Mul where
-  abbrev pub via_carrier_h_monoid {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : Mul a.carrier.carrier)
-      → Mul (↥ᴴ a)
-  via_carrier_h_monoid x = record { mul = λ a a''. ⇑ (⇓ a *⟬ x ⟭ ⇓ a'') }
 
-pub mod NPow where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : NPow a.carrier.carrier)
-      → NPow (↥ᴴ a)
-  via_carrier_hopf_alg_cat x = record { npow = λ a a''. ⇑ (x.npow a (⇓ a'')) }
 
-pub mod One where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : One a.carrier.carrier)
-      → One (↥ᴴ a)
-  via_carrier_hopf_alg_cat x = record { one = ⇑ (𝟙 ⦃i = x⦄) }
 
-pub mod Monoid where
-  abbrev pub via_carrier_hopf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : Monoid a.carrier.carrier)
-      → Monoid (↥ᴴ a)
-  via_carrier_hopf x = record {
-    to_one = One.via_carrier_hopf_alg_cat x.to_one;
-    to_mul = Mul.via_carrier_h_monoid x.to_mul;
-    mul_assoc' = unfold HopfAlgCat-carrier in x.mul_assoc';
-    one_mul' = unfold HopfAlgCat-carrier in x.one_mul';
-    mul_one' = unfold HopfAlgCat-carrier in x.mul_one';
-    to_npow = NPow.via_carrier_hopf_alg_cat x.to_npow;
-    npow_zero' = unfold HopfAlgCat-carrier in x.npow_zero';
-    npow_succ' = unfold HopfAlgCat-carrier in x.npow_succ';
-  }
 
-pub mod Add where
-  abbrev pub via_carrier_hopf_alg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : Add a.carrier.carrier)
-      → Add (↥ᴴ a)
-  via_carrier_hopf_alg x = record { add = λ a a''. ⇑ (⇓ a +⟬ x ⟭ ⇓ a'') }
 
-pub mod NSMul where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : NSMul a.carrier.carrier)
-      → NSMul (↥ᴴ a)
-  via_carrier_hopf_alg_cat x = record { nsmul = λ a a''. ⇑ (x.nsmul a (⇓ a'')) }
 
-pub mod Zero where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : Zero a.carrier.carrier)
-      → Zero (↥ᴴ a)
-  via_carrier_hopf_alg_cat x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
 
-pub mod AddMonoid where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : AddMonoid a.carrier.carrier)
-      → AddMonoid (↥ᴴ a)
-  via_carrier_hopf_alg_cat x = record {
-    to_zero = Zero.via_carrier_hopf_alg_cat x.to_zero;
-    to_add = Add.via_carrier_hopf_alg x.to_add;
-    add_assoc' = unfold HopfAlgCat-carrier in x.add_assoc';
-    zero_add' = unfold HopfAlgCat-carrier in x.zero_add';
-    add_zero' = unfold HopfAlgCat-carrier in x.add_zero';
-    to_nsmul = NSMul.via_carrier_hopf_alg_cat x.to_nsmul;
-    nsmul_zero' = unfold HopfAlgCat-carrier in x.nsmul_zero';
-    nsmul_succ' = unfold HopfAlgCat-carrier in x.nsmul_succ';
-  }
 
-pub mod AddCommMonoid where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : AddCommMonoid a.carrier.carrier)
-      → AddCommMonoid (↥ᴴ a)
-  via_carrier_hopf_alg_cat x = record {
-    to_add_monoid = AddMonoid.via_carrier_hopf_alg_cat x.to_add_monoid;
-    add_comm' = unfold HopfAlgCat-carrier in x.add_comm';
-  }
 
-pub mod Semiring where
-  abbrev pub via_carrier_hopf_alg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : Semiring a.carrier.carrier)
-      → Semiring (↥ᴴ a)
-  via_carrier_hopf_alg x = record {
-    to_add_comm_monoid = AddCommMonoid.via_carrier_hopf_alg_cat x.to_add_comm_monoid;
-    to_monoid = Monoid.via_carrier_hopf x.to_monoid;
-    zero_mul' = unfold HopfAlgCat-carrier in x.zero_mul';
-    mul_zero' = unfold HopfAlgCat-carrier in x.mul_zero';
-    left_distrib' = unfold HopfAlgCat-carrier in x.left_distrib';
-    right_distrib' = unfold HopfAlgCat-carrier in x.right_distrib';
-    to_nat_cast = NatCast.via_carrier_hopf_alg_cat x.to_nat_cast;
-    nat_cast_zero' = unfold HopfAlgCat-carrier in x.nat_cast_zero';
-    nat_cast_succ' = unfold HopfAlgCat-carrier in x.nat_cast_succ';
-  }
 
-pub mod Ring where
-  abbrev pub via_hopf_alg_cat_carrier {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : Ring a.carrier.carrier)
-      → Ring (↥ᴴ a)
-  via_hopf_alg_cat_carrier x = record {
-    to_semiring = Semiring.via_carrier_hopf_alg x.to_semiring;
-    to_neg = Neg.via_hopf_alg_cat_carrier x.to_neg;
-    to_sub = Sub.via_carrier_hopf_alg_cat x.to_sub;
-    to_zsmul = ZSMul.via_carrier_ring x.to_zsmul;
-    sub_eq_add_neg' = unfold HopfAlgCat-carrier in x.sub_eq_add_neg';
-    zsmul_zero'' = unfold HopfAlgCat-carrier in x.zsmul_zero'';
-    zsmul_succ'' = unfold HopfAlgCat-carrier in x.zsmul_succ'';
-    zsmul_neg'' = unfold HopfAlgCat-carrier in x.zsmul_neg'';
-    neg_add_cancel' = unfold HopfAlgCat-carrier in x.neg_add_cancel';
-    to_int_cast = IntCast.via_hopf_alg_cat_carrier x.to_int_cast;
-    int_cast_of_nat' = unfold HopfAlgCat-carrier in x.int_cast_of_nat';
-    int_cast_neg_succ' = unfold HopfAlgCat-carrier in x.int_cast_neg_succ';
-  }
 
-pub mod HopfAlgCat where
-  instance abbrev pub carrier-ring {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (s : HopfAlgCat {ℓ, κ} R) → Ring (↥ᴴ s)
-  carrier-ring s = Ring.via_hopf_alg_cat_carrier s.inst_ring
 
-pub from HopfAlgCat use carrier-ring as HopfAlgCat-carrier-ring
 
-pub mod Algebra where
-  unfoldable abbrev pub cast_hopf_alg_cat_carrier {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : let instance ia = a.inst_ring in α →+* a.carrier.carrier)
-      → α →+* ↥ᴴ a
-  unfolding HopfAlgCat-carrier
-  cast_hopf_alg_cat_carrier x = x
 
-pub mod SMul where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : SMul α a.carrier.carrier)
-      → SMul α (↥ᴴ a)
-  via_carrier_hopf_alg_cat x = record { smul = λ a a''. ⇑ (a •⟬ x ⟭ ⇓ a'') }
 
-pub mod Algebra where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : Algebra α a.carrier.carrier ⦃sA = a.inst_ring.to_semiring⦄)
-      → Algebra α (↥ᴴ a)
-  via_carrier_hopf_alg_cat {α} {a} x =
-      let instance ia = a.inst_ring in
-      record {
-        to_smul = SMul.via_carrier_hopf_alg_cat x.to_smul;
-        algebra_map = cast_hopf_alg_cat_carrier (algebra_map α a.carrier.carrier ⦃i = x⦄);
-        laws = unfold HopfAlgCat-carrier in x.laws;
-      }
 
-pub mod CoalgebraStruct where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      {biaαa : Bialgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄
-        ⦃sA = a.inst_ring.to_semiring⦄} where
-    unfoldable abbrev pub cast_counit_hopf_alg_cat :
-        (x : let instance ca = a.carrier.coded in
-          let instance ia = a.inst_ring in
-          let instance ibiaαa = biaαa in a.carrier.carrier →ₗ⟨ α ⟩ α)
-        → ◌→ₗ⟨◌⟩◌
-            (↥ᴴ a)
-            α
-            ⦃modRM = Algebra.to_module ⦃algRA = Algebra.via_carrier_hopf_alg_cat biaαa.to_algebra⦄⦄
-            α
-    unfolding HopfAlgCat-carrier
-    cast_counit_hopf_alg_cat x = x
 
-    unfoldable abbrev pub cast_comul_hopf_alg_cat :
-        (x : let instance ca = a.carrier.coded in
-          let instance ia = a.inst_ring in
-          let instance ibiaαa = biaαa in
-          a.carrier.carrier →ₗ⟨ α ⟩ a.carrier.carrier ⊗⟨ α ⟩ a.carrier.carrier)
-        → let instance ca = a.carrier.coded in
-          let instance ia = a.inst_ring in
-          let instance ibiaαa = biaαa in
-          let instance i = Algebra.via_carrier_hopf_alg_cat {a = a} Bialgebra-to_algebra in
-          ↥ᴴ a →ₗ⟨ α ⟩ ↥ᴴ a ⊗⟨ α ⟩ ↥ᴴ a
-    unfolding HopfAlgCat-carrier
-    cast_comul_hopf_alg_cat x = x
 
-    abbrev pub via_carrier_hopf_alg :
-        (x : let instance ca = a.carrier.coded in
-          let instance ia = a.inst_ring in
-          let instance ibiaαa = biaαa in CoalgebraStruct α a.carrier.carrier)
-        → CoalgebraStruct α
-            (↥ᴴ a)
-            ⦃modRA = Algebra.to_module ⦃algRA = Algebra.via_carrier_hopf_alg_cat biaαa.to_algebra⦄⦄
-    via_carrier_hopf_alg x = record {
-      comul = cast_comul_hopf_alg_cat x.comul;
-      counit = cast_counit_hopf_alg_cat x.counit;
-    }
 
-pub mod Coalgebra where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      {biaαa : Bialgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄ ⦃sA = _⦄}
-      (x : let instance ca = a.carrier.coded in
-        let instance ia = a.inst_ring in
-        let instance ibiaαa = biaαa in Coalgebra α a.carrier.carrier)
-      → Coalgebra α
-          (↥ᴴ a)
-          ⦃modRA = Algebra.to_module ⦃algRA = Algebra.via_carrier_hopf_alg_cat biaαa.to_algebra⦄⦄
-  via_carrier_hopf_alg_cat {biaαa} x = record {
-    to_coalgebra_struct =
-        CoalgebraStruct.via_carrier_hopf_alg {biaαa = biaαa} x.to_coalgebra_struct;
-    coassoc' = unfold HopfAlgCat-carrier in x.coassoc';
-    r_tensor_counit_comp_comul' = unfold HopfAlgCat-carrier in x.r_tensor_counit_comp_comul';
-    l_tensor_counit_comp_comul' = unfold HopfAlgCat-carrier in x.l_tensor_counit_comp_comul';
-  }
 
-pub mod Bialgebra where
-  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : Bialgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄ ⦃sA = a.inst_ring.to_semiring⦄)
-      → Bialgebra α (↥ᴴ a)
-  via_carrier_hopf_alg_cat x = record {
-    to_algebra = Algebra.via_carrier_hopf_alg_cat x.to_algebra;
-    to_coalgebra = Coalgebra.via_carrier_hopf_alg_cat {biaαa = x} x.to_coalgebra;
-    counit_one' = unfold HopfAlgCat-carrier in x.counit_one';
-    mul_compr₂_counit' = unfold HopfAlgCat-carrier in x.mul_compr₂_counit';
-    comul_one' = unfold HopfAlgCat-carrier in x.comul_one';
-    mul_compr₂_comul' = unfold HopfAlgCat-carrier in x.mul_compr₂_comul';
-  }
 
-pub mod HopfAlgebraStruct where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α} where
-    unfoldable abbrev pub cast_antipode_carrier_coded :
-        {algαa : HopfAlgebraStruct α a.carrier.carrier ⦃cA = _⦄ ⦃sA = _⦄}
-        (x : let instance ca = a.carrier.coded in
-          let instance ia = a.inst_ring in
-          let instance i = algαa in a.carrier.carrier →ₗ⟨ α ⟩ a.carrier.carrier)
-        → let instance i = Bialgebra.via_carrier_hopf_alg_cat {a = a} algαa.to_bialgebra in
-          ↥ᴴ a →ₗ⟨ α ⟩ ↥ᴴ a
-    unfolding HopfAlgCat-carrier
-    cast_antipode_carrier_coded x = x
 
-    abbrev pub via_carrier_coded :
-        (x : HopfAlgebraStruct α a.carrier.carrier ⦃cA = a.carrier.coded⦄
-          ⦃sA = a.inst_ring.to_semiring⦄)
-        → HopfAlgebraStruct α (↥ᴴ a)
-    via_carrier_coded x = record {
-      to_bialgebra = Bialgebra.via_carrier_hopf_alg_cat x.to_bialgebra;
-      antipode = cast_antipode_carrier_coded {algαa = x} x.antipode;
-    }
 
-pub mod HopfAlgebra where
-  abbrev pub via_carrier_coded {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
-      (x : HopfAlgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄ ⦃sA = a.inst_ring.to_semiring⦄)
-      → HopfAlgebra α (↥ᴴ a)
-  via_carrier_coded x = record {
-    to_hopf_algebra_struct = HopfAlgebraStruct.via_carrier_coded x.to_hopf_algebra_struct;
-    mul_antipode_r_tensor_comul' = unfold HopfAlgCat-carrier in x.mul_antipode_r_tensor_comul';
-    mul_antipode_l_tensor_comul' = unfold HopfAlgCat-carrier in x.mul_antipode_l_tensor_comul';
-  }
 
-pub mod HopfAlgCat where
-  instance abbrev pub carrier-hopf_algebra {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (s : HopfAlgCat {ℓ, κ} R) → HopfAlgebra R (↥ᴴ s)
-  carrier-hopf_algebra s = HopfAlgebra.via_carrier_coded s.inst_hopf_algebra
 
-  -- The object in the category of `R`-Hopf algebras associated to an `R`-Hopf algebra.
-  abbrev pub of {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rX : Ring X⦄
-      ⦃algRX : HopfAlgebra R X⦄
-      → HopfAlgCat {ℓ, κ} R
-  of R X ⦃rX⦄ ⦃algRX⦄ = record { carrier = ⟨ X ⟩; inst_ring = rX; inst_hopf_algebra = algRX }
 
-pub from HopfAlgCat use carrier-hopf_algebra as HopfAlgCat-carrier-hopf_algebra
 
-pub mod Add where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Add α₂)
-      → Add (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record { add = λ a a'. ⇑ (⇓ a +⟬ x ⟭ ⇓ a') }
 
-pub mod NSMul where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : NSMul α₂)
-      → NSMul (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record { nsmul = λ a a'. ⇑ (x.nsmul a (⇓ a')) }
 
-pub mod Zero where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Zero α₂)
-      → Zero (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
 
-pub mod AddMonoid where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : AddMonoid α₂)
-      → AddMonoid (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record {
-    to_zero = Zero.via_of_hopf_alg_cat x.to_zero;
-    to_add = Add.via_of_hopf_alg_cat x.to_add;
-    add_assoc' = unfold HopfAlgCat-carrier in x.add_assoc';
-    zero_add' = unfold HopfAlgCat-carrier in x.zero_add';
-    add_zero' = unfold HopfAlgCat-carrier in x.add_zero';
-    to_nsmul = NSMul.via_of_hopf_alg_cat x.to_nsmul;
-    nsmul_zero' = unfold HopfAlgCat-carrier in x.nsmul_zero';
-    nsmul_succ' = unfold HopfAlgCat-carrier in x.nsmul_succ';
-  }
 
-pub mod AddCommMonoid where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : AddCommMonoid α₂)
-      → AddCommMonoid (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record {
-    to_add_monoid = AddMonoid.via_of_hopf_alg_cat x.to_add_monoid;
-    add_comm' = unfold HopfAlgCat-carrier in x.add_comm';
-  }
 
-pub mod SMul where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : SMul α₁ α₂)
-      → SMul α₁ (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record { smul = λ a a'. ⇑ (a •⟬ x ⟭ ⇓ a') }
 
-pub mod Module where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Module α₁ α₂)
-      → Module α₁
-          (↥ᴴ (HopfAlgCat.of α₁ α₂))
-          ⦃mM = AddCommMonoid.via_of_hopf_alg_cat rα₂.to_add_comm_monoid⦄
-  via_of_hopf_alg_cat x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul =
-              SMul.via_of_hopf_alg_cat
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                  ⦃a = λ _. ≡_encodes ⦃c = carrier-coded ⦃cR = cR⦄ {s = Y}⦄⦄⦄⦄
+                                Π_encodes ⦃c = x⦄
+                              ⦃a = λ _.
+                              ⦃sB = _⦄ ⦃algRB = _⦄ ⦃coaRA = _⦄ ⦃coaRB = _⦄ φ);
+                            (BialgHom.map-mul' ⦃cR = cR⦄ ⦃cA = _⦄ ⦃cB = _⦄ ⦃sA = _⦄ ⦃algRA = _⦄
+                            ⦃a = Π_encodes ⦃c = x⦄
+                            ⦃b = Π_encodes ⦃c = x⦄ ⦃a = λ _. Π_encodes ⦃c = x⦄⦄⦄
+                          recode
+                        inv_fun = equiv_inv e;
+                        left_inv' = equiv_left e;
+                        right_inv' = equiv_right e;
+                        to_coalg_hom = φ.to_coalg_hom;
+                      map_mul'' =
+                      to_coalg_equiv = record {
+                      };
+                    (record {
+                    }))⦄)
+                    ⦃algRX = u⦄ ⦃algRY = v⦄
+                    ⦃b = ≡_encodes ⦃c = Quiver.Hom-coded⦄⦄⦄⦄
+                  BialgEquiv.to_hopf_alg_iso ⦃cR = cR⦄ ⦃cX = _⦄ ⦃cY = _⦄ ⦃rX = r⦄ ⦃rY = t⦄
+                  e.left_inv')))
+                  e.right_inv')))
+                  ×_encodes ⦃a = ≡_encodes ⦃c = Quiver.Hom-coded⦄⦄
+                HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {A = X} {B = Y} e)
+                HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = Y} {B = X} (symm e))
+                unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe HopfAlgCat-carrier in
+                unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe HopfAlgCat-carrier in
                 x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul;
-          mul_smul' =
-              unfold HopfAlgCat-carrier in
-              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
-        };
-        one_smul' = unfold HopfAlgCat-carrier in x.to_distrib_mul_action.to_mul_action.one_smul';
-      };
-      smul_zero' = unfold HopfAlgCat-carrier in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold HopfAlgCat-carrier in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold HopfAlgCat-carrier in x.add_smul';
-    zero_smul' = unfold HopfAlgCat-carrier in x.zero_smul';
-  }
-
-pub mod IntCast where
-  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ where
-    abbrev pub via_of_hopf_alg_cat : (x : IntCast α₂) → IntCast (↥ᴴ (HopfAlgCat.of α₁ α₂))
-    via_of_hopf_alg_cat x = record { int_cast = λ a. ⇑ (int_cast ⦃i = x⦄ a) }
-
-pub mod Neg where
-  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ where
-    abbrev pub via_of_hopf_alg_cat : (x : Neg α₂) → Neg (↥ᴴ (HopfAlgCat.of α₁ α₂))
-    via_of_hopf_alg_cat x = record { neg = λ a. ⇑ (-◌ ⦃i = x⦄ (⇓ a)) }
-
-pub mod Sub where
-  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ where
-    abbrev pub via_of_hopf_alg_cat : (x : Sub α₂) → Sub (↥ᴴ (HopfAlgCat.of α₁ α₂))
-    via_of_hopf_alg_cat x = record { sub = λ a a'. ⇑ (⇓ a -⟬ x ⟭ ⇓ a') }
-
-pub mod ZSMul where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : ZSMul α₂)
-      → ZSMul (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record { zsmul = λ a a'. ⇑ (x.zsmul a (⇓ a')) }
-
-pub mod NatCast where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : NatCast α₂)
-      → NatCast (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = x⦄ a) }
-
-pub mod Mul where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Mul α₂)
-      → Mul (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record { mul = λ a a'. ⇑ (⇓ a *⟬ x ⟭ ⇓ a') }
-
-pub mod NPow where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : NPow α₂)
-      → NPow (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record { npow = λ a a'. ⇑ (x.npow a (⇓ a')) }
-
-pub mod One where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : One α₂)
-      → One (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record { one = ⇑ (𝟙 ⦃i = x⦄) }
-
-pub mod Monoid where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Monoid α₂)
-      → Monoid (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record {
-    to_one = One.via_of_hopf_alg_cat x.to_one;
-    to_mul = Mul.via_of_hopf_alg_cat x.to_mul;
-    mul_assoc' = unfold HopfAlgCat-carrier in x.mul_assoc';
-    one_mul' = unfold HopfAlgCat-carrier in x.one_mul';
-    mul_one' = unfold HopfAlgCat-carrier in x.mul_one';
-    to_npow = NPow.via_of_hopf_alg_cat x.to_npow;
-    npow_zero' = unfold HopfAlgCat-carrier in x.npow_zero';
-    npow_succ' = unfold HopfAlgCat-carrier in x.npow_succ';
-  }
-
-pub mod Semiring where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Semiring α₂)
-      → Semiring (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record {
-    to_add_comm_monoid = AddCommMonoid.via_of_hopf_alg_cat x.to_add_comm_monoid;
-    to_monoid = Monoid.via_of_hopf_alg_cat x.to_monoid;
-    zero_mul' = unfold HopfAlgCat-carrier in x.zero_mul';
-    mul_zero' = unfold HopfAlgCat-carrier in x.mul_zero';
-    left_distrib' = unfold HopfAlgCat-carrier in x.left_distrib';
-    right_distrib' = unfold HopfAlgCat-carrier in x.right_distrib';
-    to_nat_cast = NatCast.via_of_hopf_alg_cat x.to_nat_cast;
-    nat_cast_zero' = unfold HopfAlgCat-carrier in x.nat_cast_zero';
-    nat_cast_succ' = unfold HopfAlgCat-carrier in x.nat_cast_succ';
-  }
-
-pub mod Ring where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Ring α₂)
-      → Ring (↥ᴴ (HopfAlgCat.of α₁ α₂))
-  via_of_hopf_alg_cat x = record {
-    to_semiring = Semiring.via_of_hopf_alg_cat x.to_semiring;
-    to_neg = Neg.via_of_hopf_alg_cat x.to_neg;
-    to_sub = Sub.via_of_hopf_alg_cat x.to_sub;
-    to_zsmul = ZSMul.via_of_hopf_alg_cat x.to_zsmul;
-    sub_eq_add_neg' = unfold HopfAlgCat-carrier in x.sub_eq_add_neg';
-    zsmul_zero'' = unfold HopfAlgCat-carrier in x.zsmul_zero'';
-    zsmul_succ'' = unfold HopfAlgCat-carrier in x.zsmul_succ'';
-    zsmul_neg'' = unfold HopfAlgCat-carrier in x.zsmul_neg'';
-    neg_add_cancel' = unfold HopfAlgCat-carrier in x.neg_add_cancel';
-    to_int_cast = IntCast.via_of_hopf_alg_cat x.to_int_cast;
-    int_cast_of_nat' = unfold HopfAlgCat-carrier in x.int_cast_of_nat';
-    int_cast_neg_succ' = unfold HopfAlgCat-carrier in x.int_cast_neg_succ';
-  }
-
-pub mod Algebra where
-  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ where
-    unfoldable abbrev pub cast_hopf_alg_cat_of : (x : α₁ →+* α₂)
-        → let instance i = Ring.via_of_hopf_alg_cat {α₁ = α₁} rα₂ in α₁ →+* ↥ᴴ (HopfAlgCat.of α₁ α₂)
-    unfolding HopfAlgCat-carrier
-    cast_hopf_alg_cat_of x = x
-
-    abbrev pub via_hopf_alg_cat_of : (x : Algebra α₁ α₂)
-        → Algebra α₁
-            (↥ᴴ (HopfAlgCat.of α₁ α₂))
-            ⦃sA = (Ring.via_of_hopf_alg_cat {α₁ = α₁} rα₂).to_semiring⦄
-    via_hopf_alg_cat_of x = record {
-      to_smul = SMul.via_of_hopf_alg_cat x.to_smul;
-      algebra_map = cast_hopf_alg_cat_of (algebra_map α₁ α₂ ⦃i = x⦄);
-      laws = unfold HopfAlgCat-carrier in x.laws;
-    }
-
-pub mod CoalgebraStruct where
-  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ {biaα₁α₂ : Bialgebra α₁ α₂} where
-    unfoldable abbrev pub cast_comul_hopf_alg_of :
-        (x : let l = Algebra.to_module ⦃algRA = biaα₁α₂.to_algebra⦄ in
-          ◌→ₗ⟨◌⟩◌ α₂ α₁ ⦃modRM = l⦄
-            (◌⊗⟨◌⟩◌ α₂ α₁ ⦃modRM = l⦄ α₂ ⦃modRN = l⦄)
-            ⦃mN = _⦄
-            ⦃modRN = TensorProduct.has_module
-              ⦃modRM = Algebra.to_module ⦃algRA = biaα₁α₂.to_algebra⦄⦄
-              ⦃modRN = Algebra.to_module ⦃algRA = biaα₁α₂.to_algebra⦄⦄⦄)
-        → let instance i = Ring.via_of_hopf_alg_cat ⦃algα₁α₂ = algα₁α₂⦄ rα₂ in
-          let l =
-            Algebra.to_module
-              ⦃algRA = Algebra.via_hopf_alg_cat_of ⦃algα₁α₂ = algα₁α₂⦄ biaα₁α₂.to_algebra⦄ in
-          ◌→ₗ⟨◌⟩◌
-            (↥ᴴ (HopfAlgCat.of α₁ α₂ ⦃algRX = algα₁α₂⦄))
-            α₁
-            ⦃modRM = l⦄
-            (◌⊗⟨◌⟩◌
+                λ j. ⇓ (hom-inv-id i j));
+                λ j. ⇓ (inv-hom-id i j));
+                ≫ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = X} {B = Y} e))}
+                ≫ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = Y} {B = X} (symm e)))}
+                ⦃a = λ _.
+                ⦃i = Iso.is_iso_hom (
+              (dec to_hopf_alg_iso-hom-inv-id));
+              (dec to_hopf_alg_iso-inv-hom-id));
+              (IsIso.out ⦃cC = coded ⦃cR = cR⦄⦄
+              (λ (x : HopfAlgCat.Hom (HopfAlgCat.of R X) (HopfAlgCat.of R X)). ⇑ x)
+              (λ (x : HopfAlgCat.Hom (HopfAlgCat.of R Y) (HopfAlgCat.of R Y)). ⇑ x)
               (↥ᴴ (HopfAlgCat.of α₁ α₂ ⦃algRX = algα₁α₂⦄))
-              α₁
-              ⦃modRM = l⦄
               (↥ᴴ (HopfAlgCat.of α₁ α₂ ⦃algRX = algα₁α₂⦄))
-              ⦃modRN = l⦄)
-            ⦃mN = _⦄
-            ⦃modRN = TensorProduct.has_module ⦃modRM = _⦄ ⦃modRN = _⦄⦄
-    unfolding HopfAlgCat-carrier
-    cast_comul_hopf_alg_of x = x
-
-    unfoldable abbrev pub cast_counit_hopf_alg_of :
-        (x : ◌→ₗ⟨◌⟩◌ α₂ α₁ ⦃modRM = Algebra.to_module ⦃algRA = biaα₁α₂.to_algebra⦄⦄ α₁)
-        → let instance i = Ring.via_of_hopf_alg_cat {α₁ = α₁} rα₂ in
-          ◌→ₗ⟨◌⟩◌
-            (↥ᴴ (HopfAlgCat.of α₁ α₂))
-            α₁
-            ⦃modRM = Algebra.to_module ⦃algRA = Algebra.via_hopf_alg_cat_of biaα₁α₂.to_algebra⦄⦄
-            α₁
-    unfolding HopfAlgCat-carrier
-    cast_counit_hopf_alg_of x = x
-
-pub mod Bialgebra where
-  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Bialgebra α₁ α₂)
-      → Bialgebra α₁ (↥ᴴ (HopfAlgCat.of α₁ α₂)) ⦃sA = (Ring.via_of_hopf_alg_cat rα₂).to_semiring⦄
-  via_of_hopf_alg_cat x = record {
-    to_algebra = Algebra.via_hopf_alg_cat_of x.to_algebra;
-    to_coalgebra = record {
-      to_coalgebra_struct = record {
-        comul =
-            CoalgebraStruct.cast_comul_hopf_alg_of {biaα₁α₂ = x}
-              x.to_coalgebra.to_coalgebra_struct.comul;
-        counit =
-            CoalgebraStruct.cast_counit_hopf_alg_of {biaα₁α₂ = x}
-              x.to_coalgebra.to_coalgebra_struct.counit;
-      };
-      coassoc' = unfold HopfAlgCat-carrier in x.to_coalgebra.coassoc';
-      r_tensor_counit_comp_comul' =
-          unfold HopfAlgCat-carrier in x.to_coalgebra.r_tensor_counit_comp_comul';
-      l_tensor_counit_comp_comul' =
-          unfold HopfAlgCat-carrier in x.to_coalgebra.l_tensor_counit_comp_comul';
-    };
-    counit_one' = unfold HopfAlgCat-carrier in x.counit_one';
-    mul_compr₂_counit' = unfold HopfAlgCat-carrier in x.mul_compr₂_counit';
-    comul_one' = unfold HopfAlgCat-carrier in x.comul_one';
-    mul_compr₂_comul' = unfold HopfAlgCat-carrier in x.mul_compr₂_comul';
-  }
-
-pub mod HopfAlgebraStruct where
-  unfoldable abbrev pub cast_antipode_of {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ {algα₁α₂' : HopfAlgebraStruct α₁ α₂}
-      (x : let instance irα₂ = rα₂.to_add_comm_monoid in
-        let l = Algebra.to_module ⦃sA = _⦄ ⦃algRA = algα₁α₂'.to_algebra⦄ in
-        ◌→ₗ⟨◌⟩◌ α₂ α₁ ⦃modRM = l⦄ α₂ ⦃modRN = l⦄)
-      → let instance i = Ring.via_of_hopf_alg_cat ⦃algα₁α₂ = algα₁α₂⦄ rα₂ in
-        let l =
-          Algebra.to_module
-            ⦃algRA = (Bialgebra.via_of_hopf_alg_cat ⦃algα₁α₂ = algα₁α₂⦄
               algα₁α₂'.to_bialgebra).to_algebra⦄ in
-        ◌→ₗ⟨◌⟩◌
-          (↥ᴴ (HopfAlgCat.of α₁ α₂ ⦃algRX = algα₁α₂⦄))
-          α₁
-          ⦃modRM = l⦄
-          (↥ᴴ (HopfAlgCat.of α₁ α₂ ⦃algRX = algα₁α₂⦄))
-          ⦃modRN = l⦄
-  unfolding HopfAlgCat-carrier
-  cast_antipode_of x = x
-
-pub mod HopfAlgebra where
-  abbrev pub via_hopf_alg_cat_of {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : HopfAlgebra α₁ α₂)
-      → HopfAlgebra α₁ (↥ᴴ (HopfAlgCat.of α₁ α₂)) ⦃sA = (Ring.via_of_hopf_alg_cat rα₂).to_semiring⦄
-  via_hopf_alg_cat_of x = record {
-    to_hopf_algebra_struct = record {
-      to_bialgebra = Bialgebra.via_of_hopf_alg_cat x.to_hopf_algebra_struct.to_bialgebra;
-      antipode =
-          HopfAlgebraStruct.cast_antipode_of {algα₁α₂' = x.to_hopf_algebra_struct}
-            x.to_hopf_algebra_struct.antipode;
-    };
-    mul_antipode_r_tensor_comul' = unfold HopfAlgCat-carrier in x.mul_antipode_r_tensor_comul';
-    mul_antipode_l_tensor_comul' = unfold HopfAlgCat-carrier in x.mul_antipode_l_tensor_comul';
-  }
-
-pub mod HopfAlgCat where
-  unfoldable abbrev pub of_comul-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : α₂ →ₗ⟨ α₁ ⟩ α₂ ⊗⟨ α₁ ⟩ α₂)
-      → let instance i = AddCommMonoid.via_of_hopf_alg_cat {α₁ = α₁} rα₂.to_add_comm_monoid in
-        let instance j = Module.via_of_hopf_alg_cat (Algebra.to_module {R = α₁} {A = α₂}) in
-        ↥ᴴ (of α₁ α₂) →ₗ⟨ α₁ ⟩ ↥ᴴ (of α₁ α₂) ⊗⟨ α₁ ⟩ ↥ᴴ (of α₁ α₂)
-  unfolding HopfAlgCat-carrier
-  of_comul-cast x = x
-
-  pub of_comul {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rX : Ring X⦄
-      ⦃algRX : HopfAlgebra R X⦄
-      → (HopfAlgebra.via_hopf_alg_cat_of algRX).comul ≡ of_comul-cast Coalgebra.comul
-  unfolding of_comul-cast
-  of_comul = refl
-
-  unfoldable abbrev pub of_counit-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : α₂ →ₗ⟨ α₁ ⟩ α₁)
-      → ◌→ₗ⟨◌⟩◌
-          (↥ᴴ (of α₁ α₂))
-          ⦃mM = AddCommMonoid.via_of_hopf_alg_cat rα₂.to_add_comm_monoid⦄
-          α₁
-          ⦃modRM = Module.via_of_hopf_alg_cat Algebra.to_module⦄
-          α₁
-  unfolding HopfAlgCat-carrier
-  of_counit-cast x = x
-
-  pub of_counit {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rX : Ring X⦄
-      ⦃algRX : HopfAlgebra R X⦄
-      → (HopfAlgebra.via_hopf_alg_cat_of algRX).counit ≡ of_counit-cast Coalgebra.counit
-  unfolding CoalgebraStruct.cast_counit_hopf_alg_of of_counit-cast
-  of_counit = refl
-
-  -- A record wrapping bialgebra homomorphisms `↥ᴴ V →ₐc⟨ R ⟩ ↥ᴴ W`, to avoid confusion between the
-  -- categorical and algebraic spellings of composition.
-  pub record Hom {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (V W : HopfAlgCat {ℓ, κ} R)
-      : Type κ where
-    -- The underlying `BialgHom`.
-    pub to_bialg_hom' : ↥ᴴ V →ₐc⟨ R ⟩ ↥ᴴ W
-
-  pub mod Hom where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {V W : HopfAlgCat {ℓ, κ} R} where
-      instance pub coded : Coded (Hom V W)
-      coded = hlevel (codes, carrier-coded, BialgHom.coded)
-
-      abbrev pub mk : (to_bialg_hom' : ↥ᴴ V →ₐc⟨ R ⟩ ↥ᴴ W) → Hom V W
-      mk to_bialg_hom' = record { to_bialg_hom' = to_bialg_hom' }
-
-      pub ext : {x y : Hom V W} (to_bialg_hom' : x.to_bialg_hom' ≡ y.to_bialg_hom') → x ≡ y
-      ext to_bialg_hom' = ap (λ z. record { to_bialg_hom' = z }) to_bialg_hom'
-
-      pub ext_iff : {x y : Hom V W} → x ≡ y ↔ x.to_bialg_hom' ≡ y.to_bialg_hom'
-      ext_iff = (ap λ z. z.to_bialg_hom', ext)
-
-  from Hom use coded as Hom-coded
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    instance abbrev pub category {κ} : Category {ℓ ⊔ (κ + 1), κ} (HopfAlgCat R)
-    category = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-        id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴴ X)));
-        comp = λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-      };
-      id_comp' =
-          unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
-            CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
-          λ _ _ f. in_eq refl;
-      comp_id' =
-          unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
-            CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
-          λ _ _ f. in_eq refl;
-      assoc' =
-          unfold BialgHom.comp CategoryStruct-comp CoalgHom.comp CoalgHom.of_class DFunLike.coe
-            LinearMap.of_class in
-          λ _ _ _ _ f g h. in_eq refl;
-    }
-
-    pub concrete_category-hom-of_hom {κ} :
-        (X Y : HopfAlgCat {ℓ, κ} R) (f : ↥ᴴ X →ₐc⟨ R ⟩ ↥ᴴ Y) → f ≐ f
-    concrete_category-hom-of_hom _ _ _ = in_refl
-
-    pub concrete_category-of_hom-hom {κ} :
-        (X Y : HopfAlgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y) → ⇑ (Hom.mk (⇓ f).to_bialg_hom') ≐ f
-    concrete_category-of_hom-hom _ _ _ = in_refl
-
-    pub concrete_category-id_apply {κ} :
-        (X : HopfAlgCat {ℓ, κ} R) (x : ↥ᴴ X) → ⟦ (⇓ (𝟙⟨ category ⟩ X)).to_bialg_hom' ⟧ x ≐ x
-    unfolding BialgHom.id CategoryStruct-id DFunLike.coe
-    concrete_category-id_apply _ _ = in_refl
-
-    pub concrete_category-comp_apply {κ} :
-        (X Y Z : HopfAlgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z) (x : ↥ᴴ X)
-        → ⟦ (⇓ (f ≫ g)).to_bialg_hom' ⟧ x ≐ ⟦ (⇓ g).to_bialg_hom' ⟧ (⟦ (⇓ f).to_bialg_hom' ⟧ x)
-    unfolding BialgHom.comp CategoryStruct-comp CoalgHom.comp CoalgHom.of_class DFunLike.coe
-        LinearMap.of_class
-    concrete_category-comp_apply _ _ _ _ _ _ = in_refl
-
-    instance abbrev pub concrete_category {κ} :
-        ConcreteCategory {ℓ ⊔ (κ + 1), κ, κ, κ} category
-          (λ (x₁ x₂ : HopfAlgCat R). ↥ᴴ x₁ →ₐc⟨ R ⟩ ↥ᴴ x₂)
-          ↥ᴴ◌
-    concrete_category = record {
-      hom = λ _ _ f. (⇓ f).to_bialg_hom';
-      of_hom = λ _ _ f. ⇑ (Hom.mk f);
-      hom_of_hom' = concrete_category-hom-of_hom;
-      of_hom_hom' = concrete_category-of_hom-hom;
-      id_apply' = unfold law in enc (concrete_category-id_apply {κ});
-      comp_apply' = unfold law in enc (concrete_category-comp_apply {κ});
-    }
-
-  pub mod Hom where
-    -- Turn a morphism in `HopfAlgCat` back into a `BialgHom`.
-    abbrev pub to_bialg_hom {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X Y : HopfAlgCat {ℓ, κ} R} (f : Hom X Y)
-        → ↥ᴴ X →ₐc⟨ R ⟩ ↥ᴴ Y
-    to_bialg_hom f = hom⟨ concrete_category ⟩ (⇑ f)
-
-  unfoldable abbrev pub of_hom-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type κ} ⦃cα₃ : Coded α₃⦄ ⦃rα₂ : Ring α₂⦄ ⦃rα₃ : Ring α₃⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄
-      ⦃algα₁α₃ : HopfAlgebra α₁ α₃⦄ (x : α₂ →ₐc⟨ α₁ ⟩ α₃)
-      → ↥ᴴ (of α₁ α₂) →ₐc⟨ α₁ ⟩ ↥ᴴ (of α₁ α₃)
-  unfolding HopfAlgCat-carrier
-  of_hom-cast x = x
-
-  -- View a bialgebra homomorphism `X →ₐc⟨ R ⟩ Y` as a morphism in `HopfAlgCat R`.
-  abbrev pub of_hom {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ}
-      ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄ ⦃algRX : HopfAlgebra R X⦄ ⦃algRY : HopfAlgebra R Y⦄
-      (f : X →ₐc⟨ R ⟩ Y)
-      → of R X ⟶⟨ category ⟩ of R Y
-  of_hom f = ConcreteCategory-of_hom category ↥ᴴ◌ ⦃i = concrete_category⦄ (of_hom-cast f)
-
-  pub mod Hom where
-    pub to_bialg_hom-Injective {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (V W : HopfAlgCat {ℓ, κ} R)
-        → Injective (to_bialg_hom {X = V} {Y = W})
-    to_bialg_hom-Injective V W = Injective.fold λ _ _ x i. record { to_bialg_hom' = x i }
-
-  abbrev pub forget {ℓ κ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      → category {ℓ, κ} {R = R} ⥤ CategoryTheory.types {κ}
-  forget R = forget⟨ concrete_category ⟩
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub hom_ext {κ} :
-        {X Y : HopfAlgCat {ℓ, κ} R} (f g : X ⟶⟨ category ⟩ Y)
-        (h : Hom.to_bialg_hom (⇓ f) ≡ Hom.to_bialg_hom (⇓ g))
-        → f ≡ g
-    hom_ext f g h i = ⇑ (Hom.ext h i)
-
-    pub hom_ext_iff {κ} : {X Y : HopfAlgCat {ℓ, κ} R} {f g : X ⟶⟨ category ⟩ Y}
-        → f ≡ g ↔ Hom.to_bialg_hom (⇓ f) ≡ Hom.to_bialg_hom (⇓ g)
-    hom_ext_iff = grind hom_ext
-
-    pub to_bialg_hom-comp {κ} :
-        {X Y Z : HopfAlgCat {ℓ, κ} R} (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z)
-        → Hom.to_bialg_hom (⇓ (f ≫ g))
-          ≡ BialgHom.comp (Hom.to_bialg_hom (⇓ g)) (Hom.to_bialg_hom (⇓ f))
-    unfolding BialgHom.comp CategoryStruct-comp
-    to_bialg_hom-comp f g = refl
-
-    pub to_bialg_hom-id {κ} :
-        {M : HopfAlgCat {ℓ, κ} R} → Hom.to_bialg_hom (⇓ (𝟙⟨ category ⟩ M)) ≡ BialgHom.id R (↥ᴴ M)
-    unfolding BialgHom.id CategoryStruct-id
-    to_bialg_hom-id = refl
-
-    pub has_forget_to_bialgebra-map-id {κ} : (X : HopfAlgCat {ℓ, κ} R)
-        → BialgCat.of_hom (Hom.to_bialg_hom (⇓ (𝟙⟨ category ⟩ X)))
-          ≐ 𝟙⟨ BialgCat.category ⟩ (BialgCat.of R (↥ᴴ X))
-    unfolding BialgCat-carrier CategoryStruct-id
-    has_forget_to_bialgebra-map-id _ = in_refl
-
-    pub has_forget_to_bialgebra-map-comp {κ} :
-        (X Y Z : HopfAlgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z)
-        → BialgCat.of_hom (Hom.to_bialg_hom (⇓ (f ≫ g)))
-          ≐ BialgCat.of_hom (Hom.to_bialg_hom (⇓ f)) ≫ BialgCat.of_hom (Hom.to_bialg_hom (⇓ g))
-    unfolding BialgCat-carrier CategoryStruct-comp
-    has_forget_to_bialgebra-map-comp _ _ _ _ _ = in_refl
-
-    pub has_forget_to_bialgebra-forget-comp {κ} :
-        Functor.mk ⦃𝒞 = category {ℓ, κ} {R = R}⦄ ⦃𝒟 = BialgCat.category {ℓ, κ} {R = R}⦄
+              ap (λ (x' : HopfAlgCat.Hom X X). ⟦ HopfAlgCat.Hom.to_bialg_hom x' ⟧ x)
+              ap (λ (x' : HopfAlgCat.Hom Y Y). ⟦ HopfAlgCat.Hom.to_bialg_hom x' ⟧ x)
+              CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
+              CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
+              dec
+              dec
+              SMul.via_of_hopf_alg_cat
+              unfold HopfAlgCat-carrier in
+              x.to_coalgebra.to_coalgebra_struct.comul;
+              x.to_coalgebra.to_coalgebra_struct.counit;
+              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
+              {x = ⇓ (
+              {x = ⇓ (
+              {y = ⇓ (𝟙⟨ HopfAlgCat.category ⟩ (HopfAlgCat.of R X))}
+              {y = ⇓ (𝟙⟨ HopfAlgCat.category ⟩ (HopfAlgCat.of R Y))}
+              α₁
+              ⦃algRA = Algebra.via_hopf_alg_cat_of ⦃algα₁α₂ = algα₁α₂⦄ biaα₁α₂.to_algebra⦄ in
+              ⦃d = ∃_encodes
+              ⦃modRM = Algebra.to_module ⦃algRA = biaα₁α₂.to_algebra⦄⦄
+              ⦃modRM = l⦄
+              ⦃modRN = Algebra.to_module ⦃algRA = biaα₁α₂.to_algebra⦄⦄⦄)
+              ⦃modRN = l⦄)
+            (unfold BialgCat-carrier CategoryStruct-comp in λ _ _ _ _ _. in_refl)
+            (unfold BialgCat-carrier CategoryStruct-id in λ _. in_refl)
             (λ (X : HopfAlgCat {ℓ, κ} R). BialgCat.of R (↥ᴴ X))
             (λ _ _ f. BialgCat.of_hom (Hom.to_bialg_hom (⇓ f)))
-            (unfold BialgCat-carrier CategoryStruct-id in λ _. in_refl)
-            (unfold BialgCat-carrier CategoryStruct-comp in λ _ _ _ _ _. in_refl)
-          ⋙ BialgCat.forget {ℓ, κ} R
-        ≐ forget R
-    has_forget_to_bialgebra-forget-comp = unfold BialgCat-carrier in in_refl
-
-    instance abbrev pub has_forget_to_bialgebra {κ} :
-        HasForget₂ category
-          (λ (x₁ x₂ : HopfAlgCat {ℓ, κ} R). ↥ᴴ x₁ →ₐc⟨ R ⟩ ↥ᴴ x₂)
-          ↥ᴴ◌ BialgCat.category
-          (λ (x₁ x₂ : BialgCat R). ↥ᴮᴬ x₁ →ₐc⟨ R ⟩ ↥ᴮᴬ x₂)
-          ↥ᴮᴬ◌
-    has_forget_to_bialgebra = record {
-      forget₂ = record {
-        obj = λ X. BialgCat.of R (↥ᴴ X);
-        map = λ _ _ f. BialgCat.of_hom (Hom.to_bialg_hom (⇓ f));
-        map_id' = has_forget_to_bialgebra-map-id;
-        map_comp' = has_forget_to_bialgebra-map-comp;
-      };
-      forget_comp' = has_forget_to_bialgebra-forget-comp;
-    }
-
-    pub forget₂-bialgebra-obj {κ} : (X : HopfAlgCat {ℓ, κ} R)
-        → (forget₂⟨ has_forget_to_bialgebra ⟩).obj X ≡ BialgCat.of R (↥ᴴ X)
-    forget₂-bialgebra-obj X = refl
-
-    pub forget₂-bialgebra-map {κ} : (X Y : HopfAlgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y)
-        → forget₂⟨ has_forget_to_bialgebra ⟩ $₁ f ≡ BialgCat.of_hom (Hom.to_bialg_hom (⇓ f))
-    forget₂-bialgebra-map X Y f = refl
-
-pub from HopfAlgCat.Hom use coded as HopfAlgCat-Hom-coded
-pub from HopfAlgCat use
-    category as HopfAlgCat-category, concrete_category as HopfAlgCat-concrete_category,
-    has_forget_to_bialgebra as HopfAlgCat-has_forget_to_bialgebra
-
-pub mod BialgEquiv where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄
-        ⦃algRX : HopfAlgebra R X⦄ ⦃algRY : HopfAlgebra R Y⦄ (e : X ≃ₐc⟨ R ⟩ Y) where
-      pub to_hopf_alg_iso-hom-inv-id :
-          ⇓ (
-            HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {A = X} {B = Y} e)
-            ≫ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = Y} {B = X} (symm e)))
-          ≐ ⇓ (𝟙⟨ HopfAlgCat.category ⟩ (HopfAlgCat.of R X))
-      unfolding AddEquivClass.to_add_equiv symm BialgHom.comp BialgHom.id BialgHomClass.to_bialg_hom
-          CoalgEquiv.of_class CoalgEquiv.symm CoalgHom.comp CoalgHom.of_class EquivLike.to_equiv
-          LinearMap.of_class SemilinearEquivClass.semilinear_equiv
-      to_hopf_alg_iso-hom-inv-id = in_eq (HopfAlgCat.Hom.ext (
-            DFunLike.ext {α = ↥ᴴ (HopfAlgCat.of R X)} {β = λ _. ↥ᴴ (HopfAlgCat.of R X)} _ _ (
-              dec
-                unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe HopfAlgCat-carrier in
-                  e.left_inv')))
-
-      pub to_hopf_alg_iso-inv-hom-id :
-          ⇓ (
-            HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {A = Y} {B = X} (symm e))
-            ≫ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = X} {B = Y} e))
-          ≐ ⇓ (𝟙⟨ HopfAlgCat.category ⟩ (HopfAlgCat.of R Y))
-      unfolding AddEquivClass.to_add_equiv symm BialgHom.comp BialgHom.id BialgHomClass.to_bialg_hom
-          CoalgEquiv.of_class CoalgEquiv.symm CoalgHom.comp CoalgHom.of_class EquivLike.to_equiv
-          LinearMap.of_class SemilinearEquivClass.semilinear_equiv
-      to_hopf_alg_iso-inv-hom-id = in_eq (HopfAlgCat.Hom.ext (
-            DFunLike.ext {α = ↥ᴴ (HopfAlgCat.of R Y)} {β = λ _. ↥ᴴ (HopfAlgCat.of R Y)} _ _ (
-              dec
-                unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe HopfAlgCat-carrier in
-                  e.right_inv')))
-
-      -- Build an isomorphism in the category `HopfAlgCat R` from a
-      -- `BialgEquiv`.
-      unfoldable pub to_hopf_alg_iso : HopfAlgCat.of R X ≅⟨ HopfAlgCat.category ⟩ HopfAlgCat.of R Y
-      to_hopf_alg_iso = record {
-        hom = HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom e);
-        inv = HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom (symm e));
-        hom_inv_id' = in_eq (
+            (↥ᴴ (HopfAlgCat.of α₁ α₂ ⦃algRX = algα₁α₂⦄))
+            (↥ᴴ (HopfAlgCat.of α₁ α₂))
+            (↥ᴴ (HopfAlgCat.of α₁ α₂))
+            (↥ᴴ a)
+            (↥ᴴ a)
+            (◌⊗⟨◌⟩◌
+            (◌⊗⟨◌⟩◌ α₂ α₁ ⦃modRM = l⦄ α₂ ⦃modRN = l⦄)
+            Algebra.to_module
             ap {B = HopfAlgCat.of R X ⟶⟨ HopfAlgCat.category ⟩ HopfAlgCat.of R X}
-              (λ (x : HopfAlgCat.Hom (HopfAlgCat.of R X) (HopfAlgCat.of R X)). ⇑ x)
-              {x = ⇓ (
-                HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {A = X} {B = Y} e)
-                ≫ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = Y} {B = X} (symm e)))}
-              {y = ⇓ (𝟙⟨ HopfAlgCat.category ⟩ (HopfAlgCat.of R X))}
-              (dec to_hopf_alg_iso-hom-inv-id));
-        inv_hom_id' = in_eq (
             ap {B = HopfAlgCat.of R Y ⟶⟨ HopfAlgCat.category ⟩ HopfAlgCat.of R Y}
-              (λ (x : HopfAlgCat.Hom (HopfAlgCat.of R Y) (HopfAlgCat.of R Y)). ⇑ x)
-              {x = ⇓ (
-                HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = Y} {B = X} (symm e))
-                ≫ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = X} {B = Y} e))}
-              {y = ⇓ (𝟙⟨ HopfAlgCat.category ⟩ (HopfAlgCat.of R Y))}
-              (dec to_hopf_alg_iso-inv-hom-id));
-      }
-
-      pub to_hopf_alg_iso-inv :
-          to_hopf_alg_iso.inv ≡ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom (symm e))
-      unfolding to_hopf_alg_iso
-      to_hopf_alg_iso-inv = refl
-
-      pub to_hopf_alg_iso-hom :
-          to_hopf_alg_iso.hom ≡ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom e)
-      unfolding to_hopf_alg_iso
-      to_hopf_alg_iso-hom = refl
-
-    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ where
-      pub to_hopf_alg_iso_refl : ⦃rX : Ring X⦄ ⦃algRX : HopfAlgebra R X⦄
-          → to_hopf_alg_iso (Root.BialgEquiv.refl R X)
-            ≡ Root.Iso.refl HopfAlgCat.category (HopfAlgCat.of R X)
-      unfolding mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv.refl AddEquivClass.to_add_equiv
-          to_hopf_alg_iso symm BialgHom.id BialgHomClass.to_bialg_hom CategoryStruct-id
-          CoalgEquiv.of_class CoalgEquiv.refl CoalgEquiv.symm DFunLike.coe Equiv.refl
-          EquivLike.to_equiv HopfAlgCat.of_hom-cast LinearEquiv.refl
-          SemilinearEquivClass.semilinear_equiv
-      to_hopf_alg_iso_refl = refl
-
-      pub to_hopf_alg_iso_symm :
-          {Y : Type κ} ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄ ⦃algRX : HopfAlgebra R X⦄
-          ⦃algRY : HopfAlgebra R Y⦄ (e : X ≃ₐc⟨ R ⟩ Y)
-          → to_hopf_alg_iso (symm e) ≡ Iso.symm (to_hopf_alg_iso e)
-      unfolding AddEquivClass.to_add_equiv to_hopf_alg_iso symm CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgHom.of_class DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-      to_hopf_alg_iso_symm e = refl
-
-      pub to_hopf_alg_iso_trans :
-          {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄
-          ⦃rZ : Ring Z⦄ ⦃algRX : HopfAlgebra R X⦄ ⦃algRY : HopfAlgebra R Y⦄
-          ⦃algRZ : HopfAlgebra R Z⦄ (e : X ≃ₐc⟨ R ⟩ Y) (f : Y ≃ₐc⟨ R ⟩ Z)
-          → to_hopf_alg_iso (trans e f) ≡ to_hopf_alg_iso e ≪≫ to_hopf_alg_iso f
-      unfolding AddEquivClass.to_add_equiv to_hopf_alg_iso symm trans BialgHom.comp
-          BialgHomClass.to_bialg_hom CategoryStruct-comp CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgEquiv.trans CoalgHom.comp CoalgHom.of_class DFunLike.coe Equiv.trans
-          EquivLike.to_equiv HopfAlgCat.of_hom-cast LinearEquiv.trans LinearMap.of_class
-          SemilinearEquivClass.semilinear_equiv
-      to_hopf_alg_iso_trans e f = refl
-
-pub mod Iso where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    -- Build a `BialgEquiv` from an isomorphism in the category
-    -- `HopfAlgCat R`.
-    unfoldable pub to_hopf_alg_equiv {κ} :
-        {X Y : HopfAlgCat {ℓ, κ} R} (i : X ≅⟨ HopfAlgCat.category ⟩ Y) → ↥ᴴ X ≃ₐc⟨ R ⟩ ↥ᴴ Y
-    to_hopf_alg_equiv {X} {Y} i = record {
-      to_coalg_equiv = record {
-        to_coalg_hom = (HopfAlgCat.Hom.to_bialg_hom (⇓ i.hom)).to_coalg_hom;
-        inv_fun = ⟦ HopfAlgCat.Hom.to_bialg_hom (⇓ i.inv) ⟧;
-        left_inv' =
-            unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
-              CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
+            CoalgebraStruct.cast_comul_hopf_alg_of {biaα₁α₂ = x}
+            CoalgebraStruct.cast_counit_hopf_alg_of {biaα₁α₂ = x}
+            CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
+            CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
+            DFunLike.ext {α = ↥ᴴ (HopfAlgCat.of R X)} {β = λ _. ↥ᴴ (HopfAlgCat.of R X)} _ _ (
+            DFunLike.ext {α = ↥ᴴ (HopfAlgCat.of R Y)} {β = λ _. ↥ᴴ (HopfAlgCat.of R Y)} _ _ (
+            enc
+            HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {A = X} {B = Y} e)
+            HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {A = Y} {B = X} (symm e))
             in_all λ x. in_eq (
-              ap (λ (x' : HopfAlgCat.Hom X X). ⟦ HopfAlgCat.Hom.to_bialg_hom x' ⟧ x)
-                λ j. ⇓ (hom-inv-id i j));
-        right_inv' =
-            unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
-              CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
             in_all λ x. in_eq (
-              ap (λ (x' : HopfAlgCat.Hom Y Y). ⟦ HopfAlgCat.Hom.to_bialg_hom x' ⟧ x)
-                λ j. ⇓ (inv-hom-id i j));
-      };
-      map_mul'' = recode (BialgHom.map-mul' (HopfAlgCat.Hom.to_bialg_hom (⇓ i.hom)));
-    }
-
-    mod _ {κ} {X : HopfAlgCat {ℓ, κ} R} where
-      pub to_hopf_alg_equiv-to_bialg_hom : {Y : HopfAlgCat R} (i : X ≅⟨ HopfAlgCat.category ⟩ Y)
-          → BialgHomClass.to_bialg_hom (to_hopf_alg_equiv i) ≡ (⇓ i.hom).to_bialg_hom'
-      unfolding BialgHomClass.to_bialg_hom DFunLike.coe to_hopf_alg_equiv
-      to_hopf_alg_equiv-to_bialg_hom i = refl
-
-      pub to_hopf_alg_equiv_refl :
-          to_hopf_alg_equiv (Root.Iso.refl HopfAlgCat.category X) ≡ Root.BialgEquiv.refl R (↥ᴴ X)
-      unfolding mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv.refl BialgHom.id CategoryStruct-id
-          CoalgEquiv.refl DFunLike.coe to_hopf_alg_equiv
-      to_hopf_alg_equiv_refl = refl
-
-      pub to_hopf_alg_equiv_symm : {Y : HopfAlgCat R} (e : X ≅⟨ HopfAlgCat.category ⟩ Y)
-          → to_hopf_alg_equiv (symm e) ≡ BialgEquiv.symm (to_hopf_alg_equiv e)
-      unfolding AddEquivClass.to_add_equiv BialgEquiv.symm CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgHom.of_class DFunLike.coe EquivLike.to_equiv to_hopf_alg_equiv
-          SemilinearEquivClass.semilinear_equiv
-      to_hopf_alg_equiv_symm e = refl
-
-      pub to_hopf_alg_equiv_trans :
-          {Y Z : HopfAlgCat R} (e : X ≅⟨ HopfAlgCat.category ⟩ Y) (f : Y ≅⟨ HopfAlgCat.category ⟩ Z)
-          → to_hopf_alg_equiv (e ≪≫ f)
+            LinearMap.of_class in
+            unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
+            unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
+            x.to_hopf_algebra_struct.antipode;
+            α
+            α
+            α₁
+            α₁
+            α₁
             ≡ BialgEquiv.trans (to_hopf_alg_equiv e) (to_hopf_alg_equiv f)
-      unfolding AddEquivClass.to_add_equiv BialgEquiv.trans BialgHom.comp CategoryStruct-comp
+            ≡ Root.Iso.refl HopfAlgCat.category (HopfAlgCat.of R X)
+            ≫ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = X} {B = Y} e))
+            ≫ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = Y} {B = X} (symm e)))
+            ⦃algRA = (Bialgebra.via_of_hopf_alg_cat ⦃algα₁α₂ = algα₁α₂⦄
+            ⦃mN = _⦄
+            ⦃mN = _⦄
+            ⦃modRA = Algebra.to_module ⦃algRA = Algebra.via_carrier_hopf_alg_cat biaαa.to_algebra⦄⦄
+            ⦃modRM = Algebra.to_module ⦃algRA = Algebra.via_carrier_hopf_alg_cat biaαa.to_algebra⦄⦄
+            ⦃modRM = Algebra.to_module ⦃algRA = Algebra.via_hopf_alg_cat_of biaα₁α₂.to_algebra⦄⦄
+            ⦃modRM = l⦄
+            ⦃modRN = TensorProduct.has_module
+            ⦃modRN = TensorProduct.has_module ⦃modRM = _⦄ ⦃modRN = _⦄⦄
+            ⦃sA = (Ring.via_of_hopf_alg_cat {α₁ = α₁} rα₂).to_semiring⦄
+          (λ (x₁ x₂ : BialgCat R). ↥ᴮᴬ x₁ →ₐc⟨ R ⟩ ↥ᴮᴬ x₂)
+          (λ (x₁ x₂ : HopfAlgCat R). ↥ᴴ x₁ →ₐc⟨ R ⟩ ↥ᴴ x₂)
+          (λ (x₁ x₂ : HopfAlgCat {ℓ, κ} R). ↥ᴴ x₁ →ₐc⟨ R ⟩ ↥ᴴ x₂)
+          (↥ᴴ (HopfAlgCat.of α₁ α₂ ⦃algRX = algα₁α₂⦄))
+          (↥ᴴ (HopfAlgCat.of α₁ α₂ ⦃algRX = algα₁α₂⦄))
+          (↥ᴴ (HopfAlgCat.of α₁ α₂))
+          (↥ᴴ (of α₁ α₂))
+          (↥ᴴ a)
+          a.carrier.carrier →ₗ⟨ α ⟩ a.carrier.carrier ⊗⟨ α ⟩ a.carrier.carrier)
+          Algebra.to_module
+          BialgHomClass.to_bialg_hom CategoryStruct-comp CoalgEquiv.of_class CoalgEquiv.symm
+          CoalgEquiv.of_class CoalgEquiv.refl CoalgEquiv.symm DFunLike.coe Equiv.refl
+          CoalgEquiv.of_class CoalgEquiv.symm CoalgHom.comp CoalgHom.of_class EquivLike.to_equiv
+          CoalgEquiv.of_class CoalgEquiv.symm CoalgHom.comp CoalgHom.of_class EquivLike.to_equiv
           CoalgEquiv.of_class CoalgEquiv.trans CoalgHom.comp CoalgHom.of_class DFunLike.coe
+          CoalgEquiv.refl DFunLike.coe to_hopf_alg_equiv
+          CoalgEquiv.trans CoalgHom.comp CoalgHom.of_class DFunLike.coe Equiv.trans
+          CoalgHom.of_class DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
+          CoalgHom.of_class DFunLike.coe EquivLike.to_equiv to_hopf_alg_equiv
           Equiv.trans EquivLike.to_equiv to_hopf_alg_equiv LinearEquiv.trans LinearMap.of_class
+          EquivLike.to_equiv HopfAlgCat.of_hom-cast LinearEquiv.refl
+          EquivLike.to_equiv HopfAlgCat.of_hom-cast LinearEquiv.trans LinearMap.of_class
+          HopfAlgebraStruct.cast_antipode_of {algα₁α₂' = x.to_hopf_algebra_struct}
+          let instance i = Algebra.via_carrier_hopf_alg_cat {a = a} Bialgebra-to_algebra in
+          let instance i = algαa in a.carrier.carrier →ₗ⟨ α ⟩ a.carrier.carrier)
+          let instance ia = a.inst_ring in
+          let instance ia = a.inst_ring in
+          let instance ia = a.inst_ring in
+          let instance ia = a.inst_ring in
+          let instance ia = a.inst_ring in
+          let instance ibiaαa = biaαa in
+          let instance ibiaαa = biaαa in
+          let instance ibiaαa = biaαa in a.carrier.carrier →ₗ⟨ α ⟩ α)
+          let instance ibiaαa = biaαa in CoalgebraStruct α a.carrier.carrier)
+          let l =
+          LinearMap.of_class SemilinearEquivClass.semilinear_equiv
+          LinearMap.of_class SemilinearEquivClass.semilinear_equiv
+          mul_smul' =
           SemilinearEquivClass.semilinear_equiv
-      to_hopf_alg_equiv_trans e f = refl
-
-pub mod HopfAlgCat where
-  instance pub forget_reflects_isos {ℓ κ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      → Functor.ReflectsIsomorphisms ⦃𝒟 = _⦄ (forget {ℓ, κ} R)
-  unfolding BialgEquiv.to_hopf_alg_iso BialgHomClass.to_bialg_hom
-  forget_reflects_isos {R} ⦃cR⦄ =
-      let instance i = CategoryTheory.types {κ} in
-      Functor.ReflectsIsomorphisms.mk λ X Y f h.
+          SemilinearEquivClass.semilinear_equiv
+          SemilinearEquivClass.semilinear_equiv
+          SemilinearEquivClass.semilinear_equiv
+          to_hopf_alg_equiv (Root.Iso.refl HopfAlgCat.category X) ≡ Root.BialgEquiv.refl R (↥ᴴ X)
+          to_hopf_alg_iso symm BialgHom.id BialgHomClass.to_bialg_hom CategoryStruct-id
+          to_hopf_alg_iso.hom ≡ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom e)
+          to_hopf_alg_iso.inv ≡ HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom (symm e))
+          to_smul =
+          unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
+          unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
+          unfold BialgHom.comp CategoryStruct-comp CoalgHom.comp CoalgHom.of_class DFunLike.coe
+          unfold DFunLike.coe HopfAlgCat-carrier in
+          unfold HopfAlgCat-carrier in x.to_coalgebra.l_tensor_counit_comp_comul';
+          unfold HopfAlgCat-carrier in x.to_coalgebra.r_tensor_counit_comp_comul';
+          {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄
+          {Y : Type κ} ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄ ⦃algRX : HopfAlgebra R X⦄
+          {Y Z : HopfAlgCat R} (e : X ≅⟨ HopfAlgCat.category ⟩ Y) (f : Y ≅⟨ HopfAlgCat.category ⟩ Z)
+          α₁
+          α₁
+          α₁
+          λ _ _ _ _ f g h. in_eq refl;
+          λ _ _ f. in_eq refl;
+          λ _ _ f. in_eq refl;
+          → BialgHomClass.to_bialg_hom (to_hopf_alg_equiv i) ≡ (⇓ i.hom).to_bialg_hom'
+          → to_hopf_alg_equiv (e ≪≫ f)
+          → to_hopf_alg_equiv (symm e) ≡ BialgEquiv.symm (to_hopf_alg_equiv e)
+          → to_hopf_alg_iso (Root.BialgEquiv.refl R X)
+          → to_hopf_alg_iso (symm e) ≡ Iso.symm (to_hopf_alg_iso e)
+          → to_hopf_alg_iso (trans e f) ≡ to_hopf_alg_iso e ≪≫ to_hopf_alg_iso f
+          ↥ᴮᴬ◌
+          ↥ᴴ a →ₗ⟨ α ⟩ ↥ᴴ a
+          ↥ᴴ a →ₗ⟨ α ⟩ ↥ᴴ a ⊗⟨ α ⟩ ↥ᴴ a
+          ↥ᴴ◌
+          ↥ᴴ◌ BialgCat.category
+          ⇓ (
+          ⇓ (
+          ≐ BialgCat.of_hom (Hom.to_bialg_hom (⇓ f)) ≫ BialgCat.of_hom (Hom.to_bialg_hom (⇓ g))
+          ≐ ⇓ (𝟙⟨ HopfAlgCat.category ⟩ (HopfAlgCat.of R X))
+          ≐ ⇓ (𝟙⟨ HopfAlgCat.category ⟩ (HopfAlgCat.of R Y))
+          ≐ 𝟙⟨ BialgCat.category ⟩ (BialgCat.of R (↥ᴴ X))
+          ≡ BialgHom.comp (Hom.to_bialg_hom (⇓ g)) (Hom.to_bialg_hom (⇓ f))
+          ⋙ BialgCat.forget {ℓ, κ} R
+          ◌→ₗ⟨◌⟩◌
+          ◌→ₗ⟨◌⟩◌
+          ◌→ₗ⟨◌⟩◌ α₂ α₁ ⦃modRM = l⦄
+          ⦃algRY : HopfAlgebra R Y⦄ (e : X ≃ₐc⟨ R ⟩ Y)
+          ⦃algRZ : HopfAlgebra R Z⦄ (e : X ≃ₐc⟨ R ⟩ Y) (f : Y ≃ₐc⟨ R ⟩ Z)
+          ⦃mM = AddCommMonoid.via_of_hopf_alg_cat rα₂.to_add_comm_monoid⦄
+          ⦃mM = AddCommMonoid.via_of_hopf_alg_cat rα₂.to_add_comm_monoid⦄
+          ⦃modRA = Algebra.to_module ⦃algRA = Algebra.via_carrier_hopf_alg_cat biaαa.to_algebra⦄⦄
+          ⦃modRM = l⦄
+          ⦃modRM = Module.via_of_hopf_alg_cat Algebra.to_module⦄
+          ⦃modRN = l⦄
+          ⦃rZ : Ring Z⦄ ⦃algRX : HopfAlgebra R X⦄ ⦃algRY : HopfAlgebra R Y⦄
+          ⦃sA = a.inst_ring.to_semiring⦄)
+        (h : Hom.to_bialg_hom (⇓ f) ≡ Hom.to_bialg_hom (⇓ g))
+        (X : HopfAlgCat {ℓ, κ} R) (x : ↥ᴴ X) → ⟦ (⇓ (𝟙⟨ category ⟩ X)).to_bialg_hom' ⟧ x ≐ x
+        (x : HopfAlgebraStruct α a.carrier.carrier ⦃cA = a.carrier.coded⦄
+        (x : let instance ca = a.carrier.coded in
+        (x : let instance ca = a.carrier.coded in
+        (x : let instance ca = a.carrier.coded in
+        (x : let instance ca = a.carrier.coded in
+        (x : let l = Algebra.to_module ⦃algRA = biaα₁α₂.to_algebra⦄ in
+        (x : ◌→ₗ⟨◌⟩◌ α₂ α₁ ⦃modRM = Algebra.to_module ⦃algRA = biaα₁α₂.to_algebra⦄⦄ α₁)
+        (X Y : HopfAlgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y) → ⇑ (Hom.mk (⇓ f).to_bialg_hom') ≐ f
+        (X Y : HopfAlgCat {ℓ, κ} R) (f : ↥ᴴ X →ₐc⟨ R ⟩ ↥ᴴ Y) → f ≐ f
+        (X Y Z : HopfAlgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z)
+        (X Y Z : HopfAlgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z) (x : ↥ᴴ X)
+        algebra_map = cast_hopf_alg_cat_carrier (algebra_map α a.carrier.carrier ⦃i = x⦄);
+        CoalgebraStruct.via_carrier_hopf_alg {biaαa = biaαa} x.to_coalgebra_struct;
+        comp = λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
+        comul =
+        ConcreteCategory {ℓ ⊔ (κ + 1), κ, κ, κ} category
+        counit =
+        Functor.mk ⦃𝒞 = category {ℓ, κ} {R = R}⦄ ⦃𝒟 = BialgCat.category {ℓ, κ} {R = R}⦄
+        HasForget₂ category
+        hom = HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom e);
+        hom_inv_id' = in_eq (
+        id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴴ X)));
+        inv = HopfAlgCat.of_hom (BialgHomClass.to_bialg_hom (symm e));
+        inv_fun = ⟦ HopfAlgCat.Hom.to_bialg_hom (⇓ i.inv) ⟧;
+        inv_hom_id' = in_eq (
+        IsIso.mk
+        laws = unfold HopfAlgCat-carrier in x.laws;
+        left_inv' =
         let e = Iso.to_equiv (as_iso (forget R $₁ f) ⦃isof = h⦄) in
-        let φ = Hom.to_bialg_hom (⇓ f) in
+        let instance ia = a.inst_ring in
+        let instance ibiaαa = biaαa in Coalgebra α a.carrier.carrier)
+        let instance j = Module.via_of_hopf_alg_cat (Algebra.to_module {R = α₁} {A = α₂}) in
+        let l =
+        let l = Algebra.to_module ⦃sA = _⦄ ⦃algRA = algα₁α₂'.to_algebra⦄ in
+        let q = (category {ℓ, κ} ⦃cR = cR⦄).to_quiver in
         let r = carrier-ring X in
         let t = carrier-ring Y in
         let u = carrier-hopf_algebra X in
         let v = carrier-hopf_algebra Y in
-        let q = (category {ℓ, κ} ⦃cR = cR⦄).to_quiver in
         let x = carrier-coded {s = X} in
-        IsIso.mk
-          unfold DFunLike.coe HopfAlgCat-carrier in
-            enc
-              ⦃d = ∃_encodes
-                ⦃a = λ _.
-                  ×_encodes ⦃a = ≡_encodes ⦃c = Quiver.Hom-coded⦄⦄
-                    ⦃b = ≡_encodes ⦃c = Quiver.Hom-coded⦄⦄⦄⦄
-              (IsIso.out ⦃cC = coded ⦃cR = cR⦄⦄
-                ⦃i = Iso.is_iso_hom (
-                  BialgEquiv.to_hopf_alg_iso ⦃cR = cR⦄ ⦃cX = _⦄ ⦃cY = _⦄ ⦃rX = r⦄ ⦃rY = t⦄
-                    ⦃algRX = u⦄ ⦃algRY = v⦄
-                    (record {
-                      to_coalg_equiv = record {
-                        to_coalg_hom = φ.to_coalg_hom;
-                        inv_fun = equiv_inv e;
-                        left_inv' = equiv_left e;
-                        right_inv' = equiv_right e;
-                      };
-                      map_mul'' =
-                          recode
-                            ⦃a = Π_encodes ⦃c = x⦄
-                              ⦃a = λ _.
-                                Π_encodes ⦃c = x⦄
-                                  ⦃a = λ _. ≡_encodes ⦃c = carrier-coded ⦃cR = cR⦄ {s = Y}⦄⦄⦄⦄
-                            ⦃b = Π_encodes ⦃c = x⦄ ⦃a = λ _. Π_encodes ⦃c = x⦄⦄⦄
-                            (BialgHom.map-mul' ⦃cR = cR⦄ ⦃cA = _⦄ ⦃cB = _⦄ ⦃sA = _⦄ ⦃algRA = _⦄
-                              ⦃sB = _⦄ ⦃algRB = _⦄ ⦃coaRA = _⦄ ⦃coaRB = _⦄ φ);
-                    }))⦄)
-
-pub from HopfAlgCat use forget_reflects_isos as HopfAlgCat-forget_reflects_isos
-
--- ── rulesets
-pub ruleset simps = (HopfAlgCat.of_counit, Iso.to_hopf_alg_equiv-to_bialg_hom,
-    BialgEquiv.to_hopf_alg_iso-inv, HopfAlgCat.of_comul, HopfAlgCat.to_bialg_hom-comp,
-    Iso.to_hopf_alg_equiv_symm, BialgEquiv.to_hopf_alg_iso_refl, BialgEquiv.to_hopf_alg_iso_trans,
+        let φ = Hom.to_bialg_hom (⇓ f) in
+        LinearMap.of_class
+        map = λ _ _ f. BialgCat.of_hom (Hom.to_bialg_hom (⇓ f));
+        map_comp' = has_forget_to_bialgebra-map-comp;
+        map_id' = has_forget_to_bialgebra-map-id;
+        obj = λ X. BialgCat.of R (↥ᴴ X);
+        one_smul' = unfold HopfAlgCat-carrier in x.to_distrib_mul_action.to_mul_action.one_smul';
+        right_inv' =
+        to_coalg_hom = (HopfAlgCat.Hom.to_bialg_hom (⇓ i.hom)).to_coalg_hom;
+        to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
+        to_semigroup_action = record {
+        to_smul = SMul.via_carrier_hopf_alg_cat x.to_smul;
+        {algαa : HopfAlgebraStruct α a.carrier.carrier ⦃cA = _⦄ ⦃sA = _⦄}
+        {M : HopfAlgCat {ℓ, κ} R} → Hom.to_bialg_hom (⇓ (𝟙⟨ category ⟩ M)) ≡ BialgHom.id R (↥ᴴ M)
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (V W : HopfAlgCat {ℓ, κ} R)
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X Y : HopfAlgCat {ℓ, κ} R} (f : Hom X Y)
+        {X Y : HopfAlgCat {ℓ, κ} R} (f g : X ⟶⟨ category ⟩ Y)
+        {X Y : HopfAlgCat {ℓ, κ} R} (i : X ≅⟨ HopfAlgCat.category ⟩ Y) → ↥ᴴ X ≃ₐc⟨ R ⟩ ↥ᴴ Y
+        {X Y Z : HopfAlgCat {ℓ, κ} R} (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z)
+        };
+        → (forget₂⟨ has_forget_to_bialgebra ⟩).obj X ≡ BialgCat.of R (↥ᴴ X)
+        → Algebra α₁
+        → BialgCat.of_hom (Hom.to_bialg_hom (⇓ (f ≫ g)))
+        → BialgCat.of_hom (Hom.to_bialg_hom (⇓ (𝟙⟨ category ⟩ X)))
+        → CoalgebraStruct α
+        → f ≡ g
+        → f ≡ g ↔ Hom.to_bialg_hom (⇓ f) ≡ Hom.to_bialg_hom (⇓ g)
+        → forget₂⟨ has_forget_to_bialgebra ⟩ $₁ f ≡ BialgCat.of_hom (Hom.to_bialg_hom (⇓ f))
+        → Hom.to_bialg_hom (⇓ (f ≫ g))
+        → HopfAlgebraStruct α (↥ᴴ a)
+        → Injective (to_bialg_hom {X = V} {Y = W})
+        → let instance ca = a.carrier.coded in
+        → let instance i = Bialgebra.via_carrier_hopf_alg_cat {a = a} algαa.to_bialgebra in
+        → let instance i = Ring.via_of_hopf_alg_cat {α₁ = α₁} rα₂ in
+        → let instance i = Ring.via_of_hopf_alg_cat {α₁ = α₁} rα₂ in α₁ →+* ↥ᴴ (HopfAlgCat.of α₁ α₂)
+        → let instance i = Ring.via_of_hopf_alg_cat ⦃algα₁α₂ = algα₁α₂⦄ rα₂ in
+        → ↥ᴴ X →ₐc⟨ R ⟩ ↥ᴴ Y
+        → ◌→ₗ⟨◌⟩◌
+        → ⟦ (⇓ (f ≫ g)).to_bialg_hom' ⟧ x ≐ ⟦ (⇓ g).to_bialg_hom' ⟧ (⟦ (⇓ f).to_bialg_hom' ⟧ x)
+        ↥ᴴ (of α₁ α₂) →ₗ⟨ α₁ ⟩ ↥ᴴ (of α₁ α₂) ⊗⟨ α₁ ⟩ ↥ᴴ (of α₁ α₂)
+        ≐ forget R
+        ◌→ₗ⟨◌⟩◌
+        ◌→ₗ⟨◌⟩◌ α₂ α₁ ⦃modRM = l⦄ α₂ ⦃modRN = l⦄)
+        ⦃algRX : HopfAlgebra R X⦄ ⦃algRY : HopfAlgebra R Y⦄ (e : X ≃ₐc⟨ R ⟩ Y) where
+        ⦃sA = a.inst_ring.to_semiring⦄} where
+      (f : X →ₐc⟨ R ⟩ Y)
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rX : Ring X⦄
+      (x : Add a.carrier.carrier)
+      (x : AddCommMonoid a.carrier.carrier)
+      (x : AddMonoid a.carrier.carrier)
+      (x : Algebra α a.carrier.carrier ⦃sA = a.inst_ring.to_semiring⦄)
+      (x : Bialgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄ ⦃sA = a.inst_ring.to_semiring⦄)
+      (x : HopfAlgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄ ⦃sA = a.inst_ring.to_semiring⦄)
+      (x : IntCast a.carrier.carrier)
+      (x : let instance ca = a.carrier.coded in
+      (x : let instance ia = a.inst_ring in α →+* a.carrier.carrier)
+      (x : let instance irα₂ = rα₂.to_add_comm_monoid in
+      (x : Monoid a.carrier.carrier)
+      (x : Mul a.carrier.carrier)
+      (x : NatCast a.carrier.carrier)
+      (x : NPow a.carrier.carrier)
+      (x : NSMul a.carrier.carrier)
+      (x : One a.carrier.carrier)
+      (x : Ring a.carrier.carrier)
+      (x : s.carrier.carrier)
+      (x : Semiring a.carrier.carrier)
+      (x : SMul α a.carrier.carrier)
+      (x : Zero a.carrier.carrier)
+      (x : ZSMul a.carrier.carrier)
+      -- `BialgEquiv`.
+      -- Build an isomorphism in the category `HopfAlgCat R` from a
+      : Type κ where
+      abbrev pub mk : (to_bialg_hom' : ↥ᴴ V →ₐc⟨ R ⟩ ↥ᴴ W) → Hom V W
+      algebra_map = cast_hopf_alg_cat_of (algebra_map α₁ α₂ ⦃i = x⦄);
+      antipode =
+      antipode = cast_antipode_carrier_coded {algαa = x} x.antipode;
+      assoc' =
+      coassoc' = unfold HopfAlgCat-carrier in x.to_coalgebra.coassoc';
+      coded = hlevel (codes, carrier-coded, BialgHom.coded)
+      comp_apply' = unfold law in enc (concrete_category-comp_apply {κ});
+      comp_id' =
+      comul = cast_comul_hopf_alg_cat x.comul;
+      counit = cast_counit_hopf_alg_cat x.counit;
+      ext to_bialg_hom' = ap (λ z. record { to_bialg_hom' = z }) to_bialg_hom'
+      ext_iff = (ap λ z. z.to_bialg_hom', ext)
+      forget_comp' = has_forget_to_bialgebra-forget-comp;
+      forget₂ = record {
+      Functor.ReflectsIsomorphisms.mk λ X Y f h.
+      hom = λ _ _ f. (⇓ f).to_bialg_hom';
+      hom_of_hom' = concrete_category-hom-of_hom;
+      id_apply' = unfold law in enc (concrete_category-id_apply {κ});
+      id_comp' =
+      instance pub coded : Coded (Hom V W)
+      l_tensor_counit_comp_comul' =
+      laws = unfold HopfAlgCat-carrier in x.laws;
+      let instance i = CategoryTheory.types {κ} in
+      let instance i = inst_ring in HopfAlgebra R carrier.carrier ⦃cA = carrier.coded⦄
+      let instance ia = a.inst_ring in
+      map_mul'' = recode (BialgHom.map-mul' (HopfAlgCat.Hom.to_bialg_hom (⇓ i.hom)));
+      mk to_bialg_hom' = record { to_bialg_hom' = to_bialg_hom' }
+      of_hom = λ _ _ f. ⇑ (Hom.mk f);
+      of_hom_hom' = concrete_category-of_hom-hom;
+      pub ext : {x y : Hom V W} (to_bialg_hom' : x.to_bialg_hom' ≡ y.to_bialg_hom') → x ≡ y
+      pub ext_iff : {x y : Hom V W} → x ≡ y ↔ x.to_bialg_hom' ≡ y.to_bialg_hom'
+      pub to_hopf_alg_equiv-to_bialg_hom : {Y : HopfAlgCat R} (i : X ≅⟨ HopfAlgCat.category ⟩ Y)
+      pub to_hopf_alg_equiv_refl :
+      pub to_hopf_alg_equiv_symm : {Y : HopfAlgCat R} (e : X ≅⟨ HopfAlgCat.category ⟩ Y)
+      pub to_hopf_alg_equiv_trans :
+      pub to_hopf_alg_iso-hom :
+      pub to_hopf_alg_iso-hom-inv-id :
+      pub to_hopf_alg_iso-inv :
+      pub to_hopf_alg_iso-inv-hom-id :
+      pub to_hopf_alg_iso_refl : ⦃rX : Ring X⦄ ⦃algRX : HopfAlgebra R X⦄
+      pub to_hopf_alg_iso_symm :
+      pub to_hopf_alg_iso_trans :
+      r_tensor_counit_comp_comul' =
+      record {
+      smul_add' = unfold HopfAlgCat-carrier in x.to_distrib_mul_action.smul_add';
+      smul_zero' = unfold HopfAlgCat-carrier in x.to_distrib_mul_action.smul_zero';
+      to_bialgebra = Bialgebra.via_carrier_hopf_alg_cat x.to_bialgebra;
+      to_bialgebra = Bialgebra.via_of_hopf_alg_cat x.to_hopf_algebra_struct.to_bialgebra;
+      to_category_struct = record {
+      to_coalg_equiv = record {
+      to_coalgebra_struct = record {
+      to_hopf_alg_equiv-to_bialg_hom i = refl
+      to_hopf_alg_equiv_refl = refl
+      to_hopf_alg_equiv_symm e = refl
+      to_hopf_alg_equiv_trans e f = refl
+      to_hopf_alg_iso = record {
+      to_hopf_alg_iso-hom = refl
+      to_hopf_alg_iso-hom-inv-id = in_eq (HopfAlgCat.Hom.ext (
+      to_hopf_alg_iso-inv = refl
+      to_hopf_alg_iso-inv-hom-id = in_eq (HopfAlgCat.Hom.ext (
+      to_hopf_alg_iso_refl = refl
+      to_hopf_alg_iso_symm e = refl
+      to_hopf_alg_iso_trans e f = refl
+      to_mul_action = record {
+      to_smul = SMul.via_of_hopf_alg_cat x.to_smul;
+      unfoldable pub to_hopf_alg_iso : HopfAlgCat.of R X ≅⟨ HopfAlgCat.category ⟩ HopfAlgCat.of R Y
+      unfolding AddEquivClass.to_add_equiv BialgEquiv.symm CoalgEquiv.of_class CoalgEquiv.symm
+      unfolding AddEquivClass.to_add_equiv BialgEquiv.trans BialgHom.comp CategoryStruct-comp
+      unfolding AddEquivClass.to_add_equiv symm BialgHom.comp BialgHom.id BialgHomClass.to_bialg_hom
+      unfolding AddEquivClass.to_add_equiv symm BialgHom.comp BialgHom.id BialgHomClass.to_bialg_hom
+      unfolding AddEquivClass.to_add_equiv to_hopf_alg_iso symm CoalgEquiv.of_class CoalgEquiv.symm
+      unfolding AddEquivClass.to_add_equiv to_hopf_alg_iso symm trans BialgHom.comp
+      unfolding BialgHomClass.to_bialg_hom DFunLike.coe to_hopf_alg_equiv
+      unfolding mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv.refl AddEquivClass.to_add_equiv
+      unfolding mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv.refl BialgHom.id CategoryStruct-id
+      unfolding to_hopf_alg_iso
+      unfolding to_hopf_alg_iso
+      {biaαa : Bialgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄
+      {biaαa : Bialgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄ ⦃sA = _⦄}
+      {R : Type ℓ} {cR : Coded R} {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃cR = cR⦄ ⦃rR = rR⦄}
+      {R : Type ℓ} {cR : Coded R} {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃cR = cR⦄ ⦃rR = rR⦄}
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃rR = rR⦄}
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃rR = rR⦄}
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR : CommRing R} {s : HopfAlgCat {ℓ, κ} R ⦃rR = rR⦄} (x : ↥ᴴ s)
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (s : HopfAlgCat {ℓ, κ} R) → HopfAlgebra R (↥ᴴ s)
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (s : HopfAlgCat {ℓ, κ} R) → Ring (↥ᴴ s)
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ}
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rX : Ring X⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rX : Ring X⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Coded (HopfAlgCat {ℓ, κ} R)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₃ : Type κ} ⦃cα₃ : Coded α₃⦄ ⦃rα₂ : Ring α₂⦄ ⦃rα₃ : Ring α₃⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄
+      }
+      }
+      };
+      };
+      };
+      };
+      };
+      → (HopfAlgebra.via_hopf_alg_cat_of algRX).comul ≡ of_comul-cast Coalgebra.comul
+      → (HopfAlgebra.via_hopf_alg_cat_of algRX).counit ≡ of_counit-cast Coalgebra.counit
+      → Add (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → Add (↥ᴴ a)
+      → AddCommMonoid (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → AddCommMonoid (↥ᴴ a)
+      → AddMonoid (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → AddMonoid (↥ᴴ a)
+      → Algebra α (↥ᴴ a)
+      → Bialgebra α (↥ᴴ a)
+      → Bialgebra α₁ (↥ᴴ (HopfAlgCat.of α₁ α₂)) ⦃sA = (Ring.via_of_hopf_alg_cat rα₂).to_semiring⦄
+      → category {ℓ, κ} {R = R} ⥤ CategoryTheory.types {κ}
+      → Coalgebra α
+      → Coded (HopfAlgCat-carrier ⦃rR = rR⦄ s)
+      → Functor.ReflectsIsomorphisms ⦃𝒟 = _⦄ (forget {ℓ, κ} R)
+      → HopfAlgCat {ℓ, κ} R
+      → HopfAlgebra α (↥ᴴ a)
+      → HopfAlgebra α₁ (↥ᴴ (HopfAlgCat.of α₁ α₂)) ⦃sA = (Ring.via_of_hopf_alg_cat rα₂).to_semiring⦄
+      → IntCast (↥ᴴ a)
+      → let instance i = AddCommMonoid.via_of_hopf_alg_cat {α₁ = α₁} rα₂.to_add_comm_monoid in
+      → let instance i = Ring.via_of_hopf_alg_cat ⦃algα₁α₂ = algα₁α₂⦄ rα₂ in
+      → Module α₁
+      → Monoid (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → Monoid (↥ᴴ a)
+      → Mul (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → Mul (↥ᴴ a)
+      → NatCast (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → NatCast (↥ᴴ a)
+      → NPow (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → NPow (↥ᴴ a)
+      → NSMul (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → NSMul (↥ᴴ a)
+      → of R X ⟶⟨ category ⟩ of R Y
+      → One (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → One (↥ᴴ a)
+      → Ring (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → Ring (↥ᴴ a)
+      → s.carrier.carrier
+      → Semiring (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → Semiring (↥ᴴ a)
+      → SMul α (↥ᴴ a)
+      → SMul α₁ (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → Unwrap (↥ᴴ s)
+      → Wrap (↥ᴴ s)
+      → Zero (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → Zero (↥ᴴ a)
+      → ZSMul (↥ᴴ (HopfAlgCat.of α₁ α₂))
+      → ZSMul (↥ᴴ a)
+      → α →+* ↥ᴴ a
+      → ↥ᴴ (of α₁ α₂) →ₐc⟨ α₁ ⟩ ↥ᴴ (of α₁ α₃)
+      → ↥ᴴ s
+      → ◌→ₗ⟨◌⟩◌
+      ⦃algRX : HopfAlgebra R X⦄
+      ⦃algRX : HopfAlgebra R X⦄
+      ⦃algRX : HopfAlgebra R X⦄
+      ⦃algα₁α₃ : HopfAlgebra α₁ α₃⦄ (x : α₂ →ₐc⟨ α₁ ⟩ α₃)
+      ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄ ⦃algRX : HopfAlgebra R X⦄ ⦃algRY : HopfAlgebra R Y⦄
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Add α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : AddCommMonoid α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : AddMonoid α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Bialgebra α₁ α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : HopfAlgebra α₁ α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Module α₁ α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Monoid α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Mul α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : NatCast α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : NPow α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : NSMul α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : One α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Ring α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Semiring α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : SMul α₁ α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : Zero α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : ZSMul α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : α₂ →ₗ⟨ α₁ ⟩ α₁)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ (x : α₂ →ₗ⟨ α₁ ⟩ α₂ ⊗⟨ α₁ ⟩ α₂)
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ where
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ where
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ where
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ where
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ {algα₁α₂' : HopfAlgebraStruct α₁ α₂}
+      ⦃rα₂ : Ring α₂⦄ ⦃algα₁α₂ : HopfAlgebra α₁ α₂⦄ {biaα₁α₂ : Bialgebra α₁ α₂} where
+    -- `HopfAlgCat R`.
+    -- Build a `BialgEquiv` from an isomorphism in the category
+    -- The underlying `BialgHom`.
+    -- Turn a morphism in `HopfAlgCat` back into a `BialgHom`.
+    abbrev pub to_bialg_hom {ℓ κ} :
+    abbrev pub via_carrier_coded :
+    abbrev pub via_carrier_hopf_alg :
+    abbrev pub via_carrier_hopf_alg_cat : (x : Sub a.carrier.carrier) → Sub (↥ᴴ a)
+    abbrev pub via_hopf_alg_cat_carrier : (x : Neg a.carrier.carrier) → Neg (↥ᴴ a)
+    abbrev pub via_hopf_alg_cat_of : (x : Algebra α₁ α₂)
+    abbrev pub via_of_hopf_alg_cat : (x : IntCast α₂) → IntCast (↥ᴴ (HopfAlgCat.of α₁ α₂))
+    abbrev pub via_of_hopf_alg_cat : (x : Neg α₂) → Neg (↥ᴴ (HopfAlgCat.of α₁ α₂))
+    abbrev pub via_of_hopf_alg_cat : (x : Sub α₂) → Sub (↥ᴴ (HopfAlgCat.of α₁ α₂))
+    Add, Coded, El-encodes, IntCast, Mul, NatCast, Neg, One, SMul, SameCode-refl, Sub, U, U-coded,
+    add_assoc' = unfold HopfAlgCat-carrier in x.add_assoc';
+    add_assoc' = unfold HopfAlgCat-carrier in x.add_assoc';
+    add_comm' = unfold HopfAlgCat-carrier in x.add_comm';
+    add_comm' = unfold HopfAlgCat-carrier in x.add_comm';
+    add_smul' = unfold HopfAlgCat-carrier in x.add_smul';
+    add_zero' = unfold HopfAlgCat-carrier in x.add_zero';
+    add_zero' = unfold HopfAlgCat-carrier in x.add_zero';
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add, AddMonoid-to_zero,
+    AddZero-to_zero, CommMonoid-to_monoid, Monoid, Monoid-to_mul, Monoid-to_mul_one_class,
+    Algebra-TensorProduct-algebra, Algebra-TensorProduct-semiring
+    as_iso, hom⟨◌⟩, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    BialgCat, BialgCat-carrier, BialgCat-carrier-bialgebra, BialgCat-carrier-coded,
+    BialgCat-carrier-ring, BialgCat-category, BialgCat-coded, BialgCat-concrete_category, ↥ᴮᴬ◌
+    BialgEquiv-bialg_equiv_class, BialgEquiv-coded, BialgEquiv-equiv_like, BialgEquiv-fun_like,
     BialgEquiv.to_hopf_alg_iso-hom, BialgEquiv.to_hopf_alg_iso_symm, Iso.to_hopf_alg_equiv_trans,
+    BialgEquiv.to_hopf_alg_iso-inv, HopfAlgCat.of_comul, HopfAlgCat.to_bialg_hom-comp,
+    BialgEquivClass-to_bialg_hom_class, ◌≃ₐc⟨◌⟩◌
+    BialgHom-coded, BialgHom-fun_like, BialgHom-fun_like-coe, ◌→ₐc⟨◌⟩◌
+    cast_antipode_carrier_coded x = x
+    cast_comul_hopf_alg_cat x = x
+    cast_comul_hopf_alg_of x = x
+    cast_counit_hopf_alg_cat x = x
+    cast_counit_hopf_alg_of x = x
+    cast_hopf_alg_cat_of x = x
+    category = record {
+    category as HopfAlgCat-category, concrete_category as HopfAlgCat-concrete_category,
+    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
+    Coalgebra, Coalgebra-to_coalgebra_struct, CoalgebraStruct
+    coassoc' = unfold HopfAlgCat-carrier in x.coassoc';
+    CommRing, CommRing-to_comm_semiring, CommSemiring-to_comm_monoid,
+    comul_one' = unfold HopfAlgCat-carrier in x.comul_one';
+    comul_one' = unfold HopfAlgCat-carrier in x.comul_one';
+    concrete_category = record {
+    concrete_category-comp_apply _ _ _ _ _ _ = in_refl
+    concrete_category-hom-of_hom _ _ _ = in_refl
+    concrete_category-id_apply _ _ = in_refl
+    concrete_category-of_hom-hom _ _ _ = in_refl
+    counit_one' = unfold HopfAlgCat-carrier in x.counit_one';
+    counit_one' = unfold HopfAlgCat-carrier in x.counit_one';
+    forget₂-bialgebra-map X Y f = refl
+    forget₂-bialgebra-obj X = refl
+    has_forget_to_bialgebra = record {
+    has_forget_to_bialgebra as HopfAlgCat-has_forget_to_bialgebra
+    has_forget_to_bialgebra-forget-comp = unfold BialgCat-carrier in in_refl
+    has_forget_to_bialgebra-map-comp _ _ _ _ _ = in_refl
+    has_forget_to_bialgebra-map-id _ = in_refl
+    hom_ext f g h i = ⇑ (Hom.ext h i)
+    hom_ext_iff = grind hom_ext
+    HopfAlgebra, HopfAlgebra-coded, HopfAlgebra-to_hopf_algebra_struct, HopfAlgebraStruct,
+    HopfAlgebraStruct-to_bialgebra
+    instance abbrev pub category {κ} : Category {ℓ ⊔ (κ + 1), κ} (HopfAlgCat R)
+    instance abbrev pub concrete_category {κ} :
+    instance abbrev pub has_forget_to_bialgebra {κ} :
+    int_cast_neg_succ' = unfold HopfAlgCat-carrier in x.int_cast_neg_succ';
+    int_cast_neg_succ' = unfold HopfAlgCat-carrier in x.int_cast_neg_succ';
+    int_cast_of_nat' = unfold HopfAlgCat-carrier in x.int_cast_of_nat';
+    int_cast_of_nat' = unfold HopfAlgCat-carrier in x.int_cast_of_nat';
     Iso.to_hopf_alg_equiv_refl, HopfAlgCat.to_bialg_hom-id)
+    Iso.to_hopf_alg_equiv_symm, BialgEquiv.to_hopf_alg_iso_refl, BialgEquiv.to_hopf_alg_iso_trans,
+    l_tensor_counit_comp_comul' = unfold HopfAlgCat-carrier in x.l_tensor_counit_comp_comul';
+    left_distrib' = unfold HopfAlgCat-carrier in x.left_distrib';
+    left_distrib' = unfold HopfAlgCat-carrier in x.left_distrib';
+    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module,
+    mod _ {κ} {X : HopfAlgCat {ℓ, κ} R} where
+    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ where
+    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {V W : HopfAlgCat {ℓ, κ} R} where
+    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, NPow, NSMul, NSMul-to_smul
+    mul_antipode_l_tensor_comul' = unfold HopfAlgCat-carrier in x.mul_antipode_l_tensor_comul';
+    mul_antipode_l_tensor_comul' = unfold HopfAlgCat-carrier in x.mul_antipode_l_tensor_comul';
+    mul_antipode_r_tensor_comul' = unfold HopfAlgCat-carrier in x.mul_antipode_r_tensor_comul';
+    mul_antipode_r_tensor_comul' = unfold HopfAlgCat-carrier in x.mul_antipode_r_tensor_comul';
+    mul_assoc' = unfold HopfAlgCat-carrier in x.mul_assoc';
+    mul_assoc' = unfold HopfAlgCat-carrier in x.mul_assoc';
+    mul_compr₂_comul' = unfold HopfAlgCat-carrier in x.mul_compr₂_comul';
+    mul_compr₂_comul' = unfold HopfAlgCat-carrier in x.mul_compr₂_comul';
+    mul_compr₂_counit' = unfold HopfAlgCat-carrier in x.mul_compr₂_counit';
+    mul_compr₂_counit' = unfold HopfAlgCat-carrier in x.mul_compr₂_counit';
+    mul_one' = unfold HopfAlgCat-carrier in x.mul_one';
+    mul_one' = unfold HopfAlgCat-carrier in x.mul_one';
+    mul_zero' = unfold HopfAlgCat-carrier in x.mul_zero';
+    mul_zero' = unfold HopfAlgCat-carrier in x.mul_zero';
+    nat_cast_succ' = unfold HopfAlgCat-carrier in x.nat_cast_succ';
+    nat_cast_succ' = unfold HopfAlgCat-carrier in x.nat_cast_succ';
+    nat_cast_zero' = unfold HopfAlgCat-carrier in x.nat_cast_zero';
+    nat_cast_zero' = unfold HopfAlgCat-carrier in x.nat_cast_zero';
+    neg_add_cancel' = unfold HopfAlgCat-carrier in x.neg_add_cancel';
+    neg_add_cancel' = unfold HopfAlgCat-carrier in x.neg_add_cancel';
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring, Ring-coded, Ring-to_semiring, Semiring,
+    npow_succ' = unfold HopfAlgCat-carrier in x.npow_succ';
+    npow_succ' = unfold HopfAlgCat-carrier in x.npow_succ';
+    npow_zero' = unfold HopfAlgCat-carrier in x.npow_zero';
+    npow_zero' = unfold HopfAlgCat-carrier in x.npow_zero';
+    nsmul_succ' = unfold HopfAlgCat-carrier in x.nsmul_succ';
+    nsmul_succ' = unfold HopfAlgCat-carrier in x.nsmul_succ';
+    nsmul_zero' = unfold HopfAlgCat-carrier in x.nsmul_zero';
+    nsmul_zero' = unfold HopfAlgCat-carrier in x.nsmul_zero';
+    one_mul' = unfold HopfAlgCat-carrier in x.one_mul';
+    one_mul' = unfold HopfAlgCat-carrier in x.one_mul';
+    pub concrete_category-comp_apply {κ} :
+    pub concrete_category-hom-of_hom {κ} :
+    pub concrete_category-id_apply {κ} :
+    pub concrete_category-of_hom-hom {κ} :
+    pub forget₂-bialgebra-map {κ} : (X Y : HopfAlgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y)
+    pub forget₂-bialgebra-obj {κ} : (X : HopfAlgCat {ℓ, κ} R)
+    pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor.ReflectsIsomorphisms use mk
+    pub from mathlib.CategoryTheory.Iso.Iso use refl
+    pub from mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv use refl
+    pub has_forget_to_bialgebra-forget-comp {κ} :
+    pub has_forget_to_bialgebra-map-comp {κ} :
+    pub has_forget_to_bialgebra-map-id {κ} : (X : HopfAlgCat {ℓ, κ} R)
+    pub hom_ext {κ} :
+    pub hom_ext_iff {κ} : {X Y : HopfAlgCat {ℓ, κ} R} {f g : X ⟶⟨ category ⟩ Y}
+    pub to_bialg_hom' : ↥ᴴ V →ₐc⟨ R ⟩ ↥ᴴ W
+    pub to_bialg_hom-comp {κ} :
+    pub to_bialg_hom-id {κ} :
+    pub to_bialg_hom-Injective {ℓ κ} :
+    r_tensor_counit_comp_comul' = unfold HopfAlgCat-carrier in x.r_tensor_counit_comp_comul';
+    recode, refl, ×_encodes, Π_encodes, Σ_coded, ⇑, ⇓, ∃_encodes, ≡_encodes, 𝟘, 𝟙, -◌, ◌*⟬◌⟭◌,
+    right_distrib' = unfold HopfAlgCat-carrier in x.right_distrib';
+    right_distrib' = unfold HopfAlgCat-carrier in x.right_distrib';
+    Semiring-to_add_comm_monoid
+    sub_eq_add_neg' = unfold HopfAlgCat-carrier in x.sub_eq_add_neg';
+    sub_eq_add_neg' = unfold HopfAlgCat-carrier in x.sub_eq_add_neg';
+    to_add = Add.via_carrier_hopf_alg x.to_add;
+    to_add = Add.via_of_hopf_alg_cat x.to_add;
+    to_add_comm_monoid = AddCommMonoid.via_carrier_hopf_alg_cat x.to_add_comm_monoid;
+    to_add_comm_monoid = AddCommMonoid.via_of_hopf_alg_cat x.to_add_comm_monoid;
+    to_add_monoid = AddMonoid.via_carrier_hopf_alg_cat x.to_add_monoid;
+    to_add_monoid = AddMonoid.via_of_hopf_alg_cat x.to_add_monoid;
+    to_algebra = Algebra.via_carrier_hopf_alg_cat x.to_algebra;
+    to_algebra = Algebra.via_hopf_alg_cat_of x.to_algebra;
+    to_bialg_hom f = hom⟨ concrete_category ⟩ (⇑ f)
+    to_bialg_hom-comp f g = refl
+    to_bialg_hom-id = refl
+    to_bialg_hom-Injective V W = Injective.fold λ _ _ x i. record { to_bialg_hom' = x i }
+    to_coalgebra = Coalgebra.via_carrier_hopf_alg_cat {biaαa = x} x.to_coalgebra;
+    to_coalgebra = record {
+    to_coalgebra_struct =
+    to_distrib_mul_action = record {
+    to_hopf_alg_equiv {X} {Y} i = record {
+    to_hopf_algebra_struct = HopfAlgebraStruct.via_carrier_coded x.to_hopf_algebra_struct;
+    to_hopf_algebra_struct = record {
+    to_int_cast = IntCast.via_hopf_alg_cat_carrier x.to_int_cast;
+    to_int_cast = IntCast.via_of_hopf_alg_cat x.to_int_cast;
+    to_monoid = Monoid.via_carrier_hopf x.to_monoid;
+    to_monoid = Monoid.via_of_hopf_alg_cat x.to_monoid;
+    to_mul = Mul.via_carrier_h_monoid x.to_mul;
+    to_mul = Mul.via_of_hopf_alg_cat x.to_mul;
+    to_nat_cast = NatCast.via_carrier_hopf_alg_cat x.to_nat_cast;
+    to_nat_cast = NatCast.via_of_hopf_alg_cat x.to_nat_cast;
+    to_neg = Neg.via_hopf_alg_cat_carrier x.to_neg;
+    to_neg = Neg.via_of_hopf_alg_cat x.to_neg;
+    to_npow = NPow.via_carrier_hopf_alg_cat x.to_npow;
+    to_npow = NPow.via_of_hopf_alg_cat x.to_npow;
+    to_nsmul = NSMul.via_carrier_hopf_alg_cat x.to_nsmul;
+    to_nsmul = NSMul.via_of_hopf_alg_cat x.to_nsmul;
+    to_one = One.via_carrier_hopf_alg_cat x.to_one;
+    to_one = One.via_of_hopf_alg_cat x.to_one;
+    to_semiring = Semiring.via_carrier_hopf_alg x.to_semiring;
+    to_semiring = Semiring.via_of_hopf_alg_cat x.to_semiring;
+    to_sub = Sub.via_carrier_hopf_alg_cat x.to_sub;
+    to_sub = Sub.via_of_hopf_alg_cat x.to_sub;
+    to_zero = Zero.via_carrier_hopf_alg_cat x.to_zero;
+    to_zero = Zero.via_of_hopf_alg_cat x.to_zero;
+    to_zsmul = ZSMul.via_carrier_ring x.to_zsmul;
+    to_zsmul = ZSMul.via_of_hopf_alg_cat x.to_zsmul;
+    unfoldable abbrev pub cast_antipode_carrier_coded :
+    unfoldable abbrev pub cast_comul_hopf_alg_cat :
+    unfoldable abbrev pub cast_comul_hopf_alg_of :
+    unfoldable abbrev pub cast_counit_hopf_alg_cat :
+    unfoldable abbrev pub cast_counit_hopf_alg_of :
+    unfoldable abbrev pub cast_hopf_alg_cat_of : (x : α₁ →+* α₂)
+    unfoldable pub to_hopf_alg_equiv {κ} :
+    unfolding BialgCat-carrier CategoryStruct-comp
+    unfolding BialgCat-carrier CategoryStruct-id
+    unfolding BialgHom.comp CategoryStruct-comp
+    unfolding BialgHom.comp CategoryStruct-comp CoalgHom.comp CoalgHom.of_class DFunLike.coe
+    unfolding BialgHom.id CategoryStruct-id
+    unfolding BialgHom.id CategoryStruct-id DFunLike.coe
+    unfolding HopfAlgCat-carrier
+    unfolding HopfAlgCat-carrier
+    unfolding HopfAlgCat-carrier
+    unfolding HopfAlgCat-carrier
+    unfolding HopfAlgCat-carrier
+    unfolding HopfAlgCat-carrier
+    Unwrap, Wrap, Zero, ap, codes, dec, enc, in_all, in_eq, in_refl, int_cast, law, nat_cast,
+    via_carrier_coded x = record {
+    via_carrier_hopf_alg x = record {
+    via_carrier_hopf_alg_cat x = record { sub = λ a a''. ⇑ (⇓ a -⟬ x ⟭ ⇓ a'') }
+    via_hopf_alg_cat_carrier x = record { neg = λ a. ⇑ (-◌ ⦃i = x⦄ (⇓ a)) }
+    via_hopf_alg_cat_of x = record {
+    via_of_hopf_alg_cat x = record { int_cast = λ a. ⇑ (int_cast ⦃i = x⦄ a) }
+    via_of_hopf_alg_cat x = record { neg = λ a. ⇑ (-◌ ⦃i = x⦄ (⇓ a)) }
+    via_of_hopf_alg_cat x = record { sub = λ a a'. ⇑ (⇓ a -⟬ x ⟭ ⇓ a') }
+    zero_add' = unfold HopfAlgCat-carrier in x.zero_add';
+    zero_add' = unfold HopfAlgCat-carrier in x.zero_add';
+    zero_mul' = unfold HopfAlgCat-carrier in x.zero_mul';
+    zero_mul' = unfold HopfAlgCat-carrier in x.zero_mul';
+    zero_smul' = unfold HopfAlgCat-carrier in x.zero_smul';
+    zsmul_neg'' = unfold HopfAlgCat-carrier in x.zsmul_neg'';
+    zsmul_neg'' = unfold HopfAlgCat-carrier in x.zsmul_neg'';
+    zsmul_succ'' = unfold HopfAlgCat-carrier in x.zsmul_succ'';
+    zsmul_succ'' = unfold HopfAlgCat-carrier in x.zsmul_succ'';
+    zsmul_zero'' = unfold HopfAlgCat-carrier in x.zsmul_zero'';
+    zsmul_zero'' = unfold HopfAlgCat-carrier in x.zsmul_zero'';
+    {R : Type ℓ} {cR : Coded R} {rR : CommRing R} (X : HopfAlgCat {ℓ, κ} R ⦃cR = cR⦄ ⦃rR = rR⦄)
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (s : HopfAlgCat {ℓ, κ} R) → Type κ
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+    → Type κ
+    ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌•⟬◌⟭◌, ◌↔◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+    ◌→ₗ⟨◌⟩◌
+  -- A record wrapping bialgebra homomorphisms `↥ᴴ V →ₐc⟨ R ⟩ ↥ᴴ W`, to avoid confusion between the
+  -- categorical and algebraic spellings of composition.
+  -- The object in the category of `R`-Hopf algebras associated to an `R`-Hopf algebra.
+  -- The underlying type.
+  -- View a bialgebra homomorphism `X →ₐc⟨ R ⟩ Y` as a morphism in `HopfAlgCat R`.
+  abbrev pub forget {ℓ κ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+  abbrev pub of {ℓ κ} :
+  abbrev pub of_hom {ℓ κ} :
+  abbrev pub via_carrier_coded {ℓ κ} :
+  abbrev pub via_carrier_h_monoid {ℓ κ} :
+  abbrev pub via_carrier_hopf {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_carrier_ring {ℓ κ} :
+  abbrev pub via_hopf_alg_cat_carrier {ℓ κ} :
+  abbrev pub via_hopf_alg_cat_carrier {ℓ κ} :
+  abbrev pub via_hopf_alg_cat_of {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  abbrev pub via_of_hopf_alg_cat {ℓ κ} :
+  carrier-coded {s} = s.carrier.coded
+  carrier-hopf_algebra s = HopfAlgebra.via_carrier_coded s.inst_hopf_algebra
+  carrier-ring s = Ring.via_hopf_alg_cat_carrier s.inst_ring
+  carrier-unwrap x = x
+  carrier-unwrap-cast {cR} {s} = record { Inner = s.carrier.carrier; fn = carrier-unwrap ⦃cR = cR⦄ }
+  carrier-wrap x = x
+  carrier-wrap-cast {cR} {s} = record { Inner = s.carrier.carrier; fn = carrier-wrap ⦃cR = cR⦄ }
+  cast_antipode_of x = x
+  cast_hopf_alg_cat_carrier x = x
+  coded = hlevel (codes, Ring.coded, HopfAlgebra.coded)
+  forget R = forget⟨ concrete_category ⟩
+  forget_reflects_isos {R} ⦃cR⦄ =
+  from Hom use coded as Hom-coded
+  instance abbrev pub carrier-hopf_algebra {ℓ κ} :
+  instance abbrev pub carrier-ring {ℓ κ} :
+  instance abbrev pub carrier-unwrap-cast {ℓ κ} :
+  instance abbrev pub carrier-wrap-cast {ℓ κ} :
+  instance pub coded {ℓ κ} :
+  instance pub forget_reflects_isos {ℓ κ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+  instance unfoldable abbrev pub carrier-coded {ℓ κ} :
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α} where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α} where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : HopfAlgCat {ℓ, κ} α} where
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  of R X ⦃rX⦄ ⦃algRX⦄ = record { carrier = ⟨ X ⟩; inst_ring = rX; inst_hopf_algebra = algRX }
+  of_comul = refl
+  of_comul-cast x = x
+  of_counit = refl
+  of_counit-cast x = x
+  of_hom f = ConcreteCategory-of_hom category ↥ᴴ◌ ⦃i = concrete_category⦄ (of_hom-cast f)
+  of_hom-cast x = x
+  pub carrier : U {κ}
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use to_module
+  pub from mathlib.Algebra.Ring.Defs.Ring use coded
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use mk
+  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
+  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, inv-hom-id, is_iso_hom, symm
+  pub from mathlib.CategoryTheory.Types.Basic.Iso use to_equiv
+  pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra use comul, counit
+  pub from mathlib.RingTheory.HopfAlgebra.Basic.HopfAlgebra use coded
+  pub inst_hopf_algebra :
+  pub inst_ring : Ring carrier.carrier
+  pub mod BialgEquiv where
+  pub mod Hom where
+  pub mod Hom where
+  pub mod Hom where
+  pub mod Iso where
+  pub mod ReflectsIsomorphisms where
+  pub of_comul {ℓ κ} :
+  pub of_counit {ℓ κ} :
+  pub record Hom {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (V W : HopfAlgCat {ℓ, κ} R)
+  unfoldable abbrev pub carrier-unwrap {ℓ κ} :
+  unfoldable abbrev pub carrier-wrap {ℓ κ} :
+  unfoldable abbrev pub cast_antipode_of {ℓ κ} :
+  unfoldable abbrev pub cast_hopf_alg_cat_carrier {ℓ κ} :
+  unfoldable abbrev pub of_comul-cast {ℓ κ} :
+  unfoldable abbrev pub of_counit-cast {ℓ κ} :
+  unfoldable abbrev pub of_hom-cast {ℓ κ} :
+  unfoldable pub from mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv use symm, trans
+  unfolding BialgEquiv.to_hopf_alg_iso BialgHomClass.to_bialg_hom
+  unfolding CoalgebraStruct.cast_counit_hopf_alg_of of_counit-cast
+  unfolding HopfAlgCat-carrier
+  unfolding HopfAlgCat-carrier
+  unfolding HopfAlgCat-carrier
+  unfolding HopfAlgCat-carrier
+  unfolding HopfAlgCat-carrier
+  unfolding HopfAlgCat-carrier
+  unfolding HopfAlgCat-carrier
+  unfolding HopfAlgCat-carrier
+  unfolding of_comul-cast
+  via_carrier_coded x = record {
+  via_carrier_h_monoid x = record { mul = λ a a''. ⇑ (⇓ a *⟬ x ⟭ ⇓ a'') }
+  via_carrier_hopf x = record {
+  via_carrier_hopf_alg x = record {
+  via_carrier_hopf_alg x = record { add = λ a a''. ⇑ (⇓ a +⟬ x ⟭ ⇓ a'') }
+  via_carrier_hopf_alg_cat x = record {
+  via_carrier_hopf_alg_cat x = record {
+  via_carrier_hopf_alg_cat x = record {
+  via_carrier_hopf_alg_cat x = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = x⦄ a) }
+  via_carrier_hopf_alg_cat x = record { npow = λ a a''. ⇑ (x.npow a (⇓ a'')) }
+  via_carrier_hopf_alg_cat x = record { nsmul = λ a a''. ⇑ (x.nsmul a (⇓ a'')) }
+  via_carrier_hopf_alg_cat x = record { one = ⇑ (𝟙 ⦃i = x⦄) }
+  via_carrier_hopf_alg_cat x = record { smul = λ a a''. ⇑ (a •⟬ x ⟭ ⇓ a'') }
+  via_carrier_hopf_alg_cat x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
+  via_carrier_hopf_alg_cat {biaαa} x = record {
+  via_carrier_hopf_alg_cat {α} {a} x =
+  via_carrier_ring x = record { zsmul = λ a a''. ⇑ (x.zsmul a (⇓ a'')) }
+  via_hopf_alg_cat_carrier x = record {
+  via_hopf_alg_cat_carrier x = record { int_cast = λ a. ⇑ (int_cast ⦃i = x⦄ a) }
+  via_hopf_alg_cat_of x = record {
+  via_of_hopf_alg_cat x = record {
+  via_of_hopf_alg_cat x = record {
+  via_of_hopf_alg_cat x = record {
+  via_of_hopf_alg_cat x = record {
+  via_of_hopf_alg_cat x = record {
+  via_of_hopf_alg_cat x = record {
+  via_of_hopf_alg_cat x = record {
+  via_of_hopf_alg_cat x = record { add = λ a a'. ⇑ (⇓ a +⟬ x ⟭ ⇓ a') }
+  via_of_hopf_alg_cat x = record { mul = λ a a'. ⇑ (⇓ a *⟬ x ⟭ ⇓ a') }
+  via_of_hopf_alg_cat x = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = x⦄ a) }
+  via_of_hopf_alg_cat x = record { npow = λ a a'. ⇑ (x.npow a (⇓ a')) }
+  via_of_hopf_alg_cat x = record { nsmul = λ a a'. ⇑ (x.nsmul a (⇓ a')) }
+  via_of_hopf_alg_cat x = record { one = ⇑ (𝟙 ⦃i = x⦄) }
+  via_of_hopf_alg_cat x = record { smul = λ a a'. ⇑ (a •⟬ x ⟭ ⇓ a') }
+  via_of_hopf_alg_cat x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
+  via_of_hopf_alg_cat x = record { zsmul = λ a a'. ⇑ (x.zsmul a (⇓ a')) }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+--
+--
+--
+-- # The category of Hopf algebras over a commutative ring
+-- `R` along with the forgetful functor to `BialgCat`.
+-- Authors: Amelia Livingston
+-- Copyright (c) 2024 Amelia Livingston. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The category of `R`-Hopf algebras.
+-- This file mimics `mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat`.
+-- We introduce the bundled category `HopfAlgCat` of Hopf algebras over a fixed commutative ring
+-- ── rulesets
+abbrev pub ↥ᴴ◌ {ℓ κ} :
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_module, algebra_map
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Category.BialgCat.Basic use
+from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
+from mathlib.Algebra.Group.DivInvMonoid use ZSMul, ZSMul-to_smul
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.LinearMap.Defs use
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids
+from mathlib.Algebra.Ring.Defs use
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
+from mathlib.Base.Std.Equivs use equiv_inv, equiv_left, equiv_right
+from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩, forget⟨◌⟩
+from mathlib.Core.Data.Function use Injective
+from mathlib.Instances.Parts.Category use categories
+from mathlib.Instances.Parts.Ring use algebras, semirings, tensor_products
+from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗⟨◌⟩◌
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+from mathlib.RingTheory.Bialgebra.Basic use Bialgebra, Bialgebra-to_algebra, Bialgebra-to_coalgebra
+from mathlib.RingTheory.Bialgebra.Equiv use
+from mathlib.RingTheory.Bialgebra.Hom use
+from mathlib.RingTheory.Coalgebra.Basic use
+from mathlib.RingTheory.HopfAlgebra.Basic use
+from mathlib.RingTheory.TensorProduct.Basic use
+HopfAlgCat-carrier s = s.carrier.carrier
+infixr 1000 ↥ᴴ◌
+mod Functor where
+mod Root where
+pub from HopfAlgCat use
+pub from HopfAlgCat use carrier-hopf_algebra as HopfAlgCat-carrier-hopf_algebra
+pub from HopfAlgCat use carrier-ring as HopfAlgCat-carrier-ring
+pub from HopfAlgCat use carrier-unwrap-cast as HopfAlgCat-carrier-unwrap-cast
+pub from HopfAlgCat use carrier-wrap-cast as HopfAlgCat-carrier-wrap-cast
+pub from HopfAlgCat use coded as HopfAlgCat-coded
+pub from HopfAlgCat use forget_reflects_isos as HopfAlgCat-forget_reflects_isos
+pub from HopfAlgCat.Hom use coded as HopfAlgCat-Hom-coded
+pub mod Add where
+pub mod Add where
+pub mod AddCommMonoid where
+pub mod AddCommMonoid where
+pub mod AddMonoid where
+pub mod AddMonoid where
+pub mod Algebra where
+pub mod Algebra where
+pub mod Algebra where
+pub mod Algebra where
+pub mod Bialgebra where
+pub mod Bialgebra where
+pub mod BialgEquiv where
+pub mod BialgEquiv where
+pub mod Coalgebra where
+pub mod Coalgebra where
+pub mod CoalgebraStruct where
+pub mod CoalgebraStruct where
+pub mod HopfAlgCat where
+pub mod HopfAlgCat where
+pub mod HopfAlgCat where
+pub mod HopfAlgCat where
+pub mod HopfAlgCat where
+pub mod HopfAlgCat where
+pub mod HopfAlgCat where
+pub mod HopfAlgCat where
+pub mod HopfAlgebra where
+pub mod HopfAlgebra where
+pub mod HopfAlgebra where
+pub mod HopfAlgebraStruct where
+pub mod HopfAlgebraStruct where
+pub mod IntCast where
+pub mod IntCast where
+pub mod Iso where
+pub mod Iso where
+pub mod Module where
+pub mod Monoid where
+pub mod Monoid where
+pub mod Mul where
+pub mod Mul where
+pub mod NatCast where
+pub mod NatCast where
+pub mod Neg where
+pub mod Neg where
+pub mod NPow where
+pub mod NPow where
+pub mod NSMul where
+pub mod NSMul where
+pub mod One where
+pub mod One where
+pub mod Ring where
+pub mod Ring where
+pub mod Ring where
+pub mod Semiring where
+pub mod Semiring where
+pub mod SMul where
+pub mod SMul where
+pub mod Sub where
+pub mod Sub where
+pub mod Zero where
+pub mod Zero where
+pub mod ZSMul where
+pub mod ZSMul where
+pub record HopfAlgCat {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ : Type (ℓ ⊔ (κ + 1)) where
+pub ruleset simps = (HopfAlgCat.of_counit, Iso.to_hopf_alg_equiv-to_bialg_hom,
+unfoldable pub from HopfAlgCat use carrier-coded as HopfAlgCat-carrier-coded
+unfoldable pub HopfAlgCat-carrier {ℓ κ} :
+use mathlib.Algebra.Category.BialgCat.Basic.BialgCat
+use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Types.Basic as CategoryTheory
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Data.Function.Injective
+use mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Equiv.Defs.EquivLike
+use mathlib.RingTheory.Bialgebra.Hom.BialgHom
+use mathlib.RingTheory.Bialgebra.Hom.BialgHomClass
+use mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv
+use mathlib.RingTheory.Coalgebra.Hom.CoalgHom
+↥ᴴ◌ {cR} {rR} X = HopfAlgCat-carrier ⦃cR = cR⦄ ⦃rR = rR⦄ X

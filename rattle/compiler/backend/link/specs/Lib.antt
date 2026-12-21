@@ -1,24 +1,24 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+--
+--
 -- `link` adds what `Stubs` says. Then it succeeds exactly when `Link` says, and the file loads as
 -- `Memory` says.
---
--- These are tested and not proved: which error is reported, that the output doesn't depend on the
--- number of threads or on how definitions are grouped, and the parts of the file that Linux ignores,
--- such as the symbol table.
---
+-- Copyright 2026 Anthropic PBC
+-- Names for the crate's types and constants, and lemmas.
 -- Nothing here covers a file that a `Relinker` has patched, so no build with a verdict uses one.
-
-pub mod Stubs
+-- number of threads or on how definitions are grouped, and the parts of the file that Linux ignores,
+-- Only the contracts of private functions cite this.
+-- SPDX-License-Identifier: Apache-2.0
+-- such as the symbol table.
+-- These are tested and not proved: which error is reported, that the output doesn't depend on the
+pub mod Allows
+pub mod Internal
+pub mod Lemmas
 pub mod Link
+pub mod Loading
 pub mod Memory
 pub mod Placement
-pub mod Loading
--- Only the contracts of private functions cite this.
-pub mod Internal
--- Names for the crate's types and constants, and lemmas.
-pub mod Allows
-pub mod Lemmas
+pub mod Stubs
 pub mod TheConstants
 pub mod Types

@@ -1,1661 +1,1661 @@
--- Copyright (c) 2025 Robin Carlier. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Robin Carlier
--- Modified by Anthropic, 2026-12-13
---
--- # Morphisms of categorical cospans.
---
--- Given `F : 𝒜 ⥤ ℬ`, `G : 𝒞 ⥤ ℬ`, `F' : 𝒜' ⥤ ℬ'` and `G' : 𝒞' ⥤ ℬ'`,
--- this file defines `CatCospanTransform F G F' G'`, the category of
--- "categorical transformations" from the (categorical) cospan `F G` to
--- the (categorical) cospan `F' G'`. Such a transformation consists of a
--- diagram
---
--- ```
---     F   G
---   A ⥤ B ⥢ C
--- H₁|   |H₂ |H₃
---   v   v   v
---   A'⥤ B'⥢ C'
---     F'  G'
--- ```
---
--- with specified `CatCommSq`s expressing 2-commutativity of the squares. These
--- transformations are used to encode 2-functoriality of categorical pullback squares.
 
-from mathlib.CategoryTheory.CatCommSq use CatCommSq, CatCommSq-coded, CatCommSq-iso
-use mathlib.CategoryTheory.CatCommSq.CatCommSq
-from mathlib.CategoryTheory.Category.Basic use eq-whisker
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical as Up
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Prelude.Base use
-    Coded, ap, ap₂, back, codes, conn_and, dec, fun_ext, in_and, in_eq, in_ex, out_eq, refl, subst,
-    sym, via, ↔_mpr, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟨◌⟩
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
-    Functor-coded, IsIso, IsIso-comp_is_iso, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, as_iso, congr_app, whisker-eq, 𝟙ᶠ, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌,
-    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-from reals.Analysis.Integral use left, right
-from solver.Value use base
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp, map-comp_assoc, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor, right_unitor
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      inv-whisker_left, inv-whisker_right, is_iso_whisker_left, is_iso_whisker_right, whisker_left,
-      whisker_left-comp, whisker_left-id', whisker_right, whisker_right-comp, whisker_right-id'
-mod IsIso where
-  pub from mathlib.CategoryTheory.Iso.IsIso use
-      Iso-inv-hom, eq-inv_of_inv-hom-id, hom-inv-id, inv-comp, inv-eq-inv, inv-eq_of_hom-inv-id,
-      inv-hom-id, mk
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext', id-app
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
 
--- A `CatCospanTransform F G F' G'` is a diagram
--- ```
---     F   G
---   A ⥤ B ⥢ C
--- H₁|   |H₂ |H₃
---   v   v   v
---   A'⥤ B'⥢ C'
---     F'  G'
--- ```
--- with specified `CatCommSq`s expressing 2-commutativity of the squares.
-pub record CatCospanTransform {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄
-    {B : Type ℓ₂} {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
-    ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) {A' : Type ℓ₇} {B' : Type ℓ₈} ⦃cB' : Coded B'⦄
-    {C' : Type ℓ₉} ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄
-    ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄ (F' : 𝒜' ⥤ ℬ') (G' : 𝒞' ⥤ ℬ')
-    : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₇ ⊔ ℓ₈ ⊔ ℓ₉ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂) where
-  -- the functor on the left component
-  pub left : 𝒜 ⥤ 𝒜'
-  -- the functor on the base component
-  pub base : ℬ ⥤ ℬ'
-  -- the functor on the right component
-  pub right : 𝒞 ⥤ 𝒞'
-  -- a `CatCommSq` bundling the natural isomorphism `F ⋙ base ≅ left ⋙ F'`.
-  pub square_left : CatCommSq F left base F'
-  -- a `CatCommSq` bundling the natural isomorphism `G ⋙ base ≅ right ⋙ G'`.
-  pub square_right : CatCommSq G right base G'
 
-pub mod CatCospanTransform where
-  mod _ {ℓ₁ ℓ₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} where
-    instance pub coded {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄
-        ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {A' : Type ℓ₇}
-        ⦃cA' : Coded A'⦄ {B' : Type ℓ₈} ⦃cB' : Coded B'⦄ {C' : Type ℓ₉} ⦃cC' : Coded C'⦄
-        ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄
-        {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
-        → Coded (CatCospanTransform F G F' G')
-    coded = hlevel (codes, Functor.coded, CatCommSq.coded)
 
-    abbrev pub of_defaults {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
-        ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {A' : Type ℓ₇} {B' : Type ℓ₈} ⦃cB' : Coded B'⦄ {C' : Type ℓ₉}
-        ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} (left : 𝒜 ⥤ 𝒜') (base : ℬ ⥤ ℬ')
-        (right : 𝒞 ⥤ 𝒞') (square_left : CatCommSq F left base F')
-        (square_right : CatCommSq G right base G')
-        → CatCospanTransform F G F' G'
-    of_defaults left base right square_left square_right = record {
-      left = left;
-      base = base;
-      right = right;
-      square_left = square_left;
-      square_right = square_right;
-    }
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃}
-      ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
-      ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ where
-    -- The identity `CatCospanTransform`
-    abbrev pub id : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → CatCospanTransform F G F G
-    id F G = of_defaults (𝟭 𝒜) (𝟭 ℬ) (𝟭 𝒞) (CatCommSq.v_id F) (CatCommSq.v_id G)
 
-    pub id-base : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).base ≡ 𝟭 ℬ
-    id-base F G = refl
 
-    pub id-square_right : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).square_right ≡ CatCommSq.v_id G
-    id-square_right F G = refl
 
-    pub id_left : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).left ≡ 𝟭 𝒜
-    id_left F G = refl
 
-    pub id-square_left : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).square_left ≡ CatCommSq.v_id F
-    id-square_left F G = refl
 
-    pub id_right : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).right ≡ 𝟭 𝒞
-    id_right F G = refl
 
-    -- Composition of values of `CatCospanTransform` is defined "componentwise".
-    abbrev pub comp {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} :
-        {A' : Type ℓ₇} ⦃cA' : Coded A'⦄ {B' : Type ℓ₈} ⦃cB' : Coded B'⦄ {C' : Type ℓ₉}
-        ⦃cC' : Coded C'⦄ ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄
-        ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄ {A'' : Type ℓ₁₃} ⦃cA'' : Coded A''⦄ {B'' : Type ℓ₁₄}
-        ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₁₅} ⦃cC'' : Coded C''⦄ ⦃𝒜'' : Category {ℓ₁₃, ℓ₁₆} A''⦄
-        ⦃ℬ'' : Category {ℓ₁₄, ℓ₁₇} B''⦄ ⦃𝒞'' : Category {ℓ₁₅, ℓ₁₈} C''⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
-        {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-        (ψ : CatCospanTransform F G F' G') (ψ' : CatCospanTransform F' G' F'' G'')
-        → CatCospanTransform F G F'' G''
-    comp ψ ψ' =
-        of_defaults (ψ.left ⋙ ψ'.left) (ψ.base ⋙ ψ'.base) (ψ.right ⋙ ψ'.right)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        ((⇓ φ.square_left.iso.hom).app (ψ'.left.obj x)))
+                        ((⇓ φ.square_right.iso.hom).app (ψ'.right.obj x)))
+                        (F' $₁ (⇓ (⇓ α).left).app x)
+                        (G' $₁ (⇓ (⇓ α).right).app x)
+                        {g = Functor.whisker_left F base.hom ≫ q.hom}).1
+                        ⦃ccsH₁ = φ.square_left⦄ ⦃ccsH₂ = ψ'.square_left⦄ x))));
+                        ⦃ccsH₁ = φ.square_right⦄ ⦃ccsH₂ = ψ'.square_right⦄ x))));
+                      (CatCommSq.iso-hom_naturality {C₁ = A'} {C₂ = B'} {C₃ = A''} {C₄ = B''})))));
+                      (CatCommSq.iso-hom_naturality {C₁ = C'} {C₂ = B'} {C₃ = C''} {C₄ = B''})))));
+                      (CatCospanTransformMorphism.whisker_right-base η' φ)))
+                      (CatCospanTransformMorphism.whisker_right_left η' φ)))
+                      (CatCospanTransformMorphism.whisker_right_right η' φ)))
+                      (dec left_coherence))
+                      CatCommSq.v_comp-iso-hom-app φ.left ψ'.left F F' F'' φ.base ψ'.base
+                      CatCommSq.v_comp-iso-hom-app φ.right ψ'.right G G' G'' φ.base ψ'.base
+                      Functor.map-comp_assoc φ.base ((⇓ ψ.square_left.iso.hom).app x)
+                      Functor.map-comp_assoc φ.base ((⇓ ψ.square_right.iso.hom).app x)
+                      {C₆ = B''},
+                      {C₆ = B''},
+                      {X = φ.base.obj ((ψ.left ⋙ F').obj x)}
+                      {X = φ.base.obj ((ψ.right ⋙ G').obj x)}
+                      {Y = ((CatCospanTransform.comp ψ φ).left ⋙ F'').obj x}
+                      {Y = ((CatCospanTransform.comp ψ φ).right ⋙ G'').obj x}
+                      {Z = ((CatCospanTransform.comp ψ' φ).left ⋙ F'').obj x})
+                      {Z = ((CatCospanTransform.comp ψ' φ).right ⋙ G'').obj x})
+                    ((IsIso.inv-eq-inv ⦃𝒞 = 𝒜 ⥤ᶜ ℬ'⦄ {f = p.hom ≫ Functor.whisker_right left.hom F'}
+                    (IsIso.hom-inv-id η ⦃I = isoη⦄)
+                    (IsIso.inv-hom-id η ⦃I = isoη⦄)
+                    (left_coherence_app α (φ.left.obj x))
+                    (right_coherence_app α (φ.right.obj x))
+                    (simp
+                    (simp
+                    (sym (
+                    (sym (
+                    (sym (Category.assoc (Functor.whisker_right right.inv G') s.inv s.hom))
+                    (⇓ (CatCospanTransformMorphism.whisker_right η' φ))
+                    (⇓ (CatCospanTransformMorphism.whisker_right η' φ))
+                    (⇓ (CatCospanTransformMorphism.whisker_right η' φ))
+                    Category.assoc {obj = B''} {W = (F ⋙ (CatCospanTransform.comp ψ φ).base).obj x}
+                    Category.assoc {obj = B''} {W = (G ⋙ (CatCospanTransform.comp ψ φ).base).obj x}
+                    Category.comp-id)))
+                    Category.id-comp)))
+                    Functor.inv-whisker_left, IsIso.Iso-inv-hom right, IsIso.Iso-inv-hom s,
+                    IsIso.Iso-inv-hom t, IsIso.Iso-inv-hom base)
+                    p.hom))
+                    whisker-eq (Functor.whisker_right right.inv G') (Iso.inv-hom-id s)
+                    ∙ Category.comp-id (Functor.whisker_right right.inv G')))
+                    ⦃ccsH₁ = φ.square_left⦄ ⦃ccsH₂ = ψ.square_left⦄ x)
+                    ⦃ccsH₁ = φ.square_right⦄ ⦃ccsH₂ = ψ.square_right⦄ x)
+                  (CatCommSq.v_comp-iso-hom-app {C₁ = A} {C₂ = A'} {C₃ = A''} {C₄ = B} {C₅ = B'}
+                  (CatCommSq.v_comp-iso-hom-app {C₁ = C} {C₂ = C'} {C₃ = C''} {C₄ = B} {C₅ = B'}
+                  (CatCommSq.v_comp-iso-hom-app φ.left ψ.left F F' F'' φ.base ψ.base
+                  (CatCommSq.v_comp-iso-hom-app φ.right ψ.right G G' G'' φ.base ψ.base
+                  (CatCospanTransformMorphism.whisker_left φ γ)
+                  (CatCospanTransformMorphism.whisker_left φ γ)
+                  (CatCospanTransformMorphism.whisker_right η φ)
+                  (CatCospanTransformMorphism.whisker_right η φ)
+                  (Category.assoc f.out.base g.out.base h.out.base)));
+                  (Category.assoc f.out.right g.out.right h.out.right)
+                  (Category.comp-id f.out.base)));
+                  (Category.id-comp f.out.base)));
+                  (rw (← Functor.map-comp_assoc φ.base, ← left_coherence_app α x,
+                  (rw (← Functor.map-comp_assoc φ.base, ← right_coherence_app α x,
+                  at E0 in
+                  category-comp-base (⇓ (CatCospanTransformMorphism.whisker_right η φ))
+                  category-comp_left (⇓ (CatCospanTransformMorphism.whisker_right η φ))
+                  category-comp_right (⇓ (CatCospanTransformMorphism.whisker_right η φ))
+                  Category.assoc (Functor.whisker_right left.inv F') p.inv p.hom, Iso.inv-hom-id p,
+                  Category.assoc q.inv (Functor.whisker_left F base.inv) p.hom,
+                  Category.comp-id (Functor.whisker_right left.inv F'),
+                  Category.comp-id {obj = B''}, Category.comp-id {obj = B'''},
+                  Category.comp-id {obj = B''}, Category.comp-id {obj = B'''},
+                  Category.comp-id))))
+                  Category.id-comp {obj = B''}, Category.id-comp {obj = B'''})
+                  Category.id-comp {obj = B''}, Category.id-comp {obj = B'''})
+                  Category.id-comp))))
+                  eq-whisker
+                  Functor.inv-whisker_left F base.hom, IsIso.Iso-inv-hom base,
+                  IsIso.inv-comp ⦃isof = f⦄ ⦃isoh = b⦄, IsIso.Iso-inv-hom q,
+                  IsIso.Iso-inv-hom left, IsIso.Iso-inv-hom p,
+                  Iso.hom-inv-id ⦃𝒞 = ℬ ⥤ᶜ ℬ'⦄ {X = _}))));
+                  Iso.hom-inv-id ⦃𝒞 = 𝒜 ⥤ᶜ 𝒜'⦄ {X = _})))
+                  Iso.hom-inv-id ⦃𝒞 = 𝒞 ⥤ᶜ 𝒞'⦄ {X = _})))
+                  Iso.hom-inv-id_assoc q (Functor.whisker_left F base.inv ≫ p.hom)));
+                  Iso.inv-hom-id ⦃𝒞 = ℬ ⥤ᶜ ℬ'⦄ {X = _}))));
+                  Iso.inv-hom-id ⦃𝒞 = 𝒜 ⥤ᶜ 𝒜'⦄ {X = _})))
+                  Iso.inv-hom-id ⦃𝒞 = 𝒞 ⥤ᶜ 𝒞'⦄ {X = _})))
+                  simp (CatCommSq.v_id-iso-hom-app, Category.comp-id, Functor.map-id,
+                  simp (CatCommSq.v_id-iso-hom-app, Functor.map-id, Category.id-comp,
+                  whisker-eq t.hom (
+                  τ
+                  τ
+                  ∙ ap₂ ◌≫◌ (CatCospanTransformMorphism.whisker_right-base η φ)
+                  ∙ ap₂ ◌≫◌ (CatCospanTransformMorphism.whisker_right_left η φ)
+                  ∙ ap₂ ◌≫◌ (CatCospanTransformMorphism.whisker_right_right η φ)
+                  ≡ CategoryTheory.inv (Functor.whisker_left G base.hom ≫ t.hom) =
+                (as_iso (⇓ f).right ⦃isof = hr⦄) (as_iso (⇓ f).base ⦃isof = hb⦄)
+                (ext (Category.assoc f.out.left g.out.left h.out.left)
+                (ext (Category.comp-id f.out.left) (Category.comp-id f.out.right)
+                (ext (Category.id-comp f.out.left) (Category.id-comp f.out.right)
+                (in_eq (ap (λ g. (⇓ g).base) (IsIso.inv-hom-id f)))))
+                (in_eq (ap (λ g. (⇓ g).right) (IsIso.inv-hom-id f)))))
+                (in_eq (CatCospanTransformMorphism.left_coherence (⇓ f)))
+                (in_eq (CatCospanTransformMorphism.right_coherence (⇓ f))) in
+                (in_eq (rw (← category-comp_left, IsIso.inv-hom-id f, category-id_left)))))
+                (simp (IsIso.inv-comp ⦃isof = a⦄ ⦃isoh = e⦄, Functor.inv-whisker_right left.hom F',
+                (whisker-eq q.hom (
+                ap (λ h. h ≫ F'' $₁ (⇓ (⇓ α).left).app (φ.left.obj x))
+                ap (λ h. h ≫ G'' $₁ (⇓ (⇓ α).right).app (φ.right.obj x))
+                fun_ext λ _.
+                fun_ext λ _.
+                fun_ext λ _. simp (CatCommSq.v_id-iso-hom-app, Category.comp-id, Functor.map-id,
+                fun_ext λ _. simp (CatCommSq.v_id-iso-hom-app, Functor.map-id, Category.id-comp,
+                fun_ext λ _. simp (category-id-base, NatTrans.id-app, category-comp-base,
+                fun_ext λ _. simp (category-id-base, NatTrans.id-app, category-comp-base,
+                fun_ext λ _. simp (category-id_left, NatTrans.id-app, category-comp_left,
+                fun_ext λ _. simp (category-id_left, NatTrans.id-app, category-comp_left,
+                fun_ext λ _. simp (category-id_right, NatTrans.id-app, category-comp_right,
+                fun_ext λ _. simp (category-id_right, NatTrans.id-app, category-comp_right,
+                refl))
+                refl)))
+                rw (IsIso.inv-comp, IsIso.inv-comp, Functor.inv-whisker_right,
+                simp
+                simp
+                sym (
+                sym (comp-whisker_right (CategoryTheory.inv η ⦃I = isoη⦄) η {φ = φ})
+                sym (comp-whisker_right η (CategoryTheory.inv η ⦃I = isoη⦄) {φ = φ})
+                ↔_mpr (IsIso.inv-eq-inv ⦃𝒞 = 𝒞 ⥤ᶜ ℬ'⦄) (dec right_coherence) in
+                ∙ ap (λ g. CatCospanTransformMorphism.whisker_right g φ)
+                ∙ ap (λ g. CatCospanTransformMorphism.whisker_right g φ)
+                ∙ ap (λ h. (⇓ (⇓ α).base).app (φ.base.obj (F.obj x)) ≫ h)
+                ∙ ap (λ h. (⇓ (⇓ α).base).app (φ.base.obj (G.obj x)) ≫ h)
+                ∙ ap (λ h. ψ.base $₁ (⇓ φ.square_left.iso.hom).app x ≫ h)
+                ∙ ap (λ h. ψ.base $₁ (⇓ φ.square_right.iso.hom).app x ≫ h)
+                ∙ Category.assoc _ _ _
+                ∙ Category.assoc _ _ _
+                ∙ id-whisker_right {ψ = ψ'} {φ = φ}))))
+                ∙ id-whisker_right {ψ = ψ} {φ = φ}))
+                ∙ Iso.hom-inv-id_assoc t (Functor.whisker_left G base.inv ≫ s.hom));
+                ∙ NatTrans.naturality_assoc (⇓ (⇓ α).base) _ _
+                ∙ NatTrans.naturality_assoc (⇓ (⇓ α).base) _ _
+                ∙ whisker-eq t.hom
+                ∙ whisker-eq t.hom (Category.assoc t.inv (Functor.whisker_left G base.inv) s.hom)
+                ∙ whisker-eq t.hom (eq-whisker E s.hom)
+                ≡ Functor.whisker_left F b ≫ Y.square_left.iso.hom
+                ≡ Functor.whisker_left G b ≫ Y.square_right.iso.hom
+              (CatCospanTransformMorphism.whisker_left ψ θ)
+              (CatCospanTransformMorphism.whisker_right η φ)
+              (fun_ext λ _. simp (Functor.map-id, NatTrans.comp-app, Category.comp-id)))
+              (fun_ext λ _. simp (Functor.map-id, NatTrans.comp-app, Category.comp-id)))
+              (fun_ext λ _. simp (Functor.map-id, NatTrans.comp-app, Category.comp-id)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+              (in_eq (
+              (in_eq (
+              (in_eq (simp (← whisker_left-comp, IsIso.inv-hom-id, whiskerleft-id)))))
+              (IsIso.mk (in_ex e.inv (in_and e.hom_inv_id' e.inv_hom_id'))),
+              (NatTrans.ext' (
+              (NatTrans.ext' (
+              (NatTrans.ext' (
+              (NatTrans.ext' (
+              (NatTrans.ext' (
+              (NatTrans.ext' (
+              (Up.CatCospanTransform.CatCospanTransform.pentagon {ψ = ψ} {φ = φ} {τ = τ} {σ = σ}) h
+              ap (λ h. record { out = h })
+              ap (λ h. record { out = h })
+              ap (λ x. record { out = x })
+              fun_ext λ x.
+              fun_ext λ x.
+              fun_ext λ x.
+              fun_ext λ x.
+              in_and (in_eq (ap (λ g. (⇓ g).base) (IsIso.hom-inv-id f)))
+              in_and (in_eq (ap (λ g. (⇓ g).right) (IsIso.hom-inv-id f)))
+              in_and (in_eq (rw (← category-comp_left, IsIso.hom-inv-id f, category-id_left)))
+              in_eq (
+              in_eq (NatTrans.ext' (
+              in_eq (NatTrans.ext' (
+              in_eq (NatTrans.ext' (
+              in_eq (NatTrans.ext' (
+              let E =
+              let E0 : CategoryTheory.inv (s.hom ≫ Functor.whisker_right right.hom G')
+              let instance a = Iso.is_iso_hom p in
+              let instance a = Iso.is_iso_hom s in
+              let instance b = Iso.is_iso_hom q in
+              let instance b = Iso.is_iso_hom right in
+              let instance c = Functor.is_iso_whisker_right right.hom G' in
+              let instance c = Iso.is_iso_hom left in
+              let instance d = Iso.is_iso_hom base in
+              let instance d = Iso.is_iso_hom base in
+              let instance e = Functor.is_iso_whisker_left G base.hom in
+              let instance e = Functor.is_iso_whisker_right left.hom F' in
+              let instance f = Functor.is_iso_whisker_left F base.hom in
+              let instance i = ψ.square_right in
+              let instance iφ' = φ.square_left in
+              let instance iφ' = φ.square_right in
+              let instance j = φ.square_left in
+              let instance j = φ.square_right in
+              let instance j = ψ'.square_right in
+              let instance k = Iso.is_iso_hom t in
+              let p = ψ.square_left.iso in
+              let q = ψ'.square_left.iso in
+              let s = CatCommSq-iso G ψ.right ψ.base G' in
+              let t = CatCommSq-iso G ψ'.right ψ'.base G' in
+              mk_iso {ψ = ψ'} {ψ' = ψ'} (as_iso (⇓ f).left ⦃isof = hl⦄)
+              simp (Functor.map-comp, Category.assoc {obj = B'''}, Functor.map-id,
+              simp (Functor.map-comp, Category.assoc {obj = B'''}, Functor.map-id,
+              via
+              {l : X.left ⟹ Y.left} {b : X.base ⟹ Y.base}
+              {l : X.right ⟹ Y.right} {b : X.base ⟹ Y.base}
+              {X Y : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
+              {X Y : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
+              ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂}
+              → X.square_left.iso.hom ≫ Functor.whisker_right l F'
+              → X.square_right.iso.hom ≫ Functor.whisker_right l G'
+              → α ≡ β
+              → α.base ≡ b
+              → α.base ≡ b
+              → α.base ≡ β.base
+              → α.left ≡ l
+              → α.left ≡ β.left
+              → α.right ≡ l
+              → α.right ≡ β.right
+              ∙ ap (λ t. Functor.whisker_right t φ.base) (category-comp-base (⇓ η) (⇓ η'))
+              ∙ ap (λ t. Functor.whisker_right t φ.base) (category-id-base ψ)
+              ∙ ap (λ t. Functor.whisker_right t φ.left) (category-comp_left (⇓ η) (⇓ η'))
+              ∙ ap (λ t. Functor.whisker_right t φ.left) (category-id_left ψ)
+              ∙ ap (λ t. Functor.whisker_right t φ.right) (category-comp_right (⇓ η) (⇓ η'))
+              ∙ ap (λ t. Functor.whisker_right t φ.right) (category-id_right ψ)
+              ∙ Functor.whisker_right-comp (⇓ η).base (⇓ η').base φ.base
+              ∙ Functor.whisker_right-comp (⇓ η).left (⇓ η').left φ.left
+              ∙ Functor.whisker_right-comp (⇓ η).right (⇓ η').right φ.right
+              ∙ Functor.whisker_right-id' φ.base
+              ∙ Functor.whisker_right-id' φ.left
+              ∙ Functor.whisker_right-id' φ.right
+              ∙ sym (
+              ∙ sym (
+              ∙ sym (
+              ∙ sym (category-id-base (comp ψ φ)))
+              ∙ sym (category-id_left (comp ψ φ)))
+              ∙ sym (category-id_right (comp ψ φ)))
+              ≡ 𝟙⟨ ℬ''' ⟩ (φ''.base.obj (φ'.base.obj (φ.base.obj x)))
+              ≡ 𝟙⟨ ℬ''' ⟩ (φ''.base.obj (φ'.base.obj (φ.base.obj x)))
+              ≡ 𝟙⟨ 𝒜''' ⟩ (φ''.left.obj (φ'.left.obj (φ.left.obj x)))
+              ≡ 𝟙⟨ 𝒜''' ⟩ (φ''.left.obj (φ'.left.obj (φ.left.obj x)))
+              ≡ 𝟙⟨ 𝒞''' ⟩ (φ''.right.obj (φ'.right.obj (φ.right.obj x)))
+              ≡ 𝟙⟨ 𝒞''' ⟩ (φ''.right.obj (φ'.right.obj (φ.right.obj x)))
+              ≫ (associator ψ (comp φ τ) σ).hom
+              ≫ (associator ψ (comp φ τ) σ).hom
+              ≫ (associator ψ φ τ').inv
+              ≫ (associator ψ φ τ').inv
+              ≫ (associator ψ' φ τ).hom
+              ≫ (associator ψ' φ τ).hom
+              ≫ CatCospanTransformMorphism.whisker_left ψ
+              ≫ CatCospanTransformMorphism.whisker_left ψ
+              ≫ CatCospanTransformMorphism.whisker_left ψ (associator φ τ σ).hom
+              ≫ CatCospanTransformMorphism.whisker_left ψ (associator φ τ σ).hom
+              ≫ CatCospanTransformMorphism.whisker_left ψ (left_unitor φ).hom
+              ≫ CatCospanTransformMorphism.whisker_left ψ (left_unitor φ).hom
+              ≫ CatCospanTransformMorphism.whisker_left ψ θ'
+              ≫ CatCospanTransformMorphism.whisker_left ψ θ'
+              ≫ CatCospanTransformMorphism.whisker_left ψ' θ
+              ≫ CatCospanTransformMorphism.whisker_left ψ' θ
+              ≫ CatCospanTransformMorphism.whisker_right
+              ≫ CatCospanTransformMorphism.whisker_right
+              ≫ CatCospanTransformMorphism.whisker_right (right_unitor ψ).hom φ
+              ≫ CatCospanTransformMorphism.whisker_right (right_unitor ψ).hom φ
+              ≫ CatCospanTransformMorphism.whisker_right η φ'
+              ≫ CatCospanTransformMorphism.whisker_right η φ'
+              ≫ CatCospanTransformMorphism.whisker_right η' φ
+              ≫ CatCospanTransformMorphism.whisker_right η' φ
+              ≫ h
+              ≫ h
+              ≫ h
+              ≫ h
+              ≫ h
+              ≫ h
+              ≫ h
+              ≫ h
+              ≫ h
+              ⦃I = is_iso_whisker_left θ⦄
+              ⦃I = is_iso_whisker_right η ⦃isoη = isoη⦄⦄
+            (ap (λ g. (⇓ g).base) (IsIso.inv-hom-id f)))
+            (CatCospanTransform F G F' G')
+            (CatCospanTransformMorphism.whisker_right-base (η ≫ η') φ
+            (CatCospanTransformMorphism.whisker_right-base _ φ
+            (CatCospanTransformMorphism.whisker_right_left (η ≫ η') φ
+            (CatCospanTransformMorphism.whisker_right_left _ φ
+            (CatCospanTransformMorphism.whisker_right_right (η ≫ η') φ
+            (CatCospanTransformMorphism.whisker_right_right _ φ
+            (Functor.left_unitor φ.base)
+            (Functor.right_unitor φ.base)
+            (let instance i = (comp (id F G) φ).square_left in
+            (let instance iφ = (comp φ (id F' G')).square_left in
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext'
+            (NatTrans.ext' (fun_ext λ _. simp (Category.comp-id, Functor.map-id)))
+            (NatTrans.ext' (fun_ext λ _. simp (Category.comp-id, Functor.map-id)))
+            (NatTrans.ext' (fun_ext λ _. simp (Functor.map-id, Category.comp-id)))
+            (NatTrans.ext' (fun_ext λ _. simp (Functor.map-id, Category.comp-id)))
+            (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, NatTrans.naturality)))
+            (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, NatTrans.naturality)))
+            (Up.CatCospanTransform.CatCospanTransform.comp-whisker_left {ψ = ψ} {φ = φ} γ) h
+            (Up.CatCospanTransform.CatCospanTransform.whisker_right-comp η {φ = φ} {τ = τ}) h
+            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).hom).base
+            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).hom).left
+            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).hom).right
+            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).inv).base
+            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).inv).left
+            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).inv).right
+            -- the components of e.hom are those of f
+            base = (⇓ α).base ≫ (⇓ β).base;
+            base = r i;
+            base = 𝟙ᶠ ψ.base;
+            CatCospanTransformMorphism.left_coherence, Functor.whisker_left-comp,
+            CatCospanTransformMorphism.right_coherence, Functor.whisker_left-comp,
+            Category.assoc ⦃i = 𝒜 ⥤ᶜ ℬ'⦄))
+            Category.assoc ⦃i = 𝒞 ⥤ᶜ ℬ'⦄))
+            fun_ext λ x.
+            fun_ext λ x.
+            hom_ext
+            hom_ext
+            in_and
+            in_and (in_eq (simp (← whisker_left-comp, IsIso.hom-inv-id, whiskerleft-id)))
+            in_eq (NatTrans.ext' (
+            in_eq (NatTrans.ext' (
+            in_eq (NatTrans.ext' (
+            in_eq (NatTrans.ext' (
+            in_eq λ i. (⇓ (Iso.hom-inv-id e i)).base;
+            in_eq λ i. (⇓ (Iso.hom-inv-id e i)).left;
+            in_eq λ i. (⇓ (Iso.hom-inv-id e i)).right;
+            in_eq λ i. (⇓ (Iso.inv-hom-id e i)).base;
+            in_eq λ i. (⇓ (Iso.inv-hom-id e i)).left;
+            in_eq λ i. (⇓ (Iso.inv-hom-id e i)).right;
+            in_ex (⇓ (CategoryTheory.inv f)).base (
+            in_ex (⇓ (CategoryTheory.inv f)).left (
+            in_ex (⇓ (CategoryTheory.inv f)).right (
+            left = (⇓ α).left ≫ (⇓ β).left;
+            left = p i;
+            left = 𝟙ᶠ ψ.left;
+            left_coherence' = category-comp_left_coherence (⇓ α) (⇓ β);
+            left_coherence' = category-left_coherence ψ;
+            left_coherence' = in_eq (cohl α (λ j. conn_and p i j) λ j. conn_and r i j);
+            let e =
+            let hom_eq : e.hom ≡ f = hom_ext refl refl refl in
+            let instance i = (comp (id F G) φ).square_right in
+            let instance iφ = (CatCospanTransform.comp ψ φ).square_left in
+            let instance iφ = (CatCospanTransform.comp ψ φ).square_right in
+            let instance iφ = (comp φ (id F' G')).square_right in
+            let instance iφ' = (CatCospanTransform.comp ψ' φ).square_left in
+            let instance iφ' = (CatCospanTransform.comp ψ' φ).square_right in
+            right = (⇓ α).right ≫ (⇓ β).right;
+            right = q i;
+            right = 𝟙ᶠ ψ.right;
+            right_coherence' = category-comp_right_coherence (⇓ α) (⇓ β);
+            right_coherence' = category-right_coherence ψ;
+            right_coherence' = in_eq (cohr α (λ j. conn_and q i j) λ j. conn_and r i j);
+            subst (λ g. IsIso g) hom_eq
+            sym (comp-whisker_right η (CategoryTheory.inv η ⦃I = isoη⦄) {φ = φ})
+            unfold CategoryStruct-comp CategoryStruct-id in
+            unfold CategoryStruct-comp CategoryStruct-id in
+            unfold CategoryStruct-comp CategoryStruct-id in
+            unfold CategoryStruct-comp CategoryStruct-id in
+            unfold CategoryStruct-comp CategoryStruct-id in
+            unfold CategoryStruct-comp CategoryStruct-id in
+            unfold CategoryStruct-comp CategoryStruct-id in
+            unfold CategoryStruct-comp CategoryStruct-id in
+            unfold CategoryStruct-comp CategoryStruct-id in
+            unfold CategoryStruct-comp in
+            unfold CategoryStruct-comp in
+            unfold CategoryStruct-comp in
+            unfold CategoryStruct-comp in
+            {ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆ ⊔ ℓ₇ ⊔ ℓ₈ ⊔ ℓ₉ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂,
+            λ _ _ _ _ f g h. in_eq (
+            λ _ _ f. in_eq (
+            λ _ _ f. in_eq (
+            → (⇓ (⇓ (associator φ φ' φ'').hom).base).app x
+            → (⇓ (⇓ (associator φ φ' φ'').hom).left).app x
+            → (⇓ (⇓ (associator φ φ' φ'').hom).right).app x
+            → (⇓ (⇓ (associator φ φ' φ'').inv).base).app x
+            → (⇓ (⇓ (associator φ φ' φ'').inv).left).app x
+            → (⇓ (⇓ (associator φ φ' φ'').inv).right).app x
+            ⇑ {F = X ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Y} α
+            ⇑ {F = X ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Y} α
+            ⇑ {F = X ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Y} α
+            ∙ ap (λ g. CatCospanTransformMorphism.whisker_right g φ) (IsIso.hom-inv-id η ⦃I = isoη⦄)
+            ∙ id-whisker_right {ψ = ψ} {φ = φ})
+            ≐ Functor.whisker_left F (α.base ≫ β.base) ≫ Z.square_left.iso.hom
+            ≐ Functor.whisker_left F base.hom ≫ ψ'.square_left.iso.hom)
+            ≐ Functor.whisker_left F base.hom ≫ ψ'.square_left.iso.hom)
+            ≐ Functor.whisker_left G (α.base ≫ β.base) ≫ Z.square_right.iso.hom
+            ≐ Functor.whisker_left G base.hom ≫ ψ'.square_right.iso.hom)
+            ≐ Functor.whisker_left G base.hom ≫ ψ'.square_right.iso.hom) where
+            ≡ (associator (comp ψ φ) τ σ).hom ≫ (associator ψ φ (comp τ σ)).hom
+            ≡ (associator (comp ψ φ) τ σ).hom ≫ (associator ψ φ (comp τ σ)).hom ≫ h
+            ≡ (associator ψ φ τ).hom
+            ≡ (associator ψ φ τ).hom
+            ≡ (associator ψ φ τ).inv
+            ≡ (associator ψ φ τ).inv
+            ≡ (left_unitor ψ).hom ≫ η ≫ (left_unitor ψ').inv ≫ h
+            ≡ (right_unitor ψ).hom ≫ η ≫ (right_unitor ψ').inv ≫ h
+            ≡ base.hom
+            ≡ base.inv
+            ≡ CatCospanTransformMorphism.whisker_left ψ (CategoryTheory.inv θ)
+            ≡ CatCospanTransformMorphism.whisker_left ψ (left_unitor φ).hom
+            ≡ CatCospanTransformMorphism.whisker_left ψ (left_unitor φ).hom ≫ h
+            ≡ CatCospanTransformMorphism.whisker_left ψ θ
+            ≡ CatCospanTransformMorphism.whisker_left ψ θ
+            ≡ CatCospanTransformMorphism.whisker_right (CategoryTheory.inv η ⦃I = isoη⦄) φ
+            ≡ CatCospanTransformMorphism.whisker_right (right_unitor ψ).hom φ
+            ≡ CatCospanTransformMorphism.whisker_right (right_unitor ψ).hom φ ≫ h
+            ≡ CatCospanTransformMorphism.whisker_right η φ
+            ≡ CatCospanTransformMorphism.whisker_right η φ
+            ≡ CatCospanTransformMorphism.whisker_right η φ
+            ≡ CatCospanTransformMorphism.whisker_right η φ
+            ≡ left.hom
+            ≡ left.inv
+            ≡ right.hom
+            ≡ right.inv
+            ≡ 𝟙⟨ CatCospanTransformᶜ F G F'' G'' ⟩ (comp ψ φ)
+            ≡ 𝟙⟨ CatCospanTransformᶜ F G F'' G'' ⟩ (comp ψ φ)
+            ≫ ⇑ {F = Y ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z} β)).base
+            ≫ ⇑ {F = Y ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z} β)).left
+            ≫ ⇑ {F = Y ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z} β)).right
+          (ap (λ g. (⇓ g).left) (IsIso.inv-hom-id f)))
+          (ap (λ g. (⇓ g).right) (IsIso.inv-hom-id f)))
+          (CatCommSq-iso F ψ.left ψ.base F').hom ≫ Functor.whisker_right (𝟙ᶠ ψ.left) F'
+          (CatCommSq-iso G ψ.right ψ.base G').hom ≫ Functor.whisker_right (𝟙ᶠ ψ.right) G'
           (CatCommSq.v_comp' ψ.square_left ψ'.square_left)
           (CatCommSq.v_comp' ψ.square_right ψ'.square_right)
-
-    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A' : Type ℓ₇} ⦃cA' : Coded A'⦄
-        {B' : Type ℓ₈} ⦃cB' : Coded B'⦄ {C' : Type ℓ₉} ⦃cC' : Coded C'⦄ ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄
-        ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄ {A'' : Type ℓ₁₃}
-        ⦃cA'' : Coded A''⦄ {B'' : Type ℓ₁₄} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₁₅} ⦃cC'' : Coded C''⦄
-        ⦃𝒜'' : Category {ℓ₁₃, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₁₄, ℓ₁₇} B''⦄
-        ⦃𝒞'' : Category {ℓ₁₅, ℓ₁₈} C''⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
-        {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''} (ψ : CatCospanTransform F G F' G')
-        (ψ' : CatCospanTransform F' G' F'' G'') where
-      pub comp_left : (comp ψ ψ').left ≡ ψ.left ⋙ ψ'.left
-      comp_left = refl
-
-      pub comp-square_left :
           (comp ψ ψ').square_left ≡ CatCommSq.v_comp' ψ.square_left ψ'.square_left
-      comp-square_left = refl
-
-      pub comp-square_right :
           (comp ψ ψ').square_right ≡ CatCommSq.v_comp' ψ.square_right ψ'.square_right
-      comp-square_right = refl
-
-      pub comp_right : (comp ψ ψ').right ≡ ψ.right ⋙ ψ'.right
-      comp_right = refl
-
-      pub comp-base : (comp ψ ψ').base ≡ ψ.base ⋙ ψ'.base
+          (h : comp (comp ψ φ) τ' ⟶⟨ CatCospanTransformᶜ F G F''' G''' ⟩ Z)
+          (h : comp (id F G) ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z)
+          (h : comp ψ (comp φ (comp τ σ)) ⟶⟨ CatCospanTransformᶜ F G F'''' G'''' ⟩ Z)
+          (h : comp ψ φ'' ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
+          (h : comp ψ' (comp φ τ) ⟶⟨ CatCospanTransformᶜ F G F''' G''' ⟩ Z)
+          (h : comp ψ' (id F' G') ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z)
+          (h : comp ψ' φ' ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
+          (h : comp ψ'' φ ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
+          (left_coherence : ψ.square_left.iso.hom ≫ Functor.whisker_right left.hom F'
+          (left_coherence : ψ.square_left.iso.hom ≫ Functor.whisker_right left.hom F'
+          (right : ψ.right ≅ᶠ ψ'.right) (base : ψ.base ≅ᶠ ψ'.base)
+          (right : ψ.right ≅ᶠ ψ'.right) (base : ψ.base ≅ᶠ ψ'.base)
+          (right_coherence : ψ.square_right.iso.hom ≫ Functor.whisker_right right.hom G'
+          (right_coherence : ψ.square_right.iso.hom ≫ Functor.whisker_right right.hom G'
+          (β : CatCospanTransformMorphism Y Z)
+          (β : CatCospanTransformMorphism Y Z)
+          (γ : τ ⟶⟨ CatCospanTransformᶜ F'' G'' F''' G''' ⟩ τ')
+          (γ : τ ⟶⟨ CatCospanTransformᶜ F'' G'' F''' G''' ⟩ τ')
+          (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') {φ : CatCospanTransform F' G' F'' G''}
+          (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') {φ : CatCospanTransform F' G' F'' G''}
+          (η' : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ'') {φ : CatCospanTransform F' G' F'' G''}
+          (η' : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ'') {φ : CatCospanTransform F' G' F'' G''}
+          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ')
+          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ')
+          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ')
+          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ') {Z : CatCospanTransform F G F'' G''}
+          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ') ⦃isoθ : IsIso θ⦄
+          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ') ⦃isoθ : IsIso θ⦄
+          (θ' : φ' ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ'')
+          (θ' : φ' ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ'') {Z : CatCospanTransform F G F'' G''}
+          (φ : CatCospanTransform F G F' G') (φ' : CatCospanTransform F' G' F'' G'')
+          (φ : CatCospanTransform F G F' G') → comp (id F G) φ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ φ
+          (φ'' : CatCospanTransform F'' G'' F''' G''') where
+          base = base.hom;
+          base = base.inv;
+          CatCospanTransformMorphism.whisker_left (id F G) η
+          CatCospanTransformMorphism.whisker_right CategoryStruct-comp
+          CatCospanTransformMorphism.whisker_right CategoryStruct-comp
+          CatCospanTransformMorphism.whisker_right CategoryStruct-comp
+          CatCospanTransformMorphism.whisker_right η (id F' G')
+          Category
+          Category.id-comp ⦃i = 𝒜 ⥤ᶜ ℬ'⦄))
+          Category.id-comp ⦃i = 𝒞 ⥤ᶜ ℬ'⦄))
+          CategoryStruct-comp
+          cohl :
+          cohl α e1 e2 = rw (← e1, ← e2) (out_eq α.left_coherence')
+          cohr :
+          cohr α e1 e2 = rw (← e1, ← e2) (out_eq α.right_coherence')
+          comp = λ _ _ _ α β. ⇑ (record {
+          ext : {X Y : CatCospanTransform F G F' G'} {α β : CatCospanTransformMorphism X Y}
+          ext {α = α} p q r = λ i. record {
+          hom_ext
+          hom_ext
+          hom_ext
+          hom_ext
+          hom_ext
+          hom_ext
+          hom_ext
+          hom_ext (NatTrans.ext' (fun_ext λ _. simp (Category.comp-id, Functor.map-id)))
+          hom_ext (NatTrans.ext' (fun_ext λ _. simp (Functor.map-id, Category.comp-id)))
+          hom_ext (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, NatTrans.naturality)))
+          id = λ ψ. ⇑ (record {
+          in_eq (NatTrans.ext' (
+          in_eq (NatTrans.ext' (
+          in_ex (CatCospanTransformMorphism.whisker_left ψ (CategoryTheory.inv θ)) (
+          in_ex (CatCospanTransformMorphism.whisker_right (CategoryTheory.inv η ⦃I = isoη⦄) φ) (
+          IsIso.eq-inv_of_inv-hom-id ⦃isof = is_iso_base f⦄
+          IsIso.inv-eq_of_hom-inv-id ⦃isof = is_iso_whisker_right η ⦃isoη = isoη⦄ {φ = φ}⦄ (
+          left = left.hom;
+          left = left.inv;
+          left_coherence' =
+          left_coherence' = left_coherence;
+          let instance i2 = (comp φ' φ'').square_left in
+          let instance i2 = (comp φ' φ'').square_right in
+          let instance i3 = φ.square_left in
+          let instance i3 = φ.square_right in
+          let instance i4 = φ''.square_left in
+          let instance i4 = φ''.square_right in
+          mk_iso (Functor.left_unitor φ.left) (Functor.left_unitor φ.right)
+          mk_iso (Functor.right_unitor φ.left) (Functor.right_unitor φ.right)
+          Reassoc.eq-whisker'
+          Reassoc.eq-whisker'
+          Reassoc.eq-whisker' (comp-whisker_right η η' {φ = φ}) h ∙ Category.assoc _ _ h
+          Reassoc.eq-whisker' (whisker_left-comp θ θ') h ∙ Category.assoc _ _ h
+          Reassoc.eq-whisker' id-whisker_left h
+          Reassoc.eq-whisker' whisker_right-id h
+          right = right.hom;
+          right = right.inv;
+          right_coherence' =
+          right_coherence' = right_coherence;
+          simp (Functor.whisker_right-comp, CatCospanTransformMorphism.left_coherence_assoc,
+          simp (Functor.whisker_right-comp, CatCospanTransformMorphism.right_coherence_assoc,
+          sym (Category.assoc _ _ h ∙ ap (◌≫◌ _) (Category.assoc _ _ h))
+          sym (Category.assoc _ _ h)
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (triangle {ψ = ψ} {φ = φ}) h
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (triangle_inv {ψ = ψ} {φ = φ}) h
+          sym (whisker_left-comp {ψ = ψ} θ (CategoryTheory.inv θ ⦃I = _⦄))
+          to_quiver = record { Hom = λ ψ ψ'. ⟨ CatCospanTransformMorphism ψ ψ' ⟩ };
+          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
+          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
+          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
+          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
+          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
+          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
+          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
+          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
+          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
+          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
+          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
+          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''} {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''}
+          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ : CatCospanTransform F G F' G'}
+          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ : CatCospanTransform F G F' G'}
+          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ : CatCospanTransform F G F' G'}
+          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ : CatCospanTransform F G F' G'}
+          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ ψ' : CatCospanTransform F G F' G'}
+          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ ψ' : CatCospanTransform F G F' G'}
+          {F'''' : 𝒜'''' ⥤ ℬ''''} {G'''' : 𝒞'''' ⥤ ℬ''''}
+          {F'''' : 𝒜'''' ⥤ ℬ''''} {G'''' : 𝒞'''' ⥤ ℬ''''}
+          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+          {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
+          {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
+          {Z : CatCospanTransform F G F' G'}
+          {Z : CatCospanTransform F G F' G'}
+          {Z : CatCospanTransform F G F'' G''}
+          {Z : CatCospanTransform F G F'' G''} (h : comp ψ φ ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
+          {Z : CatCospanTransform F G F'' G''} (h : comp ψ φ ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
+          {Z : CatCospanTransform F G F''' G'''}
+          {σ : CatCospanTransform F''' G''' F'''' G''''}
+          {σ : CatCospanTransform F''' G''' F'''' G''''} {Z : CatCospanTransform F G F'''' G''''}
+          {τ : CatCospanTransform F'' G'' F''' G'''}
+          {τ : CatCospanTransform F'' G'' F''' G'''} {Z : CatCospanTransform F G F''' G'''}
+          {φ : CatCospanTransform F' G' F'' G''} {τ : CatCospanTransform F'' G'' F''' G'''}
+          {φ : CatCospanTransform F' G' F'' G''} {τ : CatCospanTransform F'' G'' F''' G'''}
+          {φ : CatCospanTransform F' G' F'' G''} {τ τ' : CatCospanTransform F'' G'' F''' G'''}
+          {φ : CatCospanTransform F' G' F'' G''} {τ τ' : CatCospanTransform F'' G'' F''' G'''}
+          {φ φ' : CatCospanTransform F' G' F'' G''}
+          {φ φ' : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ φ' : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ φ' : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ φ' φ'' : CatCospanTransform F' G' F'' G''}
+          {ψ : CatCospanTransform F G F' G'} {φ φ' φ'' : CatCospanTransform F' G' F'' G''}
+          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (left : ψ.left ≅ᶠ ψ'.left)
+          {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' ψ'' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ ψ' ψ'' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+          }
+          });
+          });
+          ℓ₁ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂ ⊔ ℓ₂ ⊔ ℓ₃}
+          → (associator ψ (id F' G') φ).hom
+          → (associator ψ (id F' G') φ).hom
+          → (associator ψ (id F' G') φ).inv
+          → (associator ψ (id F' G') φ).inv
+          → (base_iso e).hom ≡ (⇓ e.hom).base
+          → (base_iso e).inv ≡ (⇓ e.inv).base
+          → (left_iso e).hom ≡ (⇓ e.hom).left
+          → (left_iso e).inv ≡ (⇓ e.inv).left
+          → (right_iso e).hom ≡ (⇓ e.hom).right
+          → (right_iso e).inv ≡ (⇓ e.inv).right
+          → (⇓ (⇓ (left_unitor φ).hom).base).app X ≡ 𝟙⟨ ℬ' ⟩ (φ.base.obj X)
+          → (⇓ (⇓ (left_unitor φ).hom).left).app X ≡ 𝟙⟨ 𝒜' ⟩ (φ.left.obj X)
+          → (⇓ (⇓ (left_unitor φ).hom).right).app X ≡ 𝟙⟨ 𝒞' ⟩ (φ.right.obj X)
+          → (⇓ (⇓ (left_unitor φ).inv).base).app X ≡ 𝟙⟨ ℬ' ⟩ (φ.base.obj X)
+          → (⇓ (⇓ (left_unitor φ).inv).left).app X ≡ 𝟙⟨ 𝒜' ⟩ (φ.left.obj X)
+          → (⇓ (⇓ (left_unitor φ).inv).right).app X ≡ 𝟙⟨ 𝒞' ⟩ (φ.right.obj X)
+          → (⇓ (⇓ (right_unitor φ).hom).base).app X ≡ 𝟙⟨ ℬ' ⟩ (φ.base.obj X)
+          → (⇓ (⇓ (right_unitor φ).hom).left).app X ≡ 𝟙⟨ 𝒜' ⟩ (φ.left.obj X)
+          → (⇓ (⇓ (right_unitor φ).hom).right).app X ≡ 𝟙⟨ 𝒞' ⟩ (φ.right.obj X)
+          → (⇓ (⇓ (right_unitor φ).inv).base).app X ≡ 𝟙⟨ ℬ' ⟩ (φ.base.obj X)
+          → (⇓ (⇓ (right_unitor φ).inv).left).app X ≡ 𝟙⟨ 𝒜' ⟩ (φ.left.obj X)
+          → (⇓ (⇓ (right_unitor φ).inv).right).app X ≡ 𝟙⟨ 𝒞' ⟩ (φ.right.obj X)
+          → CatCospanTransformMorphism.whisker_left (comp ψ φ) γ
+          → CatCospanTransformMorphism.whisker_left (comp ψ φ) γ ≫ h
+          → CatCospanTransformMorphism.whisker_left (id F G) η ≫ h
+          → CatCospanTransformMorphism.whisker_left ψ (θ ≫ θ')
+          → CatCospanTransformMorphism.whisker_left ψ (θ ≫ θ') ≫ h
+          → CatCospanTransformMorphism.whisker_left ψ (𝟙⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ)
+          → CatCospanTransformMorphism.whisker_left ψ θ
+          → CatCospanTransformMorphism.whisker_left ψ θ
+          → CatCospanTransformMorphism.whisker_right (associator ψ φ τ).hom σ
+          → CatCospanTransformMorphism.whisker_right (associator ψ φ τ).hom σ
+          → CatCospanTransformMorphism.whisker_right (η ≫ η') φ
+          → CatCospanTransformMorphism.whisker_right (η ≫ η') φ ≫ h
+          → CatCospanTransformMorphism.whisker_right (𝟙⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ) φ
+          → CatCospanTransformMorphism.whisker_right η (comp φ τ)
+          → CatCospanTransformMorphism.whisker_right η (comp φ τ) ≫ h
+          → CatCospanTransformMorphism.whisker_right η (id F' G') ≫ h
+          → CategoryTheory.inv
+          → CategoryTheory.inv
+          → CategoryTheory.inv (⇓ f).base ⦃I = inv-base-is_iso f⦄ ≡ (⇓ (CategoryTheory.inv f)).base
+          → comp φ (id F' G') ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ φ
+          → IsIso (CatCospanTransformMorphism.whisker_left ψ θ)
+          → IsIso (CatCospanTransformMorphism.whisker_right η φ)
+          → IsIso f ↔ IsIso (⇓ f).left × (IsIso (⇓ f).base × IsIso (⇓ f).right)
+          → X.square_left.iso.hom ≫ Functor.whisker_right (α.left ≫ β.left) F'
+          → X.square_right.iso.hom ≫ Functor.whisker_right (α.right ≫ β.right) G'
+          → ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ'
+          → ψ.base ≅ᶠ ψ'.base
+          → ψ.left ≅ᶠ ψ'.left
+          → ψ.right ≅ᶠ ψ'.right
+          ∙ ap (CatCospanTransformMorphism.whisker_left ψ) (IsIso.hom-inv-id θ ⦃I = _⦄)
+          ∙ ap (◌≫◌ (left_unitor ψ).hom) (Category.assoc _ _ _)
+          ∙ ap (◌≫◌ (right_unitor ψ).hom) (Category.assoc _ _ _)
+          ∙ ap (◌≫◌ _) (Category.assoc _ _ h)
+          ∙ ap (◌≫◌ _) (Category.assoc _ _ h)
+          ∙ Category.assoc _ _ _
+          ∙ Category.assoc _ _ _
+          ∙ Category.assoc _ _ h
+          ∙ Category.assoc _ _ h
+          ∙ Category.assoc _ _ h
+          ∙ Category.assoc _ _ h
+          ∙ Reassoc.eq-whisker'
+          ∙ Reassoc.eq-whisker' (whisker_exchange η θ) h
+          ∙ whiskerleft-id {ψ = ψ} {φ = φ})
+          ≐ Functor.whisker_left F (𝟙ᶠ ψ.base) ≫ (CatCommSq-iso F ψ.left ψ.base F').hom
+          ≐ Functor.whisker_left G (𝟙ᶠ ψ.base) ≫ (CatCommSq-iso G ψ.right ψ.base G').hom
+          ≡ (left_unitor ψ).hom ≫ η ≫ (left_unitor ψ').inv
+          ≡ (right_unitor ψ).hom ≫ η ≫ (right_unitor ψ').inv
+          ≡ (⇓ (⇓ α).base).app (F.obj x) ≫ (⇓ ψ'.square_left.iso.hom).app x
+          ≡ (⇓ (⇓ α).base).app (F.obj x) ≫ (⇓ ψ'.square_left.iso.hom).app x ≫ h
+          ≡ (⇓ (⇓ α).base).app (G.obj x) ≫ (⇓ ψ'.square_right.iso.hom).app x
+          ≡ (⇓ (⇓ α).base).app (G.obj x) ≫ (⇓ ψ'.square_right.iso.hom).app x ≫ h
+          ≡ Functor.whisker_left F s.base ≫ ψ'.square_left.iso.hom
+          ≡ Functor.whisker_left F s.base ≫ ψ'.square_left.iso.hom ≫ h
+          ≡ Functor.whisker_left G s.base ≫ ψ'.square_right.iso.hom
+          ≡ Functor.whisker_left G s.base ≫ ψ'.square_right.iso.hom ≫ h
+          ≡ α.base ≫ β.base
+          ≡ α.left ≫ β.left
+          ≡ α.right ≫ β.right
+          ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ CatCospanTransform.comp φ ψ'
+          ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ CatCospanTransform.comp ψ' φ
+          ⦃cA'''' : Coded A''''⦄ {B'''' : Type ℓ₂₆} ⦃cB'''' : Coded B''''⦄ {C'''' : Type ℓ₂₇}
+          ⦃cA'''' : Coded A''''⦄ {B'''' : Type ℓ₂₆} ⦃cB'''' : Coded B''''⦄ {C'''' : Type ℓ₂₇}
+          ⦃cB''' : Coded B'''⦄ {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄
+          ⦃cC'''' : Coded C''''⦄ ⦃𝒜'''' : Category {ℓ₂₅, ℓ₂₈} A''''⦄
+          ⦃cC'''' : Coded C''''⦄ ⦃𝒜'''' : Category {ℓ₂₅, ℓ₂₈} A''''⦄
+          ⦃isof : IsIso f⦄
+          ⦃isof : IsIso f⦄ where
+          ⦃isoη : IsIso η⦄ {φ : CatCospanTransform F' G' F'' G''}
+          ⦃isoη : IsIso η⦄ {φ : CatCospanTransform F' G' F'' G''}
+          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {A'''' : Type ℓ₂₅}
+          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {A'''' : Type ℓ₂₅}
+          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ}
+          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ}
+          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ}
+          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ}
+          ⦃ℬ'''' : Category {ℓ₂₆, ℓ₂₉} B''''⦄ ⦃𝒞'''' : Category {ℓ₂₇, ℓ₃₀} C''''⦄ {F : 𝒜 ⥤ ℬ}
+          ⦃ℬ'''' : Category {ℓ₂₆, ℓ₂₉} B''''⦄ ⦃𝒞'''' : Category {ℓ₂₇, ℓ₃₀} C''''⦄ {F : 𝒜 ⥤ ℬ}
+          ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄ ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄
+          ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
+        (CatCospanTransform ⦃𝒜 = 𝒜⦄ ⦃ℬ = ℬ⦄ ⦃𝒞 = 𝒞⦄ F G ⦃𝒜' = 𝒜'⦄ ⦃ℬ' = ℬ'⦄ ⦃𝒞' = 𝒞'⦄ F' G')
+        (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') ⦃isof : IsIso f⦄
+        (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') ⦃isof : IsIso f⦄
+        (Functor.associator φ.right φ'.right φ''.right) (Functor.associator φ.base φ'.base φ''.base)
+        (hb : (⇓ θ).base ≡ (⇓ θ').base)
+        (hl : (⇓ θ).left ≡ (⇓ θ').left) (hr : (⇓ θ).right ≡ (⇓ θ').right)
+        (let instance i1 = (comp φ φ').square_left in
+        (right : 𝒞 ⥤ 𝒞') (square_left : CatCommSq F left base F')
+        (s : CatCospanTransformMorphism ψ ψ') {Z : 𝒜 ⥤ ℬ'} (h : ψ'.left ⋙ F' ⟹ Z)
+        (s : CatCospanTransformMorphism ψ ψ') {Z : 𝒞 ⥤ ℬ'} (h : ψ'.right ⋙ G' ⟹ Z)
+        (square_right : CatCommSq G right base G')
+        (α : ψ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ ψ')
+        (α : ψ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ ψ')
+        (α : ψ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ ψ')
+        (α : ψ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ ψ')
+        (β : CatCospanTransformMorphism Y Z)
+        (β : CatCospanTransformMorphism Y Z)
+        (β : CatCospanTransformMorphism Y Z)
+        (φ : CatCospanTransform F G F' G') {ψ ψ' : CatCospanTransform F' G' F'' G''}
+        (φ : CatCospanTransform F G F' G') {ψ ψ' : CatCospanTransform F' G' F'' G''}
+        (φ : CatCospanTransform F G F' G') {ψ ψ' : CatCospanTransform F' G' F'' G''}
+        (φ : CatCospanTransform F G F' G') {ψ ψ' : CatCospanTransform F' G' F'' G''}
+        (φ : CatCospanTransform F' G' F'' G'')
+        (φ : CatCospanTransform F' G' F'' G'')
+        (φ : CatCospanTransform F' G' F'' G'')
+        (φ : CatCospanTransform F' G' F'' G'')
+        (ψ : CatCospanTransform F G F' G') (ψ' : CatCospanTransform F' G' F'' G'')
+        (ψ' : CatCospanTransform F' G' F'' G'') where
+        assoc' =
+        associator-hom-base-app x = refl
+        associator-hom_left_app x = refl
+        associator-hom_right_app x = refl
+        associator-inv-base-app x = refl
+        associator-inv_left_app x = refl
+        associator-inv_right_app x = refl
+        base = Functor.whisker_left φ.base (⇓ α).base;
+        base = Functor.whisker_right (⇓ α).base φ.base;
+        comp_id' =
+        hom = (⇓ e.hom).base;
+        hom = (⇓ e.hom).left;
+        hom = (⇓ e.hom).right;
+        hom = ⇑ (record {
+        hom_inv_id' =
+        hom_inv_id' =
+        hom_inv_id' =
+        hom_inv_id' = in_eq (
+        id_comp' =
+        inv = (⇓ e.inv).base;
+        inv = (⇓ e.inv).left;
+        inv = (⇓ e.inv).right;
+        inv = ⇑ (record {
+        inv_hom_id' =
+        inv_hom_id' =
+        inv_hom_id' =
+        inv_hom_id' = in_eq (
+        is_iso_base = IsIso.mk (
+        is_iso_left = IsIso.mk (
+        is_iso_right = IsIso.mk (
+        IsIso.eq-inv_of_inv-hom-id ⦃isof = is_iso_left f⦄
+        IsIso.eq-inv_of_inv-hom-id ⦃isof = is_iso_right f⦄
+        left = Functor.whisker_left φ.left (⇓ α).left;
+        left = Functor.whisker_right (⇓ α).left φ.left;
+        left_coherence' =
+        left_coherence' =
+        let instance i1 = (comp φ φ').square_right in
+        mk_iso-hom-base = refl
+        mk_iso-hom_left = refl
+        mk_iso-hom_right = refl
+        mk_iso-inv-base = refl
+        mk_iso-inv_left = refl
+        mk_iso-inv_right = refl
+        of_defaults (ψ.left ⋙ ψ'.left) (ψ.base ⋙ ψ'.base) (ψ.right ⋙ ψ'.right)
+        pub associator-hom-base-app : (x : B)
+        pub associator-hom_left_app : (x : A)
+        pub associator-hom_right_app : (x : C)
+        pub associator-inv-base-app : (x : B)
+        pub associator-inv_left_app : (x : A)
+        pub associator-inv_right_app : (x : C)
+        pub is_iso_base : IsIso (⇓ f).base
+        pub is_iso_left : IsIso (⇓ f).left
+        pub is_iso_right : IsIso (⇓ f).right
+        pub mk_iso-hom-base :
+        pub mk_iso-hom_left :
+        pub mk_iso-hom_right :
+        pub mk_iso-inv-base :
+        pub mk_iso-inv_left :
+        pub mk_iso-inv_right :
+        right = Functor.whisker_left φ.right (⇓ α).right;
+        right = Functor.whisker_right (⇓ α).right φ.right;
+        right_coherence' =
+        right_coherence' =
+        rw (← Category.assoc, ← Category.assoc) (Reassoc.eq-whisker' (dec s.left_coherence') h)
+        rw (← Category.assoc, ← Category.assoc) (Reassoc.eq-whisker' (dec s.right_coherence') h)
+        simp (Functor.whisker_right-id', Category.comp-id ⦃i = 𝒜 ⥤ᶜ ℬ'⦄, Functor.whisker_left-id',
+        simp (Functor.whisker_right-id', Category.comp-id ⦃i = 𝒞 ⥤ᶜ ℬ'⦄, Functor.whisker_left-id',
+        sym (Category.assoc _ _ h)
+        sym (Category.assoc _ _ h)
+        to_category_struct = record {
+        unfolding associator mk_iso
+        unfolding associator mk_iso
+        unfolding associator mk_iso
+        unfolding associator mk_iso
+        unfolding associator mk_iso
+        unfolding associator mk_iso
+        unfolding CategoryStruct-comp CategoryStruct-id
+        unfolding CategoryStruct-comp CategoryStruct-id
+        unfolding mk_iso
+        unfolding mk_iso
+        unfolding mk_iso
+        unfolding mk_iso
+        unfolding mk_iso
+        unfolding mk_iso
+        where
+        {A' : Type ℓ₇} ⦃cA' : Coded A'⦄ {B' : Type ℓ₈} ⦃cB' : Coded B'⦄ {C' : Type ℓ₉}
+        {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
+        {B' : Type ℓ₈} ⦃cB' : Coded B'⦄ {C' : Type ℓ₉} ⦃cC' : Coded C'⦄ ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄
+        {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₉} ⦃cC'' : Coded C''⦄
+        {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₉} ⦃cC'' : Coded C''⦄
+        {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₉} ⦃cC'' : Coded C''⦄
+        {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
+        {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} (left : 𝒜 ⥤ 𝒜') (base : ℬ ⥤ ℬ')
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ' : CatCospanTransform F G F' G'}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ' : CatCospanTransform F G F' G'}
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
+        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
+        {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
+        {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} (ψ : CatCospanTransform F G F' G')
+        {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} (ψ : CatCospanTransform F G F' G')
+        {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
+        {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''} (ψ : CatCospanTransform F G F' G')
+        {F''} {G''} {F'''} {G'''} φ φ' φ'' =
+        {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
+        {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
+        {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
+        {ψ ψ' : CatCospanTransform F G F' G'} (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+        {ψ ψ' : CatCospanTransform F G F' G'} (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+        {ψ ψ' : CatCospanTransform F G F' G'} (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+        {ψ ψ' : CatCospanTransform F G F' G'} (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+        {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') where
+        {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') where
+        {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+        {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+        {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈ ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
+        {ℓ₁ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆ ⊔ ℓ₇ ⊔ ℓ₈ ⊔ ℓ₉,
+        });
+        });
+        };
+        θ ≡ θ' ↔ (⇓ θ).left ≡ (⇓ θ').left × ((⇓ θ).right ≡ (⇓ θ').right × (⇓ θ).base ≡ (⇓ θ').base)
+        λ (hl, (hb, hr)).
+        λ (l, (r, b)). hom_ext l r b)
+        λ h. (is_iso_left f ⦃isof = h⦄, (is_iso_base f ⦃isof = h⦄, is_iso_right f ⦃isof = h⦄)),
+        → (⇓ (
+        → (⇓ (
+        → (⇓ (
+        → (⇓ (whisker_left φ α)).base ≡ Functor.whisker_left φ.base (⇓ α).base
+        → (⇓ (whisker_left φ α)).left ≡ Functor.whisker_left φ.left (⇓ α).left
+        → (⇓ (whisker_left φ α)).right ≡ Functor.whisker_left φ.right (⇓ α).right
+        → (⇓ (whisker_right α φ)).base ≡ Functor.whisker_right (⇓ α).base φ.base
+        → (⇓ (whisker_right α φ)).left ≡ Functor.whisker_right (⇓ α).left φ.left
+        → (⇓ (whisker_right α φ)).right ≡ Functor.whisker_right (⇓ α).right φ.right
+        → (⇓ (𝟙⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ)).base ≡ 𝟙ᶠ ψ.base
+        → (⇓ (𝟙⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ)).left ≡ 𝟙ᶠ ψ.left
+        → (⇓ (𝟙⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ)).right ≡ 𝟙ᶠ ψ.right
+        → (⇓ ψ.square_left.iso.hom).app x ≫ F' $₁ (⇓ (⇓ α).left).app x
+        → (⇓ ψ.square_left.iso.hom).app x ≫ F' $₁ (⇓ (⇓ α).left).app x ≫ h
+        → (⇓ ψ.square_right.iso.hom).app x ≫ G' $₁ (⇓ (⇓ α).right).app x
+        → (⇓ ψ.square_right.iso.hom).app x ≫ G' $₁ (⇓ (⇓ α).right).app x ≫ h
+        → CatCospanTransform F G F' G'
+        → CatCospanTransform F G F'' G''
+        → CatCospanTransform.comp φ ψ
+        → CatCospanTransform.comp ψ φ
+        → CategoryTheory.inv (⇓ f).left ⦃I = inv_left-is_iso f⦄ ≡ (⇓ (CategoryTheory.inv f)).left
+        → CategoryTheory.inv (⇓ f).right ⦃I = inv_right-is_iso f⦄ ≡ (⇓ (CategoryTheory.inv f)).right
+        → Coded (CatCospanTransform F G F' G')
+        → IsIso (⇓ f).base
+        → IsIso (⇓ f).left
+        → IsIso (⇓ f).right
+        → let instance iψ = ψ.square_left in
+        → let instance iψ = ψ.square_right in
+        → θ ≡ θ'
+        → ψ.square_left.iso.hom ≫ Functor.whisker_right s.left F'
+        → ψ.square_left.iso.hom ≫ Functor.whisker_right s.left F' ≫ h
+        → ψ.square_right.iso.hom ≫ Functor.whisker_right s.right G'
+        → ψ.square_right.iso.hom ≫ Functor.whisker_right s.right G' ≫ h
+        ∙ Category.assoc _ _ h
+        ∙ Category.assoc _ _ h
+        ∙ Reassoc.eq-whisker' (left_coherence_app x) h
+        ∙ Reassoc.eq-whisker' (right_coherence_app x) h
+        ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
+        ⦃cA' : Coded A'⦄ {B' : Type ℓ₈} ⦃cB' : Coded B'⦄ {C' : Type ℓ₉} ⦃cC' : Coded C'⦄
+        ⦃cA'' : Coded A''⦄ {B'' : Type ℓ₁₄} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₁₅} ⦃cC'' : Coded C''⦄
+        ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄
+        ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₁₅} ⦃cC'' : Coded C''⦄ ⦃𝒜'' : Category {ℓ₁₃, ℓ₁₆} A''⦄
+        ⦃cC' : Coded C'⦄ ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄
+        ⦃isof : IsIso f⦄
+        ⦃isof : IsIso f⦄
+        ⦃isof : IsIso f⦄
+        ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {A' : Type ℓ₇}
+        ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
+        ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
+        ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
+        ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
+        ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄ {A'' : Type ℓ₁₃}
+        ⦃ℬ'' : Category {ℓ₁₄, ℓ₁₇} B''⦄ ⦃𝒞'' : Category {ℓ₁₅, ℓ₁₈} C''⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
+        ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄
+        ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄
+        ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄
+        ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄
+        ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄
+        ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄
+        ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄
+        ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄
+        ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄
+        ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄
+        ⦃𝒜'' : Category {ℓ₁₃, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₁₄, ℓ₁₇} B''⦄
+        ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
+        ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
+        ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
+        ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {A' : Type ℓ₇} {B' : Type ℓ₈} ⦃cB' : Coded B'⦄ {C' : Type ℓ₉}
+        ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
+        ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
+        ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
+        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
+        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
+        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} where
+        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} where
+        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} where
+        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
+        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
+        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
+        ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄ {A'' : Type ℓ₁₃} ⦃cA'' : Coded A''⦄ {B'' : Type ℓ₁₄}
+        ⦃𝒞'' : Category {ℓ₁₅, ℓ₁₈} C''⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
+        ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ where
+        ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ where
+        ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ where
+      (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') where
+      (φ' : CatCospanTransform F' G' F'' G'') (φ'' : CatCospanTransform F'' G'' F''' G''')
+      )
+      -- `CatCospanTransform F G F' G'`.
+      -- `CatCospanTransform F G F' G'`.
+      -- `CatCospanTransform F G F' G'`.
+      -- A constructor for isomorphisms of `CatCospanTransform`'s.
+      -- Extract an isomorphism between base components from an isomorphism in
+      -- Extract an isomorphism between left components from an isomorphism in
+      -- Extract an isomorphism between right components from an isomorphism in
+      -- The left unitor isomorphism for categorical cospan transformations.
+      -- The right unitor isomorphism for categorical cospan transformations.
+      base = base i;
+      base = base;
+      base_iso e = record {
+      base_iso-hom e = refl
+      base_iso-inv e = refl
+      category = record {
+      category-comp_left_coherence α β = in_eq (
+      category-comp_right_coherence α β = in_eq (
       comp-base = refl
-
-pub from CatCospanTransform use coded as CatCospanTransform-coded
-
--- A morphism of `CatCospanTransform F G F' G'` is a triple of natural transformations between the
--- component functors, subject to coherence conditions respective to the squares.
-pub record CatCospanTransformMorphism {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁}
+      comp-square_left = refl
+      comp-square_right = refl
+      comp-whisker_left γ =
+      comp-whisker_left_assoc {ψ} {φ} γ h =
+      comp-whisker_right η η' {φ} =
+      comp-whisker_right_assoc η η' {φ} h =
+      comp_left = refl
+      comp_right = refl
+      id-whisker_left =
+      id-whisker_left_assoc h =
+      id-whisker_right {ψ} {φ} =
+      instance abbrev pub category :
+      instance pub is_iso_whisker_left :
+      instance pub is_iso_whisker_right :
+      inv-base f = sym (
+      inv-hom-id, mk
+      inv-whisker_left {ψ} {φ} θ = IsIso.inv-eq_of_hom-inv-id ⦃isof = _⦄ (
+      inv-whisker_left, inv-whisker_right, is_iso_whisker_left, is_iso_whisker_right, whisker_left,
+      inv-whisker_right {ψ} η ⦃isoη⦄ {φ} =
+      is_iso_whisker_left {ψ} θ = IsIso.mk (
+      is_iso_whisker_right {ψ} {ψ'} η ⦃isoη⦄ {φ} = IsIso.mk (
+      IsIso-iff {ψ'} f = (
+      Iso-inv-hom, eq-inv_of_inv-hom-id, hom-inv-id, inv-comp, inv-eq-inv, inv-eq_of_hom-inv-id,
+      left = left i;
+      left = left;
+      left_coherence' = rw (back left i, back base i) x.left_coherence';
+      left_iso e = record {
+      left_iso-hom e = refl
+      left_iso-inv e = refl
+      left_unitor φ =
+      left_unitor-hom-base-app φ X = refl
+      left_unitor-hom_left_app φ X = refl
+      left_unitor-hom_right_app φ X = refl
+      left_unitor-inv-base-app φ X = refl
+      left_unitor-inv_left_app φ X = refl
+      left_unitor-inv_right_app φ X = refl
+      mk_iso (Functor.associator φ.left φ'.left φ''.left)
+      mk_iso {ψ} {ψ'} left right base left_coherence right_coherence = record {
+      mod _ {ψ ψ' : CatCospanTransform F G F' G'} (left : ψ.left ≅ᶠ ψ'.left)
+      mod _ {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
+      mod _ {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀}
+      out = record {
+      out = record {
+      pentagon =
+      pentagon_assoc {ψ} {φ} {τ} {σ} h =
+      pub base_iso-hom :
+      pub base_iso-inv :
+      pub category-comp_left_coherence :
+      pub category-comp_right_coherence :
+      pub comp-base : (comp ψ ψ').base ≡ ψ.base ⋙ ψ'.base
+      pub comp-square_left :
+      pub comp-square_right :
+      pub comp-whisker_left {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
+      pub comp-whisker_left_assoc {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
+      pub comp-whisker_right :
+      pub comp-whisker_right_assoc :
+      pub comp_left : (comp ψ ψ').left ≡ ψ.left ⋙ ψ'.left
+      pub comp_right : (comp ψ ψ').right ≡ ψ.right ⋙ ψ'.right
+      pub id-whisker_left :
+      pub id-whisker_left_assoc :
+      pub id-whisker_right :
+      pub inv-base :
+      pub inv-whisker_left :
+      pub inv-whisker_right :
+      pub IsIso-iff :
+      pub left_iso-hom :
+      pub left_iso-inv :
+      pub left_unitor-hom-base-app : (φ : CatCospanTransform F G F' G') (X : B)
+      pub left_unitor-hom_left_app : (φ : CatCospanTransform F G F' G') (X : A)
+      pub left_unitor-hom_right_app : (φ : CatCospanTransform F G F' G') (X : C)
+      pub left_unitor-inv-base-app : (φ : CatCospanTransform F G F' G') (X : B)
+      pub left_unitor-inv_left_app : (φ : CatCospanTransform F G F' G') (X : A)
+      pub left_unitor-inv_right_app : (φ : CatCospanTransform F G F' G') (X : C)
+      pub pentagon {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄ ℓ₂₅ ℓ₂₆ ℓ₂₇ ℓ₂₈ ℓ₂₉ ℓ₃₀} :
+      pub pentagon_assoc {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄ ℓ₂₅ ℓ₂₆ ℓ₂₇ ℓ₂₈ ℓ₂₉ ℓ₃₀} :
+      pub right_iso-hom :
+      pub right_iso-inv :
+      pub right_unitor-hom-base-app : (φ : CatCospanTransform F G F' G') (X : B)
+      pub right_unitor-hom_left_app : (φ : CatCospanTransform F G F' G') (X : A)
+      pub right_unitor-hom_right_app : (φ : CatCospanTransform F G F' G') (X : C)
+      pub right_unitor-inv-base-app : (φ : CatCospanTransform F G F' G') (X : B)
+      pub right_unitor-inv_left_app : (φ : CatCospanTransform F G F' G') (X : A)
+      pub right_unitor-inv_right_app : (φ : CatCospanTransform F G F' G') (X : C)
+      pub triangle :
+      pub triangle_assoc :
+      pub triangle_inv :
+      pub triangle_inv_assoc :
+      pub whisker_exchange :
+      pub whisker_exchange_assoc :
+      pub whisker_left-comp :
+      pub whisker_left-comp_assoc :
+      pub whisker_right-comp {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
+      pub whisker_right-comp_assoc {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
+      pub whisker_right-id :
+      pub whisker_right-id_assoc :
+      pub whiskerleft-id :
+      right = right i;
+      right = right;
+      right_coherence' = rw (back right i, back base i) x.right_coherence';
+      right_iso e = record {
+      right_iso-hom e = refl
+      right_iso-inv e = refl
+      right_unitor φ =
+      right_unitor-hom-base-app φ X = refl
+      right_unitor-hom_left_app φ X = refl
+      right_unitor-hom_right_app φ X = refl
+      right_unitor-inv-base-app φ X = refl
+      right_unitor-inv_left_app φ X = refl
+      right_unitor-inv_right_app φ X = refl
+      square_left = square_left;
+      square_right = square_right;
+      triangle =
+      triangle_assoc {ψ} {φ} h =
+      triangle_inv =
+      triangle_inv_assoc {ψ} {φ} h =
+      unfoldable pub base_iso :
+      unfoldable pub left_iso :
+      unfoldable pub left_unitor :
+      unfoldable pub mk_iso :
+      unfoldable pub right_iso :
+      unfoldable pub right_unitor : (φ : CatCospanTransform F G F' G')
+      unfolding associator left_unitor mk_iso right_unitor CatCospanTransformMorphism.whisker_left
+      unfolding associator left_unitor mk_iso right_unitor CatCospanTransformMorphism.whisker_left
+      unfolding associator mk_iso CatCospanTransformMorphism.whisker_left
+      unfolding associator mk_iso CatCospanTransformMorphism.whisker_left CategoryStruct-comp
+      unfolding associator mk_iso CatCospanTransformMorphism.whisker_right CategoryStruct-comp
+      unfolding base_iso
+      unfolding base_iso
+      unfolding CatCospanTransformMorphism.whisker_left CatCospanTransformMorphism.whisker_right
+      unfolding CatCospanTransformMorphism.whisker_left CategoryStruct-comp
+      unfolding CatCospanTransformMorphism.whisker_left CategoryStruct-id
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp CategoryStruct-id
+      unfolding left_iso
+      unfolding left_iso
+      unfolding left_unitor mk_iso
+      unfolding left_unitor mk_iso
+      unfolding left_unitor mk_iso
+      unfolding left_unitor mk_iso
+      unfolding left_unitor mk_iso
+      unfolding left_unitor mk_iso
+      unfolding left_unitor mk_iso CatCospanTransformMorphism.whisker_left CategoryStruct-comp
+      unfolding mk_iso
+      unfolding mk_iso right_unitor
+      unfolding mk_iso right_unitor
+      unfolding mk_iso right_unitor
+      unfolding mk_iso right_unitor
+      unfolding mk_iso right_unitor
+      unfolding mk_iso right_unitor
+      unfolding mk_iso right_unitor CatCospanTransformMorphism.whisker_right CategoryStruct-comp
+      unfolding right_iso
+      unfolding right_iso
+      whisker_exchange η θ =
+      whisker_exchange_assoc η θ h =
+      whisker_left-comp θ θ' = refl
+      whisker_left-comp, whisker_left-id', whisker_right, whisker_right-comp, whisker_right-id'
+      whisker_left-comp_assoc θ θ' h =
+      whisker_right-comp η =
+      whisker_right-comp_assoc η {φ} {τ} h =
+      whisker_right-id =
+      whisker_right-id_assoc h =
+      whiskerleft-id = refl
+      {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
+      {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆}
+      {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄ {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₉}
+      {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄
+      {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄
+      {C'' : Type ℓ₉} ⦃cC'' : Coded C''⦄ ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄
+      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} where
+      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''} {F''' : 𝒜''' ⥤ ℬ'''}
+      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ ψ' : CatCospanTransform F G F' G'}
+      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ ψ' : CatCospanTransform F G F' G'}
+      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ ψ' : CatCospanTransform F G F' G'}
+      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ ψ' : CatCospanTransform F G F' G'} where
+      {G''' : 𝒞''' ⥤ ℬ'''} (φ : CatCospanTransform F G F' G')
+      {x y : CatCospanTransformMorphism ψ ψ'} where
+      {θ θ' : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ'} where
+      }
+      }
+      }
+      }
+      }
+      };
+      };
+      ψ.square_left.iso.hom ≫ Functor.whisker_right left F'
+      ψ.square_right.iso.hom ≫ Functor.whisker_right right G'
+      → comp (comp φ φ') φ'' ≅⟨ CatCospanTransformᶜ F G F''' G''' ⟩ comp φ (comp φ' φ'')
+      ≐ Functor.whisker_left F base ≫ ψ'.square_left.iso.hom
+      ≐ Functor.whisker_left G base ≫ ψ'.square_right.iso.hom
+      ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄}
+      ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄
+      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
+      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
+      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
+      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
+      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
+      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
+      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
+      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
+      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
+      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
+      ⦃cB''' : Coded B'''⦄ {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
+      ⦃cC : Coded C⦄ {A' : Type ℓ₄} where
+      ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆}
+      ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
+      ⦃cC' : Coded C'⦄ where
+      ⦃cC' : Coded C'⦄ {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄ {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄
+      ⦃cC'' : Coded C''⦄ ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄
+      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
+      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
+      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
+      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
+      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
+      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
+      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
+      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
+      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
+      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
+      ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
+      ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄
+      ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄
+      ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ where
+      ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ where
+      ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄ ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
+      ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄ ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
+      ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ where
+      ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀}
+    (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) (F' : 𝒜' ⥤ ℬ') (G' : 𝒞' ⥤ ℬ')
+    -- Composition of values of `CatCospanTransform` is defined "componentwise".
+    -- The identity `CatCospanTransform`
+    -- Whiskering left of a `CatCospanTransformMorphism` by a `CatCospanTransform`.
+    -- Whiskering right of a `CatCospanTransformMorphism` by a `CatCospanTransform`.
+    : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂) where
+    : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₇ ⊔ ℓ₈ ⊔ ℓ₉ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂) where
+    abbrev pub comp {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} :
+    abbrev pub id : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → CatCospanTransform F G F G
+    abbrev pub of_defaults {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+    CatCospanTransform.associator-hom_left_app, CatCospanTransform.mk_iso-hom-base,
+    CatCospanTransform.associator-hom_right_app, CatCospanTransform.right_iso-hom,
+    CatCospanTransform.associator-inv_left_app, CatCospanTransformMorphism.whisker_left_left,
+    CatCospanTransform.base_iso-hom, CatCospanTransformMorphism.right_coherence_app_assoc,
+    CatCospanTransform.base_iso-inv, CatCospanTransform.right_iso-inv,
+    CatCospanTransform.category ⦃𝒜 = 𝒜⦄ ⦃ℬ = ℬ⦄ ⦃𝒞 = 𝒞⦄ ⦃𝒜' = 𝒜'⦄ ⦃ℬ' = ℬ'⦄ ⦃𝒞' = 𝒞'⦄
+    CatCospanTransform.category-comp-base, CatCospanTransform.left_unitor-inv_right_app,
+    CatCospanTransform.category-comp_right, CatCospanTransform.mk_iso-hom_right,
+    CatCospanTransform.category-id-base, CatCospanTransform.category-comp_left,
+    CatCospanTransform.category-id_left, CatCospanTransform.right_unitor-inv_right_app,
+    CatCospanTransform.id-whisker_right, CatCospanTransform.mk_iso-inv_left,
+    CatCospanTransform.inv_left, CatCospanTransform.inv-base,
+    CatCospanTransform.inv_right, CatCospanTransform.category-id_right,
+    CatCospanTransform.is_iso_right)
+    CatCospanTransform.left_iso-hom, CatCospanTransformMorphism.whisker_left_right,
+    CatCospanTransform.left_iso-inv, CatCospanTransform.left_unitor-inv-base-app,
+    CatCospanTransform.left_unitor-hom-base-app, CatCospanTransform.right_unitor-hom_left_app,
+    CatCospanTransform.left_unitor-hom_left_app, CatCospanTransform.right_unitor-hom-base-app,
+    CatCospanTransform.left_unitor-inv_left_app, CatCospanTransform.associator-inv-base-app,
+    CatCospanTransform.mk_iso-hom_left, CatCospanTransformMorphism.whisker_right_left,
+    CatCospanTransform.mk_iso-inv_right, CatCospanTransform.mk_iso-inv-base,
+    CatCospanTransform.right_unitor-hom_right_app)
+    CatCospanTransform.right_unitor-inv-base-app, CatCospanTransform.associator-hom-base-app,
+    CatCospanTransform.right_unitor-inv_left_app, CatCospanTransform.associator-inv_right_app,
+    CatCospanTransform.whisker_left-comp, CatCospanTransform.whiskerleft-id,
+    CatCospanTransformMorphism.left_coherence_app_assoc,
+    CatCospanTransformMorphism.left_coherence_assoc, CatCospanTransformMorphism.right_coherence,
+    CatCospanTransformMorphism.right_coherence_app, CatCospanTransformMorphism.whisker_right-base,
+    CatCospanTransformMorphism.right_coherence_assoc, CatCospanTransformMorphism.left_coherence_app,
+    CatCospanTransformMorphism.whisker_left-base, CatCospanTransform.left_unitor-hom_right_app,
+    CatCospanTransformMorphism.whisker_right_right, CatCospanTransform.comp-whisker_right,
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
+    category-comp-base α β = refl
+    category-comp_left α β = refl
+    category-comp_right α β = refl
+    category-id-base ψ = refl
+    category-id_left ψ = refl
+    category-id_right ψ = refl
+    category-left_coherence ⦃𝒜⦄ ⦃ℬ'⦄ ψ = in_eq (
+    category-right_coherence ⦃𝒞⦄ ⦃ℬ'⦄ ψ = in_eq (
+    coded = hlevel (codes, Functor.coded, CatCommSq.coded)
+    coded = hlevel (codes, Quiver.Hom-coded)
+    Coded, ap, ap₂, back, codes, conn_and, dec, fun_ext, in_and, in_eq, in_ex, out_eq, refl, subst,
+    comp ψ ψ' =
+    ext left right base i = record {
+    ext_iff = (λ h. rw (← h) (refl, (refl, refl)), λ (left, (left', right')). ext left left' right')
+    Functor-coded, IsIso, IsIso-comp_is_iso, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    hom_ext hl hr hb = ap ⇑ (CatCospanTransformMorphism.ext hl hr hb)
+    hom_ext_iff = (λ e. (ap (λ t. (⇓ t).left) e, (ap (λ t. (⇓ t).right) e, ap (λ t. (⇓ t).base) e)),
+    id F G = of_defaults (𝟭 𝒜) (𝟭 ℬ) (𝟭 𝒞) (CatCommSq.v_id F) (CatCommSq.v_id G)
+    id-base F G = refl
+    id-square_left F G = refl
+    id-square_right F G = refl
+    id_left F G = refl
+    id_right F G = refl
+    instance pub coded : Coded (CatCospanTransformMorphism ψ ψ')
+    instance pub coded {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+    inv-base-is_iso f = is_iso_base f
+    inv_left f = sym (
+    inv_left-is_iso f = is_iso_left f
+    inv_right f = sym (
+    inv_right-is_iso f = is_iso_right f
+    is_iso_whisker_left as CatCospanTransform-is_iso_whisker_left,
+    is_iso_whisker_right as CatCospanTransform-is_iso_whisker_right
+    left_coherence s = dec s.left_coherence'
+    left_coherence_app x = congr_app (ap ⇓ (left_coherence (⇓ α))) x
+    left_coherence_app_assoc x h =
+    left_coherence_assoc s h =
+    mod _ {ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
+    mod _ {ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
+    mod _ {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄
+    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A' : Type ℓ₇} ⦃cA' : Coded A'⦄
+    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄
+    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄
+    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄
+    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄
+    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄
+    of_defaults left base right square_left square_right = record {
+    pub category-comp-base :
+    pub category-comp_left :
+    pub category-comp_right :
+    pub category-id-base : (ψ : CatCospanTransform F G F' G')
+    pub category-id_left : (ψ : CatCospanTransform F G F' G')
+    pub category-id_right : (ψ : CatCospanTransform F G F' G')
+    pub category-left_coherence {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+    pub category-right_coherence {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+    pub ext : (left : x.left ≡ y.left) (right : x.right ≡ y.right) (base : x.base ≡ y.base) → x ≡ y
+    pub ext_iff : x ≡ y ↔ x.left ≡ y.left × (x.right ≡ y.right × x.base ≡ y.base)
+    pub hom_ext :
+    pub hom_ext_iff :
+    pub id-base : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).base ≡ 𝟭 ℬ
+    pub id-square_left : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).square_left ≡ CatCommSq.v_id F
+    pub id-square_right : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).square_right ≡ CatCommSq.v_id G
+    pub id_left : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).left ≡ 𝟭 𝒜
+    pub id_right : (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) → (id F G).right ≡ 𝟭 𝒞
+    pub inv-base-is_iso {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+    pub inv_left {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+    pub inv_left-is_iso {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+    pub inv_right {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+    pub inv_right-is_iso {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+    pub left_coherence : (s : CatCospanTransformMorphism ψ ψ')
+    pub left_coherence_app : (x : A)
+    pub left_coherence_app_assoc : (x : A) {Z : B'} (h : F'.obj (ψ'.left.obj x) ⟶⟨ ℬ' ⟩ Z)
+    pub left_coherence_assoc :
+    pub right_coherence : (s : CatCospanTransformMorphism ψ ψ')
+    pub right_coherence_app : (x : C)
+    pub right_coherence_app_assoc : (x : C) {Z : B'} (h : G'.obj (ψ'.right.obj x) ⟶⟨ ℬ' ⟩ Z)
+    pub right_coherence_assoc :
+    pub whisker_left-base :
+    pub whisker_left_left :
+    pub whisker_left_right :
+    pub whisker_right-base :
+    pub whisker_right_left :
+    pub whisker_right_right :
+    Quiver-Hom-wrap-cast, as_iso, congr_app, whisker-eq, 𝟙ᶠ, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌,
+    right_coherence s = dec s.right_coherence'
+    right_coherence_app x = congr_app (ap ⇓ (right_coherence (⇓ α))) x
+    right_coherence_app_assoc x h =
+    right_coherence_assoc s h =
+    sym, via, ↔_mpr, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟨◌⟩
+    unfoldable pub whisker_left :
+    unfoldable pub whisker_right :
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-comp CategoryStruct-id
+    unfolding CategoryStruct-comp CategoryStruct-id
+    unfolding CategoryStruct-id
+    unfolding CategoryStruct-id
+    unfolding CategoryStruct-id
+    unfolding whisker_left
+    unfolding whisker_left
+    unfolding whisker_left
+    unfolding whisker_right
+    unfolding whisker_right
+    unfolding whisker_right
+    whisker_left {F} {G} {F'} {G'} {F''} {G''} φ {ψ} {ψ'} α = record {
+    whisker_left-base φ α = refl
+    whisker_left_left φ α = refl
+    whisker_left_right φ α = refl
+    whisker_right {F} {G} {F'} {G'} {F''} {G''} {ψ} {ψ'} α φ = record {
+    whisker_right-base α φ = refl
+    whisker_right_left α φ = refl
+    whisker_right_right α φ = refl
+    {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
+    {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄
+    {B : Type ℓ₂} {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
+    {C' : Type ℓ₉} ⦃𝒜' : Category {ℓ₇, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₈, ℓ₁₁} B'⦄
+    {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} (ψ ψ' : CatCospanTransform F G F' G')
+    {𝒜 : Category {ℓ₁, ℓ₇} A} {ℬ : Category {ℓ₂, ℓ₈} B} {𝒞 : Category {ℓ₃, ℓ₉} C}
+    {𝒜' : Category {ℓ₄, ℓ₁₀} A'} {ℬ' : Category {ℓ₅, ℓ₁₁} B'} {𝒞' : Category {ℓ₆, ℓ₁₂} C'}
+    }
+    }
+    }
+    }
+    → Category
+    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
     ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄}
     ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄
     ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄
     ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄
-    {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} (ψ ψ' : CatCospanTransform F G F' G')
-    : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂) where
-  -- the natural transformations between the left components
-  pub left : ψ.left ⟹ ψ'.left
-  -- the natural transformations between the right components
-  pub right : ψ.right ⟹ ψ'.right
-  -- the natural transformations between the base components
-  pub base : ψ.base ⟹ ψ'.base
-  -- the coherence condition for the left square
-  pub left_coherence' :
-      ψ.square_left.iso.hom ≫ Functor.whisker_right left F'
-      ≐ Functor.whisker_left F base ≫ ψ'.square_left.iso.hom
-  -- the coherence condition for the right square
-  pub right_coherence' :
-      ψ.square_right.iso.hom ≫ Functor.whisker_right right G'
-      ≐ Functor.whisker_left G base ≫ ψ'.square_right.iso.hom
-
-pub mod CatCospanTransformMorphism where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
-      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
-      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
-      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
-      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
-      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ ψ' : CatCospanTransform F G F' G'} where
-    instance pub coded : Coded (CatCospanTransformMorphism ψ ψ')
-    coded = hlevel (codes, Quiver.Hom-coded)
-
-    pub left_coherence : (s : CatCospanTransformMorphism ψ ψ')
-        → ψ.square_left.iso.hom ≫ Functor.whisker_right s.left F'
-          ≡ Functor.whisker_left F s.base ≫ ψ'.square_left.iso.hom
-    left_coherence s = dec s.left_coherence'
-
-    pub right_coherence : (s : CatCospanTransformMorphism ψ ψ')
-        → ψ.square_right.iso.hom ≫ Functor.whisker_right s.right G'
-          ≡ Functor.whisker_left G s.base ≫ ψ'.square_right.iso.hom
-    right_coherence s = dec s.right_coherence'
-
-    pub left_coherence_assoc :
-        (s : CatCospanTransformMorphism ψ ψ') {Z : 𝒜 ⥤ ℬ'} (h : ψ'.left ⋙ F' ⟹ Z)
-        → ψ.square_left.iso.hom ≫ Functor.whisker_right s.left F' ≫ h
-          ≡ Functor.whisker_left F s.base ≫ ψ'.square_left.iso.hom ≫ h
-    left_coherence_assoc s h =
-        rw (← Category.assoc, ← Category.assoc) (Reassoc.eq-whisker' (dec s.left_coherence') h)
-
-    pub right_coherence_assoc :
-        (s : CatCospanTransformMorphism ψ ψ') {Z : 𝒞 ⥤ ℬ'} (h : ψ'.right ⋙ G' ⟹ Z)
-        → ψ.square_right.iso.hom ≫ Functor.whisker_right s.right G' ≫ h
-          ≡ Functor.whisker_left G s.base ≫ ψ'.square_right.iso.hom ≫ h
-    right_coherence_assoc s h =
-        rw (← Category.assoc, ← Category.assoc) (Reassoc.eq-whisker' (dec s.right_coherence') h)
-
-pub from CatCospanTransformMorphism use coded as CatCospanTransformMorphism-coded
-
-pub mod CatCospanTransform where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃}
-      ⦃cC : Coded C⦄ {A' : Type ℓ₄} where
-    pub category-left_coherence {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
-        ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
-        ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
-        {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} (ψ : CatCospanTransform F G F' G')
-        → let instance iψ = ψ.square_left in
-          (CatCommSq-iso F ψ.left ψ.base F').hom ≫ Functor.whisker_right (𝟙ᶠ ψ.left) F'
-          ≐ Functor.whisker_left F (𝟙ᶠ ψ.base) ≫ (CatCommSq-iso F ψ.left ψ.base F').hom
-    category-left_coherence ⦃𝒜⦄ ⦃ℬ'⦄ ψ = in_eq (
-        simp (Functor.whisker_right-id', Category.comp-id ⦃i = 𝒜 ⥤ᶜ ℬ'⦄, Functor.whisker_left-id',
-          Category.id-comp ⦃i = 𝒜 ⥤ᶜ ℬ'⦄))
-
-    pub category-right_coherence {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
-        ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
-        ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
-        {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} (ψ : CatCospanTransform F G F' G')
-        → let instance iψ = ψ.square_right in
-          (CatCommSq-iso G ψ.right ψ.base G').hom ≫ Functor.whisker_right (𝟙ᶠ ψ.right) G'
-          ≐ Functor.whisker_left G (𝟙ᶠ ψ.base) ≫ (CatCommSq-iso G ψ.right ψ.base G').hom
-    category-right_coherence ⦃𝒞⦄ ⦃ℬ'⦄ ψ = in_eq (
-        simp (Functor.whisker_right-id', Category.comp-id ⦃i = 𝒞 ⥤ᶜ ℬ'⦄, Functor.whisker_left-id',
-          Category.id-comp ⦃i = 𝒞 ⥤ᶜ ℬ'⦄))
-
-    mod _ {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄
-        {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄
-        ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
-        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} where
-      pub category-comp_left_coherence :
-          {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
-          (β : CatCospanTransformMorphism Y Z)
-          → X.square_left.iso.hom ≫ Functor.whisker_right (α.left ≫ β.left) F'
-            ≐ Functor.whisker_left F (α.base ≫ β.base) ≫ Z.square_left.iso.hom
-      category-comp_left_coherence α β = in_eq (
-          simp (Functor.whisker_right-comp, CatCospanTransformMorphism.left_coherence_assoc,
-            CatCospanTransformMorphism.left_coherence, Functor.whisker_left-comp,
-            Category.assoc ⦃i = 𝒜 ⥤ᶜ ℬ'⦄))
-
-      pub category-comp_right_coherence :
-          {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
-          (β : CatCospanTransformMorphism Y Z)
-          → X.square_right.iso.hom ≫ Functor.whisker_right (α.right ≫ β.right) G'
-            ≐ Functor.whisker_left G (α.base ≫ β.base) ≫ Z.square_right.iso.hom
-      category-comp_right_coherence α β = in_eq (
-          simp (Functor.whisker_right-comp, CatCospanTransformMorphism.right_coherence_assoc,
-            CatCospanTransformMorphism.right_coherence, Functor.whisker_left-comp,
-            Category.assoc ⦃i = 𝒞 ⥤ᶜ ℬ'⦄))
-
-      instance abbrev pub category :
-          Category
-            {ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆ ⊔ ℓ₇ ⊔ ℓ₈ ⊔ ℓ₉ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂,
-              ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂}
-            (CatCospanTransform F G F' G')
-      category = record {
-        to_category_struct = record {
-          to_quiver = record { Hom = λ ψ ψ'. ⟨ CatCospanTransformMorphism ψ ψ' ⟩ };
-          id = λ ψ. ⇑ (record {
-            left = 𝟙ᶠ ψ.left;
-            right = 𝟙ᶠ ψ.right;
-            base = 𝟙ᶠ ψ.base;
-            left_coherence' = category-left_coherence ψ;
-            right_coherence' = category-right_coherence ψ;
-          });
-          comp = λ _ _ _ α β. ⇑ (record {
-            left = (⇓ α).left ≫ (⇓ β).left;
-            right = (⇓ α).right ≫ (⇓ β).right;
-            base = (⇓ α).base ≫ (⇓ β).base;
-            left_coherence' = category-comp_left_coherence (⇓ α) (⇓ β);
-            right_coherence' = category-comp_right_coherence (⇓ α) (⇓ β);
-          });
-        };
-        id_comp' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            λ _ _ f. in_eq (
-              ap (λ h. record { out = h })
-                (ext (Category.id-comp f.out.left) (Category.id-comp f.out.right)
-                  (Category.id-comp f.out.base)));
-        comp_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            λ _ _ f. in_eq (
-              ap (λ h. record { out = h })
-                (ext (Category.comp-id f.out.left) (Category.comp-id f.out.right)
-                  (Category.comp-id f.out.base)));
-        assoc' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            λ _ _ _ _ f g h. in_eq (
-              ap (λ x. record { out = x })
-                (ext (Category.assoc f.out.left g.out.left h.out.left)
-                  (Category.assoc f.out.right g.out.right h.out.right)
-                  (Category.assoc f.out.base g.out.base h.out.base)));
-      }
-        where
-          cohl :
-              {X Y : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
-              {l : X.left ⟹ Y.left} {b : X.base ⟹ Y.base}
-              → α.left ≡ l
-              → α.base ≡ b
-              → X.square_left.iso.hom ≫ Functor.whisker_right l F'
-                ≡ Functor.whisker_left F b ≫ Y.square_left.iso.hom
-          cohl α e1 e2 = rw (← e1, ← e2) (out_eq α.left_coherence')
-
-          cohr :
-              {X Y : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
-              {l : X.right ⟹ Y.right} {b : X.base ⟹ Y.base}
-              → α.right ≡ l
-              → α.base ≡ b
-              → X.square_right.iso.hom ≫ Functor.whisker_right l G'
-                ≡ Functor.whisker_left G b ≫ Y.square_right.iso.hom
-          cohr α e1 e2 = rw (← e1, ← e2) (out_eq α.right_coherence')
-
-          ext : {X Y : CatCospanTransform F G F' G'} {α β : CatCospanTransformMorphism X Y}
-              → α.left ≡ β.left
-              → α.right ≡ β.right
-              → α.base ≡ β.base
-              → α ≡ β
-          ext {α = α} p q r = λ i. record {
-            left = p i;
-            right = q i;
-            base = r i;
-            left_coherence' = in_eq (cohl α (λ j. conn_and p i j) λ j. conn_and r i j);
-            right_coherence' = in_eq (cohr α (λ j. conn_and q i j) λ j. conn_and r i j);
-          }
-
-pub from CatCospanTransform use category as CatCospanTransform-category
-
-abbrev pub CatCospanTransformᶜ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-    {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
-    {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄
-    {𝒜 : Category {ℓ₁, ℓ₇} A} {ℬ : Category {ℓ₂, ℓ₈} B} {𝒞 : Category {ℓ₃, ℓ₉} C}
-    {𝒜' : Category {ℓ₄, ℓ₁₀} A'} {ℬ' : Category {ℓ₅, ℓ₁₁} B'} {𝒞' : Category {ℓ₆, ℓ₁₂} C'}
-    (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) (F' : 𝒜' ⥤ ℬ') (G' : 𝒞' ⥤ ℬ')
-    → Category
-        {ℓ₁ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆ ⊔ ℓ₇ ⊔ ℓ₈ ⊔ ℓ₉,
-          ℓ₁ ⊔ ℓ₁₀ ⊔ ℓ₁₁ ⊔ ℓ₁₂ ⊔ ℓ₂ ⊔ ℓ₃}
-        (CatCospanTransform ⦃𝒜 = 𝒜⦄ ⦃ℬ = ℬ⦄ ⦃𝒞 = 𝒞⦄ F G ⦃𝒜' = 𝒜'⦄ ⦃ℬ' = ℬ'⦄ ⦃𝒞' = 𝒞'⦄ F' G')
-CatCospanTransformᶜ {𝒜} {ℬ} {𝒞} {𝒜'} {ℬ'} {𝒞'} F G F' G' =
-    CatCospanTransform.category ⦃𝒜 = 𝒜⦄ ⦃ℬ = ℬ⦄ ⦃𝒞 = 𝒞⦄ ⦃𝒜' = 𝒜'⦄ ⦃ℬ' = ℬ'⦄ ⦃𝒞' = 𝒞'⦄
-
-pub mod CatCospanTransform where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
-      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
-      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
-      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
-      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
-      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} where
-    pub category-id-base : (ψ : CatCospanTransform F G F' G')
-        → (⇓ (𝟙⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ)).base ≡ 𝟙ᶠ ψ.base
-    unfolding CategoryStruct-id
-    category-id-base ψ = refl
-
-    pub category-comp_left :
-        {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
-        (β : CatCospanTransformMorphism Y Z)
-        → (⇓ (
-            ⇑ {F = X ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Y} α
-            ≫ ⇑ {F = Y ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z} β)).left
-          ≡ α.left ≫ β.left
-    unfolding CategoryStruct-comp
-    category-comp_left α β = refl
-
-    pub category-comp-base :
-        {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
-        (β : CatCospanTransformMorphism Y Z)
-        → (⇓ (
-            ⇑ {F = X ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Y} α
-            ≫ ⇑ {F = Y ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z} β)).base
-          ≡ α.base ≫ β.base
-    unfolding CategoryStruct-comp
-    category-comp-base α β = refl
-
-    pub category-id_left : (ψ : CatCospanTransform F G F' G')
-        → (⇓ (𝟙⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ)).left ≡ 𝟙ᶠ ψ.left
-    unfolding CategoryStruct-id
-    category-id_left ψ = refl
-
-    pub category-comp_right :
-        {X Y Z : CatCospanTransform F G F' G'} (α : CatCospanTransformMorphism X Y)
-        (β : CatCospanTransformMorphism Y Z)
-        → (⇓ (
-            ⇑ {F = X ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Y} α
-            ≫ ⇑ {F = Y ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z} β)).right
-          ≡ α.right ≫ β.right
-    unfolding CategoryStruct-comp
-    category-comp_right α β = refl
-
-    pub category-id_right : (ψ : CatCospanTransform F G F' G')
-        → (⇓ (𝟙⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ)).right ≡ 𝟙ᶠ ψ.right
-    unfolding CategoryStruct-id
-    category-id_right ψ = refl
-
-pub mod CatCospanTransformMorphism where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
-      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
-      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
-      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
-      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
-      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ ψ' : CatCospanTransform F G F' G'}
-      {x y : CatCospanTransformMorphism ψ ψ'} where
-    pub ext : (left : x.left ≡ y.left) (right : x.right ≡ y.right) (base : x.base ≡ y.base) → x ≡ y
-    ext left right base i = record {
-      left = left i;
-      right = right i;
-      base = base i;
-      left_coherence' = rw (back left i, back base i) x.left_coherence';
-      right_coherence' = rw (back right i, back base i) x.right_coherence';
-    }
-
-    pub ext_iff : x ≡ y ↔ x.left ≡ y.left × (x.right ≡ y.right × x.base ≡ y.base)
-    ext_iff = (λ h. rw (← h) (refl, (refl, refl)), λ (left, (left', right')). ext left left' right')
-
-pub mod CatCospanTransform where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
-      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
-      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
-      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
-      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
-      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ ψ' : CatCospanTransform F G F' G'}
-      {θ θ' : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ'} where
-    pub hom_ext :
-        (hl : (⇓ θ).left ≡ (⇓ θ').left) (hr : (⇓ θ).right ≡ (⇓ θ').right)
-        (hb : (⇓ θ).base ≡ (⇓ θ').base)
-        → θ ≡ θ'
-    hom_ext hl hr hb = ap ⇑ (CatCospanTransformMorphism.ext hl hr hb)
-
-    pub hom_ext_iff :
-        θ ≡ θ' ↔ (⇓ θ).left ≡ (⇓ θ').left × ((⇓ θ).right ≡ (⇓ θ').right × (⇓ θ).base ≡ (⇓ θ').base)
-    hom_ext_iff = (λ e. (ap (λ t. (⇓ t).left) e, (ap (λ t. (⇓ t).right) e, ap (λ t. (⇓ t).base) e)),
-        λ (l, (r, b)). hom_ext l r b)
-
-pub mod CatCospanTransformMorphism where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
-      ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅}
-      ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄
-      ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄
-      ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
-      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ ψ' : CatCospanTransform F G F' G'}
-      (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') where
-    pub left_coherence_app : (x : A)
-        → (⇓ ψ.square_left.iso.hom).app x ≫ F' $₁ (⇓ (⇓ α).left).app x
-          ≡ (⇓ (⇓ α).base).app (F.obj x) ≫ (⇓ ψ'.square_left.iso.hom).app x
-    unfolding CategoryStruct-comp
-    left_coherence_app x = congr_app (ap ⇓ (left_coherence (⇓ α))) x
-
-    pub left_coherence_app_assoc : (x : A) {Z : B'} (h : F'.obj (ψ'.left.obj x) ⟶⟨ ℬ' ⟩ Z)
-        → (⇓ ψ.square_left.iso.hom).app x ≫ F' $₁ (⇓ (⇓ α).left).app x ≫ h
-          ≡ (⇓ (⇓ α).base).app (F.obj x) ≫ (⇓ ψ'.square_left.iso.hom).app x ≫ h
-    left_coherence_app_assoc x h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (left_coherence_app x) h
-        ∙ Category.assoc _ _ h
-
-    pub right_coherence_app : (x : C)
-        → (⇓ ψ.square_right.iso.hom).app x ≫ G' $₁ (⇓ (⇓ α).right).app x
-          ≡ (⇓ (⇓ α).base).app (G.obj x) ≫ (⇓ ψ'.square_right.iso.hom).app x
-    unfolding CategoryStruct-comp
-    right_coherence_app x = congr_app (ap ⇓ (right_coherence (⇓ α))) x
-
-    pub right_coherence_app_assoc : (x : C) {Z : B'} (h : G'.obj (ψ'.right.obj x) ⟶⟨ ℬ' ⟩ Z)
-        → (⇓ ψ.square_right.iso.hom).app x ≫ G' $₁ (⇓ (⇓ α).right).app x ≫ h
-          ≡ (⇓ (⇓ α).base).app (G.obj x) ≫ (⇓ ψ'.square_right.iso.hom).app x ≫ h
-    right_coherence_app_assoc x h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (right_coherence_app x) h
-        ∙ Category.assoc _ _ h
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A : Type ℓ₁}
-      ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄}
-      ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆} ⦃cC' : Coded C'⦄
-      {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄ {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₉}
-      ⦃cC'' : Coded C''⦄ ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄
-      ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄
-      ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄ ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
-      ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ where
-    -- Whiskering left of a `CatCospanTransformMorphism` by a `CatCospanTransform`.
-    unfoldable pub whisker_left :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-        (φ : CatCospanTransform F G F' G') {ψ ψ' : CatCospanTransform F' G' F'' G''}
-        (α : ψ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ ψ')
-        → CatCospanTransform.comp φ ψ
-          ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ CatCospanTransform.comp φ ψ'
-    whisker_left {F} {G} {F'} {G'} {F''} {G''} φ {ψ} {ψ'} α = record {
-      out = record {
-        left = Functor.whisker_left φ.left (⇓ α).left;
-        right = Functor.whisker_left φ.right (⇓ α).right;
-        base = Functor.whisker_left φ.base (⇓ α).base;
-        left_coherence' =
-            unfold CategoryStruct-comp in
-            in_eq (NatTrans.ext' (
-              fun_ext λ x.
-                ap (λ h. h ≫ F'' $₁ (⇓ (⇓ α).left).app (φ.left.obj x))
-                  (CatCommSq.v_comp-iso-hom-app φ.left ψ.left F F' F'' φ.base ψ.base
-                    ⦃ccsH₁ = φ.square_left⦄ ⦃ccsH₂ = ψ.square_left⦄ x)
-                ∙ Category.assoc _ _ _
-                ∙ ap (λ h. ψ.base $₁ (⇓ φ.square_left.iso.hom).app x ≫ h)
-                    (left_coherence_app α (φ.left.obj x))
-                ∙ NatTrans.naturality_assoc (⇓ (⇓ α).base) _ _
-                ∙ ap (λ h. (⇓ (⇓ α).base).app (φ.base.obj (F.obj x)) ≫ h)
-                    (sym (
-                      CatCommSq.v_comp-iso-hom-app φ.left ψ'.left F F' F'' φ.base ψ'.base
-                        ⦃ccsH₁ = φ.square_left⦄ ⦃ccsH₂ = ψ'.square_left⦄ x))));
-        right_coherence' =
-            unfold CategoryStruct-comp in
-            in_eq (NatTrans.ext' (
-              fun_ext λ x.
-                ap (λ h. h ≫ G'' $₁ (⇓ (⇓ α).right).app (φ.right.obj x))
-                  (CatCommSq.v_comp-iso-hom-app φ.right ψ.right G G' G'' φ.base ψ.base
-                    ⦃ccsH₁ = φ.square_right⦄ ⦃ccsH₂ = ψ.square_right⦄ x)
-                ∙ Category.assoc _ _ _
-                ∙ ap (λ h. ψ.base $₁ (⇓ φ.square_right.iso.hom).app x ≫ h)
-                    (right_coherence_app α (φ.right.obj x))
-                ∙ NatTrans.naturality_assoc (⇓ (⇓ α).base) _ _
-                ∙ ap (λ h. (⇓ (⇓ α).base).app (φ.base.obj (G.obj x)) ≫ h)
-                    (sym (
-                      CatCommSq.v_comp-iso-hom-app φ.right ψ'.right G G' G'' φ.base ψ'.base
-                        ⦃ccsH₁ = φ.square_right⦄ ⦃ccsH₂ = ψ'.square_right⦄ x))));
-      };
-    }
-
-    pub whisker_left_left :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-        (φ : CatCospanTransform F G F' G') {ψ ψ' : CatCospanTransform F' G' F'' G''}
-        (α : ψ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ ψ')
-        → (⇓ (whisker_left φ α)).left ≡ Functor.whisker_left φ.left (⇓ α).left
-    unfolding whisker_left
-    whisker_left_left φ α = refl
-
-    pub whisker_left-base :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-        (φ : CatCospanTransform F G F' G') {ψ ψ' : CatCospanTransform F' G' F'' G''}
-        (α : ψ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ ψ')
-        → (⇓ (whisker_left φ α)).base ≡ Functor.whisker_left φ.base (⇓ α).base
-    unfolding whisker_left
-    whisker_left-base φ α = refl
-
-    pub whisker_left_right :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-        (φ : CatCospanTransform F G F' G') {ψ ψ' : CatCospanTransform F' G' F'' G''}
-        (α : ψ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ ψ')
-        → (⇓ (whisker_left φ α)).right ≡ Functor.whisker_left φ.right (⇓ α).right
-    unfolding whisker_left
-    whisker_left_right φ α = refl
-
-    -- Whiskering right of a `CatCospanTransformMorphism` by a `CatCospanTransform`.
-    unfoldable pub whisker_right :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-        {ψ ψ' : CatCospanTransform F G F' G'} (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-        (φ : CatCospanTransform F' G' F'' G'')
-        → CatCospanTransform.comp ψ φ
-          ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ CatCospanTransform.comp ψ' φ
-    whisker_right {F} {G} {F'} {G'} {F''} {G''} {ψ} {ψ'} α φ = record {
-      out = record {
-        left = Functor.whisker_right (⇓ α).left φ.left;
-        right = Functor.whisker_right (⇓ α).right φ.right;
-        base = Functor.whisker_right (⇓ α).base φ.base;
-        left_coherence' =
-            unfold CategoryStruct-comp in
-            let instance iφ = (CatCospanTransform.comp ψ φ).square_left in
-            let instance iφ' = (CatCospanTransform.comp ψ' φ).square_left in
-            in_eq (NatTrans.ext' (
-              fun_ext λ x.
-                simp
-                  (CatCommSq.v_comp-iso-hom-app {C₁ = A} {C₂ = A'} {C₃ = A''} {C₄ = B} {C₅ = B'}
-                      {C₆ = B''},
-                    Category.assoc {obj = B''} {W = (F ⋙ (CatCospanTransform.comp ψ φ).base).obj x}
-                      {X = φ.base.obj ((ψ.left ⋙ F').obj x)}
-                      {Y = ((CatCospanTransform.comp ψ φ).left ⋙ F'').obj x}
-                      {Z = ((CatCospanTransform.comp ψ' φ).left ⋙ F'').obj x})
-                  (rw (← Functor.map-comp_assoc φ.base, ← left_coherence_app α x,
-                      Functor.map-comp_assoc φ.base ((⇓ ψ.square_left.iso.hom).app x)
-                        (F' $₁ (⇓ (⇓ α).left).app x)
-                        ((⇓ φ.square_left.iso.hom).app (ψ'.left.obj x)))
-                    (simp
-                      (CatCommSq.iso-hom_naturality {C₁ = A'} {C₂ = B'} {C₃ = A''} {C₄ = B''})))));
-        right_coherence' =
-            unfold CategoryStruct-comp in
-            let instance iφ = (CatCospanTransform.comp ψ φ).square_right in
-            let instance iφ' = (CatCospanTransform.comp ψ' φ).square_right in
-            in_eq (NatTrans.ext' (
-              fun_ext λ x.
-                simp
-                  (CatCommSq.v_comp-iso-hom-app {C₁ = C} {C₂ = C'} {C₃ = C''} {C₄ = B} {C₅ = B'}
-                      {C₆ = B''},
-                    Category.assoc {obj = B''} {W = (G ⋙ (CatCospanTransform.comp ψ φ).base).obj x}
-                      {X = φ.base.obj ((ψ.right ⋙ G').obj x)}
-                      {Y = ((CatCospanTransform.comp ψ φ).right ⋙ G'').obj x}
-                      {Z = ((CatCospanTransform.comp ψ' φ).right ⋙ G'').obj x})
-                  (rw (← Functor.map-comp_assoc φ.base, ← right_coherence_app α x,
-                      Functor.map-comp_assoc φ.base ((⇓ ψ.square_right.iso.hom).app x)
-                        (G' $₁ (⇓ (⇓ α).right).app x)
-                        ((⇓ φ.square_right.iso.hom).app (ψ'.right.obj x)))
-                    (simp
-                      (CatCommSq.iso-hom_naturality {C₁ = C'} {C₂ = B'} {C₃ = C''} {C₄ = B''})))));
-      };
-    }
-
-    pub whisker_right-base :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-        {ψ ψ' : CatCospanTransform F G F' G'} (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-        (φ : CatCospanTransform F' G' F'' G'')
-        → (⇓ (whisker_right α φ)).base ≡ Functor.whisker_right (⇓ α).base φ.base
-    unfolding whisker_right
-    whisker_right-base α φ = refl
-
-    pub whisker_right_left :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-        {ψ ψ' : CatCospanTransform F G F' G'} (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-        (φ : CatCospanTransform F' G' F'' G'')
-        → (⇓ (whisker_right α φ)).left ≡ Functor.whisker_right (⇓ α).left φ.left
-    unfolding whisker_right
-    whisker_right_left α φ = refl
-
-    pub whisker_right_right :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-        {ψ ψ' : CatCospanTransform F G F' G'} (α : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-        (φ : CatCospanTransform F' G' F'' G'')
-        → (⇓ (whisker_right α φ)).right ≡ Functor.whisker_right (⇓ α).right φ.right
-    unfolding whisker_right
-    whisker_right_right α φ = refl
-
-pub mod CatCospanTransform where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄
-      {C : Type ℓ₃} ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄
-      {C' : Type ℓ₆} ⦃cC' : Coded C'⦄ ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄
-      ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ where
-    mod _ {ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
-        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} where
-      -- A constructor for isomorphisms of `CatCospanTransform`'s.
-      unfoldable pub mk_iso :
-          {ψ ψ' : CatCospanTransform F G F' G'} (left : ψ.left ≅ᶠ ψ'.left)
-          (right : ψ.right ≅ᶠ ψ'.right) (base : ψ.base ≅ᶠ ψ'.base)
-          (left_coherence : ψ.square_left.iso.hom ≫ Functor.whisker_right left.hom F'
-            ≐ Functor.whisker_left F base.hom ≫ ψ'.square_left.iso.hom)
-          (right_coherence : ψ.square_right.iso.hom ≫ Functor.whisker_right right.hom G'
-            ≐ Functor.whisker_left G base.hom ≫ ψ'.square_right.iso.hom)
-          → ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ'
-      mk_iso {ψ} {ψ'} left right base left_coherence right_coherence = record {
-        hom = ⇑ (record {
-          left = left.hom;
-          right = right.hom;
-          base = base.hom;
-          left_coherence' = left_coherence;
-          right_coherence' = right_coherence;
-        });
-        inv = ⇑ (record {
-          left = left.inv;
-          right = right.inv;
-          base = base.inv;
-          left_coherence' =
-              let p = ψ.square_left.iso in
-              let q = ψ'.square_left.iso in
-              let instance a = Iso.is_iso_hom p in
-              let instance b = Iso.is_iso_hom q in
-              let instance c = Iso.is_iso_hom left in
-              let instance d = Iso.is_iso_hom base in
-              let instance e = Functor.is_iso_whisker_right left.hom F' in
-              let instance f = Functor.is_iso_whisker_left F base.hom in
-              via
-                (whisker-eq q.hom (
-                  eq-whisker
-                    ((IsIso.inv-eq-inv ⦃𝒞 = 𝒜 ⥤ᶜ ℬ'⦄ {f = p.hom ≫ Functor.whisker_right left.hom F'}
-                        {g = Functor.whisker_left F base.hom ≫ q.hom}).1
-                      (dec left_coherence))
-                    p.hom))
-                (simp (IsIso.inv-comp ⦃isof = a⦄ ⦃isoh = e⦄, Functor.inv-whisker_right left.hom F',
-                  IsIso.Iso-inv-hom left, IsIso.Iso-inv-hom p,
-                  Category.assoc (Functor.whisker_right left.inv F') p.inv p.hom, Iso.inv-hom-id p,
-                  Category.comp-id (Functor.whisker_right left.inv F'),
-                  IsIso.inv-comp ⦃isof = f⦄ ⦃isoh = b⦄, IsIso.Iso-inv-hom q,
-                  Functor.inv-whisker_left F base.hom, IsIso.Iso-inv-hom base,
-                  Category.assoc q.inv (Functor.whisker_left F base.inv) p.hom,
-                  Iso.hom-inv-id_assoc q (Functor.whisker_left F base.inv ≫ p.hom)));
-          right_coherence' =
-              let instance i = ψ.square_right in
-              let instance j = ψ'.square_right in
-              let s = CatCommSq-iso G ψ.right ψ.base G' in
-              let t = CatCommSq-iso G ψ'.right ψ'.base G' in
-              let instance a = Iso.is_iso_hom s in
-              let instance b = Iso.is_iso_hom right in
-              let instance c = Functor.is_iso_whisker_right right.hom G' in
-              let instance d = Iso.is_iso_hom base in
-              let instance e = Functor.is_iso_whisker_left G base.hom in
-              let instance k = Iso.is_iso_hom t in
-              let E0 : CategoryTheory.inv (s.hom ≫ Functor.whisker_right right.hom G')
-                  ≡ CategoryTheory.inv (Functor.whisker_left G base.hom ≫ t.hom) =
-                ↔_mpr (IsIso.inv-eq-inv ⦃𝒞 = 𝒞 ⥤ᶜ ℬ'⦄) (dec right_coherence) in
-              let E =
-                rw (IsIso.inv-comp, IsIso.inv-comp, Functor.inv-whisker_right,
-                    Functor.inv-whisker_left, IsIso.Iso-inv-hom right, IsIso.Iso-inv-hom s,
-                    IsIso.Iso-inv-hom t, IsIso.Iso-inv-hom base)
-                  at E0 in
-              in_eq (
-                sym (
-                  whisker-eq t.hom (
-                    whisker-eq (Functor.whisker_right right.inv G') (Iso.inv-hom-id s)
-                    ∙ Category.comp-id (Functor.whisker_right right.inv G')))
-                ∙ whisker-eq t.hom
-                    (sym (Category.assoc (Functor.whisker_right right.inv G') s.inv s.hom))
-                ∙ whisker-eq t.hom (eq-whisker E s.hom)
-                ∙ whisker-eq t.hom (Category.assoc t.inv (Functor.whisker_left G base.inv) s.hom)
-                ∙ Iso.hom-inv-id_assoc t (Functor.whisker_left G base.inv ≫ s.hom));
-        });
-        hom_inv_id' = in_eq (
-            hom_ext
-              (NatTrans.ext' (
-                fun_ext λ _. simp (category-id_left, NatTrans.id-app, category-comp_left,
-                  Iso.hom-inv-id ⦃𝒞 = 𝒜 ⥤ᶜ 𝒜'⦄ {X = _})))
-              (NatTrans.ext' (
-                fun_ext λ _. simp (category-id_right, NatTrans.id-app, category-comp_right,
-                  Iso.hom-inv-id ⦃𝒞 = 𝒞 ⥤ᶜ 𝒞'⦄ {X = _})))
-              (NatTrans.ext' (
-                fun_ext λ _. simp (category-id-base, NatTrans.id-app, category-comp-base,
-                  Iso.hom-inv-id ⦃𝒞 = ℬ ⥤ᶜ ℬ'⦄ {X = _}))));
-        inv_hom_id' = in_eq (
-            hom_ext
-              (NatTrans.ext' (
-                fun_ext λ _. simp (category-id_left, NatTrans.id-app, category-comp_left,
-                  Iso.inv-hom-id ⦃𝒞 = 𝒜 ⥤ᶜ 𝒜'⦄ {X = _})))
-              (NatTrans.ext' (
-                fun_ext λ _. simp (category-id_right, NatTrans.id-app, category-comp_right,
-                  Iso.inv-hom-id ⦃𝒞 = 𝒞 ⥤ᶜ 𝒞'⦄ {X = _})))
-              (NatTrans.ext' (
-                fun_ext λ _. simp (category-id-base, NatTrans.id-app, category-comp-base,
-                  Iso.inv-hom-id ⦃𝒞 = ℬ ⥤ᶜ ℬ'⦄ {X = _}))));
-      }
-
-      mod _ {ψ ψ' : CatCospanTransform F G F' G'} (left : ψ.left ≅ᶠ ψ'.left)
-          (right : ψ.right ≅ᶠ ψ'.right) (base : ψ.base ≅ᶠ ψ'.base)
-          (left_coherence : ψ.square_left.iso.hom ≫ Functor.whisker_right left.hom F'
-            ≐ Functor.whisker_left F base.hom ≫ ψ'.square_left.iso.hom)
-          (right_coherence : ψ.square_right.iso.hom ≫ Functor.whisker_right right.hom G'
-            ≐ Functor.whisker_left G base.hom ≫ ψ'.square_right.iso.hom) where
-        pub mk_iso-hom_left :
-            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).hom).left
-            ≡ left.hom
-        unfolding mk_iso
-        mk_iso-hom_left = refl
-
-        pub mk_iso-inv_left :
-            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).inv).left
-            ≡ left.inv
-        unfolding mk_iso
-        mk_iso-inv_left = refl
-
-        pub mk_iso-inv_right :
-            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).inv).right
-            ≡ right.inv
-        unfolding mk_iso
-        mk_iso-inv_right = refl
-
-        pub mk_iso-inv-base :
-            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).inv).base
-            ≡ base.inv
-        unfolding mk_iso
-        mk_iso-inv-base = refl
-
-        pub mk_iso-hom-base :
-            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).hom).base
-            ≡ base.hom
-        unfolding mk_iso
-        mk_iso-hom-base = refl
-
-        pub mk_iso-hom_right :
-            (⇓ (mk_iso {ψ = ψ} {ψ' = ψ'} left right base left_coherence right_coherence).hom).right
-            ≡ right.hom
-        unfolding mk_iso
-        mk_iso-hom_right = refl
-
-      mod _ {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          ⦃isof : IsIso f⦄ where
-        pub is_iso_left : IsIso (⇓ f).left
-        is_iso_left = IsIso.mk (
-            in_ex (⇓ (CategoryTheory.inv f)).left (
-              in_and (in_eq (rw (← category-comp_left, IsIso.hom-inv-id f, category-id_left)))
-                (in_eq (rw (← category-comp_left, IsIso.inv-hom-id f, category-id_left)))))
-
-        pub is_iso_right : IsIso (⇓ f).right
-        unfolding CategoryStruct-comp CategoryStruct-id
-        is_iso_right = IsIso.mk (
-            in_ex (⇓ (CategoryTheory.inv f)).right (
-              in_and (in_eq (ap (λ g. (⇓ g).right) (IsIso.hom-inv-id f)))
-                (in_eq (ap (λ g. (⇓ g).right) (IsIso.inv-hom-id f)))))
-
-        pub is_iso_base : IsIso (⇓ f).base
-        unfolding CategoryStruct-comp CategoryStruct-id
-        is_iso_base = IsIso.mk (
-            in_ex (⇓ (CategoryTheory.inv f)).base (
-              in_and (in_eq (ap (λ g. (⇓ g).base) (IsIso.hom-inv-id f)))
-                (in_eq (ap (λ g. (⇓ g).base) (IsIso.inv-hom-id f)))))
-
-    pub inv_left-is_iso {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
-        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
-        {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-        ⦃isof : IsIso f⦄
-        → IsIso (⇓ f).left
-    inv_left-is_iso f = is_iso_left f
-
-    pub inv_left {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ' : CatCospanTransform F G F' G'}
-        (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') ⦃isof : IsIso f⦄
-        → CategoryTheory.inv (⇓ f).left ⦃I = inv_left-is_iso f⦄ ≡ (⇓ (CategoryTheory.inv f)).left
-    unfolding CategoryStruct-comp CategoryStruct-id
-    inv_left f = sym (
-        IsIso.eq-inv_of_inv-hom-id ⦃isof = is_iso_left f⦄
-          (ap (λ g. (⇓ g).left) (IsIso.inv-hom-id f)))
-
-    pub inv_right-is_iso {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
-        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
-        {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-        ⦃isof : IsIso f⦄
-        → IsIso (⇓ f).right
-    inv_right-is_iso f = is_iso_right f
-
-    pub inv_right {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {ψ' : CatCospanTransform F G F' G'}
-        (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') ⦃isof : IsIso f⦄
-        → CategoryTheory.inv (⇓ f).right ⦃I = inv_right-is_iso f⦄ ≡ (⇓ (CategoryTheory.inv f)).right
-    unfolding CategoryStruct-comp CategoryStruct-id
-    inv_right f = sym (
-        IsIso.eq-inv_of_inv-hom-id ⦃isof = is_iso_right f⦄
-          (ap (λ g. (⇓ g).right) (IsIso.inv-hom-id f)))
-
-    pub inv-base-is_iso {ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
-        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
-        {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-        ⦃isof : IsIso f⦄
-        → IsIso (⇓ f).base
-    inv-base-is_iso f = is_iso_base f
-
-    mod _ {ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
-        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} where
-      pub inv-base :
-          {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          ⦃isof : IsIso f⦄
-          → CategoryTheory.inv (⇓ f).base ⦃I = inv-base-is_iso f⦄ ≡ (⇓ (CategoryTheory.inv f)).base
-      unfolding CategoryStruct-comp CategoryStruct-id
-      inv-base f = sym (
-          IsIso.eq-inv_of_inv-hom-id ⦃isof = is_iso_base f⦄
-            (ap (λ g. (⇓ g).base) (IsIso.inv-hom-id f)))
-
-      -- Extract an isomorphism between left components from an isomorphism in
-      -- `CatCospanTransform F G F' G'`.
-      unfoldable pub left_iso :
-          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → ψ.left ≅ᶠ ψ'.left
-      left_iso e = record {
-        hom = (⇓ e.hom).left;
-        inv = (⇓ e.inv).left;
-        hom_inv_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq λ i. (⇓ (Iso.hom-inv-id e i)).left;
-        inv_hom_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq λ i. (⇓ (Iso.inv-hom-id e i)).left;
-      }
-
-      pub left_iso-inv :
-          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → (left_iso e).inv ≡ (⇓ e.inv).left
-      unfolding left_iso
-      left_iso-inv e = refl
-
-      pub left_iso-hom :
-          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → (left_iso e).hom ≡ (⇓ e.hom).left
-      unfolding left_iso
-      left_iso-hom e = refl
-
-      -- Extract an isomorphism between right components from an isomorphism in
-      -- `CatCospanTransform F G F' G'`.
-      unfoldable pub right_iso :
-          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → ψ.right ≅ᶠ ψ'.right
-      right_iso e = record {
-        hom = (⇓ e.hom).right;
-        inv = (⇓ e.inv).right;
-        hom_inv_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq λ i. (⇓ (Iso.hom-inv-id e i)).right;
-        inv_hom_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq λ i. (⇓ (Iso.inv-hom-id e i)).right;
-      }
-
-      pub right_iso-inv :
-          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → (right_iso e).inv ≡ (⇓ e.inv).right
-      unfolding right_iso
-      right_iso-inv e = refl
-
-      pub right_iso-hom :
-          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → (right_iso e).hom ≡ (⇓ e.hom).right
-      unfolding right_iso
-      right_iso-hom e = refl
-
-      -- Extract an isomorphism between base components from an isomorphism in
-      -- `CatCospanTransform F G F' G'`.
-      unfoldable pub base_iso :
-          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → ψ.base ≅ᶠ ψ'.base
-      base_iso e = record {
-        hom = (⇓ e.hom).base;
-        inv = (⇓ e.inv).base;
-        hom_inv_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq λ i. (⇓ (Iso.hom-inv-id e i)).base;
-        inv_hom_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq λ i. (⇓ (Iso.inv-hom-id e i)).base;
-      }
-
-      pub base_iso-hom :
-          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → (base_iso e).hom ≡ (⇓ e.hom).base
-      unfolding base_iso
-      base_iso-hom e = refl
-
-      pub base_iso-inv :
-          {ψ ψ' : CatCospanTransform F G F' G'} (e : ψ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → (base_iso e).inv ≡ (⇓ e.inv).base
-      unfolding base_iso
-      base_iso-inv e = refl
-
-      pub IsIso-iff :
-          {ψ' : CatCospanTransform F G F' G'} (f : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          → IsIso f ↔ IsIso (⇓ f).left × (IsIso (⇓ f).base × IsIso (⇓ f).right)
-      unfolding mk_iso
-      IsIso-iff {ψ'} f = (
-        λ h. (is_iso_left f ⦃isof = h⦄, (is_iso_base f ⦃isof = h⦄, is_iso_right f ⦃isof = h⦄)),
-        λ (hl, (hb, hr)).
-            let e =
-              mk_iso {ψ = ψ'} {ψ' = ψ'} (as_iso (⇓ f).left ⦃isof = hl⦄)
-                (as_iso (⇓ f).right ⦃isof = hr⦄) (as_iso (⇓ f).base ⦃isof = hb⦄)
-                (in_eq (CatCospanTransformMorphism.left_coherence (⇓ f)))
-                (in_eq (CatCospanTransformMorphism.right_coherence (⇓ f))) in
-            -- the components of e.hom are those of f
-            let hom_eq : e.hom ≡ f = hom_ext refl refl refl in
-            subst (λ g. IsIso g) hom_eq
-              (IsIso.mk (in_ex e.inv (in_and e.hom_inv_id' e.inv_hom_id'))),
-      )
-
-      -- The left unitor isomorphism for categorical cospan transformations.
-      unfoldable pub left_unitor :
-          (φ : CatCospanTransform F G F' G') → comp (id F G) φ ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ φ
-      unfolding CategoryStruct-comp
-      left_unitor φ =
-          mk_iso (Functor.left_unitor φ.left) (Functor.left_unitor φ.right)
-            (Functor.left_unitor φ.base)
-            (let instance i = (comp (id F G) φ).square_left in
-              let instance j = φ.square_left in
-              in_eq (NatTrans.ext' (
-                fun_ext λ _. simp (CatCommSq.v_id-iso-hom-app, Functor.map-id, Category.id-comp,
-                  Category.comp-id))))
-            let instance i = (comp (id F G) φ).square_right in
-              let instance j = φ.square_right in
-              in_eq (NatTrans.ext' (
-                fun_ext λ _.
-                  simp (CatCommSq.v_id-iso-hom-app, Functor.map-id, Category.id-comp,
-                    Category.comp-id)))
-
-      pub left_unitor-hom-base-app : (φ : CatCospanTransform F G F' G') (X : B)
-          → (⇓ (⇓ (left_unitor φ).hom).base).app X ≡ 𝟙⟨ ℬ' ⟩ (φ.base.obj X)
-      unfolding left_unitor mk_iso
-      left_unitor-hom-base-app φ X = refl
-
-      pub left_unitor-inv_left_app : (φ : CatCospanTransform F G F' G') (X : A)
-          → (⇓ (⇓ (left_unitor φ).inv).left).app X ≡ 𝟙⟨ 𝒜' ⟩ (φ.left.obj X)
-      unfolding left_unitor mk_iso
-      left_unitor-inv_left_app φ X = refl
-
-      pub left_unitor-hom_left_app : (φ : CatCospanTransform F G F' G') (X : A)
-          → (⇓ (⇓ (left_unitor φ).hom).left).app X ≡ 𝟙⟨ 𝒜' ⟩ (φ.left.obj X)
-      unfolding left_unitor mk_iso
-      left_unitor-hom_left_app φ X = refl
-
-      pub left_unitor-hom_right_app : (φ : CatCospanTransform F G F' G') (X : C)
-          → (⇓ (⇓ (left_unitor φ).hom).right).app X ≡ 𝟙⟨ 𝒞' ⟩ (φ.right.obj X)
-      unfolding left_unitor mk_iso
-      left_unitor-hom_right_app φ X = refl
-
-      pub left_unitor-inv_right_app : (φ : CatCospanTransform F G F' G') (X : C)
-          → (⇓ (⇓ (left_unitor φ).inv).right).app X ≡ 𝟙⟨ 𝒞' ⟩ (φ.right.obj X)
-      unfolding left_unitor mk_iso
-      left_unitor-inv_right_app φ X = refl
-
-      pub left_unitor-inv-base-app : (φ : CatCospanTransform F G F' G') (X : B)
-          → (⇓ (⇓ (left_unitor φ).inv).base).app X ≡ 𝟙⟨ ℬ' ⟩ (φ.base.obj X)
-      unfolding left_unitor mk_iso
-      left_unitor-inv-base-app φ X = refl
-
-      -- The right unitor isomorphism for categorical cospan transformations.
-      unfoldable pub right_unitor : (φ : CatCospanTransform F G F' G')
-          → comp φ (id F' G') ≅⟨ CatCospanTransformᶜ F G F' G' ⟩ φ
-      unfolding CategoryStruct-comp
-      right_unitor φ =
-          mk_iso (Functor.right_unitor φ.left) (Functor.right_unitor φ.right)
-            (Functor.right_unitor φ.base)
-            (let instance iφ = (comp φ (id F' G')).square_left in
-              let instance iφ' = φ.square_left in
-              in_eq (NatTrans.ext' (
-                fun_ext λ _. simp (CatCommSq.v_id-iso-hom-app, Category.comp-id, Functor.map-id,
-                  Category.id-comp))))
-            let instance iφ = (comp φ (id F' G')).square_right in
-              let instance iφ' = φ.square_right in
-              in_eq (NatTrans.ext' (
-                fun_ext λ _.
-                  simp (CatCommSq.v_id-iso-hom-app, Category.comp-id, Functor.map-id,
-                    Category.id-comp)))
-
-      pub right_unitor-hom_left_app : (φ : CatCospanTransform F G F' G') (X : A)
-          → (⇓ (⇓ (right_unitor φ).hom).left).app X ≡ 𝟙⟨ 𝒜' ⟩ (φ.left.obj X)
-      unfolding mk_iso right_unitor
-      right_unitor-hom_left_app φ X = refl
-
-      pub right_unitor-hom-base-app : (φ : CatCospanTransform F G F' G') (X : B)
-          → (⇓ (⇓ (right_unitor φ).hom).base).app X ≡ 𝟙⟨ ℬ' ⟩ (φ.base.obj X)
-      unfolding mk_iso right_unitor
-      right_unitor-hom-base-app φ X = refl
-
-      pub right_unitor-inv_left_app : (φ : CatCospanTransform F G F' G') (X : A)
-          → (⇓ (⇓ (right_unitor φ).inv).left).app X ≡ 𝟙⟨ 𝒜' ⟩ (φ.left.obj X)
-      unfolding mk_iso right_unitor
-      right_unitor-inv_left_app φ X = refl
-
-      pub right_unitor-inv_right_app : (φ : CatCospanTransform F G F' G') (X : C)
-          → (⇓ (⇓ (right_unitor φ).inv).right).app X ≡ 𝟙⟨ 𝒞' ⟩ (φ.right.obj X)
-      unfolding mk_iso right_unitor
-      right_unitor-inv_right_app φ X = refl
-
-      pub right_unitor-inv-base-app : (φ : CatCospanTransform F G F' G') (X : B)
-          → (⇓ (⇓ (right_unitor φ).inv).base).app X ≡ 𝟙⟨ ℬ' ⟩ (φ.base.obj X)
-      unfolding mk_iso right_unitor
-      right_unitor-inv-base-app φ X = refl
-
-      pub right_unitor-hom_right_app : (φ : CatCospanTransform F G F' G') (X : C)
-          → (⇓ (⇓ (right_unitor φ).hom).right).app X ≡ 𝟙⟨ 𝒞' ⟩ (φ.right.obj X)
-      unfolding mk_iso right_unitor
-      right_unitor-hom_right_app φ X = refl
-
+    ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ (F : 𝒜 ⥤ ℬ) (G : 𝒞 ⥤ ℬ) {A' : Type ℓ₇} {B' : Type ℓ₈} ⦃cB' : Coded B'⦄
+    ⦃𝒞' : Category {ℓ₉, ℓ₁₂} C'⦄ (F' : 𝒜' ⥤ ℬ') (G' : 𝒞' ⥤ ℬ')
+  -- a `CatCommSq` bundling the natural isomorphism `F ⋙ base ≅ left ⋙ F'`.
+  -- a `CatCommSq` bundling the natural isomorphism `G ⋙ base ≅ right ⋙ G'`.
   -- The associator isomorphism for categorical cospan transformations.
-  unfoldable pub associator
-        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈ ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
-      {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
-      {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆}
-      ⦃cC' : Coded C'⦄ {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄ {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄
-      {C'' : Type ℓ₉} ⦃cC'' : Coded C''⦄ ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄
-      ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄
-      ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄ ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
-      ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀}
-      ⦃cB''' : Coded B'''⦄ {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
-      ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ}
-      {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''} {F''' : 𝒜''' ⥤ ℬ'''}
-      {G''' : 𝒞''' ⥤ ℬ'''} (φ : CatCospanTransform F G F' G')
-      (φ' : CatCospanTransform F' G' F'' G'') (φ'' : CatCospanTransform F'' G'' F''' G''')
-      → comp (comp φ φ') φ'' ≅⟨ CatCospanTransformᶜ F G F''' G''' ⟩ comp φ (comp φ' φ'')
-  unfolding CategoryStruct-comp
+  -- the coherence condition for the left square
+  -- the coherence condition for the right square
+  -- the functor on the base component
+  -- the functor on the left component
+  -- the functor on the right component
+  -- the natural transformations between the base components
+  -- the natural transformations between the left components
+  -- the natural transformations between the right components
   associator {A} {B} {C} {A'} {B'} {C'} {A''} {B''} {C''} {A'''} {B'''} {C'''} {F} {G} {F'} {G'}
-        {F''} {G''} {F'''} {G'''} φ φ' φ'' =
-      mk_iso (Functor.associator φ.left φ'.left φ''.left)
-        (Functor.associator φ.right φ'.right φ''.right) (Functor.associator φ.base φ'.base φ''.base)
-        (let instance i1 = (comp φ φ').square_left in
-          let instance i2 = (comp φ' φ'').square_left in
-          let instance i3 = φ.square_left in
-          let instance i4 = φ''.square_left in
-          in_eq (NatTrans.ext' (
-            fun_ext λ x.
-              simp (Functor.map-comp, Category.assoc {obj = B'''}, Functor.map-id,
-                  Category.comp-id {obj = B''}, Category.comp-id {obj = B'''},
-                  Category.id-comp {obj = B''}, Category.id-comp {obj = B'''})
-                refl)))
-        let instance i1 = (comp φ φ').square_right in
-          let instance i2 = (comp φ' φ'').square_right in
-          let instance i3 = φ.square_right in
-          let instance i4 = φ''.square_right in
-          in_eq (NatTrans.ext' (
-            fun_ext λ x.
-              simp (Functor.map-comp, Category.assoc {obj = B'''}, Functor.map-id,
-                  Category.comp-id {obj = B''}, Category.comp-id {obj = B'''},
-                  Category.id-comp {obj = B''}, Category.id-comp {obj = B'''})
-                refl))
-
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A : Type ℓ₁}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄
   mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃}
-      ⦃cC : Coded C⦄ {A' : Type ℓ₄} ⦃cA' : Coded A'⦄ {B' : Type ℓ₅} ⦃cB' : Coded B'⦄ {C' : Type ℓ₆}
-      ⦃cC' : Coded C'⦄ where
-    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄
-        {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₉} ⦃cC'' : Coded C''⦄
-        ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄
-        ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄
-        ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
-        ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ where
-      mod _ {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀}
-          ⦃cB''' : Coded B'''⦄ {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄
-          ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄ ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄
-          ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
-          {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''} {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''}
-          (φ : CatCospanTransform F G F' G') (φ' : CatCospanTransform F' G' F'' G'')
-          (φ'' : CatCospanTransform F'' G'' F''' G''') where
-        pub associator-inv_left_app : (x : A)
-            → (⇓ (⇓ (associator φ φ' φ'').inv).left).app x
-              ≡ 𝟙⟨ 𝒜''' ⟩ (φ''.left.obj (φ'.left.obj (φ.left.obj x)))
-        unfolding associator mk_iso
-        associator-inv_left_app x = refl
-
-        pub associator-inv-base-app : (x : B)
-            → (⇓ (⇓ (associator φ φ' φ'').inv).base).app x
-              ≡ 𝟙⟨ ℬ''' ⟩ (φ''.base.obj (φ'.base.obj (φ.base.obj x)))
-        unfolding associator mk_iso
-        associator-inv-base-app x = refl
-
-        pub associator-hom_left_app : (x : A)
-            → (⇓ (⇓ (associator φ φ' φ'').hom).left).app x
-              ≡ 𝟙⟨ 𝒜''' ⟩ (φ''.left.obj (φ'.left.obj (φ.left.obj x)))
-        unfolding associator mk_iso
-        associator-hom_left_app x = refl
-
-        pub associator-inv_right_app : (x : C)
-            → (⇓ (⇓ (associator φ φ' φ'').inv).right).app x
-              ≡ 𝟙⟨ 𝒞''' ⟩ (φ''.right.obj (φ'.right.obj (φ.right.obj x)))
-        unfolding associator mk_iso
-        associator-inv_right_app x = refl
-
-        pub associator-hom-base-app : (x : B)
-            → (⇓ (⇓ (associator φ φ' φ'').hom).base).app x
-              ≡ 𝟙⟨ ℬ''' ⟩ (φ''.base.obj (φ'.base.obj (φ.base.obj x)))
-        unfolding associator mk_iso
-        associator-hom-base-app x = refl
-
-        pub associator-hom_right_app : (x : C)
-            → (⇓ (⇓ (associator φ φ' φ'').hom).right).app x
-              ≡ 𝟙⟨ 𝒞''' ⟩ (φ''.right.obj (φ'.right.obj (φ.right.obj x)))
-        unfolding associator mk_iso
-        associator-hom_right_app x = refl
-
-      pub whisker_exchange :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          {φ φ' : CatCospanTransform F' G' F'' G''}
-          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ')
-          → CatCospanTransformMorphism.whisker_left ψ θ
-              ≫ CatCospanTransformMorphism.whisker_right η φ'
-            ≡ CatCospanTransformMorphism.whisker_right η φ
-              ≫ CatCospanTransformMorphism.whisker_left ψ' θ
-      unfolding CatCospanTransformMorphism.whisker_left CatCospanTransformMorphism.whisker_right
-          CategoryStruct-comp
-      whisker_exchange η θ =
-          hom_ext (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, NatTrans.naturality)))
-            (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, NatTrans.naturality)))
-            (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, NatTrans.naturality)))
-
-      pub whisker_exchange_assoc :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          {φ φ' : CatCospanTransform F' G' F'' G''}
-          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ') {Z : CatCospanTransform F G F'' G''}
-          (h : comp ψ' φ' ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
-          → CatCospanTransformMorphism.whisker_left ψ θ
-              ≫ CatCospanTransformMorphism.whisker_right η φ'
-              ≫ h
-            ≡ CatCospanTransformMorphism.whisker_right η φ
-              ≫ CatCospanTransformMorphism.whisker_left ψ' θ
-              ≫ h
-      whisker_exchange_assoc η θ h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (whisker_exchange η θ) h
-          ∙ Category.assoc _ _ h
-
-      pub id-whisker_right :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
-          → CatCospanTransformMorphism.whisker_right (𝟙⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ) φ
-            ≡ 𝟙⟨ CatCospanTransformᶜ F G F'' G'' ⟩ (comp ψ φ)
-      id-whisker_right {ψ} {φ} =
-          hom_ext
-            (CatCospanTransformMorphism.whisker_right_left _ φ
-              ∙ ap (λ t. Functor.whisker_right t φ.left) (category-id_left ψ)
-              ∙ Functor.whisker_right-id' φ.left
-              ∙ sym (category-id_left (comp ψ φ)))
-            (CatCospanTransformMorphism.whisker_right_right _ φ
-              ∙ ap (λ t. Functor.whisker_right t φ.right) (category-id_right ψ)
-              ∙ Functor.whisker_right-id' φ.right
-              ∙ sym (category-id_right (comp ψ φ)))
-            (CatCospanTransformMorphism.whisker_right-base _ φ
-              ∙ ap (λ t. Functor.whisker_right t φ.base) (category-id-base ψ)
-              ∙ Functor.whisker_right-id' φ.base
-              ∙ sym (category-id-base (comp ψ φ)))
-
-    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄
-        ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
-        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
-        {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') where
-      pub whisker_right-id :
-          CatCospanTransformMorphism.whisker_right η (id F' G')
-          ≡ (right_unitor ψ).hom ≫ η ≫ (right_unitor ψ').inv
-      unfolding mk_iso right_unitor CatCospanTransformMorphism.whisker_right CategoryStruct-comp
-      whisker_right-id =
-          hom_ext
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-
-      pub whisker_right-id_assoc :
-          {Z : CatCospanTransform F G F' G'}
-          (h : comp ψ' (id F' G') ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z)
-          → CatCospanTransformMorphism.whisker_right η (id F' G') ≫ h
-            ≡ (right_unitor ψ).hom ≫ η ≫ (right_unitor ψ').inv ≫ h
-      whisker_right-id_assoc h =
-          Reassoc.eq-whisker' whisker_right-id h
-          ∙ Category.assoc _ _ _
-          ∙ ap (◌≫◌ (right_unitor ψ).hom) (Category.assoc _ _ _)
-
-    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄
-        {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₉} ⦃cC'' : Coded C''⦄
-        ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄
-        ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄
-        ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
-        ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ where
-      pub comp-whisker_right :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ ψ' ψ'' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          (η' : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ'') {φ : CatCospanTransform F' G' F'' G''}
-          → CatCospanTransformMorphism.whisker_right (η ≫ η') φ
-            ≡ CatCospanTransformMorphism.whisker_right η φ
-              ≫ CatCospanTransformMorphism.whisker_right η' φ
-      comp-whisker_right η η' {φ} =
-          hom_ext
-            (CatCospanTransformMorphism.whisker_right_left (η ≫ η') φ
-              ∙ ap (λ t. Functor.whisker_right t φ.left) (category-comp_left (⇓ η) (⇓ η'))
-              ∙ Functor.whisker_right-comp (⇓ η).left (⇓ η').left φ.left
-              ∙ sym (
-                  category-comp_left (⇓ (CatCospanTransformMorphism.whisker_right η φ))
-                    (⇓ (CatCospanTransformMorphism.whisker_right η' φ))
-                  ∙ ap₂ ◌≫◌ (CatCospanTransformMorphism.whisker_right_left η φ)
-                      (CatCospanTransformMorphism.whisker_right_left η' φ)))
-            (CatCospanTransformMorphism.whisker_right_right (η ≫ η') φ
-              ∙ ap (λ t. Functor.whisker_right t φ.right) (category-comp_right (⇓ η) (⇓ η'))
-              ∙ Functor.whisker_right-comp (⇓ η).right (⇓ η').right φ.right
-              ∙ sym (
-                  category-comp_right (⇓ (CatCospanTransformMorphism.whisker_right η φ))
-                    (⇓ (CatCospanTransformMorphism.whisker_right η' φ))
-                  ∙ ap₂ ◌≫◌ (CatCospanTransformMorphism.whisker_right_right η φ)
-                      (CatCospanTransformMorphism.whisker_right_right η' φ)))
-            (CatCospanTransformMorphism.whisker_right-base (η ≫ η') φ
-              ∙ ap (λ t. Functor.whisker_right t φ.base) (category-comp-base (⇓ η) (⇓ η'))
-              ∙ Functor.whisker_right-comp (⇓ η).base (⇓ η').base φ.base
-              ∙ sym (
-                  category-comp-base (⇓ (CatCospanTransformMorphism.whisker_right η φ))
-                    (⇓ (CatCospanTransformMorphism.whisker_right η' φ))
-                  ∙ ap₂ ◌≫◌ (CatCospanTransformMorphism.whisker_right-base η φ)
-                      (CatCospanTransformMorphism.whisker_right-base η' φ)))
-
-      pub comp-whisker_right_assoc :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ ψ' ψ'' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          (η' : ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ'') {φ : CatCospanTransform F' G' F'' G''}
-          {Z : CatCospanTransform F G F'' G''}
-          (h : comp ψ'' φ ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
-          → CatCospanTransformMorphism.whisker_right (η ≫ η') φ ≫ h
-            ≡ CatCospanTransformMorphism.whisker_right η φ
-              ≫ CatCospanTransformMorphism.whisker_right η' φ
-              ≫ h
-      comp-whisker_right_assoc η η' {φ} h =
-          Reassoc.eq-whisker' (comp-whisker_right η η' {φ = φ}) h ∙ Category.assoc _ _ h
-
-      pub whisker_right-comp {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
-          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
-          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
-          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ}
-          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ ψ' : CatCospanTransform F G F' G'}
-          (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') {φ : CatCospanTransform F' G' F'' G''}
-          {τ : CatCospanTransform F'' G'' F''' G'''}
-          → CatCospanTransformMorphism.whisker_right η (comp φ τ)
-            ≡ (associator ψ φ τ).inv
-              ≫ CatCospanTransformMorphism.whisker_right
-                  (CatCospanTransformMorphism.whisker_right η φ)
-                  τ
-              ≫ (associator ψ' φ τ).hom
-      unfolding associator mk_iso CatCospanTransformMorphism.whisker_right CategoryStruct-comp
-      whisker_right-comp η =
-          hom_ext
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-
-      pub whisker_right-comp_assoc {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
-          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
-          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
-          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ}
-          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ ψ' : CatCospanTransform F G F' G'}
-          (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') {φ : CatCospanTransform F' G' F'' G''}
-          {τ : CatCospanTransform F'' G'' F''' G'''} {Z : CatCospanTransform F G F''' G'''}
-          (h : comp ψ' (comp φ τ) ⟶⟨ CatCospanTransformᶜ F G F''' G''' ⟩ Z)
-          → CatCospanTransformMorphism.whisker_right η (comp φ τ) ≫ h
-            ≡ (associator ψ φ τ).inv
-              ≫ CatCospanTransformMorphism.whisker_right
-                  (CatCospanTransformMorphism.whisker_right η φ)
-                  τ
-              ≫ (associator ψ' φ τ).hom
-              ≫ h
-      whisker_right-comp_assoc η {φ} {τ} h =
-          Reassoc.eq-whisker'
-            (Up.CatCospanTransform.CatCospanTransform.whisker_right-comp η {φ = φ} {τ = τ}) h
-          ∙ Category.assoc _ _ h
-          ∙ ap (◌≫◌ _) (Category.assoc _ _ h)
-
-      pub whiskerleft-id :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
-          → CatCospanTransformMorphism.whisker_left ψ (𝟙⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ)
-            ≡ 𝟙⟨ CatCospanTransformᶜ F G F'' G'' ⟩ (comp ψ φ)
-      unfolding CatCospanTransformMorphism.whisker_left CategoryStruct-id
-      whiskerleft-id = refl
-
-    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} ⦃𝒜 : Category {ℓ₁, ℓ₇} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₈} B⦄
-        ⦃𝒞 : Category {ℓ₃, ℓ₉} C⦄ ⦃𝒜' : Category {ℓ₄, ℓ₁₀} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₁} B'⦄
-        ⦃𝒞' : Category {ℓ₆, ℓ₁₂} C'⦄ {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'}
-        {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ') where
-      pub id-whisker_left :
-          CatCospanTransformMorphism.whisker_left (id F G) η
-          ≡ (left_unitor ψ).hom ≫ η ≫ (left_unitor ψ').inv
-      unfolding left_unitor mk_iso CatCospanTransformMorphism.whisker_left CategoryStruct-comp
-      id-whisker_left =
-          hom_ext
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-
-      pub id-whisker_left_assoc :
-          {Z : CatCospanTransform F G F' G'}
-          (h : comp (id F G) ψ' ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ Z)
-          → CatCospanTransformMorphism.whisker_left (id F G) η ≫ h
-            ≡ (left_unitor ψ).hom ≫ η ≫ (left_unitor ψ').inv ≫ h
-      id-whisker_left_assoc h =
-          Reassoc.eq-whisker' id-whisker_left h
-          ∙ Category.assoc _ _ _
-          ∙ ap (◌≫◌ (left_unitor ψ).hom) (Category.assoc _ _ _)
-
-    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} {A'' : Type ℓ₇} ⦃cA'' : Coded A''⦄
-        {B'' : Type ℓ₈} ⦃cB'' : Coded B''⦄ {C'' : Type ℓ₉} ⦃cC'' : Coded C''⦄
-        ⦃𝒜 : Category {ℓ₁, ℓ₁₀} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₁₁} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₁₂} C⦄
-        ⦃𝒜' : Category {ℓ₄, ℓ₁₃} A'⦄ ⦃ℬ' : Category {ℓ₅, ℓ₁₄} B'⦄ ⦃𝒞' : Category {ℓ₆, ℓ₁₅} C'⦄
-        ⦃𝒜'' : Category {ℓ₇, ℓ₁₆} A''⦄ ⦃ℬ'' : Category {ℓ₈, ℓ₁₇} B''⦄
-        ⦃𝒞'' : Category {ℓ₉, ℓ₁₈} C''⦄ where
-      pub whisker_left-comp :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ φ' φ'' : CatCospanTransform F' G' F'' G''}
-          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ')
-          (θ' : φ' ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ'')
-          → CatCospanTransformMorphism.whisker_left ψ (θ ≫ θ')
-            ≡ CatCospanTransformMorphism.whisker_left ψ θ
-              ≫ CatCospanTransformMorphism.whisker_left ψ θ'
-      unfolding CatCospanTransformMorphism.whisker_left CategoryStruct-comp
-      whisker_left-comp θ θ' = refl
-
-      pub whisker_left-comp_assoc :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ φ' φ'' : CatCospanTransform F' G' F'' G''}
-          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ')
-          (θ' : φ' ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ'') {Z : CatCospanTransform F G F'' G''}
-          (h : comp ψ φ'' ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
-          → CatCospanTransformMorphism.whisker_left ψ (θ ≫ θ') ≫ h
-            ≡ CatCospanTransformMorphism.whisker_left ψ θ
-              ≫ CatCospanTransformMorphism.whisker_left ψ θ'
-              ≫ h
-      whisker_left-comp_assoc θ θ' h =
-          Reassoc.eq-whisker' (whisker_left-comp θ θ') h ∙ Category.assoc _ _ h
-
-      pub comp-whisker_left {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
-          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
-          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
-          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ}
-          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ : CatCospanTransform F G F' G'}
-          {φ : CatCospanTransform F' G' F'' G''} {τ τ' : CatCospanTransform F'' G'' F''' G'''}
-          (γ : τ ⟶⟨ CatCospanTransformᶜ F'' G'' F''' G''' ⟩ τ')
-          → CatCospanTransformMorphism.whisker_left (comp ψ φ) γ
-            ≡ (associator ψ φ τ).hom
-              ≫ CatCospanTransformMorphism.whisker_left ψ
-                  (CatCospanTransformMorphism.whisker_left φ γ)
-              ≫ (associator ψ φ τ').inv
-      unfolding associator mk_iso CatCospanTransformMorphism.whisker_left CategoryStruct-comp
-      comp-whisker_left γ =
-          hom_ext
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
-
-      pub comp-whisker_left_assoc {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄} :
-          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
-          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
-          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {F : 𝒜 ⥤ ℬ}
-          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ : CatCospanTransform F G F' G'}
-          {φ : CatCospanTransform F' G' F'' G''} {τ τ' : CatCospanTransform F'' G'' F''' G'''}
-          (γ : τ ⟶⟨ CatCospanTransformᶜ F'' G'' F''' G''' ⟩ τ')
-          {Z : CatCospanTransform F G F''' G'''}
-          (h : comp (comp ψ φ) τ' ⟶⟨ CatCospanTransformᶜ F G F''' G''' ⟩ Z)
-          → CatCospanTransformMorphism.whisker_left (comp ψ φ) γ ≫ h
-            ≡ (associator ψ φ τ).hom
-              ≫ CatCospanTransformMorphism.whisker_left ψ
-                  (CatCospanTransformMorphism.whisker_left φ γ)
-              ≫ (associator ψ φ τ').inv
-              ≫ h
-      comp-whisker_left_assoc {ψ} {φ} γ h =
-          Reassoc.eq-whisker'
-            (Up.CatCospanTransform.CatCospanTransform.comp-whisker_left {ψ = ψ} {φ = φ} γ) h
-          ∙ Category.assoc _ _ h
-          ∙ ap (◌≫◌ _) (Category.assoc _ _ h)
-
-      pub pentagon {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄ ℓ₂₅ ℓ₂₆ ℓ₂₇ ℓ₂₈ ℓ₂₉ ℓ₃₀} :
-          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
-          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
-          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {A'''' : Type ℓ₂₅}
-          ⦃cA'''' : Coded A''''⦄ {B'''' : Type ℓ₂₆} ⦃cB'''' : Coded B''''⦄ {C'''' : Type ℓ₂₇}
-          ⦃cC'''' : Coded C''''⦄ ⦃𝒜'''' : Category {ℓ₂₅, ℓ₂₈} A''''⦄
-          ⦃ℬ'''' : Category {ℓ₂₆, ℓ₂₉} B''''⦄ ⦃𝒞'''' : Category {ℓ₂₇, ℓ₃₀} C''''⦄ {F : 𝒜 ⥤ ℬ}
-          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ : CatCospanTransform F G F' G'}
-          {φ : CatCospanTransform F' G' F'' G''} {τ : CatCospanTransform F'' G'' F''' G'''}
-          {F'''' : 𝒜'''' ⥤ ℬ''''} {G'''' : 𝒞'''' ⥤ ℬ''''}
-          {σ : CatCospanTransform F''' G''' F'''' G''''}
-          → CatCospanTransformMorphism.whisker_right (associator ψ φ τ).hom σ
-              ≫ (associator ψ (comp φ τ) σ).hom
-              ≫ CatCospanTransformMorphism.whisker_left ψ (associator φ τ σ).hom
-            ≡ (associator (comp ψ φ) τ σ).hom ≫ (associator ψ φ (comp τ σ)).hom
-      unfolding associator mk_iso CatCospanTransformMorphism.whisker_left
-          CatCospanTransformMorphism.whisker_right CategoryStruct-comp
-      pentagon =
-          hom_ext
-            (NatTrans.ext'
-              (fun_ext λ _. simp (Functor.map-id, NatTrans.comp-app, Category.comp-id)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (Functor.map-id, NatTrans.comp-app, Category.comp-id)))
-            (NatTrans.ext'
-              (fun_ext λ _. simp (Functor.map-id, NatTrans.comp-app, Category.comp-id)))
-
-      pub pentagon_assoc {ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄ ℓ₂₅ ℓ₂₆ ℓ₂₇ ℓ₂₈ ℓ₂₉ ℓ₃₀} :
-          {A''' : Type ℓ₁₉} ⦃cA''' : Coded A'''⦄ {B''' : Type ℓ₂₀} ⦃cB''' : Coded B'''⦄
-          {C''' : Type ℓ₂₁} ⦃cC''' : Coded C'''⦄ ⦃𝒜''' : Category {ℓ₁₉, ℓ₂₂} A'''⦄
-          ⦃ℬ''' : Category {ℓ₂₀, ℓ₂₃} B'''⦄ ⦃𝒞''' : Category {ℓ₂₁, ℓ₂₄} C'''⦄ {A'''' : Type ℓ₂₅}
-          ⦃cA'''' : Coded A''''⦄ {B'''' : Type ℓ₂₆} ⦃cB'''' : Coded B''''⦄ {C'''' : Type ℓ₂₇}
-          ⦃cC'''' : Coded C''''⦄ ⦃𝒜'''' : Category {ℓ₂₅, ℓ₂₈} A''''⦄
-          ⦃ℬ'''' : Category {ℓ₂₆, ℓ₂₉} B''''⦄ ⦃𝒞'''' : Category {ℓ₂₇, ℓ₃₀} C''''⦄ {F : 𝒜 ⥤ ℬ}
-          {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {F''' : 𝒜''' ⥤ ℬ'''} {G''' : 𝒞''' ⥤ ℬ'''} {ψ : CatCospanTransform F G F' G'}
-          {φ : CatCospanTransform F' G' F'' G''} {τ : CatCospanTransform F'' G'' F''' G'''}
-          {F'''' : 𝒜'''' ⥤ ℬ''''} {G'''' : 𝒞'''' ⥤ ℬ''''}
-          {σ : CatCospanTransform F''' G''' F'''' G''''} {Z : CatCospanTransform F G F'''' G''''}
-          (h : comp ψ (comp φ (comp τ σ)) ⟶⟨ CatCospanTransformᶜ F G F'''' G'''' ⟩ Z)
-          → CatCospanTransformMorphism.whisker_right (associator ψ φ τ).hom σ
-              ≫ (associator ψ (comp φ τ) σ).hom
-              ≫ CatCospanTransformMorphism.whisker_left ψ (associator φ τ σ).hom
-              ≫ h
-            ≡ (associator (comp ψ φ) τ σ).hom ≫ (associator ψ φ (comp τ σ)).hom ≫ h
-      pentagon_assoc {ψ} {φ} {τ} {σ} h =
-          sym (Category.assoc _ _ h ∙ ap (◌≫◌ _) (Category.assoc _ _ h))
-          ∙ Reassoc.eq-whisker'
-              (Up.CatCospanTransform.CatCospanTransform.pentagon {ψ = ψ} {φ = φ} {τ = τ} {σ = σ}) h
-          ∙ Category.assoc _ _ h
-
-      pub triangle :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
-          → (associator ψ (id F' G') φ).hom
-              ≫ CatCospanTransformMorphism.whisker_left ψ (left_unitor φ).hom
-            ≡ CatCospanTransformMorphism.whisker_right (right_unitor ψ).hom φ
-      unfolding associator left_unitor mk_iso right_unitor CatCospanTransformMorphism.whisker_left
-          CatCospanTransformMorphism.whisker_right CategoryStruct-comp
-      triangle =
-          hom_ext (NatTrans.ext' (fun_ext λ _. simp (Category.comp-id, Functor.map-id)))
-            (NatTrans.ext' (fun_ext λ _. simp (Category.comp-id, Functor.map-id)))
-            (NatTrans.ext' (fun_ext λ _. simp (Category.comp-id, Functor.map-id)))
-
-      pub triangle_assoc :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
-          {Z : CatCospanTransform F G F'' G''} (h : comp ψ φ ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
-          → (associator ψ (id F' G') φ).hom
-              ≫ CatCospanTransformMorphism.whisker_left ψ (left_unitor φ).hom
-              ≫ h
-            ≡ CatCospanTransformMorphism.whisker_right (right_unitor ψ).hom φ ≫ h
-      triangle_assoc {ψ} {φ} h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (triangle {ψ = ψ} {φ = φ}) h
-
-      pub triangle_inv :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
-          → (associator ψ (id F' G') φ).inv
-              ≫ CatCospanTransformMorphism.whisker_right (right_unitor ψ).hom φ
-            ≡ CatCospanTransformMorphism.whisker_left ψ (left_unitor φ).hom
-      unfolding associator left_unitor mk_iso right_unitor CatCospanTransformMorphism.whisker_left
-          CatCospanTransformMorphism.whisker_right CategoryStruct-comp
-      triangle_inv =
-          hom_ext (NatTrans.ext' (fun_ext λ _. simp (Functor.map-id, Category.comp-id)))
-            (NatTrans.ext' (fun_ext λ _. simp (Functor.map-id, Category.comp-id)))
-            (NatTrans.ext' (fun_ext λ _. simp (Functor.map-id, Category.comp-id)))
-
-      pub triangle_inv_assoc :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ : CatCospanTransform F' G' F'' G''}
-          {Z : CatCospanTransform F G F'' G''} (h : comp ψ φ ⟶⟨ CatCospanTransformᶜ F G F'' G'' ⟩ Z)
-          → (associator ψ (id F' G') φ).inv
-              ≫ CatCospanTransformMorphism.whisker_right (right_unitor ψ).hom φ
-              ≫ h
-            ≡ CatCospanTransformMorphism.whisker_left ψ (left_unitor φ).hom ≫ h
-      triangle_inv_assoc {ψ} {φ} h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (triangle_inv {ψ = ψ} {φ = φ}) h
-
-      instance pub is_iso_whisker_left :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ φ' : CatCospanTransform F' G' F'' G''}
-          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ') ⦃isoθ : IsIso θ⦄
-          → IsIso (CatCospanTransformMorphism.whisker_left ψ θ)
-      is_iso_whisker_left {ψ} θ = IsIso.mk (
-          in_ex (CatCospanTransformMorphism.whisker_left ψ (CategoryTheory.inv θ)) (
-            in_and (in_eq (simp (← whisker_left-comp, IsIso.hom-inv-id, whiskerleft-id)))
-              (in_eq (simp (← whisker_left-comp, IsIso.inv-hom-id, whiskerleft-id)))))
-
-      pub inv-whisker_left :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ : CatCospanTransform F G F' G'} {φ φ' : CatCospanTransform F' G' F'' G''}
-          (θ : φ ⟶⟨ CatCospanTransformᶜ F' G' F'' G'' ⟩ φ') ⦃isoθ : IsIso θ⦄
-          → CategoryTheory.inv
-              (CatCospanTransformMorphism.whisker_left ψ θ)
-              ⦃I = is_iso_whisker_left θ⦄
-            ≡ CatCospanTransformMorphism.whisker_left ψ (CategoryTheory.inv θ)
-      inv-whisker_left {ψ} {φ} θ = IsIso.inv-eq_of_hom-inv-id ⦃isof = _⦄ (
-          sym (whisker_left-comp {ψ = ψ} θ (CategoryTheory.inv θ ⦃I = _⦄))
-          ∙ ap (CatCospanTransformMorphism.whisker_left ψ) (IsIso.hom-inv-id θ ⦃I = _⦄)
-          ∙ whiskerleft-id {ψ = ψ} {φ = φ})
-
-      instance pub is_iso_whisker_right :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          ⦃isoη : IsIso η⦄ {φ : CatCospanTransform F' G' F'' G''}
-          → IsIso (CatCospanTransformMorphism.whisker_right η φ)
-      is_iso_whisker_right {ψ} {ψ'} η ⦃isoη⦄ {φ} = IsIso.mk (
-          in_ex (CatCospanTransformMorphism.whisker_right (CategoryTheory.inv η ⦃I = isoη⦄) φ) (
-            in_and
-              (in_eq (
-                sym (comp-whisker_right η (CategoryTheory.inv η ⦃I = isoη⦄) {φ = φ})
-                ∙ ap (λ g. CatCospanTransformMorphism.whisker_right g φ)
-                    (IsIso.hom-inv-id η ⦃I = isoη⦄)
-                ∙ id-whisker_right {ψ = ψ} {φ = φ}))
-              (in_eq (
-                sym (comp-whisker_right (CategoryTheory.inv η ⦃I = isoη⦄) η {φ = φ})
-                ∙ ap (λ g. CatCospanTransformMorphism.whisker_right g φ)
-                    (IsIso.inv-hom-id η ⦃I = isoη⦄)
-                ∙ id-whisker_right {ψ = ψ'} {φ = φ}))))
-
-      pub inv-whisker_right :
-          {F : 𝒜 ⥤ ℬ} {G : 𝒞 ⥤ ℬ} {F' : 𝒜' ⥤ ℬ'} {G' : 𝒞' ⥤ ℬ'} {F'' : 𝒜'' ⥤ ℬ''} {G'' : 𝒞'' ⥤ ℬ''}
-          {ψ ψ' : CatCospanTransform F G F' G'} (η : ψ ⟶⟨ CatCospanTransformᶜ F G F' G' ⟩ ψ')
-          ⦃isoη : IsIso η⦄ {φ : CatCospanTransform F' G' F'' G''}
-          → CategoryTheory.inv
-              (CatCospanTransformMorphism.whisker_right η φ)
-              ⦃I = is_iso_whisker_right η ⦃isoη = isoη⦄⦄
-            ≡ CatCospanTransformMorphism.whisker_right (CategoryTheory.inv η ⦃I = isoη⦄) φ
-      inv-whisker_right {ψ} η ⦃isoη⦄ {φ} =
-          IsIso.inv-eq_of_hom-inv-id ⦃isof = is_iso_whisker_right η ⦃isoη = isoη⦄ {φ = φ}⦄ (
-            sym (comp-whisker_right η (CategoryTheory.inv η ⦃I = isoη⦄) {φ = φ})
-            ∙ ap (λ g. CatCospanTransformMorphism.whisker_right g φ) (IsIso.hom-inv-id η ⦃I = isoη⦄)
-            ∙ id-whisker_right {ψ = ψ} {φ = φ})
-
-pub from CatCospanTransform use
-    is_iso_whisker_left as CatCospanTransform-is_iso_whisker_left,
-    is_iso_whisker_right as CatCospanTransform-is_iso_whisker_right
-
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} where
+  pub base : ψ.base ⟹ ψ'.base
+  pub base : ℬ ⥤ ℬ'
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp, map-comp_assoc, map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor, right_unitor
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext', id-app
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+  pub from mathlib.CategoryTheory.Iso.IsIso use
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+  pub left : ψ.left ⟹ ψ'.left
+  pub left : 𝒜 ⥤ 𝒜'
+  pub left_coherence' :
+  pub right : ψ.right ⟹ ψ'.right
+  pub right : 𝒞 ⥤ 𝒞'
+  pub right_coherence' :
+  pub square_left : CatCommSq F left base F'
+  pub square_right : CatCommSq G right base G'
+  unfoldable pub associator
+  unfolding CategoryStruct-comp
+--
+--
+--
+--
+--     F   G
+--     F   G
+--     F'  G'
+--     F'  G'
+--   A ⥤ B ⥢ C
+--   A ⥤ B ⥢ C
+--   A'⥤ B'⥢ C'
+--   A'⥤ B'⥢ C'
+--   v   v   v
+--   v   v   v
+-- "categorical transformations" from the (categorical) cospan `F G` to
+-- # Morphisms of categorical cospans.
+-- ```
+-- ```
+-- ```
+-- ```
+-- A `CatCospanTransform F G F' G'` is a diagram
+-- A morphism of `CatCospanTransform F G F' G'` is a triple of natural transformations between the
+-- Authors: Robin Carlier
+-- component functors, subject to coherence conditions respective to the squares.
+-- Copyright (c) 2025 Robin Carlier. All rights reserved.
+-- diagram
+-- Given `F : 𝒜 ⥤ ℬ`, `G : 𝒞 ⥤ ℬ`, `F' : 𝒜' ⥤ ℬ'` and `G' : 𝒞' ⥤ ℬ'`,
+-- H₁|   |H₂ |H₃
+-- H₁|   |H₂ |H₃
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- the (categorical) cospan `F' G'`. Such a transformation consists of a
+-- this file defines `CatCospanTransform F G F' G'`, the category of
+-- transformations are used to encode 2-functoriality of categorical pullback squares.
+-- with specified `CatCommSq`s expressing 2-commutativity of the squares.
+-- with specified `CatCommSq`s expressing 2-commutativity of the squares. These
 -- ── rulesets
+abbrev pub CatCospanTransformᶜ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
+CatCospanTransformᶜ {𝒜} {ℬ} {𝒞} {𝒜'} {ℬ'} {𝒞'} F G F' G' =
+from mathlib.CategoryTheory.CatCommSq use CatCommSq, CatCommSq-coded, CatCommSq-iso
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+from reals.Analysis.Integral use left, right
+from solver.Value use base
+mod CategoryTheory where
+mod Functor where
+mod IsIso where
+mod NatTrans where
+pub from CatCospanTransform use
+pub from CatCospanTransform use category as CatCospanTransform-category
+pub from CatCospanTransform use coded as CatCospanTransform-coded
+pub from CatCospanTransformMorphism use coded as CatCospanTransformMorphism-coded
+pub mod CatCospanTransform where
+pub mod CatCospanTransform where
+pub mod CatCospanTransform where
+pub mod CatCospanTransform where
+pub mod CatCospanTransform where
+pub mod CatCospanTransformMorphism where
+pub mod CatCospanTransformMorphism where
+pub mod CatCospanTransformMorphism where
+pub record CatCospanTransform {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁} ⦃cA : Coded A⦄
+pub record CatCospanTransformMorphism {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {A : Type ℓ₁}
 pub ruleset simps = (CatCospanTransformMorphism.left_coherence,
-    CatCospanTransformMorphism.left_coherence_assoc, CatCospanTransformMorphism.right_coherence,
-    CatCospanTransformMorphism.right_coherence_assoc, CatCospanTransformMorphism.left_coherence_app,
-    CatCospanTransformMorphism.right_coherence_app, CatCospanTransformMorphism.whisker_right-base,
-    CatCospanTransform.whisker_left-comp, CatCospanTransform.whiskerleft-id,
-    CatCospanTransform.mk_iso-hom_left, CatCospanTransformMorphism.whisker_right_left,
-    CatCospanTransformMorphism.whisker_right_right, CatCospanTransform.comp-whisker_right,
-    CatCospanTransform.id-whisker_right, CatCospanTransform.mk_iso-inv_left,
-    CatCospanTransform.mk_iso-inv_right, CatCospanTransform.mk_iso-inv-base,
-    CatCospanTransform.associator-inv_left_app, CatCospanTransformMorphism.whisker_left_left,
-    CatCospanTransform.left_unitor-hom-base-app, CatCospanTransform.right_unitor-hom_left_app,
-    CatCospanTransform.left_unitor-inv_left_app, CatCospanTransform.associator-inv-base-app,
-    CatCospanTransformMorphism.left_coherence_app_assoc,
-    CatCospanTransform.left_unitor-hom_left_app, CatCospanTransform.right_unitor-hom-base-app,
-    CatCospanTransformMorphism.whisker_left-base, CatCospanTransform.left_unitor-hom_right_app,
-    CatCospanTransform.category-comp-base, CatCospanTransform.left_unitor-inv_right_app,
-    CatCospanTransform.associator-hom_left_app, CatCospanTransform.mk_iso-hom-base,
-    CatCospanTransform.category-id-base, CatCospanTransform.category-comp_left,
-    CatCospanTransform.category-comp_right, CatCospanTransform.mk_iso-hom_right,
-    CatCospanTransform.inv_left, CatCospanTransform.inv-base,
-    CatCospanTransform.right_unitor-inv_left_app, CatCospanTransform.associator-inv_right_app,
-    CatCospanTransform.base_iso-hom, CatCospanTransformMorphism.right_coherence_app_assoc,
-    CatCospanTransform.base_iso-inv, CatCospanTransform.right_iso-inv,
-    CatCospanTransform.left_iso-inv, CatCospanTransform.left_unitor-inv-base-app,
-    CatCospanTransform.category-id_left, CatCospanTransform.right_unitor-inv_right_app,
-    CatCospanTransform.inv_right, CatCospanTransform.category-id_right,
-    CatCospanTransform.left_iso-hom, CatCospanTransformMorphism.whisker_left_right,
-    CatCospanTransform.right_unitor-inv-base-app, CatCospanTransform.associator-hom-base-app,
-    CatCospanTransform.associator-hom_right_app, CatCospanTransform.right_iso-hom,
-    CatCospanTransform.right_unitor-hom_right_app)
-
 pub ruleset unmarked = (CatCospanTransform.is_iso_left, CatCospanTransform.is_iso_base,
-    CatCospanTransform.is_iso_right)
+use mathlib.CategoryTheory.CatCommSq.CatCommSq
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical as Up
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc

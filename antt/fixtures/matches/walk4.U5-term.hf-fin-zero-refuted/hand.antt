@@ -1,14 +1,14 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from fx.Prelude use ℕ, zero, suc, Fin, fz, fs
-abbrev pub hf·hand : (n : ℕ) (b : Fin n) → ℕ
-hf·hand n b = (elim n as (λ x'. (b° : Fin x') → ℕ)
-  [ zero ↦ λ b°. (elim b° as (λ y _. (q : Id ℕ y zero) → ℕ)
       [ fz k ↦ λ q. ℕ.no_confusion {0} ℕ (suc k) zero q
       | fs k j ↦ λ q. ℕ.no_confusion {0} ℕ (suc k) zero q ]) refl
+  [ zero ↦ λ b°. (elim b° as (λ y _. (q : Id ℕ y zero) → ℕ)
   | suc a ↦ λ b°. a ]) b
--- the clauses, stated of the hand-written term
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 -- statement of the clause hf·hand (suc a) b = a: Λ = n₀ b₀ a₀ b₁
+-- the clauses, stated of the hand-written term
 abbrev hf-cl : (n₀ : ℕ) (b₀ : Fin n₀) (a₀ : ℕ) (b₁ : Fin (suc a₀)) → Id ℕ (hf·hand (suc a₀) b₁) a₀
+abbrev pub hf·hand : (n : ℕ) (b : Fin n) → ℕ
+from fx.Prelude use ℕ, zero, suc, Fin, fz, fs
 hf-cl n₀ b₀ a₀ b₁ = refl
+hf·hand n b = (elim n as (λ x'. (b° : Fin x') → ℕ)

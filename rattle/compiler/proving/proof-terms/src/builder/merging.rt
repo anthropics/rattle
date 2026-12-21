@@ -1,353 +1,353 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Writes the parts of a certificate inside the function's lemma, while they are small. A definition costs
-//! antt more than most of them do.
 
-use super::{Builder, Declaration};
-use crate::Role;
-use crate::terms::expr::{Expr, Exprs, Node};
-use base::{ItemId, ItemIndex};
 
-/// The most nodes of the lemmas that join one definition, of the tables that their types cite, and of each
-/// other part. The certificate's own fields aren't counted.
-const MOST_NODES: u32 = 2000;
 
-/// The same for each callee.
-const SMALL_CALLEE: u32 = 200;
 
-/// The same for a cut that is written in the table of cuts.
-const SMALL_CUT: u32 = 600;
 
-/// The most nodes that such cuts have together.
-const MOST_IN_CUTS: u32 = 20_000;
 
-/// What stands in for each citation of a definition that was merged.
-#[derive(Drop)]
-pub(crate) struct Merged<'a> {
-    by_citation: ItemIndex,
-    replacements: Vec<Expr<'a>>,
-    certificate: Option<(Expr<'a>, Expr<'a>)>,
-}
 
-fn key_of(term: Expr<'_>) -> ItemId {
-    ItemId::from_bits(term.number() as u64)
-}
 
-impl<'a> Merged<'a> {
-    pub(crate) fn new() -> Self {
-        Merged {
-            by_citation: ItemIndex::new(),
-            replacements: Vec::new(),
-            certificate: None,
-        }
-    }
 
-    pub(crate) fn add(&mut self, citation: Expr<'a>, replacement: Expr<'a>) {
-        self.by_citation
-            .insert(key_of(citation), self.replacements.len());
-        self.replacements.push(replacement);
-    }
 
-    /// Its citation and what stands in for that.
-    pub(crate) fn take_certificate(&mut self) -> Option<(Expr<'a>, Expr<'a>)> {
-        self.certificate.take()
-    }
 
-    pub(crate) fn replacement(&self, citation: Expr<'a>) -> Option<Expr<'a>> {
-        if self.replacements.is_empty() {
-            return None;
-        }
-        let position = self.by_citation.get(key_of(citation))?;
-        self.replacements.get(position).copied()
-    }
-}
 
-#[derive(Clone, Copy, PartialEq)]
-#[total]
-enum Part {
-    /// Only the certificate cites it.
-    OfCertificate,
-    /// The lemmas' types cite it too.
-    OfLemmas,
-    /// Only those do.
-    Claims,
-    /// Only the table of cuts cites it.
-    Cut,
-    Certificate,
-    /// One that is large is better checked by itself.
-    Callee,
-    /// The lemma and the steps from the cut that has this number, its label.
-    Lemma(usize),
-    Steps(usize),
-}
 
-fn part_named(suffix: &str) -> Option<Part> {
-    let label = |start: &str| suffix.strip_prefix(start)?.parse::<usize>().ok();
-    Some(match suffix {
-        "tables" | "steps" => Part::OfCertificate,
-        "types" | "callees" | "cuts" => Part::OfLemmas,
-        "claims" => Part::Claims,
-        "certificate" => Part::Certificate,
-        _ if label("cut-").is_some() => Part::Cut,
-        _ if label("callee-").is_some() => Part::Callee,
-        _ if let Some(it) = label("steps-") => Part::Steps(it),
-        _ => Part::Lemma(label("from-")?),
-    })
-}
 
-#[derive(Clone, Copy)]
-struct Candidate<'a> {
-    part: Part,
-    global: Expr<'a>,
-    citation: Expr<'a>,
-    ty: Expr<'a>,
-    body: Expr<'a>,
-}
 
-/// Its nodes, without those of what it cites. There is no count if it has too many.
-fn count_nodes<'a>(x: &'a Exprs, whole: Expr<'a>) -> Option<u32> {
-    let (mut left, mut pending) = (MOST_NODES, vec![whole]);
-    while let Some(next) = pending.pop() {
-        left = left.checked_sub(1)?;
-        match x.node(next) {
-            Node::Hole(hole) => pending.push(x.content(hole)?),
-            node => {
-                let (first, last) = node.parts();
-                pending.extend(first);
-                pending.extend(last);
-            }
-        }
-    }
-    MOST_NODES.checked_sub(left)
-}
 
-/// The labels of the lemmas that these answers cite.
-fn labels_in<'a>(x: &'a Exprs, answers: Expr<'a>, lemmas: &ItemIndex) -> Vec<usize> {
-    let (mut labels, mut pending) = (Vec::new(), vec![answers]);
-    while let Some(next) = pending.pop() {
-        match (lemmas.get(key_of(next)), x.node(next)) {
-            (Some(label), _) => labels.push(label),
-            (None, Node::Hole(hole)) => pending.extend(x.content(hole)),
-            (None, Node::Pair(first, second)) => pending.extend([first, second]),
-            _ => {}
-        }
-    }
-    labels
-}
 
-/// Its type and body inside their first binders, and how it is cited there.
-fn inside<'a>(x: &'a Exprs, global: Expr<'a>, it: &Declaration<'a>) -> [Expr<'a>; 3] {
-    let (mut citation, mut ty, mut body) = (global, it.ty, it.body);
-    while let Node::InstancePi(_, _, rest) = x.node(ty) {
-        ty = rest;
-    }
-    while let (Node::Pi(binder, _, result), Node::Lambda(_, rest)) = (x.node(ty), x.node(body))
-        && (binder == x.common("entry") || binder == x.common("needs"))
-    {
-        citation = x.apply(citation, &[x.bound(binder)]);
-        (ty, body) = (result, rest);
-    }
-    [citation, ty, body]
-}
 
-impl<'a> Builder<'a> {
-    /// Takes out the definitions that it merges.
-    pub(super) fn merge_certificate(&mut self) {
-        let Some((merged, kept)) = self.merged_certificate() else {
-            return;
-        };
-        self.merged = merged;
-        let all = std::mem::take(&mut self.declarations);
-        for (it, is_kept) in all.into_iter().zip(kept) {
-            if is_kept {
-                self.declarations.push(it);
-            }
-        }
-        // Like the certificate that it now has, which only changes how the exporter writes it.
-        let lemma = self.own_name("lemma");
-        for it in &mut self.declarations {
-            it.is_unread |= it.name == lemma && it.role == Role::Lemma;
-        }
-    }
 
-    fn merged_certificate(&self) -> Option<(Merged<'a>, Vec<bool>)> {
-        let (x, answers, prefix) = (self.exprs, self.plain_answers?, self.own_name(""));
-        let mut candidates = Vec::new();
-        for it in &self.declarations {
-            let Some(part) = it.name.strip_prefix(prefix.as_str()).and_then(part_named) else {
-                candidates.push(None);
-                continue;
-            };
 
-            // Its name may end in any word, since an author names loops.
-            if it.role == Role::Given {
-                candidates.push(None);
-                continue;
-            }
-            // The exporter would rewrite the citations.
-            if self.at_pick(it.body) != it.body || self.at_pick(it.ty) != it.ty {
-                return None;
-            }
-            let global = x.global(&self.modules.needs, &it.name);
-            let [citation, ty, body] = inside(x, global, it);
-            candidates.push(Some(Candidate {
-                part,
-                global,
-                citation,
-                ty,
-                body,
-            }));
-        }
 
-        let are_written = self.written_lemmas(&candidates, answers);
-        let mut left = MOST_NODES;
-        let mut has_all = true;
-        for it in candidates.iter().flatten() {
-            match it.part {
-                Part::Lemma(label) => has_all &= are_written.get(label) == Some(&true),
-                Part::OfLemmas | Part::Cut => match count_nodes(x, it.body).and_then(
-                    |it| left.checked_sub(it),
-                ) {
-                    Some(fewer) => left = fewer,
-                    None => has_all = false,
-                },
-                _ => {}
-            }
-        }
 
-        let (mut merged, mut kept, mut named) = (Merged::new(), Vec::new(), Vec::new());
-        let (mut certificate, mut left_for_cuts) = (None, MOST_IN_CUTS);
-        for candidate in &candidates {
-            let is_merged = match candidate {
-                Some(it) => match it.part {
-                    Part::Lemma(label) | Part::Steps(label) => {
+
+
+
+
+
                         are_written.get(label) == Some(&true)
-                    }
-                    Part::OfCertificate => count_nodes(x, it.body).is_some(),
-                    Part::OfLemmas | Part::Claims => has_all,
-                    Part::Cut => {
-                        let nodes = count_nodes(x, it.body).filter(|it| *it <= SMALL_CUT);
-                        let fewer = nodes.and_then(|it| left_for_cuts.checked_sub(it));
-                        left_for_cuts = fewer.unwrap_or(left_for_cuts);
-                        has_all || fewer.is_some()
-                    }
-                    Part::Callee => {
                         has_all && count_nodes(x, it.body).is_some_and(|it| it <= SMALL_CALLEE)
-                    }
-                    Part::Certificate => true,
-                },
-                None => false,
-            };
-            kept.push(!is_merged);
-            let (Some(it), true) = (candidate, is_merged) else {
-                continue;
-            };
-
-            match it.part {
-                Part::Lemma(_) | Part::Steps(_) | Part::Cut => merged.add(it.citation, it.body),
-                Part::OfCertificate | Part::OfLemmas | Part::Callee => {
+                        has_all || fewer.is_some()
+                        left_for_cuts = fewer.unwrap_or(left_for_cuts);
+                        let fewer = nodes.and_then(|it| left_for_cuts.checked_sub(it));
+                        let nodes = count_nodes(x, it.body).filter(|it| *it <= SMALL_CUT);
+                    && let Some(fewer) = nodes.and_then(|it| left.checked_sub(it))
+                    (*left, *flag, own) = (fewer, true, group);
+                    *rest = Some(later);
+                    are_written.get_mut(label),
+                    continue;
+                    groups.get_mut(group),
+                    groups.push(MOST_NODES.saturating_sub(nodes.unwrap_or(MOST_NODES)));
+                    lemmas.insert(key_of(it.citation), label);
+                    let (first, last) = node.parts();
                     let binder = x.fresh("part");
                     merged.add(it.citation, x.bound(binder));
                     named.push((binder, x.call("as_typed", &[it.ty, it.body])));
-                }
-                Part::Claims => {}
-                Part::Certificate => certificate = Some(*it),
-            }
-        }
-
-        if self.cites_merged(&candidates, &kept, &merged) {
-            return None;
-        }
-        let Candidate { global, body, .. } = certificate?;
-        let mut whole = body;
-        for &(binder, value) in named.iter().rev() {
-            whole = x.add(Node::Let(binder, value, whole));
-        }
-        let needs = x.common("needs");
-        let given = self.at_generics(x.bound(needs));
-        let citation = x.apply(global, &[x.the("entry"), given]);
-        let whole = x.add(Node::Let(needs, given, whole));
-        merged.add(citation, whole);
-        merged.certificate = Some((citation, whole));
-        Some((merged, kept))
-    }
-
-    /// Whether a definition that stays, other than the lemma, names one that only the lemma will have.
-    fn cites_merged(
-        &self,
-        candidates: &[Option<Candidate<'a>>],
-        kept: &[bool],
-        merged: &Merged<'a>,
-    ) -> bool {
-        let (x, lemma) = (self.exprs, self.own_name("lemma"));
-        let (mut gone, mut seen, mut pending) = (ItemIndex::new(), ItemIndex::new(), Vec::new());
-        for ((it, candidate), is_kept) in self.declarations.iter().zip(candidates).zip(kept) {
-            if let (Some(candidate), false) = (candidate, *is_kept) {
-                gone.insert(key_of(candidate.global), 0);
-            } else if it.name != lemma || it.role != Role::Lemma {
-                pending.extend([it.ty, it.body]);
-            }
-        }
-        while let Some(next) = pending.pop() {
-            if seen.get(key_of(next)).is_some() {
-                continue;
-            }
-            seen.insert(key_of(next), 0);
-            match (merged.replacement(next), x.node(next)) {
-                (Some(it), _) if !matches!(x.node(it), Node::Bound(_)) => pending.push(it),
-                _ if gone.get(key_of(next)).is_some() => return true,
-                (_, Node::Hole(hole)) => pending.extend(x.content(hole)),
-                (_, node) => {
-                    let (first, last) = node.parts();
+                    None => has_all = false,
+                    Part::Callee => {
+                    Part::Certificate => true,
+                    Part::Cut => {
+                    Part::Lemma(label) | Part::Steps(label) => {
+                    Part::OfCertificate => count_nodes(x, it.body).is_some(),
+                    Part::OfLemmas | Part::Claims => has_all,
                     pending.extend(first);
                     pending.extend(last);
-                }
-            }
-        }
-        false
-    }
-
-    /// By label, whether a lemma is written where it is cited. One that isn't starts a group of its own.
-    fn written_lemmas(&self, candidates: &[Option<Candidate<'a>>], answers: Expr<'a>) -> Vec<bool> {
-        let (x, mut lemmas) = (self.exprs, ItemIndex::new());
-        let mut parts = vec![(None, Some(0u32)); self.cuts.len()];
-        for it in candidates.iter().flatten() {
-            if let Part::Lemma(label) | Part::Steps(label) = it.part
+                    Some(fewer) => left = fewer,
+                    |it| left.checked_sub(it),
+                    }
+                    }
+                    }
                 && let Some((rest, nodes)) = parts.get_mut(label)
-            {
-                *nodes = nodes.and_then(|sum| sum.checked_add(count_nodes(x, it.body)?));
-                if let (Part::Lemma(_), Node::Pair(_, later)) = (it.part, x.node(it.body)) {
-                    lemmas.insert(key_of(it.citation), label);
-                    *rest = Some(later);
-                }
-            }
-        }
-
-        let (mut are_written, mut groups) = (vec![false; parts.len()], vec![MOST_NODES]);
-        let mut pending = vec![(answers, 0usize)];
-        for _ in 0..=parts.len() {
-            let Some((cited, group)) = pending.pop() else {
-                break;
-            };
-            for label in labels_in(x, cited, &lemmas) {
-                let Some(&(Some(later), nodes)) = parts.get(label) else {
-                    continue;
-                };
-                let mut own = groups.len();
-                if let (Some(left), Some(flag)) = (
-                    groups.get_mut(group),
-                    are_written.get_mut(label),
+                (_, node) => {
+                (_, Node::Hole(hole)) => pending.extend(x.content(hole)),
+                (Some(it), _) if !matches!(x.node(it), Node::Bound(_)) => pending.push(it),
                 )
-                    && let Some(fewer) = nodes.and_then(|it| left.checked_sub(it))
-                {
-                    (*left, *flag, own) = (fewer, true, group);
-                } else {
-                    groups.push(MOST_NODES.saturating_sub(nodes.unwrap_or(MOST_NODES)));
-                }
+                ) {
+                *nodes = nodes.and_then(|sum| sum.checked_add(count_nodes(x, it.body)?));
+                _ => {}
+                _ if gone.get(key_of(next)).is_some() => return true,
+                body,
+                break;
+                candidates.push(None);
+                candidates.push(None);
+                citation,
+                continue;
+                continue;
+                continue;
+                continue;
+                global,
+                gone.insert(key_of(candidate.global), 0);
+                if let (Part::Lemma(_), Node::Pair(_, later)) = (it.part, x.node(it.body)) {
+                if let (Some(left), Some(flag)) = (
+                let (first, last) = node.parts();
+                let mut own = groups.len();
+                let Some(&(Some(later), nodes)) = parts.get(label) else {
+                None => false,
+                part,
+                Part::Certificate => certificate = Some(*it),
+                Part::Claims => {}
+                Part::Lemma(_) | Part::Steps(_) | Part::Cut => merged.add(it.citation, it.body),
+                Part::Lemma(label) => has_all &= are_written.get(label) == Some(&true),
+                Part::OfCertificate | Part::OfLemmas | Part::Callee => {
+                Part::OfLemmas | Part::Cut => match count_nodes(x, it.body).and_then(
+                pending.extend([it.ty, it.body]);
+                pending.extend(first);
+                pending.extend(last);
                 pending.push((later, own));
+                return None;
+                self.declarations.push(it);
+                Some(it) => match it.part {
+                ty,
+                {
+                }
+                }
+                }
+                }
+                } else {
+                },
+                },
+                };
+            (None, Node::Hole(hole)) => pending.extend(x.content(hole)),
+            (None, Node::Pair(first, second)) => pending.extend([first, second]),
+            (Some(label), _) => labels.push(label),
+            .insert(key_of(citation), self.replacements.len());
+            // Its name may end in any word, since an author names loops.
+            // The exporter would rewrite the citations.
+            _ => {}
+            by_citation: ItemIndex::new(),
+            candidates.push(Some(Candidate {
+            certificate: None,
+            for label in labels_in(x, cited, &lemmas) {
+            if is_kept {
+            if it.role == Role::Given {
+            if let (Some(candidate), false) = (candidate, *is_kept) {
+            if let Part::Lemma(label) | Part::Steps(label) = it.part
+            if seen.get(key_of(next)).is_some() {
+            if self.at_pick(it.body) != it.body || self.at_pick(it.ty) != it.ty {
+            it.is_unread |= it.name == lemma && it.role == Role::Lemma;
+            kept.push(!is_merged);
+            let (Some(it), true) = (candidate, is_merged) else {
+            let [citation, ty, body] = inside(x, global, it);
+            let global = x.global(&self.modules.needs, &it.name);
+            let is_merged = match candidate {
+            let Some((cited, group)) = pending.pop() else {
+            let Some(part) = it.name.strip_prefix(prefix.as_str()).and_then(part_named) else {
+            match (merged.replacement(next), x.node(next)) {
+            match it.part {
+            match it.part {
+            node => {
+            Node::Hole(hole) => pending.push(x.content(hole)?),
+            replacements: Vec::new(),
+            return None;
+            return None;
+            return;
+            seen.insert(key_of(next), 0);
+            whole = x.add(Node::Let(binder, value, whole));
+            {
             }
-        }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            } else if it.name != lemma || it.role != Role::Lemma {
+            }));
+            };
+            };
+            };
+            };
+        "certificate" => Part::Certificate,
+        "claims" => Part::Claims,
+        "tables" | "steps" => Part::OfCertificate,
+        "types" | "callees" | "cuts" => Part::OfLemmas,
+        && (binder == x.common("entry") || binder == x.common("needs"))
+        &self,
+        (ty, body) = (result, rest);
+        // Like the certificate that it now has, which only changes how the exporter writes it.
+        _ => Part::Lemma(label("from-")?),
+        _ if label("callee-").is_some() => Part::Callee,
+        _ if label("cut-").is_some() => Part::Cut,
+        _ if let Some(it) = label("steps-") => Part::Steps(it),
         are_written
+        candidates: &[Option<Candidate<'a>>],
+        citation = x.apply(citation, &[x.bound(binder)]);
+        false
+        for &(binder, value) in named.iter().rev() {
+        for ((it, candidate), is_kept) in self.declarations.iter().zip(candidates).zip(kept) {
+        for (it, is_kept) in all.into_iter().zip(kept) {
+        for _ in 0..=parts.len() {
+        for candidate in &candidates {
+        for it in &mut self.declarations {
+        for it in &self.declarations {
+        for it in candidates.iter().flatten() {
+        for it in candidates.iter().flatten() {
+        if self.cites_merged(&candidates, &kept, &merged) {
+        if self.replacements.is_empty() {
+        kept: &[bool],
+        left = left.checked_sub(1)?;
+        let (mut are_written, mut groups) = (vec![false; parts.len()], vec![MOST_NODES]);
+        let (mut certificate, mut left_for_cuts) = (None, MOST_IN_CUTS);
+        let (mut gone, mut seen, mut pending) = (ItemIndex::new(), ItemIndex::new(), Vec::new());
+        let (mut merged, mut kept, mut named) = (Merged::new(), Vec::new(), Vec::new());
+        let (x, answers, prefix) = (self.exprs, self.plain_answers?, self.own_name(""));
+        let (x, lemma) = (self.exprs, self.own_name("lemma"));
+        let (x, mut lemmas) = (self.exprs, ItemIndex::new());
+        let all = std::mem::take(&mut self.declarations);
+        let are_written = self.written_lemmas(&candidates, answers);
+        let Candidate { global, body, .. } = certificate?;
+        let citation = x.apply(global, &[x.the("entry"), given]);
+        let given = self.at_generics(x.bound(needs));
+        let lemma = self.own_name("lemma");
+        let mut candidates = Vec::new();
+        let mut has_all = true;
+        let mut left = MOST_NODES;
+        let mut parts = vec![(None, Some(0u32)); self.cuts.len()];
+        let mut pending = vec![(answers, 0usize)];
+        let mut whole = body;
+        let needs = x.common("needs");
+        let position = self.by_citation.get(key_of(citation))?;
+        let Some((merged, kept)) = self.merged_certificate() else {
+        let whole = x.add(Node::Let(needs, given, whole));
+        match (lemmas.get(key_of(next)), x.node(next)) {
+        match x.node(next) {
+        Merged {
+        merged.add(citation, whole);
+        merged.certificate = Some((citation, whole));
+        merged: &Merged<'a>,
+        self.by_citation
+        self.certificate.take()
+        self.merged = merged;
+        self.replacements.get(position).copied()
+        self.replacements.push(replacement);
+        Some((merged, kept))
+        ty = rest;
+        while let Some(next) = pending.pop() {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+    ) -> bool {
+    /// By label, whether a lemma is written where it is cited. One that isn't starts a group of its own.
+    /// Its citation and what stands in for that.
+    /// One that is large is better checked by itself.
+    /// Only the certificate cites it.
+    /// Only the table of cuts cites it.
+    /// Only those do.
+    /// Takes out the definitions that it merges.
+    /// The lemma and the steps from the cut that has this number, its label.
+    /// The lemmas' types cite it too.
+    /// Whether a definition that stays, other than the lemma, names one that only the lemma will have.
+    [citation, ty, body]
+    body: Expr<'a>,
+    by_citation: ItemIndex,
+    Callee,
+    Certificate,
+    certificate: Option<(Expr<'a>, Expr<'a>)>,
+    citation: Expr<'a>,
+    Claims,
+    Cut,
+    fn cites_merged(
+    fn merged_certificate(&self) -> Option<(Merged<'a>, Vec<bool>)> {
+    fn written_lemmas(&self, candidates: &[Option<Candidate<'a>>], answers: Expr<'a>) -> Vec<bool> {
+    global: Expr<'a>,
+    ItemId::from_bits(term.number() as u64)
+    labels
+    Lemma(usize),
+    let (mut citation, mut ty, mut body) = (global, it.ty, it.body);
+    let (mut labels, mut pending) = (Vec::new(), vec![answers]);
+    let (mut left, mut pending) = (MOST_NODES, vec![whole]);
+    let label = |start: &str| suffix.strip_prefix(start)?.parse::<usize>().ok();
+    MOST_NODES.checked_sub(left)
+    OfCertificate,
+    OfLemmas,
+    part: Part,
+    pub(crate) fn add(&mut self, citation: Expr<'a>, replacement: Expr<'a>) {
+    pub(crate) fn new() -> Self {
+    pub(crate) fn replacement(&self, citation: Expr<'a>) -> Option<Expr<'a>> {
+    pub(crate) fn take_certificate(&mut self) -> Option<(Expr<'a>, Expr<'a>)> {
+    pub(super) fn merge_certificate(&mut self) {
+    replacements: Vec<Expr<'a>>,
+    Some(match suffix {
+    Steps(usize),
+    ty: Expr<'a>,
+    while let (Node::Pi(binder, _, result), Node::Lambda(_, rest)) = (x.node(ty), x.node(body))
+    while let Node::InstancePi(_, _, rest) = x.node(ty) {
+    while let Some(next) = pending.pop() {
+    while let Some(next) = pending.pop() {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    })
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
+#[derive(Drop)]
+#[total]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! antt more than most of them do.
+//! Writes the parts of a certificate inside the function's lemma, while they are small. A definition costs
+/// Its nodes, without those of what it cites. There is no count if it has too many.
+/// Its type and body inside their first binders, and how it is cited there.
+/// other part. The certificate's own fields aren't counted.
+/// The labels of the lemmas that these answers cite.
+/// The most nodes of the lemmas that join one definition, of the tables that their types cite, and of each
+/// The most nodes that such cuts have together.
+/// The same for a cut that is written in the table of cuts.
+/// The same for each callee.
+/// What stands in for each citation of a definition that was merged.
+const MOST_IN_CUTS: u32 = 20_000;
+const MOST_NODES: u32 = 2000;
+const SMALL_CALLEE: u32 = 200;
+const SMALL_CUT: u32 = 600;
+enum Part {
+fn count_nodes<'a>(x: &'a Exprs, whole: Expr<'a>) -> Option<u32> {
+fn inside<'a>(x: &'a Exprs, global: Expr<'a>, it: &Declaration<'a>) -> [Expr<'a>; 3] {
+fn key_of(term: Expr<'_>) -> ItemId {
+fn labels_in<'a>(x: &'a Exprs, answers: Expr<'a>, lemmas: &ItemIndex) -> Vec<usize> {
+fn part_named(suffix: &str) -> Option<Part> {
+impl<'a> Builder<'a> {
+impl<'a> Merged<'a> {
+pub(crate) struct Merged<'a> {
+struct Candidate<'a> {
+use base::{ItemId, ItemIndex};
+use crate::Role;
+use crate::terms::expr::{Expr, Exprs, Node};
+use super::{Builder, Declaration};
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

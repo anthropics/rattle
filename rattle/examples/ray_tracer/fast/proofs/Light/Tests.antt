@@ -1,9 +1,78 @@
+
+
+
+
+
+
+
+
+
+
+                  (reify atom)
+                linear (facts & (rw whole-add at (whole_mono ℝ _ _ order)) & lt_true c a k.0 h.0 is)
+                linear (facts & whole_mono ℝ _ _ order & lt_false c a k.0 h.0 is) (reify atom)
+            (reify atom))
+            (reify atom)))
+            | inl order ↦
+            | inl order ↦ linear (facts & whole_mono ℝ _ _ order) (reify atom)
+            | inr order ↦
+            | inr order ↦ linear (facts & (rw whole-add at (whole_mono ℝ _ _ order))) (reify atom)
+          ]))
+          ])))
+          by_margin 25 (elim cases [
+          by_margin 25 (elim cases [
+          linear (facts & most (real a + ε / 16) (linear (h.1 & (sign a h.0).0 is) (reify atom)))
+          linear (facts & most (ε / 16) (linear (h.1 & (sign a h.0).1 is) (reify atom)))
+        & (simp (whole-add, whole-mul) at (whole_mono ℝ _ _ below & whole_mono ℝ _ _ above)) in
+        & k.1
+        (λ is. rw is (
+        (λ is. rw is (h.0,
+        h.1
+        λ is. absurd (linear (h & lt_false t far finite tt is) (reify atom))
+        λ is. rw is (
+        λ is. rw is (tt,
+      let above : 65536 Nat.* gloss Nat.≤ 255 Nat.* shiny Nat.+ 127 = omega in
+      let below : 255 Nat.* shiny Nat.≤ 65536 Nat.* gloss Nat.+ 127 = omega in
+      let cases : (shiny Nat.≤ face) ⊎ (face Nat.+ 1 Nat.≤ shiny) = omega in
+      let facts =
+      let facts = h.1 & max_above x 𝟘 & most 𝟙 (linear h.1 (reify atom)) in
+      let most = λ (y : ℝ). (max-le x 𝟘 y).1 in
+      let shiny = (65536 Nat.* gloss Nat.+ 127) Nat./ 255 in
+      split (lt c a)
+      split (lt nought a)
+      split (lt t far) (λ is. is)
+      λ is. linear (lt_false nought a tt finite is) (reify atom))
+      → (lt nought a ≡ true → 𝟘 ≺ real a) × (lt nought a ≡ false → real a ≤ 𝟘)
+      → c ≈ threshold gloss
+      → cond (lt c a) (fraction gloss < die face) (die face < fraction gloss)
+      → IsFinite a
+      → Near 𝟙 (ε / 16) (cond (lt nought a) a nought) (max x 𝟘)
+      → Near 𝟙 (ε / 16) a x
+      → Near 𝟙 𝟘 a (die face)
+    Bool, Float, atom, cond, false, follows, inl, inr, linear, lt, max, max-le, refl, true, whole,
+    whole-add, whole-mul, whole_mono, ℕ, ℝ, ℝ_field, 𝟘, 𝟙, ◌&◌, ◌+◌, ◌/◌, ◌<◌, ◌≡◌, ◌≤◌, ◌≺◌, ◌⊎◌
+    → (test ≡ false → B → Goal)
+    → (test ≡ true → A → Goal)
+    → cond test A B
+    → Goal
+  -- A cosine's float is as near when both are cut off at 0.
+  -- The gloss is a whole number of faces, and a die is in the middle of one.
+  clamped {a} {x} h =
+  pub clamped : {a : Float} {x : ℝ}
+  pub short : (t : Float) → IsFinite t → real t ≺ whole 16 → lt t far ≡ true
+  pub sign : (a : Float)
+  pub tossed : {a c : Float} (face gloss : ℕ)
+  short t finite h =
+  sign a finite = (λ is. linear (lt_true nought a tt finite is) (reify atom),
+  tossed {a} {c} face gloss h k =
+  unfolding follows val
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What a path learns by comparing floats.
-
-use Prim.Native.Nat as Nat
+branch false b _ way = way refl b
+branch true a way _ = way refl a
+choose false _ way = way refl
+choose true way _ = way refl
 from Rattle.fast.specs.Refines use far, ε, ◌≈◌
 from Rattle.fast.specs.Surfaces use threshold
 from Rattle.lanes.specs.Lanes use nought
@@ -11,81 +80,12 @@ from Rattle.lemmas.specs.Floats use IsFinite, lt_false, lt_true, real
 from Rattle.lemmas.specs.Integers use die, fraction
 from Rattle.lemmas.specs.Near use Near
 from Rattle.lemmas.specs.Prelude use
-    Bool, Float, atom, cond, false, follows, inl, inr, linear, lt, max, max-le, refl, true, whole,
-    whole-add, whole-mul, whole_mono, ℕ, ℝ, ℝ_field, 𝟘, 𝟙, ◌&◌, ◌+◌, ◌/◌, ◌<◌, ◌≡◌, ◌≤◌, ◌≺◌, ◌⊎◌
 from Rattle.lemmas.specs.Reals use by_margin, max_above
 from RattleFloats.Value use val
-
-pub split {ℓ} : {Goal : Type ℓ} (test : Bool) → (test ≡ true → Goal) → (test ≡ false → Goal) → Goal
-split true way _ = way refl
-split false _ way = way refl
-
-pub choose : {A B : Type 1} (test : Bool) → (test ≡ true → A) → (test ≡ false → B) → cond test A B
-choose true way _ = way refl
-choose false _ way = way refl
-
-pub branch : {A B Goal : Type 1} (test : Bool)
-    → cond test A B
-    → (test ≡ true → A → Goal)
-    → (test ≡ false → B → Goal)
-    → Goal
-branch true a way _ = way refl a
-branch false b _ way = way refl b
-
 mod _ where
-  unfolding follows val
-
-  pub short : (t : Float) → IsFinite t → real t ≺ whole 16 → lt t far ≡ true
-  short t finite h =
-      split (lt t far) (λ is. is)
-        λ is. absurd (linear (h & lt_false t far finite tt is) (reify atom))
-
-  pub sign : (a : Float)
-      → IsFinite a
-      → (lt nought a ≡ true → 𝟘 ≺ real a) × (lt nought a ≡ false → real a ≤ 𝟘)
-  sign a finite = (λ is. linear (lt_true nought a tt finite is) (reify atom),
-      λ is. linear (lt_false nought a tt finite is) (reify atom))
-
-  -- The gloss is a whole number of faces, and a die is in the middle of one.
-  pub tossed : {a c : Float} (face gloss : ℕ)
-      → Near 𝟙 𝟘 a (die face)
-      → c ≈ threshold gloss
-      → cond (lt c a) (fraction gloss < die face) (die face < fraction gloss)
-  tossed {a} {c} face gloss h k =
-      let shiny = (65536 Nat.* gloss Nat.+ 127) Nat./ 255 in
-      let below : 255 Nat.* shiny Nat.≤ 65536 Nat.* gloss Nat.+ 127 = omega in
-      let above : 65536 Nat.* gloss Nat.≤ 255 Nat.* shiny Nat.+ 127 = omega in
-      let cases : (shiny Nat.≤ face) ⊎ (face Nat.+ 1 Nat.≤ shiny) = omega in
-      let facts =
-        h.1
-        & k.1
-        & (simp (whole-add, whole-mul) at (whole_mono ℝ _ _ below & whole_mono ℝ _ _ above)) in
-      split (lt c a)
-        (λ is. rw is (
-          by_margin 25 (elim cases [
-            | inl order ↦ linear (facts & whole_mono ℝ _ _ order) (reify atom)
-            | inr order ↦
-                linear (facts & (rw whole-add at (whole_mono ℝ _ _ order)) & lt_true c a k.0 h.0 is)
-                  (reify atom)
-          ])))
-        λ is. rw is (
-          by_margin 25 (elim cases [
-            | inl order ↦
-                linear (facts & whole_mono ℝ _ _ order & lt_false c a k.0 h.0 is) (reify atom)
-            | inr order ↦ linear (facts & (rw whole-add at (whole_mono ℝ _ _ order))) (reify atom)
-          ]))
-
-  -- A cosine's float is as near when both are cut off at 0.
-  pub clamped : {a : Float} {x : ℝ}
-      → Near 𝟙 (ε / 16) a x
-      → Near 𝟙 (ε / 16) (cond (lt nought a) a nought) (max x 𝟘)
-  clamped {a} {x} h =
-      let most = λ (y : ℝ). (max-le x 𝟘 y).1 in
-      let facts = h.1 & max_above x 𝟘 & most 𝟙 (linear h.1 (reify atom)) in
-      split (lt nought a)
-        (λ is. rw is (h.0,
-          linear (facts & most (real a + ε / 16) (linear (h.1 & (sign a h.0).0 is) (reify atom)))
-            (reify atom)))
-        λ is. rw is (tt,
-          linear (facts & most (ε / 16) (linear (h.1 & (sign a h.0).1 is) (reify atom)))
-            (reify atom))
+pub branch : {A B Goal : Type 1} (test : Bool)
+pub choose : {A B : Type 1} (test : Bool) → (test ≡ true → A) → (test ≡ false → B) → cond test A B
+pub split {ℓ} : {Goal : Type ℓ} (test : Bool) → (test ≡ true → Goal) → (test ≡ false → Goal) → Goal
+split false _ way = way refl
+split true way _ = way refl
+use Prim.Native.Nat as Nat

@@ -1,8 +1,36 @@
+
+
+
+
+
+
+
+
+      (flag : ℕ)
+      (shows (world_in it) (body_in it).table (body_in it).generics witness ≡ Some trait)
+      × HasMethods (world_in it) (index + 1) trait
+      → has found flag ≡ any (λ x. has (flags_on (body_in it) it.work.flags x) flag) variables
+    pub erased : IsCallee (world_in it) (lang_in_use it) (body_in it) callee
+    pub erased : IsErased (world_in it) (lang_in_use it) (body_in it) ty
+    pub in_range : CalleeIn (body_in it) callee
+    pub in_range : HasType (body_in it) ty
+    pub visited : AreSeen (uses_of (stored (body_in it).tables) callee)
+    pub visited : HasVisited it.erasure.now ty
+  -- The witness is for this trait, which has such a method.
+  abbrev pub AreFlagsOf : List Variable → (found : List ℕ) → Type 0
+  abbrev pub AreSeen : List Ty → Type 0
+  abbrev pub NamesMethod : Callee → Type 0
+  abbrev pub Offers : (witness : Ty) (trait index : ℕ) → Type 0
+  AreFlagsOf variables found =
+  AreSeen = All (HasVisited it.erasure.now)
+  NamesMethod (Callee.Method witness trait index _) = Offers witness trait index
+  NamesMethod _ = ⊤
+  Offers witness trait index =
+  pub record CanName (callee : Callee) : Type 0 where
+  pub record IsWitness (ty : Ty) : Type 0 where
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the code for calls and drop flags asks of its arguments.
-
 from Prim.Native.Nat use ℕ, ◌+◌
 from Rattle.body.specs.Ranges use CalleeIn, HasType
 from Rattle.body.specs.Storage use stored
@@ -21,32 +49,4 @@ from RattleLemmas.Quantifiers use All
 from std.List use List
 from std.Option use some as Some
 from std.Path use ◌≡◌
-
 mod _ (it : Emitter) where
-  abbrev pub AreSeen : List Ty → Type 0
-  AreSeen = All (HasVisited it.erasure.now)
-
-  pub record IsWitness (ty : Ty) : Type 0 where
-    pub in_range : HasType (body_in it) ty
-    pub visited : HasVisited it.erasure.now ty
-    pub erased : IsErased (world_in it) (lang_in_use it) (body_in it) ty
-
-  pub record CanName (callee : Callee) : Type 0 where
-    pub in_range : CalleeIn (body_in it) callee
-    pub visited : AreSeen (uses_of (stored (body_in it).tables) callee)
-    pub erased : IsCallee (world_in it) (lang_in_use it) (body_in it) callee
-
-  abbrev pub AreFlagsOf : List Variable → (found : List ℕ) → Type 0
-  AreFlagsOf variables found =
-      (flag : ℕ)
-      → has found flag ≡ any (λ x. has (flags_on (body_in it) it.work.flags x) flag) variables
-
-  -- The witness is for this trait, which has such a method.
-  abbrev pub Offers : (witness : Ty) (trait index : ℕ) → Type 0
-  Offers witness trait index =
-      (shows (world_in it) (body_in it).table (body_in it).generics witness ≡ Some trait)
-      × HasMethods (world_in it) (index + 1) trait
-
-  abbrev pub NamesMethod : Callee → Type 0
-  NamesMethod (Callee.Method witness trait index _) = Offers witness trait index
-  NamesMethod _ = ⊤

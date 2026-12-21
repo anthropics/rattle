@@ -1,22 +1,6 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HasFiniteSupport`.
 
-pub from mathlib.Algebra.BigOperators.Finprod.HasFiniteSupport use
-    of_finsum-eq-one, of_finsum-ne-zero
-pub from mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport use
-    HasFiniteMulSupport-fun-pow, add, comp, comp_of_Injective, fst, fun-add, fun-comp,
-    fun-comp_of_Injective, fun-mul_left, fun-mul_right, fun-neg, fun-nsmul, fun-smul_left,
-    fun-smul_right, fun-sub, fun-zero, fun-zsmul, i_inf, i_sup, inf, inf', max, min, mul_left,
-    mul_right, neg, nsmul, of_comp, of_eq-zero_iff, pi, smul_left, smul_right, snd, sub, sum,
-    sum_mk, sup, sup', zsmul
-pub from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupport
-pub from mathlib.Algebra.FiniteSupport.Defs.HasFiniteSupport use fold, «unfold», zero
 
--- ── rulesets
-pub ruleset fun_prop =
-    (mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.HasFiniteMulSupport-fun-pow,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.add,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.comp,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.comp_of_Injective,
@@ -35,8 +19,8 @@ pub ruleset fun_prop =
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.fun-zsmul,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.i_inf,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.i_sup,
-      mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.inf,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.inf',
+      mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.inf,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.max,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.min,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.mul_left,
@@ -50,8 +34,24 @@ pub ruleset fun_prop =
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.sub,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.sum,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.sum_mk,
-      mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.sup,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.sup',
+      mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.sup,
       mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.zsmul,
       mathlib.Algebra.FiniteSupport.Defs.HasFiniteSupport,
       mathlib.Algebra.FiniteSupport.Defs.HasFiniteSupport.zero)
+    (mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport.HasFiniteMulSupport-fun-pow,
+    fun-comp_of_Injective, fun-mul_left, fun-mul_right, fun-neg, fun-nsmul, fun-smul_left,
+    fun-smul_right, fun-sub, fun-zero, fun-zsmul, i_inf, i_sup, inf, inf', max, min, mul_left,
+    HasFiniteMulSupport-fun-pow, add, comp, comp_of_Injective, fst, fun-add, fun-comp,
+    mul_right, neg, nsmul, of_comp, of_eq-zero_iff, pi, smul_left, smul_right, snd, sub, sum,
+    of_finsum-eq-one, of_finsum-ne-zero
+    sum_mk, sup, sup', zsmul
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `HasFiniteSupport`.
+-- ── rulesets
+pub from mathlib.Algebra.BigOperators.Finprod.HasFiniteSupport use
+pub from mathlib.Algebra.FiniteSupport.Basic.HasFiniteSupport use
+pub from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupport
+pub from mathlib.Algebra.FiniteSupport.Defs.HasFiniteSupport use fold, «unfold», zero
+pub ruleset fun_prop =

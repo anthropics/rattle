@@ -1,16 +1,16 @@
--- expect: reject [ExpectedRecord] t
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.5 "A step waits": the projection waits for {B}, and does not fit the type that comes.
-data ℕ : Type 0 where
-  zero : ℕ
+
+
+
   suc : ℕ → ℕ
-
-abbrev both : {A B : Type 0} → (A → B → ℕ) → A → B → ℕ
-both f a b = f a b
-
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- docs/elaborator/s4 §4.5 "A step waits": the projection waits for {B}, and does not fit the type that comes.
+-- expect: reject [ExpectedRecord] t
+-- SPDX-License-Identifier: Apache-2.0
 abbrev after : {C : Type 0} → ℕ → C → C
-after n c = c
-
+abbrev both : {A B : Type 0} → (A → B → ℕ) → A → B → ℕ
 abbrev t : ℕ → ℕ
+after n c = c
+both f a b = f a b
+data ℕ : Type 0 where
 t n = both (λ x p. (after (suc x) p).1) n n

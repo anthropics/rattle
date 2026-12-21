@@ -1,21 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+-- Copyright 2026 Anthropic PBC
 -- D1 in the place of T16's call.
 -- FAULTS: m4
--- WATCH: f
+-- SPDX-License-Identifier: Apache-2.0
 -- TRUE: ok
-
-abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
-same i = ℕ
-
+-- WATCH: f
 abbrev at : (ℕ → ℕ) → ℕ
-at g = g zero
-
 abbrev f : ℕ → ℕ
-f zero = zero
-f (suc zero) = zero
+abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
+at g = g zero
 f (suc (suc n)) = rw same (at (λ x. suc (f n)))
-
+f (suc zero) = zero
+f zero = zero
 ok : Id ℕ (f n4) n2
 ok = refl
+same i = ℕ

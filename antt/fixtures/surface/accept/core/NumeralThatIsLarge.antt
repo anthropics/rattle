@@ -1,36 +1,36 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Twin of reject/core/NumeralTooLarge.antt: a large numeral at a data type shaped like ℕ
--- (docs/elaborator/s4 §4.5 "numerals"), as a definition's body, in a recursive call's argument
--- and in a `where`-bound function, the places where the clause compiler walks the finished term, and more below.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-abbrev large : ℕ
-large = 70000
 
-abbrev f : ℕ → ℕ → ℕ
-f zero k = k
-f (suc n) k = f n 70000
 
-abbrev g : ℕ → ℕ
-g n = go n
-  where
+
+
+
+
     go : ℕ → ℕ
     go m = 70000
-
+  suc : ℕ → ℕ
+  where
+  zero : ℕ
+-- (docs/elaborator/s4 §4.5 "numerals"), as a definition's body, in a recursive call's argument
+-- and in a `where`-bound function, the places where the clause compiler walks the finished term, and more below.
 -- and where an implicit's solution, a signature and a clause's body are walked
-abbrev idn : {A : Type 0} → A → A
-idn x = x
-
-abbrev through : ℕ
-through = idn 70000
-
-abbrev same : Id ℕ 70000 70000
-same = refl
-
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- Twin of reject/core/NumeralTooLarge.antt: a large numeral at a data type shaped like ℕ
+abbrev f : ℕ → ℕ → ℕ
+abbrev g : ℕ → ℕ
 abbrev h : ℕ → ℕ
-h zero = 70000
+abbrev idn : {A : Type 0} → A → A
+abbrev large : ℕ
+abbrev same : Id ℕ 70000 70000
+abbrev through : ℕ
+data ℕ : Type 0 where
+f (suc n) k = f n 70000
+f zero k = k
+g n = go n
 h (suc n) = h n
+h zero = 70000
+idn x = x
+large = 70000
+same = refl
+through = idn 70000

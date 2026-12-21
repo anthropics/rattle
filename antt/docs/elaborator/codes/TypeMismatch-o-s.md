@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `TypeMismatch`, codes from `o` to `s`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `parameter-of-a-block-without-a-name` | `ParameterOfABlockWithoutAName` | A parameter that a block of declarations shares (in antt's text, of `mod _`) has no name. (No text is known to reach it: none writes such a parameter. A front end's tree can.) | none |
 | `parameter-without-a-name` | `ParameterWithoutAName` | A parameter of a `data` or `record` declaration has no name. (No text is known to reach it: none writes such a parameter. A front end's tree can.) | none |
 | `partial-element-off-its-face` | `PartialElementOffItsFace` | A partial element is used where the context does not entail the cofibration that it is defined on. | `defined_on: ShownTerm` |
@@ -31,3 +29,5 @@ Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are
 | `recursive-field-in-a-face-applied-otherwise` | `RecursiveFieldInAFaceAppliedOtherwise` | In a face, a recursive field of the constructor is given an argument by a name, or level arguments. | `field: NamedItem` |
 | `recursive-field-where-a-dimension-is-expected` | `RecursiveFieldWhereADimensionIsExpected` | In a face, an earlier path constructor is given a recursive field of the constructor where one of its dimensions is expected. | `constructor: NamedItem`; `field: NamedItem` |
 | `section-takes-a-dimension` | `SectionTakesADimension` | A section leaves a place open where its operator takes a dimension, and the type that it is checked against binds something else for the place. `at`: the operator's type at that place, an extension type. | `of: Operator`; `at: ShownTerm`; `binds: ShownTerm`; `reason: Reason` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

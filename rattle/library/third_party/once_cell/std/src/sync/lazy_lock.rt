@@ -1,49 +1,49 @@
-// Modified by Anthropic, 2026-12-14
 
+
+
+
+
+
+
+            None => f.debug_tuple("LazyLock").field(&Absent("<uninit>")).finish(),
+            Some(value) => f.debug_tuple("LazyLock").field(value).finish(),
+        LazyLock { value: OnceLock::new(), init: TakeOnce::new(init) }
+        LazyLock::force(self)
+        match self.value.get() {
+        this.value.get_or_init(|| this.init.take().unwrap()())
+        }
+    #[inline]
+    #[inline]
+    #[partial]
+    #[partial]
+    #[partial]
+    /// It deadlocks if the lock's own `init` uses it.
+    fn deref(&self) -> &T {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    init: TakeOnce<F>,
+    pub const fn new(init: F) -> LazyLock<T, F> {
+    pub fn force(this: &LazyLock<T, F>) -> &T {
+    type Target = T;
+    value: OnceLock<T>,
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+// Modified by Anthropic, 2026-12-14
+/// A value that is made by the first thread to use it.
+impl<T, F: FnOnce() -> T + Unconditional> Deref for LazyLock<T, F> {
+impl<T, F: FnOnce() -> T + Unconditional> LazyLock<T, F> {
+impl<T, F: FnOnce() -> T> LazyLock<T, F> {
+impl<T: Debug, F> Debug for LazyLock<T, F> {
+pub struct LazyLock<T, F = fn() -> T> {
 use core::marker::Unconditional;
 use core::ops::Deref;
 use core::sync::TakeOnce;
 use crate::fmt::{self, Absent, Debug, Formatter};
 use super::OnceLock;
-
-/// A value that is made by the first thread to use it.
-#[derive(Drop)]
-pub struct LazyLock<T, F = fn() -> T> {
-    value: OnceLock<T>,
-    init: TakeOnce<F>,
 }
-
-impl<T, F: FnOnce() -> T> LazyLock<T, F> {
-    pub const fn new(init: F) -> LazyLock<T, F> {
-        LazyLock { value: OnceLock::new(), init: TakeOnce::new(init) }
-    }
 }
-
-impl<T, F: FnOnce() -> T + Unconditional> LazyLock<T, F> {
-    /// It deadlocks if the lock's own `init` uses it.
-    #[partial]
-    #[inline]
-    pub fn force(this: &LazyLock<T, F>) -> &T {
-        this.value.get_or_init(|| this.init.take().unwrap()())
-    }
 }
-
-impl<T, F: FnOnce() -> T + Unconditional> Deref for LazyLock<T, F> {
-    type Target = T;
-
-    #[partial]
-    #[inline]
-    fn deref(&self) -> &T {
-        LazyLock::force(self)
-    }
 }
-
-impl<T: Debug, F> Debug for LazyLock<T, F> {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match self.value.get() {
-            Some(value) => f.debug_tuple("LazyLock").field(value).finish(),
-            None => f.debug_tuple("LazyLock").field(&Absent("<uninit>")).finish(),
-        }
-    }
 }

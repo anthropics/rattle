@@ -1,141 +1,141 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Tests that the library has what lowering calls by name.
 
-ghost { from Rattle.limits.specs.TheConstants use MAX_BUILT_IN_PARTS };
-ghost { from Rattle.types.specs.Checks.Declarable use CallsTakeReceivers, TakesReceiver };
-ghost { from Rattle.types.specs.Internal.Settling use HasParameter };
-ghost { from Rattle.types.specs.Internal.Viewing use seen };
-ghost { from Rattle.types.specs.Items use lang_id };
-ghost { from Rattle.types.specs.Checks.Kinds use impl_shows };
-ghost {
-  from Rattle.types.specs.Checks.Settled use
-    HasDropImpls, HasMethods, drop_impls, in_core_ops, tuple_drop
-};
-ghost { from RattleLemmas.Options use IfSome, IsSome };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Tests use IsTrue };
 
-use super::settled::type_of;
-use super::view::View;
-use crate::{Item, ItemKind, LangItem};
-use base::ItemId;
-use limits::MAX_BUILT_IN_PARTS;
 
-impl<'a> View<'a> {
-    pub fn has_drop_impls(self, drop: ItemId) -> bool
-        ensures {
-            IsTrue result ↔ HasDropImpls (seen self) (lang_id self.items.now) drop
-        }
-    {
-        self.has_methods(1, drop) && self.all_implement(Some(drop), &self.drop_impls())
-    }
 
-    pub fn calls_take_receivers(self) -> bool
-        ensures {
-            IsTrue result ↔ CallsTakeReceivers (seen self) (lang_id self.items.now)
-        }
-    {
-        self.takes_receiver(self.lang(LangItem::Fn))
+
+
+
+
+
+
+
+
+                (λ id. IsSome (seen self id) → impl_shows (seen self) id ≡ trait_id)
+                impls.now
+                return false;
             & self.takes_receiver(self.lang(LangItem::FnMut))
             & self.takes_receiver(self.lang(LangItem::FnOnce))
-    }
-
-    /// Where lowering looks for the library's impls of `Drop`.
-    pub fn drop_impls(self) -> Vec<ItemId>
-        ensures { result ≡ drop_impls (lang_id self.items.now) }
-    {
-        let mut impls = Vec::with_capacity(MAX_BUILT_IN_PARTS as usize + 4);
-        if let Some(id) = self.lang(LangItem::DropForMut) {
-            impls.push(id);
-        }
-        if let Some(id) = self.lang(LangItem::DropForCopy) {
-            impls.push(id);
-        }
-        impls.push(in_core_ops("impl-Drop-for-T-N".as_bytes()));
-        impls.push(in_core_ops("impl-Drop-for-a-pin-mut-T".as_bytes()));
-        for fewer in 0..MAX_BUILT_IN_PARTS as usize {
-            impls.push(tuple_drop(fewer + 1));
-        }
-        impls
-    }
-
-    pub fn has_methods(self, count: usize, trait_id: ItemId) -> bool
-        ensures { IsTrue result ↔ HasMethods (seen self) count trait_id }
-    {
-        if let Some(item) = self.find(trait_id)
             && let ItemKind::Trait(it) = item.kind()
-        {
-            return count <= it.methods().len();
-        }
-        false
-    }
-
-    fn takes_receiver(self, trait_id: Option<ItemId>) -> bool
-        ensures { IsTrue result ↔ IfSome trait_id (TakesReceiver (seen self)) }
-    {
-        let Some(id) = trait_id else {
-            return true;
-        };
-        if let Some(item) = self.find(id)
             && let ItemKind::Trait(it) = item.kind()
             && let Some(first) = it.methods().get(0)
             && let Some(method) = self.find(*first)
-        {
-            return has_parameter(method);
-        }
-        false
-    }
-
-    fn all_implement(self, trait_id: Option<ItemId>, impls: &[ItemId]) -> bool
-        ensures {
-            IsTrue result
-            ↔ All
-                (λ id. IsSome (seen self id) → impl_shows (seen self) id ≡ trait_id)
-                impls.now
-        }
-    {
-        for id in impls {
             if !self.implements_if_found(trait_id, *id) {
-                return false;
-            }
-        }
-        true
-    }
-
-    fn implements_if_found(self, trait_id: Option<ItemId>, id: ItemId) -> bool
-        ensures {
+            impls.push(id);
+            impls.push(id);
+            impls.push(tuple_drop(fewer + 1));
             IsTrue result
+            IsTrue result
+            IsTrue result ↔ CallsTakeReceivers (seen self) (lang_id self.items.now)
+            IsTrue result ↔ HasDropImpls (seen self) (lang_id self.items.now) drop
+            return count <= it.methods().len();
+            return has_parameter(method);
+            return true;
+            }
             ↔ (IsSome (seen self id) → impl_shows (seen self) id ≡ trait_id)
-        }
-    {
+            ↔ All
+        ensures {
+        ensures {
+        ensures {
+        ensures {
+        ensures { IsTrue result ↔ HasMethods (seen self) count trait_id }
+        ensures { IsTrue result ↔ IfSome trait_id (TakesReceiver (seen self)) }
+        ensures { result ≡ drop_impls (lang_id self.items.now) }
+        false
+        false
+        for fewer in 0..MAX_BUILT_IN_PARTS as usize {
+        for id in impls {
+        if let Some(id) = self.lang(LangItem::DropForCopy) {
+        if let Some(id) = self.lang(LangItem::DropForMut) {
+        if let Some(item) = self.find(id)
+        if let Some(item) = self.find(trait_id)
+        impls
+        impls.push(in_core_ops("impl-Drop-for-a-pin-mut-T".as_bytes()));
+        impls.push(in_core_ops("impl-Drop-for-T-N".as_bytes()));
+        let mut impls = Vec::with_capacity(MAX_BUILT_IN_PARTS as usize + 4);
+        let Some(id) = trait_id else {
+        None => false,
         self.find(id).is_none() || self.impl_shows(id) == trait_id
-    }
-}
-
-fn has_parameter(method: &Item) -> bool
+        self.has_methods(1, drop) && self.all_implement(Some(drop), &self.drop_impls())
+        self.takes_receiver(self.lang(LangItem::Fn))
+        Some(ty) => 1 < table.children_at(ty).len(),
+        true
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+    /// Where lowering looks for the library's impls of `Drop`.
     ensures { IsTrue result ↔ HasParameter method.now }
-{
+    ensures { result ≡ in_core_ops name.now }
+    ensures { result ≡ tuple_drop parts }
+    fn all_implement(self, trait_id: Option<ItemId>, impls: &[ItemId]) -> bool
+    fn implements_if_found(self, trait_id: Option<ItemId>, id: ItemId) -> bool
+    fn takes_receiver(self, trait_id: Option<ItemId>) -> bool
+    HasDropImpls, HasMethods, drop_impls, in_core_ops, tuple_drop
+    in_core_ops(&longest[.."impl-Drop-for".len() + 2 * parts])
+    ItemId::root("core").child("ops").child_by_bytes(name)
+    let longest = "impl-Drop-for-A-B-C-D-E-F-G-H-I-J-K-L-M-N-O-P-Q".as_bytes();
     let table = method.own_table();
     match type_of(method) {
-        Some(ty) => 1 < table.children_at(ty).len(),
-        None => false,
-    }
-}
-
-/// The id of `core`'s `Drop` for a tuple type with this many parts. An impl is named by the words of its
-/// header, and `tests/language/held_impls` checks these names.
-pub fn tuple_drop(parts: usize) -> ItemId
+    pub fn calls_take_receivers(self) -> bool
+    pub fn drop_impls(self) -> Vec<ItemId>
+    pub fn has_drop_impls(self, drop: ItemId) -> bool
+    pub fn has_methods(self, count: usize, trait_id: ItemId) -> bool
     requires { parts ≤ MAX_BUILT_IN_PARTS }
-    ensures { result ≡ tuple_drop parts }
-{
-    let longest = "impl-Drop-for-A-B-C-D-E-F-G-H-I-J-K-L-M-N-O-P-Q".as_bytes();
-    in_core_ops(&longest[.."impl-Drop-for".len() + 2 * parts])
-}
-
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.types.specs.Checks.Settled use
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Tests that the library has what lowering calls by name.
+/// header, and `tests/language/held_impls` checks these names.
+/// The id of `core`'s `Drop` for a tuple type with this many parts. An impl is named by the words of its
+fn has_parameter(method: &Item) -> bool
 fn in_core_ops(name: &[u8]) -> ItemId
-    ensures { result ≡ in_core_ops name.now }
+ghost {
+ghost { from Rattle.limits.specs.TheConstants use MAX_BUILT_IN_PARTS };
+ghost { from Rattle.types.specs.Checks.Declarable use CallsTakeReceivers, TakesReceiver };
+ghost { from Rattle.types.specs.Checks.Kinds use impl_shows };
+ghost { from Rattle.types.specs.Internal.Settling use HasParameter };
+ghost { from Rattle.types.specs.Internal.Viewing use seen };
+ghost { from Rattle.types.specs.Items use lang_id };
+ghost { from RattleLemmas.Options use IfSome, IsSome };
+ghost { from RattleLemmas.Quantifiers use All };
+ghost { from RattleLemmas.Tests use IsTrue };
+impl<'a> View<'a> {
+pub fn tuple_drop(parts: usize) -> ItemId
+use base::ItemId;
+use crate::{Item, ItemKind, LangItem};
+use limits::MAX_BUILT_IN_PARTS;
+use super::settled::type_of;
+use super::view::View;
 {
-    ItemId::root("core").child("ops").child_by_bytes(name)
+{
+{
 }
+}
+}
+}
+};

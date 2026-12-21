@@ -1,147 +1,90 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The conditions of `cfg`. The target fixes all but `test`, `debug_assertions` and the features.
 
-use crate::Error;
-use crate::token::{Tokens, starts_word};
-use base::{ItemId, Name};
-use syntax::Kind;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Tests {
-    Erased,
-    Kept,
-    /// Erased, in the build that one with tests is compared with.
-    Compared,
-}
 
-/// A dependency's test, which the harness calls as `krate::name`.
-#[derive(Clone, Drop)]
-pub struct TestBelow {
-    pub id: ItemId,
-    pub krate: Name,
-    pub name: Name,
-    /// Whether it has `io` clauses.
-    pub has_io: bool,
-}
 
-/// What a build chooses for one crate.
-#[derive(Clone, Drop)]
-pub struct Configuration {
-    pub tests: Tests,
-    /// Each value for which `feature = ".."` holds.
-    pub features: Vec<String>,
-    pub has_debug_assertions: bool,
-    /// The year of the edition that its `.rs` files are written for.
-    pub edition: u16,
-    /// What `env!` finds: each name, with its value.
-    pub variables: Vec<(String, String)>,
-    pub tests_below: Vec<TestBelow>,
-}
 
-impl Configuration {
-    const NEWEST_EDITION: u16 = 2024;
 
-    pub fn without_features(tests: Tests) -> Self {
-        Configuration {
-            tests,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                continue;
+                current = outer.pop().ok_or(Error::MalformedCondition)?;
+                current = Tally::new(Combiner::named(word)?);
+                found = Some(value.as_str());
+                let value = current.value()?;
+                list.push(tokens.spelling(index));
+                outer.push(current);
+                return true;
+                self.option(word, &mut words)?
+                value
+            "all" => Ok(Combiner::All),
+            "any" => Ok(Combiner::Any),
+            "debug_assertions" => self.has_debug_assertions(),
+            "not" => Ok(Combiner::Not),
+            "test" => self.configuration.tests == Tests::Kept,
+            "true" | "unix" => true,
+            _ => Err(Error::MalformedCondition),
+            _ => false,
+            all_hold: self.all_hold && holds,
+            all_hold: true,
+            any_holds: false,
+            any_holds: self.any_holds || holds,
+            combiner,
+            combiner: self.combiner,
+            Combiner::All | Combiner::Only => Ok(self.all_hold),
+            Combiner::Any => Ok(self.any_holds),
+            Combiner::Not => Ok(!self.any_holds),
+            Combiner::Not | Combiner::Only if self.count != 1 => Err(Error::MalformedCondition),
+            count: 0,
+            count: self.count.saturating_add(1),
+            current = current.with(value);
+            edition: Configuration::NEWEST_EDITION,
+            Err(Error::MalformedCondition)
             features: Vec::new(),
             has_debug_assertions: true,
-            edition: Configuration::NEWEST_EDITION,
-            variables: Vec::new(),
-            tests_below: Vec::new(),
-        }
-    }
-
-    /// Whether some temporaries are dropped later.
-    pub fn has_late_temporaries(&self) -> bool {
-        self.edition < 2024
-    }
-
-    /// The last value that was given counts.
-    pub(crate) fn variable(&self, name: &str) -> Option<&str> {
-        let mut found = None;
-        for (given, value) in &self.variables {
-            if given.as_str() == name {
-                found = Some(value.as_str());
-            }
-        }
-        found
-    }
-
-    fn has_feature(&self, name: &str) -> bool {
-        for feature in &self.features {
             if feature.as_str() == name {
-                return true;
-            }
-        }
-        false
-    }
-}
-
-/// Those of one file, and of what macros write there.
-#[derive(Clone, Copy)]
-pub struct Conditions<'a> {
-    pub configuration: &'a Configuration,
-    /// Whether the file can't have antt. Otherwise the only condition is `test`, on an item.
-    pub allows_any: bool,
-}
-
-impl Conditions<'_> {
-    /// Whether the condition in these tokens holds.
-    pub(crate) fn holds(self, tokens: &Tokens, first: usize, after: usize) -> Result<bool, Error> {
-        let mut words = Words::new(tokens, first, after);
-        if !self.allows_any && !(words.list.len() == 1 && words.peek() == "test") {
-            return Err(Error::OtherCondition);
-        }
-
-        let (mut outer, mut current) = (Vec::new(), Tally::new(Combiner::Only));
-        while !words.list.is_empty() {
-            let word = words.take();
+            if given.as_str() == name {
+            if let Kind::Plain(_) = tokens.at(index).kind {
             if word != ")" && words.eat("(") {
-                outer.push(current);
-                current = Tally::new(Combiner::named(word)?);
-                continue;
-            }
-
             let value = if word == ")" {
-                let value = current.value()?;
-                current = outer.pop().ok_or(Error::MalformedCondition)?;
-                value
-            } else {
-                self.option(word, &mut words)?
-            };
-            current = current.with(value);
-            words.end_operand()?;
-        }
-        current.value()
-    }
-
-    /// A file that can have antt always has them.
-    pub(crate) fn has_debug_assertions(self) -> bool {
-        self.configuration.has_debug_assertions || !self.allows_any
-    }
-
-    /// Whether `name` or `name = "value"` is set.
-    fn option(self, name: &str, words: &mut Words<'_>) -> Result<bool, Error> {
-        if !is_name(name) {
+            let word = words.take();
+            Ok(())
             return Err(Error::MalformedCondition);
-        }
-        if words.eat("=") {
+            return Err(Error::OtherCondition);
+            return false;
             return Ok(has_value(self.configuration, name, unquoted(words.take())?));
-        }
-        Ok(match name {
-            "test" => self.configuration.tests == Tests::Kept,
-            "debug_assertions" => self.has_debug_assertions(),
-            "true" | "unix" => true,
-            _ => false,
-        })
-    }
-}
-
-fn has_value(configuration: &Configuration, name: &str, value: &str) -> bool {
-    match name {
+            tests,
+            tests_below: Vec::new(),
+            variables: Vec::new(),
+            words.end_operand()?;
+            }
+            }
+            }
+            }
+            } else {
+            };
         "feature" => configuration.has_feature(value),
         "panic" => value == "abort",
         "target_abi" | "target_env" => value.is_empty(),
@@ -152,123 +95,180 @@ fn has_value(configuration: &Configuration, name: &str, value: &str) -> bool {
         "target_os" => value == "linux",
         "target_pointer_width" => value == "64",
         "target_vendor" => value == "unknown",
-        _ => false,
-    }
-}
-
-fn is_name(word: &str) -> bool {
-    for &byte in word.as_bytes() {
-        if !starts_word(byte) && !byte.is_ascii_digit() {
-            return false;
-        }
-    }
-    starts_word(word.as_bytes().first().copied().unwrap_or(0))
-}
-
-/// The text of a string literal that has no escapes.
-fn unquoted(word: &str) -> Result<&str, Error> {
-    if let Some(rest) = word.strip_prefix("\"")
-        && let Some(text) = rest.strip_suffix("\"")
         && !text.contains("\\")
-    {
-        return Ok(text);
-    }
-    Err(Error::MalformedCondition)
-}
-
-/// What is left of a condition, without the brackets of fragments.
-#[derive(Drop)]
-struct Words<'a> {
-    /// From the last to the first.
-    list: Vec<&'a str>,
-}
-
-impl<'a> Words<'a> {
-    fn new(tokens: &'a Tokens, first: usize, after: usize) -> Self {
-        let mut list = Vec::new();
+        && let Some(text) = rest.strip_suffix("\"")
+        _ => false,
+        Configuration {
+        current.value()
+        false
+        for (given, value) in &self.variables {
+        for feature in &self.features {
         for index in (first..after).rev() {
-            if let Kind::Plain(_) = tokens.at(index).kind {
-                list.push(tokens.spelling(index));
-            }
-        }
-        Words { list }
-    }
-
-    fn peek(&self) -> &'a str {
-        self.list.last().copied().unwrap_or("")
-    }
-
-    fn take(&mut self) -> &'a str {
-        self.list.pop().unwrap_or("")
-    }
-
-    fn eat(&mut self, word: &str) -> bool {
-        self.peek() == word && self.list.pop().is_some()
-    }
-
-    fn end_operand(&mut self) -> Result<(), Error> {
+        found
+        if !is_name(name) {
+        if !self.allows_any && !(words.list.len() == 1 && words.peek() == "test") {
+        if !starts_word(byte) && !byte.is_ascii_digit() {
         if self.eat(",") || matches!(self.peek(), ")" | "") {
-            Ok(())
-        } else {
-            Err(Error::MalformedCondition)
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Combiner {
-    All,
-    Any,
-    Not,
-    /// It stands around the whole condition.
-    Only,
-}
-
-impl Combiner {
-    fn named(name: &str) -> Result<Combiner, Error> {
+        if words.eat("=") {
+        let (mut outer, mut current) = (Vec::new(), Tally::new(Combiner::Only));
+        let mut found = None;
+        let mut list = Vec::new();
+        let mut words = Words::new(tokens, first, after);
         match name {
-            "all" => Ok(Combiner::All),
-            "any" => Ok(Combiner::Any),
-            "not" => Ok(Combiner::Not),
-            _ => Err(Error::MalformedCondition),
-        }
-    }
-}
-
-/// A combiner's operands so far.
-#[derive(Clone, Copy)]
-struct Tally {
-    combiner: Combiner,
-    count: usize,
-    all_hold: bool,
-    any_holds: bool,
-}
-
-impl Tally {
-    fn new(combiner: Combiner) -> Self {
-        Tally {
-            combiner,
-            count: 0,
-            all_hold: true,
-            any_holds: false,
-        }
-    }
-
-    fn with(self, holds: bool) -> Self {
-        Tally {
-            combiner: self.combiner,
-            count: self.count.saturating_add(1),
-            all_hold: self.all_hold && holds,
-            any_holds: self.any_holds || holds,
-        }
-    }
-
-    fn value(self) -> Result<bool, Error> {
         match self.combiner {
-            Combiner::Not | Combiner::Only if self.count != 1 => Err(Error::MalformedCondition),
-            Combiner::All | Combiner::Only => Ok(self.all_hold),
-            Combiner::Any => Ok(self.any_holds),
-            Combiner::Not => Ok(!self.any_holds),
+        Ok(match name {
+        return Ok(text);
+        self.configuration.has_debug_assertions || !self.allows_any
+        self.edition < 2024
+        self.list.last().copied().unwrap_or("")
+        self.list.pop().unwrap_or("")
+        self.peek() == word && self.list.pop().is_some()
+        Tally {
+        Tally {
+        while !words.list.is_empty() {
+        Words { list }
         }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        })
+    /// A file that can have antt always has them.
+    /// Each value for which `feature = ".."` holds.
+    /// Erased, in the build that one with tests is compared with.
+    /// From the last to the first.
+    /// It stands around the whole condition.
+    /// The last value that was given counts.
+    /// The year of the edition that its `.rs` files are written for.
+    /// What `env!` finds: each name, with its value.
+    /// Whether `name` or `name = "value"` is set.
+    /// Whether it has `io` clauses.
+    /// Whether some temporaries are dropped later.
+    /// Whether the condition in these tokens holds.
+    /// Whether the file can't have antt. Otherwise the only condition is `test`, on an item.
+    All,
+    all_hold: bool,
+    Any,
+    any_holds: bool,
+    combiner: Combiner,
+    Compared,
+    const NEWEST_EDITION: u16 = 2024;
+    count: usize,
+    Erased,
+    Err(Error::MalformedCondition)
+    fn eat(&mut self, word: &str) -> bool {
+    fn end_operand(&mut self) -> Result<(), Error> {
+    fn has_feature(&self, name: &str) -> bool {
+    fn named(name: &str) -> Result<Combiner, Error> {
+    fn new(combiner: Combiner) -> Self {
+    fn new(tokens: &'a Tokens, first: usize, after: usize) -> Self {
+    fn option(self, name: &str, words: &mut Words<'_>) -> Result<bool, Error> {
+    fn peek(&self) -> &'a str {
+    fn take(&mut self) -> &'a str {
+    fn value(self) -> Result<bool, Error> {
+    fn with(self, holds: bool) -> Self {
+    for &byte in word.as_bytes() {
+    if let Some(rest) = word.strip_prefix("\"")
+    Kept,
+    list: Vec<&'a str>,
+    match name {
+    Not,
+    Only,
+    pub allows_any: bool,
+    pub configuration: &'a Configuration,
+    pub edition: u16,
+    pub features: Vec<String>,
+    pub fn has_late_temporaries(&self) -> bool {
+    pub fn without_features(tests: Tests) -> Self {
+    pub has_debug_assertions: bool,
+    pub has_io: bool,
+    pub id: ItemId,
+    pub krate: Name,
+    pub name: Name,
+    pub tests: Tests,
+    pub tests_below: Vec<TestBelow>,
+    pub variables: Vec<(String, String)>,
+    pub(crate) fn has_debug_assertions(self) -> bool {
+    pub(crate) fn holds(self, tokens: &Tokens, first: usize, after: usize) -> Result<bool, Error> {
+    pub(crate) fn variable(&self, name: &str) -> Option<&str> {
+    starts_word(word.as_bytes().first().copied().unwrap_or(0))
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Drop)]
+#[derive(Clone, Drop)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The conditions of `cfg`. The target fixes all but `test`, `debug_assertions` and the features.
+/// A combiner's operands so far.
+/// A dependency's test, which the harness calls as `krate::name`.
+/// The text of a string literal that has no escapes.
+/// Those of one file, and of what macros write there.
+/// What a build chooses for one crate.
+/// What is left of a condition, without the brackets of fragments.
+enum Combiner {
+fn has_value(configuration: &Configuration, name: &str, value: &str) -> bool {
+fn is_name(word: &str) -> bool {
+fn unquoted(word: &str) -> Result<&str, Error> {
+impl Combiner {
+impl Conditions<'_> {
+impl Configuration {
+impl Tally {
+impl<'a> Words<'a> {
+pub enum Tests {
+pub struct Conditions<'a> {
+pub struct Configuration {
+pub struct TestBelow {
+struct Tally {
+struct Words<'a> {
+use base::{ItemId, Name};
+use crate::Error;
+use crate::token::{Tokens, starts_word};
+use syntax::Kind;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,8 +1,39 @@
+
+
+
+
+
+
+
+
+
+    (at : Placement it.declarations.target) × (first : Memory) × (initial_memory it at ≡ done first)
+    (crates : List CrateCode) (main : FunctionId) (claim : Input → Claim {κ, μ})
+    (system_calls : String → Option SystemCall) {Input : Type 0} (loader : Loader Input)
+    -- There is room for its statics beside the program's.
+    : Type (κ ⊔ μ) where
+    pub given : (input : Input) → StartsWith input → IsCorrect (loaded input) main (claim input)
+    pub is_given : loader.may_give input ≡ true
+    pub starts : (first : State) × Starts (loaded input) (main_call main) first
+    pub starts : (input : Input) × StartsWith input
+  -- Ill-formed MIR can abort as if it had run out of room, and so would meet any `ensures`.
+  -- The backend needs this: no static of the program points to one of the loader's.
+  abbrev pub loaded : Input → Program
+  loaded input = with_statics (loader.statics input) program
+  pub correct : IsCorrectForAllInputs loader (link target limits system_calls crates) main claim
+  pub exports : List StaticId  -- those that code may name
+  pub loads : LoadsAlone (link target limits system_calls crates)
+  pub may_give : Input → Bool
+  pub record IsCorrectForAllInputs {κ μ} (claim : Input → Claim {κ, μ}) : Type (κ ⊔ μ) where
+  pub record StartsWith (input : Input) : Type 0 where
+  pub statics : Input → List Static
+  pub typed : ProgramIsTyped target limits loader.exports crates
+-- A platform may give a program its input as more statics. A bare machine adds none.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The one statement that the compiler checks of a program.
-
+abbrev pub LoadsAlone : Program → Type 0
+abbrev pub with_statics : List Static → Program → Program
 from Prim.Native.String use String
 from RattleDenotation.Platform use SystemCall
 from RattleDenotation.Program use Program
@@ -20,39 +51,8 @@ from std.Bool use Bool, true
 from std.List use List, ◌++◌
 from std.Option use Option
 from std.Path use ◌≡◌
-
--- A platform may give a program its input as more statics. A bare machine adds none.
-pub record Loader (Input : Type 0) : Type 0 where
-  pub may_give : Input → Bool
-  pub statics : Input → List Static
-  pub exports : List StaticId  -- those that code may name
-
-abbrev pub with_statics : List Static → Program → Program
-with_statics more program = record program { statics = program.statics ++ more }
-
-mod _ {Input : Type 0} (loader : Loader Input) (program : Program) (main : FunctionId) where
-  abbrev pub loaded : Input → Program
-  loaded input = with_statics (loader.statics input) program
-
-  pub record StartsWith (input : Input) : Type 0 where
-    pub is_given : loader.may_give input ≡ true
-    -- There is room for its statics beside the program's.
-    pub starts : (first : State) × Starts (loaded input) (main_call main) first
-
-  pub record IsCorrectForAllInputs {κ μ} (claim : Input → Claim {κ, μ}) : Type (κ ⊔ μ) where
-    pub starts : (input : Input) × StartsWith input
-    pub given : (input : Input) → StartsWith input → IsCorrect (loaded input) main (claim input)
-
-abbrev pub LoadsAlone : Program → Type 0
 LoadsAlone it =
-    (at : Placement it.declarations.target) × (first : Memory) × (initial_memory it at ≡ done first)
-
+mod _ {Input : Type 0} (loader : Loader Input) (program : Program) (main : FunctionId) where
 pub record IsVerified {κ μ} (target : Target) (limits : CompilationConfig)
-    (system_calls : String → Option SystemCall) {Input : Type 0} (loader : Loader Input)
-    (crates : List CrateCode) (main : FunctionId) (claim : Input → Claim {κ, μ})
-    : Type (κ ⊔ μ) where
-  -- Ill-formed MIR can abort as if it had run out of room, and so would meet any `ensures`.
-  pub typed : ProgramIsTyped target limits loader.exports crates
-  -- The backend needs this: no static of the program points to one of the loader's.
-  pub loads : LoadsAlone (link target limits system_calls crates)
-  pub correct : IsCorrectForAllInputs loader (link target limits system_calls crates) main claim
+pub record Loader (Input : Type 0) : Type 0 where
+with_statics more program = record program { statics = program.statics ++ more }

@@ -1,121 +1,121 @@
+
+
+
+
+
+
+
+
+
+
+                && let Region::Origin(renamed) = relations.tables.region(to)
+                None => relations.tables.search_backward(),
+                None => relations.tables.search_forward(),
+                return Some(renamed);
+                Some(longer) => relations.flow(longer, copy),
+                Some(shorter) => relations.flow(copy, shorter),
+            if relations.tables.region(from) == Region::Origin(origin)
+            let new = self.region(relations, old);
+            let old = relations.tables.region(id);
+            match self.known(relations, found) {
+            match self.known(relations, found) {
+            relations.tables.push_region(new);
+            return known;
+            return region;
+            return Some(origin);
+            {
+            || matches!(relations.tables.holder(origin), Holder::Caller)
+            }
+            }
+            }
+        copy
+        ensures grows { Grows relations.old.tables relations.new.tables }
+        ensures grows { Grows relations.old.tables relations.new.tables }
+        ensures grows { Grows relations.old.tables relations.new.tables }
+        ensures len { len regions ≤ len result }
+        ensures valid { HasOrigin relations.new.tables result }
+        ensures valid { IsRegion relations.new.tables result }
+        ensures valid { result.end ≤ relations.new.tables.regions }
+        ensures { Grows relations.old.tables relations.new.tables }
+        ensures { Grows relations.old.tables relations.new.tables }
+        ensures { IfSome result (HasOrigin relations.now.tables) }
+        if let Some(known) = self.known(relations, origin) {
+        if origin.index() < self.first.index()
+        let (mut old, mut new) = (self.old, self.new);
+        let (start, mut rest) = (relations.tables.next_region(), regions);
+        let copy = relations.tables.add_origin(Holder::Statement);
+        let Region::Origin(origin) = region else {
+        None
+        Region::Origin(self.origin(relations, origin))
+        relations.kept.is_in_doubt = true;
+        relations.tables.regions_since(start)
+        relations.tables.start_search(origin);
+        relations.tables.start_search(origin);
+        relations.unheld.note_copy(regions, start);
+        requires copy { HasOrigin relations.old.tables copy }
+        requires copy { HasOrigin relations.old.tables copy }
+        requires ids { IsRenaming relations.now.tables self }
+        requires ids { IsRenaming relations.old.tables self }
+        requires ids { IsRenaming relations.old.tables self }
+        requires ids { IsRenaming relations.old.tables self }
+        requires ids { IsRenaming relations.old.tables self }
+        requires ids { IsRenaming relations.old.tables self }
+        requires origin { HasOrigin relations.now.tables origin }
+        requires origin { HasOrigin relations.old.tables origin }
+        requires origin { HasOrigin relations.old.tables origin }
+        requires origin { HasOrigin relations.old.tables origin }
+        requires region { IsRegion relations.old.tables region }
+        requires regions { regions.end ≤ relations.old.tables.regions }
+        self.copy_flows_from(relations, origin, copy);
+        self.copy_flows_into(relations, origin, copy);
+        while let (Some(from), Some(to)) = (old.pop_front(), new.pop_front()) {
+        while let Some(found) = relations.tables.next_found() {
+        while let Some(found) = relations.tables.next_found() {
+        while let Some(id) = rest.pop_front() {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+    /// An origin that was inferred under the `for<..>` gets a copy with the same flows.
+    /// The origins from this one on were made under the `for<..>`.
+    /// What stands for an origin that needs no copy.
+    fn copy_flows_from(self, relations: &mut Relations, origin: OriginId, copy: OriginId)
+    fn copy_flows_into(self, relations: &mut Relations, origin: OriginId, copy: OriginId)
+    fn known(self, relations: &Relations, origin: OriginId) -> Option<OriginId>
+    fn region(self, relations: &mut Relations, region: Region) -> Region
+    pub first: OriginId,
+    pub fn origin(self, relations: &mut Relations, origin: OriginId) -> OriginId
+    pub fn regions(self, relations: &mut Relations, regions: Regions) -> Regions
+    pub new: Regions,
+    pub old: Regions,
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Moves regions from the lifetimes at which a `for<..>` was opened to those of another use.
-
+/// Puts each of `new` in place of the one that `old` has at its position.
 ghost { from Rattle.borrowck.specs.Ids.Rows use len };
 ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasOrigin, IsRegion, IsRenaming };
 ghost { from RattleLemmas.Options use IfSome };
-
+impl Renaming {
+pub struct Renaming {
 use crate::ids::OriginId;
 use crate::origins::Holder;
 use crate::regions::{Region, Regions, Relations};
-
-/// Puts each of `new` in place of the one that `old` has at its position.
-#[derive(Clone, Copy)]
-pub struct Renaming {
-    pub old: Regions,
-    pub new: Regions,
-    /// The origins from this one on were made under the `for<..>`.
-    pub first: OriginId,
 }
-
-impl Renaming {
-    pub fn regions(self, relations: &mut Relations, regions: Regions) -> Regions
-        requires ids { IsRenaming relations.old.tables self }
-        requires regions { regions.end ≤ relations.old.tables.regions }
-        ensures grows { Grows relations.old.tables relations.new.tables }
-        ensures valid { result.end ≤ relations.new.tables.regions }
-        ensures len { len regions ≤ len result }
-    {
-        let (start, mut rest) = (relations.tables.next_region(), regions);
-        relations.unheld.note_copy(regions, start);
-        while let Some(id) = rest.pop_front() {
-            let old = relations.tables.region(id);
-            let new = self.region(relations, old);
-            relations.tables.push_region(new);
-        }
-        relations.tables.regions_since(start)
-    }
-
-    fn region(self, relations: &mut Relations, region: Region) -> Region
-        requires ids { IsRenaming relations.old.tables self }
-        requires region { IsRegion relations.old.tables region }
-        ensures grows { Grows relations.old.tables relations.new.tables }
-        ensures valid { IsRegion relations.new.tables result }
-    {
-        let Region::Origin(origin) = region else {
-            return region;
-        };
-        Region::Origin(self.origin(relations, origin))
-    }
-
-    /// An origin that was inferred under the `for<..>` gets a copy with the same flows.
-    pub fn origin(self, relations: &mut Relations, origin: OriginId) -> OriginId
-        requires ids { IsRenaming relations.old.tables self }
-        requires origin { HasOrigin relations.old.tables origin }
-        ensures grows { Grows relations.old.tables relations.new.tables }
-        ensures valid { HasOrigin relations.new.tables result }
-    {
-        if let Some(known) = self.known(relations, origin) {
-            return known;
-        }
-        relations.kept.is_in_doubt = true;
-        let copy = relations.tables.add_origin(Holder::Statement);
-        self.copy_flows_from(relations, origin, copy);
-        self.copy_flows_into(relations, origin, copy);
-        copy
-    }
-
-    /// What stands for an origin that needs no copy.
-    fn known(self, relations: &Relations, origin: OriginId) -> Option<OriginId>
-        requires ids { IsRenaming relations.now.tables self }
-        requires origin { HasOrigin relations.now.tables origin }
-        ensures { IfSome result (HasOrigin relations.now.tables) }
-    {
-        let (mut old, mut new) = (self.old, self.new);
-        while let (Some(from), Some(to)) = (old.pop_front(), new.pop_front()) {
-            if relations.tables.region(from) == Region::Origin(origin)
-                && let Region::Origin(renamed) = relations.tables.region(to)
-            {
-                return Some(renamed);
-            }
-        }
-        if origin.index() < self.first.index()
-            || matches!(relations.tables.holder(origin), Holder::Caller)
-        {
-            return Some(origin);
-        }
-        None
-    }
-
-    fn copy_flows_from(self, relations: &mut Relations, origin: OriginId, copy: OriginId)
-        requires ids { IsRenaming relations.old.tables self }
-        requires origin { HasOrigin relations.old.tables origin }
-        requires copy { HasOrigin relations.old.tables copy }
-        ensures { Grows relations.old.tables relations.new.tables }
-    {
-        relations.tables.start_search(origin);
-        while let Some(found) = relations.tables.next_found() {
-            match self.known(relations, found) {
-                Some(shorter) => relations.flow(copy, shorter),
-                None => relations.tables.search_forward(),
-            }
-        }
-    }
-
-    fn copy_flows_into(self, relations: &mut Relations, origin: OriginId, copy: OriginId)
-        requires ids { IsRenaming relations.old.tables self }
-        requires origin { HasOrigin relations.old.tables origin }
-        requires copy { HasOrigin relations.old.tables copy }
-        ensures { Grows relations.old.tables relations.new.tables }
-    {
-        relations.tables.start_search(origin);
-        while let Some(found) = relations.tables.next_found() {
-            match self.known(relations, found) {
-                Some(longer) => relations.flow(longer, copy),
-                None => relations.tables.search_backward(),
-            }
-        }
-    }
 }

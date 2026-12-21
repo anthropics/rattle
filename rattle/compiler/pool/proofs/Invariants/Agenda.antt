@@ -1,11 +1,11 @@
+
+
+    (generics : _) → goal.agenda-impl-Shared-A-run_ready-given {0} generics
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub agenda-impl-Shared-A-run_ready :
+agenda-impl-Shared-A-run_ready generics = record { loop-job = λ now. Unit }
+from Prim.Native.Nat use ◌-◌
 from RattleGenerated.Prelude use ThisTarget
 mod Agenda {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
 use Rattle.pool.crate.given {𝓁} as goal
-
-abbrev pub agenda-impl-Shared-A-run_ready :
-    (generics : _) → goal.agenda-impl-Shared-A-run_ready-given {0} generics
-agenda-impl-Shared-A-run_ready generics = record { loop-job = λ now. Unit }

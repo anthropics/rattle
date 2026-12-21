@@ -1,174 +1,174 @@
--- Copyright (c) 2022 Rémy Degenne. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
--- Modified by Anthropic, 2026-12-13
---
--- # Bochner integrals of kernels
 
-use mathlib.Analysis.Normed.Group.Real.Real
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Measure use
-    add_groups, basics, measures, normed_groups, real_line, sets
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
-use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use
-    integral, integral-dirac, integral-dirac', integral-zero, integral_congr_ae, set_integral-dirac,
-    set_integral-dirac', ∫∂, ∫∈∂
-from mathlib.MeasureTheory.Measure.Real use measure_real_nonneg
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
-use mathlib.Order.Filter.Defs.Filter
-from mathlib.Prelude.Algebra use
-    IsOrderedAddMonoid-to_add_left_mono, NegZeroClass-to_zero, abs_of_nonneg
-from mathlib.Prelude.Analysis use
-    NormedAddCommGroup, NormedSpace, Real-normed_add_comm_group, Real-normed_field,
-    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
-from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, fun_ext, in_all, in_eq, 𝟘, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Decidable, DecidablePred, Set, ite-eq_left, ite-eq_right, if◌then◌else◌
-from mathlib.Prelude.Measure use
-    Measurable, MeasurableSet, MeasurableSingletonClass, MeasurableSpace, Measure, ae, ae_of_all,
-    ∀ᵐ, ◌=ᵐᵖ⟨◌⟩◌
-from mathlib.Prelude.Topology use
-    CompleteSpace, EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ
-from mathlib.Probability.Kernel.Defs use IsFiniteKernel, IsMarkovKernel, Kernel
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_real
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real_mono
-pub mod Kernel where
-  pub from mathlib.Probability.Kernel.Basic.Kernel use
-      const, const_apply, deterministic, deterministic_apply, restrict, restrict_apply
-  pub from mathlib.Probability.Kernel.Defs.Kernel use
-      Measurable-coe, bound, bound-ne-top, measure-le-bound
-  unfoldable pub from mathlib.Probability.Kernel.Basic.Kernel use piecewise
-mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-to_real
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Measurable use
-      aestrongly_measurable
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict-restrict'
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
-mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator, indicator_of_mem, indicator_of_not_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-mod Root where
-  pub from mathlib.Probability.Kernel.Defs use IsFiniteKernel, IsMarkovKernel
 
-pub mod Kernel where
-  pub mod IsFiniteKernel where
-    pub integrable {ℓ₁ ℓ₂} :
-        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-        ⦃mβ : MeasurableSpace β⦄ (μ : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ (κ : Kernel α β)
-        ⦃fkκ : Root.IsFiniteKernel κ⦄ {s : Set β} (hs : MeasurableSet s)
-        → Integrable (λ x. Measure.real (⟦ κ ⟧ x) s) μ
-    unfolding Measure.real
-    integrable μ κ {s} hs =
-        Integrable.mono' (Integrable.const (EnnReal.to_real (bound κ)))
-          (Measurable.aestrongly_measurable (Measurable.EnnReal-to_real (Measurable-coe κ hs)))
-          (ae_of_all μ λ x.
-            rw (Real.norm-eq-abs, abs_of_nonneg measure_real_nonneg)
-              (EnnReal.to_real_mono (bound-ne-top κ) (measure-le-bound κ x s)))
 
-  pub mod IsMarkovKernel where
-    pub integrable {ℓ₁ ℓ₂} :
-        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-        ⦃mβ : MeasurableSpace β⦄ (μ : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ (κ : Kernel α β)
-        ⦃mkκ : Root.IsMarkovKernel κ⦄ {s : Set β} (hs : MeasurableSet s)
-        → Integrable (λ x. Measure.real (⟦ κ ⟧ x) s) μ
-    integrable μ κ hs = IsFiniteKernel.integrable μ κ hs
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
-      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {κ : Kernel α β} where
-    pub integral_congr_ae₂ :
-        {f g : α → β → E} {μ : Measure α} (h : ∀ᵐ μ λ (a : α). f a =ᵐᵖ⟨ ⟦ κ ⟧ a ⟩ g a)
-        → ∫∂ μ (λ a. ∫∂ (⟦ κ ⟧ a) (f a)) ≡ ∫∂ μ λ a. ∫∂ (⟦ κ ⟧ a) (g a)
-    unfolding EventuallyEqᵖ Eventuallyᵖ Set.Unwrapᵖ ◌∈ᵖ◌
-    integral_congr_ae₂ {f} {μ} h = integral_congr_ae (
-        Filter.mp_mem {f = ae μ} h
-          (Filter.univ-mem' {f = ae μ} λ a. in_all λ ha. in_eq (integral_congr_ae ha)))
 
-    pub integral-indicator₂ : (f : α → β → E) (s : Set α) (a : α)
-        → ∫∂ (⟦ κ ⟧ a) (λ y. Set.indicator s (λ x. f x y) a)
-          ≡ Set.indicator s (λ x. ∫∂ (⟦ κ ⟧ x) (f x)) a
-    integral-indicator₂ f s a =
-        by_em (a ∈ s)
-          (λ ha.
-            rw (Set.indicator_of_mem ha)
+
+
+
+
+
+
+
+
+
+
+
               (ap (integral (⟦ κ ⟧ a)) (fun_ext λ y. Set.indicator_of_mem ha λ x. f x y)))
-          λ ha. rw (Set.indicator_of_not_mem ha) (
+              (EnnReal.to_real_mono (bound-ne-top κ) (measure-le-bound κ x s)))
             ap (integral (⟦ κ ⟧ a)) (fun_ext λ y. Set.indicator_of_not_mem ha λ x. f x y)
+            rw (Real.norm-eq-abs, abs_of_nonneg measure_real_nonneg)
+            rw (Set.indicator_of_mem ha)
             ∙ integral-zero β E)
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+          (ae_of_all μ λ x.
+          (Filter.univ-mem' {f = ae μ} λ a. in_all λ ha. in_eq (integral_congr_ae ha)))
+          (Measurable.aestrongly_measurable (Measurable.EnnReal-to_real (Measurable-coe κ hs)))
+          (λ ha.
+          λ h. rw (ite-eq_right h, ite-eq_right h)
+          λ h. rw (ite-eq_right h, ite-eq_right h)
+          λ ha. rw (Set.indicator_of_not_mem ha) (
+          ≡ (if a ∈ᵖ s then ∫∈∂ t (⟦ κ ⟧ a) g else ∫∈∂ t (⟦ η ⟧ a) g)
+          ≡ Set.indicator s (λ x. ∫∂ (⟦ κ ⟧ x) (f x)) a
+        (hs : MeasurableSet s) ⦃dsg : Decidable (g a ∈ᵖ s)⦄
+        (s : Set β) ⦃dsg : Decidable (g a ∈ᵖ s)⦄
+        by_em (a ∈ s)
+        by_em (El (a ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h))
+        by_em (El (a ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h))
+        Filter.mp_mem {f = ae μ} h
+        Integrable.mono' (Integrable.const (EnnReal.to_real (bound κ)))
+        rw (deterministic_apply hg a, integral-dirac' f (g a) hf)
+        rw (deterministic_apply hg a, set_integral-dirac f (g a) s)
+        rw (deterministic_apply hg a, set_integral-dirac' hf (g a) hs)
+        {f : β → E} {a : α} {g : α → β} (hg : Measurable g) (hf : StronglyMeasurable f)
+        {f : β → E} {a : α} {g : α → β} (hg : Measurable g) (hf : StronglyMeasurable f) {s : Set β}
+        {f : β → E} {a : α} {μ : Measure β} {s : Set β} → ∫∈∂ s (⟦ const α μ ⟧ a) f ≡ ∫∈∂ s μ f
+        {f g : α → β → E} {μ : Measure α} (h : ∀ᵐ μ λ (a : α). f a =ᵐᵖ⟨ ⟦ κ ⟧ a ⟩ g a)
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+        {κ : Kernel α β} {f : β → E} {a : α} {s : Set β} (hs : MeasurableSet s) (t : Set β)
+        {κ η : Kernel α β} {s : Set α} {hs : MeasurableSet s}
+        {κ η : Kernel α β} {s : Set α} {hs : MeasurableSet s}
+        → Integrable (λ x. Measure.real (⟦ κ ⟧ x) s) μ
+        → Integrable (λ x. Measure.real (⟦ κ ⟧ x) s) μ
+        → ∫∂ (⟦ deterministic g hg ⟧ a) f ≡ f (g a)
+        → ∫∂ (⟦ deterministic g hg ⟧ a) f ≡ f (g a)
+        → ∫∂ (⟦ piecewise hs κ η ⟧ a) g ≡ (if a ∈ᵖ s then ∫∂ (⟦ κ ⟧ a) g else ∫∂ (⟦ η ⟧ a) g)
+        → ∫∂ (⟦ restrict κ hs ⟧ a) f ≡ ∫∈∂ s (⟦ κ ⟧ a) f
+        → ∫∂ (⟦ κ ⟧ a) (λ y. Set.indicator s (λ x. f x y) a)
+        → ∫∂ μ (λ a. ∫∂ (⟦ κ ⟧ a) (f a)) ≡ ∫∂ μ λ a. ∫∂ (⟦ κ ⟧ a) (g a)
+        → ∫∈∂ s (⟦ deterministic g hg ⟧ a) f ≡ (if g a ∈ᵖ s then f (g a) else 𝟘)
+        → ∫∈∂ s (⟦ deterministic g hg ⟧ a) f ≡ (if g a ∈ᵖ s then f (g a) else 𝟘)
+        → ∫∈∂ t (⟦ piecewise hs κ η ⟧ a) g
+        → ∫∈∂ t (⟦ restrict κ hs ⟧ a) f ≡ ∫∈∂ (t ∩ s) (⟦ κ ⟧ a) f
+        ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (a : α) (g : β → E)
+        ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (a : α) (g : β → E) (t : Set β)
+        ⦃fkκ : Root.IsFiniteKernel κ⦄ {s : Set β} (hs : MeasurableSet s)
+        ⦃mkκ : Root.IsMarkovKernel κ⦄ {s : Set β} (hs : MeasurableSet s)
+        ⦃msβ : MeasurableSingletonClass β⦄ {f : β → E} {a : α} {g : α → β} (hg : Measurable g)
+        ⦃msβ : MeasurableSingletonClass β⦄ {f : β → E} {a : α} {g : α → β} (hg : Measurable g)
+        ⦃mβ : MeasurableSpace β⦄ (μ : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ (κ : Kernel α β)
+        ⦃mβ : MeasurableSpace β⦄ (μ : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ (κ : Kernel α β)
+      aestrongly_measurable
+      const, const_apply, deterministic, deterministic_apply, restrict, restrict_apply
+      indicator, indicator_of_mem, indicator_of_not_mem
+      Measurable-coe, bound, bound-ne-top, measure-le-bound
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {κ : Kernel α β} where
+      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
       ⦃mβ : MeasurableSpace β⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
       ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ where
-    pub integral-deterministic' :
-        {f : β → E} {a : α} {g : α → β} (hg : Measurable g) (hf : StronglyMeasurable f)
-        → ∫∂ (⟦ deterministic g hg ⟧ a) f ≡ f (g a)
-    integral-deterministic' {f} {a} {g} hg hf =
-        rw (deterministic_apply hg a, integral-dirac' f (g a) hf)
-
-    pub integral-deterministic :
-        ⦃msβ : MeasurableSingletonClass β⦄ {f : β → E} {a : α} {g : α → β} (hg : Measurable g)
-        → ∫∂ (⟦ deterministic g hg ⟧ a) f ≡ f (g a)
-    integral-deterministic {f} {a} {g} hg = rw (deterministic_apply hg a, integral-dirac f (g a))
-
-    pub set_integral-deterministic' :
-        {f : β → E} {a : α} {g : α → β} (hg : Measurable g) (hf : StronglyMeasurable f) {s : Set β}
-        (hs : MeasurableSet s) ⦃dsg : Decidable (g a ∈ᵖ s)⦄
-        → ∫∈∂ s (⟦ deterministic g hg ⟧ a) f ≡ (if g a ∈ᵖ s then f (g a) else 𝟘)
-    set_integral-deterministic' {a} {g} hg hf hs =
-        rw (deterministic_apply hg a, set_integral-dirac' hf (g a) hs)
-
-    pub set_integral-deterministic :
-        ⦃msβ : MeasurableSingletonClass β⦄ {f : β → E} {a : α} {g : α → β} (hg : Measurable g)
-        (s : Set β) ⦃dsg : Decidable (g a ∈ᵖ s)⦄
-        → ∫∈∂ s (⟦ deterministic g hg ⟧ a) f ≡ (if g a ∈ᵖ s then f (g a) else 𝟘)
-    set_integral-deterministic {f} {a} {g} hg s =
-        rw (deterministic_apply hg a, set_integral-dirac f (g a) s)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
-      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
-    pub integral-const : {f : β → E} {a : α} {μ : Measure β} → ∫∂ (⟦ const α μ ⟧ a) f ≡ ∫∂ μ f
+    add_groups, basics, measures, normed_groups, real_line, sets
+    Coded, El, ap, by_em, fun_ext, in_all, in_eq, 𝟘, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ⟦◌⟧
+    CompleteSpace, EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ
+    Decidable, DecidablePred, Set, ite-eq_left, ite-eq_right, if◌then◌else◌
+    integrable μ κ hs = IsFiniteKernel.integrable μ κ hs
+    integrable μ κ {s} hs =
+    integral, integral-dirac, integral-dirac', integral-zero, integral_congr_ae, set_integral-dirac,
     integral-const {a} {μ} = rw (const_apply μ a)
-
-    pub set_integral-const :
-        {f : β → E} {a : α} {μ : Measure β} {s : Set β} → ∫∈∂ s (⟦ const α μ ⟧ a) f ≡ ∫∈∂ s μ f
-    set_integral-const {a} {μ} = rw (const_apply μ a)
-
-    pub integral-restrict : {κ : Kernel α β} {f : β → E} {a : α} {s : Set β} (hs : MeasurableSet s)
-        → ∫∂ (⟦ restrict κ hs ⟧ a) f ≡ ∫∈∂ s (⟦ κ ⟧ a) f
-    integral-restrict {κ} {a} hs = rw (restrict_apply κ hs a)
-
-    pub set_integral-restrict :
-        {κ : Kernel α β} {f : β → E} {a : α} {s : Set β} (hs : MeasurableSet s) (t : Set β)
-        → ∫∈∂ t (⟦ restrict κ hs ⟧ a) f ≡ ∫∈∂ (t ∩ s) (⟦ κ ⟧ a) f
-    set_integral-restrict {κ} {a} hs t = rw (restrict_apply κ hs a, Measure.restrict-restrict' hs)
-
-    pub integral-piecewise :
-        {κ η : Kernel α β} {s : Set α} {hs : MeasurableSet s}
-        ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (a : α) (g : β → E)
-        → ∫∂ (⟦ piecewise hs κ η ⟧ a) g ≡ (if a ∈ᵖ s then ∫∂ (⟦ κ ⟧ a) g else ∫∂ (⟦ η ⟧ a) g)
-    unfolding DFunLike.coe piecewise
+    integral-deterministic {f} {a} {g} hg = rw (deterministic_apply hg a, integral-dirac f (g a))
+    integral-deterministic' {f} {a} {g} hg hf =
+    integral-indicator₂ f s a =
     integral-piecewise {s} a g =
-        by_em (El (a ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h))
-          λ h. rw (ite-eq_right h, ite-eq_right h)
-
-    pub set_integral-piecewise :
-        {κ η : Kernel α β} {s : Set α} {hs : MeasurableSet s}
-        ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (a : α) (g : β → E) (t : Set β)
-        → ∫∈∂ t (⟦ piecewise hs κ η ⟧ a) g
-          ≡ (if a ∈ᵖ s then ∫∈∂ t (⟦ κ ⟧ a) g else ∫∈∂ t (⟦ η ⟧ a) g)
-    unfolding DFunLike.coe piecewise
-    set_integral-piecewise {s} a g t =
-        by_em (El (a ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h))
-          λ h. rw (ite-eq_right h, ite-eq_right h)
-
--- ── rulesets
-pub ruleset simps = (Kernel.set_integral-deterministic, Kernel.integral-const,
+    integral-restrict {κ} {a} hs = rw (restrict_apply κ hs a)
+    integral_congr_ae₂ {f} {μ} h = integral_congr_ae (
+    IsOrderedAddMonoid-to_add_left_mono, NegZeroClass-to_zero, abs_of_nonneg
     Kernel.integral-deterministic, Kernel.set_integral-const, Kernel.integral-restrict,
     Kernel.set_integral-restrict)
+    Measurable, MeasurableSet, MeasurableSingletonClass, MeasurableSpace, Measure, ae, ae_of_all,
+    NormedAddCommGroup, NormedSpace, Real-normed_add_comm_group, Real-normed_field,
+    pub integrable {ℓ₁ ℓ₂} :
+    pub integrable {ℓ₁ ℓ₂} :
+    pub integral-const : {f : β → E} {a : α} {μ : Measure β} → ∫∂ (⟦ const α μ ⟧ a) f ≡ ∫∂ μ f
+    pub integral-deterministic :
+    pub integral-deterministic' :
+    pub integral-indicator₂ : (f : α → β → E) (s : Set α) (a : α)
+    pub integral-piecewise :
+    pub integral-restrict : {κ : Kernel α β} {f : β → E} {a : α} {s : Set β} (hs : MeasurableSet s)
+    pub integral_congr_ae₂ :
+    pub set_integral-const :
+    pub set_integral-deterministic :
+    pub set_integral-deterministic' :
+    pub set_integral-piecewise :
+    pub set_integral-restrict :
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
+    set_integral-const {a} {μ} = rw (const_apply μ a)
+    set_integral-deterministic {f} {a} {g} hg s =
+    set_integral-deterministic' {a} {g} hg hf hs =
+    set_integral-dirac', ∫∂, ∫∈∂
+    set_integral-piecewise {s} a g t =
+    set_integral-restrict {κ} {a} hs t = rw (restrict_apply κ hs a, Measure.restrict-restrict' hs)
+    unfolding DFunLike.coe piecewise
+    unfolding DFunLike.coe piecewise
+    unfolding EventuallyEqᵖ Eventuallyᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+    unfolding Measure.real
+    ∀ᵐ, ◌=ᵐᵖ⟨◌⟩◌
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
+  pub from mathlib.Algebra.Notation.Indicator.Set use
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_real
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real_mono
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-to_real
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Measurable use
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict-restrict'
+  pub from mathlib.Probability.Kernel.Basic.Kernel use
+  pub from mathlib.Probability.Kernel.Defs use IsFiniteKernel, IsMarkovKernel
+  pub from mathlib.Probability.Kernel.Defs.Kernel use
+  pub mod IsFiniteKernel where
+  pub mod IsMarkovKernel where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+  unfoldable pub from mathlib.Probability.Kernel.Basic.Kernel use piecewise
+--
+-- # Bochner integrals of kernels
+-- Authors: Rémy Degenne
+-- Copyright (c) 2022 Rémy Degenne. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+from mathlib.Instances.Parts.Measure use
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+from mathlib.MeasureTheory.Measure.Real use measure_real_nonneg
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Measure use
+from mathlib.Prelude.Topology use
+from mathlib.Probability.Kernel.Defs use IsFiniteKernel, IsMarkovKernel, Kernel
+mod EnnReal where
+mod Measurable where
+mod Measure where
+mod Root where
+mod Set where
+pub mod Kernel where
+pub mod Kernel where
+pub ruleset simps = (Kernel.set_integral-deterministic, Kernel.integral-const,
+use mathlib.Analysis.Normed.Group.Real.Real
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
+use mathlib.Order.Filter.Defs.Filter

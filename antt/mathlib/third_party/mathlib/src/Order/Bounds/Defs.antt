@@ -1,285 +1,285 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Yury Kudryashov, Yuyang Zhao
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      let instance i = to_inf_set in (s : Set α) (a : α) → IsGlb s a → IsGlb s (s_inf s)
+      let instance i = to_sup_set in (s : Set α) (a : α) → IsLub s a → IsLub s (s_sup s)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃i : OrderInfSet α⦄ (s : Set α) (a : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃i : OrderSupSet α⦄ (s : Set α) (a : α)
+      → IsGlb s (s_inf s)
+      → IsGlb s a
+      → IsLub s (s_sup s)
+      → IsLub s a
+    Coded, El, Le, code_of, codes, dec, enc, in_exists, out_and, out_ex, Ω, ∀ᵖ, ∃, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌,
+    fold h = enc h
+    fold h = in_exists h
+    fold h = in_exists h
+    fold h = IsGreatest.fold h
+    fold h = IsLeast.fold h
+    pub fold : (h : (x : α) → ∃ λ (y : α). y ∈ s × y ≤ x) → IsCoinitial s
+    pub fold : (h : a ∈ lower_bounds s × a ∈ upper_bounds (lower_bounds s)) → IsGlb s a
+    pub fold : (h : a ∈ upper_bounds s × a ∈ lower_bounds (upper_bounds s)) → IsLub s a
+    pub fold : (h : ∃ λ (x : α). x ∈ lower_bounds s) → BddBelow s
+    pub fold : (h : ∃ λ (x : α). x ∈ upper_bounds s) → BddAbove s
+    pub «unfold» : (h : BddAbove s) → ∃ λ (x : α). x ∈ upper_bounds s
+    pub «unfold» : (h : BddBelow s) → ∃ λ (x : α). x ∈ lower_bounds s
+    pub «unfold» : (h : IsCoinitial s) (x : α) → ∃ λ (y : α). y ∈ s × y ≤ x
+    pub «unfold» : (h : IsGlb s a) → a ∈ lower_bounds s × a ∈ upper_bounds (lower_bounds s)
+    pub «unfold» : (h : IsLub s a) → a ∈ upper_bounds s × a ∈ lower_bounds (upper_bounds s)
+    unfolding BddAboveᵖ Set.Nonemptyᵖ
+    unfolding BddAboveᵖ Set.Nonemptyᵖ
+    unfolding BddBelowᵖ Set.Nonemptyᵖ
+    unfolding BddBelowᵖ Set.Nonemptyᵖ
+    unfolding IsCoinitialᵖ
+    unfolding IsCoinitialᵖ
+    unfolding IsGlbᵖ
+    unfolding IsGlbᵖ
+    unfolding IsLubᵖ
+    unfolding IsLubᵖ
+    {α : Type ℓ} ⦃leα : Le α⦄ ⦃i : OrderInfSet α⦄ → InfSet α
+    {α : Type ℓ} ⦃leα : Le α⦄ ⦃i : OrderSupSet α⦄ → SupSet α
+    «unfold» h = dec h
+    «unfold» h = IsGreatest.unfold h
+    «unfold» h = IsLeast.unfold h
+    «unfold» h = out_ex h
+    «unfold» h = out_ex h
+    ◌≤ᵖ◌, ◌≤◌
+  -- `a` is a greatest element of a set `s`; for a partial order, it is unique if exists.
+  -- `a` is a greatest lower bound of a set `s`; for a partial order, it is unique if exists.
+  -- `a` is a least element of a set `s`; for a partial order, it is unique if exists.
+  -- `a` is a least upper bound of a set `s`; for a partial order, it is unique if exists.
+  -- `b ∈ t` such that `b ≤ a`.
+  -- A set `s` is said to be cofinal for a set `t` if, for all `a ∈ s` there exists `b ∈ t`
+  -- A set `s` is said to be coinitial for a set `t` if, for all `a ∈ s` there exists
+  -- A set is bounded above if there exists an upper bound.
+  -- A set is bounded below if there exists a lower bound.
+  -- A set is cofinal when for every `x : α` there exists `y ∈ s` with `x ≤ y`.
+  -- A set is coinitial when for every `x : α` there exists `y ∈ s` with `y ≤ x`.
+  -- Infimum of a set
+  -- such that `a ≤ b`.
+  -- Supremum of a set
+  -- The set of lower bounds of a set.
+  -- The set of upper bounds of a set.
+  abbrev pub BddAbove : Type 0
+  abbrev pub BddBelow : Type 0
+  abbrev pub IsCofinal : Type 0
+  abbrev pub IsCofinalFor : (t : Set α) → Type 0
+  abbrev pub IsCoinitial : Type 0
+  abbrev pub IsCoinitialFor : (t : Set α) → Type 0
+  abbrev pub IsGlb : α → Type 0
+  abbrev pub IsGreatest : α → Type 0
+  abbrev pub IsLeast : α → Type 0
+  abbrev pub IsLub : α → Type 0
+  BddAbove = El BddAboveᵖ
+  BddAboveᵖ = Set.Nonemptyᵖ upper_bounds
+  BddBelow = El BddBelowᵖ
+  BddBelowᵖ = Set.Nonemptyᵖ lower_bounds
+  coded = hlevel (codes, InfSet.coded)
+  coded = hlevel (codes, Set.coded)
+  coded = hlevel (codes, Set.coded)
+  coded = hlevel (codes, SupSet.coded)
+  fold h = enc h
+  fold h = enc h
+  fold h = enc h
+  fold h = enc h
+  fold h = enc h
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (InfSet α)
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (SupSet α)
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Coded (OrderInfSet α)
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Coded (OrderSupSet α)
+  IsCofinal = El IsCofinalᵖ
+  IsCofinalFor t = El (IsCofinalForᵖ t)
+  IsCofinalForᵖ t = code_of ((a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × a ≤ b)
+  IsCofinalᵖ = code_of ((x : α) → ∃ λ (y : α). y ∈ s × x ≤ y)
+  IsCoinitial = El IsCoinitialᵖ
+  IsCoinitialFor t = El (IsCoinitialForᵖ t)
+  IsCoinitialForᵖ t = code_of ((a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × b ≤ a)
+  IsCoinitialᵖ = code_of ((x : α) → ∃ λ (y : α). y ∈ s × y ≤ x)
+  IsGlb a = El (IsGlbᵖ a)
+  IsGlb-s_inf_of_IsGlb ⦃i⦄ s a h = i.is_glb_s_inf_of_is_glb' s a h
+  IsGlbᵖ a = IsGreatestᵖ (lower_bounds s) a
+  IsGreatest a = El (IsGreatestᵖ a)
+  IsGreatestᵖ a = code_of (a ∈ s × a ∈ upper_bounds)
+  IsLeast a = El (IsLeastᵖ a)
+  IsLeastᵖ a = code_of (a ∈ s × a ∈ lower_bounds)
+  IsLub a = El (IsLubᵖ a)
+  IsLub-s_sup_of_IsLub ⦃i⦄ s a h = i.is_lub_s_sup_of_is_lub' s a h
+  IsLubᵖ a = IsLeastᵖ (upper_bounds s) a
+  lower_bounds = set_of λ x. ∀ᵖ λ (a : α). a ∈ᵖ s →ᵖ x ≤ᵖ a
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} where
+  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
+  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
+  pub fold : (h : (a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × a ≤ b) → IsCofinalFor s t
+  pub fold : (h : (a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × b ≤ a) → IsCoinitialFor s t
+  pub fold : (h : (x : α) → ∃ λ (y : α). y ∈ s × x ≤ y) → IsCofinal s
+  pub fold : (h : a ∈ s × a ∈ lower_bounds s) → IsLeast s a
+  pub fold : (h : a ∈ s × a ∈ upper_bounds s) → IsGreatest s a
+  pub is_glb_s_inf_of_is_glb' :
+  pub is_lub_s_sup_of_is_lub' :
+  pub IsGlb-s_inf_of_IsGlb {ℓ} :
+  pub IsLub-s_sup_of_IsLub {ℓ} :
+  pub open to_inf_set use *
+  pub open to_sup_set use *
+  pub s_inf : Set α → α
+  pub s_sup : Set α → α
+  pub to_inf_set : InfSet α
+  pub to_sup_set : SupSet α
+  pub «unfold» : (h : IsCofinal s) (x : α) → ∃ λ (y : α). y ∈ s × x ≤ y
+  pub «unfold» : (h : IsCofinalFor s t) (a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × a ≤ b
+  pub «unfold» : (h : IsCoinitialFor s t) (a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × b ≤ a
+  pub «unfold» : (h : IsGreatest s a) → a ∈ s × a ∈ upper_bounds s
+  pub «unfold» : (h : IsLeast s a) → a ∈ s × a ∈ lower_bounds s
+  unfoldable pub BddAboveᵖ : Ω
+  unfoldable pub BddBelowᵖ : Ω
+  unfoldable pub IsCofinalForᵖ : (t : Set α) → Ω
+  unfoldable pub IsCofinalᵖ : Ω
+  unfoldable pub IsCoinitialForᵖ : (t : Set α) → Ω
+  unfoldable pub IsCoinitialᵖ : Ω
+  unfoldable pub IsGlbᵖ : α → Ω
+  unfoldable pub IsGreatestᵖ : α → Ω
+  unfoldable pub IsLeastᵖ : α → Ω
+  unfoldable pub IsLubᵖ : α → Ω
+  unfoldable pub lower_bounds : Set α
+  unfoldable pub upper_bounds : Set α
+  unfolding IsCofinalForᵖ
+  unfolding IsCofinalForᵖ
+  unfolding IsCofinalᵖ
+  unfolding IsCofinalᵖ
+  unfolding IsCoinitialForᵖ
+  unfolding IsCoinitialForᵖ
+  unfolding IsGreatestᵖ
+  unfolding IsGreatestᵖ
+  unfolding IsLeastᵖ
+  unfolding IsLeastᵖ
+  upper_bounds = set_of λ x. ∀ᵖ λ (a : α). a ∈ᵖ s →ᵖ a ≤ᵖ x
+  «unfold» h = dec h
+  «unfold» h = dec h
+  «unfold» h = dec h
+  «unfold» h = out_and h
+  «unfold» h = out_and h
 --
--- # Definitions about upper/lower bounds
 --
--- In this file we define:
--- * `upper_bounds`, `lower_bounds` : the set of upper bounds (resp., lower bounds) of a set;
--- * `BddAbove s`, `BddBelow s` : the set `s` is bounded above (resp., below), i.e., the set of
---   upper (resp., lower) bounds of `s` is nonempty;
--- * `IsLeast s a`, `IsGreatest s a` : `a` is a least (resp., greatest) element of `s`;
 --   for a partial order, it is unique if exists;
--- * `IsLub s a`, `IsGlb s a` : `a` is a least upper bound (resp., a greatest lower bound)
 --   of `s`; for a partial order, it is unique if exists.
+--   the least upper bound (resp., the greatest lower bound) of a set whenever one exists.
+--   upper (resp., lower) bounds of `s` is nonempty;
+-- # Definitions about upper/lower bounds
+-- * `BddAbove s`, `BddBelow s` : the set `s` is bounded above (resp., below), i.e., the set of
 -- * `IsCofinal s`: for every `a`, there exists a member of `s` greater or equal to it.
 -- * `IsCofinalFor s t` : for all `a ∈ s` there exists `b ∈ t` such that `a ≤ b`
 -- * `IsCoinitial s`: for every `a`, there exists a member of `s` less than or equal to it.
 -- * `IsCoinitialFor s t` : for all `a ∈ s` there exists `b ∈ t` such that `b ≤ a`
--- * `SupSet α`, `InfSet α`: classes introducing the operation `s_sup` and `s_inf`.
+-- * `IsLeast s a`, `IsGreatest s a` : `a` is a least (resp., greatest) element of `s`;
+-- * `IsLub s a`, `IsGlb s a` : `a` is a least upper bound (resp., a greatest lower bound)
 -- * `OrderSupSet α`, `OrderInfSet α`: classes expressing that `s_sup` (resp., `s_inf`) returns
---   the least upper bound (resp., the greatest lower bound) of a set whenever one exists.
-
+-- * `SupSet α`, `InfSet α`: classes introducing the operation `s_sup` and `s_inf`.
+-- * `upper_bounds`, `lower_bounds` : the set of upper bounds (resp., lower bounds) of a set;
+-- `OrderInfSet α` expresses that `α` is equipped with the operation `s_inf` that returns
+-- `OrderSupSet α` expresses that `α` is equipped with the operation `s_sup` that returns
+-- Authors: Johannes Hölzl, Yury Kudryashov, Yuyang Zhao
+-- Class for the `s_inf` operator
+-- Class for the `s_sup` operator
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- In this file we define:
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- the greatest lower bound of a set whenever one exists.
+-- the least upper bound of a set whenever one exists.
+abbrev pub s_inf {ℓ} : {α : Type ℓ} ⦃i : InfSet α⦄ → Set α → α
+abbrev pub s_sup {ℓ} : {α : Type ℓ} ⦃i : SupSet α⦄ → Set α → α
 from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
-use mathlib.Data.Set.Defs.Set
 from mathlib.Instances.Parts.Base use basics, readings
 from mathlib.Prelude.Base use
-    Coded, El, Le, code_of, codes, dec, enc, in_exists, out_and, out_ex, Ω, ∀ᵖ, ∃, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌≤ᵖ◌, ◌≤◌
-
-mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) where
-  -- The set of upper bounds of a set.
-  unfoldable pub upper_bounds : Set α
-  upper_bounds = set_of λ x. ∀ᵖ λ (a : α). a ∈ᵖ s →ᵖ a ≤ᵖ x
-
-  -- The set of lower bounds of a set.
-  unfoldable pub lower_bounds : Set α
-  lower_bounds = set_of λ x. ∀ᵖ λ (a : α). a ∈ᵖ s →ᵖ x ≤ᵖ a
-
-  unfoldable pub BddAboveᵖ : Ω
-  BddAboveᵖ = Set.Nonemptyᵖ upper_bounds
-
-  -- A set is bounded above if there exists an upper bound.
-  abbrev pub BddAbove : Type 0
-  BddAbove = El BddAboveᵖ
-
-  unfoldable pub BddBelowᵖ : Ω
-  BddBelowᵖ = Set.Nonemptyᵖ lower_bounds
-
-  -- A set is bounded below if there exists a lower bound.
-  abbrev pub BddBelow : Type 0
-  BddBelow = El BddBelowᵖ
-
-  unfoldable pub IsLeastᵖ : α → Ω
-  IsLeastᵖ a = code_of (a ∈ s × a ∈ lower_bounds)
-
-  -- `a` is a least element of a set `s`; for a partial order, it is unique if exists.
-  abbrev pub IsLeast : α → Type 0
-  IsLeast a = El (IsLeastᵖ a)
-
-  unfoldable pub IsGreatestᵖ : α → Ω
-  IsGreatestᵖ a = code_of (a ∈ s × a ∈ upper_bounds)
-
-  -- `a` is a greatest element of a set `s`; for a partial order, it is unique if exists.
-  abbrev pub IsGreatest : α → Type 0
-  IsGreatest a = El (IsGreatestᵖ a)
-
-pub mod BddAbove where
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
-    pub fold : (h : ∃ λ (x : α). x ∈ upper_bounds s) → BddAbove s
-    unfolding BddAboveᵖ Set.Nonemptyᵖ
-    fold h = in_exists h
-
-    pub «unfold» : (h : BddAbove s) → ∃ λ (x : α). x ∈ upper_bounds s
-    unfolding BddAboveᵖ Set.Nonemptyᵖ
-    «unfold» h = out_ex h
-
-pub mod BddBelow where
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
-    pub fold : (h : ∃ λ (x : α). x ∈ lower_bounds s) → BddBelow s
-    unfolding BddBelowᵖ Set.Nonemptyᵖ
-    fold h = in_exists h
-
-    pub «unfold» : (h : BddBelow s) → ∃ λ (x : α). x ∈ lower_bounds s
-    unfolding BddBelowᵖ Set.Nonemptyᵖ
-    «unfold» h = out_ex h
-
-pub mod IsLeast {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} where
-  pub fold : (h : a ∈ s × a ∈ lower_bounds s) → IsLeast s a
-  unfolding IsLeastᵖ
-  fold h = enc h
-
-  pub «unfold» : (h : IsLeast s a) → a ∈ s × a ∈ lower_bounds s
-  unfolding IsLeastᵖ
-  «unfold» h = out_and h
-
-pub mod IsGreatest {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} where
-  pub fold : (h : a ∈ s × a ∈ upper_bounds s) → IsGreatest s a
-  unfolding IsGreatestᵖ
-  fold h = enc h
-
-  pub «unfold» : (h : IsGreatest s a) → a ∈ s × a ∈ upper_bounds s
-  unfolding IsGreatestᵖ
-  «unfold» h = out_and h
-
-mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) where
-  unfoldable pub IsLubᵖ : α → Ω
-  IsLubᵖ a = IsLeastᵖ (upper_bounds s) a
-
-  -- `a` is a least upper bound of a set `s`; for a partial order, it is unique if exists.
-  abbrev pub IsLub : α → Type 0
-  IsLub a = El (IsLubᵖ a)
-
-  unfoldable pub IsGlbᵖ : α → Ω
-  IsGlbᵖ a = IsGreatestᵖ (lower_bounds s) a
-
-  -- `a` is a greatest lower bound of a set `s`; for a partial order, it is unique if exists.
-  abbrev pub IsGlb : α → Type 0
-  IsGlb a = El (IsGlbᵖ a)
-
-  unfoldable pub IsCofinalForᵖ : (t : Set α) → Ω
-  IsCofinalForᵖ t = code_of ((a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × a ≤ b)
-
-  -- A set `s` is said to be cofinal for a set `t` if, for all `a ∈ s` there exists `b ∈ t`
-  -- such that `a ≤ b`.
-  abbrev pub IsCofinalFor : (t : Set α) → Type 0
-  IsCofinalFor t = El (IsCofinalForᵖ t)
-
-  unfoldable pub IsCoinitialForᵖ : (t : Set α) → Ω
-  IsCoinitialForᵖ t = code_of ((a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × b ≤ a)
-
-  -- A set `s` is said to be coinitial for a set `t` if, for all `a ∈ s` there exists
-  -- `b ∈ t` such that `b ≤ a`.
-  abbrev pub IsCoinitialFor : (t : Set α) → Type 0
-  IsCoinitialFor t = El (IsCoinitialForᵖ t)
-
-pub mod IsLub where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} where
-    pub fold : (h : a ∈ upper_bounds s × a ∈ lower_bounds (upper_bounds s)) → IsLub s a
-    unfolding IsLubᵖ
-    fold h = IsLeast.fold h
-
-    pub «unfold» : (h : IsLub s a) → a ∈ upper_bounds s × a ∈ lower_bounds (upper_bounds s)
-    unfolding IsLubᵖ
-    «unfold» h = IsLeast.unfold h
-
-pub mod IsGlb where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} where
-    pub fold : (h : a ∈ lower_bounds s × a ∈ upper_bounds (lower_bounds s)) → IsGlb s a
-    unfolding IsGlbᵖ
-    fold h = IsGreatest.fold h
-
-    pub «unfold» : (h : IsGlb s a) → a ∈ lower_bounds s × a ∈ upper_bounds (lower_bounds s)
-    unfolding IsGlbᵖ
-    «unfold» h = IsGreatest.unfold h
-
-pub mod IsCofinalFor {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} where
-  pub fold : (h : (a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × a ≤ b) → IsCofinalFor s t
-  unfolding IsCofinalForᵖ
-  fold h = enc h
-
-  pub «unfold» : (h : IsCofinalFor s t) (a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × a ≤ b
-  unfolding IsCofinalForᵖ
-  «unfold» h = dec h
-
-pub mod IsCoinitialFor {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} where
-  pub fold : (h : (a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × b ≤ a) → IsCoinitialFor s t
-  unfolding IsCoinitialForᵖ
-  fold h = enc h
-
-  pub «unfold» : (h : IsCoinitialFor s t) (a : α) → a ∈ s → ∃ λ (b : α). b ∈ t × b ≤ a
-  unfolding IsCoinitialForᵖ
-  «unfold» h = dec h
-
-mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) where
-  unfoldable pub IsCofinalᵖ : Ω
-  IsCofinalᵖ = code_of ((x : α) → ∃ λ (y : α). y ∈ s × x ≤ y)
-
-  -- A set is cofinal when for every `x : α` there exists `y ∈ s` with `x ≤ y`.
-  abbrev pub IsCofinal : Type 0
-  IsCofinal = El IsCofinalᵖ
-
-  unfoldable pub IsCoinitialᵖ : Ω
-  IsCoinitialᵖ = code_of ((x : α) → ∃ λ (y : α). y ∈ s × y ≤ x)
-
-  -- A set is coinitial when for every `x : α` there exists `y ∈ s` with `y ≤ x`.
-  abbrev pub IsCoinitial : Type 0
-  IsCoinitial = El IsCoinitialᵖ
-
-pub mod IsCofinal {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} where
-  pub fold : (h : (x : α) → ∃ λ (y : α). y ∈ s × x ≤ y) → IsCofinal s
-  unfolding IsCofinalᵖ
-  fold h = enc h
-
-  pub «unfold» : (h : IsCofinal s) (x : α) → ∃ λ (y : α). y ∈ s × x ≤ y
-  unfolding IsCofinalᵖ
-  «unfold» h = dec h
-
-pub mod IsCoinitial where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} where
-    pub fold : (h : (x : α) → ∃ λ (y : α). y ∈ s × y ≤ x) → IsCoinitial s
-    unfolding IsCoinitialᵖ
-    fold h = enc h
-
-    pub «unfold» : (h : IsCoinitial s) (x : α) → ∃ λ (y : α). y ∈ s × y ≤ x
-    unfolding IsCoinitialᵖ
-    «unfold» h = dec h
-
--- Class for the `s_sup` operator
-pub record SupSet {ℓ} (α : Type ℓ) : Type ℓ where
-  -- Supremum of a set
-  pub s_sup : Set α → α
-
-pub mod SupSet where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (SupSet α)
-  coded = hlevel (codes, Set.coded)
-
-pub from SupSet use coded as SupSet-coded
-
-abbrev pub s_sup {ℓ} : {α : Type ℓ} ⦃i : SupSet α⦄ → Set α → α
-s_sup ⦃i⦄ s = i.s_sup s
-
--- Class for the `s_inf` operator
-pub record InfSet {ℓ} (α : Type ℓ) : Type ℓ where
-  -- Infimum of a set
-  pub s_inf : Set α → α
-
-pub mod InfSet where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (InfSet α)
-  coded = hlevel (codes, Set.coded)
-
-pub from InfSet use coded as InfSet-coded
-
-abbrev pub s_inf {ℓ} : {α : Type ℓ} ⦃i : InfSet α⦄ → Set α → α
-s_inf ⦃i⦄ s = i.s_inf s
-
--- `OrderSupSet α` expresses that `α` is equipped with the operation `s_sup` that returns
--- the least upper bound of a set whenever one exists.
-pub record OrderSupSet {ℓ} (α : Type ℓ) ⦃leα : Le α⦄ : Type ℓ where
-  pub to_sup_set : SupSet α
-  pub open to_sup_set use *
-  pub is_lub_s_sup_of_is_lub' :
-      let instance i = to_sup_set in (s : Set α) (a : α) → IsLub s a → IsLub s (s_sup s)
-
-pub mod OrderSupSet where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Coded (OrderSupSet α)
-  coded = hlevel (codes, SupSet.coded)
-
-pub from OrderSupSet use coded as OrderSupSet-coded
-
-instance abbrev pub OrderSupSet-to_sup_set {ℓ} :
-    {α : Type ℓ} ⦃leα : Le α⦄ ⦃i : OrderSupSet α⦄ → SupSet α
-OrderSupSet-to_sup_set ⦃i⦄ = i.to_sup_set
-
-pub mod OrderSupSet where
-  pub IsLub-s_sup_of_IsLub {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃i : OrderSupSet α⦄ (s : Set α) (a : α)
-      → IsLub s a
-      → IsLub s (s_sup s)
-  IsLub-s_sup_of_IsLub ⦃i⦄ s a h = i.is_lub_s_sup_of_is_lub' s a h
-
--- `OrderInfSet α` expresses that `α` is equipped with the operation `s_inf` that returns
--- the greatest lower bound of a set whenever one exists.
-pub record OrderInfSet {ℓ} (α : Type ℓ) ⦃leα : Le α⦄ : Type ℓ where
-  pub to_inf_set : InfSet α
-  pub open to_inf_set use *
-  pub is_glb_s_inf_of_is_glb' :
-      let instance i = to_inf_set in (s : Set α) (a : α) → IsGlb s a → IsGlb s (s_inf s)
-
-pub mod OrderInfSet where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Coded (OrderInfSet α)
-  coded = hlevel (codes, InfSet.coded)
-
-pub from OrderInfSet use coded as OrderInfSet-coded
-
 instance abbrev pub OrderInfSet-to_inf_set {ℓ} :
-    {α : Type ℓ} ⦃leα : Le α⦄ ⦃i : OrderInfSet α⦄ → InfSet α
+instance abbrev pub OrderSupSet-to_sup_set {ℓ} :
+mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) where
+mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) where
+mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) where
 OrderInfSet-to_inf_set ⦃i⦄ = i.to_inf_set
-
+OrderSupSet-to_sup_set ⦃i⦄ = i.to_sup_set
+pub from InfSet use coded as InfSet-coded
+pub from OrderInfSet use coded as OrderInfSet-coded
+pub from OrderSupSet use coded as OrderSupSet-coded
+pub from SupSet use coded as SupSet-coded
+pub mod BddAbove where
+pub mod BddBelow where
+pub mod InfSet where
+pub mod IsCofinal {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} where
+pub mod IsCofinalFor {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} where
+pub mod IsCoinitial where
+pub mod IsCoinitialFor {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} where
+pub mod IsGlb where
+pub mod IsGreatest {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} where
+pub mod IsLeast {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} where
+pub mod IsLub where
 pub mod OrderInfSet where
-  pub IsGlb-s_inf_of_IsGlb {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃i : OrderInfSet α⦄ (s : Set α) (a : α)
-      → IsGlb s a
-      → IsGlb s (s_inf s)
-  IsGlb-s_inf_of_IsGlb ⦃i⦄ s a h = i.is_glb_s_inf_of_is_glb' s a h
+pub mod OrderInfSet where
+pub mod OrderSupSet where
+pub mod OrderSupSet where
+pub mod SupSet where
+pub record InfSet {ℓ} (α : Type ℓ) : Type ℓ where
+pub record OrderInfSet {ℓ} (α : Type ℓ) ⦃leα : Le α⦄ : Type ℓ where
+pub record OrderSupSet {ℓ} (α : Type ℓ) ⦃leα : Le α⦄ : Type ℓ where
+pub record SupSet {ℓ} (α : Type ℓ) : Type ℓ where
+s_inf ⦃i⦄ s = i.s_inf s
+s_sup ⦃i⦄ s = i.s_sup s
+use mathlib.Data.Set.Defs.Set

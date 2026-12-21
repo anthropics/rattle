@@ -1,17 +1,17 @@
+
+
+        λ caller-index. length now.chosen.old.choices ≡ length now.g.now.records;
+      loops.Counted now.caller-iterator-initial now.caller-iterator
+  loop-caller = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod FindCallers {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub targets-find_callers : goal.targets-find_callers-given {0}
+from native.List use length
 from Prim.Native.Nat use ◌-◌
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+mod FindCallers {𝓁} ⦃this_target : ThisTarget⦄ where
+targets-find_callers = record {
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.specializer.crate.given {𝓁} as goal
-from native.List use length
-from std.Path use ◌≡◌
-
-abbrev pub targets-find_callers : goal.targets-find_callers-given {0}
-targets-find_callers = record {
-  loop-caller = λ now.
-      loops.Counted now.caller-iterator-initial now.caller-iterator
-        λ caller-index. length now.chosen.old.choices ≡ length now.g.now.records;
 }

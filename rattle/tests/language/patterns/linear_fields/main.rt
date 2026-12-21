@@ -1,132 +1,132 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A pattern that uses up a linear struct leaves its `_` fields to be dropped with the struct's owner.
 
-use std::cell::Cell;
 
-/// Its drop adds its digit to the log.
-struct Loud<'a>(&'a Cell<u32>, u32);
 
-impl Drop for Loud<'_> {
-    fn drop(&mut self) {
-        note(self.0, self.1);
-    }
-}
 
-fn note(log: &Cell<u32>, digit: u32) {
-    log.set(log.get().wrapping_mul(10).wrapping_add(digit));
-}
 
-struct Linear<'a> {
-    loud: Loud<'a>,
-    left: bool,
-    right: bool,
-}
 
-fn linear(log: &Cell<u32>, digit: u32) -> Linear<'_> {
-    Linear {
-        loud: Loud(log, digit),
-        left: false,
-        right: true,
-    }
-}
 
-/// Two decisions lead to the last arm.
-fn in_shared_arm(log: &Cell<u32>) {
-    let it = linear(log, 3);
-    match it {
-        Linear {
-            loud: _,
-            left: true,
-            right: true,
-        } => {}
-        Linear {
-            loud: _,
-            left: true | false,
-            right: _,
-        } => note(log, 1),
-    }
-    note(log, 2);
-}
 
-fn in_split_arms(log: &Cell<u32>) {
-    let it = linear(log, 3);
-    match it {
-        Linear {
-            loud: _,
-            left: true,
-            right: _,
-        } => {}
-        Linear {
-            loud: _,
+
+
+
+
+            left: _,
+            left: _,
             left: false,
+            left: false,
+            left: true | false,
+            left: true,
+            left: true,
+            left: true,
+            loud: _,
+            loud: _,
+            loud: _,
+            loud: _,
+            loud: _,
+            loud: _,
+            loud: _,
+            loud: _loud,
             right: _,
+            right: _,
+            right: _,
+            right: _,
+            right: _,
+            right: _,
+            right: _,
+            right: true,
+        left: _,
+        left: _,
+        left: false,
+        Linear {
+        Linear {
+        Linear {
+        Linear {
+        Linear {
+        Linear {
+        Linear {
+        Linear {
+        loud: _,
+        loud: _,
+        loud: Loud(log, digit),
+        note(self.0, self.1);
+        right: _,
+        right: _,
+        right: true,
         } => note(log, 1),
-    }
-    note(log, 2);
-}
-
-fn in_array(log: &Cell<u32>) {
-    let both = [linear(log, 2), linear(log, 3)];
-    let [
-        Linear {
-            loud: _,
-            left: _,
-            right: _,
+        } => note(log, 1),
+        } => {}
+        } => {}
+        } => {}
+        } => {}
         },
-        Linear {
-            loud: _,
-            left: _,
-            right: _,
         },
     ] = both;
-    note(log, 1);
-}
-
-fn beside_a_moving_arm(log: &Cell<u32>) {
-    let pair = (linear(log, 2), Loud(log, 3));
-    match pair.0 {
-        Linear {
-            loud: _loud,
-            left: true,
-            right: _,
-        } => {}
-        Linear {
-            loud: _,
-            left: false,
-            right: _,
-        } => {}
-    }
-    note(log, 1);
-}
-
-fn assigned_again(log: &Cell<u32>) {
-    let mut it = linear(log, 2);
-    let Linear {
-        loud: _,
-        left: _,
-        right: _,
-    } = it;
-    note(log, 1);
-    it = linear(log, 3);
-    let Linear {
-        loud: _,
-        left: _,
-        right: _,
-    } = it;
-}
-
-fn main() {
-    let log = Cell::new(0);
-    in_shared_arm(&log);
     assert!(log.replace(0) == 123);
-    in_split_arms(&log);
     assert!(log.replace(0) == 123);
-    in_array(&log);
     assert!(log.replace(0) == 123);
-    beside_a_moving_arm(&log);
+    assert!(log.replace(0) == 123);
     assert!(log.replace(0) == 123);
     assigned_again(&log);
-    assert!(log.replace(0) == 123);
+    beside_a_moving_arm(&log);
+    fn drop(&mut self) {
+    in_array(&log);
+    in_shared_arm(&log);
+    in_split_arms(&log);
+    it = linear(log, 3);
+    left: bool,
+    let [
+    let both = [linear(log, 2), linear(log, 3)];
+    let it = linear(log, 3);
+    let it = linear(log, 3);
+    let Linear {
+    let Linear {
+    let log = Cell::new(0);
+    let mut it = linear(log, 2);
+    let pair = (linear(log, 2), Loud(log, 3));
+    Linear {
+    log.set(log.get().wrapping_mul(10).wrapping_add(digit));
+    loud: Loud<'a>,
+    match it {
+    match it {
+    match pair.0 {
+    note(log, 1);
+    note(log, 1);
+    note(log, 1);
+    note(log, 2);
+    note(log, 2);
+    right: bool,
+    }
+    }
+    }
+    }
+    }
+    } = it;
+    } = it;
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A pattern that uses up a linear struct leaves its `_` fields to be dropped with the struct's owner.
+/// Its drop adds its digit to the log.
+/// Two decisions lead to the last arm.
+fn assigned_again(log: &Cell<u32>) {
+fn beside_a_moving_arm(log: &Cell<u32>) {
+fn in_array(log: &Cell<u32>) {
+fn in_shared_arm(log: &Cell<u32>) {
+fn in_split_arms(log: &Cell<u32>) {
+fn linear(log: &Cell<u32>, digit: u32) -> Linear<'_> {
+fn main() {
+fn note(log: &Cell<u32>, digit: u32) {
+impl Drop for Loud<'_> {
+struct Linear<'a> {
+struct Loud<'a>(&'a Cell<u32>, u32);
+use std::cell::Cell;
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

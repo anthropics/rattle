@@ -1,21 +1,236 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- The laws on measures and integrals for `measure_finiteness`, `measure_positivity`,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        {s : Set α} → ((x : α) → x ∈ s → f x ≤ g x) → MeasurableSet s → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ s μ g
+        {s : Set α} → ((x : α) → x ∈ s → 𝟘 ≤ f x) → MeasurableSet s → 𝟘 ≤ ∫∈∂ s μ f
+        → ((x : α) → x ∈ s → f x ≤ g x)
+        → IntegrableOn f s μ
+        → IntegrableOn g s μ
+        → MeasurableSet s
+        → ∫∈∂ s μ f ≤ ∫∈∂ s μ g
+      (q : (x : α) → g x ≤ k x) where
+      interval_integral-integral_nonneg h λ x p. k x (Set.mem-Icc.0 p).0 (Set.mem-Icc.0 p).1
+      measure-ball-pos, measure-closed_ball-pos
+      {E : Type κ} ⦃cE : Coded E⦄ ⦃t : TopologicalSpace E⦄ ⦃n : ContinuousENorm E⦄ {f : α → E}
+      {f : ℝ → ℝ} → a ≤ b → ((x : ℝ) → a ≤ x → x ≤ b → 𝟘 ≤ f x) → 𝟘 ≤ ∫⟨ a ⋯ b ⟩∂ μ f
+      {s t : Set α} ⦃h : IsFiniteMeasure μ⦄ → s ⊆ t → Measure.real μ s ≤ Measure.real μ t
+      {ν : Measure α} {f : α → ℝ} → μ ≤ ν → ((x : α) → 𝟘 ≤ f x) → Integrable f ν → ∫∂ μ f ≤ ∫∂ ν f
+      {ν : Measure α} {s : Set α} → μ ≤ ν → Measure.restrict μ s ≤ Measure.restrict ν s
+      → ((x : ℝ) → x ∈ Set.Icc a b → f x ≤ g x)
+      → a ≤ b
+      → Integrable f μ
+      → IntervalIntegrable f μ a b
+      → IntervalIntegrable g μ a b
+      → IsCompact s
+      → ∫⁻∂ μ (λ x. ‖ f x ‖ₑ) ≢ ∞
+      → ∫⟨ a ⋯ b ⟩∂ μ f ≤ ∫⟨ a ⋯ b ⟩∂ μ g
+      → ⟦ μ ⟧ s ≢ ∞
+      ⦃h : IsFiniteMeasureOnCompacts μ⦄ where
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddMonoid-to_zero
+    ball_finite = measure-ball-ne-top
+    closed_ball_finite = ne_of_lt measure-closed_ball-lt-top
+    CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring, NonAssocCommRing-to_non_assoc_ring,
+    ContinuousENorm, ContinuousENorm-to_enorm, ESeminormedAddMonoid-to_continuous_enorm,
+    DenselyNormedField-to_normed_field, NormedDivisionRing-to_metric_space, NormedField-to_field,
+    DivInvOneMonoid-to_inv_one_class, InvOneClass-to_one, NegZeroClass-to_zero,
+    DivisionRing-to_division_semiring, DivisionSemiring-to_semiring, Field-to_division_ring
+    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
+    EnnReal-canonically_ordered_add, EnnReal-coded, EnnReal-comm_semiring, EnnReal-has_le,
+    EnnReal-linear_ordered_add_comm_monoid_with_top, EnnReal-partial_order, ℝ≥0∞, ∞
+    enorm_finite, MemLp.e_lp_norm-ne-top, Lp.e_lp_norm-ne-top)
+    gaussian_pdf_real-pos, gaussian_pdf_real_nonneg
+    gaussian_pdf_real-pos, Real.gamma-pos_of_pos)
+    HasSolidNorm-order_closed_topology, Real-has_solid_norm
+    Icc_finite = ne_of_lt measure-Icc-lt-top
+    Ico_finite = ne_of_lt measure-Ico-lt-top
+    integral-le h hf hg = integral_mono hf hg (Pi.le_def.1 h)
+    integral-le_ae h hf hg = integral_mono_ae hf hg h
+    integral-le_of_measure, interval_integral-le, measure_real_mono, Measure.measure_mono_both,
+    integral_mono, integral_mono_ae, integral_mono_measure, integral_nonneg_of_ae, ∫∂, ∫∈∂
+    interval_integral-interval_integral-pos_of_pos, ∫⟨◌⋯◌⟩, ∫⟨◌⋯◌⟩∂
+    IntervalIntegrable, interval_integral-integral_mono_on, interval_integral-integral_nonneg,
+    Ioc_finite = ne_of_lt measure-Ioc-lt-top
+    Ioc_finite, Ioo_finite, ball_finite, closed_ball_finite, compact_finite, of_real_finite,
+    Ioo_finite = ne_of_lt measure-Ioo-lt-top
+    IsFiniteMeasure, IsFiniteMeasureOnCompacts, IsLocallyFiniteMeasure, measure-Icc-lt-top,
+    IsOpen.measure-pos, variance_nonneg, mgf_nonneg, cdf_nonneg, gaussian_pdf_real_nonneg,
+    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_is_ordered_ring
+    le = in_subset λ x r. in_set (le_trans (le_trans (p x) (out_set r)) (q x))
+    lintegral-le = lintegral_mono_fn' (le_refl μ)
+    lintegral-le_ae = lintegral_mono_ae
+    lintegral_mono, lintegral_mono', lintegral_mono_ae, lintegral_mono_fn', set_lintegral_mono',
+    lintegral_mono_ae, lintegral_mono_fn', integral-le, set_integral-le, integral-le_ae,
+    lt = in_subset λ x r. in_set (lt_of_lt_of_le (lt_of_le_of_lt (p x) (out_set r)) (q x))
+    lt_of_le_of_lt, lt_of_lt_of_le, ne_of_gt, ne_of_lt
+    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class,
+    measure-bi_union-ne-top, measure-inter-ne-top_of_left_ne-top,
+    measure-closed_ball-lt-top, measure-ne-top
+    measure-Ico-lt-top, measure-Ioc-lt-top, measure-Ioo-lt-top, measure-ball-ne-top,
+    measure-inter-ne-top_of_left_ne-top, measure-inter-ne-top_of_right_ne-top, diff_finite,
+    measure-inter-ne-top_of_right_ne-top, measure-ne-top_of_subset, measure-symm_diff-ne-top,
+    measure-symm_diff-ne-top, measure-bi_union-ne-top, point_finite, Icc_finite, Ico_finite,
+    measure-union-ne-top, volume
+    Measure.map_mono, Measure.prod_mono)
+    mul_zero_class_of_semiring
+    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
+    nonneg_average h = average_nonneg (Pi.le_def.1 h)
+    nonneg_integral_ae = integral_nonneg_of_ae
+    nonneg_interval_integral, pos-interval_integral, nonneg_average, measure_real_nonneg,
+    nonneg_set_integral h hs = set_integral_nonneg hs h
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAddGroup-to_enormed_add_monoid, SeminormedAddGroup-to_eseminormed_add_monoid
+    NormedAddGroup-to_seminormed_add_group, SeminormedAddCommGroup-to_pseudo_metric_space, ‖◌‖ₑ
+    NormedField-to_normed_division_ring, Real-densely_normed_field
+    PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt, le_refl, le_trans,
+    PseudoMetricSpace, PseudoMetricSpace-to_pseudo_emetric_space,
+    PseudoMetricSpace-to_uniform_space, ball, closed_ball
+    pub ball_finite : ⟦ μ ⟧ (ball x r) ≢ ∞
+    pub closed_ball_finite : ⟦ μ ⟧ (closed_ball x r) ≢ ∞
+    pub from mathlib.Data.Set.Basic.Set.Subset use refl
+    pub Icc_finite : ⟦ μ ⟧ (Set.Icc a b) ≢ ∞
+    pub Ico_finite : ⟦ μ ⟧ (Set.Ico a b) ≢ ∞
+    pub integral-le : ((x : α) → f x ≤ g x) → Integrable f μ → Integrable g μ → ∫∂ μ f ≤ ∫∂ μ g
+    pub integral-le_ae : f ≤ᵐ⟨ μ ⟩ g → Integrable f μ → Integrable g μ → ∫∂ μ f ≤ ∫∂ μ g
+    pub Ioc_finite : ⟦ μ ⟧ (Set.Ioc a b) ≢ ∞
+    pub Ioo_finite : ⟦ μ ⟧ (Set.Ioo a b) ≢ ∞
+    pub le : set_of (λ x. f x ≤ᵖ g x) ⊆ set_of λ x. h x ≤ᵖ k x
+    pub lintegral-le : ((x : α) → f x ≤ g x) → ∫⁻∂ μ f ≤ ∫⁻∂ μ g
+    pub lintegral-le_ae : f ≤ᵐ⟨ μ ⟩ g → ∫⁻∂ μ f ≤ ∫⁻∂ μ g
+    pub lt : set_of (λ x. f x <ᵖ g x) ⊆ set_of λ x. h x <ᵖ k x
+    pub nonneg_average : ((x : α) → 𝟘 ≤ f x) → 𝟘 ≤ ⨍∂ μ f
+    pub nonneg_integral_ae : 𝟘 ≤ᵐ⟨ μ ⟩ f → 𝟘 ≤ ∫∂ μ f
+    pub nonneg_set_integral :
+    pub set_integral-le : {s : Set α}
+    pub set_lintegral-le :
+    Real-has_le, Real-has_lt, Real-is_strict_ordered_ring, Real-lattice, Real-partial_order,
+    Real-preorder, ℝ
+    real_measure-pos, univ-pos, Metric.measure-ball-pos, Metric.measure-closed_ball-pos,
+    restrict-le-restrict, real_measure-le, lintegral-le_of_measure, lintegral_mono)
+    Set, Set-has_le, Set-has_membership, Set-has_sdiff, Set-has_subset_sign, set_of, ｛◌｝ˢ
+    set_integral-le h hs hf hg = set_integral_mono_on hf hg hs h
+    set_lintegral-le h hs = set_lintegral_mono' hs h
+    SubNegZeroMonoid-to_neg_zero_class
+    unfolding EventuallyLeᵖ
+    → ((x : ℝ) → 𝟘 < f x)
+    → a < b
+    → IntervalIntegrable f volume a b
+    → 𝟘 < ∫⟨ a ⋯ b ⟩ f
+    ∫⁻∂, ∫⁻∈∂
+  compact_finite = IsCompact.measure-ne-top
+  diff_finite = measure-ne-top_of_subset Set.sdiff-subset
+  enorm_finite h = ne_of_lt (HasFiniteIntegral.iff_enorm.0 (Integrable.has_finite_integral h))
+  integral-le_of_measure h k = integral_mono_measure h (filter_upwards_le tt k)
+  interval_integral-le h k hf hg = interval_integral-integral_mono_on h hf hg k
+  lintegral-le_of_measure {f} h = lintegral_mono' h (le_refl f)
+  measure-le-measure {s} h = Measure.le_iff'.0 h s
+  measure_finite {s} = measure-ne-top μ s
+  mod _ {f : α → ℝ} where
+  mod _ {f g : α → ℝ} where
+  mod _ {f g : α → ℝ≥0∞} where
+  mod _ {ℓ} {α : Type ℓ} {f g h k : α → β} ⦃cα : Coded α⦄ (p : (x : α) → h x ≤ f x)
+  mod _ ⦃d : PseudoMetricSpace α⦄ {x : α} {r : ℝ} ⦃p : ProperSpace α⦄
+  mod _ ⦃h : IsLocallyFiniteMeasure μ⦄ where
+  nonneg_interval_integral h k =
+  of_real_finite h = ne_of_lt (Integrable.lintegral-lt-top h)
+  point_finite = ne_of_lt measure-singleton-lt-top
+  pub compact_finite : {s : Set α} ⦃t : TopologicalSpace α⦄ ⦃h : IsFiniteMeasureOnCompacts μ⦄
+  pub diff_finite : {s t : Set α} → ⟦ μ ⟧ s ≢ ∞ → ⟦ μ ⟧ (s ∖ t) ≢ ∞
+  pub enorm_finite {κ} :
+  pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Real use gamma-pos_of_pos
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-pos
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral.HasFiniteIntegral use iff_enorm
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use has_finite_integral
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use e_lp_norm-ne-top
+  pub from mathlib.MeasureTheory.Function.LpSpace.Basic.Lp use e_lp_norm-ne-top
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use lintegral-lt-top
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use le_iff', measure_mono_both
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map_mono
+  pub from mathlib.MeasureTheory.Measure.OpenPos.IsOpen use measure-pos
+  pub from mathlib.MeasureTheory.Measure.OpenPos.Metric use
+  pub from mathlib.MeasureTheory.Measure.Prod.Measure use prod_mono
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict, restrict_mono
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsCompact use measure-ne-top
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
+  pub from mathlib.Order.Defs.Prop.Pi use le_def
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Ioc, Ioo, mem-Icc
+  pub integral-le_of_measure :
+  pub interval_integral-le : {f g : ℝ → ℝ}
+  pub lintegral-le_of_measure : {ν : Measure α} {f : α → ℝ≥0∞} → μ ≤ ν → ∫⁻∂ μ f ≤ ∫⁻∂ ν f
+  pub measure-le-measure : {ν : Measure α} {s : Set α} → μ ≤ ν → ⟦ μ ⟧ s ≤ ⟦ ν ⟧ s
+  pub measure_finite : {s : Set α} ⦃h : IsFiniteMeasure μ⦄ → ⟦ μ ⟧ s ≢ ∞
+  pub mod Subset where
+  pub nonneg_interval_integral :
+  pub of_real_finite : {f : α → ℝ} → Integrable f μ → ∫⁻∂ μ (λ x. EnnReal.of_real (f x)) ≢ ∞
+  pub point_finite : {a : α} ⦃h : SigmaFinite μ⦄ → ⟦ μ ⟧ ｛ a ｝ˢ ≢ ∞
+  pub real_measure-le :
+  pub real_measure-pos : {s : Set α} → 𝟘 < ⟦ μ ⟧ s → ⟦ μ ⟧ s ≢ ∞ → 𝟘 < Measure.real μ s
+  pub restrict-le : {s t : Set α} → s ⊆ t → Measure.restrict μ s ≤ Measure.restrict μ t
+  pub restrict-le-restrict :
+  pub univ-pos : ⦃h : IsProbabilityMeasure μ⦄ → 𝟘 < ⟦ μ ⟧ Set.univ
+  real_measure-le h = measure_real_mono h measure_finite
+  real_measure-pos h = EnnReal.to_real-pos (ne_of_gt h)
+  restrict-le h = Measure.restrict_mono h (le_refl μ)
+  restrict-le-restrict {s} = Measure.restrict_mono (Set.Subset.refl s)
+  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+  unfolding Measure.real
+  univ-pos = rw measure-univ zero-lt-one
 -- `measure_gcongr` and `measure_grw` (`SolverAdapter.Search.Measure`).
+-- Copyright 2026 Anthropic PBC
+-- for `<`.
+-- If `h ≤ f` and `g ≤ k` at each point, the set where `f ≤ g` lies in the set where `h ≤ k`, and so
+-- One premise each, as `grw` wants.
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apache-2.0
+-- The laws on measures and integrals for `measure_finiteness`, `measure_positivity`,
 from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_comm_ring
 from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_division_semiring, DivisionSemiring-to_semiring, Field-to_division_ring
 from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvOneMonoid-to_inv_one_class, InvOneClass-to_one, NegZeroClass-to_zero,
-    SubNegZeroMonoid-to_neg_zero_class
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddMonoid-to_zero
 from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group
 from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
 from mathlib.Algebra.Order.AddGroupWithTop use LinearOrderedAddCommMonoidWithTop-to_add_comm_monoid
@@ -25,80 +240,48 @@ from mathlib.Algebra.Order.Module.Defs use IsOrderedRing-to_is_ordered_module
 from mathlib.Algebra.Order.Monoid.Canonical.Defs use is_bot_zero_class
 from mathlib.Algebra.Order.Monoid.Defs use IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
 from mathlib.Algebra.Order.Ring.Defs use
-    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_is_ordered_ring
 from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
 from mathlib.Algebra.Ring.Defs use
-    CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
-    mul_zero_class_of_semiring
 from mathlib.Analysis.InnerProductSpace.Basic use RcLike-inner_product_space
 from mathlib.Analysis.InnerProductSpace.Defs use InnerProductSpace-to_normed_space
 from mathlib.Analysis.Normed.Field.Basic use
-    DenselyNormedField-to_normed_field, NormedDivisionRing-to_metric_space, NormedField-to_field,
-    NormedField-to_normed_division_ring, Real-densely_normed_field
 from mathlib.Analysis.Normed.Group.Continuity use
-    NormedAddGroup-to_enormed_add_monoid, SeminormedAddGroup-to_eseminormed_add_monoid
 from mathlib.Analysis.Normed.Group.Defs use
-    ContinuousENorm, ContinuousENorm-to_enorm, ESeminormedAddMonoid-to_continuous_enorm,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedAddGroup-to_seminormed_add_group, SeminormedAddCommGroup-to_pseudo_metric_space, ‖◌‖ₑ
 from mathlib.Analysis.Normed.Group.Real use Real-normed_add_comm_group
 from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
 from mathlib.Analysis.RcLike.Basic use Real-rc_like
 from mathlib.Base.Codes use Π_coded
 from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Real.Cut use Real-coded
 from mathlib.Basic.EnnReal.Basic use
-    EnnReal-canonically_ordered_add, EnnReal-coded, EnnReal-comm_semiring, EnnReal-has_le,
-    EnnReal-linear_ordered_add_comm_monoid_with_top, EnnReal-partial_order, ℝ≥0∞, ∞
 from mathlib.Basic.EnnReal.Inv use EnnReal-div_inv_one_monoid
 from mathlib.Basic.Real.Basic use
-    Real-has_le, Real-has_lt, Real-is_strict_ordered_ring, Real-lattice, Real-partial_order,
-    Real-preorder, ℝ
 from mathlib.Core.Prelude use ◌⊆◌
 from mathlib.Data.Set.Defs use
-    Set, Set-has_le, Set-has_membership, Set-has_sdiff, Set-has_subset_sign, set_of, ｛◌｝ˢ
 from mathlib.MeasureTheory.Constructions.BorelSpace.Basic use Real-measurable_space
 from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
 from mathlib.MeasureTheory.Integral.Average use average_nonneg, ⨍∂
 from mathlib.MeasureTheory.Integral.Bochner.Basic use
-    integral_mono, integral_mono_ae, integral_mono_measure, integral_nonneg_of_ae, ∫∂, ∫∈∂
 from mathlib.MeasureTheory.Integral.Bochner.Set use set_integral_mono_on, set_integral_nonneg
 from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn
 from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
-    IntervalIntegrable, interval_integral-integral_mono_on, interval_integral-integral_nonneg,
-    interval_integral-interval_integral-pos_of_pos, ∫⟨◌⋯◌⟩, ∫⟨◌⋯◌⟩∂
 from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
-    lintegral_mono, lintegral_mono', lintegral_mono_ae, lintegral_mono_fn', set_lintegral_mono',
-    ∫⁻∂, ∫⁻∈∂
 from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSet, MeasurableSpace
 from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
 from mathlib.MeasureTheory.Measure.Haar.OfBasis use Real-measure_space
 from mathlib.MeasureTheory.Measure.MeasureSpaceDef use
-    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class,
-    measure-bi_union-ne-top, measure-inter-ne-top_of_left_ne-top,
-    measure-inter-ne-top_of_right_ne-top, measure-ne-top_of_subset, measure-symm_diff-ne-top,
-    measure-union-ne-top, volume
 from mathlib.MeasureTheory.Measure.Real use measure_real_mono, measure_real_nonneg
 from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, IsFiniteMeasureOnCompacts, IsLocallyFiniteMeasure, measure-Icc-lt-top,
-    measure-Ico-lt-top, measure-Ioc-lt-top, measure-Ioo-lt-top, measure-ball-ne-top,
-    measure-closed_ball-lt-top, measure-ne-top
 from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure, measure-univ
 from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite, measure-singleton-lt-top
 from mathlib.MeasureTheory.OuterMeasure.Ae use ◌≤ᵐ⟨◌⟩◌
 from mathlib.Order.Basic use Pi-preorder
 from mathlib.Order.Defs.Lattice use Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
 from mathlib.Order.Defs.PartialOrder use
-    PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt, le_refl, le_trans,
-    lt_of_le_of_lt, lt_of_lt_of_le, ne_of_gt, ne_of_lt
 from mathlib.Order.Filter.Defs use EventuallyLeᵖ
 from mathlib.Prelude.Base use Coded, 𝟘, ◌<ᵖ◌, ◌<◌, ◌∈◌, ◌∖◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Probability.Cdf use cdf_nonneg
 from mathlib.Probability.Distributions.Gaussian.Real use
-    gaussian_pdf_real-pos, gaussian_pdf_real_nonneg
 from mathlib.Probability.Moments.Basic use mgf_nonneg
 from mathlib.Probability.Moments.Variance use variance_nonneg
 from mathlib.SolverAdapter.Copies.NonzeroReal use EnnReal-one_ne_zero
@@ -108,214 +291,31 @@ from mathlib.SolverAdapter.Steps.Upward use along_none, filter_upwards_le
 from mathlib.Topology.Defs.Basic use TopologicalSpace
 from mathlib.Topology.Defs.Filter use IsCompact
 from mathlib.Topology.EMetricSpace.Defs use
-    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
 from mathlib.Topology.MetricSpace.Basic use MetricSpace-to_emetric_space
 from mathlib.Topology.MetricSpace.ProperSpace use ProperSpace
 from mathlib.Topology.MetricSpace.Pseudo.Defs use
-    PseudoMetricSpace, PseudoMetricSpace-to_pseudo_emetric_space,
-    PseudoMetricSpace-to_uniform_space, ball, closed_ball
 from mathlib.Topology.MetricSpace.Pseudo.Lemmas use Real-order_topology
 from mathlib.Topology.Order.Compact use ConditionallyCompleteLinearOrder-to_compact_icc_space
 from mathlib.Topology.Order.OrderClosed use closed_ici_topology
 from mathlib.Topology.UniformSpace.Defs use UniformSpace-to_topological_space
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-pos
-mod HasFiniteIntegral where
-  pub from mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral.HasFiniteIntegral use iff_enorm
-mod Integrable where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use has_finite_integral
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use lintegral-lt-top
-mod IsCompact where
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsCompact use measure-ne-top
-mod IsOpen where
-  pub from mathlib.MeasureTheory.Measure.OpenPos.IsOpen use measure-pos
-mod Lp where
-  pub from mathlib.MeasureTheory.Function.LpSpace.Basic.Lp use e_lp_norm-ne-top
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use le_iff', measure_mono_both
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map_mono
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
-  pub from mathlib.MeasureTheory.Measure.Prod.Measure use prod_mono
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict, restrict_mono
-mod MemLp where
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use e_lp_norm-ne-top
-mod Metric where
-  pub from mathlib.MeasureTheory.Measure.OpenPos.Metric use
-      measure-ball-pos, measure-closed_ball-pos
-mod Pi where
-  pub from mathlib.Order.Defs.Prop.Pi use le_def
-mod Real where
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Real use gamma-pos_of_pos
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Ioc, Ioo, mem-Icc
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use refl
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} where
-  pub measure_finite : {s : Set α} ⦃h : IsFiniteMeasure μ⦄ → ⟦ μ ⟧ s ≢ ∞
-  measure_finite {s} = measure-ne-top μ s
-
-  pub diff_finite : {s t : Set α} → ⟦ μ ⟧ s ≢ ∞ → ⟦ μ ⟧ (s ∖ t) ≢ ∞
-  diff_finite = measure-ne-top_of_subset Set.sdiff-subset
-
-  pub point_finite : {a : α} ⦃h : SigmaFinite μ⦄ → ⟦ μ ⟧ ｛ a ｝ˢ ≢ ∞
-  point_finite = ne_of_lt measure-singleton-lt-top
-
-  pub compact_finite : {s : Set α} ⦃t : TopologicalSpace α⦄ ⦃h : IsFiniteMeasureOnCompacts μ⦄
-      → IsCompact s
-      → ⟦ μ ⟧ s ≢ ∞
-  compact_finite = IsCompact.measure-ne-top
-
-  mod _ ⦃d : PseudoMetricSpace α⦄ {x : α} {r : ℝ} ⦃p : ProperSpace α⦄
-      ⦃h : IsFiniteMeasureOnCompacts μ⦄ where
-    pub ball_finite : ⟦ μ ⟧ (ball x r) ≢ ∞
-    ball_finite = measure-ball-ne-top
-
-    pub closed_ball_finite : ⟦ μ ⟧ (closed_ball x r) ≢ ∞
-    closed_ball_finite = ne_of_lt measure-closed_ball-lt-top
-
-  pub of_real_finite : {f : α → ℝ} → Integrable f μ → ∫⁻∂ μ (λ x. EnnReal.of_real (f x)) ≢ ∞
-  of_real_finite h = ne_of_lt (Integrable.lintegral-lt-top h)
-
-  pub enorm_finite {κ} :
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃t : TopologicalSpace E⦄ ⦃n : ContinuousENorm E⦄ {f : α → E}
-      → Integrable f μ
-      → ∫⁻∂ μ (λ x. ‖ f x ‖ₑ) ≢ ∞
-  enorm_finite h = ne_of_lt (HasFiniteIntegral.iff_enorm.0 (Integrable.has_finite_integral h))
-
-  pub univ-pos : ⦃h : IsProbabilityMeasure μ⦄ → 𝟘 < ⟦ μ ⟧ Set.univ
-  univ-pos = rw measure-univ zero-lt-one
-
-  pub real_measure-pos : {s : Set α} → 𝟘 < ⟦ μ ⟧ s → ⟦ μ ⟧ s ≢ ∞ → 𝟘 < Measure.real μ s
-  unfolding Measure.real
-  real_measure-pos h = EnnReal.to_real-pos (ne_of_gt h)
-
-  mod _ {f : α → ℝ} where
-    pub nonneg_integral_ae : 𝟘 ≤ᵐ⟨ μ ⟩ f → 𝟘 ≤ ∫∂ μ f
-    nonneg_integral_ae = integral_nonneg_of_ae
-
-    pub nonneg_set_integral :
-        {s : Set α} → ((x : α) → x ∈ s → 𝟘 ≤ f x) → MeasurableSet s → 𝟘 ≤ ∫∈∂ s μ f
-    nonneg_set_integral h hs = set_integral_nonneg hs h
-
-    pub nonneg_average : ((x : α) → 𝟘 ≤ f x) → 𝟘 ≤ ⨍∂ μ f
-    nonneg_average h = average_nonneg (Pi.le_def.1 h)
-
-  pub measure-le-measure : {ν : Measure α} {s : Set α} → μ ≤ ν → ⟦ μ ⟧ s ≤ ⟦ ν ⟧ s
-  measure-le-measure {s} h = Measure.le_iff'.0 h s
-
-  pub restrict-le : {s t : Set α} → s ⊆ t → Measure.restrict μ s ≤ Measure.restrict μ t
-  restrict-le h = Measure.restrict_mono h (le_refl μ)
-
-  pub restrict-le-restrict :
-      {ν : Measure α} {s : Set α} → μ ≤ ν → Measure.restrict μ s ≤ Measure.restrict ν s
-  restrict-le-restrict {s} = Measure.restrict_mono (Set.Subset.refl s)
-
-  pub real_measure-le :
-      {s t : Set α} ⦃h : IsFiniteMeasure μ⦄ → s ⊆ t → Measure.real μ s ≤ Measure.real μ t
-  real_measure-le h = measure_real_mono h measure_finite
-
-  pub lintegral-le_of_measure : {ν : Measure α} {f : α → ℝ≥0∞} → μ ≤ ν → ∫⁻∂ μ f ≤ ∫⁻∂ ν f
-  lintegral-le_of_measure {f} h = lintegral_mono' h (le_refl f)
-
-  mod _ {f g : α → ℝ≥0∞} where
-    pub lintegral-le : ((x : α) → f x ≤ g x) → ∫⁻∂ μ f ≤ ∫⁻∂ μ g
-    lintegral-le = lintegral_mono_fn' (le_refl μ)
-
-    pub lintegral-le_ae : f ≤ᵐ⟨ μ ⟩ g → ∫⁻∂ μ f ≤ ∫⁻∂ μ g
-    unfolding EventuallyLeᵖ
-    lintegral-le_ae = lintegral_mono_ae
-
-    pub set_lintegral-le :
-        {s : Set α} → ((x : α) → x ∈ s → f x ≤ g x) → MeasurableSet s → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ s μ g
-    set_lintegral-le h hs = set_lintegral_mono' hs h
-
-  mod _ {f g : α → ℝ} where
-    pub integral-le : ((x : α) → f x ≤ g x) → Integrable f μ → Integrable g μ → ∫∂ μ f ≤ ∫∂ μ g
-    integral-le h hf hg = integral_mono hf hg (Pi.le_def.1 h)
-
-    pub integral-le_ae : f ≤ᵐ⟨ μ ⟩ g → Integrable f μ → Integrable g μ → ∫∂ μ f ≤ ∫∂ μ g
-    integral-le_ae h hf hg = integral_mono_ae hf hg h
-
-    pub set_integral-le : {s : Set α}
-        → ((x : α) → x ∈ s → f x ≤ g x)
-        → MeasurableSet s
-        → IntegrableOn f s μ
-        → IntegrableOn g s μ
-        → ∫∈∂ s μ f ≤ ∫∈∂ s μ g
-    set_integral-le h hs hf hg = set_integral_mono_on hf hg hs h
-
-  pub integral-le_of_measure :
-      {ν : Measure α} {f : α → ℝ} → μ ≤ ν → ((x : α) → 𝟘 ≤ f x) → Integrable f ν → ∫∂ μ f ≤ ∫∂ ν f
-  integral-le_of_measure h k = integral_mono_measure h (filter_upwards_le tt k)
-
--- If `h ≤ f` and `g ≤ k` at each point, the set where `f ≤ g` lies in the set where `h ≤ k`, and so
--- for `<`.
-pub mod Levels {κ} (β : Type κ) ⦃cβ : Coded β⦄ ⦃o : Preorder β⦄ where
-  mod _ {ℓ} {α : Type ℓ} {f g h k : α → β} ⦃cα : Coded α⦄ (p : (x : α) → h x ≤ f x)
-      (q : (x : α) → g x ≤ k x) where
-    pub le : set_of (λ x. f x ≤ᵖ g x) ⊆ set_of λ x. h x ≤ᵖ k x
-    le = in_subset λ x r. in_set (le_trans (le_trans (p x) (out_set r)) (q x))
-
-    pub lt : set_of (λ x. f x <ᵖ g x) ⊆ set_of λ x. h x <ᵖ k x
-    lt = in_subset λ x r. in_set (lt_of_lt_of_le (lt_of_le_of_lt (p x) (out_set r)) (q x))
-
 mod _ {μ : Measure ℝ} {a b : ℝ} where
-  mod _ ⦃h : IsLocallyFiniteMeasure μ⦄ where
-    pub Icc_finite : ⟦ μ ⟧ (Set.Icc a b) ≢ ∞
-    Icc_finite = ne_of_lt measure-Icc-lt-top
-
-    pub Ico_finite : ⟦ μ ⟧ (Set.Ico a b) ≢ ∞
-    Ico_finite = ne_of_lt measure-Ico-lt-top
-
-    pub Ioc_finite : ⟦ μ ⟧ (Set.Ioc a b) ≢ ∞
-    Ioc_finite = ne_of_lt measure-Ioc-lt-top
-
-    pub Ioo_finite : ⟦ μ ⟧ (Set.Ioo a b) ≢ ∞
-    Ioo_finite = ne_of_lt measure-Ioo-lt-top
-
-  pub nonneg_interval_integral :
-      {f : ℝ → ℝ} → a ≤ b → ((x : ℝ) → a ≤ x → x ≤ b → 𝟘 ≤ f x) → 𝟘 ≤ ∫⟨ a ⋯ b ⟩∂ μ f
-  nonneg_interval_integral h k =
-      interval_integral-integral_nonneg h λ x p. k x (Set.mem-Icc.0 p).0 (Set.mem-Icc.0 p).1
-
-  pub interval_integral-le : {f g : ℝ → ℝ}
-      → a ≤ b
-      → ((x : ℝ) → x ∈ Set.Icc a b → f x ≤ g x)
-      → IntervalIntegrable f μ a b
-      → IntervalIntegrable g μ a b
-      → ∫⟨ a ⋯ b ⟩∂ μ f ≤ ∫⟨ a ⋯ b ⟩∂ μ g
-  interval_integral-le h k hf hg = interval_integral-integral_mono_on h hf hg k
-
-pub pos-interval_integral : {a b : ℝ} {f : ℝ → ℝ}
-    → a < b
-    → ((x : ℝ) → 𝟘 < f x)
-    → IntervalIntegrable f volume a b
-    → 𝟘 < ∫⟨ a ⋯ b ⟩ f
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} where
+mod EnnReal where
+mod HasFiniteIntegral where
+mod Integrable where
+mod IsCompact where
+mod IsOpen where
+mod Lp where
+mod Measure where
+mod MemLp where
+mod Metric where
+mod Pi where
+mod Real where
+mod Set where
 pos-interval_integral h k hf = interval_integral-interval_integral-pos_of_pos hf k h
-
+pub mod Levels {κ} (β : Type κ) ⦃cβ : Coded β⦄ ⦃o : Preorder β⦄ where
+pub pos-interval_integral : {a b : ℝ} {f : ℝ → ℝ}
 pub ruleset finite_measure_rules = (measure_finite, measure-union-ne-top,
-    measure-inter-ne-top_of_left_ne-top, measure-inter-ne-top_of_right_ne-top, diff_finite,
-    measure-symm_diff-ne-top, measure-bi_union-ne-top, point_finite, Icc_finite, Ico_finite,
-    Ioc_finite, Ioo_finite, ball_finite, closed_ball_finite, compact_finite, of_real_finite,
-    enorm_finite, MemLp.e_lp_norm-ne-top, Lp.e_lp_norm-ne-top)
-
-pub ruleset measure_sign_rules = (nonneg_integral, nonneg_set_integral, nonneg_integral_ae,
-    nonneg_interval_integral, pos-interval_integral, nonneg_average, measure_real_nonneg,
-    real_measure-pos, univ-pos, Metric.measure-ball-pos, Metric.measure-closed_ball-pos,
-    IsOpen.measure-pos, variance_nonneg, mgf_nonneg, cdf_nonneg, gaussian_pdf_real_nonneg,
-    gaussian_pdf_real-pos, Real.gamma-pos_of_pos)
-
--- One premise each, as `grw` wants.
-pub ruleset measure_monotone_rules = (measure-le, measure-le-measure, restrict-le,
-    restrict-le-restrict, real_measure-le, lintegral-le_of_measure, lintegral_mono)
-
 pub ruleset integral_monotone_rules = (lintegral-le, lintegral-le_ae, set_lintegral-le,
-    lintegral_mono_ae, lintegral_mono_fn', integral-le, set_integral-le, integral-le_ae,
-    integral-le_of_measure, interval_integral-le, measure_real_mono, Measure.measure_mono_both,
-    Measure.map_mono, Measure.prod_mono)
+pub ruleset measure_monotone_rules = (measure-le, measure-le-measure, restrict-le,
+pub ruleset measure_sign_rules = (nonneg_integral, nonneg_set_integral, nonneg_integral_ae,

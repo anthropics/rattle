@@ -1,11 +1,68 @@
+
+
+
+
+
+
+            (opened_mut κ (Array U n) (mut_name m) (ptr p) τ ∗ place (Array U n) (mut_now m) p)
+          (ptr (pointer_of (slice_start v))) lasts)
+          along (λ y. place (Array T n) y p) (sym (is_as_long now last is_long facts.0))
+          array_places (Slot T) n m p
+          array_places T n m p
+          ⊢ place (Array (Slot T) n) (listed (map full (unlisted (as_long_as now last)))) p
+          ⨾ as_slots (as_long_as now last) is_array)
+          ⨾ fulls_in it p (unlisted m)
+          ⨾ fulls_out it p (unlisted m) are_full
+          ⨾ places_array (Slot T) _ is_array (length-map (unlisted m) full ∙ facts.0.1))
+          ⨾ places_array T _ is_array (length-map (unlisted m) left_of ∙ facts.0.1))
+        let n = slice_length v in
+        mut_open emp τ (Array U (slice_length v)) (mut_name m) (mut_now m)
+        own (MutSlice c κ U) m v ∗ alive τ
+        → AllFull (unlisted m)
+        → IsArrayAt (Slot T) n p
+        → place (Array (Slot T) n) m p ⊢ place (Array T n) (listed (map left_of (unlisted m))) p
+        → place (Array T n) last p ∗ emp
+        → place (Array T n) m p ⊢ place (Array (Slot T) n) (listed (map full (unlisted m))) p
+        ⇛ given (HasLength n (mut_now m) × IsArrayAt U n p)
+      exact [ "array" ] (
+      exact [ "array" ] (
+      exact [ "array" ] (
+      facts ← learn [ "array" ] (array_facts (Slot T) n m p)
+      facts ← learn [ "array" ] (array_facts T n last p)
+      facts ← learn [ "array" ] (array_facts T n m p)
+      from [ "array" ]
+      from [ "array" ]
+      from [ "array", "_" ]
+      → let p = pointer_of (slice_start v) in
+      → τ.lifetime ⊑ κ
+    AllFull, AreSlots, Slot, full, fulls_in, fulls_out
+    as_last_slots now last is_long is_array = by do
+    as_slots m is_array = by do
+    as_values m is_array are_full = by do
+    begin [ "slice" ]
+    finish [ "opened" ] (give is)
+    is ← obtain "slice" itself
+    pub as_last_slots : (now last : Model) → HasLength n now
+    pub as_slots : (m : Model) → IsArrayAt (Slot T) n p
+    pub as_values : (m : Model) → IsArrayAt T n p
+    read_last f π m last e is_long ∙ ap (map (f π)) (unlisted_listed last)
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    update [ "slice" ] [ "opened" ] (
+    update [ "slice" ] [ "slice" ] (open_slice c τ U m v lasts)
+    → (decode_mut_slice f π m).new ≡ map (f π) last
+    → length last ≡ length (unlisted (mut_now m))
+    → π (mut_name m) ≡ listed last
+  mod _ {T : Name} (it : AreSlots T) {n : ℕ} {p : Pointer} where
+  open_elements c τ U m v lasts = by do
+  pub open_elements : {κ : Lifetime} (c : Concrete) (τ : Token) (U : Name) (m : Model) (v : Value)
+-- An array of full slots is an array of their values.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- An array of full slots is an array of their values.
-mod Views {𝓁} where
+-- What a clause sees of a slice that ends as this list.
+ends_as f π m last is_long e =
+from native.List use length, length-map
 from Prim.Native.Nat use ℕ
 from Rattle.core.specs.Lemmas.Unsafe.Memory.Slots {𝓁} use
-    AllFull, AreSlots, Slot, full, fulls_in, fulls_out
 from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use open_slice
 from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
 from RattleAssertions.Quantifiers use given
@@ -20,7 +77,6 @@ from RattleOwnership.Model use Model, left_of, listed, unlisted
 from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.References use as_long_as, decode_mut_slice, mut_name, mut_now
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Slice {𝓁} use Array, HasLength, MutSlice
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
 from RattleOwnership.Tokens use Token
@@ -35,64 +91,8 @@ from RattleTypes.Slice {𝓁} use HasSlices
 from RattleTypes.Slice.Arrays {𝓁} use IsArrayAt, array_facts, array_places, places_array
 from RattleTypes.Slice.Elements {𝓁} use listed_length, places, unlisted_listed
 from RattleTypes.Slice.Lengths {𝓁} use is_as_long, made_as_long, read_last
-from native.List use length, length-map
 from std.List use List, [], map, ◌∷◌
 from std.Path use ap, sym, ◌∙◌, ◌≡◌
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ ⦃slices : HasSlices⦄ where
-  mod _ {T : Name} (it : AreSlots T) {n : ℕ} {p : Pointer} where
-    pub as_values : (m : Model) → IsArrayAt T n p
-        → AllFull (unlisted m)
-        → place (Array (Slot T) n) m p ⊢ place (Array T n) (listed (map left_of (unlisted m))) p
-    as_values m is_array are_full = by do
-      from [ "array" ]
-      facts ← learn [ "array" ] (array_facts (Slot T) n m p)
-      exact [ "array" ] (
-          array_places (Slot T) n m p
-          ⨾ fulls_out it p (unlisted m) are_full
-          ⨾ places_array T _ is_array (length-map (unlisted m) left_of ∙ facts.0.1))
-
-    pub as_slots : (m : Model) → IsArrayAt (Slot T) n p
-        → place (Array T n) m p ⊢ place (Array (Slot T) n) (listed (map full (unlisted m))) p
-    as_slots m is_array = by do
-      from [ "array" ]
-      facts ← learn [ "array" ] (array_facts T n m p)
-      exact [ "array" ] (
-          array_places T n m p
-          ⨾ fulls_in it p (unlisted m)
-          ⨾ places_array (Slot T) _ is_array (length-map (unlisted m) full ∙ facts.0.1))
-
-    pub as_last_slots : (now last : Model) → HasLength n now
-        → IsArrayAt (Slot T) n p
-        → place (Array T n) last p ∗ emp
-          ⊢ place (Array (Slot T) n) (listed (map full (unlisted (as_long_as now last)))) p
-    as_last_slots now last is_long is_array = by do
-      from [ "array", "_" ]
-      facts ← learn [ "array" ] (array_facts T n last p)
-      exact [ "array" ] (
-          along (λ y. place (Array T n) y p) (sym (is_as_long now last is_long facts.0))
-          ⨾ as_slots (as_long_as now last) is_array)
-
-  pub open_elements : {κ : Lifetime} (c : Concrete) (τ : Token) (U : Name) (m : Model) (v : Value)
-      → τ.lifetime ⊑ κ
-      → let p = pointer_of (slice_start v) in
-        let n = slice_length v in
-        own (MutSlice c κ U) m v ∗ alive τ
-        ⇛ given (HasLength n (mut_now m) × IsArrayAt U n p)
-            (opened_mut κ (Array U n) (mut_name m) (ptr p) τ ∗ place (Array U n) (mut_now m) p)
-  open_elements c τ U m v lasts = by do
-    begin [ "slice" ]
-    update [ "slice" ] [ "slice" ] (open_slice c τ U m v lasts)
-    is ← obtain "slice" itself
-    update [ "slice" ] [ "opened" ] (
-        mut_open emp τ (Array U (slice_length v)) (mut_name m) (mut_now m)
-          (ptr (pointer_of (slice_start v))) lasts)
-    finish [ "opened" ] (give is)
-
--- What a clause sees of a slice that ends as this list.
+mod Views {𝓁} where
 pub ends_as : {A : Type 0} (f : Ends → Model → A) (π : Ends) (m : Model) (last : List Model)
-    → length last ≡ length (unlisted (mut_now m))
-    → π (mut_name m) ≡ listed last
-    → (decode_mut_slice f π m).new ≡ map (f π) last
-ends_as f π m last is_long e =
-    read_last f π m last e is_long ∙ ap (map (f π)) (unlisted_listed last)

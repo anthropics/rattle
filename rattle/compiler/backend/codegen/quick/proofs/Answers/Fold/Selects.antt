@@ -1,56 +1,56 @@
+
+
+
+
+          (rw same at known.at-then-class-ne16.ensures.op, known.if-class-ne16-then-class-ne16.is))
+          (rw same at known.at-then-class-ne16.ensures.op, known.if-class-ne16-then-class-ne16.is))
+        grind_qf only
+        grind_qf only
+        keeps = known.push.ensures.keeps;
+        keeps = known.push.ensures.keeps;
+        pushes = known.push.ensures.pushes;
+        pushes = known.push.ensures.pushes;
+        value = known.push.ensures.value;
+        value = known.push.ensures.value;
+      (grind_qf only (rw same at known.at.ensures.op, known.if-class-ne16.is),
+      (grind_qf only (rw same at known.at.ensures.op, known.if-class-ne16.is),
+      (rw (known.in-Some.is, known.op-plain.ensures.value, same) at known.with_test.ensures.value)
+      (rw (known.in-Some.is, known.op-plain.ensures.value, same) at known.with_test.ensures.value)
+      (rw same at known.bits.ensures.value)
+      fine are (rw same at kind)
+      grind_qf only (known.eq.ensures.value, known.if-eq.is) in
+      grind_qf only (known.eq.ensures.value, known.if-eq.is) in
+      known.select.ensures.meaning
+      pushed (rw same at kind)
+      record {
+      record {
+      } in
+      } in
+    goal.fold-selects-choose-returns-clause-meaning-goal
+    goal.fold-selects-choose-returns-in-Some-clause-fine-goal
+    goal.fold-selects-choose-returns-in-Some-clause-meaning-goal
+    let kind : known.at-compare.result.kind ≡ Kind.Compare =
+    let kind : known.at-compare.result.kind ≡ Kind.Compare =
+    let pushed : Pushed known.args.b.old known.args.b.new known.in-Some.field-0 known.push.result =
+    let pushed : Pushed known.args.b.old known.args.b.new known.in-Some.field-0 known.push.result =
+    let same = known.at-compare.ensures.op in
+    let same = known.at-compare.ensures.op in
+    makes_by_test known.args.test known.args.if_set known.args.otherwise _ known.bits.result pushed
+    selects_as_asked known.args.test known.args.if_set known.args.otherwise has
+    selects_by_test known.args.test known.args.if_set known.args.otherwise has _ known.bits.result
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Selects {𝓁} ⦃this_target : ThisTarget⦄ where
+fold-selects-choose-returns-clause-meaning known = λ has.
+fold-selects-choose-returns-in-Some-clause-fine known = λ fine are.
+fold-selects-choose-returns-in-Some-clause-meaning known = λ has.
 from Prim.Native.Nat use ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
 from Rattle.flat.specs.Lemmas.Folds.Keeping use Pushed
 from Rattle.flat.specs.Lemmas.Folds.Selecting use makes_by_test, selects_as_asked, selects_by_test
 from Rattle.flat_ir.types use Kind
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use ◌≡◌
-
-pub fold-selects-choose-returns-in-Some-clause-meaning :
-    goal.fold-selects-choose-returns-in-Some-clause-meaning-goal
-fold-selects-choose-returns-in-Some-clause-meaning known = λ has.
-    let same = known.at-compare.ensures.op in
-    let kind : known.at-compare.result.kind ≡ Kind.Compare =
-      grind_qf only (known.eq.ensures.value, known.if-eq.is) in
-    let pushed : Pushed known.args.b.old known.args.b.new known.in-Some.field-0 known.push.result =
-      record {
-        value = known.push.ensures.value;
-        pushes = known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      } in
-    selects_by_test known.args.test known.args.if_set known.args.otherwise has _ known.bits.result
-      pushed (rw same at kind)
-      (grind_qf only (rw same at known.at.ensures.op, known.if-class-ne16.is),
-        grind_qf only
-          (rw same at known.at-then-class-ne16.ensures.op, known.if-class-ne16-then-class-ne16.is))
-      (rw same at known.bits.ensures.value)
-      (rw (known.in-Some.is, known.op-plain.ensures.value, same) at known.with_test.ensures.value)
-
-pub fold-selects-choose-returns-in-Some-clause-fine :
-    goal.fold-selects-choose-returns-in-Some-clause-fine-goal
-fold-selects-choose-returns-in-Some-clause-fine known = λ fine are.
-    let same = known.at-compare.ensures.op in
-    let kind : known.at-compare.result.kind ≡ Kind.Compare =
-      grind_qf only (known.eq.ensures.value, known.if-eq.is) in
-    let pushed : Pushed known.args.b.old known.args.b.new known.in-Some.field-0 known.push.result =
-      record {
-        value = known.push.ensures.value;
-        pushes = known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      } in
-    makes_by_test known.args.test known.args.if_set known.args.otherwise _ known.bits.result pushed
-      fine are (rw same at kind)
-      (grind_qf only (rw same at known.at.ensures.op, known.if-class-ne16.is),
-        grind_qf only
-          (rw same at known.at-then-class-ne16.ensures.op, known.if-class-ne16-then-class-ne16.is))
-      (rw (known.in-Some.is, known.op-plain.ensures.value, same) at known.with_test.ensures.value)
-
+mod Selects {𝓁} ⦃this_target : ThisTarget⦄ where
 pub fold-selects-choose-returns-clause-meaning :
-    goal.fold-selects-choose-returns-clause-meaning-goal
-fold-selects-choose-returns-clause-meaning known = λ has.
-    selects_as_asked known.args.test known.args.if_set known.args.otherwise has
-      known.select.ensures.meaning
+pub fold-selects-choose-returns-in-Some-clause-fine :
+pub fold-selects-choose-returns-in-Some-clause-meaning :
+use Rattle.flat.crate.needs {𝓁} as goal

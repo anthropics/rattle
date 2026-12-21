@@ -1,65 +1,8 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `FunctorToTypes`.
 
-pub from mathlib.CategoryTheory.Functor.TypeValuedFlat.FunctorToTypes use
-    from_over_functor, from_over_subfunctor, is_cofiltered_from_over_functor,
-    mem-from_over_subfunctor_iff
-unfoldable pub from mathlib.CategoryTheory.Functor.TypeValuedFlat.FunctorToTypes use
-    from_over_functor_elements_equivalence
-pub from mathlib.CategoryTheory.Limits.FunctorCategory.Shapes.Images.FunctorToTypes use
-    has_images_functor_type, has_strong_epi_mono_factorizations, mono_factorization,
-    mono_factorization-I, mono_factorization-e, mono_factorization-m
-unfoldable pub from mathlib.CategoryTheory.Limits.FunctorCategory.Shapes.Images.FunctorToTypes use
-    mono_factorization_is_image
-pub from mathlib.CategoryTheory.Limits.FunctorToTypes.FunctorToTypes use
-    colimit-map-ι_apply, jointly_surjective, jointly_surjective'
-pub from mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes use
-    binary_coproduct_cocone, binary_coproduct_cocone-pt-map-hom_apply,
-    binary_coproduct_cocone-pt-obj, binary_coproduct_cocone-ι-app, binary_coproduct_colimit-desc,
-    binary_coproduct_colimit_cocone, binary_coproduct_equiv_apply,
-    binary_coproduct_equiv_symm_apply, binary_product_cone, binary_product_cone-pt-map-hom_apply,
-    binary_product_cone-pt-obj, binary_product_cone-π-app, binary_product_equiv_apply,
-    binary_product_equiv_symm_apply, binary_product_iso-hom-comp-fst,
-    binary_product_iso-hom-comp-snd, binary_product_iso-inv-comp-fst,
-    binary_product_iso-inv-comp-fst_apply, binary_product_iso-inv-comp-snd,
-    binary_product_iso-inv-comp-snd_apply, binary_product_limit-lift, binary_product_limit_cone,
-    coprod, coprod-desc-app, coprod-desc-inl, coprod-desc-inr, coprod-inl-app, coprod-inr-app,
-    coprod-map, coprod-obj, coprod_inl, coprod_inr, inl-comp-binary_coproduct_iso-hom,
-    inl-comp-binary_coproduct_iso-hom_apply, inl-comp-binary_coproduct_iso-inv,
-    inl-comp-binary_coproduct_iso-inv_apply, inr-comp-binary_coproduct_iso-hom,
-    inr-comp-binary_coproduct_iso-hom_apply, inr-comp-binary_coproduct_iso-inv,
-    inr-comp-binary_coproduct_iso-inv_apply, prod, prod-fst-app, prod-lift-app, prod-lift-fst,
-    prod-lift-snd, prod-map, prod-obj, prod-snd-app, prod_ext, prod_ext', prod_ext'_iff,
-    prod_ext_iff, prod_mk-fst, prod_mk-snd
-unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes use
-    binary_coproduct_colimit, binary_coproduct_equiv, binary_coproduct_iso, binary_product_equiv,
-    binary_product_iso, binary_product_limit, coprod-desc, coprod-inl, coprod-inr, prod-fst,
-    prod-lift, prod-snd, prod_mk
-pub from mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes use
-    closed, functor_hom_equiv_apply_app, functor_hom_equiv_symm_apply_app, monoidal_closed,
-    right_adj, right_adj-map-app, right_adj-obj-map, right_adj-obj-obj
-unfoldable pub from mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes use
-    adj, functor_hom_equiv
-pub from mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes use
-    Small, Smallᵖ, shrink, shrink-map, shrink-obj, shrink_comp_ulift_functor_iso-hom-app,
-    shrink_comp_ulift_functor_iso-inv-app, shrink_map, shrink_map-app
-unfoldable pub from mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes use
-    shrink_comp_ulift_functor_iso
-pub from mathlib.CategoryTheory.Types.Basic.FunctorToTypes use naturality_symm
-pub mod Small where
-  pub from mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes.Small use
+
+
       encodes, fold, mere, «unfold»
-
--- ── rulesets
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.Functor.TypeValuedFlat.FunctorToTypes.is_cofiltered_from_over_functor,
-      mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes.closed,
-      mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes.monoidal_closed)
-
-pub ruleset simps =
-    (mathlib.CategoryTheory.Functor.TypeValuedFlat.FunctorToTypes.mem-from_over_subfunctor_iff,
       mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes.binary_coproduct_cocone-pt-map-hom_apply,
       mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes.binary_coproduct_colimit-desc,
       mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes.binary_coproduct_equiv_apply,
@@ -94,8 +37,65 @@ pub ruleset simps =
       mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes.prod-snd-app,
       mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes.prod_mk-fst,
       mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes.prod_mk-snd,
+      mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes.closed,
       mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes.functor_hom_equiv_apply_app,
       mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes.functor_hom_equiv_symm_apply_app,
+      mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes.monoidal_closed)
       mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes.right_adj-obj-map,
       mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes.shrink_comp_ulift_functor_iso-hom-app,
       mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes.shrink_comp_ulift_functor_iso-inv-app)
+    (mathlib.CategoryTheory.Functor.TypeValuedFlat.FunctorToTypes.is_cofiltered_from_over_functor,
+    (mathlib.CategoryTheory.Functor.TypeValuedFlat.FunctorToTypes.mem-from_over_subfunctor_iff,
+    adj, functor_hom_equiv
+    binary_coproduct_cocone, binary_coproduct_cocone-pt-map-hom_apply,
+    binary_coproduct_cocone-pt-obj, binary_coproduct_cocone-ι-app, binary_coproduct_colimit-desc,
+    binary_coproduct_colimit, binary_coproduct_equiv, binary_coproduct_iso, binary_product_equiv,
+    binary_coproduct_colimit_cocone, binary_coproduct_equiv_apply,
+    binary_coproduct_equiv_symm_apply, binary_product_cone, binary_product_cone-pt-map-hom_apply,
+    binary_product_cone-pt-obj, binary_product_cone-π-app, binary_product_equiv_apply,
+    binary_product_equiv_symm_apply, binary_product_iso-hom-comp-fst,
+    binary_product_iso, binary_product_limit, coprod-desc, coprod-inl, coprod-inr, prod-fst,
+    binary_product_iso-hom-comp-snd, binary_product_iso-inv-comp-fst,
+    binary_product_iso-inv-comp-fst_apply, binary_product_iso-inv-comp-snd,
+    binary_product_iso-inv-comp-snd_apply, binary_product_limit-lift, binary_product_limit_cone,
+    closed, functor_hom_equiv_apply_app, functor_hom_equiv_symm_apply_app, monoidal_closed,
+    colimit-map-ι_apply, jointly_surjective, jointly_surjective'
+    coprod, coprod-desc-app, coprod-desc-inl, coprod-desc-inr, coprod-inl-app, coprod-inr-app,
+    coprod-map, coprod-obj, coprod_inl, coprod_inr, inl-comp-binary_coproduct_iso-hom,
+    from_over_functor, from_over_subfunctor, is_cofiltered_from_over_functor,
+    from_over_functor_elements_equivalence
+    has_images_functor_type, has_strong_epi_mono_factorizations, mono_factorization,
+    inl-comp-binary_coproduct_iso-hom_apply, inl-comp-binary_coproduct_iso-inv,
+    inl-comp-binary_coproduct_iso-inv_apply, inr-comp-binary_coproduct_iso-hom,
+    inr-comp-binary_coproduct_iso-hom_apply, inr-comp-binary_coproduct_iso-inv,
+    inr-comp-binary_coproduct_iso-inv_apply, prod, prod-fst-app, prod-lift-app, prod-lift-fst,
+    mem-from_over_subfunctor_iff
+    mono_factorization-I, mono_factorization-e, mono_factorization-m
+    mono_factorization_is_image
+    prod-lift, prod-snd, prod_mk
+    prod-lift-snd, prod-map, prod-obj, prod-snd-app, prod_ext, prod_ext', prod_ext'_iff,
+    prod_ext_iff, prod_mk-fst, prod_mk-snd
+    right_adj, right_adj-map-app, right_adj-obj-map, right_adj-obj-obj
+    shrink_comp_ulift_functor_iso
+    shrink_comp_ulift_functor_iso-inv-app, shrink_map, shrink_map-app
+    Small, Smallᵖ, shrink, shrink-map, shrink-obj, shrink_comp_ulift_functor_iso-hom-app,
+  pub from mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes.Small use
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `FunctorToTypes`.
+-- ── rulesets
+pub from mathlib.CategoryTheory.Functor.TypeValuedFlat.FunctorToTypes use
+pub from mathlib.CategoryTheory.Limits.FunctorCategory.Shapes.Images.FunctorToTypes use
+pub from mathlib.CategoryTheory.Limits.FunctorToTypes.FunctorToTypes use
+pub from mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes use
+pub from mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes use
+pub from mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes use
+pub from mathlib.CategoryTheory.Types.Basic.FunctorToTypes use naturality_symm
+pub mod Small where
+pub ruleset simps =
+pub ruleset unmarked =
+unfoldable pub from mathlib.CategoryTheory.Functor.TypeValuedFlat.FunctorToTypes use
+unfoldable pub from mathlib.CategoryTheory.Limits.FunctorCategory.Shapes.Images.FunctorToTypes use
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.FunctorToTypes.FunctorToTypes use
+unfoldable pub from mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes use
+unfoldable pub from mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes use

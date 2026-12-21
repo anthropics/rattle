@@ -1,22 +1,12 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:antt.bzl", "antt_library")
 
-# Each example is a theorem, so building this library runs the tests.
-antt_library(
-    name = "tests",
-    jobs = 8,
-    visibility = [
-        "//logic/checker/tests:__pkg__",
-        "//logic/generated/tests:__pkg__",
-    ],
-    deps = [
         "//logic/assertions",
+        "//logic/checker/tests:__pkg__",
         "//logic/contracts",
         "//logic/contracts/tests",
         "//logic/descriptions",
         "//logic/generated",
+        "//logic/generated/tests:__pkg__",
         "//logic/guarantees",
         "//logic/guarantees/typecheck",
         "//logic/linux/calls",
@@ -39,4 +29,14 @@ antt_library(
         "//logic/triples",
         "//logic/types",
     ],
+    ],
+    deps = [
+    jobs = 8,
+    name = "tests",
+    visibility = [
+# Copyright 2026 Anthropic PBC
+# Each example is a theorem, so building this library runs the tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+antt_library(
+load("//bazel:antt.bzl", "antt_library")

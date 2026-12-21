@@ -1,93 +1,93 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Each of these reaches antt's step limit if its proof grows exponentially.
 
-pub trait Left {
-    fn left() {}
-    fn far_left() {}
-}
 
-pub trait Right {
-    fn right() {}
-    fn far_right() {}
-}
 
-pub trait Both: Left + Right {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            .chain($all.iter())
+            .chain($all.iter())
+            .chain($all.iter())
+            .chain($all.iter())
+            .chain($all.iter())
+            .chain($all.iter())
+            .chain($all.iter())
+            .chain($all.iter())
+        $first
+    ($first:expr, $all:ident) => {
+    *huge
+    all.iter().rev().rev().rev().rev().rev().count()
+    anywhere::<Deep, Deep>()
+    anywhere::<Layer<Kept<Deep>>, Kept<Deep>>()
+    eight_more!(eight_more!(eight_more!(all.iter(), all), all), all).next()
     fn both() {}
-}
-
-pub struct Layer<T>(T);
-
-impl Left for u8 {}
-impl Right for u8 {}
-impl Both for u8 {}
-
-impl<T: Both> Left for Layer<T> {}
-impl<T: Both> Right for Layer<T> {}
-impl<T: Both> Both for Layer<T> {}
-
-type Deep = Layer<Layer<Layer<Layer<u8>>>>;
-
-fn here<T: Both>() {
+    fn far_left() {}
+    fn far_right() {}
+    fn left() {}
+    fn right() {}
+    here::<Deep>();
+    here::<Layer<Kept<Layer<Kept<Deep>>>>>();
+    here::<Layer<Layer<Layer<T>>>>()
     T::both()
-}
-
-fn anywhere<T: Both + Send + 'static, U: Both>() {
     T::left();
     U::right()
-}
-
-pub fn layers() {
-    here::<Deep>();
-    anywhere::<Deep, Deep>()
-}
-
-pub fn over_a_bound<T: Both>() {
-    here::<Layer<Layer<Layer<T>>>>()
-}
-
-/// Its proof is also slow to generate, if each method works out the same witnesses again.
-pub fn reversed(all: &[u8]) -> usize {
-    all.iter().rev().rev().rev().rev().rev().count()
-}
-
-macro_rules! eight_more {
-    ($first:expr, $all:ident) => {
-        $first
-            .chain($all.iter())
-            .chain($all.iter())
-            .chain($all.iter())
-            .chain($all.iter())
-            .chain($all.iter())
-            .chain($all.iter())
-            .chain($all.iter())
-            .chain($all.iter())
     };
-}
-
-/// The same, if a witness's inner ones are written again wherever it repeats them.
-pub fn joined(all: &[u8]) -> Option<&u8> {
-    eight_more!(eight_more!(eight_more!(all.iter(), all), all), all).next()
-}
-
+#[derive(Clone, Copy)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Each of these reaches antt's step limit if its proof grows exponentially.
 /// Its impls need their bounds for longer than the call.
-pub struct Kept<T>(T);
-
+/// Its proof is also slow to generate, if each method works out the same witnesses again.
+/// The same, if a witness's inner ones are written again wherever it repeats them.
+fn anywhere<T: Both + Send + 'static, U: Both>() {
+fn here<T: Both>() {
+impl Both for u8 {}
+impl Left for u8 {}
+impl Right for u8 {}
+impl<T: Both + 'static> Both for Kept<T> {}
 impl<T: Both + 'static> Left for Kept<T> {}
 impl<T: Both + 'static> Right for Kept<T> {}
-impl<T: Both + 'static> Both for Kept<T> {}
-
-pub fn kept_inside() {
-    here::<Layer<Kept<Layer<Kept<Deep>>>>>();
-    anywhere::<Layer<Kept<Deep>>, Kept<Deep>>()
-}
-
-#[derive(Clone, Copy)]
-pub struct Eight<T>(T, T, T, T, T, T, T, T);
-
-type Huge<T> = Eight<Eight<Eight<Eight<Eight<Eight<T>>>>>>;
-
+impl<T: Both> Both for Layer<T> {}
+impl<T: Both> Left for Layer<T> {}
+impl<T: Both> Right for Layer<T> {}
+macro_rules! eight_more {
 pub fn copy<T: Copy>(huge: &Huge<(T, u8)>) -> Huge<(T, u8)> {
-    *huge
+pub fn joined(all: &[u8]) -> Option<&u8> {
+pub fn kept_inside() {
+pub fn layers() {
+pub fn over_a_bound<T: Both>() {
+pub fn reversed(all: &[u8]) -> usize {
+pub struct Eight<T>(T, T, T, T, T, T, T, T);
+pub struct Kept<T>(T);
+pub struct Layer<T>(T);
+pub trait Both: Left + Right {
+pub trait Left {
+pub trait Right {
+type Deep = Layer<Layer<Layer<Layer<u8>>>>;
+type Huge<T> = Eight<Eight<Eight<Eight<Eight<Eight<T>>>>>>;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

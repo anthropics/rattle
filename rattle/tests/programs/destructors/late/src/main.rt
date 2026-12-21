@@ -1,23 +1,23 @@
+
+
+
+
+
+
+        AGAIN.replace(None);
+    fn drop(&mut self) {
+    static AGAIN: Option<Again> = None;
+    thread::join(|| AGAIN.replace(Some(Again)), || {});
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A destructor uses its own thread local. That can't be proved, and it aborts.
-
+fn main() {
+impl Drop for Again {
+struct Again;
+thread_local! {
 use access::thread_local;
 use std::thread;
-
-struct Again;
-
-impl Drop for Again {
-    fn drop(&mut self) {
-        AGAIN.replace(None);
-    }
 }
-
-thread_local! {
-    static AGAIN: Option<Again> = None;
 }
-
-fn main() {
-    thread::join(|| AGAIN.replace(Some(Again)), || {});
 }

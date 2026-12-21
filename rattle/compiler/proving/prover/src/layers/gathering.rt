@@ -1,219 +1,219 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                it.function.id(),
+                Name::new(it.callee.item().path().as_str()),
+                return Err(vec![Error::SlicedDefinition]);
+            && mir.declaration(it.id()).is_some());
+            &layer,
+            ));
+            ..
+            all.push((
+            assembly: IdVec::new(),
+            defined.push(define_linked_header(&mut generated, ty));
+            defined.retain(|it| !ids.contains(&it.id()));
+            first.push(self.add_layer(plan, layer, among(&defined, &ids), hiding, project)?);
+            foreign: IdVec::new(),
+            gathered.add(definition);
+            generated.add(definition);
+            header_table(krate, self.contracts, mir, &headers),
+            headers: IdVec::from_vec(headers),
+            hidden_parts: IdVec::from_vec(parts.to_vec()),
+            hiding.add(project, place.path(Library::Link), linked);
+            if self.is_sliced {
+            inherited: IdVec::from_vec(inherited),
+            is_sliced: self.is_sliced,
+            items: IdVec::from_vec(items),
+            krate: Name::new(krate),
+            left_out: IdVec::new(),
+            let ids: BTreeSet<ItemId> = BTreeSet::from_iter(layer.selected.mir.ids().into_iter());
+            let passed = for_slices(krate, &items, parts, &leveled, opaque_count);
+            leveled,
+            link::code_of(krate, self.contracts, mir),
+            linked: IdVec::new(),
+            lists,
+            lower: place.lower,
+            mir,
+            named: IdVec::from_vec(named),
+            needs,
+            None
+            None
+            opaque_count,
+            plan,
+            project.add_module(place.path(Library::Items), passed);
+            project.export(&place.path(Library::Code));
+            project.export(&place.path(Library::Items));
+            project.export(&place.path(Library::Link));
+            selected,
+            self.contracts,
+            self.hidden_parts = &[];
+            self.opaque,
+            sliced,
+            Some(for_the_verdict(place, parts, &leveled, &mut gathered))
+            Some(headers.as_slice())
+            type_depth: self.type_depth,
+            typed_with: None,
+            typing: IdVec::new(),
+            used: IdVec::from_vec(needs),
+            }
+        ).map_err(|error| vec![error])?;
+        );
+        for layer in lower {
+        generated.pass_on(&library, &Name::new(name));
+        generated.pass_on(&library, name);
+        headers: &Headers,
+        headers: Vec<Defined>,
+        hiding.add(project, place.path(Library::Gathered), gathered);
+        hiding: &mut Hiding,
+        hiding: &mut Hiding,
+        if definition.name.as_str() == "theorem" {
+        if it.callee.is_shared_default() {
+        if let Some(linked) = linked {
+        if let Some(ty) = plan.declared(id) {
+        last.left_out = IdVec::from_vec(selected.left_out.clone());
+        last.linked = IdVec::from_vec(declared_for_others(plan));
+        layer: Divided<'_, '_>,
+        let (krate, parts) = (place.krate, self.hidden_parts);
+        let (lists, named) = header_lists(krate, mir, &headers);
+        let (lower, upper) = divide(&*plan, selected);
+        let (mut gathered, leveled, items) = link::layer_theorem(
+        let (place, mir) = (layer.place, &layer.selected.mir);
+        let code = link::code_module(
+        let Divided {
+        let hidden = self.opaque.iter().filter(|it| plan.level_count(it.id()) == 0
+        let inherited = inherited_methods(&selected);
+        let linked = if self.is_sliced {
+        let mut defined = add_headers(plan, selected, headers, project)?;
+        let mut first = IdVec::new();
+        let mut last = self.add_layer(plan, upper, defined, hiding, project)?;
+        let opaque_count = checked::to_u32(hidden.count());
+        let Selected { mir, .. } = selected;
+        let sliced = if self.is_sliced {
+        link::define_parts(krate, parts, self.laws, &mut gathered);
+        mut self,
+        Ok((first, last))
+        Ok(Theorem {
+        panics_only_if { AnttMayPanic }
+        panics_only_if { AnttMayPanic }
+        place.path(Library::Gathered),
+        plan: &Plan<'_>,
+        plan: &Plan<'_>,
+        project.add_module(place.path(Library::Code), code);
+        project: &mut Project,
+        project: &mut Project,
+        selected: &Selected<'_, '_>,
+        self,
+        statements::module_for_any_target(),
+        }
+        }
+        }
+        }
+        }
+        } = layer;
+        } else {
+        } else {
+        } else {
+        } else {
+        })
+        };
+        };
+    ) -> Result<Layers, Vec<Error>>
+    ) -> Result<Theorem, Vec<Error>>
+    );
+    /// Those of the parts that `proofs/` gives.
+    all
+    Defined, define_headers, define_linked_header, header_lists, header_table,
+    fn add_layer(
+    for (id, _) in declared_for_others(plan) {
+    for definition in gathered.take_definitions() {
+    for it in &selected.functions {
+    for name in ["contents", "imports", "export_table", "ids", "has_ids"] {
+    for name in parts.iter().chain(leveled.definitions()) {
+    gathered: &mut Module,
+    generated
+    generated.take_level();
+    headers: &Headers,
+    ids.extend(headers.locations.keys().copied());
+    ids.retain(|id| is_linked(plan.items(), *id));
+    let (library, mut generated) = (
+    let (library, mut generated) = (Library::Headers.path(plan.krate()), Module::new());
+    let mut all = Vec::new();
+    let mut defined = define_headers(&mut generated, plan.items(), &ids)?;
+    let mut ids = selected.mir.ids();
+    leveled: &Leveled,
+    link::stubs::define_code_headers(plan.items(), &selected.mir, &mut generated, &mut defined);
+    Ok(defined)
+    panics_only_if { AnttMayPanic }
+    parts: &[Name],
+    place: Place<'_>,
+    plan: &Plan<'_>,
+    project.add_module(library, generated);
+    project.export(&library);
+    project: &mut Project,
+    pub contracts: &'g [Contracts],
+    pub fn add(
+    pub hidden_parts: &'g [Name],
+    pub is_sliced: bool,
+    pub laws: &'g [Name],
+    pub opaque: &'g [Opaque],
+    pub type_depth: u32,
+    selected: &Selected<'_, '_>,
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[never_panics]
+#[never_panics]
+) -> Module {
+) -> Result<Vec<Defined>, Vec<Error>>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Adds each layer's libraries to its crate's check.
-
+///
+/// Passes on what the verdict cites. An interface with the rest would have every function's goal.
+/// The theorem moves here, since antt hashes all of a proof whose own library isn't exported.
+/// Those of the crate's items, and of what it defines for the crates below it.
+fn add_headers(
+fn for_the_verdict(
+fn inherited_methods(selected: &Selected<'_, '_>) -> Vec<(ItemId, Name)> {
 ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
-
-use super::{Divided, Layers, Place, declared_for_others, divide, is_linked};
+impl Gathering<'_> {
+pub struct Gathering<'g> {
+use antt::{Module, Project};
+use base::{IdVec, ItemId, Name, checked};
 use crate::headers::Headers;
 use crate::hiding::Hiding;
 use crate::instances::Leveled;
 use crate::layouts::typing::{
-    Defined, define_headers, define_linked_header, header_lists, header_table,
-};
 use crate::link::items::for_slices;
 use crate::select::{Selected, among};
 use crate::{Contracts, Error, Theorem, link};
-use antt::{Module, Project};
-use base::{IdVec, ItemId, Name, checked};
 use goals::{Library, Opaque, Plan};
 use std::collections::BTreeSet;
-
-#[derive(Clone, Copy)]
-pub struct Gathering<'g> {
-    pub contracts: &'g [Contracts],
-    pub opaque: &'g [Opaque],
-    pub hidden_parts: &'g [Name],
-    /// Those of the parts that `proofs/` gives.
-    pub laws: &'g [Name],
-    pub is_sliced: bool,
-    pub type_depth: u32,
-}
-
-impl Gathering<'_> {
-    pub fn add(
-        mut self,
-        plan: &Plan<'_>,
-        selected: &Selected<'_, '_>,
-        headers: &Headers,
-        hiding: &mut Hiding,
-        project: &mut Project,
-    ) -> Result<Layers, Vec<Error>>
-        panics_only_if { AnttMayPanic }
-    {
-        let mut defined = add_headers(plan, selected, headers, project)?;
-        let (lower, upper) = divide(&*plan, selected);
-
-        let mut first = IdVec::new();
-        for layer in lower {
-            if self.is_sliced {
-                return Err(vec![Error::SlicedDefinition]);
-            }
-            let ids: BTreeSet<ItemId> = BTreeSet::from_iter(layer.selected.mir.ids().into_iter());
-            first.push(self.add_layer(plan, layer, among(&defined, &ids), hiding, project)?);
-            defined.retain(|it| !ids.contains(&it.id()));
-            self.hidden_parts = &[];
-        }
-
-        let mut last = self.add_layer(plan, upper, defined, hiding, project)?;
-        last.left_out = IdVec::from_vec(selected.left_out.clone());
-        last.linked = IdVec::from_vec(declared_for_others(plan));
-        Ok((first, last))
-    }
-
-    fn add_layer(
-        self,
-        plan: &Plan<'_>,
-        layer: Divided<'_, '_>,
-        headers: Vec<Defined>,
-        hiding: &mut Hiding,
-        project: &mut Project,
-    ) -> Result<Theorem, Vec<Error>>
-        panics_only_if { AnttMayPanic }
-    {
-        let (place, mir) = (layer.place, &layer.selected.mir);
-        let (krate, parts) = (place.krate, self.hidden_parts);
-
-        let (lists, named) = header_lists(krate, mir, &headers);
-        let code = link::code_module(
-            link::code_of(krate, self.contracts, mir),
-            lists,
-            header_table(krate, self.contracts, mir, &headers),
-        );
-        project.add_module(place.path(Library::Code), code);
-
-        let sliced = if self.is_sliced {
-            Some(headers.as_slice())
-        } else {
-            None
-        };
-        let (mut gathered, leveled, items) = link::layer_theorem(
-            plan,
-            &layer,
-            self.opaque,
-            self.contracts,
-            sliced,
-        ).map_err(|error| vec![error])?;
-        link::define_parts(krate, parts, self.laws, &mut gathered);
-        let linked = if self.is_sliced {
-            None
-        } else {
-            Some(for_the_verdict(place, parts, &leveled, &mut gathered))
-        };
-        hiding.add(project, place.path(Library::Gathered), gathered);
-
-        let hidden = self.opaque.iter().filter(|it| plan.level_count(it.id()) == 0
-            && mir.declaration(it.id()).is_some());
-        let opaque_count = checked::to_u32(hidden.count());
-        if let Some(linked) = linked {
-            hiding.add(project, place.path(Library::Link), linked);
-            project.export(&place.path(Library::Link));
-            project.export(&place.path(Library::Code));
-        } else {
-            let passed = for_slices(krate, &items, parts, &leveled, opaque_count);
-            project.add_module(place.path(Library::Items), passed);
-            project.export(&place.path(Library::Items));
-        }
-
-        let Divided {
-            selected,
-            needs,
-            ..
-        } = layer;
-        let inherited = inherited_methods(&selected);
-        let Selected { mir, .. } = selected;
-        Ok(Theorem {
-            krate: Name::new(krate),
-            mir,
-            left_out: IdVec::new(),
-            opaque_count,
-            hidden_parts: IdVec::from_vec(parts.to_vec()),
-            headers: IdVec::from_vec(headers),
-            named: IdVec::from_vec(named),
-            typing: IdVec::new(),
-            typed_with: None,
-            type_depth: self.type_depth,
-            leveled,
-            used: IdVec::from_vec(needs),
-            items: IdVec::from_vec(items),
-            is_sliced: self.is_sliced,
-            linked: IdVec::new(),
-            lower: place.lower,
-            assembly: IdVec::new(),
-            inherited: IdVec::from_vec(inherited),
-            foreign: IdVec::new(),
-        })
-    }
-}
-
-/// Passes on what the verdict cites. An interface with the rest would have every function's goal.
-///
-/// The theorem moves here, since antt hashes all of a proof whose own library isn't exported.
-#[never_panics]
-fn for_the_verdict(
-    place: Place<'_>,
-    parts: &[Name],
-    leveled: &Leveled,
-    gathered: &mut Module,
-) -> Module {
-    let (library, mut generated) = (
-        place.path(Library::Gathered),
-        statements::module_for_any_target(),
-    );
-    for definition in gathered.take_definitions() {
-        if definition.name.as_str() == "theorem" {
-            generated.add(definition);
-        } else {
-            gathered.add(definition);
-        }
-    }
-    for name in ["contents", "imports", "export_table", "ids", "has_ids"] {
-        generated.pass_on(&library, &Name::new(name));
-    }
-    for name in parts.iter().chain(leveled.definitions()) {
-        generated.pass_on(&library, name);
-    }
-    generated
-}
-
-#[never_panics]
-fn inherited_methods(selected: &Selected<'_, '_>) -> Vec<(ItemId, Name)> {
-    let mut all = Vec::new();
-    for it in &selected.functions {
-        if it.callee.is_shared_default() {
-            all.push((
-                it.function.id(),
-                Name::new(it.callee.item().path().as_str()),
-            ));
-        }
-    }
-    all
-}
-
-/// Those of the crate's items, and of what it defines for the crates below it.
-fn add_headers(
-    plan: &Plan<'_>,
-    selected: &Selected<'_, '_>,
-    headers: &Headers,
-    project: &mut Project,
-) -> Result<Vec<Defined>, Vec<Error>>
-    panics_only_if { AnttMayPanic }
+use super::{Divided, Layers, Place, declared_for_others, divide, is_linked};
 {
-    let mut ids = selected.mir.ids();
-    ids.retain(|id| is_linked(plan.items(), *id));
-    ids.extend(headers.locations.keys().copied());
-
-    let (library, mut generated) = (Library::Headers.path(plan.krate()), Module::new());
-    generated.take_level();
-    let mut defined = define_headers(&mut generated, plan.items(), &ids)?;
-    for (id, _) in declared_for_others(plan) {
-        if let Some(ty) = plan.declared(id) {
-            defined.push(define_linked_header(&mut generated, ty));
-        }
-    }
-    link::stubs::define_code_headers(plan.items(), &selected.mir, &mut generated, &mut defined);
-    project.export(&library);
-    project.add_module(library, generated);
-    Ok(defined)
 }
+}
+}
+}
+}
+};

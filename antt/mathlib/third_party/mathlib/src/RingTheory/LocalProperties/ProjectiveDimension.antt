@@ -1,74 +1,392 @@
--- Copyright (c) 2025 Nailin Guan. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Nailin Guan
--- Modified by Anthropic, 2026-12-13
---
--- # The Projective Dimension Equal to Supremum over Localizations
---
--- In this file, we prove that projective dimension is equal to the supremum over localizations
 
-from mathlib.Algebra.Category.ModuleCat.Abelian use ModuleCat-abelian
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-coded,
-    ModuleCat-is_add_comm_group, ModuleCat-is_module, ModuleCat-module_category,
-    ModuleCat-preadditive, ↥ᴹ◌
-from mathlib.Algebra.Category.ModuleCat.Localization use
-    ModuleCat-additive_localization_localized,
-    ModuleCat-carrier-module_localization_localized_module,
-    ModuleCat-is_scalar_tower_localization_carrier, ModuleCat-localized_module_is_localized_module,
-    ModuleCat-preserves_finite_colimits_localized, ModuleCat-preserves_finite_limits_localized,
-    small_localized_module
-from mathlib.Algebra.Category.ModuleCat.Projective use ModuleCat-enough_projectives
-use mathlib.Algebra.Category.ModuleCat.Projective.IsProjective
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
-from mathlib.Algebra.Module.LocalizedModule.Basic use
-    LocalizedModule, LocalizedModule-subsingleton_of_subsingleton,
-    localized_module_is_localized_module
-use mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule
-from mathlib.Algebra.Module.Projective use Module-Projective-of_free
-use mathlib.Algebra.Module.Shrink.Shrink
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-has_nat_cast
-from mathlib.CategoryTheory.Abelian.Projective.Dimension use
-    HasProjectiveDimensionLe, HasProjectiveDimensionLt, HasProjectiveDimensionLt-mere,
-    projective_dimension, projective_dimension-eq-bot_iff, projective_dimension-le_iff
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasEqualizer-encodes, WalkingParallelPair-coded, equalizer-ι_mono,
-    walking_parallel_pair_hom_category
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasKernel
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
-from mathlib.CategoryTheory.Preadditive.Projective.Basic use Projective
-use mathlib.CategoryTheory.Preadditive.Projective.Preserves.Functor
-from mathlib.Data.ENat.Basic use ENat-has_le, ENat-order_top, ENat-preorder
-from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast, ENat-has_top, ℕ∞
-use mathlib.Data.ENat.Defs.ENat
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-from mathlib.Data.ENat.Monoid use ENat-add_monoid_with_one
-from mathlib.GroupTheory.MonoidLocalization.Basic use Localization
-from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
-from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-encodes
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Basic use small_prod, small_subtype
-use mathlib.Logic.Small.Basic.Small
-from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, equiv_shrink
-use mathlib.Order.CompleteLattice.Defs as OrderCompleteLattice
-use mathlib.Order.CompleteLattice.Defs.CompleteLattice
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                  (Ideal.prime_compl P ⦃hp = Ideal.IsMaximal.is_prime i⦄) (↥ᴹ M))
+                                  (Ideal.prime_compl P ⦃hp = Ideal.IsMaximal.is_prime i⦄)⦄)).1
+                                  as_ideal = P;
+                                  is_prime = Ideal.IsMaximal.is_prime i;
+                                (Ideal.prime_compl a.as_ideal ⦃hp = PrimeSpectrum-is_prime a⦄)
+                                (Ideal.prime_compl a.as_ideal ⦃hp = PrimeSpectrum-is_prime a⦄)⦄)).0
+                                (LocalizedModule
+                                (↥ᴹ M))
+                                h (record {
+                                }) in
+                                ⦃smallα = small_localized_module R (↥ᴹ M)
+                              (Iff.trans IsZero-iff_Subsingleton (e p))))))))))
+                              (LocalizedModule
+                              equiv_shrink
+                              unfold ModuleCat-carrier in s)
+                              ⦃smallα = small_localized_module R (↥ᴹ M)
+                            (Ideal.prime_compl a.as_ideal ⦃hp = PrimeSpectrum-is_prime a⦄)) in
+                            (Ideal.prime_compl P ⦃hp = Ideal.IsMaximal.is_prime {I = P} (dec i)⦄)
+                            (↥ᴹ M))
+                            equiv_shrink
+                            Iff.trans (projective_dimension-eq-bot_iff _)
+                            IsZero-iff_Subsingleton))))))
+                            let s =
+                          (Equiv.Subsingleton-congr (
+                          (LocalizedModule.subsingleton_of_subsingleton ⦃ssM = h⦄
+                          (Π_congr λ p. projective_dimension-le_iff _ n)))))))
+                          Iff.trans (projective_dimension-eq-bot_iff _)
+                          LocalizedModule
+                          Π_congr λ p. Iff.trans WithBot.le-bot_iff (
+                        (Equiv.Subsingleton-congr (
+                        (h (record { as_ideal = I; is_maximal = x }))⦄)
+                        (λ P i.
+                        (Π_congr λ p. projective_dimension-le_iff _ n))))))
+                        Iff.trans (i_sup-le_iff ⦃lα = L⦄)
+                        Iff.trans (i_sup-le_iff ⦃lα = L⦄) (
+                        p.projective).0
+                        λ P i.
+                        Π_congr λ p.
+                        ⦃mMₚ = _⦄ ⦃modRMₚ = _⦄ (λ P i. LocalizedModule.mk_linear_map _ _)
+                      ((projective_dimension-eq-bot_iff M).0 (le-bot_iff.0 h))⦄
+                      (HasProjectiveDimensionLe-iff_forall_MaximalSpectrum n M ⦃finRM = finRM⦄)
+                      (Iff.symm (
+                      (LocalizedModule (Ideal.prime_compl I) (↥ᴹ M))
+                      (Projective.iff_HasProjectiveDimensionLt-one.1 h))⦄
+                      back0 (Ideal.prime_compl {α = R} ⦃cα = cR⦄ I ⦃hp = _⦄)
+                      h⦄)
+                      Iff.symm (
+                      Iff.trans (i_sup-eq-bot ⦃lα = K⦄) (
+                      Iff.trans (i_sup-le_iff ⦃lα = K⦄)
+                      let s =
+                      Module.Subsingleton-of_localization-IsMaximal {R = R}
+                      unfold ModuleCat-carrier in s,
+                      ⦃mα = _⦄ ⦃modRα = _⦄)
+                      ⦃proX = p.projective⦄)).1
+                      ⦃smallα = small_localized_module R (↥ᴹ M) (Ideal.prime_compl I)⦄ ⦃sR = _⦄
+                    (Functor.projective_obj (localized_module_functor S) p.p
+                    (localized_module S.X₁ T) (suc n))
+                    (ShortComplex.ShortExact.map_of_exact hS (localized_module_functor S)) k
+                    (Shrink.linear_equiv (Localization.AtPrime I)
+                    Iff.symm (
+                    Iff.trans
+                    Iff.trans le-bot_iff (
+                    Iff.trans main (
+                    let instance hp = Ideal.IsMaximal.is_prime i in
+                    let instance hp = pr P i in
+                    LocalizedModule.mk_linear_map (Ideal.prime_compl P) (↥ᴹ M))
+                    N S⦄
+                    Projective.of_iso (iso_mk-cast unfold ModuleCat-carrier in Iso.refl _ _)
+                    Root.localized_module_is_localized_module (Ideal.prime_compl P) {M = ↥ᴹ M}⦄
+                    S) in
+                    λ h.
+                    ⦃h = (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff hS k
+                    ⦃mono_f = equalizer-ι_mono ⦃equfg = dec K.out⦄⦄ ⦃epi_g = p.epi⦄ in
+                    ⦃proRM = unfold ModuleCat-carrier in
+                    ⦃smallα = small_localized_module R (↥ᴹ M) (Ideal.prime_compl p.as_ideal)⦄)) in
+                    ⦃ssM = IsZero-iff_Subsingleton.0
+                  (go k _
+                  (Iff.symm (
+                  (Iff.trans (projective_dimension-eq-bot_iff M) IsZero-iff_Subsingleton))
+                  (IsZero-iff_Subsingleton.1 unfold ModuleCat-carrier in t)))
+                  (localized_module M (Ideal.prime_compl m.as_ideal))
+                  (localized_module S.X₁ (Ideal.prime_compl m.as_ideal))
+                  (localized_module_mk_linear_map M S) ⦃proRM = pM⦄)))
+                  (localized_module_mk_linear_map N S)
+                  (module_category (Localization (Ideal.prime_compl m.as_ideal)))
+                  (module_category (Localization (Ideal.prime_compl m.as_ideal)))
+                  (suc (suc n))
+                  (suc n))
+                  (λ h a.
+                  (λ P i.
+                  (λ P i. let instance hp = pr P i in LocalizedModule (Ideal.prime_compl P) (↥ᴹ M))
+                  equiv_shrink (LocalizedModule (Ideal.prime_compl p.as_ideal) (↥ᴹ M))
+                  Iff.trans (HasProjectiveDimensionLe-iff_forall_PrimeSpectrum n M) (
+                  Iff.trans (projective_dimension-le_iff M n) (
+                  Iff.trans IsZero-iff_Subsingleton (
+                  let instance x' = x in
+                  LocalizedModule.subsingleton_of_subsingleton
+                  Module.Projective.of_equiv ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = _⦄ ⦃modSN = _⦄
+                  n))
+                  ShortComplex.ShortExact.mk (ShortComplex.Exact.kernel p.f)
+                  λ P i. h (record { as_ideal = P; is_maximal = i }))
+                  ⦃algRRₛ = mathlib.RingTheory.OreLocalization.Ring.OreLocalization.algebra⦄
+                  ⦃algRRₛ = mathlib.RingTheory.OreLocalization.Ring.OreLocalization.algebra⦄ S
+                  ⦃h = finRM⦄⦄))))
+                  ⦃lmf = λ P i.
+                  ⦃lmSf = localized_module_is_localized_module N S⦄)))
+                  ⦃mMₚ = λ P i. let instance hp = pr P i in _⦄
+                  ⦃modRMₚ = λ P i. let instance hp = pr P i in _⦄
+                  ⦃modRMₛ = mathlib.Algebra.Category.ModuleCat.Localization.ModuleCat.carrier-module_localization_localized_module
+                  ⦃modRP = ModuleCat-is_module (localized_module M S)⦄).0
+                  ⦃pdlMn = (projective_dimension-le_iff M n).0 h⦄)))
+                  ⦃proRM = (IsProjective.iff_Projective _).1 (
+                  ⦃smallR = Small.of_Surjective Localization.mk_hom-Surjective⦄ _).0
+                  ⦃stR = is_scalar_tower_localization_carrier N S⦄ S
+                (Equiv.Subsingleton-congr (equiv_shrink _)).0 (
+                (Functor.Projective-obj_of_Projective (localized_module_functor T) pr)) in
+                (Iff.trans
+                (Iff.trans le-bot_iff
+                (localized_module M (Ideal.prime_compl p.as_ideal))
+                (Module.Projective.of_IsLocalizedModule
+                (Module.Projective.of_IsLocalizedModule ⦃modRM = ModuleCat-is_module M⦄
+                (module_category (Localization (Ideal.prime_compl p.as_ideal)))
+                (projective_dimension-eq-bot_iff L).1
+                (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff
+                (ShortComplex.ShortExact.map_of_exact hS (localized_module_functor T)) n
+                (λ I x.
+                _).0
+                HasProjectiveDimensionLe
+                HasProjectiveDimensionLe
+                HasProjectiveDimensionLt (module_category (Localization T)) (localized_module X T)
+                HasProjectiveDimensionLt (module_category R) X (suc (suc n))
+                Iff.trans (projective_dimension-eq-bot_iff _) (
+                let hS =
+                let K : HasKernel p.f = abelian.has_kernels.has_limit p.p N p.f in
+                localized_module-HasProjectiveDimensionLe n S M
+                Module.Subsingleton-of_localization-IsMaximal {R = R} {M = ↥ᴹ M}
+                n)
+                rw (WithBot.coe-nat_cast {α = ℕ∞} n) (
+                Subsingleton (LocalizedModule (Ideal.prime_compl p.as_ideal) (↥ᴹ M)))
+                Subsingleton (↥ᴹ (localized_module M (Ideal.prime_compl p.as_ideal)))
+                λ n. Iff.trans (projective_dimension-le_iff M n) (
+                ↔ HasProjectiveDimensionLt (module_category (Localization T))
+                ↔ HasProjectiveDimensionLt (module_category R) S.X₁ (suc n))
+                ↔ Subsingleton (LocalizedModule (Ideal.prime_compl p.as_ideal) (↥ᴹ M))
+                ⦃fpRM = Module.FinitePresentation.of_Finite R (↥ᴹ M) ⦃modRM = ModuleCat-is_module M⦄
+                ⦃locSRₛ = Localization.is_localization⦄) in
+                ⦃proRM = (IsProjective.iff_Projective (↥ᴹ X)).1 unfold ModuleCat-carrier in p⦄
+                ⦃smallR = Small.of_Surjective {ℓ, ℓ, κ} (Localization.mk_hom-Surjective {S = S})⦄
+              (ENat.rec_top_coe (rw (WithBot.coe-top {α = ℕ∞}) (λ _. le-top, λ _. le-top)) λ n.
+              (ENat.rec_top_coe (λ _. le-top, λ _. le-top)
+              (Iff.trans
+              (Iff.trans WithBot.le-bot_iff (
+              (IsProjective.iff_Projective
+              (IsProjective.iff_Projective {R = Localization S} (↥ᴹ localized_module M S)
+              (LinearMap.ker f)⦄
+              (Localization S)
+              (Localization S)
+              (localized_module M (Ideal.prime_compl m.as_ideal))
+              (localized_module M (Ideal.prime_compl p.as_ideal))
+              (localized_module M (Ideal.prime_compl p.as_ideal))
+              (m : MaximalSpectrum R)
+              (m : MaximalSpectrum R)
+              (mathlib.CategoryTheory.Preadditive.Projective.Basic.EnoughProjectives-presentation N)
+              (Module.Projective.of_free ⦃freeRP = dec hfr⦄))
+              (Module.Projective.of_IsLocalizedModule S (localized_module_mk_linear_map X S)
+              (module_category (Localization (Ideal.prime_compl m.as_ideal)))
+              (module_category (Localization (Ideal.prime_compl p.as_ideal)))
+              (module_category (Localization (Ideal.prime_compl p.as_ideal)))
+              (p : MaximalSpectrum R)
+              (Projective.iff_HasProjectiveDimensionLt-one.1 h))
+              (Projective.iff_HasProjectiveDimensionLt-one.1 h))),
+              (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff
+              (λ X.
+              (λ X.
+              (↥ᴹ (LinearMap.short_complex_ker f).X₁)
+              (↥ᴹ localized_module M S)
+              (↥ᴹ localized_module M S)
+              e
+              e (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff hS n pr) in
+              HasProjectiveDimensionLe
+              le-bot_iff.1 (
+              let c = Iff.symm (Equiv.Subsingleton-congr (
+              let instance ip = MaximalSpectrum-is_maximal p in
+              let t : Subsingleton (Shrink (LocalizedModule S (↥ᴹ M))) =
+              Module.Projective.of_localization-IsMaximal ⦃modRM = ModuleCat-is_module M⦄
+              n)
+              unfold ModuleCat-carrier in c
+              λ h.
+              λ n h. (projective_dimension-le_iff _ n).1 (
+              λ p.
+              → let instance im = m.is_maximal in
+              → let instance im = m.is_maximal in
+              → let instance ip = MaximalSpectrum-is_maximal p in
+              → let instance ip = MaximalSpectrum-is_maximal p in
+              ⦃i = WithBot.complete_linear_order_enat⦄ in
+              ⦃i = WithBot.complete_linear_order_enat⦄ in
+              ⦃modRM = ModuleCat-is_module (LinearMap.short_complex_ker f).X₁⦄
+              ⦃modRP = ModuleCat-is_module (localized_module M S)⦄
+              ⦃modRP = ModuleCat-is_module (localized_module M S)⦄).1
+              ⦃modRX = ModuleCat-is_module (localized_module M S)⦄
+              ⦃noeRM = is_noetherian_of_is_noetherian_ring_of_finite R _ ⦃finRM = hP⦄⦄
+            ((IsProjective.iff_Projective {R = R} P.carrier).0
+            (ENat.rec_top_coe (λ _. le-top)
+            (HasProjectiveDimensionLe-iff_forall_MaximalSpectrum n S.X₁ ⦃finRM = fin_k f (dec hfi)⦄)
+            (IsProjective.iff_Projective
+            (IsProjective.iff_Projective {R = R} (↥ᴹ M) ⦃modRP = ModuleCat-is_module M⦄).0 (
+            (p : PrimeSpectrum R)
+            (subst (Projective (module_category (Localization S))) (sym (eq_l S))
+            (λ h.
+            eq_m'
+            f hP
+            h (record { as_ideal = m.as_ideal; is_prime = Ideal.IsMaximal.is_prime m.is_maximal }))
+            HasProjectiveDimensionLe
+            let instance ip = p.is_maximal in
+            let instance ip = p.is_prime in
+            nonempty_elim
+            OrderCompleteLattice.CompleteLinearOrder-to_complete_lattice
+            OrderCompleteLattice.CompleteLinearOrder-to_complete_lattice
+            Projective.of_iso (iso_mk-cast unfold ModuleCat-carrier in Iso.refl _ _) (
+            projective_dimension
+            projective_dimension
+            Small.of_Surjective (Localization.mk_hom-Surjective {S = S}) in
+            Small.of_Surjective (Localization.mk_hom-Surjective {S = S}) in
+            subst
+            subst
+            subst (Projective (module_category (Localization S))) (eq_l S) (
+            subst (Projective (module_category R)) (sym eq_m)
+            WithBot.rec_bot_coe
+            WithBot.rec_bot_coe
+            → HasProjectiveDimensionLe (module_category (Localization S)) (localized_module N S) k
+            → let instance ip = p.is_prime in
+            ≡ localized_module M S
+            ⦃noeRM = is_noetherian_submodule'
+            ⦃oα = mathlib.Order.ConditionallyCompleteLattice.Defs.ConditionallyCompletePartialOrderSup-to_partial_order⦄ in
+          (IsProjective.iff_Projective {R = Localization S} (↥ᴹ localized_module M S)
+          (IsProjective.iff_Projective {R = R} (↥ᴹ M) ⦃modRP = ModuleCat-is_module M⦄).1 (
+          (m : MaximalSpectrum R)
+          (λ h m. (b _).1 (ih.0 (a.0 h) m), λ h. a.1 (ih.1 λ m. (b _).0 (h m)))
+          e : (p : MaximalSpectrum R)
+          e p =
+          eq_of_forall_ge_iff ⦃oα = CompleteLattice.to_partial_order' ⦃lα = L⦄⦄ (
+          eq_of_forall_ge_iff ⦃oα = P⦄ (
+          fin_k0 {P = P} ⦃cP = cP⦄ ⦃gP = gP⦄ ⦃modP = modP⦄ {N = N} ⦃cN = cN⦄ ⦃gN = gN⦄ ⦃modN = modN⦄
+          key S (LinearMap.ShortExact-short_complex_ker hf)
+          let a =
+          let b = λ (T : Submonoid R).
+          let instance cP = P.coded in
+          let instance gP' = gP in
+          let instance K =
+          let instance modP' = modP in
+          let instance P = CompleteLattice.to_partial_order' ⦃lα = K⦄ in
+          let instance sm : Small {ℓ, κ} (Localization S) =
+          let instance sm : Small {ℓ, κ} (Localization S) =
+          let L =
+          let r =
+          let S = LinearMap.short_complex_ker f in
+          main : Subsingleton (↥ᴹ M) ↔ (
+          main = (λ h p. LocalizedModule.subsingleton_of_subsingleton ⦃ssM = h⦄ _,
+          Module.IsNoetherian-finite R (↥ (LinearMap.ker f))
+          pr : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Ideal.IsPrime P
+          pr P i = Ideal.IsMaximal.is_prime (dec i)
+          Projective.iff_HasProjectiveDimensionLt-one.0 (
+          projective_dimension (module_category R) M
+          projective_dimension (module_category R) M
+          subst (Projective (module_category R)) eq_m (
+          unfold ModuleCat-carrier in
+          unfold ModuleCat-carrier in r
+          WithBot.partial_order
+          WithBot.rec_bot_coe {C = λ N. a ≤ N → b ≤ N}
+          {P : Type κ} ⦃cP : Coded P⦄ ⦃gP : AddCommGroup P⦄ ⦃modP : Module R P⦄ {N : Type κ}
+          {P : Type κ} ⦃cP : Coded P⦄ ⦃gP : AddCommGroup P⦄ ⦃modP : Module R P⦄ {N : Type κ}
+          λ h. (HasProjectiveDimensionLe-iff_forall_MaximalSpectrum n M).1 λ m.
+          → (HasProjectiveDimensionLe (module_category R) S.X₁ n ↔ (
+          → HasProjectiveDimensionLe (module_category R) M (suc n) ↔ (
+          → HasProjectiveDimensionLt (module_category (Localization S)) (localized_module M S) 1
+          → HasProjectiveDimensionLt (module_category (Localization S)) (localized_module M S) 1
+          → let instance im = m.is_maximal in
+          → Module.Finite R
+          → Module.Finite R (↥ (LinearMap.ker f))
+          → Module.Finite R P
+          → Module.Finite R P
+          → Module.Projective
+          → Module.Projective R (↥ᴹ M) ⦃modRP = ModuleCat-is_module M⦄
+          → of
+          → Projective (module_category R) S.X₂
+          → S.X₃ ≡ M
+          → ShortComplex.ShortExact S
+          ≡ ⨆ λ (p : MaximalSpectrum R).
+          ≡ ⨆ λ (p : PrimeSpectrum R).
+          ≤ projective_dimension (module_category R) M
+          ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modN : Module R N⦄ (f : P →ₗ⟨ R ⟩ N)
+          ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modN : Module R N⦄ (f : P →ₗ⟨ R ⟩ N)
+        (Module.exists_Finite-presentation R (↥ᴹ M) ⦃modRM = ModuleCat-is_module M⦄ ⦃finRM = finRM⦄)
+        (n : ℕ) (S : Submonoid R) (M : ModuleCat {ℓ, κ} R)
+        (n : ℕ) ⦃smallR : Small {ℓ, κ} R⦄ ⦃nrR : IsNoetherianRing R⦄ (M : ModuleCat {ℓ, κ} R)
+        (S : Submonoid R) (M : ModuleCat {ℓ, κ} R)
+        (S : Submonoid R) → Functor.PreservesProjectiveObjects (localized_module_functor {ℓ, κ} S)
+        (λ x p. localized_module-HasProjectiveDimensionLe n _ M ⦃pdlMn = x⦄,
+        Functor.PreservesProjectiveObjects.mk ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ λ X p.
+        go (suc k) N ⦃h⦄ =
+        go : (k : ℕ) (N : ModuleCat {ℓ, κ} R) ⦃h : HasProjectiveDimensionLe (module_category R) N k⦄
+        go zero N ⦃h⦄ = Projective.iff_HasProjectiveDimensionLt-one.0 (
+        HasProjectiveDimensionLt-X₃_iff
+        le_of_forall_ge (
+        let a = projective_dimension _ M in
+        let b = projective_dimension _ L in
+        let instance o : PartialOrder (WithBot ℕ∞) =
+        let instance s = small_localized_module R (↥ᴹ M) S in
+        let L = localized_module M S in
+        map_of_exact, mk
+        of_IsLocalizedModule, of_localization-IsMaximal
+        where
+        λ h. Projective.iff_HasProjectiveDimensionLt-one.0 (
+        λ P gP h1. obtain h1 λ modP h2. obtain h2 λ hfr h3. obtain h3 λ hfi h4. obtain h4 λ f hf.
+        → HasProjectiveDimensionLe (module_category (Localization S)) (localized_module M S) n
+        → HasProjectiveDimensionLe (module_category R) M n ↔ (
+        → projective_dimension (module_category (Localization S)) (localized_module M S)
+        ⦃finRM : Module.Finite R (↥ᴹ M)⦄
+        ⦃finRM : Module.Finite R (↥ᴹ M)⦄ where
+        ⦃pdlMn : HasProjectiveDimensionLe (module_category R) M n⦄
+      (λ h m. loc0 _ (
+      back0 : (S : Submonoid R)
+      back0 S h =
+      eq_l : (S : Submonoid R)
+      eq_l S = unfold ModuleCat-carrier in refl
+      eq_m : of R (↥ᴹ M) ⦃modRX = ModuleCat-is_module M⦄ ≡ M
+      eq_m = unfold ModuleCat-carrier in refl
+      eq_m' : of R (↥ᴹ M) ⦃modRX = ModuleCat-is_module M⦄ ≡ M
+      eq_m' = unfold ModuleCat-carrier in refl
+      fin_k :
+      fin_k {P} ⦃cP⦄ ⦃gP⦄ ⦃modP⦄ {N} ⦃cN⦄ ⦃gN⦄ ⦃modN⦄ f hP =
+      fin_k0 :
+      fin_k0 f hP =
+      iff_HasProjectiveDimensionLt-one
+      is_scalar_tower_localization_carrier, localized_module, localized_module_functor,
+      IsNoetherian-finite, exists_Finite-presentation
+      IsZero-iff_Subsingleton, iso_mk-cast, module_category, of
+      key : (S : ShortComplex (module_category R))
+      key S hS pr e ih =
+      loc0 : (S : Submonoid R)
+      loc0 S pM =
+      localized_module_is_localized_module, localized_module_mk_linear_map
+      obtain₂
+      projective_dimension-eq-i_sup-localized_module_maximal =
+      projective_dimension-eq-i_sup-localized_module_prime =
+      pub projective_dimension-eq-i_sup-localized_module_maximal :
+      pub projective_dimension-eq-i_sup-localized_module_prime :
+      ShortExact-short_complex_ker, short_complex_ker
+      Subsingleton-of_localization-IsMaximal
+      where
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (n : ℕ) ⦃smallR : Small {ℓ, κ} R⦄
+      → HasProjectiveDimensionLe (module_category R) M n ↔ (
+      ⦃nrR : IsNoetherianRing R⦄ (M : ModuleCat {ℓ, κ} R) ⦃finRM : Module.Finite R (↥ᴹ M)⦄
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddMonoid-to_add_zero_class, Algebra-id,
+    BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
+    Coded, El, El-coded, El-encodes, dec, nonempty_elim, obtain, obtain₂, refl, subst, suc, sym,
     CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
     CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Ideal, IsScalarTower-left,
-    IsScalarTower-right, Module, Module-Finite-encodes, Monoid-to_mul_one_class,
-    MonoidHom-fun_like-coe, MulZeroOneClass-to_mul_one_class, Nat-has_add, Ring-to_semiring,
-    RingHomInvPair-ids, Semiring-to_module, Submodule-add_comm_group, Submodule-has_module,
-    Submodule-set_like-sort, Submonoid, Submonoid-set_like, Submonoid-set_like-sort,
-    mul_zero_one_class_of_semiring, ◌→ₗ⟨◌⟩◌
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, dec, nonempty_elim, obtain, obtain₂, refl, subst, suc, sym,
-    zero, ×_mere, Π_congr, Π_encodes, Π_mere, Σ_coded, ℕ, ↥◌, ◌↔◌, ◌≡◌, ◌≤◌
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
     CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
     CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_lattice,
     CompleteLinearOrder-to_completely_distrib_lattice,
@@ -79,468 +397,150 @@ from mathlib.Prelude.Basic use
     ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderSup-to_sup_set, Lattice-to_semilattice_sup, OrderBot-to_bot,
-    PartialOrder, PartialOrder-to_preorder, Preorder-to_le, SemilatticeSup-to_partial_order,
-    SetLike-has_membership, Subsingleton, WithBot, WithBot-bot, WithBot-coded, WithBot-order_bot,
-    WithBot-order_top, WithBot-partial_order, WithBot-preorder, WithBot-sup_set,
     eq_of_forall_ge_iff, i_sup-eq-bot, i_sup-le_iff, le-bot_iff, le-top, le_of_forall_ge, ⨆◌
-from mathlib.Prelude.Category use
+    Functor-preserves_zero_morphisms_of_additive
+    HasEqualizer-encodes, WalkingParallelPair-coded, equalizer-ι_mono,
     HasLimit-encodes, HasZeroMorphisms-zero, Preadditive-preadditive_has_zero_morphisms
+    HasProjectiveDimensionLe, HasProjectiveDimensionLt, HasProjectiveDimensionLt-mere,
+    HasProjectiveDimensionLe-iff_forall_PrimeSpectrum n M =
+    instance pub preserves_projective_objects_localized_module :
+    IsScalarTower-right, Module, Module-Finite-encodes, Monoid-to_mul_one_class,
+    localized_module-HasProjectiveDimensionLe n S M = go n M
+    localized_module_is_localized_module
+    LocalizedModule, LocalizedModule-subsingleton_of_subsingleton,
+    MaximalSpectrum, MaximalSpectrum-coded, MaximalSpectrum-is_maximal
+    mod _ {κ} ⦃smallR : Small {ℓ, κ} R⦄ ⦃nrR : IsNoetherianRing R⦄ (M : ModuleCat {ℓ, κ} R)
+    Module-IsNoetherian-finite, is_noetherian_of_is_noetherian_ring_of_finite
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-coded,
+    ModuleCat-additive_localization_localized,
+    ModuleCat-carrier-module_localization_localized_module,
+    ModuleCat-is_add_comm_group, ModuleCat-is_module, ModuleCat-module_category,
+    ModuleCat-is_scalar_tower_localization_carrier, ModuleCat-localized_module_is_localized_module,
+    ModuleCat-preadditive, ↥ᴹ◌
+    ModuleCat-preserves_finite_colimits_localized, ModuleCat-preserves_finite_limits_localized,
+    MonoidHom-fun_like-coe, MulZeroOneClass-to_mul_one_class, Nat-has_add, Ring-to_semiring,
+    mul_zero_one_class_of_semiring, ◌→ₗ⟨◌⟩◌
+    OreLocalization-algebra, OreLocalization-comm_ring, OreLocalization-has_module,
+    OreLocalization-module_of_is_scalar_tower, OreLocalization-ring
+    PartialOrder, PartialOrder-to_preorder, Preorder-to_le, SemilatticeSup-to_partial_order,
+    preserves_projective_objects_localized_module as ModuleCat-preserves_projective_objects_localized_module
+    preserves_projective_objects_localized_module S =
+    PrimeSpectrum, PrimeSpectrum-coded, PrimeSpectrum-is_prime
+    projective_dimension, projective_dimension-eq-bot_iff, projective_dimension-le_iff
+    projective_dimension-le-projective_dimension_of_IsLocalizedModule S M =
+    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
+    pub from mathlib.Algebra.Module.FinitePresentation.Module.FinitePresentation use of_Finite
+    pub from mathlib.Algebra.Module.Projective.Module.Projective use of_equiv, of_free
+    pub from mathlib.CategoryTheory.Abelian.Exact.ShortComplex.Exact use kernel
+    pub from mathlib.CategoryTheory.Abelian.Projective.Dimension.ShortComplex.ShortExact use
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use is_prime
+    pub from mathlib.RingTheory.LocalProperties.Projective.Module.Projective use
+    pub HasProjectiveDimensionLe-iff_forall_PrimeSpectrum {κ} :
+    pub localized_module-HasProjectiveDimensionLe :
+    pub projective_dimension-le-projective_dimension_of_IsLocalizedModule :
+    RingHomInvPair-ids, Semiring-to_module, Submodule-add_comm_group, Submodule-has_module,
+    SetLike-has_membership, Subsingleton, WithBot, WithBot-bot, WithBot-coded, WithBot-order_bot,
+    small_localized_module
+    Submodule-set_like-sort, Submonoid, Submonoid-set_like, Submonoid-set_like-sort,
+    walking_parallel_pair_hom_category
+    where
+    where
+    WithBot-order_top, WithBot-partial_order, WithBot-preorder, WithBot-sup_set,
+    zero, ×_mere, Π_congr, Π_encodes, Π_mere, Σ_coded, ℕ, ↥◌, ◌↔◌, ◌≡◌, ◌≤◌
+  HasProjectiveDimensionLe-iff_forall_MaximalSpectrum {R} (suc n) M ⦃finRM⦄ =
+  HasProjectiveDimensionLe-iff_forall_MaximalSpectrum {R} ⦃cR⦄ ⦃rR⦄ zero ⦃smallR⦄ ⦃nrR⦄ M ⦃finRM⦄ =
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃smallR : Small {ℓ, κ} R⦄ where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  pub from mathlib.Algebra.Category.ModuleCat.Abelian.ModuleCat use abelian
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+  pub from mathlib.Algebra.Category.ModuleCat.Localization.ModuleCat use
+  pub from mathlib.Algebra.Homology.ShortComplex.ModuleCat.LinearMap use
+  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
+  pub from mathlib.Algebra.Module.LocalizedModule.Basic use localized_module_is_localized_module
+  pub from mathlib.Algebra.Module.Projective.Module use Projective
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use coe-nat_cast
+  pub from mathlib.CategoryTheory.Abelian.Projective.Dimension.Projective use
+  pub from mathlib.CategoryTheory.Preadditive.Projective.Basic.Projective use of_iso
+  pub from mathlib.Data.ENat.Lattice.WithBot use complete_linear_order_enat
+  pub from mathlib.GroupTheory.MonoidLocalization.Basic.Localization use mk_hom-Surjective
+  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
+  pub from mathlib.Order.WithBot.WithBot use coe-top, le-bot_iff, partial_order
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximalᵖ
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, prime_compl
+  pub from mathlib.RingTheory.Localization.AtPrime.Basic.Localization use AtPrime
+  pub from mathlib.RingTheory.Localization.Defs.Localization use is_localization
+  pub from mathlib.RingTheory.LocalProperties.Submodule.Module use
+  pub from mathlib.RingTheory.Noetherian.Basic.Module use
+  pub HasProjectiveDimensionLe-iff_forall_MaximalSpectrum {ℓ κ} :
+  pub mod Exact where
+  pub mod FinitePresentation where
+  pub mod IsMaximal where
+  pub mod Projective where
+  pub mod ShortExact where
+--
+--
+-- # The Projective Dimension Equal to Supremum over Localizations
+-- Authors: Nailin Guan
+-- Copyright (c) 2025 Nailin Guan. All rights reserved.
+-- In this file, we prove that projective dimension is equal to the supremum over localizations
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Algebra.Category.ModuleCat.Abelian use ModuleCat-abelian
+from mathlib.Algebra.Category.ModuleCat.Basic use
+from mathlib.Algebra.Category.ModuleCat.Localization use
+from mathlib.Algebra.Category.ModuleCat.Projective use ModuleCat-enough_projectives
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
+from mathlib.Algebra.Module.LocalizedModule.Basic use
+from mathlib.Algebra.Module.Projective use Module-Projective-of_free
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-has_nat_cast
+from mathlib.CategoryTheory.Abelian.Projective.Dimension use
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasKernel
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+from mathlib.CategoryTheory.Preadditive.Projective.Basic use Projective
+from mathlib.Data.ENat.Basic use ENat-has_le, ENat-order_top, ENat-preorder
+from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast, ENat-has_top, ℕ∞
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
+from mathlib.Data.ENat.Monoid use ENat-add_monoid_with_one
+from mathlib.GroupTheory.MonoidLocalization.Basic use Localization
+from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
+from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-encodes
+from mathlib.Logic.Small.Basic use small_prod, small_subtype
+from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, equiv_shrink
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
 from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-encodes, Ideal-IsMaximal-is_prime'
 from mathlib.RingTheory.Localization.Defs use Localization-is_localization
 from mathlib.RingTheory.Noetherian.Basic use
-    Module-IsNoetherian-finite, is_noetherian_of_is_noetherian_ring_of_finite
 from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing, is_noetherian_submodule'
 from mathlib.RingTheory.OreLocalization.Basic use OreLocalization-add_comm_monoid
 from mathlib.RingTheory.OreLocalization.Ring use
-    OreLocalization-algebra, OreLocalization-comm_ring, OreLocalization-has_module,
-    OreLocalization-module_of_is_scalar_tower, OreLocalization-ring
 from mathlib.RingTheory.Spectrum.Maximal.Defs use
-    MaximalSpectrum, MaximalSpectrum-coded, MaximalSpectrum-is_maximal
 from mathlib.RingTheory.Spectrum.Prime.Defs use
-    PrimeSpectrum, PrimeSpectrum-coded, PrimeSpectrum-is_prime
-use std.Logic.Iff
-
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximalᵖ
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, prime_compl
-
-  pub mod IsMaximal where
-    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use is_prime
-
 mod LinearMap where
-  pub from mathlib.Algebra.Homology.ShortComplex.ModuleCat.LinearMap use
-      ShortExact-short_complex_ker, short_complex_ker
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
-
 mod Localization where
-  pub from mathlib.GroupTheory.MonoidLocalization.Basic.Localization use mk_hom-Surjective
-  pub from mathlib.RingTheory.Localization.AtPrime.Basic.Localization use AtPrime
-  pub from mathlib.RingTheory.Localization.Defs.Localization use is_localization
-
 mod Module where
-  pub from mathlib.Algebra.Module.Projective.Module use Projective
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-  pub from mathlib.RingTheory.LocalProperties.Submodule.Module use
-      Subsingleton-of_localization-IsMaximal
-  pub from mathlib.RingTheory.Noetherian.Basic.Module use
-      IsNoetherian-finite, exists_Finite-presentation
-
-  pub mod FinitePresentation where
-    pub from mathlib.Algebra.Module.FinitePresentation.Module.FinitePresentation use of_Finite
-
-  pub mod Projective where
-    pub from mathlib.Algebra.Module.Projective.Module.Projective use of_equiv, of_free
-    pub from mathlib.RingTheory.LocalProperties.Projective.Module.Projective use
-        of_IsLocalizedModule, of_localization-IsMaximal
-
-pub mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Abelian.ModuleCat use abelian
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      IsZero-iff_Subsingleton, iso_mk-cast, module_category, of
-  pub from mathlib.Algebra.Category.ModuleCat.Localization.ModuleCat use
-      is_scalar_tower_localization_carrier, localized_module, localized_module_functor,
-      localized_module_is_localized_module, localized_module_mk_linear_map
-
 mod Projective where
-  pub from mathlib.CategoryTheory.Abelian.Projective.Dimension.Projective use
-      iff_HasProjectiveDimensionLt-one
-  pub from mathlib.CategoryTheory.Preadditive.Projective.Basic.Projective use of_iso
-
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
-
-  pub mod Exact where
-    pub from mathlib.CategoryTheory.Abelian.Exact.ShortComplex.Exact use kernel
-
-  pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
-        map_of_exact, mk
-    pub from mathlib.CategoryTheory.Abelian.Projective.Dimension.ShortComplex.ShortExact use
-        HasProjectiveDimensionLt-X₃_iff
-
-mod WithBot where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use coe-nat_cast
-  pub from mathlib.Data.ENat.Lattice.WithBot use complete_linear_order_enat
-  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
-  pub from mathlib.Order.WithBot.WithBot use coe-top, le-bot_iff, partial_order
-
 mod Root where
-  pub from mathlib.Algebra.Module.LocalizedModule.Basic use localized_module_is_localized_module
-
-pub mod ModuleCat where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃smallR : Small {ℓ, κ} R⦄ where
-    instance pub preserves_projective_objects_localized_module :
-        (S : Submonoid R) → Functor.PreservesProjectiveObjects (localized_module_functor {ℓ, κ} S)
-    preserves_projective_objects_localized_module S =
-        Functor.PreservesProjectiveObjects.mk ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ λ X p.
-          let r =
-            (IsProjective.iff_Projective
-                ⦃smallR = Small.of_Surjective {ℓ, ℓ, κ} (Localization.mk_hom-Surjective {S = S})⦄
-                _).0
-              (Module.Projective.of_IsLocalizedModule S (localized_module_mk_linear_map X S)
-                ⦃proRM = (IsProjective.iff_Projective (↥ᴹ X)).1 unfold ModuleCat-carrier in p⦄
-                ⦃locSRₛ = Localization.is_localization⦄) in
-          unfold ModuleCat-carrier in r
-
-    pub localized_module-HasProjectiveDimensionLe :
-        (n : ℕ) (S : Submonoid R) (M : ModuleCat {ℓ, κ} R)
-        ⦃pdlMn : HasProjectiveDimensionLe (module_category R) M n⦄
-        → HasProjectiveDimensionLe (module_category (Localization S)) (localized_module M S) n
-    localized_module-HasProjectiveDimensionLe n S M = go n M
-      where
-        go : (k : ℕ) (N : ModuleCat {ℓ, κ} R) ⦃h : HasProjectiveDimensionLe (module_category R) N k⦄
-            → HasProjectiveDimensionLe (module_category (Localization S)) (localized_module N S) k
-        go zero N ⦃h⦄ = Projective.iff_HasProjectiveDimensionLt-one.0 (
-            Projective.of_iso (iso_mk-cast unfold ModuleCat-carrier in Iso.refl _ _) (
-              (IsProjective.iff_Projective
-                  ⦃smallR = Small.of_Surjective Localization.mk_hom-Surjective⦄ _).0
-                (Module.Projective.of_IsLocalizedModule
-                  ⦃modRMₛ = mathlib.Algebra.Category.ModuleCat.Localization.ModuleCat.carrier-module_localization_localized_module
-                    N S⦄
-                  ⦃algRRₛ = mathlib.RingTheory.OreLocalization.Ring.OreLocalization.algebra⦄
-                  ⦃stR = is_scalar_tower_localization_carrier N S⦄ S
-                  (localized_module_mk_linear_map N S)
-                  ⦃proRM = (IsProjective.iff_Projective _).1 (
-                    Projective.of_iso (iso_mk-cast unfold ModuleCat-carrier in Iso.refl _ _)
-                      (Projective.iff_HasProjectiveDimensionLt-one.1 h))⦄
-                  ⦃lmSf = localized_module_is_localized_module N S⦄)))
-        go (suc k) N ⦃h⦄ =
-            nonempty_elim
-              (mathlib.CategoryTheory.Preadditive.Projective.Basic.EnoughProjectives-presentation N)
-              λ p.
-                let K : HasKernel p.f = abelian.has_kernels.has_limit p.p N p.f in
-                let hS =
-                  ShortComplex.ShortExact.mk (ShortComplex.Exact.kernel p.f)
-                    ⦃mono_f = equalizer-ι_mono ⦃equfg = dec K.out⦄⦄ ⦃epi_g = p.epi⦄ in
-                (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff
-                    (ShortComplex.ShortExact.map_of_exact hS (localized_module_functor S)) k
-                    (Functor.projective_obj (localized_module_functor S) p.p
-                      ⦃proX = p.projective⦄)).1
-                  (go k _
-                    ⦃h = (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff hS k
-                        p.projective).0
-                      h⦄)
-
-    pub projective_dimension-le-projective_dimension_of_IsLocalizedModule :
-        (S : Submonoid R) (M : ModuleCat {ℓ, κ} R)
-        → projective_dimension (module_category (Localization S)) (localized_module M S)
-          ≤ projective_dimension (module_category R) M
-    projective_dimension-le-projective_dimension_of_IsLocalizedModule S M =
-        let instance s = small_localized_module R (↥ᴹ M) S in
-        let instance o : PartialOrder (WithBot ℕ∞) =
-          WithBot.partial_order
-            ⦃oα = mathlib.Order.ConditionallyCompleteLattice.Defs.ConditionallyCompletePartialOrderSup-to_partial_order⦄ in
-        let a = projective_dimension _ M in
-        let L = localized_module M S in
-        let b = projective_dimension _ L in
-        le_of_forall_ge (
-          WithBot.rec_bot_coe {C = λ N. a ≤ N → b ≤ N}
-            (λ h.
-              let t : Subsingleton (Shrink (LocalizedModule S (↥ᴹ M))) =
-                (Equiv.Subsingleton-congr (equiv_shrink _)).0 (
-                  LocalizedModule.subsingleton_of_subsingleton
-                    ⦃ssM = IsZero-iff_Subsingleton.0
-                      ((projective_dimension-eq-bot_iff M).0 (le-bot_iff.0 h))⦄
-                    S) in
-              le-bot_iff.1 (
-                (projective_dimension-eq-bot_iff L).1
-                  (IsZero-iff_Subsingleton.1 unfold ModuleCat-carrier in t)))
-            (ENat.rec_top_coe (λ _. le-top)
-              λ n h. (projective_dimension-le_iff _ n).1 (
-                localized_module-HasProjectiveDimensionLe n S M
-                  ⦃pdlMn = (projective_dimension-le_iff M n).0 h⦄)))
-
-  pub HasProjectiveDimensionLe-iff_forall_MaximalSpectrum {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (n : ℕ) ⦃smallR : Small {ℓ, κ} R⦄
-      ⦃nrR : IsNoetherianRing R⦄ (M : ModuleCat {ℓ, κ} R) ⦃finRM : Module.Finite R (↥ᴹ M)⦄
-      → HasProjectiveDimensionLe (module_category R) M n ↔ (
-          (m : MaximalSpectrum R)
-          → let instance im = m.is_maximal in
-            HasProjectiveDimensionLe
-              (module_category (Localization (Ideal.prime_compl m.as_ideal)))
-              (localized_module M (Ideal.prime_compl m.as_ideal))
-              n)
-  HasProjectiveDimensionLe-iff_forall_MaximalSpectrum {R} ⦃cR⦄ ⦃rR⦄ zero ⦃smallR⦄ ⦃nrR⦄ M ⦃finRM⦄ =
-      (λ h m. loc0 _ (
-          (IsProjective.iff_Projective {R = R} (↥ᴹ M) ⦃modRP = ModuleCat-is_module M⦄).1 (
-            subst (Projective (module_category R)) (sym eq_m)
-              (Projective.iff_HasProjectiveDimensionLt-one.1 h))),
-        λ h. Projective.iff_HasProjectiveDimensionLt-one.0 (
-          subst (Projective (module_category R)) eq_m (
-            (IsProjective.iff_Projective {R = R} (↥ᴹ M) ⦃modRP = ModuleCat-is_module M⦄).0 (
-              Module.Projective.of_localization-IsMaximal ⦃modRM = ModuleCat-is_module M⦄
-                (λ I x.
-                  let instance x' = x in
-                  Module.Projective.of_equiv ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = _⦄ ⦃modSN = _⦄
-                    (Shrink.linear_equiv (Localization.AtPrime I)
-                      (LocalizedModule (Ideal.prime_compl I) (↥ᴹ M))
-                      ⦃smallα = small_localized_module R (↥ᴹ M) (Ideal.prime_compl I)⦄ ⦃sR = _⦄
-                      ⦃mα = _⦄ ⦃modRα = _⦄)
-                    ⦃proRM = unfold ModuleCat-carrier in
-                      back0 (Ideal.prime_compl {α = R} ⦃cα = cR⦄ I ⦃hp = _⦄)
-                        (h (record { as_ideal = I; is_maximal = x }))⦄)
-                ⦃fpRM = Module.FinitePresentation.of_Finite R (↥ᴹ M) ⦃modRM = ModuleCat-is_module M⦄
-                  ⦃h = finRM⦄⦄))))
-    where
-      eq_m : of R (↥ᴹ M) ⦃modRX = ModuleCat-is_module M⦄ ≡ M
-      eq_m = unfold ModuleCat-carrier in refl
-
-      eq_l : (S : Submonoid R)
-          → of
-              (Localization S)
-              (↥ᴹ localized_module M S)
-              ⦃modRX = ModuleCat-is_module (localized_module M S)⦄
-            ≡ localized_module M S
-      eq_l S = unfold ModuleCat-carrier in refl
-
-      loc0 : (S : Submonoid R)
-          → Module.Projective R (↥ᴹ M) ⦃modRP = ModuleCat-is_module M⦄
-          → HasProjectiveDimensionLt (module_category (Localization S)) (localized_module M S) 1
-      loc0 S pM =
-          let instance sm : Small {ℓ, κ} (Localization S) =
-            Small.of_Surjective (Localization.mk_hom-Surjective {S = S}) in
-          Projective.iff_HasProjectiveDimensionLt-one.0 (
-            subst (Projective (module_category (Localization S))) (eq_l S) (
-              (IsProjective.iff_Projective {R = Localization S} (↥ᴹ localized_module M S)
-                  ⦃modRP = ModuleCat-is_module (localized_module M S)⦄).0
-                (Module.Projective.of_IsLocalizedModule ⦃modRM = ModuleCat-is_module M⦄
-                  ⦃algRRₛ = mathlib.RingTheory.OreLocalization.Ring.OreLocalization.algebra⦄ S
-                  (localized_module_mk_linear_map M S) ⦃proRM = pM⦄)))
-
-      back0 : (S : Submonoid R)
-          → HasProjectiveDimensionLt (module_category (Localization S)) (localized_module M S) 1
-          → Module.Projective
-              (Localization S)
-              (↥ᴹ localized_module M S)
-              ⦃modRP = ModuleCat-is_module (localized_module M S)⦄
-      back0 S h =
-          let instance sm : Small {ℓ, κ} (Localization S) =
-            Small.of_Surjective (Localization.mk_hom-Surjective {S = S}) in
-          (IsProjective.iff_Projective {R = Localization S} (↥ᴹ localized_module M S)
-              ⦃modRP = ModuleCat-is_module (localized_module M S)⦄).1
-            (subst (Projective (module_category (Localization S))) (sym (eq_l S))
-              (Projective.iff_HasProjectiveDimensionLt-one.1 h))
-  HasProjectiveDimensionLe-iff_forall_MaximalSpectrum {R} (suc n) M ⦃finRM⦄ =
-      obtain₂
-        (Module.exists_Finite-presentation R (↥ᴹ M) ⦃modRM = ModuleCat-is_module M⦄ ⦃finRM = finRM⦄)
-        λ P gP h1. obtain h1 λ modP h2. obtain h2 λ hfr h3. obtain h3 λ hfi h4. obtain h4 λ f hf.
-          let instance cP = P.coded in
-          let instance gP' = gP in
-          let instance modP' = modP in
-          let S = LinearMap.short_complex_ker f in
-          key S (LinearMap.ShortExact-short_complex_ker hf)
-            ((IsProjective.iff_Projective {R = R} P.carrier).0
-              (Module.Projective.of_free ⦃freeRP = dec hfr⦄))
-            eq_m'
-            (HasProjectiveDimensionLe-iff_forall_MaximalSpectrum n S.X₁ ⦃finRM = fin_k f (dec hfi)⦄)
-    where
-      eq_m' : of R (↥ᴹ M) ⦃modRX = ModuleCat-is_module M⦄ ≡ M
-      eq_m' = unfold ModuleCat-carrier in refl
-
-      fin_k0 :
-          {P : Type κ} ⦃cP : Coded P⦄ ⦃gP : AddCommGroup P⦄ ⦃modP : Module R P⦄ {N : Type κ}
-          ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modN : Module R N⦄ (f : P →ₗ⟨ R ⟩ N)
-          → Module.Finite R P
-          → Module.Finite R (↥ (LinearMap.ker f))
-      fin_k0 f hP =
-          Module.IsNoetherian-finite R (↥ (LinearMap.ker f))
-            ⦃noeRM = is_noetherian_submodule'
-              ⦃noeRM = is_noetherian_of_is_noetherian_ring_of_finite R _ ⦃finRM = hP⦄⦄
-              (LinearMap.ker f)⦄
-
-      fin_k :
-          {P : Type κ} ⦃cP : Coded P⦄ ⦃gP : AddCommGroup P⦄ ⦃modP : Module R P⦄ {N : Type κ}
-          ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modN : Module R N⦄ (f : P →ₗ⟨ R ⟩ N)
-          → Module.Finite R P
-          → Module.Finite R
-              (↥ᴹ (LinearMap.short_complex_ker f).X₁)
-              ⦃modRM = ModuleCat-is_module (LinearMap.short_complex_ker f).X₁⦄
-      fin_k {P} ⦃cP⦄ ⦃gP⦄ ⦃modP⦄ {N} ⦃cN⦄ ⦃gN⦄ ⦃modN⦄ f hP =
-          unfold ModuleCat-carrier in
-          fin_k0 {P = P} ⦃cP = cP⦄ ⦃gP = gP⦄ ⦃modP = modP⦄ {N = N} ⦃cN = cN⦄ ⦃gN = gN⦄ ⦃modN = modN⦄
-            f hP
-
-      key : (S : ShortComplex (module_category R))
-          → ShortComplex.ShortExact S
-          → Projective (module_category R) S.X₂
-          → S.X₃ ≡ M
-          → (HasProjectiveDimensionLe (module_category R) S.X₁ n ↔ (
-              (m : MaximalSpectrum R)
-              → let instance im = m.is_maximal in
-                HasProjectiveDimensionLe
-                  (module_category (Localization (Ideal.prime_compl m.as_ideal)))
-                  (localized_module S.X₁ (Ideal.prime_compl m.as_ideal))
-                  n))
-          → HasProjectiveDimensionLe (module_category R) M (suc n) ↔ (
-              (m : MaximalSpectrum R)
-              → let instance im = m.is_maximal in
-                HasProjectiveDimensionLe
-                  (module_category (Localization (Ideal.prime_compl m.as_ideal)))
-                  (localized_module M (Ideal.prime_compl m.as_ideal))
-                  (suc n))
-      key S hS pr e ih =
-          let a =
-            subst
-              (λ X.
-                HasProjectiveDimensionLt (module_category R) X (suc (suc n))
-                ↔ HasProjectiveDimensionLt (module_category R) S.X₁ (suc n))
-              e (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff hS n pr) in
-          let b = λ (T : Submonoid R).
-            subst
-              (λ X.
-                HasProjectiveDimensionLt (module_category (Localization T)) (localized_module X T)
-                  (suc (suc n))
-                ↔ HasProjectiveDimensionLt (module_category (Localization T))
-                    (localized_module S.X₁ T) (suc n))
-              e
-              (ShortComplex.ShortExact.HasProjectiveDimensionLt-X₃_iff
-                (ShortComplex.ShortExact.map_of_exact hS (localized_module_functor T)) n
-                (Functor.Projective-obj_of_Projective (localized_module_functor T) pr)) in
-          (λ h m. (b _).1 (ih.0 (a.0 h) m), λ h. a.1 (ih.1 λ m. (b _).0 (h m)))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub HasProjectiveDimensionLe-iff_forall_PrimeSpectrum {κ} :
-        (n : ℕ) ⦃smallR : Small {ℓ, κ} R⦄ ⦃nrR : IsNoetherianRing R⦄ (M : ModuleCat {ℓ, κ} R)
-        ⦃finRM : Module.Finite R (↥ᴹ M)⦄
-        → HasProjectiveDimensionLe (module_category R) M n ↔ (
-            (p : PrimeSpectrum R)
-            → let instance ip = p.is_prime in
-              HasProjectiveDimensionLe
-                (module_category (Localization (Ideal.prime_compl p.as_ideal)))
-                (localized_module M (Ideal.prime_compl p.as_ideal))
-                n)
-    HasProjectiveDimensionLe-iff_forall_PrimeSpectrum n M =
-        (λ x p. localized_module-HasProjectiveDimensionLe n _ M ⦃pdlMn = x⦄,
-          λ h. (HasProjectiveDimensionLe-iff_forall_MaximalSpectrum n M).1 λ m.
-            h (record { as_ideal = m.as_ideal; is_prime = Ideal.IsMaximal.is_prime m.is_maximal }))
-
-    mod _ {κ} ⦃smallR : Small {ℓ, κ} R⦄ ⦃nrR : IsNoetherianRing R⦄ (M : ModuleCat {ℓ, κ} R)
-        ⦃finRM : Module.Finite R (↥ᴹ M)⦄ where
-      pub projective_dimension-eq-i_sup-localized_module_prime :
-          projective_dimension (module_category R) M
-          ≡ ⨆ λ (p : PrimeSpectrum R).
-            let instance ip = p.is_prime in
-            projective_dimension
-              (module_category (Localization (Ideal.prime_compl p.as_ideal)))
-              (localized_module M (Ideal.prime_compl p.as_ideal))
-      projective_dimension-eq-i_sup-localized_module_prime =
-          let instance K =
-            OrderCompleteLattice.CompleteLinearOrder-to_complete_lattice
-              ⦃i = WithBot.complete_linear_order_enat⦄ in
-          let instance P = CompleteLattice.to_partial_order' ⦃lα = K⦄ in
-          eq_of_forall_ge_iff ⦃oα = P⦄ (
-            WithBot.rec_bot_coe
-              (Iff.trans
-                (Iff.trans le-bot_iff
-                  (Iff.trans (projective_dimension-eq-bot_iff M) IsZero-iff_Subsingleton))
-                (Iff.trans
-                  (λ h a.
-                      let s =
-                        (Equiv.Subsingleton-congr (
-                            equiv_shrink
-                              (LocalizedModule
-                                (Ideal.prime_compl a.as_ideal ⦃hp = PrimeSpectrum-is_prime a⦄)
-                                (↥ᴹ M))
-                              ⦃smallα = small_localized_module R (↥ᴹ M)
-                                (Ideal.prime_compl a.as_ideal ⦃hp = PrimeSpectrum-is_prime a⦄)⦄)).0
-                          (LocalizedModule.subsingleton_of_subsingleton ⦃ssM = h⦄
-                            (Ideal.prime_compl a.as_ideal ⦃hp = PrimeSpectrum-is_prime a⦄)) in
-                      unfold ModuleCat-carrier in s,
-                    λ h.
-                      Module.Subsingleton-of_localization-IsMaximal {R = R}
-                        (λ P i.
-                          LocalizedModule
-                            (Ideal.prime_compl P ⦃hp = Ideal.IsMaximal.is_prime {I = P} (dec i)⦄)
-                            (↥ᴹ M))
-                        ⦃mMₚ = _⦄ ⦃modRMₚ = _⦄ (λ P i. LocalizedModule.mk_linear_map _ _)
-                        λ P i.
-                          (Equiv.Subsingleton-congr (
-                              equiv_shrink
-                                (LocalizedModule
-                                  (Ideal.prime_compl P ⦃hp = Ideal.IsMaximal.is_prime i⦄) (↥ᴹ M))
-                                ⦃smallα = small_localized_module R (↥ᴹ M)
-                                  (Ideal.prime_compl P ⦃hp = Ideal.IsMaximal.is_prime i⦄)⦄)).1
-                            let s =
-                                h (record {
-                                  as_ideal = P;
-                                  is_prime = Ideal.IsMaximal.is_prime i;
-                                }) in
-                              unfold ModuleCat-carrier in s)
-                  (Iff.symm (
-                    Iff.trans le-bot_iff (
-                      Iff.trans (i_sup-eq-bot ⦃lα = K⦄) (
-                        Π_congr λ p.
-                          Iff.trans (projective_dimension-eq-bot_iff _)
-                            IsZero-iff_Subsingleton))))))
-              (ENat.rec_top_coe (λ _. le-top, λ _. le-top)
-                λ n. Iff.trans (projective_dimension-le_iff M n) (
-                  Iff.trans (HasProjectiveDimensionLe-iff_forall_PrimeSpectrum n M) (
-                    Iff.symm (
-                      Iff.trans (i_sup-le_iff ⦃lα = K⦄)
-                        (Π_congr λ p. projective_dimension-le_iff _ n))))))
-
-      pub projective_dimension-eq-i_sup-localized_module_maximal :
-          projective_dimension (module_category R) M
-          ≡ ⨆ λ (p : MaximalSpectrum R).
-            let instance ip = p.is_maximal in
-            projective_dimension
-              (module_category (Localization (Ideal.prime_compl p.as_ideal)))
-              (localized_module M (Ideal.prime_compl p.as_ideal))
-      projective_dimension-eq-i_sup-localized_module_maximal =
-          let L =
-            OrderCompleteLattice.CompleteLinearOrder-to_complete_lattice
-              ⦃i = WithBot.complete_linear_order_enat⦄ in
-          eq_of_forall_ge_iff ⦃oα = CompleteLattice.to_partial_order' ⦃lα = L⦄⦄ (
-            WithBot.rec_bot_coe
-              (Iff.trans WithBot.le-bot_iff (
-                Iff.trans (projective_dimension-eq-bot_iff _) (
-                  Iff.trans IsZero-iff_Subsingleton (
-                    Iff.trans main (
-                      Iff.symm (
-                        Iff.trans (i_sup-le_iff ⦃lα = L⦄) (
-                          Π_congr λ p. Iff.trans WithBot.le-bot_iff (
-                            Iff.trans (projective_dimension-eq-bot_iff _)
-                              (Iff.trans IsZero-iff_Subsingleton (e p))))))))))
-              (ENat.rec_top_coe (rw (WithBot.coe-top {α = ℕ∞}) (λ _. le-top, λ _. le-top)) λ n.
-                rw (WithBot.coe-nat_cast {α = ℕ∞} n) (
-                  Iff.trans (projective_dimension-le_iff M n) (
-                    Iff.trans
-                      (HasProjectiveDimensionLe-iff_forall_MaximalSpectrum n M ⦃finRM = finRM⦄)
-                      (Iff.symm (
-                        Iff.trans (i_sup-le_iff ⦃lα = L⦄)
-                          (Π_congr λ p. projective_dimension-le_iff _ n)))))))
-        where
-          pr : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Ideal.IsPrime P
-          pr P i = Ideal.IsMaximal.is_prime (dec i)
-
-          main : Subsingleton (↥ᴹ M) ↔ (
-              (p : MaximalSpectrum R)
-              → let instance ip = MaximalSpectrum-is_maximal p in
-                Subsingleton (LocalizedModule (Ideal.prime_compl p.as_ideal) (↥ᴹ M)))
-          main = (λ h p. LocalizedModule.subsingleton_of_subsingleton ⦃ssM = h⦄ _,
-              λ h.
-                Module.Subsingleton-of_localization-IsMaximal {R = R} {M = ↥ᴹ M}
-                  (λ P i. let instance hp = pr P i in LocalizedModule (Ideal.prime_compl P) (↥ᴹ M))
-                  ⦃mMₚ = λ P i. let instance hp = pr P i in _⦄
-                  ⦃modRMₚ = λ P i. let instance hp = pr P i in _⦄
-                  (λ P i.
-                    let instance hp = pr P i in
-                    LocalizedModule.mk_linear_map (Ideal.prime_compl P) (↥ᴹ M))
-                  ⦃lmf = λ P i.
-                    let instance hp = Ideal.IsMaximal.is_prime i in
-                    Root.localized_module_is_localized_module (Ideal.prime_compl P) {M = ↥ᴹ M}⦄
-                  λ P i. h (record { as_ideal = P; is_maximal = i }))
-
-          e : (p : MaximalSpectrum R)
-              → let instance ip = MaximalSpectrum-is_maximal p in
-                Subsingleton (↥ᴹ (localized_module M (Ideal.prime_compl p.as_ideal)))
-                ↔ Subsingleton (LocalizedModule (Ideal.prime_compl p.as_ideal) (↥ᴹ M))
-          e p =
-              let instance ip = MaximalSpectrum-is_maximal p in
-              let c = Iff.symm (Equiv.Subsingleton-congr (
-                  equiv_shrink (LocalizedModule (Ideal.prime_compl p.as_ideal) (↥ᴹ M))
-                    ⦃smallα = small_localized_module R (↥ᴹ M) (Ideal.prime_compl p.as_ideal)⦄)) in
-              unfold ModuleCat-carrier in c
-
+mod ShortComplex where
+mod WithBot where
 pub from ModuleCat use
-    preserves_projective_objects_localized_module as ModuleCat-preserves_projective_objects_localized_module
+pub mod ModuleCat where
+pub mod ModuleCat where
+use mathlib.Algebra.Category.ModuleCat.Projective.IsProjective
+use mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule
+use mathlib.Algebra.Module.Shrink.Shrink
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Preadditive.Projective.Preserves.Functor
+use mathlib.Data.ENat.Defs.ENat
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Small.Basic.Small
+use mathlib.Order.CompleteLattice.Defs as OrderCompleteLattice
+use mathlib.Order.CompleteLattice.Defs.CompleteLattice
+use std.Logic.Iff

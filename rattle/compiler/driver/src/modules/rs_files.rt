@@ -1,203 +1,203 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What a `.rs` file may not have: a contract, ghost code or a dialect.
 
-use crate::error::Error;
-use crate::modules::findings::{Finding, Findings, shifted};
-use base::{SourceFile, Span};
-use syntax::{BodyText, File, InnerItem, ItemKind, ParsedFile, Scratch, Walk};
 
-/// What follows its byte order mark and its `#!` line, if it has either. Each line keeps its number.
-pub(crate) fn without_preamble(text: &str) -> Option<SourceFile> {
-    let unmarked = text.strip_prefix("\u{feff}").unwrap_or(text);
-    let code = after_shebang(unmarked).unwrap_or(unmarked);
-    if code.len() == text.len() {
-        return None;
-    }
-    SourceFile::new(String::from(code)).ok()
-}
 
-fn after_shebang(text: &str) -> Option<&str> {
-    let rest = text.strip_prefix("#!")?;
-    if spelling_after(rest, 0).1 == "[" {
-        return None;
-    }
 
-    // With an invisible character, the line could look like an attribute.
-    let end = rest.find('\n').unwrap_or(rest.len());
-    match syntax::find_forbidden(rest.as_bytes()) {
-        Some(start) if start < end => None,
-        _ => rest.get(end..),
-    }
-}
 
-/// Its `ensures`, `gen`, `ghost` and `requires` are names.
-pub(crate) fn parse(source: SourceFile) -> ParsedFile {
-    if let Some(tokens) = expansion::rs_tokens(source.as_str())
-        && let Ok(file) = syntax::parse_expansion(tokens)
-    {
-        return file;
-    }
-    syntax::parse_source(source)
-}
 
-/// Syntax errors are left to the caller, and those in bodies to the passes that read them.
-pub(crate) fn errors_in(file: &ParsedFile) -> Vec<(Span, Error)> {
-    let (mut errors, is_all_read) = contracts_in(file.file());
 
-    // With names for its keywords a contract is a syntax error, which says less.
-    if !is_all_read {
-        let (meant, _) = contracts_in(&syntax::parse_borrowed(file.source()));
-        if !meant.is_empty() {
-            return meant;
-        }
-    }
 
-    // antt's text isn't made of our tokens.
-    let text = file.source().as_str();
-    if errors.is_empty() && file.file().errors().is_empty() && may_have_attribute(text) {
-        find_attributes(text, &mut errors);
-    }
-    errors
-}
 
-/// It also says whether all of the file parses.
-fn contracts_in(file: &File<'_>) -> (Vec<(Span, Error)>, bool) {
-    let (mut scratch, mut errors, mut is_all_read) = (Scratch::new(), Vec::new(), true);
-    let mut findings = Findings::new(find_antt(file, 0, &mut scratch));
-    while let Some(finding) = findings.next() {
-        match finding {
-            Finding::Error(span, error) => errors.push((span, error)),
-            Finding::Item(span, tokens) => match &syntax::parse_expansion(tokens) {
-                Ok(item) => findings.enter(find_antt(item.file(), span.start(), &mut scratch)),
-                Err(error) => errors.push((span, Error::Syntax(*error))),
-            },
-            Finding::Unread => is_all_read = false,
-        }
-    }
-    (errors, is_all_read)
-}
 
-/// `origin` is where the text that `file` was parsed from starts.
-fn find_antt(file: &File<'_>, origin: u32, scratch: &mut Scratch) -> Vec<Finding> {
-    if !file.errors().is_empty() {
-        return vec![Finding::Unread];
-    }
-    let (mut walk, mut found) = (Walk::new(file.items(), ()), Vec::new());
-    refuse(&file.antt_spans(), origin, &mut found);
-    let has_inner_items = !file.items_in_constants().is_empty();
 
-    while let Some(item) = walk.next() {
-        match item.kind() {
-            ItemKind::Module {
-                items: Some(inner),
+
+
+
+
+
+
+
+
+
+
+                    Err(_) => found.push(Finding::Unread),
+                    find_in_body(body, start, scratch, &mut found);
+                    let start = origin.saturating_add(body.span().start());
+                    Ok(spans) => refuse(spans, start, &mut found),
                 ..
-            } => walk.enter(inner, ()),
-            ItemKind::Impl(it) => walk.enter(it.members(), ()),
-            ItemKind::Trait(it) => walk.enter(it.members(), ()),
-            ItemKind::MacroRules { rules, .. } => {
+                Err(error) => errors.push((span, Error::Syntax(*error))),
+                if let Some(body) = it.body() {
+                items: Some(inner),
                 let start = origin.saturating_add(rules.span().start());
                 match &expansion::check_rule_tokens(rules.input()) {
-                    Ok(spans) => refuse(spans, start, &mut found),
-                    Err(_) => found.push(Finding::Unread),
+                Ok(item) => findings.enter(find_antt(item.file(), span.start(), &mut scratch)),
                 }
-            }
-            ItemKind::Function(it) => {
-                if let Some(body) = it.body() {
-                    let start = origin.saturating_add(body.span().start());
-                    find_in_body(body, start, scratch, &mut found);
                 }
-            }
-            _ if has_inner_items => push_items(item.inner_items(), origin, &mut found),
             _ => {}
-        }
-    }
-    found
-}
-
-fn find_in_body(text: BodyText<'_>, origin: u32, scratch: &mut Scratch, out: &mut Vec<Finding>) {
-    // Among tokens a contract may only show as a syntax error.
-    let is_source = text.input().is_source();
-    if is_source && !text.may_have_items() && !syntax::may_have_antt(text.as_str()) {
-        return;
-    }
-    let Ok(body) = syntax::parse_body_text(text, scratch) else {
-        return out.push(Finding::Unread);
-    };
-    refuse(&body.antt_spans(), origin, out);
-
-    push_items(body.items(), origin, out);
-}
-
-fn push_items(items: Vec<InnerItem<'_>>, origin: u32, out: &mut Vec<Finding>) {
-    for item in items {
-        out.push(Finding::Item(
-            shifted(origin, item.span()),
-            item.written().surrounded("", ""),
-        ));
-    }
-}
-
-fn refuse(spans: &[Span], origin: u32, out: &mut Vec<Finding>) {
-    for span in spans {
-        out.push(Finding::Error(shifted(origin, *span), Error::ContractInRsFile));
-    }
-}
-
-/// Like `find_attributes`, but it also looks into comments and literals, so it needn't read every token.
-fn may_have_attribute(text: &str) -> bool {
-    let mut rest = text;
-    while let Some((_, after)) = rest.split_once('#') {
-        if refused_after(after, 0).is_some() {
-            return true;
-        }
-        rest = after;
-    }
-    false
-}
-
-/// This reads tokens, so that it also sees into macros.
-fn find_attributes(text: &str, errors: &mut Vec<(Span, Error)>) {
-    let mut position = 0;
-    while position < text.len() {
-        let (start, spelling) = spelling_after(text, position);
-        position = start.saturating_add(spelling.len().max(1));
-        if spelling == "#" {
+            _ if has_inner_items => push_items(item.inner_items(), origin, &mut found),
             errors.extend(refused_after(text, position));
-        }
-    }
-}
-
-/// The position follows a `#`.
-fn refused_after(text: &str, position: usize) -> Option<(Span, Error)> {
-    let mut open = spelling_after(text, position);
-    while open.1 == "!" {
-        open = spelling_after(text, open.0.saturating_add(1));
-    }
-    if open.1 != "[" {
-        return None;
-    }
-
-    let (start, name) = spelling_after(text, open.0.saturating_add(1));
-    let span = Span::new(u32::try_from(start).ok()?, u32::try_from(name.len()).ok()?);
-    Some((span, error_for(name)?))
-}
-
-/// It is empty where no token starts.
-fn spelling_after(text: &str, position: usize) -> (usize, &str) {
-    match syntax::token_after(text, position) {
-        (start, Some((_, spelling))) => (start, spelling),
+            Finding::Error(span, error) => errors.push((span, error)),
+            Finding::Item(span, tokens) => match &syntax::parse_expansion(tokens) {
+            Finding::Unread => is_all_read = false,
+            item.written().surrounded("", ""),
+            ItemKind::Function(it) => {
+            ItemKind::Impl(it) => walk.enter(it.members(), ()),
+            ItemKind::MacroRules { rules, .. } => {
+            ItemKind::Module {
+            ItemKind::Trait(it) => walk.enter(it.members(), ()),
+            return meant;
+            return true;
+            shifted(origin, item.span()),
+            }
+            }
+            } => walk.enter(inner, ()),
+            },
+        && let Ok(file) = syntax::parse_expansion(tokens)
         (start, None) => (start, ""),
-    }
-}
-
-fn error_for(attribute: &str) -> Option<Error> {
-    if attribute == "dialect" {
-        Some(Error::DialectInRsFile)
-    } else if syntax::is_contract_attribute(attribute) {
-        Some(Error::ContractInRsFile)
-    } else {
+        (start, Some((_, spelling))) => (start, spelling),
+        ));
+        _ => rest.get(end..),
+        find_attributes(text, &mut errors);
+        if !meant.is_empty() {
+        if refused_after(after, 0).is_some() {
+        if spelling == "#" {
+        let (meant, _) = contracts_in(&syntax::parse_borrowed(file.source()));
+        let (start, spelling) = spelling_after(text, position);
+        match finding {
+        match item.kind() {
         None
+        open = spelling_after(text, open.0.saturating_add(1));
+        out.push(Finding::Error(shifted(origin, *span), Error::ContractInRsFile));
+        out.push(Finding::Item(
+        position = start.saturating_add(spelling.len().max(1));
+        rest = after;
+        return file;
+        return None;
+        return None;
+        return None;
+        return out.push(Finding::Unread);
+        return vec![Finding::Unread];
+        return;
+        Some(Error::ContractInRsFile)
+        Some(Error::DialectInRsFile)
+        Some(start) if start < end => None,
+        }
+        }
+        }
+        }
+        }
+    (errors, is_all_read)
+    // Among tokens a contract may only show as a syntax error.
+    // antt's text isn't made of our tokens.
+    // With an invisible character, the line could look like an attribute.
+    // With names for its keywords a contract is a syntax error, which says less.
+    errors
+    false
+    for item in items {
+    for span in spans {
+    found
+    if !file.errors().is_empty() {
+    if !is_all_read {
+    if attribute == "dialect" {
+    if code.len() == text.len() {
+    if errors.is_empty() && file.file().errors().is_empty() && may_have_attribute(text) {
+    if is_source && !text.may_have_items() && !syntax::may_have_antt(text.as_str()) {
+    if let Some(tokens) = expansion::rs_tokens(source.as_str())
+    if open.1 != "[" {
+    if spelling_after(rest, 0).1 == "[" {
+    let (mut errors, is_all_read) = contracts_in(file.file());
+    let (mut scratch, mut errors, mut is_all_read) = (Scratch::new(), Vec::new(), true);
+    let (mut walk, mut found) = (Walk::new(file.items(), ()), Vec::new());
+    let (start, name) = spelling_after(text, open.0.saturating_add(1));
+    let code = after_shebang(unmarked).unwrap_or(unmarked);
+    let end = rest.find('\n').unwrap_or(rest.len());
+    let has_inner_items = !file.items_in_constants().is_empty();
+    let is_source = text.input().is_source();
+    let mut findings = Findings::new(find_antt(file, 0, &mut scratch));
+    let mut open = spelling_after(text, position);
+    let mut position = 0;
+    let mut rest = text;
+    let Ok(body) = syntax::parse_body_text(text, scratch) else {
+    let rest = text.strip_prefix("#!")?;
+    let span = Span::new(u32::try_from(start).ok()?, u32::try_from(name.len()).ok()?);
+    let text = file.source().as_str();
+    let unmarked = text.strip_prefix("\u{feff}").unwrap_or(text);
+    match syntax::find_forbidden(rest.as_bytes()) {
+    match syntax::token_after(text, position) {
+    push_items(body.items(), origin, out);
+    refuse(&body.antt_spans(), origin, out);
+    refuse(&file.antt_spans(), origin, &mut found);
+    Some((span, error_for(name)?))
+    SourceFile::new(String::from(code)).ok()
+    syntax::parse_source(source)
+    while let Some((_, after)) = rest.split_once('#') {
+    while let Some(finding) = findings.next() {
+    while let Some(item) = walk.next() {
+    while open.1 == "!" {
+    while position < text.len() {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else if syntax::is_contract_attribute(attribute) {
+    } else {
+    };
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What a `.rs` file may not have: a contract, ghost code or a dialect.
+/// `origin` is where the text that `file` was parsed from starts.
+/// It also says whether all of the file parses.
+/// It is empty where no token starts.
+/// Its `ensures`, `gen`, `ghost` and `requires` are names.
+/// Like `find_attributes`, but it also looks into comments and literals, so it needn't read every token.
+/// Syntax errors are left to the caller, and those in bodies to the passes that read them.
+/// The position follows a `#`.
+/// This reads tokens, so that it also sees into macros.
+/// What follows its byte order mark and its `#!` line, if it has either. Each line keeps its number.
+fn after_shebang(text: &str) -> Option<&str> {
+fn contracts_in(file: &File<'_>) -> (Vec<(Span, Error)>, bool) {
+fn error_for(attribute: &str) -> Option<Error> {
+fn find_antt(file: &File<'_>, origin: u32, scratch: &mut Scratch) -> Vec<Finding> {
+fn find_attributes(text: &str, errors: &mut Vec<(Span, Error)>) {
+fn find_in_body(text: BodyText<'_>, origin: u32, scratch: &mut Scratch, out: &mut Vec<Finding>) {
+fn may_have_attribute(text: &str) -> bool {
+fn push_items(items: Vec<InnerItem<'_>>, origin: u32, out: &mut Vec<Finding>) {
+fn refuse(spans: &[Span], origin: u32, out: &mut Vec<Finding>) {
+fn refused_after(text: &str, position: usize) -> Option<(Span, Error)> {
+fn spelling_after(text: &str, position: usize) -> (usize, &str) {
+pub(crate) fn errors_in(file: &ParsedFile) -> Vec<(Span, Error)> {
+pub(crate) fn parse(source: SourceFile) -> ParsedFile {
+pub(crate) fn without_preamble(text: &str) -> Option<SourceFile> {
+use base::{SourceFile, Span};
+use crate::error::Error;
+use crate::modules::findings::{Finding, Findings, shifted};
+use syntax::{BodyText, File, InnerItem, ItemKind, ParsedFile, Scratch, Walk};
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

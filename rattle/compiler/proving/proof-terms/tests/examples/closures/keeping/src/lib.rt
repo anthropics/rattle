@@ -1,101 +1,101 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! An `FnMut` needn't say that it keeps a capture which it only reads.
 
-fn twice<F: FnMut(u8) -> u8 + Drop>(mut f: F) -> u8
-    requires first { F-FnMut.pre f 1 }
-    requires second { (out : ℕ) (later : F) → F-FnMut.post f 1 out later → F-FnMut.pre later 1 }
-{
-    f(1);
-    f(1)
-}
 
-pub fn second_byte(bytes: &[u8]) -> u8
-    requires { 1 < length bytes.now }
-{
-    let read = move |x: u8| -> u8
-        requires { x < length bytes.now }
-        ensures { result < 256 }
-    { bytes[x as usize] };
-    twice(read)
-}
 
-/// The closure has a shared slice.
-pub fn before_a_write(bytes: &mut [u8])
-    requires { 1 < length bytes.old }
-{
-    let read = |x: u8| -> u8
-        requires { x < length bytes.now }
-        ensures { result < 256 }
-    { bytes[x as usize] };
-    bytes[0] = twice(read);
-}
 
-pub fn beside_a_write(limit: u8) -> u8
-    requires { 1 ≤ limit }
-{
-    let mut last = 0u8;
-    let step = move |x: u8| -> u8
-        requires { x ≤ limit }
+
+
+
+
+                last = if low < x { high } else { x };
+            0
+            ensures { result ≡ 0 }
+            ensures { result ≡ constant }
+            requires { (low ≤ x) × (x ≤ high) }
+            while last < x {
+            }
+        (first : ℕ) × (middle : F) × (last : F)
         ensures small { result ≤ limit }
-    {
+        ensures { after.next ≡ n + 1 }
+        ensures { result < 256 }
+        ensures { result < 256 }
         last = x;
         limit - last
-    };
-    twice(step)
-}
-
-/// Its answer to `returns` is for just the written clause.
-pub fn through_a_loop(low: u8, high: u8) -> u8
-    requires { (low ≤ 1) × (1 ≤ high) }
-{
-    let mut last = 0u8;
-    twice(
-        move |x: u8| -> u8
-            requires { (low ≤ x) × (x ≤ high) }
-            ensures { result ≡ 0 }
-        {
-            while last < x {
-                last = if low < x { high } else { x };
-            }
-            0
-        },
-    )
-}
-
-fn second_result<F: FnMut(u8) -> u8 + Unconditional + Drop>(mut f: F) -> u8
-    ensures {
-        (first : ℕ) × (middle : F) × (last : F)
-        × F-FnMut.post f 1 first middle × F-FnMut.post middle 1 result last
-    }
-{
-    f(1);
-    f(1)
-}
-
-pub fn only_in_an_ensures(constant: u8) -> u8
-    ensures { result ≡ constant }
-{
-    second_result(
         move |_x: u8| -> u8
-            ensures { result ≡ constant }
+        move |x: u8| -> u8
+        next
+        next = n + 1;
+        requires { n < 10 }
+        requires { x < length bytes.now }
+        requires { x < length bytes.now }
+        requires { x ≤ limit }
+        {
         { constant },
+        },
+        × F-FnMut.post f 1 first middle × F-FnMut.post middle 1 result last
     )
-}
-
-/// `after.next` is no mention of `after.n`.
-pub fn beside_a_longer_name(n: u8) -> u8
-    requires { n < 10 }
-{
+    )
+    bytes[0] = twice(read);
+    ensures {
+    ensures { result ≡ constant }
+    f(1)
+    f(1)
+    f(1);
+    f(1);
+    let mut last = 0u8;
+    let mut last = 0u8;
     let mut next = 0u8;
     let mut step = move || -> u8
-        requires { n < 10 }
-        ensures { after.next ≡ n + 1 }
-    {
-        next = n + 1;
-        next
-    };
-    step();
+    let read = move |x: u8| -> u8
+    let read = |x: u8| -> u8
+    let step = move |x: u8| -> u8
+    requires first { F-FnMut.pre f 1 }
+    requires second { (out : ℕ) (later : F) → F-FnMut.post f 1 out later → F-FnMut.pre later 1 }
+    requires { (low ≤ 1) × (1 ≤ high) }
+    requires { 1 < length bytes.now }
+    requires { 1 < length bytes.old }
+    requires { 1 ≤ limit }
+    requires { n < 10 }
+    second_result(
     step()
+    step();
+    twice(
+    twice(read)
+    twice(step)
+    {
+    {
+    { bytes[x as usize] };
+    { bytes[x as usize] };
+    }
+    };
+    };
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! An `FnMut` needn't say that it keeps a capture which it only reads.
+/// `after.next` is no mention of `after.n`.
+/// Its answer to `returns` is for just the written clause.
+/// The closure has a shared slice.
+fn second_result<F: FnMut(u8) -> u8 + Unconditional + Drop>(mut f: F) -> u8
+fn twice<F: FnMut(u8) -> u8 + Drop>(mut f: F) -> u8
+pub fn before_a_write(bytes: &mut [u8])
+pub fn beside_a_longer_name(n: u8) -> u8
+pub fn beside_a_write(limit: u8) -> u8
+pub fn only_in_an_ensures(constant: u8) -> u8
+pub fn second_byte(bytes: &[u8]) -> u8
+pub fn through_a_loop(low: u8, high: u8) -> u8
+{
+{
+{
+{
+{
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
 }

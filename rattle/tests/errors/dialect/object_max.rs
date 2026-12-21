@@ -1,35 +1,35 @@
+
+
+
+
+
+
+
+
+        self.size() == other.size()
+        self.size().cmp(&other.size())
+        Some(self.cmp(other))
+    fn cmp(&self, other: &Self) -> Ordering {
+    fn eq(&self, other: &Self) -> bool {
+    fn max(&self, other: &dyn Part) -> u8;
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+    fn size(&self) -> u8;
+    let _ = <dyn Part>::max(one, other);
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A path from a `dyn` doesn't pick an order's method over its trait's.
-
-use std::cmp::Ordering;
-
-trait Part {
-    fn size(&self) -> u8;
-    fn max(&self, other: &dyn Part) -> u8;
-}
-
-impl PartialEq for &dyn Part {
-    fn eq(&self, other: &Self) -> bool {
-        self.size() == other.size()
-    }
-}
-
 impl Eq for &dyn Part {}
-
-impl PartialOrd for &dyn Part {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
 impl Ord for &dyn Part {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.size().cmp(&other.size())
-    }
-}
-
+impl PartialEq for &dyn Part {
+impl PartialOrd for &dyn Part {
 pub fn larger(one: &dyn Part, other: &dyn Part) {
-    let _ = <dyn Part>::max(one, other);
+trait Part {
+use std::cmp::Ordering;
+}
+}
+}
+}
 }

@@ -1,8 +1,109 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        *self
+        *self
+        guard(self.0)
+        panics_only_if { ⊥ }
+        RefMutex(cell)
+        RefMutex(RefTail::new(source, table, <Mutex<D> as FromSizedCell<Mutex<T>>>::tail()))
+        return Some(MutexGuardDyn { lock, value: unsafe { mutex.value_after::<RawLock>() } });
+        self.value
+        try_guard(self.0).ok_or(TryLockError::WouldBlock)
+        unsafe { lock::release(self.lock) }
+        unsafe { MutDyn::from_ref(self.value) }
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[partial]
+    /// It also fails while the mutex is being handed to a thread that has waited long.
+    /// It is unique, but it has no destructor.
+    fn clone(&self) -> Self {
+    fn deref(&'a self) -> RefDyn<'a, D> {
+    fn deref(&'a self) -> Self {
+    fn deref_mut(&'a mut self) -> MutDyn<'a, D> {
+    fn drop(&mut self) {
+    fn from_sized(source: &'a Mutex<T>, table: Table<T, D>) -> RefMutex<'a, D> {
+    fn lend(cell: RefTail<'a, D, Self>) -> RefMutex<'a, D> {
+    ghost coerces = { λ _ _ _. ⊤ };
+    ghost decode = { λ _ _. tt };
+    ghost definition = { specs.mutex.dyn_guard_definition Self-mir D-name lifetime-b };
+    ghost Value = { Unit };
+    if unsafe { lock::try_acquire(lock) } {
+    let lock: *mut RawLock = unsafe { intrinsics::retype(mutex.data()) };
+    let lock: *mut RawLock = unsafe { intrinsics::retype(mutex.data()) };
+    lock: *mut RawLock,
+    MutexGuardDyn { lock, value: unsafe { mutex.value_after::<RawLock>() } }
+    None
+    panics_only_if { ⊥ }
+    pub fn lock(self) -> MutexGuardDyn<'a, D>
+    pub fn try_lock(self) -> Result<MutexGuardDyn<'a, D>, TryLockError> {
+    type Bounds = D;
+    type Mut = MutDyn<'a, D>;
+    type Ref = RefDyn<'a, D>;
+    type Ref = RefMutex<'a, D>;
+    type Ref = Self;
+    type Value = T;
+    unsafe { lock::acquire(lock) };
+    value: RefDyn<'b, D>,
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[inline]
+#[partial]
+// ---- The guard
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A `Mutex` of a `dyn`. It has no level.
-
+/// `&'a Mutex<dyn Trait>`
+/// `MutexGuard<'b, dyn Trait>`
+fn guard<D>(mutex: RefTail<'_, D, Mutex<D>>) -> MutexGuardDyn<'_, D>
+fn try_guard<D>(mutex: RefTail<'_, D, Mutex<D>>) -> Option<MutexGuardDyn<'_, D>> {
+impl<'a, 'b: 'a, D> DerefUnsized<'a> for MutexGuardDyn<'b, D> {
+impl<'a, 'b: 'a, D> DerefUnsized<'a> for RefMutex<'b, D> {
+impl<'a, 'b: 'a, D> DerefUnsizedMut<'a> for MutexGuardDyn<'b, D> {
+impl<'a, D> RefMutex<'a, D> {
+impl<'a, T, D: DynDrop> FromSized<&'a Mutex<T>> for RefMutex<'a, D> {
+impl<D> Clone for RefMutex<'_, D> {
+impl<D> Copy for RefMutex<'_, D> {}
+impl<D> Drop for MutexGuardDyn<'_, D> {
+pub struct MutexGuardDyn<'b, D> {
+pub struct RefMutex<'a, D>(RefTail<'a, D, Mutex<D>>);
+unsafe impl<'a, #[may_dangle] D> LendCell<'a, D> for Mutex<D> {
+unsafe impl<'b, D> Owns for MutexGuardDyn<'b, D> {
 use core::marker::Owns;
 use core::object::tail::{FromSizedCell, LendCell, RefTail};
 use core::object::{DynDrop, FromSized, MutDyn, RefDyn, Table};
@@ -11,117 +112,16 @@ use crate::intrinsics;
 use crate::sync::TryLockError;
 use os::lock::{self, RawLock};
 use super::Mutex;
-
-/// `&'a Mutex<dyn Trait>`
-pub struct RefMutex<'a, D>(RefTail<'a, D, Mutex<D>>);
-
-impl<D> Copy for RefMutex<'_, D> {}
-
-impl<D> Clone for RefMutex<'_, D> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<'a, 'b: 'a, D> DerefUnsized<'a> for RefMutex<'b, D> {
-    type Ref = Self;
-
-    #[inline]
-    fn deref(&'a self) -> Self {
-        *self
-    }
-}
-
-unsafe impl<'a, #[may_dangle] D> LendCell<'a, D> for Mutex<D> {
-    type Ref = RefMutex<'a, D>;
-
-    #[inline]
-    fn lend(cell: RefTail<'a, D, Self>) -> RefMutex<'a, D> {
-        RefMutex(cell)
-    }
-}
-
-impl<'a, T, D: DynDrop> FromSized<&'a Mutex<T>> for RefMutex<'a, D> {
-    type Value = T;
-    type Bounds = D;
-
-    ghost coerces = { λ _ _ _. ⊤ };
-
-    #[inline]
-    fn from_sized(source: &'a Mutex<T>, table: Table<T, D>) -> RefMutex<'a, D> {
-        RefMutex(RefTail::new(source, table, <Mutex<D> as FromSizedCell<Mutex<T>>>::tail()))
-    }
-}
-
-impl<'a, D> RefMutex<'a, D> {
-    #[partial]
-    #[inline]
-    pub fn lock(self) -> MutexGuardDyn<'a, D>
-        panics_only_if { ⊥ }
-    {
-        guard(self.0)
-    }
-
-    /// It also fails while the mutex is being handed to a thread that has waited long.
-    pub fn try_lock(self) -> Result<MutexGuardDyn<'a, D>, TryLockError> {
-        try_guard(self.0).ok_or(TryLockError::WouldBlock)
-    }
-}
-
-#[partial]
-#[inline]
-fn guard<D>(mutex: RefTail<'_, D, Mutex<D>>) -> MutexGuardDyn<'_, D>
-    panics_only_if { ⊥ }
 {
-    let lock: *mut RawLock = unsafe { intrinsics::retype(mutex.data()) };
-    unsafe { lock::acquire(lock) };
-    MutexGuardDyn { lock, value: unsafe { mutex.value_after::<RawLock>() } }
 }
-
-fn try_guard<D>(mutex: RefTail<'_, D, Mutex<D>>) -> Option<MutexGuardDyn<'_, D>> {
-    let lock: *mut RawLock = unsafe { intrinsics::retype(mutex.data()) };
-    if unsafe { lock::try_acquire(lock) } {
-        return Some(MutexGuardDyn { lock, value: unsafe { mutex.value_after::<RawLock>() } });
-    }
-    None
 }
-
-// ---- The guard
-
-/// `MutexGuard<'b, dyn Trait>`
-pub struct MutexGuardDyn<'b, D> {
-    lock: *mut RawLock,
-    /// It is unique, but it has no destructor.
-    value: RefDyn<'b, D>,
 }
-
-unsafe impl<'b, D> Owns for MutexGuardDyn<'b, D> {
-    ghost Value = { Unit };
-    ghost decode = { λ _ _. tt };
-    ghost definition = { specs.mutex.dyn_guard_definition Self-mir D-name lifetime-b };
 }
-
-impl<'a, 'b: 'a, D> DerefUnsized<'a> for MutexGuardDyn<'b, D> {
-    type Ref = RefDyn<'a, D>;
-
-    #[inline]
-    fn deref(&'a self) -> RefDyn<'a, D> {
-        self.value
-    }
 }
-
-impl<'a, 'b: 'a, D> DerefUnsizedMut<'a> for MutexGuardDyn<'b, D> {
-    type Mut = MutDyn<'a, D>;
-
-    #[inline]
-    fn deref_mut(&'a mut self) -> MutDyn<'a, D> {
-        unsafe { MutDyn::from_ref(self.value) }
-    }
 }
-
-impl<D> Drop for MutexGuardDyn<'_, D> {
-    #[inline]
-    fn drop(&mut self) {
-        unsafe { lock::release(self.lock) }
-    }
+}
+}
+}
+}
+}
 }

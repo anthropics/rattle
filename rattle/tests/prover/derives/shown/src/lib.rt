@@ -1,195 +1,195 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                Ok(())
+                so_far
+            Debug::fmt(&self.0, f)
+            f.write_str("?")
+            f.write_str("part")
+            loop {}
+            pub fn first<T>(_f: &mut Formatter<'_>, _name: &str, _label: &str, _value: &T) -> Result {
+            pub fn last(so_far: Result, _f: &mut Formatter<'_>, _is_named: bool) -> Result {
+            use std::fmt::{Formatter, Result};
+            }
+            }
+          ++ [ 44, 32, 121, 58, 32, 40, 41, 32, 125 ]
+        #[total]
+        #[total]
+        derive() ($item:item) => { builtin # derive_debug $crate::imitated::fmt };
+        fn fmt(&self, _f: &mut Formatter<'_>) -> fmt::Result {
+        fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        pub mod derived {
+        pub use std::fmt::{Debug, Formatter, Result};
+        result ≡ [ 80, 111, 105, 110, 116, 32, 123, 32, 120, 58, 32, 116, 114, 117, 101 ]
+        type Part = Loops;
+        type Part: Debug;
+        }
+        }
+        }
+        }
+        }
+    #[derive(Debug, Drop)]
+    #[derive(Debug, Drop)]
+    #[derive(Debug, Drop)]
+    #[derive(Debug, Drop)]
+    #[derive(Debug, Drop)]
+    #[derive(Drop)]
+    #[derive(Drop)]
+    #[derive(Drop)]
+    chain: Chain,
+    Circle(T),
+    Dot,
+    End,
+    ensures {
+    ensures { result ≡ [ 67, 105, 114, 99, 108, 101, 40, 40, 41, 41 ] }
+    ensures { result ≡ [ 68, 111, 116 ] }
+    format!("{:?}", Point { x: true, y: () })
+    format!("{:?}", Shape::<u8>::Dot)
+    format!("{:?}", Shape::Circle(()))
+    format!("{point:#?} {small:?} {at_level:?} {:?}", Shape::Circle(1u8))
+    ghost is_small: { value < 200 },
+    ghost Sum = { λ low high. low + high };
+    ghost Value = { ℕ };
+    hidden: &'a dyn Debug,
+    high: u8,
+    impl Above for Loops {}
+    impl Debug for Loops {
+    impl Holds for u8 {
+    impl<T: Above> Debug for ByAbove<T> {
+    impl<T: Holds> Debug for ByPart<T> {
+    knot: Knot<'a>,
+    Line { from: Point, name: String },
+    Link(u8, Box<Chain>),
+    low: u8,
+    macro_rules! Debug {
+    next: Option<&'a Knot<'a>>,
+    pub const __result: u8 = 0;
+    pub impl Debug for u16 as Secret {
+    pub mod fmt {
+    pub struct ByAbove<T>(T);
+    pub struct ByPart<T>(T);
+    pub struct First(ByAbove<Loops>);
+    pub struct Loops;
+    pub struct Pair(pub u8, pub u8);
+    pub struct Pin(pub u16);
+    pub struct Second(ByPart<u8>);
+    pub struct Silent(pub u8);
+    pub trait Above: Debug {}
+    pub trait Holds {
+    pub y: (),
+    r#type: &'a T,
+    sum: Sum,
+    Unstated((u8, u8)),
+    use std::fmt::{self, Debug, Formatter};
+    use std::fmt::{self, Debug, Formatter};
+    use super::names::Secret;
+    value: u8,
+    x: bool,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Debug, Drop)]
+#[derive(Debug, Drop)]
+#[derive(Debug, Drop)]
+#[derive(Debug, Drop)]
+#[derive(Debug, Drop)]
+#[derive(Debug, Drop)]
+#[derive(Debug, Drop)]
+#[derive(Debug, Drop)]
+#[total]
+// ---- These say nothing, and have no goal.
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What a caller knows of a derived `Debug`. The crate has no mark.
-
+/// `Circle(())`
+/// `Point { x: true, y: () }`
+/// Its `fmt` isn't total, since a supertrait's or an associated type's may not end.
+/// Only `std`'s derive gets members.
+/// The private field comes first in the source, and last among the fields.
+impl Model for Sum {
+mod names {
+pub enum Chain {
+pub enum Shape<T> {
+pub fn circle() -> String
+pub fn dot() -> String
+pub fn ends(point: &Point, small: &Small, at_level: &AtLevel<'_, u8>) -> String {
+pub fn point() -> String
+pub mod imitated {
+pub mod overriding {
+pub mod shadowing {
+pub mod unending {
+pub struct AtLevel<'a, level l, T> where logic l {
+pub struct Holder<'a> {
+pub struct Knot<'a> {
+pub struct Point {
+pub struct Small {
+pub struct Sum {
 use core::marker::Model;
 use std::fmt::Debug;
-
-/// The private field comes first in the source, and last among the fields.
-#[derive(Debug, Drop)]
-pub struct Point {
-    x: bool,
-    pub y: (),
-}
-
-#[derive(Debug, Drop)]
-pub enum Shape<T> {
-    Dot,
-    Circle(T),
-    Line { from: Point, name: String },
-    Unstated((u8, u8)),
-}
-
-#[derive(Debug, Drop)]
-pub struct Small {
-    value: u8,
-    ghost is_small: { value < 200 },
-}
-
-#[derive(Debug, Drop)]
-pub struct AtLevel<'a, level l, T> where logic l {
-    r#type: &'a T,
-}
-
-#[total]
-pub fn ends(point: &Point, small: &Small, at_level: &AtLevel<'_, u8>) -> String {
-    format!("{point:#?} {small:?} {at_level:?} {:?}", Shape::Circle(1u8))
-}
-
-pub fn dot() -> String
-    ensures { result ≡ [ 68, 111, 116 ] }
 {
-    format!("{:?}", Shape::<u8>::Dot)
-}
-
-/// `Point { x: true, y: () }`
-pub fn point() -> String
-    ensures {
-        result ≡ [ 80, 111, 105, 110, 116, 32, 123, 32, 120, 58, 32, 116, 114, 117, 101 ]
-          ++ [ 44, 32, 121, 58, 32, 40, 41, 32, 125 ]
-    }
 {
-    format!("{:?}", Point { x: true, y: () })
-}
-
-/// `Circle(())`
-pub fn circle() -> String
-    ensures { result ≡ [ 67, 105, 114, 99, 108, 101, 40, 40, 41, 41 ] }
 {
-    format!("{:?}", Shape::Circle(()))
 }
-
-// ---- These say nothing, and have no goal.
-
-#[derive(Debug, Drop)]
-pub enum Chain {
-    Link(u8, Box<Chain>),
-    End,
 }
-
-#[derive(Debug, Drop)]
-pub struct Knot<'a> {
-    next: Option<&'a Knot<'a>>,
 }
-
-#[derive(Debug, Drop)]
-pub struct Sum {
-    low: u8,
-    high: u8,
 }
-
-impl Model for Sum {
-    ghost Value = { ℕ };
-    ghost Sum = { λ low high. low + high };
 }
-
-#[derive(Debug, Drop)]
-pub struct Holder<'a> {
-    chain: Chain,
-    knot: Knot<'a>,
-    sum: Sum,
-    hidden: &'a dyn Debug,
 }
-
-/// Its `fmt` isn't total, since a supertrait's or an associated type's may not end.
-pub mod unending {
-    use std::fmt::{self, Debug, Formatter};
-
-    #[derive(Drop)]
-    pub struct Loops;
-
-    impl Debug for Loops {
-        fn fmt(&self, _f: &mut Formatter<'_>) -> fmt::Result {
-            loop {}
-        }
-    }
-
-    pub trait Above: Debug {}
-
-    impl Above for Loops {}
-
-    pub trait Holds {
-        type Part: Debug;
-    }
-
-    impl Holds for u8 {
-        type Part = Loops;
-    }
-
-    #[derive(Drop)]
-    pub struct ByAbove<T>(T);
-
-    impl<T: Above> Debug for ByAbove<T> {
-        #[total]
-        fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-            Debug::fmt(&self.0, f)
-        }
-    }
-
-    #[derive(Drop)]
-    pub struct ByPart<T>(T);
-
-    impl<T: Holds> Debug for ByPart<T> {
-        #[total]
-        fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-            f.write_str("part")
-        }
-    }
-
-    #[derive(Debug, Drop)]
-    pub struct First(ByAbove<Loops>);
-
-    #[derive(Debug, Drop)]
-    pub struct Second(ByPart<u8>);
 }
-
-/// Only `std`'s derive gets members.
-pub mod imitated {
-    pub mod fmt {
-        pub use std::fmt::{Debug, Formatter, Result};
-
-        pub mod derived {
-            use std::fmt::{Formatter, Result};
-
-            pub fn first<T>(_f: &mut Formatter<'_>, _name: &str, _label: &str, _value: &T) -> Result {
-                Ok(())
-            }
-
-            pub fn last(so_far: Result, _f: &mut Formatter<'_>, _is_named: bool) -> Result {
-                so_far
-            }
-        }
-    }
-
-    macro_rules! Debug {
-        derive() ($item:item) => { builtin # derive_debug $crate::imitated::fmt };
-    }
-
-    #[derive(Debug, Drop)]
-    pub struct Silent(pub u8);
 }
-
-pub mod shadowing {
-    pub const __result: u8 = 0;
-
-    #[derive(Debug, Drop)]
-    pub struct Pair(pub u8, pub u8);
 }
-
-mod names {
-    use std::fmt::{self, Debug, Formatter};
-
-    pub impl Debug for u16 as Secret {
-        fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-            f.write_str("?")
-        }
-    }
 }
-
-pub mod overriding {
-    use super::names::Secret;
-
-    #[derive(Debug, Drop)]
-    pub struct Pin(pub u16);
+}
+}
+}
+}
+}
+}
+}
 }

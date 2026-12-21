@@ -1,151 +1,151 @@
+
+
+
+
+
+
+
+
+                                        (bridge.beside known.len.result index-holds)).0
+                                        cells = known.args.self.old.cells;
+                                        new_cells = known.args.self.old.new_cells;
+                                        planner = known.args.self.old.planner;
+                                        uses = known.loop-index.self-uses;
+                                      (record known.args.self.old {
+                                      ).2)
+                                      known.loop-index.index _ known.item-op.ensures.value)))
+                                      }).planner.fresh
+                                    (is_fresh
+                                    (← ((simp known.len.ensures.value at
+                                  && ltb here (known.args.start + (known.loop-index.index + 1)))
+                                  && ltb position (known.args.start + (known.loop-index.index + 1)))
+                                ∙ rw
+                                ≡ (leb known.args.start position && ltb position here) =
+                                ≡ true =
+                              (at_here
+                              (covers.1 position (rw size at inside)))),
+                              grind_qf only in
+                              grind_qf only other in
+                              omega only in
+                            let alike : (leb known.args.start position
+                            let index : here - known.args.start ≡ known.loop-index.index =
+                            let inside : (leb known.args.start here
+                            let same : position ≡ here = grind_qf only is_here in
+                            let same : position ≡ here = grind_qf only is_here in
+                            rw (same, at_here) known.note.ensures.notes)
+                            rw (same, inside, index)
+                            rw alike (elsewhere position other ∙ put.ops position);
+                            still_noted _ _ _ position widens
+                          (λ is_here.
+                          (λ is_here.
+                          λ other.
+                          λ other. rw (elsewhere position other) (
+                        (bridge.beside known.len.result index-holds)).0
+                        (grind_qf only other)) in
+                        by_test (eqb position here)
+                        by_test (eqb position here)
+                        widens.last_gets.0, widens.first_jumps.0),
+                        ≡ get_or known.loop-index.b-ops position nothing =
+                      ).2),
+                      get_or-set-ne known.loop-index.b-ops here position _ nothing
+                      λ position inside.
+                      → eqb position here ≡ false
+                      → get_or known.borrow-put.new position nothing
+                    ((simp known.len.ensures.value at
+                    (omega only (covers.0, size, widens.last_reads.0, widens.first_gets.0,
+                    ops = λ position.
+                    rest = refl;
+                    size = size ∙ put.size;
+                    λ position other. rw known.put.ensures.items (
+                  (record {
+                  },
+                (bridge.beside known.len.result known.may_replace.ensures.value)).0))
+                refl));
+              (get_or-set_same known.loop-index.b-ops here _ nothing known.put.ensures.in_range) in
+              (let elsewhere : (position : ℕ)
+              (simp (known.len.ensures.value, known.end-self) at
+            (bridge.beside known.len.result known.replace.ensures.puts)).0)
+            (simp known.len.ensures.value at (bridge.beside known.len.result index-holds)).0 in
+            refl)
+            rw known.put.ensures.items
+            rw known.put.ensures.items (length-set known.loop-index.b-ops here _) in
+            simp known.len.ensures.value
+          ((rw known.if-not-may_replace.is at (
+          ((simp (known.len.ensures.value, known.end-self) at
+          _
+          bridge.but known.len.result (
+          known.requires.0 known.requires.1,
+          let (put, covers, _) =
+          let at_here : get_or known.borrow-put.new here nothing ≡ known.item-op.result =
+          let here = known.args.start + known.loop-index.index in
+          let size : length known.borrow-put.new ≡ length known.loop-index.b-ops =
+          let widens = known.note.ensures.widens in
+        refl))
+      (advances _ _ _ _
+      (simp (known.end-b, known.end-self) ((unchanged, known.requires.0), refl))
+      (simp (known.end-b, known.end-self) ((unchanged, known.requires.0), refl))
+      holds =
+      starts = omega;
+      stays = grind_qf;
+    bridge.but known.args.b.new
+    bridge.but known.args.b.new
+    get_elem?, get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, length, length-set
+    goal.improve-decide-impl-Decider-decide-replace-requires-goal
+    goal.improve-decide-impl-Decider-decide-returns-clause-advances-goal
+    goal.improve-decide-impl-Decider-decide-returns-in-Err-clause-advances-goal
+    goal.improve-decide-impl-Decider-decide-returns-then-not-may_replace-clause-advances-goal
+    goal.improve-decide-impl-Decider-replace-loop-index-preserved-goal
+    goal.improve-decide-impl-Decider-replace-note-requires-goal
+    let index-holds = index-loop.holds in
+    let index-loop = known.loop-index.invariant in
+    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
+    may_put _ _ _ _ ((rw known.if-not-may_replace.is at known.may_replace.ensures.value) refl))
+    simp (known.len.ensures.value, known.end-self)
+    sym (got ops index found)
+    })
+    → get_elem? ops index ≡ Some op
+    → op ≡ get_or ops index nothing
+    ∙ get_elem?-eq-get_or ops nothing (index_in_bounds ops index _ (got ops index found)))
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Decide {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Uses
-pub mod Trace
-pub mod Plan
-pub mod ImplDeciderRun
-pub mod Check
+from native.Bool use eqb, leb, ltb
+from native.List use
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
 from Rattle.flat.specs.Deciding use unchanged
 from Rattle.flat.specs.Lemmas.Deciding.Putting use advances, may_put
 from Rattle.flat.specs.Lemmas.Deciding.Spans use still_noted
 from Rattle.flat.specs.Lemmas.Tables.Numbering use got
 from Rattle.flat_ir.specs.Program use nothing
 from Rattle.flat_ir.types use Op
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
 from RattleFunction.Proofs.Blocks use by_test
+from RattleGenerated.Prelude use ThisTarget
 from RattleLanguage.Proofs.Options use index_in_bounds
 from RattleLemmas.Proofs.Rules use elements
-from native.Bool use eqb, leb, ltb
-from native.List use
-    get_elem?, get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, length, length-set
 from std.Bool use false, true, ◌&&◌
 from std.List use List
 from std.Option use some as Some, some-injective
 from std.Path use refl, sym, ◌∙◌, ◌≡◌
-
-pub improve-decide-impl-Decider-decide-returns-in-Err-clause-advances :
-    goal.improve-decide-impl-Decider-decide-returns-in-Err-clause-advances-goal
-improve-decide-impl-Decider-decide-returns-in-Err-clause-advances known =
-    bridge.but known.args.b.new
-      (simp (known.end-b, known.end-self) ((unchanged, known.requires.0), refl))
-
-pub improve-decide-impl-Decider-decide-returns-then-not-may_replace-clause-advances :
-    goal.improve-decide-impl-Decider-decide-returns-then-not-may_replace-clause-advances-goal
-improve-decide-impl-Decider-decide-returns-then-not-may_replace-clause-advances known =
-    bridge.but known.args.b.new
-      (simp (known.end-b, known.end-self) ((unchanged, known.requires.0), refl))
-
-pub improve-decide-impl-Decider-decide-replace-requires :
-    goal.improve-decide-impl-Decider-decide-replace-requires-goal
 improve-decide-impl-Decider-decide-replace-requires known = (known.requires.1,
-    may_put _ _ _ _ ((rw known.if-not-may_replace.is at known.may_replace.ensures.value) refl))
-
-pub improve-decide-impl-Decider-decide-returns-clause-advances :
-    goal.improve-decide-impl-Decider-decide-returns-clause-advances-goal
 improve-decide-impl-Decider-decide-returns-clause-advances known = bridge.but known.len.result (
-    simp (known.len.ensures.value, known.end-self)
-      (advances _ _ _ _
-          ((rw known.if-not-may_replace.is at (
-              (simp (known.len.ensures.value, known.end-self) at
-                (bridge.beside known.len.result known.may_replace.ensures.value)).0))
-            refl)
-          _
-          ((simp (known.len.ensures.value, known.end-self) at
-            (bridge.beside known.len.result known.replace.ensures.puts)).0)
-          known.requires.0 known.requires.1,
-        refl))
-
-is_fresh : (ops : List Op) (index : ℕ) (op : Op)
-    → get_elem? ops index ≡ Some op
-    → op ≡ get_or ops index nothing
-is_fresh ops index _ found = some-injective _ _ (
-    sym (got ops index found)
-    ∙ get_elem?-eq-get_or ops nothing (index_in_bounds ops index _ (got ops index found)))
-
-pub improve-decide-impl-Decider-replace-note-requires :
-    goal.improve-decide-impl-Decider-replace-note-requires-goal
-improve-decide-impl-Decider-replace-note-requires known = grind (usual, elements)
-
-pub improve-decide-impl-Decider-replace-loop-index-preserved :
-    goal.improve-decide-impl-Decider-replace-loop-index-preserved-goal
+improve-decide-impl-Decider-decide-returns-in-Err-clause-advances known =
+improve-decide-impl-Decider-decide-returns-then-not-may_replace-clause-advances known =
 improve-decide-impl-Decider-replace-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let (put, covers, _) =
-            (simp known.len.ensures.value at (bridge.beside known.len.result index-holds)).0 in
-          let widens = known.note.ensures.widens in
-          let here = known.args.start + known.loop-index.index in
-          let size : length known.borrow-put.new ≡ length known.loop-index.b-ops =
-            rw known.put.ensures.items (length-set known.loop-index.b-ops here _) in
-          let at_here : get_or known.borrow-put.new here nothing ≡ known.item-op.result =
-            rw known.put.ensures.items
-              (get_or-set_same known.loop-index.b-ops here _ nothing known.put.ensures.in_range) in
-          bridge.but known.len.result (
-            simp known.len.ensures.value
-              (let elsewhere : (position : ℕ)
-                      → eqb position here ≡ false
-                      → get_or known.borrow-put.new position nothing
-                        ≡ get_or known.loop-index.b-ops position nothing =
-                    λ position other. rw known.put.ensures.items (
-                      get_or-set-ne known.loop-index.b-ops here position _ nothing
-                        (grind_qf only other)) in
-                  (record {
-                    rest = refl;
-                    size = size ∙ put.size;
-                    ops = λ position.
-                        by_test (eqb position here)
-                          (λ is_here.
-                            let same : position ≡ here = grind_qf only is_here in
-                            let inside : (leb known.args.start here
-                                  && ltb here (known.args.start + (known.loop-index.index + 1)))
-                                ≡ true =
-                              grind_qf only in
-                            let index : here - known.args.start ≡ known.loop-index.index =
-                              omega only in
-                            rw (same, inside, index)
-                              (at_here
-                                ∙ rw
-                                    (← ((simp known.len.ensures.value at
-                                        (bridge.beside known.len.result index-holds)).0
-                                      ).2)
-                                    (is_fresh
-                                      (record known.args.self.old {
-                                        uses = known.loop-index.self-uses;
-                                        planner = known.args.self.old.planner;
-                                        cells = known.args.self.old.cells;
-                                        new_cells = known.args.self.old.new_cells;
-                                      }).planner.fresh
-                                      known.loop-index.index _ known.item-op.ensures.value)))
-                          λ other.
-                            let alike : (leb known.args.start position
-                                  && ltb position (known.args.start + (known.loop-index.index + 1)))
-                                ≡ (leb known.args.start position && ltb position here) =
-                              grind_qf only other in
-                            rw alike (elsewhere position other ∙ put.ops position);
-                  },
-                    (omega only (covers.0, size, widens.last_reads.0, widens.first_gets.0,
-                        widens.last_gets.0, widens.first_jumps.0),
-                      λ position inside.
-                        by_test (eqb position here)
-                          (λ is_here.
-                            let same : position ≡ here = grind_qf only is_here in
-                            rw (same, at_here) known.note.ensures.notes)
-                          λ other. rw (elsewhere position other) (
-                            still_noted _ _ _ position widens
-                              (covers.1 position (rw size at inside)))),
-                    ((simp known.len.ensures.value at
-                        (bridge.beside known.len.result index-holds)).0
-                      ).2),
-                refl));
-    })
+improve-decide-impl-Decider-replace-note-requires known = grind (usual, elements)
+is_fresh : (ops : List Op) (index : ℕ) (op : Op)
+is_fresh ops index _ found = some-injective _ _ (
+mod Decide {𝓁} ⦃this_target : ThisTarget⦄ where
+pub improve-decide-impl-Decider-decide-replace-requires :
+pub improve-decide-impl-Decider-decide-returns-clause-advances :
+pub improve-decide-impl-Decider-decide-returns-in-Err-clause-advances :
+pub improve-decide-impl-Decider-decide-returns-then-not-may_replace-clause-advances :
+pub improve-decide-impl-Decider-replace-loop-index-preserved :
+pub improve-decide-impl-Decider-replace-note-requires :
+pub mod Check
+pub mod ImplDeciderRun
+pub mod Plan
+pub mod Trace
+pub mod Uses
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.goal_lemmas.specs.Loops as loops

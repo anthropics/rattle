@@ -1,23 +1,23 @@
+
+
+
+
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+    goal.item-impl-Encode-for-Visibility-decode-returns-goal
+    goal.item-impl-Encode-for-Visibility-decode-returns-in_err-decode-2-goal
+    goal.item-impl-Encode-for-Visibility-decode-returns-in_err-decode-goal
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod ImplEncodeForVisibilityDecode {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 from Rattle.encoding.specs.Lemmas.Rules use formats
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use refl
+item-impl-Encode-for-Visibility-decode-returns known = grind formats
+item-impl-Encode-for-Visibility-decode-returns-in_err-decode known =
+item-impl-Encode-for-Visibility-decode-returns-in_err-decode-2 known = grind formats
+mod ImplEncodeForVisibilityDecode {𝓁} ⦃this_target : ThisTarget⦄ where
+pub item-impl-Encode-for-Visibility-decode-returns :
+pub item-impl-Encode-for-Visibility-decode-returns-in_err-decode :
+pub item-impl-Encode-for-Visibility-decode-returns-in_err-decode-2 :
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.types.crate.needs {𝓁} as goal
-from std.Path use refl
-
-pub item-impl-Encode-for-Visibility-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-Visibility-decode-returns-in_err-decode-goal
-item-impl-Encode-for-Visibility-decode-returns-in_err-decode known =
-    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
-
-pub item-impl-Encode-for-Visibility-decode-returns-in_err-decode-2 :
-    goal.item-impl-Encode-for-Visibility-decode-returns-in_err-decode-2-goal
-item-impl-Encode-for-Visibility-decode-returns-in_err-decode-2 known = grind formats
-
-pub item-impl-Encode-for-Visibility-decode-returns :
-    goal.item-impl-Encode-for-Visibility-decode-returns-goal
-item-impl-Encode-for-Visibility-decode-returns known = grind formats

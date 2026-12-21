@@ -1,21 +1,328 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- One rule for each way in which the compiler uses an instruction.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.exprc.crate.proofs.Machine.Instructions as Sets
-from Rattle.exprc.crate.proofs.Machine.Memory use
-    HasFile-pushed, HasStack-pushed, address, address-jump, address_after, address_is_low, is_code,
-    pointer_above, slot_is_writable
-pub from Rattle.exprc.crate.proofs.Machine.Memory use EndsWith, later
-from Rattle.exprc.crate.proofs.Machine.Output use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              (Goes x Goal out))
+              (record { gpr = g; rip = address x rest; flags = f })
+              (rw (returns.has_result, returns.keeps Gpr.rdx refl, count, one) none_left)
+              (set (set g Gpr.rax (Bits.ofNat 64 (n / 10))) Gpr.rdx (Bits.ofNat 64 (n % 10)))
+              (wrote_one done out _ reply wrote one))
+              f' stack out)
+              file = HasFile-pushed x top stack room memory held.file;
+              fits = room;
+              memory
+              slots = HasStack-pushed x top stack room memory held.slots;
+            k after.gpr after.flags _ (rw (← it.gpr) (returns.keeps Gpr.rsp refl))
+            k)
+            record {
+            refl,
+            rip, holds it,
+            },
+          (after : UserRegs) × (new : ℕ → ℕ) × IsReady x.setup end after new
+          (asks it rax rdi rsi rdx) (unfold Sysno.number Sysno.numbers in x.may_write)
+          (fetches bytes rest it encodes)
+          (reply : SyscallReply) × (after : UserRegs) × IsReady x.setup end after it.memory
+          (rsp ∙ pointer_above x top stack room)
+          (rw (← flags, ← it.gpr) at (runs it.memory (ends_with_rest bytes rest it) (holds it))))
+          (unfold word_arithmetic in x.has_output) (rw count (accepts _)))
+          (λ it above below. rw (slot_is_writable x top stack room it above below)) (_, _, next,
+          earlier = ends.0;
+          ends_file = ends.1;
+          goes_on is_ready (rw (count, it.traced) at traced) (_, _, ends_with_rest bytes rest it,
+          gpr = refl;
+          has_file = held.file;
+          has_stack = held.slots;
+          is_ready = is_ready;
+          let one = took_one _ reply sent (rw count at replies) in
+          memory = _;
+          record { file = held.file; slots = held.slots.1; fits = omega only held.fits },
+          rip = rip ∙ address_after x code ends;
+          rw (pointer_above x top stack held.fits) at k)
+          stack_fits = held.fits;
+          traced = traced;
+          unfold Sysno.number Sysno.numbers in x.may_exit))
+          user = _;
+          × (after.rip ≡ address x rest)
+          × (end.trace ≡ (start.trace ++ [ Event.request 0 call ]) ++ [ Event.reply 0 call reply ])
+          × (end.trace ≡ start.trace)
+          × Goes x Goal out (integers after) new)
+          × IsSent 1 reply
+          × Returns it.user.gpr reply.result after.gpr)
+          × writes_succeed.Replies tt 0 call reply tt
+          → Bits.msb (BitVec.sub (get g' Gpr.rax) (get g' Gpr.rdx)) ≡ false
+          → Computes x.setup i
+          → EndsWith x rest
+          → f'.sf ≡ Bits.msb (get g r)
+          → f'.zf ≡ (get g r == 0 # 64)
+          → get g' Gpr.rsp ≡ get g Gpr.rsp
+          → Holds x memory stack
+          → Runs x Goal rest
+          → Runs x Goal rest (set g dst (AluOp-apply (get g dst) (get g src) op)) f' stack out)
+          → Runs x Goal rest (set g dst (BitVec.mul (get g dst) (get g src))) f' stack out)
+          → Runs x Goal rest g f' stack out)
+          → Runs x Goal rest g' f' (top ∷ stack) trace)
+          → Wrote (done ++ [ Bits.toNat top % 256 ]) trace
+        (_, _, next, refl,
+        (bytes ++ rest)
+        (computes is_still it.is_ready (address x rest) (Goes x Goal out)
+        (Ends x λ trace ended. (trace ≡ out) × (ended ≡ exited status))
+        (exits is_still it.is_ready (address x rest) (fetches bytes rest it e) (rw it.gpr rax)
+        (is_code x it.memory bytes rest it.has_file ends encodes)
+        (it.earlier, it.ends_file) _ start it refl
+        (record {
+        (rw aims (address_is_low x target inside))
+        (writes is_still it.is_ready (address x rest) (fetches bytes rest it e)
+        (λ after post _ _ end there _. here _ _ end (Done x rest before) (after, there, post))
+        (λ end.
+        (λ end.
+        (λ it above below. rw (slot_is_writable x top stack held.fits it above below)) held.slots.0
+        (λ taken. (_, _, inside, aims, held, jumps taken))
+        g f stack out
+        Goal
+        Goal
+        pushes x.setup _ _ (Goes x Goal out) r (pointer (top ∷ stack))
+        refl
+        writing (1 # 64) [ Bits.ofNat 8 (Bits.toNat top % 256) ] (get it.user.gpr Gpr.rdx) in
+        })
+        λ _ (_, _, is_ready, traced, goes). goes_on is_ready (traced ∙ it.traced) goes
+        λ _ (reply, after, is_ready, sent, replies, traced, rip, returns).
+        λ end (after, there, post). k after post (there.earlier, there.ends_file) _ end there refl
+        λ f. (_, _, next, refl, held, k f)
+        λ skipped. (_, _, next, refl, held, stays skipped)
+      (after : State) × IsAt x end rest after.registers after.stack after.trace × Post before after
+      (bits : ℕ)
+      (done : List ℕ)
+      (dst src : Gpr)
+      (dst src : Gpr)
+      (dst src : Gpr)
+      (offset : ℤ) (target : Code)
+      (top : U64)
+      (x : Setting) (Goal : Process → Type 0) (rest : Code) (before : State)
+      chains x (Done x rest before) rest before pre room
+      compute e λ memory next held.
+      let aims = address-jump x target rest offset inside next lands in
+      let call =
+      let count : get it.user.gpr Gpr.rdx ≡ 1 # 64 = rw it.gpr rdx in
+      let ends : EndsWith x (bytes ++ rest) = (it.earlier, it.ends_file) in
+      let top = get g r in
+      pops x.setup _ _ (Goes x Goal out) r (pointer (top ∷ stack)) top rsp
+      runs process
+      rw (it.gpr, rdi) (low_status status) in
+      rw (it.rip ∙ sym (address_after x _ ends))
+      rw (← it.traced, ← code)
+      Sets.alu_sets x.setup _ _ (Goes x Goal out) op dst src λ f. (_, _, next, refl, held, k f)
+      Sets.div_ten x.setup _ _ (Goes x Goal out) n fits rax rdx rcx
+      Sets.imul_sets x.setup _ _ (Goes x Goal out) dst src λ f. (_, _, next, refl, held, k f)
+      Sets.jumps_if x.setup _ _ (Goes x Goal out) cond offset
+      Sets.mov_imm_sets x.setup _ _ (Goes x Goal out) dst value λ f. (_, _, next, refl, held, k f)
+      Sets.mov_sets x.setup _ _ (Goes x Goal out) dst src λ f. (_, _, next, refl, held, k f)
+      Sets.neg_sets x.setup _ _ (Goes x Goal out) r λ f. (_, _, next, refl, held, k f)
+      Sets.not_sets x.setup _ _ (Goes x Goal out) r λ f. (_, _, next, refl, held, k f)
+      Sets.tests x.setup _ _ (Goes x Goal out) r λ f zf sf. (_, _, next, refl, held, k f zf sf)
+      then _ _ start
+      then _ _ start
+      then _ _ start (Done x rest before) Goal (runs x rest before start it pre room)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace}
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace}
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (cond : Cond)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (dst : Gpr)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (n : ℕ)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (op : AluOp)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
+      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (top : U64)
+      {i : Instr} {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace}
+      → ((after : State) → Post before after → Finishes x Goal rest after)
+      → ((f' : Flags)
+      → ((f' : Flags)
+      → ((f' : Flags)
+      → ((f' : Flags)
+      → ((f' : Flags) → Runs x Goal rest (set g dst (Bits.ofNat 64 bits)) f' stack out)
+      → ((f' : Flags) → Runs x Goal rest (set g dst (get g src)) f' stack out)
+      → ((f' : Flags) → Runs x Goal rest (set g r (BitVec.neg (get g r))) f' stack out)
+      → ((f' : Flags) → Runs x Goal rest (set g r (~~~ get g r)) f' stack out)
+      → ((g' : Registers) (f' : Flags) (trace : Trace)
+      → ((memory : ℕ → ℕ)
+      → (Cond-holds f cond ≡ false → Runs x Goal rest g f stack out)
+      → (Cond-holds f cond ≡ true → Runs x Goal target g f stack out)
+      → Encodes bytes (x86.alu op dst src)
+      → Encodes bytes (x86.div Gpr.rcx)
+      → Encodes bytes (x86.imul dst src)
+      → Encodes bytes (x86.jump_if cond offset)
+      → Encodes bytes (x86.mov dst src)
+      → Encodes bytes (x86.mov_imm dst bits)
+      → Encodes bytes (x86.neg r)
+      → Encodes bytes (x86.not r)
+      → Encodes bytes (x86.pop r)
+      → Encodes bytes (x86.push r)
+      → Encodes bytes (x86.test r)
+      → Encodes bytes i
+      → Encodes bytes instruction
+      → Encodes bytes x86.syscall
+      → EndsWith x target
+      → Finishes x Goal (code ++ rest) before
+      → get g Gpr.rax ≡ 1 # 64
+      → get g Gpr.rax ≡ Bits.ofNat 64 n
+      → get g Gpr.rcx ≡ 10 # 64
+      → get g Gpr.rdi ≡ 1 # 64
+      → get g Gpr.rdx ≡ 0 # 64
+      → get g Gpr.rdx ≡ 1 # 64
+      → get g Gpr.rsi ≡ pointer (top ∷ stack)
+      → get g Gpr.rsp ≡ pointer (top ∷ stack)
+      → get g Gpr.rsp ≡ pointer stack
+      → Goes x Goal out (integers user) memory
+      → IsCode x.setup it.memory (Bits.toNat it.user.rip) instruction (Bits.toNat (address x rest))
+      → IsReady x.setup process user memory
+      → length before.stack + depth ≤ length x.file
+      → length stack < length x.file
+      → n < 2 ^ 64
+      → pos (length target) +ℤ offset ≡ pos (length rest)
+      → Pre before
+      → process.trace ≡ out
+      → Reaches x.setup.config writes_succeed process Goal
+      → Runs x Goal (bytes ++ rest) g f (top ∷ stack) out
+      → Runs x Goal (bytes ++ rest) g f (top ∷ stack) out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal (bytes ++ rest) g f stack out
+      → Runs x Goal rest (set (set g Gpr.rsp (pointer stack)) r top) f stack out
+      → Runs x Goal rest (set g Gpr.rsp (pointer (get g r ∷ stack))) f (get g r ∷ stack) out
+      → Wrote done out
+    (code : Code) × (stack : List U64) × EndsWith x code
+    (it : IsAt x start code g stack out)
+    (Post : (before after : State) → Type 0) where
+    (start : Process) (at : IsAt x start code g stack out)
+    (status : ℕ)
     accepts, asks, is_still, none_left, took_one, wrote_one
+    Code, HasFile, HasStack, IsAt, Process, Registers, Setting, State, Triple, U64, pointer
+    EndsWith x code → (f : Flags) → Runs x Goal code s.registers f s.stack s.trace
+    HasFile-pushed, HasStack-pushed, address, address-jump, address_after, address_is_low, is_code,
+    here _ _ start (Ends x λ trace ended. (trace ≡ out) × (ended ≡ exited status)) (
+    let code : Bits.slice (get it.user.gpr Gpr.rdi) 0 8 ≡ Bits.ofNat 8 status =
+    pointer_above, slot_is_writable
+    {out : Trace} (it : IsAt x start (bytes ++ rest) g stack out) where
+    {x : Setting} {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace}
+    {x : Setting} {start : Process} {code : Code} {g : Registers} {stack : List U64} {out : Trace}
+    × (now.rip ≡ address x code)
+    × Holds x memory stack
+    × Runs x Goal code now.gpr now.flags stack out
+    → (stack : List U64) (out : Trace) → Type 0
+    → at.user.flags ≡ f
+    → Code
+    → Encodes bytes x86.syscall
+    → Flags
+    → get g Gpr.rax ≡ 231 # 64
+    → get g Gpr.rdi ≡ Bits.ofNat 64 status
+    → Holds x it.memory stack
+    → Reaches x.setup.config writes_succeed start Goal
+    → Registers
+    → Runs x
+  -- A triple, in the form that chains with the rules.
+  abbrev Done : Setting → Code → State → Process → Type 0
+  abbrev pub Chains : Type 1
+  alu {out} op dst src e k = compute e λ _ next held.
+  chain runs x Goal rest before pre room k _ _ start it _ =
+  Chains =
+  compute :
+  compute {bytes} {rest} {out} encodes runs start it flags =
+  div_ten {out} n e fits rax rdx rcx k = compute e λ _ next held.
+  Done x rest before end =
+  ends_with_rest : EndsWith x rest
+  ends_with_rest = later x bytes rest (it.earlier, it.ends_file)
+  fetches : {instruction : Instr}
+  fetches encodes =
+  file : HasFile memory x.file
+  fits : length stack ≤ length x.file
+  goes_on : {process : Process} {user : UserRegs} {memory : ℕ → ℕ} {out : Trace}
+  goes_on {process} is_ready traced (code, _, ends, rip, held, runs) =
+  imul {out} dst src e k = compute e λ _ next held.
+  jump_if {rest} {out} cond offset target e inside lands jumps stays = compute e λ _ next held.
+  mov {out} dst src e k = compute e λ _ next held.
+  mov_imm {out} dst value e k = compute e λ _ next held.
+  neg {out} r e k = compute e λ _ next held.
+  not {out} r e k = compute e λ _ next held.
+  pop {stack} {out} r top e rsp k = compute e λ _ next held.
+  pub alu :
+  pub chain : Triple Pre code depth Post → Chains
+  pub div_ten :
+  pub imul :
+  pub jump_if :
+  pub mov :
+  pub mov_imm :
+  pub neg :
+  pub not :
+  pub pop :
+  pub push :
+  pub test :
+  pub triple : Chains → Triple Pre code depth Post
+  pub write :
+  push {g} {stack} {out} r e rsp room k =
+  slots : HasStack memory stack
+  test {out} r e k = compute e λ _ next held.
+  triple chains x rest before start it pre room =
+  unfolding Runs
+  unfolding Runs
+  unfolding Runs
+  unfolding Runs
+  unfolding Runs
+  write {bytes} {rest} {out} top done e rax rdi rsi rdx wrote k start it _ =
+-- ---- One instruction
+-- Any process at this code, in this state, gets to the goal.
+-- Copyright 2026 Anthropic PBC
+-- One rule for each way in which the compiler uses an instruction.
+-- SPDX-License-Identifier: Apache-2.0
+-- The thread is at some code, from which it gets to the goal.
+abbrev Goes : Setting → (Goal : Process → Type 0) → Trace → Integers → (memory : ℕ → ℕ) → Type 0
+abbrev pub Ends : Setting → (Post : Trace → ExitStatus → Type 0) → Process → Type 0
+abbrev pub Finishes : (x : Setting) (Goal : Process → Type 0) → Code → State → Type 0
+Ends x Post start = Total x86Isa x.setup.config linux writes_succeed start λ _. Post
+exit {x} {bytes} {rest} {out} status e rax rdi start it _ =
+Finishes x Goal code s =
+from native.List use length
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.exprc.crate.proofs.Machine.Memory use
+from Rattle.exprc.crate.proofs.Machine.Output use
 from Rattle.exprc.crate.proofs.Machine.Stack use pops, pushes
-use Rattle.exprc.specs.Assembler as x86
 from Rattle.exprc.specs.Assembler use AluOp, Cond, Encodes, Gpr, Instr
 from Rattle.exprc.specs.Machine use
-    Code, HasFile, HasStack, IsAt, Process, Registers, Setting, State, Triple, U64, pointer
 from Rattle.exprc.specs.Process use ExitStatus, Trace, Wrote, exited, writes_succeed
 from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌
 from RattleX86Thread.Instructions use Computes, Integers, IsCode, IsSent, Returns, integers, writing
@@ -24,340 +331,33 @@ from RattleX86Thread.Proofs.Rules use computes, exits, writes
 from RattleX86Thread.Setup use linux
 from RattleX86Thread.Thread use IsReady, Reaches
 from RattleX86Words.Proofs.Words use word_arithmetic
+from std.Path use sym, ◌∙◌
 from X86.Arith.Scalar use AluOp-apply, Cond-holds
-use X86.Base.Bits
 from X86.Base.Table use get, set
 from X86.Init use List, [], eqBits, false, refl, true, ~~~◌, ◌#◌, ◌++◌, ◌==◌, ◌∷◌, ◌≡◌
 from X86.Isa use x86Isa
 from X86.State.Control use Flags
 from X86.State.Regs use UserRegs, eqGpr
-use X86.Std.BitVec
-use X86User.Abi.Sysno
 from X86User.Linux.Interface use SyscallReply
 from X86User.Machine.Interface use Event
 from X86User.Machine.Properties use Total
-from native.List use length
-from std.Path use sym, ◌∙◌
-
--- Any process at this code, in this state, gets to the goal.
-unfoldable pub Runs : (x : Setting) (Goal : Process → Type 0)
-    → Code
-    → Registers
-    → Flags
-    → (stack : List U64) (out : Trace) → Type 0
-Runs x Goal code g f stack out =
-    (start : Process) (at : IsAt x start code g stack out)
-    → at.user.flags ≡ f
-    → Reaches x.setup.config writes_succeed start Goal
-
-abbrev pub Finishes : (x : Setting) (Goal : Process → Type 0) → Code → State → Type 0
-Finishes x Goal code s =
-    EndsWith x code → (f : Flags) → Runs x Goal code s.registers f s.stack s.trace
-
-abbrev pub Ends : Setting → (Post : Trace → ExitStatus → Type 0) → Process → Type 0
-Ends x Post start = Total x86Isa x.setup.config linux writes_succeed start λ _. Post
-
-mod _ (Pre : State → Type 0) (code : Code) (depth : ℕ)
-    (Post : (before after : State) → Type 0) where
-  -- A triple, in the form that chains with the rules.
-  abbrev pub Chains : Type 1
-  Chains =
-      (x : Setting) (Goal : Process → Type 0) (rest : Code) (before : State)
-      → Pre before
-      → length before.stack + depth ≤ length x.file
-      → ((after : State) → Post before after → Finishes x Goal rest after)
-      → Finishes x Goal (code ++ rest) before
-
-  abbrev Done : Setting → Code → State → Process → Type 0
-  Done x rest before end =
-      (after : State) × IsAt x end rest after.registers after.stack after.trace × Post before after
-
-  pub chain : Triple Pre code depth Post → Chains
-  unfolding Runs
-  chain runs x Goal rest before pre room k _ _ start it _ =
-      then _ _ start (Done x rest before) Goal (runs x rest before start it pre room)
-        λ end (after, there, post). k after post (there.earlier, there.ends_file) _ end there refl
-
-  pub triple : Chains → Triple Pre code depth Post
-  unfolding Runs
-  triple chains x rest before start it pre room =
-      chains x (Done x rest before) rest before pre room
-        (λ after post _ _ end there _. here _ _ end (Done x rest before) (after, there, post))
-        (it.earlier, it.ends_file) _ start it refl
-
--- ---- One instruction
-
-record Holds (x : Setting) (memory : ℕ → ℕ) (stack : List U64) : Type 0 where
-  file : HasFile memory x.file
-  slots : HasStack memory stack
-  fits : length stack ≤ length x.file
-
--- The thread is at some code, from which it gets to the goal.
-abbrev Goes : Setting → (Goal : Process → Type 0) → Trace → Integers → (memory : ℕ → ℕ) → Type 0
 Goes x Goal out now memory =
-    (code : Code) × (stack : List U64) × EndsWith x code
-    × (now.rip ≡ address x code)
-    × Holds x memory stack
-    × Runs x Goal code now.gpr now.flags stack out
-
 holds :
-    {x : Setting} {start : Process} {code : Code} {g : Registers} {stack : List U64} {out : Trace}
-    (it : IsAt x start code g stack out)
-    → Holds x it.memory stack
 holds it = record { file = it.has_file; slots = it.has_stack; fits = it.stack_fits }
-
-mod _ {x : Setting} {start : Process} (bytes rest : Code) {g : Registers} {stack : List U64}
-    {out : Trace} (it : IsAt x start (bytes ++ rest) g stack out) where
-  ends_with_rest : EndsWith x rest
-  ends_with_rest = later x bytes rest (it.earlier, it.ends_file)
-
-  fetches : {instruction : Instr}
-      → Encodes bytes instruction
-      → IsCode x.setup it.memory (Bits.toNat it.user.rip) instruction (Bits.toNat (address x rest))
-  fetches encodes =
-      let ends : EndsWith x (bytes ++ rest) = (it.earlier, it.ends_file) in
-      rw (it.rip ∙ sym (address_after x _ ends))
-        (is_code x it.memory bytes rest it.has_file ends encodes)
-
-mod _ {x : Setting} {Goal : Process → Type 0} where
-  goes_on : {process : Process} {user : UserRegs} {memory : ℕ → ℕ} {out : Trace}
-      → IsReady x.setup process user memory
-      → process.trace ≡ out
-      → Goes x Goal out (integers user) memory
-      → Reaches x.setup.config writes_succeed process Goal
-  unfolding Runs
-  goes_on {process} is_ready traced (code, _, ends, rip, held, runs) =
-      runs process
-        (record {
-          user = _;
-          memory = _;
-          is_ready = is_ready;
-          earlier = ends.0;
-          ends_file = ends.1;
-          rip = rip ∙ address_after x code ends;
-          gpr = refl;
-          has_file = held.file;
-          has_stack = held.slots;
-          stack_fits = held.fits;
-          traced = traced;
-        })
-        refl
-
-  compute :
-      {i : Instr} {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace}
-      → Encodes bytes i
-      → ((memory : ℕ → ℕ)
-          → EndsWith x rest
-          → Holds x memory stack
-          → Computes x.setup i
-              (record { gpr = g; rip = address x rest; flags = f })
-              memory
-              (Goes x Goal out))
-      → Runs x Goal (bytes ++ rest) g f stack out
-  unfolding Runs
-  compute {bytes} {rest} {out} encodes runs start it flags =
-      then _ _ start
-        (λ end.
-          (after : UserRegs) × (new : ℕ → ℕ) × IsReady x.setup end after new
-          × (end.trace ≡ start.trace)
-          × Goes x Goal out (integers after) new)
-        Goal
-        (computes is_still it.is_ready (address x rest) (Goes x Goal out)
-          (fetches bytes rest it encodes)
-          (rw (← flags, ← it.gpr) at (runs it.memory (ends_with_rest bytes rest it) (holds it))))
-        λ _ (_, _, is_ready, traced, goes). goes_on is_ready (traced ∙ it.traced) goes
-
-  pub mov :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace}
-      (dst src : Gpr)
-      → Encodes bytes (x86.mov dst src)
-      → ((f' : Flags) → Runs x Goal rest (set g dst (get g src)) f' stack out)
-      → Runs x Goal (bytes ++ rest) g f stack out
-  mov {out} dst src e k = compute e λ _ next held.
-      Sets.mov_sets x.setup _ _ (Goes x Goal out) dst src λ f. (_, _, next, refl, held, k f)
-
-  pub mov_imm :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (dst : Gpr)
-      (bits : ℕ)
-      → Encodes bytes (x86.mov_imm dst bits)
-      → ((f' : Flags) → Runs x Goal rest (set g dst (Bits.ofNat 64 bits)) f' stack out)
-      → Runs x Goal (bytes ++ rest) g f stack out
-  mov_imm {out} dst value e k = compute e λ _ next held.
-      Sets.mov_imm_sets x.setup _ _ (Goes x Goal out) dst value λ f. (_, _, next, refl, held, k f)
-
-  pub neg :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
-      → Encodes bytes (x86.neg r)
-      → ((f' : Flags) → Runs x Goal rest (set g r (BitVec.neg (get g r))) f' stack out)
-      → Runs x Goal (bytes ++ rest) g f stack out
-  neg {out} r e k = compute e λ _ next held.
-      Sets.neg_sets x.setup _ _ (Goes x Goal out) r λ f. (_, _, next, refl, held, k f)
-
-  pub not :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
-      → Encodes bytes (x86.not r)
-      → ((f' : Flags) → Runs x Goal rest (set g r (~~~ get g r)) f' stack out)
-      → Runs x Goal (bytes ++ rest) g f stack out
-  not {out} r e k = compute e λ _ next held.
-      Sets.not_sets x.setup _ _ (Goes x Goal out) r λ f. (_, _, next, refl, held, k f)
-
-  pub alu :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (op : AluOp)
-      (dst src : Gpr)
-      → Encodes bytes (x86.alu op dst src)
-      → ((f' : Flags)
-          → Runs x Goal rest (set g dst (AluOp-apply (get g dst) (get g src) op)) f' stack out)
-      → Runs x Goal (bytes ++ rest) g f stack out
-  alu {out} op dst src e k = compute e λ _ next held.
-      Sets.alu_sets x.setup _ _ (Goes x Goal out) op dst src λ f. (_, _, next, refl, held, k f)
-
-  pub imul :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace}
-      (dst src : Gpr)
-      → Encodes bytes (x86.imul dst src)
-      → ((f' : Flags)
-          → Runs x Goal rest (set g dst (BitVec.mul (get g dst) (get g src))) f' stack out)
-      → Runs x Goal (bytes ++ rest) g f stack out
-  imul {out} dst src e k = compute e λ _ next held.
-      Sets.imul_sets x.setup _ _ (Goes x Goal out) dst src λ f. (_, _, next, refl, held, k f)
-
-  pub div_ten :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (n : ℕ)
-      → Encodes bytes (x86.div Gpr.rcx)
-      → n < 2 ^ 64
-      → get g Gpr.rax ≡ Bits.ofNat 64 n
-      → get g Gpr.rdx ≡ 0 # 64
-      → get g Gpr.rcx ≡ 10 # 64
-      → ((f' : Flags)
-          → Runs x Goal rest
-              (set (set g Gpr.rax (Bits.ofNat 64 (n / 10))) Gpr.rdx (Bits.ofNat 64 (n % 10)))
-              f' stack out)
-      → Runs x Goal (bytes ++ rest) g f stack out
-  div_ten {out} n e fits rax rdx rcx k = compute e λ _ next held.
-      Sets.div_ten x.setup _ _ (Goes x Goal out) n fits rax rdx rcx
-        λ f. (_, _, next, refl, held, k f)
-
-  pub test :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
-      → Encodes bytes (x86.test r)
-      → ((f' : Flags)
-          → f'.zf ≡ (get g r == 0 # 64)
-          → f'.sf ≡ Bits.msb (get g r)
-          → Runs x Goal rest g f' stack out)
-      → Runs x Goal (bytes ++ rest) g f stack out
-  test {out} r e k = compute e λ _ next held.
-      Sets.tests x.setup _ _ (Goes x Goal out) r λ f zf sf. (_, _, next, refl, held, k f zf sf)
-
-  pub push :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
-      → Encodes bytes (x86.push r)
-      → get g Gpr.rsp ≡ pointer stack
-      → length stack < length x.file
-      → Runs x Goal rest (set g Gpr.rsp (pointer (get g r ∷ stack))) f (get g r ∷ stack) out
-      → Runs x Goal (bytes ++ rest) g f stack out
-  push {g} {stack} {out} r e rsp room k =
-      let top = get g r in
-      compute e λ memory next held.
-        pushes x.setup _ _ (Goes x Goal out) r (pointer (top ∷ stack))
-          (rsp ∙ pointer_above x top stack room)
-          (λ it above below. rw (slot_is_writable x top stack room it above below)) (_, _, next,
-            refl,
-            record {
-              file = HasFile-pushed x top stack room memory held.file;
-              slots = HasStack-pushed x top stack room memory held.slots;
-              fits = room;
-            },
-            k)
-
-  pub pop :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (r : Gpr)
-      (top : U64)
-      → Encodes bytes (x86.pop r)
-      → get g Gpr.rsp ≡ pointer (top ∷ stack)
-      → Runs x Goal rest (set (set g Gpr.rsp (pointer stack)) r top) f stack out
-      → Runs x Goal (bytes ++ rest) g f (top ∷ stack) out
-  pop {stack} {out} r top e rsp k = compute e λ _ next held.
-      pops x.setup _ _ (Goes x Goal out) r (pointer (top ∷ stack)) top rsp
-        (λ it above below. rw (slot_is_writable x top stack held.fits it above below)) held.slots.0
-        (_, _, next, refl,
-          record { file = held.file; slots = held.slots.1; fits = omega only held.fits },
-          rw (pointer_above x top stack held.fits) at k)
-
-  pub jump_if :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (cond : Cond)
-      (offset : ℤ) (target : Code)
-      → Encodes bytes (x86.jump_if cond offset)
-      → EndsWith x target
-      → pos (length target) +ℤ offset ≡ pos (length rest)
-      → (Cond-holds f cond ≡ true → Runs x Goal target g f stack out)
-      → (Cond-holds f cond ≡ false → Runs x Goal rest g f stack out)
-      → Runs x Goal (bytes ++ rest) g f stack out
-  jump_if {rest} {out} cond offset target e inside lands jumps stays = compute e λ _ next held.
-      let aims = address-jump x target rest offset inside next lands in
-      Sets.jumps_if x.setup _ _ (Goes x Goal out) cond offset
-        (rw aims (address_is_low x target inside))
-        (λ taken. (_, _, inside, aims, held, jumps taken))
-        λ skipped. (_, _, next, refl, held, stays skipped)
-
-  pub write :
-      {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace} (top : U64)
-      (done : List ℕ)
-      → Encodes bytes x86.syscall
-      → get g Gpr.rax ≡ 1 # 64
-      → get g Gpr.rdi ≡ 1 # 64
-      → get g Gpr.rsi ≡ pointer (top ∷ stack)
-      → get g Gpr.rdx ≡ 1 # 64
-      → Wrote done out
-      → ((g' : Registers) (f' : Flags) (trace : Trace)
-          → get g' Gpr.rsp ≡ get g Gpr.rsp
-          → Bits.msb (BitVec.sub (get g' Gpr.rax) (get g' Gpr.rdx)) ≡ false
-          → Wrote (done ++ [ Bits.toNat top % 256 ]) trace
-          → Runs x Goal rest g' f' (top ∷ stack) trace)
-      → Runs x Goal (bytes ++ rest) g f (top ∷ stack) out
-  unfolding Runs
-  write {bytes} {rest} {out} top done e rax rdi rsi rdx wrote k start it _ =
-      let count : get it.user.gpr Gpr.rdx ≡ 1 # 64 = rw it.gpr rdx in
-      let call =
-        writing (1 # 64) [ Bits.ofNat 8 (Bits.toNat top % 256) ] (get it.user.gpr Gpr.rdx) in
-      then _ _ start
-        (λ end.
-          (reply : SyscallReply) × (after : UserRegs) × IsReady x.setup end after it.memory
-          × IsSent 1 reply
-          × writes_succeed.Replies tt 0 call reply tt
-          × (end.trace ≡ (start.trace ++ [ Event.request 0 call ]) ++ [ Event.reply 0 call reply ])
-          × (after.rip ≡ address x rest)
-          × Returns it.user.gpr reply.result after.gpr)
-        Goal
-        (writes is_still it.is_ready (address x rest) (fetches bytes rest it e)
-          (asks it rax rdi rsi rdx) (unfold Sysno.number Sysno.numbers in x.may_write)
-          (unfold word_arithmetic in x.has_output) (rw count (accepts _)))
-        λ _ (reply, after, is_ready, sent, replies, traced, rip, returns).
-          let one = took_one _ reply sent (rw count at replies) in
-          goes_on is_ready (rw (count, it.traced) at traced) (_, _, ends_with_rest bytes rest it,
-            rip, holds it,
-            k after.gpr after.flags _ (rw (← it.gpr) (returns.keeps Gpr.rsp refl))
-              (rw (returns.has_result, returns.keeps Gpr.rdx refl, count, one) none_left)
-              (wrote_one done out _ reply wrote one))
-
 low_status : (status : ℕ) → Bits.slice (Bits.ofNat 64 status) 0 8 ≡ Bits.ofNat 8 status
-unfolding word_arithmetic
 low_status status = BitVec.ext _ _ omega
-
+mod _ (Pre : State → Type 0) (code : Code) (depth : ℕ)
+mod _ {x : Setting} {Goal : Process → Type 0} where
+mod _ {x : Setting} {start : Process} (bytes rest : Code) {g : Registers} {stack : List U64}
 pub exit :
-    {x : Setting} {bytes rest : Code} {g : Registers} {f : Flags} {stack : List U64} {out : Trace}
-    (status : ℕ)
-    → Encodes bytes x86.syscall
-    → get g Gpr.rax ≡ 231 # 64
-    → get g Gpr.rdi ≡ Bits.ofNat 64 status
-    → Runs x
-        (Ends x λ trace ended. (trace ≡ out) × (ended ≡ exited status))
-        (bytes ++ rest)
-        g f stack out
+pub from Rattle.exprc.crate.proofs.Machine.Memory use EndsWith, later
+record Holds (x : Setting) (memory : ℕ → ℕ) (stack : List U64) : Type 0 where
+Runs x Goal code g f stack out =
+unfoldable pub Runs : (x : Setting) (Goal : Process → Type 0)
 unfolding Runs
-exit {x} {bytes} {rest} {out} status e rax rdi start it _ =
-    let code : Bits.slice (get it.user.gpr Gpr.rdi) 0 8 ≡ Bits.ofNat 8 status =
-      rw (it.gpr, rdi) (low_status status) in
-    here _ _ start (Ends x λ trace ended. (trace ≡ out) × (ended ≡ exited status)) (
-      rw (← it.traced, ← code)
-        (exits is_still it.is_ready (address x rest) (fetches bytes rest it e) (rw it.gpr rax)
-          unfold Sysno.number Sysno.numbers in x.may_exit))
+unfolding word_arithmetic
+use Rattle.exprc.crate.proofs.Machine.Instructions as Sets
+use Rattle.exprc.specs.Assembler as x86
+use X86.Base.Bits
+use X86.Std.BitVec
+use X86User.Abi.Sysno

@@ -1,16 +1,16 @@
--- expect: reject [BoundaryMismatch] rediagBad
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Extension faces fire on a glued head (docs/kernel/extension-types.md §5, Ev::fired_ext_frame):
--- twin of accept/cubical/GluedExtFaces.core.antt's rediag — the glued square's diagonal is a
--- (fired from its declared face under i = j), the type demands b.
-Diag : (A : Type 0) (a : A) → Type 0
-Diag = λ A a. Ext (i j. A) [i = j ↦ a | i = 0 ↦ a]
 
+
+-- (fired from its declared face under i = j), the type demands b.
 -- a DEFINED square: its application at generic dimensions is a glued node
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [BoundaryMismatch] rediagBad
+-- Extension faces fire on a glued head (docs/kernel/extension-types.md §5, Ev::fired_ext_frame):
+-- SPDX-License-Identifier: Apache-2.0
+-- twin of accept/cubical/GluedExtFaces.core.antt's rediag — the glued square's diagonal is a
 ddiag : (A : Type 0) (a : A) → Diag A a → Diag A a
 ddiag = λ A a e. ⟨x y⟩ e @ x y
-
+Diag : (A : Type 0) (a : A) → Type 0
+Diag = λ A a. Ext (i j. A) [i = j ↦ a | i = 0 ↦ a]
 DiagB : (A : Type 0) (b : A) → Type 0
 DiagB = λ A b. Ext (i j. A) [i = j ↦ b]
 rediagBad : (A : Type 0) (a b : A) (e : Diag A a) → DiagB A b

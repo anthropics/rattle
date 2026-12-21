@@ -1,16 +1,16 @@
+
+
+        λ k-at. Unit;
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+    goal.motion-versions-check-alike-runs_ahead-given {0}
+  loop-k = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub motion-versions-check-alike-runs_ahead :
+from Prim.Native.Nat use ◌≤◌
 from RattleGenerated.Prelude use ThisTarget
 mod Alike {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌≤◌
+motion-versions-check-alike-runs_ahead = record {
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.simplify.crate.given {𝓁} as goal
-
-abbrev pub motion-versions-check-alike-runs_ahead :
-    goal.motion-versions-check-alike-runs_ahead-given {0}
-motion-versions-check-alike-runs_ahead = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
 }

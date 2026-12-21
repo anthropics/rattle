@@ -1,97 +1,97 @@
--- Copyright (c) 2024 Jireh Loreaux. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jireh Loreaux
--- Modified by Anthropic, 2026-12-13
---
--- # Notations for operations involving order and algebraic structure
---
--- ## Notation
---
--- * `a ⁺ᵐ ≡ a ⊔ 𝟙`: *Positive component* of an element `a` of a multiplicative lattice ordered
---   group
--- * `a ⁻ᵐ ≡ a ⁻¹ ⊔ 𝟙`: *Negative component* of an element `a` of a multiplicative lattice ordered
---   group
--- * `a ⁺ ≡ a ⊔ 𝟘`: *Positive component* of an element `a` of a lattice ordered group
--- * `a ⁻ ≡ (- a) ⊔ 𝟘`: *Negative component* of an element `a` of a lattice ordered group
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  -- The *negative part* of an element `a`.
+  -- The *negative part* of an element `a`.
+  -- The *positive part* of an element `a`.
+  -- The *positive part* of an element `a`.
+  coded = hlevel codes
+  coded = hlevel codes
+  coded = hlevel codes
+  coded = hlevel codes
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (LeOnePart α)
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (NegPart α)
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (OneLePart α)
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (PosPart α)
+  pub le_one_part : α → α
+  pub neg_part : α → α
+  pub one_le_part : α → α
+  pub pos_part : α → α
+--
+--
+--
+--   group
+--   group
+-- # Notations for operations involving order and algebraic structure
+-- ## Notation
+-- * `a ⁺ ≡ a ⊔ 𝟘`: *Positive component* of an element `a` of a lattice ordered group
+-- * `a ⁺ᵐ ≡ a ⊔ 𝟙`: *Positive component* of an element `a` of a multiplicative lattice ordered
+-- * `a ⁻ ≡ (- a) ⊔ 𝟘`: *Negative component* of an element `a` of a lattice ordered group
+-- * `a ⁻ᵐ ≡ a ⁻¹ ⊔ 𝟙`: *Negative component* of an element `a` of a multiplicative lattice ordered
+-- A notation class for the *negative part* function (multiplicative version): `a ⁻ᵐ`.
+-- A notation class for the *negative part* function: `a ⁻`.
+-- A notation class for the *positive part* function (multiplicative version): `a ⁺ᵐ`.
+-- A notation class for the *positive part* function: `a ⁺`.
+-- Authors: Jireh Loreaux
+-- Copyright (c) 2024 Jireh Loreaux. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+abbrev pub le_one_part {ℓ} : {α : Type ℓ} ⦃i : LeOnePart α⦄ → α → α
+abbrev pub neg_part {ℓ} : {α : Type ℓ} ⦃i : NegPart α⦄ → α → α
+abbrev pub one_le_part {ℓ} : {α : Type ℓ} ⦃i : OneLePart α⦄ → α → α
+abbrev pub pos_part {ℓ} : {α : Type ℓ} ⦃i : PosPart α⦄ → α → α
+abbrev pub ◌⁺ {ℓ} : {α : Type ℓ} ⦃ppα : PosPart α⦄ → α → α
+abbrev pub ◌⁺ᵐ {ℓ} : {α : Type ℓ} ⦃olpα : OneLePart α⦄ → α → α
+abbrev pub ◌⁻ {ℓ} : {α : Type ℓ} ⦃npα : NegPart α⦄ → α → α
+abbrev pub ◌⁻ᵐ {ℓ} : {α : Type ℓ} ⦃lopα : LeOnePart α⦄ → α → α
+from mathlib.Prelude.Base use Coded, codes, Π_coded
+infixl 1024 ◌⁺
+infixl 1024 ◌⁺ᵐ
+infixl 1024 ◌⁻
+infixl 1024 ◌⁻ᵐ
+le_one_part ⦃i⦄ a = i.le_one_part a
+neg_part ⦃i⦄ a = i.neg_part a
+one_le_part ⦃i⦄ a = i.one_le_part a
+pos_part ⦃i⦄ a = i.pos_part a
+pub from LeOnePart use coded as LeOnePart-coded
+pub from NegPart use coded as NegPart-coded
+pub from OneLePart use coded as OneLePart-coded
+pub from PosPart use coded as PosPart-coded
 pub mod Bracket
 pub mod Defs
 pub mod FiniteSupport
 pub mod Indicator
 pub mod Lemmas
+pub mod LeOnePart where
+pub mod NegPart where
+pub mod OneLePart where
 pub mod Pi
+pub mod PosPart where
 pub mod Prod
 pub mod Support
-from mathlib.Prelude.Base use Coded, codes, Π_coded
-
--- A notation class for the *positive part* function: `a ⁺`.
-pub record PosPart {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The *positive part* of an element `a`.
-  pub pos_part : α → α
-
-pub mod PosPart where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (PosPart α)
-  coded = hlevel codes
-
-pub from PosPart use coded as PosPart-coded
-
-abbrev pub pos_part {ℓ} : {α : Type ℓ} ⦃i : PosPart α⦄ → α → α
-pos_part ⦃i⦄ a = i.pos_part a
-
--- A notation class for the *positive part* function (multiplicative version): `a ⁺ᵐ`.
-pub record OneLePart {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The *positive part* of an element `a`.
-  pub one_le_part : α → α
-
-pub mod OneLePart where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (OneLePart α)
-  coded = hlevel codes
-
-pub from OneLePart use coded as OneLePart-coded
-
-abbrev pub one_le_part {ℓ} : {α : Type ℓ} ⦃i : OneLePart α⦄ → α → α
-one_le_part ⦃i⦄ a = i.one_le_part a
-
--- A notation class for the *negative part* function: `a ⁻`.
-pub record NegPart {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The *negative part* of an element `a`.
-  pub neg_part : α → α
-
-pub mod NegPart where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (NegPart α)
-  coded = hlevel codes
-
-pub from NegPart use coded as NegPart-coded
-
-abbrev pub neg_part {ℓ} : {α : Type ℓ} ⦃i : NegPart α⦄ → α → α
-neg_part ⦃i⦄ a = i.neg_part a
-
--- A notation class for the *negative part* function (multiplicative version): `a ⁻ᵐ`.
 pub record LeOnePart {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The *negative part* of an element `a`.
-  pub le_one_part : α → α
-
-pub mod LeOnePart where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (LeOnePart α)
-  coded = hlevel codes
-
-pub from LeOnePart use coded as LeOnePart-coded
-
-abbrev pub le_one_part {ℓ} : {α : Type ℓ} ⦃i : LeOnePart α⦄ → α → α
-le_one_part ⦃i⦄ a = i.le_one_part a
-
-infixl 1024 ◌⁺
-abbrev pub ◌⁺ {ℓ} : {α : Type ℓ} ⦃ppα : PosPart α⦄ → α → α
+pub record NegPart {ℓ} (α : Type ℓ) : Type ℓ where
+pub record OneLePart {ℓ} (α : Type ℓ) : Type ℓ where
+pub record PosPart {ℓ} (α : Type ℓ) : Type ℓ where
 ◌⁺ a = pos_part a
-
-infixl 1024 ◌⁺ᵐ
-abbrev pub ◌⁺ᵐ {ℓ} : {α : Type ℓ} ⦃olpα : OneLePart α⦄ → α → α
 ◌⁺ᵐ a = one_le_part a
-
-infixl 1024 ◌⁻ᵐ
-abbrev pub ◌⁻ᵐ {ℓ} : {α : Type ℓ} ⦃lopα : LeOnePart α⦄ → α → α
-◌⁻ᵐ a = le_one_part a
-
-infixl 1024 ◌⁻
-abbrev pub ◌⁻ {ℓ} : {α : Type ℓ} ⦃npα : NegPart α⦄ → α → α
 ◌⁻ a = neg_part a
+◌⁻ᵐ a = le_one_part a

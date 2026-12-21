@@ -1,349 +1,349 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    None => kept.push(definition.clone()),
+                    Some(code) => hosted.push(define(definition.declaration().clone(), code)),
+                match replacement(definition.symbol(), is_library, reserve) {
+                }
+            for definition in batch.definitions() {
+            }
+        // libc's `exit` flushes C's streams and runs its handlers.
+        asm.emit(Mov(register, Mem(at(Rsp, offset))));
+        asm.emit(Store(Width::Bits64, at(Rsp, offset), register));
+        for batch in object.batches() {
+        imports.push(Declaration::foreign(name));
+        jump_to(Symbol::Function(entry)),
+        let mut kept = Vec::new();
+        Name::new(name),
+        None
+        objects.push(Object::new(kept, object.imports().to_vec()));
+        routine(&export_symbol(name)),
+        Some(jump_to(entry().symbol()))
+        Some(jump_to(Symbol::Function(foreign_id("exit"))))
+        Some(spawn(reserve))
+        Symbol::Function(foreign_id("main").child(name)),
+        Vec::new(),
+        }
+    (R12, 24),
+    (R13, 32),
+    (R14, 40),
+    (R15, 48),
+    (Rbp, 16),
+    (Rbx, 8),
+    )
+    )
+    // The child finds its entry, its argument and the size at the start of its region.
+    // The entry points to a descriptor, as in the standalone `_spawn`.
+    Address { base, offset }
+    Alu, CallIndirect, Cmov, JumpIndirect, Lea, Mov, MovAbs, Ret, Store, ZeroExtend,
+    asm.bind(child);
+    asm.bind(failed);
+    asm.bind(kept);
+    asm.bind(succeeded);
+    asm.emit(adapters::bound_floats());
+    asm.emit(Alu(Add, Rsp, Imm(FRAME_BYTES)));
+    asm.emit(Alu(Cmp, R12, Imm(0)));
+    asm.emit(Alu(Cmp, Rax, Imm(0)));
+    asm.emit(Alu(Cmp, Rax, Imm(0)));
+    asm.emit(Alu(Cmp, Rdx, Imm(0)));
+    asm.emit(Alu(Sub, R11, Reg(R10)));
+    asm.emit(Alu(Sub, Rdi, Imm(GUARD)));
+    asm.emit(Alu(Sub, Rsp, Imm(FRAME_BYTES)));
+    asm.emit(CallIndirect(Rax));
+    asm.emit(Cmov(Condition::NotEqual, Rsi, Rdx));
+    asm.emit(JumpIndirect(R11));
+    asm.emit(Lea(Rbx, at(Rax, GUARD)));
+    asm.emit(Lea(Rsp, at(Rsp, -32)));
+    asm.emit(Lea(to, at(R13, GUARD)));
+    asm.emit(Mov(R10, Mem(at(Rbx, 0))));
+    asm.emit(Mov(R12, Reg(Rdi)));
+    asm.emit(Mov(R12, Reg(Rsp)));
+    asm.emit(Mov(R13, Mem(at(Rbx, 16))));
+    asm.emit(Mov(R13, Mem(at(Rsp, 8))));
+    asm.emit(Mov(R13, Reg(Rsi)));
+    asm.emit(Mov(R14, Reg(Rsi)));
+    asm.emit(Mov(Rax, Imm(value)));
+    asm.emit(Mov(Rax, Mem(at(R10, -8))));
+    asm.emit(Mov(Rbx, Mem(at(Rsp, 16))));
+    asm.emit(Mov(Rbx, Reg(Rdi)));
+    asm.emit(Mov(Rcx, Reg(Rbx)));
+    asm.emit(Mov(Rdi, Mem(at(Rbx, 8))));
+    asm.emit(Mov(Rdi, Reg(Rax)));
+    asm.emit(Mov(Rdi, Reg(Rax)));
+    asm.emit(Mov(Rdi, Reg(Rax)));
+    asm.emit(Mov(Rdi, Reg(Rbx)));
+    asm.emit(Mov(Rdi, Reg(Rsp)));
+    asm.emit(Mov(Rdx, Imm(PROT_NONE)));
+    asm.emit(Mov(Rsi, Imm(0)));
+    asm.emit(Mov(Rsi, Imm(GUARD)));
+    asm.emit(Mov(Rsi, Reg(R13)));
+    asm.emit(Mov(Rsp, Mem(at(Rsp, 0))));
+    asm.emit(MovAbs(R10, distance));
+    asm.emit(Ret);
+    asm.emit(Store(Width::Bits64, at(Rbx, 0), R12));
+    asm.emit(Store(Width::Bits64, at(Rbx, 16), R13));
+    asm.emit(Store(Width::Bits64, at(Rbx, 8), R14));
+    asm.emit(Store(Width::Bits64, at(Rsp, 0), R12));
+    asm.emit(Store(Width::Bits64, at(Rsp, 16), Rbx));
+    asm.emit(Store(Width::Bits64, at(Rsp, 8), R13));
+    asm.emit(ZeroExtend(Rax, Width::Bits32));
+    asm.finish_short()
+    asm.finish_short()
+    asm.finish_short()
+    asm.finish_short()
+    asm.jump(Jump, failed);
+    asm.jump(JumpIf(Condition::Equal), to_succeeded);
+    asm.jump(JumpIf(Condition::Less), failed);
+    asm.jump(JumpIf(Condition::NotEqual), kept.label());
+    asm.jump(LoadAddress(Rdx), to_child);
+    asm.refer(Call, main);
+    asm.refer(Call, Symbol::Function(foreign_id(name)));
+    asm.refer(Call, Symbol::Runtime(Runtime::UnmapPages));
+    asm.refer(Jump, target);
+    asm.refer(LoadAddress(R11), Symbol::Marker(Marker::LoadAddress));
+    call_libc(&mut asm, "exit");
+    call_libc(&mut asm, "pthread_create");
+    call_libc(asm, "mprotect");
+    call_libc(asm, "pthread_detach");
+    call_libc(asm, "pthread_self");
+    close_frame(asm);
+    Code, Contents, Declaration, Definition, Marker, Object, Runtime, Symbol, foreign_id,
+    convert(standalone, code, Some(main), reserve)
+    convert(standalone, start_library(config), None, reserve)
+    Declaration::new(
+    define(
+    define(Declaration::foreign(name), asm.finish_short())
+    Definition::new(declaration, Contents::Code(code))
+    ensures settles { SettlesWithin asm.old asm.new 1024 }
+    ensures settles { SettlesWithin asm.old asm.new 128 }
+    ensures settles { SettlesWithin asm.old asm.new 128 }
+    ensures settles { SettlesWithin asm.old asm.new 128 }
+    ensures settles { SettlesWithin asm.old asm.new 16 }
+    ensures settles { SettlesWithin asm.old asm.new 16384 }
+    ensures settles { SettlesWithin asm.old asm.new 2048 }
+    ensures settles { SettlesWithin asm.old asm.new 256 }
+    ensures settles { SettlesWithin asm.old asm.new 256 }
+    ensures settles { SettlesWithin asm.old asm.new 512 }
+    enter::create_key(&mut asm);
+    enter::create_key(&mut asm);
+    enter::pop_record(asm);
+    enter::push_record(&mut asm);
+    enter::push_record(asm);
+    enter_region(asm, reserve);
+    entry_code: Code,
+    for (register, offset) in SAVED {
+    for (register, offset) in SAVED {
+    for name in LIBC {
+    for object in standalone {
+    format!("export {name}")
+    hosted.push(define(entry(), entry_code));
+    if symbol == Symbol::Runtime(Runtime::Spawn) {
+    imports.extend(main);
+    let child = asm.new_label();
+    let code = run_main(main.symbol());
+    let failed = asm.new_label();
+    let is_library = main.is_none();
+    let kept = asm.new_label();
+    let mut asm = Assembler::new();
+    let mut asm = Assembler::new();
+    let mut asm = Assembler::new();
+    let mut asm = Assembler::new();
+    let mut asm = Assembler::new();
+    let mut hosted = enter::definitions(reserve);
+    let mut imports = vec![enter::drop_locals()];
+    let mut objects = Vec::new();
+    let succeeded = asm.new_label();
+    let to_child = child.label();
+    let to_failed = failed.label();
+    let to_succeeded = succeeded.label();
+    load_mapping_size(asm, Rsi);
+    load_mapping_size(asm, Rsi);
+    main: Option<Declaration>,
+    map_region(&mut asm, to_failed);
+    objects
+    objects.push(Object::new(hosted, imports));
+    open_frame(&mut asm);
+    open_frame(&mut asm);
+    open_frame(&mut asm);
+    open_frame(asm);
+    requires { IsMade asm.old failed }
+    requires { IsMade asm.old failed }
+    reserve: i32,
+    return_from_frame(&mut asm, 0);
+    return_from_frame(&mut asm, 0);
+    return_from_frame(&mut asm, 1);
+    return_from_frame(asm, 0);
+    routine("_hosted_main")
+    run_child(&mut asm, reserve);
+    runtime::enter_region(asm, reserve);
+    runtime::find_region_size(&mut asm, reserve);
+    runtime::find_stack_end(asm, Rbx);
+    runtime::load_stack_size(&mut asm, Rsi);
+    runtime::map_stack(asm);
+    runtime::set_up_library(&mut asm, config);
+    standalone: &[Object],
+    Symbol::Runtime(Runtime::SystemCall(ItemId::root(name)))
+    unmap_if_failed(&mut asm, to_failed);
+    unmap_if_failed(asm, failed);
+    unmap_region(asm);
+    unmap_region(asm);
+    }
+    }
+    }
+    }
+    }
+    } else if is_library && symbol == Symbol::Runtime(Runtime::Start) {
+    } else if symbol == system_call("exit_group") {
+    } else {
+) -> Vec<Object> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! The routines in which a hosted program differs from a standalone one.
+// The rest take the region's size in `r13`.
 //!
 //! Foreign code runs on its caller's stack and doesn't check the limit. So each spawned thread's
 //! region is mapped with a guard below it, like the gap that Linux keeps below `main`'s stack.
-
+//! The routines in which a hosted program differs from a standalone one.
+/// `fn(entry: fn(*mut u8), argument: *mut u8, size: u64) -> bool`, which is false if libc refuses.
+/// `reserve` bytes below each stack's limit.
+/// A routine's frame has one spare word, and then these registers at these offsets.
+/// A size of 0 means the default.
+/// call still needs it.
+/// Defines a foreign function as a jump to this far below the load address.
+/// Defines the symbol by which the join finds an export, as a jump to its entry.
+/// libc calls this with the region. It goes back to libc's own stack to free that, unless an open
+/// Maps a region and its guard, and leaves the region in `rbx`.
+/// No path has a space.
+/// The same for a library. Its `_start` is a C function, which sets it up and returns.
+/// Turns a standalone runtime that calls [`entry`] into a hosted one that calls `main`. Both keep
+/// Unless libc has just returned 0, this frees the region in `rbx` and jumps.
+/// What `_start` is to call in place of `main`.
+/// With the return address, this keeps the stack aligned to 16 bytes.
+];
+const PROT_NONE: i32 = 0;
+const SAVED: [(Register, i32); 6] = [
+fn convert(
+fn enter_region(asm: &mut Assembler, reserve: i32)
+fn jump_to(target: Symbol) -> Code {
+fn load_mapping_size(asm: &mut Assembler, to: Register)
+fn replacement(symbol: Symbol, is_library: bool, reserve: i32) -> Option<Code> {
+fn return_from_frame(asm: &mut Assembler, value: i32)
+fn run_child(asm: &mut Assembler, reserve: i32)
+fn run_main(main: Symbol) -> Code {
+fn spawn(reserve: i32) -> Code {
+fn start_library(config: RuntimeConfig) -> Code {
+fn system_call(name: &str) -> Symbol {
+fn unmap_if_failed(asm: &mut Assembler, failed: Label)
 ghost { from Rattle.assembler.specs.Labels use IsMade, SettlesWithin };
-
-use crate::boundary::LIBC;
-use crate::enter;
+pub const FRAME_BYTES: i32 = 56;
+pub const GUARD: i32 = STACK_GUARD_BYTES as i32;
+pub fn at(base: Register, offset: i32) -> Address {
+pub fn call_libc(asm: &mut Assembler, name: &str)
+pub fn close_frame(asm: &mut Assembler)
+pub fn define(declaration: Declaration, code: Code) -> Definition {
+pub fn entry() -> Declaration {
+pub fn export(name: &str, entry: ItemId) -> Definition {
+pub fn export_symbol(name: &str) -> String {
+pub fn library_runtime(standalone: &[Object], config: RuntimeConfig, reserve: i32) -> Vec<Object> {
+pub fn map_region(asm: &mut Assembler, failed: Label)
+pub fn open_frame(asm: &mut Assembler)
+pub fn routine(name: &str) -> Declaration {
+pub fn runtime(standalone: &[Object], main: Declaration, reserve: i32) -> Vec<Object> {
+pub fn stub(name: &str, distance: u64) -> Definition {
+pub fn unmap_region(asm: &mut Assembler)
 use assembler::AluOp::{Add, Cmp, Sub};
 use assembler::Instruction::{
-    Alu, CallIndirect, Cmov, JumpIndirect, Lea, Mov, MovAbs, Ret, Store, ZeroExtend,
-};
 use assembler::Register::{R10, R11, R12, R13, R14, R15, Rax, Rbp, Rbx, Rcx, Rdi, Rdx, Rsi, Rsp};
 use assembler::RelativeOp::{Call, Jump, JumpIf, LoadAddress};
 use assembler::Source::{Imm, Mem, Reg};
 use assembler::{Address, Assembler, Condition, Label, Register, Width};
 use base::{ItemId, Name};
+use crate::boundary::LIBC;
+use crate::enter;
 use limits::STACK_GUARD_BYTES;
 use object::{
-    Code, Contents, Declaration, Definition, Marker, Object, Runtime, Symbol, foreign_id,
-};
 use runtime::RuntimeConfig;
-
-pub const GUARD: i32 = STACK_GUARD_BYTES as i32;
-
-const PROT_NONE: i32 = 0;
-
-/// A routine's frame has one spare word, and then these registers at these offsets.
-const SAVED: [(Register, i32); 6] = [
-    (Rbx, 8),
-    (Rbp, 16),
-    (R12, 24),
-    (R13, 32),
-    (R14, 40),
-    (R15, 48),
-];
-
-/// With the return address, this keeps the stack aligned to 16 bytes.
-pub const FRAME_BYTES: i32 = 56;
-
-/// What `_start` is to call in place of `main`.
-pub fn entry() -> Declaration {
-    routine("_hosted_main")
-}
-
-pub fn routine(name: &str) -> Declaration {
-    Declaration::new(
-        Symbol::Function(foreign_id("main").child(name)),
-        Name::new(name),
-        Vec::new(),
-    )
-}
-
-/// Turns a standalone runtime that calls [`entry`] into a hosted one that calls `main`. Both keep
-/// `reserve` bytes below each stack's limit.
-pub fn runtime(standalone: &[Object], main: Declaration, reserve: i32) -> Vec<Object> {
-    let code = run_main(main.symbol());
-    convert(standalone, code, Some(main), reserve)
-}
-
-/// The same for a library. Its `_start` is a C function, which sets it up and returns.
-pub fn library_runtime(standalone: &[Object], config: RuntimeConfig, reserve: i32) -> Vec<Object> {
-    convert(standalone, start_library(config), None, reserve)
-}
-
-fn convert(
-    standalone: &[Object],
-    entry_code: Code,
-    main: Option<Declaration>,
-    reserve: i32,
-) -> Vec<Object> {
-    let is_library = main.is_none();
-    let mut objects = Vec::new();
-    let mut hosted = enter::definitions(reserve);
-    hosted.push(define(entry(), entry_code));
-
-    for object in standalone {
-        let mut kept = Vec::new();
-        for batch in object.batches() {
-            for definition in batch.definitions() {
-                match replacement(definition.symbol(), is_library, reserve) {
-                    Some(code) => hosted.push(define(definition.declaration().clone(), code)),
-                    None => kept.push(definition.clone()),
-                }
-            }
-        }
-        objects.push(Object::new(kept, object.imports().to_vec()));
-    }
-
-    let mut imports = vec![enter::drop_locals()];
-    imports.extend(main);
-    for name in LIBC {
-        imports.push(Declaration::foreign(name));
-    }
-    objects.push(Object::new(hosted, imports));
-    objects
-}
-
-/// Defines the symbol by which the join finds an export, as a jump to its entry.
-pub fn export(name: &str, entry: ItemId) -> Definition {
-    define(
-        routine(&export_symbol(name)),
-        jump_to(Symbol::Function(entry)),
-    )
-}
-
-/// No path has a space.
-pub fn export_symbol(name: &str) -> String {
-    format!("export {name}")
-}
-
-/// Defines a foreign function as a jump to this far below the load address.
-pub fn stub(name: &str, distance: u64) -> Definition {
-    let mut asm = Assembler::new();
-    asm.refer(LoadAddress(R11), Symbol::Marker(Marker::LoadAddress));
-    asm.emit(MovAbs(R10, distance));
-    asm.emit(Alu(Sub, R11, Reg(R10)));
-    asm.emit(adapters::bound_floats());
-    asm.emit(JumpIndirect(R11));
-    define(Declaration::foreign(name), asm.finish_short())
-}
-
-fn replacement(symbol: Symbol, is_library: bool, reserve: i32) -> Option<Code> {
-    if symbol == Symbol::Runtime(Runtime::Spawn) {
-        Some(spawn(reserve))
-    } else if symbol == system_call("exit_group") {
-        // libc's `exit` flushes C's streams and runs its handlers.
-        Some(jump_to(Symbol::Function(foreign_id("exit"))))
-    } else if is_library && symbol == Symbol::Runtime(Runtime::Start) {
-        Some(jump_to(entry().symbol()))
-    } else {
-        None
-    }
-}
-
-fn system_call(name: &str) -> Symbol {
-    Symbol::Runtime(Runtime::SystemCall(ItemId::root(name)))
-}
-
-fn jump_to(target: Symbol) -> Code {
-    let mut asm = Assembler::new();
-    asm.refer(Jump, target);
-    asm.finish_short()
-}
-
-fn start_library(config: RuntimeConfig) -> Code {
-    let mut asm = Assembler::new();
-    open_frame(&mut asm);
-    runtime::set_up_library(&mut asm, config);
-    enter::create_key(&mut asm);
-    return_from_frame(&mut asm, 0);
-    asm.finish_short()
-}
-
-fn run_main(main: Symbol) -> Code {
-    let mut asm = Assembler::new();
-    open_frame(&mut asm);
-    enter::create_key(&mut asm);
-    enter::push_record(&mut asm);
-    asm.refer(Call, main);
-    asm.emit(Mov(Rdi, Reg(Rax)));
-    call_libc(&mut asm, "exit");
-    asm.finish_short()
-}
-
-/// `fn(entry: fn(*mut u8), argument: *mut u8, size: u64) -> bool`, which is false if libc refuses.
-/// A size of 0 means the default.
-fn spawn(reserve: i32) -> Code {
-    let mut asm = Assembler::new();
-    let child = asm.new_label();
-    let to_child = child.label();
-    let failed = asm.new_label();
-    let to_failed = failed.label();
-
-    open_frame(&mut asm);
-    asm.emit(Mov(R12, Reg(Rdi)));
-    asm.emit(Mov(R14, Reg(Rsi)));
-
-    runtime::load_stack_size(&mut asm, Rsi);
-    asm.emit(Alu(Cmp, Rdx, Imm(0)));
-    asm.emit(Cmov(Condition::NotEqual, Rsi, Rdx));
-    runtime::find_region_size(&mut asm, reserve);
-    asm.emit(Mov(R13, Reg(Rsi)));
-    map_region(&mut asm, to_failed);
-
-    // The child finds its entry, its argument and the size at the start of its region.
-    asm.emit(Store(Width::Bits64, at(Rbx, 0), R12));
-    asm.emit(Store(Width::Bits64, at(Rbx, 8), R14));
-    asm.emit(Store(Width::Bits64, at(Rbx, 16), R13));
-
-    asm.emit(Mov(Rdi, Reg(Rsp)));
-    asm.emit(Mov(Rsi, Imm(0)));
-    asm.jump(LoadAddress(Rdx), to_child);
-    asm.emit(Mov(Rcx, Reg(Rbx)));
-    call_libc(&mut asm, "pthread_create");
-    unmap_if_failed(&mut asm, to_failed);
-    return_from_frame(&mut asm, 1);
-
-    asm.bind(failed);
-    return_from_frame(&mut asm, 0);
-
-    asm.bind(child);
-    run_child(&mut asm, reserve);
-    asm.finish_short()
-}
-
-/// libc calls this with the region. It goes back to libc's own stack to free that, unless an open
-/// call still needs it.
-fn run_child(asm: &mut Assembler, reserve: i32)
-    ensures settles { SettlesWithin asm.old asm.new 16384 }
 {
-    let kept = asm.new_label();
-
-    open_frame(asm);
-    asm.emit(Mov(Rbx, Reg(Rdi)));
-
-    call_libc(asm, "pthread_self");
-    asm.emit(Mov(Rdi, Reg(Rax)));
-    call_libc(asm, "pthread_detach");
-
-    asm.emit(Mov(R12, Reg(Rsp)));
-    asm.emit(Mov(R13, Mem(at(Rbx, 16))));
-    enter_region(asm, reserve);
-    asm.emit(Lea(Rsp, at(Rsp, -32)));
-    asm.emit(Store(Width::Bits64, at(Rsp, 0), R12));
-    asm.emit(Store(Width::Bits64, at(Rsp, 8), R13));
-    asm.emit(Store(Width::Bits64, at(Rsp, 16), Rbx));
-    enter::push_record(asm);
-
-    // The entry points to a descriptor, as in the standalone `_spawn`.
-    asm.emit(Mov(R10, Mem(at(Rbx, 0))));
-    asm.emit(Mov(Rdi, Mem(at(Rbx, 8))));
-    asm.emit(Mov(Rax, Mem(at(R10, -8))));
-    asm.emit(CallIndirect(Rax));
-
-    enter::pop_record(asm);
-    asm.emit(Mov(Rbx, Mem(at(Rsp, 16))));
-    asm.emit(Mov(R13, Mem(at(Rsp, 8))));
-    asm.emit(Mov(Rsp, Mem(at(Rsp, 0))));
-    asm.emit(Alu(Cmp, R12, Imm(0)));
-    asm.jump(JumpIf(Condition::NotEqual), kept.label());
-    unmap_region(asm);
-
-    asm.bind(kept);
-    return_from_frame(asm, 0);
-}
-
-// The rest take the region's size in `r13`.
-
-fn enter_region(asm: &mut Assembler, reserve: i32)
-    ensures settles { SettlesWithin asm.old asm.new 2048 }
 {
-    asm.emit(Mov(Rsi, Reg(R13)));
-    runtime::find_stack_end(asm, Rbx);
-    runtime::enter_region(asm, reserve);
-}
-
-/// Maps a region and its guard, and leaves the region in `rbx`.
-pub fn map_region(asm: &mut Assembler, failed: Label)
-    requires { IsMade asm.old failed }
-    ensures settles { SettlesWithin asm.old asm.new 1024 }
 {
-    load_mapping_size(asm, Rsi);
-    runtime::map_stack(asm);
-    asm.emit(Alu(Cmp, Rax, Imm(0)));
-    asm.jump(JumpIf(Condition::Less), failed);
-    asm.emit(Lea(Rbx, at(Rax, GUARD)));
-
-    asm.emit(Mov(Rdi, Reg(Rax)));
-    asm.emit(Mov(Rsi, Imm(GUARD)));
-    asm.emit(Mov(Rdx, Imm(PROT_NONE)));
-    call_libc(asm, "mprotect");
-    unmap_if_failed(asm, failed);
-}
-
-/// Unless libc has just returned 0, this frees the region in `rbx` and jumps.
-fn unmap_if_failed(asm: &mut Assembler, failed: Label)
-    requires { IsMade asm.old failed }
-    ensures settles { SettlesWithin asm.old asm.new 512 }
 {
-    let succeeded = asm.new_label();
-    let to_succeeded = succeeded.label();
-
-    asm.emit(ZeroExtend(Rax, Width::Bits32));
-    asm.emit(Alu(Cmp, Rax, Imm(0)));
-    asm.jump(JumpIf(Condition::Equal), to_succeeded);
-    unmap_region(asm);
-    asm.jump(Jump, failed);
-    asm.bind(succeeded);
-}
-
-pub fn unmap_region(asm: &mut Assembler)
-    ensures settles { SettlesWithin asm.old asm.new 256 }
 {
-    asm.emit(Mov(Rdi, Reg(Rbx)));
-    asm.emit(Alu(Sub, Rdi, Imm(GUARD)));
-    load_mapping_size(asm, Rsi);
-    asm.refer(Call, Symbol::Runtime(Runtime::UnmapPages));
-}
-
-fn load_mapping_size(asm: &mut Assembler, to: Register)
-    ensures settles { SettlesWithin asm.old asm.new 16 }
 {
-    asm.emit(Lea(to, at(R13, GUARD)));
-}
-
-pub fn open_frame(asm: &mut Assembler)
-    ensures settles { SettlesWithin asm.old asm.new 128 }
 {
-    asm.emit(Alu(Sub, Rsp, Imm(FRAME_BYTES)));
-    for (register, offset) in SAVED {
-        asm.emit(Store(Width::Bits64, at(Rsp, offset), register));
-    }
-}
-
-pub fn close_frame(asm: &mut Assembler)
-    ensures settles { SettlesWithin asm.old asm.new 128 }
 {
-    for (register, offset) in SAVED {
-        asm.emit(Mov(register, Mem(at(Rsp, offset))));
-    }
-    asm.emit(Alu(Add, Rsp, Imm(FRAME_BYTES)));
-}
-
-fn return_from_frame(asm: &mut Assembler, value: i32)
-    ensures settles { SettlesWithin asm.old asm.new 256 }
 {
-    close_frame(asm);
-    asm.emit(Mov(Rax, Imm(value)));
-    asm.emit(Ret);
-}
-
-pub fn call_libc(asm: &mut Assembler, name: &str)
-    ensures settles { SettlesWithin asm.old asm.new 128 }
 {
-    asm.refer(Call, Symbol::Function(foreign_id(name)));
 }
-
-pub fn define(declaration: Declaration, code: Code) -> Definition {
-    Definition::new(declaration, Contents::Code(code))
 }
-
-pub fn at(base: Register, offset: i32) -> Address {
-    Address { base, offset }
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

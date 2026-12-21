@@ -1,288 +1,288 @@
--- Copyright (c) 2018 Simon Hudon. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Simon Hudon
--- Modified by Anthropic, 2026-12-13
---
--- # Transferring `Traversable` instances along isomorphisms
---
--- This file allows to transfer `Traversable` instances along isomorphisms.
---
--- ## Main declarations
---
--- * `Equiv.map`: Turns functorially a function `α → β` into a function `t' α → t' β` using the
---   functor `t` and the equivalence `(α : _) → t α ≃ t' α`.
--- * `Equiv.functor`: `Equiv.map` as a functor.
--- * `Equiv.traverse`: Turns traversably a function `α → m β` into a function `t' α → m (t' β)`
---   using the traversable functor `t` and the equivalence `(α : _) → t α ≃ t' α`.
--- * `Equiv.traversable`: `Equiv.traverse` as a traversable functor.
--- * `Equiv.is_lawful_traversable`: `Equiv.traverse` as a lawful traversable functor.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                ⦃cG = λ a. (F a).coded⦄ a.carrier ⦃cα = a.coded⦄)
+                                ⦃cα = a.coded⦄⦄)
+                              (Lean.Functor-Comp (λ a. (G a).carrier) (λ a. (F a).carrier)
+                              ⦃c = Lean.Functor.Comp.coded ⦃cF = λ a. (G a).coded⦄ ⦃cG = _⦄
+                            ∘ x'),
+                            ∘ ◌<$>◌ {m = λ a. (G a).carrier} ⦃cβ = (F γ).coded⦄ x
+                            ⟨◌⟩
+                            ⦃appG = i⦄)
+                            ⦃cG = λ a. (F a).coded⦄ ⦃appF = j⦄ ⦃appG = i⦄ ⦃laF = l⦄ ⦃laG = k⦄)
+                          (Lean.Functor.Comp.applicative ⦃cG = λ a. (F a).coded⦄ ⦃appF = j⦄
+                          (Lean.Functor.Comp.lawful_applicative ⦃cF = λ a. (G a).coded⦄
+                          (Lean.Functor.Comp.mk ⦃cG = _⦄
+                          (λ a.
+                          α γ
+                          ⦃appG = j⦄ ⦃laF = k⦄ ⦃laG = l⦄,
+                        comp-traverse eqv ⦃cF = λ a. (F a).coded⦄ ⦃cG = λ a. (G a).coded⦄ ⦃appF = i⦄
+                        h₂ F i k β γ x, h₂ G j l α β x'))
+                      (h₂
+                    (pure ⦃i = Id.monad.to_pure⦄ ⦃cα = β.coded⦄ ∘ x),
+                    rw
+                  let instance cγ = γ.coded in
+                  traverse-eq-map-id eqv, h₀ α β x))
+                  λ x x' x''.
+                (h₂ I M CommApplicative-to_lawful_applicative α β
+                let instance cβ = β.coded in
+                λ γ.
+                ≡ traverse eqv ⦃cm = λ a. (F a).coded⦄ f)
+                ⦃laF = k⦄ ⦃laG = l⦄ x ⦃cα = x'.coded⦄ ⦃cβ = x''.coded⦄ x₃ x₄,
+              (f : α.carrier → (F β).carrier)
+              (f : α.carrier → β.carrier) → ◌<$>◌ {m = t'} f ≡ map eqv f)
+              (f : α.carrier → β.carrier) → ◌<$>◌ {m = t'} f ≡ map eqv f)
+              (traverse eqv {m = F} f <$>⟨ appG.to_functor ⟩ traverse eqv {m = G} g x)
+              h₂ G j l x' x'' (x.app x'' ∘ x₃))
+              id-traverse _))
+              let instance cα = α.coded in
+              let instance cβ = β.coded in
+              naturality eqv ⦃cF = λ a. (F a).coded⦄ ⦃cG = λ a. (G a).coded⦄ ⦃appF = i⦄ ⦃appG = j⦄
+              rw
+              λ β.
+              → Root.traverse {t = t'} ⦃cm = λ a. (F a).coded⦄ f
+              ⦃cβ = _⦄
+              ⦃cβ = _⦄ ⦃cγ = _⦄)
+            (Lean.Functor.Comp.mk ∘ ◌<$>◌ {m = G} f ∘ g)
+            (β : U {ℓ})
+            (β : U {ℓ})
+            <$>⟨ appm.to_functor ⟩ Root.traverse {t = t} {m = m} f (⟦ symm (eqv ⟨ α ⟩) ⟧ x)
+            comp-traverse eqv ⦃cF = _⦄ ⦃cG = _⦄ ⦃appF = i⦄ ⦃appG = j⦄ ⦃laF = k⦄ ⦃laG = l⦄ ⦃cα = _⦄
+            LawfulApplicative (λ a. (F a).carrier)
+            let instance cα = α.coded in
+            let instance cα = α.coded in
+            let instance iinst = j.to_functor in
+            let instance iinst = j.to_functor in
+            naturality eqv ⦃cF = _⦄ ⦃cG = _⦄ ⦃appF = i⦄ ⦃appG = j⦄ ⦃laF = k⦄ ⦃laG = l⦄ η ⦃cα = _⦄
+            traverse_def eqv)
+            x
+            λ _. rw (h₂ I M CommApplicative-to_lawful_applicative α α (pure ⦃i = Id.monad.to_pure⦄),
+            λ k l x x' x'' x₃ x₄. rw (h₂ F i k x' x'' x₃,
+            λ k l α.
+            λ β x _.
+            → (α β : U {ℓ})
+            → let instance cα = α.coded in
+            → let instance cβ = β.coded in
+            → let instance cβ = β.coded in
+            ≡ (map eqv ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ ∘ Function.const α.carrier) f)
+            ≡ (map eqv ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ ∘ Function.const α.carrier) f)
+            ⦃cm = λ a. Lean.Functor.Comp.coded ⦃cα = a.coded⦄⦄
+          (simp (Lean.Functor.map-map, traverse_def eqv, symm_apply_apply) refl)
+          (λ _ _ i j k l _ _ _.
+          (λ _ _. traverse-eq-map-id eqv ⦃cα = _⦄ ⦃cβ = _⦄)
+          (λ _. id-traverse eqv ⦃cα = _⦄)
+          (λ F G i j.
+          (λ α.
+          (λ α.
+          fun_ext λ x. fun_ext λ y. fun_ext λ f. fun_ext λ _. rw (← h₀ x y f) in
+          fun_ext λ x. fun_ext λ y. fun_ext λ f. fun_ext λ _. rw (← h₁ y x f) in
+          LawfulTraversable.naturality η f)
+          λ _ _ i j k l η _ _.
+          λ F G i j.
+          λ m i α β. traverse eqv ⦃cm = λ a. (m a).coded⦄ ⦃appm = i⦄ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
+          → Lean.Functor-map_const {f = t'} ⦃cα = β.coded⦄ ⦃cβ = α.coded⦄ f
+          → Lean.Functor-map_const {f = t'} ⦃cα = β.coded⦄ ⦃cβ = α.coded⦄ f
+          → let instance appF = i in
+          → let instance cα = α.coded in
+          → let instance cα = α.coded in
+          ≡ Lean.Functor.Comp.mk
+          ≡ pure⟨ Id.monad.to_pure ⟩ (map eqv f x)
+          ≡ ⟦ eqv ⟨ β ⟩ ⟧
+        (f : α → F ⟨ β ⟩) (x : t' ⟨ α ⟩)
+        (f : α → m ⟨ β ⟩) (x : t' ⟨ α ⟩)
+        (f : α → β) (x : t' ⟨ α ⟩)
+        (f : β → F ⟨ γ ⟩) (g : α → G ⟨ β ⟩) (x : t' ⟨ α ⟩)
+        (h₀ : (α : U {ℓ})
+        (h₀ : (α : U {ℓ})
+        (h₁ : (α β : U {ℓ}) (f : β.carrier)
+        (h₁ : (α β : U {ℓ}) (f : β.carrier)
+        (h₂ : (F : U {ℓ} → U {ℓ}) (i : Applicative λ a. (F a).carrier)
+        (η : ApplicativeTransformation F G) {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄
+        <$>⟨ appm.to_functor ⟩ Root.traverse {t = t} {m = m} f (⟦ symm (eqv ⟨ α ⟩) ⟧ x)
+        LawfulTraversable.intro ⦃to_lawful_functor = lawful_functor eqv⦄
+        LawfulTraversable.intro ⦃to_lawful_functor = lawful_functor' eqv h₀ h₁⦄
+        let a : F.map ≡ (functor eqv).map =
+        let b : F.map_const ≡ (functor eqv).map_const =
+        let e : F ≡ functor eqv = λ i. record { map = a i; map_const = b i } in
+        let I = λ (a : U). let instance ca = Id'.coded ⦃c_type = a.coded⦄ in ⟨ Id' a.carrier ⟩ in
+        let instance itrat = traversable eqv in
+        let M = Id.monad.to_applicative in
+        rw (ApplicativeTransformation.preserves_map η ⟦ eqv ⟨ β ⟩ ⟧,
+        rw (LawfulTraversable.traverse-eq-map-id {t = t} {α = α} {β = β})
+        rw (symm_apply_apply, Lean.Functor.map-map {f = t} {α = α} {β = β} {γ = γ})
+        rw (traverse_def eqv, LawfulTraversable.comp-traverse, Lean.Functor.Comp.map-mk,
+        rw e (lawful_functor eqv)
+        Traversable.of_defaults (λ α β. ◌<$>◌ ⦃funm = functor eqv⦄ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄)
+        {m : U {ℓ} → Type ℓ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃appm : Applicative m⦄ {α : Type ℓ}
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ} ⦃cγ : Coded γ⦄
+        λ _ _ _. comp-map eqv ⦃cα = _⦄ ⦃cβ = _⦄ ⦃cγ = _⦄
+        → LawfulFunctor t'
+        → LawfulTraversable t'
+        → m ⟨ t' ⟨ β ⟩ ⟩
+        → map eqv (h ∘ g) x ≡ map eqv h (map eqv g x)
+        → traverse eqv {m = m} f x
+        → traverse eqv {m = λ a. Lean.Functor-Comp G F a.carrier ⦃cα = a.coded⦄}
+        → traverse eqv ⦃cm = λ a. a.coded⦄ (pure⟨ Id.monad.to_pure ⟩ ∘ f) x
+        → traverse eqv ⦃cm = λ a. a.coded⦄ (pure⟨ Id.monad.to_pure ⟩) x ≡ pure⟨ Id.monad.to_pure ⟩ x
+        → η.app ⟨ t' ⟨ β ⟩ ⟩ (traverse eqv {m = F} f x) ≡ traverse eqv {m = G} (η.app ⟨ β ⟩ ∘ f) x
+        ⟦ eqv ⟨ β ⟩ ⟧
+        ⦃appm : Applicative m⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄
+        ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ (f : α → m ⟨ β ⟩) (x : t' ⟨ α ⟩)
+        ⦃cγ : Coded γ⦄ (g : α → β) (h : β → γ) (x : t' ⟨ α ⟩)
+        ⦃funt : Lean.Functor t⦄ ⦃lft : LawfulFunctor t⦄ ⦃F : Lean.Functor t'⦄
+        ⦃lft : LawfulFunctor t⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (x : t' ⟨ α ⟩) → map eqv id x ≡ x
+        ⦃lft : LawfulFunctor t⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ}
+        ⦃ltt : LawfulTraversable t⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄
+        ⦃trat : Traversable t⦄ {m : U {ℓ} → Type ℓ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄
+        ⦃trat' : Traversable t'⦄
+      LawfulFunctor.intro (λ _ _. refl) (λ _. id-map eqv ⦃cα = _⦄)
+      let instance f = functor eqv in
+      pub from mathlib.Control.Applicative.Lean.Functor.Comp use lawful_applicative
+      pub from mathlib.Control.Functor.Lean.Functor.Comp use applicative, coded, map-mk, mk
+      {G : U {ℓ} → Type ℓ} ⦃cG : (a : U {ℓ}) → Coded (G a)⦄ ⦃appF : Applicative F⦄
+      {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
+      {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ (f : α → β) (x : t' ⟨ α ⟩)
+      → LawfulFunctor t' ⦃funf = functor eqv⦄
+      → t' ⟨ β ⟩
+      ⦃appG : Applicative G⦄ ⦃laF : LawfulApplicative F⦄ ⦃laG : LawfulApplicative G⦄ where
+      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α)
+      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α)
+      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) where
+      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) ⦃funt : Lean.Functor t⦄
+      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) ⦃funt : Lean.Functor t⦄
+      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) ⦃trat : Traversable t⦄
+      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) ⦃trat : Traversable t⦄
+      ⦃funt : Lean.Functor t⦄ where
+      ⦃lft : LawfulFunctor t⦄
+      ⦃ltt : LawfulTraversable t⦄ where
+      ⦃ltt : LawfulTraversable t⦄ {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄
+      ⦃trat : Traversable t⦄ where
+    -- `Equiv.traversable`.
+    -- `LawfulFunctor.map-const`, and `traverse` are equal to the ones that come from
+    -- `t'` using the equivalences `eqv`.
+    -- `traversable`.
+    -- carries over as well.
+    -- carrying the traversable functor structure from `t` over the
+    -- equivalences to `t'`, with the traversable functor structure given by
+    -- equivalences, then the fact that `t` is a lawful traversable functor
+    -- functor using a traversable functor `t` and equivalences `t α ≃ t' α` for all α. See
+    -- If the `Traversable t'` instance has the properties that `map`,
+    -- instance across the equivalences `eqv`.
+    -- Like `map`, a function `t' : U {ℓ} → Type ℓ` can be given the structure of a traversable
+    -- The fact that `t` is a lawful traversable functor carries over the
+    -- The function `map` transfers the functoriality of `t` to
+    -- The function `traverse` transfers a traversable functor
+    abbrev pub functor : Lean.Functor t'
+    abbrev pub traversable : Traversable t'
+    Applicative, Applicative-to_functor, Equiv-equiv_like-coe, Monad-to_applicative, id, pure,
+    ApplicativeTransformation, LawfulTraversable, LawfulTraversable-to_lawful_functor, Traversable,
+    comp-map {α} {β} {γ} g h x =
+    comp-traverse f g x =
+    functor = Lean.Functor.of_defaults λ α β. map eqv ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
+    id-map {α} x = rw (LawfulFunctor.id-map {f = t} {α = α}, apply_symm_apply)
+    id-traverse {α} x = rw (LawfulTraversable.id-traverse {t = t} {α = α}, apply_symm_apply)
+    is_lawful_traversable =
+    is_lawful_traversable' h₀ h₁ h₂ =
+    lawful_functor' ⦃F⦄ h₀ h₁ =
+    LawfulApplicative, LawfulApplicative-to_lawful_functor, LawfulFunctor
+    naturality η {β} f x =
+    pub comp-map :
+    pub comp-traverse :
+    pub from mathlib.Core.Control.Lawful.Basic.Lean.Functor use map-map
+    pub from mathlib.Core.Prelude.Lean.Functor use of_defaults
+    pub id-map :
+    pub id-traverse : ⦃ltt : LawfulTraversable t⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (x : t' ⟨ α ⟩)
+    pub is_lawful_traversable : LawfulTraversable t' ⦃trat = traversable eqv⦄
+    pub is_lawful_traversable' :
+    pub lawful_functor' :
+    pub mod Comp where
+    pub naturality :
+    pub traverse-eq-map-id :
+    pub traverse_def :
+    pure⟨◌⟩, ◌<$>◌, ◌<$>⟨◌⟩◌, ◌∘◌
+    traversable =
+    Traversable-to_functor, traverse
+    traverse {m} ⦃appm⦄ {α} {β} f x =
+    traverse-eq-map-id {α} {β} f x =
+    traverse_def f x = refl
+    unfoldable pub traverse :
+    unfolding map
+    unfolding map
+    unfolding map traverse
+    unfolding traverse
+    unfolding traverse
+    unfolding traverse
+  -- `Equiv.functor`).
+  -- `α`, then every function `α → β` can be mapped to a function `t' α → t' β` functorially (see
+  -- Given a functor `t`, a function `t' : U {ℓ} → Type ℓ`, and equivalences `t α ≃ t' α` for all
+  lawful_functor eqv =
+  map eqv ⦃funt⦄ {α} {β} f x = ⟦ eqv ⟨ β ⟩ ⟧ (f <$>⟨ funt ⟩ ⟦ symm (eqv ⟨ α ⟩) ⟧ x)
+  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
+  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
+  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
+  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
+  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
+  pub from mathlib.Control.Functor.Lean.Functor use Comp as Functor-Comp
+  pub from mathlib.Control.Traversable.Basic use traverse
+  pub from mathlib.Core.Control.Id.Id' use coded
+  pub from mathlib.Core.Prelude.Lean use Functor, Functor-map_const
+  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, symm, symm_apply_apply
+  pub lawful_functor {ℓ} :
+  pub mod Functor where
+  unfoldable pub map {ℓ} :
+--
+--
+--
+--
+--   functor `t` and the equivalence `(α : _) → t α ≃ t' α`.
+--   using the traversable functor `t` and the equivalence `(α : _) → t α ≃ t' α`.
+-- # Transferring `Traversable` instances along isomorphisms
+-- ## Main declarations
+-- * `Equiv.functor`: `Equiv.map` as a functor.
+-- * `Equiv.is_lawful_traversable`: `Equiv.traverse` as a lawful traversable functor.
+-- * `Equiv.map`: Turns functorially a function `α → β` into a function `t' α → t' β` using the
+-- * `Equiv.traversable`: `Equiv.traverse` as a traversable functor.
+-- * `Equiv.traverse`: Turns traversably a function `α → m β` into a function `t' α → m (t' β)`
+-- Authors: Simon Hudon
+-- Copyright (c) 2018 Simon Hudon. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file allows to transfer `Traversable` instances along isomorphisms.
 from mathlib.Control.Applicative use Id-comm_applicative, Lean-Functor-Comp-lawful_applicative
 from mathlib.Control.Basic use CommApplicative-to_lawful_applicative
 from mathlib.Control.Functor use Lean-Functor-Comp-applicative, Lean-Functor-Comp-coded
 from mathlib.Control.Traversable.Basic use
-    ApplicativeTransformation, LawfulTraversable, LawfulTraversable-to_lawful_functor, Traversable,
-    Traversable-to_functor, traverse
+from mathlib.Core.Control.Id use Id', Id-monad
+from mathlib.Core.Control.Lawful.Basic use
+from mathlib.Prelude.Base use Coded, U, fun_ext, refl, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use
+from std.Equiv use ◌≃◌
+mod Id' where
+mod Lean where
+mod Root where
+pub mod Equiv where
+pub mod Equiv where
 use mathlib.Control.Traversable.Basic.ApplicativeTransformation
 use mathlib.Control.Traversable.Basic.LawfulTraversable
 use mathlib.Control.Traversable.Basic.Traversable
-from mathlib.Core.Control.Id use Id', Id-monad
 use mathlib.Core.Control.Id.Id
-from mathlib.Core.Control.Lawful.Basic use
-    LawfulApplicative, LawfulApplicative-to_lawful_functor, LawfulFunctor
 use mathlib.Core.Control.Lawful.Basic.LawfulFunctor
 use mathlib.Core.Prelude.Function
-from mathlib.Prelude.Base use Coded, U, fun_ext, refl, ◌≡◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Applicative, Applicative-to_functor, Equiv-equiv_like-coe, Monad-to_applicative, id, pure,
-    pure⟨◌⟩, ◌<$>◌, ◌<$>⟨◌⟩◌, ◌∘◌
-from std.Equiv use ◌≃◌
-mod Id' where
-  pub from mathlib.Core.Control.Id.Id' use coded
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, symm, symm_apply_apply
-
-mod Lean where
-  pub from mathlib.Control.Functor.Lean.Functor use Comp as Functor-Comp
-  pub from mathlib.Core.Prelude.Lean use Functor, Functor-map_const
-
-  pub mod Functor where
-    pub from mathlib.Core.Control.Lawful.Basic.Lean.Functor use map-map
-    pub from mathlib.Core.Prelude.Lean.Functor use of_defaults
-
-    pub mod Comp where
-      pub from mathlib.Control.Applicative.Lean.Functor.Comp use lawful_applicative
-      pub from mathlib.Control.Functor.Lean.Functor.Comp use applicative, coded, map-mk, mk
-
-mod Root where
-  pub from mathlib.Control.Traversable.Basic use traverse
-
-pub mod Equiv where
-  -- Given a functor `t`, a function `t' : U {ℓ} → Type ℓ`, and equivalences `t α ≃ t' α` for all
-  -- `α`, then every function `α → β` can be mapped to a function `t' α → t' β` functorially (see
-  -- `Equiv.functor`).
-  unfoldable pub map {ℓ} :
-      {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
-      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) ⦃funt : Lean.Functor t⦄
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ (f : α → β) (x : t' ⟨ α ⟩)
-      → t' ⟨ β ⟩
-  map eqv ⦃funt⦄ {α} {β} f x = ⟦ eqv ⟨ β ⟩ ⟧ (f <$>⟨ funt ⟩ ⟦ symm (eqv ⟨ α ⟩) ⟧ x)
-
-  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
-      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α)
-      ⦃funt : Lean.Functor t⦄ where
-    -- The function `map` transfers the functoriality of `t` to
-    -- `t'` using the equivalences `eqv`.
-    abbrev pub functor : Lean.Functor t'
-    functor = Lean.Functor.of_defaults λ α β. map eqv ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
-
-    pub id-map :
-        ⦃lft : LawfulFunctor t⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (x : t' ⟨ α ⟩) → map eqv id x ≡ x
-    unfolding map
-    id-map {α} x = rw (LawfulFunctor.id-map {f = t} {α = α}, apply_symm_apply)
-
-    pub comp-map :
-        ⦃lft : LawfulFunctor t⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ}
-        ⦃cγ : Coded γ⦄ (g : α → β) (h : β → γ) (x : t' ⟨ α ⟩)
-        → map eqv (h ∘ g) x ≡ map eqv h (map eqv g x)
-    unfolding map
-    comp-map {α} {β} {γ} g h x =
-        rw (symm_apply_apply, Lean.Functor.map-map {f = t} {α = α} {β = β} {γ = γ})
-
-  pub lawful_functor {ℓ} :
-      {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
-      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) ⦃funt : Lean.Functor t⦄
-      ⦃lft : LawfulFunctor t⦄
-      → LawfulFunctor t' ⦃funf = functor eqv⦄
-  lawful_functor eqv =
-      let instance f = functor eqv in
-      LawfulFunctor.intro (λ _ _. refl) (λ _. id-map eqv ⦃cα = _⦄)
-        λ _ _ _. comp-map eqv ⦃cα = _⦄ ⦃cβ = _⦄ ⦃cγ = _⦄
-
-  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
-      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) where
-    pub lawful_functor' :
-        ⦃funt : Lean.Functor t⦄ ⦃lft : LawfulFunctor t⦄ ⦃F : Lean.Functor t'⦄
-        (h₀ : (α : U {ℓ})
-          → let instance cα = α.coded in
-            (β : U {ℓ})
-            → let instance cβ = β.coded in
-              (f : α.carrier → β.carrier) → ◌<$>◌ {m = t'} f ≡ map eqv f)
-        (h₁ : (α β : U {ℓ}) (f : β.carrier)
-          → Lean.Functor-map_const {f = t'} ⦃cα = β.coded⦄ ⦃cβ = α.coded⦄ f
-            ≡ (map eqv ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ ∘ Function.const α.carrier) f)
-        → LawfulFunctor t'
-    lawful_functor' ⦃F⦄ h₀ h₁ =
-        let a : F.map ≡ (functor eqv).map =
-          fun_ext λ x. fun_ext λ y. fun_ext λ f. fun_ext λ _. rw (← h₀ x y f) in
-        let b : F.map_const ≡ (functor eqv).map_const =
-          fun_ext λ x. fun_ext λ y. fun_ext λ f. fun_ext λ _. rw (← h₁ y x f) in
-        let e : F ≡ functor eqv = λ i. record { map = a i; map_const = b i } in
-        rw e (lawful_functor eqv)
-
-    -- Like `map`, a function `t' : U {ℓ} → Type ℓ` can be given the structure of a traversable
-    -- functor using a traversable functor `t` and equivalences `t α ≃ t' α` for all α. See
-    -- `Equiv.traversable`.
-    unfoldable pub traverse :
-        ⦃trat : Traversable t⦄ {m : U {ℓ} → Type ℓ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄
-        ⦃appm : Applicative m⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄
-        (f : α → m ⟨ β ⟩) (x : t' ⟨ α ⟩)
-        → m ⟨ t' ⟨ β ⟩ ⟩
-    traverse {m} ⦃appm⦄ {α} {β} f x =
-        ⟦ eqv ⟨ β ⟩ ⟧
-        <$>⟨ appm.to_functor ⟩ Root.traverse {t = t} {m = m} f (⟦ symm (eqv ⟨ α ⟩) ⟧ x)
-
-  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
-      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α)
-      ⦃trat : Traversable t⦄ where
-    pub traverse_def :
-        {m : U {ℓ} → Type ℓ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃appm : Applicative m⦄ {α : Type ℓ}
-        ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ (f : α → m ⟨ β ⟩) (x : t' ⟨ α ⟩)
-        → traverse eqv {m = m} f x
-          ≡ ⟦ eqv ⟨ β ⟩ ⟧
-            <$>⟨ appm.to_functor ⟩ Root.traverse {t = t} {m = m} f (⟦ symm (eqv ⟨ α ⟩) ⟧ x)
-    unfolding traverse
-    traverse_def f x = refl
-
-    -- The function `traverse` transfers a traversable functor
-    -- instance across the equivalences `eqv`.
-    abbrev pub traversable : Traversable t'
-    traversable =
-        Traversable.of_defaults (λ α β. ◌<$>◌ ⦃funm = functor eqv⦄ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄)
-          λ m i α β. traverse eqv ⦃cm = λ a. (m a).coded⦄ ⦃appm = i⦄ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
-
-    pub id-traverse : ⦃ltt : LawfulTraversable t⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (x : t' ⟨ α ⟩)
-        → traverse eqv ⦃cm = λ a. a.coded⦄ (pure⟨ Id.monad.to_pure ⟩) x ≡ pure⟨ Id.monad.to_pure ⟩ x
-    unfolding traverse
-    id-traverse {α} x = rw (LawfulTraversable.id-traverse {t = t} {α = α}, apply_symm_apply)
-
-    pub traverse-eq-map-id :
-        ⦃ltt : LawfulTraversable t⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄
-        (f : α → β) (x : t' ⟨ α ⟩)
-        → traverse eqv ⦃cm = λ a. a.coded⦄ (pure⟨ Id.monad.to_pure ⟩ ∘ f) x
-          ≡ pure⟨ Id.monad.to_pure ⟩ (map eqv f x)
-    unfolding map traverse
-    traverse-eq-map-id {α} {β} f x =
-        rw (LawfulTraversable.traverse-eq-map-id {t = t} {α = α} {β = β})
-
-  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
-      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) ⦃trat : Traversable t⦄
-      ⦃ltt : LawfulTraversable t⦄ {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄
-      {G : U {ℓ} → Type ℓ} ⦃cG : (a : U {ℓ}) → Coded (G a)⦄ ⦃appF : Applicative F⦄
-      ⦃appG : Applicative G⦄ ⦃laF : LawfulApplicative F⦄ ⦃laG : LawfulApplicative G⦄ where
-    pub comp-traverse :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ} ⦃cγ : Coded γ⦄
-        (f : β → F ⟨ γ ⟩) (g : α → G ⟨ β ⟩) (x : t' ⟨ α ⟩)
-        → traverse eqv {m = λ a. Lean.Functor-Comp G F a.carrier ⦃cα = a.coded⦄}
-            ⦃cm = λ a. Lean.Functor.Comp.coded ⦃cα = a.coded⦄⦄
-            (Lean.Functor.Comp.mk ∘ ◌<$>◌ {m = G} f ∘ g)
-            x
-          ≡ Lean.Functor.Comp.mk
-              (traverse eqv {m = F} f <$>⟨ appG.to_functor ⟩ traverse eqv {m = G} g x)
-    comp-traverse f g x =
-        rw (traverse_def eqv, LawfulTraversable.comp-traverse, Lean.Functor.Comp.map-mk,
-            traverse_def eqv)
-          (simp (Lean.Functor.map-map, traverse_def eqv, symm_apply_apply) refl)
-
-    pub naturality :
-        (η : ApplicativeTransformation F G) {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄
-        (f : α → F ⟨ β ⟩) (x : t' ⟨ α ⟩)
-        → η.app ⟨ t' ⟨ β ⟩ ⟩ (traverse eqv {m = F} f x) ≡ traverse eqv {m = G} (η.app ⟨ β ⟩ ∘ f) x
-    unfolding traverse
-    naturality η {β} f x =
-        rw (ApplicativeTransformation.preserves_map η ⟦ eqv ⟨ β ⟩ ⟧,
-          LawfulTraversable.naturality η f)
-
-  mod _ {ℓ} {t : U {ℓ} → Type ℓ} ⦃ct : (a : U {ℓ}) → Coded (t a)⦄ {t' : U {ℓ} → Type ℓ}
-      ⦃ct' : (a : U {ℓ}) → Coded (t' a)⦄ (eqv : (α : U {ℓ}) → t α ≃ t' α) ⦃trat : Traversable t⦄
-      ⦃ltt : LawfulTraversable t⦄ where
-    -- The fact that `t` is a lawful traversable functor carries over the
-    -- equivalences to `t'`, with the traversable functor structure given by
-    -- `traversable`.
-    pub is_lawful_traversable : LawfulTraversable t' ⦃trat = traversable eqv⦄
-    is_lawful_traversable =
-        let instance itrat = traversable eqv in
-        LawfulTraversable.intro ⦃to_lawful_functor = lawful_functor eqv⦄
-          (λ _. id-traverse eqv ⦃cα = _⦄)
-          (λ _ _ i j k l _ _ _.
-            comp-traverse eqv ⦃cF = _⦄ ⦃cG = _⦄ ⦃appF = i⦄ ⦃appG = j⦄ ⦃laF = k⦄ ⦃laG = l⦄ ⦃cα = _⦄
-              ⦃cβ = _⦄ ⦃cγ = _⦄)
-          (λ _ _. traverse-eq-map-id eqv ⦃cα = _⦄ ⦃cβ = _⦄)
-          λ _ _ i j k l η _ _.
-            naturality eqv ⦃cF = _⦄ ⦃cG = _⦄ ⦃appF = i⦄ ⦃appG = j⦄ ⦃laF = k⦄ ⦃laG = l⦄ η ⦃cα = _⦄
-              ⦃cβ = _⦄
-
-    -- If the `Traversable t'` instance has the properties that `map`,
-    -- `LawfulFunctor.map-const`, and `traverse` are equal to the ones that come from
-    -- carrying the traversable functor structure from `t` over the
-    -- equivalences, then the fact that `t` is a lawful traversable functor
-    -- carries over as well.
-    pub is_lawful_traversable' :
-        ⦃trat' : Traversable t'⦄
-        (h₀ : (α : U {ℓ})
-          → let instance cα = α.coded in
-            (β : U {ℓ})
-            → let instance cβ = β.coded in
-              (f : α.carrier → β.carrier) → ◌<$>◌ {m = t'} f ≡ map eqv f)
-        (h₁ : (α β : U {ℓ}) (f : β.carrier)
-          → Lean.Functor-map_const {f = t'} ⦃cα = β.coded⦄ ⦃cβ = α.coded⦄ f
-            ≡ (map eqv ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ ∘ Function.const α.carrier) f)
-        (h₂ : (F : U {ℓ} → U {ℓ}) (i : Applicative λ a. (F a).carrier)
-          → let instance appF = i in
-            LawfulApplicative (λ a. (F a).carrier)
-            → (α β : U {ℓ})
-            → let instance cα = α.coded in
-              let instance cβ = β.coded in
-              (f : α.carrier → (F β).carrier)
-              → Root.traverse {t = t'} ⦃cm = λ a. (F a).coded⦄ f
-                ≡ traverse eqv ⦃cm = λ a. (F a).coded⦄ f)
-        → LawfulTraversable t'
-    is_lawful_traversable' h₀ h₁ h₂ =
-        let I = λ (a : U). let instance ca = Id'.coded ⦃c_type = a.coded⦄ in ⟨ Id' a.carrier ⟩ in
-        let M = Id.monad.to_applicative in
-        LawfulTraversable.intro ⦃to_lawful_functor = lawful_functor' eqv h₀ h₁⦄
-          (λ α.
-            let instance cα = α.coded in
-            λ _. rw (h₂ I M CommApplicative-to_lawful_applicative α α (pure ⦃i = Id.monad.to_pure⦄),
-              id-traverse _))
-          (λ F G i j.
-            let instance iinst = j.to_functor in
-            λ k l α.
-              let instance cα = α.coded in
-              λ β.
-                let instance cβ = β.coded in
-                λ γ.
-                  let instance cγ = γ.coded in
-                  λ x x' x''.
-                    rw
-                      (h₂
-                          (λ a.
-                            ⟨◌⟩
-                              (Lean.Functor-Comp (λ a. (G a).carrier) (λ a. (F a).carrier)
-                                ⦃cG = λ a. (F a).coded⦄ a.carrier ⦃cα = a.coded⦄)
-                              ⦃c = Lean.Functor.Comp.coded ⦃cF = λ a. (G a).coded⦄ ⦃cG = _⦄
-                                ⦃cα = a.coded⦄⦄)
-                          (Lean.Functor.Comp.applicative ⦃cG = λ a. (F a).coded⦄ ⦃appF = j⦄
-                            ⦃appG = i⦄)
-                          (Lean.Functor.Comp.lawful_applicative ⦃cF = λ a. (G a).coded⦄
-                            ⦃cG = λ a. (F a).coded⦄ ⦃appF = j⦄ ⦃appG = i⦄ ⦃laF = l⦄ ⦃laG = k⦄)
-                          α γ
-                          (Lean.Functor.Comp.mk ⦃cG = _⦄
-                            ∘ ◌<$>◌ {m = λ a. (G a).carrier} ⦃cβ = (F γ).coded⦄ x
-                            ∘ x'),
-                        comp-traverse eqv ⦃cF = λ a. (F a).coded⦄ ⦃cG = λ a. (G a).coded⦄ ⦃appF = i⦄
-                          ⦃appG = j⦄ ⦃laF = k⦄ ⦃laG = l⦄,
-                        h₂ F i k β γ x, h₂ G j l α β x'))
-          (λ α.
-            let instance cα = α.coded in
-            λ β x _.
-              rw
-                (h₂ I M CommApplicative-to_lawful_applicative α β
-                    (pure ⦃i = Id.monad.to_pure⦄ ⦃cα = β.coded⦄ ∘ x),
-                  traverse-eq-map-id eqv, h₀ α β x))
-          λ F G i j.
-            let instance iinst = j.to_functor in
-            λ k l x x' x'' x₃ x₄. rw (h₂ F i k x' x'' x₃,
-              naturality eqv ⦃cF = λ a. (F a).coded⦄ ⦃cG = λ a. (G a).coded⦄ ⦃appF = i⦄ ⦃appG = j⦄
-                ⦃laF = k⦄ ⦃laG = l⦄ x ⦃cα = x'.coded⦄ ⦃cβ = x''.coded⦄ x₃ x₄,
-              h₂ G j l x' x'' (x.app x'' ∘ x₃))

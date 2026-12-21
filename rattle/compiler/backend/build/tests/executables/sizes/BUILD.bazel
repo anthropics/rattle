@@ -1,15 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
 
-# Not proved, so run it only in a sandbox.
-printing_test(
-    name = "optimized_sizes",
-    const_eval = True,
-    in_source = True,
-    proved = False,
-    deps = [
         "//compiler/backend/abi/layout",
         "//compiler/backend/build/tests/executables/corpus:program_corpus",
         "//compiler/backend/build:backend",
@@ -24,4 +14,14 @@ printing_test(
         "//compiler/pool",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    in_source = True,
+    name = "optimized_sizes",
+    proved = False,
+# Copyright 2026 Anthropic PBC
+# Not proved, so run it only in a sandbox.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//compiler/test-harness:defs.bzl", "printing_test")
+printing_test(

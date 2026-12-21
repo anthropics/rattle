@@ -1,51 +1,220 @@
--- Copyright (c) 2021 Noam Atar. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Noam Atar
--- Modified by Anthropic, 2026-12-13
---
--- # Prime ideals
---
--- ## Main definitions
---
--- Throughout this file, `P` is at least a preorder, but some sections require more
--- structure, such as a bottom element, a top element, or a join-semilattice structure.
---
--- - `Order.Ideal.PrimePair`: A pair of an `Order.Ideal` and an `Order.PFilter` which form a
---   partition of `P`. This is useful as giving the data of a prime ideal is the same as giving the
---   data of a prime filter.
--- - `Order.Ideal.IsPrime`: a predicate for prime ideals. Dual to the notion of a prime filter.
--- - `Order.PFilter.IsPrime`: a predicate for prime filters. Dual to the notion of a prime ideal.
---
--- ## References
---
--- - <https://en.wikipedia.org/wiki/Ideal_(order_theory)>
---
--- ## Tags
---
--- ideal, prime
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Prelude.Or
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.BooleanAlgebra.Defs use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          (dec (compl-mem_of_not_mem primeI λ a. c (dec a))))))))
+                      le_of_lt {a = I} (dec k)
+                      ⬝ _
+                      ⬝ IsLowerSet.unfold (lower I) _ _ (inf-le_right {α = P})
+                    (dec (
+                    (dec (IsLowerSet.unfold (lower J) y _ (inf-le_right {α = P}) b))
+                    (IsMaximal-proper (lt-sup-principal_of_not_mem {I = I} hx)) y)))
+                  (IsLowerSet.unfold (lower I) (x ⊓ y) b (le-inf hb (rw hy le-sup_right)) hxy))))
+                  (Set.eq-univ_iff_forall.0
+                  sup-mem hxy (IsLowerSet.unfold (lower I) (x ᶜ) (y ⊓ x ᶜ) inf-le_right hxc_i) in
+                  sup-mem {x = x ⊓ y} {y = x ⊓ y ᶜ} {s = J}
+                (dec (in_all λ h. or_elim (hI x y (dec h)) (λ h. a ⬝ h) λ h. b ⬝ h), (inf-le_left,
+                inf-le_right))) ∣₁)
+                let ass : x ⊓ y ⊔ y ⊓ x ᶜ ∈ I =
+                let hxc_i = Or.resolve_left (h x) hxI in
+                OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌ in
+                rw (inf_comm x y, sup-inf-inf-compl) at ass
+                rw sup-inf-inf-compl at (
+                subst (λ (s : Set P). y ∈ s) (coe-sup-eq {I = I} {J = principal x})
+                sup-mem {s = I} ha
+              (dec (
+              (DirectedOn.fold λ x a y b. ∣ (x ⊓ y,
+              (in_all₃ λ J k x. obtain (Set.exists_of_ssubset {s = ⟦ I ⟧} (dec k)) λ y (b, c).
+              (IsProper.iff _).1 (Set.Nonempty.compl.0 (rw compl-I-eq-F (PFilter.nonempty _)))
+              (PFilter.inf-mem {F = IsPFilter.to_pfilter hI.compl_filter'} (enc a) (enc b)) h
+              IsCompl.compl;
+              unfold DFunLike.coe Equiv.refl IsIdeal.to_ideal IsPFilter.to_pfilter OrderDual.of_dual
+              λ (a : P) (ha, r). obtain r λ b (hb, hy). rw hy (
+              λ _ _. mem-compl_of_ge)
+              λ x y hxy hxI.
+            dec {P = ¬ (x ⊓ y ∈ I)}
+            IsPFilter.of_def (Set.Nonempty.compl.1 ((IsProper.iff _).0 proI))
+            let a : ¬ (x ∈ I) = λ z. n (or_inl z) in
+            let b : ¬ (y ∈ I) = λ z. n (or_inr z) in
+            obtain {P = λ a. a ∈ I × ∃ λ (j : P). j ∈ principal x × y ≡ a ⊔ j}
+            OrderDual.to_dual Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+            simp (iff_mem-or-mem, or_iff_not_imp_left)
+            simp (IsMaximal.iffᵖ, is_true primeI.to_is_proper, Set.eq-univ_iff_forallᵖ, true-and)
+            {I : Ideal P} ⦃proI : IsProper I⦄ (h : (x : P) → x ∈ I ∨₁ x ᶜ ∈ I) → IsPrime I
+            {I : Ideal P} ⦃proI : IsProper I⦄ → IsPrime I ↔ ((x : P) → x ∈ I ∨₁ x ᶜ ∈ I)
+            ⦃proI : IsProper I⦄ (hI : (x y : P) → x ⊓ y ∈ I → x ∈ I ∨₁ y ∈ I) → IsPrime I
+            ⦃proI : IsProper I⦄ → IsPrime I ↔ ((x y : P) → x ⊓ y ∈ I → x ∈ I ∨₁ y ∈ I)
+          compl-F-eq-I = sym (IsCompl.eq-compl (IsCompl-I-F IF))
+          compl-I-eq-F = IsCompl.compl-eq (IsCompl-I-F IF)
+          compl_filter' = compl_filter;
+          disjoint = IF.is_compl_I_F'.disjoint'
+          F = F;
+          F = IsPFilter.to_pfilter h.compl_filter';
+          F-union-I = IsCompl.sup-eq-top (IsCompl.symm (IsCompl-I-F IF))
+          I = I;
+          I = IsIdeal.to_ideal (compl-IsIdeal ⦃i = h⦄);
+          I-IsProper =
+          I-union-F = IsCompl.sup-eq-top (IsCompl-I-F IF)
+          is_compl_I_F' =
+          is_compl_I_F' = unfold IsIdeal.to_ideal SetLike.coe in IsCompl.symm IsCompl.compl;
+          IsPrime.mk ⦃to_is_proper = I-IsProper IF⦄ (rw (compl-I-eq-F IF) (PFilter.is_pfilter IF.F))
+          pub compl-F-eq-I : ⟦ IF.F ⟧ ᶜ ≡ ⟦ IF.I ⟧
+          pub compl-I-eq-F : ⟦ IF.I ⟧ ᶜ ≡ ⟦ IF.F ⟧
+          pub disjoint : Disjoint ⟦ IF.I ⟧ ⟦ IF.F ⟧
+          pub F-union-I : ⟦ IF.F ⟧ ∪ ⟦ IF.I ⟧ ≡ Set.univ
+          pub I-IsProper : IsProper IF.I
+          pub I-union-F : ⟦ IF.I ⟧ ∪ ⟦ IF.F ⟧ ≡ Set.univ
+          simp not-or λ (hx, hn) hxy. hn (
+          to_is_proper = to_is_proper;
+          {P : Type ℓ} ⦃cP : Coded P⦄ ⦃lP : DistribLattice P⦄ {I : Ideal P}
+          {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (IF : PrimePair P) → IsPrime IF.I
+          {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (IF : PrimePair P) → PFilter.IsPrime IF.F
+          → IsPrime I
+          ⦃maxI : Ideal-IsMaximal I⦄
+        -- `IsPrime`.
+        -- `IsPrime`.
+        -- Create an element of type `Ideal.PrimePair` from a filter satisfying the predicate
+        -- Create an element of type `PrimePair` from an ideal satisfying the predicate
+        : Type 0 where
+        : Type ℓ where
+        coded = hlevel (codes, Order.Ideal.coded, PFilter.coded)
+        compl-filter ⦃i⦄ = dec i.compl_filter'
+        compl-IsIdeal ⦃i⦄ = i.compl_ideal'
+        compl-mem_of_not_mem hI hxnI = Or.resolve_left (mem-or-compl-mem hI) hxnI
+        encodes = by_prf λ x _ _. x
+        encodes = by_prf λ x _ _. x
+        iff F = (λ a. let x = a in compl-IsIdeal ⦃i = x⦄, mk)
+        iff I = (λ h. (h.to_is_proper, h.compl_filter'), λ h. mk ⦃to_is_proper = h.0⦄ h.1)
+        iff_mem-or-compl-mem = (λ h _. mem-or-compl-mem h, of_mem-or-compl-mem)
+        iff_mem-or-mem = (λ hI _ _. mem-or-mem hI, of_mem-or-mem)
+        instance abbrev pub encodes : Enc (IsPrime I)
+        instance abbrev pub encodes : {F : PFilter P} → Enc (IsPrime F)
+        instance pub coded : Coded (PrimePair P)
+        instance pub mere : Mere (IsPrime I)
+        instance pub mere : {F : PFilter P} → Mere (IsPrime F)
+        is_maximal {I} ⦃primeI⦄ = dec (
+        IsCompl-I-F p = p.is_compl_I_F'
+        IsProper, bot-mem, coded, coe-sup-eq, is_ideal, lower, lt-sup-principal_of_not_mem,
+        mem-compl_of_ge, sup-mem
+        mem-or-compl-mem {I} hI = mem-or-mem hI (rw (inf-compl-eq-bot {α = P} {a = _}) (bot-mem I))
+        mem-or-mem hI {x} {y} h = suppose_not λ n.
+        mere = Root.mere λ x _ _. x
+        mere = Root.mere λ x _ _. x
+        mk compl_ideal = record { compl_ideal' = compl_ideal }
+        mk ⦃to_is_proper⦄ compl_filter = record {
+        mod _ (IF : PrimePair P) where
+        of_mem-or-compl-mem {I} h =
+        of_mem-or-mem ⦃proI⦄ hI = mk (
+        pub compl-filter : {I : Ideal P} ⦃i : IsPrime I⦄ → IsPFilter (⟦ I ⟧ ᶜ)
+        pub compl-IsIdeal : {F : PFilter P} ⦃i : IsPrime F⦄ → IsIdeal (⟦ F ⟧ ᶜ)
+        pub compl-mem_of_not_mem : {x : P} {I : Ideal P} (hI : IsPrime I) (hxnI : x ∉ I) → x ᶜ ∈ I
+        pub iff : (F : PFilter P) → IsPrime F ↔ IsIdeal (⟦ F ⟧ ᶜ)
+        pub iff : (I : Ideal P) → IsPrime I ↔ IsProper I × IsPFilter (⟦ I ⟧ ᶜ)
+        pub iff_mem-or-compl-mem :
+        pub iff_mem-or-mem :
+        pub is_maximal : {I : Ideal P} ⦃primeI : IsPrime I⦄ → Ideal-IsMaximal I
+        pub IsCompl-I-F : (p : PrimePair P) → IsCompl ⟦ p.I ⟧ ⟦ p.F ⟧
+        pub mem-or-compl-mem : {x : P} {I : Ideal P} (hI : IsPrime I) → x ∈ I ∨₁ x ᶜ ∈ I
+        pub mem-or-mem : (hI : IsPrime I) {x y : P} → x ⊓ y ∈ I → x ∈ I ∨₁ y ∈ I
+        pub mk : {F : PFilter P} (compl_ideal : IsIdeal (⟦ F ⟧ ᶜ)) → IsPrime F
+        pub mk : ⦃to_is_proper : IsProper I⦄ (compl_filter : IsPFilter (⟦ I ⟧ ᶜ)) → IsPrime I
+        pub of_mem-or-compl-mem :
+        pub of_mem-or-mem :
+        to_prime_pair {F} h = record {
+        to_prime_pair {I} h = record {
+        unfoldable pub to_prime_pair : {F : PFilter P} (h : IsPrime F) → Ideal.PrimePair P
+        unfoldable pub to_prime_pair : {I : Ideal P} (h : IsPrime I) → PrimePair P
+        unfolding DFunLike.coe Equiv.refl IsIdeal.to_ideal IsPFilter.to_pfilter OrderDual.of_dual
+        unfolding Set ◌∈ᵖ◌
+        unfolding Set.Subsetᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding ◌∈ᵖ◌
+        {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ {I : Ideal P} ⦃i : IsPrime I⦄ → IsProper I
+        }
+        }
+        }
+      F-IsPrime IF = PFilter.IsPrime.mk (rw compl-F-eq-I (is_ideal IF.I))
+      I-IsPrime IF =
+      instance pub is_prime {ℓ} :
+      is_prime {P} {I} = IsPrime.iff_mem-or-mem.1 λ x y. Contrapose.contrapose₁ (
+      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃algP : BooleanAlgebra P⦄ where
+      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃lP : SemilatticeInf P⦄ {I : Ideal P} where
+      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ where
+      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ where
+      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ where
+      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ {I : Ideal P} where
+      pub compl_filter' : IsPFilter (⟦ I ⟧ ᶜ)
+      pub compl_ideal' : IsIdeal (⟦ F ⟧ ᶜ)
+      pub F : PFilter P
+      pub F-IsPrime {ℓ} :
+      pub from mathlib.Order.Ideal.Order.Ideal.IsMaximal use IsMaximal-proper, iffᵖ
+      pub from mathlib.Order.Ideal.Order.Ideal.IsProper use iff
+      pub I : Ideal P
+      pub I-IsPrime {ℓ} :
+      pub is_compl_I_F' : IsCompl ⟦ I ⟧ ⟦ F ⟧
+      pub open to_is_proper use *
+      pub to_is_proper : IsProper I
+      unfolding principal Set Set.Iic SetLike.coe ◌∈ᵖ◌
+    -- A filter `F` is prime if its complement is an ideal.
+    -- A pair of an `Order.Ideal` and an `Order.PFilter` which form a partition of `P`.
+    -- An ideal `I` is prime if its complement is a filter.
+    abbrev pub IsPrimeᵖ {ℓ} : {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (F : PFilter P) → Ω
+    abbrev pub IsPrimeᵖ {ℓ} : {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (I : Ideal P) → Ω
+    BiheytingAlgebra-to_heyting_algebra, BooleanAlgebra-to_biheyting_algebra,
     BooleanAlgebra, BooleanAlgebra-to_bounded_order, BooleanAlgebra-to_compl,
     BooleanAlgebra-to_distrib_lattice
-use mathlib.Order.Defs.Unbundled.IsLowerSet
-from mathlib.Order.Directed use SemilatticeInf-is_codirected_order
-use mathlib.Order.Directed.DirectedOn
-from mathlib.Order.Ideal use
-    Order-Ideal-IsMaximal-encodes, Order-Ideal-IsMaximal-to_is_proper, Order-Ideal-IsProper-encodes,
-    Order-Ideal-coded, Order-Ideal-partial_order, Order-Ideal-set_like, Order-Ideal-set_like-coe
-use mathlib.Order.OrderDual.OrderDual
-from mathlib.Order.PFilter use Order-PFilter-coded, Order-PFilter-set_like-coe
-from mathlib.Prelude.Base use
     Coded, Enc, Mere, by_prf, codes, dec, enc, in_all, in_all₃, is_true, obtain, or_elim, or_inl,
-    or_inr, subst, suppose_not, sym, Ω, ∃, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∨₁◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌,
-    ◌⊔◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_heyting_algebra, BooleanAlgebra-to_biheyting_algebra,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
     CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
@@ -53,288 +222,119 @@ from mathlib.Prelude.Basic use
     ConditionallyCompleteLattice-to_lattice,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderSup-to_partial_order, Disjoint, DistribLattice,
+    encodes as Order-Ideal-IsPrime-encodes, mere as Order-Ideal-IsPrime-mere
+    encodes as Order-PFilter-IsPrime-encodes, mere as Order-PFilter-IsPrime-mere
+    from IsMaximal use is_prime as IsMaximal-is_prime
+    from IsPrime use encodes as IsPrime-encodes, mere as IsPrime-mere
+    from IsPrime use encodes as IsPrime-encodes, mere as IsPrime-mere
+    from PrimePair use coded as PrimePair-coded
     HeytingAlgebra-to_order_bot, IsCompl, Order-Frame-to_heyting_algebra, Preorder, SemilatticeInf,
+    instance pub IsPrime-to_is_proper {ℓ} :
+    IsPrime-to_is_proper ⦃i⦄ = i.to_is_proper
+    IsPrimeᵖ F = ⟪ IsPrime F ⟫
+    IsPrimeᵖ I = ⟪ IsPrime I ⟫
+    le-inf, le-sup_right, le_of_lt, not-or, or_iff_not_imp_left, sup-inf-inf-compl, true-and, ◌ᶜ
+    or_inr, subst, suppose_not, sym, Ω, ∃, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∨₁◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌,
+    Order-Ideal-coded, Order-Ideal-partial_order, Order-Ideal-set_like, Order-Ideal-set_like-coe
+    Order-Ideal-IsMaximal-encodes, Order-Ideal-IsMaximal-to_is_proper, Order-Ideal-IsProper-encodes,
+    pub from mathlib.Order.BooleanAlgebra.Set.Set.Nonempty use compl
+    pub from mathlib.Order.Ideal.Order.Ideal use
+    pub from mathlib.Order.PFilter.Order.IsPFilter use of_def
+    pub from mathlib.Order.PFilter.Order.PFilter use coded, inf-mem, is_pfilter, nonempty
+    pub mod IsMaximal where
+    pub mod IsMaximal where
+    pub mod IsPrime where
+    pub mod IsPrime where
+    pub mod IsPrime where
+    pub mod IsPrime where
+    pub mod IsPrime where
+    pub mod IsProper where
+    pub mod PrimePair where
+    pub mod PrimePair where
+    pub mod PrimePair where
+    pub record IsPrime {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (F : PFilter P)
+    pub record IsPrime {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (I : Ideal P)
+    pub record PrimePair {ℓ} (P : Type ℓ) ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ : Type ℓ where
     SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Set-boolean_algebra,
     Set-bounded_order, Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_membership,
     Set-has_union, SetLike-has_membership, inf-compl-eq-bot, inf-le_left, inf-le_right, inf_comm,
-    le-inf, le-sup_right, le_of_lt, not-or, or_iff_not_imp_left, sup-inf-inf-compl, true-and, ◌ᶜ
-use mathlib.Tactic.Contrapose.Contrapose
-mod IsCompl where
+    unfoldable pub from mathlib.Order.Ideal.Order.Ideal use principal
+    unfoldable pub from mathlib.Order.Ideal.Order.IsIdeal use to_ideal
+    unfoldable pub from mathlib.Order.PFilter.Order.IsPFilter use to_pfilter
+    ◌⊔◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+  from Ideal use IsPrime-to_is_proper as Ideal-IsPrime-to_is_proper
+  from Ideal.IsMaximal use is_prime as Ideal-IsMaximal-is_prime
+  from Ideal.IsPrime use encodes as Ideal-IsPrime-encodes, mere as Ideal-IsPrime-mere
+  from Ideal.PrimePair use coded as Ideal-PrimePair-coded
+  from PFilter.IsPrime use encodes as PFilter-IsPrime-encodes, mere as PFilter-IsPrime-mere
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall, eq-univ_iff_forallᵖ, exists_of_ssubset
+  pub from mathlib.Data.Set.Defs.Set use univ
   pub from mathlib.Order.BooleanAlgebra.Basic.IsCompl use compl
   pub from mathlib.Order.Disjoint.IsCompl use sup-eq-top, symm
   pub from mathlib.Order.Heyting.Basic.IsCompl use compl-eq, eq-compl
-
-pub mod Order where
   pub from mathlib.Order.Ideal.Order use Ideal, IsIdeal
   pub from mathlib.Order.Ideal.Order.Ideal use IsMaximal as Ideal-IsMaximal
   pub from mathlib.Order.PFilter.Order use IsPFilter, PFilter
-
+  pub from mathlib.Prelude.Base use mere
   pub mod Ideal where
-    pub from mathlib.Order.Ideal.Order.Ideal use
-        IsProper, bot-mem, coded, coe-sup-eq, is_ideal, lower, lt-sup-principal_of_not_mem,
-        mem-compl_of_ge, sup-mem
-    unfoldable pub from mathlib.Order.Ideal.Order.Ideal use principal
-
-    pub mod IsMaximal where
-      pub from mathlib.Order.Ideal.Order.Ideal.IsMaximal use IsMaximal-proper, iffᵖ
-
-    pub mod IsProper where
-      pub from mathlib.Order.Ideal.Order.Ideal.IsProper use iff
-
+  pub mod Ideal where
+  pub mod Ideal where
   pub mod IsIdeal where
-    unfoldable pub from mathlib.Order.Ideal.Order.IsIdeal use to_ideal
-
   pub mod IsPFilter where
-    pub from mathlib.Order.PFilter.Order.IsPFilter use of_def
-    unfoldable pub from mathlib.Order.PFilter.Order.IsPFilter use to_pfilter
-
+  pub mod Nonempty where
   pub mod PFilter where
-    pub from mathlib.Order.PFilter.Order.PFilter use coded, inf-mem, is_pfilter, nonempty
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall, eq-univ_iff_forallᵖ, exists_of_ssubset
-  pub from mathlib.Data.Set.Defs.Set use univ
+  pub mod PFilter where
   unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
   unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic
-
-  pub mod Nonempty where
-    pub from mathlib.Order.BooleanAlgebra.Set.Set.Nonempty use compl
-
+--
+--
+--
+--
+--
+--
+--
+--
+--   data of a prime filter.
+--   partition of `P`. This is useful as giving the data of a prime ideal is the same as giving the
+-- # Prime ideals
+-- ## Main definitions
+-- ## References
+-- ## Tags
+-- - <https://en.wikipedia.org/wiki/Ideal_(order_theory)>
+-- - `Order.Ideal.IsPrime`: a predicate for prime ideals. Dual to the notion of a prime filter.
+-- - `Order.Ideal.PrimePair`: A pair of an `Order.Ideal` and an `Order.PFilter` which form a
+-- - `Order.PFilter.IsPrime`: a predicate for prime filters. Dual to the notion of a prime ideal.
+-- Authors: Noam Atar
+-- Copyright (c) 2021 Noam Atar. All rights reserved.
+-- ideal, prime
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- structure, such as a bottom element, a top element, or a join-semilattice structure.
+-- Throughout this file, `P` is at least a preorder, but some sections require more
+-- ── rulesets
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Order.BooleanAlgebra.Defs use
+from mathlib.Order.Directed use SemilatticeInf-is_codirected_order
+from mathlib.Order.Ideal use
+from mathlib.Order.PFilter use Order-PFilter-coded, Order-PFilter-set_like-coe
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod IsCompl where
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-pub mod Order where
-  pub mod Ideal where
-    -- A pair of an `Order.Ideal` and an `Order.PFilter` which form a partition of `P`.
-    pub record PrimePair {ℓ} (P : Type ℓ) ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ : Type ℓ where
-      pub I : Ideal P
-      pub F : PFilter P
-      pub is_compl_I_F' : IsCompl ⟦ I ⟧ ⟦ F ⟧
-
-    pub mod PrimePair where
-      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ where
-        instance pub coded : Coded (PrimePair P)
-        coded = hlevel (codes, Order.Ideal.coded, PFilter.coded)
-
-        pub IsCompl-I-F : (p : PrimePair P) → IsCompl ⟦ p.I ⟧ ⟦ p.F ⟧
-        IsCompl-I-F p = p.is_compl_I_F'
-
-        mod _ (IF : PrimePair P) where
-          pub compl-I-eq-F : ⟦ IF.I ⟧ ᶜ ≡ ⟦ IF.F ⟧
-          compl-I-eq-F = IsCompl.compl-eq (IsCompl-I-F IF)
-
-          pub compl-F-eq-I : ⟦ IF.F ⟧ ᶜ ≡ ⟦ IF.I ⟧
-          compl-F-eq-I = sym (IsCompl.eq-compl (IsCompl-I-F IF))
-
-          pub I-IsProper : IsProper IF.I
-          I-IsProper =
-              (IsProper.iff _).1 (Set.Nonempty.compl.0 (rw compl-I-eq-F (PFilter.nonempty _)))
-
-          pub disjoint : Disjoint ⟦ IF.I ⟧ ⟦ IF.F ⟧
-          disjoint = IF.is_compl_I_F'.disjoint'
-
-          pub I-union-F : ⟦ IF.I ⟧ ∪ ⟦ IF.F ⟧ ≡ Set.univ
-          I-union-F = IsCompl.sup-eq-top (IsCompl-I-F IF)
-
-          pub F-union-I : ⟦ IF.F ⟧ ∪ ⟦ IF.I ⟧ ≡ Set.univ
-          F-union-I = IsCompl.sup-eq-top (IsCompl.symm (IsCompl-I-F IF))
-
-    from PrimePair use coded as PrimePair-coded
-
-    -- An ideal `I` is prime if its complement is a filter.
-    pub record IsPrime {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (I : Ideal P)
-        : Type ℓ where
-      pub to_is_proper : IsProper I
-      pub open to_is_proper use *
-      pub compl_filter' : IsPFilter (⟦ I ⟧ ᶜ)
-
-    abbrev pub IsPrimeᵖ {ℓ} : {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (I : Ideal P) → Ω
-    IsPrimeᵖ I = ⟪ IsPrime I ⟫
-
-    pub mod IsPrime where
-      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ {I : Ideal P} where
-        instance abbrev pub encodes : Enc (IsPrime I)
-        encodes = by_prf λ x _ _. x
-
-        instance pub mere : Mere (IsPrime I)
-        mere = Root.mere λ x _ _. x
-
-        pub mk : ⦃to_is_proper : IsProper I⦄ (compl_filter : IsPFilter (⟦ I ⟧ ᶜ)) → IsPrime I
-        mk ⦃to_is_proper⦄ compl_filter = record {
-          to_is_proper = to_is_proper;
-          compl_filter' = compl_filter;
-        }
-
-    from IsPrime use encodes as IsPrime-encodes, mere as IsPrime-mere
-
-    instance pub IsPrime-to_is_proper {ℓ} :
-        {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ {I : Ideal P} ⦃i : IsPrime I⦄ → IsProper I
-    IsPrime-to_is_proper ⦃i⦄ = i.to_is_proper
-
-    pub mod IsPrime where
-      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ where
-        pub iff : (I : Ideal P) → IsPrime I ↔ IsProper I × IsPFilter (⟦ I ⟧ ᶜ)
-        iff I = (λ h. (h.to_is_proper, h.compl_filter'), λ h. mk ⦃to_is_proper = h.0⦄ h.1)
-
-        pub compl-filter : {I : Ideal P} ⦃i : IsPrime I⦄ → IsPFilter (⟦ I ⟧ ᶜ)
-        compl-filter ⦃i⦄ = dec i.compl_filter'
-
-        -- Create an element of type `PrimePair` from an ideal satisfying the predicate
-        -- `IsPrime`.
-        unfoldable pub to_prime_pair : {I : Ideal P} (h : IsPrime I) → PrimePair P
-        to_prime_pair {I} h = record {
-          I = I;
-          F = IsPFilter.to_pfilter h.compl_filter';
-          is_compl_I_F' =
-              unfold DFunLike.coe Equiv.refl IsIdeal.to_ideal IsPFilter.to_pfilter OrderDual.of_dual
-                OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌ in
-              IsCompl.compl;
-        }
-
-    pub mod PrimePair where
-      pub I-IsPrime {ℓ} :
-          {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (IF : PrimePair P) → IsPrime IF.I
-      I-IsPrime IF =
-          IsPrime.mk ⦃to_is_proper = I-IsProper IF⦄ (rw (compl-I-eq-F IF) (PFilter.is_pfilter IF.F))
-
-    pub mod IsPrime where
-      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃lP : SemilatticeInf P⦄ {I : Ideal P} where
-        pub mem-or-mem : (hI : IsPrime I) {x y : P} → x ⊓ y ∈ I → x ∈ I ∨₁ y ∈ I
-        unfolding DFunLike.coe Equiv.refl IsIdeal.to_ideal IsPFilter.to_pfilter OrderDual.of_dual
-            OrderDual.to_dual Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-        mem-or-mem hI {x} {y} h = suppose_not λ n.
-            let a : ¬ (x ∈ I) = λ z. n (or_inl z) in
-            let b : ¬ (y ∈ I) = λ z. n (or_inr z) in
-            dec {P = ¬ (x ⊓ y ∈ I)}
-              (PFilter.inf-mem {F = IsPFilter.to_pfilter hI.compl_filter'} (enc a) (enc b)) h
-
-        pub of_mem-or-mem :
-            ⦃proI : IsProper I⦄ (hI : (x y : P) → x ⊓ y ∈ I → x ∈ I ∨₁ y ∈ I) → IsPrime I
-        unfolding Set ◌∈ᵖ◌
-        of_mem-or-mem ⦃proI⦄ hI = mk (
-            IsPFilter.of_def (Set.Nonempty.compl.1 ((IsProper.iff _).0 proI))
-              (DirectedOn.fold λ x a y b. ∣ (x ⊓ y,
-                (dec (in_all λ h. or_elim (hI x y (dec h)) (λ h. a ⬝ h) λ h. b ⬝ h), (inf-le_left,
-                inf-le_right))) ∣₁)
-              λ _ _. mem-compl_of_ge)
-
-        pub iff_mem-or-mem :
-            ⦃proI : IsProper I⦄ → IsPrime I ↔ ((x y : P) → x ⊓ y ∈ I → x ∈ I ∨₁ y ∈ I)
-        iff_mem-or-mem = (λ hI _ _. mem-or-mem hI, of_mem-or-mem)
-
-    pub mod IsMaximal where
-      instance pub is_prime {ℓ} :
-          {P : Type ℓ} ⦃cP : Coded P⦄ ⦃lP : DistribLattice P⦄ {I : Ideal P}
-          ⦃maxI : Ideal-IsMaximal I⦄
-          → IsPrime I
-      unfolding principal Set Set.Iic SetLike.coe ◌∈ᵖ◌
-      is_prime {P} {I} = IsPrime.iff_mem-or-mem.1 λ x y. Contrapose.contrapose₁ (
-          simp not-or λ (hx, hn) hxy. hn (
-            obtain {P = λ a. a ∈ I × ∃ λ (j : P). j ∈ principal x × y ≡ a ⊔ j}
-              (dec (
-                subst (λ (s : Set P). y ∈ s) (coe-sup-eq {I = I} {J = principal x})
-                  (Set.eq-univ_iff_forall.0
-                    (IsMaximal-proper (lt-sup-principal_of_not_mem {I = I} hx)) y)))
-              λ (a : P) (ha, r). obtain r λ b (hb, hy). rw hy (
-                sup-mem {s = I} ha
-                  (IsLowerSet.unfold (lower I) (x ⊓ y) b (le-inf hb (rw hy le-sup_right)) hxy))))
-
-    from IsMaximal use is_prime as IsMaximal-is_prime
-
-    pub mod IsPrime where
-      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃algP : BooleanAlgebra P⦄ where
-        pub mem-or-compl-mem : {x : P} {I : Ideal P} (hI : IsPrime I) → x ∈ I ∨₁ x ᶜ ∈ I
-        mem-or-compl-mem {I} hI = mem-or-mem hI (rw (inf-compl-eq-bot {α = P} {a = _}) (bot-mem I))
-
-        pub compl-mem_of_not_mem : {x : P} {I : Ideal P} (hI : IsPrime I) (hxnI : x ∉ I) → x ᶜ ∈ I
-        compl-mem_of_not_mem hI hxnI = Or.resolve_left (mem-or-compl-mem hI) hxnI
-
-        pub of_mem-or-compl-mem :
-            {I : Ideal P} ⦃proI : IsProper I⦄ (h : (x : P) → x ∈ I ∨₁ x ᶜ ∈ I) → IsPrime I
-        unfolding ◌∈ᵖ◌
-        of_mem-or-compl-mem {I} h =
-            simp (iff_mem-or-mem, or_iff_not_imp_left)
-              λ x y hxy hxI.
-                let hxc_i = Or.resolve_left (h x) hxI in
-                let ass : x ⊓ y ⊔ y ⊓ x ᶜ ∈ I =
-                  sup-mem hxy (IsLowerSet.unfold (lower I) (x ᶜ) (y ⊓ x ᶜ) inf-le_right hxc_i) in
-                rw (inf_comm x y, sup-inf-inf-compl) at ass
-
-        pub iff_mem-or-compl-mem :
-            {I : Ideal P} ⦃proI : IsProper I⦄ → IsPrime I ↔ ((x : P) → x ∈ I ∨₁ x ᶜ ∈ I)
-        iff_mem-or-compl-mem = (λ h _. mem-or-compl-mem h, of_mem-or-compl-mem)
-
-        pub is_maximal : {I : Ideal P} ⦃primeI : IsPrime I⦄ → Ideal-IsMaximal I
-        unfolding Set.Subsetᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-        is_maximal {I} ⦃primeI⦄ = dec (
-            simp (IsMaximal.iffᵖ, is_true primeI.to_is_proper, Set.eq-univ_iff_forallᵖ, true-and)
-              (in_all₃ λ J k x. obtain (Set.exists_of_ssubset {s = ⟦ I ⟧} (dec k)) λ y (b, c).
-                rw sup-inf-inf-compl at (
-                  sup-mem {x = x ⊓ y} {y = x ⊓ y ᶜ} {s = J}
-                    (dec (IsLowerSet.unfold (lower J) y _ (inf-le_right {α = P}) b))
-                    (dec (
-                      le_of_lt {a = I} (dec k)
-                      ⬝ _
-                      ⬝ IsLowerSet.unfold (lower I) _ _ (inf-le_right {α = P})
-                          (dec (compl-mem_of_not_mem primeI λ a. c (dec a))))))))
-
-  from Ideal.PrimePair use coded as Ideal-PrimePair-coded
-  from Ideal.IsPrime use encodes as Ideal-IsPrime-encodes, mere as Ideal-IsPrime-mere
-  from Ideal use IsPrime-to_is_proper as Ideal-IsPrime-to_is_proper
-  from Ideal.IsMaximal use is_prime as Ideal-IsMaximal-is_prime
-
-  pub mod PFilter where
-    -- A filter `F` is prime if its complement is an ideal.
-    pub record IsPrime {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (F : PFilter P)
-        : Type 0 where
-      pub compl_ideal' : IsIdeal (⟦ F ⟧ ᶜ)
-
-    abbrev pub IsPrimeᵖ {ℓ} : {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (F : PFilter P) → Ω
-    IsPrimeᵖ F = ⟪ IsPrime F ⟫
-
-    pub mod IsPrime where
-      mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ where
-        instance abbrev pub encodes : {F : PFilter P} → Enc (IsPrime F)
-        encodes = by_prf λ x _ _. x
-
-        instance pub mere : {F : PFilter P} → Mere (IsPrime F)
-        mere = Root.mere λ x _ _. x
-
-        pub mk : {F : PFilter P} (compl_ideal : IsIdeal (⟦ F ⟧ ᶜ)) → IsPrime F
-        mk compl_ideal = record { compl_ideal' = compl_ideal }
-
-        pub compl-IsIdeal : {F : PFilter P} ⦃i : IsPrime F⦄ → IsIdeal (⟦ F ⟧ ᶜ)
-        compl-IsIdeal ⦃i⦄ = i.compl_ideal'
-
-        pub iff : (F : PFilter P) → IsPrime F ↔ IsIdeal (⟦ F ⟧ ᶜ)
-        iff F = (λ a. let x = a in compl-IsIdeal ⦃i = x⦄, mk)
-
-        -- Create an element of type `Ideal.PrimePair` from a filter satisfying the predicate
-        -- `IsPrime`.
-        unfoldable pub to_prime_pair : {F : PFilter P} (h : IsPrime F) → Ideal.PrimePair P
-        to_prime_pair {F} h = record {
-          I = IsIdeal.to_ideal (compl-IsIdeal ⦃i = h⦄);
-          F = F;
-          is_compl_I_F' = unfold IsIdeal.to_ideal SetLike.coe in IsCompl.symm IsCompl.compl;
-        }
-
-    from IsPrime use encodes as IsPrime-encodes, mere as IsPrime-mere
-
-  from PFilter.IsPrime use encodes as PFilter-IsPrime-encodes, mere as PFilter-IsPrime-mere
-
-  pub mod Ideal where
-    pub mod PrimePair where
-      pub F-IsPrime {ℓ} :
-          {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (IF : PrimePair P) → PFilter.IsPrime IF.F
-      F-IsPrime IF = PFilter.IsPrime.mk (rw compl-F-eq-I (is_ideal IF.I))
-
-pub from Order.Ideal.PrimePair use coded as Order-Ideal-PrimePair-coded
-pub from Order.Ideal.IsPrime use
-    encodes as Order-Ideal-IsPrime-encodes, mere as Order-Ideal-IsPrime-mere
+mod Set where
 pub from Order.Ideal use IsPrime-to_is_proper as Order-Ideal-IsPrime-to_is_proper
 pub from Order.Ideal.IsMaximal use is_prime as Order-Ideal-IsMaximal-is_prime
+pub from Order.Ideal.IsPrime use
+pub from Order.Ideal.PrimePair use coded as Order-Ideal-PrimePair-coded
 pub from Order.PFilter.IsPrime use
-    encodes as Order-PFilter-IsPrime-encodes, mere as Order-PFilter-IsPrime-mere
-
--- ── rulesets
+pub mod Order where
+pub mod Order where
 pub ruleset unmarked = (Order.Ideal.IsPrime.is_maximal)
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Prelude.Or
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Defs.Unbundled.IsLowerSet
+use mathlib.Order.Directed.DirectedOn
+use mathlib.Order.OrderDual.OrderDual
+use mathlib.Tactic.Contrapose.Contrapose

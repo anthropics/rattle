@@ -1,8 +1,39 @@
+
+
+
+
+
+
+
+          (program_of limits (map code_of old))
+          (λ id. used id ≡ true)
+          no_instances main
+          λ it. selected it ≡ true
+      (new.declarations ≡ old.declarations) × EachBy IsReplaced old.functions new.functions
+      → Covers
+    (more : List Definition) (limits : CompilationConfig) (config : RuntimeConfig)
+    (old new : List Crate) (main : ℕ) (others bytes : List ℕ)
+    pub item : (new.item ≡ old.item) ⊎ ((used old.id ≡ false) × IsHollow (function_of new.item))
+    pub same_id : new.id ≡ old.id
+    → BuildsBeside more limits config (map code_of new) main bytes
+    → BuildsBeside more limits config (map code_of old) main bytes
+    → Hollows old main others new
+  abbrev pub IsPassedOver : (old new : Crate) → Type 0
+  IsPassedOver old new =
+  pub covers : (limits : CompilationConfig)
+  pub each : EachBy (IsPassedOver used) old new
+  pub has_others : (id : ℕ) → IsIn id others → used id ≡ true
+  pub record IsReplaced (old new : Named Stored) : Type 0 where
+  pub selected : Selection → Bool
+  pub used : ℕ → Bool
+-- `main`, the others and all that they use keep their code.
 -- Copyright 2026 Anthropic PBC
+-- It can stand before any other pass, also beside code that has no MIR.
+-- It needs no other item.
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the pass that empties methods ensures, and what follows for the executable.
-
+abbrev pub HollowingBuilds : Type 1
+abbrev pub IsHollow : Function → Type 0
 from Prim.Native.Nat use ℕ
 from Rattle.beside.specs.Beside use BuildsBeside
 from Rattle.codegen.specs.Closed use body_names
@@ -24,38 +55,7 @@ from std.Bool use Bool, false, true
 from std.List use List, [], map
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-
--- It needs no other item.
-abbrev pub IsHollow : Function → Type 0
-IsHollow f = (f.generics.terms ≡ []) × (body_names f.body ≡ [])
-
-mod _ (used : ℕ → Bool) where
-  pub record IsReplaced (old new : Named Stored) : Type 0 where
-    pub same_id : new.id ≡ old.id
-    pub item : (new.item ≡ old.item) ⊎ ((used old.id ≡ false) × IsHollow (function_of new.item))
-
-  abbrev pub IsPassedOver : (old new : Crate) → Type 0
-  IsPassedOver old new =
-      (new.declarations ≡ old.declarations) × EachBy IsReplaced old.functions new.functions
-
--- `main`, the others and all that they use keep their code.
-pub record Hollows (old : List Crate) (main : ℕ) (others : List ℕ) (new : List Crate) : Type 0 where
-  pub used : ℕ → Bool
-  pub selected : Selection → Bool
-  pub covers : (limits : CompilationConfig)
-      → Covers
-          (program_of limits (map code_of old))
-          no_instances main
-          (λ id. used id ≡ true)
-          λ it. selected it ≡ true
-  pub has_others : (id : ℕ) → IsIn id others → used id ≡ true
-  pub each : EachBy (IsPassedOver used) old new
-
--- It can stand before any other pass, also beside code that has no MIR.
-abbrev pub HollowingBuilds : Type 1
 HollowingBuilds =
-    (more : List Definition) (limits : CompilationConfig) (config : RuntimeConfig)
-    (old new : List Crate) (main : ℕ) (others bytes : List ℕ)
-    → Hollows old main others new
-    → BuildsBeside more limits config (map code_of new) main bytes
-    → BuildsBeside more limits config (map code_of old) main bytes
+IsHollow f = (f.generics.terms ≡ []) × (body_names f.body ≡ [])
+mod _ (used : ℕ → Bool) where
+pub record Hollows (old : List Crate) (main : ℕ) (others : List ℕ) (new : List Crate) : Type 0 where

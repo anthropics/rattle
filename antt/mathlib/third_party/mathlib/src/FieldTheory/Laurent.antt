@@ -1,212 +1,212 @@
--- Copyright (c) 2022 Yakov Pechersky. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yakov Pechersky
--- Modified by Anthropic, 2026-12-13
---
--- # Laurent expansions of rational functions
---
--- ## Main declarations
---
--- * `RatFunc.laurent`: the Laurent expansion of the rational function `f` at `r`, as an `AlgHom`.
--- * `RatFunc.laurent-Injective`: the Laurent expansion at `r` is unique
---
--- ## Implementation details
---
--- Implemented as the quotient of two Taylor expansions, over domains.
--- An auxiliary definition is provided first to make the construction of the `AlgHom` easier,
---   which works on `CommRing` which are not necessarily domains.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    (R [X] →ₗ⟨ R ⟩ R [X]) {σ = RingHom.id R}).to_zero_hom_class⦄
+                  (Polynomial.taylor r));
+                  ← Polynomial.taylor-mul {R = R} _)
+                  ⦃zhF = (SemilinearMapClass.distrib_mul_action_semi_hom_class {M = R [X]}
+                (⟦ Polynomial.taylor r ⟧ p)
+                (⟦ Polynomial.taylor r ⟧ q.0, taylor-mem-non_zero_divisors q.0 q.1))
+                at hx)))
+                in_eq (Polynomial.taylor-one r))
+                map-zero
+                map_one'' = in_eq (Polynomial.taylor-one r);
+                to_fun = ⟦ Polynomial.taylor r ⟧;
+              (Polynomial.taylor r)
+              (unfold DFunLike.coe Polynomial.C Polynomial.monomial in
+              / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = algebra R (R [X])⦄ ⟧ y)
+              laurent_aux-map-mul')
+              Localization.mk
+              map_mul'' = recode (Polynomial.taylor-mul r);
+              Polynomial.taylor-taylor p r s, Polynomial.taylor-taylor q r s)))
+              rw (this, sub-eq-add-neg r r, ← Polynomial.taylor-taylor x r (- r),
+              to_one_hom = record {
+              };
+              ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = algebra R (R [X])⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
+            (AlgHom.of_linear_map
+            (Polynomial.taylor-one r ∙ map-one Polynomial.C)
+            (R [X] ⁰)
+            (recode (Polynomial.taylor-mul r)))
+            (λ y.
+            (⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ p / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ q)
+            (⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ p / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ q)
+            / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ q)
+            / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ q)
+            laurent_at_zero a, laurent_at_zero b)
+            map_add'' = recode (map-add {M = R [X]} {N = R [X]} (Polynomial.taylor r));
+            map_zero'' = in_eq (
+            rw (laurent-div s p q, laurent-div r, laurent-div (r + s) p q,
+            simp (LinearMap.map-eq-zero_iff _ (Polynomial.taylor-Injective r)) at (
+            to_monoid_hom = record {
+            };
+          (AlgHom.of_linear_map (Polynomial.taylor r) laurent_aux-map_one
+          (enc taylor-mem-non_zero_divisors)
+          (record {
+          at e
+          laurent-le-comap
+          simp (mul_right_mem-non_zero_divisors-eq-zero_iff hp) at (
+          simp (sub_self {G = R} _, Polynomial.taylor-zero', LinearMap.id-coe) in
+          })
+          λ p q _. in_eq (
+          λ p q _. in_eq (rw (laurent-div 𝟘 p q, Polynomial.taylor-zero') refl))
+          ≡ of_fraction_ring (
+          ≡ ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
+          ≡ ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
+          ≡ ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
+          ≡ ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
+          ⟦ laurent ⟧
+          ⟦ laurent ⟧ (⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ p)
+          ⟦ laurent_aux ⟧
+          ⟦ laurent_aux ⟧ (⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ p)
+        (p : R [X]) (hp : p ∈ R [X] ⁰) → ⟦ Polynomial.taylor r ⟧ p ∈ R [X] ⁰
+        (r : R) ⦃domR : IsDomain R⦄ (x : R) → ⟦ laurent r ⟧ (⟦ C {K = R} ⟧ x) ≡ ⟦ C {K = R} ⟧ x
+        ap (λ y. ⟦ laurent_aux ⟧ y) (sym (mk-one p) ∙ mk-eq-div p 𝟙)
+        induction_on {P = λ g. El (⟦ laurent r ⟧ (⟦ laurent s ⟧ g) ≡ᵖ ⟦ laurent (r + s) ⟧ g)} f
+        induction_on {P = λ g. El (⟦ laurent {R = R} 𝟘 ⟧ g ≡ᵖ g)} f
+        let e = ap ⟦ laurent (- r) ⟧ h in
+        let this : x ≡ ⟦ Polynomial.taylor (r - r) ⟧ x =
+        map_alg_hom
+        map_ring_hom {F = R [X] →+* R [X]}
+        R [X] ⁰
+        rw (laurent-laurent (- r) r a, laurent-laurent (- r) r b, neg-add_cancel r,
+        simp (LinearMap.map-eq-zero_iff _ (Polynomial.taylor-Injective (- r))) at (
+        → let l = algebra R (R [X]) in
+        → let l = algebra R (R [X]) in
+        → let l = algebra R (R [X]) in
+        → let l = algebra R (R [X]) in
+        → let l = algebra R R in ◌→ₐ⟨◌⟩◌ (R ⟮X⟯) R ⦃algRA = l⦄ (R ⟮X⟯) ⦃algRB = l⦄
+        → ⟦ laurent r ⟧ (⟦ laurent s ⟧ f) ≡ ⟦ laurent (r + s) ⟧ f
+        → ⟦ laurent_aux ⟧ (of_fraction_ring (Localization.mk p q))
+        → ⟦ Polynomial.taylor r ⟧ (p * q) ≐ ⟦ Polynomial.taylor r ⟧ p * ⟦ Polynomial.taylor r ⟧ q
+        ∙ ap
+        ∙ laurent_aux-div p 𝟙
+        ∙ mk-one (⟦ Polynomial.taylor r ⟧ p)
+        ∙ sym (mk-eq-div (⟦ Polynomial.taylor r ⟧ p) 𝟙)
+        ≤ Submonoid.comap
+        ◌≤ᵖ◌
+      algebra, induction_on, map_apply_div, map_apply_of_fraction_ring-mk, mk-eq-div, mk-one
+      taylor, taylor-C, taylor-Injective, taylor-X, taylor-mul, taylor-one, taylor-taylor,
+      taylor-zero'
+      → ⟦ laurent r ⟧ X ≡ X + ⟦ C {K = R} ⟧ r
+    -- Auxiliary definition, usage when over integral domains should prefer `RatFunc.laurent`.
+    -- The Laurent expansion of rational functions about a value.
+    -- The Laurent expansion of rational functions about a value.
+    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
+    AddZero-to_add, AddZero-to_zero, Algebra-id, Algebra-to_module, CommMonoid-to_monoid, CommRing,
+    algebra_homs, encodings, fields, orders, polynomials, submonoids
+    Coded, El, El-coded, El-mere, ap, dec, enc, in_eq, recode, refl, sym, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid_with_zero, IsDomain, Monoid-to_mul_one_class,
+    laurent =
+    laurent-algebra_map p = laurent_aux-algebra_map p
+    laurent-C r x = rw (← algebra_map-C x, laurent-algebra_map r (𝐂 x), Polynomial.taylor-C r x)
+    laurent-div p q = laurent_aux-div p q
+    laurent-Injective r = Injective.fold λ a b h.
+    laurent-laurent r s f = dec (
+    laurent-le-comap = enc taylor-mem-non_zero_divisors
+    laurent_at_zero f = dec (
+    laurent_aux =
+    laurent_aux-algebra_map p =
+    laurent_aux-div p q = map_apply_div _ _ p q
+    laurent_aux-map-mul' = recode (Polynomial.taylor-mul r)
+    laurent_aux-map_one = in_eq (Polynomial.taylor-one r)
+    laurent_aux-of_fraction_ring-mk p q = map_apply_of_fraction_ring-mk _ _ p q
+    mem-non_zero_divisors_iff_right, mul_right_mem-non_zero_divisors-eq-zero_iff, ◌⁰
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, NegZeroClass-to_neg,
+    NonAssocSemiring-to_mul_zero_one_class, Ring-to_add_comm_group, Semifield-to_comm_semiring,
+    pub laurent-algebra_map : (p : R [X]) ⦃domR : IsDomain R⦄
+    pub laurent-C :
+    pub laurent-div : (p q : R [X]) ⦃domR : IsDomain R⦄
+    pub laurent-Injective : (r : R) ⦃domR : IsDomain R⦄ → Injective ⟦ laurent r ⟧
+    pub laurent-laurent : (r s : R) (f : R ⟮X⟯) ⦃domR : IsDomain R⦄
+    pub laurent-le-comap :
+    pub laurent_at_zero : (f : R ⟮X⟯) ⦃domR : IsDomain R⦄ → ⟦ laurent {R = R} 𝟘 ⟧ f ≡ f
+    pub laurent_aux-algebra_map : (p : R [X]) ⦃domR : IsDomain R⦄
+    pub laurent_aux-div : (p q : R [X]) ⦃domR : IsDomain R⦄
+    pub laurent_aux-map-mul' : (p q : R [X])
+    pub laurent_aux-map_one : ⟦ Polynomial.taylor r ⟧ 𝟙 ≐ 𝟙
+    pub laurent_aux-of_fraction_ring-mk : (p : R [X]) (q : ↥ (R [X] ⁰))
+    pub taylor-mem-non_zero_divisors :
+    RatFunc-algebra, RatFunc-comm_ring, RatFunc-field, RatFunc-has_div
+    RatFunc.laurent-C, RatFunc.laurent_at_zero, RatFunc.laurent-X)
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid_with_zero,
+    sub_self, 𝐗, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌, 𝐂◌
+    SubNegMonoid-to_sub, algebra_map, map-add, map-one, map-zero, neg-add_cancel, sub-eq-add-neg,
+    taylor-mem-non_zero_divisors p hp = mem-non_zero_divisors_iff_right.1 λ x hx.
+    unfoldable pub laurent : ⦃domR : IsDomain R⦄
+    unfoldable pub laurent_aux : R ⟮X⟯ →+* R ⟮X⟯
+    unfolding AlgHom.of_linear_map DFunLike.coe laurent laurent_aux map map_alg_hom map_ring_hom
+    unfolding AlgHom.of_linear_map DFunLike.coe laurent laurent_aux map map_alg_hom map_ring_hom
+    unfolding AlgHom.of_linear_map DFunLike.coe Set SetLike.coe Submonoid.comap ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe laurent_aux map_ring_hom Submonoid.comap ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding DFunLike.coe laurent_aux map_ring_hom Submonoid.comap ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding DFunLike.coe Polynomial.C
+    unfolding DFunLike.coe Polynomial.C Polynomial.monomial Set SetLike.coe Submonoid.comap ◌∈ᵖ◌
+    ◌-◌, ◌/◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+  laurent-X r = rw (laurent-algebra_map r 𝐗, Polynomial.taylor-X r, map-add, algebra_map-C r)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (r : R) where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  pub from mathlib.Algebra.Polynomial.Taylor.Polynomial use
+  pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use algebra_map-C
+  pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use
+  pub from mathlib.FieldTheory.RatFunc.Defs.RatFunc use of_fraction_ring
+  pub laurent-X {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (r : R) ⦃domR : IsDomain R⦄
+  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, monomial
+  unfoldable pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use C, X
+  unfoldable pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use map, map_alg_hom, map_ring_hom
+  unfolding laurent C X
+--
+--
+--
+--
+--
+--   which works on `CommRing` which are not necessarily domains.
+-- # Laurent expansions of rational functions
+-- ## Implementation details
+-- ## Main declarations
+-- * `RatFunc.laurent-Injective`: the Laurent expansion at `r` is unique
+-- * `RatFunc.laurent`: the Laurent expansion of the rational function `f` at `r`, as an `AlgHom`.
+-- An auxiliary definition is provided first to make the construction of the `AlgHom` easier,
+-- Authors: Yakov Pechersky
+-- Copyright (c) 2022 Yakov Pechersky. All rights reserved.
+-- Implemented as the quotient of two Taylor expansions, over domains.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.FieldTheory.RatFunc.Basic use
+from mathlib.FieldTheory.RatFunc.Defs use RatFunc-coded, ◌⟮X⟯
+from mathlib.Instances.Parts.Ring use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Injective, Set
+mod Polynomial where
+pub mod RatFunc where
+pub mod RatFunc where
+pub ruleset simps = (RatFunc.laurent_aux-algebra_map, RatFunc.laurent-algebra_map,
 use mathlib.Algebra.Algebra.Hom.AlgHom
 use mathlib.Algebra.Group.Submonoid.Operations.Submonoid
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
-    mem-non_zero_divisors_iff_right, mul_right_mem-non_zero_divisors-eq-zero_iff, ◌⁰
 use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
 use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Data.Function.Injective
-from mathlib.FieldTheory.RatFunc.Basic use
-    RatFunc-algebra, RatFunc-comm_ring, RatFunc-field, RatFunc-has_div
-from mathlib.FieldTheory.RatFunc.Defs use RatFunc-coded, ◌⟮X⟯
 use mathlib.GroupTheory.MonoidLocalization.Basic.Localization
-from mathlib.Instances.Parts.Ring use
-    algebra_homs, encodings, fields, orders, polynomials, submonoids
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
-    AddZero-to_add, AddZero-to_zero, Algebra-id, Algebra-to_module, CommMonoid-to_monoid, CommRing,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid_with_zero, IsDomain, Monoid-to_mul_one_class,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, NegZeroClass-to_neg,
-    NonAssocSemiring-to_mul_zero_one_class, Ring-to_add_comm_group, Semifield-to_comm_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_sub, algebra_map, map-add, map-one, map-zero, neg-add_cancel, sub-eq-add-neg,
-    sub_self, 𝐗, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌, 𝐂◌
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-mere, ap, dec, enc, in_eq, recode, refl, sym, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌,
-    ◌-◌, ◌/◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Injective, Set
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Taylor.Polynomial use
-      taylor, taylor-C, taylor-Injective, taylor-X, taylor-mul, taylor-one, taylor-taylor,
-      taylor-zero'
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, monomial
-pub mod RatFunc where
-  pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use algebra_map-C
-  pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use
-      algebra, induction_on, map_apply_div, map_apply_of_fraction_ring-mk, mk-eq-div, mk-one
-  pub from mathlib.FieldTheory.RatFunc.Defs.RatFunc use of_fraction_ring
-  unfoldable pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use C, X
-  unfoldable pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use map, map_alg_hom, map_ring_hom
-
-pub mod RatFunc where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (r : R) where
-    pub taylor-mem-non_zero_divisors :
-        (p : R [X]) (hp : p ∈ R [X] ⁰) → ⟦ Polynomial.taylor r ⟧ p ∈ R [X] ⁰
-    taylor-mem-non_zero_divisors p hp = mem-non_zero_divisors_iff_right.1 λ x hx.
-        let this : x ≡ ⟦ Polynomial.taylor (r - r) ⟧ x =
-          simp (sub_self {G = R} _, Polynomial.taylor-zero', LinearMap.id-coe) in
-        simp (LinearMap.map-eq-zero_iff _ (Polynomial.taylor-Injective (- r))) at (
-          simp (mul_right_mem-non_zero_divisors-eq-zero_iff hp) at (
-            simp (LinearMap.map-eq-zero_iff _ (Polynomial.taylor-Injective r)) at (
-              rw (this, sub-eq-add-neg r r, ← Polynomial.taylor-taylor x r (- r),
-                  ← Polynomial.taylor-mul {R = R} _)
-                at hx)))
-
-    pub laurent_aux-map-mul' : (p q : R [X])
-        → ⟦ Polynomial.taylor r ⟧ (p * q) ≐ ⟦ Polynomial.taylor r ⟧ p * ⟦ Polynomial.taylor r ⟧ q
-    laurent_aux-map-mul' = recode (Polynomial.taylor-mul r)
-
-    pub laurent_aux-map_one : ⟦ Polynomial.taylor r ⟧ 𝟙 ≐ 𝟙
-    unfolding DFunLike.coe Polynomial.C
-    laurent_aux-map_one = in_eq (Polynomial.taylor-one r)
-
-    -- The Laurent expansion of rational functions about a value.
-    -- Auxiliary definition, usage when over integral domains should prefer `RatFunc.laurent`.
-    unfoldable pub laurent_aux : R ⟮X⟯ →+* R ⟮X⟯
-    unfolding DFunLike.coe Polynomial.C Polynomial.monomial Set SetLike.coe Submonoid.comap ◌∈ᵖ◌
-        ◌≤ᵖ◌
-    laurent_aux =
-        map_ring_hom {F = R [X] →+* R [X]}
-          (record {
-            to_monoid_hom = record {
-              to_one_hom = record {
-                to_fun = ⟦ Polynomial.taylor r ⟧;
-                map_one'' = in_eq (Polynomial.taylor-one r);
-              };
-              map_mul'' = recode (Polynomial.taylor-mul r);
-            };
-            map_zero'' = in_eq (
-                map-zero
-                  ⦃zhF = (SemilinearMapClass.distrib_mul_action_semi_hom_class {M = R [X]}
-                    (R [X] →ₗ⟨ R ⟩ R [X]) {σ = RingHom.id R}).to_zero_hom_class⦄
-                  (Polynomial.taylor r));
-            map_add'' = recode (map-add {M = R [X]} {N = R [X]} (Polynomial.taylor r));
-          })
-          (enc taylor-mem-non_zero_divisors)
-
-    pub laurent_aux-of_fraction_ring-mk : (p : R [X]) (q : ↥ (R [X] ⁰))
-        → ⟦ laurent_aux ⟧ (of_fraction_ring (Localization.mk p q))
-          ≡ of_fraction_ring (
-              Localization.mk
-                (⟦ Polynomial.taylor r ⟧ p)
-                (⟦ Polynomial.taylor r ⟧ q.0, taylor-mem-non_zero_divisors q.0 q.1))
-    unfolding DFunLike.coe laurent_aux map_ring_hom Submonoid.comap ◌∈ᵖ◌ ◌≤ᵖ◌
-    laurent_aux-of_fraction_ring-mk p q = map_apply_of_fraction_ring-mk _ _ p q
-
-    pub laurent_aux-div : (p q : R [X]) ⦃domR : IsDomain R⦄
-        → let l = algebra R (R [X]) in
-          ⟦ laurent_aux ⟧
-            (⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ p / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ q)
-          ≡ ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
-            / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ q)
-    unfolding DFunLike.coe laurent_aux map_ring_hom Submonoid.comap ◌∈ᵖ◌ ◌≤ᵖ◌
-    laurent_aux-div p q = map_apply_div _ _ p q
-
-    pub laurent_aux-algebra_map : (p : R [X]) ⦃domR : IsDomain R⦄
-        → let l = algebra R (R [X]) in
-          ⟦ laurent_aux ⟧ (⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ p)
-          ≡ ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
-    laurent_aux-algebra_map p =
-        ap (λ y. ⟦ laurent_aux ⟧ y) (sym (mk-one p) ∙ mk-eq-div p 𝟙)
-        ∙ laurent_aux-div p 𝟙
-        ∙ ap
-            (λ y.
-              ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = algebra R (R [X])⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
-              / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = algebra R (R [X])⦄ ⟧ y)
-            (Polynomial.taylor-one r ∙ map-one Polynomial.C)
-        ∙ sym (mk-eq-div (⟦ Polynomial.taylor r ⟧ p) 𝟙)
-        ∙ mk-one (⟦ Polynomial.taylor r ⟧ p)
-
-    pub laurent-le-comap :
-        R [X] ⁰
-        ≤ Submonoid.comap
-            (AlgHom.of_linear_map
-              (Polynomial.taylor r)
-              (unfold DFunLike.coe Polynomial.C Polynomial.monomial in
-                in_eq (Polynomial.taylor-one r))
-              laurent_aux-map-mul')
-            (R [X] ⁰)
-    unfolding AlgHom.of_linear_map DFunLike.coe Set SetLike.coe Submonoid.comap ◌∈ᵖ◌ ◌≤ᵖ◌
-    laurent-le-comap = enc taylor-mem-non_zero_divisors
-
-    -- The Laurent expansion of rational functions about a value.
-    unfoldable pub laurent : ⦃domR : IsDomain R⦄
-        → let l = algebra R R in ◌→ₐ⟨◌⟩◌ (R ⟮X⟯) R ⦃algRA = l⦄ (R ⟮X⟯) ⦃algRB = l⦄
-    laurent =
-        map_alg_hom
-          (AlgHom.of_linear_map (Polynomial.taylor r) laurent_aux-map_one
-            (recode (Polynomial.taylor-mul r)))
-          laurent-le-comap
-
-    pub laurent-div : (p q : R [X]) ⦃domR : IsDomain R⦄
-        → let l = algebra R (R [X]) in
-          ⟦ laurent ⟧
-            (⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ p / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ q)
-          ≡ ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
-            / ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ q)
-    unfolding AlgHom.of_linear_map DFunLike.coe laurent laurent_aux map map_alg_hom map_ring_hom
-    laurent-div p q = laurent_aux-div p q
-
-    pub laurent-algebra_map : (p : R [X]) ⦃domR : IsDomain R⦄
-        → let l = algebra R (R [X]) in
-          ⟦ laurent ⟧ (⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ p)
-          ≡ ⟦ algebra_map (R [X]) (R ⟮X⟯) ⦃i = l⦄ ⟧ (⟦ Polynomial.taylor r ⟧ p)
-    unfolding AlgHom.of_linear_map DFunLike.coe laurent laurent_aux map map_alg_hom map_ring_hom
-    laurent-algebra_map p = laurent_aux-algebra_map p
-
-  pub laurent-X {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (r : R) ⦃domR : IsDomain R⦄
-      → ⟦ laurent r ⟧ X ≡ X + ⟦ C {K = R} ⟧ r
-  unfolding laurent C X
-  laurent-X r = rw (laurent-algebra_map r 𝐗, Polynomial.taylor-X r, map-add, algebra_map-C r)
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub laurent-C :
-        (r : R) ⦃domR : IsDomain R⦄ (x : R) → ⟦ laurent r ⟧ (⟦ C {K = R} ⟧ x) ≡ ⟦ C {K = R} ⟧ x
-    laurent-C r x = rw (← algebra_map-C x, laurent-algebra_map r (𝐂 x), Polynomial.taylor-C r x)
-
-    pub laurent_at_zero : (f : R ⟮X⟯) ⦃domR : IsDomain R⦄ → ⟦ laurent {R = R} 𝟘 ⟧ f ≡ f
-    unfolding DFunLike.coe
-    laurent_at_zero f = dec (
-        induction_on {P = λ g. El (⟦ laurent {R = R} 𝟘 ⟧ g ≡ᵖ g)} f
-          λ p q _. in_eq (rw (laurent-div 𝟘 p q, Polynomial.taylor-zero') refl))
-
-    pub laurent-laurent : (r s : R) (f : R ⟮X⟯) ⦃domR : IsDomain R⦄
-        → ⟦ laurent r ⟧ (⟦ laurent s ⟧ f) ≡ ⟦ laurent (r + s) ⟧ f
-    laurent-laurent r s f = dec (
-        induction_on {P = λ g. El (⟦ laurent r ⟧ (⟦ laurent s ⟧ g) ≡ᵖ ⟦ laurent (r + s) ⟧ g)} f
-          λ p q _. in_eq (
-            rw (laurent-div s p q, laurent-div r, laurent-div (r + s) p q,
-              Polynomial.taylor-taylor p r s, Polynomial.taylor-taylor q r s)))
-
-    pub laurent-Injective : (r : R) ⦃domR : IsDomain R⦄ → Injective ⟦ laurent r ⟧
-    laurent-Injective r = Injective.fold λ a b h.
-        let e = ap ⟦ laurent (- r) ⟧ h in
-        rw (laurent-laurent (- r) r a, laurent-laurent (- r) r b, neg-add_cancel r,
-            laurent_at_zero a, laurent_at_zero b)
-          at e
-
--- ── rulesets
-pub ruleset simps = (RatFunc.laurent_aux-algebra_map, RatFunc.laurent-algebra_map,
-    RatFunc.laurent-C, RatFunc.laurent_at_zero, RatFunc.laurent-X)

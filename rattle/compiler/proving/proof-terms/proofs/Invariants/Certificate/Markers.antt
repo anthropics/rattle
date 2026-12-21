@@ -1,21 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Markers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.proof_terms.crate.given {𝓁} use
-    certificate-markers-impl-Builder-a-is_copy-given, certificate-markers-levels_of_marker-given
 
-abbrev pub certificate-markers-impl-Builder-a-is_copy :
-    certificate-markers-impl-Builder-a-is_copy-given {0}
-certificate-markers-impl-Builder-a-is_copy = record {
-  loop-visit = λ now.
-      loops.Ranged now.for-counter-initial
+
         (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
         λ visit-at. Unit;
-}
-
+      loops.Ranged now.for-counter-initial
+    certificate-markers-impl-Builder-a-is_copy-given {0}
+    certificate-markers-impl-Builder-a-is_copy-given, certificate-markers-levels_of_marker-given
+  loop-visit = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub certificate-markers-impl-Builder-a-is_copy :
 abbrev pub certificate-markers-levels_of_marker : certificate-markers-levels_of_marker-given {0}
+certificate-markers-impl-Builder-a-is_copy = record {
 certificate-markers-levels_of_marker = record { loop-written = λ now. Unit }
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.proof_terms.crate.given {𝓁} use
+from RattleGenerated.Prelude use ThisTarget
+mod Markers {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+}

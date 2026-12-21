@@ -1,21 +1,21 @@
--- expect: reject [UnreachableClause] f
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- also: [UnreachableClause] g
--- message: clause 3 can never apply: those above it take every value that it matches
--- code: match-clause-covers-nothing f
--- A catch-all must cover a case (matches §4.9).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Color : Type 0 where
+
+
   red green blue : Color
-
-f : ℕ → ℕ
-f zero = zero
+  suc : ℕ → ℕ
+  zero : ℕ
+-- A catch-all must cover a case (matches §4.9).
+-- also: [UnreachableClause] g
+-- code: match-clause-covers-nothing f
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [UnreachableClause] f
+-- message: clause 3 can never apply: those above it take every value that it matches
+-- SPDX-License-Identifier: Apache-2.0
+data Color : Type 0 where
+data ℕ : Type 0 where
 f (suc n) = n
+f : ℕ → ℕ
 f _ = zero
-
+f zero = zero
 g : ℕ → ℕ
 g n = elim n as (λ _. ℕ) [ zero ↦ zero | suc k ↦ k | _ ↦ zero ]

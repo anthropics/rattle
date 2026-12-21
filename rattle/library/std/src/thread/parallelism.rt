@@ -1,32 +1,32 @@
+
+
+
+        count = count.wrapping_add(byte.count_ones() as usize);
+        return Err(Error::from_raw_os_error(-answer as i32));
+    always io { specs.io.Own (specs.linux.Appends (specs.linux.request "sched_getaffinity" [ 0, 1024 ] []) io.old) io.log }
+    count
+    ensures io { specs.linux.Appends (specs.linux.request "sched_getaffinity" [ 0, 1024 ] []) io.old io.new }
+    for byte in mask {
+    if answer >= -4095 && answer < 0 {
+    let answer = linux::sched_getaffinity(0, 1024, &mut mask);
+    let mut count: usize = 0;
+    let mut mask: [u8; 1024] = [0; 1024];
+    NonZero::new(ones_in(&mask)).ok_or(Error::from(ErrorKind::NotFound))
+    }
+    }
+#[never_panics]
+#[never_panics]
+#[partial]
+#[partial]
+#[unconfined]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
+/// How many processors this thread may run on. It doesn't look at a control group's quota.
+fn ones_in(mask: &[u8]) -> usize {
+pub fn available_parallelism() -> io::Result<NonZero<usize>>
 use core::num::NonZero;
 use crate::io::{self, Error, ErrorKind};
 use crate::os::linux;
-
-/// How many processors this thread may run on. It doesn't look at a control group's quota.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn available_parallelism() -> io::Result<NonZero<usize>>
-    always io { specs.io.Own (specs.linux.Appends (specs.linux.request "sched_getaffinity" [ 0, 1024 ] []) io.old) io.log }
-    ensures io { specs.linux.Appends (specs.linux.request "sched_getaffinity" [ 0, 1024 ] []) io.old io.new }
 {
-    let mut mask: [u8; 1024] = [0; 1024];
-    let answer = linux::sched_getaffinity(0, 1024, &mut mask);
-    if answer >= -4095 && answer < 0 {
-        return Err(Error::from_raw_os_error(-answer as i32));
-    }
-    NonZero::new(ones_in(&mask)).ok_or(Error::from(ErrorKind::NotFound))
 }
-
-#[partial]
-#[never_panics]
-fn ones_in(mask: &[u8]) -> usize {
-    let mut count: usize = 0;
-    for byte in mask {
-        count = count.wrapping_add(byte.count_ones() as usize);
-    }
-    count
 }

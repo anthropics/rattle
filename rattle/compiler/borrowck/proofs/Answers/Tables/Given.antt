@@ -1,28 +1,28 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Given {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.borrowck.crate.needs {𝓁} as goal
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 
-pub tables-given-impl-Tables-find_part-returns :
-    goal.tables-given-impl-Tables-find_part-returns-goal
-tables-given-impl-Tables-find_part-returns known =
-    let restated-0 =
-      bridge.got known.fields_of-self.parts known.part_key.result known.get.result
+
         (known.get.ensures.value bridge.default_hasher) in
-    grind usual
-
-pub tables-given-impl-Tables-note_part-invariant_of-self :
+        (known.insert.ensures.value bridge.default_hasher).1 in
+      bridge.assigned known.fields_of-self.parts known.borrow-insert.new known.part_key.result
+      bridge.got known.fields_of-self.parts known.part_key.result known.get.result
+      invariant = (grind only (ids, updates, known.requires, known.fields_of-self.is), evidence);
+    goal.tables-given-impl-Tables-find_part-returns-goal
     goal.tables-given-impl-Tables-note_part-invariant_of-self-goal
-tables-given-impl-Tables-note_part-invariant_of-self known =
+    grind usual
     let (ids, evidence) = known.invariant_of-self.invariant in
     let (updates, _) =
-      bridge.assigned known.fields_of-self.parts known.borrow-insert.new known.part_key.result
-        (known.insert.ensures.value bridge.default_hasher).1 in
+    let restated-0 =
     record {
-      invariant = (grind only (ids, updates, known.requires, known.fields_of-self.is), evidence);
     }
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ◌-◌
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from RattleGenerated.Prelude use ThisTarget
+mod Given {𝓁} ⦃this_target : ThisTarget⦄ where
+pub tables-given-impl-Tables-find_part-returns :
+pub tables-given-impl-Tables-note_part-invariant_of-self :
+tables-given-impl-Tables-find_part-returns known =
+tables-given-impl-Tables-note_part-invariant_of-self known =
+use Rattle.borrowck.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge

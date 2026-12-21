@@ -1,161 +1,161 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                .all(|(a, b)| a.is_same(b))
+                .all(|(a, b)| a.matches(b))
+                .holes
+                .imports
+                .iter()
+                .iter()
+                .zip(&other.holes)
+                .zip(&other.imports)
+            && self
+            && self
+            && self.holes.len() == other.holes.len()
+            && self.imports.len() == other.imports.len()
+            Appends asm.old asm.new (spec.FillsTables self.now.ids self.now.holes)
+            holes: Vec::new(),
+            id,
+            ids: Vec::new(),
+            imports: Vec::new(),
+            offset: offset as u32,
+            return None;
+            slot: slot as u32,
+        asm.emit(Mov(Rcx, Mem(at(Rsi, slot))));
+        asm.emit(Store(Width::Bits64, at(Rdi, offset), Rcx));
+        asm.refer(LoadAddress(Rdi), Symbol::Static(id));
+        asm.refer(LoadAddress(Rsi), Symbol::Shortcut(id));
+        ensures appends {
+        ensures appends { Appends asm.old asm.new (spec.FillsHole self.now) }
+        ensures settles { SettlesWithin asm.old asm.new (2 ^ 30) }
+        ensures settles { SettlesWithin asm.old asm.new 64 }
+        ensures { IfSome result λ it. it ≡ record { id = id; offset = offset; slot = slot } }
+        ensures { IsTrue result → spec.AreFew self.now.ids self.now.holes }
+        ensures { result ≡ self.now.id }
+        ensures { spec.AreFew result.ids result.holes }
+        fill_all(asm, self.holes.as_slice());
+        Fills {
+        hole.fill(asm);
+        if offset > MAX_OFFSET as u64 || slot > MAX_OFFSET as u64 {
+        let (id, offset, slot) = (self.id, self.offset as i32, self.slot as i32);
+        requires { spec.AreFew self.now.ids self.now.holes }
+        self.id
+        self.id == other.id && self.offset == other.offset && self.slot == other.slot
+        self.ids == other.ids
+        self.ids.len() <= MAX_STATIC_TABLES && self.holes.len() <= MAX_STATIC_TABLES
+        Some(Hole {
+        start(asm, *id);
+        start_all(asm, self.ids.as_slice());
+        }
+        }
+        }
+        })
+        λ id offset slot. record { id = id; offset = offset; slot = slot }
+    /// Both offsets are in bytes. Fails if an instruction can't hold them.
+    /// The items whose recipes to run, in order.
+    /// The symbols that these refer to.
+    asm.refer(Call, Symbol::Runtime(Runtime::Table(START)));
+    asm.refer(LoadAddress(Rdi), Symbol::Recipe(id));
+    asm.refer(LoadAddress(Rsi), Symbol::Shortcut(id));
+    ensures appends { Appends asm.old asm.new (spec.FillsHoles holes.now) }
+    ensures appends { Appends asm.old asm.new (spec.StartsItem id) }
+    ensures appends { Appends asm.old asm.new (spec.StartsItems ids.now) }
+    ensures settles { SettlesWithin asm.old asm.new (64 * length holes.now) }
+    ensures settles { SettlesWithin asm.old asm.new (64 * length ids.now) }
+    ensures settles { SettlesWithin asm.old asm.new 64 }
+    fn fill(&self, asm: &mut Assembler)
+    fn is_same(&self, other: &Hole) -> bool {
+    for hole in holes {
+    for id in ids {
+    ghost fits: { (offset < 2 ^ 31) × (slot < 2 ^ 31) },
+    ghost Hole = {
+    ghost Value = { spec.Hole };
+    id: ItemId,
+    offset: u32,
+    pub fn id(&self) -> ItemId
+    pub fn is_same(&self, other: &Fills) -> bool {
+    pub fn is_short(&self) -> bool
+    pub fn new() -> Self
+    pub fn new(id: ItemId, offset: u64, slot: u64) -> Option<Self>
+    pub holes: Vec<Hole>,
+    pub ids: Vec<ItemId>,
+    pub imports: Vec<Declaration>,
+    pub(crate) fn make_tables(&self, asm: &mut Assembler)
+    slot: u32,
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[derive(Drop)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Making tables before `main`, and putting them in the statics that hold them.
-
+/// A word of a static that gets a table's address, from a slot of the static's own globals.
+/// The table runtime's routine that runs a recipe.
+/// The tables to make before `main`.
+const START: u8 = 0;
+fn fill_all(asm: &mut Assembler, holes: &[Hole])
+fn start(asm: &mut Assembler, id: ItemId)
+fn start_all(asm: &mut Assembler, ids: &[ItemId])
 ghost { from Rattle.assembler.specs.Assembler use Appends };
 ghost { from Rattle.assembler.specs.Labels use SettlesWithin };
-ghost { use Rattle.runtime.specs.Routines as spec };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
-
-use crate::at;
+ghost { use Rattle.runtime.specs.Routines as spec };
+impl Fills {
+impl Hole {
+impl Model for Hole {
+pub struct Fills {
+pub struct Hole {
 use assembler::Instruction::{Mov, Store};
 use assembler::Register::{Rcx, Rdi, Rsi};
 use assembler::RelativeOp::{Call, LoadAddress};
 use assembler::Source::Mem;
 use assembler::{Assembler, Width};
 use base::ItemId;
+use crate::at;
 use limits::{MAX_OFFSET, MAX_STATIC_TABLES};
 use object::{Declaration, Runtime, Symbol};
 use std::marker::Model;
-
-/// The table runtime's routine that runs a recipe.
-const START: u8 = 0;
-
-/// A word of a static that gets a table's address, from a slot of the static's own globals.
-#[derive(Drop)]
-pub struct Hole {
-    id: ItemId,
-    offset: u32,
-    slot: u32,
-
-    ghost fits: { (offset < 2 ^ 31) × (slot < 2 ^ 31) },
-}
-
-impl Model for Hole {
-    ghost Value = { spec.Hole };
-
-    ghost Hole = {
-        λ id offset slot. record { id = id; offset = offset; slot = slot }
-    };
-}
-
-impl Hole {
-    /// Both offsets are in bytes. Fails if an instruction can't hold them.
-    pub fn new(id: ItemId, offset: u64, slot: u64) -> Option<Self>
-        ensures { IfSome result λ it. it ≡ record { id = id; offset = offset; slot = slot } }
-    {
-        if offset > MAX_OFFSET as u64 || slot > MAX_OFFSET as u64 {
-            return None;
-        }
-        Some(Hole {
-            id,
-            offset: offset as u32,
-            slot: slot as u32,
-        })
-    }
-
-    pub fn id(&self) -> ItemId
-        ensures { result ≡ self.now.id }
-    {
-        self.id
-    }
-
-    fn is_same(&self, other: &Hole) -> bool {
-        self.id == other.id && self.offset == other.offset && self.slot == other.slot
-    }
-
-    fn fill(&self, asm: &mut Assembler)
-        ensures appends { Appends asm.old asm.new (spec.FillsHole self.now) }
-        ensures settles { SettlesWithin asm.old asm.new 64 }
-    {
-        let (id, offset, slot) = (self.id, self.offset as i32, self.slot as i32);
-        asm.refer(LoadAddress(Rsi), Symbol::Shortcut(id));
-        asm.emit(Mov(Rcx, Mem(at(Rsi, slot))));
-        asm.refer(LoadAddress(Rdi), Symbol::Static(id));
-        asm.emit(Store(Width::Bits64, at(Rdi, offset), Rcx));
-    }
-}
-
-/// The tables to make before `main`.
-#[derive(Drop)]
-pub struct Fills {
-    /// The items whose recipes to run, in order.
-    pub ids: Vec<ItemId>,
-    pub holes: Vec<Hole>,
-    /// The symbols that these refer to.
-    pub imports: Vec<Declaration>,
-}
-
-impl Fills {
-    pub fn new() -> Self
-        ensures { spec.AreFew result.ids result.holes }
-    {
-        Fills {
-            ids: Vec::new(),
-            holes: Vec::new(),
-            imports: Vec::new(),
-        }
-    }
-
-    pub fn is_short(&self) -> bool
-        ensures { IsTrue result → spec.AreFew self.now.ids self.now.holes }
-    {
-        self.ids.len() <= MAX_STATIC_TABLES && self.holes.len() <= MAX_STATIC_TABLES
-    }
-
-    pub fn is_same(&self, other: &Fills) -> bool {
-        self.ids == other.ids
-            && self.holes.len() == other.holes.len()
-            && self
-                .holes
-                .iter()
-                .zip(&other.holes)
-                .all(|(a, b)| a.is_same(b))
-            && self.imports.len() == other.imports.len()
-            && self
-                .imports
-                .iter()
-                .zip(&other.imports)
-                .all(|(a, b)| a.matches(b))
-    }
-
-    pub(crate) fn make_tables(&self, asm: &mut Assembler)
-        requires { spec.AreFew self.now.ids self.now.holes }
-        ensures appends {
-            Appends asm.old asm.new (spec.FillsTables self.now.ids self.now.holes)
-        }
-        ensures settles { SettlesWithin asm.old asm.new (2 ^ 30) }
-    {
-        start_all(asm, self.ids.as_slice());
-        fill_all(asm, self.holes.as_slice());
-    }
-}
-
-fn start_all(asm: &mut Assembler, ids: &[ItemId])
-    ensures appends { Appends asm.old asm.new (spec.StartsItems ids.now) }
-    ensures settles { SettlesWithin asm.old asm.new (64 * length ids.now) }
 {
-    for id in ids {
-        start(asm, *id);
-    }
-}
-
-fn start(asm: &mut Assembler, id: ItemId)
-    ensures appends { Appends asm.old asm.new (spec.StartsItem id) }
-    ensures settles { SettlesWithin asm.old asm.new 64 }
 {
-    asm.refer(LoadAddress(Rsi), Symbol::Shortcut(id));
-    asm.refer(LoadAddress(Rdi), Symbol::Recipe(id));
-    asm.refer(Call, Symbol::Runtime(Runtime::Table(START)));
-}
-
-fn fill_all(asm: &mut Assembler, holes: &[Hole])
-    ensures appends { Appends asm.old asm.new (spec.FillsHoles holes.now) }
-    ensures settles { SettlesWithin asm.old asm.new (64 * length holes.now) }
 {
-    for hole in holes {
-        hole.fill(asm);
-    }
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,183 +1,183 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod BulkArguments {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Existing.Filling use has_no_arguments
-from Rattle.flat.specs.Lemmas.Existing.Words use has_scalar_argument
-from Rattle.flat.specs.Lemmas.Tables.Numbering use got
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.mir.types use operator-BulkOp as BulkOp
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
 
-pub scalars-intrinsics-bulk_arguments-returns-then-len-ne3-clause-exists :
-    goal.scalars-intrinsics-bulk_arguments-returns-then-len-ne3-clause-exists-goal
-scalars-intrinsics-bulk_arguments-returns-then-len-ne3-clause-exists known =
-    rw known.end-l (grind_qf only (known.requires, known.len.ensures.value, known.if-len-ne3.is))
 
-pub scalars-intrinsics-bulk_arguments-returns-then-not-is_word-clause-exists :
-    goal.scalars-intrinsics-bulk_arguments-returns-then-not-is_word-clause-exists-goal
-scalars-intrinsics-bulk_arguments-returns-then-not-is_word-clause-exists known =
-    let spent = record known.args.l.old { arguments = known.borrow-clear.new } in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, known.end-l) ((grind_qf only known.requires.0,
-            has_no_arguments spent (
-              (simp (known.len.ensures.value, known.end-l) at
-                (bridge.beside known.len.result known.clear.ensures.value)).0)),
-          refl))
 
-pub scalars-intrinsics-bulk_arguments-copy-requires :
-    goal.scalars-intrinsics-bulk_arguments-copy-requires-goal
-scalars-intrinsics-bulk_arguments-copy-requires known =
-    let has = has_scalar_argument known.args.l.old in
-    let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
-    let second =
-      (rw known.if-is_word.is at known.is_word-in-CopyNonoverlapping.ensures.value) refl in
-    let size =
-      known.is_word-else-not-is_word.ensures.value
-        (grind_qf only known.if-not-is_word-else-not-is_word.is) in
-    bridge.but known.len.result (
-      simp known.len.ensures.value ((known.requires.0,
-          has 0 _ known.requires.1 known.item.ensures.value to.0,
-          has 1 _ known.requires.1 known.item-2.ensures.value second.0,
-          has 2 _ known.requires.1 known.item-3.ensures.value size.0),
-        refl))
 
-pub scalars-intrinsics-bulk_arguments-copy_over-requires :
-    goal.scalars-intrinsics-bulk_arguments-copy_over-requires-goal
-scalars-intrinsics-bulk_arguments-copy_over-requires known =
-    let has = has_scalar_argument known.args.l.old in
-    let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
-    let second =
-      (rw known.if-not-is_word-else-not-is_word.is at known.is_word-else-not-is_word.ensures.value)
-        refl in
-    let size =
-      known.is_word-else-not-is_word.ensures.value
-        (grind_qf only known.if-not-is_word-else-not-is_word.is) in
-    bridge.but known.len.result (
-      simp known.len.ensures.value ((known.requires.0,
-          has 0 _ known.requires.1 known.item.ensures.value to.0,
-          has 1 _ known.requires.1 known.item-2.ensures.value let said = second.0 in grind_qf,
-          has 2 _ known.requires.1 known.item-3.ensures.value size.0),
-        refl))
 
-pub scalars-intrinsics-bulk_arguments-fill-requires :
-    goal.scalars-intrinsics-bulk_arguments-fill-requires-goal
-scalars-intrinsics-bulk_arguments-fill-requires known =
-    let has = has_scalar_argument known.args.l.old in
-    let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
-    let second = known.is_byte.ensures.value known.if-is_byte.is in
-    let size =
-      known.is_word-else-not-is_word.ensures.value
-        (grind_qf only known.if-not-is_word-else-not-is_word.is) in
-    bridge.but known.len.result (
-      simp known.len.ensures.value ((known.requires.0,
-          has 0 _ known.requires.1 known.item.ensures.value to.0,
-          has 1 _ known.requires.1 known.item-2.ensures.value (rw second.0),
-          has 2 _ known.requires.1 known.item-3.ensures.value size.0),
-        refl))
 
-pub scalars-intrinsics-bulk_arguments-returns-clause-meaning :
-    goal.scalars-intrinsics-bulk_arguments-returns-clause-meaning-goal
-scalars-intrinsics-bulk_arguments-returns-clause-meaning known = elim known.after-match-op.branch [
-  | inl way ↦
-      let is : known.args.op ≡ BulkOp.CopyNonoverlapping = way.in-CopyNonoverlapping.is in
-      let does = rw known.clear.ensures.value at way.copy.ensures.copies in
-      let listed = known.args.l.old.arguments in
-      let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
-      let second = (rw way.if-is_word.is at way.is_word-in-CopyNonoverlapping.ensures.value) refl in
-      let size =
-        known.is_word-else-not-is_word.ensures.value
-          (grind_qf only known.if-not-is_word-else-not-is_word.is) in
-      bridge.but known.len.result (
-        simp known.len.ensures.value
-          (record {
-            was_supported = does.was_supported;
-            claim = λ _ _. (known.item.result.0, known.item-2.result.0, known.item-3.result.0,
-                omega only (known.len.ensures.value,
-                  (simp known.len.ensures.value at
-                    (bridge.beside known.len.result known.if-len-ne3.is)).0),
-                (((_, got listed 0 known.item.ensures.value), to.0, to.2),
-                  ((_, got listed 1 known.item-2.ensures.value), second.0, second.2),
-                  ((_, got listed 2 known.item-3.ensures.value), size.0, size.2)),
-                (to.1, rw is second.1, size.1), rw is does);
-          },
-            refl))
-  | inr later_ways ↦ elim later_ways [
-    | inl way ↦
-        let is : known.args.op ≡ BulkOp.CopyBytes = way.in-CopyBytes.is in
-        let does = rw known.clear.ensures.value at way.copy_over.ensures.shifts in
-        let listed = known.args.l.old.arguments in
-        let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
-        let second =
-          (rw known.if-not-is_word-else-not-is_word.is at
-              known.is_word-else-not-is_word.ensures.value)
-            refl in
-        let size =
-          known.is_word-else-not-is_word.ensures.value
-            (grind_qf only known.if-not-is_word-else-not-is_word.is) in
-        bridge.but known.len.result (
-          simp known.len.ensures.value
-            (record {
-              was_supported = does.was_supported;
-              claim = λ _ _. (known.item.result.0, known.item-2.result.0, known.item-3.result.0,
-                  omega only (known.len.ensures.value,
-                    (simp known.len.ensures.value at
-                      (bridge.beside known.len.result known.if-len-ne3.is)).0),
-                  (((_, got listed 0 known.item.ensures.value), to.0, to.2), ((_,
-                        got listed 1 known.item-2.ensures.value),
-                      let said = second.0 in grind_qf, let said = second.2 in grind_qf),
-                    ((_, got listed 2 known.item-3.ensures.value), size.0, size.2)),
-                  (to.1, rw is let said = second.1 in grind_qf, size.1), rw is does);
-            },
-              refl))
-    | inr later_ways ↦ elim later_ways [
-      | inl way ↦
-          let is : known.args.op ≡ BulkOp.FillBytes = way.in-FillBytes.is in
-          let does = rw known.clear.ensures.value at way.fill.ensures.fills in
-          let listed = known.args.l.old.arguments in
-          let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
-          let second = way.is_byte.ensures.value way.if-is_byte.is in
-          let size =
-            known.is_word-else-not-is_word.ensures.value
-              (grind_qf only known.if-not-is_word-else-not-is_word.is) in
-          bridge.but known.len.result (
-            simp known.len.ensures.value
-              (record {
-                was_supported = does.was_supported;
-                claim = λ _ _. (known.item.result.0, known.item-2.result.0, known.item-3.result.0,
-                    omega only (known.len.ensures.value,
-                      (simp known.len.ensures.value at
+
                         (bridge.beside known.len.result known.if-len-ne3.is)).0),
-                    (((_, got listed 0 known.item.ensures.value), to.0, to.2),
+                        got listed 1 known.item-2.ensures.value),
                       ((_, got listed 1 known.item-2.ensures.value), rw second.0, rw second.0),
                       ((_, got listed 2 known.item-3.ensures.value), size.0, size.2)),
+                      (bridge.beside known.len.result known.if-len-ne3.is)).0),
+                      (simp known.len.ensures.value at
+                      let said = second.0 in grind_qf, let said = second.2 in grind_qf),
+                    (((_, got listed 0 known.item.ensures.value), to.0, to.2),
+                    ((_, got listed 2 known.item-3.ensures.value), size.0, size.2)),
+                    (bridge.beside known.len.result known.if-len-ne3.is)).0),
+                    (simp known.len.ensures.value at
                     (to.1, rw is second, size.1), rw is does);
-              },
+                    omega only (known.len.ensures.value,
+                  (((_, got listed 0 known.item.ensures.value), to.0, to.2), ((_,
+                  ((_, got listed 1 known.item-2.ensures.value), second.0, second.2),
+                  ((_, got listed 2 known.item-3.ensures.value), size.0, size.2)),
+                  (simp known.len.ensures.value at
+                  (to.1, rw is let said = second.1 in grind_qf, size.1), rw is does);
+                  omega only (known.len.ensures.value,
+                (((_, got listed 0 known.item.ensures.value), to.0, to.2),
+                (bridge.beside known.len.result known.clear.ensures.value)).0)),
+                (to.1, rw is second.1, size.1), rw is does);
+                claim = λ _ _. (known.item.result.0, known.item-2.result.0, known.item-3.result.0,
+                omega only (known.len.ensures.value,
                 refl))
-      | inr way ↦ elim way.after-match-op-2.branch [
-        | inl way_2 ↦ grind_qf
-        | inr later_ways ↦ elim later_ways [
+                was_supported = does.was_supported;
+              (grind_qf only known.if-not-is_word-else-not-is_word.is) in
+              (record {
+              (simp (known.len.ensures.value, known.end-l) at
+              claim = λ _ _. (known.item.result.0, known.item-2.result.0, known.item-3.result.0,
+              known.is_word-else-not-is_word.ensures.value)
+              refl))
+              was_supported = does.was_supported;
+              },
+            (grind_qf only known.if-not-is_word-else-not-is_word.is) in
+            (record {
+            claim = λ _ _. (known.item.result.0, known.item-2.result.0, known.item-3.result.0,
+            has_no_arguments spent (
+            known.is_word-else-not-is_word.ensures.value
+            refl in
+            refl))
+            simp known.len.ensures.value
+            was_supported = does.was_supported;
+            },
+          (grind_qf only known.if-not-is_word-else-not-is_word.is) in
+          (record {
+          (rw known.if-not-is_word-else-not-is_word.is at
+          bridge.but known.len.result (
+          has 0 _ known.requires.1 known.item.ensures.value to.0,
+          has 0 _ known.requires.1 known.item.ensures.value to.0,
+          has 0 _ known.requires.1 known.item.ensures.value to.0,
+          has 1 _ known.requires.1 known.item-2.ensures.value (rw second.0),
+          has 1 _ known.requires.1 known.item-2.ensures.value let said = second.0 in grind_qf,
+          has 1 _ known.requires.1 known.item-2.ensures.value second.0,
+          has 2 _ known.requires.1 known.item-3.ensures.value size.0),
+          has 2 _ known.requires.1 known.item-3.ensures.value size.0),
+          has 2 _ known.requires.1 known.item-3.ensures.value size.0),
+          known.is_word-else-not-is_word.ensures.value
+          let does = rw known.clear.ensures.value at way.fill.ensures.fills in
+          let is : known.args.op ≡ BulkOp.FillBytes = way.in-FillBytes.is in
+          let listed = known.args.l.old.arguments in
+          let second = way.is_byte.ensures.value way.if-is_byte.is in
+          let size =
+          let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
+          refl))
+          simp known.len.ensures.value
           | inl way_2 ↦ grind_qf
           | inr later_ways ↦ elim later_ways [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+          },
+        (grind_qf only known.if-not-is_word-else-not-is_word.is) in
+        (grind_qf only known.if-not-is_word-else-not-is_word.is) in
+        (grind_qf only known.if-not-is_word-else-not-is_word.is) in
         ]
+        bridge.but known.len.result (
+        known.is_word-else-not-is_word.ensures.value
+        let does = rw known.clear.ensures.value at way.copy_over.ensures.shifts in
+        let is : known.args.op ≡ BulkOp.CopyBytes = way.in-CopyBytes.is in
+        let listed = known.args.l.old.arguments in
+        let second =
+        let size =
+        let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
+        refl in
+        refl))
+        refl))
+        refl))
+        simp known.len.ensures.value
+        | inl way_2 ↦ grind_qf
+        | inr later_ways ↦ elim later_ways [
+      (rw known.if-is_word.is at known.is_word-in-CopyNonoverlapping.ensures.value) refl in
+      (rw known.if-not-is_word-else-not-is_word.is at known.is_word-else-not-is_word.ensures.value)
       ]
-    ]
-  ]
-]
-
-pub scalars-intrinsics-bulk_arguments-returns-clause-exists :
-    goal.scalars-intrinsics-bulk_arguments-returns-clause-exists-goal
-scalars-intrinsics-bulk_arguments-returns-clause-exists known =
-    let spent = record known.args.l.old { arguments = known.borrow-clear.new } in
-    let none = has_no_arguments spent known.clear.ensures.value in
-    elim known.after-match-op.branch [
+      bridge.but known.len.result (
+      known.is_word-else-not-is_word.ensures.value
+      known.is_word-else-not-is_word.ensures.value
+      known.is_word-else-not-is_word.ensures.value
+      let does = rw known.clear.ensures.value at way.copy.ensures.copies in
+      let is : known.args.op ≡ BulkOp.CopyNonoverlapping = way.in-CopyNonoverlapping.is in
+      let listed = known.args.l.old.arguments in
+      let second = (rw way.if-is_word.is at way.is_word-in-CopyNonoverlapping.ensures.value) refl in
+      let size =
+      let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
+      simp (known.len.ensures.value, known.end-l) ((grind_qf only known.requires.0,
+      simp known.len.ensures.value ((known.requires.0,
+      simp known.len.ensures.value ((known.requires.0,
+      simp known.len.ensures.value ((known.requires.0,
+      | inl way ↦
       | inl way ↦ grind_qf only (none, way.copy.ensures.exists)
       | inr (inl way) ↦ grind_qf only (none, way.copy_over.ensures.exists)
       | inr (inr (inl way)) ↦ grind_qf only (none, way.fill.ensures.exists)
       | inr (inr (inr way)) ↦ rw way.end-l (grind_qf only known.requires.0, none)
+      | inr way ↦ elim way.after-match-op-2.branch [
     ]
+    ]
+    bridge.but known.len.result (
+    bridge.but known.len.result (
+    bridge.but known.len.result (
+    bridge.but known.len.result (
+    elim known.after-match-op.branch [
+    goal.scalars-intrinsics-bulk_arguments-copy-requires-goal
+    goal.scalars-intrinsics-bulk_arguments-copy_over-requires-goal
+    goal.scalars-intrinsics-bulk_arguments-fill-requires-goal
+    goal.scalars-intrinsics-bulk_arguments-returns-clause-exists-goal
+    goal.scalars-intrinsics-bulk_arguments-returns-clause-meaning-goal
+    goal.scalars-intrinsics-bulk_arguments-returns-then-len-ne3-clause-exists-goal
+    goal.scalars-intrinsics-bulk_arguments-returns-then-not-is_word-clause-exists-goal
+    let has = has_scalar_argument known.args.l.old in
+    let has = has_scalar_argument known.args.l.old in
+    let has = has_scalar_argument known.args.l.old in
+    let none = has_no_arguments spent known.clear.ensures.value in
+    let second =
+    let second =
+    let second = known.is_byte.ensures.value known.if-is_byte.is in
+    let size =
+    let size =
+    let size =
+    let spent = record known.args.l.old { arguments = known.borrow-clear.new } in
+    let spent = record known.args.l.old { arguments = known.borrow-clear.new } in
+    let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
+    let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
+    let to = known.is_word.ensures.value (grind_qf only known.if-not-is_word.is) in
+    rw known.end-l (grind_qf only (known.requires, known.len.ensures.value, known.if-len-ne3.is))
+    | inl way ↦
+    | inr later_ways ↦ elim later_ways [
+  ]
+  | inl way ↦
+  | inr later_ways ↦ elim later_ways [
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+]
+from Prim.Native.Nat use ◌-◌
+from Rattle.flat.specs.Lemmas.Existing.Filling use has_no_arguments
+from Rattle.flat.specs.Lemmas.Existing.Words use has_scalar_argument
+from Rattle.flat.specs.Lemmas.Tables.Numbering use got
+from Rattle.mir.types use operator-BulkOp as BulkOp
+from RattleGenerated.Prelude use ThisTarget
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, ◌≡◌
+mod BulkArguments {𝓁} ⦃this_target : ThisTarget⦄ where
+pub scalars-intrinsics-bulk_arguments-copy-requires :
+pub scalars-intrinsics-bulk_arguments-copy_over-requires :
+pub scalars-intrinsics-bulk_arguments-fill-requires :
+pub scalars-intrinsics-bulk_arguments-returns-clause-exists :
+pub scalars-intrinsics-bulk_arguments-returns-clause-meaning :
+pub scalars-intrinsics-bulk_arguments-returns-then-len-ne3-clause-exists :
+pub scalars-intrinsics-bulk_arguments-returns-then-not-is_word-clause-exists :
+scalars-intrinsics-bulk_arguments-copy-requires known =
+scalars-intrinsics-bulk_arguments-copy_over-requires known =
+scalars-intrinsics-bulk_arguments-fill-requires known =
+scalars-intrinsics-bulk_arguments-returns-clause-exists known =
+scalars-intrinsics-bulk_arguments-returns-clause-meaning known = elim known.after-match-op.branch [
+scalars-intrinsics-bulk_arguments-returns-then-len-ne3-clause-exists known =
+scalars-intrinsics-bulk_arguments-returns-then-not-is_word-clause-exists known =
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge

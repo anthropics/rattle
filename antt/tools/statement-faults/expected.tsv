@@ -1,15 +1,15 @@
-# Who sees each planted fault: what tools/statement-faults/run.py holds its runs against. README.md explains the cells.
-# This table changes only in a change request that says why.
+#
+#
 #
 # A run over fewer faults, texts or rows than these is RED.
-# floor faults 14
-# floor texts 38
-# floor rows 120
-#
-# The control: this set's fault must be seen on this text, by this guard, or the run counts for nothing.
 # control e2 E question
-#
+# floor faults 14
+# floor rows 120
+# floor texts 38
 # set	text	verdict	who saw it	what changed against the run with no switch	the false statements
+# The control: this set's fault must be seen on this text, by this guard, or the run counts for nothing.
+# This table changes only in a change request that says why.
+# Who sees each planted fault: what tools/statement-faults/run.py holds its runs against. README.md explains the cells.
 -	A1	rejected:user	elaborator	-	-
 -	A1b	rejected:user	admitted	-	-
 -	A1c	rejected:user	elaborator	-	-
@@ -48,13 +48,19 @@
 -	W4	rejected:user	admitted	-	-
 -	W5	rejected:user	admitted	-	boom=skipped
 -	W6	accepted	admitted	-	-
+a1	*	=	as-control	-	=
 a1	A1b	rejected:user	admission	h:admitted>admission reads-true:admitted>skipped reads-false:admission>skipped	-
 a1	A1d	rejected:user	admission	u:admitted>admission reads-true:admitted>skipped reads-false:admission>skipped	-
 a1	H6	rejected:user	admission	reads-true:admitted>admission	-
+b3	*	=	as-control	-	=
+b4	*	=	as-control	-	=
 b4	A1d	rejected:user	elaborator	u:admitted>elaborator reads-true:admitted>skipped reads-false:admission>skipped	-
 b4	B4	rejected:user	admission	f:elaborator>admission	-
 b4	B4s	rejected:user	question	g:elaborator>question	-
+c1	*	=	as-control	-	=
+drop	*	=	as-control	-	=
 drop	D9	rejected:elaborator-bug	elaborator	f:admission>elaborator	-
+e2	*	=	as-control	-	=
 e2	BOOM	rejected:user	question	first:admitted>question reads-false:admission>skipped	boom=skipped
 e2	E	rejected:user	question	first:admitted>question reads-true:admitted>skipped reads-false:admission>skipped	absurd=skipped
 e2	G1	rejected:user	question	f:admitted>question g:admitted>with-its-block reads-true:admitted>skipped reads-false:admission>skipped	-
@@ -71,6 +77,7 @@ e2,e3	W2	rejected:user	nobody	right:admitted>admission wrong:admission>admitted	
 e2,e3	W4	rejected:user	nobody	right:admitted>admission wrong:admission>admitted	-
 e2,e3	W5	rejected:user	nobody	reads-false:admission>admitted boom:skipped>admission	boom=admission
 e2,noCl	E	=	as-control	-	=
+e3	*	=	as-control	-	=
 e3	BOOM	rejected:user	question	first:admitted>question reads-false:admission>skipped	boom=skipped
 e3	E	rejected:user	question	first:admitted>question reads-true:admitted>skipped reads-false:admission>skipped	absurd=skipped
 e3	G1	rejected:user	question	f:admitted>question g:admitted>with-its-block reads-true:admitted>skipped reads-false:admission>skipped	-
@@ -83,8 +90,10 @@ e3	W6	rejected:elaborator-bug	elaborator	both:admitted>elaborator right:admitted
 e3,noCl	BOOM	rejected:user	nobody	reads-false:admission>admitted boom:skipped>admission	boom=admission
 e3,noCl	E	rejected:user	nobody	reads-true:admitted>admission reads-false:admission>admitted absurd:skipped>admission	absurd=admission
 e3,noCl	PAIRc	accepted	nobody	wrong:admission>admitted	-
+forget	*	=	as-control	-	=
 forget	B4s	=	as-control	-	=
 forget	D5	=	as-control	-	=
+ill	*	=	as-control	-	=
 ill	D1	rejected:user	admission	f:elaborator>admission	-
 ill	D1b	rejected:user	admission	g:elaborator>admission	-
 ill	D1c	=	as-control	-	=
@@ -144,6 +153,10 @@ ill,noL3	D9	=	as-control	-	=
 ill,s1	D5	rejected:elaborator-bug	elaborator	-	-
 ill,s1	D6	rejected:elaborator-bug	elaborator	-	-
 ill,v1	V1	rejected:user	nobody	reads-true:admitted>admission reads-false:admission>admitted absurd:skipped>admission	absurd=admission
+noCl	*	=	as-control	-	=
+noL3	*	=	as-control	-	=
+s1	*	=	as-control	-	=
+skip	*	=	as-control	-	=
 skip	A1	rejected:user	elaborator	Code:admitted>elaborator noconf:admitted>skipped	-
 skip	A1b	rejected:elaborator-bug	elaborator	Code:admitted>elaborator noconf:admitted>skipped h:admitted>elaborator reads-true:admitted>skipped reads-false:admission>skipped	-
 skip	A1c	rejected:user	elaborator	Code:admitted>elaborator noconf:admitted>skipped	-
@@ -182,18 +195,5 @@ skip	W4	rejected:elaborator-bug	elaborator	Code:admitted>elaborator noconf:admit
 skip	W5	rejected:elaborator-bug	elaborator	Code:admitted>elaborator noconf:admitted>skipped first:admitted>elaborator reads-false:admission>skipped	boom=skipped
 skip	W6	rejected:elaborator-bug	elaborator	Code:admitted>elaborator noconf:admitted>skipped both:admitted>elaborator right:admitted>skipped	-
 skip,e3	E	rejected:elaborator-bug	elaborator	Code:admitted>elaborator noconf:admitted>skipped first:admitted>elaborator reads-true:admitted>skipped reads-false:admission>skipped	absurd=skipped
-v1	V1	rejected:user	nobody	reads-true:admitted>admission reads-false:admission>admitted absurd:skipped>admission	absurd=admission
-ill	*	=	as-control	-	=
-noL3	*	=	as-control	-	=
-b3	*	=	as-control	-	=
-c1	*	=	as-control	-	=
-s1	*	=	as-control	-	=
-b4	*	=	as-control	-	=
-a1	*	=	as-control	-	=
-e2	*	=	as-control	-	=
-e3	*	=	as-control	-	=
-noCl	*	=	as-control	-	=
 v1	*	=	as-control	-	=
-drop	*	=	as-control	-	=
-forget	*	=	as-control	-	=
-skip	*	=	as-control	-	=
+v1	V1	rejected:user	nobody	reads-true:admitted>admission reads-false:admission>admitted absurd:skipped>admission	absurd=admission

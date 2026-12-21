@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `CannotInfer`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/cannot_infer.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `agreement-of-faces-waits` | `AgreementOfFacesWaits` | Whether a face of a type agrees with the earlier faces where they overlap rests on a comparison that still waits when the last face has been read. `waits_for`: what the comparison waits for; none: antt knows of nothing. | `waits_for: Option<Box<Undetermined>>` |
 | `arguments-of-an-import-are-not-there` | `ArgumentsOfAnImportAreNotThere` | A name comes by an import whose arguments a host's `let` lists, and these are too few, or their check waits. | none |
 | `bare-hole-where-no-type-is-known` | `BareHoleWhereNoTypeIsKnown` | A bare hole stands where a type is synthesized. | none |
@@ -46,3 +44,5 @@ Declared in `crates/antt-elab/src/matter/cannot_infer.rs`. What the columns are:
 | `type-of-a-where-function-mentions-something-open` | `TypeOfAWhereFunctionMentionsSomethingOpen` | The type of a `where`-bound function mentions something that is not determined where the type stands. The function is lifted over the variables of `outer`, the definition whose `where` block it stands in, before its body is read. | `function: NamedItem`; `outer: NamedItem`; `mentions: Box<FirstOpen>`; `decided_by: Box<NotYet>` |
 | `unfold-in-mentions-something-open` | `UnfoldInMentionsSomethingOpen` | An `unfold … in` is made a constant of its own, and its type, what it mentions of its context or what follows `in` is not determined. | `mentions: FirstOpen`; `decided_by: NotYet` |
 | `whether-it-is-a-type` | `WhetherItIsAType` | A term stands where a type is read, and its own type is a metavariable: whether it is a type is not determined yet. | `term: ShownTerm`; `sort: Box<Open>` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

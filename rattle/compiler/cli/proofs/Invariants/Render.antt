@@ -1,17 +1,17 @@
+
+
+
+      λ now. loops.Counted now.module-iterator-initial now.module-iterator λ module-index. Unit;
+  loop-module =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub render-error : goal.render-error-given {0}
+abbrev pub render-printable : goal.render-printable-given {0}
+from Prim.Native.Nat use ◌-◌
 from RattleGenerated.Prelude use ThisTarget
 mod Render {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+render-error = record {
+render-printable = record { loop-it = λ now. Unit }
 use Rattle.cli.crate.given {𝓁} as goal
 use Rattle.goal_lemmas.specs.Loops as loops
-
-abbrev pub render-error : goal.render-error-given {0}
-render-error = record {
-  loop-module =
-      λ now. loops.Counted now.module-iterator-initial now.module-iterator λ module-index. Unit;
 }
-
-abbrev pub render-printable : goal.render-printable-given {0}
-render-printable = record { loop-it = λ now. Unit }

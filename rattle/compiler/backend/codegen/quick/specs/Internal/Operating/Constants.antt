@@ -1,11 +1,32 @@
+
+
+
+
+        (Holds it now new result 0 (constant_image it.context ty bits))
+        → Goes old new it known now nothing (λ _ _. Unit) (IsNumber it now result.at low))
+      (IsWordType result.ty
+      × HoldsConstant old new Is (low + 2 ^ 64 * high) result it known now
+    (result : Datum) : Type 1 where
+    (ty : Ty) (own : Concrete) (value : Value)
+    Goes, Holds, IsNumber, IsThere, KeepsLists, NoVariable, Runs
+    → (concrete it.context ty ≡ some own) × IsFormOf it.context.declarations own result.ty × Is own
+    → (it : Run) → Known
+    → Datum
+    → Goes old new it known now nothing (λ _ _. Unit)
+    → MirState
+    → scalar_value it.context ty bits ≡ some value
+    → Type 1
+  pub is_there : IsThere new result
+  pub is_unset : result.ty.form ≡ Form.Memory → result.at ≡ 0xFFFF_FFFF
+  pub lists : KeepsLists old new
+  pub runs : Runs old new NoVariable λ it known now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The constant's type is known to be such a one.
 -- What the code for a constant of any type writes.
-
+abbrev pub HoldsConstant : (old new : Lowerer) (Is : Concrete → Type 0) (bits : ℕ)
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
 from Rattle.flat.specs.Internal.Data use
-    Goes, Holds, IsNumber, IsThere, KeepsLists, NoVariable, Runs
 from Rattle.flat.specs.Internal.Types use IsWordType
 from Rattle.flat.specs.Ready use IsFormOf
 from Rattle.flat.types use data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer
@@ -21,26 +42,5 @@ from RattleLanguage.Types use Concrete
 from RattleLanguage.Value use Value
 from std.Option use some
 from std.Path use ◌≡◌
-
--- The constant's type is known to be such a one.
-abbrev pub HoldsConstant : (old new : Lowerer) (Is : Concrete → Type 0) (bits : ℕ)
-    → Datum
-    → (it : Run) → Known
-    → MirState
-    → Type 1
 HoldsConstant old new Is bits result it known now =
-    (ty : Ty) (own : Concrete) (value : Value)
-    → (concrete it.context ty ≡ some own) × IsFormOf it.context.declarations own result.ty × Is own
-    → scalar_value it.context ty bits ≡ some value
-    → Goes old new it known now nothing (λ _ _. Unit)
-        (Holds it now new result 0 (constant_image it.context ty bits))
-
 pub record MakesConstant (old new : Lowerer) (Is : Concrete → Type 0) (low high : ℕ)
-    (result : Datum) : Type 1 where
-  pub lists : KeepsLists old new
-  pub is_there : IsThere new result
-  pub is_unset : result.ty.form ≡ Form.Memory → result.at ≡ 0xFFFF_FFFF
-  pub runs : Runs old new NoVariable λ it known now.
-      (IsWordType result.ty
-        → Goes old new it known now nothing (λ _ _. Unit) (IsNumber it now result.at low))
-      × HoldsConstant old new Is (low + 2 ^ 64 * high) result it known now

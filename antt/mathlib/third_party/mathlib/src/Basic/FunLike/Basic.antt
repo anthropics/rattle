@@ -1,159 +1,159 @@
--- Copyright (c) 2021 Anne Baanen. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anne Baanen
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            λ n. rw (dite-eq_right n, dite-eq_right n) refl
+          by_em (El P) (λ h. rw (dite-eq_left h, dite-eq_left h) refl)
+          λ e p. obtain e λ a k. k (ap (λ z. ⟦ z ⟧⟨ i ⟩ a) p))
+          → ⟦ dite P f g ⟧⟨ i ⟩ x ≡ dite P (λ h. ⟦ f h ⟧⟨ i ⟩ x) λ h. ⟦ g h ⟧⟨ i ⟩ x
+          → ⟦ if P then f else g ⟧⟨ i ⟩ x ≡ (if P then ⟦ f ⟧⟨ i ⟩ x else ⟦ g ⟧⟨ i ⟩ x)
+        (h : (x : α) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ g ⟧⟨ i ⟩ x)
+        {β : α → Type μ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃i : DFunLike F α β⦄ (f g : F)
+        → f ≡ g
+        → Injective («coe» ⦃i = i⦄)
+      -- ### `FunLike F α β` where `β` does not depend on `a : α`
+      -- This is not an instance.
+      -- This is not an instance.
+      coe-fn-eq = (λ h. out_eq (coe-Injective ⬝ f ⬝ g ⬝ in_eq h), ap λ z. ⟦ z ⟧⟨ i ⟩)
+      coe-fn-eqᵖ = eqv coe-fn-eq
+      congr h₁ h₂ = search
+      congr_arg f h₂ = search
+      congr_fun h₁ x = search
+      dite_apply {P} f g x =
+      exists_ne h = grind ne_iff
+      ext' h = out_eq (coe-Injective ⬝ f ⬝ g ⬝ in_eq h)
+      ext'_iff = simp coe-fn-eq Iff.rfl
+      ext_iff = Iff.trans (Iff.symm coe-fn-eq) funext_iff
+      ext_iffᵖ {f} {g} = eqv (ext_iff {f = f} {g = g})
+      ite_apply f g x = simp dite_apply
+      ne_iff {f} {g} = (λ n. suppose_not λ m. n (ext f g λ a. suppose_not λ k. m (∣ (a, k) ∣₁)),
+      pub coe-fn-eq : ⟦ f ⟧⟨ i ⟩ ≡ ⟦ g ⟧⟨ i ⟩ ↔ f ≡ g
+      pub coe-fn-eqᵖ : ⟦ f ⟧⟨ i ⟩ ≡ᵖ ⟦ g ⟧⟨ i ⟩ ≡ f ≡ᵖ g
+      pub congr : {f g : F} {x y : α} (h₁ : f ≡ g) (h₂ : x ≡ y) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ g ⟧⟨ i ⟩ y
+      pub congr_arg : (f : F) {x y : α} (h₂ : x ≡ y) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ f ⟧⟨ i ⟩ y
+      pub congr_fun : {f g : F} (h₁ : f ≡ g) (x : α) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ g ⟧⟨ i ⟩ x
+      pub dite_apply : {P : Ω} ⦃dP : Decidable P⦄ (f : El P → F) (g : El (¬ᵖ P) → F) (x : α)
+      pub exists_ne : {f g : F} (h : f ≢ g) → ∃ λ (x : α). ⟦ f ⟧⟨ i ⟩ x ≢ ⟦ g ⟧⟨ i ⟩ x
+      pub ext' : (h : ⟦ f ⟧⟨ i ⟩ ≡ ⟦ g ⟧⟨ i ⟩) → f ≡ g
+      pub ext'_iff : f ≡ g ↔ ⟦ f ⟧⟨ i ⟩ ≡ ⟦ g ⟧⟨ i ⟩
+      pub ext_iff : {f g : F} → f ≡ g ↔ ((x : α) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ g ⟧⟨ i ⟩ x)
+      pub ext_iffᵖ : {f g : F} → f ≡ᵖ g ≡ ∀ᵖ λ (x : α). ⟦ f ⟧⟨ i ⟩ x ≡ᵖ ⟦ g ⟧⟨ i ⟩ x
+      pub ite_apply : {P : Ω} ⦃dP : Decidable P⦄ (f g : F) (x : α)
+      pub ne_iff : {f g : F} → f ≢ g ↔ ∃ λ (a : α). ⟦ f ⟧⟨ i ⟩ a ≢ ⟦ g ⟧⟨ i ⟩ a
+      pub Subsingleton-cod : ⦃ssβ : (a : α) → Subsingleton (β a)⦄ → Subsingleton F
+      pub Subsingleton-dom : ⦃empα : IsEmpty α⦄ → Subsingleton F
+      Subsingleton-cod = search Injective.subsingleton
+      Subsingleton-dom = search Injective.subsingleton
+      unfolding Injectiveᵖ
+      unfolding Injectiveᵖ
+      {F : Type ℓ} {α : Type κ} {β : α → Type μ} ⦃i : DFunLike F α β⦄ → F → (a : α) → β a
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : α → Type μ}
+      → Coded (DFunLike F α β)
+      → Coded (FunLike F α β)
+      ⦃cβ : (a : α) → Coded (β a)⦄
+    Coded, El, ap, by_em, by_law, codes, eqv, fun_ext, funext_iff, in_all, in_eq, obtain, out_eq,
+    coe-Injective = search
+    coeˢˢ⁰ ⦃i⦄ b a = i.coe' b a
+    ext f g h = ext' (fun_ext h)
+    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃i : FunLike F α β⦄ where
+    mod _ {μ} {β : α → Type μ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃i : DFunLike F α β⦄ where
+    mod _ {μ} {β : α → Type μ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃i : DFunLike F α β⦄ {f g : F} where
+    pub coe-Injective {μ} : {β : α → Type μ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃i : DFunLike F α β⦄
+    pub coeˢˢ⁰ : {β : α → Ω} ⦃i : DFunLikeˢˢ⁰ F α β⦄ → F → (a : α) → El (β a)
+    pub ext {μ} :
+    refl, suppose_not, Ω, ∀ᵖ, ∃, ¬ᵖ◌, ◌↔◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
+    unfolding «coe» Injectiveᵖ
+    {F : Type ℓ} {α : Type κ} {β : α → Type μ} (f : F) (i : DFunLike F α β) (a : α) → β a
+    {F : Type ℓ} {α : Type κ} {β : α → Ω} → Coded (DFunLikeˢˢ⁰ F α β)
+  -- The map from `F` to functions.
+  -- The map to functions must be injective.
+  abbrev pub coded {ℓ κ μ} :
+  coded = DFunLike.coded
+  coded = hlevel codes
+  instance pub coded {ℓ κ μ} :
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+  pub coe' : F → (a : α) → El (β a)
+  pub coe' : F → (a : α) → β a
+  pub coe_injective' : Injective coe'
+  pub coe_injective' : Injective λ (a : F). in_all (coe' a)
+  unfoldable pub «coe» {ℓ κ μ} :
+  «coe» ⦃i⦄ b a = i.coe' b a
+--
+--
+--
+--
 --
 -- # Class for a type `F` with an injective map to `A → B`
---
--- This class is primarily for use by homomorphisms like `MonoidHom` and `LinearMap`.
---
+-- ### `DFunLike F α β` where `β` depends on `a : α`
+-- `MonoidHomClass`, ....
+-- Authors: Anne Baanen
+-- Copyright (c) 2021 Anne Baanen. All rights reserved.
+-- For non-dependent functions you can also use the abbreviation `FunLike`.
+-- functions from `α` to `β`.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- such as `ZeroHomClass`, `MulHomClass`, `MonoidHomClass`, ....
+-- The class `DFunLike F α β` expresses that terms of type `F` have an injective map to (dependent)
+-- The class `FunLike F α β` (Function-Like) expresses that terms of type `F` have an injective map
 -- There is the "D"ependent version `DFunLike` and the non-dependent version `FunLike`.
-
+-- This class is primarily for use by homomorphisms like `MonoidHom` and `LinearMap`.
+-- This class is used in the definition of the homomorphism classes,
+-- to functions from `α` to `β`. `FunLike` is the non-dependent version of `DFunLike`. This class is
+-- used in the definition of the homomorphism classes, such as `ZeroHomClass`, `MulHomClass`,
+-- ── rulesets
+abbrev pub FunLike {ℓ κ μ} : (F : Type ℓ) (α : Type κ) (β : Type μ) → Type (ℓ ⊔ κ ⊔ μ)
+abbrev pub FunLikeˢˢ⁰ {ℓ κ} : (F : Type ℓ) (α : Type κ) (β : Ω) → Type (ℓ ⊔ κ)
+abbrev pub ⟦◌⟧⟨◌⟩ {ℓ κ μ} :
+DFunLikeˢˢ⁰-coded = by_law λ _ _. Id.refl
 from mathlib.Basic.IsEmpty.Defs use IsEmpty
 from mathlib.Basic.Unique use Pi-unique_of_is_empty, Unique-subsingleton
-use mathlib.Basic.Unique.Injective
 from mathlib.Core.Core use Pi-subsingleton, Subsingleton, dite-eq_left, dite-eq_right
 from mathlib.Core.Data.Function use Injective, Injectiveᵖ
 from mathlib.Core.Prelude use Decidable, dite, if◌then◌else◌
 from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, by_law, codes, eqv, fun_ext, funext_iff, in_all, in_eq, obtain, out_eq,
-    refl, suppose_not, Ω, ∀ᵖ, ∃, ¬ᵖ◌, ◌↔◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-
--- The class `DFunLike F α β` expresses that terms of type `F` have an injective map to (dependent)
--- functions from `α` to `β`.
---
--- For non-dependent functions you can also use the abbreviation `FunLike`.
---
--- This class is used in the definition of the homomorphism classes,
--- such as `ZeroHomClass`, `MulHomClass`, `MonoidHomClass`, ....
-pub record DFunLike {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : α → Type μ) : Type (ℓ ⊔ κ ⊔ μ) where
-  -- The map from `F` to functions.
-  pub coe' : F → (a : α) → β a
-  -- The map to functions must be injective.
-  pub coe_injective' : Injective coe'
-
-pub mod DFunLike where
-  instance pub coded {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : α → Type μ}
-      ⦃cβ : (a : α) → Coded (β a)⦄
-      → Coded (DFunLike F α β)
-  coded = hlevel codes
-
-pub from DFunLike use coded as DFunLike-coded
-
-pub record DFunLikeˢˢ⁰ {ℓ κ} (F : Type ℓ) (α : Type κ) (β : α → Ω) : Type (ℓ ⊔ κ) where
-  pub coe' : F → (a : α) → El (β a)
-  pub coe_injective' : Injective λ (a : F). in_all (coe' a)
-
-instance pub DFunLikeˢˢ⁰-coded {ℓ κ} :
-    {F : Type ℓ} {α : Type κ} {β : α → Ω} → Coded (DFunLikeˢˢ⁰ F α β)
-DFunLikeˢˢ⁰-coded = by_law λ _ _. Id.refl
-
-pub mod DFunLike where
-  unfoldable pub «coe» {ℓ κ μ} :
-      {F : Type ℓ} {α : Type κ} {β : α → Type μ} ⦃i : DFunLike F α β⦄ → F → (a : α) → β a
-  «coe» ⦃i⦄ b a = i.coe' b a
-
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    pub coeˢˢ⁰ : {β : α → Ω} ⦃i : DFunLikeˢˢ⁰ F α β⦄ → F → (a : α) → El (β a)
-    coeˢˢ⁰ ⦃i⦄ b a = i.coe' b a
-
-    pub coe-Injective {μ} : {β : α → Type μ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃i : DFunLike F α β⦄
-        → Injective («coe» ⦃i = i⦄)
-    unfolding «coe» Injectiveᵖ
-    coe-Injective = search
-
--- The class `FunLike F α β` (Function-Like) expresses that terms of type `F` have an injective map
--- to functions from `α` to `β`. `FunLike` is the non-dependent version of `DFunLike`. This class is
--- used in the definition of the homomorphism classes, such as `ZeroHomClass`, `MulHomClass`,
--- `MonoidHomClass`, ....
-abbrev pub FunLike {ℓ κ μ} : (F : Type ℓ) (α : Type κ) (β : Type μ) → Type (ℓ ⊔ κ ⊔ μ)
 FunLike F α β = DFunLike F α λ _. β
-
-pub mod FunLike where
-  abbrev pub coded {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      → Coded (FunLike F α β)
-  coded = DFunLike.coded
-
-abbrev pub FunLikeˢˢ⁰ {ℓ κ} : (F : Type ℓ) (α : Type κ) (β : Ω) → Type (ℓ ⊔ κ)
 FunLikeˢˢ⁰ F α β = DFunLikeˢˢ⁰ F α λ _. β
-
--- ### `DFunLike F α β` where `β` depends on `a : α`
-
-abbrev pub ⟦◌⟧⟨◌⟩ {ℓ κ μ} :
-    {F : Type ℓ} {α : Type κ} {β : α → Type μ} (f : F) (i : DFunLike F α β) (a : α) → β a
-⟦◌⟧⟨◌⟩ f i a = DFunLike.coe ⦃i = i⦄ f a
-
+instance pub DFunLikeˢˢ⁰-coded {ℓ κ} :
+pub from DFunLike use coded as DFunLike-coded
 pub mod DFunLike where
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    mod _ {μ} {β : α → Type μ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃i : DFunLike F α β⦄ {f g : F} where
-      pub coe-fn-eq : ⟦ f ⟧⟨ i ⟩ ≡ ⟦ g ⟧⟨ i ⟩ ↔ f ≡ g
-      unfolding Injectiveᵖ
-      coe-fn-eq = (λ h. out_eq (coe-Injective ⬝ f ⬝ g ⬝ in_eq h), ap λ z. ⟦ z ⟧⟨ i ⟩)
-
-      pub coe-fn-eqᵖ : ⟦ f ⟧⟨ i ⟩ ≡ᵖ ⟦ g ⟧⟨ i ⟩ ≡ f ≡ᵖ g
-      coe-fn-eqᵖ = eqv coe-fn-eq
-
-      pub ext' : (h : ⟦ f ⟧⟨ i ⟩ ≡ ⟦ g ⟧⟨ i ⟩) → f ≡ g
-      unfolding Injectiveᵖ
-      ext' h = out_eq (coe-Injective ⬝ f ⬝ g ⬝ in_eq h)
-
-      pub ext'_iff : f ≡ g ↔ ⟦ f ⟧⟨ i ⟩ ≡ ⟦ g ⟧⟨ i ⟩
-      ext'_iff = simp coe-fn-eq Iff.rfl
-
-    pub ext {μ} :
-        {β : α → Type μ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃i : DFunLike F α β⦄ (f g : F)
-        (h : (x : α) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ g ⟧⟨ i ⟩ x)
-        → f ≡ g
-    ext f g h = ext' (fun_ext h)
-
-    mod _ {μ} {β : α → Type μ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃i : DFunLike F α β⦄ where
-      pub ext_iff : {f g : F} → f ≡ g ↔ ((x : α) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ g ⟧⟨ i ⟩ x)
-      ext_iff = Iff.trans (Iff.symm coe-fn-eq) funext_iff
-
-      pub ext_iffᵖ : {f g : F} → f ≡ᵖ g ≡ ∀ᵖ λ (x : α). ⟦ f ⟧⟨ i ⟩ x ≡ᵖ ⟦ g ⟧⟨ i ⟩ x
-      ext_iffᵖ {f} {g} = eqv (ext_iff {f = f} {g = g})
-
-      pub congr_fun : {f g : F} (h₁ : f ≡ g) (x : α) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ g ⟧⟨ i ⟩ x
-      congr_fun h₁ x = search
-
-      pub ne_iff : {f g : F} → f ≢ g ↔ ∃ λ (a : α). ⟦ f ⟧⟨ i ⟩ a ≢ ⟦ g ⟧⟨ i ⟩ a
-      ne_iff {f} {g} = (λ n. suppose_not λ m. n (ext f g λ a. suppose_not λ k. m (∣ (a, k) ∣₁)),
-          λ e p. obtain e λ a k. k (ap (λ z. ⟦ z ⟧⟨ i ⟩ a) p))
-
-      pub exists_ne : {f g : F} (h : f ≢ g) → ∃ λ (x : α). ⟦ f ⟧⟨ i ⟩ x ≢ ⟦ g ⟧⟨ i ⟩ x
-      exists_ne h = grind ne_iff
-
-      -- This is not an instance.
-      pub Subsingleton-cod : ⦃ssβ : (a : α) → Subsingleton (β a)⦄ → Subsingleton F
-      Subsingleton-cod = search Injective.subsingleton
-
-      -- This is not an instance.
-      pub Subsingleton-dom : ⦃empα : IsEmpty α⦄ → Subsingleton F
-      Subsingleton-dom = search Injective.subsingleton
-
-    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃i : FunLike F α β⦄ where
-      -- ### `FunLike F α β` where `β` does not depend on `a : α`
-
-      pub congr : {f g : F} {x y : α} (h₁ : f ≡ g) (h₂ : x ≡ y) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ g ⟧⟨ i ⟩ y
-      congr h₁ h₂ = search
-
-      pub congr_arg : (f : F) {x y : α} (h₂ : x ≡ y) → ⟦ f ⟧⟨ i ⟩ x ≡ ⟦ f ⟧⟨ i ⟩ y
-      congr_arg f h₂ = search
-
-      pub dite_apply : {P : Ω} ⦃dP : Decidable P⦄ (f : El P → F) (g : El (¬ᵖ P) → F) (x : α)
-          → ⟦ dite P f g ⟧⟨ i ⟩ x ≡ dite P (λ h. ⟦ f h ⟧⟨ i ⟩ x) λ h. ⟦ g h ⟧⟨ i ⟩ x
-      dite_apply {P} f g x =
-          by_em (El P) (λ h. rw (dite-eq_left h, dite-eq_left h) refl)
-            λ n. rw (dite-eq_right n, dite-eq_right n) refl
-
-      pub ite_apply : {P : Ω} ⦃dP : Decidable P⦄ (f g : F) (x : α)
-          → ⟦ if P then f else g ⟧⟨ i ⟩ x ≡ (if P then ⟦ f ⟧⟨ i ⟩ x else ⟦ g ⟧⟨ i ⟩ x)
-      ite_apply f g x = simp dite_apply
-
--- ── rulesets
+pub mod DFunLike where
+pub mod DFunLike where
+pub mod FunLike where
+pub record DFunLike {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : α → Type μ) : Type (ℓ ⊔ κ ⊔ μ) where
+pub record DFunLikeˢˢ⁰ {ℓ κ} (F : Type ℓ) (α : Type κ) (β : α → Ω) : Type (ℓ ⊔ κ) where
 pub ruleset simps = (DFunLike.coe-fn-eq, DFunLike.coe-fn-eqᵖ)
+use mathlib.Basic.Unique.Injective
+use std.Logic.Iff
+⟦◌⟧⟨◌⟩ f i a = DFunLike.coe ⦃i = i⦄ f a

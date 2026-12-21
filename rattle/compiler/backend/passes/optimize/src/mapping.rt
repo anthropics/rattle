@@ -1,585 +1,585 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Copies a leaf, with its operands, locals, types and terms replaced.
 
-ghost { from Rattle.mir.specs.Bodies use statement_of };
-ghost {
-  from Rattle.mir.specs.Meaning use
-    function_ref_of, generic_arg_of, intrinsic_of, operand_of, place_of, project, rvalue_of, ty_of
-};
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use
-    ArgumentIn, CalleeIn, Given, HasArity, IntrinsicIn, OperandIn, PlaceIn, Reading, Retypes,
-    RvalueIn, StatementIn, StaysTyped, StepIn, StillReads, TypeIn, Typing, reads_none, untyped
-};
-ghost { from Rattle.mir_optimizer.specs.Promote.Reading use step_operands, tables_in };
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Scoping use
-    Bounded, CalleeNames, IsAllowed, IsSteady, NamesOnly, PlaceNames, RvalueNames, Scoping,
-    StaysScoped, allowed, below, unscoped
-};
-ghost { from Rattle.mir_optimizer.specs.Traversal.Taming use AddsNoExit, ExitsAs };
-ghost { from Rattle.mir_optimizer.specs.Terms use KeepsItems, Known, no_terms };
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Walking use
-    IsLeaf, Maps, MapsLeaf, Shows, Wrote, no_worlds
-};
-ghost { from Rattle.mir_optimizer.specs.Traversal.Writing use Writes };
-ghost { from RattleLanguage.Proofs.Options use All };
-ghost { use RattleLanguage.Syntax };
-ghost { from RattleLanguage.Syntax use skip, ◌⨾◌ };
-ghost {
-  from RattleMirOptimizer.Matching use
-    Pairs, SameArgument, SameCallee, SameIntrinsic, SamePlace, SameRvalue
-};
-ghost { from RattleMirOptimizer.Promote.Reads use table_operands };
-ghost { from std.List use List as Items, map as each };
 
-mod vectors;
 
-use crate::writer::Writer;
-use mir::{
-    FunctionRef, GenericArg, Intrinsic, List, Local, Operand, Place, Projection, Rvalue, Statement,
-    TermIndex, Ty,
-};
-use vectors::map_vector;
 
-pub trait Mapping {
-    ghost maps: { Maps Self } = {
-        record { worlds = no_worlds Self; matching = λ w. absurd w; Locals = λ w. absurd w }
-    };
 
-    ghost table: { Self → Known } = { λ _. no_terms };
 
-    ghost scoping: { Scoping Self } = { unscoped Self };
 
-    ghost reading: { Reading Self } = { reads_none Self };
 
-    ghost typing: { Typing Self } = { untyped Self };
 
-    fn operand(&mut self, operand: Operand) -> Operand
-        requires sound { scoping.IsSound self.old }
-        requires names { IsAllowed (allowed scoping self.old) (operand_of operand) }
-        requires typed { Given reading self.old λ count. OperandIn count (operand_of operand) }
-        ensures learns {
-            Shows maps.worlds self.old self.new
-              λ w. (maps.matching w).Operands (operand_of operand) (operand_of result)
-        }
-        ensures items { KeepsItems (table self.old) (table self.new) }
-        ensures steady { IsSteady scoping self.old self.new }
-        ensures room {
-            Bounded scoping self.old self.new λ count. IsAllowed (below count) (operand_of result)
-        }
-        ensures reads { StillReads reading self.old self.new }
-        ensures typed {
-            Retypes typing self.old self.new
-              λ from to. OperandIn from (operand_of operand) → OperandIn to (operand_of result)
-        };
 
-    /// A local that is assigned.
-    fn local(&mut self, local: Local) -> Local
-        requires sound { scoping.IsSound self.old }
-        requires names { allowed scoping self.old local }
-        ensures learns { Shows maps.worlds self.old self.new λ w. maps.Locals w local result }
-        ensures items { KeepsItems (table self.old) (table self.new) }
-        ensures steady { IsSteady scoping self.old self.new }
-        ensures room { Bounded scoping self.old self.new λ count. result < count }
-        ensures reads { StillReads reading self.old self.new }
-        ensures typed { Retypes typing self.old self.new λ _ _. ⊤ };
 
-    fn ty(&mut self, ty: Ty) -> Ty
-        requires sound { scoping.IsSound self.old }
-        requires typed { Given reading self.old λ count. TypeIn count (ty_of ty) }
-        ensures learns {
-            Shows maps.worlds self.old self.new
-              λ w. (maps.matching w).Types (ty_of ty) (ty_of result)
-        }
-        ensures items { KeepsItems (table self.old) (table self.new) }
-        ensures steady { IsSteady scoping self.old self.new }
-        ensures room { Bounded scoping self.old self.new λ _. ⊤ }
-        ensures reads { StillReads reading self.old self.new }
-        ensures typed {
-            Retypes typing self.old self.new
-              λ from to. TypeIn from (ty_of ty) → TypeIn to (ty_of result)
-        };
 
-    fn term(&mut self, index: TermIndex) -> TermIndex
-        requires sound { scoping.IsSound self.old }
-        requires typed { Given reading self.old λ count. index < count }
-        ensures learns {
-            Shows maps.worlds self.old self.new λ w. (maps.matching w).Terms index result
-        }
-        ensures items { KeepsItems (table self.old) (table self.new) }
-        ensures steady { IsSteady scoping self.old self.new }
-        ensures room { Bounded scoping self.old self.new λ _. ⊤ }
-        ensures reads { StillReads reading self.old self.new }
-        ensures typed { Retypes typing self.old self.new λ from to. index < from → result < to };
 
-    /// Sees each place, before it is mapped.
-    fn notice(&mut self, _place: &Place<'_>)
-        requires sound { scoping.IsSound self.old }
-        requires typed { Given reading self.old λ count. PlaceIn count (place_of _place.now) }
-        ensures learns { Shows maps.worlds self.old self.new λ _. ⊤ }
-        ensures items { KeepsItems (table self.old) (table self.new) }
-        ensures steady { IsSteady scoping self.old self.new }
-        ensures room { Bounded scoping self.old self.new λ _. ⊤ }
-        ensures reads { StillReads reading self.old self.new }
-        ensures typed { Retypes typing self.old self.new λ _ _. ⊤ }
-    {}
-}
 
-pub fn map_leaf<M: Mapping>(leaf: Statement<'_>, map: &mut M, out: &mut Writer)
-    requires leaf { (depth : ℕ) × IsLeaf depth (statement_of leaf) }
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires names { NamesOnly (allowed M-Mapping.scoping map.old) (statement_of leaf) }
-    requires typed { Given M-Mapping.reading map.old λ count. StatementIn count (statement_of leaf) }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new λ w.
-          Wrote out.old out.new
-            (MapsLeaf (M-Mapping.maps.matching w) (M-Mapping.maps.Locals w) (statement_of leaf))
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room { Bounded M-Mapping.scoping map.old map.new (StaysScoped out.old out.new) }
-    ensures tame { ExitsAs out.old out.new (statement_of leaf) }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new
-          λ from to. StatementIn from (statement_of leaf) → StaysTyped out.old out.new to
-    }
-{
-    match leaf {
-        Statement::Assign(target, rvalue) => {
-            let target = map.local(target);
-            map_rvalue(target, rvalue, map, out);
-        }
-        Statement::Store(place, value) => {
-            let place = map_place(place, map, &mut out.projections);
-            out.body.push(&Statement::Store(place, map.operand(value)));
-        }
-        Statement::Bulk(target, op, operands) => {
-            let operands = map_operands(operands, map, &mut out.operands);
-            out.body
+
+
+
+
+
+
+
+
+
+                .push(&Statement::Assign(target, Rvalue::AddressOf(place)));
+                .push(&Statement::Assign(target, Rvalue::Load(place)));
+                .push(&Statement::Assign(target, Rvalue::VariantAt(place)));
                 .push(&Statement::Bulk(map.local(target), op, operands));
-        }
-        Statement::Vector(target, operation) => {
-            let operation = map_vector(operation, map, &mut out.operands);
-            out.body
                 .push(&Statement::Vector(map.local(target), operation));
-        }
-        Statement::Call(target, callee, operands) => {
-            map_call(map.local(target), callee, operands, map, out)
-        }
-        Statement::Return(value) => out.push(&Statement::Return(map.operand(value))),
-        Statement::Exit(levels) => out.push(&Statement::Exit(levels)),
-        Statement::Abort(kind) => out.push(&Statement::Abort(kind)),
-        Statement::Unreachable => out.push(&Statement::Unreachable),
-        Statement::Label(_) => {}
-        _ => unreachable!(),
-    }
-}
-
-/// Calls the mapped callee, and assigns its result to `target`.
-pub fn map_call<M: Mapping>(
-    target: Local,
-    callee: FunctionRef<'_>,
-    operands: List<'_, Operand>,
-    map: &mut M,
-    out: &mut Writer,
-)
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires names {
-        CalleeNames (allowed M-Mapping.scoping map.old) (function_ref_of callee)
-        × All (IsAllowed (allowed M-Mapping.scoping map.old)) (each operand_of operands)
-    }
-    requires typed {
-        Given M-Mapping.reading map.old λ count.
-          CalleeIn count (function_ref_of callee) × All (OperandIn count) (each operand_of operands)
-    }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new λ w.
-          (name : Syntax.FunctionRef) × (mapped : Items Syntax.Operand) × Writes out.old out.new
-            (Syntax.call target name mapped ⨾ skip)
-          × SameCallee (M-Mapping.maps.matching w) (function_ref_of callee) name
-          × Pairs (M-Mapping.maps.matching w).Operands (each operand_of operands) mapped
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room {
-        Bounded M-Mapping.scoping map.old map.new
-          λ count. target < count → StaysScoped out.old out.new count
-    }
-    ensures tame { AddsNoExit out.old out.new }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new λ from to.
-          CalleeIn from (function_ref_of callee)
-            × All (OperandIn from) (each operand_of operands)
-          → StaysTyped out.old out.new to
-    }
-{
-    let name = map_callee(callee, map, &mut out.arguments);
-    let mapped = map_operands(operands, map, &mut out.operands);
-    out.body.push(&Statement::Call(target, name, mapped));
-}
-
-/// Assigns the mapped rvalue to `target`.
-pub fn map_rvalue<M: Mapping>(target: Local, rvalue: Rvalue<'_>, map: &mut M, out: &mut Writer)
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires names { RvalueNames (allowed M-Mapping.scoping map.old) (rvalue_of rvalue) }
-    requires typed { Given M-Mapping.reading map.old λ count. RvalueIn count (rvalue_of rvalue) }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new λ w.
-          (mapped : Syntax.Rvalue) × Writes out.old out.new (Syntax.assign target mapped ⨾ skip)
-          × SameRvalue (M-Mapping.maps.matching w) (rvalue_of rvalue) mapped
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room {
-        Bounded M-Mapping.scoping map.old map.new
-          λ count. target < count → StaysScoped out.old out.new count
-    }
-    ensures tame { AddsNoExit out.old out.new }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new
-          λ from to. RvalueIn from (rvalue_of rvalue) → StaysTyped out.old out.new to
-    }
-{
-    match rvalue {
-        Rvalue::Operand(a) => out.assign(target, Rvalue::Operand(map.operand(a))),
-        Rvalue::Unary(op, ty, a) => {
-            out.assign(target, Rvalue::Unary(op, map.ty(ty), map.operand(a)))
-        }
-        Rvalue::Binary(op, ty, a, b) => out.assign(
-            target,
-            Rvalue::Binary(op, map.ty(ty), map.operand(a), map.operand(b)),
-        ),
-        Rvalue::MulAdd(mode, ty, a, b, c) => out.assign(
-            target,
-            Rvalue::MulAdd(
-                mode,
-                map.ty(ty),
+                index,
                 map.operand(a),
                 map.operand(b),
                 map.operand(c),
-            ),
-        ),
-        Rvalue::Cast(from, to, a) => out.assign(
-            target,
-            Rvalue::Cast(map.ty(from), map.ty(to), map.operand(a)),
-        ),
-        Rvalue::TruncatingCast(from, to, a) => out.assign(
-            target,
-            Rvalue::TruncatingCast(map.ty(from), map.ty(to), map.operand(a)),
-        ),
-        Rvalue::SaturatingCast(from, to, a) => out.assign(
-            target,
-            Rvalue::SaturatingCast(map.ty(from), map.ty(to), map.operand(a)),
-        ),
-        Rvalue::BitCast(from, to, a) => out.assign(
-            target,
-            Rvalue::BitCast(map.ty(from), map.ty(to), map.operand(a)),
-        ),
-        Rvalue::RoundingCast(mode, from, to, a) => out.assign(
-            target,
-            Rvalue::RoundingCast(mode, map.ty(from), map.ty(to), map.operand(a)),
-        ),
-        Rvalue::ChooseBits(format, a) => {
-            out.assign(target, Rvalue::ChooseBits(format, map.operand(a)))
-        }
-        Rvalue::Extract(a, variant, index) => {
-            out.assign(target, Rvalue::Extract(map.operand(a), variant, index))
-        }
-        Rvalue::VariantOf(a) => out.assign(target, Rvalue::VariantOf(map.operand(a))),
-        Rvalue::SizeOf(ty) => out.assign(target, Rvalue::SizeOf(map.ty(ty))),
-        Rvalue::AlignOf(ty) => out.assign(target, Rvalue::AlignOf(map.ty(ty))),
-        Rvalue::SizeFrom(first) => out.assign(target, Rvalue::SizeFrom(map_argument(first, map))),
-        Rvalue::AlignFrom(first) => out.assign(target, Rvalue::AlignFrom(map_argument(first, map))),
-        Rvalue::IsSame(first, second) => out.assign(
-            target,
-            Rvalue::IsSame(map_argument(first, map), map_argument(second, map)),
-        ),
-        Rvalue::ConstValue(term) => out.assign(target, Rvalue::ConstValue(map.term(term))),
-        Rvalue::TablePointer(term) => out.assign(target, Rvalue::TablePointer(map.term(term))),
-        Rvalue::CFunctionPointer(id) => out.assign(target, Rvalue::CFunctionPointer(id)),
-        Rvalue::StaticPointer(id) => out.assign(target, Rvalue::StaticPointer(id)),
-        Rvalue::ThreadLocalPointer(id) => out.assign(target, Rvalue::ThreadLocalPointer(id)),
-        Rvalue::Construct(ty, variant, fields) => {
-            let (ty, fields) = (map.ty(ty), map_operands(fields, map, &mut out.operands));
-            out.body.push(&Statement::Assign(target, Rvalue::Construct(ty, variant, fields)));
-        }
-        Rvalue::Load(place) => {
-            let place = map_place(place, map, &mut out.projections);
-            out.body
-                .push(&Statement::Assign(target, Rvalue::Load(place)));
-        }
-        Rvalue::AddressOf(place) => {
-            let place = map_place(place, map, &mut out.projections);
-            out.body
-                .push(&Statement::Assign(target, Rvalue::AddressOf(place)));
-        }
-        Rvalue::VariantAt(place) => {
-            let place = map_place(place, map, &mut out.projections);
-            out.body
-                .push(&Statement::Assign(target, Rvalue::VariantAt(place)));
-        }
-        Rvalue::FunctionPointer(callee) => {
-            let callee = map_callee(callee, map, &mut out.arguments);
-            out.body.push(&Statement::Assign(target, Rvalue::FunctionPointer(callee)));
-        }
-        Rvalue::Intrinsic(intrinsic, operands) => {
-            let intrinsic = map_intrinsic(intrinsic, map);
-            let operands = map_operands(operands, map, &mut out.operands);
-            out.body.push(&Statement::Assign(target, Rvalue::Intrinsic(intrinsic, operands)));
-        }
-    }
-}
-
-pub fn map_operands<'b, M: Mapping>(
-    mut operands: List<'_, Operand>,
-    map: &mut M,
-    buffer: &'b mut Vec<Operand>,
-) -> List<'b, Operand>
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires names { All (IsAllowed (allowed M-Mapping.scoping map.old)) (each operand_of operands) }
-    requires typed {
-        Given M-Mapping.reading map.old λ count. All (OperandIn count) (each operand_of operands)
-    }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new λ w.
-          Pairs
-            (M-Mapping.maps.matching w).Operands
-            (each operand_of operands)
-            (each operand_of result)
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room {
-        Bounded M-Mapping.scoping map.old map.new
-          λ count. All (IsAllowed (below count)) (each operand_of result)
-    }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new λ from to.
-          All (OperandIn from) (each operand_of operands)
-          → All (OperandIn to) (each operand_of result)
-    }
-    ensures count { length result ≡ length operands }
-{
-    buffer.clear();
-    while let Some(operand) = operands.next() {
-        buffer.push(map.operand(operand));
-    }
-    List::new(buffer.as_slice())
-}
-
-pub fn map_projection<M: Mapping>(projection: Projection, map: &mut M) -> Projection
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires names { All (IsAllowed (allowed M-Mapping.scoping map.old)) (step_operands projection) }
-    requires typed { Given M-Mapping.reading map.old λ count. StepIn count projection }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new λ w. (p q : Syntax.Place)
-          → SamePlace (M-Mapping.maps.matching w) p q
-          → SamePlace (M-Mapping.maps.matching w) (project p [ projection ]) (project q [ result ])
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room {
-        Bounded M-Mapping.scoping map.old map.new
-          λ count. All (IsAllowed (below count)) (step_operands result)
-    }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new λ from to. StepIn from projection → StepIn to result
-    }
-{
-    match projection {
-        Projection::Element(index) => Projection::Element(map.operand(index)),
-        Projection::Further(count) => Projection::Further(map.operand(count)),
-        other => other,
-    }
-}
-
-fn map_place<'b, M: Mapping>(
-    place: Place<'_>,
-    map: &mut M,
-    buffer: &'b mut Vec<Projection>,
-) -> Place<'b>
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires names { PlaceNames (allowed M-Mapping.scoping map.old) (place_of place) }
-    requires typed { Given M-Mapping.reading map.old λ count. PlaceIn count (place_of place) }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new
-          λ w. SamePlace (M-Mapping.maps.matching w) (place_of place) (place_of result)
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room {
-        Bounded M-Mapping.scoping map.old map.new λ count. PlaceNames (below count) (place_of result)
-    }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new
-          λ from to. PlaceIn from (place_of place) → PlaceIn to (place_of result)
-    }
-{
-    map.notice(&place);
-    buffer.clear();
-    let mut projections = place.projections.clone();
-    while let Some(projection) = projections.next() {
-        buffer.push(map_projection(projection, map));
-    }
-    Place {
-        pointer: map.operand(place.pointer),
-        ty: map.ty(place.ty),
-        projections: List::new(buffer.as_slice()),
-    }
-}
-
-fn map_callee<'b, M: Mapping>(
-    callee: FunctionRef<'_>,
-    map: &mut M,
-    buffer: &'b mut Vec<GenericArg>,
-) -> FunctionRef<'b>
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires names { CalleeNames (allowed M-Mapping.scoping map.old) (function_ref_of callee) }
-    requires typed { Given M-Mapping.reading map.old λ count. CalleeIn count (function_ref_of callee) }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new λ w.
-          SameCallee (M-Mapping.maps.matching w) (function_ref_of callee) (function_ref_of result)
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room {
-        Bounded M-Mapping.scoping map.old map.new
-          λ count. CalleeNames (below count) (function_ref_of result)
-    }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new λ from to.
-          CalleeIn from (function_ref_of callee) → CalleeIn to (function_ref_of result)
-    }
-{
-    match callee {
-        FunctionRef::Function(id, arguments) => {
-            FunctionRef::Function(id, map_arguments(arguments, map, buffer))
-        }
-        FunctionRef::Method(witness, trait_id, index, arguments) => {
-            let witness = map_argument(witness, map);
-            FunctionRef::Method(
-                witness,
-                trait_id,
-                index,
+                map.ty(ty),
                 map_arguments(arguments, map, buffer),
-            )
-        }
-        FunctionRef::Indirect(pointer) => FunctionRef::Indirect(map.operand(pointer)),
-        FunctionRef::IndirectC(pointer) => FunctionRef::IndirectC(map.operand(pointer)),
-    }
-}
-
-fn map_arguments<'b, M: Mapping>(
-    mut arguments: List<'_, GenericArg>,
-    map: &mut M,
-    buffer: &'b mut Vec<GenericArg>,
-) -> List<'b, GenericArg>
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires names {
-        All (IsAllowed (allowed M-Mapping.scoping map.old)) (tables_in (each generic_arg_of arguments))
-    }
-    requires typed {
-        Given M-Mapping.reading map.old λ count. All (ArgumentIn count) (each generic_arg_of arguments)
-    }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new λ w.
-          Pairs
-            (SameArgument (M-Mapping.maps.matching w))
+                mode,
+                trait_id,
+                witness,
+              λ from to. OperandIn from (operand_of operand) → OperandIn to (operand_of result)
+              λ from to. TypeIn from (ty_of ty) → TypeIn to (ty_of result)
+              λ w. (maps.matching w).Operands (operand_of operand) (operand_of result)
+              λ w. (maps.matching w).Types (ty_of ty) (ty_of result)
             (each generic_arg_of arguments)
             (each generic_arg_of result)
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room {
-        Bounded M-Mapping.scoping map.old map.new
-          λ count. All (IsAllowed (below count)) (tables_in (each generic_arg_of result))
-    }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new λ from to.
+            (each operand_of operands)
+            (each operand_of result)
+            (M-Mapping.maps.matching w).Operands
+            (MapsLeaf (M-Mapping.maps.matching w) (M-Mapping.maps.Locals w) (statement_of leaf))
+            (SameArgument (M-Mapping.maps.matching w))
+            (Syntax.call target name mapped ⨾ skip)
+            )
+            ),
+            Bounded scoping self.old self.new λ count. IsAllowed (below count) (operand_of result)
+            FunctionRef::Function(id, map_arguments(arguments, map, buffer))
+            FunctionRef::Method(
+            let (ty, fields) = (map.ty(ty), map_operands(fields, map, &mut out.operands));
+            let callee = map_callee(callee, map, &mut out.arguments);
+            let intrinsic = map_intrinsic(intrinsic, map);
+            let operands = map_operands(operands, map, &mut out.operands);
+            let operands = map_operands(operands, map, &mut out.operands);
+            let operation = map_vector(operation, map, &mut out.operands);
+            let place = map_place(place, map, &mut out.projections);
+            let place = map_place(place, map, &mut out.projections);
+            let place = map_place(place, map, &mut out.projections);
+            let place = map_place(place, map, &mut out.projections);
+            let target = map.local(target);
+            let witness = map_argument(witness, map);
+            map_call(map.local(target), callee, operands, map, out)
+            map_rvalue(target, rvalue, map, out);
+            out.assign(target, Rvalue::ChooseBits(format, map.operand(a)))
+            out.assign(target, Rvalue::Extract(map.operand(a), variant, index))
+            out.assign(target, Rvalue::Unary(op, map.ty(ty), map.operand(a)))
+            out.body
+            out.body
+            out.body
+            out.body
+            out.body
+            out.body.push(&Statement::Assign(target, Rvalue::Construct(ty, variant, fields)));
+            out.body.push(&Statement::Assign(target, Rvalue::FunctionPointer(callee)));
+            out.body.push(&Statement::Assign(target, Rvalue::Intrinsic(intrinsic, operands)));
+            out.body.push(&Statement::Store(place, map.operand(value)));
+            Retypes typing self.old self.new
+            Retypes typing self.old self.new
+            Rvalue::Binary(op, map.ty(ty), map.operand(a), map.operand(b)),
+            Rvalue::BitCast(map.ty(from), map.ty(to), map.operand(a)),
+            Rvalue::Cast(map.ty(from), map.ty(to), map.operand(a)),
+            Rvalue::IsSame(map_argument(first, map), map_argument(second, map)),
+            Rvalue::MulAdd(
+            Rvalue::RoundingCast(mode, map.ty(from), map.ty(to), map.operand(a)),
+            Rvalue::SaturatingCast(map.ty(from), map.ty(to), map.operand(a)),
+            Rvalue::TruncatingCast(map.ty(from), map.ty(to), map.operand(a)),
+            Shows maps.worlds self.old self.new
+            Shows maps.worlds self.old self.new
+            Shows maps.worlds self.old self.new λ w. (maps.matching w).Terms index result
+            target,
+            target,
+            target,
+            target,
+            target,
+            target,
+            target,
+            target,
+            × All (OperandIn from) (each operand_of operands)
+          (mapped : Syntax.Rvalue) × Writes out.old out.new (Syntax.assign target mapped ⨾ skip)
+          (name : Syntax.FunctionRef) × (mapped : Items Syntax.Operand) × Writes out.old out.new
           All (ArgumentIn from) (each generic_arg_of arguments)
-          → All (ArgumentIn to) (each generic_arg_of result)
-    }
-{
-    buffer.clear();
-    while let Some(argument) = arguments.next() {
-        buffer.push(map_argument(argument, map));
-    }
-    List::new(buffer.as_slice())
-}
-
-fn map_argument<M: Mapping>(argument: GenericArg, map: &mut M) -> GenericArg
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires names {
-        All (IsAllowed (allowed M-Mapping.scoping map.old)) (table_operands (generic_arg_of argument))
-    }
-    requires typed { Given M-Mapping.reading map.old λ count. ArgumentIn count (generic_arg_of argument) }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new
-          λ w. SameArgument (M-Mapping.maps.matching w) (generic_arg_of argument) (generic_arg_of result)
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room {
-        Bounded M-Mapping.scoping map.old map.new
-          λ count. All (IsAllowed (below count)) (table_operands (generic_arg_of result))
-    }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new λ from to.
+          All (OperandIn from) (each operand_of operands)
           ArgumentIn from (generic_arg_of argument) → ArgumentIn to (generic_arg_of result)
-    }
-{
-    match argument {
-        GenericArg::Known(index) => GenericArg::Known(map.term(index)),
-        GenericArg::FromTable(table) => GenericArg::FromTable(map.operand(table)),
-        GenericArg::TablePart(table, index) => GenericArg::TablePart(map.operand(table), index),
-    }
-}
-
-fn map_intrinsic<'b, M: Mapping>(intrinsic: Intrinsic<'b>, map: &mut M) -> Intrinsic<'b>
-    requires sound { M-Mapping.scoping.IsSound map.old }
-    requires typed { Given M-Mapping.reading map.old λ count. IntrinsicIn count (intrinsic_of intrinsic) }
-    ensures learns {
-        Shows M-Mapping.maps.worlds map.old map.new λ w.
-          SameIntrinsic (M-Mapping.maps.matching w) (intrinsic_of intrinsic) (intrinsic_of result)
-    }
-    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
-    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
-    ensures room { Bounded M-Mapping.scoping map.old map.new λ _. ⊤ }
-    ensures reads { StillReads M-Mapping.reading map.old map.new }
-    ensures typed {
-        Retypes M-Mapping.typing map.old map.new λ from to.
+          CalleeIn count (function_ref_of callee) × All (OperandIn count) (each operand_of operands)
+          CalleeIn from (function_ref_of callee)
+          CalleeIn from (function_ref_of callee) → CalleeIn to (function_ref_of result)
           IntrinsicIn from (intrinsic_of intrinsic) → IntrinsicIn to (intrinsic_of result)
-    }
-    ensures arity {
+          Pairs
+          Pairs
+          SameCallee (M-Mapping.maps.matching w) (function_ref_of callee) (function_ref_of result)
+          SameIntrinsic (M-Mapping.maps.matching w) (intrinsic_of intrinsic) (intrinsic_of result)
+          Wrote out.old out.new
+          × Pairs (M-Mapping.maps.matching w).Operands (each operand_of operands) mapped
+          × SameCallee (M-Mapping.maps.matching w) (function_ref_of callee) name
+          × SameRvalue (M-Mapping.maps.matching w) (rvalue_of rvalue) mapped
+          λ count. All (IsAllowed (below count)) (each operand_of result)
+          λ count. All (IsAllowed (below count)) (step_operands result)
+          λ count. All (IsAllowed (below count)) (table_operands (generic_arg_of result))
+          λ count. All (IsAllowed (below count)) (tables_in (each generic_arg_of result))
+          λ count. CalleeNames (below count) (function_ref_of result)
+          λ count. target < count → StaysScoped out.old out.new count
+          λ count. target < count → StaysScoped out.old out.new count
+          λ from to. PlaceIn from (place_of place) → PlaceIn to (place_of result)
+          λ from to. RvalueIn from (rvalue_of rvalue) → StaysTyped out.old out.new to
+          λ from to. StatementIn from (statement_of leaf) → StaysTyped out.old out.new to
+          λ w. SameArgument (M-Mapping.maps.matching w) (generic_arg_of argument) (generic_arg_of result)
+          λ w. SamePlace (M-Mapping.maps.matching w) (place_of place) (place_of result)
+          → All (ArgumentIn to) (each generic_arg_of result)
+          → All (OperandIn to) (each operand_of result)
+          → SamePlace (M-Mapping.maps.matching w) (project p [ projection ]) (project q [ result ])
+          → SamePlace (M-Mapping.maps.matching w) p q
+          → StaysTyped out.old out.new to
         (operands : ℕ)
-        → HasArity (intrinsic_of intrinsic) operands
-        → HasArity (intrinsic_of result) operands
-    }
-{
-    match intrinsic {
-        Intrinsic::Wide(op, ty) => Intrinsic::Wide(op, map.ty(ty)),
-        Intrinsic::Select(ty) => Intrinsic::Select(map.ty(ty)),
-        Intrinsic::Repeat(ty) => Intrinsic::Repeat(map.ty(ty)),
-        Intrinsic::BlackBox(ty) => Intrinsic::BlackBox(map.ty(ty)),
-        Intrinsic::Transmute(from, to) => Intrinsic::Transmute(map.ty(from), map.ty(to)),
+        ),
+        ),
+        ),
+        ),
+        ),
+        ),
+        ),
+        ),
+        _ => unreachable!(),
+        All (IsAllowed (allowed M-Mapping.scoping map.old)) (table_operands (generic_arg_of argument))
+        All (IsAllowed (allowed M-Mapping.scoping map.old)) (tables_in (each generic_arg_of arguments))
+        Bounded M-Mapping.scoping map.old map.new
+        Bounded M-Mapping.scoping map.old map.new
+        Bounded M-Mapping.scoping map.old map.new
+        Bounded M-Mapping.scoping map.old map.new
+        Bounded M-Mapping.scoping map.old map.new
+        Bounded M-Mapping.scoping map.old map.new
+        Bounded M-Mapping.scoping map.old map.new
+        Bounded M-Mapping.scoping map.old map.new λ count. PlaceNames (below count) (place_of result)
+        buffer.push(map.operand(operand));
+        buffer.push(map_argument(argument, map));
+        buffer.push(map_projection(projection, map));
+        CalleeNames (allowed M-Mapping.scoping map.old) (function_ref_of callee)
+        ensures items { KeepsItems (table self.old) (table self.new) }
+        ensures items { KeepsItems (table self.old) (table self.new) }
+        ensures items { KeepsItems (table self.old) (table self.new) }
+        ensures items { KeepsItems (table self.old) (table self.new) }
+        ensures items { KeepsItems (table self.old) (table self.new) }
+        ensures learns {
+        ensures learns {
+        ensures learns {
+        ensures learns { Shows maps.worlds self.old self.new λ _. ⊤ }
+        ensures learns { Shows maps.worlds self.old self.new λ w. maps.Locals w local result }
+        ensures reads { StillReads reading self.old self.new }
+        ensures reads { StillReads reading self.old self.new }
+        ensures reads { StillReads reading self.old self.new }
+        ensures reads { StillReads reading self.old self.new }
+        ensures reads { StillReads reading self.old self.new }
+        ensures room {
+        ensures room { Bounded scoping self.old self.new λ _. ⊤ }
+        ensures room { Bounded scoping self.old self.new λ _. ⊤ }
+        ensures room { Bounded scoping self.old self.new λ _. ⊤ }
+        ensures room { Bounded scoping self.old self.new λ count. result < count }
+        ensures steady { IsSteady scoping self.old self.new }
+        ensures steady { IsSteady scoping self.old self.new }
+        ensures steady { IsSteady scoping self.old self.new }
+        ensures steady { IsSteady scoping self.old self.new }
+        ensures steady { IsSteady scoping self.old self.new }
+        ensures typed {
+        ensures typed {
+        ensures typed { Retypes typing self.old self.new λ _ _. ⊤ }
+        ensures typed { Retypes typing self.old self.new λ _ _. ⊤ };
+        ensures typed { Retypes typing self.old self.new λ from to. index < from → result < to };
+        FunctionRef::Function(id, arguments) => {
+        FunctionRef::Indirect(pointer) => FunctionRef::Indirect(map.operand(pointer)),
+        FunctionRef::IndirectC(pointer) => FunctionRef::IndirectC(map.operand(pointer)),
+        FunctionRef::Method(witness, trait_id, index, arguments) => {
+        GenericArg::FromTable(table) => GenericArg::FromTable(map.operand(table)),
+        GenericArg::Known(index) => GenericArg::Known(map.term(index)),
+        GenericArg::TablePart(table, index) => GenericArg::TablePart(map.operand(table), index),
+        Given M-Mapping.reading map.old λ count.
+        Given M-Mapping.reading map.old λ count. All (ArgumentIn count) (each generic_arg_of arguments)
+        Given M-Mapping.reading map.old λ count. All (OperandIn count) (each operand_of operands)
         Intrinsic::AtomicLoad(order, ty) => Intrinsic::AtomicLoad(order, map.ty(ty)),
         Intrinsic::AtomicStore(order, ty) => Intrinsic::AtomicStore(order, map.ty(ty)),
-        Intrinsic::Swap(order, ty) => Intrinsic::Swap(order, map.ty(ty)),
+        Intrinsic::BlackBox(ty) => Intrinsic::BlackBox(map.ty(ty)),
         Intrinsic::CompareExchange(order, ty) => Intrinsic::CompareExchange(order, map.ty(ty)),
         Intrinsic::Fetch(op, order, ty) => Intrinsic::Fetch(op, order, map.ty(ty)),
+        Intrinsic::Repeat(ty) => Intrinsic::Repeat(map.ty(ty)),
+        Intrinsic::Select(ty) => Intrinsic::Select(map.ty(ty)),
+        Intrinsic::Swap(order, ty) => Intrinsic::Swap(order, map.ty(ty)),
+        Intrinsic::Transmute(from, to) => Intrinsic::Transmute(map.ty(from), map.ty(to)),
+        Intrinsic::Wide(op, ty) => Intrinsic::Wide(op, map.ty(ty)),
         other => other,
+        other => other,
+        pointer: map.operand(place.pointer),
+        Projection::Element(index) => Projection::Element(map.operand(index)),
+        Projection::Further(count) => Projection::Further(map.operand(count)),
+        projections: List::new(buffer.as_slice()),
+        record { worlds = no_worlds Self; matching = λ w. absurd w; Locals = λ w. absurd w }
+        requires names { allowed scoping self.old local }
+        requires names { IsAllowed (allowed scoping self.old) (operand_of operand) }
+        requires sound { scoping.IsSound self.old }
+        requires sound { scoping.IsSound self.old }
+        requires sound { scoping.IsSound self.old }
+        requires sound { scoping.IsSound self.old }
+        requires sound { scoping.IsSound self.old }
+        requires typed { Given reading self.old λ count. index < count }
+        requires typed { Given reading self.old λ count. OperandIn count (operand_of operand) }
+        requires typed { Given reading self.old λ count. PlaceIn count (place_of _place.now) }
+        requires typed { Given reading self.old λ count. TypeIn count (ty_of ty) }
+        Retypes M-Mapping.typing map.old map.new
+        Retypes M-Mapping.typing map.old map.new
+        Retypes M-Mapping.typing map.old map.new
+        Retypes M-Mapping.typing map.old map.new λ from to.
+        Retypes M-Mapping.typing map.old map.new λ from to.
+        Retypes M-Mapping.typing map.old map.new λ from to.
+        Retypes M-Mapping.typing map.old map.new λ from to.
+        Retypes M-Mapping.typing map.old map.new λ from to.
+        Retypes M-Mapping.typing map.old map.new λ from to.
+        Retypes M-Mapping.typing map.old map.new λ from to. StepIn from projection → StepIn to result
+        Rvalue::AddressOf(place) => {
+        Rvalue::AlignFrom(first) => out.assign(target, Rvalue::AlignFrom(map_argument(first, map))),
+        Rvalue::AlignOf(ty) => out.assign(target, Rvalue::AlignOf(map.ty(ty))),
+        Rvalue::Binary(op, ty, a, b) => out.assign(
+        Rvalue::BitCast(from, to, a) => out.assign(
+        Rvalue::Cast(from, to, a) => out.assign(
+        Rvalue::CFunctionPointer(id) => out.assign(target, Rvalue::CFunctionPointer(id)),
+        Rvalue::ChooseBits(format, a) => {
+        Rvalue::Construct(ty, variant, fields) => {
+        Rvalue::ConstValue(term) => out.assign(target, Rvalue::ConstValue(map.term(term))),
+        Rvalue::Extract(a, variant, index) => {
+        Rvalue::FunctionPointer(callee) => {
+        Rvalue::Intrinsic(intrinsic, operands) => {
+        Rvalue::IsSame(first, second) => out.assign(
+        Rvalue::Load(place) => {
+        Rvalue::MulAdd(mode, ty, a, b, c) => out.assign(
+        Rvalue::Operand(a) => out.assign(target, Rvalue::Operand(map.operand(a))),
+        Rvalue::RoundingCast(mode, from, to, a) => out.assign(
+        Rvalue::SaturatingCast(from, to, a) => out.assign(
+        Rvalue::SizeFrom(first) => out.assign(target, Rvalue::SizeFrom(map_argument(first, map))),
+        Rvalue::SizeOf(ty) => out.assign(target, Rvalue::SizeOf(map.ty(ty))),
+        Rvalue::StaticPointer(id) => out.assign(target, Rvalue::StaticPointer(id)),
+        Rvalue::TablePointer(term) => out.assign(target, Rvalue::TablePointer(map.term(term))),
+        Rvalue::ThreadLocalPointer(id) => out.assign(target, Rvalue::ThreadLocalPointer(id)),
+        Rvalue::TruncatingCast(from, to, a) => out.assign(
+        Rvalue::Unary(op, ty, a) => {
+        Rvalue::VariantAt(place) => {
+        Rvalue::VariantOf(a) => out.assign(target, Rvalue::VariantOf(map.operand(a))),
+        Shows M-Mapping.maps.worlds map.old map.new
+        Shows M-Mapping.maps.worlds map.old map.new
+        Shows M-Mapping.maps.worlds map.old map.new λ w.
+        Shows M-Mapping.maps.worlds map.old map.new λ w.
+        Shows M-Mapping.maps.worlds map.old map.new λ w.
+        Shows M-Mapping.maps.worlds map.old map.new λ w.
+        Shows M-Mapping.maps.worlds map.old map.new λ w.
+        Shows M-Mapping.maps.worlds map.old map.new λ w.
+        Shows M-Mapping.maps.worlds map.old map.new λ w.
+        Shows M-Mapping.maps.worlds map.old map.new λ w. (p q : Syntax.Place)
+        Statement::Abort(kind) => out.push(&Statement::Abort(kind)),
+        Statement::Assign(target, rvalue) => {
+        Statement::Bulk(target, op, operands) => {
+        Statement::Call(target, callee, operands) => {
+        Statement::Exit(levels) => out.push(&Statement::Exit(levels)),
+        Statement::Label(_) => {}
+        Statement::Return(value) => out.push(&Statement::Return(map.operand(value))),
+        Statement::Store(place, value) => {
+        Statement::Unreachable => out.push(&Statement::Unreachable),
+        Statement::Vector(target, operation) => {
+        ty: map.ty(place.ty),
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+        };
+        × All (IsAllowed (allowed M-Mapping.scoping map.old)) (each operand_of operands)
+        → HasArity (intrinsic_of intrinsic) operands
+        → HasArity (intrinsic_of result) operands
+    /// A local that is assigned.
+    /// Sees each place, before it is mapped.
+    ArgumentIn, CalleeIn, Given, HasArity, IntrinsicIn, OperandIn, PlaceIn, Reading, Retypes,
+    Bounded, CalleeNames, IsAllowed, IsSteady, NamesOnly, PlaceNames, RvalueNames, Scoping,
+    buffer.clear();
+    buffer.clear();
+    buffer.clear();
+    buffer: &'b mut Vec<GenericArg>,
+    buffer: &'b mut Vec<GenericArg>,
+    buffer: &'b mut Vec<Operand>,
+    buffer: &'b mut Vec<Projection>,
+    callee: FunctionRef<'_>,
+    callee: FunctionRef<'_>,
+    ensures arity {
+    ensures count { length result ≡ length operands }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures items { KeepsItems (M-Mapping.table map.old) (M-Mapping.table map.new) }
+    ensures learns {
+    ensures learns {
+    ensures learns {
+    ensures learns {
+    ensures learns {
+    ensures learns {
+    ensures learns {
+    ensures learns {
+    ensures learns {
+    ensures learns {
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures reads { StillReads M-Mapping.reading map.old map.new }
+    ensures room {
+    ensures room {
+    ensures room {
+    ensures room {
+    ensures room {
+    ensures room {
+    ensures room {
+    ensures room {
+    ensures room { Bounded M-Mapping.scoping map.old map.new (StaysScoped out.old out.new) }
+    ensures room { Bounded M-Mapping.scoping map.old map.new λ _. ⊤ }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures steady { IsSteady M-Mapping.scoping map.old map.new }
+    ensures tame { AddsNoExit out.old out.new }
+    ensures tame { AddsNoExit out.old out.new }
+    ensures tame { ExitsAs out.old out.new (statement_of leaf) }
+    ensures typed {
+    ensures typed {
+    ensures typed {
+    ensures typed {
+    ensures typed {
+    ensures typed {
+    ensures typed {
+    ensures typed {
+    ensures typed {
+    ensures typed {
+    fn local(&mut self, local: Local) -> Local
+    fn notice(&mut self, _place: &Place<'_>)
+    fn operand(&mut self, operand: Operand) -> Operand
+    fn term(&mut self, index: TermIndex) -> TermIndex
+    fn ty(&mut self, ty: Ty) -> Ty
+    function_ref_of, generic_arg_of, intrinsic_of, operand_of, place_of, project, rvalue_of, ty_of
+    FunctionRef, GenericArg, Intrinsic, List, Local, Operand, Place, Projection, Rvalue, Statement,
+    ghost maps: { Maps Self } = {
+    ghost reading: { Reading Self } = { reads_none Self };
+    ghost scoping: { Scoping Self } = { unscoped Self };
+    ghost table: { Self → Known } = { λ _. no_terms };
+    ghost typing: { Typing Self } = { untyped Self };
+    IsLeaf, Maps, MapsLeaf, Shows, Wrote, no_worlds
+    let mapped = map_operands(operands, map, &mut out.operands);
+    let mut projections = place.projections.clone();
+    let name = map_callee(callee, map, &mut out.arguments);
+    List::new(buffer.as_slice())
+    List::new(buffer.as_slice())
+    map.notice(&place);
+    map: &mut M,
+    map: &mut M,
+    map: &mut M,
+    map: &mut M,
+    map: &mut M,
+    match argument {
+    match callee {
+    match intrinsic {
+    match leaf {
+    match projection {
+    match rvalue {
+    mut arguments: List<'_, GenericArg>,
+    mut operands: List<'_, Operand>,
+    operands: List<'_, Operand>,
+    out.body.push(&Statement::Call(target, name, mapped));
+    out: &mut Writer,
+    Pairs, SameArgument, SameCallee, SameIntrinsic, SamePlace, SameRvalue
+    Place {
+    place: Place<'_>,
+    requires leaf { (depth : ℕ) × IsLeaf depth (statement_of leaf) }
+    requires names {
+    requires names {
+    requires names {
+    requires names { All (IsAllowed (allowed M-Mapping.scoping map.old)) (each operand_of operands) }
+    requires names { All (IsAllowed (allowed M-Mapping.scoping map.old)) (step_operands projection) }
+    requires names { CalleeNames (allowed M-Mapping.scoping map.old) (function_ref_of callee) }
+    requires names { NamesOnly (allowed M-Mapping.scoping map.old) (statement_of leaf) }
+    requires names { PlaceNames (allowed M-Mapping.scoping map.old) (place_of place) }
+    requires names { RvalueNames (allowed M-Mapping.scoping map.old) (rvalue_of rvalue) }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires sound { M-Mapping.scoping.IsSound map.old }
+    requires typed {
+    requires typed {
+    requires typed {
+    requires typed { Given M-Mapping.reading map.old λ count. ArgumentIn count (generic_arg_of argument) }
+    requires typed { Given M-Mapping.reading map.old λ count. CalleeIn count (function_ref_of callee) }
+    requires typed { Given M-Mapping.reading map.old λ count. IntrinsicIn count (intrinsic_of intrinsic) }
+    requires typed { Given M-Mapping.reading map.old λ count. PlaceIn count (place_of place) }
+    requires typed { Given M-Mapping.reading map.old λ count. RvalueIn count (rvalue_of rvalue) }
+    requires typed { Given M-Mapping.reading map.old λ count. StatementIn count (statement_of leaf) }
+    requires typed { Given M-Mapping.reading map.old λ count. StepIn count projection }
+    RvalueIn, StatementIn, StaysTyped, StepIn, StillReads, TypeIn, Typing, reads_none, untyped
+    StaysScoped, allowed, below, unscoped
+    target: Local,
+    TermIndex, Ty,
+    while let Some(argument) = arguments.next() {
+    while let Some(operand) = operands.next() {
+    while let Some(projection) = projections.next() {
+    {}
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+  from Rattle.mir.specs.Meaning use
+  from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use
+  from Rattle.mir_optimizer.specs.Traversal.Scoping use
+  from Rattle.mir_optimizer.specs.Traversal.Walking use
+  from RattleMirOptimizer.Matching use
+)
+) -> FunctionRef<'b>
+) -> List<'b, GenericArg>
+) -> List<'b, Operand>
+) -> Place<'b>
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Copies a leaf, with its operands, locals, types and terms replaced.
+/// Assigns the mapped rvalue to `target`.
+/// Calls the mapped callee, and assigns its result to `target`.
+fn map_argument<M: Mapping>(argument: GenericArg, map: &mut M) -> GenericArg
+fn map_arguments<'b, M: Mapping>(
+fn map_callee<'b, M: Mapping>(
+fn map_intrinsic<'b, M: Mapping>(intrinsic: Intrinsic<'b>, map: &mut M) -> Intrinsic<'b>
+fn map_place<'b, M: Mapping>(
+ghost {
+ghost {
+ghost {
+ghost {
+ghost {
+ghost { from Rattle.mir.specs.Bodies use statement_of };
+ghost { from Rattle.mir_optimizer.specs.Promote.Reading use step_operands, tables_in };
+ghost { from Rattle.mir_optimizer.specs.Terms use KeepsItems, Known, no_terms };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Taming use AddsNoExit, ExitsAs };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Writing use Writes };
+ghost { from RattleLanguage.Proofs.Options use All };
+ghost { from RattleLanguage.Syntax use skip, ◌⨾◌ };
+ghost { from RattleMirOptimizer.Promote.Reads use table_operands };
+ghost { from std.List use List as Items, map as each };
+ghost { use RattleLanguage.Syntax };
+mod vectors;
+pub fn map_call<M: Mapping>(
+pub fn map_leaf<M: Mapping>(leaf: Statement<'_>, map: &mut M, out: &mut Writer)
+pub fn map_operands<'b, M: Mapping>(
+pub fn map_projection<M: Mapping>(projection: Projection, map: &mut M) -> Projection
+pub fn map_rvalue<M: Mapping>(target: Local, rvalue: Rvalue<'_>, map: &mut M, out: &mut Writer)
+pub trait Mapping {
+use crate::writer::Writer;
+use mir::{
+use vectors::map_vector;
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};
+};
+};
+};
+};

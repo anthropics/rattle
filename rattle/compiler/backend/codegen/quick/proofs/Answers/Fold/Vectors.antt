@@ -1,110 +1,110 @@
+
+
+
+
+
+
+
+
+
+
+
+          keeps = way.push.ensures.keeps;
+          pushes = rw way.op.ensures.value at way.push.ensures.pushes;
+          value = way.push.ensures.value;
+        (record {
+        (side, way.if-value-ne0.is, (known).ranges.value)
+        keeps = known.push.ensures.keeps;
+        keeps = known.push.ensures.keeps;
+        keeps = known.push.ensures.keeps;
+        keeps = known.push.ensures.keeps;
+        keeps = known.push.ensures.keeps;
+        keeps = known.push.ensures.keeps;
+        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+        value = known.push.ensures.value;
+        value = known.push.ensures.value;
+        value = known.push.ensures.value;
+        value = known.push.ensures.value;
+        value = known.push.ensures.value;
+        value = known.push.ensures.value;
+        })
+      (record {
+      (record {
+      (record {
+      (record {
+      (record {
+      (record {
+      (side, refl)
+      (vector, word)
+      grind_qf
+      keeps = known.push.ensures.keeps;
+      keeps = known.push.ensures.keeps;
+      known.args.constant
+      pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+      pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+      side
+      stores fine known.args.to at known.args.value
+      value = known.push.ensures.value;
+      value = known.push.ensures.value;
+      })
+      })
+      })
+      })
+      })
+      })
+    broadcasts fine known.args.width known.args.word (record {
+    broadcasts, fuses_lanes, gets_lane, loads, sets_lane, stores, takes_signs, works_by_constant,
+    fuses_lanes fine known.args.width known.args.left known.args.right known.args.addend
+    gets_lane fine known.args.width known.args.lane is_lane known.args.vector
+    goal.fold-vectors-broadcast-returns-clause-fine-goal
+    sets_lane fine known.args.width known.args.lane is_lane known.args.vector known.args.word
+    takes_signs fine 1 known.args.how known.args.vector
+    takes_signs fine known.args.width 0 known.args.vector (record {
+    works_by_constant fine known.args.operator known.args.width known.args.vector
+    works_on_lanes
+    works_on_lanes fine known.args.operator known.args.width known.args.left known.args.right
+    })
+    })
+  keeps = known.push.ensures.keeps;
+  pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+  value = known.push.ensures.value;
+  | inl way ↦ λ fine (at, side).
+  | inr way ↦ λ fine _. rw way.end-b (refines_itself known.args.b.old fine)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Vectors {𝓁} ⦃this_target : ThisTarget⦄ where
+]
+fold-vectors-broadcast-returns-clause-fine known = λ fine.
+fold-vectors-get_lane-returns-clause-fine known = λ fine (side, is_lane).
+fold-vectors-lanes-returns-clause-fine known = λ fine.
+fold-vectors-lanes_by-returns-clause-fine known = λ fine.
+fold-vectors-load-returns-clause-fine known = λ fine at. loads fine known.args.from at (record {
+fold-vectors-mul_add-returns-clause-fine known = λ fine.
+fold-vectors-set_lane-returns-clause-fine known = λ fine (vector, word, is_lane).
+fold-vectors-signs-returns-clause-fine known = λ fine.
+fold-vectors-store-returns-clause-fine known = elim known.if-value-ne0.branch [
+fold-vectors-tops-returns-clause-fine known = λ fine side.
 from Prim.Native.Nat use ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
 from Rattle.flat.specs.Lemmas.Fine.Refining use refines_itself
 from Rattle.flat.specs.Lemmas.Fine.Vectors use
-    broadcasts, fuses_lanes, gets_lane, loads, sets_lane, stores, takes_signs, works_by_constant,
-    works_on_lanes
+from RattleGenerated.Prelude use ThisTarget
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl
-
+mod Vectors {𝓁} ⦃this_target : ThisTarget⦄ where
 pub fold-vectors-broadcast-returns-clause-fine :
-    goal.fold-vectors-broadcast-returns-clause-fine-goal
-fold-vectors-broadcast-returns-clause-fine known = λ fine.
-    broadcasts fine known.args.width known.args.word (record {
-      value = known.push.ensures.value;
-      pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-      keeps = known.push.ensures.keeps;
-    })
-
 pub fold-vectors-get_lane-returns-clause-fine : goal.fold-vectors-get_lane-returns-clause-fine-goal
-fold-vectors-get_lane-returns-clause-fine known = λ fine (side, is_lane).
-    gets_lane fine known.args.width known.args.lane is_lane known.args.vector
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-      side
-
 pub fold-vectors-lanes-returns-clause-fine : goal.fold-vectors-lanes-returns-clause-fine-goal
-fold-vectors-lanes-returns-clause-fine known = λ fine.
-    works_on_lanes fine known.args.operator known.args.width known.args.left known.args.right
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-
 pub fold-vectors-lanes_by-returns-clause-fine : goal.fold-vectors-lanes_by-returns-clause-fine-goal
-fold-vectors-lanes_by-returns-clause-fine known = λ fine.
-    works_by_constant fine known.args.operator known.args.width known.args.vector
-      known.args.constant
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-
 pub fold-vectors-load-returns-clause-fine : goal.fold-vectors-load-returns-clause-fine-goal
-fold-vectors-load-returns-clause-fine known = λ fine at. loads fine known.args.from at (record {
-  value = known.push.ensures.value;
-  pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-  keeps = known.push.ensures.keeps;
-})
-
 pub fold-vectors-mul_add-returns-clause-fine : goal.fold-vectors-mul_add-returns-clause-fine-goal
-fold-vectors-mul_add-returns-clause-fine known = λ fine.
-    fuses_lanes fine known.args.width known.args.left known.args.right known.args.addend
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-      grind_qf
-
 pub fold-vectors-set_lane-returns-clause-fine : goal.fold-vectors-set_lane-returns-clause-fine-goal
-fold-vectors-set_lane-returns-clause-fine known = λ fine (vector, word, is_lane).
-    sets_lane fine known.args.width known.args.lane is_lane known.args.vector known.args.word
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-      (vector, word)
-
 pub fold-vectors-signs-returns-clause-fine : goal.fold-vectors-signs-returns-clause-fine-goal
-fold-vectors-signs-returns-clause-fine known = λ fine.
-    takes_signs fine known.args.width 0 known.args.vector (record {
-      value = known.push.ensures.value;
-      pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-      keeps = known.push.ensures.keeps;
-    })
-
 pub fold-vectors-store-returns-clause-fine : goal.fold-vectors-store-returns-clause-fine-goal
-fold-vectors-store-returns-clause-fine known = elim known.if-value-ne0.branch [
-  | inl way ↦ λ fine (at, side).
-      stores fine known.args.to at known.args.value
-        (record {
-          value = way.push.ensures.value;
-          pushes = rw way.op.ensures.value at way.push.ensures.pushes;
-          keeps = way.push.ensures.keeps;
-        })
-        (side, way.if-value-ne0.is, (known).ranges.value)
-  | inr way ↦ λ fine _. rw way.end-b (refines_itself known.args.b.old fine)
-]
-
 pub fold-vectors-tops-returns-clause-fine : goal.fold-vectors-tops-returns-clause-fine-goal
-fold-vectors-tops-returns-clause-fine known = λ fine side.
-    takes_signs fine 1 known.args.how known.args.vector
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-      (side, refl)
+use Rattle.flat.crate.needs {𝓁} as goal
+})

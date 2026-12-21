@@ -1,74 +1,74 @@
--- Copyright (c) 2023 Floris van Doorn. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Floris van Doorn, Heather Macbeth
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+                λ h. simp (Pi.single-eq_of_ne h) refl))
+              by_em (j ≡ i) (λ h. simp (h, Pi.single-eq_same) refl)
+            fun_ext λ j.
+          (HasFDerivAt.has_deriv_at (HasFDerivAt.update x y))
+          (sym (
+        subst (λ v'. HasDerivAt (Function.update x i) v' y)
+      id
+      let instance ft = Fintype.of_finite ι in HasDerivAt.deriv (HasDerivAt.update x i y)
+      pi
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one, CommSemiring-to_semiring,
+    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-zero,
+    DistribMulAction-to_mul_action, DivisionRing-to_ring, Field-to_division_ring,
+    Field-to_semifield, Module-to_distrib_mul_action, Monoid-to_semigroup,
+    MulAction-to_semigroup_action, MulZeroClass-to_zero, Pi-Function-has_module, Pi-add_comm_group,
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedCommRing-to_non_unital_normed_comm_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_space, NormedSpace-to_module,
+    Pi-has_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one, Semifield-to_comm_semiring,
+    Pi-normed_space, PolynormableSpace-continuous_smul,
+    Pi-topological_space, PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space
+    polynormable_space_of_is_normable_space
+    pub single : (i : ι) (y : 𝕜) → HasDerivAt (Pi.single₁ i) (Pi.single₁ i 𝟙) y
+    pub update : (x : ι → 𝕜) (i : ι) (y : 𝕜) → HasDerivAt (Function.update x i) (Pi.single₁ i 𝟙) y
+    SemigroupAction-to_smul, Semiring-to_module, Semiring-to_monoid, mul_zero_class_of_semiring
+    SeminormedAddCommGroup-to_pseudo_metric_space, is_normable_space,
+    single i y = update 𝟘 i y
+    unfolding ContinuousLinearMap.id ContinuousLinearMap.pi DFunLike.coe LinearMap.pi
+    unfolding Pi.single
+    update x i y =
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃finι : Finite ι⦄ where
+  deriv-single i y = deriv-update 𝟘 i y
+  deriv-update x i y =
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
+  pub deriv-single : (i : ι) (y : 𝕜) → deriv (Pi.single₁ i) y ≡ Pi.single₁ i 𝟙
+  pub deriv-update : (x : ι → 𝕜) (i : ι) (y : 𝕜) → deriv (Function.update x i) y ≡ Pi.single₁ i 𝟙
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Pi.HasFDerivAt use update
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+  unfolding Pi.single
 --
 -- # One-dimensional derivatives on pi-types.
-
-use mathlib.Algebra.Notation.Pi.Basic.Pi
+-- Authors: Floris van Doorn, Heather Macbeth
+-- Copyright (c) 2023 Floris van Doorn. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
 from mathlib.Analysis.Normed.Group.Constructions use Pi-normed_add_comm_group
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use Coded, by_em, fun_ext, refl, subst, sym, Π_coded, ≡_mere, 𝟘, 𝟙, ◌≡◌
+from mathlib.Prelude.Basic use DecidableEq, Finite
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.MulAction use Pi-continuous_smul
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
+mod ContinuousLinearMap where
+mod HasFDerivAt where
+pub mod HasDerivAt where
+pub mod HasDerivAt where
+use mathlib.Algebra.Notation.Pi.Basic.Pi
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Data.Fintype.EquivFin.Fintype
 use mathlib.LinearAlgebra.Pi.LinearMap
 use mathlib.Logic.Function.Basic.Function
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one, CommSemiring-to_semiring,
-    DistribMulAction-to_mul_action, DivisionRing-to_ring, Field-to_division_ring,
-    Field-to_semifield, Module-to_distrib_mul_action, Monoid-to_semigroup,
-    MulAction-to_semigroup_action, MulZeroClass-to_zero, Pi-Function-has_module, Pi-add_comm_group,
-    Pi-has_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one, Semifield-to_comm_semiring,
-    SemigroupAction-to_smul, Semiring-to_module, Semiring-to_monoid, mul_zero_class_of_semiring
-from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField, NontriviallyNormedField-to_normed_field,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedField-to_field,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_space, NormedSpace-to_module,
-    Pi-normed_space, PolynormableSpace-continuous_smul,
-    SeminormedAddCommGroup-to_pseudo_metric_space, is_normable_space,
-    polynormable_space_of_is_normable_space
-from mathlib.Prelude.Base use Coded, by_em, fun_ext, refl, subst, sym, Π_coded, ≡_mere, 𝟘, 𝟙, ◌≡◌
-from mathlib.Prelude.Basic use DecidableEq, Finite
-from mathlib.Prelude.Topology use
-    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-zero,
-    Pi-topological_space, PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space
-from mathlib.Topology.Algebra.MulAction use Pi-continuous_smul
-mod ContinuousLinearMap where
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      id
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      pi
-pub mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv
-mod HasFDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAt use has_deriv_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Pi.HasFDerivAt use update
-
-pub mod HasDerivAt where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    pub update : (x : ι → 𝕜) (i : ι) (y : 𝕜) → HasDerivAt (Function.update x i) (Pi.single₁ i 𝟙) y
-    unfolding ContinuousLinearMap.id ContinuousLinearMap.pi DFunLike.coe LinearMap.pi
-    update x i y =
-        subst (λ v'. HasDerivAt (Function.update x i) v' y)
-          (sym (
-            fun_ext λ j.
-              by_em (j ≡ i) (λ h. simp (h, Pi.single-eq_same) refl)
-                λ h. simp (Pi.single-eq_of_ne h) refl))
-          (HasFDerivAt.has_deriv_at (HasFDerivAt.update x y))
-
-    pub single : (i : ι) (y : 𝕜) → HasDerivAt (Pi.single₁ i) (Pi.single₁ i 𝟙) y
-    unfolding Pi.single
-    single i y = update 𝟘 i y
-
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃finι : Finite ι⦄ where
-  pub deriv-update : (x : ι → 𝕜) (i : ι) (y : 𝕜) → deriv (Function.update x i) y ≡ Pi.single₁ i 𝟙
-  deriv-update x i y =
-      let instance ft = Fintype.of_finite ι in HasDerivAt.deriv (HasDerivAt.update x i y)
-
-  pub deriv-single : (i : ι) (y : 𝕜) → deriv (Pi.single₁ i) y ≡ Pi.single₁ i 𝟙
-  unfolding Pi.single
-  deriv-single i y = deriv-update 𝟘 i y

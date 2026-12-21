@@ -1,16 +1,17 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Decides what each function's proof may take from the rest of the program, and in what order the
-//! functions are ranked for termination.
-//!
-//! A use that is missing leaves a goal unprovable, and one that doesn't hold stops the link. But a plan is
-//! trusted to cite each function's own MIR, and to choose which of its statements a goal asks for.
 
+
+
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//! A use that is missing leaves a goal unprovable, and one that doesn't hold stops the link. But a plan is
+//! Decides what each function's proof may take from the rest of the program, and in what order the
+//! functions are ranked for termination.
+//! trusted to cite each function's own MIR, and to choose which of its statements a goal asks for.
 mod callee;
 mod cells;
 mod cycles;
@@ -35,7 +36,6 @@ mod system_calls;
 mod tables;
 mod uses;
 mod values;
-
 pub use callee::Callee;
 pub use cells::{duration_id, longest_written_out, of_cells};
 pub use lent::can_be_lent;

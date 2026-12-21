@@ -1,15 +1,369 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              code = code;
+              one_pass = one_pass;
+              pieces = pieces;
+              reached = reached;
+              share = share;
+            && !it.is_generic
+            && !matches!(it.hint, Hint::Inline | Hint::Always)
+            ..
+            add_unit(piece.unit(), &mut scope.compiled);
+            code,
+            code,
+            one_pass,
+            pieces,
+            pieces,
+            reached,
+            result ≡ record {
+            roots.push(*id);
+            scope.compiled.insert(version.shown().id().to_bits());
+            share,
+            share,
+            }
+          code = code;
+          one_pass = one_pass;
+          pieces = pieces;
+          reached = reached;
+          share = share;
+        &context,
+        &fewer,
+        &for_copies,
+        &mut backends,
+        &mut unread,
+        &mut unread,
+        &mut unread,
+        &mut workers,
+        &mut workers,
+        &mut workers,
+        &scope,
+        &scope,
+        &self.code
+        &self.one_pass
+        &self.pieces
+        &self.reached
+        &self.share
+        &units,
+        'pieces: for piece in part.pieces() {
+        'versions: for version in part.share().versions() {
+        (false, _) => needed,
+        (share, pieces, code)
+        (true, false) => Vec::new(),
+        (true, true) => order::sorted(reached),
+        *fallbacks = fallbacks::of(&units, &share, library, &backends);
+        called,
+        code,
+        code: Vec<Definition>,
+        compiled: HashSet::new(),
+        compiled: HashSet::new(),
+        crate_id,
+        crate_id: ItemId::root("the whole program"),
+        declarations: mut for_thunks,
+        declared: Mutex::new(HashSet::new()),
+        declared: Mutex::new(HashSet::new()),
+        earlier,
+        earlier,
+        earlier.is_empty(),
+        ensures code { result.2 ≡ self.code }
+        ensures pieces { result.1 ≡ self.pieces }
+        ensures share { result.0 ≡ self.share }
+        ensures {
+        ensures { result.now ≡ self.now.code }
+        ensures { result.now ≡ self.now.one_pass }
+        ensures { result.now ≡ self.now.pieces }
+        ensures { result.now ≡ self.now.reached }
+        ensures { result.now ≡ self.now.share }
+        Err(_) if copies::may_be_bought(policy) => {}
+        fallbacks,
+        if let Some(it) = library.own_function(*id)
+        is_last: false,
+        is_last: true,
+        let Part {
+        library,
+        library,
+        library,
+        library,
+        library.add_storage_below(roots);
+        main,
+        main,
+        main: None,
+        main: Some(main),
+        mut declarations,
+        mut made,
+        None => exports_of(library),
+        offers,
+        offers: Offers::none(),
+        one_pass: Vec<ItemId>,
+        out.insert(named.id().to_bits());
+        out.insert(named.id().to_bits());
+        outcome => return outcome,
+        Part {
+        pieces: Vec<Piece>,
+        policy,
+        policy: Policy::new(fuel),
+        Policy::new(fuel)
+        Policy::with_exposed(fuel)
+        pool,
+        pool,
+        pool,
+        pool,
+        pool,
+        reached,
+        reached: Vec<ItemId>,
+        return Err(BuildError::SameId(id));
+        return lanes::with_wanted(&parts, for_copies, context, backends, pool);
+        roots,
+        roots.extend_from_slice(part.reached());
+        roots_after(earlier, main),
+        scope,
+        share: Share,
+        Some(id) => vec![id],
+        sources,
+        stands_alone,
+        stands_alone,
+        workers,
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        } = self;
+        λ share pieces code reached one_pass. record {
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    'declarations: for named in unit.declarations() {
+    'functions: for named in unit.functions() {
+    'parts: for part in earlier {
+    )
+    ) -> Self
+    ) {
+    );
+    )?;
+    )?;
+    /// crates.
+    /// Of the functions that were compiled directly.
+    /// The functions that `flat` left to the one-pass backend.
+    /// What `main` reaches, if this part is the whole program. Otherwise, what it needs of other
+    add_storage(library, scope, &mut roots);
+    backends: &mut Vec<Flat>,
+    code: Vec<Definition>,
+    compile_rest_under(
+    context: &Context,
+    copies::check_compiled(scope.policy, &pieces, &for_copies)?;
+    crate_id: ItemId,
+    declarations.append(&mut for_thunks);
+    earlier: &[Part],
+    earlier: &[Part],
+    ensures { IfOk result (λ it. Every IsPiece it.0) }
+    ensures { IfOk result λ it. IsLibrary library.now → IsPart it }
+    ensures { IfOk result λ it. IsLibrary library.now → IsPart it }
+    ensures { IfOk result λ it. IsLibrary library.now → IsPart it }
+    ensures { IfOk result λ it. IsLibrary library.now → IsPart it }
+    fallbacks: &mut Vec<Fallback>,
+    fallbacks: &mut Vec<Fallback>,
+    Flat::put_back(&mut backends, workers);
+    for id in library.own_ids() {
+    for part in earlier {
+    for_copies: &[ItemId],
+    fuel: u32,
+    fuel: u32,
+    ghost Part = {
+    ghost Value = { spec.Part };
+    if earlier.is_empty() {
+    if let Some(id) = library.clash() {
+    if scope.is_last {
+    if scope.policy.fuel > 0 {
+    if stands_alone {
+    l >= 1,
+    l >= 1,
+    l >= 1,
+    l >= 1,
+    l >= 1,
+    let (mut unread, mut workers) = (Vec::new(), Vec::new());
+    let (mut unread, mut workers) = (Vec::new(), Vec::new());
+    let (pieces, wanted) = compiled?;
+    let (sources, called) = (order::distinct(sources), order::distinct(called));
+    let compiled = pieces_of(
+    let context = units::context_for(&units, library, pool);
+    let declarations = order::distinct(declarations);
+    let declared = copies::to_declare(scope, &made, library);
+    let fewer = scope_after(earlier, main, copies::without(policy), Offers::none());
+    let for_copies = copies::wanted_by(&made, &declared);
+    let Left { units, needed } = units::left_by(&made, &reached, library, scope)?;
+    let listed = match (scope.is_last, stands_alone) {
+    let mut backends = Flat::for_threads(pool.threads(), workers, &offered);
+    let mut roots = Vec::new();
+    let mut roots = Vec::new();
+    let mut scope = Scope {
+    let offered = units::offered(&made, &units, &scope.offers);
+    let one_pass = Flat::declined_by(&backends);
+    let part = compile(
+    let part = compile(
+    let parts = parts_of(units);
+    let pieces = lanes::each_crate(&parts, context, backends, pool)?;
+    let placed = direct::place_all(&settled, library, pool)?;
+    let Placed {
+    let policy = policy_after(earlier, fuel);
+    let roots = match main {
+    let scope = Scope {
+    let scope = scope_after(earlier, main, policy, Offers::none());
+    let settled = direct::settle_all(made, &wanted, &declared);
+    let share = Share::new(sources, library.limits(), declarations, versions, called);
+    let stands_alone = main.is_some();
+    let versions = direct::versions_in(settled);
+    let Work {
+    library.add_own_storage(roots);
+    library: &Library<'_, '_>,
+    library: &Library<'_, '_>,
+    library: &Library<'_, '_>,
+    library: &Library<'_, '_>,
+    logic l
+    logic l
+    logic l
+    logic l
+    logic l
+    main: ItemId,
+    main: ItemId,
+    main: Option<ItemId>,
+    match compile_rest_under(
+    mut roots: Vec<ItemId>,
+    Ok((pieces, Wanted::all()))
+    Ok(part)
+    Ok(part)
+    Ok(Part::new(share, pieces, code, listed, one_pass))
+    one_pass: Vec<ItemId>,
+    order::arrange(&roots, &mut made);
+    pieces: Vec<Piece>,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pub(crate) fn code(&self) -> &[Definition]
+    pub(crate) fn into_parts(self) -> (Share, Vec<Piece>, Vec<Definition>)
+    pub(crate) fn new(
+    pub(crate) fn one_pass(&self) -> &[ItemId]
+    pub(crate) fn pieces(&self) -> &[Piece]
+    pub(crate) fn reached(&self) -> &[ItemId]
+    pub(crate) fn share(&self) -> &Share
+    reached: Vec<ItemId>,
+    roots
+    roots
+    roots.push(main);
+    roots.retain(|id| scope.compiles(library, *id));
+    scope
+    scope: &Scope,
+    scope: &Scope,
+    share: Share,
+    stands_alone: bool,
+    stands_alone: bool,
+    units: &[Unit],
+    workers: &mut Vec<Optimizing>,
+    workers: &mut Vec<Optimizing>,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } = placed;
+    } = threads::work(library, scope, &roots, pool)?;
+    } else {
+    };
+    };
+    };
+    };
+    };
+#[derive(Drop)]
+) -> Result<(Vec<Piece>, Wanted), BuildError>
+) -> Result<Part, BuildError>
+) -> Result<Part, BuildError>
+) -> Result<Part, BuildError>
+) -> Result<Part, BuildError>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The code of one crate, or of all that the crates' own builds have left.
-
+/// A dependent makes its own copy of any other function that it calls.
+/// All of the earlier parts' code is linked, so all that it names has to be defined.
+/// below. If it has the program's `main`, only what that reaches is compiled.
+/// Compiles the library's own crate, which sees only the generic and the inline bodies of those
+/// Compiles what `main` and the earlier parts reach, and those lack. With none, that is the whole
+/// It lists in `fallbacks` the functions that a pass gave up on.
+/// Only a build of the whole program declares copies.
+/// program. A copy that may never run mustn't fail it, so a second try buys none.
+/// Unless it stands alone, other code may need any of its thunks and recipes.
+fn add_storage(library: &Library<'_, '_>, scope: &Scope, roots: &mut Vec<ItemId>) {
+fn add_unit(unit: &Unit, out: &mut HashSet<u64>) {
+fn compile<level l>(
+fn exports_of(library: &Library<'_, '_>) -> Vec<ItemId> {
+fn pieces_of<level l>(
+fn policy_after(earlier: &[Part], fuel: u32) -> Policy {
+fn roots_after(earlier: &[Part], main: ItemId) -> Vec<ItemId> {
 ghost { from Rattle.codegen.specs.Internal.Index use Every };
 ghost { from Rattle.codegen.specs.Internal.Pieces use IsPiece };
 ghost { from Rattle.specializer.specs.Library use IsLibrary };
-ghost { use Rattle.specializing.specs.Internal.Files as spec };
 ghost { from Rattle.specializing.specs.Internal.Parts use IsPart };
 ghost { from RattleLemmas.Results use IfOk };
-
+ghost { use Rattle.specializing.specs.Internal.Files as spec };
+impl Model for Part {
+impl Part {
+pub fn compile_crate<level l>(
+pub fn compile_rest<level l>(
+pub struct Part {
+pub(crate) fn compile_rest_under<level l>(
+pub(crate) fn scope_after(earlier: &[Part], main: ItemId, policy: Policy, offers: Offers) -> Scope {
+use base::ItemId;
+use codegen::{BuildError, Piece, Unit, Wanted};
 use crate::backend::Flat;
 use crate::direct::Placed;
 use crate::offers::Offers;
@@ -18,8 +372,6 @@ use crate::share::Share;
 use crate::threads::{self, Work};
 use crate::units::{self, Left};
 use crate::{copies, direct, fallbacks, order};
-use base::ItemId;
-use codegen::{BuildError, Piece, Unit, Wanted};
 use fallback::Fallback;
 use lanes::context::Context;
 use lanes::parts_of;
@@ -30,379 +382,27 @@ use specializer::{Hint, Library, Policy};
 use std::collections::HashSet;
 use std::marker::Model;
 use std::sync::Mutex;
-
-#[derive(Drop)]
-pub struct Part {
-    share: Share,
-    pieces: Vec<Piece>,
-    /// Of the functions that were compiled directly.
-    code: Vec<Definition>,
-    /// What `main` reaches, if this part is the whole program. Otherwise, what it needs of other
-    /// crates.
-    reached: Vec<ItemId>,
-    /// The functions that `flat` left to the one-pass backend.
-    one_pass: Vec<ItemId>,
-}
-
-impl Model for Part {
-    ghost Value = { spec.Part };
-
-    ghost Part = {
-        λ share pieces code reached one_pass. record {
-          share = share;
-          pieces = pieces;
-          code = code;
-          reached = reached;
-          one_pass = one_pass;
-        }
-    };
-}
-
-impl Part {
-    #[total]
-    pub(crate) fn new(
-        share: Share,
-        pieces: Vec<Piece>,
-        code: Vec<Definition>,
-        reached: Vec<ItemId>,
-        one_pass: Vec<ItemId>,
-    ) -> Self
-        ensures {
-            result ≡ record {
-              share = share;
-              pieces = pieces;
-              code = code;
-              reached = reached;
-              one_pass = one_pass;
-            }
-        }
-    {
-        Part {
-            share,
-            pieces,
-            code,
-            reached,
-            one_pass,
-        }
-    }
-
-    #[total]
-    pub(crate) fn share(&self) -> &Share
-        ensures { result.now ≡ self.now.share }
-    {
-        &self.share
-    }
-
-    #[total]
-    pub(crate) fn pieces(&self) -> &[Piece]
-        ensures { result.now ≡ self.now.pieces }
-    {
-        &self.pieces
-    }
-
-    #[total]
-    pub(crate) fn code(&self) -> &[Definition]
-        ensures { result.now ≡ self.now.code }
-    {
-        &self.code
-    }
-
-    #[total]
-    pub(crate) fn reached(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.reached }
-    {
-        &self.reached
-    }
-
-    #[total]
-    pub(crate) fn one_pass(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.one_pass }
-    {
-        &self.one_pass
-    }
-
-    #[total]
-    pub(crate) fn into_parts(self) -> (Share, Vec<Piece>, Vec<Definition>)
-        ensures share { result.0 ≡ self.share }
-        ensures pieces { result.1 ≡ self.pieces }
-        ensures code { result.2 ≡ self.code }
-    {
-        let Part {
-            share,
-            pieces,
-            code,
-            ..
-        } = self;
-        (share, pieces, code)
-    }
-}
-
-/// Compiles the library's own crate, which sees only the generic and the inline bodies of those
-/// below. If it has the program's `main`, only what that reaches is compiled.
-pub fn compile_crate<level l>(
-    crate_id: ItemId,
-    main: Option<ItemId>,
-    library: &Library<'_, '_>,
-    fuel: u32,
-    pool: &Pool,
-) -> Result<Part, BuildError>
 where
-    l >= 1,
-    logic l
-    ensures { IfOk result λ it. IsLibrary library.now → IsPart it }
-{
-    let scope = Scope {
-        crate_id,
-        policy: Policy::new(fuel),
-        main: None,
-        declared: Mutex::new(HashSet::new()),
-        is_last: false,
-        compiled: HashSet::new(),
-        offers: Offers::none(),
-    };
-    let roots = match main {
-        Some(id) => vec![id],
-        None => exports_of(library),
-    };
-    let (mut unread, mut workers) = (Vec::new(), Vec::new());
-    let stands_alone = main.is_some();
-    let part = compile(
-        library,
-        &scope,
-        roots,
-        stands_alone,
-        &mut unread,
-        &mut workers,
-        pool,
-    )?;
-    Ok(part)
-}
-
-/// Compiles what `main` and the earlier parts reach, and those lack. With none, that is the whole
-/// program. A copy that may never run mustn't fail it, so a second try buys none.
-pub fn compile_rest<level l>(
-    main: ItemId,
-    library: &Library<'_, '_>,
-    earlier: &[Part],
-    fuel: u32,
-    pool: &Pool,
-) -> Result<Part, BuildError>
 where
-    l >= 1,
-    logic l
-    ensures { IfOk result λ it. IsLibrary library.now → IsPart it }
-{
-    let policy = policy_after(earlier, fuel);
-    let (mut unread, mut workers) = (Vec::new(), Vec::new());
-    let scope = scope_after(earlier, main, policy, Offers::none());
-    match compile_rest_under(
-        main,
-        library,
-        earlier,
-        &scope,
-        &mut unread,
-        &mut workers,
-        pool,
-    ) {
-        Err(_) if copies::may_be_bought(policy) => {}
-        outcome => return outcome,
-    }
-    let fewer = scope_after(earlier, main, copies::without(policy), Offers::none());
-    compile_rest_under(
-        main,
-        library,
-        earlier,
-        &fewer,
-        &mut unread,
-        &mut workers,
-        pool,
-    )
-}
-
-/// Only a build of the whole program declares copies.
-fn policy_after(earlier: &[Part], fuel: u32) -> Policy {
-    if earlier.is_empty() {
-        Policy::with_exposed(fuel)
-    } else {
-        Policy::new(fuel)
-    }
-}
-
-/// It lists in `fallbacks` the functions that a pass gave up on.
-pub(crate) fn compile_rest_under<level l>(
-    main: ItemId,
-    library: &Library<'_, '_>,
-    earlier: &[Part],
-    scope: &Scope,
-    fallbacks: &mut Vec<Fallback>,
-    workers: &mut Vec<Optimizing>,
-    pool: &Pool,
-) -> Result<Part, BuildError>
 where
-    l >= 1,
-    logic l
-    ensures { IfOk result λ it. IsLibrary library.now → IsPart it }
-{
-    let part = compile(
-        library,
-        scope,
-        roots_after(earlier, main),
-        earlier.is_empty(),
-        fallbacks,
-        workers,
-        pool,
-    )?;
-    Ok(part)
-}
-
-/// A dependent makes its own copy of any other function that it calls.
-fn exports_of(library: &Library<'_, '_>) -> Vec<ItemId> {
-    let mut roots = Vec::new();
-    for id in library.own_ids() {
-        if let Some(it) = library.own_function(*id)
-            && !it.is_generic
-            && !matches!(it.hint, Hint::Inline | Hint::Always)
-        {
-            roots.push(*id);
-        }
-    }
-    roots
-}
-
-pub(crate) fn scope_after(earlier: &[Part], main: ItemId, policy: Policy, offers: Offers) -> Scope {
-    let mut scope = Scope {
-        crate_id: ItemId::root("the whole program"),
-        policy,
-        main: Some(main),
-        declared: Mutex::new(HashSet::new()),
-        is_last: true,
-        compiled: HashSet::new(),
-        offers,
-    };
-    'parts: for part in earlier {
-        'pieces: for piece in part.pieces() {
-            add_unit(piece.unit(), &mut scope.compiled);
-        }
-        'versions: for version in part.share().versions() {
-            scope.compiled.insert(version.shown().id().to_bits());
-        }
-    }
-    scope
-}
-
-/// All of the earlier parts' code is linked, so all that it names has to be defined.
-fn roots_after(earlier: &[Part], main: ItemId) -> Vec<ItemId> {
-    let mut roots = Vec::new();
-    for part in earlier {
-        roots.extend_from_slice(part.reached());
-    }
-    roots.push(main);
-    roots
-}
-
-fn add_unit(unit: &Unit, out: &mut HashSet<u64>) {
-    'functions: for named in unit.functions() {
-        out.insert(named.id().to_bits());
-    }
-    'declarations: for named in unit.declarations() {
-        out.insert(named.id().to_bits());
-    }
-}
-
-/// Unless it stands alone, other code may need any of its thunks and recipes.
-fn compile<level l>(
-    library: &Library<'_, '_>,
-    scope: &Scope,
-    mut roots: Vec<ItemId>,
-    stands_alone: bool,
-    fallbacks: &mut Vec<Fallback>,
-    workers: &mut Vec<Optimizing>,
-    pool: &Pool,
-) -> Result<Part, BuildError>
 where
-    l >= 1,
-    logic l
-    ensures { IfOk result λ it. IsLibrary library.now → IsPart it }
-{
-    if let Some(id) = library.clash() {
-        return Err(BuildError::SameId(id));
-    }
-    add_storage(library, scope, &mut roots);
-    roots.retain(|id| scope.compiles(library, *id));
-    let Work {
-        sources,
-        mut declarations,
-        mut made,
-        called,
-        reached,
-    } = threads::work(library, scope, &roots, pool)?;
-    let (sources, called) = (order::distinct(sources), order::distinct(called));
-    order::arrange(&roots, &mut made);
-
-    let Left { units, needed } = units::left_by(&made, &reached, library, scope)?;
-    let context = units::context_for(&units, library, pool);
-    let offered = units::offered(&made, &units, &scope.offers);
-    let mut backends = Flat::for_threads(pool.threads(), workers, &offered);
-    let declared = copies::to_declare(scope, &made, library);
-    let for_copies = copies::wanted_by(&made, &declared);
-    let compiled = pieces_of(
-        &units,
-        &for_copies,
-        &context,
-        &mut backends,
-        stands_alone,
-        pool,
-    );
-    Flat::put_back(&mut backends, workers);
-    let (pieces, wanted) = compiled?;
-    copies::check_compiled(scope.policy, &pieces, &for_copies)?;
-
-    let settled = direct::settle_all(made, &wanted, &declared);
-    let placed = direct::place_all(&settled, library, pool)?;
-    let Placed {
-        code,
-        declarations: mut for_thunks,
-    } = placed;
-    declarations.append(&mut for_thunks);
-    let versions = direct::versions_in(settled);
-    let declarations = order::distinct(declarations);
-    let share = Share::new(sources, library.limits(), declarations, versions, called);
-    let listed = match (scope.is_last, stands_alone) {
-        (true, true) => order::sorted(reached),
-        (true, false) => Vec::new(),
-        (false, _) => needed,
-    };
-    if scope.policy.fuel > 0 {
-        *fallbacks = fallbacks::of(&units, &share, library, &backends);
-    }
-    let one_pass = Flat::declined_by(&backends);
-    Ok(Part::new(share, pieces, code, listed, one_pass))
-}
-
-fn add_storage(library: &Library<'_, '_>, scope: &Scope, roots: &mut Vec<ItemId>) {
-    library.add_own_storage(roots);
-    if scope.is_last {
-        library.add_storage_below(roots);
-    }
-}
-
-fn pieces_of<level l>(
-    units: &[Unit],
-    for_copies: &[ItemId],
-    context: &Context,
-    backends: &mut Vec<Flat>,
-    stands_alone: bool,
-    pool: &Pool,
-) -> Result<(Vec<Piece>, Wanted), BuildError>
 where
-    l >= 1,
-    logic l
-    ensures { IfOk result (λ it. Every IsPiece it.0) }
 {
-    let parts = parts_of(units);
-    if stands_alone {
-        return lanes::with_wanted(&parts, for_copies, context, backends, pool);
-    }
-    let pieces = lanes::each_crate(&parts, context, backends, pool)?;
-    Ok((pieces, Wanted::all()))
+{
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

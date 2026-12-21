@@ -1,20 +1,20 @@
--- expect: accept
+
+
+
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- expect: accept
 -- See Data/code_will_do/Mir.antt: the import reads, with an alias and by the full name.
+-- SPDX-License-Identifier: Apache-2.0
+-- such a name is a plain name like another
+abbrev bare : ℕ
+abbrev by-alias : ℕ
+abbrev code_will_do : ℕ
+abbrev used : ℕ
+bare = one
+by-alias = F.one
+code_will_do = one
+from basic.Data.code_will_do.Mir use one
 from basic.Data.Nat use ℕ
 use basic.Data.code_will_do.Mir as F
-from basic.Data.code_will_do.Mir use one
-
-abbrev bare : ℕ
-bare = one
-
-abbrev by-alias : ℕ
-by-alias = F.one
-
--- such a name is a plain name like another
-abbrev code_will_do : ℕ
-code_will_do = one
-
-abbrev used : ℕ
 used = code_will_do

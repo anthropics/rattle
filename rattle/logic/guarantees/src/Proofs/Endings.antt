@@ -1,8 +1,18 @@
+
+
+
+
+        λ bad. absurd bad
+      ∥∥₁_elim (correct.always trace (run.0, halted outcome trace, run.1, run.2, refl))
+    (correct : IsCorrect program main claim) (outcome : Outcome) (trace : List Event)
+    (run : MayEnd program (main_call main) outcome trace) where
+  bad_ending = ∥∥₁_elim (correct.ends_well outcome trace run) λ bad. absurd bad
+  bad_trace =
+  pub bad_ending : ¬ (¬ (MayEndAs claim outcome trace))
+  pub bad_trace : ¬ (¬ (claim.always (calls_in trace)))
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- One bad run refutes a claim.
-
+-- SPDX-License-Identifier: Apache-2.0
 from RattleDenotation.Platform use Event, calls_in
 from RattleDenotation.Program use Program
 from RattleGuarantees.Guarantee use Claim, IsCorrect, MayEndAs, main_call
@@ -11,14 +21,4 @@ from RattleMachine.Machine use MayEnd, Outcome, halted
 from std.List use List
 from std.Logic use ∥∥₁_elim
 from std.Path use refl
-
 mod _ {κ μ} {program : Program} {main : FunctionId} {claim : Claim {κ, μ}}
-    (correct : IsCorrect program main claim) (outcome : Outcome) (trace : List Event)
-    (run : MayEnd program (main_call main) outcome trace) where
-  pub bad_ending : ¬ (¬ (MayEndAs claim outcome trace))
-  bad_ending = ∥∥₁_elim (correct.ends_well outcome trace run) λ bad. absurd bad
-
-  pub bad_trace : ¬ (¬ (claim.always (calls_in trace)))
-  bad_trace =
-      ∥∥₁_elim (correct.always trace (run.0, halted outcome trace, run.1, run.2, refl))
-        λ bad. absurd bad

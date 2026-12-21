@@ -1,31 +1,31 @@
-error: a borrowed value doesn't live long enough
-  --> still_read.rs:28:1
-   |
-28 | }
-   | ^
-note: the borrow is at still_read.rs:27:44
-   |
-27 |     _outer = Peeks(ManuallyDrop::new(Reads(&byte)));
-   |                                            ^^^^^
 
-error: a borrowed value doesn't live long enough
-  --> still_read.rs:34:1
+
+
    |
-34 | }
-   | ^
-note: the borrow is at still_read.rs:33:63
    |
-33 |     _taken = ManuallyDrop::into_inner(ManuallyDrop::new(Reads(&byte)));
+   |
+   |
+   |
+   |
    |                                                               ^^^^^
-
-error: a borrowed value doesn't live long enough
-  --> still_read.rs:42:1
-   |
-42 | }
-   | ^
-note: the borrow is at still_read.rs:41:54
-   |
-41 |     _pair = Pair(ManuallyDrop::new(Reads(&1)), Reads(&byte));
    |                                                      ^^^^^
-
+   |                                            ^^^^^
+   | ^
+   | ^
+   | ^
+  --> still_read.rs:28:1
+  --> still_read.rs:34:1
+  --> still_read.rs:42:1
+27 |     _outer = Peeks(ManuallyDrop::new(Reads(&byte)));
+28 | }
+33 |     _taken = ManuallyDrop::into_inner(ManuallyDrop::new(Reads(&byte)));
+34 | }
+41 |     _pair = Pair(ManuallyDrop::new(Reads(&1)), Reads(&byte));
+42 | }
+error: a borrowed value doesn't live long enough
+error: a borrowed value doesn't live long enough
+error: a borrowed value doesn't live long enough
 found 3 errors
+note: the borrow is at still_read.rs:27:44
+note: the borrow is at still_read.rs:33:63
+note: the borrow is at still_read.rs:41:54

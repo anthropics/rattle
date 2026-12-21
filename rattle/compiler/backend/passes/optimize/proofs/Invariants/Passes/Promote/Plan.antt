@@ -1,39 +1,39 @@
+
+
+
+
+        IsOutside now.self.now now.outer now.id → IsOutside now.self.now now.outer now.args.inner;
+        ≡ after_steps (plan_of now.self.now) now.steps (some now.id))
+        ≡ within_steps (plan_of now.self.now) now.steps (some now.id))
+      (after_steps (plan_of now.self.now) now.args.steps (id_of now.args.start)
+      (within_steps (plan_of now.self.now) now.args.steps (id_of now.args.start)
+      × Has now.self.now now.id;
+      × Has now.self.now now.id;
+    goal.passes-promote-plan-impl-Plan-follow-given {0}
+    goal.passes-promote-plan-impl-Plan-follow_within-given {0}
+    goal.passes-promote-plan-impl-Plan-is_under-given {0}
+    Has, IsOutside, after_steps, id_of, plan_of, within_steps
+    outside :
+    part : Has now.self.now now.id;
+  loop-id = λ now. record {
+  loop-steps = λ now.
+  loop-steps = λ now.
+  };
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Plan {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub passes-promote-plan-impl-Plan-follow :
+abbrev pub passes-promote-plan-impl-Plan-follow_within :
+abbrev pub passes-promote-plan-impl-Plan-is_under :
 from Prim.Native.Nat use ◌-◌
-use Rattle.mir_optimizer.crate.given {𝓁} as goal
 from Rattle.mir_optimizer.specs.Promote.Plans use
-    Has, IsOutside, after_steps, id_of, plan_of, within_steps
+from RattleGenerated.Prelude use ThisTarget
 from std.Option use some
 from std.Path use ◌≡◌
-
-abbrev pub passes-promote-plan-impl-Plan-follow :
-    goal.passes-promote-plan-impl-Plan-follow-given {0}
+mod Plan {𝓁} ⦃this_target : ThisTarget⦄ where
 passes-promote-plan-impl-Plan-follow = record {
-  loop-steps = λ now.
-      (after_steps (plan_of now.self.now) now.args.steps (id_of now.args.start)
-        ≡ after_steps (plan_of now.self.now) now.steps (some now.id))
-      × Has now.self.now now.id;
-}
-
-abbrev pub passes-promote-plan-impl-Plan-follow_within :
-    goal.passes-promote-plan-impl-Plan-follow_within-given {0}
 passes-promote-plan-impl-Plan-follow_within = record {
-  loop-steps = λ now.
-      (within_steps (plan_of now.self.now) now.args.steps (id_of now.args.start)
-        ≡ within_steps (plan_of now.self.now) now.steps (some now.id))
-      × Has now.self.now now.id;
-}
-
-abbrev pub passes-promote-plan-impl-Plan-is_under :
-    goal.passes-promote-plan-impl-Plan-is_under-given {0}
 passes-promote-plan-impl-Plan-is_under = record {
-  loop-id = λ now. record {
-    part : Has now.self.now now.id;
-    outside :
-        IsOutside now.self.now now.outer now.id → IsOutside now.self.now now.outer now.args.inner;
-  };
+use Rattle.mir_optimizer.crate.given {𝓁} as goal
+}
+}
 }

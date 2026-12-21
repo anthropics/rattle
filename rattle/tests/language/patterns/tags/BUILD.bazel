@@ -1,23 +1,23 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# Don't regenerate an output with the compiler that it tests.
-program_test(
+
+    deps = ["//library/std"],
+    deps = ["//library/std"],
     name = "gaps",
-    srcs = ["gaps.rt"],
+    name = "tags",
+    optimize_too = True,
     optimize_too = True,
     output = "gaps.stdout",
-    root = "gaps.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "tags",
-    srcs = ["tags.rt"],
-    optimize_too = True,
     output = "tags.stdout",
+    root = "gaps.rt",
     root = "tags.rt",
-    deps = ["//library/std"],
+    srcs = ["gaps.rt"],
+    srcs = ["tags.rt"],
+# Copyright 2026 Anthropic PBC
+# Don't regenerate an output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//tests:defs.bzl", "program_test")
+program_test(
+program_test(

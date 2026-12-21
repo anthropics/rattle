@@ -1,6 +1,50 @@
+
+
+      list_of (format_of_Pair format_of_ItemPath (format_of_IdVec {K = Unit {0}} format_of_Name))
+    claimed = claimed;
+    declarations = declarations;
+    definitions = definitions;
+    fingerprints = fingerprints;
+    for_tests = for_tests;
+    hidden_parts = hidden_parts;
+    hidden_types = hidden_types;
+    in_specs = in_specs;
+    kinds = kinds;
+    krate = krate;
+    passers = passers;
+    private_fields = private_fields;
+    returned = returned;
+    rules = rules;
+    specified = specified;
+    summaries = summaries;
+    taking = taking;
+    unstated = unstated;
+    unvarying = unvarying;
+  claimed ← list_of format_of_Name
+  declarations ← format_of_Unit
+  definitions ← list_of (format_of_Named format_of_bool)
+  fingerprints ← list_of format_of_u64
+  for_tests ←
+  hidden_parts ← list_of format_of_Name
+  hidden_types ← list_of format_of_ItemId
+  in_specs ← list_of format_of_Name
+  kinds ← format_of_OwnKinds
+  krate ← format_of_Name
+  passers ← list_of (format_of_Named format_of_Name)
+  private_fields ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_Name))
+  return (record {
+  returned ← list_of format_of_Item
+  rules ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_u64))
+  specified ← list_of (format_of_Pair format_of_ItemId format_of_bool)
+  summaries ← list_of (format_of_Named format_of_Summary)
+  taking ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_Name))
+  unstated ← list_of format_of_ItemId
+  unvarying ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_bool))
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-Contracts
+format = do
 from Rattle.codegen.specs.Formats.Unit use format as format_of_Unit
 from Rattle.codegen.specs.Formats.UnitNamed use format as format_of_Named
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
@@ -17,47 +61,3 @@ from Rattle.prover.types use contracts-Contracts as Of-Contracts
 from Rattle.statements.specs.Formats.Summary use format as format_of_Summary
 from Rattle.types.specs.Formats.Items.Item use format as format_of_Item
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Contracts
-format = do
-  krate ← format_of_Name
-  fingerprints ← list_of format_of_u64
-  declarations ← format_of_Unit
-  summaries ← list_of (format_of_Named format_of_Summary)
-  unstated ← list_of format_of_ItemId
-  hidden_types ← list_of format_of_ItemId
-  hidden_parts ← list_of format_of_Name
-  taking ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_Name))
-  definitions ← list_of (format_of_Named format_of_bool)
-  passers ← list_of (format_of_Named format_of_Name)
-  kinds ← format_of_OwnKinds
-  private_fields ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_Name))
-  unvarying ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_bool))
-  rules ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_u64))
-  in_specs ← list_of format_of_Name
-  returned ← list_of format_of_Item
-  for_tests ←
-      list_of (format_of_Pair format_of_ItemPath (format_of_IdVec {K = Unit {0}} format_of_Name))
-  claimed ← list_of format_of_Name
-  specified ← list_of (format_of_Pair format_of_ItemId format_of_bool)
-  return (record {
-    krate = krate;
-    fingerprints = fingerprints;
-    declarations = declarations;
-    summaries = summaries;
-    unstated = unstated;
-    hidden_types = hidden_types;
-    hidden_parts = hidden_parts;
-    taking = taking;
-    definitions = definitions;
-    passers = passers;
-    kinds = kinds;
-    private_fields = private_fields;
-    unvarying = unvarying;
-    rules = rules;
-    in_specs = in_specs;
-    returned = returned;
-    for_tests = for_tests;
-    claimed = claimed;
-    specified = specified;
-  })

@@ -1,29 +1,29 @@
+
+
+
+
+
+
+
+
+
+
+    One = count(&[SQUARE]) as isize,
+    println!("{} {} {}", size_of::<Sides>(), Kind::One as u8, Kind::Three as u8);
+    shapes.len()
+    Three = count(&[SQUARE, SQUARE, SQUARE]) as isize,
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A length or a discriminant may have an upcast.
-
-trait Shape {}
-
-trait Square: Shape {}
-
-impl Shape for u8 {}
-
-impl Square for u8 {}
-
-const SQUARE: &dyn Square = &1u8;
-
 const fn count(shapes: &[&dyn Shape]) -> usize {
-    shapes.len()
-}
-
-struct Sides([u8; count(&[SQUARE, SQUARE])]);
-
+const SQUARE: &dyn Square = &1u8;
 enum Kind {
-    One = count(&[SQUARE]) as isize,
-    Three = count(&[SQUARE, SQUARE, SQUARE]) as isize,
-}
-
 fn main() {
-    println!("{} {} {}", size_of::<Sides>(), Kind::One as u8, Kind::Three as u8);
+impl Shape for u8 {}
+impl Square for u8 {}
+struct Sides([u8; count(&[SQUARE, SQUARE])]);
+trait Shape {}
+trait Square: Shape {}
+}
+}
 }

@@ -1,8 +1,61 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+  align = repr.align;
+  body = body_of item.body;
+  constants = map impl_constant_of item.constants;
+  discriminants = map integer_of repr.discriminants;
+  function = function;
+  generics = generics_of item.generics;
+  generics = generics_of item.generics;
+  generics = generics_of item.generics;
+  hides_niche = item.hides_niche;
+  id = item.id;
+  initial = constant_of item.initial;
+  label_count = label_count;
+  methods = map method_of item.methods;
+  orders = repr.orders;
+  parameters = map ty_of item.parameters;
+  parts = item.parts;
+  repr = repr_of item.repr;
+  result = ty_of item.result;
+  tag = option_of (option_map int_ty_of repr.tag);
+  tag = place_of tag;
+  tag_local = tag_local;
+  terms = map term_of item.terms;
+  trait = item.trait_id;
+  type = ty_of item.ty;
+  valid = option_of repr.valid;
+  variables = map ty_of item.variables;
+  variants = map (map ty_of) item.variants;
+  writable = item.writable;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The function as it is written, whatever its entry.
 -- The syntax that functions and declarations stand for.
-
+abbrev pub enter : Entry → Syntax.Function → Syntax.Function
+abbrev pub function_of : Function → Syntax.Function
+abbrev pub generics_of : Generics → Syntax.Generics
+abbrev pub impl_of : Impl → Syntax.Impl
+abbrev pub integer_of : ℤ → Integer.ℤ
+abbrev pub method_of : Method → ℕ × List ℕ
+abbrev pub repr_of : Repr → Syntax.Repr
+abbrev pub static_of : Static → Syntax.Static
+abbrev pub thread_local_of : ThreadLocal → Syntax.ThreadLocal
+abbrev pub type_definition_of : TypeDefinition → Syntax.TypeDefinition
+abbrev pub written_function_of : Function → Syntax.Function
+enter (Entry-variants.Resume tag tag_local label_count) function = resumed (record {
+enter Entry-variants.Start function = function
 from Prim.Native.Nat use ℕ
 from Rattle.mir.specs.Bodies use body_of
 from Rattle.mir.specs.Constants use constant_of
@@ -18,78 +71,25 @@ from Rattle.mir.specs.Types.Items.ItemThreadLocal use ThreadLocal
 from Rattle.mir.specs.Types.Items.ItemTypeDefinition use TypeDefinition
 from Rattle.mir.types use item-Entry as Entry-variants
 from RattleDenotation.Coroutine use resumed
-use RattleIntegers.Integer
 from RattleIntegers.Integer use negsuc, pos, ℤ
-use RattleLanguage.Syntax
 from std.List use List, map
 from std.Option use map as option_map
-
-abbrev pub method_of : Method → ℕ × List ℕ
-method_of method = (method.function, method.arguments)
-
-abbrev pub generics_of : Generics → Syntax.Generics
-generics_of item = record { parameter_count = item.parameter_count; terms = map term_of item.terms }
-
--- The function as it is written, whatever its entry.
-abbrev pub written_function_of : Function → Syntax.Function
-written_function_of item = record {
-  generics = generics_of item.generics;
-  parameters = map ty_of item.parameters;
-  result = ty_of item.result;
-  variables = map ty_of item.variables;
-  body = body_of item.body;
-}
-
-abbrev pub enter : Entry → Syntax.Function → Syntax.Function
-enter Entry-variants.Start function = function
-enter (Entry-variants.Resume tag tag_local label_count) function = resumed (record {
-  function = function;
-  tag = place_of tag;
-  tag_local = tag_local;
-  label_count = label_count;
-})
-
-abbrev pub function_of : Function → Syntax.Function
 function_of item = enter item.entry (written_function_of item)
-
-abbrev pub integer_of : ℤ → Integer.ℤ
-integer_of (pos n) = Integer.pos n
-integer_of (negsuc n) = Integer.negsuc n
-
-abbrev pub repr_of : Repr → Syntax.Repr
-repr_of repr = record {
-  orders = repr.orders;
-  discriminants = map integer_of repr.discriminants;
-  tag = option_of (option_map int_ty_of repr.tag);
-  align = repr.align;
-  valid = option_of repr.valid;
-}
-
-abbrev pub type_definition_of : TypeDefinition → Syntax.TypeDefinition
-type_definition_of item = record {
-  generics = generics_of item.generics;
-  variants = map (map ty_of) item.variants;
-  repr = repr_of item.repr;
-  hides_niche = item.hides_niche;
-}
-
-abbrev pub impl_of : Impl → Syntax.Impl
+generics_of item = record { parameter_count = item.parameter_count; terms = map term_of item.terms }
 impl_of item = record {
-  trait = item.trait_id;
-  generics = generics_of item.generics;
-  parts = item.parts;
-  constants = map impl_constant_of item.constants;
-  methods = map method_of item.methods;
-}
-
-abbrev pub thread_local_of : ThreadLocal → Syntax.ThreadLocal
-thread_local_of item = record { terms = map term_of item.terms; type = ty_of item.ty }
-
-abbrev pub static_of : Static → Syntax.Static
+integer_of (negsuc n) = Integer.negsuc n
+integer_of (pos n) = Integer.pos n
+method_of method = (method.function, method.arguments)
+repr_of repr = record {
 static_of item = record {
-  id = item.id;
-  terms = map term_of item.terms;
-  type = ty_of item.ty;
-  initial = constant_of item.initial;
-  writable = item.writable;
+thread_local_of item = record { terms = map term_of item.terms; type = ty_of item.ty }
+type_definition_of item = record {
+use RattleIntegers.Integer
+use RattleLanguage.Syntax
+written_function_of item = record {
 }
+}
+}
+}
+}
+})

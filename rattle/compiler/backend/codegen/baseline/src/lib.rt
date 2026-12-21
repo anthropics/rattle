@@ -1,12 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The baseline generator: MIR to x86-64 machine code, in one pass with no register allocation.
 
+
+
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The baseline generator: MIR to x86-64 machine code, in one pass with no register allocation.
 mod call;
 mod codegen;
 mod frame;
@@ -27,7 +28,6 @@ mod statics;
 mod thunks;
 mod value;
 mod vector;
-
 pub use function::{Compiled, can_start, compile};
 pub use memory::routines::{compare_routine, copy_routine, fill_routine};
 pub use number::remainder::remainder_routine;

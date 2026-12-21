@@ -1,52 +1,52 @@
--- expect: accept
--- nf: total
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Tuple patterns in λ and `let` (docs/surface-syntax.md §1.7 "swap = λ (a , b). (b , a)";
--- docs/elaborator/s4 §4.2/§4.4 as built: an irrefutable tuple pattern in a binder desugars to
--- projections — `λ (x , y). e` is `λ p. let x = p.0 in let y = p.1 in e`, and
--- `let (x , y) = v in e` likewise; no matching is involved): the names are in scope with their
--- VALUES, so a component's type may depend on an earlier one; patterns nest; `_` skips one.
-data ℕ : Type 0 where
-  zero : ℕ
+
+
+
+
+
+
+
+
+
+
   suc : ℕ → ℕ
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev swap : {A B : Type 0} → A × B → B × A
-swap = λ (a , b). (b , a)
-
--- three components (a flat ternary Σ), one skipped
-abbrev sum3 : (x : ℕ) × (y : ℕ) × ℕ → ℕ
-sum3 = λ (x , _ , z). x + z
-
--- nested: the inner pattern takes the first component apart
-abbrev assoc : {A B C : Type 0} → (A × B) × C → A × (B × C)
-assoc = λ ((a , b) , c). (a , (b , c))
-
-abbrev two : ℕ
-two = suc (suc zero)
-
--- a dependent Σ: the bound first component is a definition, so the second's type computes
-abbrev Two : ℕ → Type 0
-Two zero = ℕ
-Two (suc _) = ℕ × ℕ
-
-abbrev «use» : (p : (n : ℕ) × Two n) → ℕ
-«use» = λ (n , t). elim n [ zero ↦ zero | suc _ ↦ suc zero ]
-
--- … and is DEFINED as the projection, not merely bound: `t.1` needs `Two n` to compute to a
--- pair, which it does because `n` is `suc zero` here (a bound `n` would leave `Two n` stuck)
-abbrev second : ℕ
-second = let (n , t) : (n : ℕ) × Two n = (suc zero , (zero , two)) in t.1
-
--- in `let`, typed and untyped, and after another binder
-abbrev addPair : ℕ → ℕ × ℕ → ℕ
-addPair k = λ (a , b). let (c , d) : ℕ × ℕ = swap (a , b) in k + c + d
-
-abbrev total : ℕ
-total = let (p , q) = assoc ((two , zero) , suc zero) in
   sum3 (p , two , (swap q).0) + addPair zero q + «use» (two , (zero , zero)) + second
+  zero : ℕ
+-- `let (x , y) = v in e` likewise; no matching is involved): the names are in scope with their
+-- a dependent Σ: the bound first component is a definition, so the second's type computes
+-- Copyright 2026 Anthropic PBC
+-- docs/elaborator/s4 §4.2/§4.4 as built: an irrefutable tuple pattern in a binder desugars to
+-- expect: accept
+-- in `let`, typed and untyped, and after another binder
+-- nested: the inner pattern takes the first component apart
+-- nf: total
+-- pair, which it does because `n` is `suc zero` here (a bound `n` would leave `Two n` stuck)
+-- projections — `λ (x , y). e` is `λ p. let x = p.0 in let y = p.1 in e`, and
+-- SPDX-License-Identifier: Apache-2.0
+-- three components (a flat ternary Σ), one skipped
+-- Tuple patterns in λ and `let` (docs/surface-syntax.md §1.7 "swap = λ (a , b). (b , a)";
+-- VALUES, so a component's type may depend on an earlier one; patterns nest; `_` skips one.
+-- … and is DEFINED as the projection, not merely bound: `t.1` needs `Two n` to compute to a
+abbrev addPair : ℕ → ℕ × ℕ → ℕ
+abbrev assoc : {A B C : Type 0} → (A × B) × C → A × (B × C)
+abbrev second : ℕ
+abbrev sum3 : (x : ℕ) × (y : ℕ) × ℕ → ℕ
+abbrev swap : {A B : Type 0} → A × B → B × A
+abbrev total : ℕ
+abbrev two : ℕ
+abbrev Two : ℕ → Type 0
+abbrev «use» : (p : (n : ℕ) × Two n) → ℕ
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+addPair k = λ (a , b). let (c , d) : ℕ × ℕ = swap (a , b) in k + c + d
+assoc = λ ((a , b) , c). (a , (b , c))
+data ℕ : Type 0 where
+infixl 6 ◌+◌
+second = let (n , t) : (n : ℕ) × Two n = (suc zero , (zero , two)) in t.1
+suc m + n = suc (m + n)
+sum3 = λ (x , _ , z). x + z
+swap = λ (a , b). (b , a)
+total = let (p , q) = assoc ((two , zero) , suc zero) in
+Two (suc _) = ℕ × ℕ
+two = suc (suc zero)
+Two zero = ℕ
+zero + n = n
+«use» = λ (n , t). elim n [ zero ↦ zero | suc _ ↦ suc zero ]

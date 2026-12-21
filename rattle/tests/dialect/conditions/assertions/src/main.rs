@@ -1,19 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Debug assertions are on here, and off in the crate below.
 
-fn count() -> u32 {
-    let mut calls = 0;
+
+    // A macro's assertion follows the crate that calls it.
+    calls
     debug_assert!({ calls += 1; true });
     debug_assert_eq!({ calls += 10; 1 }, 1, "a message with {}", calls);
     debug_assert_ne!({ calls += 100; 1 }, 2);
-    calls
-}
-
-fn main() {
-    println!("{} {}", cfg!(debug_assertions), count());
+    let mut calls = 0;
     println!("{} {} {}", released::ARE_ON, released::count(), released::mode());
-    // A macro's assertion follows the crate that calls it.
+    println!("{} {}", cfg!(debug_assertions), count());
     println!("{} {}", released::counted!(), released::counted_there());
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Debug assertions are on here, and off in the crate below.
+fn count() -> u32 {
+fn main() {
+}
 }

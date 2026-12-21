@@ -1,33 +1,14 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Profunctor`.
 
-pub from mathlib.CategoryTheory.Profunctor.Basic use Profunctor
-pub from mathlib.CategoryTheory.Profunctor.Basic.Profunctor use
-    coded, id, id-map-app, id-obj-map, id-obj-obj, of_core, of_core-map-app, of_core-obj-map,
-    of_core-obj-obj, of_hom-app-app, op, op-map-app, op-obj-map, op-obj-obj, ulift, ulift-map-app,
-    ulift-obj-map, ulift-obj-obj, ulift1, whisker_left₂, whisker_left₂-map-app,
-    whisker_left₂-obj-map, whisker_left₂-obj-obj
-unfoldable pub from mathlib.CategoryTheory.Profunctor.Basic.Profunctor use of_hom
-pub from mathlib.CategoryTheory.Profunctor.Bicategory.Profunctor use
-    pentagon, pentagon_assoc, triangle, triangle_assoc
-pub from mathlib.CategoryTheory.Profunctor.Comp.Profunctor use
+
+    associator, associator_components, associator_hom, associator_hom_fun, associator_inv,
     associator-hom-app-app-mk, associator-inv-app-app-mk, associator_hom_fun-rel,
+    associator_inv_fun, comp_diagram_map, left_unitor, right_unitor, whisker_left, whisker_right
     associator_inv_fun-rel, comp, comp-map-app, comp-obj-map, comp-obj-obj, comp-whisker_left,
+    coded, id, id-map-app, id-obj-map, id-obj-obj, of_core, of_core-map-app, of_core-obj-map,
     comp-whisker_right, comp_diagram, comp_diagram-map-app, comp_diagram-obj-map,
     comp_diagram-obj-obj, comp_diagram_map-app-app, comp_diagram_map-comp, comp_diagram_map-id,
     id-whisker_left, id-whisker_right, left_unitor-hom-app-app-mk, left_unitor-inv-app-app,
-    right_unitor-hom-app-app-mk, right_unitor-inv-app-app, univ_comp, univ_comp-map-app,
-    univ_comp-obj-map, univ_comp-obj-obj, whisker_assoc, whisker_exchange, whisker_exchange_assoc,
-    whisker_left-app-app, whisker_left-comp, whisker_left-id, whisker_right-app-app,
-    whisker_right-comp, whisker_right-id
-unfoldable pub from mathlib.CategoryTheory.Profunctor.Comp.Profunctor use
-    associator, associator_components, associator_hom, associator_hom_fun, associator_inv,
-    associator_inv_fun, comp_diagram_map, left_unitor, right_unitor, whisker_left, whisker_right
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Profunctor.Basic.Profunctor.of_hom-app-app,
     mathlib.CategoryTheory.Profunctor.Basic.Profunctor.op-map-app,
     mathlib.CategoryTheory.Profunctor.Basic.Profunctor.op-obj-map,
     mathlib.CategoryTheory.Profunctor.Bicategory.Profunctor.pentagon,
@@ -56,3 +37,22 @@ pub ruleset simps = (mathlib.CategoryTheory.Profunctor.Basic.Profunctor.of_hom-a
     mathlib.CategoryTheory.Profunctor.Comp.Profunctor.whisker_right-app-app,
     mathlib.CategoryTheory.Profunctor.Comp.Profunctor.whisker_right-comp,
     mathlib.CategoryTheory.Profunctor.Comp.Profunctor.whisker_right-id)
+    of_core-obj-obj, of_hom-app-app, op, op-map-app, op-obj-map, op-obj-obj, ulift, ulift-map-app,
+    pentagon, pentagon_assoc, triangle, triangle_assoc
+    right_unitor-hom-app-app-mk, right_unitor-inv-app-app, univ_comp, univ_comp-map-app,
+    ulift-obj-map, ulift-obj-obj, ulift1, whisker_left₂, whisker_left₂-map-app,
+    univ_comp-obj-map, univ_comp-obj-obj, whisker_assoc, whisker_exchange, whisker_exchange_assoc,
+    whisker_left-app-app, whisker_left-comp, whisker_left-id, whisker_right-app-app,
+    whisker_left₂-obj-map, whisker_left₂-obj-obj
+    whisker_right-comp, whisker_right-id
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `Profunctor`.
+-- ── rulesets
+pub from mathlib.CategoryTheory.Profunctor.Basic use Profunctor
+pub from mathlib.CategoryTheory.Profunctor.Basic.Profunctor use
+pub from mathlib.CategoryTheory.Profunctor.Bicategory.Profunctor use
+pub from mathlib.CategoryTheory.Profunctor.Comp.Profunctor use
+pub ruleset simps = (mathlib.CategoryTheory.Profunctor.Basic.Profunctor.of_hom-app-app,
+unfoldable pub from mathlib.CategoryTheory.Profunctor.Basic.Profunctor use of_hom
+unfoldable pub from mathlib.CategoryTheory.Profunctor.Comp.Profunctor use

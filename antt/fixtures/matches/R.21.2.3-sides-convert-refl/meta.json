@@ -1,61 +1,61 @@
-{
- "functions": [
-  "g"
- ],
- "verdict": "refused",
- "row": "21.2.3",
- "derivation": "Case refl: A a q₁. q₁ (a ≗ a): One element no (two fresh variables of A do not convert); Record no; Refute no (T is neutral); Field no (the place holds the parameter); Binder: both sides are the candidate a, so w = a; premises 0 to 3 hold; premise 4: a ≢ a'.",
- "term_by": "none",
- "refusal": {
-  "variant": "Stuck",
-  "at": "BinderCrossing",
-  "rule": "7.6, 4; 7.10",
-  "premise": "the other side, a, lives before w: here a variable does not live before itself",
-  "fields": {
-   "equation": {
+     "name": "a",
+     "name": null,
+     "position": 2
+     "position": 3
+     1
+    "asked": "Value",
+    "first": {
+    "index_position": 1,
+    "kind": "split"
+    "name": "a",
+    "path": [
+    "place_holds": "the parameter a: no field, not bare"
+    "position": 2,
+    "rule": "7.6, 4"
+    "side": "both: the two sides are one variable"
     "T": "A",
+    "type": "A",
     "u": "a",
     "v": "a",
-    "index_position": 1,
-    "path": [
-     1
-    ],
-    "place_holds": "the parameter a: no field, not bare"
-   },
-   "case": "refl",
-   "split": {
-    "variable": {
-     "name": null,
-     "position": 3
-    }
-   },
-   "arose": {
-    "kind": "split"
-   },
-   "w": {
-    "name": "a",
-    "position": 2,
-    "side": "both: the two sides are one variable"
-   },
-   "not_before": {
-    "asked": "Value",
     "value": "a",
-    "type": "A",
+    "variable": {
     "w": "a",
-    "first": {
-     "name": "a",
-     "position": 2
+    ],
+    }
     },
-    "rule": "7.6, 4"
+   "arose": {
+   "case": "refl",
+   "equation": {
+   "not_before": {
+   "split": {
+   "w": {
    }
-  },
-  "kind": "IndexEquationNotSolved",
-  "code": "match-equation-sides-are-the-same"
- },
- "remedy": {
-  "what": "state the function at Id A a b",
+   },
+   },
+   },
+   },
   "argument_to_move": null,
+  "at": "BinderCrossing",
+  "code": "match-equation-sides-are-the-same"
+  "fields": {
   "fixture": "R.21.2.3-sides-convert-refl.remedy"
- },
+  "g"
+  "kind": "IndexEquationNotSolved",
+  "premise": "the other side, a, lives before w: here a variable does not live before itself",
+  "rule": "7.6, 4; 7.10",
+  "variant": "Stuck",
+  "what": "state the function at Id A a b",
+  },
+ "derivation": "Case refl: A a q₁. q₁ (a ≗ a): One element no (two fresh variables of A do not convert); Record no; Refute no (T is neutral); Field no (the place holds the parameter); Binder: both sides are the candidate a, so w = a; premises 0 to 3 hold; premise 4: a ≢ a'.",
+ "functions": [
  "note": "18.3 puts \"sides that convert\" under NoStep's near, and 18.3's BinderCrossing says that a first which is an argument of the declaration is the argument to declare earlier; here Binder's guard says yes and first is a itself. Told to the keeper of these texts."
+ "refusal": {
+ "remedy": {
+ "row": "21.2.3",
+ "term_by": "none",
+ "verdict": "refused",
+ ],
+ },
+ },
+{
 }

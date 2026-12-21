@@ -1,32 +1,32 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.14: `opaque` stands beside `private`, in either order, and under the `unfolding` line; an opaque definition may
--- have level parameters, and a symbol has none: `idf` unfolds at every level at once.
-data ℕ : Type 0 where
-  zero : ℕ
+
+
+
+
+
+
+
   suc : ℕ → ℕ
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- docs/elaborator/s4 §4.14: `opaque` stands beside `private`, in either order, and under the `unfolding` line; an opaque definition may
+-- expect: accept
+-- have level parameters, and a symbol has none: `idf` unfolds at every level at once.
+-- SPDX-License-Identifier: Apache-2.0
+abbrev at-two-levels : (idf (Type 0) ℕ ≡ ℕ) × (idf ℕ zero ≡ zero)
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-
-idf {ℓ} : (A : Type ℓ) → A → A
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+all : idf ℕ two ≡ suc (suc zero)
+all = refl
+at-two-levels = (refl, refl)
+data ℕ : Type 0 where
 idf A x = x
-
+idf {ℓ} : (A : Type ℓ) → A → A
+infix 4 ◌≡◌
 one : ℕ
 one = suc zero
-
+refl {a = a} = λ _. a
 two : ℕ
 two = suc one
-
-all : idf ℕ two ≡ suc (suc zero)
-unfolding idf one two
-all = refl
-
-abbrev at-two-levels : (idf (Type 0) ℕ ≡ ℕ) × (idf ℕ zero ≡ zero)
 unfolding idf
-at-two-levels = (refl, refl)
+unfolding idf one two
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]

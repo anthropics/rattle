@@ -1,13 +1,13 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-program_test(
-    name = "needed_late",
-    srcs = ["main.rs"],
     const_eval = True,
+    deps = ["//library/std"],
+    name = "needed_late",
     output = "main.stdout",
     root = "main.rs",
-    deps = ["//library/std"],
+    srcs = ["main.rs"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//tests:defs.bzl", "program_test")
+program_test(

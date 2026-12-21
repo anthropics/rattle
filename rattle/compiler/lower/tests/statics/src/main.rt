@@ -1,8 +1,169 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        "{:?}, terms {}",
+                        it.ty,
+                        terms(session, item.items(), it.terms)
+                    );
+                    println!(
+                    println!("{}", constant(session, item.items(), it.initial));
+                format!("{}{arguments:?}", name(session, local, id)),
+                if let Declaration::Static(it) = declared.get() {
+                lines.push((String::from(name), named.item().clone()));
+                print_statics(&cases, &bodies);
+                texts.push(constant(session, local, field));
+                }
+            "{:?} -> {:?}, variables {:?}",
+            "{ty:?}[{}; {count}]",
+            "{} parameters, terms {}",
+            && is_value(session, item.items(), id)
+            constant(session, local, element.get())
+            for (_, declared) in out.declarations() {
+            for field in fields {
+            format!("{ty:?}.{variant}({})", texts.join(", "))
+            function.generics.parameter_count,
+            function.parameters, function.result, function.variables
+            if CONSTRUCTORS.iter().any(|end| name.ends_with(end)) {
+            if let Ok(Some((bodies, _))) = cases.try_typed_bodies(id) {
+            let mut out = Lowered::new();
+            let mut texts = Vec::new();
+            let name = named.name().as_str();
+            let outcome = Context::static_item(initializer, id, true, &mut out);
+            other => format!("{other:?}"),
+            println!("  {statement:?}");
+            println!("== {} {outcome:?}", name(session, item.items(), id));
+            sources.push((*id, Source::Function(body.function())));
+            Term::Named(id, arguments) | Term::Impl(id, arguments) =>
+            terms(core, &[], function.generics.terms)
+            }
+            }
+            }
+            }
+        &layouts,
+        &mut listing,
+        &mut marks,
+        &mut tested,
+        &sources,
+        ),
+        );
+        );
+        .find(|it| it.id() == id)
+        .iter()
+        .or(session.items().find(id))
+        .spawn(|| run());
+        .stack_size(limits::WORKER_STACK_BYTES)
+        Constant::Aggregate(ty, variant, fields) => {
+        Constant::Function(id, arguments) => format!("{}{arguments:?}", name(session, local, id)),
+        Constant::Repeat(ty, count, element) => format!(
+        Constant::Static(id, offset) => format!("&{}+{offset}", name(session, local, id)),
+        Err(_) => println!("can't start a thread"),
+        find(session, local, id),
+        for (id, _) in cases.items_in(module.id()) {
+        for named in batch.functions() {
+        for statement in function.body {
+        if body.coroutine().is_none() {
+        if let known::Body::Function(initializer) = body
+        interfaces,
+        interfaces.push(below.interface(pool).ok().expect("it has an interface"));
+        item.items(),
+        layouts.push(below.codegen_interface(pool).ok().expect("it has layouts"));
+        let function = packed.get();
+        limits::CompilationConfig::default(),
+        limits::EffortConfig::default(),
+        Mode::OneShot,
+        name,
+        None => String::from("built-in"),
+        Ok(thread) => thread.join(),
+        other => format!("{other:?}"),
+        println!(
+        println!(
+        println!("== {name}");
+        Some(it) => String::from(it.path().as_str()),
+        Some(it) if it.constant().is_some() || matches!(it.kind(), ItemKind::Static(_))
+        texts.push(match term {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        });
+    "ffi::function::new",
+    "MutDyn-a-D::from_sized",
+    "RefDyn-a-D::from_sized",
+    )
+    )
+    );
+    .expect("admitted");
+    for &(id, body) in &admitted.bodies {
+    for (id, body) in item.bodies() {
+    for (name, packed) in &lines {
+    for batch in core.check(pool).ok().expect("core is accepted") {
+    for module in cases.modules() {
+    for term in all {
+    if let Some(below) = below {
+    let (mut interfaces, mut layouts) = (Vec::new(), Vec::new());
+    let (mut marks, mut listing) = (tested.marks(), Listing::new());
+    let admitted = admit_unproved(
+    let mut cases = open("cases", "cases/folded.rt", Some(&mut core), &pool);
+    let mut core = open("core", "../../../../library/core/src/lib.rt", None, &pool);
+    let mut lines = Vec::new();
+    let mut session = Session::new(
+    let mut sources = Vec::new();
+    let mut tested = Tested::new(session.items());
+    let mut texts = Vec::new();
+    let pool = Pool::new(1);
+    let thread = Builder::new()
+    local
+    match find(session, local, id) {
+    match it {
+    match thread {
+    matches!(
+    print_constructors(&mut core, &pool);
+    println!("accepted: {}", cases.check(&pool).is_ok());
+    session
+    session.load(&Disk, root, pool).ok().expect("it loads");
+    session.omit_library();
+    texts.join(", ")
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Prints what statics are folded to, and the MIR of the calls that a fold takes for constructors.
-
+];
+const CONSTRUCTORS: [&str; 3] = [
+fn constant(session: &Session, local: &[types::Item], it: Constant<'_>) -> String {
+fn find<'a>(session: &'a Session, local: &'a [types::Item], id: ItemId) -> Option<&'a types::Item> {
+fn is_value(session: &Session, local: &[types::Item], id: ItemId) -> bool {
+fn main() {
+fn name(session: &Session, local: &[types::Item], id: ItemId) -> String {
+fn open(name: &str, root: &str, below: Option<&mut Session>, pool: &Pool) -> Session {
+fn print_constructors(core: &mut Session, pool: &Pool) {
+fn print_statics(session: &Session, item: &Elaborated) {
+fn run() {
+fn terms(session: &Session, local: &[types::Item], all: List<'_, Term<'_>>) -> String {
 use base::ItemId;
 use driver::Session;
 use elaborate::Elaborated;
@@ -14,174 +175,13 @@ use mir::{Constant, Declaration, List, Term};
 use pool::Pool;
 use std::thread::Builder;
 use types::{ItemKind, Tested};
-
-const CONSTRUCTORS: [&str; 3] = [
-    "RefDyn-a-D::from_sized",
-    "MutDyn-a-D::from_sized",
-    "ffi::function::new",
-];
-
-fn main() {
-    let thread = Builder::new()
-        .stack_size(limits::WORKER_STACK_BYTES)
-        .spawn(|| run());
-    match thread {
-        Ok(thread) => thread.join(),
-        Err(_) => println!("can't start a thread"),
-    }
 }
-
-fn run() {
-    let pool = Pool::new(1);
-    let mut core = open("core", "../../../../library/core/src/lib.rt", None, &pool);
-    print_constructors(&mut core, &pool);
-
-    let mut cases = open("cases", "cases/folded.rt", Some(&mut core), &pool);
-    println!("accepted: {}", cases.check(&pool).is_ok());
-    for module in cases.modules() {
-        for (id, _) in cases.items_in(module.id()) {
-            if let Ok(Some((bodies, _))) = cases.try_typed_bodies(id) {
-                print_statics(&cases, &bodies);
-            }
-        }
-    }
 }
-
-fn open(name: &str, root: &str, below: Option<&mut Session>, pool: &Pool) -> Session {
-    let (mut interfaces, mut layouts) = (Vec::new(), Vec::new());
-    if let Some(below) = below {
-        interfaces.push(below.interface(pool).ok().expect("it has an interface"));
-        layouts.push(below.codegen_interface(pool).ok().expect("it has layouts"));
-    }
-    let mut session = Session::new(
-        Mode::OneShot,
-        name,
-        limits::CompilationConfig::default(),
-        limits::EffortConfig::default(),
-        interfaces,
-        &layouts,
-    );
-    session.omit_library();
-    session.load(&Disk, root, pool).ok().expect("it loads");
-    session
 }
-
-fn print_constructors(core: &mut Session, pool: &Pool) {
-    let mut lines = Vec::new();
-    for batch in core.check(pool).ok().expect("core is accepted") {
-        for named in batch.functions() {
-            let name = named.name().as_str();
-            if CONSTRUCTORS.iter().any(|end| name.ends_with(end)) {
-                lines.push((String::from(name), named.item().clone()));
-            }
-        }
-    }
-
-    for (name, packed) in &lines {
-        let function = packed.get();
-        println!("== {name}");
-        println!(
-            "{} parameters, terms {}",
-            function.generics.parameter_count,
-            terms(core, &[], function.generics.terms)
-        );
-        println!(
-            "{:?} -> {:?}, variables {:?}",
-            function.parameters, function.result, function.variables
-        );
-        for statement in function.body {
-            println!("  {statement:?}");
-        }
-    }
 }
-
-fn print_statics(session: &Session, item: &Elaborated) {
-    let mut sources = Vec::new();
-    for (id, body) in item.bodies() {
-        if body.coroutine().is_none() {
-            sources.push((*id, Source::Function(body.function())));
-        }
-    }
-    let mut tested = Tested::new(session.items());
-    let (mut marks, mut listing) = (tested.marks(), Listing::new());
-    let admitted = admit_unproved(
-        &mut tested,
-        &mut marks,
-        &mut listing,
-        item.items(),
-        &sources,
-    )
-    .expect("admitted");
-
-    for &(id, body) in &admitted.bodies {
-        if let known::Body::Function(initializer) = body
-            && is_value(session, item.items(), id)
-        {
-            let mut out = Lowered::new();
-            let outcome = Context::static_item(initializer, id, true, &mut out);
-            println!("== {} {outcome:?}", name(session, item.items(), id));
-            for (_, declared) in out.declarations() {
-                if let Declaration::Static(it) = declared.get() {
-                    println!(
-                        "{:?}, terms {}",
-                        it.ty,
-                        terms(session, item.items(), it.terms)
-                    );
-                    println!("{}", constant(session, item.items(), it.initial));
-                }
-            }
-        }
-    }
 }
-
-fn find<'a>(session: &'a Session, local: &'a [types::Item], id: ItemId) -> Option<&'a types::Item> {
-    local
-        .iter()
-        .find(|it| it.id() == id)
-        .or(session.items().find(id))
 }
-
-fn is_value(session: &Session, local: &[types::Item], id: ItemId) -> bool {
-    matches!(
-        find(session, local, id),
-        Some(it) if it.constant().is_some() || matches!(it.kind(), ItemKind::Static(_))
-    )
 }
-
-fn name(session: &Session, local: &[types::Item], id: ItemId) -> String {
-    match find(session, local, id) {
-        Some(it) => String::from(it.path().as_str()),
-        None => String::from("built-in"),
-    }
 }
-
-fn terms(session: &Session, local: &[types::Item], all: List<'_, Term<'_>>) -> String {
-    let mut texts = Vec::new();
-    for term in all {
-        texts.push(match term {
-            Term::Named(id, arguments) | Term::Impl(id, arguments) =>
-                format!("{}{arguments:?}", name(session, local, id)),
-            other => format!("{other:?}"),
-        });
-    }
-    texts.join(", ")
 }
-
-fn constant(session: &Session, local: &[types::Item], it: Constant<'_>) -> String {
-    match it {
-        Constant::Aggregate(ty, variant, fields) => {
-            let mut texts = Vec::new();
-            for field in fields {
-                texts.push(constant(session, local, field));
-            }
-            format!("{ty:?}.{variant}({})", texts.join(", "))
-        }
-        Constant::Repeat(ty, count, element) => format!(
-            "{ty:?}[{}; {count}]",
-            constant(session, local, element.get())
-        ),
-        Constant::Function(id, arguments) => format!("{}{arguments:?}", name(session, local, id)),
-        Constant::Static(id, offset) => format!("&{}+{offset}", name(session, local, id)),
-        other => format!("{other:?}"),
-    }
 }

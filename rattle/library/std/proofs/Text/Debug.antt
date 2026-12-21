@@ -1,269 +1,158 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- `Debug`, its helpers, and padded numbers.
-from RattleGenerated.Prelude use ThisTarget
-mod Debug {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from Rattle.core.specs.Text.Utf8 use Encodes, IsFirst, encode
-from Rattle.std.crate.invariants.Fmt {𝓁} use begun, unquoted
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.specs.Debug use
-    Adds, ArePlain, Entries, IsPlain, Opens, all_escaped, braced, character, done, escaped,
-    first_items, item, just, lead, quoted, variant
-from Rattle.std.specs.Fmt use Fits, Formatter, Shows, Text, Writes, exactly, is_ok, join, message
-from Rattle.std.specs.Lemmas.Debug use
-    adds_bytes, adds_no_more, adds_nothing, adds_then, finished, shows_less, shows_then
-from Rattle.std.specs.Lemmas.Fmt use writes_some
-from RattleGenerated.Prelude use Result
-from RattleOwnership.References use MutValue
-from native.Bool use eqb, ltb
-from native.List use get_elem?, length, take, take-append-drop
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- `Writes` and `Adds` for known bytes, in a form that the tactic can chain
 
-abbrev pub Wrote : List ℕ → (before after : Formatter (List ℕ)) → Type 0
-Wrote bytes before after =
-    (after.out.new ≡ before.out.new)
-    × (before.is_plain ≡ true → (after.is_plain ≡ true) × (after.out.old ≡ before.out.old ++ bytes))
 
-pub wrote_out : {Error : Type 0} (bytes : List ℕ) (before after : Formatter (List ℕ))
-    (result : Result (Unit {0}) Error)
-    → Writes (λ it. some it) (λ _. some false) bytes before after result
-    → (is_ok result ≡ true) × Wrote bytes before after
-wrote_out _ before _ result (passes, writes) =
-    let kept = passes refl in
-    let ok : is_ok result ≡ true = grind only kept in
-    (ok, (kept.0, λ plain. let it = writes refl plain ok in (it.0, cc only (it.1 before.out.old refl))))
 
-pub wrote_in : {Error : Type 0} (bytes : List ℕ) (before after : Formatter (List ℕ))
-    (result : Result (Unit {0}) Error)
-    → is_ok result ≡ true
-    → Wrote bytes before after
-    → Writes (λ it. some it) (λ _. some false) bytes before after result
-wrote_in _ _ _ _ ok (same, wrote) =
-    (λ _. (same, (refl, λ never. absurd (cc only (never, ok)))),
-      λ _ plain _. ((wrote plain).0, λ _ is. cc only (is, (wrote plain).1)))
 
-abbrev Puts : List ℕ → (before after : Entries) → Type 0
-Puts bytes before after =
-    (after.formatter.new ≡ before.formatter.new)
-    × (before.is_ok ≡ true → (after.is_ok ≡ true) × Wrote bytes before.formatter.old after.formatter.old)
 
-put_out : (bytes : List ℕ) (before after : Entries) → Adds (just bytes) before after → Puts bytes before after
-put_out _ before _ (same, adds) = (same, λ ok.
-    let (still, (passes, writes)) = adds refl ok in
-    (still, ((passes refl).0, λ plain.
-      let (stays, (_, is, appends)) = writes refl plain refl in
-      (stays, cc only (is, appends before.formatter.old.out.old refl)))))
 
-put_in : (bytes : List ℕ) (before after : Entries) → Puts bytes before after → Adds (just bytes) before after
-put_in bytes before after (same, puts) = (same, λ _ ok. ((puts ok).0,
-    writes_some bytes (wrote_in bytes before.formatter.old after.formatter.old done refl (puts ok).1) refl))
 
-pub fmt-pieces-impl-Display-for-ByDebug-T-fmt-returns :
-    needs.fmt-pieces-impl-Display-for-ByDebug-T-fmt-returns-goal
-fmt-pieces-impl-Display-for-ByDebug-T-fmt-returns g it = g.T-Debug.shows.fits _ _ _ _ it.fmt.ensures.value
 
--- ---- Helpers
 
-entry_of : (start : List ℕ) (shown : Option Text) (first second third last : Entries)
-    → Adds (just start) first second
-    → Adds shown second third
-    → Adds (just []) third last
-    → Adds (join (just start) shown) first last
-entry_of start shown first second third last one two three =
-    adds_then (just start) shown first second last one (adds_no_more shown second third last two three)
 
-pub fmt-builders-impl-Entries-a-b-start-returns-clause-adds :
-    needs.fmt-builders-impl-Entries-a-b-start-returns-clause-adds-goal
-fmt-builders-impl-Entries-a-b-start-returns-clause-adds it =
-    let old = it.args.self.old in
-    let middle = it.if-is_empty.self in
-    let first : Puts (cond old.is_empty it.args.opener.now []) old middle × (middle.is_empty ≡ old.is_empty) =
-      elim it.if-is_empty.branch [
-        | inl way ↦ grind (put_out _ old way.borrow-push_str.new way.push_str.ensures.adds)
-        | inr way ↦ grind append-nil
-      ] in
-    let second = put_out _ middle it.borrow-push_str-2.new it.push_str-2.ensures.adds in
-    put_in (lead old.is_empty it.args.opener.now) old it.args.self.new (grind (first, second, append-nil))
 
-pub fmt-builders-impl-Entries-a-b-end-returns-clause-adds :
-    needs.fmt-builders-impl-Entries-a-b-end-returns-clause-adds-goal
-fmt-builders-impl-Entries-a-b-end-returns-clause-adds it =
-    put_in [] it.args.self.old it.args.self.new (elim it.if-is_pretty.branch [
-      | inl way ↦ grind (put_out _ it.args.self.old way.borrow-push_str.new way.push_str.ensures.adds)
-      | inr way ↦ grind append-nil
-    ])
 
-pub fmt-builders-impl-DebugTuple-field-returns-clause-adds :
-    needs.fmt-builders-impl-DebugTuple-field-returns-clause-adds-goal
-fmt-builders-impl-DebugTuple-field-returns-clause-adds g it =
-    rw it.fields_of-self.is (
-      entry_of (lead it.fields_of-self.entries.is_empty [ 40 ]) (g.T-Debug.shows.text it.args.value.now)
-        it.fields_of-self.entries it.borrow-start.new it.borrow-show.new it.borrow-end.new
-        it.start.ensures.adds it.show.ensures.adds it.end.ensures.adds)
 
-pub fmt-builders-impl-DebugList-entry-returns-clause-adds :
-    needs.fmt-builders-impl-DebugList-entry-returns-clause-adds-goal
-fmt-builders-impl-DebugList-entry-returns-clause-adds g it =
-    rw it.fields_of-self.is (
-      entry_of (lead it.fields_of-self.entries.is_empty []) (g.T-Debug.shows.text it.args.value.now)
-        it.fields_of-self.entries it.borrow-start.new it.borrow-show.new it.borrow-end.new
-        it.start.ensures.adds it.show.ensures.adds it.end.ensures.adds)
 
-pub fmt-builders-impl-DebugStruct-field-returns-clause-adds :
-    needs.fmt-builders-impl-DebugStruct-field-returns-clause-adds-goal
-fmt-builders-impl-DebugStruct-field-returns-clause-adds g it =
-    let first = it.fields_of-self.entries in
-    let start = lead first.is_empty [ 32, 123, 32 ] ++ (it.args.name.now ++ [ 58, 32 ]) in
-    let one = put_out _ first it.borrow-start.new it.start.ensures.adds in
-    let two = put_out _ it.borrow-start.new it.borrow-push_str.new it.push_str.ensures.adds in
-    let three = put_out _ it.borrow-push_str.new it.borrow-push_str-2.new it.push_str-2.ensures.adds in
-    rw it.fields_of-self.is (
-      entry_of start (g.T-Debug.shows.text it.args.value.now) first it.borrow-push_str-2.new it.borrow-show.new
-        it.borrow-end.new (put_in start first it.borrow-push_str-2.new (grind (one, two, three, append_assoc)))
-        it.show.ensures.adds it.end.ensures.adds)
 
-pub fmt-builders-impl-DebugStruct-finish-returns-clause-adds :
-    needs.fmt-builders-impl-DebugStruct-finish-returns-clause-adds-goal
-fmt-builders-impl-DebugStruct-finish-returns-clause-adds it =
-    let first = it.fields_of-self.entries in
-    put_in (cond it.args.self.old.is_empty [] [ 32, 125 ]) it.args.self.old it.args.self.new (elim it.if-not-is_empty.branch [
-      | inl way ↦ grind (put_out _ first way.borrow-push_str.new way.push_str.ensures.adds)
-      | inr way ↦ grind append-nil
-    ])
 
-pub fmt-builders-impl-DebugTuple-finish-returns-clause-adds :
-    needs.fmt-builders-impl-DebugTuple-finish-returns-clause-adds-goal
-fmt-builders-impl-DebugTuple-finish-returns-clause-adds it =
-    let first = it.fields_of-self.entries in
-    put_in (cond it.args.self.old.0.is_empty [] (cond it.args.self.old.1 [ 44, 41 ] [ 41 ])) it.args.self.old.0 it.args.self.new.0 (elim it.if-not-is_empty.branch [
-      | inl way ↦ grind (put_out _ first way.borrow-push_str.new way.push_str.ensures.adds)
-      | inr way ↦ grind append-nil
-    ])
 
--- ---- Values that hold others
 
-one_field : {Error : Type 0} (name : List ℕ) (shown : Option Text) (f : MutValue (Formatter (List ℕ)))
-    (first : Entries × Bool) (filled : MutValue (Entries × Bool)) (result : Result (Unit {0}) Error)
-    → Opens name f first.0
-    → first.1 ≡ false
-    → Adds (join (just (lead first.0.is_empty [ 40 ])) shown) first.0 filled.old.0
-    → (filled.old.0.is_empty ≡ false) × (filled.old.1 ≡ (first.1 && first.0.is_empty))
-    → Adds (just (cond filled.old.0.is_empty [] (cond filled.old.1 [ 44, 41 ] [ 41 ]))) filled.old.0 filled.new.0
-    → filled.new.0.formatter.new ≡ filled.new.0.formatter.old
-    → is_ok result ≡ filled.new.0.is_ok
-    → elim (variant name shown) [ none ↦ Unit {0} | some whole ↦ Shows whole f.old f.new result ]
-one_field name shown f first filled result opens named adds flags closes dropped passes =
-    let no_comma : filled.old.1 ≡ false = grind only (named, flags.1) in
-    let value = join (just [ 40 ]) shown in
-    finished name (join value (just [ 41 ])) f first.0 filled.new.0 result opens
-      (adds_then value (just [ 41 ]) first.0 filled.old.0 filled.new.0 (rw opens.2 at adds)
-        (rw (flags.0, no_comma) at closes))
-      dropped passes
 
-pub fmt-impl-Debug-for-Option-T-fmt-returns :
-    needs.fmt-impl-Debug-for-Option-T-fmt-returns-goal
-fmt-impl-Debug-for-Option-T-fmt-returns g it =
-    elim it.match-self.branch [
-      | inl way ↦ rw (way.in-Some.is, way.value-is) (
-        one_field [ 83, 111, 109, 101 ] (g.T-Debug.shows.text way.in-Some.field-0) it.args.f way.debug_tuple.result
-          way.field.result way.finish.result way.debug_tuple.ensures.opens
-          way.debug_tuple.ensures.comma way.field.ensures.adds way.field.ensures.filled
-          way.finish.ensures.adds (rw way.field.ensures.same way.drop-value.lower)
-          way.finish.ensures.passes)
-      | inr way ↦ rw (way.in-None.is, way.value-is) (writes_some _ way.write_str.ensures.value refl)
-    ]
 
-pub fmt-impl-Debug-for-core-result-Result-T-E-fmt-returns :
-    needs.fmt-impl-Debug-for-core-result-Result-T-E-fmt-returns-goal
-fmt-impl-Debug-for-core-result-Result-T-E-fmt-returns g it =
-    elim it.match-self.branch [
-      | inl way ↦ rw (way.in-Ok.is, way.value-is) (
-        one_field [ 79, 107 ] (g.T-Debug.shows.text way.in-Ok.field-0) it.args.f way.debug_tuple.result
-          way.field.result way.finish.result way.debug_tuple.ensures.opens
-          way.debug_tuple.ensures.comma way.field.ensures.adds way.field.ensures.filled
-          way.finish.ensures.adds (rw way.field.ensures.same way.drop-value.lower)
-          way.finish.ensures.passes)
-      | inr way ↦ rw (way.in-Err.is, way.value-is) (
-        one_field [ 69, 114, 114 ] (g.E-Debug.shows.text way.in-Err.field-0) it.args.f way.debug_tuple-in-Err.result
-          way.field-in-Err.result way.finish-in-Err.result way.debug_tuple-in-Err.ensures.opens
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              (grind (plain, still), (bytes, tt, grind appends)))
+              (writes_some {text = message} _ (way.show-then-places-gt0.ensures.decimal refl) tt)))
+              let (still, (bytes, _, appends)) = number.1 refl (grind plain) ok in
+              way.show-then-places-gt0.result (writes_some {text = message} _ way.write_zeros.ensures.value tt)
+            (grind, λ _ plain ok.
+            (writes_some {text = message} _ it.write_str.ensures.value tt))) in
+            then_some point way.borrow-write_zeros.new way.borrow-show-then-places-gt0.new way.write_zeros.result
+          (writes_some {text = message} _ it.write_any.ensures.value tt) (
+          (writes_some {text = message} _ it.write_zeros-2.ensures.value tt)))
+          as_done message point way.borrow-show-then-places-gt0.new way.show-then-places-gt0.result (
+          rw way.value-is (writes_some _ way.write_str-else-not-is_ascii.ensures.value (grind))
+          then_some {first = message} signed restored named it.show-outcome.result it.write_str.result
           way.debug_tuple-in-Err.ensures.comma way.field-in-Err.ensures.adds way.field-in-Err.ensures.filled
+          way.debug_tuple.ensures.comma way.field.ensures.adds way.field.ensures.filled
+          way.debug_tuple.ensures.comma way.field.ensures.adds way.field.ensures.filled
+          way.field-in-Err.result way.finish-in-Err.result way.debug_tuple-in-Err.ensures.opens
+          way.field.result way.finish.result way.debug_tuple.ensures.opens
+          way.field.result way.finish.result way.debug_tuple.ensures.opens
           way.finish-in-Err.ensures.adds (rw way.field-in-Err.ensures.same way.drop-value.lower)
           way.finish-in-Err.ensures.passes)
-    ]
-
-pub fmt-list-loop-index-init :
-    needs.fmt-list-loop-index-init-goal
-fmt-list-loop-index-init _ it =
-    (omega, it.debug_list.ensures.closer, it.debug_list.ensures.opens.2, adds_nothing it.debug_list.result.0)
-
-one_item : {A : Type 0} (shows : A → Option Text) (items : List A) (count : ℕ) (value : A)
-    (first middle last : Entries)
-    → get_elem? items count ≡ some value
-    → middle.is_empty ≡ eqb count 0
-    → Adds (first_items shows items count) first middle
-    → Adds (join (just (lead middle.is_empty [])) (shows value)) middle last
-    → Adds (first_items shows items (suc count)) first last
-one_item shows items count value first middle last is empty so_far adds =
-    adds_then (first_items shows items count)
-      (join (just (lead (eqb count 0) [])) (item shows (get_elem? items count))) first middle last so_far
-      (rw is (rw empty at adds))
-
-pub fmt-list-loop-index-preserved :
-    needs.fmt-list-loop-index-preserved-goal
-fmt-list-loop-index-preserved g it =
-    let now = it.loop-index in
-    let next : it.index.result ≡ suc now.index = omega only it.index.is in
-    let last : it.borrow-entry.new ≡ it.entry.result.old = sym it.entry.ensures.same ∙ it.end-value in
-    (grind, grind, grind, rw (next, last) (
-      one_item g.T-Debug.shows.text it.args.elements.now now.index _ it.debug_list.result.0 now.list.0
-        it.entry.result.old.0 it.element-elements.is now.invariant.2 now.invariant.3 it.entry.ensures.adds))
-
-pub fmt-list-returns :
-    needs.fmt-list-returns-goal
-fmt-list-returns g it =
-    let now = it.loop-index in
-    let items = first_items g.T-Debug.shows.text it.args.elements.now (length it.args.elements.now) in
-    let all : now.index ≡ length it.args.elements.now = grind in
-    finished [ 91 ] (join items (just [ 93 ])) it.args.f it.debug_list.result.0 it.borrow-finish.new.0
-      it.finish.result it.debug_list.ensures.opens
-      (adds_then items (just [ 93 ]) it.debug_list.result.0 now.list.0 it.borrow-finish.new.0
-        (rw all at now.invariant.3) (rw now.invariant.1 at it.finish.ensures.adds))
-      it.drop-list.lower it.finish.ensures.passes
-
--- ---- Literals
-
-pub fmt-write_after_backslash-returns :
-    needs.fmt-write_after_backslash-returns-goal
-fmt-write_after_backslash-returns it =
-    let one = wrote_out _ it.args.f.old it.borrow-write_str.new it.write_str.result it.write_str.ensures.value in
-    let two = wrote_out _ it.borrow-write_str.new it.args.f.new it.write_str-2.result it.write_str-2.ensures.value in
-    rw it.encode_utf8.ensures.value at (
-      wrote_in (0x5c ∷ it.encode_utf8.result.now) it.args.f.old it.args.f.new it.write_str-2.result two.0
+          way.finish.ensures.adds (rw way.field.ensures.same way.drop-value.lower)
+          way.finish.ensures.adds (rw way.field.ensures.same way.drop-value.lower)
+          way.finish.ensures.passes)
+          way.finish.ensures.passes)
+        ((took.0, encodes.0), took.1 ∙ ap (λ it. encode c ++ it) encodes.1) (spelled, inside, fits, shown, refl) in
         (grind only (one, two, append_assoc)))
-
-pub fmt-write_braced-returns :
-    needs.fmt-write_braced-returns-goal
-fmt-write_braced-returns it =
-    let one = wrote_out _ it.args.f.old it.borrow-write_str.new it.write_str.result it.write_str.ensures.value in
-    let two =
-      wrote_out _ it.borrow-replace_options.new it.borrow-show.new it.show.result (it.show.ensures.bits refl) in
-    let three =
-      wrote_out _ it.borrow-replace_options-2.new it.args.f.new it.write_str-2.result it.write_str-2.ensures.value in
-    wrote_in (braced it.args.character) it.args.f.old it.args.f.new it.write_str-2.result three.0
+        (one_more it.args.rest.now now.rest.now plain others later c are_plain cut grind))
+        (rw (flags.0, no_comma) at closes))
+        (rw all at now.invariant.3) (rw now.invariant.1 at it.finish.ensures.adds))
+        (writes_some _ (it.show.ensures.decimal refl) tt))
+        (writes_some {text = message} _ it.write_str.ensures.value tt) (
+        it.args.f.new it.write_str.result result (writes_some _ it.write_str.ensures.value refl) rest in
+        it.borrow-end.new (put_in start first it.borrow-push_str-2.new (grind (one, two, three, append_assoc)))
+        it.borrow-escape.new done it.escape.result now.invariant step in
+        it.entry.result.old.0 it.element-elements.is now.invariant.2 now.invariant.3 it.entry.ensures.adds))
+        it.escape.result result it.escape.ensures.value (writes_some _ it.write_str-2.ensures.value refl) in
+        it.fields_of-self.entries it.borrow-start.new it.borrow-show.new it.borrow-end.new
+        it.fields_of-self.entries it.borrow-start.new it.borrow-show.new it.borrow-end.new
+        it.show.ensures.adds it.end.ensures.adds)
+        it.show_inside.result (writes_some _ it.write_str.ensures.value refl) it.show_inside.ensures.value in
+        it.show_inside.result it.write_str-2.result opened (writes_some _ it.write_str-2.ensures.value refl) in
+        it.start.ensures.adds it.show.ensures.adds it.end.ensures.adds)
+        it.start.ensures.adds it.show.ensures.adds it.end.ensures.adds)
+        it.write_str-2.result it.escape.result (writes_some _ it.write_str-2.ensures.value refl) it.escape.ensures.value in
+        it.write_str.result now.invariant (writes_some _ it.write_str.ensures.value refl) in
+        one_field [ 69, 114, 114 ] (g.E-Debug.shows.text way.in-Err.field-0) it.args.f way.debug_tuple-in-Err.result
+        one_field [ 79, 107 ] (g.T-Debug.shows.text way.in-Ok.field-0) it.args.f way.debug_tuple.result
+        one_field [ 83, 111, 109, 101 ] (g.T-Debug.shows.text way.in-Some.field-0) it.args.f way.debug_tuple.result
+        then_some padded signed named it.write_any.result it.write_str.result
+        then_some point it.if-places-gt0.f it.args.f.new done it.write_zeros-2.result fraction
+        | inl way ↦ grind (put_out _ old way.borrow-push_str.new way.push_str.ensures.adds)
+        | inl way ↦ rw way.f-is (
+        | inr way ↦ grind append-nil
+        | inr way ↦ shows_nothing point it.if-places-gt0.f (grind only way.f-is) (grind only way.f-is)
+        λ held is. grind only (is, append-nil))))
+      ([ byte ], more ++ inside, inl (first.0, sym first.1), escapes, refl))
+      (adds_then items (just [ 93 ]) it.debug_list.result.0 now.list.0 it.borrow-finish.new.0
+      (adds_then value (just [ 41 ]) first.0 filled.old.0 filled.new.0 (rw opens.2 at adds)
       (grind (one, two, three, append_assoc))
-
-pub fmt-escape-returns :
-    needs.fmt-escape-returns-goal
-fmt-escape-returns it =
-    elim it.after-match-character.branch [
+      (in_quotes it.args.text.now)
+      (it.is_plain.ensures.value it.if-is_plain.is))
+      (join (just (lead (eqb count 0) [])) (item shows (get_elem? items count))) first middle last so_far
+      (no_more it.args.rest.now now.rest.now plain are_plain (grind cut))
+      (rw is (rw empty at adds))
+      (stays, cc only (is, appends before.formatter.old.out.old refl)))))
+      (writes_some {text = message} _ (it.show.ensures.decimal refl) tt) (
+      ] in
+      ] in
+      after_plain plain (c ∷ characters) (spelled ++ inside) others are_plain
+      as_done message it.args.f.old it.borrow-show.new it.show.result
+      dropped passes
+      elim it.if-is_empty.branch [
+      elim it.if-places-gt0.branch [
+      entry_of (lead it.fields_of-self.entries.is_empty [ 40 ]) (g.T-Debug.shows.text it.args.value.now)
+      entry_of (lead it.fields_of-self.entries.is_empty []) (g.T-Debug.shows.text it.args.value.now)
+      entry_of start (g.T-Debug.shows.text it.args.value.now) first it.borrow-push_str-2.new it.borrow-show.new
+      grind only (all, back, is, append_assoc) in
+      it.drop-list.lower it.finish.ensures.passes
+      it.finish.result it.debug_list.ensures.opens
+      let (stays, (_, is, appends)) = writes refl plain refl in
+      let same : it.args.f.new ≡ named = grind plain in rw same (writes refl plain grind))
+      one_item g.T-Debug.shows.text it.args.elements.now now.index _ it.debug_list.result.0 now.list.0
+      shows_less _ (begun it.args.rest.now later) it.args.f.old it.borrow-escape.new it.escape.result all
+      shows_then (begun it.args.rest.now now.rest.now) (exactly plain) it.args.f.old now.f it.args.f.new done
+      shows_then (begun it.args.rest.now now.rest.now) (then (exactly plain) (escaped 0x22 c)) it.args.f.old now.f
+      shows_then (escaped 0x27 c) quote it.borrow-write_str.new it.borrow-escape.new it.args.f.new
+      shows_then (exactly plain) (escaped 0x22 c) now.f it.borrow-write_str-2.new it.borrow-escape.new
+      shows_then (then quote inside) quote it.args.f.old it.borrow-show_inside.new it.args.f.new
+      shows_then quote (Fits (join (some (escaped 0x27 c)) (some quote))) it.args.f.old it.borrow-write_str.new
+      shows_then quote inside it.args.f.old it.borrow-write_str.new it.borrow-show_inside.new it.write_str.result
+      then_some it.borrow-show.new point it.args.f.new it.write_str.result it.write_zeros-2.result
+      then_some start padded named done it.write_str.result (shows_nothing start padded grind grind) (
+      wrote_in (0x5c ∷ it.encode_utf8.result.now) it.args.f.old it.args.f.new it.write_str-2.result two.0
+      wrote_out _ it.borrow-replace_options-2.new it.args.f.new it.write_str-2.result it.write_str-2.ensures.value in
+      wrote_out _ it.borrow-replace_options.new it.borrow-show.new it.show.result (it.show.ensures.bits refl) in
+      | inl way ↦ grind (put_out _ first way.borrow-push_str.new way.push_str.ensures.adds)
+      | inl way ↦ grind (put_out _ first way.borrow-push_str.new way.push_str.ensures.adds)
+      | inl way ↦ grind (put_out _ it.args.self.old way.borrow-push_str.new way.push_str.ensures.adds)
+      | inl way ↦ rw (way.in-Ok.is, way.value-is) (
+      | inl way ↦ rw (way.in-Some.is, way.value-is) (
+      | inl way ↦ rw way.value-is (writes_some _ way.pad_number.ensures.value tt)
       | inl way ↦ rw way.value-is (writes_some _ way.write_str.ensures.value (inl grind))
       | inr (inl way) ↦ rw way.value-is (writes_some _ way.write_str-in_9.ensures.value (inl grind))
       | inr (inr (inl way)) ↦ rw way.value-is (writes_some _ way.write_str-in_10.ensures.value (inl grind))
@@ -271,238 +160,349 @@ fmt-escape-returns it =
       | inr (inr (inr (inr (inl way)))) ↦ rw way.value-is (writes_some _ way.write_after_backslash.ensures.value (inl grind))
       | inr (inr (inr (inr (inr (inl way))))) ↦ rw way.value-is (writes_some _ way.write_braced.ensures.value (grind))
       | inr (inr (inr (inr (inr (inr way))))) ↦
-          rw way.value-is (writes_some _ way.write_str-else-not-is_ascii.ensures.value (grind))
-    ]
-
-pub fmt-impl-Debug-for-char-fmt-returns :
-    needs.fmt-impl-Debug-for-char-fmt-returns-goal
-fmt-impl-Debug-for-char-fmt-returns it =
-    let c = it.args.self.now in
-    let quote = exactly [ 0x27 ] in
-    let result = it.write_str-2.result in
-    let rest =
-      shows_then (escaped 0x27 c) quote it.borrow-write_str.new it.borrow-escape.new it.args.f.new
-        it.escape.result result it.escape.ensures.value (writes_some _ it.write_str-2.ensures.value refl) in
-    let all =
-      shows_then quote (Fits (join (some (escaped 0x27 c)) (some quote))) it.args.f.old it.borrow-write_str.new
-        it.args.f.new it.write_str.result result (writes_some _ it.write_str.ensures.value refl) rest in
-    shows_less _ (character c) it.args.f.old it.args.f.new result all
-      λ _ (_, _, is, (inside, _, fits, is', back), whole). (inside, fits, rw (whole, is, back, is'))
-
-one_plain : (bytes : List ℕ) (count byte : ℕ)
-    → ArePlain (take count bytes)
-    → get_elem? bytes count ≡ some byte
-    → IsPlain byte
-    → ArePlain (take (suc count) bytes)
-one_plain [] _ _ _ is _ = absurd (cc only is)
-one_plain (first ∷ _) zero byte _ is plain = let same : first ≡ byte = cc only is in (rw same plain, tt)
-one_plain (_ ∷ rest) (suc count) byte so_far is plain = (so_far.0, one_plain rest count byte so_far.1 is plain)
-
-pub fmt-quoted-plain_len-loop-len-preserved :
-    needs.fmt-quoted-plain_len-loop-len-preserved-goal
-fmt-quoted-plain_len-loop-len-preserved it =
-    let next : it.len-2.result ≡ suc it.loop-len.len = omega only it.len-2.is in
-    rw next (one_plain it.args.bytes.now it.loop-len.len _ it.loop-len.invariant it.element-bytes.is
-      (it.is_plain.ensures.value it.if-is_plain.is))
-
-after_plain : (plain characters inside rest : List ℕ)
-    → ArePlain plain
-    → Encodes characters rest
-    → all_escaped characters inside
-    → Encodes (plain ++ characters) (plain ++ rest) × all_escaped (plain ++ characters) (plain ++ inside)
-after_plain [] _ _ _ _ encodes shown = (encodes, shown)
-after_plain (byte ∷ more) characters inside rest (first, others) encodes shown =
-    let (later, escapes) = after_plain more characters inside rest others encodes shown in
-    let small : ltb byte 0x80 ≡ true = grind_qf only first.0 in
-    (((inl (omega only first.0), later.0), rw small (ap (λ it. byte ∷ it) later.1)),
-      ([ byte ], more ++ inside, inl (first.0, sym first.1), escapes, refl))
-
-plain_part : (bytes plain : List ℕ) (count : ℕ)
-    → ArePlain (take count bytes)
-    → (plain ≡ take count bytes) ⊎ (plain ≡ [])
-    → ArePlain plain
-plain_part _ _ _ known (inl is) = rw is known
-plain_part _ _ _ _ (inr is) = rw is tt
-
-abbrev then : Text → Text → Text
-then first second = Fits (join (some first) (some second))
-
-one_more : (whole rest plain others later : List ℕ) (c : ℕ)
-    → ArePlain plain
-    → rest ≡ plain ++ others
-    → IsFirst others c later
-    → (bytes : List ℕ)
-    → then (begun whole rest) (then (exactly plain) (escaped 0x22 c)) bytes
-    → begun whole later bytes
-one_more _ _ plain others _ c are_plain cut took bytes (front, _, so_far, (_, spelled, is, fits, back), all)
-    characters inside encodes shown =
-    let (longer, escapes) =
-      after_plain plain (c ∷ characters) (spelled ++ inside) others are_plain
-        ((took.0, encodes.0), took.1 ∙ ap (λ it. encode c ++ it) encodes.1) (spelled, inside, fits, shown, refl) in
-    let same : bytes ++ inside ≡ front ++ (plain ++ (spelled ++ inside)) =
-      grind only (all, back, is, append_assoc) in
-    rw same (so_far _ _ (rw cut longer) escapes)
-
-no_more : (whole rest plain : List ℕ)
-    → ArePlain plain
-    → rest ≡ plain ++ []
-    → (bytes : List ℕ)
-    → then (begun whole rest) (exactly plain) bytes
-    → unquoted whole bytes
-no_more _ _ plain are_plain cut bytes (front, _, so_far, is, all) =
-    let (longer, escapes) = after_plain plain [] [] [] are_plain (tt, refl) refl in
-    let same : bytes ≡ front ++ (plain ++ []) = grind only (all, is, append-nil) in
-    rw same (so_far _ _ (rw cut longer) escapes)
-
-in_quotes : (text bytes : List ℕ)
-    → then (then (exactly [ 0x22 ]) (unquoted text)) (exactly [ 0x22 ]) bytes
-    → quoted text bytes
-in_quotes _ _ (_, _, (_, inside, opens, (characters, encodes, shown), front), closes, all) =
-    (characters, inside, encodes, shown, grind only (opens, front, closes, all))
-
-as_done : {Error : Type 0} (text : Text) (before after : Formatter (List ℕ)) (result : Result (Unit {0}) Error)
-    → Shows text before after result
-    → Shows text before after done
-as_done _ _ _ result (passes, writes) =
-    let kept = passes refl in
-    let ok : is_ok result ≡ true = grind only kept in
-    (λ _. (kept.0, (refl, λ never. absurd (cc only never))), λ _ plain _. writes refl plain ok)
-
-pub fmt-quoted-show-returns : needs.fmt-quoted-show-returns-goal
-fmt-quoted-show-returns it =
-    let quote = exactly [ 0x22 ] in
-    let inside = unquoted it.args.text.now in
-    let opened =
-      shows_then quote inside it.args.f.old it.borrow-write_str.new it.borrow-show_inside.new it.write_str.result
-        it.show_inside.result (writes_some _ it.write_str.ensures.value refl) it.show_inside.ensures.value in
-    let all =
-      shows_then (then quote inside) quote it.args.f.old it.borrow-show_inside.new it.args.f.new
-        it.show_inside.result it.write_str-2.result opened (writes_some _ it.write_str-2.ensures.value refl) in
-    shows_less _ (quoted it.args.text.now) it.args.f.old it.args.f.new it.write_str-2.result all
-      (in_quotes it.args.text.now)
-
-pub fmt-quoted-show_inside-loop-characters-init :
-    needs.fmt-quoted-show_inside-loop-characters-init-goal
-fmt-quoted-show_inside-loop-characters-init it =
-    (λ _. (refl, (refl, λ never. absurd (cc only never))),
-      λ _ plain _. (plain, ([], λ characters _ encodes shown. (characters, encodes, shown),
-        λ held is. grind only (is, append-nil))))
-
-pub fmt-quoted-show_inside-loop-characters-preserved :
-    needs.fmt-quoted-show_inside-loop-characters-preserved-goal
-fmt-quoted-show_inside-loop-characters-preserved it =
-    let now = it.loop-characters in
-    let plain = it.unwrap_or-plain.result.0.now in
-    let others = it.unwrap_or-plain.result.1.now in
-    let are_plain = plain_part it.as_bytes.result.now plain it.plain_len.result it.plain_len.ensures.value grind in
-    let cut : now.rest.now ≡ plain ++ others = grind (take-append-drop it.plain_len.result now.rest.now) in
-    let c = it.in-Some.field-0 in
-    let later = it.as_str-rest.result.now in
-    let step =
-      shows_then (exactly plain) (escaped 0x22 c) now.f it.borrow-write_str-2.new it.borrow-escape.new
-        it.write_str-2.result it.escape.result (writes_some _ it.write_str-2.ensures.value refl) it.escape.ensures.value in
-    let all =
-      shows_then (begun it.args.rest.now now.rest.now) (then (exactly plain) (escaped 0x22 c)) it.args.f.old now.f
-        it.borrow-escape.new done it.escape.result now.invariant step in
-    as_done (begun it.args.rest.now later) it.args.f.old it.borrow-escape.new it.escape.result (
-      shows_less _ (begun it.args.rest.now later) it.args.f.old it.borrow-escape.new it.escape.result all
-        (one_more it.args.rest.now now.rest.now plain others later c are_plain cut grind))
-
-pub fmt-quoted-show_inside-returns-else-next :
-    needs.fmt-quoted-show_inside-returns-else-next-goal
-fmt-quoted-show_inside-returns-else-next it =
-    let now = it.loop-characters in
-    let plain = it.unwrap_or-plain.result.0.now in
-    let others = it.unwrap_or-plain.result.1.now in
-    let are_plain = plain_part it.as_bytes.result.now plain it.plain_len.result it.plain_len.ensures.value grind in
-    let cut : now.rest.now ≡ plain ++ others = grind (take-append-drop it.plain_len.result now.rest.now) in
-    let all =
-      shows_then (begun it.args.rest.now now.rest.now) (exactly plain) it.args.f.old now.f it.args.f.new done
-        it.write_str.result now.invariant (writes_some _ it.write_str.ensures.value refl) in
-    shows_less _ (unquoted it.args.rest.now) it.args.f.old it.args.f.new it.write_str.result all
-      (no_more it.args.rest.now now.rest.now plain are_plain (grind cut))
-
--- ---- Durations
-
-then_some : {Error Other : Type 0} {first second : Text} (start middle end : Formatter (List ℕ))
-    (early : Result (Unit {0}) Other) (late : Result (Unit {0}) Error)
-    → Shows first start middle early
-    → Shows second middle end late
-    → Shows message start end late
-then_some {first} {second} start middle end early late one other =
-    shows_less _ message start end late (shows_then first second start middle end early late one other) λ _ _. tt
-
-shows_nothing : (before after : Formatter (List ℕ))
-    → after.out.new ≡ before.out.new
-    → (before.is_plain ≡ true → (after.is_plain ≡ true) × (after.out.old ≡ before.out.old))
-    → Shows message before after done
-shows_nothing before after same idle =
-    writes_some [] (wrote_in [] before after done refl (same, λ plain. grind only (idle plain, append-nil))) tt
-
-pub fmt-duration-impl-Decimal-show-returns-then-places-eq0 :
-    needs.fmt-duration-impl-Decimal-show-returns-then-places-eq0-goal
-fmt-duration-impl-Decimal-show-returns-then-places-eq0 it =
-    rw it.end-f (
-      as_done message it.args.f.old it.borrow-show.new it.show.result
-        (writes_some _ (it.show.ensures.decimal refl) tt))
-
-pub fmt-duration-impl-Decimal-show-returns : needs.fmt-duration-impl-Decimal-show-returns-goal
-fmt-duration-impl-Decimal-show-returns it =
-    let point = it.borrow-write_str.new in
-    let fraction : Shows message point it.if-places-gt0.f done =
-      elim it.if-places-gt0.branch [
-        | inl way ↦ rw way.f-is (
-          as_done message point way.borrow-show-then-places-gt0.new way.show-then-places-gt0.result (
-            then_some point way.borrow-write_zeros.new way.borrow-show-then-places-gt0.new way.write_zeros.result
-              way.show-then-places-gt0.result (writes_some {text = message} _ way.write_zeros.ensures.value tt)
-              (writes_some {text = message} _ (way.show-then-places-gt0.ensures.decimal refl) tt)))
-        | inr way ↦ shows_nothing point it.if-places-gt0.f (grind only way.f-is) (grind only way.f-is)
-      ] in
-    then_some it.args.f.old it.borrow-show.new it.args.f.new it.show.result it.write_zeros-2.result
-      (writes_some {text = message} _ (it.show.ensures.decimal refl) tt) (
-      then_some it.borrow-show.new point it.args.f.new it.write_str.result it.write_zeros-2.result
-        (writes_some {text = message} _ it.write_str.ensures.value tt) (
-        then_some point it.if-places-gt0.f it.args.f.new done it.write_zeros-2.result fraction
-          (writes_some {text = message} _ it.write_zeros-2.ensures.value tt)))
-
-pub fmt-duration-show-returns : needs.fmt-duration-show-returns-goal
-fmt-duration-show-returns it =
-    let start = it.args.f.old in
-    let padded = it.match-width.f in
-    let signed = it.borrow-write_any.new in
-    let bare = it.borrow-replace_options.new in
-    let shown = it.borrow-show.new in
-    let restored = it.borrow-replace_options-2.new in
-    let named = it.borrow-write_str.new in
-    let number = it.show-outcome.ensures.value in
-    let (passes, writes) =
-      then_some start padded named done it.write_str.result (shows_nothing start padded grind grind) (
-        then_some padded signed named it.write_any.result it.write_str.result
-          (writes_some {text = message} _ it.write_any.ensures.value tt) (
-          then_some {first = message} signed restored named it.show-outcome.result it.write_str.result
-            (grind, λ _ plain ok.
-              let (still, (bytes, _, appends)) = number.1 refl (grind plain) ok in
-              (grind (plain, still), (bytes, tt, grind appends)))
-            (writes_some {text = message} _ it.write_str.ensures.value tt))) in
-    (grind passes, λ _ plain _.
-      let same : it.args.f.new ≡ named = grind plain in rw same (writes refl plain grind))
-
--- ---- Numbers
-
-pub fmt-formatter-impl-Formatter-W-pad_number-returns :
-    needs.fmt-formatter-impl-Formatter-W-pad_number-returns-goal
-fmt-formatter-impl-Formatter-W-pad_number-returns _ it =
-    (grind, λ says plain ok. (grind (says, plain), λ held is. grind (says, plain, is, append_assoc)))
-
-pub fmt-float-impl-Float-show-returns-then-not-is_finite :
-    needs.fmt-float-impl-Float-show-returns-then-not-is_finite-goal
-fmt-float-impl-Float-show-returns-then-not-is_finite _ it =
-    elim it.if-is_nan.branch [
-      | inl way ↦ rw way.value-is (writes_some _ way.pad_number.ensures.value tt)
+      | inr way ↦ grind append-nil
+      | inr way ↦ grind append-nil
+      | inr way ↦ grind append-nil
+      | inr way ↦ rw (way.in-Err.is, way.value-is) (
+      | inr way ↦ rw (way.in-None.is, way.value-is) (writes_some _ way.write_str.ensures.value refl)
       | inr way ↦ rw way.value-is (writes_some _ way.pad_number-else-is_nan.ensures.value tt)
+      λ _ (_, _, is, (inside, _, fits, is', back), whole). (inside, fits, rw (whole, is, back, is'))
+      λ _ plain _. ((wrote plain).0, λ _ is. cc only (is, (wrote plain).1)))
+      λ _ plain _. (plain, ([], λ characters _ encodes shown. (characters, encodes, shown),
+    (((inl (omega only first.0), later.0), rw small (ap (λ it. byte ∷ it) later.1)),
+    (after.formatter.new ≡ before.formatter.new)
+    (after.out.new ≡ before.out.new)
+    (characters, inside, encodes, shown, grind only (opens, front, closes, all))
+    (early : Result (Unit {0}) Other) (late : Result (Unit {0}) Error)
+    (first : Entries × Bool) (filled : MutValue (Entries × Bool)) (result : Result (Unit {0}) Error)
+    (first middle last : Entries)
+    (grind passes, λ _ plain _.
+    (grind, grind, grind, rw (next, last) (
+    (grind, λ says plain ok. (grind (says, plain), λ held is. grind (says, plain, is, append_assoc)))
+    (ok, (kept.0, λ plain. let it = writes refl plain ok in (it.0, cc only (it.1 before.out.old refl))))
+    (omega, it.debug_list.ensures.closer, it.debug_list.ensures.opens.2, adds_nothing it.debug_list.result.0)
+    (result : Result (Unit {0}) Error)
+    (result : Result (Unit {0}) Error)
+    (still, ((passes refl).0, λ plain.
+    (λ _. (kept.0, (refl, λ never. absurd (cc only never))), λ _ plain _. writes refl plain ok)
+    (λ _. (refl, (refl, λ never. absurd (cc only never))),
+    (λ _. (same, (refl, λ never. absurd (cc only (never, ok)))),
     ]
-
-pub fmt-float-impl-Float-show-returns :
+    ]
+    ]
+    ]
+    ])
+    ])
+    ])
+    Adds, ArePlain, Entries, IsPlain, Opens, all_escaped, braced, character, done, escaped,
+    adds_bytes, adds_no_more, adds_nothing, adds_then, finished, shows_less, shows_then
+    adds_then (first_items shows items count)
+    adds_then (just start) shown first second last one (adds_no_more shown second third last two three)
+    as_done (begun it.args.rest.now later) it.args.f.old it.borrow-escape.new it.escape.result (
+    characters inside encodes shown =
+    elim it.after-match-character.branch [
+    elim it.if-is_nan.branch [
+    elim it.match-self.branch [
+    elim it.match-self.branch [
+    finished [ 91 ] (join items (just [ 93 ])) it.args.f it.debug_list.result.0 it.borrow-finish.new.0
+    finished name (join value (just [ 41 ])) f first.0 filled.new.0 result opens
+    first_items, item, just, lead, quoted, variant
+    let (later, escapes) = after_plain more characters inside rest others encodes shown in
+    let (longer, escapes) =
+    let (longer, escapes) = after_plain plain [] [] [] are_plain (tt, refl) refl in
+    let (passes, writes) =
+    let (still, (passes, writes)) = adds refl ok in
+    let all : now.index ≡ length it.args.elements.now = grind in
+    let all =
+    let all =
+    let all =
+    let all =
+    let are_plain = plain_part it.as_bytes.result.now plain it.plain_len.result it.plain_len.ensures.value grind in
+    let are_plain = plain_part it.as_bytes.result.now plain it.plain_len.result it.plain_len.ensures.value grind in
+    let bare = it.borrow-replace_options.new in
+    let c = it.args.self.now in
+    let c = it.in-Some.field-0 in
+    let cut : now.rest.now ≡ plain ++ others = grind (take-append-drop it.plain_len.result now.rest.now) in
+    let cut : now.rest.now ≡ plain ++ others = grind (take-append-drop it.plain_len.result now.rest.now) in
+    let first : Puts (cond old.is_empty it.args.opener.now []) old middle × (middle.is_empty ≡ old.is_empty) =
+    let first = it.fields_of-self.entries in
+    let first = it.fields_of-self.entries in
+    let first = it.fields_of-self.entries in
+    let fraction : Shows message point it.if-places-gt0.f done =
+    let inside = unquoted it.args.text.now in
+    let items = first_items g.T-Debug.shows.text it.args.elements.now (length it.args.elements.now) in
+    let kept = passes refl in
+    let kept = passes refl in
+    let last : it.borrow-entry.new ≡ it.entry.result.old = sym it.entry.ensures.same ∙ it.end-value in
+    let later = it.as_str-rest.result.now in
+    let middle = it.if-is_empty.self in
+    let named = it.borrow-write_str.new in
+    let next : it.index.result ≡ suc now.index = omega only it.index.is in
+    let next : it.len-2.result ≡ suc it.loop-len.len = omega only it.len-2.is in
+    let no_comma : filled.old.1 ≡ false = grind only (named, flags.1) in
+    let now = it.loop-characters in
+    let now = it.loop-characters in
+    let now = it.loop-index in
+    let now = it.loop-index in
+    let number = it.show-outcome.ensures.value in
+    let ok : is_ok result ≡ true = grind only kept in
+    let ok : is_ok result ≡ true = grind only kept in
+    let old = it.args.self.old in
+    let one = put_out _ first it.borrow-start.new it.start.ensures.adds in
+    let one = wrote_out _ it.args.f.old it.borrow-write_str.new it.write_str.result it.write_str.ensures.value in
+    let one = wrote_out _ it.args.f.old it.borrow-write_str.new it.write_str.result it.write_str.ensures.value in
+    let opened =
+    let others = it.unwrap_or-plain.result.1.now in
+    let others = it.unwrap_or-plain.result.1.now in
+    let padded = it.match-width.f in
+    let plain = it.unwrap_or-plain.result.0.now in
+    let plain = it.unwrap_or-plain.result.0.now in
+    let point = it.borrow-write_str.new in
+    let quote = exactly [ 0x22 ] in
+    let quote = exactly [ 0x27 ] in
+    let rest =
+    let restored = it.borrow-replace_options-2.new in
+    let result = it.write_str-2.result in
+    let same : bytes ++ inside ≡ front ++ (plain ++ (spelled ++ inside)) =
+    let same : bytes ≡ front ++ (plain ++ []) = grind only (all, is, append-nil) in
+    let second = put_out _ middle it.borrow-push_str-2.new it.push_str-2.ensures.adds in
+    let shown = it.borrow-show.new in
+    let signed = it.borrow-write_any.new in
+    let small : ltb byte 0x80 ≡ true = grind_qf only first.0 in
+    let start = it.args.f.old in
+    let start = lead first.is_empty [ 32, 123, 32 ] ++ (it.args.name.now ++ [ 58, 32 ]) in
+    let step =
+    let three =
+    let three = put_out _ it.borrow-push_str.new it.borrow-push_str-2.new it.push_str-2.ensures.adds in
+    let two =
+    let two = put_out _ it.borrow-start.new it.borrow-push_str.new it.push_str.ensures.adds in
+    let two = wrote_out _ it.borrow-write_str.new it.args.f.new it.write_str-2.result it.write_str-2.ensures.value in
+    let value = join (just [ 40 ]) shown in
+    needs.fmt-builders-impl-DebugList-entry-returns-clause-adds-goal
+    needs.fmt-builders-impl-DebugStruct-field-returns-clause-adds-goal
+    needs.fmt-builders-impl-DebugStruct-finish-returns-clause-adds-goal
+    needs.fmt-builders-impl-DebugTuple-field-returns-clause-adds-goal
+    needs.fmt-builders-impl-DebugTuple-finish-returns-clause-adds-goal
+    needs.fmt-builders-impl-Entries-a-b-end-returns-clause-adds-goal
+    needs.fmt-builders-impl-Entries-a-b-start-returns-clause-adds-goal
+    needs.fmt-duration-impl-Decimal-show-returns-then-places-eq0-goal
+    needs.fmt-escape-returns-goal
     needs.fmt-float-impl-Float-show-returns-goal
-fmt-float-impl-Float-show-returns _ it =
+    needs.fmt-float-impl-Float-show-returns-then-not-is_finite-goal
+    needs.fmt-formatter-impl-Formatter-W-pad_number-returns-goal
+    needs.fmt-impl-Debug-for-char-fmt-returns-goal
+    needs.fmt-impl-Debug-for-core-result-Result-T-E-fmt-returns-goal
+    needs.fmt-impl-Debug-for-Option-T-fmt-returns-goal
+    needs.fmt-list-loop-index-init-goal
+    needs.fmt-list-loop-index-preserved-goal
+    needs.fmt-list-returns-goal
+    needs.fmt-pieces-impl-Display-for-ByDebug-T-fmt-returns-goal
+    needs.fmt-quoted-plain_len-loop-len-preserved-goal
+    needs.fmt-quoted-show_inside-loop-characters-init-goal
+    needs.fmt-quoted-show_inside-loop-characters-preserved-goal
+    needs.fmt-quoted-show_inside-returns-else-next-goal
+    needs.fmt-write_after_backslash-returns-goal
+    needs.fmt-write_braced-returns-goal
+    put_in (cond it.args.self.old.0.is_empty [] (cond it.args.self.old.1 [ 44, 41 ] [ 41 ])) it.args.self.old.0 it.args.self.new.0 (elim it.if-not-is_empty.branch [
+    put_in (cond it.args.self.old.is_empty [] [ 32, 125 ]) it.args.self.old it.args.self.new (elim it.if-not-is_empty.branch [
+    put_in (lead old.is_empty it.args.opener.now) old it.args.self.new (grind (first, second, append-nil))
+    put_in [] it.args.self.old it.args.self.new (elim it.if-is_pretty.branch [
+    rw it.encode_utf8.ensures.value at (
+    rw it.end-f (
+    rw it.fields_of-self.is (
+    rw it.fields_of-self.is (
+    rw it.fields_of-self.is (
+    rw next (one_plain it.args.bytes.now it.loop-len.len _ it.loop-len.invariant it.element-bytes.is
+    rw same (so_far _ _ (rw cut longer) escapes)
+    rw same (so_far _ _ (rw cut longer) escapes)
+    shows_less _ (character c) it.args.f.old it.args.f.new result all
+    shows_less _ (quoted it.args.text.now) it.args.f.old it.args.f.new it.write_str-2.result all
+    shows_less _ (unquoted it.args.rest.now) it.args.f.old it.args.f.new it.write_str.result all
+    shows_less _ message start end late (shows_then first second start middle end early late one other) λ _ _. tt
+    then_some it.args.f.old it.borrow-show.new it.args.f.new it.show.result it.write_zeros-2.result
+    writes_some [] (wrote_in [] before after done refl (same, λ plain. grind only (idle plain, append-nil))) tt
     writes_some _ it.pad_number-2.ensures.value tt
+    writes_some bytes (wrote_in bytes before.formatter.old after.formatter.old done refl (puts ok).1) refl))
+    wrote_in (braced it.args.character) it.args.f.old it.args.f.new it.write_str-2.result three.0
+    × (before.is_ok ≡ true → (after.is_ok ≡ true) × Wrote bytes before.formatter.old after.formatter.old)
+    × (before.is_plain ≡ true → (after.is_plain ≡ true) × (after.out.old ≡ before.out.old ++ bytes))
+    → (before.is_plain ≡ true → (after.is_plain ≡ true) × (after.out.old ≡ before.out.old))
+    → (bytes : List ℕ)
+    → (bytes : List ℕ)
+    → (filled.old.0.is_empty ≡ false) × (filled.old.1 ≡ (first.1 && first.0.is_empty))
+    → (is_ok result ≡ true) × Wrote bytes before after
+    → (plain ≡ take count bytes) ⊎ (plain ≡ [])
+    → Adds (first_items shows items (suc count)) first last
+    → Adds (first_items shows items count) first middle
+    → Adds (join (just (lead first.0.is_empty [ 40 ])) shown) first.0 filled.old.0
+    → Adds (join (just (lead middle.is_empty [])) (shows value)) middle last
+    → Adds (join (just start) shown) first last
+    → Adds (just (cond filled.old.0.is_empty [] (cond filled.old.1 [ 44, 41 ] [ 41 ]))) filled.old.0 filled.new.0
+    → Adds (just []) third last
+    → Adds (just start) first second
+    → Adds shown second third
+    → after.out.new ≡ before.out.new
+    → all_escaped characters inside
+    → ArePlain (take (suc count) bytes)
+    → ArePlain (take count bytes)
+    → ArePlain (take count bytes)
+    → ArePlain plain
+    → ArePlain plain
+    → ArePlain plain
+    → ArePlain plain
+    → begun whole later bytes
+    → elim (variant name shown) [ none ↦ Unit {0} | some whole ↦ Shows whole f.old f.new result ]
+    → Encodes (plain ++ characters) (plain ++ rest) × all_escaped (plain ++ characters) (plain ++ inside)
+    → Encodes characters rest
+    → filled.new.0.formatter.new ≡ filled.new.0.formatter.old
+    → first.1 ≡ false
+    → get_elem? bytes count ≡ some byte
+    → get_elem? items count ≡ some value
+    → is_ok result ≡ filled.new.0.is_ok
+    → is_ok result ≡ true
+    → IsFirst others c later
+    → IsPlain byte
+    → middle.is_empty ≡ eqb count 0
+    → Opens name f first.0
+    → quoted text bytes
+    → rest ≡ plain ++ []
+    → rest ≡ plain ++ others
+    → Shows first start middle early
+    → Shows message before after done
+    → Shows message start end late
+    → Shows second middle end late
+    → Shows text before after done
+    → Shows text before after result
+    → then (begun whole rest) (exactly plain) bytes
+    → then (begun whole rest) (then (exactly plain) (escaped 0x22 c)) bytes
+    → then (then (exactly [ 0x22 ]) (unquoted text)) (exactly [ 0x22 ]) bytes
+    → unquoted whole bytes
+    → Writes (λ it. some it) (λ _. some false) bytes before after result
+    → Writes (λ it. some it) (λ _. some false) bytes before after result
+    → Wrote bytes before after
+-- ---- `Writes` and `Adds` for known bytes, in a form that the tactic can chain
+-- ---- Durations
+-- ---- Helpers
+-- ---- Literals
+-- ---- Numbers
+-- ---- Values that hold others
+-- `Debug`, its helpers, and padded numbers.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub Wrote : List ℕ → (before after : Formatter (List ℕ)) → Type 0
+abbrev Puts : List ℕ → (before after : Entries) → Type 0
+abbrev then : Text → Text → Text
+after_plain (byte ∷ more) characters inside rest (first, others) encodes shown =
+after_plain : (plain characters inside rest : List ℕ)
+after_plain [] _ _ _ _ encodes shown = (encodes, shown)
+as_done : {Error : Type 0} (text : Text) (before after : Formatter (List ℕ)) (result : Result (Unit {0}) Error)
+as_done _ _ _ result (passes, writes) =
+entry_of : (start : List ℕ) (shown : Option Text) (first second third last : Entries)
+entry_of start shown first second third last one two three =
+fmt-builders-impl-DebugList-entry-returns-clause-adds g it =
+fmt-builders-impl-DebugStruct-field-returns-clause-adds g it =
+fmt-builders-impl-DebugStruct-finish-returns-clause-adds it =
+fmt-builders-impl-DebugTuple-field-returns-clause-adds g it =
+fmt-builders-impl-DebugTuple-finish-returns-clause-adds it =
+fmt-builders-impl-Entries-a-b-end-returns-clause-adds it =
+fmt-builders-impl-Entries-a-b-start-returns-clause-adds it =
+fmt-duration-impl-Decimal-show-returns it =
+fmt-duration-impl-Decimal-show-returns-then-places-eq0 it =
+fmt-duration-show-returns it =
+fmt-escape-returns it =
+fmt-float-impl-Float-show-returns _ it =
+fmt-float-impl-Float-show-returns-then-not-is_finite _ it =
+fmt-formatter-impl-Formatter-W-pad_number-returns _ it =
+fmt-impl-Debug-for-char-fmt-returns it =
+fmt-impl-Debug-for-core-result-Result-T-E-fmt-returns g it =
+fmt-impl-Debug-for-Option-T-fmt-returns g it =
+fmt-list-loop-index-init _ it =
+fmt-list-loop-index-preserved g it =
+fmt-list-returns g it =
+fmt-pieces-impl-Display-for-ByDebug-T-fmt-returns g it = g.T-Debug.shows.fits _ _ _ _ it.fmt.ensures.value
+fmt-quoted-plain_len-loop-len-preserved it =
+fmt-quoted-show-returns it =
+fmt-quoted-show_inside-loop-characters-init it =
+fmt-quoted-show_inside-loop-characters-preserved it =
+fmt-quoted-show_inside-returns-else-next it =
+fmt-write_after_backslash-returns it =
+fmt-write_braced-returns it =
+from native.Bool use eqb, ltb
+from native.List use get_elem?, length, take, take-append-drop
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Rattle.core.specs.Text.Utf8 use Encodes, IsFirst, encode
+from Rattle.std.crate.invariants.Fmt {𝓁} use begun, unquoted
+from Rattle.std.specs.Debug use
+from Rattle.std.specs.Fmt use Fits, Formatter, Shows, Text, Writes, exactly, is_ok, join, message
+from Rattle.std.specs.Lemmas.Debug use
+from Rattle.std.specs.Lemmas.Fmt use writes_some
+from RattleGenerated.Prelude use Result
+from RattleGenerated.Prelude use ThisTarget
+from RattleOwnership.References use MutValue
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+in_quotes : (text bytes : List ℕ)
+in_quotes _ _ (_, _, (_, inside, opens, (characters, encodes, shown), front), closes, all) =
+mod Debug {𝓁} ⦃this_target : ThisTarget⦄ where
+no_more : (whole rest plain : List ℕ)
+no_more _ _ plain are_plain cut bytes (front, _, so_far, is, all) =
+one_field : {Error : Type 0} (name : List ℕ) (shown : Option Text) (f : MutValue (Formatter (List ℕ)))
+one_field name shown f first filled result opens named adds flags closes dropped passes =
+one_item : {A : Type 0} (shows : A → Option Text) (items : List A) (count : ℕ) (value : A)
+one_item shows items count value first middle last is empty so_far adds =
+one_more : (whole rest plain others later : List ℕ) (c : ℕ)
+one_more _ _ plain others _ c are_plain cut took bytes (front, _, so_far, (_, spelled, is, fits, back), all)
+one_plain (_ ∷ rest) (suc count) byte so_far is plain = (so_far.0, one_plain rest count byte so_far.1 is plain)
+one_plain (first ∷ _) zero byte _ is plain = let same : first ≡ byte = cc only is in (rw same plain, tt)
+one_plain : (bytes : List ℕ) (count byte : ℕ)
+one_plain [] _ _ _ is _ = absurd (cc only is)
+plain_part : (bytes plain : List ℕ) (count : ℕ)
+plain_part _ _ _ _ (inr is) = rw is tt
+plain_part _ _ _ known (inl is) = rw is known
+pub fmt-builders-impl-DebugList-entry-returns-clause-adds :
+pub fmt-builders-impl-DebugStruct-field-returns-clause-adds :
+pub fmt-builders-impl-DebugStruct-finish-returns-clause-adds :
+pub fmt-builders-impl-DebugTuple-field-returns-clause-adds :
+pub fmt-builders-impl-DebugTuple-finish-returns-clause-adds :
+pub fmt-builders-impl-Entries-a-b-end-returns-clause-adds :
+pub fmt-builders-impl-Entries-a-b-start-returns-clause-adds :
+pub fmt-duration-impl-Decimal-show-returns : needs.fmt-duration-impl-Decimal-show-returns-goal
+pub fmt-duration-impl-Decimal-show-returns-then-places-eq0 :
+pub fmt-duration-show-returns : needs.fmt-duration-show-returns-goal
+pub fmt-escape-returns :
+pub fmt-float-impl-Float-show-returns :
+pub fmt-float-impl-Float-show-returns-then-not-is_finite :
+pub fmt-formatter-impl-Formatter-W-pad_number-returns :
+pub fmt-impl-Debug-for-char-fmt-returns :
+pub fmt-impl-Debug-for-core-result-Result-T-E-fmt-returns :
+pub fmt-impl-Debug-for-Option-T-fmt-returns :
+pub fmt-list-loop-index-init :
+pub fmt-list-loop-index-preserved :
+pub fmt-list-returns :
+pub fmt-pieces-impl-Display-for-ByDebug-T-fmt-returns :
+pub fmt-quoted-plain_len-loop-len-preserved :
+pub fmt-quoted-show-returns : needs.fmt-quoted-show-returns-goal
+pub fmt-quoted-show_inside-loop-characters-init :
+pub fmt-quoted-show_inside-loop-characters-preserved :
+pub fmt-quoted-show_inside-returns-else-next :
+pub fmt-write_after_backslash-returns :
+pub fmt-write_braced-returns :
+pub wrote_in : {Error : Type 0} (bytes : List ℕ) (before after : Formatter (List ℕ))
+pub wrote_out : {Error : Type 0} (bytes : List ℕ) (before after : Formatter (List ℕ))
+put_in : (bytes : List ℕ) (before after : Entries) → Puts bytes before after → Adds (just bytes) before after
+put_in bytes before after (same, puts) = (same, λ _ ok. ((puts ok).0,
+put_out : (bytes : List ℕ) (before after : Entries) → Adds (just bytes) before after → Puts bytes before after
+put_out _ before _ (same, adds) = (same, λ ok.
+Puts bytes before after =
+shows_nothing : (before after : Formatter (List ℕ))
+shows_nothing before after same idle =
+then first second = Fits (join (some first) (some second))
+then_some : {Error Other : Type 0} {first second : Text} (start middle end : Formatter (List ℕ))
+then_some {first} {second} start middle end early late one other =
+use Rattle.std.crate.needs {𝓁} as needs
+Wrote bytes before after =
+wrote_in _ _ _ _ ok (same, wrote) =
+wrote_out _ before _ result (passes, writes) =

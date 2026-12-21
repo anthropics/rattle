@@ -1,48 +1,48 @@
+
+
+
+
+
+
+
+
+
+
+        self.0
+    #[total]
+    far: Arc<dyn Native + Drop>,
+    fn call(&self) -> u8 {
+    fn call(&self) -> u8;
+    ghost calm: { CallsNeverPanic near × CallsNeverPanic far },
+    near: Rc<dyn Native + Drop>,
+    sum(&copy(&install()))
+    Table { near: Rc::new(Constant(3)), far: Arc::new(Constant(4)) }
+    Table { near: table.near.clone(), far: table.far.clone() }
+    table.near.call().wrapping_add(table.far.call())
+    }
+#[derive(Drop)]
+#[derive(Drop)]
+#[never_panics]
+#[never_panics]
+#[total]
+#[total]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Calls through an `Rc` and an `Arc` of a `dyn` that are proved not to panic.
-
+fn copy(table: &Table) -> Table {
+fn install() -> Table {
+fn main() -> u8 {
+fn sum(table: &Table) -> u8 {
+impl Native for Constant {
+struct Constant(u8);
+struct Table {
+trait Native {
 use std::rc::Rc;
 use std::sync::Arc;
-
-trait Native {
-    fn call(&self) -> u8;
 }
-
-#[derive(Drop)]
-#[total]
-struct Constant(u8);
-
-impl Native for Constant {
-    #[total]
-    fn call(&self) -> u8 {
-        self.0
-    }
 }
-
-#[derive(Drop)]
-struct Table {
-    near: Rc<dyn Native + Drop>,
-    far: Arc<dyn Native + Drop>,
-    ghost calm: { CallsNeverPanic near × CallsNeverPanic far },
 }
-
-#[total]
-fn install() -> Table {
-    Table { near: Rc::new(Constant(3)), far: Arc::new(Constant(4)) }
 }
-
-#[never_panics]
-fn copy(table: &Table) -> Table {
-    Table { near: table.near.clone(), far: table.far.clone() }
 }
-
-#[never_panics]
-fn sum(table: &Table) -> u8 {
-    table.near.call().wrapping_add(table.far.call())
 }
-
-fn main() -> u8 {
-    sum(&copy(&install()))
 }

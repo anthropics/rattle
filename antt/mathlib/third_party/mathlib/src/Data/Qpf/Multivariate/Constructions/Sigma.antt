@@ -1,243 +1,243 @@
--- Copyright (c) 2018 Simon Hudon. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Simon Hudon
--- Modified by Anthropic, 2026-12-13
---
--- # Dependent product and sum of QPFs are QPFs
 
-from mathlib.Control.Functor.Multivariate use MvFunctor, MvFunctor-map
-use mathlib.Core.Core.Sigma
-from mathlib.Data.PFunctor.Multivariate.Basic use MvPFunctor
-use mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor
-from mathlib.Data.Qpf.Multivariate.Basic use
-    MvQpf, MvQpf-P, MvQpf-abs, MvQpf-repr, MvQpf-to_mv_functor
-from mathlib.Data.TypeVec use TypeVec
-use mathlib.Data.TypeVec.TypeVec
-from mathlib.Prelude.Base use Coded, Unwrap, Wrap, fun_ext, in_eq, in_refl, Π_coded, ℕ, ⇑, ⇓, ⟨◌⟩
-from mathlib.Prelude.Basic use Inhabited, Sigma, Sigma-coded, default
-pub mod MvQpf where
-  pub from mathlib.Data.Qpf.Multivariate.Basic.MvQpf use abs-map, abs-repr
 
-mod Root where
-  pub from mathlib.Prelude.Basic use Sigma
 
-  pub mod Sigma where
-    pub from mathlib.Core.Core.Sigma use coded, mk
 
-pub mod MvQpf where
-  -- Dependent sum of an `n`-ary functor. The sum can range over data types like `ℕ` or over a
-  -- universe of types
-  unfoldable pub Sigma {ℓ} :
-      {A : Type ℓ} {n : ℕ} (F : A → TypeVec {ℓ} n → Type ℓ) (v : TypeVec {ℓ} n) → Type ℓ
-  Sigma {A} F v = Root.Sigma λ (α : A). F α v
 
-  pub mod Sigma where
-    instance unfoldable abbrev pub coded {ℓ} :
-        {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ}
-        ⦃cF : (a : A) (a' : TypeVec {ℓ} n) → Coded (F a a')⦄ {v : TypeVec {ℓ} n}
-        → Coded (Sigma F v)
-    unfolding Sigma
-    coded = Root.Sigma.coded
 
-  from Sigma use coded as Sigma-coded
 
-  -- Dependent product of an `n`-ary functor. The sum can range over data types like `ℕ` or over a
-  -- smaller universe of types
-  unfoldable pub Pi {ℓ} :
-      {A : Type ℓ} {n : ℕ} (F : A → TypeVec {ℓ} n → Type ℓ) (v : TypeVec {ℓ} n) → Type ℓ
-  Pi {A} F v = (α : A) → F α v
 
-  pub mod Pi where
-    instance unfoldable abbrev pub coded {ℓ} :
-        {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ}
-        ⦃cF : (a : A) (a' : TypeVec {ℓ} n) → Coded (F a a')⦄ {v : TypeVec {ℓ} n}
-        → Coded (Pi F v)
-    unfolding Pi
-    coded = Π_coded
 
-  from Pi use coded as Pi-coded
 
-  pub mod Sigma where
-    unfoldable abbrev pub wrap {ℓ} :
-        {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n}
-        (x : Root.Sigma λ (α : A). F α v)
-        → Sigma F v
-    unfolding Sigma
-    wrap x = x
 
-    instance abbrev pub inhabited {ℓ} :
-        {A : Type ℓ} {n : ℕ} (F : A → TypeVec n → Type ℓ) ⦃inhA : Inhabited A⦄ {α : TypeVec n}
-        ⦃inhFα : Inhabited (F default α)⦄
-        → Inhabited (Sigma F α)
-    inhabited F = record { default = wrap (Root.Sigma.mk default default) }
 
-  from Sigma use inhabited as Sigma-inhabited
 
-  pub mod Pi where
-    unfoldable abbrev pub wrap {ℓ} :
-        {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                ⦃c = Root.Sigma.coded ⦃cβ = λ a. ((MvQpf-P (F a)).B (x a) i).coded⦄⦄;
+                ⦃c = Root.Sigma.coded ⦃cβ = λ a. (MvQpf-P (F a)).A.coded⦄⦄;
+                ⦃c = Π_coded ⦃b = λ a. (MvQpf-P (F a)).A.coded⦄⦄;
+              (mathlib.Core.Core.Sigma.mk (a.fst x) λ i y. a.snd i (record { fst = x; snd = y }))
+              ⟨◌⟩ ((a : A) → (MvQpf-P (F a)).A.carrier)
+              ⟨◌⟩ (Root.Sigma λ (a : A). (MvQpf-P (F a)).A.carrier)
+              ⟨◌⟩ (Root.Sigma λ a. ((MvQpf-P (F a)).B (x a) i).carrier)
+            let x : MvPFunctor.Obj (MvQpf-P (F a.fst)) α = MvQpf-repr {F = F a.fst} a.snd in
+            MvQpf-abs ⦃i = mqF x⦄
+            record { fst = record { fst = a.fst; snd = x.fst }; snd = x.snd }
+          (F : A → TypeVec n → Type ℓ) ⦃cF : (a : A) (a' : TypeVec n) → Coded (F a a')⦄
+          (F : A → TypeVec n → Type ℓ) ⦃cF : (a : A) (a' : TypeVec n) → Coded (F a a')⦄
+          A =
+          A =
+          B = λ x i.
+          B = λ x. (MvQpf-P (F x.fst)).B x.snd;
+          fst = a.fst.fst;
+          fst = λ a'. (MvQpf-repr ⦃i = mqF a'⦄ (a a')).fst;
+          mv_functor-cases F _ x λ a x. wrap (Root.Sigma.mk a (MvFunctor-map {F = F a} f x));
+          snd = MvQpf-abs ⦃i = mqF a.fst.fst⦄ (mathlib.Core.Core.Sigma.mk a.fst.snd a.snd);
+          snd = λ x a'. (MvQpf-repr ⦃i = mqF a'.fst⦄ (a a'.fst)).snd x a'.snd;
+          → MvQpf λ a. Pi F a
+          → MvQpf λ a. Sigma F a
+          ⦃mqF : (α : A) → MvQpf (F α)⦄
+          ⦃mqF : (α : A) → MvQpf (F α)⦄
+        (h₁ : (a : A) (x : F a α) → motive (wrap (Root.Sigma.mk a x)))
+        (motive : Sigma F α → Type κ) (x : Sigma F α)
         (x : (α : A) → F α v)
-        → Pi F v
-    unfolding Pi
-    wrap x = x
-
-    instance abbrev pub inhabited {ℓ} :
+        (x : Root.Sigma λ (α : A). F α v)
+        (α : A)
+        -- abstraction function for dependent products
+        -- abstraction function for dependent sums
+        -- polynomial functor representation of a dependent product
+        -- polynomial functor representation of a dependent sum
+        -- representation function for dependent products
+        -- representation function for dependent sums
+        abs = λ _. abs F;
+        abs = λ _. abs F;
+        abs a = record {
+        abs a x =
+        abs_map' = unfold MvPFunctor.map abs in λ _ _ _ _. in_eq (simp (← abs-map));
+        abs_map' = unfold MvPFunctor.map abs TypeVec.comp in λ _ _ _ _. simp (← abs-map) in_refl;
+        abs_repr' = unfold abs repr in λ α f. in_eq (fun_ext λ x. abs-repr ⦃i = mqF x⦄ (f x));
+        abs_repr' = unfold abs repr in λ α x. in_eq (simp (abs-repr {F = F x.fst} x.snd));
+        mv_functor-cast {α₃ = motive} (h₁ (unwrap x).fst (unwrap x).snd)
+        P = P F;
+        P = P F;
+        P = record {
+        P = record {
+        repr = λ _. repr F;
+        repr = λ _. repr F;
+        repr a = record {
+        repr {α} a =
+        to_mv_functor = mv_functor F;
+        to_mv_functor = mv_functor F;
+        unfoldable pub abs : {α : TypeVec n} → MvPFunctor.Obj P α → Pi F α
+        unfoldable pub abs : {α : TypeVec n} → MvPFunctor.Obj P α → Sigma F α
+        unfoldable pub P : MvPFunctor {ℓ} n
+        unfoldable pub P : MvPFunctor {ℓ} n
+        unfoldable pub repr : {α : TypeVec n} → Pi F α → MvPFunctor.Obj P α
+        unfoldable pub repr : {α : TypeVec n} → Sigma F α → MvPFunctor.Obj P α
+        unfolding Pi P
+        unfolding Pi P
+        unfolding Sigma P
+        unfolding Sigma P
         {A : Type ℓ} {n : ℕ} (F : A → TypeVec n → Type ℓ) {α : TypeVec n}
-        ⦃inhFα : (a : A) → Inhabited (F a α)⦄
+        {A : Type ℓ} {n : ℕ} (F : A → TypeVec n → Type ℓ) ⦃inhA : Inhabited A⦄ {α : TypeVec n}
+        {A : Type ℓ} {n : ℕ} (F : A → TypeVec n → Type ℓ) ⦃mfF : (α : A) → MvFunctor (F α)⦄
+        {A : Type ℓ} {n : ℕ} (F : A → TypeVec n → Type ℓ) ⦃mfF : (α : A) → MvFunctor (F α)⦄
+        {A : Type ℓ} {n : ℕ} (F : A → TypeVec {ℓ} n → Type ℓ) {α : TypeVec {ℓ} n}
+        {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n}
+        {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n}
+        {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n} (x : Pi F v)
+        {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ}
+        {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ}
+        {α₁ : Type ℓ} {a : ℕ} {α₂ : α₁ → TypeVec {ℓ} a → Type ℓ} {b : TypeVec {ℓ} a}
+        {α₃ : Sigma α₂ b → Type κ} {c : Sigma α₂ b} (x : α₃ (⇑ (⇓ c)))
+        }
+        }
+        }
+        }
+        → Coded (Pi F v)
+        → Coded (Sigma F v)
+        → F α v
         → Inhabited (Pi F α)
-    inhabited F = record { default = wrap λ _. default }
-
-  from Pi use inhabited as Pi-inhabited
-
-  pub mod Sigma where
-    mod _ {ℓ} {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n} where
+        → Inhabited (Sigma F α)
+        → motive x
+        → MvFunctor λ a. Pi F a
+        → MvFunctor λ a. Sigma F a
+        → Pi F v
+        → Sigma F v
+        → α₃ c
+        ⦃cF : (a : A) (a' : TypeVec {ℓ} n) → Coded (F a a')⦄ {v : TypeVec {ℓ} n}
+        ⦃cF : (a : A) (a' : TypeVec {ℓ} n) → Coded (F a a')⦄ {v : TypeVec {ℓ} n}
+        ⦃inhFα : (a : A) → Inhabited (F a α)⦄
+        ⦃inhFα : Inhabited (F default α)⦄
+      instance abbrev pub mv_qpf :
+      instance abbrev pub mv_qpf :
+      instance abbrev pub unwrap-cast : Unwrap (Pi F v)
+      instance abbrev pub unwrap-cast : Unwrap (Sigma F v)
+      instance abbrev pub wrap-cast : Wrap (Pi F v)
+      instance abbrev pub wrap-cast : Wrap (Sigma F v)
+      map = λ _ β f x.
+      map = λ α β f x. wrap λ a. MvFunctor-map ⦃i = mfF a⦄ f (unwrap x a);
+      mod _ (F : A → TypeVec {ℓ} n → Type ℓ) ⦃mqF : (α : A) → MvQpf (F α)⦄ where
+      mod _ (F : A → TypeVec {ℓ} n → Type ℓ) ⦃mqF : (α : A) → MvQpf (F α)⦄ where
+      mv_functor as Sigma-mv_functor, mv_qpf as Sigma-mv_qpf
+      mv_qpf F = record {
+      mv_qpf F ⦃mqF⦄ = record {
       unfoldable abbrev pub unwrap : (x : Sigma F v) → Root.Sigma λ (α : A). F α v
       unfolding Sigma
       unwrap x = x
-
-      instance abbrev pub wrap-cast : Wrap (Sigma F v)
-      wrap-cast = record { Inner = Root.Sigma λ (α : A). F α v; fn = wrap }
-
-      instance abbrev pub unwrap-cast : Unwrap (Sigma F v)
-      unwrap-cast = record { Inner = Root.Sigma λ (α : A). F α v; fn = unwrap }
-
-    unfoldable abbrev pub mv_functor-cast {ℓ κ} :
-        {α₁ : Type ℓ} {a : ℕ} {α₂ : α₁ → TypeVec {ℓ} a → Type ℓ} {b : TypeVec {ℓ} a}
-        {α₃ : Sigma α₂ b → Type κ} {c : Sigma α₂ b} (x : α₃ (⇑ (⇓ c)))
-        → α₃ c
-    unfolding Sigma
-    mv_functor-cast x = x
-
-    abbrev pub mv_functor-cases {ℓ κ} :
-        {A : Type ℓ} {n : ℕ} (F : A → TypeVec {ℓ} n → Type ℓ) {α : TypeVec {ℓ} n}
-        (motive : Sigma F α → Type κ) (x : Sigma F α)
-        (h₁ : (a : A) (x : F a α) → motive (wrap (Root.Sigma.mk a x)))
-        → motive x
-    mv_functor-cases F motive x h₁ =
-        mv_functor-cast {α₃ = motive} (h₁ (unwrap x).fst (unwrap x).snd)
-
-    instance abbrev pub mv_functor {ℓ} :
-        {A : Type ℓ} {n : ℕ} (F : A → TypeVec n → Type ℓ) ⦃mfF : (α : A) → MvFunctor (F α)⦄
-        → MvFunctor λ a. Sigma F a
-    mv_functor F = record {
-      map = λ _ β f x.
-          mv_functor-cases F _ x λ a x. wrap (Root.Sigma.mk a (MvFunctor-map {F = F a} f x));
-    }
-
-    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} where
-      mod _ (F : A → TypeVec {ℓ} n → Type ℓ) ⦃mqF : (α : A) → MvQpf (F α)⦄ where
-        -- polynomial functor representation of a dependent sum
-        unfoldable pub P : MvPFunctor {ℓ} n
-        P = record {
-          A =
-              ⟨◌⟩ (Root.Sigma λ (a : A). (MvQpf-P (F a)).A.carrier)
-                ⦃c = Root.Sigma.coded ⦃cβ = λ a. (MvQpf-P (F a)).A.coded⦄⦄;
-          B = λ x. (MvQpf-P (F x.fst)).B x.snd;
-        }
-
-        -- abstraction function for dependent sums
-        unfoldable pub abs : {α : TypeVec n} → MvPFunctor.Obj P α → Sigma F α
-        unfolding Sigma P
-        abs a = record {
-          fst = a.fst.fst;
-          snd = MvQpf-abs ⦃i = mqF a.fst.fst⦄ (mathlib.Core.Core.Sigma.mk a.fst.snd a.snd);
-        }
-
-        -- representation function for dependent sums
-        unfoldable pub repr : {α : TypeVec n} → Sigma F α → MvPFunctor.Obj P α
-        unfolding Sigma P
-        repr {α} a =
-            let x : MvPFunctor.Obj (MvQpf-P (F a.fst)) α = MvQpf-repr {F = F a.fst} a.snd in
-            record { fst = record { fst = a.fst; snd = x.fst }; snd = x.snd }
-
-      instance abbrev pub mv_qpf :
-          (F : A → TypeVec n → Type ℓ) ⦃cF : (a : A) (a' : TypeVec n) → Coded (F a a')⦄
-          ⦃mqF : (α : A) → MvQpf (F α)⦄
-          → MvQpf λ a. Sigma F a
-      mv_qpf F = record {
-        to_mv_functor = mv_functor F;
-        P = P F;
-        abs = λ _. abs F;
-        repr = λ _. repr F;
-        abs_repr' = unfold abs repr in λ α x. in_eq (simp (abs-repr {F = F x.fst} x.snd));
-        abs_map' = unfold MvPFunctor.map abs in λ _ _ _ _. in_eq (simp (← abs-map));
-      }
-
-  from Sigma use
-      wrap-cast as Sigma-wrap-cast, unwrap-cast as Sigma-unwrap-cast,
-      mv_functor as Sigma-mv_functor, mv_qpf as Sigma-mv_qpf
-
-  pub mod Pi where
-    unfoldable abbrev pub unwrap {ℓ} :
-        {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n} (x : Pi F v)
-        (α : A)
-        → F α v
-    unfolding Pi
-    unwrap x α = x α
-
-    mod _ {ℓ} {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n} where
-      instance abbrev pub wrap-cast : Wrap (Pi F v)
-      wrap-cast = record { Inner = (α : A) → F α v; fn = wrap }
-
-      instance abbrev pub unwrap-cast : Unwrap (Pi F v)
       unwrap-cast = record { Inner = (α : A) → F α v; fn = unwrap }
-
-    instance abbrev pub mv_functor {ℓ} :
-        {A : Type ℓ} {n : ℕ} (F : A → TypeVec n → Type ℓ) ⦃mfF : (α : A) → MvFunctor (F α)⦄
-        → MvFunctor λ a. Pi F a
-    mv_functor F ⦃mfF⦄ = record {
-      map = λ α β f x. wrap λ a. MvFunctor-map ⦃i = mfF a⦄ f (unwrap x a);
-    }
-
-    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} where
-      mod _ (F : A → TypeVec {ℓ} n → Type ℓ) ⦃mqF : (α : A) → MvQpf (F α)⦄ where
-        -- polynomial functor representation of a dependent product
-        unfoldable pub P : MvPFunctor {ℓ} n
-        P = record {
-          A =
-              ⟨◌⟩ ((a : A) → (MvQpf-P (F a)).A.carrier)
-                ⦃c = Π_coded ⦃b = λ a. (MvQpf-P (F a)).A.coded⦄⦄;
-          B = λ x i.
-              ⟨◌⟩ (Root.Sigma λ a. ((MvQpf-P (F a)).B (x a) i).carrier)
-                ⦃c = Root.Sigma.coded ⦃cβ = λ a. ((MvQpf-P (F a)).B (x a) i).coded⦄⦄;
-        }
-
-        -- abstraction function for dependent products
-        unfoldable pub abs : {α : TypeVec n} → MvPFunctor.Obj P α → Pi F α
-        unfolding Pi P
-        abs a x =
-            MvQpf-abs ⦃i = mqF x⦄
-              (mathlib.Core.Core.Sigma.mk (a.fst x) λ i y. a.snd i (record { fst = x; snd = y }))
-
-        -- representation function for dependent products
-        unfoldable pub repr : {α : TypeVec n} → Pi F α → MvPFunctor.Obj P α
-        unfolding Pi P
-        repr a = record {
-          fst = λ a'. (MvQpf-repr ⦃i = mqF a'⦄ (a a')).fst;
-          snd = λ x a'. (MvQpf-repr ⦃i = mqF a'.fst⦄ (a a'.fst)).snd x a'.snd;
-        }
-
-      instance abbrev pub mv_qpf :
-          (F : A → TypeVec n → Type ℓ) ⦃cF : (a : A) (a' : TypeVec n) → Coded (F a a')⦄
-          ⦃mqF : (α : A) → MvQpf (F α)⦄
-          → MvQpf λ a. Pi F a
-      mv_qpf F ⦃mqF⦄ = record {
-        to_mv_functor = mv_functor F;
-        P = P F;
-        abs = λ _. abs F;
-        repr = λ _. repr F;
-        abs_repr' = unfold abs repr in λ α f. in_eq (fun_ext λ x. abs-repr ⦃i = mqF x⦄ (f x));
-        abs_map' = unfold MvPFunctor.map abs TypeVec.comp in λ _ _ _ _. simp (← abs-map) in_refl;
+      unwrap-cast = record { Inner = Root.Sigma λ (α : A). F α v; fn = unwrap }
+      wrap-cast = record { Inner = (α : A) → F α v; fn = wrap }
+      wrap-cast = record { Inner = Root.Sigma λ (α : A). F α v; fn = wrap }
+      wrap-cast as Sigma-wrap-cast, unwrap-cast as Sigma-unwrap-cast,
+      {A : Type ℓ} {n : ℕ} (F : A → TypeVec {ℓ} n → Type ℓ) (v : TypeVec {ℓ} n) → Type ℓ
+      {A : Type ℓ} {n : ℕ} (F : A → TypeVec {ℓ} n → Type ℓ) (v : TypeVec {ℓ} n) → Type ℓ
       }
-
-  from Pi use mv_functor as Pi-mv_functor, mv_qpf as Pi-mv_qpf
-
-pub from MvQpf.Pi use wrap-cast as MvQpf-Pi-wrap-cast, unwrap-cast as MvQpf-Pi-unwrap-cast
-unfoldable pub from MvQpf.Sigma use coded as MvQpf-Sigma-coded
-unfoldable pub from MvQpf.Pi use coded as MvQpf-Pi-coded
-pub from MvQpf.Sigma use
-    inhabited as MvQpf-Sigma-inhabited, wrap-cast as MvQpf-Sigma-wrap-cast,
-    unwrap-cast as MvQpf-Sigma-unwrap-cast, mv_functor as MvQpf-Sigma-mv_functor,
-    mv_qpf as MvQpf-Sigma-mv_qpf
-pub from MvQpf.Pi use
+      }
+    abbrev pub mv_functor-cases {ℓ κ} :
+    coded = Root.Sigma.coded
+    coded = Π_coded
     inhabited as MvQpf-Pi-inhabited, mv_functor as MvQpf-Pi-mv_functor, mv_qpf as MvQpf-Pi-mv_qpf
+    inhabited as MvQpf-Sigma-inhabited, wrap-cast as MvQpf-Sigma-wrap-cast,
+    inhabited F = record { default = wrap (Root.Sigma.mk default default) }
+    inhabited F = record { default = wrap λ _. default }
+    instance abbrev pub inhabited {ℓ} :
+    instance abbrev pub inhabited {ℓ} :
+    instance abbrev pub mv_functor {ℓ} :
+    instance abbrev pub mv_functor {ℓ} :
+    instance unfoldable abbrev pub coded {ℓ} :
+    instance unfoldable abbrev pub coded {ℓ} :
+    mod _ {ℓ} {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n} where
+    mod _ {ℓ} {A : Type ℓ} {n : ℕ} {F : A → TypeVec {ℓ} n → Type ℓ} {v : TypeVec {ℓ} n} where
+    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} where
+    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} where
+    mv_functor F = record {
+    mv_functor F ⦃mfF⦄ = record {
+    mv_functor-cases F motive x h₁ =
+    mv_functor-cast x = x
+    mv_qpf as MvQpf-Sigma-mv_qpf
+    MvQpf, MvQpf-P, MvQpf-abs, MvQpf-repr, MvQpf-to_mv_functor
+    pub from mathlib.Core.Core.Sigma use coded, mk
+    unfoldable abbrev pub mv_functor-cast {ℓ κ} :
+    unfoldable abbrev pub unwrap {ℓ} :
+    unfoldable abbrev pub wrap {ℓ} :
+    unfoldable abbrev pub wrap {ℓ} :
+    unfolding Pi
+    unfolding Pi
+    unfolding Pi
+    unfolding Sigma
+    unfolding Sigma
+    unfolding Sigma
+    unwrap x α = x α
+    unwrap-cast as MvQpf-Sigma-unwrap-cast, mv_functor as MvQpf-Sigma-mv_functor,
+    wrap x = x
+    wrap x = x
+    }
+    }
+  -- Dependent product of an `n`-ary functor. The sum can range over data types like `ℕ` or over a
+  -- Dependent sum of an `n`-ary functor. The sum can range over data types like `ℕ` or over a
+  -- smaller universe of types
+  -- universe of types
+  from Pi use coded as Pi-coded
+  from Pi use inhabited as Pi-inhabited
+  from Pi use mv_functor as Pi-mv_functor, mv_qpf as Pi-mv_qpf
+  from Sigma use
+  from Sigma use coded as Sigma-coded
+  from Sigma use inhabited as Sigma-inhabited
+  Pi {A} F v = (α : A) → F α v
+  pub from mathlib.Data.Qpf.Multivariate.Basic.MvQpf use abs-map, abs-repr
+  pub from mathlib.Prelude.Basic use Sigma
+  pub mod Pi where
+  pub mod Pi where
+  pub mod Pi where
+  pub mod Sigma where
+  pub mod Sigma where
+  pub mod Sigma where
+  pub mod Sigma where
+  Sigma {A} F v = Root.Sigma λ (α : A). F α v
+  unfoldable pub Pi {ℓ} :
+  unfoldable pub Sigma {ℓ} :
+--
+-- # Dependent product and sum of QPFs are QPFs
+-- Authors: Simon Hudon
+-- Copyright (c) 2018 Simon Hudon. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Control.Functor.Multivariate use MvFunctor, MvFunctor-map
+from mathlib.Data.PFunctor.Multivariate.Basic use MvPFunctor
+from mathlib.Data.Qpf.Multivariate.Basic use
+from mathlib.Data.TypeVec use TypeVec
+from mathlib.Prelude.Base use Coded, Unwrap, Wrap, fun_ext, in_eq, in_refl, Π_coded, ℕ, ⇑, ⇓, ⟨◌⟩
+from mathlib.Prelude.Basic use Inhabited, Sigma, Sigma-coded, default
+mod Root where
+pub from MvQpf.Pi use
+pub from MvQpf.Pi use wrap-cast as MvQpf-Pi-wrap-cast, unwrap-cast as MvQpf-Pi-unwrap-cast
+pub from MvQpf.Sigma use
+pub mod MvQpf where
+pub mod MvQpf where
+unfoldable pub from MvQpf.Pi use coded as MvQpf-Pi-coded
+unfoldable pub from MvQpf.Sigma use coded as MvQpf-Sigma-coded
+use mathlib.Core.Core.Sigma
+use mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor
+use mathlib.Data.TypeVec.TypeVec

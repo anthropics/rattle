@@ -1,14 +1,104 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          (async_future f.clauses limits_panics Context output_of)
+          (async_value false (f.arguments π models))
+          (f.clauses (f.arguments π models))
+          ready
+        (async_drop f.clauses)
+        (async_future f.clauses limits_panics Context output_of)
+        (async_value false (f.arguments π models))
+        (f.clauses (f.arguments π models))
+        (fixed (after_parameters f (name_arguments f (has_all i))));
+        used;
+      (start : Self) → reaches start first pending → reaches start now result
+      by_use_about (givens e) (future_name f) (ownership f.id (hidden_definition f.derivation))
+      Cancels pending
+      hidden_definition f.derivation S.declarations
+      promises f.clauses limits_panics output_of pending is_pending (f.arguments π models)
+      WasPolled first now result
+      {Output : Type 0} (ready : Output → Poll) (first now : Self) → Poll → Type 𝓁
+      {Poll : Type 0} → (Poll → Option Output) → (start now : AsyncValue Arguments) → Poll → Type 𝓁
+      × ((output : Output) → result ≡ ready output → (start : Self) × reaches start now result)
+      → ((output : f.Output) → output_of (ready output) ≡ some output)
+      → Promises pending
+    (f : AsyncFunction)
+    (is_pending : output_of pending ≡ none) where
+    (output_of : Poll → Option f.Output) (pending : Poll)
+    absurd (false≢true (sym (λ i. (e i).0) ∙ (λ i. is_some (output_of (same i))) ∙ λ i. (e i).1))
+    AsyncFunction, after_parameters, future_name, hidden_definition, name_arguments, named_only,
+    let all = f.derivation.tables.types in
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    types_as_name, types_in_name
+    types_in_name all (types_as_name all f.types)
+    {Allowed : Type 𝓁} {is_finished : Bool} → is_finished ≡ true → is_finished ≡ false → Allowed
+    {Cause Allowed : Type 𝓁} {InTime : Type 0} → (Cause → Allowed) → Cause → InTime → Allowed
+    → (output_of : Poll → Option Output)
+    → CarriesTypes f
+    → f.generics ≡ none
+    → Goal
+    → IsHidden e f
+    → pending ≡ given
+    → UsesAbout (givens e) (future_name f) (ownership f.id (hidden_definition f.derivation))
+    → ◌≡◌ {A = Bool × Bool} (is_some (output_of pending), is_some (output_of given)) (false, true)
+    ≡ map (λ (T : TypeMeaning). named_only T.name T.IsValid) f.types
+    ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {subject : Subject} (e : Entry subject)
+  -- What an `await` knows, which is all that one poll would ensure.
+  abbrev pub future_drop : Drop (AsyncValue Arguments)
+  abbrev pub future_reaches :
+  abbrev pub WasAwaited :
+  abbrev pub WasPolled : (first now : Self) → Poll → Type 𝓁
+  carries = carries;
+  defines =
+  definition = hidden_definition f.derivation S.declarations;
+  future_drop = async_drop clauses
+  future_reaches output_of = (async_future clauses false (Unit {0}) output_of).reaches
+  is_derived = λ i.
+  made_cancels = cancels f.clauses limits_panics output_of pending is_pending (f.arguments π models)
+  made_promises =
+  pub made_cancels :
+  pub made_promises : (ready : f.Output → Poll)
+  WasAwaited {Output} ready first now result =
+  WasPolled first now result =
+-- ---- Its own future
+-- A fact outlasts the poll that learned it. So clauses get this call, and can't depend on the poll's thread.
+-- A poll may panic if the function's clauses allow that, or if it is late.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The last equation is `refl`.
 -- What a generated proof cites about futures.
-mod Citations {𝓁} where
+abbrev pub any_poll : Ends → ThisCall
+abbrev pub CarriesTypes : AsyncFunction → Type (𝓁 + 1)
+abbrev pub frame_type : (id : ℕ) (generic_args : List Concrete) → Concrete
+abbrev pub FutureValue : (Arguments : Type 0) → Type 0
+abbrev pub no_witness : Concrete
+abbrev pub read_future : (Arguments : Type 0) → (Model → Arguments) → Model → AsyncValue Arguments
+abbrev pub Truth : Type 𝓁
+any_poll π = record { ends = π; lock_limit = 0; alive = below 0; depth = bounded 0 0 }
+as_late is_over in_time = absurd (false≢true (sym in_time ∙ is_over))
+by_clauses allows cause _ = allows cause
+CarriesTypes f =
+frame_type id generic_args = instance_of id (to_args generic_args)
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
 from RattleChecker.Async.Function {𝓁} use IsHidden
 from RattleChecker.Async.Hidden {𝓁} use
-    AsyncFunction, after_parameters, future_name, hidden_definition, name_arguments, named_only,
-    types_as_name, types_in_name
 from RattleChecker.Meaning {𝓁} use TypeMeaning
 from RattleDescriptions.Calls use ThisCall
 from RattleDescriptions.Futures {𝓁} use AsyncClauses, Cancels, Drop, Promises
@@ -23,7 +113,6 @@ from RattleOwnership.Ends use Ends
 from RattleOwnership.Model use Model, nil
 from RattleOwnership.Name {𝓁} use fixed
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stage use below
 from RattleOwnership.Values use unit_type
 from RattleTriples.Measure use bounded
@@ -33,107 +122,18 @@ from std.Bool use Bool, false, false≢true, true
 from std.List use List, map
 from std.Option use Option, none, some
 from std.Path use sym, ◌∙◌, ◌≡◌
-
--- A fact outlasts the poll that learned it. So clauses get this call, and can't depend on the poll's thread.
-abbrev pub any_poll : Ends → ThisCall
-any_poll π = record { ends = π; lock_limit = 0; alive = below 0; depth = bounded 0 0 }
-
-mod _ {Self Poll : Type 0} (reaches : Self → Self → Poll → Type 𝓁) (pending : Poll) where
-  abbrev pub WasPolled : (first now : Self) → Poll → Type 𝓁
-  WasPolled first now result =
-      (start : Self) → reaches start first pending → reaches start now result
-
-  -- What an `await` knows, which is all that one poll would ensure.
-  abbrev pub WasAwaited :
-      {Output : Type 0} (ready : Output → Poll) (first now : Self) → Poll → Type 𝓁
-  WasAwaited {Output} ready first now result =
-      WasPolled first now result
-      × ((output : Output) → result ≡ ready output → (start : Self) × reaches start now result)
-
--- The last equation is `refl`.
-pub not_yet_ready : {Poll Output : Type 0} {Goal : Type 𝓁} {pending given : Poll}
-    → pending ≡ given
-    → (output_of : Poll → Option Output)
-    → ◌≡◌ {A = Bool × Bool} (is_some (output_of pending), is_some (output_of given)) (false, true)
-    → Goal
-not_yet_ready same output_of e =
-    absurd (false≢true (sym (λ i. (e i).0) ∙ (λ i. is_some (output_of (same i))) ∙ λ i. (e i).1))
-
--- A poll may panic if the function's clauses allow that, or if it is late.
-pub by_clauses :
-    {Cause Allowed : Type 𝓁} {InTime : Type 0} → (Cause → Allowed) → Cause → InTime → Allowed
-by_clauses allows cause _ = allows cause
-
-pub as_late :
-    {Allowed : Type 𝓁} {is_finished : Bool} → is_finished ≡ true → is_finished ≡ false → Allowed
-as_late is_over in_time = absurd (false≢true (sym in_time ∙ is_over))
-
--- ---- Its own future
-
-abbrev pub no_witness : Concrete
-no_witness = unit_type
-
-abbrev pub frame_type : (id : ℕ) (generic_args : List Concrete) → Concrete
-frame_type id generic_args = instance_of id (to_args generic_args)
-
-abbrev pub FutureValue : (Arguments : Type 0) → Type 0
 FutureValue Arguments = AsyncValue Arguments
-
-abbrev pub read_future : (Arguments : Type 0) → (Model → Arguments) → Model → AsyncValue Arguments
-read_future _ reader = decode_future (λ _. reader) λ _. nil
-
-abbrev pub Truth : Type 𝓁
-Truth = Unit {𝓁}
-
-abbrev pub CarriesTypes : AsyncFunction → Type (𝓁 + 1)
-CarriesTypes f =
-    let all = f.derivation.tables.types in
-    types_in_name all (types_as_name all f.types)
-    ≡ map (λ (T : TypeMeaning). named_only T.name T.IsValid) f.types
-
-pub its_own_type :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {subject : Subject} (e : Entry subject)
-    (f : AsyncFunction)
-    → f.generics ≡ none
-    → UsesAbout (givens e) (future_name f) (ownership f.id (hidden_definition f.derivation))
-    → CarriesTypes f
-    → IsHidden e f
 its_own_type ⦃S = S⦄ e f has_all used carries = record {
-  definition = hidden_definition f.derivation S.declarations;
-  defines =
-      by_use_about (givens e) (future_name f) (ownership f.id (hidden_definition f.derivation))
-        used;
-  is_derived = λ i.
-      hidden_definition f.derivation S.declarations
-        (fixed (after_parameters f (name_arguments f (has_all i))));
-  carries = carries;
-}
-
 mod _ (Arguments Output : Type 0) (clauses : Arguments → AsyncClauses Output) where
-  abbrev pub future_reaches :
-      {Poll : Type 0} → (Poll → Option Output) → (start now : AsyncValue Arguments) → Poll → Type 𝓁
-  future_reaches output_of = (async_future clauses false (Unit {0}) output_of).reaches
-
-  abbrev pub future_drop : Drop (AsyncValue Arguments)
-  future_drop = async_drop clauses
-
 mod _ (f : AsyncFunction) (π : Ends) (models : Model) {Context Poll : Type 0} (limits_panics : Bool)
-    (output_of : Poll → Option f.Output) (pending : Poll)
-    (is_pending : output_of pending ≡ none) where
-  pub made_promises : (ready : f.Output → Poll)
-      → ((output : f.Output) → output_of (ready output) ≡ some output)
-      → Promises pending
-          (async_future f.clauses limits_panics Context output_of)
-          (f.clauses (f.arguments π models))
-          ready
-          (async_value false (f.arguments π models))
-  made_promises =
-      promises f.clauses limits_panics output_of pending is_pending (f.arguments π models)
-
-  pub made_cancels :
-      Cancels pending
-        (async_future f.clauses limits_panics Context output_of)
-        (f.clauses (f.arguments π models))
-        (async_drop f.clauses)
-        (async_value false (f.arguments π models))
-  made_cancels = cancels f.clauses limits_panics output_of pending is_pending (f.arguments π models)
+mod _ {Self Poll : Type 0} (reaches : Self → Self → Poll → Type 𝓁) (pending : Poll) where
+mod Citations {𝓁} where
+no_witness = unit_type
+not_yet_ready same output_of e =
+pub as_late :
+pub by_clauses :
+pub its_own_type :
+pub not_yet_ready : {Poll Output : Type 0} {Goal : Type 𝓁} {pending given : Poll}
+read_future _ reader = decode_future (λ _. reader) λ _. nil
+Truth = Unit {𝓁}
+}

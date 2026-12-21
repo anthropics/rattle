@@ -1,18 +1,203 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            page ≔ intrinsic map_pages [ word 4096 ]
+            ⨾ entry ≔ function_pointer (function 1 [])
+            ⨾ name_cells page x y z (main x y z a b nothing),
+            ⨾ started ≔ intrinsic spawn [ copy entry, copy page, constant (int u64) 0 ]
+            ⨾ store (at page long) (constant long 0)
+          page ≔ intrinsic map_pages [ word 4096 ]
+          λ page entry started x y z a b nothing.
+          λ page x y z a b nothing. name_cells page x y z (child x y z a b nothing) ]
+          ⨾ entry ≔ function_pointer (function 1 [])
+          ⨾ return (copy started)
+          ⨾ skip,
+          ⨾ started ≔ intrinsic spawn [ copy entry, copy page, stack_size ]
+        (λ x _ _ a _ _. attempt x a (return (copy a) ⨾ skip))
+        [ copy cell, constant long 0, one ] in
+        fn [ raw_pointer ] unit [ non_null, non_null, non_null, long, long, unit ]
+        fn [ raw_pointer ] unit [] λ _. finish ]
+        nothing ≔ intrinsic (atomic_store acquire_release (int u8)) [ copy x, constant (int u8) 1 ]
+        nothing ≔ intrinsic unmap_pages [ copy x, word 4096 ] ⨾ return one ⨾ skip)
+        nothing ≔ release message one ⨾ nothing ≔ release flag one ⨾ finish
+        nothing ≔ release x one
+        nothing ≔ release y one
+        spin a (acquire flag) ⨾ a ≔ load (at message long) ⨾ return (copy a) ⨾ skip)
+        store (at message long) (constant long 42) ⨾ nothing ≔ release flag one ⨾ finish
+        λ x _ _ a _ _. attempt x a finish)
+        ⨾ a ≔ acquire x
+        ⨾ a ≔ acquire y
+        ⨾ a ≔ binary (add strict) long (copy a) (copy b)
+        ⨾ a ≔ binary (add strict) long (copy a) one
+        ⨾ finish
+        ⨾ nothing ≔ between
+        ⨾ nothing ≔ between
+        ⨾ nothing ≔ release z (copy a)
+        ⨾ return (copy a)
+        ⨾ return one
+        ⨾ skip)
+        ⨾ skip)
+        ⨾ spin b (acquire z)
+      (first_memory whole (no_scripts whole))
+      (store_buffering (intrinsic fence []))
+      (two_threads
+      (two_threads plain_reader λ x _ _ _ _ nothing. nothing ≔ release x one ⨾ finish)
+      (variable ≔ read ⨾ switch (copy variable) (arm [ 0 ] skip (otherwise (exit 1 ⨾ skip))) ⨾ skip)
+      (λ message flag _ a _ _.
+      (λ message flag _ a _ _. a ≔ acquire flag ⨾ a ≔ acquire message ⨾ return (copy a) ⨾ skip)
+      (λ x _ _ _ _ nothing.
+      (λ x _ _ _ _ nothing.
+      (λ x y z a b nothing.
+      [ (0, 0), (0, 0), (0, 0), (1, 0), (1, 1), (1, 0) ]
+      [ (0, 0), (1, 0), (1, 0), (0, 1) ]
+      [ fn [] bool [ raw_pointer, non_null, bool ] λ page entry started.
+      [ fn [] long [ raw_pointer, non_null, bool, non_null, non_null, non_null, long, long, unit ]
+      a ≔ intrinsic (compare_exchange acquire_release long) [ copy x, constant long 0, one ]
+      by_running whole (no_scripts whole) (first_call whole []) schedule (outcome, trace) found;
+      faulted []
+      none
+      none
+      Rvalue.intrinsic (compare_exchange acquire_release long)
+      Rvalue.intrinsic (fetch (add wrapping) acquire_release long) [ copy cell, one ] in
+      λ (index : ℕ). Rvalue.address_of (element_of (at page (array long 3)) (word index)) in
+      λ message flag _ _ _ nothing.
+      λ message flag _ _ _ nothing.
+      λ x _ _ a _ _. a ≔ acquire x ⨾ finish
+      λ x _ _ a _ _. a ≔ acquire x ⨾ finish
+      λ x _ _ a _ _. a ≔ increment x ⨾ finish
+      λ x _ _ a _ _. a ≔ lock x ⨾ finish
+      λ x y z a _ nothing.
+      ⨾ rest in
+      ⨾ switch (copy a) (arm [ 0 ] (a ≔ load (at x long) ⨾ skip) (otherwise skip))
+    atomic_store, binary, block, bool, compare_exchange, constant, copy, element_of, exit, fence,
+    Body, Local, Operand, Rvalue, Statement, acquire_release, add, arm, array, atomic_load,
+    ending_from whole (no_scripts whole) (first_call whole []) schedule
+    fetch, function, function_pointer, int, intrinsic, load, loop, map_pages, non_null, operand,
+    Finds
+    Finds
+    Finds atomic_message [ (0, 0), (1, 0), (1, 0), (0, 0), (0, 1) ] none
+    let attempt = λ (x a : Local) (rest : Body).
+    let cell =
+    let increment = λ (cell : Local).
+    let lock = λ (cell : Local).
+    loop
+    otherwise, raw_pointer, return, skip, spawn, store, strict, switch, u64, u8, unit, unmap_pages,
+    program x86_64 []
+    program x86_64 []
+    Scheduled
+    Scheduled (store_buffering (intrinsic fence [])) (returned (number 2)) []
+    Scheduled (two_threads plain_reader λ x _ _ _ _ _. store (at x long) one ⨾ finish) faulted []
+    Scheduled (with_stack (constant long 0)) (returned (bool true)) []
+    scheduled {outcome = returned (number 2)} {trace = []} [ (0, 0), (1, 0) ] refl
+    two_threads
+    two_threads
+    two_threads
+    two_threads
+    two_threads
+    two_threads (λ x _ _ a _ _. a ≔ increment x ⨾ a ≔ load (at x long) ⨾ return (copy a) ⨾ skip)
+    two_threads (λ x _ _ a _ _. a ≔ lock x ⨾ return (copy a) ⨾ skip)
+    wrapping, ◌⨾◌
+    x ≔ cell 0 ⨾ y ≔ cell 1 ⨾ z ≔ cell 2 ⨾ rest
+    × Scheduled (with_stack (constant long 65536)) (returned (bool true)) []
+    → Finds whole schedule (some (outcome, trace))
+    → Scheduled whole outcome trace
+    ≡ found
+    ⨾ skip)
+  possible : MayEnd whole (first_call whole []) outcome trace
+  possible =
+-- `main` frees the page without having seen the child's last use of it.
+-- `main` maps a zeroed page, writes to it and starts the child.
+-- `main` reads the old flag once, although the child has set it.
+-- `main` returns whether the child started.
+-- A thread's code, given pointers to three shared numbers, two variables and a unit variable.
+-- Both threads try to take a lock.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
--- Threads and atomics. A schedule lists turns as `(thread, hint)`, and an atomic's
+-- Each thread sets its own flag and reads the other's. `main` returns the sum of the two reads plus
 -- hint is how many of the latest messages it passes over.
-
+-- Message passing with atomic data. Once `main` has seen the flag, the old data is out of reach.
+-- one, which no interleaving could make 1.
+-- SPDX-License-Identifier: Apache-2.0
+-- The child writes some data and then sets a flag, which `main` waits for.
+-- Threads and atomics. A schedule lists turns as `(thread, hint)`, and an atomic's
+-- while read == 0 {}
+-- Whoever takes the lock reads the word plainly. The loser can't write, so it can't race with that.
+a_stack_size_is_a_u64 : Scheduled (with_stack (constant (int u8) 1)) faulted []
+a_stack_size_is_a_u64 = scheduled [] refl
+abbrev acquire : Local → Rvalue
+abbrev atomic_message : Program
+abbrev contended : Program
+abbrev counting : Program
+abbrev early_free : Program
+abbrev finish : Body
+abbrev message_passing : Program
+abbrev mixed_sizes : Program
+abbrev one : Operand
+abbrev plain_reader : Code
+abbrev pub Code : Type 0
+abbrev pub Finds : Program → Schedule → Option (Outcome × List Event) → Type 0
+abbrev pub name_cells : (page x y z : Local) → Body → Body
+abbrev pub two_threads : (main child : Code) → Program
+abbrev release : Local → Operand → Rvalue
+abbrev spin : (variable : Local) (read : Rvalue) → Statement
+abbrev store_buffering : (between : Rvalue) → Program
+abbrev with_stack : (stack_size : Operand) → Program
+acquire cell = intrinsic (atomic_load acquire_release long) [ copy cell ]
+any_stack_size_may_start :
+any_stack_size_may_start = (scheduled [ (0, 0), (1, 0) ] refl, scheduled [ (0, 0), (1, 0) ] refl)
+atomic_message =
+both_increments_count : Scheduled counting (returned (number 2)) []
+both_increments_count =
+both_read_zero : Scheduled (store_buffering (operand (constant unit 0))) (returned (number 1)) []
+both_read_zero = scheduled [ (0, 0), (0, 0), (0, 0), (1, 0), (1, 1), (1, 0) ] refl
+Code = (x y z a b nothing : Local) → Body
+contended =
+counting =
+early_free =
+early_free_races : Scheduled early_free faulted []
+early_free_races = scheduled [ (0, 0), (1, 0) ] refl
+fences_refuse_that :
+fences_refuse_that = refl
+Finds whole schedule found =
+finish = return (constant unit 0) ⨾ skip
 from Prim.Native.Nat use ℕ
 from RattleDenotation.Platform use Event
 from RattleDenotation.Program use Program
 from RattleLanguage.Syntax use
-    Body, Local, Operand, Rvalue, Statement, acquire_release, add, arm, array, atomic_load,
-    atomic_store, binary, block, bool, compare_exchange, constant, copy, element_of, exit, fence,
-    fetch, function, function_pointer, int, intrinsic, load, loop, map_pages, non_null, operand,
-    otherwise, raw_pointer, return, skip, spawn, store, strict, switch, u64, u8, unit, unmap_pages,
-    wrapping, ◌⨾◌
 from RattleLanguage.Target use x86_64
 from RattleLanguage.Value use bool, int, unit
 from RattleMachine.Machine use MayEnd, Outcome, faulted, returned
@@ -23,222 +208,37 @@ from std.Bool use true
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
-
-abbrev pub Finds : Program → Schedule → Option (Outcome × List Event) → Type 0
-Finds whole schedule found =
-    ending_from whole (no_scripts whole) (first_call whole []) schedule
-      (first_memory whole (no_scripts whole))
-    ≡ found
-
-pub record Scheduled (whole : Program) (outcome : Outcome) (trace : List Event) : Type 0 where
-  possible : MayEnd whole (first_call whole []) outcome trace
-
-pub scheduled : {whole : Program} {outcome : Outcome} {trace : List Event} (schedule : Schedule)
-    → Finds whole schedule (some (outcome, trace))
-    → Scheduled whole outcome trace
-scheduled {whole} {outcome} {trace} schedule found = record {
-  possible =
-      by_running whole (no_scripts whole) (first_call whole []) schedule (outcome, trace) found;
-}
-
--- A thread's code, given pointers to three shared numbers, two variables and a unit variable.
-abbrev pub Code : Type 0
-Code = (x y z a b nothing : Local) → Body
-
-abbrev pub name_cells : (page x y z : Local) → Body → Body
-name_cells page x y z rest =
-    let cell =
-      λ (index : ℕ). Rvalue.address_of (element_of (at page (array long 3)) (word index)) in
-    x ≔ cell 0 ⨾ y ≔ cell 1 ⨾ z ≔ cell 2 ⨾ rest
-
--- `main` maps a zeroed page, writes to it and starts the child.
-abbrev pub two_threads : (main child : Code) → Program
-two_threads main child =
-    program x86_64 []
-      [ fn [] long [ raw_pointer, non_null, bool, non_null, non_null, non_null, long, long, unit ]
-          λ page entry started x y z a b nothing.
-            page ≔ intrinsic map_pages [ word 4096 ]
-            ⨾ store (at page long) (constant long 0)
-            ⨾ entry ≔ function_pointer (function 1 [])
-            ⨾ started ≔ intrinsic spawn [ copy entry, copy page, constant (int u64) 0 ]
-            ⨾ name_cells page x y z (main x y z a b nothing),
-        fn [ raw_pointer ] unit [ non_null, non_null, non_null, long, long, unit ]
-          λ page x y z a b nothing. name_cells page x y z (child x y z a b nothing) ]
-
-abbrev acquire : Local → Rvalue
-acquire cell = intrinsic (atomic_load acquire_release long) [ copy cell ]
-
-abbrev release : Local → Operand → Rvalue
-release cell value = intrinsic (atomic_store acquire_release long) [ copy cell, value ]
-
-abbrev one : Operand
-one = constant long 1
-
-abbrev finish : Body
-finish = return (constant unit 0) ⨾ skip
-
--- while read == 0 {}
-abbrev spin : (variable : Local) (read : Rvalue) → Statement
-spin variable read = block (
-    loop
-      (variable ≔ read ⨾ switch (copy variable) (arm [ 0 ] skip (otherwise (exit 1 ⨾ skip))) ⨾ skip)
-    ⨾ skip)
-
--- The child writes some data and then sets a flag, which `main` waits for.
-abbrev message_passing : Program
-message_passing =
-    two_threads
-      (λ message flag _ a _ _.
-        spin a (acquire flag) ⨾ a ≔ load (at message long) ⨾ return (copy a) ⨾ skip)
-      λ message flag _ _ _ nothing.
-        store (at message long) (constant long 42) ⨾ nothing ≔ release flag one ⨾ finish
-
--- `main` reads the old flag once, although the child has set it.
-message_arrives : Scheduled message_passing (returned (number 42)) []
-message_arrives = scheduled [ (0, 0), (1, 0), (0, 1) ] refl
-
--- `main` returns whether the child started.
-abbrev with_stack : (stack_size : Operand) → Program
-with_stack stack_size =
-    program x86_64 []
-      [ fn [] bool [ raw_pointer, non_null, bool ] λ page entry started.
-          page ≔ intrinsic map_pages [ word 4096 ]
-          ⨾ entry ≔ function_pointer (function 1 [])
-          ⨾ started ≔ intrinsic spawn [ copy entry, copy page, stack_size ]
-          ⨾ return (copy started)
-          ⨾ skip,
-        fn [ raw_pointer ] unit [] λ _. finish ]
-
-any_stack_size_may_start :
-    Scheduled (with_stack (constant long 0)) (returned (bool true)) []
-    × Scheduled (with_stack (constant long 65536)) (returned (bool true)) []
-any_stack_size_may_start = (scheduled [ (0, 0), (1, 0) ] refl, scheduled [ (0, 0), (1, 0) ] refl)
-
-a_stack_size_is_a_u64 : Scheduled (with_stack (constant (int u8) 1)) faulted []
-a_stack_size_is_a_u64 = scheduled [] refl
-
-abbrev plain_reader : Code
-plain_reader x _ _ a _ _ = a ≔ load (at x long) ⨾ return (copy a) ⨾ skip
-
-plain_accesses_race :
-    Scheduled (two_threads plain_reader λ x _ _ _ _ _. store (at x long) one ⨾ finish) faulted []
-plain_accesses_race = scheduled [ (0, 0), (1, 0) ] refl
-
-plain_races_with_atomic :
-    Scheduled
-      (two_threads plain_reader λ x _ _ _ _ nothing. nothing ≔ release x one ⨾ finish)
-      faulted []
-plain_races_with_atomic = scheduled [ (0, 0), (1, 0) ] refl
-
--- Message passing with atomic data. Once `main` has seen the flag, the old data is out of reach.
-abbrev atomic_message : Program
-atomic_message =
-    two_threads
-      (λ message flag _ a _ _. a ≔ acquire flag ⨾ a ≔ acquire message ⨾ return (copy a) ⨾ skip)
-      λ message flag _ _ _ nothing.
-        nothing ≔ release message one ⨾ nothing ≔ release flag one ⨾ finish
-
-old_flag_and_old_data : Scheduled atomic_message (returned (number 0)) []
-old_flag_and_old_data = scheduled [ (0, 0), (1, 0), (1, 0), (0, 1), (0, 1) ] refl
-
-new_flag_and_old_data_is_refused :
-    Finds atomic_message [ (0, 0), (1, 0), (1, 0), (0, 0), (0, 1) ] none
-new_flag_and_old_data_is_refused = refl
-
--- Each thread sets its own flag and reads the other's. `main` returns the sum of the two reads plus
--- one, which no interleaving could make 1.
-abbrev store_buffering : (between : Rvalue) → Program
-store_buffering between =
-    two_threads
-      (λ x y z a b nothing.
-        nothing ≔ release x one
-        ⨾ nothing ≔ between
-        ⨾ a ≔ acquire y
-        ⨾ spin b (acquire z)
-        ⨾ a ≔ binary (add strict) long (copy a) (copy b)
-        ⨾ return (copy a)
-        ⨾ skip)
-      λ x y z a _ nothing.
-        nothing ≔ release y one
-        ⨾ nothing ≔ between
-        ⨾ a ≔ acquire x
-        ⨾ a ≔ binary (add strict) long (copy a) one
-        ⨾ nothing ≔ release z (copy a)
-        ⨾ finish
-
-both_read_zero : Scheduled (store_buffering (operand (constant unit 0))) (returned (number 1)) []
-both_read_zero = scheduled [ (0, 0), (0, 0), (0, 0), (1, 0), (1, 1), (1, 0) ] refl
-
-fences_refuse_that :
-    Finds
-      (store_buffering (intrinsic fence []))
-      [ (0, 0), (0, 0), (0, 0), (1, 0), (1, 1), (1, 0) ]
-      none
-fences_refuse_that = refl
-
-with_fences_one_sees_the_other :
-    Scheduled (store_buffering (intrinsic fence [])) (returned (number 2)) []
-with_fences_one_sees_the_other = scheduled [ (0, 0), (0, 0), (0, 0), (1, 0), (1, 0), (1, 0) ] refl
-
--- Both threads try to take a lock.
-abbrev contended : Program
-contended =
-    let lock = λ (cell : Local).
-      Rvalue.intrinsic (compare_exchange acquire_release long)
-        [ copy cell, constant long 0, one ] in
-    two_threads (λ x _ _ a _ _. a ≔ lock x ⨾ return (copy a) ⨾ skip)
-      λ x _ _ a _ _. a ≔ lock x ⨾ finish
-
-second_locker_fails : Scheduled contended (returned (number 1)) []
-second_locker_fails = scheduled [ (0, 0), (1, 0) ] refl
-
 locking_twice_is_refused : Finds contended [ (0, 0), (1, 0), (0, 1) ] none
 locking_twice_is_refused = refl
-
--- Whoever takes the lock reads the word plainly. The loser can't write, so it can't race with that.
 losing_is_no_race :
-    let attempt = λ (x a : Local) (rest : Body).
-      a ≔ intrinsic (compare_exchange acquire_release long) [ copy x, constant long 0, one ]
-      ⨾ switch (copy a) (arm [ 0 ] (a ≔ load (at x long) ⨾ skip) (otherwise skip))
-      ⨾ rest in
-    Finds
-      (two_threads
-        (λ x _ _ a _ _. attempt x a (return (copy a) ⨾ skip))
-        λ x _ _ a _ _. attempt x a finish)
-      [ (0, 0), (1, 0), (1, 0), (0, 1) ]
-      none
 losing_is_no_race = refl
-
-abbrev counting : Program
-counting =
-    let increment = λ (cell : Local).
-      Rvalue.intrinsic (fetch (add wrapping) acquire_release long) [ copy cell, one ] in
-    two_threads (λ x _ _ a _ _. a ≔ increment x ⨾ a ≔ load (at x long) ⨾ return (copy a) ⨾ skip)
-      λ x _ _ a _ _. a ≔ increment x ⨾ finish
-
-both_increments_count : Scheduled counting (returned (number 2)) []
-both_increments_count =
-    scheduled {outcome = returned (number 2)} {trace = []} [ (0, 0), (1, 0) ] refl
-
-abbrev mixed_sizes : Program
+message_arrives : Scheduled message_passing (returned (number 42)) []
+message_arrives = scheduled [ (0, 0), (1, 0), (0, 1) ] refl
+message_passing =
 mixed_sizes =
-    two_threads
-      (λ x _ _ _ _ nothing.
-        nothing ≔ intrinsic (atomic_store acquire_release (int u8)) [ copy x, constant (int u8) 1 ]
-        ⨾ return one
-        ⨾ skip)
-      λ x _ _ a _ _. a ≔ acquire x ⨾ finish
-
 mixed_sizes_race : Scheduled mixed_sizes faulted []
 mixed_sizes_race = scheduled [ (0, 0), (1, 0) ] refl
-
--- `main` frees the page without having seen the child's last use of it.
-abbrev early_free : Program
-early_free =
-    two_threads
-      (λ x _ _ _ _ nothing.
-        nothing ≔ intrinsic unmap_pages [ copy x, word 4096 ] ⨾ return one ⨾ skip)
-      λ x _ _ a _ _. a ≔ acquire x ⨾ finish
-
-early_free_races : Scheduled early_free faulted []
-early_free_races = scheduled [ (0, 0), (1, 0) ] refl
+name_cells page x y z rest =
+new_flag_and_old_data_is_refused :
+new_flag_and_old_data_is_refused = refl
+old_flag_and_old_data : Scheduled atomic_message (returned (number 0)) []
+old_flag_and_old_data = scheduled [ (0, 0), (1, 0), (1, 0), (0, 1), (0, 1) ] refl
+one = constant long 1
+plain_accesses_race :
+plain_accesses_race = scheduled [ (0, 0), (1, 0) ] refl
+plain_races_with_atomic :
+plain_races_with_atomic = scheduled [ (0, 0), (1, 0) ] refl
+plain_reader x _ _ a _ _ = a ≔ load (at x long) ⨾ return (copy a) ⨾ skip
+pub record Scheduled (whole : Program) (outcome : Outcome) (trace : List Event) : Type 0 where
+pub scheduled : {whole : Program} {outcome : Outcome} {trace : List Event} (schedule : Schedule)
+release cell value = intrinsic (atomic_store acquire_release long) [ copy cell, value ]
+scheduled {whole} {outcome} {trace} schedule found = record {
+second_locker_fails : Scheduled contended (returned (number 1)) []
+second_locker_fails = scheduled [ (0, 0), (1, 0) ] refl
+spin variable read = block (
+store_buffering between =
+two_threads main child =
+with_fences_one_sees_the_other :
+with_fences_one_sees_the_other = scheduled [ (0, 0), (0, 0), (0, 0), (1, 0), (1, 0), (1, 0) ] refl
+with_stack stack_size =
+}

@@ -1,40 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Composition`.
 
-pub from mathlib.Analysis.Analytic.Composition.Composition use
-    blocks_fun-sigma_composition_aux, length-gather, length-sigma_composition_aux,
-    sigma-Composition-eq_iff, sigma-pi-Composition-eq_iff, size_up_to-size_up_to-add
-unfoldable pub from mathlib.Analysis.Analytic.Composition.Composition use
-    gather, sigma_composition_aux, sigma_equiv_sigma_pi
-pub from mathlib.Combinatorics.Enumerative.Composition use Composition
-pub from mathlib.Combinatorics.Enumerative.Composition.Composition use
-    Disjoint-range, Monotone-size_up_to, append-blocks, blocks-eq-nil, blocks-le, blocks-length,
+
+    append, blocks_fin_equiv, boundaries, boundary, cast, decidable_eq-dec_eq, embedding, index,
     blocks-pos, blocks-pos', blocks-sum, blocks_fun, blocks_fun-le, blocks_fun-mem-blocks,
+    blocks_fun-sigma_composition_aux, length-gather, length-sigma_composition_aux,
     blocks_fun_congr, boundary-last, boundary-zero, card, card-boundaries-eq-succ-length,
     cast-blocks, cast-eq-cast, cast-heq, cast_rfl, coded, coe-embedding, coe-inv_embedding,
     decidable_eq, embedding-comp-inv, eq-ones_iff, eq-ones_iff_le-length, eq-ones_iff_length,
+    Disjoint-range, Monotone-size_up_to, append-blocks, blocks-eq-nil, blocks-le, blocks-length,
     eq-single_iff_length, ext, ext_iff, index-embedding, index_exists, inhabited,
+    gather, sigma_composition_aux, sigma_equiv_sigma_pi
+    inv_embedding, ones, rec_on_append_single, rec_on_single_append, reverse, size_up_to,
     inv_embedding-comp, length, length-eq-zero, length-le, length-pos_iff, length-pos_of_pos,
     lt-size_up_to-index-succ, mem-range-embedding, mem-range-embedding_iff,
-    mem-range-embedding_iff', mk, ne-ones_iff, ne-single_iff, of_fn-blocks_fun, one-le-blocks,
-    one-le-blocks', one-le-blocks_fun, ones-blocks, ones-blocks_fun, ones-embedding, ones-length,
-    ones-size_up_to, order_emb_of_fin-boundaries, prod-prod_apply_embedding, reverse-Bijective,
-    reverse-Injective, reverse-Involutive, reverse-Surjective, reverse-append, reverse-blocks,
-    reverse-eq-ones, reverse-eq-single, reverse-ones, reverse-reverse, reverse-single, reverse_inj,
-    sigma-eq_iff_blocks-eq, single, single-blocks, single-blocks_fun, single-embedding,
-    single-length, size_up_to-StrictMono, size_up_to-index-le, size_up_to-le, size_up_to-length,
-    size_up_to-of_length-le, size_up_to-succ, size_up_to-succ', size_up_to-zero, sum-blocks_fun,
-    sum-sum_apply_embedding, to_composition_as_set-blocks, to_composition_as_set-boundaries,
-    to_composition_as_set-length
-unfoldable pub from mathlib.Combinatorics.Enumerative.Composition.Composition use
-    append, blocks_fin_equiv, boundaries, boundary, cast, decidable_eq-dec_eq, embedding, index,
-    inv_embedding, ones, rec_on_append_single, rec_on_single_append, reverse, size_up_to,
-    to_composition_as_set
-
--- ── rulesets
-pub ruleset simps = (mathlib.Combinatorics.Enumerative.Composition.Composition.append-blocks,
     mathlib.Combinatorics.Enumerative.Composition.Composition.blocks-eq-nil,
     mathlib.Combinatorics.Enumerative.Composition.Composition.blocks-pos',
     mathlib.Combinatorics.Enumerative.Composition.Composition.blocks_fun-le,
@@ -72,3 +50,25 @@ pub ruleset simps = (mathlib.Combinatorics.Enumerative.Composition.Composition.a
     mathlib.Combinatorics.Enumerative.Composition.Composition.to_composition_as_set-blocks,
     mathlib.Combinatorics.Enumerative.Composition.Composition.to_composition_as_set-boundaries,
     mathlib.Combinatorics.Enumerative.Composition.Composition.to_composition_as_set-length)
+    mem-range-embedding_iff', mk, ne-ones_iff, ne-single_iff, of_fn-blocks_fun, one-le-blocks,
+    one-le-blocks', one-le-blocks_fun, ones-blocks, ones-blocks_fun, ones-embedding, ones-length,
+    ones-size_up_to, order_emb_of_fin-boundaries, prod-prod_apply_embedding, reverse-Bijective,
+    reverse-eq-ones, reverse-eq-single, reverse-ones, reverse-reverse, reverse-single, reverse_inj,
+    reverse-Injective, reverse-Involutive, reverse-Surjective, reverse-append, reverse-blocks,
+    sigma-Composition-eq_iff, sigma-pi-Composition-eq_iff, size_up_to-size_up_to-add
+    sigma-eq_iff_blocks-eq, single, single-blocks, single-blocks_fun, single-embedding,
+    single-length, size_up_to-StrictMono, size_up_to-index-le, size_up_to-le, size_up_to-length,
+    size_up_to-of_length-le, size_up_to-succ, size_up_to-succ', size_up_to-zero, sum-blocks_fun,
+    sum-sum_apply_embedding, to_composition_as_set-blocks, to_composition_as_set-boundaries,
+    to_composition_as_set
+    to_composition_as_set-length
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `Composition`.
+-- ── rulesets
+pub from mathlib.Analysis.Analytic.Composition.Composition use
+pub from mathlib.Combinatorics.Enumerative.Composition use Composition
+pub from mathlib.Combinatorics.Enumerative.Composition.Composition use
+pub ruleset simps = (mathlib.Combinatorics.Enumerative.Composition.Composition.append-blocks,
+unfoldable pub from mathlib.Analysis.Analytic.Composition.Composition use
+unfoldable pub from mathlib.Combinatorics.Enumerative.Composition.Composition use

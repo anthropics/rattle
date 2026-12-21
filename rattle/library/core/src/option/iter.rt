@@ -1,173 +1,173 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Iterating over an option.
 
-use crate::iter::hints;
-use crate::marker::Model;
 
-#[derive(Clone, Drop)]
-pub struct IntoIter<T> {
-    pub(crate) rest: Option<T>,
-}
 
-/// A contract sees the list of what is left.
-impl<T> Model for IntoIter<T> {
-    ghost Value = { List T };
-    ghost IntoIter = { λ rest. specs.iter.listed rest };
-}
 
-pub type Iter<'a, T> = IntoIter<&'a T>;
-pub type IterMut<'a, T> = IntoIter<&'a mut T>;
 
-impl<T> IntoIterator for Option<T> {
-    type Item = T;
-    type IntoIter = IntoIter<T>;
 
-    ghost into_iter_gives = { λ it made. made ≡ specs.iter.listed it };
-    ghost sized = { specs.remaining.part_listed specs.iter.listed specs.remaining.one_value };
 
-    fn into_iter(self) -> IntoIter<T> {
-        IntoIter { rest: self }
-    }
-}
 
-impl<'a, T> IntoIterator for &'a Option<T> {
-    type Item = &'a T;
-    type IntoIter = IntoIter<&'a T>;
 
-    ghost into_iter_gives = { λ it made. specs.iter.values made ≡ specs.iter.listed it.now };
-    ghost sized = { specs.remaining.part_shared specs.iter.listed specs.remaining.one_value };
 
-    fn into_iter(self) -> IntoIter<&'a T> {
-        self.iter()
-    }
-}
 
-impl<'a, T> IntoIterator for &'a mut Option<T> {
-    type Item = &'a mut T;
-    type IntoIter = IntoIter<&'a mut T>;
 
-    ghost into_iter_gives = { specs.iter.LendsPart specs.iter.listed };
-    ghost sized = { specs.remaining.part_lent specs.iter.listed specs.remaining.one_value };
 
-    fn into_iter(self) -> IntoIter<&'a mut T> {
-        IntoIter { rest: self.as_mut() }
-    }
-}
 
-impl<'a, T, E> IntoIterator for &'a Result<T, E> {
-    type Item = &'a T;
-    type IntoIter = IntoIter<&'a T>;
 
-    ghost into_iter_gives = { λ it made. specs.iter.values made ≡ specs.iter.listed_ok it.now };
-    ghost sized = { specs.remaining.part_shared specs.iter.listed_ok specs.remaining.one_ok };
 
-    fn into_iter(self) -> IntoIter<&'a T> {
-        match self {
-            Ok(value) => IntoIter { rest: Some(value) },
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
             Err(_) => IntoIter { rest: None },
-        }
-    }
-}
-
-impl<'a, T, E> IntoIterator for &'a mut Result<T, E> {
-    type Item = &'a mut T;
-    type IntoIter = IntoIter<&'a mut T>;
-
-    ghost into_iter_gives = { specs.iter.LendsPart specs.iter.listed_ok };
-    ghost sized = { specs.remaining.part_lent specs.iter.listed_ok specs.remaining.one_ok };
-
-    fn into_iter(self) -> IntoIter<&'a mut T> {
-        match self {
-            Ok(value) => IntoIter { rest: Some(value) },
             Err(_) => IntoIter { rest: None },
-        }
-    }
-}
-
-impl<T, E: Drop> IntoIterator for Result<T, E> {
-    type Item = T;
-    type IntoIter = IntoIter<T>;
-
-    ghost into_iter_gives = { λ it made. made ≡ specs.iter.listed_ok it };
-    ghost sized = { specs.remaining.part_listed specs.iter.listed_ok specs.remaining.one_ok };
-
-    fn into_iter(self) -> IntoIter<T> {
-        match self {
-            Ok(value) => IntoIter { rest: Some(value) },
             Err(_error) => IntoIter { rest: None },
-        }
-    }
-}
-
-impl<T> Option<T> {
-    pub fn iter(&self) -> IntoIter<&T>
-        ensures { specs.iter.values result ≡ specs.iter.listed self.now }
-    {
-        match self {
-            Some(value) => IntoIter { rest: Some(value) },
             None => IntoIter { rest: None },
-        }
-    }
-
-    pub fn iter_mut(&mut self) -> IntoIter<&mut T>
+            Ok(value) => IntoIter { rest: Some(value) },
+            Ok(value) => IntoIter { rest: Some(value) },
+            Ok(value) => IntoIter { rest: Some(value) },
+            Some(value) => IntoIter { rest: Some(value) },
         ensures { specs.iter.LendsPart specs.iter.listed self result }
-    {
-        IntoIter { rest: self.as_mut() }
-    }
-}
-
-impl<T, E> Result<T, E> {
-    pub fn iter(&self) -> IntoIter<&T>
-        ensures { specs.iter.values result ≡ specs.iter.listed_ok self.now }
-    {
-        IntoIter { rest: self.as_ref().ok() }
-    }
-
-    pub fn iter_mut(&mut self) -> IntoIter<&mut T>
         ensures { specs.iter.LendsPart specs.iter.listed_ok self result }
-    {
+        ensures { specs.iter.values result ≡ specs.iter.listed self.now }
+        ensures { specs.iter.values result ≡ specs.iter.listed_ok self.now }
+        hints::exactly(if self.rest.is_some() { 1 } else { 0 })
+        if self.rest.is_some() { 1 } else { 0 }
+        IntoIter { rest: self }
+        IntoIter { rest: self.as_mut() }
+        IntoIter { rest: self.as_mut() }
+        IntoIter { rest: self.as_ref().ok() }
+        match self {
+        match self {
+        match self {
+        match self {
         self.into_iter()
-    }
-}
-
-impl<T> Iterator for IntoIter<T> {
-    type Item = T;
-
+        self.iter()
+        self.len()
+        self.rest.take()
+        self.rest.take()
+        Self: Drop,
+        }
+        }
+        }
+        }
+    fn count(self) -> usize
+    fn into_iter(self) -> IntoIter<&'a mut T> {
+    fn into_iter(self) -> IntoIter<&'a mut T> {
+    fn into_iter(self) -> IntoIter<&'a T> {
+    fn into_iter(self) -> IntoIter<&'a T> {
+    fn into_iter(self) -> IntoIter<T> {
+    fn into_iter(self) -> IntoIter<T> {
+    fn len(&self) -> usize {
+    fn next(&mut self) -> Option<T> {
+    fn next_back(&mut self) -> Option<T> {
+    fn size_hint(&self) -> (usize, Option<usize>) {
+    ghost into_iter_gives = { specs.iter.LendsPart specs.iter.listed };
+    ghost into_iter_gives = { specs.iter.LendsPart specs.iter.listed_ok };
+    ghost into_iter_gives = { λ it made. made ≡ specs.iter.listed it };
+    ghost into_iter_gives = { λ it made. made ≡ specs.iter.listed_ok it };
+    ghost into_iter_gives = { λ it made. specs.iter.values made ≡ specs.iter.listed it.now };
+    ghost into_iter_gives = { λ it made. specs.iter.values made ≡ specs.iter.listed_ok it.now };
+    ghost IntoIter = { λ rest. specs.iter.listed rest };
+    ghost len_gives = { λ it len. len ≡ length it };
+    ghost next_back_gives = { specs.iter.Lifted specs.iter.YieldsLast };
     ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
     ghost remaining = { specs.remaining.from_first λ it. it };
-    ghost weighs = { specs.remaining.weighed_from_first };
-
-    fn next(&mut self) -> Option<T> {
-        self.rest.take()
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        hints::exactly(if self.rest.is_some() { 1 } else { 0 })
-    }
-
-    fn count(self) -> usize
-    where
-        Self: Drop,
-    {
-        self.len()
-    }
-}
-
-impl<T> DoubleEndedIterator for IntoIter<T> {
-    ghost next_back_gives = { specs.iter.Lifted specs.iter.YieldsLast };
     ghost remaining_back = { specs.remaining.from_last λ it. it };
-
-    fn next_back(&mut self) -> Option<T> {
-        self.rest.take()
+    ghost sized = { specs.remaining.part_lent specs.iter.listed specs.remaining.one_value };
+    ghost sized = { specs.remaining.part_lent specs.iter.listed_ok specs.remaining.one_ok };
+    ghost sized = { specs.remaining.part_listed specs.iter.listed specs.remaining.one_value };
+    ghost sized = { specs.remaining.part_listed specs.iter.listed_ok specs.remaining.one_ok };
+    ghost sized = { specs.remaining.part_shared specs.iter.listed specs.remaining.one_value };
+    ghost sized = { specs.remaining.part_shared specs.iter.listed_ok specs.remaining.one_ok };
+    ghost Value = { List T };
+    ghost weighs = { specs.remaining.weighed_from_first };
+    pub fn iter(&self) -> IntoIter<&T>
+    pub fn iter(&self) -> IntoIter<&T>
+    pub fn iter_mut(&mut self) -> IntoIter<&mut T>
+    pub fn iter_mut(&mut self) -> IntoIter<&mut T>
+    pub(crate) rest: Option<T>,
+    type IntoIter = IntoIter<&'a mut T>;
+    type IntoIter = IntoIter<&'a mut T>;
+    type IntoIter = IntoIter<&'a T>;
+    type IntoIter = IntoIter<&'a T>;
+    type IntoIter = IntoIter<T>;
+    type IntoIter = IntoIter<T>;
+    type Item = &'a mut T;
+    type Item = &'a mut T;
+    type Item = &'a T;
+    type Item = &'a T;
+    type Item = T;
+    type Item = T;
+    type Item = T;
+    where
+    {
+    {
+    {
+    {
+    {
     }
-}
-
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Iterating over an option.
+/// A contract sees the list of what is left.
+impl<'a, T, E> IntoIterator for &'a mut Result<T, E> {
+impl<'a, T, E> IntoIterator for &'a Result<T, E> {
+impl<'a, T> IntoIterator for &'a mut Option<T> {
+impl<'a, T> IntoIterator for &'a Option<T> {
+impl<T, E: Drop> IntoIterator for Result<T, E> {
+impl<T, E> Result<T, E> {
+impl<T> DoubleEndedIterator for IntoIter<T> {
 impl<T> ExactSizeIterator for IntoIter<T> {
-    ghost len_gives = { λ it len. len ≡ length it };
-
-    fn len(&self) -> usize {
-        if self.rest.is_some() { 1 } else { 0 }
-    }
+impl<T> IntoIterator for Option<T> {
+impl<T> Iterator for IntoIter<T> {
+impl<T> Model for IntoIter<T> {
+impl<T> Option<T> {
+pub struct IntoIter<T> {
+pub type Iter<'a, T> = IntoIter<&'a T>;
+pub type IterMut<'a, T> = IntoIter<&'a mut T>;
+use crate::iter::hints;
+use crate::marker::Model;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

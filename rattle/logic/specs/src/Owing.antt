@@ -1,10 +1,42 @@
+
+
+
+
+
+
+
+
+
+    fsome c.Outcome λ y. fthread (thread_after c g y t) ⋆ c.contract.post g v ⋆ c.post g y v
+  -- Its postcondition holds whatever the outcome.
+  -- The account after the call, given the one before it.
+  -- What the callee picks, such as a new debt's name or the whole new account.
+  after = λ g y a. record a { owes = c.owes g y a.owes };
+  contract = c.contract;
+  Outcome = c.Outcome;
+  post = c.post;
+  post = λ z v. falive z.token ⋆ fchanged c z.picked z.thread v;
+  pub after : contract.Ghost → Outcome → Account → Account
+  pub contract : Contract
+  pub contract : Contract
+  pub Outcome : Type 0
+  pub Outcome : Type 0
+  pub owes : contract.Ghost → Outcome → List Obligation → List Obligation
+  pub post : contract.Ghost → Outcome → Value → Formula
+  pub post : contract.Ghost → Outcome → Value → Formula
+-- Contracts of functions that change their thread's account, as by returning a lock's guard or a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Contracts of functions that change their thread's account, as by returning a lock's guard or a
+-- The case that changes only the debts.
 -- thread's handle, or by taking one.
-
-mod Owing {κ (𝓁 ≥ κ)} where
+abbrev pub as_changing : Owing → Changing
+abbrev pub changing_spec : Changing → Row
+abbrev pub fchanged : (c : Changing) → c.contract.Ghost → Thread → Value → Formula
+abbrev pub owing_spec : Owing → Row
+abbrev pub thread_after : (c : Changing) → c.contract.Ghost → c.Outcome → Thread → Thread
+as_changing c = record {
+changing_spec c = record (row_of c.contract) {
+fchanged c g t v =
 from RattleLanguage.Value use Value
 from RattleOwnership.Formula {𝓁} use Formula, Row, falive, ◌⋆◌
 from RattleOwnership.Formula.Binders use fsome
@@ -13,42 +45,10 @@ from RattleSpecs.Forms.Picking {κ, 𝓁} use Contract, row_of
 from RattleSpecs.Thread {𝓁} use fthread
 from RattleTriples.Obligations use Obligation
 from std.List use List
-
-pub record Changing : Type (𝓁 + 1) where
-  -- Its postcondition holds whatever the outcome.
-  pub contract : Contract
-  -- What the callee picks, such as a new debt's name or the whole new account.
-  pub Outcome : Type 0
-  -- The account after the call, given the one before it.
-  pub after : contract.Ghost → Outcome → Account → Account
-  pub post : contract.Ghost → Outcome → Value → Formula
-
-abbrev pub thread_after : (c : Changing) → c.contract.Ghost → c.Outcome → Thread → Thread
-thread_after c g y t = with_account t (c.after g y (account_of t))
-
-abbrev pub fchanged : (c : Changing) → c.contract.Ghost → Thread → Value → Formula
-fchanged c g t v =
-    fsome c.Outcome λ y. fthread (thread_after c g y t) ⋆ c.contract.post g v ⋆ c.post g y v
-
-abbrev pub changing_spec : Changing → Row
-changing_spec c = record (row_of c.contract) {
-  post = λ z v. falive z.token ⋆ fchanged c z.picked z.thread v;
-}
-
--- The case that changes only the debts.
-pub record Owing : Type (𝓁 + 1) where
-  pub contract : Contract
-  pub Outcome : Type 0
-  pub owes : contract.Ghost → Outcome → List Obligation → List Obligation
-  pub post : contract.Ghost → Outcome → Value → Formula
-
-abbrev pub as_changing : Owing → Changing
-as_changing c = record {
-  contract = c.contract;
-  Outcome = c.Outcome;
-  after = λ g y a. record a { owes = c.owes g y a.owes };
-  post = c.post;
-}
-
-abbrev pub owing_spec : Owing → Row
+mod Owing {κ (𝓁 ≥ κ)} where
 owing_spec c = changing_spec (as_changing c)
+pub record Changing : Type (𝓁 + 1) where
+pub record Owing : Type (𝓁 + 1) where
+thread_after c g y t = with_account t (c.after g y (account_of t))
+}
+}

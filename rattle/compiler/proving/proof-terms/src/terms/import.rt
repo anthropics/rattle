@@ -1,260 +1,260 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Reads the terms that `statements` writes.
 
-use crate::builder::Builder;
-use crate::terms::expr::{Binder, Braces, Expr, Exprs, Field, Node, sum};
-use antt::{Fields, Term};
-use stack::{Machine, Step};
-use types::Level;
 
-#[derive(Drop)]
-pub(crate) struct Importer<'t, 'a> {
-    exprs: &'a Exprs,
-    has_outer_ghosts: bool,
-    variables: &'t [Expr<'a>],
-    /// How many binders are around, without those of picked arguments, which go by name.
-    depth: usize,
-    /// All the variables that the term binds around here. They follow `variables`.
-    opened: Vec<Binder<'a>>,
-    /// The shared parts around here, the innermost last.
-    shared: Vec<(&'t str, Expr<'a>)>,
-    /// Whether it has met a form that it can't read.
-    is_lost: bool,
-}
 
-#[derive(Clone, Copy)]
-pub(crate) enum Part<'t> {
-    Term(&'t Term),
-    Record(&'t Fields),
-    Telescope(&'t Fields),
-}
 
-/// What waits for a part.
-#[derive(Clone, Copy)]
-pub(crate) enum Frame<'t, 'a> {
-    /// The second part comes next.
-    First(Both<'a>, Part<'t>),
-    Second(Both<'a>, Expr<'a>),
-    /// With the depth outside.
-    LambdaBody(Binder<'a>, usize),
-    Projected(&'t str),
-    /// With its name, and the term that uses it.
-    Shared(&'t str, &'t Term),
-    Sharing,
-}
 
-/// A form with two parts.
-#[derive(Clone, Copy)]
-pub(crate) enum Both<'a> {
-    Apply,
-    Pair,
-    /// A field's value, and the record of the later fields.
-    Field(Binder<'a>),
-    /// These bind a variable in their second part.
-    Let(Binder<'a>),
-    FieldType(Binder<'a>),
-}
 
-fn read_levels(levels: &[antt::Level]) -> Option<Vec<Level>> {
-    let mut all = Vec::new();
-    for level in levels {
-        all.push(read_level(level)?);
-    }
-    Some(all)
-}
 
-fn read_level(level: &antt::Level) -> Option<Level> {
-    if level.is_blank() {
-        return Some(Level::inferred(0));
-    }
-    let mut read = Level::number(level.constant())?;
-    if let Some(steps) = level.above_logic() {
-        read = read.max(Level::LOGIC.plus(steps)?);
-    }
-    for &(index, steps) in level.above_further() {
-        read = read.max(Level::declared(index)?.plus(steps)?);
-    }
-    Some(read)
-}
 
-impl<'a> Builder<'a> {
-    pub(crate) fn import(&self, term: &Term, variables: &[Expr<'a>]) -> Expr<'a> {
-        let mut importer = Importer {
-            exprs: self.exprs,
-            has_outer_ghosts: self.has_outer_ghosts(),
-            variables,
+
+
+
+
+
+
+
+
+
+                    binder,
+                    binder,
+                    rest,
+                    rest: part,
+                    self.depth = sum(self.depth, 1);
+                    self.opened.push(binder);
+                    value,
+                    value,
+                (body, Frame::LambdaBody(binder, depth))
+                (body, Frame::LambdaBody(x.common(name.as_str()), depth))
+                (function, Frame::First(Both::Apply, Part::Term(argument)))
+                (value, Frame::First(Both::Let(binder), Part::Term(body)))
+                (value, Frame::Shared(name.as_str(), body))
+                Braces::Value,
+                Frame::First(Both::Field(x.common(name.as_str())), Part::Record(rest)),
+                if let Both::Let(binder) | Both::FieldType(binder) = form {
+                if let Some(it) = self.opened.get(level.saturating_sub(self.variables.len())) =>
+                let binder = x.common(&format!("bound-{}", self.depth));
+                let binder = x.common(&format!("bound-{}", sum(depth, 1)));
+                let field = Both::FieldType(x.common(name.as_str()));
+                let field = Field {
+                let rest = part;
+                Node::LevelNumber(level),
+                Node::UniverseAt(level),
+                part
+                Part::Term(value),
+                return Step::Call(Part::Term(body), Frame::Sharing);
+                return Step::Call(second, Frame::Second(form, part));
+                return Step::Done(x.unit());
+                self.close();
+                self.close();
+                self.depth = outer;
+                self.depth = sum(depth, 1);
+                self.is_lost = true;
+                self.opened.pop();
+                self.opened.push(binder);
+                self.opened.push(x.common(name.as_str()));
+                self.shared.pop();
+                self.shared.push((name, part));
+                Some(Field {
+                Step::Call(Part::Term(ty), Frame::First(field, Part::Telescope(rest)))
+                x.add(Node::Let(binder, value, part))
+                x.add(Node::Record(Braces::Telescope, Some(field)))
+                x.at(x.hole())
+                x.bound(*it),
+                x.global_at(module, name.as_str(), &levels),
+                x.lambda(binder, part)
+                }
+                }),
+                };
+            )),
+            ),
+            ),
+            ),
+            // So a closure's goals needn't take its generics just for these.
+            _ => return Step::Done(self.leaf(term)),
+            _ => {
             depth: 0,
-            opened: Vec::new(),
-            shared: Vec::new(),
+            exprs: self.exprs,
+            Frame::First(form, second) => {
+            Frame::LambdaBody(binder, outer) => {
+            Frame::Projected(name) => x.field(part, name),
+            Frame::Second(Both::Apply, function) => x.apply(function, &[part]),
+            Frame::Second(Both::Field(binder), value) => x.add(Node::Record(
+            Frame::Second(Both::FieldType(binder), value) => {
+            Frame::Second(Both::Let(binder), value) => {
+            Frame::Second(Both::Pair, first) => x.pair(first, part),
+            Frame::Shared(name, body) => {
+            Frame::Sharing => {
+            has_outer_ghosts: self.has_outer_ghosts(),
             is_lost: false,
-        };
-        let read = stack::run(&mut importer, Part::Term(term));
-        if importer.is_lost {
-            self.refuse("a statement of a form that a proof can't cite");
-        }
-        read
-    }
-}
-
-impl<'t, 'a> Machine<Part<'t>> for Importer<'t, 'a> {
-    type Frame = Frame<'t, 'a>;
-
-    type Value = Expr<'a>;
-
-    fn start(&mut self, part: Part<'t>) -> Step<Part<'t>, Frame<'t, 'a>, Expr<'a>> {
-        let x = self.exprs;
-        match part {
-            Part::Term(term) => self.term(term),
+            opened: Vec::new(),
             Part::Record(Fields::Empty) => Step::Done(x.unit()),
             Part::Record(Fields::Field(name, value, rest)) => Step::Call(
-                Part::Term(value),
-                Frame::First(Both::Field(x.common(name.as_str())), Part::Record(rest)),
-            ),
             Part::Telescope(Fields::Empty) => Step::Done(x.record(Braces::Telescope, &[])),
             Part::Telescope(Fields::Field(name, ty, rest)) => {
-                let field = Both::FieldType(x.common(name.as_str()));
-                Step::Call(Part::Term(ty), Frame::First(field, Part::Telescope(rest)))
-            }
-        }
-    }
-
-    fn resume(
-        &mut self,
-        frame: Frame<'t, 'a>,
-        part: Expr<'a>,
-    ) -> Step<Part<'t>, Frame<'t, 'a>, Expr<'a>> {
-        let x = self.exprs;
-        Step::Done(match frame {
-            Frame::First(form, second) => {
-                if let Both::Let(binder) | Both::FieldType(binder) = form {
-                    self.opened.push(binder);
-                    self.depth = sum(self.depth, 1);
-                }
-                return Step::Call(second, Frame::Second(form, part));
-            }
-            Frame::Second(Both::Let(binder), value) => {
-                self.close();
-                x.add(Node::Let(binder, value, part))
-            }
-            Frame::Second(Both::FieldType(binder), value) => {
-                self.close();
-                let rest = part;
-                let field = Field {
-                    binder,
-                    value,
-                    rest,
-                };
-                x.add(Node::Record(Braces::Telescope, Some(field)))
-            }
-            Frame::Second(Both::Apply, function) => x.apply(function, &[part]),
-            Frame::Second(Both::Pair, first) => x.pair(first, part),
-            Frame::Second(Both::Field(binder), value) => x.add(Node::Record(
-                Braces::Value,
-                Some(Field {
-                    binder,
-                    value,
-                    rest: part,
-                }),
-            )),
-            Frame::LambdaBody(binder, outer) => {
-                self.depth = outer;
-                self.opened.pop();
-                x.lambda(binder, part)
-            }
-            Frame::Projected(name) => x.field(part, name),
-            Frame::Shared(name, body) => {
-                self.shared.push((name, part));
-                return Step::Call(Part::Term(body), Frame::Sharing);
-            }
-            Frame::Sharing => {
-                self.shared.pop();
-                part
-            }
-        })
-    }
-}
-
-impl<'t, 'a> Importer<'t, 'a> {
-    /// There is none for a field, which has its own name.
-    fn innermost(&self, index: usize) -> Option<Binder<'a>> {
-        let number = self.depth.checked_sub(index)?;
-        let binder = self.exprs.common(&format!("bound-{number}"));
-        self.opened.contains(&binder).then_some(binder)
-    }
-
-    fn shared_part(&self, name: &str) -> Option<Expr<'a>> {
-        let found = self.shared.iter().rev().find(|it| it.0 == name)?;
-        Some(found.1)
-    }
-
-    fn close(&mut self) {
-        self.opened.pop();
-        self.depth = self.depth.saturating_sub(1);
-    }
-
-    fn term(&mut self, term: &'t Term) -> Step<Part<'t>, Frame<'t, 'a>, Expr<'a>> {
-        let (x, depth) = (self.exprs, self.depth);
-        let (part, frame) = match term {
-            Term::Lambda(name, body) if name.as_str().starts_with("this-picked") => {
-                self.opened.push(x.common(name.as_str()));
-                (body, Frame::LambdaBody(x.common(name.as_str()), depth))
-            }
-            Term::Lambda(_, body) => {
-                self.depth = sum(depth, 1);
-                let binder = x.common(&format!("bound-{}", self.depth));
-                self.opened.push(binder);
-                (body, Frame::LambdaBody(binder, depth))
-            }
-            Term::Let(name, value, body) if name.as_str().starts_with(statements::SHARED) => {
-                (value, Frame::Shared(name.as_str(), body))
-            }
-            Term::Let(_, value, body) => {
-                let binder = x.common(&format!("bound-{}", sum(depth, 1)));
-                (value, Frame::First(Both::Let(binder), Part::Term(body)))
-            }
-            Term::Telescope(fields) => return Step::Tail(Part::Telescope(fields)),
+            Part::Term(term) => self.term(term),
+            self.refuse("a statement of a form that a proof can't cite");
+            shared: Vec::new(),
             Term::Apply(function, argument) => {
-                (function, Frame::First(Both::Apply, Part::Term(argument)))
-            }
-            // So a closure's goals needn't take its generics just for these.
-            Term::Project(_, name) if name.as_str() == "outer-ghosts" && !self.has_outer_ghosts => {
-                return Step::Done(x.unit());
-            }
-            Term::Project(record, name) => (record, Frame::Projected(name.as_str())),
-            Term::Pair(first, second) => (first, Frame::First(Both::Pair, Part::Term(second))),
-            Term::Record(fields) => return Step::Tail(Part::Record(fields)),
-            _ => return Step::Done(self.leaf(term)),
-        };
-        Step::Call(Part::Term(part), frame)
-    }
-
-    fn leaf(&mut self, term: &Term) -> Expr<'a> {
-        let x = self.exprs;
-        match term {
             Term::Global(module, name) => x.global(module, name.as_str()),
             Term::GlobalAt(module, name, levels) if let Some(levels) = read_levels(levels) =>
-                x.global_at(module, name.as_str(), &levels),
-            Term::UniverseAt(level) if let Some(level) = read_level(level) => x.add(
-                Node::UniverseAt(level),
-            ),
-            Term::LevelNumber(level) if let Some(level) = read_level(level) => x.add(
-                Node::LevelNumber(level),
-            ),
-            Term::Local(level) if let Some(it) = self.variables.get(*level) => *it,
-            Term::Local(level)
-                if let Some(it) = self.opened.get(level.saturating_sub(self.variables.len())) =>
-                x.bound(*it),
             Term::Innermost(index) if let Some(it) = self.innermost(*index) => x.bound(it),
-            Term::Variable(name) if let Some(it) = self.shared_part(name.as_str()) => it,
-            Term::Variable(name) => x.the(name.as_str()),
+            Term::Lambda(_, body) => {
+            Term::Lambda(name, body) if name.as_str().starts_with("this-picked") => {
+            Term::Let(_, value, body) => {
+            Term::Let(name, value, body) if name.as_str().starts_with(statements::SHARED) => {
+            Term::LevelNumber(level) if let Some(level) = read_level(level) => x.add(
+            Term::Local(level)
+            Term::Local(level) if let Some(it) = self.variables.get(*level) => *it,
             Term::Number(value) => x.add(Node::Number(*value)),
+            Term::Pair(first, second) => (first, Frame::First(Both::Pair, Part::Term(second))),
+            Term::Project(_, name) if name.as_str() == "outer-ghosts" && !self.has_outer_ghosts => {
+            Term::Project(record, name) => (record, Frame::Projected(name.as_str())),
+            Term::Record(fields) => return Step::Tail(Part::Record(fields)),
+            Term::Telescope(fields) => return Step::Tail(Part::Telescope(fields)),
+            Term::UniverseAt(level) if let Some(level) = read_level(level) => x.add(
+            Term::Variable(name) => x.the(name.as_str()),
+            Term::Variable(name) if let Some(it) = self.shared_part(name.as_str()) => it,
             Term::WideNumber(value) => x.add(Node::WideNumber(types::WideBits::new(*value))),
-            _ => {
-                self.is_lost = true;
-                x.at(x.hole())
+            variables,
             }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+        &mut self,
+        all.push(read_level(level)?);
+        frame: Frame<'t, 'a>,
+        if importer.is_lost {
+        let (part, frame) = match term {
+        let (x, depth) = (self.exprs, self.depth);
+        let binder = self.exprs.common(&format!("bound-{number}"));
+        let found = self.shared.iter().rev().find(|it| it.0 == name)?;
+        let mut importer = Importer {
+        let number = self.depth.checked_sub(index)?;
+        let read = stack::run(&mut importer, Part::Term(term));
+        let x = self.exprs;
+        let x = self.exprs;
+        let x = self.exprs;
+        match part {
+        match term {
+        part: Expr<'a>,
+        read
+        read = read.max(Level::declared(index)?.plus(steps)?);
+        read = read.max(Level::LOGIC.plus(steps)?);
+        return Some(Level::inferred(0));
+        self.depth = self.depth.saturating_sub(1);
+        self.opened.contains(&binder).then_some(binder)
+        self.opened.pop();
+        Some(found.1)
+        Step::Call(Part::Term(part), frame)
+        Step::Done(match frame {
         }
+        }
+        }
+        })
+        };
+        };
+    ) -> Step<Part<'t>, Frame<'t, 'a>, Expr<'a>> {
+    /// A field's value, and the record of the later fields.
+    /// All the variables that the term binds around here. They follow `variables`.
+    /// How many binders are around, without those of picked arguments, which go by name.
+    /// The second part comes next.
+    /// The shared parts around here, the innermost last.
+    /// There is none for a field, which has its own name.
+    /// These bind a variable in their second part.
+    /// Whether it has met a form that it can't read.
+    /// With its name, and the term that uses it.
+    /// With the depth outside.
+    Apply,
+    depth: usize,
+    exprs: &'a Exprs,
+    Field(Binder<'a>),
+    FieldType(Binder<'a>),
+    First(Both<'a>, Part<'t>),
+    fn close(&mut self) {
+    fn innermost(&self, index: usize) -> Option<Binder<'a>> {
+    fn leaf(&mut self, term: &Term) -> Expr<'a> {
+    fn resume(
+    fn shared_part(&self, name: &str) -> Option<Expr<'a>> {
+    fn start(&mut self, part: Part<'t>) -> Step<Part<'t>, Frame<'t, 'a>, Expr<'a>> {
+    fn term(&mut self, term: &'t Term) -> Step<Part<'t>, Frame<'t, 'a>, Expr<'a>> {
+    for &(index, steps) in level.above_further() {
+    for level in levels {
+    has_outer_ghosts: bool,
+    if let Some(steps) = level.above_logic() {
+    if level.is_blank() {
+    is_lost: bool,
+    LambdaBody(Binder<'a>, usize),
+    let mut all = Vec::new();
+    let mut read = Level::number(level.constant())?;
+    Let(Binder<'a>),
+    opened: Vec<Binder<'a>>,
+    Pair,
+    Projected(&'t str),
+    pub(crate) fn import(&self, term: &Term, variables: &[Expr<'a>]) -> Expr<'a> {
+    Record(&'t Fields),
+    Second(Both<'a>, Expr<'a>),
+    Shared(&'t str, &'t Term),
+    shared: Vec<(&'t str, Expr<'a>)>,
+    Sharing,
+    Some(all)
+    Some(read)
+    Telescope(&'t Fields),
+    Term(&'t Term),
+    type Frame = Frame<'t, 'a>;
+    type Value = Expr<'a>;
+    variables: &'t [Expr<'a>],
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Reads the terms that `statements` writes.
+/// A form with two parts.
+/// What waits for a part.
+fn read_level(level: &antt::Level) -> Option<Level> {
+fn read_levels(levels: &[antt::Level]) -> Option<Vec<Level>> {
+impl<'a> Builder<'a> {
+impl<'t, 'a> Importer<'t, 'a> {
+impl<'t, 'a> Machine<Part<'t>> for Importer<'t, 'a> {
+pub(crate) enum Both<'a> {
+pub(crate) enum Frame<'t, 'a> {
+pub(crate) enum Part<'t> {
+pub(crate) struct Importer<'t, 'a> {
+use antt::{Fields, Term};
+use crate::builder::Builder;
+use crate::terms::expr::{Binder, Braces, Expr, Exprs, Field, Node, sum};
+use stack::{Machine, Step};
+use types::Level;
+}
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,73 +1,73 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-#![dialect(Rust)]
 
-use std::io::{self, ErrorKind, Read, Write};
 
-/// It gives at most `most` bytes at a time, and every third call is interrupted.
-struct Uneven {
-    left: usize,
-    most: usize,
-    calls: usize,
-}
 
-impl Read for Uneven {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        self.calls += 1;
-        if self.calls % 3 == 0 {
-            return Err(ErrorKind::Interrupted.into());
-        }
-        let count = self.left.min(self.most).min(buffer.len());
-        for byte in &mut buffer[..count] {
-            self.left -= 1;
-            *byte = self.left as u8;
-        }
-        Ok(count)
-    }
-}
 
-/// It fails once it has `room` bytes.
-struct Full {
-    room: usize,
-}
 
-impl Write for Full {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let count = bytes.len().min(self.room);
-        self.room -= count;
-        Ok(count)
-    }
 
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
 
-fn main() -> io::Result<()> {
-    for left in [0, 1, 511, 512, 513, 1024, 8192, 8704, 8705, 20000] {
-        for most in [1, 511, 512, 513, 100000] {
-            let mut copied = Vec::new();
-            let count = io::copy(
-                &mut Uneven {
+                    calls: 0,
                     left,
                     most,
-                    calls: 0,
-                },
                 &mut copied,
-            )?;
-            let is_right = copied
+                &mut Uneven {
+                .all(|(index, byte)| *byte == index as u8);
+                .enumerate()
                 .iter()
                 .rev()
-                .enumerate()
-                .all(|(index, byte)| *byte == index as u8);
+                },
+            )?;
+            *byte = self.left as u8;
+            let count = io::copy(
+            let is_right = copied
+            let mut copied = Vec::new();
             print!("{count} {} {is_right}; ", copied.len());
-        }
-        println!();
-    }
-    for room in [0, 100, 512, 600, 2000] {
+            return Err(ErrorKind::Interrupted.into());
+            self.left -= 1;
+        for byte in &mut buffer[..count] {
+        for most in [1, 511, 512, 513, 100000] {
+        if self.calls % 3 == 0 {
         let answer = io::copy(&mut io::repeat(1).take(2000), &mut Full { room });
+        let count = bytes.len().min(self.room);
+        let count = self.left.min(self.most).min(buffer.len());
+        Ok(())
+        Ok(count)
+        Ok(count)
         println!("{:?}", answer.map_err(|error| error.to_string()));
-    }
+        println!();
+        self.calls += 1;
+        self.room -= count;
+        }
+        }
+        }
+    calls: usize,
+    fn flush(&mut self) -> io::Result<()> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+    for left in [0, 1, 511, 512, 513, 1024, 8192, 8704, 8705, 20000] {
+    for room in [0, 100, 512, 600, 2000] {
+    left: usize,
+    most: usize,
     Ok(())
+    room: usize,
+    }
+    }
+    }
+    }
+    }
+#![dialect(Rust)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+/// It fails once it has `room` bytes.
+/// It gives at most `most` bytes at a time, and every third call is interrupted.
+fn main() -> io::Result<()> {
+impl Read for Uneven {
+impl Write for Full {
+struct Full {
+struct Uneven {
+use std::io::{self, ErrorKind, Read, Write};
+}
+}
+}
+}
 }

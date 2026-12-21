@@ -1,7 +1,92 @@
+
+
+
+
+
+
+
+
+
+          × ((t : Nat) → R (q.state t) (r.state t))
+          × (Run-Fair r → Run-Fair q)
+          λ u. ((label u).activity ≡ Activity.commit i) ⊎ (Closed-blocked K W (state u) i ≡ true)
+          → post t.world t.trace status)
+          → Reachable isa h K W s t
+          → t.status ≡ some status
+        ((label u).activity ≡ Activity.signal i)
+        ((label u).task ≡ some k)
+        Memory-ordered (state (u + 1)).mem (Agent-thread i)
+        → (q : Run isa h K W s) × (q.label ≡ r.label)
+        → (t : Closed I κ ω) × Reachable isa h K W s t × R t u
+        → Reachable other h K W s u
+        ≡ List.drop 1 (Memory-ordered (state u).mem (Agent-thread i))
+        ⊎ (Closed-blocked K W (state u) i ≡ true)
+        ⊎ (K.signalPending (UserMachine.seenBy K (state u).machine i).kernel i ≡ false)
+        ⊎ (Option.isSome (state u).status ≡ true)
+        ⊎ (W.willMove (state u).world k ≡ false)
+      ! ready (UserMachine.seenBy K s.machine i).kernel && ! W.willReply s.world i q
+      : Type 0 where
+      Defined
+      Partial post
+      × ((r : Run isa h K W s) → Run-Fair r → (t : Nat) × (Option.isSome (r.state t).status ≡ true))
+      × ((t : Closed I κ ω) (status : I.Status)
+      → Often
+      → Often λ u.
+      → Often λ u.
+      → Often λ u.
+    (state : Nat → Closed I κ ω) (label : Nat → Closed.Label) : Type 0 where
+    (W : World I ω) (s : Closed I κ ω) where
+    (W : World I ω) (s : Closed I κ ω) where
+    pub first : state 0 ≡ s
+    pub open run use *
+    pub reachable : (u : Closed I κ ω)
+    pub run : Lts.Run (Closed.Step isa h K W)
+    pub runs : (r : Run other h K W s)
+    {I : Interface} {κ ω : Type 0} (K : Kernel I κ) (W : World I ω) (s : Closed I κ ω) (i : Nat)
+    {I : Interface} {κ ω : Type 0} {isa : Isa} {h : UserConfig} {K : Kernel I κ} {W : World I ω}
+    {s : Closed I κ ω} (r : Run isa h K W s)
+    → Bool
+    → Type 0
+  -- `Defined`, and every reachable state that has ended meets `post`.
+  -- `Partial`, and every fair run ends.
+  -- `R`, and fairly if the other run is fair.
+  -- An infinite run from `s`. Any state may stutter, so every path goes on.
+  -- No run leaves what the model covers.
+  -- Runs under `isa` can follow those under `other`: the same labels through states related by
+  abbrev pub Defined : Type 0
+  abbrev pub Partial : (post : ω → List (Event I) → I.Status → Type 0) → Type 0
+  abbrev pub Reachable : Closed I κ ω → Type 0
+  abbrev pub Total : (post : ω → List (Event I) → I.Status → Type 0) → Type 0
+  Defined = Lts.Always (Closed.Step isa h K W) s (Closed-Modelled K W)
+  Partial post =
+  pub delivers : (i : Nat)
+  pub drains : (i : Nat)
+  pub moves : (k : Nat)
+  pub record Closed-Simulates (other : Isa) (R : Closed I κ ω → Closed I κ ω → Type 0)
+  pub record Run : Type 0 where
+  pub runs : (i : Nat)
+  Reachable = Lts.Reachable (Closed.Step isa h K W) s
+  Total post =
+  | _ ↦ false
+  | absent ↦ true
+  | inKernel _ (ask (block ready) _) ↦ ! ready (UserMachine.seenBy K s.machine i).kernel
+  | inKernel _ (ask (receive q _ ready) _) ↦
+-- be a start.
 -- Copyright 2026 Anthropic PBC
+-- No step of thread `i` is promised.
+-- signal that stays pending. All but non-temporal stores reach memory, and until the run ends a
 -- SPDX-License-Identifier: Apache-2.0
 -- Statements about processes in a world. Each is about the runs from a state `s`, which need not
--- be a start.
+-- task of the world that stays owed takes steps.
+-- Unless it is blocked again and again, a thread ends instructions, and enters the kernel for a
+]
+abbrev pub Run-Fair :
+Closed-blocked K W s i = elim (Threads-get s.threads i) [
+module _ {I : Interface} {κ ω : Type 0} (isa : Isa) (h : UserConfig) (K : Kernel I κ)
+module _ {I : Interface} {κ ω : Type 0} (isa : Isa) (h : UserConfig) (K : Kernel I κ)
+pub record Closed-Fair {I : Interface} {κ ω : Type 0} (K : Kernel I κ) (W : World I ω)
+Run-Fair {K} {W} r = Closed-Fair K W r.state r.label
+unfoldable pub Closed-blocked :
 use X86.Base.Lts
 use X86.Init.{Bool, List, Nat, addNat, false, some, true, !◌, ◌&&◌, ◌+◌, ◌≡◌, ◌⊎◌}
 use X86.Machine.Fair.{Memory-ordered, Often}
@@ -18,91 +103,6 @@ use X86User.Machine.Modelled.{Closed-Modelled}
 use X86User.Machine.Step.{Activity}
 use X86User.Machine.UserConfig.{UserConfig}
 use X86User.Machine.UserMachine
-use X86User.Machine.UserMachine.{Agent-thread, Threads-get}
 use X86User.Machine.UserMachine.Thread.{absent, inKernel}
+use X86User.Machine.UserMachine.{Agent-thread, Threads-get}
 use X86User.Machine.World.{World}
-
--- No step of thread `i` is promised.
-unfoldable pub Closed-blocked :
-    {I : Interface} {κ ω : Type 0} (K : Kernel I κ) (W : World I ω) (s : Closed I κ ω) (i : Nat)
-    → Bool
-Closed-blocked K W s i = elim (Threads-get s.threads i) [
-  | absent ↦ true
-  | inKernel _ (ask (block ready) _) ↦ ! ready (UserMachine.seenBy K s.machine i).kernel
-  | inKernel _ (ask (receive q _ ready) _) ↦
-      ! ready (UserMachine.seenBy K s.machine i).kernel && ! W.willReply s.world i q
-  | _ ↦ false
-]
-
--- Unless it is blocked again and again, a thread ends instructions, and enters the kernel for a
--- signal that stays pending. All but non-temporal stores reach memory, and until the run ends a
--- task of the world that stays owed takes steps.
-pub record Closed-Fair {I : Interface} {κ ω : Type 0} (K : Kernel I κ) (W : World I ω)
-    (state : Nat → Closed I κ ω) (label : Nat → Closed.Label) : Type 0 where
-  pub runs : (i : Nat)
-      → Often
-          λ u. ((label u).activity ≡ Activity.commit i) ⊎ (Closed-blocked K W (state u) i ≡ true)
-  pub drains : (i : Nat)
-      → Often λ u.
-        Memory-ordered (state (u + 1)).mem (Agent-thread i)
-        ≡ List.drop 1 (Memory-ordered (state u).mem (Agent-thread i))
-  pub moves : (k : Nat)
-      → Often λ u.
-        ((label u).task ≡ some k)
-        ⊎ (W.willMove (state u).world k ≡ false)
-        ⊎ (Option.isSome (state u).status ≡ true)
-  pub delivers : (i : Nat)
-      → Often λ u.
-        ((label u).activity ≡ Activity.signal i)
-        ⊎ (K.signalPending (UserMachine.seenBy K (state u).machine i).kernel i ≡ false)
-        ⊎ (Closed-blocked K W (state u) i ≡ true)
-
-module _ {I : Interface} {κ ω : Type 0} (isa : Isa) (h : UserConfig) (K : Kernel I κ)
-    (W : World I ω) (s : Closed I κ ω) where
-  abbrev pub Reachable : Closed I κ ω → Type 0
-  Reachable = Lts.Reachable (Closed.Step isa h K W) s
-
-  -- An infinite run from `s`. Any state may stutter, so every path goes on.
-  pub record Run : Type 0 where
-    pub run : Lts.Run (Closed.Step isa h K W)
-    pub open run use *
-    pub first : state 0 ≡ s
-
-abbrev pub Run-Fair :
-    {I : Interface} {κ ω : Type 0} {isa : Isa} {h : UserConfig} {K : Kernel I κ} {W : World I ω}
-    {s : Closed I κ ω} (r : Run isa h K W s)
-    → Type 0
-Run-Fair {K} {W} r = Closed-Fair K W r.state r.label
-
-module _ {I : Interface} {κ ω : Type 0} (isa : Isa) (h : UserConfig) (K : Kernel I κ)
-    (W : World I ω) (s : Closed I κ ω) where
-  -- No run leaves what the model covers.
-  abbrev pub Defined : Type 0
-  Defined = Lts.Always (Closed.Step isa h K W) s (Closed-Modelled K W)
-
-  -- `Defined`, and every reachable state that has ended meets `post`.
-  abbrev pub Partial : (post : ω → List (Event I) → I.Status → Type 0) → Type 0
-  Partial post =
-      Defined
-      × ((t : Closed I κ ω) (status : I.Status)
-          → Reachable isa h K W s t
-          → t.status ≡ some status
-          → post t.world t.trace status)
-
-  -- `Partial`, and every fair run ends.
-  abbrev pub Total : (post : ω → List (Event I) → I.Status → Type 0) → Type 0
-  Total post =
-      Partial post
-      × ((r : Run isa h K W s) → Run-Fair r → (t : Nat) × (Option.isSome (r.state t).status ≡ true))
-
-  -- Runs under `isa` can follow those under `other`: the same labels through states related by
-  -- `R`, and fairly if the other run is fair.
-  pub record Closed-Simulates (other : Isa) (R : Closed I κ ω → Closed I κ ω → Type 0)
-      : Type 0 where
-    pub reachable : (u : Closed I κ ω)
-        → Reachable other h K W s u
-        → (t : Closed I κ ω) × Reachable isa h K W s t × R t u
-    pub runs : (r : Run other h K W s)
-        → (q : Run isa h K W s) × (q.label ≡ r.label)
-          × ((t : Nat) → R (q.state t) (r.state t))
-          × (Run-Fair r → Run-Fair q)

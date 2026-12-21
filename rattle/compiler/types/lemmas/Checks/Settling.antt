@@ -1,8 +1,63 @@
+
+
+
+
+
+
+
+
+
+            its member,
+          All-Contains (ReadsConstant world impl) _ declared (reads trait outer shows found) listed
+          let (x, rest) = first.0 each in let (y, last) = second.0 rest in (x, y, (third.0 last).0),
+          listed trait _ outer its member shows found (Contains-get_or _ index other inside))
+        let same : its ≡ outer = cc only (shows, found, also_shows, also_found) in rw same each,
+        λ (x, y, z). first.1 (x, second.1 (y, third.1 (z, All-nil Holds))))
+        λ listed trait outer shows found index other inside its member.
+        ↔ (IfSome a Holds × IfSome b Holds × IfSome c Holds)
+      (all_pass test xs (All-tail (λ x. IsTrue (test x)) x xs each))
+      (trait declared : ℕ) (outer its member : Header)
+      (λ each.
+      (λ reads trait declared outer its member shows found listed.
+      let first = with_option a (cons_option b (cons_option c [])) in
+      let second = with_option b (cons_option c []) in
+      let third = with_option c [] in
+      λ both. All-cons Holds x xs both.0 both.1)
+      λ reads. reads trait outer shows found)
+      → All Holds (cons_option a (cons_option b (cons_option c [])))
+      → All Holds (cons_option first xs) ↔ (IfSome first Holds × All Holds xs)
+      → Contains (constants_of outer.kind) declared
+      → impl_shows world impl.path.id ≡ Some trait
+      → IsReadBy world impl member.constant
+      → world (child_id impl.path.id (name_of its)) ≡ Some member
+      → world declared ≡ Some its
+      → world trait ≡ Some outer
+    (λ each other its also_shows also_found.
+    All-Contains, All-cons, All-head, All-nil, All-tail, Contains-get_or
+    and_of_both _ _ (All-head (λ x. IsTrue (test x)) x xs each)
+    {a b : Bool} {P Q : Type 0} → IsTrue a ↔ P → IsTrue b ↔ Q → IsTrue (a && b) ↔ (P × Q)
+    λ (x, y). and_of_both _ _ (first.1 x) (second.1 y))
+    → All (ReadsConstant world impl) (constants_of outer.kind) ↔ ReadsConstants world impl
+    → All (λ x. IsTrue (test x)) xs
+    → impl_shows world impl.path.id ≡ Some trait
+    → IsTrue (all test xs)
+    → world trait ≡ Some outer
+  abbrev pub ReadsListed : Type 0
+  of_three a b c =
+  pub of_three : (a b c : Option A)
+  pub reads_listed : ReadsConstants world impl ↔ ReadsListed
+  reads_listed =
+  ReadsListed =
+  with_option (Some x) xs = (λ each. (All-head Holds x xs each, All-tail Holds x xs each),
+  with_option : (first : Option A) (xs : List A)
+  with_option None _ = (λ each. (tt, each), λ both. both.1)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The same, for the constants that the trait lists.
 -- What the tests of settled tables need of lists and items.
-
+all_pass _ [] _ = refl
+all_pass test (x ∷ xs) each =
+both_hold first second = (λ passes. let (x, y) = both_true _ _ passes in (first.0 x, second.0 y),
 from Prim.Native.Nat use ℕ
 from Rattle.base.specs.Item use child_id
 from Rattle.types.specs.Checks.Declarable use IsReadBy
@@ -15,7 +70,6 @@ from RattleLanguage.Options use all
 from RattleLemmas.Lists use cons_option
 from RattleLemmas.Options use IfSome
 from RattleLemmas.Proofs.Quantifiers use
-    All-Contains, All-cons, All-head, All-nil, All-tail, Contains-get_or
 from RattleLemmas.Proofs.Tests use and_of_both
 from RattleLemmas.Quantifiers use All, Contains
 from RattleLemmas.Tests use IsTrue
@@ -25,63 +79,9 @@ from std.List use List, [], ◌∷◌
 from std.Logic use ◌↔◌
 from std.Option use Option, none as None, some as Some
 from std.Path use refl, ◌≡◌
-
-pub both_hold :
-    {a b : Bool} {P Q : Type 0} → IsTrue a ↔ P → IsTrue b ↔ Q → IsTrue (a && b) ↔ (P × Q)
-both_hold first second = (λ passes. let (x, y) = both_true _ _ passes in (first.0 x, second.0 y),
-    λ (x, y). and_of_both _ _ (first.1 x) (second.1 y))
-
-pub all_pass : {A : Type 0} (test : A → Bool) (xs : List A)
-    → All (λ x. IsTrue (test x)) xs
-    → IsTrue (all test xs)
-all_pass _ [] _ = refl
-all_pass test (x ∷ xs) each =
-    and_of_both _ _ (All-head (λ x. IsTrue (test x)) x xs each)
-      (all_pass test xs (All-tail (λ x. IsTrue (test x)) x xs each))
-
-mod _ {A : Type 0} (Holds : A → Type 0) where
-  with_option : (first : Option A) (xs : List A)
-      → All Holds (cons_option first xs) ↔ (IfSome first Holds × All Holds xs)
-  with_option None _ = (λ each. (tt, each), λ both. both.1)
-  with_option (Some x) xs = (λ each. (All-head Holds x xs each, All-tail Holds x xs each),
-      λ both. All-cons Holds x xs both.0 both.1)
-
-  pub of_three : (a b c : Option A)
-      → All Holds (cons_option a (cons_option b (cons_option c [])))
-        ↔ (IfSome a Holds × IfSome b Holds × IfSome c Holds)
-  of_three a b c =
-      let first = with_option a (cons_option b (cons_option c [])) in
-      let second = with_option b (cons_option c []) in
-      let third = with_option c [] in
-      (λ each.
-          let (x, rest) = first.0 each in let (y, last) = second.0 rest in (x, y, (third.0 last).0),
-        λ (x, y, z). first.1 (x, second.1 (y, third.1 (z, All-nil Holds))))
-
-pub reads_by_trait : (world : World) (impl : Header) (trait : ℕ) (outer : Header)
-    → impl_shows world impl.path.id ≡ Some trait
-    → world trait ≡ Some outer
-    → All (ReadsConstant world impl) (constants_of outer.kind) ↔ ReadsConstants world impl
-reads_by_trait world impl trait outer shows found =
-    (λ each other its also_shows also_found.
-        let same : its ≡ outer = cc only (shows, found, also_shows, also_found) in rw same each,
-      λ reads. reads trait outer shows found)
-
--- The same, for the constants that the trait lists.
 mod _ (world : World) (impl : Header) where
-  abbrev pub ReadsListed : Type 0
-  ReadsListed =
-      (trait declared : ℕ) (outer its member : Header)
-      → impl_shows world impl.path.id ≡ Some trait
-      → world trait ≡ Some outer
-      → Contains (constants_of outer.kind) declared
-      → world declared ≡ Some its
-      → world (child_id impl.path.id (name_of its)) ≡ Some member
-      → IsReadBy world impl member.constant
-
-  pub reads_listed : ReadsConstants world impl ↔ ReadsListed
-  reads_listed =
-      (λ reads trait declared outer its member shows found listed.
-          All-Contains (ReadsConstant world impl) _ declared (reads trait outer shows found) listed
-            its member,
-        λ listed trait outer shows found index other inside its member.
-          listed trait _ outer its member shows found (Contains-get_or _ index other inside))
+mod _ {A : Type 0} (Holds : A → Type 0) where
+pub all_pass : {A : Type 0} (test : A → Bool) (xs : List A)
+pub both_hold :
+pub reads_by_trait : (world : World) (impl : Header) (trait : ℕ) (outer : Header)
+reads_by_trait world impl trait outer shows found =

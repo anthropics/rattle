@@ -1,260 +1,260 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Copying, moving, borrowing and pinning a place, and when each is allowed.
 
-ghost {
-  from Rattle.elaborate.specs.Internal.Walking use Has, HasRvalue, HasTy, HasValue, IsReady, Keeps
-};
 
-use crate::Error;
-use crate::context::Copying;
-use crate::context::fields::field_of;
-use crate::op::{Op, Rvalue, Value};
-use crate::place::{Origin, Place, Step, Use};
-use crate::walk::Walk;
-use base::Span;
-use types::{Access, LangItem, Ty};
 
-impl<'a> Walk<'a> {
-    /// Copies or moves what is in a place.
-    pub(crate) fn consume(&mut self, span: Span, place: Place) -> Value
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { HasValue self.new result }
-    {
-        let ty = self.ty_of(place);
-        match self.cx.copying(ty) {
-            Copying::Always => Value::Copy(place),
-            Copying::By(witness) => {
-                if self.cx.may_depend_on_lifetimes(ty, witness) {
-                    self.push(span, Op::Requires(place, witness));
-                }
-                Value::Copy(place)
-            }
-            Copying::Never => {
-                self.check_owned(span, place);
-                if self.must_stay(place) {
-                    self.cx.report(span, Error::MoveOutOfPinned);
-                }
-                self.note_unpin(span, Access::Owning, place);
-                Value::Move(place)
-            }
-        }
-    }
 
-    pub(crate) fn borrow(&mut self, span: Span, access: Access, place: Place) -> Rvalue
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { HasRvalue self.new result }
-    {
-        match access {
-            Access::Shared => {}
-            Access::Unique => self.check_lendable(span, place),
-            Access::Pinned => self.check_pinnable(span, place),
-            Access::Owning | Access::OwningPinned => {
-                let ty = self.ty_of(place);
-                if self.cx.is_copy(ty) {
+
+
+
+
+
+
+
+
+
+
+
                     let copy = self.temporary(span, ty);
                     let value = self.consume(span, place);
-                    self.assign(span, copy, Rvalue::Value(value));
-                    self.note_unpin(span, access, copy);
                     return Rvalue::Borrow(access, copy);
-                }
-                self.check_owned(span, place);
-                if access == Access::Owning && self.must_stay(place) {
-                    self.cx.report(span, Error::MoveOutOfPinned);
-                }
-            }
-        }
-        self.note_unpin(span, access, place);
-        Rvalue::Borrow(access, place)
-    }
-
-    /// A borrow with this type, which may be a `&pin const`.
-    #[inline]
-    pub(crate) fn borrow_as(&mut self, span: Span, access: Access, place: Place, ty: Ty) -> Rvalue
-        requires place { Has self.old place }
-        requires known { IsReady self.old × HasTy self.old ty }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { HasRvalue self.new result }
-    {
-        if self.cx.lang_of(ty) == Some(LangItem::PinRef) {
-            self.pin_shared(span, place)
-        } else {
-            self.borrow(span, access, place)
-        }
-    }
-
-    fn pin_shared(&mut self, span: Span, place: Place) -> Rvalue
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { HasRvalue self.new result }
-    {
-        self.check_pinnable(span, place);
-        self.note_unpin(span, Access::Pinned, place);
-        if self.open.draft.places().is(place, Use::PinnedLater) {
-            // The first phase of a `&pin mut` pins a variable, and only reads it.
-            let pointee = self.ty_of(place);
-            let ty = self.cx.types.reference(Access::Pinned, pointee);
-            let holder = self.temporary(span, ty);
-            self.push(span, Op::Reserve(holder, place));
-        }
-        let reference = self.borrowed(span, Access::Shared, place);
-        self.construct(0, &[reference])
-    }
-
-    /// Notes the witness of `Unpin`, if there is one, for a use that pins or unpins. The borrow
-    /// checker checks its lifetimes, and proofs use it.
-    pub(crate) fn note_unpin(&mut self, span: Span, access: Access, place: Place)
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        let is_pinned = self.open.draft.places().is(place, Use::Pinned);
-        let changes = match access {
-            // A proof pins a variable only when it is borrowed, even one that is declared `pin`.
-            Access::Pinned if self.open.draft.places().step(place).is_none() => true,
-            Access::Pinned | Access::OwningPinned => !is_pinned,
-            Access::Unique | Access::Owning => is_pinned,
-            Access::Shared => false,
-        };
-        let ty = self.ty_of(place);
-        if changes
-            && let Some(witness) = self.cx.witness(LangItem::Unpin, ty)
-        {
-            self.push(span, Op::Requires(place, witness));
-        }
-    }
-
-    pub(crate) fn check_lendable(&mut self, span: Span, place: Place)
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        // An impl of `IndexMut` or `DerefMut` for a plain slice would get the one in a pinned slice.
-        if self.must_stay(place) || self.is_in_pin_ref(place) {
-            self.cx.report(span, Error::LendsPinned);
-        }
-    }
-
-    /// Whether the function may move out of a place, as far as what it is behind goes.
-    pub(crate) fn owns(&self, place: Place) -> bool
-        requires place { Has self.now place }
-        requires known { IsReady self.now }
-    {
-        let mut current = place;
-        while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
-            match step {
-                Step::Element(_) => return false,
-                Step::Deref if !self.cx.is_owning(self.ty_of(parent)) => return false,
-                _ => current = parent,
-            }
-        }
-        true
-    }
-
-    pub(crate) fn check_owned(&mut self, span: Span, place: Place)
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        if !self.owns(place) {
-            return self.cx.report(span, Error::MoveOutOfBorrowed);
-        }
-        let mut current = place;
-        while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
-            if matches!(step, Step::Payload { .. }) && !self.open.unpacked.contains(&parent) {
-                return self.cx.report(span, Error::MoveOutOfDrop);
-            }
-            if self.cx.has_hidden_fields(self.ty_of(parent)) {
-                return self.cx.report(span, Error::MoveBesideHiddenFields);
-            }
-            current = parent;
-        }
-    }
-
-    /// A whole variable may be pinned where it is, since the borrow checker then refuses to move
-    /// it. That doesn't hold of a captured one, which another body could move.
-    fn check_pinnable(&mut self, span: Span, place: Place)
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        if self.open.draft.places().is(place, Use::Pinned)
-            || self.is_being_dropped(place)
-            || self.is_unpin(place)
-        {
-            return;
-        }
-        if self.open.draft.places().step(place).is_some() {
-            self.cx.report(span, Error::NotPinned);
-        } else if self.open.draft.is_captured(place) {
-            self.cx.report(span, Error::PinsCaptured);
-        } else {
-            self.open.draft.mark(place, Use::PinnedLater);
-        }
-    }
-
-    fn must_stay(&mut self, place: Place) -> bool
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        self.open.draft.places().is(place, Use::Pinned) && !self.is_unpin(place)
-    }
-
-    fn is_unpin(&mut self, place: Place) -> bool
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        let ty = self.ty_of(place);
-        self.cx.witness(LangItem::Unpin, ty).is_some()
-    }
-
-    pub(super) fn stays_pinned(&mut self, parent: Place, step: Step) -> bool
-        requires parent { Has self.old parent }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        let ty = self.ty_of(parent);
-        let (variant, index) = match step {
-            Step::Deref => {
-                return matches!(
+                    self.assign(span, copy, Rvalue::Value(value));
                     self.cx.access(ty),
+                    self.cx.report(span, Error::MoveOutOfPinned);
+                    self.cx.report(span, Error::MoveOutOfPinned);
+                    self.note_unpin(span, access, copy);
+                    self.push(span, Op::Requires(place, witness));
                     Some(Access::Pinned | Access::OwningPinned)
                 ) || self.is_in_pin_ref(parent);
-            }
+                _ => current = parent,
+                if access == Access::Owning && self.must_stay(place) {
+                if self.cx.is_copy(ty) {
+                if self.cx.may_depend_on_lifetimes(ty, witness) {
+                if self.must_stay(place) {
+                let ty = self.ty_of(place);
+                return matches!(
+                return self.cx.report(span, Error::MoveBesideHiddenFields);
+                return self.cx.report(span, Error::MoveOutOfDrop);
+                self.check_owned(span, place);
+                self.check_owned(span, place);
+                self.cx.lang_of(self.ty_of(whole)) == Some(LangItem::PinRef)
+                self.note_unpin(span, Access::Owning, place);
+                Step::Deref if !self.cx.is_owning(self.ty_of(parent)) => return false,
+                Step::Element(_) => return false,
+                Value::Copy(place)
+                Value::Move(place)
+                }
+                }
+                }
+                }
+            && let Some(witness) = self.cx.witness(LangItem::Unpin, ty)
+            // A proof pins a variable only when it is borrowed, even one that is declared `pin`.
+            // The first phase of a `&pin mut` pins a variable, and only reads it.
+            Access::Owning | Access::OwningPinned => {
+            Access::Pinned => self.check_pinnable(span, place),
+            Access::Pinned if self.open.draft.places().step(place).is_none() => true,
+            Access::Pinned | Access::OwningPinned => !is_pinned,
+            Access::Shared => false,
+            Access::Shared => {}
+            Access::Unique => self.check_lendable(span, place),
+            Access::Unique | Access::Owning => is_pinned,
+            Copying::Always => Value::Copy(place),
+            Copying::By(witness) => {
+            Copying::Never => {
+            current = parent;
+            if matches!(step, Step::Payload { .. }) && !self.open.unpacked.contains(&parent) {
+            if self.cx.has_hidden_fields(self.ty_of(parent)) {
+            let holder = self.temporary(span, ty);
+            let pointee = self.ty_of(place);
+            let ty = self.cx.types.reference(Access::Pinned, pointee);
+            match step {
+            Origin::Inside(whole, _) => {
+            Origin::Variable(_) => false,
+            return false;
+            return false;
+            return self.cx.report(span, Error::MoveOutOfBorrowed);
+            return true;
+            return;
+            self.borrow(span, access, place)
+            self.cx.report(span, Error::LendsPinned);
+            self.cx.report(span, Error::NotPinned);
+            self.cx.report(span, Error::PinsCaptured);
+            self.cx.wrong_shape();
+            self.open.draft.mark(place, Use::PinnedLater);
+            self.pin_shared(span, place)
+            self.push(span, Op::Requires(place, witness));
+            self.push(span, Op::Reserve(holder, place));
+            Step::Deref => {
             Step::Element(_) => (0, 0),
             Step::Field(index) => (0, index),
             Step::Payload { variant, index } => (variant, index),
-        };
-        if !self.open.draft.places().is(parent, Use::Pinned) {
-            return false;
-        }
-        let Some(definition) = self.cx.definition(ty) else {
-            return true;
-        };
-        let Some(field) = field_of(definition, variant, index) else {
-            self.cx.wrong_shape();
-            return false;
-        };
-        field.is_pinned()
-    }
-
-    pub(crate) fn is_in_pin_ref(&self, reference: Place) -> bool
-        requires reference { Has self.now reference }
-        requires known { IsReady self.now }
-    {
-        match self.open.draft.places().origin(reference) {
-            Origin::Inside(whole, _) => {
-                self.cx.lang_of(self.ty_of(whole)) == Some(LangItem::PinRef)
+            || self.is_being_dropped(place)
+            || self.is_unpin(place)
             }
-            Origin::Variable(_) => false,
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+        // An impl of `IndexMut` or `DerefMut` for a plain slice would get the one in a pinned slice.
+        ensures has { HasRvalue self.new result }
+        ensures has { HasRvalue self.new result }
+        ensures has { HasRvalue self.new result }
+        ensures has { HasValue self.new result }
+        ensures keeps { Keeps self.old self.new }
+        ensures keeps { Keeps self.old self.new }
+        ensures keeps { Keeps self.old self.new }
+        ensures keeps { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        field.is_pinned()
+        if !self.open.draft.places().is(parent, Use::Pinned) {
+        if !self.owns(place) {
+        if changes
+        if self.cx.lang_of(ty) == Some(LangItem::PinRef) {
+        if self.must_stay(place) || self.is_in_pin_ref(place) {
+        if self.open.draft.places().is(place, Use::Pinned)
+        if self.open.draft.places().is(place, Use::PinnedLater) {
+        if self.open.draft.places().step(place).is_some() {
+        let (variant, index) = match step {
+        let changes = match access {
+        let is_pinned = self.open.draft.places().is(place, Use::Pinned);
+        let mut current = place;
+        let mut current = place;
+        let reference = self.borrowed(span, Access::Shared, place);
+        let Some(definition) = self.cx.definition(ty) else {
+        let Some(field) = field_of(definition, variant, index) else {
+        let ty = self.ty_of(parent);
+        let ty = self.ty_of(place);
+        let ty = self.ty_of(place);
+        let ty = self.ty_of(place);
+        match access {
+        match self.cx.copying(ty) {
+        match self.open.draft.places().origin(reference) {
+        requires known { IsReady self.now }
+        requires known { IsReady self.now }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old × HasTy self.old ty }
+        requires parent { Has self.old parent }
+        requires place { Has self.now place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires reference { Has self.now reference }
+        Rvalue::Borrow(access, place)
+        self.check_pinnable(span, place);
+        self.construct(0, &[reference])
+        self.cx.witness(LangItem::Unpin, ty).is_some()
+        self.note_unpin(span, access, place);
+        self.note_unpin(span, Access::Pinned, place);
+        self.open.draft.places().is(place, Use::Pinned) && !self.is_unpin(place)
+        true
+        while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
+        while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
+        {
+        {
         }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if self.open.draft.is_captured(place) {
+        } else {
+        } else {
+        };
+        };
+        };
+        };
+    #[inline]
+    /// A borrow with this type, which may be a `&pin const`.
+    /// A whole variable may be pinned where it is, since the borrow checker then refuses to move
+    /// checker checks its lifetimes, and proofs use it.
+    /// Copies or moves what is in a place.
+    /// it. That doesn't hold of a captured one, which another body could move.
+    /// Notes the witness of `Unpin`, if there is one, for a use that pins or unpins. The borrow
+    /// Whether the function may move out of a place, as far as what it is behind goes.
+    fn check_pinnable(&mut self, span: Span, place: Place)
+    fn is_unpin(&mut self, place: Place) -> bool
+    fn must_stay(&mut self, place: Place) -> bool
+    fn pin_shared(&mut self, span: Span, place: Place) -> Rvalue
+    pub(crate) fn borrow(&mut self, span: Span, access: Access, place: Place) -> Rvalue
+    pub(crate) fn borrow_as(&mut self, span: Span, access: Access, place: Place, ty: Ty) -> Rvalue
+    pub(crate) fn check_lendable(&mut self, span: Span, place: Place)
+    pub(crate) fn check_owned(&mut self, span: Span, place: Place)
+    pub(crate) fn consume(&mut self, span: Span, place: Place) -> Value
+    pub(crate) fn is_in_pin_ref(&self, reference: Place) -> bool
+    pub(crate) fn note_unpin(&mut self, span: Span, access: Access, place: Place)
+    pub(crate) fn owns(&self, place: Place) -> bool
+    pub(super) fn stays_pinned(&mut self, parent: Place, step: Step) -> bool
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.elaborate.specs.Internal.Walking use Has, HasRvalue, HasTy, HasValue, IsReady, Keeps
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Copying, moving, borrowing and pinning a place, and when each is allowed.
+ghost {
+impl<'a> Walk<'a> {
+use base::Span;
+use crate::context::Copying;
+use crate::context::fields::field_of;
+use crate::Error;
+use crate::op::{Op, Rvalue, Value};
+use crate::place::{Origin, Place, Step, Use};
+use crate::walk::Walk;
+use types::{Access, LangItem, Ty};
 }
+};

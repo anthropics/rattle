@@ -1,25 +1,25 @@
--- expect: reject [TypeMismatch] thm
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A call is one node with the same call under the same branch. The call made under the symbol has opened the seal; where the symbol is not assumed it stays shut.
--- twin: accept/evaluation/OneCallUnderItsFaceAgain.core.antt; its `underASymbol`; broken: the last use does not assume the symbol.
-data T : Type 0 where
+
+
+
+
+
+  a
   a : T
   b : T
-
-symbol υ
-
-δ : T → T
-δ = λ x. a
-
-sealed s : Sub (T → T) [Υ υ ↦ δ]
-
+  let f : T → T = calls in
+  let off : Q (f x) = q in
+  let on : [Υ υ] → Q (f x) = λ [Υ υ]. q in
+-- A call is one node with the same call under the same branch. The call made under the symbol has opened the seal; where the symbol is not assumed it stays shut.
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [TypeMismatch] thm
+-- SPDX-License-Identifier: Apache-2.0
+-- twin: accept/evaluation/OneCallUnderItsFaceAgain.core.antt; its `underASymbol`; broken: the last use does not assume the symbol.
 calls : T → T
 calls = λ x. s x
-
+data T : Type 0 where
+sealed s : Sub (T → T) [Υ υ ↦ δ]
+symbol υ
 thm : (x : T) (Q : T → Type 0) → Q a → T
 thm = λ x Q q.
-  let f : T → T = calls in
-  let on : [Υ υ] → Q (f x) = λ [Υ υ]. q in
-  let off : Q (f x) = q in
-  a
+δ : T → T
+δ = λ x. a

@@ -1,60 +1,60 @@
+
+
+
+
+
+                (rw it.in-Call-resume.is at runs),
+                (rw it.in-Call-resume.is at shrinks, started, kept, known.tasks.invariant.1))
+                (rw it.in-Tail-resume.is at shrinks, started, kept, known.tasks.invariant.1))
+              known.tasks.invariant.0 known.start.ensures.goes)),
+              omega only
+              omega only
+            (after_call generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _
+            after_tail generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ _
+          (rw popped at known.values.invariant.0) known.resume.ensures.goes),
+          known.requires.ready,
+          rw (it.frames-is, it.value-is) (rw it.in-Tail-resume.is at runs,
+          rw (it.frames-is, it.value-is, it.push-in-Call.ensures.value)
+          rw known.in-Call.is at (
+        (rw popped at known.values.invariant.0) known.resume.ensures.goes in
+        after_resume generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ _ _
+        omega only (shrinks, known.tasks.invariant.1))
+        omega only known.requires.within)
+      (after_call generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ (
+      (begins generics.M-Machine.contract known.args.machine.old known.args.task
+      after_resume generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ _ _
+      omega only (shrinks, kept))
+      rw known.in-Done-resume.is at (known.resume.ensures.shrinks known.requires.ends) in
+      | inl it ↦
+      | inr it ↦
+    (rw known.in-Done-resume.is at (
+    ]
+    elim known.after-values.branch [
+    let kept = rw popped at known.values.invariant.1 in
+    let kept = rw popped at known.values.invariant.1 in
+    let popped = rw known.in-Some.is at known.pop-waiting.ensures.value in
+    let popped = rw known.in-Some.is at known.pop-waiting.ensures.value in
+    let runs =
+    let shrinks =
+    let shrinks = known.resume.ensures.shrinks known.requires.ends in
+    let shrinks = rw known.in-Call.is at (known.start.ensures.shrinks known.requires.ends) in
+    let started = rw known.in-Done.is at (known.start.ensures.shrinks known.requires.ends) in
+    rw known.new.ensures.value
+    rw known.push.ensures.value
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod RunTotal {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-use Rattle.stack.crate.needs {𝓁} as goal
 from Rattle.stack.specs.Lemmas.Running use after_call, after_resume, after_tail, begins, ends
+from RattleGenerated.Prelude use ThisTarget
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-
-pub machine-run_total-tasks-init : goal.machine-run_total-tasks-init-goal
 machine-run_total-tasks-init generics ghosts known =
-    rw known.new.ensures.value
-      (begins generics.M-Machine.contract known.args.machine.old known.args.task
-          known.requires.ready,
-        omega only known.requires.within)
-
-pub machine-run_total-tasks-preserved-2 : goal.machine-run_total-tasks-preserved-2-goal
 machine-run_total-tasks-preserved-2 generics ghosts known =
-    let shrinks = rw known.in-Call.is at (known.start.ensures.shrinks known.requires.ends) in
-    rw known.push.ensures.value
-      (after_call generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ (
-          rw known.in-Call.is at (
-            after_tail generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ _
-              known.tasks.invariant.0 known.start.ensures.goes)),
-        omega only (shrinks, known.tasks.invariant.1))
-
-pub machine-run_total-values-preserved : goal.machine-run_total-values-preserved-goal
-machine-run_total-values-preserved generics ghosts known =
-    let popped = rw known.in-Some.is at known.pop-waiting.ensures.value in
-    let shrinks =
-      rw known.in-Done-resume.is at (known.resume.ensures.shrinks known.requires.ends) in
-    let kept = rw popped at known.values.invariant.1 in
-    (rw known.in-Done-resume.is at (
-        after_resume generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ _ _
-          (rw popped at known.values.invariant.0) known.resume.ensures.goes),
-      omega only (shrinks, kept))
-
-pub machine-run_total-tasks-preserved-3 : goal.machine-run_total-tasks-preserved-3-goal
 machine-run_total-tasks-preserved-3 generics ghosts known =
-    let popped = rw known.in-Some.is at known.pop-waiting.ensures.value in
-    let started = rw known.in-Done.is at (known.start.ensures.shrinks known.requires.ends) in
-    let kept = rw popped at known.values.invariant.1 in
-    let shrinks = known.resume.ensures.shrinks known.requires.ends in
-    let runs =
-      after_resume generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ _ _
-        (rw popped at known.values.invariant.0) known.resume.ensures.goes in
-    elim known.after-values.branch [
-      | inl it ↦
-          rw (it.frames-is, it.value-is) (rw it.in-Tail-resume.is at runs,
-              omega only
-                (rw it.in-Tail-resume.is at shrinks, started, kept, known.tasks.invariant.1))
-      | inr it ↦
-          rw (it.frames-is, it.value-is, it.push-in-Call.ensures.value)
-            (after_call generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _
-                (rw it.in-Call-resume.is at runs),
-              omega only
-                (rw it.in-Call-resume.is at shrinks, started, kept, known.tasks.invariant.1))
-    ]
+machine-run_total-values-preserved generics ghosts known =
+mod RunTotal {𝓁} ⦃this_target : ThisTarget⦄ where
+pub machine-run_total-tasks-init : goal.machine-run_total-tasks-init-goal
+pub machine-run_total-tasks-preserved-2 : goal.machine-run_total-tasks-preserved-2-goal
+pub machine-run_total-tasks-preserved-3 : goal.machine-run_total-tasks-preserved-3-goal
+pub machine-run_total-values-preserved : goal.machine-run_total-values-preserved-goal
+use Rattle.stack.crate.needs {𝓁} as goal

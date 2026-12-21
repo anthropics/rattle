@@ -1,94 +1,94 @@
+
+
+
+
+
+
+
+
+
+                x.call("carrying", &[op]),
+                x.call("overflowing", &[op]),
+                x.call("wide_with_carry", &[op]),
+                x.call("wide_with_flag", &[op]),
+            "overflowing_add" => Some(Wide::Overflowing(x.library("op_overflowing_add"))),
+            "overflowing_mul" => Some(Wide::Overflowing(x.library("op_overflowing_mul"))),
+            "overflowing_sub" => Some(Wide::Overflowing(x.library("op_overflowing_sub"))),
+            "widening_mul" => Some(Wide::Widening),
+            (Wide::Overflowing(op), 2) => Some((
+            (Wide::Overflowing(op), 3) => Some((
+            (Wide::Widening, 2) => Some((x.library("wide_in_halves"), x.library("widening"))),
+            (Wide::Widening, 4) => Some((x.library("wide_with_terms"), x.library("accumulating"))),
+            )),
+            )),
+            _ => None,
+            _ => None,
+            all.push(value.typed);
+            model: x.call("two_fields", &[first, second]),
+            op.form(x, operands.len()),
+            return self.unsupported("this arithmetic with two results");
+            self.as_computed(one, results.field(x, "0"), first, x.field(are, "0")),
+            self.as_computed(two, results.field(x, "1"), second, x.field(are, "1")),
+            self.assume("are"),
+            self.assume("first"),
+            self.assume("second"),
+            ty.head,
+            ty.parts.as_slice(),
+            typed: Typed::tuple(x, &fields),
+        &mut self,
+        ) else {
+        );
+        ];
+        for value in &values {
+        let (arguments, values) = self.arguments(operands)?;
+        let (first, second, are) = (
+        let (Head::Tuple, [one, two], Some((form, meaning))) = (
+        let (x, operands) = (self.exprs, &self.function.operands(operands));
+        let fields = [
+        let mut all = vec![self.sort(scalar)];
+        let parts = [form, self.scalar_ty(scalar), arguments];
+        let results = Typed::apply(x, meaning, &all).field(x, "result");
+        let scalar = self.as_scalar(one.head)?;
+        match (self, operands) {
+        match intrinsic {
+        Ok(Value {
+        op: Wide<'a>,
+        operands: Operands<'a>,
+        self.note_opened(ty);
+        self.setting_step("operate_wide", variable, ty, &parts);
+        self.show(x.unit());
+        ty: &Type<'a>,
+        variable: Variable<'a>,
+        }
+        }
+        }
+        })
+        };
+    ) -> Result<Value<'a>, Unsupported> {
+    /// The logic's `Wide`, and its function of a sort and so many operands.
+    /// With MIR's operator.
+    fn form(self, x: &'a Exprs, operands: usize) -> Option<(Expr<'a>, Expr<'a>)> {
+    Overflowing(Expr<'a>),
+    pub(super) fn named(x: &'a Exprs, intrinsic: &str) -> Option<Wide<'a>> {
+    pub(super) fn operate_wide(
+    Widening,
+    }
+    }
+    }
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Arithmetic with two results, such as a product and whether it overflowed. It has no goal.
-
-use crate::Unsupported;
+impl<'a> Builder<'a> {
+impl<'a> Wide<'a> {
+pub(crate) enum Wide<'a> {
 use crate::builder::Builder;
 use crate::handles::{Operands, Variable};
 use crate::ownership::values::{Typed, Value};
 use crate::terms::expr::{Expr, Exprs};
 use crate::terms::instances::Type;
+use crate::Unsupported;
 use types::Head;
-
-#[derive(Clone, Copy)]
-pub(crate) enum Wide<'a> {
-    /// With MIR's operator.
-    Overflowing(Expr<'a>),
-    Widening,
 }
-
-impl<'a> Wide<'a> {
-    pub(super) fn named(x: &'a Exprs, intrinsic: &str) -> Option<Wide<'a>> {
-        match intrinsic {
-            "overflowing_add" => Some(Wide::Overflowing(x.library("op_overflowing_add"))),
-            "overflowing_sub" => Some(Wide::Overflowing(x.library("op_overflowing_sub"))),
-            "overflowing_mul" => Some(Wide::Overflowing(x.library("op_overflowing_mul"))),
-            "widening_mul" => Some(Wide::Widening),
-            _ => None,
-        }
-    }
-
-    /// The logic's `Wide`, and its function of a sort and so many operands.
-    fn form(self, x: &'a Exprs, operands: usize) -> Option<(Expr<'a>, Expr<'a>)> {
-        match (self, operands) {
-            (Wide::Overflowing(op), 2) => Some((
-                x.call("wide_with_flag", &[op]),
-                x.call("overflowing", &[op]),
-            )),
-            (Wide::Overflowing(op), 3) => Some((
-                x.call("wide_with_carry", &[op]),
-                x.call("carrying", &[op]),
-            )),
-            (Wide::Widening, 2) => Some((x.library("wide_in_halves"), x.library("widening"))),
-            (Wide::Widening, 4) => Some((x.library("wide_with_terms"), x.library("accumulating"))),
-            _ => None,
-        }
-    }
 }
-
-impl<'a> Builder<'a> {
-    pub(super) fn operate_wide(
-        &mut self,
-        op: Wide<'a>,
-        operands: Operands<'a>,
-        ty: &Type<'a>,
-        variable: Variable<'a>,
-    ) -> Result<Value<'a>, Unsupported> {
-        let (x, operands) = (self.exprs, &self.function.operands(operands));
-        let (Head::Tuple, [one, two], Some((form, meaning))) = (
-            ty.head,
-            ty.parts.as_slice(),
-            op.form(x, operands.len()),
-        ) else {
-            return self.unsupported("this arithmetic with two results");
-        };
-
-        let scalar = self.as_scalar(one.head)?;
-        let (arguments, values) = self.arguments(operands)?;
-        let mut all = vec![self.sort(scalar)];
-        for value in &values {
-            all.push(value.typed);
-        }
-        let results = Typed::apply(x, meaning, &all).field(x, "result");
-
-        self.note_opened(ty);
-        let parts = [form, self.scalar_ty(scalar), arguments];
-        self.setting_step("operate_wide", variable, ty, &parts);
-        self.show(x.unit());
-
-        let (first, second, are) = (
-            self.assume("first"),
-            self.assume("second"),
-            self.assume("are"),
-        );
-        let fields = [
-            self.as_computed(one, results.field(x, "0"), first, x.field(are, "0")),
-            self.as_computed(two, results.field(x, "1"), second, x.field(are, "1")),
-        ];
-        Ok(Value {
-            model: x.call("two_fields", &[first, second]),
-            typed: Typed::tuple(x, &fields),
-        })
-    }
 }

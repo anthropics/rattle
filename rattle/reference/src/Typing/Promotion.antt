@@ -1,171 +1,171 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+          let it = item env.items id in
+          let may_be_cell = is_among [ "unsafe_cell", "maybe_uninit" ] it || it.is_extern in
+          not (has_written_drop env.items τ || may_be_cell)
+      && is_closed (apply τ how operands)
+      elim how [ call _ _ ↦ true | construct _ _ _ ↦ true | other ↦ is_inert τ other ]
+      | _ ↦ false
+      | false ↦ copies
+      | of_array ↦ true
+      | of_named id ↦
+      | of_tuple ↦ true
+      | true ↦ all (is_frozen depth) (contents_of env.items τ)
+    -- So a constant table isn't built again for each element that is read.
+    ]
+    ] in
+    Adjustment, Expr, Operation, Sort, Tree, adjusted, apply, autoref, between, binary, bind,
+    all (λ it. any (λ other. other.1 && other.0 == it.0) found) found
+    binding, block, call, case, cast, closure, cons, construct, declare, deref, discard, do_finally,
+    Bool, List, [], accepted, all, any, false, is_empty, not, pure, suc, true, zero, ℕ,
+    either, elements, equal_to, field, if_else, index, labeled, literal, local, loop, match,
+    elim (may_be && not copies) [
+    else do pure (operation (type_of value) (promoted (← new_number)) [ value ])
+    else promote_value (apply τ how (cons base rest))
+    else pure (apply τ index (cons table rest))
+    else pure (operation τ how [ place ])
+    if elim how [ field _ ↦ true | index ↦ true | subslice ↦ true | _ ↦ false ]
+    if is_inert σ (call id []) && is_empty (item env.items here).generics.parameters
+    if is_shared_borrow τ how
+    if not (is_promoted value)
+    if◌then◌else◌, ◌&&◌, ◌++◌, ◌==◌, ◌>>=◌, ◌||◌, ◌∷◌
+    let copies = is_copy τ in
+    let found = variables value in
+    let may_be : Bool = elim (head τ) [
+    let table = apply σ (call id []) nil in
+    let whole = promote_place base in
+    matches, nil, operation, pointee, present, promoted, reborrow, repeat, static, subslice, to_dyn,
+    then do pure (apply τ how (cons (← whole) rest))
+    then do pure (apply τ index (cons (← promote_value table) rest))
+    then do pure (operation τ how [ (← promote_place place) ])
+    then pure value
+    to_pointer, to_slice, type_of, unary, unchanged, variant, written
+  | _ ↦
+  | _ ↦ false
+  | _ ↦ false
+  | _ ↦ false
+  | _ ↦ false
+  | _ ↦ is_closed other
+  | a_function _ ↦ is_constant other
+  | a_function _ ↦ is_inert τ how && is_constant operands
+  | accepted it ↦ it.0
+  | adjusted (autoref shared) ↦ true
+  | adjusted it ↦ is_coercion it
+  | adjusted reborrow ↦ is_copy τ
+  | autoref shared ↦ true
+  | binary _ ↦ true
+  | call id _ ↦ elim (item env.items id).kind [ a_constant _ _ ↦ is_frozen fuel τ | _ ↦ false ]
+  | cast ↦ true
+  | construct _ _ _ ↦ not (has_written_drop env.items τ)
+  | field _ ↦ true
+  | index ↦ true
+  | reborrow ↦ true
+  | repeat ↦ true
+  | to_dyn ↦ true
+  | to_pointer _ _ ↦ true
+  | to_slice ↦ true
+  | unary _ ↦ true
+  | unchanged ↦ true
+  | written (autoref shared) ↦ true
+  | written it ↦ is_coercion it
+  | written reborrow ↦ is_copy τ
 -- A shared borrow of a constant expression lasts for ever, and in a constant so does one of any value
+-- Borrowing a field or an element promotes the whole.
+-- Copyright 2026 Anthropic PBC
+-- Each variable in it, with whether it is declared there.
+-- It gives a value with nothing to drop and no cell, if its operands do.
+-- It holds no cell, and no written `Drop`. A `MaybeUninit` may hide a cell, unless it is `Copy`.
+-- So it has the same value each time.
+-- SPDX-License-Identifier: Apache-2.0
 -- that reads no variable from outside it.
-
+]
+]
+]
+]
+]
+]
+abbrev is_closed : Expr → Bool
+abbrev is_coercion : Adjustment → Bool
+abbrev is_constant : {s : Sort} → Tree s → Bool
+abbrev is_copy : Ty → Bool
+abbrev is_frozen : (depth : ℕ) → Ty → Bool
+abbrev is_inert : Ty → Operation → Bool
+abbrev is_promoted : Expr → Bool
+abbrev is_shared_borrow : Ty → Operation → Bool
+abbrev promote_place : Tree Sort.expr → Rule Expr
+abbrev promote_value : Expr → Rule Expr
+abbrev pub promote : Expr → Rule Expr
+abbrev variables : {s : Sort} → Tree s → List (Variable × Bool)
 from Rattle.body.specs.Syntax use Variable
 from Rattle.body.specs.Types use shared
 from RattleReference.Names.Items use Id, a_constant, a_function, item
 from RattleReference.Names.Queries use contents_of, has_written_drop, is_among, lang_bound
 from RattleReference.Prelude use
-    Bool, List, [], accepted, all, any, false, is_empty, not, pure, suc, true, zero, ℕ,
-    if◌then◌else◌, ◌&&◌, ◌++◌, ◌==◌, ◌>>=◌, ◌||◌, ◌∷◌
 from RattleReference.Traits use ParamEnv, holds
 from RattleReference.Types use Ty, fuel, head, of_array, of_named, of_tuple
-from RattleReference.Typing.Tree use
-    Adjustment, Expr, Operation, Sort, Tree, adjusted, apply, autoref, between, binary, bind,
-    binding, block, call, case, cast, closure, cons, construct, declare, deref, discard, do_finally,
-    either, elements, equal_to, field, if_else, index, labeled, literal, local, loop, match,
-    matches, nil, operation, pointee, present, promoted, reborrow, repeat, static, subslice, to_dyn,
-    to_pointer, to_slice, type_of, unary, unchanged, variant, written
-mod Promotion (env : ParamEnv) (here : Id) where
 from RattleReference.Typing.Rules env use Rule, new_number
-
-abbrev is_copy : Ty → Bool
-is_copy τ = elim (holds env (lang_bound env.items "copy" [ τ ]) tt) [
-  | accepted it ↦ it.0
-  | _ ↦ false
-]
-
--- It holds no cell, and no written `Drop`. A `MaybeUninit` may hide a cell, unless it is `Copy`.
-abbrev is_frozen : (depth : ℕ) → Ty → Bool
-is_frozen zero _ = false
-is_frozen (suc depth) τ =
-    let may_be : Bool = elim (head τ) [
-      | of_named id ↦
-          let it = item env.items id in
-          let may_be_cell = is_among [ "unsafe_cell", "maybe_uninit" ] it || it.is_extern in
-          not (has_written_drop env.items τ || may_be_cell)
-      | of_tuple ↦ true
-      | of_array ↦ true
-      | _ ↦ false
-    ] in
-    let copies = is_copy τ in
-    elim (may_be && not copies) [
-      | true ↦ all (is_frozen depth) (contents_of env.items τ)
-      | false ↦ copies
-    ]
-
-abbrev is_coercion : Adjustment → Bool
+from RattleReference.Typing.Tree use
+is_closed value =
 is_coercion = elim [
-  | autoref shared ↦ true
-  | to_slice ↦ true
-  | to_dyn ↦ true
-  | reborrow ↦ true
-  | unchanged ↦ true
-  | _ ↦ false
-]
-
--- It gives a value with nothing to drop and no cell, if its operands do.
-abbrev is_inert : Ty → Operation → Bool
-is_inert τ = elim [
-  | construct _ _ _ ↦ not (has_written_drop env.items τ)
-  | call id _ ↦ elim (item env.items id).kind [ a_constant _ _ ↦ is_frozen fuel τ | _ ↦ false ]
-  | written it ↦ is_coercion it
-  | adjusted it ↦ is_coercion it
-  | unary _ ↦ true
-  | binary _ ↦ true
-  | cast ↦ true
-  | repeat ↦ true
-  | field _ ↦ true
-  | index ↦ true
-  | to_pointer _ _ ↦ true
-  | _ ↦ false
-]
-
-abbrev is_constant : {s : Sort} → Tree s → Bool
-is_constant (literal _ _) = true
+is_constant (apply _ (adjusted deref) pointer) = is_constant pointer
 is_constant (apply _ (promoted _) _) = true
 is_constant (apply _ (static _) _) = true
-is_constant (apply _ (adjusted deref) pointer) = is_constant pointer
 is_constant (apply τ how operands) = let below = is_constant operands in is_inert τ how && below
 is_constant (block _ nil (present last)) = is_constant last
-is_constant nil = true
 is_constant (cons first rest) = let later = is_constant rest in is_constant first && later
+is_constant (literal _ _) = true
 is_constant _ = false
-
--- Each variable in it, with whether it is declared there.
-abbrev variables : {s : Sort} → Tree s → List (Variable × Bool)
-variables (present a) = variables a
-variables (cons a b) = variables a ++ variables b
-variables (local _ x) = [ (x, false) ]
-variables (apply _ _ a) = variables a
-variables (closure _ _ _ a b) = variables a ++ variables b
-variables (block _ a b) = variables a ++ variables b
-variables (do_finally _ a b) = variables a ++ variables b
-variables (if_else _ a b c) = variables a ++ variables b ++ variables c
-variables (match _ a b) = variables a ++ variables b
-variables (labeled _ _ a) = variables a
-variables (loop _ _ a) = variables a
-variables (discard a) = variables a
-variables (declare a) = variables a
-variables (bind a b c) = variables a ++ variables b ++ variables c
-variables (Tree.holds a) = variables a
-variables (matches a b) = variables a ++ variables b
-variables (case a b c) = variables a ++ variables b ++ variables c
-variables (binding _ x _ a) = (x, true) ∷ variables a
-variables (pointee _ a) = variables a
-variables (between _ a _ b) = variables a ++ variables b
-variables (equal_to _ a) = variables a
-variables (elements _ a b c) = variables a ++ variables b ++ variables c
-variables (either _ a b) = variables a ++ variables b
-variables (variant _ _ _ a) = variables a
-variables _ = []
-
--- So it has the same value each time.
-abbrev is_closed : Expr → Bool
-is_closed value =
-    let found = variables value in
-    all (λ it. any (λ other. other.1 && other.0 == it.0) found) found
-
-abbrev is_promoted : Expr → Bool
-is_promoted (literal _ _) = true
+is_constant nil = true
+is_copy τ = elim (holds env (lang_bound env.items "copy" [ τ ]) tt) [
+is_frozen (suc depth) τ =
+is_frozen zero _ = false
+is_inert τ = elim [
 is_promoted (apply τ how operands) = elim (item env.items here).kind [
-  | a_function _ ↦ is_inert τ how && is_constant operands
-  | _ ↦
-      elim how [ call _ _ ↦ true | construct _ _ _ ↦ true | other ↦ is_inert τ other ]
-      && is_closed (apply τ how operands)
-]
+is_promoted (literal _ _) = true
 is_promoted (local _ _) = false
 is_promoted other = elim (item env.items here).kind [
-  | a_function _ ↦ is_constant other
-  | _ ↦ is_closed other
-]
-
-abbrev is_shared_borrow : Ty → Operation → Bool
 is_shared_borrow τ = elim [
-  | written (autoref shared) ↦ true
-  | adjusted (autoref shared) ↦ true
-  | written reborrow ↦ is_copy τ
-  | adjusted reborrow ↦ is_copy τ
-  | _ ↦ false
-]
-
-abbrev promote_value : Expr → Rule Expr
-promote_value value =
-    if not (is_promoted value)
-    then pure value
-    else do pure (operation (type_of value) (promoted (← new_number)) [ value ])
-
--- Borrowing a field or an element promotes the whole.
-abbrev promote_place : Tree Sort.expr → Rule Expr
-promote_place (apply τ how (cons base rest)) =
-    let whole = promote_place base in
-    if elim how [ field _ ↦ true | index ↦ true | subslice ↦ true | _ ↦ false ]
-    then do pure (apply τ how (cons (← whole) rest))
-    else promote_value (apply τ how (cons base rest))
-promote_place other = promote_value other
-
-abbrev pub promote : Expr → Rule Expr
+mod Promotion (env : ParamEnv) (here : Id) where
 promote (apply τ how (cons place nil)) =
-    if is_shared_borrow τ how
-    then do pure (operation τ how [ (← promote_place place) ])
-    else pure (operation τ how [ place ])
 promote (apply τ index (cons (apply σ (call id []) nil) rest)) =
-    -- So a constant table isn't built again for each element that is read.
-    let table = apply σ (call id []) nil in
-    if is_inert σ (call id []) && is_empty (item env.items here).generics.parameters
-    then do pure (apply τ index (cons (← promote_value table) rest))
-    else pure (apply τ index (cons table rest))
 promote other = pure other
+promote_place (apply τ how (cons base rest)) =
+promote_place other = promote_value other
+promote_value value =
+variables (apply _ _ a) = variables a
+variables (between _ a _ b) = variables a ++ variables b
+variables (bind a b c) = variables a ++ variables b ++ variables c
+variables (binding _ x _ a) = (x, true) ∷ variables a
+variables (block _ a b) = variables a ++ variables b
+variables (case a b c) = variables a ++ variables b ++ variables c
+variables (closure _ _ _ a b) = variables a ++ variables b
+variables (cons a b) = variables a ++ variables b
+variables (declare a) = variables a
+variables (discard a) = variables a
+variables (do_finally _ a b) = variables a ++ variables b
+variables (either _ a b) = variables a ++ variables b
+variables (elements _ a b c) = variables a ++ variables b ++ variables c
+variables (equal_to _ a) = variables a
+variables (if_else _ a b c) = variables a ++ variables b ++ variables c
+variables (labeled _ _ a) = variables a
+variables (local _ x) = [ (x, false) ]
+variables (loop _ _ a) = variables a
+variables (match _ a b) = variables a ++ variables b
+variables (matches a b) = variables a ++ variables b
+variables (pointee _ a) = variables a
+variables (present a) = variables a
+variables (Tree.holds a) = variables a
+variables (variant _ _ _ a) = variables a
+variables _ = []

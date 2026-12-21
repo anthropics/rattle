@@ -1,15 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
 
-# Not proved, since it makes its tables out of zeroed bytes. Run it only in a sandbox.
-printing_test(
-    name = "x64_layout_aside_tests",
-    const_eval = True,
-    in_source = True,
-    proved = False,
-    deps = [
         "//compiler/backend/codegen/optimizing/ir/ids",
         "//compiler/backend/codegen/optimizing/ir/low_func",
         "//compiler/backend/codegen/optimizing/pages:fresh_pages",
@@ -19,4 +9,14 @@ printing_test(
         "//compiler/backend/x86/inst:x64",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    in_source = True,
+    name = "x64_layout_aside_tests",
+    proved = False,
+# Copyright 2026 Anthropic PBC
+# Not proved, since it makes its tables out of zeroed bytes. Run it only in a sandbox.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//compiler/test-harness:defs.bzl", "printing_test")
+printing_test(

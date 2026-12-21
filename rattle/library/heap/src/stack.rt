@@ -1,84 +1,84 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A stack that any thread may push to without waiting, and that is taken whole.
-//!
-//! A push swaps the top first and links its block after, so whoever takes the stack waits for each link.
 
-use core::marker::Owns;
-use core::operations;
 
-/// How a free block starts.
-pub(crate) struct Block {
-    pub next: *mut Block,
-}
 
-/// The right to free a block is stated with this private type, so other crates can't open or make one.
-unsafe impl Owns for Block {
-    ghost Value = { Unit };
+
+
+
+
+
+
+            return found;
+        (*block).next = operations::with_addr(block, PENDING);
+        if operations::addr(seen) == 0 { seen } else { operations::swap(top, 0 as *mut Block) }
+        if unsafe { operations::addr(found) } != PENDING {
+        let below = operations::swap(top, block);
+        let found = unsafe { operations::atomic_load(link) };
+        let seen = operations::atomic_load(top);
+        operations::atomic_store(&raw mut (*block).next, below);
+        }
+    ensures* { specs.alive token }
+    ensures* { specs.entries (specs.entry kind) end count result }
+    ensures* { specs.entry kind block }
+    ensures* { specs.fact (result ≡ target) }
+    ensures* { specs.maybe_pass guest }
+    ensures* { specs.pile (specs.entry kind) 0 result }
+    ensures* { specs.room_for specs.Block block }
+    ensures* { specs.room_for specs.raw_pointer_type link }
+    ghost count: { ℕ }
     ghost decode = { λ _ _. tt };
     ghost definition = { specs.lease_definition };
-}
-
+    ghost end: { ℕ }
+    ghost guest: { specs.MaybeGuest }
+    ghost kind: { specs.Stacked }
+    ghost kind: { specs.Stacked }
+    ghost kind: { specs.Stacked }
+    ghost target: { specs.Pointer }
+    ghost token: { specs.Token }
+    ghost Value = { Unit };
+    loop {
+    pub next: *mut Block,
+    requires* { specs.alive token }
+    requires* { specs.awaited link target (specs.maybe_pass guest) }
+    requires* { specs.entry kind block }
+    requires* { specs.entry_above (specs.entry kind) end count block }
+    requires* { specs.room_for specs.Block block }
+    requires* { specs.stack (specs.entry kind) [] top }
+    requires* { specs.stack (specs.entry kind) token.lifetime top }
+    unsafe {
+    unsafe {
+    unsafe { wait_for(&raw mut (*block).next) }
+    }
+    }
+    }
 // A block's owner, on any thread, holds the right to free it.
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//! A push swaps the top first and links its block after, so whoever takes the stack waits for each link.
+//! A stack that any thread may push to without waiting, and that is taken whole.
+/// How a free block starts.
+/// The address in a link that another thread is about to write.
+/// The block after this one in a stack that was taken.
+/// The right to free a block is stated with this private type, so other crates can't open or make one.
+pub const PENDING: usize = 1;
+pub unsafe fn next(block: *mut Block) -> *mut Block
+pub unsafe fn push(top: *mut *mut Block, block: *mut Block)
+pub unsafe fn take(top: *mut *mut Block) -> *mut Block
+pub unsafe fn wait_for(link: *mut *mut Block) -> *mut Block
+pub(crate) struct Block {
+unsafe impl Owns for Block {
 unsafe impl Send for Block {}
 unsafe impl Sync for Block {}
-
-/// The address in a link that another thread is about to write.
-pub const PENDING: usize = 1;
-
-pub unsafe fn push(top: *mut *mut Block, block: *mut Block)
-    ghost kind: { specs.Stacked }
-    requires* { specs.stack (specs.entry kind) [] top }
-    requires* { specs.room_for specs.Block block }
-    requires* { specs.entry kind block }
+use core::marker::Owns;
+use core::operations;
 {
-    unsafe {
-        (*block).next = operations::with_addr(block, PENDING);
-        let below = operations::swap(top, block);
-        operations::atomic_store(&raw mut (*block).next, below);
-    }
+{
+{
+{
 }
-
-pub unsafe fn take(top: *mut *mut Block) -> *mut Block
-    ghost kind: { specs.Stacked }
-    ghost token: { specs.Token }
-    requires* { specs.stack (specs.entry kind) token.lifetime top }
-    requires* { specs.alive token }
-    ensures* { specs.pile (specs.entry kind) 0 result }
-    ensures* { specs.alive token }
-{
-    unsafe {
-        let seen = operations::atomic_load(top);
-        if operations::addr(seen) == 0 { seen } else { operations::swap(top, 0 as *mut Block) }
-    }
 }
-
-/// The block after this one in a stack that was taken.
-pub unsafe fn next(block: *mut Block) -> *mut Block
-    ghost kind: { specs.Stacked }
-    ghost end: { ℕ }
-    ghost count: { ℕ }
-    requires* { specs.entry_above (specs.entry kind) end count block }
-    ensures* { specs.room_for specs.Block block }
-    ensures* { specs.entry kind block }
-    ensures* { specs.entries (specs.entry kind) end count result }
-{
-    unsafe { wait_for(&raw mut (*block).next) }
 }
-
-pub unsafe fn wait_for(link: *mut *mut Block) -> *mut Block
-    ghost target: { specs.Pointer }
-    ghost guest: { specs.MaybeGuest }
-    requires* { specs.awaited link target (specs.maybe_pass guest) }
-    ensures* { specs.fact (result ≡ target) }
-    ensures* { specs.room_for specs.raw_pointer_type link }
-    ensures* { specs.maybe_pass guest }
-{
-    loop {
-        let found = unsafe { operations::atomic_load(link) };
-        if unsafe { operations::addr(found) } != PENDING {
-            return found;
-        }
-    }
+}
+}
 }

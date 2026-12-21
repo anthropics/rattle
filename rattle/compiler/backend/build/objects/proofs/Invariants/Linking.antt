@@ -1,86 +1,86 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+        λ find-index. AreBelow (length now.args.emitted.now) now.found;
+      (length now.is_left ≡ now.count)
+      (now.index ≤ now.count)
+      (now.left ≡ now.count - length now.starts * SCANNED_ITEMS_PER_TASK)
+      (now.left ≤ length now.args.emitted.now)
+      (now.start ≤ length now.positions) × AreBelow (length now.args.emitted.now) now.positions;
+      AreBelow count now.order × All (IsFound count) now.found-iterator;
+      let count = length now.args.emitted.old in
+      loops.Counted now.declared-iterator-initial now.declared-iterator λ declared-index. Unit;
+      loops.Counted now.find-iterator-initial now.find-iterator
+      × (length now.items ≡ now.index)
+      × All (λ it. (it.1.start ≤ it.1.end) × (it.1.end ≤ length now.positions)) now.items;
+      × AreBelow (length now.args.emitted.now) now.positions
+      × AreBelow now.count now.cold;
+      × AreBelow now.count now.hot
+      × AreBelow now.count now.pending
+      × LeadBelow (length now.args.emitted.now) now.positions;
+      × StartPieces now.count now.starts;
+  all = λ now.
+  declared = λ now.
+  declared = λ now. LeadBelow (length now.args.emitted.now) now.positions;
+  find = λ now.
+  items = λ now.
+  loop-cut = λ now. All (λ cut. cut.end ≤ length now.args.order.now) now.cut-iterator;
+  loop-found = λ now.
+  loop-left = λ now.
+  loop-pending = λ now.
+  loop-position = λ now. HaveBelow (length now.args.emitted.old) now.pointees;
+  symbols = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Linking {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub linking-arrange : goal.linking-arrange-given {0}
+abbrev pub linking-foreign_in_all : goal.linking-foreign_in_all-given {0}
+abbrev pub linking-gather_all : goal.linking-gather_all-given {0}
+abbrev pub linking-impl-Job-for-Gathering-run : goal.linking-impl-Job-for-Gathering-run-given {0}
+abbrev pub linking-imports : goal.linking-imports-given {0}
+abbrev pub linking-object : goal.linking-object-given {0}
+abbrev pub linking-pointed_to_by_all : goal.linking-pointed_to_by_all-given {0}
+abbrev pub linking-positions_in : goal.linking-positions_in-given {0}
+abbrev pub linking-starts : goal.linking-starts-given {0}
+abbrev pub linking-starts_of_pieces : goal.linking-starts_of_pieces-given {0}
+abbrev pub linking-take_pointees : goal.linking-take_pointees-given {0}
+abbrev pub linking-uses_of : goal.linking-uses_of-given {0}
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.objects.crate.given {𝓁} as goal
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.limits.specs.TheConstants use SCANNED_ITEMS_PER_TASK
 from Rattle.objects.specs.Positions use AreBelow, HaveBelow, IsFound, LeadBelow, StartPieces
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Quantifiers use All
-from native.List use length
 from std.Path use ◌≡◌
-
-abbrev pub linking-foreign_in_all : goal.linking-foreign_in_all-given {0}
-linking-foreign_in_all = record { pieces = λ now. Unit; symbols = λ now. Unit }
-
-abbrev pub linking-gather_all : goal.linking-gather_all-given {0}
-linking-gather_all = record {
-  loop-cut = λ now. All (λ cut. cut.end ≤ length now.args.order.now) now.cut-iterator;
-}
-
-abbrev pub linking-impl-Job-for-Gathering-run : goal.linking-impl-Job-for-Gathering-run-given {0}
-linking-impl-Job-for-Gathering-run = record { loop-whole = λ now. Unit }
-
-abbrev pub linking-imports : goal.linking-imports-given {0}
-linking-imports = record { loop-id = λ now. Unit }
-
-abbrev pub linking-pointed_to_by_all : goal.linking-pointed_to_by_all-given {0}
-linking-pointed_to_by_all = record { loop-found = λ now. Unit }
-
-abbrev pub linking-starts : goal.linking-starts-given {0}
-linking-starts = record {
-  declared = λ now.
-      loops.Counted now.declared-iterator-initial now.declared-iterator λ declared-index. Unit;
-  find = λ now.
-      loops.Counted now.find-iterator-initial now.find-iterator
-        λ find-index. AreBelow (length now.args.emitted.now) now.found;
-}
-
-abbrev pub linking-object : goal.linking-object-given {0}
-linking-object = record {
-  loop-found = λ now.
-      let count = length now.args.emitted.old in
-      AreBelow count now.order × All (IsFound count) now.found-iterator;
-}
-
-abbrev pub linking-take_pointees : goal.linking-take_pointees-given {0}
-linking-take_pointees = record {
-  loop-position = λ now. HaveBelow (length now.args.emitted.old) now.pointees;
-}
-
-abbrev pub linking-positions_in : goal.linking-positions_in-given {0}
-linking-positions_in = record {
-  all = λ now.
-      (now.left ≤ length now.args.emitted.now)
-      × LeadBelow (length now.args.emitted.now) now.positions;
-  declared = λ now. LeadBelow (length now.args.emitted.now) now.positions;
-}
-
-abbrev pub linking-starts_of_pieces : goal.linking-starts_of_pieces-given {0}
-linking-starts_of_pieces = record {
-  loop-left = λ now.
-      (now.left ≡ now.count - length now.starts * SCANNED_ITEMS_PER_TASK)
-      × StartPieces now.count now.starts;
-}
-
-abbrev pub linking-uses_of : goal.linking-uses_of-given {0}
-linking-uses_of = record {
-  items = λ now.
-      (now.index ≤ now.count)
-      × (length now.items ≡ now.index)
-      × AreBelow (length now.args.emitted.now) now.positions
-      × All (λ it. (it.1.start ≤ it.1.end) × (it.1.end ≤ length now.positions)) now.items;
-  symbols = λ now.
-      (now.start ≤ length now.positions) × AreBelow (length now.args.emitted.now) now.positions;
-}
-
-abbrev pub linking-arrange : goal.linking-arrange-given {0}
 linking-arrange = record {
-  loop-pending = λ now.
-      (length now.is_left ≡ now.count)
-      × AreBelow now.count now.pending
-      × AreBelow now.count now.hot
-      × AreBelow now.count now.cold;
+linking-foreign_in_all = record { pieces = λ now. Unit; symbols = λ now. Unit }
+linking-gather_all = record {
+linking-impl-Job-for-Gathering-run = record { loop-whole = λ now. Unit }
+linking-imports = record { loop-id = λ now. Unit }
+linking-object = record {
+linking-pointed_to_by_all = record { loop-found = λ now. Unit }
+linking-positions_in = record {
+linking-starts = record {
+linking-starts_of_pieces = record {
+linking-take_pointees = record {
+linking-uses_of = record {
+mod Linking {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.objects.crate.given {𝓁} as goal
+}
+}
+}
+}
+}
+}
+}
 }

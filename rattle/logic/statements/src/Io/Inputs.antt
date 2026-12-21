@@ -1,17 +1,110 @@
+
+
+
+
+
+
+                      λ v. second _ ⨾ unpack (scalar Ty.unit) nil v is_defined b λ _ _. anything))
+                    for_each
+                  (both_twice (fractured_twice _ _) (fractured_twice _ _)));
+                  borrow_peek G never σ (flent_place T r nil p) lasts (
+                both_twice (fractured_twice _ _)
+              (pointers_type it.inputs)
+              (pointers_value it.inputs it.start)
+              absurd clash;
+              begin [ "both" ]
+              clash ← obtain "never" itself
+              it.of_pointers it.list
+              let T = item (scalar Ty.unit) input_bounds_id b
+              update [ "both" ] [ "never", "_" ] (
+            begins = λ r G σ lasts _. by do
+            begins_pinned = tt;
+            shortens = second _;
+            twice = some_twice λ _. both_twice (observed_twice _) (
+          observed (λ π. started_in π ≡ started_with it.inputs)
+          record {
+          t)
+          })
+          ∗ (static_at input_bounds_id p ∗ points bounds_type q p (bounds_value inputs start list))
+          ∗ points
+          ∗ points (bytes_type inputs) r start (bytes_value inputs)
+          ∗ points (bytes_type it.inputs) it.of_bytes it.start (bytes_value it.inputs)
+          ∗ points (pointers_type inputs) t list (pointers_value inputs start)
+          ∗ points bounds_type it.of_bounds p (bounds_value it.inputs it.start it.list)
+        (choosing _ it (mono itself (mono (second _) (mono (second _) (second _)))))
+        (read_open emp forever (bytes_type z.0) z.1 (bytes_value z.0) ⊑_static)
+        (read_open emp forever (pointers_type z.0) z.2 (pointers_value z.0 z.1) ⊑_static)
+        (read_open emp forever bounds_type p (bounds_value z.0 z.1 z.2) ⊑_static)
+        (readable_for_good (λ s. fpoints (bytes_type inputs) s start (bytes_value inputs)) r)
+        (readable_for_good (λ s. fpoints bounds_type s p (bounds_value inputs start list)) q)
+        entailed (choosing _ (inputs, start, list, are_strings) itself)
+        look (scalar Ty.unit) forever nil p (mean (finputs p)) is_defined nothing ⊑_static λ b β _.
+        readable_for_good (λ s. fpoints (pointers_type inputs) s list (pointers_value inputs start))
+        ⇛ exists λ (it : InputShares).
+        ⇛ mean (fstatic input_bounds_id InputBounds nil)
+        ▸ pack_shared_unit emp is_defined nothing [] nil p)
+      are_strings = z.3;
+      inputs = z.0;
+      list = z.2;
+      of_bounds = q;
+      of_bytes = r;
+      of_pointers = t;
+      start = z.1;
+      → AreStrings inputs
+      → observed (λ π. started_in π ≡ started_with inputs)
+      → shared InputBounds [] nil p
+    ap suc (length-offsets_from (offset + length string + 1) rest)
+    AreStrings, InputBounds, bounds_type, bounds_value, bytes_type, bytes_value, finputs,
+    begin [ "seen", "bounds", "bytes", "pointers" ]
+    begin [ "shared" ]
+    facts ← learn [ "bounds" ] (points_place bounds_type q p (bounds_value inputs start list))
+    finish [ "at", "shared" ] (choosing _ (p, place_non_null facts) itself)
+    finish [ "seen", "bounds", "bytes", "pointers" ]
+    have [ "bounds" ] [ "at", "bounds" ] itself
+    have [ "lent" ] [ "seen", "bounds", "bytes", "pointers" ] itself
+    have [] [ "alive" ] alive_forever
+    have [] [ "alive" ] alive_forever
+    have [] [ "alive" ] alive_forever
+    inputs_type, offsets_from, pointers_type, pointers_value
+    let it : InputShares = record {
+    pub are_strings : AreStrings inputs
+    pub inputs : Inputs
+    pub list : Pointer
+    pub of_bounds : Share
+    pub of_bytes : Share
+    pub of_pointers : Share
+    pub start : Pointer
+    q ← obtain "bounds" itself
+    r ← obtain "bytes" itself
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    t ← obtain "pointers" itself
+    update [ "bounds" ] [ "bounds" ]
+    update [ "bounds", "alive" ] [ "bounds" ]
+    update [ "bytes" ] [ "bytes" ]
+    update [ "bytes", "alive" ] [ "bytes" ]
+    update [ "pointers" ] [ "pointers" ] (
+    update [ "pointers", "alive" ] [ "pointers" ]
+    update [ "seen", "bounds", "bytes", "pointers" ] [ "shared" ] (
+    update [ "shared", "alive" ] [ "lent", "alive" ] (
+    z ← obtain "lent" itself
+    }
+    → length (offsets_from offset strings) ≡ suc (length strings)
+  -- Their lifetime never ends, so the shares needn't be given back.
+  inputs_points p = by do
+  inputs_start inputs p start list q r t are_strings = by do
+  pub inputs_points : (p : Pointer)
+  pub inputs_start : (inputs : Inputs) (p start list : Pointer) (q r t : Share)
+  pub record InputShares : Type 0 where
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What proofs need about `descriptions/src/Io/Inputs.antt`.
-
-mod Inputs {𝓁} where
+from native.List use length
 from Prim.Native.Nat use suc, ℕ, ◌+◌
 from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌
 from RattleAssertions.Derived {𝓁} use never
 from RattleAssertions.Quantifiers use exists
 from RattleAssertions.Shares use Share
 from RattleDescriptions.Io.Inputs {𝓁} use
-    AreStrings, InputBounds, bounds_type, bounds_value, bytes_type, bytes_value, finputs,
-    inputs_type, offsets_from, pointers_type, pointers_value
 from RattleDescriptions.Io.Launched use started_in
 from RattleDescriptions.Io.Started use started_with
 from RattleLanguage.Syntax use Ty
@@ -27,7 +120,6 @@ from RattleOwnership.Observations.Observing use observed
 from RattleOwnership.Place {𝓁} use points
 from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use Defines
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
 from RattleSep.Derived {𝓁} use anything
@@ -47,102 +139,10 @@ from RattleTypes.Builtin.Shared {𝓁} use borrow_peek, read_open, some_twice
 from RattleTypes.Observing use observed_twice
 from RattleTypes.Rules.Borrows {𝓁} use fractured_twice
 from RattleTypes.Rules.Ownership {𝓁} use look, pack_shared_unit, unpack
-from native.List use length
 from std.List use List, [], ◌∷◌
 from std.Path use ap, refl, ◌≡◌
-
-pub length-offsets_from : (offset : ℕ) (strings : List (List ℕ))
-    → length (offsets_from offset strings) ≡ suc (length strings)
 length-offsets_from _ [] = refl
 length-offsets_from offset (string ∷ rest) =
-    ap suc (length-offsets_from (offset + length string + 1) rest)
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (is_defined : Defines input_bounds_id inputs_type) where
-  pub inputs_start : (inputs : Inputs) (p start list : Pointer) (q r t : Share)
-      → AreStrings inputs
-      → observed (λ π. started_in π ≡ started_with inputs)
-          ∗ (static_at input_bounds_id p ∗ points bounds_type q p (bounds_value inputs start list))
-          ∗ points (bytes_type inputs) r start (bytes_value inputs)
-          ∗ points (pointers_type inputs) t list (pointers_value inputs start)
-        ⇛ mean (fstatic input_bounds_id InputBounds nil)
-  inputs_start inputs p start list q r t are_strings = by do
-    begin [ "seen", "bounds", "bytes", "pointers" ]
-    have [ "bounds" ] [ "at", "bounds" ] itself
-    facts ← learn [ "bounds" ] (points_place bounds_type q p (bounds_value inputs start list))
-    update [ "bounds" ] [ "bounds" ]
-        (readable_for_good (λ s. fpoints bounds_type s p (bounds_value inputs start list)) q)
-    update [ "bytes" ] [ "bytes" ]
-        (readable_for_good (λ s. fpoints (bytes_type inputs) s start (bytes_value inputs)) r)
-    update [ "pointers" ] [ "pointers" ] (
-        readable_for_good (λ s. fpoints (pointers_type inputs) s list (pointers_value inputs start))
-          t)
-    update [ "seen", "bounds", "bytes", "pointers" ] [ "shared" ] (
-        entailed (choosing _ (inputs, start, list, are_strings) itself)
-        ▸ pack_shared_unit emp is_defined nothing [] nil p)
-    finish [ "at", "shared" ] (choosing _ (p, place_non_null facts) itself)
-
-  pub record InputShares : Type 0 where
-    pub inputs : Inputs
-    pub are_strings : AreStrings inputs
-    pub start : Pointer
-    pub list : Pointer
-    pub of_bounds : Share
-    pub of_bytes : Share
-    pub of_pointers : Share
-
-  -- Their lifetime never ends, so the shares needn't be given back.
-  pub inputs_points : (p : Pointer)
-      → shared InputBounds [] nil p
-        ⇛ exists λ (it : InputShares).
-          observed (λ π. started_in π ≡ started_with it.inputs)
-          ∗ points bounds_type it.of_bounds p (bounds_value it.inputs it.start it.list)
-          ∗ points (bytes_type it.inputs) it.of_bytes it.start (bytes_value it.inputs)
-          ∗ points
-              (pointers_type it.inputs)
-              it.of_pointers it.list
-              (pointers_value it.inputs it.start)
-  inputs_points p = by do
-    begin [ "shared" ]
-    have [] [ "alive" ] alive_forever
-    update [ "shared", "alive" ] [ "lent", "alive" ] (
-        look (scalar Ty.unit) forever nil p (mean (finputs p)) is_defined nothing ⊑_static λ b β _.
-          record {
-            begins = λ r G σ lasts _. by do
-              begin [ "both" ]
-              let T = item (scalar Ty.unit) input_bounds_id b
-              update [ "both" ] [ "never", "_" ] (
-                  borrow_peek G never σ (flent_place T r nil p) lasts (
-                    for_each
-                      λ v. second _ ⨾ unpack (scalar Ty.unit) nil v is_defined b λ _ _. anything))
-              clash ← obtain "never" itself
-              absurd clash;
-            begins_pinned = tt;
-            twice = some_twice λ _. both_twice (observed_twice _) (
-                both_twice (fractured_twice _ _)
-                  (both_twice (fractured_twice _ _) (fractured_twice _ _)));
-            shortens = second _;
-          })
-    z ← obtain "lent" itself
-    have [ "lent" ] [ "seen", "bounds", "bytes", "pointers" ] itself
-    update [ "bounds", "alive" ] [ "bounds" ]
-        (read_open emp forever bounds_type p (bounds_value z.0 z.1 z.2) ⊑_static)
-    q ← obtain "bounds" itself
-    have [] [ "alive" ] alive_forever
-    update [ "bytes", "alive" ] [ "bytes" ]
-        (read_open emp forever (bytes_type z.0) z.1 (bytes_value z.0) ⊑_static)
-    r ← obtain "bytes" itself
-    have [] [ "alive" ] alive_forever
-    update [ "pointers", "alive" ] [ "pointers" ]
-        (read_open emp forever (pointers_type z.0) z.2 (pointers_value z.0 z.1) ⊑_static)
-    t ← obtain "pointers" itself
-    let it : InputShares = record {
-      inputs = z.0;
-      are_strings = z.3;
-      start = z.1;
-      list = z.2;
-      of_bounds = q;
-      of_bytes = r;
-      of_pointers = t;
-    }
-    finish [ "seen", "bounds", "bytes", "pointers" ]
-        (choosing _ it (mono itself (mono (second _) (mono (second _) (second _)))))
+mod Inputs {𝓁} where
+pub length-offsets_from : (offset : ℕ) (strings : List (List ℕ))

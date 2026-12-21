@@ -1,18 +1,18 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test", "program_test")
 
-program_test(
-    name = "inherent_impls",
-    output = "expected.txt",
+
+    deps = ["//library/core"],
     deps = ["//library/std"],
-)
-
-errors_test(
+    expected = "overlapping.stderr",
+    name = "inherent_impls",
     name = "overlapping_test",
+    output = "expected.txt",
     size = "small",
     src = "overlapping.rs",
-    expected = "overlapping.stderr",
-    deps = ["//library/core"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+errors_test(
+load("//tests:defs.bzl", "errors_test", "program_test")
+program_test(

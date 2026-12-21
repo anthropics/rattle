@@ -1,13 +1,13 @@
-error: this place can't be borrowed as mutable
-  --> pinned_methods.rt:10:5
-   |
-10 |     cell.set(Default::default());
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: calls of this method on a pinned pointer aren't supported yet
-  --> pinned_methods.rt:14:5
+
    |
-14 |     slot.as_ref();
+   |
    |     ^^^^^^^^^^^^^
-
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  --> pinned_methods.rt:10:5
+  --> pinned_methods.rt:14:5
+10 |     cell.set(Default::default());
+14 |     slot.as_ref();
+error: calls of this method on a pinned pointer aren't supported yet
+error: this place can't be borrowed as mutable
 found 2 errors

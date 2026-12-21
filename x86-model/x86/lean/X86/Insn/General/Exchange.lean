@@ -1,78 +1,78 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-module
 
-public import X86.Insn.ReadWrite
-public import X86.Arith.Scalar
 
-/-! Exchange, compare-and-exchange and atomic updates. -/
 
-@[expose] public section
-namespace X86.Insn
-open Sem
 
-variable {size : Size}
 
-/-- A failed compare writes memory back, but usually leaves a register alone. -/
-def compareExchange (expected new : Bits size.bits) : RmwDest size → Sem (Bits size.bits)
-  | .mem lock a => modifyMem lock a fun old => if old == expected then new else old
-  | .reg r => do
-    let old ← readReg r
-    if old == expected then writeReg r new else do
+
+
+
+
       whenShownIf .failedCmpxchgWrites (size == .b32) (writeReg r old)
-    pure old
-
-/-- Without the feature, APM 3 CMPXCHG16B raises #UD and SDM 2 #GP. -/
-def requireCmpxchg16b (a : Address) : Sem Unit := do
-  when (!(← cpu).has .cmpxchg16b) do raise (← anyOf .invalidOpcode [.generalProtection .zero])
-  requireAligned a 16
-
-/-- Returns the old value. -/
-def compareAdd (cond : Cond) (size : Size) (dst : Address) (b addend : Bits size.bits) :
-    Sem (Bits size.bits) := do
-  let flags := (← regs).flags
-  whenShown .cmpccxaddAligned (requireAligned dst size.bytes)
-  modifyMem .locked dst fun a => if cond.holds (compareFlags a b flags) then a + addend else a
-
-def Exchange.run : Exchange → Sem Unit
-  | .xchg _ left right => do
-    let b ← readReg right
     -- XCHG with a memory operand is always locked.
-    writeReg right (← (left.rmwDest .locked).modify fun _ => b)
-  | .xadd _ (.reg dst) src => do
-    let a ← readReg dst
-    let b ← readReg src
-    writeReg src a
-    writeReg dst (a + b)
-    setFlags (addFlags a b (a + b))
-  | .xadd _ (.mem lock dst) src => do
-    let b ← readReg src
-    memFlagsFirst dst (fun a => setFlags (addFlags a b (a + b))) lock
-    let a ← modifyMem lock dst fun a => a + b
-    writeReg src a
-    setFlags (addFlags a b (a + b))
-  | .cmpxchg size dst src => do
-    let expected ← readGpr size .rax
     dst.flagsFirst fun old => setFlags (compareFlags expected old)
-    let old ← compareExchange expected (← readReg src) dst
-    when (old != expected) (writeGpr size .rax old)
-    setFlags (compareFlags expected old)
-  | .cmpxchg8b16b size lock dst => do
+    if old == expected then writeReg r new else do
+    let a ← compareAdd cond size.size dst b (← readGpr size.size addend)
+    let a ← modifyMem lock dst fun a => a + b
+    let a ← readReg dst
+    let b ← readGpr size.size compared
+    let b ← readReg right
+    let b ← readReg src
+    let b ← readReg src
+    let expected ← readGpr size .rax
     let expected ← readGprPair size.size .rdx .rax
     let new ← readGprPair size.size .rcx .rbx
-    when (size == .b64) (requireCmpxchg16b dst)
-    memFlagsFirst dst (fun old => setFlag .zf (old == expected)) lock
+    let old ← compareExchange expected (← readReg src) dst
     let old ← modifyMem lock dst fun old => if old == expected then new else old
-    when (old != expected) (writeGprPair size.size .rdx .rax old)
-    setFlag .zf (old == expected)
-  | .cmpccxadd cond size dst compared addend => do
-    let b ← readGpr size.size compared
-    let a ← compareAdd cond size.size dst b (← readGpr size.size addend)
-    writeGpr size.size compared a
-    setFlags (compareFlags a b)
-  | .rao _ size dst _ => do
+    let old ← readReg r
+    memFlagsFirst dst (fun a => setFlags (addFlags a b (a + b))) lock
+    memFlagsFirst dst (fun old => setFlag .zf (old == expected)) lock
+    pure old
     requireAligned dst size.bytes
-    void (locateMem dst size.bytes .write)
+    Sem (Bits size.bits) := do
+    setFlag .zf (old == expected)
+    setFlags (addFlags a b (a + b))
+    setFlags (addFlags a b (a + b))
+    setFlags (compareFlags a b)
+    setFlags (compareFlags expected old)
     stuck .instruction
-
+    void (locateMem dst size.bytes .write)
+    when (old != expected) (writeGpr size .rax old)
+    when (old != expected) (writeGprPair size.size .rdx .rax old)
+    when (size == .b64) (requireCmpxchg16b dst)
+    writeGpr size.size compared a
+    writeReg dst (a + b)
+    writeReg right (← (left.rmwDest .locked).modify fun _ => b)
+    writeReg src a
+    writeReg src a
+  let flags := (← regs).flags
+  modifyMem .locked dst fun a => if cond.holds (compareFlags a b flags) then a + addend else a
+  requireAligned a 16
+  when (!(← cpu).has .cmpxchg16b) do raise (← anyOf .invalidOpcode [.generalProtection .zero])
+  whenShown .cmpccxaddAligned (requireAligned dst size.bytes)
+  | .cmpccxadd cond size dst compared addend => do
+  | .cmpxchg size dst src => do
+  | .cmpxchg8b16b size lock dst => do
+  | .mem lock a => modifyMem lock a fun old => if old == expected then new else old
+  | .rao _ size dst _ => do
+  | .reg r => do
+  | .xadd _ (.mem lock dst) src => do
+  | .xadd _ (.reg dst) src => do
+  | .xchg _ left right => do
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+/-! Exchange, compare-and-exchange and atomic updates. -/
+/-- A failed compare writes memory back, but usually leaves a register alone. -/
+/-- Returns the old value. -/
+/-- Without the feature, APM 3 CMPXCHG16B raises #UD and SDM 2 #GP. -/
+@[expose] public section
+def compareAdd (cond : Cond) (size : Size) (dst : Address) (b addend : Bits size.bits) :
+def compareExchange (expected new : Bits size.bits) : RmwDest size → Sem (Bits size.bits)
+def Exchange.run : Exchange → Sem Unit
+def requireCmpxchg16b (a : Address) : Sem Unit := do
 end X86.Insn
+module
+namespace X86.Insn
+open Sem
+public import X86.Arith.Scalar
+public import X86.Insn.ReadWrite
+variable {size : Size}

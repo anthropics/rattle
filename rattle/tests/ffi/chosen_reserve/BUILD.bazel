@@ -1,14 +1,14 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "OVERFLOWED", "program_test")
 
-program_test(
-    name = "chosen_reserve",
     cc_deps = [],
+    deps = ["//tests/ffi/probes"],
     foreign_stack = 1 << 20,
     interpret = False,
+    name = "chosen_reserve",
     proved = False,
     status = OVERFLOWED,
-    deps = ["//tests/ffi/probes"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//tests:defs.bzl", "OVERFLOWED", "program_test")
+program_test(

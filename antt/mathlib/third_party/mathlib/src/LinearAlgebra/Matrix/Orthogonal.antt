@@ -1,129 +1,129 @@
--- Copyright (c) 2021 Lu-Ming Zhang. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Lu-Ming Zhang
--- Modified by Anthropic, 2026-12-13
---
--- # Orthogonal
---
--- This file contains definitions and properties concerning orthogonality of rows and columns.
---
--- ## Main results
---
--- - `Matrix.HasOrthogonalRows`:
---   `Matrix.HasOrthogonalRows A` means `A` has orthogonal (with respect to `dot_product`) rows.
--- - `Matrix.HasOrthogonalCols`:
---   `Matrix.HasOrthogonalCols A` means `A` has orthogonal (with respect to `dot_product`) columns.
---
--- ## Tags
---
--- orthogonal
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          HasOrthogonalRows (A ᵀ) ↔ HasOrthogonalCols
+          ⦃ftm : Fintype m⦄ {A : Matrix m n α} (h : HasOrthogonalCols A) → HasOrthogonalRows (A ᵀ)
+          ⦃ftn : Fintype n⦄ {A : Matrix m n α} (h : HasOrthogonalCols (A ᵀ)) → HasOrthogonalRows A
+        (h : HasOrthogonalRows (A ᵀ))
+        (h : HasOrthogonalRows A)
+        {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ} ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄
+        {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ} ⦃cm : Coded m⦄
+        {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ} ⦃cm : Coded m⦄
+        → HasOrthogonalCols (A ᵀ)
+        → HasOrthogonalCols (A ᵀ) ↔ HasOrthogonalRows A
+        → HasOrthogonalCols A
+        ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ where
+        ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ {A : Matrix m n α}
+        ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ {A : Matrix m n α}
+        ⦃ftm : Fintype m⦄ where
+        ⦃ftn : Fintype n⦄ where
+        ⦃ftn : Fintype n⦄ where
+        ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ ⦃ftm : Fintype m⦄ {A : Matrix m n α}
+        ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ ⦃ftn : Fintype n⦄ {A : Matrix m n α}
+        ⦃mα : AddCommMonoid α⦄ (A : Matrix m n α) ⦃ftm : Fintype m⦄ where
+        ⦃mα : AddCommMonoid α⦄ (A : Matrix m n α) ⦃ftn : Fintype n⦄
+      -- `A ᵀ` has orthogonal rows iff `A` has orthogonal columns.
+      -- `dot_product`).
+      -- `dot_product`).
+      -- `HasOrthogonalCols A` means matrix `A` has orthogonal columns (with respect to
+      -- `HasOrthogonalRows A` means matrix `A` has orthogonal rows (with respect to
+      abbrev pub HasOrthogonalCols : Type 0
+      abbrev pub HasOrthogonalRows : Type 0
+      fold h = enc h
+      fold h = h
+      has_orthogonal_rows h = h
+      HasOrthogonalCols = El HasOrthogonalColsᵖ
+      HasOrthogonalColsᵖ = HasOrthogonalRowsᵖ (A ᵀ)
+      HasOrthogonalRows = El HasOrthogonalRowsᵖ
+      HasOrthogonalRowsᵖ = code_of ((i₁ i₂ : m) → i₁ ≭ i₂ → A i₁ ⬝ᵥ A i₂ ≡ 𝟘)
+      pub fold : (h : (i₁ i₂ : m) → i₁ ≢ i₂ → ⇓ A i₁ ⬝ᵥ ⇓ A i₂ ≡ 𝟘) → HasOrthogonalRows A
+      pub fold : (h : HasOrthogonalRows (A ᵀ)) → HasOrthogonalCols A
+      pub has_orthogonal_rows :
+      pub transpose-HasOrthogonalRows :
+      pub transpose-HasOrthogonalRows_iff_HasOrthogonalCols :
+      pub «unfold» : (h : HasOrthogonalCols A) → HasOrthogonalRows (A ᵀ)
+      pub «unfold» : (h : HasOrthogonalRows A) (i₁ i₂ : m) → i₁ ≢ i₂ → ⇓ A i₁ ⬝ᵥ ⇓ A i₂ ≡ 𝟘
+      transpose-HasOrthogonalRows h = h
+      transpose-HasOrthogonalRows_iff_HasOrthogonalCols = Iff.rfl
+      unfoldable pub HasOrthogonalColsᵖ : Ω
+      unfoldable pub HasOrthogonalRowsᵖ : Ω
+      unfolding DFunLike.coe Equiv.refl HasOrthogonalColsᵖ of transpose
+      unfolding HasOrthogonalColsᵖ
+      unfolding HasOrthogonalColsᵖ
+      unfolding HasOrthogonalColsᵖ
+      unfolding HasOrthogonalColsᵖ
+      unfolding HasOrthogonalRowsᵖ Matrix
+      unfolding HasOrthogonalRowsᵖ Matrix
+      unfolding Matrix
+      «unfold» h = dec h
+      «unfold» h = h
+    -- `A ᵀ` has orthogonal columns iff `A` has orthogonal rows.
+    Coded, El, El-encodes, Mul, code_of, dec, enc, Π_encodes, Π_reads, Ω, →_encodes, ⇓, ≡_encodes,
+    has_orthogonal_cols h = h
+    Matrix.transpose-HasOrthogonalRows_iff_HasOrthogonalCols)
+    mod _ {κ μ} {n : Type κ} {m : Type μ} ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ (A : Matrix m n α)
+    mod _ {κ μ} {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ} ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ}
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ}
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ}
+    pub has_orthogonal_cols {ℓ κ μ} :
+    pub transpose-HasOrthogonalCols {ℓ κ μ} :
+    pub transpose-HasOrthogonalCols_iff_HasOrthogonalRows {κ μ} :
+    transpose-HasOrthogonalCols h = h
+    transpose-HasOrthogonalCols_iff_HasOrthogonalRows A = Iff.rfl
+    unfolding DFunLike.coe Equiv.refl HasOrthogonalColsᵖ of transpose
+    unfolding DFunLike.coe Equiv.refl HasOrthogonalColsᵖ of transpose
+    unfolding HasOrthogonalColsᵖ
+    ≡_reads, ⊥_encodes, 𝟘, ◌↔◌, ◌≡◌, ◌≭◌
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub mod HasOrthogonalCols where
+  pub mod HasOrthogonalCols where
+  pub mod HasOrthogonalRows where
+  pub mod HasOrthogonalRows where
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of, transpose
+--
+--
+--
+--
+--
+--
+--   `Matrix.HasOrthogonalCols A` means `A` has orthogonal (with respect to `dot_product`) columns.
+--   `Matrix.HasOrthogonalRows A` means `A` has orthogonal (with respect to `dot_product`) rows.
+-- # Orthogonal
+-- ## Main results
+-- ## Tags
+-- - `Matrix.HasOrthogonalCols`:
+-- - `Matrix.HasOrthogonalRows`:
+-- Authors: Lu-Ming Zhang
+-- Copyright (c) 2021 Lu-Ming Zhang. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- orthogonal
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file contains definitions and properties concerning orthogonality of rows and columns.
+-- ── rulesets
 from mathlib.Algebra.Group.Monoid use AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Data.Fintype.Defs use Fintype
 from mathlib.Data.Matrix.Mul use ◌⬝ᵥ◌
 from mathlib.Instances.Parts.Algebra use add_monoids
 from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-unwrap-cast, ◌ᵀ
-use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, Mul, code_of, dec, enc, Π_encodes, Π_reads, Ω, →_encodes, ⇓, ≡_encodes,
-    ≡_reads, ⊥_encodes, 𝟘, ◌↔◌, ◌≡◌, ◌≭◌
 from std.Logic use ◌≢◌
-use std.Logic.Iff
 pub mod Matrix where
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of, transpose
-
 pub mod Matrix where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ μ} {n : Type κ} {m : Type μ} ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ (A : Matrix m n α)
-        ⦃ftn : Fintype n⦄ where
-      unfoldable pub HasOrthogonalRowsᵖ : Ω
-      unfolding Matrix
-      HasOrthogonalRowsᵖ = code_of ((i₁ i₂ : m) → i₁ ≭ i₂ → A i₁ ⬝ᵥ A i₂ ≡ 𝟘)
-
-      -- `HasOrthogonalRows A` means matrix `A` has orthogonal rows (with respect to
-      -- `dot_product`).
-      abbrev pub HasOrthogonalRows : Type 0
-      HasOrthogonalRows = El HasOrthogonalRowsᵖ
-
-    mod _ {κ μ} {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ} ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄
-        ⦃mα : AddCommMonoid α⦄ (A : Matrix m n α) ⦃ftm : Fintype m⦄ where
-      unfoldable pub HasOrthogonalColsᵖ : Ω
-      HasOrthogonalColsᵖ = HasOrthogonalRowsᵖ (A ᵀ)
-
-      -- `HasOrthogonalCols A` means matrix `A` has orthogonal columns (with respect to
-      -- `dot_product`).
-      abbrev pub HasOrthogonalCols : Type 0
-      HasOrthogonalCols = El HasOrthogonalColsᵖ
-
-      -- `A ᵀ` has orthogonal rows iff `A` has orthogonal columns.
-      pub transpose-HasOrthogonalRows_iff_HasOrthogonalCols :
-          HasOrthogonalRows (A ᵀ) ↔ HasOrthogonalCols
-      unfolding HasOrthogonalColsᵖ
-      transpose-HasOrthogonalRows_iff_HasOrthogonalCols = Iff.rfl
-
-    -- `A ᵀ` has orthogonal columns iff `A` has orthogonal rows.
-    pub transpose-HasOrthogonalCols_iff_HasOrthogonalRows {κ μ} :
-        {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ} ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄
-        ⦃mα : AddCommMonoid α⦄ (A : Matrix m n α) ⦃ftn : Fintype n⦄
-        → HasOrthogonalCols (A ᵀ) ↔ HasOrthogonalRows A
-    unfolding DFunLike.coe Equiv.refl HasOrthogonalColsᵖ of transpose
-    transpose-HasOrthogonalCols_iff_HasOrthogonalRows A = Iff.rfl
-
-  pub mod HasOrthogonalCols where
-    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ}
-        ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ {A : Matrix m n α}
-        ⦃ftm : Fintype m⦄ where
-      pub fold : (h : HasOrthogonalRows (A ᵀ)) → HasOrthogonalCols A
-      unfolding HasOrthogonalColsᵖ
-      fold h = h
-
-      pub «unfold» : (h : HasOrthogonalCols A) → HasOrthogonalRows (A ᵀ)
-      unfolding HasOrthogonalColsᵖ
-      «unfold» h = h
-
-  pub mod HasOrthogonalRows where
-    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ}
-        ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ {A : Matrix m n α}
-        ⦃ftn : Fintype n⦄ where
-      pub fold : (h : (i₁ i₂ : m) → i₁ ≢ i₂ → ⇓ A i₁ ⬝ᵥ ⇓ A i₂ ≡ 𝟘) → HasOrthogonalRows A
-      unfolding HasOrthogonalRowsᵖ Matrix
-      fold h = enc h
-
-      pub «unfold» : (h : HasOrthogonalRows A) (i₁ i₂ : m) → i₁ ≢ i₂ → ⇓ A i₁ ⬝ᵥ ⇓ A i₂ ≡ 𝟘
-      unfolding HasOrthogonalRowsᵖ Matrix
-      «unfold» h = dec h
-
-    pub has_orthogonal_cols {ℓ κ μ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ} ⦃cm : Coded m⦄
-        ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ ⦃ftm : Fintype m⦄ {A : Matrix m n α}
-        (h : HasOrthogonalRows (A ᵀ))
-        → HasOrthogonalCols A
-    unfolding HasOrthogonalColsᵖ
-    has_orthogonal_cols h = h
-
-  pub mod HasOrthogonalCols where
-    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ}
-        ⦃cm : Coded m⦄ ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ where
-      pub transpose-HasOrthogonalRows :
-          ⦃ftm : Fintype m⦄ {A : Matrix m n α} (h : HasOrthogonalCols A) → HasOrthogonalRows (A ᵀ)
-      unfolding HasOrthogonalColsᵖ
-      transpose-HasOrthogonalRows h = h
-
-      pub has_orthogonal_rows :
-          ⦃ftn : Fintype n⦄ {A : Matrix m n α} (h : HasOrthogonalCols (A ᵀ)) → HasOrthogonalRows A
-      unfolding DFunLike.coe Equiv.refl HasOrthogonalColsᵖ of transpose
-      has_orthogonal_rows h = h
-
-  pub mod HasOrthogonalRows where
-    pub transpose-HasOrthogonalCols {ℓ κ μ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ {m : Type μ} ⦃cm : Coded m⦄
-        ⦃mulα : Mul α⦄ ⦃mα : AddCommMonoid α⦄ ⦃ftn : Fintype n⦄ {A : Matrix m n α}
-        (h : HasOrthogonalRows A)
-        → HasOrthogonalCols (A ᵀ)
-    unfolding DFunLike.coe Equiv.refl HasOrthogonalColsᵖ of transpose
-    transpose-HasOrthogonalCols h = h
-
--- ── rulesets
 pub ruleset simps = (Matrix.transpose-HasOrthogonalCols_iff_HasOrthogonalRows,
-    Matrix.transpose-HasOrthogonalRows_iff_HasOrthogonalCols)
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Logic.Equiv.Defs.Equiv
+use std.Logic.Iff

@@ -1,8 +1,37 @@
+
+
+
+
+
+
+          field 0 reference (ptr z.0)
+          ⋆ buffer heap Extra T A alloc z.0 z.1 models
+          ⋆ field 1 usize_type (a_usize z.1)
+          ⋆ field 2 usize_type (a_usize (length models))
+        (fgiven (0 < capacity × IsSize (capacity * size)) (block p capacity))
+        λ z.
+      feither (ftruth ((capacity ≡ 0) × (prefix.size ≡ 0) × AreBytes prefix.bytes))
+      fgiven (IsSize capacity × IsSize (capacity * size) × IsSpan p (capacity * size) align) (block p capacity)
+      fsome (Pointer × (capacity : ℕ) × length models + spare ≤ capacity)
+      outlives heap A ⋆ lent_with heap p (capacity * size) prefix ⋆ may_free Extra heap p (capacity * size) align
+    (header : Pointer) where
+    (prefix : Prefix) where
+  -- A buffer with no room has no block.
+  -- The header's fields, and a buffer with room for that many more.
+  abbrev pub block : Pointer → (capacity : ℕ) → Formula
+  abbrev pub field : (index : ℕ) → Concrete → Value → Formula
+  abbrev pub movable : Pointer → (capacity : ℕ) → Formula
+  abbrev pub moved : Pointer → (capacity : ℕ) → Formula
+  abbrev pub roomy : List Model → (spare : ℕ) → Formula
+  block p capacity =
+  field index c = fpoints c whole (field_pointer (header_type (concrete_of T)) 0 index header)
+  movable p capacity =
+  moved p capacity =
+  roomy models spare =
+-- A vector's block while it is resized, as bytes.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A vector's block while it is resized, as bytes.
-mod Resizing {𝓁} where
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.alloc.specs.Vec use buffer, header_type
 from Rattle.core.specs.Unsafe.Allocator.Words use HeapModel, Prefix, lent_with, may_free, outlives
@@ -17,37 +46,8 @@ from RattleOwnership.Model use Model
 from RattleOwnership.Name {𝓁} use Name, concrete_of
 from RattleOwnership.References use reference
 from RattleOwnership.Values use AreBytes, a_usize, field_pointer, usize_type
-from native.List use length
 from std.List use List
 from std.Path use ◌≡◌
-
 mod _ ⦃D : Declarations⦄ (heap : HeapModel) (Extra A : Name) (size align : ℕ)
-    (prefix : Prefix) where
-  abbrev pub block : Pointer → (capacity : ℕ) → Formula
-  block p capacity =
-      outlives heap A ⋆ lent_with heap p (capacity * size) prefix ⋆ may_free Extra heap p (capacity * size) align
-
-  -- A buffer with no room has no block.
-  abbrev pub movable : Pointer → (capacity : ℕ) → Formula
-  movable p capacity =
-      feither (ftruth ((capacity ≡ 0) × (prefix.size ≡ 0) × AreBytes prefix.bytes))
-        (fgiven (0 < capacity × IsSize (capacity * size)) (block p capacity))
-
-  abbrev pub moved : Pointer → (capacity : ℕ) → Formula
-  moved p capacity =
-      fgiven (IsSize capacity × IsSize (capacity * size) × IsSpan p (capacity * size) align) (block p capacity)
-
 mod _ ⦃D : Declarations⦄ (heap : Model → HeapModel) (Extra T A : Name) (alloc : Model)
-    (header : Pointer) where
-  abbrev pub field : (index : ℕ) → Concrete → Value → Formula
-  field index c = fpoints c whole (field_pointer (header_type (concrete_of T)) 0 index header)
-
-  -- The header's fields, and a buffer with room for that many more.
-  abbrev pub roomy : List Model → (spare : ℕ) → Formula
-  roomy models spare =
-      fsome (Pointer × (capacity : ℕ) × length models + spare ≤ capacity)
-        λ z.
-          field 0 reference (ptr z.0)
-          ⋆ field 1 usize_type (a_usize z.1)
-          ⋆ field 2 usize_type (a_usize (length models))
-          ⋆ buffer heap Extra T A alloc z.0 z.1 models
+mod Resizing {𝓁} where

@@ -1,17 +1,17 @@
-error: this impl lacks `core::future::Future::finish`
-  --> unfinished.rt:30:1
-   |
-30 | impl Future for Written {
-   | ^
 
-error: this impl lacks `core::future::Future::finish`
-  --> unfinished.rt:14:13
+
    |
-14 |             impl core::future::Future for $name {
+   |
+   |
    |             ^
-note: in the macro call at unfinished.rt:41:1
-   |
-41 | ported::always_ready!(ByMacro);
+   | ^
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
+  --> unfinished.rt:14:13
+  --> unfinished.rt:30:1
+14 |             impl core::future::Future for $name {
+30 | impl Future for Written {
+41 | ported::always_ready!(ByMacro);
+error: this impl lacks `core::future::Future::finish`
+error: this impl lacks `core::future::Future::finish`
 found 2 errors
+note: in the macro call at unfinished.rt:41:1

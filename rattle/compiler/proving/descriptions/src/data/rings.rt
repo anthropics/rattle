@@ -1,295 +1,295 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The values of a type that recurs, perhaps through other types. Each variant is a constructor of its fields in
-//! written order. A list, an option or a pair that holds such a type goes in as a copy, element by element.
 
-use super::field_names;
-use crate::Error;
-use crate::terms::{call, fields, lambdas, name_of, variable, word};
-use antt::Term;
-use base::{ItemId, ItemPath};
-use types::{DataRef, Field, Head, HeadRef, KindRef, TypeRef, Variant};
 
-/// antt refuses too few members. With too many, a plain name like `make` would go unchecked.
-#[derive(Drop)]
-pub struct InRing {
-    pub members: Vec<ItemId>,
-    /// The definitions that its data types take after the type parameters' values.
-    pub more_arguments: Vec<(ItemPath, String)>,
-}
 
-#[derive(Clone, Copy)]
-pub(super) struct Member<'r, 'a> {
-    pub ring: &'r InRing,
-    pub ty: DataRef<'a>,
-    pub parameters: &'r [String],
-    /// The one that has its data types.
-    pub module: &'r ItemPath,
-}
 
-/// How a value goes into a constructor.
-#[derive(Drop)]
-enum Way {
-    AsItIs,
-    /// These two have their data type's name.
-    AsMember(String),
-    AsCopy(String, Term),
-}
 
-#[derive(Clone, Copy)]
-enum Piece<'a> {
-    Leaf,
-    Member(DataRef<'a>),
-    Boxed,
-    List,
-    Option,
-    Pair,
-}
 
-/// Only constructors can head a match, and it needs them all. So these are all the type's values, and they differ.
-/// Each comes with its number of fields.
-pub(super) fn are_its_constructors(ty: Term, module: &ItemPath, all: &[(String, usize)]) -> Term {
-    let mut cases = Vec::new();
-    for (name, count) in all {
-        cases.push((name.as_str(), lambdas(&vec!["_"; *count], Term::Number(0))));
-    }
-    call(
-        word("matched"),
-        vec![ty, Term::Cases(module.clone(), fields(cases))],
-    )
-}
 
-fn in_written_order<'f, 'a>(
-    fields: &'f [Field],
-    names: &'f [&'f str],
-    types: &'f [TypeRef<'a>],
-) -> Vec<(&'f Field, &'f str, TypeRef<'a>)> {
-    let mut written = Vec::new();
-    for ((field, name), ty) in fields.iter().zip(names.iter()).zip(types.iter()) {
-        written.push((field, *name, *ty));
-    }
-    written.sort_by_key(|it| it.0.position());
-    written
-}
 
-impl Way {
-    fn put(self, name: &str) -> Term {
-        match self {
-            Way::AsCopy(_name, back) => back.apply(variable(name)),
-            _other => variable(name),
-        }
-    }
 
-    fn name_with(&self, word: &str) -> Result<String, Error> {
-        match self {
-            Way::AsMember(name) | Way::AsCopy(name, _) => Ok(format!("{name}-{word}")),
-            Way::AsItIs => Err(Error::NotDescribedYet),
-        }
-    }
-}
 
-impl<'r, 'a> Member<'r, 'a> {
-    /// If the type has both.
-    pub(super) fn new(
-        ring: Option<&'r InRing>,
-        module: Option<&'r ItemPath>,
-        ty: DataRef<'a>,
-        parameters: &'r [String],
-    ) -> Option<Self> {
-        Some(Member {
-            ring: ring?,
-            ty,
-            parameters,
-            module: module?,
-        })
-    }
 
-    /// It goes by its type if another member has one of that name.
-    pub(super) fn constructor(self, variant: &Variant) -> String {
-        let (plain, items) = (plain_name(self.ty, variant), self.ty.item().items());
-        for &id in &self.ring.members {
-            if let Some(KindRef::Type(other)) = items.find(id).map(|it| it.kind())
-                && id != self.ty.id()
-                && other
-                    .get()
-                    .variants()
-                    .iter()
-                    .any(|it| plain_name(other, it) == plain)
-            {
-                return format!("{}::{plain}", name_of(self.ty.item().get()));
-            }
-        }
-        String::from(plain)
-    }
 
-    /// A variant's value, as a function of its fields.
-    pub(super) fn maker(self, variant: &'a Variant, types: &[TypeRef<'a>]) -> Result<Term, Error> {
-        let owned = field_names(variant);
-        let names: Vec<&str> = owned.iter().map(|name| name.as_str()).collect();
 
-        let written = in_written_order(variant.fields(), &names, types);
-        let (mut value, mut pairs) = (Term::global(self.module, &self.constructor(variant)), 0u32);
-        for (_, name, ty) in written {
-            value = value.apply(self.way_in(variant, ty, &mut pairs)?.put(name));
-        }
-        Ok(lambdas(&names, value))
-    }
 
-    /// `pairs` counts the variant's so far.
-    fn way_in(self, variant: &Variant, ty: TypeRef<'a>, pairs: &mut u32) -> Result<Way, Error> {
-        let (mut pieces, mut done) = (self.pieces_of(ty), Vec::<Way>::new());
-        while let Some(piece) = pieces.pop() {
-            let way = match piece {
-                Piece::Leaf => Way::AsItIs,
-                Piece::Member(it) => Way::AsMember(name_of(it.item().get())),
-                Piece::Boxed => continue,
-                Piece::List => self.as_list(done.pop().ok_or(Error::NoPlace)?)?,
-                Piece::Option => self.as_option(done.pop().ok_or(Error::NoPlace)?)?,
-                Piece::Pair => {
+
+
+
+
+
+
+
+
+
+
+
+
                     *pairs = pairs.saturating_add(1);
+                    .any(|it| plain_name(other, it) == plain)
+                    .get()
+                    .iter()
+                    .variants()
                     let left = done.pop().ok_or(Error::NoPlace)?;
                     self.as_pair(variant, *pairs, left, done.pop().ok_or(Error::NoPlace)?)
-                }
-            };
-            done.push(way);
-        }
-        done.pop().ok_or(Error::NoPlace)
-    }
-
-    /// Each comes before its arguments.
-    fn pieces_of(self, field: TypeRef<'a>) -> Vec<Piece<'a>> {
-        let (mut pieces, mut pending) = (Vec::new(), vec![field]);
-        while let Some(ty) = pending.pop() {
-            if self.is_held_by(ty) {
-                pieces.push(self.open(ty, &mut pending));
-            } else {
+                && id != self.ty.id()
+                && other
+                Piece::Boxed => continue,
+                Piece::Leaf => Way::AsItIs,
+                Piece::List => self.as_list(done.pop().ok_or(Error::NoPlace)?)?,
+                Piece::Member(it) => Way::AsMember(name_of(it.item().get())),
+                Piece::Option => self.as_option(done.pop().ok_or(Error::NoPlace)?)?,
+                Piece::Pair => {
                 pieces.push(Piece::Leaf);
-            }
-        }
-        pieces
-    }
-
-    fn is_held_by(self, ty: TypeRef<'a>) -> bool {
-        let mut pending = vec![ty];
-        while let Some(part) = pending.pop() {
-            if let Piece::Member(_) = self.open(part, &mut pending) {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Adds its arguments, the first last. antt refuses another type of one of these names, unless it has the
-    /// same values.
-    fn open(self, ty: TypeRef<'a>, pending: &mut Vec<TypeRef<'a>>) -> Piece<'a> {
-        let (piece, count) = match ty.head_ref() {
-            HeadRef::Named(it) if self.ring.members.contains(&it.id()) => return Piece::Member(it),
-            HeadRef::Named(it) if !matches!(it.item().krate(), "alloc" | "core") => {
+                pieces.push(self.open(ty, &mut pending));
+                return format!("{}::{plain}", name_of(self.ty.item().get()));
                 return Piece::Leaf;
-            }
-            HeadRef::Named(it) if it.item().name() == "Box" => (Piece::Boxed, 1),
-            HeadRef::Named(it) if it.item().name() == "Vec" => (Piece::List, 1),
-            HeadRef::Named(it) if it.item().name() == "Option" => (Piece::Option, 1),
-            HeadRef::Plain(Head::Array) => (Piece::List, 1),
-            HeadRef::Plain(Head::Tuple) if ty.children().len() == 2 => (Piece::Pair, 2),
-            _ => return Piece::Leaf,
-        };
-        for index in (0..count).rev() {
-            pending.extend(ty.children().nth(index));
-        }
-        piece
-    }
-
-    fn as_list(self, inner: Way) -> Result<Way, Error> {
-        let name = inner.name_with("list")?;
-        let cons = self
-            .cite(&name, "cons")
-            .apply(inner.put("this-first"))
-            .apply(variable("this-rest"));
-        let both = vec![
-            self.cite(&name, "nil"),
-            lambdas(&["this-first", "this-rest"], cons)
-        ];
-        Ok(self.copied(
-            name,
+                return true;
+                }
             &[("nil", 0), ("cons", 2)],
-            call(word("from_list"), both),
-        ))
-    }
-
-    fn as_option(self, inner: Way) -> Result<Way, Error> {
-        let name = inner.name_with("option")?;
-        let present = self.cite(&name, "some").apply(inner.put("this-first"));
-        let both = vec![self.cite(&name, "none"), lambdas(&["this-first"], present)];
-        Ok(self.copied(
-            name,
             &[("none", 0), ("some", 1)],
-            call(word("from_option"), both),
-        ))
-    }
-
-    fn as_pair(self, variant: &Variant, number: u32, left: Way, right: Way) -> Way {
-        let mut name = name_of(self.ty.item().get());
-        if self.ty.get().is_enum() {
-            name = format!("{name}-{}", variant.name());
-        }
-        name = if number > 1 {
-            format!("{name}-pair-{number}")
-        } else {
-            format!("{name}-pair")
-        };
-
-        let made = self
-            .cite(&name, "make")
+            &all,
+            .apply(inner.put("this-first"))
             .apply(left.put("this-first"))
             .apply(right.put("this-second"));
-        let written = word("from_pair").apply(lambdas(&["this-first", "this-second"], made));
-        self.copied(name, &[("make", 2)], written)
-    }
-
-    /// This also checks all that a clause may cite of the copy.
-    fn copied(self, name: String, constructors: &[(&str, usize)], written: Term) -> Way {
-        let (mut parts, mut all) = (Vec::new(), Vec::new());
-        for part in ["view", "back", "view-back"] {
-            parts.push(self.applied(self.cite(&name, part)));
-        }
-        parts.push(written);
-        parts.push(word("refl"));
-
-        for &(last, count) in constructors {
+            .apply(variable("this-rest"));
+            .cite(&name, "cons")
+            .cite(&name, "make")
+            _ => return Piece::Leaf,
+            _other => variable(name),
             all.push((format!("{name}-{last}"), count));
-        }
-        let is_data = are_its_constructors(
-            self.applied(Term::global(self.module, &name)),
-            self.module,
-            &all,
-        );
-        Way::AsCopy(
+            call(word("from_list"), both),
+            call(word("from_option"), both),
+            done.push(way);
+            format!("{name}-pair")
+            format!("{name}-pair-{number}")
+            HeadRef::Named(it) if !matches!(it.item().krate(), "alloc" | "core") => {
+            HeadRef::Named(it) if it.item().name() == "Box" => (Piece::Boxed, 1),
+            HeadRef::Named(it) if it.item().name() == "Option" => (Piece::Option, 1),
+            HeadRef::Named(it) if it.item().name() == "Vec" => (Piece::List, 1),
+            HeadRef::Named(it) if self.ring.members.contains(&it.id()) => return Piece::Member(it),
+            HeadRef::Plain(Head::Array) => (Piece::List, 1),
+            HeadRef::Plain(Head::Tuple) if ty.children().len() == 2 => (Piece::Pair, 2),
+            if let Piece::Member(_) = self.open(part, &mut pending) {
+            if let Some(KindRef::Type(other)) = items.find(id).map(|it| it.kind())
+            if self.is_held_by(ty) {
+            lambdas(&["this-first", "this-rest"], cons)
+            let way = match piece {
+            module: module?,
+            name = format!("{name}-{}", variant.name());
             name,
-            Term::let_in("_", is_data, call(word("copied"), parts)),
-        )
-    }
-
-    fn cite(self, copy: &str, part: &str) -> Term {
-        Term::global(self.module, &format!("{copy}-{part}"))
-    }
-
-    fn applied(self, mut term: Term) -> Term {
-        for name in self.parameters {
-            term = term.apply(Term::project(variable(&format!("{name}-type")), "Value"));
-        }
-        for (module, name) in &self.ring.more_arguments {
+            name,
+            name,
+            parameters,
+            parts.push(self.applied(self.cite(&name, part)));
+            pending.extend(ty.children().nth(index));
+            ring: ring?,
+            self.applied(Term::global(self.module, &name)),
+            self.cite(&name, "nil"),
+            self.module,
             term = term.apply(Term::global(module, name));
-        }
-        term
-    }
-}
-
-fn plain_name<'v>(ty: DataRef<'_>, variant: &'v Variant) -> &'v str {
-    if ty.get().is_enum() {
-        variant.name()
-    } else {
+            term = term.apply(Term::project(variable(&format!("{name}-type")), "Value"));
+            Term::let_in("_", is_data, call(word("copied"), parts)),
+            ty,
+            value = value.apply(self.way_in(variant, ty, &mut pairs)?.put(name));
+            Way::AsCopy(_name, back) => back.apply(variable(name)),
+            Way::AsItIs => Err(Error::NotDescribedYet),
+            Way::AsMember(name) | Way::AsCopy(name, _) => Ok(format!("{name}-{word}")),
+            {
+            }
+            }
+            }
+            }
+            } else {
+            };
         "make"
+        )
+        ))
+        ))
+        );
+        ];
+        cases.push((name.as_str(), lambdas(&vec!["_"; *count], Term::Number(0))));
+        done.pop().ok_or(Error::NoPlace)
+        false
+        for &(last, count) in constructors {
+        for &id in &self.ring.members {
+        for (_, name, ty) in written {
+        for (module, name) in &self.ring.more_arguments {
+        for index in (0..count).rev() {
+        for name in self.parameters {
+        for part in ["view", "back", "view-back"] {
+        if self.ty.get().is_enum() {
+        let (mut parts, mut all) = (Vec::new(), Vec::new());
+        let (mut pieces, mut done) = (self.pieces_of(ty), Vec::<Way>::new());
+        let (mut pieces, mut pending) = (Vec::new(), vec![field]);
+        let (mut value, mut pairs) = (Term::global(self.module, &self.constructor(variant)), 0u32);
+        let (piece, count) = match ty.head_ref() {
+        let (plain, items) = (plain_name(self.ty, variant), self.ty.item().items());
+        let both = vec![
+        let both = vec![self.cite(&name, "none"), lambdas(&["this-first"], present)];
+        let cons = self
+        let is_data = are_its_constructors(
+        let made = self
+        let mut name = name_of(self.ty.item().get());
+        let mut pending = vec![ty];
+        let name = inner.name_with("list")?;
+        let name = inner.name_with("option")?;
+        let names: Vec<&str> = owned.iter().map(|name| name.as_str()).collect();
+        let owned = field_names(variant);
+        let present = self.cite(&name, "some").apply(inner.put("this-first"));
+        let written = in_written_order(variant.fields(), &names, types);
+        let written = word("from_pair").apply(lambdas(&["this-first", "this-second"], made));
+        match self {
+        match self {
+        module: Option<&'r ItemPath>,
+        name = if number > 1 {
+        Ok(lambdas(&names, value))
+        Ok(self.copied(
+        Ok(self.copied(
+        parameters: &'r [String],
+        parts.push(word("refl"));
+        parts.push(written);
+        piece
+        pieces
+        ring: Option<&'r InRing>,
+        self.copied(name, &[("make", 2)], written)
+        Some(Member {
+        String::from(plain)
+        term
+        Term::global(self.module, &format!("{copy}-{part}"))
+        ty: DataRef<'a>,
+        variant.name()
+        vec![ty, Term::Cases(module.clone(), fields(cases))],
+        Way::AsCopy(
+        while let Some(part) = pending.pop() {
+        while let Some(piece) = pieces.pop() {
+        while let Some(ty) = pending.pop() {
+        word("matched"),
+        written.push((field, *name, *ty));
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        })
+        };
+        };
+    )
+    ) -> Option<Self> {
+    /// `pairs` counts the variant's so far.
+    /// A variant's value, as a function of its fields.
+    /// Adds its arguments, the first last. antt refuses another type of one of these names, unless it has the
+    /// Each comes before its arguments.
+    /// If the type has both.
+    /// It goes by its type if another member has one of that name.
+    /// same values.
+    /// The definitions that its data types take after the type parameters' values.
+    /// The one that has its data types.
+    /// These two have their data type's name.
+    /// This also checks all that a clause may cite of the copy.
+    AsCopy(String, Term),
+    AsItIs,
+    AsMember(String),
+    Boxed,
+    call(
+    fields: &'f [Field],
+    fn applied(self, mut term: Term) -> Term {
+    fn as_list(self, inner: Way) -> Result<Way, Error> {
+    fn as_option(self, inner: Way) -> Result<Way, Error> {
+    fn as_pair(self, variant: &Variant, number: u32, left: Way, right: Way) -> Way {
+    fn cite(self, copy: &str, part: &str) -> Term {
+    fn copied(self, name: String, constructors: &[(&str, usize)], written: Term) -> Way {
+    fn is_held_by(self, ty: TypeRef<'a>) -> bool {
+    fn name_with(&self, word: &str) -> Result<String, Error> {
+    fn open(self, ty: TypeRef<'a>, pending: &mut Vec<TypeRef<'a>>) -> Piece<'a> {
+    fn pieces_of(self, field: TypeRef<'a>) -> Vec<Piece<'a>> {
+    fn put(self, name: &str) -> Term {
+    fn way_in(self, variant: &Variant, ty: TypeRef<'a>, pairs: &mut u32) -> Result<Way, Error> {
+    for ((field, name), ty) in fields.iter().zip(names.iter()).zip(types.iter()) {
+    for (name, count) in all {
+    if ty.get().is_enum() {
+    Leaf,
+    let mut cases = Vec::new();
+    let mut written = Vec::new();
+    List,
+    Member(DataRef<'a>),
+    names: &'f [&'f str],
+    Option,
+    Pair,
+    pub members: Vec<ItemId>,
+    pub module: &'r ItemPath,
+    pub more_arguments: Vec<(ItemPath, String)>,
+    pub parameters: &'r [String],
+    pub ring: &'r InRing,
+    pub ty: DataRef<'a>,
+    pub(super) fn constructor(self, variant: &Variant) -> String {
+    pub(super) fn maker(self, variant: &'a Variant, types: &[TypeRef<'a>]) -> Result<Term, Error> {
+    pub(super) fn new(
+    types: &'f [TypeRef<'a>],
+    written
+    written.sort_by_key(|it| it.0.position());
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+#[derive(Drop)]
+) -> Vec<(&'f Field, &'f str, TypeRef<'a>)> {
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The values of a type that recurs, perhaps through other types. Each variant is a constructor of its fields in
+//! written order. A list, an option or a pair that holds such a type goes in as a copy, element by element.
+/// antt refuses too few members. With too many, a plain name like `make` would go unchecked.
+/// Each comes with its number of fields.
+/// How a value goes into a constructor.
+/// Only constructors can head a match, and it needs them all. So these are all the type's values, and they differ.
+enum Piece<'a> {
+enum Way {
+fn in_written_order<'f, 'a>(
+fn plain_name<'v>(ty: DataRef<'_>, variant: &'v Variant) -> &'v str {
+impl Way {
+impl<'r, 'a> Member<'r, 'a> {
+pub struct InRing {
+pub(super) fn are_its_constructors(ty: Term, module: &ItemPath, all: &[(String, usize)]) -> Term {
+pub(super) struct Member<'r, 'a> {
+use antt::Term;
+use base::{ItemId, ItemPath};
+use crate::Error;
+use crate::terms::{call, fields, lambdas, name_of, variable, word};
+use super::field_names;
+use types::{DataRef, Field, Head, HeadRef, KindRef, TypeRef, Variant};
+}
+}
+}
+}
+}
+}
+}
+}
 }

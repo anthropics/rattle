@@ -1,22 +1,428 @@
--- Copyright (c) 2021 Anne Baanen. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anne Baanen
--- Modified by Anthropic, 2026-12-13
---
--- # Matrices associated with non-degenerate bilinear forms
---
--- ## Main definitions
---
--- * `Matrix.Nondegenerate A`: the proposition that when interpreted as a bilinear form, the matrix
---   `A` is nondegenerate.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    ⦃ftn = Fintype.of_finite n⦄ M v' w')
+                  (rw single-dot_product at (hw (Pi.single ⦃dι = classical_eq⦄ i 𝟙)))))
+                  dot_product-transpose-mul_vec ⦃ftm = Fintype.of_finite m⦄
+                  ⦃ftn = Fintype.of_finite n⦄ M u' w')
+                  ⦃ftn = Fintype.of_finite n⦄ M w' v'
+                (Meta.FastSubsingleton.elim g g') e)
+                (Meta.FastSubsingleton.elim g g') e)
+                dot_product-transpose-mul_vec ⦃ftm = Fintype.of_finite m⦄
+                dot_product-transpose-mul_vec ⦃ftm = Fintype.of_finite m⦄
+                M u' v'
+                rw (one-mul {M = R}) at
+                sym (
+                → ◌⬝ᵥ◌ ⦃ftm = Fintype.of_finite m⦄ v (◌*ᵥ◌ ⦃ftn = Fintype.of_finite n⦄ M w) ≡ 𝟘)
+                → ◌⬝ᵥ◌ ⦃ftm = Fintype.of_finite m⦄ v (◌*ᵥ◌ ⦃ftn = Fintype.of_finite n⦄ M w) ≡ 𝟘)
+                ∙ hv w')
+                ∙ hw v',
+              (def ⦃ftm = Fintype.of_finite n⦄ ⦃ftn = Fintype.of_finite m⦄).0 h w' λ v'.
+              (Iff.trans and_comm (Iff.symm (iff M))))
+              (Meta.FastSubsingleton.elim f f')
+              (Meta.FastSubsingleton.elim f f')
+              (subst (λ b. dot_product ⦃ftm = f⦄ v (mul_vec ⦃ftn = b⦄ M w) ≡ 𝟘)
+              (subst (λ b. dot_product ⦃ftm = f⦄ v (mul_vec ⦃ftn = b⦄ M w) ≡ 𝟘)
+              dot_product-single {m = m} {α = R} _, mul-one {M = R} _)
+              dot_product-transpose-mul_vec ⦃ftm = Fintype.of_finite m⦄ ⦃ftn = Fintype.of_finite n⦄
+              fun_ext λ i.
+              sym (
+              λ w'.
+              → ◌⬝ᵥ◌ ⦃ftm = Fintype.of_finite m⦄ v (◌*ᵥ◌ ⦃ftn = Fintype.of_finite n⦄ M w) ≡ 𝟘)
+              → ◌⬝ᵥ◌ ⦃ftm = Fintype.of_finite m⦄ v (◌*ᵥ◌ ⦃ftn = Fintype.of_finite n⦄ M w) ≡ 𝟘)
+              ∙ hv u',
+              ∙ hw u')
+            (rw (mul_vec-sub M a b, hxy) (sub_self _)))
+            (SeparatingRight.def ⦃ftm = Fintype.of_finite m⦄ ⦃ftn = Fintype.of_finite n⦄).0 h v'
+            (SeparatingRight.def ⦃ftm = Fintype.of_finite m⦄ ⦃ftn = Fintype.of_finite n⦄).1 λ w' hw.
+            at (h (⟦ cramer M ⟧ (Pi.single₁ i 𝟙))))
+            h v (fun_ext λ i. rw (mul_vec-single M i 𝟙, one-smul (R ᵐᵒᵖ)) at (hw (Pi.single i 𝟙))))
+            hw in
+            Iff.trans (Iff.and SeparatingLeft.transpose_iff SeparatingRight.transpose_iff)
+            subst (λ a. dot_product ⦃ftm = a⦄ v (mul_vec ⦃ftn = g'⦄ M w) ≡ 𝟘)
+            subst (λ a. dot_product ⦃ftm = a⦄ v (mul_vec ⦃ftn = g'⦄ M w) ≡ 𝟘)
+            {v : m → R} (hv : v ≢ 𝟘) → ∃ λ (w : n → R). v ⬝ᵥ M *ᵥ w ≢ 𝟘
+            {w : n → R} (hw : w ≢ 𝟘) → ∃ λ (v : m → R). v ⬝ᵥ M *ᵥ w ≢ 𝟘
+            × ((w : n → R) → ((v : m → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → w ≡ 𝟘)
+            λ h w hw. h w (
+            λ h. fold λ w' hw. SeparatingLeft.unfold h w' λ u'.
+            λ w'. Matrix.dot_product-mul_vec w A w' ∙ ap (λ u. u ⬝ᵥ w') hz ∙ zero-dot_product w' in
+            → ((v : m → R)
+            → ((w : n → R)
+            → dot_product ⦃ftm = f'⦄ v (mul_vec ⦃ftn = g'⦄ M w) ≡ 𝟘
+            → dot_product ⦃ftm = f'⦄ v (mul_vec ⦃ftn = g'⦄ M w) ≡ 𝟘
+            → dot_product ⦃ftm = f⦄ v (mul_vec ⦃ftn = g⦄ M w) ≡ 𝟘
+            → dot_product ⦃ftm = f⦄ v (mul_vec ⦃ftn = g⦄ M w) ≡ 𝟘
+            → v ≡ 𝟘)
+            → w ≡ 𝟘)
+            ∥∥₁_map (not_forall.0 λ f. hv (eq-zero_of_ortho f)) λ (w, h). (w, h)
+            ∥∥₁_map (not_forall.0 λ f. hw (eq-zero_of_ortho' f)) λ (v, h). (v, h)
+          (h : (v : m → R)
+          (h : (w : n → R)
+          (Nondegenerate.of_det-mem-non_zero_divisors hM).separating_left' hv
+          (Nondegenerate.of_det-mem-non_zero_divisors hM).separating_right' hv
+          (nondegenerate_of_det-ne-zero hM).separating_right' hv
+          (rw (det-transpose M) hM)))
+          (separating_right : SeparatingRight M)
+          (λ h v hv. h v λ w. rw (hv, dot_product-zero) refl,
+          (λ h. SeparatingLeft.fold λ v' hv. «unfold» h v' λ u'.
+          eq-zero_of_det-mem-non_zero_divisors_of_mul_vec-eq-zero hM
+          hv
+          Matrix.Nondegenerate.eq-zero_of_ortho hA
+          SeparatingRight.iff_forall_mul_vec-eq-zero)
+          simp (Finset.smul-sum {M = R} {N = M} {γ = ι}, ← smul_assoc {α = M} {M = R} {N = R}) at
+          simp (mul_vec-cramer, dot_product-smul {m = m} {R = R} {α = R} _,
+          {M : Matrix m n R} (separating_left : SeparatingLeft M)
+          λ h v hw.
+          λ h. (def ⦃ftm = Fintype.of_finite n⦄ ⦃ftn = Fintype.of_finite m⦄).1 λ v' hv.
+          → ((v : m → R)
+          → ((w : n → R)
+          → Nondegenerate M
+          → SeparatingLeft M
+          → SeparatingRight M
+          → v ≡ 𝟘
+          → w ≡ 𝟘
+          ↔ ((v : m → R) → ((w : n → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → v ≡ 𝟘)
+        (hM : SeparatingLeft M) {v : m → R} (hv : v ᵥ* M ≡ 𝟘)
+        (hM : SeparatingRight M) {v : n → R} (hv : M *ᵥ v ≡ 𝟘)
+        (mem-non_zero_divisors_iff_left {r = det M}).0 hM (v i) (
+        (λ h.
+        -- If `M` is nondegenerate and `v ≢ 𝟘`, then there is some `w` such that `v ⬝ᵥ M *ᵥ w ≢ 𝟘`.
+        -- If `M` is nondegenerate and `v ⬝ᵥ M *ᵥ w ≡ 𝟘` for all `v`, then `w ≡ 𝟘`.
+        -- If `M` is nondegenerate and `v ⬝ᵥ M *ᵥ w ≡ 𝟘` for all `w`, then `v ≡ 𝟘`.
+        -- If `M` is nondegenerate and `w ≢ 𝟘`, then there is some `v` such that `v ⬝ᵥ M *ᵥ w ≢ 𝟘`.
+        and_congr SeparatingLeft.iff_forall_vec_mul-eq-zero
+        encoded ((v : m → R) → ((w : n → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → v ≡ 𝟘)
+        encoded ((w : n → R) → ((v : m → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → w ≡ 𝟘)
+        eq-zero_of_ortho {v} hv = (def.0 hM).0 v hv
+        eq-zero_of_ortho' {w} hw = (def.0 hM).1 w hw
+        exists_not-ortho_of_ne-zero hv =
+        exists_not-ortho_of_ne-zero' hw =
+        fun_ext⁻ h0
+        Iff.trans (def ⦃ftm = Fintype.of_finite m⦄)
+        Iff.trans def (λ h v hv. h v λ w. rw (dot_product-mul_vec v M w, hv) (zero-dot_product w),
+        let h0 : w ≡ 𝟘 =
+        let h1 =
+        let h2 = rw Finset.sum_comm at h1 in
+        let h3 : ∑ (λ j. (∑ λ i. w i • ⇓ A i j) • v j) ≡ 𝟘 = simp (← Finset.sum-smul) at h2 in
+        let hz : w ᵥ* A ≡ 𝟘 = fun_ext (Fintype.LinearIndependent-iff.0 hv _ h3) in
+        let instance dn : DecidableEq n = λ a b. classical in
+        let instance fn = Fintype.of_finite n in
+        let instance ifinm = Fintype.of_finite m in
+        let instance ifinm = Fintype.of_finite m in
+        let instance ifinn = Fintype.of_finite n in
+        let instance ifinn = Fintype.of_finite n in
+        mul_vec-Injective_of_det-mem-non_zero_divisors (mem-non_zero_divisors_of_ne-zero hM)
+        Nondegenerate.of_det-mem-non_zero_divisors (mem-non_zero_divisors_of_ne-zero hM)
+        pub eq-zero_of_ortho : {v : m → R} (hv : (w : n → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → v ≡ 𝟘
+        pub eq-zero_of_ortho' : {w : n → R} (hw : (v : m → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → w ≡ 𝟘
+        pub exists_not-ortho_of_ne-zero :
+        pub exists_not-ortho_of_ne-zero' :
+        pub transpose : Nondegenerate M → Nondegenerate (M ᵀ)
+        pub transpose_iff : Nondegenerate (M ᵀ) ↔ Nondegenerate M
+        separating_left' = separating_left;
+        separating_right' = separating_right;
+        SeparatingLeft.eq-zero_of_vec_mul-eq-zero
+        SeparatingLeft.eq-zero_of_vec_mul-eq-zero (nondegenerate_of_det-ne-zero hM).separating_left'
+        SeparatingLeft.transpose_iff.0 (SeparatingLeft.of_det-mem-non_zero_divisors
+        SeparatingRight.eq-zero_of_mul_vec-eq-zero
+        SeparatingRight.eq-zero_of_mul_vec-eq-zero
+        sub-eq-zero.0 (
+        sw : (v : m → R) (w : n → R) (f f' : Fintype m) (g g' : Fintype n)
+        sw : (v : m → R) (w : n → R) (f f' : Fintype m) (g g' : Fintype n)
+        sw v w f f' g g' e =
+        sw v w f f' g g' e =
+        transpose h = grind transpose_iff
+        transpose_iff = Iff.trans (iff (M ᵀ)) (
+        {M : Matrix m m R} (hM : det M ∈ R ⁰) {v : m → R} (hv : M *ᵥ v ≡ 𝟘) → v ≡ 𝟘
+        {M : Matrix m m R} (hM : det M ∈ R ⁰) {v : m → R} (hv : v ᵥ* M ≡ 𝟘) → v ≡ 𝟘
+        {M : Matrix m m R} (hM : det M ∈ R ⁰) → Injective (M *ᵥ◌)
+        {M : Matrix m n R} where
+        {M : Matrix m n R} where
+        {M : Matrix m n R} where
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ftm : Fintype m⦄
+        {m : Type ℓ} ⦃cm : Coded m⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ftm : Fintype m⦄
+        λ f. fold λ v hv. f v λ w. sw v w _ _ _ _ (hv w))
+        λ f. fold λ w hw. f w λ v. sw v w _ _ _ _ (hw v))
+        → Nondegenerate M
+        → Nondegenerate M
+        → Nondegenerate M ↔ ((v : m → R) → v ᵥ* M ≡ 𝟘 → v ≡ 𝟘) × ((v : n → R) → M *ᵥ v ≡ 𝟘 → v ≡ 𝟘)
+        → SeparatingLeft (M ᵀ) ↔ SeparatingRight M
+        → SeparatingLeft M
+        → SeparatingLeft M
+        → SeparatingLeft M ↔ ((v : m → R) → ((w : n → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → v ≡ 𝟘)
+        → SeparatingLeft M ↔ ((v : m → R) → v ᵥ* M ≡ 𝟘 → v ≡ 𝟘)
+        → SeparatingRight (M ᵀ)
+        → SeparatingRight M ↔ ((v : n → R) → M *ᵥ v ≡ 𝟘 → v ≡ 𝟘)
+        → SeparatingRight M ↔ ((w : n → R) → ((v : m → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → w ≡ 𝟘)
+        → v ≡ 𝟘
+        → v ≡ 𝟘
+        → v ≡ 𝟘
+        → v ≡ 𝟘
+        ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
+        ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
+        ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
+        ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
+        ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ where
+        ⦃dm : DecidableEq m⦄ {M : Matrix m m R} (hM : det M ∈ R ⁰)
+        ⦃dm : DecidableEq m⦄ {M : Matrix m m R} (hM : det M ∈ R ⁰)
+        ⦃nzdR : NoZeroDivisors R⦄ {M : Matrix m m R} (hM : det M ≢ 𝟘) {v : m → R} (hv : M *ᵥ v ≡ 𝟘)
+        ⦃nzdR : NoZeroDivisors R⦄ {M : Matrix m m R} (hM : det M ≢ 𝟘) {v : m → R} (hv : v ᵥ* M ≡ 𝟘)
+        ⦃nzdR : NoZeroDivisors R⦄ {M : Matrix m m R} (hM : det M ≢ 𝟘) → Injective (M *ᵥ◌)
+        ⦃nzdR : NoZeroDivisors R⦄ {M : Matrix m m R} (hM : det M ≢ 𝟘) → Nondegenerate M
+        ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R}
+        ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R}
+        ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
+        ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
+        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R}
+        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R}
+        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
+        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
+        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
+        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
+      (M : Matrix m n R) where
+      dot_product-mul_vec, dot_product-transpose-mul_vec, mul_vec, mul_vec-single, mul_vec-sub
+      encodes = by_prf λ x _ _. x
+      Fintype.LinearIndependent-iff.1 λ w hw.
+      fold h = enc h
+      fold h = enc h
+      iff M = (λ h. (h.separating_left', h.separating_right'), λ p. mk p.0 p.1)
+      instance abbrev pub encodes : {M : Matrix m n R} → Enc (Nondegenerate M)
+      instance pub mere : {M : Matrix m n R} → Mere (Nondegenerate M)
+      let instance fκ = Fintype.of_finite κ in
+      mere = Root.mere λ x _ _. x
+      mk separating_left separating_right = record {
+      mod _ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R} where
+      mod _ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R} (hM : Nondegenerate M) where
+      pub fold :
+      pub fold :
+      pub iff : (M : Matrix m n R) → Nondegenerate M ↔ SeparatingLeft M × SeparatingRight M
+      pub mk :
+      pub separating_left : {M : Matrix m n R} (h : Nondegenerate M) → SeparatingLeft M
+      pub separating_right : {M : Matrix m n R} (h : Nondegenerate M) → SeparatingRight M
+      pub SeparatingLeft-transpose : SeparatingRight M → SeparatingLeft (M ᵀ)
+      pub transpose_iff : SeparatingRight (M ᵀ) ↔ SeparatingLeft M
+      pub «unfold» : (h : SeparatingLeft M) (v : m → R)
+      pub «unfold» : (h : SeparatingRight M) (w : n → R)
+      separating_left h = h.separating_left'
+      separating_right h = h.separating_right'
+      SeparatingLeft-transpose h = grind SeparatingLeft.transpose_iff
+      transpose_iff =
+      unfolding SeparatingLeftᵖ
+      unfolding SeparatingLeftᵖ
+      unfolding SeparatingRightᵖ
+      unfolding SeparatingRightᵖ
+      where
+      where
+      {A : Matrix κ ι R} (hA : Matrix.Nondegenerate A)
+      {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃ftι : Fintype ι⦄ ⦃finκ : Finite κ⦄ ⦃rR : CommRing R⦄
+      {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+      }
+      «unfold» h = dec h
+      «unfold» h = dec h
+      → LinearIndependent R λ (i : κ). ∑ λ (j : ι). ⇓ A i j • v j
+      → Ω
+      ⦃finn : Finite n⦄ (M : Matrix m n R) : Type 0 where
+      ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄ where
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {v : ι → M} (hv : LinearIndependent R v)
+      ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
+      ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ (M : Matrix m n R)
+    --
+    -- A matrix `M` is left-separating if for all `v ≢ 𝟘`, there is a `w` with `v ⬝ᵥ M *ᵥ w ≢ 𝟘`.
+    -- A matrix `M` is right-separating if for all `w ≢ 𝟘`, there is a `v` with `v ⬝ᵥ M *ᵥ w ≢ 𝟘`.
+    -- If `M` is square and has nonzero determinant, then `M` as a bilinear form on `m → R` is
+    -- later file.
+    -- nondegenerate. The "iff" implication, `Matrix.Nondegenerate.iff_det-ne-zero`, is proved in a
+    -- See also `LinearMap.BilinForm.Nondegenerate.of_det-ne-zero`.
+    -- See also `Matrix.mul_vec-Injective_iff_IsUnit` when working over a field.
+    abbrev pub SeparatingLeft : Type 0
+    abbrev pub SeparatingRight : Type 0
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, sub_self
+    Coded, El, Enc, Mere, ap, by_prf, dec, enc, encoded, fun_ext, fun_ext⁻, mere, refl, subst, sym,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_non_unital_comm_semiring,
+    DecidableEq, Finite, Finite-of_fintype, Fintype, Fintype-coded, Fintype-fast_subsingleton,
+    def {M} = Iff.trans (iff M) (Iff.and SeparatingLeft.def SeparatingRight.def)
+    def {m} {n} {R} {M} = (λ h v hv. «unfold» h v λ w. sw v w _ _ _ _ (hv w),
+    def {m} {n} {R} {M} = (λ h w hw. «unfold» h w λ v. sw v w _ _ _ _ (hw v),
+    dot_product, dot_product-single, dot_product-smul, dot_product-zero, single-dot_product,
+    encodes as Matrix-Nondegenerate-encodes, mere as Matrix-Nondegenerate-mere
+    eq-zero_of_det-mem-non_zero_divisors_of_mul_vec-eq-zero hM hv =
+    eq-zero_of_det-mem-non_zero_divisors_of_vec_mul-eq-zero hM hv =
+    eq-zero_of_mul_vec-eq-zero hM hv =
+    eq-zero_of_mul_vec-eq-zero hM {v} hv = iff_forall_mul_vec-eq-zero.0 hM v hv
+    eq-zero_of_vec_mul-eq-zero hM hv =
+    eq-zero_of_vec_mul-eq-zero hM {v} hv = iff_forall_vec_mul-eq-zero.0 hM v hv
+    iff_forall_mul_vec-eq-zero {m} {R} =
+    iff_forall_vec_mul-and-mul_vec-eq-zero {M} = Iff.trans (iff M) (
+    iff_forall_vec_mul-eq-zero {n} {R} {M} =
+    Injective, and_comm, and_congr, classical, classical_eq, not_forall
+    Matrix.Nondegenerate.transpose_iff)
+    mem-non_zero_divisors_iff_left, mem-non_zero_divisors_of_ne-zero, ◌⁰
+    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
+    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
+    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
+    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
+    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
+    mul_vec-Injective_of_det-mem-non_zero_divisors {M} hM = Injective.fold λ a b hxy.
+    mul_vec-Injective_of_det-ne-zero hM =
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring,
+    nondegenerate_of_det-ne-zero hM =
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, Semiring-to_monoid_with_zero
+    of_det-mem-non_zero_divisors {M} hM = mk (SeparatingLeft.of_det-mem-non_zero_divisors hM) (
+    of_det-mem-non_zero_divisors {m} {R} {M} hM = def.1 λ v h. fun_ext λ i.
+    pub def {ℓ κ μ} :
+    pub def {ℓ κ μ} :
+    pub def {ℓ κ μ} :
+    pub eq-zero_of_det-mem-non_zero_divisors_of_mul_vec-eq-zero :
+    pub eq-zero_of_det-mem-non_zero_divisors_of_vec_mul-eq-zero :
+    pub eq-zero_of_mul_vec-eq-zero :
+    pub eq-zero_of_mul_vec-eq-zero {ℓ κ μ} :
+    pub eq-zero_of_vec_mul-eq-zero :
+    pub eq-zero_of_vec_mul-eq-zero {ℓ κ μ} :
+    pub from mathlib.Lean.Meta.CongrTheorems.Meta.FastSubsingleton use «elim»
+    pub iff_forall_mul_vec-eq-zero {ℓ κ μ} :
+    pub iff_forall_vec_mul-and-mul_vec-eq-zero {ℓ κ μ} :
+    pub iff_forall_vec_mul-eq-zero {ℓ κ μ} :
+    pub mul_vec-Injective_of_det-mem-non_zero_divisors :
+    pub mul_vec-Injective_of_det-ne-zero :
+    pub nondegenerate_of_det-ne-zero :
+    pub of_det-mem-non_zero_divisors {ℓ κ} :
+    pub of_det-mem-non_zero_divisors {ℓ κ} :
+    pub separating_left' : SeparatingLeft M
+    pub separating_right' : SeparatingRight M
+    pub SeparatingRight-transpose {ℓ κ μ} :
+    pub transpose_iff {ℓ κ μ} :
+    SeparatingLeft = El SeparatingLeftᵖ
+    SeparatingLeftᵖ =
+    SeparatingRight = El SeparatingRightᵖ
+    SeparatingRight-transpose h = grind SeparatingRight.transpose_iff
+    SeparatingRightᵖ =
+    transpose_iff {m} {n} {M} =
+    unfoldable pub SeparatingLeftᵖ : Ω
+    unfoldable pub SeparatingRightᵖ : Ω
+    unfolding DFunLike.coe Equiv.refl col of transpose vec_mul
+    zero-dot_product, ◌*ᵥ◌, ◌ᵥ*◌, ◌⬝ᵥ◌
+    Π_coded, Ω, ⇓, ∃, ∥∥₁_map, ≡_mere, 𝟘, 𝟙, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+  --
+  -- A matrix `M` is nondegenerate if it is both left-separating and right-separating.
+  -- See also `Matrix.Nonsingular`.
+  abbrev pub Nondegenerateᵖ {ℓ κ μ} :
+  from Nondegenerate use encodes as Nondegenerate-encodes, mere as Nondegenerate-mere
+  mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+  mod _ {ℓ κ} {m : Type ℓ} ⦃cm : Coded m⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+  Nondegenerateᵖ M = ⟪ Nondegenerate M ⟫
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum_comm
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
+  pub from mathlib.Algebra.Module.BigOperators.Finset use sum-smul
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
+  pub from mathlib.Data.Matrix.Mul.Matrix use
+  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.Fintype use LinearIndependent-iff
+  pub from mathlib.LinearAlgebra.Matrix.Adjugate.Matrix use cramer, mul_vec-cramer
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det, det-transpose
+  pub from mathlib.Prelude.Base use mere
+  pub mod FastSubsingleton where
+  pub mod Nondegenerate where
+  pub mod Nondegenerate where
+  pub mod Nondegenerate where
+  pub mod Nondegenerate where
+  pub mod Nondegenerate where
+  pub mod SeparatingLeft where
+  pub mod SeparatingLeft where
+  pub mod SeparatingLeft where
+  pub mod SeparatingLeft where
+  pub mod SeparatingLeft where
+  pub mod SeparatingLeft where
+  pub mod SeparatingLeft where
+  pub mod SeparatingRight where
+  pub mod SeparatingRight where
+  pub mod SeparatingRight where
+  pub mod SeparatingRight where
+  pub mod SeparatingRight where
+  pub record Nondegenerate {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄
+  pub sum-smul_of_Nondegenerate {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+  sum-smul_of_Nondegenerate {ι} {κ} {R} {M} {v} hv {A} hA =
+  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use vec_mul
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use col, of, transpose
+  unfolding Matrix.vec_mul dot_product
+--
+--
+--
+--   `A` is nondegenerate.
+-- # Matrices associated with non-degenerate bilinear forms
+-- ## Main definitions
+-- * `Matrix.Nondegenerate A`: the proposition that when interpreted as a bilinear form, the matrix
+-- Authors: Anne Baanen
+-- Copyright (c) 2021 Anne Baanen. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
 from mathlib.Algebra.Algebra.Defs use Algebra-id
 from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑◌
 from mathlib.Algebra.Group.Action.Defs use one-smul, smul_assoc
 from mathlib.Algebra.Group.Action.Pi use Pi-mul_action
 from mathlib.Algebra.Group.Basic use sub-eq-zero
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, sub_self
 from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
 from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_zero, mul-one, one-mul
 from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid, Pi-add_group
@@ -24,436 +430,30 @@ from mathlib.Algebra.Group.Submonoid.Defs use Submonoid-set_like
 from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
 from mathlib.Algebra.GroupWithZero.Defs use MonoidWithZero-to_mul_zero_one_class, NoZeroDivisors
 from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
-    mem-non_zero_divisors_iff_left, mem-non_zero_divisors_of_ne-zero, ◌⁰
 from mathlib.Algebra.Module.Defs use Module
 from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe
 from mathlib.Algebra.Module.Pi use Pi-Function-has_module
-use mathlib.Algebra.Notation.Pi.Basic.Pi
 from mathlib.Algebra.Opposites use ◌ᵐᵒᵖ
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_non_unital_comm_semiring,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, Semiring-to_monoid_with_zero
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
 from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
 from mathlib.Data.Matrix.Mul use
-    dot_product, dot_product-single, dot_product-smul, dot_product-zero, single-dot_product,
-    zero-dot_product, ◌*ᵥ◌, ◌ᵥ*◌, ◌⬝ᵥ◌
 from mathlib.Instances.Parts.Ring use algebras, encodings, opposites, rings, set_like
 from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
 from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-unwrap-cast, ◌ᵀ
-use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, ap, by_prf, dec, enc, encoded, fun_ext, fun_ext⁻, mere, refl, subst, sym,
-    Π_coded, Ω, ⇓, ∃, ∥∥₁_map, ≡_mere, 𝟘, 𝟙, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    DecidableEq, Finite, Finite-of_fintype, Fintype, Fintype-coded, Fintype-fast_subsingleton,
-    Injective, and_comm, and_congr, classical, classical_eq, not_forall
 from std.Logic use ◌≢◌
-use std.Logic.Iff
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum_comm
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Algebra.Module.BigOperators.Finset use sum-smul
 mod Fintype where
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
-  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.Fintype use LinearIndependent-iff
-pub mod Matrix where
-  pub from mathlib.Data.Matrix.Mul.Matrix use
-      dot_product-mul_vec, dot_product-transpose-mul_vec, mul_vec, mul_vec-single, mul_vec-sub
-  pub from mathlib.LinearAlgebra.Matrix.Adjugate.Matrix use cramer, mul_vec-cramer
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det, det-transpose
-  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use vec_mul
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use col, of, transpose
-
 mod Meta where
-  pub mod FastSubsingleton where
-    pub from mathlib.Lean.Meta.CongrTheorems.Meta.FastSubsingleton use «elim»
-
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-pub mod Matrix where
-  mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
-      (M : Matrix m n R) where
-    unfoldable pub SeparatingRightᵖ : Ω
-    SeparatingRightᵖ =
-        let instance ifinm = Fintype.of_finite m in
-        let instance ifinn = Fintype.of_finite n in
-        encoded ((w : n → R) → ((v : m → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → w ≡ 𝟘)
-
-    -- A matrix `M` is right-separating if for all `w ≢ 𝟘`, there is a `v` with `v ⬝ᵥ M *ᵥ w ≢ 𝟘`.
-    abbrev pub SeparatingRight : Type 0
-    SeparatingRight = El SeparatingRightᵖ
-
-    unfoldable pub SeparatingLeftᵖ : Ω
-    SeparatingLeftᵖ =
-        let instance ifinm = Fintype.of_finite m in
-        let instance ifinn = Fintype.of_finite n in
-        encoded ((v : m → R) → ((w : n → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → v ≡ 𝟘)
-
-    -- A matrix `M` is left-separating if for all `v ≢ 𝟘`, there is a `w` with `v ⬝ᵥ M *ᵥ w ≢ 𝟘`.
-    abbrev pub SeparatingLeft : Type 0
-    SeparatingLeft = El SeparatingLeftᵖ
-
-  pub mod SeparatingRight where
-    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
-        ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
-        {M : Matrix m n R} where
-      pub fold :
-          (h : (w : n → R)
-            → ((v : m → R)
-                → ◌⬝ᵥ◌ ⦃ftm = Fintype.of_finite m⦄ v (◌*ᵥ◌ ⦃ftn = Fintype.of_finite n⦄ M w) ≡ 𝟘)
-            → w ≡ 𝟘)
-          → SeparatingRight M
-      unfolding SeparatingRightᵖ
-      fold h = enc h
-
-      pub «unfold» : (h : SeparatingRight M) (w : n → R)
-          → ((v : m → R)
-              → ◌⬝ᵥ◌ ⦃ftm = Fintype.of_finite m⦄ v (◌*ᵥ◌ ⦃ftn = Fintype.of_finite n⦄ M w) ≡ 𝟘)
-          → w ≡ 𝟘
-      unfolding SeparatingRightᵖ
-      «unfold» h = dec h
-
-  pub mod SeparatingLeft where
-    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
-        ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
-        {M : Matrix m n R} where
-      pub fold :
-          (h : (v : m → R)
-            → ((w : n → R)
-                → ◌⬝ᵥ◌ ⦃ftm = Fintype.of_finite m⦄ v (◌*ᵥ◌ ⦃ftn = Fintype.of_finite n⦄ M w) ≡ 𝟘)
-            → v ≡ 𝟘)
-          → SeparatingLeft M
-      unfolding SeparatingLeftᵖ
-      fold h = enc h
-
-      pub «unfold» : (h : SeparatingLeft M) (v : m → R)
-          → ((w : n → R)
-              → ◌⬝ᵥ◌ ⦃ftm = Fintype.of_finite m⦄ v (◌*ᵥ◌ ⦃ftn = Fintype.of_finite n⦄ M w) ≡ 𝟘)
-          → v ≡ 𝟘
-      unfolding SeparatingLeftᵖ
-      «unfold» h = dec h
-
-  -- A matrix `M` is nondegenerate if it is both left-separating and right-separating.
-  --
-  -- See also `Matrix.Nonsingular`.
-  pub record Nondegenerate {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄
-      {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄
-      ⦃finn : Finite n⦄ (M : Matrix m n R) : Type 0 where
-    pub separating_left' : SeparatingLeft M
-    pub separating_right' : SeparatingRight M
-
-  abbrev pub Nondegenerateᵖ {ℓ κ μ} :
-      {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ (M : Matrix m n R)
-      → Ω
-  Nondegenerateᵖ M = ⟪ Nondegenerate M ⟫
-
-  pub mod Nondegenerate where
-    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
-        ⦃cR : Coded R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ where
-      instance abbrev pub encodes : {M : Matrix m n R} → Enc (Nondegenerate M)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : {M : Matrix m n R} → Mere (Nondegenerate M)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          {M : Matrix m n R} (separating_left : SeparatingLeft M)
-          (separating_right : SeparatingRight M)
-          → Nondegenerate M
-      mk separating_left separating_right = record {
-        separating_left' = separating_left;
-        separating_right' = separating_right;
-      }
-
-      pub iff : (M : Matrix m n R) → Nondegenerate M ↔ SeparatingLeft M × SeparatingRight M
-      iff M = (λ h. (h.separating_left', h.separating_right'), λ p. mk p.0 p.1)
-
-      pub separating_left : {M : Matrix m n R} (h : Nondegenerate M) → SeparatingLeft M
-      separating_left h = h.separating_left'
-
-      pub separating_right : {M : Matrix m n R} (h : Nondegenerate M) → SeparatingRight M
-      separating_right h = h.separating_right'
-
-  from Nondegenerate use encodes as Nondegenerate-encodes, mere as Nondegenerate-mere
-
-  pub mod SeparatingRight where
-    pub def {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
-        → SeparatingRight M ↔ ((w : n → R) → ((v : m → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → w ≡ 𝟘)
-    def {m} {n} {R} {M} = (λ h w hw. «unfold» h w λ v. sw v w _ _ _ _ (hw v),
-        λ f. fold λ w hw. f w λ v. sw v w _ _ _ _ (hw v))
-      where
-        sw : (v : m → R) (w : n → R) (f f' : Fintype m) (g g' : Fintype n)
-            → dot_product ⦃ftm = f⦄ v (mul_vec ⦃ftn = g⦄ M w) ≡ 𝟘
-            → dot_product ⦃ftm = f'⦄ v (mul_vec ⦃ftn = g'⦄ M w) ≡ 𝟘
-        sw v w f f' g g' e =
-            subst (λ a. dot_product ⦃ftm = a⦄ v (mul_vec ⦃ftn = g'⦄ M w) ≡ 𝟘)
-              (Meta.FastSubsingleton.elim f f')
-              (subst (λ b. dot_product ⦃ftm = f⦄ v (mul_vec ⦃ftn = b⦄ M w) ≡ 𝟘)
-                (Meta.FastSubsingleton.elim g g') e)
-
-  pub mod SeparatingLeft where
-    pub def {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
-        → SeparatingLeft M ↔ ((v : m → R) → ((w : n → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → v ≡ 𝟘)
-    def {m} {n} {R} {M} = (λ h v hv. «unfold» h v λ w. sw v w _ _ _ _ (hv w),
-        λ f. fold λ v hv. f v λ w. sw v w _ _ _ _ (hv w))
-      where
-        sw : (v : m → R) (w : n → R) (f f' : Fintype m) (g g' : Fintype n)
-            → dot_product ⦃ftm = f⦄ v (mul_vec ⦃ftn = g⦄ M w) ≡ 𝟘
-            → dot_product ⦃ftm = f'⦄ v (mul_vec ⦃ftn = g'⦄ M w) ≡ 𝟘
-        sw v w f f' g g' e =
-            subst (λ a. dot_product ⦃ftm = a⦄ v (mul_vec ⦃ftn = g'⦄ M w) ≡ 𝟘)
-              (Meta.FastSubsingleton.elim f f')
-              (subst (λ b. dot_product ⦃ftm = f⦄ v (mul_vec ⦃ftn = b⦄ M w) ≡ 𝟘)
-                (Meta.FastSubsingleton.elim g g') e)
-
-  pub mod Nondegenerate where
-    pub def {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
-        → Nondegenerate M
-          ↔ ((v : m → R) → ((w : n → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → v ≡ 𝟘)
-            × ((w : n → R) → ((v : m → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → w ≡ 𝟘)
-    def {M} = Iff.trans (iff M) (Iff.and SeparatingLeft.def SeparatingRight.def)
-
-  pub mod SeparatingLeft where
-    pub iff_forall_vec_mul-eq-zero {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R}
-        → SeparatingLeft M ↔ ((v : m → R) → v ᵥ* M ≡ 𝟘 → v ≡ 𝟘)
-    unfolding DFunLike.coe Equiv.refl col of transpose vec_mul
-    iff_forall_vec_mul-eq-zero {n} {R} {M} =
-        let instance fn = Fintype.of_finite n in
-        let instance dn : DecidableEq n = λ a b. classical in
-        Iff.trans def (λ h v hv. h v λ w. rw (dot_product-mul_vec v M w, hv) (zero-dot_product w),
-          λ h v hw.
-            h v (fun_ext λ i. rw (mul_vec-single M i 𝟙, one-smul (R ᵐᵒᵖ)) at (hw (Pi.single i 𝟙))))
-
-  pub mod SeparatingRight where
-    pub iff_forall_mul_vec-eq-zero {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
-        → SeparatingRight M ↔ ((v : n → R) → M *ᵥ v ≡ 𝟘 → v ≡ 𝟘)
-    iff_forall_mul_vec-eq-zero {m} {R} =
-        Iff.trans (def ⦃ftm = Fintype.of_finite m⦄)
-          (λ h v hv. h v λ w. rw (hv, dot_product-zero) refl,
-            λ h w hw. h w (
-              fun_ext λ i.
-                rw (one-mul {M = R}) at
-                  (rw single-dot_product at (hw (Pi.single ⦃dι = classical_eq⦄ i 𝟙)))))
-
-  pub mod SeparatingLeft where
-    pub eq-zero_of_vec_mul-eq-zero {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R}
-        (hM : SeparatingLeft M) {v : m → R} (hv : v ᵥ* M ≡ 𝟘)
-        → v ≡ 𝟘
-    eq-zero_of_vec_mul-eq-zero hM {v} hv = iff_forall_vec_mul-eq-zero.0 hM v hv
-
-  pub mod SeparatingRight where
-    pub eq-zero_of_mul_vec-eq-zero {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
-        (hM : SeparatingRight M) {v : n → R} (hv : M *ᵥ v ≡ 𝟘)
-        → v ≡ 𝟘
-    eq-zero_of_mul_vec-eq-zero hM {v} hv = iff_forall_mul_vec-eq-zero.0 hM v hv
-
-  pub mod Nondegenerate where
-    pub iff_forall_vec_mul-and-mul_vec-eq-zero {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R}
-        → Nondegenerate M ↔ ((v : m → R) → v ᵥ* M ≡ 𝟘 → v ≡ 𝟘) × ((v : n → R) → M *ᵥ v ≡ 𝟘 → v ≡ 𝟘)
-    iff_forall_vec_mul-and-mul_vec-eq-zero {M} = Iff.trans (iff M) (
-        and_congr SeparatingLeft.iff_forall_vec_mul-eq-zero
-          SeparatingRight.iff_forall_mul_vec-eq-zero)
-
-  pub mod SeparatingLeft where
-    pub transpose_iff {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R}
-        → SeparatingLeft (M ᵀ) ↔ SeparatingRight M
-    transpose_iff {m} {n} {M} =
-        (λ h.
-            (SeparatingRight.def ⦃ftm = Fintype.of_finite m⦄ ⦃ftn = Fintype.of_finite n⦄).1 λ w' hw.
-              (def ⦃ftm = Fintype.of_finite n⦄ ⦃ftn = Fintype.of_finite m⦄).0 h w' λ v'.
-                dot_product-transpose-mul_vec ⦃ftm = Fintype.of_finite m⦄
-                  ⦃ftn = Fintype.of_finite n⦄ M w' v'
-                ∙ hw v',
-          λ h. (def ⦃ftm = Fintype.of_finite n⦄ ⦃ftn = Fintype.of_finite m⦄).1 λ v' hv.
-            (SeparatingRight.def ⦃ftm = Fintype.of_finite m⦄ ⦃ftn = Fintype.of_finite n⦄).0 h v'
-              λ w'.
-                sym (
-                  dot_product-transpose-mul_vec ⦃ftm = Fintype.of_finite m⦄
-                    ⦃ftn = Fintype.of_finite n⦄ M v' w')
-                ∙ hv w')
-
-  pub mod SeparatingRight where
-    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
-        ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
-        {M : Matrix m n R} where
-      pub SeparatingLeft-transpose : SeparatingRight M → SeparatingLeft (M ᵀ)
-      SeparatingLeft-transpose h = grind SeparatingLeft.transpose_iff
-
-      pub transpose_iff : SeparatingRight (M ᵀ) ↔ SeparatingLeft M
-      transpose_iff =
-          (λ h. SeparatingLeft.fold λ v' hv. «unfold» h v' λ u'.
-              dot_product-transpose-mul_vec ⦃ftm = Fintype.of_finite m⦄ ⦃ftn = Fintype.of_finite n⦄
-                M u' v'
-              ∙ hv u',
-            λ h. fold λ w' hw. SeparatingLeft.unfold h w' λ u'.
-              sym (
-                dot_product-transpose-mul_vec ⦃ftm = Fintype.of_finite m⦄
-                  ⦃ftn = Fintype.of_finite n⦄ M u' w')
-              ∙ hw u')
-
-  pub mod SeparatingLeft where
-    pub SeparatingRight-transpose {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R}
-        → SeparatingLeft M
-        → SeparatingRight (M ᵀ)
-    SeparatingRight-transpose h = grind SeparatingRight.transpose_iff
-
-  pub mod Nondegenerate where
-    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
-        ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-      mod _ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄ {M : Matrix m n R} where
-        pub transpose_iff : Nondegenerate (M ᵀ) ↔ Nondegenerate M
-        transpose_iff = Iff.trans (iff (M ᵀ)) (
-            Iff.trans (Iff.and SeparatingLeft.transpose_iff SeparatingRight.transpose_iff)
-              (Iff.trans and_comm (Iff.symm (iff M))))
-
-        pub transpose : Nondegenerate M → Nondegenerate (M ᵀ)
-        transpose h = grind transpose_iff
-
-      mod _ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ {M : Matrix m n R} (hM : Nondegenerate M) where
-        -- If `M` is nondegenerate and `v ⬝ᵥ M *ᵥ w ≡ 𝟘` for all `w`, then `v ≡ 𝟘`.
-        pub eq-zero_of_ortho : {v : m → R} (hv : (w : n → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → v ≡ 𝟘
-        eq-zero_of_ortho {v} hv = (def.0 hM).0 v hv
-
-        -- If `M` is nondegenerate and `v ≢ 𝟘`, then there is some `w` such that `v ⬝ᵥ M *ᵥ w ≢ 𝟘`.
-        pub exists_not-ortho_of_ne-zero :
-            {v : m → R} (hv : v ≢ 𝟘) → ∃ λ (w : n → R). v ⬝ᵥ M *ᵥ w ≢ 𝟘
-        exists_not-ortho_of_ne-zero hv =
-            ∥∥₁_map (not_forall.0 λ f. hv (eq-zero_of_ortho f)) λ (w, h). (w, h)
-
-        -- If `M` is nondegenerate and `v ⬝ᵥ M *ᵥ w ≡ 𝟘` for all `v`, then `w ≡ 𝟘`.
-        pub eq-zero_of_ortho' : {w : n → R} (hw : (v : m → R) → v ⬝ᵥ M *ᵥ w ≡ 𝟘) → w ≡ 𝟘
-        eq-zero_of_ortho' {w} hw = (def.0 hM).1 w hw
-
-        -- If `M` is nondegenerate and `w ≢ 𝟘`, then there is some `v` such that `v ⬝ᵥ M *ᵥ w ≢ 𝟘`.
-        pub exists_not-ortho_of_ne-zero' :
-            {w : n → R} (hw : w ≢ 𝟘) → ∃ λ (v : m → R). v ⬝ᵥ M *ᵥ w ≢ 𝟘
-        exists_not-ortho_of_ne-zero' hw =
-            ∥∥₁_map (not_forall.0 λ f. hw (eq-zero_of_ortho' f)) λ (v, h). (v, h)
-
-  pub mod SeparatingLeft where
-    pub of_det-mem-non_zero_divisors {ℓ κ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ftm : Fintype m⦄
-        ⦃dm : DecidableEq m⦄ {M : Matrix m m R} (hM : det M ∈ R ⁰)
-        → SeparatingLeft M
-    of_det-mem-non_zero_divisors {m} {R} {M} hM = def.1 λ v h. fun_ext λ i.
-        (mem-non_zero_divisors_iff_left {r = det M}).0 hM (v i) (
-          simp (mul_vec-cramer, dot_product-smul {m = m} {R = R} {α = R} _,
-              dot_product-single {m = m} {α = R} _, mul-one {M = R} _)
-            at (h (⟦ cramer M ⟧ (Pi.single₁ i 𝟙))))
-
-  pub mod Nondegenerate where
-    pub of_det-mem-non_zero_divisors {ℓ κ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ftm : Fintype m⦄
-        ⦃dm : DecidableEq m⦄ {M : Matrix m m R} (hM : det M ∈ R ⁰)
-        → Nondegenerate M
-    of_det-mem-non_zero_divisors {M} hM = mk (SeparatingLeft.of_det-mem-non_zero_divisors hM) (
-        SeparatingLeft.transpose_iff.0 (SeparatingLeft.of_det-mem-non_zero_divisors
-          (rw (det-transpose M) hM)))
-
-  mod _ {ℓ κ} {m : Type ℓ} ⦃cm : Coded m⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄ where
-    -- If `M` is square and has nonzero determinant, then `M` as a bilinear form on `m → R` is
-    -- nondegenerate. The "iff" implication, `Matrix.Nondegenerate.iff_det-ne-zero`, is proved in a
-    -- later file.
-    --
-    -- See also `LinearMap.BilinForm.Nondegenerate.of_det-ne-zero`.
-    pub nondegenerate_of_det-ne-zero :
-        ⦃nzdR : NoZeroDivisors R⦄ {M : Matrix m m R} (hM : det M ≢ 𝟘) → Nondegenerate M
-    nondegenerate_of_det-ne-zero hM =
-        Nondegenerate.of_det-mem-non_zero_divisors (mem-non_zero_divisors_of_ne-zero hM)
-
-    pub eq-zero_of_det-mem-non_zero_divisors_of_vec_mul-eq-zero :
-        {M : Matrix m m R} (hM : det M ∈ R ⁰) {v : m → R} (hv : v ᵥ* M ≡ 𝟘) → v ≡ 𝟘
-    eq-zero_of_det-mem-non_zero_divisors_of_vec_mul-eq-zero hM hv =
-        SeparatingLeft.eq-zero_of_vec_mul-eq-zero
-          (Nondegenerate.of_det-mem-non_zero_divisors hM).separating_left' hv
-
-    pub eq-zero_of_vec_mul-eq-zero :
-        ⦃nzdR : NoZeroDivisors R⦄ {M : Matrix m m R} (hM : det M ≢ 𝟘) {v : m → R} (hv : v ᵥ* M ≡ 𝟘)
-        → v ≡ 𝟘
-    eq-zero_of_vec_mul-eq-zero hM hv =
-        SeparatingLeft.eq-zero_of_vec_mul-eq-zero (nondegenerate_of_det-ne-zero hM).separating_left'
-          hv
-
-    pub eq-zero_of_det-mem-non_zero_divisors_of_mul_vec-eq-zero :
-        {M : Matrix m m R} (hM : det M ∈ R ⁰) {v : m → R} (hv : M *ᵥ v ≡ 𝟘) → v ≡ 𝟘
-    eq-zero_of_det-mem-non_zero_divisors_of_mul_vec-eq-zero hM hv =
-        SeparatingRight.eq-zero_of_mul_vec-eq-zero
-          (Nondegenerate.of_det-mem-non_zero_divisors hM).separating_right' hv
-
-    pub eq-zero_of_mul_vec-eq-zero :
-        ⦃nzdR : NoZeroDivisors R⦄ {M : Matrix m m R} (hM : det M ≢ 𝟘) {v : m → R} (hv : M *ᵥ v ≡ 𝟘)
-        → v ≡ 𝟘
-    eq-zero_of_mul_vec-eq-zero hM hv =
-        SeparatingRight.eq-zero_of_mul_vec-eq-zero
-          (nondegenerate_of_det-ne-zero hM).separating_right' hv
-
-    -- See also `Matrix.mul_vec-Injective_iff_IsUnit` when working over a field.
-    pub mul_vec-Injective_of_det-mem-non_zero_divisors :
-        {M : Matrix m m R} (hM : det M ∈ R ⁰) → Injective (M *ᵥ◌)
-    mul_vec-Injective_of_det-mem-non_zero_divisors {M} hM = Injective.fold λ a b hxy.
-        sub-eq-zero.0 (
-          eq-zero_of_det-mem-non_zero_divisors_of_mul_vec-eq-zero hM
-            (rw (mul_vec-sub M a b, hxy) (sub_self _)))
-
-    pub mul_vec-Injective_of_det-ne-zero :
-        ⦃nzdR : NoZeroDivisors R⦄ {M : Matrix m m R} (hM : det M ≢ 𝟘) → Injective (M *ᵥ◌)
-    mul_vec-Injective_of_det-ne-zero hM =
-        mul_vec-Injective_of_det-mem-non_zero_divisors (mem-non_zero_divisors_of_ne-zero hM)
-
 pub from Matrix.Nondegenerate use
-    encodes as Matrix-Nondegenerate-encodes, mere as Matrix-Nondegenerate-mere
-
 pub mod LinearIndependent where
-  pub sum-smul_of_Nondegenerate {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃ftι : Fintype ι⦄ ⦃finκ : Finite κ⦄ ⦃rR : CommRing R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {v : ι → M} (hv : LinearIndependent R v)
-      {A : Matrix κ ι R} (hA : Matrix.Nondegenerate A)
-      → LinearIndependent R λ (i : κ). ∑ λ (j : ι). ⇓ A i j • v j
-  unfolding Matrix.vec_mul dot_product
-  sum-smul_of_Nondegenerate {ι} {κ} {R} {M} {v} hv {A} hA =
-      let instance fκ = Fintype.of_finite κ in
-      Fintype.LinearIndependent-iff.1 λ w hw.
-        let h1 =
-          simp (Finset.smul-sum {M = R} {N = M} {γ = ι}, ← smul_assoc {α = M} {M = R} {N = R}) at
-            hw in
-        let h2 = rw Finset.sum_comm at h1 in
-        let h3 : ∑ (λ j. (∑ λ i. w i • ⇓ A i j) • v j) ≡ 𝟘 = simp (← Finset.sum-smul) at h2 in
-        let hz : w ᵥ* A ≡ 𝟘 = fun_ext (Fintype.LinearIndependent-iff.0 hv _ h3) in
-        let h0 : w ≡ 𝟘 =
-          Matrix.Nondegenerate.eq-zero_of_ortho hA
-            λ w'. Matrix.dot_product-mul_vec w A w' ∙ ap (λ u. u ⬝ᵥ w') hz ∙ zero-dot_product w' in
-        fun_ext⁻ h0
-
--- ── rulesets
+pub mod Matrix where
+pub mod Matrix where
 pub ruleset simps = (Matrix.SeparatingLeft.transpose_iff, Matrix.SeparatingRight.transpose_iff,
-    Matrix.Nondegenerate.transpose_iff)
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Logic.Equiv.Defs.Equiv
+use std.Logic.Iff

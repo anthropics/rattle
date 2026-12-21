@@ -1,25 +1,7 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AeFinStronglyMeasurable`.
 
-pub from mathlib.MeasureTheory.Function.AeEqOfIntegral.AeFinStronglyMeasurable use
-    ae-eq-zero_of_forall_set_integral-eq-zero, ae-eq_of_forall_set_integral-eq,
-    ae_nonneg_of_forall_set_integral_nonneg
-pub from mathlib.MeasureTheory.Function.LpSpace.CompleteOfCompleteLp.AeFinStronglyMeasurable use
-    exists_MeasurableSet-measure-pos-lt-top
-pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
-    AeFinStronglyMeasurable
-pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable use
-    FinStronglyMeasurable-mk, add, ae-eq-mk, ae-eq-zero-compl, aemeasurable, const-smul,
-    exists_Set-SigmaFinite, fold, iff_AeMeasurable, inf, measurable_set, mul, neg, of_AeMeasurable,
-    sigma_finite_restrict, sub, sup, «unfold», zero
-unfoldable pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable use
-    mk, sigma_finite_set
 
--- ── rulesets
-pub ruleset measurability =
-    (mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable.add,
+
       mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable.const-smul,
       mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable.inf,
       mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable.mul,
@@ -27,6 +9,24 @@ pub ruleset measurability =
       mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable.of_AeMeasurable,
       mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable.sub,
       mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable.sup)
-
-pub ruleset fun_prop =
+    (mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable.add,
     (mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable.aemeasurable)
+    ae-eq-zero_of_forall_set_integral-eq-zero, ae-eq_of_forall_set_integral-eq,
+    ae_nonneg_of_forall_set_integral_nonneg
+    AeFinStronglyMeasurable
+    exists_MeasurableSet-measure-pos-lt-top
+    exists_Set-SigmaFinite, fold, iff_AeMeasurable, inf, measurable_set, mul, neg, of_AeMeasurable,
+    FinStronglyMeasurable-mk, add, ae-eq-mk, ae-eq-zero-compl, aemeasurable, const-smul,
+    mk, sigma_finite_set
+    sigma_finite_restrict, sub, sup, «unfold», zero
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `AeFinStronglyMeasurable`.
+-- ── rulesets
+pub from mathlib.MeasureTheory.Function.AeEqOfIntegral.AeFinStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.LpSpace.CompleteOfCompleteLp.AeFinStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable use
+pub ruleset fun_prop =
+pub ruleset measurability =
+unfoldable pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable use

@@ -1,231 +1,231 @@
+
+
+
+
+
+
+
+            GenericKind::Const { .. } => false,
+            GenericKind::Level => continue,
+            GenericKind::Lifetime { .. } => count < lifetimes as usize,
+            GenericKind::Type { .. } => count >= lifetimes as usize,
+            kind == expected && takes(generics, lifetimes, types)
+            return false;
+        (expected, None) => kind == expected,
+        (expected, Some((lifetimes, types))) => {
+        _ => return false,
+        count = count.saturating_add(1);
+        found => Ok(found),
+        if !is_expected {
+        LangItem::Context | LangItem::RefStr | LangItem::RefCStr => (Kind::Struct, Some((1, 0))),
+        LangItem::Copy
+        LangItem::DerefUnsized | LangItem::DerefUnsizedMut => (Kind::Trait, Some((1, 0))),
+        LangItem::DropForCopy
+        LangItem::Fn
+        LangItem::Offset
+        LangItem::Option | LangItem::Poll => (Kind::Enum, Some((0, 1))),
+        LangItem::Range
+        LangItem::RefSlice
+        LangItem::Result | LangItem::ControlFlow | LangItem::Overlap => (Kind::Enum, Some((0, 2))),
+        LangItem::RustBox | LangItem::RangeFull => (Kind::Struct, Some((0, 0))),
+        LangItem::Simd | LangItem::Letters => (Kind::Struct, None),
+        LangItem::Table => (Kind::Struct, Some((0, 2))),
+        let is_expected = match generics.element(index).kind() {
+        Some(lang) if !has_shape(item, lang) => Err((item.span(), Error::MisshapenLangItem)),
+        Written::Enum(it) => (Kind::Enum, it.generics()),
+        Written::Function(it) => (Kind::Function, it.generics()),
+        Written::Impl(it) => (Kind::Impl, it.generics()),
+        Written::Struct(it) => (Kind::Struct, it.generics()),
+        Written::Trait(it) => (Kind::Trait, it.generics()),
+        | LangItem::Add
+        | LangItem::AddAssign
+        | LangItem::Allocate
+        | LangItem::BitAnd
+        | LangItem::BitAndAssign
+        | LangItem::BitOr
+        | LangItem::BitOrAssign
+        | LangItem::BitXor
+        | LangItem::BitXorAssign
+        | LangItem::BoxDyn
+        | LangItem::BoxDynMut
+        | LangItem::BoxDynRef
+        | LangItem::BoxFromError => (Kind::Impl, None),
+        | LangItem::BoxPin
+        | LangItem::CheckedIndex
+        | LangItem::CheckedIndexMut
+        | LangItem::CheckedSubslice
+        | LangItem::ChooseBits
+        | LangItem::Clone
+        | LangItem::CloneForArray
+        | LangItem::CloneForCopy
+        | LangItem::DebugForFnPtr
+        | LangItem::Default
+        | LangItem::Deref
+        | LangItem::DerefMove
+        | LangItem::DerefMut
+        | LangItem::DerefSlice
+        | LangItem::DerefSliceMut
+        | LangItem::DerefStr
+        | LangItem::DestroyLocals
+        | LangItem::Div
+        | LangItem::DivAssign
+        | LangItem::Drop
+        | LangItem::DropForMut
+        | LangItem::DynDrop
+        | LangItem::DynFnOnce
+        | LangItem::DynFree
+        | LangItem::EnterMain
+        | LangItem::Eq
+        | LangItem::EqForFnPtr
+        | LangItem::ExitStatus
+        | LangItem::ExternFn
+        | LangItem::ExternFnNew
+        | LangItem::FailedOperator
+        | LangItem::FloatCast
+        | LangItem::FmtWrite
+        | LangItem::FnMut
+        | LangItem::FnMutForFn
+        | LangItem::FnOnce
+        | LangItem::FnOnceForFnMut
+        | LangItem::FnPtr
+        | LangItem::From
+        | LangItem::FromArray
+        | LangItem::FromSized
+        | LangItem::Future
+        | LangItem::Hash => (Kind::Trait, Some((0, 0))),
+        | LangItem::HashForFnPtr
+        | LangItem::Index
+        | LangItem::IndexMut
+        | LangItem::Into => (Kind::Trait, Some((0, 1))),
+        | LangItem::IntoByFrom
+        | LangItem::IntoFuture
+        | LangItem::IntoIterator
+        | LangItem::IntoIteratorForIterator
+        | LangItem::IsEnum
+        | LangItem::Iterator
+        | LangItem::LeadingZeros
+        | LangItem::LeaveMain
+        | LangItem::Local
+        | LangItem::LooseBorrow
+        | LangItem::LooseByEq
+        | LangItem::LooseByHash
+        | LangItem::LooseByOrd
+        | LangItem::LooseByPartialEq
+        | LangItem::LooseByPartialOrd
+        | LangItem::LooseComparable
+        | LangItem::LooseEq
+        | LangItem::LooseEquivalent
+        | LangItem::LooseHash
+        | LangItem::LooseOrd
+        | LangItem::LoosePartialEq
+        | LangItem::LoosePartialOrd
+        | LangItem::ManuallyDrop
+        | LangItem::MaybeNan
+        | LangItem::MaybeUninit
+        | LangItem::Model
+        | LangItem::Mul
+        | LangItem::MulAssign
+        | LangItem::MutDyn
+        | LangItem::MutSlice
+        | LangItem::Neg
+        | LangItem::NonNull
+        | LangItem::Not
+        | LangItem::NotGeneric
+        | LangItem::OnAccount
+        | LangItem::OpenBox
+        | LangItem::OpenMut
+        | LangItem::OpenRef
+        | LangItem::Ord
+        | LangItem::OrdForFnPtr
+        | LangItem::OverflowingMul
+        | LangItem::Owns
+        | LangItem::PartialEq
+        | LangItem::PartialEqForFnPtr
+        | LangItem::PartialOrd
+        | LangItem::PartialOrdForFnPtr
+        | LangItem::Pattern
+        | LangItem::PatternForClosure
+        | LangItem::PhantomData
+        | LangItem::PinBoxDyn
+        | LangItem::PinDyn => (Kind::Struct, Some((1, 1))),
+        | LangItem::PinRef
+        | LangItem::PinSlice
+        | LangItem::PointerForFnPtr
+        | LangItem::RangeFrom
+        | LangItem::RangeInclusive
+        | LangItem::RangeInclusiveNew => (Kind::Function, None),
+        | LangItem::RangeTo
+        | LangItem::RangeToInclusive => (Kind::Struct, Some((0, 1))),
+        | LangItem::RawTag
+        | LangItem::RefDyn
+        | LangItem::Rem
+        | LangItem::RemAssign
+        | LangItem::Report
+        | LangItem::RoundingCast
+        | LangItem::RustF64
+        | LangItem::RustMutSlice
+        | LangItem::RustRefSlice
+        | LangItem::SaturatingCast
+        | LangItem::Send
+        | LangItem::ShiftAmount
+        | LangItem::Shl
+        | LangItem::ShlAssign
+        | LangItem::Shr
+        | LangItem::ShrAssign
+        | LangItem::SimdElement
+        | LangItem::SliceIndex
+        | LangItem::SliceIndexMut
+        | LangItem::Spelled
+        | LangItem::Sub
+        | LangItem::SubAssign
+        | LangItem::Subslice
+        | LangItem::SupportedLaneCount
+        | LangItem::Sync
+        | LangItem::TruncatingCast
+        | LangItem::TryFrom
+        | LangItem::Unconditional
+        | LangItem::Unpin
+        | LangItem::UnsafeCell
+        | LangItem::WrappingAdd
+        | LangItem::WrappingSub
+        }
+        }
+        };
+    count == lifetimes as usize + types as usize
+    Enum,
+    for index in 0..generics.len() {
+    Function,
+    Impl,
+    let (kind, generics) = match item.kind() {
+    let mut count = 0usize;
+    match attributes::lang(item)? {
+    match lang {
+    match shape(lang) {
+    Struct,
+    Trait,
+    }
+    }
+    }
+    }
+    };
+#[derive(Clone, Copy, PartialEq)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Checks that a lang item is the kind of item, with the generic parameters, that the compiler
 //! takes it for.
-
+/// Its kind, and how many lifetimes and types it takes, if that is fixed.
+/// The lang item that an item is marked as.
+enum Kind {
+fn has_shape(item: syntax::Item<'_>, lang: LangItem) -> bool {
+fn shape(lang: LangItem) -> (Kind, Option<(u8, u8)>) {
+fn takes<'a>(generics: List<'a, Generic<'a>>, lifetimes: u8, types: u8) -> bool {
+pub(super) fn of(item: syntax::Item<'_>) -> Outcome<Option<LangItem>> {
 use crate::error::Outcome;
 use crate::{Error, attributes};
 use syntax::{Generic, GenericKind, ItemKind as Written, List};
 use types::LangItem;
-
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    Trait,
-    Enum,
-    Struct,
-    Function,
-    Impl,
 }
-
-/// Its kind, and how many lifetimes and types it takes, if that is fixed.
-fn shape(lang: LangItem) -> (Kind, Option<(u8, u8)>) {
-    match lang {
-        LangItem::Option | LangItem::Poll => (Kind::Enum, Some((0, 1))),
-        LangItem::Result | LangItem::ControlFlow | LangItem::Overlap => (Kind::Enum, Some((0, 2))),
-        LangItem::Offset
-        | LangItem::BoxDynRef
-        | LangItem::BoxDynMut
-        | LangItem::SliceIndex
-        | LangItem::SliceIndexMut
-        | LangItem::Allocate
-        | LangItem::DynFree
-        | LangItem::OpenRef
-        | LangItem::OpenMut
-        | LangItem::OpenBox
-        | LangItem::BoxPin
-        | LangItem::TruncatingCast
-        | LangItem::RoundingCast
-        | LangItem::ShiftAmount
-        | LangItem::SaturatingCast
-        | LangItem::RawTag
-        | LangItem::CheckedIndex
-        | LangItem::CheckedIndexMut
-        | LangItem::WrappingAdd
-        | LangItem::WrappingSub
-        | LangItem::OverflowingMul
-        | LangItem::LeadingZeros
-        | LangItem::ChooseBits
-        | LangItem::FailedOperator
-        | LangItem::CheckedSubslice
-        | LangItem::Report
-        | LangItem::ExitStatus
-        | LangItem::EnterMain
-        | LangItem::LeaveMain
-        | LangItem::ExternFnNew
-        | LangItem::DestroyLocals
-        | LangItem::PinSlice
-        | LangItem::RangeInclusiveNew => (Kind::Function, None),
-        LangItem::DropForCopy
-        | LangItem::DropForMut
-        | LangItem::CloneForCopy
-        | LangItem::LooseByPartialEq
-        | LangItem::LooseByEq
-        | LangItem::LooseByPartialOrd
-        | LangItem::LooseByOrd
-        | LangItem::LooseByHash
-        | LangItem::CloneForArray
-        | LangItem::FnMutForFn
-        | LangItem::FnOnceForFnMut
-        | LangItem::RustF64
-        | LangItem::RustRefSlice
-        | LangItem::RustMutSlice
-        | LangItem::IntoIteratorForIterator
-        | LangItem::PatternForClosure
-        | LangItem::IntoByFrom
-        | LangItem::DebugForFnPtr
-        | LangItem::PointerForFnPtr
-        | LangItem::PartialEqForFnPtr
-        | LangItem::EqForFnPtr
-        | LangItem::PartialOrdForFnPtr
-        | LangItem::OrdForFnPtr
-        | LangItem::HashForFnPtr
-        | LangItem::BoxFromError => (Kind::Impl, None),
-        LangItem::RustBox | LangItem::RangeFull => (Kind::Struct, Some((0, 0))),
-        LangItem::Range
-        | LangItem::RangeFrom
-        | LangItem::RangeTo
-        | LangItem::PhantomData
-        | LangItem::UnsafeCell
-        | LangItem::ManuallyDrop
-        | LangItem::PinRef
-        | LangItem::MaybeUninit
-        | LangItem::MaybeNan
-        | LangItem::NonNull
-        | LangItem::ExternFn
-        | LangItem::BoxDyn
-        | LangItem::PinBoxDyn
-        | LangItem::Local
-        | LangItem::RangeInclusive
-        | LangItem::RangeToInclusive => (Kind::Struct, Some((0, 1))),
-        LangItem::Table => (Kind::Struct, Some((0, 2))),
-        LangItem::Simd | LangItem::Letters => (Kind::Struct, None),
-        LangItem::Context | LangItem::RefStr | LangItem::RefCStr => (Kind::Struct, Some((1, 0))),
-        LangItem::RefSlice
-        | LangItem::MutSlice
-        | LangItem::RefDyn
-        | LangItem::MutDyn
-        | LangItem::PinDyn => (Kind::Struct, Some((1, 1))),
-        LangItem::Copy
-        | LangItem::Clone
-        | LangItem::Drop
-        | LangItem::PartialEq
-        | LangItem::PartialOrd
-        | LangItem::Send
-        | LangItem::Sync
-        | LangItem::Unpin
-        | LangItem::Deref
-        | LangItem::DerefMut
-        | LangItem::DerefMove
-        | LangItem::Eq
-        | LangItem::Ord
-        | LangItem::Default
-        | LangItem::Iterator
-        | LangItem::IntoIterator
-        | LangItem::Future
-        | LangItem::IntoFuture
-        | LangItem::Model
-        | LangItem::Owns
-        | LangItem::DynDrop
-        | LangItem::Unconditional
-        | LangItem::OnAccount
-        | LangItem::SimdElement
-        | LangItem::SupportedLaneCount
-        | LangItem::Spelled
-        | LangItem::NotGeneric
-        | LangItem::IsEnum
-        | LangItem::FnPtr
-        | LangItem::Neg
-        | LangItem::Not
-        | LangItem::Pattern
-        | LangItem::FmtWrite
-        | LangItem::DerefSlice
-        | LangItem::DerefSliceMut
-        | LangItem::DerefStr
-        | LangItem::LooseEq
-        | LangItem::LooseOrd
-        | LangItem::LooseHash
-        | LangItem::Hash => (Kind::Trait, Some((0, 0))),
-        LangItem::DerefUnsized | LangItem::DerefUnsizedMut => (Kind::Trait, Some((1, 0))),
-        LangItem::Fn
-        | LangItem::LoosePartialEq
-        | LangItem::LoosePartialOrd
-        | LangItem::LooseBorrow
-        | LangItem::LooseEquivalent
-        | LangItem::LooseComparable
-        | LangItem::FnMut
-        | LangItem::FnOnce
-        | LangItem::DynFnOnce
-        | LangItem::FromSized
-        | LangItem::FromArray
-        | LangItem::Index
-        | LangItem::IndexMut
-        | LangItem::Add
-        | LangItem::Sub
-        | LangItem::Mul
-        | LangItem::Div
-        | LangItem::Rem
-        | LangItem::BitAnd
-        | LangItem::BitOr
-        | LangItem::BitXor
-        | LangItem::Shl
-        | LangItem::Shr
-        | LangItem::AddAssign
-        | LangItem::SubAssign
-        | LangItem::MulAssign
-        | LangItem::DivAssign
-        | LangItem::RemAssign
-        | LangItem::BitAndAssign
-        | LangItem::BitOrAssign
-        | LangItem::BitXorAssign
-        | LangItem::ShlAssign
-        | LangItem::ShrAssign
-        | LangItem::FloatCast
-        | LangItem::Subslice
-        | LangItem::From
-        | LangItem::TryFrom
-        | LangItem::Into => (Kind::Trait, Some((0, 1))),
-    }
 }
-
-/// The lang item that an item is marked as.
-pub(super) fn of(item: syntax::Item<'_>) -> Outcome<Option<LangItem>> {
-    match attributes::lang(item)? {
-        Some(lang) if !has_shape(item, lang) => Err((item.span(), Error::MisshapenLangItem)),
-        found => Ok(found),
-    }
 }
-
-fn has_shape(item: syntax::Item<'_>, lang: LangItem) -> bool {
-    let (kind, generics) = match item.kind() {
-        Written::Trait(it) => (Kind::Trait, it.generics()),
-        Written::Enum(it) => (Kind::Enum, it.generics()),
-        Written::Struct(it) => (Kind::Struct, it.generics()),
-        Written::Function(it) => (Kind::Function, it.generics()),
-        Written::Impl(it) => (Kind::Impl, it.generics()),
-        _ => return false,
-    };
-    match shape(lang) {
-        (expected, Some((lifetimes, types))) => {
-            kind == expected && takes(generics, lifetimes, types)
-        }
-        (expected, None) => kind == expected,
-    }
 }
-
-fn takes<'a>(generics: List<'a, Generic<'a>>, lifetimes: u8, types: u8) -> bool {
-    let mut count = 0usize;
-    for index in 0..generics.len() {
-        let is_expected = match generics.element(index).kind() {
-            GenericKind::Lifetime { .. } => count < lifetimes as usize,
-            GenericKind::Type { .. } => count >= lifetimes as usize,
-            GenericKind::Const { .. } => false,
-            GenericKind::Level => continue,
-        };
-        if !is_expected {
-            return false;
-        }
-        count = count.saturating_add(1);
-    }
-    count == lifetimes as usize + types as usize
 }

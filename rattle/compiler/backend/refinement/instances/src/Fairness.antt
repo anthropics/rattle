@@ -1,8 +1,44 @@
+
+
+
+
+
+
+
+
+
+                (missed_writes (run.step time))
+                (λ (write : Message). leb (access_count (run.state now)) write.access)
+              ≡ true)
+            → all
+            → settled ≤ time
+        → (settled : ℕ) × ((time : ℕ)
+      is_runnable may_hang (run.state time) id ≡ true
+      passed_over world request choice
+      → (thread : Thread) × (mover (run.step time) ≡ some (id, thread))
+    (program : Program) (main : Invocation) (Assumed : Run program → Type 0) → Type 0
+    (run : Run program) → Starts program main (run.state 0) → Assumed run → ¬ (NeverHalts run)
+    (time : ℕ)
+    pub to_threads : (id : ThreadId) (now : ℕ) → (later : ℕ) × now ≤ later × HasTurn id later
+    pub to_writes : (now : ℕ)
+    → (threads : List Thread) × (world : World) × (run.state time ≡ running threads world)
+  abbrev pub HasTurn : ThreadId → (time : ℕ) → Type 0
+  abbrev pub missed_writes : {before after : State} → Step program before after → List Message
+  abbrev pub mover : {before after : State} → Step program before after → Option (ThreadId × Thread)
+  HasTurn id time =
+  missed_writes (schedules _ world _ _ _ _ (performs request _ _ choice _ _ _)) =
+  missed_writes _ = []
+  mover (schedules _ _ id thread _ _ _) = some (id, thread)
+  mover _ = none
+  pub record IsFair : Type 0 where
+  pub state : (time : ℕ) → State
+  pub step : (time : ℕ) → Step program (state time) (state (suc time))
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What `RattleMachine.Fairness` says of a program, word for word, but of one with instances.
-
+abbrev pub NeverHalts : {program : Program} → Run program → Type 0
+abbrev pub Terminates :
+from native.Bool use leb
 from Prim.Native.Nat use suc, ℕ, ◌≤◌
 from RattleDenotation.Operations use Invocation
 from RattleInstances.Machine use Starts, Step, performs, schedules
@@ -14,48 +50,12 @@ from RattleMachine.Machine use State, running
 from RattleMachine.Thread use Thread
 from RattleMachine.World use World
 from RattleMemory.Memory use ThreadId
-from native.Bool use leb
 from std.Bool use true
 from std.List use List, []
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
-
-pub record Run (program : Program) : Type 0 where
-  pub state : (time : ℕ) → State
-  pub step : (time : ℕ) → Step program (state time) (state (suc time))
-
-mod _ {program : Program} where
-  abbrev pub mover : {before after : State} → Step program before after → Option (ThreadId × Thread)
-  mover (schedules _ _ id thread _ _ _) = some (id, thread)
-  mover _ = none
-
-  abbrev pub missed_writes : {before after : State} → Step program before after → List Message
-  missed_writes (schedules _ world _ _ _ _ (performs request _ _ choice _ _ _)) =
-      passed_over world request choice
-  missed_writes _ = []
-
 mod _ {program : Program} (may_hang : MayHang) (run : Run program) where
-  abbrev pub HasTurn : ThreadId → (time : ℕ) → Type 0
-  HasTurn id time =
-      is_runnable may_hang (run.state time) id ≡ true
-      → (thread : Thread) × (mover (run.step time) ≡ some (id, thread))
-
-  pub record IsFair : Type 0 where
-    pub to_threads : (id : ThreadId) (now : ℕ) → (later : ℕ) × now ≤ later × HasTurn id later
-    pub to_writes : (now : ℕ)
-        → (settled : ℕ) × ((time : ℕ)
-            → settled ≤ time
-            → all
-                (λ (write : Message). leb (access_count (run.state now)) write.access)
-                (missed_writes (run.step time))
-              ≡ true)
-
-abbrev pub NeverHalts : {program : Program} → Run program → Type 0
+mod _ {program : Program} where
 NeverHalts run =
-    (time : ℕ)
-    → (threads : List Thread) × (world : World) × (run.state time ≡ running threads world)
-
-abbrev pub Terminates :
-    (program : Program) (main : Invocation) (Assumed : Run program → Type 0) → Type 0
+pub record Run (program : Program) : Type 0 where
 Terminates program main Assumed =
-    (run : Run program) → Starts program main (run.state 0) → Assumed run → ¬ (NeverHalts run)

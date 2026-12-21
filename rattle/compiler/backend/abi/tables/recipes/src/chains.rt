@@ -1,84 +1,84 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Finding an entry of a growing list by its key.
 
-ghost { from Rattle.recipes.specs.Chains use LeadBack };
-ghost { from RattleLemmas.Options use IfSome };
 
-use base::{ItemId, ItemIndex};
-use std::marker::Model;
 
-/// Links the first entries of a list that is kept elsewhere. A contract sees how many.
-#[derive(Drop)]
-pub struct Chains {
-    latest: ItemIndex,
-    /// For each entry, the one before it with the same key.
-    earlier: Vec<Option<usize>>,
-    ghost invariant: {
-        LeadBack latest earlier
-    },
-}
 
-impl Model for Chains {
-    ghost Value = { ℕ };
 
-    ghost Chains = {
-        λ latest earlier. length earlier
-    };
-}
 
-impl Chains {
-    pub fn new() -> Self
-        ensures { result ≡ 0 }
-    {
-        Chains {
-            latest: ItemIndex::new(),
-            earlier: Vec::new(),
-        }
-    }
 
-    #[inline]
-    pub fn clear(&mut self)
-        ensures { self.new ≡ 0 }
-    {
-        if self.len() > 0 {
+
+
+
+
+
             *self = Chains::new();
-        }
-    }
-
-    #[inline]
-    pub fn len(&self) -> usize
-        ensures { result ≡ self.now }
-    {
-        self.earlier.len()
-    }
-
-    /// Links the next entry.
-    pub fn add(&mut self, key: u64)
-        ensures { self.new ≡ self.old + 1 }
-    {
-        let (key, position) = (ItemId::from_bits(key), self.earlier.len());
-        self.earlier.push(self.latest.get(key));
-        self.latest.insert(key, position);
-    }
-
-    pub fn latest(&self, key: u64) -> Option<usize>
-        ensures { IfSome result λ it. it < self.now }
-    {
-        self.latest.get(ItemId::from_bits(key))
-    }
-
-    pub fn before(&self, position: usize) -> Option<usize>
-        requires { position < self.now }
+            earlier: Vec::new(),
+            latest: ItemIndex::new(),
+        Chains {
         ensures { IfSome result λ it. it < position }
-    {
+        ensures { IfSome result λ it. it < self.now }
+        ensures { result ≡ 0 }
+        ensures { result ≡ self.now }
+        ensures { self.new ≡ 0 }
+        ensures { self.new ≡ self.old + 1 }
+        if self.len() > 0 {
+        LeadBack latest earlier
+        let (key, position) = (ItemId::from_bits(key), self.earlier.len());
+        requires { position < self.now }
+        self.earlier.len()
+        self.earlier.push(self.latest.get(key));
         self.earlier[position]
-    }
-}
-
-/// The key of these words, and then one more.
-pub fn mixed(key: u64, word: u64) -> u64 {
+        self.latest.get(ItemId::from_bits(key))
+        self.latest.insert(key, position);
+        }
+        }
+        λ latest earlier. length earlier
+    #[inline]
+    #[inline]
+    /// For each entry, the one before it with the same key.
+    /// Links the next entry.
+    earlier: Vec<Option<usize>>,
+    ghost Chains = {
+    ghost invariant: {
+    ghost Value = { ℕ };
+    latest: ItemIndex,
     let product = (key ^ word).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     product ^ (product >> 32)
+    pub fn add(&mut self, key: u64)
+    pub fn before(&self, position: usize) -> Option<usize>
+    pub fn clear(&mut self)
+    pub fn latest(&self, key: u64) -> Option<usize>
+    pub fn len(&self) -> usize
+    pub fn new() -> Self
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    },
+    };
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Finding an entry of a growing list by its key.
+/// Links the first entries of a list that is kept elsewhere. A contract sees how many.
+/// The key of these words, and then one more.
+ghost { from Rattle.recipes.specs.Chains use LeadBack };
+ghost { from RattleLemmas.Options use IfSome };
+impl Chains {
+impl Model for Chains {
+pub fn mixed(key: u64, word: u64) -> u64 {
+pub struct Chains {
+use base::{ItemId, ItemIndex};
+use std::marker::Model;
+}
+}
+}
 }

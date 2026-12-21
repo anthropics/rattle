@@ -1,1112 +1,1112 @@
--- Copyright (c) 2021 Kim Morrison. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
--- Modified by Anthropic, 2026-12-13
---
--- # Half braidings and the Drinfeld center of a monoidal category
---
--- We define `Center 𝒞` to be pairs `(X, b)`, where `X : C` and `b` is a half-braiding on `X`.
---
--- We show that `Center C` is braided monoidal,
--- and provide the monoidal functor `Center.forget` from `Center C` back to `C`.
---
--- ## Implementation notes
---
--- Verifying the various axioms directly requires tedious rewriting.
---
--- In this file, we use the monoidal coherence theorem, which lets us ignore associators.
 
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EpiMono use IsSplitEpi-epi, IsSplitEpi-of_iso
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Monoidal.Braided.Basic use
-    BraidedCategory, braiding-tensor_unit_left, β_
-use mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory
-from mathlib.CategoryTheory.Monoidal.Category use
-    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, α_, λ_, ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌,
-    ◌⊗ₘ◌, ◌▷ᵢ◌, ◌▷◌, ◌◁ᵢ◌, ◌◁◌
-use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
-from mathlib.CategoryTheory.Monoidal.Functor use
-    Functor-Monoidal-to_lax_monoidal, Functor-Monoidal-to_oplax_monoidal
-from mathlib.Core.Core use Sigma
-use mathlib.Core.Core.Sigma
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Prelude.Base use
-    Coded, El, U, ap, back, by_fields, codes, dec, in_all, in_all₃, in_eq, in_refl, law, out_eq,
-    refl, sym, ⇑, ⇓, ∀ᵖ, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟨◌⟩
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, IsIso, Iso-coded,
-    Quiver, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, cancel_Epi, 𝟙ᶜ, ◌$₁◌,
-    ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶q⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
-  pub from mathlib.CategoryTheory.Monoidal.Functor.Functor use
-      LaxMonoidal-ε, LaxMonoidal-μ, Monoidal, OplaxMonoidal-δ, OplaxMonoidal-η
 
-  pub mod CoreMonoidal where
-    pub from mathlib.CategoryTheory.Monoidal.Functor.Functor.CoreMonoidal use to_monoidal
 
-  pub mod ReflectsIsomorphisms where
-    pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor.ReflectsIsomorphisms use mk
 
-mod IsIso where
-  pub from mathlib.CategoryTheory.Iso.IsIso use Iso-inv-hom, hom-inv-id, inv-comp-eqᵖ, inv-hom-id
 
--- A half-braiding on `X : C` is a family of isomorphisms `X ⊗ U ≅ U ⊗ X`,
--- monoidally natural in `U : C`.
---
--- Thinking of `C` as a 2-category with a single `0`-morphism, these are the same as natural
--- transformations (in the pseudo- sense) of the identity 2-functor on `C`, which send the unique
--- `0`-morphism to `X`.
-pub record HalfBraiding {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-    (X : C) : Type (ℓ ⊔ κ) where
-  -- The family of isomorphisms `X ⊗ U ≅ U ⊗ X`
-  pub β : (U : C) → X ⊗ᶜ⟨ monC ⟩ U ≅⟨ 𝒞 ⟩ U ⊗ᶜ⟨ monC ⟩ X
-  pub monoidal' :
-      let instance i𝒞 = 𝒞 in
-      (U U' : C)
-      → (β (U ⊗ᶜ⟨ monC ⟩ U')).hom
-        ≐ (α_ monC X U U').inv
-          ≫ (β U).hom ▷ U'
-          ≫ (α_ monC U X U').hom
-          ≫ U ◁ (β U').hom
-          ≫ (α_ monC U U' X).inv
-  pub naturality' :
-      let instance i𝒞 = 𝒞 in (U U' : C) (f : U ⟶⟨ 𝒞 ⟩ U') → X ◁ f ≫ (β U').hom ≐ (β U).hom ≫ f ▷ X
 
-pub mod HalfBraiding where
-  instance pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃monC : MonoidalCategory 𝒞⦄ {X : C}
-      → Coded (HalfBraiding 𝒞 X)
-  coded = hlevel (codes, Iso.coded)
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      {X : C} (s : HalfBraiding 𝒞 X) where
-    pub monoidal : (U U' : C)
-        → (s.β (U ⊗ᶜ⟨ monC ⟩ U')).hom
-          ≡ (α_ monC X U U').inv
-            ≫ (s.β U).hom ▷ U'
-            ≫ (α_ monC U X U').hom
-            ≫ U ◁ (s.β U').hom
-            ≫ (α_ monC U U' X).inv
-    monoidal U U' = dec (s.monoidal' U U')
 
-    pub naturality : {U U' : C} (f : U ⟶⟨ 𝒞 ⟩ U') → X ◁ f ≫ (s.β U').hom ≡ (s.β U).hom ≫ f ▷ X
-    naturality {U} {U'} f = dec (s.naturality' U U' f)
 
-    pub monoidal_assoc : (U U' : C) {Z : C} (h : (U ⊗ᶜ⟨ monC ⟩ U') ⊗ᶜ⟨ monC ⟩ X ⟶⟨ 𝒞 ⟩ Z)
-        → (s.β (U ⊗ᶜ⟨ monC ⟩ U')).hom ≫ h
-          ≡ (α_ monC X U U').inv
-            ≫ (s.β U).hom ▷ U'
-            ≫ (α_ monC U X U').hom
-            ≫ U ◁ (s.β U').hom
-            ≫ (α_ monC U U' X).inv
-            ≫ h
-    monoidal_assoc U U' h = rw (Reassoc.eq-whisker' (monoidal U U') h, Category.assoc,
-        Category.assoc, Category.assoc, Category.assoc)
 
-    pub naturality_assoc : {U U' : C} (f : U ⟶⟨ 𝒞 ⟩ U') {Z : C} (h : U' ⊗ᶜ⟨ monC ⟩ X ⟶⟨ 𝒞 ⟩ Z)
-        → X ◁ f ≫ (s.β U').hom ≫ h ≡ (s.β U).hom ≫ f ▷ X ≫ h
-    naturality_assoc f h = rw (← Category.assoc, naturality f, Category.assoc)
 
-pub from HalfBraiding use coded as HalfBraiding-coded
 
--- The Drinfeld center of a monoidal category `𝒞` has as objects pairs `(X, b)`, where `X : C` and
--- `b` is a half-braiding on `X`.
--- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-abbrev pub Center {ℓ κ} :
-    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄ → Type (ℓ ⊔ κ)
-Center {C} 𝒞 = Sigma λ (X : C). HalfBraiding 𝒞 X
 
-pub mod Center where
-  abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃monC : MonoidalCategory 𝒞⦄
-      → Coded (Center 𝒞)
-  coded = Sigma.coded
 
-  -- A morphism in the Drinfeld center of `C`.
-  pub record Hom {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      (X Y : Center 𝒞) : Type κ where
-    -- The underlying morphism between the first components of the objects involved
-    pub f : X.fst ⟶⟨ 𝒞 ⟩ Y.fst
-    pub comm' : El (∀ᵖ λ (U : C). f ▷ U ≫ (Y.snd.β U).hom ≡ᵖ (X.snd.β U).hom ≫ U ◁ f)
 
-  pub mod Hom where
-    instance abbrev pub coded {ℓ κ} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ {X Y : Center 𝒞}
-        → Coded (Hom X Y)
-    coded =
-        by_fields (_ × _) (λ s. (s.f, s.comm')) (λ t. record { f = t.0; comm' = t.1 }) λ _. Id.refl
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-        {X Y : Center 𝒞} where
-      pub comm : (f : Hom X Y) (U : C) → f.f ▷ U ≫ (Y.snd.β U).hom ≡ (X.snd.β U).hom ≫ U ◁ f.f
-      comm f = dec f.comm'
 
-      pub ext : {x y : Hom X Y} (f : x.f ≡ y.f) → x ≡ y
-      ext {x} f i = record { f = f i; comm' = rw (back f i) x.comm' }
 
-      pub ext_iff : {x y : Hom X Y} → x ≡ y ↔ x.f ≡ y.f
-      ext_iff = (ap λ s. s.f, ext)
 
-      pub comm_assoc : (f : Hom X Y) (U : C) {Z : C} (h : U ⊗ᶜ⟨ monC ⟩ Y.fst ⟶⟨ 𝒞 ⟩ Z)
-          → f.f ▷ U ≫ (Y.snd.β U).hom ≫ h ≡ (X.snd.β U).hom ≫ U ◁ f.f ≫ h
-      comm_assoc f U h = rw (← Category.assoc, Reassoc.eq-whisker' (comm f U) h, Category.assoc)
 
-  from Hom use coded as Hom-coded
 
-  instance abbrev pub quiver {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      → Quiver {ℓ ⊔ κ, κ} (Center 𝒞)
-  quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ }
 
-pub from Center.Hom use coded as Center-Hom-coded
-pub from Center use quiver as Center-quiver
 
-abbrev pub Centerᵠ {ℓ κ} :
-    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄ → Quiver {ℓ ⊔ κ, κ} (Center 𝒞)
-Centerᵠ 𝒞 = Center.quiver ⦃𝒞 = 𝒞⦄
 
-pub mod Center where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
-    pub ext : {X Y : Center 𝒞} (f g : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) (w : (⇓ f).f ≡ (⇓ g).f) → f ≡ g
-    ext f g w = ap ⇑ λ i. record (⇓ f) { f = w i; comm' = rw (back w i) (⇓ f).comm' }
 
-    pub ext_iff : {X Y : Center 𝒞} {f g : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y} → f ≡ g ↔ (⇓ f).f ≡ (⇓ g).f
-    ext_iff {f} {g} = (ap λ k. (⇓ k).f, ext f g)
 
-    instance abbrev pub category : Category {ℓ ⊔ κ, κ} (Center 𝒞)
-    category = record {
-      to_category_struct = record {
-        to_quiver = quiver;
-        id = λ X. record {
-          out = record {
-            f = 𝟙⟨ 𝒞 ⟩ X.fst;
-            comm' =
-                unfold law in
-                in_all λ U. in_eq (
-                  rw (MonoidalCategory.id-whisker_right, MonoidalCategory.whisker_left-id,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Z).fst;
+                        ((of_braided 𝒞).obj (X ⊗ᶜ⟨ monC ⟩ Y)
                       Category.id-comp, Category.comp-id)
-                    refl);
-          };
-        };
-        comp = λ _ _ _ f g. record {
-          out = record {
-            f = (⇓ f).f ≫ (⇓ g).f;
-            comm' =
-                unfold law in
-                in_all λ U. in_eq (
-                  rw (MonoidalCategory.comp-whisker_right, Category.assoc, out_eq ((⇓ g).comm' ⬝ U),
+                      Iso.inv-hom-id_assoc, t, Category.comp-id)
+                      MonoidalCategory.id-whisker_left, MonoidalCategory.left_unitor-whisker_right,
+                      sym (MonoidalCategory.comp-whisker_right ((⇓ f).f ▷ U) (X₂.snd.β U).hom Y.fst)
                       ← Category.assoc, out_eq ((⇓ f).comm' ⬝ U), Category.assoc,
                       ← MonoidalCategory.whisker_left-comp)
-                    refl);
-          };
-        };
-      };
-      id_comp' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap (λ h. record { out = h }) (Hom.ext (Category.id-comp (⇓ f).f)));
-      comp_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap (λ h. record { out = h }) (Hom.ext (Category.comp-id (⇓ f).f)));
-      assoc' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ _ _ f g h.
-            in_eq (ap (λ k. record { out = k }) (Hom.ext (Category.assoc (⇓ f).f (⇓ g).f (⇓ h).f)));
-    }
-
-pub from Center use category as Center-category
-
-abbrev pub Centerᶜ {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-    → Category {ℓ ⊔ κ, κ} (Center 𝒞)
-Centerᶜ 𝒞 = Center.category ⦃𝒞 = 𝒞⦄
-
-pub mod Center where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
-    pub id-f : (X : Center 𝒞) → (⇓ (𝟙⟨ Centerᶜ 𝒞 ⟩ X)).f ≡ 𝟙⟨ 𝒞 ⟩ X.fst
-    unfolding CategoryStruct-id
-    id-f X = refl
-
-    pub comp-f : {X Y Z : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) (g : Y ⟶q⟨ Centerᵠ 𝒞 ⟩ Z)
-        → (⇓ (f ≫ g)).f ≡ (⇓ f).f ≫ (⇓ g).f
-    unfolding CategoryStruct-comp
-    comp-f f g = refl
-
-    -- Construct an isomorphism in the Drinfeld center from
-    -- a morphism whose underlying morphism is an isomorphism.
-    unfoldable pub iso_mk :
-        {X Y : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) ⦃isof : IsIso (⇓ f).f⦄ → X ≅⟨ Centerᶜ 𝒞 ⟩ Y
-    iso_mk {X} {Y} f = record {
-      hom = f;
-      inv = ⇑ (record {
-        f = CategoryTheory.inv (⇓ f).f;
-        comm' = in_all λ U.
-            let instance iU = MonoidalCategory.whisker_right_is_iso (⇓ f).f U in
-            in_eq (
-              simp
-                (← cancel_Epi ((⇓ f).f ▷ U) {g = CategoryTheory.inv (⇓ f).f ▷ U ≫ (X.snd.β U).hom},
-                  ← MonoidalCategory.comp-whisker_right_assoc, IsIso.hom-inv-id,
-                  MonoidalCategory.id-whisker_right, Category.id-comp, Hom.comm_assoc,
-                  ← MonoidalCategory.whisker_left-comp, MonoidalCategory.whisker_left-id,
-                  Category.comp-id));
-      });
-      hom_inv_id' = in_eq (ext _ _ (simp (id-f, comp-f, IsIso.hom-inv-id)));
-      inv_hom_id' = in_eq (ext _ _ (simp (id-f, comp-f, IsIso.inv-hom-id)));
-    }
-
-    pub iso_mk-hom :
-        {X Y : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) ⦃isof : IsIso (⇓ f).f⦄ → (iso_mk f).hom ≡ f
-    unfolding iso_mk
-    iso_mk-hom f = refl
-
-    pub iso_mk-inv-f : {X Y : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) ⦃isof : IsIso (⇓ f).f⦄
-        → (⇓ (iso_mk f).inv).f ≡ CategoryTheory.inv (⇓ f).f
-    unfolding iso_mk
-    iso_mk-inv-f f = refl
-
-    instance pub is_iso_of_f_is_iso :
-        {X Y : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) ⦃isof : IsIso (⇓ f).f⦄ → IsIso f
-    unfolding iso_mk
-    is_iso_of_f_is_iso f = Iso.is_iso_hom (iso_mk f)
-
-    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
-    abbrev pub tensor_obj : (X Y : Center 𝒞) → Center 𝒞
-    tensor_obj X Y = record {
-      fst = X.fst ⊗ᶜ⟨ monC ⟩ Y.fst;
-      snd = record {
-        β = λ U.
-            α_ monC X.fst Y.fst U
-            ≪≫ X.fst ◁ᵢ Y.snd.β U
-            ≪≫ Iso.symm (α_ monC X.fst U Y.fst)
-            ≪≫ X.snd.β U ▷ᵢ Y.fst
-            ≪≫ α_ monC U X.fst Y.fst;
-        monoidal' =
-            unfold MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso in
-            λ U U'. in_eq (
-              rw (HalfBraiding.monoidal Y.snd, HalfBraiding.monoidal X.snd)
-                (simp (MonoidalCategory.whisker_left-comp, MonoidalCategory.comp-whisker_right,
-                    Category.assoc)
-                  (rw (MonoidalCategory.pentagon_inv_assoc,
-                    MonoidalCategory.associator-inv_naturality_right_assoc,
-                    ← MonoidalCategory.associator-inv_naturality_left_assoc (X.snd.β U).hom,
-                    MonoidalCategory.whisker_exchange_assoc (X.snd.β U).hom (Y.snd.β U').hom,
-                    ← MonoidalCategory.pentagon_hom-inv-inv-inv-hom_assoc,
-                    ← MonoidalCategory.associator-inv_naturality_middle_assoc U (X.snd.β U').hom,
-                    MonoidalCategory.pentagon_inv-inv-hom-hom-inv, MonoidalCategory.pentagon_assoc,
-                    ← MonoidalCategory.associator_naturality_right_assoc U X.fst (Y.snd.β U').hom,
-                    MonoidalCategory.associator_naturality_left_assoc (X.snd.β U).hom,
-                    ← MonoidalCategory.pentagon_hom-hom-inv-inv-hom_assoc,
-                    MonoidalCategory.associator_naturality_middle_assoc X.fst (Y.snd.β U).hom,
-                    MonoidalCategory.pentagon_inv-hom-hom-hom-inv_assoc))));
-        naturality' =
-            unfold law in
-            λ U U' f. in_eq (
-              simp (Iso.symm_hom, MonoidalCategory.whisker_left_iso-hom,
-                  MonoidalCategory.whisker_right_iso-hom, Category.assoc)
-                (rw (MonoidalCategory.associator_naturality_right_assoc,
-                    ← MonoidalCategory.whisker_left-comp_assoc, HalfBraiding.naturality,
-                    MonoidalCategory.whisker_left-comp_assoc,
-                    MonoidalCategory.associator-inv_naturality_middle_assoc,
-                    ← MonoidalCategory.comp-whisker_right_assoc, HalfBraiding.naturality,
-                    MonoidalCategory.comp-whisker_right_assoc,
-                    MonoidalCategory.associator_naturality_left)
-                  refl));
-      };
-    }
-
-    pub tensor_obj-fst : (X Y : Center 𝒞) → (tensor_obj X Y).fst ≡ X.fst ⊗ᶜ⟨ monC ⟩ Y.fst
-    tensor_obj-fst X Y = refl
-
-    pub tensor_obj-snd-β : (X Y : Center 𝒞) (U : C)
-        → (tensor_obj X Y).snd.β U
-          ≡ α_ monC X.fst Y.fst U
-            ≪≫ X.fst ◁ᵢ Y.snd.β U
-            ≪≫ Iso.symm (α_ monC X.fst U Y.fst)
-            ≪≫ X.snd.β U ▷ᵢ Y.fst
-            ≪≫ α_ monC U X.fst Y.fst
-    tensor_obj-snd-β X Y U = refl
-
-    pub whisker_left_comm : (X : Center 𝒞) {Y₁ Y₂ : Center 𝒞} (f : Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂) (U : C)
-        → (X.fst ◁ (⇓ f).f) ▷ U ≫ ((tensor_obj X Y₂).snd.β U).hom
-          ≡ ((tensor_obj X Y₁).snd.β U).hom ≫ U ◁ X.fst ◁ (⇓ f).f
-    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    whisker_left_comm X {Y₁} {Y₂} f U = simp Category.assoc (
-        ra (MonoidalCategory.associator_naturality_middle X.fst (⇓ f).f U)
-        ∙ pre (
-            ra (
-              sym (MonoidalCategory.whisker_left-comp X.fst ((⇓ f).f ▷ U) (Y₂.snd.β U).hom)
-              ∙ ap (λ x. X.fst ◁ x) (Hom.comm (⇓ f) U)
-              ∙ MonoidalCategory.whisker_left-comp X.fst (Y₁.snd.β U).hom (U ◁ (⇓ f).f))
-            ∙ pre (
-                ra (MonoidalCategory.associator-inv_naturality_right X.fst U (⇓ f).f)
-                ∙ pre (
-                    ra (MonoidalCategory.whisker_exchange (X.snd.β U).hom (⇓ f).f)
-                    ∙ pre (MonoidalCategory.associator_naturality_right U X.fst (⇓ f).f)))))
-      where
-        ra :
-            {P Q R S T : C} {a : P ⟶⟨ 𝒞 ⟩ Q} {b : Q ⟶⟨ 𝒞 ⟩ S} {c : P ⟶⟨ 𝒞 ⟩ R} {d : R ⟶⟨ 𝒞 ⟩ S}
-            {r : S ⟶⟨ 𝒞 ⟩ T}
-            → a ≫ b ≡ c ≫ d
-            → a ≫ b ≫ r ≡ c ≫ d ≫ r
-        ra {a} {b} {c} {d} {r} e =
-            sym (Category.assoc a b r) ∙ ap (λ x. x ≫ r) e ∙ Category.assoc c d r
-
-        pre : {P Q R : C} {h : P ⟶⟨ 𝒞 ⟩ Q} {a b : Q ⟶⟨ 𝒞 ⟩ R} → a ≡ b → h ≫ a ≡ h ≫ b
-        pre {h} e = ap (λ x. h ≫ x) e
-
-    pub whisker_left_comm_assoc :
-        (X : Center 𝒞) {Y₁ Y₂ : Center 𝒞} (f : Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂) (U : C) {Z : C}
-        (h : U ⊗ᶜ⟨ monC ⟩ (tensor_obj X Y₂).fst ⟶⟨ 𝒞 ⟩ Z)
-        → (X.fst ◁ (⇓ f).f) ▷ U ≫ ((tensor_obj X Y₂).snd.β U).hom ≫ h
-          ≡ (((tensor_obj X Y₁).snd.β U).hom ≫ U ◁ X.fst ◁ (⇓ f).f) ≫ h
-    whisker_left_comm_assoc X f U h =
-        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (whisker_left_comm X f U) h
-
-    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
-    unfoldable pub whisker_left : (X : Center 𝒞) {Y₁ Y₂ : Center 𝒞} (f : Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
-        → tensor_obj X Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ tensor_obj X Y₂
-    whisker_left X f =
-        ⇑ (record { f = X.fst ◁ (⇓ f).f; comm' = in_all λ U. in_eq (whisker_left_comm X f U) })
-
-    pub whisker_right_comm : {X₁ X₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ X₂) (Y : Center 𝒞) (U : C)
-        → (⇓ f).f ▷ Y.fst ▷ U ≫ ((tensor_obj X₂ Y).snd.β U).hom
-          ≡ ((tensor_obj X₁ Y).snd.β U).hom ≫ U ◁ ((⇓ f).f ▷ Y.fst)
-    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    whisker_right_comm {X₁} {X₂} f Y U = simp Category.assoc (
-        ra (MonoidalCategory.associator_naturality_left (⇓ f).f Y.fst U)
-        ∙ pre (
-            ra (sym (MonoidalCategory.whisker_exchange (⇓ f).f (Y.snd.β U).hom))
-            ∙ pre (
-                ra (MonoidalCategory.associator-inv_naturality_left (⇓ f).f U Y.fst)
-                ∙ pre (
-                    ra (
-                      sym (MonoidalCategory.comp-whisker_right ((⇓ f).f ▷ U) (X₂.snd.β U).hom Y.fst)
                       ∙ ap (λ x. x ▷ Y.fst) (Hom.comm (⇓ f) U)
                       ∙ MonoidalCategory.comp-whisker_right (X₁.snd.β U).hom (U ◁ (⇓ f).f) Y.fst)
-                    ∙ pre (MonoidalCategory.associator_naturality_middle U (⇓ f).f Y.fst)))))
-      where
-        ra :
-            {P Q R S T : C} {a : P ⟶⟨ 𝒞 ⟩ Q} {b : Q ⟶⟨ 𝒞 ⟩ S} {c : P ⟶⟨ 𝒞 ⟩ R} {d : R ⟶⟨ 𝒞 ⟩ S}
-            {r : S ⟶⟨ 𝒞 ⟩ T}
-            → a ≫ b ≡ c ≫ d
-            → a ≫ b ≫ r ≡ c ≫ d ≫ r
-        ra {a} {b} {c} {d} {r} e =
-            sym (Category.assoc a b r) ∙ ap (λ x. x ≫ r) e ∙ Category.assoc c d r
-
-        pre : {P Q R : C} {h : P ⟶⟨ 𝒞 ⟩ Q} {a b : Q ⟶⟨ 𝒞 ⟩ R} → a ≡ b → h ≫ a ≡ h ≫ b
-        pre {h} e = ap (λ x. h ≫ x) e
-
-    pub whisker_right_comm_assoc :
-        {X₁ X₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ X₂) (Y : Center 𝒞) (U : C) {Z : C}
-        (h : U ⊗ᶜ⟨ monC ⟩ (tensor_obj X₂ Y).fst ⟶⟨ 𝒞 ⟩ Z)
-        → (⇓ f).f ▷ Y.fst ▷ U ≫ ((tensor_obj X₂ Y).snd.β U).hom ≫ h
-          ≡ ((tensor_obj X₁ Y).snd.β U).hom ≫ U ◁ ((⇓ f).f ▷ Y.fst) ≫ h
-    whisker_right_comm_assoc f Y U h =
-        rw (← Category.assoc, whisker_right_comm f Y U, Category.assoc)
-
-    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
-    unfoldable pub whisker_right : {X₁ X₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ X₂) (Y : Center 𝒞)
-        → tensor_obj X₁ Y ⟶q⟨ Centerᵠ 𝒞 ⟩ tensor_obj X₂ Y
-    whisker_right f Y =
-        ⇑ (record { f = (⇓ f).f ▷ Y.fst; comm' = in_all λ U. in_eq (whisker_right_comm f Y U) })
-
-    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
-    unfoldable pub tensor_hom :
-        {X₁ Y₁ X₂ Y₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₁) (g : X₂ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
-        → tensor_obj X₁ X₂ ⟶q⟨ Centerᵠ 𝒞 ⟩ tensor_obj Y₁ Y₂
-    tensor_hom {Y₁} {X₂} f g = ⇑ (record {
-      f = (⇓ f).f ⊗ₘ (⇓ g).f;
-      comm' = in_all λ U. in_eq (
-          rw (MonoidalCategory.tensor_hom_def, MonoidalCategory.comp-whisker_right_assoc,
-            whisker_left_comm Y₁ g U, whisker_right_comm_assoc f X₂ U,
-            MonoidalCategory.whisker_left-comp));
-    })
-
-    pub tensor_hom-f :
-        {X₁ Y₁ X₂ Y₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₁) (g : X₂ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
-        → (⇓ (tensor_hom f g)).f ≡ (⇓ f).f ⊗ₘ (⇓ g).f
-    unfolding tensor_hom
-    tensor_hom-f f g = refl
-
-    pub tensor_unit-monoidal : (U U' : C)
-        → (λ_ monC (U ⊗ᶜ⟨ monC ⟩ U') ≪≫ Iso.symm (ρ_ monC (U ⊗ᶜ⟨ monC ⟩ U'))).hom
-          ≐ (α_ monC (𝟙ᵗ monC) U U').inv
-            ≫ (λ_ monC U ≪≫ Iso.symm (ρ_ monC U)).hom ▷ U'
-            ≫ (α_ monC U (𝟙ᵗ monC) U').hom
-            ≫ U ◁ (λ_ monC U' ≪≫ Iso.symm (ρ_ monC U')).hom
-            ≫ (α_ monC U U' (𝟙ᵗ monC)).inv
-    tensor_unit-monoidal _ _ = in_eq (
-        simp (MonoidalCategory.comp-whisker_right, MonoidalCategory.left_unitor-whisker_right,
-          Category.assoc, MonoidalCategory.whisker_left-comp,
-          MonoidalCategory.whisker_left-right_unitor-inv, Iso.hom-inv-id, Category.comp-id,
-          MonoidalCategory.triangle_assoc, MonoidalCategory.inv-hom-whisker_right_assoc,
-          Iso.inv-hom-id_assoc))
-
-    pub tensor_unit-naturality : (U U' : C) (f : U ⟶⟨ 𝒞 ⟩ U')
-        → 𝟙ᵗ monC ◁ f ≫ (λ_ monC U' ≪≫ Iso.symm (ρ_ monC U')).hom
-          ≐ (λ_ monC U ≪≫ Iso.symm (ρ_ monC U)).hom ≫ f ▷ 𝟙ᵗ monC
-    tensor_unit-naturality _ _ _ = in_eq (
-        simp (MonoidalCategory.id-whisker_left, Category.assoc, Iso.inv-hom-id_assoc,
-          MonoidalCategory.whisker_right-id))
-
-  -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
-  abbrev pub tensor_unit {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄ → Center 𝒞
-  tensor_unit 𝒞 ⦃monC⦄ =
-      let instance i𝒞 = 𝒞 in
-      record {
-        fst = 𝟙ᵗ monC;
-        snd = record {
-          β = λ U. λ_ monC U ≪≫ Iso.symm (ρ_ monC U);
-          monoidal' = tensor_unit-monoidal;
-          naturality' = tensor_unit-naturality;
-        };
-      }
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
-    pub tensor_unit-fst : (tensor_unit 𝒞).fst ≡ 𝟙ᵗ monC
-    tensor_unit-fst = refl
-
-    pub tensor_unit-snd-β : (U : C) → (tensor_unit 𝒞).snd.β U ≡ λ_ monC U ≪≫ Iso.symm (ρ_ monC U)
-    tensor_unit-snd-β U = refl
-
-    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
-    unfoldable pub associator : (X Y Z : Center 𝒞)
-        → tensor_obj (tensor_obj X Y) Z ≅⟨ Centerᶜ 𝒞 ⟩ tensor_obj X (tensor_obj Y Z)
-    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    associator X Y Z =
-        iso_mk
-          (⇑ (record {
-            f = (α_ monC X.fst Y.fst Z.fst).hom;
-            comm' = in_all λ U. in_eq (
-                simp (MonoidalCategory.whisker_left_iso-hom, MonoidalCategory.whisker_right_iso-hom,
-                    Category.assoc, MonoidalCategory.whisker_left-comp,
-                    MonoidalCategory.comp-whisker_right, MonoidalCategory.whisker_assoc,
-                    MonoidalCategory.whisker_right-tensor, MonoidalCategory.tensor-whisker_left,
-                    MonoidalCategory.pentagon_assoc, MonoidalCategory.pentagon,
-                    MonoidalCategory.pentagon_hom-inv-inv-inv-inv_assoc,
-                    MonoidalCategory.pentagon_inv-hom-hom-hom-inv_assoc, Iso.inv-hom-id_assoc)
-                  refl);
-          }))
-          ⦃isof = Iso.is_iso_hom (α_ monC X.fst Y.fst Z.fst)⦄
-
-    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
-    unfoldable pub left_unitor : (X : Center 𝒞) → tensor_obj (tensor_unit 𝒞) X ≅⟨ Centerᶜ 𝒞 ⟩ X
-    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    left_unitor X =
-        iso_mk
-          (⇑ (record {
-            f = (λ_ monC X.fst).hom;
-            comm' = in_all λ U.
-                let t : (ρ_ monC U).inv ▷ X.fst
                       ≫ (α_ monC U (𝟙ᵗ monC) X.fst).hom
                       ≫ U ◁ (λ_ monC X.fst).hom
-                    ≡ 𝟙⟨ 𝒞 ⟩ (U ⊗ᶜ⟨ monC ⟩ X.fst) =
-                  rw (← Category.assoc, MonoidalCategory.triangle_assoc_comp_right_inv,
-                    MonoidalCategory.whisker_left-inv-hom) in
-                in_eq (
-                  simp (Category.assoc, MonoidalCategory.comp-whisker_right,
-                      MonoidalCategory.id-whisker_left, MonoidalCategory.left_unitor-whisker_right,
-                      Iso.inv-hom-id_assoc, t, Category.comp-id)
-                    refl);
-          }))
-          ⦃isof = Iso.is_iso_hom (λ_ monC X.fst)⦄
-
-    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
-    unfoldable pub right_unitor : (X : Center 𝒞) → tensor_obj X (tensor_unit 𝒞) ≅⟨ Centerᶜ 𝒞 ⟩ X
-    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    right_unitor X =
-        iso_mk
-          (⇑ (record {
-            f = (ρ_ monC X.fst).hom;
-            comm' = in_all λ U. in_eq (
-                simp (Category.assoc, MonoidalCategory.whisker_left-comp,
-                    MonoidalCategory.whisker_left-right_unitor-inv,
-                    MonoidalCategory.whisker_left-right_unitor, MonoidalCategory.whisker_right-id,
-                    MonoidalCategory.triangle_assoc, Iso.hom-inv-id_assoc, Iso.inv-hom-id_assoc,
-                    Iso.inv-hom-id, Category.comp-id)
-                  refl);
-          }))
-          ⦃isof = Iso.is_iso_hom (ρ_ monC X.fst)⦄
-
-    instance abbrev pub monoidal_category : MonoidalCategory (Centerᶜ 𝒞)
-    monoidal_category = record {
-      to_monoidal_category_struct = record {
-        tensor_obj = tensor_obj;
-        whisker_left = λ X _ _ f. whisker_left X f;
-        whisker_right = λ _ _ f Y. whisker_right f Y;
-        tensor_hom = λ _ _ _ _ f g. tensor_hom f g;
-        tensor_unit = tensor_unit 𝒞;
-        associator = associator;
-        left_unitor = left_unitor;
-        right_unitor = right_unitor;
-      };
-      tensor_hom_def' =
-          unfold CategoryStruct-comp tensor_hom whisker_left whisker_right in
-          λ X₁ Y₁ X₂ Y₂ f g. in_eq (
-            ext (tensor_hom f g) (whisker_right f X₂ ≫ whisker_left Y₁ g)
-              (MonoidalCategory.tensor_hom_def (⇓ f).f (⇓ g).f));
-      id_tensor_hom_id' =
-          unfold law in
-          λ X Y.
-            in_eq (ext _ _ (simp (tensor_hom-f, id-f) (MonoidalCategory.id-tensor_hom-id _ _)));
-      tensor_hom_comp_tensor_hom' =
-          unfold law in
-          λ _ _ _ _ _ _ f₁ f₂ g₁ g₂. in_eq (
-            ext _ _
-              (simp (tensor_hom-f, comp-f) (MonoidalCategory.tensor_hom-comp-tensor_hom _ _ _ _)));
-      whisker_left_id' =
-          unfold CategoryStruct-id whisker_left in
-          λ X Y.
-            let h : whisker_left X (𝟙ᶜ Y) ≡ 𝟙ᶜ (tensor_obj X Y) =
-              ext _ _ (MonoidalCategory.whisker_left-id X.fst Y.fst) in
-            in_eq h;
-      id_whisker_right' =
-          unfold CategoryStruct-id whisker_right in
-          λ X Y.
-            let h : whisker_right (𝟙ᶜ X) Y ≡ 𝟙ᶜ (tensor_obj X Y) =
-              ext _ _ (MonoidalCategory.id-whisker_right X.fst Y.fst) in
-            in_eq h;
-      associator_naturality' =
-          unfold CategoryStruct-comp associator iso_mk tensor_hom in
-          λ _ _ _ _ _ _ f₁ f₂ f₃. in_eq (
-            ext _ _ (
-              rw (comp-f, comp-f)
-                (rw (MonoidalCategory.associator_conjugation, Category.assoc, Category.assoc,
-                  Iso.inv-hom-id, Category.comp-id ⦃c_obj = cC⦄))));
-      left_unitor_naturality' =
-          unfold CategoryStruct-comp iso_mk left_unitor whisker_left in
-          λ X Y f.
-            let h : 𝟙ᵗ monC ◁ (⇓ f).f ≫ (λ_ monC Y.fst).hom ≡ (λ_ monC X.fst).hom ≫ (⇓ f).f =
-              rw (MonoidalCategory.id-whisker_left, Category.assoc, Category.assoc, Iso.inv-hom-id,
-                Category.comp-id) in
-            in_eq (ext _ _ h);
-      right_unitor_naturality' =
-          unfold CategoryStruct-comp iso_mk right_unitor whisker_right in
-          λ X Y f.
-            let h : (⇓ f).f ▷ 𝟙ᵗ monC ≫ (ρ_ monC Y.fst).hom ≡ (ρ_ monC X.fst).hom ≫ (⇓ f).f =
-              rw (MonoidalCategory.whisker_right-id, Category.assoc, Category.assoc, Iso.inv-hom-id,
-                Category.comp-id) in
-            in_eq (ext _ _ h);
-      pentagon' =
-          unfold CategoryStruct-comp associator iso_mk whisker_left whisker_right in
-          λ W X Y Z. let h = ext _ _ (simp MonoidalCategory.pentagon) in in_eq h;
-      triangle' =
-          unfold CategoryStruct-comp associator iso_mk left_unitor right_unitor whisker_left
-            whisker_right in
-          λ X Y. in_eq (
-            ext ((associator X (tensor_unit 𝒞) Y).hom ≫ whisker_left X (left_unitor Y).hom)
-              (whisker_right (right_unitor X).hom Y) (MonoidalCategory.triangle X.fst Y.fst));
-    }
-
-    pub tensor-fst : (X Y : Center 𝒞) → (X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y).fst ≡ X.fst ⊗ᶜ⟨ monC ⟩ Y.fst
-    tensor-fst X Y = refl
-
-    pub tensor-β : (X Y : Center 𝒞) (U : C)
-        → (X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y).snd.β U
-          ≡ α_ monC X.fst Y.fst U
-            ≪≫ X.fst ◁ᵢ Y.snd.β U
-            ≪≫ Iso.symm (α_ monC X.fst U Y.fst)
-            ≪≫ X.snd.β U ▷ᵢ Y.fst
-            ≪≫ α_ monC U X.fst Y.fst
-    tensor-β X Y U = refl
-
-    pub whisker_left-f : (X : Center 𝒞) {Y₁ Y₂ : Center 𝒞} (f : Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
-        → (⇓ (X ◁ f)).f ≡ X.fst ◁ (⇓ f).f
-    unfolding whisker_left
-    whisker_left-f X f = refl
-
-    pub whisker_right-f : {X₁ X₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ X₂) (Y : Center 𝒞)
-        → (⇓ (f ▷ Y)).f ≡ (⇓ f).f ▷ Y.fst
-    unfolding whisker_right
-    whisker_right-f f Y = refl
-
-    pub tensor-f : {X₁ Y₁ X₂ Y₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₁) (g : X₂ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
-        → (⇓ (f ⊗ₘ g)).f ≡ (⇓ f).f ⊗ₘ (⇓ g).f
-    unfolding tensor_hom
-    tensor-f f g = refl
-
-    pub tensor_unit-β : (U : C) → (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).snd.β U ≡ λ_ monC U ≪≫ Iso.symm (ρ_ monC U)
-    tensor_unit-β U = refl
-
-    pub associator-hom-f :
-        (X Y Z : Center 𝒞) → (⇓ (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X Y Z).hom).f ≡ (α_ monC X.fst Y.fst Z.fst).hom
-    unfolding associator iso_mk
-    associator-hom-f X Y Z = refl
-
-    pub associator-inv-f :
-        (X Y Z : Center 𝒞) → (⇓ (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X Y Z).inv).f ≡ (α_ monC X.fst Y.fst Z.fst).inv
-    unfolding CategoryStruct-id
-    associator-inv-f X Y Z =
-        Iso.inv_ext' {f = α_ monC X.fst Y.fst Z.fst}
-          (rw (← associator-hom-f X Y Z, ← comp-f, Iso.hom-inv-id) refl)
-
-    pub left_unitor-hom-f : (X : Center 𝒞) → (⇓ (λ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X).hom).f ≡ (λ_ monC X.fst).hom
-    unfolding iso_mk left_unitor
-    left_unitor-hom-f X = refl
-
-    pub left_unitor-inv-f : (X : Center 𝒞) → (⇓ (λ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X).inv).f ≡ (λ_ monC X.fst).inv
-    unfolding CategoryStruct-id
-    left_unitor-inv-f X =
-        Iso.inv_ext' {f = λ_ monC X.fst} (rw (← left_unitor-hom-f X, ← comp-f, Iso.hom-inv-id) refl)
-
-    pub right_unitor-hom-f : (X : Center 𝒞) → (⇓ (ρ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X).hom).f ≡ (ρ_ monC X.fst).hom
-    unfolding iso_mk right_unitor
-    right_unitor-hom-f X = refl
-
-    pub right_unitor-inv-f : (X : Center 𝒞) → (⇓ (ρ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X).inv).f ≡ (ρ_ monC X.fst).inv
-    unfolding CategoryStruct-id
-    right_unitor-inv-f X =
-        Iso.inv_ext' {f = ρ_ monC X.fst}
-          (rw (← right_unitor-hom-f X, ← comp-f, Iso.hom-inv-id) refl)
-
-  -- The forgetful monoidal functor from the Drinfeld center to the original category.
-  abbrev pub forget {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-      → Centerᶜ 𝒞 ⥤ 𝒞
-  forget 𝒞 = record {
-    obj = λ X. X.fst;
-    map = λ _ _ f. (⇓ f).f;
-    map_id' = unfold CategoryStruct-id in λ _. in_refl;
-    map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
-  }
-
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
-    pub forget-map : {X Y : Center 𝒞} (f : X ⟶⟨ Centerᶜ 𝒞 ⟩ Y) → forget 𝒞 $₁ f ≡ (⇓ f).f
-    forget-map f = refl
-
-    pub forget-obj : (X : Center 𝒞) → (forget 𝒞).obj X ≡ X.fst
-    forget-obj X = refl
-
-  instance abbrev pub monoidal_forget {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      → Functor.Monoidal (forget 𝒞)
-  monoidal_forget C ⦃𝒞⦄ ⦃monC⦄ = Functor.CoreMonoidal.to_monoidal (record {
-    εiso = Iso.refl 𝒞 (𝟙ᵗ monC);
-    μiso = λ x x'. Iso.refl 𝒞 ((forget 𝒞).obj x ⊗ᶜ⟨ monC ⟩ (forget 𝒞).obj x');
-    μiso_hom_natural_left' =
-        in_all₃
-          λ X Y f. in_all λ X'. simp (Category.comp-id, whisker_right-f, Category.id-comp) in_refl;
-    μiso_hom_natural_right' =
-        in_all₃
-          λ X Y X'. in_all λ f. simp (Category.comp-id, whisker_left-f, Category.id-comp) in_refl;
-    associativity' = λ _ _ _.
-        simp (MonoidalCategory.id-whisker_right, associator-hom-f, Category.id-comp,
-            MonoidalCategory.whisker_left-id, Category.comp-id)
-          in_refl;
-    left_unitality' =
-        λ _. simp (MonoidalCategory.id-whisker_right, left_unitor-hom-f, Category.id-comp) in_refl;
-    right_unitality' =
-        λ _. simp (MonoidalCategory.whisker_left-id, right_unitor-hom-f, Category.id-comp) in_refl;
-  })
-
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
-    pub forget-ε : Functor.LaxMonoidal-ε (forget 𝒞) ≡ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC)
-    forget-ε = refl
-
-    pub forget-η : Functor.OplaxMonoidal-η (forget 𝒞) ≡ 𝟙⟨ 𝒞 ⟩ ((forget 𝒞).obj (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ))
-    forget-η = refl
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
-    pub forget-μ : (X Y : Center 𝒞)
-        → Functor.LaxMonoidal-μ (forget 𝒞) X Y
-          ≡ 𝟙⟨ 𝒞 ⟩ ((forget 𝒞).obj X ⊗ᶜ⟨ monC ⟩ (forget 𝒞).obj Y)
-    forget-μ X Y = refl
-
-    pub forget-δ : (X Y : Center 𝒞)
-        → Functor.OplaxMonoidal-δ (forget 𝒞) X Y
-          ≡ 𝟙⟨ 𝒞 ⟩ ((forget 𝒞).obj (X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y))
-    forget-δ X Y = refl
-
-    instance pub reflects_isomorphisms_forget : Functor.ReflectsIsomorphisms (forget 𝒞)
-    unfolding iso_mk
-    reflects_isomorphisms_forget =
-        Functor.ReflectsIsomorphisms.mk λ _ _ f i. Iso.is_iso_hom (iso_mk f ⦃isof = i⦄)
-
-    -- Auxiliary definition for the `BraidedCategory` structure on `Center 𝒞`.
-    unfoldable pub braiding :
-        (X Y : Center 𝒞) → X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y ≅⟨ Centerᶜ 𝒞 ⟩ Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ X
-    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    braiding X Y =
-        iso_mk
-          (⇑ (record {
-            f = (X.snd.β Y.fst).hom;
-            comm' = in_all λ U. simp Category.assoc (
-                rw (← IsIso.inv-comp-eqᵖ _ ⦃isoα = Iso.is_iso_hom (α_ monC X.fst Y.fst U)⦄,
-                    IsIso.Iso-inv-hom, ← HalfBraiding.monoidal_assoc,
-                    ← HalfBraiding.naturality_assoc, HalfBraiding.monoidal)
-                  (in_eq (simp (Category.assoc, Iso.inv-hom-id, Category.comp-id))));
-          }))
-          ⦃isof = Iso.is_iso_hom (X.snd.β Y.fst)⦄
-
-    pub braiding-hom-f : (X Y : Center 𝒞) → (⇓ (braiding X Y).hom).f ≡ (X.snd.β Y.fst).hom
-    unfolding braiding iso_mk
-    braiding-hom-f X Y = refl
-
-    pub braiding-inv-f : (X Y : Center 𝒞) → (⇓ (braiding X Y).inv).f ≡ (X.snd.β Y.fst).inv
-    unfolding braiding iso_mk
-    braiding-inv-f X Y = IsIso.Iso-inv-hom (X.snd.β Y.fst)
-
-    pub braided_category_center-hexagon_reverse : (X Y Z : Center 𝒞)
-        → (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X Y Z).inv
-            ≫ (braiding (X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y) Z).hom
-            ≫ (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ Z X Y).inv
-          ≐ X ◁ (braiding Y Z).hom ≫ (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X Z Y).inv ≫ (braiding X Z).hom ▷ Y
-    unfolding CategoryStruct-comp whisker_left whisker_right
-    braided_category_center-hexagon_reverse X Y Z = in_eq (
-        ext _ _ (
-          rw (cC, braiding-hom-f (tensor_obj X Y) Z, braiding-hom-f Y Z, braiding-hom-f X Z,
-              associator-inv-f X Y Z, associator-inv-f Z X Y, associator-inv-f X Z Y)
-            (simp (cC, MonoidalCategory.whisker_left_iso-hom,
-                MonoidalCategory.whisker_right_iso-hom, Category.assoc, Iso.inv-hom-id_assoc,
-                Iso.hom-inv-id, Category.comp-id)
-              refl)))
-
-    instance abbrev pub braided_category_center : BraidedCategory (Centerᶜ 𝒞)
-    braided_category_center = record {
-      braiding = braiding;
-      braiding_naturality_right' =
-          unfold CategoryStruct-comp whisker_left whisker_right in
-          λ X Y Z f. in_eq (
-            ext (X ◁ f ≫ (braiding X Z).hom) ((braiding X Y).hom ≫ f ▷ X)
-              (simp (braiding-hom-f, HalfBraiding.naturality)));
-      braiding_naturality_left' =
-          unfold CategoryStruct-comp whisker_left whisker_right in
-          λ X Y f Z. in_eq (
-            ext (f ▷ Z ≫ (braiding Y Z).hom) ((braiding X Z).hom ≫ Z ◁ f)
-              (simp (braiding-hom-f, Hom.comm {C = C} {X = X} {Y = Y})));
-      hexagon_forward' =
-          unfold braiding iso_mk in
-          λ X Y Z. in_eq (
-            ext _ _ (
-              simp (comp-f, associator-hom-f, braiding-hom-f, whisker_left-f, whisker_right-f)
-                (fw X.snd Y.fst Z.fst)));
-      hexagon_reverse' = braided_category_center-hexagon_reverse;
-    }
-      where
-        fw : {X : C} (s : HalfBraiding 𝒞 X) (U V : C)
-            → (α_ monC X U V).hom ≫ (s.β (U ⊗ᶜ⟨ monC ⟩ V)).hom ≫ (α_ monC U V X).hom
-              ≡ (s.β U).hom ▷ V ≫ (α_ monC U X V).hom ≫ U ◁ (s.β V).hom
-        fw s U V = rw (HalfBraiding.monoidal_assoc s U V, Iso.hom-inv-id_assoc, Iso.inv-hom-id,
-            Category.comp-id)
-
-    pub of_braided_obj-monoidal : ⦃braC : BraidedCategory 𝒞⦄ (X U U' : C)
-        → (β_ braC X (U ⊗ᶜ⟨ monC ⟩ U')).hom
-          ≐ (α_ monC X U U').inv
-            ≫ (β_ braC X U).hom ▷ U'
-            ≫ (α_ monC U X U').hom
-            ≫ U ◁ (β_ braC X U').hom
-            ≫ (α_ monC U U' X).inv
-    of_braided_obj-monoidal X _ _ = in_eq (rw BraidedCategory.braiding-tensor_right_hom)
-
-  pub of_braided_obj-naturality {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ ⦃braC : BraidedCategory 𝒞⦄
-      (X U U' : C) (f : U ⟶⟨ 𝒞 ⟩ U')
-      → X ◁ f ≫ (β_ braC X U').hom ≐ (β_ braC X U).hom ≫ f ▷ X
-  of_braided_obj-naturality ⦃braC⦄ X = braC.braiding_naturality_right' X
-
-  -- Auxiliary construction for `Center.of_braided`.
-  abbrev pub of_braided_obj {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ (X : C)
-      → Center 𝒞
-  of_braided_obj 𝒞 ⦃braC⦄ X = record {
-    fst = X;
-    snd = record {
-      β = λ Y. β_ braC X Y;
-      monoidal' = of_braided_obj-monoidal ⦃𝒞 = 𝒞⦄ X;
-      naturality' = of_braided_obj-naturality ⦃𝒞 = 𝒞⦄ X;
-    };
-  }
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ (X : C) where
-    pub of_braided_obj-fst : (of_braided_obj 𝒞 X).fst ≡ X
-    of_braided_obj-fst = refl
-
-    pub of_braided_obj-snd-β : (Y : C) → (of_braided_obj 𝒞 X).snd.β Y ≡ β_ braC X Y
-    of_braided_obj-snd-β Y = refl
-
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ where
-    pub of_braided-map-id : (X : C)
-        → ⇑ (record {
-          f = 𝟙⟨ 𝒞 ⟩ X;
-          comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left (𝟙⟨ 𝒞 ⟩ X) U);
-        })
-          ≐ 𝟙⟨ Centerᶜ 𝒞 ⟩ (of_braided_obj 𝒞 X)
-    unfolding CategoryStruct-id
-    of_braided-map-id _ = in_refl
-
-    pub of_braided-map-comp : (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-        → ⇑ {F = of_braided_obj 𝒞 X ⟶⟨ Centerᶜ 𝒞 ⟩ of_braided_obj 𝒞 Z} (record {
-          f = f ≫ g;
-          comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left (f ≫ g) U);
-        })
-          ≐ ⇑ {F = of_braided_obj 𝒞 X ⟶⟨ Centerᶜ 𝒞 ⟩ of_braided_obj 𝒞 Y} (record {
-            f = f;
-            comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left f U);
-          })
-            ≫ ⇑ (record {
-              f = g;
-              comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left g U);
-            })
-    unfolding CategoryStruct-comp
-    of_braided-map-comp _ _ _ _ _ = in_refl
-
-  -- The functor lifting a braided category to its center, using the braiding as the half-braiding.
-  abbrev pub of_braided {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄
-      → 𝒞 ⥤ Centerᶜ 𝒞
-  of_braided {C} 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      record {
-        obj = of_braided_obj 𝒞;
-        map = λ _ _ f. ⇑ (record {
-          f = f;
-          comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left f U);
-        });
-        map_id' = of_braided-map-id C;
-        map_comp' = of_braided-map-comp C;
-      }
-
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ where
-    pub of_braided-map-f : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (⇓ (of_braided 𝒞 $₁ f)).f ≡ f
-    of_braided-map-f f = refl
-
-    pub of_braided-obj : (X : C) → (of_braided 𝒞).obj X ≡ of_braided_obj 𝒞 X
-    of_braided-obj X = refl
-
-    pub monoidal-comm : (U : C)
-        → 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).fst ▷ U ≫ (((of_braided 𝒞).obj (𝟙ᵗ monC)).snd.β U).hom
-          ≐ ((𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).snd.β U).hom ≫ U ◁ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).fst
-    monoidal-comm _ = in_eq (
-        simp (MonoidalCategory.id-whisker_right, braiding-tensor_unit_left, Category.id-comp,
-          MonoidalCategory.whisker_left-id, Category.comp-id))
-
-    pub monoidal-comm_hom : (x y U : C)
-        → 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj y).fst ▷ U
-            ≫ (((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ y)).snd.β U).hom
-          ≐ (((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj y).snd.β U).hom
-            ≫ U ◁ 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj y).fst
-    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    monoidal-comm_hom x y _ = in_eq (
-        simp (MonoidalCategory.id-whisker_right, BraidedCategory.braiding-tensor_left_hom,
-          Category.id-comp, MonoidalCategory.whisker_left-id, Category.comp-id))
-
-    pub monoidal-comm_inv : (x y U : C)
-        → 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ y)).fst ▷ U
-            ≫ (((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj y).snd.β U).hom
-          ≐ (((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ y)).snd.β U).hom
-            ≫ U ◁ 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ y)).fst
-    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    monoidal-comm_inv x y _ = in_eq (
-        simp (MonoidalCategory.id-whisker_right, Category.id-comp,
-          BraidedCategory.braiding-tensor_left_hom, MonoidalCategory.whisker_left-id,
-          Category.comp-id))
-
-    pub monoidal-left_unitality : (X : C)
-        → (λ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ ((of_braided 𝒞).obj X)).hom
-          ≐ ⇑ {F = 𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (𝟙ᵗ monC)}
-                (record { f = 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).fst; comm' = in_all monoidal-comm })
-              ▷ (of_braided 𝒞).obj X
-            ≫ ⇑ (record {
-              f =
-                  𝟙⟨ 𝒞 ⟩
-                    ((of_braided 𝒞).obj (𝟙ᵗ monC) ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X).fst;
-              comm' = in_all (monoidal-comm_hom (𝟙ᵗ monC) X);
-            })
-            ≫ of_braided 𝒞 $₁ (λ_ monC X).hom
-    unfolding whisker_right MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    monoidal-left_unitality X = in_eq (
-        ext _ _ (
-          simp left_unitor-hom-f
-            unfold CategoryStruct-comp in
-              simp (comp-f, MonoidalCategory.id-whisker_right, Category.id-comp)))
-
-    pub monoidal-μ_iso-hom_natural_left : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (X' : C)
-        → of_braided 𝒞 $₁ f ▷ (of_braided 𝒞).obj X'
-            ≫ ⇑
-                {F = (of_braided 𝒞).obj Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X'
-                  ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (Y ⊗ᶜ⟨ monC ⟩ X')}
-                (record {
-                  f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X').fst;
-                  comm' = in_all (monoidal-comm_hom Y X');
-                })
-          ≐ ⇑ (record {
-            f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X').fst;
-            comm' = in_all (monoidal-comm_hom X X');
-          })
-            ≫ of_braided 𝒞 $₁ (f ▷ X')
-    unfolding whisker_right
-    monoidal-μ_iso-hom_natural_left X Y f X' = in_eq (
-        ext _ _
-          unfold CategoryStruct-comp in simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp))
-
-    pub monoidal-μ_iso-hom_natural_right : (X Y X' : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → (of_braided 𝒞).obj X' ◁ of_braided 𝒞 $₁ f
-            ≫ ⇑
-                {F = (of_braided 𝒞).obj X' ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y
-                  ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (X' ⊗ᶜ⟨ monC ⟩ Y)}
-                (record {
-                  f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X' ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y).fst;
-                  comm' = in_all (monoidal-comm_hom X' Y);
-                })
-          ≐ ⇑ (record {
-            f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X' ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X).fst;
-            comm' = in_all (monoidal-comm_hom X' X);
-          })
-            ≫ of_braided 𝒞 $₁ (X' ◁ f)
-    unfolding whisker_left
-    monoidal-μ_iso-hom_natural_right X Y X' f = in_eq (
-        ext _ _
-          unfold CategoryStruct-comp in simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp))
-
-    pub monoidal-associativity : (X Y Z : C)
-        → ⇑
-                {F = (of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y
-                  ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (X ⊗ᶜ⟨ monC ⟩ Y)}
-                (record {
-                  f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y).fst;
-                  comm' = in_all (monoidal-comm_hom X Y);
-                })
-              ▷ (of_braided 𝒞).obj Z
-            ≫ ⇑
-                {F = (of_braided 𝒞).obj (X ⊗ᶜ⟨ monC ⟩ Y) ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Z
-                  ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj ((X ⊗ᶜ⟨ monC ⟩ Y) ⊗ᶜ⟨ monC ⟩ Z)}
-                (record {
-                  f =
+                      ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj (Y ⊗ᶜ⟨ monC ⟩ Z)).fst;
                       𝟙⟨ 𝒞 ⟩
-                        ((of_braided 𝒞).obj (X ⊗ᶜ⟨ monC ⟩ Y)
-                          ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Z).fst;
+                    ((of_braided 𝒞).obj (𝟙ᵗ monC) ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X).fst;
+                    ((of_braided 𝒞).obj X
+                    ((of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj (𝟙ᵗ monC)).fst;
+                    Category.assoc)
+                    Category.assoc, MonoidalCategory.whisker_left-comp,
+                    comm' = in_all (monoidal-comm_hom Y Z);
+                    f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Z).fst;
+                    IsIso.Iso-inv-hom, ← HalfBraiding.monoidal_assoc,
+                    Iso.inv-hom-id, Category.comp-id)
+                    MonoidalCategory.associator-inv_naturality_middle_assoc,
+                    MonoidalCategory.associator-inv_naturality_right_assoc,
+                    MonoidalCategory.associator_naturality_left)
+                    MonoidalCategory.associator_naturality_left_assoc (X.snd.β U).hom,
+                    MonoidalCategory.associator_naturality_middle_assoc X.fst (Y.snd.β U).hom,
+                    MonoidalCategory.comp-whisker_right, MonoidalCategory.whisker_assoc,
+                    MonoidalCategory.comp-whisker_right_assoc,
+                    MonoidalCategory.pentagon_assoc, MonoidalCategory.pentagon,
+                    MonoidalCategory.pentagon_hom-inv-inv-inv-inv_assoc,
+                    MonoidalCategory.pentagon_inv-hom-hom-hom-inv_assoc))));
+                    MonoidalCategory.pentagon_inv-hom-hom-hom-inv_assoc, Iso.inv-hom-id_assoc)
+                    MonoidalCategory.pentagon_inv-inv-hom-hom-inv, MonoidalCategory.pentagon_assoc,
+                    MonoidalCategory.triangle_assoc, Iso.hom-inv-id_assoc, Iso.inv-hom-id_assoc,
+                    MonoidalCategory.whisker_exchange_assoc (X.snd.β U).hom (Y.snd.β U').hom,
+                    MonoidalCategory.whisker_left-comp_assoc,
+                    MonoidalCategory.whisker_left-inv-hom) in
+                    MonoidalCategory.whisker_left-right_unitor, MonoidalCategory.whisker_right-id,
+                    MonoidalCategory.whisker_left-right_unitor-inv,
+                    MonoidalCategory.whisker_right-tensor, MonoidalCategory.tensor-whisker_left,
+                    ra (
+                    ra (MonoidalCategory.whisker_exchange (X.snd.β U).hom (⇓ f).f)
+                    refl);
+                    refl);
+                    refl);
+                    ← HalfBraiding.naturality_assoc, HalfBraiding.monoidal)
+                    ← MonoidalCategory.associator-inv_naturality_left_assoc (X.snd.β U).hom,
+                    ← MonoidalCategory.associator-inv_naturality_middle_assoc U (X.snd.β U').hom,
+                    ← MonoidalCategory.associator_naturality_right_assoc U X.fst (Y.snd.β U').hom,
+                    ← MonoidalCategory.comp-whisker_right_assoc, HalfBraiding.naturality,
+                    ← MonoidalCategory.pentagon_hom-hom-inv-inv-hom_assoc,
+                    ← MonoidalCategory.pentagon_hom-inv-inv-inv-hom_assoc,
+                    ← MonoidalCategory.whisker_left-comp_assoc, HalfBraiding.naturality,
+                    ∙ pre (MonoidalCategory.associator_naturality_middle U (⇓ f).f Y.fst)))))
+                    ∙ pre (MonoidalCategory.associator_naturality_right U X.fst (⇓ f).f)))))
+                    ≡ 𝟙⟨ 𝒞 ⟩ (U ⊗ᶜ⟨ monC ⟩ X.fst) =
+                    ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (Y ⊗ᶜ⟨ monC ⟩ Z)}
+                  (in_eq (simp (Category.assoc, Iso.inv-hom-id, Category.comp-id))));
+                  (record {
+                  (record { f = 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).fst; comm' = in_all monoidal-comm })
+                  (rw (MonoidalCategory.pentagon_inv_assoc,
+                  Category.comp-id));
                   comm' = in_all (monoidal-comm_hom (X ⊗ᶜ⟨ monC ⟩ Y) Z);
+                  comm' = in_all (monoidal-comm_hom X Y);
+                  comm' = in_all (monoidal-comm_hom X' Y);
+                  comm' = in_all (monoidal-comm_hom Y X');
+                  f =
+                  f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y).fst;
+                  f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X' ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y).fst;
+                  f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X').fst;
+                  Iso.inv-hom-id, Category.comp-id ⦃c_obj = cC⦄))));
+                  MonoidalCategory.id-whisker_right, Category.id-comp, Hom.comm_assoc,
+                  MonoidalCategory.whisker_right_iso-hom, Category.assoc)
+                  refl));
+                  refl);
+                  refl);
+                  rw (MonoidalCategory.comp-whisker_right, Category.assoc, out_eq ((⇓ g).comm' ⬝ U),
+                  rw (MonoidalCategory.id-whisker_right, MonoidalCategory.whisker_left-id,
+                  rw (← Category.assoc, MonoidalCategory.triangle_assoc_comp_right_inv,
+                  simp (Category.assoc, MonoidalCategory.comp-whisker_right,
+                  {F = (of_braided 𝒞).obj Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Z
+                  })
+                  ← MonoidalCategory.comp-whisker_right_assoc, IsIso.hom-inv-id,
+                  ← MonoidalCategory.whisker_left-comp, MonoidalCategory.whisker_left-id,
+                  ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj ((X ⊗ᶜ⟨ monC ⟩ Y) ⊗ᶜ⟨ monC ⟩ Z)}
+                  ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (X ⊗ᶜ⟨ monC ⟩ Y)}
+                  ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (X' ⊗ᶜ⟨ monC ⟩ Y)}
+                  ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (Y ⊗ᶜ⟨ monC ⟩ X')}
+                  𝟙⟨ 𝒞 ⟩
+                  𝟙⟨ 𝒞 ⟩
+                  𝟙⟨ 𝒞 ⟩
+                (fw X.snd Y.fst Z.fst)));
+                (record {
+                (record {
+                (record {
+                (record {
+                (record { f = 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).fst; comm' = in_all monoidal-comm })
+                (rw (MonoidalCategory.associator_conjugation, Category.assoc, Category.assoc,
+                (rw (MonoidalCategory.associator_naturality_right_assoc,
+                (simp (MonoidalCategory.whisker_left-comp, MonoidalCategory.comp-whisker_right,
+                (← cancel_Epi ((⇓ f).f ▷ U) {g = CategoryTheory.inv (⇓ f).f ▷ U ≫ (X.snd.β U).hom},
+                Category.comp-id) in
+                Category.comp-id) in
+                in_all λ U. in_eq (
+                in_all λ U. in_eq (
+                in_eq (
+                Iso.hom-inv-id, Category.comp-id)
+                let t : (ρ_ monC U).inv ▷ X.fst
+                MonoidalCategory.whisker_left-id, Category.comp-id ⦃c_obj = cC⦄)
+                MonoidalCategory.whisker_right_iso-hom, Category.assoc, Iso.inv-hom-id_assoc,
+                ra (MonoidalCategory.associator-inv_naturality_left (⇓ f).f U Y.fst)
+                ra (MonoidalCategory.associator-inv_naturality_right X.fst U (⇓ f).f)
+                rw (← IsIso.inv-comp-eqᵖ _ ⦃isoα = Iso.is_iso_hom (α_ monC X.fst Y.fst U)⦄,
+                simp (Category.assoc, MonoidalCategory.whisker_left-comp,
+                simp (MonoidalCategory.whisker_left_iso-hom, MonoidalCategory.whisker_right_iso-hom,
+                unfold law in
+                unfold law in
+                {F = (of_braided 𝒞).obj (X ⊗ᶜ⟨ monC ⟩ Y) ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Z
+                {F = (of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y
+                {F = (of_braided 𝒞).obj X' ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y
+                {F = (of_braided 𝒞).obj Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X'
                 })
-            ≫ of_braided 𝒞 $₁ (α_ monC X Y Z).hom
-          ≐ (α_
-              ⌜ Centerᶜ 𝒞 ⌝ᵐ
+                })
+                })
+                })
+                ∙ pre (
+                ∙ pre (
               ((of_braided 𝒞).obj X)
               ((of_braided 𝒞).obj Y)
               ((of_braided 𝒞).obj Z)).hom
-            ≫ (of_braided 𝒞).obj X
-              ◁ ⇑
-                  {F = (of_braided 𝒞).obj Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Z
-                    ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (Y ⊗ᶜ⟨ monC ⟩ Z)}
-                  (record {
-                    f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Z).fst;
-                    comm' = in_all (monoidal-comm_hom Y Z);
-                  })
-            ≫ ⇑ (record {
-              f =
-                  𝟙⟨ 𝒞 ⟩
-                    ((of_braided 𝒞).obj X
-                      ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj (Y ⊗ᶜ⟨ monC ⟩ Z)).fst;
+              (MonoidalCategory.tensor_hom_def (⇓ f).f (⇓ g).f));
+              (simp (braiding-hom-f, HalfBraiding.naturality)));
+              (simp (braiding-hom-f, Hom.comm {C = C} {X = X} {Y = Y})));
+              (simp (tensor_hom-f, comp-f) (MonoidalCategory.tensor_hom-comp-tensor_hom _ _ _ _)));
+              (whisker_right (right_unitor X).hom Y) (MonoidalCategory.triangle X.fst Y.fst));
+              associator-inv-f X Y Z, associator-inv-f Z X Y, associator-inv-f X Z Y)
+              comm' = in_all (monoidal-comm_hom (𝟙ᵗ monC) X);
               comm' = in_all (monoidal-comm_hom X (Y ⊗ᶜ⟨ monC ⟩ Z));
-            })
-    unfolding whisker_left whisker_right MonoidalCategory.whisker_left_iso
-        MonoidalCategory.whisker_right_iso
-    monoidal-associativity X Y Z = in_eq (
-        ext _ _
-          unfold CategoryStruct-comp in
-            simp (comp-f, MonoidalCategory.id-whisker_right, Category.id-comp, associator-hom-f,
-                MonoidalCategory.whisker_left-id, Category.comp-id ⦃c_obj = cC⦄)
-              refl)
-
-    pub monoidal-right_unitality : (X : C)
-        → (ρ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ ((of_braided 𝒞).obj X)).hom
-          ≐ (of_braided 𝒞).obj X
-              ◁ ⇑ {F = 𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (𝟙ᵗ monC)}
-                  (record { f = 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).fst; comm' = in_all monoidal-comm })
-            ≫ ⇑ (record {
-              f =
-                  𝟙⟨ 𝒞 ⟩
-                    ((of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj (𝟙ᵗ monC)).fst;
               comm' = in_all (monoidal-comm_hom X (𝟙ᵗ monC));
-            })
-            ≫ of_braided 𝒞 $₁ (ρ_ monC X).hom
-    unfolding whisker_left MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
-    monoidal-right_unitality X = in_eq (
-        ext _ _ (
-          simp right_unitor-hom-f
-            unfold CategoryStruct-comp in
+              comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left g U);
+              ext _ _ (MonoidalCategory.id-whisker_right X.fst Y.fst) in
+              ext _ _ (MonoidalCategory.whisker_left-id X.fst Y.fst) in
+              f =
+              f =
+              f =
+              f = g;
+              MonoidalCategory.whisker_left-id, Category.comp-id));
+              MonoidalCategory.whisker_left-id, Category.comp-id));
+              refl)
+              refl)))
+              rw (comp-f, comp-f)
+              rw (HalfBraiding.monoidal Y.snd, HalfBraiding.monoidal X.snd)
+              rw (MonoidalCategory.id-whisker_left, Category.assoc, Category.assoc, Iso.inv-hom-id,
+              rw (MonoidalCategory.whisker_right-id, Category.assoc, Category.assoc, Iso.inv-hom-id,
+              simp
+              simp (comp-f, associator-hom-f, braiding-hom-f, whisker_left-f, whisker_right-f)
+              simp (comp-f, MonoidalCategory.id-whisker_right, Category.id-comp)))
               simp (comp-f, MonoidalCategory.whisker_left-id, Category.id-comp)))
-
-  instance abbrev pub monoidal {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄
-      → Functor.Monoidal (of_braided 𝒞)
-  monoidal C ⦃𝒞⦄ ⦃monC⦄ = Functor.CoreMonoidal.to_monoidal (record {
-    εiso = record {
-      hom = ⇑ (record {
-        f = 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ category ⦃𝒞 = 𝒞⦄ ⌝ᵐ).fst;
-        comm' = in_all λ _. in_eq (
+              simp (Iso.symm_hom, MonoidalCategory.whisker_left_iso-hom,
+              sym (MonoidalCategory.whisker_left-comp X.fst ((⇓ f).f ▷ U) (Y₂.snd.β U).hom)
+              ∙ ap (λ x. X.fst ◁ x) (Hom.comm (⇓ f) U)
+              ∙ MonoidalCategory.whisker_left-comp X.fst (Y₁.snd.β U).hom (U ◁ (⇓ f).f))
+              ≡ (s.β U).hom ▷ V ≫ (α_ monC U X V).hom ≫ U ◁ (s.β V).hom
+              ⌜ Centerᶜ 𝒞 ⌝ᵐ
+              ▷ (of_braided 𝒞).obj X
+              ▷ (of_braided 𝒞).obj Z
+              ◁ ⇑
+              ◁ ⇑ {F = 𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (𝟙ᵗ monC)}
+            (simp (cC, MonoidalCategory.whisker_left_iso-hom,
+            Category.comp-id)
+            comm' =
+            comm' =
+            comm' = in_all (monoidal-comm_hom X X');
+            comm' = in_all (monoidal-comm_hom X' X);
+            comm' = in_all λ U.
+            comm' = in_all λ U. in_eq (
+            comm' = in_all λ U. in_eq (
+            comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left f U);
+            comm' = in_all λ U. simp Category.assoc (
+            ext ((associator X (tensor_unit 𝒞) Y).hom ≫ whisker_left X (left_unitor Y).hom)
+            ext (f ▷ Z ≫ (braiding Y Z).hom) ((braiding X Z).hom ≫ Z ◁ f)
+            ext (tensor_hom f g) (whisker_right f X₂ ≫ whisker_left Y₁ g)
+            ext (X ◁ f ≫ (braiding X Z).hom) ((braiding X Y).hom ≫ f ▷ X)
+            ext _ _
+            ext _ _ (
+            ext _ _ (
+            f = (X.snd.β Y.fst).hom;
+            f = (α_ monC X.fst Y.fst Z.fst).hom;
+            f = (λ_ monC X.fst).hom;
+            f = (ρ_ monC X.fst).hom;
+            f = (⇓ f).f ≫ (⇓ g).f;
+            f = f;
+            f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X').fst;
+            f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X' ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj X).fst;
+            f = 𝟙⟨ 𝒞 ⟩ X.fst;
+            in_eq (
+            in_eq (ap (λ k. record { out = k }) (Hom.ext (Category.assoc (⇓ f).f (⇓ g).f (⇓ h).f)));
+            in_eq (ext _ _ (simp (tensor_hom-f, id-f) (MonoidalCategory.id-tensor_hom-id _ _)));
+            in_eq (ext _ _ h);
+            in_eq (ext _ _ h);
+            in_eq h;
+            in_eq h;
+            let h : (⇓ f).f ▷ 𝟙ᵗ monC ≫ (ρ_ monC Y.fst).hom ≡ (ρ_ monC X.fst).hom ≫ (⇓ f).f =
+            let h : whisker_left X (𝟙ᶜ Y) ≡ 𝟙ᶜ (tensor_obj X Y) =
+            let h : whisker_right (𝟙ᶜ X) Y ≡ 𝟙ᶜ (tensor_obj X Y) =
+            let h : 𝟙ᵗ monC ◁ (⇓ f).f ≫ (λ_ monC Y.fst).hom ≡ (λ_ monC X.fst).hom ≫ (⇓ f).f =
+            let instance iU = MonoidalCategory.whisker_right_is_iso (⇓ f).f U in
+            MonoidalCategory.whisker_left-comp));
+            MonoidalCategory.whisker_left-id, Category.comp-id)
+            ra (
+            ra (sym (MonoidalCategory.whisker_exchange (⇓ f).f (Y.snd.β U).hom))
+            simp (comp-f, MonoidalCategory.id-whisker_right, Category.id-comp, associator-hom-f,
             simp (MonoidalCategory.id-whisker_right, braiding-tensor_unit_left, Category.id-comp,
-              MonoidalCategory.whisker_left-id, Category.comp-id));
-      });
-      inv = ⇑ (record {
-        f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (𝟙ᵗ monC)).fst;
-        comm' = in_all λ _. in_eq (
             simp (MonoidalCategory.id-whisker_right, Category.id-comp, braiding-tensor_unit_left,
-              MonoidalCategory.whisker_left-id, Category.comp-id));
-      });
-      hom_inv_id' = in_eq (ext _ _ (comp-f _ _ ∙ Category.id-comp _ ∙ sym (id-f _)));
-      inv_hom_id' = in_eq (ext _ _ (comp-f _ _ ∙ Category.id-comp _ ∙ sym (id-f _)));
-    };
-    μiso = λ x x'. record {
-      hom = ⇑ (record {
-        f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ category ⌝ᵐ ⟩ (of_braided 𝒞).obj x').fst;
-        comm' = in_all (monoidal-comm_hom C x x');
-      });
-      inv = ⇑ (record {
-        f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ x')).fst;
-        comm' = in_all (monoidal-comm_inv C x x');
-      });
-      hom_inv_id' = in_eq (ext _ _ (comp-f _ _ ∙ Category.id-comp _ ∙ sym (id-f _)));
-      inv_hom_id' = in_eq (ext _ _ (comp-f _ _ ∙ Category.id-comp _ ∙ sym (id-f _)));
-    };
-    μiso_hom_natural_left' = in_all₃ λ X Y f. in_all (monoidal-μ_iso-hom_natural_left C X Y f);
-    μiso_hom_natural_right' = in_all₃ λ X Y X'. in_all (monoidal-μ_iso-hom_natural_right C X Y X');
-    associativity' = monoidal-associativity C;
-    left_unitality' = monoidal-left_unitality C;
-    right_unitality' = monoidal-right_unitality C;
-  })
-
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ where
-    pub of_braided-ε-f :
+            sym (Category.assoc a b r) ∙ ap (λ x. x ≫ r) e ∙ Category.assoc c d r
+            sym (Category.assoc a b r) ∙ ap (λ x. x ≫ r) e ∙ Category.assoc c d r
+            unfold CategoryStruct-comp in
+            unfold CategoryStruct-comp in
+            unfold law in
+            unfold MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso in
+            whisker_left_comm Y₁ g U, whisker_right_comm_assoc f X₂ U,
+            whisker_right in
+            {P Q R S T : C} {a : P ⟶⟨ 𝒞 ⟩ Q} {b : Q ⟶⟨ 𝒞 ⟩ S} {c : P ⟶⟨ 𝒞 ⟩ R} {d : R ⟶⟨ 𝒞 ⟩ S}
+            {P Q R S T : C} {a : P ⟶⟨ 𝒞 ⟩ Q} {b : Q ⟶⟨ 𝒞 ⟩ S} {c : P ⟶⟨ 𝒞 ⟩ R} {d : R ⟶⟨ 𝒞 ⟩ S}
+            {r : S ⟶⟨ 𝒞 ⟩ T}
+            {r : S ⟶⟨ 𝒞 ⟩ T}
+            })
+            })
+            })
+            })
+            α_ monC X.fst Y.fst U
+            λ U U' f. in_eq (
+            λ U U'. in_eq (
+            → (α_ monC X U V).hom ≫ (s.β (U ⊗ᶜ⟨ monC ⟩ V)).hom ≫ (α_ monC U V X).hom
+            → a ≫ b ≡ c ≫ d
+            → a ≫ b ≡ c ≫ d
+            → a ≫ b ≫ r ≡ c ≫ d ≫ r
+            → a ≫ b ≫ r ≡ c ≫ d ≫ r
+            ∙ pre (
+            ∙ pre (
+            ≪≫ Iso.symm (α_ monC X.fst U Y.fst)
+            ≪≫ Iso.symm (α_ monC X.fst U Y.fst)
+            ≪≫ Iso.symm (α_ monC X.fst U Y.fst)
+            ≪≫ X.fst ◁ᵢ Y.snd.β U
+            ≪≫ X.fst ◁ᵢ Y.snd.β U
+            ≪≫ X.fst ◁ᵢ Y.snd.β U
+            ≪≫ X.snd.β U ▷ᵢ Y.fst
+            ≪≫ X.snd.β U ▷ᵢ Y.fst
+            ≪≫ X.snd.β U ▷ᵢ Y.fst
+            ≪≫ α_ monC U X.fst Y.fst
+            ≪≫ α_ monC U X.fst Y.fst
+            ≪≫ α_ monC U X.fst Y.fst;
+            ≫ (((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ y)).snd.β U).hom
+            ≫ (((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj y).snd.β U).hom
+            ≫ (braiding (X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y) Z).hom
+            ≫ (of_braided 𝒞).obj X
+            ≫ (s.β U).hom ▷ U'
+            ≫ (s.β U).hom ▷ U'
+            ≫ (α_ monC U (𝟙ᵗ monC) U').hom
+            ≫ (α_ monC U U' (𝟙ᵗ monC)).inv
+            ≫ (α_ monC U U' X).inv
+            ≫ (α_ monC U U' X).inv
+            ≫ (α_ monC U U' X).inv
+            ≫ (α_ monC U X U').hom
+            ≫ (α_ monC U X U').hom
+            ≫ (α_ monC U X U').hom
+            ≫ (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ Z X Y).inv
+            ≫ (β_ braC X U).hom ▷ U'
+            ≫ (λ_ monC U ≪≫ Iso.symm (ρ_ monC U)).hom ▷ U'
+            ≫ h
+            ≫ of_braided 𝒞 $₁ (f ▷ X')
+            ≫ of_braided 𝒞 $₁ (X' ◁ f)
+            ≫ of_braided 𝒞 $₁ (α_ monC X Y Z).hom
+            ≫ of_braided 𝒞 $₁ (λ_ monC X).hom
+            ≫ of_braided 𝒞 $₁ (ρ_ monC X).hom
+            ≫ U ◁ (s.β U').hom
+            ≫ U ◁ (s.β U').hom
+            ≫ U ◁ (β_ braC X U').hom
+            ≫ U ◁ (λ_ monC U' ≪≫ Iso.symm (ρ_ monC U')).hom
+            ≫ U ◁ 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ y)).fst
+            ≫ U ◁ 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj y).fst
+            ≫ ⇑
+            ≫ ⇑
+            ≫ ⇑
+            ≫ ⇑ (record {
+            ≫ ⇑ (record {
+            ≫ ⇑ (record {
+            ≫ ⇑ (record {
+          (rw (← associator-hom-f X Y Z, ← comp-f, Iso.hom-inv-id) refl)
+          (rw (← right_unitor-hom-f X, ← comp-f, Iso.hom-inv-id) refl)
+          (⇑ (record {
+          (⇑ (record {
+          (⇑ (record {
+          (⇑ (record {
+          BraidedCategory.braiding-tensor_left_hom, MonoidalCategory.whisker_left-id,
+          Category.assoc, MonoidalCategory.whisker_left-comp,
+          Category.comp-id))
+          Category.id-comp, MonoidalCategory.whisker_left-id, Category.comp-id))
+          comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left (f ≫ g) U);
+          comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left (𝟙⟨ 𝒞 ⟩ X) U);
+          comm' = in_all λ U. in_eq (BraidedCategory.braiding_naturality_left f U);
+          f = f ≫ g;
+          f = f;
+          f = 𝟙⟨ 𝒞 ⟩ X;
+          in_refl;
+          Iso.inv-hom-id_assoc))
+          monoidal' = tensor_unit-monoidal;
+          MonoidalCategory.triangle_assoc, MonoidalCategory.inv-hom-whisker_right_assoc,
+          MonoidalCategory.whisker_left-id, Category.comp-id))
+          MonoidalCategory.whisker_left-right_unitor-inv, Iso.hom-inv-id, Category.comp-id,
+          MonoidalCategory.whisker_right-id))
+          naturality' = tensor_unit-naturality;
+          out = record {
+          out = record {
+          rw (cC, braiding-hom-f (tensor_obj X Y) Z, braiding-hom-f Y Z, braiding-hom-f X Z,
+          rw (MonoidalCategory.tensor_hom_def, MonoidalCategory.comp-whisker_right_assoc,
+          simp left_unitor-hom-f
+          simp right_unitor-hom-f
+          unfold braiding iso_mk in
+          unfold CategoryStruct-comp associator iso_mk left_unitor right_unitor whisker_left
+          unfold CategoryStruct-comp associator iso_mk tensor_hom in
+          unfold CategoryStruct-comp associator iso_mk whisker_left whisker_right in
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp in
+          unfold CategoryStruct-comp in simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp))
+          unfold CategoryStruct-comp in simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp))
+          unfold CategoryStruct-comp iso_mk left_unitor whisker_left in
+          unfold CategoryStruct-comp iso_mk right_unitor whisker_right in
+          unfold CategoryStruct-comp tensor_hom whisker_left whisker_right in
+          unfold CategoryStruct-comp whisker_left whisker_right in
+          unfold CategoryStruct-comp whisker_left whisker_right in
+          unfold CategoryStruct-id whisker_left in
+          unfold CategoryStruct-id whisker_right in
+          unfold law in
+          unfold law in
+          })
+          })
+          })
+          }))
+          }))
+          }))
+          }))
+          };
+          };
+          β = λ U. λ_ monC U ≪≫ Iso.symm (ρ_ monC U);
+          λ _ _ _ _ _ _ f₁ f₂ f₃. in_eq (
+          λ _ _ _ _ _ _ f₁ f₂ g₁ g₂. in_eq (
+          λ _ _ _ _ f g h.
+          λ _ _ f. in_eq (ap (λ h. record { out = h }) (Hom.ext (Category.comp-id (⇓ f).f)));
+          λ _ _ f. in_eq (ap (λ h. record { out = h }) (Hom.ext (Category.id-comp (⇓ f).f)));
+          λ W X Y Z. let h = ext _ _ (simp MonoidalCategory.pentagon) in in_eq h;
+          λ X Y f Z. in_eq (
+          λ X Y f.
+          λ X Y f.
+          λ X Y f. in_all λ X'. simp (Category.comp-id, whisker_right-f, Category.id-comp) in_refl;
+          λ X Y X'. in_all λ f. simp (Category.comp-id, whisker_left-f, Category.id-comp) in_refl;
+          λ X Y Z f. in_eq (
+          λ X Y Z. in_eq (
+          λ X Y.
+          λ X Y.
+          λ X Y.
+          λ X Y. in_eq (
+          λ X₁ Y₁ X₂ Y₂ f g. in_eq (
+          → f.f ▷ U ≫ (Y.snd.β U).hom ≫ h ≡ (X.snd.β U).hom ≫ U ◁ f.f ≫ h
+          ≐ (((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ y)).snd.β U).hom
+          ≐ (((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj y).snd.β U).hom
+          ≐ ((𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).snd.β U).hom ≫ U ◁ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).fst
+          ≐ (of_braided 𝒞).obj X
+          ≐ (α_
+          ≐ (α_ monC (𝟙ᵗ monC) U U').inv
+          ≐ (α_ monC X U U').inv
+          ≐ (λ_ monC U ≪≫ Iso.symm (ρ_ monC U)).hom ≫ f ▷ 𝟙ᵗ monC
+          ≐ X ◁ (braiding Y Z).hom ≫ (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X Z Y).inv ≫ (braiding X Z).hom ▷ Y
+          ≐ ⇑ (record {
+          ≐ ⇑ (record {
+          ≐ ⇑ {F = of_braided_obj 𝒞 X ⟶⟨ Centerᶜ 𝒞 ⟩ of_braided_obj 𝒞 Y} (record {
+          ≐ ⇑ {F = 𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟶⟨ Centerᶜ 𝒞 ⟩ (of_braided 𝒞).obj (𝟙ᵗ monC)}
+          ≐ 𝟙⟨ Centerᶜ 𝒞 ⟩ (of_braided_obj 𝒞 X)
+          ≡ (((tensor_obj X Y₁).snd.β U).hom ≫ U ◁ X.fst ◁ (⇓ f).f) ≫ h
+          ≡ ((tensor_obj X Y₁).snd.β U).hom ≫ U ◁ X.fst ◁ (⇓ f).f
+          ≡ ((tensor_obj X₁ Y).snd.β U).hom ≫ U ◁ ((⇓ f).f ▷ Y.fst)
+          ≡ ((tensor_obj X₁ Y).snd.β U).hom ≫ U ◁ ((⇓ f).f ▷ Y.fst) ≫ h
+          ≡ (α_ monC X U U').inv
+          ≡ (α_ monC X U U').inv
+          ≡ α_ monC X.fst Y.fst U
+          ≡ α_ monC X.fst Y.fst U
+          ≡ 𝟙⟨ 𝒞 ⟩ ((forget 𝒞).obj (X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y))
+          ≡ 𝟙⟨ 𝒞 ⟩ ((forget 𝒞).obj X ⊗ᶜ⟨ monC ⟩ (forget 𝒞).obj Y)
+          ≫ (α_ monC U U' X).inv
+          ≫ (α_ monC U X U').hom
+          ≫ (β U).hom ▷ U'
+          ≫ U ◁ (β U').hom
+          ⦃isof = Iso.is_iso_hom (X.snd.β Y.fst)⦄
+          ⦃isof = Iso.is_iso_hom (α_ monC X.fst Y.fst Z.fst)⦄
+          ⦃isof = Iso.is_iso_hom (λ_ monC X.fst)⦄
+          ⦃isof = Iso.is_iso_hom (ρ_ monC X.fst)⦄
+        (h : U ⊗ᶜ⟨ monC ⟩ (tensor_obj X Y₂).fst ⟶⟨ 𝒞 ⟩ Z)
+        (h : U ⊗ᶜ⟨ monC ⟩ (tensor_obj X₂ Y).fst ⟶⟨ 𝒞 ⟩ Z)
+        (X : Center 𝒞) {Y₁ Y₂ : Center 𝒞} (f : Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂) (U : C) {Z : C}
+        (X Y : Center 𝒞) → X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y ≅⟨ Centerᶜ 𝒞 ⟩ Y ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ X
+        (X Y Z : Center 𝒞) → (⇓ (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X Y Z).hom).f ≡ (α_ monC X.fst Y.fst Z.fst).hom
+        (X Y Z : Center 𝒞) → (⇓ (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X Y Z).inv).f ≡ (α_ monC X.fst Y.fst Z.fst).inv
         (⇓ (Functor.LaxMonoidal-ε (of_braided 𝒞))).f ≡ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).fst
-    of_braided-ε-f = refl
-
-    pub of_braided-η-f :
-        (⇓ (Functor.OplaxMonoidal-η (of_braided 𝒞))).f ≡ 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (𝟙ᵗ monC)).fst
-    of_braided-η-f = refl
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ (X Y : C) where
-    pub of_braided-μ-f :
         (⇓ (Functor.LaxMonoidal-μ (of_braided 𝒞) X Y)).f
-        ≡ 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y).fst
-    of_braided-μ-f = refl
-
-    pub of_braided-δ-f :
         (⇓ (Functor.OplaxMonoidal-δ (of_braided 𝒞) X Y)).f
+        (⇓ (Functor.OplaxMonoidal-η (of_braided 𝒞))).f ≡ 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (𝟙ᵗ monC)).fst
+        associator = associator;
+        by_fields (_ × _) (λ s. (s.f, s.comm')) (λ t. record { f = t.0; comm' = t.1 }) λ _. Id.refl
+        Category.assoc, Category.assoc, Category.assoc)
+        comm' = in_all (monoidal-comm_hom C x x');
+        comm' = in_all (monoidal-comm_inv C x x');
+        comm' = in_all λ _. in_eq (
+        comm' = in_all λ _. in_eq (
+        comm' = in_all λ U.
+        comp = λ _ _ _ f g. record {
+        ext _ _
+        ext _ _
+        ext _ _
+        ext _ _ (
+        ext _ _ (
+        ext _ _ (
+        f = CategoryTheory.inv (⇓ f).f;
+        f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ x')).fst;
+        f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (𝟙ᵗ monC)).fst;
+        f = 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ category ⌝ᵐ ⟩ (of_braided 𝒞).obj x').fst;
+        f = 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ category ⦃𝒞 = 𝒞⦄ ⌝ᵐ).fst;
+        fst = 𝟙ᵗ monC;
+        Functor.ReflectsIsomorphisms.mk λ _ _ f i. Iso.is_iso_hom (iso_mk f ⦃isof = i⦄)
+        fw : {X : C} (s : HalfBraiding 𝒞 X) (U V : C)
+        fw s U V = rw (HalfBraiding.monoidal_assoc s U V, Iso.hom-inv-id_assoc, Iso.inv-hom-id,
+        id = λ X. record {
+        in_all₃
+        in_all₃
+        Iso.inv_ext' {f = α_ monC X.fst Y.fst Z.fst}
+        Iso.inv_ext' {f = λ_ monC X.fst} (rw (← left_unitor-hom-f X, ← comp-f, Iso.hom-inv-id) refl)
+        Iso.inv_ext' {f = ρ_ monC X.fst}
+        iso_mk
+        iso_mk
+        iso_mk
+        iso_mk
+        left_unitor = left_unitor;
+        map = λ _ _ f. ⇑ (record {
+        map_comp' = of_braided-map-comp C;
+        map_id' = of_braided-map-id C;
+        monoidal' =
+        MonoidalCategory.whisker_right_iso
+        naturality' =
+        obj = of_braided_obj 𝒞;
+        pre : {P Q R : C} {h : P ⟶⟨ 𝒞 ⟩ Q} {a b : Q ⟶⟨ 𝒞 ⟩ R} → a ≡ b → h ≫ a ≡ h ≫ b
+        pre : {P Q R : C} {h : P ⟶⟨ 𝒞 ⟩ Q} {a b : Q ⟶⟨ 𝒞 ⟩ R} → a ≡ b → h ≫ a ≡ h ≫ b
+        pre {h} e = ap (λ x. h ≫ x) e
+        pre {h} e = ap (λ x. h ≫ x) e
+        ra (MonoidalCategory.associator_naturality_left (⇓ f).f Y.fst U)
+        ra (MonoidalCategory.associator_naturality_middle X.fst (⇓ f).f U)
+        ra :
+        ra :
+        ra {a} {b} {c} {d} {r} e =
+        ra {a} {b} {c} {d} {r} e =
+        right_unitor = right_unitor;
+        rw (← Category.assoc, whisker_right_comm f Y U, Category.assoc)
+        simp (MonoidalCategory.comp-whisker_right, MonoidalCategory.left_unitor-whisker_right,
+        simp (MonoidalCategory.id-whisker_left, Category.assoc, Iso.inv-hom-id_assoc,
+        simp (MonoidalCategory.id-whisker_right, associator-hom-f, Category.id-comp,
+        simp (MonoidalCategory.id-whisker_right, BraidedCategory.braiding-tensor_left_hom,
+        simp (MonoidalCategory.id-whisker_right, braiding-tensor_unit_left, Category.id-comp,
+        simp (MonoidalCategory.id-whisker_right, Category.id-comp,
+        snd = record {
+        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (whisker_left_comm X f U) h
+        tensor_hom = λ _ _ _ _ f g. tensor_hom f g;
+        tensor_obj = tensor_obj;
+        tensor_unit = tensor_unit 𝒞;
+        to_quiver = quiver;
+        whisker_left = λ X _ _ f. whisker_left X f;
+        whisker_right = λ _ _ f Y. whisker_right f Y;
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ {X Y : Center 𝒞}
+        {X Y : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) ⦃isof : IsIso (⇓ f).f⦄ → (iso_mk f).hom ≡ f
+        {X Y : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) ⦃isof : IsIso (⇓ f).f⦄ → IsIso f
+        {X Y : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) ⦃isof : IsIso (⇓ f).f⦄ → X ≅⟨ Centerᶜ 𝒞 ⟩ Y
+        {X Y : Center 𝒞} where
+        {X₁ X₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ X₂) (Y : Center 𝒞) (U : C) {Z : C}
+        {X₁ Y₁ X₂ Y₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₁) (g : X₂ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
+        {X₁ Y₁ X₂ Y₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₁) (g : X₂ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
+        })
+        })
+        });
+        };
+        };
+        };
+        β = λ U.
+        λ _. simp (MonoidalCategory.id-whisker_right, left_unitor-hom-f, Category.id-comp) in_refl;
+        λ _. simp (MonoidalCategory.whisker_left-id, right_unitor-hom-f, Category.id-comp) in_refl;
+        → (of_braided 𝒞).obj X' ◁ of_braided 𝒞 $₁ f
+        → (s.β (U ⊗ᶜ⟨ monC ⟩ U')).hom
+        → (s.β (U ⊗ᶜ⟨ monC ⟩ U')).hom ≫ h
+        → (tensor_obj X Y).snd.β U
+        → (X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y).snd.β U
+        → (X.fst ◁ (⇓ f).f) ▷ U ≫ ((tensor_obj X Y₂).snd.β U).hom
+        → (X.fst ◁ (⇓ f).f) ▷ U ≫ ((tensor_obj X Y₂).snd.β U).hom ≫ h
+        → (α_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X Y Z).inv
+        → (β_ braC X (U ⊗ᶜ⟨ monC ⟩ U')).hom
+        → (λ_ monC (U ⊗ᶜ⟨ monC ⟩ U') ≪≫ Iso.symm (ρ_ monC (U ⊗ᶜ⟨ monC ⟩ U'))).hom
+        → (λ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ ((of_braided 𝒞).obj X)).hom
+        → (ρ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ ((of_braided 𝒞).obj X)).hom
+        → (⇓ (f ≫ g)).f ≡ (⇓ f).f ≫ (⇓ g).f
+        → (⇓ (f ⊗ₘ g)).f ≡ (⇓ f).f ⊗ₘ (⇓ g).f
+        → (⇓ (f ▷ Y)).f ≡ (⇓ f).f ▷ Y.fst
+        → (⇓ (iso_mk f).inv).f ≡ CategoryTheory.inv (⇓ f).f
+        → (⇓ (tensor_hom f g)).f ≡ (⇓ f).f ⊗ₘ (⇓ g).f
+        → (⇓ (X ◁ f)).f ≡ X.fst ◁ (⇓ f).f
+        → (⇓ f).f ▷ Y.fst ▷ U ≫ ((tensor_obj X₂ Y).snd.β U).hom
+        → (⇓ f).f ▷ Y.fst ▷ U ≫ ((tensor_obj X₂ Y).snd.β U).hom ≫ h
+        → Coded (Hom X Y)
+        → Functor.LaxMonoidal-μ (forget 𝒞) X Y
+        → Functor.OplaxMonoidal-δ (forget 𝒞) X Y
+        → of_braided 𝒞 $₁ f ▷ (of_braided 𝒞).obj X'
+        → tensor_obj (tensor_obj X Y) Z ≅⟨ Centerᶜ 𝒞 ⟩ tensor_obj X (tensor_obj Y Z)
+        → tensor_obj X Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ tensor_obj X Y₂
+        → tensor_obj X₁ X₂ ⟶q⟨ Centerᵠ 𝒞 ⟩ tensor_obj Y₁ Y₂
+        → tensor_obj X₁ Y ⟶q⟨ Centerᵠ 𝒞 ⟩ tensor_obj X₂ Y
+        → X ◁ f ≫ (s.β U').hom ≫ h ≡ (s.β U).hom ≫ f ▷ X ≫ h
+        → ⇑
+        → ⇑ (record {
+        → ⇑ {F = of_braided_obj 𝒞 X ⟶⟨ Centerᶜ 𝒞 ⟩ of_braided_obj 𝒞 Z} (record {
+        → 𝟙ᵗ monC ◁ f ≫ (λ_ monC U' ≪≫ Iso.symm (ρ_ monC U')).hom
+        → 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (x ⊗ᶜ⟨ monC ⟩ y)).fst ▷ U
+        → 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj x ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj y).fst ▷ U
+        → 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).fst ▷ U ≫ (((of_braided 𝒞).obj (𝟙ᵗ monC)).snd.β U).hom
+        ⇑ (record { f = (⇓ f).f ▷ Y.fst; comm' = in_all λ U. in_eq (whisker_right_comm f Y U) })
+        ⇑ (record { f = X.fst ◁ (⇓ f).f; comm' = in_all λ U. in_eq (whisker_left_comm X f U) })
+        ∙ pre (
+        ∙ pre (
+        ≐ (α_ monC X U U').inv
         ≡ 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj (X ⊗ᶜ⟨ monC ⟩ Y)).fst
-    of_braided-δ-f = refl
-
-pub from Center use
-    is_iso_of_f_is_iso as Center-is_iso_of_f_is_iso, monoidal_category as Center-monoidal_category,
-    monoidal_forget as Center-monoidal_forget,
-    reflects_isomorphisms_forget as Center-reflects_isomorphisms_forget,
+        ≡ 𝟙⟨ 𝒞 ⟩ ((of_braided 𝒞).obj X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ (of_braided 𝒞).obj Y).fst
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+      (U U' : C)
+      (X U U' : C) (f : U ⟶⟨ 𝒞 ⟩ U')
+      (X Y : Center 𝒞) : Type κ where
+      assoc' =
+      associator_naturality' =
+      braiding = braiding;
+      braiding_naturality_left' =
+      braiding_naturality_right' =
+      comm f = dec f.comm'
+      comm' = in_all λ U. in_eq (
+      comm_assoc f U h = rw (← Category.assoc, Reassoc.eq-whisker' (comm f U) h, Category.assoc)
+      comp_id' =
+      ext {x} f i = record { f = f i; comm' = rw (back f i) x.comm' }
+      ext_iff = (ap λ s. s.f, ext)
+      f = (⇓ f).f ⊗ₘ (⇓ g).f;
+      fst = X.fst ⊗ᶜ⟨ monC ⟩ Y.fst;
+      hexagon_forward' =
+      hexagon_reverse' = braided_category_center-hexagon_reverse;
+      hom = f;
+      hom = ⇑ (record {
+      hom = ⇑ (record {
+      hom_inv_id' = in_eq (ext _ _ (comp-f _ _ ∙ Category.id-comp _ ∙ sym (id-f _)));
+      hom_inv_id' = in_eq (ext _ _ (comp-f _ _ ∙ Category.id-comp _ ∙ sym (id-f _)));
+      hom_inv_id' = in_eq (ext _ _ (simp (id-f, comp-f, IsIso.hom-inv-id)));
+      id_comp' =
+      id_tensor_hom_id' =
+      id_whisker_right' =
+      inv = ⇑ (record {
+      inv = ⇑ (record {
+      inv = ⇑ (record {
+      inv_hom_id' = in_eq (ext _ _ (comp-f _ _ ∙ Category.id-comp _ ∙ sym (id-f _)));
+      inv_hom_id' = in_eq (ext _ _ (comp-f _ _ ∙ Category.id-comp _ ∙ sym (id-f _)));
+      inv_hom_id' = in_eq (ext _ _ (simp (id-f, comp-f, IsIso.inv-hom-id)));
+      LaxMonoidal-ε, LaxMonoidal-μ, Monoidal, OplaxMonoidal-δ, OplaxMonoidal-η
+      left_unitor_naturality' =
+      let instance i𝒞 = 𝒞 in
+      let instance i𝒞 = 𝒞 in
+      let instance i𝒞 = 𝒞 in
+      let instance i𝒞 = 𝒞 in (U U' : C) (f : U ⟶⟨ 𝒞 ⟩ U') → X ◁ f ≫ (β U').hom ≐ (β U).hom ≫ f ▷ X
+      monoidal' = of_braided_obj-monoidal ⦃𝒞 = 𝒞⦄ X;
+      naturality' = of_braided_obj-naturality ⦃𝒞 = 𝒞⦄ X;
+      pentagon' =
+      pub comm : (f : Hom X Y) (U : C) → f.f ▷ U ≫ (Y.snd.β U).hom ≡ (X.snd.β U).hom ≫ U ◁ f.f
+      pub comm_assoc : (f : Hom X Y) (U : C) {Z : C} (h : U ⊗ᶜ⟨ monC ⟩ Y.fst ⟶⟨ 𝒞 ⟩ Z)
+      pub ext : {x y : Hom X Y} (f : x.f ≡ y.f) → x ≡ y
+      pub ext_iff : {x y : Hom X Y} → x ≡ y ↔ x.f ≡ y.f
+      record {
+      record {
+      right_unitor_naturality' =
+      snd = record {
+      tensor_hom_comp_tensor_hom' =
+      tensor_hom_def' =
+      to_category_struct = record {
+      to_monoidal_category_struct = record {
+      triangle' =
+      where
+      where
+      where
+      whisker_left_id' =
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄ → Center 𝒞
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃monC : MonoidalCategory 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃monC : MonoidalCategory 𝒞⦄ {X : C}
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ ⦃braC : BraidedCategory 𝒞⦄
+      {X : C} (s : HalfBraiding 𝒞 X) where
+      }
+      }
+      });
+      });
+      });
+      });
+      });
+      };
+      };
+      };
+      β = λ Y. β_ braC X Y;
+      → (β (U ⊗ᶜ⟨ monC ⟩ U')).hom
+      → Center 𝒞
+      → Centerᶜ 𝒞 ⥤ 𝒞
+      → Coded (Center 𝒞)
+      → Coded (HalfBraiding 𝒞 X)
+      → Functor.Monoidal (forget 𝒞)
+      → Functor.Monoidal (of_braided 𝒞)
+      → Quiver {ℓ ⊔ κ, κ} (Center 𝒞)
+      → X ◁ f ≫ (β_ braC X U').hom ≐ (β_ braC X U).hom ≫ f ▷ X
+      → 𝒞 ⥤ Centerᶜ 𝒞
+      ⦃braC : BraidedCategory 𝒞⦄
+      ⦃braC : BraidedCategory 𝒞⦄
+      ⦃braC : BraidedCategory 𝒞⦄ (X : C)
+      ⦃braC : BraidedCategory 𝒞⦄ (X : C) where
+      ⦃braC : BraidedCategory 𝒞⦄ (X Y : C) where
+      ⦃braC : BraidedCategory 𝒞⦄ where
+      ⦃braC : BraidedCategory 𝒞⦄ where
+      ⦃braC : BraidedCategory 𝒞⦄ where
+    (X : C) : Type (ℓ ⊔ κ) where
+    -- a morphism whose underlying morphism is an isomorphism.
+    -- Auxiliary definition for the `BraidedCategory` structure on `Center 𝒞`.
+    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
+    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
+    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
+    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
+    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
+    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
+    -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
+    -- Construct an isomorphism in the Drinfeld center from
+    -- The underlying morphism between the first components of the objects involved
+    abbrev pub tensor_obj : (X Y : Center 𝒞) → Center 𝒞
+    associativity' = monoidal-associativity C;
+    associativity' = λ _ _ _.
+    associator X Y Z =
+    associator-hom-f X Y Z = refl
+    associator-inv-f X Y Z =
+    braided_category_center = record {
     braided_category_center as Center-braided_category_center, monoidal as Center-monoidal
-
--- ── rulesets
-pub ruleset simps = (HalfBraiding.monoidal, HalfBraiding.naturality, Center.Hom.comm,
-    Center.Hom.comm_assoc, Center.braiding-hom-f, Center.associator-hom-f, Center.comp-f,
+    braided_category_center-hexagon_reverse X Y Z = in_eq (
+    BraidedCategory, braiding-tensor_unit_left, β_
+    braiding X Y =
+    braiding-hom-f X Y = refl
+    braiding-inv-f X Y = IsIso.Iso-inv-hom (X.snd.β Y.fst)
+    category = record {
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, IsIso, Iso-coded,
     Center.associator-inv-f, Center.whisker_right-f, Center.whisker_left-f, Center.tensor_hom-f,
-    Center.tensor-f, Center.left_unitor-hom-f, Center.left_unitor-inv-f, Center.iso_mk-inv-f,
+    Center.Hom.comm_assoc, Center.braiding-hom-f, Center.associator-hom-f, Center.comp-f,
     Center.id-f, Center.braiding-inv-f, Center.right_unitor-hom-f, Center.right_unitor-inv-f)
+    Center.tensor-f, Center.left_unitor-hom-f, Center.left_unitor-inv-f, Center.iso_mk-inv-f,
+    coded =
+    Coded, El, U, ap, back, by_fields, codes, dec, in_all, in_all₃, in_eq, in_refl, law, out_eq,
+    comp-f f g = refl
+    ext f g w = ap ⇑ λ i. record (⇓ f) { f = w i; comm' = rw (back w i) (⇓ f).comm' }
+    ext_iff {f} {g} = (ap λ k. (⇓ k).f, ext f g)
+    forget-map f = refl
+    forget-obj X = refl
+    forget-δ X Y = refl
+    forget-ε = refl
+    forget-η = refl
+    forget-μ X Y = refl
+    fst = X;
+    Functor-Monoidal-to_lax_monoidal, Functor-Monoidal-to_oplax_monoidal
+    id-f X = refl
+    instance abbrev pub braided_category_center : BraidedCategory (Centerᶜ 𝒞)
+    instance abbrev pub category : Category {ℓ ⊔ κ, κ} (Center 𝒞)
+    instance abbrev pub coded {ℓ κ} :
+    instance abbrev pub monoidal_category : MonoidalCategory (Centerᶜ 𝒞)
+    instance pub is_iso_of_f_is_iso :
+    instance pub reflects_isomorphisms_forget : Functor.ReflectsIsomorphisms (forget 𝒞)
+    is_iso_of_f_is_iso as Center-is_iso_of_f_is_iso, monoidal_category as Center-monoidal_category,
+    is_iso_of_f_is_iso f = Iso.is_iso_hom (iso_mk f)
+    iso_mk {X} {Y} f = record {
+    iso_mk-hom f = refl
+    iso_mk-inv-f f = refl
+    left_unitality' =
+    left_unitality' = monoidal-left_unitality C;
+    left_unitor X =
+    left_unitor-hom-f X = refl
+    left_unitor-inv-f X =
+    map = λ _ _ f. (⇓ f).f;
+    map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
+    map_id' = unfold CategoryStruct-id in λ _. in_refl;
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+    monoidal U U' = dec (s.monoidal' U U')
+    monoidal-associativity X Y Z = in_eq (
+    monoidal-comm _ = in_eq (
+    monoidal-comm_hom x y _ = in_eq (
+    monoidal-comm_inv x y _ = in_eq (
+    monoidal-left_unitality X = in_eq (
+    monoidal-right_unitality X = in_eq (
+    monoidal-μ_iso-hom_natural_left X Y f X' = in_eq (
+    monoidal-μ_iso-hom_natural_right X Y X' f = in_eq (
+    monoidal_assoc U U' h = rw (Reassoc.eq-whisker' (monoidal U U') h, Category.assoc,
+    monoidal_category = record {
+    monoidal_forget as Center-monoidal_forget,
+    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, α_, λ_, ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌,
+    naturality {U} {U'} f = dec (s.naturality' U U' f)
+    naturality_assoc f h = rw (← Category.assoc, naturality f, Category.assoc)
+    obj = λ X. X.fst;
+    of_braided-map-comp _ _ _ _ _ = in_refl
+    of_braided-map-f f = refl
+    of_braided-map-id _ = in_refl
+    of_braided-obj X = refl
+    of_braided-δ-f = refl
+    of_braided-ε-f = refl
+    of_braided-η-f = refl
+    of_braided-μ-f = refl
+    of_braided_obj-fst = refl
+    of_braided_obj-monoidal X _ _ = in_eq (rw BraidedCategory.braiding-tensor_right_hom)
+    of_braided_obj-snd-β Y = refl
+    pub associator-hom-f :
+    pub associator-inv-f :
+    pub braided_category_center-hexagon_reverse : (X Y Z : Center 𝒞)
+    pub braiding-hom-f : (X Y : Center 𝒞) → (⇓ (braiding X Y).hom).f ≡ (X.snd.β Y.fst).hom
+    pub braiding-inv-f : (X Y : Center 𝒞) → (⇓ (braiding X Y).inv).f ≡ (X.snd.β Y.fst).inv
+    pub comm' : El (∀ᵖ λ (U : C). f ▷ U ≫ (Y.snd.β U).hom ≡ᵖ (X.snd.β U).hom ≫ U ◁ f)
+    pub comp-f : {X Y Z : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) (g : Y ⟶q⟨ Centerᵠ 𝒞 ⟩ Z)
+    pub ext : {X Y : Center 𝒞} (f g : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) (w : (⇓ f).f ≡ (⇓ g).f) → f ≡ g
+    pub ext_iff : {X Y : Center 𝒞} {f g : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y} → f ≡ g ↔ (⇓ f).f ≡ (⇓ g).f
+    pub f : X.fst ⟶⟨ 𝒞 ⟩ Y.fst
+    pub forget-map : {X Y : Center 𝒞} (f : X ⟶⟨ Centerᶜ 𝒞 ⟩ Y) → forget 𝒞 $₁ f ≡ (⇓ f).f
+    pub forget-obj : (X : Center 𝒞) → (forget 𝒞).obj X ≡ X.fst
+    pub forget-δ : (X Y : Center 𝒞)
+    pub forget-ε : Functor.LaxMonoidal-ε (forget 𝒞) ≡ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC)
+    pub forget-η : Functor.OplaxMonoidal-η (forget 𝒞) ≡ 𝟙⟨ 𝒞 ⟩ ((forget 𝒞).obj (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ))
+    pub forget-μ : (X Y : Center 𝒞)
+    pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor.ReflectsIsomorphisms use mk
+    pub from mathlib.CategoryTheory.Monoidal.Functor.Functor.CoreMonoidal use to_monoidal
+    pub id-f : (X : Center 𝒞) → (⇓ (𝟙⟨ Centerᶜ 𝒞 ⟩ X)).f ≡ 𝟙⟨ 𝒞 ⟩ X.fst
+    pub iso_mk-hom :
+    pub iso_mk-inv-f : {X Y : Center 𝒞} (f : X ⟶q⟨ Centerᵠ 𝒞 ⟩ Y) ⦃isof : IsIso (⇓ f).f⦄
+    pub left_unitor-hom-f : (X : Center 𝒞) → (⇓ (λ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X).hom).f ≡ (λ_ monC X.fst).hom
+    pub left_unitor-inv-f : (X : Center 𝒞) → (⇓ (λ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X).inv).f ≡ (λ_ monC X.fst).inv
+    pub monoidal : (U U' : C)
+    pub monoidal-associativity : (X Y Z : C)
+    pub monoidal-comm : (U : C)
+    pub monoidal-comm_hom : (x y U : C)
+    pub monoidal-comm_inv : (x y U : C)
+    pub monoidal-left_unitality : (X : C)
+    pub monoidal-right_unitality : (X : C)
+    pub monoidal-μ_iso-hom_natural_left : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (X' : C)
+    pub monoidal-μ_iso-hom_natural_right : (X Y X' : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+    pub monoidal_assoc : (U U' : C) {Z : C} (h : (U ⊗ᶜ⟨ monC ⟩ U') ⊗ᶜ⟨ monC ⟩ X ⟶⟨ 𝒞 ⟩ Z)
+    pub naturality : {U U' : C} (f : U ⟶⟨ 𝒞 ⟩ U') → X ◁ f ≫ (s.β U').hom ≡ (s.β U).hom ≫ f ▷ X
+    pub naturality_assoc : {U U' : C} (f : U ⟶⟨ 𝒞 ⟩ U') {Z : C} (h : U' ⊗ᶜ⟨ monC ⟩ X ⟶⟨ 𝒞 ⟩ Z)
+    pub of_braided-map-comp : (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+    pub of_braided-map-f : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (⇓ (of_braided 𝒞 $₁ f)).f ≡ f
+    pub of_braided-map-id : (X : C)
+    pub of_braided-obj : (X : C) → (of_braided 𝒞).obj X ≡ of_braided_obj 𝒞 X
+    pub of_braided-δ-f :
+    pub of_braided-ε-f :
+    pub of_braided-η-f :
+    pub of_braided-μ-f :
+    pub of_braided_obj-fst : (of_braided_obj 𝒞 X).fst ≡ X
+    pub of_braided_obj-monoidal : ⦃braC : BraidedCategory 𝒞⦄ (X U U' : C)
+    pub of_braided_obj-snd-β : (Y : C) → (of_braided_obj 𝒞 X).snd.β Y ≡ β_ braC X Y
+    pub right_unitor-hom-f : (X : Center 𝒞) → (⇓ (ρ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X).hom).f ≡ (ρ_ monC X.fst).hom
+    pub right_unitor-inv-f : (X : Center 𝒞) → (⇓ (ρ_ ⌜ Centerᶜ 𝒞 ⌝ᵐ X).inv).f ≡ (ρ_ monC X.fst).inv
+    pub tensor-f : {X₁ Y₁ X₂ Y₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₁) (g : X₂ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
+    pub tensor-fst : (X Y : Center 𝒞) → (X ⊗ᶜ⟨ ⌜ Centerᶜ 𝒞 ⌝ᵐ ⟩ Y).fst ≡ X.fst ⊗ᶜ⟨ monC ⟩ Y.fst
+    pub tensor-β : (X Y : Center 𝒞) (U : C)
+    pub tensor_hom-f :
+    pub tensor_obj-fst : (X Y : Center 𝒞) → (tensor_obj X Y).fst ≡ X.fst ⊗ᶜ⟨ monC ⟩ Y.fst
+    pub tensor_obj-snd-β : (X Y : Center 𝒞) (U : C)
+    pub tensor_unit-fst : (tensor_unit 𝒞).fst ≡ 𝟙ᵗ monC
+    pub tensor_unit-monoidal : (U U' : C)
+    pub tensor_unit-naturality : (U U' : C) (f : U ⟶⟨ 𝒞 ⟩ U')
+    pub tensor_unit-snd-β : (U : C) → (tensor_unit 𝒞).snd.β U ≡ λ_ monC U ≪≫ Iso.symm (ρ_ monC U)
+    pub tensor_unit-β : (U : C) → (𝟙ᵗ ⌜ Centerᶜ 𝒞 ⌝ᵐ).snd.β U ≡ λ_ monC U ≪≫ Iso.symm (ρ_ monC U)
+    pub whisker_left-f : (X : Center 𝒞) {Y₁ Y₂ : Center 𝒞} (f : Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
+    pub whisker_left_comm : (X : Center 𝒞) {Y₁ Y₂ : Center 𝒞} (f : Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂) (U : C)
+    pub whisker_left_comm_assoc :
+    pub whisker_right-f : {X₁ X₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ X₂) (Y : Center 𝒞)
+    pub whisker_right_comm : {X₁ X₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ X₂) (Y : Center 𝒞) (U : C)
+    pub whisker_right_comm_assoc :
+    Quiver, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, cancel_Epi, 𝟙ᶜ, ◌$₁◌,
+    refl, sym, ⇑, ⇓, ∀ᵖ, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟨◌⟩
+    reflects_isomorphisms_forget =
+    reflects_isomorphisms_forget as Center-reflects_isomorphisms_forget,
+    right_unitality' =
+    right_unitality' = monoidal-right_unitality C;
+    right_unitor X =
+    right_unitor-hom-f X = refl
+    right_unitor-inv-f X =
+    snd = record {
+    tensor-f f g = refl
+    tensor-fst X Y = refl
+    tensor-β X Y U = refl
+    tensor_hom {Y₁} {X₂} f g = ⇑ (record {
+    tensor_hom-f f g = refl
+    tensor_obj X Y = record {
+    tensor_obj-fst X Y = refl
+    tensor_obj-snd-β X Y U = refl
+    tensor_unit-fst = refl
+    tensor_unit-monoidal _ _ = in_eq (
+    tensor_unit-naturality _ _ _ = in_eq (
+    tensor_unit-snd-β U = refl
+    tensor_unit-β U = refl
+    unfoldable pub associator : (X Y Z : Center 𝒞)
+    unfoldable pub braiding :
+    unfoldable pub iso_mk :
+    unfoldable pub left_unitor : (X : Center 𝒞) → tensor_obj (tensor_unit 𝒞) X ≅⟨ Centerᶜ 𝒞 ⟩ X
+    unfoldable pub right_unitor : (X : Center 𝒞) → tensor_obj X (tensor_unit 𝒞) ≅⟨ Centerᶜ 𝒞 ⟩ X
+    unfoldable pub tensor_hom :
+    unfoldable pub whisker_left : (X : Center 𝒞) {Y₁ Y₂ : Center 𝒞} (f : Y₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ Y₂)
+    unfoldable pub whisker_right : {X₁ X₂ : Center 𝒞} (f : X₁ ⟶q⟨ Centerᵠ 𝒞 ⟩ X₂) (Y : Center 𝒞)
+    unfolding associator iso_mk
+    unfolding braiding iso_mk
+    unfolding braiding iso_mk
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-comp whisker_left whisker_right
+    unfolding CategoryStruct-id
+    unfolding CategoryStruct-id
+    unfolding CategoryStruct-id
+    unfolding CategoryStruct-id
+    unfolding CategoryStruct-id
+    unfolding iso_mk
+    unfolding iso_mk
+    unfolding iso_mk
+    unfolding iso_mk
+    unfolding iso_mk left_unitor
+    unfolding iso_mk right_unitor
+    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    unfolding MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    unfolding tensor_hom
+    unfolding tensor_hom
+    unfolding whisker_left
+    unfolding whisker_left
+    unfolding whisker_left MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    unfolding whisker_left whisker_right MonoidalCategory.whisker_left_iso
+    unfolding whisker_right
+    unfolding whisker_right
+    unfolding whisker_right MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    whisker_left X f =
+    whisker_left-f X f = refl
+    whisker_left_comm X {Y₁} {Y₂} f U = simp Category.assoc (
+    whisker_left_comm_assoc X f U h =
+    whisker_right f Y =
+    whisker_right-f f Y = refl
+    whisker_right_comm {X₁} {X₂} f Y U = simp Category.assoc (
+    whisker_right_comm_assoc f Y U h =
+    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄ → Quiver {ℓ ⊔ κ, κ} (Center 𝒞)
+    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄ → Type (ℓ ⊔ κ)
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
+    }
+    }
+    }
+    }
+    }
+    })
+    };
+    };
+    };
+    εiso = Iso.refl 𝒞 (𝟙ᵗ monC);
+    εiso = record {
+    μiso = λ x x'. Iso.refl 𝒞 ((forget 𝒞).obj x ⊗ᶜ⟨ monC ⟩ (forget 𝒞).obj x');
+    μiso = λ x x'. record {
+    μiso_hom_natural_left' =
+    μiso_hom_natural_left' = in_all₃ λ X Y f. in_all (monoidal-μ_iso-hom_natural_left C X Y f);
+    μiso_hom_natural_right' =
+    μiso_hom_natural_right' = in_all₃ λ X Y X'. in_all (monoidal-μ_iso-hom_natural_right C X Y X');
+    → Category {ℓ ⊔ κ, κ} (Center 𝒞)
+    ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶q⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    ◌⊗ₘ◌, ◌▷ᵢ◌, ◌▷◌, ◌◁ᵢ◌, ◌◁◌
+  -- A morphism in the Drinfeld center of `C`.
+  -- Auxiliary construction for `Center.of_braided`.
+  -- Auxiliary definition for the `MonoidalCategory` structure on `Center 𝒞`.
+  -- The family of isomorphisms `X ⊗ U ≅ U ⊗ X`
+  -- The forgetful monoidal functor from the Drinfeld center to the original category.
+  -- The functor lifting a braided category to its center, using the braiding as the half-braiding.
+  abbrev pub coded {ℓ κ} :
+  abbrev pub forget {ℓ κ} :
+  abbrev pub of_braided {ℓ κ} :
+  abbrev pub of_braided_obj {ℓ κ} :
+  abbrev pub tensor_unit {ℓ κ} :
+  coded = hlevel (codes, Iso.coded)
+  coded = Sigma.coded
+  forget 𝒞 = record {
+  from Hom use coded as Hom-coded
+  instance abbrev pub monoidal {ℓ κ} :
+  instance abbrev pub monoidal_forget {ℓ κ} :
+  instance abbrev pub quiver {ℓ κ} :
+  instance pub coded {ℓ κ} :
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
+  monoidal C ⦃𝒞⦄ ⦃monC⦄ = Functor.CoreMonoidal.to_monoidal (record {
+  monoidal_forget C ⦃𝒞⦄ ⦃monC⦄ = Functor.CoreMonoidal.to_monoidal (record {
+  of_braided {C} 𝒞 =
+  of_braided_obj 𝒞 ⦃braC⦄ X = record {
+  of_braided_obj-naturality ⦃braC⦄ X = braC.braiding_naturality_right' X
+  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
+  pub from mathlib.CategoryTheory.Iso.IsIso use Iso-inv-hom, hom-inv-id, inv-comp-eqᵖ, inv-hom-id
+  pub from mathlib.CategoryTheory.Monoidal.Functor.Functor use
+  pub mod CoreMonoidal where
+  pub mod Hom where
+  pub mod ReflectsIsomorphisms where
+  pub monoidal' :
+  pub naturality' :
+  pub of_braided_obj-naturality {ℓ κ} :
+  pub record Hom {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  pub β : (U : C) → X ⊗ᶜ⟨ monC ⟩ U ≅⟨ 𝒞 ⟩ U ⊗ᶜ⟨ monC ⟩ X
+  quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ }
+  tensor_unit 𝒞 ⦃monC⦄ =
+  }
+  }
+  })
+  })
+--
+--
+--
+--
+--
+--
+--
+-- # Half braidings and the Drinfeld center of a monoidal category
+-- ## Implementation notes
+-- `0`-morphism to `X`.
+-- `b` is a half-braiding on `X`.
+-- A half-braiding on `X : C` is a family of isomorphisms `X ⊗ U ≅ U ⊗ X`,
+-- and provide the monoidal functor `Center.forget` from `Center C` back to `C`.
+-- Authors: Kim Morrison
+-- Copyright (c) 2021 Kim Morrison. All rights reserved.
+-- In this file, we use the monoidal coherence theorem, which lets us ignore associators.
+-- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+-- Modified by Anthropic, 2026-12-13
+-- monoidally natural in `U : C`.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The Drinfeld center of a monoidal category `𝒞` has as objects pairs `(X, b)`, where `X : C` and
+-- Thinking of `C` as a 2-category with a single `0`-morphism, these are the same as natural
+-- transformations (in the pseudo- sense) of the identity 2-functor on `C`, which send the unique
+-- Verifying the various axioms directly requires tedious rewriting.
+-- We define `Center 𝒞` to be pairs `(X, b)`, where `X : C` and `b` is a half-braiding on `X`.
+-- We show that `Center C` is braided monoidal,
+-- ── rulesets
+abbrev pub Center {ℓ κ} :
+abbrev pub Centerᵠ {ℓ κ} :
+abbrev pub Centerᶜ {ℓ κ} :
+Center {C} 𝒞 = Sigma λ (X : C). HalfBraiding 𝒞 X
+Centerᵠ 𝒞 = Center.quiver ⦃𝒞 = 𝒞⦄
+Centerᶜ 𝒞 = Center.category ⦃𝒞 = 𝒞⦄
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi-epi, IsSplitEpi-of_iso
+from mathlib.CategoryTheory.Monoidal.Braided.Basic use
+from mathlib.CategoryTheory.Monoidal.Category use
+from mathlib.CategoryTheory.Monoidal.Functor use
+from mathlib.Core.Core use Sigma
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+mod Functor where
+mod IsIso where
+pub from Center use
+pub from Center use category as Center-category
+pub from Center use quiver as Center-quiver
+pub from Center.Hom use coded as Center-Hom-coded
+pub from HalfBraiding use coded as HalfBraiding-coded
+pub mod Center where
+pub mod Center where
+pub mod Center where
+pub mod HalfBraiding where
+pub record HalfBraiding {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
+pub ruleset simps = (HalfBraiding.monoidal, HalfBraiding.naturality, Center.Hom.comm,
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Iso.CategoryTheory
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+use mathlib.Core.Core.Sigma
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc

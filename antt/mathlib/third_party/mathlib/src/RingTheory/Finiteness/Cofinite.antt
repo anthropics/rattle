@@ -1,18 +1,196 @@
--- Copyright (c) 2026 Martin Winter. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Martin Winter
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          λ S. in_all λ m. enc (g S (Finset.mem-insert.1 (or_inr (dec m)))))))))
+                      ih
+                      ⬝ in_all
+                    dec (
+                  inf (g w (Finset.mem-insert.1 (or_inl refl))) (
+                subst CoFg (sym (ap Root.s_inf (Finset.coe-insert w t) ∙ s_inf-insert)) (
+                top))
+                ⦃noeRM = is_noetherian_of_is_noetherian_ring_of_finite _ _ ⦃finRM = hS⦄⦄
+                ⦃noeRN = is_noetherian_of_is_noetherian_ring_of_finite _ _ ⦃finRM = hT⦄⦄⦄
+              _)
+              Codisjoint.eq-top (Codisjoint.symm hST)))
+              El ((∀ᵖ λ (S : Submodule R M). S ∈ᵖ s →ᵖ CoFgᵖ S) →ᵖ CoFgᵖ (Root.s_inf ⟦ s ⟧))}
+              enc (
+              let g : (S : Submodule R M) → S ∈ insert w t → CoFg S = dec h in
+              subst CoFg (sym (ap Root.s_inf Finset.coe-empty ∙ s_inf-empty {α = Submodule R M}))
+              ⦃noeRN = is_noetherian_prod
+            (in_all λ _. enc (
+            (ker
+            (LinearMap.dom_restrict (mk_q T) S)
+            (LinearMap.ker-prod (mk_q S) (mk_q T) ∙ ap₂ (λ a b. a ⊓ b) (ker-mk_q S) (ker-mk_q T))
+            (Module.Finite.equiv ⦃finRM = hS⦄ (quotient_equiv_of_is_compl S T hST))
+            (s_inf λ S h. hcofg S ((Set.Finite.mem-to_finset hs).0 h))
+            (simp (← LinearMap.range-eq-top, LinearMap.range-dom_restrict, map-mk_q-eq-top,
+            (λ w t _ ih. in_all λ h.
+            s
+            {motive = λ s.
+            ⦃noeRM = is_noetherian_of_is_noetherian_ring_of_finite R _ ⦃finRM = hT⦄⦄ hST
+          (hcofg : (S : Submodule R M) → S ∈ s → CoFg S)
+          (hs : (S : Submodule R M) → S ∈ s → CoFg S)
+          (Iff.symm (Module.Finite.equiv_iff (LinearMap.quot_ker_equiv_range f)))
+          Fg.of_Disjoint_of_IsNoetherian-quotient
+          Finset.induction
+          Module.Finite.iff_Fg.0
+          Module.Finite.of_Surjective ⦃hM = Module.Finite.iff_Fg.1 hS⦄
+          subst (λ t. CoFg (Root.s_inf t)) (Set.Finite.coe-to_finset hs)
+          subst CoFg
+          {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+          → CoFg (LinearMap.ker f)
+          → CoFg (Root.s_inf s)
+          → CoFg (Root.s_inf ⟦ s ⟧)
+          → CoFg (S ⊓ T)
+          ⦃noeRN : IsNoetherian R N⦄ (f : M →ₗ⟨ R ⟩ N)
+          ⦃nrR : IsNoetherianRing R⦄ {s : Finset (Submodule R M)}
+          ⦃nrR : IsNoetherianRing R⦄ {s : Set (Submodule R M)} (hs : Set.Finite s)
+          ⦃nrR : IsNoetherianRing R⦄ {S T : Submodule R M} (hST : Disjoint S T) (hT : CoFg T) → Fg S
+          ⬝ enc hs)
+        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+        equiv, equiv_iff, iff_Fg, of_Surjective, quotient
+        Iff.trans (Iff.symm Module.Finite.iff_Fg)
+        let instance ihS = hS in
+        of_Disjoint_of_IsNoetherian-quotient
+        rw (← sup-eq_right.1 hT) (Module.Finite.equiv (quotient_quotient_equiv_quotient_sup S T))
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+        λ hf. Submodule.CoFg.of_Finite ⦃finRM = hf⦄)
+        → CoFg T
+        → Submodule.CoFg {R = R} {M = M} ⊥ₒ ↔ Finite R M
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {S T : Submodule R M} where
+        ⦃modRM : Module R M⦄
+        ⦃modRM : Module R M⦄ {S T : Submodule R M} (hT : S ≤ T) (hS : CoFg S)
+      -- A complement of a CoFG submodule is FG.
+      -- A complement of an FG submodule is CoFG.
+      -- A submodule of a finite module is CoFG.
+      -- If `S` and `T` are co-disjoint and `S` is FG, then `T` is CoFG.
+      -- Over a noetherian ring the infimum of a finite family of CoFG submodules is CoFG.
+      -- Over a noetherian ring the infimum of a finite family of CoFG submodules is CoFG.
+      -- Over a noetherian ring the intersection of two CoFG submodules is CoFG.
+      -- Over a noetherian ring, if `S` and `T` are disjoint and `T` is CoFG, then `S` is FG.
+      -- The kernel of a linear map into a noetherian module is CoFG.
+      -- The top submodule is CoFG.
+      CoFg-of_Codisjoint hST hS =
+      CoFg-of_IsCompl hST hS = search (CoFg-of_Codisjoint, IsCompl.codisjoint)
+      Fg-of_Disjoint hST hT =
+      Fg-of_IsCompl {S} {T} hST hS =
+      inf {S} {T} hS hT =
+      ker f = range-Fg_iff_ker-CoFg.0 (IsNoetherian.noetherian _)
+      ker-mk_q, map-mk_q-eq-top, quot_equiv_of_eq_bot
+      of_Finite {S} = Module.Finite.quotient R S
+      pub CoFg-of_Codisjoint : (hST : Codisjoint S T) (hS : Fg S) → CoFg T
+      pub CoFg-of_IsCompl : (hST : IsCompl S T) (hS : Fg S) → CoFg T
+      pub Fg-of_Disjoint :
+      pub Fg-of_IsCompl : {S T : Submodule R M} (hST : IsCompl S T) (hS : CoFg S) → Fg T
+      pub inf : ⦃nrR : IsNoetherianRing R⦄ {S T : Submodule R M} (hS : CoFg S) (hT : CoFg T)
+      pub ker {μ} :
+      pub of_Finite : ⦃finRM : Module.Finite R M⦄ {S : Submodule R M} → CoFg S
+      pub s_inf :
+      pub s_inf_of_Finite :
+      pub top : CoFg {R = R} {M = M} ⊤
+      range, range-dom_restrict, range-eq-top
+      s_inf {s} hs = dec (
+      s_inf_of_Finite hs hcofg =
+      top = Module.IsNoetherian-finite R (M ⧸ ⊤)
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (S : Submodule R M) where
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
+      ⦃modRN : Module R N⦄ {f : M →ₗ⟨ R ⟩ N} where
+    -- A module is finite if and only if the bottom submodule is CoFG.
+    -- A submodule `S` of a module `M` is co-finitely generated (CoFG) if the quotient
+    -- A submodule that contains a CoFG submodule is CoFG.
+    -- space `M ⧸ S` is finitely generated.
+    -- The range of a linear map is FG if and only if the kernel is CoFG.
+    abbrev pub CoFg : Type 0
+    abbrev pub CoFgᵖ : Ω
+    basics, complete_lattices, finsets, modules, semirings, submodules
+    Coded, El, ap, ap₂, dec, enc, eqv, in_all, in_refl, insert, or_inl, or_inr, refl, subst, sym, Ω,
+    Codisjoint, Disjoint, Finite-of_fintype, Finset, IsCompl, Set, Set-has_membership, s_inf,
+    CoFg = Module.Finite R (M ⧸ S)
+    CoFgᵖ = Module.Finiteᵖ R (M ⧸ S)
+    iff_CoFg-bot R M = (λ h. equiv ⦃finRM = h⦄ (Submodule.quot_equiv_of_eq_bot ⊥ₒ in_refl),
+    is_noetherian_of_is_noetherian_ring_of_finite, is_noetherian_prod
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
+    Module-IsNoetherian-finite, is_noetherian_of_finite,
+    of_le {S} {T} hT hS =
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, mem-to_finset
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use
+    pub from mathlib.RingTheory.Noetherian.Basic.Submodule.Fg use
+    pub iff_CoFg-bot {ℓ κ} :
+    pub of_le {ℓ κ} :
+    pub range-Fg_iff_ker-CoFg : Fg (LinearMap.range f) ↔ CoFg (LinearMap.ker f)
+    pub range-Fg_iff_ker-CoFgᵖ : Fgᵖ (LinearMap.range f) ≡ CoFgᵖ (LinearMap.ker f)
+    range-Fg_iff_ker-CoFg =
+    range-Fg_iff_ker-CoFgᵖ = eqv range-Fg_iff_ker-CoFg
+    s_inf-insert, sup-eq_right, ⊤, ⊥ₒ
+    Submodule-Quotient-add_comm_group, Submodule-has_quotient
+    ∀ᵖ, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use dom_restrict
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Finset.Empty.Finset use coe-empty
+  pub from mathlib.Data.Finset.Insert.Finset use coe-insert, induction, mem-insert
+  pub from mathlib.LinearAlgebra.Isomorphisms.LinearMap use quot_ker_equiv_range
+  pub from mathlib.LinearAlgebra.Isomorphisms.Submodule use quotient_quotient_equiv_quotient_sup
+  pub from mathlib.LinearAlgebra.Prod.LinearMap use ker-prod
+  pub from mathlib.LinearAlgebra.Projection.Submodule use quotient_equiv_of_is_compl
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
+  pub from mathlib.Prelude.Basic use s_inf
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite, Finiteᵖ
+  pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg, Fgᵖ
+  pub from mathlib.RingTheory.Noetherian.Basic.Module use IsNoetherian-finite
+  pub mod CoFg where
+  pub mod CoFg where
+  pub mod CoFg where
+  pub mod Fg where
+  pub mod Fg where
+  pub mod Finite where
+  pub mod Finite where
+  pub mod Finite where
+--
+--
+--
 --
 -- # Co-finitely generated submodules
---
--- This file defines the notion of a co-finitely generated submodule. A submodule `S` of a module
--- `M` is co-finitely generated (or CoFG for short) if the quotient of `M` by `S` is finitely
--- generated (i.e. FG).
---
 -- ## Main declarations
---
 -- - `Submodule.CoFg` expresses that a submodule is co-finitely generated.
-
+-- `M` is co-finitely generated (or CoFG for short) if the quotient of `M` by `S` is finitely
+-- Authors: Martin Winter
+-- Copyright (c) 2026 Martin Winter. All rights reserved.
+-- generated (i.e. FG).
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file defines the notion of a co-finitely generated submodule. A submodule `S` of a module
+-- ── rulesets
 from mathlib.Algebra.Group.Defs use AddCommGroup, AddCommGroup-to_add_comm_monoid
 from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid
 from mathlib.Algebra.Group.Prod use Prod-add_comm_group
@@ -24,204 +202,26 @@ from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
 from mathlib.Algebra.Ring.CompTypeclasses use RingHomSurjective-ids
 from mathlib.Algebra.Ring.Defs use Ring, Ring-to_semiring
 from mathlib.Instances.Parts.Ring use
-    basics, complete_lattices, finsets, modules, semirings, submodules
 from mathlib.LinearAlgebra.Quotient.Basic use Submodule-QuotientTop-fintype
 from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-has_quotient
 from mathlib.Order.Bounds.Basic use s_inf-empty
-use mathlib.Order.Disjoint.Codisjoint
-use mathlib.Order.Disjoint.IsCompl
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, dec, enc, eqv, in_all, in_refl, insert, or_inl, or_inr, refl, subst, sym, Ω,
-    ∀ᵖ, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Codisjoint, Disjoint, Finite-of_fintype, Finset, IsCompl, Set, Set-has_membership, s_inf,
-    s_inf-insert, sup-eq_right, ⊤, ⊥ₒ
 from mathlib.RingTheory.Finiteness.Basic use Module-Finite-quotient
 from mathlib.RingTheory.Finiteness.Defs use Module-Finite-encodes
 from mathlib.RingTheory.Noetherian.Basic use
-    Module-IsNoetherian-finite, is_noetherian_of_finite,
-    is_noetherian_of_is_noetherian_ring_of_finite, is_noetherian_prod
 from mathlib.RingTheory.Noetherian.Defs use IsNoetherian, IsNoetherianRing
+mod Finset where
+mod LinearMap where
+mod Root where
+mod Set where
+pub mod Module where
+pub mod Module where
+pub mod Submodule where
+pub mod Submodule where
+pub mod Submodule where
+pub ruleset simps = (Submodule.CoFg.top, Submodule.CoFg.of_Finite)
+use mathlib.Order.Disjoint.Codisjoint
+use mathlib.Order.Disjoint.IsCompl
 use mathlib.RingTheory.Noetherian.Defs.IsNoetherian
 use std.Logic.Iff
-mod Finset where
-  pub from mathlib.Data.Finset.Empty.Finset use coe-empty
-  pub from mathlib.Data.Finset.Insert.Finset use coe-insert, induction, mem-insert
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use dom_restrict
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
-      range, range-dom_restrict, range-eq-top
-  pub from mathlib.LinearAlgebra.Isomorphisms.LinearMap use quot_ker_equiv_range
-  pub from mathlib.LinearAlgebra.Prod.LinearMap use ker-prod
-
-pub mod Module where
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite, Finiteᵖ
-  pub from mathlib.RingTheory.Noetherian.Basic.Module use IsNoetherian-finite
-
-  pub mod Finite where
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use
-        equiv, equiv_iff, iff_Fg, of_Surjective, quotient
-
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, mem-to_finset
-
-pub mod Submodule where
-  pub from mathlib.LinearAlgebra.Isomorphisms.Submodule use quotient_quotient_equiv_quotient_sup
-  pub from mathlib.LinearAlgebra.Projection.Submodule use quotient_equiv_of_is_compl
-  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use
-      ker-mk_q, map-mk_q-eq-top, quot_equiv_of_eq_bot
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
-  pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg, Fgᵖ
-
-  pub mod Fg where
-    pub from mathlib.RingTheory.Noetherian.Basic.Submodule.Fg use
-        of_Disjoint_of_IsNoetherian-quotient
-
-mod Root where
-  pub from mathlib.Prelude.Basic use s_inf
-
-pub mod Submodule where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (S : Submodule R M) where
-    abbrev pub CoFgᵖ : Ω
-    CoFgᵖ = Module.Finiteᵖ R (M ⧸ S)
-
-    -- A submodule `S` of a module `M` is co-finitely generated (CoFG) if the quotient
-    -- space `M ⧸ S` is finitely generated.
-    abbrev pub CoFg : Type 0
-    CoFg = Module.Finite R (M ⧸ S)
-
-  pub mod CoFg where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-      -- A submodule of a finite module is CoFG.
-      pub of_Finite : ⦃finRM : Module.Finite R M⦄ {S : Submodule R M} → CoFg S
-      of_Finite {S} = Module.Finite.quotient R S
-
-      -- The top submodule is CoFG.
-      pub top : CoFg {R = R} {M = M} ⊤
-      top = Module.IsNoetherian-finite R (M ⧸ ⊤)
-
-      -- A complement of a CoFG submodule is FG.
-      pub Fg-of_IsCompl : {S T : Submodule R M} (hST : IsCompl S T) (hS : CoFg S) → Fg T
-      Fg-of_IsCompl {S} {T} hST hS =
-          Module.Finite.iff_Fg.0
-            (Module.Finite.equiv ⦃finRM = hS⦄ (quotient_equiv_of_is_compl S T hST))
-
-      -- Over a noetherian ring, if `S` and `T` are disjoint and `T` is CoFG, then `S` is FG.
-      pub Fg-of_Disjoint :
-          ⦃nrR : IsNoetherianRing R⦄ {S T : Submodule R M} (hST : Disjoint S T) (hT : CoFg T) → Fg S
-      Fg-of_Disjoint hST hT =
-          Fg.of_Disjoint_of_IsNoetherian-quotient
-            ⦃noeRM = is_noetherian_of_is_noetherian_ring_of_finite R _ ⦃finRM = hT⦄⦄ hST
-
-pub mod Module where
-  pub mod Finite where
-    -- A module is finite if and only if the bottom submodule is CoFG.
-    pub iff_CoFg-bot {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄
-        → Submodule.CoFg {R = R} {M = M} ⊥ₒ ↔ Finite R M
-    iff_CoFg-bot R M = (λ h. equiv ⦃finRM = h⦄ (Submodule.quot_equiv_of_eq_bot ⊥ₒ in_refl),
-        λ hf. Submodule.CoFg.of_Finite ⦃finRM = hf⦄)
-
-pub mod Submodule where
-  pub mod Fg where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {S T : Submodule R M} where
-      -- If `S` and `T` are co-disjoint and `S` is FG, then `T` is CoFG.
-      pub CoFg-of_Codisjoint : (hST : Codisjoint S T) (hS : Fg S) → CoFg T
-      CoFg-of_Codisjoint hST hS =
-          Module.Finite.of_Surjective ⦃hM = Module.Finite.iff_Fg.1 hS⦄
-            (LinearMap.dom_restrict (mk_q T) S)
-            (simp (← LinearMap.range-eq-top, LinearMap.range-dom_restrict, map-mk_q-eq-top,
-              Codisjoint.eq-top (Codisjoint.symm hST)))
-
-      -- A complement of an FG submodule is CoFG.
-      pub CoFg-of_IsCompl : (hST : IsCompl S T) (hS : Fg S) → CoFg T
-      CoFg-of_IsCompl hST hS = search (CoFg-of_Codisjoint, IsCompl.codisjoint)
-
-  pub mod CoFg where
-    -- A submodule that contains a CoFG submodule is CoFG.
-    pub of_le {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ {S T : Submodule R M} (hT : S ≤ T) (hS : CoFg S)
-        → CoFg T
-    of_le {S} {T} hT hS =
-        let instance ihS = hS in
-        rw (← sup-eq_right.1 hT) (Module.Finite.equiv (quotient_quotient_equiv_quotient_sup S T))
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-      ⦃modRN : Module R N⦄ {f : M →ₗ⟨ R ⟩ N} where
-    -- The range of a linear map is FG if and only if the kernel is CoFG.
-    pub range-Fg_iff_ker-CoFg : Fg (LinearMap.range f) ↔ CoFg (LinearMap.ker f)
-    range-Fg_iff_ker-CoFg =
-        Iff.trans (Iff.symm Module.Finite.iff_Fg)
-          (Iff.symm (Module.Finite.equiv_iff (LinearMap.quot_ker_equiv_range f)))
-
-    pub range-Fg_iff_ker-CoFgᵖ : Fgᵖ (LinearMap.range f) ≡ CoFgᵖ (LinearMap.ker f)
-    range-Fg_iff_ker-CoFgᵖ = eqv range-Fg_iff_ker-CoFg
-
-  pub mod CoFg where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-      -- The kernel of a linear map into a noetherian module is CoFG.
-      pub ker {μ} :
-          {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
-          ⦃noeRN : IsNoetherian R N⦄ (f : M →ₗ⟨ R ⟩ N)
-          → CoFg (LinearMap.ker f)
-      ker f = range-Fg_iff_ker-CoFg.0 (IsNoetherian.noetherian _)
-
-      -- Over a noetherian ring the intersection of two CoFG submodules is CoFG.
-      pub inf : ⦃nrR : IsNoetherianRing R⦄ {S T : Submodule R M} (hS : CoFg S) (hT : CoFg T)
-          → CoFg (S ⊓ T)
-      inf {S} {T} hS hT =
-          subst CoFg
-            (LinearMap.ker-prod (mk_q S) (mk_q T) ∙ ap₂ (λ a b. a ⊓ b) (ker-mk_q S) (ker-mk_q T))
-            (ker
-              ⦃noeRN = is_noetherian_prod
-                ⦃noeRM = is_noetherian_of_is_noetherian_ring_of_finite _ _ ⦃finRM = hS⦄⦄
-                ⦃noeRN = is_noetherian_of_is_noetherian_ring_of_finite _ _ ⦃finRM = hT⦄⦄⦄
-              _)
-
-      -- Over a noetherian ring the infimum of a finite family of CoFG submodules is CoFG.
-      pub s_inf :
-          ⦃nrR : IsNoetherianRing R⦄ {s : Finset (Submodule R M)}
-          (hs : (S : Submodule R M) → S ∈ s → CoFg S)
-          → CoFg (Root.s_inf ⟦ s ⟧)
-      s_inf {s} hs = dec (
-          Finset.induction
-            {motive = λ s.
-              El ((∀ᵖ λ (S : Submodule R M). S ∈ᵖ s →ᵖ CoFgᵖ S) →ᵖ CoFgᵖ (Root.s_inf ⟦ s ⟧))}
-            (in_all λ _. enc (
-              subst CoFg (sym (ap Root.s_inf Finset.coe-empty ∙ s_inf-empty {α = Submodule R M}))
-                top))
-            (λ w t _ ih. in_all λ h.
-              let g : (S : Submodule R M) → S ∈ insert w t → CoFg S = dec h in
-              enc (
-                subst CoFg (sym (ap Root.s_inf (Finset.coe-insert w t) ∙ s_inf-insert)) (
-                  inf (g w (Finset.mem-insert.1 (or_inl refl))) (
-                    dec (
-                      ih
-                      ⬝ in_all
-                          λ S. in_all λ m. enc (g S (Finset.mem-insert.1 (or_inr (dec m)))))))))
-            s
-          ⬝ enc hs)
-
-      -- Over a noetherian ring the infimum of a finite family of CoFG submodules is CoFG.
-      pub s_inf_of_Finite :
-          ⦃nrR : IsNoetherianRing R⦄ {s : Set (Submodule R M)} (hs : Set.Finite s)
-          (hcofg : (S : Submodule R M) → S ∈ s → CoFg S)
-          → CoFg (Root.s_inf s)
-      s_inf_of_Finite hs hcofg =
-          subst (λ t. CoFg (Root.s_inf t)) (Set.Finite.coe-to_finset hs)
-            (s_inf λ S h. hcofg S ((Set.Finite.mem-to_finset hs).0 h))
-
--- ── rulesets
-pub ruleset simps = (Submodule.CoFg.top, Submodule.CoFg.of_Finite)

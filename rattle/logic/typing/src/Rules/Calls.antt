@@ -1,10 +1,60 @@
+
+
+
+
+
+
+
+                  λ π facts h. subst (λ n. Ensures n π) h (ensures π facts)))
+                observed_from_both {O = Ensures m} Γ.Facts (λ π. v π ≡ m)
+              mono itself (
+            ((X.token, [], []), X.post r, X.returned)
+            ((Γ.token, Γ.live, Γ.guards), fresult T Ensures r, X.carried)
+            (mono (first _) itself ⨾ whole_token Γ.most_guards λ i. (e i).0)
+            (mono itself (mono (along (λ (P : Assertion). P) λ i. (e i).2) itself));
+            choosing _ m (
+            ⨾ along mean λ i. (e i).1)
+          interchange _ _ _ _
+          ⨾ mono itself (ends_as_pair pair e.model (λ _. m) (operand_models rest) λ _. n)))
+        choosing _ (pair m n) (
+        finishing [ "alive", "thread", "result" ]
+        have [ "operands" ] [ "value", "same" ] itself
+        have [ "tools", "reserves" ] [ "alive" ]
+        have [ "value", "facts", "same" ] [ "result" ] (
+        m ← obtain "operands" (pop top ⨾ first _)
+        → Derivation X Γ (A, about (to_return r) in_function)
+        → IsOnTop Γ T r v []
+        → operand_in A source ≡ some (X.frame.result, r)
+        → Plain (Derivation X Γ (A, settled (to_return r) s)) (Before X Γ A (return source) s)
+        → Shows Γ (λ π. Ensures (v π) π)
+        → ◌≡◌ {A = TokenState × Formula × Assertion}
+        ⊢ valued (λ m. ffields (operand_types all) m (operand_values all)) (operand_models all)
+      it = λ ended. do
+      run = λ next. record { it = λ ended. (returning code).run (next.it ended) };
+      → mean (foperands all)
+    -- Every atom has ended, and the result is the one operand.
+    -- Storage ends after this, and then `by_return` follows.
+    by_return {T} {r} {v} Ensures top e ensures = record {
+    exact [ "this", "rest" ] (
+    from [ "this", "rest" ]
+    leave_function code = record {
+    m ← obtain "this" itself
+    n ← obtain "rest" (arguments_out rest)
+    pub by_return : {T : Name} {r : Value} {v : Later} (Ensures : Model → Ends → Type 𝓁)
+    pub leave_function : {s : Stack} {source : Operand} {r : Value}
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    }
+    }
+  arguments_out (e ∷ rest) = by do
+  arguments_out [] = valued_at (λ _. ftrue) nil
+  mod _ {X : Typing} {Γ : Context} {A : Assigned} where
+  pub arguments_out : (all : List Evaluated)
+-- A call's operands, and returning.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A call's operands, and returning.
-mod Calls {𝓁} where
-pub mod Callees
-pub mod Changes
+abbrev pub operand_models : List Evaluated → Later
+abbrev pub operand_types : List Evaluated → Name
+abbrev pub operand_values : List Evaluated → Values
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌⊢◌
 from RattleLanguage.Syntax use Operand, return
 from RattleLanguage.Value use Value, Values, next_value, no_values
@@ -15,7 +65,6 @@ from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Model use Model, nil, pair
 from RattleOwnership.Name {𝓁} use Name, args, nothing
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleSep.Statements.Control {𝓁} use Stack, about, in_function, settled, to_return
 from RattleSep.Statements.Steps {𝓁} use finishing, returning
 from RattleSep.Statements.Symbolic use Assigned, operand_in
@@ -34,62 +83,13 @@ from RattleTyping.Values {𝓁} use Later, ends_as_pair, valued, valued_at
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use subst, ◌≡◌
-
-abbrev pub operand_types : List Evaluated → Name
-operand_types [] = nothing
-operand_types (e ∷ rest) = args e.type (operand_types rest)
-
-abbrev pub operand_values : List Evaluated → Values
-operand_values [] = no_values
-operand_values (e ∷ rest) = next_value e.value (operand_values rest)
-
-abbrev pub operand_models : List Evaluated → Later
-operand_models [] π = nil
-operand_models (e ∷ rest) π = pair (e.model π) (operand_models rest π)
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  pub arguments_out : (all : List Evaluated)
-      → mean (foperands all)
-        ⊢ valued (λ m. ffields (operand_types all) m (operand_values all)) (operand_models all)
-  arguments_out [] = valued_at (λ _. ftrue) nil
-  arguments_out (e ∷ rest) = by do
-    from [ "this", "rest" ]
-    m ← obtain "this" itself
-    n ← obtain "rest" (arguments_out rest)
-    exact [ "this", "rest" ] (
-        choosing _ (pair m n) (
-          interchange _ _ _ _
-          ⨾ mono itself (ends_as_pair pair e.model (λ _. m) (operand_models rest) λ _. n)))
-
-  mod _ {X : Typing} {Γ : Context} {A : Assigned} where
-    -- Storage ends after this, and then `by_return` follows.
-    pub leave_function : {s : Stack} {source : Operand} {r : Value}
-        → operand_in A source ≡ some (X.frame.result, r)
-        → Plain (Derivation X Γ (A, settled (to_return r) s)) (Before X Γ A (return source) s)
-    leave_function code = record {
-      run = λ next. record { it = λ ended. (returning code).run (next.it ended) };
-    }
-
-    -- Every atom has ended, and the result is the one operand.
-    pub by_return : {T : Name} {r : Value} {v : Later} (Ensures : Model → Ends → Type 𝓁)
-        → IsOnTop Γ T r v []
-        → ◌≡◌ {A = TokenState × Formula × Assertion}
-            ((Γ.token, Γ.live, Γ.guards), fresult T Ensures r, X.carried)
-            ((X.token, [], []), X.post r, X.returned)
-        → Shows Γ (λ π. Ensures (v π) π)
-        → Derivation X Γ (A, about (to_return r) in_function)
-    by_return {T} {r} {v} Ensures top e ensures = record {
-      it = λ ended. do
-        m ← obtain "operands" (pop top ⨾ first _)
-        have [ "operands" ] [ "value", "same" ] itself
-        have [ "value", "facts", "same" ] [ "result" ] (
-            choosing _ m (
-              mono itself (
-                observed_from_both {O = Ensures m} Γ.Facts (λ π. v π ≡ m)
-                  λ π facts h. subst (λ n. Ensures n π) h (ensures π facts)))
-            ⨾ along mean λ i. (e i).1)
-        have [ "tools", "reserves" ] [ "alive" ]
-            (mono (first _) itself ⨾ whole_token Γ.most_guards λ i. (e i).0)
-        finishing [ "alive", "thread", "result" ]
-            (mono itself (mono (along (λ (P : Assertion). P) λ i. (e i).2) itself));
-    }
+mod Calls {𝓁} where
+operand_models (e ∷ rest) π = pair (e.model π) (operand_models rest π)
+operand_models [] π = nil
+operand_types (e ∷ rest) = args e.type (operand_types rest)
+operand_types [] = nothing
+operand_values (e ∷ rest) = next_value e.value (operand_values rest)
+operand_values [] = no_values
+pub mod Callees
+pub mod Changes

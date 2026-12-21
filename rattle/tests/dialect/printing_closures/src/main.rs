@@ -1,84 +1,84 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-use std::fmt::Debug;
 
-#[derive(Debug)]
-struct Log {
-    lines: Vec<u8>,
-}
 
-trait Counts: Debug {
-    fn bump(&mut self);
-}
 
-impl Counts for u8 {
-    fn bump(&mut self) {
-        *self += 1;
-    }
-}
 
-impl Log {
-    fn fill(&mut self) {
-        let mut add = |it| {
-            self.lines.push(it);
+
+
+
+
+
+
+            *count += 1;
+            println!("{count}");
             println!("{self:?}");
-        };
+            self.lines.push(it);
+        *self += 1;
         add(1);
         add(2);
-        self.lines.push(3);
-    }
-}
-
-fn of_a_vector(all: &mut Vec<u8>) {
-    let mut add = |it| {
         all.push(it);
+        all[index] = 0;
+        count.bump();
+        inner();
+        let mut add = |it| {
+        let mut inner = || {
         println!("{all:?}");
-    };
+        println!("{all:?}");
+        println!("{count:?}");
+        println!("{count}");
+        self.lines.push(3);
+        };
+        };
+    *count += 1;
     add(4);
     add(5);
     all.push(6);
-}
-
-fn of_a_slice(all: &mut [u8]) {
-    let mut clear = |index: usize| {
-        all[index] = 0;
-        println!("{all:?}");
-    };
-    clear(0);
     all[1] = 9;
-}
-
-fn of_a_dyn(count: &mut dyn Counts) {
-    let mut bump = || {
-        count.bump();
-        println!("{count:?}");
-    };
     bump();
+    clear(0);
     count.bump();
-}
-
-fn nested(count: &mut u8) {
-    let mut outer = || {
-        let mut inner = || {
-            *count += 1;
-            println!("{count}");
-        };
-        inner();
-        println!("{count}");
-    };
-    outer();
-    *count += 1;
-}
-
-fn main() {
-    let mut log = Log { lines: Vec::new() };
-    log.fill();
-    of_a_vector(&mut log.lines);
-    of_a_slice(&mut log.lines);
-
+    fn bump(&mut self) {
+    fn bump(&mut self);
+    fn fill(&mut self) {
+    let mut add = |it| {
+    let mut bump = || {
+    let mut clear = |index: usize| {
     let mut count = 0u8;
-    of_a_dyn(&mut count);
+    let mut log = Log { lines: Vec::new() };
+    let mut outer = || {
+    lines: Vec<u8>,
+    log.fill();
     nested(&mut count);
+    of_a_dyn(&mut count);
+    of_a_slice(&mut log.lines);
+    of_a_vector(&mut log.lines);
+    outer();
     println!("{log:?} {count}");
+    }
+    }
+    };
+    };
+    };
+    };
+#[derive(Debug)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+fn main() {
+fn nested(count: &mut u8) {
+fn of_a_dyn(count: &mut dyn Counts) {
+fn of_a_slice(all: &mut [u8]) {
+fn of_a_vector(all: &mut Vec<u8>) {
+impl Counts for u8 {
+impl Log {
+struct Log {
+trait Counts: Debug {
+use std::fmt::Debug;
+}
+}
+}
+}
+}
+}
+}
+}
 }

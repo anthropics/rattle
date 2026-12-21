@@ -1,26 +1,416 @@
--- Copyright (c) 2022 Kyle Miller. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kyle Miller
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            (or_inl (not-Finite.0 n, Nonempty.iff_ne-empty.1 nt)))
+                            (or_inr (not-Finite.0 n, Nonempty.iff_ne-empty.1 ns)))
+                          ((Infinite.image2 hfs hft).1
+                          ((Infinite.image2 hfs hft).1
+                          (suppose_not λ n. nt (not-Finite.0 n)))),
+                          hf),
+                          hf,
+                        Finite.prod (suppose_not λ n. ns (not-Finite.0 n))
+                        Infinite.unfold
+                        Infinite.unfold
+                      Set.Infinite.unfold h (
+                      suppose_not λ n.
+                    (Nonempty.iff_ne-empty.0 (Infinite.nonempty ht)))
+                    (Nonempty.iff_ne-empty.0 ht))
+                    (suppose_not λ n.
+                    λ nt. absurd (
+                  by_em (Infinite t) (λ ht. or_inr (ht, Nonempty.fst (nonempty h)))
+                  hf)),
+                  hf),
+                  or_elim e (Nonempty.iff_ne-empty.0 (Infinite.nonempty hs))
+                  or_elim e (Nonempty.iff_ne-empty.0 hs)
+                  or_inl
+                (and_congr (mem-to_finset hs) (and_congr (mem-to_finset hs) Iff.rfl)))))
+                Infinite.unfold (Infinite.prod_left (not-Finite.0 n) (Nonempty.iff_ne-empty.1 ne))
+                Infinite.unfold (Infinite.prod_right (not-Finite.0 n) (Nonempty.iff_ne-empty.1 ne))
+                λ e.
+                λ e.
+                λ ns.
+                λ nt.
+                λ x hx. in_and (mem-image_of_mem (λ a. a.0) hx) (mem-image_of_mem (λ a. a.1) hx)),
+              by_em (Infinite s) (λ hs. or_inl (hs, Nonempty.snd (nonempty h)))
+              by_em (t ≡ ∅) (λ e. or_inr (or_inr e))
+              Iff.trans Finset.mem-off_diag
+              or_elim h (λ p. Infinite.unfold hs p.0)
+              or_elim h (λ p. Infinite.unfold ht p.1)
+              Subset.fold
+              suppose_not λ ne.
+              suppose_not λ ne.
+              λ (ht, hn). obtain (Nonempty.unfold hn) λ a ha. image2_right ht ha (hft a ha))
+            (dec (Subset.fold λ a ha. in_ex (a, b) (in_and (in_and ha hb) in_refl)))
+            (dec (Subset.fold λ b hb. in_ex (a, b) (in_and (in_and ha hb) in_refl)))
+            (Iff.trans (Iff.symm mem-prod) (Iff.symm (mem-to_finset _))))
+            (Root.Set.Finite.image (λ x. f x.0 x.1) (Root.Set.to_finite (s ×ˢ t))))
+            (λ (hs, ht).
+            (λ (hs, ht). or_elim a (Infinite.unfold hs) (Nonempty.iff_ne-empty.0 ht))
+            by_em (Finite t) or_inl λ n. or_inr (
+            DFunLike.coe-Injective
+            Iff.symm (
+            or_elim h (λ (hs, hn). obtain (Nonempty.unfold hn) λ b hb. image2_left hs hb (hfs b hb))
+            λ (ht, hs).
+            λ (ht, hs). or_elim b (Infinite.unfold ht) (Nonempty.iff_ne-empty.0 hs))
+            λ h. (image (λ a. a.0) h, image (λ a. a.1) h))
+            λ h. or_elim h (λ p. prod_left p.0 p.1) λ p. prod_right p.0 p.1)
+            λ ns.
+            ⦃fint = to_subtype ht⦄⦄
+            ⦃finβ = Pi.finite ⦃finα = Finite.of_Injective ⟦ f ⟧ (injective f)⦄⦄ DFunLike.coe
+            ⦃ftα = Fintype.of_finite (PLift α)⦄ ⦃ftβ = λ a. Fintype.of_finite _⦄⦄⦄
+          (by_em (Finite s) or_inl λ n. or_inr (
+          (fintype_image (s ×ˢ t) λ x. f x.0 x.1)
+          (hfs : (b : β) → b ∈ t → InjOn (λ a. f a b) s) (hft : (a : α) → a ∈ s → InjOn (f a) t)
+          (s : Root.Set α) (t : Root.Set β) ⦃fins : Finite (↥ s)⦄ ⦃fint : Finite (↥ t)⦄
+          (λ h.
+          (λ h. subset (prod h.0 h.1) (
+          by_em (s ≡ ∅) (λ e. or_inr (or_inl e))
+          Finite.of_Injective {β = α → β}
+          Iff.trans (and_congr (mem-to_finset hs) (mem-to_finset ht))
+          Iff.trans mem-off_diag (
+          or_elim ((Infinite.image2 hfs hft).0 (not-Finite.0 nf))
+          or_elim (Infinite.prod.0 (not-Finite.0 nf))
+          rw (← Root.Set.image-prod f)
+          subset (image (λ p. p.0) h)
+          subset (image (λ p. p.1) h)
+          {a : α} (ht : Infinite t) (ha : a ∈ s) (hf : InjOn (f a) t) → Infinite (Set.image2 f s t)
+          {s : Set α} (hs : Finite s) → to_finset (off_diag hs) ≡ Finset.off_diag (to_finset hs)
+          {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α} {t : Set β} (hs : Finite s) (ht : Finite t)
+          {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α → β → γ) (s : Root.Set α) (t : Root.Set β)
+          λ _. simp (Finset.mem-off_diag, mem-to_finset, mem-off_diag) ↔_refl
+          λ _. simp (Finset.mem-product, mem-to_finset, mem-prod) ↔_refl
+          λ h.
+          → Finite ((λ a. a.0) '' s) × Finite ((λ a. a.1) '' s) ↔ Finite s
+          → Finite (↥ (Root.Set.image2 f s t))
+          → Finite (↥ (s ×ˢ t))
+          → Infinite (Set.image2 f s t)
+          → Infinite (Set.image2 f s t) ↔ Infinite s × Nonempty t ∨₁ Infinite t × Nonempty s
+          → to_finset hs ×ˢᶠ to_finset ht ≡ to_finset (prod hs ht)
+          ⦃fins : Finite (↥ s)⦄ ⦃fint : Finite (↥ t)⦄
+          ⦃fins = Up.Prod.Finite.Set.finite_image2 f s t ⦃fins = to_subtype hs⦄
+          ⦃fins = Up.Prod.Finite.Set.finite_prod s t ⦃fins = to_subtype hs⦄ ⦃fint = to_subtype ht⦄⦄
+          ⦃ftα = fintype ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄
+        (Equiv.pi_congr Equiv.plift λ a. Equiv.plift)
+        (h : Finite (s ×ˢ t)) where
+        (hs : Finite s) (ht : Finite t)
+        (in_all₃ λ e₁ e₂ h. in_eq (ext (DFunLike.congr_fun (out_eq h))))
+        (s : Set α) (t : Set β) ⦃hs : Fintype (↥ s)⦄ ⦃ht : Fintype (↥ t)⦄
+        (s : Set α) ⦃fts : Fintype (↥ s)⦄ → Fintype (↥ (off_diag s))
+        (λ h. Finite.of_subsingleton ⦃ssα = IsEmpty.subsingleton ⦃empα = h⦄⦄)
+        Eq.mpr (in_eq (ap (λ (x : Set γ). ⟨ Fintype (↥ x) ⟩) (sym (image-prod f))))
+        Fintype.of_finset (Finset.off_diag (to_finset s))
+        Fintype.of_finset (to_finset s ×ˢᶠ to_finset t)
+        to_finite (s ×ˢ t)
+        to_finite (Set.image2 f s t)
+        {s : Set α} {t : Set β} (f : α → β → γ) (hs : Finite s) (ht : Finite t)
+        {t : Set β} where
+        {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} (hs : Finite s) → Finite (Set.off_diag s)
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α} {t : Set β}
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+        {β : Type κ} ⦃cβ : Coded β⦄ (s : Set α) (t : Set β) ⦃fts : Fintype (↥ s)⦄
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dγ : DecidableEq γ⦄ (f : α → β → γ)
+        λ (a, b). suppose_not λ nf.
+        λ h. nonempty_elim h λ f.
+        λ h. suppose_not λ nf.
+        → Finite (s ×ˢ t)
+        → Finite (Set.image2 f s t)
+        → Fintype (↥ (image2 f s t))
+        → Fintype (↥ (s ×ˢ t))
+        ⦃cγ : Coded γ⦄ {f : α → β → γ} {s : Set α} {t : Set β} where
+        ⦃ftt : Fintype (↥ t)⦄
+        ⦃ftα = Prod.fintype α β ⦃ftα = Fintype.of_finite α⦄ ⦃ftβ = Fintype.of_finite β⦄⦄
+        ⦃h = Finite.of_fintype _
+      (hft : (a : α) → a ∈ s → InjOn (f a) t)
+      (λ hf.
+      (λ hf.
+      --
+      --
+      -- ### Finite instances
+      -- ### Infinite sets
+      -- ### Properties
+      -- `Subtype.finite` for subsets of a finite type.
+      -- additional `Finite` instance to be able to generally apply.
+      -- in `mathlib.Data.Set.Finite.Basic`. While every `Fintype` instance gives a `Finite`
+      -- instance, those instances that depend on `Fintype` or `Decidable` instances need an
+      -- Some set instances do not appear here since they are consequences of others, for example
+      -- There is seemingly some overlap between the following instances and the `Fintype` instances
+      Finite.of_equiv ((a : PLift α) → PLift (β (⟦ Equiv.plift {α = α} ⟧ a)))
+      Finite.of_equiv (β ≃ α) (mk symm symm L1 (LeftInverse.right_inverse {f = symm} {g = symm} L2))
+      Finite.of_Injective to_embedding
+      finite_image2 f s t = Root.Set.Finite.to_subtype (
+      finite_prod s t = of_equiv (↥ s × ↥ t) (Equiv.symm (Equiv.Set.prod s t))
+      image-fst-and-snd_iff =
+      image-prod, image-subset-image2_left, image-subset-image2_right, image-uncurry-prod
+      image2 hfs hft = (λ h. prod.0 (of_image _ (rw (← image-uncurry-prod) at h)),
+      image2, mem-image_of_mem, mem-off_diag, mem-prod, off_diag
+      image2_left hs hb hf = mono (image-subset-image2_left hb) (image hf hs)
+      image2_right ht ha hf = mono (image-subset-image2_right ha) (image hf ht)
+      instance pub finite_image2 {μ} :
+      instance pub finite_prod :
+      let L1 = in_all λ e. in_eq (symm_symm e) in
+      let L2 = in_all λ e. in_eq (symm_symm e) in
+      of_fintype (α × β)
+      of_Injective, of_Surjective, of_fintype, of_subsingleton
+      of_prod_left h' = obtain (Nonempty.unfold h') λ b hb.
+      of_prod_right h' = obtain (Nonempty.unfold h') λ a ha.
+      or_elim (IsEmpty.or-Nonempty (α ↪ β))
+      prod =
+      prod_left hs ht = fold λ h. Set.Infinite.unfold hs (Finite.of_prod_left h ht)
+      prod_right ht hs = fold λ h. Set.Infinite.unfold ht (Finite.of_prod_right h hs)
+      pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
+      pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image
+      pub image-fst-and-snd_iff {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {s : Set (α × β)}
+      pub image2 :
+      pub image2_left : {b : β} (hs : Infinite s) (hb : b ∈ t) (hf : InjOn (λ a. f a b) s)
+      pub image2_right :
+      pub of_prod_left : Nonempty t → Finite s
+      pub of_prod_right : Nonempty s → Finite t
+      pub prod : Infinite (s ×ˢ t) ↔ Infinite s × Nonempty t ∨₁ Infinite t × Nonempty s
+      pub prod_left : (hs : Infinite s) (ht : Nonempty t) → Infinite (s ×ˢ t)
+      pub prod_right : (ht : Infinite t) (hs : Nonempty s) → Infinite (s ×ˢ t)
+      pub to_finset-off_diag :
+      pub to_finset-prod {κ} :
+      to_finset-off_diag hs = Finset.ext λ x. Iff.trans (mem-to_finset _) (
+      to_finset-prod hs ht = Finset.ext λ p. Iff.trans Finset.mem-product (
+      unfolding Set Set.image Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding Set Set.image Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding Set Set.prod ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
+      {f : α → β → γ} {s : Set α} {t : Set β} (hfs : (b : β) → b ∈ t → InjOn (λ x. f x b) s)
+      {α : Type ℓ} ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃finαβ : Finite (α × β)⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α} {t : Set β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finα : Finite α⦄ → Finite (α ≃ β)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finα : Finite α⦄ ⦃finβ : Finite β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finα : Finite α⦄ ⦃finβ : Finite β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finβ : Finite β⦄ → Finite (α ↪ β)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finβ : Finite β⦄ → Finite (α ≃ β)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃neα : Nonempty α⦄ ⦃neβ : Nonempty β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃finα : Finite α⦄
+      {β : Type ℓ} ⦃cβ : Coded β⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃finαβ : Finite (α × β)⦄
+      λ (a, b). Finite.has_prod ⦃finα = a⦄ ⦃finβ = b⦄)
+      → Finite ((a : α) → β a)
+      → Finite (image2 f s t) ↔ Finite s × Finite t ∨₁ s ≡ ∅ ∨₁ t ≡ ∅
+      → Finite (s ×ˢ t) ↔ (Finite s ∨₁ t ≡ ∅) × (Finite t ∨₁ s ≡ ∅)
+      → Finite (α × β)
+      → Finite (α × β)
+      → Finite (α × β) ↔ Finite α × Finite β
+      → Finite (α ≃* β)
+      → Finite (α ≃* β)
+      → Finite (α ≃+ β)
+      → Finite (α ≃+ β)
+      → Finite α
+      → Finite β
+      ⦃finα : Finite α⦄
+      ⦃finα : Finite α⦄
+      ⦃finβ : (a : α) → Finite (β a)⦄
+      ⦃finβ : Finite β⦄
+      ⦃finβ : Finite β⦄
+      ⦃neα : Nonempty α⦄
+      ⦃neβ : Nonempty β⦄
+    -- ### Fintype instances
+    -- `image2 f s t` is `Fintype` if `s` and `t` are.
+    Add, Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Embedding-coded, Embedding-fun_like, Embedding-fun_like-coe, ◌↪◌
+    finite_prod as Finite-Set-finite_prod, finite_image2 as Finite-Set-finite_image2
+    fintype_image2 as Set-fintype_image2
+    fintype_image2 {γ} f s t =
+    fintype_off_diag s =
+    fintype_prod as Set-fintype_prod, fintype_off_diag as Set-fintype_off_diag,
+    fintype_prod s t =
+    image2 {s} {t} f hs ht =
+    in_refl, nonempty_elim, obtain, or_elim, or_inl, or_inr, out_eq, suppose_not, sym, ×_encodes,
+    instance abbrev pub fintype_image2 {κ μ} :
+    instance abbrev pub fintype_off_diag :
+    instance abbrev pub fintype_prod {κ} :
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+    Le-coded, Lt-coded, Max-coded, Min-coded, Mul, Mul-coded, NatCast-coded, Neg-coded, Nonempty,
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α}
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α} {t : Set β}
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    off_diag hs = grind (prod, subset, off_diag-subset-prod)
+    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes,
+    prod {s} {t} hs ht =
+    pub from mathlib.Basic.Finite.Defs.Set use to_finite
+    pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
+    pub from mathlib.Basic.Finite.Defs.Set.Infinite use fold, «unfold»
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, mem-to_finset, subset, to_finset
+    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use image, mono, nonempty, of_image
+    pub from mathlib.Data.Set.NAry.Set use image-prod
+    pub from mathlib.Data.Set.Operations.Set use image2
+    pub from mathlib.Data.Set.Prod.Set.Nonempty use fst, snd
+    pub from mathlib.Logic.Equiv.Set.Equiv.Set use prod
+    pub image2 {ℓ κ μ} :
+    pub mod Finite where
+    pub off_diag {ℓ} :
+    pub prod {ℓ κ} :
+    Unit-mere, VAdd-coded, Zero-coded, ap, by_em, dec, in_all, in_all₃, in_and, in_eq, in_ex,
+    ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ↔_refl,
+    ∃_encodes, ∅, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧, ⟨◌⟩
+  finite {α} {β} =
+  finite {α} {β} =
+  Finite-iff {α} {β} = (λ h. (Finite.prod_left β ⦃finαβ = h⦄, Finite.prod_right α ⦃finαβ = h⦄),
+  finite-image2 {s} {t} hfs hft =
+  finite-prod {s} {t} =
+  finite_left = grind (Finite.of_Injective, to_equiv-Injective)
+  finite_left = grind (Finite.of_Injective, to_equiv-Injective)
+  finite_left {α} {β} =
+  finite_right =
+  finite_right = grind (Finite.of_Injective, to_equiv-Injective)
+  finite_right = grind (Finite.of_Injective, to_equiv-Injective)
+  from Set use finite_prod as Set-finite_prod, finite_image2 as Set-finite_image2
+  has_pprod = of_equiv _ (Equiv.symm Equiv.pprod_equiv_prod_plift)
+  has_prod {α} {β} =
+  instance pub finite {ℓ κ} :
+  instance pub finite {ℓ κ} :
+  instance pub finite_left {ℓ κ} :
+  instance pub finite_left {ℓ κ} :
+  instance pub finite_left {ℓ κ} :
+  instance pub finite_right {ℓ κ} :
+  instance pub finite_right {ℓ κ} :
+  instance pub finite_right {ℓ κ} :
+  instance pub has_pprod {ℓ κ} :
+  instance pub has_prod {ℓ κ} :
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  prod_left {α} β = of_Surjective (λ (a : α × β). a.0) Prod.fst-Surjective
+  prod_right {β} α = of_Surjective (λ (a : α × β). a.1) Prod.snd-Surjective
+  pub Finite-iff {ℓ κ} :
+  pub finite-image2 {ℓ κ μ} :
+  pub finite-prod {ℓ κ} :
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use to_equiv-Injective
+  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use to_equiv-Injective
+  pub from mathlib.Basic.Finite.Defs.Finite use of_equiv
+  pub from mathlib.Basic.Finite.Defs.Set use Finite, Infinite, not-Finite, to_finite
+  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
+  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use subsingleton
+  pub from mathlib.Data.Finset.Defs.Finset use ext
+  pub from mathlib.Data.Finset.Prod.Finset use mem-off_diag, mem-product, off_diag
+  pub from mathlib.Data.Fintype.Defs.Fintype use of_finset
+  pub from mathlib.Data.Fintype.EquivFin.Finite use
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
+  pub from mathlib.Data.Fintype.Pi.Pi use fintype
+  pub from mathlib.Data.Fintype.Prod.Prod use fintype
+  pub from mathlib.Data.Fintype.Sets.Set use mem-to_finset, to_finset
+  pub from mathlib.Data.Prod.Basic.Prod use fst-Surjective, snd-Surjective
+  pub from mathlib.Data.Set.Defs use Set
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Finite.Basic.Set use fintype_image
+  pub from mathlib.Data.Set.NAry.Set use
+  pub from mathlib.Data.Set.Operations.Set use
+  pub from mathlib.Data.Set.Prod.Set use off_diag-subset-prod
+  pub from mathlib.Logic.Embedding.Basic.Embedding use injective
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr
+  pub from mathlib.Logic.Equiv.Defs.Equiv use ext, mk, plift, symm, symm_symm
+  pub from mathlib.Logic.Equiv.Prod.Equiv use pprod_equiv_prod_plift
+  pub mod Finite where
+  pub mod Finite where
+  pub mod Finite where
+  pub mod Infinite where
+  pub mod Infinite where
+  pub mod Infinite where
+  pub mod Nonempty where
+  pub mod Set where
+  pub mod Set where
+  pub mod Set where
+  pub mod Subset where
+  pub prod_left {ℓ κ} :
+  pub prod_right {ℓ κ} :
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image
+  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+  unfolding DFunLike.coe Injectiveᵖ
 --
 -- # Finiteness of products
-
+-- ### Constructors for `Set.Finite`
+-- Authors: Kyle Miller
+-- Copyright (c) 2022 Kyle Miller. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Algebra.Group.Equiv.Defs use AddEquiv-coded, MulEquiv-coded, ◌≃*◌, ◌≃+◌
 from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
 from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
 from mathlib.Base.Rat.Fraction use Frac-coded
 from mathlib.Base.Real.Cut use Real-coded
 from mathlib.Base.Solve use Below-encodes, Below-mere
 from mathlib.Base.Std.Lifts use PLift
-use mathlib.Basic.Finite as Up
 from mathlib.Basic.Finite.Defs use Finite, Finite-encodes, Finite-mere, PLift-finite
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.IsEmpty.Defs use IsEmpty-subsingleton
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Eq
 from mathlib.Core.Data.Function use Injectiveᵖ
 from mathlib.Core.Prelude use DecidableEq, PLift-coded, PProd-coded, Subtype-coded
 from mathlib.Core.PropLemmas use and_congr
@@ -36,436 +426,46 @@ from mathlib.Data.Set.Finite.Basic use Finite-Set-finite_image, Set-fintype_imag
 from mathlib.Data.Set.Operations use InjOn, ◌×ˢ◌
 from mathlib.Data.ULift use PLift-decidable_eq'
 from mathlib.Logic.Embedding.Basic use
-    Embedding-coded, Embedding-fun_like, Embedding-fun_like-coe, ◌↪◌
 from mathlib.Logic.Equiv.Defs use Equiv-coded, Equiv-equiv_like-coe
-use mathlib.Logic.Function.Basic.LeftInverse
 from mathlib.Prelude.Base use
-    Add, Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul, Mul-coded, NatCast-coded, Neg-coded, Nonempty,
-    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes,
-    Unit-mere, VAdd-coded, Zero-coded, ap, by_em, dec, in_all, in_all₃, in_and, in_eq, in_ex,
-    in_refl, nonempty_elim, obtain, or_elim, or_inl, or_inr, out_eq, suppose_not, sym, ×_encodes,
-    ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ↔_refl,
-    ∃_encodes, ∅, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧, ⟨◌⟩
 from std.Equiv use ◌≃◌
-use std.Logic.Iff
-pub mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use to_equiv-Injective
-pub mod Embedding where
-  pub from mathlib.Logic.Embedding.Basic.Embedding use injective
-
-pub mod Equiv where
-  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
-  pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr
-  pub from mathlib.Logic.Equiv.Defs.Equiv use ext, mk, plift, symm, symm_symm
-  pub from mathlib.Logic.Equiv.Prod.Equiv use pprod_equiv_prod_plift
-
-  pub mod Set where
-    pub from mathlib.Logic.Equiv.Set.Equiv.Set use prod
-
-pub mod Finite where
-  pub from mathlib.Basic.Finite.Defs.Finite use of_equiv
-  pub from mathlib.Data.Fintype.EquivFin.Finite use
-      of_Injective, of_Surjective, of_fintype, of_subsingleton
-
 mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use ext
-  pub from mathlib.Data.Finset.Prod.Finset use mem-off_diag, mem-product, off_diag
-
 mod Fintype where
-  pub from mathlib.Data.Fintype.Defs.Fintype use of_finset
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
-
 mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use subsingleton
-
-pub mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use to_equiv-Injective
-
-pub mod Pi where
-  pub from mathlib.Data.Fintype.Pi.Pi use fintype
-
-pub mod Prod where
-  pub from mathlib.Data.Fintype.Prod.Prod use fintype
-  pub from mathlib.Data.Prod.Basic.Prod use fst-Surjective, snd-Surjective
-
-pub mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, Infinite, not-Finite, to_finite
-  pub from mathlib.Data.Fintype.Sets.Set use mem-to_finset, to_finset
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Finite.Basic.Set use fintype_image
-  pub from mathlib.Data.Set.NAry.Set use
-      image-prod, image-subset-image2_left, image-subset-image2_right, image-uncurry-prod
-  pub from mathlib.Data.Set.Operations.Set use
-      image2, mem-image_of_mem, mem-off_diag, mem-prod, off_diag
-  pub from mathlib.Data.Set.Prod.Set use off_diag-subset-prod
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
-
-  pub mod Finite where
-    pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, mem-to_finset, subset, to_finset
-
-  pub mod Infinite where
-    pub from mathlib.Basic.Finite.Defs.Set.Infinite use fold, «unfold»
-    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use image, mono, nonempty, of_image
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-    pub from mathlib.Data.Set.Prod.Set.Nonempty use fst, snd
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
 mod Root where
-  pub from mathlib.Data.Set.Defs use Set
-
-  pub mod Set where
-    pub from mathlib.Data.Set.Operations.Set use image2
-    pub from mathlib.Data.Set.NAry.Set use image-prod
-    pub from mathlib.Basic.Finite.Defs.Set use to_finite
-
-    pub mod Finite where
-      pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
-      pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image
-
-pub mod Finite where
-  instance pub has_prod {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finα : Finite α⦄ ⦃finβ : Finite β⦄
-      → Finite (α × β)
-  has_prod {α} {β} =
-      of_fintype (α × β)
-        ⦃ftα = Prod.fintype α β ⦃ftα = Fintype.of_finite α⦄ ⦃ftβ = Fintype.of_finite β⦄⦄
-
-  instance pub has_pprod {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finα : Finite α⦄ ⦃finβ : Finite β⦄
-      → Finite (α × β)
-  has_pprod = of_equiv _ (Equiv.symm Equiv.pprod_equiv_prod_plift)
-
-  pub prod_left {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃finαβ : Finite (α × β)⦄
-      ⦃neβ : Nonempty β⦄
-      → Finite α
-  prod_left {α} β = of_Surjective (λ (a : α × β). a.0) Prod.fst-Surjective
-
-  pub prod_right {ℓ κ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃finαβ : Finite (α × β)⦄
-      ⦃neα : Nonempty α⦄
-      → Finite β
-  prod_right {β} α = of_Surjective (λ (a : α × β). a.1) Prod.snd-Surjective
-
-pub from Finite use has_prod as Finite-has_prod, has_pprod as Finite-has_pprod
-
-pub mod Prod where
-  pub Finite-iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃neα : Nonempty α⦄ ⦃neβ : Nonempty β⦄
-      → Finite (α × β) ↔ Finite α × Finite β
-  Finite-iff {α} {β} = (λ h. (Finite.prod_left β ⦃finαβ = h⦄, Finite.prod_right α ⦃finαβ = h⦄),
-      λ (a, b). Finite.has_prod ⦃finα = a⦄ ⦃finβ = b⦄)
-
-pub mod Pi where
-  instance pub finite {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃finα : Finite α⦄
-      ⦃finβ : (a : α) → Finite (β a)⦄
-      → Finite ((a : α) → β a)
-  finite {α} {β} =
-      Finite.of_equiv ((a : PLift α) → PLift (β (⟦ Equiv.plift {α = α} ⟧ a)))
-        ⦃h = Finite.of_fintype _
-          ⦃ftα = fintype ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄
-            ⦃ftα = Fintype.of_finite (PLift α)⦄ ⦃ftβ = λ a. Fintype.of_finite _⦄⦄⦄
-        (Equiv.pi_congr Equiv.plift λ a. Equiv.plift)
-
-pub from Pi use finite as Pi-finite
-
-pub mod Embedding where
-  instance pub finite {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finβ : Finite β⦄ → Finite (α ↪ β)
-  finite {α} {β} =
-      or_elim (IsEmpty.or-Nonempty (α ↪ β))
-        (λ h. Finite.of_subsingleton ⦃ssα = IsEmpty.subsingleton ⦃empα = h⦄⦄)
-        λ h. nonempty_elim h λ f.
-          Finite.of_Injective {β = α → β}
-            ⦃finβ = Pi.finite ⦃finα = Finite.of_Injective ⟦ f ⟧ (injective f)⦄⦄ DFunLike.coe
-            DFunLike.coe-Injective
-
-pub from Embedding use finite as Embedding-finite
-
-pub mod Equiv where
-  instance pub finite_right {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finβ : Finite β⦄ → Finite (α ≃ β)
-  unfolding DFunLike.coe Injectiveᵖ
-  finite_right =
-      Finite.of_Injective to_embedding
-        (in_all₃ λ e₁ e₂ h. in_eq (ext (DFunLike.congr_fun (out_eq h))))
-
-  instance pub finite_left {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finα : Finite α⦄ → Finite (α ≃ β)
-  finite_left {α} {β} =
-      let L1 = in_all λ e. in_eq (symm_symm e) in
-      let L2 = in_all λ e. in_eq (symm_symm e) in
-      Finite.of_equiv (β ≃ α) (mk symm symm L1 (LeftInverse.right_inverse {f = symm} {g = symm} L2))
-
-pub from Equiv use finite_right as Equiv-finite_right, finite_left as Equiv-finite_left
-
-pub mod MulEquiv where
-  instance pub finite_left {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
-      ⦃finα : Finite α⦄
-      → Finite (α ≃* β)
-  finite_left = grind (Finite.of_Injective, to_equiv-Injective)
-
-pub from MulEquiv use finite_left as MulEquiv-finite_left
-
-pub mod AddEquiv where
-  instance pub finite_left {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
-      ⦃finα : Finite α⦄
-      → Finite (α ≃+ β)
-  finite_left = grind (Finite.of_Injective, to_equiv-Injective)
-
 pub from AddEquiv use finite_left as AddEquiv-finite_left
-
-pub mod MulEquiv where
-  instance pub finite_right {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
-      ⦃finβ : Finite β⦄
-      → Finite (α ≃* β)
-  finite_right = grind (Finite.of_Injective, to_equiv-Injective)
-
-pub from MulEquiv use finite_right as MulEquiv-finite_right
-
-pub mod AddEquiv where
-  instance pub finite_right {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
-      ⦃finβ : Finite β⦄
-      → Finite (α ≃+ β)
-  finite_right = grind (Finite.of_Injective, to_equiv-Injective)
-
 pub from AddEquiv use finite_right as AddEquiv-finite_right
-
-pub mod Set where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- ### Fintype instances
-
-    instance abbrev pub fintype_prod {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ (s : Set α) (t : Set β) ⦃fts : Fintype (↥ s)⦄
-        ⦃ftt : Fintype (↥ t)⦄
-        → Fintype (↥ (s ×ˢ t))
-    fintype_prod s t =
-        Fintype.of_finset (to_finset s ×ˢᶠ to_finset t)
-          λ _. simp (Finset.mem-product, mem-to_finset, mem-prod) ↔_refl
-
-    instance abbrev pub fintype_off_diag :
-        (s : Set α) ⦃fts : Fintype (↥ s)⦄ → Fintype (↥ (off_diag s))
-    fintype_off_diag s =
-        Fintype.of_finset (Finset.off_diag (to_finset s))
-          λ _. simp (Finset.mem-off_diag, mem-to_finset, mem-off_diag) ↔_refl
-
-    -- `image2 f s t` is `Fintype` if `s` and `t` are.
-    instance abbrev pub fintype_image2 {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dγ : DecidableEq γ⦄ (f : α → β → γ)
-        (s : Set α) (t : Set β) ⦃hs : Fintype (↥ s)⦄ ⦃ht : Fintype (↥ t)⦄
-        → Fintype (↥ (image2 f s t))
-    fintype_image2 {γ} f s t =
-        Eq.mpr (in_eq (ap (λ (x : Set γ). ⟨ Fintype (↥ x) ⟩) (sym (image-prod f))))
-          (fintype_image (s ×ˢ t) λ x. f x.0 x.1)
-
-pub from Set use
-    fintype_prod as Set-fintype_prod, fintype_off_diag as Set-fintype_off_diag,
-    fintype_image2 as Set-fintype_image2
-
-pub mod Finite where
-  pub mod Set where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      -- ### Finite instances
-      --
-      -- There is seemingly some overlap between the following instances and the `Fintype` instances
-      -- in `mathlib.Data.Set.Finite.Basic`. While every `Fintype` instance gives a `Finite`
-      -- instance, those instances that depend on `Fintype` or `Decidable` instances need an
-      -- additional `Finite` instance to be able to generally apply.
-      --
-      -- Some set instances do not appear here since they are consequences of others, for example
-      -- `Subtype.finite` for subsets of a finite type.
-
-      instance pub finite_prod :
-          (s : Root.Set α) (t : Root.Set β) ⦃fins : Finite (↥ s)⦄ ⦃fint : Finite (↥ t)⦄
-          → Finite (↥ (s ×ˢ t))
-      finite_prod s t = of_equiv (↥ s × ↥ t) (Equiv.symm (Equiv.Set.prod s t))
-
-      instance pub finite_image2 {μ} :
-          {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α → β → γ) (s : Root.Set α) (t : Root.Set β)
-          ⦃fins : Finite (↥ s)⦄ ⦃fint : Finite (↥ t)⦄
-          → Finite (↥ (Root.Set.image2 f s t))
-      finite_image2 f s t = Root.Set.Finite.to_subtype (
-          rw (← Root.Set.image-prod f)
-            (Root.Set.Finite.image (λ x. f x.0 x.1) (Root.Set.to_finite (s ×ˢ t))))
-
-  from Set use finite_prod as Set-finite_prod, finite_image2 as Set-finite_image2
-
+pub from Embedding use finite as Embedding-finite
+pub from Equiv use finite_right as Equiv-finite_right, finite_left as Equiv-finite_left
+pub from Finite use has_prod as Finite-has_prod, has_pprod as Finite-has_pprod
 pub from Finite.Set use
-    finite_prod as Finite-Set-finite_prod, finite_image2 as Finite-Set-finite_image2
-
--- ### Constructors for `Set.Finite`
-
+pub from MulEquiv use finite_left as MulEquiv-finite_left
+pub from MulEquiv use finite_right as MulEquiv-finite_right
+pub from Pi use finite as Pi-finite
+pub from Set use
+pub mod AddEquiv where
+pub mod AddEquiv where
+pub mod AddEquiv where
+pub mod Embedding where
+pub mod Embedding where
+pub mod Equiv where
+pub mod Equiv where
+pub mod Finite where
+pub mod Finite where
+pub mod Finite where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod MulEquiv where
+pub mod Pi where
+pub mod Pi where
+pub mod Prod where
+pub mod Prod where
 pub mod Set where
-  pub mod Finite where
-    pub prod {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α} {t : Set β}
-        (hs : Finite s) (ht : Finite t)
-        → Finite (s ×ˢ t)
-    prod {s} {t} hs ht =
-        to_finite (s ×ˢ t)
-          ⦃fins = Up.Prod.Finite.Set.finite_prod s t ⦃fins = to_subtype hs⦄ ⦃fint = to_subtype ht⦄⦄
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α} {t : Set β}
-        (h : Finite (s ×ˢ t)) where
-      pub of_prod_left : Nonempty t → Finite s
-      unfolding Set Set.image Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
-      of_prod_left h' = obtain (Nonempty.unfold h') λ b hb.
-          subset (image (λ p. p.0) h)
-            (dec (Subset.fold λ a ha. in_ex (a, b) (in_and (in_and ha hb) in_refl)))
-
-      pub of_prod_right : Nonempty s → Finite t
-      unfolding Set Set.image Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
-      of_prod_right h' = obtain (Nonempty.unfold h') λ a ha.
-          subset (image (λ p. p.1) h)
-            (dec (Subset.fold λ b hb. in_ex (a, b) (in_and (in_and ha hb) in_refl)))
-
-  pub mod Infinite where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α}
-        {t : Set β} where
-      pub prod_left : (hs : Infinite s) (ht : Nonempty t) → Infinite (s ×ˢ t)
-      prod_left hs ht = fold λ h. Set.Infinite.unfold hs (Finite.of_prod_left h ht)
-
-      pub prod_right : (ht : Infinite t) (hs : Nonempty s) → Infinite (s ×ˢ t)
-      prod_right ht hs = fold λ h. Set.Infinite.unfold ht (Finite.of_prod_right h hs)
-
-      pub prod : Infinite (s ×ˢ t) ↔ Infinite s × Nonempty t ∨₁ Infinite t × Nonempty s
-      prod =
-          (λ h.
-              by_em (Infinite s) (λ hs. or_inl (hs, Nonempty.snd (nonempty h)))
-                λ ns.
-                  by_em (Infinite t) (λ ht. or_inr (ht, Nonempty.fst (nonempty h)))
-                    λ nt. absurd (
-                      Set.Infinite.unfold h (
-                        Finite.prod (suppose_not λ n. ns (not-Finite.0 n))
-                          (suppose_not λ n. nt (not-Finite.0 n)))),
-            λ h. or_elim h (λ p. prod_left p.0 p.1) λ p. prod_right p.0 p.1)
-
-  pub finite-prod {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α} {t : Set β}
-      → Finite (s ×ˢ t) ↔ (Finite s ∨₁ t ≡ ∅) × (Finite t ∨₁ s ≡ ∅)
-  finite-prod {s} {t} =
-      (λ hf.
-          (by_em (Finite s) or_inl λ n. or_inr (
-              suppose_not λ ne.
-                Infinite.unfold (Infinite.prod_left (not-Finite.0 n) (Nonempty.iff_ne-empty.1 ne))
-                  hf),
-            by_em (Finite t) or_inl λ n. or_inr (
-              suppose_not λ ne.
-                Infinite.unfold (Infinite.prod_right (not-Finite.0 n) (Nonempty.iff_ne-empty.1 ne))
-                  hf)),
-        λ (a, b). suppose_not λ nf.
-          or_elim (Infinite.prod.0 (not-Finite.0 nf))
-            (λ (hs, ht). or_elim a (Infinite.unfold hs) (Nonempty.iff_ne-empty.0 ht))
-            λ (ht, hs). or_elim b (Infinite.unfold ht) (Nonempty.iff_ne-empty.0 hs))
-
-  pub mod Finite where
-    pub off_diag {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} (hs : Finite s) → Finite (Set.off_diag s)
-    off_diag hs = grind (prod, subset, off_diag-subset-prod)
-
-    pub image2 {ℓ κ μ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-        {s : Set α} {t : Set β} (f : α → β → γ) (hs : Finite s) (ht : Finite t)
-        → Finite (Set.image2 f s t)
-    image2 {s} {t} f hs ht =
-        to_finite (Set.image2 f s t)
-          ⦃fins = Up.Prod.Finite.Set.finite_image2 f s t ⦃fins = to_subtype hs⦄
-            ⦃fint = to_subtype ht⦄⦄
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      -- ### Properties
-
-      pub to_finset-prod {κ} :
-          {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α} {t : Set β} (hs : Finite s) (ht : Finite t)
-          → to_finset hs ×ˢᶠ to_finset ht ≡ to_finset (prod hs ht)
-      to_finset-prod hs ht = Finset.ext λ p. Iff.trans Finset.mem-product (
-          Iff.trans (and_congr (mem-to_finset hs) (mem-to_finset ht))
-            (Iff.trans (Iff.symm mem-prod) (Iff.symm (mem-to_finset _))))
-
-      pub to_finset-off_diag :
-          {s : Set α} (hs : Finite s) → to_finset (off_diag hs) ≡ Finset.off_diag (to_finset hs)
-      to_finset-off_diag hs = Finset.ext λ x. Iff.trans (mem-to_finset _) (
-          Iff.trans mem-off_diag (
-            Iff.symm (
-              Iff.trans Finset.mem-off_diag
-                (and_congr (mem-to_finset hs) (and_congr (mem-to_finset hs) Iff.rfl)))))
-
-      pub image-fst-and-snd_iff {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {s : Set (α × β)}
-          → Finite ((λ a. a.0) '' s) × Finite ((λ a. a.1) '' s) ↔ Finite s
-      unfolding Set Set.prod ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
-      image-fst-and-snd_iff =
-          (λ h. subset (prod h.0 h.1) (
-              Subset.fold
-                λ x hx. in_and (mem-image_of_mem (λ a. a.0) hx) (mem-image_of_mem (λ a. a.1) hx)),
-            λ h. (image (λ a. a.0) h, image (λ a. a.1) h))
-
-  pub mod Infinite where
-    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-        ⦃cγ : Coded γ⦄ {f : α → β → γ} {s : Set α} {t : Set β} where
-      -- ### Infinite sets
-
-      pub image2_left : {b : β} (hs : Infinite s) (hb : b ∈ t) (hf : InjOn (λ a. f a b) s)
-          → Infinite (Set.image2 f s t)
-      image2_left hs hb hf = mono (image-subset-image2_left hb) (image hf hs)
-
-      pub image2_right :
-          {a : α} (ht : Infinite t) (ha : a ∈ s) (hf : InjOn (f a) t) → Infinite (Set.image2 f s t)
-      image2_right ht ha hf = mono (image-subset-image2_right ha) (image hf ht)
-
-      pub image2 :
-          (hfs : (b : β) → b ∈ t → InjOn (λ a. f a b) s) (hft : (a : α) → a ∈ s → InjOn (f a) t)
-          → Infinite (Set.image2 f s t) ↔ Infinite s × Nonempty t ∨₁ Infinite t × Nonempty s
-      image2 hfs hft = (λ h. prod.0 (of_image _ (rw (← image-uncurry-prod) at h)),
-          λ h.
-            or_elim h (λ (hs, hn). obtain (Nonempty.unfold hn) λ b hb. image2_left hs hb (hfs b hb))
-              λ (ht, hn). obtain (Nonempty.unfold hn) λ a ha. image2_right ht ha (hft a ha))
-
-  pub finite-image2 {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {f : α → β → γ} {s : Set α} {t : Set β} (hfs : (b : β) → b ∈ t → InjOn (λ x. f x b) s)
-      (hft : (a : α) → a ∈ s → InjOn (f a) t)
-      → Finite (image2 f s t) ↔ Finite s × Finite t ∨₁ s ≡ ∅ ∨₁ t ≡ ∅
-  finite-image2 {s} {t} hfs hft =
-      (λ hf.
-          by_em (s ≡ ∅) (λ e. or_inr (or_inl e))
-            λ ns.
-              by_em (t ≡ ∅) (λ e. or_inr (or_inr e))
-                λ nt.
-                  or_inl
-                    (suppose_not λ n.
-                        Infinite.unfold
-                          ((Infinite.image2 hfs hft).1
-                            (or_inl (not-Finite.0 n, Nonempty.iff_ne-empty.1 nt)))
-                          hf,
-                      suppose_not λ n.
-                        Infinite.unfold
-                          ((Infinite.image2 hfs hft).1
-                            (or_inr (not-Finite.0 n, Nonempty.iff_ne-empty.1 ns)))
-                          hf),
-        λ h. suppose_not λ nf.
-          or_elim ((Infinite.image2 hfs hft).0 (not-Finite.0 nf))
-            (λ (hs, ht).
-              or_elim h (λ p. Infinite.unfold hs p.0)
-                λ e.
-                  or_elim e (Nonempty.iff_ne-empty.0 (Infinite.nonempty hs))
-                    (Nonempty.iff_ne-empty.0 ht))
-            λ (ht, hs).
-              or_elim h (λ p. Infinite.unfold ht p.1)
-                λ e.
-                  or_elim e (Nonempty.iff_ne-empty.0 hs)
-                    (Nonempty.iff_ne-empty.0 (Infinite.nonempty ht)))
+pub mod Set where
+pub mod Set where
+use mathlib.Basic.Finite as Up
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Eq
+use mathlib.Logic.Function.Basic.LeftInverse
+use std.Logic.Iff

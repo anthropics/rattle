@@ -1,52 +1,52 @@
+
+
+
+
+          (index a b : ℕ)
+          (index argument : ℕ)
+          → Embeds now.self.now.terms.now a b;
+          → get_elem? now.arguments.now index ≡ Some argument
+          → get_elem? now.other.now.arguments index ≡ Some b
+          → get_elem? now.own.now.arguments index ≡ Some a
+          → index < index-at
+          → index < index-at
+          → ¬ (Embeds now.self.now.terms.now now.inner argument);
+        now.index
+        now.index
+        λ index-at.
+        λ index-at.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+    first : (rest : List (ℕ × ℕ)) × (now.waiting ++ [ now.pair ] ≡ (now.inner, now.outer) ∷ rest);
+    goal.terms-embedding-impl-Embeddings-x-a-find_inside-given {0}
+    goal.terms-embedding-impl-Embeddings-x-a-match_arguments-given {0}
+    goal.terms-embedding-impl-Embeddings-x-a-search-given {0}
+    pair : AreAwaited now.args.self.old.terms.now now.pair;
+    right : IsRightFor now.args.self.old.terms.now now.self.old;
+    waiting : All (AreAwaited now.args.self.old.terms.now) now.waiting;
+  loop-index = λ now.
+  loop-index = λ now.
+  pairs = λ now. record {
+  };
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Embedding {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Steps.Embedding use AreAwaited, Embeds, IsRightFor
-from RattleLemmas.Quantifiers use All
+abbrev pub terms-embedding-impl-Embeddings-x-a-find_inside :
+abbrev pub terms-embedding-impl-Embeddings-x-a-match_arguments :
+abbrev pub terms-embedding-impl-Embeddings-x-a-search :
 from native.List use get_elem?
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.mir_optimizer.specs.Steps.Embedding use AreAwaited, Embeds, IsRightFor
+from RattleGenerated.Prelude use ThisTarget
+from RattleLemmas.Quantifiers use All
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use some as Some
 from std.Path use ◌≡◌
-
-abbrev pub terms-embedding-impl-Embeddings-x-a-find_inside :
-    goal.terms-embedding-impl-Embeddings-x-a-find_inside-given {0}
+mod Embedding {𝓁} ⦃this_target : ThisTarget⦄ where
 terms-embedding-impl-Embeddings-x-a-find_inside = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (index argument : ℕ)
-          → index < index-at
-          → get_elem? now.arguments.now index ≡ Some argument
-          → ¬ (Embeds now.self.now.terms.now now.inner argument);
-}
-
-abbrev pub terms-embedding-impl-Embeddings-x-a-match_arguments :
-    goal.terms-embedding-impl-Embeddings-x-a-match_arguments-given {0}
 terms-embedding-impl-Embeddings-x-a-match_arguments = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (index a b : ℕ)
-          → index < index-at
-          → get_elem? now.own.now.arguments index ≡ Some a
-          → get_elem? now.other.now.arguments index ≡ Some b
-          → Embeds now.self.now.terms.now a b;
-}
-
-abbrev pub terms-embedding-impl-Embeddings-x-a-search :
-    goal.terms-embedding-impl-Embeddings-x-a-search-given {0}
 terms-embedding-impl-Embeddings-x-a-search = record {
-  pairs = λ now. record {
-    right : IsRightFor now.args.self.old.terms.now now.self.old;
-    pair : AreAwaited now.args.self.old.terms.now now.pair;
-    waiting : All (AreAwaited now.args.self.old.terms.now) now.waiting;
-    first : (rest : List (ℕ × ℕ)) × (now.waiting ++ [ now.pair ] ≡ (now.inner, now.outer) ∷ rest);
-  };
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.mir_optimizer.crate.given {𝓁} as goal
+}
+}
 }

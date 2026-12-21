@@ -1,1006 +1,1006 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
--- Modified by Anthropic, 2026-12-13
---
--- # The category of finite Boolean algebras
---
--- This file defines `FinBoolAlg`, the category of finite Boolean algebras.
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, HasForget₂-forget₂, forget₂⟨◌⟩
-from mathlib.CategoryTheory.FintypeCat use FintypeCat, FintypeCatᶜ
-use mathlib.CategoryTheory.FintypeCat.FintypeCat
-use mathlib.CategoryTheory.Functor.FullyFaithful.Functor
-from mathlib.CategoryTheory.InducedCategory use
-    InducedCategory-Hom-coded, InducedCategory-faithful', InducedCategory-full', induced_functor'
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-    concrete_category-coe as TypeCat-Fun-concrete_category-coe
-from mathlib.Data.Fintype.Powerset use Set-fintype
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.BooleanAlgebra.Defs use
-    BooleanAlgebra, BooleanAlgebra-to_bounded_order, BooleanAlgebra-to_distrib_lattice,
-    PUnit-boolean_algebra
-from mathlib.Order.Category.BoolAlg use
-    BoolAlg, BoolAlg-carrier, BoolAlg-carrier-coded, BoolAlg-carrier-type, BoolAlg-category,
-    BoolAlg-coded, BoolAlg-concrete_category, BoolAlg-concrete_category-coe, BoolAlg-str
-use mathlib.Order.Category.BoolAlg.BoolAlg
-from mathlib.Order.Category.DistLat use DistLat-carrier, DistLat-carrier-type, DistLat-str
-from mathlib.Order.Category.FinBddDistLat use
-    FinBddDistLat, FinBddDistLat-category, FinBddDistLat-coded, FinBddDistLat-concrete_category
-use mathlib.Order.Category.FinBddDistLat.FinBddDistLat
-from mathlib.Order.Category.FinPartOrd use
-    FinPartOrd, FinPartOrd-coded, FinPartOrd-concrete_category, FinPartOrd-large_category
-use mathlib.Order.Category.FinPartOrd.FinPartOrd
-from mathlib.Order.Category.PartOrd use
-    PartOrd, PartOrd-carrier, PartOrd-carrier-coded, PartOrd-carrier-type,
-    PartOrd-carrier-wrap-cast, PartOrd-category, PartOrd-str
-use mathlib.Order.Category.PartOrd.PartOrd
-use mathlib.Order.Defs.Lattice.Lattice
-from mathlib.Order.Heyting.Hom use
-    CoheytingHomClass-to_bounded_lattice_hom_class, OrderIsoClass-to_coheyting_hom_class
-use mathlib.Order.Hom.Basic.OrderHom
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Hom.Bounded use BoundedOrderHomClass-to_rel_hom_class, map-bot, map-top
-from mathlib.Order.Hom.BoundedLattice use
-    BoundedLatticeHom, BoundedLatticeHom-bounded_lattice_hom_class, BoundedLatticeHom-coded,
-    BoundedLatticeHom-fun_like, BoundedLatticeHom-fun_like-coe,
-    BoundedLatticeHomClass-to_bounded_order_hom_class, BoundedLatticeHomClass-to_inf_top_hom_class,
-    BoundedLatticeHomClass-to_sup_bot_hom_class, InfTopHomClass-to_inf_hom_class,
-    InfTopHomClass-to_top_hom_class, SupBotHomClass-to_bot_hom_class,
-    SupBotHomClass-to_sup_hom_class,
-    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot',
-    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf',
-    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup',
-    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top'
-use mathlib.Order.Hom.BoundedLattice.BoundedLatticeHom
-from mathlib.Order.Hom.CompleteLattice use
-    CompleteLatticeHom-coded, CompleteLatticeHom-complete_lattice_hom_class,
-    CompleteLatticeHom-fun_like, CompleteLatticeHom-fun_like-coe,
-    CompleteLatticeHomClass-to_bounded_lattice_hom_class
-use mathlib.Order.Hom.CompleteLattice.CompleteLatticeHom
-from mathlib.Order.Hom.Lattice use map-inf, map-sup
-use mathlib.Order.Hom.Lattice.InfHom
-use mathlib.Order.Hom.Lattice.LatticeHom
-use mathlib.Order.Hom.Lattice.SupHom
-use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Prelude.Base use
-    Coded, PUnit, codes, enc, in_all₃, in_eq, in_refl, law, out_eq, recode, refl, ⇑, ⇓, ↥₁◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, BooleanAlgebra-to_biheyting_algebra,
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    CoheytingAlgebra-to_generalized_coheyting_algebra,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_lattice, Equiv-equiv_like-coe,
-    Finiteᵖ, Finset, Finset-set_like, Fintype, Fintype-coded, FunLike,
-    GeneralizedCoheytingAlgebra-to_lattice, Inhabited, Injectiveᵖ, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, OrderBot-to_bot, OrderDual, OrderDual-boolean_algebra,
-    OrderDual-bounded_order, OrderDual-coded, OrderDual-fintype, OrderDual-lattice,
-    OrderHom-fun_like, OrderHom-fun_like-coe, OrderIso-equiv_like, OrderIso-fun_like,
-    OrderIso-fun_like-coe, OrderIso-order_iso_class, OrderTop-to_top, PUnit-fintype, PartialOrder,
-    RelIso-coded, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
-    SemilatticeSup-to_partial_order, Set, Set-boolean_algebra, Set-complete_atomic_boolean_algebra,
-    SetLike-has_membership, ◌ᵒᵈ, ◌ᵒᵖ₀, ◌→o◌, ◌≃o◌
-from mathlib.Prelude.Category use
-    Category-opposite, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
-    ConcreteCategory, ConcreteCategory-of_hom, Functor-coded, LargeCategory,
-    ObjectProperty-FullSubcategory-category, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category, TypeCat-Fun-fun_like-coe, types, 𝟙ˡ, 𝟭,
-    hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅◌, ◌≌◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶◌, ◌⥤◌
-pub mod Fintype where
-  pub from mathlib.Data.Fintype.Defs.Fintype use coded
-mod InducedCategory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory use
-      concrete_category-comp_apply, concrete_category-comp_apply'
-  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use
-      category, faithful, full, hom_mk, category', hom_mk', full', faithful'
 
-mod ObjectProperty where
-  pub mod FullSubcategory where
-    pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ObjectProperty.FullSubcategory use
-        concrete_category
 
-pub mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded
 
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
 
--- The category of finite Boolean algebras with bounded lattice morphisms.
-pub record FinBoolAlg {ℓ} : Type (ℓ + 1) where
-  pub to_bool_alg : BoolAlg {ℓ}
-  pub open to_bool_alg use *
-  pub is_fintype : Fintype (↥₁ to_bool_alg)
 
-pub mod FinBoolAlg where
-  instance pub coded {ℓ} : Coded (FinBoolAlg {ℓ})
-  coded = hlevel (codes, BoolAlg.coded, BoolAlg.carrier-coded, Fintype.coded)
 
-pub from FinBoolAlg use coded as FinBoolAlg-coded
 
-pub mod Fintype where
-  unfoldable abbrev pub cast_bool_alg_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ (x : Finset α)
-      → Finset (↥₁ (BoolAlg.of ⟨ α ⟩))
-  unfolding BoolAlg-carrier
-  cast_bool_alg_of x = x
 
-  pub via_of_bool_alg-complete {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ (x : Fintype α)
-      (x' : ↥₁ (BoolAlg.of ⟨ α ⟩))
-      → x' ∈ cast_bool_alg_of x.elems
-  unfolding BoolAlg-carrier
-  via_of_bool_alg-complete x = x.complete'
 
-  abbrev pub via_of_bool_alg {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ (x : Fintype α)
-      → Fintype (↥₁ (BoolAlg.of ⟨ α ⟩))
-  via_of_bool_alg x = record {
-    elems = cast_bool_alg_of x.elems;
-    complete' = via_of_bool_alg-complete x;
-  }
 
-pub mod FinBoolAlg where
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ ⦃ftα : Fintype α⦄ where
-    -- Construct a bundled `FinBoolAlg` from `BooleanAlgebra` + `Fintype`.
-    abbrev pub of : FinBoolAlg {ℓ}
-    of = record {
-      to_bool_alg = record { carrier = ⟨ α ⟩; str = algα };
-      is_fintype = Fintype.via_of_bool_alg ftα;
-    }
 
-    pub coe_of : ⟨ ↥₁ of.to_bool_alg ⟩ ≡ ⟨ α ⟩
-    unfolding BoolAlg-carrier
-    coe_of = refl
 
-  instance abbrev pub inhabited {ℓ} : Inhabited (FinBoolAlg {ℓ})
-  inhabited = record { default = of PUnit }
 
-  instance abbrev pub large_category {ℓ} : LargeCategory (FinBoolAlg {ℓ})
-  large_category = InducedCategory.category' ⦃𝒟 = BoolAlg.category⦄ {F = λ a. a.to_bool_alg}
 
-  pub concrete_category-of_hom-hom {ℓ} : (X Y : FinBoolAlg {ℓ}) (f : X ⟶ Y)
-      → InducedCategory.hom_mk' (
-          ConcreteCategory-of_hom
-            ⌜ BoolAlg {ℓ} ⌝
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                          set_preimage₁))
+                                        coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                                        set_preimage₁))
+                                        set_preimage₁)));
+                                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
+                                      (SupHom.mk s₂ (
+                                      coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                                      set_preimage₁))
+                                      set_preimage₁)));
+                                      {β = Set Y.obj.carrier} set_preimage₁;
+                                    (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
+                                    (SupHom.mk s₂ (
+                                    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                                    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                                    LatticeHom.mk
+                                    set_preimage₁)));
+                                    {β = Set X.obj.carrier} set_preimage₁;
+                                  (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
+                                  (OrderIso.symm e)))
+                                  (SupHom.mk s₂ (
+                                  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                                  LatticeHom.mk
+                                  {β = Set X.obj.carrier} set_preimage₁;
+                                (OrderIso.symm e)))
+                                (OrderIso.symm e))));
+                                coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                                coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                                coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e))
+                                e)));
+                                LatticeHom.mk
+                                map_sup'' =
+                                to_fun = s₂;
+                              (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
+                              (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
+                              (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e))
+                              (OrderIso.symm e))));
+                              (OrderIso.symm e);
+                              (SupHom.mk ⟦ e ⟧ (
+                              (SupHom.mk ⟦ OrderIso.symm e ⟧ (
+                              coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                              map_inf'' = recode (LatticeHom.map-inf' (
+                              map_sup'' =
+                              to_fun = s₂;
+                              to_sup_hom = record {
+                              {β = ↥₁ α.to_bool_alg}
+                              {β = ↥₁ β.to_bool_alg} e;
+                              };
+                              ⟦ e ⟧
+                            (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
+                            (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' e)));
+                            (OrderIso.symm e);
+                            (SupHom.mk
+                            (SupHom.mk ⟦ OrderIso.symm e ⟧ (
+                            coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                            coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                            LatticeHom.mk
+                            LatticeHom.mk
+                            let s₂ = ⟦ set_preimage₁ ⟧ in
+                            map_inf'' = recode (LatticeHom.map-inf' (
+                            map_sup'' =
+                            record {
+                            to_fun = s₂;
+                            to_sup_hom = record {
+                            {β = ↥₁ α.to_bool_alg}
+                            {β = ↥₁ β.to_bool_alg} e;
+                            };
+                            };
+                          coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                          coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                          LatticeHom.mk
+                          LatticeHom.mk
+                          let s₂ = ⟦ set_preimage₁ ⟧ in
+                          map_inf'' = recode (LatticeHom.map-inf' (
+                          record {
+                          to_sup_hom = record {
+                          };
+                          };
+                          ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧)))
+                        CompleteLatticeHom.set_preimage
+                        let s₂ = ⟦ set_preimage₁ ⟧ in
+                        map_bot'' = in_eq (map-bot set_preimage₁);
+                        map_sup'' =
+                        map_sup'' =
+                        map_top'' = in_eq (map-top set_preimage₁);
+                        record {
+                        to_fun = ⟦ e ⟧;
+                        to_fun = ⟦ OrderIso.symm e ⟧;
+                        to_lattice_hom =
+                        };
+                        ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧ ⟧
+                        ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧))));
+                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' (
+                      (mk-map-inf {α = α} {β = β} e))
+                      (mk-symm-map-inf {α = α} {β = β} e))
+                      (record { to_fun = ⟦ e ⟧; map_sup'' = mk-map-sup {α = α} {β = β} e })
+                      (SupHom.mk ⟦ OrderIso.symm e ⟧ (mk-symm-map-sup {α = α} {β = β} e))
+                      CompleteLatticeHom.set_preimage
+                      map_bot'' = in_eq (map-bot set_preimage₁);
+                      map_inf'' = recode (LatticeHom.map-inf' (
+                      map_inf'' = recode (LatticeHom.map-inf' (
+                      map_sup'' =
+                      map_sup'' =
+                      map_top'' = in_eq (map-top set_preimage₁);
+                      record {
+                      to_fun = ⟦ e ⟧;
+                      to_fun = ⟦ OrderIso.symm e ⟧;
+                      to_lattice_hom =
+                      to_sup_hom = record {
+                      to_sup_hom = record {
+                      })) ᵒᵖ₁
+                      };
+                      };
+                      ⟦ CompleteLatticeHom.set_preimage
+                      ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧);
+                    (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' (
+                    (CompleteLatticeHom.set_preimage
+                    (in_eq (map-bot (OrderIso.symm e))))))
+                    (in_eq (map-bot e)))))
+                    (in_eq (map-top (OrderIso.symm e)))
+                    (in_eq (map-top e))
+                    (LatticeHom.mk
+                    (LatticeHom.mk
+                    (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ g).hom))))
+                    (SupHom.mk
+                    let set_preimage₁ = CompleteLatticeHom.set_preimage ⟦ hom⟨ concrete ⟩ g ⟧ in
+                    map_bot'' = in_eq (map-bot (OrderIso.symm e));
+                    map_bot'' = in_eq (map-bot e);
+                    map_bot'' = in_eq (map-bot set_preimage₁);
+                    map_inf'' = recode (LatticeHom.map-inf' (
+                    map_inf'' = recode (LatticeHom.map-inf' (
+                    map_top'' = in_eq (map-top (OrderIso.symm e));
+                    map_top'' = in_eq (map-top e);
+                    map_top'' = in_eq (map-top set_preimage₁);
+                    record {
+                    to_lattice_hom =
+                    to_lattice_hom = record {
+                    to_lattice_hom = record {
+                    to_sup_hom = record {
+                    to_sup_hom = record {
+                    {β = Set X.obj.carrier}
+                    })) ᵒᵖ₁
+                    };
+                    };
+                    };
+                    };
+                    ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧ ⟧;
+                  (out_eq ⦃c = Quiver.Hom-coded⦄ h i))
+                  (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ f).hom))))
+                  BoolAlg.of_hom
+                  BoolAlg.of_hom (record {
+                  BoolAlg.of_hom (record {
+                  BoundedLatticeHom.mk
+                  BoundedLatticeHom.mk
+                  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                  LatticeHom.mk
+                  let set_preimage₁ = CompleteLatticeHom.set_preimage ⟦ hom⟨ concrete ⟩ f ⟧ in
+                  map_bot'' = in_eq (map-bot (OrderIso.symm e));
+                  map_bot'' = in_eq (map-bot e);
+                  map_top'' = in_eq (map-top (OrderIso.symm e));
+                  map_top'' = in_eq (map-top e);
+                  record {
+                  to_lattice_hom = record {
+                  to_lattice_hom = record {
+                  {X = FinPartOrd.of (↥₁ X.to_bool_alg)} {Y = FinPartOrd.of (↥₁ Y.to_bool_alg)}
+                  })) ᵒᵖ₁
+                  })))
+                  })))
+                  };
+                  };
+                  ⟦ CompleteLatticeHom.set_preimage
+                  ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧));
+                  ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧));
+                  ⦃oβ = (PartOrd-str B).to_preorder⦄⦄
+                (BoolAlg.of_hom
+                (FinPartOrd.concrete_category.hom (F.obj X) (F.obj Y)
+                (fintype_to_fin_bool_alg_op-preimage-inf f))
+                (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ (f ≫ g)).hom))))
+                (SupHom.mk ⟦ g ⟧ (fintype_to_fin_bool_alg_op-preimage-sup f))
+                (λ X. ↥₁ X.to_bool_alg)
+                (λ X. ↥₁ X.to_part_ord)
+                (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+                (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
+                BoolAlg.of_hom (
+                BoolAlg.of_hom (
+                BoolAlg.of_hom (record {
+                BoolAlg.of_hom (record {
+                coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' (OrderIso.symm e);
+                CompleteLatticeHom.set_preimage
+                CompleteLatticeHom.set_preimage
+                let set_preimage₁ = CompleteLatticeHom.set_preimage ⟦ hom⟨ concrete ⟩ (f ≫ g) ⟧ in
+                Quiver.Hom-cast_fin_bool_alg_hom {a = α} {b = β} (
+                Quiver.Hom-cast_fin_bool_alg_inv {a = α} {b = β} (
+                x))
+                {X = FinBoolAlg.of (Set Y.obj.carrier)} {Y = FinBoolAlg.of (Set X.obj.carrier)}
+                {X = FinPartOrd.of (↥₁ X.to_bool_alg)} {Y = FinPartOrd.of (↥₁ Z.to_bool_alg)}
+                })))
+                })))
+                λ α. Finiteᵖ α.carrier in
+                → ⟦ set_preimage₁ ⟧ (a ⊔ b) ≡ ⟦ set_preimage₁ ⟧ a ⊔ ⟦ set_preimage₁ ⟧ b}
+                ≫ InducedCategory.hom_mk' {D = PartOrd {ℓ}} {F = λ a. a.to_part_ord}
+                ⌜ FinBoolAlg ⌝
+                ⌜ FinPartOrd ⌝
+                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄
+                ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                ⦃cFD = _⦄
+                ⦃conCFC = TypeCat.Fun.concrete_category {ℓ}⦄
+                ⦃d = OrderHom.fun_like-coe ⦃oα = (PartOrd-str A).to_preorder⦄
+                ⦃i = has_forget_to_fin_part_ord⦄).obj
+              (BoolAlg.Hom.hom (⇓ (⇓ f).hom))))
+              (BoolAlg.Hom.hom (⇓ (⇓ f).hom))));
+              (BoolAlg.of_hom
+              (dual_equiv-cast {a = X} (OrderIso.dual_dual (↥₁ X.to_bool_alg) ⦃cα = _⦄ ⦃leα = _⦄)))
+              (in_eq (map-bot g))))) ᵒᵖ₁
+              (in_eq (map-top g))
+              (LatticeHom.mk
+              (map-sup set_preimage₁);
+              (OrderIso.dual_dual (↥₁ X.to_bool_alg) ⦃cα = _⦄ ⦃leα = _⦄)))
+              (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ f).hom))));
+              (recode (map-inf {α = ↥₁ α.to_bool_alg} {β = ↥₁ β.to_bool_alg} e))))
+              (recode (map-sup {α = ↥₁ β.to_bool_alg} {β = ↥₁ α.to_bool_alg} (OrderIso.symm e)))))
+              (SupHom.mk ⟦ e ⟧ (recode (map-sup {α = ↥₁ α.to_bool_alg} {β = ↥₁ β.to_bool_alg} e)))
+              (λ X. ↥₁ X.to_bool_alg)
+              (λ X. ↥₁ X.to_part_ord)
+              (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+              (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
+              coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' (OrderIso.symm e);
+              map_sup'' =
+              ObjectProperty.FullSubcategory.concrete_category
+              OrderIso.apply_symm_apply ⦃cα = _⦄ ⦃cβ = _⦄ ⦃leα = _⦄ ⦃leβ = _⦄ e a))
+              OrderIso.symm_apply_apply ⦃cα = _⦄ ⦃cβ = _⦄ ⦃leα = _⦄ ⦃leβ = _⦄ e a))
+              Quiver.Hom-cast_fin_bool_alg_hom {a = α} {b = β} (
+              Quiver.Hom-cast_fin_bool_alg_hom {a = α} {b = β} (
+              Quiver.Hom-cast_fin_bool_alg_inv {a = α} {b = β} (
+              Quiver.Hom-cast_fin_bool_alg_inv {a = α} {b = β} (
+              to_fun =
+              unfold BoolAlg-carrier CategoryStruct-comp CategoryStruct-id DFunLike.coe in
+              unfold BoolAlg-carrier CategoryStruct-comp CategoryStruct-id DFunLike.coe in
+              X).to_part_ord)
+              {P = (a b : Set Y.obj.carrier)
+              {X = FinBoolAlg.of (Set Z.obj.carrier)} {Y = FinBoolAlg.of (Set X.obj.carrier)}
+              → ⟦ OrderIso.symm e ⟧ (a ⊓ b) ≡ ⟦ OrderIso.symm e ⟧ a ⊓ ⟦ OrderIso.symm e ⟧ b}
+              ≐ InducedCategory.hom_mk' {F = λ a. a.to_part_ord}
+              ≫ (InducedCategory.hom_mk' {D = BoolAlg {ℓ}} {F = λ a. a.to_bool_alg} (
+              ⌜ FinBoolAlg ⌝
+              ⌜ FinPartOrd ⌝
+              ⟦◌⟧
+              ⦃cFD = _⦄
+              ⦃i = has_forget_to_fin_part_ord⦄).obj
+            ((HasForget₂-forget₂
             (BoolAlg-carrier {ℓ})
-            ⦃i = BoolAlg.concrete_category {ℓ}⦄
+            (BoolAlg.of_hom (bh ⟦ hom⟨ FintypeCat.concrete_category ⟩ f ⟧)) ᵒᵖ₁;
+            (f : X ⟶ Y) (g : Y ⟶ Z)
             (hom⟨ BoolAlg.concrete_category ⟩ (⇓ f).hom))
-        ≐ f
-  concrete_category-of_hom-hom _ _ _ = in_refl
-
-  pub concrete_category-comp_apply {ℓ} :
-      (X Y Z : FinBoolAlg {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X.to_bool_alg)
-      → ⟦ (⇓ (f ≫⟨ ⌜ FinBoolAlg {ℓ} ⌝ ⟩ g)).hom ⟧ x ≐ ⟦ (⇓ g).hom ⟧ (⟦ (⇓ f).hom ⟧ x)
-  unfolding CategoryStruct-comp
-  concrete_category-comp_apply =
-      InducedCategory.concrete_category-comp_apply' ⦃conDFD = BoolAlg.concrete_category⦄
-        λ s. s.to_bool_alg
-
-  instance abbrev pub concrete_category {ℓ} :
-      ConcreteCategory
-        ⌜ FinBoolAlg {ℓ} ⌝
-        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-        λ X. ↥₁ X.to_bool_alg
-  concrete_category = record {
-    hom = λ _ _ f. hom⟨ BoolAlg.concrete_category ⟩ (⇓ f).hom;
-    of_hom = λ _ _ g.
-        InducedCategory.hom_mk' {F = λ s. s.to_bool_alg}
-          (ConcreteCategory-of_hom ⌜ BoolAlg ⌝ ↥₁◌ ⦃i = BoolAlg.concrete_category⦄ g);
-    hom_of_hom' =
-        unfold law in
-        let instance c = BoolAlg.hom_coded {ℓ} in
-        let instance c' = BoolAlg.carrier_coded {ℓ} in
-        let instance i = BoolAlg.hom_fun_like {ℓ} in
-        λ X Y x. in_eq (ConcreteCategory.hom-of_hom ⦃i = BoolAlg.concrete_category⦄ x);
-    of_hom_hom' = concrete_category-of_hom-hom;
-    id_apply' =
-        unfold CategoryStruct-id in
-        let instance c = BoolAlg.hom_coded {ℓ} in
-        let instance c' = BoolAlg.carrier_coded {ℓ} in
-        let instance i = BoolAlg.hom_fun_like {ℓ} in
-        in_all₂ λ X x. in_eq (ConcreteCategory.id_apply ⦃i = BoolAlg.concrete_category⦄ x);
-    comp_apply' = unfold law in enc (concrete_category-comp_apply {ℓ});
-  }
-
-  abbrev pub hom_fun_like {ℓ} : (x x' : FinBoolAlg {ℓ})
-      → FunLike
-          (BoundedLatticeHom (↥₁ x.to_bool_alg) (↥₁ x'.to_bool_alg))
-          (↥₁ x.to_bool_alg)
-          (↥₁ x'.to_bool_alg)
-  hom_fun_like _ _ = BoundedLatticeHom.fun_like
-
-  instance abbrev pub has_forget_to_bool_alg {ℓ} :
-      HasForget₂
-        ⌜ FinBoolAlg {ℓ} ⌝
-        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-        (λ X. ↥₁ X.to_bool_alg)
-        ⌜ BoolAlg ⌝
-        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁) (↥₁ x₂))
-        ↥₁◌
-  has_forget_to_bool_alg = record {
-    forget₂ = induced_functor' ⌜ BoolAlg ⌝ λ s. s.to_bool_alg;
-    forget_comp' = unfold law in in_refl;
-  }
-
-  instance abbrev pub has_forget_to_fin_bdd_dist_lat {ℓ} :
-      HasForget₂
-        ⌜ FinBoolAlg {ℓ} ⌝
-        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-        (λ X. ↥₁ X.to_bool_alg)
-        ⌜ FinBddDistLat ⌝
-        (λ x₁ x₂.
-          BoundedLatticeHom
+            (InducedCategory.hom_mk' ⦃𝒟 = BoolAlg.category {ℓ}⦄ {F = λ a. a.to_bool_alg}
+            (map-inf (OrderIso.symm e))
+            (SupHom.mk ⟦ e ⟧ (recode (map-sup {α = ↥₁ α.to_bool_alg} {β = ↥₁ β.to_bool_alg} e))))
+            (λ X. ↥₁ X.to_bool_alg)
+            (λ X. ↥₁ X.to_bool_alg)
+            (λ X. ↥₁ X.to_bool_alg)
+            (λ X. ↥₁ X.to_bool_alg)
+            (λ X. ↥₁ X.to_part_ord)
+            (λ X. ↥₁ X.to_part_ord)
+            (λ X. ↥₁ X.to_part_ord)
+            (λ X. ↥₁ X.to_part_ord)
+            (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+            (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+            (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+            (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+            (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
+            (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
+            (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
+            (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
             (↥₁ x₁.to_dist_lat)
             (↥₁ x₂.to_dist_lat)
+            (⇓ (⇓ f).hom))))
+            BoundedLatticeHom.ext λ a.
+            BoundedLatticeHom.ext λ a.
+            BoundedLatticeHom.mk
+            coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' (OrderIso.symm e);
+            coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' (OrderIso.symm e);
+            dual_equiv-cast_dual_dual {a = X}
+            InducedCategory.hom_mk' {D = PartOrd {ℓ}} {F = λ s. s.to_part_ord}
+            Iso.mk
+            LatticeHom.mk
+            let instance iY = Y.is_fintype in
+            map_inf'' = recode (LatticeHom.map-inf' (
+            map_sup'' =
+            map_sup'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e;
+            recode
+            SupHom.mk ⟦ OrderIso.symm e ⟧
+            to_fun = ⟦ e ⟧;
+            to_fun = ⟦ OrderIso.symm e ⟧;
+            to_sup_hom = record {
+            unfold DFunLike.coe PartOrd-carrier in
+            X).is_fintype
+            {P = (a b : ↥₁ β.to_bool_alg)
+            };
+            λ f. FinBddDistLat.of_hom (BoolAlg.Hom.hom (⇓ (⇓ f).hom));
+            λ i.
+            → InducedCategory.hom_mk' {F = λ a. a.to_part_ord}
+            ≐ (InducedCategory.hom_mk' ⦃𝒟 = BoolAlg.category {ℓ}⦄ {F = λ a. a.to_bool_alg}
+            ≫ InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} (
+            ≫ InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} (
+            ⌜ BoolAlg {ℓ} ⌝
+            ⌜ FinBoolAlg ⌝
+            ⌜ FinBoolAlg ⌝
+            ⌜ FinBoolAlg ⌝
+            ⌜ FinBoolAlg ⌝
+            ⌜ FinPartOrd ⌝
+            ⌜ FinPartOrd ⌝
+            ⌜ FinPartOrd ⌝
+            ⌜ FinPartOrd ⌝
+            ⟦ BoundedLatticeHom.dual {α = ↥₁ X.to_bool_alg} {β = ↥₁ Y.to_bool_alg} ⟧
+            ⟦ BoundedLatticeHom.dual {α = ↥₁ X.to_bool_alg} {β = ↥₁ Y.to_bool_alg} ⟧
+            ⦃cCC = _⦄
+            ⦃cCC = _⦄
+            ⦃cCC = _⦄
+            ⦃cCD = _⦄
+            ⦃cCD = _⦄
+            ⦃cCD = _⦄
+            ⦃cFC = _⦄
+            ⦃cFC = _⦄
+            ⦃cFC = _⦄
+            ⦃cFD = _⦄
+            ⦃cFD = _⦄
+            ⦃cFD = _⦄
+            ⦃cFD = _⦄
+            ⦃f = _⦄
+            ⦃f = _⦄
+            ⦃f = _⦄
+            ⦃g = _⦄
+            ⦃g = _⦄
+            ⦃g = _⦄
+            ⦃i = BoolAlg.concrete_category {ℓ}⦄
+            ⦃i = FinBoolAlg.has_forget_to_fin_part_ord⦄).obj
+            ⦃i = FinBoolAlg.has_forget_to_fin_part_ord⦄).obj
+            ⦃i = FinBoolAlg.has_forget_to_fin_part_ord⦄).obj
+            ⦃i = has_forget_to_fin_part_ord⦄
             ⦃lα = _⦄
             ⦃lβ = _⦄
             ⦃oα = _⦄
             ⦃oβ = _⦄)
-        ⦃cFD = FinBddDistLat.hom_coded⦄
-        (λ X. ↥₁ X.to_dist_lat)
-        ⦃cCD = FinBddDistLat.carrier_coded⦄
-        ⦃flFD = FinBddDistLat.hom_fun_like⦄
-  has_forget_to_fin_bdd_dist_lat = record {
-    forget₂ = record {
-      obj = λ X. let instance iX = X.is_fintype in FinBddDistLat.of (↥₁ X.to_bool_alg);
-      map = λ X.
-          let instance iX = X.is_fintype in
-          λ Y.
-            let instance iY = Y.is_fintype in
-            λ f. FinBddDistLat.of_hom (BoolAlg.Hom.hom (⇓ (⇓ f).hom));
-      map_id' = unfold CategoryStruct-id DistLat-carrier in λ _. in_refl;
-      map_comp' = unfold CategoryStruct-comp DistLat-carrier in λ _ _ _ _ _. in_refl;
-    };
-    forget_comp' = unfold CategoryStruct-id DistLat-carrier in in_refl;
-  }
-
-  instance pub forget_to_bool_alg_full {ℓ} : Functor.Full forget₂⟨ has_forget_to_bool_alg {ℓ} ⟩
-  forget_to_bool_alg_full = InducedCategory.full' _
-
-  instance pub forget_to_bool_alg_faithful {ℓ} :
-      Functor.Faithful forget₂⟨ has_forget_to_bool_alg {ℓ} ⟩
-  forget_to_bool_alg_faithful = InducedCategory.faithful' _
-
-  pub has_forget_to_fin_part_ord-map-id {ℓ} : (X : FinBoolAlg {ℓ})
-      → let instance iX = X.is_fintype in
-        InducedCategory.hom_mk' {D = PartOrd {ℓ}} {F = λ a. a.to_part_ord}
-          (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ (𝟙ˡ X)).hom))))
-        ≐ 𝟙ˡ (FinPartOrd.of (↥₁ X.to_bool_alg))
-  unfolding BoundedLatticeHom.id CategoryStruct-id DFunLike.coe LatticeHom.id OrderHom.id
-      OrderHom.of_class PartOrd-carrier
-  has_forget_to_fin_part_ord-map-id _ = in_refl
-
-  pub has_forget_to_fin_part_ord-map-comp {ℓ} : (X : FinBoolAlg {ℓ})
-      → let instance iX = X.is_fintype in
-        (Y : FinBoolAlg {ℓ})
-        → let instance iY = Y.is_fintype in
-          (Z : FinBoolAlg {ℓ})
-          → let instance iZ = Z.is_fintype in
-            (f : X ⟶ Y) (g : Y ⟶ Z)
-            → InducedCategory.hom_mk' {F = λ a. a.to_part_ord}
-                {X = FinPartOrd.of (↥₁ X.to_bool_alg)} {Y = FinPartOrd.of (↥₁ Z.to_bool_alg)}
-                (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ (f ≫ g)).hom))))
-              ≐ InducedCategory.hom_mk' {F = λ a. a.to_part_ord}
-                  {X = FinPartOrd.of (↥₁ X.to_bool_alg)} {Y = FinPartOrd.of (↥₁ Y.to_bool_alg)}
-                  (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ f).hom))))
-                ≫ InducedCategory.hom_mk' {D = PartOrd {ℓ}} {F = λ a. a.to_part_ord}
-                    (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ g).hom))))
-  unfolding BoundedLatticeHom.comp CategoryStruct-comp DFunLike.coe LatticeHom.comp OrderHom.comp
-      OrderHom.of_class PartOrd-carrier SupHom.comp
-  has_forget_to_fin_part_ord-map-comp _ _ _ _ _ = in_refl
-
-  instance abbrev pub has_forget_to_fin_part_ord {ℓ} :
-      HasForget₂
-        ⌜ FinBoolAlg {ℓ} ⌝
-        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-        (λ X. ↥₁ X.to_bool_alg)
-        ⌜ FinPartOrd ⌝
-        (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
-        ⦃cFD = FinPartOrd.hom_coded⦄
-        λ X. ↥₁ X.to_part_ord
-  has_forget_to_fin_part_ord = record {
-    forget₂ = record {
-      obj = λ X. let instance iX = X.is_fintype in FinPartOrd.of (↥₁ X.to_bool_alg);
-      map = λ X.
-          let instance iX = X.is_fintype in
-          λ _ f.
-            InducedCategory.hom_mk' {D = PartOrd {ℓ}} {F = λ s. s.to_part_ord}
-              (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ f).hom))));
-      map_id' = has_forget_to_fin_part_ord-map-id;
-      map_comp' = has_forget_to_fin_part_ord-map-comp;
-    };
-    forget_comp' = unfold DFunLike.coe OrderHom.of_class PartOrd-carrier in in_refl;
-  }
-
-pub from FinBoolAlg use
-    inhabited as FinBoolAlg-inhabited, large_category as FinBoolAlg-large_category,
-    concrete_category as FinBoolAlg-concrete_category,
-    has_forget_to_bool_alg as FinBoolAlg-has_forget_to_bool_alg,
-    has_forget_to_fin_bdd_dist_lat as FinBoolAlg-has_forget_to_fin_bdd_dist_lat,
-    forget_to_bool_alg_full as FinBoolAlg-forget_to_bool_alg_full,
-    forget_to_bool_alg_faithful as FinBoolAlg-forget_to_bool_alg_faithful,
-    has_forget_to_fin_part_ord as FinBoolAlg-has_forget_to_fin_part_ord
-
-pub mod Fintype where
-  unfoldable abbrev pub cast_fin_bool_alg_forget {ℓ} :
-      {a : FinBoolAlg {ℓ}}
-      (x : Finset (
-        ↥₁ ((HasForget₂-forget₂
-            ⌜ FinBoolAlg ⌝
-            (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-            ⦃cFC = _⦄
-            (λ X. ↥₁ X.to_bool_alg)
-            ⦃cCC = _⦄
-            ⦃f = _⦄
-            ⌜ FinPartOrd ⌝
-            (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
-            ⦃cFD = _⦄
-            (λ X. ↥₁ X.to_part_ord)
-            ⦃cCD = _⦄
-            ⦃g = _⦄
-            ⦃i = FinBoolAlg.has_forget_to_fin_part_ord⦄).obj
-          a).to_part_ord))
-      → Finset (↥₁ a.to_bool_alg)
-  unfolding PartOrd-carrier
-  cast_fin_bool_alg_forget x = x
-
-  abbrev pub via_fin_bool_alg {ℓ} :
-      {a : FinBoolAlg {ℓ}}
-      (x : Fintype (
-        ↥₁ ((HasForget₂-forget₂
-            ⌜ FinBoolAlg ⌝
-            (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-            ⦃cFC = _⦄
-            (λ X. ↥₁ X.to_bool_alg)
-            ⦃cCC = _⦄
-            ⦃f = _⦄
-            ⌜ FinPartOrd ⌝
-            (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
-            ⦃cFD = _⦄
-            (λ X. ↥₁ X.to_part_ord)
-            ⦃cCD = _⦄
-            ⦃g = _⦄
-            ⦃i = FinBoolAlg.has_forget_to_fin_part_ord⦄).obj
-          a).to_part_ord))
-      → Fintype (↥₁ a.to_bool_alg)
-  via_fin_bool_alg {a} x = record {
-    elems = cast_fin_bool_alg_forget {a = a} x.elems;
-    complete' = unfold PartOrd-carrier in x.complete';
-  }
-
-pub mod FinBoolAlg where
-  pub has_forget_to_fin_part_ord-forget₂-obj-is_fintype {ℓ} : (X : FinBoolAlg {ℓ})
-      → Fintype.via_fin_bool_alg {a = X}
+          $₁ f
           ((HasForget₂-forget₂
-              ⌜ FinBoolAlg ⌝
-              (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-              (λ X. ↥₁ X.to_bool_alg)
-              ⌜ FinPartOrd ⌝
-              (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
-              ⦃cFD = _⦄
-              (λ X. ↥₁ X.to_part_ord)
-              ⦃i = has_forget_to_fin_part_ord⦄).obj
-            X).is_fintype
-        ≡ X.is_fintype
-  unfolding PartOrd-carrier
-  has_forget_to_fin_part_ord-forget₂-obj-is_fintype X = refl
-
-pub mod PartialOrder where
-  abbrev pub via_fin_bool_alg {ℓ} :
-      {a : FinBoolAlg {ℓ}}
-      (x : PartialOrder (
-        ↥₁ ((HasForget₂-forget₂
-            ⌜ FinBoolAlg ⌝
-            (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-            ⦃cFC = _⦄
-            (λ X. ↥₁ X.to_bool_alg)
-            ⦃cCC = _⦄
-            ⦃f = _⦄
-            ⌜ FinPartOrd ⌝
-            (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
-            ⦃cFD = _⦄
-            (λ X. ↥₁ X.to_part_ord)
-            ⦃cCD = _⦄
-            ⦃g = _⦄
-            ⦃i = FinBoolAlg.has_forget_to_fin_part_ord⦄).obj
+          (BoundedLatticeHom (↥₁ x.to_bool_alg) (↥₁ x'.to_bool_alg))
+          (ConcreteCategory-of_hom ⌜ BoolAlg ⌝ ↥₁◌ ⦃i = BoolAlg.concrete_category⦄ g);
+          (f : X ⟶ Y) (g : Y ⟶ Z)
+          (mk {α = α} {β = β} e).hom
+          (mk {α = α} {β = β} e).inv
+          (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom (⇓ (⇓ (𝟙ˡ X)).hom))))
+          (Z : FinBoolAlg {ℓ})
+          (λ X.
+          (λ X. Iso.mk (
+          (↥₁ x'.to_bool_alg)
+          (↥₁ x.to_bool_alg)
           a).to_part_ord))
-      → PartialOrder (↥₁ a.to_bool_alg)
-  via_fin_bool_alg {a} x = record {
-    to_preorder = record {
-      to_le = record { le = λ a a''. x.to_preorder.to_le.le (⇑ a) (⇑ a'') };
-      to_lt = record { lt = λ a a''. x.to_preorder.to_lt.lt (⇑ a) (⇑ a'') };
+          a).to_part_ord))
+          a).to_part_ord))
+          BoolAlg.of_hom (
+          BoundedLatticeHom
+          BoundedLatticeHom.ext λ x.
+          ConcreteCategory-of_hom
+          ConcreteCategory.ext ⦃conCFC = concrete_category⦄ (
+          ConcreteCategory.ext ⦃conCFC = concrete_category⦄ (
+          InducedCategory.hom_mk' {F = λ a. a.to_bool_alg}
+          InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} {X = α} {Y = β} (
+          InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} {X = β} {Y = α} (
+          InfHom.dual LatticeHom.comp LatticeHom.dual SupHom.comp in
+          InfHom.dual LatticeHom.dual LatticeHom.id in
+          let instance iX = X.is_fintype in
+          let instance iX = X.is_fintype in
+          let instance iZ = FintypeCat.fintype {X = Z} in
+          map_bot'' = in_eq (map-bot (
+          map_inf'' =
+          map_inf'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' e;
+          map_sup'' = λ a b. in_eq (map-sup (CompleteLatticeHom.set_preimage g) a b);
+          map_top'' = in_eq (map-top (
+          PartOrd-str
+          recode
+          SupHom.comp
+          SupHom.comp
+          to_fun = ⟦ CompleteLatticeHom.set_preimage g ⟧;
+          to_lattice_hom = record {
+          to_sup_hom = record {
+          to_sup_hom = record {
+          };
+          };
+          };
+          λ _ _ _. in_refl;
+          λ _ _ _. in_refl;
+          λ _ f.
+          λ Y.
+          → let concrete =
+          → let instance iZ = Z.is_fintype in
+          → ⟦ OrderIso.symm e ⟧ (a ⊓ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊓ ⟦ OrderIso.symm e ⟧ b
+          → ⟦ OrderIso.symm e ⟧ (a ⊔ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊔ ⟦ OrderIso.symm e ⟧ b
+          ≐ 𝟙ˡ α
+          ≐ 𝟙ˡ β
+          ≡ InducedCategory.hom_mk' (
+          ≡ InducedCategory.hom_mk' (
+          ⊓ ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ b
+          ⊔ ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ b
+        (Y : FinBoolAlg {ℓ})
+        (Z : FintypeCat {ℓ})
+        (λ X. ↥₁ X.to_bool_alg)
+        (λ X. ↥₁ X.to_bool_alg)
+        (λ X. ↥₁ X.to_bool_alg)
+        (λ X. ↥₁ X.to_dist_lat)
+        (λ x₁ x₂.
+        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁) (↥₁ x₂))
+        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
+        (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
+        BoolAlg.of_hom (record {
+        concrete_category
+        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
+        ConcreteCategory.ext ⦃conCFC = concrete_category⦄ (
+        in_all₂ λ X x. in_eq (ConcreteCategory.id_apply ⦃i = BoolAlg.concrete_category⦄ x);
+        InducedCategory.hom_mk' {D = PartOrd {ℓ}} {F = λ a. a.to_part_ord}
+        InducedCategory.hom_mk' {F = λ s. s.to_bool_alg}
+        let instance c = BoolAlg.hom_coded {ℓ} in
+        let instance c = BoolAlg.hom_coded {ℓ} in
+        let instance c' = BoolAlg.carrier_coded {ℓ} in
+        let instance c' = BoolAlg.carrier_coded {ℓ} in
+        let instance cY = Y.obj.coded in
+        let instance i = BoolAlg.hom_fun_like {ℓ} in
+        let instance i = BoolAlg.hom_fun_like {ℓ} in
+        let instance iX = X.is_fintype in
+        let instance iY = FintypeCat.fintype {X = Y} in
+        map_bot'' =
+        map_bot'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' e;
+        map_inf'' = λ a b. in_eq (map-inf (CompleteLatticeHom.set_preimage g) a b);
+        map_sup'' =
+        map_top'' =
+        map_top'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' e;
+        NatIso.of_components ⦃cC = _⦄ ⦃cD = coded⦄
+        NatIso.of_components ⦃cC = _⦄ ⦃cD = coded⦄
+        to_fun = ⟦ set_preimage₁ ⟧;
+        to_lattice_hom = record {
+        to_lattice_hom = record {
+        to_sup_hom = record {
+        unfold BoolAlg-carrier BoundedLatticeHom.comp BoundedLatticeHom.dual CategoryStruct-comp
+        unfold BoolAlg-carrier BoundedLatticeHom.dual BoundedLatticeHom.id CategoryStruct-id
+        unfold CategoryStruct-id in
+        unfold law in
+        {A B : Type ℓ} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ (g : A → B) → BoundedLatticeHom (Set B) (Set A)
+        {α β : FinBoolAlg {ℓ}} (e : ↥₁ α.to_bool_alg ≃o ↥₁ β.to_bool_alg) → α ≅ β
+        }))) ᵒᵖ₁
+        };
+        };
+        };
+        λ _ _ _ _ _. in_refl;
+        λ _. in_refl;
+        λ f.
+        λ s. s.to_bool_alg
+        λ X Y x. in_eq (ConcreteCategory.hom-of_hom ⦃i = BoolAlg.concrete_category⦄ x);
+        λ X. ↥₁ X.to_bool_alg
+        λ X. ↥₁ X.to_part_ord
+        λ Y f. InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} (
+        → let instance cZ = Z.obj.coded in
+        → let instance iY = Y.is_fintype in
+        → ⟦ set_preimage₁ ⟧ (a ⊔ b) ≡ ⟦ set_preimage₁ ⟧ a ⊔ ⟦ set_preimage₁ ⟧ b}
+        ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a).to_bool_alg
+        ↥₁ ((HasForget₂-forget₂
+        ↥₁ ((HasForget₂-forget₂
+        ↥₁ ((HasForget₂-forget₂
+        ↥₁ ((𝟭 ⌜ FinBoolAlg {ℓ} ⌝).obj a).to_bool_alg
+        ↥₁◌
+        ≃o ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a).to_bool_alg
+        ≃o ↥₁ ((𝟭 ⌜ FinBoolAlg {ℓ} ⌝).obj a).to_bool_alg
+        ≐ f
+        ≐ ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ a
+        ≐ ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ a
+        ≐ 𝟙ˡ (FinPartOrd.of (↥₁ X.to_bool_alg))
+        ≡ InducedCategory.hom_mk' (BoolAlg.of_hom (
+        ≡ InducedCategory.hom_mk' (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom
+        ≡ Lattice.to_semilattice_inf.to_partial_order
+        ≡ X.is_fintype
+        ⌜ BoolAlg ⌝
+        ⌜ FinBddDistLat ⌝
+        ⌜ FinBoolAlg {ℓ} ⌝
+        ⌜ FinBoolAlg {ℓ} ⌝
+        ⌜ FinBoolAlg {ℓ} ⌝
+        ⌜ FinBoolAlg {ℓ} ⌝
+        ⌜ FinPartOrd ⌝
+        ⟶ record { carrier = ⟨ ↥₁ a.to_bool_alg ⟩; str = BoolAlg-str a.to_bool_alg })
+        ⟶ record { carrier = ⟨ ↥₁ b.to_bool_alg ⟩; str = BoolAlg-str b.to_bool_alg })
+        ⦃cCD = FinBddDistLat.carrier_coded⦄
+        ⦃cFD = FinBddDistLat.hom_coded⦄
+        ⦃cFD = FinPartOrd.hom_coded⦄
+        ⦃flFD = FinBddDistLat.hom_fun_like⦄
+      (a b : Set Y.obj.carrier)
+      (a b : Set Y.obj.carrier)
+      (InducedCategory.hom_mk' {D = BoolAlg {ℓ}} {F = λ a. a.to_bool_alg} (
+      (SupHom.map-sup' (record {
+      (x : BoolAlg.of ⟨ ↥₁ a.to_bool_alg ⟩
+      (x : BoolAlg.of ⟨ ↥₁ b.to_bool_alg ⟩
+      (x : Finset (
+      (x : Fintype (
+      (x : PartialOrder (
+      (X Y Z : FinBoolAlg {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X.to_bool_alg)
+      (x' : ↥₁ (BoolAlg.of ⟨ α ⟩))
+      (Y : FintypeCat {ℓ})
+      category, faithful, full, hom_mk, category', hom_mk', full', faithful'
+      CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.refl Iso.mk InfHom.dual
+      concrete_category-comp_apply, concrete_category-comp_apply'
+      ConcreteCategory
+      dual {ℓ} ⋙ forget₂⟨ has_forget_to_fin_bdd_dist_lat ⟩
+      fintype_to_fin_bool_alg_op $₁ f
+      fintype_to_fin_bool_alg_op.obj X ≡ (FinBoolAlg.of (Set X.obj.carrier)) ᵒᵖ₀
+      Functor.Faithful forget₂⟨ has_forget_to_bool_alg {ℓ} ⟩
+      Functor.Faithful forget₂⟨ has_forget_to_fin_part_ord {ℓ} ⟩
+      HasForget₂
+      HasForget₂
+      HasForget₂
+      hom = InducedCategory.hom_mk' (Quiver.Hom-cast_fin_bool_alg_hom (BoolAlg.of_hom (record {
+      hom_inv_id' = mk-hom-inv-id e;
+      in_all₃ λ _ _ h. in_eq (
+      InducedCategory.concrete_category-comp_apply' ⦃conDFD = BoolAlg.concrete_category⦄
+      inv = InducedCategory.hom_mk' (Quiver.Hom-cast_fin_bool_alg_inv (BoolAlg.of_hom (record {
+      inv_hom_id' = mk-inv-hom-id e;
+      is_fintype = Fintype.via_of_bool_alg ftα;
+      LatticeHom.comp LatticeHom.dual LatticeHom.id OrderIso.dual_dual OrderIso.refl RelIso.refl
       le_refl' = unfold PartOrd-carrier in x.to_preorder.le_refl';
       le_trans' = unfold PartOrd-carrier in x.to_preorder.le_trans';
-      lt_iff_le_not_ge' = unfold PartOrd-carrier in x.to_preorder.lt_iff_le_not_ge';
-    };
-    le_antisymm' = unfold PartOrd-carrier in x.le_antisymm';
-  }
-
-pub mod FinBoolAlg where
-  pub has_forget_to_fin_part_ord-forget₂-obj-str {ℓ} : (X : FinBoolAlg {ℓ})
-      → PartialOrder.via_fin_bool_alg {a = X} (
-          PartOrd-str
-            ((HasForget₂-forget₂
-                ⌜ FinBoolAlg ⌝
-                (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-                (λ X. ↥₁ X.to_bool_alg)
-                ⌜ FinPartOrd ⌝
-                (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
-                ⦃cFD = _⦄
-                (λ X. ↥₁ X.to_part_ord)
-                ⦃i = has_forget_to_fin_part_ord⦄).obj
-              X).to_part_ord)
-        ≡ Lattice.to_semilattice_inf.to_partial_order
-  unfolding PartOrd-carrier
-  has_forget_to_fin_part_ord-forget₂-obj-str X = refl
-
-  pub has_forget_to_fin_part_ord-forget₂-map {ℓ} : {X Y : FinBoolAlg {ℓ}} (f : X ⟶ Y)
-      → HasForget₂-forget₂
-            ⌜ FinBoolAlg ⌝
-            (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_bool_alg) (↥₁ x₂.to_bool_alg))
-            (λ X. ↥₁ X.to_bool_alg)
-            ⌜ FinPartOrd ⌝
-            (λ x₁ x₂. ↥₁ x₁.to_part_ord →o ↥₁ x₂.to_part_ord)
-            ⦃cFD = _⦄
-            (λ X. ↥₁ X.to_part_ord)
-            ⦃i = has_forget_to_fin_part_ord⦄
-          $₁ f
-        ≡ InducedCategory.hom_mk' (PartOrd.of_hom (OrderHom.of_class (BoolAlg.Hom.hom
-            (⇓ (⇓ f).hom))))
-  has_forget_to_fin_part_ord-forget₂-map f = refl
-
-  pub has_forget_to_fin_part_ord-forget₂-obj-carrier {ℓ} : (X : FinBoolAlg {ℓ})
-      → ⟨ ↥₁ ((forget₂⟨ has_forget_to_fin_part_ord ⟩).obj X).to_part_ord ⟩ ≡ ⟨ ↥₁ X.to_bool_alg ⟩
-  unfolding PartOrd-carrier
-  has_forget_to_fin_part_ord-forget₂-obj-carrier X = refl
-
-  instance pub forget_to_fin_part_ord_faithful {ℓ} :
-      Functor.Faithful forget₂⟨ has_forget_to_fin_part_ord {ℓ} ⟩
-  unfolding Injectiveᵖ OrderHom.of_class
-  forget_to_fin_part_ord_faithful = Functor.Faithful.mk λ X Y.
-      let F = forget₂⟨ has_forget_to_fin_part_ord ⟩ in
       let A = (F.obj X).to_part_ord in
       let B = (F.obj Y).to_part_ord in
-      in_all₃ λ _ _ h. in_eq (
-        ConcreteCategory.ext ⦃conCFC = concrete_category⦄ (
-          BoundedLatticeHom.ext λ x.
-            unfold DFunLike.coe PartOrd-carrier in
-            λ i.
-              ⟦◌⟧
-                ⦃d = OrderHom.fun_like-coe ⦃oα = (PartOrd-str A).to_preorder⦄
-                  ⦃oβ = (PartOrd-str B).to_preorder⦄⦄
-                (FinPartOrd.concrete_category.hom (F.obj X) (F.obj Y)
-                  (out_eq ⦃c = Quiver.Hom-coded⦄ h i))
-                x))
-
-  pub mod Iso where
-    mod _ {ℓ} {α β : FinBoolAlg {ℓ}} (e : ↥₁ α.to_bool_alg ≃o ↥₁ β.to_bool_alg) where
-      pub mk-map-sup : (a b : ↥₁ α.to_bool_alg) → ⟦ e ⟧ (a ⊔ b) ≐ ⟦ e ⟧ a ⊔ ⟦ e ⟧ b
-      mk-map-sup = recode (SupHom.map-sup'
-            (SupHom.mk ⟦ e ⟧ (recode (map-sup {α = ↥₁ α.to_bool_alg} {β = ↥₁ β.to_bool_alg} e))))
-
-      pub mk-map-inf : (a b : ↥₁ α.to_bool_alg) → ⟦ e ⟧ (a ⊓ b) ≐ ⟦ e ⟧ a ⊓ ⟦ e ⟧ b
-      mk-map-inf = recode (LatticeHom.map-inf' (
-            LatticeHom.mk
-              (SupHom.mk ⟦ e ⟧ (recode (map-sup {α = ↥₁ α.to_bool_alg} {β = ↥₁ β.to_bool_alg} e)))
-              (recode (map-inf {α = ↥₁ α.to_bool_alg} {β = ↥₁ β.to_bool_alg} e))))
-
-      pub mk-symm-map-sup : (a b : ↥₁ β.to_bool_alg)
-          → ⟦ OrderIso.symm e ⟧ (a ⊔ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊔ ⟦ OrderIso.symm e ⟧ b
-      mk-symm-map-sup = recode (SupHom.map-sup' (
-            SupHom.mk ⟦ OrderIso.symm e ⟧
-              (recode (map-sup {α = ↥₁ β.to_bool_alg} {β = ↥₁ α.to_bool_alg} (OrderIso.symm e)))))
-
-      pub mk-symm-map-inf : (a b : ↥₁ β.to_bool_alg)
-          → ⟦ OrderIso.symm e ⟧ (a ⊓ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊓ ⟦ OrderIso.symm e ⟧ b
-      mk-symm-map-inf =
-          recode
-            {P = (a b : ↥₁ β.to_bool_alg)
-              → ⟦ OrderIso.symm e ⟧ (a ⊓ b) ≡ ⟦ OrderIso.symm e ⟧ a ⊓ ⟦ OrderIso.symm e ⟧ b}
-            (map-inf (OrderIso.symm e))
-
-pub from FinBoolAlg use
-    forget_to_fin_part_ord_faithful as FinBoolAlg-forget_to_fin_part_ord_faithful
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_fin_bool_alg_inv {ℓ} :
-      {a b : FinBoolAlg {ℓ}}
-      (x : BoolAlg.of ⟨ ↥₁ b.to_bool_alg ⟩
-        ⟶ record { carrier = ⟨ ↥₁ a.to_bool_alg ⟩; str = BoolAlg-str a.to_bool_alg })
-      → b.to_bool_alg ⟶ a.to_bool_alg
-  unfolding BoolAlg-carrier
-  Hom-cast_fin_bool_alg_inv x = x
-
-  unfoldable abbrev pub Hom-cast_fin_bool_alg_hom {ℓ} :
-      {a b : FinBoolAlg {ℓ}}
-      (x : BoolAlg.of ⟨ ↥₁ a.to_bool_alg ⟩
-        ⟶ record { carrier = ⟨ ↥₁ b.to_bool_alg ⟩; str = BoolAlg-str b.to_bool_alg })
-      → a.to_bool_alg ⟶ b.to_bool_alg
-  unfolding BoolAlg-carrier
-  Hom-cast_fin_bool_alg_hom x = x
-
-pub mod FinBoolAlg where
-  pub mod Iso where
-    mod _ {ℓ} {α β : FinBoolAlg {ℓ}} (e : ↥₁ α.to_bool_alg ≃o ↥₁ β.to_bool_alg) where
-      pub mk-hom-inv-id :
-          InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} {X = α} {Y = β} (
-              Quiver.Hom-cast_fin_bool_alg_hom {a = α} {b = β} (
-                BoolAlg.of_hom (record {
-                  to_lattice_hom = record {
-                    to_sup_hom = record {
-                      to_fun = ⟦ e ⟧;
-                      map_sup'' =
-                          coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                            {β = ↥₁ β.to_bool_alg} e;
-                    };
-                    map_inf'' = recode (LatticeHom.map-inf' (
-                          LatticeHom.mk
-                            (SupHom.mk
-                              ⟦ e ⟧
-                              (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e))
-                            (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' e)));
-                  };
-                  map_top'' = in_eq (map-top e);
-                  map_bot'' = in_eq (map-bot e);
-                })))
-            ≫ InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} (
-                Quiver.Hom-cast_fin_bool_alg_inv {a = α} {b = β} (
-                  BoolAlg.of_hom (record {
-                    to_lattice_hom = record {
-                      to_sup_hom = record {
-                        to_fun = ⟦ OrderIso.symm e ⟧;
-                        map_sup'' =
-                            coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                              {β = ↥₁ α.to_bool_alg}
-                              (OrderIso.symm e);
-                      };
-                      map_inf'' = recode (LatticeHom.map-inf' (
-                            LatticeHom.mk
-                              (SupHom.mk ⟦ OrderIso.symm e ⟧ (
-                                coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                                  (OrderIso.symm e)))
-                              (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
-                                (OrderIso.symm e))));
-                    };
-                    map_top'' = in_eq (map-top (OrderIso.symm e));
-                    map_bot'' = in_eq (map-bot (OrderIso.symm e));
-                  })))
-          ≐ 𝟙ˡ α
-      unfolding BoundedLatticeHom.comp BoundedLatticeHom.id LatticeHom.comp LatticeHom.id
-          SupHom.comp
+      let F = forget₂⟨ has_forget_to_fin_part_ord ⟩ in
+      let g = CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category ⟩ f ⟧ in
+      let instance cX = X.obj.coded in
+      let instance cX = X.obj.coded in
+      let instance cX = X.obj.coded in
+      let instance cX = X.obj.coded in
+      let instance cY = Y.obj.coded in
+      let instance iX = FintypeCat.fintype {X = X} in
+      let instance iX = FintypeCat.fintype {X = X} in
+      let instance iX = FintypeCat.fintype {X = X} in
+      let instance iX = FintypeCat.fintype {X = X} in
+      let instance iX = FintypeCat.fintype {X = X} in
+      lt_iff_le_not_ge' = unfold PartOrd-carrier in x.to_preorder.lt_iff_le_not_ge';
+      map = λ X.
+      map = λ X.
+      map_bot'' = in_eq (map-bot (CompleteLatticeHom.set_preimage g));
+      map_comp' = has_forget_to_fin_part_ord-map-comp;
+      map_comp' = unfold CategoryStruct-comp DistLat-carrier in λ _ _ _ _ _. in_refl;
+      map_id' = has_forget_to_fin_part_ord-map-id;
+      map_id' = unfold CategoryStruct-id DistLat-carrier in λ _. in_refl;
+      map_top'' = in_eq (map-top (CompleteLatticeHom.set_preimage g));
+      mk-hom = refl
       mk-hom-inv-id = in_eq (
-          ConcreteCategory.ext ⦃conCFC = concrete_category⦄ (
-            BoundedLatticeHom.ext λ a.
-              unfold BoolAlg-carrier CategoryStruct-comp CategoryStruct-id DFunLike.coe in
-              OrderIso.symm_apply_apply ⦃cα = _⦄ ⦃cβ = _⦄ ⦃leα = _⦄ ⦃leβ = _⦄ e a))
-
-      pub mk-inv-hom-id :
-          InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} {X = β} {Y = α} (
-              Quiver.Hom-cast_fin_bool_alg_inv {a = α} {b = β} (
-                BoolAlg.of_hom (record {
-                  to_lattice_hom = record {
-                    to_sup_hom = record {
-                      to_fun = ⟦ OrderIso.symm e ⟧;
-                      map_sup'' =
-                          coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                            {β = ↥₁ α.to_bool_alg}
-                            (OrderIso.symm e);
-                    };
-                    map_inf'' = recode (LatticeHom.map-inf' (
-                          LatticeHom.mk
-                            (SupHom.mk ⟦ OrderIso.symm e ⟧ (
-                              coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                                (OrderIso.symm e)))
-                            (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
-                              (OrderIso.symm e))));
-                  };
-                  map_top'' = in_eq (map-top (OrderIso.symm e));
-                  map_bot'' = in_eq (map-bot (OrderIso.symm e));
-                })))
-            ≫ InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} (
-                Quiver.Hom-cast_fin_bool_alg_hom {a = α} {b = β} (
-                  BoolAlg.of_hom (record {
-                    to_lattice_hom = record {
-                      to_sup_hom = record {
-                        to_fun = ⟦ e ⟧;
-                        map_sup'' =
-                            coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                              {β = ↥₁ β.to_bool_alg} e;
-                      };
-                      map_inf'' = recode (LatticeHom.map-inf' (
-                            LatticeHom.mk
-                              (SupHom.mk ⟦ e ⟧ (
-                                coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e))
-                              (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
-                                e)));
-                    };
-                    map_top'' = in_eq (map-top e);
-                    map_bot'' = in_eq (map-bot e);
-                  })))
-          ≐ 𝟙ˡ β
-      unfolding BoundedLatticeHom.comp BoundedLatticeHom.id LatticeHom.comp LatticeHom.id
-          SupHom.comp
+      mk-inv = refl
       mk-inv-hom-id = in_eq (
-          ConcreteCategory.ext ⦃conCFC = concrete_category⦄ (
-            BoundedLatticeHom.ext λ a.
-              unfold BoolAlg-carrier CategoryStruct-comp CategoryStruct-id DFunLike.coe in
-              OrderIso.apply_symm_apply ⦃cα = _⦄ ⦃cβ = _⦄ ⦃leα = _⦄ ⦃leβ = _⦄ e a))
-
+      mk-map-inf = recode (LatticeHom.map-inf' (
+      mk-map-sup = recode (SupHom.map-sup'
+      mk-symm-map-inf =
+      mk-symm-map-sup = recode (SupHom.map-sup' (
+      obj = λ X. let instance iX = X.is_fintype in FinBddDistLat.of (↥₁ X.to_bool_alg);
+      obj = λ X. let instance iX = X.is_fintype in FinPartOrd.of (↥₁ X.to_bool_alg);
+      OrderHom.of_class PartOrd-carrier
+      OrderHom.of_class PartOrd-carrier SupHom.comp
+      pub mk-hom :
+      pub mk-hom-inv-id :
+      pub mk-inv :
+      pub mk-inv-hom-id :
+      pub mk-map-inf : (a b : ↥₁ α.to_bool_alg) → ⟦ e ⟧ (a ⊓ b) ≐ ⟦ e ⟧ a ⊓ ⟦ e ⟧ b
+      pub mk-map-sup : (a b : ↥₁ α.to_bool_alg) → ⟦ e ⟧ (a ⊔ b) ≐ ⟦ e ⟧ a ⊔ ⟦ e ⟧ b
+      pub mk-symm-map-inf : (a b : ↥₁ β.to_bool_alg)
+      pub mk-symm-map-sup : (a b : ↥₁ β.to_bool_alg)
+      record { unop = FinBoolAlg.of (Set X.obj.carrier) };
+      SupHom.comp
+      to_bool_alg = record { carrier = ⟨ α ⟩; str = algα };
+      to_lattice_hom = record {
+      to_le = record { le = λ a a''. x.to_preorder.to_le.le (⇑ a) (⇑ a'') };
+      to_lt = record { lt = λ a a''. x.to_preorder.to_lt.lt (⇑ a) (⇑ a'') };
+      unfolding BoundedLatticeHom.comp BoundedLatticeHom.id LatticeHom.comp LatticeHom.id
+      unfolding BoundedLatticeHom.comp BoundedLatticeHom.id LatticeHom.comp LatticeHom.id
+      unfolding mk
+      unfolding mk
+      {a : FinBoolAlg {ℓ}}
+      {a : FinBoolAlg {ℓ}}
+      {a : FinBoolAlg {ℓ}}
+      {a b : FinBoolAlg {ℓ}}
+      {a b : FinBoolAlg {ℓ}}
+      {P = (a b : Set Y.obj.carrier)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ (x : Finset α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ (x : Fintype α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ (x : Fintype α)
+      }))
+      })));
+      })));
+      };
+      λ Y.
+      → a.to_bool_alg ⟶ b.to_bool_alg
+      → b.to_bool_alg ⟶ a.to_bool_alg
+      → dual $₁ f
+      → Finset (↥₁ (BoolAlg.of ⟨ α ⟩))
+      → Finset (↥₁ a.to_bool_alg)
+      → Fintype (↥₁ (BoolAlg.of ⟨ α ⟩))
+      → Fintype (↥₁ a.to_bool_alg)
+      → Fintype.via_fin_bool_alg {a = X}
+      → FunLike
+      → HasForget₂-forget₂
+      → InducedCategory.hom_mk' (
+      → let instance cY = Y.obj.coded in
+      → let instance iX = X.is_fintype in
+      → let instance iX = X.is_fintype in
+      → PartialOrder (↥₁ a.to_bool_alg)
+      → PartialOrder.via_fin_bool_alg {a = X} (
+      → x' ∈ cast_bool_alg_of x.elems
+      → ⟦ (⇓ (f ≫⟨ ⌜ FinBoolAlg {ℓ} ⌝ ⟩ g)).hom ⟧ x ≐ ⟦ (⇓ g).hom ⟧ (⟦ (⇓ f).hom ⟧ x)
+      → ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ (a ⊓ b)
+      → ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ (a ⊔ b)
+      → ⟨ ↥₁ ((forget₂⟨ has_forget_to_fin_part_ord ⟩).obj X).to_part_ord ⟩ ≡ ⟨ ↥₁ X.to_bool_alg ⟩
+      ≐ 𝟙ˡ ((FinBoolAlg.of (Set X.obj.carrier)) ᵒᵖ₀)
+      ≡ (InducedCategory.hom_mk' (BoolAlg.of_hom (
+      ≡ forget₂⟨ has_forget_to_fin_bdd_dist_lat ⟩ ⋙ FinBddDistLat.dual
+    -- Construct a bundled `FinBoolAlg` from `BooleanAlgebra` + `Fintype`.
     -- Constructs an equivalence between finite Boolean algebras from an order isomorphism between
     -- them.
-    unfoldable pub mk {ℓ} :
-        {α β : FinBoolAlg {ℓ}} (e : ↥₁ α.to_bool_alg ≃o ↥₁ β.to_bool_alg) → α ≅ β
-    mk e = record {
-      hom = InducedCategory.hom_mk' (Quiver.Hom-cast_fin_bool_alg_hom (BoolAlg.of_hom (record {
-        to_lattice_hom = record {
-          to_sup_hom = record {
-            to_fun = ⟦ e ⟧;
-            map_sup'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e;
-          };
-          map_inf'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' e;
-        };
-        map_top'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' e;
-        map_bot'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' e;
-      })));
-      inv = InducedCategory.hom_mk' (Quiver.Hom-cast_fin_bool_alg_inv (BoolAlg.of_hom (record {
-        to_lattice_hom = record {
-          to_sup_hom = record {
-            to_fun = ⟦ OrderIso.symm e ⟧;
-            map_sup'' =
-                coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' (OrderIso.symm e);
-          };
-          map_inf'' =
-              coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' (OrderIso.symm e);
-        };
-        map_top'' =
-            coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' (OrderIso.symm e);
-        map_bot'' =
-            coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' (OrderIso.symm e);
-      })));
-      hom_inv_id' = mk-hom-inv-id e;
-      inv_hom_id' = mk-inv-hom-id e;
-    }
-
-    mod _ {ℓ} {α β : FinBoolAlg {ℓ}} (e : ↥₁ α.to_bool_alg ≃o ↥₁ β.to_bool_alg) where
-      pub mk-inv :
-          (mk {α = α} {β = β} e).inv
-          ≡ InducedCategory.hom_mk' (
-              Quiver.Hom-cast_fin_bool_alg_inv {a = α} {b = β} (
-                BoolAlg.of_hom (
-                  BoundedLatticeHom.mk
-                    (LatticeHom.mk
-                      (SupHom.mk ⟦ OrderIso.symm e ⟧ (mk-symm-map-sup {α = α} {β = β} e))
-                      (mk-symm-map-inf {α = α} {β = β} e))
-                    (in_eq (map-top (OrderIso.symm e)))
-                    (in_eq (map-bot (OrderIso.symm e))))))
-      unfolding mk
-      mk-inv = refl
-
-      pub mk-hom :
-          (mk {α = α} {β = β} e).hom
-          ≡ InducedCategory.hom_mk' (
-              Quiver.Hom-cast_fin_bool_alg_hom {a = α} {b = β} (
-                BoolAlg.of_hom (
-                  BoundedLatticeHom.mk
-                    (LatticeHom.mk
-                      (record { to_fun = ⟦ e ⟧; map_sup'' = mk-map-sup {α = α} {β = β} e })
-                      (mk-map-inf {α = α} {β = β} e))
-                    (in_eq (map-top e))
-                    (in_eq (map-bot e)))))
-      unfolding mk
-      mk-hom = refl
-
-  -- `OrderDual` as a functor.
-  abbrev pub dual {ℓ} : ⌜ FinBoolAlg {ℓ} ⌝ ⥤ ⌜ FinBoolAlg {ℓ} ⌝
-  dual = record {
-    obj = λ X. let instance iX = X.is_fintype in of ((↥₁ X.to_bool_alg) ᵒᵈ);
-    map = λ X.
-        let instance iX = X.is_fintype in
-        λ Y f. InducedCategory.hom_mk' {F = λ s. s.to_bool_alg} (
-          BoolAlg.of_hom (
-            ⟦ BoundedLatticeHom.dual {α = ↥₁ X.to_bool_alg} {β = ↥₁ Y.to_bool_alg} ⟧
-              (BoolAlg.Hom.hom (⇓ (⇓ f).hom))));
-    map_id' =
-        unfold BoolAlg-carrier BoundedLatticeHom.dual BoundedLatticeHom.id CategoryStruct-id
-          InfHom.dual LatticeHom.dual LatticeHom.id in
-        λ _. in_refl;
-    map_comp' =
-        unfold BoolAlg-carrier BoundedLatticeHom.comp BoundedLatticeHom.dual CategoryStruct-comp
-          InfHom.dual LatticeHom.comp LatticeHom.dual SupHom.comp in
-        λ _ _ _ _ _. in_refl;
-  }
-
-  pub dual-map {ℓ} : {X Y : FinBoolAlg {ℓ}} (f : X ⟶ Y)
-      → dual $₁ f
-        ≡ InducedCategory.hom_mk' (BoolAlg.of_hom (
-            ⟦ BoundedLatticeHom.dual {α = ↥₁ X.to_bool_alg} {β = ↥₁ Y.to_bool_alg} ⟧
-              (BoolAlg.Hom.hom (⇓ (⇓ f).hom))))
-  dual-map f = refl
-
-  mod _ {ℓ} {a : FinBoolAlg {ℓ}} (x : ↥₁ a.to_bool_alg ≃o (↥₁ a.to_bool_alg) ᵒᵈ ᵒᵈ) where
-    unfoldable abbrev pub dual_equiv-cast :
-        ↥₁ ((𝟭 ⌜ FinBoolAlg {ℓ} ⌝).obj a).to_bool_alg
-        ≃o ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a).to_bool_alg
-    unfolding BoolAlg-carrier
-    dual_equiv-cast = x
-
-    unfoldable abbrev pub dual_equiv-cast_dual_dual :
-        ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a).to_bool_alg
-        ≃o ↥₁ ((𝟭 ⌜ FinBoolAlg {ℓ} ⌝).obj a).to_bool_alg
-    unfolding BoolAlg-carrier OrderDual ◌≤ᵖ◌
-    dual_equiv-cast_dual_dual = x
-
-  -- The equivalence between `FinBoolAlg` and itself induced by `OrderDual` both ways.
-  unfoldable pub dual_equiv {ℓ} : ⌜ FinBoolAlg {ℓ} ⌝ ≌ ⌜ FinBoolAlg {ℓ} ⌝
-  unfolding BoolAlg-carrier BoundedLatticeHom.comp BoundedLatticeHom.dual BoundedLatticeHom.id
-      CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.refl Iso.mk InfHom.dual
-      LatticeHom.comp LatticeHom.dual LatticeHom.id OrderIso.dual_dual OrderIso.refl RelIso.refl
-      SupHom.comp
-  dual_equiv = record {
-    functor = dual;
-    inverse = dual;
-    unit_iso =
-        NatIso.of_components ⦃cC = _⦄ ⦃cD = coded⦄
-          (λ X.
-            Iso.mk
-              (dual_equiv-cast {a = X} (OrderIso.dual_dual (↥₁ X.to_bool_alg) ⦃cα = _⦄ ⦃leα = _⦄)))
-          λ _ _ _. in_refl;
-    counit_iso =
-        NatIso.of_components ⦃cC = _⦄ ⦃cD = coded⦄
-          (λ X. Iso.mk (
-            dual_equiv-cast_dual_dual {a = X}
-              (OrderIso.dual_dual (↥₁ X.to_bool_alg) ⦃cα = _⦄ ⦃leα = _⦄)))
-          λ _ _ _. in_refl;
-    functor_unit_iso_comp' = λ _. in_refl;
-  }
-
-  pub dual_equiv-functor {ℓ} : (dual_equiv {ℓ}).functor ≡ dual
-  unfolding dual_equiv
-  dual_equiv-functor = refl
-
-  pub dual_equiv-inverse {ℓ} : (dual_equiv {ℓ}).inverse ≡ dual
-  unfolding dual_equiv
-  dual_equiv-inverse = refl
-
-  pub dual-comp-forget_to_FinBddDistLat {ℓ} :
-      dual {ℓ} ⋙ forget₂⟨ has_forget_to_fin_bdd_dist_lat ⟩
-      ≡ forget₂⟨ has_forget_to_fin_bdd_dist_lat ⟩ ⋙ FinBddDistLat.dual
-  unfolding BoolAlg-carrier DistLat-carrier
-  dual-comp-forget_to_FinBddDistLat = refl
-
-pub fintype_to_fin_bool_alg_op-preimage-inf {ℓ} : {X Y : FintypeCat {ℓ}} (f : X ⟶ Y)
-    → let instance cY = Y.obj.coded in
-      let instance cX = X.obj.coded in
-      (a b : Set Y.obj.carrier)
-      → ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ (a ⊓ b)
-        ≐ ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ a
-          ⊓ ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ b
-fintype_to_fin_bool_alg_op-preimage-inf {X} {Y} f =
-    let instance cY = Y.obj.coded in
-    let instance cX = X.obj.coded in
-    let s = CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category ⟩ f ⟧ in
-    recode {P = (a b : Set Y.obj.carrier) → ⟦ s ⟧ (a ⊓ b) ≡ ⟦ s ⟧ a ⊓ ⟦ s ⟧ b} (map-inf s)
-
-pub fintype_to_fin_bool_alg_op-map-comp {ℓ} : (X : FintypeCat {ℓ})
-    → let instance cX = X.obj.coded in
-      let instance iX = FintypeCat.fintype {X = X} in
-      (Y : FintypeCat {ℓ})
-      → let instance cY = Y.obj.coded in
-        let instance iY = FintypeCat.fintype {X = Y} in
-        (Z : FintypeCat {ℓ})
-        → let instance cZ = Z.obj.coded in
-          let instance iZ = FintypeCat.fintype {X = Z} in
-          (f : X ⟶ Y) (g : Y ⟶ Z)
-          → let concrete =
-              ObjectProperty.FullSubcategory.concrete_category
-                ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄
-                ⦃conCFC = TypeCat.Fun.concrete_category {ℓ}⦄
-                λ α. Finiteᵖ α.carrier in
-            (InducedCategory.hom_mk' ⦃𝒟 = BoolAlg.category {ℓ}⦄ {F = λ a. a.to_bool_alg}
-              {X = FinBoolAlg.of (Set Z.obj.carrier)} {Y = FinBoolAlg.of (Set X.obj.carrier)}
-              (BoolAlg.of_hom
-                let set_preimage₁ = CompleteLatticeHom.set_preimage ⟦ hom⟨ concrete ⟩ (f ≫ g) ⟧ in
-                  record {
-                    to_lattice_hom =
-                        let s₂ = ⟦ set_preimage₁ ⟧ in
-                        record {
-                          to_sup_hom = record {
-                            to_fun = s₂;
-                            map_sup'' =
-                                coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                                  {β = Set X.obj.carrier} set_preimage₁;
-                          };
-                          map_inf'' = recode (LatticeHom.map-inf' (
-                                LatticeHom.mk
-                                  (SupHom.mk s₂ (
-                                    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                                      set_preimage₁))
-                                  (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
-                                    set_preimage₁)));
-                        };
-                    map_top'' = in_eq (map-top set_preimage₁);
-                    map_bot'' = in_eq (map-bot set_preimage₁);
-                  })) ᵒᵖ₁
-            ≐ (InducedCategory.hom_mk' ⦃𝒟 = BoolAlg.category {ℓ}⦄ {F = λ a. a.to_bool_alg}
-                {X = FinBoolAlg.of (Set Y.obj.carrier)} {Y = FinBoolAlg.of (Set X.obj.carrier)}
-                (BoolAlg.of_hom
-                  let set_preimage₁ = CompleteLatticeHom.set_preimage ⟦ hom⟨ concrete ⟩ f ⟧ in
-                    record {
-                      to_lattice_hom =
-                          let s₂ = ⟦ set_preimage₁ ⟧ in
-                          record {
-                            to_sup_hom = record {
-                              to_fun = s₂;
-                              map_sup'' =
-                                  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                                    {β = Set X.obj.carrier} set_preimage₁;
-                            };
-                            map_inf'' = recode (LatticeHom.map-inf' (
-                                  LatticeHom.mk
-                                    (SupHom.mk s₂ (
-                                      coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                                        set_preimage₁))
-                                    (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
-                                      set_preimage₁)));
-                          };
-                      map_top'' = in_eq (map-top set_preimage₁);
-                      map_bot'' = in_eq (map-bot set_preimage₁);
-                    })) ᵒᵖ₁
-              ≫ (InducedCategory.hom_mk' {D = BoolAlg {ℓ}} {F = λ a. a.to_bool_alg} (
-                  BoolAlg.of_hom
-                    let set_preimage₁ = CompleteLatticeHom.set_preimage ⟦ hom⟨ concrete ⟩ g ⟧ in
-                      record {
-                        to_lattice_hom =
-                            let s₂ = ⟦ set_preimage₁ ⟧ in
-                            record {
-                              to_sup_hom = record {
-                                to_fun = s₂;
-                                map_sup'' =
-                                    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                                      {β = Set Y.obj.carrier} set_preimage₁;
-                              };
-                              map_inf'' = recode (LatticeHom.map-inf' (
-                                    LatticeHom.mk
-                                      (SupHom.mk s₂ (
-                                        coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                                          set_preimage₁))
-                                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
-                                        set_preimage₁)));
-                            };
-                        map_top'' = in_eq (map-top set_preimage₁);
-                        map_bot'' = in_eq (map-bot set_preimage₁);
-                      })) ᵒᵖ₁
-unfolding BoolAlg-carrier BoundedLatticeHom.comp CategoryStruct-comp CompleteLatticeHom.set_preimage
-    DFunLike.coe LatticeHom.comp Set SupHom.comp ◌∈ᵖ◌
-fintype_to_fin_bool_alg_op-map-comp _ _ _ _ _ = in_refl
-
-pub fintype_to_fin_bool_alg_op-preimage-sup {ℓ} : {X Y : FintypeCat {ℓ}} (f : X ⟶ Y)
-    → let instance cY = Y.obj.coded in
-      let instance cX = X.obj.coded in
-      (a b : Set Y.obj.carrier)
-      → ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ (a ⊔ b)
-        ≐ ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ a
-          ⊔ ⟦ CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ f ⟧ ⟧ b
-fintype_to_fin_bool_alg_op-preimage-sup {X} {Y} f =
-    let instance cY = Y.obj.coded in
-    let instance cX = X.obj.coded in
-    let set_preimage₁ = CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category ⟩ f ⟧ in
-    recode
-      {P = (a b : Set Y.obj.carrier)
-        → ⟦ set_preimage₁ ⟧ (a ⊔ b) ≡ ⟦ set_preimage₁ ⟧ a ⊔ ⟦ set_preimage₁ ⟧ b}
-      (SupHom.map-sup' (record {
-        to_fun = ⟦ set_preimage₁ ⟧;
-        map_sup'' =
-            recode
-              {P = (a b : Set Y.obj.carrier)
-                → ⟦ set_preimage₁ ⟧ (a ⊔ b) ≡ ⟦ set_preimage₁ ⟧ a ⊔ ⟦ set_preimage₁ ⟧ b}
-              (map-sup set_preimage₁);
-      }))
-
-pub fintype_to_fin_bool_alg_op-map-id {ℓ} : (X : FintypeCat {ℓ})
-    → let instance cX = X.obj.coded in
-      let instance iX = FintypeCat.fintype {X = X} in
-      (InducedCategory.hom_mk' {D = BoolAlg {ℓ}} {F = λ a. a.to_bool_alg} (
-        BoolAlg.of_hom (record {
-          to_lattice_hom = record {
-            to_sup_hom = record {
-              to_fun =
-                  ⟦ CompleteLatticeHom.set_preimage
-                    ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧ ⟧;
-              map_sup'' =
-                  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                    {β = Set X.obj.carrier}
-                    (CompleteLatticeHom.set_preimage
-                      ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧);
-            };
-            map_inf'' = recode (LatticeHom.map-inf' (
-                  LatticeHom.mk
-                    (SupHom.mk
-                      ⟦ CompleteLatticeHom.set_preimage
-                        ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧ ⟧
-                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' (
-                        CompleteLatticeHom.set_preimage
-                          ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧)))
-                    (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' (
-                      CompleteLatticeHom.set_preimage
-                        ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧))));
-          };
-          map_top'' = in_eq (map-top (
-                CompleteLatticeHom.set_preimage
-                  ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧));
-          map_bot'' = in_eq (map-bot (
-                CompleteLatticeHom.set_preimage
-                  ⟦ hom⟨ FintypeCat.concrete_category {ℓ} ⟩ (𝟙ˡ X) ⟧));
-        }))) ᵒᵖ₁
-      ≐ 𝟙ˡ ((FinBoolAlg.of (Set X.obj.carrier)) ᵒᵖ₀)
-unfolding BoolAlg-carrier BoundedLatticeHom.id CategoryStruct-id CompleteLatticeHom.set_preimage
-    DFunLike.coe LatticeHom.id Set ◌∈ᵖ◌
-fintype_to_fin_bool_alg_op-map-id _ = in_refl
-
--- The powerset functor. `Set` as a functor.
-abbrev pub fintype_to_fin_bool_alg_op {ℓ} : FintypeCatᶜ {ℓ} ⥤ ⌜ FinBoolAlg {ℓ} ⌝ ᵒᵖᶜ
-fintype_to_fin_bool_alg_op = record {
-  obj = λ X.
-      let instance cX = X.obj.coded in
-      let instance iX = FintypeCat.fintype {X = X} in
-      record { unop = FinBoolAlg.of (Set X.obj.carrier) };
-  map = λ X.
-      let instance cX = X.obj.coded in
-      let instance iX = FintypeCat.fintype {X = X} in
-      λ Y.
-        let instance cY = Y.obj.coded in
-        λ f.
-          InducedCategory.hom_mk' {F = λ a. a.to_bool_alg}
-            (BoolAlg.of_hom (bh ⟦ hom⟨ FintypeCat.concrete_category ⟩ f ⟧)) ᵒᵖ₁;
-  map_id' = fintype_to_fin_bool_alg_op-map-id;
-  map_comp' = fintype_to_fin_bool_alg_op-map-comp;
-}
-  where
+    abbrev pub of : FinBoolAlg {ℓ}
     bh :
-        {A B : Type ℓ} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ (g : A → B) → BoundedLatticeHom (Set B) (Set A)
     bh g = record {
-      to_lattice_hom = record {
-        to_sup_hom = record {
-          to_fun = ⟦ CompleteLatticeHom.set_preimage g ⟧;
-          map_sup'' = λ a b. in_eq (map-sup (CompleteLatticeHom.set_preimage g) a b);
-        };
-        map_inf'' = λ a b. in_eq (map-inf (CompleteLatticeHom.set_preimage g) a b);
-      };
-      map_top'' = in_eq (map-top (CompleteLatticeHom.set_preimage g));
-      map_bot'' = in_eq (map-bot (CompleteLatticeHom.set_preimage g));
-    }
-
-pub fintype_to_fin_bool_alg_op-map {ℓ} : {X Y : FintypeCat {ℓ}} (f : X ⟶ Y)
-    → let instance cX = X.obj.coded in
-      let instance cY = Y.obj.coded in
-      let g = CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category ⟩ f ⟧ in
-      fintype_to_fin_bool_alg_op $₁ f
-      ≡ (InducedCategory.hom_mk' (BoolAlg.of_hom (
-            BoundedLatticeHom.mk
-              (LatticeHom.mk
-                (SupHom.mk ⟦ g ⟧ (fintype_to_fin_bool_alg_op-preimage-sup f))
-                (fintype_to_fin_bool_alg_op-preimage-inf f))
-              (in_eq (map-top g))
-              (in_eq (map-bot g))))) ᵒᵖ₁
-fintype_to_fin_bool_alg_op-map f = refl
-
-pub fintype_to_fin_bool_alg_op-obj {ℓ} : (X : FintypeCat {ℓ})
-    → let instance cX = X.obj.coded in
-      let instance iX = FintypeCat.fintype {X = X} in
-      fintype_to_fin_bool_alg_op.obj X ≡ (FinBoolAlg.of (Set X.obj.carrier)) ᵒᵖ₀
-fintype_to_fin_bool_alg_op-obj X = refl
-
--- ── rulesets
-pub ruleset simps = (FinBoolAlg.dual_equiv-functor,
+    BiheytingAlgebra-to_coheyting_algebra, BooleanAlgebra-to_biheyting_algebra,
+    BoolAlg, BoolAlg-carrier, BoolAlg-carrier-coded, BoolAlg-carrier-type, BoolAlg-category,
+    BoolAlg-coded, BoolAlg-concrete_category, BoolAlg-concrete_category-coe, BoolAlg-str
+    BooleanAlgebra, BooleanAlgebra-to_bounded_order, BooleanAlgebra-to_distrib_lattice,
+    BoundedLatticeHom, BoundedLatticeHom-bounded_lattice_hom_class, BoundedLatticeHom-coded,
+    BoundedLatticeHom-fun_like, BoundedLatticeHom-fun_like-coe,
+    BoundedLatticeHomClass-to_bounded_order_hom_class, BoundedLatticeHomClass-to_inf_top_hom_class,
+    BoundedLatticeHomClass-to_sup_bot_hom_class, InfTopHomClass-to_inf_hom_class,
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
+    Category-opposite, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    Coded, PUnit, codes, enc, in_all₃, in_eq, in_refl, law, out_eq, recode, refl, ⇑, ⇓, ↥₁◌, ◌∈ᵖ◌,
+    coe_of = refl
+    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot',
+    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf',
+    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup',
+    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top'
+    CoheytingAlgebra-to_generalized_coheyting_algebra,
+    CoheytingHomClass-to_bounded_lattice_hom_class, OrderIsoClass-to_coheyting_hom_class
+    comp_apply' = unfold law in enc (concrete_category-comp_apply {ℓ});
+    complete' = unfold PartOrd-carrier in x.complete';
+    complete' = via_of_bool_alg-complete x;
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_lattice, Equiv-equiv_like-coe,
+    CompleteLatticeHom-coded, CompleteLatticeHom-complete_lattice_hom_class,
+    CompleteLatticeHom-fun_like, CompleteLatticeHom-fun_like-coe,
+    CompleteLatticeHomClass-to_bounded_lattice_hom_class
+    concrete_category as FinBoolAlg-concrete_category,
+    concrete_category-coe as TypeCat-Fun-concrete_category-coe
+    ConcreteCategory, ConcreteCategory-of_hom, Functor-coded, LargeCategory,
+    counit_iso =
+    DFunLike.coe LatticeHom.comp Set SupHom.comp ◌∈ᵖ◌
+    DFunLike.coe LatticeHom.id Set ◌∈ᵖ◌
+    dual_equiv-cast = x
+    dual_equiv-cast_dual_dual = x
+    elems = cast_bool_alg_of x.elems;
+    elems = cast_fin_bool_alg_forget {a = a} x.elems;
+    FinBddDistLat, FinBddDistLat-category, FinBddDistLat-coded, FinBddDistLat-concrete_category
+    FinBoolAlg.has_forget_to_fin_part_ord-forget₂-obj-carrier, FinBoolAlg.dual_equiv-inverse)
     FinBoolAlg.has_forget_to_fin_part_ord-forget₂-obj-is_fintype, FinBoolAlg.Iso.mk-inv,
     FinBoolAlg.has_forget_to_fin_part_ord-forget₂-obj-str, FinBoolAlg.Iso.mk-hom,
-    FinBoolAlg.has_forget_to_fin_part_ord-forget₂-obj-carrier, FinBoolAlg.dual_equiv-inverse)
+    Finiteᵖ, Finset, Finset-set_like, Fintype, Fintype-coded, FunLike,
+    FinPartOrd, FinPartOrd-coded, FinPartOrd-concrete_category, FinPartOrd-large_category
+    forget_comp' = unfold CategoryStruct-id DistLat-carrier in in_refl;
+    forget_comp' = unfold DFunLike.coe OrderHom.of_class PartOrd-carrier in in_refl;
+    forget_comp' = unfold law in in_refl;
+    forget_to_bool_alg_faithful as FinBoolAlg-forget_to_bool_alg_faithful,
+    forget_to_bool_alg_full as FinBoolAlg-forget_to_bool_alg_full,
+    forget_to_fin_part_ord_faithful as FinBoolAlg-forget_to_fin_part_ord_faithful
+    forget₂ = induced_functor' ⌜ BoolAlg ⌝ λ s. s.to_bool_alg;
+    forget₂ = record {
+    forget₂ = record {
+    functor = dual;
+    functor_unit_iso_comp' = λ _. in_refl;
+    GeneralizedCoheytingAlgebra-to_lattice, Inhabited, Injectiveᵖ, Lattice-to_semilattice_inf,
+    has_forget_to_bool_alg as FinBoolAlg-has_forget_to_bool_alg,
+    has_forget_to_fin_bdd_dist_lat as FinBoolAlg-has_forget_to_fin_bdd_dist_lat,
+    has_forget_to_fin_part_ord as FinBoolAlg-has_forget_to_fin_part_ord
+    hom = λ _ _ f. hom⟨ BoolAlg.concrete_category ⟩ (⇓ f).hom;
+    hom_of_hom' =
+    hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅◌, ◌≌◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶◌, ◌⥤◌
+    id_apply' =
+    InducedCategory-Hom-coded, InducedCategory-faithful', InducedCategory-full', induced_functor'
+    InfTopHomClass-to_top_hom_class, SupBotHomClass-to_bot_hom_class,
+    inhabited as FinBoolAlg-inhabited, large_category as FinBoolAlg-large_category,
+    inverse = dual;
+    Lattice-to_semilattice_sup, OrderBot-to_bot, OrderDual, OrderDual-boolean_algebra,
+    le_antisymm' = unfold PartOrd-carrier in x.le_antisymm';
+    let instance cX = X.obj.coded in
+    let instance cX = X.obj.coded in
+    let instance cY = Y.obj.coded in
+    let instance cY = Y.obj.coded in
+    let s = CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category ⟩ f ⟧ in
+    let set_preimage₁ = CompleteLatticeHom.set_preimage ⟦ hom⟨ FintypeCat.concrete_category ⟩ f ⟧ in
+    map = λ X.
+    map_comp' =
+    map_id' =
+    mk e = record {
+    mod _ {ℓ} {α β : FinBoolAlg {ℓ}} (e : ↥₁ α.to_bool_alg ≃o ↥₁ β.to_bool_alg) where
+    mod _ {ℓ} {α β : FinBoolAlg {ℓ}} (e : ↥₁ α.to_bool_alg ≃o ↥₁ β.to_bool_alg) where
+    mod _ {ℓ} {α β : FinBoolAlg {ℓ}} (e : ↥₁ α.to_bool_alg ≃o ↥₁ β.to_bool_alg) where
+    obj = λ X. let instance iX = X.is_fintype in of ((↥₁ X.to_bool_alg) ᵒᵈ);
+    ObjectProperty-FullSubcategory-category, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    of = record {
+    of_hom = λ _ _ g.
+    of_hom_hom' = concrete_category-of_hom-hom;
+    OrderDual-bounded_order, OrderDual-coded, OrderDual-fintype, OrderDual-lattice,
+    OrderHom-fun_like, OrderHom-fun_like-coe, OrderIso-equiv_like, OrderIso-fun_like,
+    OrderIso-fun_like-coe, OrderIso-order_iso_class, OrderTop-to_top, PUnit-fintype, PartialOrder,
+    PartOrd, PartOrd-carrier, PartOrd-carrier-coded, PartOrd-carrier-type,
+    PartOrd-carrier-wrap-cast, PartOrd-category, PartOrd-str
+    pub coe_of : ⟨ ↥₁ of.to_bool_alg ⟩ ≡ ⟨ α ⟩
+    pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ObjectProperty.FullSubcategory use
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+    PUnit-boolean_algebra
+    Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category, TypeCat-Fun-fun_like-coe, types, 𝟙ˡ, 𝟭,
+    recode
+    recode {P = (a b : Set Y.obj.carrier) → ⟦ s ⟧ (a ⊓ b) ≡ ⟦ s ⟧ a ⊓ ⟦ s ⟧ b} (map-inf s)
+    RelIso-coded, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
+    SemilatticeSup-to_partial_order, Set, Set-boolean_algebra, Set-complete_atomic_boolean_algebra,
+    SetLike-has_membership, ◌ᵒᵈ, ◌ᵒᵖ₀, ◌→o◌, ◌≃o◌
+    SupBotHomClass-to_sup_hom_class,
+    to_preorder = record {
+    unfoldable abbrev pub dual_equiv-cast :
+    unfoldable abbrev pub dual_equiv-cast_dual_dual :
+    unfoldable pub mk {ℓ} :
+    unfolding BoolAlg-carrier
+    unfolding BoolAlg-carrier
+    unfolding BoolAlg-carrier OrderDual ◌≤ᵖ◌
+    unit_iso =
+    }
+    }
+    }
+    };
+    };
+    };
+    → let instance cX = X.obj.coded in
+    → let instance cX = X.obj.coded in
+    → let instance cX = X.obj.coded in
+    → let instance cX = X.obj.coded in
+    → let instance cY = Y.obj.coded in
+    → let instance cY = Y.obj.coded in
+    ◌∈◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ⟨◌⟩
+  -- `OrderDual` as a functor.
+  -- The equivalence between `FinBoolAlg` and itself induced by `OrderDual` both ways.
+  abbrev pub dual {ℓ} : ⌜ FinBoolAlg {ℓ} ⌝ ⥤ ⌜ FinBoolAlg {ℓ} ⌝
+  abbrev pub hom_fun_like {ℓ} : (x x' : FinBoolAlg {ℓ})
+  abbrev pub via_fin_bool_alg {ℓ} :
+  abbrev pub via_fin_bool_alg {ℓ} :
+  abbrev pub via_of_bool_alg {ℓ} :
+  cast_bool_alg_of x = x
+  cast_fin_bool_alg_forget x = x
+  coded = hlevel (codes, BoolAlg.coded, BoolAlg.carrier-coded, Fintype.coded)
+  concrete_category = record {
+  concrete_category-comp_apply =
+  concrete_category-of_hom-hom _ _ _ = in_refl
+  dual = record {
+  dual-comp-forget_to_FinBddDistLat = refl
+  dual-map f = refl
+  dual_equiv = record {
+  dual_equiv-functor = refl
+  dual_equiv-inverse = refl
+  forget_to_bool_alg_faithful = InducedCategory.faithful' _
+  forget_to_bool_alg_full = InducedCategory.full' _
+  forget_to_fin_part_ord_faithful = Functor.Faithful.mk λ X Y.
+  has_forget_to_bool_alg = record {
+  has_forget_to_fin_bdd_dist_lat = record {
+  has_forget_to_fin_part_ord = record {
+  has_forget_to_fin_part_ord-forget₂-map f = refl
+  has_forget_to_fin_part_ord-forget₂-obj-carrier X = refl
+  has_forget_to_fin_part_ord-forget₂-obj-is_fintype X = refl
+  has_forget_to_fin_part_ord-forget₂-obj-str X = refl
+  has_forget_to_fin_part_ord-map-comp _ _ _ _ _ = in_refl
+  has_forget_to_fin_part_ord-map-id _ = in_refl
+  Hom-cast_fin_bool_alg_hom x = x
+  Hom-cast_fin_bool_alg_inv x = x
+  hom_fun_like _ _ = BoundedLatticeHom.fun_like
+  inhabited = record { default = of PUnit }
+  instance abbrev pub concrete_category {ℓ} :
+  instance abbrev pub has_forget_to_bool_alg {ℓ} :
+  instance abbrev pub has_forget_to_fin_bdd_dist_lat {ℓ} :
+  instance abbrev pub has_forget_to_fin_part_ord {ℓ} :
+  instance abbrev pub inhabited {ℓ} : Inhabited (FinBoolAlg {ℓ})
+  instance abbrev pub large_category {ℓ} : LargeCategory (FinBoolAlg {ℓ})
+  instance pub coded {ℓ} : Coded (FinBoolAlg {ℓ})
+  instance pub forget_to_bool_alg_faithful {ℓ} :
+  instance pub forget_to_bool_alg_full {ℓ} : Functor.Full forget₂⟨ has_forget_to_bool_alg {ℓ} ⟩
+  instance pub forget_to_fin_part_ord_faithful {ℓ} :
+  large_category = InducedCategory.category' ⦃𝒟 = BoolAlg.category⦄ {F = λ a. a.to_bool_alg}
+  map = λ X.
+  map_comp' = fintype_to_fin_bool_alg_op-map-comp;
+  map_id' = fintype_to_fin_bool_alg_op-map-id;
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ ⦃ftα : Fintype α⦄ where
+  mod _ {ℓ} {a : FinBoolAlg {ℓ}} (x : ↥₁ a.to_bool_alg ≃o (↥₁ a.to_bool_alg) ᵒᵈ ᵒᵈ) where
+  obj = λ X.
+  pub concrete_category-comp_apply {ℓ} :
+  pub concrete_category-of_hom-hom {ℓ} : (X Y : FinBoolAlg {ℓ}) (f : X ⟶ Y)
+  pub dual-comp-forget_to_FinBddDistLat {ℓ} :
+  pub dual-map {ℓ} : {X Y : FinBoolAlg {ℓ}} (f : X ⟶ Y)
+  pub dual_equiv-functor {ℓ} : (dual_equiv {ℓ}).functor ≡ dual
+  pub dual_equiv-inverse {ℓ} : (dual_equiv {ℓ}).inverse ≡ dual
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory use
+  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded
+  pub from mathlib.Data.Fintype.Defs.Fintype use coded
+  pub has_forget_to_fin_part_ord-forget₂-map {ℓ} : {X Y : FinBoolAlg {ℓ}} (f : X ⟶ Y)
+  pub has_forget_to_fin_part_ord-forget₂-obj-carrier {ℓ} : (X : FinBoolAlg {ℓ})
+  pub has_forget_to_fin_part_ord-forget₂-obj-is_fintype {ℓ} : (X : FinBoolAlg {ℓ})
+  pub has_forget_to_fin_part_ord-forget₂-obj-str {ℓ} : (X : FinBoolAlg {ℓ})
+  pub has_forget_to_fin_part_ord-map-comp {ℓ} : (X : FinBoolAlg {ℓ})
+  pub has_forget_to_fin_part_ord-map-id {ℓ} : (X : FinBoolAlg {ℓ})
+  pub is_fintype : Fintype (↥₁ to_bool_alg)
+  pub mod FullSubcategory where
+  pub mod Fun where
+  pub mod Iso where
+  pub mod Iso where
+  pub open to_bool_alg use *
+  pub to_bool_alg : BoolAlg {ℓ}
+  pub via_of_bool_alg-complete {ℓ} :
+  unfoldable abbrev pub cast_bool_alg_of {ℓ} :
+  unfoldable abbrev pub cast_fin_bool_alg_forget {ℓ} :
+  unfoldable abbrev pub Hom-cast_fin_bool_alg_hom {ℓ} :
+  unfoldable abbrev pub Hom-cast_fin_bool_alg_inv {ℓ} :
+  unfoldable pub dual_equiv {ℓ} : ⌜ FinBoolAlg {ℓ} ⌝ ≌ ⌜ FinBoolAlg {ℓ} ⌝
+  unfolding BoolAlg-carrier
+  unfolding BoolAlg-carrier
+  unfolding BoolAlg-carrier
+  unfolding BoolAlg-carrier
+  unfolding BoolAlg-carrier BoundedLatticeHom.comp BoundedLatticeHom.dual BoundedLatticeHom.id
+  unfolding BoolAlg-carrier DistLat-carrier
+  unfolding BoundedLatticeHom.comp CategoryStruct-comp DFunLike.coe LatticeHom.comp OrderHom.comp
+  unfolding BoundedLatticeHom.id CategoryStruct-id DFunLike.coe LatticeHom.id OrderHom.id
+  unfolding CategoryStruct-comp
+  unfolding dual_equiv
+  unfolding dual_equiv
+  unfolding Injectiveᵖ OrderHom.of_class
+  unfolding PartOrd-carrier
+  unfolding PartOrd-carrier
+  unfolding PartOrd-carrier
+  unfolding PartOrd-carrier
+  via_fin_bool_alg {a} x = record {
+  via_fin_bool_alg {a} x = record {
+  via_of_bool_alg x = record {
+  via_of_bool_alg-complete x = x.complete'
+  where
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+--
+--
+-- # The category of finite Boolean algebras
+-- Authors: Yaël Dillies
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The category of finite Boolean algebras with bounded lattice morphisms.
+-- The powerset functor. `Set` as a functor.
+-- This file defines `FinBoolAlg`, the category of finite Boolean algebras.
+-- ── rulesets
+abbrev pub fintype_to_fin_bool_alg_op {ℓ} : FintypeCatᶜ {ℓ} ⥤ ⌜ FinBoolAlg {ℓ} ⌝ ᵒᵖᶜ
+fintype_to_fin_bool_alg_op = record {
+fintype_to_fin_bool_alg_op-map f = refl
+fintype_to_fin_bool_alg_op-map-comp _ _ _ _ _ = in_refl
+fintype_to_fin_bool_alg_op-map-id _ = in_refl
+fintype_to_fin_bool_alg_op-obj X = refl
+fintype_to_fin_bool_alg_op-preimage-inf {X} {Y} f =
+fintype_to_fin_bool_alg_op-preimage-sup {X} {Y} f =
+from mathlib.Base.Steps use in_all₂
+from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, HasForget₂-forget₂, forget₂⟨◌⟩
+from mathlib.CategoryTheory.FintypeCat use FintypeCat, FintypeCatᶜ
+from mathlib.CategoryTheory.InducedCategory use
+from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+from mathlib.Data.Fintype.Powerset use Set-fintype
+from mathlib.Instances.Parts.Order use basics, orders
+from mathlib.Order.BooleanAlgebra.Defs use
+from mathlib.Order.Category.BoolAlg use
+from mathlib.Order.Category.DistLat use DistLat-carrier, DistLat-carrier-type, DistLat-str
+from mathlib.Order.Category.FinBddDistLat use
+from mathlib.Order.Category.FinPartOrd use
+from mathlib.Order.Category.PartOrd use
+from mathlib.Order.Heyting.Hom use
+from mathlib.Order.Hom.Bounded use BoundedOrderHomClass-to_rel_hom_class, map-bot, map-top
+from mathlib.Order.Hom.BoundedLattice use
+from mathlib.Order.Hom.CompleteLattice use
+from mathlib.Order.Hom.Lattice use map-inf, map-sup
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+mod InducedCategory where
+mod ObjectProperty where
+mod TypeCat where
+pub fintype_to_fin_bool_alg_op-map {ℓ} : {X Y : FintypeCat {ℓ}} (f : X ⟶ Y)
+pub fintype_to_fin_bool_alg_op-map-comp {ℓ} : (X : FintypeCat {ℓ})
+pub fintype_to_fin_bool_alg_op-map-id {ℓ} : (X : FintypeCat {ℓ})
+pub fintype_to_fin_bool_alg_op-obj {ℓ} : (X : FintypeCat {ℓ})
+pub fintype_to_fin_bool_alg_op-preimage-inf {ℓ} : {X Y : FintypeCat {ℓ}} (f : X ⟶ Y)
+pub fintype_to_fin_bool_alg_op-preimage-sup {ℓ} : {X Y : FintypeCat {ℓ}} (f : X ⟶ Y)
+pub from FinBoolAlg use
+pub from FinBoolAlg use
+pub from FinBoolAlg use coded as FinBoolAlg-coded
+pub mod FinBoolAlg where
+pub mod FinBoolAlg where
+pub mod FinBoolAlg where
+pub mod FinBoolAlg where
+pub mod FinBoolAlg where
+pub mod Fintype where
+pub mod Fintype where
+pub mod Fintype where
+pub mod PartialOrder where
+pub mod Quiver where
+pub mod Quiver where
+pub record FinBoolAlg {ℓ} : Type (ℓ + 1) where
+pub ruleset simps = (FinBoolAlg.dual_equiv-functor,
+unfolding BoolAlg-carrier BoundedLatticeHom.comp CategoryStruct-comp CompleteLatticeHom.set_preimage
+unfolding BoolAlg-carrier BoundedLatticeHom.id CategoryStruct-id CompleteLatticeHom.set_preimage
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+use mathlib.CategoryTheory.FintypeCat.FintypeCat
+use mathlib.CategoryTheory.Functor.FullyFaithful.Functor
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Category.BoolAlg.BoolAlg
+use mathlib.Order.Category.FinBddDistLat.FinBddDistLat
+use mathlib.Order.Category.FinPartOrd.FinPartOrd
+use mathlib.Order.Category.PartOrd.PartOrd
+use mathlib.Order.Defs.Lattice.Lattice
+use mathlib.Order.Hom.Basic.OrderHom
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.Hom.BoundedLattice.BoundedLatticeHom
+use mathlib.Order.Hom.CompleteLattice.CompleteLatticeHom
+use mathlib.Order.Hom.Lattice.InfHom
+use mathlib.Order.Hom.Lattice.LatticeHom
+use mathlib.Order.Hom.Lattice.SupHom
+use mathlib.Order.RelIso.Basic.RelIso
+}

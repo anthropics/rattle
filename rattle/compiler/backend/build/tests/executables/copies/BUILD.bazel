@@ -1,19 +1,8 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
 
-# Not proved, so run it only in a sandbox.
-# `runs` has each executable's input, and what it has to print and return.
-printing_test(
-    name = "optimized_copies",
-    const_eval = True,
-    in_source = True,
-    proved = False,
-    deps = [
-        "//compiler/backend/build/tests/executables/corpus:program_corpus",
         "//compiler/backend/bodies:mir_library",
         "//compiler/backend/build/objects",
+        "//compiler/backend/build/tests/executables/corpus:program_corpus",
         "//compiler/backend/build:backend",
         "//compiler/backend/codegen",
         "//compiler/backend/codegen/optimizing/worker:o3_worker",
@@ -25,4 +14,15 @@ printing_test(
         "//compiler/pool",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    in_source = True,
+    name = "optimized_copies",
+    proved = False,
+# `runs` has each executable's input, and what it has to print and return.
+# Copyright 2026 Anthropic PBC
+# Not proved, so run it only in a sandbox.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//compiler/test-harness:defs.bzl", "printing_test")
+printing_test(

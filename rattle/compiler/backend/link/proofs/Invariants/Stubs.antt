@@ -1,19 +1,19 @@
+
+
+        λ definition-index. now.out ≡ map stubbed (take definition-index now.definitions.now);
+      loops.Counted now.definition-iterator-initial now.definition-iterator
+  loop-definition = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Stubs {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.link.crate.given {𝓁} as goal
-from Rattle.link.specs.Stubs use stubbed
+abbrev pub stubs-in_batch : goal.stubs-in_batch-given {0}
 from native.List use take
+from Prim.Native.Nat use ◌-◌
+from Rattle.link.specs.Stubs use stubbed
+from RattleGenerated.Prelude use ThisTarget
 from std.List use map
 from std.Path use ◌≡◌
-
-abbrev pub stubs-in_batch : goal.stubs-in_batch-given {0}
+mod Stubs {𝓁} ⦃this_target : ThisTarget⦄ where
 stubs-in_batch = record {
-  loop-definition = λ now.
-      loops.Counted now.definition-iterator-initial now.definition-iterator
-        λ definition-index. now.out ≡ map stubbed (take definition-index now.definitions.now);
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.link.crate.given {𝓁} as goal
 }

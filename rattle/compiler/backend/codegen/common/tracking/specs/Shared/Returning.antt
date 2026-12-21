@@ -1,8 +1,23 @@
+
+
+
+          → At it points tree later last (Gives it later last value))
+          → IsLater it known now known later
+          → IsSettled it scope known later
+      (now : MirState) (value : Value)
+      (points : Points (meaning it.graph)) (tree : Computation) (scope : Scope) (known : Known)
+      → ((last : Code) (later : MirState)
+      → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.call.scene.area)
+      → AreAmong static known.loans
+      → At it points tree now from (Shows it known now)
+      → has_type it.context value it.call.function.result ≡ true
+      → IsSettled it scope known now
+      → read it.context known.locals source ≡ some value
+    : Type 1 where
+  pub returns :
+-- Code that returns a value, and may call a routine on the way.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Code that returns a value, and may call a routine on the way.
-
 from Prim.Native.Nat use ◌≤◌
 from Rattle.mid.specs.Graph use Code
 from Rattle.mid.specs.Meaning use meaning
@@ -19,19 +34,4 @@ from RattleMachine.Thread use Computation
 from std.Bool use true
 from std.Option use some
 from std.Path use ◌≡◌
-
 pub record Returns (it : Run) (taken : Taken) (from : Code) (source : Operand) (static : Loans)
-    : Type 1 where
-  pub returns :
-      (points : Points (meaning it.graph)) (tree : Computation) (scope : Scope) (known : Known)
-      (now : MirState) (value : Value)
-      → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.call.scene.area)
-      → AreAmong static known.loans
-      → IsSettled it scope known now
-      → read it.context known.locals source ≡ some value
-      → has_type it.context value it.call.function.result ≡ true
-      → ((last : Code) (later : MirState)
-          → IsLater it known now known later
-          → IsSettled it scope known later
-          → At it points tree later last (Gives it later last value))
-      → At it points tree now from (Shows it known now)

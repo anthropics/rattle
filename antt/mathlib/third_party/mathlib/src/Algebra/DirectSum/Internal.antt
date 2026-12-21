@@ -1,1092 +1,1092 @@
--- Copyright (c) 2021 Eric Wieser. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser, Kevin Buzzard, Jujian Zhang, Fangming Li
--- Modified by Anthropic, 2026-12-13
---
--- # Internally graded rings and algebras
---
--- This module provides `DirectSum.GSemiring` and `DirectSum.GCommSemiring` instances for a
--- collection of subobjects `A` when a `SetLike.GradedMonoid` instance is available:
---
--- * `SetLike.gnon_unital_non_assoc_semiring`
--- * `SetLike.gsemiring`
--- * `SetLike.gcomm_semiring`
---
--- With these instances in place, it provides the bundled canonical maps out of a direct sum of
--- subobjects into their carrier type:
---
--- * `DirectSum.coe_ring_hom` (a `RingHom` version of `DirectSum.coe_add_monoid_hom`)
--- * `DirectSum.coe_alg_hom` (an `AlgHom` version of `DirectSum.coe_linear_map`)
---
--- Strictly the definitions in this file are not sufficient to fully define an "internal" direct
--- sum; to represent this case, `(h : DirectSum.IsInternal R A) ⦃_ : SetLike.GradedMonoid R A⦄` is
--- needed.
---
--- When `ISupIndep (Set.range A)` (a weaker condition than `DirectSum.IsInternal A`), these provide
--- a grading of `⨆ λ i. A i`, and the additive map from ⨁_i A i to ⨆_i A i can be obtained from the
--- inclusions of each A i into ⨆_i A i.
---
--- This file also provides some extra structure on `A 𝟘`, namely:
--- * `SetLike.GradeZero.subsemiring`, which leads to
---   * `SetLike.GradeZero.semiring`
---   * `SetLike.GradeZero.comm_semiring`
--- * `SetLike.GradeZero.subring`, which leads to
---   * `SetLike.GradeZero.ring`
---   * `SetLike.GradeZero.comm_ring`
--- * `SetLike.GradeZero.subalgebra`, which leads to
---   * `SetLike.GradeZero.algebra`
---
--- ## Tags
---
--- internally graded ring
 
-from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
-use mathlib.Algebra.Algebra.Defs.Algebra
-use mathlib.Algebra.Algebra.Defs.AlgebraLaws
-from mathlib.Algebra.Algebra.Hom use AlgHom-fun_like-coe, ◌→ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.Operations use
-    Submodule-has_pow, Submodule-idem_semiring, Submodule-one
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra, Subalgebra-coded, Subalgebra-partial_order, Subalgebra-set_like,
-    Subalgebra-set_like-sort, Subalgebra-subsemiring_class
-use mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom
-use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ℤ↑
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
-use mathlib.Algebra.DirectSum as Up
-from mathlib.Algebra.DirectSum.Algebra use DirectSum-algebra
-from mathlib.Algebra.DirectSum.Basic use ⨁◌
-from mathlib.Algebra.DirectSum.Ring use
-    DirectSum-GNonUnitalNonAssocSemiring-to_g_mul, DirectSum-GSemiring-to_g_monoid,
-    DirectSum-GSemiring-to_g_non_unital_non_assoc_semiring, DirectSum-comm_semiring,
-    DirectSum-has_mul, DirectSum-has_one, DirectSum-semiring
-from mathlib.Algebra.GradedMonoid use
-    GradedMonoid-GMonoid-to_g_mul, GradedMonoid-GMonoid-to_g_one, GradedMonoid-GMul-to_mul,
-    GradedMonoid-has_smul, SetLike-GradedMonoid-to_graded_mul, SetLike-GradedMonoid-to_graded_one,
-    SetLike-g_comm_monoid, SetLike-g_monoid, SetLike-g_mul
-use mathlib.Algebra.GradedMonoid.GradedMonoid
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, one-smul
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
-from mathlib.Algebra.Group.Defs use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          in_eq (HasAntidiagonal.mem-antidiagonal.0 hx)))))
+                        (ite-eq_right h {α = R}, DFinsupp.not_mem-support_iff.0 h, zero-mul r'.0))))
+                        Finset.mem-filter.1 (Finset.mem-product.1 (h0, h1),
+                        suppose_not λ m. n1 ((DFinsupp.mem-support-to_fun ⦃inst = _⦄ r' x.1).1 m) in
+                        {α = R} {e = 𝟘},
+                      (add-le-add (not-lt.0 h) (not-lt.0 h2)))
+                      DFinsupp.not_mem-support_iff.0 h, mul-zero r.0))))
+                      let e1 : ⟦ r' ⟧ x.1 ≡ 𝟘 =
+                      rw
+                      rw (ap (λ y. y.0) e1) (mul-zero _))
+                      {e = 𝟘}))
+                    (ite-eq_right {c = j ∈ᵖ supp} {h = Finset.decidable_mem j supp} (λ a. h a)
+                    (subst (λ z. m + n ≤ z) (out_eq (Finset.mem-filter.0 hx).1)
+                    (λ h1. absurd (hn (
+                    hk)))
+                    ite-eq_left {c = j ∈ᵖ supp} {h = Finset.decidable_mem j supp} h {α = R}
+                    suppose_not λ m. n0 ((DFinsupp.mem-support-to_fun ⦃inst = _⦄ r x.0).1 m) in
+                    λ h.
+                    λ n1.
+                  (subsemiring A)))));
+                  by_em (j ∈ supp) (λ h. rw (ite-eq_left h {α = R}))
+                  by_em (x.1 ∈ DFinsupp.support ⦃inst = _⦄ r')
+                  Finset.sum-const-zero))
+                  ite-cond_congr {s = dι (x + i) n} {x = (⟦ r ⟧ x).0 * r'.0} {y = 𝟘} (eqv (H x)))
+                  let e0 : ⟦ r ⟧ x.0 ≡ 𝟘 =
+                  lt_of_le_of_lt
+                  rw
+                  rw (
+                  rw (ap (λ y. y.0) e0) (zero-mul _)
+                (Finset.sum-ite_of_false λ x _ H. h (le_of_le_of_eq (self_le-add_left i x) (dec H)),
+                (rw (Finset.sum-ite-eq' supp j λ x. (⟦ r ⟧ x).0 * r'.0) (
+                (λ (x : ι).
+                (λ h.
+                (λ h0.
+                (⟦ r' ⟧ ij.1))
+                algebra_subtype_mem-cast (Subsemiring.subtype (Subsemiring.of_class
+                ap (λ a. (⟦ r ⟧ x.0).0 * a.0) (hr' x.1 h2)
+                lt_irrefl (m + n) (
+                Subsemiring.subtype ◌∈ᵖ◌ in
+                λ h.
+                λ n0.
+                λ r x. in_eq (Algebra.smul_def r.0 x);
+                ∙ ap ((⟦ r ⟧ x.0).0 *◌) (ZeroMemClass.coe-zero (A x.1))
+                ∙ mul-zero _)
+              (Finset.filter (λ ij. ij.0 + ij.1 ≡ᵖ n) (DFinsupp.support r ×ˢᶠ DFinsupp.support r'))
+              (GradedMonoid.GMul-mul {A = λ i. Subtype λ (x : R). x ∈ᵖ A i} (⟦ r ⟧ ij.0)
+              (simp (mul-zero {M₀ = R} _) (simp (ite_self {α = R}) DFinsupp.sum-zero))
+              (simp (mul-zero {M₀ = R} _) (simp ite_self (DFinsupp.sum-zero ⦃inst = _⦄)))
+              (Subalgebra.algebra'-algebra_map-mem (subalgebra A)));
+              (Subalgebra.algebra'-smul_def' (subalgebra A));
+              (Subsemiring.to_non_assoc_semiring subsemiring).left_distrib';
+              (Subsemiring.to_non_assoc_semiring subsemiring).mul_zero';
+              (Subsemiring.to_non_assoc_semiring subsemiring).nat_cast_succ';
+              (Subsemiring.to_non_assoc_semiring subsemiring).nat_cast_zero';
+              (Subsemiring.to_non_assoc_semiring subsemiring).right_distrib';
+              (Subsemiring.to_non_assoc_semiring subsemiring).zero_mul';
+              (λ h2.
+              AlgebraLaws.of (λ r x. in_eq (Algebra.commutes r.0 x))
+              by_em (j ∈ supp)
+              by_em (x.0 ∈ DFinsupp.support ⦃inst = _⦄ r)
+              coe-mul_of_apply_of_not-le r r' n h
+              coe_of_mul_apply_of_not-le r r' n h
+              in_all λ hx. HasAntidiagonal.mem-antidiagonal.1 (out_eq (Finset.mem-filter.0 hx).1))
+              ite-cond_congr {s = dι (i + x) n} {x = r.0 * (⟦ r' ⟧ x).0} {y = 𝟘} (eqv (H x)))
+              RingHom.comp (algebra_map R R) (
+              SubringClass.to_ring-int_cast-neg_succ subring {R = R};
+              SubringClass.to_ring-int_cast-of_nat subring {R = R};
+              subst (λ T. (i + x ≡ n) ↔ T) e Iff.rfl)
+              unfold DFunLike.coe subsemiring submonoid SetLike.coe Subsemiring.of_class
+              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
+              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
+              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
+              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
+              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
+              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
+              unfold subsemiring submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subring ◌∈ᵖ◌ in
+              unfold subsemiring submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subring ◌∈ᵖ◌ in
+              {h = λ i₂ x₂. DFinsupp.sum r λ i₁ x₁. if i₁ + i₂ ≡ᵖ n then x₁.0 * x₂.0 else 𝟘}
+              {h = λ i₂ x₂. DFinsupp.sum r λ i₁ x₁. if i₁ + i₂ ≡ᵖ n then x₁.0 * x₂.0 else 𝟘}
+              λ h. rw (ite-eq_right λ x. h (dec x), of_eq_of_ne (i + j) n _ (Ne.symm h)))
+              λ h2. absurd (
+              λ ij. (⟦ r ⟧ ij.0).0 * (⟦ r' ⟧ ij.1).0
+              ∙ sym (ite-eq_right h {t = ◌*◌ ⦃i = Monoid-to_mul⦄ (⟦◌⟧ r (◌-◌ n i)).0 r'.0})
+              ∙ sym (ite-eq_right h {t = ◌*◌ ⦃i = Monoid-to_mul⦄ r.0 (⟦◌⟧ r' (◌-◌ n i)).0})
+              ⟦ algebra_map (Subtype λ (x : R). x ∈ᵖ A 𝟘) R ⦃i = algebra_subtype_mem⦄ ⟧ x ≡ x.0
+              𝟘)
+            (Algebra.commutes x x'.snd.0));
+            (Iff.symm (eq-tsub_iff_add-eq_of_le h))
+            (in_all λ x.
+            (let e : (i + x ≡ n) ≡ (x + i ≡ n) = rw (add_comm i x) refl in
+            (n : ℕ) → let instance i = semiring in (ℕ↑ {R = Subtype λ (x : R). x ∈ᵖ A 𝟘} n).0 ≡ ℕ↑ n
+            (rw (Finset.sum-ite-eq' supp j λ x. r.0 * (⟦ r' ⟧ x).0) (
+            (simp (zero-mul {M₀ = R} _) (simp (ite_self {α = R}) DFinsupp.sum-zero))
+            (simp (zero-mul {M₀ = R} _) (simp (ite_self {α = R}) DFinsupp.sum-zero))
+            (z : ℤ) → let instance i = ring in (ℤ↑ {R = Subtype λ (x : R). x ∈ᵖ A 𝟘} z).0 ≡ ℤ↑ z
+            (λ (x : ι).
+            (⟦ algebra_map S (↥ (A 𝟘)) ⦃i = algebra⦄ ⟧ s).0 ≡ ⟦ algebra_map S R ⟧ s
+            + Root.GradedMonoid.GOne-one {A = λ i. Subtype (Membership.memᵖ {α = R} (A i))}
+            Algebra (Subtype λ (x : R). x ∈ᵖ A 𝟘) R ⦃sR = comm_semiring A⦄
+            AlgebraLaws.of (λ x x'. in_eq (Subtype.ext (Algebra.commutes x x'.0)))
+            ap (λ a. a.0 * (⟦ r' ⟧ x.1).0) (hr x.0 h)
+            by_em (i + j ≡ n) (λ h. rw (ite-eq_left (in_eq h), ← h, of_eq_same (i + j)))
+            by_em (x.1 < n)
+            DFinsupp.sum-single_index
+            DFinsupp.sum_comm {γ = R})
+            Finset.sum-const-zero)
+            RingHom.cod_restrict (algebra_map S R) (subalgebra A)
+            Subsemiring.subtype
+            unfold DFunLike.coe subalgebra subsemiring submonoid SetLike.coe ◌∈ᵖ◌ in
+            unfold subring subsemiring submonoid SetLike.coe ◌∈ᵖ◌ in
+            {h = λ i ri. DFinsupp.sum r' λ j rj. if i + j ≡ᵖ n then ri.0 * rj.0 else 𝟘}
+            {h = λ i ri. DFinsupp.sum r' λ j rj. if i + j ≡ᵖ n then ri.0 * rj.0 else 𝟘}
+            λ a b. in_eq (Injective.unfold Subtype.coe-Injective _ _ (CommMonoid.mul_comm a.0 b.0));
+            λ h.
+            λ h.
+            λ x hx hn.
+            → let instance i = semiring in (ℕ↑ {R = Subtype λ (x : R). x ∈ᵖ A 𝟘} n).0 ≡ ℕ↑ n
+            → let instance j = comm_semiring {R = R} A in
+            ∙ ap (◌* (⟦ r' ⟧ x.1).0) (ZeroMemClass.coe-zero (A x.0))
+            ∙ rw
+            ∙ simp
+            ∙ zero-mul _)
+            ≐ ⟦ Submodule.subtype (A i) ⟧ ai * ⟦ Submodule.subtype (A j) ⟧ aj
+            ≡ (if i ≤ᵖ n then (⟦ r ⟧ (n - i)).0 * r'.0 else 𝟘)
+            ≡ (if i ≤ᵖ n then r.0 * (⟦ r' ⟧ (n - i)).0 else 𝟘)
+          (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ where
+          (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ where
+          (algebra_map-mem_graded A)
+          (coe_alg_hom-subtype-map_gmul A)
+          (DFinsupp.sum-single_index {γ = R} {β = λ i. Subtype λ (x : R). x ∈ᵖ A i} {b = r'}
+          (n : ι) (h : i ≤ n)
+          (n : ι) (h : i ≤ n)
+          (n : ι) ⦃din : Decidable (i ≤ᵖ n)⦄
+          (n : ι) ⦃din : Decidable (i ≤ᵖ n)⦄
+          (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι} (r' : Subtype λ (x : R). x ∈ᵖ A i)
+          (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι} (r' : Subtype λ (x : R). x ∈ᵖ A i)
+          (rw (← Multiset.coe-to_list s, Multiset.sum-coe) at hn))
+          (rw (← Multiset.length-to_list s) at hn))
+          (x : ↥ (subsemiring {R = α₃} a) →+* α₃)
+          (x : ↥ (Subsemiring.of_class {R = α₃} (subsemiring {R = α₃} a)) →+* α₃)
+          (λ h.
+          (λ n. rw (Int.cast-neg_succ n) (neg-mem (nat_cast-mem_graded A (n + 1)))) z
+          (λ n. rw (Int.of_nat-eq-nat_cast n, Int.cast-nat_cast n) (nat_cast-mem_graded A n))
+          (∥∥₁_map (IsHomogeneousElem.unfold hr) λ (i, hi). (i, Submodule.smul-mem (A i) s hi))
+          add_mem'' = λ a b. add-mem {s = A 𝟘};
+          algebra_map = algebra_subtype_mem-cast_ring_hom (
+          ap (λ x. x.0) (DFinsupp.finset_sum_apply {β = λ i. Subtype λ (x : R). x ∈ᵖ A i} _ _ n)
+          by_em (El (i ≤ᵖ n)) (λ h. coe_of_mul_apply_of_le r r' n h ∙ sym (ite-eq_left h {e = 𝟘}))
+          by_em (i ≤ n) (λ h. coe-mul_of_apply_of_le r r' n h ∙ sym (ite-eq_left h {e = 𝟘}))
+          coe-mul_of_apply_aux r r' λ x. Iff.symm (eq-tsub_iff_add-eq_of_le h)
+          coe_of_apply _ _ _
+          Iff.trans
+          in_eq (Sigma.Subtype-ext (sym (add-zero 𝟘)) (RingHom.map-mul (algebra_map S R) x x'));
+          int_cast_neg_succ' =
+          int_cast_of_nat' =
+          laws =
+          left_distrib' =
+          LinearMap.to_add_monoid_hom in
+          LinearMap.to_add_monoid_hom in
+          LinearMap.to_add_monoid_hom in
+          mul_zero' =
+          nat_cast_succ' =
+          nat_cast_zero' =
+          neg_add_cancel' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).neg_add_cancel';
+          right_distrib' =
+          Sigma.Subtype-ext (zero-add x'.fst ∙ sym (add-zero x'.fst))
+          sub_eq_add_neg' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).sub_eq_add_neg';
+          to_add_comm_monoid = AddSubmonoidClass.to_add_comm_monoid (A 𝟘);
+          to_int_cast = record { int_cast = λ n. (ℤ↑ n, ring-int_cast-mem n) };
+          to_monoid = monoid ⦃gmA = gmA⦄;
+          to_nat_cast = record { nat_cast = λ n. (ℕ↑ n, semiring-nat_cast-mem n) };
+          to_neg = NegMemClass.neg;
+          to_semiring = semiring A;
+          to_smul = Submonoid.has_smul_subtype_mem (A 𝟘);
+          to_sub = AddSubgroupClass.sub;
+          to_submonoid = submonoid A;
+          to_zsmul = (AddSubgroupClass.to_add_comm_group (A 𝟘) {G = R}).to_zsmul;
+          zero_mem'' = zero-mem (A 𝟘);
+          zero_mul' =
+          zsmul_neg'' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).zsmul_neg'';
+          zsmul_succ'' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).zsmul_succ'';
+          zsmul_zero'' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).zsmul_zero'';
+          {i : ι} (r : Subtype λ (x : R). x ∈ᵖ A i) (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)
+          {i : ι} (r : Subtype λ (x : R). x ∈ᵖ A i) (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)
+          λ c. rw (Algebra.linear_map_apply S R c) (SetLike.algebra_map-mem_graded A c));
+          λ h.
+          λ k x. Classical.prop_decidable _ in
+          λ k x. Classical.prop_decidable _ in
+          λ k x. Classical.prop_decidable _ in
+          λ k x. let instance ix = Subtype.decidable_eq x 𝟘 in Not.decidable in
+          λ x x'. in_eq (Sigma.Subtype-ext (sym (zero-add x'.fst)) (Algebra.smul_def x x'.snd.0));
+          → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ n).0
+          → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ n).0 ≡ (⟦ r ⟧ (n - i)).0 * r'.0
+          → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ n).0
+          → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ n).0 ≡ r.0 * (⟦ r' ⟧ (n - i)).0
+          → CommRing (Subtype λ (x : R). x ∈ᵖ A 𝟘)
+          → CommSemiring (Subtype λ (x : R). x ∈ᵖ A 𝟘)
+          → let instance i = comm_semiring {R = α₃} a in Subtype (λ (x : α₃). x ∈ᵖ a 𝟘) →+* α₃
+          → let instance j = semiring {R = R} A in
+          → ↥ (subsemiring {R = α₃} a) →+* α₃
+          → ⟦ Submodule.subtype (A (i + j)) ⟧ (GradedMonoid.GMul-mul {A = λ i. ↥ (A i)} ai aj)
+          ∙ AddSubmonoidClass.coe-finset_sum _ _
+          ∙ apply_ite (λ x. x.0) (ij.0 + ij.1 ≡ᵖ n)
+          ∙ Finset.sum_congr refl λ j _.
+          ≐ (ℕ↑ n, nat_cast-mem_graded A n)
+          ≡ DFinsupp.sum r λ i ri. DFinsupp.sum r' λ j rj. if i + j ≡ᵖ n then ri.0 * rj.0 else 𝟘
+          ≡ ∑∈
+          ⟦ Submodule.subtype (A 𝟘) ⟧ (GradedMonoid.GOne-one {A = λ i. ↥ (A i)}) ≐ 𝟙
+          ⦃asσR : AddSubgroupClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
+          ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
+          ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ where
+          ⦃rR : CommRing R⦄ ⦃mι : AddCommMonoid ι⦄ ⦃slσR : SetLike σ R⦄
+          ⦃sR : CommSemiring R⦄ ⦃mι : AddMonoid ι⦄ ⦃slσR : SetLike σ R⦄
+        (A : ι → Submodule S R)
+        (A : ι → Submodule S R) ⦃gmA : GradedMonoid R A⦄
+        (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄ where
+        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
+        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
+        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
+        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
+        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ (n : ℕ)
+        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ (n : ℕ)
+        (A : ι → σ) ⦃goA : GradedOne R A⦄ (z : ℤ)
+        (H : (x : ι) → i + x ≡ n ↔ x ≡ j)
+        (j : ι)
+        (list_prod_apply_eq-zero (λ x h. hs x (Multiset.mem-to_list.0 h))
+        (list_prod_apply_eq-zero' (λ xn h. hs xn (Multiset.mem-to_list.0 h))
+        (r : Subtype λ (x : R). x ∈ᵖ A i) (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (j : ι)
+        (r : Subtype λ (x : R). x ∈ᵖ A i) (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {j n : ι}
+        (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (r' : Subtype λ (x : R). x ∈ᵖ A 𝟘) (j : ι)
+        (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι} (r' : Subtype λ (x : R). x ∈ᵖ A i)
+        (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι} (r' : Subtype λ (x : R). x ∈ᵖ A i)
+        (r r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (n : ι)
+        (r r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (n : ι)
+        (r r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (n : ι)
+        (r' : Subtype λ (x : R). x ∈ᵖ A i) (n : ι) (h : ¬ i ≤ n)
+        (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (j : ι)
+        (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (n : ι) (h : ¬ i ≤ n)
+        (rw (Finset.length-to_list s) hn))
+        (rw (Finset.sum-map-to_list s λ xn. xn.1) hn))
+        (x : Subtype λ (x : R). x ∈ᵖ A i)
+        (λ i. LinearMap.to_add_monoid_hom (Submodule.subtype (A i))) in_refl (λ _ _ _ _. in_refl) i
+        -- ### Facts about grade zero
+        -- The ring `A 𝟘` inherited from `R` in the presence of `SetLike.GradedMonoid R A`.
+        -- The semiring `A 𝟘` inherited from `R` in the presence of `SetLike.GradedMonoid R A`.
+        -- The subring `A 𝟘` of `R`.
+        -- The subsemiring `A 𝟘` of `R`.
+        abbrev pub algebra_subtype_mem :
+        abbrev pub ring : Ring (Subtype λ (x : R). x ∈ᵖ A 𝟘)
+        abbrev pub semiring : Semiring (Subtype λ (x : R). x ∈ᵖ A 𝟘)
+        algebra_map = algebra-cast (
+        algebra_map_apply x = refl
+        algebra_subtype_mem = record {
+        ap (λ x. x.0) (DFinsupp.finset_sum_apply {β = λ i. Subtype λ (x : R). x ∈ᵖ A i} _ _ n)
+        ap (λ x. x.0) (DFinsupp.finset_sum_apply {β = λ i. Subtype λ (x : R). x ∈ᵖ A i} _ _ n)
+        by_em (x.0 < m)
+        coe-int_cast z = refl
+        coe-mul_apply ⦃inst = λ _ x. Classical.prop_decidable _⦄ r r' n
+        coe-mul_apply_eq-dfinsupp_sum (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r) r' n
+        coe-mul_apply_eq-dfinsupp_sum (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r) r' n
+        coe-mul_apply_eq-dfinsupp_sum r (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r') n
+        coe-mul_of_apply_aux r r' λ x. (λ e. sym (add-zero x) ∙ e, λ e. rw (add-zero x) e)
+        coe-nat_cast n = refl
+        coe-of_nat n = refl
+        go (suc m) = rw (Nat.cast-succ {R = R} m) (add-mem (go m) (one-mem_graded A))
+        go : (m : ℕ) → Nat.cast {R = R} m ∈ A 𝟘
+        go zero = rw (Nat.cast-zero {R = R}) (zero-mem (A 𝟘))
+        in_all₂
+        in_all₂ λ x x'. in_eq (
+        in_eq (Subtype.ext (RingHom.map-one (algebra_map S R)));
+        Int.rec {motive = λ z. ℤ↑ z ∈ A 𝟘}
+        IsHomogeneousElem.fold
+        laws =
+        let instance d : (k : ι) (x : Subtype λ (y : R). y ∈ᵖ A k) → Decidable (x ≢ᵖ 𝟘) =
+        let instance d : (k : ι) (x : Subtype λ (y : R). y ∈ᵖ A k) → Decidable (x ≢ᵖ 𝟘) =
+        let instance d : (k : ι) (x : Subtype λ (y : R). y ∈ᵖ A k) → Decidable (x ≢ᵖ 𝟘) =
+        let instance dd : (k : ι) (x : Subtype λ (x : R). x ∈ᵖ A k) → Decidable (x ≢ᵖ 𝟘) =
+        let instance iR = classical_eq {α = R} in
+        let supp = DFinsupp.support r in
+        let supp = DFinsupp.support r' in
+        LinearMap.cod_restrict (A 𝟘) (Algebra.linear_map S R)
+        mul_comm' =
+        mul_comm' = (comm_monoid ⦃gmA = gmA⦄).mul_comm';
+        pub algebra_map_apply : (x : Subtype λ (x : R). x ∈ᵖ A 𝟘)
+        pub coe-int_cast :
+        pub coe-nat_cast :
+        pub coe-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄
+        pub ring-int_cast-mem : (n : ℤ) → ℤ↑ {R = R} n ∈ A 𝟘
+        pub semiring-nat_cast-mem : (n : ℕ) → ℕ↑ {R = R} n ∈ A 𝟘
+        ring = record {
+        ring-int_cast-mem n = int_cast-mem subring n
+        rw (coe-mul_apply_eq-dfinsupp_sum r (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r') n,
+        semiring = record {
+        semiring-nat_cast-mem n = nat_cast-mem subsemiring n
+        Subalgebra.of_defaults (subsemiring A).to_subsemigroup (subsemiring A).add_mem''
+        subring = record { to_subsemiring = subsemiring A; neg_mem'' = λ x. neg-mem {s = A 𝟘} }
+        subsemiring = record {
+        to_algebra S (λ i. ↥ (A i)) (λ i. Submodule.subtype (A i)) (coe_alg_hom-subtype-map_gone A)
+        to_ring = ring A;
+        to_semiring = semiring A;
+        to_semiring_of (λ i. AddSubmonoidClass.subtype (A i)) in_refl (λ _ _ _ _. in_refl) i x
+        to_smul = Submodule.smul (A 𝟘);
+        unfold Algebra.linear_map DFunLike.coe GradedMonoid.mk LinearMap.cod_restrict
+        unfold Algebra.linear_map DFunLike.coe GradedMonoid.mk LinearMap.cod_restrict
+        unfold Algebra.linear_map DFunLike.coe GradedMonoid.mk LinearMap.cod_restrict
+        unfold Algebra.linear_map DFunLike.coe LinearMap.cod_restrict LinearMap.to_add_monoid_hom in
+        unfoldable pub subring : Subring R
+        unfoldable pub subsemiring : Subsemiring R
+        unfolding DFunLike.coe algebra_subtype_mem-cast algebra_subtype_mem-cast_ring_hom
+        unfolding submonoid ◌∈ᵖ◌
+        unfolding subring SetLike.coe
+        unfolding subsemiring SetLike.coe
+        unfolding subsemiring submonoid ◌∈ᵖ◌
+        x
+        {a : α₁ → Submodule α₂ α₃} ⦃gma : GradedMonoid α₃ a⦄ (x : α₂ →+* ↥ (subalgebra a))
+        {j n : ι} (H : (x : ι) → x + i ≡ n ↔ x ≡ j)
+        {s : S} {r : R} (hr : IsHomogeneousElem A r)
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
+        }
+        }
+        }
+        }
+        λ x x'.
+        → (k : ι) → k < xn.1
+        → (k : ι) → k < xn.1
+        → (ℕ↑ (n + 1), nat_cast-mem_graded A (n + 1))
+        → (⟦ DirectSum.GAlgebra-to_fun ⦃i = galgebra A⦄ ⟧ s).0 ≡ ⟦ algebra_map S R ⟧ s
+        → (⟦ r * r' ⟧ n).0
+        → (⟦ r * r' ⟧ n).0
+        → (⟦ r * r' ⟧ n).0 ≡ ∑∈ (antidiagonal n) λ ij. (⟦ r ⟧ ij.0).0 * (⟦ r' ⟧ ij.1).0
+        → (⟦ r * ⟦ of (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) 𝟘 ⟧ r' ⟧ j).0 ≡ (⟦ r ⟧ j).0 * r'.0
+        → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ (j + i)).0 ≡ (⟦ r ⟧ j).0 * r'.0
+        → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ n).0 ≡ (⟦ r ⟧ j).0 * r'.0
+        → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ n).0 ≡ 𝟘
+        → (⟦ ⟦ of (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) 𝟘 ⟧ r * r' ⟧ j).0 ≡ r.0 * (⟦ r' ⟧ j).0
+        → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ (i + j)).0 ≡ r.0 * (⟦ r' ⟧ j).0
+        → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ n).0 ≡ r.0 * (⟦ r' ⟧ j).0
+        → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ n).0 ≡ 𝟘
+        → DirectSum.GCommRing λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
+        → DirectSum.GCommSemiring λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
+        → DirectSum.GNonUnitalNonAssocSemiring λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
+        → DirectSum.GRing λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
+        → DirectSum.GSemiring λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
+        → IsHomogeneousElem A (s • r)
+        → IsHomogeneousElem {R = R} A 𝟘
+        → let instance i = semiring {R = α₃} a in α₂ →+* ↥ (a 𝟘)
+        → SetLike.GradedMonoid R λ (i : ℕ). p ^ i
+        → Subalgebra S R
+        → xn ∈ s
+        → xn ∈ s
+        → ℕ↑ {R = R} n ∈ A 𝟘
+        → ℕ↑ {R = R} n ∈ A 𝟘
+        → ℤ↑ {R = R} z ∈ A 𝟘
+        → ⟦ coe_ring_hom ⟧ (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ x) ≡ x.0
+        → ⟦ xn.0 ⟧ k ≡ 𝟘)
+        → ⟦ xn.0 ⟧ k ≡ 𝟘)
+        → ⟮ ℕ↑ 0 ∶ (λ (x : R). x ∈ᵖ A 𝟘) ， nat_cast-mem_graded A 0 ⟯ ≐ 𝟘
+        → ⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) →+* R
+        → ⨁ (λ (i : ι). ↥ (A i)) →ₐ⟨ S ⟩ R
+        ∙ (simp
+        ∙ AddSubmonoidClass.coe-finset_sum _ _
+        ∙ AddSubmonoidClass.coe-finset_sum _ _
+        ∙ DFinsupp.sum-single_index
+        ∙ DFinsupp.sum-single_index {b = r}
+        ∙ Finset.sum-subset
+        ∙ Finset.sum_congr refl (λ ij _.
+        ∙ Finset.sum_congr refl λ i _.
+        ∙ rw (Finset.sum-ite_of_false λ x _ H. h (le_of_le_of_eq (self_le-add_right i x) (dec H)),
+        ∙ rw DFinsupp.sum_comm (
+        ∙ sym (Finset.sum-filter (λ ij. ij.0 + ij.1 ≡ᵖ n) _))
+        ⦃addι : Add ι⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃slσR : SetLike σ R⦄
+        ⦃algSR : Algebra S R⦄ (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄
+        ⦃algSR : Algebra S R⦄ (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄ (s : S)
+        ⦃asα₂α₃ : AddSubmonoidClass α₂ α₃⦄ {a : α₁ → α₂} ⦃gma : GradedMonoid α₃ a⦄ where
+        ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
+        ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMul R A⦄
+        ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃goA : GradedOne R A⦄ (n : ℕ)
+        ⦃cR : Coded R⦄ where
+        ⦃cR : Coded R⦄ where
+        ⦃cR : Coded R⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄
+        ⦃cα₃ : Coded α₃⦄ ⦃sα₃ : CommSemiring α₃⦄ ⦃mα₁ : AddMonoid α₁⦄ ⦃slα₂α₃ : SetLike α₂ α₃⦄
+        ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄
+        ⦃gmA : SetLike.GradedMonoid R A⦄ (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι}
+        ⦃gmA : SetLike.GradedMonoid R A⦄ where
+        ⦃gmA : SetLike.GradedMonoid R A⦄ {i : ι} (r : Subtype λ (x : R). x ∈ᵖ A i)
+        ⦃inst : (i : ι) (x : Subtype λ (x : R). x ∈ᵖ A i) → Decidable (x ≢ᵖ 𝟘)⦄
+        ⦃inst : (i : ι) (x : Subtype λ (x : R). x ∈ᵖ A i) → Decidable (x ≢ᵖ 𝟘)⦄
+        ⦃mι : AddCommMonoid ι⦄ ⦃oι : PartialOrder ι⦄ ⦃coaι : CanonicallyOrderedAdd ι⦄
+        ⦃mι : AddCommMonoid ι⦄ ⦃oι : PartialOrder ι⦄ ⦃coaι : CanonicallyOrderedAdd ι⦄
+        ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubgroupClass σ R⦄
+        ⦃mι : AddCommMonoid ι⦄ ⦃sR : CommSemiring R⦄ ⦃slσR : SetLike σ R⦄
+        ⦃mι : AddLeftCancelMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄ {i : ι}
+        ⦃mι : AddMonoid ι⦄ (A : ι → Submodule S R) ⦃gmA : GradedMonoid R A⦄ where
+        ⦃mι : AddMonoid ι⦄ ⦃antι : HasAntidiagonal ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
+        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
+        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
+        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
+        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
+        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄ (i : ι)
+        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄ (r : Subtype λ (x : R). x ∈ᵖ A 𝟘)
+        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄ {i : ι}
+        ⦃mι : AddMonoid ι⦄ ⦃rR : Ring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubgroupClass σ R⦄
+        ⦃mι : AddMonoid ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
+        ⦃mι : AddMonoid ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
+        ⦃mι : AddMonoid ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
+        ⦃mι : AddMonoid ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
+        ⦃mι : AddRightCancelMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
+        ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄ (p : Submodule S R)
+        ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄ {A : ι → Submodule S R}
+        ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄ ⦃mι : AddMonoid ι⦄
+        ⦃subι : Sub ι⦄ ⦃osι : OrderedSub ι⦄ ⦃alrlι : AddLeftReflectLe ι⦄
+        ⦃sα₂ : CommSemiring α₂⦄ ⦃sα₃ : Semiring α₃⦄ ⦃algα₂α₃ : Algebra α₂ α₃⦄ ⦃mα₁ : AddMonoid α₁⦄
+        ⦃zeroι : Zero ι⦄ ⦃gR : AddGroupWithOne R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubgroupClass σ R⦄
+        ⦃zeroι : Zero ι⦄ ⦃mR : AddMonoidWithOne R⦄ ⦃slσR : SetLike σ R⦄
+        ⦃zeroι : Zero ι⦄ ⦃sS : Semiring S⦄ ⦃mR : AddCommMonoid R⦄ ⦃modSR : Module S R⦄
+      (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄
+      (A : ι → Submodule S R) ⦃goA : GradedOne R A⦄ (s : S)
+      (A : ι → σ) where
+      (hs : (x : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) → x ∈ s → (k : ι) → k < m → ⟦ x ⟧ k ≡ 𝟘)
+      (hs : (x : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) → x ∈ s → (k : ι) → k < m → ⟦ x ⟧ k ≡ 𝟘)
+      (hs : (xn : ⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)
+      (hs : (xn : ⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)
+      (rw (add-smul (List.length t) 1 m, one-smul ℕ m, add_comm _ m) at hn)
+      (x : ↥ (A i))
+      (λ i. list_prod_apply_eq-zero λ x h. hl x (List.mem-cons.1 (or_inr h)))
+      (λ i. list_prod_apply_eq-zero' λ x h. hl x (List.mem-cons.1 (or_inr h))) hn
+      -- `SetLike.GradedMonoid R A`.
+      -- `SetLike.GradedMonoid R A`.
+      -- but we state them for the above classes for convenience.
+      -- The `S`-algebra `A 𝟘` inherited from `R` in the presence of `SetLike.GradedMonoid R A`.
+      -- The commutative ring `A 𝟘` inherited from `R` in the presence of
+      -- The commutative semiring `A 𝟘` inherited from `R` in the presence of
+      -- The following two lemmas only require the same hypotheses as `eq-tsub_iff_add-eq_of_le`,
+      abbrev pub algebra : Algebra S (↥ (A 𝟘)) ⦃sA = semiring A⦄
+      abbrev pub comm_ring :
+      abbrev pub comm_semiring :
+      add_comm_monoid, smul, smul-mem, zero-mem
+      add_mul' = unfold law in λ _ _ x x' x''. in_eq (Subtype.ext (add-mul x.0 x'.0 x''.0));
+      algebra = record {
+      algebra_subtype_mem-cast x = x
+      algebra_subtype_mem-cast_ring_hom x = x
+      coe-algebra_map s = refl
+      coe-mul_of_apply r {i} r' n =
+      coe-mul_of_apply_of_le r r' n h =
+      coe_alg_hom-subtype-map_gmul _ _ _ _ = in_refl
+      coe_alg_hom-subtype-map_gone = in_refl
+      coe_of_mul_apply {i} r r' n =
+      coe_of_mul_apply_of_le {i} r r' n h = coe_of_mul_apply_aux r r' λ x.
+      comm_ring A = record {
+      comm_semiring A ⦃gmA⦄ = record {
+      DirectSum.to_add_monoid DirectSum.to_algebra DirectSum.to_semiring LinearMap.range
+      finset_sum_apply, sum-single_index, sum-zero, sum_comm
+      GCommRing, GCommSemiring, GNonUnitalNonAssocSemiring, GRing, GSemiring, mul-eq-dfinsupp_sum,
+      gnpow = λ n i. Root.GradedMonoid.GMonoid-gnpow ⦃mA = g_monoid {R = R} A⦄ n {i = i};
+      gnpow_succ'' = (g_monoid {R = R} A).gnpow_succ'';
+      gnpow_zero'' = (g_monoid {R = R} A).gnpow_zero'';
+      GradedMonoid, GradedMul, GradedOne, IsHomogeneousElem, g_comm_monoid, g_monoid, g_mul,
+      i_sup-eq-range-DFinsupp-lsum A
+      int_cast = λ z. (ℤ↑ z, int_cast-mem_graded A z);
+      int_cast_neg_succ_of_nat' = unfold law in λ n. in_eq (Subtype.ext (Int.cast-neg_succ n));
+      int_cast_of_nat' = unfold law in λ n. in_eq (Subtype.ext (Int.cast-nat_cast n));
+      list_prod_apply_eq-zero (λ x h. hs x (Finset.mem-to_list.0 h))
+      list_prod_apply_eq-zero' (λ xn h. hs xn (Finset.mem-to_list.0 h))
+      mod _ ⦃rR : Ring R⦄ ⦃mι : AddMonoid ι⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubgroupClass σ R⦄
+      mod _ ⦃sR : CommSemiring R⦄ ⦃mι : AddMonoid ι⦄ ⦃slσR : SetLike σ R⦄
+      mod _ ⦃sR : Semiring R⦄ ⦃mι : AddMonoid ι⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
+      mul-eq-sum-support_ghas_mul, to_semiring_of
+      mul_add' = unfold law in λ _ _ x x' x''. in_eq (Subtype.ext (mul-add x.0 x'.0 x''.0));
+      mul_assoc' = (g_monoid {R = R} A).mul_assoc';
+      mul_comm' = (g_comm_monoid A).mul_comm';
+      mul_one' = (g_monoid {R = R} A).mul_one';
+      mul_zero' = unfold law in λ _ _ x. in_eq (Subtype.ext (mul-zero x.0));
+      nat_cast = λ n. (ℕ↑ n, gsemiring-nat_cast-mem A n);
+      nat_cast_succ' = gsemiring-nat_cast-succ A;
+      nat_cast_zero' = gsemiring-nat_cast-zero A;
+      one-mem_graded
+      one_mul' = (g_monoid {R = R} A).one_mul';
+      prod-map-to_list, prod-to_list, sum-const-zero, sum-map-to_list
+      pub coe-algebra_map : (s : S)
+      pub coe-mul_of_apply :
+      pub coe-mul_of_apply_of_le :
+      pub coe_alg_hom-subtype-map_gmul : (i j : ι) (ai : ↥ (A i)) (aj : ↥ (A j))
+      pub coe_alg_hom-subtype-map_gone :
+      pub coe_of_mul_apply :
+      pub coe_of_mul_apply_of_le :
+      RingHom.range_s SetLike.coe copy Subsemiring.copy
+      rw (Algebra.algebra_map-eq-smul-one s) (Submodule.smul-mem (A 𝟘) s (one-mem_graded A))
+      rw (← Multiset.coe-to_list s, Multiset.prod-coe)
+      rw (← Multiset.coe-to_list s, Multiset.prod-coe)
+      sum-eq-zero, sum-filter, sum-subset, sum_congr
+      sum-ite-eq', sum-ite_of_false
+      to_g_mul = g_mul A;
+      to_g_non_unital_non_assoc_semiring = gnon_unital_non_assoc_semiring A;
+      to_g_one = Root.GradedMonoid.GMonoid-to_g_one;
+      to_g_semiring = gsemiring A;
+      to_g_semiring = gsemiring A;
+      to_graded_mul = SetLike.GradedMul.mk λ i j _ _ hp hq. rw (pow-add p i j) (mul-mem-mul hp hq);
+      to_graded_one = SetLike.GradedOne.mk (one-le.0 (rw (pow-zero p) (le_refl 𝟙)));
+      to_semiring_of ⦃mA = λ i. Submodule.add_comm_monoid (A i)⦄
+      unfoldable abbrev pub algebra_subtype_mem-cast :
+      unfoldable abbrev pub algebra_subtype_mem-cast_ring_hom :
+      unfolding DFunLike.coe algebra-cast
+      unfolding DFunLike.coe Submodule.subtype
+      unfolding DFunLike.coe Submodule.subtype
+      unfolding SetLike.coe Subsemiring.of_class
+      unfolding subsemiring submonoid SetLike.coe ◌∈ᵖ◌
+      where
+      zero_mul' = unfold law in λ _ _ x. in_eq (Subtype.ext (zero-mul x.0));
+      {n : ι} (hn : n < Multiset.card s • m)
+      {n : ι} (hn : n < Multiset.sum (Multiset.map (λ a. a.1) s))
+      {n : ι} (hn : n < ∑∈ s λ xn. xn.1)
+      {n : ι} (hn : n < ♯ s • m)
+      {s : Finset (⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)}
+      {s : Finset (⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)} {m : ι}
+      {s : Multiset (⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)}
+      {s : Multiset (⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)} {m : ι}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
+      }
+      }
+      }
+      → (k : ι) → k < xn.1
+      → DirectSum.GAlgebra S λ (i : ι). ↥ (A i)
+      → xn ∈ l
+      → ⟦ algebra_map S R ⟧ s ∈ A 𝟘
+      → ⟦ coe_alg_hom A ⟧ (⟦ of (λ i. ↥ (A i)) i ⟧ x) ≡ x.0
+      → ⟦ Multiset.prod (Multiset.map (λ a. a.0) s) ⟧ n ≡ 𝟘
+      → ⟦ Multiset.prod s ⟧ n ≡ 𝟘
+      → ⟦ xn.0 ⟧ k ≡ 𝟘)
+      → ⟦ ∏∈ s (λ x. x) ⟧ n ≡ 𝟘
+      → ⟦ ∏∈ s (λ xn. xn.0) ⟧ n ≡ 𝟘
+      → ⨆ A ≡ ⟦ Subalgebra.to_submodule {R = S} {A = R} ⟧ (AlgHom.range (DirectSum.coe_alg_hom A))
+      ∙ Finset.sum-eq-zero λ x hx.
+      ∙ Injective.unfold (SetLike.coe-Injective {A = Submodule S R} {B = R}) _ _ refl
+      ⦃algSR : Algebra S R⦄ (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄
+      ⦃algSR : Algebra S R⦄ (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄ (i : ι)
+      ⦃cR : Coded R⦄ where
+      ⦃cR : Coded R⦄ where
+      ⦃cR : Coded R⦄ where
+      ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄
+      ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄
+      ⦃dι : DecidableEq ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
+      ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄
+      ⦃zeroι : Zero ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄
+    (DirectSum.coe-mul_apply A ⦃inst = λ i x. Classical.prop_decidable _⦄ r r' k
+    (hk : k < m + n)
+    (hl : (x : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) → x ∈ l → (k : ι) → k < m → ⟦ x ⟧ k ≡ 𝟘)
+    (hl : (xn : ⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)
+    (hr : (i : ι) → i < m → ⟦ r ⟧ i ≡ 𝟘) (hr' : (i : ι) → i < n → ⟦ r' ⟧ i ≡ 𝟘) {k : ι}
+    -- #### From `AddSubmonoid`s and `AddSubgroup`s
+    -- A direct sum of powers of a submodule of an algebra has a multiplicative structure.
+    -- Build a `DirectSum.GCommRing` instance for a collection of additive submonoids.
+    -- Build a `DirectSum.GCommSemiring` instance for a collection of additive submonoids.
+    -- Build a `DirectSum.GNonUnitalNonAssocSemiring` instance for a collection of additive
+    -- Build a `DirectSum.GRing` instance for a collection of additive subgroups.
+    -- Build a `DirectSum.GSemiring` instance for a collection of additive submonoids.
+    -- submonoids.
+    -- The canonical algebra isomorphism between `⨁ λ i. A i` and `R`.
+    -- The canonical ring isomorphism between `⨁ λ i. A i` and `R`
+    -- The canonical ring isomorphism between `⨁ λ i. A i` and `R`
+    -- The subalgebra `A 𝟘` of `R`.
+    Add, Coded, El, List, Sub, Subtype, Zero, ap, by_em, dec, eqv, in_all, in_eq, in_refl, law,
+    add-zero, pow-add, pow-zero, zero-add, zero-nsmul
     AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, SubNegZeroMonoid-to_neg_zero_class
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHom-fun_like-coe
-from mathlib.Algebra.Group.Monoid use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
     AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne, AddMonoidWithOne-to_add_monoid,
+    AddGroupWithOne, AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_int_cast
     AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
     AddLeftCancelMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero, AddRightCancelMonoid,
-    AddRightCancelMonoid-to_add_monoid, AddRightCancelMonoid-to_add_right_cancel_semigroup,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Monoid-to_mul,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one, NSMul-to_smul,
-    add-zero, pow-add, pow-zero, zero-add, zero-nsmul
-use mathlib.Algebra.Group.Monoid.CommMonoid
-from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
     AddLeftCancelSemigroup-to_is_left_cancel_add, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero, AddRightCancelMonoid,
+    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
+    AddRightCancelMonoid-to_add_monoid, AddRightCancelMonoid-to_add_right_cancel_semigroup,
     AddSemigroup-to_add, add_comm, add_left_cancel, add_right_cancel
-from mathlib.Algebra.Group.Subgroup.Defs use
     AddSubgroupClass, AddSubgroupClass-sub, AddSubgroupClass-to_add_comm_group,
     AddSubgroupClass-to_add_group, AddSubgroupClass-to_add_submonoid_class,
     AddSubgroupClass-to_neg_mem_class, NegMemClass-neg, neg-mem
-use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroupClass
-use mathlib.Algebra.Group.Subgroup.Defs.NegMemClass
-from mathlib.Algebra.Group.Submonoid.Defs use
     AddSubmonoidClass, AddSubmonoidClass-to_add_comm_monoid, AddSubmonoidClass-to_add_mem_class,
     AddSubmonoidClass-to_zero_mem_class, ZeroMemClass-zero, zero-mem
-use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
-from mathlib.Algebra.Group.Submonoid.MulAction use Submonoid-has_smul_subtype_mem
-use mathlib.Algebra.Group.Submonoid.MulAction.Submonoid
-from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero, mul-zero, zero-mul
-from mathlib.Algebra.Module.Defs use
-    Module, Module-to_distrib_mul_action, Semiring-to_module, add-smul
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-coded, LinearMap-fun_like-coe
-from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-add_comm_monoid, Submodule-add_submonoid_class, Submodule-coded,
-    Submodule-has_module, Submodule-partial_order, Submodule-set_like, Submodule-set_like-sort,
-    Submodule-smul
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-complete_lattice
-from mathlib.Algebra.Order.Antidiag.Prod use HasAntidiagonal, antidiagonal
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.IsBotOne use not-lt-zero
-from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Monoid-to_mul,
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
+    algebra-cast x = x
+    AtLeastTwo, CompleteLattice-to_conditionally_complete_lattice,
     CanonicallyOrderedAdd, CanonicallyOrderedAdd-to_add_left_mono,
     CanonicallyOrderedAdd-to_exists_add_of_le, is_bot_zero_class, self_le-add_left,
-    self_le-add_right
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddLeftReflectLe
-from mathlib.Algebra.Order.Sub.Defs use OrderedSub
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use eq-tsub_iff_add-eq_of_le
-from mathlib.Algebra.Ring.Defs use
+    coe-mul_apply r r' n = rw (mul-eq-sum-support_ghas_mul _ r r') (
+    coe-mul_apply_eq-dfinsupp_sum r r' n = rw (mul-eq-dfinsupp_sum _ r r') (
+    coe-mul_apply_eq-sum-antidiagonal r r' n =
+    coe-mul_of_apply_add r r' j = coe-mul_of_apply_aux r r' λ x. (add_right_cancel, λ h. rw h refl)
+    coe-mul_of_apply_aux r {i} r' {j} {n} H =
+    coe-mul_of_apply_of_mem-zero r r' j =
+    coe-mul_of_apply_of_not-le r {i} r' n h =
+    coe_alg_hom A =
+    coe_of_mul_apply_add {i} r r' j = coe_of_mul_apply_aux r r' λ x. (add_left_cancel, ap (i +◌))
+    coe_of_mul_apply_aux {i} r r' {j} {n} H =
+    coe_of_mul_apply_of_mem-zero r r' j = coe_of_mul_apply_aux r r' λ x. rw (zero-add x) Iff.rfl
+    coe_of_mul_apply_of_not-le {i} r r' n h =
+    coe_ring_hom = to_semiring (λ i. AddSubmonoidClass.subtype (A i)) in_refl λ _ _ _ _. in_refl
+    coe_ring_hom_of i x =
     CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
     CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-left_distrib_class,
+    commutes' =
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Decidable, DecidableEq,
+    DirectSum-GNonUnitalNonAssocSemiring-to_g_mul, DirectSum-GSemiring-to_g_monoid,
+    DirectSum-GSemiring-to_g_non_unital_non_assoc_semiring, DirectSum-comm_semiring,
+    DirectSum-has_mul, DirectSum-has_one, DirectSum-semiring
+    DirectSum.coe_ring_hom_of)
     Distrib-right_distrib_class, Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
+    distrib_lattice_of_linear_order, ite-cond_congr, ite-eq_left, ite-eq_right, ite_self, le_refl,
+    distrib_of_semiring, mul-add
+    DistribLattice-to_lattice, Finset, Finset-set_like, Lattice-to_semilattice_inf, LinearOrder,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
+    galgebra as Submodule-galgebra, nat_power_graded_monoid as Submodule-nat_power_graded_monoid
+    gcomm_ring A = record { to_g_ring = gring A; mul_comm' = (gcomm_semiring A).mul_comm' }
+    gcomm_semiring A = record {
+    gnon_unital_non_assoc_semiring A = record {
+    gnon_unital_non_assoc_semiring as SetLike-gnon_unital_non_assoc_semiring,
+    GradedMonoid-GMonoid-to_g_mul, GradedMonoid-GMonoid-to_g_one, GradedMonoid-GMul-to_mul,
+    GradedMonoid-has_smul, SetLike-GradedMonoid-to_graded_mul, SetLike-GradedMonoid-to_graded_one,
+    gring A = record {
+    gring as SetLike-gring, gcomm_ring as SetLike-gcomm_ring
+    gsemiring A = record {
+    gsemiring as SetLike-gsemiring, gcomm_semiring as SetLike-gcomm_semiring,
+    gsemiring-nat_cast-mem A n = nat_cast-mem_graded A n
+    gsemiring-nat_cast-succ A n = in_eq (Subtype.ext (Nat.cast-succ n))
+    gsemiring-nat_cast-zero A = in_eq (Subtype.ext Nat.cast-zero)
+    Homogeneous-smul {A} {s} hr =
+    homogeneous_zero-Submodule A = IsHomogeneousElem.fold (∣ (𝟘, Submodule.zero-mem (A 𝟘)) ∣₁)
+    instance abbrev pub gcomm_ring :
+    instance abbrev pub gcomm_semiring :
+    instance abbrev pub gnon_unital_non_assoc_semiring :
+    instance abbrev pub gring :
+    instance abbrev pub gsemiring :
+    instance pub nat_power_graded_monoid :
+    int_cast-mem_graded A z =
+    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono
+    le_of_le_of_eq, or_inl, or_inr, out_eq, refl, subst, suc, suppose_not, sym, zero, ℕ, ℤ, ∥∥₁_map,
+    List-has_membership, Multiset, Multiset-has_membership, Not-decidable, PartialOrder,
+    lt_irrefl, lt_of_le_of_lt, not-lt, smul_of_mul, if◌then◌else◌, ♯◌, ⟮◌∶◌，◌⟯, ⨆◌
+    map_mul' =
+    map_one' =
+    mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ}
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ}
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ}
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ}
+    mod _ ⦃mι : AddCommMonoid ι⦄ ⦃oι : PartialOrder ι⦄ ⦃coaι : CanonicallyOrderedAdd ι⦄
+    mod _ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄
+    Module, Module-to_distrib_mul_action, Semiring-to_module, add-smul
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one, NSMul-to_smul,
+    mul_apply_eq-zero (hl a (List.mem-cons.1 (or_inl refl)))
+    mul_apply_eq-zero (hl a (List.mem-cons.1 (or_inl refl)))
+    nat_cast-mem_graded A n = go n
+    nat_power_graded_monoid p = record {
     NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring,
     NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
     NonUnitalNonAssocSemiring-to_mul_zero_class, Ring, Ring-to_add_comm_group,
+    pub coe-mul_apply :
+    pub coe-mul_apply_eq-dfinsupp_sum :
+    pub coe-mul_apply_eq-sum-antidiagonal :
+    pub coe-mul_of_apply_add :
+    pub coe-mul_of_apply_aux :
+    pub coe-mul_of_apply_of_mem-zero :
+    pub coe-mul_of_apply_of_not-le :
+    pub coe_of_mul_apply_add :
+    pub coe_of_mul_apply_aux :
+    pub coe_of_mul_apply_of_mem-zero :
+    pub coe_of_mul_apply_of_not-le :
+    pub coe_ring_hom_of :
+    pub from mathlib.Algebra.GradedMonoid.GradedMonoid use GOne-one, GMonoid-to_g_one, GMonoid-gnpow
+    pub from mathlib.Algebra.GradedMonoid.SetLike.GradedMul use mk
+    pub from mathlib.Algebra.GradedMonoid.SetLike.GradedOne use mk
+    pub from mathlib.Algebra.GradedMonoid.SetLike.GradeZero use comm_monoid, monoid
+    pub from mathlib.Algebra.GradedMonoid.SetLike.IsHomogeneousElem use fold, «unfold»
+    pub gsemiring-nat_cast-mem :
+    pub gsemiring-nat_cast-succ :
+    pub gsemiring-nat_cast-zero :
+    pub Homogeneous-smul :
+    pub homogeneous_zero-Submodule :
+    pub int_cast-mem_graded :
+    pub nat_cast-mem_graded :
+    pub set_like-coe-galgebra-to_fun {μ} :
     Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring, Semiring,
+    self_le-add_right
+    SemilatticeInf-to_partial_order, SetLike, Subtype-decidable_eq, classical_eq,
     Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring, add-mul,
-    distrib_of_semiring, mul-add
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
-from mathlib.Algebra.Ring.Nat use Nat-semiring
-from mathlib.Algebra.Ring.Subring.Defs use
+    set_like-coe-galgebra-to_fun A s = refl
+    SetLike-g_comm_monoid, SetLike-g_monoid, SetLike-g_mul
+    SetLike.GradeZero.comm_ring)
+    SetLike.GradeZero.comm_semiring, SetLike.GradeZero.algebra_subtype_mem, SetLike.GradeZero.ring,
+    smul_def' =
+    subalgebra A =
+    Subalgebra, Subalgebra-coded, Subalgebra-partial_order, Subalgebra-set_like,
+    Subalgebra-set_like-sort, Subalgebra-subsemiring_class
+    Submodule, Submodule-add_comm_monoid, Submodule-add_submonoid_class, Submodule-coded,
+    Submodule-has_module, Submodule-partial_order, Submodule-set_like, Submodule-set_like-sort,
+    Submodule-has_pow, Submodule-idem_semiring, Submodule-one
+    Submodule-smul
+    Submodule.set_like-coe-galgebra-to_fun, SetLike.GradeZero.algebra_map_apply,
     Subring, Subring-coded, Subring-set_like, Subring-subring_class, int_cast-mem
-use mathlib.Algebra.Ring.Subring.Defs.SubringClass
-from mathlib.Algebra.Ring.Subsemiring.Defs use
     Subsemiring, Subsemiring-coded, Subsemiring-set_like, Subsemiring-set_like-sort,
     Subsemiring-subsemiring_class, Subsemiring-to_non_assoc_semiring,
     SubsemiringClass-add_submonoid_with_one_class, SubsemiringClass-to_comm_semiring,
     SubsemiringClass-to_non_assoc_semiring, SubsemiringClass-to_semiring,
     SubsemiringClass-to_submonoid_class, nat_cast-mem
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.ByCases use apply_ite
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Not
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne, AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_int_cast
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
-use mathlib.Data.Sigma.Basic.Sigma
-from mathlib.Instances.Parts.Ring use basics, direct_sums, equivs, orders, sets
-from mathlib.Prelude.Base use
-    Add, Coded, El, List, Sub, Subtype, Zero, ap, by_em, dec, eqv, in_all, in_eq, in_refl, law,
-    le_of_le_of_eq, or_inl, or_inr, out_eq, refl, subst, suc, suppose_not, sym, zero, ℕ, ℤ, ∥∥₁_map,
-    𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌,
+    to_fun = LinearMap.to_add_monoid_hom (
+    unfoldable abbrev pub algebra-cast {ℓ κ μ} :
+    unfoldable pub coe_alg_hom :
+    unfoldable pub coe_ring_hom : ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
+    unfoldable pub from mathlib.Algebra.GradedMonoid.SetLike.GradeZero use submonoid
+    unfoldable pub subalgebra {ℓ κ μ} :
+    unfolding AddSubmonoidClass.subtype DFunLike.coe
+    unfolding AddSubmonoidClass.subtype DFunLike.coe coe_ring_hom
+    unfolding Algebra.linear_map DFunLike.coe LinearMap.cod_restrict LinearMap.to_add_monoid_hom
+    unfolding DFinsupp.single_add_hom DFinsupp.sum DFunLike.coe of
+    unfolding DFinsupp.single_add_hom DFinsupp.sum DFunLike.coe of
+    unfolding DFinsupp.single_add_hom DFinsupp.sum DFunLike.coe of
+    unfolding DFinsupp.single_add_hom DFinsupp.sum DFunLike.coe of
+    unfolding DFinsupp.sum
+    unfolding subalgebra subsemiring submonoid SetLike.coe ◌∈ᵖ◌
+    unfolding subsemiring submonoid ◌∈ᵖ◌
+    unfolding ◌≤ᵖ◌
+    {l : List (⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)}
+    {l : List (⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)} {m : ι}
+    {n : ι} (hn : n < List.length l • m)
+    {n : ι} (hn : n < List.sum (List.map (λ a. a.1) l))
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ} ⦃cR : Coded R⦄
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ} ⦃cR : Coded R⦄
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ} ⦃cR : Coded R⦄
+    }
+    }
+    }
+    }
+    }
+    → ⟦ List.prod (List.map (λ a. a.0) l) ⟧ n ≡ 𝟘
+    → ⟦ List.prod l ⟧ n ≡ 𝟘
+    → ⟦ r * r' ⟧ k ≡ 𝟘
+    ∙ sym (ZeroMemClass.coe-zero (A k)))
     ⟦◌⟧
-from mathlib.Prelude.Basic use
-    AtLeastTwo, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_sup_set, Decidable, DecidableEq,
-    DistribLattice-to_lattice, Finset, Finset-set_like, Lattice-to_semilattice_inf, LinearOrder,
-    List-has_membership, Multiset, Multiset-has_membership, Not-decidable, PartialOrder,
-    SemilatticeInf-to_partial_order, SetLike, Subtype-decidable_eq, classical_eq,
-    distrib_lattice_of_linear_order, ite-cond_congr, ite-eq_left, ite-eq_right, ite_self, le_refl,
-    lt_irrefl, lt_of_le_of_lt, not-lt, smul_of_mul, if◌then◌else◌, ♯◌, ⟮◌∶◌，◌⟯, ⨆◌
-from std.List use [], ◌∷◌
-use std.Logic.Iff
-mod AddSubmonoidClass where
-  pub from mathlib.Algebra.Group.Submonoid.BigOperators.AddSubmonoidClass use coe-finset_sum
-  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass use to_add_comm_monoid
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass use subtype
-mod DFinsupp where
-  pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use
-      finset_sum_apply, sum-single_index, sum-zero, sum_comm
-  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use mem-support-to_fun, not_mem-support_iff, support
-  unfoldable pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use lift_add_hom, sum
-  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single_add_hom
-  unfoldable pub from mathlib.LinearAlgebra.DFinsupp.DFinsupp use lsum
-pub mod DirectSum where
+    ⦃asσR : AddSubmonoidClass σ R⦄ {A : ι → σ} ⦃gmA : SetLike.GradedMonoid R A⦄ where
+    ⦃coaι : CanonicallyOrderedAdd ι⦄ {A : ι → σ} ⦃gmA : SetLike.GradedMonoid R A⦄
+    ⦃coaι : CanonicallyOrderedAdd ι⦄ {A : ι → σ} ⦃gmA : SetLike.GradedMonoid R A⦄
+    ⦃coaι : CanonicallyOrderedAdd ι⦄ ⦃sR : CommSemiring R⦄ ⦃slσR : SetLike σ R⦄
+    ⦃gmA : SetLike.GradedMonoid R A⦄ {r r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i} {m n : ι}
+    ⦃mι : AddCommMonoid ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oamι : IsOrderedAddMonoid ι⦄ ⦃dι : DecidableEq ι⦄
+    ⦃mι : AddCommMonoid ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oamι : IsOrderedAddMonoid ι⦄ ⦃dι : DecidableEq ι⦄
+    ⦃mι : AddCommMonoid ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oamι : IsOrderedAddMonoid ι⦄ ⦃dι : DecidableEq ι⦄
+    ⦃mι : AddCommMonoid ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oamι : IsOrderedAddMonoid ι⦄ ⦃dι : DecidableEq ι⦄
+    ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
+    ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
+    ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄ {A : ι → σ}
+    𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌,
+  -- `DirectSum.coe_alg_hom`.
+  -- Build a `DirectSum.GAlgebra` instance for a collection of `Submodule`s.
+  -- multiset are zero is allowed to vary.
+  -- multiset are zero is allowed to vary.
+  -- The difference with `finset_prod_apply_eq-zero` is that the indices at which the terms of the
+  -- The difference with `multiset_prod_apply_eq-zero` is that the indices at which the terms of the
+  -- The supremum of submodules that form a graded monoid is a subalgebra, and equal to the range of
+  algebra_map-mem_graded A s =
+  coe_alg_hom_of A i x =
+  finset_prod_apply_eq-zero {s} hs hn = rw (← Finset.prod-to_list s) (
+  finset_prod_apply_eq-zero' {s} hs hn = rw (← Finset.prod-map-to_list s λ xn. xn.0) (
+  galgebra {S} {R} A = record {
+  i_sup-eq-to_submodule-range {S} {R} A =
+  instance abbrev pub galgebra {ℓ κ μ} :
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ}
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ}
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ}
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ} ⦃cR : Coded R⦄
+  mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+  multiset_prod_apply_eq-zero {s} hs hn =
+  multiset_prod_apply_eq-zero' {s} hs hn =
+  pub algebra_map-mem_graded {ℓ κ μ} :
+  pub coe_alg_hom_of {ℓ κ μ} :
+  pub finset_prod_apply_eq-zero :
+  pub finset_prod_apply_eq-zero' :
+  pub from mathlib.Algebra.Algebra.Operations.Submodule use mul-mem-mul, one-le
+  pub from mathlib.Algebra.Arithmetic.Int use of_nat-eq-nat_cast
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod-coe, sum, sum-coe
   pub from mathlib.Algebra.DirectSum.Algebra.DirectSum use GAlgebra, GAlgebra-to_fun
   pub from mathlib.Algebra.DirectSum.Basic.DirectSum use coe_of_apply, of_eq_of_ne, of_eq_same
   pub from mathlib.Algebra.DirectSum.Ring.DirectSum use
-      GCommRing, GCommSemiring, GNonUnitalNonAssocSemiring, GRing, GSemiring, mul-eq-dfinsupp_sum,
-      mul-eq-sum-support_ghas_mul, to_semiring_of
-  unfoldable pub from mathlib.Algebra.DirectSum.Algebra.DirectSum use to_algebra
-  unfoldable pub from mathlib.Algebra.DirectSum.Basic.DirectSum use of, to_add_monoid
-  unfoldable pub from mathlib.Algebra.DirectSum.Ring.DirectSum use to_semiring
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-eq-zero, sum-filter, sum-subset, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
-      prod-map-to_list, prod-to_list, sum-const-zero, sum-map-to_list
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
-      sum-ite-eq', sum-ite_of_false
+  pub from mathlib.Algebra.GradedMonoid.SetLike use
+  pub from mathlib.Algebra.Group.Submonoid.BigOperators.AddSubmonoidClass use coe-finset_sum
+  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass use to_add_comm_monoid
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, map-mul, map-one
+  pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use cod_restrict
+  pub from mathlib.Base.Int.Int use rec
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+  pub from mathlib.Basic.SetLike.Basic.SetLike use coe-Injective
+  pub from mathlib.Core.Core.Subtype use decidable_eq, ext
+  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Core.Prelude.List use length, map
+  pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use
+  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use mem-support-to_fun, not_mem-support_iff, support
   pub from mathlib.Data.Finset.Card.Finset use length-to_list
   pub from mathlib.Data.Finset.Dedup.Finset use mem-to_list
   pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
   pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
   pub from mathlib.Data.Finset.Prod.Finset use mem-product
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use of_nat-eq-nat_cast
-  pub from mathlib.Base.Int.Int use rec
   pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg_succ
-mod LinearMap where
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
-mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons
-  pub from mathlib.Core.Prelude.List use length, map
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod, sum
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod-coe, sum, sum-coe
   pub from mathlib.Data.Multiset.Basic.Multiset use coe-to_list, length-to_list, mem-to_list
   pub from mathlib.Data.Multiset.Defs.Multiset use card
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
   pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ, cast-zero
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, map-mul, map-one
-  pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use cod_restrict
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
-
-pub mod SetLike where
-  pub from mathlib.Algebra.GradedMonoid.SetLike use
-      GradedMonoid, GradedMul, GradedOne, IsHomogeneousElem, g_comm_monoid, g_monoid, g_mul,
-      one-mem_graded
-  pub from mathlib.Basic.SetLike.Basic.SetLike use coe-Injective
-  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
-
-  pub mod GradeZero where
-    pub from mathlib.Algebra.GradedMonoid.SetLike.GradeZero use comm_monoid, monoid
-    unfoldable pub from mathlib.Algebra.GradedMonoid.SetLike.GradeZero use submonoid
-
-  pub mod GradedMul where
-    pub from mathlib.Algebra.GradedMonoid.SetLike.GradedMul use mk
-
-  pub mod GradedOne where
-    pub from mathlib.Algebra.GradedMonoid.SetLike.GradedOne use mk
-
-  pub mod IsHomogeneousElem where
-    pub from mathlib.Algebra.GradedMonoid.SetLike.IsHomogeneousElem use fold, «unfold»
-
-pub mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use mul-mem-mul, one-le
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      add_comm_monoid, smul, smul-mem, zero-mem
-  pub from mathlib.LinearAlgebra.DFinsupp.Submodule use i_sup-eq-range-DFinsupp-lsum
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use decidable_eq, ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
   pub from mathlib.Data.Subtype.Subtype use coe-Injective
-
-mod Root where
-  pub mod GradedMonoid where
-    pub from mathlib.Algebra.GradedMonoid.GradedMonoid use GOne-one, GMonoid-to_g_one, GMonoid-gnpow
-
-pub mod SetLike where
-  pub algebra_map-mem_graded {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃zeroι : Zero ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄
-      (A : ι → Submodule S R) ⦃goA : GradedOne R A⦄ (s : S)
-      → ⟦ algebra_map S R ⟧ s ∈ A 𝟘
-  algebra_map-mem_graded A s =
-      rw (Algebra.algebra_map-eq-smul-one s) (Submodule.smul-mem (A 𝟘) s (one-mem_graded A))
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ}
-      ⦃cR : Coded R⦄ where
-    pub nat_cast-mem_graded :
-        ⦃zeroι : Zero ι⦄ ⦃mR : AddMonoidWithOne R⦄ ⦃slσR : SetLike σ R⦄
-        ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃goA : GradedOne R A⦄ (n : ℕ)
-        → ℕ↑ {R = R} n ∈ A 𝟘
-    nat_cast-mem_graded A n = go n
-      where
-        go : (m : ℕ) → Nat.cast {R = R} m ∈ A 𝟘
-        go zero = rw (Nat.cast-zero {R = R}) (zero-mem (A 𝟘))
-        go (suc m) = rw (Nat.cast-succ {R = R} m) (add-mem (go m) (one-mem_graded A))
-
-    pub int_cast-mem_graded :
-        ⦃zeroι : Zero ι⦄ ⦃gR : AddGroupWithOne R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubgroupClass σ R⦄
-        (A : ι → σ) ⦃goA : GradedOne R A⦄ (z : ℤ)
-        → ℤ↑ {R = R} z ∈ A 𝟘
-    int_cast-mem_graded A z =
-        Int.rec {motive = λ z. ℤ↑ z ∈ A 𝟘}
-          (λ n. rw (Int.of_nat-eq-nat_cast n, Int.cast-nat_cast n) (nat_cast-mem_graded A n))
-          (λ n. rw (Int.cast-neg_succ n) (neg-mem (nat_cast-mem_graded A (n + 1)))) z
-
-    -- #### From `AddSubmonoid`s and `AddSubgroup`s
-
-    -- Build a `DirectSum.GNonUnitalNonAssocSemiring` instance for a collection of additive
-    -- submonoids.
-    instance abbrev pub gnon_unital_non_assoc_semiring :
-        ⦃addι : Add ι⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃slσR : SetLike σ R⦄
-        ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMul R A⦄
-        → DirectSum.GNonUnitalNonAssocSemiring λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
-    gnon_unital_non_assoc_semiring A = record {
-      to_g_mul = g_mul A;
-      mul_zero' = unfold law in λ _ _ x. in_eq (Subtype.ext (mul-zero x.0));
-      zero_mul' = unfold law in λ _ _ x. in_eq (Subtype.ext (zero-mul x.0));
-      mul_add' = unfold law in λ _ _ x x' x''. in_eq (Subtype.ext (mul-add x.0 x'.0 x''.0));
-      add_mul' = unfold law in λ _ _ x x' x''. in_eq (Subtype.ext (add-mul x.0 x'.0 x''.0));
-    }
-
-    pub gsemiring-nat_cast-mem :
-        ⦃mι : AddMonoid ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
-        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ (n : ℕ)
-        → ℕ↑ {R = R} n ∈ A 𝟘
-    gsemiring-nat_cast-mem A n = nat_cast-mem_graded A n
-
-    pub gsemiring-nat_cast-zero :
-        ⦃mι : AddMonoid ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
-        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
-        → ⟮ ℕ↑ 0 ∶ (λ (x : R). x ∈ᵖ A 𝟘) ， nat_cast-mem_graded A 0 ⟯ ≐ 𝟘
-    gsemiring-nat_cast-zero A = in_eq (Subtype.ext Nat.cast-zero)
-
-    pub gsemiring-nat_cast-succ :
-        ⦃mι : AddMonoid ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
-        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ (n : ℕ)
-        → (ℕ↑ (n + 1), nat_cast-mem_graded A (n + 1))
-          ≐ (ℕ↑ n, nat_cast-mem_graded A n)
-            + Root.GradedMonoid.GOne-one {A = λ i. Subtype (Membership.memᵖ {α = R} (A i))}
-    gsemiring-nat_cast-succ A n = in_eq (Subtype.ext (Nat.cast-succ n))
-
-    -- Build a `DirectSum.GSemiring` instance for a collection of additive submonoids.
-    instance abbrev pub gsemiring :
-        ⦃mι : AddMonoid ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
-        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
-        → DirectSum.GSemiring λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
-    gsemiring A = record {
-      to_g_non_unital_non_assoc_semiring = gnon_unital_non_assoc_semiring A;
-      to_g_one = Root.GradedMonoid.GMonoid-to_g_one;
-      one_mul' = (g_monoid {R = R} A).one_mul';
-      mul_one' = (g_monoid {R = R} A).mul_one';
-      mul_assoc' = (g_monoid {R = R} A).mul_assoc';
-      gnpow = λ n i. Root.GradedMonoid.GMonoid-gnpow ⦃mA = g_monoid {R = R} A⦄ n {i = i};
-      gnpow_zero'' = (g_monoid {R = R} A).gnpow_zero'';
-      gnpow_succ'' = (g_monoid {R = R} A).gnpow_succ'';
-      nat_cast = λ n. (ℕ↑ n, gsemiring-nat_cast-mem A n);
-      nat_cast_zero' = gsemiring-nat_cast-zero A;
-      nat_cast_succ' = gsemiring-nat_cast-succ A;
-    }
-
-    -- Build a `DirectSum.GCommSemiring` instance for a collection of additive submonoids.
-    instance abbrev pub gcomm_semiring :
-        ⦃mι : AddCommMonoid ι⦄ ⦃sR : CommSemiring R⦄ ⦃slσR : SetLike σ R⦄
-        ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
-        → DirectSum.GCommSemiring λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
-    gcomm_semiring A = record {
-      to_g_semiring = gsemiring A;
-      mul_comm' = (g_comm_monoid A).mul_comm';
-    }
-
-    -- Build a `DirectSum.GRing` instance for a collection of additive subgroups.
-    instance abbrev pub gring :
-        ⦃mι : AddMonoid ι⦄ ⦃rR : Ring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubgroupClass σ R⦄
-        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
-        → DirectSum.GRing λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
-    gring A = record {
-      to_g_semiring = gsemiring A;
-      int_cast = λ z. (ℤ↑ z, int_cast-mem_graded A z);
-      int_cast_of_nat' = unfold law in λ n. in_eq (Subtype.ext (Int.cast-nat_cast n));
-      int_cast_neg_succ_of_nat' = unfold law in λ n. in_eq (Subtype.ext (Int.cast-neg_succ n));
-    }
-
-    -- Build a `DirectSum.GCommRing` instance for a collection of additive submonoids.
-    instance abbrev pub gcomm_ring :
-        ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubgroupClass σ R⦄
-        (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
-        → DirectSum.GCommRing λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i
-    gcomm_ring A = record { to_g_ring = gring A; mul_comm' = (gcomm_semiring A).mul_comm' }
-
-pub from SetLike use
-    gnon_unital_non_assoc_semiring as SetLike-gnon_unital_non_assoc_semiring,
-    gsemiring as SetLike-gsemiring, gcomm_semiring as SetLike-gcomm_semiring,
-    gring as SetLike-gring, gcomm_ring as SetLike-gcomm_ring
-
-pub mod DirectSum where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃dι : DecidableEq ι⦄ ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
-      (A : ι → σ) where
-    -- The canonical ring isomorphism between `⨁ λ i. A i` and `R`
-    unfoldable pub coe_ring_hom : ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
-        → ⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) →+* R
-    unfolding AddSubmonoidClass.subtype DFunLike.coe
-    coe_ring_hom = to_semiring (λ i. AddSubmonoidClass.subtype (A i)) in_refl λ _ _ _ _. in_refl
-
-    -- The canonical ring isomorphism between `⨁ λ i. A i` and `R`
-    pub coe_ring_hom_of :
-        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄ (i : ι)
-        (x : Subtype λ (x : R). x ∈ᵖ A i)
-        → ⟦ coe_ring_hom ⟧ (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ x) ≡ x.0
-    unfolding AddSubmonoidClass.subtype DFunLike.coe coe_ring_hom
-    coe_ring_hom_of i x =
-        to_semiring_of (λ i. AddSubmonoidClass.subtype (A i)) in_refl (λ _ _ _ _. in_refl) i x
-
-    pub coe-mul_apply :
-        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
-        ⦃inst : (i : ι) (x : Subtype λ (x : R). x ∈ᵖ A i) → Decidable (x ≢ᵖ 𝟘)⦄
-        (r r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (n : ι)
-        → (⟦ r * r' ⟧ n).0
-          ≡ ∑∈
-              (Finset.filter (λ ij. ij.0 + ij.1 ≡ᵖ n) (DFinsupp.support r ×ˢᶠ DFinsupp.support r'))
-              λ ij. (⟦ r ⟧ ij.0).0 * (⟦ r' ⟧ ij.1).0
-    coe-mul_apply r r' n = rw (mul-eq-sum-support_ghas_mul _ r r') (
-        ap (λ x. x.0) (DFinsupp.finset_sum_apply {β = λ i. Subtype λ (x : R). x ∈ᵖ A i} _ _ n)
-        ∙ AddSubmonoidClass.coe-finset_sum _ _
-        ∙ Finset.sum_congr refl (λ ij _.
-          coe_of_apply _ _ _
-          ∙ apply_ite (λ x. x.0) (ij.0 + ij.1 ≡ᵖ n)
-              (GradedMonoid.GMul-mul {A = λ i. Subtype λ (x : R). x ∈ᵖ A i} (⟦ r ⟧ ij.0)
-                (⟦ r' ⟧ ij.1))
-              𝟘)
-        ∙ sym (Finset.sum-filter (λ ij. ij.0 + ij.1 ≡ᵖ n) _))
-
-    pub coe-mul_apply_eq-dfinsupp_sum :
-        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
-        ⦃inst : (i : ι) (x : Subtype λ (x : R). x ∈ᵖ A i) → Decidable (x ≢ᵖ 𝟘)⦄
-        (r r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (n : ι)
-        → (⟦ r * r' ⟧ n).0
-          ≡ DFinsupp.sum r λ i ri. DFinsupp.sum r' λ j rj. if i + j ≡ᵖ n then ri.0 * rj.0 else 𝟘
-    unfolding DFinsupp.sum
-    coe-mul_apply_eq-dfinsupp_sum r r' n = rw (mul-eq-dfinsupp_sum _ r r') (
-        ap (λ x. x.0) (DFinsupp.finset_sum_apply {β = λ i. Subtype λ (x : R). x ∈ᵖ A i} _ _ n)
-        ∙ AddSubmonoidClass.coe-finset_sum _ _
-        ∙ Finset.sum_congr refl λ i _.
-          ap (λ x. x.0) (DFinsupp.finset_sum_apply {β = λ i. Subtype λ (x : R). x ∈ᵖ A i} _ _ n)
-          ∙ AddSubmonoidClass.coe-finset_sum _ _
-          ∙ Finset.sum_congr refl λ j _.
-            by_em (i + j ≡ n) (λ h. rw (ite-eq_left (in_eq h), ← h, of_eq_same (i + j)))
-              λ h. rw (ite-eq_right λ x. h (dec x), of_eq_of_ne (i + j) n _ (Ne.symm h)))
-
-    pub coe-mul_apply_eq-sum-antidiagonal :
-        ⦃mι : AddMonoid ι⦄ ⦃antι : HasAntidiagonal ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
-        (r r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (n : ι)
-        → (⟦ r * r' ⟧ n).0 ≡ ∑∈ (antidiagonal n) λ ij. (⟦ r ⟧ ij.0).0 * (⟦ r' ⟧ ij.1).0
-    unfolding ◌≤ᵖ◌
-    coe-mul_apply_eq-sum-antidiagonal r r' n =
-        coe-mul_apply ⦃inst = λ _ x. Classical.prop_decidable _⦄ r r' n
-        ∙ Finset.sum-subset
-            (in_all λ x.
-              in_all λ hx. HasAntidiagonal.mem-antidiagonal.1 (out_eq (Finset.mem-filter.0 hx).1))
-            λ x hx hn.
-              by_em (x.0 ∈ DFinsupp.support ⦃inst = _⦄ r)
-                (λ h0.
-                  by_em (x.1 ∈ DFinsupp.support ⦃inst = _⦄ r')
-                    (λ h1. absurd (hn (
-                        Finset.mem-filter.1 (Finset.mem-product.1 (h0, h1),
-                          in_eq (HasAntidiagonal.mem-antidiagonal.0 hx)))))
-                    λ n1.
-                      let e1 : ⟦ r' ⟧ x.1 ≡ 𝟘 =
-                        suppose_not λ m. n1 ((DFinsupp.mem-support-to_fun ⦃inst = _⦄ r' x.1).1 m) in
-                      rw (ap (λ y. y.0) e1) (mul-zero _))
-                λ n0.
-                  let e0 : ⟦ r ⟧ x.0 ≡ 𝟘 =
-                    suppose_not λ m. n0 ((DFinsupp.mem-support-to_fun ⦃inst = _⦄ r x.0).1 m) in
-                  rw (ap (λ y. y.0) e0) (zero-mul _)
-
-    pub coe_of_mul_apply_aux :
-        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄ {i : ι}
-        (r : Subtype λ (x : R). x ∈ᵖ A i) (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {j n : ι}
-        (H : (x : ι) → i + x ≡ n ↔ x ≡ j)
-        → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ n).0 ≡ r.0 * (⟦ r' ⟧ j).0
-    unfolding DFinsupp.single_add_hom DFinsupp.sum DFunLike.coe of
-    coe_of_mul_apply_aux {i} r r' {j} {n} H =
-        let instance iR = classical_eq {α = R} in
-        let instance dd : (k : ι) (x : Subtype λ (x : R). x ∈ᵖ A k) → Decidable (x ≢ᵖ 𝟘) =
-          λ k x. let instance ix = Subtype.decidable_eq x 𝟘 in Not.decidable in
-        let supp = DFinsupp.support r' in
-        coe-mul_apply_eq-dfinsupp_sum (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r) r' n
-        ∙ DFinsupp.sum-single_index
-            {h = λ i ri. DFinsupp.sum r' λ j rj. if i + j ≡ᵖ n then ri.0 * rj.0 else 𝟘}
-            (simp (zero-mul {M₀ = R} _) (simp (ite_self {α = R}) DFinsupp.sum-zero))
-        ∙ (simp
-            (λ (x : ι).
-              ite-cond_congr {s = dι (i + x) n} {x = r.0 * (⟦ r' ⟧ x).0} {y = 𝟘} (eqv (H x)))
-            (rw (Finset.sum-ite-eq' supp j λ x. r.0 * (⟦ r' ⟧ x).0) (
-              by_em (j ∈ supp)
-                (λ h.
-                  rw (
-                    ite-eq_left {c = j ∈ᵖ supp} {h = Finset.decidable_mem j supp} h {α = R}
-                      {e = 𝟘}))
-                λ h.
-                  rw
-                    (ite-eq_right {c = j ∈ᵖ supp} {h = Finset.decidable_mem j supp} (λ a. h a)
-                        {α = R} {e = 𝟘},
-                      DFinsupp.not_mem-support_iff.0 h, mul-zero r.0))))
-
-    pub coe-mul_of_apply_aux :
-        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
-        (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι} (r' : Subtype λ (x : R). x ∈ᵖ A i)
-        {j n : ι} (H : (x : ι) → x + i ≡ n ↔ x ≡ j)
-        → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ n).0 ≡ (⟦ r ⟧ j).0 * r'.0
-    unfolding DFinsupp.single_add_hom DFinsupp.sum DFunLike.coe of
-    coe-mul_of_apply_aux r {i} r' {j} {n} H =
-        let instance d : (k : ι) (x : Subtype λ (y : R). y ∈ᵖ A k) → Decidable (x ≢ᵖ 𝟘) =
-          λ k x. Classical.prop_decidable _ in
-        let supp = DFinsupp.support r in
-        rw (coe-mul_apply_eq-dfinsupp_sum r (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r') n,
-            DFinsupp.sum_comm {γ = R})
-          (DFinsupp.sum-single_index {γ = R} {β = λ i. Subtype λ (x : R). x ∈ᵖ A i} {b = r'}
-              {h = λ i₂ x₂. DFinsupp.sum r λ i₁ x₁. if i₁ + i₂ ≡ᵖ n then x₁.0 * x₂.0 else 𝟘}
-              (simp (mul-zero {M₀ = R} _) (simp ite_self (DFinsupp.sum-zero ⦃inst = _⦄)))
-            ∙ simp
-                (λ (x : ι).
-                  ite-cond_congr {s = dι (x + i) n} {x = (⟦ r ⟧ x).0 * r'.0} {y = 𝟘} (eqv (H x)))
-                (rw (Finset.sum-ite-eq' supp j λ x. (⟦ r ⟧ x).0 * r'.0) (
-                  by_em (j ∈ supp) (λ h. rw (ite-eq_left h {α = R}))
-                    λ h.
-                      rw
-                        (ite-eq_right h {α = R}, DFinsupp.not_mem-support_iff.0 h, zero-mul r'.0))))
-
-    pub coe_of_mul_apply_add :
-        ⦃mι : AddLeftCancelMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄ {i : ι}
-        (r : Subtype λ (x : R). x ∈ᵖ A i) (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (j : ι)
-        → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ (i + j)).0 ≡ r.0 * (⟦ r' ⟧ j).0
-    coe_of_mul_apply_add {i} r r' j = coe_of_mul_apply_aux r r' λ x. (add_left_cancel, ap (i +◌))
-
-    pub coe-mul_of_apply_add :
-        ⦃mι : AddRightCancelMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
-        (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι} (r' : Subtype λ (x : R). x ∈ᵖ A i)
-        (j : ι)
-        → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ (j + i)).0 ≡ (⟦ r ⟧ j).0 * r'.0
-    coe-mul_of_apply_add r r' j = coe-mul_of_apply_aux r r' λ x. (add_right_cancel, λ h. rw h refl)
-
-    pub coe_of_mul_apply_of_mem-zero :
-        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄ (r : Subtype λ (x : R). x ∈ᵖ A 𝟘)
-        (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (j : ι)
-        → (⟦ ⟦ of (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) 𝟘 ⟧ r * r' ⟧ j).0 ≡ r.0 * (⟦ r' ⟧ j).0
-    coe_of_mul_apply_of_mem-zero r r' j = coe_of_mul_apply_aux r r' λ x. rw (zero-add x) Iff.rfl
-
-    pub coe-mul_of_apply_of_mem-zero :
-        ⦃mι : AddMonoid ι⦄ ⦃gmA : SetLike.GradedMonoid R A⦄
-        (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (r' : Subtype λ (x : R). x ∈ᵖ A 𝟘) (j : ι)
-        → (⟦ r * ⟦ of (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) 𝟘 ⟧ r' ⟧ j).0 ≡ (⟦ r ⟧ j).0 * r'.0
-    coe-mul_of_apply_of_mem-zero r r' j =
-        coe-mul_of_apply_aux r r' λ x. (λ e. sym (add-zero x) ∙ e, λ e. rw (add-zero x) e)
-
-    pub coe_of_mul_apply_of_not-le :
-        ⦃mι : AddCommMonoid ι⦄ ⦃oι : PartialOrder ι⦄ ⦃coaι : CanonicallyOrderedAdd ι⦄
-        ⦃gmA : SetLike.GradedMonoid R A⦄ {i : ι} (r : Subtype λ (x : R). x ∈ᵖ A i)
-        (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) (n : ι) (h : ¬ i ≤ n)
-        → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ n).0 ≡ 𝟘
-    unfolding DFinsupp.single_add_hom DFinsupp.sum DFunLike.coe of
-    coe_of_mul_apply_of_not-le {i} r r' n h =
-        let instance d : (k : ι) (x : Subtype λ (y : R). y ∈ᵖ A k) → Decidable (x ≢ᵖ 𝟘) =
-          λ k x. Classical.prop_decidable _ in
-        coe-mul_apply_eq-dfinsupp_sum (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r) r' n
-        ∙ DFinsupp.sum-single_index {b = r}
-            {h = λ i ri. DFinsupp.sum r' λ j rj. if i + j ≡ᵖ n then ri.0 * rj.0 else 𝟘}
-            (simp (zero-mul {M₀ = R} _) (simp (ite_self {α = R}) DFinsupp.sum-zero))
-        ∙ rw (Finset.sum-ite_of_false λ x _ H. h (le_of_le_of_eq (self_le-add_right i x) (dec H)),
-            Finset.sum-const-zero)
-
-    pub coe-mul_of_apply_of_not-le :
-        ⦃mι : AddCommMonoid ι⦄ ⦃oι : PartialOrder ι⦄ ⦃coaι : CanonicallyOrderedAdd ι⦄
-        ⦃gmA : SetLike.GradedMonoid R A⦄ (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι}
-        (r' : Subtype λ (x : R). x ∈ᵖ A i) (n : ι) (h : ¬ i ≤ n)
-        → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ n).0 ≡ 𝟘
-    unfolding DFinsupp.single_add_hom DFinsupp.sum DFunLike.coe of
-    coe-mul_of_apply_of_not-le r {i} r' n h =
-        let instance d : (k : ι) (x : Subtype λ (y : R). y ∈ᵖ A k) → Decidable (x ≢ᵖ 𝟘) =
-          λ k x. Classical.prop_decidable _ in
-        coe-mul_apply_eq-dfinsupp_sum r (⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r') n
-        ∙ rw DFinsupp.sum_comm (
-            DFinsupp.sum-single_index
-              {h = λ i₂ x₂. DFinsupp.sum r λ i₁ x₁. if i₁ + i₂ ≡ᵖ n then x₁.0 * x₂.0 else 𝟘}
-              (simp (mul-zero {M₀ = R} _) (simp (ite_self {α = R}) DFinsupp.sum-zero))
-            ∙ rw
-                (Finset.sum-ite_of_false λ x _ H. h (le_of_le_of_eq (self_le-add_left i x) (dec H)),
-                  Finset.sum-const-zero))
-
-    mod _ ⦃mι : AddCommMonoid ι⦄ ⦃oι : PartialOrder ι⦄ ⦃coaι : CanonicallyOrderedAdd ι⦄
-        ⦃subι : Sub ι⦄ ⦃osι : OrderedSub ι⦄ ⦃alrlι : AddLeftReflectLe ι⦄
-        ⦃gmA : SetLike.GradedMonoid R A⦄ where
-      -- The following two lemmas only require the same hypotheses as `eq-tsub_iff_add-eq_of_le`,
-      -- but we state them for the above classes for convenience.
-
-      pub coe-mul_of_apply_of_le :
-          (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι} (r' : Subtype λ (x : R). x ∈ᵖ A i)
-          (n : ι) (h : i ≤ n)
-          → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ n).0 ≡ (⟦ r ⟧ (n - i)).0 * r'.0
-      coe-mul_of_apply_of_le r r' n h =
-          coe-mul_of_apply_aux r r' λ x. Iff.symm (eq-tsub_iff_add-eq_of_le h)
-
-      pub coe_of_mul_apply_of_le :
-          {i : ι} (r : Subtype λ (x : R). x ∈ᵖ A i) (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)
-          (n : ι) (h : i ≤ n)
-          → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ n).0 ≡ r.0 * (⟦ r' ⟧ (n - i)).0
-      coe_of_mul_apply_of_le {i} r r' n h = coe_of_mul_apply_aux r r' λ x.
-          Iff.trans
-            (let e : (i + x ≡ n) ≡ (x + i ≡ n) = rw (add_comm i x) refl in
-              subst (λ T. (i + x ≡ n) ↔ T) e Iff.rfl)
-            (Iff.symm (eq-tsub_iff_add-eq_of_le h))
-
-      pub coe-mul_of_apply :
-          (r : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) {i : ι} (r' : Subtype λ (x : R). x ∈ᵖ A i)
-          (n : ι) ⦃din : Decidable (i ≤ᵖ n)⦄
-          → (⟦ r * ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r' ⟧ n).0
-            ≡ (if i ≤ᵖ n then (⟦ r ⟧ (n - i)).0 * r'.0 else 𝟘)
-      coe-mul_of_apply r {i} r' n =
-          by_em (i ≤ n) (λ h. coe-mul_of_apply_of_le r r' n h ∙ sym (ite-eq_left h {e = 𝟘}))
-            λ h.
-              coe-mul_of_apply_of_not-le r r' n h
-              ∙ sym (ite-eq_right h {t = ◌*◌ ⦃i = Monoid-to_mul⦄ (⟦◌⟧ r (◌-◌ n i)).0 r'.0})
-
-      pub coe_of_mul_apply :
-          {i : ι} (r : Subtype λ (x : R). x ∈ᵖ A i) (r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)
-          (n : ι) ⦃din : Decidable (i ≤ᵖ n)⦄
-          → (⟦ ⟦ of (λ i. Subtype λ (x : R). x ∈ᵖ A i) i ⟧ r * r' ⟧ n).0
-            ≡ (if i ≤ᵖ n then r.0 * (⟦ r' ⟧ (n - i)).0 else 𝟘)
-      coe_of_mul_apply {i} r r' n =
-          by_em (El (i ≤ᵖ n)) (λ h. coe_of_mul_apply_of_le r r' n h ∙ sym (ite-eq_left h {e = 𝟘}))
-            λ h.
-              coe_of_mul_apply_of_not-le r r' n h
-              ∙ sym (ite-eq_right h {t = ◌*◌ ⦃i = Monoid-to_mul⦄ r.0 (⟦◌⟧ r' (◌-◌ n i)).0})
-
--- #### From `Submodule`s
-
-pub mod Submodule where
-  -- Build a `DirectSum.GAlgebra` instance for a collection of `Submodule`s.
-  instance abbrev pub galgebra {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄
-      (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄
-      → DirectSum.GAlgebra S λ (i : ι). ↥ (A i)
-  galgebra {S} {R} A = record {
-    to_fun = LinearMap.to_add_monoid_hom (
-        LinearMap.cod_restrict (A 𝟘) (Algebra.linear_map S R)
-          λ c. rw (Algebra.linear_map_apply S R c) (SetLike.algebra_map-mem_graded A c));
-    map_one' =
-        unfold Algebra.linear_map DFunLike.coe LinearMap.cod_restrict LinearMap.to_add_monoid_hom in
-        in_eq (Subtype.ext (RingHom.map-one (algebra_map S R)));
-    map_mul' =
-        unfold Algebra.linear_map DFunLike.coe GradedMonoid.mk LinearMap.cod_restrict
-          LinearMap.to_add_monoid_hom in
-        λ x x'.
-          in_eq (Sigma.Subtype-ext (sym (add-zero 𝟘)) (RingHom.map-mul (algebra_map S R) x x'));
-    commutes' =
-        unfold Algebra.linear_map DFunLike.coe GradedMonoid.mk LinearMap.cod_restrict
-          LinearMap.to_add_monoid_hom in
-        in_all₂ λ x x'. in_eq (
-          Sigma.Subtype-ext (zero-add x'.fst ∙ sym (add-zero x'.fst))
-            (Algebra.commutes x x'.snd.0));
-    smul_def' =
-        unfold Algebra.linear_map DFunLike.coe GradedMonoid.mk LinearMap.cod_restrict
-          LinearMap.to_add_monoid_hom in
-        in_all₂
-          λ x x'. in_eq (Sigma.Subtype-ext (sym (zero-add x'.fst)) (Algebra.smul_def x x'.snd.0));
-  }
-
-  mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-    pub set_like-coe-galgebra-to_fun {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄
-        ⦃algSR : Algebra S R⦄ (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄ (s : S)
-        → (⟦ DirectSum.GAlgebra-to_fun ⦃i = galgebra A⦄ ⟧ s).0 ≡ ⟦ algebra_map S R ⟧ s
-    unfolding Algebra.linear_map DFunLike.coe LinearMap.cod_restrict LinearMap.to_add_monoid_hom
-    set_like-coe-galgebra-to_fun A s = refl
-
-    -- A direct sum of powers of a submodule of an algebra has a multiplicative structure.
-    instance pub nat_power_graded_monoid :
-        ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄ (p : Submodule S R)
-        → SetLike.GradedMonoid R λ (i : ℕ). p ^ i
-    nat_power_graded_monoid p = record {
-      to_graded_one = SetLike.GradedOne.mk (one-le.0 (rw (pow-zero p) (le_refl 𝟙)));
-      to_graded_mul = SetLike.GradedMul.mk λ i j _ _ hp hq. rw (pow-add p i j) (mul-mem-mul hp hq);
-    }
-
-pub from Submodule use
-    galgebra as Submodule-galgebra, nat_power_graded_monoid as Submodule-nat_power_graded_monoid
-
-pub mod DirectSum where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ}
-      ⦃cR : Coded R⦄ where
-    mod _ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄
-        (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄ where
-      pub coe_alg_hom-subtype-map_gone :
-          ⟦ Submodule.subtype (A 𝟘) ⟧ (GradedMonoid.GOne-one {A = λ i. ↥ (A i)}) ≐ 𝟙
-      unfolding DFunLike.coe Submodule.subtype
-      coe_alg_hom-subtype-map_gone = in_refl
-
-      pub coe_alg_hom-subtype-map_gmul : (i j : ι) (ai : ↥ (A i)) (aj : ↥ (A j))
-          → ⟦ Submodule.subtype (A (i + j)) ⟧ (GradedMonoid.GMul-mul {A = λ i. ↥ (A i)} ai aj)
-            ≐ ⟦ Submodule.subtype (A i) ⟧ ai * ⟦ Submodule.subtype (A j) ⟧ aj
-      unfolding DFunLike.coe Submodule.subtype
-      coe_alg_hom-subtype-map_gmul _ _ _ _ = in_refl
-
-    -- The canonical algebra isomorphism between `⨁ λ i. A i` and `R`.
-    unfoldable pub coe_alg_hom :
-        ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄
-        ⦃algSR : Algebra S R⦄ (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄
-        → ⨁ (λ (i : ι). ↥ (A i)) →ₐ⟨ S ⟩ R
-    coe_alg_hom A =
-        to_algebra S (λ i. ↥ (A i)) (λ i. Submodule.subtype (A i)) (coe_alg_hom-subtype-map_gone A)
-          (coe_alg_hom-subtype-map_gmul A)
-
-pub mod Submodule where
-  -- The supremum of submodules that form a graded monoid is a subalgebra, and equal to the range of
-  -- `DirectSum.coe_alg_hom`.
+  pub from mathlib.LinearAlgebra.DFinsupp.Submodule use i_sup-eq-range-DFinsupp-lsum
   pub i_sup-eq-to_submodule-range {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄
-      ⦃algSR : Algebra S R⦄ (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄
-      → ⨆ A ≡ ⟦ Subalgebra.to_submodule {R = S} {A = R} ⟧ (AlgHom.range (DirectSum.coe_alg_hom A))
-  unfolding AlgHom.range DFinsupp.lift_add_hom DFinsupp.lsum DFunLike.coe DirectSum.coe_alg_hom
-      DirectSum.to_add_monoid DirectSum.to_algebra DirectSum.to_semiring LinearMap.range
-      RingHom.range_s SetLike.coe copy Subsemiring.copy
-  i_sup-eq-to_submodule-range {S} {R} A =
-      i_sup-eq-range-DFinsupp-lsum A
-      ∙ Injective.unfold (SetLike.coe-Injective {A = Submodule S R} {B = R}) _ _ refl
-
-pub mod DirectSum where
-  pub coe_alg_hom_of {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄
-      ⦃algSR : Algebra S R⦄ (A : ι → Submodule S R) ⦃gmA : SetLike.GradedMonoid R A⦄ (i : ι)
-      (x : ↥ (A i))
-      → ⟦ coe_alg_hom A ⟧ (⟦ of (λ i. ↥ (A i)) i ⟧ x) ≡ x.0
-  unfolding DFunLike.coe coe_alg_hom to_algebra LinearMap.to_add_monoid_hom Submodule.subtype
-  coe_alg_hom_of A i x =
-      to_semiring_of ⦃mA = λ i. Submodule.add_comm_monoid (A i)⦄
-        (λ i. LinearMap.to_add_monoid_hom (Submodule.subtype (A i))) in_refl (λ _ _ _ _. in_refl) i
-        x
-
-pub mod SetLike where
+  pub mod GradedMonoid where
+  pub mod GradedMul where
+  pub mod GradedOne where
   pub mod GradeZero where
-    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ}
-        ⦃cR : Coded R⦄ where
-      mod _ ⦃sR : Semiring R⦄ ⦃mι : AddMonoid ι⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
-          (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ where
-        -- ### Facts about grade zero
-
-        -- The subsemiring `A 𝟘` of `R`.
-        unfoldable pub subsemiring : Subsemiring R
-        unfolding submonoid ◌∈ᵖ◌
-        subsemiring = record {
-          to_submonoid = submonoid A;
-          add_mem'' = λ a b. add-mem {s = A 𝟘};
-          zero_mem'' = zero-mem (A 𝟘);
-        }
-
-        pub semiring-nat_cast-mem : (n : ℕ) → ℕ↑ {R = R} n ∈ A 𝟘
-        unfolding subsemiring SetLike.coe
-        semiring-nat_cast-mem n = nat_cast-mem subsemiring n
-
-        -- The semiring `A 𝟘` inherited from `R` in the presence of `SetLike.GradedMonoid R A`.
-        abbrev pub semiring : Semiring (Subtype λ (x : R). x ∈ᵖ A 𝟘)
-        semiring = record {
-          to_add_comm_monoid = AddSubmonoidClass.to_add_comm_monoid (A 𝟘);
-          to_monoid = monoid ⦃gmA = gmA⦄;
-          zero_mul' =
-              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
-              (Subsemiring.to_non_assoc_semiring subsemiring).zero_mul';
-          mul_zero' =
-              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
-              (Subsemiring.to_non_assoc_semiring subsemiring).mul_zero';
-          left_distrib' =
-              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
-              (Subsemiring.to_non_assoc_semiring subsemiring).left_distrib';
-          right_distrib' =
-              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
-              (Subsemiring.to_non_assoc_semiring subsemiring).right_distrib';
-          to_nat_cast = record { nat_cast = λ n. (ℕ↑ n, semiring-nat_cast-mem n) };
-          nat_cast_zero' =
-              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
-              (Subsemiring.to_non_assoc_semiring subsemiring).nat_cast_zero';
-          nat_cast_succ' =
-              unfold submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subsemiring ◌∈ᵖ◌ in
-              (Subsemiring.to_non_assoc_semiring subsemiring).nat_cast_succ';
-        }
-
-        pub coe-nat_cast :
-            (n : ℕ) → let instance i = semiring in (ℕ↑ {R = Subtype λ (x : R). x ∈ᵖ A 𝟘} n).0 ≡ ℕ↑ n
-        coe-nat_cast n = refl
-
-        pub coe-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄
-            → let instance i = semiring in (ℕ↑ {R = Subtype λ (x : R). x ∈ᵖ A 𝟘} n).0 ≡ ℕ↑ n
-        coe-of_nat n = refl
-
-      -- The commutative semiring `A 𝟘` inherited from `R` in the presence of
-      -- `SetLike.GradedMonoid R A`.
-      abbrev pub comm_semiring :
-          ⦃sR : CommSemiring R⦄ ⦃mι : AddMonoid ι⦄ ⦃slσR : SetLike σ R⦄
-          ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
-          → CommSemiring (Subtype λ (x : R). x ∈ᵖ A 𝟘)
-      comm_semiring A ⦃gmA⦄ = record {
-        to_semiring = semiring A;
-        mul_comm' = (comm_monoid ⦃gmA = gmA⦄).mul_comm';
-      }
-
-    mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ}
-        ⦃cα₃ : Coded α₃⦄ ⦃sα₃ : CommSemiring α₃⦄ ⦃mα₁ : AddMonoid α₁⦄ ⦃slα₂α₃ : SetLike α₂ α₃⦄
-        ⦃asα₂α₃ : AddSubmonoidClass α₂ α₃⦄ {a : α₁ → α₂} ⦃gma : GradedMonoid α₃ a⦄ where
-      unfoldable abbrev pub algebra_subtype_mem-cast :
-          (x : ↥ (Subsemiring.of_class {R = α₃} (subsemiring {R = α₃} a)) →+* α₃)
-          → ↥ (subsemiring {R = α₃} a) →+* α₃
-      unfolding SetLike.coe Subsemiring.of_class
-      algebra_subtype_mem-cast x = x
-
-      unfoldable abbrev pub algebra_subtype_mem-cast_ring_hom :
-          (x : ↥ (subsemiring {R = α₃} a) →+* α₃)
-          → let instance i = comm_semiring {R = α₃} a in Subtype (λ (x : α₃). x ∈ᵖ a 𝟘) →+* α₃
-      unfolding subsemiring submonoid SetLike.coe ◌∈ᵖ◌
-      algebra_subtype_mem-cast_ring_hom x = x
-
-    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ}
-        ⦃cR : Coded R⦄ where
-      mod _ ⦃sR : CommSemiring R⦄ ⦃mι : AddMonoid ι⦄ ⦃slσR : SetLike σ R⦄
-          ⦃asσR : AddSubmonoidClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ where
-        abbrev pub algebra_subtype_mem :
-            Algebra (Subtype λ (x : R). x ∈ᵖ A 𝟘) R ⦃sR = comm_semiring A⦄
-        algebra_subtype_mem = record {
-          to_smul = Submonoid.has_smul_subtype_mem (A 𝟘);
-          algebra_map = algebra_subtype_mem-cast_ring_hom (
-              RingHom.comp (algebra_map R R) (
-                algebra_subtype_mem-cast (Subsemiring.subtype (Subsemiring.of_class
-                  (subsemiring A)))));
-          laws =
-              unfold DFunLike.coe subsemiring submonoid SetLike.coe Subsemiring.of_class
-                Subsemiring.subtype ◌∈ᵖ◌ in
-              AlgebraLaws.of (λ r x. in_eq (Algebra.commutes r.0 x))
-                λ r x. in_eq (Algebra.smul_def r.0 x);
-        }
-
-        pub algebra_map_apply : (x : Subtype λ (x : R). x ∈ᵖ A 𝟘)
-            → let instance j = comm_semiring {R = R} A in
-              ⟦ algebra_map (Subtype λ (x : R). x ∈ᵖ A 𝟘) R ⦃i = algebra_subtype_mem⦄ ⟧ x ≡ x.0
-        unfolding DFunLike.coe algebra_subtype_mem-cast algebra_subtype_mem-cast_ring_hom
-            Subsemiring.subtype
-        algebra_map_apply x = refl
-
-      mod _ ⦃rR : Ring R⦄ ⦃mι : AddMonoid ι⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubgroupClass σ R⦄
-          (A : ι → σ) ⦃gmA : GradedMonoid R A⦄ where
-        -- The subring `A 𝟘` of `R`.
-        unfoldable pub subring : Subring R
-        unfolding subsemiring submonoid ◌∈ᵖ◌
-        subring = record { to_subsemiring = subsemiring A; neg_mem'' = λ x. neg-mem {s = A 𝟘} }
-
-        pub ring-int_cast-mem : (n : ℤ) → ℤ↑ {R = R} n ∈ A 𝟘
-        unfolding subring SetLike.coe
-        ring-int_cast-mem n = int_cast-mem subring n
-
-        -- The ring `A 𝟘` inherited from `R` in the presence of `SetLike.GradedMonoid R A`.
-        abbrev pub ring : Ring (Subtype λ (x : R). x ∈ᵖ A 𝟘)
-        ring = record {
-          to_semiring = semiring A;
-          to_neg = NegMemClass.neg;
-          to_sub = AddSubgroupClass.sub;
-          to_zsmul = (AddSubgroupClass.to_add_comm_group (A 𝟘) {G = R}).to_zsmul;
-          sub_eq_add_neg' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).sub_eq_add_neg';
-          zsmul_zero'' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).zsmul_zero'';
-          zsmul_succ'' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).zsmul_succ'';
-          zsmul_neg'' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).zsmul_neg'';
-          neg_add_cancel' = (AddSubgroupClass.to_add_group {G = R} (A 𝟘)).neg_add_cancel';
-          to_int_cast = record { int_cast = λ n. (ℤ↑ n, ring-int_cast-mem n) };
-          int_cast_of_nat' =
-              unfold subsemiring submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subring ◌∈ᵖ◌ in
-              SubringClass.to_ring-int_cast-of_nat subring {R = R};
-          int_cast_neg_succ' =
-              unfold subsemiring submonoid SetLike.coe Up.Internal.SetLike.GradeZero.subring ◌∈ᵖ◌ in
-              SubringClass.to_ring-int_cast-neg_succ subring {R = R};
-        }
-
-        pub coe-int_cast :
-            (z : ℤ) → let instance i = ring in (ℤ↑ {R = Subtype λ (x : R). x ∈ᵖ A 𝟘} z).0 ≡ ℤ↑ z
-        coe-int_cast z = refl
-
-      -- The commutative ring `A 𝟘` inherited from `R` in the presence of
-      -- `SetLike.GradedMonoid R A`.
-      abbrev pub comm_ring :
-          ⦃rR : CommRing R⦄ ⦃mι : AddCommMonoid ι⦄ ⦃slσR : SetLike σ R⦄
-          ⦃asσR : AddSubgroupClass σ R⦄ (A : ι → σ) ⦃gmA : GradedMonoid R A⦄
-          → CommRing (Subtype λ (x : R). x ∈ᵖ A 𝟘)
-      comm_ring A = record {
-        to_ring = ring A;
-        mul_comm' =
-            unfold subring subsemiring submonoid SetLike.coe ◌∈ᵖ◌ in
-            λ a b. in_eq (Injective.unfold Subtype.coe-Injective _ _ (CommMonoid.mul_comm a.0 b.0));
-      }
-
-    -- The subalgebra `A 𝟘` of `R`.
-    unfoldable pub subalgebra {ℓ κ μ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄ ⦃mι : AddMonoid ι⦄
-        (A : ι → Submodule S R) ⦃gmA : GradedMonoid R A⦄
-        → Subalgebra S R
-    unfolding subsemiring submonoid ◌∈ᵖ◌
-    subalgebra A =
-        Subalgebra.of_defaults (subsemiring A).to_subsemigroup (subsemiring A).add_mem''
-          (algebra_map-mem_graded A)
-
-    unfoldable abbrev pub algebra-cast {ℓ κ μ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
-        ⦃sα₂ : CommSemiring α₂⦄ ⦃sα₃ : Semiring α₃⦄ ⦃algα₂α₃ : Algebra α₂ α₃⦄ ⦃mα₁ : AddMonoid α₁⦄
-        {a : α₁ → Submodule α₂ α₃} ⦃gma : GradedMonoid α₃ a⦄ (x : α₂ →+* ↥ (subalgebra a))
-        → let instance i = semiring {R = α₃} a in α₂ →+* ↥ (a 𝟘)
-    unfolding subalgebra subsemiring submonoid SetLike.coe ◌∈ᵖ◌
-    algebra-cast x = x
-
-    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ}
-        ⦃cR : Coded R⦄ ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄
-        ⦃mι : AddMonoid ι⦄ (A : ι → Submodule S R) ⦃gmA : GradedMonoid R A⦄ where
-      -- The `S`-algebra `A 𝟘` inherited from `R` in the presence of `SetLike.GradedMonoid R A`.
-      abbrev pub algebra : Algebra S (↥ (A 𝟘)) ⦃sA = semiring A⦄
-      algebra = record {
-        to_smul = Submodule.smul (A 𝟘);
-        algebra_map = algebra-cast (
-            RingHom.cod_restrict (algebra_map S R) (subalgebra A)
-              (Subalgebra.algebra'-algebra_map-mem (subalgebra A)));
-        laws =
-            unfold DFunLike.coe subalgebra subsemiring submonoid SetLike.coe ◌∈ᵖ◌ in
-            AlgebraLaws.of (λ x x'. in_eq (Subtype.ext (Algebra.commutes x x'.0)))
-              (Subalgebra.algebra'-smul_def' (subalgebra A));
-      }
-
-      pub coe-algebra_map : (s : S)
-          → let instance j = semiring {R = R} A in
-            (⟦ algebra_map S (↥ (A 𝟘)) ⦃i = algebra⦄ ⟧ s).0 ≡ ⟦ algebra_map S R ⟧ s
-      unfolding DFunLike.coe algebra-cast
-      coe-algebra_map s = refl
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {S : Type κ} ⦃cS : Coded S⦄ {R : Type μ}
-      ⦃cR : Coded R⦄ where
-    pub homogeneous_zero-Submodule :
-        ⦃zeroι : Zero ι⦄ ⦃sS : Semiring S⦄ ⦃mR : AddCommMonoid R⦄ ⦃modSR : Module S R⦄
-        (A : ι → Submodule S R)
-        → IsHomogeneousElem {R = R} A 𝟘
-    homogeneous_zero-Submodule A = IsHomogeneousElem.fold (∣ (𝟘, Submodule.zero-mem (A 𝟘)) ∣₁)
-
-    pub Homogeneous-smul :
-        ⦃sS : CommSemiring S⦄ ⦃sR : Semiring R⦄ ⦃algSR : Algebra S R⦄ {A : ι → Submodule S R}
-        {s : S} {r : R} (hr : IsHomogeneousElem A r)
-        → IsHomogeneousElem A (s • r)
-    Homogeneous-smul {A} {s} hr =
-        IsHomogeneousElem.fold
-          (∥∥₁_map (IsHomogeneousElem.unfold hr) λ (i, hi). (i, Submodule.smul-mem (A i) s hi))
-
+  pub mod GradeZero where
+  pub mod IsHomogeneousElem where
+  pub multiset_prod_apply_eq-zero :
+  pub multiset_prod_apply_eq-zero' :
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
+  unfoldable pub from mathlib.Algebra.DirectSum.Algebra.DirectSum use to_algebra
+  unfoldable pub from mathlib.Algebra.DirectSum.Basic.DirectSum use of, to_add_monoid
+  unfoldable pub from mathlib.Algebra.DirectSum.Ring.DirectSum use to_semiring
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass use subtype
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
+  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod, sum
+  unfoldable pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use lift_add_hom, sum
+  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single_add_hom
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.LinearAlgebra.DFinsupp.DFinsupp use lsum
+  unfolding AlgHom.range DFinsupp.lift_add_hom DFinsupp.lsum DFunLike.coe DirectSum.coe_alg_hom
+  unfolding DFunLike.coe coe_alg_hom to_algebra LinearMap.to_add_monoid_hom Submodule.subtype
+  unfolding DFunLike.coe Multiset.foldr Multiset.map Multiset.prod ◌∈ᵖ◌
+  }
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   * `SetLike.GradeZero.algebra`
+--   * `SetLike.GradeZero.comm_ring`
+--   * `SetLike.GradeZero.comm_semiring`
+--   * `SetLike.GradeZero.ring`
+--   * `SetLike.GradeZero.semiring`
+-- # Internally graded rings and algebras
+-- ## Tags
 -- ### Gradings by canonically linearly ordered additive monoids
-
-pub mul_apply_eq-zero {ℓ κ μ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ} ⦃cR : Coded R⦄
-    ⦃mι : AddCommMonoid ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oamι : IsOrderedAddMonoid ι⦄ ⦃dι : DecidableEq ι⦄
-    ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄ {A : ι → σ}
-    ⦃gmA : SetLike.GradedMonoid R A⦄ {r r' : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i} {m n : ι}
-    (hr : (i : ι) → i < m → ⟦ r ⟧ i ≡ 𝟘) (hr' : (i : ι) → i < n → ⟦ r' ⟧ i ≡ 𝟘) {k : ι}
-    (hk : k < m + n)
-    → ⟦ r * r' ⟧ k ≡ 𝟘
-mul_apply_eq-zero {A} {r} {r'} {m} {n} hr hr' {k} hk = Subtype.ext_iff.1 (
-    (DirectSum.coe-mul_apply A ⦃inst = λ i x. Classical.prop_decidable _⦄ r r' k
-      ∙ Finset.sum-eq-zero λ x hx.
-        by_em (x.0 < m)
-          (λ h.
-            ap (λ a. a.0 * (⟦ r' ⟧ x.1).0) (hr x.0 h)
-            ∙ ap (◌* (⟦ r' ⟧ x.1).0) (ZeroMemClass.coe-zero (A x.0))
-            ∙ zero-mul _)
-          λ h.
-            by_em (x.1 < n)
-              (λ h2.
-                ap (λ a. (⟦ r ⟧ x.0).0 * a.0) (hr' x.1 h2)
-                ∙ ap ((⟦ r ⟧ x.0).0 *◌) (ZeroMemClass.coe-zero (A x.1))
-                ∙ mul-zero _)
-              λ h2. absurd (
-                lt_irrefl (m + n) (
-                  lt_of_le_of_lt
-                    (subst (λ z. m + n ≤ z) (out_eq (Finset.mem-filter.0 hx).1)
-                      (add-le-add (not-lt.0 h) (not-lt.0 h2)))
-                    hk)))
-    ∙ sym (ZeroMemClass.coe-zero (A k)))
-
--- The difference with `list_prod_apply_eq-zero` is that the indices at which the terms of the list
+-- #### From `Submodule`s
+-- * `DirectSum.coe_alg_hom` (an `AlgHom` version of `DirectSum.coe_linear_map`)
+-- * `DirectSum.coe_ring_hom` (a `RingHom` version of `DirectSum.coe_add_monoid_hom`)
+-- * `SetLike.gcomm_semiring`
+-- * `SetLike.gnon_unital_non_assoc_semiring`
+-- * `SetLike.GradeZero.subalgebra`, which leads to
+-- * `SetLike.GradeZero.subring`, which leads to
+-- * `SetLike.GradeZero.subsemiring`, which leads to
+-- * `SetLike.gsemiring`
+-- a grading of `⨆ λ i. A i`, and the additive map from ⨁_i A i to ⨆_i A i can be obtained from the
 -- are zero is allowed to vary.
-pub list_prod_apply_eq-zero' {ℓ κ μ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ} ⦃cR : Coded R⦄
-    ⦃mι : AddCommMonoid ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oamι : IsOrderedAddMonoid ι⦄ ⦃dι : DecidableEq ι⦄
-    ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
-    ⦃coaι : CanonicallyOrderedAdd ι⦄ {A : ι → σ} ⦃gmA : SetLike.GradedMonoid R A⦄
-    {l : List (⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)}
-    (hl : (xn : ⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)
-      → xn ∈ l
-      → (k : ι) → k < xn.1
-      → ⟦ xn.0 ⟧ k ≡ 𝟘)
-    {n : ι} (hn : n < List.sum (List.map (λ a. a.1) l))
-    → ⟦ List.prod (List.map (λ a. a.0) l) ⟧ n ≡ 𝟘
-unfolding List.foldr List.prod List.sum
-list_prod_apply_eq-zero' {l = []} hl hn = absurd (not-lt-zero hn)
-list_prod_apply_eq-zero' {l = a ∷ t} hl hn =
-    mul_apply_eq-zero (hl a (List.mem-cons.1 (or_inl refl)))
-      (λ i. list_prod_apply_eq-zero' λ x h. hl x (List.mem-cons.1 (or_inr h))) hn
-
-pub list_prod_apply_eq-zero {ℓ κ μ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ} ⦃cR : Coded R⦄
-    ⦃mι : AddCommMonoid ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oamι : IsOrderedAddMonoid ι⦄ ⦃dι : DecidableEq ι⦄
-    ⦃sR : Semiring R⦄ ⦃slσR : SetLike σ R⦄ ⦃asσR : AddSubmonoidClass σ R⦄
-    ⦃coaι : CanonicallyOrderedAdd ι⦄ {A : ι → σ} ⦃gmA : SetLike.GradedMonoid R A⦄
-    {l : List (⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)} {m : ι}
-    (hl : (x : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) → x ∈ l → (k : ι) → k < m → ⟦ x ⟧ k ≡ 𝟘)
-    {n : ι} (hn : n < List.length l • m)
-    → ⟦ List.prod l ⟧ n ≡ 𝟘
-unfolding List.foldr List.prod
+-- Authors: Eric Wieser, Kevin Buzzard, Jujian Zhang, Fangming Li
+-- collection of subobjects `A` when a `SetLike.GradedMonoid` instance is available:
+-- Copyright (c) 2021 Eric Wieser. All rights reserved.
+-- inclusions of each A i into ⨆_i A i.
+-- internally graded ring
+-- Modified by Anthropic, 2026-12-13
+-- needed.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Strictly the definitions in this file are not sufficient to fully define an "internal" direct
+-- subobjects into their carrier type:
+-- sum; to represent this case, `(h : DirectSum.IsInternal R A) ⦃_ : SetLike.GradedMonoid R A⦄` is
+-- The difference with `list_prod_apply_eq-zero` is that the indices at which the terms of the list
+-- This file also provides some extra structure on `A 𝟘`, namely:
+-- This module provides `DirectSum.GSemiring` and `DirectSum.GCommSemiring` instances for a
+-- When `ISupIndep (Set.range A)` (a weaker condition than `DirectSum.IsInternal A`), these provide
+-- With these instances in place, it provides the bundled canonical maps out of a direct sum of
+-- ── rulesets
+from mathlib.Algebra.Algebra.Defs use
+from mathlib.Algebra.Algebra.Hom use AlgHom-fun_like-coe, ◌→ₐ⟨◌⟩◌
+from mathlib.Algebra.Algebra.Operations use
+from mathlib.Algebra.Algebra.Subalgebra.Basic use
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
+from mathlib.Algebra.DirectSum.Algebra use DirectSum-algebra
+from mathlib.Algebra.DirectSum.Basic use ⨁◌
+from mathlib.Algebra.DirectSum.Ring use
+from mathlib.Algebra.GradedMonoid use
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, one-smul
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Group.Defs use
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, SubNegZeroMonoid-to_neg_zero_class
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHom-fun_like-coe
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Algebra.Group.Subgroup.Defs use
+from mathlib.Algebra.Group.Submonoid.Defs use
+from mathlib.Algebra.Group.Submonoid.MulAction use Submonoid-has_smul_subtype_mem
+from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero, mul-zero, zero-mul
+from mathlib.Algebra.Module.Defs use
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-coded, LinearMap-fun_like-coe
+from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module
+from mathlib.Algebra.Module.Submodule.Defs use
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-complete_lattice
+from mathlib.Algebra.Order.Antidiag.Prod use HasAntidiagonal, antidiagonal
+from mathlib.Algebra.Order.IsBotOne use not-lt-zero
+from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
+from mathlib.Algebra.Order.Monoid.Canonical.Defs use
+from mathlib.Algebra.Order.Monoid.Defs use
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddLeftReflectLe
+from mathlib.Algebra.Order.Sub.Defs use OrderedSub
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use eq-tsub_iff_add-eq_of_le
+from mathlib.Algebra.Ring.Defs use
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
+from mathlib.Algebra.Ring.Nat use Nat-semiring
+from mathlib.Algebra.Ring.Subring.Defs use
+from mathlib.Algebra.Ring.Subsemiring.Defs use
+from mathlib.Base.Steps use in_all₂
+from mathlib.Core.ByCases use apply_ite
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+from mathlib.Data.Int.Cast.Defs use
+from mathlib.Data.Nat.Cast.Defs use
+from mathlib.Instances.Parts.Ring use basics, direct_sums, equivs, orders, sets
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from std.List use [], ◌∷◌
 list_prod_apply_eq-zero {l = []} hl hn = absurd (not-lt-zero (rw (zero-nsmul _) at hn))
 list_prod_apply_eq-zero {l = a ∷ t} {m} hl hn =
-    mul_apply_eq-zero (hl a (List.mem-cons.1 (or_inl refl)))
-      (λ i. list_prod_apply_eq-zero λ x h. hl x (List.mem-cons.1 (or_inr h)))
-      (rw (add-smul (List.length t) 1 m, one-smul ℕ m, add_comm _ m) at hn)
-
+list_prod_apply_eq-zero' {l = []} hl hn = absurd (not-lt-zero hn)
+list_prod_apply_eq-zero' {l = a ∷ t} hl hn =
 mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {R : Type μ} ⦃cR : Coded R⦄
-    ⦃mι : AddCommMonoid ι⦄ ⦃oι : LinearOrder ι⦄ ⦃oamι : IsOrderedAddMonoid ι⦄ ⦃dι : DecidableEq ι⦄
-    ⦃coaι : CanonicallyOrderedAdd ι⦄ ⦃sR : CommSemiring R⦄ ⦃slσR : SetLike σ R⦄
-    ⦃asσR : AddSubmonoidClass σ R⦄ {A : ι → σ} ⦃gmA : SetLike.GradedMonoid R A⦄ where
-  -- The difference with `multiset_prod_apply_eq-zero` is that the indices at which the terms of the
-  -- multiset are zero is allowed to vary.
-  pub multiset_prod_apply_eq-zero' :
-      {s : Multiset (⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)}
-      (hs : (xn : ⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)
-        → xn ∈ s
-        → (k : ι) → k < xn.1
-        → ⟦ xn.0 ⟧ k ≡ 𝟘)
-      {n : ι} (hn : n < Multiset.sum (Multiset.map (λ a. a.1) s))
-      → ⟦ Multiset.prod (Multiset.map (λ a. a.0) s) ⟧ n ≡ 𝟘
-  unfolding DFunLike.coe Multiset.foldr Multiset.map Multiset.prod ◌∈ᵖ◌
-  multiset_prod_apply_eq-zero' {s} hs hn =
-      rw (← Multiset.coe-to_list s, Multiset.prod-coe)
-        (list_prod_apply_eq-zero' (λ xn h. hs xn (Multiset.mem-to_list.0 h))
-          (rw (← Multiset.coe-to_list s, Multiset.sum-coe) at hn))
-
-  pub multiset_prod_apply_eq-zero :
-      {s : Multiset (⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)} {m : ι}
-      (hs : (x : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) → x ∈ s → (k : ι) → k < m → ⟦ x ⟧ k ≡ 𝟘)
-      {n : ι} (hn : n < Multiset.card s • m)
-      → ⟦ Multiset.prod s ⟧ n ≡ 𝟘
-  multiset_prod_apply_eq-zero {s} hs hn =
-      rw (← Multiset.coe-to_list s, Multiset.prod-coe)
-        (list_prod_apply_eq-zero (λ x h. hs x (Multiset.mem-to_list.0 h))
-          (rw (← Multiset.length-to_list s) at hn))
-
-  -- The difference with `finset_prod_apply_eq-zero` is that the indices at which the terms of the
-  -- multiset are zero is allowed to vary.
-  pub finset_prod_apply_eq-zero' :
-      {s : Finset (⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)}
-      (hs : (xn : ⨁ (λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) × ι)
-        → xn ∈ s
-        → (k : ι) → k < xn.1
-        → ⟦ xn.0 ⟧ k ≡ 𝟘)
-      {n : ι} (hn : n < ∑∈ s λ xn. xn.1)
-      → ⟦ ∏∈ s (λ xn. xn.0) ⟧ n ≡ 𝟘
-  finset_prod_apply_eq-zero' {s} hs hn = rw (← Finset.prod-map-to_list s λ xn. xn.0) (
-      list_prod_apply_eq-zero' (λ xn h. hs xn (Finset.mem-to_list.0 h))
-        (rw (Finset.sum-map-to_list s λ xn. xn.1) hn))
-
-  pub finset_prod_apply_eq-zero :
-      {s : Finset (⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i)} {m : ι}
-      (hs : (x : ⨁ λ (i : ι). Subtype λ (x : R). x ∈ᵖ A i) → x ∈ s → (k : ι) → k < m → ⟦ x ⟧ k ≡ 𝟘)
-      {n : ι} (hn : n < ♯ s • m)
-      → ⟦ ∏∈ s (λ x. x) ⟧ n ≡ 𝟘
-  finset_prod_apply_eq-zero {s} hs hn = rw (← Finset.prod-to_list s) (
-      list_prod_apply_eq-zero (λ x h. hs x (Finset.mem-to_list.0 h))
-        (rw (Finset.length-to_list s) hn))
-
--- ── rulesets
-pub ruleset unmarked = (SetLike.GradeZero.semiring, SetLike.GradeZero.algebra,
-    SetLike.GradeZero.comm_semiring, SetLike.GradeZero.algebra_subtype_mem, SetLike.GradeZero.ring,
-    SetLike.GradeZero.comm_ring)
-
+mod AddSubmonoidClass where
+mod DFinsupp where
+mod Finset where
+mod Int where
+mod LinearMap where
+mod List where
+mod Membership where
+mod Multiset where
+mod Nat where
+mod Ne where
+mod RingHom where
+mod Root where
+mod Subtype where
+mul_apply_eq-zero {A} {r} {r'} {m} {n} hr hr' {k} hk = Subtype.ext_iff.1 (
+pub from SetLike use
+pub from Submodule use
+pub list_prod_apply_eq-zero {ℓ κ μ} :
+pub list_prod_apply_eq-zero' {ℓ κ μ} :
+pub mod DirectSum where
+pub mod DirectSum where
+pub mod DirectSum where
+pub mod DirectSum where
+pub mod SetLike where
+pub mod SetLike where
+pub mod SetLike where
+pub mod Submodule where
+pub mod Submodule where
+pub mod Submodule where
+pub mul_apply_eq-zero {ℓ κ μ} :
 pub ruleset simps = (SetLike.GradeZero.coe-algebra_map, DirectSum.coe_alg_hom_of,
-    Submodule.set_like-coe-galgebra-to_fun, SetLike.GradeZero.algebra_map_apply,
-    DirectSum.coe_ring_hom_of)
+pub ruleset unmarked = (SetLike.GradeZero.semiring, SetLike.GradeZero.algebra,
+unfolding List.foldr List.prod
+unfolding List.foldr List.prod List.sum
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.Algebra.Defs.AlgebraLaws
+use mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom
+use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
+use mathlib.Algebra.DirectSum as Up
+use mathlib.Algebra.GradedMonoid.GradedMonoid
+use mathlib.Algebra.Group.Monoid.CommMonoid
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroupClass
+use mathlib.Algebra.Group.Subgroup.Defs.NegMemClass
+use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
+use mathlib.Algebra.Group.Submonoid.MulAction.Submonoid
+use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
+use mathlib.Algebra.Ring.Subring.Defs.SubringClass
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Not
+use mathlib.Data.Sigma.Basic.Sigma
+use std.Logic.Iff

@@ -1,87 +1,87 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-module
 
-public import X86.Syntax.Simd
 
-/-! x87 instructions. -/
 
-@[expose] public section
-namespace X86.Insn
 
-/-- The memory formats that arithmetic accepts. -/
-inductive ShortFormat | single | double | int16 | int32
 
-inductive X87Format
-  | short (format : ShortFormat)
-  | extended | int64 | bcd
 
-/-- The operand that an instruction names, beside the implied top of the stack. -/
-inductive StMem (Format : Type)
-  | reg (i : StackPos)
-  | mem (format : Format) (a : Address)
 
-inductive Pop | keep | pop
 
-/-- `fsubr` and `fdivr` swap the operands. -/
-inductive X87Op | fadd | fmul | fsub | fsubr | fdiv | fdivr
 
-inductive X87Constant | fldz | fld1 | fldpi | fldl2t | fldl2e | fldlg2 | fldln2
 
-/-- The quotient of FPREM is truncated, and that of FPREM1 rounded to nearest. -/
-inductive FpremOp | fprem | fprem1
 
-/-- The flag conditions that FCMOV tests. `unordered` is PF. -/
-inductive X87Cond
-  | below | equal | belowOrEqual | unordered
-  | notBelow | notEqual | notBelowOrEqual | notUnordered
 
-inductive Trigonometric | fsin | fcos | fsincos | fptan
 
-/-- Instructions that work on the stack. -/
-inductive X87Numeric
-  /-- FLD, FILD and FBLD. -/
-  | fld (src : StMem X87Format)
-  | fldConst (c : X87Constant)
-  /-- FST and FIST. -/
-  | fst (dst : StMem ShortFormat)
-  /-- FSTP, FISTP and FBSTP. -/
-  | fstp (dst : StMem X87Format)
+
+
+
+  /-- `opcode` is the encoding, which the unit records for exception handlers. -/
   /-- An alias of FSTP that accepts an empty stack. -/
-  | fstpnce (dst : StackPos)
-  | fisttp (size : Size16Up) (dst : Address)
-  | fxch (other : StackPos)
-  | fcmov (cond : X87Cond) (src : StackPos)
+  /-- FCOM, FICOM and their popping forms. -/
+  /-- FCOMI and FUCOMI. -/
+  /-- FCOMPP and FUCOMPP. -/
+  /-- FLD, FILD and FBLD. -/
+  /-- FST and FIST. -/
+  /-- FSTP, FISTP and FBSTP. -/
+  /-- To AX if no address is given. -/
   | arithSt0 (op : X87Op) (src : StMem ShortFormat)
   | arithSti (op : X87Op) (dst : StackPos) (after : Pop)
-  /-- FCOM, FICOM and their popping forms. -/
-  | fcom (src : StMem ShortFormat) (after : Pop)
-  | fucom (src : StackPos) (after : Pop)
-  /-- FCOMPP and FUCOMPP. -/
-  | fcompp (kind : CompareKind)
-  /-- FCOMI and FUCOMI. -/
-  | fcomi (kind : CompareKind) (src : StackPos) (after : Pop)
-  | fprem (op : FpremOp)
-  | trigonometric (op : Trigonometric)
-  | ffree (target : StackPos) (after : Pop)
-  | ftst | fxam | fabs | fchs | fsqrt | frndint | fscale | fxtract
+  | below | equal | belowOrEqual | unordered
+  | extended | int64 | bcd
   | f2xm1 | fyl2x | fyl2xp1 | fpatan
+  | fcmov (cond : X87Cond) (src : StackPos)
+  | fcom (src : StMem ShortFormat) (after : Pop)
+  | fcomi (kind : CompareKind) (src : StackPos) (after : Pop)
+  | fcompp (kind : CompareKind)
+  | ffree (target : StackPos) (after : Pop)
   | fincstp | fdecstp | fnop
-
-/-- The width of each field of a saved environment. -/
-inductive X87Layout | b16 | b32
-
-inductive X87Instr
-  /-- `opcode` is the encoding, which the unit records for exception handlers. -/
-  | numeric (opcode : Bits 11) (i : X87Numeric)
+  | fisttp (size : Size16Up) (dst : Address)
+  | fld (src : StMem X87Format)
+  | fldConst (c : X87Constant)
   | fldcw (src : Address)
-  | fnstcw (dst : Address)
-  /-- To AX if no address is given. -/
-  | fnstsw (dst : Option Address)
   | fldenv (layout : X87Layout) (src : Address)
-  | fnstenv (layout : X87Layout) (dst : Address)
-  | frstor (layout : X87Layout) (src : Address)
-  | fnsave (layout : X87Layout) (dst : Address)
   | fninit | fnclex | fwait | feni | fdisi | fsetpm
-
+  | fnsave (layout : X87Layout) (dst : Address)
+  | fnstcw (dst : Address)
+  | fnstenv (layout : X87Layout) (dst : Address)
+  | fnstsw (dst : Option Address)
+  | fprem (op : FpremOp)
+  | frstor (layout : X87Layout) (src : Address)
+  | fst (dst : StMem ShortFormat)
+  | fstp (dst : StMem X87Format)
+  | fstpnce (dst : StackPos)
+  | ftst | fxam | fabs | fchs | fsqrt | frndint | fscale | fxtract
+  | fucom (src : StackPos) (after : Pop)
+  | fxch (other : StackPos)
+  | mem (format : Format) (a : Address)
+  | notBelow | notEqual | notBelowOrEqual | notUnordered
+  | numeric (opcode : Bits 11) (i : X87Numeric)
+  | reg (i : StackPos)
+  | short (format : ShortFormat)
+  | trigonometric (op : Trigonometric)
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+/-! x87 instructions. -/
+/-- `fsubr` and `fdivr` swap the operands. -/
+/-- Instructions that work on the stack. -/
+/-- The flag conditions that FCMOV tests. `unordered` is PF. -/
+/-- The memory formats that arithmetic accepts. -/
+/-- The operand that an instruction names, beside the implied top of the stack. -/
+/-- The quotient of FPREM is truncated, and that of FPREM1 rounded to nearest. -/
+/-- The width of each field of a saved environment. -/
+@[expose] public section
 end X86.Insn
+inductive FpremOp | fprem | fprem1
+inductive Pop | keep | pop
+inductive ShortFormat | single | double | int16 | int32
+inductive StMem (Format : Type)
+inductive Trigonometric | fsin | fcos | fsincos | fptan
+inductive X87Cond
+inductive X87Constant | fldz | fld1 | fldpi | fldl2t | fldl2e | fldlg2 | fldln2
+inductive X87Format
+inductive X87Instr
+inductive X87Layout | b16 | b32
+inductive X87Numeric
+inductive X87Op | fadd | fmul | fsub | fsubr | fdiv | fdivr
+module
+namespace X86.Insn
+public import X86.Syntax.Simd

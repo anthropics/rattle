@@ -1,189 +1,189 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A nested action `(← t)` in a statement of a `do` block is `x ← t` just before that statement, and `x` in its place
--- (docs/elaborator/s2-lexing-layout-mixfix.md §2.3 "`do`"). Each definition by a block equals the text that it
--- stands for by `refl`. The actions of one statement run from left to right, one inside another first. The last shape, two actions inside a closed
--- operator beside infix ones, is a contract of Rattle's, the use that it was asked for.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-abbrev W : Type 0 → Type 1
-W A = (A → Type 0) → Type 0
 
-infixl 1 ◌>>=◌ ◌>>◌
-abbrev ◌>>=◌ : {A B : Type 0} → W A → (A → W B) → W B
-m >>= f = λ k. m (λ a. f a k)
 
-abbrev ◌>>◌ : {A B : Type 0} → W A → W B → W B
-m >> n = m >>= (λ _. n)
 
-abbrev claim : Type 0 → W ℕ
-claim P = λ _. P
 
-infix 4 ◌≤◌
-abbrev ◌≤◌ : ℕ → ℕ → Type 0
-n ≤ m = Id ℕ n m
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
 
-abbrev ⌜◌⌝ : Type 0 → W ℕ
-⌜ P ⌝ = claim P
 
-data At : ℕ → Type 0 where
-  here : (n : ℕ) → At n
 
-abbrev pick : {n : ℕ} → At n → Type 0
-pick {n = n} _ = Id ℕ n n
 
-record Two : Type 0 where
-  one : ℕ
-  two : ℕ
 
-mod _ (dst src : W ℕ) (next : ℕ → W ℕ) (Same : ℕ → ℕ → Type 0) (pair : ℕ × ℕ → Type 0) (both : Two → Type 0) where
-  -- in the last statement, from left to right
-  abbrev last : W ℕ
-  last = do claim (Same (← dst) (← src))
 
-  abbrev last-written-out : W ℕ
-  last-written-out = dst >>= (λ d. src >>= (λ s. claim (Same d s)))
 
-  abbrev last-same : Id (W ℕ) last-written-out last
-  last-same = refl
 
-  -- on the right of a `←`, one inside another: the inner one first
-  abbrev inner-first : W ℕ
-  inner-first = do
-    x ← next (← next (← dst))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      (dst >>= (λ d''. claim (pick {n = d''} (here _)))))))))
+      (dst >>= (λ d'. src >>= (λ s'. claim (both (record { one = d'; two = s' })) >>
+      dst >>= (λ d. src >>= (λ s. claim (pair (d, suc s)) >>
+    a ← dst
+    claim (both (record { one = (← dst); two = (← src) }))
+    claim (pair ((← dst), suc (← src)))
+    claim (pick {n = (← dst)} (here _))
+    claim (Same a ((((← next a)))))
     claim (Same x (← src))
-
-  abbrev inner-first-written-out : W ℕ
-  inner-first-written-out = dst >>= (λ d. next d >>= (λ n. next n >>= (λ x. src >>= (λ s. claim (Same x s)))))
-
-  abbrev inner-first-same : Id (W ℕ) inner-first-written-out inner-first
-  inner-first-same = refl
-
-  -- in a statement with others after it, and in the value of a `let` statement
-  abbrev then-and-let : W ℕ
-  then-and-let = do
+    claim (Same x x)
+    claim (Same y y)
     claim (Same zero (← dst))
     let y : ℕ = suc (← src)
-    claim (Same y y)
-
-  abbrev then-and-let-written-out : W ℕ
-  then-and-let-written-out = dst >>= (λ d. claim (Same zero d) >> (src >>= (λ s. let y : ℕ = suc s in claim (Same y y))))
-
-  abbrev then-and-let-same : Id (W ℕ) then-and-let-written-out then-and-let
-  then-and-let-same = refl
-
-  -- through brackets, a tuple, a record's values and an implicit argument
-  abbrev through : W ℕ
-  through = do
-    claim (pair ((← dst), suc (← src)))
-    claim (both (record { one = (← dst); two = (← src) }))
-    claim (pick {n = (← dst)} (here _))
-
-  abbrev through-written-out : W ℕ
-  through-written-out =
-      dst >>= (λ d. src >>= (λ s. claim (pair (d, suc s)) >>
-      (dst >>= (λ d'. src >>= (λ s'. claim (both (record { one = d'; two = s' })) >>
-      (dst >>= (λ d''. claim (pick {n = d''} (here _)))))))))
-
-  abbrev through-same : Id (W ℕ) through-written-out through
-  through-same = refl
-
-  -- through an arrow that binds nothing, from both sides: no arrow guards an action
-  abbrev arrow : W ℕ
-  arrow = do claim (Same zero (← dst) → Same (← src) zero → Same zero (← next zero))
-
-  abbrev arrow-written-out : W ℕ
-  arrow-written-out = dst >>= (λ d. src >>= (λ s. next zero >>= (λ n. claim (Same zero d → Same s zero → Same zero n))))
-
-  abbrev arrow-same : Id (W ℕ) arrow-written-out arrow
-  arrow-same = refl
-
-  -- one inside another first, through an arrow too
-  abbrev arrow-inside : W ℕ
-  arrow-inside = do claim (Same zero (← claim (Same zero (← dst) → Same zero (← src))))
-
-  abbrev arrow-inside-written-out : W ℕ
-  arrow-inside-written-out = dst >>= (λ d. src >>= (λ s. claim (Same zero d → Same zero s) >>= (λ c. claim (Same zero c))))
-
-  abbrev arrow-inside-same : Id (W ℕ) arrow-inside-written-out arrow-inside
-  arrow-inside-same = refl
-
-  -- a bracket inside an action that a print need not keep
-  abbrev bracketed : W ℕ
-  bracketed = do claim (Same zero (← next ((suc zero))))
-
-  abbrev bracketed-written-out : W ℕ
-  bracketed-written-out = next (suc zero) >>= (λ n. claim (Same zero n))
-
-  abbrev bracketed-same : Id (W ℕ) bracketed-written-out bracketed
-  bracketed-same = refl
-
-  -- as what an `elim` matches on
-  abbrev scrutinee : W ℕ
-  scrutinee = do elim (← dst) [ zero ↦ src | suc n ↦ next n ]
-
-  abbrev scrutinee-written-out : W ℕ
-  scrutinee-written-out = dst >>= (λ d. elim d [ zero ↦ src | suc n ↦ next n ])
-
-  abbrev scrutinee-same : Id (W ℕ) scrutinee-written-out scrutinee
-  scrutinee-same = refl
-
-  -- what a statement binds reaches the actions of the later ones; any number of brackets
-  abbrev reaches : W ℕ
-  reaches = do
-    a ← dst
-    claim (Same a ((((← next a)))))
-
-  abbrev reaches-written-out : W ℕ
-  reaches-written-out = dst >>= (λ a. next a >>= (λ n. claim (Same a n)))
-
-  abbrev reaches-same : Id (W ℕ) reaches-written-out reaches
-  reaches-same = refl
-
-  -- a `do` block inside a statement lifts its own
-  abbrev its-own : W ℕ
-  its-own = do
     x ← (do next (← dst))
-    claim (Same x x)
-
-  abbrev its-own-written-out : W ℕ
-  its-own-written-out = (dst >>= (λ d. next d)) >>= (λ x. claim (Same x x))
-
-  abbrev its-own-same : Id (W ℕ) its-own-written-out its-own
-  its-own-same = refl
-
+    x ← next (← next (← dst))
+  -- a `do` block inside a statement lifts its own
+  -- a bracket inside an action that a print need not keep
   -- a sequence is flat, so the parts of operators, closed ones too, stand beside the actions
-  abbrev contract : ℕ → W ℕ
-  contract at = do ⌜ at + (← src) ≤ (← dst) ⌝
-
-  abbrev contract-written-out : ℕ → W ℕ
-  contract-written-out at = src >>= (λ s. dst >>= (λ d. ⌜ at + s ≤ d ⌝))
-
-  abbrev contract-same : (at : ℕ) → Id (W ℕ) (contract-written-out at) (contract at)
-  contract-same at = refl
-
--- `◌>>=◌` is whatever is in scope where the block stands: here a block's parameter (a field of an opened record: DoNestedActionByAnOpenedField.antt)
-mod _ (C : Type 0) (◌>>=◌ : C → (ℕ → C) → C) (get : C) (unit : ℕ → C) where
+  -- as what an `elim` matches on
+  -- in a statement with others after it, and in the value of a `let` statement
+  -- in the last statement, from left to right
+  -- on the right of a `←`, one inside another: the inner one first
+  -- one inside another first, through an arrow too
+  -- through an arrow that binds nothing, from both sides: no arrow guards an action
+  -- through brackets, a tuple, a record's values and an implicit argument
+  -- what a statement binds reaches the actions of the later ones; any number of brackets
+  abbrev arrow : W ℕ
+  abbrev arrow-inside : W ℕ
+  abbrev arrow-inside-same : Id (W ℕ) arrow-inside-written-out arrow-inside
+  abbrev arrow-inside-written-out : W ℕ
+  abbrev arrow-same : Id (W ℕ) arrow-written-out arrow
+  abbrev arrow-written-out : W ℕ
+  abbrev bracketed : W ℕ
+  abbrev bracketed-same : Id (W ℕ) bracketed-written-out bracketed
+  abbrev bracketed-written-out : W ℕ
   abbrev by-a-parameter : C
-  by-a-parameter = do unit (suc (← get))
-
-  abbrev by-a-parameter-written-out : C
-  by-a-parameter-written-out = ◌>>=◌ get (λ x. unit (suc x))
-
   abbrev by-a-parameter-same : Id C by-a-parameter-written-out by-a-parameter
+  abbrev by-a-parameter-written-out : C
+  abbrev contract : ℕ → W ℕ
+  abbrev contract-same : (at : ℕ) → Id (W ℕ) (contract-written-out at) (contract at)
+  abbrev contract-written-out : ℕ → W ℕ
+  abbrev inner-first : W ℕ
+  abbrev inner-first-same : Id (W ℕ) inner-first-written-out inner-first
+  abbrev inner-first-written-out : W ℕ
+  abbrev its-own : W ℕ
+  abbrev its-own-same : Id (W ℕ) its-own-written-out its-own
+  abbrev its-own-written-out : W ℕ
+  abbrev last : W ℕ
+  abbrev last-same : Id (W ℕ) last-written-out last
+  abbrev last-written-out : W ℕ
+  abbrev reaches : W ℕ
+  abbrev reaches-same : Id (W ℕ) reaches-written-out reaches
+  abbrev reaches-written-out : W ℕ
+  abbrev scrutinee : W ℕ
+  abbrev scrutinee-same : Id (W ℕ) scrutinee-written-out scrutinee
+  abbrev scrutinee-written-out : W ℕ
+  abbrev then-and-let : W ℕ
+  abbrev then-and-let-same : Id (W ℕ) then-and-let-written-out then-and-let
+  abbrev then-and-let-written-out : W ℕ
+  abbrev through : W ℕ
+  abbrev through-same : Id (W ℕ) through-written-out through
+  abbrev through-written-out : W ℕ
+  arrow = do claim (Same zero (← dst) → Same (← src) zero → Same zero (← next zero))
+  arrow-inside = do claim (Same zero (← claim (Same zero (← dst) → Same zero (← src))))
+  arrow-inside-same = refl
+  arrow-inside-written-out = dst >>= (λ d. src >>= (λ s. claim (Same zero d → Same zero s) >>= (λ c. claim (Same zero c))))
+  arrow-same = refl
+  arrow-written-out = dst >>= (λ d. src >>= (λ s. next zero >>= (λ n. claim (Same zero d → Same s zero → Same zero n))))
+  bracketed = do claim (Same zero (← next ((suc zero))))
+  bracketed-same = refl
+  bracketed-written-out = next (suc zero) >>= (λ n. claim (Same zero n))
+  by-a-parameter = do unit (suc (← get))
   by-a-parameter-same = refl
-
+  by-a-parameter-written-out = ◌>>=◌ get (λ x. unit (suc x))
+  contract at = do ⌜ at + (← src) ≤ (← dst) ⌝
+  contract-same at = refl
+  contract-written-out at = src >>= (λ s. dst >>= (λ d. ⌜ at + s ≤ d ⌝))
+  here : (n : ℕ) → At n
+  inner-first = do
+  inner-first-same = refl
+  inner-first-written-out = dst >>= (λ d. next d >>= (λ n. next n >>= (λ x. src >>= (λ s. claim (Same x s)))))
+  its-own = do
+  its-own-same = refl
+  its-own-written-out = (dst >>= (λ d. next d)) >>= (λ x. claim (Same x x))
+  last = do claim (Same (← dst) (← src))
+  last-same = refl
+  last-written-out = dst >>= (λ d. src >>= (λ s. claim (Same d s)))
+  one : ℕ
+  reaches = do
+  reaches-same = refl
+  reaches-written-out = dst >>= (λ a. next a >>= (λ n. claim (Same a n)))
+  scrutinee = do elim (← dst) [ zero ↦ src | suc n ↦ next n ]
+  scrutinee-same = refl
+  scrutinee-written-out = dst >>= (λ d. elim d [ zero ↦ src | suc n ↦ next n ])
+  suc : ℕ → ℕ
+  then-and-let = do
+  then-and-let-same = refl
+  then-and-let-written-out = dst >>= (λ d. claim (Same zero d) >> (src >>= (λ s. let y : ℕ = suc s in claim (Same y y))))
+  through = do
+  through-same = refl
+  through-written-out =
+  two : ℕ
+  zero : ℕ
+-- (docs/elaborator/s2-lexing-layout-mixfix.md §2.3 "`do`"). Each definition by a block equals the text that it
 -- `←` stays a name: alone in brackets, and escaped
-abbrev named : (ℕ → ℕ) → ℕ
-named «←» = («←» zero)
-
+-- `◌>>=◌` is whatever is in scope where the block stands: here a block's parameter (a field of an opened record: DoNestedActionByAnOpenedField.antt)
+-- A nested action `(← t)` in a statement of a `do` block is `x ← t` just before that statement, and `x` in its place
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- operator beside infix ones, is a contract of Rattle's, the use that it was asked for.
+-- SPDX-License-Identifier: Apache-2.0
+-- stands for by `refl`. The actions of one statement run from left to right, one inside another first. The last shape, two actions inside a closed
+abbrev claim : Type 0 → W ℕ
 abbrev handed-on : (ℕ → ℕ) → ℕ → ℕ
+abbrev named : (ℕ → ℕ) → ℕ
+abbrev pick : {n : ℕ} → At n → Type 0
+abbrev W : Type 0 → Type 1
+abbrev ⌜◌⌝ : Type 0 → W ℕ
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+abbrev ◌>>=◌ : {A B : Type 0} → W A → (A → W B) → W B
+abbrev ◌>>◌ : {A B : Type 0} → W A → W B → W B
+abbrev ◌≤◌ : ℕ → ℕ → Type 0
+claim P = λ _. P
+data At : ℕ → Type 0 where
+data ℕ : Type 0 where
 handed-on «←» = (←)
+infix 4 ◌≤◌
+infixl 1 ◌>>=◌ ◌>>◌
+infixl 6 ◌+◌
+m >> n = m >>= (λ _. n)
+m >>= f = λ k. m (λ a. f a k)
+mod _ (C : Type 0) (◌>>=◌ : C → (ℕ → C) → C) (get : C) (unit : ℕ → C) where
+mod _ (dst src : W ℕ) (next : ℕ → W ℕ) (Same : ℕ → ℕ → Type 0) (pair : ℕ × ℕ → Type 0) (both : Two → Type 0) where
+n ≤ m = Id ℕ n m
+named «←» = («←» zero)
+pick {n = n} _ = Id ℕ n n
+record Two : Type 0 where
+suc n + m = suc (n + m)
+W A = (A → Type 0) → Type 0
+zero + m = m
+⌜ P ⌝ = claim P

@@ -1,12 +1,12 @@
+
+
+    0
+    let _: Option<bool> = g(&p);
+    let p: fn(u8) -> bool = f;
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //= returns 0
-
-fn g<A, R, F: Fn(A) -> R>(_: &F) -> Option<R> { None }
 fn f(x: u8) -> bool { true }
+fn g<A, R, F: Fn(A) -> R>(_: &F) -> Option<R> { None }
 fn main() -> u8 {
-    let p: fn(u8) -> bool = f;
-    let _: Option<bool> = g(&p);
-    0
 }

@@ -1,20 +1,763 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        self.track(function, place, Tracking::Moved);
+                    _ => self.check(context, place, EMPTY),
+                    context,
+                    Head::Reference(Access::Pinned) => self.pin(context, place),
+                    if function.owns(place) {
+                    if is_in_place { EMPTY } else { EMPTY | PINNED },
+                    if parent != place || unpacked != Some(variant) => {
+                    let own_slot = self.add_own(function, variable, part);
+                    let packed = self.slots_of(part);
+                    next = places.earlier_sibling(part);
+                    next = places.last_child(part);
+                    place,
+                    return Some(place);
+                    self.check(context, array, EMPTY);
+                    self.open.push(own_slot);
+                    self.operand(function, Operand::Copy(pointer));
+                    self.set(slot, FULL);
+                    self.set_all(packed, 0);
+                    slot += 1;
+                    slot = packed.end.max(slot + 1);
+                    }
+                );
+                .head_at(function.declaration(destination).ty)
+                .table()
+                // A `drop` may pin its value, and then leaves each field where it is.
+                _ => self.check(context, place, EMPTY),
+                _ => {
+                _ => {}
+                break;
+                FULL
+                Head::Pointer { is_mutable: true } => self.check(context, place, EMPTY | PINNED),
+                if let Callee::Indirect(pointer) = function.callee(callee) {
+                if let Some((array, Step::Element(_))) = function.places().split(place) {
+                if self.slots_of(part).tracking == Tracking::None {
+                if self.slots_of(place).tracking == Tracking::Consumed {
+                let is_in_place = matches!(function.places().split(place), Some((_, Step::Deref)));
+                let place = function.places().of(variable);
+                let place = self.layout.owner(slot);
+                let slots = self.slots_of(function.places().of(variable));
+                let variable = declaration.site.span();
+                mask &= !PINNED;
+                match function.table().head_at(function.declaration(holder).ty) {
+                next = places.earlier_sibling(self.layout.owner(own_slot));
+                return self.layout.close(first);
+                return Some(variable);
+                return;
+                return;
+                return;
+                self.branch(context, nest, on_true, on_false);
+                self.check(
+                self.check(context, place, EMPTY)
+                self.check(context, place, EMPTY);
+                self.check_all(function, function.places().of(index), EMPTY);
+                self.check_all(function, function.places().of(variable), EMPTY)
+                self.check_all(function, place, EMPTY | PINNED);
+                self.check_consumed(function, slots);
+                self.check_path_to(context, place, EMPTY)
+                self.check_path_to(context, place, EMPTY);
+                self.fill(function, place, Some(variant));
+                self.get(slots.start) & !(FULL | PINNED) | MOVED,
+                self.is_reachable = false;
+                self.layout.close(own_slot);
+                self.layout.track(place, tracking);
+                self.leave(function, 0, Visit::End(self.point));
+                self.may_drop[self.point.index() as usize] = true;
+                self.move_out(context, place, EMPTY | PINNED)
+                self.operand(function, condition);
+                self.operand(function, left);
+                self.operand(function, right);
+                self.operand(function, value);
+                self.operand(function, value);
+                self.operand(function, value);
+                self.operands(function, function.operands(operands));
+                self.report(function, Error::AssignedTwice { variable });
+                self.rvalue(context, variable, value);
+                self.scope(context, nest, function.variables(variables), body)
+                self.set_all(self.slots_of(place), MOVED | self.watch.mark_at(self.point));
+                self.set_all(slots, UNASSIGNED);
+                self.switch(context, nest, arms, otherwise);
+                self.write(context, function.places().of(variable));
+                self.write(context, function.places().of(variable));
+                self.write(context, place);
+                self.write(context, place);
+                site: function.site(self.point).span(),
+                slots.start,
+                Some((parent, Step::Payload { variant, .. }))
+                Statement::Assign(_, Rvalue::Borrow(Access::Shared | Access::Unique, _)) => {}
+                Statement::Assign(_, Rvalue::Take(place) | Rvalue::Borrow(_, place))
+                Statement::Drop(place, _) => self.track(function, place, Tracking::Consumed),
+                UNPACKED | self.watch.mark_at(self.point)
+                | Statement::Unpack(place, _) => {
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                }
+                } else {
+            (result ≡ slot_count self.old.layout) × (slot_count self.new.layout ≡ result + 1)
+            (result ≡ slot_count self.old.layout) × (slot_count self.new.layout ≡ result + 1)
+            );
+            .declaration(function.places().root(place))
+            .site
+            .span();
+            // A payload outlasts its unpacking, and a pin doesn't reach through a reference.
+            // An array has to be there even if only its bound is checked.
+            _ => false,
+            blame::report(context, &self.errors, out);
+            consumed: Vec::new(),
+            Error::MovesPinned { variable }
+            Error::UseOfMoved {
+            Error::UseOfUnassigned { variable }
+            errors: Vec::new(),
+            found |= self.get(slot);
+            HasVariable (body_of context.now) destination × RvalueIn (body_of context.now) value
+            Head::Pointer { .. } => places.last_child(places.of(variable)).is_none(),
+            Head::Scalar(_) | Head::Reference(Access::Shared) | Head::Function { .. } => true,
+            heads: HashMap::new(),
+            if !declaration.is_mutable {
+            if is_flagged {
+            if let Some(part) = next {
+            if let Step::Element(index) = step {
+            if mask & PINNED != 0 && is_indirect(context, parent, step) {
+            if self.get(slot) & FULL != 0 {
+            if self.layout.of(place).tracking != Tracking::Consumed {
+            if slot < first {
+            if unpacked.is_some() {
+            if visit == self.visit || (at == span && earlier == error) {
+            is_reachable: true,
+            layout: Layout::new(),
+            let declaration = function.declaration(function.places().root(place));
+            let declaration = function.declaration(function.places().root(place));
+            let declared = function.declaration(variable).site.span();
+            let parameter = Variable::from_index(index);
+            let part = self.layout.owner(slot);
+            let Some((parent, _)) = function.places().split(place) else {
+            let Some((parent, step)) = function.places().split(nearest) else {
+            let variable = declaration.site.span();
+            mask &= !UNPACKED;
+            match *function.statement(Point::from_index(index)) {
+            match function.places().split(part) {
+            may_drop: Vec::new(),
+            nearest = parent;
+            nest: Nest::new(),
+            Note::Ends(variable) => {
+            Note::Mention(place) => {
+            Note::Prove(_)
+            Note::Reserve(holder, place) => {
+            NoteIn (body_of context.now) note
+            open: Vec::new(),
+            Operand::Constant(..) => {}
+            Operand::Copy(variable) => {
+            Operand::Move(variable) => {
+            place = parent;
+            point: Point::from_index(0),
+            return;
+            return;
+            Rvalue::Address(place) => match function
+            Rvalue::Binary(_, left, right) => {
+            Rvalue::Borrow(Access::OwningPinned, place) => self.move_out(context, place, EMPTY),
+            Rvalue::Borrow(Access::Pinned, place) => self.pin(context, place),
+            Rvalue::Borrow(Access::Unique, place) => self.check(context, place, EMPTY | PINNED),
+            Rvalue::Construct(_, fields) => self.operands(function, function.operands(fields)),
+            Rvalue::ConstValue(_)
+            Rvalue::Operand(operand)
+            Rvalue::Read(place) | Rvalue::Borrow(Access::Shared, place) => {
+            Rvalue::Take(place) | Rvalue::Borrow(Access::Owning, place) => {
+            Rvalue::VariantOf(place) | Rvalue::Reborrow(place) => {
+            self.add_slot(function, place);
+            self.add_slots(function, parameter);
+            self.add_tracked(function, variable);
+            self.check_all(context.function, place, forbidden);
+            self.check_consumed(function, slots);
+            self.check_path_to(context, parent, UNASSIGNED | MOVED);
+            self.check_path_to(context, place, EMPTY);
+            self.check_path_to(context, place, forbidden);
+            self.consumed.push((own_slot as usize, declared));
+            self.fill(function, function.places().of(parameter), None);
+            self.fill(function, place, None);
+            self.may_drop.resize(point_count as usize, false);
+            self.operand(function, operand);
+            self.report(function, Error::NotConsumed { variable });
+            self.report(function, Error::NotConsumed { variable });
+            self.report_use(function, nearest, found & (mask | WATCHED));
+            self.report_use(function, place, found & (forbidden | WATCHED));
+            self.set(
+            self.set(slot, self.get(slot) | PINNED);
+            self.set(slot, state);
+            self.set_all(slots, FULL);
+            self.track(function, place, Tracking::Consumed);
+            slot += 1;
+            slots = self.slots_of(nearest);
+            slots.start,
+            spare: Vec::new(),
+            state: Vec::new(),
+            Statement::Assign(variable, value) => {
+            Statement::Await(it, on_cancel) => self.suspend(context, nest, it, on_cancel),
+            Statement::Block(body) => self.block(context, nest, body),
+            Statement::Branch(condition, on_true, on_false) => {
+            Statement::Call(variable, callee, operands) => {
+            Statement::Drop(place, _) => self.drop_place(context, place),
+            Statement::Exit(depth) => self.exit(function, &mut nest.targets, depth, self.point),
+            Statement::Loop(body) => self.repeat(context, nest, body),
+            Statement::Note(note) => self.note(context, &mut nest.targets, note),
+            Statement::Replace(place, value, _) => {
+            Statement::Return(value) => {
+            Statement::Scope(variables, body) => {
+            Statement::Switch(place, arms, otherwise) => {
+            Statement::Unpack(place, variant) => {
+            Statement::Unreachable => self.is_reachable = false,
+            Statement::Write(place, value) => {
+            StatementIn (body_of context.now) statement.now
+            tracking = Tracking::Moved;
+            visit: Visit::Parameters,
+            watch: Watch::none(),
+            {
+            | Note::Ascribe(..)
+            | Note::Find(_) => {}
+            | Note::Freeze(..)
+            | Note::Requires(..)
+            | Rvalue::BorrowStatic(_)
+            | Rvalue::Cast(operand)
+            | Rvalue::Repeat(operand, _)
+            | Rvalue::ThreadLocal(_)
+            | Rvalue::ToPointer(_) => {}
+            | Rvalue::ToSlice(operand, _) => self.operand(function, operand),
+            | Rvalue::ToTable(..)
+            | Rvalue::Unary(_, operand)
+            | Rvalue::WideConstant(_)
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            } else if let Some(own_slot) = self.open.pop() {
+            } else if slot < self.state.len() && self.state[slot] & FULL != 0 {
+            } else {
+            } else {
+            },
+            },
+            };
+            };
+            × (targets_needed (Written_Statement_.Note note) ≤ length targets.old)
+            × CanEnter (body_of context.now) (length nest.old.targets) statement.now
+        && declaration.home == Home::InLocal
+        && match context.function.table().head_at(declaration.ty) {
+        &self.may_drop
+        );
+        // A checked operator reads its operands in several statements.
+        context.function.declaration(variable),
+        context.function.places(),
+        ensures adds { Adds (read function) self.old self.new }
+        ensures adds { Adds (read function) self.old self.new }
+        ensures keeps { Keeps self.old self.new }
+        ensures open { self.new.open ≡ self.old.open }
+        ensures open { self.new.open ≡ self.old.open }
+        ensures slot {
+        ensures slot {
+        ensures targets { Reaches targets.old targets.new }
+        ensures { Adds (read function) self.old self.new }
+        ensures { Adds (read function) self.old self.new }
+        ensures { IfSome result λ it. it.field-0 < place_count self.now.layout }
+        ensures { IsByPoint (body_of context.now) (length self.new.may_drop) }
+        ensures { IsByPoint (body_of context.now) (length self.new.may_drop) }
+        ensures { IsFor (read function) self.new }
+        ensures { IsFor (read function) self.new }
+        ensures { IsIn (body_of context.now) self.new nest.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { result.end ≤ slot_count self.now.layout }
+        ensures { result.now ≡ self.now.may_drop }
+        for &(slot, variable) in self.consumed.iter().rev() {
+        for &(visit, at, earlier) in &self.errors {
+        for &operand in operands {
+        for &place in function.must_move() {
+        for index in 0..function.parameter_count() {
+        for index in 0..point_count {
+        for slot in slots.start..slots.end {
+        for slot in slots.start..slots.end {
+        for slot in slots.start..slots.end {
+        if !context.function.declaration(variable).is_pinned {
+        if !function.flagged().is_empty() {
+        if !is_flagged {
+        if !self.errors.is_empty() {
+        if found & forbidden != 0 {
+        if found & mask != 0 {
+        if is_consumed {
+        if let Some((parent, _)) = function.places().split(place) {
+        if let Some(place) = self.unconsumed_in(slots) {
+        if let Some(variable) = self.unconsumed_from(first) {
+        if self.slots_of(place).tracking == Tracking::None {
+        if slots.start < slots.end && self.get(slots.start) & FULL != 0 {
+        if slots.start < slots.end {
+        if slots.start >= slots.end {
+        if slots.tracking != Tracking::None {
+        let (function, mut nearest, mut mask) = (context.function, place, forbidden);
+        let (function, slots) = (context.function, self.slots_of(place));
+        let (mut place, mut tracking) = (place, tracking);
+        let (slots, mut found) = (self.slots_of(place), 0);
+        let error = if found & (MOVED | UNPACKED) != 0 {
+        let first = self.add_own(function, variable, whole);
+        let found = self.get(slots.start);
+        let function = context.function;
+        let function = context.function;
+        let function = context.function;
+        let function = context.function;
+        let is_consumed = self.slots_of(place).tracking == Tracking::Consumed;
+        let is_flagged = context.function.places().flag(place).is_some();
+        let mut nest = mem::replace(&mut self.nest, Nest::new());
+        let mut next = places.last_child(whole);
+        let mut slot = slots.start + 1;
+        let mut slot = slots.start;
+        let mut slots = self.slots_of(nearest);
+        let own_slot = self.add_slot(function, place);
+        let place = function.places().of(variable);
+        let places = function.places();
+        let point_count = function.on_cancel().end().index();
+        let slots = self.slots_of(place);
+        let slots = self.slots_of(place);
+        let slots = self.slots_of(place);
+        let slots = self.slots_of(place);
+        let span = function.site(self.point).span();
+        let variable = context.function.places().root(place);
+        let variable = function
+        let whole = places.of(variable);
+        loop {
+        loop {
+        match *statement {
+        match note {
+        match operand {
+        match value {
+        Moves {
+        None
+        None
+        own_slot
+        requires end { slots.end ≤ length self.old.state }
+        requires given {
+        requires given {
+        requires given {
+        requires given { All (OperandIn (read function)) operands.now }
+        requires given { HasVariable (read function) variable × HasPlace (read function) place }
+        requires given { OperandIn (read function) operand }
+        requires layout { slots.end ≤ slot_count self.now.layout }
+        requires place { HasPlace (body_of context.now) place }
+        requires place { HasPlace (body_of context.now) place }
+        requires place { HasPlace (body_of context.now) place }
+        requires place { HasPlace (body_of context.now) place }
+        requires place { HasPlace (body_of context.now) place }
+        requires place { HasPlace (body_of context.now) place }
+        requires place { HasPlace (read function) place }
+        requires place { HasPlace (read function) place }
+        requires place { HasPlace (read function) place }
+        requires place { HasPlace (read function) place }
+        requires ready { IsFor (body_of context.now) self.old }
+        requires ready { IsFor (body_of context.now) self.old }
+        requires ready { IsFor (body_of context.now) self.old }
+        requires ready { IsFor (body_of context.now) self.old }
+        requires ready { IsFor (body_of context.now) self.old }
+        requires ready { IsFor (body_of context.now) self.old }
+        requires ready { IsFor (body_of context.now) self.old }
+        requires ready { IsFor (body_of context.now) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsFor (read function) self.old }
+        requires ready { IsIn (body_of context.now) self.old nest.old }
+        requires state { slots.end ≤ length self.now.state }
+        requires variable { HasVariable (read function) variable }
+        requires variable { HasVariable (read function) variable }
+        requires { CanStart (body_of context.now) }
+        requires { CanStart (body_of context.now) }
+        requires { HasPoint (read function) self.old.point }
+        requires { HasPoint (read function) self.old.point × HasPlace (read function) place }
+        requires { IsFor (read function) self.old }
+        requires { place.field-0 < place_count self.now.layout }
+        requires { slot < length self.now.state }
+        requires { slot < length self.old.state }
+        requires { slots.end ≤ length self.old.state }
+        self.check(context, place, EMPTY);
+        self.check(context, place, forbidden);
+        self.consumed.clear();
+        self.errors.clear();
+        self.errors.push((self.visit, span, error));
+        self.find_errors(context);
+        self.heads = HashMap::new();
+        self.is_reachable = true;
+        self.layout.of(place)
+        self.layout.open(place)
+        self.layout.reset(function.places().len());
+        self.leave(function, 0, Visit::FunctionEnd);
+        self.may_drop.clear();
+        self.nest = nest;
+        self.open.clear();
+        self.point = Point::from_index(0);
+        self.report(function, error);
+        self.set(
+        self.set_all(self.slots_of(place), MOVED | self.watch.mark_at(self.point));
+        self.start(function);
+        self.state.clear();
+        self.state.push(UNASSIGNED);
+        self.state[slot as usize]
+        self.state[slot as usize] = state;
+        self.visit = Visit::Parameters;
+        self.walk(context, &mut nest);
+        self.watch.note_use(self.visit, found);
+        Step::Deref => !matches!(head, Head::Reference(Access::Owning | Access::OwningPinned)),
+        Step::Element(_) => !matches!(head, Head::Array),
+        Step::Field(_) | Step::Payload { .. } => false,
+        while slot < slots.end {
+        while slot < slots.end {
+        while slots.start >= slots.end {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if found & UNASSIGNED != 0 {
+        } else if slots.start < slots.end && self.get(slots.start) != UNASSIGNED {
+        } else {
+        } else {
+        } else {
+        } else {
+        };
+    !declaration.site.has_name()
+    #[cold]
+    #[cold]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline]
+    #[inline]
+    #[inline]
+    );
+    // Checks
+    // Slots
+    // Statements
+    // States
+    // Uses
+    /// A statement with bodies only enters the first, and `Moves::ended` does the rest.
+    /// A visit has at most one error, however often its loop is repeated.
+    /// By point, if the function has flags.
+    /// By point, whether a flagged drop there may find its place full.
+    /// Checks a tracked place and everything in it.
+    /// Checks one place's slots.
+    /// Checks only the nearest tracked place on the way to this one.
+    /// Each tracked place comes before its parts.
+    /// Makes a place and its parts full. Payloads stay packed, unless this unpacks their variant.
+    /// The memory of joins that have ended.
+    /// The memory of the last walk.
+    /// The own slot of a tracked place in the variable.
+    /// The slots in scope whose values have to be consumed, in order, and where their variables are declared.
+    /// The slots of the places whose parts are being added, outermost first.
+    /// The state at the head of each loop that had to be repeated, by its point.
+    /// What goes out of scope after it.
+    Canceled(Point),
+    CanEnter, CanStart, HasPlace, HasPoint, HasVariable, NoteIn, OperandIn, RvalueIn, StatementIn,
+    consumed: Vec<(usize, Span)>,
+    End(Point),
+    errors: Vec<(Visit, Span, Error)>,
+    fn add_own(&mut self, function: Ranged<'_>, variable: Variable, place: Place) -> u32
+    fn add_slot(&mut self, function: Ranged<'_>, place: Place) -> u32
+    fn add_slots(&mut self, function: Ranged<'_>, variable: Variable)
+    fn add_tracked(&mut self, function: Ranged<'_>, variable: Variable)
+    fn check(&mut self, context: &Context<'_>, place: Place, forbidden: u8)
+    fn check_all(&mut self, function: Ranged<'_>, place: Place, forbidden: u8)
+    fn check_consumed(&mut self, function: Ranged<'_>, slots: Slots)
+    fn check_consumed_from(&mut self, function: Ranged<'_>, first: usize)
+    fn check_path_to(&mut self, context: &Context<'_>, place: Place, forbidden: u8)
+    fn drop_place(&mut self, context: &Context<'_>, place: Place)
+    fn fill(&mut self, function: Ranged<'_>, place: Place, unpacked: Option<u32>)
+    fn find_errors(&mut self, context: &Context<'_>)
+    fn get(&self, slot: u32) -> u8
+    fn move_out(&mut self, context: &Context<'_>, place: Place, forbidden: u8)
+    fn note(&mut self, context: &Context<'_>, targets: &mut Vec<Join>, note: Note)
+    fn operand(&mut self, function: Ranged<'_>, operand: Operand)
+    fn operands(&mut self, function: Ranged<'_>, operands: &[Operand])
+    fn pin(&mut self, context: &Context<'_>, place: Place)
+    fn report(&mut self, function: Ranged<'_>, error: Error)
+    fn report_use(&mut self, function: Ranged<'_>, place: Place, found: u8)
+    fn rvalue(&mut self, context: &Context<'_>, destination: Variable, value: Rvalue)
+    fn set(&mut self, slot: u32, state: u8)
+    fn set_all(&mut self, slots: Slots, state: u8)
+    fn slots_of(&self, place: Place) -> Slots
+    fn start(&mut self, function: Ranged<'_>)
+    fn statement(&mut self, context: &Context<'_>, nest: &mut Nest, statement: &Statement)
+    fn track(&mut self, function: Ranged<'_>, place: Place, tracking: Tracking)
+    fn unconsumed_from(&self, first: usize) -> Option<Span> {
+    fn unconsumed_in(&self, slots: Slots) -> Option<Place>
+    fn write(&mut self, context: &Context<'_>, place: Place)
+    FunctionCanceled,
+    FunctionEnd,
+    heads: HashMap<u32, Vec<u8>>,
+    is_reachable: bool,
+    layout: Layout,
+    let (declaration, places) = (
+    let head = context.function.table().head_at(context.type_of(parent));
+    match step {
+    may_drop: Vec<bool>,
+    nest: Nest,
+    open: Vec<u32>,
+    Parameters,
+    point: Point,
+    pub fn may_drop(&self) -> &[bool]
+    pub fn new() -> Self {
+    pub fn run(&mut self, context: &Context<'_>, out: &mut Diagnostics<Error>)
+    requires { HasPlace (body_of context.now) parent }
+    requires { HasVariable (body_of context.now) variable }
+    Resumed(Point),
+    spare: Vec<Vec<u8>>,
+    state: Vec<u8>,
+    Statement(Point),
+    targets_needed
+    visit: Visit,
+    watch: Watch,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.body.specs.Ranges use
+#[derive(Clone, Copy, PartialEq)]
+#[derive(Drop)]
+#[inline(always)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Checks that a place has a value when it is used, and has none left when it goes away.
+// What a place may be, by some path to this point. A payload that is still packed has no bit set.
 //!
-//! This is one walk over the body, which repeats a loop only if its head learns something new. A state
+//! Checks that a place has a value when it is used, and has none left when it goes away.
 //! has a byte for each tracked place in scope, so it stays small in a long function.
-
-mod blame;
-mod flow;
-mod slots;
-
+//! This is one walk over the body, which repeats a loop only if its head learns something new. A state
+/// Set beside `MOVED` or `UNPACKED`, if [`blame`] is watching that move.
+/// What the walk is checking. A loop that is repeated has the same ones again.
+/// Whether a step leads to a value that is stored elsewhere, and that the parent doesn't own.
+/// Whether only elaboration can name the variable, and it is a `Copy` word that isn't borrowed.
+const EMPTY: u8 = UNASSIGNED | MOVED | UNPACKED;
+const FULL: u8 = 2;
+const MOVED: u8 = 4;
+const PINNED: u8 = 16;
+const UNASSIGNED: u8 = 1;
+const UNPACKED: u8 = 8;
+const WATCHED: u8 = 32;
+enum Visit {
+fn is_indirect(context: &Context<'_>, parent: Place, step: Step) -> bool
 ghost {
-  from Rattle.body.specs.Ranges use
-    CanEnter, CanStart, HasPlace, HasPoint, HasVariable, NoteIn, OperandIn, RvalueIn, StatementIn,
-    targets_needed
-};
 ghost { from Rattle.body.specs.Reading use read };
 ghost { from Rattle.body.types use statement-Statement as Written_Statement_ };
 ghost { from Rattle.borrowck.specs.Ids.Body use IsByPoint, body_of };
@@ -22,770 +765,27 @@ ghost { from Rattle.borrowck.specs.Internal.Slots.Layout use place_count, slot_c
 ghost { from Rattle.borrowck.specs.Internal.Slots.Walking use Adds, IsFor, IsIn, Keeps, Reaches };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Quantifiers use All };
-
-use crate::Error;
+impl Moves {
+mod blame;
+mod flow;
+mod slots;
+pub fn is_plain_temporary(context: &Context<'_>, variable: Variable) -> bool
+pub struct Moves {
+use base::{Diagnostics, Span};
+use body::{Callee, Home, Note, Operand, Place, Point, Ranged, Rvalue, Statement, Step, Variable};
 use crate::context::Context;
+use crate::Error;
 use crate::moves::blame::Watch;
 use crate::moves::flow::{Join, Nest};
 use crate::moves::slots::{Layout, Slots, Tracking};
-use base::{Diagnostics, Span};
-use body::{Callee, Home, Note, Operand, Place, Point, Ranged, Rvalue, Statement, Step, Variable};
 use std::collections::HashMap;
 use std::mem;
 use types::{Access, Head};
-
-// What a place may be, by some path to this point. A payload that is still packed has no bit set.
-const UNASSIGNED: u8 = 1;
-
-const FULL: u8 = 2;
-
-const MOVED: u8 = 4;
-
-const UNPACKED: u8 = 8;
-
-const PINNED: u8 = 16;
-
-/// Set beside `MOVED` or `UNPACKED`, if [`blame`] is watching that move.
-const WATCHED: u8 = 32;
-
-const EMPTY: u8 = UNASSIGNED | MOVED | UNPACKED;
-
-/// What the walk is checking. A loop that is repeated has the same ones again.
-#[derive(Clone, Copy, PartialEq)]
-enum Visit {
-    Parameters,
-    Statement(Point),
-    /// What goes out of scope after it.
-    End(Point),
-    Canceled(Point),
-    Resumed(Point),
-    FunctionCanceled,
-    FunctionEnd,
-}
-
-#[derive(Drop)]
-pub struct Moves {
-    layout: Layout,
-    state: Vec<u8>,
-    is_reachable: bool,
-    /// The slots in scope whose values have to be consumed, in order, and where their variables are declared.
-    consumed: Vec<(usize, Span)>,
-    /// The slots of the places whose parts are being added, outermost first.
-    open: Vec<u32>,
-
-    /// The memory of the last walk.
-    nest: Nest,
-    /// The memory of joins that have ended.
-    spare: Vec<Vec<u8>>,
-    /// The state at the head of each loop that had to be repeated, by its point.
-    heads: HashMap<u32, Vec<u8>>,
-
-    point: Point,
-    visit: Visit,
-    errors: Vec<(Visit, Span, Error)>,
-    /// By point, if the function has flags.
-    may_drop: Vec<bool>,
-    watch: Watch,
-}
-
-impl Moves {
-    pub fn new() -> Self {
-        Moves {
-            layout: Layout::new(),
-            state: Vec::new(),
-            is_reachable: true,
-            consumed: Vec::new(),
-            open: Vec::new(),
-            nest: Nest::new(),
-            spare: Vec::new(),
-            heads: HashMap::new(),
-            point: Point::from_index(0),
-            visit: Visit::Parameters,
-            errors: Vec::new(),
-            may_drop: Vec::new(),
-            watch: Watch::none(),
-        }
-    }
-
-    pub fn run(&mut self, context: &Context<'_>, out: &mut Diagnostics<Error>)
-        requires { CanStart (body_of context.now) }
-        ensures { IsByPoint (body_of context.now) (length self.new.may_drop) }
-    {
-        self.find_errors(context);
-        if !self.errors.is_empty() {
-            blame::report(context, &self.errors, out);
-        }
-    }
-
-    fn find_errors(&mut self, context: &Context<'_>)
-        requires { CanStart (body_of context.now) }
-        ensures { IsByPoint (body_of context.now) (length self.new.may_drop) }
-    {
-        let function = context.function;
-        self.start(function);
-        for index in 0..function.parameter_count() {
-            let parameter = Variable::from_index(index);
-            self.add_slots(function, parameter);
-            self.fill(function, function.places().of(parameter), None);
-        }
-
-        let mut nest = mem::replace(&mut self.nest, Nest::new());
-        self.walk(context, &mut nest);
-        self.nest = nest;
-        self.leave(function, 0, Visit::FunctionEnd);
-    }
-
-    /// By point, whether a flagged drop there may find its place full.
-    pub fn may_drop(&self) -> &[bool]
-        ensures { result.now ≡ self.now.may_drop }
-    {
-        &self.may_drop
-    }
-
-    // Slots
-
-    fn start(&mut self, function: Ranged<'_>)
-        ensures { IsFor (read function) self.new }
-    {
-        self.state.clear();
-        self.consumed.clear();
-        self.heads = HashMap::new();
-        self.errors.clear();
-        self.may_drop.clear();
-        self.is_reachable = true;
-        self.point = Point::from_index(0);
-        self.visit = Visit::Parameters;
-
-        let point_count = function.on_cancel().end().index();
-        if !function.flagged().is_empty() {
-            self.may_drop.resize(point_count as usize, false);
-        }
-        self.layout.reset(function.places().len());
-        for &place in function.must_move() {
-            self.track(function, place, Tracking::Consumed);
-        }
-        for index in 0..point_count {
-            match *function.statement(Point::from_index(index)) {
-                Statement::Drop(place, _) => self.track(function, place, Tracking::Consumed),
-                Statement::Assign(_, Rvalue::Borrow(Access::Shared | Access::Unique, _)) => {}
-                Statement::Assign(_, Rvalue::Take(place) | Rvalue::Borrow(_, place))
-                | Statement::Unpack(place, _) => {
-                    if function.owns(place) {
-                        self.track(function, place, Tracking::Moved);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    fn track(&mut self, function: Ranged<'_>, place: Place, tracking: Tracking)
-        requires ready { IsFor (read function) self.old }
-        requires place { HasPlace (read function) place }
-        ensures { IsFor (read function) self.new }
-    {
-        let (mut place, mut tracking) = (place, tracking);
-        loop {
-            if self.layout.of(place).tracking != Tracking::Consumed {
-                self.layout.track(place, tracking);
-            }
-            let Some((parent, _)) = function.places().split(place) else {
-                return;
-            };
-            place = parent;
-            tracking = Tracking::Moved;
-        }
-    }
-
-    #[inline(always)]
-    fn add_slots(&mut self, function: Ranged<'_>, variable: Variable)
-        requires ready { IsFor (read function) self.old }
-        requires variable { HasVariable (read function) variable }
-        ensures { Adds (read function) self.old self.new }
-    {
-        let place = function.places().of(variable);
-        if self.slots_of(place).tracking == Tracking::None {
-            self.add_slot(function, place);
-        } else {
-            self.add_tracked(function, variable);
-        }
-    }
-
-    /// Each tracked place comes before its parts.
-    fn add_tracked(&mut self, function: Ranged<'_>, variable: Variable)
-        requires ready { IsFor (read function) self.old }
-        requires variable { HasVariable (read function) variable }
-        ensures { Adds (read function) self.old self.new }
-    {
-        let places = function.places();
-        let whole = places.of(variable);
-        self.open.clear();
-        let first = self.add_own(function, variable, whole);
-        let mut next = places.last_child(whole);
-        loop {
-            if let Some(part) = next {
-                if self.slots_of(part).tracking == Tracking::None {
-                    next = places.earlier_sibling(part);
-                } else {
-                    let own_slot = self.add_own(function, variable, part);
-                    self.open.push(own_slot);
-                    next = places.last_child(part);
-                }
-            } else if let Some(own_slot) = self.open.pop() {
-                self.layout.close(own_slot);
-                next = places.earlier_sibling(self.layout.owner(own_slot));
-            } else {
-                return self.layout.close(first);
-            }
-        }
-    }
-
-    /// The own slot of a tracked place in the variable.
-    #[inline(always)]
-    fn add_own(&mut self, function: Ranged<'_>, variable: Variable, place: Place) -> u32
-        requires ready { IsFor (read function) self.old }
-        requires given { HasVariable (read function) variable × HasPlace (read function) place }
-        ensures adds { Adds (read function) self.old self.new }
-        ensures slot {
-            (result ≡ slot_count self.old.layout) × (slot_count self.new.layout ≡ result + 1)
-        }
-        ensures open { self.new.open ≡ self.old.open }
-    {
-        let is_consumed = self.slots_of(place).tracking == Tracking::Consumed;
-        let own_slot = self.add_slot(function, place);
-        if is_consumed {
-            let declared = function.declaration(variable).site.span();
-            self.consumed.push((own_slot as usize, declared));
-        }
-        own_slot
-    }
-
-    #[inline(always)]
-    fn add_slot(&mut self, function: Ranged<'_>, place: Place) -> u32
-        requires ready { IsFor (read function) self.old }
-        requires place { HasPlace (read function) place }
-        ensures adds { Adds (read function) self.old self.new }
-        ensures slot {
-            (result ≡ slot_count self.old.layout) × (slot_count self.new.layout ≡ result + 1)
-        }
-        ensures open { self.new.open ≡ self.old.open }
-    {
-        self.state.push(UNASSIGNED);
-        self.layout.open(place)
-    }
-
-    #[inline(always)]
-    fn slots_of(&self, place: Place) -> Slots
-        requires { place.field-0 < place_count self.now.layout }
-        ensures { result.end ≤ slot_count self.now.layout }
-    {
-        self.layout.of(place)
-    }
-
-    // Statements
-
-    /// A statement with bodies only enters the first, and `Moves::ended` does the rest.
-    #[inline(always)]
-    fn statement(&mut self, context: &Context<'_>, nest: &mut Nest, statement: &Statement)
-        requires ready { IsIn (body_of context.now) self.old nest.old }
-        requires given {
-            StatementIn (body_of context.now) statement.now
-            × CanEnter (body_of context.now) (length nest.old.targets) statement.now
-        }
-        ensures { IsIn (body_of context.now) self.new nest.new }
-    {
-        let function = context.function;
-        match *statement {
-            Statement::Assign(variable, value) => {
-                self.rvalue(context, variable, value);
-                self.write(context, function.places().of(variable));
-            }
-            Statement::Call(variable, callee, operands) => {
-                if let Callee::Indirect(pointer) = function.callee(callee) {
-                    self.operand(function, Operand::Copy(pointer));
-                }
-                self.operands(function, function.operands(operands));
-                self.write(context, function.places().of(variable));
-            }
-            Statement::Write(place, value) => {
-                self.operand(function, value);
-                self.write(context, place);
-            }
-            Statement::Replace(place, value, _) => {
-                self.operand(function, value);
-                self.check(context, place, EMPTY);
-                self.write(context, place);
-            }
-            Statement::Unpack(place, variant) => {
-                // A `drop` may pin its value, and then leaves each field where it is.
-                let is_in_place = matches!(function.places().split(place), Some((_, Step::Deref)));
-                self.check(
-                    context,
-                    place,
-                    if is_in_place { EMPTY } else { EMPTY | PINNED },
-                );
-                self.fill(function, place, Some(variant));
-            }
-            Statement::Drop(place, _) => self.drop_place(context, place),
-
-            Statement::Scope(variables, body) => {
-                self.scope(context, nest, function.variables(variables), body)
-            }
-            Statement::Branch(condition, on_true, on_false) => {
-                self.operand(function, condition);
-                self.branch(context, nest, on_true, on_false);
-            }
-            Statement::Switch(place, arms, otherwise) => {
-                self.check_path_to(context, place, EMPTY);
-                self.switch(context, nest, arms, otherwise);
-            }
-            Statement::Block(body) => self.block(context, nest, body),
-            Statement::Loop(body) => self.repeat(context, nest, body),
-            Statement::Exit(depth) => self.exit(function, &mut nest.targets, depth, self.point),
-            Statement::Return(value) => {
-                self.operand(function, value);
-                self.leave(function, 0, Visit::End(self.point));
-                self.is_reachable = false;
-            }
-            Statement::Unreachable => self.is_reachable = false,
-            Statement::Await(it, on_cancel) => self.suspend(context, nest, it, on_cancel),
-            Statement::Note(note) => self.note(context, &mut nest.targets, note),
-        }
-    }
-
-    #[inline(always)]
-    fn rvalue(&mut self, context: &Context<'_>, destination: Variable, value: Rvalue)
-        requires ready { IsFor (body_of context.now) self.old }
-        requires given {
-            HasVariable (body_of context.now) destination × RvalueIn (body_of context.now) value
-        }
-        ensures { Keeps self.old self.new }
-    {
-        let function = context.function;
-        match value {
-            Rvalue::Operand(operand)
-            | Rvalue::Unary(_, operand)
-            | Rvalue::Cast(operand)
-            | Rvalue::Repeat(operand, _)
-            | Rvalue::ToSlice(operand, _) => self.operand(function, operand),
-            Rvalue::Binary(_, left, right) => {
-                self.operand(function, left);
-                self.operand(function, right);
-            }
-            Rvalue::Construct(_, fields) => self.operands(function, function.operands(fields)),
-
-            Rvalue::Read(place) | Rvalue::Borrow(Access::Shared, place) => {
-                self.check(context, place, EMPTY)
-            }
-            Rvalue::Borrow(Access::Unique, place) => self.check(context, place, EMPTY | PINNED),
-            Rvalue::Borrow(Access::Pinned, place) => self.pin(context, place),
-            Rvalue::Take(place) | Rvalue::Borrow(Access::Owning, place) => {
-                self.move_out(context, place, EMPTY | PINNED)
-            }
-            Rvalue::Borrow(Access::OwningPinned, place) => self.move_out(context, place, EMPTY),
-            Rvalue::VariantOf(place) | Rvalue::Reborrow(place) => {
-                self.check_path_to(context, place, EMPTY)
-            }
-            Rvalue::Address(place) => match function
-                .table()
-                .head_at(function.declaration(destination).ty)
-            {
-                Head::Pointer { is_mutable: true } => self.check(context, place, EMPTY | PINNED),
-                _ => self.check(context, place, EMPTY),
-            },
-
-            Rvalue::ConstValue(_)
-            | Rvalue::WideConstant(_)
-            | Rvalue::BorrowStatic(_)
-            | Rvalue::ThreadLocal(_)
-            | Rvalue::ToTable(..)
-            | Rvalue::ToPointer(_) => {}
-        }
-    }
-
-    fn note(&mut self, context: &Context<'_>, targets: &mut Vec<Join>, note: Note)
-        requires ready { IsFor (body_of context.now) self.old }
-        requires given {
-            NoteIn (body_of context.now) note
-            × (targets_needed (Written_Statement_.Note note) ≤ length targets.old)
-        }
-        ensures keeps { Keeps self.old self.new }
-        ensures targets { Reaches targets.old targets.new }
-    {
-        let function = context.function;
-        match note {
-            Note::Ends(variable) => {
-                let slots = self.slots_of(function.places().of(variable));
-                self.check_consumed(function, slots);
-                self.set_all(slots, UNASSIGNED);
-            }
-            Note::Reserve(holder, place) => {
-                match function.table().head_at(function.declaration(holder).ty) {
-                    Head::Reference(Access::Pinned) => self.pin(context, place),
-                    _ => self.check(context, place, EMPTY),
-                }
-            }
-            // An array has to be there even if only its bound is checked.
-            Note::Mention(place) => {
-                if let Some((array, Step::Element(_))) = function.places().split(place) {
-                    self.check(context, array, EMPTY);
-                }
-            }
-            Note::Prove(_)
-            | Note::Ascribe(..)
-            | Note::Requires(..)
-            | Note::Freeze(..)
-            | Note::Find(_) => {}
-        }
-    }
-
-    // Uses
-
-    fn operands(&mut self, function: Ranged<'_>, operands: &[Operand])
-        requires ready { IsFor (read function) self.old }
-        requires given { All (OperandIn (read function)) operands.now }
-        ensures { Keeps self.old self.new }
-    {
-        for &operand in operands {
-            self.operand(function, operand);
-        }
-    }
-
-    #[inline(always)]
-    fn operand(&mut self, function: Ranged<'_>, operand: Operand)
-        requires ready { IsFor (read function) self.old }
-        requires given { OperandIn (read function) operand }
-        ensures { Keeps self.old self.new }
-    {
-        match operand {
-            Operand::Copy(variable) => {
-                self.check_all(function, function.places().of(variable), EMPTY)
-            }
-            Operand::Move(variable) => {
-                let place = function.places().of(variable);
-                self.check_all(function, place, EMPTY | PINNED);
-                self.set_all(self.slots_of(place), MOVED | self.watch.mark_at(self.point));
-            }
-            Operand::Constant(..) => {}
-        }
-    }
-
-    fn move_out(&mut self, context: &Context<'_>, place: Place, forbidden: u8)
-        requires ready { IsFor (body_of context.now) self.old }
-        requires place { HasPlace (body_of context.now) place }
-        ensures { Keeps self.old self.new }
-    {
-        self.check(context, place, forbidden);
-        self.set_all(self.slots_of(place), MOVED | self.watch.mark_at(self.point));
-    }
-
-    fn pin(&mut self, context: &Context<'_>, place: Place)
-        requires ready { IsFor (body_of context.now) self.old }
-        requires place { HasPlace (body_of context.now) place }
-        ensures { Keeps self.old self.new }
-    {
-        self.check(context, place, EMPTY);
-        let variable = context.function.places().root(place);
-        if !context.function.declaration(variable).is_pinned {
-            return;
-        }
-        let slots = self.slots_of(place);
-        for slot in slots.start..slots.end {
-            self.set(slot, self.get(slot) | PINNED);
-        }
-    }
-
-    fn drop_place(&mut self, context: &Context<'_>, place: Place)
-        requires ready { IsFor (body_of context.now) self.old }
-        requires place { HasPlace (body_of context.now) place }
-        ensures { Keeps self.old self.new }
-    {
-        let is_flagged = context.function.places().flag(place).is_some();
-        if !is_flagged {
-            self.check_path_to(context, place, EMPTY);
-        }
-
-        let slots = self.slots_of(place);
-        if slots.start < slots.end && self.get(slots.start) & FULL != 0 {
-            self.set(
-                slots.start,
-                self.get(slots.start) & !(FULL | PINNED) | MOVED,
-            );
-            if is_flagged {
-                self.may_drop[self.point.index() as usize] = true;
-            }
-        }
-    }
-
-    #[inline]
-    fn write(&mut self, context: &Context<'_>, place: Place)
-        requires ready { IsFor (body_of context.now) self.old }
-        requires place { HasPlace (body_of context.now) place }
-        ensures { Keeps self.old self.new }
-    {
-        let (function, slots) = (context.function, self.slots_of(place));
-        if let Some((parent, _)) = function.places().split(place) {
-            self.check_path_to(context, parent, UNASSIGNED | MOVED);
-        } else if slots.start < slots.end && self.get(slots.start) != UNASSIGNED {
-            let declaration = function.declaration(function.places().root(place));
-            if !declaration.is_mutable {
-                let variable = declaration.site.span();
-                self.report(function, Error::AssignedTwice { variable });
-            }
-        }
-
-        if slots.tracking != Tracking::None {
-            self.check_consumed(function, slots);
-            self.fill(function, place, None);
-        } else {
-            self.set_all(slots, FULL);
-        }
-    }
-
-    /// Makes a place and its parts full. Payloads stay packed, unless this unpacks their variant.
-    fn fill(&mut self, function: Ranged<'_>, place: Place, unpacked: Option<u32>)
-        requires ready { IsFor (read function) self.old }
-        requires place { HasPlace (read function) place }
-        ensures { Keeps self.old self.new }
-    {
-        let slots = self.slots_of(place);
-        if slots.start >= slots.end {
-            return;
-        }
-        self.set(
-            slots.start,
-            if unpacked.is_some() {
-                UNPACKED | self.watch.mark_at(self.point)
-            } else {
-                FULL
-            },
-        );
-
-        let mut slot = slots.start + 1;
-        while slot < slots.end {
-            let part = self.layout.owner(slot);
-            match function.places().split(part) {
-                Some((parent, Step::Payload { variant, .. }))
-                    if parent != place || unpacked != Some(variant) => {
-                    let packed = self.slots_of(part);
-                    self.set_all(packed, 0);
-                    slot = packed.end.max(slot + 1);
-                }
-                _ => {
-                    self.set(slot, FULL);
-                    slot += 1;
-                }
-            }
-        }
-    }
-
-    // Checks
-
-    fn check(&mut self, context: &Context<'_>, place: Place, forbidden: u8)
-        requires ready { IsFor (body_of context.now) self.old }
-        requires place { HasPlace (body_of context.now) place }
-        ensures { Keeps self.old self.new }
-    {
-        let slots = self.slots_of(place);
-        if slots.start < slots.end {
-            self.check_all(context.function, place, forbidden);
-        } else {
-            self.check_path_to(context, place, forbidden);
-        }
-    }
-
-    /// Checks a tracked place and everything in it.
-    #[inline(always)]
-    fn check_all(&mut self, function: Ranged<'_>, place: Place, forbidden: u8)
-        requires ready { IsFor (read function) self.old }
-        requires place { HasPlace (read function) place }
-        ensures { Keeps self.old self.new }
-    {
-        let (slots, mut found) = (self.slots_of(place), 0);
-        let mut slot = slots.start;
-        while slot < slots.end {
-            found |= self.get(slot);
-            slot += 1;
-        }
-        if found & forbidden != 0 {
-            self.report_use(function, place, found & (forbidden | WATCHED));
-        }
-    }
-
-    /// Checks only the nearest tracked place on the way to this one.
-    fn check_path_to(&mut self, context: &Context<'_>, place: Place, forbidden: u8)
-        requires ready { IsFor (body_of context.now) self.old }
-        requires place { HasPlace (body_of context.now) place }
-        ensures { Keeps self.old self.new }
-    {
-        let (function, mut nearest, mut mask) = (context.function, place, forbidden);
-        let mut slots = self.slots_of(nearest);
-        while slots.start >= slots.end {
-            let Some((parent, step)) = function.places().split(nearest) else {
-                return;
-            };
-
-            // A payload outlasts its unpacking, and a pin doesn't reach through a reference.
-            mask &= !UNPACKED;
-            if mask & PINNED != 0 && is_indirect(context, parent, step) {
-                mask &= !PINNED;
-            }
-            if let Step::Element(index) = step {
-                self.check_all(function, function.places().of(index), EMPTY);
-            }
-            nearest = parent;
-            slots = self.slots_of(nearest);
-        }
-
-        let found = self.get(slots.start);
-        if found & mask != 0 {
-            self.report_use(function, nearest, found & (mask | WATCHED));
-        }
-    }
-
-    /// Checks one place's slots.
-    fn check_consumed(&mut self, function: Ranged<'_>, slots: Slots)
-        requires ready { IsFor (read function) self.old }
-        requires end { slots.end ≤ length self.old.state }
-        ensures { Keeps self.old self.new }
-    {
-        if let Some(place) = self.unconsumed_in(slots) {
-            let declaration = function.declaration(function.places().root(place));
-            let variable = declaration.site.span();
-            self.report(function, Error::NotConsumed { variable });
-        }
-    }
-
-    #[inline]
-    fn unconsumed_in(&self, slots: Slots) -> Option<Place>
-        requires state { slots.end ≤ length self.now.state }
-        requires layout { slots.end ≤ slot_count self.now.layout }
-        ensures { IfSome result λ it. it.field-0 < place_count self.now.layout }
-    {
-        for slot in slots.start..slots.end {
-            if self.get(slot) & FULL != 0 {
-                let place = self.layout.owner(slot);
-                if self.slots_of(place).tracking == Tracking::Consumed {
-                    return Some(place);
-                }
-            }
-        }
-        None
-    }
-
-    fn check_consumed_from(&mut self, function: Ranged<'_>, first: usize)
-        requires { IsFor (read function) self.old }
-        ensures { Keeps self.old self.new }
-    {
-        if let Some(variable) = self.unconsumed_from(first) {
-            self.report(function, Error::NotConsumed { variable });
-        }
-    }
-
-    #[inline]
-    fn unconsumed_from(&self, first: usize) -> Option<Span> {
-        for &(slot, variable) in self.consumed.iter().rev() {
-            if slot < first {
-                break;
-            } else if slot < self.state.len() && self.state[slot] & FULL != 0 {
-                return Some(variable);
-            }
-        }
-        None
-    }
-
-    #[cold]
-    fn report_use(&mut self, function: Ranged<'_>, place: Place, found: u8)
-        requires { HasPoint (read function) self.old.point × HasPlace (read function) place }
-        ensures { Keeps self.old self.new }
-    {
-        let variable = function
-            .declaration(function.places().root(place))
-            .site
-            .span();
-        let error = if found & (MOVED | UNPACKED) != 0 {
-            Error::UseOfMoved {
-                site: function.site(self.point).span(),
-            }
-        } else if found & UNASSIGNED != 0 {
-            Error::UseOfUnassigned { variable }
-        } else {
-            Error::MovesPinned { variable }
-        };
-        self.watch.note_use(self.visit, found);
-        self.report(function, error);
-    }
-
-    /// A visit has at most one error, however often its loop is repeated.
-    #[cold]
-    fn report(&mut self, function: Ranged<'_>, error: Error)
-        requires { HasPoint (read function) self.old.point }
-        ensures { Keeps self.old self.new }
-    {
-        // A checked operator reads its operands in several statements.
-        let span = function.site(self.point).span();
-        for &(visit, at, earlier) in &self.errors {
-            if visit == self.visit || (at == span && earlier == error) {
-                return;
-            }
-        }
-        self.errors.push((self.visit, span, error));
-    }
-
-    // States
-
-    #[inline(always)]
-    fn get(&self, slot: u32) -> u8
-        requires { slot < length self.now.state }
-    {
-        self.state[slot as usize]
-    }
-
-    #[inline(always)]
-    fn set(&mut self, slot: u32, state: u8)
-        requires { slot < length self.old.state }
-        ensures { Keeps self.old self.new }
-    {
-        self.state[slot as usize] = state;
-    }
-
-    #[inline(always)]
-    fn set_all(&mut self, slots: Slots, state: u8)
-        requires { slots.end ≤ length self.old.state }
-        ensures { Keeps self.old self.new }
-    {
-        for slot in slots.start..slots.end {
-            self.set(slot, state);
-        }
-    }
-}
-
-/// Whether only elaboration can name the variable, and it is a `Copy` word that isn't borrowed.
-#[inline(always)]
-pub fn is_plain_temporary(context: &Context<'_>, variable: Variable) -> bool
-    requires { HasVariable (body_of context.now) variable }
 {
-    let (declaration, places) = (
-        context.function.declaration(variable),
-        context.function.places(),
-    );
-    !declaration.site.has_name()
-        && declaration.home == Home::InLocal
-        && match context.function.table().head_at(declaration.ty) {
-            Head::Scalar(_) | Head::Reference(Access::Shared) | Head::Function { .. } => true,
-            Head::Pointer { .. } => places.last_child(places.of(variable)).is_none(),
-            _ => false,
-        }
-}
-
-/// Whether a step leads to a value that is stored elsewhere, and that the parent doesn't own.
-fn is_indirect(context: &Context<'_>, parent: Place, step: Step) -> bool
-    requires { HasPlace (body_of context.now) parent }
 {
-    let head = context.function.table().head_at(context.type_of(parent));
-    match step {
-        Step::Deref => !matches!(head, Head::Reference(Access::Owning | Access::OwningPinned)),
-        Step::Element(_) => !matches!(head, Head::Array),
-        Step::Field(_) | Step::Payload { .. } => false,
-    }
 }
+}
+}
+}
+}
+};

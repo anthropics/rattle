@@ -1,88 +1,88 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("//bazel:rules.bzl", "rattle_binary", "rattle_exports", "rattle_library")
-load(":realigned.bzl", "realigned_test")
 
-# The tests use these programs' objects and images.
-rattle_binary(
-    name = "alignment",
-    srcs = [
+
+
+
+
+
+
         "checks.rt",
-        "main.rt",
-    ],
-    baseline = True,
-    cc_deps = [],
-    # It calls C.
-    proved = False,
-    root = "main.rt",
-    deps = ["//library/std"],
-)
-
-cc_library(
-    name = "caller",
-    srcs = ["caller.c"],
-)
-
-rattle_binary(
-    name = "foreign",
-    srcs = [
+        "checks.rt",
         "checks.rt",
         "foreign.rt",
-    ],
-    baseline = True,
-    cc_deps = [":caller"],
-    # It calls C.
-    proved = False,
-    root = "foreign.rt",
-    deps = ["//library/std"],
-)
-
-rattle_library(
-    name = "library",
-    srcs = [
-        "checks.rt",
         "library.rt",
-    ],
-    # Its thread locals have no proofs.
-    proved = False,
-    root = "library.rt",
-    deps = ["//library/std"],
-)
-
-rattle_exports(
-    name = "exports",
-    crate = ":library",
-)
-
-cc_binary(
-    name = "c_image",
-    srcs = ["main.c"],
-    tags = ["manual"],
-    deps = [":exports"],
-)
-
-# At 4 GiB the program maps up to 60 GiB, which Linux has to allow, though it touches little of it.
-[
-    realigned_test(
-        name = "%s_%s_test" % (kind, size),
-        size = "medium",
+        "main.rt",
+        ("16_kib", 14),
+        ("4_gib", 32),
+        ("8_mib", 23),
+        ("foreign", "foreign.crate", "foreign_image"),
+        ("hosted", "alignment.crate", "alignment_image"),
+        ("library", "library", "c_image"),
+        ("standalone", "alignment.crate", None),
         crate = crate,
         image = image,
+        name = "%s_%s_test" % (kind, size),
+        size = "medium",
         tags = ["runs_program"] + (["manual"] if bits == 32 else []),
         widest = str(1 << bits),
+    # It calls C.
+    # It calls C.
+    # Its thread locals have no proofs.
     )
+    ]
+    ]
+    ],
+    ],
+    ],
+    baseline = True,
+    baseline = True,
+    cc_deps = [":caller"],
+    cc_deps = [],
+    crate = ":library",
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = [":exports"],
     for kind, crate, image in [
-        ("standalone", "alignment.crate", None),
-        ("hosted", "alignment.crate", "alignment_image"),
-        ("foreign", "foreign.crate", "foreign_image"),
-        ("library", "library", "c_image"),
-    ]
     for size, bits in [
-        ("16_kib", 14),
-        ("8_mib", 23),
-        ("4_gib", 32),
-    ]
+    name = "alignment",
+    name = "c_image",
+    name = "caller",
+    name = "exports",
+    name = "foreign",
+    name = "library",
+    proved = False,
+    proved = False,
+    proved = False,
+    realigned_test(
+    root = "foreign.rt",
+    root = "library.rt",
+    root = "main.rt",
+    srcs = [
+    srcs = [
+    srcs = [
+    srcs = ["caller.c"],
+    srcs = ["main.c"],
+    tags = ["manual"],
+# At 4 GiB the program maps up to 60 GiB, which Linux has to allow, though it touches little of it.
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+# The tests use these programs' objects and images.
+)
+)
+)
+)
+)
+)
+[
 ]
+cc_binary(
+cc_library(
+load("//bazel:rules.bzl", "rattle_binary", "rattle_exports", "rattle_library")
+load(":realigned.bzl", "realigned_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+rattle_binary(
+rattle_binary(
+rattle_exports(
+rattle_library(

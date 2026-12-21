@@ -1,242 +1,242 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                "this-call",
+                logic("seen_by_main").apply(Term::Local(0)),
+                quote::none()
+                quote::some(quote::cite("RattleGuarantees", "Guarantee", "usual_assumptions"))
+                written.snippet(text),
+            "io",
+            "total",
+            ),
+            .apply(logic("first_call").apply(started))
+            .apply(logic("no_ghosts"))
+            at_the_end(promised(started()).apply(Term::Local(1))),
+            both("about_io"),
+            Box::new(picked),
+            Box::new(Term::Number(limits::DEFAULT_LOCK_LIMIT)),
+            guarantee.into_record(),
+            if summary.may_be_total {
+            io,
+            Level::blank()
+            Level::number(0)
+            level_if(!summary.is_unconfined),
+            level_if(summary.has_io),
+            logic("AfterEachCall").apply(logic("AlwaysInSessions").apply(always())),
+            logic("OfCalls").apply(logic("EndsInSessions").apply(always()).apply(at_exit())),
+            logic("without_io").apply(Term::lambda("_", promised(Term::Local(0)))),
+            small("NoIo"),
+            Term::let_in(
+            } else {
+            },
+        "always",
+        "at_exit",
+        "claim",
+        "contract",
+        "guarantee",
+        "lock_limit",
+        && !all_clauses(written.syntax).is_empty()
+        && !has_attribute(written.syntax, "unconfined")
+        (
+        (
+        (logic("unconfined"), small("AnyIo"), at_the_end(logic("⊤")))
+        )
+        )
+        )
+        ),
+        ),
+        ),
+        .any(|keyword| !plain_clauses(written.syntax, keyword).is_empty());
+        .apply(own("claim"))
+        .apply(own("lock_limit"));
+        .apply(promised.apply(Term::Local(1)))
+        .apply(with_log(written, "ensures", at_exit));
+        .iter()
+        .with(
+        .with("always", always)
+        .with("clauses", clauses);
+        .with("detaches", quote_bool(!summary.may_be_total))
+        .with("ensures", at_exit)
+        .with("id", quote_id(written.item.id()))
+        .with("is_total", quote_bool(summary.may_be_total))
+        .with("limit", optional_limit(written));
+        .with("limit", optional_limit(written));
+        .with("may_panic", may_panic(written, summary))
+        .with("may_panic", may_panic(written, summary))
+        .with("wanted", wanted.into_record())
+        ]),
+        _ => Err(Error::SignatureOfMain),
+        always,
+        binders,
+        both,
+        claim.into_record(),
+        contract,
+        define_io_clauses(written, stated, promised(Term::Local(0)));
+        if is_written {
+        Library::Contracts,
+        Library::Contracts,
+        Library::Contracts,
+        Library::Contracts,
+        Library::Contracts,
+        Library::Contracts,
+        Library::Contracts.cite(written.item.path(), "may_panic")
+        logic("Claim").at_levels(vec![Level::blank(), Level::blank()]),
+        logic("FunctionContract"),
+        logic("MainContract").at_levels(vec![
+        logic("ℕ"),
+        Named::new(),
+        Named::new(),
+        Named::new(),
+        Named::new().with("_", logic("Inputs")),
+        None => logic("⊤"),
+        own("ensures-as-written")
+        quote::cite("RattleGuarantees", "Guarantee", "apart_from_reports").apply(
+        quote::none()
+        quote::some(Library::Contracts.cite(written.item.path(), "limit"))
+        quote_bool(!summary.never_panics)
+        return Err(Error::ClauseOnMain);
+        return Err(Error::ClauseOnUnmarkedMain);
+        return Err(Error::IoWithoutAlways);
+        return Err(Error::PromiseOfUnconfinedMain);
+        return names;
+        Some(only) if !is_generic && only.head() == Head::Scalar(Scalar::Int(IntTy::U8)) => Ok(()),
+        Some(text) => Term::let_in(
+        started().with("_", logic("Log")),
+        stated,
+        stated,
+        stated,
+        stated,
+        stated,
+        stated,
+        Term::OrElse(
+        Term::UniverseOfBody,
+        Term::UniverseOfBody,
+        || named_clause(written.syntax, "requires", "io").is_some()
+        || summary.has_rows
+        || summary.has_starred
+        }
+        } else {
+    );
+    );
+    );
+    );
+    );
+    );
+    // Each clause stays at its own level, which antt finds.
+    // The crate's default goes by its root's own text, which doesn't show a `main` that a macro writes.
+    // The inputs are variable 0, the status is variable 1, and the events come last.
+    if !is_main(item) {
+    if asks
+    if crate::clauses::limit_of(written.syntax).is_some() {
+    if spec_of(written.syntax).is_some() {
+    if summary.has_io && named_clause(written.syntax, "always", "io").is_none() {
+    if summary.is_unconfined
+    if summary.is_unconfined && (summary.has_ensures || summary.has_io) {
+    let (clauses, always, at_exit) = if summary.has_io {
+    let always = with_log(written, "always", during);
+    let always = || own("always").apply(started());
+    let asks = ["ghost", "requires", "total_if", "panics_only_if"]
+    let at_exit = logic("io_at_exit").apply(Term::Local(2));
+    let at_exit = || own("at_exit").apply(started());
+    let at_the_end = |claim: Term| Term::lambda("_", Term::lambda("_", claim));
+    let binders = started().with("result", logic("ℕ")).with("_", logic("Log"));
+    let both = logic("Both")
+    let both = |name: &str| logic(name).apply(own("always")).apply(own("at_exit"));
+    let claim = Named::new()
+    let contract = logic("main_function")
+    let during = logic("io_during").apply(logic("nil")).apply(Term::Local(1));
+    let ends = Term::project(call, "ends");
+    let generics = written.item.generics();
+    let guarantee = Named::new()
+    let is_generic = !generics.parameters().is_empty() || !generics.lifetimes().is_empty();
+    let level_if = |is_written: bool| {
+    let own = |part: &str| Library::Contracts.cite(written.item.path(), part);
+    let picked = Library::Specs.cite(written.item.path(), "lock_limit");
+    let promised = |started: Term| {
+    let small = |name: &str| logic(name).at_levels(vec![Level::number(0)]);
+    let started = || logic("started_with").apply(Term::Local(0));
+    let started = || Named::new().with("_", logic("Started"));
+    let wanted = Named::new()
+    main: FunctionRef<'_>,
+    match &main.ty().only_child() {
+    match named_clause(written.syntax, keyword, "io") {
+    matches!(item.kind(), ItemKind::Function(_)) && name_of(item.path()).as_str() == "main"
+    names.with("this-call", logic("only_inputs").apply(ends))
+    summary: &Summary,
+    Term::global(&Library::Contracts.path(krate), "main-lock_limit")
+    written.define(
+    written.define(
+    written.define(
+    written.define(
+    written.define(
+    written.define(
+    written: &Written<'_>,
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else if summary.is_unconfined {
+    } else {
+    } else {
+    } else {
+    };
+    };
+    };
+) -> Result<(), Error> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! `main`, whose contract is the program's claim.
-
+/// `main-contract`, which its proof goes through.
+/// Defines `main-guarantee`, which the verdict states, and `main-claim`, `main-lock_limit` and
+/// Nothing calls `main`, so it may only promise things.
+/// The least lock limit that `main`'s proof assumes. `main` starts with no lock held, so any number will do.
+/// The program's claim is about no particular call or run, so `main`'s `this-call` has only `inputs`.
+fn define_io_clauses(written: &Written<'_>, stated: &mut Stated, promised: Term) {
+fn may_panic(written: &Written<'_>, summary: &Summary) -> Term {
+fn optional_limit(written: &Written<'_>) -> Term {
+fn with_log(written: &Written<'_>, keyword: &str, io: Term) -> Term {
+pub fn is_main(item: &Item) -> bool {
+pub fn lock_limit(krate: &str) -> Term {
+pub(crate) fn check_clauses(
+pub(crate) fn define_claim(written: &Written<'_>, summary: &Summary, stated: &mut Stated) {
+pub(crate) fn with_its_call(item: &Item, names: Named, call: Term) -> Named {
+use antt::{Level, Term};
 use crate::clauses::{all_clauses, has_attribute, named_clause, plain_clauses};
 use crate::functions::specs::spec_of;
 use crate::names::{Library, Named, logic, name_of, quote_bool, quote_id};
 use crate::stating::{Stated, Written};
 use crate::{Error, Summary};
-use antt::{Level, Term};
 use types::{FunctionRef, Head, IntTy, Item, ItemKind, Scalar};
-
-/// The least lock limit that `main`'s proof assumes. `main` starts with no lock held, so any number will do.
-pub fn lock_limit(krate: &str) -> Term {
-    Term::global(&Library::Contracts.path(krate), "main-lock_limit")
 }
-
-pub fn is_main(item: &Item) -> bool {
-    matches!(item.kind(), ItemKind::Function(_)) && name_of(item.path()).as_str() == "main"
 }
-
-/// The program's claim is about no particular call or run, so `main`'s `this-call` has only `inputs`.
-pub(crate) fn with_its_call(item: &Item, names: Named, call: Term) -> Named {
-    if !is_main(item) {
-        return names;
-    }
-    let ends = Term::project(call, "ends");
-    names.with("this-call", logic("only_inputs").apply(ends))
 }
-
-/// Nothing calls `main`, so it may only promise things.
-pub(crate) fn check_clauses(
-    written: &Written<'_>,
-    main: FunctionRef<'_>,
-    summary: &Summary,
-) -> Result<(), Error> {
-    let asks = ["ghost", "requires", "total_if", "panics_only_if"]
-        .iter()
-        .any(|keyword| !plain_clauses(written.syntax, keyword).is_empty());
-
-    if asks
-        || summary.has_starred
-        || summary.has_rows
-        || named_clause(written.syntax, "requires", "io").is_some()
-    {
-        return Err(Error::ClauseOnMain);
-    }
-    if summary.is_unconfined && (summary.has_ensures || summary.has_io) {
-        return Err(Error::PromiseOfUnconfinedMain);
-    }
-    // The crate's default goes by its root's own text, which doesn't show a `main` that a macro writes.
-    if summary.is_unconfined
-        && !has_attribute(written.syntax, "unconfined")
-        && !all_clauses(written.syntax).is_empty()
-    {
-        return Err(Error::ClauseOnUnmarkedMain);
-    }
-    if summary.has_io && named_clause(written.syntax, "always", "io").is_none() {
-        return Err(Error::IoWithoutAlways);
-    }
-
-    let generics = written.item.generics();
-    let is_generic = !generics.parameters().is_empty() || !generics.lifetimes().is_empty();
-
-    match &main.ty().only_child() {
-        Some(only) if !is_generic && only.head() == Head::Scalar(Scalar::Int(IntTy::U8)) => Ok(()),
-        _ => Err(Error::SignatureOfMain),
-    }
 }
-
-/// Defines `main-guarantee`, which the verdict states, and `main-claim`, `main-lock_limit` and
-/// `main-contract`, which its proof goes through.
-pub(crate) fn define_claim(written: &Written<'_>, summary: &Summary, stated: &mut Stated) {
-    let own = |part: &str| Library::Contracts.cite(written.item.path(), part);
-    let promised = |started: Term| {
-        own("ensures-as-written")
-            .apply(logic("no_ghosts"))
-            .apply(logic("first_call").apply(started))
-    };
-
-    // The inputs are variable 0, the status is variable 1, and the events come last.
-    let started = || logic("started_with").apply(Term::Local(0));
-    let always = || own("always").apply(started());
-    let at_exit = || own("at_exit").apply(started());
-    let at_the_end = |claim: Term| Term::lambda("_", Term::lambda("_", claim));
-    let both = |name: &str| logic(name).apply(own("always")).apply(own("at_exit"));
-    let small = |name: &str| logic(name).at_levels(vec![Level::number(0)]);
-    // Each clause stays at its own level, which antt finds.
-    let level_if = |is_written: bool| {
-        if is_written {
-            Level::blank()
-        } else {
-            Level::number(0)
-        }
-    };
-    let (clauses, always, at_exit) = if summary.has_io {
-        define_io_clauses(written, stated, promised(Term::Local(0)));
-        (
-            both("about_io"),
-            logic("AfterEachCall").apply(logic("AlwaysInSessions").apply(always())),
-            logic("OfCalls").apply(logic("EndsInSessions").apply(always()).apply(at_exit())),
-        )
-    } else if summary.is_unconfined {
-        (logic("unconfined"), small("AnyIo"), at_the_end(logic("⊤")))
-    } else {
-        (
-            logic("without_io").apply(Term::lambda("_", promised(Term::Local(0)))),
-            small("NoIo"),
-            at_the_end(promised(started()).apply(Term::Local(1))),
-        )
-    };
-
-    let guarantee = Named::new()
-        .with("always", always)
-        .with("ensures", at_exit)
-        .with("may_panic", may_panic(written, summary))
-        .with(
-            "total",
-            if summary.may_be_total {
-                quote::some(quote::cite("RattleGuarantees", "Guarantee", "usual_assumptions"))
-            } else {
-                quote::none()
-            },
-        )
-        .with("detaches", quote_bool(!summary.may_be_total))
-        .with("limit", optional_limit(written));
-    written.define(
-        stated,
-        Library::Contracts,
-        "guarantee",
-        Named::new().with("_", logic("Inputs")),
-        logic("Claim").at_levels(vec![Level::blank(), Level::blank()]),
-        quote::cite("RattleGuarantees", "Guarantee", "apart_from_reports").apply(
-            guarantee.into_record(),
-        ),
-    );
-
-    let wanted = Named::new()
-        .with("is_total", quote_bool(summary.may_be_total))
-        .with("may_panic", may_panic(written, summary))
-        .with("limit", optional_limit(written));
-    let claim = Named::new()
-        .with("id", quote_id(written.item.id()))
-        .with("wanted", wanted.into_record())
-        .with("clauses", clauses);
-    written.define(
-        stated,
-        Library::Contracts,
-        "claim",
-        Named::new(),
-        logic("MainContract").at_levels(vec![
-            level_if(summary.has_io),
-            level_if(!summary.is_unconfined),
-        ]),
-        claim.into_record(),
-    );
-
-    let picked = Library::Specs.cite(written.item.path(), "lock_limit");
-    written.define(
-        stated,
-        Library::Contracts,
-        "lock_limit",
-        Named::new(),
-        logic("ℕ"),
-        Term::OrElse(
-            Box::new(picked),
-            Box::new(Term::Number(limits::DEFAULT_LOCK_LIMIT)),
-        ),
-    );
-
-    let contract = logic("main_function")
-        .apply(own("claim"))
-        .apply(own("lock_limit"));
-    written.define(
-        stated,
-        Library::Contracts,
-        "contract",
-        Named::new(),
-        logic("FunctionContract"),
-        contract,
-    );
 }
-
-fn optional_limit(written: &Written<'_>) -> Term {
-    if crate::clauses::limit_of(written.syntax).is_some() {
-        quote::some(Library::Contracts.cite(written.item.path(), "limit"))
-    } else {
-        quote::none()
-    }
 }
-
-fn may_panic(written: &Written<'_>, summary: &Summary) -> Term {
-    if spec_of(written.syntax).is_some() {
-        Library::Contracts.cite(written.item.path(), "may_panic")
-    } else {
-        quote_bool(!summary.never_panics)
-    }
 }
-
-fn define_io_clauses(written: &Written<'_>, stated: &mut Stated, promised: Term) {
-    let started = || Named::new().with("_", logic("Started"));
-    let during = logic("io_during").apply(logic("nil")).apply(Term::Local(1));
-    let always = with_log(written, "always", during);
-    written.define(
-        stated,
-        Library::Contracts,
-        "always",
-        started().with("_", logic("Log")),
-        Term::UniverseOfBody,
-        always,
-    );
-
-    let at_exit = logic("io_at_exit").apply(Term::Local(2));
-    let both = logic("Both")
-        .apply(promised.apply(Term::Local(1)))
-        .apply(with_log(written, "ensures", at_exit));
-    let binders = started().with("result", logic("ℕ")).with("_", logic("Log"));
-    written.define(
-        stated,
-        Library::Contracts,
-        "at_exit",
-        binders,
-        Term::UniverseOfBody,
-        both,
-    );
 }
-
-fn with_log(written: &Written<'_>, keyword: &str, io: Term) -> Term {
-    match named_clause(written.syntax, keyword, "io") {
-        Some(text) => Term::let_in(
-            "io",
-            io,
-            Term::let_in(
-                "this-call",
-                logic("seen_by_main").apply(Term::Local(0)),
-                written.snippet(text),
-            ),
-        ),
-        None => logic("⊤"),
-    }
 }

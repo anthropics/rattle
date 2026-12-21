@@ -1,21 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- G2 with its body in such a call.
--- FAULTS: g2 g1b
--- WATCH: f
--- TRUE: ok
 
-shut : ℕ
-shut = zero
 
-abbrev f : ℕ → ℕ → ℕ → ℕ
-f zero x y = let u : ℕ = unfold shut in zero in assumption (pick zero)
-  where
+
+    pick (suc k) = y
     pick : ℕ → ℕ
     pick zero = x
-    pick (suc k) = y
+  where
+-- Copyright 2026 Anthropic PBC
+-- FAULTS: g2 g1b
+-- G2 with its body in such a call.
+-- SPDX-License-Identifier: Apache-2.0
+-- TRUE: ok
+-- WATCH: f
+abbrev f : ℕ → ℕ → ℕ → ℕ
 f (suc n) x y = f n x y
-
+f zero x y = let u : ℕ = unfold shut in zero in assumption (pick zero)
 ok : Id ℕ (f zero n1 zero) n1
 ok = refl
+shut : ℕ
+shut = zero

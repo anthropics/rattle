@@ -1,245 +1,245 @@
--- Copyright (c) 2018 Mario Carneiro. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Simon Hudon, Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        (x : α₂ (⇑ (⇓ a)) (⇑ (Root.some b)))
+        (x : α₂ (⇑ none) (⇑ (⇓ a))) → α₂ (⇑ none) a
+        (x : α₂ a (⇑ (⇓ b)))
+        {b : WithBot α₁} (x : α₂ (⇑ (⇓ a)) b) → α₂ a b
+        {b : WithTop α₁} (x : α₂ (⇑ (⇓ a)) b) → α₂ a b
+        {b : α₁} (x : α₂ (⇑ (Root.some b)) (⇑ (⇓ a))) → α₂ (⇑ (Root.some b)) a
+        {b : α₁} (x : α₂ (⇑ (Root.some b)) (⇑ (⇓ a))) → α₂ (⇑ (Root.some b)) a
+        {α₁ : Type ℓ} {α₂ : WithTop α₁ → Type κ} {a : WithTop α₁} (x : α₂ (⇑ (⇓ a))) → α₂ a
+        {α₁ : Type ℓ} {α₂ : WithTop α₁ → WithTop α₁ → Type κ} {a : WithTop α₁} {b : α₁}
+        {α₁ : Type ℓ} {α₂ : WithTop α₁ → WithTop α₁ → Type κ} {a b : WithTop α₁}
+        → α₂ a (⇑ (Root.some b))
+        → α₂ a b
+      (d : C ⊤) (f : (a : α) → C (↑⊤ a))
+      (d : C ⊤) (f : (a : α) → C (↑⊤ a)) (x : α)
+      (d : C ⊥ₒ) (f : (a : α) → C (↑⊥ a))
+      (d : C ⊥ₒ) (f : (a : α) → C (↑⊥ a)) (x : α)
+      (x : α₂ (⇑ (⇓ a)) b)
+      (x : α₂ (⇑ none) (⇑ (⇓ a)))
+      {α : Type ℓ} {C : WithBot α → Type κ} (bot : C ⊥ₒ) (coe' : (a : α) → C (↑⊥ a)) (n : WithBot α)
+      {α : Type ℓ} {C : WithTop α → Type κ} (top : C ⊤) (coe' : (a : α) → C (↑⊤ a)) (n : WithTop α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithBot α → Type κ} ⦃cC : (a : WithBot α) → Coded (C a)⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithBot α → Type κ} ⦃cC : (a : WithBot α) → Coded (C a)⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithTop α → Type κ} ⦃cC : (a : WithTop α) → Coded (C a)⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithTop α → Type κ} ⦃cC : (a : WithTop α) → Coded (C a)⦄
+      {α₁ : Type ℓ} {α₂ : WithBot α₁ → Type κ} {a : WithBot α₁} (x : α₂ (⇑ (⇓ a))) → α₂ a
+      {α₁ : Type ℓ} {α₂ : WithBot α₁ → WithBot α₁ → Type κ} {a : WithBot α₁}
+      {α₁ : Type ℓ} {α₂ : WithBot α₁ → WithTop α₁ → Type κ} {a : WithBot α₁} {b : WithTop α₁}
+      {α₁ : Type ℓ} {α₂ : WithTop α₁ → ℕ → Type κ} {a : WithTop α₁} {b : ℕ} (x : α₂ (⇑ (⇓ a)) b)
+      → C n
+      → C n
+      → rec_bot_coe {C = C} d f (↑⊥ x) ≡ f x
+      → rec_bot_coe {C = C} d f ⊥ₒ ≡ d
+      → rec_top_coe {C = C} d f (↑⊤ x) ≡ f x
+      → rec_top_coe {C = C} d f ⊤ ≡ d
+      → α₂ (⇑ none) a
+      → α₂ a b
+      → α₂ a b
+    has_sub-cases_top_coe-cast_motive x = x
+    has_sub-cases_top_coe-cast_motive_left x = x
+    mul_zero_class-cases_pair-cast_motive_left x = x
+    mul_zero_class-cases_pair-cast_motive_right_coe x = x
+    mul_zero_class-cases_pair-cast_motive_right_top x = x
+    mul_zero_class-cases_pair-cast_pair x = x
+    mul_zero_class-cases_pair-cast_snd_of_some x = x
+    of_IsMultiplyPretransitive-succ-cast_down_up x = x
+    unfoldable abbrev pub has_sub-cases_top_coe-cast_motive {ℓ κ} :
+    unfoldable abbrev pub has_sub-cases_top_coe-cast_motive_left {ℓ κ} :
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_motive_left :
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_motive_right_coe :
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_motive_right_top :
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_pair :
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_snd_of_some :
+    unfoldable abbrev pub of_IsMultiplyPretransitive-succ-cast_down_up {ℓ κ} :
+    unfolding WithBot
+    unfolding WithBot
+    unfolding WithTop
+    unfolding WithTop
+    unfolding WithTop
+    unfolding WithTop
+    unfolding WithTop
+    unfolding WithTop
+    WithBot.rec_bot_coe-coe)
+  -- Recursor for `WithBot` using the preferred forms `⊥ₒ` and `↑⊥ a`.
+  -- Recursor for `WithTop` using the preferred forms `⊤` and `↑⊤ a`.
+  -- The canonical map from `α` into `WithBot α`
+  -- The canonical map from `α` into `WithTop α`
+  add_monoid-cases_coe_nat-cast_motive x = x
+  bot = record { bot = wrap none }
+  coded = Option.coded
+  coded = Option.coded
+  cons-equiv-eq-equiv-cons-cast_out_in x = x
+  inhabited = record { default = ⊤ }
+  inhabited = record { default = ⊥ₒ }
+  instance abbrev pub bot {ℓ} : {α : Type ℓ} → Bot (WithBot α)
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (WithBot α)
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (WithTop α)
+  instance abbrev pub top {ℓ} : {α : Type ℓ} → Top (WithTop α)
+  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithBot α)
+  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithTop α)
+  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithBot α)
+  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithTop α)
+  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (WithBot α)
+  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (WithTop α)
+  mod _ {ℓ κ} {α₁ : Type ℓ} {α₂ : WithBot α₁ → WithBot α₁ → Type κ} {a : WithBot α₁} where
+  mod _ {ℓ κ} {α₁ : Type ℓ} {α₂ : WithTop α₁ → WithTop α₁ → Type κ} {a : WithTop α₁} where
+  mul_zero_class-cases_pair-cast_snd_of_none x = x
+  pred_order-cases-cast_arg x = x
+  pub from mathlib.Prelude.Base use some
+  pub mod IsMultiplyPreprimitive where
+  pub mod LinearOrderedAddCommGroup where
+  pub mod LinearOrderedAddCommGroup where
+  pub rec_bot_coe-bot {ℓ κ} :
+  pub rec_bot_coe-coe {ℓ κ} :
+  pub rec_top_coe-coe {ℓ κ} :
+  pub rec_top_coe-top {ℓ κ} :
+  rec_bot_coe {C} bot coe' n = elim n as C [ none ↦ bot | Root.some a ↦ coe' a ]
+  rec_bot_coe-bot d f = refl
+  rec_bot_coe-coe d f x = refl
+  rec_top_coe {C} top coe' n = elim n as C [ none ↦ top | Root.some a ↦ coe' a ]
+  rec_top_coe-coe d f x = refl
+  rec_top_coe-top d f = refl
+  some a = Root.some a
+  some a = Root.some a
+  top = record { top = wrap none }
+  unfoldable abbrev pub add_monoid-cases_coe_nat-cast_motive {ℓ κ} :
+  unfoldable abbrev pub cons-equiv-eq-equiv-cons-cast_out_in {ℓ κ} :
+  unfoldable abbrev pub mul_zero_class-cases_pair-cast_snd_of_none {ℓ κ} :
+  unfoldable abbrev pub pred_order-cases-cast_arg {ℓ κ} :
+  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithBot α) → Option α
+  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithTop α) → Option α
+  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : Option α) → WithBot α
+  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : Option α) → WithTop α
+  unfoldable pub rec_bot_coe {ℓ κ} :
+  unfoldable pub rec_top_coe {ℓ κ} :
+  unfoldable pub some {ℓ} : {α : Type ℓ} → α → WithBot α
+  unfoldable pub some {ℓ} : {α : Type ℓ} → α → WithTop α
+  unfolding rec_bot_coe
+  unfolding rec_bot_coe
+  unfolding rec_top_coe
+  unfolding rec_top_coe
+  unfolding some
+  unfolding some
+  unfolding WithBot
+  unfolding WithBot
+  unfolding WithBot
+  unfolding WithBot
+  unfolding WithBot
+  unfolding WithBot
+  unfolding WithBot
+  unfolding WithTop
+  unfolding WithTop
+  unfolding WithTop
+  unfolding WithTop
+  unfolding WithTop
+  unwrap x = x
+  unwrap x = x
+  unwrap-cast {α} = record { Inner = Option α; fn = unwrap }
+  unwrap-cast {α} = record { Inner = Option α; fn = unwrap }
+  wrap x = x
+  wrap x = x
+  wrap-cast {α} = record { Inner = Option α; fn = wrap }
+  wrap-cast {α} = record { Inner = Option α; fn = wrap }
+--
 --
 -- # Order-related type synonyms
---
+-- Attach `⊤` to a type.
+-- Attach `⊥ₒ` to a type.
+-- Authors: Mario Carneiro, Simon Hudon, Yury Kudryashov
+-- Copyright (c) 2018 Mario Carneiro. All rights reserved.
 -- In this file we define `WithBot` and `WithTop`.
-
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+abbrev pub ↑⊤◌ {ℓ} : {α : Type ℓ} → α → WithTop α
+abbrev pub ↑⊥◌ {ℓ} : {α : Type ℓ} → α → WithBot α
 from mathlib.Core.Prelude use Inhabited, Option-coded
-use mathlib.Core.Prelude.Option
 from mathlib.Order.Notation use Bot, Top, ⊤, ⊥ₒ
 from mathlib.Prelude.Base use Coded, Option, Unwrap, Wrap, none, refl, some, ℕ, ⇑, ⇓, ◌≡◌
-mod Root where
-  pub from mathlib.Prelude.Base use some
-
--- Attach `⊥ₒ` to a type.
-unfoldable pub WithBot {ℓ} : (α : Type ℓ) → Type ℓ
-WithBot α = Option α
-
-pub mod WithBot where
-  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (WithBot α)
-  unfolding WithBot
-  coded = Option.coded
-
-unfoldable pub from WithBot use coded as WithBot-coded
-
--- Attach `⊤` to a type.
-unfoldable pub WithTop {ℓ} : (α : Type ℓ) → Type ℓ
-WithTop α = Option α
-
-pub mod WithTop where
-  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (WithTop α)
-  unfolding WithTop
-  coded = Option.coded
-
-unfoldable pub from WithTop use coded as WithTop-coded
-
-pub mod WithBot where
-  -- The canonical map from `α` into `WithBot α`
-  unfoldable pub some {ℓ} : {α : Type ℓ} → α → WithBot α
-  unfolding WithBot
-  some a = Root.some a
-
-pub mod WithTop where
-  -- The canonical map from `α` into `WithTop α`
-  unfoldable pub some {ℓ} : {α : Type ℓ} → α → WithTop α
-  unfolding WithTop
-  some a = Root.some a
-
-pub mod WithBot where
-  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : Option α) → WithBot α
-  unfolding WithBot
-  wrap x = x
-
-  instance abbrev pub bot {ℓ} : {α : Type ℓ} → Bot (WithBot α)
-  bot = record { bot = wrap none }
-
-pub from WithBot use bot as WithBot-bot
-
-pub mod WithTop where
-  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : Option α) → WithTop α
-  unfolding WithTop
-  wrap x = x
-
-  instance abbrev pub top {ℓ} : {α : Type ℓ} → Top (WithTop α)
-  top = record { top = wrap none }
-
-pub from WithTop use top as WithTop-top
-
-pub mod WithBot where
-  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (WithBot α)
-  inhabited = record { default = ⊥ₒ }
-
-pub from WithBot use inhabited as WithBot-inhabited
-
-pub mod WithTop where
-  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (WithTop α)
-  inhabited = record { default = ⊤ }
-
-pub from WithTop use inhabited as WithTop-inhabited
-
-infixr 1000 ↑⊥◌
-abbrev pub ↑⊥◌ {ℓ} : {α : Type ℓ} → α → WithBot α
-↑⊥◌ a = WithBot.some a
-
-pub mod WithBot where
-  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithBot α) → Option α
-  unfolding WithBot
-  unwrap x = x
-
-  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithBot α)
-  wrap-cast {α} = record { Inner = Option α; fn = wrap }
-
-  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithBot α)
-  unwrap-cast {α} = record { Inner = Option α; fn = unwrap }
-
-  unfoldable abbrev pub pred_order-cases-cast_arg {ℓ κ} :
-      {α₁ : Type ℓ} {α₂ : WithBot α₁ → Type κ} {a : WithBot α₁} (x : α₂ (⇑ (⇓ a))) → α₂ a
-  unfolding WithBot
-  pred_order-cases-cast_arg x = x
-
-  -- Recursor for `WithBot` using the preferred forms `⊥ₒ` and `↑⊥ a`.
-  unfoldable pub rec_bot_coe {ℓ κ} :
-      {α : Type ℓ} {C : WithBot α → Type κ} (bot : C ⊥ₒ) (coe' : (a : α) → C (↑⊥ a)) (n : WithBot α)
-      → C n
-  unfolding some
-  rec_bot_coe {C} bot coe' n = elim n as C [ none ↦ bot | Root.some a ↦ coe' a ]
-
-pub from WithBot use wrap-cast as WithBot-wrap-cast, unwrap-cast as WithBot-unwrap-cast
-
 infixr 1000 ↑⊤◌
-abbrev pub ↑⊤◌ {ℓ} : {α : Type ℓ} → α → WithTop α
-↑⊤◌ a = WithTop.some a
-
-pub mod WithTop where
-  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithTop α) → Option α
-  unfolding WithTop
-  unwrap x = x
-
-  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithTop α)
-  wrap-cast {α} = record { Inner = Option α; fn = wrap }
-
-  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithTop α)
-  unwrap-cast {α} = record { Inner = Option α; fn = unwrap }
-
+infixr 1000 ↑⊥◌
+mod Root where
+pub from WithBot use bot as WithBot-bot
+pub from WithBot use inhabited as WithBot-inhabited
+pub from WithBot use wrap-cast as WithBot-wrap-cast, unwrap-cast as WithBot-unwrap-cast
+pub from WithTop use inhabited as WithTop-inhabited
+pub from WithTop use top as WithTop-top
 pub from WithTop use wrap-cast as WithTop-wrap-cast, unwrap-cast as WithTop-unwrap-cast
-
 pub mod MulAction where
-  pub mod IsMultiplyPreprimitive where
-    unfoldable abbrev pub of_IsMultiplyPretransitive-succ-cast_down_up {ℓ κ} :
-        {α₁ : Type ℓ} {α₂ : WithTop α₁ → Type κ} {a : WithTop α₁} (x : α₂ (⇑ (⇓ a))) → α₂ a
-    unfolding WithTop
-    of_IsMultiplyPretransitive-succ-cast_down_up x = x
-
-pub mod WithTop where
-  -- Recursor for `WithTop` using the preferred forms `⊤` and `↑⊤ a`.
-  unfoldable pub rec_top_coe {ℓ κ} :
-      {α : Type ℓ} {C : WithTop α → Type κ} (top : C ⊤) (coe' : (a : α) → C (↑⊤ a)) (n : WithTop α)
-      → C n
-  unfolding some
-  rec_top_coe {C} top coe' n = elim n as C [ none ↦ top | Root.some a ↦ coe' a ]
-
-  pub rec_top_coe-top {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithTop α → Type κ} ⦃cC : (a : WithTop α) → Coded (C a)⦄
-      (d : C ⊤) (f : (a : α) → C (↑⊤ a))
-      → rec_top_coe {C = C} d f ⊤ ≡ d
-  unfolding rec_top_coe
-  rec_top_coe-top d f = refl
-
-pub mod WithBot where
-  pub rec_bot_coe-bot {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithBot α → Type κ} ⦃cC : (a : WithBot α) → Coded (C a)⦄
-      (d : C ⊥ₒ) (f : (a : α) → C (↑⊥ a))
-      → rec_bot_coe {C = C} d f ⊥ₒ ≡ d
-  unfolding rec_bot_coe
-  rec_bot_coe-bot d f = refl
-
-pub mod WithTop where
-  pub rec_top_coe-coe {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithTop α → Type κ} ⦃cC : (a : WithTop α) → Coded (C a)⦄
-      (d : C ⊤) (f : (a : α) → C (↑⊤ a)) (x : α)
-      → rec_top_coe {C = C} d f (↑⊤ x) ≡ f x
-  unfolding rec_top_coe
-  rec_top_coe-coe d f x = refl
-
-pub mod WithBot where
-  pub rec_bot_coe-coe {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithBot α → Type κ} ⦃cC : (a : WithBot α) → Coded (C a)⦄
-      (d : C ⊥ₒ) (f : (a : α) → C (↑⊥ a)) (x : α)
-      → rec_bot_coe {C = C} d f (↑⊥ x) ≡ f x
-  unfolding rec_bot_coe
-  rec_bot_coe-coe d f x = refl
-
 pub mod Sym where
-  unfoldable abbrev pub cons-equiv-eq-equiv-cons-cast_out_in {ℓ κ} :
-      {α₁ : Type ℓ} {α₂ : WithBot α₁ → WithTop α₁ → Type κ} {a : WithBot α₁} {b : WithTop α₁}
-      (x : α₂ (⇑ (⇓ a)) b)
-      → α₂ a b
-  unfolding WithBot
-  cons-equiv-eq-equiv-cons-cast_out_in x = x
-
 pub mod WithBot where
-  unfoldable abbrev pub mul_zero_class-cases_pair-cast_snd_of_none {ℓ κ} :
-      {α₁ : Type ℓ} {α₂ : WithBot α₁ → WithBot α₁ → Type κ} {a : WithBot α₁}
-      (x : α₂ (⇑ none) (⇑ (⇓ a)))
-      → α₂ (⇑ none) a
-  unfolding WithBot
-  mul_zero_class-cases_pair-cast_snd_of_none x = x
-
-pub mod WithTop where
-  pub mod LinearOrderedAddCommGroup where
-    unfoldable abbrev pub has_sub-cases_top_coe-cast_motive_left {ℓ κ} :
-        {α₁ : Type ℓ} {α₂ : WithTop α₁ → WithTop α₁ → Type κ} {a : WithTop α₁} {b : α₁}
-        (x : α₂ (⇑ (⇓ a)) (⇑ (Root.some b)))
-        → α₂ a (⇑ (Root.some b))
-    unfolding WithTop
-    has_sub-cases_top_coe-cast_motive_left x = x
-
 pub mod WithBot where
-  mod _ {ℓ κ} {α₁ : Type ℓ} {α₂ : WithBot α₁ → WithBot α₁ → Type κ} {a : WithBot α₁} where
-    unfoldable abbrev pub mul_zero_class-cases_pair-cast_snd_of_some :
-        {b : α₁} (x : α₂ (⇑ (Root.some b)) (⇑ (⇓ a))) → α₂ (⇑ (Root.some b)) a
-    unfolding WithBot
-    mul_zero_class-cases_pair-cast_snd_of_some x = x
-
-    unfoldable abbrev pub mul_zero_class-cases_pair-cast_pair :
-        {b : WithBot α₁} (x : α₂ (⇑ (⇓ a)) b) → α₂ a b
-    unfolding WithBot
-    mul_zero_class-cases_pair-cast_pair x = x
-
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
 pub mod WithTop where
-  pub mod LinearOrderedAddCommGroup where
-    unfoldable abbrev pub has_sub-cases_top_coe-cast_motive {ℓ κ} :
-        {α₁ : Type ℓ} {α₂ : WithTop α₁ → WithTop α₁ → Type κ} {a b : WithTop α₁}
-        (x : α₂ a (⇑ (⇓ b)))
-        → α₂ a b
-    unfolding WithTop
-    has_sub-cases_top_coe-cast_motive x = x
-
-  unfoldable abbrev pub add_monoid-cases_coe_nat-cast_motive {ℓ κ} :
-      {α₁ : Type ℓ} {α₂ : WithTop α₁ → ℕ → Type κ} {a : WithTop α₁} {b : ℕ} (x : α₂ (⇑ (⇓ a)) b)
-      → α₂ a b
-  unfolding WithTop
-  add_monoid-cases_coe_nat-cast_motive x = x
-
-  mod _ {ℓ κ} {α₁ : Type ℓ} {α₂ : WithTop α₁ → WithTop α₁ → Type κ} {a : WithTop α₁} where
-    unfoldable abbrev pub mul_zero_class-cases_pair-cast_motive_left :
-        {b : WithTop α₁} (x : α₂ (⇑ (⇓ a)) b) → α₂ a b
-    unfolding WithTop
-    mul_zero_class-cases_pair-cast_motive_left x = x
-
-    unfoldable abbrev pub mul_zero_class-cases_pair-cast_motive_right_coe :
-        {b : α₁} (x : α₂ (⇑ (Root.some b)) (⇑ (⇓ a))) → α₂ (⇑ (Root.some b)) a
-    unfolding WithTop
-    mul_zero_class-cases_pair-cast_motive_right_coe x = x
-
-    unfoldable abbrev pub mul_zero_class-cases_pair-cast_motive_right_top :
-        (x : α₂ (⇑ none) (⇑ (⇓ a))) → α₂ (⇑ none) a
-    unfolding WithTop
-    mul_zero_class-cases_pair-cast_motive_right_top x = x
-
--- ── rulesets
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
 pub ruleset simps = (WithTop.rec_top_coe-top, WithBot.rec_bot_coe-bot, WithTop.rec_top_coe-coe,
-    WithBot.rec_bot_coe-coe)
+unfoldable pub from WithBot use coded as WithBot-coded
+unfoldable pub from WithTop use coded as WithTop-coded
+unfoldable pub WithBot {ℓ} : (α : Type ℓ) → Type ℓ
+unfoldable pub WithTop {ℓ} : (α : Type ℓ) → Type ℓ
+use mathlib.Core.Prelude.Option
+WithBot α = Option α
+WithTop α = Option α
+↑⊤◌ a = WithTop.some a
+↑⊥◌ a = WithBot.some a

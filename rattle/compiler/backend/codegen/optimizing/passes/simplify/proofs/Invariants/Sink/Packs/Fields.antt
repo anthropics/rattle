@@ -1,31 +1,31 @@
+
+
+
+
+        λ at-at. now.len ≤ 4;
+        λ at-at. Unit;
+        λ row-at. Unit;
+      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
+      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+    goal.sink-packs-fields-impl-Tables-find_fields-given {0}
+    goal.sink-packs-fields-impl-Tables-keep_runs-given {0}
+  loop-at = λ now.
+  loop-at = λ now.
+  loop-row = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub sink-packs-fields-has_fields : goal.sink-packs-fields-has_fields-given {0}
+abbrev pub sink-packs-fields-impl-Tables-find_fields :
+abbrev pub sink-packs-fields-impl-Tables-keep_runs :
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 from RattleGenerated.Prelude use ThisTarget
 mod Fields {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+sink-packs-fields-has_fields = record {
+sink-packs-fields-impl-Tables-find_fields = record {
+sink-packs-fields-impl-Tables-keep_runs = record {
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.simplify.crate.given {𝓁} as goal
-
-abbrev pub sink-packs-fields-has_fields : goal.sink-packs-fields-has_fields-given {0}
-sink-packs-fields-has_fields = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
 }
-
-abbrev pub sink-packs-fields-impl-Tables-find_fields :
-    goal.sink-packs-fields-impl-Tables-find_fields-given {0}
-sink-packs-fields-impl-Tables-find_fields = record {
-  loop-at = λ now.
-      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
-        λ at-at. Unit;
 }
-
-abbrev pub sink-packs-fields-impl-Tables-keep_runs :
-    goal.sink-packs-fields-impl-Tables-keep_runs-given {0}
-sink-packs-fields-impl-Tables-keep_runs = record {
-  loop-at = λ now.
-      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
-        λ at-at. now.len ≤ 4;
 }

@@ -1,24 +1,24 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test", "program_test")
 
-DEPS = [
+
+
     "//library/std",
     "//tests/language/futures/sent/jobs",
-]
-
-program_test(
-    name = "sent",
     # It owes goals, and has no proofs.
-    proved = False,
+    deps = DEPS + ["//library/core"],
     deps = DEPS,
-)
-
-errors_test(
+    expected = "refused.stderr",
     name = "refused_test",
+    name = "sent",
+    proved = False,
     size = "small",
     src = "refused.rt",
-    expected = "refused.stderr",
-    deps = DEPS + ["//library/core"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+]
+DEPS = [
+errors_test(
+load("//tests:defs.bzl", "errors_test", "program_test")
+program_test(

@@ -1,57 +1,57 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A loop under a lock has to end only if the lock has a level.
 
-use std::sync::{Leveled, Mutex};
 
-pub fn forever(mutex: &Mutex<u8, Leveled>, stays: bool)
-    requires { mutex.now ≡ None }
-{
-    let guard = mutex.lock();
-    while stays {}
-    guard.unlock();
-}
 
-#[unconfined]
-pub fn printing(mutex: &Mutex<u8, Leveled>)
-    requires { mutex.now ≡ None }
-{
-    let mut guard = mutex.lock();
-    while *guard < 9 {
+
+
+
+            left -= 1;
         *guard = 9;
-        println!("{}", *guard);
-    }
-}
-
-/// It gives an invariant, and no measure.
-pub fn last_small(mutex: &Mutex<u8, Leveled>) -> u8
-    requires { mutex.now ≡ None }
-    ensures { result < 9 }
-{
-    let (guard, mut last) = (mutex.lock(), 0);
-    while *guard != 0 {
+        *guard = left;
         last = 8;
-    }
-    last
-}
-
-/// It gives a measure, and no invariant. The outer loop is under no lock.
-pub fn pause_often<T>(mutex: &Mutex<T, Leveled>) {
-    loop {
+        left -= 1;
         let _guard = mutex.lock();
         let mut left: u8 = 9;
+        println!("{}", *guard);
         while left > 0 {
-            left -= 1;
         }
-    }
-}
-
-/// A loop that changes a guard has to keep its debt.
-pub fn count_down(mutex: &Mutex<u8, Leveled>, mut left: u8) {
+    ensures { result < 9 }
+    guard.unlock();
+    last
+    let (guard, mut last) = (mutex.lock(), 0);
+    let guard = mutex.lock();
     let mut guard = mutex.lock();
+    let mut guard = mutex.lock();
+    loop {
+    requires { mutex.now ≡ None }
+    requires { mutex.now ≡ None }
+    requires { mutex.now ≡ None }
+    while *guard != 0 {
+    while *guard < 9 {
     while left > 0 {
-        left -= 1;
-        *guard = left;
+    while stays {}
     }
+    }
+    }
+    }
+#[unconfined]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A loop under a lock has to end only if the lock has a level.
+/// A loop that changes a guard has to keep its debt.
+/// It gives a measure, and no invariant. The outer loop is under no lock.
+/// It gives an invariant, and no measure.
+pub fn count_down(mutex: &Mutex<u8, Leveled>, mut left: u8) {
+pub fn forever(mutex: &Mutex<u8, Leveled>, stays: bool)
+pub fn last_small(mutex: &Mutex<u8, Leveled>) -> u8
+pub fn pause_often<T>(mutex: &Mutex<T, Leveled>) {
+pub fn printing(mutex: &Mutex<u8, Leveled>)
+use std::sync::{Leveled, Mutex};
+{
+{
+{
+}
+}
+}
+}
 }

@@ -1,72 +1,72 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        None
+        None
+        None => false,
+        Some(file) => cut(&file),
+    fn cached(&self) -> Option<File> {
+    fn cached(&self) -> Option<Log> {
+    fn cached(&self) -> Option<Self::Handle>;
+    is_cached(&1u8)
+    is_cached(&Disk)
+    let _future = open();
+    let cut: &dyn Fn(&File) -> bool = &|file| file.set_len(0).is_ok();
+    let store: &dyn Store<Handle = File> = &Disk;
+    match Disk.cached() {
+    None
+    store.cached().is_some()
+    store.cached().is_some()
+    type Handle = File;
+    type Handle = Log;
+    type Handle: Drop;
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
+#[unconfined]
+#[unconfined]
+#[unconfined]
+#[unconfined]
+#[unconfined]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! `File` has ghost parameters, and these callers mention it only through an impl, a `dyn` or a future.
-
-use std::fs::File;
-
-pub trait Store {
-    type Handle: Drop;
-
-    fn cached(&self) -> Option<Self::Handle>;
-}
-
-#[derive(Drop)]
-pub struct Disk;
-
-impl Store for Disk {
-    type Handle = File;
-
-    fn cached(&self) -> Option<File> {
-        None
-    }
-}
-
-#[derive(Drop)]
-pub struct Log(File);
-
-impl Store for u8 {
-    type Handle = Log;
-
-    fn cached(&self) -> Option<Log> {
-        None
-    }
-}
-
-fn is_cached<S: Store>(store: &S) -> bool {
-    store.cached().is_some()
-}
-
-#[unconfined]
-pub fn on_disk() -> bool {
-    is_cached(&Disk)
-}
-
-#[unconfined]
-pub fn in_a_field() -> bool {
-    is_cached(&1u8)
-}
-
-#[unconfined]
-pub fn in_a_dyn() -> bool {
-    let store: &dyn Store<Handle = File> = &Disk;
-    store.cached().is_some()
-}
-
-#[unconfined]
-pub fn in_a_dyn_closure() -> bool {
-    let cut: &dyn Fn(&File) -> bool = &|file| file.set_len(0).is_ok();
-    match Disk.cached() {
-        Some(file) => cut(&file),
-        None => false,
-    }
-}
-
 async fn open() -> Option<File> {
-    None
-}
-
-#[unconfined]
+fn is_cached<S: Store>(store: &S) -> bool {
+impl Store for Disk {
+impl Store for u8 {
+pub fn in_a_dyn() -> bool {
+pub fn in_a_dyn_closure() -> bool {
+pub fn in_a_field() -> bool {
 pub fn in_a_future() {
-    let _future = open();
+pub fn on_disk() -> bool {
+pub struct Disk;
+pub struct Log(File);
+pub trait Store {
+use std::fs::File;
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

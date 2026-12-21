@@ -1,474 +1,474 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    &mut assumed,
+                    *declared,
+                    add(&mut assumed, own.part(items, inference, index, goals));
+                    arguments.as_slice(),
+                    Assumed::taking(items, inference, bound, witness, witness, taken),
+                    bounds.push(*bound);
+                    goals,
+                    item.table(),
+                && !item.generics().is_unwritten(index)
+                && matches!(inference.head(part), Head::Reference(_))
+                );
+                );
+                add(
+                if is_condition(items, own.trait_id, index) {
+                if let Part::Witness(bound) = part {
+                let bound = inference.instantiate(
+                let taken = item.table().taken_at(*declared);
+                let witness = inference.leaf(Head::Parameter(checked::to_u32(index)));
+                return true;
+                || !matches!(inference.head(value), Head::Binding(_) | Head::Unknown(_));
+                }
+                }
+            && argument_count(inference, other.bound) == inference.children(other.bound).len()
+            && arguments_fit(inference, other.bound, assumed.bound) == Fit::Yes
+            && let &[value] = inference.children(part)
+            && let Some(&own) = assumed.as_slice().first()
+            && let Some(other) = trait_in(table.head_at(*bound))
+            && table.head_at(first_part(table, *bound)) == wanted
+            .any(|value| !is_fixed(inference.head(*value)))
+            .as_slice()
+            .get(index as usize)?
+            .iter()
+            .known_trait(self.trait_id)
+            .parts()
+            _ => None,
+            add(&mut others, Assumed::new(items, inference, bound, bound));
+            bound: opened,
+            break;
+            fixes_a_type = fixes_a_type
+            for index in 0..checked::to_u32(items.known_trait(own.trait_id).parts().len()) {
+            for part in it.parts() {
+            found.push((checked::to_u32(index), other));
+            Found::Nothing
+            Found::Witness(self.witness)
+            Head::Parameter(index) => Some(index),
+            if inference.unknown_kind(child) == Some(UnknownKind::Any)
+            if let Parameter::Witness(declared) = &parameters[index]
+            in_types,
+            is_under_binder: taken > 0 || in_types != witness,
+            let bound = inference.instantiate(item.table(), declared, arguments.as_slice(), goals);
+            let owner = *table.children_at(subject).first()?;
+            ordered.push(it);
+            ordered.push(it);
+            parameter,
+            return assumed;
+            return None;
+            return None;
+            return true;
+            self.projection(inference, witness, index)
+            Some(!matches!(table.head_at(owner), Head::Parameter(_)))
+            subject,
+            taken,
+            trait_id,
+            witness
+            witness,
+            {
+            {
+            }
+            }
+            }
+            }
+        &self,
+        (items : _)
+        (table : _)
+        // A trait's own witness is the first that its method has.
+        // The bound may fix the whole part to another witness.
+        _ => item,
+        _ => None,
+        _ => return None,
+        _ => Some(true),
+        _ => {}
+        add_supertraits(items, inference, &mut assumed, goals);
+        add_supertraits(items, inference, &mut others, goals);
+        assumed
+        assumed.extend_from_slice(others.as_slice());
+        Assumed::taking(items, inference, bound, witness, in_types, taken)
+        Assumed::taking(items, inference, bound, witness, witness, 0)
+        bound: Ty,
+        bound: Ty,
+        else {
+        ensures goals { AddsGoals inference.new.table goals.old goals.new }
+        ensures goals { AddsGoals inference.new.table goals.old goals.new }
+        ensures goals { AddsGoals inference.new.table goals.old goals.new }
+        ensures has { HasAnyAssumption inference.new.table result }
+        ensures has { HasAnyAssumption inference.new.table result }
+        ensures has { HasAnyAssumption inference.new.table result }
+        ensures has { HasAssumed inference.new.table result }
+        ensures has { HasAssumed inference.new.table result }
+        ensures has { HasFound inference.new.table result }
+        ensures is_trait { AssumesTrait items.now result }
+        ensures is_trait { AssumesTrait items.now result }
+        ensures is_trait { AssumesTrait items.now result }
+        ensures keeps { AddsNothing inference.old.table inference.new.table }
+        ensures keeps { Keeps items.now inference.old inference.new }
+        ensures keeps { Keeps items.now inference.old inference.new }
+        ensures keeps { Keeps items.now inference.old inference.new }
+        ensures keeps { Keeps items.now inference.old inference.new }
+        ensures keeps { Keeps items.now inference.old inference.new }
+        ensures traits { AssumeTraits items.now result }
+        ensures traits { AssumeTraits items.now result }
+        ensures { result ≡ self.now.bound }
+        ensures { result ≡ self.now.subject }
+        ensures { result ≡ self.now.trait_id }
+        ensures { result ≡ self.now.witness }
+        for &child in inference.children(part) {
+        for &declared in bounds_without_witness(item).as_slice() {
+        for index in 0..parameters.len() {
+        goals: &mut Vec<Goal>,
+        goals: &mut Vec<Goal>,
+        goals: &mut Vec<Goal>,
+        Head::Parameter(0)
+        Head::Parameter(parameter) => Some(parameter != 0),
+        Head::Part(_) => {
+        Head::Part(subject)
+        if !is_refinement(inference, all, it) {
+        if assumed.is_empty() {
+        if fixed
+        if is_fixed(inference.head(left)) || is_fixed(inference.head(right)) {
+        if is_fixed(inference.head(part))
+        if is_in_trait(items, item)
+        if is_refinement(inference, all, it) {
+        if let Part::Witness(bound) = &parts[index]
+        if other.trait_id == assumed.trait_id
+        if unify_arguments(inference, self.bound, bound) {
+        in_types: Ty,
+        index: u32,
+        inference: &mut Inference,
+        inference: &mut Inference,
+        inference: &mut Inference,
+        inference: &mut Inference,
+        inference: &mut Inference,
+        item: &Item,
+        item: &Item,
+        ItemKind::Function(it) if let types::Owner::Impl(id) = it.owner() => items.find(id)?,
+        ItemKind::Impl(it) => it.origin(),
+        ItemKind::Trait(it) => {
+        ItemKind::Type(it) => bounds.extend_from_slice(it.bounds()),
+        ItemKind::Type(it) => it.origin(),
+        items.known(trait_id).table(),
+        items.known_trait(trait_id).parts(),
+        items: &Items,
+        items: &Items,
+        items: &Items,
+        items: &Items,
+        items: &Items,
+        let (arguments, mut assumed) = (own_parameters(inference, item), SmallVec::new());
+        let (arguments, mut others) = (own_parameters(inference, item), SmallVec::new());
+        let (head, children) = inference.node(plain);
+        let (trait_id, subject) = as_bound(inference, opened)?;
+        let arguments = trait_arguments(inference, of, self.bound, self.witness);
+        let bound = inference.make(head, &[], parts.as_slice());
+        let fixed = fixed_values(inference, self.bound, index);
+        let in_types = if self.is_under_binder {
+        let mut assumed = Assumed::in_item(items, inference, item, goals);
+        let mut parts = SmallVec::from_slice(children);
+        let of = items.known(self.trait_id);
+        let opened = open(inference, bound);
+        let parameter = match inference.head(subject) {
+        let parameters = item.generics().parameters();
+        let Part::Witness(declared) = items
+        let plain = inference.instantiate(table, *declared, arguments.as_slice(), goals);
+        let table = of.table();
+        let taken = table.taken_at(*declared);
+        let witness = inference.make(Head::Part(index), &[], &[self.witness]);
+        list.push(it);
+        parts.extend_from_slice(fixed.as_slice());
+        requires closed { IsClosed items.now }
+        requires closed { IsClosed items.now }
+        requires has { Has inference.old.table bound }
+        requires has { HasBoth inference.old.table bound witness }
+        requires has { HasBoth inference.old.table bound witness }
+        requires in_types { Has inference.old.table in_types }
+        requires is_trait { IsTrait items.now self.now.trait_id }
+        requires item { IsIn items.now item.now }
+        requires item { IsIn items.now item.now }
+        requires knows { Knows items.now inference.old.table }
+        requires knows { Knows items.now inference.old.table }
+        requires knows { Knows items.now inference.old.table }
+        requires knows { Knows items.now inference.old.table }
+        requires knows { Knows items.now inference.old.table }
+        requires own { HasAssumption inference.old.table self.now }
+        requires own { HasAssumption inference.old.table self.now }
+        return assumed;
+        return false;
+        return false;
+        self.bound
+        self.subject
+        self.trait_id
+        self.witness
+        Some(Assumed {
+        taken: u32,
+        types::Origin::Opaque(id) | types::Origin::Coroutine(id) => items.find(id),
+        walk.enter(inference.children(part));
+        with_refinements_first(inference, assumed)
+        witness: Ty,
+        witness: Ty,
+        worst = worst.max(fit_together(inference, left, right));
+        {
+        {
+        {
+        {
+        {
+        || (matches!(item.kind(), ItemKind::Trait(_)) && items.as_family(item.id()).is_some())
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        } else {
+        })
+        };
+        };
+        };
+        → AssumesTrait items assumed
+        → AssumeTraits items list.new
+        → AssumeTraits items list.old
+        → HasAnyAssumption table assumed
+        → HasAssumed table list.new
+        → HasAssumed table list.old
+    ) -> Option<Assumed>
+    ) -> Option<Assumed>
+    ) -> Option<Assumed>
+    ) -> SmallVec<Assumed>
+    ) -> SmallVec<Assumed>
+    );
+    /// How many its own `for<..>` takes.
+    /// Its `Self`.
+    /// Its witness, if its arguments can be made those of the bound.
+    /// The bound that one of the trait's parts is a witness of.
+    /// The same, if that is a parameter.
+    /// The same, with the item's other written bounds. Each of those stands in for its own witness.
+    /// The same, with the lifetimes that a type gives to each `for<..>` on the way to it.
+    /// The written bounds come before their supertraits, so they are chosen first.
+    /// Whether its associated types depend on a `for<..>`.
+    argument_count, as_bound, first_part, fixed_values, is_fixed, open, own_parameters,
+    AssumeTraits, AssumesTrait, HasAnyAssumption, HasAssumed, HasAssumption, HasFound
+    bound: Ty,
+    bounds
+    ensures has {
+    ensures has { HasAssumed inference.now.table result }
+    ensures traits {
+    ensures traits { (items : _) → AssumeTraits items assumed → AssumeTraits items result }
+    ensures { HasAll item.now.table result }
+    ensures { HasChild table.now bound → HasAllChildren table.now → IsSome result }
+    ensures { NameTraits items.now result }
+    false
+    false
+    fn part(
+    fn taking(
+    for &it in all {
+    for &it in all {
+    for &part in inference.children(assumed.bound) {
+    for (&left, &right) in inference.children(a).iter().zip(inference.children(b)) {
+    for index in 0..parts.len() {
+    for other in all {
+    found
+    if !fixes_a_type {
+    if let Some(it) = assumed {
+    if ordered.is_empty() {
+    in_types: Ty,
+    is_under_binder: bool,
+    let (all, mut ordered) = (assumed.as_slice(), SmallVec::new());
+    let (table, parts) = (
+    let function = returner_of(items, item).unwrap_or(item);
+    let mut bounds = SmallVec::new();
+    let mut fixes_a_type = false;
+    let mut found = SmallVec::new();
+    let mut walk = Preorder::new(ty);
+    let mut worst = Fit::Yes;
+    let origin = match whole.kind() {
+    let Some(Part::Witness(bound)) = items.known_trait(trait_id).parts().get(index as usize) else {
+    let subject = *table.children_at(bound).first()?;
+    let table = items.known(trait_id).table();
+    let wanted = if subject == 0 {
+    let whole = match item.kind() {
+    match item.kind() {
+    match origin {
+    match table.head_at(subject) {
+    matches!(function.kind(), ItemKind::Function(it) if it.owner().enclosing_trait().is_some())
+    ordered
+    parameter: Option<u32>,
+    pub(crate) fn apply(&self, inference: &mut Inference, bound: Ty) -> Found
+    pub(crate) fn bound(&self) -> Ty
+    pub(crate) fn in_header(
+    pub(crate) fn in_item(
+    pub(crate) fn new(
+    pub(crate) fn subject(&self) -> Ty
+    pub(crate) fn trait_id(&self) -> ItemId
+    pub(crate) fn witness(&self) -> Ty
+    requires all { HasAssumed inference.now.table all.now }
+    requires assumed { HasAssumption inference.now.table assumed }
+    requires { Has inference.now.table ty }
+    requires { Has table.now bound }
+    requires { HasAssumed inference.now.table assumed }
+    requires { HasBoth inference.now.table a b }
+    requires { HasItsTypes item.now }
+    requires { IsTrait items.now trait_id }
+    requires { IsTrait items.now trait_id }
+    subject: Ty,
+    taken: u32,
+    trait_arguments, trait_in, unify_arguments,
+    trait_id: ItemId,
+    trait_in(table.head_at(*bound)).is_some() && is_on_other_type(table, *bound).unwrap()
+    while let Some(part) = walk.next() {
+    witness: Ty,
+    worst
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    };
+    };
+    };
+    };
+  from Rattle.traits.specs.Assumptions use
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The bounds that an item may assume, and those that follow from them.
-
-mod declared;
-mod inner;
-mod lookup;
-mod projections;
-mod supertraits;
-
+/// A bound whose witness is a parameter, or a part of one.
+/// A method's `where Self: Iterator<Item = u8>` says more than the bound that it inherits.
+/// It is `None` if a type lacks its child.
+/// returns.
+/// The parts of a trait that are bounds on its part `subject`, with their traits. Part 0 is `Self`.
+/// types. Only the trait's own methods may assume such a bound, unless it is an [`inner`] one.
+/// Whether a part of a trait is a bound on something other than `Self` or one of its associated
+/// Whether it fixes a type to something other than a projection, where another fixes none.
+/// Whether it is a trait's method or family, or an item for the `impl Trait` or the future that a method
+fn add(list: &mut SmallVec<Assumed>, assumed: Option<Assumed>)
+fn is_in_trait(items: &Items, item: &Item) -> bool {
+fn is_refinement(inference: &Inference, all: &[Assumed], assumed: Assumed) -> bool
+fn returner_of<'a>(items: &'a Items, item: &'a Item) -> Option<&'a Item> {
+fn with_refinements_first(inference: &Inference, assumed: SmallVec<Assumed>) -> SmallVec<Assumed>
 ghost {
-  from Rattle.traits.specs.Assumptions use
-    AssumeTraits, AssumesTrait, HasAnyAssumption, HasAssumed, HasAssumption, HasFound
-};
 ghost { from Rattle.types.specs.Arity use HasAllChildren, HasChild };
 ghost { from Rattle.types.specs.Closure.Closed use HasItsTypes, IsClosed, Knows, NameTraits };
 ghost { from Rattle.types.specs.Known use AddsNothing, IsIn, IsTrait, Keeps };
 ghost { from Rattle.types.specs.Ranges use AddsGoals, HasAll, HasBoth };
 ghost { from Rattle.types.specs.Table use Has };
 ghost { from RattleLemmas.Options use IsSome };
-
-use crate::bounds::{
-    argument_count, as_bound, first_part, fixed_values, is_fixed, open, own_parameters,
-    trait_arguments, trait_in, unify_arguments,
-};
-use crate::matching::{Fit, fit_together};
-use crate::solver::Found;
-use base::{ItemId, SmallVec, checked};
+impl Assumed {
+mod declared;
+mod inner;
+mod lookup;
+mod projections;
+mod supertraits;
+pub fn is_condition(items: &Items, trait_id: ItemId, index: u32) -> bool
+pub(crate) fn arguments_fit(inference: &Inference, a: Ty, b: Ty) -> Fit
+pub(crate) fn bounds_on(items: &Items, trait_id: ItemId, subject: u32) -> SmallVec<(u32, ItemId)>
+pub(crate) fn bounds_without_witness(item: &Item) -> SmallVec<Ty>
+pub(crate) fn is_on_other_type(table: &Table, bound: Ty) -> Option<bool>
+pub(crate) fn refers_to_unknown(inference: &Inference, ty: Ty) -> bool
+pub(crate) struct Assumed {
 pub(crate) use declared::Declared;
 pub(crate) use supertraits::{add_supertraits, has_supertrait, with_each_start, with_parts};
+use base::{ItemId, SmallVec, checked};
+use crate::bounds::{
+use crate::matching::{Fit, fit_together};
+use crate::solver::Found;
 use types::proved::Inference;
 use types::{Goal, Head, Item, ItemKind, Items, Parameter, Part, Table, Ty, UnknownKind};
 use walk::Preorder;
-
-/// A bound whose witness is a parameter, or a part of one.
-#[derive(Clone, Copy)]
-pub(crate) struct Assumed {
-    trait_id: ItemId,
-    bound: Ty,
-    witness: Ty,
-    /// The same, with the lifetimes that a type gives to each `for<..>` on the way to it.
-    in_types: Ty,
-    /// How many its own `for<..>` takes.
-    taken: u32,
-    /// Whether its associated types depend on a `for<..>`.
-    is_under_binder: bool,
-    /// Its `Self`.
-    subject: Ty,
-    /// The same, if that is a parameter.
-    parameter: Option<u32>,
-}
-
-impl Assumed {
-    /// The written bounds come before their supertraits, so they are chosen first.
-    pub(crate) fn in_item(
-        items: &Items,
-        inference: &mut Inference,
-        item: &Item,
-        goals: &mut Vec<Goal>,
-    ) -> SmallVec<Assumed>
-        requires item { IsIn items.now item.now }
-        requires knows { Knows items.now inference.old.table }
-        ensures keeps { Keeps items.now inference.old inference.new }
-        ensures goals { AddsGoals inference.new.table goals.old goals.new }
-        ensures has { HasAssumed inference.new.table result }
-        ensures traits { AssumeTraits items.now result }
-    {
-        let parameters = item.generics().parameters();
-        let (arguments, mut assumed) = (own_parameters(inference, item), SmallVec::new());
-        for index in 0..parameters.len() {
-            if let Parameter::Witness(declared) = &parameters[index]
-                && !item.generics().is_unwritten(index)
-            {
-                let bound = inference.instantiate(
-                    item.table(),
-                    *declared,
-                    arguments.as_slice(),
-                    goals,
-                );
-                let witness = inference.leaf(Head::Parameter(checked::to_u32(index)));
-                let taken = item.table().taken_at(*declared);
-                add(
-                    &mut assumed,
-                    Assumed::taking(items, inference, bound, witness, witness, taken),
-                );
-            }
-        }
-        if assumed.is_empty() {
-            return assumed;
-        }
-
-        // A trait's own witness is the first that its method has.
-        if is_in_trait(items, item)
-            && let Some(&own) = assumed.as_slice().first()
-        {
-            for index in 0..checked::to_u32(items.known_trait(own.trait_id).parts().len()) {
-                if is_condition(items, own.trait_id, index) {
-                    add(&mut assumed, own.part(items, inference, index, goals));
-                }
-            }
-        }
-
-        add_supertraits(items, inference, &mut assumed, goals);
-        with_refinements_first(inference, assumed)
-    }
-
-    /// The same, with the item's other written bounds. Each of those stands in for its own witness.
-    pub(crate) fn in_header(
-        items: &Items,
-        inference: &mut Inference,
-        item: &Item,
-        goals: &mut Vec<Goal>,
-    ) -> SmallVec<Assumed>
-        requires item { IsIn items.now item.now }
-        requires knows { Knows items.now inference.old.table }
-        ensures keeps { Keeps items.now inference.old inference.new }
-        ensures goals { AddsGoals inference.new.table goals.old goals.new }
-        ensures has { HasAssumed inference.new.table result }
-        ensures traits { AssumeTraits items.now result }
-    {
-        let (arguments, mut others) = (own_parameters(inference, item), SmallVec::new());
-        for &declared in bounds_without_witness(item).as_slice() {
-            let bound = inference.instantiate(item.table(), declared, arguments.as_slice(), goals);
-            add(&mut others, Assumed::new(items, inference, bound, bound));
-        }
-        add_supertraits(items, inference, &mut others, goals);
-
-        let mut assumed = Assumed::in_item(items, inference, item, goals);
-        assumed.extend_from_slice(others.as_slice());
-        assumed
-    }
-
-    pub(crate) fn witness(&self) -> Ty
-        ensures { result ≡ self.now.witness }
-    {
-        self.witness
-    }
-
-    pub(crate) fn trait_id(&self) -> ItemId
-        ensures { result ≡ self.now.trait_id }
-    {
-        self.trait_id
-    }
-
-    pub(crate) fn subject(&self) -> Ty
-        ensures { result ≡ self.now.subject }
-    {
-        self.subject
-    }
-
-    pub(crate) fn bound(&self) -> Ty
-        ensures { result ≡ self.now.bound }
-    {
-        self.bound
-    }
-
-    /// Its witness, if its arguments can be made those of the bound.
-    pub(crate) fn apply(&self, inference: &mut Inference, bound: Ty) -> Found
-        requires has { Has inference.old.table bound }
-        requires own { HasAssumption inference.old.table self.now }
-        ensures keeps { AddsNothing inference.old.table inference.new.table }
-        ensures has { HasFound inference.new.table result }
-    {
-        if unify_arguments(inference, self.bound, bound) {
-            Found::Witness(self.witness)
-        } else {
-            Found::Nothing
-        }
-    }
-
-    pub(crate) fn new(
-        items: &Items,
-        inference: &mut Inference,
-        bound: Ty,
-        witness: Ty,
-    ) -> Option<Assumed>
-        requires has { HasBoth inference.old.table bound witness }
-        requires closed { IsClosed items.now }
-        requires knows { Knows items.now inference.old.table }
-        ensures keeps { Keeps items.now inference.old inference.new }
-        ensures has { HasAnyAssumption inference.new.table result }
-        ensures is_trait { AssumesTrait items.now result }
-    {
-        Assumed::taking(items, inference, bound, witness, witness, 0)
-    }
-
-    fn taking(
-        items: &Items,
-        inference: &mut Inference,
-        bound: Ty,
-        witness: Ty,
-        in_types: Ty,
-        taken: u32,
-    ) -> Option<Assumed>
-        requires has { HasBoth inference.old.table bound witness }
-        requires in_types { Has inference.old.table in_types }
-        requires closed { IsClosed items.now }
-        requires knows { Knows items.now inference.old.table }
-        ensures keeps { Keeps items.now inference.old inference.new }
-        ensures has { HasAnyAssumption inference.new.table result }
-        ensures is_trait { AssumesTrait items.now result }
-    {
-        let opened = open(inference, bound);
-        let (trait_id, subject) = as_bound(inference, opened)?;
-        let parameter = match inference.head(subject) {
-            Head::Parameter(index) => Some(index),
-            _ => None,
-        };
-        Some(Assumed {
-            trait_id,
-            bound: opened,
-            subject,
-            witness,
-            in_types,
-            taken,
-            is_under_binder: taken > 0 || in_types != witness,
-            parameter,
-        })
-    }
-
-    /// The bound that one of the trait's parts is a witness of.
-    fn part(
-        &self,
-        items: &Items,
-        inference: &mut Inference,
-        index: u32,
-        goals: &mut Vec<Goal>,
-    ) -> Option<Assumed>
-        requires own { HasAssumption inference.old.table self.now }
-        requires is_trait { IsTrait items.now self.now.trait_id }
-        requires knows { Knows items.now inference.old.table }
-        ensures keeps { Keeps items.now inference.old inference.new }
-        ensures goals { AddsGoals inference.new.table goals.old goals.new }
-        ensures has { HasAnyAssumption inference.new.table result }
-        ensures is_trait { AssumesTrait items.now result }
-    {
-        let Part::Witness(declared) = items
-            .known_trait(self.trait_id)
-            .parts()
-            .get(index as usize)?
-        else {
-            return None;
-        };
-
-        // The bound may fix the whole part to another witness.
-        let fixed = fixed_values(inference, self.bound, index);
-        if fixed
-            .as_slice()
-            .iter()
-            .any(|value| !is_fixed(inference.head(*value)))
-        {
-            return None;
-        }
-
-        let of = items.known(self.trait_id);
-        let arguments = trait_arguments(inference, of, self.bound, self.witness);
-        let table = of.table();
-        let plain = inference.instantiate(table, *declared, arguments.as_slice(), goals);
-
-        let (head, children) = inference.node(plain);
-        let mut parts = SmallVec::from_slice(children);
-        parts.extend_from_slice(fixed.as_slice());
-        let bound = inference.make(head, &[], parts.as_slice());
-        let witness = inference.make(Head::Part(index), &[], &[self.witness]);
-        let in_types = if self.is_under_binder {
-            self.projection(inference, witness, index)
-        } else {
-            witness
-        };
-        let taken = table.taken_at(*declared);
-        Assumed::taking(items, inference, bound, witness, in_types, taken)
-    }
-}
-
-pub(crate) fn bounds_without_witness(item: &Item) -> SmallVec<Ty>
-    requires { HasItsTypes item.now }
-    ensures { HasAll item.now.table result }
 {
-    let mut bounds = SmallVec::new();
-    match item.kind() {
-        ItemKind::Type(it) => bounds.extend_from_slice(it.bounds()),
-        ItemKind::Trait(it) => {
-            for part in it.parts() {
-                if let Part::Witness(bound) = part {
-                    bounds.push(*bound);
-                }
-            }
-        }
-        _ => {}
-    }
-    bounds
-}
-
-/// The parts of a trait that are bounds on its part `subject`, with their traits. Part 0 is `Self`.
-pub(crate) fn bounds_on(items: &Items, trait_id: ItemId, subject: u32) -> SmallVec<(u32, ItemId)>
-    requires { IsTrait items.now trait_id }
-    ensures { NameTraits items.now result }
 {
-    let (table, parts) = (
-        items.known(trait_id).table(),
-        items.known_trait(trait_id).parts(),
-    );
-    let wanted = if subject == 0 {
-        Head::Parameter(0)
-    } else {
-        Head::Part(subject)
-    };
-
-    let mut found = SmallVec::new();
-    for index in 0..parts.len() {
-        if let Part::Witness(bound) = &parts[index]
-            && let Some(other) = trait_in(table.head_at(*bound))
-            && table.head_at(first_part(table, *bound)) == wanted
-        {
-            found.push((checked::to_u32(index), other));
-        }
-    }
-    found
-}
-
-/// Whether a part of a trait is a bound on something other than `Self` or one of its associated
-/// types. Only the trait's own methods may assume such a bound, unless it is an [`inner`] one.
-pub fn is_condition(items: &Items, trait_id: ItemId, index: u32) -> bool
-    requires { IsTrait items.now trait_id }
 {
-    let table = items.known(trait_id).table();
-    let Some(Part::Witness(bound)) = items.known_trait(trait_id).parts().get(index as usize) else {
-        return false;
-    };
-    trait_in(table.head_at(*bound)).is_some() && is_on_other_type(table, *bound).unwrap()
-}
-
-/// It is `None` if a type lacks its child.
-pub(crate) fn is_on_other_type(table: &Table, bound: Ty) -> Option<bool>
-    requires { Has table.now bound }
-    ensures { HasChild table.now bound → HasAllChildren table.now → IsSome result }
 {
-    let subject = *table.children_at(bound).first()?;
-    match table.head_at(subject) {
-        Head::Parameter(parameter) => Some(parameter != 0),
-        Head::Part(_) => {
-            let owner = *table.children_at(subject).first()?;
-            Some(!matches!(table.head_at(owner), Head::Parameter(_)))
-        }
-        _ => Some(true),
-    }
-}
-
-/// Whether it is a trait's method or family, or an item for the `impl Trait` or the future that a method
-/// returns.
-fn is_in_trait(items: &Items, item: &Item) -> bool {
-    let function = returner_of(items, item).unwrap_or(item);
-    matches!(function.kind(), ItemKind::Function(it) if it.owner().enclosing_trait().is_some())
-        || (matches!(item.kind(), ItemKind::Trait(_)) && items.as_family(item.id()).is_some())
-}
-
-fn returner_of<'a>(items: &'a Items, item: &'a Item) -> Option<&'a Item> {
-    let whole = match item.kind() {
-        ItemKind::Function(it) if let types::Owner::Impl(id) = it.owner() => items.find(id)?,
-        _ => item,
-    };
-    let origin = match whole.kind() {
-        ItemKind::Impl(it) => it.origin(),
-        ItemKind::Type(it) => it.origin(),
-        _ => return None,
-    };
-    match origin {
-        types::Origin::Opaque(id) | types::Origin::Coroutine(id) => items.find(id),
-        _ => None,
-    }
-}
-
-fn add(list: &mut SmallVec<Assumed>, assumed: Option<Assumed>)
-    ensures traits {
-        (items : _)
-        → AssumeTraits items list.old
-        → AssumesTrait items assumed
-        → AssumeTraits items list.new
-    }
-    ensures has {
-        (table : _)
-        → HasAssumed table list.old
-        → HasAnyAssumption table assumed
-        → HasAssumed table list.new
-    }
 {
-    if let Some(it) = assumed {
-        list.push(it);
-    }
-}
-
-/// A method's `where Self: Iterator<Item = u8>` says more than the bound that it inherits.
-fn with_refinements_first(inference: &Inference, assumed: SmallVec<Assumed>) -> SmallVec<Assumed>
-    requires { HasAssumed inference.now.table assumed }
-    ensures has { HasAssumed inference.now.table result }
-    ensures traits { (items : _) → AssumeTraits items assumed → AssumeTraits items result }
 {
-    let (all, mut ordered) = (assumed.as_slice(), SmallVec::new());
-    for &it in all {
-        if is_refinement(inference, all, it) {
-            ordered.push(it);
-        }
-    }
-    if ordered.is_empty() {
-        return assumed;
-    }
-
-    for &it in all {
-        if !is_refinement(inference, all, it) {
-            ordered.push(it);
-        }
-    }
-    ordered
-}
-
-/// Whether it fixes a type to something other than a projection, where another fixes none.
-fn is_refinement(inference: &Inference, all: &[Assumed], assumed: Assumed) -> bool
-    requires all { HasAssumed inference.now.table all.now }
-    requires assumed { HasAssumption inference.now.table assumed }
 {
-    let mut fixes_a_type = false;
-    for &part in inference.children(assumed.bound) {
-        if is_fixed(inference.head(part))
-            && let &[value] = inference.children(part)
-        {
-            fixes_a_type = fixes_a_type
-                || !matches!(inference.head(value), Head::Binding(_) | Head::Unknown(_));
-        }
-    }
-    if !fixes_a_type {
-        return false;
-    }
-
-    for other in all {
-        if other.trait_id == assumed.trait_id
-            && argument_count(inference, other.bound) == inference.children(other.bound).len()
-            && arguments_fit(inference, other.bound, assumed.bound) == Fit::Yes
-        {
-            return true;
-        }
-    }
-    false
-}
-
-pub(crate) fn refers_to_unknown(inference: &Inference, ty: Ty) -> bool
-    requires { Has inference.now.table ty }
 {
-    let mut walk = Preorder::new(ty);
-    while let Some(part) = walk.next() {
-        for &child in inference.children(part) {
-            if inference.unknown_kind(child) == Some(UnknownKind::Any)
-                && matches!(inference.head(part), Head::Reference(_))
-            {
-                return true;
-            }
-        }
-        walk.enter(inference.children(part));
-    }
-    false
-}
-
-pub(crate) fn arguments_fit(inference: &Inference, a: Ty, b: Ty) -> Fit
-    requires { HasBoth inference.now.table a b }
 {
-    let mut worst = Fit::Yes;
-    for (&left, &right) in inference.children(a).iter().zip(inference.children(b)) {
-        if is_fixed(inference.head(left)) || is_fixed(inference.head(right)) {
-            break;
-        }
-        worst = worst.max(fit_together(inference, left, right));
-    }
-    worst
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

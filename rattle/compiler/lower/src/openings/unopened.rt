@@ -1,62 +1,62 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A body as if its callers chose the hidden types, for a proof that follows it into each scope.
 
-ghost { from Rattle.lower.specs.Internal.Scoping use CanOpen };
 
-use super::{Numbering, Opening, Scope, opening_of, openings_in, terms_before};
-use crate::{Context, Error, Lowered, Scratch};
-use base::ItemId;
-use known::Function;
-use mir::{GenericArg, TermIndex};
 
-#[derive(Drop)]
-pub struct Unopened {
-    generic: Lowered,
-    openings: Vec<Opening>,
-    outermost: Numbering,
-    ghost can_open: { CanOpen generic openings },
-}
 
-impl Unopened {
-    /// Its item has the first `own` of the body's parameters.
-    pub fn of(admitted: Function<'_>, id: ItemId, own: usize) -> Result<Self, Error> {
-        let (mut scratch, mut generic) = (Scratch::new(), Lowered::new());
-        let (cx, function) = (
-            Context::new(admitted.items(), admitted.local(), admitted.index()),
-            admitted.body(),
-        );
-        cx.function_in(id, function, &mut scratch, &mut generic)?;
 
-        let openings = openings_in(&cx, function, &scratch.erasure)?;
-        let (_, outermost) = Numbering::outermost(
+
+
             &generic.functions()[0].1.get(),
-            terms_before(&scratch.erasure, own),
-        );
-        Ok(Unopened {
+            admitted.body(),
+            Context::new(admitted.items(), admitted.local(), admitted.index()),
             generic,
             openings,
             outermost,
-        })
-    }
-
-    pub fn outermost(&self) -> &Numbering {
-        &self.outermost
-    }
-
-    /// `None` if the body doesn't open that type, or the numbering is another body's.
-    pub fn enter(
-        &self,
-        outside: &Numbering,
-        hidden: TermIndex,
-    ) -> Option<(&Opening, Scope, Numbering)> {
-        let opening = opening_of(&self.openings, GenericArg::Known(hidden))?;
-        let generic = self.generic.functions()[0].1.get();
-        if !outside.covers(&generic) {
             return None;
-        }
+            terms_before(&scratch.erasure, own),
+        &self,
+        &self.outermost
+        );
+        );
+        cx.function_in(id, function, &mut scratch, &mut generic)?;
+        hidden: TermIndex,
+        if !outside.covers(&generic) {
+        let (_, outermost) = Numbering::outermost(
+        let (cx, function) = (
+        let (mut scratch, mut generic) = (Scratch::new(), Lowered::new());
         let (scope, inside) = outside.enter(&generic, opening);
+        let generic = self.generic.functions()[0].1.get();
+        let opening = opening_of(&self.openings, GenericArg::Known(hidden))?;
+        let openings = openings_in(&cx, function, &scratch.erasure)?;
+        Ok(Unopened {
+        outside: &Numbering,
         Some((opening, scope, inside))
+        }
+        })
+    ) -> Option<(&Opening, Scope, Numbering)> {
+    /// `None` if the body doesn't open that type, or the numbering is another body's.
+    /// Its item has the first `own` of the body's parameters.
+    generic: Lowered,
+    ghost can_open: { CanOpen generic openings },
+    openings: Vec<Opening>,
+    outermost: Numbering,
+    pub fn enter(
+    pub fn of(admitted: Function<'_>, id: ItemId, own: usize) -> Result<Self, Error> {
+    pub fn outermost(&self) -> &Numbering {
     }
+    }
+    }
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A body as if its callers chose the hidden types, for a proof that follows it into each scope.
+ghost { from Rattle.lower.specs.Internal.Scoping use CanOpen };
+impl Unopened {
+pub struct Unopened {
+use base::ItemId;
+use crate::{Context, Error, Lowered, Scratch};
+use known::Function;
+use mir::{GenericArg, TermIndex};
+use super::{Numbering, Opening, Scope, opening_of, openings_in, terms_before};
+}
 }

@@ -1,82 +1,82 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      consumed
+    (rounds : List Round) × (cut : Round) × StopsBetween (question rounds) (question (cut ∷ rounds))
+    (rounds : List Round) × IsPrefix (question rounds) consumed × IsPrefix produced (answer rounds)
+    fork result.0 (scanned step result.1 left) (scanned step result.1 right)
+    let plain = scanned xor_step 0 round.plain in
+    let result = step label above in
+    then_tree (then_tree (answer earlier) plain) (shifted_by plain round.boxed)
+    × (produced ≡ answer rounds)
+  fork : A → TreeOf A → TreeOf A → TreeOf A
+  leaf : TreeOf A
+  pub boxed : TreeOf ℕ
+  pub completes : start ++ rest ≡ text
+  pub plain : TreeOf ℕ
+  pub readable : HasNoDot plain × HasNoDot boxed
+  pub rest : List ℕ
+-- A step takes a label and the value from above. It gives the new label and the value for below.
+-- Copyright 2026 Anthropic PBC
+-- Some text, and then a tree.
+-- SPDX-License-Identifier: Apache-2.0
+-- The latest round comes first.
+-- The output is the whole answer to every complete round.
+-- The output so far begins the answer to rounds that have been read.
+-- The second tree is shifted by the first one's root.
+-- The text has all of `start`, and stops short of `end`.
 -- What the queue program must write. It reads pairs of trees in prefix order, with `.` for a leaf.
+abbrev pub answer : List Round → List ℕ
+abbrev pub Complete : (consumed produced : List ℕ) → Type 0
+abbrev pub dot : ℕ
+abbrev pub HasNoDot : TreeOf ℕ → Type 0
+abbrev pub InputEnded : List Event → Type 0
+abbrev pub OnCourse : (consumed produced : List ℕ) → Type 0
+abbrev pub question : List Round → List ℕ
+abbrev pub scanned : {A : Type 0} → (A → A → A × A) → A → TreeOf A → TreeOf A
+abbrev pub shifted_by : TreeOf ℕ → TreeOf ℕ → TreeOf ℕ
+abbrev pub StopsBetween : (start end text : List ℕ) → Type 0
+abbrev pub swap_step : {A : Type 0} → A → A → A × A
+abbrev pub then_tree : List ℕ → TreeOf ℕ → List ℕ
+abbrev pub xor_step : ℕ → ℕ → ℕ × ℕ
+answer (round ∷ earlier) =
+answer [] = []
+Complete consumed produced =
+dot = 46
 from Prim.Native.Nat use bit_xor, ℕ
 from RattleContractsTests.Support.Files use Event, input
 from RattleTriples.Measure use above
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
-
-pub data TreeOf (A : Type 0) : Type 0 where
-  leaf : TreeOf A
-  fork : A → TreeOf A → TreeOf A → TreeOf A
-
--- A step takes a label and the value from above. It gives the new label and the value for below.
-abbrev pub scanned : {A : Type 0} → (A → A → A × A) → A → TreeOf A → TreeOf A
-scanned step above leaf = leaf
-scanned step above (fork label left right) =
-    let result = step label above in
-    fork result.0 (scanned step result.1 left) (scanned step result.1 right)
-
-abbrev pub swap_step : {A : Type 0} → A → A → A × A
-swap_step label above = (above, label)
-
-abbrev pub xor_step : ℕ → ℕ → ℕ × ℕ
-xor_step label above = (bit_xor label above, bit_xor label above)
-
--- The second tree is shifted by the first one's root.
-abbrev pub shifted_by : TreeOf ℕ → TreeOf ℕ → TreeOf ℕ
-shifted_by leaf tree = tree
-shifted_by (fork top _ _) tree = scanned swap_step top tree
-
-abbrev pub dot : ℕ
-dot = 46
-
--- Some text, and then a tree.
-abbrev pub then_tree : List ℕ → TreeOf ℕ → List ℕ
-then_tree text leaf = text ++ [ dot ]
-then_tree text (fork label left right) = then_tree (then_tree (text ++ [ label ]) left) right
-
-abbrev pub HasNoDot : TreeOf ℕ → Type 0
-HasNoDot leaf = Unit {0}
 HasNoDot (fork label left right) = ¬ (label ≡ dot) × HasNoDot left × HasNoDot right
-
-pub record Round : Type 0 where
-  pub plain : TreeOf ℕ
-  pub boxed : TreeOf ℕ
-  pub readable : HasNoDot plain × HasNoDot boxed
-
--- The latest round comes first.
-abbrev pub question : List Round → List ℕ
-question [] = []
-question (round ∷ earlier) = then_tree (then_tree (question earlier) round.plain) round.boxed
-
-abbrev pub answer : List Round → List ℕ
-answer [] = []
-answer (round ∷ earlier) =
-    let plain = scanned xor_step 0 round.plain in
-    then_tree (then_tree (answer earlier) plain) (shifted_by plain round.boxed)
-
-pub record IsPrefix (start text : List ℕ) : Type 0 where
-  pub rest : List ℕ
-  pub completes : start ++ rest ≡ text
-
--- The output so far begins the answer to rounds that have been read.
-abbrev pub OnCourse : (consumed produced : List ℕ) → Type 0
-OnCourse consumed produced =
-    (rounds : List Round) × IsPrefix (question rounds) consumed × IsPrefix produced (answer rounds)
-
--- The text has all of `start`, and stops short of `end`.
-abbrev pub StopsBetween : (start end text : List ℕ) → Type 0
-StopsBetween start end text = IsPrefix start text × (next : ℕ) × IsPrefix (text ++ [ next ]) end
-
--- The output is the whole answer to every complete round.
-abbrev pub Complete : (consumed produced : List ℕ) → Type 0
-Complete consumed produced =
-    (rounds : List Round) × (cut : Round) × StopsBetween (question rounds) (question (cut ∷ rounds))
-      consumed
-    × (produced ≡ answer rounds)
-
-abbrev pub InputEnded : List Event → Type 0
+HasNoDot leaf = Unit {0}
 InputEnded events = (earlier : List Event) × (earlier ++ [ input 0 [] ] ≡ events)
+OnCourse consumed produced =
+pub data TreeOf (A : Type 0) : Type 0 where
+pub record IsPrefix (start text : List ℕ) : Type 0 where
+pub record Round : Type 0 where
+question (round ∷ earlier) = then_tree (then_tree (question earlier) round.plain) round.boxed
+question [] = []
+scanned step above (fork label left right) =
+scanned step above leaf = leaf
+shifted_by (fork top _ _) tree = scanned swap_step top tree
+shifted_by leaf tree = tree
+StopsBetween start end text = IsPrefix start text × (next : ℕ) × IsPrefix (text ++ [ next ]) end
+swap_step label above = (above, label)
+then_tree text (fork label left right) = then_tree (then_tree (text ++ [ label ]) left) right
+then_tree text leaf = text ++ [ dot ]
+xor_step label above = (bit_xor label above, bit_xor label above)

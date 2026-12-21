@@ -1,15 +1,15 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# Don't regenerate an output with the compiler that it tests.
-program_test(
-    name = "conditions",
-    srcs = ["main.rs"],
-    output = "main.stdout",
     # It has forms that proofs don't support yet.
+    deps = ["//library/std"],
+    name = "conditions",
+    output = "main.stdout",
     proved = False,
     root = "main.rs",
-    deps = ["//library/std"],
+    srcs = ["main.rs"],
+# Copyright 2026 Anthropic PBC
+# Don't regenerate an output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//tests:defs.bzl", "program_test")
+program_test(

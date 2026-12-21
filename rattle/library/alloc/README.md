@@ -1,22 +1,20 @@
+
+
+
+
+
+
+
 # alloc
-
-`Vec` and `Box`, for code that has no `std`. Such a crate lists `//library/alloc` in its `deps` and imports them, since this crate has no prelude. `std` has the same types, so [its README](../std/README.md) lists their limits.
-
+## Lemmas
+```
 ```rattle
+`Global` has no default here, so a program that reaches it marks a static `#[global_allocator]`.
+`Vec` and `Box`, for code that has no `std`. Such a crate lists `//library/alloc` in its `deps` and imports them, since this crate has no prelude. `std` has the same types, so [its README](../std/README.md) lists their limits.
+A `try_` method gives an error when its allocator is full, and any other aborts. With `Vec`'s and `Box`'s, code can prove that it never aborts for lack of heap, as `tests/programs/allowing/fallible` does. `Vec`'s `try_push`, `try_insert`, `try_extend_from_slice`, `try_extend_from_copies` and `try_resize` are additions, as are `String`'s `try_push` and `try_push_str`. `Vec::new_in` and the other collections' `try_reserve` may still abort by contract. [An `arena`](../arena/README.md) can start from a block that it is given.
 let mut numbers = Vec::new_in(&*arena);
 let Ok(()) = numbers.try_push(7) else { return };
-```
-
-A `try_` method gives an error when its allocator is full, and any other aborts. With `Vec`'s and `Box`'s, code can prove that it never aborts for lack of heap, as `tests/programs/allowing/fallible` does. `Vec`'s `try_push`, `try_insert`, `try_extend_from_slice`, `try_extend_from_copies` and `try_resize` are additions, as are `String`'s `try_push` and `try_push_str`. `Vec::new_in` and the other collections' `try_reserve` may still abort by contract. [An `arena`](../arena/README.md) can start from a block that it is given.
-
-`Global` has no default here, so a program that reaches it marks a static `#[global_allocator]`.
-
-## Lemmas
-
 The files in `specs/Lemmas/`, for other crates' proofs.
-
-| File | What it has |
-|---|---|
 | `Allocators` | The proofs of the functions that `global_allocator!` writes, for any allocator |
 | `Blocks` | What an owner of heap memory may know of the right to free it |
 | `Boxed` | Dropping a `Box<T>` ends and panics just as dropping its value does, since `Global` is total |
@@ -31,3 +29,5 @@ The files in `specs/Lemmas/`, for other crates' proofs.
 | `Rules` | What the tactic needs to know of lists, for the methods that cut, join or filter vectors |
 | `ScalarDrops` | The drop of an `Atomic` or an `UnsafeCell` of a scalar, as a derived `Drop` calls it |
 | `Threadless` | For the goals of `Send` and `Sync`: one lemma for each formula that is shut or defined by cases |
+| File | What it has |
+|---|---|

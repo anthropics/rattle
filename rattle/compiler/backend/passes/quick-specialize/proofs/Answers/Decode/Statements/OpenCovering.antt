@@ -1,17 +1,113 @@
+
+
+
+
+
+
+
+                  (opens.is, opens.arms),
+                (opens_fork _ _ _ _ _ _ _ known.since-count.result.len count))),
+                read.step adds)
+                read.targets, rw opens.is read.counts)
+              (known.borrow-open_switch.new, known.args.d.new)
+              (opens.is, opens.arms)),
+              (opens_switch known.args.d.old.targets _ tested (has_arms, is_few, sym count)
+              (rw (opens.arms, opens.is, known.len.ensures.value)
+              (tests_switch _ _ _ _ all (covers known.args.arm known.args.rest otherwise faults)
+              read.is_reachable (rw count at is_few) known.open_switch-arms.result
+            (bridge.beside known.len.result known.since-count.ensures.len)).0,
+            (bridge.beside known.len.result known.since-count.ensures.len)).0,
+            (by_arms _ _ _ _ all (inr (_, refl)) known.requires tested
+            (Statement-variants.Switch known.args.test (known.args.arm ∷ known.args.rest) otherwise)
+            opens_switch known.args.d.old.targets _ tested (has_arms, is_few, sym more)
+          longer, adds.count, known.len.ensures.value) in
+          longer, adds.count, known.len.ensures.value) in
+          refl))
+          refl))
+        ((simp known.len.ensures.value at
+        ((simp known.len.ensures.value at
+        (bridge.beside known.len.result known.since-count.ensures.fits)).0,
+        (bridge.beside known.len.result known.since-count.ensures.fits)).0,
+        (can_open_arm (
+        (known.faults.ensures.value known.if-faults.is))
+        (known.open_covering_arm.ensures.value known.args.d.new (known.args.b.old, known.args.d.old)
+        (record known.borrow-read_operand-2.new { store = known.borrow-read_covering_keys.new })
+        (record known.borrow-read_operand-2.new { store = known.borrow-read_covering_keys.new })
+        (stocked.continues.still _ (value_of read.whole.0))) in
+        (stocked.continues.still _ (value_of read.whole.0))) in
+        known.since-count.result.len =
+        known.since-count.result.len =
+      (simp known.len.ensures.value at
+      (simp known.len.ensures.value at
+      ap (λ (it : Store). length it.arms) adds.is
+      ap (λ (it : Store). length it.arms) adds.is
+      known.open_covering.ensures.value known.args.otherwise
+      longer, adds.count) in
+      longer, adds.count) in
+      omega only
+      omega only
+      omega only (count, some_arms all) in
+      one_value
+      one_value
+      rw (count, known.len.ensures.value) (switch_has_arms _ _ can adds) in
+      rw (count, known.len.ensures.value) (switch_has_arms _ _ can adds) in
+      simp known.len.ensures.value
+      simp known.len.ensures.value
+      sym known.clone-rest.ensures.value
+      ∙ (rw known.in-Some.is at known.next.ensures.value.lower) in
+      ∙ length-append known.borrow-read_operand-2.new.store.arms adds.arms in
+      ∙ length-append known.borrow-read_operand-2.new.store.arms adds.arms in
+    bridge.but known.len.result (
+    bridge.but known.len.result (
+    can_open_arm, opens_switch, switch_has_arms, with_arms
+    goal.decode-statements-open_any_switch-returns-in-Some-goal
+    goal.decode-statements-open_covering-open_covering_arm-requires-goal
+    goal.decode-statements-open_covering-read_operand-requires-goal
+    goal.decode-statements-open_covering_arm-next_arm-more-requires-goal
+    goal.decode-statements-open_covering_arm-returns-goal
+    let adds = rw known.clone.ensures.value at known.read_covering_keys.ensures.value in
+    let adds = rw known.clone.ensures.value at known.read_covering_keys.ensures.value in
+    let all = covering known.args.arm known.args.rest in
+    let all = covering known.args.arm known.args.rest in
+    let can = read.whole.0.continues.can in
+    let can = read.whole.0.continues.can in
+    let count : known.since-count.result.len ≡ arm_count all =
+    let count : known.since-count.result.len ≡ arm_count all =
+    let has_arms : HasArms (tables_of known.borrow-read_covering_keys.new) known.len.result
+    let has_arms : HasArms (tables_of known.borrow-read_covering_keys.new) known.len.result
+    let is_few : known.since-count.result.len < 2 ^ 32 = omega only (count,
+    let is_few : known.since-count.result.len < 2 ^ 32 = omega only (count,
+    let longer =
+    let longer =
+    let more : known.since-count.result.len ≡ suc (arm_count all - 1) =
+    let opens = known.open_switch-arms.ensures in
+    let opens = known.open_switch-arms.ensures in
+    let parts : known.args.keyed ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+    let read = known.read_operand.ensures in
+    let read = known.read_operand.ensures in
+    let stocked = with_arms known.borrow-read_covering_keys.new all can adds in
+    let stocked = with_arms known.borrow-read_covering_keys.new all can adds in
+    let tested = giving _ (then read.whole.0 stocked) (
+    let tested = giving _ (then read.whole.0 stocked) (
+    rw parts (
+  | inl way ↦ grind (usual, elements)
+  | inr way ↦ grind (usual, elements)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod OpenCovering {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+]
+decode-statements-open_any_switch-returns-in-Some known =
+decode-statements-open_covering-open_covering_arm-requires known =
+decode-statements-open_covering-read_operand-requires known = search bounds
+decode-statements-open_covering-returns known = λ otherwise faults.
+decode-statements-open_covering_arm-next_arm-more-requires known = search bounds
+decode-statements-open_covering_arm-returns known = elim known.match-next.branch [
+from native.List use length, length-append
 from Prim.Native.Nat use suc, ◌-◌, ◌<◌, ◌^◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 from Rattle.mir.types use body-Statement as Statement-variants
-use Rattle.specializer.crate.needs {𝓁} as goal
 from Rattle.specializer.specs.Internal.Decoding use covering
 from Rattle.specializer.specs.Internal.Tables use tables_of
 from Rattle.specializer.specs.Lemmas.Decoding.Enclosing use
-    can_open_arm, opens_switch, switch_has_arms, with_arms
 from Rattle.specializer.specs.Lemmas.Decoding.Extending use giving, one_value, then, value_of
 from Rattle.specializer.specs.Lemmas.Decoding.Forking use covers, opens_fork, tests_switch
 from Rattle.specializer.specs.Lemmas.Decoding.Owing use by_arms
@@ -19,113 +115,17 @@ from Rattle.specializer.specs.Types.CodeStore use Store
 from Rattle.specializer_rules.specs.Decoded use arm_count
 from Rattle.specializer_rules.specs.Lemmas.Decoding.Branching use some_arms
 from Rattle.specializer_rules.specs.Moves use HasArms
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds, elements
-from native.List use length, length-append
 from std.List use ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
+mod OpenCovering {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 pub decode-statements-open_any_switch-returns-in-Some :
-    goal.decode-statements-open_any_switch-returns-in-Some-goal
-decode-statements-open_any_switch-returns-in-Some known =
-    let parts : known.args.keyed ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
-      sym known.clone-rest.ensures.value
-      ∙ (rw known.in-Some.is at known.next.ensures.value.lower) in
-    rw parts (
-      known.open_covering.ensures.value known.args.otherwise
-        (known.faults.ensures.value known.if-faults.is))
-
-pub decode-statements-open_covering-read_operand-requires :
-    goal.decode-statements-open_covering-read_operand-requires-goal
-decode-statements-open_covering-read_operand-requires known = search bounds
-
 pub decode-statements-open_covering-open_covering_arm-requires :
-    goal.decode-statements-open_covering-open_covering_arm-requires-goal
-decode-statements-open_covering-open_covering_arm-requires known =
-    let read = known.read_operand.ensures in
-    let opens = known.open_switch-arms.ensures in
-    let all = covering known.args.arm known.args.rest in
-    let adds = rw known.clone.ensures.value at known.read_covering_keys.ensures.value in
-    let longer =
-      ap (λ (it : Store). length it.arms) adds.is
-      ∙ length-append known.borrow-read_operand-2.new.store.arms adds.arms in
-    let count : known.since-count.result.len ≡ arm_count all =
-      omega only
-        ((simp known.len.ensures.value at
-            (bridge.beside known.len.result known.since-count.ensures.len)).0,
-          longer, adds.count, known.len.ensures.value) in
-    let is_few : known.since-count.result.len < 2 ^ 32 = omega only (count,
-      (simp known.len.ensures.value at
-        (bridge.beside known.len.result known.since-count.ensures.fits)).0,
-      longer, adds.count) in
-    let can = read.whole.0.continues.can in
-    let stocked = with_arms known.borrow-read_covering_keys.new all can adds in
-    let tested = giving _ (then read.whole.0 stocked) (
-      one_value
-        (record known.borrow-read_operand-2.new { store = known.borrow-read_covering_keys.new })
-        (stocked.continues.still _ (value_of read.whole.0))) in
-    let has_arms : HasArms (tables_of known.borrow-read_covering_keys.new) known.len.result
-        known.since-count.result.len =
-      rw (count, known.len.ensures.value) (switch_has_arms _ _ can adds) in
-    let more : known.since-count.result.len ≡ suc (arm_count all - 1) =
-      omega only (count, some_arms all) in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (can_open_arm (
-            opens_switch known.args.d.old.targets _ tested (has_arms, is_few, sym more)
-              (opens.is, opens.arms)),
-          refl))
-
+pub decode-statements-open_covering-read_operand-requires :
 pub decode-statements-open_covering-returns : goal.decode-statements-open_covering-returns-goal
-decode-statements-open_covering-returns known = λ otherwise faults.
-    let read = known.read_operand.ensures in
-    let opens = known.open_switch-arms.ensures in
-    let all = covering known.args.arm known.args.rest in
-    let adds = rw known.clone.ensures.value at known.read_covering_keys.ensures.value in
-    let longer =
-      ap (λ (it : Store). length it.arms) adds.is
-      ∙ length-append known.borrow-read_operand-2.new.store.arms adds.arms in
-    let count : known.since-count.result.len ≡ arm_count all =
-      omega only
-        ((simp known.len.ensures.value at
-            (bridge.beside known.len.result known.since-count.ensures.len)).0,
-          longer, adds.count, known.len.ensures.value) in
-    let is_few : known.since-count.result.len < 2 ^ 32 = omega only (count,
-      (simp known.len.ensures.value at
-        (bridge.beside known.len.result known.since-count.ensures.fits)).0,
-      longer, adds.count) in
-    let can = read.whole.0.continues.can in
-    let stocked = with_arms known.borrow-read_covering_keys.new all can adds in
-    let tested = giving _ (then read.whole.0 stocked) (
-      one_value
-        (record known.borrow-read_operand-2.new { store = known.borrow-read_covering_keys.new })
-        (stocked.continues.still _ (value_of read.whole.0))) in
-    let has_arms : HasArms (tables_of known.borrow-read_covering_keys.new) known.len.result
-        known.since-count.result.len =
-      rw (count, known.len.ensures.value) (switch_has_arms _ _ can adds) in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (known.open_covering_arm.ensures.value known.args.d.new (known.args.b.old, known.args.d.old)
-            (Statement-variants.Switch known.args.test (known.args.arm ∷ known.args.rest) otherwise)
-            (by_arms _ _ _ _ all (inr (_, refl)) known.requires tested
-              (tests_switch _ _ _ _ all (covers known.args.arm known.args.rest otherwise faults)
-                read.step adds)
-              read.is_reachable (rw count at is_few) known.open_switch-arms.result
-              (known.borrow-open_switch.new, known.args.d.new)
-              (opens_switch known.args.d.old.targets _ tested (has_arms, is_few, sym count)
-                  (opens.is, opens.arms),
-                read.targets, rw opens.is read.counts)
-              (rw (opens.arms, opens.is, known.len.ensures.value)
-                (opens_fork _ _ _ _ _ _ _ known.since-count.result.len count))),
-          refl))
-
 pub decode-statements-open_covering_arm-next_arm-more-requires :
-    goal.decode-statements-open_covering_arm-next_arm-more-requires-goal
-decode-statements-open_covering_arm-next_arm-more-requires known = search bounds
-
 pub decode-statements-open_covering_arm-returns :
-    goal.decode-statements-open_covering_arm-returns-goal
-decode-statements-open_covering_arm-returns known = elim known.match-next.branch [
-  | inl way ↦ grind (usual, elements)
-  | inr way ↦ grind (usual, elements)
-]
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.specializer.crate.needs {𝓁} as goal

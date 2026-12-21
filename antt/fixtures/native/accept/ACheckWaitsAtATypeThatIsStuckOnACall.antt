@@ -1,88 +1,88 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.5 "A check waits for its type": forms that go by the head of their type are admitted at a type
--- that is stuck on a native call over a blank, once a later argument decides the blank.
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
 
-data Tag (n : ℕ) : Type 0 where
-  tag : Tag n
 
-data List (A : Type 0) : Type 0 where
-  [] : List A
-  cons : A → List A → List A
 
-record R : Type 0 where
-  a : ℕ
 
-abbrev After : Type 0 → ℕ → Type 0
-After A zero = Tag 0
-After A (suc k) = A
 
-abbrev f : (A : Type 0) {n : ℕ} → After A (n + 1) → Tag n → ℕ
-f A x t = 0
 
-abbrev kept : {n : ℕ} → After (ℕ × ℕ) (n + 1) → Tag n → After (ℕ × ℕ) (n + 1)
-kept x t = x
 
-abbrev kept-is : (t : Tag 2) → Id ℕ (kept (1, 2) t).1 2
-kept-is t = refl
 
-abbrev tuple : Tag 2 → ℕ
-tuple t = f (ℕ × ℕ) (1, 2) t
 
-abbrev function : Tag 2 → ℕ
-function t = f (ℕ → ℕ) (λ x. x) t
 
-abbrev fields : Tag 2 → ℕ
-fields t = f R (record { a = 1 }) t
 
-abbrev section : Tag 2 → ℕ
-section t = f (ℕ → ℕ) (3 +◌) t
 
-abbrev constructor : Tag 2 → ℕ
-constructor t = f (List ℕ) (cons 1 []) t
 
-abbrev number : Tag 2 → ℕ
-number t = f ℕ 3 t
 
-abbrev one : Tag 2 → ℕ
-one t = f ℕ 1 t
 
-abbrev short : Tag 2 → ℕ
-short t = g ℕ suc t
-  where
+
+
+
+
+
+
+
+
+
+
     g : (A : Type 0) {n : ℕ} → (ℕ → After A (n + 1)) → Tag n → ℕ
     g A x u = 0
-
-abbrev with : (A : Type 0) {n : ℕ} → (After A (n + 1) → ℕ) → Tag n → ℕ
-with A k t = 0
-
-abbrev projected : Tag 2 → ℕ
-projected t = with (ℕ × ℕ) (λ p. p.0) t
-
-abbrev applied : Tag 2 → ℕ
-applied t = with (ℕ → ℕ) (λ k. k 3) t
-
-abbrev matched : Tag 2 → ℕ
-matched t = with (List ℕ) (λ l. elim l as (λ _. ℕ) [ [] ↦ 0 | cons x _ ↦ x ]) t
-
-abbrev opened : Tag 2 → ℕ
-opened t = with (ℕ × ℕ) (λ (a, b). a) t
-
+  [] : List A
+  a : ℕ
+  cons : A → List A → List A
+  tag : Tag n
+  where
+-- Copyright 2026 Anthropic PBC
+-- docs/elaborator/s4 §4.5 "A check waits for its type": forms that go by the head of their type are admitted at a type
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- that is stuck on a native call over a blank, once a later argument decides the blank.
 -- these two don't wait: what they read decides the blank
-abbrev h : {n : ℕ} → (Tag n → After R (n + 1)) → ℕ
-h k = 0
-
-abbrev update : ℕ
-update = h (λ t. record (let u : Tag 2 = t in record { a = 0 }) { a = 1 })
-
-abbrev U : ℕ → Type 1
-U zero = Type 0
-U (suc k) = Type 0
-
+abbrev After : Type 0 → ℕ → Type 0
+abbrev applied : Tag 2 → ℕ
+abbrev constructor : Tag 2 → ℕ
+abbrev f : (A : Type 0) {n : ℕ} → After A (n + 1) → Tag n → ℕ
 abbrev family : {n : ℕ} → (Tag n → U (n + 1)) → ℕ
-family k = 0
-
+abbrev fields : Tag 2 → ℕ
+abbrev function : Tag 2 → ℕ
+abbrev h : {n : ℕ} → (Tag n → After R (n + 1)) → ℕ
+abbrev kept : {n : ℕ} → After (ℕ × ℕ) (n + 1) → Tag n → After (ℕ × ℕ) (n + 1)
+abbrev kept-is : (t : Tag 2) → Id ℕ (kept (1, 2) t).1 2
+abbrev matched : Tag 2 → ℕ
+abbrev number : Tag 2 → ℕ
+abbrev one : Tag 2 → ℕ
+abbrev opened : Tag 2 → ℕ
+abbrev projected : Tag 2 → ℕ
+abbrev section : Tag 2 → ℕ
+abbrev short : Tag 2 → ℕ
 abbrev small : (Tag 2 → Type 0) → ℕ → ℕ
+abbrev tuple : Tag 2 → ℕ
+abbrev U : ℕ → Type 1
+abbrev update : ℕ
+abbrev with : (A : Type 0) {n : ℕ} → (After A (n + 1) → ℕ) → Tag n → ℕ
+After A (suc k) = A
+After A zero = Tag 0
+applied t = with (ℕ → ℕ) (λ k. k 3) t
+constructor t = f (List ℕ) (cons 1 []) t
+data List (A : Type 0) : Type 0 where
+data Tag (n : ℕ) : Type 0 where
+f A x t = 0
+family k = 0
+fields t = f R (record { a = 1 }) t
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
+function t = f (ℕ → ℕ) (λ x. x) t
+h k = 0
+kept x t = x
+kept-is t = refl
+matched t = with (List ℕ) (λ l. elim l as (λ _. ℕ) [ [] ↦ 0 | cons x _ ↦ x ]) t
+number t = f ℕ 3 t
+one t = f ℕ 1 t
+opened t = with (ℕ × ℕ) (λ (a, b). a) t
+projected t = with (ℕ × ℕ) (λ p. p.0) t
+record R : Type 0 where
+section t = f (ℕ → ℕ) (3 +◌) t
+short t = g ℕ suc t
 small F m = family (λ t. F t → elim m [ zero ↦ ℕ | suc _ ↦ ℕ ])
+tuple t = f (ℕ × ℕ) (1, 2) t
+U (suc k) = Type 0
+U zero = Type 0
+update = h (λ t. record (let u : Tag 2 = t in record { a = 0 }) { a = 1 })
+with A k t = 0

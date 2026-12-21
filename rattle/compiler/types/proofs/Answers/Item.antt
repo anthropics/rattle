@@ -1,867 +1,867 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Item {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Signature
-pub mod Prune
-pub mod Parameters
-pub mod Members
-pub mod ImplItemWithWitnesses
-pub mod ImplEncodeForVisibilityEncode
-pub mod ImplEncodeForVisibilityDecode
-pub mod ImplEncodeForTraitEncode
-pub mod Generics
-pub mod Fits
-pub mod Edit
-from Prim.Native.Nat use ◌-◌
-from Rattle.encoding.specs.Lemmas.Rules use
-    Reads-bind, Reads-bind_fails, Reads-return, Writes-bind, Writes-return, formats, read-bind,
-    read-fail, read-return
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.types.crate.needs {𝓁} as goal
-from Rattle.types.specs.Lemmas.Fitting use agrees, fits_is_exact
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl
 
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode known =
-    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
 
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-2 :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-2-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode-2 known =
-    bridge.but known.args.input.new (
-      simp known.end-input
-        (Reads-bind _
-            (rw known.in_ok-decode.is at (
-              (simp known.end-input at
-                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-            (Reads-bind_fails _ (rw known.in_err-decode-2.is at known.decode-2.ensures.value)
-              (grind (usual, formats))),
-          refl))
 
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-3 :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-3-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode-3 known =
-    bridge.but known.args.input.new (
-      simp known.end-input
-        (Reads-bind _
-            (rw known.in_ok-decode.is at (
-              (simp known.end-input at
-                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-              Reads-bind_fails _ (rw known.in_err-decode-3.is at known.decode-3.ensures.value)
-                (grind (usual, formats)))),
-          refl))
 
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-4 :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-4-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode-4 known =
-    bridge.but known.args.input.new (
-      simp known.end-input
-        (Reads-bind _
-            (rw known.in_ok-decode.is at (
-              (simp known.end-input at
-                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-                Reads-bind_fails _ (rw known.in_err-decode-4.is at known.decode-4.ensures.value)
-                  (grind (usual, formats))))),
-          refl))
 
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-5 :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-5-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode-5 known =
-    bridge.but known.args.input.new (
-      simp known.end-input
-        (Reads-bind _
-            (rw known.in_ok-decode.is at (
-              (simp known.end-input at
-                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                  Reads-bind_fails _ (rw known.in_err-decode-5.is at known.decode-5.ensures.value)
-                    (grind (usual, formats)))))),
-          refl))
 
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-6 :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-6-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode-6 known =
-    bridge.but known.args.input.new (
-      simp known.end-input
-        (Reads-bind _
-            (rw known.in_ok-decode.is at (
-              (simp known.end-input at
-                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                    Reads-bind_fails _ (rw known.in_err-decode-6.is at known.decode-6.ensures.value)
-                      (grind (usual, formats))))))),
-          refl))
 
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-7 :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-7-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode-7 known =
-    bridge.but known.args.input.new (
-      simp known.end-input
-        (Reads-bind _
-            (rw known.in_ok-decode.is at (
-              (simp known.end-input at
-                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                      Reads-bind_fails _
-                        (rw known.in_err-decode-7.is at known.decode-7.ensures.value)
-                        (grind (usual, formats)))))))),
-          refl))
 
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-8 :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-8-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode-8 known =
-    bridge.but known.args.input.new (
-      simp known.end-input
-        (Reads-bind _
-            (rw known.in_ok-decode.is at (
-              (simp known.end-input at
-                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                      Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                        Reads-bind_fails _
-                          (rw known.in_err-decode-8.is at known.decode-8.ensures.value)
-                          (grind (usual, formats))))))))),
-          refl))
 
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-9 :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-9-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode-9 known =
-    bridge.but known.args.input.new (
-      simp known.end-input
-        (Reads-bind _
-            (rw known.in_ok-decode.is at (
-              (simp known.end-input at
-                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                      Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                        Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                          Reads-bind_fails _
-                            (rw known.in_err-decode-9.is at known.decode-9.ensures.value)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                             (grind (usual, formats)))))))))),
-          refl))
-
-pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-10 :
-    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-10-goal
-item-impl-Encode-for-Generics-decode-returns-in_err-decode-10 known =
-    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
-      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
-                      Reads-bind_fails _
-                        (rw known.in_err-decode-10.is at known.decode-10.ensures.value)
-                        (grind (usual, formats)))))))))))
-
-pub item-impl-Encode-for-Generics-decode-returns :
-    goal.item-impl-Encode-for-Generics-decode-returns-goal
-item-impl-Encode-for-Generics-decode-returns known =
-    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
-      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
-                      Reads-bind _ (rw known.in_ok-decode-10.is at known.decode-10.ensures.value)
-                        (Reads-return _ grind_qf grind_qf))))))))))
-
-pub item-impl-Encode-for-Generics-encode-returns :
-    goal.item-impl-Encode-for-Generics-encode-returns-goal
-item-impl-Encode-for-Generics-encode-returns known = Writes-bind _ known.encode.ensures.value (
-    Writes-bind _ known.encode-2.ensures.value (
-      Writes-bind _ known.encode-3.ensures.value (
-        Writes-bind _ known.encode-4.ensures.value (
-          Writes-bind _ known.encode-5.ensures.value (
-            Writes-bind _ known.encode-6.ensures.value (
-              Writes-bind _ known.encode-7.ensures.value (
-                Writes-bind _ known.encode-8.ensures.value (
-                  Writes-bind _ known.encode-9.ensures.value (
-                    Writes-bind _ known.encode-10.ensures.value (Writes-return _ refl refl))))))))))
-
-pub item-impl-Encode-for-GhostMembers-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-GhostMembers-decode-returns-in_err-decode-goal
-item-impl-Encode-for-GhostMembers-decode-returns-in_err-decode known =
-    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
-
-pub item-impl-Encode-for-GhostMembers-decode-returns :
-    goal.item-impl-Encode-for-GhostMembers-decode-returns-goal
-item-impl-Encode-for-GhostMembers-decode-returns known =
-    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
-
-pub item-impl-Encode-for-GhostMembers-encode-returns :
-    goal.item-impl-Encode-for-GhostMembers-encode-returns-goal
-item-impl-Encode-for-GhostMembers-encode-returns known = grind formats
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind_fails _
-          (rw known.in_err-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          grind_qf,
-        refl))
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode-2 :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-2-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode-2 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind_fails _ (rw known.in_err-decode-2.is at known.decode-2.ensures.value)
-            grind_qf),
-        refl))
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode-3 :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-3-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode-3 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind_fails _ (rw known.in_err-decode-3.is at known.decode-3.ensures.value)
-              grind_qf)),
-        refl))
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode-4 :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-4-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode-4 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind_fails _ (rw known.in_err-decode-4.is at known.decode-4.ensures.value)
-                grind_qf))),
-        refl))
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode-5 :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-5-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode-5 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind_fails _ (rw known.in_err-decode-5.is at known.decode-5.ensures.value)
-                  grind_qf)))),
-        refl))
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode-6 :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-6-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode-6 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind_fails _ (rw known.in_err-decode-6.is at known.decode-6.ensures.value)
-                    grind_qf))))),
-        refl))
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode-7 :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-7-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode-7 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                    Reads-bind_fails _ (rw known.in_err-decode-7.is at known.decode-7.ensures.value)
-                      grind_qf)))))),
-        refl))
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode-8 :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-8-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode-8 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                      Reads-bind_fails _
-                        (rw known.in_err-decode-8.is at known.decode-8.ensures.value)
-                        grind_qf))))))),
-        refl))
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode-9 :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-9-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode-9 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                      Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                        Reads-bind_fails _
+                            (rw known.in_err-decode-9.is at known.decode-9.ensures.value)
+                          (grind (usual, formats))))))))),
+                          (rw known.in_err-decode-8.is at known.decode-8.ensures.value)
                           (rw known.in_err-decode-9.is at known.decode-9.ensures.value)
                           grind_qf)))))))),
-        refl))
-
-pub item-impl-Encode-for-Header-decode-returns-in_err-decode-10 :
-    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-10-goal
-item-impl-Encode-for-Header-decode-returns-in_err-decode-10 known =
-    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
-      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
-                      Reads-bind_fails _
-                        (rw known.in_err-decode-10.is at known.decode-10.ensures.value)
-                        grind_qf)))))))))
-
-pub item-impl-Encode-for-Header-decode-returns :
-    goal.item-impl-Encode-for-Header-decode-returns-goal
-item-impl-Encode-for-Header-decode-returns known =
-    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
-      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
-                      Reads-bind _ (rw known.in_ok-decode-10.is at known.decode-10.ensures.value)
+                          Reads-bind_fails _
+                        (grind (usual, formats)))))))))))
+                        (grind (usual, formats)))))))),
+                        (Reads-return _ grind_qf grind_qf))))))))))
                         (Reads-return _ refl refl))))))))))
-
-pub item-impl-Encode-for-Header-encode-returns :
-    goal.item-impl-Encode-for-Header-encode-returns-goal
-item-impl-Encode-for-Header-encode-returns known = Writes-bind _ known.encode.ensures.value (
-    Writes-bind _ known.encode-2.ensures.value (
-      Writes-bind _ known.encode-3.ensures.value (
-        Writes-bind _ known.encode-4.ensures.value (
-          Writes-bind _ known.encode-5.ensures.value (
-            Writes-bind _ known.encode-6.ensures.value (
-              Writes-bind _ known.encode-7.ensures.value (
-                Writes-bind _ known.encode-8.ensures.value (
-                  Writes-bind _ known.encode-9.ensures.value (
-                    Writes-bind _ known.encode-10.ensures.value (Writes-return _ refl refl))))))))))
-
-pub item-impl-Encode-for-Impl-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-goal
-item-impl-Encode-for-Impl-decode-returns-in_err-decode known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind_fails _
-          (rw known.in_err-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          grind_qf,
-        refl))
-
-pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-2 :
-    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-2-goal
-item-impl-Encode-for-Impl-decode-returns-in_err-decode-2 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind_fails _ (rw known.in_err-decode-2.is at known.decode-2.ensures.value)
-            grind_qf),
-        refl))
-
-pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-3 :
-    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-3-goal
-item-impl-Encode-for-Impl-decode-returns-in_err-decode-3 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind_fails _ (rw known.in_err-decode-3.is at known.decode-3.ensures.value)
-              grind_qf)),
-        refl))
-
-pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-4 :
-    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-4-goal
-item-impl-Encode-for-Impl-decode-returns-in_err-decode-4 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind_fails _ (rw known.in_err-decode-4.is at known.decode-4.ensures.value)
-                grind_qf))),
-        refl))
-
-pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-5 :
-    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-5-goal
-item-impl-Encode-for-Impl-decode-returns-in_err-decode-5 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind_fails _ (rw known.in_err-decode-5.is at known.decode-5.ensures.value)
-                  grind_qf)))),
-        refl))
-
-pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-6 :
-    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-6-goal
-item-impl-Encode-for-Impl-decode-returns-in_err-decode-6 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind_fails _ (rw known.in_err-decode-6.is at known.decode-6.ensures.value)
-                    grind_qf))))),
-        refl))
-
-pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-7 :
-    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-7-goal
-item-impl-Encode-for-Impl-decode-returns-in_err-decode-7 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                    Reads-bind_fails _ (rw known.in_err-decode-7.is at known.decode-7.ensures.value)
-                      grind_qf)))))),
-        refl))
-
-pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-8 :
-    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-8-goal
-item-impl-Encode-for-Impl-decode-returns-in_err-decode-8 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                      Reads-bind_fails _
+                        (rw known.in_err-decode-10.is at known.decode-10.ensures.value)
+                        (rw known.in_err-decode-10.is at known.decode-10.ensures.value)
+                        (rw known.in_err-decode-7.is at known.decode-7.ensures.value)
                         (rw known.in_err-decode-8.is at known.decode-8.ensures.value)
+                        (rw known.in_err-decode-8.is at known.decode-8.ensures.value)
+                        (rw known.in_err-decode-8.is at known.decode-8.ensures.value)
+                        grind_qf)))))))))
                         grind_qf))))))),
-        refl))
-
-pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-9 :
-    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-9-goal
-item-impl-Encode-for-Impl-decode-returns-in_err-decode-9 known =
-    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
-      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                    Reads-bind_fails _ (rw known.in_err-decode-9.is at known.decode-9.ensures.value)
-                      grind_qf))))))))
-
-pub item-impl-Encode-for-Impl-decode-returns : goal.item-impl-Encode-for-Impl-decode-returns-goal
-item-impl-Encode-for-Impl-decode-returns known =
-    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
-      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value)
+                        grind_qf))))))),
+                        grind_qf))))))),
+                        Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                        Reads-bind_fails _
+                        Reads-bind_fails _
+                      (grind (usual, formats))))))),
                       (Reads-return _ refl refl)))))))))
-
-pub item-impl-Encode-for-Impl-encode-returns : goal.item-impl-Encode-for-Impl-encode-returns-goal
-item-impl-Encode-for-Impl-encode-returns known = Writes-bind _ known.encode.ensures.value (
-    Writes-bind _ known.encode-2.ensures.value (
-      Writes-bind _ known.encode-3.ensures.value (
-        Writes-bind _ known.encode-4.ensures.value (
-          Writes-bind _ known.encode-5.ensures.value (
-            Writes-bind _ known.encode-6.ensures.value (
-              Writes-bind _ known.encode-7.ensures.value (
-                Writes-bind _ known.encode-8.ensures.value
+                      (Reads-return _ refl refl)))))))))
+                      grind_qf))))))))
+                      grind_qf))))))))
+                      grind_qf)))))),
+                      grind_qf)))))),
+                      grind_qf)))))),
+                      Reads-bind _ (rw known.in_ok-decode-10.is at known.decode-10.ensures.value)
+                      Reads-bind _ (rw known.in_ok-decode-10.is at known.decode-10.ensures.value)
+                      Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                      Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                      Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                      Reads-bind_fails _
+                      Reads-bind_fails _
+                      Reads-bind_fails _
+                      Reads-bind_fails _
+                      Reads-bind_fails _
+                      Reads-bind_fails _
+                    (grind (usual, formats)))))),
+                    grind_qf))))),
+                    grind_qf))))),
+                    grind_qf))))),
+                    Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value)
+                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value)
+                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
+                    Reads-bind_fails _ (rw known.in_err-decode-6.is at known.decode-6.ensures.value)
+                    Reads-bind_fails _ (rw known.in_err-decode-7.is at known.decode-7.ensures.value)
+                    Reads-bind_fails _ (rw known.in_err-decode-7.is at known.decode-7.ensures.value)
+                    Reads-bind_fails _ (rw known.in_err-decode-7.is at known.decode-7.ensures.value)
+                    Reads-bind_fails _ (rw known.in_err-decode-9.is at known.decode-9.ensures.value)
+                    Reads-bind_fails _ (rw known.in_err-decode-9.is at known.decode-9.ensures.value)
+                    Writes-bind _ known.encode-10.ensures.value (Writes-return _ refl refl))))))))))
+                    Writes-bind _ known.encode-10.ensures.value (Writes-return _ refl refl))))))))))
+                  (grind (usual, formats))))),
                   (Writes-bind _ known.encode-9.ensures.value (Writes-return _ refl refl)))))))))
-
-pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-goal
-item-impl-Encode-for-Initializer-decode-returns-in_err-decode known =
-    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
-
-pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-2 :
-    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-2-goal
-item-impl-Encode-for-Initializer-decode-returns-in_err-decode-2 known = grind formats
-
-pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-3 :
-    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-3-goal
-item-impl-Encode-for-Initializer-decode-returns-in_err-decode-3 known = grind formats
-
-pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-4 :
-    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-4-goal
-item-impl-Encode-for-Initializer-decode-returns-in_err-decode-4 known =
-    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
-
-pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-5 :
-    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-5-goal
-item-impl-Encode-for-Initializer-decode-returns-in_err-decode-5 known = grind formats
-
-pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-6 :
-    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-6-goal
-item-impl-Encode-for-Initializer-decode-returns-in_err-decode-6 known = grind formats
-
-pub item-impl-Encode-for-Initializer-decode-returns :
-    goal.item-impl-Encode-for-Initializer-decode-returns-goal
-item-impl-Encode-for-Initializer-decode-returns known = grind formats
-
-pub item-impl-Encode-for-Initializer-encode-returns :
-    goal.item-impl-Encode-for-Initializer-encode-returns-goal
-item-impl-Encode-for-Initializer-encode-returns known = grind formats
-
-pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-goal
-item-impl-Encode-for-ItemKind-decode-returns-in_err-decode known =
-    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
-
-pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-2 :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-2-goal
-item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-2 known = grind formats
-
-pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-3 :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-3-goal
-item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-3 known = grind formats
-
-pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-4 :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-4-goal
-item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-4 known = grind formats
-
-pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-5 :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-5-goal
-item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-5 known = grind formats
-
-pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-6 :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-6-goal
-item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-6 known = grind formats
-
-pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-7 :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-7-goal
-item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-7 known = grind formats
-
-pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-8 :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-8-goal
-item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-8 known = grind formats
-
-pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-9 :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-9-goal
-item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-9 known = grind formats
-
-pub item-impl-Encode-for-ItemKind-decode-returns :
-    goal.item-impl-Encode-for-ItemKind-decode-returns-goal
-item-impl-Encode-for-ItemKind-decode-returns known = grind formats
-
-pub item-impl-Encode-for-ItemKind-encode-returns :
-    goal.item-impl-Encode-for-ItemKind-encode-returns-goal
-item-impl-Encode-for-ItemKind-encode-returns known = grind formats
-
-pub item-impl-Encode-for-Item-decode-returns-in_err-header :
-    goal.item-impl-Encode-for-Item-decode-returns-in_err-header-goal
-item-impl-Encode-for-Item-decode-returns-in_err-header known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind_fails _
-          (rw known.in_err-header.is at (
-            (simp known.end-input at
+                  grind_qf)))),
+                  grind_qf)))),
+                  grind_qf)))),
+                  Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
+                  Reads-bind_fails _ (rw known.in_err-decode-5.is at known.decode-5.ensures.value)
+                  Reads-bind_fails _ (rw known.in_err-decode-6.is at known.decode-6.ensures.value)
+                  Reads-bind_fails _ (rw known.in_err-decode-6.is at known.decode-6.ensures.value)
+                  Reads-bind_fails _ (rw known.in_err-decode-6.is at known.decode-6.ensures.value)
+                  Writes-bind _ known.encode-9.ensures.value (
+                  Writes-bind _ known.encode-9.ensures.value (
+                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+                (grind (usual, formats)))),
+                grind_qf))),
+                grind_qf))),
+                grind_qf))),
+                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                Reads-bind_fails _ (rw known.in_err-decode-4.is at known.decode-4.ensures.value)
+                Reads-bind_fails _ (rw known.in_err-decode-5.is at known.decode-5.ensures.value)
+                Reads-bind_fails _ (rw known.in_err-decode-5.is at known.decode-5.ensures.value)
+                Reads-bind_fails _ (rw known.in_err-decode-5.is at known.decode-5.ensures.value)
+                Writes-bind _ known.encode-8.ensures.value
+                Writes-bind _ known.encode-8.ensures.value (
+                Writes-bind _ known.encode-8.ensures.value (
               (bridge.beside known.args.input.new known.decode-header.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+              (grind (usual, formats))),
+              (simp known.end-input at
+              (simp known.end-input at
+              (simp known.end-input at
+              (simp known.end-input at
+              (simp known.end-input at
+              (simp known.end-input at
+              (simp known.end-input at
+              (simp known.end-input at
+              grind_qf)),
+              grind_qf)),
+              grind_qf)),
+              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+              Reads-bind_fails _ (rw known.in_err-decode-3.is at known.decode-3.ensures.value)
+              Reads-bind_fails _ (rw known.in_err-decode-4.is at known.decode-4.ensures.value)
+              Reads-bind_fails _ (rw known.in_err-decode-4.is at known.decode-4.ensures.value)
+              Reads-bind_fails _ (rw known.in_err-decode-4.is at known.decode-4.ensures.value)
+              Writes-bind _ known.encode-7.ensures.value (
+              Writes-bind _ known.encode-7.ensures.value (
+              Writes-bind _ known.encode-7.ensures.value (
+            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+            (Reads-bind_fails _ (rw known.in_err-decode-2.is at known.decode-2.ensures.value)
+            (rw known.in_ok-decode.is at (
+            (rw known.in_ok-decode.is at (
+            (rw known.in_ok-decode.is at (
+            (rw known.in_ok-decode.is at (
+            (rw known.in_ok-decode.is at (
+            (rw known.in_ok-decode.is at (
+            (rw known.in_ok-decode.is at (
+            (rw known.in_ok-decode.is at (
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            (simp known.end-input at
+            grind_qf),
+            grind_qf),
+            grind_qf),
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+            Reads-bind_fails _ (rw known.in_err-decode-3.is at known.decode-3.ensures.value)
+            Reads-bind_fails _ (rw known.in_err-decode-3.is at known.decode-3.ensures.value)
+            Reads-bind_fails _ (rw known.in_err-decode-3.is at known.decode-3.ensures.value)
+            Writes-bind _ known.encode-6.ensures.value (
+            Writes-bind _ known.encode-6.ensures.value (
+            Writes-bind _ known.encode-6.ensures.value (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+          (Reads-bind_fails _ (rw known.in_err-decode-2.is at known.decode-2.ensures.value)
+          (Reads-bind_fails _ (rw known.in_err-decode-2.is at known.decode-2.ensures.value)
+          (Reads-bind_fails _ (rw known.in_err-decode-2.is at known.decode-2.ensures.value)
+          (rw known.in_err-decode.is at (
+          (rw known.in_err-decode.is at (
+          (rw known.in_err-decode.is at (
+          (rw known.in_err-header.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
+          (rw known.in_ok-decode.is at (
           grind_qf,
+          grind_qf,
+          grind_qf,
+          grind_qf,
+          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+          refl))
+          refl))
+          refl))
+          refl))
+          refl))
+          refl))
+          refl))
+          refl))
+          Writes-bind _ known.encode-5.ensures.value (
+          Writes-bind _ known.encode-5.ensures.value (
+          Writes-bind _ known.encode-5.ensures.value (
+        (Reads-bind _
+        (Reads-bind _
+        (Reads-bind _
+        (Reads-bind _
+        (Reads-bind _
+        (Reads-bind _
+        (Reads-bind _
+        (Reads-bind _
+        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
         refl))
-
-pub item-impl-Encode-for-Item-decode-returns-then-not-fits :
-    goal.item-impl-Encode-for-Item-decode-returns-then-not-fits-goal
-item-impl-Encode-for-Item-decode-returns-then-not-fits known =
-    let same = agrees known.in_ok-header.field-0 _ known.fits.ensures.value in
-    grind (read-bind, read-fail)
-
-pub item-impl-Encode-for-Item-decode-returns : goal.item-impl-Encode-for-Item-decode-returns-goal
-item-impl-Encode-for-Item-decode-returns known =
-    let same = agrees known.in_ok-header.field-0 _ known.fits.ensures.value in
-    grind (read-bind, read-return)
-
-pub item-impl-Encode-for-Item-encode-returns : goal.item-impl-Encode-for-Item-encode-returns-goal
-item-impl-Encode-for-Item-encode-returns known =
-    let own = known.deref-shared.result.now in
-    grind (formats, (fits_is_exact own.header).1 known.deref-shared.range-invariant.fits)
-
-pub item-impl-Encode-for-Origin-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-Origin-decode-returns-in_err-decode-goal
-item-impl-Encode-for-Origin-decode-returns-in_err-decode known =
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        refl))
+        Writes-bind _ known.encode-4.ensures.value (
+        Writes-bind _ known.encode-4.ensures.value (
+        Writes-bind _ known.encode-4.ensures.value (
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind _
+      (Reads-bind_fails _
+      (Reads-bind_fails _
+      (Reads-bind_fails _
+      (Reads-bind_fails _
+      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+      simp known.end-input
+      simp known.end-input
+      simp known.end-input
+      simp known.end-input
+      simp known.end-input
+      simp known.end-input
+      simp known.end-input
+      simp known.end-input
+      Writes-bind _ known.encode-3.ensures.value (
+      Writes-bind _ known.encode-3.ensures.value (
+      Writes-bind _ known.encode-3.ensures.value (
+    bridge.but known.args.input.new (
+    bridge.but known.args.input.new (
+    bridge.but known.args.input.new (
+    bridge.but known.args.input.new (
+    bridge.but known.args.input.new (
+    bridge.but known.args.input.new (
+    bridge.but known.args.input.new (
+    bridge.but known.args.input.new (
     bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
-
-pub item-impl-Encode-for-Origin-decode-returns-in_err-decode-2 :
-    goal.item-impl-Encode-for-Origin-decode-returns-in_err-decode-2-goal
-item-impl-Encode-for-Origin-decode-returns-in_err-decode-2 known = grind formats
-
-pub item-impl-Encode-for-Origin-decode-returns-in_err-decode-3 :
-    goal.item-impl-Encode-for-Origin-decode-returns-in_err-decode-3-goal
-item-impl-Encode-for-Origin-decode-returns-in_err-decode-3 known = grind formats
-
-pub item-impl-Encode-for-Origin-decode-returns-in_err-decode-4 :
-    goal.item-impl-Encode-for-Origin-decode-returns-in_err-decode-4-goal
-item-impl-Encode-for-Origin-decode-returns-in_err-decode-4 known = grind formats
-
-pub item-impl-Encode-for-Origin-decode-returns :
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+    goal.item-impl-Encode-for-Generics-decode-returns-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-10-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-2-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-3-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-4-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-5-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-6-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-7-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-8-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-9-goal
+    goal.item-impl-Encode-for-Generics-decode-returns-in_err-decode-goal
+    goal.item-impl-Encode-for-Generics-encode-returns-goal
+    goal.item-impl-Encode-for-GhostMembers-decode-returns-goal
+    goal.item-impl-Encode-for-GhostMembers-decode-returns-in_err-decode-goal
+    goal.item-impl-Encode-for-GhostMembers-encode-returns-goal
+    goal.item-impl-Encode-for-Header-decode-returns-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-10-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-2-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-3-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-4-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-5-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-6-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-7-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-8-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-9-goal
+    goal.item-impl-Encode-for-Header-decode-returns-in_err-decode-goal
+    goal.item-impl-Encode-for-Header-encode-returns-goal
+    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-2-goal
+    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-3-goal
+    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-4-goal
+    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-5-goal
+    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-6-goal
+    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-7-goal
+    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-8-goal
+    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-9-goal
+    goal.item-impl-Encode-for-Impl-decode-returns-in_err-decode-goal
+    goal.item-impl-Encode-for-Initializer-decode-returns-goal
+    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-2-goal
+    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-3-goal
+    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-4-goal
+    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-5-goal
+    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-6-goal
+    goal.item-impl-Encode-for-Initializer-decode-returns-in_err-decode-goal
+    goal.item-impl-Encode-for-Initializer-encode-returns-goal
+    goal.item-impl-Encode-for-Item-decode-returns-in_err-header-goal
+    goal.item-impl-Encode-for-Item-decode-returns-then-not-fits-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-2-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-3-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-4-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-5-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-6-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-7-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-8-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-9-goal
+    goal.item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-goal
+    goal.item-impl-Encode-for-ItemKind-encode-returns-goal
     goal.item-impl-Encode-for-Origin-decode-returns-goal
-item-impl-Encode-for-Origin-decode-returns known = grind formats
-
-pub item-impl-Encode-for-Origin-encode-returns :
+    goal.item-impl-Encode-for-Origin-decode-returns-in_err-decode-2-goal
+    goal.item-impl-Encode-for-Origin-decode-returns-in_err-decode-3-goal
+    goal.item-impl-Encode-for-Origin-decode-returns-in_err-decode-4-goal
+    goal.item-impl-Encode-for-Origin-decode-returns-in_err-decode-goal
     goal.item-impl-Encode-for-Origin-encode-returns-goal
-item-impl-Encode-for-Origin-encode-returns known = grind formats
-
-pub item-impl-Encode-for-Part-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-Part-decode-returns-in_err-decode-goal
-item-impl-Encode-for-Part-decode-returns-in_err-decode known = grind formats
-
-pub item-impl-Encode-for-Part-decode-returns-in_err-decode-2 :
     goal.item-impl-Encode-for-Part-decode-returns-in_err-decode-2-goal
-item-impl-Encode-for-Part-decode-returns-in_err-decode-2 known = grind formats
-
-pub item-impl-Encode-for-Part-decode-returns-in_err-decode-3 :
     goal.item-impl-Encode-for-Part-decode-returns-in_err-decode-3-goal
-item-impl-Encode-for-Part-decode-returns-in_err-decode-3 known = grind formats
-
-pub item-impl-Encode-for-Part-decode-returns-in_err-decode-4 :
     goal.item-impl-Encode-for-Part-decode-returns-in_err-decode-4-goal
-item-impl-Encode-for-Part-decode-returns-in_err-decode-4 known = grind formats
-
-pub item-impl-Encode-for-Part-decode-returns : goal.item-impl-Encode-for-Part-decode-returns-goal
-item-impl-Encode-for-Part-decode-returns known = elim known.match-decode.branch [
+    goal.item-impl-Encode-for-Part-decode-returns-in_err-decode-goal
+    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-2-goal
+    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-3-goal
+    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-4-goal
+    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-5-goal
+    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-6-goal
+    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-7-goal
+    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-8-goal
+    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-9-goal
+    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-goal
+    grind (formats, (fits_is_exact own.header).1 known.deref-shared.range-invariant.fits)
+    grind (read-bind, read-fail)
+    grind (read-bind, read-return)
+    let own = known.deref-shared.result.now in
+    let same = agrees known.in_ok-header.field-0 _ known.fits.ensures.value in
+    let same = agrees known.in_ok-header.field-0 _ known.fits.ensures.value in
+    read-fail, read-return
+    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
+    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
+    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
+    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
+    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
+    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
+    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
+    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
+    Reads-bind, Reads-bind_fails, Reads-return, Writes-bind, Writes-return, formats, read-bind,
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    simp known.end-input
+    Writes-bind _ known.encode-2.ensures.value (
+    Writes-bind _ known.encode-2.ensures.value (
+    Writes-bind _ known.encode-2.ensures.value (
   | inl way ↦ grind formats
+  | inl way ↦ grind formats
+  | inr (inl way) ↦ grind formats
   | inr (inl way) ↦ grind formats
   | inr (inr (inl way)) ↦ grind formats
   | inr (inr (inr way)) ↦ grind formats
-]
-
-pub item-impl-Encode-for-Part-encode-returns : goal.item-impl-Encode-for-Part-encode-returns-goal
-item-impl-Encode-for-Part-encode-returns known = elim known.match-self.branch [
-  | inl way ↦ grind formats
-  | inr (inl way) ↦ grind formats
   | inr (inr way) ↦ grind formats
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 ]
-
-pub item-impl-Encode-for-Trait-decode-returns-in_err-decode :
-    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-goal
-item-impl-Encode-for-Trait-decode-returns-in_err-decode known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind_fails _
-          (rw known.in_err-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          grind_qf,
-        refl))
-
-pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-2 :
-    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-2-goal
-item-impl-Encode-for-Trait-decode-returns-in_err-decode-2 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind_fails _ (rw known.in_err-decode-2.is at known.decode-2.ensures.value)
-            grind_qf),
-        refl))
-
-pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-3 :
-    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-3-goal
-item-impl-Encode-for-Trait-decode-returns-in_err-decode-3 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind_fails _ (rw known.in_err-decode-3.is at known.decode-3.ensures.value)
-              grind_qf)),
-        refl))
-
-pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-4 :
-    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-4-goal
-item-impl-Encode-for-Trait-decode-returns-in_err-decode-4 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind_fails _ (rw known.in_err-decode-4.is at known.decode-4.ensures.value)
-                grind_qf))),
-        refl))
-
-pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-5 :
-    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-5-goal
-item-impl-Encode-for-Trait-decode-returns-in_err-decode-5 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind_fails _ (rw known.in_err-decode-5.is at known.decode-5.ensures.value)
-                  grind_qf)))),
-        refl))
-
-pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-6 :
-    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-6-goal
-item-impl-Encode-for-Trait-decode-returns-in_err-decode-6 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind_fails _ (rw known.in_err-decode-6.is at known.decode-6.ensures.value)
-                    grind_qf))))),
-        refl))
-
-pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-7 :
-    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-7-goal
-item-impl-Encode-for-Trait-decode-returns-in_err-decode-7 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                    Reads-bind_fails _ (rw known.in_err-decode-7.is at known.decode-7.ensures.value)
-                      grind_qf)))))),
-        refl))
-
-pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-8 :
-    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-8-goal
-item-impl-Encode-for-Trait-decode-returns-in_err-decode-8 known = bridge.but known.args.input.new (
-    simp known.end-input
-      (Reads-bind _
-          (rw known.in_ok-decode.is at (
-            (simp known.end-input at
-              (bridge.beside known.args.input.new known.decode.ensures.value)).0))
-          (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                      Reads-bind_fails _
-                        (rw known.in_err-decode-8.is at known.decode-8.ensures.value)
-                        grind_qf))))))),
-        refl))
-
-pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-9 :
-    goal.item-impl-Encode-for-Trait-decode-returns-in_err-decode-9-goal
-item-impl-Encode-for-Trait-decode-returns-in_err-decode-9 known =
-    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
-      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                    Reads-bind_fails _ (rw known.in_err-decode-9.is at known.decode-9.ensures.value)
-                      grind_qf))))))))
-
-pub item-impl-Encode-for-Trait-decode-returns : goal.item-impl-Encode-for-Trait-decode-returns-goal
+]
+from Prim.Native.Nat use ◌-◌
+from Rattle.encoding.specs.Lemmas.Rules use
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.types.specs.Lemmas.Fitting use agrees, fits_is_exact
+from RattleGenerated.Prelude use ThisTarget
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl
+item-impl-Encode-for-Generics-decode-returns known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode-10 known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode-2 known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode-3 known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode-4 known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode-5 known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode-6 known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode-7 known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode-8 known =
+item-impl-Encode-for-Generics-decode-returns-in_err-decode-9 known =
+item-impl-Encode-for-Generics-encode-returns known = Writes-bind _ known.encode.ensures.value (
+item-impl-Encode-for-GhostMembers-decode-returns known =
+item-impl-Encode-for-GhostMembers-decode-returns-in_err-decode known =
+item-impl-Encode-for-GhostMembers-encode-returns known = grind formats
+item-impl-Encode-for-Header-decode-returns known =
+item-impl-Encode-for-Header-decode-returns-in_err-decode known = bridge.but known.args.input.new (
+item-impl-Encode-for-Header-decode-returns-in_err-decode-10 known =
+item-impl-Encode-for-Header-decode-returns-in_err-decode-2 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Header-decode-returns-in_err-decode-3 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Header-decode-returns-in_err-decode-4 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Header-decode-returns-in_err-decode-5 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Header-decode-returns-in_err-decode-6 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Header-decode-returns-in_err-decode-7 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Header-decode-returns-in_err-decode-8 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Header-decode-returns-in_err-decode-9 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Header-encode-returns known = Writes-bind _ known.encode.ensures.value (
+item-impl-Encode-for-Impl-decode-returns known =
+item-impl-Encode-for-Impl-decode-returns-in_err-decode known = bridge.but known.args.input.new (
+item-impl-Encode-for-Impl-decode-returns-in_err-decode-2 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Impl-decode-returns-in_err-decode-3 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Impl-decode-returns-in_err-decode-4 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Impl-decode-returns-in_err-decode-5 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Impl-decode-returns-in_err-decode-6 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Impl-decode-returns-in_err-decode-7 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Impl-decode-returns-in_err-decode-8 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Impl-decode-returns-in_err-decode-9 known =
+item-impl-Encode-for-Impl-encode-returns known = Writes-bind _ known.encode.ensures.value (
+item-impl-Encode-for-Initializer-decode-returns known = grind formats
+item-impl-Encode-for-Initializer-decode-returns-in_err-decode known =
+item-impl-Encode-for-Initializer-decode-returns-in_err-decode-2 known = grind formats
+item-impl-Encode-for-Initializer-decode-returns-in_err-decode-3 known = grind formats
+item-impl-Encode-for-Initializer-decode-returns-in_err-decode-4 known =
+item-impl-Encode-for-Initializer-decode-returns-in_err-decode-5 known = grind formats
+item-impl-Encode-for-Initializer-decode-returns-in_err-decode-6 known = grind formats
+item-impl-Encode-for-Initializer-encode-returns known = grind formats
+item-impl-Encode-for-Item-decode-returns known =
+item-impl-Encode-for-Item-decode-returns-in_err-header known = bridge.but known.args.input.new (
+item-impl-Encode-for-Item-decode-returns-then-not-fits known =
+item-impl-Encode-for-Item-encode-returns known =
+item-impl-Encode-for-ItemKind-decode-returns known = grind formats
+item-impl-Encode-for-ItemKind-decode-returns-in_err-decode known =
+item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-2 known = grind formats
+item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-3 known = grind formats
+item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-4 known = grind formats
+item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-5 known = grind formats
+item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-6 known = grind formats
+item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-7 known = grind formats
+item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-8 known = grind formats
+item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-9 known = grind formats
+item-impl-Encode-for-ItemKind-encode-returns known = grind formats
+item-impl-Encode-for-Origin-decode-returns known = grind formats
+item-impl-Encode-for-Origin-decode-returns-in_err-decode known =
+item-impl-Encode-for-Origin-decode-returns-in_err-decode-2 known = grind formats
+item-impl-Encode-for-Origin-decode-returns-in_err-decode-3 known = grind formats
+item-impl-Encode-for-Origin-decode-returns-in_err-decode-4 known = grind formats
+item-impl-Encode-for-Origin-encode-returns known = grind formats
+item-impl-Encode-for-Part-decode-returns known = elim known.match-decode.branch [
+item-impl-Encode-for-Part-decode-returns-in_err-decode known = grind formats
+item-impl-Encode-for-Part-decode-returns-in_err-decode-2 known = grind formats
+item-impl-Encode-for-Part-decode-returns-in_err-decode-3 known = grind formats
+item-impl-Encode-for-Part-decode-returns-in_err-decode-4 known = grind formats
+item-impl-Encode-for-Part-encode-returns known = elim known.match-self.branch [
 item-impl-Encode-for-Trait-decode-returns known =
-    Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
-      Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
-        Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
-          Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
-            Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
-              Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
-                Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
-                  Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value) (
-                    Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value)
-                      (Reads-return _ refl refl)))))))))
+item-impl-Encode-for-Trait-decode-returns-in_err-decode known = bridge.but known.args.input.new (
+item-impl-Encode-for-Trait-decode-returns-in_err-decode-2 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Trait-decode-returns-in_err-decode-3 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Trait-decode-returns-in_err-decode-4 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Trait-decode-returns-in_err-decode-5 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Trait-decode-returns-in_err-decode-6 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Trait-decode-returns-in_err-decode-7 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Trait-decode-returns-in_err-decode-8 known = bridge.but known.args.input.new (
+item-impl-Encode-for-Trait-decode-returns-in_err-decode-9 known =
+mod Item {𝓁} ⦃this_target : ThisTarget⦄ where
+pub item-impl-Encode-for-Generics-decode-returns :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-10 :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-2 :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-3 :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-4 :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-5 :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-6 :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-7 :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-8 :
+pub item-impl-Encode-for-Generics-decode-returns-in_err-decode-9 :
+pub item-impl-Encode-for-Generics-encode-returns :
+pub item-impl-Encode-for-GhostMembers-decode-returns :
+pub item-impl-Encode-for-GhostMembers-decode-returns-in_err-decode :
+pub item-impl-Encode-for-GhostMembers-encode-returns :
+pub item-impl-Encode-for-Header-decode-returns :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode-10 :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode-2 :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode-3 :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode-4 :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode-5 :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode-6 :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode-7 :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode-8 :
+pub item-impl-Encode-for-Header-decode-returns-in_err-decode-9 :
+pub item-impl-Encode-for-Header-encode-returns :
+pub item-impl-Encode-for-Impl-decode-returns : goal.item-impl-Encode-for-Impl-decode-returns-goal
+pub item-impl-Encode-for-Impl-decode-returns-in_err-decode :
+pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-2 :
+pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-3 :
+pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-4 :
+pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-5 :
+pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-6 :
+pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-7 :
+pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-8 :
+pub item-impl-Encode-for-Impl-decode-returns-in_err-decode-9 :
+pub item-impl-Encode-for-Impl-encode-returns : goal.item-impl-Encode-for-Impl-encode-returns-goal
+pub item-impl-Encode-for-Initializer-decode-returns :
+pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode :
+pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-2 :
+pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-3 :
+pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-4 :
+pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-5 :
+pub item-impl-Encode-for-Initializer-decode-returns-in_err-decode-6 :
+pub item-impl-Encode-for-Initializer-encode-returns :
+pub item-impl-Encode-for-Item-decode-returns : goal.item-impl-Encode-for-Item-decode-returns-goal
+pub item-impl-Encode-for-Item-decode-returns-in_err-header :
+pub item-impl-Encode-for-Item-decode-returns-then-not-fits :
+pub item-impl-Encode-for-Item-encode-returns : goal.item-impl-Encode-for-Item-encode-returns-goal
+pub item-impl-Encode-for-ItemKind-decode-returns :
+pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode :
+pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-2 :
+pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-3 :
+pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-4 :
+pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-5 :
+pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-6 :
+pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-7 :
+pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-8 :
+pub item-impl-Encode-for-ItemKind-decode-returns-in_err-decode-9 :
+pub item-impl-Encode-for-ItemKind-encode-returns :
+pub item-impl-Encode-for-Origin-decode-returns :
+pub item-impl-Encode-for-Origin-decode-returns-in_err-decode :
+pub item-impl-Encode-for-Origin-decode-returns-in_err-decode-2 :
+pub item-impl-Encode-for-Origin-decode-returns-in_err-decode-3 :
+pub item-impl-Encode-for-Origin-decode-returns-in_err-decode-4 :
+pub item-impl-Encode-for-Origin-encode-returns :
+pub item-impl-Encode-for-Part-decode-returns : goal.item-impl-Encode-for-Part-decode-returns-goal
+pub item-impl-Encode-for-Part-decode-returns-in_err-decode :
+pub item-impl-Encode-for-Part-decode-returns-in_err-decode-2 :
+pub item-impl-Encode-for-Part-decode-returns-in_err-decode-3 :
+pub item-impl-Encode-for-Part-decode-returns-in_err-decode-4 :
+pub item-impl-Encode-for-Part-encode-returns : goal.item-impl-Encode-for-Part-encode-returns-goal
+pub item-impl-Encode-for-Trait-decode-returns : goal.item-impl-Encode-for-Trait-decode-returns-goal
+pub item-impl-Encode-for-Trait-decode-returns-in_err-decode :
+pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-2 :
+pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-3 :
+pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-4 :
+pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-5 :
+pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-6 :
+pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-7 :
+pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-8 :
+pub item-impl-Encode-for-Trait-decode-returns-in_err-decode-9 :
+pub mod Edit
+pub mod Fits
+pub mod Generics
+pub mod ImplEncodeForTraitEncode
+pub mod ImplEncodeForVisibilityDecode
+pub mod ImplEncodeForVisibilityEncode
+pub mod ImplItemWithWitnesses
+pub mod Members
+pub mod Parameters
+pub mod Prune
+pub mod Signature
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.types.crate.needs {𝓁} as goal

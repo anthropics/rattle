@@ -1,16 +1,7 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use
+
     Allowance, allocations, fallible_allocations, no_more, unrestricted
-from std.List use List, [], ◌∷◌
-
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("boxed::Boxed::impl-Drop::drop", fallible_allocations),
   ("cycle::Cycle::impl-Drop::drop", fallible_allocations),
@@ -27,4 +18,13 @@ allowances = [
   ("wave::attempt_all", unrestricted),
   ("wave::run_wave", unrestricted),
   ("wave::settle_in_parallel", unrestricted),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

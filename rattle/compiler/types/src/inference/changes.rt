@@ -1,25 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What has happened to the unknowns so far.
 
-use super::Inference;
 
-impl Inference {
-    pub fn change_count(&self) -> usize {
+
+
+        ensures { self.new.table ≡ self.old.table }
+        self.unknowns.change(&self.table, index)
         self.unknowns.change_count()
-    }
-
+        self.unknowns.shorten_chains(&self.table);
     /// An unknown that was set, and one that this may have limited to numbers. It may also name
+    /// Points each unknown straight at its type. No earlier checkpoint may be used afterwards.
     /// unknowns that didn't change. Only a `rewind` takes changes back, and then only its own.
     pub fn change(&self, index: usize) -> Option<(u32, Option<u32>)> {
-        self.unknowns.change(&self.table, index)
-    }
-
-    /// Points each unknown straight at its type. No earlier checkpoint may be used afterwards.
+    pub fn change_count(&self) -> usize {
     pub fn shorten_chains(&mut self)
-        ensures { self.new.table ≡ self.old.table }
     {
-        self.unknowns.shorten_chains(&self.table);
     }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What has happened to the unknowns so far.
+impl Inference {
+use super::Inference;
 }

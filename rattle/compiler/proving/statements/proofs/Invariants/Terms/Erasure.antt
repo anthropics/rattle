@@ -1,22 +1,22 @@
+
+
+
+      λ now. loops.Counted now.region-iterator-initial now.region-iterator λ region-index. Unit;
+      λ now. loops.Counted now.value-iterator-initial now.value-iterator λ value-index. Unit;
+    goal.terms-erasure-impl-Terms-a-bound_at_static-given {0}
+    goal.terms-erasure-impl-Terms-a-source_at-given {0}
+  loop-region =
+  loop-value =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub terms-erasure-impl-Terms-a-bound_at_static :
+abbrev pub terms-erasure-impl-Terms-a-source_at :
+from Prim.Native.Nat use ◌-◌
 from RattleGenerated.Prelude use ThisTarget
 mod Erasure {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+terms-erasure-impl-Terms-a-bound_at_static = record {
+terms-erasure-impl-Terms-a-source_at = record {
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.statements.crate.given {𝓁} as goal
-
-abbrev pub terms-erasure-impl-Terms-a-bound_at_static :
-    goal.terms-erasure-impl-Terms-a-bound_at_static-given {0}
-terms-erasure-impl-Terms-a-bound_at_static = record {
-  loop-value =
-      λ now. loops.Counted now.value-iterator-initial now.value-iterator λ value-index. Unit;
 }
-
-abbrev pub terms-erasure-impl-Terms-a-source_at :
-    goal.terms-erasure-impl-Terms-a-source_at-given {0}
-terms-erasure-impl-Terms-a-source_at = record {
-  loop-region =
-      λ now. loops.Counted now.region-iterator-initial now.region-iterator λ region-index. Unit;
 }

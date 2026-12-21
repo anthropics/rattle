@@ -1,442 +1,442 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What our instructions do, on a machine that is much smaller than the model of x86-64.
---
--- It isn't trusted: `Follows.antt` says what is proved of the real processor.
 
-from Prim.Native.Nat use
-    bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-pub from Rattle.assembler.specs.Encoding use number as register_number, xmm_number
-from Rattle.assembler.specs.Instructions use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      (borrowed (ltb left (right + borrow)) (ltb (flip_sign left) (flip_sign right + borrow)))
+      (float_in p (s.xmm sum)))
+      (float_operation o (format_of p) (float_in p (s.xmm x)) (float_in p (s.xmm y)))
+      (float_part p word ≡ FloatBits.to_bits (format_of p) x)
+      (set_register r (wrap (s.register r + negate (right + borrow))) s)
+      (set_register Rax result (set_bytes count address (cond same (s.register r) old) s))
+      (set_register Rdx (signed_rem (s.register Rax) (s.register r)) s)
+      (subtract_with r right borrow s)
+      λ other. cond (eqb (register_number other) (register_number r)) word (s.register other);
+    (s.register Rdx ≡ signed_shr (s.register Rax) 63)
     Above, AboveOrEqual, Adc, Add, Address, Alu, And, Below, BelowOrEqual, Bits, Bits16, Bits32,
+    Arithmetic.mul_add (format_of p) (float_in p (s.xmm x)) (float_in p (s.xmm y))
+    bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
     Bits64, Bits8, Call, CallIndirect, ClearHighHalves, Cmov, Cmp, Condition, Cqo, Div, Double,
+    compute r result (set_bytes count address (load count address s.bytes + s.register r) s)
+    compute r result (set_bytes count address (s.register r) s)
+    compute Rax (signed_div (s.register Rax) (s.register r))
+    compute Rax (whole / s.register r) (set_register Rdx (whole % s.register r) s)
+    compute Rax (wrap product) (set_register Rdx (product / 2 ^ 64) s)
+    cond (eqb a address) (word % 256) (stored count (address + 1) (word / 256) bytes a)
+    cond (Ieee.is_nan x) (FloatBits.nan_bits (format_of p) (float_part p word) ≡ true)
+    cond (not (Ieee.is_nan x) && fits i64 n) (to_bits i64 n) (2 ^ 63)
     Equal, EqualWide, Float, FloatOp, FloatToFloat, FloatToInt, FromXmm, Greater, GreaterOrEqual,
+    HasFloat p result
+    HasFloat p result (Convert.of_int (format_of p) (from_bits i64 (s.register r)))
+    HasFloat p result (Convert.rounded (format_of p) (float_in (other_precision p) (s.xmm y)))
     Idiv, Imm, Imul, Instruction, IntToFloat, Jump, JumpIf, JumpIndirect, Lea, LeaWide, Less,
+    IsUserAddress (displace next offset) × (8 ≤ s.register Rsp)
+    IsUserAddress (displace next offset) × (is_known c s.flags ≡ true)
     LessOrEqual, Load, LoadAddress, LoadWide, Locked, LockedOp, Lzcnt, Mem, Mov, MovAbs, Mul,
+    let left = s.register r in
+    let n = Convert.to_signed 65 x in
+    let old = load count address s.bytes in
+    let product = s.register Rax * s.register r in
+    let same = eqb old (s.register Rax % 256 ^ count) in
+    let same = λ (k : ℕ). cond (eqb (quarter k x) (quarter k y)) (2 ^ 64 - 1) 0 in
+    let top = λ (k : ℕ). bit (leb (2 ^ 63) (quarter k wide)) in
+    let total = s.register r + right + carry in
+    let whole = s.register Rdx * 2 ^ 64 + s.register Rax in
+    let word = bit_and (s.register r) right in
+    let word = bit_or (s.register r) right in
     MulAdd, NoParity, NotEqual, Or, Parity, Popcnt, Precision, Rax, Rcx, Rdx, Reg, Register,
     Relative, Ret, Rorx, Rounding, Rsp, Sar, Sbb, Set, Shift, ShiftImm, Shl, Shr, SignExtend,
+    result % 256 ^ byte_count w ≡ load (byte_count w) (effective a s) s.bytes
+    same 0 + 2 ^ 64 * (same 1 + 2 ^ 64 * (same 2 + 2 ^ 64 * same 3))
+    set_flags
+    set_flags (carried (leb (2 ^ 64) total)) (set_register r (wrap total) s)
+    set_flags (carried (ltb (s.register r) (right + borrow)))
+    set_flags (compared_floats (float_in p (s.xmm x)) (float_in p (s.xmm y))) s
+    set_flags (exchanged (eqb word 0)) (set_register r word s)
+    set_flags (exchanged (eqb word 0)) (set_register r word s)
+    set_flags (exchanged same)
+    set_register r (cond (test c s.flags) (s.register from) (s.register r)) s
     SignsWide, Single, Source, SpreadWide, Store, StoreWide, Sub, Syscall, TiesEven, ToXmm,
+    top 0 + 2 * (top 1 + 2 * (top 2 + 2 * top 3))
     TowardNegative, TowardPositive, TowardZero, Tzcnt, Ucomis, Ud2, Width, Xmm, Xor, ZeroExtend
+    × (¬ (s.register r ≡ 0))
+    × ¬ ((s.register Rax ≡ 2 ^ 63) × (s.register r ≡ negate 1))
+  borrowed : (carry less : Bool) → Flags  -- `less` is the same for signed numbers
+  carried : Bool → Flags
+  compared : (left right : ℕ) → Flags
+  compared_floats : (left right : Ieee.Float) → Flags
+  exchanged : Bool → Flags  -- after a compare-exchange, or whether an `and` or an `or` gave zero
+  pub bytes : (address : ℕ) → ℕ
+  pub flags : Flags
+  pub register : Register → ℕ
+  pub wide : ℕ  -- the 32 bytes of `ymm15`
+  pub xmm : Xmm → ℕ  -- the low 64 bits
+  register =
+  unknown_flags : Flags
+  xmm = λ other. cond (eqb (xmm_number other) (xmm_number x)) word (s.xmm other);
+--
+-- ## Conditions
+-- ## Floats
+-- ## Instructions
+-- ## States
+-- ## Words
+-- ## Words in memory, low byte first
+-- A NaN counts as both equal and below.
+-- An immediate or an offset, in two's complement.
+-- Arithmetic also changes the flags.
+-- Copyright 2026 Anthropic PBC
+-- It isn't trusted: `Follows.antt` says what is proved of the real processor.
+-- Only the low bytes of `result` are the old value, so `MayGive` says no more than that.
+-- SPDX-License-Identifier: Apache-2.0
+-- The instruction doesn't trap, if it may make its access. A signed dividend fits in `rax`.
+-- The memory once a word's low `count` bytes are stored.
+-- The state after an instruction that ends at `next`. A few give any `result` that `MayGive` allows.
+-- The word's low bits are this float, or any NaN if it is one.
+-- Turns the signed order into the unsigned one.
+-- What our instructions do, on a machine that is much smaller than the model of x86-64.
+-- Where execution goes on.
+abbrev pub access_of : Instruction → Core → Option Access
+abbrev pub add_with : Register → (right carry : ℕ) → Core → Core
+abbrev pub bit : Bool → ℕ
+abbrev pub bit_count : Width → ℕ
+abbrev pub borrow_with : Register → (right borrow : ℕ) → Core → Core
+abbrev pub byte_count : Width → ℕ
+abbrev pub CanExecute : Instruction → (next : ℕ) → Core → Type 0
+abbrev pub compute : Register → ℕ → Core → Core
+abbrev pub destination : Instruction → (next : ℕ) → Core → ℕ
+abbrev pub direction : Rounding → Arithmetic.Rounding
+abbrev pub effective : Address → Core → ℕ
+abbrev pub execute : Instruction → (next result : ℕ) → Core → Core
+abbrev pub flip_sign : ℕ → ℕ
+abbrev pub float_in : Precision → (word : ℕ) → Ieee.Float
+abbrev pub float_operation : FloatOp → Ieee.Format → (left right : Ieee.Float) → Ieee.Float
+abbrev pub float_part : Precision → (word : ℕ) → ℕ
+abbrev pub format_of : Precision → Ieee.Format
+abbrev pub four_times : (word : ℕ) → ℕ
+abbrev pub HasFloat : Precision → (word : ℕ) → Ieee.Float → Type 0
+abbrev pub immediate_word : ℤ → ℕ
+abbrev pub invert : ℕ → ℕ
+abbrev pub is_known : Condition → Flags → Bool
+abbrev pub is_negative : ℕ → Bool
+abbrev pub join_with : Register → (right : ℕ) → Core → Core
+abbrev pub magnitude : ℕ → ℕ
+abbrev pub mask_with : Register → (right : ℕ) → Core → Core
+abbrev pub MayGive : Instruction → Core → (result : ℕ) → Type 0
+abbrev pub negate : ℕ → ℕ
+abbrev pub negate_if : Bool → ℕ → ℕ
+abbrev pub other_precision : Precision → Precision
+abbrev pub push : (word : ℕ) → Core → Core
+abbrev pub quarter : (index wide : ℕ) → ℕ
+abbrev pub same_quarters : (x y : ℕ) → ℕ
+abbrev pub set_bytes : (count address word : ℕ) → Core → Core
+abbrev pub set_flags : Flags → Core → Core
+abbrev pub set_register : Register → ℕ → Core → Core
+abbrev pub set_wide : ℕ → Core → Core
+abbrev pub set_xmm : Xmm → ℕ → Core → Core
+abbrev pub source_access : Source → Core → Option Access
+abbrev pub source_word : Source → Core → ℕ
+abbrev pub subtract_with : Register → (right borrow : ℕ) → Core → Core
+abbrev pub test : Condition → Flags → Bool
+abbrev pub test_floats : Condition → (left right : Ieee.Float) → Bool
+abbrev pub test_words : Condition → (left right : ℕ) → Bool
+abbrev pub top_bits : (wide : ℕ) → ℕ
+abbrev pub truncated_word : Ieee.Float → ℕ
+abbrev pub update_with : LockedOp → (count address : ℕ) → Register → (result : ℕ) → Core → Core
+abbrev pub wrap : ℕ → ℕ
+access_of (Alu _ _ from) s = source_access from s
+access_of (CallIndirect _) s = some (writes (range (s.register Rsp - 8) 8))
+access_of (EqualWide a) s = some (reads (range (effective a s) 32))
+access_of (Imul _ from) s = source_access from s
+access_of (Load _ w a) s = some (reads (range (effective a s) (byte_count w)))
+access_of (LoadWide a) s = some (reads (range (effective a s) 32))
+access_of (Locked _ w a _) s = some (updates (range (effective a s) (byte_count w)))
+access_of (Mov _ from) s = source_access from s
+access_of (Relative Call _) s = some (writes (range (s.register Rsp - 8) 8))
+access_of (Store w a _) s = some (writes (range (effective a s) (byte_count w)))
+access_of (StoreWide a) s = some (writes (range (effective a s) 32))
+access_of _ _ = none
+access_of Ret s = some (reads (range (s.register Rsp) 8))
+add_with r right carry s =
+bit b = cond b 1 0
+bit_count w = 8 * byte_count w
+borrow_with r right borrow s =
+byte_count Bits16 = 2
+byte_count Bits32 = 4
+byte_count Bits64 = 8
+byte_count Bits8 = 1
+CanExecute (Alu Adc _ _) _ s = is_known Below s.flags ≡ true
+CanExecute (Alu Sbb _ _) _ s = is_known Below s.flags ≡ true
+CanExecute (CallIndirect r) _ s = IsUserAddress (s.register r) × (8 ≤ s.register Rsp)
+CanExecute (Cmov c _ _) _ s = is_known c s.flags ≡ true
+CanExecute (Div r) _ s = s.register Rdx < s.register r
+CanExecute (Idiv r) _ s =
+CanExecute (JumpIndirect r) _ s = IsUserAddress (s.register r)
+CanExecute (Relative (JumpIf c) offset) next s =
+CanExecute (Relative Call offset) next s =
+CanExecute (Relative Jump offset) next _ = IsUserAddress (displace next offset)
+CanExecute (Set c _) _ s = is_known c s.flags ≡ true
+CanExecute _ _ _ = Unit
+CanExecute Ret _ s = IsUserAddress (load 8 (s.register Rsp) s.bytes)
+CanExecute Syscall _ _ = ⊥
+CanExecute Ud2 _ _ = ⊥
+compute r word s = set_flags unknown_flags (set_register r word s)
+destination (CallIndirect r) _ s = s.register r
+destination (JumpIndirect r) _ s = s.register r
+destination (Relative (JumpIf c) offset) next s = cond (test c s.flags) (displace next offset) next
+destination (Relative Call offset) next _ = displace next offset
+destination (Relative Jump offset) next _ = displace next offset
+destination _ next _ = next
+destination Ret _ s = load 8 (s.register Rsp) s.bytes
+direction TiesEven = Arithmetic.ties_even
+direction TowardNegative = Arithmetic.toward_negative
+direction TowardPositive = Arithmetic.toward_positive
+direction TowardZero = Arithmetic.toward_zero
+effective a s = wrap (s.register a.base + immediate_word a.offset)
+execute (Alu Adc r from) _ _ s = add_with r (source_word from s) (bit (test Below s.flags)) s
+execute (Alu Add r from) _ _ s = add_with r (source_word from s) 0 s
+execute (Alu And r from) _ _ s = mask_with r (source_word from s) s
+execute (Alu Cmp r from) _ _ s = set_flags (compared (s.register r) (source_word from s)) s
+execute (Alu Or r from) _ _ s = join_with r (source_word from s) s
+execute (Alu Sbb r from) _ _ s = borrow_with r (source_word from s) (bit (test Below s.flags)) s
+execute (Alu Sub r from) _ _ s = subtract_with r (source_word from s) 0 s
+execute (Alu Xor r from) _ _ s = compute r (bit_xor (s.register r) (source_word from s)) s
+execute (Bits _ r _) _ result s = compute r result s
+execute (CallIndirect _) next _ s = push next s
+execute (Cmov c r from) _ _ s =
+execute (Div r) _ _ s =
+execute (EqualWide a) _ _ s = set_wide (same_quarters s.wide (load 32 (effective a s) s.bytes)) s
+execute (Float _ _ x _) _ result s = set_xmm x result s
+execute (FloatToFloat _ x _) _ result s = set_xmm x result s
+execute (FloatToInt p r x) _ _ s = set_register r (truncated_word (float_in p (s.xmm x))) s
+execute (FromXmm p r x) _ _ s = set_register r (float_part p (s.xmm x)) s
+execute (Idiv r) _ _ s =
+execute (Imul r from) _ _ s = compute r (wrap (s.register r * source_word from s)) s
+execute (IntToFloat _ x _) _ result s = set_xmm x result s
+execute (Lea r a) _ _ s = set_register r (effective a s) s
+execute (LeaWide r n) _ _ s = set_register r (displace (s.register r) n) s
+execute (Load r w a) _ _ s = set_register r (load (byte_count w) (effective a s) s.bytes) s
+execute (LoadWide a) _ _ s = set_wide (load 32 (effective a s) s.bytes) s
+execute (Locked o w a r) _ result s = update_with o (byte_count w) (effective a s) r result s
+execute (Mov r from) _ _ s = set_register r (source_word from s) s
+execute (MovAbs r n) _ _ s = set_register r n s
+execute (Mul r) _ _ s =
+execute (MulAdd _ sum _ _) _ result s = set_xmm sum result s
+execute (Relative (LoadAddress r) offset) next _ s = set_register r (displace next offset) s
+execute (Relative Call _) next _ s = push next s
+execute (Rorx r count) _ _ s = set_register r (rotate_right (s.register r) count) s
+execute (Set c r) _ _ s = set_register r (s.register r / 256 * 256 + bit (test c s.flags)) s
+execute (Shift Sar r) _ _ s = compute r (signed_shr (s.register r) (s.register Rcx % 64)) s
+execute (Shift Shl r) _ _ s = compute r (wrap (s.register r * 2 ^ (s.register Rcx % 64))) s
+execute (Shift Shr r) _ _ s = compute r (s.register r / 2 ^ (s.register Rcx % 64)) s
+execute (ShiftImm Sar r count) _ _ s = compute r (signed_shr (s.register r) (count % 64)) s
+execute (ShiftImm Shl r count) _ _ s = compute r (wrap (s.register r * 2 ^ (count % 64))) s
+execute (ShiftImm Shr r count) _ _ s = compute r (s.register r / 2 ^ (count % 64)) s
+execute (SignExtend r w) _ _ s = set_register r (sign_extend (bit_count w) (s.register r)) s
+execute (SignsWide r) _ _ s = set_register r (top_bits s.wide) s
+execute (SpreadWide x) _ _ s = set_wide (four_times (s.xmm x)) s
+execute (Store w a r) _ _ s = set_bytes (byte_count w) (effective a s) (s.register r) s
+execute (StoreWide a) _ _ s = set_bytes 32 (effective a s) s.wide s
+execute (ToXmm x r) _ _ s = set_xmm x (s.register r) s
+execute (Ucomis p x y) _ _ s =
+execute (ZeroExtend r w) _ _ s = set_register r (s.register r % 2 ^ bit_count w) s
+execute _ _ _ s = s
+execute ClearHighHalves _ result s = set_wide result s
+execute Cqo _ _ s = set_register Rdx (signed_shr (s.register Rax) 63) s
+execute Ret _ _ s = set_register Rsp (s.register Rsp + 8) s
+flip_sign a = wrap (a + 2 ^ 63)
+float_in p word = FloatBits.of_bits (format_of p) (float_part p word)
+float_operation (FloatOp.Round way) format _ y = Arithmetic.to_whole (direction way) format y
+float_operation FloatOp.Add format x y = Arithmetic.add format x y
+float_operation FloatOp.Div format x y = Arithmetic.div format x y
+float_operation FloatOp.Mul format x y = Arithmetic.mul format x y
+float_operation FloatOp.Sqrt format _ y = Arithmetic.sqrt format y
+float_operation FloatOp.Sub format x y = Arithmetic.sub format x y
+float_part Double word = word
+float_part Single word = word % 2 ^ 32
+format_of Double = Ieee.binary64
+format_of Single = Ieee.binary32
+four_times word = word + 2 ^ 64 * (word + 2 ^ 64 * (word + 2 ^ 64 * word))
+from native.Bool use eqb, leb, ltb
+from Prim.Native.Nat use
+from Rattle.assembler.specs.Instructions use
 from Rattle.assembler.specs.Loaded use IsUserAddress, displace, rotate_right, sign_extend
 from RattleFunction.Processor use Access, reads, updates, writes
-use RattleIeee.Arithmetic
-use RattleIeee.Bits as FloatBits
-use RattleIeee.Compare
-use RattleIeee.Convert
-use RattleIeee.Float as Ieee
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from RattleLanguage.Bytes use range
 from RattleLanguage.Syntax use i64
 from RattleLanguage.Value use fits, from_bits, to_bits
 from RattleLemmas.Bits use count_leading_zeros, count_low_ones, count_trailing_zeros
-from native.Bool use eqb, leb, ltb
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
-
--- ## Words
-
-abbrev pub wrap : ℕ → ℕ
-wrap n = n % 2 ^ 64
-
-abbrev pub negate : ℕ → ℕ
-negate a = wrap (2 ^ 64 - a)
-
-abbrev pub invert : ℕ → ℕ
-invert a = 2 ^ 64 - 1 - a
-
-abbrev pub is_negative : ℕ → Bool
-is_negative a = leb (2 ^ 63) a
-
-abbrev pub negate_if : Bool → ℕ → ℕ
-negate_if flips a = cond flips (negate a) a
-
-abbrev pub magnitude : ℕ → ℕ
-magnitude a = negate_if (is_negative a) a
-
--- Turns the signed order into the unsigned one.
-abbrev pub flip_sign : ℕ → ℕ
-flip_sign a = wrap (a + 2 ^ 63)
-
-unfoldable pub signed_div : ℕ → ℕ → ℕ
-signed_div a b = negate_if (is_negative a) (negate_if (is_negative b) (magnitude a / magnitude b))
-
-unfoldable pub signed_rem : ℕ → ℕ → ℕ
-signed_rem a b = negate_if (is_negative a) (magnitude a % magnitude b)
-
-unfoldable pub signed_shr : (a amount : ℕ) → ℕ
-signed_shr a amount = cond (is_negative a) (invert (invert a / 2 ^ amount)) (a / 2 ^ amount)
-
--- An immediate or an offset, in two's complement.
-abbrev pub immediate_word : ℤ → ℕ
-immediate_word (pos n) = n
+HasFloat p word x =
 immediate_word (negsuc n) = 2 ^ 64 - (n + 1)
-
--- ## Words in memory, low byte first
-
-unfoldable pub load : (count address : ℕ) (bytes : ℕ → ℕ) → ℕ
-load zero address bytes = 0
-load (suc count) address bytes = bytes address % 256 + 256 * load count (address + 1) bytes
-
--- The memory once a word's low `count` bytes are stored.
-unfoldable pub stored : (count address word : ℕ) (bytes : ℕ → ℕ) → ℕ → ℕ
-stored zero address word bytes a = bytes a
-stored (suc count) address word bytes a =
-    cond (eqb a address) (word % 256) (stored count (address + 1) (word / 256) bytes a)
-
-abbrev pub byte_count : Width → ℕ
-byte_count Bits8 = 1
-byte_count Bits16 = 2
-byte_count Bits32 = 4
-byte_count Bits64 = 8
-
-abbrev pub bit_count : Width → ℕ
-bit_count w = 8 * byte_count w
-
--- ## States
-
-pub data Flags : Type 0 where
-  unknown_flags : Flags
-  compared : (left right : ℕ) → Flags
-  compared_floats : (left right : Ieee.Float) → Flags
-  carried : Bool → Flags
-  borrowed : (carry less : Bool) → Flags  -- `less` is the same for signed numbers
-  exchanged : Bool → Flags  -- after a compare-exchange, or whether an `and` or an `or` gave zero
-
-pub record Core : Type 0 where
-  pub register : Register → ℕ
-  pub xmm : Xmm → ℕ  -- the low 64 bits
-  pub wide : ℕ  -- the 32 bytes of `ymm15`
-  pub flags : Flags
-  pub bytes : (address : ℕ) → ℕ
-
-abbrev pub set_register : Register → ℕ → Core → Core
-set_register r word s = record s {
-  register =
-      λ other. cond (eqb (register_number other) (register_number r)) word (s.register other);
-}
-
-abbrev pub set_xmm : Xmm → ℕ → Core → Core
-set_xmm x word s = record s {
-  xmm = λ other. cond (eqb (xmm_number other) (xmm_number x)) word (s.xmm other);
-}
-
-abbrev pub set_wide : ℕ → Core → Core
-set_wide word s = record s { wide = word }
-
-abbrev pub four_times : (word : ℕ) → ℕ
-four_times word = word + 2 ^ 64 * (word + 2 ^ 64 * (word + 2 ^ 64 * word))
-
-abbrev pub set_flags : Flags → Core → Core
-set_flags flags s = record s { flags = flags }
-
-abbrev pub set_bytes : (count address word : ℕ) → Core → Core
-set_bytes count address word s = record s { bytes = stored count address word s.bytes }
-
--- Arithmetic also changes the flags.
-abbrev pub compute : Register → ℕ → Core → Core
-compute r word s = set_flags unknown_flags (set_register r word s)
-
-abbrev pub push : (word : ℕ) → Core → Core
-push word s = set_bytes 8 (s.register Rsp - 8) word (set_register Rsp (s.register Rsp - 8) s)
-
-abbrev pub effective : Address → Core → ℕ
-effective a s = wrap (s.register a.base + immediate_word a.offset)
-
-abbrev pub source_word : Source → Core → ℕ
-source_word (Reg r) s = s.register r
-source_word (Mem a) s = load 8 (effective a s) s.bytes
-source_word (Imm n) _ = immediate_word n
-
--- ## Conditions
-
-abbrev pub is_known : Condition → Flags → Bool
-is_known _ unknown_flags = false
-is_known _ (compared_floats _ _) = true
-is_known Parity _ = false
-is_known NoParity _ = false
-is_known _ (compared _ _) = true
-is_known Below (carried _) = true
-is_known AboveOrEqual (carried _) = true
-is_known _ (carried _) = false
-is_known Below (borrowed _ _) = true
-is_known AboveOrEqual (borrowed _ _) = true
-is_known Less (borrowed _ _) = true
-is_known GreaterOrEqual (borrowed _ _) = true
+immediate_word (pos n) = n
+invert a = 2 ^ 64 - 1 - a
 is_known _ (borrowed _ _) = false
-is_known Equal (exchanged _) = true
-is_known NotEqual (exchanged _) = true
+is_known _ (carried _) = false
+is_known _ (compared _ _) = true
+is_known _ (compared_floats _ _) = true
 is_known _ (exchanged _) = false
-
-abbrev pub test_words : Condition → (left right : ℕ) → Bool
-test_words Equal a b = eqb a b
-test_words NotEqual a b = not (eqb a b)
-test_words Below a b = ltb a b
-test_words BelowOrEqual a b = leb a b
-test_words Above a b = ltb b a
-test_words AboveOrEqual a b = leb b a
-test_words Less a b = ltb (flip_sign a) (flip_sign b)
-test_words LessOrEqual a b = leb (flip_sign a) (flip_sign b)
-test_words Greater a b = ltb (flip_sign b) (flip_sign a)
-test_words GreaterOrEqual a b = leb (flip_sign b) (flip_sign a)
-test_words _ _ _ = false
-
--- A NaN counts as both equal and below.
-abbrev pub test_floats : Condition → (left right : Ieee.Float) → Bool
-test_floats Parity x y = Ieee.is_nan x || Ieee.is_nan y
-test_floats NoParity x y = not (Ieee.is_nan x || Ieee.is_nan y)
-test_floats Equal x y = Ieee.is_nan x || Ieee.is_nan y || Compare.eq x y
-test_floats NotEqual x y = not (Ieee.is_nan x || Ieee.is_nan y || Compare.eq x y)
+is_known _ unknown_flags = false
+is_known AboveOrEqual (borrowed _ _) = true
+is_known AboveOrEqual (carried _) = true
+is_known Below (borrowed _ _) = true
+is_known Below (carried _) = true
+is_known Equal (exchanged _) = true
+is_known GreaterOrEqual (borrowed _ _) = true
+is_known Less (borrowed _ _) = true
+is_known NoParity _ = false
+is_known NotEqual (exchanged _) = true
+is_known Parity _ = false
+is_negative a = leb (2 ^ 63) a
+join_with r right s =
+load (suc count) address bytes = bytes address % 256 + 256 * load count (address + 1) bytes
+load zero address bytes = 0
+magnitude a = negate_if (is_negative a) a
+mask_with r right s =
+MayGive (Bits Lzcnt _ from) s result = result ≡ count_leading_zeros 64 (s.register from)
+MayGive (Bits Popcnt _ from) s result = result ≡ count_low_ones 64 (s.register from)
+MayGive (Bits Tzcnt _ from) s result = result ≡ count_trailing_zeros 64 (s.register from)
+MayGive (Float o p x y) s result =
+MayGive (FloatToFloat p _ y) s result =
+MayGive (IntToFloat p _ r) s result =
+MayGive (Locked _ w a _) s result =
+MayGive (MulAdd p sum x y) s result = HasFloat p result (
+MayGive _ _ _ = Unit
+negate a = wrap (2 ^ 64 - a)
+negate_if flips a = cond flips (negate a) a
+other_precision Double = Single
+other_precision Single = Double
+pub data Flags : Type 0 where
+pub from Rattle.assembler.specs.Encoding use number as register_number, xmm_number
+pub record Core : Type 0 where
+push word s = set_bytes 8 (s.register Rsp - 8) word (set_register Rsp (s.register Rsp - 8) s)
+quarter index wide = wide / 2 ^ (64 * index) % 2 ^ 64
+same_quarters x y =
+set_bytes count address word s = record s { bytes = stored count address word s.bytes }
+set_flags flags s = record s { flags = flags }
+set_register r word s = record s {
+set_wide word s = record s { wide = word }
+set_xmm x word s = record s {
+signed_div a b = negate_if (is_negative a) (negate_if (is_negative b) (magnitude a / magnitude b))
+signed_rem a b = negate_if (is_negative a) (magnitude a % magnitude b)
+signed_shr a amount = cond (is_negative a) (invert (invert a / 2 ^ amount)) (a / 2 ^ amount)
+source_access (Mem a) s = some (reads (range (effective a s) 8))
+source_access _ _ = none
+source_word (Imm n) _ = immediate_word n
+source_word (Mem a) s = load 8 (effective a s) s.bytes
+source_word (Reg r) s = s.register r
+stored (suc count) address word bytes a =
+stored zero address word bytes a = bytes a
+subtract_with r right borrow s =
+test _ (borrowed carry _) = not carry
+test _ (carried carry) = not carry
+test _ (exchanged same) = not same
+test _ unknown_flags = false
+test Below (borrowed carry _) = carry
+test Below (carried carry) = carry
+test c (compared a b) = test_words c a b
+test c (compared_floats x y) = test_floats c x y
+test Equal (exchanged same) = same
+test GreaterOrEqual (borrowed _ less) = not less
+test Less (borrowed _ less) = less
 test_floats Above x y = Compare.lt y x
 test_floats AboveOrEqual x y = Compare.le y x
 test_floats Below x y = not (Compare.le y x)
 test_floats BelowOrEqual x y = not (Compare.lt y x)
-test_floats Less _ _ = false
-test_floats GreaterOrEqual _ _ = true
-test_floats LessOrEqual x y = Ieee.is_nan x || Ieee.is_nan y || Compare.eq x y
+test_floats Equal x y = Ieee.is_nan x || Ieee.is_nan y || Compare.eq x y
 test_floats Greater x y = not (Ieee.is_nan x || Ieee.is_nan y || Compare.eq x y)
-
-abbrev pub test : Condition → Flags → Bool
-test c (compared a b) = test_words c a b
-test c (compared_floats x y) = test_floats c x y
-test Below (carried carry) = carry
-test _ (carried carry) = not carry
-test Below (borrowed carry _) = carry
-test Less (borrowed _ less) = less
-test GreaterOrEqual (borrowed _ less) = not less
-test _ (borrowed carry _) = not carry
-test Equal (exchanged same) = same
-test _ (exchanged same) = not same
-test _ unknown_flags = false
-
-abbrev pub bit : Bool → ℕ
-bit b = cond b 1 0
-
-abbrev pub quarter : (index wide : ℕ) → ℕ
-quarter index wide = wide / 2 ^ (64 * index) % 2 ^ 64
-
-abbrev pub same_quarters : (x y : ℕ) → ℕ
-same_quarters x y =
-    let same = λ (k : ℕ). cond (eqb (quarter k x) (quarter k y)) (2 ^ 64 - 1) 0 in
-    same 0 + 2 ^ 64 * (same 1 + 2 ^ 64 * (same 2 + 2 ^ 64 * same 3))
-
-abbrev pub top_bits : (wide : ℕ) → ℕ
+test_floats GreaterOrEqual _ _ = true
+test_floats Less _ _ = false
+test_floats LessOrEqual x y = Ieee.is_nan x || Ieee.is_nan y || Compare.eq x y
+test_floats NoParity x y = not (Ieee.is_nan x || Ieee.is_nan y)
+test_floats NotEqual x y = not (Ieee.is_nan x || Ieee.is_nan y || Compare.eq x y)
+test_floats Parity x y = Ieee.is_nan x || Ieee.is_nan y
+test_words _ _ _ = false
+test_words Above a b = ltb b a
+test_words AboveOrEqual a b = leb b a
+test_words Below a b = ltb a b
+test_words BelowOrEqual a b = leb a b
+test_words Equal a b = eqb a b
+test_words Greater a b = ltb (flip_sign b) (flip_sign a)
+test_words GreaterOrEqual a b = leb (flip_sign b) (flip_sign a)
+test_words Less a b = ltb (flip_sign a) (flip_sign b)
+test_words LessOrEqual a b = leb (flip_sign a) (flip_sign b)
+test_words NotEqual a b = not (eqb a b)
 top_bits wide =
-    let top = λ (k : ℕ). bit (leb (2 ^ 63) (quarter k wide)) in
-    top 0 + 2 * (top 1 + 2 * (top 2 + 2 * top 3))
-
--- ## Floats
-
-abbrev pub format_of : Precision → Ieee.Format
-format_of Single = Ieee.binary32
-format_of Double = Ieee.binary64
-
-abbrev pub float_part : Precision → (word : ℕ) → ℕ
-float_part Single word = word % 2 ^ 32
-float_part Double word = word
-
-abbrev pub float_in : Precision → (word : ℕ) → Ieee.Float
-float_in p word = FloatBits.of_bits (format_of p) (float_part p word)
-
--- The word's low bits are this float, or any NaN if it is one.
-abbrev pub HasFloat : Precision → (word : ℕ) → Ieee.Float → Type 0
-HasFloat p word x =
-    cond (Ieee.is_nan x) (FloatBits.nan_bits (format_of p) (float_part p word) ≡ true)
-      (float_part p word ≡ FloatBits.to_bits (format_of p) x)
-
-abbrev pub direction : Rounding → Arithmetic.Rounding
-direction TiesEven = Arithmetic.ties_even
-direction TowardNegative = Arithmetic.toward_negative
-direction TowardPositive = Arithmetic.toward_positive
-direction TowardZero = Arithmetic.toward_zero
-
-abbrev pub float_operation : FloatOp → Ieee.Format → (left right : Ieee.Float) → Ieee.Float
-float_operation FloatOp.Add format x y = Arithmetic.add format x y
-float_operation FloatOp.Sub format x y = Arithmetic.sub format x y
-float_operation FloatOp.Mul format x y = Arithmetic.mul format x y
-float_operation FloatOp.Div format x y = Arithmetic.div format x y
-float_operation FloatOp.Sqrt format _ y = Arithmetic.sqrt format y
-float_operation (FloatOp.Round way) format _ y = Arithmetic.to_whole (direction way) format y
-
-abbrev pub other_precision : Precision → Precision
-other_precision Single = Double
-other_precision Double = Single
-
-abbrev pub truncated_word : Ieee.Float → ℕ
 truncated_word x =
-    let n = Convert.to_signed 65 x in
-    cond (not (Ieee.is_nan x) && fits i64 n) (to_bits i64 n) (2 ^ 63)
-
--- ## Instructions
-
-abbrev pub add_with : Register → (right carry : ℕ) → Core → Core
-add_with r right carry s =
-    let total = s.register r + right + carry in
-    set_flags (carried (leb (2 ^ 64) total)) (set_register r (wrap total) s)
-
-abbrev pub subtract_with : Register → (right borrow : ℕ) → Core → Core
-subtract_with r right borrow s =
-    set_flags (carried (ltb (s.register r) (right + borrow)))
-      (set_register r (wrap (s.register r + negate (right + borrow))) s)
-
-abbrev pub borrow_with : Register → (right borrow : ℕ) → Core → Core
-borrow_with r right borrow s =
-    let left = s.register r in
-    set_flags
-      (borrowed (ltb left (right + borrow)) (ltb (flip_sign left) (flip_sign right + borrow)))
-      (subtract_with r right borrow s)
-
-abbrev pub mask_with : Register → (right : ℕ) → Core → Core
-mask_with r right s =
-    let word = bit_and (s.register r) right in
-    set_flags (exchanged (eqb word 0)) (set_register r word s)
-
-abbrev pub join_with : Register → (right : ℕ) → Core → Core
-join_with r right s =
-    let word = bit_or (s.register r) right in
-    set_flags (exchanged (eqb word 0)) (set_register r word s)
-
--- Only the low bytes of `result` are the old value, so `MayGive` says no more than that.
-abbrev pub update_with : LockedOp → (count address : ℕ) → Register → (result : ℕ) → Core → Core
-update_with LockedOp.Swap count address r result s =
-    compute r result (set_bytes count address (s.register r) s)
+unfoldable pub load : (count address : ℕ) (bytes : ℕ → ℕ) → ℕ
+unfoldable pub signed_div : ℕ → ℕ → ℕ
+unfoldable pub signed_rem : ℕ → ℕ → ℕ
+unfoldable pub signed_shr : (a amount : ℕ) → ℕ
+unfoldable pub stored : (count address word : ℕ) (bytes : ℕ → ℕ) → ℕ → ℕ
 update_with LockedOp.Add count address r result s =
-    compute r result (set_bytes count address (load count address s.bytes + s.register r) s)
 update_with LockedOp.CompareSwap count address r result s =
-    let old = load count address s.bytes in
-    let same = eqb old (s.register Rax % 256 ^ count) in
-    set_flags (exchanged same)
-      (set_register Rax result (set_bytes count address (cond same (s.register r) old) s))
-
--- The state after an instruction that ends at `next`. A few give any `result` that `MayGive` allows.
-abbrev pub execute : Instruction → (next result : ℕ) → Core → Core
-execute (Mov r from) _ _ s = set_register r (source_word from s) s
-execute (MovAbs r n) _ _ s = set_register r n s
-execute (Lea r a) _ _ s = set_register r (effective a s) s
-execute (LeaWide r n) _ _ s = set_register r (displace (s.register r) n) s
-execute (Load r w a) _ _ s = set_register r (load (byte_count w) (effective a s) s.bytes) s
-execute (Store w a r) _ _ s = set_bytes (byte_count w) (effective a s) (s.register r) s
-execute (ZeroExtend r w) _ _ s = set_register r (s.register r % 2 ^ bit_count w) s
-execute (SignExtend r w) _ _ s = set_register r (sign_extend (bit_count w) (s.register r)) s
-execute (Alu Add r from) _ _ s = add_with r (source_word from s) 0 s
-execute (Alu Adc r from) _ _ s = add_with r (source_word from s) (bit (test Below s.flags)) s
-execute (Alu Sub r from) _ _ s = subtract_with r (source_word from s) 0 s
-execute (Alu Sbb r from) _ _ s = borrow_with r (source_word from s) (bit (test Below s.flags)) s
-execute (Alu And r from) _ _ s = mask_with r (source_word from s) s
-execute (Alu Or r from) _ _ s = join_with r (source_word from s) s
-execute (Alu Xor r from) _ _ s = compute r (bit_xor (s.register r) (source_word from s)) s
-execute (Alu Cmp r from) _ _ s = set_flags (compared (s.register r) (source_word from s)) s
-execute (Imul r from) _ _ s = compute r (wrap (s.register r * source_word from s)) s
-execute Cqo _ _ s = set_register Rdx (signed_shr (s.register Rax) 63) s
-execute (Mul r) _ _ s =
-    let product = s.register Rax * s.register r in
-    compute Rax (wrap product) (set_register Rdx (product / 2 ^ 64) s)
-execute (Div r) _ _ s =
-    let whole = s.register Rdx * 2 ^ 64 + s.register Rax in
-    compute Rax (whole / s.register r) (set_register Rdx (whole % s.register r) s)
-execute (Idiv r) _ _ s =
-    compute Rax (signed_div (s.register Rax) (s.register r))
-      (set_register Rdx (signed_rem (s.register Rax) (s.register r)) s)
-execute (Shift Shl r) _ _ s = compute r (wrap (s.register r * 2 ^ (s.register Rcx % 64))) s
-execute (Shift Shr r) _ _ s = compute r (s.register r / 2 ^ (s.register Rcx % 64)) s
-execute (Shift Sar r) _ _ s = compute r (signed_shr (s.register r) (s.register Rcx % 64)) s
-execute (ShiftImm Shl r count) _ _ s = compute r (wrap (s.register r * 2 ^ (count % 64))) s
-execute (ShiftImm Shr r count) _ _ s = compute r (s.register r / 2 ^ (count % 64)) s
-execute (ShiftImm Sar r count) _ _ s = compute r (signed_shr (s.register r) (count % 64)) s
-execute (Rorx r count) _ _ s = set_register r (rotate_right (s.register r) count) s
-execute (Set c r) _ _ s = set_register r (s.register r / 256 * 256 + bit (test c s.flags)) s
-execute (Cmov c r from) _ _ s =
-    set_register r (cond (test c s.flags) (s.register from) (s.register r)) s
-execute (Bits _ r _) _ result s = compute r result s
-execute (Locked o w a r) _ result s = update_with o (byte_count w) (effective a s) r result s
-execute (ToXmm x r) _ _ s = set_xmm x (s.register r) s
-execute (FromXmm p r x) _ _ s = set_register r (float_part p (s.xmm x)) s
-execute (Float _ _ x _) _ result s = set_xmm x result s
-execute (MulAdd _ sum _ _) _ result s = set_xmm sum result s
-execute (Ucomis p x y) _ _ s =
-    set_flags (compared_floats (float_in p (s.xmm x)) (float_in p (s.xmm y))) s
-execute (IntToFloat _ x _) _ result s = set_xmm x result s
-execute (FloatToInt p r x) _ _ s = set_register r (truncated_word (float_in p (s.xmm x))) s
-execute (FloatToFloat _ x _) _ result s = set_xmm x result s
-execute (LoadWide a) _ _ s = set_wide (load 32 (effective a s) s.bytes) s
-execute (StoreWide a) _ _ s = set_bytes 32 (effective a s) s.wide s
-execute (EqualWide a) _ _ s = set_wide (same_quarters s.wide (load 32 (effective a s) s.bytes)) s
-execute (SignsWide r) _ _ s = set_register r (top_bits s.wide) s
-execute (SpreadWide x) _ _ s = set_wide (four_times (s.xmm x)) s
-execute ClearHighHalves _ result s = set_wide result s
-execute (Relative Call _) next _ s = push next s
-execute (Relative (LoadAddress r) offset) next _ s = set_register r (displace next offset) s
-execute (CallIndirect _) next _ s = push next s
-execute Ret _ _ s = set_register Rsp (s.register Rsp + 8) s
-execute _ _ _ s = s
-
-abbrev pub MayGive : Instruction → Core → (result : ℕ) → Type 0
-MayGive (Bits Popcnt _ from) s result = result ≡ count_low_ones 64 (s.register from)
-MayGive (Bits Lzcnt _ from) s result = result ≡ count_leading_zeros 64 (s.register from)
-MayGive (Bits Tzcnt _ from) s result = result ≡ count_trailing_zeros 64 (s.register from)
-MayGive (Locked _ w a _) s result =
-    result % 256 ^ byte_count w ≡ load (byte_count w) (effective a s) s.bytes
-MayGive (Float o p x y) s result =
-    HasFloat p result
-      (float_operation o (format_of p) (float_in p (s.xmm x)) (float_in p (s.xmm y)))
-MayGive (MulAdd p sum x y) s result = HasFloat p result (
-    Arithmetic.mul_add (format_of p) (float_in p (s.xmm x)) (float_in p (s.xmm y))
-      (float_in p (s.xmm sum)))
-MayGive (IntToFloat p _ r) s result =
-    HasFloat p result (Convert.of_int (format_of p) (from_bits i64 (s.register r)))
-MayGive (FloatToFloat p _ y) s result =
-    HasFloat p result (Convert.rounded (format_of p) (float_in (other_precision p) (s.xmm y)))
-MayGive _ _ _ = Unit
-
--- Where execution goes on.
-abbrev pub destination : Instruction → (next : ℕ) → Core → ℕ
-destination (Relative Jump offset) next _ = displace next offset
-destination (Relative (JumpIf c) offset) next s = cond (test c s.flags) (displace next offset) next
-destination (Relative Call offset) next _ = displace next offset
-destination (CallIndirect r) _ s = s.register r
-destination (JumpIndirect r) _ s = s.register r
-destination Ret _ s = load 8 (s.register Rsp) s.bytes
-destination _ next _ = next
-
-abbrev pub source_access : Source → Core → Option Access
-source_access (Mem a) s = some (reads (range (effective a s) 8))
-source_access _ _ = none
-
-abbrev pub access_of : Instruction → Core → Option Access
-access_of (Mov _ from) s = source_access from s
-access_of (Alu _ _ from) s = source_access from s
-access_of (Imul _ from) s = source_access from s
-access_of (Load _ w a) s = some (reads (range (effective a s) (byte_count w)))
-access_of (Store w a _) s = some (writes (range (effective a s) (byte_count w)))
-access_of (LoadWide a) s = some (reads (range (effective a s) 32))
-access_of (EqualWide a) s = some (reads (range (effective a s) 32))
-access_of (StoreWide a) s = some (writes (range (effective a s) 32))
-access_of (Locked _ w a _) s = some (updates (range (effective a s) (byte_count w)))
-access_of (Relative Call _) s = some (writes (range (s.register Rsp - 8) 8))
-access_of (CallIndirect _) s = some (writes (range (s.register Rsp - 8) 8))
-access_of Ret s = some (reads (range (s.register Rsp) 8))
-access_of _ _ = none
-
--- The instruction doesn't trap, if it may make its access. A signed dividend fits in `rax`.
-abbrev pub CanExecute : Instruction → (next : ℕ) → Core → Type 0
-CanExecute (Alu Adc _ _) _ s = is_known Below s.flags ≡ true
-CanExecute (Alu Sbb _ _) _ s = is_known Below s.flags ≡ true
-CanExecute (Div r) _ s = s.register Rdx < s.register r
-CanExecute (Idiv r) _ s =
-    (s.register Rdx ≡ signed_shr (s.register Rax) 63)
-    × (¬ (s.register r ≡ 0))
-    × ¬ ((s.register Rax ≡ 2 ^ 63) × (s.register r ≡ negate 1))
-CanExecute (Set c _) _ s = is_known c s.flags ≡ true
-CanExecute (Cmov c _ _) _ s = is_known c s.flags ≡ true
-CanExecute (Relative Jump offset) next _ = IsUserAddress (displace next offset)
-CanExecute (Relative (JumpIf c) offset) next s =
-    IsUserAddress (displace next offset) × (is_known c s.flags ≡ true)
-CanExecute (Relative Call offset) next s =
-    IsUserAddress (displace next offset) × (8 ≤ s.register Rsp)
-CanExecute (CallIndirect r) _ s = IsUserAddress (s.register r) × (8 ≤ s.register Rsp)
-CanExecute (JumpIndirect r) _ s = IsUserAddress (s.register r)
-CanExecute Ret _ s = IsUserAddress (load 8 (s.register Rsp) s.bytes)
-CanExecute Ud2 _ _ = ⊥
-CanExecute Syscall _ _ = ⊥
-CanExecute _ _ _ = Unit
+update_with LockedOp.Swap count address r result s =
+use RattleIeee.Arithmetic
+use RattleIeee.Bits as FloatBits
+use RattleIeee.Compare
+use RattleIeee.Convert
+use RattleIeee.Float as Ieee
+wrap n = n % 2 ^ 64
+}
+}

@@ -1,173 +1,173 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Lemmas about `extend_from` in an order topology.
 
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Order.Filter.Tendsto.Tendsto
-from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
-from mathlib.Prelude.Base use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          (Tendsto.mono_left hb (nhds_within_mono b Set.Ioo.subset-Iio_self))) ∣₁)
+                        rw e
+                      (λ e. ∣ (lb,
+                      λ h. ∣ (f x, ContinuousOn.unfold hf x h) ∣₁
+                    (rw (Set.u_ioo_of_gt hba', nhds_within-Ioo-eq-nhds_lt hba') at ha))
+                    (rw (Set.u_ioo_of_lt hab', nhds_within-Ioo-eq-nhds_lt hab') at hb)))
+                    (simp (Set.u_ioo_of_gt hba', nhds_within-Ioo-eq-nhds_gt hba') at hb)
+                    (simp (Set.u_ioo_of_lt hab', nhds_within-Ioo-eq-nhds_gt hab') at ha)
+                    or_elim o
+                    rw e (Tendsto.mono_left ha (nhds_within_mono a Set.Ioo.subset-Ioi_self))) ∣₁)
+                  (Icc-extend_from-Ioo (rw (Set.u_ioo_of_gt hba') at hf)
+                  (Icc-extend_from-Ioo (rw (Set.u_ioo_of_lt hab') at hf)
+                  (λ e. ∣ (la,
+                  (λ e. ∣ (la, rw (e, nhds_within-Ioo-eq-nhds_gt h) ha) ∣₁)
+                  (λ e. ∣ (lb, rw (e, nhds_within-Ioo-eq-nhds_lt h) hb) ∣₁)
+                  λ h2. ∣ (f x, ContinuousOn.unfold hf x h2) ∣₁)
+                  λ h2. ∣ (f x, ContinuousOn.unfold hf x h2) ∣₁)
+                  λ o.
+                (dec (Set.Subset.fold λ x hx. hx)))
+                or_elim (Set.eq_endpoints_or-mem-Ioo_of_mem-Icc hx)
+                or_elim (Set.eq_left_or-mem-Ioo_of_mem-Ico hx)
+                or_elim (Set.eq_right_or-mem-Ioo_of_mem-Ioc hx)
+                rw (Set.u_ioo_of_gt hba', Set.u_icc_of_gt hba')
+                rw (Set.u_ioo_of_lt hab', Set.u_icc_of_lt hab')
+                Set.Ico.subset-Icc_self)
+                Set.Ioc.subset-Icc_self)
+                Set.Ioo.eq-empty (simp (lt_self_iff_false, logic) tt),
+                Set.u_icc_of_le (Std.le_refl b), Set.Icc_self)
+              (singleton (Root.extend_from ∅ f) b))
+              (subst (λ S. Set.Icc a b ⊆ S) (sym (closure-Ioo n))
+              (subst (λ S. Set.Ico a b ⊆ S) (sym (closure-Ioo (ne_of_lt h)))
+              (subst (λ S. Set.Ioc a b ⊆ S) (sym (closure-Ioo (ne_of_lt h)))
+              (λ hab'.
+              λ hba'.
+              λ x hx.
+              λ x hx.
+              λ x hx.
+            extend_from
+            extend_from
+            extend_from
+            or_elim (lt-or-gt_of_ne hab)
+            rw (hab, Set.u_ioo_of_le (Std.le_refl b),
+          (λ h.
+          (λ h.
+          (λ hab.
+          λ hab.
+          λ n.
+          λ n. rw (Set.Ico.eq-empty n) (empty _)
+          λ n. rw (Set.Ioc.eq-empty n) (empty _)
+        (ha : Tendsto f (𝓝> a) (𝓝 la))
+        (ha : Tendsto f (𝓝> a) (𝓝 la)) (hb : Tendsto f (𝓝< b) (𝓝 lb))
+        (ha : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ a) (𝓝 la))
+        (hb : Tendsto f (𝓝< b) (𝓝 lb))
+        (hb : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ b) (𝓝 lb))
+        (rw (nhds_within-Ioo-eq-nhds_gt hab) ha)
+        (rw (nhds_within-Ioo-eq-nhds_lt hab) hb)
+        by_em (a < b)
+        by_em (a < b)
+        by_em (a ≡ b)
+        by_em (a ≡ b) (λ h. rw (h, Set.Icc_self b) (singleton _ b))
+        {f : α → β} {a b : α} {la : β} (hf : ContinuousOn f (Set.Ioo a b))
+        {f : α → β} {a b : α} {la lb : β} (hf : ContinuousOn f (Set.Ioo a b))
+        {f : α → β} {a b : α} {la lb : β} (hf : ContinuousOn f (Set.u_ioo a b))
+        {f : α → β} {a b : α} {lb : β} (hf : ContinuousOn f (Set.Ioo a b))
+        → ContinuousOn (Root.extend_from (Set.Ioo a b) f) (Set.Icc a b)
+        → ContinuousOn (Root.extend_from (Set.Ioo a b) f) (Set.Ico a b)
+        → ContinuousOn (Root.extend_from (Set.Ioo a b) f) (Set.Ioc a b)
+        → ContinuousOn (Root.extend_from (Set.u_ioo a b) f) ⟦⟦ a ， b ⟧⟧
+      eq_right_or-mem-Ioo_of_mem-Ioc, left_mem-Icc, right_mem-Icc
+      extend_from-eq (rw (closure-Ioo (ne_of_lt hab)) (Set.left_mem-Icc.1 (le_of_lt hab)))
+      extend_from-eq (rw (closure-Ioo (ne_of_lt hab)) (Set.right_mem-Icc.1 (le_of_lt hab)))
+      Icc_self, eq_endpoints_or-mem-Ioo_of_mem-Icc, eq_left_or-mem-Ioo_of_mem-Ico,
+      left_mem-u_icc, right_mem-u_icc, u_icc_of_gt, u_icc_of_le, u_icc_of_lt, u_ioo, u_ioo_of_gt,
+      search (extend_from-eq, closure-u_ioo, Set.left_mem-u_icc)
+      search (extend_from-eq, closure-u_ioo, Set.right_mem-u_icc)
+      u_ioo_of_le, u_ioo_of_lt
+      {la : β} (hab : a < b) (ha : Tendsto f (𝓝> a) (𝓝 la)) → extend_from (Set.Ioo a b) f a ≡ la
+      {la : β} (hab : a ≢ b) (ha : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ a) (𝓝 la))
+      {lb : β} (hab : a < b) (hb : Tendsto f (𝓝< b) (𝓝 lb)) → extend_from (Set.Ioo a b) f b ≡ lb
+      {lb : β} (hab : a ≢ b) (hb : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ b) (𝓝 lb))
+      → extend_from (Set.u_ioo a b) f a ≡ la
+      → extend_from (Set.u_ioo a b) f b ≡ lb
+      ⦃oα : LinearOrder α⦄ ⦃doα : DenselyOrdered α⦄ ⦃otα : OrderTopology α⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃regβ : RegularSpace β⦄ where
     Coded, El-encodes, El-mere, by_em, dec, logic, or_elim, subst, sym, ∅, ∥∥₁_mere, ≡_mere, ◌<◌,
-    ◌≡◌, ◌≤ᵖ◌
-from mathlib.Prelude.Basic use
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderSup-to_partial_order, DenselyOrdered,
+    ContinuousOn, ContinuousWithinAtᵖ, OrderTopology, OrderTopology-to_order_closed_topology,
+    distrib_lattice_of_linear_order, le_of_lt, lt-or-gt_of_ne, lt_self_iff_false, ne_of_lt, ◌⊆◌
     DistribLattice-to_lattice, Lattice-to_semilattice_inf, Le-le-refl, LinearOrder,
+    Icc-extend_from-Ioo {f} {a} {b} {la} {lb} hf ha hb =
+    Ico-extend_from-Ioo {f} {a} {b} {la} hf ha =
+    Ioc-extend_from-Ioo {f} {a} {b} {lb} hf hb =
     LinearOrder-to_partial_order, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    nhds_within-Ioo-eq-nhds_gt, nhds_within-Ioo-eq-nhds_lt, nhds_within_mono, 𝓝<◌, 𝓝>◌, 𝓝◌, 𝓝⟨◌⟩
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ico use eq-empty, subset-Icc_self
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use eq-empty, subset-Icc_self
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use eq-empty, subset-Iio_self, subset-Ioi_self
+    pub Icc-extend_from-Ioo :
+    pub Ico-extend_from-Ioo :
+    pub Ioc-extend_from-Ioo :
+    pub u_icc-extend_from-u_ioo :
     SemilatticeInf-to_partial_order, SemilatticeSup-to_partial_order,
     Set-complete_atomic_boolean_algebra, Set-has_empty_collection, Set-has_membership,
-    distrib_lattice_of_linear_order, le_of_lt, lt-or-gt_of_ne, lt_self_iff_false, ne_of_lt, ◌⊆◌
-from mathlib.Prelude.Topology use
-    ContinuousOn, ContinuousWithinAtᵖ, OrderTopology, OrderTopology-to_order_closed_topology,
     T2Space, Tendsto, TopologicalSpace, closed_ici_topology, closed_iic_topology,
-    nhds_within-Ioo-eq-nhds_gt, nhds_within-Ioo-eq-nhds_lt, nhds_within_mono, 𝓝<◌, 𝓝>◌, 𝓝◌, 𝓝⟨◌⟩
+    u_icc-extend_from-u_ioo {f} {a} {b} hf ha hb =
+    unfolding ContinuousWithinAtᵖ
+    unfolding ContinuousWithinAtᵖ
+    unfolding ContinuousWithinAtᵖ ◌≤ᵖ◌
+    ◌≡◌, ◌≤ᵖ◌
+    ⦃oα : LinearOrder α⦄ ⦃doα : DenselyOrdered α⦄ ⦃otα : OrderTopology α⦄ ⦃tβ : TopologicalSpace β⦄
+    ⦃t2β : T2Space β⦄ {f : α → β} {a b : α} where
+  eq-lim_at_left_extend_from-Ioo hab ha =
+  eq-lim_at_left_extend_from-u_ioo hab ha =
+  eq-lim_at_right_extend_from-Ioo hab hb =
+  eq-lim_at_right_extend_from-u_ioo hab hb =
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+  pub eq-lim_at_left_extend_from-Ioo :
+  pub eq-lim_at_left_extend_from-u_ioo :
+  pub eq-lim_at_right_extend_from-Ioo :
+  pub eq-lim_at_right_extend_from-u_ioo :
+  pub from mathlib.Order.Interval.Set.Basic.Set use
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Ioc, Ioo
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use empty, singleton
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use «unfold»
+  pub from mathlib.Topology.ExtendFrom use extend_from
+  pub from mathlib.Topology.ExtendFrom.ContinuousOn use extend_from
+  pub mod Ico where
+  pub mod Ioc where
+  pub mod Ioo where
+  pub mod Subset where
+--
+-- # Lemmas about `extend_from` in an order topology.
+-- Authors: Johannes Hölzl, Mario Carneiro, Yury Kudryashov
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
 from mathlib.Topology.ExtendFrom use extend_from, extend_from-eq
 from mathlib.Topology.Order.DenselyOrdered use closure-Ioo, closure-u_ioo
 from mathlib.Topology.Separation.Regular use RegularSpace
 from std.Logic use ◌≢◌
-pub mod ContinuousOn where
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use empty, singleton
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use «unfold»
-  pub from mathlib.Topology.ExtendFrom.ContinuousOn use extend_from
-
-mod Set where
-  pub from mathlib.Order.Interval.Set.Basic.Set use
-      Icc_self, eq_endpoints_or-mem-Ioo_of_mem-Icc, eq_left_or-mem-Ioo_of_mem-Ico,
-      eq_right_or-mem-Ioo_of_mem-Ioc, left_mem-Icc, right_mem-Icc
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Ioc, Ioo
-  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use
-      left_mem-u_icc, right_mem-u_icc, u_icc_of_gt, u_icc_of_le, u_icc_of_lt, u_ioo, u_ioo_of_gt,
-      u_ioo_of_le, u_ioo_of_lt
-
-  pub mod Ico where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ico use eq-empty, subset-Icc_self
-
-  pub mod Ioc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use eq-empty, subset-Icc_self
-
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use eq-empty, subset-Iio_self, subset-Ioi_self
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-mod Root where
-  pub from mathlib.Topology.ExtendFrom use extend_from
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃oα : LinearOrder α⦄ ⦃doα : DenselyOrdered α⦄ ⦃otα : OrderTopology α⦄
-      ⦃tβ : TopologicalSpace β⦄ ⦃regβ : RegularSpace β⦄ where
-    pub Icc-extend_from-Ioo :
-        {f : α → β} {a b : α} {la lb : β} (hf : ContinuousOn f (Set.Ioo a b))
-        (ha : Tendsto f (𝓝> a) (𝓝 la)) (hb : Tendsto f (𝓝< b) (𝓝 lb))
-        → ContinuousOn (Root.extend_from (Set.Ioo a b) f) (Set.Icc a b)
-    unfolding ContinuousWithinAtᵖ ◌≤ᵖ◌
-    Icc-extend_from-Ioo {f} {a} {b} {la} {lb} hf ha hb =
-        by_em (a ≡ b) (λ h. rw (h, Set.Icc_self b) (singleton _ b))
-          λ n.
-            extend_from
-              (subst (λ S. Set.Icc a b ⊆ S) (sym (closure-Ioo n))
-                (dec (Set.Subset.fold λ x hx. hx)))
-              λ x hx.
-                or_elim (Set.eq_endpoints_or-mem-Ioo_of_mem-Icc hx)
-                  (λ e. ∣ (la,
-                    rw e (Tendsto.mono_left ha (nhds_within_mono a Set.Ioo.subset-Ioi_self))) ∣₁)
-                  λ o.
-                    or_elim o
-                      (λ e. ∣ (lb,
-                        rw e
-                          (Tendsto.mono_left hb (nhds_within_mono b Set.Ioo.subset-Iio_self))) ∣₁)
-                      λ h. ∣ (f x, ContinuousOn.unfold hf x h) ∣₁
-
-    pub u_icc-extend_from-u_ioo :
-        {f : α → β} {a b : α} {la lb : β} (hf : ContinuousOn f (Set.u_ioo a b))
-        (ha : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ a) (𝓝 la))
-        (hb : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ b) (𝓝 lb))
-        → ContinuousOn (Root.extend_from (Set.u_ioo a b) f) ⟦⟦ a ， b ⟧⟧
-    u_icc-extend_from-u_ioo {f} {a} {b} hf ha hb =
-        by_em (a ≡ b)
-          (λ hab.
-            rw (hab, Set.u_ioo_of_le (Std.le_refl b),
-                Set.Ioo.eq-empty (simp (lt_self_iff_false, logic) tt),
-                Set.u_icc_of_le (Std.le_refl b), Set.Icc_self)
-              (singleton (Root.extend_from ∅ f) b))
-          λ hab.
-            or_elim (lt-or-gt_of_ne hab)
-              (λ hab'.
-                rw (Set.u_ioo_of_lt hab', Set.u_icc_of_lt hab')
-                  (Icc-extend_from-Ioo (rw (Set.u_ioo_of_lt hab') at hf)
-                    (simp (Set.u_ioo_of_lt hab', nhds_within-Ioo-eq-nhds_gt hab') at ha)
-                    (rw (Set.u_ioo_of_lt hab', nhds_within-Ioo-eq-nhds_lt hab') at hb)))
-              λ hba'.
-                rw (Set.u_ioo_of_gt hba', Set.u_icc_of_gt hba')
-                  (Icc-extend_from-Ioo (rw (Set.u_ioo_of_gt hba') at hf)
-                    (simp (Set.u_ioo_of_gt hba', nhds_within-Ioo-eq-nhds_gt hba') at hb)
-                    (rw (Set.u_ioo_of_gt hba', nhds_within-Ioo-eq-nhds_lt hba') at ha))
-
-    pub Ico-extend_from-Ioo :
-        {f : α → β} {a b : α} {la : β} (hf : ContinuousOn f (Set.Ioo a b))
-        (ha : Tendsto f (𝓝> a) (𝓝 la))
-        → ContinuousOn (Root.extend_from (Set.Ioo a b) f) (Set.Ico a b)
-    unfolding ContinuousWithinAtᵖ
-    Ico-extend_from-Ioo {f} {a} {b} {la} hf ha =
-        by_em (a < b)
-          (λ h.
-            extend_from
-              (subst (λ S. Set.Ico a b ⊆ S) (sym (closure-Ioo (ne_of_lt h)))
-                Set.Ico.subset-Icc_self)
-              λ x hx.
-                or_elim (Set.eq_left_or-mem-Ioo_of_mem-Ico hx)
-                  (λ e. ∣ (la, rw (e, nhds_within-Ioo-eq-nhds_gt h) ha) ∣₁)
-                  λ h2. ∣ (f x, ContinuousOn.unfold hf x h2) ∣₁)
-          λ n. rw (Set.Ico.eq-empty n) (empty _)
-
-    pub Ioc-extend_from-Ioo :
-        {f : α → β} {a b : α} {lb : β} (hf : ContinuousOn f (Set.Ioo a b))
-        (hb : Tendsto f (𝓝< b) (𝓝 lb))
-        → ContinuousOn (Root.extend_from (Set.Ioo a b) f) (Set.Ioc a b)
-    unfolding ContinuousWithinAtᵖ
-    Ioc-extend_from-Ioo {f} {a} {b} {lb} hf hb =
-        by_em (a < b)
-          (λ h.
-            extend_from
-              (subst (λ S. Set.Ioc a b ⊆ S) (sym (closure-Ioo (ne_of_lt h)))
-                Set.Ioc.subset-Icc_self)
-              λ x hx.
-                or_elim (Set.eq_right_or-mem-Ioo_of_mem-Ioc hx)
-                  (λ e. ∣ (lb, rw (e, nhds_within-Ioo-eq-nhds_lt h) hb) ∣₁)
-                  λ h2. ∣ (f x, ContinuousOn.unfold hf x h2) ∣₁)
-          λ n. rw (Set.Ioc.eq-empty n) (empty _)
-
 mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-    ⦃oα : LinearOrder α⦄ ⦃doα : DenselyOrdered α⦄ ⦃otα : OrderTopology α⦄ ⦃tβ : TopologicalSpace β⦄
-    ⦃t2β : T2Space β⦄ {f : α → β} {a b : α} where
-  pub eq-lim_at_left_extend_from-Ioo :
-      {la : β} (hab : a < b) (ha : Tendsto f (𝓝> a) (𝓝 la)) → extend_from (Set.Ioo a b) f a ≡ la
-  eq-lim_at_left_extend_from-Ioo hab ha =
-      extend_from-eq (rw (closure-Ioo (ne_of_lt hab)) (Set.left_mem-Icc.1 (le_of_lt hab)))
-        (rw (nhds_within-Ioo-eq-nhds_gt hab) ha)
-
-  pub eq-lim_at_right_extend_from-Ioo :
-      {lb : β} (hab : a < b) (hb : Tendsto f (𝓝< b) (𝓝 lb)) → extend_from (Set.Ioo a b) f b ≡ lb
-  eq-lim_at_right_extend_from-Ioo hab hb =
-      extend_from-eq (rw (closure-Ioo (ne_of_lt hab)) (Set.right_mem-Icc.1 (le_of_lt hab)))
-        (rw (nhds_within-Ioo-eq-nhds_lt hab) hb)
-
-  pub eq-lim_at_left_extend_from-u_ioo :
-      {la : β} (hab : a ≢ b) (ha : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ a) (𝓝 la))
-      → extend_from (Set.u_ioo a b) f a ≡ la
-  eq-lim_at_left_extend_from-u_ioo hab ha =
-      search (extend_from-eq, closure-u_ioo, Set.left_mem-u_icc)
-
-  pub eq-lim_at_right_extend_from-u_ioo :
-      {lb : β} (hab : a ≢ b) (hb : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ b) (𝓝 lb))
-      → extend_from (Set.u_ioo a b) f b ≡ lb
-  eq-lim_at_right_extend_from-u_ioo hab hb =
-      search (extend_from-eq, closure-u_ioo, Set.right_mem-u_icc)
+mod Root where
+mod Set where
+pub mod ContinuousOn where
+pub mod ContinuousOn where
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Order.Filter.Tendsto.Tendsto

@@ -1,17 +1,131 @@
+
+
+
+
+
+                "buffer" refl itself
+                (alone ⨾ mono alone (alone ⨾ mono (observed_always λ _. asking_at_most refl B.wanted tt) itself))
+                (record { T = array_source g.T g.N }) refl tt (met.1.0, met.1.1)
+                (to_from_parts G B τ t suits used uses g.T refl (met.1.0, lasts) met.1.1 p g.N g.N models stored.0.1)
+                (to_from_parts G B τ t suits used uses g.T refl (met.1.0, lasts) met.1.1 p g.N g.N models stored.0.1)
+                (with_clause λ π. decoded_list (g.T.decode π) models refl))
+                [ "buffer" ] "vec" refl itself
+                [ "buffer" ] "vec" refl itself
+                lasts (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 1)
+              (choosing _ _
+              bounded G B τ t suits used uses contracts.boxed-impl-Box-T-into_raw_linear-contract
+              calling_at directly
+              calling_at directly
+              calling_at directly (to_allocate G B τ t suits used uses g.T refl met.1.1 g.N) []
+              invoking τ t into_raw (passing [ array ] [ first_value a.values ]) [ "box" ] "buffer" refl
+            (on_right _))
+            aligned = ap (λ n. p.address % n) align ∙ span.aligned;
+            has_layout = typed.has_layout;
+            in_space = omega only (span.in_space, size);
+            not_null = span.not_null;
+            valid_target = S.valid_target;
+          _ ←
+          _ ←
+          _ ←
+          _ ← calling_at directly (to_checked_size G B τ t suits used uses g.T refl g.N) [] "size" refl itself
+          computing refl is_count
+          computing refl is_count
+          computing refl is_count
+          computing refl is_count
+          computing refl is_count
+          computing refl is_count
+          converting refl (as_non_null {v = ptr p} stored.1.not_null) refl
+          converting refl as_raw refl
+          facts ← obtain "buffer" itself
+          have [ "arguments" ] [ "array" ] (first _)
+          have [ "block" ] [ "block" ] (along mean (same_block stored.1))
+          have [ "buffer" ] [ "buffer", "block" ] itself
+          have [ "buffer" ] [ "result", "_", "buffer", "block" ] itself
+          have [ "buffer", "array" ] [ "buffer" ] (place_in array p _ (Array T g.N))
+          have [ "buffer", "block" ] [ "buffer" ] (as_contents T g.N array p stored.0.1 facts.1)
+          have [ "buffer", "block" ] [ "buffer" ] (as_contents T g.N array p stored.0.1 is_capacity)
+          have [ "pre" ] [ "arguments", "_" ] itself
+          have [ "pre" ] [ "box" ] (first _ ⨾ first _)
+          is_capacity ← obtain "size" itself
+          is_result ← obtain "result" itself
+          leaving [ "vec" ] refl
+          leaving [ "vec" ] refl (choosing _ _ (with_clause λ π. decoded_list (g.T.decode π) models refl))
+          let (size, align) = array_size S.valid_target typed.has_layout
+          let array = left_of a.models
+          let array = left_of a.models
+          let instance allocating = allocates
+          let instance allocating = allocates
+          let instance builtins = G.runtime.builtins
+          let instance builtins = G.runtime.builtins
+          let instance calm = entered B t suits
+          let instance calm = entered B t suits
+          let instance slices = slices_used G B.callees used uses refl
+          let instance slices = slices_used G B.callees used uses refl
+          let into_raw =
+          let is_array : IsArrayAt T g.N p = record {
+          let is_count = usize_result g.N (fact_of met.0.satisfied)
+          let is_count = usize_result g.N (fact_of met.0.satisfied)
+          let models = unlisted array
+          let models = unlisted array
+          let p = pointer_of o.1
+          let p = pointer_of v
+          naming_latest_pointer refl λ typed. typed
+          o ← obtain "buffer" itself
+          past_copies refl
+          returning refl
+          returning refl
+          rewriting_latest refl facts.0
+          rewriting_latest refl is_result
+          span ← learn [ "block" ] (allocation_span T p g.N)
+          stored ← learn [ "buffer" ] (array_facts T g.N array p)
+          stored ← learn [ "buffer" ] (array_facts T g.N array p)
+          storing "buffer" refl (rooms_array T is_array)
+          typed ← typing 0 refl
+          v ←
+          }
+        add_emp
+        contracts.vec-from_array-contract none B g (known_by G B.callees used uses)
+        private.boxed-slice-in_same_block-contract none B g (known_by G B.callees used uses)
+        refl refl
+        refl refl
+        λ allocates (a, _) τ t lasts suits. do
+        λ allocates (a, _) τ t lasts suits. do
+        ⊢ mean (contents T p count (unlisted array))
+        ⨾ mono (along {x = 0} {y = count - len} (rooms T (element T p len)) (omega only is_length))
+      allocation_of_one (Array T count) p ∙ λ i. block p (size i) (align i)
+      implementing_allocator src.boxed-slice-in_same_block [ concrete_of T, a_const g.N ]
+      implementing_allocator src.vec-from_array [ concrete_of T, a_const g.N ]
+      let (size, align) = array_size is.valid_target is.has_layout in
+      let len = length (unlisted array) in
+      let T = g.T.name in
+      let T = g.T.name in
+      let used = goals.boxed-slice-in_same_block-uses in
+      let used = goals.vec-from_array-uses in
+      mono (array_places T count array p) (
+      → allocation (Array T count) p 1 ≡ allocation T p count
+      → IsArrayAt T count p
+      → IsCapacity (concrete_of T) count
+      → length (unlisted array) ≡ count
+      → place (Array T count) array p ∗ mean (allocation T p count)
+      ⨾ give (omega only is_length, is_capacity)
+    bounded, to_allocate, to_checked_size, to_from_parts
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+  as_contents : ⦃B : HasBuiltins⦄ ⦃A : HasSlices⦄ (T : Name) (count : ℕ) (array : Model) (p : Pointer)
+  as_contents T count array p is_length is_capacity =
+  boxed-slice-in_same_block-by_hand G B g uses met _ =
+  pub boxed-slice-in_same_block-by_hand : goals.boxed-slice-in_same_block
+  pub vec-from_array-by_hand : goals.vec-from_array
+  same_block : {T : Name} {count : ℕ} {p : Pointer}
+  same_block {T} {count} {p} is =
+  unfolding allocation
+  vec-from_array-by_hand G B g uses met _ =
+-- A vector of an array's elements.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A vector of an array's elements.
-from RattleGenerated.Prelude use ThisTarget
-mod Array {𝓁} ⦃this_target : ThisTarget⦄ where
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌
-use Rattle.alloc.contracts {𝓁} as contracts
-use Rattle.alloc.crate.contracts {𝓁} as private
-use Rattle.alloc.crate.goals {𝓁} as goals
 from Rattle.alloc.crate.proofs.Boxed.Objects {𝓁} use passing
 from Rattle.alloc.crate.proofs.Vec.Calls {𝓁} use
-    bounded, to_allocate, to_checked_size, to_from_parts
-use Rattle.alloc.crate.src
 from Rattle.alloc.specs.Heap use allocation, block
 from Rattle.alloc.specs.Lemmas.Blocks {𝓁} use allocation_of_one, allocation_span
 from Rattle.alloc.specs.Lemmas.Lists {𝓁} use decoded_list
@@ -28,6 +142,7 @@ from Rattle.core.specs.Lemmas.Written use fact_of, with_clause
 from Rattle.core.specs.Unsafe.Memory use element
 from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
 from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleGenerated.Prelude use ThisTarget
 from RattleLanguage.Types use a_const
 from RattleLanguage.Value use Pointer, ptr
 from RattleOwnership.Builtin {𝓁} use HasBuiltins
@@ -35,7 +150,6 @@ from RattleOwnership.Meaning {𝓁} use mean, place
 from RattleOwnership.Model use Model, left_of, unlisted
 from RattleOwnership.Name {𝓁} use Name, concrete_of
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Slice {𝓁} use Array, array_source
 from RattleOwnership.Values use first_value, pointer_of
 from RattleSep.Obtaining use learn
@@ -57,126 +171,12 @@ from RattleTypes.Builtin.Owned {𝓁} use place_in
 from RattleTypes.Observing use observed_always
 from RattleTypes.Slice {𝓁} use HasSlices
 from RattleTypes.Slice.Arrays {𝓁} use IsArrayAt, array_facts, array_places
-from native.List use length
 from std.List use [], ◌∷◌
 from std.Option use none
 from std.Path use ap, refl, ◌∙◌, ◌≡◌
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  as_contents : ⦃B : HasBuiltins⦄ ⦃A : HasSlices⦄ (T : Name) (count : ℕ) (array : Model) (p : Pointer)
-      → length (unlisted array) ≡ count
-      → IsCapacity (concrete_of T) count
-      → place (Array T count) array p ∗ mean (allocation T p count)
-        ⊢ mean (contents T p count (unlisted array))
-  as_contents T count array p is_length is_capacity =
-      let len = length (unlisted array) in
-      mono (array_places T count array p) (
-        add_emp
-        ⨾ mono (along {x = 0} {y = count - len} (rooms T (element T p len)) (omega only is_length))
-            (on_right _))
-      ⨾ give (omega only is_length, is_capacity)
-
-  same_block : {T : Name} {count : ℕ} {p : Pointer}
-      → IsArrayAt T count p
-      → allocation (Array T count) p 1 ≡ allocation T p count
-  unfolding allocation
-  same_block {T} {count} {p} is =
-      let (size, align) = array_size is.valid_target is.has_layout in
-      allocation_of_one (Array T count) p ∙ λ i. block p (size i) (align i)
-
-  pub vec-from_array-by_hand : goals.vec-from_array
-  vec-from_array-by_hand G B g uses met _ =
-      let T = g.T.name in
-      let used = goals.vec-from_array-uses in
-      implementing_allocator src.vec-from_array [ concrete_of T, a_const g.N ]
-        contracts.vec-from_array-contract none B g (known_by G B.callees used uses)
-        refl refl
-        λ allocates (a, _) τ t lasts suits. do
-          let instance allocating = allocates
-          let instance calm = entered B t suits
-          let instance builtins = G.runtime.builtins
-          let instance slices = slices_used G B.callees used uses refl
-          let array = left_of a.models
-          let is_count = usize_result g.N (fact_of met.0.satisfied)
-          have [ "pre" ] [ "arguments", "_" ] itself
-          have [ "arguments" ] [ "array" ] (first _)
-          typed ← typing 0 refl
-          computing refl is_count
-          v ←
-              calling_at directly (to_allocate G B τ t suits used uses g.T refl met.1.1 g.N) []
-                "buffer" refl itself
-          facts ← obtain "buffer" itself
-          rewriting_latest refl facts.0
-          have [ "buffer" ] [ "buffer", "block" ] itself
-          let p = pointer_of v
-          span ← learn [ "block" ] (allocation_span T p g.N)
-          let (size, align) = array_size S.valid_target typed.has_layout
-          let is_array : IsArrayAt T g.N p = record {
-            has_layout = typed.has_layout;
-            valid_target = S.valid_target;
-            aligned = ap (λ n. p.address % n) align ∙ span.aligned;
-            not_null = span.not_null;
-            in_space = omega only (span.in_space, size);
-          }
-          converting refl as_raw refl
-          storing "buffer" refl (rooms_array T is_array)
-          have [ "buffer", "array" ] [ "buffer" ] (place_in array p _ (Array T g.N))
-          stored ← learn [ "buffer" ] (array_facts T g.N array p)
-          let models = unlisted array
-          have [ "buffer", "block" ] [ "buffer" ] (as_contents T g.N array p stored.0.1 facts.1)
-          past_copies refl
-          computing refl is_count
-          computing refl is_count
-          _ ←
-              calling_at directly
-                (to_from_parts G B τ t suits used uses g.T refl (met.1.0, lasts) met.1.1 p g.N g.N models stored.0.1)
-                [ "buffer" ] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl
-              (choosing _ _
-                (with_clause λ π. decoded_list (g.T.decode π) models refl))
-
-  pub boxed-slice-in_same_block-by_hand : goals.boxed-slice-in_same_block
-  boxed-slice-in_same_block-by_hand G B g uses met _ =
-      let T = g.T.name in
-      let used = goals.boxed-slice-in_same_block-uses in
-      implementing_allocator src.boxed-slice-in_same_block [ concrete_of T, a_const g.N ]
-        private.boxed-slice-in_same_block-contract none B g (known_by G B.callees used uses)
-        refl refl
-        λ allocates (a, _) τ t lasts suits. do
-          let instance allocating = allocates
-          let instance calm = entered B t suits
-          let instance builtins = G.runtime.builtins
-          let instance slices = slices_used G B.callees used uses refl
-          let array = left_of a.models
-          let is_count = usize_result g.N (fact_of met.0.satisfied)
-          have [ "pre" ] [ "box" ] (first _ ⨾ first _)
-          computing refl is_count
-          _ ← calling_at directly (to_checked_size G B τ t suits used uses g.T refl g.N) [] "size" refl itself
-          is_capacity ← obtain "size" itself
-          let into_raw =
-              bounded G B τ t suits used uses contracts.boxed-impl-Box-T-into_raw_linear-contract
-                (record { T = array_source g.T g.N }) refl tt (met.1.0, met.1.1)
-          _ ←
-              invoking τ t into_raw (passing [ array ] [ first_value a.values ]) [ "box" ] "buffer" refl
-                lasts (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 1)
-                (alone ⨾ mono alone (alone ⨾ mono (observed_always λ _. asking_at_most refl B.wanted tt) itself))
-          o ← obtain "buffer" itself
-          have [ "buffer" ] [ "result", "_", "buffer", "block" ] itself
-          is_result ← obtain "result" itself
-          let p = pointer_of o.1
-          stored ← learn [ "buffer" ] (array_facts T g.N array p)
-          let models = unlisted array
-          have [ "block" ] [ "block" ] (along mean (same_block stored.1))
-          have [ "buffer", "block" ] [ "buffer" ] (as_contents T g.N array p stored.0.1 is_capacity)
-          rewriting_latest refl is_result
-          naming_latest_pointer refl λ typed. typed
-          converting refl (as_non_null {v = ptr p} stored.1.not_null) refl
-          computing refl is_count
-          computing refl is_count
-          _ ←
-              calling_at directly
-                (to_from_parts G B τ t suits used uses g.T refl (met.1.0, lasts) met.1.1 p g.N g.N models stored.0.1)
-                [ "buffer" ] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (choosing _ _ (with_clause λ π. decoded_list (g.T.decode π) models refl))
+mod Array {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.alloc.contracts {𝓁} as contracts
+use Rattle.alloc.crate.contracts {𝓁} as private
+use Rattle.alloc.crate.goals {𝓁} as goals
+use Rattle.alloc.crate.src

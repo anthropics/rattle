@@ -1,945 +1,945 @@
--- Copyright (c) 2019 Chris Hughes. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Yakov Pechersky
--- Modified by Anthropic, 2026-12-13
---
--- # List rotation
---
--- This file proves basic results about `List.rotate`, the list rotation.
---
--- ## Main declarations
---
--- * `List.IsRotated l₁ l₂`: States that `l₁` is a rotated version of `l₂`.
--- * `List.cyclic_permutations l`: The list of all cyclic permutants of `l`, up to the length of
---   `l`.
---
--- ## Tags
---
--- rotated, rotation, permutation, cycle
 
-from mathlib.Algebra.Arithmetic.NatPrelude use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        (length-cyclic_permutations_of_ne-nil _ ne0)
+                      (Nat.pos_of_ne-zero λ e. out_false (no_confusion_of_nat (λ x. x) e)))),
+                      (Nat.pos_of_ne-zero λ e. out_false (no_confusion_of_nat (λ x. x) e)))),
+                      (rw (length-cyclic_permutations_of_ne-nil l hl) at (Fin.is_lt j))))
+                    (length l - n % length l + k.val)
+                    (lt_of_le_of_lt (Nat.zero-le k.val) (Fin.is_lt k)))
+                    (rotate-length-mul (a ∷ t) n)))
+                    (rw (length-cyclic_permutations_of_ne-nil l hl) at (Fin.is_lt i)))
+                    get-rotate _ k (Fin.mk n h₂)
+                    Nat.mod-lt n
+                    Nat.mod-lt n
+                    λ hn. absurd (not-mem-nil hn),
+                    ∙ ap (λ m. rotate (a ∷ t) ((n + k) % m))
+                    ∙ get-cyclic_permutations _ _
+                    ∙ rotate-mod _ (n + k))
+                  (Nat.mod-lt
+                  (Sublist.append hh.1.1 hh.1.0)).out)) ∣₁)
+                  (sym (get-cyclic_permutations l i) ∙ e ∙ get-cyclic_permutations l j))
+                  (sym (length-rotate l n))))
+                  le_of_lt (
+                  or_elim (mem-cons.0 hb) (λ e. mem-cons.1 (or_inl e))
+                  sym (Nat.mod-eq_of_lt
+                  λ e. rw (e, rotate-nil, rotate-nil) refl)
+                  λ q. absurd (out_false (no_confusion_of_nat length q)))))
+                  ∙ m
+                  ∙ Nat.mod-eq_of_lt
+                  ≡ some-at a =
+                ((k.val + 1) % length l)
+                ((k.val + n) % length l)
+                ((rotate_congr_iff hn).0
+                ((rw (take-append-drop n a) at (Sublist.append hh.1.1 hh.1.0)).out,
+                (coe 0 1 (i. 0 < length-rotate l n i) (lt_of_le_of_lt (Nat.zero-le k) h))
+                (cons-get_last-drop_last (b ∷ K) _))
+                (k + n)
+                (le_of_lt h'))))
+                (Nat.mod-lt (k.val + 1) (coe 0 1 (i. 0 < length-rotate l 1 i) (Fin.pos k))))
+                (Nat.mod-lt (k.val + n) (coe 0 1 (i. 0 < length-rotate l n i) (Fin.pos k))))
+                (Nat.mod-lt (length l - n % length l + k) (lt_of_le_of_lt (Nat.zero-le k) hk))
+                (rw (← hn.1, rotate-eq-drop-append-take hn.0) at s))
+                (rw (← rotate-eq-drop-append-take hn.0, hn.1) at
+                (sym (length-rotate l n))
+                (λ m. Fin.ext_iff.1 (
+                (λ p. absurd (out_false (no_confusion_of_nat length p.1)),
+                (∥∥₁_map (iff_mod.0 h) λ (n, (a, b)). (n, (mem-range.1 (Nat.lt-succ_of_le a), b))),
+                (∥∥₁_map (mem-map.0 h) λ (n, (a, b)). (n, (Nat.le_of_lt-succ (mem-range.0 a), b))))
+                get-cyclic_permutations _ (Fin.mk n h₁)
+                lt_of_lt_of_eq
+                or_elim h (λ e. rw (← rotate-mod l i, e, rotate-mod) refl)
+                rotate'-eq-drop-append-take (le_of_lt (
+                rotate-mod)
+                rotate-rotate (a ∷ t) n (length (a ∷ t) * n - n)
+                rw (← hh.0) at (IsRotated.append {l = r2} {l' = r1}))) ∣₁)
+                split_at-eq)
+                sym (get_elem?-eq-get_elem hi)
+                sym (get_elem?-eq-get_elem {l = a ∷ l} h₁)
+                λ e'. out_false (no_confusion_of_nat length e'))
+                λ hb.
+                λ k e. ∣ (k, cyclic_permutations_inj.0 (cyclic_permutations-rotate l k ∙ e)) ∣₁),
+                λ z. absurd (hl z))
+                ∙ ap (rotate (a ∷ t)) (Nat.add_comm k n)
+                ∙ ap head? (h i)
+                ∙ ap head? h'
+                ∙ get_elem?-eq-get_elem hj))
+                ∙ head?-cons in
+                ∙ head?-rotate hj
+                ∙ length-rotate _ k
+                ∙ rotate-rotate _ k n
+                ∙ rw (Nat.add-sub_cancel' (Nat.le-mul_of_pos_left n (Nat.zero-lt-succ (length t))))
+                ∙ sym (
+                ∙ sym (head?-rotate hi)
+                ∙ sym (head?-rotate h₁)
+                ∙ sym (length-rotate _ k ∙ length-cyclic_permutations_of_ne-nil _ ne0))
+              ((append-sublist_iff {l₂ = take n a}).0
+              (length-cyclic_permutations_of_ne-nil _ ne1
+              (Perm.trans (go (l ++ a ∷ []) k) (perm-append-singleton a l))
+              (rotate-cons-succ (reverse t) a 0 ∙ rotate-zero _ ∙ sym (reverse-cons {as' = t}))
+              (← rotate-eq-drop-append-take (
+              Fin.mk
+              Fin.mk
+              Fin.mk ((length l - n % length l + k.val) % length l) (
+              Iff.trans (append-eq-nil_iff {p = l})
+              iff_mod.1
+              in_eq (
+              length-cyclic_permutations_of_ne-nil (a ∷ l)
+              let e : some-at (get_elem {valid = λ as' i. i <ᵖ length as'} (a ∷ l) i h₁)
+              lt_of_lt_of_eq
+              mem-map.1
+              Nat.add-mod_left, Nat.mod-eq_of_lt hk)
+              Nat.add_comm (n % length l) m
+              Nat.add_right_comm (length l - n % length l) k (n % length l), Nat.sub-add_cancel hle,
+              Nat.mod-add-div n (length l))
+              Nat.mod-lt
+              obtain («unfold» h)
+              Option.some_inj.0 (
+              or_elim
+              or_elim h (λ hl. mem-cons.1 (or_inr hl))
+              refl
+              refl
+              rotate-mod (x ∷ t) n ∙ e)) ∣₁
+              rotate-nil 0 ∙ sym (rotate-nil n) ∙ e)) ∣₁
+              rw (get_elem-replicate h₂) (Option.some_inj.0 e)) ∣₁,
+              rw (rotate-mod l i, rotate-mod l j) h in
+              rw hd (omega nat_arith) in
+              simp (length-cyclic_permutations_of_ne-nil (a ∷ l') λ h. cc only h) at
+              subst (λ x. x ∷ drop_last (b ∷ K) ~r b ∷ K) (sym e)
+              sym (Nat.add-mod-mod m n (length l)) ∙ Nat.mod-eq-sub-mod h3 ∙ Nat.mod-eq_of_lt h4 in
+              λ h.
+              λ k hk. rw (← hk, get-cyclic_permutations) (IsRotated.forall l' k.val),
+              λ l1 l2 hh. ∣ (l2 ++ l1, (rw (← hh.0) at (IsRotated.append {l = l1} {l' = l2}),
+              λ n h₁ h₂.
+              λ r1 r2 hh. ∣ (r2 ++ r1,
+              ∙ Nat.add-mod-mod m n (length l) in
+              ∙ sym (Nat.mod-eq_of_lt hm')
+            (get_elem_inj_iff hl).0 (
+            (in_eq (sym (rotate-rotate l n m) ∙ ap (λ x. rotate x m) (out_eq hn) ∙ out_eq hm))
+            (obtain («unfold» h) λ k e. ∣ (k, rw (← e) (sym (cyclic_permutations-rotate l k))) ∣₁)
+            (λ h. absurd (h mathlib.Prelude.Base.refl))
+            (λ h. or_elim (eq-or-ne l []) or_inr λ hn. or_inl (rotate_congr hn i j h),
+            (λ t a _ h. rw (get_last-append h, drop_last-concat) (symm (concat a t))) hL
+            cyclic_permutations)
+            ext_get
+            ext_get_elem (sym length-replicate) λ i h₁ h₂.
+            Iff.trans (go n (l ++ a ∷ [])) (
+            Injective.fold λ i j e.
+            length-zip_with, h, min_self)
+            let e : n % length l + m ≡ (m + n) % length l =
+            let e1 : m - length (drop (n % length l) l) ≡ m + n % length l - length l =
+            let e2 : (m + n) % length l ≡ m + n % length l - length l =
+            let h' : List.rotate l (i % length l) ≡ List.rotate l (j % length l) =
+            let h3 : m + n % length l ≥ length l = omega nat_arith in
+            let h4 : m + n % length l - length l < length l = omega nat_arith in
+            let hd = length-drop {i = n % length l} {l = l} in
+            let hi : i % length l < length l = Nat.mod-lt i pos in
+            let hj : j % length l < length l = Nat.mod-lt j pos in
+            let hm' : m + n % length l < length l = omega nat_arith in
+            let hm2 : length l - n % length l ≤ m = rw hd at hm in
+            let hm2 : m < length l - n % length l = rw length-drop at hm in
+            let ht : m - length (drop (n % length l) l) < n % length l = rw e1 (omega nat_arith) in
+            let ne0 : a ∷ t ≢ [] = λ e. out_false (no_confusion_of_nat length e) in
+            let ne1 : rotate (a ∷ t) k ≢ [] = λ e. ne0 (rotate-eq-nil_iff.0 e) in
+            let pos : 0 < length l = length-pos_of_ne-nil hn in
+            let s : Sublist a b = dec hb.0 in
+            let s : Sublist b c = dec hb.1 in
+            Nat.sub-add_cancel (le_of_lt (Nat.mod-lt n {y = length (a ∷ t)} (Nat.zero-lt-succ _))),
+            obtain (mem_iff_get.0 h)
+            obtain hb λ b e. ap (λ x. rotate x n) e ∙ rotate-replicate b (length (a ∷ l)) n ∙ sym e)
+            obtain₂
+            obtain₂ ((sublist-append_iff {r₂ = drop n b}).0 (rw (← take-append-drop n b) at s))
+            refl
+            refl in
+            rotate-eq-drop-append-take-mod, h, zip_with-append e, ← drop-zip_with, ← take-zip_with,
+            rotate-length)
+            rw
+            rw (get_elem?-append_left hm, get_elem?-drop, e))
+            rw (get_elem?-append_right hm, get_elem?-take_of_lt ht, e1, e2))
+            rw (rotate'-cons-succ l a k)
+            rw (rotate-cons-succ, rotate-cons-succ) (rw map-append at (go (l ++ a ∷ []) n))
+            rw (rotate-cons-succ, ← rotate-rotate _ m 1, h (t ++ a ∷ []) m, reverse-append)
+            rw (rotate-zero l, Nat.zero-mod (length l)) at (rotate_congr_iff {i = n} {j = 0})
+            rw (split_at-eq, drop-nil, take-nil) (sym (length-eq-zero_iff.0 (length-rotate' [] n)))
+            rw (← hk, cyclic_permutations-rotate) (mem-rotate.1 (mem-cyclic_permutations_self l)))
+            rw (← rotate'-mod (a ∷ l) n,
+            subst (λ j. (hj : j < length l) → l ⟬ i ⟭' hi ≡ l ⟬ j ⟭' hj) e (λ _. refl) hj
+            {i j : ℕ} → List.rotate l i ≡ List.rotate l j ↔ i % length l ≡ j % length l ∨₁ l ≡ []
+            λ h.
+            λ h. or_elim (mem-cons.0 h) (λ e. or_inr (mem-cons.1 (or_inl e))) or_inl)))
+            → i % length l ≡ j % length l
+            → l ⟬ i ⟭' hi ≡ l ⟬ j ⟭' hj
+            ∙ ap length e))
+            ⟬ (k + n) % length l ⟭'
+            ⟬ (length l - n % length l + k) % length l ⟭'
+          (a c : List α) → El (Relation.Compᵖ ◌<+ᵖ◌ ◌~rᵖ◌ a c) → El (Relation.Compᵖ ◌~rᵖ◌ ◌<+ᵖ◌ a c)
+          (a c : List α) → El (Relation.Compᵖ ◌~rᵖ◌ ◌<+ᵖ◌ a c) → El (Relation.Compᵖ ◌<+ᵖ◌ ◌~rᵖ◌ a c)
+          (ap (λ L. elim (head? L) [ none ↦ a | some x ↦ x ]) h)
+          (ap reverse (rw (reverse-reverse, length-reverse) at (reverse-rotate (reverse l) n)))
+          (h : l ~r l') → List.cyclic_permutations l ~r List.cyclic_permutations l'
+          (rotate-eq-rotate {l = l} {l' = rotate l' (length l' - n % length l')} {n = n})
+          (rw (rotate-eq-drop-append-take (
+          (sym (
+          (λ h.
+          (λ h.
+          (λ h. fold (
+          (λ h. obtain («unfold» h) (go l), λ h. obtain h λ n p. fold (∣ (n, p.1) ∣₁))
+          (λ h. obtain («unfold» h) λ n. rotate-eq-singleton_iff.0, λ h. rw h (refl [ x ]))
+          (λ h. rw (reverse-reverse l) at (reverse h), λ h. rw (reverse-reverse l') at (reverse h))
+          (λ hm.
+          drop-append_of_le-length hnl, take-append_of_le-length hnl, append_assoc)
+          fold
+          go (a ∷ b ∷ K) h e = rw drop_last-cons-cons (
+          go (x ∷ t) n e = ∣ (n % suc (length t), (le_of_lt (Nat.mod-lt n (Nat.zero-lt-succ _)),
+          go : (K : List α) (h : K ≢ []) → head K h ≡ get_last K h → drop_last K ~r tail K
+          go : (k : List α) (n : ℕ) → rotate k n ≡ l' → ∃ λ (m : ℕ). m ≤ length k × rotate k m ≡ l'
+          go [ a ] _ _ = rw drop_last-singleton (nil_iff.1 mathlib.Prelude.Base.refl)
+          go [] h _ = absurd (h mathlib.Prelude.Base.refl)
+          go [] n e = ∣ (0, (Nat.le_of_lt-succ (Nat.zero-lt-succ 0),
+          in_ex (n + m)
+          le_of_lt (Nat.mod-lt n (lt_of_le_of_lt (Nat.zero-le k) hk)) in
+          length-eq-zero_iff.0 (length-rotate' [] (n + m)))
+          List.cyclic_permutations l ~r List.cyclic_permutations l' ↔ l ~r l'
+          obtain (Relation.Comp.unfold h) λ b hb. obtain (IsRotated.iff_mod.0 hb.0) λ n hn.
+          obtain (Relation.Comp.unfold h) λ b hb. obtain (IsRotated.iff_mod.0 hb.1) λ n hn.
+          obtain («unfold» h) λ n e. fold (∣ (n, sym (map-rotate f l₁ n) ∙ ap (List.map f) e) ∣₁)
+          obtain («unfold» h) λ n hn. rw (← hn) (fold (∣ (_, sym (reverse-rotate l n)) ∣₁))
+          refl
+          reverse_rec_on {motive = λ K. (h : K ≢ []) → get_last K h ∷ drop_last K ~r K} L
+          rw (length-drop, length-drop, h) refl in
+          rw (length-drop, length-drop, hle) refl in
+          rw (Nat.mod-add-mod, ← Nat.add-mod-mod (length l - n % length l + k) n (length l),
+          rw (reverse-reverse l') at (reverse_comm_iff {l = l} {l' = List.reverse l'})
+          sy (a ∷ t) n = in_ex (length (a ∷ t) * n - n) (
+          sy : (k : List α) (n : ℕ) → rotate k n ~r k
+          sy [] n = in_ex 0 (in_eq (rotate-zero (rotate [] n) ∙ rotate-nil n))
+          {L : List α} (hL : L ≢ []) (hL' : head L hL ≡ get_last L hL) → drop_last L ~r tail L
+          {l l' : List α} → l ~r l' ↔ l' ∈ List.map (rotate l) (range (length l + 1))
+          λ b hb. eq_of_mem-replicate (mem-rotate.0 hb))
+          λ hb n.
+          λ hl. iff_Injective-get.1 (
+          λ hm.
+          λ r. obtain (IsRotated.unfold r) λ k hk.
+          → List.map f l₁ ~r List.map f l₂
+          ≡ get (rotate l n) (
+          ≡ get l (
+          ≡ get l (
+          ≡ l
+          ≡ rotate l n
+          ⦃to_is_trans = IsTrans.mk λ a b c. IsRotated.trans⦄⦄
+        (l : List α) (a : α) (n : ℕ) → rotate (a ∷ l) (n + 1) ≡ rotate (l ++ a ∷ []) n
+        (l : List α) (a : α) (n : ℕ) → rotate' (a ∷ l) (suc n) ≡ rotate' (l ++ a ∷ []) n
+        (l : List α) (h : l ≢ []) → length (cyclic_permutations l) ≡ length l
+        (l : List α) (k : ℕ) → cyclic_permutations (rotate l k) ≡ rotate (cyclic_permutations l) k
+        (l : List α) (n : ℕ) → reverse (rotate l n) ≡ rotate (reverse l) (length l - n % length l)
+        (l : List α) (n : ℕ) → rotate (reverse l) n ≡ reverse (rotate l (length l - n % length l))
+        (l : List α) → head (cyclic_permutations l) (cyclic_permutations-ne-nil l) ≡ l
+        (l' : List β) (n : ℕ) (h : length l ≡ length l')
+        (rotate'-length l)
+        (sym (rotate'-cons-succ l a (n + m)))
+        (x : α) (l : List α) → length (cyclic_permutations (x ∷ l)) ≡ length l + 1
+        (λ _. nonempty_elim hα λ x. ∣ (x, refl) ∣₁, λ _. rotate-nil)
+        (λ h.
+        (λ h. rotate-eq_self_iff_eq-replicate.0 (go h), λ h. rotate-eq_self_iff_eq-replicate.1 h 1)
+        (λ h. ∣ (a,
+        cong : (i j : ℕ) (e : i ≡ j) (hi : i < length l) (hj : j < length l)
+        cong i j e hi hj =
+        cyclic_permutations_of_ne-nil, length-inits, length-tails, min_self)
+        decidable_of_iff' (l' ∈ᵖ map (rotate l) (range (length l + 1))) IsRotated.iff_mem-map-range
+        eq-replicate_iff.1 (rw (length-rotate (replicate n a) k, length-replicate) refl,
+        go (a ∷ l) (suc k) =
+        go (a ∷ l) (suc n) =
+        go (a ∷ l) =
+        go (a ∷ l) =
+        go (a ∷ l) l' = rw append_assoc (go l (l' ++ a ∷ []) ∙ append_assoc l' [ a ] l)
+        go (a ∷ t) =
+        go (suc n) (a ∷ l) = rw (rotate-cons-succ l a n) (
+        go (suc n) [] = rw (rotate-nil (suc n)) (λ _. refl, λ _. refl)
+        go : (l : List α) (k : ℕ) → rotate' l k ~ l
+        go : (l : List α) (n : ℕ) → map f (rotate l n) ≡ rotate (map f l) n
+        go : (l : List α) → cyclic_permutations (rotate l k) ≡ rotate (cyclic_permutations l) k
+        go : (l : List α) → rotate l n ≡ drop (n % length l) l ++ take (n % length l) l
+        go : (l : List α) → rotate l n ≡ rotate' l n
+        go : (l l' : List α) → rotate' (l ++ l') (length l) ≡ l' ++ l
+        go : (n : ℕ) (l : List α) → rotate l n ≡ [] ↔ l ≡ []
+        go : rotate l 1 ≡ l → (n : ℕ) → rotate l n ≡ l
+        go [] (suc k) = rw (length-eq-zero_iff.0 (length-rotate' [] (suc k))) (Perm.refl [])
+        go [] (suc n) = rw (rotate-nil, rotate-nil) refl
+        go [] =
+        go [] = ap cyclic_permutations (rotate-nil k) ∙ sym (rotate-singleton [] k)
+        go [] = rw (rotate-nil n, drop-nil, take-nil) refl
+        go [] l' = rw (rotate'-zero, append-nil) refl
+        go h (suc n) = sym (rotate-rotate l n 1) ∙ ap (λ x. rotate x 1) (go h n) ∙ h
+        go h zero = rotate-zero l
+        go l zero = rw (rotate'-zero l) (Perm.refl l)
+        go l zero = rw (rotate-zero, rotate-zero) refl
+        go zero l = rw (rotate-zero l) Iff.rfl
+        h (a ∷ t) (suc m) =
+        h : (k : List α) (m : ℕ) → rotate (reverse (rotate k m)) m ≡ reverse k
+        h [] (suc m) = rw rotate-nil (rotate-nil _)
+        h k zero = rw (rotate-zero, rotate-zero)
+        Iff.trans mem-append
+        key (a ∷ t) = rw (← rotate-mod _ n, length-rotate, rotate-rotate,
+        key : (k : List α) → rotate (rotate k (length k - n % length k)) n ≡ k
+        key [] = rw (rotate-nil, rotate-nil)
+        let e : ((length l - n % length l + k) % length l + n) % length l ≡ k =
+        let e : length (drop (n % length a) a) ≡ length (drop (n % length b) b) =
+        let e : length (drop (n % length l') l) ≡ length (drop (n % length l') l') =
+        let h = length-pos_of_ne-nil (cyclic_permutations-ne-nil l) in
+        let h2 = rw (rotate-eq-drop-append-take-mod, rotate-eq-drop-append-take-mod) at h in
+        let hle : length a ≡ length b = sym (length-rotate a n) ∙ ap length h ∙ length-rotate b n in
+        let hle : n % length l ≤ length l =
+        let p = append_inj h2 e in
+        lt_of_lt_of_eq, Option.some_inj, get_elem?-eq-get_elem, Nat.zero-le, Nat.mod-lt)
+        Nat.mod-eq_of_lt, Nat.zero-add, Nat.zero-le)
+        no_confusion_of_nat (λ x. x)
+        obtain (get_of_mem h) λ k hk. rw (← hk, get-cyclic_permutations) (length-rotate l k.val)
+        or_elim (eq-or-ne l []) (λ e. rw e (nodup-cons.1 (not-mem-nil, nil)))
+        or_elim (lt-or-ge m (length (drop (n % length l) l)))
+        pub rotate-eq_self_iff : {n : ℕ} → List.rotate l n ≡ l ↔ n % length l ≡ 0 ∨₁ l ≡ []
+        pub rotate_congr : (hn : l ≢ []) (i j : ℕ) (h : List.rotate l i ≡ List.rotate l j)
+        pub rotate_congr_iff :
+        refl
+        refl
+        rotate-eq_self_iff {n} =
+        rotate_congr hn i j h =
+        rotate_congr_iff {i} {j} =
+        rw (head-cyclic_permutations l) at (head-mem (cyclic_permutations-ne-nil l))
+        rw (head?-cyclic_permutations a, head?-cyclic_permutations b) at
+        rw (head?-eq-some-head (cyclic_permutations-ne-nil l), head-cyclic_permutations l)
+        rw (key l') at
+        rw (rotate-eq-drop-append-take-mod, rotate-eq-drop-append-take-mod,
+        rw get_elem-rotate (cong k _ (sym e) hk _)
+        rw reverse-reverse at
+        simp (get_elem-drop_last, get_elem-zip_with, get_elem-tails, get_elem-inits)
+        simp (length-zip_with, length-drop_last, length-inits, length-tails, min_self)
+        sym (get-mk-zero h) ∙ get-cyclic_permutations l (Fin.mk 0 h) ∙ rotate-zero l
+        sym (rotate'-length-mul (rotate' l (n % length l)) (n / length l))
+        sym (take-append-drop (n % length a) a)
+        where
+        where
+        where
+        {l : List α} {n : ℕ} → n ≤ length l → rotate l n ≡ drop n l ++ take n l
+        {l : List α} {n : ℕ} → rotate l n ≡ drop (n % length l) l ++ take (n % length l) l
+        {l : List α} {n m : ℕ} (hml : m < length l) → rotate l n ⟬ m ⟭? ≡ l ⟬ (m + n) % length l ⟭?
+        {l : List α} {x : α} → cyclic_permutations l ≡ [ x ] ∷ [] ↔ l ≡ x ∷ []
+        {l l' : List α} {n : ℕ} → rotate l n ≡ l' ↔ l ≡ rotate l' (length l' - n % length l')
+        {l l' : List α} → cyclic_permutations l ≡ cyclic_permutations l' ↔ l ≡ l'
+        {l' : List α} (l : List α) (h : l' ∈ cyclic_permutations l) → length l' ≡ length l
+        {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} (hn : Nodup l) → Nodup (List.cyclic_permutations l)
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α → β → γ) (l : List α)
+        → ((n : ℕ) → rotate l n ≡ l) ↔ ∃ λ (a : α). l ≡ replicate (length l) a
+        → cyclic_permutations (x ∷ l) ≡ drop_last (zip_with ◌++◌ (tails (x ∷ l)) (inits (x ∷ l)))
+        → cyclic_permutations l ≡ drop_last (zip_with ◌++◌ (tails l) (inits l))
+        → cyclic_permutations l ⟬ n ⟭' h ≡ rotate l n
+        → get (cyclic_permutations l) n ≡ rotate l n.val
+        → get (rotate l 1) k
+        → get (rotate l n) k
+        → get l k
+        → IsRotated l l'
+        → l ⟬ k ⟭' hk
+        → map f (rotate l n) ≡ rotate (map f l) n
+        → rotate (zip_with f l l') n ≡ zip_with f (rotate l n) (rotate l' n)
+        → rotate l n ⟬ k ⟭' h
+        → zip_with f (x ∷ y ∷ l) (rotate (x ∷ y ∷ l) 1) ≡ f x y ∷ zip_with f (y ∷ l) (l ++ x ∷ [])
+        ∙ ap₂ ◌++◌ p.1 p.0
+        ∙ rw (rotate'-rotate' l (n % length l), length-rotate' l (n % length l),
+        ∙ take-append-drop (n % length b) b
+        ⦃neα : Nonempty α⦄ {l : List α} → rotate l 1 ≡ l ↔ ∃ λ (a : α). l ≡ replicate (length l) a
+        ⦃to_is_preorder = IsPreorder.mk ⦃to_refl = Std.Refl.mk IsRotated.refl⦄
+        ⦃to_symm = Std.Symm.mk λ a b. IsRotated.symm⦄
+      add-mod-mod, add-sub_cancel', le-mul_of_pos_left, mod-add-mod
+      add-mod_left, mod-add-div, mod-eq-sub-mod, mod-eq_of_lt, mod-zero, zero-mod
+      add_comm, add_right_comm, le_of_succ-le, mul-succ, mul-zero, pos_of_ne-zero, sub-add_cancel,
+      append {l} {l'} = fold (∣ (length l, rotate-append-length-eq l l') ∣₁)
+      append-eq-nil_iff, append_inj, drop_last-concat, eq-replicate_iff, eq_of_mem-replicate,
+      bwd :
+      bwd a c h = Relation.Comp.fold (
+      comm = search symm
+      concat hd tl = symm (fold (∣ (1, rotate-cons-succ tl hd 0 ∙ rotate-zero (tl ++ hd ∷ [])) ∣₁))
+      cons-append-singleton {l} = append {l' = l}
+      cons-get_last-drop_last L hL =
+      cyclic_permutations h =
+      cyclic_permutations_iff =
+      drop, drop_last, get_last, head, reverse, reverse_aux, tail, take, zip_with
+      drop-append_of_le-length, get_elem-zip_with, get_elem?-drop, length-zip_with,
+      drop-length, get_elem?-take_of_lt, length-drop, split_at-eq, take-append-drop, take-length
+      drop_last-singleton, head?, head?-cons, length-append, length-cons, length-replicate, range,
+      drop_last-tail {L} hL hL' = go L hL hL'
+      ext_get, ext_get_elem, get-mk-zero, get_elem-drop_last, get_elem-replicate,
+      forall l n = symm (fold (∣ (n, Root.refl) ∣₁))
+      fwd :
+      fwd a c h = Relation.Comp.fold (
+      get_elem-inits, get_elem-tails, length-inits, length-tails
+      get_elem-singleton, get_elem?-append_left, get_elem?-append_right, get_last-append,
+      get_of_mem, head-mem, head?-eq-get_elem?, head?-eq-some-head, length-drop_last,
+      Iff.trans (mem-rotate {l = l ++ b ∷ []} {a = a} {n = n}) (
+      iff_mem-map-range =
+      iff_mod {l} {l'} =
+      IsEquiv.mk
+      le_of_lt-succ, le_of_succ-le-succ, lt-succ_of_le, zero-le, zero-lt-succ
+      length-eq-zero_iff, length-reverse, map-append, mem-append, mem-cons, mem-map, mem_iff_get,
+      let hnl : n ≤ length l = Nat.le_of_succ-le-succ h in
+      let hnl' : n ≤ length (l ++ a ∷ []) = rw length-append (Nat.le_of_succ-le h) in
+      map {l₁} h f =
+      mem_iff = search (Up.Rotate.List.IsRotated.perm, Perm.mem_iff)
+      mem_iffᵖ = propext mem_iff
+      mod _ (hl : Nodup l) where
+      nil_iff = (λ h. obtain («unfold» h) λ n. rotate-eq-nil_iff.0, λ h. rw h (refl []))
+      nil_iff' = Iff.trans comm (Iff.trans nil_iff eq_comm)
+      Nodup, Nodupᵖ, Sublist, append-nil, append_assoc, drop-nil, drop-zero, drop_last-cons-cons,
+      Nodup-iff = search (Perm.Nodup-iff, Up.Rotate.List.IsRotated.perm)
+      Nodup-iffᵖ = propext Nodup-iff
+      not-mem-nil, reverse-append, reverse-reverse
+      perm = obtain (out_ex h) λ n hn. subst (λ x. l ~ x) (out_eq hn) (Perm.symm (rotate-perm l n))
+      pub append : {l l' : List α} → l ++ l' ~r l' ++ l
+      pub comm : {l l' : List α} → l ~r l' ↔ l' ~r l
+      pub concat : (hd : α) (tl : List α) → tl ++ hd ∷ [] ~r hd ∷ tl
+      pub cons-append-singleton : {l : List α} {a : α} → a ∷ l ~r l ++ a ∷ []
+      pub cons-get_last-drop_last : (L : List α) (hL : L ≢ []) → get_last L hL ∷ drop_last L ~r L
+      pub cyclic_permutations :
+      pub cyclic_permutations_iff :
+      pub drop_last-tail :
+      pub forall : (l : List α) (n : ℕ) → rotate l n ~r l
+      pub iff_mem-map-range :
+      pub iff_mod : {l l' : List α} → l ~r l' ↔ ∃ λ (n : ℕ). n ≤ length l × rotate l n ≡ l'
+      pub map {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {l₁ l₂ : List α} (h : l₁ ~r l₂) (f : α → β)
+      pub mem_iff : {a : α} → a ∈ l ↔ a ∈ l'
+      pub mem_iffᵖ : {a : α} → a ∈ᵖ l ≡ a ∈ᵖ l'
+      pub nil_iff : {l : List α} → l ~r [] ↔ l ≡ []
+      pub nil_iff' : {l : List α} → [] ~r l ↔ [] ≡ l
+      pub Nodup-iff : Nodup l ↔ Nodup l'
+      pub Nodup-iffᵖ : Nodupᵖ l ≡ Nodupᵖ l'
+      pub perm : l ~ l'
+      pub reverse : {l l' : List α} (h : l ~r l') → List.reverse l ~r List.reverse l'
+      pub reverse_comm_iff : {l l' : List α} → List.reverse l ~r l' ↔ l ~r List.reverse l'
+      pub reverse_iff : {l l' : List α} → List.reverse l ~r List.reverse l' ↔ l ~r l'
+      pub rotate : {n : ℕ} → Nodup (List.rotate l n) ↔ Nodup l
+      pub singleton_iff : {l : List α} {x : α} → l ~r x ∷ [] ↔ l ≡ x ∷ []
+      pub singleton_iff' : {l : List α} {x : α} → x ∷ [] ~r l ↔ x ∷ [] ≡ l
+      pub symm : {l l' : List α} (h : l ~r l') → l' ~r l
+      pub trans : {l l' l'' : List α} → l ~r l' → l' ~r l'' → l ~r l''
+      pub «unfold» : {l l' : List α} (h : IsRotated l l') → ∃ λ (n : ℕ). rotate l n ≡ l'
+      replicate, reverse-cons, take-nil
+      reverse {l} h =
+      reverse_comm_iff {l} {l'} =
+      reverse_iff {l} {l'} =
+      rotate = search (Perm.Nodup-iff, rotate-perm)
+      rw (drop-nil, take-nil) (length-eq-zero_iff.0 (length-rotate' [] n))
+      rw (length-eq-zero_iff.0 (length-rotate' [] n), length-eq-zero_iff.0 (length-rotate' [] m),
+      rw (Nat.mul-succ, ← rotate'-rotate' l (length l * n), rotate'-length-mul l n)
+      rw (rotate'-cons-succ l a n, length-rotate' (l ++ a ∷ []) n, length-append, length-cons) refl
+      rw (rotate'-cons-succ l a n, rotate'-eq-drop-append-take {l = l ++ a ∷ []} {n = n} hnl',
+      rw (rotate'-cons-succ l a n, rotate'-rotate' (l ++ a ∷ []) n m, Nat.add_right_comm n 1 m)
+      rw (rotate'-zero (a ∷ l), drop-zero, append-nil) refl
+      singleton_iff {x} =
+      singleton_iff' = Iff.trans comm (Iff.trans singleton_iff eq_comm)
+      symm {l} h = obtain (out_ex h) λ n hn. subst (λ x. x ~r l) (out_eq hn) (sy l n)
+      take-append_of_le-length
+      trans {l} h₁ h₂ = obtain (out_ex h₁) λ n hn. obtain (out_ex h₂) λ m hm.
+      unfolding get_last
+      unfolding get_last head tail
+      unfolding IsRotatedᵖ
+      unfolding IsRotatedᵖ
+      unfolding IsRotatedᵖ
+      unfolding IsRotatedᵖ
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      zero-add
+      {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) (n : ℕ) → length (rotate' l n) ≡ length l
+      {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) (n : ℕ) → rotate' l (length l * n) ≡ l
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {a : α} {n : ℕ} → a ∈ rotate l n ↔ a ∈ l
+      «unfold» h = dec h
+      → n ≤ length l
+      → Relation.Compᵖ (◌~rᵖ◌ {α = α}) ◌<+ᵖ◌ ≡ Relation.Compᵖ ◌<+ᵖ◌ ◌~rᵖ◌
+      → rotate' (rotate' l n) m ≡ rotate' l (n + m)
+      → rotate' l n ≡ drop n l ++ take n l
+    -- `IsRotated l₁ l₂` or `l₁ ~r l₂` asserts that `l₁` and `l₂` are cyclic permutations
+    -- `List.get (rotate l n)`, not vice versa.
+    -- `List.rotate l n`, not vice versa.
+    -- A version of `get-rotate` that represents `List.get l` in terms of
+    -- A version of `get_elem-rotate` that represents `l ⟬ k ⟭' hk` in terms of an entry of
+    -- If a `l : List α` is `List.Nodup l`, then all of its cyclic permutants are distinct.
+    -- of each other. This is defined by claiming that `∃ λ n. rotate l n ≡ l'`.
+    -- The relation `IsRotated l l'` forms a `Setoid` of cycles.
+    abbrev pub IsRotated : Type 0
+    Coded, El, Fin, List, Nonempty, ap, ap₂, code_of, dec, enc, eq_comm, fun_ext, in_eq, in_ex, law,
+    cyclic_permutations {l} hn =
+    cyclic_permutations-cons x l = refl
+    cyclic_permutations-eq-nil_iff = Injective.eq_iff' cyclic_permutations-Injective refl
+    cyclic_permutations-eq-singleton_iff = Injective.eq_iff' cyclic_permutations-Injective refl
+    cyclic_permutations-Injective = Injective.fold λ a b h.
+    cyclic_permutations-ne-nil (a ∷ l) = λ e. out_false (
+    cyclic_permutations-ne-nil [] = λ e. out_false (no_confusion_of_nat length e)
+    cyclic_permutations-nil = refl
+    cyclic_permutations-rotate l k = go l
+    cyclic_permutations_inj = Injective.eq_iff cyclic_permutations-Injective
+    cyclic_permutations_of_ne-nil (x ∷ t) h = cyclic_permutations-cons x t
+    cyclic_permutations_of_ne-nil [] h = absurd (h refl)
+    decidable_r {l} {l'} = is_rotated_decidable l l'
+    fold h = enc h
+    get-cyclic_permutations l n = get_elem-cyclic_permutations l n.val (Fin.is_lt n)
+    get-eq-get-rotate l n k = get_elem-eq-get_elem-rotate l n k.val (Fin.law k)
+    get-rotate l n k = get_elem-rotate l n k.val (Fin.law k)
+    get-rotate-one l k = get-rotate _ _ _
+    get_elem-cyclic_permutations (a ∷ l') n h' =
+    get_elem-cyclic_permutations [] n _ = simp (get_elem-singleton, rotate-nil)
+    get_elem-eq-get_elem-rotate l n k hk =
+    get_elem-rotate l n k h = grind (length-rotate, get_elem?-rotate, lt_of_le_of_lt,
+    get_elem?-rotate {l} {n} {m} hml = rw rotate-eq-drop-append-take-mod (
     has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
     has_mul as Nat-has_mul, has_sub as Nat-has_sub
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.Logic.Basic use eq-or-ne
-from mathlib.Core.Core use Setoid, lawful_beq_of_decidable_eq
-use mathlib.Core.Core.Setoid
-from mathlib.Core.Data.Function use Injective
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.List.Basic use
+    head-cyclic_permutations l =
+    head?-cyclic_permutations l =
+    head?-rotate h = grind (nat_arith, get_elem?-rotate, lt_of_le_of_lt, head?-eq-get_elem?,
+    instance abbrev pub decidable_r : {l l' : List α} → Decidable (Setoid.rᵖ l l')
+    instance abbrev pub is_rotated_decidable : (l l' : List α) → Decidable (l ~rᵖ l')
+    instance abbrev pub setoid {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → Setoid (List α)
+    is_equiv_is_rotated as List-is_equiv_is_rotated,
+    is_rotated_decidable as List-is_rotated_decidable, decidable_r as List-decidable_r
+    is_rotated_decidable l l' =
+    IsRotated = El IsRotatedᵖ
+    IsRotatedᵖ = code_of (∃ λ (n : ℕ). rotate l n ≡ l')
+    length-cyclic_permutations-cons x l =
+    length-cyclic_permutations_of_ne-nil l h = simp (length-zip_with, length-drop_last,
+    length-mem-cyclic_permutations l h =
+    length-rotate l n = simp (length-rotate', rotate-eq-rotate')
     List-Perm-mere, List-Sublist-encodes, List-has_beq, List-lawful_beq, ◌<+ᵖ◌, ◌~◌
-use mathlib.Core.Data.Option.Instances.Option
-from mathlib.Core.GetElem use get_elem, ◌⟬◌⟭'◌, ◌⟬◌⟭?
-from mathlib.Core.Prelude use Decidable, DecidableEq, Nat-has_mod, beq_of_decidable_eq, some-at
-from mathlib.Core.PropLemmas use decidable_of_iff'
-use mathlib.Data.List as Up
-from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-preorder
-from mathlib.Instances.Parts.Order use basics, lists, orders
-use mathlib.Logic.Relation.Relation
-from mathlib.Order.Defs.LinearOrder use LinearOrder-to_partial_order, lt-or-ge, min_self
-from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, lt_of_le_of_lt
-from mathlib.Order.Defs.Unbundled use IsEquiv
-use mathlib.Order.Defs.Unbundled.IsEquiv
-use mathlib.Order.Defs.Unbundled.IsPreorder
-use mathlib.Order.Defs.Unbundled.IsTrans
-from mathlib.Prelude.Base use
-    Coded, El, Fin, List, Nonempty, ap, ap₂, code_of, dec, enc, eq_comm, fun_ext, in_eq, in_ex, law,
+    List.cyclic_permutations-eq-nil_iff, List.rotate-length, List.IsRotated.nil_iff',
+    List.cyclic_permutations-eq-singleton_iff, List.rotate-eq-singleton_iff,
+    List.cyclic_permutations-ne-nil, List.head-cyclic_permutations, List.head?-cyclic_permutations,
+    List.cyclic_permutations-nil, List.cyclic_permutations_inj, List.IsRotated.forall,
+    List.get_elem-rotate, List.rotate-rotate, List.cyclic_permutations-rotate,
+    List.head?-rotate, List.IsRotated.nil_iff, List.IsRotated.cyclic_permutations_iff,
+    List.IsRotated.singleton_iff, List.IsRotated.singleton_iff', List.map-rotate,
+    List.length-cyclic_permutations_of_ne-nil, List.get_elem-cyclic_permutations,
+    List.length-rotate, List.rotate-zero, List.rotate-cons-succ, List.mem-rotate,
+    List.Nodup.rotate)
+    List.rotate'-length, List.rotate'-length-mul, List.rotate'-mod,
+    List.rotate-length-mul, List.rotate-eq-rotate, List.IsRotated.reverse_iff,
+    List.rotate-replicate, List.rotate-singleton, List.rotate-eq-nil_iff, List.rotate-mod,
+    List.singleton-eq-rotate_iff, List.mem-cyclic_permutations_iff, List.rotate-append-length-eq,
     lt_of_lt_of_eq, no_confusion_of_nat, none, nonempty_elim, obtain, obtain₂, or_elim, or_inl,
+    map-rotate f l n = go l n
+    mem-cyclic_permutations_iff {l} {l'} =
+    mem-cyclic_permutations_self l =
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l l' : List α} (h : l ~r l') where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l l' : List α} where
+    nil-eq-rotate_iff = Iff.trans eq_comm (Iff.trans rotate-eq-nil_iff eq_comm)
     or_inr, out_eq, out_ex, out_false, propext, refl, some, subst, suc, sym, zero, Ω, ℕ, ∃, ∃_reads,
+    pub cyclic_permutations {ℓ} :
+    pub cyclic_permutations-cons : (x : α) (l : List α)
+    pub cyclic_permutations-eq-nil_iff : {l : List α} → cyclic_permutations l ≡ [] ∷ [] ↔ l ≡ []
+    pub cyclic_permutations-eq-singleton_iff :
+    pub cyclic_permutations-Injective : Injective (cyclic_permutations {α = α})
+    pub cyclic_permutations-ne-nil : (l : List α) → cyclic_permutations l ≢ []
+    pub cyclic_permutations-nil : cyclic_permutations {α = α} [] ≡ [] ∷ []
+    pub cyclic_permutations-rotate :
+    pub cyclic_permutations_inj :
+    pub cyclic_permutations_of_ne-nil : (l : List α) (h : l ≢ [])
+    pub fold {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l l' : List α} (h : ∃ λ (n : ℕ). rotate l n ≡ l')
+    pub from mathlib.Core.Core.Std.Refl use mk
+    pub from mathlib.Core.Core.Std.Symm use mk
+    pub from mathlib.Core.Data.List.Basic.List.Perm use trans
+    pub from mathlib.Core.Data.List.Pairwise.List.Nodup use nil
+    pub from mathlib.Core.Data.List.Perm.List.Perm use Nodup-iff, mem_iff, refl, symm
+    pub from mathlib.Core.Data.List.Sublist.List.Sublist use append
+    pub from mathlib.Data.List.Nodup.List.Nodup use get_elem_inj_iff, iff_Injective-get
+    pub from mathlib.Order.Defs.Unbundled.Lean.Equivalence use of_IsEquiv
+    pub get-cyclic_permutations : (l : List α) (n : Fin (length (cyclic_permutations l)))
+    pub get-eq-get-rotate : (l : List α) (n : ℕ) (k : Fin (length l))
+    pub get-rotate : (l : List α) (n : ℕ) (k : Fin (length (rotate l n)))
+    pub get-rotate-one : (l : List α) (k : Fin (length (rotate l 1)))
+    pub get_elem-cyclic_permutations : (l : List α) (n : ℕ) (h : n < length (cyclic_permutations l))
+    pub get_elem-eq-get_elem-rotate : (l : List α) (n k : ℕ) (hk : k < length l)
+    pub get_elem-rotate : (l : List α) (n k : ℕ) (h : k < length (rotate l n))
+    pub get_elem?-rotate :
+    pub head-cyclic_permutations :
+    pub head?-cyclic_permutations : (l : List α) → head? (cyclic_permutations l) ≡ some l
+    pub head?-rotate : {l : List α} {n : ℕ} (h : n < length l) → head? (rotate l n) ≡ l ⟬ n ⟭?
+    pub length-cyclic_permutations-cons :
+    pub length-cyclic_permutations_of_ne-nil :
+    pub length-mem-cyclic_permutations :
+    pub length-rotate : (l : List α) (n : ℕ) → length (rotate l n) ≡ length l
+    pub map-rotate {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (l : List α) (n : ℕ)
+    pub mem-cyclic_permutations_iff : {l l' : List α} → l ∈ cyclic_permutations l' ↔ l ~r l'
+    pub mem-cyclic_permutations_self : (l : List α) → l ∈ cyclic_permutations l
+    pub nil-eq-rotate_iff : {l : List α} {n : ℕ} → [] ≡ rotate l n ↔ [] ≡ l
+    pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) → l ~r l
+    pub reverse-rotate :
+    pub rotate'-cons-succ :
+    pub rotate'-mod : (l : List α) (n : ℕ) → rotate' l (n % length l) ≡ rotate' l n
+    pub rotate'-nil : (n : ℕ) → rotate' {α = α} [] n ≡ []
+    pub rotate'-zero : (l : List α) → rotate' l 0 ≡ l
+    pub rotate-append-length-eq : (l l' : List α) → rotate (l ++ l') (length l) ≡ l' ++ l
+    pub rotate-cons-succ :
+    pub rotate-eq-drop-append-take :
+    pub rotate-eq-drop-append-take-mod :
+    pub rotate-eq-nil_iff : {l : List α} {n : ℕ} → rotate l n ≡ [] ↔ l ≡ []
+    pub rotate-eq-rotate : {l l' : List α} {n : ℕ} → rotate l n ≡ rotate l' n ↔ l ≡ l'
+    pub rotate-eq-rotate' : (l : List α) (n : ℕ) → rotate l n ≡ rotate' l n
+    pub rotate-eq-singleton_iff : {l : List α} {n : ℕ} {x : α} → rotate l n ≡ x ∷ [] ↔ l ≡ x ∷ []
+    pub rotate-eq_iff :
+    pub rotate-eq_self_iff_eq-replicate : ⦃hα : Nonempty α⦄ {l : List α}
+    pub rotate-Injective : (n : ℕ) → Injective λ (l : List α). rotate l n
+    pub rotate-length : (l : List α) → rotate l (length l) ≡ l
+    pub rotate-length-mul : (l : List α) (n : ℕ) → rotate l (length l * n) ≡ l
+    pub rotate-mod : (l : List α) (n : ℕ) → rotate l (n % length l) ≡ rotate l n
+    pub rotate-nil : (n : ℕ) → rotate {α = α} [] n ≡ []
+    pub rotate-one-eq_self_iff_eq-replicate :
+    pub rotate-perm : (l : List α) (n : ℕ) → rotate l n ~ l
+    pub rotate-replicate : (a : α) (n k : ℕ) → rotate (replicate n a) k ≡ replicate n a
+    pub rotate-reverse :
+    pub rotate-rotate : (l : List α) (n m : ℕ) → rotate (rotate l n) m ≡ rotate l (n + m)
+    pub rotate-singleton : (x : α) (n : ℕ) → rotate [ x ] n ≡ x ∷ []
+    pub rotate-zero : (l : List α) → rotate l 0 ≡ l
+    pub singleton-eq-rotate_iff : {l : List α} {n : ℕ} {x : α} → x ∷ [] ≡ rotate l n ↔ x ∷ [] ≡ l
+    pub zip_with-rotate-one {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α → α → β) (x y : α) (l : List α)
+    pub zip_with-rotate_distrib {κ μ} :
+    refl l = in_ex 0 (in_eq (rotate-zero l))
+    reverse-rotate l n = rw length-reverse at (rotate-eq_iff.0 (h l n))
+    rotate'-cons-succ l a n = refl
+    rotate'-mod l n =
+    rotate'-nil n = grind no_confusion_of_nat
+    rotate'-zero l = grind
+    rotate-append-length-eq l l' = rw rotate-eq-rotate' (go l l')
+    rotate-cons-succ l a n = simp (rotate'-cons-succ, rotate-eq-rotate')
+    rotate-eq-drop-append-take h = simp (rotate'-eq-drop-append-take, rotate-eq-rotate')
+    rotate-eq-drop-append-take-mod {l} {n} = go l
+    rotate-eq-nil_iff {l} {n} = go n l
+    rotate-eq-rotate {n} = Injective.eq_iff (rotate-Injective n)
+    rotate-eq-rotate' l n = go l
+    rotate-eq-singleton_iff {x} = Iff.trans rotate-eq_iff (rw (rotate-singleton x) Iff.rfl)
+    rotate-eq_iff {l} {l'} {n} =
+    rotate-eq_self_iff_eq-replicate {l = a ∷ l} =
+    rotate-eq_self_iff_eq-replicate ⦃hα⦄ {l = []} =
+    rotate-Injective n = Injective.fold λ a b h.
+    rotate-length l = simp (rotate-eq-rotate', rotate'-length)
+    rotate-length-mul l n = simp (rotate'-length-mul, rotate-eq-rotate')
+    rotate-mod l n = search (split_at-eq, Nat.dvd_refl, Nat.mod-mod_of_dvd)
+    rotate-nil n = simp (split_at-eq, Nat.mod-zero, append-nil, drop-nil, take-nil)
+    rotate-one-eq_self_iff_eq-replicate {l} =
+    rotate-perm l n = rw (rotate-eq-rotate' l n) (go l n)
+    rotate-replicate a n k =
+    rotate-reverse l n =
+    rotate-rotate l n m = simp (rotate'-rotate', rotate-eq-rotate')
+    rotate-singleton x n = rotate-replicate x 1 n
+    rotate-zero l = simp (split_at-eq, append-nil, drop-zero)
+    setoid α = record { r = ◌~rᵖ◌; iseqv' = unfold law in Lean.Equivalence.of_IsEquiv ◌~rᵖ◌ }
+    singleton-eq-rotate_iff = Iff.trans eq_comm (Iff.trans rotate-eq-singleton_iff eq_comm)
+    unfoldable pub IsRotatedᵖ : Ω
+    unfolding cyclic_permutations
+    unfolding cyclic_permutations
+    unfolding cyclic_permutations
+    unfolding cyclic_permutations
+    unfolding cyclic_permutations
+    unfolding cyclic_permutations drop_last
+    unfolding cyclic_permutations drop_last inits tails zip_with
+    unfolding cyclic_permutations Nat.sub
+    unfolding IsRotatedᵖ
+    unfolding IsRotatedᵖ
+    unfolding List.cyclic_permutations
+    unfolding Nat.sub
+    unfolding reverse reverse_aux
+    unfolding rotate
+    unfolding rotate
+    unfolding rotate
+    unfolding rotate take
+    unfolding rotate'
+    unfolding rotate'
+    unfolding rotate'
+    unfolding rotate'
+    unfolding zip_with
+    where
+    zip_with-rotate-one f x y l = rw (rotate-cons-succ (y ∷ l) x 0, rotate-zero) refl
+    zip_with-rotate_distrib f l l' n h =
+    | [] ↦ [ [] ]
+    | head ∷ tail ↦ drop_last (zip_with ◌++◌ (tails (head ∷ tail)) (inits (head ∷ tail)))
     ∥∥₁_map, ≡_reads, -◌, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌,
     ◌≤◌, ◌≥◌
-from mathlib.Solve.Omega use nat_arith
-from std.List use [], ◌∷◌
-use std.Logic.Iff
-mod Fin where
+  --
+  --        (1 ∷ 2 ∷ 3 ∷ 2 ∷ 4 ∷ []) ∷ (2 ∷ 3 ∷ 2 ∷ 4 ∷ 1 ∷ []) ∷ (3 ∷ 2 ∷ 4 ∷ 1 ∷ 2 ∷ []) ∷
+  --        (2 ∷ 4 ∷ 1 ∷ 2 ∷ 3 ∷ []) ∷ (4 ∷ 1 ∷ 2 ∷ 3 ∷ 2 ∷ []) ∷ []
+  --      cyclic_permutations (1 ∷ 2 ∷ 3 ∷ 2 ∷ 4 ∷ []) ≡
+  -- ```
+  -- ```
+  -- `cyclic_permutations l`. The `n`th entry is equal to `List.rotate l n`, proven in
+  -- `List.get-cyclic_permutations`. The proof that every cyclic permutant of `l` is in the list is
+  -- `List.mem-cyclic_permutations_iff`.
+  -- elements. This implies that under certain conditions, there are duplicates in
+  -- List of all cyclic permutations of `l`.
+  -- The `cyclic_permutations` of a nonempty list `l` will always contain `List.length l`
+  ]
+  comp-IsRotated-sublist {α} = fun_ext λ a. fun_ext λ c. propext (fwd a c, bwd a c)
+  cyclic_permutations l = elim l [
+  from IsRotated use setoid as IsRotated-setoid
+  instance pub is_equiv_is_rotated {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → IsEquiv (List α) ◌~rᵖ◌
+  is_equiv_is_rotated =
+  length-rotate' (a ∷ l) (suc n) =
+  length-rotate' (a ∷ l) zero = ap length (rotate'-zero (a ∷ l))
+  length-rotate' [] (suc n) = refl
+  length-rotate' [] zero = refl
+  mem-rotate {l = []} {n} = rw (rotate-nil n) Iff.rfl
+  mem-rotate {l = b ∷ l} {a} {n = suc n} = rw (rotate-cons-succ l b n) (
+  mem-rotate {l = b ∷ l} {n = zero} = rw (rotate-zero (b ∷ l)) Iff.rfl
+  mod _ {ℓ} {α : Type ℓ} (l l' : List α) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+  pub comp-IsRotated-sublist {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄
   pub from mathlib.Algebra.Arithmetic.Fin use pos
   pub from mathlib.Algebra.Arithmetic.FinLemmas use ext_iff
   pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Core.Prelude.Fin use law, mk
-
-mod Lean where
-  pub mod Equivalence where
-    pub from mathlib.Order.Defs.Unbundled.Lean.Equivalence use of_IsEquiv
-
-pub mod List where
+  pub from mathlib.Algebra.Arithmetic.Nat use
+  pub from mathlib.Algebra.Arithmetic.NatDiv use
+  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_refl, mod-mod_of_dvd
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
   pub from mathlib.Core.Data.List.Basic.List use
-      Nodup, Nodupᵖ, Sublist, append-nil, append_assoc, drop-nil, drop-zero, drop_last-cons-cons,
-      drop_last-singleton, head?, head?-cons, length-append, length-cons, length-replicate, range,
-      replicate, reverse-cons, take-nil
   pub from mathlib.Core.Data.List.Lemmas.List use
-      append-eq-nil_iff, append_inj, drop_last-concat, eq-replicate_iff, eq_of_mem-replicate,
-      ext_get, ext_get_elem, get-mk-zero, get_elem-drop_last, get_elem-replicate,
-      get_elem-singleton, get_elem?-append_left, get_elem?-append_right, get_last-append,
-      get_of_mem, head-mem, head?-eq-get_elem?, head?-eq-some-head, length-drop_last,
-      length-eq-zero_iff, length-reverse, map-append, mem-append, mem-cons, mem-map, mem_iff_get,
-      not-mem-nil, reverse-append, reverse-reverse
   pub from mathlib.Core.Data.List.Nat.Range.List use mem-range
   pub from mathlib.Core.Data.List.Nat.TakeDrop.List use
-      drop-append_of_le-length, get_elem-zip_with, get_elem?-drop, length-zip_with,
-      take-append_of_le-length
   pub from mathlib.Core.Data.List.Pairwise.List use nodup-cons
   pub from mathlib.Core.Data.List.Perm.List use perm-append-singleton
   pub from mathlib.Core.Data.List.Sublist.List use append-sublist_iff, sublist-append_iff
   pub from mathlib.Core.Data.List.TakeDrop.List use
-      drop-length, get_elem?-take_of_lt, length-drop, split_at-eq, take-append-drop, take-length
   pub from mathlib.Core.Data.List.Zip.List use drop-zip_with, take-zip_with, zip_with-append
   pub from mathlib.Core.GetElem.List use get_elem?-eq-get_elem
+  pub from mathlib.Core.Prelude.Fin use law, mk
   pub from mathlib.Core.Prelude.List use get, length, map
+  pub from mathlib.Core.Prelude.Nat use mod-lt
   pub from mathlib.Data.List.Basic.List use length-pos_of_ne-nil
   pub from mathlib.Data.List.Induction.List use reverse_rec_on
   pub from mathlib.Data.List.Infix.List use
-      get_elem-inits, get_elem-tails, length-inits, length-tails
+  pub from mathlib.Prelude.Base use refl
+  pub length-rotate' {ℓ} :
+  pub mem-rotate {ℓ} :
+  pub mod Equivalence where
+  pub mod IsRotated where
+  pub mod IsRotated where
+  pub mod IsRotated where
+  pub mod IsRotated where
+  pub mod IsRotated where
+  pub mod Nodup where
+  pub mod Nodup where
+  pub mod Nodup where
+  pub mod Perm where
+  pub mod Refl where
+  pub mod Sublist where
+  pub mod Symm where
+  pub rotate'-eq-drop-append-take {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {n : ℕ}
+  pub rotate'-length {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) → rotate' l (length l) ≡ l
+  pub rotate'-length-mul {ℓ} :
+  pub rotate'-rotate' {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) (n m : ℕ)
+  rotate'-eq-drop-append-take {l = []} {n} h =
+  rotate'-eq-drop-append-take {l = a ∷ l} {n = suc n} h =
+  rotate'-eq-drop-append-take {l = a ∷ l} {n = zero} h =
+  rotate'-length l = search (rotate'-eq-drop-append-take, le_rfl, drop-length, take-length)
+  rotate'-length-mul l (suc n) =
+  rotate'-length-mul l zero = rw (Nat.mul-zero (length l)) (rotate'-zero l)
+  rotate'-rotate' (a ∷ l) (suc n) m =
+  rotate'-rotate' (a ∷ l) zero m = rw (rotate'-zero (a ∷ l), Nat.zero-add m) refl
+  rotate'-rotate' [] n m =
+  unfoldable pub cyclic_permutations {ℓ} : {α : Type ℓ} → List α → List (List α)
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
   unfoldable pub from mathlib.Batteries.Data.List.Basic.List use inits, rotate, rotate', tails
   unfoldable pub from mathlib.Core.Data.List.Basic.List use
-      drop, drop_last, get_last, head, reverse, reverse_aux, tail, take, zip_with
-
-  pub mod Nodup where
-    pub from mathlib.Core.Data.List.Pairwise.List.Nodup use nil
-    pub from mathlib.Data.List.Nodup.List.Nodup use get_elem_inj_iff, iff_Injective-get
-
-  pub mod Perm where
-    pub from mathlib.Core.Data.List.Basic.List.Perm use trans
-    pub from mathlib.Core.Data.List.Perm.List.Perm use Nodup-iff, mem_iff, refl, symm
-
-  pub mod Sublist where
-    pub from mathlib.Core.Data.List.Sublist.List.Sublist use append
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add_comm, add_right_comm, le_of_succ-le, mul-succ, mul-zero, pos_of_ne-zero, sub-add_cancel,
-      zero-add
-  pub from mathlib.Algebra.Arithmetic.NatDiv use
-      add-mod_left, mod-add-div, mod-eq-sub-mod, mod-eq_of_lt, mod-zero, zero-mod
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_refl, mod-mod_of_dvd
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      add-mod-mod, add-sub_cancel', le-mul_of_pos_left, mod-add-mod
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      le_of_lt-succ, le_of_succ-le-succ, lt-succ_of_le, zero-le, zero-lt-succ
-  pub from mathlib.Core.Prelude.Nat use mod-lt
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-mod Std where
-  pub mod Refl where
-    pub from mathlib.Core.Core.Std.Refl use mk
-
-  pub mod Symm where
-    pub from mathlib.Core.Core.Std.Symm use mk
-
-mod Root where
-  pub from mathlib.Prelude.Base use refl
-
-pub mod List where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub rotate-mod : (l : List α) (n : ℕ) → rotate l (n % length l) ≡ rotate l n
-    unfolding rotate
-    rotate-mod l n = search (split_at-eq, Nat.dvd_refl, Nat.mod-mod_of_dvd)
-
-    pub rotate-nil : (n : ℕ) → rotate {α = α} [] n ≡ []
-    unfolding rotate
-    rotate-nil n = simp (split_at-eq, Nat.mod-zero, append-nil, drop-nil, take-nil)
-
-    pub rotate-zero : (l : List α) → rotate l 0 ≡ l
-    unfolding rotate take
-    rotate-zero l = simp (split_at-eq, append-nil, drop-zero)
-
-    pub rotate'-nil : (n : ℕ) → rotate' {α = α} [] n ≡ []
-    unfolding rotate'
-    rotate'-nil n = grind no_confusion_of_nat
-
-    pub rotate'-zero : (l : List α) → rotate' l 0 ≡ l
-    unfolding rotate'
-    rotate'-zero l = grind
-
-    pub rotate'-cons-succ :
-        (l : List α) (a : α) (n : ℕ) → rotate' (a ∷ l) (suc n) ≡ rotate' (l ++ a ∷ []) n
-    unfolding rotate'
-    rotate'-cons-succ l a n = refl
-
-  pub length-rotate' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) (n : ℕ) → length (rotate' l n) ≡ length l
-  unfolding rotate'
-  length-rotate' [] zero = refl
-  length-rotate' [] (suc n) = refl
-  length-rotate' (a ∷ l) zero = ap length (rotate'-zero (a ∷ l))
-  length-rotate' (a ∷ l) (suc n) =
-      rw (rotate'-cons-succ l a n, length-rotate' (l ++ a ∷ []) n, length-append, length-cons) refl
-
-  pub rotate'-eq-drop-append-take {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {n : ℕ}
-      → n ≤ length l
-      → rotate' l n ≡ drop n l ++ take n l
   unfolding drop take
-  rotate'-eq-drop-append-take {l = []} {n} h =
-      rw (drop-nil, take-nil) (length-eq-zero_iff.0 (length-rotate' [] n))
-  rotate'-eq-drop-append-take {l = a ∷ l} {n = zero} h =
-      rw (rotate'-zero (a ∷ l), drop-zero, append-nil) refl
-  rotate'-eq-drop-append-take {l = a ∷ l} {n = suc n} h =
-      let hnl : n ≤ length l = Nat.le_of_succ-le-succ h in
-      let hnl' : n ≤ length (l ++ a ∷ []) = rw length-append (Nat.le_of_succ-le h) in
-      rw (rotate'-cons-succ l a n, rotate'-eq-drop-append-take {l = l ++ a ∷ []} {n = n} hnl',
-          drop-append_of_le-length hnl, take-append_of_le-length hnl, append_assoc)
-        refl
-
-  pub rotate'-rotate' {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) (n m : ℕ)
-      → rotate' (rotate' l n) m ≡ rotate' l (n + m)
-  rotate'-rotate' [] n m =
-      rw (length-eq-zero_iff.0 (length-rotate' [] n), length-eq-zero_iff.0 (length-rotate' [] m),
-          length-eq-zero_iff.0 (length-rotate' [] (n + m)))
-        refl
-  rotate'-rotate' (a ∷ l) zero m = rw (rotate'-zero (a ∷ l), Nat.zero-add m) refl
-  rotate'-rotate' (a ∷ l) (suc n) m =
-      rw (rotate'-cons-succ l a n, rotate'-rotate' (l ++ a ∷ []) n m, Nat.add_right_comm n 1 m)
-        (sym (rotate'-cons-succ l a (n + m)))
-
-  pub rotate'-length {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) → rotate' l (length l) ≡ l
-  rotate'-length l = search (rotate'-eq-drop-append-take, le_rfl, drop-length, take-length)
-
-  pub rotate'-length-mul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) (n : ℕ) → rotate' l (length l * n) ≡ l
-  rotate'-length-mul l zero = rw (Nat.mul-zero (length l)) (rotate'-zero l)
-  rotate'-length-mul l (suc n) =
-      rw (Nat.mul-succ, ← rotate'-rotate' l (length l * n), rotate'-length-mul l n)
-        (rotate'-length l)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub rotate'-mod : (l : List α) (n : ℕ) → rotate' l (n % length l) ≡ rotate' l n
-    rotate'-mod l n =
-        sym (rotate'-length-mul (rotate' l (n % length l)) (n / length l))
-        ∙ rw (rotate'-rotate' l (n % length l), length-rotate' l (n % length l),
-              Nat.mod-add-div n (length l))
-            refl
-
-    pub rotate-eq-rotate' : (l : List α) (n : ℕ) → rotate l n ≡ rotate' l n
-    unfolding rotate
-    rotate-eq-rotate' l n = go l
-      where
-        go : (l : List α) → rotate l n ≡ rotate' l n
-        go [] =
-            rw (split_at-eq, drop-nil, take-nil) (sym (length-eq-zero_iff.0 (length-rotate' [] n)))
-        go (a ∷ l) =
-            rw (← rotate'-mod (a ∷ l) n,
-                rotate'-eq-drop-append-take (le_of_lt (
-                    Nat.mod-lt n
-                      (Nat.pos_of_ne-zero λ e. out_false (no_confusion_of_nat (λ x. x) e)))),
-                split_at-eq)
-              refl
-
-    pub rotate-cons-succ :
-        (l : List α) (a : α) (n : ℕ) → rotate (a ∷ l) (n + 1) ≡ rotate (l ++ a ∷ []) n
-    rotate-cons-succ l a n = simp (rotate'-cons-succ, rotate-eq-rotate')
-
-  pub mem-rotate {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {a : α} {n : ℕ} → a ∈ rotate l n ↔ a ∈ l
-  mem-rotate {l = []} {n} = rw (rotate-nil n) Iff.rfl
-  mem-rotate {l = b ∷ l} {n = zero} = rw (rotate-zero (b ∷ l)) Iff.rfl
-  mem-rotate {l = b ∷ l} {a} {n = suc n} = rw (rotate-cons-succ l b n) (
-      Iff.trans (mem-rotate {l = l ++ b ∷ []} {a = a} {n = n}) (
-        Iff.trans mem-append
-          (λ h.
-              or_elim h (λ hl. mem-cons.1 (or_inr hl))
-                λ hb.
-                  or_elim (mem-cons.0 hb) (λ e. mem-cons.1 (or_inl e))
-                    λ hn. absurd (not-mem-nil hn),
-            λ h. or_elim (mem-cons.0 h) (λ e. or_inr (mem-cons.1 (or_inl e))) or_inl)))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub length-rotate : (l : List α) (n : ℕ) → length (rotate l n) ≡ length l
-    length-rotate l n = simp (length-rotate', rotate-eq-rotate')
-
-    pub rotate-replicate : (a : α) (n k : ℕ) → rotate (replicate n a) k ≡ replicate n a
-    rotate-replicate a n k =
-        eq-replicate_iff.1 (rw (length-rotate (replicate n a) k, length-replicate) refl,
-          λ b hb. eq_of_mem-replicate (mem-rotate.0 hb))
-
-    pub rotate-eq-drop-append-take :
-        {l : List α} {n : ℕ} → n ≤ length l → rotate l n ≡ drop n l ++ take n l
-    rotate-eq-drop-append-take h = simp (rotate'-eq-drop-append-take, rotate-eq-rotate')
-
-    pub rotate-eq-drop-append-take-mod :
-        {l : List α} {n : ℕ} → rotate l n ≡ drop (n % length l) l ++ take (n % length l) l
-    rotate-eq-drop-append-take-mod {l} {n} = go l
-      where
-        go : (l : List α) → rotate l n ≡ drop (n % length l) l ++ take (n % length l) l
-        go [] = rw (rotate-nil n, drop-nil, take-nil) refl
-        go (a ∷ l) =
-            rw
-              (← rotate-eq-drop-append-take (
-                  le_of_lt (
-                    Nat.mod-lt n
-                      (Nat.pos_of_ne-zero λ e. out_false (no_confusion_of_nat (λ x. x) e)))),
-                rotate-mod)
-              refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub rotate-append-length-eq : (l l' : List α) → rotate (l ++ l') (length l) ≡ l' ++ l
-    unfolding rotate'
-    rotate-append-length-eq l l' = rw rotate-eq-rotate' (go l l')
-      where
-        go : (l l' : List α) → rotate' (l ++ l') (length l) ≡ l' ++ l
-        go [] l' = rw (rotate'-zero, append-nil) refl
-        go (a ∷ l) l' = rw append_assoc (go l (l' ++ a ∷ []) ∙ append_assoc l' [ a ] l)
-
-    pub rotate-rotate : (l : List α) (n m : ℕ) → rotate (rotate l n) m ≡ rotate l (n + m)
-    rotate-rotate l n m = simp (rotate'-rotate', rotate-eq-rotate')
-
-    pub rotate-length : (l : List α) → rotate l (length l) ≡ l
-    rotate-length l = simp (rotate-eq-rotate', rotate'-length)
-
-    pub rotate-length-mul : (l : List α) (n : ℕ) → rotate l (length l * n) ≡ l
-    rotate-length-mul l n = simp (rotate'-length-mul, rotate-eq-rotate')
-
-    pub rotate-perm : (l : List α) (n : ℕ) → rotate l n ~ l
-    rotate-perm l n = rw (rotate-eq-rotate' l n) (go l n)
-      where
-        go : (l : List α) (k : ℕ) → rotate' l k ~ l
-        go l zero = rw (rotate'-zero l) (Perm.refl l)
-        go [] (suc k) = rw (length-eq-zero_iff.0 (length-rotate' [] (suc k))) (Perm.refl [])
-        go (a ∷ l) (suc k) =
-            rw (rotate'-cons-succ l a k)
-              (Perm.trans (go (l ++ a ∷ []) k) (perm-append-singleton a l))
-
-    pub rotate-eq-nil_iff : {l : List α} {n : ℕ} → rotate l n ≡ [] ↔ l ≡ []
-    rotate-eq-nil_iff {l} {n} = go n l
-      where
-        go : (n : ℕ) (l : List α) → rotate l n ≡ [] ↔ l ≡ []
-        go zero l = rw (rotate-zero l) Iff.rfl
-        go (suc n) [] = rw (rotate-nil (suc n)) (λ _. refl, λ _. refl)
-        go (suc n) (a ∷ l) = rw (rotate-cons-succ l a n) (
-            Iff.trans (go n (l ++ a ∷ [])) (
-              Iff.trans (append-eq-nil_iff {p = l})
-                (λ p. absurd (out_false (no_confusion_of_nat length p.1)),
-                  λ q. absurd (out_false (no_confusion_of_nat length q)))))
-
-    pub nil-eq-rotate_iff : {l : List α} {n : ℕ} → [] ≡ rotate l n ↔ [] ≡ l
-    nil-eq-rotate_iff = Iff.trans eq_comm (Iff.trans rotate-eq-nil_iff eq_comm)
-
-    pub rotate-singleton : (x : α) (n : ℕ) → rotate [ x ] n ≡ x ∷ []
-    rotate-singleton x n = rotate-replicate x 1 n
-
-    pub zip_with-rotate_distrib {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α → β → γ) (l : List α)
-        (l' : List β) (n : ℕ) (h : length l ≡ length l')
-        → rotate (zip_with f l l') n ≡ zip_with f (rotate l n) (rotate l' n)
-    zip_with-rotate_distrib f l l' n h =
-        let e : length (drop (n % length l') l) ≡ length (drop (n % length l') l') =
-          rw (length-drop, length-drop, h) refl in
-        rw (rotate-eq-drop-append-take-mod, rotate-eq-drop-append-take-mod,
-            rotate-eq-drop-append-take-mod, h, zip_with-append e, ← drop-zip_with, ← take-zip_with,
-            length-zip_with, h, min_self)
-          refl
-
-    pub zip_with-rotate-one {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α → α → β) (x y : α) (l : List α)
-        → zip_with f (x ∷ y ∷ l) (rotate (x ∷ y ∷ l) 1) ≡ f x y ∷ zip_with f (y ∷ l) (l ++ x ∷ [])
-    unfolding zip_with
-    zip_with-rotate-one f x y l = rw (rotate-cons-succ (y ∷ l) x 0, rotate-zero) refl
-
-    pub get_elem?-rotate :
-        {l : List α} {n m : ℕ} (hml : m < length l) → rotate l n ⟬ m ⟭? ≡ l ⟬ (m + n) % length l ⟭?
-    get_elem?-rotate {l} {n} {m} hml = rw rotate-eq-drop-append-take-mod (
-        or_elim (lt-or-ge m (length (drop (n % length l) l)))
-          (λ hm.
-            let hm2 : m < length l - n % length l = rw length-drop at hm in
-            let hm' : m + n % length l < length l = omega nat_arith in
-            let e : n % length l + m ≡ (m + n) % length l =
-              Nat.add_comm (n % length l) m
-              ∙ sym (Nat.mod-eq_of_lt hm')
-              ∙ Nat.add-mod-mod m n (length l) in
-            rw (get_elem?-append_left hm, get_elem?-drop, e))
-          λ hm.
-            let hd = length-drop {i = n % length l} {l = l} in
-            let hm2 : length l - n % length l ≤ m = rw hd at hm in
-            let e1 : m - length (drop (n % length l) l) ≡ m + n % length l - length l =
-              rw hd (omega nat_arith) in
-            let ht : m - length (drop (n % length l) l) < n % length l = rw e1 (omega nat_arith) in
-            let h3 : m + n % length l ≥ length l = omega nat_arith in
-            let h4 : m + n % length l - length l < length l = omega nat_arith in
-            let e2 : (m + n) % length l ≡ m + n % length l - length l =
-              sym (Nat.add-mod-mod m n (length l)) ∙ Nat.mod-eq-sub-mod h3 ∙ Nat.mod-eq_of_lt h4 in
-            rw (get_elem?-append_right hm, get_elem?-take_of_lt ht, e1, e2))
-
-    pub get_elem-rotate : (l : List α) (n k : ℕ) (h : k < length (rotate l n))
-        → rotate l n ⟬ k ⟭' h
-          ≡ l
-            ⟬ (k + n) % length l ⟭'
-              Nat.mod-lt
-                (k + n)
-                (coe 0 1 (i. 0 < length-rotate l n i) (lt_of_le_of_lt (Nat.zero-le k) h))
-    get_elem-rotate l n k h = grind (length-rotate, get_elem?-rotate, lt_of_le_of_lt,
-        lt_of_lt_of_eq, Option.some_inj, get_elem?-eq-get_elem, Nat.zero-le, Nat.mod-lt)
-
-    pub get-rotate : (l : List α) (n : ℕ) (k : Fin (length (rotate l n)))
-        → get (rotate l n) k
-          ≡ get l (
-              Fin.mk
-                ((k.val + n) % length l)
-                (Nat.mod-lt (k.val + n) (coe 0 1 (i. 0 < length-rotate l n i) (Fin.pos k))))
-    get-rotate l n k = get_elem-rotate l n k.val (Fin.law k)
-
-    pub head?-rotate : {l : List α} {n : ℕ} (h : n < length l) → head? (rotate l n) ≡ l ⟬ n ⟭?
-    head?-rotate h = grind (nat_arith, get_elem?-rotate, lt_of_le_of_lt, head?-eq-get_elem?,
-        Nat.mod-eq_of_lt, Nat.zero-add, Nat.zero-le)
-
-    pub get-rotate-one : (l : List α) (k : Fin (length (rotate l 1)))
-        → get (rotate l 1) k
-          ≡ get l (
-              Fin.mk
-                ((k.val + 1) % length l)
-                (Nat.mod-lt (k.val + 1) (coe 0 1 (i. 0 < length-rotate l 1 i) (Fin.pos k))))
-    get-rotate-one l k = get-rotate _ _ _
-
-    -- A version of `get_elem-rotate` that represents `l ⟬ k ⟭' hk` in terms of an entry of
-    -- `List.rotate l n`, not vice versa.
-    pub get_elem-eq-get_elem-rotate : (l : List α) (n k : ℕ) (hk : k < length l)
-        → l ⟬ k ⟭' hk
-          ≡ rotate l n
-            ⟬ (length l - n % length l + k) % length l ⟭'
-              lt_of_lt_of_eq
-                (Nat.mod-lt (length l - n % length l + k) (lt_of_le_of_lt (Nat.zero-le k) hk))
-                (sym (length-rotate l n))
-    get_elem-eq-get_elem-rotate l n k hk =
-        let hle : n % length l ≤ length l =
-          le_of_lt (Nat.mod-lt n (lt_of_le_of_lt (Nat.zero-le k) hk)) in
-        let e : ((length l - n % length l + k) % length l + n) % length l ≡ k =
-          rw (Nat.mod-add-mod, ← Nat.add-mod-mod (length l - n % length l + k) n (length l),
-              Nat.add_right_comm (length l - n % length l) k (n % length l), Nat.sub-add_cancel hle,
-              Nat.add-mod_left, Nat.mod-eq_of_lt hk)
-            refl in
-        rw get_elem-rotate (cong k _ (sym e) hk _)
-      where
-        cong : (i j : ℕ) (e : i ≡ j) (hi : i < length l) (hj : j < length l)
-            → l ⟬ i ⟭' hi ≡ l ⟬ j ⟭' hj
-        cong i j e hi hj =
-            subst (λ j. (hj : j < length l) → l ⟬ i ⟭' hi ≡ l ⟬ j ⟭' hj) e (λ _. refl) hj
-
-    -- A version of `get-rotate` that represents `List.get l` in terms of
-    -- `List.get (rotate l n)`, not vice versa.
-    pub get-eq-get-rotate : (l : List α) (n : ℕ) (k : Fin (length l))
-        → get l k
-          ≡ get (rotate l n) (
-              Fin.mk ((length l - n % length l + k.val) % length l) (
-                lt_of_lt_of_eq
-                  (Nat.mod-lt
-                    (length l - n % length l + k.val)
-                    (lt_of_le_of_lt (Nat.zero-le k.val) (Fin.is_lt k)))
-                  (sym (length-rotate l n))))
-    get-eq-get-rotate l n k = get_elem-eq-get_elem-rotate l n k.val (Fin.law k)
-
-    pub rotate-eq_self_iff_eq-replicate : ⦃hα : Nonempty α⦄ {l : List α}
-        → ((n : ℕ) → rotate l n ≡ l) ↔ ∃ λ (a : α). l ≡ replicate (length l) a
-    rotate-eq_self_iff_eq-replicate ⦃hα⦄ {l = []} =
-        (λ _. nonempty_elim hα λ x. ∣ (x, refl) ∣₁, λ _. rotate-nil)
-    rotate-eq_self_iff_eq-replicate {l = a ∷ l} =
-        (λ h. ∣ (a,
-            ext_get_elem (sym length-replicate) λ i h₁ h₂.
-              let e : some-at (get_elem {valid = λ as' i. i <ᵖ length as'} (a ∷ l) i h₁)
-                  ≡ some-at a =
-                sym (get_elem?-eq-get_elem {l = a ∷ l} h₁)
-                ∙ sym (head?-rotate h₁)
-                ∙ ap head? (h i)
-                ∙ head?-cons in
-              rw (get_elem-replicate h₂) (Option.some_inj.0 e)) ∣₁,
-          λ hb n.
-            obtain hb λ b e. ap (λ x. rotate x n) e ∙ rotate-replicate b (length (a ∷ l)) n ∙ sym e)
-
-    pub rotate-one-eq_self_iff_eq-replicate :
-        ⦃neα : Nonempty α⦄ {l : List α} → rotate l 1 ≡ l ↔ ∃ λ (a : α). l ≡ replicate (length l) a
-    rotate-one-eq_self_iff_eq-replicate {l} =
-        (λ h. rotate-eq_self_iff_eq-replicate.0 (go h), λ h. rotate-eq_self_iff_eq-replicate.1 h 1)
-      where
-        go : rotate l 1 ≡ l → (n : ℕ) → rotate l n ≡ l
-        go h zero = rotate-zero l
-        go h (suc n) = sym (rotate-rotate l n 1) ∙ ap (λ x. rotate x 1) (go h n) ∙ h
-
-    pub rotate-Injective : (n : ℕ) → Injective λ (l : List α). rotate l n
-    rotate-Injective n = Injective.fold λ a b h.
-        let hle : length a ≡ length b = sym (length-rotate a n) ∙ ap length h ∙ length-rotate b n in
-        let h2 = rw (rotate-eq-drop-append-take-mod, rotate-eq-drop-append-take-mod) at h in
-        let e : length (drop (n % length a) a) ≡ length (drop (n % length b) b) =
-          rw (length-drop, length-drop, hle) refl in
-        let p = append_inj h2 e in
-        sym (take-append-drop (n % length a) a)
-        ∙ ap₂ ◌++◌ p.1 p.0
-        ∙ take-append-drop (n % length b) b
-
-    pub rotate-eq-rotate : {l l' : List α} {n : ℕ} → rotate l n ≡ rotate l' n ↔ l ≡ l'
-    rotate-eq-rotate {n} = Injective.eq_iff (rotate-Injective n)
-
-    pub rotate-eq_iff :
-        {l l' : List α} {n : ℕ} → rotate l n ≡ l' ↔ l ≡ rotate l' (length l' - n % length l')
-    rotate-eq_iff {l} {l'} {n} =
-        rw (key l') at
-          (rotate-eq-rotate {l = l} {l' = rotate l' (length l' - n % length l')} {n = n})
-      where
-        key : (k : List α) → rotate (rotate k (length k - n % length k)) n ≡ k
-        key [] = rw (rotate-nil, rotate-nil)
-        key (a ∷ t) = rw (← rotate-mod _ n, length-rotate, rotate-rotate,
-            Nat.sub-add_cancel (le_of_lt (Nat.mod-lt n {y = length (a ∷ t)} (Nat.zero-lt-succ _))),
-            rotate-length)
-
-    pub rotate-eq-singleton_iff : {l : List α} {n : ℕ} {x : α} → rotate l n ≡ x ∷ [] ↔ l ≡ x ∷ []
-    rotate-eq-singleton_iff {x} = Iff.trans rotate-eq_iff (rw (rotate-singleton x) Iff.rfl)
-
-    pub singleton-eq-rotate_iff : {l : List α} {n : ℕ} {x : α} → x ∷ [] ≡ rotate l n ↔ x ∷ [] ≡ l
-    singleton-eq-rotate_iff = Iff.trans eq_comm (Iff.trans rotate-eq-singleton_iff eq_comm)
-
-    pub reverse-rotate :
-        (l : List α) (n : ℕ) → reverse (rotate l n) ≡ rotate (reverse l) (length l - n % length l)
-    unfolding reverse reverse_aux
-    reverse-rotate l n = rw length-reverse at (rotate-eq_iff.0 (h l n))
-      where
-        h : (k : List α) (m : ℕ) → rotate (reverse (rotate k m)) m ≡ reverse k
-        h k zero = rw (rotate-zero, rotate-zero)
-        h [] (suc m) = rw rotate-nil (rotate-nil _)
-        h (a ∷ t) (suc m) =
-            rw (rotate-cons-succ, ← rotate-rotate _ m 1, h (t ++ a ∷ []) m, reverse-append)
-              (rotate-cons-succ (reverse t) a 0 ∙ rotate-zero _ ∙ sym (reverse-cons {as' = t}))
-
-    pub rotate-reverse :
-        (l : List α) (n : ℕ) → rotate (reverse l) n ≡ reverse (rotate l (length l - n % length l))
-    rotate-reverse l n =
-        rw reverse-reverse at
-          (ap reverse (rw (reverse-reverse, length-reverse) at (reverse-rotate (reverse l) n)))
-
-    pub map-rotate {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (l : List α) (n : ℕ)
-        → map f (rotate l n) ≡ rotate (map f l) n
-    map-rotate f l n = go l n
-      where
-        go : (l : List α) (n : ℕ) → map f (rotate l n) ≡ rotate (map f l) n
-        go l zero = rw (rotate-zero, rotate-zero) refl
-        go [] (suc n) = rw (rotate-nil, rotate-nil) refl
-        go (a ∷ l) (suc n) =
-            rw (rotate-cons-succ, rotate-cons-succ) (rw map-append at (go (l ++ a ∷ []) n))
-
-  pub mod Nodup where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} where
-      pub rotate : {n : ℕ} → Nodup (List.rotate l n) ↔ Nodup l
-      rotate = search (Perm.Nodup-iff, rotate-perm)
-
-      mod _ (hl : Nodup l) where
-        pub rotate_congr : (hn : l ≢ []) (i j : ℕ) (h : List.rotate l i ≡ List.rotate l j)
-            → i % length l ≡ j % length l
-        rotate_congr hn i j h =
-            let pos : 0 < length l = length-pos_of_ne-nil hn in
-            let hi : i % length l < length l = Nat.mod-lt i pos in
-            let hj : j % length l < length l = Nat.mod-lt j pos in
-            let h' : List.rotate l (i % length l) ≡ List.rotate l (j % length l) =
-              rw (rotate-mod l i, rotate-mod l j) h in
-            (get_elem_inj_iff hl).0 (
-              Option.some_inj.0 (
-                sym (get_elem?-eq-get_elem hi)
-                ∙ sym (head?-rotate hi)
-                ∙ ap head? h'
-                ∙ head?-rotate hj
-                ∙ get_elem?-eq-get_elem hj))
-
-        pub rotate_congr_iff :
-            {i j : ℕ} → List.rotate l i ≡ List.rotate l j ↔ i % length l ≡ j % length l ∨₁ l ≡ []
-        rotate_congr_iff {i} {j} =
-            (λ h. or_elim (eq-or-ne l []) or_inr λ hn. or_inl (rotate_congr hn i j h),
-              λ h.
-                or_elim h (λ e. rw (← rotate-mod l i, e, rotate-mod) refl)
-                  λ e. rw (e, rotate-nil, rotate-nil) refl)
-
-        pub rotate-eq_self_iff : {n : ℕ} → List.rotate l n ≡ l ↔ n % length l ≡ 0 ∨₁ l ≡ []
-        rotate-eq_self_iff {n} =
-            rw (rotate-zero l, Nat.zero-mod (length l)) at (rotate_congr_iff {i = n} {j = 0})
-
-  mod _ {ℓ} {α : Type ℓ} (l l' : List α) where
-    unfoldable pub IsRotatedᵖ : Ω
-    IsRotatedᵖ = code_of (∃ λ (n : ℕ). rotate l n ≡ l')
-
-    -- `IsRotated l₁ l₂` or `l₁ ~r l₂` asserts that `l₁` and `l₂` are cyclic permutations
-    -- of each other. This is defined by claiming that `∃ λ n. rotate l n ≡ l'`.
-    abbrev pub IsRotated : Type 0
-    IsRotated = El IsRotatedᵖ
-
-  pub mod IsRotated where
-    pub fold {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l l' : List α} (h : ∃ λ (n : ℕ). rotate l n ≡ l')
-        → IsRotated l l'
-    unfolding IsRotatedᵖ
-    fold h = enc h
-
-infix 50 ◌~r◌
-abbrev pub ◌~r◌ {ℓ} : {α : Type ℓ} (l l' : List α) → Type 0
-◌~r◌ l l' = List.IsRotated l l'
-
-pub mod List where
-  pub mod IsRotated where
-    pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) → l ~r l
-    unfolding IsRotatedᵖ
-    refl l = in_ex 0 (in_eq (rotate-zero l))
-
-infix 50 ◌~rᵖ◌
-abbrev pub ◌~rᵖ◌ {ℓ} : {α : Type ℓ} (l l' : List α) → Ω
-◌~rᵖ◌ l l' = List.IsRotatedᵖ l l'
-
-pub mod List where
-  pub mod IsRotated where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub «unfold» : {l l' : List α} (h : IsRotated l l') → ∃ λ (n : ℕ). rotate l n ≡ l'
-      unfolding IsRotatedᵖ
-      «unfold» h = dec h
-
-      pub symm : {l l' : List α} (h : l ~r l') → l' ~r l
-      unfolding IsRotatedᵖ
-      symm {l} h = obtain (out_ex h) λ n hn. subst (λ x. x ~r l) (out_eq hn) (sy l n)
-        where
-          sy : (k : List α) (n : ℕ) → rotate k n ~r k
-          sy [] n = in_ex 0 (in_eq (rotate-zero (rotate [] n) ∙ rotate-nil n))
-          sy (a ∷ t) n = in_ex (length (a ∷ t) * n - n) (
-              in_eq (
-                rotate-rotate (a ∷ t) n (length (a ∷ t) * n - n)
-                ∙ rw (Nat.add-sub_cancel' (Nat.le-mul_of_pos_left n (Nat.zero-lt-succ (length t))))
-                    (rotate-length-mul (a ∷ t) n)))
-
-      pub comm : {l l' : List α} → l ~r l' ↔ l' ~r l
-      comm = search symm
-
-      pub forall : (l : List α) (n : ℕ) → rotate l n ~r l
-      forall l n = symm (fold (∣ (n, Root.refl) ∣₁))
-
-      pub trans : {l l' l'' : List α} → l ~r l' → l' ~r l'' → l ~r l''
-      unfolding IsRotatedᵖ
-      trans {l} h₁ h₂ = obtain (out_ex h₁) λ n hn. obtain (out_ex h₂) λ m hm.
-          in_ex (n + m)
-            (in_eq (sym (rotate-rotate l n m) ∙ ap (λ x. rotate x m) (out_eq hn) ∙ out_eq hm))
-
-  instance pub is_equiv_is_rotated {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → IsEquiv (List α) ◌~rᵖ◌
-  is_equiv_is_rotated =
-      IsEquiv.mk
-        ⦃to_is_preorder = IsPreorder.mk ⦃to_refl = Std.Refl.mk IsRotated.refl⦄
-          ⦃to_is_trans = IsTrans.mk λ a b c. IsRotated.trans⦄⦄
-        ⦃to_symm = Std.Symm.mk λ a b. IsRotated.symm⦄
-
-  pub mod IsRotated where
-    -- The relation `IsRotated l l'` forms a `Setoid` of cycles.
-    instance abbrev pub setoid {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → Setoid (List α)
-    setoid α = record { r = ◌~rᵖ◌; iseqv' = unfold law in Lean.Equivalence.of_IsEquiv ◌~rᵖ◌ }
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l l' : List α} (h : l ~r l') where
-      pub perm : l ~ l'
-      unfolding IsRotatedᵖ
-      perm = obtain (out_ex h) λ n hn. subst (λ x. l ~ x) (out_eq hn) (Perm.symm (rotate-perm l n))
-
-      pub Nodup-iff : Nodup l ↔ Nodup l'
-      Nodup-iff = search (Perm.Nodup-iff, Up.Rotate.List.IsRotated.perm)
-
-      pub Nodup-iffᵖ : Nodupᵖ l ≡ Nodupᵖ l'
-      Nodup-iffᵖ = propext Nodup-iff
-
-      pub mem_iff : {a : α} → a ∈ l ↔ a ∈ l'
-      mem_iff = search (Up.Rotate.List.IsRotated.perm, Perm.mem_iff)
-
-      pub mem_iffᵖ : {a : α} → a ∈ᵖ l ≡ a ∈ᵖ l'
-      mem_iffᵖ = propext mem_iff
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub nil_iff : {l : List α} → l ~r [] ↔ l ≡ []
-      nil_iff = (λ h. obtain («unfold» h) λ n. rotate-eq-nil_iff.0, λ h. rw h (refl []))
-
-      pub nil_iff' : {l : List α} → [] ~r l ↔ [] ≡ l
-      nil_iff' = Iff.trans comm (Iff.trans nil_iff eq_comm)
-
-      pub singleton_iff : {l : List α} {x : α} → l ~r x ∷ [] ↔ l ≡ x ∷ []
-      singleton_iff {x} =
-          (λ h. obtain («unfold» h) λ n. rotate-eq-singleton_iff.0, λ h. rw h (refl [ x ]))
-
-      pub singleton_iff' : {l : List α} {x : α} → x ∷ [] ~r l ↔ x ∷ [] ≡ l
-      singleton_iff' = Iff.trans comm (Iff.trans singleton_iff eq_comm)
-
-      pub concat : (hd : α) (tl : List α) → tl ++ hd ∷ [] ~r hd ∷ tl
-      concat hd tl = symm (fold (∣ (1, rotate-cons-succ tl hd 0 ∙ rotate-zero (tl ++ hd ∷ [])) ∣₁))
-
-      pub append : {l l' : List α} → l ++ l' ~r l' ++ l
-      append {l} {l'} = fold (∣ (length l, rotate-append-length-eq l l') ∣₁)
-
-      pub reverse : {l l' : List α} (h : l ~r l') → List.reverse l ~r List.reverse l'
-      reverse {l} h =
-          obtain («unfold» h) λ n hn. rw (← hn) (fold (∣ (_, sym (reverse-rotate l n)) ∣₁))
-
-      pub reverse_comm_iff : {l l' : List α} → List.reverse l ~r l' ↔ l ~r List.reverse l'
-      reverse_comm_iff {l} {l'} =
-          (λ h. rw (reverse-reverse l) at (reverse h), λ h. rw (reverse-reverse l') at (reverse h))
-
-      pub reverse_iff : {l l' : List α} → List.reverse l ~r List.reverse l' ↔ l ~r l'
-      reverse_iff {l} {l'} =
-          rw (reverse-reverse l') at (reverse_comm_iff {l = l} {l' = List.reverse l'})
-
-      pub iff_mod : {l l' : List α} → l ~r l' ↔ ∃ λ (n : ℕ). n ≤ length l × rotate l n ≡ l'
-      iff_mod {l} {l'} =
-          (λ h. obtain («unfold» h) (go l), λ h. obtain h λ n p. fold (∣ (n, p.1) ∣₁))
-        where
-          go : (k : List α) (n : ℕ) → rotate k n ≡ l' → ∃ λ (m : ℕ). m ≤ length k × rotate k m ≡ l'
-          go [] n e = ∣ (0, (Nat.le_of_lt-succ (Nat.zero-lt-succ 0),
-              rotate-nil 0 ∙ sym (rotate-nil n) ∙ e)) ∣₁
-          go (x ∷ t) n e = ∣ (n % suc (length t), (le_of_lt (Nat.mod-lt n (Nat.zero-lt-succ _)),
-              rotate-mod (x ∷ t) n ∙ e)) ∣₁
-
-      pub iff_mem-map-range :
-          {l l' : List α} → l ~r l' ↔ l' ∈ List.map (rotate l) (range (length l + 1))
-      iff_mem-map-range =
-          (λ h.
-              mem-map.1
-                (∥∥₁_map (iff_mod.0 h) λ (n, (a, b)). (n, (mem-range.1 (Nat.lt-succ_of_le a), b))),
-            λ h.
-              iff_mod.1
-                (∥∥₁_map (mem-map.0 h) λ (n, (a, b)). (n, (Nat.le_of_lt-succ (mem-range.0 a), b))))
-
-      pub map {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {l₁ l₂ : List α} (h : l₁ ~r l₂) (f : α → β)
-          → List.map f l₁ ~r List.map f l₂
-      map {l₁} h f =
-          obtain («unfold» h) λ n e. fold (∣ (n, sym (map-rotate f l₁ n) ∙ ap (List.map f) e) ∣₁)
-
-      pub cons-append-singleton : {l : List α} {a : α} → a ∷ l ~r l ++ a ∷ []
-      cons-append-singleton {l} = append {l' = l}
-
-      pub cons-get_last-drop_last : (L : List α) (hL : L ≢ []) → get_last L hL ∷ drop_last L ~r L
-      unfolding get_last
-      cons-get_last-drop_last L hL =
-          reverse_rec_on {motive = λ K. (h : K ≢ []) → get_last K h ∷ drop_last K ~r K} L
-            (λ h. absurd (h mathlib.Prelude.Base.refl))
-            (λ t a _ h. rw (get_last-append h, drop_last-concat) (symm (concat a t))) hL
-
-      pub drop_last-tail :
-          {L : List α} (hL : L ≢ []) (hL' : head L hL ≡ get_last L hL) → drop_last L ~r tail L
-      unfolding get_last head tail
-      drop_last-tail {L} hL hL' = go L hL hL'
-        where
-          go : (K : List α) (h : K ≢ []) → head K h ≡ get_last K h → drop_last K ~r tail K
-          go [] h _ = absurd (h mathlib.Prelude.Base.refl)
-          go [ a ] _ _ = rw drop_last-singleton (nil_iff.1 mathlib.Prelude.Base.refl)
-          go (a ∷ b ∷ K) h e = rw drop_last-cons-cons (
-              subst (λ x. x ∷ drop_last (b ∷ K) ~r b ∷ K) (sym e)
-                (cons-get_last-drop_last (b ∷ K) _))
-
-  from IsRotated use setoid as IsRotated-setoid
-
-  pub comp-IsRotated-sublist {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄
-      → Relation.Compᵖ (◌~rᵖ◌ {α = α}) ◌<+ᵖ◌ ≡ Relation.Compᵖ ◌<+ᵖ◌ ◌~rᵖ◌
-  comp-IsRotated-sublist {α} = fun_ext λ a. fun_ext λ c. propext (fwd a c, bwd a c)
-    where
-      fwd :
-          (a c : List α) → El (Relation.Compᵖ ◌~rᵖ◌ ◌<+ᵖ◌ a c) → El (Relation.Compᵖ ◌<+ᵖ◌ ◌~rᵖ◌ a c)
-      fwd a c h = Relation.Comp.fold (
-          obtain (Relation.Comp.unfold h) λ b hb. obtain (IsRotated.iff_mod.0 hb.0) λ n hn.
-            let s : Sublist b c = dec hb.1 in
-            obtain₂
-              ((append-sublist_iff {l₂ = take n a}).0
-                (rw (← hn.1, rotate-eq-drop-append-take hn.0) at s))
-              λ r1 r2 hh. ∣ (r2 ++ r1,
-                ((rw (take-append-drop n a) at (Sublist.append hh.1.1 hh.1.0)).out,
-                rw (← hh.0) at (IsRotated.append {l = r2} {l' = r1}))) ∣₁)
-
-      bwd :
-          (a c : List α) → El (Relation.Compᵖ ◌<+ᵖ◌ ◌~rᵖ◌ a c) → El (Relation.Compᵖ ◌~rᵖ◌ ◌<+ᵖ◌ a c)
-      bwd a c h = Relation.Comp.fold (
-          obtain (Relation.Comp.unfold h) λ b hb. obtain (IsRotated.iff_mod.0 hb.1) λ n hn.
-            let s : Sublist a b = dec hb.0 in
-            obtain₂ ((sublist-append_iff {r₂ = drop n b}).0 (rw (← take-append-drop n b) at s))
-              λ l1 l2 hh. ∣ (l2 ++ l1, (rw (← hh.0) at (IsRotated.append {l = l1} {l' = l2}),
-                (rw (← rotate-eq-drop-append-take hn.0, hn.1) at
-                  (Sublist.append hh.1.1 hh.1.0)).out)) ∣₁)
-
-  -- List of all cyclic permutations of `l`.
-  -- The `cyclic_permutations` of a nonempty list `l` will always contain `List.length l`
-  -- elements. This implies that under certain conditions, there are duplicates in
-  -- `cyclic_permutations l`. The `n`th entry is equal to `List.rotate l n`, proven in
-  -- `List.get-cyclic_permutations`. The proof that every cyclic permutant of `l` is in the list is
-  -- `List.mem-cyclic_permutations_iff`.
-  --
-  -- ```
-  --      cyclic_permutations (1 ∷ 2 ∷ 3 ∷ 2 ∷ 4 ∷ []) ≡
-  --        (1 ∷ 2 ∷ 3 ∷ 2 ∷ 4 ∷ []) ∷ (2 ∷ 3 ∷ 2 ∷ 4 ∷ 1 ∷ []) ∷ (3 ∷ 2 ∷ 4 ∷ 1 ∷ 2 ∷ []) ∷
-  --        (2 ∷ 4 ∷ 1 ∷ 2 ∷ 3 ∷ []) ∷ (4 ∷ 1 ∷ 2 ∷ 3 ∷ 2 ∷ []) ∷ []
-  -- ```
-  unfoldable pub cyclic_permutations {ℓ} : {α : Type ℓ} → List α → List (List α)
-  cyclic_permutations l = elim l [
-    | [] ↦ [ [] ]
-    | head ∷ tail ↦ drop_last (zip_with ◌++◌ (tails (head ∷ tail)) (inits (head ∷ tail)))
-  ]
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub cyclic_permutations-nil : cyclic_permutations {α = α} [] ≡ [] ∷ []
-    unfolding cyclic_permutations
-    cyclic_permutations-nil = refl
-
-    pub cyclic_permutations-cons : (x : α) (l : List α)
-        → cyclic_permutations (x ∷ l) ≡ drop_last (zip_with ◌++◌ (tails (x ∷ l)) (inits (x ∷ l)))
-    unfolding cyclic_permutations drop_last
-    cyclic_permutations-cons x l = refl
-
-    pub cyclic_permutations_of_ne-nil : (l : List α) (h : l ≢ [])
-        → cyclic_permutations l ≡ drop_last (zip_with ◌++◌ (tails l) (inits l))
-    cyclic_permutations_of_ne-nil [] h = absurd (h refl)
-    cyclic_permutations_of_ne-nil (x ∷ t) h = cyclic_permutations-cons x t
-
-    pub length-cyclic_permutations-cons :
-        (x : α) (l : List α) → length (cyclic_permutations (x ∷ l)) ≡ length l + 1
-    unfolding cyclic_permutations Nat.sub
-    length-cyclic_permutations-cons x l =
-        simp (length-zip_with, length-drop_last, length-inits, length-tails, min_self)
-
-    pub length-cyclic_permutations_of_ne-nil :
-        (l : List α) (h : l ≢ []) → length (cyclic_permutations l) ≡ length l
-    unfolding Nat.sub
-    length-cyclic_permutations_of_ne-nil l h = simp (length-zip_with, length-drop_last,
-        cyclic_permutations_of_ne-nil, length-inits, length-tails, min_self)
-
-    pub cyclic_permutations-ne-nil : (l : List α) → cyclic_permutations l ≢ []
-    unfolding cyclic_permutations
-    cyclic_permutations-ne-nil [] = λ e. out_false (no_confusion_of_nat length e)
-    cyclic_permutations-ne-nil (a ∷ l) = λ e. out_false (
-        no_confusion_of_nat (λ x. x)
-          (sym (
-              length-cyclic_permutations_of_ne-nil (a ∷ l)
-                λ e'. out_false (no_confusion_of_nat length e'))
-            ∙ ap length e))
-
-    pub get_elem-cyclic_permutations : (l : List α) (n : ℕ) (h : n < length (cyclic_permutations l))
-        → cyclic_permutations l ⟬ n ⟭' h ≡ rotate l n
-    unfolding cyclic_permutations
-    get_elem-cyclic_permutations [] n _ = simp (get_elem-singleton, rotate-nil)
-    get_elem-cyclic_permutations (a ∷ l') n h' =
-        simp (get_elem-drop_last, get_elem-zip_with, get_elem-tails, get_elem-inits)
-          (rw (rotate-eq-drop-append-take (
-              simp (length-cyclic_permutations_of_ne-nil (a ∷ l') λ h. cc only h) at
-                (le_of_lt h'))))
-
-    pub get-cyclic_permutations : (l : List α) (n : Fin (length (cyclic_permutations l)))
-        → get (cyclic_permutations l) n ≡ rotate l n.val
-    get-cyclic_permutations l n = get_elem-cyclic_permutations l n.val (Fin.is_lt n)
-
-    pub head-cyclic_permutations :
-        (l : List α) → head (cyclic_permutations l) (cyclic_permutations-ne-nil l) ≡ l
-    head-cyclic_permutations l =
-        let h = length-pos_of_ne-nil (cyclic_permutations-ne-nil l) in
-        sym (get-mk-zero h) ∙ get-cyclic_permutations l (Fin.mk 0 h) ∙ rotate-zero l
-
-    pub head?-cyclic_permutations : (l : List α) → head? (cyclic_permutations l) ≡ some l
-    head?-cyclic_permutations l =
-        rw (head?-eq-some-head (cyclic_permutations-ne-nil l), head-cyclic_permutations l)
-
-    pub cyclic_permutations-Injective : Injective (cyclic_permutations {α = α})
-    cyclic_permutations-Injective = Injective.fold λ a b h.
-        rw (head?-cyclic_permutations a, head?-cyclic_permutations b) at
-          (ap (λ L. elim (head? L) [ none ↦ a | some x ↦ x ]) h)
-
-    pub cyclic_permutations_inj :
-        {l l' : List α} → cyclic_permutations l ≡ cyclic_permutations l' ↔ l ≡ l'
-    cyclic_permutations_inj = Injective.eq_iff cyclic_permutations-Injective
-
-    pub length-mem-cyclic_permutations :
-        {l' : List α} (l : List α) (h : l' ∈ cyclic_permutations l) → length l' ≡ length l
-    length-mem-cyclic_permutations l h =
-        obtain (get_of_mem h) λ k hk. rw (← hk, get-cyclic_permutations) (length-rotate l k.val)
-
-    pub mem-cyclic_permutations_self : (l : List α) → l ∈ cyclic_permutations l
-    mem-cyclic_permutations_self l =
-        rw (head-cyclic_permutations l) at (head-mem (cyclic_permutations-ne-nil l))
-
-    pub cyclic_permutations-rotate :
-        (l : List α) (k : ℕ) → cyclic_permutations (rotate l k) ≡ rotate (cyclic_permutations l) k
-    unfolding cyclic_permutations
-    cyclic_permutations-rotate l k = go l
-      where
-        go : (l : List α) → cyclic_permutations (rotate l k) ≡ rotate (cyclic_permutations l) k
-        go [] = ap cyclic_permutations (rotate-nil k) ∙ sym (rotate-singleton [] k)
-        go (a ∷ t) =
-            let ne0 : a ∷ t ≢ [] = λ e. out_false (no_confusion_of_nat length e) in
-            let ne1 : rotate (a ∷ t) k ≢ [] = λ e. ne0 (rotate-eq-nil_iff.0 e) in
-            ext_get
-              (length-cyclic_permutations_of_ne-nil _ ne1
-                ∙ length-rotate _ k
-                ∙ sym (length-rotate _ k ∙ length-cyclic_permutations_of_ne-nil _ ne0))
-              λ n h₁ h₂.
-                get-cyclic_permutations _ (Fin.mk n h₁)
-                ∙ rotate-rotate _ k n
-                ∙ ap (rotate (a ∷ t)) (Nat.add_comm k n)
-                ∙ sym (
-                    get-rotate _ k (Fin.mk n h₂)
-                    ∙ get-cyclic_permutations _ _
-                    ∙ ap (λ m. rotate (a ∷ t) ((n + k) % m))
-                        (length-cyclic_permutations_of_ne-nil _ ne0)
-                    ∙ rotate-mod _ (n + k))
-
-    pub mem-cyclic_permutations_iff : {l l' : List α} → l ∈ cyclic_permutations l' ↔ l ~r l'
-    mem-cyclic_permutations_iff {l} {l'} =
-        (λ h.
-            obtain (mem_iff_get.0 h)
-              λ k hk. rw (← hk, get-cyclic_permutations) (IsRotated.forall l' k.val),
-          λ r. obtain (IsRotated.unfold r) λ k hk.
-            rw (← hk, cyclic_permutations-rotate) (mem-rotate.1 (mem-cyclic_permutations_self l)))
-
-    pub cyclic_permutations-eq-nil_iff : {l : List α} → cyclic_permutations l ≡ [] ∷ [] ↔ l ≡ []
-    unfolding cyclic_permutations
-    cyclic_permutations-eq-nil_iff = Injective.eq_iff' cyclic_permutations-Injective refl
-
-    pub cyclic_permutations-eq-singleton_iff :
-        {l : List α} {x : α} → cyclic_permutations l ≡ [ x ] ∷ [] ↔ l ≡ x ∷ []
-    unfolding cyclic_permutations drop_last inits tails zip_with
-    cyclic_permutations-eq-singleton_iff = Injective.eq_iff' cyclic_permutations-Injective refl
-
-  pub mod Nodup where
-    -- If a `l : List α` is `List.Nodup l`, then all of its cyclic permutants are distinct.
-    pub cyclic_permutations {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} (hn : Nodup l) → Nodup (List.cyclic_permutations l)
-    unfolding List.cyclic_permutations
-    cyclic_permutations {l} hn =
-        or_elim (eq-or-ne l []) (λ e. rw e (nodup-cons.1 (not-mem-nil, nil)))
-          λ hl. iff_Injective-get.1 (
-            Injective.fold λ i j e.
-              or_elim
-                ((rotate_congr_iff hn).0
-                  (sym (get-cyclic_permutations l i) ∙ e ∙ get-cyclic_permutations l j))
-                (λ m. Fin.ext_iff.1 (
-                  sym (Nat.mod-eq_of_lt
-                    (rw (length-cyclic_permutations_of_ne-nil l hl) at (Fin.is_lt i)))
-                  ∙ m
-                  ∙ Nat.mod-eq_of_lt
-                      (rw (length-cyclic_permutations_of_ne-nil l hl) at (Fin.is_lt j))))
-                λ z. absurd (hl z))
-
-  pub mod IsRotated where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l l' : List α} where
-      pub cyclic_permutations :
-          (h : l ~r l') → List.cyclic_permutations l ~r List.cyclic_permutations l'
-      cyclic_permutations h =
-          fold
-            (obtain («unfold» h) λ k e. ∣ (k, rw (← e) (sym (cyclic_permutations-rotate l k))) ∣₁)
-
-      pub cyclic_permutations_iff :
-          List.cyclic_permutations l ~r List.cyclic_permutations l' ↔ l ~r l'
-      cyclic_permutations_iff =
-          (λ h. fold (
-              obtain («unfold» h)
-                λ k e. ∣ (k, cyclic_permutations_inj.0 (cyclic_permutations-rotate l k ∙ e)) ∣₁),
-            cyclic_permutations)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    instance abbrev pub is_rotated_decidable : (l l' : List α) → Decidable (l ~rᵖ l')
-    is_rotated_decidable l l' =
-        decidable_of_iff' (l' ∈ᵖ map (rotate l) (range (length l + 1))) IsRotated.iff_mem-map-range
-
-    instance abbrev pub decidable_r : {l l' : List α} → Decidable (Setoid.rᵖ l l')
-    decidable_r {l} {l'} = is_rotated_decidable l l'
-
-pub from List use
-    is_equiv_is_rotated as List-is_equiv_is_rotated,
-    is_rotated_decidable as List-is_rotated_decidable, decidable_r as List-decidable_r
-pub from List.IsRotated use setoid as List-IsRotated-setoid
-
+  unfolding rotate'
+--
+--
+--
+--
+--
+--
+--   `l`.
+-- # List rotation
+-- ## Main declarations
+-- ## Tags
+-- * `List.cyclic_permutations l`: The list of all cyclic permutants of `l`, up to the length of
+-- * `List.IsRotated l₁ l₂`: States that `l₁` is a rotated version of `l₂`.
+-- Authors: Chris Hughes, Yakov Pechersky
+-- Copyright (c) 2019 Chris Hughes. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- rotated, rotation, permutation, cycle
+-- This file proves basic results about `List.rotate`, the list rotation.
 -- ── rulesets
+abbrev pub ◌~rᵖ◌ {ℓ} : {α : Type ℓ} (l l' : List α) → Ω
+abbrev pub ◌~r◌ {ℓ} : {α : Type ℓ} (l l' : List α) → Type 0
+from mathlib.Algebra.Arithmetic.NatPrelude use
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Logic.Basic use eq-or-ne
+from mathlib.Core.Core use Setoid, lawful_beq_of_decidable_eq
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Data.List.Basic use
+from mathlib.Core.GetElem use get_elem, ◌⟬◌⟭'◌, ◌⟬◌⟭?
+from mathlib.Core.Prelude use Decidable, DecidableEq, Nat-has_mod, beq_of_decidable_eq, some-at
+from mathlib.Core.PropLemmas use decidable_of_iff'
+from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-preorder
+from mathlib.Instances.Parts.Order use basics, lists, orders
+from mathlib.Order.Defs.LinearOrder use LinearOrder-to_partial_order, lt-or-ge, min_self
+from mathlib.Order.Defs.PartialOrder use le_of_lt, le_rfl, lt_of_le_of_lt
+from mathlib.Order.Defs.Unbundled use IsEquiv
+from mathlib.Prelude.Base use
+from mathlib.Solve.Omega use nat_arith
+from std.List use [], ◌∷◌
+infix 50 ◌~rᵖ◌
+infix 50 ◌~r◌
+mod Fin where
+mod Lean where
+mod Nat where
+mod Root where
+mod Std where
+pub from List use
+pub from List.IsRotated use setoid as List-IsRotated-setoid
+pub mod List where
+pub mod List where
+pub mod List where
+pub mod List where
 pub ruleset simps = (List.rotate-nil, List.rotate'-zero, List.length-rotate', List.rotate'-rotate',
-    List.rotate'-length, List.rotate'-length-mul, List.rotate'-mod,
-    List.length-cyclic_permutations_of_ne-nil, List.get_elem-cyclic_permutations,
-    List.length-rotate, List.rotate-zero, List.rotate-cons-succ, List.mem-rotate,
-    List.rotate-replicate, List.rotate-singleton, List.rotate-eq-nil_iff, List.rotate-mod,
-    List.get_elem-rotate, List.rotate-rotate, List.cyclic_permutations-rotate,
-    List.rotate-length-mul, List.rotate-eq-rotate, List.IsRotated.reverse_iff,
-    List.cyclic_permutations-ne-nil, List.head-cyclic_permutations, List.head?-cyclic_permutations,
-    List.cyclic_permutations-eq-singleton_iff, List.rotate-eq-singleton_iff,
-    List.cyclic_permutations-nil, List.cyclic_permutations_inj, List.IsRotated.forall,
-    List.IsRotated.singleton_iff, List.IsRotated.singleton_iff', List.map-rotate,
-    List.singleton-eq-rotate_iff, List.mem-cyclic_permutations_iff, List.rotate-append-length-eq,
-    List.head?-rotate, List.IsRotated.nil_iff, List.IsRotated.cyclic_permutations_iff,
-    List.cyclic_permutations-eq-nil_iff, List.rotate-length, List.IsRotated.nil_iff',
-    List.Nodup.rotate)
+use mathlib.Core.Core.Setoid
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Option.Instances.Option
+use mathlib.Data.List as Up
+use mathlib.Logic.Relation.Relation
+use mathlib.Order.Defs.Unbundled.IsEquiv
+use mathlib.Order.Defs.Unbundled.IsPreorder
+use mathlib.Order.Defs.Unbundled.IsTrans
+use std.Logic.Iff
+◌~rᵖ◌ l l' = List.IsRotatedᵖ l l'
+◌~r◌ l l' = List.IsRotated l l'

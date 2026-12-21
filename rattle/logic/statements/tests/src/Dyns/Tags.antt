@@ -1,9 +1,38 @@
+
+
+
+
+        (hiding_table_named nothing defines listed it methods T tag v τ)
+        (hiding_table_named nothing defines listed it methods U tag u τ)
+        table_of T K tag v ∗ table_of U K tag u ∗ alive τ ⇛ truth (as_witness v ≡ as_witness u)
+        ⇛ truth (as_callee v ≡ as_callee u)
+      Defines code_id code_type
+      Defines dyn_id (dyn_type named_traits)
+      → (listed : Mark) (methods : List Method) (T U : Name) (τ : Token)
+      → (p : Prototype)
+      → let K = (dyn_source listed it methods).name in
+      → own (fn_source it p).name tag v ∗ own (fn_source it p).name tag u
+    begin [ "one", "other" ]
+    begin [ "one", "other", "alive" ]
+    finish [] (give (first.0.is_table ∙ ap some same ∙ sym second.0.is_table))
+    finish [] (give (one_callee tag (as_callee v) (as_callee u) first second))
+    first ← obtain "one" (fn_pointer_named defines it p tag v)
+    first ← obtain "one" itself
+    let same = one_witness tag first.0.witness second.0.witness first.1 second.1
+    Method, code_id, code_type, dyn_id, dyn_source, fn_source, named_traits
+    second ← obtain "other" (fn_pointer_named defines it p tag u)
+    second ← obtain "other" itself
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    update [ "one", "alive" ] [ "one", "alive" ]
+    update [ "other", "alive" ] [ "other", "alive" ]
+  -- That is so even if the proof names the two hidden types differently.
+  pub same_function :
+  pub same_table :
+  same_function defines p = by do
+  same_table defines listed methods T U τ = by do
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- No proof can pass off one function or table as another: two with the same tag have the same code.
-
-mod Tags {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
 from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
 from RattleAssertions.Quantifiers use truth
 from RattleContracts.Proofs.Dyn {𝓁} use table_of
@@ -11,7 +40,6 @@ from RattleDenotation.Expressions use as_witness
 from RattleDenotation.Intrinsics use as_callee
 from RattleDescriptions.Calls use Calling
 from RattleDescriptions.Pointers {𝓁} use
-    Method, code_id, code_type, dyn_id, dyn_source, fn_source, named_traits
 from RattleDescriptions.Prototype {𝓁} use Prototype
 from RattleLanguage.Value use Value
 from RattleOwnership.Alive {𝓁} use alive
@@ -20,7 +48,6 @@ from RattleOwnership.Model use Model
 from RattleOwnership.Name {𝓁} use Name, nothing
 from RattleOwnership.Needs use Mark
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use Defines
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
 from RattleOwnership.Tokens use Token
@@ -35,32 +62,5 @@ from RattleStatements.Proofs.Tags {𝓁} use one_callee, one_witness
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use ap, sym, ◌∙◌, ◌≡◌
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (it : Calling) (tag : Model) (v u : Value) where
-  pub same_function :
-      Defines code_id code_type
-      → (p : Prototype)
-      → own (fn_source it p).name tag v ∗ own (fn_source it p).name tag u
-        ⇛ truth (as_callee v ≡ as_callee u)
-  same_function defines p = by do
-    begin [ "one", "other" ]
-    first ← obtain "one" (fn_pointer_named defines it p tag v)
-    second ← obtain "other" (fn_pointer_named defines it p tag u)
-    finish [] (give (one_callee tag (as_callee v) (as_callee u) first second))
-
-  -- That is so even if the proof names the two hidden types differently.
-  pub same_table :
-      Defines dyn_id (dyn_type named_traits)
-      → (listed : Mark) (methods : List Method) (T U : Name) (τ : Token)
-      → let K = (dyn_source listed it methods).name in
-        table_of T K tag v ∗ table_of U K tag u ∗ alive τ ⇛ truth (as_witness v ≡ as_witness u)
-  same_table defines listed methods T U τ = by do
-    begin [ "one", "other", "alive" ]
-    update [ "one", "alive" ] [ "one", "alive" ]
-        (hiding_table_named nothing defines listed it methods T tag v τ)
-    update [ "other", "alive" ] [ "other", "alive" ]
-        (hiding_table_named nothing defines listed it methods U tag u τ)
-    first ← obtain "one" itself
-    second ← obtain "other" itself
-    let same = one_witness tag first.0.witness second.0.witness first.1 second.1
-    finish [] (give (first.0.is_table ∙ ap some same ∙ sym second.0.is_table))
+mod Tags {𝓁} where

@@ -1,162 +1,1256 @@
--- Copyright (c) 2024 John Talbot and Lian Bremner Tattersall. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: John Talbot, Lian Bremner Tattersall
--- Modified by Anthropic, 2026-12-13
---
--- # Complete Multipartite Graphs
---
--- A graph is complete multipartite iff non-adjacency is transitive.
---
--- ## Main declarations
---
--- * `SimpleGraph.IsCompleteMultipartite`: predicate for a graph to be complete multipartite.
---
--- * `SimpleGraph.IsCompleteMultipartite.setoid`: the `Setoid` given by non-adjacency.
---
--- * `SimpleGraph.IsCompleteMultipartite.iso`: the graph isomorphism from a graph that
---   `SimpleGraph.IsCompleteMultipartite` to the corresponding
---   `SimpleGraph.complete_multipartite_graph`.
---
--- * `SimpleGraph.IsPathGraph3Compl`: predicate for three vertices to witness the
---   non-complete-multipartiteness of a graph `G`. (The name refers to the fact that the three
---   vertices form the complement of `SimpleGraph.path_graph 3`.)
---
--- * See also: `mathlib.Combinatorics.SimpleGraph.FiveWheelLike`. The lemma
---   `SimpleGraph.Colorable.iff_IsCompleteMultipartite_of_Maximal-CliqueFree` states that a
---   maximally `r + 1`-cliquefree graph is `r`-colorable iff it is complete multipartite.
---
--- * `SimpleGraph.complete_equipartite_graph`: the **complete equipartite graph** in parts of
---   *equal* size such that two vertices are adjacent if and only if they are in different parts.
---
--- * `SimpleGraph.CompleteEquipartiteSubgraph G r t` is a complete equipartite subgraph, that is,
---   `r` subsets of vertices each of size `t` such that the vertices in distinct subsets are
---   adjacent.
---
--- ## Implementation Notes
---
--- The definition of `SimpleGraph.complete_equipartite_graph` is similar to
--- `SimpleGraph.complete_multipartite_graph` except that `Sigma.fst` is replaced by `Prod.fst` in
--- the definition. The difference is that the former vertices are a product type whereas the latter
--- vertices are a *dependent* product type.
---
--- While `SimpleGraph.complete_equipartite_graph r t` could have been defined as the specialization
--- `SimpleGraph.complete_multipartite_graph (const (Fin r) (Fin t))` (or
--- `SimpleGraph.turan_graph (r * t) r`), it is convenient to instead have a *non-dependent*
--- *product* type for the vertices.
---
--- See `SimpleGraph.complete_equipartite_graph-complete_multipartite_graph`,
--- `SimpleGraph.complete_equipartite_graph-turan_graph` for the isomorphisms between a
--- `SimpleGraph.complete_equipartite_graph` and a corresponding
--- `SimpleGraph.complete_multipartite_graph`, `SimpleGraph.turan_graph`.
 
-use mathlib.Algebra.Order.Ring.Canonical.CanonicallyOrderedAdd
-use mathlib.Algebra.Ring.Parity.Even
-from mathlib.Base.Data use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Combinatorics.SimpleGraph.Basic use
-    SimpleGraph, SimpleGraph-Adj, SimpleGraph-coded, SimpleGraph-complete_atomic_boolean_algebra,
-    SimpleGraph-fintype_edge_set, SimpleGraph-has_compl, SimpleGraph-neighbor_set-mem_decidable,
-    SimpleGraph-top-adj_decidable, complete_bipartite_graph, complete_bipartite_graph-Adj
-from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex use
-    SimpleGraph-decidable_pred_mem_set_color_class
-from mathlib.Combinatorics.SimpleGraph.Copy use
-    SimpleGraph-Copy-coded, SimpleGraph-Copy-fun_like-coe, SimpleGraph-IsContained-encodes,
-    SimpleGraph-IsContained-mere, ◌⊑◌
-from mathlib.Combinatorics.SimpleGraph.Maps use ◌↪g◌, ◌≃g◌
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Core.Setoid
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Function
-use mathlib.Core.Prelude.Or
-from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Data.Finset.Sym use Sym2-fintype
-from mathlib.Data.Fintype.Prod use Prod-fintype
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
-from mathlib.Data.Sym.Sym2 use s⟨◌，◌⟩
-use mathlib.Data.Sym.Sym2.Sym2
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.BooleanAlgebra.Defs use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ i).0) ⟧
+                                (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ i).0) ⟧
+                              (Or.resolve_right (CompleteEquipartiteSubgraph.card-parts K) ht)));
+                              (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ x.0)⦄ ⟧
+                              j).0)
+                              j).0)
+                              ⦃cV = λ a. (V a).coded⦄).Adj
+                            (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ x.0).0)
+                            (Finset.mem-coe.1 (Finset.mem_of_subset q.0 (Finset.mem-coe.0 hy)));
+                            (Finset.mem-coe.1 hm) (ne_of_mem_of_not-mem hq w.0)))
+                            (Finset.mem_of_subset q.0 hq));
+                            (record { to_fun = λ j. ⟦ f ⟧ (i, j); inj'' = enc (of_copy-inj' i) })
+                            (⟦ Classical.arbitrary
+                            (⟦ Classical.arbitrary
+                            Finset.univ;
+                            Nontrivial.intro (witness₂ v.0 w.0 hne)))))
+                            to_copy-Nonempty-part (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ i) in
+                            to_copy-Nonempty-part (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ i) in
+                            x₁ x₂}
+                            λ v₁ h₁ v₂ hv. absurd (Finset.not_mem-empty v₂ (Finset.mem-coe.0 hv))),
+                            ⦃cV = λ a. (V a).coded⦄)⦄
+                            ⦃h = to_copy-Nonempty-part K
+                          ((mem-edge_set G).0 (dec h)) in
+                          (CanonicallyOrderedAdd.mul-pos.0 (Fin.pos v))
+                          (CanonicallyOrderedAdd.mul-pos.0 (Fin.pos v))
+                          (CompleteEquipartiteSubgraph.card-mem-parts K));
+                          (CompleteEquipartiteSubgraph.is_complete_between K)
+                          (Fin r ↪ ↥ K.parts)
+                          (Finset.mem-coe.1 hv)) in
+                          (Nat.pos_iff_ne-zero.0 (Fin.pos_iff_Nonempty.1 (Nonempty.intro v.1))) in
+                          (not-le.1 (Nat.succ-le_iff.0 (Fin.Nontrivial-iff_two-le.0 (
+                          (λ _. v.val % r <ᵖ r)
+                          (λ _. v.val % r <ᵖ r)
+                          complete_multipartite_graph-is_complete_multipartite (λ a. (V a).carrier)
+                          CompleteEquipartiteSubgraph.card-mem-parts K'
+                          Finset.card-cons hs
+                          Finset.map
+                          IsCompleteBetween.fold
+                          let instance ii =
+                          let instance ii =
+                          pw p (Finset.mem-coe.1 (Finset.mem_of_subset q.0 hq)) s
+                          pw x (Finset.mem-coe.1 (Finset.mem_of_subset q.0 (Finset.mem-coe.0 hx))) y
+                          x.1).0)
+                          ¬ᵖ (complete_multipartite_graph (λ a. (V a).carrier)
+                          λ hr _. Nat.mod-lt v.val hr),
+                          λ hr _. Nat.mod-lt v.val hr),
+                          λ j.
+                          λ j.
+                          λ p hq n. IsCompleteBetween.symm G (hp.1 p (Finset.mem-coe.0 hq)));
+                          ∙ ap (◌+ 1)
+                          ⦃h = to_copy-Nonempty-parts (dec ht)⦄ ⟧
+                          ⦃symmr = record { symm' = λ a b. IsCompleteBetween.symm G }⦄
+                        ((Finset.card-pos).0 (rw hp.0 (Nat.pos_of_ne-zero ht))))
+                        (complete_equipartite_graph-Adj {v = v} {w = w}).0
+                        (complete_equipartite_graph-Adj.1 λ ik. ne (sym (rw ik at pi.1) ∙ pk.1)))
+                        (in_not λ b. out_not p ((RelIso.map-rel_iff e).0 b))
+                        (in_not λ b. out_not q ((RelIso.map-rel_iff e).0 b)))
+                        (λ (j : Fin t). ⟦ f ⟧ (i, j))
+                        (λ _. V)
+                        (λ _. V)
+                        (⟦ Classical.arbitrary
+                        (⟦ e ⟧ x) (⟦ e ⟧ y) (⟦ e ⟧ z)
+                        complete_equipartite_graph-turan_graph-cases_and
+                        complete_equipartite_graph-turan_graph-cases_and
+                        i)⦄ ⟧
+                        IsCompleteBetween.unfold (hp.1 s hm) v (Finset.mem-coe.1 hv) v
+                        or_elim (Finset.mem-cons.0 hq) (λ e. rw e hp.0)
+                        or_elim d
+                        Set.Pairwise.insert_of_symm
+                        unfold Injectiveᵖ in enc (of_copy-inj' i))
+                        x
+                        x
+                        {r = λ x₁ x₂.
+                        λ i.
+                        λ i.
+                        λ p hq.
+                        λ p hq.
+                        ⦃i = dec (
+                      ((RelIso.map-rel_iff e).1 a)))
+                      (complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v))
+                      (complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v))
+                      (CompleteEquipartiteSubgraph.Nonempty-of_eq-zero-or-eq-zero (or_inr ht))
+                      (Finset.Nonempty.unfold
+                      (Hom.map-Adj {G = complete_equipartite_graph r t} {G' = G} f.to_hom
+                      (Injective.ne (Root.Embedding.injective fr) n)))
+                      (IsTrans.trans
+                      (mem-edge_set G).1 (complete_equipartite_graph-Adj.1 hv)) ∣₁))
+                      (Root.Embedding.mk
+                      (to_copy-inj K ht) ⟧;
+                      (v.1.val * r + v.0.val)
+                      (v.1.val * r + v.0.val)
+                      (λ x.
+                      card_mem_parts' = λ p hq. in_eq (
+                      card_parts' = in_left (in_eq q.1);
+                      Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
+                      Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
+                      Finset.univ)
+                      in_false k)
+                      inj'' = of_copy-parts-Injective ht;
+                      is_complete_between' = Set.Pairwise.fold λ x hx y hy.
+                      is_lt
+                      let hm : s ∈ K'.parts = rw (← w.1) (Finset.mem-insert.1 (or_inl refl)) in
+                      let hne =
+                      let k : ⊥ =
+                      parts = ps;
+                      refl));
+                      to_copy-cases_pair
+                      to_copy-cases_pair
+                      to_fun = λ i.
+                      witness₂ K s (CompleteEquipartiteSubgraph.card-mem-parts K' hm,
+                      | suc n ↦ λ is_lt. False.elim (absurd (out n is_lt))
+                      | zero ↦ λ _. w₂
+                      λ a. Adj-ne {G = G} a refl in
+                      λ K. witness₂ K ∅ (Finset.card-eq-zero.1 refl ∙ sym ht,
+                      λ v hv. irrefl G (
+                      ⟦ Classical.arbitrary
+                    ((Root.Iff.ne Subtype.ext_iff).0
+                    (elim n as (λ x. suc (suc x) < 3 → α) [
+                    (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⦃h = _⦄ ⟧ i).0)
+                    (Fin.mk (v.val % r) (
+                    (Fin.mk (v.val % r) (
+                    (iso h)))
+                    (record {
+                    (simp Quotient.eq λ a b. dec_iff (enc_iff (not-not {a = El (G.Adj a b)}))));
+                    (to_copy-inj ht) ⟧
+                    (to_copy-inj ht) ⟧
+                    (λ v w. in_all λ h.
+                    (λ x.
+                    (λ x.
+                    (⟦ Classical.arbitrary (Fin t ↪ ↥ (⟦ fr ⟧ i).0) ⦃h = this₂ (⟦ fr ⟧ i)⦄ ⟧ j₁).0
+                    ])
+                    card_mem_parts' = λ p hq. in_eq (
+                    card_parts' = in_left (in_eq (
+                    e
+                    enc nl))
+                    Fin.mk
+                    Fin.mk
+                    Finset.card-univ, Fintype.card-Fin));
+                    Finset.map
+                    Finset.univ;
+                    is_complete_between' = rw Finset.coe-cons (
+                    let K : CompleteEquipartiteSubgraph G r t = record {
+                    Nat.mod-lt v.val hr,
+                    nonempty_elim
+                    obtain
+                    obtain (Finset.exists_eq-insert_iff.1 (q.0, ap (◌+ 1) q.1 ∙ sym hc)) λ s w.
+                    out_not
+                    parts = Finset.cons s K.parts hs;
+                    rw (← pj.1, ← pl.1)
+                    Sigma.Subtype-ext (↔_mpr Quotient.mk-eq_iff_out (Setoid.symm (dec x.snd.1)))
+                    sym hr))
+                    {G' = complete_multipartite_graph λ i. Subtype (Setoid.rᵖ (Quotient.out i))}
+                    } in
+                    })
+                    ∣ (s⟨ (a, x) ， (b, x) ⟩,
+                    ≡ s₂.0)
+                    ⟦ Root.Embedding.mk
+                    ⦃h = to_copy-Nonempty-part (
+                  (_ : El (∀ᵖ λ (i : ι.carrier). Nonemptyᵖ (V i).carrier)).
+                  (CanonicallyOrderedAdd.mul-pos.0 (Fin.pos v))
+                  (CanonicallyOrderedAdd.mul-pos.0 (Fin.pos v))
+                  (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ a₂.0).0)
+                  (in_all λ _. in_refl)
+                  (in_all λ x. in_eq (
+                  (of_copy-parts-Injective ht))
+                  (Set.Nonempty.fold (
+                  (Set.Pairwise.unfold K.is_complete_between' _ (⟦ fr ⟧ i₁).1 _ (dec (⟦ fr ⟧ i₂).1)
+                  (w : α) (hw : w ∈ Coloring.color_class C d)
+                  (λ (v : Fin r × Fin t).
+                  (λ (v : Fin r × Fin t).
+                  (λ _. v.val % r <ᵖ r)
+                  (λ _. v.val % r <ᵖ r)
+                  (λ hc. obtain (Finset.exists_subset-card-eq (rw hc (omega nat_arith))) λ ps q.
+                  (λ i.
+                  (λ i.
+                  (λ v.
+                  (λ v.
+                  (↔_mpr complete_equipartite_graph-eq-bot_iff (or_inr (dec ht)))))
+                  a)
+                  ap (λ p. p.0) (Injective.unfold (Root.Embedding.injective (F (⟦ C ⟧ v))) _ _ e))
+                  b)
+                  complete_equipartite_graph-turan_graph-map-rel_iff'-left_inv
+                  complete_equipartite_graph-turan_graph-map-rel_iff'-left_inv
+                  complete_equipartite_graph-turan_graph-map-rel_iff'-right_inv ⟧
+                  complete_equipartite_graph-turan_graph-map-rel_iff'-right_inv ⟧
+                  e heq in
+                  e,
+                  Finset.map
+                  in_left (in_eq (Finset.card-map _ ∙ Finset.card-univ ∙ Fintype.card-Fin r));
+                  Iso.symm {G = G}
+                  IsTrans.mk λ x y z p q. in_not λ a.
+                  j).0
+                  let (hr, _) = ↔_mp CanonicallyOrderedAdd.mul-pos (Fin.pos v) in
+                  let hs : s ∉ K.parts = λ hm.
+                  let nl : ¬ El (G.Adj (Quotient.out x) (Quotient.out x)) =
+                  Nonempty.intro (record {
+                  Nonempty.intro complete_equipartite_graph-complete_multipartite_graph) ∣₁) ∣₁) ∣₁)
+                  obtain (Finset.mem-map.0 (rw (← pk.1) at (Finset.mem-coe.0 h2))) λ l pl.
+                  rw (← hi.1, mathlib.Logic.Embedding.Basic.Embedding.coe_fn-mk, Finset.card-map,
+                  simp top-Adj
+                  Sym2.ind {f = λ z. El (z ∈ᵖ edge_set G →ᵖ ⊥ᵖ)}
+                  s₁.0 (dec s₁.1) s₂.0 (dec s₂.1))
+                  unfold Finset.card Finset.empty Multiset.card Multiset.of_list Multiset.zero in
+                  }))
+                  λ hr _. Nat.mod-lt v.val hr),
+                  λ hr _. Nat.mod-lt v.val hr),
+                  λ ht.
+                  → v ≡ w)
+                  → ⟦ F (⟦ C ⟧ v) ⟧ (v, m v) ≡ ⟦ F d ⟧ (w, hw)
+                  ⦃h = this₂ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ a₂.0)⦄ ⟧
+                  ⬝ he)))
+                (ap (λ p. p.0) k)
+                (complete_equipartite_graph r t)
+                (complete_equipartite_graph r t)
+                (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ h.0).0)
+                (in_all λ x. Nonempty.intro (Quotient.out x,
+                (in_not (rw Adj-commᵖ at x'.not_adj_fst')) (in_not x'.not_adj_snd')
+                (IsCompleteBetween.unfold
+                (Iso.is_contained (
+                (le_refl r)))
+                (Nonempty.intro (iso h)),
+                (of_copy-map-Injective i)
+                (Root.Embedding.mk
+                (rw (Fintype.card-Fin, Fintype.card-coe, card-mem-parts K p.1) (le_refl t)))
+                (Subtype.ext e)))
+                (λ (j : Fin t). ⟦ f ⟧ (i, j))
+                (λ d.
+                (λ ht. CompleteEquipartiteSubgraph.Nonempty-of_eq-zero-or-eq-zero (or_inr ht))
+                (λ w hw e.
+                (⟦ Classical.arbitrary
+                (⟦ Root.Embedding.mk
+                (⟦ Root.Embedding.mk
+                ap (λ (x : SimpleGraph (Fin r × Fin t)). ⟨ Copy x G ⟩)
+                a₂.1).0
+                a⦄⦄
+                a⦄⦄
+                complete_equipartite_graph-turan_graph-cases_and
+                complete_equipartite_graph-turan_graph-cases_and
+                edge_set-Nonempty.0
+                Equiv.mk (λ x. Sigma.mk (Quotient.mk ih x) (x, Quotient.mk-out x)) (λ x. x.snd.0)
+                Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
+                Finset.univ ⟧
+                hc))
+                heq)
+                h₁' a h₂')
+                in_eq
+                Injective.unfold (Root.Embedding.injective _) _ _ (Subtype.ext_iff.1 heq') in
+                is_lt
+                let instance cV = Sigma.coded ⦃cβ = λ i. (V i).coded⦄ in
+                let instance cV = λ (i : ι.carrier). (V i).coded in
+                let instance cι = ι.coded in
+                let pw = Set.Pairwise.unfold (CompleteEquipartiteSubgraph.is_complete_between K') in
+                map_rel'' = to_copy-map_rel K ht;
+                Nonempty (G ≃g complete_multipartite_graph λ i. (V i).carrier)
+                obtain (Finset.mem-map.0 (rw (← pi.1) at (Finset.mem-coe.0 h1))) λ j pj.
+                obtain (Set.Nonempty.unfold (edge_set-Nonempty.1 ne)) λ e he. out_false (
+                or_elim (CompleteEquipartiteSubgraph.card-parts K')
+                simp comap-Adj (
+                subst
+                to_fun =
+                unfold DFunLike.coe in
+                unfold Injectiveᵖ in enc (of_copy-inj' i))
+                v
+                v
+                v)
+                w (m w) (ap (λ p. p.1) k);
+                w))
+                | suc n ↦ λ is_lt.
+                | zero ↦ λ _. v
+                λ (i : Quotient (setoid h)). Subtype λ (x : α). Setoid.rᵖ (Quotient.out i) x
+                λ _ h. nonempty_elim h λ e. enc (
+                λ ht.
+                λ p. out_false (no_confusion_of_nat (λ x. x) p))) in
+                λ y. out_not hbc (enc y)))))
+                ∣ (in_all λ i. Nonempty.intro (Fin.mk 0 hp),
+                ⦃dG = λ a b. decidable_comap_adj (λ (a : Fin r × Fin t). a.0) ⊤ a b⦄
+                ⦃dG = λ a b. decidable_comap_adj (λ (a : Fin r × Fin t). a.0) ⊤ a b⦄
+                ⦃h = this₂ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ h.0)⦄ ⟧
+              (Adj-symm {G = G} {u = w₁} {v = w₂} h2.adj'))
+              (CliqueFree.comap
+              (complete_equipartite_graph r t)
+              (complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v)
+              (complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v)
+              (Copy.bot (Root.Embedding.of_is_empty ⦃empα = to_copy-is_empty ht⦄)))
+              (elim n as (λ x. suc x < 3 → α) [
+              (Fin.mk (v.val % r)
+              (in_eq (
+              (in_left (in_and in_refl in_refl))
+              (in_right (in_and in_refl in_refl))
+              (Nat.le_of_succ-le-succ (Nat.le_of_succ-le-succ (Nat.le_of_succ-le-succ hm)))
+              (Nat.mul-le-mul_right r (Nat.succ-le_of_lt (Fin.prop v.1)))
+              (path_graph3_compl_embedding_of n)))
+              (Root.Embedding.mk
+              (v.1.val * r + v.0.val)
+              (v.1.val * r + v.0.val)
+              (λ _ _ h'. rw Adj-commᵖ at h') (IsTrans.trans ⦃i = dec h⦄);
+              (λ _. V)
+              (λ hr. in_left (
+              (λ p. nf (p ⬝₀)) λ p. nf (p ⬝₁)
+              (λ p. nf (p ⬝₁)) λ p. nf (p ⬝₀)
+              (λ x. (Quotient.out x, (Setoid.refl (Quotient.out x)).out))
+              (⟦ Equiv.mk
+              (⟦ Equiv.mk
+              ])
+              Adj-ne {G = G}
+              ap (r *◌) (sym (Nat.sub-one-add-one-eq_of_pos (Fin.pos v.1)))
+              by_em (t ≡ 0)
+              card_mem_parts' = λ p h. absurd (Finset.not_mem-empty p h);
+              card_mem_parts' = λ p h. obtain (Finset.mem-map.0 h) λ i hi. in_eq (
+              card_parts' =
+              card_parts' = in_right ht;
+              Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
+              Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
+              Finset.univ
+              h.1).0
+              injective'' = to_copy-inj K ht;
+              Injective.unfold (mathlib.Logic.Embedding.Basic.Embedding.injective fr) a.0 b.0
+              is_complete_between' = of_copy-is_complete_between ht;
+              is_complete_between' = rw Finset.coe-empty (Set.Pairwise.empty _);
+              IsCompleteBetween.fold λ v1 h1 v2 h2.
+              IsCompleteBetween.unfold (Set.Pairwise.unfold (is_complete_between K) x h₁ y h₂ hne) a
+              IsCompleteMultipartite.bot)
+              IsPathGraph3Compl.mk (enc hac) (λ y. out_not hab (enc ((Adj-comm G b a).0 y)))
+              IsTrans.trans {r = λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂} ⦃i = dec h⦄ w' w w''
+              let heq' =
+              let hj : j₁ ≡ j₂ =
+              let hp : (i₁, j₁) ≡ (i₂, j₂) = ap₂ (λ a b. (a, b)) e hj in in_eq hp)
+              let instance cw = w.coded in
+              let instance d = classical_eq {α = Finset V} in
+              let instance ih = setoid h in
+              mathlib.Data.Fintype.EquivFin.Embedding.Nonempty-iff_card-le.1
+              mathlib.Logic.Embedding.Basic.Embedding.mk (λ k. ⟦ f ⟧ (i, k))
+              Nat.add-mul-div_right v.0.val v.1.val (Fin.pos v.0), Nat.div-eq_of_lt (Fin.is_lt v.0),
+              Nat.zero-add))))
+              neighbor_set-mem_decidable
+              neighbor_set-mem_decidable
+              nonempty_elim (Fin.pos_iff_Nonempty.0 (Nat.pos_iff_ne-zero.1 λ h. n (or_inr h))) λ x.
+              nonempty_elim h λ K'.
+              or_elim (path_graph-Adj.0 a) (λ p. out_false (no_confusion_of_nat (λ x. x) p))
+              parts =
+              parts = ∅;
+              rw (Fintype.card-Fin, Fintype.card-coe, Or.resolve_right (card-parts K) (dec ht))
+              subst
+              subst (λ s. ⟦ E b ⟧ j ∈ s) (sym h) (Finset.mem-map_of_mem (E b) (Finset.mem-univ j))))
+              to_hom = record {
+              witness₃ ⟨ Quotient ih ⟩ (λ c. ⟨ Subtype (Setoid.rᵖ (Quotient.out c)) ⟩)
+              x
+              };
+              λ (ι : U {ℓ}) (V : ι.carrier → U {ℓ})
+              λ ht. in_right (in_eq ht);
+              λ i j.
+              λ ne. absurd (
+              λ V.
+              λ x₁ x₂. IsCompleteBetweenᵖ G ⟦ x₁ ⟧ ⟦ x₂ ⟧
+              ∙ ap_left ◌+◌ (mul_comm r _) in
+              ∙ Nat.mul-add-one r _
+              ∣ (Function.const (Fin r) ⟨ Fin t ⟩,
+              ⟦ Finset.map
+              ⦃dG = λ a b. decidable_comap_adj (λ (a : Fin r × Fin t). a.0) ⊤ a b⦄⦄)
+              ⬝ x'.adj'))
+            ((Embedding.map-Adj_iff {G = path_graph 3 ᶜ} {G' = G} e).0 a)).1
+            ((Embedding.map-Adj_iff {G = path_graph 3 ᶜ} {G' = G} e).0 a)).1
+            (a b : Fin r × Fin t)
+            (complete_equipartite_graph r t)
+            (Fin.mk (v.val % r) (
+            (Fin.mk (v.val % r) (
+            (Fin.prop v.0))
+            (Finset.Disjoint-left {s = x} {t = y}).1 λ a h₁' h₂'. irrefl G (
+            (Finset.mem-map.0 (
+            (Iff.symm complete_equipartite_graph-Adj)))
+            (in_all λ v. in_eq (Fin.ext (Nat.div-add-mod' v.val r)));
+            (in_all λ v. in_eq (Prod.ext (Fin.ext (md v)) (Fin.ext (dv v))))
+            (mathlib.Data.Fintype.EquivFin.Embedding.Nonempty-iff_card-le.1 (
+            (Membership.memᵖ (neighbor_set (complete_equipartite_graph r t) v))
+            (Membership.memᵖ (neighbor_set (complete_equipartite_graph r t) v))
+            (rel a.val b.val (Fin.is_lt a) (Fin.is_lt b));
+            (rw (Fintype.card-Fin, Fintype.card-coe, card-mem-parts K p.1) (le_refl t))
+            (simp (Equiv.Sigma-Equiv-Prod_symm_apply (Fin r) (Fin t), comap-Adjᵖ, top-Adjᵖ) refl);
+            (suppose_not λ n. out_not h (enc ((top-Adj a b).1 n)))
+            (turan_graph (r * t) r).Adj
+            (λ (i : Fin r). (Function.const (Fin r) ⟨ Fin t ⟩ i).carrier)
+            (λ e.
+            (λ e. dec {P = a.0 ≢ b.0} h (
+            (λ ht. record {
+            (λ v.
+            (λ x. absurd (h.not_adj_fst' (Adj-symm {G = G} x)), λ y. absurd (y.1 (or_inl refl)))
+            (λ x. absurd (h.not_adj_snd' (Adj-symm {G = G} x)), λ y. absurd (y.1 (or_inr refl)))
+            (λ x. absurd (h.not_adj_snd' x), λ y. absurd (y.1 (or_inl refl)))
+            (λ x. absurd (irrefl G x), λ y. absurd (y.0 refl))
+            (⟦ fr ⟧ b.0).1
+            by_em (G ≡ ⊥ₒ) (λ h. h)
+            complete_multipartite_graph-Colorable-of_CliqueFree _
+            Embedding.comp {G = path_graph 3 ᶜ} {G' = H} {G'' = G} f
+            Eq.mpr
+            Fin.mk
+            Fin.mk
+            Finset.card-disji_union K.parts id disjoint
+            Finset.map
+            Finset.map (Root.Embedding.mk (λ j. ⟦ f ⟧ (i, j)) (of_copy-map-Injective i)) Finset.univ
+            Finset.mem-singleton)
+            G
+            Lean.Equivalence.mk (recode (Std.Irrefl.irrefl ⦃i = G.loopless'⦄))
+            let instance iht = to_copy-Nonempty-parts K (dec ht) in
+            let nt = Fin.Nontrivial-iff_two-le.1 (Nat.succ-le_iff.1 (not-le.0 λ h. n (or_inl h))) in
+            let x' = h in
+            map_rel'' = λ a b. out_all (enc (Coloring.valid {G = G} C {v = a} {w = b}));
+            map_rel_iff'' =
+            Nat.add-mul-div_right v.0.val v.1.val (Fin.pos v.0), Nat.div-eq_of_lt (Fin.prop v.0),
+            Nat.mod-eq_of_lt (Fin.prop v.0), Nat.mul-add-mod_self_right w.1.val r w.0.val,
+            Nat.mod-eq_of_lt (Fin.prop w.0))
+            Nat.not-succ-le-zero m
+            Nat.zero-add)
+            obtain (Finset.mem-map.0 (Finset.mem-coe.0 hy)) λ k pk.
+            obtain₂ (Nontrivial.exists_pair-ne ⦃i = nt⦄) λ a b hv.
+            or_elim (out_or (subst El (complete_bipartite_graph-Adj V W (Sum.inl x) (Sum.inl y)) h))
+            or_elim (out_or (subst El (complete_bipartite_graph-Adj V W (Sum.inr x) (Sum.inr y)) h))
+            or_elim h
+            record {
+            rw (Fintype.card-Fin, Fintype.card-coe, Or.resolve_right (card-parts K) ht) (le_refl r))
+            rw (Nat.add_comm (v.1.val * r) v.0.val,
+            rw (← Nat.succ-mul, mul_comm r t)
+            rw e_a)
+            Set.mem-singleton_iff)
+            subst (λ z. SimpleGraph-Adj G z w₁) (sym h)
+            subst El (sym (complete_bipartite_graph-Adj V W (Sum.inl x) (Sum.inr y)))
+            subst El (sym (complete_bipartite_graph-Adj V W (Sum.inr x) (Sum.inl y)))
+            subst IsCompleteMultipartite (sym (complete_equipartite_graph-eq-bot_iff.1 (or_inr ht)))
+            to_copy-cases_pair
+            to_equiv =
+            to_fun = λ v. (⟦ C ⟧ v, ⟦ F (⟦ C ⟧ v) ⟧ (v, m v));
+            unfold IsCompleteMultipartiteᵖ in
+            witness₃ b a c (
+            }
+            }
+            })
+            λ a.
+            λ h. obtain₂ h λ K s hp.
+            λ h. obtain₃ h λ w.
+            λ h. out_false (
+            λ ht. record {
+            λ k (_, e). ap (λ p. p.0) (Injective.unfold (Copy.injective f) (a, k) (b, j) e)
+            λ n. absurd (
+            λ p.
+            → El (G.Adj (g m hm) (g n hn)) ↔ (m ≢ n) × ¬ (m + 1 ≡ n ∨₁ n + 1 ≡ m)
+            → SimpleGraph-Adj (complete_equipartite_graph r t) a b
+            → SimpleGraph-Adj G
+            → ¬ El ((Root.complete_bipartite_graph V W).Adj a b)
+            → ¬ El ((Root.complete_bipartite_graph V W).Adj a c)
+            → ¬ El ((Root.complete_bipartite_graph V W).Adj b c)
+            ∙ (suppose_not λ n. out_not k (enc ((top-Adj b c).1 n)))))
+            ∙ Finset.sum-const t
+            ∙ Finset.sum_congr {g = λ _. t} refl (λ _. card-mem-parts K)
+            ∙ mul-eq-mul_right_iff.1 (card-parts K)
+            ∣ (⟨ Fin r ⟩,
+            ≃g complete_multipartite_graph
+            ≡ (⟦ Classical.arbitrary
+            ♯ s ≡ t × ((p : Finset V) → p ∈ K.parts → IsCompleteBetween G ⟦ p ⟧ ⟦ s ⟧)
+            ⦃cV = λ i. (Function.const (Fin r) ⟨ Fin t ⟩ i).coded⦄)
+            ⦃dp = λ a.
+            ⦃dp = λ a.
+            ⦃ftG = fintype_edge_set
+          (add-lt-add_of_le_of_lt (Nat.mul-le-mul_right r (Nat.le-pred_of_lt (Fin.prop v.1)))
+          (adj : SimpleGraph-Adj G w₁ w₂) (not_adj_fst : ¬ SimpleGraph-Adj G v w₁)
+          (compl-Adj (path_graph 3) _ _).1 (λ p. out_false (no_confusion_of_nat (λ x. x.val) p),
+          (complete_equipartite_graph r t)
+          (complete_equipartite_graph r t)
+          (complete_equipartite_graph r t)
+          (complete_multipartite_graph
+          (h : r ≡ 0 ∨₁ t ≡ 0) → Nonempty (CompleteEquipartiteSubgraph G r t)
+          (h a₂ : Fin r × Fin t)
+          (Iff.trans (Root.Iff.ne (Iff.symm Fin.ext_iff))
+          (let e_a : r * t ≡ (t - 1) * r + r =
+          (not_adj_snd : ¬ SimpleGraph-Adj G v w₂)
+          (path_graph-Adj.1 (or_inl refl)) in
+          (path_graph-Adj.1 (or_inl refl)) in
+          (s : CompleteEquipartiteSubgraph G r t) {p : Finset V} → p ∈ s.parts → ♯ p ≡ t
+          (λ (v : Fin (r * t)).
+          (λ (v : Fin (r * t)).
+          (λ h.
+          (λ h.
+          (λ h. (λ e. h (sym e), Finset.mem-univ x.1), λ p e. p.0 (sym e))
+          (λ h. (λ e. h (sym e), Set.mem-univ x.1), λ p e. p.0 (sym e))
+          (λ ht.
+          (λ ht.
+          (λ n. not-IsCompleteMultipartite_of_path_graph3_compl_embedding (
+          (⟦ e ⟧ (#' 2)) (enc h0) (enc h1)
+          by_em (i₁ ≡ i₂)
+          Colorable.of_hom (RelEmbedding.to_rel_hom (RelIso.to_rel_embedding (iso h))) (
+          dite (t ≡ᵖ 0)
+          E : (i : Fin r) → Fin t ↪ V
+          E i =
+          edge_finset
+          Equiv.mk (λ v. Fin.mk (v.1.val * r + v.0.val) (lt v))
+          Fin.ext (
+          Finset.card-univ, Fintype.card-prod, Fintype.card-Fin r, Fintype.card-Fin t,
+          Finset.sum-const {s = Finset.univ {α = Fin r × Fin t}} ((r - 1) * t), smul-eq-mul,
+          fr : Fin r ↪ ↥ K.parts
+          fr = Classical.arbitrary (Fin r ↪ ↥ K.parts) ⦃h = to_copy-Nonempty-parts (dec ht)⦄
+          ft : (p : ↥ K.parts) → Fin t ↪ ↥ p.0
+          ft p = Classical.arbitrary (Fin t ↪ ↥ p.0) ⦃h = to_copy-Nonempty-part p⦄
+          fun_ext (degree-complete_equipartite_graph {r = r} {t = t}),
+          h
+          iff_by
+          injective'' = Injective.fold λ v w k.
+          IsCompleteMultipartite G
+          IsTrans.mk λ a b c h k. in_not λ x. (top-Adj a c).0 x (
+          IsTrans.mk λ a b c hab hbc. in_not λ hac. n (
+          let fr = Classical.arbitrary (Fin r ↪ ↥ K.parts) in
+          let instance ih = setoid h in
+          let instance ih = setoid h in
+          let instance q₁ = this₂ (⟦ fr ⟧ i₁) in
+          let instance q₂ = this₂ (⟦ fr ⟧ i₂) in
+          let j = Fin.mk 0 (Nat.pos_of_ne-zero ht) in
+          let s₁ = ⟦ Classical.arbitrary (Fin t ↪ ↥ (⟦ fr ⟧ i₁).0) ⟧ j₁ in
+          let s₂ = ⟦ Classical.arbitrary (Fin t ↪ ↥ (⟦ fr ⟧ i₂).0) ⟧ j₂ in
+          Nat.choose-two_right, ← Nat.mul_assoc 2, d)
+          obtain
+          obtain (Finset.mem-map.0 (Finset.mem-coe.0 hx)) λ i pi.
+          record {
+          Root.Embedding.Nonempty-iff_card-le.1
+          Root.Embedding.Nonempty-iff_card-le.1 (
+          Set.Pairwise.unfold K.is_complete_between' (⟦ fr ⟧ a.0).0 (⟦ fr ⟧ a.0).1 (⟦ fr ⟧ b.0).0
+          simp (compl-Adj, path_graph-Adj, Fin.ext_iff)
+          SimpleGraph.comap
+          to_copy-inj' K
+          to_hom = record {
+          v
+          v
+          via (Injective.unfold (Copy.injective f) (i, x) (i, x') h) (simp (Prod.mk-inj_eq, logicᵖ))
+          via (Injective.unfold (Copy.injective f) (i, x) (i, x') h) (simp (Prod.mk-inj_eq, logicᵖ))
+          {n : ℕ} (h : IsCompleteMultipartite G) (hc : CliqueFree G n) → Colorable G (n - 1)
+          | suc n ↦ λ is_lt.
+          | zero ↦ λ _. w₁
+          }
+          };
+          λ (v : Fin r × Fin t).
+          λ (v : Fin r × Fin t).
+          λ d.
+          λ hp. IsCompleteMultipartite.iff.1 (
+          λ ht.
+          λ x. nonempty_elim x λ K. dec (Nonempty.intro (CompleteEquipartiteSubgraph.to_copy K)))
+          λ x. obtain₃ x λ w w' w'' h.
+          → (⟦ Classical.arbitrary
+          → h ≐ a₂
+          → Injective λ (i : Fin r).
+          → Injective λ (i : Fin r).
+          → Injective λ (x : Fin r × Fin t).
+          → IsCompleteMultipartite (SimpleGraph.induce s G)
+          → IsPathGraph3Compl G v w₁ w₂
+          → let instance ih = setoid h in
+          → let instance iht = to_copy-Nonempty-parts (dec ht) in
+          → Set.Pairwise
+          → Set.Pairwise ⟦ s.parts ⟧ λ x₁ x₂. IsCompleteBetweenᵖ G ⟦ x₁ ⟧ ⟦ x₂ ⟧
+          ↔ El ((complete_equipartite_graph r t).Adj v w)
+          ↔ ∃₂ λ (K : CompleteEquipartiteSubgraph G r t) (s : Finset V).
+          ↔ ∃₃
+          ⦃ftGv = Subtype.fintype
+          ⦃ftGv = Subtype.fintype
+          ⬝ (⟦ ft (⟦ fr ⟧ a.0) ⟧ a.1).0
+          ⬝ (⟦ ft (⟦ fr ⟧ a.0) ⟧ a.1).1
+          ⬝ (⟦ ft (⟦ fr ⟧ b.0) ⟧ b.1).0
+          ⬝ (⟦ ft (⟦ fr ⟧ b.0) ⟧ b.1).1
+        ((compl-Adj (path_graph 3) _ _).0
+        ((compl-Adj (path_graph 3) _ _).0
+        (by_nat' (reify terms) tt))
+        (C : Coloring G (Fin n)) (t : ℕ)
+        (Embedding.map-Adj_iff {G = path_graph 3 ᶜ} {G' = G} e).1 (
+        (exists_IsPathGraph3Compl_of_not-IsCompleteMultipartite,
+        (f : Copy (complete_equipartite_graph r t) G) where
+        (h : (c : Fin n) → Fintype.card (↥ (Coloring.color_class {G = G} C c)) ≤ t)
+        (h : IsPathGraph3Compl G v w₁ w₂)
+        (h : ¬ IsCompleteMultipartite G) → ∃₃ λ (v w₁ w₂ : α). IsPathGraph3Compl G v w₁ w₂
+        (h₁ : (hr : 0 < r) (right : 0 < t) → El (motive (in_and hr right)))
+        (h₁ : (i : Fin r) (j : Fin t) → motive (i, j))
+        (K : CompleteEquipartiteSubgraph G r t)
+        (K : CompleteEquipartiteSubgraph G r t) (this₁ : Nonempty (Fin r ↪ ↥ K.parts))
+        (K : CompleteEquipartiteSubgraph G r t) where
+        (motive : El (0 <ᵖ r ∧ᵖ 0 <ᵖ t) → Ω) (x : 0 < r × 0 < t)
+        (suppose_not λ n. out_not h (comap-Adj.1 ((top-Adj _ _).1 n)))
+        (this₂ : (p : ↥ K.parts) → Nonempty (Fin t ↪ ↥ p.0))
+        (v : Fin r × Fin t) → v.1.val * r + v.0.val < r * t
+        (λ e. suppose_not λ n.
+        (λ x. nonempty_elim x.out λ f. Nonempty.intro (CompleteEquipartiteSubgraph.of_copy f),
+        -- The finset of vertices in a complete equipartite subgraph as a `Finset.bi_union`.
+        -- The finset of vertices in a complete equipartite subgraph.
+        -- The parts in a complete equipartite subgraph are pairwise disjoint.
+        -- There are `r * t` vertices in a complete equipartite subgraph with `r` parts of size `t`.
+        ]
+        adj = h.adj'
+        adj' = Adj-symm {G = G} h.adj';
+        adj' = adj;
+        card-verts =
+        card_mem_parts' = rw (back parts i) x.card_mem_parts';
+        card_mem_parts' = λ p hp. absurd (Finset.not_mem-empty p hp);
+        card_parts' =
+        card_parts' = rw (back parts i) x.card_parts';
+        color_class, mem-color_class, valid
+        complete_equipartite_graph r t ≃g turan_graph (r * t) r
+        Contrapose.contrapose₁
+        dec (Nonempty.intro (record {
+        degree
+        disjoint = Set.Pairwise.fold λ x h₁ y h₂ hne.
+        dite (t ≡ᵖ 0)
+        dv : (v : Fin r × Fin t) → (v.1.val * r + v.0.val) / r ≡ v.1.val
+        dv v = rw (Nat.add_comm (v.1.val * r) v.0.val,
+        enc (IsTrans.mk λ a b c h₁ h₂. in_not (go a b c (dec h₁) (dec h₂)))
+        Eq.mpr⁰
+        F : (c : Fin n) → ↥ (Coloring.color_class {G = G} C c) ↪ Fin t
+        F c = Classical.choice (Root.Embedding.Nonempty-iff_card-le.1 (rw Fintype.card-Fin (h c)))
+        Finset.card-singleton, Fintype.card-Fin, Finset.card-univ, Fintype.card-Fin)
+        fold, symm, «unfold»
+        fst-ne-snd = Adj-ne {G = G} h2.adj'
+        g : (n : ℕ) → n < 3 → α
+        g n = elim n as (λ x. x < 3 → α) [
+        go (Sum.inl x) (Sum.inl y) (Sum.inl z) n₁ n₂ = ll x z
+        go (Sum.inl x) (Sum.inl y) (Sum.inr z) n₁ n₂ = absurd (n₂ (lr y z))
+        go (Sum.inl x) (Sum.inr y) c n₁ n₂ = absurd (n₁ (lr x y))
+        go (Sum.inr x) (Sum.inl y) c n₁ n₂ = absurd (n₁ (rl x y))
+        go (Sum.inr x) (Sum.inr y) (Sum.inl z) n₁ n₂ = absurd (n₂ (rl y z))
+        go (Sum.inr x) (Sum.inr y) (Sum.inr z) n₁ n₂ = rr x z
+        go : (a b c : V ⊎ W)
+        Iff.trans complete_equipartite_graph-IsContained_iff
+        in_all λ v. in_eq (Fin.ext (Nat.div-add-mod' v.val r))
+        inj (suc (suc (suc m))) _ hm _ _ = absurd (out m hm)
+        inj (suc (suc zero)) (suc (suc zero)) _ _ _ = refl
+        inj (suc (suc zero)) (suc zero) _ _ e = absurd (ne-snd h (sym e))
+        inj (suc (suc zero)) zero _ _ e = absurd (Adj-ne {G = G} h.adj' (sym e))
+        inj (suc zero) (suc (suc zero)) _ _ e = absurd (ne-snd h e)
+        inj (suc zero) (suc zero) _ _ _ = refl
+        inj (suc zero) zero _ _ e = absurd (ne-fst h e)
+        inj : (m n : ℕ) (hm : m < 3) (hn : n < 3) → g m hm ≡ g n hn → m ≡ n
+        inj _ (suc (suc (suc n))) _ hn _ = absurd (out n hn)
+        inj zero (suc (suc zero)) _ _ e = absurd (Adj-ne {G = G} h.adj' e)
+        inj zero (suc zero) _ _ e = absurd (ne-fst h (sym e))
+        inj zero zero _ _ _ = refl
+        inj'' = Injective.fold λ a b e. Fin.ext (inj a.val b.val (Fin.is_lt a) (Fin.is_lt b) e);
+        is_complete_between' = rw (back parts i) x.is_complete_between';
+        is_complete_between' = rw Finset.coe-empty (Set.Pairwise.empty _);
+        IsCompleteMultipartite (complete_equipartite_graph r t)
+        iseqv' =
+        IsTrans.trans {r = λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂} ⦃i = dec h⦄ (⟦ e ⟧ (#' 0)) (⟦ e ⟧ (#' 1))
+        le : (v : Fin r × Fin t) → v.1.val * r + r ≤ r * t
+        le v =
+        LeftInverse
+        let (left, right) = x in h₁ left right
+        let G = complete_equipartite_graph r t in
+        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} in
+        let instance ithis₁ = this₁ in
+        let m = Coloring.mem-color_class C in
+        ll : (x y : V) → ¬ El ((Root.complete_bipartite_graph V W).Adj (Sum.inl x) (Sum.inl y))
+        ll x y h =
+        lr : (x : V) (y : W) → El ((Root.complete_bipartite_graph V W).Adj (Sum.inl x) (Sum.inr y))
+        lr x y =
+        lt : (v : Fin r × Fin t) → v.1.val * r + v.0.val < r * t
+        lt v = lt_of_lt_of_le (Nat.add-lt-add_left (Fin.prop v.0) (v.1.val * r)) (le v)
+        md : (v : Fin r × Fin t) → (v.1.val * r + v.0.val) % r ≡ v.0.val
+        md v = Nat.mul-add-mod_self_right v.1.val r v.0.val ∙ Nat.mod-eq_of_lt (Fin.prop v.0)
+        ne-fst = λ h. not-Adj-snd h2 (subst (λ z. SimpleGraph-Adj G z w₂) (sym h) h2.adj')
+        ne-snd = λ h. not-Adj-fst h2 (
+        neighbor_finset
+        neighbor_finset-complete_equipartite_graph, Finset.card-product, Finset.card-compl,
+        neighbor_set (complete_equipartite_graph r t) v ≡ ｛ v.0 ｝ˢ ᶜ ×ˢ Set.univ
+        nf : El (false ≡ᵖ true) → ⊥
+        nf e = out_false (subst El (Grind.Bool.ne_of_eq-false_of_eq-true refl refl) e)
+        not-Adj-fst = h.not_adj_fst'
+        not-Adj-snd = h.not_adj_snd'
+        not_adj_fst' = h.not_adj_snd';
+        not_adj_fst' = not_adj_fst;
+        not_adj_snd' = h.not_adj_fst';
+        not_adj_snd' = not_adj_snd;
+        or_elim (Nat.eq-zero-or-pos t)
+        out : (m : ℕ) → suc (suc (suc m)) < 3 → ⊥
+        out m hm =
+        parts = parts i;
+        parts = ∅;
+        Prod.ext (Fin.ext (rw (Nat.mul-add-mod_self_right, Nat.mod-eq_of_lt (Fin.is_lt v.0)))) (
+        pub adj : SimpleGraph-Adj G w₁ w₂
+        pub card-verts : ♯ verts ≡ r * t
+        pub disjoint : Set.Pairwise ⟦ K.parts ⟧ Disjointᵖ
+        pub fst-ne-snd : w₁ ≢ w₂
+        pub ne-fst : v ≢ w₁
+        pub ne-snd : v ≢ w₂
+        pub not-Adj-fst : ¬ SimpleGraph-Adj G v w₁
+        pub not-Adj-snd : ¬ SimpleGraph-Adj G v w₂
+        pub verts-eq-bi_union : verts ≡ Finset.bi_union ⦃dβ = classical_eq⦄ K.parts id
+        r = λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂;
+        rel (suc (suc (suc m))) _ hm _ = absurd (out m hm)
+        rel (suc (suc zero)) (suc (suc zero)) _ _ =
+        rel (suc (suc zero)) (suc zero) _ _ =
+        rel (suc (suc zero)) zero _ _ = (λ _. grind nat_arith, λ _. Adj-symm {G = G} h.adj')
+        rel (suc zero) (suc (suc zero)) _ _ =
+        rel (suc zero) (suc zero) _ _ = (λ x. absurd (irrefl G x), λ y. absurd (y.0 refl))
+        rel (suc zero) zero _ _ = (λ x. absurd (h.not_adj_fst' x), λ y. absurd (y.1 (or_inr refl)))
+        rel : (m n : ℕ) (hm : m < 3) (hn : n < 3)
+        rel _ (suc (suc (suc n))) _ hn = absurd (out n hn)
+        rel zero (suc (suc zero)) _ _ = (λ _. grind nat_arith, λ _. h.adj')
+        rel zero (suc zero) _ _ =
+        rel zero zero _ _ = (λ x. absurd (irrefl G x), λ y. absurd (y.0 refl))
+        RightInverse
+        rl : (x : W) (y : V) → El ((Root.complete_bipartite_graph V W).Adj (Sum.inr x) (Sum.inl y))
+        rl x y =
+        rr : (x y : W) → ¬ El ((Root.complete_bipartite_graph V W).Adj (Sum.inr x) (Sum.inr y))
+        rr x y h =
+        rw (Equiv.coe-fn-mk, Nat.mul-add-mod_self_right v.1.val r v.0.val,
+        simp (mem-neighbor_finset, comap-Adj, top-Adj, Finset.mem-product, Finset.mem-compl,
+        simp (mem-neighbor_set, comap-Adj, top-Adj, Set.mem-prod, Set.mem-compl_iff,
+        to_fun = λ x. g x.val (Fin.is_lt x);
+        unfoldable pub verts : Finset V
+        unfolding PairwiseDisjointᵖ
+        unfolding PairwiseDisjointᵖ verts
+        unfolding SetLike.coe ◌∈ᵖ◌
+        unfolding verts
+        verts = Finset.disji_union K.parts id disjoint
+        verts-eq-bi_union = Finset.disji_union-eq-bi_union ⦃dβ = _⦄ K.parts id disjoint
+        where
+        where
+        {H : SimpleGraph β} (f : H ↪g G)
+        {r t : ℕ} (motive : Fin r × Fin t → Type ℓ) (x : Fin r × Fin t)
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ}
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ}
+        {v w : Fin r × Fin t} → SimpleGraph-Adj (complete_equipartite_graph r t) v w ↔ v.0 ≢ w.0
+        {w₁ = Exists.choose a} {w₂ = Exists.choose b} (dec (Exists.choose_spec b))
+        {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} {v w₁ w₂ : α}
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : SimpleGraph α}
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ {G : SimpleGraph α} {n : ℕ}
+        }))
+        ¬ IsCompleteMultipartite G ↔ ∃₃ λ (v w₁ w₂ : α). IsPathGraph3Compl G v w₁ w₂
+        λ (i₁, j₁) (i₂, j₂) heq.
+        → (path_graph 3) ᶜ ↪g G
+        → complete_equipartite_graph (r + 1) t ⊑ G
+        → complete_equipartite_graph r t ⊑ G ↔ Nonempty (CompleteEquipartiteSubgraph G r t)
+        → Copy (complete_equipartite_graph r t) G
+        → El (
+        → El (motive (enc x))
+        → G ⊑ complete_equipartite_graph n t
+        → IsCompleteMultipartite (Root.complete_bipartite_graph V W)
+        → IsCompleteMultipartite G
+        → IsCompleteMultipartite H
+        → let instance ithis₁ = this₁ in
+        → motive x
+        ∙ (suppose_not λ n. out_not k (comap-Adj.1 ((top-Adj _ _).1 n)))))
+        ≡ (r - 1) * t
+        ≡ Nat.choose r 2 * t ^ₙ 2
+        ≡ ｛ v.0 ｝ᶠ ᶜ ×ˢᶠ Finset.univ
+        ◌≃g◌ ⦃cW = Sigma.coded ⦃cβ = λ i. (Function.const (Fin r) ⟨ Fin t ⟩ i).coded⦄⦄
+        ⬝ h2)
+      -- `SimpleGraph.IsCompleteMultipartite.iff`)
+      -- A copy of a complete equipartite graph identifies a complete equipartite subgraph.
+      -- At least one of the "empty" complete equipartite subgraphs is contained in a simple graph.
+      -- corresponding `SimpleGraph.complete_multipartite_graph` (see also
+      -- The graph isomorphism from a graph `G` that `IsCompleteMultipartite` to the
+      -- The setoid given by non-adjacency
+      : Type ℓ where
+      abbrev pub setoid : (h : IsCompleteMultipartite G) → Setoid α
+      add-lt-add_left, add_comm, eq-zero-or-pos, le-pred_of_lt, mul-add-one, mul-le-mul_right,
+      add-mul-div_right, div-eq_of_lt, mod-eq_of_lt, mul-add-mod_self_right
+      Adj-comm, Adj-commᵖ, Adj-ne, Adj-symm, IsCompleteBetween, bot-Adj, compl-Adj, edge_set,
+      bot = prf (IsTrans.mk λ a b c h k. in_not (bot-Adj a c).0)
+      card-cons, card-eq-zero, card-map, card-pos, card-singleton, exists_eq-insert_iff,
+      card-disji_union, sum-const, sum_congr
+      card-mem-parts s {p} h = out_eq (s.card_mem_parts' p h)
+      card-neighbor_finset-eq-degree, degree, edge_finset, mem-neighbor_finset, neighbor_finset
+      card-parts s = dec s.card_parts'
+      coded = hlevel (codes, Finset.coded)
+      Colorable, Coloring, complete_multipartite_graph-Colorable-of_CliqueFree
+      Colorable-of_CliqueFree h hc =
+      comap-Adj, comap-Adjᵖ, complete_multipartite_graph, decidable_comap_adj, induce
+      d : 2 * (r * (r - 1) / 2) ≡ r * (r - 1)
+      d = Nat.mul-div_cancel' (Even.two-dvd (Nat.Even.mul-pred_self r))
+      edge_set-Nonempty, fintype_edge_set, irrefl, mem-edge_set, mem-neighbor_set, neighbor_set,
+      encodes = by_prf λ x _ _. x
+      exists_subset-card-eq
+      ext {x} parts i = record {
+      ext_iff = (ap λ k. k.parts, ext)
+      fold h = enc h
+      iff =
+      induce hG = prf (IsTrans.mk λ a b c. (unbox hG).trans' a.0 b.0 c.0)
+      instance abbrev pub encodes : Enc (IsPathGraph3Compl G v w₁ w₂)
+      instance pub coded : Coded (CompleteEquipartiteSubgraph G r t)
+      instance pub mere : Mere (IsPathGraph3Compl G v w₁ w₂)
+      is_complete_between s = dec s.is_complete_between'
+      iso h =
+      IsPathGraph3Compl.path_graph3_compl_embedding {G = G} {v = Exists.choose e}
+      IsTrans.mk λ a b c h k. in_not λ x. (top-Adj _ _).0 (comap-Adj.0 x) (
+      let a = Exists.choose_spec e in
+      let b = Exists.choose_spec a in
+      let e = enc (exists_IsPathGraph3Compl_of_not-IsCompleteMultipartite h) in
+      let h0 : ¬ SimpleGraph-Adj G (⟦ e ⟧ (#' 0)) (⟦ e ⟧ (#' 1)) = λ a.
+      let h1 : ¬ SimpleGraph-Adj G (⟦ e ⟧ (#' 1)) (⟦ e ⟧ (#' 2)) = λ a.
+      let h2 : SimpleGraph-Adj G (⟦ e ⟧ (#' 0)) (⟦ e ⟧ (#' 2)) =
+      map_rel_iff'' = complete_equipartite_graph-turan_graph-map-rel_iff';
+      map_rel_iff'' = λ a b.
+      map_rel_iff'' = λ a b.
+      mere = Root.mere λ x _ _. x
+      mk adj not_adj_fst not_adj_snd = record {
+      mod _ (h : IsPathGraph3Compl G v w₁ w₂) where
+      mod _ (h2 : IsPathGraph3Compl G v w₁ w₂) where
+      mod _ (K : CompleteEquipartiteSubgraph G r t) where
+      mul_assoc, pos_iff_ne-zero, pos_of_ne-zero, sub-one-add-one-eq_of_pos, succ-le_iff,
+      neighbor_set-mem_decidable, top-Adj, top-Adjᵖ
+      Nonempty-of_eq-zero-or-eq-zero h = Nonempty.intro (record {
+      of_copy =
+      of_copy-inj' i x x' h =
+      of_copy-is_complete_between ht = Set.Pairwise.fold λ x hx y hy ne.
+      of_copy-map-Injective : (i : Fin r) → Injective λ (j : Fin t). ⟦ f ⟧ (i, j)
+      of_copy-map-Injective i = Injective.fold λ x x' h.
+      of_copy-parts-Injective ht = of_copy-parts_Injective' (dec ht)
+      of_copy-parts_Injective' : (ht : t ≢ 0)
+      of_copy-parts_Injective' ht = Injective.fold λ a b h.
+      out_false (
+      pub bot : IsCompleteMultipartite {α = α} ⊥ₒ
+      pub card-mem-parts :
+      pub card-parts : (s : CompleteEquipartiteSubgraph G r t) → ♯ s.parts ≡ r ∨₁ t ≡ 0
+      pub Colorable-of_CliqueFree :
+      pub ext : {x y : CompleteEquipartiteSubgraph G r t} (parts : x.parts ≡ y.parts) → x ≡ y
+      pub ext_iff : {x y : CompleteEquipartiteSubgraph G r t} → x ≡ y ↔ x.parts ≡ y.parts
+      pub fold : (h : IsTrans α λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂) → IsCompleteMultipartite G
+      pub iff :
+      pub induce : {s : Set α} (hG : IsCompleteMultipartite G)
+      pub is_complete_between : (s : CompleteEquipartiteSubgraph G r t)
+      pub mk :
+      pub Nonempty-of_eq-zero-or-eq-zero :
+      pub of_copy-inj' : (i : Fin r) (x x' : Fin t) → ⟦ f ⟧ (i, x) ≡ ⟦ f ⟧ (i, x') → x ≐ x'
+      pub of_copy-is_complete_between : (ht : t ≭ 0)
+      pub of_copy-parts-Injective : (ht : t ≭ 0)
+      pub symm : (h : IsPathGraph3Compl G v w₁ w₂) → IsPathGraph3Compl G v w₂ w₁
+      pub to_copy-inj : (ht : t ≭ 0)
+      pub to_copy-map_rel : (ht : t ≭ 0)
+      pub to_copy-Nonempty-part : (p : ↥ K.parts) → Nonempty (Fin t ↪ ↥ p.0)
+      pub to_copy-Nonempty-parts : (ht : t ≢ 0) → Nonempty (Fin r ↪ ↥ K.parts)
+      pub top : IsCompleteMultipartite {α = α} ⊤
+      pub «unfold» : (h : IsCompleteMultipartite G) → IsTrans α λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂
+      rw (← sum-degrees-eq_twice_card-edges,
+      setoid h = record {
+      succ-le_of_lt, succ-mul, zero-add
+      sum-degrees-eq_twice_card-edges
+      symm h = record {
+      to_copy-inj ht = enc (
+      to_copy-map_rel ht a b h =
+      to_copy-Nonempty-part p =
+      to_copy-Nonempty-parts ht =
+      to_embedding = record {
+      to_equiv =
+      to_equiv = Equiv.symm (Equiv.Sigma-Equiv-Prod (Fin r) (Fin t));
+      top = prf (
+      turan_graph, turan_graph-Adj
+      unfoldable pub iso : (h : IsCompleteMultipartite G)
+      unfoldable pub of_copy : CompleteEquipartiteSubgraph G r t
+      unfolding DFunLike.coe
+      unfolding DFunLike.coe
+      unfolding DFunLike.coe
+      unfolding DFunLike.coe
+      unfolding DFunLike.coe Injectiveᵖ Set.Pairwiseᵖ IsCompleteBetweenᵖ comap ◌∈ᵖ◌
+      unfolding DFunLike.coe mathlib.Logic.Embedding.Basic.Embedding.subtype IsCompleteMultipartiteᵖ
+      unfolding Injectiveᵖ
+      unfolding Injectiveᵖ
+      unfolding IsCompleteMultipartiteᵖ
+      unfolding IsCompleteMultipartiteᵖ
+      unfolding IsCompleteMultipartiteᵖ
+      unfolding IsCompleteMultipartiteᵖ
+      unfolding IsCompleteMultipartiteᵖ
+      where
+      where
+      where
+      where
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} (e : (path_graph 3) ᶜ ↪g G)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} (h : ¬ IsCompleteMultipartite G)
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ (V : ι → Type κ) ⦃cV : (a : ι) → Coded (V a)⦄
+      }
+      }
+      }
+      }
+      })
+      };
+      «unfold» h = dec h
+      → (path_graph 3) ᶜ ↪g G
+      → IsCompleteMultipartite (complete_multipartite_graph V)
+      → ¬ IsCompleteMultipartite G
+      → ♯ (
+    #', Coded, El, El-coded, El-encodes, El-mere, Enc, Fin, Mere, Nonempty, Nonemptyᵖ, Quot-coded,
+    --
+    --
+    -- (as long as the parts are at least as large as the largest color class).
+    -- `complete_equipartite_graph r t` contains no edges when `r ≤ 1` or `t ≡ 0`.
+    -- `CompleteEquipartiteSubgraph G r t` is nonempty.
+    -- `G` is `IsCompleteMultipartite` iff non-adjacency is transitive
+    -- `SimpleGraph.complete_multipartite_graph`.
+    -- `SimpleGraph.turan_graph`.
+    -- a *dependent* product type.
+    -- A `complete_equipartite_graph` is isomorphic to a corresponding
+    -- A `complete_equipartite_graph` is isomorphic to a corresponding
+    -- A complete equipartite subgraph gives rise to a copy of a complete equipartite graph.
+    -- Any `IsPathGraph3Compl` in `G` gives rise to a graph embedding of the complement of
+    -- Every `n`-colorable graph is contained in a `complete_equipartite_graph` in `n` parts
+    -- exists `s : Finset V` of size `♯ s ≡ t` and `K : CompleteEquipartiteSubgraph G r t`
+    -- not.
+    -- Simple graphs contain a copy of a `complete_equipartite_graph (r + 1) t` iff there
+    -- Simple graphs contain a copy of a `complete_equipartite_graph r t` iff the type
+    -- such that the vertices in `s` are adjacent to the vertices in `K`.
+    -- The difference is that the former vertices are a product type whereas the latter vertices are
+    -- The difference is that the former vertices are a product type whereas the latter vertices are
+    -- The parts in a complete equipartite subgraph.
+    -- the path graph
+    -- The vertices in distinct parts are adjacent.
+    -- There are `r` parts or `t ≡ 0`.
+    -- There are `t` vertices in each part.
+    abbrev pub IsCompleteMultipartite : Type 0
+    abbrev pub to_copy-cases_pair {ℓ} :
     BooleanAlgebra-to_bot, BooleanAlgebra-to_compl, BooleanAlgebra-to_top
-use mathlib.Order.Defs.Unbundled.IsTrans
-use mathlib.Order.RelIso.Basic.RelEmbedding
-use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Prelude.Algebra use
+    coded as SimpleGraph-CompleteEquipartiteSubgraph-coded
+    comap {G} {H} f h =
     CommMagma-to_mul, CommMonoid-to_monoid, CommSemiring-to_non_unital_comm_semiring,
     CommSemiring-to_semiring, Fin-has_of_nat, IsCancelMulZero-to_is_left_cancel_mul_zero,
+    complete_bipartite_graph V W =
+    complete_equipartite_graph-Adj = Iff.trans comap-Adj (top-Adj _ _)
+    complete_equipartite_graph-complete_multipartite_graph = record {
+    complete_equipartite_graph-eq-bot_iff =
+    complete_equipartite_graph-is_complete_multipartite =
+    complete_equipartite_graph-IsContained_iff =
+    complete_equipartite_graph-succ-IsContained_iff {G} {r} {t} =
+    complete_equipartite_graph-turan_graph = record {
+    complete_equipartite_graph-turan_graph-cases_and motive x h₁ =
+    complete_equipartite_graph-turan_graph-map-rel_iff' v w = Iff.trans turan_graph-Adj (
+    complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v =
+    complete_equipartite_graph-turan_graph-map-rel_iff'-left_inv = in_all λ v. in_eq (
+    complete_equipartite_graph-turan_graph-map-rel_iff'-right_inv =
+    complete_equipartite_graph_of_colorable {α} {G} {n} C t h =
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_boolean_algebra, Disjointᵖ, Embedding-coded, Embedding-fun_like-coe,
+    degree-complete_equipartite_graph = rw (← card-neighbor_finset-eq-degree,
+    enc, enc_iff, false, fun_ext, iff_by, in_all, in_and, in_eq, in_false, in_left, in_not, in_refl,
+    encodes as SimpleGraph-IsPathGraph3Compl-encodes, mere as SimpleGraph-IsPathGraph3Compl-mere
+    Equiv-equiv_like-coe, Fin-coded, Fin-decidable_eq, Fin-fintype, Finset, Finset-Subtype-fintype,
+    exists_IsPathGraph3Compl_of_not-IsCompleteMultipartite h = suppose_not λ n. h (prf (
+    Finset-coded, Finset-has_empty_collection, Finset-order_bot, Finset-partial_order,
+    Finset-set_like, Finset-set_like-coe, Finset-set_like-sort, Fintype, HasEquiv-Equivˢ⁰-encodes,
+    in_right, logic, logicᵖ, mere, no_confusion_of_nat, nonempty_elim, obtain, obtain₂, obtain₃,
+    Injective, Injectiveᵖ, IsEmpty, IsTrans, IsTrans-encodes, IsTrans-mere, IsTransᵖ, LeftInverse,
+    is_left_cancel_add_of_add_left_reflect_le, mul-eq-mul_right_iff, mul_comm, mul_right_inj',
     IsCancelMulZero-to_is_right_cancel_mul_zero, IsDomain-to_no_zero_divisors,
+    IsCompleteMultipartite = El IsCompleteMultipartiteᵖ
+    IsCompleteMultipartiteᵖ = IsTransᵖ α λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂
     IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
     IsOrderedAddMonoid-to_add_right_mono, IsOrderedCancelAddMonoid-to_add_left_reflect_le,
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ}
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ}
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ} where
+    mod _ {ℓ} {α : Type ℓ} {G : SimpleGraph α} where
+    mod _ {ℓ} {α : Type ℓ} {G : SimpleGraph α} {v w₁ w₂ : α} where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} {v w₁ w₂ : α} where
     Monoid-to_mul_one_class, Monoid-to_npow, MulOneClass-to_mul_one, MulZeroClass-to_mul,
     MulZeroClass-to_zero, NPow-to_pow, Nat-add_comm_monoid, Nat-canonically_ordered_add,
     Nat-comm_semiring, Nat-has_add, Nat-has_div, Nat-has_le, Nat-has_lt, Nat-has_mul,
+    Nat-decidable_eq, Nat-has_mod, Nat-linear_order, Nat-partial_order, Nat-preorder,
     Nat-has_of_nat, Nat-has_sub, Nat-is_cancel_mul_zero, Nat-is_domain, Nat-is_ordered_add_monoid,
     Nat-is_ordered_cancel_add_monoid, Nat-monoid, Nat-mul_zero_class, Nat-ne_zero_succ,
+    ne_of_mem_of_not-mem, not-le, not-not, ⊤, ⊥ₒ, ◌×ˢ◌, ◌ᶜ, ◌↪◌, ♯◌, ｛◌｝ˢ, ｛◌｝ᶠ
+    neighbor_finset-complete_equipartite_graph = Finset.ext λ x.
+    neighbor_set-complete_equipartite_graph = Set.ext λ x.
     NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommSemiring-to_comm_magma, add-lt-add_of_le_of_lt,
-    is_left_cancel_add_of_add_left_reflect_le, mul-eq-mul_right_iff, mul_comm, mul_right_inj',
-    smul-eq-mul, two-ne-zero
-from mathlib.Prelude.Base use
-    #', Coded, El, El-coded, El-encodes, El-mere, Enc, Fin, Mere, Nonempty, Nonemptyᵖ, Quot-coded,
-    SameCode-refl, Subtype, U, U-coded, ap, ap_left, ap₂, back, by_em, by_prf, codes, dec, dec_iff,
-    enc, enc_iff, false, fun_ext, iff_by, in_all, in_and, in_eq, in_false, in_left, in_not, in_refl,
-    in_right, logic, logicᵖ, mere, no_confusion_of_nat, nonempty_elim, obtain, obtain₂, obtain₃,
+    not-IsCompleteMultipartite_iff_exists_IsPathGraph3Compl =
     or_elim, or_inl, or_inr, out_all, out_eq, out_false, out_not, out_or, prf, recode, refl, subst,
+    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Quotient, Quotient-coded,
+    path_graph3_compl_embedding {α} {G} {v} {w₁} {w₂} h = record {
+    pub adj' : SimpleGraph-Adj G w₁ w₂
+    pub card_mem_parts' : (p : Finset V) → p ∈ parts → ♯ p ≐ t
+    pub card_parts' : El (♯ parts ≡ᵖ r ∨ᵖ t ≡ᵖ 0)
+    pub comap {ℓ κ} :
+    pub complete_bipartite_graph {ℓ κ} : (V : Type ℓ) ⦃cV : Coded V⦄ (W : Type κ) ⦃cW : Coded W⦄
+    pub complete_equipartite_graph-Adj :
+    pub complete_equipartite_graph-eq-bot_iff : complete_equipartite_graph r t ≡ ⊥ₒ ↔ r ≤ 1 ∨₁ t ≡ 0
+    pub complete_equipartite_graph-is_complete_multipartite :
+    pub complete_equipartite_graph-IsContained_iff : {G : SimpleGraph V} {r t : ℕ}
+    pub complete_equipartite_graph-succ-IsContained_iff : {G : SimpleGraph V} {r t : ℕ}
+    pub complete_equipartite_graph-turan_graph-cases_and :
+    pub complete_equipartite_graph-turan_graph-map-rel_iff' : (v w : Fin r × Fin t)
+    pub complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt :
+    pub complete_equipartite_graph-turan_graph-map-rel_iff'-left_inv :
+    pub complete_equipartite_graph-turan_graph-map-rel_iff'-right_inv :
+    pub complete_equipartite_graph_of_colorable {ℓ} :
+    pub degree-complete_equipartite_graph :
+    pub exists_IsPathGraph3Compl_of_not-IsCompleteMultipartite :
+    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use mul-pred_self
+    pub from mathlib.Basic.Logic.Basic.Iff use ne
+    pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph.IsCompleteBetween use
+    pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph.CliqueFree use comap
+    pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph.Colorable use of_hom
+    pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph.Coloring use
+    pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph.Copy use bot, injective
+    pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph.Iso use is_contained
+    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Embedding use comp, map-Adj_iff
+    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Hom use map-Adj
+    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Iso use symm
+    pub from mathlib.Core.Core.Lean.Equivalence use mk
+    pub from mathlib.Core.Core.Std.Irrefl use irrefl
+    pub from mathlib.Core.Grind.Lemmas.Grind.Bool use ne_of_eq-false_of_eq-true
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
+    pub from mathlib.Data.Fintype.EquivFin.Embedding use Nonempty-iff_card-le
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+    pub from mathlib.Data.Set.Pairwise.Basic.Set.Pairwise use empty, insert_of_symm
+    pub from mathlib.Logic.Embedding.Basic.Embedding use injective, mk, of_is_empty
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
+    pub is_complete_between' : Set.Pairwise ⟦ parts ⟧ λ x₁ x₂. IsCompleteBetweenᵖ G ⟦ x₁ ⟧ ⟦ x₂ ⟧
+    pub neighbor_finset-complete_equipartite_graph :
+    pub neighbor_set-complete_equipartite_graph :
+    pub not-IsCompleteMultipartite_iff_exists_IsPathGraph3Compl :
+    pub not_adj_fst' : ¬ SimpleGraph-Adj G v w₁
+    pub not_adj_snd' : ¬ SimpleGraph-Adj G v w₂
+    pub parts : Finset (Finset V)
+    pub to_copy-is_empty : {r t : ℕ} (ht : t ≐ 0) → IsEmpty (Fin r × Fin t)
+    RelEmbedding-fun_like-coe, RelHom-fun_like-coe, RelIso-fun_like-coe, RightInverse, Set,
+    SameCode-refl, Subtype, U, U-coded, ap, ap_left, ap₂, back, by_em, by_prf, codes, dec, dec_iff,
+    Set-Elem-sort, Set-has_compl, Set-has_membership, SetLike-has_membership, Setoid, Sigma-coded,
+    SimpleGraph, SimpleGraph-Adj, SimpleGraph-coded, SimpleGraph-complete_atomic_boolean_algebra,
+    SimpleGraph-Copy-coded, SimpleGraph-Copy-fun_like-coe, SimpleGraph-IsContained-encodes,
+    SimpleGraph-decidable_pred_mem_set_color_class
+    SimpleGraph-fintype_edge_set, SimpleGraph-has_compl, SimpleGraph-neighbor_set-mem_decidable,
+    SimpleGraph-IsContained-mere, ◌⊑◌
+    SimpleGraph-top-adj_decidable, complete_bipartite_graph, complete_bipartite_graph-Adj
+    smul-eq-mul, two-ne-zero
+    Subtype-fintype, classical_eq, dite, has_equiv_of_setoid, id, le_refl, lt_of_lt_of_le,
     suc, suppose_not, sym, true, unbox, via, witness₂, witness₃, zero, ×_encodes, Π_coded,
+    to_copy {G} {r} {t} K =
+    to_copy-cases_pair motive x h₁ = h₁ x.0 x.1
+    to_copy-inj' {G} {r} {t} K this₁ this₂ =
+    to_copy-inj' {ℓ} :
+    to_copy-is_empty ht = simp (out_eq ht, IsEmpty.prod, Fin.IsEmpty-iff, logic) tt
+    unfoldable pub complete_equipartite_graph-complete_multipartite_graph :
+    unfoldable pub complete_equipartite_graph-turan_graph :
+    unfoldable pub IsCompleteMultipartiteᵖ : Ω
+    unfoldable pub path_graph3_compl_embedding {ℓ} :
+    unfoldable pub to_copy {ℓ} :
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe comap
+    unfolding DFunLike.coe ◌<ᵖ◌ ◌≤ᵖ◌
+    unfolding Function.const
+    unfolding Function.const
+    unfolding IsCompleteMultipartiteᵖ
+    unfolding IsCompleteMultipartiteᵖ
+    unfolding IsCompleteMultipartiteᵖ Sum.is_left Sum.is_right
+    unfolding Nat.sub
+    unfolding Nat.sub
+    unfolding Nat.sub
+    unfolding ◌∈ᵖ◌
+    where
+    }
+    }
+    }
     Π_encodes, Π_mere, Σ_coded, Ω, ℕ, →_encodes, ↔_mp, ↔_mpr, ∀ᵖ, ∃_encodes, ∃₂, ∃₃, ∅, ∥∥₁_mere,
     ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ⊥ᵖ, -◌, ¬ᵖ◌, ↥◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌,
     ◌<◌, ◌^ₙ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≭◌,
     ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_boolean_algebra, Disjointᵖ, Embedding-coded, Embedding-fun_like-coe,
-    Equiv-equiv_like-coe, Fin-coded, Fin-decidable_eq, Fin-fintype, Finset, Finset-Subtype-fintype,
-    Finset-coded, Finset-has_empty_collection, Finset-order_bot, Finset-partial_order,
-    Finset-set_like, Finset-set_like-coe, Finset-set_like-sort, Fintype, HasEquiv-Equivˢ⁰-encodes,
-    Injective, Injectiveᵖ, IsEmpty, IsTrans, IsTrans-encodes, IsTrans-mere, IsTransᵖ, LeftInverse,
-    Nat-decidable_eq, Nat-has_mod, Nat-linear_order, Nat-partial_order, Nat-preorder,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Quotient, Quotient-coded,
-    RelEmbedding-fun_like-coe, RelHom-fun_like-coe, RelIso-fun_like-coe, RightInverse, Set,
-    Set-Elem-sort, Set-has_compl, Set-has_membership, SetLike-has_membership, Setoid, Sigma-coded,
-    Subtype-fintype, classical_eq, dite, has_equiv_of_setoid, id, le_refl, lt_of_lt_of_le,
-    ne_of_mem_of_not-mem, not-le, not-not, ⊤, ⊥ₒ, ◌×ˢ◌, ◌ᶜ, ◌↪◌, ♯◌, ｛◌｝ˢ, ｛◌｝ᶠ
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_nat'
-use mathlib.Tactic.Contrapose.Contrapose
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-  pub from mathlib.Basic.Nonempty.Classical use arbitrary
-mod Embedding where
-  pub from mathlib.Data.Fintype.EquivFin.Embedding use Nonempty-iff_card-le
-  pub from mathlib.Logic.Embedding.Basic.Embedding use coe_fn-mk, injective, mk, of_is_empty
-  unfoldable pub from mathlib.Logic.Embedding.Basic.Embedding use subtype
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
-  pub from mathlib.Core.Core.Eq use mpr
-mod False where
-  pub from mathlib.Base.Lemmas.False use «elim»
-mod Fin where
+  --
+  --
+  --
+  -- *distinct* "empty" complete equipartite subgraphs, that is, the complete equipartite subgraphs
+  -- `G` (see `SimpleGraph.not-IsCompleteMultipartite_iff_exists_IsPathGraph3Compl`). This structure
+  -- `SimpleGraph.complete_equipartite_graph-turan_graph`.
+  -- `SimpleGraph.turan_graph`. The difference is that the former vertices are a product type.
+  -- A complete equipartite subgraph in `r > 0` parts each of size `t ≢ 0` in `G` is `r` subsets
+  -- are adjacent if and only if they are in different parts, often denoted Kᵣ(t).
+  -- Embedding of `(path_graph 3) ᶜ` into `G` that is not complete-multipartite.
+  -- having no vertices.
+  -- If `r > 0` but `t ≡ 0`, then parts = {∅}. If `r ≡ 0`, then parts = ∅. These are the two
+  -- is an explicit way of saying that the induced graph on {v, w₁, w₂} is the complement of P3.
+  -- of vertices each of size `t` such that vertices in distinct subsets are adjacent.
+  -- present between these three vertices. It is a witness to the non-complete-multipartite-ness of
+  -- See `SimpleGraph.complete_equipartite_graph-complete_multipartite_graph`,
+  -- The **complete equipartite graph** in `r` parts each of *equal* size `t` such that two vertices
+  -- The vertices `v, w₁, w₂` form a `IsPathGraph3Compl` in `G` iff w₁w₂ is the only edge
+  -- This is isomorphic to a corresponding `SimpleGraph.complete_multipartite_graph` and
+  abbrev pub complete_equipartite_graph : (r t : ℕ) → SimpleGraph (Fin r × Fin t)
+  abbrev pub IsPathGraph3Complᵖ {ℓ} : {α : Type ℓ} (G : SimpleGraph α) (v w₁ w₂ : α) → Ω
+  card-edge_finset-complete_equipartite_graph {r} {t} = (mul_right_inj' two-ne-zero).0 (
+  complete_equipartite_graph r t = comap (λ a. a.0) ⊤
+  complete_multipartite_graph-is_complete_multipartite V = prf (
+  from CompleteEquipartiteSubgraph use coded as CompleteEquipartiteSubgraph-coded
+  from IsPathGraph3Compl use encodes as IsPathGraph3Compl-encodes, mere as IsPathGraph3Compl-mere
+  IsPathGraph3Complᵖ G v w₁ w₂ = ⟪ IsPathGraph3Compl G v w₁ w₂ ⟫
+  mod _ {r t : ℕ} (v : Fin r × Fin t) where
+  mod _ {r t : ℕ} where
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
+  mod _ {ℓ} {α : Type ℓ} (G : SimpleGraph α) where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} where
+  not-IsCompleteMultipartite_of_path_graph3_compl_embedding {G} e h =
+  path_graph3_compl_embedding_of {G} h =
+  pub card-edge_finset-complete_equipartite_graph : {r t : ℕ}
+  pub complete_multipartite_graph-is_complete_multipartite {ℓ κ} :
   pub from mathlib.Algebra.Arithmetic.Fin use pos
   pub from mathlib.Algebra.Arithmetic.FinLemmas use ext, ext_iff, pos_iff_Nonempty
   pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Basic.IsEmpty.Defs.Fin use IsEmpty-iff
-  pub from mathlib.Core.Prelude.Fin use mk
-  pub from mathlib.Data.Fin.Basic.Fin use Nontrivial-iff_two-le, prop
-
-mod Finset where
+  pub from mathlib.Algebra.Arithmetic.Nat use
+  pub from mathlib.Algebra.Arithmetic.NatDiv use
+  pub from mathlib.Algebra.Arithmetic.NatDvd use mul-div_cancel'
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use div-add-mod'
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_succ-le-succ, not-succ-le-zero
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      card-disji_union, sum-const, sum_congr
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+  pub from mathlib.Base.Lemmas.False use «elim»
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Basic.IsEmpty.Defs.Fin use IsEmpty-iff
+  pub from mathlib.Basic.Nonempty.Classical use arbitrary
+  pub from mathlib.Combinatorics.SimpleGraph.Basic use complete_bipartite_graph
+  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
+  pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph use CliqueFree
+  pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph use
+  pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph use Copy
+  pub from mathlib.Combinatorics.SimpleGraph.DegreeSum.SimpleGraph use
+  pub from mathlib.Combinatorics.SimpleGraph.Extremal.Turan.SimpleGraph use
+  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use
+  pub from mathlib.Combinatorics.SimpleGraph.Hasse.SimpleGraph use path_graph, path_graph-Adj
+  pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph use
+  pub from mathlib.Core.Core.Eq use mpr
+  pub from mathlib.Core.Core.Prod use mk-inj_eq
+  pub from mathlib.Core.Core.Quotient use mk
+  pub from mathlib.Core.Core.Sigma use coded, mk
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Data.Nat.Mod.Nat use div-lt_of_lt-mul
+  pub from mathlib.Core.Ext.Prod use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Core.Prelude.Nat use mod-lt
+  pub from mathlib.Data.Fin.Basic.Fin use Nontrivial-iff_two-le, prop
   pub from mathlib.Data.Finset.BooleanAlgebra.Finset use mem-compl
   pub from mathlib.Data.Finset.Card.Finset use
-      card-cons, card-eq-zero, card-map, card-pos, card-singleton, exists_eq-insert_iff,
-      exists_subset-card-eq
   pub from mathlib.Data.Finset.Defs.Finset use coded, ext, mem-coe, mem_of_subset
   pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
   pub from mathlib.Data.Finset.Empty.Finset use coe-empty, not_mem-empty
@@ -165,1264 +1259,170 @@ mod Finset where
   pub from mathlib.Data.Finset.Prod.Finset use card-product, mem-product
   pub from mathlib.Data.Finset.Union.Finset use bi_union, disji_union, disji_union-eq-bi_union
   pub from mathlib.Data.Fintype.Card.Finset use card-compl, card-univ
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
-
-mod Fintype where
   pub from mathlib.Data.Fintype.Card.Fintype use card, card-Fin, card-coe
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.Data.Fintype.EquivFin.Embedding use Nonempty-iff_card-le
   pub from mathlib.Data.Fintype.Prod.Fintype use card-prod
-
-mod Grind where
-  pub mod Bool where
-    pub from mathlib.Core.Grind.Lemmas.Grind.Bool use ne_of_eq-false_of_eq-true
-
-mod Lean where
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk
-
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add-lt-add_left, add_comm, eq-zero-or-pos, le-pred_of_lt, mul-add-one, mul-le-mul_right,
-      mul_assoc, pos_iff_ne-zero, pos_of_ne-zero, sub-one-add-one-eq_of_pos, succ-le_iff,
-      succ-le_of_lt, succ-mul, zero-add
-  pub from mathlib.Algebra.Arithmetic.NatDiv use
-      add-mul-div_right, div-eq_of_lt, mod-eq_of_lt, mul-add-mod_self_right
-  pub from mathlib.Algebra.Arithmetic.NatDvd use mul-div_cancel'
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use div-add-mod'
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_succ-le-succ, not-succ-le-zero
-  pub from mathlib.Core.Data.Nat.Mod.Nat use div-lt_of_lt-mul
-  pub from mathlib.Core.Prelude.Nat use mod-lt
+  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
   pub from mathlib.Data.Nat.Choose.Basic.Nat use choose, choose-two_right
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use mul-pred_self
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Prod where
-  pub from mathlib.Core.Core.Prod use mk-inj_eq
-  pub from mathlib.Core.Ext.Prod use ext
-
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use mk
   pub from mathlib.Data.Quot.Quotient use eq, mk-eq_iff_out, mk-out, out
-
-mod Set where
   pub from mathlib.Data.Set.Defs.Set use ext, univ
   pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
   pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-prod, mem-univ
-  pub from mathlib.Logic.Pairwise.Set use Pairwise
-  unfoldable pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-
-  pub mod Pairwise where
-    pub from mathlib.Data.Set.Pairwise.Basic.Set.Pairwise use empty, insert_of_symm
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
-
-mod Sigma where
-  pub from mathlib.Core.Core.Sigma use coded, mk
   pub from mathlib.Data.Sigma.Basic.Sigma use Subtype-ext
-
-pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
-      Adj-comm, Adj-commᵖ, Adj-ne, Adj-symm, IsCompleteBetween, bot-Adj, compl-Adj, edge_set,
-      edge_set-Nonempty, fintype_edge_set, irrefl, mem-edge_set, mem-neighbor_set, neighbor_set,
-      neighbor_set-mem_decidable, top-Adj, top-Adjᵖ
-  pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph use CliqueFree
-  pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph use
-      Colorable, Coloring, complete_multipartite_graph-Colorable-of_CliqueFree
-  pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph use Copy
-  pub from mathlib.Combinatorics.SimpleGraph.DegreeSum.SimpleGraph use
-      sum-degrees-eq_twice_card-edges
-  pub from mathlib.Combinatorics.SimpleGraph.Extremal.Turan.SimpleGraph use
-      turan_graph, turan_graph-Adj
-  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use
-      card-neighbor_finset-eq-degree, degree, edge_finset, mem-neighbor_finset, neighbor_finset
-  pub from mathlib.Combinatorics.SimpleGraph.Hasse.SimpleGraph use path_graph, path_graph-Adj
-  pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph use
-      comap-Adj, comap-Adjᵖ, complete_multipartite_graph, decidable_comap_adj, induce
+  pub from mathlib.Logic.Embedding.Basic.Embedding use coe_fn-mk, injective, mk, of_is_empty
+  pub from mathlib.Logic.Pairwise.Set use Pairwise
+  pub from mathlib.Prelude.Base use mere
+  pub mod Bool where
+  pub mod CliqueFree where
+  pub mod Colorable where
+  pub mod Coloring where
+  pub mod CompleteEquipartiteSubgraph where
+  pub mod Copy where
+  pub mod Embedding where
+  pub mod Embedding where
+  pub mod Equivalence where
+  pub mod Even where
+  pub mod Hom where
+  pub mod Iff where
+  pub mod Irrefl where
+  pub mod IsCompleteBetween where
+  pub mod IsCompleteMultipartite where
+  pub mod IsCompleteMultipartite where
+  pub mod IsCompleteMultipartite where
+  pub mod IsContained where
+  pub mod Iso where
+  pub mod IsPathGraph3Compl where
+  pub mod IsPathGraph3Compl where
+  pub mod Nonempty where
+  pub mod Nonempty where
+  pub mod Pairwise where
+  pub not-IsCompleteMultipartite_of_path_graph3_compl_embedding {ℓ} :
+  pub record CompleteEquipartiteSubgraph {ℓ} {V : Type ℓ} (G : SimpleGraph V) (r t : ℕ)
+  pub record IsPathGraph3Compl {ℓ} {α : Type ℓ} (G : SimpleGraph α) (v w₁ w₂ : α) : Type 0 where
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
   unfoldable pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use IsCompleteBetweenᵖ
   unfoldable pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph use comap
-
-  pub mod CliqueFree where
-    pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph.CliqueFree use comap
-
-  pub mod Colorable where
-    pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph.Colorable use of_hom
-
-  pub mod Coloring where
-    pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph.Coloring use
-        color_class, mem-color_class, valid
-
-  pub mod Copy where
-    pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph.Copy use bot, injective
-
-  pub mod Embedding where
-    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Embedding use comp, map-Adj_iff
-
-  pub mod Hom where
-    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Hom use map-Adj
-
-  pub mod IsCompleteBetween where
-    pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph.IsCompleteBetween use
-        fold, symm, «unfold»
-
-  pub mod Iso where
-    pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph.Iso use is_contained
-    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Iso use symm
-
-mod Std where
-  pub mod Irrefl where
-    pub from mathlib.Core.Core.Std.Irrefl use irrefl
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
   unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use is_left, is_right
-
-mod Root where
-  pub from mathlib.Combinatorics.SimpleGraph.Basic use complete_bipartite_graph
-  pub from mathlib.Prelude.Base use mere
-
-  pub mod Embedding where
-    pub from mathlib.Logic.Embedding.Basic.Embedding use injective, mk, of_is_empty
-    pub from mathlib.Data.Fintype.EquivFin.Embedding use Nonempty-iff_card-le
-
-  pub mod Iff where
-    pub from mathlib.Basic.Logic.Basic.Iff use ne
-
-pub mod SimpleGraph where
-  mod _ {ℓ} {α : Type ℓ} (G : SimpleGraph α) where
-    unfoldable pub IsCompleteMultipartiteᵖ : Ω
-    IsCompleteMultipartiteᵖ = IsTransᵖ α λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂
-
-    -- `G` is `IsCompleteMultipartite` iff non-adjacency is transitive
-    abbrev pub IsCompleteMultipartite : Type 0
-    IsCompleteMultipartite = El IsCompleteMultipartiteᵖ
-
-  pub mod IsCompleteMultipartite where
-    mod _ {ℓ} {α : Type ℓ} {G : SimpleGraph α} where
-      pub fold : (h : IsTrans α λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂) → IsCompleteMultipartite G
-      unfolding IsCompleteMultipartiteᵖ
-      fold h = enc h
-
-      pub «unfold» : (h : IsCompleteMultipartite G) → IsTrans α λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂
-      unfolding IsCompleteMultipartiteᵖ
-      «unfold» h = dec h
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub top : IsCompleteMultipartite {α = α} ⊤
-      unfolding IsCompleteMultipartiteᵖ
-      top = prf (
-          IsTrans.mk λ a b c h k. in_not λ x. (top-Adj a c).0 x (
-            (suppose_not λ n. out_not h (enc ((top-Adj a b).1 n)))
-            ∙ (suppose_not λ n. out_not k (enc ((top-Adj b c).1 n)))))
-
-      pub bot : IsCompleteMultipartite {α = α} ⊥ₒ
-      unfolding IsCompleteMultipartiteᵖ
-      bot = prf (IsTrans.mk λ a b c h k. in_not (bot-Adj a c).0)
-
-    pub complete_bipartite_graph {ℓ κ} : (V : Type ℓ) ⦃cV : Coded V⦄ (W : Type κ) ⦃cW : Coded W⦄
-        → IsCompleteMultipartite (Root.complete_bipartite_graph V W)
-    unfolding IsCompleteMultipartiteᵖ Sum.is_left Sum.is_right
-    complete_bipartite_graph V W =
-        enc (IsTrans.mk λ a b c h₁ h₂. in_not (go a b c (dec h₁) (dec h₂)))
-      where
-        nf : El (false ≡ᵖ true) → ⊥
-        nf e = out_false (subst El (Grind.Bool.ne_of_eq-false_of_eq-true refl refl) e)
-
-        lr : (x : V) (y : W) → El ((Root.complete_bipartite_graph V W).Adj (Sum.inl x) (Sum.inr y))
-        lr x y =
-            subst El (sym (complete_bipartite_graph-Adj V W (Sum.inl x) (Sum.inr y)))
-              (in_left (in_and in_refl in_refl))
-
-        rl : (x : W) (y : V) → El ((Root.complete_bipartite_graph V W).Adj (Sum.inr x) (Sum.inl y))
-        rl x y =
-            subst El (sym (complete_bipartite_graph-Adj V W (Sum.inr x) (Sum.inl y)))
-              (in_right (in_and in_refl in_refl))
-
-        ll : (x y : V) → ¬ El ((Root.complete_bipartite_graph V W).Adj (Sum.inl x) (Sum.inl y))
-        ll x y h =
-            or_elim (out_or (subst El (complete_bipartite_graph-Adj V W (Sum.inl x) (Sum.inl y)) h))
-              (λ p. nf (p ⬝₁)) λ p. nf (p ⬝₀)
-
-        rr : (x y : W) → ¬ El ((Root.complete_bipartite_graph V W).Adj (Sum.inr x) (Sum.inr y))
-        rr x y h =
-            or_elim (out_or (subst El (complete_bipartite_graph-Adj V W (Sum.inr x) (Sum.inr y)) h))
-              (λ p. nf (p ⬝₀)) λ p. nf (p ⬝₁)
-
-        go : (a b c : V ⊎ W)
-            → ¬ El ((Root.complete_bipartite_graph V W).Adj a b)
-            → ¬ El ((Root.complete_bipartite_graph V W).Adj b c)
-            → ¬ El ((Root.complete_bipartite_graph V W).Adj a c)
-        go (Sum.inl x) (Sum.inl y) (Sum.inl z) n₁ n₂ = ll x z
-        go (Sum.inl x) (Sum.inl y) (Sum.inr z) n₁ n₂ = absurd (n₂ (lr y z))
-        go (Sum.inl x) (Sum.inr y) c n₁ n₂ = absurd (n₁ (lr x y))
-        go (Sum.inr x) (Sum.inl y) c n₁ n₂ = absurd (n₁ (rl x y))
-        go (Sum.inr x) (Sum.inr y) (Sum.inl z) n₁ n₂ = absurd (n₂ (rl y z))
-        go (Sum.inr x) (Sum.inr y) (Sum.inr z) n₁ n₂ = rr x z
-
-  pub complete_multipartite_graph-is_complete_multipartite {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ (V : ι → Type κ) ⦃cV : (a : ι) → Coded (V a)⦄
-      → IsCompleteMultipartite (complete_multipartite_graph V)
-  unfolding IsCompleteMultipartiteᵖ
-  complete_multipartite_graph-is_complete_multipartite V = prf (
-      IsTrans.mk λ a b c h k. in_not λ x. (top-Adj _ _).0 (comap-Adj.0 x) (
-        (suppose_not λ n. out_not h (comap-Adj.1 ((top-Adj _ _).1 n)))
-        ∙ (suppose_not λ n. out_not k (comap-Adj.1 ((top-Adj _ _).1 n)))))
-
-  pub mod IsCompleteMultipartite where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} where
-      pub induce : {s : Set α} (hG : IsCompleteMultipartite G)
-          → IsCompleteMultipartite (SimpleGraph.induce s G)
-      unfolding DFunLike.coe mathlib.Logic.Embedding.Basic.Embedding.subtype IsCompleteMultipartiteᵖ
-          SimpleGraph.comap
-      induce hG = prf (IsTrans.mk λ a b c. (unbox hG).trans' a.0 b.0 c.0)
-
-      -- The setoid given by non-adjacency
-      abbrev pub setoid : (h : IsCompleteMultipartite G) → Setoid α
-      setoid h = record {
-        r = λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂;
-        iseqv' =
-            unfold IsCompleteMultipartiteᵖ in
-            Lean.Equivalence.mk (recode (Std.Irrefl.irrefl ⦃i = G.loopless'⦄))
-              (λ _ _ h'. rw Adj-commᵖ at h') (IsTrans.trans ⦃i = dec h⦄);
-      }
-
-      -- The graph isomorphism from a graph `G` that `IsCompleteMultipartite` to the
-      -- corresponding `SimpleGraph.complete_multipartite_graph` (see also
-      -- `SimpleGraph.IsCompleteMultipartite.iff`)
-      unfoldable pub iso : (h : IsCompleteMultipartite G)
-          → let instance ih = setoid h in
-            G
-            ≃g complete_multipartite_graph
-                λ (i : Quotient (setoid h)). Subtype λ (x : α). Setoid.rᵖ (Quotient.out i) x
-      iso h =
-          let instance ih = setoid h in
-          record {
-            to_equiv =
-                Equiv.mk (λ x. Sigma.mk (Quotient.mk ih x) (x, Quotient.mk-out x)) (λ x. x.snd.0)
-                  (in_all λ _. in_refl)
-                  (in_all λ x. in_eq (
-                    Sigma.Subtype-ext (↔_mpr Quotient.mk-eq_iff_out (Setoid.symm (dec x.snd.1)))
-                      refl));
-            map_rel_iff'' =
-                unfold DFunLike.coe in
-                simp comap-Adj (
-                  simp top-Adj
-                    (simp Quotient.eq λ a b. dec_iff (enc_iff (not-not {a = El (G.Adj a b)}))));
-          }
-
-      pub iff :
-          IsCompleteMultipartite G
-          ↔ ∃₃
-              λ (ι : U {ℓ}) (V : ι.carrier → U {ℓ})
-                  (_ : El (∀ᵖ λ (i : ι.carrier). Nonemptyᵖ (V i).carrier)).
-                let instance cι = ι.coded in
-                let instance cV = λ (i : ι.carrier). (V i).coded in
-                Nonempty (G ≃g complete_multipartite_graph λ i. (V i).carrier)
-      unfolding IsCompleteMultipartiteᵖ
-      iff =
-          (λ h.
-              let instance ih = setoid h in
-              witness₃ ⟨ Quotient ih ⟩ (λ c. ⟨ Subtype (Setoid.rᵖ (Quotient.out c)) ⟩)
-                (in_all λ x. Nonempty.intro (Quotient.out x,
-                  let nl : ¬ El (G.Adj (Quotient.out x) (Quotient.out x)) =
-                      λ a. Adj-ne {G = G} a refl in
-                    enc nl))
-                (Nonempty.intro (iso h)),
-            λ h. obtain₃ h λ w.
-              let instance cw = w.coded in
-              λ V.
-                let instance cV = Sigma.coded ⦃cβ = λ i. (V i).coded⦄ in
-                λ _ h. nonempty_elim h λ e. enc (
-                  IsTrans.mk λ x y z p q. in_not λ a.
-                    out_not
-                      (IsTrans.trans
-                        {r = λ x₁ x₂.
-                          ¬ᵖ (complete_multipartite_graph (λ a. (V a).carrier)
-                              ⦃cV = λ a. (V a).coded⦄).Adj
-                            x₁ x₂}
-                        ⦃i = dec (
-                          complete_multipartite_graph-is_complete_multipartite (λ a. (V a).carrier)
-                            ⦃cV = λ a. (V a).coded⦄)⦄
-                        (⟦ e ⟧ x) (⟦ e ⟧ y) (⟦ e ⟧ z)
-                        (in_not λ b. out_not p ((RelIso.map-rel_iff e).0 b))
-                        (in_not λ b. out_not q ((RelIso.map-rel_iff e).0 b)))
-                      ((RelIso.map-rel_iff e).1 a)))
-
-      pub Colorable-of_CliqueFree :
-          {n : ℕ} (h : IsCompleteMultipartite G) (hc : CliqueFree G n) → Colorable G (n - 1)
-      Colorable-of_CliqueFree h hc =
-          let instance ih = setoid h in
-          Colorable.of_hom (RelEmbedding.to_rel_hom (RelIso.to_rel_embedding (iso h))) (
-            complete_multipartite_graph-Colorable-of_CliqueFree _
-              (λ x. (Quotient.out x, (Setoid.refl (Quotient.out x)).out))
-              (CliqueFree.comap
-                (Iso.is_contained (
-                  Iso.symm {G = G}
-                    {G' = complete_multipartite_graph λ i. Subtype (Setoid.rᵖ (Quotient.out i))}
-                    (iso h)))
-                hc))
-
-  -- The vertices `v, w₁, w₂` form a `IsPathGraph3Compl` in `G` iff w₁w₂ is the only edge
-  -- present between these three vertices. It is a witness to the non-complete-multipartite-ness of
-  -- `G` (see `SimpleGraph.not-IsCompleteMultipartite_iff_exists_IsPathGraph3Compl`). This structure
-  -- is an explicit way of saying that the induced graph on {v, w₁, w₂} is the complement of P3.
-  pub record IsPathGraph3Compl {ℓ} {α : Type ℓ} (G : SimpleGraph α) (v w₁ w₂ : α) : Type 0 where
-    pub adj' : SimpleGraph-Adj G w₁ w₂
-    pub not_adj_fst' : ¬ SimpleGraph-Adj G v w₁
-    pub not_adj_snd' : ¬ SimpleGraph-Adj G v w₂
-
-  abbrev pub IsPathGraph3Complᵖ {ℓ} : {α : Type ℓ} (G : SimpleGraph α) (v w₁ w₂ : α) → Ω
-  IsPathGraph3Complᵖ G v w₁ w₂ = ⟪ IsPathGraph3Compl G v w₁ w₂ ⟫
-
-  pub mod IsPathGraph3Compl where
-    mod _ {ℓ} {α : Type ℓ} {G : SimpleGraph α} {v w₁ w₂ : α} where
-      instance abbrev pub encodes : Enc (IsPathGraph3Compl G v w₁ w₂)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsPathGraph3Compl G v w₁ w₂)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (adj : SimpleGraph-Adj G w₁ w₂) (not_adj_fst : ¬ SimpleGraph-Adj G v w₁)
-          (not_adj_snd : ¬ SimpleGraph-Adj G v w₂)
-          → IsPathGraph3Compl G v w₁ w₂
-      mk adj not_adj_fst not_adj_snd = record {
-        adj' = adj;
-        not_adj_fst' = not_adj_fst;
-        not_adj_snd' = not_adj_snd;
-      }
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} {v w₁ w₂ : α} where
-      mod _ (h : IsPathGraph3Compl G v w₁ w₂) where
-        pub adj : SimpleGraph-Adj G w₁ w₂
-        adj = h.adj'
-
-        pub not-Adj-fst : ¬ SimpleGraph-Adj G v w₁
-        not-Adj-fst = h.not_adj_fst'
-
-        pub not-Adj-snd : ¬ SimpleGraph-Adj G v w₂
-        not-Adj-snd = h.not_adj_snd'
-
-      mod _ (h2 : IsPathGraph3Compl G v w₁ w₂) where
-        pub ne-fst : v ≢ w₁
-        ne-fst = λ h. not-Adj-snd h2 (subst (λ z. SimpleGraph-Adj G z w₂) (sym h) h2.adj')
-
-        pub ne-snd : v ≢ w₂
-        ne-snd = λ h. not-Adj-fst h2 (
-            subst (λ z. SimpleGraph-Adj G z w₁) (sym h)
-              (Adj-symm {G = G} {u = w₁} {v = w₂} h2.adj'))
-
-        pub fst-ne-snd : w₁ ≢ w₂
-        fst-ne-snd = Adj-ne {G = G} h2.adj'
-
-      pub symm : (h : IsPathGraph3Compl G v w₁ w₂) → IsPathGraph3Compl G v w₂ w₁
-      symm h = record {
-        adj' = Adj-symm {G = G} h.adj';
-        not_adj_fst' = h.not_adj_snd';
-        not_adj_snd' = h.not_adj_fst';
-      }
-
-  from IsPathGraph3Compl use encodes as IsPathGraph3Compl-encodes, mere as IsPathGraph3Compl-mere
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} where
-    pub exists_IsPathGraph3Compl_of_not-IsCompleteMultipartite :
-        (h : ¬ IsCompleteMultipartite G) → ∃₃ λ (v w₁ w₂ : α). IsPathGraph3Compl G v w₁ w₂
-    unfolding IsCompleteMultipartiteᵖ
-    exists_IsPathGraph3Compl_of_not-IsCompleteMultipartite h = suppose_not λ n. h (prf (
-          IsTrans.mk λ a b c hab hbc. in_not λ hac. n (
-            witness₃ b a c (
-              IsPathGraph3Compl.mk (enc hac) (λ y. out_not hab (enc ((Adj-comm G b a).0 y)))
-                λ y. out_not hbc (enc y)))))
-
-    pub not-IsCompleteMultipartite_iff_exists_IsPathGraph3Compl :
-        ¬ IsCompleteMultipartite G ↔ ∃₃ λ (v w₁ w₂ : α). IsPathGraph3Compl G v w₁ w₂
-    unfolding IsCompleteMultipartiteᵖ
-    not-IsCompleteMultipartite_iff_exists_IsPathGraph3Compl =
-        (exists_IsPathGraph3Compl_of_not-IsCompleteMultipartite,
-          λ x. obtain₃ x λ w w' w'' h.
-            let x' = h in
-            λ h. out_false (
-              IsTrans.trans {r = λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂} ⦃i = dec h⦄ w' w w''
-                (in_not (rw Adj-commᵖ at x'.not_adj_fst')) (in_not x'.not_adj_snd')
-              ⬝ x'.adj'))
-
-  pub mod IsPathGraph3Compl where
-    -- Any `IsPathGraph3Compl` in `G` gives rise to a graph embedding of the complement of
-    -- the path graph
-    unfoldable pub path_graph3_compl_embedding {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} {v w₁ w₂ : α}
-        (h : IsPathGraph3Compl G v w₁ w₂)
-        → (path_graph 3) ᶜ ↪g G
-    unfolding DFunLike.coe ◌<ᵖ◌ ◌≤ᵖ◌
-    path_graph3_compl_embedding {α} {G} {v} {w₁} {w₂} h = record {
-      to_embedding = record {
-        to_fun = λ x. g x.val (Fin.is_lt x);
-        inj'' = Injective.fold λ a b e. Fin.ext (inj a.val b.val (Fin.is_lt a) (Fin.is_lt b) e);
-      };
-      map_rel_iff'' = λ a b.
-          simp (compl-Adj, path_graph-Adj, Fin.ext_iff)
-            (rel a.val b.val (Fin.is_lt a) (Fin.is_lt b));
-    }
-      where
-        out : (m : ℕ) → suc (suc (suc m)) < 3 → ⊥
-        out m hm =
-            Nat.not-succ-le-zero m
-              (Nat.le_of_succ-le-succ (Nat.le_of_succ-le-succ (Nat.le_of_succ-le-succ hm)))
-
-        g : (n : ℕ) → n < 3 → α
-        g n = elim n as (λ x. x < 3 → α) [
-          | zero ↦ λ _. w₁
-          | suc n ↦ λ is_lt.
-              (elim n as (λ x. suc x < 3 → α) [
-                | zero ↦ λ _. v
-                | suc n ↦ λ is_lt.
-                    (elim n as (λ x. suc (suc x) < 3 → α) [
-                      | zero ↦ λ _. w₂
-                      | suc n ↦ λ is_lt. False.elim (absurd (out n is_lt))
-                    ])
-                      is_lt
-              ])
-                is_lt
-        ]
-
-        inj : (m n : ℕ) (hm : m < 3) (hn : n < 3) → g m hm ≡ g n hn → m ≡ n
-        inj zero zero _ _ _ = refl
-        inj zero (suc zero) _ _ e = absurd (ne-fst h (sym e))
-        inj zero (suc (suc zero)) _ _ e = absurd (Adj-ne {G = G} h.adj' e)
-        inj (suc zero) zero _ _ e = absurd (ne-fst h e)
-        inj (suc zero) (suc zero) _ _ _ = refl
-        inj (suc zero) (suc (suc zero)) _ _ e = absurd (ne-snd h e)
-        inj (suc (suc zero)) zero _ _ e = absurd (Adj-ne {G = G} h.adj' (sym e))
-        inj (suc (suc zero)) (suc zero) _ _ e = absurd (ne-snd h (sym e))
-        inj (suc (suc zero)) (suc (suc zero)) _ _ _ = refl
-        inj (suc (suc (suc m))) _ hm _ _ = absurd (out m hm)
-        inj _ (suc (suc (suc n))) _ hn _ = absurd (out n hn)
-
-        rel : (m n : ℕ) (hm : m < 3) (hn : n < 3)
-            → El (G.Adj (g m hm) (g n hn)) ↔ (m ≢ n) × ¬ (m + 1 ≡ n ∨₁ n + 1 ≡ m)
-        rel zero zero _ _ = (λ x. absurd (irrefl G x), λ y. absurd (y.0 refl))
-        rel zero (suc zero) _ _ =
-            (λ x. absurd (h.not_adj_fst' (Adj-symm {G = G} x)), λ y. absurd (y.1 (or_inl refl)))
-        rel zero (suc (suc zero)) _ _ = (λ _. grind nat_arith, λ _. h.adj')
-        rel (suc zero) zero _ _ = (λ x. absurd (h.not_adj_fst' x), λ y. absurd (y.1 (or_inr refl)))
-        rel (suc zero) (suc zero) _ _ = (λ x. absurd (irrefl G x), λ y. absurd (y.0 refl))
-        rel (suc zero) (suc (suc zero)) _ _ =
-            (λ x. absurd (h.not_adj_snd' x), λ y. absurd (y.1 (or_inl refl)))
-        rel (suc (suc zero)) zero _ _ = (λ _. grind nat_arith, λ _. Adj-symm {G = G} h.adj')
-        rel (suc (suc zero)) (suc zero) _ _ =
-            (λ x. absurd (h.not_adj_snd' (Adj-symm {G = G} x)), λ y. absurd (y.1 (or_inr refl)))
-        rel (suc (suc zero)) (suc (suc zero)) _ _ =
-            (λ x. absurd (irrefl G x), λ y. absurd (y.0 refl))
-        rel (suc (suc (suc m))) _ hm _ = absurd (out m hm)
-        rel _ (suc (suc (suc n))) _ hn = absurd (out n hn)
-
-  -- Embedding of `(path_graph 3) ᶜ` into `G` that is not complete-multipartite.
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+  unfoldable pub from mathlib.Logic.Embedding.Basic.Embedding use subtype
+  unfoldable pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ
   unfoldable pub path_graph3_compl_embedding_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} (h : ¬ IsCompleteMultipartite G)
-      → (path_graph 3) ᶜ ↪g G
-  path_graph3_compl_embedding_of {G} h =
-      let e = enc (exists_IsPathGraph3Compl_of_not-IsCompleteMultipartite h) in
-      let a = Exists.choose_spec e in
-      let b = Exists.choose_spec a in
-      IsPathGraph3Compl.path_graph3_compl_embedding {G = G} {v = Exists.choose e}
-        {w₁ = Exists.choose a} {w₂ = Exists.choose b} (dec (Exists.choose_spec b))
-
-  pub not-IsCompleteMultipartite_of_path_graph3_compl_embedding {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} (e : (path_graph 3) ᶜ ↪g G)
-      → ¬ IsCompleteMultipartite G
   unfolding IsCompleteMultipartiteᵖ
-  not-IsCompleteMultipartite_of_path_graph3_compl_embedding {G} e h =
-      let h0 : ¬ SimpleGraph-Adj G (⟦ e ⟧ (#' 0)) (⟦ e ⟧ (#' 1)) = λ a.
-        ((compl-Adj (path_graph 3) _ _).0
-            ((Embedding.map-Adj_iff {G = path_graph 3 ᶜ} {G' = G} e).0 a)).1
-          (path_graph-Adj.1 (or_inl refl)) in
-      let h1 : ¬ SimpleGraph-Adj G (⟦ e ⟧ (#' 1)) (⟦ e ⟧ (#' 2)) = λ a.
-        ((compl-Adj (path_graph 3) _ _).0
-            ((Embedding.map-Adj_iff {G = path_graph 3 ᶜ} {G' = G} e).0 a)).1
-          (path_graph-Adj.1 (or_inl refl)) in
-      let h2 : SimpleGraph-Adj G (⟦ e ⟧ (#' 0)) (⟦ e ⟧ (#' 2)) =
-        (Embedding.map-Adj_iff {G = path_graph 3 ᶜ} {G' = G} e).1 (
-          (compl-Adj (path_graph 3) _ _).1 (λ p. out_false (no_confusion_of_nat (λ x. x.val) p),
-            λ a.
-              or_elim (path_graph-Adj.0 a) (λ p. out_false (no_confusion_of_nat (λ x. x) p))
-                λ p. out_false (no_confusion_of_nat (λ x. x) p))) in
-      out_false (
-        IsTrans.trans {r = λ x₁ x₂. ¬ᵖ G.Adj x₁ x₂} ⦃i = dec h⦄ (⟦ e ⟧ (#' 0)) (⟦ e ⟧ (#' 1))
-          (⟦ e ⟧ (#' 2)) (enc h0) (enc h1)
-        ⬝ h2)
-
-  pub mod IsCompleteMultipartite where
-    pub comap {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : SimpleGraph α}
-        {H : SimpleGraph β} (f : H ↪g G)
-        → IsCompleteMultipartite G
-        → IsCompleteMultipartite H
-    comap {G} {H} f h =
-        Contrapose.contrapose₁
-          (λ n. not-IsCompleteMultipartite_of_path_graph3_compl_embedding (
-            Embedding.comp {G = path_graph 3 ᶜ} {G' = H} {G'' = G} f
-              (path_graph3_compl_embedding_of n)))
-          h
-
-  -- The **complete equipartite graph** in `r` parts each of *equal* size `t` such that two vertices
-  -- are adjacent if and only if they are in different parts, often denoted Kᵣ(t).
-  --
-  -- This is isomorphic to a corresponding `SimpleGraph.complete_multipartite_graph` and
-  -- `SimpleGraph.turan_graph`. The difference is that the former vertices are a product type.
-  --
-  -- See `SimpleGraph.complete_equipartite_graph-complete_multipartite_graph`,
-  -- `SimpleGraph.complete_equipartite_graph-turan_graph`.
-  abbrev pub complete_equipartite_graph : (r t : ℕ) → SimpleGraph (Fin r × Fin t)
-  complete_equipartite_graph r t = comap (λ a. a.0) ⊤
-
-  mod _ {r t : ℕ} where
-    pub complete_equipartite_graph-Adj :
-        {v w : Fin r × Fin t} → SimpleGraph-Adj (complete_equipartite_graph r t) v w ↔ v.0 ≢ w.0
-    complete_equipartite_graph-Adj = Iff.trans comap-Adj (top-Adj _ _)
-
-    -- A `complete_equipartite_graph` is isomorphic to a corresponding
-    -- `SimpleGraph.complete_multipartite_graph`.
-    --
-    -- The difference is that the former vertices are a product type whereas the latter vertices are
-    -- a *dependent* product type.
-    unfoldable pub complete_equipartite_graph-complete_multipartite_graph :
-        ◌≃g◌ ⦃cW = Sigma.coded ⦃cβ = λ i. (Function.const (Fin r) ⟨ Fin t ⟩ i).coded⦄⦄
-          (complete_equipartite_graph r t)
-          (complete_multipartite_graph
-            (λ (i : Fin r). (Function.const (Fin r) ⟨ Fin t ⟩ i).carrier)
-            ⦃cV = λ i. (Function.const (Fin r) ⟨ Fin t ⟩ i).coded⦄)
-    unfolding Function.const
-    complete_equipartite_graph-complete_multipartite_graph = record {
-      to_equiv = Equiv.symm (Equiv.Sigma-Equiv-Prod (Fin r) (Fin t));
-      map_rel_iff'' = λ a b.
-          iff_by
-            (simp (Equiv.Sigma-Equiv-Prod_symm_apply (Fin r) (Fin t), comap-Adjᵖ, top-Adjᵖ) refl);
-    }
-
-    pub complete_equipartite_graph-turan_graph-cases_and :
-        (motive : El (0 <ᵖ r ∧ᵖ 0 <ᵖ t) → Ω) (x : 0 < r × 0 < t)
-        (h₁ : (hr : 0 < r) (right : 0 < t) → El (motive (in_and hr right)))
-        → El (motive (enc x))
-    complete_equipartite_graph-turan_graph-cases_and motive x h₁ =
-        let (left, right) = x in h₁ left right
-
-    pub complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt :
-        (v : Fin r × Fin t) → v.1.val * r + v.0.val < r * t
-    unfolding Nat.sub
-    complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v =
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} in
-        Eq.mpr⁰
-          (let e_a : r * t ≡ (t - 1) * r + r =
-              ap (r *◌) (sym (Nat.sub-one-add-one-eq_of_pos (Fin.pos v.1)))
-              ∙ Nat.mul-add-one r _
-              ∙ ap_left ◌+◌ (mul_comm r _) in
-            rw e_a)
-          (add-lt-add_of_le_of_lt (Nat.mul-le-mul_right r (Nat.le-pred_of_lt (Fin.prop v.1)))
-            (Fin.prop v.0))
-
-    pub complete_equipartite_graph-turan_graph-map-rel_iff'-left_inv :
-        LeftInverse
-          (λ (v : Fin (r * t)).
-            (Fin.mk (v.val % r) (
-                complete_equipartite_graph-turan_graph-cases_and
-                  (λ _. v.val % r <ᵖ r)
-                  (CanonicallyOrderedAdd.mul-pos.0 (Fin.pos v))
-                  λ hr _. Nat.mod-lt v.val hr),
-              Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
-          λ (v : Fin r × Fin t).
-            Fin.mk
-              (v.1.val * r + v.0.val)
-              (complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v)
-    unfolding Nat.sub
-    complete_equipartite_graph-turan_graph-map-rel_iff'-left_inv = in_all λ v. in_eq (
-        Prod.ext (Fin.ext (rw (Nat.mul-add-mod_self_right, Nat.mod-eq_of_lt (Fin.is_lt v.0)))) (
-          Fin.ext (
-            rw (Nat.add_comm (v.1.val * r) v.0.val,
-              Nat.add-mul-div_right v.0.val v.1.val (Fin.pos v.0), Nat.div-eq_of_lt (Fin.is_lt v.0),
-              Nat.zero-add))))
-
-    pub complete_equipartite_graph-turan_graph-map-rel_iff'-right_inv :
-        RightInverse
-          (λ (v : Fin (r * t)).
-            (Fin.mk (v.val % r) (
-                complete_equipartite_graph-turan_graph-cases_and
-                  (λ _. v.val % r <ᵖ r)
-                  (CanonicallyOrderedAdd.mul-pos.0 (Fin.pos v))
-                  λ hr _. Nat.mod-lt v.val hr),
-              Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
-          λ (v : Fin r × Fin t).
-            Fin.mk
-              (v.1.val * r + v.0.val)
-              (complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v)
-    unfolding Nat.sub
-    complete_equipartite_graph-turan_graph-map-rel_iff'-right_inv =
-        in_all λ v. in_eq (Fin.ext (Nat.div-add-mod' v.val r))
-
-    pub complete_equipartite_graph-turan_graph-map-rel_iff' : (v w : Fin r × Fin t)
-        → El (
-            (turan_graph (r * t) r).Adj
-              (⟦ Equiv.mk
-                  (λ (v : Fin r × Fin t).
-                    Fin.mk
-                      (v.1.val * r + v.0.val)
-                      (complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v))
-                  (λ v.
-                    (Fin.mk (v.val % r) (
-                        complete_equipartite_graph-turan_graph-cases_and
-                          (λ _. v.val % r <ᵖ r)
-                          (CanonicallyOrderedAdd.mul-pos.0 (Fin.pos v))
-                          λ hr _. Nat.mod-lt v.val hr),
-                      Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
-                  complete_equipartite_graph-turan_graph-map-rel_iff'-left_inv
-                  complete_equipartite_graph-turan_graph-map-rel_iff'-right_inv ⟧
-                v)
-              (⟦ Equiv.mk
-                  (λ (v : Fin r × Fin t).
-                    Fin.mk
-                      (v.1.val * r + v.0.val)
-                      (complete_equipartite_graph-turan_graph-map-rel_iff'-is_lt v))
-                  (λ v.
-                    (Fin.mk (v.val % r) (
-                        complete_equipartite_graph-turan_graph-cases_and
-                          (λ _. v.val % r <ᵖ r)
-                          (CanonicallyOrderedAdd.mul-pos.0 (Fin.pos v))
-                          λ hr _. Nat.mod-lt v.val hr),
-                      Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
-                  complete_equipartite_graph-turan_graph-map-rel_iff'-left_inv
-                  complete_equipartite_graph-turan_graph-map-rel_iff'-right_inv ⟧
-                w))
-          ↔ El ((complete_equipartite_graph r t).Adj v w)
-    complete_equipartite_graph-turan_graph-map-rel_iff' v w = Iff.trans turan_graph-Adj (
-        rw (Equiv.coe-fn-mk, Nat.mul-add-mod_self_right v.1.val r v.0.val,
-            Nat.mod-eq_of_lt (Fin.prop v.0), Nat.mul-add-mod_self_right w.1.val r w.0.val,
-            Nat.mod-eq_of_lt (Fin.prop w.0))
-          (Iff.trans (Root.Iff.ne (Iff.symm Fin.ext_iff))
-            (Iff.symm complete_equipartite_graph-Adj)))
-
-    -- A `complete_equipartite_graph` is isomorphic to a corresponding
-    -- `SimpleGraph.turan_graph`.
-    --
-    -- The difference is that the former vertices are a product type whereas the latter vertices are
-    -- not.
-    unfoldable pub complete_equipartite_graph-turan_graph :
-        complete_equipartite_graph r t ≃g turan_graph (r * t) r
-    complete_equipartite_graph-turan_graph = record {
-      to_equiv =
-          Equiv.mk (λ v. Fin.mk (v.1.val * r + v.0.val) (lt v))
-            (λ v.
-              (Fin.mk (v.val % r)
-                  let (hr, _) = ↔_mp CanonicallyOrderedAdd.mul-pos (Fin.pos v) in
-                    Nat.mod-lt v.val hr,
-                Fin.mk (v.val / r) (Nat.div-lt_of_lt-mul (Fin.prop v))))
-            (in_all λ v. in_eq (Prod.ext (Fin.ext (md v)) (Fin.ext (dv v))))
-            (in_all λ v. in_eq (Fin.ext (Nat.div-add-mod' v.val r)));
-      map_rel_iff'' = complete_equipartite_graph-turan_graph-map-rel_iff';
-    }
-      where
-        md : (v : Fin r × Fin t) → (v.1.val * r + v.0.val) % r ≡ v.0.val
-        md v = Nat.mul-add-mod_self_right v.1.val r v.0.val ∙ Nat.mod-eq_of_lt (Fin.prop v.0)
-
-        dv : (v : Fin r × Fin t) → (v.1.val * r + v.0.val) / r ≡ v.1.val
-        dv v = rw (Nat.add_comm (v.1.val * r) v.0.val,
-            Nat.add-mul-div_right v.0.val v.1.val (Fin.pos v.0), Nat.div-eq_of_lt (Fin.prop v.0),
-            Nat.zero-add)
-
-        le : (v : Fin r × Fin t) → v.1.val * r + r ≤ r * t
-        le v =
-            rw (← Nat.succ-mul, mul_comm r t)
-              (Nat.mul-le-mul_right r (Nat.succ-le_of_lt (Fin.prop v.1)))
-
-        lt : (v : Fin r × Fin t) → v.1.val * r + v.0.val < r * t
-        lt v = lt_of_lt_of_le (Nat.add-lt-add_left (Fin.prop v.0) (v.1.val * r)) (le v)
-
-    -- `complete_equipartite_graph r t` contains no edges when `r ≤ 1` or `t ≡ 0`.
-    pub complete_equipartite_graph-eq-bot_iff : complete_equipartite_graph r t ≡ ⊥ₒ ↔ r ≤ 1 ∨₁ t ≡ 0
-    complete_equipartite_graph-eq-bot_iff =
-        let G = complete_equipartite_graph r t in
-        (λ e. suppose_not λ n.
-            let nt = Fin.Nontrivial-iff_two-le.1 (Nat.succ-le_iff.1 (not-le.0 λ h. n (or_inl h))) in
-            obtain₂ (Nontrivial.exists_pair-ne ⦃i = nt⦄) λ a b hv.
-              nonempty_elim (Fin.pos_iff_Nonempty.0 (Nat.pos_iff_ne-zero.1 λ h. n (or_inr h))) λ x.
-                edge_set-Nonempty.0
-                  (Set.Nonempty.fold (
-                    ∣ (s⟨ (a, x) ， (b, x) ⟩,
-                      (mem-edge_set G).1 (complete_equipartite_graph-Adj.1 hv)) ∣₁))
-                  e,
-          λ d.
-            by_em (G ≡ ⊥ₒ) (λ h. h)
-              λ ne. absurd (
-                obtain (Set.Nonempty.unfold (edge_set-Nonempty.1 ne)) λ e he. out_false (
-                  Sym2.ind {f = λ z. El (z ∈ᵖ edge_set G →ᵖ ⊥ᵖ)}
-                    (λ v w. in_all λ h.
-                      let hne =
-                        (complete_equipartite_graph-Adj {v = v} {w = w}).0
-                          ((mem-edge_set G).0 (dec h)) in
-                      let k : ⊥ =
-                        or_elim d
-                          (not-le.1 (Nat.succ-le_iff.0 (Fin.Nontrivial-iff_two-le.0 (
-                            Nontrivial.intro (witness₂ v.0 w.0 hne)))))
-                          (Nat.pos_iff_ne-zero.0 (Fin.pos_iff_Nonempty.1 (Nonempty.intro v.1))) in
-                      in_false k)
-                    e
-                  ⬝ he)))
-
-    pub complete_equipartite_graph-is_complete_multipartite :
-        IsCompleteMultipartite (complete_equipartite_graph r t)
-    unfolding Function.const
-    complete_equipartite_graph-is_complete_multipartite =
-        or_elim (Nat.eq-zero-or-pos t)
-          (λ ht.
-            subst IsCompleteMultipartite (sym (complete_equipartite_graph-eq-bot_iff.1 (or_inr ht)))
-              IsCompleteMultipartite.bot)
-          λ hp. IsCompleteMultipartite.iff.1 (
-            ∣ (⟨ Fin r ⟩,
-              ∣ (Function.const (Fin r) ⟨ Fin t ⟩,
-                ∣ (in_all λ i. Nonempty.intro (Fin.mk 0 hp),
-                  Nonempty.intro complete_equipartite_graph-complete_multipartite_graph) ∣₁) ∣₁) ∣₁)
-
-  mod _ {r t : ℕ} (v : Fin r × Fin t) where
-    pub neighbor_set-complete_equipartite_graph :
-        neighbor_set (complete_equipartite_graph r t) v ≡ ｛ v.0 ｝ˢ ᶜ ×ˢ Set.univ
-    neighbor_set-complete_equipartite_graph = Set.ext λ x.
-        simp (mem-neighbor_set, comap-Adj, top-Adj, Set.mem-prod, Set.mem-compl_iff,
-            Set.mem-singleton_iff)
-          (λ h. (λ e. h (sym e), Set.mem-univ x.1), λ p e. p.0 (sym e))
-
-    pub neighbor_finset-complete_equipartite_graph :
-        neighbor_finset
-          (complete_equipartite_graph r t)
-          v
-          ⦃ftGv = Subtype.fintype
-            (Membership.memᵖ (neighbor_set (complete_equipartite_graph r t) v))
-            ⦃dp = λ a.
-              neighbor_set-mem_decidable
-                (complete_equipartite_graph r t)
-                v
-                ⦃dG = λ a b. decidable_comap_adj (λ (a : Fin r × Fin t). a.0) ⊤ a b⦄
-                a⦄⦄
-        ≡ ｛ v.0 ｝ᶠ ᶜ ×ˢᶠ Finset.univ
-    neighbor_finset-complete_equipartite_graph = Finset.ext λ x.
-        simp (mem-neighbor_finset, comap-Adj, top-Adj, Finset.mem-product, Finset.mem-compl,
-            Finset.mem-singleton)
-          (λ h. (λ e. h (sym e), Finset.mem-univ x.1), λ p e. p.0 (sym e))
-
-    pub degree-complete_equipartite_graph :
-        degree
-          (complete_equipartite_graph r t)
-          v
-          ⦃ftGv = Subtype.fintype
-            (Membership.memᵖ (neighbor_set (complete_equipartite_graph r t) v))
-            ⦃dp = λ a.
-              neighbor_set-mem_decidable
-                (complete_equipartite_graph r t)
-                v
-                ⦃dG = λ a b. decidable_comap_adj (λ (a : Fin r × Fin t). a.0) ⊤ a b⦄
-                a⦄⦄
-        ≡ (r - 1) * t
-    degree-complete_equipartite_graph = rw (← card-neighbor_finset-eq-degree,
-        neighbor_finset-complete_equipartite_graph, Finset.card-product, Finset.card-compl,
-        Finset.card-singleton, Fintype.card-Fin, Finset.card-univ, Fintype.card-Fin)
-
-  pub card-edge_finset-complete_equipartite_graph : {r t : ℕ}
-      → ♯ (
-          edge_finset
-            (complete_equipartite_graph r t)
-            ⦃ftG = fintype_edge_set
-              (complete_equipartite_graph r t)
-              ⦃dG = λ a b. decidable_comap_adj (λ (a : Fin r × Fin t). a.0) ⊤ a b⦄⦄)
-        ≡ Nat.choose r 2 * t ^ₙ 2
-  card-edge_finset-complete_equipartite_graph {r} {t} = (mul_right_inj' two-ne-zero).0 (
-      rw (← sum-degrees-eq_twice_card-edges,
-          fun_ext (degree-complete_equipartite_graph {r = r} {t = t}),
-          Finset.sum-const {s = Finset.univ {α = Fin r × Fin t}} ((r - 1) * t), smul-eq-mul,
-          Finset.card-univ, Fintype.card-prod, Fintype.card-Fin r, Fintype.card-Fin t,
-          Nat.choose-two_right, ← Nat.mul_assoc 2, d)
-        (by_nat' (reify terms) tt))
-    where
-      d : 2 * (r * (r - 1) / 2) ≡ r * (r - 1)
-      d = Nat.mul-div_cancel' (Even.two-dvd (Nat.Even.mul-pred_self r))
-
-  pub mod IsContained where
-    -- Every `n`-colorable graph is contained in a `complete_equipartite_graph` in `n` parts
-    -- (as long as the parts are at least as large as the largest color class).
-    pub complete_equipartite_graph_of_colorable {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ {G : SimpleGraph α} {n : ℕ}
-        (C : Coloring G (Fin n)) (t : ℕ)
-        (h : (c : Fin n) → Fintype.card (↥ (Coloring.color_class {G = G} C c)) ≤ t)
-        → G ⊑ complete_equipartite_graph n t
-    unfolding DFunLike.coe comap
-    complete_equipartite_graph_of_colorable {α} {G} {n} C t h =
-        let m = Coloring.mem-color_class C in
-        dec (Nonempty.intro (record {
-          to_hom = record {
-            to_fun = λ v. (⟦ C ⟧ v, ⟦ F (⟦ C ⟧ v) ⟧ (v, m v));
-            map_rel'' = λ a b. out_all (enc (Coloring.valid {G = G} C {v = a} {w = b}));
-          };
-          injective'' = Injective.fold λ v w k.
-              subst
-                (λ d.
-                  (w : α) (hw : w ∈ Coloring.color_class C d)
-                  → ⟦ F (⟦ C ⟧ v) ⟧ (v, m v) ≡ ⟦ F d ⟧ (w, hw)
-                  → v ≡ w)
-                (ap (λ p. p.0) k)
-                (λ w hw e.
-                  ap (λ p. p.0) (Injective.unfold (Root.Embedding.injective (F (⟦ C ⟧ v))) _ _ e))
-                w (m w) (ap (λ p. p.1) k);
-        }))
-      where
-        F : (c : Fin n) → ↥ (Coloring.color_class {G = G} C c) ↪ Fin t
-        F c = Classical.choice (Root.Embedding.Nonempty-iff_card-le.1 (rw Fintype.card-Fin (h c)))
-
-  -- A complete equipartite subgraph in `r > 0` parts each of size `t ≢ 0` in `G` is `r` subsets
-  -- of vertices each of size `t` such that vertices in distinct subsets are adjacent.
-  --
-  -- If `r > 0` but `t ≡ 0`, then parts = {∅}. If `r ≡ 0`, then parts = ∅. These are the two
-  -- *distinct* "empty" complete equipartite subgraphs, that is, the complete equipartite subgraphs
-  -- having no vertices.
-  pub record CompleteEquipartiteSubgraph {ℓ} {V : Type ℓ} (G : SimpleGraph V) (r t : ℕ)
-      : Type ℓ where
-    -- The parts in a complete equipartite subgraph.
-    pub parts : Finset (Finset V)
-    -- There are `r` parts or `t ≡ 0`.
-    pub card_parts' : El (♯ parts ≡ᵖ r ∨ᵖ t ≡ᵖ 0)
-    -- There are `t` vertices in each part.
-    pub card_mem_parts' : (p : Finset V) → p ∈ parts → ♯ p ≐ t
-    -- The vertices in distinct parts are adjacent.
-    pub is_complete_between' : Set.Pairwise ⟦ parts ⟧ λ x₁ x₂. IsCompleteBetweenᵖ G ⟦ x₁ ⟧ ⟦ x₂ ⟧
-
-  pub mod CompleteEquipartiteSubgraph where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ} where
-      instance pub coded : Coded (CompleteEquipartiteSubgraph G r t)
-      coded = hlevel (codes, Finset.coded)
-
-      pub card-parts : (s : CompleteEquipartiteSubgraph G r t) → ♯ s.parts ≡ r ∨₁ t ≡ 0
-      card-parts s = dec s.card_parts'
-
-      pub card-mem-parts :
-          (s : CompleteEquipartiteSubgraph G r t) {p : Finset V} → p ∈ s.parts → ♯ p ≡ t
-      card-mem-parts s {p} h = out_eq (s.card_mem_parts' p h)
-
-      pub ext : {x y : CompleteEquipartiteSubgraph G r t} (parts : x.parts ≡ y.parts) → x ≡ y
-      ext {x} parts i = record {
-        parts = parts i;
-        card_parts' = rw (back parts i) x.card_parts';
-        card_mem_parts' = rw (back parts i) x.card_mem_parts';
-        is_complete_between' = rw (back parts i) x.is_complete_between';
-      }
-
-      pub ext_iff : {x y : CompleteEquipartiteSubgraph G r t} → x ≡ y ↔ x.parts ≡ y.parts
-      ext_iff = (ap λ k. k.parts, ext)
-
-      pub is_complete_between : (s : CompleteEquipartiteSubgraph G r t)
-          → Set.Pairwise ⟦ s.parts ⟧ λ x₁ x₂. IsCompleteBetweenᵖ G ⟦ x₁ ⟧ ⟦ x₂ ⟧
-      is_complete_between s = dec s.is_complete_between'
-
-      -- At least one of the "empty" complete equipartite subgraphs is contained in a simple graph.
-      pub Nonempty-of_eq-zero-or-eq-zero :
-          (h : r ≡ 0 ∨₁ t ≡ 0) → Nonempty (CompleteEquipartiteSubgraph G r t)
-      Nonempty-of_eq-zero-or-eq-zero h = Nonempty.intro (record {
-        parts = ∅;
-        card_parts' =
-            or_elim h
-              (λ hr. in_left (
-                in_eq
-                  unfold Finset.card Finset.empty Multiset.card Multiset.of_list Multiset.zero in
-                    sym hr))
-              λ ht. in_right (in_eq ht);
-        card_mem_parts' = λ p hp. absurd (Finset.not_mem-empty p hp);
-        is_complete_between' = rw Finset.coe-empty (Set.Pairwise.empty _);
-      })
-
-      mod _ (K : CompleteEquipartiteSubgraph G r t) where
-        -- The parts in a complete equipartite subgraph are pairwise disjoint.
-        pub disjoint : Set.Pairwise ⟦ K.parts ⟧ Disjointᵖ
-        unfolding SetLike.coe ◌∈ᵖ◌
-        disjoint = Set.Pairwise.fold λ x h₁ y h₂ hne.
-            (Finset.Disjoint-left {s = x} {t = y}).1 λ a h₁' h₂'. irrefl G (
-              IsCompleteBetween.unfold (Set.Pairwise.unfold (is_complete_between K) x h₁ y h₂ hne) a
-                h₁' a h₂')
-
-        -- The finset of vertices in a complete equipartite subgraph.
-        unfoldable pub verts : Finset V
-        unfolding PairwiseDisjointᵖ
-        verts = Finset.disji_union K.parts id disjoint
-
-        -- The finset of vertices in a complete equipartite subgraph as a `Finset.bi_union`.
-        pub verts-eq-bi_union : verts ≡ Finset.bi_union ⦃dβ = classical_eq⦄ K.parts id
-        unfolding verts
-        verts-eq-bi_union = Finset.disji_union-eq-bi_union ⦃dβ = _⦄ K.parts id disjoint
-
-        -- There are `r * t` vertices in a complete equipartite subgraph with `r` parts of size `t`.
-        pub card-verts : ♯ verts ≡ r * t
-        unfolding PairwiseDisjointᵖ verts
-        card-verts =
-            Finset.card-disji_union K.parts id disjoint
-            ∙ Finset.sum_congr {g = λ _. t} refl (λ _. card-mem-parts K)
-            ∙ Finset.sum-const t
-            ∙ mul-eq-mul_right_iff.1 (card-parts K)
-
-    abbrev pub to_copy-cases_pair {ℓ} :
-        {r t : ℕ} (motive : Fin r × Fin t → Type ℓ) (x : Fin r × Fin t)
-        (h₁ : (i : Fin r) (j : Fin t) → motive (i, j))
-        → motive x
-    to_copy-cases_pair motive x h₁ = h₁ x.0 x.1
-
-    to_copy-inj' {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ}
-        (K : CompleteEquipartiteSubgraph G r t) (this₁ : Nonempty (Fin r ↪ ↥ K.parts))
-        (this₂ : (p : ↥ K.parts) → Nonempty (Fin t ↪ ↥ p.0))
-        → let instance ithis₁ = this₁ in
-          (h a₂ : Fin r × Fin t)
-          → (⟦ Classical.arbitrary
-                (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ h.0).0)
-                ⦃h = this₂ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ h.0)⦄ ⟧
-              h.1).0
-            ≡ (⟦ Classical.arbitrary
-                  (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ a₂.0).0)
-                  ⦃h = this₂ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ a₂.0)⦄ ⟧
-                a₂.1).0
-          → h ≐ a₂
-    unfolding ◌∈ᵖ◌
-    to_copy-inj' {G} {r} {t} K this₁ this₂ =
-        let instance ithis₁ = this₁ in
-        λ (i₁, j₁) (i₂, j₂) heq.
-          let fr = Classical.arbitrary (Fin r ↪ ↥ K.parts) in
-          let instance q₁ = this₂ (⟦ fr ⟧ i₁) in
-          let instance q₂ = this₂ (⟦ fr ⟧ i₂) in
-          let s₁ = ⟦ Classical.arbitrary (Fin t ↪ ↥ (⟦ fr ⟧ i₁).0) ⟧ j₁ in
-          let s₂ = ⟦ Classical.arbitrary (Fin t ↪ ↥ (⟦ fr ⟧ i₂).0) ⟧ j₂ in
-          by_em (i₁ ≡ i₂)
-            (λ e.
-              let heq' =
-                subst
-                  (λ i.
-                    (⟦ Classical.arbitrary (Fin t ↪ ↥ (⟦ fr ⟧ i).0) ⦃h = this₂ (⟦ fr ⟧ i)⦄ ⟧ j₁).0
-                    ≡ s₂.0)
-                  e heq in
-              let hj : j₁ ≡ j₂ =
-                Injective.unfold (Root.Embedding.injective _) _ _ (Subtype.ext_iff.1 heq') in
-              let hp : (i₁, j₁) ≡ (i₂, j₂) = ap₂ (λ a b. (a, b)) e hj in in_eq hp)
-            λ n. absurd (
-              Adj-ne {G = G}
-                (IsCompleteBetween.unfold
-                  (Set.Pairwise.unfold K.is_complete_between' _ (⟦ fr ⟧ i₁).1 _ (dec (⟦ fr ⟧ i₂).1)
-                    ((Root.Iff.ne Subtype.ext_iff).0
-                      (Injective.ne (Root.Embedding.injective fr) n)))
-                  s₁.0 (dec s₁.1) s₂.0 (dec s₂.1))
-                heq)
-
-    pub to_copy-is_empty : {r t : ℕ} (ht : t ≐ 0) → IsEmpty (Fin r × Fin t)
-    to_copy-is_empty ht = simp (out_eq ht, IsEmpty.prod, Fin.IsEmpty-iff, logic) tt
-
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ}
-        (K : CompleteEquipartiteSubgraph G r t) where
-      pub to_copy-Nonempty-parts : (ht : t ≢ 0) → Nonempty (Fin r ↪ ↥ K.parts)
-      to_copy-Nonempty-parts ht =
-          Root.Embedding.Nonempty-iff_card-le.1 (
-            rw (Fintype.card-Fin, Fintype.card-coe, Or.resolve_right (card-parts K) ht) (le_refl r))
-
-      pub to_copy-Nonempty-part : (p : ↥ K.parts) → Nonempty (Fin t ↪ ↥ p.0)
-      to_copy-Nonempty-part p =
-          Root.Embedding.Nonempty-iff_card-le.1
-            (rw (Fintype.card-Fin, Fintype.card-coe, card-mem-parts K p.1) (le_refl t))
-
-      pub to_copy-inj : (ht : t ≭ 0)
-          → Injective λ (x : Fin r × Fin t).
-            to_copy-cases_pair
-              (λ _. V)
-              x
-              λ i j.
-                (⟦ Classical.arbitrary
-                    (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⦃h = _⦄ ⟧ i).0)
-                    ⦃h = to_copy-Nonempty-part (
-                      ⟦ Classical.arbitrary
-                          (Fin r ↪ ↥ K.parts)
-                          ⦃h = to_copy-Nonempty-parts (dec ht)⦄ ⟧
-                        i)⦄ ⟧
-                  j).0
-      unfolding Injectiveᵖ
-      to_copy-inj ht = enc (
-          to_copy-inj' K
-            (mathlib.Data.Fintype.EquivFin.Embedding.Nonempty-iff_card-le.1 (
-              rw (Fintype.card-Fin, Fintype.card-coe, Or.resolve_right (card-parts K) (dec ht))
-                (le_refl r)))
-            λ p.
-              mathlib.Data.Fintype.EquivFin.Embedding.Nonempty-iff_card-le.1
-                (rw (Fintype.card-Fin, Fintype.card-coe, card-mem-parts K p.1) (le_refl t)))
-
-      pub to_copy-map_rel : (ht : t ≭ 0)
-          → let instance iht = to_copy-Nonempty-parts (dec ht) in
-            (a b : Fin r × Fin t)
-            → SimpleGraph-Adj (complete_equipartite_graph r t) a b
-            → SimpleGraph-Adj G
-                (⟦ Root.Embedding.mk
-                    (λ x.
-                      to_copy-cases_pair
-                        (λ _. V)
-                        x
-                        λ i.
-                          let instance ii =
-                            to_copy-Nonempty-part (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ i) in
-                          λ j.
-                            (⟦ Classical.arbitrary
-                                (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ i).0) ⟧
-                              j).0)
-                    (to_copy-inj ht) ⟧
-                  a)
-                (⟦ Root.Embedding.mk
-                    (λ x.
-                      to_copy-cases_pair
-                        (λ _. V)
-                        x
-                        λ i.
-                          let instance ii =
-                            to_copy-Nonempty-part (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ i) in
-                          λ j.
-                            (⟦ Classical.arbitrary
-                                (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ i).0) ⟧
-                              j).0)
-                    (to_copy-inj ht) ⟧
-                  b)
-      unfolding DFunLike.coe Injectiveᵖ Set.Pairwiseᵖ IsCompleteBetweenᵖ comap ◌∈ᵖ◌
-      to_copy-map_rel ht a b h =
-          Set.Pairwise.unfold K.is_complete_between' (⟦ fr ⟧ a.0).0 (⟦ fr ⟧ a.0).1 (⟦ fr ⟧ b.0).0
-            (⟦ fr ⟧ b.0).1
-            (λ e. dec {P = a.0 ≢ b.0} h (
-              Injective.unfold (mathlib.Logic.Embedding.Basic.Embedding.injective fr) a.0 b.0
-                (Subtype.ext e)))
-          ⬝ (⟦ ft (⟦ fr ⟧ a.0) ⟧ a.1).0
-          ⬝ (⟦ ft (⟦ fr ⟧ a.0) ⟧ a.1).1
-          ⬝ (⟦ ft (⟦ fr ⟧ b.0) ⟧ b.1).0
-          ⬝ (⟦ ft (⟦ fr ⟧ b.0) ⟧ b.1).1
-        where
-          fr : Fin r ↪ ↥ K.parts
-          fr = Classical.arbitrary (Fin r ↪ ↥ K.parts) ⦃h = to_copy-Nonempty-parts (dec ht)⦄
-
-          ft : (p : ↥ K.parts) → Fin t ↪ ↥ p.0
-          ft p = Classical.arbitrary (Fin t ↪ ↥ p.0) ⦃h = to_copy-Nonempty-part p⦄
-
-    -- A complete equipartite subgraph gives rise to a copy of a complete equipartite graph.
-    unfoldable pub to_copy {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ}
-        (K : CompleteEquipartiteSubgraph G r t)
-        → Copy (complete_equipartite_graph r t) G
-    unfolding DFunLike.coe
-    to_copy {G} {r} {t} K =
-        dite (t ≡ᵖ 0)
-          (λ ht.
-            Eq.mpr
-              (in_eq (
-                ap (λ (x : SimpleGraph (Fin r × Fin t)). ⟨ Copy x G ⟩)
-                  (↔_mpr complete_equipartite_graph-eq-bot_iff (or_inr (dec ht)))))
-              (Copy.bot (Root.Embedding.of_is_empty ⦃empα = to_copy-is_empty ht⦄)))
-          λ ht.
-            let instance iht = to_copy-Nonempty-parts K (dec ht) in
-            record {
-              to_hom = record {
-                to_fun =
-                    ⟦ Root.Embedding.mk
-                      (λ x.
-                        (⟦ Classical.arbitrary
-                            (Fin t ↪ ↥ (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ x.0).0)
-                            ⦃h = to_copy-Nonempty-part K
-                              (⟦ Classical.arbitrary (Fin r ↪ ↥ K.parts) ⟧ x.0)⦄ ⟧
-                          x.1).0)
-                      (to_copy-inj K ht) ⟧;
-                map_rel'' = to_copy-map_rel K ht;
-              };
-              injective'' = to_copy-inj K ht;
-            }
-
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {r t : ℕ}
-        (f : Copy (complete_equipartite_graph r t) G) where
-      pub of_copy-inj' : (i : Fin r) (x x' : Fin t) → ⟦ f ⟧ (i, x) ≡ ⟦ f ⟧ (i, x') → x ≐ x'
-      unfolding DFunLike.coe
-      of_copy-inj' i x x' h =
-          via (Injective.unfold (Copy.injective f) (i, x) (i, x') h) (simp (Prod.mk-inj_eq, logicᵖ))
-
-      of_copy-map-Injective : (i : Fin r) → Injective λ (j : Fin t). ⟦ f ⟧ (i, j)
-      unfolding DFunLike.coe
-      of_copy-map-Injective i = Injective.fold λ x x' h.
-          via (Injective.unfold (Copy.injective f) (i, x) (i, x') h) (simp (Prod.mk-inj_eq, logicᵖ))
-
-      of_copy-parts_Injective' : (ht : t ≢ 0)
-          → Injective λ (i : Fin r).
-            Finset.map (Root.Embedding.mk (λ j. ⟦ f ⟧ (i, j)) (of_copy-map-Injective i)) Finset.univ
-      unfolding DFunLike.coe
-      of_copy-parts_Injective' ht = Injective.fold λ a b h.
-          let j = Fin.mk 0 (Nat.pos_of_ne-zero ht) in
-          obtain
-            (Finset.mem-map.0 (
-              subst (λ s. ⟦ E b ⟧ j ∈ s) (sym h) (Finset.mem-map_of_mem (E b) (Finset.mem-univ j))))
-            λ k (_, e). ap (λ p. p.0) (Injective.unfold (Copy.injective f) (a, k) (b, j) e)
-        where
-          E : (i : Fin r) → Fin t ↪ V
-          E i =
-              mathlib.Logic.Embedding.Basic.Embedding.mk (λ k. ⟦ f ⟧ (i, k))
-                (of_copy-map-Injective i)
-
-      pub of_copy-parts-Injective : (ht : t ≭ 0)
-          → Injective λ (i : Fin r).
-            Finset.map
-              (Root.Embedding.mk
-                (λ (j : Fin t). ⟦ f ⟧ (i, j))
-                unfold Injectiveᵖ in enc (of_copy-inj' i))
-              Finset.univ
-      of_copy-parts-Injective ht = of_copy-parts_Injective' (dec ht)
-
-      pub of_copy-is_complete_between : (ht : t ≭ 0)
-          → Set.Pairwise
-              ⟦ Finset.map
-                (Root.Embedding.mk
-                  (λ i.
-                    Finset.map
-                      (Root.Embedding.mk
-                        (λ (j : Fin t). ⟦ f ⟧ (i, j))
-                        unfold Injectiveᵖ in enc (of_copy-inj' i))
-                      Finset.univ)
-                  (of_copy-parts-Injective ht))
-                Finset.univ ⟧
-              λ x₁ x₂. IsCompleteBetweenᵖ G ⟦ x₁ ⟧ ⟦ x₂ ⟧
-      unfolding DFunLike.coe
-      of_copy-is_complete_between ht = Set.Pairwise.fold λ x hx y hy ne.
-          obtain (Finset.mem-map.0 (Finset.mem-coe.0 hx)) λ i pi.
-            obtain (Finset.mem-map.0 (Finset.mem-coe.0 hy)) λ k pk.
-              IsCompleteBetween.fold λ v1 h1 v2 h2.
-                obtain (Finset.mem-map.0 (rw (← pi.1) at (Finset.mem-coe.0 h1))) λ j pj.
-                  obtain (Finset.mem-map.0 (rw (← pk.1) at (Finset.mem-coe.0 h2))) λ l pl.
-                    rw (← pj.1, ← pl.1)
-                      (Hom.map-Adj {G = complete_equipartite_graph r t} {G' = G} f.to_hom
-                        (complete_equipartite_graph-Adj.1 λ ik. ne (sym (rw ik at pi.1) ∙ pk.1)))
-
-      -- A copy of a complete equipartite graph identifies a complete equipartite subgraph.
-      unfoldable pub of_copy : CompleteEquipartiteSubgraph G r t
-      unfolding Injectiveᵖ
-      of_copy =
-          dite (t ≡ᵖ 0)
-            (λ ht. record {
-              parts = ∅;
-              card_parts' = in_right ht;
-              card_mem_parts' = λ p h. absurd (Finset.not_mem-empty p h);
-              is_complete_between' = rw Finset.coe-empty (Set.Pairwise.empty _);
-            })
-            λ ht. record {
-              parts =
-                  Finset.map
-                    (record {
-                      to_fun = λ i.
-                          Finset.map
-                            (record { to_fun = λ j. ⟦ f ⟧ (i, j); inj'' = enc (of_copy-inj' i) })
-                            Finset.univ;
-                      inj'' = of_copy-parts-Injective ht;
-                    })
-                    Finset.univ;
-              card_parts' =
-                  in_left (in_eq (Finset.card-map _ ∙ Finset.card-univ ∙ Fintype.card-Fin r));
-              card_mem_parts' = λ p h. obtain (Finset.mem-map.0 h) λ i hi. in_eq (
-                  rw (← hi.1, mathlib.Logic.Embedding.Basic.Embedding.coe_fn-mk, Finset.card-map,
-                    Finset.card-univ, Fintype.card-Fin));
-              is_complete_between' = of_copy-is_complete_between ht;
-            }
-
-  from CompleteEquipartiteSubgraph use coded as CompleteEquipartiteSubgraph-coded
-
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-    -- Simple graphs contain a copy of a `complete_equipartite_graph r t` iff the type
-    -- `CompleteEquipartiteSubgraph G r t` is nonempty.
-    pub complete_equipartite_graph-IsContained_iff : {G : SimpleGraph V} {r t : ℕ}
-        → complete_equipartite_graph r t ⊑ G ↔ Nonempty (CompleteEquipartiteSubgraph G r t)
-    complete_equipartite_graph-IsContained_iff =
-        (λ x. nonempty_elim x.out λ f. Nonempty.intro (CompleteEquipartiteSubgraph.of_copy f),
-          λ x. nonempty_elim x λ K. dec (Nonempty.intro (CompleteEquipartiteSubgraph.to_copy K)))
-
-    -- Simple graphs contain a copy of a `complete_equipartite_graph (r + 1) t` iff there
-    -- exists `s : Finset V` of size `♯ s ≡ t` and `K : CompleteEquipartiteSubgraph G r t`
-    -- such that the vertices in `s` are adjacent to the vertices in `K`.
-    pub complete_equipartite_graph-succ-IsContained_iff : {G : SimpleGraph V} {r t : ℕ}
-        → complete_equipartite_graph (r + 1) t ⊑ G
-          ↔ ∃₂ λ (K : CompleteEquipartiteSubgraph G r t) (s : Finset V).
-            ♯ s ≡ t × ((p : Finset V) → p ∈ K.parts → IsCompleteBetween G ⟦ p ⟧ ⟦ s ⟧)
-    complete_equipartite_graph-succ-IsContained_iff {G} {r} {t} =
-        Iff.trans complete_equipartite_graph-IsContained_iff
-          (λ h.
-              let instance d = classical_eq {α = Finset V} in
-              nonempty_elim h λ K'.
-                let pw = Set.Pairwise.unfold (CompleteEquipartiteSubgraph.is_complete_between K') in
-                or_elim (CompleteEquipartiteSubgraph.card-parts K')
-                  (λ hc. obtain (Finset.exists_subset-card-eq (rw hc (omega nat_arith))) λ ps q.
-                    let K : CompleteEquipartiteSubgraph G r t = record {
-                      parts = ps;
-                      card_parts' = in_left (in_eq q.1);
-                      card_mem_parts' = λ p hq. in_eq (
-                          CompleteEquipartiteSubgraph.card-mem-parts K'
-                            (Finset.mem_of_subset q.0 hq));
-                      is_complete_between' = Set.Pairwise.fold λ x hx y hy.
-                          pw x (Finset.mem-coe.1 (Finset.mem_of_subset q.0 (Finset.mem-coe.0 hx))) y
-                            (Finset.mem-coe.1 (Finset.mem_of_subset q.0 (Finset.mem-coe.0 hy)));
-                    } in
-                    obtain (Finset.exists_eq-insert_iff.1 (q.0, ap (◌+ 1) q.1 ∙ sym hc)) λ s w.
-                      let hm : s ∈ K'.parts = rw (← w.1) (Finset.mem-insert.1 (or_inl refl)) in
-                      witness₂ K s (CompleteEquipartiteSubgraph.card-mem-parts K' hm,
-                        λ p hq.
-                          pw p (Finset.mem-coe.1 (Finset.mem_of_subset q.0 hq)) s
-                            (Finset.mem-coe.1 hm) (ne_of_mem_of_not-mem hq w.0)))
-                  λ ht.
-                    nonempty_elim
-                      (CompleteEquipartiteSubgraph.Nonempty-of_eq-zero-or-eq-zero (or_inr ht))
-                      λ K. witness₂ K ∅ (Finset.card-eq-zero.1 refl ∙ sym ht,
-                        λ p hq.
-                          IsCompleteBetween.fold
-                            λ v₁ h₁ v₂ hv. absurd (Finset.not_mem-empty v₂ (Finset.mem-coe.0 hv))),
-            λ h. obtain₂ h λ K s hp.
-              by_em (t ≡ 0)
-                (λ ht. CompleteEquipartiteSubgraph.Nonempty-of_eq-zero-or-eq-zero (or_inr ht))
-                λ ht.
-                  let hs : s ∉ K.parts = λ hm.
-                    obtain
-                      (Finset.Nonempty.unfold
-                        ((Finset.card-pos).0 (rw hp.0 (Nat.pos_of_ne-zero ht))))
-                      λ v hv. irrefl G (
-                        IsCompleteBetween.unfold (hp.1 s hm) v (Finset.mem-coe.1 hv) v
-                          (Finset.mem-coe.1 hv)) in
-                  Nonempty.intro (record {
-                    parts = Finset.cons s K.parts hs;
-                    card_parts' = in_left (in_eq (
-                          Finset.card-cons hs
-                          ∙ ap (◌+ 1)
-                              (Or.resolve_right (CompleteEquipartiteSubgraph.card-parts K) ht)));
-                    card_mem_parts' = λ p hq. in_eq (
-                        or_elim (Finset.mem-cons.0 hq) (λ e. rw e hp.0)
-                          (CompleteEquipartiteSubgraph.card-mem-parts K));
-                    is_complete_between' = rw Finset.coe-cons (
-                        Set.Pairwise.insert_of_symm
-                          ⦃symmr = record { symm' = λ a b. IsCompleteBetween.symm G }⦄
-                          (CompleteEquipartiteSubgraph.is_complete_between K)
-                          λ p hq n. IsCompleteBetween.symm G (hp.1 p (Finset.mem-coe.0 hq)));
-                  }))
-
-pub from SimpleGraph.IsPathGraph3Compl use
-    encodes as SimpleGraph-IsPathGraph3Compl-encodes, mere as SimpleGraph-IsPathGraph3Compl-mere
+  unfolding IsCompleteMultipartiteᵖ
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   *equal* size such that two vertices are adjacent if and only if they are in different parts.
+--   `r` subsets of vertices each of size `t` such that the vertices in distinct subsets are
+--   `SimpleGraph.Colorable.iff_IsCompleteMultipartite_of_Maximal-CliqueFree` states that a
+--   `SimpleGraph.complete_multipartite_graph`.
+--   `SimpleGraph.IsCompleteMultipartite` to the corresponding
+--   adjacent.
+--   maximally `r + 1`-cliquefree graph is `r`-colorable iff it is complete multipartite.
+--   non-complete-multipartiteness of a graph `G`. (The name refers to the fact that the three
+--   vertices form the complement of `SimpleGraph.path_graph 3`.)
+-- # Complete Multipartite Graphs
+-- ## Implementation Notes
+-- ## Main declarations
+-- * `SimpleGraph.complete_equipartite_graph`: the **complete equipartite graph** in parts of
+-- * `SimpleGraph.CompleteEquipartiteSubgraph G r t` is a complete equipartite subgraph, that is,
+-- * `SimpleGraph.IsCompleteMultipartite.iso`: the graph isomorphism from a graph that
+-- * `SimpleGraph.IsCompleteMultipartite.setoid`: the `Setoid` given by non-adjacency.
+-- * `SimpleGraph.IsCompleteMultipartite`: predicate for a graph to be complete multipartite.
+-- * `SimpleGraph.IsPathGraph3Compl`: predicate for three vertices to witness the
+-- * See also: `mathlib.Combinatorics.SimpleGraph.FiveWheelLike`. The lemma
+-- *product* type for the vertices.
+-- `SimpleGraph.complete_equipartite_graph-turan_graph` for the isomorphisms between a
+-- `SimpleGraph.complete_equipartite_graph` and a corresponding
+-- `SimpleGraph.complete_multipartite_graph (const (Fin r) (Fin t))` (or
+-- `SimpleGraph.complete_multipartite_graph` except that `Sigma.fst` is replaced by `Prod.fst` in
+-- `SimpleGraph.complete_multipartite_graph`, `SimpleGraph.turan_graph`.
+-- `SimpleGraph.turan_graph (r * t) r`), it is convenient to instead have a *non-dependent*
+-- A graph is complete multipartite iff non-adjacency is transitive.
+-- Authors: John Talbot, Lian Bremner Tattersall
+-- Copyright (c) 2024 John Talbot and Lian Bremner Tattersall. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- See `SimpleGraph.complete_equipartite_graph-complete_multipartite_graph`,
+-- The definition of `SimpleGraph.complete_equipartite_graph` is similar to
+-- the definition. The difference is that the former vertices are a product type whereas the latter
+-- vertices are a *dependent* product type.
+-- While `SimpleGraph.complete_equipartite_graph r t` could have been defined as the specialization
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Combinatorics.SimpleGraph.Basic use
+from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex use
+from mathlib.Combinatorics.SimpleGraph.Copy use
+from mathlib.Combinatorics.SimpleGraph.Maps use ◌↪g◌, ◌≃g◌
+from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+from mathlib.Data.Finset.Sym use Sym2-fintype
+from mathlib.Data.Fintype.Prod use Prod-fintype
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
+from mathlib.Data.Sym.Sym2 use s⟨◌，◌⟩
+from mathlib.Order.BooleanAlgebra.Defs use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_nat'
+from std.Logic use ◌≢◌
+mod Classical where
+mod Embedding where
+mod Eq where
+mod False where
+mod Fin where
+mod Finset where
+mod Fintype where
+mod Grind where
+mod Lean where
+mod Membership where
+mod Multiset where
+mod Nat where
+mod Nonempty where
+mod Prod where
+mod Quotient where
+mod Root where
+mod Set where
+mod Sigma where
+mod Std where
+mod Subtype where
+mod Sum where
 pub from SimpleGraph.CompleteEquipartiteSubgraph use
-    coded as SimpleGraph-CompleteEquipartiteSubgraph-coded
+pub from SimpleGraph.IsPathGraph3Compl use
+pub mod SimpleGraph where
+pub mod SimpleGraph where
+use mathlib.Algebra.Order.Ring.Canonical.CanonicallyOrderedAdd
+use mathlib.Algebra.Ring.Parity.Even
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Setoid
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Function
+use mathlib.Core.Prelude.Or
+use mathlib.Data.Sym.Sym2.Sym2
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Defs.Unbundled.IsTrans
+use mathlib.Order.RelIso.Basic.RelEmbedding
+use mathlib.Order.RelIso.Basic.RelIso
+use mathlib.Tactic.Contrapose.Contrapose
+use std.Logic.Iff

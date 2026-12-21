@@ -1,113 +1,979 @@
--- Copyright (c) 2023 Andrew Yang, Patrick Lutz. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
--- Modified by Anthropic, 2026-12-13
---
--- # Kummer Extensions
---
--- Let `K` be a field, `n` be an integer such that `K` contains a primitive `n`-th root of unity.
--- Kummer theory is about the classification of finite extensions of `L` whose Galois group is
--- cyclic of order `n`.
---
--- ## Main result
--- - `IsCyclic.tfae`: Suppose L/K is a finite extension of dimension `n` Then L/K is cyclic iff `L`
---   is a splitting field of some irreducible polynomial of the form `𝐗 ^ n - 𝐂 a` in `K [X]` iff L
---   = K[α] for some αⁿ ∈ K.
---
--- - `aut-Equiv-roots_of_unity`: Given `Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)` (perhaps via
---   `IsSplittingField-X-pow-sub-C_of_root-adjoin-eq-top`), then the Galois group is isomorphic to
---   `roots_of_unity n K`, by sending σ ↦ σ α / α for α ^ n = a, and the inverse is given by μ ↦ (α
---   ↦ μ • α).
---
--- - `aut-Equiv-ZMod`: Furthermore, given an explicit choice `ζ` of a primitive `n`-th root of
---   unity, the Galois group is then isomorphic to `Multiplicative (ZMod n)` whose inverse is given
---   by i ↦ (α ↦ ζ^i • α).
---
--- ## Other results
--- Criteria for `X ^ n - C a` to be irreducible is given:
--- - `X-pow-sub-C-Irreducible_iff_of_Prime-pow_of_ne-two`:
---   For `n ≡ p ^ k` an odd prime power, `X ^ n - C a` is irreducible iff `a` is not a `p`-th power.
--- - `X-pow-sub-C-Irreducible_iff_forall_Prime_of_Odd`:
---   For `n` odd, `X ^ n - C a` is irreducible iff `a` is not a `p`-th power for all prime `p ∣ n`.
--- - `X-pow-sub-C-Irreducible_iff_of_Odd`: For `n` odd, `X ^ n - C a` is irreducible iff `a` is not
---   a `d`-th power for `d ∣ n` and `d ≢ 1`.
 
-use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.NonUnitalHom use
-    AlgHom-add_monoid_hom_class, AlgHom-non_unital_alg_hom_class
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra-coded, Subalgebra-partial_order
-use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
-from mathlib.Algebra.EuclideanDomain.Basic use EuclideanDomain-to_mul_div_cancel_class
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
-from mathlib.Algebra.Group.Action.Basic use smul-pow'
-from mathlib.Algebra.Group.Action.Units use Units-smul_comm_class_left
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, Irreducible-encodes, Irreducibleᵖ
-from mathlib.Algebra.Group.Subgroup.Actions use
-    Subgroup-distrib_mul_action_subtype_mem, Subgroup-smul_comm_class_left
-from mathlib.Algebra.Group.Subgroup.Lattice use Subgroup-complete_lattice, Subgroup-has_bot
-use mathlib.Algebra.Group.Submonoid.Membership.Submonoid
-from mathlib.Algebra.Group.TypeTags.Basic use Additive, Multiplicative
-use mathlib.Algebra.Group.TypeTags.Basic.Additive
-use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-from mathlib.Algebra.GroupWithZero.Action.Units use Units-distrib_mul_action
-from mathlib.Algebra.Module.Torsion.Free use smul_left_Injective
-from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Ring.Action.Basic use MulSemiringAction-to_mul_distrib_mul_action
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Parity use Odd, Oddᵖ
-use mathlib.Algebra.Ring.Parity.Odd
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Classical
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.Zero.Zero
-from mathlib.Data.ENat.Basic use ENat-has_one
-use mathlib.Data.Int.Cast.Basic.Int
-from mathlib.Data.Nat.Factorization.Induction use induction_on_primes
-from mathlib.Data.ZMod.Defs use ZMod
-use mathlib.FieldTheory as Up
-from mathlib.FieldTheory.Galois.Basic use IsGalois, IsGalois-encodes, IsGalois-mere, IsGaloisᵖ
-from mathlib.FieldTheory.IntermediateField.Adjoin.Basic use AlgHom-finite
-from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use IntermediateField-complete_lattice, ◌⦅◌⦆
-use mathlib.FieldTheory.IntermediateField.Basic as FieldTheoryIntermediateField
-from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-coded, IntermediateField-partial_order,
-    IntermediateField-set_like
-from mathlib.FieldTheory.KummerPolynomial use
-    X-pow-sub-C-Irreducible_of_Prime, ne-zero_of_Irreducible-X-pow-sub-C,
-    ne-zero_of_Irreducible-X-pow-sub-C', pow-ne_of_Irreducible-X-pow-sub-C,
-    root-X-pow-sub-C-eq-zero_iff, root-X-pow-sub-C-ne-zero, root-X-pow-sub-C-ne-zero',
-    root-X-pow-sub-C-pow
-from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-irreducible, minpoly-ne-zero
-from mathlib.FieldTheory.Minpoly.Field use
-    minpoly-AlgEquiv-to_linear_map, minpoly-dvd, minpoly-unique
-from mathlib.FieldTheory.SplittingField.IsSplittingField use Polynomial-IsSplittingField-encodes
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.GroupTheory.OrderOfElement use mem-powers_iff_mem-zpowers, order_of-dvd_iff_pow-eq-one
-use mathlib.GroupTheory.OrderOfElement.IsOfFinOrder
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use is_cyclic_multiplicative
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs use ZMod-is_add_cyclic
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup use order_of-eq-card_of_forall_mem-zpowers
-from mathlib.Instances.Parts.Ring use
-    basics, equivs, localizations, monoids, naturals, orders, polynomials, sets, type_tags,
-    with_ends, zmods
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul, Module-Free-self
-from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
-use mathlib.Logic.Function.Defs.Bijective
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                        (IntermediateField.mem-adjoin_simple_self K v))
+                                      (IntermediateField.mem-fixing_subgroup_iff _ g).0 hg v
+                                  neg-one-mul (- a), neg-neg a)
+                                  norm-root-X-pow-sub-C ⦃fK = i⦄ {a = a} (Nat.Prime.ne-zero hp),
+                                  Odd.neg-pow ⦃mα = i.to_monoid⦄ o.0 𝟙, one-pow {M = K.carrier} p,
+                                  sym (hv' m)
+                                  ∙ rw (← e) at (
+                                  ∙ sym (one-smul K v)))))))
+                                in_refl))))
+                                Injective.unfold (smul_left_Injective K hne) (ζ ^ m) 𝟙 (
+                                IsGalois.card-aut-eq-finrank K L)
+                              (IsPrimitiveRoot.dvd_of_pow-eq-one hζ m (
+                            (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
+                            (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root ε) ⟧
+                            (ε.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                            ha
+                            rw (order_of-eq-card_of_forall_mem-zpowers hσ,
+                            ⬝ (rw (← map-pow {H = K.carrier} s b q, out_eq hb,
+                            ⬝ dvd-mul_of_dvd_right {a = q} {b = n} (dec hqn) p
+                            ⬝ hq
+                            ⬝ q
+                            ⬝ ⟦ s ⟧ b
+                          (AdjoinRoot.algebra_map-eq _)
+                          IH
+                          order_of-dvd_iff_pow-eq-one.0 (
+                          x)
+                          ⬝ AdjoinRoot.root (𝐗 ^ p - 𝐂 a)
+                          ⬝ F
+                          ⬝ in_all₅ λ q hq hqn b hb.
+                          ⬝ o.1
+                          ⬝ ⟨ AdjoinRoot (𝐗 ^ p - 𝐂 a) ⟩
+                        ((Submonoid.mem-powers_iff g σ).0 (mem-powers_iff_mem-zpowers.1 (hσ g)))
+                        (AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a))))
+                        (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
+                        (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root ε) ⟧
+                        (hσ ∙ Algebra.smul_def _ _) (root_ne ha)
+                        (in_eq (root_of_splits_x_pow_sub_c-pow a L))) ⟧
+                        (val-roots_of_unity_equiv_of_primitive_roots_apply_coe ⦃domS = _⦄ _ _ η))))
+                        (ε.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                        dec (
+                        let s = Algebra.norm K.carrier {S = AdjoinRoot (𝐗 ^ p - 𝐂 a)} in
+                        val-roots_of_unity_equiv_of_primitive_roots_apply_coe ⦃domS = _⦄ _ _ η
+                        λ m e. rw (← e) (
+                        ∙ ap (λ x. ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧ x) (one_val η ha)
+                        ∙ map-one _))
+                        ⟦ AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a)
+                      (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) =
+                      (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
+                      (ap (Polynomial.eval ζ) (map-one Polynomial.C) ∙ Polynomial.eval-one)
+                      (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root e) ⟧
+                      (dec (ha ⬝ p ⬝ hp ⬝ dvd-mul_right p n)) in
+                      (e.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                      (r η)
+                      (λ x.
+                      adjoin_root_x_pow_sub_c_equiv hζ H
+                      ap (λ (g : K →+* AdjoinRoot (𝐗 ^ n - 𝐂 a)). ⟦ g ⟧ a)
+                      let instance F = AdjoinRoot.field ⦃fK = i⦄ ⦃hf = Fact.mk (enc r)⦄ in
+                      obtain
+                      Polynomial.aeval_def _ _
+                      ∙ AdjoinRoot.eval₂-root _)))))))
+                      ∙ ap (λ f. Polynomial.eval₂ f (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) (𝐗 ^ n - 𝐂 a))
+                    (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity e) ⟧
+                    (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity e)) ⟧
+                    (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                    (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
+                    (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root ε) ⟧
+                    (IsPrimitiveRoot.is_unit hζ (ne-zero_of_Irreducible-X-pow-sub-C H))))}
+                    (ite-eq_left {h = Classical.dec_eq K a (Zero.to_of_nat0).of_nat} h)
+                    (ite-eq_right {h = Classical.dec_eq K a (Zero.to_of_nat0).of_nat} h)
+                    (Polynomial.IsSplittingField.splits _ _ ⦃sfK = s⦄) _).1
+                    (Polynomial.mem-root_set_of_ne (Polynomial.X-pow-sub-C-ne-zero hp a)).1 (
+                    (Polynomial.root_set (𝐗 ^ n - 𝐂 a) (AdjoinRoot (𝐗 ^ n - 𝐂 a))))
+                    (Polynomial.X-pow-sub-C-ne-zero Module.finrank-pos a)).1
+                    (root-X-pow-sub-C-ne-zero (lt_of_le_of_ne (dec hn) (Ne.symm e)) a)))))
+                    (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)))
+                    (Subgroup.eq-bot_iff_forall _).1 λ g hg.
+                    (sym (MulEquiv.apply_symm_apply aut-Equiv-roots_of_unity η)))
+                    (ε.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                    ite-eq_left {h = classical} (in_eq ha)
+                    ite-eq_right {h = classical} (λ h. ha (out_eq h))
+                    Polynomial.eval-sub, Polynomial.eval-pow, Polynomial.eval-X)
+                    Polynomial.eval₂-C, ha, sub_self))))))))
+                    X-pow-mul-sub-C-Irreducible ⦃fK = i⦄ {n = n} r
+                    X-pow-sub-C-Irreducible_of_Prime ⦃fK = i⦄ hp {a = a}
+                    {φ = MonoidHom.id K}⦄⦄
+                    ∙ adjoin_root_x_pow_sub_c_equiv_symm_eq-root hζ H (in_eq hα)))
+                    ∙ key ⦃fL = AdjoinRoot.field ⦃hf = Fact.mk (enc H)⦄⦄ _ _ _
+                    ∙ sub-eq-zero.1 (IsPrimitiveRoot.pow-eq-one hζ)))))))
+                    ∙ sym
+                    ∙ sym (
+                  ((IntermediateField.mem-fixed_field_iff ⊤ (v ^ finrank K L)).1 λ f _. fx f)),
+                  (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity e).0.val
+                  (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one H e))
+                  (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                  (ap (λ x. ζ ^ finrank K L - x)
+                  (aut_adjoin_root_x_pow_sub_c n a).to_fun
+                  (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root e) in
+                  (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root ε))
+                  (fun_ext⁻ (AlgEquiv.coe-to_alg_hom e) α
+                  (in_eq (root_of_splits_x_pow_sub_c-pow a L)))
+                  (IsPrimitiveRoot.is_unit-unit' (ne-zero_of_Irreducible-X-pow-sub-C H) hζ)))))
+                  (map-C f ∙ ap (λ g. 𝐂 (⟦ g ⟧ a)) (AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a)))
+                  (Polynomial.eval₂-C (algebra_map K L) α)
+                  (Polynomial.IsSplittingField.adjoin-root_set _ _ ⦃sfK = s⦄))
+                  (RingHom.injective g))
+                  (rw (Polynomial.aeval_def α, Polynomial.eval₂-sub, Polynomial.eval₂-X-pow,
+                  (sym (map-pow σ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) n) ∙ ap ⟦ σ ⟧ P ∙ q)
+                  (ε.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                  (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                  (λ ha.
+                  (⟦ ⟦ aut_adjoin_root_x_pow_sub_c_equiv hζ H ⟧ η ⟧ y))
+                  AlgHom.mul_apply _ _ _
+                  ap (◌* AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                  ap (◌* AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                  enc (
+                  FieldTheoryIntermediateField.IntermediateField.algebra' {R' = K} F in
+                  IsPrimitiveRoot.InjOn-pow-mul p
+                  IsPrimitiveRoot.pow-eq-one hζ, one-pow m, one-smul K (v ^ finrank K L)) in
+                  mul_comm m (finrank K L), pow-mul ζ (finrank K L) m,
+                  smul-pow (ζ ^ m) v (finrank K L), ← pow-mul ζ m (finrank K L),
+                  smul-pow' (σ ^ m) v (finrank K L), AlgEquiv.smul_def (σ ^ m) v, hv' m,
+                  Subgroup.zpowers (IsUnit.unit'
+                  t ≤ Algebra.adjoin K
+                  unfold Module.End.HasUnifEigenvectorᵖ in hv).1
+                  λ ha.
+                  • ⟦ AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a)
+                  ∙ Algebra.smul_def η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)))
+                  ∙ ap
+                  ∙ ap (η.0.val •◌) (r ε))));
+                  ∙ ap (λ f. ⟦ f ⟧ a) (sym (AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a))))))
+                  ∙ ap (λ x. 𝐂 x) (map-mul f _ _ ∙ ap (λ x. x * ⟦ f ⟧ α) (map-pow f ζ i)))))
+                  ∙ ap (λ y. ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧ y) t
+                  ∙ div-mul_cancel₀ _ (root-X-pow-sub-C-ne-zero' (NeZero.pos n) λ z. h (enc z))
+                  ∙ h
+                  ∙ map-one {M = K} (algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a))))
+                  ∙ sym (
+                  ∙ zc (out_eq h) e)
+                  ≡ e.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a) =
+                  ⟦ AlgEquiv.symm (
+                  ⦃i = mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgSemiHomClass-to_distrib_mul_action_semi_hom_class
+                ((aut_adjoin_root_x_pow_sub_c n a).to_fun η)
+                (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity e)
+                (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective H) hζ _)
+                (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one H σ) _)
+                (AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a) (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
+                (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                (Algebra.adjoin_mono (Set.singleton-subset_iff.1 (
+                (aut_adjoin_root_x_pow_sub_c_equiv-root hζ H η)
+                (in_eq (root_of_splits_x_pow_sub_c-pow a L)))
+                (in_eq e) in
+                (IsAlgebraic.of_Finite K α))
+                (IsPrimitiveRoot.is_unit-unit' (ne-zero_of_Irreducible-X-pow-sub-C H) hζ)))))
+                (IsPrimitiveRoot.map_of_Injective ((mem-primitive_roots hp).0 h)
+                (mem-primitive_roots (Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H)))
+                (Module.End.HasEigenvector.pow_apply hv n) in
+                (Multiplicative.unwrap (⟦ Multiplicative.of_add {α = ZMod n} ⟧ (ℤ↑ m))))).0.val
+                (Polynomial.aeval-X (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                (Polynomial.coeff-X-pow n 0 ∙ ite-eq_right (λ h. hn (sym (dec h))) {t = 𝟙})
+                (Polynomial.degree-le_of_dvd (minpoly-dvd K α hq') (Polynomial.Monic.ne-zero hq))))
+                (Polynomial.map-C f
+                (Polynomial.mem-root_set_of_ne
+                (Polynomial.Splits.adjoin-root_set-eq-range
+                (RingHom.injective f) in
+                (root-X-pow-sub-C-pow n a
+                (root-X-pow-sub-C-pow n a
+                (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
+                (simp (order_of-eq-card_of_forall_mem-zpowers hσ, IsGalois.card-aut-eq-finrank K L,
+                (subst Surjective (sym (AlgEquiv.coe-to_alg_hom e)) (AlgEquiv.surjective e)))
+                (sym (map-pow (algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a))) η.0.val n)
+                (sym (minpoly-AlgEquiv-to_linear_map σ (IsOfFinOrder.of_Finite σ)))
+                (λ h.
+                (λ t.
+                * AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
+                adjoin_root_x_pow_sub_c_equiv-root hζ H
+                AdjoinRoot.AdjoinRoot-eq-top
+                AdjoinRoot.lift_alg_hom-root _ _ _
+                aut_adjoin_root_x_pow_sub_c_equiv-left_inv
+                aut_adjoin_root_x_pow_sub_c_equiv-right_inv;
+                finrank K (↥◌ ⦃d = FieldTheoryIntermediateField.IntermediateField.set_like-sort⦄ F))
+                hζ))
+                let instance iA =
+                let instance iF = FieldTheoryIntermediateField.IntermediateField.to_field F in
+                let r =
+                Polynomial.coeff-C-zero
+                prod-X-sub-C_iff'.1 (dec (
+                roots_of_unity-val-mk_of_pow_eq-coe _
+                rw (← e, ← AlgEquiv.smul_def (σ ^ m) (v ^ finrank K L),
+                subst (λ S. v ^ finrank K L ∈ S) IsGalois.fixed_field-top
+                {G = ↥ (
+                {H = ZMod n} ⟧
+                η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+                η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) in
+                λ h.
+                → ⟦ AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a)
+                →ᵖ Irreducibleᵖ (𝐗 ^ n - 𝐂 a))}
+                ∀ᵖ (λ (p : ℕ). Nat.Primeᵖ p →ᵖ p ∣ᵖ n →ᵖ ∀ᵖ λ (b : K.carrier). b ^ p ≢ᵖ a)
+                ∙ ap (λ x. ζ ^ i • x) (sym (aut-Equiv-roots_of_unity_apply_root_of_split σ))
+                ∙ ap (λ ζ. ζ • root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
+                ∙ ap IntermediateField.fixed_field (
+                ∙ IntermediateField.fixed_field-bot)) ∣₁
+                ∙ sym h3)
+                ≡ η.0.val
+                ≡ η.0.val • root_of_splits_x_pow_sub_c (NeZero.pos n) a L =
+                ≡ ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a =
+                ≡ ⟦ aut-Equiv-roots_of_unity ⟧ τ • root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
+                ≡ ⟦ e ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) =
+                ⟦ adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)) ⟧
+                ⟦ τ ⟧ (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
+                ⟦ ⟦ aut_adjoin_root_x_pow_sub_c_equiv hζ H ⟧ η ⟧ (
+                ⦃fR = Field.to_semifield ⦃fK = AdjoinRoot.field ⦃hf = Fact.mk (enc H)⦄⦄⦄⦄
+                ⦃mahF = mathlib.GroupTheory.GroupAction.Hom.DistribMulActionSemiHomClass-to_mul_action_semi_hom_class
+              ((Polynomial.mem-nth_roots nzn).1 hα)))
+              (AddEquiv.symm (IsPrimitiveRoot.zmod_equiv_zpowers
+              (adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)))))
+              (adjoin_root_x_pow_sub_c_equiv_symm_eq-root hζ H
+              (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective H) hζ _
+              (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective H) hζ) ⟧
+              (AlgHom.range-eq-top _).1
+              (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root η);
+              (b η
+              (dec {P = v ∈ ⟦ Module.End.gen_eigenspace (AlgEquiv.to_linear_map σ) ζ ⟧ 𝟙 × ¬ v ≐ 𝟘}
+              (gen η _ (aut_adjoin_root_x_pow_sub_c-root a η))
+              (IntermediateField.mem-bot.0 (
+              (Polynomial.map-C g) in
+              (Polynomial.pow-comp _ _ m ∙ ap (λ q. q ^ m) Polynomial.X-comp ∙ sym (pow-mul 𝐗 n m))
+              (RingHom.injective (algebra_map K L)))
+              (smul_comm g (ζ ^ i) r
+              (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+              (λ (F : IntermediateField K L).
+              (λ (τ : L ≃ₐ⟨ K ⟩ L).
+              (λ y.
+              AdjoinRoot.lift_alg_hom-root _ _ _ (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root 𝟙)
+              Algebra.smul_def (ζ ^ i) r ∙ rw (map-pow (algebra_map K L) ζ i) e' in
+              ap (λ g. ⟦ g ⟧ a) (AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a)) in
+              ap (λ x. x ^ n) (ite-eq_right {h = classical} h)
+              ap (◌* r) (ite-eq_left {h = d} (in_eq z))
+              ap (◌* r) (ite-eq_right {h = d} λ e. ne (out_eq e))
+              aut_adjoin_root_x_pow_sub_c-root a _ ∙ Algebra.smul_def _ _ ∙ rest e in
+              else ⟦ σ ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) / AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+              else ⟦ σ ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) / AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+              Equiv.mk x.to_fun adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
+              hz)))
+              hz)).to_equiv
+              hα
+              hη
+              IntermediateField.adjoin_simple_to_subalgebra_of_IsAlgebraic
+              IsPrimitiveRoot.map_of_Injective (simp (mem-primitive_roots hn) at z)
+              le_trans (ge_of_eq h1)
+              let e = (root-X-pow-sub-C-eq-zero_iff H).1 z in
+              let instance j = i in
+              let o = Nat.Odd.mul.0 h in
+              map-smul
+              map-sub f
+              mk_val _ _
+              MulEquiv.symm MulEquiv.trans RingEquiv.symm RingEquiv.trans
+              n
+              Nat.cast-eq-zeroᵖ {R = WithBot ℕ} {n = _})))))
+              obtain ((Submonoid.mem-powers_iff f σ).0 (mem-powers_iff_mem-zpowers.1 (hσ f))) λ m e.
+              Oddᵖ n
+              out_eq (AlgEquiv.to_linear_equiv-map-smul' σ (ζ ^ i) r)
+              Polynomial.C-comp)
+              Polynomial.degree-X-pow-sub-C (NeZero.pos n),
+              Polynomial.map-pow (AdjoinRoot.of (𝐗 ^ m - 𝐂 a)) n
+              r (ε * η)
+              root-X-pow-sub-C-pow n a in
+              roots_of_unity_equiv_of_primitive_roots_symm_apply
+              rw (mul_comm p n)
+              rw (← AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a)) (AlgEquiv.commutes σ a) in
+              rw (← AlgEquiv.to_linear_map_apply (σ ^ n) v, AlgEquiv.pow-to_linear_map σ n)
+              Set.image-singleton
+              Subgroup.smul_def η (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
+              subst
+              subst (λ p. Polynomial.eval ζ p ≡ 𝟘)
+              subst Separable (sym E) (
+              sym (
+              sym (IsGalois.fixed_field-fixing_subgroup (IntermediateField.adjoin K ｛ v ｝ˢ))
+              sym (pow-one _)
+              then 𝟙
+              then 𝟙
+              Up.KummerExtension.aut-Equiv-roots_of_unity in
+              X-pow-sub-C-Splits_of_IsPrimitiveRoot
+              {f = algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a))}
+              λ e.
+              →ᵖ ∀ᵖ λ (a : K.carrier).
+              ↔_mpr
+              ∙ ap (λ (c : K). c • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) (Units.val-mul ε.0 η.0)
+              ∙ ap (λ m. AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ^ m) (sym hn)
+              ∙ ap (λ q. q ^ n) (Polynomial.map-X _)))
+              ∙ ap (λ x. x / AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ^ n)
+              ∙ ap (λ x. ｛ x ｝ˢ)
+              ∙ ap (λ y. ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a / y) P
+              ∙ ap₂ ◌-◌ (map-pow f n ∙ ap (λ q. q ^ n) (map-X f))
+              ∙ ap₂ ◌-◌ (Polynomial.eval₂-X-pow (algebra_map K L) α ∙ ha)
+              ∙ by_em (a ≡ 𝟘)
+              ∙ div-mul_cancel₀ _ λ e. ne ((root-X-pow-sub-C-eq-zero_iff H).0 e) in
+              ∙ div-pow _ _ n
+              ∙ div_self λ z. h (enc ((map-eq-zero_iff _ (RingHom.injective _)).0 z)))
+              ∙ e
+              ∙ IsPrimitiveRoot.zmod_equiv_zpowers_apply_coe_int uu m)
+              ∙ mul-smul ε.0.val η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+              ∙ one-mul r
+              ∙ one-smul K _));
+              ∙ Polynomial.eval₂-sub (algebra_map K L)
+              ∙ Polynomial.IsSplittingField.adjoin-root_set L _))
+              ∙ root-X-pow-sub-C-pow n a in
+              ∙ smul_comm ε.0.val η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+              ∙ sub_self _)
+              ∙ sym (
+              ∙ sym (ap (λ x. ⟦ σ ⟧ x) e ∙ map-zero {M = AdjoinRoot (◌-◌ (◌^◌ (𝐗) n) (𝐂◌ a))} σ))
+              ∙ unfold DFunLike.coe in refl in
+              ∙ Units.smul_def η.0 (root_of_splits_x_pow_sub_c (NeZero.pos n) a L) in
+              ∙ X-pow-sub-C-eq-prod p hn (root-X-pow-sub-C-pow n a) in
+              ≡ e
+              ≡ η
+              ≡ η • root_of_splits_x_pow_sub_c (NeZero.pos n) a L
+              ≡ η • root_of_splits_x_pow_sub_c (NeZero.pos n) a L
+              ≡ ⟦ AlgEquiv.to_alg_hom e ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+              ≡ ⟦ e ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+              ⟦ IsPrimitiveRoot.zmod_equiv_zpowers uu ⟧
+              ⦃domS = is_domain_of_semifield
+            (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one H σ))
+            (Algebra.adjoin_mono (Set.singleton-subset_iff.1 (
+            (AlgHom.range-eq-top f).0 (
+            (ap (λ y. ⟦ IsPrimitiveRoot.zmod_equiv_zpowers uu ⟧ y) e0
+            (aut_adjoin_root_x_pow_sub_c n a).to_fun
+            (aut_adjoin_root_x_pow_sub_c n a).to_fun
+            (h : ζ ^ k ≐ 𝟙)
+            (ifᶜ a ≡ᵖ 𝟘
+            (in_eq (sub_self _))))
+            (in_ex ζ (
+            (IsPrimitiveRoot.map_of_Injective ((mem-primitive_roots Module.finrank-pos).0 hz)
+            (mem-primitive_roots (Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H))).0
+            (mem-primitive_roots (Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H))).0
+            (MulEquiv.subgroup_congr (in_eq (sym (IsPrimitiveRoot.zpowers-eq
+            (Polynomial.aeval_def α (𝐗 ^ finrank K L - 𝐂 a)
+            (RingHom.injective (algebra_map K L)) in
+            (RingHomClass.to_ring_hom (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a))))
+            (separable-map f).0 (
+            (sym (
+            (x : M) (y : N)
+            (η : ↥ roots_of_unity n K)
+            (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+            (λ z.
+            (σ : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+            (⟦ AddEquiv.to_multiplicative_right
+            (⟦ MulEquiv.symm (aut-Equiv-ZMod hζ) ⟧ (⟦ Multiplicative.of_add {α = ZMod n} ⟧ (ℤ↑ m))))
+            (𝐗 ^ n - 𝐂 a)
+            ^ n
+            a ≡ 𝟘
+            AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a) (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
+            ap
+            ap (◌* AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) (
+            ap ⟦ e ⟧ (Algebra.smul_def c x)
+            g η
+            H L)
+            ha))
+            hn))
+            in_eq (
+            in_eq (AdjoinRoot.AlgHom-ext (
+            in_eq (AdjoinRoot.AlgHom-ext (
+            Injective.unfold (MulEquiv.injective e) _ _ (MulEquiv.apply_symm_apply e y ∙ q)
+            Injective.unfold AlgEquiv.coe-to_alg_hom-Injective _ _ (AdjoinRoot.AlgHom-ext (step e))
+            Irreducibleᵖ (𝐗 ^ finrank K L - 𝐂 a)
+            let e : η • root_of_splits_x_pow_sub_c (NeZero.pos n) a L
+            let E =
+            let e' : ⟦ algebra_map K L ⟧ ζ ^ i * r ≡ α = e in
+            let e2 : ζ ^ i • r ≡ α =
+            let fx : (f : L ≃ₐ⟨ K ⟩ L) → ⟦ f ⟧ (v ^ finrank K L) ≡ v ^ finrank K L = λ f.
+            let g = ⟦ aut-Equiv-roots_of_unity ⟧ σ in
+            let h : ⟦ AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a)
+            let h3 : ⟦ σ ⟧ (ζ ^ i • r) ≡ ζ ^ i • ⟦ σ ⟧ r =
+            let hn : n ≡ 1 = not_imp_not.0 (λ hn. ne-zero_of_Irreducible-X-pow-sub-C' hn H) h in
+            let hne : v ≢ 𝟘 = λ e.
+            let hv' : (n : ℕ) → ⟦ σ ^ n ⟧ v ≡ ζ ^ n • v = λ n.
+            let instance c = K.coded in
+            let instance f = Fact.mk (enc H) in
+            let instance j = i in
+            let instance j = i in
+            let P : AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ^ n ≡ ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a =
+            let p : ⟦ ⟦ aut_adjoin_root_x_pow_sub_c n a ⟧
+            let p =
+            let q : ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧ a
+            let q : ⟦ σ ⟧ (⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a) ≡ ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a =
+            let r : (e : ↥ (roots_of_unity n K))
+            let r : AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ≡ ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a =
+            let r = root_of_splits_x_pow_sub_c (NeZero.pos n) a L in
+            map-pow (Polynomial.aeval {R = K} (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))) (𝐗 {R = K})
+            obtain (Finset.Nonempty.unfold hζ) λ ζ h.
+            one-mul _ ∙ r ∙ sym q ∙ sym (AlgEquiv.commutes e a) ∙ ap (λ x. ⟦ e ⟧ x) (q ∙ sym r)
+            Polynomial.degree-X-pow-sub-C hn, Nat.cast-eq-zeroᵖ {R = WithBot ℕ} {n = _})))
+            Polynomial.IsRoot.fold (
+            Polynomial.map-sub f
+            roots_of_unity_equiv_of_primitive_roots
+            roots_of_unity_equiv_of_primitive_roots_symm_apply
+            rw (IsPrimitiveRoot.nth_roots-eq p (root_of_splits_x_pow_sub_c-pow a L)) at
+            simp (Polynomial.map-sub, Polynomial.map-pow, Polynomial.map-X, Polynomial.map-C,
+            sub_self {G = L} _))) in
+            subst
+            subst (λ (x : L). g • x ≡ ⟦ σ ⟧ x) e2
+            subst (λ σ. adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity σ ≡ η) (eqσ η)
+            Subtype.ext (Units.ext (
+            sym (pow-one _)
+            unfold AlgEquiv.aut_congr AlgEquiv.symm AlgEquiv.trans DFunLike.coe Equiv.trans
+            unfold AlgEquiv.to_alg_hom DFunLike.coe in p
+            unfold AlgHom.id DFunLike.coe in
+            {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (ζ : M) {k : ℕ} ⦃hk : NeZero k⦄
+            {M N : Type ℓ} ⦃cM : Coded M⦄ ⦃cN : Coded N⦄ ⦃mM : Mul M⦄ ⦃mN : Mul N⦄ (e : M ≃* N)
+            λ (i : Field K.carrier).
+            λ _ a _. rw (pow-one (𝐗 {R = K.carrier})) (enc (Polynomial.Irreducible.X-sub-C a)))
+            λ h a ha.
+            λ ne.
+            λ q hq hq'.
+            → (aut_adjoin_root_x_pow_sub_c n a).to_fun
+            → (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+            → (roots_of_unity-mk_of_pow_eq ζ h).0.val ≡ ζ
+            → adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
+            → adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity σ ≡ η
+            → y ≡ ⟦ e ⟧ x
+            → ⟦ adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)) ⟧ (
+            → ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧
+            → ⟦ AlgEquiv.to_alg_hom (
+            → ⟦ aut_adjoin_root_x_pow_sub_c n a ⟧ η ≡ (aut_adjoin_root_x_pow_sub_c n a).to_fun η
+            → ⟦ e ⟧ (c • x) ≡ c • ⟦ e ⟧ x
+            → ⟦ MulEquiv.symm e ⟧ y ≡ x
+            → ⟦ σ ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) ≡ η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
+            → ⟦ ⟦ MulEquiv.symm aut-Equiv-roots_of_unity ⟧ η ⟧
+            → 𝟙 * AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ≡ ⟦ e ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+            ∙ ap (η.0.val •◌) (
+            ∙ ap (λ y. y ^ n)
+            ∙ ap (◌* AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) (
+            ∙ ap (◌* ⟦ e ⟧ x) (AlgEquiv.commutes e c)
+            ∙ ap ⟦ adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)) ⟧
+            ∙ ap₂ (λ (u v : K). u - v)
+            ∙ ap₂ (λ p q. p - q) (Polynomial.map-X f)
+            ∙ ap₂ ◌*◌
+            ∙ by_em (El (a ≡ᵖ 𝟘))
+            ∙ map-mul e _ x
+            ∙ mul-pow _ _ n
+            ∙ one-mul _
+            ∙ s (adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)))
+            ∙ subst (λ k. η.0.val ^ k ≡ 𝟙) (n_one ha) ((mem-roots_of_unity' n η.0).0 η.1)
+            ∙ sym (Algebra.smul_def c (⟦ e ⟧ x))
+            ∙ sym e
+            ∙ Units.val-of_pow_eq_one _ _
+            ∙ zero-sub a)
+            ∣ (v,
+            ∧ᵖ Polynomial.IsSplittingFieldᵖ K L (𝐗 ^ finrank K L - 𝐂 a),
+            ≡ ζ ^ m =
+            ≡ ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧ a
+            ⟦ Polynomial.aeval {R = K} (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) ⟧ (𝐗 ^ n)
+            ⦃fK = AdjoinRoot.field ⦃hf = Fact.mk (enc H)⦄⦄).to_nontrivial⦄
+            ⦃nzn = NeZero.of_pos Module.finrank-pos⦄) in
+          (AdjoinRoot.minpoly-power_basis-gen_of_Monic (Polynomial.Monic.X-pow-sub-C a hn) hf)
+          (AdjoinRoot.power_basis-dim hf ∙ Polynomial.nat_degree-X-pow-sub-C)
+          (algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
+          (AlgEquiv.apply_symm_apply _ α ∙ sym adjoin_root_x_pow_sub_c_equiv-root)
+          (AlgEquiv.aut_congr (AlgEquiv.symm
+          (aut-Equiv-roots_of_unity
+          (aut-Equiv-ZMod H L (
+          (aut-Equiv-ZMod_symm_apply_int_cast hα hζ (↑ℤ m) ∙ ap (λ t. t • α) (zpow-nat_cast ζ m))
+          (ifᶜ a ≡ᵖ 𝟘
+          (in_eq (eq-top_iff.1 (
+          (Int.cast-nat_cast m)
+          (List.IsChain.cons_cons (in_all λ h. enc (p (r (dec h)))) (List.IsChain.singleton _)))
+          (Module.End.HasEigenvalue.exists_HasEigenvector (Module.End.HasEigenvalue.of_IsRoot (
+          (MonoidHom.to_hom_units aut_adjoin_root_x_pow_sub_c_hom)
+          (MulEquiv.symm (aut_adjoin_root_x_pow_sub_c_equiv hζ H))
+          (MulEquiv.to_monoid_hom (AlgEquiv.alg_hom_units_equiv K (AdjoinRoot (𝐗 ^ n - 𝐂 a))))
+          (MulEquiv.trans
+          (Multiset.mem-map.0 (
+          (Polynomial.coeff-sub (𝐗 ^ n) (𝐂 a) 0
+          (Polynomial.map-C f)
+          (roots_of_unity-mk_of_pow_eq
+          (subst Injective (sym (AlgEquiv.coe-to_alg_hom e)) (AlgEquiv.injective e)))
+          (subst Polynomial.Splits (sym e) (
+          (sym (map-pow f α n) ∙ ap (λ x. ⟦ f ⟧ x) e)
+          (λ h. in_eq (ap (λ x. x ^ n) (ite-eq_left {h = classical} h) ∙ one-pow n))
+          (λ z. ⟦ ⟦ MulEquiv.symm (aut-Equiv-ZMod hζ) ⟧ (Multiplicative.of_add· z) ⟧ α ≡ ζ ^ m • α)
+          ap (λ x. x ^ m) (IsUnit.val-unit' (IsPrimitiveRoot.is_unit hζ hn0)) in
+          ap (λ z. (⟦ Additive.to_mul {α = ↥ (Subgroup.zpowers w)} ⟧ z).0.val)
+          aut-Equiv-roots_of_unity-smul hz H L hα
+          aut-Equiv-ZMod H L (
+          Bijective.fold (RingHom.injective (RingHomClass.to_ring_hom f),
+          by_em (a ≡ 𝟘)
+          exists_HasEigenvector
+          Finset.Nonempty.fold (∣ (ζ, (mem-primitive_roots (Nat.pos_of_ne-zero hn0)).1 hζ) ∣₁) in
+          IsPrimitiveRoot.map_of_Injective {f = algebra_map K L} ((mem-primitive_roots nzn).0 hζ')
+          let instance c = K.coded in
+          let instance c = K.coded in
+          let s = IsSplittingField-AdjoinRoot-X-pow-sub-C hζ H in
+          map_mul'' = x.map_mul'';
+          minpoly-unique K α (Polynomial.Monic.X-pow-sub-C a (Ne.symm (ne_of_lt hp)))
+          Multiplicative.to_add),
+          of_IsSplittingField-X-pow-sub-C hK H L ⦃sfK = i⦄
+          Polynomial.degree-eq-nat_degree (minpoly-ne-zero hi)
+          Polynomial.eval₂-X-pow (algebra_map K L), Polynomial.eval₂-C (algebra_map K L))
+          Polynomial.map-prod f _ _
+          Polynomial.map-sub g
+          Polynomial.map-X (algebra_map K L))
+          Polynomial.nat_degree-X-pow-sub-C)
+          rw (Polynomial.eval₂-sub, Polynomial.eval₂-X-pow _ α, Polynomial.eval₂-C _ α, out_eq hα)
+          rw (← IntermediateField.top-to_subalgebra {F = K} {E = L}, ← hα,
+          simp (Polynomial.eval₂-sub, Polynomial.eval₂-X-pow, out_eq hα, Polynomial.eval₂-C,
+          simp (Polynomial.map-sub, Polynomial.map-pow, Polynomial.map-X, Polynomial.map-C,
+          subst (λ q. Irreducible (q - 𝐂 AdjoinRoot.root (𝐗 ^ m - 𝐂 a)))
+          sym (IntermediateField.adjoin-finrank hi)
+          to_equiv =
+          unfold Additive Additive.unwrap Additive.wrap in
+          unfold DFunLike.coe in
+          unfold Multiplicative.wrap in refl in
+          via (Nat.pos_iff_ne-zero.0 (NeZero.pos n)) (
+          X-pow-sub-C-Splits_of_IsPrimitiveRoot
+          α ^ finrank K L ∈ Set.range ⟦ algebra_map K L ⟧ × IntermediateField.adjoin K ｛ α ｝ˢ ≡ ⊤
+          λ e. obtain (Finset.Nonempty.unfold hζ) λ _ z.
+          λ h.
+          λ i (h1, e).
+          λ i.
+          λ i.
+          λ v hv.
+          λ ε η.
+          λ η hη.
+          ∀₂ᵖ λ (K : U {ℓ}).
+          ∃ᵖ λ (a : K).
+          ∃ᵖ λ (α : L). α ^ finrank K L ∈ᵖ Set.range ⟦ algebra_map K L ⟧ ∧ᵖ K ⦅ α ⦆ ≡ᵖ ⊤ ]
+          ∙ AdjoinRoot.AdjoinRoot-eq-top
+          ∙ ap
+          ∙ ap (adjoin K) (
+          ∙ ap (Nat.cast {R = WithBot ℕ}) h2
+          ∙ ap₂ (λ x y. x - y) (Polynomial.map-pow g n ∙ ap (λ q. q ^ n) (Polynomial.map-X g))
+          ∙ ap₂ ◌-◌
+          ∙ Finset.prod_congr refl λ i _.
+          ∙ IntermediateField.finrank-top'
+          ∙ q in
+          ∙ sym (
+          ∙ sym (map-top _))
+          ∙ sym (Polynomial.degree-X-pow-sub-C hp a)
+          ∙ Units.val-zpow-eq-zpow-val w m
+          ≐ 𝟘
+          ≐ 𝟙
+          ≡ η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
+          ≡ ⟦ aut-Equiv-roots_of_unity ⟧ σ • root_of_splits_x_pow_sub_c (NeZero.pos n) a L
+          ≡ ⟦ σ ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+          ⦃ntS = (Field.is_local_ring (AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        (AlgHom.map-adjoin (AlgEquiv.to_alg_hom e) _
+        (hζ : Finset.Nonempty (primitive_roots n K)) (a : K) (H : Root.Irreducible (𝐗 ^ n - 𝐂 a))
+        (hζ : IsPrimitiveRoot ζ n) (m : ℕ)
+        (hζ : IsPrimitiveRoot ζ n) (m : ℤ)
+        (in_all₅ λ _ _ h _ _. absurd (Nat.not-Even_iff_Odd.1 h Even.zero))
+        (in_all₅ λ K.
+        (Irreducible.X-pow-sub-C_of_root-adjoin-eq-top (sym (out_eq ha)) hα,
+        (IsGalois.of_IsSplittingField-X-pow-sub-C hK H L ⦃sfK = i⦄,
+        (ite-eq_left (in_ex α (in_eq e)) {e = 0}))
+        (List.IsChain.cons_cons (in_all λ h. enc (q (p (dec h))))
+        (minpoly-irreducible hi)
+        (MulEquiv.surjective _)
+        (MulEquiv.symm (
+        (obtain (Finset.Nonempty.unfold hK) λ z hz.
+        (Polynomial.eval-root_of_splits (Polynomial.IsSplittingField.splits L (𝐗 ^ n - 𝐂 a)) (
+        (Polynomial.Irreducible.comp hm (
+        (Polynomial.Monic.X-pow-sub-C a (ne_of_gt hn))
+        (Polynomial.sub-comp
+        (Subalgebra.map-Injective
+        (sym (
+        (sym (AdjoinRoot.power_basis-gen hf))
+        (sym (Algebra.adjoin-root-eq-top_of_IsSplittingField hζ H hα)))
+        (λ p n hp IH. in_all₅ λ K.
+        (σ : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        _ _
+        adjoin-root_set, finite_dimensional, mk, splits
+        adjoin-root_set-eq-range, eq-prod-roots_of_Monic, iff_card-roots
+        AdjoinRoot.lift_alg_hom-root _ _ α (
+        Algebra.smul_def {R = K} _ r
+        at
+        aut-Equiv-ZMod
+        aut_adjoin_root_x_pow_sub_c_equiv roots_of_unity-mk_of_pow_eq
+        b : (η : ↥ (roots_of_unity n K))
+        b η =
+        by_em (El (a ≡ᵖ 𝟘))
+        by_em (n ≡ 1) (λ e. rw (e, pow-one (𝐗 {R = K})) X-sub-C)
+        e1 :
+        e1 =
+        Equiv.subtype_equiv_prop Equiv.trans MulEquiv.subgroup_congr MulEquiv.symm MulEquiv.trans
+        Equiv.trans
+        eqσ : (η : ↥ roots_of_unity n K)
+        eqσ η = unfold DFunLike.coe in refl
+        Fact (Irreducibleᵖ (𝐗 ^ n - 𝐂 a))
+        g : (η : ↥ (roots_of_unity n K))
+        g η =
+        gen :
+        gen η σ hσ = symm_eq _ η _ (
+        in_eq (
+        Injective ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧
+        Injective.unfold (AlgEquiv.injective (adjoin_root_x_pow_sub_c_equiv hζ H hα)) _ _
+        Irreducible (𝐗 ^ finrank K L - 𝐂 a)
+        IsSplittingField-X-pow-sub-C_of_root-adjoin-eq-top hK (sym (out_eq ha)) hα)) ∣₁ in
+        key : {L : Type ℓ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ (s r x : L) → s ≡ x * r → r ≢ 𝟘 → s / r ≡ x
+        key s r x e hr = ap (λ t. t / r) e ∙ mul-div_cancel_right₀ x hr
+        let C : ite (a ≡ᵖ 𝟘) ⦃h = d⦄ 𝟙 (⟦ σ ⟧ r / r) * r ≡ ⟦ σ ⟧ r =
+        let d = classical_eq a 𝟘 in
+        let e : Polynomial.map g (𝐗 ^ n - 𝐂 a) ≡ 𝐗 ^ n - 𝐂 (⟦ g ⟧ a) =
+        let e : q ≡ p = (Nat.Prime.dvd-Prime_iff_eq hq hp).0 (Nat.Prime.dvd_of_dvd-pow hq hq') in
+        let e0 : Multiplicative.unwrap (⟦ Multiplicative.of_add {α = ZMod n} ⟧ (ℤ↑ m)) ≡ ℤ↑ m =
+        let f = algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) in
+        let g = algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) in
+        let hn = Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H) in
+        let hn0 = ne-zero_of_Irreducible-X-pow-sub-C H in
+        let hp : 0 < n = Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H) in
+        let hz =
+        let instance f = Fact.mk (enc H) in
+        let instance fct = Fact.mk (enc H) in
+        let instance fct = Fact.mk (enc H) in
+        let instance hf = Fact.mk (enc H) in
+        let instance i = AdjoinRoot.field ⦃hf = Fact.mk (enc H)⦄ in
+        let instance iH : Fact (Irreducibleᵖ (𝐗 ^ n - 𝐂 a)) = Fact.mk (enc H) in
+        let instance iH = adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-fact_of_Irreducible H in
+        let instance iH' = Fact.mk (Irreducible.enc (𝐗 ^ n - 𝐂 a) H) in
+        let nzn = NeZero.pos n in
+        let p : (⟦ Additive.to_mul {α = ↥ (Subgroup.zpowers w)} ⟧ (
+        let p =
+        let q : w.val ^ m ≡ ζ ^ m =
+        let r = AdjoinRoot.root (𝐗 ^ n - 𝐂 a) in
+        let uu = IsPrimitiveRoot.is_unit-unit' hn0 hζ in
+        let w = IsUnit.unit' (IsPrimitiveRoot.is_unit hζ hn0) in
+        let x = aut_adjoin_root_x_pow_sub_c n a in
+        main : (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        main : (η : ↥ roots_of_unity n K)
+        main e =
+        main η =
+        map-sub (Polynomial.aeval {R = K} (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))) (𝐗 ^ n) (𝐂 a)
+        map_one'' =
+        mk_val :
+        mk_val ζ h = roots_of_unity-val-mk_of_pow_eq-coe ζ h
+        MonoidHom.comp
+        MulEquiv.trans
+        MulEquiv.trans
+        n
+        n_one : a ≡ 𝟘 → n ≡ 1
+        n_one ha = suppose_not λ hn. ne-zero_of_Irreducible-X-pow-sub-C' hn H ha
+        obtain
+        obtain
+        obtain (Surjective.unfold (MulEquiv.surjective (MulEquiv.symm aut-Equiv-roots_of_unity)) σ)
+        one_val : (η : ↥ roots_of_unity n K) → a ≡ 𝟘 → η.0.val ≡ 𝟙
+        one_val η ha =
+        Polynomial.eval₂_ring_hom'
+        Polynomial.IsSplittingField K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) (𝐗 ^ n - 𝐂 a)
+        Polynomial.IsSplittingField.mk
+        record {
+        rest : (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        rest e =
+        RingHom.injective
+        root_ne : a ≢ 𝟘 → AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ≢ 𝟘
+        root_ne ha = root-X-pow-sub-C-ne-zero' (NeZero.pos n) ha
+        rw e ha
+        s : (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ L) (c : K) (x : AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        s e c x =
+        step : (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        step e =
+        subst
+        sym (
+        symm_eq :
+        symm_eq e x y q =
+        t : η.0.val ^ n ≡ 𝟙
+        t = (mem-roots_of_unity' _ _).0 η.1
+        to_fun = λ η.
+        via (↔_mp Nat.pos_iff_ne-zero hn) (
+        X-pow-sub-C-Irreducible_of_Odd hn)
+        X-pow-sub-C-Irreducible_of_Prime-pow_of_ne-two hp hp' n)
+        zc :
+        zc h e =
+        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
+        {motive = λ n. El (
+        {α : L} (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a) ⦃nzn : NeZero n⦄ (σ : L ≃ₐ⟨ K ⟩ L)
+        {α : L} (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a) ⦃nzn : NeZero n⦄ {ζ : K}
+        {α : L} (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a) ⦃nzn : NeZero n⦄ {ζ : K}
+        }
+        × Polynomial.IsSplittingField K L (𝐗 ^ finrank K L - 𝐂 a) in
+        α ^ finrank K L ∈ Set.range ⟦ algebra_map K L ⟧ × IntermediateField.adjoin K ｛ α ｝ˢ ≡ ⊤ in
+        λ (i, j). exists_root-adjoin-eq-top_of_IsCyclic K L hK ⦃galKL = i⦄ ⦃cycKL = j⦄ in
+        λ g. Subgroup.mem-zpowers_iff.1 (Surjective.unfold hσ g)
+        λ h. enc (r (q (dec h)))
+        → (L ≃ₐ⟨ K ⟩ L) ≃* Multiplicative (ZMod n)
+        → (σ : L ≃ₐ⟨ K ⟩ L) → ((x : L ≃ₐ⟨ K ⟩ L) → x ∈ Subgroup.zpowers σ)
+        → (⟦ MulEquiv.symm aut_adjoin_root_x_pow_sub_c_equiv ⟧ σ).0 • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
+        → IsPrimitiveRoot ζ (finrank K L)
+        → LeftInverse adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
+        → let instance iH = adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-fact_of_Irreducible in
+        → Polynomial.eval₂
+        → RightInverse adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
+        → Separable (𝐗 ^ n - 𝐂 a)
+        → ↥ (roots_of_unity n K)
+        → ↥ (roots_of_unity n K) ≃* (AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        → ∃ λ (α : L).
+        → ⟦ aut-Equiv-roots_of_unity ⟧ σ • α ≡ ⟦ σ ⟧ α
+        → ⟦ σ ⟧ (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
+        → ⟦ ⟦ aut_adjoin_root_x_pow_sub_c_equiv ⟧ η ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+        → ⟦ ⟦ MulEquiv.symm (aut-Equiv-ZMod hζ) ⟧ (Multiplicative.of_add· (ℕ↑ m)) ⟧ α ≡ ζ ^ m • α
+        → ⟦ ⟦ MulEquiv.symm (aut-Equiv-ZMod hζ) ⟧ (Multiplicative.of_add· (ℤ↑ m)) ⟧ α ≡ ζ ^ m • α
+        ↥ (roots_of_unity n K) →* (AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        ↥ (roots_of_unity n K) →* AdjoinRoot (𝐗 ^ n - 𝐂 a) →ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a)
+        ∙ ap (λ k. k • α) p
+        ∙ ap (λ r. r • α) (MulEquiv.apply_symm_apply (aut-Equiv-roots_of_unity hz H L) _)
+        ∙ ap (◌* r) (
+        ∙ ap₂ ◌-◌ e1 (Polynomial.aeval-C (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) a)
+        ∙ C
+        ∙ sub_self _)
+        ≡ (- 𝟙) ^ n * - a
+        ≡ η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
+        ⟦ adjoin_root_x_pow_sub_c_equiv hζ H hα ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) ≡ α
+        ⟦ AlgEquiv.symm (adjoin_root_x_pow_sub_c_equiv hζ H hα) ⟧ α ≡ AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
+        ⟦ MulEquiv.symm (
+        ⦃nzn : NeZero n⦄ (σ : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        ⦃nzn : NeZero n⦄ (σ : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
+        ⦃nzn : NeZero n⦄ → (L ≃ₐ⟨ K ⟩ L) ≃* ↥ (roots_of_unity n K)
+      (a : K) (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+      (H : Irreducible (𝐗 ^ n - 𝐂 a)) where
+      (H : Irreducible (𝐗 ^ n - 𝐂 a)) {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+      (ha : α ^ finrank K L ≡ ⟦ algebra_map K L ⟧ a) (hα : K ⦅ α ⦆ ≡ ⊤)
+      (hK : Finset.Nonempty (primitive_roots (finrank K L) K))
+      (hn : 0 < n) (a : K) (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+      (hn : 0 < n) (e : α ^ n ≡ a) → 𝐗 ^ n - 𝐂 a ≡ ∏∈ (Finset.range n) λ i. 𝐗 - 𝐂 (ζ ^ i * α)
+      (hn : Irreducible (𝐗 ^ n - 𝐂 (AdjoinRoot.root (𝐗 ^ m - 𝐂 a))))
+      (hα : α ^ n ≐ ⟦ algebra_map K L ⟧ a)
+      (hα : α ^ n ≐ ⟦ algebra_map K L ⟧ a) where
+      (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a)
+      (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a)
+      (hζ : Finset.Nonempty (primitive_roots n K)) (H : Irreducible (𝐗 ^ n - 𝐂 a))
+      (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
+      (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
+      (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
+      (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
+      (in_eq (eq-top_iff.1 (
+      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
+      (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+      (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+      (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+      (rw (Polynomial.map-sub, Polynomial.map-pow, Polynomial.map-C,
+      (λ e p hp hpn. pow-ne_of_Irreducible-X-pow-sub-C e hpn (Nat.Prime.ne-one hp),
+      (λ e. pow-ne_of_Irreducible-X-pow-sub-C e (dvd-pow dvd_rfl hn) (Nat.Prime.ne-one hp),
+      adjoin, mem-adjoin_simple_self, mem-bot, top-to_subalgebra
+      adjoin-finrank, finrank-top'
+      adjoin_simple_to_subalgebra_of_IsAlgebraic, eq-adjoin_of_eq-Algebra-adjoin
+      AdjoinRoot.lift_alg_hom-root _ _ _ (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root n a η)
+      aeval, aeval_equiv, eval₂_alg_hom
+      AlgEquiv.of_bijective f
+      ap (λ (x : AdjoinRoot (𝐗 ^ n - 𝐂 a)). ⟦ Algebra.norm K {S = AdjoinRoot (𝐗 ^ n - 𝐂 a)} ⟧ x)
+      C-comp, X-comp, eval, eval-X, eval-map, eval-one, eval-pow, eval-sub, eval₂, eval₂-C,
+      card-aut-eq-finrank, fixed_field-fixing_subgroup, fixed_field-top,
+      degree, degree-eq-nat_degree, nat_degree
+      e : L ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a)
+      e = AlgEquiv.symm (adjoin_root_x_pow_sub_c_equiv hζ H (in_eq hα))
+      eq-adjoin_of_eq-Algebra-adjoin K _ ⊤
+      eval₂-X-pow, eval₂-sub, map, map-C, map-X, map-pow, map-prod, map-sub, pow-comp, sub-comp
+      fixed_field, fixed_field-bot, mem-fixed_field_iff, mem-fixing_subgroup_iff
+      h1 : Polynomial.degree (minpoly K α) ≡ Polynomial.degree (𝐗 ^ finrank K L - 𝐂 a)
+      h1 =
+      h2 : Polynomial.nat_degree (minpoly K α) ≡ finrank K L
+      h2 =
+      hi : IsIntegral K α
+      hi = IsIntegral.of_Finite K α
+      hp : 0 < finrank K L
+      hp = Module.finrank-pos
+      induction_on_primes
+      Injective.unfold
+      IsSplittingField, IsSplittingFieldᵖ
+      let A = IsGalois K L × IsCyclic (L ≃ₐ⟨ K ⟩ L) in
+      let B = ∃ λ (a : K).
+      let D = ∃ λ (α : L).
+      let f = AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a) (Algebra.of_id K L) α (
+      let hf = Polynomial.X-pow-sub-C-ne-zero (Nat.pos_of_ne-zero hn) a in
+      let p : A → D =
+      let q : D → B = λ x. obtain x λ α (l, hα). obtain (out_ex l) λ a ha. ∣ (a,
+      let r : B → A = λ x. obtain x λ a (H, i).
+      List.Tfae.of_cycle
+      main ζ ((mem-primitive_roots Module.finrank-pos).0 hζ) σ
+      map_mul'' =
+      mem-nth_roots, mem-root_set_of_ne, nth_roots-eq_1, root_set
+      Nat.card-ZMod n)
+      Nat.card_congr (
+      of_Separable_splitting_Field
+      of_Separable_splitting_Field (Polynomial.Separable.X-pow-sub-C_of_Irreducible hζ a H)
+      of_Surjective
+      Polynomial.map-sub f
+      Polynomial.root_of_splits (Polynomial.IsSplittingField.splits L (𝐗 ^ n - 𝐂 a)) (
+      Polynomial.Splits.eq-prod-roots_of_Monic (X-pow-sub-C-Splits_of_IsPrimitiveRoot e)
+      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvalue use
+      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvector use pow_apply
+      pub from mathlib.LinearAlgebra.Eigenspace.Minpoly.Module.End.HasEigenvalue use of_IsRoot
+      rw (Polynomial.eval-map (algebra_map K L), Polynomial.eval₂-sub (algebra_map K L),
+      rw (← Polynomial.nth_roots-eq_1, IsPrimitiveRoot.card-nth_roots hζ,
+      Splits, eval-root_of_splits, root_of_splits
+      subst (λ p. Irreducible p)
+      subst Irreducible
+      to_one_hom = record {
+      Units.lift_right aut_adjoin_root_x_pow_sub_c aut_adjoin_root_x_pow_sub_c_hom
+      where
+      where
+      where
+      where
+      X-pow-sub-C-Irreducible_of_Odd (Odd.pow (Nat.Prime.Odd-of_ne-two hp hp')) λ q hq hq'.
+      X-pow-sub-C-ne-zero, degree-X-pow-sub-C, nat_degree-X-pow-sub-C
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
+      {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+      {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+      {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ {n : ℕ} {a : K}
+      {m : ℕ} {a : K} (hm : Irreducible (𝐗 ^ m - 𝐂 a))
+      {n : ℕ} (hn : Odd n) {a : K} (ha : (p : ℕ) → Nat.Prime p → p ∣ n → (b : K) → b ^ p ≢ a)
+      {p : ℕ} (hp : Nat.Prime p) (hp' : p ≢ 2) (n : ℕ) {a : K} (ha : (b : K) → b ^ p ≢ a)
+      {p : ℕ} (hp : Nat.Prime p) (hp' : p ≢ 2) {n : ℕ} (hn : n ≢ 0) {a : K}
+      };
+      λ H. X-pow-sub-C-Irreducible_of_Odd hn λ p hp hpn. H p hpn (Nat.Prime.ne-one hp))
+      → adjoin K ｛ α ｝ˢ ≡ ⊤
+      → AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ L
+      → Irreducible (𝐗 ^ (n * m) - 𝐂 a)
+      → Irreducible (𝐗 ^ finrank K L - 𝐂 a)
+      → Irreducible (𝐗 ^ n - 𝐂 a)
+      → Irreducible (𝐗 ^ n - 𝐂 a) ↔ ((d : ℕ) → d ∣ n → d ≢ 1 → (b : K) → b ^ d ≢ a)
+      → Irreducible (𝐗 ^ n - 𝐂 a) ↔ ((p : ℕ) → Nat.Prime p → p ∣ n → (b : K) → b ^ p ≢ a)
+      → Irreducible (𝐗 ^ p ^ n - 𝐂 a)
+      → Irreducible (𝐗 ^ p ^ n - 𝐂 a) ↔ ((b : K) → b ^ p ≢ a)
+      → IsCyclic (L ≃ₐ⟨ K ⟩ L)
+      → IsGalois K L
+      → K ⦅ α ⦆ ≡ ⊤
+      → L
+      → List.Tfae [ IsGaloisᵖ K L ∧ᵖ IsCyclicᵖ (L ≃ₐ⟨ K ⟩ L),
+      → root_of_splits_x_pow_sub_c (NeZero.pos n) a L ^ n ≡ ⟦ algebra_map K L ⟧ a
+      → ⟦ Algebra.norm K {S = AdjoinRoot (𝐗 ^ n - 𝐂 a)} ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+      → ⟦ ⟦ aut_adjoin_root_x_pow_sub_c n a ⟧ η ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
+      ∙ Algebra.PowerBasis-norm-gen-eq-coeff-zero-minpoly (AdjoinRoot.power_basis hf)
+      ∙ ap (λ (y : K). (- 𝟙) ^ n * y)
+      ∙ ap (λ s. Multiset.prod (Multiset.map (λ x. 𝐗 - 𝐂 x) s)) (IsPrimitiveRoot.nth_roots-eq hζ e)
+      ∙ ap Multiset.prod (Multiset.map-map _ _ _)
+      ∙ ap₂ (λ (d : ℕ) (p : K [X]). (- 𝟙) ^ d * ⟦ Polynomial.coeff p ⟧ 0)
+      ∙ ap₂ (λ p q. p - q) (Polynomial.map-pow f n ∙ ap (λ p. p ^ n) (Polynomial.map-X f))
+      ∙ sym (
+      ∙ X-pow-sub-C-eq-prod' (IsPrimitiveRoot.map_of_Injective hζ h) hn
+      ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄
+      ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄ {a : K} {α : L}
+      ⦃algKL : Algebra K L⦄ ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ where
+      ⦃algKL : Algebra K L⦄ ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ {α : L}
+      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄
+      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄
+      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ where
+      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ {α : L}
+      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ {α : L}
+      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ {α : L}
+      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ ⦃nzn : NeZero n⦄
+      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ ⦃nzn : NeZero n⦄
+      ⬝ a
+      ⬝ enc ha)
+      ⬝ fK
+      ⬝ hn
+      ⬝ ⟨ K ⟩
+    (ha : α ^ finrank K L ≡ ⟦ algebra_map K L ⟧ a) (hα : K ⦅ α ⦆ ≡ ⊤)
+    (hK : Finset.Nonempty (primitive_roots (finrank K L) K)) {a : K} {α : L}
+    (hK : Finset.Nonempty (primitive_roots (finrank K L) K)) ⦃galKL : IsGalois K L⦄
+    (hζ : IsPrimitiveRoot ζ n) {α a : R} (hn : 0 < n) (e : α ^ n ≡ a)
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+    -- ### Galois Group of `Polynomial.IsSplittingField K L (X ^ n - C a)`
+    -- `aut_adjoin_root_x_pow_sub_c_equiv`.
+    -- Also see `Polynomial.Separable.X-pow-sub-C-IsUnit`
+    -- equivalences.
+    -- of unity in `K` if `K` contains all of them. Note that this does not depend on a choice of
+    -- See `aut_adjoin_root_x_pow_sub_c_equiv`.
+    -- Suppose L/K is the splitting field of `𝐗 ^ n - 𝐂 a`, and `ζ` is an `n`-th primitive root of
+    -- Suppose L/K is the splitting field of `𝐗 ^ n - 𝐂 a`, then Gal(L/K) is isomorphic to the roots
+    -- The equivalence between the roots of unity of `K` and Gal(K[ⁿ√a]/K).
+    -- The inverse function of `aut_adjoin_root_x_pow_sub_c` if `K` has all roots of unity.
+    -- The natural embedding of the roots of unity of `K` into Gal(K[ⁿ√a]/K), by sending η ↦ (ⁿ√a ↦
+    -- The natural embedding of the roots of unity of `K` into Gal(K[ⁿ√a]/K), by sending η ↦ (ⁿ√a ↦
+    -- unity in `K`, then Gal(L/K) is isomorphic to `ZMod n`.
+    -- η • ⁿ√a). Also see `aut_adjoin_root_x_pow_sub_c` for the version valued in algebra
+    -- η • ⁿ√a). This is an isomorphism when `K` contains a primitive root of unity. See
+    -- ⁿ√a.
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
     AddCommMonoidWithOne-to_add_monoid_with_one, AddEquiv-coded, AddEquiv-equiv_like-coe,
@@ -115,33 +981,83 @@ from mathlib.Prelude.Algebra use
     AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast, AddMonoid-to_add_semigroup,
     AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
     AddMonoidWithOne-to_one, AddSemigroup-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    adjoin_root_x_pow_sub_c_equiv-root = rw AlgEquiv.coe-of_bijective (
+    adjoin_root_x_pow_sub_c_equiv_symm_eq-root =
+    adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity σ =
+    adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective =
+    adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-fact_of_Irreducible = Fact.mk (enc H)
+    adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one σ =
+    AdjoinRoot, AdjoinRoot-algebra, AdjoinRoot-coded, AdjoinRoot-comm_ring, AdjoinRoot-field
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, Algebra-to_smul_comm_class,
     AlgEquiv-apply_mul_semiring_action, AlgEquiv-aut, AlgEquiv-coded, AlgEquiv-equiv_like,
     AlgEquiv-fun_like, AlgEquiv-fun_like-coe, AlgEquiv-ring_hom_class, AlgHom-alg_hom_class,
+    AlgHom-add_monoid_hom_class, AlgHom-non_unital_alg_hom_class
     AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-monoid, AlgHom-ring_hom_class,
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, Algebra-to_smul_comm_class,
+    aut-Equiv-roots_of_unity =
+    aut-Equiv-roots_of_unity-smul {α} hα ⦃nzn⦄ σ = obtain (Finset.Nonempty.unfold hζ) λ ζ hζ'.
+    aut-Equiv-roots_of_unity_apply_root_of_split σ =
+    aut-Equiv-ZMod {ζ} hζ =
+    aut-Equiv-ZMod_symm_apply_int_cast {α} hα {ζ} hζ m =
+    aut-Equiv-ZMod_symm_apply_nat_cast {α} hα {ζ} hζ m =
+    aut_adjoin_root_x_pow_sub_c =
+    aut_adjoin_root_x_pow_sub_c_equiv =
+    aut_adjoin_root_x_pow_sub_c_equiv-left_inv = enc main
+    aut_adjoin_root_x_pow_sub_c_equiv-right_inv = in_all λ e. in_eq (main e)
+    aut_adjoin_root_x_pow_sub_c_equiv-root η = aut_adjoin_root_x_pow_sub_c-root a η
+    aut_adjoin_root_x_pow_sub_c_equiv_symm_smul σ =
+    aut_adjoin_root_x_pow_sub_c_hom = record {
+    aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root η = in_eq (
+    basics, equivs, localizations, monoids, naturals, orders, polynomials, sets, type_tags,
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
     CancelMonoid-to_left_cancel_monoid, CommGroup-to_comm_monoid,
+    Coded, El, H, Mul, U, ap, ap₂, by_em, dec, enc, fun_ext⁻, in_all, in_all₅, in_eq, in_ex,
     CommGroupWithZero-to_comm_monoid_with_zero, CommGroupWithZero-to_division_comm_monoid,
     CommMonoid, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
     CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
     CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
+    cy : ∃ λ (σ : L ≃ₐ⟨ K ⟩ L). Surjective λ (k : ℤ). σ ^ k
+    cy = dec cycKL.exists_zpow_surjective'
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
     DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
+    div_self, dvd-mul_of_dvd_right, dvd-mul_right, dvd-pow, dvd_rfl, is_domain_of_semifield,
     DivInvMonoid-to_zpow, DivInvOneMonoid-to_div_inv_monoid, DivisionCommMonoid-to_comm_monoid,
     DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
     DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    EquivLike-to_fun_like, Fact, Finset-set_like, Finsupp-fun_like-coe, InjOnᵖ, Injective,
     Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Finite-alg_equiv,
+    FractionRing, FractionRing-faithful_smul, FractionRing-field
+    ge_of_eq, ite, ite-eq_left, ite-eq_right, le_trans, lt_of_le_of_ne, ne_of_gt, ne_of_lt,
     Group-to_cancel_monoid, Group-to_div_inv_monoid, Group-to_division_monoid,
     HasDistribNeg-to_involutive_neg, IsCyclic, IsCyclic-encodes, IsCyclic-mere, IsCyclicᵖ, IsDomain,
+    in_refl, obtain, out_eq, out_ex, refl, subst, suppose_not, sym, via, ℕ, ℤ, ↔_mp, ↔_mpr, ∀ᵖ, ∀₂ᵖ,
+    Injective.unfold (Polynomial.map-Injective f h) _ _ (
+    IntermediateField, IntermediateField-coded, IntermediateField-partial_order,
+    IntermediateField-set_like
     IsDomain-to_is_cancel_mul_zero, IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial,
+    IsPrimitiveRoot, mem-primitive_roots, primitive_roots, roots_of_unity_equiv_of_primitive_roots,
     IsScalarTower-left, IsScalarTower-right, LinearMap-coded,
+    IsSplittingField-AdjoinRoot-X-pow-sub-C =
+    LeftInverse, Multiset-has_membership, OrderBot-to_bot, OrderTop-to_top, RightInverse,
+    let f = algebra_map R (FractionRing R) in
+    let h = FaithfulSMul.algebra_map-Injective R (FractionRing R) in
+    let instance fd = Polynomial.IsSplittingField.finite_dimensional L (𝐗 ^ n - 𝐂 a) in
+    let instance gl = IsGalois.of_IsSplittingField-X-pow-sub-C hζ H L in
+    let instance nz = NeZero.mk (ne-zero_of_Irreducible-X-pow-sub-C H) in
     LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Module-End-algebra, Module-End-ring,
+    main : (ζ : K)
+    main ζ hζ σ hσ =
+    map-eq-zero_iff, map-mul, map-one, map-pow, map-sub, map-zero, mul-div_cancel_right₀, mul-pow,
+    mem-roots_of_unity', roots_of_unity, roots_of_unity-mk_of_pow_eq,
+    minpoly-AlgEquiv-to_linear_map, minpoly-dvd, minpoly-unique
     Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHom-coded,
     MonoidHom-fun_like, MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class,
     MonoidHomClass-to_one_hom_class, MonoidWithZeroHomClass-to_monoid_hom_class,
     MonoidWithZeroHomClass-to_zero_hom_class, MulAction-to_semigroup_action, MulEquiv-coded,
+    mul-smul, mul_comm, mul_zero_one_class_of_semiring, neg-neg, neg-one-mul, one-mul, one-pow,
     MulEquiv-equiv_like, MulEquiv-equiv_like-coe, MulEquiv-mul_equiv_class,
     MulEquivClass-monoid_hom_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_zero,
     MulZeroOneClass-to_mul_one_class, Nat-comm_semigroup, Nat-comm_semiring, NegZeroClass-to_neg,
+    ne-zero_of_Irreducible-X-pow-sub-C', pow-ne_of_Irreducible-X-pow-sub-C,
     NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
     NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
     NonAssocSemiring-to_non_unital_non_assoc_semiring,
@@ -150,1325 +1066,409 @@ from mathlib.Prelude.Algebra use
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
     NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
     NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalRingHomClass-to_mul_hom_class,
+    not_imp_not, smul_of_mul, ⊤, ifᶜ◌then◌else◌, ｛◌｝ˢ
+    obtain (Finset.Nonempty.unfold hζ) λ z hz. rw (← IsGalois.card-aut-eq-finrank K L,
+    obtain cy λ σ hσ.
+    one-smul, pow-mul, pow-one, smul-pow, smul_comm, smul_comm_class_self, sub-eq-zero, sub_self,
+    Polynomial.IsSplittingField.mk
+    pub adjoin_root_x_pow_sub_c_equiv-root :
+    pub adjoin_root_x_pow_sub_c_equiv_symm_eq-root :
+    pub adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective :
+    pub adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-fact_of_Irreducible :
+    pub adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one :
+    pub aut-Equiv-roots_of_unity-smul :
+    pub aut-Equiv-roots_of_unity_apply_root_of_split : ⦃nzn : NeZero n⦄ (σ : L ≃ₐ⟨ K ⟩ L)
+    pub aut-Equiv-ZMod_symm_apply_int_cast :
+    pub aut-Equiv-ZMod_symm_apply_nat_cast :
+    pub aut_adjoin_root_x_pow_sub_c_equiv-left_inv : ⦃nzn : NeZero n⦄
+    pub aut_adjoin_root_x_pow_sub_c_equiv-right_inv : ⦃nzn : NeZero n⦄
+    pub aut_adjoin_root_x_pow_sub_c_equiv-root : ⦃nzn : NeZero n⦄ (η : ↥ (roots_of_unity n K))
+    pub aut_adjoin_root_x_pow_sub_c_equiv_symm_smul :
+    pub aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root : (η : ↥ (roots_of_unity n K))
+    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use ne-zero
+    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use fold
+    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use X-pow-sub-C
+    pub from mathlib.Algebra.Polynomial.RingDivision.Polynomial.Irreducible use X-sub-C
+    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use
+    pub from mathlib.Algebra.Ring.Parity.Nat.Odd use mul
+    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, «unfold»
+    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
+    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use Odd-of_ne-two, dvd_of_dvd-pow
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use dvd-Prime_iff_eq, ne-one, ne-zero
+    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.Polynomial.Irreducible use comp
+    pub from mathlib.FieldTheory.Separable.Polynomial.Separable use X-sub-C, prod-X-sub-C_iff'
+    pub from mathlib.FieldTheory.SplittingField.IsSplittingField.Polynomial.IsSplittingField use
+    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use gen_eigenspace
+    pub IsSplittingField-AdjoinRoot-X-pow-sub-C :
+    pub mod HasEigenvalue where
+    pub mod HasEigenvector where
+    pub X-pow-sub-C_of_Irreducible {ℓ} :
     Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded,
     RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
     RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class,
-    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    root-X-pow-sub-C-eq-zero_iff, root-X-pow-sub-C-ne-zero, root-X-pow-sub-C-ne-zero',
+    root-X-pow-sub-C-pow
+    roots_of_unity-val-mk_of_pow_eq-coe
+    roots_of_unity_equiv_of_primitive_roots_symm_apply,
     Semifield-to_division_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
+    SemilatticeSup-to_partial_order, Set, Surjective, WithBot, classical, classical_eq, eq-top_iff,
     Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
     Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, Subgroup-coded, Subgroup-partial_order, Subgroup-set_like,
+    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    Subgroup-distrib_mul_action_subtype_mem, Subgroup-smul_comm_class_left
     Subgroup-set_like-sort, Subgroup-subgroup_class, Subgroup-to_group,
     SubgroupClass-to_submonoid_class, Submodule-set_like, SubmonoidClass-to_monoid,
+    SubNegZeroMonoid-to_neg_zero_class, Subgroup-coded, Subgroup-partial_order, Subgroup-set_like,
     SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid,
     SubtractionMonoid-to_sub_neg_zero_monoid, Units-coded, Units-comm_group, Units-group,
+    unfoldable pub adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity :
+    unfoldable pub aut-Equiv-roots_of_unity :
+    unfoldable pub aut-Equiv-ZMod : ⦃nzn : NeZero n⦄ {ζ : K} (hζ : IsPrimitiveRoot ζ n)
+    unfoldable pub aut_adjoin_root_x_pow_sub_c :
+    unfoldable pub aut_adjoin_root_x_pow_sub_c_equiv : ⦃nzn : NeZero n⦄
+    unfoldable pub aut_adjoin_root_x_pow_sub_c_hom :
+    unfoldable pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use HasUnifEigenvectorᵖ
+    unfolding AddEquiv.symm AddEquiv.to_multiplicative_right Equiv.refl Equiv.subtype_equiv
+    unfolding adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
+    unfolding adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
+    unfolding adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity DFunLike.coe MulEquiv.symm
+    unfolding Algebra.of_id DFunLike.coe RingHomClass.to_ring_hom adjoin_root_x_pow_sub_c_equiv
+    unfolding DFunLike.coe aut_adjoin_root_x_pow_sub_c_equiv
+    unfolding DFunLike.coe Polynomial.aeval Polynomial.aeval_equiv Polynomial.eval₂_alg_hom
+    unfolding Finset.Nonemptyᵖ
+    unfolding InjOnᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
     Units-mul_one_class, ZPow-to_pow, algebra_map, distrib_of_semiring, div-mul_cancel₀, div-pow,
-    div_self, dvd-mul_of_dvd_right, dvd-mul_right, dvd-pow, dvd_rfl, is_domain_of_semifield,
-    map-eq-zero_iff, map-mul, map-one, map-pow, map-sub, map-zero, mul-div_cancel_right₀, mul-pow,
-    mul-smul, mul_comm, mul_zero_one_class_of_semiring, neg-neg, neg-one-mul, one-mul, one-pow,
-    one-smul, pow-mul, pow-one, smul-pow, smul_comm, smul_comm_class_self, sub-eq-zero, sub_self,
+    val-roots_of_unity_equiv_of_primitive_roots_apply_coe
+    where
+    where
+    with_ends, zmods
+    X-pow-sub-C-Irreducible_of_Prime, ne-zero_of_Irreducible-X-pow-sub-C,
+    X-pow-sub-C_of_Irreducible {K} {n} hζ a H =
     zero-sub, zpow-nat_cast, ℕ↑, ℤ↑, ∏∈, 𝐗, ↑ℤ◌, ◌[X], ◌→*◌, ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌≃*◌, ◌≃ₐ⟨◌⟩◌, 𝐂◌
-from mathlib.Prelude.Base use
-    Coded, El, H, Mul, U, ap, ap₂, by_em, dec, enc, fun_ext⁻, in_all, in_all₅, in_eq, in_ex,
-    in_refl, obtain, out_eq, out_ex, refl, subst, suppose_not, sym, via, ℕ, ℤ, ↔_mp, ↔_mpr, ∀ᵖ, ∀₂ᵖ,
+    {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a)) (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} (hζ : Finset.Nonempty (primitive_roots n K))
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {n : ℕ} {ζ : R}
+    {α a : K} where
+    }
+    → finrank K L ≡ n
+    → Polynomial.IsSplittingField K L (𝐗 ^ finrank K L - 𝐂 a)
+    → ∃ λ (α : L). α ^ finrank K L ∈ Set.range ⟦ algebra_map K L ⟧ × K ⦅ α ⦆ ≡ ⊤
+    → 𝐗 ^ n - 𝐂 a ≡ ∏∈ (Finset.range n) λ i. 𝐗 - 𝐂 (ζ ^ i * α)
     ∃, ∃ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌,
     ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
-    EquivLike-to_fun_like, Fact, Finset-set_like, Finsupp-fun_like-coe, InjOnᵖ, Injective,
-    LeftInverse, Multiset-has_membership, OrderBot-to_bot, OrderTop-to_top, RightInverse,
-    SemilatticeSup-to_partial_order, Set, Surjective, WithBot, classical, classical_eq, eq-top_iff,
-    ge_of_eq, ite, ite-eq_left, ite-eq_right, le_trans, lt_of_le_of_ne, ne_of_gt, ne_of_lt,
-    not_imp_not, smul_of_mul, ⊤, ifᶜ◌then◌else◌, ｛◌｝ˢ
-from mathlib.RingTheory.AdjoinRoot use
-    AdjoinRoot, AdjoinRoot-algebra, AdjoinRoot-coded, AdjoinRoot-comm_ring, AdjoinRoot-field
-use mathlib.RingTheory.AdjoinRoot.AdjoinRoot
-use mathlib.RingTheory.Algebraic.Integral.IsAlgebraic
-use mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.Localization.FractionRing use
-    FractionRing, FractionRing-faithful_smul, FractionRing-field
-from mathlib.RingTheory.RootsOfUnity.Basic use
-    mem-roots_of_unity', roots_of_unity, roots_of_unity-mk_of_pow_eq,
-    roots_of_unity-val-mk_of_pow_eq-coe
-from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use
-    IsPrimitiveRoot, mem-primitive_roots, primitive_roots, roots_of_unity_equiv_of_primitive_roots,
-    roots_of_unity_equiv_of_primitive_roots_symm_apply,
-    val-roots_of_unity_equiv_of_primitive_roots_apply_coe
-use mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot
-from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
-use mathlib.RingTheory.SimpleRing.Basic.RingHom
-from std.List use [], ◌∷◌
-mod AddEquiv where
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm
-  unfoldable pub from mathlib.Algebra.Group.Equiv.TypeTags.AddEquiv use to_multiplicative_right
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use mul_apply
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.AlgHom use map-adjoin, range-eq-top
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use id
-pub mod Algebra where
+    ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄
+    ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄
+    ⦃algKL : Algebra K L⦄ ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄
+    ⦃cycKL : IsCyclic (L ≃ₐ⟨ K ⟩ L)⦄
+  -- An arbitrary choice of ⁿ√a in the splitting field of `𝐗 ^ n - 𝐂 a`.
+  -- form `𝐗 ^ n - 𝐂 a` in `K [X]` iff L = K[α] for some αⁿ ∈ K.
+  -- of `L` with K[n√a].
+  -- Suppose L/K is a finite extension of dimension `n`, and `K` contains a primitive`n`-th root of
+  -- Suppose L/K is the splitting field of `𝐗 ^ n - 𝐂 a`, then a choice of ⁿ√a gives an equivalence
+  -- unity. Then L/K is cyclic iff `L` is a splitting field of some irreducible polynomial of the
+  abbrev pub root_of_splits_x_pow_sub_c {κ} :
+  adjoin-root-eq-top_of_IsSplittingField {K} hζ H hα = sym (
+  adjoin-root-eq-top_of_IsSplittingField {K} {n} hζ {a} H {L} {α} hα =
+  adjoin_root_x_pow_sub_c_equiv {L} {n} {a} ⦃sfK⦄ {α} hζ H hα =
+  aut_adjoin_root_x_pow_sub_c-root {n} a η =
+  mod _ (n : ℕ) (a : K) where
+  mod _ {n : ℕ} (hζ : Finset.Nonempty (primitive_roots n K)) {a : K}
+  mod _ {n : ℕ} {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a)) where
+  mod _ {κ} (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
+  mod _ {κ} {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a)) (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+  mod _ {κ} {n : ℕ} (hζ : Finset.Nonempty (primitive_roots n K)) {a : K}
+  norm-root-X-pow-sub-C {a} hn =
+  of_IsSplittingField-X-pow-sub-C hζ H L = obtain (Finset.Nonempty.unfold hζ) λ z hz.
+  of_IsSplittingField-X-pow-sub-C hζ {a} H L =
+  pub adjoin-root-eq-top_of_IsSplittingField {ℓ κ} :
+  pub adjoin-root-eq-top_of_IsSplittingField {ℓ κ} :
+  pub aut_adjoin_root_x_pow_sub_c-root : {n : ℕ} (a : K) (η : ↥ (roots_of_unity n K))
   pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use mul_apply
   pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, adjoin_mono, map-top
-  pub from mathlib.RingTheory.Norm.Basic.Algebra use PowerBasis-norm-gen-eq-coeff-zero-minpoly
-  pub from mathlib.RingTheory.Norm.Defs.Algebra use norm
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use gi
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-mod Even where
-  pub from mathlib.Algebra.Group.Even.Even use zero
-mod Field where
-  pub from mathlib.Algebra.Field.Defs.Field use to_semifield
-  pub from mathlib.RingTheory.LocalRing.Basic.Field use is_local_ring
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod_congr
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, «unfold»
-
-pub mod IntermediateField where
-  pub from mathlib.FieldTheory.Galois.Basic.IntermediateField use
-      fixed_field, fixed_field-bot, mem-fixed_field_iff, mem-fixing_subgroup_iff
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField use
-      adjoin_simple_to_subalgebra_of_IsAlgebraic, eq-adjoin_of_eq-Algebra-adjoin
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField use
-      adjoin-finrank, finrank-top'
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      adjoin, mem-adjoin_simple_self, mem-bot, top-to_subalgebra
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use gi
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use copy
-
-pub mod Irreducible where
-  pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use enc
-
-pub mod IsCyclic where
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsCyclic use of_Surjective
-
-pub mod IsGalois where
-  pub from mathlib.FieldTheory.Galois.Basic.IsGalois use
-      card-aut-eq-finrank, fixed_field-fixing_subgroup, fixed_field-top,
-      of_Separable_splitting_Field
-
-mod List where
-  pub from mathlib.Data.List.Tfae.List use Tfae
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
-
-  pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
-
-  pub mod Tfae where
-    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
-
-mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
-
-  pub mod End where
-    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use gen_eigenspace
-    unfoldable pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use HasUnifEigenvectorᵖ
-
-    pub mod HasEigenvalue where
-      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvalue use
-          exists_HasEigenvector
-      pub from mathlib.LinearAlgebra.Eigenspace.Minpoly.Module.End.HasEigenvalue use of_IsRoot
-
-    pub mod HasEigenvector where
-      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvector use pow_apply
-
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, id
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.MonoidHom use to_hom_units
-
-mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use apply_symm_apply, injective, surjective
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm, to_monoid_hom, trans
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.MulEquiv use subgroup_congr
-
-mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
-  pub from mathlib.Data.Multiset.MapFold.Multiset use map, map-map, mem-map
-
-mod Nat where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.AlgHom use map-adjoin, range-eq-top
   pub from mathlib.Algebra.Arithmetic.Nat use pos_iff_ne-zero, pos_of_ne-zero
   pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod_congr
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
   pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zeroᵖ
-  pub from mathlib.Algebra.Ring.Parity.Nat use not-Even_iff_Odd
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card-ZMod, card_congr
-
-  pub mod Odd where
-    pub from mathlib.Algebra.Ring.Parity.Nat.Odd use mul
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use Odd-of_ne-two, dvd_of_dvd-pow
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use dvd-Prime_iff_eq, ne-one, ne-zero
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod NeZero where
+  pub from mathlib.Algebra.Field.Defs.Field use to_semifield
+  pub from mathlib.Algebra.Group.Action.Units.Units use smul_def
+  pub from mathlib.Algebra.Group.Commute.Units.Units use val-of_pow_eq_one
+  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use apply_symm_apply, injective, surjective
+  pub from mathlib.Algebra.Group.Even.Even use zero
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, id
+  pub from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
+  pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use enc
+  pub from mathlib.Algebra.Group.Subgroup.Actions.Subgroup use smul_def
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use eq-bot_iff_forall
+  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use mem-zpowers_iff, zpowers
+  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, val-mul
+  pub from mathlib.Algebra.Group.Units.Hom.Units use val-zpow-eq-zpow-val
   pub from mathlib.Algebra.NeZero.NeZero use of_pos
   pub from mathlib.Algebra.Order.IsBotOne.NeZero use pos
-  pub from mathlib.Core.Data.NeZero.NeZero use mk
-
-pub mod Polynomial where
   pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval-C, aeval-X, aeval_def
   pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, coeff, coeff-C-zero, coeff-sub
   pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-X-pow
   pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      degree, degree-eq-nat_degree, nat_degree
   pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use degree-le_of_dvd
   pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      X-pow-sub-C-ne-zero, degree-X-pow-sub-C, nat_degree-X-pow-sub-C
   pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-Injective
   pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      C-comp, X-comp, eval, eval-X, eval-map, eval-one, eval-pow, eval-sub, eval₂, eval₂-C,
-      eval₂-X-pow, eval₂-sub, map, map-C, map-X, map-pow, map-prod, map-sub, pow-comp, sub-comp
   pub from mathlib.Algebra.Polynomial.Roots.Polynomial use
-      mem-nth_roots, mem-root_set_of_ne, nth_roots-eq_1, root_set
   pub from mathlib.Algebra.Polynomial.Splits.Polynomial use
-      Splits, eval-root_of_splits, root_of_splits
-  pub from mathlib.FieldTheory.Separable.Polynomial use Separable, separable-map
-  pub from mathlib.FieldTheory.SplittingField.IsSplittingField.Polynomial use
-      IsSplittingField, IsSplittingFieldᵖ
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂_ring_hom'
-  unfoldable pub from mathlib.Algebra.Polynomial.Roots.Polynomial use nth_roots
-
-  pub mod Irreducible where
-    pub from mathlib.Algebra.Polynomial.RingDivision.Polynomial.Irreducible use X-sub-C
-    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.Polynomial.Irreducible use comp
-
-  pub mod IsRoot where
-    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use fold
-
-  pub mod IsSplittingField where
-    pub from mathlib.FieldTheory.SplittingField.IsSplittingField.Polynomial.IsSplittingField use
-        adjoin-root_set, finite_dimensional, mk, splits
-
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use ne-zero
-    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use X-pow-sub-C
-
-  pub mod Separable where
-    pub from mathlib.FieldTheory.Separable.Polynomial.Separable use X-sub-C, prod-X-sub-C_iff'
-
-  pub mod Splits where
-    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use
-        adjoin-root_set-eq-range, eq-prod-roots_of_Monic, iff_card-roots
-
-mod Set where
+  pub from mathlib.Algebra.Ring.Parity.Nat use not-Even_iff_Odd
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Core.Data.NeZero.NeZero use mk
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
+  pub from mathlib.Data.List.Tfae.List use Tfae
+  pub from mathlib.Data.Multiset.MapFold.Multiset use map, map-map, mem-map
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ
   pub from mathlib.Data.Set.Image.Set use image-singleton
   pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Actions.Subgroup use smul_def
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use eq-bot_iff_forall
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use mem-zpowers_iff, zpowers
-
-mod Units where
-  pub from mathlib.Algebra.Group.Action.Units.Units use smul_def
-  pub from mathlib.Algebra.Group.Commute.Units.Units use val-of_pow_eq_one
-  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, val-mul
-  pub from mathlib.Algebra.Group.Units.Hom.Units use val-zpow-eq-zpow-val
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use lift_right
-
-mod Root where
-  pub from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} {ζ : K} (hζ : IsPrimitiveRoot ζ n)
-    {α a : K} where
-  pub X-pow-sub-C-Splits_of_IsPrimitiveRoot : (e : α ^ n ≡ a) → Polynomial.Splits (𝐗 ^ n - 𝐂 a)
-  X-pow-sub-C-Splits_of_IsPrimitiveRoot e = Polynomial.Splits.iff_card-roots.1 (
-      rw (← Polynomial.nth_roots-eq_1, IsPrimitiveRoot.card-nth_roots hζ,
-          Polynomial.nat_degree-X-pow-sub-C)
-        (ite-eq_left (in_ex α (in_eq e)) {e = 0}))
-
-  X-pow-sub-C-eq-prod' :
-      (hn : 0 < n) (e : α ^ n ≡ a) → 𝐗 ^ n - 𝐂 a ≡ ∏∈ (Finset.range n) λ i. 𝐗 - 𝐂 (ζ ^ i * α)
-  unfolding Finset.prod Finset.range Polynomial.nth_roots
-  X-pow-sub-C-eq-prod' hn e =
-      Polynomial.Splits.eq-prod-roots_of_Monic (X-pow-sub-C-Splits_of_IsPrimitiveRoot e)
-        (Polynomial.Monic.X-pow-sub-C a (ne_of_gt hn))
-      ∙ ap (λ s. Multiset.prod (Multiset.map (λ x. 𝐗 - 𝐂 x) s)) (IsPrimitiveRoot.nth_roots-eq hζ e)
-      ∙ ap Multiset.prod (Multiset.map-map _ _ _)
-
-pub X-pow-sub-C-eq-prod {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {n : ℕ} {ζ : R}
-    (hζ : IsPrimitiveRoot ζ n) {α a : R} (hn : 0 < n) (e : α ^ n ≡ a)
-    → 𝐗 ^ n - 𝐂 a ≡ ∏∈ (Finset.range n) λ i. 𝐗 - 𝐂 (ζ ^ i * α)
-X-pow-sub-C-eq-prod {R} {n} {ζ} hζ {α} hn e =
-    let f = algebra_map R (FractionRing R) in
-    let h = FaithfulSMul.algebra_map-Injective R (FractionRing R) in
-    Injective.unfold (Polynomial.map-Injective f h) _ _ (
-      Polynomial.map-sub f
-      ∙ ap₂ (λ p q. p - q) (Polynomial.map-pow f n ∙ ap (λ p. p ^ n) (Polynomial.map-X f))
-          (Polynomial.map-C f)
-      ∙ X-pow-sub-C-eq-prod' (IsPrimitiveRoot.map_of_Injective hζ h) hn
-          (sym (map-pow f α n) ∙ ap (λ x. ⟦ f ⟧ x) e)
-      ∙ sym (
-          Polynomial.map-prod f _ _
-          ∙ Finset.prod_congr refl λ i _.
-            Polynomial.map-sub f
-            ∙ ap₂ (λ p q. p - q) (Polynomial.map-X f)
-                (Polynomial.map-C f
-                  ∙ ap (λ x. 𝐂 x) (map-mul f _ _ ∙ ap (λ x. x * ⟦ f ⟧ α) (map-pow f ζ i)))))
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} where
-  pub X-pow-mul-sub-C-Irreducible :
-      {m : ℕ} {a : K} (hm : Irreducible (𝐗 ^ m - 𝐂 a))
-      (hn : Irreducible (𝐗 ^ n - 𝐂 (AdjoinRoot.root (𝐗 ^ m - 𝐂 a))))
-      → Irreducible (𝐗 ^ (n * m) - 𝐂 a)
-  X-pow-mul-sub-C-Irreducible {m} {a} hm hn =
-      subst Irreducible
-        (Polynomial.sub-comp
-          ∙ ap₂ ◌-◌
-              (Polynomial.pow-comp _ _ m ∙ ap (λ q. q ^ m) Polynomial.X-comp ∙ sym (pow-mul 𝐗 n m))
-              Polynomial.C-comp)
-        (Polynomial.Irreducible.comp hm (
-          subst (λ q. Irreducible (q - 𝐂 AdjoinRoot.root (𝐗 ^ m - 𝐂 a)))
-            (sym (
-              Polynomial.map-pow (AdjoinRoot.of (𝐗 ^ m - 𝐂 a)) n
-              ∙ ap (λ q. q ^ n) (Polynomial.map-X _)))
-            hn))
-
-  pub norm-root-X-pow-sub-C : {a : K} (hn : n ≢ 0)
-      → ⟦ Algebra.norm K {S = AdjoinRoot (𝐗 ^ n - 𝐂 a)} ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-        ≡ (- 𝟙) ^ n * - a
-  norm-root-X-pow-sub-C {a} hn =
-      let hf = Polynomial.X-pow-sub-C-ne-zero (Nat.pos_of_ne-zero hn) a in
-      ap (λ (x : AdjoinRoot (𝐗 ^ n - 𝐂 a)). ⟦ Algebra.norm K {S = AdjoinRoot (𝐗 ^ n - 𝐂 a)} ⟧ x)
-        (sym (AdjoinRoot.power_basis-gen hf))
-      ∙ Algebra.PowerBasis-norm-gen-eq-coeff-zero-minpoly (AdjoinRoot.power_basis hf)
-      ∙ ap₂ (λ (d : ℕ) (p : K [X]). (- 𝟙) ^ d * ⟦ Polynomial.coeff p ⟧ 0)
-          (AdjoinRoot.power_basis-dim hf ∙ Polynomial.nat_degree-X-pow-sub-C)
-          (AdjoinRoot.minpoly-power_basis-gen_of_Monic (Polynomial.Monic.X-pow-sub-C a hn) hf)
-      ∙ ap (λ (y : K). (- 𝟙) ^ n * y)
-          (Polynomial.coeff-sub (𝐗 ^ n) (𝐂 a) 0
-            ∙ ap₂ (λ (u v : K). u - v)
-                (Polynomial.coeff-X-pow n 0 ∙ ite-eq_right (λ h. hn (sym (dec h))) {t = 𝟙})
-                Polynomial.coeff-C-zero
-            ∙ zero-sub a)
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-  pub X-pow-sub-C-Irreducible_of_Odd :
-      {n : ℕ} (hn : Odd n) {a : K} (ha : (p : ℕ) → Nat.Prime p → p ∣ n → (b : K) → b ^ p ≢ a)
-      → Irreducible (𝐗 ^ n - 𝐂 a)
-  X-pow-sub-C-Irreducible_of_Odd {n} hn {a} ha = dec (
-      induction_on_primes
-        {motive = λ n. El (
-          ∀₂ᵖ λ (K : U {ℓ}).
-            let instance c = K.coded in
-            λ (i : Field K.carrier).
-              let instance j = i in
-              Oddᵖ n
-              →ᵖ ∀ᵖ λ (a : K.carrier).
-                ∀ᵖ (λ (p : ℕ). Nat.Primeᵖ p →ᵖ p ∣ᵖ n →ᵖ ∀ᵖ λ (b : K.carrier). b ^ p ≢ᵖ a)
-                →ᵖ Irreducibleᵖ (𝐗 ^ n - 𝐂 a))}
-        (in_all₅ λ _ _ h _ _. absurd (Nat.not-Even_iff_Odd.1 h Even.zero))
-        (in_all₅ λ K.
-          let instance c = K.coded in
-          λ i.
-            let instance j = i in
-            λ _ a _. rw (pow-one (𝐗 {R = K.carrier})) (enc (Polynomial.Irreducible.X-sub-C a)))
-        (λ p n hp IH. in_all₅ λ K.
-          let instance c = K.coded in
-          λ i.
-            let instance j = i in
-            λ h a ha.
-              let o = Nat.Odd.mul.0 h in
-              rw (mul_comm p n)
-                let r =
-                    X-pow-sub-C-Irreducible_of_Prime ⦃fK = i⦄ hp {a = a}
-                      (dec (ha ⬝ p ⬝ hp ⬝ dvd-mul_right p n)) in
-                  enc (
-                    X-pow-mul-sub-C-Irreducible ⦃fK = i⦄ {n = n} r
-                      let instance F = AdjoinRoot.field ⦃fK = i⦄ ⦃hf = Fact.mk (enc r)⦄ in
-                        let s = Algebra.norm K.carrier {S = AdjoinRoot (𝐗 ^ p - 𝐂 a)} in
-                        dec (
-                          IH
-                          ⬝ ⟨ AdjoinRoot (𝐗 ^ p - 𝐂 a) ⟩
-                          ⬝ F
-                          ⬝ o.1
-                          ⬝ AdjoinRoot.root (𝐗 ^ p - 𝐂 a)
-                          ⬝ in_all₅ λ q hq hqn b hb.
-                            ha
-                            ⬝ q
-                            ⬝ hq
-                            ⬝ dvd-mul_of_dvd_right {a = q} {b = n} (dec hqn) p
-                            ⬝ ⟦ s ⟧ b
-                            ⬝ (rw (← map-pow {H = K.carrier} s b q, out_eq hb,
-                                  norm-root-X-pow-sub-C ⦃fK = i⦄ {a = a} (Nat.Prime.ne-zero hp),
-                                  Odd.neg-pow ⦃mα = i.to_monoid⦄ o.0 𝟙, one-pow {M = K.carrier} p,
-                                  neg-one-mul (- a), neg-neg a)
-                                in_refl))))
-        n
-      ⬝ ⟨ K ⟩
-      ⬝ fK
-      ⬝ hn
-      ⬝ a
-      ⬝ enc ha)
-
-  pub X-pow-sub-C-Irreducible_iff_forall_Prime_of_Odd : {n : ℕ} (hn : Odd n) {a : K}
-      → Irreducible (𝐗 ^ n - 𝐂 a) ↔ ((p : ℕ) → Nat.Prime p → p ∣ n → (b : K) → b ^ p ≢ a)
-  X-pow-sub-C-Irreducible_iff_forall_Prime_of_Odd hn =
-      (λ e p hp hpn. pow-ne_of_Irreducible-X-pow-sub-C e hpn (Nat.Prime.ne-one hp),
-        X-pow-sub-C-Irreducible_of_Odd hn)
-
-  pub X-pow-sub-C-Irreducible_iff_of_Odd : {n : ℕ} (hn : Odd n) {a : K}
-      → Irreducible (𝐗 ^ n - 𝐂 a) ↔ ((d : ℕ) → d ∣ n → d ≢ 1 → (b : K) → b ^ d ≢ a)
-  X-pow-sub-C-Irreducible_iff_of_Odd hn = (λ e d. pow-ne_of_Irreducible-X-pow-sub-C e,
-      λ H. X-pow-sub-C-Irreducible_of_Odd hn λ p hp hpn. H p hpn (Nat.Prime.ne-one hp))
-
-  pub X-pow-sub-C-Irreducible_of_Prime-pow_of_ne-two :
-      {p : ℕ} (hp : Nat.Prime p) (hp' : p ≢ 2) (n : ℕ) {a : K} (ha : (b : K) → b ^ p ≢ a)
-      → Irreducible (𝐗 ^ p ^ n - 𝐂 a)
-  X-pow-sub-C-Irreducible_of_Prime-pow_of_ne-two {p} hp hp' n ha =
-      X-pow-sub-C-Irreducible_of_Odd (Odd.pow (Nat.Prime.Odd-of_ne-two hp hp')) λ q hq hq'.
-        let e : q ≡ p = (Nat.Prime.dvd-Prime_iff_eq hq hp).0 (Nat.Prime.dvd_of_dvd-pow hq hq') in
-        rw e ha
-
-  pub X-pow-sub-C-Irreducible_iff_of_Prime-pow_of_ne-two :
-      {p : ℕ} (hp : Nat.Prime p) (hp' : p ≢ 2) {n : ℕ} (hn : n ≢ 0) {a : K}
-      → Irreducible (𝐗 ^ p ^ n - 𝐂 a) ↔ ((b : K) → b ^ p ≢ a)
-  X-pow-sub-C-Irreducible_iff_of_Prime-pow_of_ne-two hp hp' {n} hn =
-      (λ e. pow-ne_of_Irreducible-X-pow-sub-C e (dvd-pow dvd_rfl hn) (Nat.Prime.ne-one hp),
-        X-pow-sub-C-Irreducible_of_Prime-pow_of_ne-two hp hp' n)
-
--- ### Galois Group of K[n√a]
--- We first develop the theory for a specific K[n√a], namely `AdjoinRoot (𝐗 ^ n - 𝐂 a)`. The main
--- result is the description of the Galois group: `aut_adjoin_root_x_pow_sub_c_equiv`.
-
-pub mod Polynomial where
+  pub from mathlib.FieldTheory.Galois.Basic.IntermediateField use
+  pub from mathlib.FieldTheory.Galois.Basic.IsGalois use
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField use
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField use
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
+  pub from mathlib.FieldTheory.Separable.Polynomial use Separable, separable-map
+  pub from mathlib.FieldTheory.SplittingField.IsSplittingField.Polynomial use
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsCyclic use of_Surjective
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
+  pub from mathlib.RingTheory.LocalRing.Basic.Field use is_local_ring
+  pub from mathlib.RingTheory.Norm.Basic.Algebra use PowerBasis-norm-gen-eq-coeff-zero-minpoly
+  pub from mathlib.RingTheory.Norm.Defs.Algebra use norm
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card-ZMod, card_congr
+  pub mod End where
+  pub mod Irreducible where
+  pub mod IsChain where
+  pub mod IsRoot where
+  pub mod IsSplittingField where
+  pub mod Monic where
+  pub mod Nonempty where
+  pub mod Odd where
+  pub mod Prime where
   pub mod Separable where
-    -- Also see `Polynomial.Separable.X-pow-sub-C-IsUnit`
-    pub X-pow-sub-C_of_Irreducible {ℓ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
-        (hζ : Finset.Nonempty (primitive_roots n K)) (a : K) (H : Root.Irreducible (𝐗 ^ n - 𝐂 a))
-        → Separable (𝐗 ^ n - 𝐂 a)
-    unfolding InjOnᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    X-pow-sub-C_of_Irreducible {K} {n} hζ a H =
-        let instance i = AdjoinRoot.field ⦃hf = Fact.mk (enc H)⦄ in
-        let hn = Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H) in
-        let f = algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) in
-        by_em (n ≡ 1) (λ e. rw (e, pow-one (𝐗 {R = K})) X-sub-C)
-          λ e. obtain (Finset.Nonempty.unfold hζ) λ _ z.
-            let p =
-              IsPrimitiveRoot.map_of_Injective (simp (mem-primitive_roots hn) at z)
-                (RingHom.injective f) in
-            let E =
-              map-sub f
-              ∙ ap₂ ◌-◌ (map-pow f n ∙ ap (λ q. q ^ n) (map-X f))
-                  (map-C f ∙ ap (λ g. 𝐂 (⟦ g ⟧ a)) (AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a)))
-              ∙ X-pow-sub-C-eq-prod p hn (root-X-pow-sub-C-pow n a) in
-            (separable-map f).0 (
-              subst Separable (sym E) (
-                prod-X-sub-C_iff'.1 (dec (
-                  IsPrimitiveRoot.InjOn-pow-mul p
-                    (root-X-pow-sub-C-ne-zero (lt_of_le_of_ne (dec hn) (Ne.symm e)) a)))))
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-  mod _ (n : ℕ) (a : K) where
-    pub aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root : (η : ↥ (roots_of_unity n K))
-        → Polynomial.eval₂
-            (RingHomClass.to_ring_hom (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a))))
-            (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-            (𝐗 ^ n - 𝐂 a)
-          ≐ 𝟘
-    unfolding DFunLike.coe Polynomial.aeval Polynomial.aeval_equiv Polynomial.eval₂_alg_hom
-        Polynomial.eval₂_ring_hom'
-    aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root η = in_eq (
-        map-sub (Polynomial.aeval {R = K} (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))) (𝐗 ^ n) (𝐂 a)
-        ∙ ap₂ ◌-◌ e1 (Polynomial.aeval-C (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) a)
-        ∙ sub_self _)
-      where
-        t : η.0.val ^ n ≡ 𝟙
-        t = (mem-roots_of_unity' _ _).0 η.1
-
-        e1 :
-            ⟦ Polynomial.aeval {R = K} (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) ⟧ (𝐗 ^ n)
-            ≡ ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧ a
-        e1 =
-            map-pow (Polynomial.aeval {R = K} (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))) (𝐗 {R = K})
-              n
-            ∙ ap (λ y. y ^ n)
-                (Polynomial.aeval-X (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                  ∙ Algebra.smul_def η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)))
-            ∙ mul-pow _ _ n
-            ∙ ap₂ ◌*◌
-                (sym (map-pow (algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a))) η.0.val n)
-                  ∙ ap (λ y. ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧ y) t
-                  ∙ map-one {M = K} (algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a))))
-                (root-X-pow-sub-C-pow n a
-                  ∙ sym (
-                      ap (λ (g : K →+* AdjoinRoot (𝐗 ^ n - 𝐂 a)). ⟦ g ⟧ a)
-                        (AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a))))
-            ∙ one-mul _
-
-    -- The natural embedding of the roots of unity of `K` into Gal(K[ⁿ√a]/K), by sending η ↦ (ⁿ√a ↦
-    -- η • ⁿ√a). Also see `aut_adjoin_root_x_pow_sub_c` for the version valued in algebra
-    -- equivalences.
-    unfoldable pub aut_adjoin_root_x_pow_sub_c_hom :
-        ↥ (roots_of_unity n K) →* AdjoinRoot (𝐗 ^ n - 𝐂 a) →ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a)
-    aut_adjoin_root_x_pow_sub_c_hom = record {
-      to_one_hom = record {
-        to_fun = λ η.
-            AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a) (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
-              (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-              (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root η);
-        map_one'' =
-            unfold AlgHom.id DFunLike.coe in
-            in_eq (AdjoinRoot.AlgHom-ext (
-              AdjoinRoot.lift_alg_hom-root _ _ _ (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root 𝟙)
-              ∙ one-smul K _));
-      };
-      map_mul'' =
-          unfold DFunLike.coe in
-          λ ε η.
-            let r : (e : ↥ (roots_of_unity n K))
-                → ⟦ AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a)
-                      (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
-                      (e.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                      (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root e) ⟧
-                    (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                  ≡ e.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a) =
-              λ e.
-                AdjoinRoot.lift_alg_hom-root _ _ _
-                  (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root e) in
-            let h : ⟦ AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a)
-                    (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
-                    (ε.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                    (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root ε) ⟧
-                  (η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                ≡ η.0.val
-                  • ⟦ AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a)
-                        (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
-                        (ε.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                        (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root ε) ⟧
-                      (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) =
-              map-smul
-                ⦃mahF = mathlib.GroupTheory.GroupAction.Hom.DistribMulActionSemiHomClass-to_mul_action_semi_hom_class
-                  ⦃i = mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgSemiHomClass-to_distrib_mul_action_semi_hom_class
-                    {φ = MonoidHom.id K}⦄⦄
-                (AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a) (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
-                  (ε.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                  (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root ε))
-                η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) in
-            in_eq (AdjoinRoot.AlgHom-ext (
-              r (ε * η)
-              ∙ ap (λ (c : K). c • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) (Units.val-mul ε.0 η.0)
-              ∙ mul-smul ε.0.val η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-              ∙ smul_comm ε.0.val η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-              ∙ sym (
-                  AlgHom.mul_apply _ _ _
-                  ∙ ap
-                      (λ x.
-                        ⟦ AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a)
-                            (Algebra.of_id K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
-                            (ε.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                            (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root ε) ⟧
-                          x)
-                      (r η)
-                  ∙ h
-                  ∙ ap (η.0.val •◌) (r ε))));
-    }
-
-    -- The natural embedding of the roots of unity of `K` into Gal(K[ⁿ√a]/K), by sending η ↦ (ⁿ√a ↦
-    -- η • ⁿ√a). This is an isomorphism when `K` contains a primitive root of unity. See
-    -- `aut_adjoin_root_x_pow_sub_c_equiv`.
-    unfoldable pub aut_adjoin_root_x_pow_sub_c :
-        ↥ (roots_of_unity n K) →* (AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-    aut_adjoin_root_x_pow_sub_c =
-        MonoidHom.comp
-          (MulEquiv.to_monoid_hom (AlgEquiv.alg_hom_units_equiv K (AdjoinRoot (𝐗 ^ n - 𝐂 a))))
-          (MonoidHom.to_hom_units aut_adjoin_root_x_pow_sub_c_hom)
-
-  pub aut_adjoin_root_x_pow_sub_c-root : {n : ℕ} (a : K) (η : ↥ (roots_of_unity n K))
-      → ⟦ ⟦ aut_adjoin_root_x_pow_sub_c n a ⟧ η ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-        ≡ η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
-  unfolding AlgEquiv.alg_hom_units_equiv DFunLike.coe MonoidHom.to_hom_units MulEquiv.to_monoid_hom
-      Units.lift_right aut_adjoin_root_x_pow_sub_c aut_adjoin_root_x_pow_sub_c_hom
-  aut_adjoin_root_x_pow_sub_c-root {n} a η =
-      AdjoinRoot.lift_alg_hom-root _ _ _ (aut_adjoin_root_x_pow_sub_c_hom-eval₂-smul-root n a η)
-
-  mod _ {n : ℕ} {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a)) where
-    pub adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective :
-        Injective ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧
-    adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective =
-        RingHom.injective
-          ⦃ntS = (Field.is_local_ring (AdjoinRoot (𝐗 ^ n - 𝐂 a))
-            ⦃fK = AdjoinRoot.field ⦃hf = Fact.mk (enc H)⦄⦄).to_nontrivial⦄
-          (algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)))
-
-    pub adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-fact_of_Irreducible :
-        Fact (Irreducibleᵖ (𝐗 ^ n - 𝐂 a))
-    adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-fact_of_Irreducible = Fact.mk (enc H)
-
-    pub adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one :
-        (σ : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-        → let instance iH = adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-fact_of_Irreducible in
-          (ifᶜ a ≡ᵖ 𝟘
-              then 𝟙
-              else ⟦ σ ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) / AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-            ^ n
-          ≐ 𝟙
-    adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one σ =
-        let instance f = Fact.mk (enc H) in
-        by_em (El (a ≡ᵖ 𝟘))
-          (λ h. in_eq (ap (λ x. x ^ n) (ite-eq_left {h = classical} h) ∙ one-pow n))
-          λ h.
-            let P : AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ^ n ≡ ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a =
-              root-X-pow-sub-C-pow n a in
-            let q : ⟦ σ ⟧ (⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a) ≡ ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a =
-              rw (← AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a)) (AlgEquiv.commutes σ a) in
-            in_eq (
-              ap (λ x. x ^ n) (ite-eq_right {h = classical} h)
-              ∙ div-pow _ _ n
-              ∙ ap (λ x. x / AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ^ n)
-                  (sym (map-pow σ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) n) ∙ ap ⟦ σ ⟧ P ∙ q)
-              ∙ ap (λ y. ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a / y) P
-              ∙ div_self λ z. h (enc ((map-eq-zero_iff _ (RingHom.injective _)).0 z)))
-
-  mod _ {n : ℕ} (hζ : Finset.Nonempty (primitive_roots n K)) {a : K}
-      (H : Irreducible (𝐗 ^ n - 𝐂 a)) where
-    -- The inverse function of `aut_adjoin_root_x_pow_sub_c` if `K` has all roots of unity.
-    -- See `aut_adjoin_root_x_pow_sub_c_equiv`.
-    unfoldable pub adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity :
-        ⦃nzn : NeZero n⦄ (σ : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-        → ↥ (roots_of_unity n K)
-    adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity σ =
-        let instance iH : Fact (Irreducibleᵖ (𝐗 ^ n - 𝐂 a)) = Fact.mk (enc H) in
-        let instance iH' = Fact.mk (Irreducible.enc (𝐗 ^ n - 𝐂 a) H) in
-        ⟦ MulEquiv.symm (
-            roots_of_unity_equiv_of_primitive_roots
-              ⦃domS = is_domain_of_semifield
-                ⦃fR = Field.to_semifield ⦃fK = AdjoinRoot.field ⦃hf = Fact.mk (enc H)⦄⦄⦄⦄
-              (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective H) hζ) ⟧
-          (roots_of_unity-mk_of_pow_eq
-            (ifᶜ a ≡ᵖ 𝟘
-              then 𝟙
-              else ⟦ σ ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) / AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-            (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one H σ))
-
-    pub aut_adjoin_root_x_pow_sub_c_equiv-left_inv : ⦃nzn : NeZero n⦄
-        → LeftInverse adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
-            (aut_adjoin_root_x_pow_sub_c n a).to_fun
-    unfolding adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
-    aut_adjoin_root_x_pow_sub_c_equiv-left_inv = enc main
-      where
-        symm_eq :
-            {M N : Type ℓ} ⦃cM : Coded M⦄ ⦃cN : Coded N⦄ ⦃mM : Mul M⦄ ⦃mN : Mul N⦄ (e : M ≃* N)
-            (x : M) (y : N)
-            → y ≡ ⟦ e ⟧ x
-            → ⟦ MulEquiv.symm e ⟧ y ≡ x
-        symm_eq e x y q =
-            Injective.unfold (MulEquiv.injective e) _ _ (MulEquiv.apply_symm_apply e y ∙ q)
-
-        mk_val :
-            {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (ζ : M) {k : ℕ} ⦃hk : NeZero k⦄
-            (h : ζ ^ k ≐ 𝟙)
-            → (roots_of_unity-mk_of_pow_eq ζ h).0.val ≡ ζ
-        mk_val ζ h = roots_of_unity-val-mk_of_pow_eq-coe ζ h
-
-        n_one : a ≡ 𝟘 → n ≡ 1
-        n_one ha = suppose_not λ hn. ne-zero_of_Irreducible-X-pow-sub-C' hn H ha
-
-        root_ne : a ≢ 𝟘 → AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ≢ 𝟘
-        root_ne ha = root-X-pow-sub-C-ne-zero' (NeZero.pos n) ha
-
-        key : {L : Type ℓ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ (s r x : L) → s ≡ x * r → r ≢ 𝟘 → s / r ≡ x
-        key s r x e hr = ap (λ t. t / r) e ∙ mul-div_cancel_right₀ x hr
-
-        one_val : (η : ↥ roots_of_unity n K) → a ≡ 𝟘 → η.0.val ≡ 𝟙
-        one_val η ha =
-            sym (pow-one _)
-            ∙ subst (λ k. η.0.val ^ k ≡ 𝟙) (n_one ha) ((mem-roots_of_unity' n η.0).0 η.1)
-
-        gen :
-            (η : ↥ roots_of_unity n K)
-            (σ : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-            → ⟦ σ ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) ≡ η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
-            → adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity σ ≡ η
-        gen η σ hσ = symm_eq _ η _ (
-            Subtype.ext (Units.ext (
-              mk_val _ _
-              ∙ by_em (a ≡ 𝟘)
-                  (λ ha.
-                    ite-eq_left {h = classical} (in_eq ha)
-                    ∙ sym (
-                        val-roots_of_unity_equiv_of_primitive_roots_apply_coe ⦃domS = _⦄ _ _ η
-                        ∙ ap (λ x. ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧ x) (one_val η ha)
-                        ∙ map-one _))
-                  λ ha.
-                    ite-eq_right {h = classical} (λ h. ha (out_eq h))
-                    ∙ key ⦃fL = AdjoinRoot.field ⦃hf = Fact.mk (enc H)⦄⦄ _ _ _
-                        (hσ ∙ Algebra.smul_def _ _) (root_ne ha)
-                    ∙ sym
-                        (val-roots_of_unity_equiv_of_primitive_roots_apply_coe ⦃domS = _⦄ _ _ η))))
-
-        eqσ : (η : ↥ roots_of_unity n K)
-            → ⟦ aut_adjoin_root_x_pow_sub_c n a ⟧ η ≡ (aut_adjoin_root_x_pow_sub_c n a).to_fun η
-        eqσ η = unfold DFunLike.coe in refl
-
-        main : (η : ↥ roots_of_unity n K)
-            → adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
-                ((aut_adjoin_root_x_pow_sub_c n a).to_fun η)
-              ≡ η
-        main η =
-            subst (λ σ. adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity σ ≡ η) (eqσ η)
-              (gen η _ (aut_adjoin_root_x_pow_sub_c-root a η))
-
-    pub aut_adjoin_root_x_pow_sub_c_equiv-right_inv : ⦃nzn : NeZero n⦄
-        → RightInverse adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
-            (aut_adjoin_root_x_pow_sub_c n a).to_fun
-    unfolding adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
-    aut_adjoin_root_x_pow_sub_c_equiv-right_inv = in_all λ e. in_eq (main e)
-      where
-        zc :
-            a ≡ 𝟘
-            → (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-            → 𝟙 * AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ≡ ⟦ e ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-        zc h e =
-            let hn : n ≡ 1 = not_imp_not.0 (λ hn. ne-zero_of_Irreducible-X-pow-sub-C' hn H) h in
-            let r : AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ≡ ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a =
-              sym (pow-one _)
-              ∙ ap (λ m. AdjoinRoot.root (𝐗 ^ n - 𝐂 a) ^ m) (sym hn)
-              ∙ root-X-pow-sub-C-pow n a in
-            let q : ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧ a
-                ≡ ⟦ AdjoinRoot.of (𝐗 ^ n - 𝐂 a) ⟧ a =
-              ap (λ g. ⟦ g ⟧ a) (AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a)) in
-            one-mul _ ∙ r ∙ sym q ∙ sym (AlgEquiv.commutes e a) ∙ ap (λ x. ⟦ e ⟧ x) (q ∙ sym r)
-
-        rest : (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-            → ⟦ algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) ⟧
-                  (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity e).0.val
-                * AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
-              ≡ ⟦ e ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-        rest e =
-            let instance f = Fact.mk (enc H) in
-            ap (◌* AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) (
-              roots_of_unity_equiv_of_primitive_roots_symm_apply
-                (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective H) hζ _)
-            ∙ ap (◌* AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) (
-                roots_of_unity-val-mk_of_pow_eq-coe _
-                  (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one H e))
-            ∙ by_em (El (a ≡ᵖ 𝟘))
-                (λ h.
-                  ap (◌* AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                    (ite-eq_left {h = Classical.dec_eq K a (Zero.to_of_nat0).of_nat} h)
-                  ∙ zc (out_eq h) e)
-                λ h.
-                  ap (◌* AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                    (ite-eq_right {h = Classical.dec_eq K a (Zero.to_of_nat0).of_nat} h)
-                  ∙ div-mul_cancel₀ _ (root-X-pow-sub-C-ne-zero' (NeZero.pos n) λ z. h (enc z))
-
-        step : (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-            → ⟦ AlgEquiv.to_alg_hom (
-                  (aut_adjoin_root_x_pow_sub_c n a).to_fun
-                    (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity e)) ⟧
-                (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-              ≡ ⟦ AlgEquiv.to_alg_hom e ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-        step e =
-            let p : ⟦ ⟦ aut_adjoin_root_x_pow_sub_c n a ⟧
-                    (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity e) ⟧
-                  (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-                ≡ ⟦ e ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) =
-              aut_adjoin_root_x_pow_sub_c-root a _ ∙ Algebra.smul_def _ _ ∙ rest e in
-            unfold AlgEquiv.to_alg_hom DFunLike.coe in p
-
-        main : (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-            → (aut_adjoin_root_x_pow_sub_c n a).to_fun
-                (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity e)
-              ≡ e
-        main e =
-            Injective.unfold AlgEquiv.coe-to_alg_hom-Injective _ _ (AdjoinRoot.AlgHom-ext (step e))
-
-    -- The equivalence between the roots of unity of `K` and Gal(K[ⁿ√a]/K).
-    unfoldable pub aut_adjoin_root_x_pow_sub_c_equiv : ⦃nzn : NeZero n⦄
-        → ↥ (roots_of_unity n K) ≃* (AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-    aut_adjoin_root_x_pow_sub_c_equiv =
-        let x = aut_adjoin_root_x_pow_sub_c n a in
-        record {
-          to_equiv =
-              Equiv.mk x.to_fun adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity
-                aut_adjoin_root_x_pow_sub_c_equiv-left_inv
-                aut_adjoin_root_x_pow_sub_c_equiv-right_inv;
-          map_mul'' = x.map_mul'';
-        }
-
-    pub aut_adjoin_root_x_pow_sub_c_equiv-root : ⦃nzn : NeZero n⦄ (η : ↥ (roots_of_unity n K))
-        → ⟦ ⟦ aut_adjoin_root_x_pow_sub_c_equiv ⟧ η ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-          ≡ η.0.val • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
-    unfolding DFunLike.coe aut_adjoin_root_x_pow_sub_c_equiv
-    aut_adjoin_root_x_pow_sub_c_equiv-root η = aut_adjoin_root_x_pow_sub_c-root a η
-
-    pub aut_adjoin_root_x_pow_sub_c_equiv_symm_smul :
-        ⦃nzn : NeZero n⦄ (σ : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a))
-        → (⟦ MulEquiv.symm aut_adjoin_root_x_pow_sub_c_equiv ⟧ σ).0 • AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
-          ≡ ⟦ σ ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-    unfolding adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity DFunLike.coe MulEquiv.symm
-        aut_adjoin_root_x_pow_sub_c_equiv roots_of_unity-mk_of_pow_eq
-    aut_adjoin_root_x_pow_sub_c_equiv_symm_smul σ =
-        let instance fct = Fact.mk (enc H) in
-        let r = AdjoinRoot.root (𝐗 ^ n - 𝐂 a) in
-        let d = classical_eq a 𝟘 in
-        let C : ite (a ≡ᵖ 𝟘) ⦃h = d⦄ 𝟙 (⟦ σ ⟧ r / r) * r ≡ ⟦ σ ⟧ r =
-          by_em (a ≡ 𝟘)
-            (λ z.
-              let e = (root-X-pow-sub-C-eq-zero_iff H).1 z in
-              ap (◌* r) (ite-eq_left {h = d} (in_eq z))
-              ∙ one-mul r
-              ∙ e
-              ∙ sym (ap (λ x. ⟦ σ ⟧ x) e ∙ map-zero {M = AdjoinRoot (◌-◌ (◌^◌ (𝐗) n) (𝐂◌ a))} σ))
-            λ ne.
-              ap (◌* r) (ite-eq_right {h = d} λ e. ne (out_eq e))
-              ∙ div-mul_cancel₀ _ λ e. ne ((root-X-pow-sub-C-eq-zero_iff H).0 e) in
-        Algebra.smul_def {R = K} _ r
-        ∙ ap (◌* r) (
-            roots_of_unity_equiv_of_primitive_roots_symm_apply
-              {f = algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a))}
-              (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-algebra_map-Injective H) hζ _
-            ∙ Units.val-of_pow_eq_one _ _
-                (adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-root-ratio-pow-eq-one H σ) _)
-        ∙ C
-
-    -- ### Galois Group of `Polynomial.IsSplittingField K L (X ^ n - C a)`
-
-    pub IsSplittingField-AdjoinRoot-X-pow-sub-C :
-        let instance iH = adjoin_root_x_pow_sub_c_equiv_to_roots_of_unity-fact_of_Irreducible H in
-        Polynomial.IsSplittingField K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) (𝐗 ^ n - 𝐂 a)
-    IsSplittingField-AdjoinRoot-X-pow-sub-C =
-        let instance fct = Fact.mk (enc H) in
-        let hp : 0 < n = Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H) in
-        let g = algebra_map K (AdjoinRoot (𝐗 ^ n - 𝐂 a)) in
-        let e : Polynomial.map g (𝐗 ^ n - 𝐂 a) ≡ 𝐗 ^ n - 𝐂 (⟦ g ⟧ a) =
-          Polynomial.map-sub g
-          ∙ ap₂ (λ x y. x - y) (Polynomial.map-pow g n ∙ ap (λ q. q ^ n) (Polynomial.map-X g))
-              (Polynomial.map-C g) in
-        Polynomial.IsSplittingField.mk
-          (subst Polynomial.Splits (sym e) (
-            obtain (Finset.Nonempty.unfold hζ) λ ζ h.
-              X-pow-sub-C-Splits_of_IsPrimitiveRoot
-                (IsPrimitiveRoot.map_of_Injective ((mem-primitive_roots hp).0 h)
-                  (RingHom.injective g))
-                (root-X-pow-sub-C-pow n a
-                  ∙ ap (λ f. ⟦ f ⟧ a) (sym (AdjoinRoot.algebra_map-eq (𝐗 ^ n - 𝐂 a))))))
-          (in_eq (eq-top_iff.1 (
-              subst
-                (λ t.
-                  t ≤ Algebra.adjoin K
-                    (Polynomial.root_set (𝐗 ^ n - 𝐂 a) (AdjoinRoot (𝐗 ^ n - 𝐂 a))))
-                AdjoinRoot.AdjoinRoot-eq-top
-                (Algebra.adjoin_mono (Set.singleton-subset_iff.1 (
-                    (Polynomial.mem-root_set_of_ne (Polynomial.X-pow-sub-C-ne-zero hp a)).1 (
-                      Polynomial.aeval_def _ _
-                      ∙ ap (λ f. Polynomial.eval₂ f (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) (𝐗 ^ n - 𝐂 a))
-                          (AdjoinRoot.algebra_map-eq _)
-                      ∙ AdjoinRoot.eval₂-root _)))))))
-
-  -- Suppose L/K is the splitting field of `𝐗 ^ n - 𝐂 a`, then a choice of ⁿ√a gives an equivalence
-  -- of `L` with K[n√a].
-  unfoldable pub adjoin_root_x_pow_sub_c_equiv {κ} :
-      {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ {n : ℕ} {a : K}
-      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ {α : L}
-      (hζ : Finset.Nonempty (primitive_roots n K)) (H : Irreducible (𝐗 ^ n - 𝐂 a))
-      (hα : α ^ n ≐ ⟦ algebra_map K L ⟧ a)
-      → AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ L
-  unfolding Algebra.of_id DFunLike.coe RingHomClass.to_ring_hom
-  adjoin_root_x_pow_sub_c_equiv {L} {n} {a} ⦃sfK⦄ {α} hζ H hα =
-      let f = AdjoinRoot.lift_alg_hom (𝐗 ^ n - 𝐂 a) (Algebra.of_id K L) α (
-        in_eq (
-          simp (Polynomial.eval₂-sub, Polynomial.eval₂-X-pow, out_eq hα, Polynomial.eval₂-C,
-            sub_self {G = L} _))) in
-      AlgEquiv.of_bijective f
-        let instance hf = Fact.mk (enc H) in
-          let s = IsSplittingField-AdjoinRoot-X-pow-sub-C hζ H in
-          Bijective.fold (RingHom.injective (RingHomClass.to_ring_hom f),
-            (AlgHom.range-eq-top f).0 (
-              sym (
-                (Polynomial.Splits.adjoin-root_set-eq-range
-                    (Polynomial.IsSplittingField.splits _ _ ⦃sfK = s⦄) _).1
-                  (Polynomial.IsSplittingField.adjoin-root_set _ _ ⦃sfK = s⦄))
-              ∙ Polynomial.IsSplittingField.adjoin-root_set L _))
-
-  mod _ {κ} {n : ℕ} (hζ : Finset.Nonempty (primitive_roots n K)) {a : K}
-      (H : Irreducible (𝐗 ^ n - 𝐂 a)) {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ {α : L}
-      (hα : α ^ n ≐ ⟦ algebra_map K L ⟧ a) where
-    pub adjoin_root_x_pow_sub_c_equiv-root :
-        ⟦ adjoin_root_x_pow_sub_c_equiv hζ H hα ⟧ (AdjoinRoot.root (𝐗 ^ n - 𝐂 a)) ≡ α
-    unfolding Algebra.of_id DFunLike.coe RingHomClass.to_ring_hom adjoin_root_x_pow_sub_c_equiv
-    adjoin_root_x_pow_sub_c_equiv-root = rw AlgEquiv.coe-of_bijective (
-        AdjoinRoot.lift_alg_hom-root _ _ α (
-          rw (Polynomial.eval₂-sub, Polynomial.eval₂-X-pow _ α, Polynomial.eval₂-C _ α, out_eq hα)
-            (in_eq (sub_self _))))
-
-    pub adjoin_root_x_pow_sub_c_equiv_symm_eq-root :
-        ⟦ AlgEquiv.symm (adjoin_root_x_pow_sub_c_equiv hζ H hα) ⟧ α ≡ AdjoinRoot.root (𝐗 ^ n - 𝐂 a)
-    adjoin_root_x_pow_sub_c_equiv_symm_eq-root =
-        Injective.unfold (AlgEquiv.injective (adjoin_root_x_pow_sub_c_equiv hζ H hα)) _ _
-          (AlgEquiv.apply_symm_apply _ α ∙ sym adjoin_root_x_pow_sub_c_equiv-root)
-
-pub mod Algebra where
-  pub adjoin-root-eq-top_of_IsSplittingField {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
-      (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
-      {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ {α : L}
-      (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a)
-      → adjoin K ｛ α ｝ˢ ≡ ⊤
-  adjoin-root-eq-top_of_IsSplittingField {K} {n} hζ {a} H {L} {α} hα =
-      Injective.unfold
-        (Subalgebra.map-Injective
-          (subst Injective (sym (AlgEquiv.coe-to_alg_hom e)) (AlgEquiv.injective e)))
-        _ _
-        (AlgHom.map-adjoin (AlgEquiv.to_alg_hom e) _
-          ∙ ap (adjoin K) (
-              Set.image-singleton
-              ∙ ap (λ x. ｛ x ｝ˢ)
-                  (fun_ext⁻ (AlgEquiv.coe-to_alg_hom e) α
-                    ∙ adjoin_root_x_pow_sub_c_equiv_symm_eq-root hζ H (in_eq hα)))
-          ∙ AdjoinRoot.AdjoinRoot-eq-top
-          ∙ sym (
-              (AlgHom.range-eq-top _).1
-                (subst Surjective (sym (AlgEquiv.coe-to_alg_hom e)) (AlgEquiv.surjective e)))
-          ∙ sym (map-top _))
-    where
-      e : L ≃ₐ⟨ K ⟩ AdjoinRoot (𝐗 ^ n - 𝐂 a)
-      e = AlgEquiv.symm (adjoin_root_x_pow_sub_c_equiv hζ H (in_eq hα))
-
-pub mod IntermediateField where
-  pub adjoin-root-eq-top_of_IsSplittingField {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
-      (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
-      {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ {α : L}
-      (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a)
-      → K ⦅ α ⦆ ≡ ⊤
-  unfolding Algebra.gi copy gi Subalgebra.copy
-  adjoin-root-eq-top_of_IsSplittingField {K} hζ H hα = sym (
-      eq-adjoin_of_eq-Algebra-adjoin K _ ⊤
-        (sym (Algebra.adjoin-root-eq-top_of_IsSplittingField hζ H hα)))
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} where
-  -- An arbitrary choice of ⁿ√a in the splitting field of `𝐗 ^ n - 𝐂 a`.
-  abbrev pub root_of_splits_x_pow_sub_c {κ} :
-      (hn : 0 < n) (a : K) (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄
-      → L
-  root_of_splits_x_pow_sub_c hn a L =
-      Polynomial.root_of_splits (Polynomial.IsSplittingField.splits L (𝐗 ^ n - 𝐂 a)) (
-        via (↔_mp Nat.pos_iff_ne-zero hn) (
-          simp (Polynomial.map-sub, Polynomial.map-pow, Polynomial.map-X, Polynomial.map-C,
-            Polynomial.degree-X-pow-sub-C hn, Nat.cast-eq-zeroᵖ {R = WithBot ℕ} {n = _})))
-
+  pub mod Separable where
+  pub mod Splits where
+  pub mod Tfae where
+  pub norm-root-X-pow-sub-C : {a : K} (hn : n ≢ 0)
+  pub of_IsSplittingField-X-pow-sub-C {ℓ κ} :
+  pub of_IsSplittingField-X-pow-sub-C {ℓ κ} :
   pub root_of_splits_x_pow_sub_c-pow {κ} :
-      (a : K) (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ ⦃nzn : NeZero n⦄
-      → root_of_splits_x_pow_sub_c (NeZero.pos n) a L ^ n ≡ ⟦ algebra_map K L ⟧ a
+  pub tfae {ℓ κ} :
+  pub X-pow-mul-sub-C-Irreducible :
+  pub X-pow-sub-C-Irreducible_iff_forall_Prime_of_Odd : {n : ℕ} (hn : Odd n) {a : K}
+  pub X-pow-sub-C-Irreducible_iff_of_Odd : {n : ℕ} (hn : Odd n) {a : K}
+  pub X-pow-sub-C-Irreducible_iff_of_Prime-pow_of_ne-two :
+  pub X-pow-sub-C-Irreducible_of_Odd :
+  pub X-pow-sub-C-Irreducible_of_Prime-pow_of_ne-two :
+  pub X-pow-sub-C-Splits_of_IsPrimitiveRoot : (e : α ^ n ≡ a) → Polynomial.Splits (𝐗 ^ n - 𝐂 a)
+  pub X-pow-sub-C_of_root-adjoin-eq-top {ℓ κ} :
+  root_of_splits_x_pow_sub_c hn a L =
   root_of_splits_x_pow_sub_c-pow a L = sub-eq-zero.0 (
-      rw (Polynomial.eval-map (algebra_map K L), Polynomial.eval₂-sub (algebra_map K L),
-          Polynomial.eval₂-X-pow (algebra_map K L), Polynomial.eval₂-C (algebra_map K L))
-        at
-        (Polynomial.eval-root_of_splits (Polynomial.IsSplittingField.splits L (𝐗 ^ n - 𝐂 a)) (
-          via (Nat.pos_iff_ne-zero.0 (NeZero.pos n)) (
-            simp (Polynomial.map-sub, Polynomial.map-pow, Polynomial.map-X, Polynomial.map-C,
-              Polynomial.degree-X-pow-sub-C (NeZero.pos n),
-              Nat.cast-eq-zeroᵖ {R = WithBot ℕ} {n = _})))))
-
-  mod _ {κ} (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
-      (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ where
-    -- Suppose L/K is the splitting field of `𝐗 ^ n - 𝐂 a`, then Gal(L/K) is isomorphic to the roots
-    -- of unity in `K` if `K` contains all of them. Note that this does not depend on a choice of
-    -- ⁿ√a.
-    unfoldable pub aut-Equiv-roots_of_unity :
-        ⦃nzn : NeZero n⦄ → (L ≃ₐ⟨ K ⟩ L) ≃* ↥ (roots_of_unity n K)
-    aut-Equiv-roots_of_unity =
-        MulEquiv.trans
-          (AlgEquiv.aut_congr (AlgEquiv.symm
-              (adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)))))
-          (MulEquiv.symm (aut_adjoin_root_x_pow_sub_c_equiv hζ H))
-
-    pub aut-Equiv-roots_of_unity_apply_root_of_split : ⦃nzn : NeZero n⦄ (σ : L ≃ₐ⟨ K ⟩ L)
-        → ⟦ σ ⟧ (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
-          ≡ ⟦ aut-Equiv-roots_of_unity ⟧ σ • root_of_splits_x_pow_sub_c (NeZero.pos n) a L
-    aut-Equiv-roots_of_unity_apply_root_of_split σ =
-        obtain (Surjective.unfold (MulEquiv.surjective (MulEquiv.symm aut-Equiv-roots_of_unity)) σ)
-          λ η hη.
-            subst
-              (λ (τ : L ≃ₐ⟨ K ⟩ L).
-                ⟦ τ ⟧ (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
-                ≡ ⟦ aut-Equiv-roots_of_unity ⟧ τ • root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
-              hη
-              (b η
-                ∙ ap (λ ζ. ζ • root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
-                    (sym (MulEquiv.apply_symm_apply aut-Equiv-roots_of_unity η)))
-      where
-        s : (e : AdjoinRoot (𝐗 ^ n - 𝐂 a) ≃ₐ⟨ K ⟩ L) (c : K) (x : AdjoinRoot (𝐗 ^ n - 𝐂 a))
-            → ⟦ e ⟧ (c • x) ≡ c • ⟦ e ⟧ x
-        s e c x =
-            ap ⟦ e ⟧ (Algebra.smul_def c x)
-            ∙ map-mul e _ x
-            ∙ ap (◌* ⟦ e ⟧ x) (AlgEquiv.commutes e c)
-            ∙ sym (Algebra.smul_def c (⟦ e ⟧ x))
-
-        g : (η : ↥ (roots_of_unity n K))
-            → ⟦ adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)) ⟧ (
-                ⟦ ⟦ aut_adjoin_root_x_pow_sub_c_equiv hζ H ⟧ η ⟧ (
-                  ⟦ AlgEquiv.symm (
-                      adjoin_root_x_pow_sub_c_equiv hζ H
-                        (in_eq (root_of_splits_x_pow_sub_c-pow a L))) ⟧
-                    (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)))
-              ≡ η • root_of_splits_x_pow_sub_c (NeZero.pos n) a L
-        g η =
-            let e : η • root_of_splits_x_pow_sub_c (NeZero.pos n) a L
-                ≡ η.0.val • root_of_splits_x_pow_sub_c (NeZero.pos n) a L =
-              Subgroup.smul_def η (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
-              ∙ Units.smul_def η.0 (root_of_splits_x_pow_sub_c (NeZero.pos n) a L) in
-            ap
-              (λ y.
-                ⟦ adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)) ⟧
-                  (⟦ ⟦ aut_adjoin_root_x_pow_sub_c_equiv hζ H ⟧ η ⟧ y))
-              (adjoin_root_x_pow_sub_c_equiv_symm_eq-root hζ H
-                (in_eq (root_of_splits_x_pow_sub_c-pow a L)))
-            ∙ ap ⟦ adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)) ⟧
-                (aut_adjoin_root_x_pow_sub_c_equiv-root hζ H η)
-            ∙ s (adjoin_root_x_pow_sub_c_equiv hζ H (in_eq (root_of_splits_x_pow_sub_c-pow a L)))
-                η.0.val (AdjoinRoot.root (𝐗 ^ n - 𝐂 a))
-            ∙ ap (η.0.val •◌) (
-                adjoin_root_x_pow_sub_c_equiv-root hζ H
-                  (in_eq (root_of_splits_x_pow_sub_c-pow a L)))
-            ∙ sym e
-
-        b : (η : ↥ (roots_of_unity n K))
-            → ⟦ ⟦ MulEquiv.symm aut-Equiv-roots_of_unity ⟧ η ⟧
-                (root_of_splits_x_pow_sub_c (NeZero.pos n) a L)
-              ≡ η • root_of_splits_x_pow_sub_c (NeZero.pos n) a L
-        b η =
-            unfold AlgEquiv.aut_congr AlgEquiv.symm AlgEquiv.trans DFunLike.coe Equiv.trans
-              MulEquiv.symm MulEquiv.trans RingEquiv.symm RingEquiv.trans
-              Up.KummerExtension.aut-Equiv-roots_of_unity in
-            g η
-
-    pub aut-Equiv-roots_of_unity-smul :
-        {α : L} (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a) ⦃nzn : NeZero n⦄ (σ : L ≃ₐ⟨ K ⟩ L)
-        → ⟦ aut-Equiv-roots_of_unity ⟧ σ • α ≡ ⟦ σ ⟧ α
-    aut-Equiv-roots_of_unity-smul {α} hα ⦃nzn⦄ σ = obtain (Finset.Nonempty.unfold hζ) λ ζ hζ'.
-        let nzn = NeZero.pos n in
-        let p =
-          IsPrimitiveRoot.map_of_Injective {f = algebra_map K L} ((mem-primitive_roots nzn).0 hζ')
-            (RingHom.injective (algebra_map K L)) in
-        obtain
-          (Multiset.mem-map.0 (
-            rw (IsPrimitiveRoot.nth_roots-eq p (root_of_splits_x_pow_sub_c-pow a L)) at
-              ((Polynomial.mem-nth_roots nzn).1 hα)))
-          λ i (h1, e).
-            let r = root_of_splits_x_pow_sub_c (NeZero.pos n) a L in
-            let g = ⟦ aut-Equiv-roots_of_unity ⟧ σ in
-            let e' : ⟦ algebra_map K L ⟧ ζ ^ i * r ≡ α = e in
-            let e2 : ζ ^ i • r ≡ α =
-              Algebra.smul_def (ζ ^ i) r ∙ rw (map-pow (algebra_map K L) ζ i) e' in
-            let h3 : ⟦ σ ⟧ (ζ ^ i • r) ≡ ζ ^ i • ⟦ σ ⟧ r =
-              out_eq (AlgEquiv.to_linear_equiv-map-smul' σ (ζ ^ i) r)
-              ∙ unfold DFunLike.coe in refl in
-            subst (λ (x : L). g • x ≡ ⟦ σ ⟧ x) e2
-              (smul_comm g (ζ ^ i) r
-                ∙ ap (λ x. ζ ^ i • x) (sym (aut-Equiv-roots_of_unity_apply_root_of_split σ))
-                ∙ sym h3)
-
-  mod _ {κ} {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a)) (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ where
-    -- Suppose L/K is the splitting field of `𝐗 ^ n - 𝐂 a`, and `ζ` is an `n`-th primitive root of
-    -- unity in `K`, then Gal(L/K) is isomorphic to `ZMod n`.
-    unfoldable pub aut-Equiv-ZMod : ⦃nzn : NeZero n⦄ {ζ : K} (hζ : IsPrimitiveRoot ζ n)
-        → (L ≃ₐ⟨ K ⟩ L) ≃* Multiplicative (ZMod n)
-    unfolding Finset.Nonemptyᵖ
-    aut-Equiv-ZMod {ζ} hζ =
-        MulEquiv.trans
-          (aut-Equiv-roots_of_unity
-            (in_ex ζ (
-              ↔_mpr
-                (mem-primitive_roots (Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H)))
-                hζ))
-            H L)
-          (MulEquiv.trans
-            (MulEquiv.subgroup_congr (in_eq (sym (IsPrimitiveRoot.zpowers-eq
-                (IsPrimitiveRoot.is_unit-unit' (ne-zero_of_Irreducible-X-pow-sub-C H) hζ)))))
-            (⟦ AddEquiv.to_multiplicative_right
-                {G = ↥ (
-                  Subgroup.zpowers (IsUnit.unit'
-                    (IsPrimitiveRoot.is_unit hζ (ne-zero_of_Irreducible-X-pow-sub-C H))))}
-                {H = ZMod n} ⟧
-              (AddEquiv.symm (IsPrimitiveRoot.zmod_equiv_zpowers
-                  (IsPrimitiveRoot.is_unit-unit' (ne-zero_of_Irreducible-X-pow-sub-C H) hζ)))))
-
-    pub aut-Equiv-ZMod_symm_apply_int_cast :
-        {α : L} (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a) ⦃nzn : NeZero n⦄ {ζ : K}
-        (hζ : IsPrimitiveRoot ζ n) (m : ℤ)
-        → ⟦ ⟦ MulEquiv.symm (aut-Equiv-ZMod hζ) ⟧ (Multiplicative.of_add· (ℤ↑ m)) ⟧ α ≡ ζ ^ m • α
-    unfolding AddEquiv.symm AddEquiv.to_multiplicative_right Equiv.refl Equiv.subtype_equiv
-        Equiv.subtype_equiv_prop Equiv.trans MulEquiv.subgroup_congr MulEquiv.symm MulEquiv.trans
-        aut-Equiv-ZMod
-    aut-Equiv-ZMod_symm_apply_int_cast {α} hα {ζ} hζ m =
-        let hn0 = ne-zero_of_Irreducible-X-pow-sub-C H in
-        let hz =
-          Finset.Nonempty.fold (∣ (ζ, (mem-primitive_roots (Nat.pos_of_ne-zero hn0)).1 hζ) ∣₁) in
-        let uu = IsPrimitiveRoot.is_unit-unit' hn0 hζ in
-        let w = IsUnit.unit' (IsPrimitiveRoot.is_unit hζ hn0) in
-        let q : w.val ^ m ≡ ζ ^ m =
-          ap (λ x. x ^ m) (IsUnit.val-unit' (IsPrimitiveRoot.is_unit hζ hn0)) in
-        let e0 : Multiplicative.unwrap (⟦ Multiplicative.of_add {α = ZMod n} ⟧ (ℤ↑ m)) ≡ ℤ↑ m =
-          unfold Multiplicative.wrap in refl in
-        let p : (⟦ Additive.to_mul {α = ↥ (Subgroup.zpowers w)} ⟧ (
-              ⟦ IsPrimitiveRoot.zmod_equiv_zpowers uu ⟧
-                (Multiplicative.unwrap (⟦ Multiplicative.of_add {α = ZMod n} ⟧ (ℤ↑ m))))).0.val
-            ≡ ζ ^ m =
-          unfold Additive Additive.unwrap Additive.wrap in
-          ap (λ z. (⟦ Additive.to_mul {α = ↥ (Subgroup.zpowers w)} ⟧ z).0.val)
-            (ap (λ y. ⟦ IsPrimitiveRoot.zmod_equiv_zpowers uu ⟧ y) e0
-              ∙ IsPrimitiveRoot.zmod_equiv_zpowers_apply_coe_int uu m)
-          ∙ Units.val-zpow-eq-zpow-val w m
-          ∙ q in
-        sym (
-          aut-Equiv-roots_of_unity-smul hz H L hα
-            (⟦ MulEquiv.symm (aut-Equiv-ZMod hζ) ⟧ (⟦ Multiplicative.of_add {α = ZMod n} ⟧ (ℤ↑ m))))
-        ∙ ap (λ r. r • α) (MulEquiv.apply_symm_apply (aut-Equiv-roots_of_unity hz H L) _)
-        ∙ ap (λ k. k • α) p
-
-    pub aut-Equiv-ZMod_symm_apply_nat_cast :
-        {α : L} (hα : α ^ n ≡ ⟦ algebra_map K L ⟧ a) ⦃nzn : NeZero n⦄ {ζ : K}
-        (hζ : IsPrimitiveRoot ζ n) (m : ℕ)
-        → ⟦ ⟦ MulEquiv.symm (aut-Equiv-ZMod hζ) ⟧ (Multiplicative.of_add· (ℕ↑ m)) ⟧ α ≡ ζ ^ m • α
-    aut-Equiv-ZMod_symm_apply_nat_cast {α} hα {ζ} hζ m =
-        subst
-          (λ z. ⟦ ⟦ MulEquiv.symm (aut-Equiv-ZMod hζ) ⟧ (Multiplicative.of_add· z) ⟧ α ≡ ζ ^ m • α)
-          (Int.cast-nat_cast m)
-          (aut-Equiv-ZMod_symm_apply_int_cast hα hζ (↑ℤ m) ∙ ap (λ t. t • α) (zpow-nat_cast ζ m))
-
-pub mod IsCyclic where
-  pub of_IsSplittingField-X-pow-sub-C {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
-      (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
-      (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄ ⦃nzn : NeZero n⦄
-      → IsCyclic (L ≃ₐ⟨ K ⟩ L)
-  of_IsSplittingField-X-pow-sub-C hζ H L = obtain (Finset.Nonempty.unfold hζ) λ z hz.
-      of_Surjective
-        (MulEquiv.symm (
-          aut-Equiv-ZMod H L (
-            (mem-primitive_roots (Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H))).0
-              hz)))
-        (MulEquiv.surjective _)
-
-pub mod IsGalois where
-  pub of_IsSplittingField-X-pow-sub-C {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ}
-      (hζ : Finset.Nonempty (primitive_roots n K)) {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a))
-      (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-      ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄
-      → IsGalois K L
-  of_IsSplittingField-X-pow-sub-C hζ {a} H L =
-      of_Separable_splitting_Field (Polynomial.Separable.X-pow-sub-C_of_Irreducible hζ a H)
-
-pub finrank_of_IsSplittingField-X-pow-sub-C {ℓ κ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} (hζ : Finset.Nonempty (primitive_roots n K))
-    {a : K} (H : Irreducible (𝐗 ^ n - 𝐂 a)) (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-    ⦃algKL : Algebra K L⦄ ⦃sfK : Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)⦄
-    → finrank K L ≡ n
-finrank_of_IsSplittingField-X-pow-sub-C {K} {n} hζ {a} H L =
-    let instance fd = Polynomial.IsSplittingField.finite_dimensional L (𝐗 ^ n - 𝐂 a) in
-    let instance gl = IsGalois.of_IsSplittingField-X-pow-sub-C hζ H L in
-    let instance nz = NeZero.mk (ne-zero_of_Irreducible-X-pow-sub-C H) in
-    obtain (Finset.Nonempty.unfold hζ) λ z hz. rw (← IsGalois.card-aut-eq-finrank K L,
-      Nat.card_congr (
-        Equiv.trans
-          (aut-Equiv-ZMod H L (
-            (mem-primitive_roots (Nat.pos_of_ne-zero (ne-zero_of_Irreducible-X-pow-sub-C H))).0
-              hz)).to_equiv
-          Multiplicative.to_add),
-      Nat.card-ZMod n)
-
+  tfae K L hK =
+  unfoldable pub adjoin_root_x_pow_sub_c_equiv {κ} :
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use id
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use gi
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm, to_monoid_hom, trans
+  unfoldable pub from mathlib.Algebra.Group.Equiv.TypeTags.AddEquiv use to_multiplicative_right
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.MulEquiv use subgroup_congr
+  unfoldable pub from mathlib.Algebra.Group.Units.Hom.MonoidHom use to_hom_units
+  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use lift_right
+  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂_ring_hom'
+  unfoldable pub from mathlib.Algebra.Polynomial.Roots.Polynomial use nth_roots
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
+  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use gi
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use copy
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  unfolding Algebra.gi copy gi Subalgebra.copy
+  unfolding Algebra.of_id DFunLike.coe RingHomClass.to_ring_hom
+  unfolding AlgEquiv.alg_hom_units_equiv DFunLike.coe MonoidHom.to_hom_units MulEquiv.to_monoid_hom
+  unfolding Finset.prod Finset.range Polynomial.nth_roots
+  unfolding List.get_last List.get_last_d Set Set.range ◌∈ᵖ◌
+  where
+  X-pow-mul-sub-C-Irreducible {m} {a} hm hn =
+  X-pow-sub-C-eq-prod' :
+  X-pow-sub-C-eq-prod' hn e =
+  X-pow-sub-C-Irreducible_iff_forall_Prime_of_Odd hn =
+  X-pow-sub-C-Irreducible_iff_of_Odd hn = (λ e d. pow-ne_of_Irreducible-X-pow-sub-C e,
+  X-pow-sub-C-Irreducible_iff_of_Prime-pow_of_ne-two hp hp' {n} hn =
+  X-pow-sub-C-Irreducible_of_Odd {n} hn {a} ha = dec (
+  X-pow-sub-C-Irreducible_of_Prime-pow_of_ne-two {p} hp hp' n ha =
+  X-pow-sub-C-Splits_of_IsPrimitiveRoot e = Polynomial.Splits.iff_card-roots.1 (
+  X-pow-sub-C_of_root-adjoin-eq-top {K} {L} {a} {α} ha hα =
+--
+--
+--
+--
+--
+--
+--   = K[α] for some αⁿ ∈ K.
+--   `IsSplittingField-X-pow-sub-C_of_root-adjoin-eq-top`), then the Galois group is isomorphic to
+--   `roots_of_unity n K`, by sending σ ↦ σ α / α for α ^ n = a, and the inverse is given by μ ↦ (α
+--   a `d`-th power for `d ∣ n` and `d ≢ 1`.
+--   by i ↦ (α ↦ ζ^i • α).
+--   For `n ≡ p ^ k` an odd prime power, `X ^ n - C a` is irreducible iff `a` is not a `p`-th power.
+--   For `n` odd, `X ^ n - C a` is irreducible iff `a` is not a `p`-th power for all prime `p ∣ n`.
+--   is a splitting field of some irreducible polynomial of the form `𝐗 ^ n - 𝐂 a` in `K [X]` iff L
+--   unity, the Galois group is then isomorphic to `Multiplicative (ZMod n)` whose inverse is given
+--   ↦ μ • α).
+-- # Kummer Extensions
+-- ## Main result
+-- ## Other results
 -- ### Cyclic extensions of order `n` when `K` has all `n`-th roots of unity.
-
+-- ### Galois Group of K[n√a]
+-- - `aut-Equiv-roots_of_unity`: Given `Polynomial.IsSplittingField K L (𝐗 ^ n - 𝐂 a)` (perhaps via
+-- - `aut-Equiv-ZMod`: Furthermore, given an explicit choice `ζ` of a primitive `n`-th root of
+-- - `IsCyclic.tfae`: Suppose L/K is a finite extension of dimension `n` Then L/K is cyclic iff `L`
+-- - `X-pow-sub-C-Irreducible_iff_forall_Prime_of_Odd`:
+-- - `X-pow-sub-C-Irreducible_iff_of_Odd`: For `n` odd, `X ^ n - C a` is irreducible iff `a` is not
+-- - `X-pow-sub-C-Irreducible_iff_of_Prime-pow_of_ne-two`:
+-- Authors: Andrew Yang
+-- Copyright (c) 2023 Andrew Yang, Patrick Lutz. All rights reserved.
+-- Criteria for `X ^ n - C a` to be irreducible is given:
+-- cyclic of order `n`.
 -- If L/K is a cyclic extension of degree `n`, and `K` contains all `n`-th roots of unity, then L =
 -- K[α] for some α ^ n ∈ K.
-pub exists_root-adjoin-eq-top_of_IsCyclic {ℓ κ} :
-    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-    ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄
-    (hK : Finset.Nonempty (primitive_roots (finrank K L) K)) ⦃galKL : IsGalois K L⦄
-    ⦃cycKL : IsCyclic (L ≃ₐ⟨ K ⟩ L)⦄
-    → ∃ λ (α : L). α ^ finrank K L ∈ Set.range ⟦ algebra_map K L ⟧ × K ⦅ α ⦆ ≡ ⊤
+-- Kummer theory is about the classification of finite extensions of `L` whose Galois group is
+-- Let `K` be a field, `n` be an integer such that `K` contains a primitive `n`-th root of unity.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- result is the description of the Galois group: `aut_adjoin_root_x_pow_sub_c_equiv`.
+-- We first develop the theory for a specific K[n√a], namely `AdjoinRoot (𝐗 ^ n - 𝐂 a)`. The main
 exists_root-adjoin-eq-top_of_IsCyclic K L hK ⦃cycKL⦄ = obtain (Finset.Nonempty.unfold hK) λ ζ hζ.
-    obtain cy λ σ hσ.
-      main ζ ((mem-primitive_roots Module.finrank-pos).0 hζ) σ
-        λ g. Subgroup.mem-zpowers_iff.1 (Surjective.unfold hσ g)
-  where
-    cy : ∃ λ (σ : L ≃ₐ⟨ K ⟩ L). Surjective λ (k : ℤ). σ ^ k
-    cy = dec cycKL.exists_zpow_surjective'
-
-    main : (ζ : K)
-        → IsPrimitiveRoot ζ (finrank K L)
-        → (σ : L ≃ₐ⟨ K ⟩ L) → ((x : L ≃ₐ⟨ K ⟩ L) → x ∈ Subgroup.zpowers σ)
-        → ∃ λ (α : L).
-          α ^ finrank K L ∈ Set.range ⟦ algebra_map K L ⟧ × IntermediateField.adjoin K ｛ α ｝ˢ ≡ ⊤
-    main ζ hζ σ hσ =
-        obtain
-          (Module.End.HasEigenvalue.exists_HasEigenvector (Module.End.HasEigenvalue.of_IsRoot (
-            Polynomial.IsRoot.fold (
-              subst (λ p. Polynomial.eval ζ p ≡ 𝟘)
-                (sym (minpoly-AlgEquiv-to_linear_map σ (IsOfFinOrder.of_Finite σ)))
-                (simp (order_of-eq-card_of_forall_mem-zpowers hσ, IsGalois.card-aut-eq-finrank K L,
-                    Polynomial.eval-sub, Polynomial.eval-pow, Polynomial.eval-X)
-                  (ap (λ x. ζ ^ finrank K L - x)
-                      (ap (Polynomial.eval ζ) (map-one Polynomial.C) ∙ Polynomial.eval-one)
-                    ∙ sub-eq-zero.1 (IsPrimitiveRoot.pow-eq-one hζ)))))))
-          λ v hv.
-            let hv' : (n : ℕ) → ⟦ σ ^ n ⟧ v ≡ ζ ^ n • v = λ n.
-              rw (← AlgEquiv.to_linear_map_apply (σ ^ n) v, AlgEquiv.pow-to_linear_map σ n)
-                (Module.End.HasEigenvector.pow_apply hv n) in
-            let fx : (f : L ≃ₐ⟨ K ⟩ L) → ⟦ f ⟧ (v ^ finrank K L) ≡ v ^ finrank K L = λ f.
-              obtain ((Submonoid.mem-powers_iff f σ).0 (mem-powers_iff_mem-zpowers.1 (hσ f))) λ m e.
-                rw (← e, ← AlgEquiv.smul_def (σ ^ m) (v ^ finrank K L),
-                  smul-pow' (σ ^ m) v (finrank K L), AlgEquiv.smul_def (σ ^ m) v, hv' m,
-                  smul-pow (ζ ^ m) v (finrank K L), ← pow-mul ζ m (finrank K L),
-                  mul_comm m (finrank K L), pow-mul ζ (finrank K L) m,
-                  IsPrimitiveRoot.pow-eq-one hζ, one-pow m, one-smul K (v ^ finrank K L)) in
-            let hne : v ≢ 𝟘 = λ e.
-              (dec {P = v ∈ ⟦ Module.End.gen_eigenspace (AlgEquiv.to_linear_map σ) ζ ⟧ 𝟙 × ¬ v ≐ 𝟘}
-                  unfold Module.End.HasUnifEigenvectorᵖ in hv).1
-                (in_eq e) in
-            ∣ (v,
-              (IntermediateField.mem-bot.0 (
-                subst (λ S. v ^ finrank K L ∈ S) IsGalois.fixed_field-top
-                  ((IntermediateField.mem-fixed_field_iff ⊤ (v ^ finrank K L)).1 λ f _. fx f)),
-              sym (IsGalois.fixed_field-fixing_subgroup (IntermediateField.adjoin K ｛ v ｝ˢ))
-                ∙ ap IntermediateField.fixed_field (
-                    (Subgroup.eq-bot_iff_forall _).1 λ g hg.
-                      obtain
-                        ((Submonoid.mem-powers_iff g σ).0 (mem-powers_iff_mem-zpowers.1 (hσ g)))
-                        λ m e. rw (← e) (
-                          order_of-dvd_iff_pow-eq-one.0 (
-                            rw (order_of-eq-card_of_forall_mem-zpowers hσ,
-                                IsGalois.card-aut-eq-finrank K L)
-                              (IsPrimitiveRoot.dvd_of_pow-eq-one hζ m (
-                                Injective.unfold (smul_left_Injective K hne) (ζ ^ m) 𝟙 (
-                                  sym (hv' m)
-                                  ∙ rw (← e) at (
-                                      (IntermediateField.mem-fixing_subgroup_iff _ g).0 hg v
-                                        (IntermediateField.mem-adjoin_simple_self K v))
-                                  ∙ sym (one-smul K v)))))))
-                ∙ IntermediateField.fixed_field-bot)) ∣₁
-
-pub mod Irreducible where
-  pub X-pow-sub-C_of_root-adjoin-eq-top {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄ {a : K} {α : L}
-      (ha : α ^ finrank K L ≡ ⟦ algebra_map K L ⟧ a) (hα : K ⦅ α ⦆ ≡ ⊤)
-      → Irreducible (𝐗 ^ finrank K L - 𝐂 a)
-  X-pow-sub-C_of_root-adjoin-eq-top {K} {L} {a} {α} ha hα =
-      subst (λ p. Irreducible p)
-        (sym (
-          minpoly-unique K α (Polynomial.Monic.X-pow-sub-C a (Ne.symm (ne_of_lt hp)))
-            (Polynomial.aeval_def α (𝐗 ^ finrank K L - 𝐂 a)
-              ∙ Polynomial.eval₂-sub (algebra_map K L)
-              ∙ ap₂ ◌-◌ (Polynomial.eval₂-X-pow (algebra_map K L) α ∙ ha)
-                  (Polynomial.eval₂-C (algebra_map K L) α)
-              ∙ sub_self _)
-            λ q hq hq'.
-              le_trans (ge_of_eq h1)
-                (Polynomial.degree-le_of_dvd (minpoly-dvd K α hq') (Polynomial.Monic.ne-zero hq))))
-        (minpoly-irreducible hi)
-    where
-      hi : IsIntegral K α
-      hi = IsIntegral.of_Finite K α
-
-      hp : 0 < finrank K L
-      hp = Module.finrank-pos
-
-      h2 : Polynomial.nat_degree (minpoly K α) ≡ finrank K L
-      h2 =
-          sym (IntermediateField.adjoin-finrank hi)
-          ∙ ap
-              (λ (F : IntermediateField K L).
-                let instance iF = FieldTheoryIntermediateField.IntermediateField.to_field F in
-                let instance iA =
-                  FieldTheoryIntermediateField.IntermediateField.algebra' {R' = K} F in
-                finrank K (↥◌ ⦃d = FieldTheoryIntermediateField.IntermediateField.set_like-sort⦄ F))
-              hα
-          ∙ IntermediateField.finrank-top'
-
-      h1 : Polynomial.degree (minpoly K α) ≡ Polynomial.degree (𝐗 ^ finrank K L - 𝐂 a)
-      h1 =
-          Polynomial.degree-eq-nat_degree (minpoly-ne-zero hi)
-          ∙ ap (Nat.cast {R = WithBot ℕ}) h2
-          ∙ sym (Polynomial.degree-X-pow-sub-C hp a)
-
-pub IsSplittingField-X-pow-sub-C_of_root-adjoin-eq-top {ℓ κ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-    ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄
-    (hK : Finset.Nonempty (primitive_roots (finrank K L) K)) {a : K} {α : L}
-    (ha : α ^ finrank K L ≡ ⟦ algebra_map K L ⟧ a) (hα : K ⦅ α ⦆ ≡ ⊤)
-    → Polynomial.IsSplittingField K L (𝐗 ^ finrank K L - 𝐂 a)
+finrank_of_IsSplittingField-X-pow-sub-C {K} {n} hζ {a} H L =
+from mathlib.Algebra.Algebra.NonUnitalHom use
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra-coded, Subalgebra-partial_order
+from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
+from mathlib.Algebra.EuclideanDomain.Basic use EuclideanDomain-to_mul_div_cancel_class
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+from mathlib.Algebra.Group.Action.Basic use smul-pow'
+from mathlib.Algebra.Group.Action.Units use Units-smul_comm_class_left
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, Irreducible-encodes, Irreducibleᵖ
+from mathlib.Algebra.Group.Subgroup.Actions use
+from mathlib.Algebra.Group.Subgroup.Lattice use Subgroup-complete_lattice, Subgroup-has_bot
+from mathlib.Algebra.Group.TypeTags.Basic use Additive, Multiplicative
+from mathlib.Algebra.GroupWithZero.Action.Units use Units-distrib_mul_action
+from mathlib.Algebra.Module.Torsion.Free use smul_left_Injective
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Ring.Action.Basic use MulSemiringAction-to_mul_distrib_mul_action
+from mathlib.Algebra.Ring.Parity use Odd, Oddᵖ
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Data.ENat.Basic use ENat-has_one
+from mathlib.Data.Nat.Factorization.Induction use induction_on_primes
+from mathlib.Data.ZMod.Defs use ZMod
+from mathlib.FieldTheory.Galois.Basic use IsGalois, IsGalois-encodes, IsGalois-mere, IsGaloisᵖ
+from mathlib.FieldTheory.IntermediateField.Adjoin.Basic use AlgHom-finite
+from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use IntermediateField-complete_lattice, ◌⦅◌⦆
+from mathlib.FieldTheory.IntermediateField.Basic use
+from mathlib.FieldTheory.KummerPolynomial use
+from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-irreducible, minpoly-ne-zero
+from mathlib.FieldTheory.Minpoly.Field use
+from mathlib.FieldTheory.SplittingField.IsSplittingField use Polynomial-IsSplittingField-encodes
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.GroupTheory.OrderOfElement use mem-powers_iff_mem-zpowers, order_of-dvd_iff_pow-eq-one
+from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use is_cyclic_multiplicative
+from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs use ZMod-is_add_cyclic
+from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup use order_of-eq-card_of_forall_mem-zpowers
+from mathlib.Instances.Parts.Ring use
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul, Module-Free-self
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.RingTheory.AdjoinRoot use
+from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
+from mathlib.RingTheory.Localization.FractionRing use
+from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
+from mathlib.RingTheory.RootsOfUnity.Basic use
+from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use
+from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
+from std.List use [], ◌∷◌
 IsSplittingField-X-pow-sub-C_of_root-adjoin-eq-top {K} {L} hK {a} {α} ha hα =
-    Polynomial.IsSplittingField.mk
-      (rw (Polynomial.map-sub, Polynomial.map-pow, Polynomial.map-C,
-          Polynomial.map-X (algebra_map K L))
-        (obtain (Finset.Nonempty.unfold hK) λ z hz.
-          X-pow-sub-C-Splits_of_IsPrimitiveRoot
-            (IsPrimitiveRoot.map_of_Injective ((mem-primitive_roots Module.finrank-pos).0 hz)
-              (RingHom.injective (algebra_map K L)))
-            ha))
-      (in_eq (eq-top_iff.1 (
-          rw (← IntermediateField.top-to_subalgebra {F = K} {E = L}, ← hα,
-              IntermediateField.adjoin_simple_to_subalgebra_of_IsAlgebraic
-                (IsAlgebraic.of_Finite K α))
-            (Algebra.adjoin_mono (Set.singleton-subset_iff.1 (
-                (Polynomial.mem-root_set_of_ne
-                    (Polynomial.X-pow-sub-C-ne-zero Module.finrank-pos a)).1
-                  (rw (Polynomial.aeval_def α, Polynomial.eval₂-sub, Polynomial.eval₂-X-pow,
-                    Polynomial.eval₂-C, ha, sub_self))))))))
-
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} where
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} where
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} {ζ : K} (hζ : IsPrimitiveRoot ζ n)
+mod AddEquiv where
+mod AlgHom where
+mod Equiv where
+mod Even where
+mod Field where
+mod Finset where
+mod List where
+mod Module where
+mod MonoidHom where
+mod MulEquiv where
+mod Multiset where
+mod Nat where
+mod Ne where
+mod NeZero where
+mod Root where
+mod Set where
+mod Subgroup where
+mod Units where
+pub exists_root-adjoin-eq-top_of_IsCyclic {ℓ κ} :
+pub finrank_of_IsSplittingField-X-pow-sub-C {ℓ κ} :
+pub IsSplittingField-X-pow-sub-C_of_root-adjoin-eq-top {ℓ κ} :
+pub mod Algebra where
+pub mod Algebra where
+pub mod IntermediateField where
+pub mod IntermediateField where
+pub mod Irreducible where
+pub mod Irreducible where
 pub mod IsCyclic where
-  -- Suppose L/K is a finite extension of dimension `n`, and `K` contains a primitive`n`-th root of
-  -- unity. Then L/K is cyclic iff `L` is a splitting field of some irreducible polynomial of the
-  -- form `𝐗 ^ n - 𝐂 a` in `K [X]` iff L = K[α] for some αⁿ ∈ K.
-  pub tfae {ℓ κ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄
-      (hK : Finset.Nonempty (primitive_roots (finrank K L) K))
-      → List.Tfae [ IsGaloisᵖ K L ∧ᵖ IsCyclicᵖ (L ≃ₐ⟨ K ⟩ L),
-          ∃ᵖ λ (a : K).
-            Irreducibleᵖ (𝐗 ^ finrank K L - 𝐂 a)
-            ∧ᵖ Polynomial.IsSplittingFieldᵖ K L (𝐗 ^ finrank K L - 𝐂 a),
-          ∃ᵖ λ (α : L). α ^ finrank K L ∈ᵖ Set.range ⟦ algebra_map K L ⟧ ∧ᵖ K ⦅ α ⦆ ≡ᵖ ⊤ ]
-  unfolding List.get_last List.get_last_d Set Set.range ◌∈ᵖ◌
-  tfae K L hK =
-      let A = IsGalois K L × IsCyclic (L ≃ₐ⟨ K ⟩ L) in
-      let B = ∃ λ (a : K).
-        Irreducible (𝐗 ^ finrank K L - 𝐂 a)
-        × Polynomial.IsSplittingField K L (𝐗 ^ finrank K L - 𝐂 a) in
-      let D = ∃ λ (α : L).
-        α ^ finrank K L ∈ Set.range ⟦ algebra_map K L ⟧ × IntermediateField.adjoin K ｛ α ｝ˢ ≡ ⊤ in
-      let p : A → D =
-        λ (i, j). exists_root-adjoin-eq-top_of_IsCyclic K L hK ⦃galKL = i⦄ ⦃cycKL = j⦄ in
-      let q : D → B = λ x. obtain x λ α (l, hα). obtain (out_ex l) λ a ha. ∣ (a,
-        (Irreducible.X-pow-sub-C_of_root-adjoin-eq-top (sym (out_eq ha)) hα,
-        IsSplittingField-X-pow-sub-C_of_root-adjoin-eq-top hK (sym (out_eq ha)) hα)) ∣₁ in
-      let r : B → A = λ x. obtain x λ a (H, i).
-        (IsGalois.of_IsSplittingField-X-pow-sub-C hK H L ⦃sfK = i⦄,
-          of_IsSplittingField-X-pow-sub-C hK H L ⦃sfK = i⦄
-            ⦃nzn = NeZero.of_pos Module.finrank-pos⦄) in
-      List.Tfae.of_cycle
-        (List.IsChain.cons_cons (in_all λ h. enc (q (p (dec h))))
-          (List.IsChain.cons_cons (in_all λ h. enc (p (r (dec h)))) (List.IsChain.singleton _)))
-        λ h. enc (r (q (dec h)))
+pub mod IsCyclic where
+pub mod IsCyclic where
+pub mod IsGalois where
+pub mod IsGalois where
+pub mod Polynomial where
+pub mod Polynomial where
+pub X-pow-sub-C-eq-prod {ℓ} :
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
+use mathlib.Algebra.Group.Submonoid.Membership.Submonoid
+use mathlib.Algebra.Group.TypeTags.Basic.Additive
+use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Algebra.Ring.Parity.Odd
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Logic.Basic.Classical
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Data.Zero.Zero
+use mathlib.Data.Int.Cast.Basic.Int
+use mathlib.FieldTheory as Up
+use mathlib.FieldTheory.IntermediateField.Basic as FieldTheoryIntermediateField
+use mathlib.GroupTheory.OrderOfElement.IsOfFinOrder
+use mathlib.Logic.Function.Defs.Bijective
+use mathlib.RingTheory.AdjoinRoot.AdjoinRoot
+use mathlib.RingTheory.Algebraic.Integral.IsAlgebraic
+use mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral
+use mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot
+use mathlib.RingTheory.SimpleRing.Basic.RingHom
+X-pow-sub-C-eq-prod {R} {n} {ζ} hζ {α} hn e =

@@ -1,8 +1,113 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+                allowed = h.2 O below;
+                allowed = tt;
+                milestone = is_noticed z.0 z.1;
+                milestone = z.1;
+                owes = O;
+                owes = O;
+                source = first_sight z.0 z.1 z.3 refl;
+                source = paid_for ⦃awaitable = h.1⦄ z.0 z.3;
+                unheard = h.0;
+                unheard = unheard;
+              (record {
+              (record {
+              itself
+              itself
+              })
+              })
+            choosing _
+            choosing _
+            choosing _ (i.0, is_kept o, inr (unheard, tt, below_precedes o.futex), i.1) itself))
+          (heard news ∗ promise o true)
+          (promise o true ∗ reason news o.futex.level o.futex.credits)
+          for_each λ i.
+        (awaited_is_public o λ sole. let clash = sym paid ∙ sole in absurd (cc only clash))
+        (i.0, is_visible (suc access), inr (missed_unheard news access late, tt, λ _ _. tt), i.1)
+        itself
+        mono itself (
+        | inl unheard ↦
+        | inr h ↦
+      (O : List Obligation)
+      ]
+      choosing _
+      has_receipt o ▸ entailed (mono itself (either itself (for_each λ sole. absurd (shared sole))))
+      mono itself (mono itself (assuming _ _ _ (comm _ _ ⨾ e))) ⨾ elim z.2 [
+      {P : Assertion} (news : News) (me : ThreadId) (F : Assertion) (own : Patience) (level : ℕ)
+      → horizon_of news ≤ access
+      → i < credits
+      → IsBelow level O
+      → o.futex.sole ≡ none
+      → obligations me O ∗ F ⊢ P
+      → posted i m ⊢ reason news level credits
+      → public credits (is_visible (suc access)) ⊢ reason news level credits
+      → reason news level own.1 ∗ obligations me O ∗ F ⊢ excused me own news P
+      → Update ledger
+      → Update ledger (promise o true) (promise o true ∗ public o.futex.credits (is_kept o))
+      → ¬ (IsSole o)
+      → ¬ (Tells news (is_noticed i m))
+    (news : News) (access : ℕ) → horizon_of news ≤ access → ¬ (Tells news (is_visible (suc access)))
+    begin [ "both" ]
+    finish [ "promise", "paid" ] (
+    IsBelow, IsSole, Milestone, News, Obligation, Patience, Tells, is_kept, is_noticed, is_visible
+    let a = both.0 in (grind, both.1)
+    let a = within_horizon rest n h in let b = (horizon_grows m rest).1 in omega
+    let both : (leb n m.access ≡ true) × NoneBelow n rest = grind in
+    subst (λ k. k ≤ horizon_of (m ∷ rest)) (ap visible_count e) (horizon_grows m rest).0
+    unheard ← obtain "promise" itself
+    update [ "both" ] [ "promise" ] (promise_unheard _ _ news)
+    update [ "promise" ] [ "promise", "paid" ]
+    | no h ↦ first _ ⨾ visible_less _ _ omega
+    | yes h ↦ second _ ⨾ heard_horizon rest ⨾ visible_less _ _ omega
+    → n ≤ m.access × NoneBelow n rest
+    → NoneBelow n (m ∷ rest)
+    → visible_count m ≤ horizon_of (m ∷ rest) × horizon_of rest ≤ horizon_of (m ∷ rest)
+  -- Somebody still has to keep this promise.
+  -- The credit was spent after the news came.
+  -- The thread passed over this write.
+  ]
+  awaited_is_public : (o : Obligation)
+  awaited_is_public o shared =
+  excusing news me F own level O below e = for_each_beside _ _ λ z.
+  heard_horizon (_ ∷ rest) = second _ ⨾ heard_horizon rest
+  heard_horizon (is_visible n ∷ rest) = elim (dec_le n (horizon_of rest)) [
+  heard_horizon [] = nothing_visible
+  promise_reason o news paid = by do
+  pub excusing :
+  pub heard_horizon : (news : News) → heard news ⊢ visible (horizon_of news)
+  pub promise_reason : (o : Obligation) (news : News)
+  pub reason_objective : (news : News) (level credits : ℕ) → Objective (reason news level credits)
+  pub sight_reason : (news : News) (level credits i : ℕ) (m : Milestone)
+  pub stale_reason : (news : News) (level credits access : ℕ)
+  reason_objective news level credits = exists_objective λ z. reached_objective (is_noticed z.0 z.1)
+  sight_reason news level credits i m counts unheard = choosing _ (i, m, inl unheard, counts) itself
+  stale_reason news level credits access late = for_each λ i.
+  unfolding horizon_of
+  unfolding reason
+  unfolding reason
+  unfolding reason
+  unfolding reason
+  unfolding reason
+-- A write that was passed over wasn't heard to be visible.
+-- By this news, every write below it is visible.
+-- Copyright 2026 Anthropic PBC
 -- How a waiter comes by an excuse that some credit has paid for.
-mod Reasons {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+abbrev visible_count : Milestone → ℕ
+from native.Bool use leb
+from native.Decide use dec_le
 from Prim.Native.Nat use max, suc, ℕ, ◌<◌, ◌≤◌
 from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, ◌∗◌, ◌⊢◌
 from RattleAssertions.Derived {𝓁} use Update
@@ -22,135 +127,30 @@ from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, update
 from RattleTriples.Memory {𝓁} use Machine, obligations
 from RattleTriples.Milestones {𝓁} use excused, first_sight, heard, paid_for, posted, public, visible
 from RattleTriples.Obligations use
-    IsBelow, IsSole, Milestone, News, Obligation, Patience, Tells, is_kept, is_noticed, is_visible
 from RattleTriples.State.Ledger {𝓁} use ledger, promise
 from RattleTriples.State.Reasons {𝓁} use reason
-from native.Bool use leb
-from native.Decide use dec_le
 from std.Bool use true
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
 from std.Option use none
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
--- By this news, every write below it is visible.
-unfoldable pub horizon_of : News → ℕ
-horizon_of [] = 0
-horizon_of (is_visible n ∷ rest) = max n (horizon_of rest)
+horizon_grows (is_visible n) rest = (omega, omega)
+horizon_grows : (m : Milestone) (rest : News)
+horizon_grows _ rest = (omega, omega)
 horizon_of (_ ∷ rest) = horizon_of rest
-
-abbrev visible_count : Milestone → ℕ
+horizon_of (is_visible n ∷ rest) = max n (horizon_of rest)
+horizon_of [] = 0
+missed_unheard news access late told = let h = within_horizon news (suc access) told in omega
+mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
+mod Reasons {𝓁} where
+none_below_parts n m rest h =
+pub missed_unheard :
+pub none_below_parts : (n : ℕ) (m : Message) (rest : List Message)
+pub within_horizon : (news : News) (n : ℕ) → Tells news (is_visible n) → n ≤ horizon_of news
+unfoldable pub horizon_of : News → ℕ
+unfolding horizon_of
 visible_count (is_visible n) = n
 visible_count _ = 0
-
-horizon_grows : (m : Milestone) (rest : News)
-    → visible_count m ≤ horizon_of (m ∷ rest) × horizon_of rest ≤ horizon_of (m ∷ rest)
-unfolding horizon_of
-horizon_grows (is_visible n) rest = (omega, omega)
-horizon_grows _ rest = (omega, omega)
-
-pub within_horizon : (news : News) (n : ℕ) → Tells news (is_visible n) → n ≤ horizon_of news
-within_horizon [] n h = absurd h
 within_horizon (m ∷ rest) n (inl e) =
-    subst (λ k. k ≤ horizon_of (m ∷ rest)) (ap visible_count e) (horizon_grows m rest).0
 within_horizon (m ∷ rest) n (inr h) =
-    let a = within_horizon rest n h in let b = (horizon_grows m rest).1 in omega
-
--- A write that was passed over wasn't heard to be visible.
-pub missed_unheard :
-    (news : News) (access : ℕ) → horizon_of news ≤ access → ¬ (Tells news (is_visible (suc access)))
-missed_unheard news access late told = let h = within_horizon news (suc access) told in omega
-
-pub none_below_parts : (n : ℕ) (m : Message) (rest : List Message)
-    → NoneBelow n (m ∷ rest)
-    → n ≤ m.access × NoneBelow n rest
-none_below_parts n m rest h =
-    let both : (leb n m.access ≡ true) × NoneBelow n rest = grind in
-    let a = both.0 in (grind, both.1)
-
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  pub heard_horizon : (news : News) → heard news ⊢ visible (horizon_of news)
-  unfolding horizon_of
-  heard_horizon [] = nothing_visible
-  heard_horizon (is_visible n ∷ rest) = elim (dec_le n (horizon_of rest)) [
-    | yes h ↦ second _ ⨾ heard_horizon rest ⨾ visible_less _ _ omega
-    | no h ↦ first _ ⨾ visible_less _ _ omega
-  ]
-  heard_horizon (_ ∷ rest) = second _ ⨾ heard_horizon rest
-
-  pub reason_objective : (news : News) (level credits : ℕ) → Objective (reason news level credits)
-  unfolding reason
-  reason_objective news level credits = exists_objective λ z. reached_objective (is_noticed z.0 z.1)
-
-  pub excusing :
-      {P : Assertion} (news : News) (me : ThreadId) (F : Assertion) (own : Patience) (level : ℕ)
-      (O : List Obligation)
-      → IsBelow level O
-      → obligations me O ∗ F ⊢ P
-      → reason news level own.1 ∗ obligations me O ∗ F ⊢ excused me own news P
-  unfolding reason
-  excusing news me F own level O below e = for_each_beside _ _ λ z.
-      mono itself (mono itself (assuming _ _ _ (comm _ _ ⨾ e))) ⨾ elim z.2 [
-        | inl unheard ↦
-            choosing _
-              (record {
-                milestone = is_noticed z.0 z.1;
-                source = first_sight z.0 z.1 z.3 refl;
-                unheard = unheard;
-                owes = O;
-                allowed = tt;
-              })
-              itself
-        | inr h ↦
-            choosing _
-              (record {
-                milestone = z.1;
-                source = paid_for ⦃awaitable = h.1⦄ z.0 z.3;
-                unheard = h.0;
-                owes = O;
-                allowed = h.2 O below;
-              })
-              itself
-      ]
-
-  awaited_is_public : (o : Obligation)
-      → ¬ (IsSole o)
-      → Update ledger (promise o true) (promise o true ∗ public o.futex.credits (is_kept o))
-  awaited_is_public o shared =
-      has_receipt o ▸ entailed (mono itself (either itself (for_each λ sole. absurd (shared sole))))
-
-  -- Somebody still has to keep this promise.
-  pub promise_reason : (o : Obligation) (news : News)
-      → o.futex.sole ≡ none
-      → Update ledger
-          (heard news ∗ promise o true)
-          (promise o true ∗ reason news o.futex.level o.futex.credits)
-  unfolding reason
-  promise_reason o news paid = by do
-    begin [ "both" ]
-    update [ "both" ] [ "promise" ] (promise_unheard _ _ news)
-    unheard ← obtain "promise" itself
-    update [ "promise" ] [ "promise", "paid" ]
-        (awaited_is_public o λ sole. let clash = sym paid ∙ sole in absurd (cc only clash))
-    finish [ "promise", "paid" ] (
-        mono itself (
-          for_each λ i.
-            choosing _ (i.0, is_kept o, inr (unheard, tt, below_precedes o.futex), i.1) itself))
-
-  -- The thread passed over this write.
-  pub stale_reason : (news : News) (level credits access : ℕ)
-      → horizon_of news ≤ access
-      → public credits (is_visible (suc access)) ⊢ reason news level credits
-  unfolding reason
-  stale_reason news level credits access late = for_each λ i.
-      choosing _
-        (i.0, is_visible (suc access), inr (missed_unheard news access late, tt, λ _ _. tt), i.1)
-        itself
-
-  -- The credit was spent after the news came.
-  pub sight_reason : (news : News) (level credits i : ℕ) (m : Milestone)
-      → i < credits
-      → ¬ (Tells news (is_noticed i m))
-      → posted i m ⊢ reason news level credits
-  unfolding reason
-  sight_reason news level credits i m counts unheard = choosing _ (i, m, inl unheard, counts) itself
+within_horizon [] n h = absurd h

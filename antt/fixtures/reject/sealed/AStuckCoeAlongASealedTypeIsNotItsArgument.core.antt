@@ -1,19 +1,19 @@
--- expect: reject [TypeMismatch] claim
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant": with no symbol assumed T is a neutral type, and coe along it is stuck (no regularity).
--- twin: accept/sealed/AReferenceLookedThroughOutsideItsSymbolComputesUnderIt.core.antt; its `row`; broken: the hypothesis Υ υT
 
-data ℕ : Type 0 where
-  zero : ℕ
+
+
+
+
   suc : ℕ → ℕ
-
-symbol υT
-
-δT : Type 0
-δT = ℕ
-
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
-
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- docs/kernel/sealed.md, "A reference to a sealed constant": with no symbol assumed T is a neutral type, and coe along it is stuck (no regularity).
+-- expect: reject [TypeMismatch] claim
+-- SPDX-License-Identifier: Apache-2.0
+-- twin: accept/sealed/AReferenceLookedThroughOutsideItsSymbolComputesUnderIt.core.antt; its `row`; broken: the hypothesis Υ υT
 claim : (x : T) → (P : T → Type 0) → P (coe 0 1 (i. T) x) → P x
 claim = λ x P p. p
+data ℕ : Type 0 where
+sealed T : Sub (Type 0) [Υ υT ↦ δT]
+symbol υT
+δT : Type 0
+δT = ℕ

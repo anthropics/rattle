@@ -1,254 +1,254 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The contracts that a macro writes. `docs/MACROS.md` has the rules.
-//!
-//! antt text is copied unchanged, `$name` and all. The prover binds each such name around the term.
 
-use crate::Error;
-use crate::fragment::Value;
-use crate::token::{Tokens, read};
-use base::{Name, Span};
-use syntax::{AnyNode, Form, Input, Kind, Nonterminal, Origin, Piece, TokenBuf, TokenKind};
 
-/// What a `$name` stands for in antt text. None has a variable, so no binder can capture one.
-#[derive(Clone, Drop)]
-pub enum Constant {
-    Bool(bool),
-    Number(u128),
-    /// An item of the crate's `specs/`, after its modules.
-    Spec(Vec<Name>, Name),
-}
 
-#[derive(Clone, Drop)]
-pub struct Binding {
-    /// Of the antt text.
-    pub span: Span,
-    /// With its `$`.
-    pub name: Name,
-    pub value: Constant,
-}
 
-/// What one rule wrote.
-#[derive(Drop)]
-pub(crate) struct Written {
-    pub(crate) tokens: TokenBuf,
-    pub(crate) may_have_contracts: bool,
-    /// What it is known to parse as, with no call, contract or item in a block.
-    pub(crate) plain_form: Option<Nonterminal>,
-    /// The antt texts that it copied.
-    pub(crate) texts: Vec<Span>,
-    pub(crate) bindings: Vec<Binding>,
-    /// Its clauses' keywords, and the marks that it spelled out. No argument has such an origin.
-    pub(crate) own_words: Vec<(Name, Origin)>,
-}
 
-impl Constant {
-    pub(crate) fn of(value: Value<'_>) -> Result<Constant, Error> {
-        let (mut tokens, mut words) = (TokenBuf::new(), Vec::new());
-        value.write(&mut tokens)?;
-        for (_, token) in read(tokens.input())? {
-            if matches!(token.kind(), Kind::Plain(_)) {
-                words.push(Name::new(token.spelling()));
-            }
-        }
-        Constant::spelled(&words).ok_or(Error::NoConstant)
-    }
 
-    fn spelled(words: &[Name]) -> Option<Constant> {
-        let first = words.first()?.as_str();
-        if words.len() == 1 {
-            return Some(match first {
-                "true" => Constant::Bool(true),
-                "false" => Constant::Bool(false),
-                _ => Constant::Number(number(first)?),
-            });
-        }
-        if first != "specs" || words.len() % 2 == 0 {
-            return None;
-        }
 
-        let mut path = Vec::new();
-        for (index, word) in words.iter().enumerate().skip(1) {
-            if index % 2 == 0 && word.as_str().as_bytes().first()?.is_ascii_alphabetic() {
-                path.push(word.clone());
-            } else if index % 2 == 0 || word.as_str() != "::" {
-                return None;
-            }
-        }
-        let item = path.pop()?;
-        Some(Constant::Spec(path, item))
-    }
 
-    pub(crate) fn print(&self) -> String {
-        match self {
-            Constant::Bool(value) => format!("{value}"),
-            Constant::Number(value) => format!("{value}"),
-            Constant::Spec(modules, item) => {
-                let mut text = String::from("specs.");
-                for module in modules {
-                    text.push_str(module.as_str());
-                    text.push('.');
-                }
-                text.push_str(item.as_str());
-                text
-            }
-        }
-    }
-}
 
-/// In decimal or hexadecimal, with no suffix.
-fn number(spelling: &str) -> Option<u128> {
-    let (digits, radix) = match spelling.strip_prefix("0x") {
-        Some(digits) => (digits, 16u128),
-        None => (spelling, 10u128),
-    };
 
-    let mut value = None;
-    for &byte in digits.as_bytes() {
-        let digit = match byte {
-            b'_' if value.is_some() => continue,
-            b'0'..=b'9' => byte.wrapping_sub(b'0'),
-            b'a'..=b'f' if radix == 16 => byte.wrapping_sub(b'a').wrapping_add(10),
-            b'A'..=b'F' if radix == 16 => byte.wrapping_sub(b'A').wrapping_add(10),
-            _ => return None,
-        };
-        value = Some(
-            value
-                .unwrap_or(0u128)
-                .checked_mul(radix)?
-                .checked_add(digit as u128)?,
-        );
-    }
-    value
-}
 
-impl Written {
-    pub(crate) fn new(tokens: TokenBuf, may_have_contracts: bool) -> Self {
-        Written {
-            tokens,
-            may_have_contracts,
-            plain_form: None,
-            texts: Vec::new(),
-            bindings: Vec::new(),
-            own_words: Vec::new(),
-        }
-    }
 
-    pub(crate) fn input(&self) -> Input<'_> {
-        self.tokens.input()
-    }
 
-    /// Whether the rule wrote each contract, on the header of an item in it. `piece` is what it parses to.
-    /// If `is_partial`, it may also pass on its caller's `#[partial]`.
-    pub(crate) fn owns_its_contracts(&self, piece: &Piece<'_>, is_partial: bool) -> bool {
-        // Each node comes with the nearest form around it that isn't a list, and whether an impl or a trait is.
-        let mut pending = vec![(piece.root(), Form::List, false)];
-        let (mut texts, mut has_mark) = (0usize, false);
-        while let Some((node, around, is_member)) = pending.pop() {
-            let (form, children) = (node.form(), node.children());
-            match form {
-                Form::Attribute if syntax::is_contract_attribute(self.text_of(children.get(1))) => {
-                    if around != Form::Item
-                        || self.text_of(children.get(0)) == "!"
-                        || !self.may_write_mark(children.get(1), is_partial)
-                    {
+
+
+
+
+
+
+
+
+
+
+                        && self.texts.contains(&node.span()) => { texts = texts.saturating_add(1) }
                         return false;
-                    }
+                        || !self.may_write_mark(children.get(1), is_partial)
+                        || self.text_of(children.get(0)) == "!"
                     has_mark = true;
-                }
-                Form::Clause if around != Form::Function || !self.wrote(children.get(0)) => {
+                    if around != Form::Item
+                    if matches!(around, Form::Clause | Form::Ghost | Form::GhostField)
                     return false;
-                }
+                    text.push('.');
+                    text.push_str(module.as_str());
+                    {
+                    }
+                "false" => Constant::Bool(false),
+                "true" => Constant::Bool(true),
+                .checked_add(digit as u128)?,
+                .checked_mul(radix)?
+                .unwrap_or(0u128)
+                _ => Constant::Number(number(first)?),
+                _ => {}
+                for module in modules {
+                Form::Attribute if syntax::is_contract_attribute(self.text_of(children.get(1))) => {
+                Form::Clause if around != Form::Function || !self.wrote(children.get(0)) => {
                 Form::Ghost if !is_member => return false,
                 Form::GhostUse => return false,
                 Form::Token
-                    if matches!(around, Form::Clause | Form::Ghost | Form::GhostField)
-                        && self.texts.contains(&node.span()) => { texts = texts.saturating_add(1) }
-                _ => {}
-            }
-
+                let mut text = String::from("specs.");
+                path.push(word.clone());
+                pending.extend(children.get(index).map(|child| (child, around, is_member)));
+                return None;
+                return true;
+                text
+                text.push_str(item.as_str());
+                words.push(Name::new(token.spelling()));
+                }
+                }
+                }
+            "enum" | "fn" | "impl" | "struct" | "trait"
+            _ => return None,
+            arguments.spelling(index),
+            b'0'..=b'9' => byte.wrapping_sub(b'0'),
+            b'_' if value.is_some() => continue,
+            b'A'..=b'F' if radix == 16 => byte.wrapping_sub(b'A').wrapping_add(10),
+            b'a'..=b'f' if radix == 16 => byte.wrapping_sub(b'a').wrapping_add(10),
+            bindings: Vec::new(),
+            Constant::Bool(value) => format!("{value}"),
+            Constant::Number(value) => format!("{value}"),
+            Constant::Spec(modules, item) => {
+            for index in 0..children.len() {
+            if index % 2 == 0 && word.as_str().as_bytes().first()?.is_ascii_alphabetic() {
+            if matches!(token.kind(), Kind::Plain(_)) {
+            if own.as_str() == name && *from == origin {
+            let (form, children) = (node.form(), node.children());
             let around = if form == Form::List { around } else { form };
             let is_member = is_member || matches!(form, Form::Impl | Form::Trait);
-            for index in 0..children.len() {
-                pending.extend(children.get(index).map(|child| (child, around, is_member)));
-            }
-        }
-        self.may_have_contracts && texts == self.texts.len() && (texts > 0 || has_mark)
-    }
-
-    fn may_write_mark(&self, name: Option<AnyNode<'_>>, is_partial: bool) -> bool {
-        let Some(node) = name else {
-            return false;
-        };
-        let origin = self.input().origin_at(node.span().start());
-        self.wrote(name)
-            || is_partial && self.text_of(name) == "partial" && origin == Origin::Source
-    }
-
-    fn wrote(&self, word: Option<AnyNode<'_>>) -> bool {
-        let Some(node) = word else {
-            return false;
-        };
-        let origin = self.input().origin_at(node.span().start());
-        self.has_own_word(self.text_of(word), origin)
-    }
-
-    pub(crate) fn has_own_word(&self, name: &str, origin: Origin) -> bool {
-        for (own, from) in &self.own_words {
-            if own.as_str() == name && *from == origin {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn text_of(&self, node: Option<AnyNode<'_>>) -> &str {
-        match node.and_then(|it| self.input().part(it.span())) {
-            Some(part) => part.as_str(),
+            match form {
+            may_have_contracts,
             None => "",
-        }
-    }
-}
-
-pub(crate) fn is_clause_keyword(word: &str) -> bool {
-    matches!(word, "always" | "canceled" | "ensures" | "for" | "ghost")
-        || matches!(word, "panics_only_if" | "requires" | "spec" | "total_if")
-}
-
-/// Whether no macro wrote or passed on any of it.
-pub(crate) fn is_source(input: Input<'_>) -> bool {
-    let mut pieces = input.pieces();
-    pieces.next().is_some() && pieces.next().is_none()
-}
-
-/// Whether a call's arguments have the keyword of an item that can take a contract.
-pub(crate) fn has_item(arguments: &Tokens) -> bool {
-    for index in 0..arguments.len() {
-        if matches!(
-            arguments.spelling(index),
-            "enum" | "fn" | "impl" | "struct" | "trait"
-        ) {
+            own_words: Vec::new(),
+            plain_form: None,
+            return false;
+            return false;
+            return None;
+            return Some(match first {
             return true;
-        }
-    }
-    false
-}
-
-/// Whether it has a `#![dialect(..)]`.
-pub(crate) fn picks_dialect(input: Input<'_>) -> bool {
-    let text = input.as_str();
-    text.contains('#')
+            Some(part) => part.as_str(),
+            text.push_str(token.spelling());
+            texts: Vec::new(),
+            tokens,
+            value
+            || is_partial && self.text_of(name) == "partial" && origin == Origin::Source
+            }
+            }
+            }
+            }
+            }
+            }
+            } else if index % 2 == 0 || word.as_str() != "::" {
+            });
         && text.contains("dialect")
         && without_literals(input).as_str().contains("#![dialect(")
-}
-
-fn without_literals(input: Input<'_>) -> String {
-    let mut text = String::new();
-    for (_, token) in input.tokens().unwrap_or(Vec::new()) {
+        ) {
+        );
+        // Each node comes with the nearest form around it that isn't a list, and whether an impl or a trait is.
+        Constant::spelled(&words).ok_or(Error::NoConstant)
+        false
+        for (_, token) in read(tokens.input())? {
+        for (index, word) in words.iter().enumerate().skip(1) {
+        for (own, from) in &self.own_words {
+        if first != "specs" || words.len() % 2 == 0 {
+        if matches!(
         if matches!(token.kind(), Kind::Plain(kind) if kind != TokenKind::Quoted) {
-            text.push_str(token.spelling());
+        if words.len() == 1 {
+        let (mut texts, mut has_mark) = (0usize, false);
+        let (mut tokens, mut words) = (TokenBuf::new(), Vec::new());
+        let digit = match byte {
+        let first = words.first()?.as_str();
+        let item = path.pop()?;
+        let mut path = Vec::new();
+        let mut pending = vec![(piece.root(), Form::List, false)];
+        let origin = self.input().origin_at(node.span().start());
+        let origin = self.input().origin_at(node.span().start());
+        let Some(node) = name else {
+        let Some(node) = word else {
+        match node.and_then(|it| self.input().part(it.span())) {
+        match self {
+        None => (spelling, 10u128),
+        self.has_own_word(self.text_of(word), origin)
+        self.may_have_contracts && texts == self.texts.len() && (texts > 0 || has_mark)
+        self.tokens.input()
+        self.wrote(name)
+        Some(Constant::Spec(path, item))
+        Some(digits) => (digits, 16u128),
+        value = Some(
+        value.write(&mut tokens)?;
+        while let Some((node, around, is_member)) = pending.pop() {
+        Written {
+        || matches!(word, "panics_only_if" | "requires" | "spec" | "total_if")
         }
-    }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+        };
+        };
+    /// An item of the crate's `specs/`, after its modules.
+    /// If `is_partial`, it may also pass on its caller's `#[partial]`.
+    /// Its clauses' keywords, and the marks that it spelled out. No argument has such an origin.
+    /// Of the antt text.
+    /// The antt texts that it copied.
+    /// What it is known to parse as, with no call, contract or item in a block.
+    /// Whether the rule wrote each contract, on the header of an item in it. `piece` is what it parses to.
+    /// With its `$`.
+    Bool(bool),
+    false
+    fn may_write_mark(&self, name: Option<AnyNode<'_>>, is_partial: bool) -> bool {
+    fn spelled(words: &[Name]) -> Option<Constant> {
+    fn text_of(&self, node: Option<AnyNode<'_>>) -> &str {
+    fn wrote(&self, word: Option<AnyNode<'_>>) -> bool {
+    for &byte in digits.as_bytes() {
+    for (_, token) in input.tokens().unwrap_or(Vec::new()) {
+    for index in 0..arguments.len() {
+    let (digits, radix) = match spelling.strip_prefix("0x") {
+    let mut pieces = input.pieces();
+    let mut text = String::new();
+    let mut value = None;
+    let text = input.as_str();
+    matches!(word, "always" | "canceled" | "ensures" | "for" | "ghost")
+    Number(u128),
+    pieces.next().is_some() && pieces.next().is_none()
+    pub name: Name,
+    pub span: Span,
+    pub value: Constant,
+    pub(crate) bindings: Vec<Binding>,
+    pub(crate) fn has_own_word(&self, name: &str, origin: Origin) -> bool {
+    pub(crate) fn input(&self) -> Input<'_> {
+    pub(crate) fn new(tokens: TokenBuf, may_have_contracts: bool) -> Self {
+    pub(crate) fn of(value: Value<'_>) -> Result<Constant, Error> {
+    pub(crate) fn owns_its_contracts(&self, piece: &Piece<'_>, is_partial: bool) -> bool {
+    pub(crate) fn print(&self) -> String {
+    pub(crate) may_have_contracts: bool,
+    pub(crate) own_words: Vec<(Name, Origin)>,
+    pub(crate) plain_form: Option<Nonterminal>,
+    pub(crate) texts: Vec<Span>,
+    pub(crate) tokens: TokenBuf,
+    Spec(Vec<Name>, Name),
     text
+    text.contains('#')
+    value
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[derive(Clone, Drop)]
+#[derive(Clone, Drop)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//! antt text is copied unchanged, `$name` and all. The prover binds each such name around the term.
+//! The contracts that a macro writes. `docs/MACROS.md` has the rules.
+/// In decimal or hexadecimal, with no suffix.
+/// What a `$name` stands for in antt text. None has a variable, so no binder can capture one.
+/// What one rule wrote.
+/// Whether a call's arguments have the keyword of an item that can take a contract.
+/// Whether it has a `#![dialect(..)]`.
+/// Whether no macro wrote or passed on any of it.
+fn number(spelling: &str) -> Option<u128> {
+fn without_literals(input: Input<'_>) -> String {
+impl Constant {
+impl Written {
+pub enum Constant {
+pub struct Binding {
+pub(crate) fn has_item(arguments: &Tokens) -> bool {
+pub(crate) fn is_clause_keyword(word: &str) -> bool {
+pub(crate) fn is_source(input: Input<'_>) -> bool {
+pub(crate) fn picks_dialect(input: Input<'_>) -> bool {
+pub(crate) struct Written {
+use base::{Name, Span};
+use crate::Error;
+use crate::fragment::Value;
+use crate::token::{Tokens, read};
+use syntax::{AnyNode, Form, Input, Kind, Nonterminal, Origin, Piece, TokenBuf, TokenKind};
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

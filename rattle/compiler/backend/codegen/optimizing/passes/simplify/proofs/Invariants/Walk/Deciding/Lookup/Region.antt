@@ -1,41 +1,41 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Region {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Walk.Pending use WaysIn, arms, most, work
-from native.List use length
-from std.Path use ◌≡◌
 
-abbrev pub walk-deciding-lookup-region-add_arms :
-    goal.walk-deciding-lookup-region-add_arms-given {0}
-walk-deciding-lookup-region-add_arms = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. record {
+
+
           end : k-at ≤ arms now.f.now now.from.at;
           few : arms now.f.now now.from.at ≤ 3;
           fit : WaysIn now.f.now now.pending.old;
           len : length now.pending.old ≡ length now.args.pending.old + k-at;
           work : work now.pending.old ≡ work now.args.pending.old + k-at * most now.from.depth;
+        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
         };
-}
-
-abbrev pub walk-deciding-lookup-region-arms_pick :
+        λ counter-at. now.at.id < now.f.now.nblocks;
+        λ k-at. record {
+      loops.Ranged now.counter-initial
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+    goal.walk-deciding-lookup-region-add_arms-given {0}
     goal.walk-deciding-lookup-region-arms_pick-given {0}
-walk-deciding-lookup-region-arms_pick = record {
+    goal.walk-deciding-lookup-region-first_meeting-given {0}
+  loop-counter = λ now.
+  loop-k = λ now.
   loop-pending = λ now. WaysIn now.f.now now.pending;
   loop-pending-measure = λ now. work now.pending;
-}
-
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub walk-deciding-lookup-region-add_arms :
+abbrev pub walk-deciding-lookup-region-arms_pick :
 abbrev pub walk-deciding-lookup-region-first_meeting :
-    goal.walk-deciding-lookup-region-first_meeting-given {0}
+from native.List use length
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.simplify.specs.Walk.Pending use WaysIn, arms, most, work
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+mod Region {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.simplify.crate.given {𝓁} as goal
+walk-deciding-lookup-region-add_arms = record {
+walk-deciding-lookup-region-arms_pick = record {
 walk-deciding-lookup-region-first_meeting = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. now.at.id < now.f.now.nblocks;
+}
+}
 }

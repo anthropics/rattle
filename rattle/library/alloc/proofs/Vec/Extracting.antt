@@ -1,77 +1,77 @@
+
+
+
+
+
+
+
+
+          (rw (kept, rest) at later)))
+          lent _ known.first_mut.ensures.value known.is_chosen.ensures.value it after known.if-is_chosen.is
+        (lent.new, false, next, subst (λ b. gives state lent b next) is_no gave, later)
+        (record { lower = (refl, grind, grind, known.end-is_chosen) }))
+        (sym is_empty)
+        known.first_mut.result _ known.first_mut.ensures.value known.is_chosen.ensures.value _ _
+        known.if-is_chosen.is (grind, grind, grind, known.end-is_chosen))
+        lent.new, true, next, subst (λ b. gives state lent b next) is_yes gave,
+        passed g.F-FnMut.post now.is_chosen known.borrow-is_chosen.new now.gap.front now.gap.middle
+        record { lower = facts })
+      chosen g.F-FnMut.post now.is_chosen known.borrow-is_chosen.new now.gap.front now.gap.middle
+      now.invariant.1 it after (
+      record { kept = end.front; rest = end.middle; test = known.args.is_chosen.new } in
+      subst (λ list. ChoosesIn g.F-FnMut.post now.is_chosen now.gap.front list none after)
+      subst (λ list. ChoosesIn gives state kept list it after) (sym first)
+      subst (λ list. ChoosesIn gives state kept list it after) (sym first) (
+      → (it ≡ some lent.new) × (after.kept ≡ kept) × (after.rest ≡ drop 1 all) × (after.test ≡ next)
+      → answer ≡ false
+      → answer ≡ true
+      → ChoosesIn gives next (kept ++ [ lent.new ]) (drop 1 all) it after
+      → ChoosesIn gives state kept all it after
+      → ChoosesIn gives state kept all it after
+    (gave : gives state lent answer next) where
+    (grind, λ it after later.
+    (kept all : List A) (lent : MutValue A) (answer : Bool) (first : all ≡ lent.old ∷ drop 1 all)
+    let after : Sorting g.T.Value g.F.Value =
+    let end = known.args.gap.new in
+    let is_empty = none_left now.gap.middle grind in
+    let kept : left.front ≡ now.gap.front ++ [ lent.new ] = grind in
+    let left = known.borrow-keep_first.new in
+    let lent = known.first_mut.result in
+    let now = known.loop-gap in
+    let now = known.loop-gap in
+    let now = known.loop-gap in
+    let rest : left.middle ≡ drop 1 now.gap.middle = grind in
+    needs.vec-replacing-extract_first-loop-gap-preserved-goal
+    needs.vec-replacing-extract_first-returns-clause-chooses-goal
+    needs.vec-replacing-extract_first-returns-then-is_chosen-clause-chooses-goal
+    now.invariant.1 _ _ (
+    now.invariant.1 none after (
+  chosen : (it : Option A) (after : Sorting A State)
+  chosen it after is_yes facts =
+  passed : (it : Option A) (after : Sorting A State)
+  passed it after is_no later =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The goals of `extract_if`'s loop.
-from RattleGenerated.Prelude use ThisTarget
-mod Extracting {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.alloc.crate.needs {𝓁} as needs
-from Rattle.alloc.specs.Extracting use ChoosesIn, Sorting
-from RattleOwnership.References use MutValue
 from native.List use drop, length
+from Rattle.alloc.specs.Extracting use ChoosesIn, Sorting
+from RattleGenerated.Prelude use ThisTarget
+from RattleOwnership.References use MutValue
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use refl, subst, sym, ◌≡◌
-
 mod _ {State A : Type 0} (gives : State → MutValue A → Bool → State → Type 𝓁) (state next : State)
-    (kept all : List A) (lent : MutValue A) (answer : Bool) (first : all ≡ lent.old ∷ drop 1 all)
-    (gave : gives state lent answer next) where
-  chosen : (it : Option A) (after : Sorting A State)
-      → answer ≡ true
-      → (it ≡ some lent.new) × (after.kept ≡ kept) × (after.rest ≡ drop 1 all) × (after.test ≡ next)
-      → ChoosesIn gives state kept all it after
-  chosen it after is_yes facts =
-      subst (λ list. ChoosesIn gives state kept list it after) (sym first) (
-        lent.new, true, next, subst (λ b. gives state lent b next) is_yes gave,
-        record { lower = facts })
-
-  passed : (it : Option A) (after : Sorting A State)
-      → answer ≡ false
-      → ChoosesIn gives next (kept ++ [ lent.new ]) (drop 1 all) it after
-      → ChoosesIn gives state kept all it after
-  passed it after is_no later =
-      subst (λ list. ChoosesIn gives state kept list it after) (sym first)
-        (lent.new, false, next, subst (λ b. gives state lent b next) is_no gave, later)
-
+mod Extracting {𝓁} ⦃this_target : ThisTarget⦄ where
+none_left (_ ∷ _) never = absurd (grind only never)
 none_left : {A : Type 0} (all : List A) → length all ≡ 0 → all ≡ []
 none_left [] _ = refl
-none_left (_ ∷ _) never = absurd (grind only never)
-
 pub vec-replacing-extract_first-loop-gap-init : needs.vec-replacing-extract_first-loop-gap-init-goal
-vec-replacing-extract_first-loop-gap-init _ _ = (refl, λ _ _ it. it)
-
 pub vec-replacing-extract_first-loop-gap-preserved :
-    needs.vec-replacing-extract_first-loop-gap-preserved-goal
-vec-replacing-extract_first-loop-gap-preserved g known =
-    let now = known.loop-gap in
-    let lent = known.first_mut.result in
-    let left = known.borrow-keep_first.new in
-    let kept : left.front ≡ now.gap.front ++ [ lent.new ] = grind in
-    let rest : left.middle ≡ drop 1 now.gap.middle = grind in
-    (grind, λ it after later.
-      now.invariant.1 it after (
-        passed g.F-FnMut.post now.is_chosen known.borrow-is_chosen.new now.gap.front now.gap.middle
-          lent _ known.first_mut.ensures.value known.is_chosen.ensures.value it after known.if-is_chosen.is
-          (rw (kept, rest) at later)))
-
-pub vec-replacing-extract_first-returns-then-is_chosen-clause-chooses :
-    needs.vec-replacing-extract_first-returns-then-is_chosen-clause-chooses-goal
-vec-replacing-extract_first-returns-then-is_chosen-clause-chooses g known =
-    let now = known.loop-gap in
-    now.invariant.1 _ _ (
-      chosen g.F-FnMut.post now.is_chosen known.borrow-is_chosen.new now.gap.front now.gap.middle
-        known.first_mut.result _ known.first_mut.ensures.value known.is_chosen.ensures.value _ _
-        known.if-is_chosen.is (grind, grind, grind, known.end-is_chosen))
-
 pub vec-replacing-extract_first-returns-clause-chooses :
-    needs.vec-replacing-extract_first-returns-clause-chooses-goal
+pub vec-replacing-extract_first-returns-then-is_chosen-clause-chooses :
+use Rattle.alloc.crate.needs {𝓁} as needs
+vec-replacing-extract_first-loop-gap-init _ _ = (refl, λ _ _ it. it)
+vec-replacing-extract_first-loop-gap-preserved g known =
 vec-replacing-extract_first-returns-clause-chooses g known =
-    let now = known.loop-gap in
-    let is_empty = none_left now.gap.middle grind in
-    let end = known.args.gap.new in
-    let after : Sorting g.T.Value g.F.Value =
-      record { kept = end.front; rest = end.middle; test = known.args.is_chosen.new } in
-    now.invariant.1 none after (
-      subst (λ list. ChoosesIn g.F-FnMut.post now.is_chosen now.gap.front list none after)
-        (sym is_empty)
-        (record { lower = (refl, grind, grind, known.end-is_chosen) }))
+vec-replacing-extract_first-returns-then-is_chosen-clause-chooses g known =

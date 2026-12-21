@@ -1,15 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+
+
 
 -- A call two constructors down: `f` halves.
+-- Copyright 2026 Anthropic PBC
 -- FAULTS: m4
--- WATCH: f
+-- SPDX-License-Identifier: Apache-2.0
 -- TRUE: ok
-
+-- WATCH: f
 abbrev f : ℕ → ℕ
-f zero = zero
-f (suc zero) = zero
 f (suc (suc n)) = suc (f n)
-
+f (suc zero) = zero
+f zero = zero
 ok : Id ℕ (f n4) n2
 ok = refl

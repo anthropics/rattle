@@ -1,48 +1,48 @@
+
+
+
+
+
+
+
+
+
+
+
+
+    format!("{")
+    format!("{0} {2}", 1, 2)
+    format!("{:?}", Opaque)
+    format!("{:e}", 1.0)
+    format!("{:width$}", 1, width = 2u8)
+    format!("{a.b}")
+    format!("{a} {}", a = 1, 2)
+    format!("{a}")
+    format!("{a}", a = 1, a = 2)
+    format!("{}", 1, b = 2)
+    format!("}")
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-struct Opaque;
-
-fn missing_argument() -> String {
-    format!("{0} {2}", 1, 2)
-}
-
-fn unused_argument() -> String {
-    format!("{}", 1, b = 2)
-}
-
-fn unclosed_hole() -> String {
-    format!("{")
-}
-
-fn unopened_hole() -> String {
-    format!("}")
-}
-
-fn expression_in_hole() -> String {
-    format!("{a.b}")
-}
-
-fn unknown_name() -> String {
-    format!("{a}")
-}
-
-fn repeated_name() -> String {
-    format!("{a}", a = 1, a = 2)
-}
-
-fn positional_after_named() -> String {
-    format!("{a} {}", a = 1, 2)
-}
-
-fn narrow_width() -> String {
-    format!("{:width$}", 1, width = 2u8)
-}
-
-fn no_impl() -> String {
-    format!("{:?}", Opaque)
-}
-
 fn exponent() -> String {
-    format!("{:e}", 1.0)
+fn expression_in_hole() -> String {
+fn missing_argument() -> String {
+fn narrow_width() -> String {
+fn no_impl() -> String {
+fn positional_after_named() -> String {
+fn repeated_name() -> String {
+fn unclosed_hole() -> String {
+fn unknown_name() -> String {
+fn unopened_hole() -> String {
+fn unused_argument() -> String {
+struct Opaque;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

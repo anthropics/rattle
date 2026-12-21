@@ -1,186 +1,186 @@
--- Copyright (c) 2025 A Tucker. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: A Tucker
--- Modified by Anthropic, 2026-12-13
---
--- # Implicit function theorem — curried bivariate
---
--- This specialization of the implicit function theorem applies to a curried bivariate function
--- `f : E₁ → E₂ → F` and assumes continuity of both its partial derivatives at `u : E₁ × E₂` as well
--- as invertibility of `f₂ u.0 u.1 : E₂ →L⟨ 𝕜 ⟩ F` its partial derivative with respect to the second
--- argument.
---
--- It proves the existence of `ψ : E₁ → E₂` such that for `v` in a neighborhood of `u` we have
--- `f v.0 v.1 ≡ f u.0 u.1 ↔ ψ v.0 ≡ v.1`. This is `implicit_function_of_bivariate`. A formula for
--- its first derivative follows.
---
--- A similar specialization is made to an uncurried bivariate function by
--- `HasStrictFDerivAt.implicit_function_of_prod_domain` in a sister file.
---
--- ## Tags
---
--- implicit function
 
-from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivAtᵖ, HasStrictFDerivAt
-use mathlib.Analysis.Calculus.ImplicitFunction as Up
-from mathlib.Instances.Parts.Analysis use fields, normed_spaces
-from mathlib.Logic.Function.Basic use Function-has_uncurry_base, Function-has_uncurry_induction, ↿◌
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, DivisionRing-to_ring,
-    Semifield-to_comm_semiring
-from mathlib.Prelude.Analysis use
-    IsRcLikeNormedField, NontriviallyNormedField, NormedAddCommGroup, NormedField-to_field,
-    NormedSpace, SeminormedAddCommGroup-to_pseudo_metric_space
-from mathlib.Prelude.Base use Coded, refl, subst, sym, -◌, ◌-◌, ◌↔ᵖ◌, ◌≡ᵖ◌, ◌≡◌
-from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousAt, ContinuousLinearMap-neg, Prod-topological_space, Tendsto, ∀ᶠ,
-    ◌→L⟨◌⟩◌, ◌∘L◌, 𝓝◌
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-topological_space
-mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap use
-      IsInvertible, inverse
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      coprod, coprod-comp-inl, coprod-comp-inr, inr
-pub mod HasStrictFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Partial.HasStrictFDerivAt use uncurry-coprod
-  pub from mathlib.Analysis.Calculus.ImplicitFunction.ProdDomain.HasStrictFDerivAt use
-      Eventually-apply_eq_iff_implicit_function_of_prod_domain,
-      Eventually-apply_implicit_function_of_prod_domain,
-      HasStrictFDerivAt-implicit_function_of_prod_domain, Tendsto-implicit_function_of_prod_domain,
-      implicit_function_of_prod_domain
 
-mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-  -- Implicit function `ψ : E₁ → E₂` associated with the (curried) bivariate function
-  -- `f : E₁ → E₂ → F` at `u : E₁ × E₂`.
-  unfoldable pub implicit_function_of_bivariate {κ μ ν} :
-      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄
-      ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃cplE₁ : CompleteSpace E₁⦄ {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄
-      ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄ ⦃cplE₂ : CompleteSpace E₂⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃cplF : CompleteSpace F⦄ {u : E₁ × E₂} {f : E₁ → E₂ → F} {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F}
-      {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
-      (df₁ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (λ x. f x v.1) (f₁ v.0 v.1) v.0)
-      (df₂ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (f v.0) (f₂ v.0 v.1) v.1)
-      (cf₁ : ContinuousAt {Y = E₁ →L⟨ 𝕜 ⟩ F} (↿ f₁) u)
-      (cf₂ : ContinuousAt {Y = E₂ →L⟨ 𝕜 ⟩ F} (↿ f₂) u)
-      (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
-      → E₁
-      → E₂
-  implicit_function_of_bivariate {u} {f} {f₁} {f₂} df₁ df₂ cf₁ cf₂ if₂u =
-      HasStrictFDerivAt.implicit_function_of_prod_domain
-        (HasStrictFDerivAt.uncurry-coprod {f = f} {f₁ = f₁} {f₂ = f₂} df₁ df₂ cf₁ cf₂)
-        (subst ContinuousLinearMap.IsInvertible
-          (sym (ContinuousLinearMap.coprod-comp-inr ((↿ f₁) u) ((↿ f₂) u))) if₂u)
 
-  pub implicit_function_of_bivariate_def-coprod-inr-IsInvertible {κ μ ν} :
-      {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄ ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄
-      {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄ ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : E₁ × E₂}
-      {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F} {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
-      (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
-      → ContinuousLinearMap.IsInvertible {M₂ = F}
-          (ContinuousLinearMap.coprod ((↿ f₁) u) ((↿ f₂) u) ∘L ContinuousLinearMap.inr 𝕜 E₁ E₂)
-  implicit_function_of_bivariate_def-coprod-inr-IsInvertible if₂u =
-      rw ContinuousLinearMap.coprod-comp-inr if₂u
 
-  mod _ {κ μ ν} ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄
-      ⦃gE₁ : NormedAddCommGroup E₁⦄ ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃cplE₁ : CompleteSpace E₁⦄
-      {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄ ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄
-      ⦃cplE₂ : CompleteSpace E₂⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄ {u : E₁ × E₂} {f : E₁ → E₂ → F}
-      {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F} {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
-      (df₁ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (λ x. f x v.1) (f₁ v.0 v.1) v.0)
-      (df₂ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (f v.0) (f₂ v.0 v.1) v.1) where
-    pub implicit_function_of_bivariate_def :
-        (cf₁ : ContinuousAt (↿ f₁) u) (cf₂ : ContinuousAt (↿◌ f₂) u)
-        (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
-        → implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u
-          ≡ HasStrictFDerivAt.implicit_function_of_prod_domain
+
+
+
+
+                  (ContinuousLinearMap.coprod g (f₂ u.0 u.1) ∘L ContinuousLinearMap.inr 𝕜 E₁ E₂)
+                ∘L t)
+              (- ContinuousLinearMap.inverse
               (HasStrictFDerivAt.uncurry-coprod df₁ df₂ cf₁ cf₂)
               (implicit_function_of_bivariate_def-coprod-inr-IsInvertible {f₁ = f₁} {f₂ = f₂} if₂u)
-    unfolding implicit_function_of_bivariate
-    implicit_function_of_bivariate_def cf₁ cf₂ if₂u = refl
-
-    pub mod Tendsto where
-      pub implicit_function_of_bivariate :
-          (cf₁ : ContinuousAt (↿ f₁) u) (cf₂ : ContinuousAt (↿ f₂) u)
-          (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
-          → Tendsto
+              (sym (ContinuousLinearMap.coprod-comp-inr (f₁ u.0 u.1) (f₂ u.0 u.1))) if₂u)
               (Up.Bivariate.implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u)
               (𝓝 u.0)
               (𝓝 u.1)
-      unfolding Up.Bivariate.implicit_function_of_bivariate
-      implicit_function_of_bivariate cf₁ cf₂ if₂u =
-          HasStrictFDerivAt.Tendsto-implicit_function_of_prod_domain
+              u.0)
+            (- ContinuousLinearMap.inverse t ∘L g) u.0)
             (HasStrictFDerivAt.uncurry-coprod df₁ df₂ cf₁ cf₂)
             (subst ContinuousLinearMap.IsInvertible
-              (sym (ContinuousLinearMap.coprod-comp-inr (f₁ u.0 u.1) (f₂ u.0 u.1))) if₂u)
-
-pub mod Eventually {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄
-    ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃cplE₁ : CompleteSpace E₁⦄ {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄
-    ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄ ⦃cplE₂ : CompleteSpace E₂⦄ {F : Type ν}
-    ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄
-    {u : E₁ × E₂} {f : E₁ → E₂ → F} {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F} {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
-    (df₁ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (λ x. f x v.1) (f₁ v.0 v.1) v.0)
-    (df₂ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (f v.0) (f₂ v.0 v.1) v.1)
-    (cf₁ : ContinuousAt {Y = E₁ →L⟨ 𝕜 ⟩ F} (↿ f₁) u)
-    (cf₂ : ContinuousAt {Y = E₂ →L⟨ 𝕜 ⟩ F} (↿ f₂) u)
-    (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1)) where
-  pub apply_implicit_function_of_bivariate :
-      ∀ᶠ (𝓝 u.0) λ x. f x (implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u x) ≡ᵖ f u.0 u.1
-  unfolding implicit_function_of_bivariate
-  apply_implicit_function_of_bivariate =
-      HasStrictFDerivAt.Eventually-apply_implicit_function_of_prod_domain
-        (HasStrictFDerivAt.uncurry-coprod df₁ df₂ cf₁ cf₂)
-        (subst ContinuousLinearMap.IsInvertible
-          (sym (ContinuousLinearMap.coprod-comp-inr (f₁ u.0 u.1) (f₂ u.0 u.1))) if₂u)
-
-  pub apply_eq_iff_implicit_function_of_bivariate :
-      ∀ᶠ (𝓝 u) λ v.
-        f v.0 v.1 ≡ᵖ f u.0 u.1 ↔ᵖ implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u v.0 ≡ᵖ v.1
-  unfolding implicit_function_of_bivariate
-  apply_eq_iff_implicit_function_of_bivariate =
-      HasStrictFDerivAt.Eventually-apply_eq_iff_implicit_function_of_prod_domain
-        (HasStrictFDerivAt.uncurry-coprod df₁ df₂ cf₁ cf₂)
-        (subst ContinuousLinearMap.IsInvertible
-          (sym (ContinuousLinearMap.coprod-comp-inr (f₁ u.0 u.1) (f₂ u.0 u.1))) if₂u)
-
-pub mod HasStrictFDerivAt where
-  pub implicit_function_of_bivariate {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-      {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄ ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄
-      ⦃cplE₁ : CompleteSpace E₁⦄ {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄ ⦃gE₂ : NormedAddCommGroup E₂⦄
-      ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄ ⦃cplE₂ : CompleteSpace E₂⦄ {F : Type ν} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄ {u : E₁ × E₂}
-      {f : E₁ → E₂ → F} {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F} {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
-      (df₁ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (λ x. f x v.1) (f₁ v.0 v.1) v.0)
-      (df₂ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (f v.0) (f₂ v.0 v.1) v.1) (cf₁ : ContinuousAt (↿ f₁) u)
-      (cf₂ : ContinuousAt (↿ f₂) u) (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
-      → HasStrictFDerivAt
-          (Up.Bivariate.implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u)
+            HasStrictFDerivAt (Up.Bivariate.implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u)
           (- ContinuousLinearMap.inverse (f₂ u.0 u.1) ∘L f₁ u.0 u.1)
+          (cf₁ : ContinuousAt (↿ f₁) u) (cf₂ : ContinuousAt (↿ f₂) u)
+          (ContinuousLinearMap.coprod ((↿ f₁) u) ((↿ f₂) u) ∘L ContinuousLinearMap.inr 𝕜 E₁ E₂)
+          (HasStrictFDerivAt.uncurry-coprod df₁ df₂ cf₁ cf₂)
+          (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
+          (subst ContinuousLinearMap.IsInvertible (sym c) if₂u) in
+          (sym (ContinuousLinearMap.coprod-comp-inr ((↿ f₁) u) ((↿ f₂) u))) if₂u)
+          (sym (ContinuousLinearMap.coprod-comp-inr (f₁ u.0 u.1) (f₂ u.0 u.1))) if₂u)
+          (sym (ContinuousLinearMap.coprod-comp-inr (f₁ u.0 u.1) (f₂ u.0 u.1))) if₂u)
+          (Up.Bivariate.implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u)
+          (λ t.
+          cl r)
+          HasStrictFDerivAt (Up.Bivariate.implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u)
+          HasStrictFDerivAt.Tendsto-implicit_function_of_prod_domain
           u.0
-  unfolding Up.Bivariate.implicit_function_of_bivariate
-  implicit_function_of_bivariate {𝕜} {E₁} {E₂} {u} {f₁} {f₂} df₁ df₂ cf₁ cf₂ if₂u =
-      let g = f₁ u.0 u.1 in
+          → Tendsto
+          ≡ HasStrictFDerivAt.implicit_function_of_prod_domain
+        (cf₁ : ContinuousAt (↿ f₁) u) (cf₂ : ContinuousAt (↿◌ f₂) u)
+        (HasStrictFDerivAt.uncurry-coprod df₁ df₂ cf₁ cf₂)
+        (HasStrictFDerivAt.uncurry-coprod df₁ df₂ cf₁ cf₂)
+        (HasStrictFDerivAt.uncurry-coprod {f = f} {f₁ = f₁} {f₂ = f₂} df₁ df₂ cf₁ cf₂)
+        (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
+        (subst
+        (subst ContinuousLinearMap.IsInvertible
+        (subst ContinuousLinearMap.IsInvertible
+        (subst ContinuousLinearMap.IsInvertible
+        (λ t.
+        c
+        f v.0 v.1 ≡ᵖ f u.0 u.1 ↔ᵖ implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u v.0 ≡ᵖ v.1
+        HasStrictFDerivAt.HasStrictFDerivAt-implicit_function_of_prod_domain
+        → implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u
+      (cf₁ : ContinuousAt {Y = E₁ →L⟨ 𝕜 ⟩ F} (↿ f₁) u)
+      (cf₂ : ContinuousAt (↿ f₂) u) (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
+      (cf₂ : ContinuousAt {Y = E₂ →L⟨ 𝕜 ⟩ F} (↿ f₂) u)
+      (df₁ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (λ x. f x v.1) (f₁ v.0 v.1) v.0)
+      (df₁ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (λ x. f x v.1) (f₁ v.0 v.1) v.0)
+      (df₁ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (λ x. f x v.1) (f₁ v.0 v.1) v.0)
+      (df₂ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (f v.0) (f₂ v.0 v.1) v.1)
+      (df₂ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (f v.0) (f₂ v.0 v.1) v.1) (cf₁ : ContinuousAt (↿ f₁) u)
+      (df₂ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (f v.0) (f₂ v.0 v.1) v.1) where
+      (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
+      (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1))
+      coprod, coprod-comp-inl, coprod-comp-inr, inr
+      Eventually-apply_eq_iff_implicit_function_of_prod_domain,
+      Eventually-apply_implicit_function_of_prod_domain,
+      HasStrictFDerivAt-implicit_function_of_prod_domain, Tendsto-implicit_function_of_prod_domain,
+      HasStrictFDerivAt.Eventually-apply_eq_iff_implicit_function_of_prod_domain
+      HasStrictFDerivAt.Eventually-apply_implicit_function_of_prod_domain
+      HasStrictFDerivAt.implicit_function_of_prod_domain
+      implicit_function_of_bivariate cf₁ cf₂ if₂u =
+      implicit_function_of_prod_domain
+      IsInvertible, inverse
       let c = ContinuousLinearMap.coprod-comp-inr g (f₂ u.0 u.1) in
       let cl = ContinuousLinearMap.coprod-comp-inl g (f₂ u.0 u.1) in
+      let g = f₁ u.0 u.1 in
       let r =
-        HasStrictFDerivAt.HasStrictFDerivAt-implicit_function_of_prod_domain
-          (HasStrictFDerivAt.uncurry-coprod df₁ df₂ cf₁ cf₂)
-          (subst ContinuousLinearMap.IsInvertible (sym c) if₂u) in
+      pub implicit_function_of_bivariate :
+      rw ContinuousLinearMap.coprod-comp-inr if₂u
       subst
-        (λ t.
-          HasStrictFDerivAt (Up.Bivariate.implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u)
-            (- ContinuousLinearMap.inverse t ∘L g) u.0)
-        c
-        (subst
-          (λ t.
-            HasStrictFDerivAt (Up.Bivariate.implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u)
-              (- ContinuousLinearMap.inverse
-                  (ContinuousLinearMap.coprod g (f₂ u.0 u.1) ∘L ContinuousLinearMap.inr 𝕜 E₁ E₂)
-                ∘L t)
-              u.0)
-          cl r)
+      unfolding Up.Bivariate.implicit_function_of_bivariate
+      {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄ ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄
+      {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄ ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄
+      {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄ ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄
+      {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄ ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄
+      {f : E₁ → E₂ → F} {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F} {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : E₁ × E₂}
+      {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F} {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
+      {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F} {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
+      {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+      → ContinuousLinearMap.IsInvertible {M₂ = F}
+      → E₁
+      → E₂
+      → HasStrictFDerivAt
+      ∀ᶠ (𝓝 u) λ v.
+      ∀ᶠ (𝓝 u.0) λ x. f x (implicit_function_of_bivariate df₁ df₂ cf₁ cf₂ if₂u x) ≡ᵖ f u.0 u.1
+      ⦃cplE₁ : CompleteSpace E₁⦄ {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄ ⦃gE₂ : NormedAddCommGroup E₂⦄
+      ⦃cplE₂ : CompleteSpace E₂⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃cplF : CompleteSpace F⦄ {u : E₁ × E₂} {f : E₁ → E₂ → F} {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F}
+      ⦃gE₁ : NormedAddCommGroup E₁⦄ ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃cplE₁ : CompleteSpace E₁⦄
+      ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄ ⦃cplE₂ : CompleteSpace E₂⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄ {u : E₁ × E₂}
+      ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃cplE₁ : CompleteSpace E₁⦄ {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄
+      ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄ ⦃cplE₂ : CompleteSpace E₂⦄ {F : Type ν} ⦃cF : Coded F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄ {u : E₁ × E₂} {f : E₁ → E₂ → F}
+      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄
+    (cf₁ : ContinuousAt {Y = E₁ →L⟨ 𝕜 ⟩ F} (↿ f₁) u)
+    (cf₂ : ContinuousAt {Y = E₂ →L⟨ 𝕜 ⟩ F} (↿ f₂) u)
+    (df₁ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (λ x. f x v.1) (f₁ v.0 v.1) v.0)
+    (df₂ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ (f v.0) (f₂ v.0 v.1) v.1)
+    (if₂u : ContinuousLinearMap.IsInvertible (f₂ u.0 u.1)) where
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, DivisionRing-to_ring,
+    CompleteSpace, ContinuousAt, ContinuousLinearMap-neg, Prod-topological_space, Tendsto, ∀ᶠ,
+    ContinuousLinearMap-topological_space
+    implicit_function_of_bivariate_def cf₁ cf₂ if₂u = refl
+    IsRcLikeNormedField, NontriviallyNormedField, NormedAddCommGroup, NormedField-to_field,
+    NormedSpace, SeminormedAddCommGroup-to_pseudo_metric_space
+    pub implicit_function_of_bivariate_def :
+    pub mod Tendsto where
+    Semifield-to_comm_semiring
+    unfolding implicit_function_of_bivariate
+    {u : E₁ × E₂} {f : E₁ → E₂ → F} {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F} {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
+    ◌→L⟨◌⟩◌, ◌∘L◌, 𝓝◌
+    ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄
+    ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄ ⦃cplE₂ : CompleteSpace E₂⦄ {F : Type ν}
+    ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃cplE₁ : CompleteSpace E₁⦄ {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄
+    ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄
+  -- `f : E₁ → E₂ → F` at `u : E₁ × E₂`.
+  -- Implicit function `ψ : E₁ → E₂` associated with the (curried) bivariate function
+  apply_eq_iff_implicit_function_of_bivariate =
+  apply_implicit_function_of_bivariate =
+  implicit_function_of_bivariate {u} {f} {f₁} {f₂} df₁ df₂ cf₁ cf₂ if₂u =
+  implicit_function_of_bivariate {𝕜} {E₁} {E₂} {u} {f₁} {f₂} df₁ df₂ cf₁ cf₂ if₂u =
+  implicit_function_of_bivariate_def-coprod-inr-IsInvertible if₂u =
+  mod _ {κ μ ν} ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄
+  pub apply_eq_iff_implicit_function_of_bivariate :
+  pub apply_implicit_function_of_bivariate :
+  pub from mathlib.Analysis.Calculus.FDeriv.Partial.HasStrictFDerivAt use uncurry-coprod
+  pub from mathlib.Analysis.Calculus.ImplicitFunction.ProdDomain.HasStrictFDerivAt use
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap use
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+  pub implicit_function_of_bivariate {ℓ κ μ ν} :
+  pub implicit_function_of_bivariate_def-coprod-inr-IsInvertible {κ μ ν} :
+  unfoldable pub implicit_function_of_bivariate {κ μ ν} :
+  unfolding implicit_function_of_bivariate
+  unfolding implicit_function_of_bivariate
+  unfolding Up.Bivariate.implicit_function_of_bivariate
+--
+--
+--
+--
+--
+--
+-- # Implicit function theorem — curried bivariate
+-- ## Tags
+-- `f : E₁ → E₂ → F` and assumes continuity of both its partial derivatives at `u : E₁ × E₂` as well
+-- `f v.0 v.1 ≡ f u.0 u.1 ↔ ψ v.0 ≡ v.1`. This is `implicit_function_of_bivariate`. A formula for
+-- `HasStrictFDerivAt.implicit_function_of_prod_domain` in a sister file.
+-- A similar specialization is made to an uncurried bivariate function by
+-- argument.
+-- as invertibility of `f₂ u.0 u.1 : E₂ →L⟨ 𝕜 ⟩ F` its partial derivative with respect to the second
+-- Authors: A Tucker
+-- Copyright (c) 2025 A Tucker. All rights reserved.
+-- implicit function
+-- It proves the existence of `ψ : E₁ → E₂` such that for `v` in a neighborhood of `u` we have
+-- its first derivative follows.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This specialization of the implicit function theorem applies to a curried bivariate function
+from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivAtᵖ, HasStrictFDerivAt
+from mathlib.Instances.Parts.Analysis use fields, normed_spaces
+from mathlib.Logic.Function.Basic use Function-has_uncurry_base, Function-has_uncurry_induction, ↿◌
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use Coded, refl, subst, sym, -◌, ◌-◌, ◌↔ᵖ◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
+mod ContinuousLinearMap where
+pub mod Eventually {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+pub mod HasStrictFDerivAt where
+pub mod HasStrictFDerivAt where
+use mathlib.Analysis.Calculus.ImplicitFunction as Up

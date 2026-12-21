@@ -1,10 +1,10 @@
--- expect: reject [Scope] leak
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- expect: reject [Scope] leak
 -- Module App.Hidden: a `private` declaration of an imported module is not exported, qualified
 -- or not (docs/packaging.md §1.2).
-use basic.Data.Nat
-from basic.Data.Nat use ℕ
-
+-- SPDX-License-Identifier: Apache-2.0
 abbrev leak : ℕ
+from basic.Data.Nat use ℕ
 leak = Nat.step Nat.two
+use basic.Data.Nat

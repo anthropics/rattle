@@ -1,36 +1,410 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
--- Jumps, calls and returns that load CS. The target is code of the present privilege level, or a
--- call gate: a descriptor that names an entry point, which a call may use to gain privilege. The
--- new segment selects the mode, which applies to the pushes of a call except under
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (← loadLate early (gateOffset s d)) false
+            else pure none
+            if ahead
+            then do pure (Sum.getRight? (← attempt (gateParameter size cpl i)))
+        && (Segment.conforming x || Bits.ule s.rpl r.cpl))
+        && Segment.runsAt x r.cpl
+        (! Segmentation.canonical r rip))
+        (if r.efer.lma then upperHalf else pure (record { bits = 0 # 64 }))
+        (stackWord size offset)
+        [ 0 # 64, 8 # 64, 16 # 64 ]
+        Bits.zext 64 (Selector-toBits r.cs.selector), (← gpr rsp),
+        Bits.zext 64 (Selector-toBits r.ss.selector) ]
+        detach (orLoad (gateParameter size cpl) (i, early)))
+        do modifyRegs λ x. record x { rip = rip }; void shadow
+        early ←
+        early ← gateOffset s d
+        else pure none
+        enterSameLevel (← gateCode d λ x. Segment.runsAt x r.cpl)
+        modifyRegs λ r. record r { cpl = cpl }
+        pure (value (Bits.zext (Size-bits size) offset)) ]
+        pure (value (Bits.zext (Size-bits size) r.rip)) ]
+        pure (x.1, x.0)
+        Segment-runnable x r
+        then do pure (some (← shadowToResume r))
+        unlessShown gateRightsFree (setSystemFlags λ f. record f { ac = true }))
+        x ← inTurnLocking (frameOrder kind) (callerStack kind size offset s) (returnSegment s)
+      ((if Regs-inUserMode r then [] else words) ++ (if Regs-shadowActive r then shadow else [])) m
+      (checkTarget rip)
+      (far r.ss.selector (Table.get r.gpr rsp) ++ copied ++ far r.cs.selector r.rip) rip
+      (List.reverse (List.range count))
+      (maybe (stuck Unmodelled.system))
+      (Regs-shadowActive r && r.cpl != old.cpl && Bits.toNat (Table.get r.cet.plSsp r.cpl) % 8 != 0)
+      (segmentNotPresent (record { index = ErrorIndex.segment s; external = false }))
+      (unlessShown upperRspFree clearUpperRsp)
+      (λ d. Segment.isCode d && (Segment.codeSize d == CodeSize.code64 || ! long) && valid d)
+      (λ i. do
+      (λ x.
+      (← showsIf (if outward then outerTargetCanonical else narrowTargetCanonical)
+      [ pure (value (Bits.zext (Size-bits size) (Selector-toBits s))),
+      else callProtected size s offset
+      else do callInnerLegacy (Descriptor.gateSize gate r) (Bits.field gate.bits 32 5) cs (← offset)
+      else do callSameLevel size (← directTarget s d) (← offset) true
+      else do enterSameLevel (← directTarget s d) (← offset) false
+      else do pure (some (← farOnStack (frameOrder kind) size offset))
+      else if Bits.ult s.dpl r.cpl && ! Segment.conforming s then dropSegment seg
+      else if Descriptor.isSystem d && ! r.efer.lma then switchTask TaskSwitch.call s d
+      else if Descriptor.isSystem d && ! r.efer.lma then switchTask TaskSwitch.jump s d
+      else inTurnLocking (frameOrder kind) (returnSegment s) (callerStack kind size offset s)
+      else jumpProtected s offset
+      else readingFrames size [ popped, popped + Size-bytes size ] (returnProtected size parameters)
+      else TaskSwitch.run how s
+      else when (Selector-isNull s.selector) (dropIfNull seg)
+      else whenShown returnDisablesNull (setSegment seg (record s { kind = SegmentKind.unusable }))
+      guard
+      inTurn systemChecksReorder (checkPresent s gate)
+      inTurnUnder loads faults (stackSelector size (offset + Size-bytes size))
+      List.map (λ k. do void (withRegs (← leavingState r) (loadShadow 64 (r.ssp + k))))
+      segmentNotPresent
+      segmentNotPresent d
+      then do
+      then do
+      then do checkPresent s d; TaskSwitch.run how (Descriptor.gateSelector d)
+      then do jumpReal s (← offset)
+      then do rip ← offset; pushCaller size r (checkTarget rip); jumpReal s rip
+      then dropSegment seg
+      then pure none
+      then returnReal size popped
+      unlessShown gateRightsFree do
+    (kind : FarReturn) (cs : Segment) (rip : Bits 64) (frame : Nat) → Sem Unit
+    (kind : FarReturn) (cs : Segment) (rip : Bits 64) (stack : FarAddress) → Sem Unit
+    (kind : FarReturn) (size : Size) (offset : Nat) (cs : Selector) → Sem (Option FarAddress)
+    (kind : FarReturn) (size : Size) (offset : Nat) → Sem (Segment × Option FarAddress)
+    (size : Size) (count : Nat) (cs : Segment) (rip : Bits 64) → Sem Unit
+    (size : Size) (cpl : Bits 2) (count : Nat) → Sem (List (Prog (MoveSource (Size-bits size))))
+    (size : Size) (cpl : Bits 2) (i : Nat) → Sem (MoveSource (Size-bits size))
+    (size : Size) (cs : Segment) (rip : Bits 64) (direct : Bool) → Sem Unit
+    beforeFault (enterCode cs rip cs.selector.rpl)
+    external = false;
+    if (← anyBoolIf (Regs-shadowActive r))
+    index = (← anyOf stack (if free then [ ErrorIndex.none ] else []));
+    let offset = if (← shows accessesReorder) then stackWord size 0 else pure target.offset
+    parLocking (callerOf ret size popped target.selector) offset
+    pure upper
+    pushWords [ pure (value (Bits.zext (Size-bits size) (Selector-toBits r.cs.selector))),
+    raise (Selector-refused s)
+    raiseIf (! Descriptor.present d)
+    raiseIf (Descriptor.type upper != 0 # 5) (Selector-refused s)
+    shadow
+    target ← farUnder loadsReorder laterFaultFirst size 0
+    upper ← readDescriptor s 1 false
+    whenQuirk refusedReturnReadsCode (void (readDescriptor s 0 false))
+    | none ↦ returnOnStack ret cs rip popped
+    | some stack ↦ do returnWithStack ret cs rip stack; moveStack (Bits.zext 64 parameters)
+    → Sem (Segment × Option FarAddress)
+   else if r.efer.lma then callInnerLevel cs offset
+  ((cs, outer), rip) ← if (← shows laterFaultFirst) then free else faultsInOrder free ordered
+  (_, upper) ←
+  (selector, rip) ←
+  (ss, early) ← inTurnLocking frameFaultsReorder (loadStack stack.selector) arrive
+  ]
+  accessesReorder, errorCodeFree, farCallPushesFirst, farTargetWhole, frameFaultsReorder,
+  admitSegment s false
+  admitSegment, dropSegment, jumpReal, loadSegment, loadStack, readDescriptor, selectCode, setCode,
+  ahead ← showsIf systemChecksReorder (count != 0)
+  Bool, List, Nat, Option, [], addBits, addNat, eqBits, eqNat, false, modNat, mulNat, none, some,
+  callerOf kind size offset (← stackSelector size (Size-bytes size))
+  checkTarget, clearUpperRsp, jump, moveStack, pushWords, setStack, stackBits, stackOffset,
+  checkVisible s d
+  checkVisible s gate
+  CodeSize, Segment, SegmentKind, Selector, Selector-isNull, Selector-null, Selector-toBits,
+  copyFrom (Size-bits size) (← locate Seg.ss offset (Size-bytes size) AccessKind.read)
+  cs ← gateCode gate λ x. Bits.ule x.dpl r.cpl
+  d ← readDescriptor s 0 false
+  d ← readDescriptor s 0 false
+  Delivery-writeWords (framePrivilege false cs.dpl) (raise (stackFault ErrorCode-zero)) top [ r.rip,
+  early ← showsIf frameFaultsReorder (Segment.codeSize cs != Segment.codeSize r.cs)
+  elim outer [
+  enforceCall size r
+  enforceCall size r
+  enforceCall Size.b64 r
+  enterCode cs rip (← regs).cpl
+  enterCode cs rip cs.dpl
+  enterCode cs rip cs.selector.rpl
+  enterCode cs rip r.cpl
+  enterSameLevel cs rip true
+  enterShadow old size none
+  eqCodeSize, ring0, visibleAt,
+  FarReturn, enterShadow, eqFarReturn, leavingState, returnShadow, shadowToResume,
+  farTargetTruncated, gateCopiesAsCallee, narrowReturnClearsRsp, refusedReturnReadsCode,
+  free ← showsIf errorCodeFree (count != 0)
+  gateRightsFree, gateTargetCheckedFirst, highShadowOnJump, laterFaultFirst, loadsReorder,
+  gpIf
+  gpIf (← showsIf farTargetWhole (Size32Up-wrap (Regs-addressWidth r) rip != rip))
+  if ! Segment.readable s then setSegment seg (record s { selector = Selector-null ring0 })
+  if (← shows returnDropsNull)
+  if (← showsIf outerStackReadFirst (kind == ret))
+  if checked then gpIf (Regs-sspTooHigh r) else mayGpIf (Regs-sspTooHigh r)
+  if cs.rpl == (← regs).cpl
+  if Descriptor.hasType d r Descriptor.callGate
+  if Descriptor.hasType d r Descriptor.callGate then callThroughGate s d
+  if Descriptor.type d == Descriptor.taskGate
+  if Regs-in8086Mode (← regs)
+  if Regs-in8086Mode (← regs)
+  if Regs-in8086Mode r
+  if Segment.runsAt cs r.cpl then do callSameLevel (Descriptor.gateSize gate r) cs (← offset) false
+  jump rip
+  jumpReal target.selector target.offset
+  let arrive = scratch do
+  let checked = r.efer.lma && ! (← showsIf highShadowOnJump (Regs-sspTooHigh r && ! calling))
+  let code : ErrorCode = record {
+  let copied = List.map (λ p. onFault (lift p) (if free then frameFault code else raise)) parameters
+  let crosses = direct && r.efer.lma && Segment.codeSize cs != Segment.codeSize r.cs
+  let cut = frame % 2 ^ stackBits r
+  let far : Selector → Bits 64 → List (Sem (MoveSource (Size-bits size))) = λ s offset.
+  let free = parLocking (farReturnFrame ret size popped) (stackWord size 0)
+  let late = if (← showsIf releasedLengthCut (cut != frame)) then cut else frame
+  let long = (← regs).efer.lma
+  let offset = loadLate (← gateOffset s gate) (gateOffset s gate)
+  let ordered = do
+  let outward = r.cpl != (← startRegs).cpl
+  let popped = 2 * Size-bytes size + Bits.toNat parameters
+  let popped = 2 * Size-bytes size + Bits.toNat parameters
+  let s = Regs.segment (← regs) seg
+  let s = Regs.segment r seg
+  let shadow : List (Sem Unit) =
+  let shadow = do
+  let stack = ErrorIndex.segment (← regs).ss.selector
+  let top = sp - 32 # 64
+  let upperHalf : Sem Descriptor = do
+  let width = stackBits (← regs)
+  let words = List.map (λ k. void (stackWord size k)) offsets
+  loadSegment (Descriptor.gateSelector gate) false
+  loadSegment s false (λ d. Segment-runnable d r && Segment.runsAt d s.rpl) segmentNotPresent
+  moveStack (Bits.ofNat 64 frame)
+  narrowSsp
+  narrowTargetCanonical, outerStackReadFirst, outerTargetCanonical, releasedLengthCut,
+  offset ← stackOffset (Bits.ofNat 64 (i * Size-bytes size))
+  parameters ← gateParameters size cs.dpl count
+  pure (Descriptor.gateTarget gate r upper)
+  pure (if (← quirk farTargetTruncated) then Size32Up-wrap (Regs-addressWidth r) rip else rip)
+  pure (record { selector = selector; offset = rip })
+  pushCaller size r (scratch (enterSameLevel cs rip true))
+  pushGateFrame code count
+  quirk, raise, raiseIf, regs, scratch, shows, showsIf, startRegs, stuck, unlessShown,
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  r ← regs
+  raiseIf r.cr4.fred (Selector-refused s)
+  readingAhead
+  Regs-addressWidth, Regs-in64BitMode, Regs-in8086Mode, Regs-inUserMode, Regs-shadowActive,
+  Regs-sspTooHigh, Segment-runnable,
+  restoreStack stack.offset
+  returnCode s
+  returnDisablesNull, returnDropsNull, returnLoadsWideStack, systemChecksReorder, upperRspFree,
+  returnShadow r kind early
+  returnShadow r kind none
+  rip ← offset
+  Sem, anyBoolIf, anyOf, attempt, beforeFault, detach, lift, maybe, modifyRegs, onFault, pure,
+  Sem.mapM
+  setCode cs cs.dpl
+  setCode cs cs.selector.rpl
+  setCode cs r.cpl
+  setGpr rsp top
+  setSegment Seg.ss (Segment.null cs.dpl)
+  setSegment Seg.ss ss
+  setSegment, widenFrom,
+  setStack saved
+  setTracker Tracker.waiting
+  setTracker Tracker.waiting
+  sp ← longModeStack (Tss.levelSlot cs.dpl) false
+  stackWord,
+  subBits, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌==◌, ◌>>>◌, ◌^◌,
+  switchStack false
+  targetBeforeStackSegment,
+  unlessShownIf farCallPushesFirst crosses (selectCode cs r.cpl)
+  unlessShownIf, void, when, whenQuirk, whenQuirkIf, whenShown, withRegs, ◌>>=◌, ◌>>◌,
+  when
+  when (! early) (moveStack (Bits.ofNat 64 late))
+  when (! Regs-in64BitMode (← regs) && (← gpr rsp) >>> 32 != 0 # 64)
+  when (Bits.ult s.rpl r.cpl || (r.cr4.fred && s.rpl != r.cpl)) do
+  when (cs.selector.rpl != r.cpl) (Sem.forM dropIfPrivileged [ Seg.es, Seg.ds, Seg.fs, Seg.gs ])
+  when (width == 32 || (← showsIf returnLoadsWideStack (width == 16))) (setGpr rsp saved)
+  when early (moveStack (Bits.ofNat 64 frame))
+  whenQuirk gateCopiesAsCallee (
+  whenQuirk targetBeforeStackSegment (void arrive)
+  whenQuirkIf narrowReturnClearsRsp (width == 16) clearUpperRsp
+  whenShown gateTargetCheckedFirst (checkTarget rip)
+  whenShown gateTargetCheckedFirst do checkTarget (← offset)
+  widenFrom r
+  }
+  ◌||◌, ◌∷◌,
 -- `farCallPushesFirst`. Outside long mode the target may also be a task. SDM 3A 6.8, APM 2 4.11.
+-- A jump to code outside 64-bit mode usually clears the upper half of RSP.
+-- A segment the new level may not use becomes null. SDM 2A IRET, APM 3 IRET and 2 4.5.1.
+-- A segment under a null selector, which the 8086 modes can leave usable, becomes null, becomes
+-- A token that is not aligned to 8 is refused, or taken in a way that is not modelled.
+-- call gate: a descriptor that names an entry point, which a call may use to gain privilege. The
+-- Copyright 2026 Anthropic PBC
+-- In long mode a gate leads to 64-bit code.
+-- Jumps, calls and returns that load CS. The target is code of the present privilege level, or a
+-- Mirrors the Lean file of the same name.
+-- new segment selects the mode, which applies to the pushes of a call except under
+-- On a narrow stack the upper half of RSP may be cleared.
+-- Outside long mode the gate gives a number of parameters to copy to the new stack.
+-- SDM 2A checks the shadow stack on direct CALL and JMP, APM 3 on CALL in long mode.
+-- Slot `i` of the caller's stack, in a call to level `cpl`.
+-- SPDX-License-Identifier: Apache-2.0
+-- Switch to the stack the task-state segment holds for the new level.
+-- Switch to the task that `s` names, directly or through a gate.
+-- The caller's stack is saved at `offset` if the level changed.
+-- The code segment to return to, at the level its selector requests.
+-- The frame is pushed before the upper halves become undefined.
+-- The frame is released at the stack width of either mode.
+-- The offset a call gate names.
+-- The offset may be read again while the descriptor is read.
+-- The offset to jump to, once CS is loaded. It may be checked before it is cut.
+-- The shadow frame and, below level 3, the stack words at `offsets` may be read ahead.
+-- The shadow frame may be read before the target and the stack segment.
+-- The slots may be read before anything is pushed.
+-- unusable or is kept.
+callerOf kind size offset s = do
+callerStack kind size offset cs = do
+callInnerLegacy size count cs rip = do
+callInnerLevel cs offset = do
+callProtected size s offset = do
+callSameLevel size cs rip direct = do
+callThroughGate s gate = do
+checkPresent s d =
+checkVisible s d = do raiseIf (! visibleAt (← regs).cpl s (Descriptor.dpl d)) (Selector-refused s)
+directTarget s d = do
+dropIfNull seg = do
+dropIfPrivileged seg = do
+enforceCall size old = do
+enterCode cs rip cpl = do setCode cs cpl; jump (← farOffset rip)
+enterSameLevel cs rip calling = do
+farCall size s offset = do
+farJump s offset = do
+farOffset rip = do
+farOnStack faults size offset = farUnder accessesReorder faults size offset
+farReturn size parameters = do
+farReturnFrame kind size offset = do
+farUnder loads faults size offset = do
+frameOrder iret = frameFaultsReorder
+frameOrder ret = laterFaultFirst
+gateCode gate valid = do
+gateOffset s gate = do
+gateParameter size cpl i = scratch do
+gateParameters size cpl count = do
+jumpProtected s offset = do
+pushCaller size r guard =
+readingFrames size offsets m = do
+restoreStack saved = do
+returnCode s = do
+returnOnStack kind cs rip frame = do
+returnProtected size parameters = do
+returnReal size frame = do returnRealTo frame (← farOnStack frameFaultsReorder size 0)
+returnRealTo frame target = do
+returnSegment s = do
+returnWithStack kind cs rip stack = do
+switchTask how s d = do
+unfoldable pub callerOf : (kind : FarReturn) (size : Size) (offset : Nat) (s : Selector)
+unfoldable pub callerStack :
+unfoldable pub callInnerLegacy :
+unfoldable pub callInnerLevel : (cs : Segment) (offset : Sem (Bits 64)) → Sem Unit
+unfoldable pub callProtected : (size : Size) (s : Selector) (offset : Sem (Bits 64)) → Sem Unit
+unfoldable pub callSameLevel :
+unfoldable pub callThroughGate : (s : Selector) (gate : Descriptor) → Sem Unit
+unfoldable pub checkPresent : (s : Selector) (d : Descriptor) → Sem Unit
+unfoldable pub checkVisible : (s : Selector) (d : Descriptor) → Sem Unit
+unfoldable pub directTarget : (s : Selector) (d : Descriptor) → Sem Segment
+unfoldable pub dropIfNull : (seg : Seg) → Sem Unit
+unfoldable pub dropIfPrivileged : (seg : Seg) → Sem Unit
+unfoldable pub enforceCall : (size : Size) (old : Regs) → Sem Unit
+unfoldable pub enterCode : (cs : Segment) (rip : Bits 64) (cpl : Bits 2) → Sem Unit
+unfoldable pub enterSameLevel : (cs : Segment) (rip : Bits 64) (calling : Bool) → Sem Unit
+unfoldable pub farCall : (size : Size) (s : Selector) (offset : Sem (Bits 64)) → Sem Unit
+unfoldable pub farJump : (s : Selector) (offset : Sem (Bits 64)) → Sem Unit
+unfoldable pub farOffset : (rip : Bits 64) → Sem (Bits 64)
+unfoldable pub farOnStack : (faults : Choice) (size : Size) (offset : Nat) → Sem FarAddress
+unfoldable pub farReturn : (size : Size) (parameters : Bits 16) → Sem Unit
+unfoldable pub farReturnFrame :
+unfoldable pub farUnder : (loads faults : Choice) (size : Size) (offset : Nat) → Sem FarAddress
+unfoldable pub frameOrder : FarReturn → Choice
+unfoldable pub gateCode : (gate : Descriptor) (valid : Segment → Bool) → Sem Segment
+unfoldable pub gateOffset : (s : Selector) (gate : Descriptor) → Sem (Bits 64)
+unfoldable pub gateParameter :
+unfoldable pub gateParameters :
+unfoldable pub jumpProtected : (s : Selector) (offset : Sem (Bits 64)) → Sem Unit
+unfoldable pub pushCaller : (size : Size) (r : Regs) (guard : Sem Unit) → Sem Unit
+unfoldable pub readingFrames : (size : Size) (offsets : List Nat) (m : Sem Unit) → Sem Unit
+unfoldable pub restoreStack : (saved : Bits 64) → Sem Unit
+unfoldable pub returnCode : (s : Selector) → Sem Segment
+unfoldable pub returnOnStack :
+unfoldable pub returnProtected : (size : Size) (parameters : Bits 16) → Sem Unit
+unfoldable pub returnReal : (size : Size) (frame : Nat) → Sem Unit
+unfoldable pub returnRealTo : (frame : Nat) (target : FarAddress) → Sem Unit
+unfoldable pub returnSegment : (s : Selector) → Sem Segment
+unfoldable pub returnWithStack :
+unfoldable pub switchTask : (how : TaskSwitch) (s : Selector) (d : Descriptor) → Sem Unit
 use X86.Base.Address.{Size32Up-wrap}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
 use X86.Base.Size.{Size, bits as Size-bits, bytes as Size-bytes}
 use X86.Base.Table
-use X86.Config.Choice.{Choice}
 use X86.Config.Choice.Choice.{
-  accessesReorder, errorCodeFree, farCallPushesFirst, farTargetWhole, frameFaultsReorder,
-  gateRightsFree, gateTargetCheckedFirst, highShadowOnJump, laterFaultFirst, loadsReorder,
-  narrowTargetCanonical, outerStackReadFirst, outerTargetCanonical, releasedLengthCut,
-  returnDisablesNull, returnDropsNull, returnLoadsWideStack, systemChecksReorder, upperRspFree,
-}
+use X86.Config.Choice.{Choice}
 use X86.Config.Quirk.Quirk.{
-  farTargetTruncated, gateCopiesAsCallee, narrowReturnClearsRsp, refusedReturnReadsCode,
-  targetBeforeStackSegment,
-}
 use X86.Delivery.Gate.{Delivery-writeWords, frameFault, framePrivilege, pushGateFrame}
 use X86.Delivery.TaskSwitch
 use X86.Delivery.TaskSwitch.{TaskSwitch}
 use X86.Delivery.Tss
 use X86.Delivery.Tss.{Selector-refused, longModeStack, switchStack}
 use X86.Init.{
-  Bool, List, Nat, Option, [], addBits, addNat, eqBits, eqNat, false, modNat, mulNat, none, some,
-  subBits, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌==◌, ◌>>>◌, ◌^◌,
-  ◌||◌, ◌∷◌,
-}
 use X86.Insn.General.SegmentInstr.{FarAddress, stackSelector}
 use X86.Machine.Prog.{Prog, Unmodelled}
 use X86.Sem.Access.{copyFrom, locate}
@@ -38,410 +412,36 @@ use X86.Sem.BusLock.{inTurnLocking, parLocking}
 use X86.Sem.ControlFlow.{loadShadow, narrowSsp, setTracker}
 use X86.Sem.Fault.{gpIf, mayGpIf}
 use X86.Sem.Order.{faultsInOrder, inTurn, inTurnUnder, loadLate, orLoad, readingAhead}
-use X86.Sem.Physical.{MoveSource}
 use X86.Sem.Physical.MoveSource.{value}
+use X86.Sem.Physical.{MoveSource}
 use X86.Sem.Registers.{gpr, setGpr, setSystemFlags}
-use X86.Sem.SegmentLoad.{
-  admitSegment, dropSegment, jumpReal, loadSegment, loadStack, readDescriptor, selectCode, setCode,
-  setSegment, widenFrom,
-}
 use X86.Sem.Segmentation
+use X86.Sem.SegmentLoad.{
 use X86.Sem.Sem
 use X86.Sem.Sem.{
-  Sem, anyBoolIf, anyOf, attempt, beforeFault, detach, lift, maybe, modifyRegs, onFault, pure,
-  quirk, raise, raiseIf, regs, scratch, shows, showsIf, startRegs, stuck, unlessShown,
-  unlessShownIf, void, when, whenQuirk, whenQuirkIf, whenShown, withRegs, ◌>>=◌, ◌>>◌,
-}
-use X86.Sem.ShadowFrame.{
-  FarReturn, enterShadow, eqFarReturn, leavingState, returnShadow, shadowToResume,
-}
 use X86.Sem.ShadowFrame.FarReturn.{iret, ret}
+use X86.Sem.ShadowFrame.{
 use X86.Sem.Stack.{
-  checkTarget, clearUpperRsp, jump, moveStack, pushWords, setStack, stackBits, stackOffset,
-  stackWord,
-}
 use X86.State.Cet.{Tracker}
 use X86.State.Descriptor
 use X86.State.Descriptor.{Descriptor}
-use X86.State.Interrupt.{ErrorCode, ErrorCode-zero, ErrorIndex}
 use X86.State.Interrupt.Exception.{segmentNotPresent, stackFault}
+use X86.State.Interrupt.{ErrorCode, ErrorCode-zero, ErrorIndex}
 use X86.State.Mode.{
-  Regs-addressWidth, Regs-in64BitMode, Regs-in8086Mode, Regs-inUserMode, Regs-shadowActive,
-  Regs-sspTooHigh, Segment-runnable,
-}
 use X86.State.Regs
-use X86.State.Regs.{Regs, Seg}
 use X86.State.Regs.Gpr.{rsp}
+use X86.State.Regs.{Regs, Seg}
 use X86.State.Segment
 use X86.State.Segment.{
-  CodeSize, Segment, SegmentKind, Selector, Selector-isNull, Selector-null, Selector-toBits,
-  eqCodeSize, ring0, visibleAt,
-}
 use X86.State.Translation.{AccessKind}
 use X86.Std.List
 use X86.Std.Sum
-
--- The offset to jump to, once CS is loaded. It may be checked before it is cut.
-unfoldable pub farOffset : (rip : Bits 64) → Sem (Bits 64)
-farOffset rip = do
-  r ← regs
-  let outward = r.cpl != (← startRegs).cpl
-  gpIf
-      (← showsIf (if outward then outerTargetCanonical else narrowTargetCanonical)
-        (! Segmentation.canonical r rip))
-  gpIf (← showsIf farTargetWhole (Size32Up-wrap (Regs-addressWidth r) rip != rip))
-  pure (if (← quirk farTargetTruncated) then Size32Up-wrap (Regs-addressWidth r) rip else rip)
-
-unfoldable pub enterCode : (cs : Segment) (rip : Bits 64) (cpl : Bits 2) → Sem Unit
-enterCode cs rip cpl = do setCode cs cpl; jump (← farOffset rip)
-
--- SDM 2A checks the shadow stack on direct CALL and JMP, APM 3 on CALL in long mode.
-unfoldable pub enterSameLevel : (cs : Segment) (rip : Bits 64) (calling : Bool) → Sem Unit
-enterSameLevel cs rip calling = do
-  enterCode cs rip (← regs).cpl
-  r ← regs
-  let checked = r.efer.lma && ! (← showsIf highShadowOnJump (Regs-sspTooHigh r && ! calling))
-  if checked then gpIf (Regs-sspTooHigh r) else mayGpIf (Regs-sspTooHigh r)
-  narrowSsp
-
-unfoldable pub directTarget : (s : Selector) (d : Descriptor) → Sem Segment
-directTarget s d = do
-  r ← regs
-  admitSegment s false
-      (λ x.
-        Segment-runnable x r
-        && Segment.runsAt x r.cpl
-        && (Segment.conforming x || Bits.ule s.rpl r.cpl))
-      segmentNotPresent d
-
-unfoldable pub checkVisible : (s : Selector) (d : Descriptor) → Sem Unit
-checkVisible s d = do raiseIf (! visibleAt (← regs).cpl s (Descriptor.dpl d)) (Selector-refused s)
-
-unfoldable pub checkPresent : (s : Selector) (d : Descriptor) → Sem Unit
-checkPresent s d =
-    raiseIf (! Descriptor.present d)
-      (segmentNotPresent (record { index = ErrorIndex.segment s; external = false }))
-
--- The offset a call gate names.
-unfoldable pub gateOffset : (s : Selector) (gate : Descriptor) → Sem (Bits 64)
-gateOffset s gate = do
-  r ← regs
-  let upperHalf : Sem Descriptor = do
-    upper ← readDescriptor s 1 false
-    raiseIf (Descriptor.type upper != 0 # 5) (Selector-refused s)
-    pure upper
-  raiseIf r.cr4.fred (Selector-refused s)
-  checkVisible s gate
-  (_, upper) ←
-      inTurn systemChecksReorder (checkPresent s gate)
-        (if r.efer.lma then upperHalf else pure (record { bits = 0 # 64 }))
-  pure (Descriptor.gateTarget gate r upper)
-
--- In long mode a gate leads to 64-bit code.
-unfoldable pub gateCode : (gate : Descriptor) (valid : Segment → Bool) → Sem Segment
-gateCode gate valid = do
-  let long = (← regs).efer.lma
-  loadSegment (Descriptor.gateSelector gate) false
-      (λ d. Segment.isCode d && (Segment.codeSize d == CodeSize.code64 || ! long) && valid d)
-      segmentNotPresent
-
--- Switch to the task that `s` names, directly or through a gate.
-unfoldable pub switchTask : (how : TaskSwitch) (s : Selector) (d : Descriptor) → Sem Unit
-switchTask how s d = do
-  checkVisible s d
-  if Descriptor.type d == Descriptor.taskGate
-      then do checkPresent s d; TaskSwitch.run how (Descriptor.gateSelector d)
-      else TaskSwitch.run how s
-
--- A jump to code outside 64-bit mode usually clears the upper half of RSP.
-unfoldable pub jumpProtected : (s : Selector) (offset : Sem (Bits 64)) → Sem Unit
-jumpProtected s offset = do
-  r ← regs
-  d ← readDescriptor s 0 false
-  if Descriptor.hasType d r Descriptor.callGate
-      then do
-        early ← gateOffset s d
-        enterSameLevel (← gateCode d λ x. Segment.runsAt x r.cpl)
-            (← loadLate early (gateOffset s d)) false
-      else if Descriptor.isSystem d && ! r.efer.lma then switchTask TaskSwitch.jump s d
-      else do enterSameLevel (← directTarget s d) (← offset) false
-  when (! Regs-in64BitMode (← regs) && (← gpr rsp) >>> 32 != 0 # 64)
-      (unlessShown upperRspFree clearUpperRsp)
-  setTracker Tracker.waiting
-
-unfoldable pub farJump : (s : Selector) (offset : Sem (Bits 64)) → Sem Unit
-farJump s offset = do
-  if Regs-in8086Mode (← regs)
-      then do jumpReal s (← offset)
-      else jumpProtected s offset
-
-unfoldable pub pushCaller : (size : Size) (r : Regs) (guard : Sem Unit) → Sem Unit
-pushCaller size r guard =
-    pushWords [ pure (value (Bits.zext (Size-bits size) (Selector-toBits r.cs.selector))),
-        pure (value (Bits.zext (Size-bits size) r.rip)) ]
-      guard
-
--- A token that is not aligned to 8 is refused, or taken in a way that is not modelled.
-unfoldable pub enforceCall : (size : Size) (old : Regs) → Sem Unit
-enforceCall size old = do
-  r ← regs
-  when
-      (Regs-shadowActive r && r.cpl != old.cpl && Bits.toNat (Table.get r.cet.plSsp r.cpl) % 8 != 0)
-      (maybe (stuck Unmodelled.system))
-  enterShadow old size none
-  setTracker Tracker.waiting
-
--- The frame is pushed before the upper halves become undefined.
-unfoldable pub callSameLevel :
-    (size : Size) (cs : Segment) (rip : Bits 64) (direct : Bool) → Sem Unit
-callSameLevel size cs rip direct = do
-  r ← regs
-  let crosses = direct && r.efer.lma && Segment.codeSize cs != Segment.codeSize r.cs
-  unlessShownIf farCallPushesFirst crosses (selectCode cs r.cpl)
-  pushCaller size r (scratch (enterSameLevel cs rip true))
-  enterSameLevel cs rip true
-  widenFrom r
-  enforceCall size r
-
--- Switch to the stack the task-state segment holds for the new level.
-unfoldable pub callInnerLevel : (cs : Segment) (offset : Sem (Bits 64)) → Sem Unit
-callInnerLevel cs offset = do
-  r ← regs
-  setCode cs r.cpl
-  whenShown gateTargetCheckedFirst do checkTarget (← offset)
-  sp ← longModeStack (Tss.levelSlot cs.dpl) false
-  rip ← offset
-  let top = sp - 32 # 64
-  Delivery-writeWords (framePrivilege false cs.dpl) (raise (stackFault ErrorCode-zero)) top [ r.rip,
-        Bits.zext 64 (Selector-toBits r.cs.selector), (← gpr rsp),
-        Bits.zext 64 (Selector-toBits r.ss.selector) ]
-      (checkTarget rip)
-  enterCode cs rip cs.dpl
-  enforceCall Size.b64 r
-  setSegment Seg.ss (Segment.null cs.dpl)
-  setGpr rsp top
-
--- Slot `i` of the caller's stack, in a call to level `cpl`.
-unfoldable pub gateParameter :
-    (size : Size) (cpl : Bits 2) (i : Nat) → Sem (MoveSource (Size-bits size))
-gateParameter size cpl i = scratch do
-  whenQuirk gateCopiesAsCallee (
-      unlessShown gateRightsFree do
-        modifyRegs λ r. record r { cpl = cpl }
-        unlessShown gateRightsFree (setSystemFlags λ f. record f { ac = true }))
-  offset ← stackOffset (Bits.ofNat 64 (i * Size-bytes size))
-  copyFrom (Size-bits size) (← locate Seg.ss offset (Size-bytes size) AccessKind.read)
-
--- The slots may be read before anything is pushed.
-unfoldable pub gateParameters :
-    (size : Size) (cpl : Bits 2) (count : Nat) → Sem (List (Prog (MoveSource (Size-bits size))))
-gateParameters size cpl count = do
-  ahead ← showsIf systemChecksReorder (count != 0)
-  Sem.mapM
-      (λ i. do
-        early ←
-            if ahead
-            then do pure (Sum.getRight? (← attempt (gateParameter size cpl i)))
-            else pure none
-        detach (orLoad (gateParameter size cpl) (i, early)))
-      (List.reverse (List.range count))
-
--- Outside long mode the gate gives a number of parameters to copy to the new stack.
-unfoldable pub callInnerLegacy :
-    (size : Size) (count : Nat) (cs : Segment) (rip : Bits 64) → Sem Unit
-callInnerLegacy size count cs rip = do
-  r ← regs
-  let far : Selector → Bits 64 → List (Sem (MoveSource (Size-bits size))) = λ s offset.
-      [ pure (value (Bits.zext (Size-bits size) (Selector-toBits s))),
-        pure (value (Bits.zext (Size-bits size) offset)) ]
-  parameters ← gateParameters size cs.dpl count
-  setCode cs cs.dpl
-  whenShown gateTargetCheckedFirst (checkTarget rip)
-  switchStack false
-  let stack = ErrorIndex.segment (← regs).ss.selector
-  free ← showsIf errorCodeFree (count != 0)
-  let code : ErrorCode = record {
-    index = (← anyOf stack (if free then [ ErrorIndex.none ] else []));
-    external = false;
-  }
-  let copied = List.map (λ p. onFault (lift p) (if free then frameFault code else raise)) parameters
-  pushGateFrame code count
-      (far r.ss.selector (Table.get r.gpr rsp) ++ copied ++ far r.cs.selector r.rip) rip
-  jump rip
-  enforceCall size r
-
-unfoldable pub callThroughGate : (s : Selector) (gate : Descriptor) → Sem Unit
-callThroughGate s gate = do
-  r ← regs
-  let offset = loadLate (← gateOffset s gate) (gateOffset s gate)
-  cs ← gateCode gate λ x. Bits.ule x.dpl r.cpl
-  if Segment.runsAt cs r.cpl then do callSameLevel (Descriptor.gateSize gate r) cs (← offset) false
-   else if r.efer.lma then callInnerLevel cs offset
-      else do callInnerLegacy (Descriptor.gateSize gate r) (Bits.field gate.bits 32 5) cs (← offset)
-
-unfoldable pub callProtected : (size : Size) (s : Selector) (offset : Sem (Bits 64)) → Sem Unit
-callProtected size s offset = do
-  r ← regs
-  d ← readDescriptor s 0 false
-  if Descriptor.hasType d r Descriptor.callGate then callThroughGate s d
-      else if Descriptor.isSystem d && ! r.efer.lma then switchTask TaskSwitch.call s d
-      else do callSameLevel size (← directTarget s d) (← offset) true
-
-unfoldable pub farCall : (size : Size) (s : Selector) (offset : Sem (Bits 64)) → Sem Unit
-farCall size s offset = do
-  r ← regs
-  if Regs-in8086Mode r
-      then do rip ← offset; pushCaller size r (checkTarget rip); jumpReal s rip
-      else callProtected size s offset
-
-unfoldable pub returnCode : (s : Selector) → Sem Segment
-returnCode s = do
-  r ← regs
-  loadSegment s false (λ d. Segment-runnable d r && Segment.runsAt d s.rpl) segmentNotPresent
-
--- The code segment to return to, at the level its selector requests.
-unfoldable pub returnSegment : (s : Selector) → Sem Segment
-returnSegment s = do
-  r ← regs
-  when (Bits.ult s.rpl r.cpl || (r.cr4.fred && s.rpl != r.cpl)) do
-    whenQuirk refusedReturnReadsCode (void (readDescriptor s 0 false))
-    raise (Selector-refused s)
-  returnCode s
-
-unfoldable pub frameOrder : FarReturn → Choice
-frameOrder ret = laterFaultFirst
-frameOrder iret = frameFaultsReorder
-
-unfoldable pub farUnder : (loads faults : Choice) (size : Size) (offset : Nat) → Sem FarAddress
-farUnder loads faults size offset = do
-  (selector, rip) ←
-      inTurnUnder loads faults (stackSelector size (offset + Size-bytes size))
-        (stackWord size offset)
-  pure (record { selector = selector; offset = rip })
-
-unfoldable pub farOnStack : (faults : Choice) (size : Size) (offset : Nat) → Sem FarAddress
-farOnStack faults size offset = farUnder accessesReorder faults size offset
-
--- A segment under a null selector, which the 8086 modes can leave usable, becomes null, becomes
--- unusable or is kept.
-unfoldable pub dropIfNull : (seg : Seg) → Sem Unit
-dropIfNull seg = do
-  let s = Regs.segment (← regs) seg
-  if (← shows returnDropsNull)
-      then dropSegment seg
-      else whenShown returnDisablesNull (setSegment seg (record s { kind = SegmentKind.unusable }))
-
--- A segment the new level may not use becomes null. SDM 2A IRET, APM 3 IRET and 2 4.5.1.
-unfoldable pub dropIfPrivileged : (seg : Seg) → Sem Unit
-dropIfPrivileged seg = do
-  r ← regs
-  let s = Regs.segment r seg
-  if ! Segment.readable s then setSegment seg (record s { selector = Selector-null ring0 })
-      else if Bits.ult s.dpl r.cpl && ! Segment.conforming s then dropSegment seg
-      else when (Selector-isNull s.selector) (dropIfNull seg)
-
--- On a narrow stack the upper half of RSP may be cleared.
-unfoldable pub restoreStack : (saved : Bits 64) → Sem Unit
-restoreStack saved = do
-  let width = stackBits (← regs)
-  when (width == 32 || (← showsIf returnLoadsWideStack (width == 16))) (setGpr rsp saved)
-  whenQuirkIf narrowReturnClearsRsp (width == 16) clearUpperRsp
-  setStack saved
-
--- The shadow frame may be read before the target and the stack segment.
-unfoldable pub returnWithStack :
-    (kind : FarReturn) (cs : Segment) (rip : Bits 64) (stack : FarAddress) → Sem Unit
-returnWithStack kind cs rip stack = do
-  r ← regs
-  let shadow = do
-    if (← anyBoolIf (Regs-shadowActive r))
-        then do pure (some (← shadowToResume r))
-        else pure none
-  let arrive = scratch do
-    beforeFault (enterCode cs rip cs.selector.rpl)
-        do modifyRegs λ x. record x { rip = rip }; void shadow
-    shadow
-  setCode cs cs.selector.rpl
-  whenQuirk targetBeforeStackSegment (void arrive)
-  (ss, early) ← inTurnLocking frameFaultsReorder (loadStack stack.selector) arrive
-  setSegment Seg.ss ss
-  restoreStack stack.offset
-  enterCode cs rip cs.selector.rpl
-  returnShadow r kind early
-  when (cs.selector.rpl != r.cpl) (Sem.forM dropIfPrivileged [ Seg.es, Seg.ds, Seg.fs, Seg.gs ])
-
--- The frame is released at the stack width of either mode.
-unfoldable pub returnOnStack :
-    (kind : FarReturn) (cs : Segment) (rip : Bits 64) (frame : Nat) → Sem Unit
-returnOnStack kind cs rip frame = do
-  r ← regs
-  early ← showsIf frameFaultsReorder (Segment.codeSize cs != Segment.codeSize r.cs)
-  when early (moveStack (Bits.ofNat 64 frame))
-  enterCode cs rip r.cpl
-  let cut = frame % 2 ^ stackBits r
-  let late = if (← showsIf releasedLengthCut (cut != frame)) then cut else frame
-  when (! early) (moveStack (Bits.ofNat 64 late))
-  returnShadow r kind none
-
--- The caller's stack is saved at `offset` if the level changed.
-unfoldable pub callerStack :
-    (kind : FarReturn) (size : Size) (offset : Nat) (cs : Selector) → Sem (Option FarAddress)
-callerStack kind size offset cs = do
-  if cs.rpl == (← regs).cpl
-      then pure none
-      else do pure (some (← farOnStack (frameOrder kind) size offset))
-
-unfoldable pub callerOf : (kind : FarReturn) (size : Size) (offset : Nat) (s : Selector)
-    → Sem (Segment × Option FarAddress)
-callerOf kind size offset s = do
-  if (← showsIf outerStackReadFirst (kind == ret))
-      then do
-        x ← inTurnLocking (frameOrder kind) (callerStack kind size offset s) (returnSegment s)
-        pure (x.1, x.0)
-      else inTurnLocking (frameOrder kind) (returnSegment s) (callerStack kind size offset s)
-
-unfoldable pub farReturnFrame :
-    (kind : FarReturn) (size : Size) (offset : Nat) → Sem (Segment × Option FarAddress)
-farReturnFrame kind size offset = do
-  callerOf kind size offset (← stackSelector size (Size-bytes size))
-
--- The offset may be read again while the descriptor is read.
-unfoldable pub returnProtected : (size : Size) (parameters : Bits 16) → Sem Unit
-returnProtected size parameters = do
-  let popped = 2 * Size-bytes size + Bits.toNat parameters
-  let free = parLocking (farReturnFrame ret size popped) (stackWord size 0)
-  let ordered = do
-    target ← farUnder loadsReorder laterFaultFirst size 0
-    let offset = if (← shows accessesReorder) then stackWord size 0 else pure target.offset
-    parLocking (callerOf ret size popped target.selector) offset
-  ((cs, outer), rip) ← if (← shows laterFaultFirst) then free else faultsInOrder free ordered
-  elim outer [
-    | some stack ↦ do returnWithStack ret cs rip stack; moveStack (Bits.zext 64 parameters)
-    | none ↦ returnOnStack ret cs rip popped
-  ]
-
-unfoldable pub returnRealTo : (frame : Nat) (target : FarAddress) → Sem Unit
-returnRealTo frame target = do
-  jumpReal target.selector target.offset
-  moveStack (Bits.ofNat 64 frame)
-
-unfoldable pub returnReal : (size : Size) (frame : Nat) → Sem Unit
-returnReal size frame = do returnRealTo frame (← farOnStack frameFaultsReorder size 0)
-
--- The shadow frame and, below level 3, the stack words at `offsets` may be read ahead.
-unfoldable pub readingFrames : (size : Size) (offsets : List Nat) (m : Sem Unit) → Sem Unit
-readingFrames size offsets m = do
-  r ← regs
-  let words = List.map (λ k. void (stackWord size k)) offsets
-  let shadow : List (Sem Unit) =
-      List.map (λ k. do void (withRegs (← leavingState r) (loadShadow 64 (r.ssp + k))))
-        [ 0 # 64, 8 # 64, 16 # 64 ]
-  readingAhead
-      ((if Regs-inUserMode r then [] else words) ++ (if Regs-shadowActive r then shadow else [])) m
-
-unfoldable pub farReturn : (size : Size) (parameters : Bits 16) → Sem Unit
-farReturn size parameters = do
-  let popped = 2 * Size-bytes size + Bits.toNat parameters
-  if Regs-in8086Mode (← regs)
-      then returnReal size popped
-      else readingFrames size [ popped, popped + Size-bytes size ] (returnProtected size parameters)
+}
+}
+}
+}
+}
+}
+}
+}
+}

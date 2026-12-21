@@ -1,39 +1,39 @@
+
+
+
+
+
+
+
+
+    ensures { result ≡ outer.inner.value }
+    ensures { result ≡ value }
+    ensures { result.inner.value ≡ value }
+    fn mark(&self) {}
+    Outer { inner: Inner { value } }
+    outer.inner.value
+    pub inner: Inner,
+    pub value: u8,
+    value
+#![total]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-#![total]
-
-#[derive(Clone, Copy)]
-pub struct Inner {
-    pub value: u8,
-}
-
-#[derive(Clone, Copy)]
-pub struct Outer {
-    pub inner: Inner,
-}
-
-pub fn wrap(value: u8) -> Outer
-    ensures { result.inner.value ≡ value }
-{
-    Outer { inner: Inner { value } }
-}
-
-pub fn unwrap(outer: Outer) -> u8
-    ensures { result ≡ outer.inner.value }
-{
-    outer.inner.value
-}
-
-pub fn same(value: u8) -> u8
-    ensures { result ≡ value }
-{
-    value
-}
-
-pub trait Marked {
-    fn mark(&self) {}
-}
-
 /// Its `mark` has a contract, but is in no interface.
 impl Marked for Outer {}
+pub fn same(value: u8) -> u8
+pub fn unwrap(outer: Outer) -> u8
+pub fn wrap(value: u8) -> Outer
+pub struct Inner {
+pub struct Outer {
+pub trait Marked {
+{
+{
+{
+}
+}
+}
+}
+}
+}

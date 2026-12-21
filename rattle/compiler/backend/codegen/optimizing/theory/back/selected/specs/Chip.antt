@@ -1,7 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+      → IsWellFormed c
+      → IsWellFormed d
+      → perform (τ.meaning o) c ≡ some d
+  pub distinct : Passes (once τ.saved)
+  pub fits : (o : O) (c d : Core τ.isa)
+  pub floats : Floats
+-- A chip gives the processor's choices where Mid leaves a float's result open, and the facts that
+-- Copyright 2026 Anthropic PBC
+-- each operation writes numbers which fit and that no saved register is listed twice.
+-- SPDX-License-Identifier: Apache-2.0
 -- What selection knows of a processor beside what Low does.
+abbrev pub once : List ℕ → Bool
 from Prim.Native.Nat use ℕ
 from Rattle.wide_low.specs.Target use Target
 from Rattle.wide_run.specs.Run use Floats
@@ -12,17 +23,6 @@ from std.Bool use Bool, not, true, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use ◌≡◌
-
-abbrev pub once : List ℕ → Bool
-once [] = true
 once (r ∷ rs) = not (is_one_of rs r) && once rs
-
--- A chip gives the processor's choices where Mid leaves a float's result open, and the facts that
--- each operation writes numbers which fit and that no saved register is listed twice.
+once [] = true
 pub record Chip {O C : Type 0} (τ : Target O C) : Type 0 where
-  pub floats : Floats
-  pub fits : (o : O) (c d : Core τ.isa)
-      → IsWellFormed c
-      → perform (τ.meaning o) c ≡ some d
-      → IsWellFormed d
-  pub distinct : Passes (once τ.saved)

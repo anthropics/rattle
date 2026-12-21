@@ -1,8 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+          fthread_cell thread content.address (fborrow β (fsome Model λ m. fplace T m content)));
+        fhere λ thread.
+      fgiven (IsPlace c p) (
+      let content = field_pointer c 0 0 p in
+  lent = λ β _ p.
+  owned = λ _ v. fsome Model λ m. fown T m (content_in v);
+  pinned = none;
+-- Copyright 2026 Anthropic PBC
+-- Its owner has a T, on any thread. Behind a `&`, only the thread that holds the `&` can open it.
+-- SPDX-License-Identifier: Apache-2.0
 -- What a `Cell<T>` means.
-mod PlainCell {𝓁} where
+abbrev pub content_in : (cell : Value) → Value
+abbrev pub definition : ⦃D : Declarations⦄ → Concrete → Name → Definition
+content_in v = first_value (values_in (first_value (values_in v)))
+definition c T = record {
 from RattleLanguage.Types use Concrete, Declarations
 from RattleLanguage.Value use Value
 from RattleOwnership.Formula {𝓁} use Definition, fborrow, fhere, fown
@@ -13,18 +26,5 @@ from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.Values use IsPlace, field_pointer, first_value, values_in
 from RattleSpecs.Threads {𝓁} use fthread_cell
 from std.Option use none
-
-abbrev pub content_in : (cell : Value) → Value
-content_in v = first_value (values_in (first_value (values_in v)))
-
--- Its owner has a T, on any thread. Behind a `&`, only the thread that holds the `&` can open it.
-abbrev pub definition : ⦃D : Declarations⦄ → Concrete → Name → Definition
-definition c T = record {
-  owned = λ _ v. fsome Model λ m. fown T m (content_in v);
-  lent = λ β _ p.
-      let content = field_pointer c 0 0 p in
-      fgiven (IsPlace c p) (
-        fhere λ thread.
-          fthread_cell thread content.address (fborrow β (fsome Model λ m. fplace T m content)));
-  pinned = none;
+mod PlainCell {𝓁} where
 }

@@ -1,246 +1,246 @@
--- Copyright (c) 2021 Jakob Scholbach. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jakob Scholbach
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              ← RingHom.map-frobenius)
+            (simp (mul-pow _) (simp (← map-pow {G = R} {H = S} {F = R →+* S}) in_refl));
+            in_refl);
+          (n : ℕ) → comp g (iterate_frobenius R p n) ≡ comp (iterate_frobenius S p n) g
+          rw (map-mul {N = S} (Root.frobenius S p) (⟦ algebra_map R S ⟧ r) s,
+          simp (Algebra.smul_def {R = R} {A = S})
+          ∙ ap (λ g. Nat.iterate g n) (sym (coe-iterate_frobenius m)))
+          ∙ Function.iterate-mul _ m n
+        (coe-iterate_frobenius (m * n)
+        in_all₂ λ _ _.
+        in_all₂ λ r s. simp (Algebra.smul_def {R = R} {A = S}) (
+        out_eq (Semiconj.iterate_right (in_all λ y. in_eq (map-frobenius f p y)) n ⬝ x)
+        out_eq (Semiconj.iterate_right (in_all λ y. in_eq (map-frobenius g p y)) n ⬝ x)
+        unfold DFunLike.coe in
+        unfold mathlib.Algebra.CharP.Lemmas.iterate_frobenius DFunLike.coe pow_monoid_hom in
+        x
+        → (⟦ f ⟧ ^⟨ n ⟩) (⟦ frobenius R p ⟧ x) ≡ ⟦ frobenius R p ⟧ ((⟦ f ⟧ ^⟨ n ⟩) x)
+        ≡ RingHom.comp (iterate_frobenius R p m) (iterate_frobenius R p n)
+        ≡ ⟦ iterate_frobenius R p m ⟧ (⟦ iterate_frobenius R p n ⟧ x)
+        ⟦ f ⟧ ((⟦ frobenius R p ⟧ ^⟨ n ⟩) x) ≡ (⟦ frobenius S p ⟧ ^⟨ n ⟩) (⟦ f ⟧ x)
+        ⟦ f ⟧ (⟦ iterate_frobenius R p n ⟧ x) ≡ ⟦ iterate_frobenius S p n ⟧ (⟦ f ⟧ x)
+        ⟦ g ⟧ ((⟦ frobenius R p ⟧ ^⟨ n ⟩) x) ≡ (⟦ frobenius S p ⟧ ^⟨ n ⟩) (⟦ g ⟧ x)
+        ⟦ g ⟧ (⟦ iterate_frobenius R p n ⟧ x) ≡ ⟦ iterate_frobenius S p n ⟧ (⟦ g ⟧ x)
+        ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ where
+      (n : ℕ) where
+      (n : ℕ) where
+      (n : ℕ) ⦃algRS : Algebra R S⦄ ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄
+      (n : ℕ) ⦃ecRp : ExpChar R p⦄ (x : R) → (⟦ frobenius R p ⟧ ^⟨ n ⟩) x ≡ x ^ p ^ n
+      (n : ℕ) ⦃ecRp : ExpChar R p⦄ (x : R) → ⟦ iterate_frobenius R p n ⟧ x ≡ x ^ p ^ n
+      (n : ℕ) ⦃ecRp : ExpChar R p⦄ → iterate_frobenius R p n ≡ frobenius R p ^ n
+      (n : ℕ) ⦃ecRp : ExpChar R p⦄ → ⟦ iterate_frobenius R p n ⟧ ≡ ⟦ frobenius R p ⟧ ^⟨ n ⟩
+      -- The Frobenius endomorphism commutes with any ring homomorphism.
+      -- The iterated Frobenius endomorphism commutes with any ring homomorphism.
+      frobenius_comm = ext (map-frobenius g p)
+      fun_ext⁻
+      iterate_frobenius_comm n = ext λ x. map-iterate_frobenius g p x n
+      iterate_frobenius_def, add_comm ⦃acmG = AddCommSemigroup.to_add_comm_magma⦄ m n, pow-add,
+      map_add'' = recode (RingHom.map-add' (Root.frobenius S p));
+      map_add'' = recode (RingHom.map-add' (Root.iterate_frobenius S p n));
+      pow-mul)
+      pow_monoid_hom
+      pub frobenius_comm : comp g (frobenius R p) ≡ comp (frobenius S p) g
+      pub iterate_frobenius_comm :
+      RingHom.ext λ x. iterate_frobenius_def p n x ∙ sym (iterate-frobenius p n x)
+      to_fun = (Root.frobenius S p).to_fun;
+      to_fun = (Root.iterate_frobenius S p n).to_fun;
+      unfolding DFunLike.coe frobenius
+      unfolding DFunLike.coe iterate_frobenius
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (x : R) (f : R →* R) (p : ℕ)
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      → (⟦ f ⟧ ^⟨ n ⟩) (⟦ frobenius R p ⟧ x) ≡ ⟦ frobenius R p ⟧ ((⟦ f ⟧ ^⟨ n ⟩) x)
+      → iterate_frobenius R p (m + n)
+      → S →ₛₗ⟨ Root.frobenius R p ⟩ S
+      → S →ₛₗ⟨ Root.iterate_frobenius R p n ⟩ S
+      → ⟦ f ⟧ (⟦ frobenius R p ⟧ x) ≡ ⟦ frobenius S p ⟧ (⟦ f ⟧ x)
+      → ⟦ frobenius ⟧ x ≡ x ^ p
+      → ⟦ g ⟧ (⟦ frobenius R p ⟧ x) ≡ ⟦ frobenius S p ⟧ (⟦ g ⟧ x)
+      → ⟦ iterate_frobenius n ⟧ x ≡ x ^ p ^ n
+      → ⟦ iterate_frobenius R p (m * n) ⟧ x ≡ (⟦ iterate_frobenius R p m ⟧ ^⟨ n ⟩) x
+      → ⟦ iterate_frobenius R p (m * n) ⟧ ≡ ⟦ iterate_frobenius R p m ⟧ ^⟨ n ⟩
+      → ⟦ iterate_frobenius R p (m + n) ⟧ x
+      ⦃algRS : Algebra R S⦄ ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (n : ℕ) (x : S)
+      ⦃ecRp : ExpChar R p⦄ (n : ℕ)
+      ⦃ecRp : ExpChar R p⦄ (x : R) → ⟦ iterate_frobenius R p 0 ⟧ x ≡ x
+      ⦃ecRp : ExpChar R p⦄ (x : R) → ⟦ iterate_frobenius R p 1 ⟧ x ≡ x ^ p
+      ⦃sS : CommSemiring S⦄ (f : R →* S) (p : ℕ) ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : R)
+      ⦃sS : CommSemiring S⦄ (f : R →* S) (p : ℕ) ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : R)
+      ⦃sS : CommSemiring S⦄ (g : R →+* S) (p : ℕ) ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : R)
+      ⦃sS : CommSemiring S⦄ (g : R →+* S) (p : ℕ) ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : R)
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, Monoid-to_mul_one_class, pow-add,
+    Coded, ap, fun_ext, fun_ext⁻, in_all, in_eq, in_refl, out_eq, recode, refl, sym, ℕ, ◌*◌, ◌+◌,
+    CommSemiring, CommSemiring-to_comm_monoid, NonAssocSemiring-to_mul_zero_one_class,
+    iterate-map-frobenius x f p n = iterate-map-pow f n x p
+    map-iterate-frobenius =
+    map-iterate-frobenius =
+    map-iterate_frobenius = map-pow f x (p ^ n)
+    map-iterate_frobenius = map-pow g x (p ^ n)
+    map_smul'' =
+    map_smul'' =
+    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ (g : R →+* S) (p : ℕ)
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Semiring-to_add_comm_monoid
+    pow-mul, pow-one, pow-zero
+    pub iterate-map-frobenius : (x : R) (f : R →+* R) (p : ℕ) ⦃ecRp : ExpChar R p⦄ (n : ℕ)
+    pub map-iterate-frobenius :
+    pub map-iterate-frobenius :
+    pub map-iterate_frobenius :
+    pub map-iterate_frobenius :
+    to_add_hom = record {
+    to_add_hom = record {
+    unfolding DFunLike.coe frobenius pow_monoid_hom
+    unfolding DFunLike.coe iterate_frobenius pow_monoid_hom
+    unfolding DFunLike.coe iterate_frobenius pow_monoid_hom
+    unfolding Semiconjᵖ
+    unfolding Semiconjᵖ
+    };
+    };
+    ◌^◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+    ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ (p : ℕ) where
+  -- The Frobenius map of an algebra as a Frobenius-semilinear map.
+  -- The iterated Frobenius map of an algebra as an iterated-Frobenius-semilinear map.
+  coe-iterate_frobenius n = fun_ext λ x. iterate_frobenius_def p n x ∙ sym (iterate-frobenius p n x)
+  coe-iterate_frobenius-mul m n = simp Up.Frobenius.iterate_frobenius-mul_apply
+  frobenius = record {
+  frobenius_def x = refl
+  frobenius_def x = refl
+  iterate-frobenius n x = fun_ext⁻ (pow-iterate p n) x
+  iterate-map-frobenius x f p n = iterate-map-pow f n x p
+  iterate_frobenius n = record {
+  iterate_frobenius-add m n = RingHom.ext (iterate_frobenius-add_apply m n)
+  iterate_frobenius-add_apply m n x = rw (iterate_frobenius_def, iterate_frobenius_def,
+  iterate_frobenius-eq-pow n =
+  iterate_frobenius-mul_apply m n x =
+  iterate_frobenius-one = RingHom.ext iterate_frobenius-one_apply
+  iterate_frobenius-one_apply x = rw (iterate_frobenius_def, pow-one)
+  iterate_frobenius-zero = RingHom.ext iterate_frobenius-zero_apply
+  iterate_frobenius-zero_apply x = rw (iterate_frobenius_def, pow-zero, pow-one)
+  iterate_frobenius_def n x = refl
+  iterate_frobenius_def n x = refl
+  map-frobenius f p x = map-pow f x p
+  map-frobenius g p x = map-pow g x p
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
+  pub coe-iterate_frobenius :
+  pub coe-iterate_frobenius-mul : (m n : ℕ) ⦃ecRp : ExpChar R p⦄
+  pub frobenius_def : ⦃algRS : Algebra R S⦄ ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : S)
+  pub frobenius_def : ⦃ecRp : ExpChar R p⦄ (x : R) → ⟦ frobenius R p ⟧ x ≡ x ^ p
+  pub from mathlib.Algebra.CharP.Lemmas use frobenius, iterate_frobenius
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, ext, id, map-add'
+  pub iterate-frobenius :
+  pub iterate-map-frobenius {ℓ} :
+  pub iterate_frobenius-add : (m n : ℕ) ⦃ecRp : ExpChar R p⦄
+  pub iterate_frobenius-add_apply : (m n : ℕ) ⦃ecRp : ExpChar R p⦄ (x : R)
+  pub iterate_frobenius-eq-pow :
+  pub iterate_frobenius-mul_apply : (m n : ℕ) ⦃ecRp : ExpChar R p⦄ (x : R)
+  pub iterate_frobenius-one : ⦃ecRp : ExpChar R p⦄ → iterate_frobenius R p 1 ≡ frobenius R p
+  pub iterate_frobenius-one_apply :
+  pub iterate_frobenius-zero : ⦃ecRp : ExpChar R p⦄ → iterate_frobenius R p 0 ≡ RingHom.id R
+  pub iterate_frobenius-zero_apply :
+  pub iterate_frobenius_def :
+  pub iterate_frobenius_def :
+  pub map-frobenius {ℓ κ} :
+  pub map-frobenius {ℓ κ} :
+  unfoldable pub frobenius : ⦃algRS : Algebra R S⦄ ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄
+  unfoldable pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use copy
+  unfoldable pub iterate_frobenius :
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe frobenius iterate_frobenius pow_monoid_hom
+  unfolding DFunLike.coe frobenius pow_monoid_hom
+  unfolding DFunLike.coe frobenius pow_monoid_hom
+  unfolding DFunLike.coe frobenius pow_monoid_hom
+  unfolding DFunLike.coe frobenius pow_monoid_hom
+  unfolding DFunLike.coe frobenius pow_monoid_hom
+  unfolding DFunLike.coe iterate_frobenius pow_monoid_hom
+  unfolding DFunLike.coe MonoidWithZeroHom.copy RingHom.copy ZeroHom.copy
+  unfolding DFunLike.coe Nat.iterate
+  unfolding mathlib.Algebra.CharP.Lemmas.frobenius DFunLike.coe frobenius pow_monoid_hom
+  unfolding mathlib.Algebra.CharP.Lemmas.iterate_frobenius DFunLike.coe iterate_frobenius
+  }
+  }
+--
+--
+--
+--
 --
 -- # The Frobenius endomorphism
---
--- ## Tags
---
--- Frobenius endomorphism
---
 -- ## Implementation notes
---
--- The definitions of the ring homomorphisms `frobenius` and `iterate_frobenius` are in
+-- ## Tags
 -- `mathlib.Algebra.CharP.Lemmas`.
-
+-- Authors: Jakob Scholbach
+-- Copyright (c) 2021 Jakob Scholbach. All rights reserved.
+-- Frobenius endomorphism
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The definitions of the ring homomorphisms `frobenius` and `iterate_frobenius` are in
+-- ── rulesets
 from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_module, algebra_map
-use mathlib.Algebra.Algebra.Defs.Algebra
-use mathlib.Algebra.CharP as Up
 from mathlib.Algebra.CharP.Defs use ExpChar
 from mathlib.Algebra.CharP.Lemmas use frobenius, iterate_frobenius
 from mathlib.Algebra.Group.Basic use mul-pow, pow-iterate
 from mathlib.Algebra.Group.Hom.Basic use pow_monoid_hom
 from mathlib.Algebra.Group.Hom.Defs use iterate-map-pow, map-mul, map-pow, ◌→*◌
-use mathlib.Algebra.Group.Hom.Defs.ZeroHom
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, Monoid-to_mul_one_class, pow-add,
-    pow-mul, pow-one, pow-zero
 from mathlib.Algebra.Group.Semigroup use add_comm
-use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
-use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
 from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
 from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₛₗ⟨◌⟩◌
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Semiring-to_add_comm_monoid
 from mathlib.Algebra.Ring.Hom.Defs use RingHom-monoid, ◌→+*◌
 from mathlib.Base.Codes use ℕ_coded
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Instances.Parts.Data use encodings, linear_maps, monoid_homs, naturals, semirings
 from mathlib.Logic.Function.Conjugate use Semiconjᵖ
 from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+from mathlib.Prelude.Base use
+mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (p : ℕ) where
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (p : ℕ) where
+mod Root where
+pub mod LinearMap {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (S : Type κ)
+pub mod MonoidHom where
+pub mod MonoidHom where
+pub mod MonoidHom where
+pub mod RingHom where
+pub mod RingHom where
+pub mod RingHom where
+pub mod RingHom where
+pub ruleset simps = (iterate_frobenius-zero, iterate_frobenius-one)
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.CharP as Up
+use mathlib.Algebra.Group.Hom.Defs.ZeroHom
+use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
+use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Logic.Function.Iterate.Function
 use mathlib.Logic.Function.Iterate.Nat
 use mathlib.Logic.Function.Iterate.Semiconj
-from mathlib.Prelude.Base use
-    Coded, ap, fun_ext, fun_ext⁻, in_all, in_eq, in_refl, out_eq, recode, refl, sym, ℕ, ◌*◌, ◌+◌,
-    ◌^◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-pub mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, ext, id, map-add'
-  unfoldable pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use copy
-mod Root where
-  pub from mathlib.Algebra.CharP.Lemmas use frobenius, iterate_frobenius
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (p : ℕ) where
-  pub frobenius_def : ⦃ecRp : ExpChar R p⦄ (x : R) → ⟦ frobenius R p ⟧ x ≡ x ^ p
-  unfolding DFunLike.coe frobenius pow_monoid_hom
-  frobenius_def x = refl
-
-  pub iterate_frobenius_def :
-      (n : ℕ) ⦃ecRp : ExpChar R p⦄ (x : R) → ⟦ iterate_frobenius R p n ⟧ x ≡ x ^ p ^ n
-  unfolding DFunLike.coe iterate_frobenius pow_monoid_hom
-  iterate_frobenius_def n x = refl
-
-  pub iterate-frobenius :
-      (n : ℕ) ⦃ecRp : ExpChar R p⦄ (x : R) → (⟦ frobenius R p ⟧ ^⟨ n ⟩) x ≡ x ^ p ^ n
-  unfolding DFunLike.coe frobenius pow_monoid_hom
-  iterate-frobenius n x = fun_ext⁻ (pow-iterate p n) x
-
-mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (p : ℕ) where
-  pub iterate_frobenius-eq-pow :
-      (n : ℕ) ⦃ecRp : ExpChar R p⦄ → iterate_frobenius R p n ≡ frobenius R p ^ n
-  unfolding DFunLike.coe MonoidWithZeroHom.copy RingHom.copy ZeroHom.copy
-  iterate_frobenius-eq-pow n =
-      RingHom.ext λ x. iterate_frobenius_def p n x ∙ sym (iterate-frobenius p n x)
-
-  pub coe-iterate_frobenius :
-      (n : ℕ) ⦃ecRp : ExpChar R p⦄ → ⟦ iterate_frobenius R p n ⟧ ≡ ⟦ frobenius R p ⟧ ^⟨ n ⟩
-  coe-iterate_frobenius n = fun_ext λ x. iterate_frobenius_def p n x ∙ sym (iterate-frobenius p n x)
-
-  pub iterate_frobenius-one_apply :
-      ⦃ecRp : ExpChar R p⦄ (x : R) → ⟦ iterate_frobenius R p 1 ⟧ x ≡ x ^ p
-  iterate_frobenius-one_apply x = rw (iterate_frobenius_def, pow-one)
-
-  pub iterate_frobenius-one : ⦃ecRp : ExpChar R p⦄ → iterate_frobenius R p 1 ≡ frobenius R p
-  unfolding DFunLike.coe frobenius iterate_frobenius pow_monoid_hom
-  iterate_frobenius-one = RingHom.ext iterate_frobenius-one_apply
-
-  pub iterate_frobenius-zero_apply :
-      ⦃ecRp : ExpChar R p⦄ (x : R) → ⟦ iterate_frobenius R p 0 ⟧ x ≡ x
-  iterate_frobenius-zero_apply x = rw (iterate_frobenius_def, pow-zero, pow-one)
-
-  pub iterate_frobenius-zero : ⦃ecRp : ExpChar R p⦄ → iterate_frobenius R p 0 ≡ RingHom.id R
-  unfolding DFunLike.coe
-  iterate_frobenius-zero = RingHom.ext iterate_frobenius-zero_apply
-
-  pub iterate_frobenius-add_apply : (m n : ℕ) ⦃ecRp : ExpChar R p⦄ (x : R)
-      → ⟦ iterate_frobenius R p (m + n) ⟧ x
-        ≡ ⟦ iterate_frobenius R p m ⟧ (⟦ iterate_frobenius R p n ⟧ x)
-  iterate_frobenius-add_apply m n x = rw (iterate_frobenius_def, iterate_frobenius_def,
-      iterate_frobenius_def, add_comm ⦃acmG = AddCommSemigroup.to_add_comm_magma⦄ m n, pow-add,
-      pow-mul)
-
-  pub iterate_frobenius-add : (m n : ℕ) ⦃ecRp : ExpChar R p⦄
-      → iterate_frobenius R p (m + n)
-        ≡ RingHom.comp (iterate_frobenius R p m) (iterate_frobenius R p n)
-  unfolding DFunLike.coe
-  iterate_frobenius-add m n = RingHom.ext (iterate_frobenius-add_apply m n)
-
-  pub iterate_frobenius-mul_apply : (m n : ℕ) ⦃ecRp : ExpChar R p⦄ (x : R)
-      → ⟦ iterate_frobenius R p (m * n) ⟧ x ≡ (⟦ iterate_frobenius R p m ⟧ ^⟨ n ⟩) x
-  iterate_frobenius-mul_apply m n x =
-      fun_ext⁻
-        (coe-iterate_frobenius (m * n)
-          ∙ Function.iterate-mul _ m n
-          ∙ ap (λ g. Nat.iterate g n) (sym (coe-iterate_frobenius m)))
-        x
-
-  pub coe-iterate_frobenius-mul : (m n : ℕ) ⦃ecRp : ExpChar R p⦄
-      → ⟦ iterate_frobenius R p (m * n) ⟧ ≡ ⟦ iterate_frobenius R p m ⟧ ^⟨ n ⟩
-  unfolding DFunLike.coe Nat.iterate
-  coe-iterate_frobenius-mul m n = simp Up.Frobenius.iterate_frobenius-mul_apply
-
-pub mod MonoidHom where
-  pub map-frobenius {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃sS : CommSemiring S⦄ (f : R →* S) (p : ℕ) ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : R)
-      → ⟦ f ⟧ (⟦ frobenius R p ⟧ x) ≡ ⟦ frobenius S p ⟧ (⟦ f ⟧ x)
-  unfolding DFunLike.coe frobenius pow_monoid_hom
-  map-frobenius f p x = map-pow f x p
-
-pub mod RingHom where
-  pub map-frobenius {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃sS : CommSemiring S⦄ (g : R →+* S) (p : ℕ) ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : R)
-      → ⟦ g ⟧ (⟦ frobenius R p ⟧ x) ≡ ⟦ frobenius S p ⟧ (⟦ g ⟧ x)
-  unfolding DFunLike.coe frobenius pow_monoid_hom
-  map-frobenius g p x = map-pow g x p
-
-pub mod MonoidHom where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃sS : CommSemiring S⦄ (f : R →* S) (p : ℕ) ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : R)
-      (n : ℕ) where
-    pub map-iterate-frobenius :
-        ⟦ f ⟧ ((⟦ frobenius R p ⟧ ^⟨ n ⟩) x) ≡ (⟦ frobenius S p ⟧ ^⟨ n ⟩) (⟦ f ⟧ x)
-    unfolding Semiconjᵖ
-    map-iterate-frobenius =
-        out_eq (Semiconj.iterate_right (in_all λ y. in_eq (map-frobenius f p y)) n ⬝ x)
-
-    pub map-iterate_frobenius :
-        ⟦ f ⟧ (⟦ iterate_frobenius R p n ⟧ x) ≡ ⟦ iterate_frobenius S p n ⟧ (⟦ f ⟧ x)
-    unfolding DFunLike.coe iterate_frobenius pow_monoid_hom
-    map-iterate_frobenius = map-pow f x (p ^ n)
-
-pub mod RingHom where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃sS : CommSemiring S⦄ (g : R →+* S) (p : ℕ) ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : R)
-      (n : ℕ) where
-    pub map-iterate-frobenius :
-        ⟦ g ⟧ ((⟦ frobenius R p ⟧ ^⟨ n ⟩) x) ≡ (⟦ frobenius S p ⟧ ^⟨ n ⟩) (⟦ g ⟧ x)
-    unfolding Semiconjᵖ
-    map-iterate-frobenius =
-        out_eq (Semiconj.iterate_right (in_all λ y. in_eq (map-frobenius g p y)) n ⬝ x)
-
-    pub map-iterate_frobenius :
-        ⟦ g ⟧ (⟦ iterate_frobenius R p n ⟧ x) ≡ ⟦ iterate_frobenius S p n ⟧ (⟦ g ⟧ x)
-    unfolding DFunLike.coe iterate_frobenius pow_monoid_hom
-    map-iterate_frobenius = map-pow g x (p ^ n)
-
-pub mod MonoidHom where
-  pub iterate-map-frobenius {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (x : R) (f : R →* R) (p : ℕ)
-      ⦃ecRp : ExpChar R p⦄ (n : ℕ)
-      → (⟦ f ⟧ ^⟨ n ⟩) (⟦ frobenius R p ⟧ x) ≡ ⟦ frobenius R p ⟧ ((⟦ f ⟧ ^⟨ n ⟩) x)
-  unfolding DFunLike.coe frobenius pow_monoid_hom
-  iterate-map-frobenius x f p n = iterate-map-pow f n x p
-
-pub mod RingHom where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub iterate-map-frobenius : (x : R) (f : R →+* R) (p : ℕ) ⦃ecRp : ExpChar R p⦄ (n : ℕ)
-        → (⟦ f ⟧ ^⟨ n ⟩) (⟦ frobenius R p ⟧ x) ≡ ⟦ frobenius R p ⟧ ((⟦ f ⟧ ^⟨ n ⟩) x)
-    unfolding DFunLike.coe frobenius pow_monoid_hom
-    iterate-map-frobenius x f p n = iterate-map-pow f n x p
-
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ (g : R →+* S) (p : ℕ)
-        ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ where
-      -- The Frobenius endomorphism commutes with any ring homomorphism.
-      pub frobenius_comm : comp g (frobenius R p) ≡ comp (frobenius S p) g
-      unfolding DFunLike.coe frobenius
-      frobenius_comm = ext (map-frobenius g p)
-
-      -- The iterated Frobenius endomorphism commutes with any ring homomorphism.
-      pub iterate_frobenius_comm :
-          (n : ℕ) → comp g (iterate_frobenius R p n) ≡ comp (iterate_frobenius S p n) g
-      unfolding DFunLike.coe iterate_frobenius
-      iterate_frobenius_comm n = ext λ x. map-iterate_frobenius g p x n
-
-pub mod LinearMap {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (S : Type κ)
-    ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ (p : ℕ) where
-  -- The Frobenius map of an algebra as a Frobenius-semilinear map.
-  unfoldable pub frobenius : ⦃algRS : Algebra R S⦄ ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄
-      → S →ₛₗ⟨ Root.frobenius R p ⟩ S
-  frobenius = record {
-    to_add_hom = record {
-      to_fun = (Root.frobenius S p).to_fun;
-      map_add'' = recode (RingHom.map-add' (Root.frobenius S p));
-    };
-    map_smul'' =
-        unfold DFunLike.coe in
-        in_all₂ λ r s. simp (Algebra.smul_def {R = R} {A = S}) (
-          rw (map-mul {N = S} (Root.frobenius S p) (⟦ algebra_map R S ⟧ r) s,
-              ← RingHom.map-frobenius)
-            in_refl);
-  }
-
-  -- The iterated Frobenius map of an algebra as an iterated-Frobenius-semilinear map.
-  unfoldable pub iterate_frobenius :
-      (n : ℕ) ⦃algRS : Algebra R S⦄ ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄
-      → S →ₛₗ⟨ Root.iterate_frobenius R p n ⟩ S
-  iterate_frobenius n = record {
-    to_add_hom = record {
-      to_fun = (Root.iterate_frobenius S p n).to_fun;
-      map_add'' = recode (RingHom.map-add' (Root.iterate_frobenius S p n));
-    };
-    map_smul'' =
-        unfold mathlib.Algebra.CharP.Lemmas.iterate_frobenius DFunLike.coe pow_monoid_hom in
-        in_all₂ λ _ _.
-          simp (Algebra.smul_def {R = R} {A = S})
-            (simp (mul-pow _) (simp (← map-pow {G = R} {H = S} {F = R →+* S}) in_refl));
-  }
-
-  pub frobenius_def : ⦃algRS : Algebra R S⦄ ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (x : S)
-      → ⟦ frobenius ⟧ x ≡ x ^ p
-  unfolding mathlib.Algebra.CharP.Lemmas.frobenius DFunLike.coe frobenius pow_monoid_hom
-  frobenius_def x = refl
-
-  pub iterate_frobenius_def :
-      ⦃algRS : Algebra R S⦄ ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄ (n : ℕ) (x : S)
-      → ⟦ iterate_frobenius n ⟧ x ≡ x ^ p ^ n
-  unfolding mathlib.Algebra.CharP.Lemmas.iterate_frobenius DFunLike.coe iterate_frobenius
-      pow_monoid_hom
-  iterate_frobenius_def n x = refl
-
--- ── rulesets
-pub ruleset simps = (iterate_frobenius-zero, iterate_frobenius-one)

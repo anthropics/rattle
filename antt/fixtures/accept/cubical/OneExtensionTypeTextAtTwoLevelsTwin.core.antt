@@ -1,10 +1,10 @@
--- expect: accept
+
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- expect: accept
 -- One definition at one level is one type.
-
-N {α} : Type (α + 2)
+-- SPDX-License-Identifier: Apache-2.0
 N = Path (Type (α + 1)) (Type α) (Type α)
-
+N {α} : Type (α + 2)
 ok : N {0} → N {0}
 ok = λ p. p

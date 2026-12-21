@@ -1,235 +1,235 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # The topological space of `X`-continuous maps
---
--- Let `X i` be a family of topological spaces. Let `Z` and `T` be topological spaces.
--- In this file, we endow the type `ContinuousMapGeneratedBy X Z T` of
--- `X`-continuous maps `Z → T` with the coarsest topology which makes
--- the precomposition maps `ContinuousMapGeneratedBy X Z T → ((X i) →ᶜ T)`
--- continuous for any continuous map `X i → Z`, where `(X i) →ᶜ T`
--- is endowed with the compact-open topology.
---
--- If we assume that the spaces `X i` are locally compact and that the products
--- `X i × X j` are `X`-generated, we obtain that the curryfication of maps induces
--- a bijection between the type of `X`-continuous maps `Y × Z → T` and the type of
--- `X`-continuous maps `Z → ContinuousMapGeneratedBy X Y T` for all
--- topological spaces `Y`, `Z` and `T`.
---
--- ## References
--- * [Martín Escardó, Jimmie Lawson and Alex Simpson, *Comparing Cartesian closed
---   categories of (core) compactly generated spaces*][escardo-lawson-simpson-2004]
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Function
-from mathlib.Instances.Parts.Topology use complete_lattices, continuous_maps, encodings
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, El-coded, dec, in_all, in_refl, refl, Π_congr, Σ_coded, ↔_mpr, ◌↔◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeSup-to_partial_order,
-    Equiv-equiv_like-coe, i_inf-le, le_trans, ◌∘◌, ⨅◌
-from mathlib.Prelude.Topology use
-    Continuous, Continuous-encodes, LocallyCompactSpace, Prod-topological_space, TopologicalSpace,
-    TopologicalSpace-coded, TopologicalSpace-complete_lattice, map-Continuous, ◌→ᶜ◌
-from mathlib.Topology.Convenient.ContinuousMapGeneratedBy use
-    ContinuousGeneratedBy, ContinuousGeneratedByᵖ, ContinuousMapGeneratedBy,
-    ContinuousMapGeneratedBy-coded, ContinuousMapGeneratedBy-fun_like-coe
-use mathlib.Topology.Convenient.ContinuousMapGeneratedBy.ContinuousGeneratedBy
-from mathlib.Topology.Convenient.GeneratedBy use IsGeneratedBy
-use mathlib.Topology.Convenient.GeneratedBy.IsGeneratedBy
-use mathlib.Topology.Defs.Induced.TopologicalSpace
-from std.Equiv use ◌≃◌
-use std.Logic.Iff
-mod Continuous where
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_mk, prod_mk_left, snd
-  pub from mathlib.Topology.Continuous.Continuous use comp, comp', id, id'
-  pub from mathlib.Topology.Convenient.ContinuousMapGeneratedBy.Continuous use
-      continuous_generated_by
-  pub from mathlib.Topology.Order.Defs.Continuous use i_inf_rng, iff_le-induced, induced_rng
-mod ContinuousMap where
-  pub from mathlib.Topology.CompactOpen.ContinuousMap use
-      Continuous-uncurry_of_Continuous, compact_open
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous
-  unfoldable pub from mathlib.Topology.CompactOpen.ContinuousMap use curry
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use fst, snd
-pub mod ContinuousMapGeneratedBy where
-  unfoldable pub from mathlib.Topology.Convenient.ContinuousMapGeneratedBy.ContinuousMapGeneratedBy use
-      comp, id
 
-pub mod ContinuousMapGeneratedBy where
-  -- Given a continuous map `f : X i → Z`, this is the map
-  -- `ContinuousMapGeneratedBy X Z T → ((X i) →ᶜ T)` given by the precomposition with `f`.
-  -- This is used in order to define a topology on `ContinuousMapGeneratedBy X Z T`.
-  unfoldable pub precomp {ℓ κ μ ν} :
-      {ι : Type ℓ} {X : ι → Type κ} ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type μ}
-      ⦃tZ : TopologicalSpace Z⦄ {T : Type ν} ⦃tT : TopologicalSpace T⦄ {i : ι} (f : X i →ᶜ Z)
-      → ContinuousMapGeneratedBy X Z T
-      → X i →ᶜ T
-  precomp {i} f a = record {
-    to_fun = a.to_fun ∘ ⟦ f ⟧;
-    continuous_to_fun' = unfold ContinuousGeneratedByᵖ in dec (a.prop' ⬝ i ⬝ f);
-  }
 
-  pub precomp_apply {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
-      {T : Type ν} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ {i : ι} (f : X i →ᶜ Z)
-      (g : ContinuousMapGeneratedBy X Z T)
-      → ⟦ precomp f g ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
-  unfolding precomp DFunLike.coe
-  precomp_apply f g = refl
 
-  instance abbrev pub topological_space {ℓ κ μ ν} :
-      {ι : Type ℓ} {X : ι → Type κ} ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type μ}
-      ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {T : Type ν} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄
-      → TopologicalSpace (ContinuousMapGeneratedBy X Z T)
-  topological_space {ι} {X} {Z} = ⨅ λ (i : ι).
-      ⨅ λ (f : X i →ᶜ Z). TopologicalSpace.induced (precomp {X = X} f) ContinuousMap.compact_open
 
-  pub Continuous-iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₂} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type ℓ₃} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
-      {T : Type ℓ₄} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ {A : Type ℓ₅} ⦃cA : Coded A⦄
-      ⦃tA : TopologicalSpace A⦄ {φ : A → ContinuousMapGeneratedBy X Z T}
-      → Continuous φ ↔ ((i : ι) (f : X i →ᶜ Z) → Continuous (precomp f ∘ φ))
-  Continuous-iff =
-      Iff.trans (Continuous.i_inf_rng ⦃t₂ = _⦄) (
-        Π_congr
-          λ i. Iff.trans (Continuous.i_inf_rng ⦃t₂ = _⦄) (Π_congr λ f. Continuous.induced_rng))
 
-  pub Continuous-precomp {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
-      {T : Type ν} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ {i : ι} (f : X i →ᶜ Z)
-      → Continuous (precomp {X = X} {T = T} f)
-  Continuous-precomp {i} f = Continuous.iff_le-induced.1 (le_trans (i_inf-le _ i) (i_inf-le _ f))
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₂} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Y : Type ℓ₃} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
-      {Z : Type ℓ₄} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄
-      ⦃tT : TopologicalSpace T⦄ where
-    pub ContinuousGeneratedBy-iff_uncurry :
-        ⦃lcX : (i : ι) → LocallyCompactSpace (X i)⦄ (g : Z → ContinuousMapGeneratedBy X Y T)
-        → ContinuousGeneratedBy X g ↔ (
-            (i₁ : ι) (f₁ : X i₁ →ᶜ Z) (i₂ : ι) (f₂ : X i₂ →ᶜ Y)
-            → Continuous λ (x : X i₁ × X i₂). ⟦ g (⟦ f₁ ⟧ x.0) ⟧ (⟦ f₂ ⟧ x.1))
-    unfolding ContinuousMap.curry precomp DFunLike.coe Function.curry Function.uncurry
-    ContinuousGeneratedBy-iff_uncurry g =
-        simp (ContinuousGeneratedBy.def, Continuous-iff)
-          (Π_congr λ _. Π_congr λ f₁. Π_congr λ i₂. Π_congr λ f₂.
-            (λ h.
-                ContinuousMap.Continuous-uncurry_of_Continuous
-                  (record { to_fun = precomp f₂ ∘ g ∘ ⟦ f₁ ⟧; continuous_to_fun' = h }),
-              λ h. ContinuousMap.continuous (ContinuousMap.curry (record {
-                to_fun = λ x. ⟦ g (⟦ f₁ ⟧ x.0) ⟧ (⟦ f₂ ⟧ x.1);
-                continuous_to_fun' = h;
-              }))))
 
-    pub ContinuousGeneratedBy-dom_prod_iff :
-        ⦃gbX : (i j : ι) → IsGeneratedBy X (X i × X j)⦄ (g : Y × Z → T)
-        → ContinuousGeneratedBy X g ↔ (
-            (i₁ : ι) (f₁ : X i₁ →ᶜ Z) (i₂ : ι) (f₂ : X i₂ →ᶜ Y)
-            → Continuous λ (x : X i₁ × X i₂). g (⟦ f₂ ⟧ x.1, ⟦ f₁ ⟧ x.0))
-    unfolding ContinuousMap.fst ContinuousMap.snd DFunLike.coe
-    ContinuousGeneratedBy-dom_prod_iff g =
-        (λ h i₁ f₁ i₂ f₂. (IsGeneratedBy.Continuous-iff X _).1 (
-            (ContinuousGeneratedBy.def _).0 (
-              ContinuousGeneratedBy.comp h (
-                Continuous.continuous_generated_by (
-                  Continuous.prod_mk
-                    (Continuous.comp' (map-Continuous f₂) (Continuous.snd Continuous.id'))
+
+
+
+
+
+
+
+
+
+
+
                     (Continuous.comp' (map-Continuous f₁) (Continuous.fst Continuous.id')))))),
-          λ h. (ContinuousGeneratedBy.def _).1 λ i f.
-            Continuous.comp
-              (h i (ContinuousMap.comp ContinuousMap.snd f) i
-                (ContinuousMap.comp ContinuousMap.fst f))
-              (Continuous.prod_mk Continuous.id Continuous.id))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₂} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Y : Type ℓ₃} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
-      {Z : Type ℓ₄} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄
-      ⦃tT : TopologicalSpace T⦄ ⦃lcX : (i : ι) → LocallyCompactSpace (X i)⦄
-      ⦃gbX : (i j : ι) → IsGeneratedBy X (X i × X j)⦄ where
-    -- The bijection between the type of `X`-continuous maps `Y × Z → T` and the type of
-    -- `X`-continuous maps `Z → ContinuousMapGeneratedBy X Y T`.
-    unfoldable pub curry_equiv :
-        ContinuousMapGeneratedBy X (Y × Z) T
-        ≃ ContinuousMapGeneratedBy X Z (ContinuousMapGeneratedBy X Y T)
-    unfolding comp DFunLike.coe
-    curry_equiv =
-        Equiv.mk
-          (λ g. record {
-            to_fun = λ z. comp g (record {
-              to_fun = λ y. (y, z);
-              prop' = Continuous.continuous_generated_by (Continuous.prod_mk_left z);
-            });
-            prop' =
-                ↔_mpr (ContinuousGeneratedBy-iff_uncurry _)
+                    (Continuous.comp' (map-Continuous f₂) (Continuous.snd Continuous.id'))
+                  (record { to_fun = precomp f₂ ∘ g ∘ ⟦ f₁ ⟧; continuous_to_fun' = h }),
                   (simp ContinuousGeneratedBy-dom_prod_iff at g.prop');
-          })
-          (λ g. record {
-            to_fun = λ x. ⟦ ⟦ g ⟧ x.1 ⟧ x.0;
-            prop' =
-                ↔_mpr (ContinuousGeneratedBy-dom_prod_iff _)
                   (simp ContinuousGeneratedBy-iff_uncurry at g.prop');
-          })
+                  Continuous.prod_mk
+                (ContinuousMap.comp ContinuousMap.fst f))
+                Continuous.continuous_generated_by (
+                continuous_to_fun' = h;
+                ContinuousMap.Continuous-uncurry_of_Continuous
+                to_fun = λ x. ⟦ g (⟦ f₁ ⟧ x.0) ⟧ (⟦ f₂ ⟧ x.1);
+                ↔_mpr (ContinuousGeneratedBy-dom_prod_iff _)
+                ↔_mpr (ContinuousGeneratedBy-iff_uncurry _)
+              (Continuous.prod_mk Continuous.id Continuous.id))
+              (h i (ContinuousMap.comp ContinuousMap.snd f) i
+              ContinuousGeneratedBy.comp h (
+              prop' = Continuous.continuous_generated_by (Continuous.prod_mk_left z);
+              to_fun = λ y. (y, z);
+              }))))
+              λ h. ContinuousMap.continuous (ContinuousMap.curry (record {
+            (ContinuousGeneratedBy.def _).0 (
+            (i₁ : ι) (f₁ : X i₁ →ᶜ Z) (i₂ : ι) (f₂ : X i₂ →ᶜ Y)
+            (i₁ : ι) (f₁ : X i₁ →ᶜ Z) (i₂ : ι) (f₂ : X i₂ →ᶜ Y)
+            (λ h.
+            Continuous.comp
+            prop' =
+            prop' =
+            to_fun = λ x. ⟦ ⟦ g ⟧ x.1 ⟧ x.0;
+            to_fun = λ z. comp g (record {
+            });
+            → Continuous λ (x : X i₁ × X i₂). g (⟦ f₂ ⟧ x.1, ⟦ f₁ ⟧ x.0))
+            → Continuous λ (x : X i₁ × X i₂). ⟦ g (⟦ f₁ ⟧ x.0) ⟧ (⟦ f₂ ⟧ x.1))
           (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-    pub curry_equiv_apply_apply : (g : ContinuousMapGeneratedBy X (Y × Z) T) (y : Y) (z : Z)
-        → ⟦ ⟦ ⟦ curry_equiv ⟧ g ⟧ z ⟧ y ≡ ⟦ g ⟧ (y, z)
-    unfolding curry_equiv comp DFunLike.coe
-    curry_equiv_apply_apply g y z = refl
-
-    pub curry_equiv_symm_apply :
+          (λ g. record {
+          (λ g. record {
+          (Π_congr λ _. Π_congr λ f₁. Π_congr λ i₂. Π_congr λ f₂.
+          })
+          })
+          λ h. (ContinuousGeneratedBy.def _).1 λ i f.
+          λ i. Iff.trans (Continuous.i_inf_rng ⦃t₂ = _⦄) (Π_congr λ f. Continuous.induced_rng))
         (g : ContinuousMapGeneratedBy X Z (ContinuousMapGeneratedBy X Y T)) (y : Y) (z : Z)
-        → ⟦ ⟦ Equiv.symm curry_equiv ⟧ g ⟧ (y, z) ≡ ⟦ ⟦ g ⟧ z ⟧ y
-    unfolding curry_equiv DFunLike.coe
-    curry_equiv_symm_apply g y z = refl
-
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Y : Type μ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
-      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
-      ⦃lcX : (i : ι) → LocallyCompactSpace (X i)⦄
-      ⦃gbX : (i j : ι) → IsGeneratedBy X (X i × X j)⦄ where
-    -- The evaluation `Y × ContinuousMapGeneratedBy X Y Z → Z` as a `X`-continuous map.
-    unfoldable pub ev : ContinuousMapGeneratedBy X (Y × ContinuousMapGeneratedBy X Y Z) Z
-    ev =
-        ⟦ Equiv.symm (curry_equiv {X = X} {Y = Y} {Z = ContinuousMapGeneratedBy X Y Z} {T = Z}) ⟧ id
-
-    pub ev_apply : (y : Y) (f : ContinuousMapGeneratedBy X Y Z) → ⟦ ev ⟧ (y, f) ≡ ⟦ f ⟧ y
-    unfolding curry_equiv ev id DFunLike.coe
-    ev_apply y f = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₂} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Y : Type ℓ₃} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
-      {Z : Type ℓ₄} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄
-      ⦃tT : TopologicalSpace T⦄ ⦃lcX : (i : ι) → LocallyCompactSpace (X i)⦄
-      ⦃gbX : (i j : ι) → IsGeneratedBy X (X i × X j)⦄ (p : ContinuousMapGeneratedBy X Z T) where
-    -- Given a `X`-continuous map `p : Z → T`, this is the postcomposition with `p`
-    -- `ContinuousMapGeneratedBy X Y Z → ContinuousMapGeneratedBy X Y T`
-    -- as a `X`-continuous map.
-    unfoldable pub postcomp :
+        (λ h i₁ f₁ i₂ f₂. (IsGeneratedBy.Continuous-iff X _).1 (
         ContinuousMapGeneratedBy X (ContinuousMapGeneratedBy X Y Z) (ContinuousMapGeneratedBy X Y T)
-    postcomp =
+        ContinuousMapGeneratedBy X (Y × Z) T
+        Equiv.mk
+        simp (ContinuousGeneratedBy.def, Continuous-iff)
+        Π_congr
+        → ContinuousGeneratedBy X g ↔ (
+        → ContinuousGeneratedBy X g ↔ (
+        → ⟦ ⟦ Equiv.symm curry_equiv ⟧ g ⟧ (y, z) ≡ ⟦ ⟦ g ⟧ z ⟧ y
+        → ⟦ ⟦ ⟦ curry_equiv ⟧ g ⟧ z ⟧ y ≡ ⟦ g ⟧ (y, z)
+        ≃ ContinuousMapGeneratedBy X Z (ContinuousMapGeneratedBy X Y T)
         ⟦ curry_equiv {X = X} {Y = Y} {Z = ContinuousMapGeneratedBy X Y Z} {T = T} ⟧ (comp p ev)
-
-    pub postcomp_apply : (g : ContinuousMapGeneratedBy X Y Z) → ⟦ postcomp ⟧ g ≡ comp p g
-    unfolding curry_equiv ev postcomp comp id DFunLike.coe
-    postcomp_apply g = refl
-
-pub from ContinuousMapGeneratedBy use
-    topological_space as ContinuousMapGeneratedBy-topological_space
-
--- ── rulesets
-pub ruleset fun_prop = (ContinuousMapGeneratedBy.Continuous-precomp)
-
-pub ruleset continuity = (ContinuousMapGeneratedBy.Continuous-precomp)
-
-pub ruleset simps = (ContinuousMapGeneratedBy.precomp_apply,
+        ⟦ Equiv.symm (curry_equiv {X = X} {Y = Y} {Z = ContinuousMapGeneratedBy X Y Z} {T = Z}) ⟧ id
+        ⦃gbX : (i j : ι) → IsGeneratedBy X (X i × X j)⦄ (g : Y × Z → T)
+        ⦃lcX : (i : ι) → LocallyCompactSpace (X i)⦄ (g : Z → ContinuousMapGeneratedBy X Y T)
+      (g : ContinuousMapGeneratedBy X Z T)
+      comp, id
+      Continuous-uncurry_of_Continuous, compact_open
+      continuous_generated_by
+      Iff.trans (Continuous.i_inf_rng ⦃t₂ = _⦄) (
+      {T : Type ν} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ {i : ι} (f : X i →ᶜ Z)
+      {T : Type ν} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ {i : ι} (f : X i →ᶜ Z)
+      {T : Type ℓ₄} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ {A : Type ℓ₅} ⦃cA : Coded A⦄
+      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
+      {Z : Type ℓ₄} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄
+      {Z : Type ℓ₄} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄
+      {Z : Type ℓ₄} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄
+      {ι : Type ℓ} {X : ι → Type κ} ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type μ}
+      {ι : Type ℓ} {X : ι → Type κ} ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type μ}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₂} ⦃cX : (a : ι) → Coded (X a)⦄
+      → Continuous (precomp {X = X} {T = T} f)
+      → Continuous φ ↔ ((i : ι) (f : X i →ᶜ Z) → Continuous (precomp f ∘ φ))
+      → ContinuousMapGeneratedBy X Z T
+      → TopologicalSpace (ContinuousMapGeneratedBy X Z T)
+      → X i →ᶜ T
+      → ⟦ precomp f g ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
+      ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {T : Type ν} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄
+      ⦃gbX : (i j : ι) → IsGeneratedBy X (X i × X j)⦄ (p : ContinuousMapGeneratedBy X Z T) where
+      ⦃gbX : (i j : ι) → IsGeneratedBy X (X i × X j)⦄ where
+      ⦃gbX : (i j : ι) → IsGeneratedBy X (X i × X j)⦄ where
+      ⦃lcX : (i : ι) → LocallyCompactSpace (X i)⦄
+      ⦃tA : TopologicalSpace A⦄ {φ : A → ContinuousMapGeneratedBy X Z T}
+      ⦃tT : TopologicalSpace T⦄ where
+      ⦃tT : TopologicalSpace T⦄ ⦃lcX : (i : ι) → LocallyCompactSpace (X i)⦄
+      ⦃tT : TopologicalSpace T⦄ ⦃lcX : (i : ι) → LocallyCompactSpace (X i)⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Y : Type μ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Y : Type ℓ₃} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Y : Type ℓ₃} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Y : Type ℓ₃} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {Z : Type ℓ₃} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
+      ⦃tZ : TopologicalSpace Z⦄ {T : Type ν} ⦃tT : TopologicalSpace T⦄ {i : ι} (f : X i →ᶜ Z)
+      ⨅ λ (f : X i →ᶜ Z). TopologicalSpace.induced (precomp {X = X} f) ContinuousMap.compact_open
+    -- `ContinuousMapGeneratedBy X Y Z → ContinuousMapGeneratedBy X Y T`
+    -- `X`-continuous maps `Z → ContinuousMapGeneratedBy X Y T`.
+    -- as a `X`-continuous map.
+    -- Given a `X`-continuous map `p : Z → T`, this is the postcomposition with `p`
+    -- The bijection between the type of `X`-continuous maps `Y × Z → T` and the type of
+    -- The evaluation `Y × ContinuousMapGeneratedBy X Y Z → Z` as a `X`-continuous map.
+    Coded, El-coded, dec, in_all, in_refl, refl, Π_congr, Σ_coded, ↔_mpr, ◌↔◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+    CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeSup-to_partial_order,
+    Continuous, Continuous-encodes, LocallyCompactSpace, Prod-topological_space, TopologicalSpace,
+    continuous_to_fun' = unfold ContinuousGeneratedByᵖ in dec (a.prop' ⬝ i ⬝ f);
+    ContinuousGeneratedBy, ContinuousGeneratedByᵖ, ContinuousMapGeneratedBy,
+    ContinuousGeneratedBy-dom_prod_iff g =
+    ContinuousGeneratedBy-iff_uncurry g =
+    ContinuousMapGeneratedBy-coded, ContinuousMapGeneratedBy-fun_like-coe
     ContinuousMapGeneratedBy.curry_equiv_apply_apply,
     ContinuousMapGeneratedBy.curry_equiv_symm_apply, ContinuousMapGeneratedBy.ev_apply,
     ContinuousMapGeneratedBy.postcomp_apply)
+    curry_equiv =
+    curry_equiv_apply_apply g y z = refl
+    curry_equiv_symm_apply g y z = refl
+    Equiv-equiv_like-coe, i_inf-le, le_trans, ◌∘◌, ⨅◌
+    ev =
+    ev_apply y f = refl
+    postcomp =
+    postcomp_apply g = refl
+    pub ContinuousGeneratedBy-dom_prod_iff :
+    pub ContinuousGeneratedBy-iff_uncurry :
+    pub curry_equiv_apply_apply : (g : ContinuousMapGeneratedBy X (Y × Z) T) (y : Y) (z : Z)
+    pub curry_equiv_symm_apply :
+    pub ev_apply : (y : Y) (f : ContinuousMapGeneratedBy X Y Z) → ⟦ ev ⟧ (y, f) ≡ ⟦ f ⟧ y
+    pub postcomp_apply : (g : ContinuousMapGeneratedBy X Y Z) → ⟦ postcomp ⟧ g ≡ comp p g
+    to_fun = a.to_fun ∘ ⟦ f ⟧;
+    topological_space as ContinuousMapGeneratedBy-topological_space
+    TopologicalSpace-coded, TopologicalSpace-complete_lattice, map-Continuous, ◌→ᶜ◌
+    unfoldable pub curry_equiv :
+    unfoldable pub ev : ContinuousMapGeneratedBy X (Y × ContinuousMapGeneratedBy X Y Z) Z
+    unfoldable pub postcomp :
+    unfolding comp DFunLike.coe
+    unfolding ContinuousMap.curry precomp DFunLike.coe Function.curry Function.uncurry
+    unfolding ContinuousMap.fst ContinuousMap.snd DFunLike.coe
+    unfolding curry_equiv comp DFunLike.coe
+    unfolding curry_equiv DFunLike.coe
+    unfolding curry_equiv ev id DFunLike.coe
+    unfolding curry_equiv ev postcomp comp id DFunLike.coe
+  -- `ContinuousMapGeneratedBy X Z T → ((X i) →ᶜ T)` given by the precomposition with `f`.
+  -- Given a continuous map `f : X i → Z`, this is the map
+  -- This is used in order to define a topology on `ContinuousMapGeneratedBy X Z T`.
+  Continuous-iff =
+  Continuous-precomp {i} f = Continuous.iff_le-induced.1 (le_trans (i_inf-le _ i) (i_inf-le _ f))
+  instance abbrev pub topological_space {ℓ κ μ ν} :
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₂} ⦃cX : (a : ι) → Coded (X a)⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₂} ⦃cX : (a : ι) → Coded (X a)⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₂} ⦃cX : (a : ι) → Coded (X a)⦄
+  precomp {i} f a = record {
+  precomp_apply f g = refl
+  pub Continuous-iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub Continuous-precomp {ℓ κ μ ν} :
+  pub from mathlib.Topology.CompactOpen.ContinuousMap use
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_mk, prod_mk_left, snd
+  pub from mathlib.Topology.Continuous.Continuous use comp, comp', id, id'
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous
+  pub from mathlib.Topology.Convenient.ContinuousMapGeneratedBy.Continuous use
+  pub from mathlib.Topology.Order.Defs.Continuous use i_inf_rng, iff_le-induced, induced_rng
+  pub precomp_apply {ℓ κ μ ν} :
+  topological_space {ι} {X} {Z} = ⨅ λ (i : ι).
+  unfoldable pub from mathlib.Topology.CompactOpen.ContinuousMap use curry
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use fst, snd
+  unfoldable pub from mathlib.Topology.Convenient.ContinuousMapGeneratedBy.ContinuousMapGeneratedBy use
+  unfoldable pub precomp {ℓ κ μ ν} :
+  unfolding precomp DFunLike.coe
+  }
+--
+--
+--
+--
+--   categories of (core) compactly generated spaces*][escardo-lawson-simpson-2004]
+-- # The topological space of `X`-continuous maps
+-- ## References
+-- * [Martín Escardó, Jimmie Lawson and Alex Simpson, *Comparing Cartesian closed
+-- `X i × X j` are `X`-generated, we obtain that the curryfication of maps induces
+-- `X`-continuous maps `Z → ContinuousMapGeneratedBy X Y T` for all
+-- `X`-continuous maps `Z → T` with the coarsest topology which makes
+-- a bijection between the type of `X`-continuous maps `Y × Z → T` and the type of
+-- Authors: Joël Riou
+-- continuous for any continuous map `X i → Z`, where `(X i) →ᶜ T`
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- If we assume that the spaces `X i` are locally compact and that the products
+-- In this file, we endow the type `ContinuousMapGeneratedBy X Z T` of
+-- is endowed with the compact-open topology.
+-- Let `X i` be a family of topological spaces. Let `Z` and `T` be topological spaces.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- the precomposition maps `ContinuousMapGeneratedBy X Z T → ((X i) →ᶜ T)`
+-- topological spaces `Y`, `Z` and `T`.
+-- ── rulesets
+from mathlib.Instances.Parts.Topology use complete_lattices, continuous_maps, encodings
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Convenient.ContinuousMapGeneratedBy use
+from mathlib.Topology.Convenient.GeneratedBy use IsGeneratedBy
+from std.Equiv use ◌≃◌
+mod Continuous where
+mod ContinuousMap where
+pub from ContinuousMapGeneratedBy use
+pub mod ContinuousMapGeneratedBy where
+pub mod ContinuousMapGeneratedBy where
+pub ruleset continuity = (ContinuousMapGeneratedBy.Continuous-precomp)
+pub ruleset fun_prop = (ContinuousMapGeneratedBy.Continuous-precomp)
+pub ruleset simps = (ContinuousMapGeneratedBy.precomp_apply,
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Function
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Topology.Convenient.ContinuousMapGeneratedBy.ContinuousGeneratedBy
+use mathlib.Topology.Convenient.GeneratedBy.IsGeneratedBy
+use mathlib.Topology.Defs.Induced.TopologicalSpace
+use std.Logic.Iff

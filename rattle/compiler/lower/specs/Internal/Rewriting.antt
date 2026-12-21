@@ -1,22 +1,163 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        (closed job around (body_of old.out) after (old.numbering, some inside))
+        (locals_of it)
+        (locals_of it)
+        (map ty_of scope.variables) inner)
+        (Mir.call to (Mir.function id (generic_arg_of hidden ∷ others)) operands ⨾ body_of rest)
+        (option_map (λ around. Next.Enter around rest) result) skip
+        followed_by (followed_by (some before) statement) (body_in (outside around it) after))
+        λ later. some (Mir.switch (operand_of subject) (in_front done (Mir.arm keys inner later)))
+        λ second. some (Mir.Statement.cond (operand_of test) inner second)
+      (outside around it,
+      bind (arms_in it (arms_with body_of arms last))
+      bind (body_in it (body_of on_false))
+      closed around (body_of before) (body_of after) (unwound deeper innermost)
+      closed around (body_of it.out) rest (continued it.numbering (body_of it.first) (body_of body))
+      in_arms job.opens (map opening_of job.openings) job.cursor job.table job.generic (terms_of it)
+      in_body job.opens (map opening_of job.openings) job.cursor job.table job.generic (terms_of it)
+      let statement = bind (bind inner (completed it around)) λ its. some (single its) in
+      Mir.with_witness (Mir.copy job.table) trait (map term_of scope.terms)
+      some (Mir.Statement.cond (operand_of test) (body_of on_true) inner)
+      some (Mir.switch (operand_of subject) (in_front done (Mir.otherwise inner)))
+      Steps job old new next after
+      λ next. Steps job old new next rest (continued job old.numbering (body_of old.out) whole)
+    (opens : ℕ → Bool) (generic : Mir.Function) (after : Mir.Body)
+    (opens : ℕ → Bool) (id : ℕ) (others : List Mir.GenericArg) (operands : List Mir.Operand)
+    (rest : Body)
+    : Type 0 where
+    context-Context as Context, openings-Around as Around, openings-Next as Next,
+    Covers, NamesParameters, locals_of, opening_of, terms_of
+    find (λ (it : opening.Opening). eqb it.ty ty) (map opening_of openings)
+    Job → (old new : Rewriter) (whole : Mir.Body) → Option Next → (rest : Mir.Body) → Type 0
+    MatchOption result (body_in job old.numbering whole ≡ none)
+    Mir.Function
+    Next.Enter (Around.Arm subject first.keys done rest last) first.body
+    openings-numbering-Numbering as Numbering
+    openings-Opening as Opening, openings-Rewriter as Rewriter,
+    rvalue-FunctionRef as FunctionRef-variants, rvalue-GenericArg as GenericArg,
+    rvalue-Operand as Operand
+    → (old new : Rewriter) (to : Mir.Local) (hidden : GenericArg) (values : List Operand)
+    → Begins (job_with opens old generic) old new
+    → CanClose generic around
+    → IsBetweenSteps generic old
+    → let job = job_with opens old generic in
+    → opens id ≡ true
+    → Option Around
+    → traverse (new_operand old.numbering) operands ≡ some (map operand_of values)
+    → Type 0
+  -- The body around one that has ended.
+  -- The body in which a step was taken.
+  -- The statement that has this body for the part that is open.
+  -- What is written, and then the rest.
+  abbrev pub arms_in : Numbering → Mir.Arms → spec.Option Mir.Arms
+  abbrev pub body_in : Numbering → Mir.Body → spec.Option Mir.Body
+  abbrev pub closed : Around → (before after : Mir.Body) → Ended → Ended
+  abbrev pub completed : Numbering → Around → Mir.Body → spec.Option Mir.Statement
+  abbrev pub continued : Numbering → (written rest : Mir.Body) → Ended
+  abbrev pub resumed : Rewriter → Next → (rest : Mir.Body) → Ended
+  abbrev pub unwound : List (Around × Body × Body) → Ended → Ended
+  arms_in it =
+  body_in it =
+  closed around before after (it, inner) =
+  completed _ (Around.Else test on_true) inner =
+  completed _ (Around.Otherwise subject done) inner =
+  completed _ (Around.Storage x ty) inner = some (Mir.with_storage x (ty_of ty) inner)
+  completed _ (Around.Witness trait scope _) inner = some (
+  completed _ Around.Block inner = some (Mir.block inner)
+  completed _ Around.Loop inner = some (Mir.loop inner)
+  completed it (Around.Arm subject keys done arms last) inner =
+  completed it (Around.Then test on_false) inner =
+  continued it written rest = (it, followed_by (some written) (body_in it rest))
+  cursor = it.cursor;
+  generic = generic;
+  openings = it.openings;
+  opens = opens;
+  pub can_take : CanTake job.generic new next
+  pub covers : Covers generic it.numbering
+  pub covers : Covers job.generic new.numbering
+  pub cursor : Mir.Local
+  pub cursor : new.cursor ≡ old.cursor
+  pub first : body_of it.first ≡ skip
+  pub generic : Mir.Function
+  pub keeps : KeepsJob old new
+  pub names : All (NamesParameters generic.generics.parameter_count) it.openings
+  pub openings : List Opening
+  pub openings : new.openings ≡ old.openings
+  pub opens : ℕ → Bool
+  pub resumes : resumed job new next rest ≡ ended
+  pub table : Mir.Local
+  pub table : new.table ≡ old.table
+  resumed it (Next.Enter around body) rest =
+  resumed it Next.Continue rest = continued it.numbering (body_of it.out) rest
+  table = it.table;
+  unwound ((around, before, after) ∷ deeper) innermost =
+  unwound [] innermost = innermost
+-- A step leaves `ended` as what the body ends as.
+-- A whole body, and the numbers that hold where it starts.
 -- Copyright 2026 Anthropic PBC
+-- For a call whose first generic argument is `hidden`, and whose operands were renamed to `values`.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- What stays the same throughout.
 -- What the walk that encloses a body's openings has left to write.
-
+abbrev pub Begins :
+abbrev pub CanClose : Mir.Function → Around → Type 0
+abbrev pub CanTake : Mir.Function → Rewriter → Next → Type 0
+abbrev pub Ended : Type 0
+abbrev pub Ends : (old new : Rewriter) → Around → (inside : Mir.Body) → Next → Type 0
+abbrev pub first_argument : FunctionRef → Option GenericArg
+abbrev pub is_opened_by : Context → FunctionRef → Bool
+abbrev pub job_of : Context → Rewriter → Function → Job
+abbrev pub job_with : (opens : ℕ → Bool) → Rewriter → Mir.Function → Job
+abbrev pub next_arm : Operand → (done arms : List Arm) (last : Body) → Next
+abbrev pub opening_of_argument : List Opening → GenericArg → spec.Option opening.Opening
+abbrev pub Opens :
+abbrev pub outside : Around → (inside : Numbering) → Numbering
+abbrev pub Rewrites : Job → (old new : Rewriter) → Option (Unit {0}) → Type 0
+Begins job old new whole result rest =
+CanClose _ _ = Unit
+CanClose generic (Around.Witness _ _ it) = Covers generic it
+CanTake _ it Next.Continue = body_of it.first ≡ skip
+CanTake generic _ (Next.Enter around _) = CanClose generic around
+Ended = Numbering × spec.Option Mir.Body
+Ends old new around inside next =
+first_argument (FunctionRef-variants.Function _ arguments) = first? arguments
+first_argument _ = None
+from native.Bool use eqb
 from Prim.Native.Nat use ℕ
 from Rattle.body.specs.Lowering use single
-use Rattle.body.specs.Opening as opening
 from Rattle.body.specs.Opening use in_arms, in_body
 from Rattle.lower.specs.Internal.Erasures.Erasing use known_by
 from Rattle.lower.specs.Internal.Renumbering use Gives, new_operand
 from Rattle.lower.specs.Internal.Scoping use
-    Covers, NamesParameters, locals_of, opening_of, terms_of
 from Rattle.lower.specs.Internal.Walking use followed_by, in_front
 from Rattle.lower.specs.Opens use opens
 from Rattle.lower.types use
-    context-Context as Context, openings-Around as Around, openings-Next as Next,
-    openings-Opening as Opening, openings-Rewriter as Rewriter,
-    openings-numbering-Numbering as Numbering
 from Rattle.mir.specs.Bodies use Body, arms_with, body_of
 from Rattle.mir.specs.Items use written_function_of
 from Rattle.mir.specs.Meaning use generic_arg_of, operand_of, term_of, ty_of
@@ -24,174 +165,33 @@ from Rattle.mir.specs.Types.BodyArm use Arm
 from Rattle.mir.specs.Types.Items.ItemFunction use Function
 from Rattle.mir.specs.Types.Rvalues.RvalueFunctionRef use FunctionRef
 from Rattle.mir.types use
-    rvalue-FunctionRef as FunctionRef-variants, rvalue-GenericArg as GenericArg,
-    rvalue-Operand as Operand
 from RattleLanguage.Options use bind, find, traverse
-use RattleLanguage.Syntax as Mir
 from RattleLanguage.Syntax use skip, ◌⨾◌
 from RattleLemmas.Lists use first?
 from RattleLemmas.Options use MatchOption
 from RattleLemmas.Quantifiers use All
-from native.Bool use eqb
 from std.Bool use Bool, false, true
 from std.List use List, [], map, ◌∷◌
-use std.Option as spec
 from std.Option use Option, map as option_map, none, none as None, some
 from std.Path use ◌≡◌
-
--- What stays the same throughout.
-pub record Job : Type 0 where
-  pub opens : ℕ → Bool
-  pub openings : List Opening
-  pub cursor : Mir.Local
-  pub table : Mir.Local
-  pub generic : Mir.Function
-
-abbrev pub job_with : (opens : ℕ → Bool) → Rewriter → Mir.Function → Job
-job_with opens it generic = record {
-  opens = opens;
-  openings = it.openings;
-  cursor = it.cursor;
-  table = it.table;
-  generic = generic;
-}
-
-abbrev pub job_of : Context → Rewriter → Function → Job
-job_of cx it generic = job_with (opens (known_by cx)) it (written_function_of generic)
-
-abbrev pub is_opened_by : Context → FunctionRef → Bool
-is_opened_by cx (FunctionRef-variants.Function id _) = opens (known_by cx) id
 is_opened_by _ _ = false
-
-abbrev pub first_argument : FunctionRef → Option GenericArg
-first_argument (FunctionRef-variants.Function _ arguments) = first? arguments
-first_argument _ = None
-
-abbrev pub opening_of_argument : List Opening → GenericArg → spec.Option opening.Opening
-opening_of_argument openings (GenericArg.Known ty) =
-    find (λ (it : opening.Opening). eqb it.ty ty) (map opening_of openings)
-opening_of_argument _ _ = none
-
-abbrev pub next_arm : Operand → (done arms : List Arm) (last : Body) → Next
-next_arm subject done [] last = Next.Enter (Around.Otherwise subject done) last
+is_opened_by cx (FunctionRef-variants.Function id _) = opens (known_by cx) id
+job_of cx it generic = job_with (opens (known_by cx)) it (written_function_of generic)
+job_with opens it generic = record {
+mod _ (job : Job) where
 next_arm subject done (first ∷ rest) last =
-    Next.Enter (Around.Arm subject first.keys done rest last) first.body
-
--- A whole body, and the numbers that hold where it starts.
-abbrev pub Ended : Type 0
-Ended = Numbering × spec.Option Mir.Body
-
-abbrev pub outside : Around → (inside : Numbering) → Numbering
+next_arm subject done [] last = Next.Enter (Around.Otherwise subject done) last
+opening_of_argument _ _ = none
+opening_of_argument openings (GenericArg.Known ty) =
+Opens generic old new to hidden values result =
 outside (Around.Witness _ _ it) _ = it
 outside _ inside = inside
-
-mod _ (job : Job) where
-  abbrev pub body_in : Numbering → Mir.Body → spec.Option Mir.Body
-  body_in it =
-      in_body job.opens (map opening_of job.openings) job.cursor job.table job.generic (terms_of it)
-        (locals_of it)
-
-  abbrev pub arms_in : Numbering → Mir.Arms → spec.Option Mir.Arms
-  arms_in it =
-      in_arms job.opens (map opening_of job.openings) job.cursor job.table job.generic (terms_of it)
-        (locals_of it)
-
-  -- The statement that has this body for the part that is open.
-  abbrev pub completed : Numbering → Around → Mir.Body → spec.Option Mir.Statement
-  completed _ (Around.Storage x ty) inner = some (Mir.with_storage x (ty_of ty) inner)
-  completed _ (Around.Witness trait scope _) inner = some (
-      Mir.with_witness (Mir.copy job.table) trait (map term_of scope.terms)
-        (map ty_of scope.variables) inner)
-  completed it (Around.Then test on_false) inner =
-      bind (body_in it (body_of on_false))
-        λ second. some (Mir.Statement.cond (operand_of test) inner second)
-  completed _ (Around.Else test on_true) inner =
-      some (Mir.Statement.cond (operand_of test) (body_of on_true) inner)
-  completed it (Around.Arm subject keys done arms last) inner =
-      bind (arms_in it (arms_with body_of arms last))
-        λ later. some (Mir.switch (operand_of subject) (in_front done (Mir.arm keys inner later)))
-  completed _ (Around.Otherwise subject done) inner =
-      some (Mir.switch (operand_of subject) (in_front done (Mir.otherwise inner)))
-  completed _ Around.Block inner = some (Mir.block inner)
-  completed _ Around.Loop inner = some (Mir.loop inner)
-
-  -- What is written, and then the rest.
-  abbrev pub continued : Numbering → (written rest : Mir.Body) → Ended
-  continued it written rest = (it, followed_by (some written) (body_in it rest))
-
-  -- The body around one that has ended.
-  abbrev pub closed : Around → (before after : Mir.Body) → Ended → Ended
-  closed around before after (it, inner) =
-      let statement = bind (bind inner (completed it around)) λ its. some (single its) in
-      (outside around it,
-        followed_by (followed_by (some before) statement) (body_in (outside around it) after))
-
-  abbrev pub unwound : List (Around × Body × Body) → Ended → Ended
-  unwound [] innermost = innermost
-  unwound ((around, before, after) ∷ deeper) innermost =
-      closed around (body_of before) (body_of after) (unwound deeper innermost)
-
-  -- The body in which a step was taken.
-  abbrev pub resumed : Rewriter → Next → (rest : Mir.Body) → Ended
-  resumed it Next.Continue rest = continued it.numbering (body_of it.out) rest
-  resumed it (Next.Enter around body) rest =
-      closed around (body_of it.out) rest (continued it.numbering (body_of it.first) (body_of body))
-
-abbrev pub CanClose : Mir.Function → Around → Type 0
-CanClose generic (Around.Witness _ _ it) = Covers generic it
-CanClose _ _ = Unit
-
-abbrev pub CanTake : Mir.Function → Rewriter → Next → Type 0
-CanTake _ it Next.Continue = body_of it.first ≡ skip
-CanTake generic _ (Next.Enter around _) = CanClose generic around
-
 pub record IsBetweenSteps (generic : Mir.Function) (it : Rewriter) : Type 0 where
-  pub covers : Covers generic it.numbering
-  pub names : All (NamesParameters generic.generics.parameter_count) it.openings
-  pub first : body_of it.first ≡ skip
-
+pub record Job : Type 0 where
 pub record KeepsJob (old new : Rewriter) : Type 0 where
-  pub openings : new.openings ≡ old.openings
-  pub cursor : new.cursor ≡ old.cursor
-  pub table : new.table ≡ old.table
-
--- A step leaves `ended` as what the body ends as.
 pub record Steps (job : Job) (old new : Rewriter) (next : Next) (rest : Mir.Body) (ended : Ended)
-    : Type 0 where
-  pub resumes : resumed job new next rest ≡ ended
-  pub keeps : KeepsJob old new
-  pub covers : Covers job.generic new.numbering
-  pub can_take : CanTake job.generic new next
-
-abbrev pub Begins :
-    Job → (old new : Rewriter) (whole : Mir.Body) → Option Next → (rest : Mir.Body) → Type 0
-Begins job old new whole result rest =
-    MatchOption result (body_in job old.numbering whole ≡ none)
-      λ next. Steps job old new next rest (continued job old.numbering (body_of old.out) whole)
-
--- For a call whose first generic argument is `hidden`, and whose operands were renamed to `values`.
-abbrev pub Opens :
-    Mir.Function
-    → (old new : Rewriter) (to : Mir.Local) (hidden : GenericArg) (values : List Operand)
-    → Option Around
-    → Type 0
-Opens generic old new to hidden values result =
-    (opens : ℕ → Bool) (id : ℕ) (others : List Mir.GenericArg) (operands : List Mir.Operand)
-    (rest : Body)
-    → opens id ≡ true
-    → traverse (new_operand old.numbering) operands ≡ some (map operand_of values)
-    → Begins (job_with opens old generic) old new
-        (Mir.call to (Mir.function id (generic_arg_of hidden ∷ others)) operands ⨾ body_of rest)
-        (option_map (λ around. Next.Enter around rest) result) skip
-
-abbrev pub Ends : (old new : Rewriter) → Around → (inside : Mir.Body) → Next → Type 0
-Ends old new around inside next =
-    (opens : ℕ → Bool) (generic : Mir.Function) (after : Mir.Body)
-    → IsBetweenSteps generic old
-    → CanClose generic around
-    → let job = job_with opens old generic in
-      Steps job old new next after
-        (closed job around (body_of old.out) after (old.numbering, some inside))
-
-abbrev pub Rewrites : Job → (old new : Rewriter) → Option (Unit {0}) → Type 0
 Rewrites job old new = Gives (body_in job old.numbering job.generic.body) λ _. body_of new.out
+use Rattle.body.specs.Opening as opening
+use RattleLanguage.Syntax as Mir
+use std.Option as spec
+}

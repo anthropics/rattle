@@ -1,32 +1,32 @@
--- Copyright (c) 2020 Johan Commelin. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin
--- Modified by Anthropic, 2026-12-13
---
--- Casts for `mathlib.Order.Category.NonemptyFinLinOrd`.
 
-use mathlib.Order.Defs.LinearOrder.LinOrd
-from mathlib.Prelude.Base use Coded, ↥₁◌, ◌∈◌, ⟨◌⟩
-from mathlib.Prelude.Basic use
+
+
+
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (x : Finset α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (x : Fintype α) (x' : ↥₁ (LinOrd.of ⟨ α ⟩))
+      → Finset (↥₁ (LinOrd.of ⟨ α ⟩))
+      → Fintype (↥₁ (LinOrd.of ⟨ α ⟩))
+      → x' ∈ cast_lin_ord_of x.elems
+    complete' = via_of_lin_ord-complete x;
+    elems = cast_lin_ord_of x.elems;
     Finset, Finset-set_like, Fintype, LinOrd-carrier, LinOrd-carrier-type, LinearOrder,
     SetLike-has_membership
-
-pub mod Fintype where
-  unfoldable abbrev pub cast_lin_ord_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (x : Finset α)
-      → Finset (↥₁ (LinOrd.of ⟨ α ⟩))
-  unfolding LinOrd-carrier
-  cast_lin_ord_of x = x
-
-  pub via_of_lin_ord-complete {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (x : Fintype α) (x' : ↥₁ (LinOrd.of ⟨ α ⟩))
-      → x' ∈ cast_lin_ord_of x.elems
-  unfolding LinOrd-carrier
-  via_of_lin_ord-complete x = x.complete'
-
   abbrev pub via_of_lin_ord {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (x : Fintype α)
-      → Fintype (↥₁ (LinOrd.of ⟨ α ⟩))
+  cast_lin_ord_of x = x
+  pub via_of_lin_ord-complete {ℓ} :
+  unfoldable abbrev pub cast_lin_ord_of {ℓ} :
+  unfolding LinOrd-carrier
+  unfolding LinOrd-carrier
   via_of_lin_ord x = record {
-    elems = cast_lin_ord_of x.elems;
-    complete' = via_of_lin_ord-complete x;
+  via_of_lin_ord-complete x = x.complete'
   }
+--
+-- Authors: Johan Commelin
+-- Casts for `mathlib.Order.Category.NonemptyFinLinOrd`.
+-- Copyright (c) 2020 Johan Commelin. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Prelude.Base use Coded, ↥₁◌, ◌∈◌, ⟨◌⟩
+from mathlib.Prelude.Basic use
+pub mod Fintype where
+use mathlib.Order.Defs.LinearOrder.LinOrd

@@ -1,47 +1,47 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:antt.bzl", "antt_own_library")
 
-# lib and port are links into antt's folder.
 
-antt_own_library(
-    name = "std",
-    folder = "lib",
-)
 
-antt_own_library(
-    name = "native",
-    folder = "lib/native",
-    deps = [":std"],
-)
 
-antt_own_library(
-    name = "text",
-    folder = "lib/native-text",
-    deps = [":native"],
-)
 
-antt_own_library(
-    name = "reals",
-    folder = "lib/reals",
-    deps = [":native"],
-)
 
-antt_own_library(
-    name = "reals_classical",
-    folder = "lib/reals-classical",
-    deps = [":reals"],
-)
 
-antt_own_library(
-    name = "collections",
-    folder = "port/collections",
-    deps = [":std"],
-)
 
-antt_own_library(
-    name = "seplogic",
-    folder = "port/seplogic",
     deps = [":collections"],
+    deps = [":native"],
+    deps = [":native"],
+    deps = [":reals"],
+    deps = [":std"],
+    deps = [":std"],
+    folder = "lib",
+    folder = "lib/native",
+    folder = "lib/native-text",
+    folder = "lib/reals",
+    folder = "lib/reals-classical",
+    folder = "port/collections",
+    folder = "port/seplogic",
+    name = "collections",
+    name = "native",
+    name = "reals",
+    name = "reals_classical",
+    name = "seplogic",
+    name = "std",
+    name = "text",
+# Copyright 2026 Anthropic PBC
+# lib and port are links into antt's folder.
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+)
+)
+)
+)
+antt_own_library(
+antt_own_library(
+antt_own_library(
+antt_own_library(
+antt_own_library(
+antt_own_library(
+antt_own_library(
+load("//bazel:antt.bzl", "antt_own_library")

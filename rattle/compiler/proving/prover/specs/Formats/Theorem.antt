@@ -1,6 +1,55 @@
+
+
+            format_of_Pair format_of_PackedFunction (format_of_IdVec {K = Unit {0}} format_of_u8)))
+          (format_of_Option (
+          (format_of_Pair format_of_bool (format_of_IdVec {K = Unit {0}} format_of_u8))))
+          format_of_Name))
+        format_of_Pair
+        format_of_Pair format_of_PackedFunction
+    assembly = assembly;
+    foreign = foreign;
+    headers = headers;
+    hidden_parts = hidden_parts;
+    inherited = inherited;
+    is_sliced = is_sliced;
+    items = items;
+    krate = krate;
+    left_out = left_out;
+    leveled = leveled;
+    linked = linked;
+    lower = lower;
+    mir = mir;
+    named = named;
+    opaque_count = opaque_count;
+    type_depth = type_depth;
+    typed_with = typed_with;
+    typing = typing;
+    used = used;
+  assembly ← list_of (format_of_Named (
+  foreign ← list_of (format_of_Named (
+  headers ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_ItemId))
+  hidden_parts ← list_of format_of_Name
+  inherited ← list_of (format_of_Pair format_of_ItemId format_of_Name)
+  is_sliced ← format_of_bool
+  items ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_ItemId))
+  krate ← format_of_Name
+  left_out ← list_of (format_of_Named format_of_bool)
+  leveled ← format_of_Leveled
+  linked ← list_of (format_of_Pair format_of_ItemId format_of_Name)
+  lower ← format_of_Option format_of_u32
+  mir ← format_of_Unit
+  named ← list_of format_of_ItemId
+  opaque_count ← format_of_u32
+  return (record {
+  type_depth ← format_of_u32
+  typed_with ← format_of_Option format_of_CompilationConfig
+  typing ← byte_string
+  used ← list_of (format_of_Pair format_of_ItemId format_of_ItemId)
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-Theorem
+format = do
 from Rattle.codegen.specs.Formats.Unit use format as format_of_Unit
 from Rattle.codegen.specs.Formats.UnitNamed use format as format_of_Named
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
@@ -18,52 +67,3 @@ from Rattle.mir.specs.Formats.PackedPackedFunction use format as format_of_Packe
 from Rattle.prover.specs.Formats.InstancesLeveled use format as format_of_Leveled
 from Rattle.prover.types use theorem-Theorem as Of-Theorem
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Theorem
-format = do
-  krate ← format_of_Name
-  mir ← format_of_Unit
-  left_out ← list_of (format_of_Named format_of_bool)
-  opaque_count ← format_of_u32
-  hidden_parts ← list_of format_of_Name
-  headers ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_ItemId))
-  named ← list_of format_of_ItemId
-  typing ← byte_string
-  typed_with ← format_of_Option format_of_CompilationConfig
-  type_depth ← format_of_u32
-  leveled ← format_of_Leveled
-  used ← list_of (format_of_Pair format_of_ItemId format_of_ItemId)
-  items ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_ItemId))
-  is_sliced ← format_of_bool
-  linked ← list_of (format_of_Pair format_of_ItemId format_of_Name)
-  lower ← format_of_Option format_of_u32
-  assembly ← list_of (format_of_Named (
-        format_of_Pair format_of_PackedFunction
-          (format_of_Pair format_of_bool (format_of_IdVec {K = Unit {0}} format_of_u8))))
-  inherited ← list_of (format_of_Pair format_of_ItemId format_of_Name)
-  foreign ← list_of (format_of_Named (
-        format_of_Pair
-          (format_of_Option (
-            format_of_Pair format_of_PackedFunction (format_of_IdVec {K = Unit {0}} format_of_u8)))
-          format_of_Name))
-  return (record {
-    krate = krate;
-    mir = mir;
-    left_out = left_out;
-    opaque_count = opaque_count;
-    hidden_parts = hidden_parts;
-    headers = headers;
-    named = named;
-    typing = typing;
-    typed_with = typed_with;
-    type_depth = type_depth;
-    leveled = leveled;
-    used = used;
-    items = items;
-    is_sliced = is_sliced;
-    linked = linked;
-    lower = lower;
-    assembly = assembly;
-    inherited = inherited;
-    foreign = foreign;
-  })

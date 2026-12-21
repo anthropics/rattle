@@ -1,32 +1,693 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            "a total function and an inherited default that need each other; write that method in its impl",
+                            && callee.calls_default()
+                            && callee.summary().may_be_total => {
+                        );
+                        if self.is_total()
+                        return self.unsupported(
+                    "narrow_count",
+                    && let Some(own) = self.lasting_constraint(Region::Slot(*slot)) => Some(own),
+                    &[self.as_power(limit), number, x.refl(), is_below],
+                    (_, None) => Reached::Lower,
+                    (_, Some(planned)) => Reached::Cycle(planned),
+                    (Reach::Partial, _)
+                    (Reach::Partial, _) => Reached::Partial,
+                    instance = x.call("inherited_instance", &[method, instance]);
+                    let method = x.add(Node::Number(callee.id().to_bits()));
+                    None => self.hidden_need(&witness)?,
+                    self.as_bounded(terms, witness, Member::new(*index, *method), called)?,
+                    self.witness_at(terms, witness, called),
+                    Some(life) => Need::Lasts(life),
+                    }
+                "a total or limited default body that needs itself or a later default",
+                "a_fn_ptr_type",
+                "a_marked_type",
+                "assumed_below",
+                "assumed_usize",
+                "can_call_given",
+                "can_call_own_pointer",
+                "has_that_fact",
+                "is_outlived",
+                "is_outlived",
+                "outlives_the_call",
+                "small_count",
+                "wide_count",
+                && !member.declared.is_supplied()
+                && !statements::is_among(&left_out, member.declared)
+                && id == callee.id()
+                && offer == wanted
+                &[],
+                &[number, x.refl()],
+                &[self.is_marked(*is_sync, ty)?],
+                &[self.is_usize(number)?],
+                &[self.own_givens(), number, position, x.refl()],
+                &[self.own_givens(), number, x.refl(), x.refl()],
+                &[self.own_givens(), position, x.refl(), x.refl()],
+                &[self.own_givens(), power, number, position, x.refl()],
+                &[self.show_outlived(*shorter, *longer)?],
+                &[self.show_self_outlives(witness, ty)?],
+                &[self.type_name(ty), self.is_fn_ptr(ty)?],
+                &[x.apply(x.the("lasts"), &[position])],
+                &it.slot.path,
+                ))
+                ),
+                *index,
+                *index,
+                *is_sync,
+                *it,
+                *lifetime,
+                *position,
+                *position,
+                .clone(),
+                .own_scope
+                .unassumed
+                _ => return None,
+                break;
+                break;
+                called,
+                called,
+                constraint,
+                found = Some((self.exprs.number(count(position)), constraint.clone()));
+                found = Some(position);
+                if callee.shared_default().is_some() {
+                if let Need::HiddenLasts(slot) = need
+                if let Some(limit) = self.function.generics().const_limit(index as usize) => {
+                if terms.lifetimes_taken(constraint) > 0 && !terms.scope.is_family(witness) =>
+                let (number, proof) = (self.constant(argument), self.is_below(argument, *limit));
+                let (scope, own) = (terms.scope.clone(), terms.scope.own());
+                let is_below = self.is_below(argument, limit);
+                let lasts = Goal::Need(Need::Lasts(self.outer_lifetime(ty)?));
+                let mut instance = x.add(Node::Number(number));
+                let own = self.itself();
+                let part = Goal::Need(Need::Part(witness.clone(), *index));
+                let pointer = self.stated(terms.pointer_at(&scope, &slot.path, &own))?;
+                let shown = self.show_own_at(position, &constraint, need, Span::TheCall)?;
+                let subject = self.part_of_witness(&witness, 0);
+                let witness = self.at_arguments(terms, bound, called);
+                let witness = self.hidden_owner(terms, &slot.path, called)?;
+                let x = self.exprs;
+                match self.narrowed_life(terms, slot.index, called) {
+                methods.push(self.method_of(witness, member)?);
+                need,
+                need,
+                Need::CanCallPointer(self.at_arguments(terms, &pointer, called))
+                Need::Constant(self.witness_at(terms, witness, called), *it),
+                Need::Fits(..) | Need::FindsAlive(_) | Need::TypeLives(_)
+                Need::Fits(self.argument_at(&called.arguments, *index), *limit)
+                Need::Method(
+                Need::Part(..) | Need::Constant(..) | Need::IsCopy(_) | Need::IsMarked(..)
+                Need::Part(self.witness_at(terms, witness, called), *index),
+                Need::SelfOutlives(witness, self.normalized(&subject))
+                Ok(x.call(
+                return Ok(match (reach, self.plan.in_cycle_of(self.planned, id)) {
+                return Ok(Next::After(vec![lasts], Then::Apply(x.library("can_call_anywhere"))));
+                return Ok(Next::After(vec![part], Then::Apply(*rule)));
+                return Ok(Next::Shown(shown));
+                return self.show_family(witness, *index, *position, Span::TheCall);
+                return self.show_generic_method(witness, *member, Span::TheCall, None);
+                return self.show_method(witness, *member, Span::TheCall);
+                return self.unsupported("an impl that lends through one of the function's bounds");
+                self.as_bounded(terms, witness, Member::new(*index, *method), called)?,
+                self.as_bounded(terms, witness, Member::new(*index, *method), called)?,
+                self.at_arguments(terms, ty, called),
+                self.at_arguments(terms, witness, called),
+                self.check_not_dangling(self.region_in_call(*lifetime))?;
+                self.lasts_the_call(*lifetime)
+                self.life_at(terms, *longer, called)?,
+                self.life_at(terms, *longer, called)?,
+                self.life_at(terms, *shorter, called)?,
+                self.need_of(&mut terms, &constraint, &own).ok()?,
+                self.parts_in(*meet),
+                self.reused.own_facts.push(position);
+                self.rule_out_debts();
+                self.span_at(terms, shorter, Some(called))?,
+                self.witness_at(terms, witness, called),
+                self.witness_at(terms, witness, called),
+                self.witness_at(terms, witness, called),
+                self.witness_for(terms, witness, called)?,
+                self.witnesses_of(&own)?
+                Span::TheCall,
+                Span::TheCall,
+                statements::unassumed_by_inherited(self.plan.summaries(), own),
+                terms,
+                terms,
+                terms.lasting_region(slot),
+                ty.lifetimes == [self.exprs.list(&[])]
+                types::OwnerRef::Impl(it) => it.item(),
+                types::OwnerRef::Trait(it, _) => it.item(),
+                witnesses.push(self.at_arguments(&mut terms, witness, called));
+                x.call("a_narrow_constant", &[self.as_power(*limit), number, proof])
+                x.pair(instance, x.refl())
+                }
+                }
+                });
+            "calls_function"
+            "calls_partially"
+            "natural_power",
+            && !(is_marker && self.holds_a_lock())
+            && !matches!(
+            && let Some(position) = self.position_of_need(need)
+            &[x.number(2), x.number(limit.trailing_zeros())],
+            (Head::Impl(id), types::OwnerRef::Impl(owner)) if owner.id() == id =>
+            (Head::Parameter(index), _) if (index as usize).saturating_add(1) == count => self
+            )
+            ) && !self.reused.own_facts.contains(&position)
+            )));
+            )),
+            )),
+            )),
+            ));
+            ));
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            );
+            )?),
+            )?,
+            )?,
+            .iter()
+            .number_of(self.planned, callee.id(), callee.levels)
+            .ok()?
+            .plan
+            .position(|it| it.function.id() == method.id())
+            .stated(all_constraints(&mut terms, self.plan.summaries()))
+            // A generic member needs the height, which this rule computes.
+            // Its own needs have what a caller would pick for such a lifetime, which may be shorter.
+            _ => false,
+            _ => self.unsupported("a length or a const argument of more than 32 bits"),
+            _ => Vec::new(),
+            _ => x.library("lasts_forever"),
+            all.push((
+            arguments,
+            arguments.push(Instance::parameter(index, &[]));
+            assumed.truncate(self.tried(statements::Scope::new(owner))?.assumed().len());
+            bound: None,
+            Constraint::CanCall(_, index) => Need::CanCall(self.at_path(terms, &[*index], called)?),
+            Constraint::CanCallPointer(slot) => {
+            Constraint::Constant(witness, it) => Need::Constant(
+            Constraint::Constant(witness, it) if terms.lifetimes_taken(constraint) > 0 =>
+            Constraint::FamilyFact(witness, index, position) => Need::FamilyFact(
+            Constraint::FamilyMethod(witness, index, position) => Need::FamilyMethod(
+            Constraint::FindsAlive(local) => Need::FindsAlive(local.clone()),
+            Constraint::Fits(_, index, limit) => {
+            Constraint::GenericMethod(witness, index, method) => Need::GenericMethod(
+            Constraint::IsCopy(ty, _) => Need::IsCopy(self.at_arguments(terms, ty, called)),
+            Constraint::IsFnPtr(ty, _) => Need::IsFnPtr(self.at_arguments(terms, ty, called)),
+            Constraint::IsMarked(is_sync, ty, _) => Need::IsMarked(
+            Constraint::IsPlain(ty, _) => Need::IsPlain(self.at_arguments(terms, ty, called)),
+            Constraint::IsUnpin(ty, _) => Need::IsUnpin(self.at_arguments(terms, ty, called)),
+            Constraint::LastsTheCall(slot) => Need::Lasts(self.translate_region(
+            Constraint::LastsTheCall(slot) if slot.sort == Sort::HiddenLifetime => {
+            Constraint::MeetOutlivedBy(shorter, longer) => Need::OutlivedBy(
+            Constraint::Method(witness, index, method) => Need::Method(
+            Constraint::Method(witness, index, method) if terms.lifetimes_taken(constraint) > 0 =>
+            Constraint::OutlivedBy(shorter, longer) => Need::OutlivedBy(
+            Constraint::Part(witness, index)
+            Constraint::Part(witness, index) => self.part_need(terms, (witness, *index), called),
+            Constraint::SelfOutlives(bound) => {
+            Constraint::TypeLives(it, _) => Need::TypeLives(self.at_path(
+            count(self.function.generics().parameters().len()),
+            function: self.own,
+            Head::Named(_) => statements::has_plain_name(self.data(ty)?),
+            Head::Named(_) if lang_of(ty.named) == Some(LangItem::RefStr) => {
+            Head::Number(_) if self.planned.has_wide_pointers() => Ok(x.call(
+            Head::Number(value) if u32::try_from(value).is_ok() => Ok(x.call(
+            Head::Parameter(index)
+            Head::Scalar(scalar) => scalar != types::Scalar::Char,
+            if !matches!(need, Need::Lasts(_) | Need::HiddenLasts(_)) {
+            if !self.stated(terms.is_marker(witness)).ok()? {
+            if let Use::Calls(id, offer, reach, _) = *it
+            if matches!(
+            if owner_of_generic(member.declared).is_none()
+            if self.is_same_need(need, other) && self.holds_at(need, constraint) {
+            if self.is_same_type(witness, other) {
+            if self.own_instance(position, need).is_some() {
+            let owner = match called.function.declared.owner() {
+            lifetimes,
+            need,
+            Need::CanCall(ty) => {
+            Need::CanCallPointer(_) => x.call("can_call_anywhere", &[x.library("lasts_forever")]),
+            Need::CanCallPointer(ty) if self.is_own_total_pointer(ty) => x.library(
+            Need::Constant(witness, it) => return self.show_constant(witness, *it),
+            Need::ErasedPart(rule, witness, index) => {
+            Need::FamilyFact(witness, index, position)
+            Need::FindsAlive(local) => x.call("shows_alive", &[self.finds_alive(local)?]),
+            Need::Fits(argument, Some(limit)) => {
+            Need::Fits(number, None) => x.call("a_usize_constant", &[self.is_usize(number)?]),
+            Need::Fits(number, None) if !self.calling.picking.is_empty() => x.call(
+            Need::GenericMethod(witness, member) => {
+            Need::HiddenLasts(_) => {
+            Need::IsCopy(_) | Need::IsMarked(..) | Need::IsUnpin(_)
+            Need::IsCopy(ty) => x.call("a_copy_type", &[self.is_copy(ty)?]),
+            Need::IsFnPtr(ty) => x.call(
+            Need::IsMarked(is_sync, ty) => x.call(
+            Need::IsPlain(ty) => x.call("a_plain_type", &[self.type_name(ty), self.is_plain(ty)?]),
+            Need::IsUnpin(ty) => x.call("an_unpin_type", &[self.never_pinned(ty)?]),
+            Need::Lasts(lifetime) => {
+            Need::Lasts(lifetime) if self.as_own_lifetime(*lifetime).is_some() => self.show_lasts(
+            Need::Lasts(meet) if x.split(*meet, "meet_of").is_some() => self.show_parts_last(
+            Need::MeetLasts(witness) => self.show_meet_lasts(witness, Span::TheCall)?,
+            Need::Method(witness, member) => {
+            Need::OutlivedBy(shorter, longer) => x.call(
+            Need::Part(witness, index) => self.show_erased_part(witness, *index)?,
+            Need::SelfOutlives(witness, ty) => x.call(
+            Need::TypeLives(ty) => return self.show_lives(ty, Span::TheCall),
+            needs.push(self.need_of(&mut terms, constraint, called)?);
+            Node::Apply(_, position) => x.call(
+            None
+            None => 0,
+            None => self.find_own_needs()?,
+            None => self.no_term(Flaw::NoInstance),
+            None => self.opened_constraint(need),
+            None => x.call("literal_below", &[number, power, x.refl()]),
+            None => {
+            Offer::Io
+            Offer::Locking
+            Offer::Plain
+            Ok(self.exprs.refl())
+            Ok(self.exprs.refl())
+            return None;
+            return Ok(Next::Shown(x.call(
+            return Ok(Next::Shown(x.call("own_constraint", &[position, x.refl()])));
+            return Ok(x.call(
+            return proof;
+            return self.need_at(terms, constraint, called);
+            return self.own_lasting(*lifetime);
+            return self.unsupported(
+            self.calling.own_taken = self.lifetimes_taken(self.own).ok();
+            self.constrained_scope_of(called.function)?,
+            self.picked_count(),
+            self.unsupported("`Any` for a type that its `TypeId` doesn't determine in the logic")
+            self.unsupported("`FnPtr` by a bound that the contract doesn't assume")
+            Some(all) => all,
+            Some(all) => all,
+            Some(default) => default.item().generics().inherited() as usize,
+            Some(it) => Some(it),
+            Some(number) => {
+            Some(position) => x.call(
+            Vec::new(),
+            {
+            {
+            {
+            | Need::FamilyMethod(witness, index, position) => {
+            || callee.is_empty_drop()
+            || callee.is_empty_drop()
+            || callee.summary().says_only_when_it_ends()
+            || self.is_total_by_default(self.own)
+            || self.keeps_marks_too();
+            || self.own.calls_default() && callee.summary().says_only_when_it_panics()
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            };
+        &mut self,
+        &mut self,
+        &mut self,
+        &self,
+        )
+        ) {
+        );
+        );
+        // A picked argument's constraints would shift the positions.
+        _ => value.clone(),
+        Called {
+        called: &Called<'a>,
+        called: &Called<'a>,
+        called: &Called<'a>,
+        callee.summary().is_marked_total && !callee.summary().has_guarantees
+        callee.summary().never_panics && !callee.summary().has_guarantees
+        callee: Callable<'a>,
+        constraint: &Constraint<'a>,
+        constraint: &Constraint<'a>,
+        contract: Expr<'a>,
+        for (position, (other, constraint)) in all.iter().enumerate() {
+        for (position, other) in all.iter().enumerate() {
+        for constraint in all.iter() {
+        for constraint in self
+        for index in 0..plus(
+        for it in self.planned.uses() {
+        for member in members_of(self.trait_of(witness)?.0) {
+        for witness in &assumed {
+        Form::Variable(_) => value.general(),
+        found
+        function.seen.signature().parameters().len()
+        if !has_default && !self.calling.is_at_named_bounds {
+        if !self.has_one_entry() {
+        if called.lacks_own_arguments() {
+        if is_plain {
+        if let Need::CanCallPointer(_) = need
+        if let Need::Lasts(lifetime) = need {
+        if let Some((position, constraint)) = self.own_constraint(need)
+        if let Some(position) = self.position_of_need(&Need::Fits(argument.clone(), None)) {
+        if matches!(ty.head, Head::Function { .. }) {
+        if self.calling.own_taken.is_none() {
+        if statements::is_among(&self.own_scope.unassumed, callee.declared) {
+        if terms.lifetimes_taken(constraint) == 0 {
+        is_lower: bool,
+        let ((mut terms, all), mut needs) = (
+        let (mut methods, left_out) = (Vec::new(), self.unassumed_of(witness));
+        let (mut terms, mut witnesses) = (self.scope_of(called.function).ok()?, Vec::new());
+        let (own, mut terms, mut all) = (self.itself(), self.own_scope.clone(), Vec::new());
+        let (x, contract) = (self.exprs, self.offered_contract(callee));
+        let (x, number) = (self.exprs, self.constant(argument));
+        let (x, number, power) = (self.exprs, self.constant(argument), self.as_power(limit));
+        let about = [self.own_givens(), used];
+        let all = match self.calling.own_needs.take() {
+        let all = match self.calling.own_witnesses.take() {
+        let count = match self.own_scope.unassumed.first() {
+        let has_default = self.panics_only_by_bounds(self.own)
+        let how = if is_lower {
+        let is_confined = x.field(contract, "is_confined");
+        let is_marker = matches!(
+        let is_plain = match ty.head {
+        let mut arguments = Vec::new();
+        let mut assumed = terms.callable_bounds();
+        let mut found = None;
+        let mut found = None;
+        let mut lifetimes = self.by_position("regions", self.function.generics().lifetimes().len());
+        let opened = self.at_next_lifetimes(called)?;
+        let own = self.own.declared;
+        let own = terms.scope.own();
+        let proof = self.is_offered(callee);
+        let proof = x.call("callee_roams", &[x.the("entry"), is_confined, x.refl()]);
+        let used = self.logic("RattleStatements.Use", how, &[contract]);
+        let value = self.stated(terms.scope.follow(path, &own))?;
+        let wanted = if self.calls_with_io(callee) {
+        let x = self.exprs;
+        let x = self.exprs;
+        let x = self.exprs;
+        match (witness.head, &own.owner()) {
+        match argument.head {
+        match found {
+        match self
+        match self.position_of_need(&Need::Fits(argument.clone(), Some(limit))) {
+        match x.node(lifetime) {
+        Ok(match constraint {
+        Ok(needs)
+        Ok(Next::Shown(match need {
+        Ok(self.at_arguments(terms, &value, called))
+        path: &[u32],
+        requires { 0 < length path.now }
+        self.add_picked_lifetimes(&mut lifetimes);
+        self.calling.own_needs = Some(all);
+        self.calling.own_witnesses = Some(all);
+        self.check_not_idle(callee)?;
+        self.counted_methods(witness)?
+        self.found_once(("RattleStatements.Goal", "MayRoam"), &[contract], proof)
+        self.found_once(("RattleTyping.Givens", "Calls"), &about, proof)
+        self.need_at(terms, constraint, &opened)
+        self.plan.opaque_type_of(callee.id()).is_some()
+        self.show_goal(Goal::All(called.clone(), None))
+        self.unsupported("a call of a function that has no plain contract")
+        Some(all)
+        Some(methods)
+        Some(self.own_constraint(need)?.0)
+        Some(witnesses)
+        terms: &mut Terms<'a>,
+        terms: &mut Terms<'a>,
+        terms: &mut Terms<'a>,
+        x.call(
+        {
+        {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if callee.summary().is_locking && !callee.summary().is_plain {
+        } else {
+        } else {
+        } else {
+        } else {
+        })
+        }))
+        };
+        };
+        };
+        };
+        };
+        };
+    ) -> Expr<'a> {
+    ) -> Result<Need<'a>, Unsupported> {
+    ) -> Result<Need<'a>, Unsupported> {
+    ) -> Result<Type<'a>, Unsupported>
+    // Constraints
+    // The default guarantees, which say that a function keeps what its bounds' methods keep
+    // Witnesses
+    /// `Sync` if it is set, and otherwise `Send`.
+    /// A const argument is below this limit, or with none fits a `usize`.
+    /// A future's method keeps only what its function promised.
+    /// A witness's, which has several parts.
+    /// A witness, and the type that outlives its hidden lifetime.
+    /// Among the function's own.
+    /// Among those.
+    /// For a trait's method, the caller's own witness and the method's index.
+    /// For one of the call's lifetimes, or `'static`.
+    /// In the order of its contract.
+    /// It goes under `lasts`, which says that each of the call's lifetimes is alive.
+    /// Such as `2 ^ 8`, which is how goals show a type's limit.
+    /// That a const argument fits a `usize`.
+    /// That a const argument is below the limit of its type.
+    /// That the callee's offer is among the uses, with the number of its instance.
+    /// The hidden lifetime in one of the function's own slots.
+    /// The methods of a `dyn`.
+    /// The one that says the same, with its position.
+    /// The same as a finding, for a call of its first contract from outside its cycle.
+    /// The same at other lifetimes, with the rule that moves it to those.
+    /// The second outlives the first.
+    /// The type or the witness that a slot with this path belongs to.
+    /// Those that aren't generic.
+    /// Those that its default guarantees mention.
+    /// What a total default body lacks of its own bound, in that body or in a method that inherits it.
+    CanCall(Type<'a>),
+    CanCallPointer(Type<'a>),
+    Constant(Type<'a>, types::ConstantRef<'a>),
+    ErasedPart(Expr<'a>, Type<'a>, u32),
+    FamilyFact(Type<'a>, u32, u32),
+    FamilyMethod(Type<'a>, u32, u32),
+    FindsAlive(types::FullName),
+    Fits(Type<'a>, Option<u64>),
+    fn drop(&mut self);
+    fn find_own_needs(&mut self) -> Option<OwnNeeds<'a>> {
+    fn is_fn_ptr(&self, ty: &Type<'a>) -> Result<Expr<'a>, Unsupported> {
+    fn is_plain(&self, ty: &Type<'a>) -> Result<Expr<'a>, Unsupported> {
+    fn need_at(
+    fn panics_only_by_bounds(&self, callee: Callable<'a>) -> bool {
+    fn position_of_method(&mut self, witness: &Type<'a>, method: Callable<'a>) -> Option<usize> {
+    fn position_of_witness(&mut self, witness: &Type<'a>) -> Option<usize> {
+    GenericMethod(Type<'a>, Member<'a>),
+    HiddenLasts(usize),
+    IsCopy(Type<'a>),
+    IsFnPtr(Type<'a>),
+    IsMarked(bool, Type<'a>),
+    IsPlain(Type<'a>),
+    IsUnpin(Type<'a>),
+    Lasts(Expr<'a>),
+    match value.form() {
+    MeetLasts(Type<'a>),
+    Method(Type<'a>, Member<'a>),
+    OutlivedBy(Expr<'a>, Expr<'a>),
+    Part(Type<'a>, u32),
+    pub(crate) arguments: Vec<Type<'a>>,
+    pub(crate) bound: Option<(Type<'a>, u32)>,
+    pub(crate) fn arity(&self, function: Callable<'a>) -> usize {
+    pub(crate) fn as_power(&self, limit: u64) -> Expr<'a> {
+    pub(crate) fn at_path(
+    pub(crate) fn is_below(&mut self, argument: &Type<'a>, limit: u64) -> Expr<'a> {
+    pub(crate) fn is_called(
+    pub(crate) fn is_hidden_method(&self, callee: Callable<'a>) -> bool {
+    pub(crate) fn is_offered(&self, callee: Callable<'a>) -> Expr<'a> {
+    pub(crate) fn is_total_by_default(&self, callee: Callable<'a>) -> bool {
+    pub(crate) fn is_usize(&mut self, argument: &Type<'a>) -> Result<Expr<'a>, Unsupported> {
+    pub(crate) fn itself(&self) -> Called<'a> {
+    pub(crate) fn lasts_the_call(&self, lifetime: Expr<'a>) -> Expr<'a> {
+    pub(crate) fn may_roam(&self, callee: Callable<'a>) -> Expr<'a> {
+    pub(crate) fn methods_of(&mut self, witness: &Type<'a>) -> Option<Vec<Called<'a>>> {
+    pub(crate) fn need_of(
+    pub(crate) fn needs_of(&mut self, called: &Called<'a>) -> Result<Vec<Need<'a>>, Unsupported> {
+    pub(crate) fn own_constraint(&mut self, need: &Need<'a>) -> Option<(Expr<'a>, Constraint<'a>)> {
+    pub(crate) fn position_of_need(&mut self, need: &Need<'a>) -> Option<Expr<'a>> {
+    pub(crate) fn reach_of(&self, callee: Callable<'a>) -> Result<Reached<'a>, Unsupported> {
+    pub(crate) fn show_need(&mut self, need: &Need<'a>) -> Showing<'a> {
+    pub(crate) fn show_needs(&mut self, called: &Called<'a>) -> Result<Expr<'a>, Unsupported> {
+    pub(crate) fn unassumed_of(&self, witness: &Type<'a>) -> Vec<types::FunctionRef<'a>> {
+    pub(crate) fn witnesses_of(&mut self, called: &Called<'a>) -> Option<Vec<Type<'a>>> {
+    pub(crate) function: Callable<'a>,
+    pub(crate) lifetimes: Vec<Expr<'a>>,
+    SelfOutlives(Type<'a>, Type<'a>),
+    TypeLives(Type<'a>),
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone)]
+#[derive(Clone, Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What a call needs of its callee's bounds, and whether their methods end or panic.
-
+/// A `Constraint`, at some arguments.
+/// A family's type at other lifetimes has its own arguments, and the root of what it is a copy of.
+/// A function at its generic arguments.
+/// It isn't derived, so that a proof sees one call and not each field's drop.
+/// The function's own constraints, in order.
+fn first_applied<'a>(value: &Value<'a>) -> Value<'a> {
+impl<'a> Builder<'a> {
+impl<'a> Drop for Called<'a> {
 mod allowances;
-pub(crate) mod defaults;
 mod erasing;
 mod evidence;
-pub(crate) mod implied;
-pub(crate) mod kept;
 mod lasting;
 mod lemmas;
 mod open_types;
 mod outliving;
 mod own;
+mod rules;
+mod traits;
+mod translating;
+pub(crate) enum Need<'a> {
+pub(crate) mod defaults;
+pub(crate) mod implied;
+pub(crate) mod kept;
 pub(crate) mod parts;
 pub(crate) mod passing_on;
 pub(crate) mod provisos;
 pub(crate) mod reused;
-mod rules;
 pub(crate) mod sharing;
 pub(crate) mod tokens;
-mod traits;
-mod translating;
 pub(crate) mod unconditional;
 pub(crate) mod unpromised;
-
-use crate::Unsupported;
+pub(crate) struct Called<'a> {
+pub(crate) type OwnNeeds<'a> = Vec<(Need<'a>, Constraint<'a>)>;
 use crate::builder::Builder;
 use crate::callees::generic::owner_of_generic;
 use crate::callees::recursion::Reached;
@@ -37,673 +698,12 @@ use crate::terms::expr::{Expr, Node, count, plus};
 use crate::terms::forms::lang_of;
 use crate::terms::instances::{Instance, Type};
 use crate::terms::refusals::Flaw;
+use crate::Unsupported;
 use goals::{Offer, Reach, Use};
 use statements::{Constraint, Form, Region, Sort, Terms, Value, all_constraints};
 use types::{Head, LangItem};
-
-/// A function at its generic arguments.
-#[derive(Clone)]
-pub(crate) struct Called<'a> {
-    pub(crate) function: Callable<'a>,
-    pub(crate) lifetimes: Vec<Expr<'a>>,
-    pub(crate) arguments: Vec<Type<'a>>,
-    /// For a trait's method, the caller's own witness and the method's index.
-    pub(crate) bound: Option<(Type<'a>, u32)>,
 }
-
-/// It isn't derived, so that a proof sees one call and not each field's drop.
-impl<'a> Drop for Called<'a> {
-    fn drop(&mut self);
 }
-
-/// A `Constraint`, at some arguments.
-#[derive(Clone, Drop)]
-pub(crate) enum Need<'a> {
-    /// The second outlives the first.
-    OutlivedBy(Expr<'a>, Expr<'a>),
-    Lasts(Expr<'a>),
-    /// The hidden lifetime in one of the function's own slots.
-    HiddenLasts(usize),
-    /// A witness's, which has several parts.
-    MeetLasts(Type<'a>),
-    /// A witness, and the type that outlives its hidden lifetime.
-    SelfOutlives(Type<'a>, Type<'a>),
-    TypeLives(Type<'a>),
-    /// The methods of a `dyn`.
-    CanCall(Type<'a>),
-    CanCallPointer(Type<'a>),
-    /// A const argument is below this limit, or with none fits a `usize`.
-    Fits(Type<'a>, Option<u64>),
-    IsCopy(Type<'a>),
-    IsUnpin(Type<'a>),
-    IsFnPtr(Type<'a>),
-    /// `Sync` if it is set, and otherwise `Send`.
-    IsMarked(bool, Type<'a>),
-    IsPlain(Type<'a>),
-    Part(Type<'a>, u32),
-    /// The same at other lifetimes, with the rule that moves it to those.
-    ErasedPart(Expr<'a>, Type<'a>, u32),
-    Constant(Type<'a>, types::ConstantRef<'a>),
-    Method(Type<'a>, Member<'a>),
-    GenericMethod(Type<'a>, Member<'a>),
-    FamilyFact(Type<'a>, u32, u32),
-    FamilyMethod(Type<'a>, u32, u32),
-    FindsAlive(types::FullName),
 }
-
-/// The function's own constraints, in order.
-pub(crate) type OwnNeeds<'a> = Vec<(Need<'a>, Constraint<'a>)>;
-
-impl<'a> Builder<'a> {
-    // Witnesses
-
-    pub(crate) fn itself(&self) -> Called<'a> {
-        let mut arguments = Vec::new();
-        for index in 0..plus(
-            count(self.function.generics().parameters().len()),
-            self.picked_count(),
-        ) {
-            arguments.push(Instance::parameter(index, &[]));
-        }
-        let mut lifetimes = self.by_position("regions", self.function.generics().lifetimes().len());
-        self.add_picked_lifetimes(&mut lifetimes);
-        Called {
-            function: self.own,
-            lifetimes,
-            arguments,
-            bound: None,
-        }
-    }
-
-    /// In the order of its contract.
-    pub(crate) fn needs_of(&mut self, called: &Called<'a>) -> Result<Vec<Need<'a>>, Unsupported> {
-        let ((mut terms, all), mut needs) = (
-            self.constrained_scope_of(called.function)?,
-            Vec::new(),
-        );
-        for constraint in all.iter() {
-            needs.push(self.need_of(&mut terms, constraint, called)?);
-        }
-        Ok(needs)
-    }
-
-    pub(crate) fn need_of(
-        &mut self,
-        terms: &mut Terms<'a>,
-        constraint: &Constraint<'a>,
-        called: &Called<'a>,
-    ) -> Result<Need<'a>, Unsupported> {
-        if terms.lifetimes_taken(constraint) == 0 {
-            return self.need_at(terms, constraint, called);
-        }
-        let opened = self.at_next_lifetimes(called)?;
-        self.need_at(terms, constraint, &opened)
-    }
-
-    fn need_at(
-        &mut self,
-        terms: &mut Terms<'a>,
-        constraint: &Constraint<'a>,
-        called: &Called<'a>,
-    ) -> Result<Need<'a>, Unsupported> {
-        Ok(match constraint {
-            Constraint::LastsTheCall(slot) if slot.sort == Sort::HiddenLifetime => {
-                let witness = self.hidden_owner(terms, &slot.path, called)?;
-                match self.narrowed_life(terms, slot.index, called) {
-                    Some(life) => Need::Lasts(life),
-                    None => self.hidden_need(&witness)?,
-                }
-            }
-            Constraint::LastsTheCall(slot) => Need::Lasts(self.translate_region(
-                terms,
-                terms.lasting_region(slot),
-                called,
-                &[],
-            )),
-            Constraint::TypeLives(it, _) => Need::TypeLives(self.at_path(
-                terms,
-                &it.slot.path,
-                called,
-            )?),
-            Constraint::SelfOutlives(bound) => {
-                let witness = self.at_arguments(terms, bound, called);
-                let subject = self.part_of_witness(&witness, 0);
-                Need::SelfOutlives(witness, self.normalized(&subject))
-            }
-            Constraint::CanCall(_, index) => Need::CanCall(self.at_path(terms, &[*index], called)?),
-            Constraint::Fits(_, index, limit) => {
-                Need::Fits(self.argument_at(&called.arguments, *index), *limit)
-            }
-            Constraint::CanCallPointer(slot) => {
-                let (scope, own) = (terms.scope.clone(), terms.scope.own());
-                let pointer = self.stated(terms.pointer_at(&scope, &slot.path, &own))?;
-                Need::CanCallPointer(self.at_arguments(terms, &pointer, called))
-            }
-            Constraint::OutlivedBy(shorter, longer) => Need::OutlivedBy(
-                self.life_at(terms, *shorter, called)?,
-                self.life_at(terms, *longer, called)?,
-            ),
-            Constraint::MeetOutlivedBy(shorter, longer) => Need::OutlivedBy(
-                self.span_at(terms, shorter, Some(called))?,
-                self.life_at(terms, *longer, called)?,
-            ),
-            Constraint::FindsAlive(local) => Need::FindsAlive(local.clone()),
-            Constraint::IsCopy(ty, _) => Need::IsCopy(self.at_arguments(terms, ty, called)),
-            Constraint::IsUnpin(ty, _) => Need::IsUnpin(self.at_arguments(terms, ty, called)),
-            Constraint::IsFnPtr(ty, _) => Need::IsFnPtr(self.at_arguments(terms, ty, called)),
-            Constraint::IsMarked(is_sync, ty, _) => Need::IsMarked(
-                *is_sync,
-                self.at_arguments(terms, ty, called),
-            ),
-            Constraint::IsPlain(ty, _) => Need::IsPlain(self.at_arguments(terms, ty, called)),
-            Constraint::Part(witness, index)
-                if terms.lifetimes_taken(constraint) > 0 && !terms.scope.is_family(witness) =>
-                Need::Part(self.witness_at(terms, witness, called), *index),
-            Constraint::Part(witness, index) => self.part_need(terms, (witness, *index), called),
-            Constraint::Constant(witness, it) if terms.lifetimes_taken(constraint) > 0 =>
-                Need::Constant(self.witness_at(terms, witness, called), *it),
-            Constraint::Constant(witness, it) => Need::Constant(
-                self.at_arguments(terms, witness, called),
-                *it,
-            ),
-            Constraint::FamilyFact(witness, index, position) => Need::FamilyFact(
-                self.witness_at(terms, witness, called),
-                *index,
-                *position,
-            ),
-            Constraint::FamilyMethod(witness, index, position) => Need::FamilyMethod(
-                self.witness_at(terms, witness, called),
-                *index,
-                *position,
-            ),
-            Constraint::GenericMethod(witness, index, method) => Need::GenericMethod(
-                self.witness_at(terms, witness, called),
-                self.as_bounded(terms, witness, Member::new(*index, *method), called)?,
-            ),
-            Constraint::Method(witness, index, method) if terms.lifetimes_taken(constraint) > 0 =>
-                Need::Method(
-                    self.witness_at(terms, witness, called),
-                    self.as_bounded(terms, witness, Member::new(*index, *method), called)?,
-                ),
-            Constraint::Method(witness, index, method) => Need::Method(
-                self.witness_for(terms, witness, called)?,
-                self.as_bounded(terms, witness, Member::new(*index, *method), called)?,
-            ),
-        })
-    }
-
-    /// The type or the witness that a slot with this path belongs to.
-    pub(crate) fn at_path(
-        &mut self,
-        terms: &mut Terms<'a>,
-        path: &[u32],
-        called: &Called<'a>,
-    ) -> Result<Type<'a>, Unsupported>
-        requires { 0 < length path.now }
-    {
-        let own = terms.scope.own();
-        let value = self.stated(terms.scope.follow(path, &own))?;
-        Ok(self.at_arguments(terms, &value, called))
-    }
-
-    /// Those that its default guarantees mention.
-    pub(crate) fn witnesses_of(&mut self, called: &Called<'a>) -> Option<Vec<Type<'a>>> {
-        let (mut terms, mut witnesses) = (self.scope_of(called.function).ok()?, Vec::new());
-        let mut assumed = terms.callable_bounds();
-        if called.lacks_own_arguments() {
-            let owner = match called.function.declared.owner() {
-                types::OwnerRef::Impl(it) => it.item(),
-                types::OwnerRef::Trait(it, _) => it.item(),
-                _ => return None,
-            };
-            assumed.truncate(self.tried(statements::Scope::new(owner))?.assumed().len());
-        }
-        for witness in &assumed {
-            if !self.stated(terms.is_marker(witness)).ok()? {
-                witnesses.push(self.at_arguments(&mut terms, witness, called));
-            }
-        }
-        Some(witnesses)
-    }
-
-    // Constraints
-
-    /// Among the function's own.
-    pub(crate) fn position_of_need(&mut self, need: &Need<'a>) -> Option<Expr<'a>> {
-        Some(self.own_constraint(need)?.0)
-    }
-
-    /// The one that says the same, with its position.
-    pub(crate) fn own_constraint(&mut self, need: &Need<'a>) -> Option<(Expr<'a>, Constraint<'a>)> {
-        if let Need::Lasts(lifetime) = need {
-            return self.own_lasting(*lifetime);
-        }
-
-        let all = match self.calling.own_needs.take() {
-            Some(all) => all,
-            None => self.find_own_needs()?,
-        };
-
-        let mut found = None;
-        for (position, (other, constraint)) in all.iter().enumerate() {
-            if self.is_same_need(need, other) && self.holds_at(need, constraint) {
-                found = Some((self.exprs.number(count(position)), constraint.clone()));
-                break;
-            }
-        }
-        self.calling.own_needs = Some(all);
-        if self.calling.own_taken.is_none() {
-            self.calling.own_taken = self.lifetimes_taken(self.own).ok();
-        }
-        match found {
-            Some(it) => Some(it),
-            // Its own needs have what a caller would pick for such a lifetime, which may be shorter.
-            None
-                if let Need::HiddenLasts(slot) = need
-                    && let Some(own) = self.lasting_constraint(Region::Slot(*slot)) => Some(own),
-            None => self.opened_constraint(need),
-        }
-    }
-
-    fn find_own_needs(&mut self) -> Option<OwnNeeds<'a>> {
-        // A picked argument's constraints would shift the positions.
-        let (own, mut terms, mut all) = (self.itself(), self.own_scope.clone(), Vec::new());
-        for constraint in self
-            .stated(all_constraints(&mut terms, self.plan.summaries()))
-            .ok()?
-        {
-            all.push((
-                self.need_of(&mut terms, &constraint, &own).ok()?,
-                constraint,
-            ));
-        }
-        Some(all)
-    }
-
-    /// It goes under `lasts`, which says that each of the call's lifetimes is alive.
-    pub(crate) fn show_needs(&mut self, called: &Called<'a>) -> Result<Expr<'a>, Unsupported> {
-        self.show_goal(Goal::All(called.clone(), None))
-    }
-
-    pub(crate) fn show_need(&mut self, need: &Need<'a>) -> Showing<'a> {
-        let x = self.exprs;
-        if let Need::CanCallPointer(_) = need
-            && let Some(position) = self.position_of_need(need)
-        {
-            return Ok(Next::Shown(x.call(
-                "can_call_given",
-                &[self.own_givens(), position, x.refl(), x.refl()],
-            )));
-        }
-
-        let is_marker = matches!(
-            need,
-            Need::IsCopy(_) | Need::IsMarked(..) | Need::IsUnpin(_)
-        );
-        if let Some((position, constraint)) = self.own_constraint(need)
-            && !matches!(
-                need,
-                Need::Fits(..) | Need::FindsAlive(_) | Need::TypeLives(_)
-            )
-            && !(is_marker && self.holds_a_lock())
-        {
-            if self.own_instance(position, need).is_some() {
-                let shown = self.show_own_at(position, &constraint, need, Span::TheCall)?;
-                return Ok(Next::Shown(shown));
-            }
-            if !matches!(need, Need::Lasts(_) | Need::HiddenLasts(_)) {
-                self.rule_out_debts();
-            }
-            if matches!(
-                need,
-                Need::Part(..) | Need::Constant(..) | Need::IsCopy(_) | Need::IsMarked(..)
-            ) && !self.reused.own_facts.contains(&position)
-            {
-                self.reused.own_facts.push(position);
-            }
-            return Ok(Next::Shown(x.call("own_constraint", &[position, x.refl()])));
-        }
-
-        Ok(Next::Shown(match need {
-            Need::Lasts(meet) if x.split(*meet, "meet_of").is_some() => self.show_parts_last(
-                self.parts_in(*meet),
-                Span::TheCall,
-            )?,
-            Need::Lasts(lifetime) if self.as_own_lifetime(*lifetime).is_some() => self.show_lasts(
-                *lifetime,
-                Span::TheCall,
-            )?,
-            Need::Lasts(lifetime) => {
-                self.check_not_dangling(self.region_in_call(*lifetime))?;
-                self.lasts_the_call(*lifetime)
-            }
-            Need::OutlivedBy(shorter, longer) => x.call(
-                "is_outlived",
-                &[self.show_outlived(*shorter, *longer)?],
-            ),
-            Need::MeetLasts(witness) => self.show_meet_lasts(witness, Span::TheCall)?,
-            Need::TypeLives(ty) => return self.show_lives(ty, Span::TheCall),
-            Need::SelfOutlives(witness, ty) => x.call(
-                "is_outlived",
-                &[self.show_self_outlives(witness, ty)?],
-            ),
-            Need::FindsAlive(local) => x.call("shows_alive", &[self.finds_alive(local)?]),
-            // A generic member needs the height, which this rule computes.
-            Need::Fits(number, None) if !self.calling.picking.is_empty() => x.call(
-                "has_that_fact",
-                &[self.is_usize(number)?],
-            ),
-            Need::Fits(number, None) => x.call("a_usize_constant", &[self.is_usize(number)?]),
-            Need::Fits(argument, Some(limit)) => {
-                let (number, proof) = (self.constant(argument), self.is_below(argument, *limit));
-                x.call("a_narrow_constant", &[self.as_power(*limit), number, proof])
-            }
-            Need::IsCopy(ty) => x.call("a_copy_type", &[self.is_copy(ty)?]),
-            Need::IsUnpin(ty) => x.call("an_unpin_type", &[self.never_pinned(ty)?]),
-            Need::IsFnPtr(ty) => x.call(
-                "a_fn_ptr_type",
-                &[self.type_name(ty), self.is_fn_ptr(ty)?],
-            ),
-            Need::IsMarked(is_sync, ty) => x.call(
-                "a_marked_type",
-                &[self.is_marked(*is_sync, ty)?],
-            ),
-            Need::IsPlain(ty) => x.call("a_plain_type", &[self.type_name(ty), self.is_plain(ty)?]),
-            Need::CanCall(ty) => {
-                let lasts = Goal::Need(Need::Lasts(self.outer_lifetime(ty)?));
-                return Ok(Next::After(vec![lasts], Then::Apply(x.library("can_call_anywhere"))));
-            }
-            Need::CanCallPointer(ty) if self.is_own_total_pointer(ty) => x.library(
-                "can_call_own_pointer",
-            ),
-            Need::CanCallPointer(_) => x.call("can_call_anywhere", &[x.library("lasts_forever")]),
-            Need::HiddenLasts(_) => {
-                return self.unsupported("an impl that lends through one of the function's bounds");
-            }
-            Need::FamilyFact(witness, index, position)
-            | Need::FamilyMethod(witness, index, position) => {
-                return self.show_family(witness, *index, *position, Span::TheCall);
-            }
-            Need::Part(witness, index) => self.show_erased_part(witness, *index)?,
-            Need::ErasedPart(rule, witness, index) => {
-                let part = Goal::Need(Need::Part(witness.clone(), *index));
-                return Ok(Next::After(vec![part], Then::Apply(*rule)));
-            }
-            Need::Constant(witness, it) => return self.show_constant(witness, *it),
-            Need::Method(witness, member) => {
-                return self.show_method(witness, *member, Span::TheCall);
-            }
-            Need::GenericMethod(witness, member) => {
-                return self.show_generic_method(witness, *member, Span::TheCall, None);
-            }
-        }))
-    }
-
-    /// For one of the call's lifetimes, or `'static`.
-    pub(crate) fn lasts_the_call(&self, lifetime: Expr<'a>) -> Expr<'a> {
-        let x = self.exprs;
-        match x.node(lifetime) {
-            Node::Apply(_, position) => x.call(
-                "outlives_the_call",
-                &[x.apply(x.the("lasts"), &[position])],
-            ),
-            _ => x.library("lasts_forever"),
-        }
-    }
-
-    fn is_plain(&self, ty: &Type<'a>) -> Result<Expr<'a>, Unsupported> {
-        let is_plain = match ty.head {
-            Head::Scalar(scalar) => scalar != types::Scalar::Char,
-            Head::Named(_) if lang_of(ty.named) == Some(LangItem::RefStr) => {
-                ty.lifetimes == [self.exprs.list(&[])]
-            }
-            Head::Named(_) => statements::has_plain_name(self.data(ty)?),
-            _ => false,
-        };
-        if is_plain {
-            Ok(self.exprs.refl())
-        } else {
-            self.unsupported("`Any` for a type that its `TypeId` doesn't determine in the logic")
-        }
-    }
-
-    fn is_fn_ptr(&self, ty: &Type<'a>) -> Result<Expr<'a>, Unsupported> {
-        if matches!(ty.head, Head::Function { .. }) {
-            Ok(self.exprs.refl())
-        } else {
-            self.unsupported("`FnPtr` by a bound that the contract doesn't assume")
-        }
-    }
-
-    /// That a const argument is below the limit of its type.
-    pub(crate) fn is_below(&mut self, argument: &Type<'a>, limit: u64) -> Expr<'a> {
-        let (x, number, power) = (self.exprs, self.constant(argument), self.as_power(limit));
-        match self.position_of_need(&Need::Fits(argument.clone(), Some(limit))) {
-            Some(position) => x.call(
-                "assumed_below",
-                &[self.own_givens(), power, number, position, x.refl()],
-            ),
-            None => x.call("literal_below", &[number, power, x.refl()]),
-        }
-    }
-
-    /// Such as `2 ^ 8`, which is how goals show a type's limit.
-    pub(crate) fn as_power(&self, limit: u64) -> Expr<'a> {
-        let x = self.exprs;
-        x.call(
-            "natural_power",
-            &[x.number(2), x.number(limit.trailing_zeros())],
-        )
-    }
-
-    /// That a const argument fits a `usize`.
-    pub(crate) fn is_usize(&mut self, argument: &Type<'a>) -> Result<Expr<'a>, Unsupported> {
-        let (x, number) = (self.exprs, self.constant(argument));
-        if let Some(position) = self.position_of_need(&Need::Fits(argument.clone(), None)) {
-            return Ok(x.call(
-                "assumed_usize",
-                &[self.own_givens(), number, position, x.refl()],
-            ));
-        }
-
-        match argument.head {
-            Head::Parameter(index)
-                if let Some(limit) = self.function.generics().const_limit(index as usize) => {
-                let is_below = self.is_below(argument, limit);
-                Ok(x.call(
-                    "narrow_count",
-                    &[self.as_power(limit), number, x.refl(), is_below],
-                ))
-            }
-            Head::Number(value) if u32::try_from(value).is_ok() => Ok(x.call(
-                "small_count",
-                &[number, x.refl()],
-            )),
-            Head::Number(_) if self.planned.has_wide_pointers() => Ok(x.call(
-                "wide_count",
-                &[self.own_givens(), number, x.refl(), x.refl()],
-            )),
-            _ => self.unsupported("a length or a const argument of more than 32 bits"),
-        }
-    }
-
-    pub(crate) fn reach_of(&self, callee: Callable<'a>) -> Result<Reached<'a>, Unsupported> {
-        let wanted = if self.calls_with_io(callee) {
-            Offer::Io
-        } else if callee.summary().is_locking && !callee.summary().is_plain {
-            Offer::Locking
-        } else {
-            Offer::Plain
-        };
-        for it in self.planned.uses() {
-            if let Use::Calls(id, offer, reach, _) = *it
-                && id == callee.id()
-                && offer == wanted
-            {
-                return Ok(match (reach, self.plan.in_cycle_of(self.planned, id)) {
-                    (Reach::Partial, _)
-                        if self.is_total()
-                            && callee.calls_default()
-                            && callee.summary().may_be_total => {
-                        return self.unsupported(
-                            "a total function and an inherited default that need each other; write that method in its impl",
-                        );
-                    }
-                    (Reach::Partial, _) => Reached::Partial,
-                    (_, Some(planned)) => Reached::Cycle(planned),
-                    (_, None) => Reached::Lower,
-                });
-            }
-        }
-        if statements::is_among(&self.own_scope.unassumed, callee.declared) {
-            return self.unsupported(
-                "a total or limited default body that needs itself or a later default",
-            );
-        }
-        self.check_not_idle(callee)?;
-        self.unsupported("a call of a function that has no plain contract")
-    }
-
-    pub(crate) fn may_roam(&self, callee: Callable<'a>) -> Expr<'a> {
-        let (x, contract) = (self.exprs, self.offered_contract(callee));
-        let is_confined = x.field(contract, "is_confined");
-        let proof = x.call("callee_roams", &[x.the("entry"), is_confined, x.refl()]);
-        self.found_once(("RattleStatements.Goal", "MayRoam"), &[contract], proof)
-    }
-
-    /// That the callee's offer is among the uses, with the number of its instance.
-    pub(crate) fn is_offered(&self, callee: Callable<'a>) -> Expr<'a> {
-        match self
-            .plan
-            .number_of(self.planned, callee.id(), callee.levels)
-        {
-            Some(number) => {
-                let x = self.exprs;
-                let mut instance = x.add(Node::Number(number));
-                if callee.shared_default().is_some() {
-                    let method = x.add(Node::Number(callee.id().to_bits()));
-                    instance = x.call("inherited_instance", &[method, instance]);
-                }
-                x.pair(instance, x.refl())
-            }
-            None => self.no_term(Flaw::NoInstance),
-        }
-    }
-
-    /// The same as a finding, for a call of its first contract from outside its cycle.
-    pub(crate) fn is_called(
-        &self,
-        callee: Callable<'a>,
-        contract: Expr<'a>,
-        is_lower: bool,
-    ) -> Expr<'a> {
-        let proof = self.is_offered(callee);
-        if !self.has_one_entry() {
-            return proof;
-        }
-        let how = if is_lower {
-            "calls_function"
-        } else {
-            "calls_partially"
-        };
-        let used = self.logic("RattleStatements.Use", how, &[contract]);
-        let about = [self.own_givens(), used];
-        self.found_once(("RattleTyping.Givens", "Calls"), &about, proof)
-    }
-
-    // The default guarantees, which say that a function keeps what its bounds' methods keep
-
-    pub(crate) fn is_total_by_default(&self, callee: Callable<'a>) -> bool {
-        callee.summary().is_marked_total && !callee.summary().has_guarantees
-            || self.own.calls_default() && callee.summary().says_only_when_it_panics()
-            || callee.is_empty_drop()
-    }
-
-    fn panics_only_by_bounds(&self, callee: Callable<'a>) -> bool {
-        callee.summary().never_panics && !callee.summary().has_guarantees
-            || callee.summary().says_only_when_it_ends()
-            || callee.is_empty_drop()
-    }
-
-    fn position_of_witness(&mut self, witness: &Type<'a>) -> Option<usize> {
-        let has_default = self.panics_only_by_bounds(self.own)
-            || self.is_total_by_default(self.own)
-            || self.keeps_marks_too();
-        if !has_default && !self.calling.is_at_named_bounds {
-            return None;
-        }
-
-        let all = match self.calling.own_witnesses.take() {
-            Some(all) => all,
-            None => {
-                let own = self.itself();
-                self.witnesses_of(&own)?
-            }
-        };
-        let mut found = None;
-        for (position, other) in all.iter().enumerate() {
-            if self.is_same_type(witness, other) {
-                found = Some(position);
-                break;
-            }
-        }
-        self.calling.own_witnesses = Some(all);
-        found
-    }
-
-    /// Those that aren't generic.
-    pub(crate) fn methods_of(&mut self, witness: &Type<'a>) -> Option<Vec<Called<'a>>> {
-        let (mut methods, left_out) = (Vec::new(), self.unassumed_of(witness));
-        for member in members_of(self.trait_of(witness)?.0) {
-            if owner_of_generic(member.declared).is_none()
-                && !member.declared.is_supplied()
-                && !statements::is_among(&left_out, member.declared)
-            {
-                methods.push(self.method_of(witness, member)?);
-            }
-        }
-        Some(methods)
-    }
-
-    /// What a total default body lacks of its own bound, in that body or in a method that inherits it.
-    pub(crate) fn unassumed_of(&self, witness: &Type<'a>) -> Vec<types::FunctionRef<'a>> {
-        let own = self.own.declared;
-        let count = match self.own_scope.unassumed.first() {
-            Some(default) => default.item().generics().inherited() as usize,
-            None => 0,
-        };
-        match (witness.head, &own.owner()) {
-            (Head::Parameter(index), _) if (index as usize).saturating_add(1) == count => self
-                .own_scope
-                .unassumed
-                .clone(),
-            (Head::Impl(id), types::OwnerRef::Impl(owner)) if owner.id() == id =>
-                statements::unassumed_by_inherited(self.plan.summaries(), own),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Among those.
-    fn position_of_method(&mut self, witness: &Type<'a>, method: Callable<'a>) -> Option<usize> {
-        self.counted_methods(witness)?
-            .iter()
-            .position(|it| it.function.id() == method.id())
-    }
-
-    pub(crate) fn arity(&self, function: Callable<'a>) -> usize {
-        function.seen.signature().parameters().len()
-    }
-
-    /// A future's method keeps only what its function promised.
-    pub(crate) fn is_hidden_method(&self, callee: Callable<'a>) -> bool {
-        self.plan.opaque_type_of(callee.id()).is_some()
-    }
 }
-
-/// A family's type at other lifetimes has its own arguments, and the root of what it is a copy of.
-fn first_applied<'a>(value: &Value<'a>) -> Value<'a> {
-    match value.form() {
-        Form::Variable(_) => value.general(),
-        _ => value.clone(),
-    }
 }

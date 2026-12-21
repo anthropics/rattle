@@ -1,125 +1,125 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Imports for clauses.
 
-ghost { from Prim.Native.Nat use suc, ◌<◌ };
-ghost { use Rattle.core.specs.Traits.Cmp };
-ghost { from Rattle.imports.specs.Sizes use IsSmall, ◌≈◌ };
-ghost { from Rattle.imports.types use Red };
 
-mod levels;
-mod terms;
 
-pub enum Light {
-    Red,
-    Green,
-}
 
-pub fn stop() -> Light
-    ensures { result ≡ Red }
-{
-    Light::Red
-}
 
-fn next(n: u8) -> u8
-    requires { IsSmall n }
-    ensures { result ≈ suc n }
-{
-    prove! { IsSmall n };
-    n + 1
-}
 
-pub fn sorted(items: &[u8])
-    requires { Cmp.IsSorted Cmp.nat_cmp items.now }
-{}
 
-/// A body with a macro has them too.
-pub fn checked(n: u8) -> u8 {
-    assert!(n < 10);
-    prove! { IsSmall n };
-    next(n)
-}
 
-pub struct Small {
-    value: u8,
-    ghost is_small: { IsSmall value },
-}
 
-pub trait Measured {
-    ghost { use Rattle.imports.specs.Sizes as sizes };
 
-    ghost size: { ℕ } = { sizes.limit };
-}
 
-impl Measured for Light {
-    ghost { from Rattle.imports.specs.Sizes use limit as bound };
 
-    ghost size = { bound };
-}
 
-mod inner {
-    ghost { from Rattle.imports.specs.Sizes use limit };
 
-    fn largest() -> u8
-        ensures { result ≈ limit }
-    {
+
+
+
+
+
+
+
+
+
         10
-    }
-
-    /// A parameter hides an import.
-    fn same(limit: u8) -> u8
+        4
+        ensures { Fits result.by }
+        ensures { Passed result }
         ensures { result ≈ limit }
-    {
+        ensures { result ≈ limit }
+        ensures { result ≡ four }
         limit
-    }
-}
-
-pub mod with_instance {
-    ghost { from Rattle.imports.specs.Limits use Fits };
-    ghost { from Rattle.imports.specs use by_word };
-
-    pub struct Shift {
+        n
+        prove! { Fits (n / 2) };
         pub by: u8,
         pub ghost fits: { Fits by },
-    }
-
-    pub fn half(n: u8) -> Shift
         requires { Fits n }
-        ensures { Fits result.by }
-    {
-        prove! { Fits (n / 2) };
+        requires { Gathered n }
+        requires { get_elem? items.now 0 ≡ some n }
         Shift { by: n / 2 }
-    }
-}
-
-/// A caller needn't import it.
-pub fn no_shift() -> with_instance::Shift {
-    with_instance::half(0)
-}
-
-mod ordinary_names {
-    ghost { from Rattle.imports.specs.Sizes use IsSmall as Gathered, IsSmall as Passed };
+    /// A parameter hides an import.
+    assert!(n < 10);
+    ensures { result ≈ suc n }
+    ensures { result ≡ Red }
+    fn first(items: &[u8], n: u8) -> u8
+    fn largest() -> u8
+    fn legs() -> u8
+    fn same(limit: u8) -> u8
+    ghost is_small: { IsSmall value },
+    ghost size = { bound };
+    ghost size: { ℕ } = { sizes.limit };
     ghost { from native.List use get_elem?, replicate, set };
+    ghost { from Rattle.imports.specs use by_word };
+    ghost { from Rattle.imports.specs use four };
+    ghost { from Rattle.imports.specs.Limits use Fits };
+    ghost { from Rattle.imports.specs.Sizes use IsSmall as Gathered, IsSmall as Passed };
+    ghost { from Rattle.imports.specs.Sizes use limit as bound };
+    ghost { from Rattle.imports.specs.Sizes use limit };
     ghost { from std.List use map };
     ghost { from std.Option use none, some };
-
-    fn first(items: &[u8], n: u8) -> u8
-        requires { get_elem? items.now 0 ≡ some n }
-        requires { Gathered n }
-        ensures { Passed result }
+    ghost { use Rattle.imports.specs.Sizes as sizes };
+    Green,
+    Light::Red
+    n + 1
+    next(n)
+    prove! { IsSmall n };
+    prove! { IsSmall n };
+    pub fn half(n: u8) -> Shift
+    pub struct Shift {
+    Red,
+    requires { Cmp.IsSorted Cmp.nat_cmp items.now }
+    requires { IsSmall n }
+    value: u8,
+    with_instance::half(0)
     {
-        n
+    {
+    {
+    {
+    {
     }
-}
-
+    }
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Imports for clauses.
+/// A body with a macro has them too.
+/// A caller needn't import it.
 /// The specs pass this item on at a term.
+fn next(n: u8) -> u8
+ghost { from Prim.Native.Nat use suc, ◌<◌ };
+ghost { from Rattle.imports.specs.Sizes use IsSmall, ◌≈◌ };
+ghost { from Rattle.imports.types use Red };
+ghost { use Rattle.core.specs.Traits.Cmp };
+impl Measured for Light {
+mod inner {
+mod levels;
+mod ordinary_names {
 mod passed_on {
-    ghost { from Rattle.imports.specs use four };
-
-    fn legs() -> u8
-        ensures { result ≡ four }
-    {
-        4
-    }
+mod terms;
+pub enum Light {
+pub fn checked(n: u8) -> u8 {
+pub fn no_shift() -> with_instance::Shift {
+pub fn sorted(items: &[u8])
+pub fn stop() -> Light
+pub mod with_instance {
+pub struct Small {
+pub trait Measured {
+{
+{
+{}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

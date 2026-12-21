@@ -1,51 +1,51 @@
+
+
+
+
+
+      Setting
+      Setting → Encoding → Routine → List Value → Cpu Registers → Value → Cpu Registers → Type 0
+      → (is_private : ℕ → Bool) → Routine
+      → Cpu Registers
+      → Encoding
+      → List Value
+      → Tables
+      → Type 0
+  cache = abi.cache;
+  frame_top = abi.frame_top;
+  is_lent = abi.is_lent;
+  MayRun = MayRun host;
+  Passes = abi.Passes;
+  program_counter = λ registers. toNat registers.rip;
+  pub cache : Program → Image → Cache Tables
+  pub frame_top : Setting → Routine → List Value → Cpu Registers → ℕ
+  pub is_lent : Setting → Routine → List Value → Cpu Registers → ℕ → Bool
+  pub Passes :
+  pub Returns :
+  pub Tables : Type 0
+  Registers = Registers;
+  Returns = abi.Returns;
+  Step = Step host;
+  Tables = abi.Tables;
+-- `Processor` describes these.
+-- A general register, by its number in an instruction's encoding.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- x86-64 as a `Processor`. The backend supplies the ABI.
-
+abbrev pub register : Cpu Registers → (number : ℕ) → ℕ
+abbrev pub x86 : Host → Abi → Processor
 from Prim.Native.Nat use ℕ
 from Rattle.x86_processor.specs.Instruction use Host, MayRun, Registers, Step
 from RattleDenotation.Program use Program
 from RattleFunction.Cache use Cache
 from RattleFunction.Processor use Cpu, Encoding, Image, Processor, Routine, Setting
 from RattleLanguage.Value use Value
-from X86.Base.Bits use toNat
-use X86.Base.Table
-from X86.State.Regs use Gpr-ofNumber
 from std.Bool use Bool
 from std.List use List
-
--- `Processor` describes these.
+from X86.Base.Bits use toNat
+from X86.State.Regs use Gpr-ofNumber
 pub record Abi : Type 1 where
-  pub Tables : Type 0
-  pub Passes :
-      Setting
-      → Tables
-      → Encoding
-      → (is_private : ℕ → Bool) → Routine
-      → List Value
-      → Cpu Registers
-      → Type 0
-  pub Returns :
-      Setting → Encoding → Routine → List Value → Cpu Registers → Value → Cpu Registers → Type 0
-  pub frame_top : Setting → Routine → List Value → Cpu Registers → ℕ
-  pub is_lent : Setting → Routine → List Value → Cpu Registers → ℕ → Bool
-  pub cache : Program → Image → Cache Tables
-
-abbrev pub x86 : Host → Abi → Processor
-x86 host abi = record {
-  Registers = Registers;
-  program_counter = λ registers. toNat registers.rip;
-  MayRun = MayRun host;
-  Step = Step host;
-  Passes = abi.Passes;
-  Returns = abi.Returns;
-  frame_top = abi.frame_top;
-  is_lent = abi.is_lent;
-  Tables = abi.Tables;
-  cache = abi.cache;
-}
-
--- A general register, by its number in an instruction's encoding.
-abbrev pub register : Cpu Registers → (number : ℕ) → ℕ
 register cpu number = toNat (Table.get cpu.registers.gpr (Gpr-ofNumber number))
+use X86.Base.Table
+x86 host abi = record {
+}

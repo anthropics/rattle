@@ -1,34 +1,34 @@
--- expect: reject [Scope] fE
--- message: `fO` is a function of the `mutual` block that this line belongs to
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.14: nothing unfolds itself.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
 
-mutual
-  data E : Type 0 where
-    ez : E
+
+
     es : O → E
-  data O : Type 0 where
+    ez : E
     os : E → O
-
-double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
-
-mutual
-  unfolding fO
+  data E : Type 0 where
+  data O : Type 0 where
+  fE (es o) = suc (fO o)
   fE : E → ℕ
   fE ez = zero
-  fE (es o) = suc (fO o)
-  fO : O → ℕ
   fO (os e) = suc (fE e)
+  fO : O → ℕ
+  suc : ℕ → ℕ
+  unfolding fO
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- docs/elaborator/s4 §4.14: nothing unfolds itself.
+-- expect: reject [Scope] fE
+-- message: `fO` is a function of the `mutual` block that this line belongs to
+-- SPDX-License-Identifier: Apache-2.0
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+data ℕ : Type 0 where
+double (suc n) = suc (suc (double n))
+double : ℕ → ℕ
+double zero = zero
+infix 4 ◌≡◌
+mutual
+mutual
+refl {a = a} = λ _. a
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]

@@ -1,28 +1,28 @@
--- expect: reject [ConstructorOfWrongType] a
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- `L.nil` is written behind its type, and `L` is no type of the scrutinee's block.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
 
-data L : Type 0 where
-  nil : L
-  lc : ℕ → L → L
 
-mutual
-  data Tree : Type 0 where
-    leaf : ℕ → Tree
-    node : Forest → Tree
 
-  data Forest : Type 0 where
-    nil : Forest
+
     cons : Tree → Forest → Forest
-
+    leaf : ℕ → Tree
+    nil : Forest
+    node : Forest → Tree
+  data Forest : Type 0 where
+  data Tree : Type 0 where
+  lc : ℕ → L → L
+  nil : L
+  suc : ℕ → ℕ
+  zero : ℕ
+-- `L.nil` is written behind its type, and `L` is no type of the scrutinee's block.
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [ConstructorOfWrongType] a
+-- SPDX-License-Identifier: Apache-2.0
 a : Tree → ℕ
 a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ suc h | L.nil ↦ zero | cons (u → h) (f → k) ↦ k ]
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+data L : Type 0 where
+data ℕ : Type 0 where
+infixl 6 ◌+◌
+mutual
+suc m + n = suc (m + n)
+zero + n = n

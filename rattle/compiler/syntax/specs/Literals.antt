@@ -1,7 +1,111 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        (and_then in_128_bits (append_digits radix None (slice token start end)))
+      (if it == b'_' then so_far else Some (get_or so_far 0 * radix + digit_value it)) rest
+    append_digits radix
+    else 16
+    else decimal_value token
+    else if at 0 == 0x22 then Some (string (quoted_from 1))
+    else if at 0 == 0x27 then Some (char (quoted_from 1))
+    else if at 0 == b'0' && at 1 == b'b' then integer_value token 2 2
+    else if at 0 == b'0' && at 1 == b'o' then integer_value token 2 8
+    else if at 0 == b'0' && at 1 == b'x' then integer_value token 2 16
+    else if at 0 == b'b' && at 1 == 0x22 then Some (byte_string (quoted_from 2))
+    else if at 0 == b'b' && at 1 == b'r'
+    else if at 0 == b'b' then map byte (byte_value (quoted_from 2))
+    else if at 0 == b'c' && at 1 == b'r'
+    else if at 0 == b'c' then Some (c_string (quoted_from 2))
+    else if at 0 == b'f' then Some (bool false)
+    else if at 0 == b'r' then map (λ text. string (from_raw text)) (raw_text token)
+    else if is_between b'A' b'F' it then it - b'A' + 10
+    else if is_between b'a' b'f' it then it - b'a' + 10
+    else if it == b'\\' || is_quote it then Some it
+    else if it == b'n' then Some b'\n'
+    else if it == b'r' then Some b'\r'
+    else if it == b't' then Some b'\t'
+    else if length text == 2 && at 0 == b'\\' then escaped (at 1)
+    else if length text == 4 && at 0 == b'\\' && at 1 == b'x'
+    else map (λ number. integer number (slice token end (length token)))
+    else None
+    else None
+    else None
+    else Some (float (slice token 0 end) (slice token end (length token)))
+    else start
+    if (at start == b'e' || at start == b'E') && is_ascii_digit (at first)
+    if at 0 == b't' then Some (bool true)
+    if end == whole
+    if get_or_zero token end == b'f' && not (radix == 10)  -- a float has to be decimal
+    if get_or_zero token start == b'.' then digits_end token (start + 1) 10 else start
+    if is_between b'0' b'9' it then it - b'0'
+    if it == b'0' then Some 0
+    if length text == 1 then Some (at 0)
+    if ltb first last && get_or_zero token first == 0x22 && get_or_zero token last == 0x22
+    let at = get_or_zero text in
+    let at = get_or_zero token in
+    let at = get_or_zero token in
+    let end = digits_end token start radix in
+    let end = exponent_end token (fraction_end token whole) in
+    let first = after_letters token + hash_count token in
+    let first = underscores_end token (if has_sign then start + 2 else start + 1) in
+    let has_sign = at (start + 1) == b'+' || at (start + 1) == b'-' in
+    let last = length token - hash_count token - 1 in
+    let later = from_raw rest in if it == b'\\' then it ∷ it ∷ later else it ∷ later
+    let quoted_from = λ (start : ℕ). slice token start (length token - 1) in
+    let whole = digits_end token 0 10 in
+    then digits_end token first 10
+    then hex_byte (digit_value (at 2)) (digit_value (at 3))
+    then integer_value token 0 10
+    then map (λ text. byte_string (from_raw text)) (raw_text token)
+    then map (λ text. c_string (from_raw text)) (raw_text token)
+    then None
+    then Some (slice token (first + 1) last)
+  bool : Bool → Value
+  byte : ℕ → Value
+  char string byte_string c_string : Text → Value
+  float : (digits suffix : Text) → Value
+  integer : ℕ → (suffix : Text) → Value
+-- A raw string means the string that has each of its backslashes twice.
+-- A suffix may be empty. A float's digits, and quoted text, stay as they are written.
+-- Copyright 2026 Anthropic PBC
+-- It is 16 for a byte that is no digit.
+-- It is `None` until the first digit.
+-- SPDX-License-Identifier: Apache-2.0
 -- What a literal's token means.
+abbrev pub escaped : ℕ → Option ℕ
+abbrev pub exponent_end : Text → (start : ℕ) → ℕ
+abbrev pub fraction_end : Text → (start : ℕ) → ℕ
+abbrev pub hex_byte : (high low : ℕ) → Option ℕ
+abbrev pub in_128_bits : ℕ → Option ℕ
+abbrev pub is_digit_in : (radix it : ℕ) → Bool
+abbrev pub is_underscore : ℕ → Bool
+append_digits radix so_far (it ∷ rest) =
+append_digits radix so_far [] = so_far
+byte_value text =
+decimal_value token =
+digit_value it =
+digits_end token start radix = start + prefix_length (is_digit_in radix) (drop start token)
+escaped it =
+exponent_end token start =
+fraction_end token start =
+from native.Bool use ltb
+from native.List use drop, length
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
 from Rattle.base.specs.Text use Text
 from Rattle.core.specs.Text.Char use is_ascii_digit
@@ -10,131 +114,27 @@ from Rattle.syntax.specs.Tokens use after_letters, hash_count, is_quote
 from RattleLemmas.Lists use get_or_zero, prefix_length, slice
 from RattleLemmas.Options use and_then
 from RattleLemmas.Tests use if◌then◌else◌, ◌==◌
-from native.Bool use ltb
-from native.List use drop, length
 from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
 from std.List use [], ◌∷◌
 from std.Option use Option, get_or, map, none as None, some as Some
-
--- A suffix may be empty. A float's digits, and quoted text, stay as they are written.
-pub data Value : Type 0 where
-  bool : Bool → Value
-  integer : ℕ → (suffix : Text) → Value
-  float : (digits suffix : Text) → Value
-  byte : ℕ → Value
-  char string byte_string c_string : Text → Value
-
--- It is 16 for a byte that is no digit.
-unfoldable pub digit_value : ℕ → ℕ
-digit_value it =
-    if is_between b'0' b'9' it then it - b'0'
-    else if is_between b'a' b'f' it then it - b'a' + 10
-    else if is_between b'A' b'F' it then it - b'A' + 10
-    else 16
-
-abbrev pub is_digit_in : (radix it : ℕ) → Bool
-is_digit_in radix it = it == b'_' || ltb (digit_value it) radix
-
-unfoldable pub digits_end : Text → (start radix : ℕ) → ℕ
-digits_end token start radix = start + prefix_length (is_digit_in radix) (drop start token)
-
--- It is `None` until the first digit.
-unfoldable pub append_digits : (radix : ℕ) → Option ℕ → Text → Option ℕ
-append_digits radix so_far [] = so_far
-append_digits radix so_far (it ∷ rest) =
-    append_digits radix
-      (if it == b'_' then so_far else Some (get_or so_far 0 * radix + digit_value it)) rest
-
-abbrev pub in_128_bits : ℕ → Option ℕ
-in_128_bits number = if ltb number (2 ^ 128) then Some number else None
-
-unfoldable pub integer_value : Text → (start radix : ℕ) → Option Value
-integer_value token start radix =
-    let end = digits_end token start radix in
-    if get_or_zero token end == b'f' && not (radix == 10)  -- a float has to be decimal
-    then None
-    else map (λ number. integer number (slice token end (length token)))
-        (and_then in_128_bits (append_digits radix None (slice token start end)))
-
-abbrev pub fraction_end : Text → (start : ℕ) → ℕ
-fraction_end token start =
-    if get_or_zero token start == b'.' then digits_end token (start + 1) 10 else start
-
-abbrev pub is_underscore : ℕ → Bool
-is_underscore it = it == b'_'
-
-unfoldable pub underscores_end : Text → (start : ℕ) → ℕ
-underscores_end token start = start + prefix_length is_underscore (drop start token)
-
-abbrev pub exponent_end : Text → (start : ℕ) → ℕ
-exponent_end token start =
-    let at = get_or_zero token in
-    let has_sign = at (start + 1) == b'+' || at (start + 1) == b'-' in
-    let first = underscores_end token (if has_sign then start + 2 else start + 1) in
-    if (at start == b'e' || at start == b'E') && is_ascii_digit (at first)
-    then digits_end token first 10
-    else start
-
-unfoldable pub decimal_value : Text → Option Value
-decimal_value token =
-    let whole = digits_end token 0 10 in
-    let end = exponent_end token (fraction_end token whole) in
-    if end == whole
-    then integer_value token 0 10
-    else Some (float (slice token 0 end) (slice token end (length token)))
-
-abbrev pub escaped : ℕ → Option ℕ
-escaped it =
-    if it == b'0' then Some 0
-    else if it == b'n' then Some b'\n'
-    else if it == b'r' then Some b'\r'
-    else if it == b't' then Some b'\t'
-    else if it == b'\\' || is_quote it then Some it
-    else None
-
-abbrev pub hex_byte : (high low : ℕ) → Option ℕ
-hex_byte high low = if ltb high 16 && ltb low 16 then Some (16 * high + low) else None
-
-unfoldable pub byte_value : (between_quotes : Text) → Option ℕ
-byte_value text =
-    let at = get_or_zero text in
-    if length text == 1 then Some (at 0)
-    else if length text == 2 && at 0 == b'\\' then escaped (at 1)
-    else if length text == 4 && at 0 == b'\\' && at 1 == b'x'
-    then hex_byte (digit_value (at 2)) (digit_value (at 3))
-    else None
-
--- A raw string means the string that has each of its backslashes twice.
-unfoldable pub from_raw : Text → Text
-from_raw [] = []
 from_raw (it ∷ rest) =
-    let later = from_raw rest in if it == b'\\' then it ∷ it ∷ later else it ∷ later
-
-unfoldable pub raw_text : (token : Text) → Option Text
-raw_text token =
-    let first = after_letters token + hash_count token in
-    let last = length token - hash_count token - 1 in
-    if ltb first last && get_or_zero token first == 0x22 && get_or_zero token last == 0x22
-    then Some (slice token (first + 1) last)
-    else None
-
-unfoldable pub literal_value : (token : Text) → Option Value
+from_raw [] = []
+hex_byte high low = if ltb high 16 && ltb low 16 then Some (16 * high + low) else None
+in_128_bits number = if ltb number (2 ^ 128) then Some number else None
+integer_value token start radix =
+is_digit_in radix it = it == b'_' || ltb (digit_value it) radix
+is_underscore it = it == b'_'
 literal_value token =
-    let at = get_or_zero token in
-    let quoted_from = λ (start : ℕ). slice token start (length token - 1) in
-    if at 0 == b't' then Some (bool true)
-    else if at 0 == b'f' then Some (bool false)
-    else if at 0 == 0x22 then Some (string (quoted_from 1))
-    else if at 0 == 0x27 then Some (char (quoted_from 1))
-    else if at 0 == b'r' then map (λ text. string (from_raw text)) (raw_text token)
-    else if at 0 == b'b' && at 1 == b'r'
-    then map (λ text. byte_string (from_raw text)) (raw_text token)
-    else if at 0 == b'b' && at 1 == 0x22 then Some (byte_string (quoted_from 2))
-    else if at 0 == b'b' then map byte (byte_value (quoted_from 2))
-    else if at 0 == b'c' && at 1 == b'r'
-    then map (λ text. c_string (from_raw text)) (raw_text token)
-    else if at 0 == b'c' then Some (c_string (quoted_from 2))
-    else if at 0 == b'0' && at 1 == b'x' then integer_value token 2 16
-    else if at 0 == b'0' && at 1 == b'o' then integer_value token 2 8
-    else if at 0 == b'0' && at 1 == b'b' then integer_value token 2 2
-    else decimal_value token
+pub data Value : Type 0 where
+raw_text token =
+underscores_end token start = start + prefix_length is_underscore (drop start token)
+unfoldable pub append_digits : (radix : ℕ) → Option ℕ → Text → Option ℕ
+unfoldable pub byte_value : (between_quotes : Text) → Option ℕ
+unfoldable pub decimal_value : Text → Option Value
+unfoldable pub digit_value : ℕ → ℕ
+unfoldable pub digits_end : Text → (start radix : ℕ) → ℕ
+unfoldable pub from_raw : Text → Text
+unfoldable pub integer_value : Text → (start radix : ℕ) → Option Value
+unfoldable pub literal_value : (token : Text) → Option Value
+unfoldable pub raw_text : (token : Text) → Option Text
+unfoldable pub underscores_end : Text → (start : ℕ) → ℕ

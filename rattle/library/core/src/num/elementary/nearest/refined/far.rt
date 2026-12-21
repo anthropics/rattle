@@ -1,69 +1,69 @@
+
+
+
+
+
+
+
+
+        minus(Double::exactly(MaybeNan::new(size)), Double::ln_2()),
+        return None
+        return None;
+        return None;
+        return None;
+        return scaled(plus(z, shift), 2.191809349008403e-193, slack);
+        SLACK,
+    ) else {
+    // This is the logarithm of 2^640.
+    choose_bits(power.high.mul_add(scale, (power.low + reach) * scale))
+    ensures { specs.estimates.IsFarPower (z.high, z.low) slack result }
+    ensures { specs.estimates.IsHalfPower size sign result }
+    ensures { specs.estimates.IsScaled (z.high, z.low) scale slack result }
+    ensures { specs.f64.forget_nan_bits result ≡ specs.estimates.bound (power.high, power.low) reach scale }
+    if !(abs(z.high) > 600.0 && abs(z.high) < 712.0) {
+    if !(size < 712.0) {
+    if below.to_bits() != above.to_bits() {
+    if z.high < 0.0 {
+    let (below, above) = (bound(power, -reach, scale), bound(power, reach, scale));
+    let power = evaluate(reduce(z));
+    let reach = power.high.mul_add(slack, 4.5082903407156913e-131);
+    let shift = Double::new(443.614195558365, 6.310448934143139e-16);
+    let Some(half) = exp(
+    scaled(minus(z, shift), 4.562440617622195e192, slack)
+    Some(below)
+    Some(half.copysign(sign))
+    }
+    }
+    }
+    }
+    };
+#[inline(always)]
+#[inline(never)]
+#[inline(never)]
+#[inline]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Estimates near the ends of the range, where a part of a pair would overflow or lose digits.
-
-use super::estimate::{minus, plus};
+/// `e^z * scale`, from a bound on each side. They are at least 2^-433 from the estimate, for an underflow in `bound`.
+/// `sinh` or `cosh`, which round alike here, with that sign.
+/// A slack for an exponent that is all but exact: 2^-65.
+/// The float nearest to `e^z`, if that is the same for each exponent within about the slack of `z`.
+fn bound(power: Double, reach: Real, scale: Real) -> f64
+fn scaled(z: Double, scale: Real, slack: Real) -> Option<f64>
+pub(super) const SLACK: Real = 2.710505431213761e-20;
+pub(super) fn exp(z: Double, slack: Real) -> Option<f64>
+pub(super) fn hyperbolic(size: f64, sign: f64) -> Option<f64>
 use crate::intrinsics::{abs, choose_bits};
-use crate::num::MaybeNan;
 use crate::num::elementary::double::Double;
 use crate::num::elementary::exact::Real;
 use crate::num::elementary::exp::{evaluate, reduce};
-
-/// A slack for an exponent that is all but exact: 2^-65.
-pub(super) const SLACK: Real = 2.710505431213761e-20;
-
-/// `sinh` or `cosh`, which round alike here, with that sign.
-#[inline(never)]
-pub(super) fn hyperbolic(size: f64, sign: f64) -> Option<f64>
-    ensures { specs.estimates.IsHalfPower size sign result }
+use crate::num::MaybeNan;
+use super::estimate::{minus, plus};
 {
-    if !(size < 712.0) {
-        return None;
-    }
-    let Some(half) = exp(
-        minus(Double::exactly(MaybeNan::new(size)), Double::ln_2()),
-        SLACK,
-    ) else {
-        return None
-    };
-    Some(half.copysign(sign))
+{
+{
+{
 }
-
-/// The float nearest to `e^z`, if that is the same for each exponent within about the slack of `z`.
-#[inline(never)]
-pub(super) fn exp(z: Double, slack: Real) -> Option<f64>
-    ensures { specs.estimates.IsFarPower (z.high, z.low) slack result }
-{
-    if !(abs(z.high) > 600.0 && abs(z.high) < 712.0) {
-        return None;
-    }
-
-    // This is the logarithm of 2^640.
-    let shift = Double::new(443.614195558365, 6.310448934143139e-16);
-    if z.high < 0.0 {
-        return scaled(plus(z, shift), 2.191809349008403e-193, slack);
-    }
-    scaled(minus(z, shift), 4.562440617622195e192, slack)
 }
-
-/// `e^z * scale`, from a bound on each side. They are at least 2^-433 from the estimate, for an underflow in `bound`.
-#[inline]
-fn scaled(z: Double, scale: Real, slack: Real) -> Option<f64>
-    ensures { specs.estimates.IsScaled (z.high, z.low) scale slack result }
-{
-    let power = evaluate(reduce(z));
-    let reach = power.high.mul_add(slack, 4.5082903407156913e-131);
-    let (below, above) = (bound(power, -reach, scale), bound(power, reach, scale));
-    if below.to_bits() != above.to_bits() {
-        return None;
-    }
-    Some(below)
 }
-
-#[inline(always)]
-fn bound(power: Double, reach: Real, scale: Real) -> f64
-    ensures { specs.f64.forget_nan_bits result ≡ specs.estimates.bound (power.high, power.low) reach scale }
-{
-    choose_bits(power.high.mul_add(scale, (power.low + reach) * scale))
 }

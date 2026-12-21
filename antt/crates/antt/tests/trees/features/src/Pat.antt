@@ -1,21 +1,21 @@
+
+
+
+
+
+  blue : Color
+  green : Color
+  red : Color
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from feat.Base use N, z, s
-
-pattern abbrev pub two+ : N → N
-two+ n = s (s n)
-
-pub data Color : Type 0 where
-  red : Color
-  green : Color
-  blue : Color
-
 abbrev pub code : Color → N
-code red = z
 code _ = s z
-
-pub less : N → N
-less z = z
+code red = z
+from feat.Base use N, z, s
 less (s z) = z
 less (two+ n) = n
+less z = z
+pattern abbrev pub two+ : N → N
+pub data Color : Type 0 where
+pub less : N → N
+two+ n = s (s n)

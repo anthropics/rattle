@@ -1,17 +1,17 @@
--- expect: accept
+
+
+
+    [i = 0 ↦ fcoe 0 1 (z. E n) (pt n zero)]
+  glue : (n : ℕ) (x : E n) (i : 𝕀) → E n
+  pt : (n : ℕ) → ℕ → E n
+  suc : ℕ → ℕ
+  zero : ℕ
+-- constructor at external arguments, n and zero.
 -- Copyright 2026 Anthropic PBC
+-- expect: accept
 -- SPDX-License-Identifier: Apache-2.0
 -- What a formal coercion in a face moves is a boundary term (docs/kernel/theory-data.md, 17.3, row B6): here a
--- constructor at external arguments, n and zero.
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
 data E : ℕ → Type 0 where
-  pt : (n : ℕ) → ℕ → E n
-  glue : (n : ℕ) (x : E n) (i : 𝕀) → E n
-    [i = 0 ↦ fcoe 0 1 (z. E n) (pt n zero)]
-
+data ℕ : Type 0 where
 use : E zero
 use = pt zero zero

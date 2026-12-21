@@ -1,15 +1,5 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
--- Most exceptions call an unmarked generic method or through a `dyn`, or have a proof by hand that assumes no limit.
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, no_more, unrestricted
-from std.List use List, [], ◌∷◌
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", no_more),
   ("any::impl-a-dyn-Any-b", unrestricted),
   ("any::impl-a-dyn-Any-Drop-b", unrestricted),
@@ -39,4 +29,14 @@ allowances = [
   ("task::impl-Clone-for-Waker", unrestricted),
   ("task::impl-Drop-for-Waker", unrestricted),
   ("task::impl-Waker", unrestricted),
+-- Copyright 2026 Anthropic PBC
+-- Most exceptions call an unmarked generic method or through a `dyn`, or have a proof by hand that assumes no limit.
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, no_more, unrestricted
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

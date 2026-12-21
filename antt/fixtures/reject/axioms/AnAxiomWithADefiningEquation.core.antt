@@ -1,11 +1,11 @@
--- expect: reject [Parse]
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- crates/antt-text/src/lib.rs: an axiom is one whole declaration. An equation after it has no signature.
 
-data ℕ : Type 0 where
-  zero : ℕ
+
   suc : ℕ → ℕ
-
-axiom a : ℕ
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- crates/antt-text/src/lib.rs: an axiom is one whole declaration. An equation after it has no signature.
+-- expect: reject [Parse]
+-- SPDX-License-Identifier: Apache-2.0
 a = zero
+axiom a : ℕ
+data ℕ : Type 0 where

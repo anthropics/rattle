@@ -1,519 +1,519 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Limits on borrows, invariants, pins and `async fn`s.
 
-pub trait Touch {
-    fn touch(&pin mut self);
-    fn peek(&self);
-}
 
-#[derive(Drop)]
-pub struct Counted<T> {
-    pin inner: T,
-    count: u8,
-}
 
-pub struct Positive {
-    value: u8,
-    spare: u8,
-    grid: [[u8; 2]; 2],
-    ghost is_positive: { 0 < value },
-}
 
-async fn pause() {}
 
-// Limit: A borrow that is returned on only some paths, inside a type with private fields or a struct behind a `&`.
-// Error: reaches the caller on only some paths
-pub mod returned_in_vec {
-    pub fn case(value: &mut u8, is_early: bool) -> Vec<&u8> {
-        let all = vec![&*value];
-        if is_early {
-            return all;
-        }
-        drop(all);
-        *value = 1;
-        Vec::new()
-    }
-}
 
-// Limit: A borrow that is returned on only some paths, inside a type with private fields or a struct behind a `&`.
-// Error: reaches the caller on only some paths
-pub mod returned_in_rc {
-    use std::rc::Rc;
 
-    pub fn case(value: &mut u8, is_early: bool) -> Rc<&u8> {
-        let shared = Rc::new(&*value);
-        if is_early {
-            return shared;
-        }
-        drop(shared);
-        *value = 1;
-        Rc::new(&*value)
-    }
-}
 
-// Limit: A borrow that is returned on only some paths, inside a type with private fields or a struct behind a `&`.
-// Error: reaches the caller on only some paths
-pub mod returned_behind_shared {
-    pub struct View<'a>(&'a u8);
 
-    fn view(_: &u8) -> &View<'_> {
-        loop {}
-    }
 
-    pub fn case(value: &mut u8, is_early: bool) -> &View<'_> {
-        let first = view(value);
-        if is_early {
-            return first;
-        }
-        *value = 1;
-        view(value)
-    }
-}
 
-// Limit: An invariant or partly lent variable that is returned early, and later borrows a local in only one arm.
-// Error: later borrows a local in only one arm
-pub mod invariant_in_one_arm {
-    use core::cell::Cell;
 
-    pub fn case(given: &u8, local: u8, is_early: bool, is_set: bool) -> Cell<&u8> {
-        let mut cell = Cell::new(given);
-        if is_early {
-            return cell;
-        }
-        if is_set {
-            cell = Cell::new(&local);
-        }
-        Cell::new(given)
-    }
-}
 
-// Limit: Using a type that is invariant in one lifetime at another, where each outlives the other.
-// Error: used at another that equals it
-pub mod equal_lifetimes {
-    pub fn case<'a: 'b, 'b>(value: &'a mut &'b u8) -> &'a mut &'a u8 {
-        value
-    }
-}
 
-// Limit: A `drop` that uses a lifetime which it marks `#[may_dangle]`.
-// Error: which it marks `#[may_dangle]`
-pub mod dangling_call {
-    pub struct Watch<'a>(&'a u8);
 
-    impl Watch<'_> {
-        fn stop(&mut self) {}
-    }
 
-    unsafe impl<#[may_dangle] 'a> Drop for Watch<'a> {
-        fn drop(&mut self) {
-            self.stop()
-        }
-    }
-}
 
-// Limit: A `drop` that uses a lifetime which it marks `#[may_dangle]`.
-// Error: which it marks `#[may_dangle]`
-pub mod dangling_guard {
-    struct Guard<'a>(&'a u8);
 
-    impl Drop for Guard<'_> {
-        fn drop(&mut self) {
-            let _read = *self.0;
-        }
-    }
 
-    pub struct Watch<'a>(&'a u8);
 
-    unsafe impl<#[may_dangle] 'a> Drop for Watch<'a> {
-        fn drop(&mut self) {
-            let _guard = Guard(self.0);
-        }
-    }
 
-    pub struct Wrapping<'a>(&'a u8);
 
-    unsafe impl<#[may_dangle] 'a> Drop for Wrapping<'a> {
-        fn drop(&mut self) {
-            let _guard = Some(Guard(self.0));
-        }
-    }
-}
 
-// Limit: Passing a type that is marked `#[may_dangle]` for a parameter that isn't.
-// Error: a call at a type that isn't known to be live
-pub mod dangling_by_bound {
-    pub trait Look {
-        fn look<#[may_dangle] T>(it: *const T);
-    }
 
-    pub fn case<#[may_dangle] T, L: Look>(it: *const T) {
-        L::look(it)
-    }
-}
 
-// Limit: Passing a type that is marked `#[may_dangle]` for a parameter that isn't.
-// Error: a call at a type that isn't known to be live
-pub mod dangling_type {
-    pub struct Holder<T>(*const T);
 
-    fn look<T>(_it: *const T) {}
 
-    unsafe impl<#[may_dangle] T> Drop for Holder<T> {
-        fn drop(&mut self) {
-            look(self.0)
-        }
-    }
-}
 
-// Limit: A `drop` that uses a bound which mentions what it marks `#[may_dangle]`.
-// Error: a drop that uses a bound which mentions what may dangle
-pub mod dangling_bound {
-    pub trait Visit<T> {
-        fn visit(&self, it: &T);
-    }
 
-    pub struct Holder<T, V>(T, V);
 
-    unsafe impl<#[may_dangle] T: Drop, V: Visit<T> + Drop> Drop for Holder<T, V> {
-        fn drop(&mut self) {
-            self.1.visit(&self.0)
-        }
-    }
-}
 
-// Limit: A `drop` that uses a bound which mentions what it marks `#[may_dangle]`.
-// Error: a drop that uses a bound which mentions what may dangle
-pub mod dangling_item_bound {
-    pub struct Holder<'a, I: Iterator, V>(&'a I::Item, V);
 
-    unsafe impl<'a, #[may_dangle] I: Iterator, V: Drop> Drop for Holder<'a, I, V>
-    where
-        V: super::dangling_bound::Visit<I::Item>,
-    {
-        fn drop(&mut self) {
-            self.1.visit(self.0)
-        }
-    }
-}
 
-// Limit: A call through a pointer or a `dyn` that mentions a type which is marked `#[may_dangle]`.
-// Error: that mentions a type which is marked
-pub mod dangling_item_pointer {
-    pub struct Holder<'a, I: Iterator>(&'a I::Item, fn(&I::Item));
 
-    unsafe impl<'a, #[may_dangle] I: Iterator> Drop for Holder<'a, I> {
-        fn drop(&mut self) {
-            (self.1)(self.0)
-        }
-    }
-}
 
-// Limit: A call through a pointer or a `dyn` that mentions a type which is marked `#[may_dangle]`.
-// Error: that mentions a type which is marked
-pub mod dangling_pointer {
-    pub struct Holder<T>(T, fn(&T));
 
-    unsafe impl<#[may_dangle] T: Drop> Drop for Holder<T> {
-        fn drop(&mut self) {
-            let (it, visit) = (&self.0, self.1);
-            let _later = move || visit(it);
-        }
-    }
-}
 
-// Limit: A call through a pointer or a `dyn` that mentions a type which is marked `#[may_dangle]`.
-// Error: that mentions a type which is marked
-pub mod dangling_pointer_as_closure {
-    pub struct Holder<T>(T, fn(&T));
 
-    fn apply<#[may_dangle] T, F: Fn(&T) + Unconditional>(visit: &F, it: &T) {
-        visit(it)
-    }
 
-    pub fn case<#[may_dangle] T>(holder: &Holder<T>) {
-        apply(&holder.1, &holder.0)
-    }
-}
 
-// Limit: A call through a pointer or a `dyn` that mentions a type which is marked `#[may_dangle]`.
-// Error: that mentions a type which is marked
-pub mod dangling_dyn {
-    pub fn case<#[may_dangle] T>(visitor: &dyn super::dangling_bound::Visit<T>, it: &T) {
-        let _later = async move { visitor.visit(it) };
-    }
-}
 
-// Limit: A guard that matches the same enum again, if its arm binds a field of an enum in an array inside it.
-// Error: a field of an enum whose variant isn't known
-pub mod rematching_guard {
-    pub fn case(all: Option<[Option<u8>; 1]>) -> u8 {
-        match all {
-            Some([Some(first)]) if matches!(all, Some([Some(3)])) => first,
-            _ => 0,
-        }
-    }
-}
 
-// Limit: A branch or a loop that ends with a `&mut` to a field of an array's element, if that has an invariant.
-// Error: changes an array while a field is lent
-pub mod chosen_field {
-    pub fn case(all: &mut [crate::Positive; 2], is_first: bool) {
-        let spare = if is_first {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
             &mut all[0].spare
-        } else {
             &mut all[1].spare
-        };
-        *spare = 1;
-    }
-}
-
-// Limit: A `&mut` to a field through an index, if its invariant is behind a reference or in a type with a model.
-// Error: a `&mut` of a field under this kind of invariant
-pub mod indexed_borrow {
-    pub fn case(all: &mut [&mut crate::Positive; 2]) {
-        let spare = &mut all[0].spare;
-        *spare = 1;
-    }
-}
-
-// Limit: Writing such a field through two more indices, as in `all[i].grid[j][k] = 1`.
-// Error: two more indices below
-pub mod indexed_thrice {
-    pub fn case(all: &mut [&mut crate::Positive; 2]) {
-        all[0].grid[0][0] = 1;
-    }
-}
-
-// Limit: Writing such a field while part of any element is borrowed.
-// Error: while one is partly lent
-pub mod indexed_beside_borrow {
-    pub fn case(all: &mut [(&mut crate::Positive, u8); 2]) {
-        let other = &mut all[0].1;
-        all[1].0.spare = 1;
-        *other = 1;
-    }
-}
-
-// Limit: A field of a `pin` field.
-// Error: a part of a `pin` field
-pub mod inside_pin_field {
-    use crate::Counted;
-
-    pub fn case<T>(outer: &pin mut Counted<Counted<T>>) {
-        outer.inner.count = 1;
-    }
-}
-
-// Limit: A field behind a `&pin mut` that is itself a field.
-// Error: a place behind this `&pin mut`
-pub mod pin_in_field {
-    pub fn case<T>(pair: &mut (&pin mut crate::Counted<T>, u8)) {
-        pair.0.count = 1;
-    }
-}
-
-// Limit: A place behind a `&pin mut` variable that is itself borrowed somewhere, as `slot.set(..)` does.
-// Error: a place behind this `&pin mut`
-pub mod pin_borrowed {
-    pub fn case(mut slot: &pin mut u8) -> u8 {
-        slot.set(1);
-        *slot
-    }
-}
-
-// Limit: A field behind a `&pin mut` parameter that lasts across an `await`, if it points to an `Unpin` type.
-// Error: a place behind this `&pin mut`
-pub mod pin_across_await {
-    pub async fn case(counted: &pin mut crate::Counted<u8>) {
-        crate::pause().await;
-        counted.count = 1;
-    }
-}
-
-// Limit: Pinning a variable's `pin` field before the whole variable.
-// Error: this use of a `&pin mut`
-pub mod field_pinned_first {
-    #[derive(Drop)]
-    struct Wrapper<T>(pin T);
-
-    pub fn case<T: crate::Touch + Drop>(inner: T) {
-        let pin mut wrapper = Wrapper(inner);
-        wrapper.0.touch()
-    }
-}
-
-// Limit: An element of a pinned array or slice.
-// Error: this use of a `&pin mut`
-pub mod pinned_element {
-    pub fn case<T: crate::Touch>(all: &pin mut [T; 2]) {
-        all[0].touch()
-    }
-}
-
-// Limit: A field of a pinned struct that has an invariant.
-// Error: a use of a pinned place
-pub mod pinned_invariant {
-    pub struct Bounded<T> {
-        pin inner: T,
-        count: u8,
-        ghost is_small: { count < 8 },
-    }
-
-    pub fn case<T>(bounded: &pin mut Bounded<T>) -> u8 {
-        bounded.count
-    }
-}
-
-// Limit: Calling a `pin self` method that has a result or another argument.
-// Error: a use of a pinned place
-pub mod pin_self_result {
-    pub trait Finish {
-        fn finish(pin self) -> u8;
-    }
-
-    pub fn case<T: Finish>(value: T) -> u8 {
-        value.finish()
-    }
-}
-
-// Limit: Calling a `pin self` method that has a result or another argument.
-// Error: a use of a pinned place
-pub mod pin_self_argument {
-    pub trait Finish {
-        fn finish(pin self, status: u8);
-    }
-
-    pub fn case<T: Finish>(value: T) {
-        value.finish(0)
-    }
-}
-
-// Limit: Overwriting a pinned variable or a `pin` field that is `Copy`.
-// Error: a use of a pinned place
-pub mod pinned_copy {
-    pub fn case<T: Copy>(counted: &pin mut crate::Counted<T>, inner: T) {
-        counted.inner = inner;
-    }
-}
-
-// Limit: Dropping a pinned struct's fields, if one `pin` field needs a drop and another doesn't.
-// Error: a `pin` field that needs no drop
-pub mod pin_without_drop {
-    #[derive(Drop)]
-    pub struct Both<T>(pin T, pin u8);
-}
-
-// Limit: A reborrow of a `&pin mut` that outlasts the field that holds it.
-// Error: a reborrow that outlasts
-pub mod outlasting_reborrow {
-    pub fn case<'a, T: crate::Touch>(pair: &mut (&'a pin mut T, u8), new: &'a pin mut T) {
-        let old = &pin mut *pair.0;
-        pair.0 = new;
-        old.touch()
-    }
-}
-
-// Limit: A reborrow of a `&pin mut` that outlasts the field that holds it.
-// Error: a reborrow that outlasts
-pub mod returned_reborrow {
-    pub fn case<T>(pair: (&pin mut T, u8)) -> &pin mut T {
-        let _borrowed = &pair;
-        &pin mut *pair.0
-    }
-}
-
-// Limit: Using a `&pin mut dyn` from behind a `&`.
-// Error: a `&pin mut dyn` behind a `&`
-pub mod pinned_dyn_behind_shared {
-    pub fn case(object: &&pin mut dyn crate::Touch) {
-        object.peek()
-    }
-}
-
-// Limit: Calling a `dyn`'s method that returns `Self`, in a function that uses a pinned struct's fields.
-// Error: opening a `dyn` beside the fields
-pub mod opened_beside_pin {
-    pub trait Twin: Drop {
-        fn twin(&self) -> Self;
-    }
-
-    pub fn case<T>(counted: &pin mut crate::Counted<T>, object: &dyn Twin) {
-        object.twin();
-        counted.count = 1;
-    }
-}
-
-// Limit: An `async fn` that calls itself, and takes a type, a function pointer or a `dyn` with ghost members.
-// Error: an `async fn` that calls itself
-pub mod recursive_generic {
-    pub async fn case<T>(value: &T) {
-        Box::pin(case(value)).await
-    }
-}
-
-// Limit: An `async fn` that calls itself, and takes a type, a function pointer or a `dyn` with ghost members.
-// Error: an `async fn` that calls itself
-pub mod recursive_with_dyn {
-    pub async fn case(step: &dyn Fn()) {
-        Box::pin(case(step)).await
-    }
-}
-
-// Limit: An `await` in a branch or a loop, between a `&mut` variable's last use and its next assignment.
-// Error: an `await` while a spent reference
-pub mod spent_reference {
-    pub async fn case(value: &mut u8, repeats: bool) {
-        let mut target = &mut *value;
-        while repeats {
+            (self.1)(self.0)
+            _ => 0,
+            cell = Cell::new(&local);
             crate::pause().await;
-            target = &mut *value;
-        }
-    }
-}
-
-// Limit: An early exit between two `await`s, while a partly moved variable has a `&mut` that is used later.
-// Error: a `&mut` whose lifetime ends while
-pub mod partly_moved {
-    pub async fn case(mut number: u8, is_done: bool) {
-        let pair = (&mut number, String::new());
-        drop(pair.1);
-        crate::pause().await;
-        if is_done {
+            let (it, visit) = (&self.0, self.1);
+            let _guard = Guard(self.0);
+            let _guard = Some(Guard(self.0));
+            let _later = move || visit(it);
+            let _read = *self.0;
+            look(self.0)
+            return all;
+            return cell;
+            return first;
+            return shared;
             return;
-        }
+            self.1.visit(&self.0)
+            self.1.visit(self.0)
+            self.stop()
+            Some([Some(first)]) if matches!(all, Some([Some(3)])) => first,
+            target = &mut *value;
+        &pin mut *pair.0
+        *other = 1;
         *pair.0 = 1;
-        crate::pause().await;
-    }
-}
-
-// Limit: Sending a future that awaits a bound's `async` method.
-// Error: if it awaits a bound's method
-pub mod sent_method {
-    pub trait Handler {
-        fn handle(&self) -> impl std::future::Future<Output = ()> + Drop;
-    }
-
-    impl Handler for u8 {
+        *slot
+        *spare = 1;
+        *spare = 1;
+        *value = 1;
+        *value = 1;
+        *value = 1;
+        all[0].grid[0][0] = 1;
+        all[0].touch()
+        all[1].0.spare = 1;
+        apply(&holder.1, &holder.0)
         async fn handle(&self) {}
-    }
-
-    async fn once<H: Handler>(handler: &H) {
+        bounded.count
+        Box::pin(case(step)).await
+        Box::pin(case(value)).await
+        Cell::new(given)
+        count: u8,
+        counted.count = 1;
+        counted.count = 1;
+        counted.inner = inner;
+        crate::pause().await;
+        crate::pause().await;
+        crate::pause().await;
+        drop(all);
+        drop(pair.1);
+        drop(shared);
+        fn drop(&mut self) {
+        fn drop(&mut self) {
+        fn drop(&mut self) {
+        fn drop(&mut self) {
+        fn drop(&mut self) {
+        fn drop(&mut self) {
+        fn drop(&mut self) {
+        fn drop(&mut self) {
+        fn drop(&mut self) {
+        fn finish(pin self) -> u8;
+        fn finish(pin self, status: u8);
+        fn handle(&self) -> impl std::future::Future<Output = ()> + Drop;
+        fn look<#[may_dangle] T>(it: *const T);
+        fn stop(&mut self) {}
+        fn twin(&self) -> Self;
+        fn visit(&self, it: &T);
+        ghost is_small: { count < 8 },
         handler.handle().await
-    }
-
-    fn sent<T: Send + Drop>(_: T) {}
-
-    pub fn case() {
-        sent(once(&1u8))
-    }
-}
-
-// Limit: An `async fn` whose `requires` reads more of `this-call` than `ends`.
-// Error: reads more of `this-call` than `ends`
-pub mod requires_of_call {
-    pub async fn case()
+        if is_done {
+        if is_early {
+        if is_early {
+        if is_early {
+        if is_early {
+        if is_set {
+        L::look(it)
+        let _borrowed = &pair;
+        let _later = async move { visitor.visit(it) };
+        let all = vec![&*value];
+        let first = view(value);
+        let mut cell = Cell::new(given);
+        let mut target = &mut *value;
+        let old = &pin mut *pair.0;
+        let other = &mut all[0].1;
+        let pair = (&mut number, String::new());
+        let pin mut wrapper = Wrapper(inner);
+        let shared = Rc::new(&*value);
+        let spare = &mut all[0].spare;
+        let spare = if is_first {
+        loop {}
+        match all {
+        object.peek()
+        object.twin();
+        old.touch()
+        outer.inner.count = 1;
+        pair.0 = new;
+        pair.0.count = 1;
+        pin inner: T,
+        Rc::new(&*value)
         requires { this-call.lock_limit ≡ this-call.lock_limit }
+        sent(once(&1u8))
+        slot.set(1);
+        V: super::dangling_bound::Visit<I::Item>,
+        value
+        value.finish()
+        value.finish(0)
+        Vec::new()
+        view(value)
+        visit(it)
+        while repeats {
+        wrapper.0.touch()
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        };
+    #[derive(Drop)]
+    #[derive(Drop)]
+    async fn once<H: Handler>(handler: &H) {
+    count: u8,
+    fn apply<#[may_dangle] T, F: Fn(&T) + Unconditional>(visit: &F, it: &T) {
+    fn look<T>(_it: *const T) {}
+    fn peek(&self);
+    fn sent<T: Send + Drop>(_: T) {}
+    fn touch(&pin mut self);
+    fn view(_: &u8) -> &View<'_> {
+    ghost is_positive: { 0 < value },
+    grid: [[u8; 2]; 2],
+    impl Drop for Guard<'_> {
+    impl Handler for u8 {
+    impl Watch<'_> {
+    pin inner: T,
+    pub async fn case()
+    pub async fn case(counted: &pin mut crate::Counted<u8>) {
+    pub async fn case(mut number: u8, is_done: bool) {
+    pub async fn case(step: &dyn Fn()) {
+    pub async fn case(value: &mut u8, repeats: bool) {
+    pub async fn case<T>(value: &T) {
+    pub fn case() {
+    pub fn case(all: &mut [&mut crate::Positive; 2]) {
+    pub fn case(all: &mut [&mut crate::Positive; 2]) {
+    pub fn case(all: &mut [(&mut crate::Positive, u8); 2]) {
+    pub fn case(all: &mut [crate::Positive; 2], is_first: bool) {
+    pub fn case(all: Option<[Option<u8>; 1]>) -> u8 {
+    pub fn case(given: &u8, local: u8, is_early: bool, is_set: bool) -> Cell<&u8> {
+    pub fn case(mut slot: &pin mut u8) -> u8 {
+    pub fn case(object: &&pin mut dyn crate::Touch) {
+    pub fn case(value: &mut u8, is_early: bool) -> &View<'_> {
+    pub fn case(value: &mut u8, is_early: bool) -> Rc<&u8> {
+    pub fn case(value: &mut u8, is_early: bool) -> Vec<&u8> {
+    pub fn case<#[may_dangle] T, L: Look>(it: *const T) {
+    pub fn case<#[may_dangle] T>(holder: &Holder<T>) {
+    pub fn case<#[may_dangle] T>(visitor: &dyn super::dangling_bound::Visit<T>, it: &T) {
+    pub fn case<'a, T: crate::Touch>(pair: &mut (&'a pin mut T, u8), new: &'a pin mut T) {
+    pub fn case<'a: 'b, 'b>(value: &'a mut &'b u8) -> &'a mut &'a u8 {
+    pub fn case<T: Copy>(counted: &pin mut crate::Counted<T>, inner: T) {
+    pub fn case<T: crate::Touch + Drop>(inner: T) {
+    pub fn case<T: crate::Touch>(all: &pin mut [T; 2]) {
+    pub fn case<T: Finish>(value: T) -> u8 {
+    pub fn case<T: Finish>(value: T) {
+    pub fn case<T>(bounded: &pin mut Bounded<T>) -> u8 {
+    pub fn case<T>(counted: &pin mut crate::Counted<T>, object: &dyn Twin) {
+    pub fn case<T>(outer: &pin mut Counted<Counted<T>>) {
+    pub fn case<T>(pair: &mut (&pin mut crate::Counted<T>, u8)) {
+    pub fn case<T>(pair: (&pin mut T, u8)) -> &pin mut T {
+    pub struct Both<T>(pin T, pin u8);
+    pub struct Bounded<T> {
+    pub struct Holder<'a, I: Iterator, V>(&'a I::Item, V);
+    pub struct Holder<'a, I: Iterator>(&'a I::Item, fn(&I::Item));
+    pub struct Holder<T, V>(T, V);
+    pub struct Holder<T>(*const T);
+    pub struct Holder<T>(T, fn(&T));
+    pub struct Holder<T>(T, fn(&T));
+    pub struct View<'a>(&'a u8);
+    pub struct Watch<'a>(&'a u8);
+    pub struct Watch<'a>(&'a u8);
+    pub struct Wrapping<'a>(&'a u8);
+    pub trait Finish {
+    pub trait Finish {
+    pub trait Handler {
+    pub trait Look {
+    pub trait Twin: Drop {
+    pub trait Visit<T> {
+    spare: u8,
+    struct Guard<'a>(&'a u8);
+    struct Wrapper<T>(pin T);
+    unsafe impl<#[may_dangle] 'a> Drop for Watch<'a> {
+    unsafe impl<#[may_dangle] 'a> Drop for Watch<'a> {
+    unsafe impl<#[may_dangle] 'a> Drop for Wrapping<'a> {
+    unsafe impl<#[may_dangle] T: Drop, V: Visit<T> + Drop> Drop for Holder<T, V> {
+    unsafe impl<#[may_dangle] T: Drop> Drop for Holder<T> {
+    unsafe impl<#[may_dangle] T> Drop for Holder<T> {
+    unsafe impl<'a, #[may_dangle] I: Iterator, V: Drop> Drop for Holder<'a, I, V>
+    unsafe impl<'a, #[may_dangle] I: Iterator> Drop for Holder<'a, I> {
+    use core::cell::Cell;
+    use crate::Counted;
+    use std::rc::Rc;
+    value: u8,
+    where
+    {
     {}
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// Error: a `&mut` of a field under this kind of invariant
+// Error: a `&mut` whose lifetime ends while
+// Error: a `&pin mut dyn` behind a `&`
+// Error: a `pin` field that needs no drop
+// Error: a call at a type that isn't known to be live
+// Error: a call at a type that isn't known to be live
+// Error: a drop that uses a bound which mentions what may dangle
+// Error: a drop that uses a bound which mentions what may dangle
+// Error: a field of an enum whose variant isn't known
+// Error: a part of a `pin` field
+// Error: a place behind this `&pin mut`
+// Error: a place behind this `&pin mut`
+// Error: a place behind this `&pin mut`
+// Error: a reborrow that outlasts
+// Error: a reborrow that outlasts
+// Error: a use of a pinned place
+// Error: a use of a pinned place
+// Error: a use of a pinned place
+// Error: a use of a pinned place
+// Error: an `async fn` that calls itself
+// Error: an `async fn` that calls itself
+// Error: an `await` while a spent reference
+// Error: changes an array while a field is lent
+// Error: if it awaits a bound's method
+// Error: later borrows a local in only one arm
+// Error: opening a `dyn` beside the fields
+// Error: reaches the caller on only some paths
+// Error: reaches the caller on only some paths
+// Error: reaches the caller on only some paths
+// Error: reads more of `this-call` than `ends`
+// Error: that mentions a type which is marked
+// Error: that mentions a type which is marked
+// Error: that mentions a type which is marked
+// Error: that mentions a type which is marked
+// Error: this use of a `&pin mut`
+// Error: this use of a `&pin mut`
+// Error: two more indices below
+// Error: used at another that equals it
+// Error: which it marks `#[may_dangle]`
+// Error: which it marks `#[may_dangle]`
+// Error: while one is partly lent
+// Limit: A `&mut` to a field through an index, if its invariant is behind a reference or in a type with a model.
+// Limit: A `drop` that uses a bound which mentions what it marks `#[may_dangle]`.
+// Limit: A `drop` that uses a bound which mentions what it marks `#[may_dangle]`.
+// Limit: A `drop` that uses a lifetime which it marks `#[may_dangle]`.
+// Limit: A `drop` that uses a lifetime which it marks `#[may_dangle]`.
+// Limit: A borrow that is returned on only some paths, inside a type with private fields or a struct behind a `&`.
+// Limit: A borrow that is returned on only some paths, inside a type with private fields or a struct behind a `&`.
+// Limit: A borrow that is returned on only some paths, inside a type with private fields or a struct behind a `&`.
+// Limit: A branch or a loop that ends with a `&mut` to a field of an array's element, if that has an invariant.
+// Limit: A call through a pointer or a `dyn` that mentions a type which is marked `#[may_dangle]`.
+// Limit: A call through a pointer or a `dyn` that mentions a type which is marked `#[may_dangle]`.
+// Limit: A call through a pointer or a `dyn` that mentions a type which is marked `#[may_dangle]`.
+// Limit: A call through a pointer or a `dyn` that mentions a type which is marked `#[may_dangle]`.
+// Limit: A field behind a `&pin mut` parameter that lasts across an `await`, if it points to an `Unpin` type.
+// Limit: A field behind a `&pin mut` that is itself a field.
+// Limit: A field of a `pin` field.
+// Limit: A field of a pinned struct that has an invariant.
+// Limit: A guard that matches the same enum again, if its arm binds a field of an enum in an array inside it.
+// Limit: A place behind a `&pin mut` variable that is itself borrowed somewhere, as `slot.set(..)` does.
+// Limit: A reborrow of a `&pin mut` that outlasts the field that holds it.
+// Limit: A reborrow of a `&pin mut` that outlasts the field that holds it.
+// Limit: An `async fn` that calls itself, and takes a type, a function pointer or a `dyn` with ghost members.
+// Limit: An `async fn` that calls itself, and takes a type, a function pointer or a `dyn` with ghost members.
+// Limit: An `async fn` whose `requires` reads more of `this-call` than `ends`.
+// Limit: An `await` in a branch or a loop, between a `&mut` variable's last use and its next assignment.
+// Limit: An early exit between two `await`s, while a partly moved variable has a `&mut` that is used later.
+// Limit: An element of a pinned array or slice.
+// Limit: An invariant or partly lent variable that is returned early, and later borrows a local in only one arm.
+// Limit: Calling a `dyn`'s method that returns `Self`, in a function that uses a pinned struct's fields.
+// Limit: Calling a `pin self` method that has a result or another argument.
+// Limit: Calling a `pin self` method that has a result or another argument.
+// Limit: Dropping a pinned struct's fields, if one `pin` field needs a drop and another doesn't.
+// Limit: Overwriting a pinned variable or a `pin` field that is `Copy`.
+// Limit: Passing a type that is marked `#[may_dangle]` for a parameter that isn't.
+// Limit: Passing a type that is marked `#[may_dangle]` for a parameter that isn't.
+// Limit: Pinning a variable's `pin` field before the whole variable.
+// Limit: Sending a future that awaits a bound's `async` method.
+// Limit: Using a `&pin mut dyn` from behind a `&`.
+// Limit: Using a type that is invariant in one lifetime at another, where each outlives the other.
+// Limit: Writing such a field through two more indices, as in `all[i].grid[j][k] = 1`.
+// Limit: Writing such a field while part of any element is borrowed.
+// SPDX-License-Identifier: Apache-2.0
+//! Limits on borrows, invariants, pins and `async fn`s.
+async fn pause() {}
+pub mod chosen_field {
+pub mod dangling_bound {
+pub mod dangling_by_bound {
+pub mod dangling_call {
+pub mod dangling_dyn {
+pub mod dangling_guard {
+pub mod dangling_item_bound {
+pub mod dangling_item_pointer {
+pub mod dangling_pointer {
+pub mod dangling_pointer_as_closure {
+pub mod dangling_type {
+pub mod equal_lifetimes {
+pub mod field_pinned_first {
+pub mod indexed_beside_borrow {
+pub mod indexed_borrow {
+pub mod indexed_thrice {
+pub mod inside_pin_field {
+pub mod invariant_in_one_arm {
+pub mod opened_beside_pin {
+pub mod outlasting_reborrow {
+pub mod partly_moved {
+pub mod pin_across_await {
+pub mod pin_borrowed {
+pub mod pin_in_field {
+pub mod pin_self_argument {
+pub mod pin_self_result {
+pub mod pin_without_drop {
+pub mod pinned_copy {
+pub mod pinned_dyn_behind_shared {
+pub mod pinned_element {
+pub mod pinned_invariant {
+pub mod recursive_generic {
+pub mod recursive_with_dyn {
+pub mod rematching_guard {
+pub mod requires_of_call {
+pub mod returned_behind_shared {
+pub mod returned_in_rc {
+pub mod returned_in_vec {
+pub mod returned_reborrow {
+pub mod sent_method {
+pub mod spent_reference {
+pub struct Counted<T> {
+pub struct Positive {
+pub trait Touch {
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

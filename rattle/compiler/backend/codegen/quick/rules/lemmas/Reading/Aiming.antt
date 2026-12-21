@@ -1,13 +1,106 @@
+
+
+
+
+
+
+
+
+
+              inr (id, object, is_block, like.hiding id object hides, marked)
+              still_public (this it) now later like.memory like.tables pointer.provenance is_public)
+          (λ local value listed. agree local value (in_back _ _ local listed)) locates,
+          (λ local value listed. agree local value (in_back _ _ local listed)) locates,
+          (λ local value listed. agree local value (in_front _ _ local listed)) counts,
+          (λ local value listed. agree local value (in_front _ _ local listed)) counts,
+          has_layout = field.has_layout;
+          has_pointer = field.has_pointer;
+          is_at = field.is_at;
+          offset = field.offset;
+          | inl is_public ↦ inl (
+          | inr (id, object, is_block, hides, marked) ↦
+          → word it.program it.placement new.state value ≡ some own)
+          → word it.program it.placement old.state value ≡ some own
+        (outer, count, layout, locates, counts, has_layout, moved, same) =
+        (outer, index, element, count, locates, counts, is_array, field) =
+        ])
+        counts_alike source _ count
+        counts_alike source _ index
+        elim follows [
+        has_layout = field.has_layout;
+        has_layout, moved, same)
+        has_pointer = field.has_pointer;
+        is_array,
+        is_at = field.is_at;
+        locates_alike place outer
+        locates_alike place outer
+        offset = field.offset;
+        record {
+        })
+      (mark, (own, stays own found, number, marks),
+      (outer, count, layout,
+      (outer, index, element, count,
+      (reads_alike source _ agree points, typed)
+      let (loan, is_in, same) = lent local listed in (loan, among loan is_in, same)
+      let (loan, is_in, same) = lent local listed in rw (← same) (apart loan is_in).0
+      let (value, has, counts) = bind_found (read context first source) as_count found in
+      locates_alike place outer agree locates,
+      record {
+      rw (reads_alike source value agree has) counts
+      {now later : MirState} {old new : Regs} (bytes after : Bytes) (value : ℕ) (pointer : Pointer)
+      })
+      → ((own : Word)
+      → AgreeOn (local_in source) first second
+      → AgreeOn (local_in source) first second
+      → AgreeOn (locals_in place) first second
+      → AreAmong fewer more
+      → AreApartFrom loans target
+      → AreLent it locals fewer
+      → AreLent it locals loans
+      → AreLent it locals more
+      → bind (read context first source) as_count ≡ some count
+      → bind (read context second source) as_count ≡ some count
+      → IsAimed it later new after value pointer
+      → IsAimed it now old bytes value pointer
+      → IsIn local locals
+      → IsLike it now later old new
+      → Locates context first place found
+      → Locates context second place found
+      → read context first source ≡ some value
+      → read context second source ≡ some value
+      → ¬ (local ≡ target)
+    (local : Local) (value : Value)
+    Local, Operand, Place, constant, copy, deref, element_of, field_of, further, unaligned
+    → first local ≡ some value
+    → IsIn local locals
+    → second local ≡ some value
+  aimed_again {now} {later} _ _ _ pointer like stays (mark, (own, found, number, marks), follows) =
+  counts_alike : {A : Type 0} (source : Operand) (as_count : Value → Option A) (count : A)
+  counts_alike source as_count _ agree found =
+  lent_among _ _ _ among lent local listed =
+  lent_elsewhere _ _ _ local apart lent listed =
+  locates_alike (deref source _) _ agree (points, typed) =
+  locates_alike (element_of place source) _ agree
+  locates_alike (field_of place _ _) _ agree (outer, locates, field) = (outer,
+  locates_alike (further place source) _ agree
+  locates_alike (unaligned place) found agree locates = locates_alike place found agree locates
+  pub aimed_again :
+  pub lent_among : (locals : List Local) (fewer more : Loans)
+  pub lent_elsewhere : (locals : List Local) (loans : Loans) (target local : Local)
+  pub locates_alike : (place : Place) (found : Found)
+  reads_alike (constant _ _) _ _ found = found
+  reads_alike (copy local) value agree found = agree local value (inl refl) found
+  reads_alike : (source : Operand) (value : Value)
+-- An address that the code keeps for a place stays right while the place's locals do.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- An address that the code keeps for a place stays right while the place's locals do.
-
+-- The second has each value that the first has for these locals.
+abbrev pub AgreeOn : List Local → (first second : Locals) → Type 0
+AgreeOn locals first second =
 from Prim.Native.Nat use ℕ
 from Rattle.flat_ir.specs.Meaning use word
 from Rattle.flat_ir.specs.Words use Word
 from Rattle.flat_rules.specs.Lemmas.Reading.Keeping use IsLike
-pub from Rattle.flat_rules.specs.Reading.Aiming use IsAimed
 from Rattle.flat_rules.specs.Reading.Data use Regs
 from Rattle.flat_rules.specs.Reading.Known use AreLent, Run, local_in, locals_in, this
 from Rattle.o3_interface.specs.Lowered use MirState
@@ -20,7 +113,6 @@ from RattleDenotation.Expressions use Locals, read
 from RattleLanguage.Options use bind
 from RattleLanguage.Proofs.Options use bind_found
 from RattleLanguage.Syntax use
-    Local, Operand, Place, constant, copy, deref, element_of, field_of, further, unaligned
 from RattleLanguage.Value use Pointer, Value
 from RattleLists.Members use in_back, in_front
 from RattleTables.Table use IsIn
@@ -28,98 +120,6 @@ from std.List use List
 from std.Logic use inl, inr
 from std.Option use Option, some
 from std.Path use refl, ◌≡◌
-
--- The second has each value that the first has for these locals.
-abbrev pub AgreeOn : List Local → (first second : Locals) → Type 0
-AgreeOn locals first second =
-    (local : Local) (value : Value)
-    → IsIn local locals
-    → first local ≡ some value
-    → second local ≡ some value
-
 mod _ (context : Context) (first second : Locals) where
-  reads_alike : (source : Operand) (value : Value)
-      → AgreeOn (local_in source) first second
-      → read context first source ≡ some value
-      → read context second source ≡ some value
-  reads_alike (copy local) value agree found = agree local value (inl refl) found
-  reads_alike (constant _ _) _ _ found = found
-
-  counts_alike : {A : Type 0} (source : Operand) (as_count : Value → Option A) (count : A)
-      → AgreeOn (local_in source) first second
-      → bind (read context first source) as_count ≡ some count
-      → bind (read context second source) as_count ≡ some count
-  counts_alike source as_count _ agree found =
-      let (value, has, counts) = bind_found (read context first source) as_count found in
-      rw (reads_alike source value agree has) counts
-
-  pub locates_alike : (place : Place) (found : Found)
-      → AgreeOn (locals_in place) first second
-      → Locates context first place found
-      → Locates context second place found
-  locates_alike (deref source _) _ agree (points, typed) =
-      (reads_alike source _ agree points, typed)
-  locates_alike (field_of place _ _) _ agree (outer, locates, field) = (outer,
-      locates_alike place outer agree locates,
-      record {
-        offset = field.offset;
-        has_layout = field.has_layout;
-        is_at = field.is_at;
-        has_pointer = field.has_pointer;
-      })
-  locates_alike (element_of place source) _ agree
-        (outer, index, element, count, locates, counts, is_array, field) =
-      (outer, index, element, count,
-        locates_alike place outer
-          (λ local value listed. agree local value (in_back _ _ local listed)) locates,
-        counts_alike source _ index
-          (λ local value listed. agree local value (in_front _ _ local listed)) counts,
-        is_array,
-        record {
-          offset = field.offset;
-          has_layout = field.has_layout;
-          is_at = field.is_at;
-          has_pointer = field.has_pointer;
-        })
-  locates_alike (further place source) _ agree
-        (outer, count, layout, locates, counts, has_layout, moved, same) =
-      (outer, count, layout,
-        locates_alike place outer
-          (λ local value listed. agree local value (in_back _ _ local listed)) locates,
-        counts_alike source _ count
-          (λ local value listed. agree local value (in_front _ _ local listed)) counts,
-        has_layout, moved, same)
-  locates_alike (unaligned place) found agree locates = locates_alike place found agree locates
-
 mod _ (it : Run) where
-  pub lent_among : (locals : List Local) (fewer more : Loans)
-      → AreAmong fewer more
-      → AreLent it locals fewer
-      → AreLent it locals more
-  lent_among _ _ _ among lent local listed =
-      let (loan, is_in, same) = lent local listed in (loan, among loan is_in, same)
-
-  pub lent_elsewhere : (locals : List Local) (loans : Loans) (target local : Local)
-      → AreApartFrom loans target
-      → AreLent it locals loans
-      → IsIn local locals
-      → ¬ (local ≡ target)
-  lent_elsewhere _ _ _ local apart lent listed =
-      let (loan, is_in, same) = lent local listed in rw (← same) (apart loan is_in).0
-
-  pub aimed_again :
-      {now later : MirState} {old new : Regs} (bytes after : Bytes) (value : ℕ) (pointer : Pointer)
-      → IsLike it now later old new
-      → ((own : Word)
-          → word it.program it.placement old.state value ≡ some own
-          → word it.program it.placement new.state value ≡ some own)
-      → IsAimed it now old bytes value pointer
-      → IsAimed it later new after value pointer
-  aimed_again {now} {later} _ _ _ pointer like stays (mark, (own, found, number, marks), follows) =
-      (mark, (own, stays own found, number, marks),
-        elim follows [
-          | inl is_public ↦ inl (
-              still_public (this it) now later like.memory like.tables pointer.provenance is_public)
-          | inr (id, object, is_block, hides, marked) ↦
-              inr (id, object, is_block, like.hiding id object hides, marked)
-        ])
+pub from Rattle.flat_rules.specs.Reading.Aiming use IsAimed

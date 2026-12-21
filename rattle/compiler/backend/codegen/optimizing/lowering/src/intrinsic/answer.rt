@@ -1,25 +1,118 @@
+
+
+
+
+
+
+
+
+
+
+
+            return false;
+            return false;
+            return false;
+        (own : Ty) → result ≡ Some own → (it : IsWordOperand pass.now operand) × (it.own ≡ own)
+        _ => None,
+        if !is_unused(out, home, value::piece(out, run, index).reg) {
+        if value::piece(out, run, index).reg.id == register.id {
+        if word_type(pass, operand).is_none() {
+        IsSet_ pass.now × Knows pass.now (greatest named_by operands) × AreSized pass.now operands
+        pass.out.decline(Declined::Operator);
+        pass.out.decline(Declined::Operator);
+        return None;
+        return None;
+        return Some(own);
+        return true;
+        return;
+        return;
+        Some(Scalar::Int(int)) => Some(int),
+        unreachable!()
+        words.push(word_for(operand));
+        }
+        }
+        }
+    AreWordOperands, IsApartFrom, IsInteger, IsWordOperand, SetsAnswer
+    ensures exists { greatest needed_by result ≡ greatest named_by operands }
+    ensures exists { Stays pass.old pass.new }
+    ensures value { result ≡ map word_for operands }
+    ensures value { SetsAnswer pass.old pass.new local answer }
+    ensures {
+    ensures { (int : Int) → result ≡ Some int → IsInteger pass.now operand int }
+    ensures { IsTrue result → AreWordOperands pass.now operands }
+    ensures { IsTrue result → is_part_of home out.now.pieces register.id ≡ false }
+    ensures { IsTrue result → IsApartFrom out.now home value }
+    for index in 0..run.len {
+    for index in 0..run.len {
+    Has, HasRegister, HasValue, IsSet as IsSet_, Knows, Stays, greatest, named_by, needed_by
+    if !is_apart(&pass.out, home, value) {
+    if home.size > 8 {
+    if is_general(own) & !is_unit(own) {
+    l >= 1,
+    let home = pass.home(local);
+    let Kind::Scalar(own) = pass.layouts.kind(pass.shape_of(operand)) else {
+    let mut words = Vec::new();
+    let Some(own) = word_type(pass, operand) else {
+    let Source::Pieces(run) = home.source else {
+    let Source::Pieces(run) = value.source else {
+    let value = value::from_words(&mut pass.out, &[answer], home.size);
+    logic l
+    match Scalar::of(own) {
+    None
+    pass.set(local, value);
+    requires exist { HasValue out.now home × HasValue out.now value }
+    requires given { IsInPieces home.size value }
+    requires {
+    requires { HasValue out.now home × HasRegister out.now register }
+    requires { IsSet_ pass.now × Knows pass.now (named_by operand) × IsSized pass.now operand }
+    requires { IsSet_ pass.now × Knows pass.now (named_by operand) × IsSized pass.now operand }
+    requires { IsSet_ pass.old × Has pass.old.out answer × Knows pass.old (suc local) }
+    true
+    true
+    true
+    while let Some(operand) = operands.next() {
+    while let Some(operand) = operands.next() {
+    words
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+    };
+  from Rattle.to_mid.specs.Internal.Builtins.Intrinsics use
+  from Rattle.to_mid.specs.Internal.Existing use
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Operands as words, and a word as the result.
-
+/// Its type, if it is an integer of up to 64 bits.
+/// Only MIR that faults has a result in one of the words that hold the local's old value.
+/// Takes as many of the word's bytes as the local has.
+/// The scalar type that it has, if a general register holds it.
+fn is_apart(out: &Builder, home: Value, value: Value) -> bool
+fn is_unused(out: &Builder, home: Value, register: Reg) -> bool
+fn word_type(pass: &Lowering<'_>, operand: Operand) -> Option<Ty>
+ghost {
+ghost {
 ghost { from Prim.Native.Nat use suc };
 ghost { from Rattle.mir.types use ty-Ty as Ty };
 ghost { from Rattle.o3_words.types use Int };
-ghost {
-  from Rattle.to_mid.specs.Internal.Builtins.Intrinsics use
-    AreWordOperands, IsApartFrom, IsInteger, IsWordOperand, SetsAnswer
-};
-ghost {
-  from Rattle.to_mid.specs.Internal.Existing use
-    Has, HasRegister, HasValue, IsSet as IsSet_, Knows, Stays, greatest, named_by, needed_by
-};
 ghost { from Rattle.to_mid.specs.Internal.Moves use IsInPieces, is_part_of };
 ghost { from Rattle.to_mid.specs.Internal.Shaped use AreSized, IsSized };
 ghost { from Rattle.to_mid.specs.Internal.Slots use word_for };
 ghost { from RattleLemmas.Tests use IsTrue };
 ghost { from std.List use map };
-
+pub(crate) fn are_words(pass: &Lowering<'_>, mut operands: List<'_, Operand>) -> bool
+pub(crate) fn integer_type(pass: &Lowering<'_>, operand: Operand) -> Option<Int>
+pub(crate) fn set<level l>(pass: &mut Lowering<'_>, local: Local, answer: Word)
+pub(crate) fn words_of(mut operands: List<'_, Operand>) -> Vec<Word>
 use crate::builder::{Builder, Word};
 use crate::function::{Lowering, is_general, is_unit, word_for};
 use crate::scalar::{Int, Scalar};
@@ -28,113 +121,20 @@ use crate::{Declined, value};
 use layout::Kind;
 use mid::Reg;
 use mir::{List, Local, Operand, Ty};
-
-/// The scalar type that it has, if a general register holds it.
-fn word_type(pass: &Lowering<'_>, operand: Operand) -> Option<Ty>
-    requires { IsSet_ pass.now × Knows pass.now (named_by operand) × IsSized pass.now operand }
-    ensures {
-        (own : Ty) → result ≡ Some own → (it : IsWordOperand pass.now operand) × (it.own ≡ own)
-    }
-{
-    let Kind::Scalar(own) = pass.layouts.kind(pass.shape_of(operand)) else {
-        return None;
-    };
-    if is_general(own) & !is_unit(own) {
-        return Some(own);
-    }
-    None
-}
-
-pub(crate) fn are_words(pass: &Lowering<'_>, mut operands: List<'_, Operand>) -> bool
-    requires {
-        IsSet_ pass.now × Knows pass.now (greatest named_by operands) × AreSized pass.now operands
-    }
-    ensures { IsTrue result → AreWordOperands pass.now operands }
-{
-    while let Some(operand) = operands.next() {
-        if word_type(pass, operand).is_none() {
-            return false;
-        }
-    }
-    true
-}
-
-/// Its type, if it is an integer of up to 64 bits.
-pub(crate) fn integer_type(pass: &Lowering<'_>, operand: Operand) -> Option<Int>
-    requires { IsSet_ pass.now × Knows pass.now (named_by operand) × IsSized pass.now operand }
-    ensures { (int : Int) → result ≡ Some int → IsInteger pass.now operand int }
-{
-    let Some(own) = word_type(pass, operand) else {
-        return None;
-    };
-    match Scalar::of(own) {
-        Some(Scalar::Int(int)) => Some(int),
-        _ => None,
-    }
-}
-
-pub(crate) fn words_of(mut operands: List<'_, Operand>) -> Vec<Word>
-    ensures value { result ≡ map word_for operands }
-    ensures exists { greatest needed_by result ≡ greatest named_by operands }
-{
-    let mut words = Vec::new();
-    while let Some(operand) = operands.next() {
-        words.push(word_for(operand));
-    }
-    words
-}
-
-/// Takes as many of the word's bytes as the local has.
-pub(crate) fn set<level l>(pass: &mut Lowering<'_>, local: Local, answer: Word)
 where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Has pass.old.out answer × Knows pass.old (suc local) }
-    ensures value { SetsAnswer pass.old pass.new local answer }
-    ensures exists { Stays pass.old pass.new }
 {
-    let home = pass.home(local);
-    if home.size > 8 {
-        pass.out.decline(Declined::Operator);
-        return;
-    }
-
-    let value = value::from_words(&mut pass.out, &[answer], home.size);
-    if !is_apart(&pass.out, home, value) {
-        pass.out.decline(Declined::Operator);
-        return;
-    }
-    pass.set(local, value);
-}
-
-/// Only MIR that faults has a result in one of the words that hold the local's old value.
-fn is_apart(out: &Builder, home: Value, value: Value) -> bool
-    requires exist { HasValue out.now home × HasValue out.now value }
-    requires given { IsInPieces home.size value }
-    ensures { IsTrue result → IsApartFrom out.now home value }
 {
-    let Source::Pieces(run) = value.source else {
-        unreachable!()
-    };
-    for index in 0..run.len {
-        if !is_unused(out, home, value::piece(out, run, index).reg) {
-            return false;
-        }
-    }
-    true
-}
-
-fn is_unused(out: &Builder, home: Value, register: Reg) -> bool
-    requires { HasValue out.now home × HasRegister out.now register }
-    ensures { IsTrue result → is_part_of home out.now.pieces register.id ≡ false }
 {
-    let Source::Pieces(run) = home.source else {
-        return true;
-    };
-    for index in 0..run.len {
-        if value::piece(out, run, index).reg.id == register.id {
-            return false;
-        }
-    }
-    true
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+};
+};

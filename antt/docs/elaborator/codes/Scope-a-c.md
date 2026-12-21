@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `Scope`, codes from `a` to `c`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `already-a-name-of-this-module` | `AlreadyANameOfThisModule` | `name` is a row of this module's table already, and a module has one thing under one name (but for constructors that share one). The error's place is where the name is wanted a second time. (An item that a leaf brings under the name of a child has a code of its own: `import-under-the-name-of-a-child`.) `name`: spelled as a text writes it. | `name: NamedItem`; `made_by: MadeARow`; `wanted_for: WantedFor` |
 | `ambiguous-in-a-module` | `AmbiguousInAModule` | A dotted name leads into `module`, which has several declarations of that name, not all of them constructors. | `written: NamedItem`; `module: Box<NamedModule>`; `declarations: usize` |
 | `ambiguous-operator` | `AmbiguousOperator` | Several operators are complete with the parts that were read, and what follows fits each. The error's place is their first part. | `candidates: Vec<NamedItem>` |
@@ -42,3 +40,5 @@ Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `READM
 | `constructor-expected-at-the-head-of-a-pattern` | `ConstructorExpectedAtTheHead` | The head of an application in a pattern is a name that is no constructor's. | none |
 | `constructor-has-no-members` | `ConstructorHasNoMembers` | A dotted name goes on behind a constructor, or behind a name that several rows of a module's table share. `of_module`: the module in which it was found, spelled by the path that led to it; none where the path is that of the file's own module. | `written: NamedItem`; `constructor: NamedItem`; `of_module: Option<Box<NamedModule>>` |
 | `constructor-where-names-are-bound` | `ConstructorWhereNamesAreBound` | A name that means a constructor or a `pattern abbrev` stands where names are only bound. `pattern_abbrev`: it is a `pattern abbrev`. | `constructor: NamedItem`; `place: OnlyBindsNames`; `pattern_abbrev: bool` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

@@ -1,859 +1,859 @@
--- Copyright (c) 2022 Eric Rodriguez. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Rodriguez
--- Modified by Anthropic, 2026-12-13
---
--- # Sign type
---
--- This file defines the type of signs {-1, 0, 1} and its basic arithmetic instances.
 
-use mathlib.Algebra.Arithmetic.NatPrelude as Nat
-use mathlib.Algebra.GroupWithZero.Defs.CommGroupWithZero
-use mathlib.Algebra.GroupWithZero.Defs.MulZeroOneClass
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Ring.Defs as AlgebraRing
-use mathlib.Algebra.Ring.Defs.MulZeroClass
-from mathlib.Base.Codes.Inductive use ind_nil, ind_tag, tags_apart
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-use mathlib.Basic.Sign as Up
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.GetElem use ◌⟬◌⟭?
-use mathlib.Core.Prelude.Fin
-use mathlib.Core.Prelude.Option
-use mathlib.Data.Fintype.Defs.Fintype
-from mathlib.Data.Int.Order.Basic use Int-preorder
-use mathlib.Data.Multiset.Defs.Multiset
-from mathlib.Instances.Parts.Data use add_groups, basics, finsets, lattices
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Defs.LinearOrder.LinearOrder
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          (SignType.le-neg-one_iff.0 x))),
+                          (λ s. elim s [ SignType.zero ↦ 0 | SignType.neg ↦ 1 | SignType.pos ↦ 2 ])
+                          ⦃mzα = MulZeroOneClass.to_mul_zero_class⦄⦄))
+                          ⦃mzα = MulZeroOneClass.to_mul_zero_class⦄⦄))
+                        (le_refl {α = SignType} _));
+                        is_lt
+                        no_confusion_of_nat
+                        | suc x ↦ λ is_lt. False.elim (absurd (no x is_lt))
+                        | zero ↦ λ _. - 𝟙
+                        ⦃nzG = MulZeroClass.neg_zero_class
+                        ⦃nzG = MulZeroClass.neg_zero_class
+                      (elim x as (λ x. suc (suc x) < 3 → SignType) [
+                      (no_confusion_of_nat code (rw (ite-eq_right p, ite-eq_left q) at h1))))
+                      ])
+                      ite-eq_right λ r. p (Right.neg-neg_iff.0 r), ite-eq_right p, ite-eq_right q)
+                      ite-eq_right λ x. n2 (Left.neg-neg_iff.0 x), ite-eq_right n2, ite-eq_right n1)
+                      neg-zero
+                      neg-zero
+                      rw (ite-eq_right h₃, ite-eq_right λ h₄. h₃ (lt_of_le_of_lt h h₄))
+                      ⦃hP = λ _. forall_prop_decidable λ _. a ≤ᵖ c⦄⦄⦄⦄ in
+                    (sym (
+                    (sym (
+                    (sym (neg-neg ⦃inG = AlgebraRing.HasDistribNeg-to_involutive_neg⦄ 𝟙)))
+                    forall_prop_decidable (λ _. b ≤ᵖ c →ᵖ a ≤ᵖ c)
+                    λ h₃.
+                    λ x. absurd (not-le_of_gt h x))
+                  (by_em (a < 𝟘) (λ h₃. rw (ite-eq_left h₃) (Le.of_neg _))
+                  (λ q. absurd (out_false
+                  (λ x. absurd (out_false (
+                  is_lt
+                  rw (sign_apply, sign_apply, ite-eq_right λ r. q (Right.neg-pos_iff.0 r),
+                  rw (sign_apply, sign_apply, ite-eq_right λ x. n1 (Left.neg-pos_iff.0 x),
+                  rw (Up.Defs.sign-neg q, sign-pos (Right.neg-pos_iff.1 q))
+                  | SignType.neg ↦ refl
+                  | SignType.pos ↦ refl
+                  | SignType.zero ↦ refl
+                  | suc x ↦ λ is_lt.
+                  | zero ↦ λ _. 𝟙
+                  λ q. eq_of_le_of_not-lt (le_of_not-gt p) q,
+                  ⦃dp = λ c.
+                (elim x as (λ x. suc x < 3 → SignType) [
+                (no_confusion_of_nat code (rw (ite-eq_right p, ite-eq_right hn) at h1))),
+                (sym (neg-neg ⦃inG = AlgebraRing.HasDistribNeg-to_involutive_neg⦄ 𝟙)))
+                (λ q.
+                ])
+                ]))) ∣₁)));
+                by_em (El (a <ᵖ 𝟘))
+                Fintype.decidable_forall_fintype
+                in_eq (elim x as (λ x. enum_list ⟬ ctor_idx x ⟭? ≡ some x) [
+                rw (ite-eq_right h₂, ite-eq_right λ h₁. h₂ (lt_of_lt_of_le h₁ h))
+                rw (sign-neg h)
+                x
+                λ n2.
+                λ q.
+                ∙ ap (λ z. - z) (sym y)))
+                ∙ sym (neg-neg ⦃inG = AlgebraRing.HasDistribNeg-to_involutive_neg⦄ 𝟙)
+              (λ p. absurd (out_false (no_confusion_of_nat code (rw (ite-eq_left p) at h1))))
+              (λ y. or_inl (x ∙ sym y)) λ y. or_inr (x ∙ ap (λ z. - z) (sym y)))
+              (λ y. or_inr (
+              by_em (a < 𝟘)
+              by_em (𝟘 < a) (λ h'. rw (Up.Defs.sign-neg (Left.neg-neg_iff.1 h'), sign-pos h') refl)
+              out_eq ⦃c = Option.coded⦄ (
+              rw (sign-pos (Left.neg-pos_iff.1 h), Up.Defs.sign-neg h)
+              λ h.
+              λ h. rw (sign-neg h) (λ _. le_of_lt h, λ _. SignType.neg-one-le 𝟘)
+              λ h₂.
+              λ p.
+              λ x. absurd (not-le_of_gt h x)))
+              λ y. or_inl (x ∙ sym y)
+              ⦃dp = λ _. forall_prop_decidable _ ⦃hP = λ _. forall_prop_decidable _⦄⦄⦄⦄
+              ⦃dp = λ b.
+            (Fin.law a)
+            (λ h.
+            (λ p. absurd (out_false (no_confusion_of_nat code (rw (ite-eq_left p) at h1))))
+            (λ p. absurd (out_false (no_confusion_of_nat code (rw (ite-eq_left p) at h1))))
+            _
+            by_em (El (𝟘 <ᵖ a))
+            by_em (𝟘 < b) (λ h₂. rw (ite-eq_left h₂) (Le.of_pos _))
+            Fintype.decidable_forall_fintype
+            Fintype.decidable_forall_fintype
+            let h1 = rw sign_apply at h in
+            or_elim (pm (⟦ SignType.sign {α = α} ⟧ b) λ e. hb (sign-eq-zero_iff.0 e))
+            or_elim (pm (⟦ SignType.sign {α = α} ⟧ b) λ e. hb (sign-eq-zero_iff.0 e))
+            or_elim r (λ h. rw (← h, sign-zero) (λ _. Std.le_refl _, λ _. Std.le_refl _))
+            or_elim r (λ h. rw (← h, sign-zero) (λ _. Std.le_refl _, λ _. Std.le_refl _))
+            rw (sign-pos h) (λ x. absurd (zero-ne-one ⦃h = NeZero.one⦄ (SignType.one-le_iff.0 x)),
+            | SignType.neg ↦ refl
+            | SignType.pos ↦ refl
+            | SignType.zero ↦ refl
+            | suc x ↦ λ is_lt.
+            | zero ↦ λ _. 𝟘
+            λ n1.
+            λ p.
+            λ p. absurd (out_false
+            λ p. absurd (out_false (no_confusion_of_nat code (rw (ite-eq_right p) at h1))),
+            ∣ (ctor_idx x,
+            ≡⟨ (λ i. h i * h i) ⟩ SignType.zero * SignType.zero
+            ≡⟨ absurd (subst (◌≢ 𝟘) h ha refl) ⟩ 𝟙 ∎
+          (elim a.val as (λ x. x < 3 → SignType) [
+          (λ h.
+          (λ x.
+          ])
+          ]);
+          by_em (a < 𝟘)
+          by_em (El (a <ᵖ 𝟘))
+          by_em (El (𝟘 <ᵖ a))
+          by_em (𝟘 < a) (λ h. rw (sign-pos h, Up.Defs.sign-neg (Right.neg-neg_iff.1 h)) refl)
+          let h1 = rw (sign_apply, ite-eq_right hn) at h in
+          let h1 = rw sign_apply at h in
+          Monotone.fold λ a b h.
+          unfold law in
+          unfold ◌≤ᵖ◌ in
+          {p = λ a. ∀₂ᵖ λ b c. a ≤ᵖ b →ᵖ b ≤ᵖ c →ᵖ a ≤ᵖ c}
+          | suc n ↦ simp (sign-pos (rw (add-eq-rec (ℕ↑ n) (# 1)) at (succ-of_nat-pos n)))
+          | zero ↦ simp sign-zero
+          λ e. rw e sign-zero)
+          λ r.
+          λ r.
+          λ x.
+          λ x. in_eq (elim x as (λ x. - - x ≡ x) [
+          ⦃alsmα : AddLeftStrictMono α⦄ (a : α) → SignType.sign· (- a) ≡ - SignType.sign· a
+          ⦃arsmα : AddRightStrictMono α⦄ (a : α) → SignType.sign· (- a) ≡ - SignType.sign· a
+          ⦃dp = λ _.
+          ⦃dp = λ a.
+        (elim [
+        (h₃ : f (- 𝟙) ≡ - 𝟙) (s : SignType)
+        (λ h.
+        ])
+        code : SignType → ℕ
+        code SignType.neg = 1
+        code SignType.pos = 2
+        code SignType.zero = 0
+        comm_group_with_zero-mul-inv_cancel
+        comm_group_with_zero-mul-one comm_group_with_zero-mul_comm comm_group_with_zero-zero-mul
+        comm_group_with_zero-mul-zero ⦃invG₀ = record { inv = id }⦄
+        Fintype.decidable_forall_fintype {α = SignType}
+        go : (t : SignType) → cast (- t) ≡ - cast {α = α} t
+        go : (t : SignType) → f (cast t) ≡ cast t
+        go SignType.neg = h₃
+        go SignType.neg = sym (neg-neg 𝟙)
+        go SignType.pos = h₁
+        go SignType.pos = refl
+        go SignType.zero = h₂
+        go SignType.zero = sym neg-zero
+        linear_order-le_total decidable_le
+        map-cast' (DFunLike.coe f) (map-one f) (map-zero f) (rw (map-neg f 𝟙, map-one f) refl) s
+        or_elim (lt_trichotomy 𝟘 a)
+        or_elim (lt_trichotomy 𝟘 a) (λ h. rw (sign-pos h) (λ _. le_of_lt h, λ _. SignType.le-one 𝟘))
+        or_elim (pm (⟦ SignType.sign {α = α} ⟧ a) λ e. ha (sign-eq-zero_iff.0 e))
+        pm : (s : SignType) → s ≢ 𝟘 → s ≡ - 𝟙 ∨₁ s ≡ 𝟙
+        pm s n = or_elim (SignType.trichotomy s) or_inl λ r. or_elim r (λ z. absurd (n z)) or_inr
+        refl)
+        refl)
+        sign-neg)
+        sign-pos)
+        unfold Multiset.Nodupᵖ Multiset.of_list in
+        {β : Type κ} ⦃cβ : Coded β⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃gα : AddGroupWithOne α⦄
+        | SignType.neg ↦ Fin.mk 2 (Nat.lt-add-one 2)
+        | SignType.neg ↦ λ h i. h i * h i
+        | SignType.pos ↦ Fin.mk 1 (omega nat_arith)
+        | SignType.pos ↦ λ h i. h i * h i
+        | SignType.zero ↦ Fin.mk 0 (Nat.zero-lt-succ 2)
+        | SignType.zero ↦ λ h.
+        λ _. ite_congr {y = 𝟘} (propext l2) (λ _. refl) λ _. refl
+        λ a. simp (sign-neg (neg_succ-lt-zero a))
+        λ x. Finset.mem-mk.1 (Multiset.mem-coe.1 (List.mem_iff_get_elem?.1 (
+        → (Leᴰ a b → Goal)
+        → El (Leᵖ a b)
+        → f (cast s) ≡ cast s
+        → Goal
+        → SignType.sign· a ≡ SignType.sign· b ∨₁ SignType.sign· a ≡ - SignType.sign· b
+        → ⟦ f ⟧⟨ flF ⟩ (cast s) ≡ cast s
+        ⦃amhF : AddMonoidHomClass F α β⦄ ⦃ohF : OneHomClass F α β⦄ (f : F) (s : SignType)
+        ⦃dp = Fintype.decidable_forall_fintype
+        ⦃negβ : Neg β⦄ ⦃zeroβ : Zero β⦄ (f : α → β) (h₁ : f 𝟙 ≡ 𝟙) (h₂ : f 𝟘 ≡ 𝟘)
+        ⦃ntG₀ = comm_group_with_zero-to_nontrivial⦄ comm_group_with_zero-inv-zero
+        ⦃oneα : One α⦄ ⦃mα : SubtractionMonoid α⦄ (s : SignType) → cast {α = α} (- s) ≡ - cast s
+        ⦃oneβ : One β⦄ ⦃mβ : SubtractionMonoid β⦄ ⦃flF : FunLike F α β⦄
+        ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃negα : Neg α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oneβ : One β⦄
+      (a : α)
+      (elim a as (λ t. a ≡ t → a * a ≡ 𝟙) [
+      (λ h. Decidable.by_contradiction λ hn.
+      (λ h. Decidable.by_contradiction λ hn.
+      ]
+      ])
+      cases_on {motive = λ x. sign x ≡ SignType.cast (SignType.sign· x)} n
+      code : SignType → ℕ
+      code : SignType → ℕ
+      code SignType.neg = 1
+      code SignType.neg = 1
+      code SignType.pos = 2
+      code SignType.pos = 2
+      code SignType.zero = 0
+      code SignType.zero = 0
+      coe-neg-one = refl
+      coe-one = refl
+      coe-zero = refl
+      CommGroupWithZero.of_defaults comm_group_with_zero-mul_assoc comm_group_with_zero-one-mul
+      dec (of_decide-eq-true refl)
+      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). - 𝟙 <ᵖ a ↔ᵖ 𝟘 ≤ᵖ a} refl ⬝ a)
+      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). a ≤ᵖ 𝟘 ↔ᵖ a ≡ᵖ - 𝟙 ∨ᵖ a ≡ᵖ 𝟘} refl ⬝ a)
+      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). a ≤ᵖ 𝟘 ↔ᵖ a ≢ᵖ 𝟙} refl ⬝ a)
+      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). 𝟘 ≤ᵖ a ↔ᵖ a ≡ᵖ 𝟘 ∨ᵖ a ≡ᵖ 𝟙} refl ⬝ a)
+      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). 𝟘 ≤ᵖ a ↔ᵖ a ≢ᵖ - 𝟙} refl ⬝ a)
+      dec_iff (of_decide-eq-true {p = ∀₂ᵖ λ (a b : SignType). - a <ᵖ - b ↔ᵖ b <ᵖ a} refl ⬝ a ⬝ b)
+      dec_iff (of_decide-eq-true {p = ∀₂ᵖ λ (a b : SignType). - a ≤ᵖ - b ↔ᵖ b ≤ᵖ a} refl ⬝ a ⬝ b)
+      f : SignType → Fin 3
+      f a = elim a as (λ _. Fin 3) [
+      g : Fin 3 → SignType
+      g a =
+      go : Leᴰ SignType.pos SignType.neg → ⊥
+      go : Leᴰ SignType.pos SignType.zero → ⊥
+      go : Leᴰ SignType.zero SignType.neg → ⊥
+      go x = elim x [ ]
+      go x = elim x [ ]
+      go x = elim x [ ]
+      ite_congr {y = if ⟦ f ⟧⟨ flF ⟩ a <ᵖ 𝟘 then - 𝟙 else 𝟘} (propext l1) (λ _. refl)
+      l1 : 𝟘 < ⟦ f ⟧⟨ flF ⟩ a ↔ 𝟘 < a
+      l1 = rw (map-zero f) at (lt_iff_lt hf {a = 𝟘} {b = a})
+      l2 : ⟦ f ⟧⟨ flF ⟩ a < 𝟘 ↔ a < 𝟘
+      l2 = rw (map-zero f) at (lt_iff_lt hf {a = a} {b = 𝟘})
+      let instance i =
+      li : (a : SignType) → g (f a) ≐ a
+      li SignType.neg = in_refl
+      li SignType.pos = in_refl
+      li SignType.zero = in_refl
+      LinearOrder.of_defaults linear_order-le_refl linear_order-le_trans linear_order-le_antisymm
+      mm : (a b : SignType) → f (a * b) ≐ f a * f b
+      mm SignType.neg SignType.neg = in_refl
+      mm SignType.neg SignType.pos = in_refl
+      mm SignType.neg SignType.zero = in_refl
+      mm SignType.pos SignType.neg = in_refl
+      mm SignType.pos SignType.pos = in_refl
+      mm SignType.pos SignType.zero = in_refl
+      mm SignType.zero SignType.neg = in_refl
+      mm SignType.zero SignType.pos = in_refl
+      mm SignType.zero SignType.zero = in_refl
+      monotone'' =
+      neg_neg' =
+      no : (x : ℕ) → ¬ (suc (suc (suc x)) < 3)
+      no x = omega nat_arith
+      nodup' = unfold Multiset.Nodupᵖ Multiset.of_list in enum_list_nodup;
+      Nontrivial.mk (in_ex 𝟘 (in_ex 𝟙 (in_all λ a. cc only (sym (out_eq a)))))
+      of_decide-eq-true
+      of_negᴰ : (a : SignType) → Leᴰ SignType.neg a
+      of_posᴰ : (a : SignType) → Leᴰ a SignType.pos
+      pub coe-neg-one : cast {α = α} (- 𝟙) ≡ - 𝟙
+      pub coe-one : cast {α = α} 𝟙 ≡ 𝟙
+      pub coe-zero : cast {α = α} 𝟘 ≡ 𝟘
+      pub sign-neg :
+      pub sign-neg :
+      ri (suc (suc (suc n))) h = absurd (no n h)
+      ri (suc (suc zero)) h = in_refl
+      ri (suc zero) h = in_refl
+      ri : (n : ℕ) (h : n < 3) → f (g (Fin.mk n h)) ≐ Fin.mk n h
+      ri zero h = in_refl
+      sign-neg a =
+      sign-neg a =
+      to_fun = λ a. if 𝟘 <ᵖ a then 𝟙 else if a <ᵖ 𝟘 then - 𝟙 else 𝟘;
+      to_neg = has_neg;
+      unfold List.range List.range-loop in List.Nodup.of_map ctor_idx (List.Nodup.range {n = 3})
+      unfolding cast
+      unfolding cast
+      unfolding cast
+      val = Multiset.of_list enum_list;
+      where
+      where
+      where
+      where
+      zeroᴰ : Leᴰ SignType.zero SignType.zero
+      {F : Type μ} ⦃cF : Coded F⦄ ⦃zeroβ : Zero β⦄ ⦃oβ : Preorder β⦄ ⦃dβ : DecidableLt β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oα : LinearOrder α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      {α : Type ℓ} ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃negα : Neg α⦄ → SignType → α
+      | SignType.neg ↦ Decidable.is_false decidable_le-not-pos-le-neg
+      | SignType.neg ↦ Decidable.is_false decidable_le-not-zero-le-neg
+      | SignType.neg ↦ Decidable.is_true decidable_le-neg-le-neg
+      | SignType.neg ↦ SignType.pos
+      | SignType.pos ↦ Decidable.is_true decidable_le-neg-le-pos
+      | SignType.pos ↦ Decidable.is_true decidable_le-pos-le-pos
+      | SignType.pos ↦ Decidable.is_true decidable_le-zero-le-pos
+      | SignType.pos ↦ SignType.neg
+      | SignType.zero ↦ Decidable.is_false decidable_le-not-pos-le-zero
+      | SignType.zero ↦ Decidable.is_true decidable_le-neg-le-zero
+      | SignType.zero ↦ Decidable.is_true decidable_le-zero-le-zero
+      | SignType.zero ↦ SignType.zero
+      → SignType.sign· (⟦ f ⟧⟨ flF ⟩ a) ≡ SignType.sign· a
+      → SignType.sign· (𝟙 {α = α}) ≡ 𝟙
+      ⦃flF : FunLike F α β⦄ ⦃zhF : ZeroHomClass F α β⦄ {f : F} (hf : StrictMono ⟦ f ⟧⟨ flF ⟩)
+      ⦃ntα : Nontrivial α⦄
+      ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄ ⦃dα : DecidableLt α⦄
+    -- Casting out of `SignType` respects composition with functions preserving `𝟘, 𝟙, - 𝟙`.
+    -- Casting out of `SignType` respects composition with suitable bundled homomorphism types.
+    -- The sign of an element is 1 if it's positive, -1 if negative, 0 otherwise.
+    ]
+    ]
+    ]
+    ];
+    abbrev pub sign· : ⦃oα : Preorder α⦄ ⦃zeroα : Zero α⦄ ⦃dα : DecidableLt α⦄ → α → SignType
     AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup, AddGroup-to_subtraction_monoid,
     AddGroupWithOne, AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
     AddLeftStrictMono, AddMonoidHomClass, AddMonoidHomClass-to_zero_hom_class,
     AddMonoidWithOne-to_one, AddRightStrictMono, AddSemigroup-to_add, AddZero-to_add,
+    bounded_order as SignType-bounded_order, has_distrib_neg as SignType-has_distrib_neg
+    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Decidable, DecidableEq,
+    close = prf
+    coded as SignType-coded, fintype as SignType-fintype, decidable_eq as SignType-decidable_eq,
+    Coded, El, Fin, Le, List, Mere, Mul, Neg, One, Prf, V⁰, Zero, ap, by_em, dec, dec_iff, eqv,
+    coe-neg s = go s
+    comm_group_with_zero as SignType-comm_group_with_zero, linear_order as SignType-linear_order,
     CommGroupWithZero, CommGroupWithZero-to_group_with_zero, Fin-has_mul,
+    complete' =
+    DecidableLe, DecidableLt, Fintype, Fintype-decidable_forall_fintype, FunLike, Iff-decidable,
+    elems = record {
+    forall_prop_decidable, id, ite-eq_left, ite-eq_right, ite-eq_right_of_eq-false, ite_congr,
     GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial, HasDistribNeg,
+    has_le as SignType-has_le, decidable_le as SignType-decidable_le,
+    has_neg as SignType-has_neg, has_mul as SignType-has_mul
+    in_all, in_eq, in_ex, in_refl, law, logicᵖ, no_confusion_of_nat, of_true, or_elim, or_inl,
+    inhabited as SignType-inhabited, has_zero as SignType-has_zero, has_one as SignType-has_one,
+    Inhabited, LinearOrder, LinearOrder-to_decidable_lt, LinearOrder-to_partial_order, Nontrivial,
     Int-add_comm_group, Int-dec_lt, Int-has_nat_cast, Int-has_neg, Int-monoid, IsOrderedRing,
     IsOrderedRing-to_zero_le_one_class, Monoid-to_mul_one_class,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_one, MulOneClass-to_mul_one,
-    MulZeroClass-to_zero, Nat-has_add, Nat-has_lt, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one, OneHomClass, Semiring,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubtractionMonoid,
-    SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid, ZeroHomClass, map-neg,
-    map-one, map-zero, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-neg,
-    neg-zero, zero-lt-one, zero-ne-one, ℕ↑, #◌, ◌≃*◌
-from mathlib.Prelude.Base use
-    Coded, El, Fin, Le, List, Mere, Mul, Neg, One, Prf, V⁰, Zero, ap, by_em, dec, dec_iff, eqv,
-    in_all, in_eq, in_ex, in_refl, law, logicᵖ, no_confusion_of_nat, of_true, or_elim, or_inl,
-    or_inr, out_eq, out_false, prf, propext, refl, some, subst, suc, sym, zero, Ω, ℕ, ℤ, ∀ᵖ, ∀₂ᵖ, 𝟘,
-    𝟙, -◌, ◌*◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∎, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≢ᵖ◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Decidable, DecidableEq,
-    DecidableLe, DecidableLt, Fintype, Fintype-decidable_forall_fintype, FunLike, Iff-decidable,
-    Inhabited, LinearOrder, LinearOrder-to_decidable_lt, LinearOrder-to_partial_order, Nontrivial,
-    Not-decidable, Or-decidable, OrderHom-fun_like, OrderHom-fun_like-coe, PartialOrder, Preorder,
-    SemilatticeInf-to_partial_order, StrictMono, bot-le, bot-lt-top, eq_of_le_of_not-lt,
-    forall_prop_decidable, id, ite-eq_left, ite-eq_right, ite-eq_right_of_eq-false, ite_congr,
     le-bot_iff, le-top, le_of_lt, le_of_not-gt, le_refl, lt_asymm, lt_of_le_of_lt, lt_of_lt_of_le,
     lt_self_iff_falseᵖ, lt_trichotomy, not-le_of_gt, not-lt-bot, not-top-lt, of_decide-eq-true,
-    top-le_iff, if◌then◌else◌, ◌→o◌, ⟦◌⟧⟨◌⟩
-from mathlib.Solve.Omega use nat_arith
-from std.List use [], ◌∷◌
-use std.Logic.Iff
-mod Decidable where
-  pub from mathlib.Core.Core.Decidable use by_contradiction
-  pub from mathlib.Core.Prelude.Decidable use is_false, is_true
-mod DecidableEq where
-  pub from mathlib.Core.Prelude.DecidableEq use of_discrete
-mod False where
-  pub from mathlib.Base.Lemmas.False use «elim»
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use mem-mk
-  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on
-  pub from mathlib.Algebra.Arithmetic.IntOrder use neg_succ-lt-zero, succ-of_nat-pos
-  pub from mathlib.Base.Int.Int use add-eq-rec, sign
-  unfoldable pub from mathlib.Base.Int.Int use computes
-pub mod Left where
-  pub from mathlib.Algebra.Order.Group.Unbundled.Basic.Left use neg-neg_iff, neg-pos_iff
-
-mod List where
-  pub from mathlib.Core.Data.List.Basic.List use Nodup
-  pub from mathlib.Core.Data.List.Lemmas.List use mem_iff_get_elem?
-  unfoldable pub from mathlib.Core.Data.List.Attach.List use pmap
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use range, range-loop
-
-  pub mod Nodup where
+    map-cast f s =
+    map-cast' f h₁ h₂ h₃ s = go s
+    map-one, map-zero, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-neg,
+    map_mul'' = mm;
+    mod _ ⦃gα : AddGroup α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLt α⦄ where
+    mod _ ⦃gα : AddGroup α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLt α⦄ where
+    mod _ ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃negα : Neg α⦄ where
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_one, MulOneClass-to_mul_one,
+    mul = λ x y. elim x [ SignType.zero ↦ SignType.zero | SignType.neg ↦ - y | SignType.pos ↦ y ];
+    mul_neg' = has_distrib_neg-mul-neg;
+    MulZeroClass-to_zero, Nat-has_add, Nat-has_lt, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    neg = λ s. elim s [
+    neg-zero, zero-lt-one, zero-ne-one, ℕ↑, #◌, ◌≃*◌
+    neg_mul' = has_distrib_neg-neg-mul;
+    NonAssocSemiring-to_add_comm_monoid_with_one, OneHomClass, Semiring,
+    Not-decidable, Or-decidable, OrderHom-fun_like, OrderHom-fun_like-coe, PartialOrder, Preorder,
+    of_neg a = prf (of_negᴰ a)
+    of_pos a = prf (of_posᴰ a)
+    or_inr, out_eq, out_false, prf, propext, refl, some, subst, suc, sym, zero, Ω, ℕ, ℤ, ∀ᵖ, ∀₂ᵖ, 𝟘,
+    pub close : {a b : SignType} → Leᴰ a b → Le a b
+    pub coe-neg :
+    pub data Leᴰ : SignType → SignType → Type 0 where
     pub from mathlib.Core.Data.List.Nat.Range.List.Nodup use range
     pub from mathlib.Data.List.Nodup.List.Nodup use of_map
-
-mod Prf where
-  pub from mathlib.Base.Mere.Prf use «open»
-
-pub mod Right where
-  pub from mathlib.Algebra.Order.Group.Unbundled.Basic.Right use neg-neg_iff, neg-pos_iff
-
-pub mod StrictMono where
-  pub from mathlib.Order.Monotone.Basic.StrictMono use lt_iff_lt
-
-mod Root where
-  pub from mathlib.Prelude.Base use Le
-
--- The type of signs.
-pub data SignType : Type 0 where
-  zero : SignType
-  neg : SignType
-  pos : SignType
-
-pub mod SignType where
-  abbrev pub code : SignType → V⁰ {0}
-  code SignType.zero = ind_tag 0 ind_nil
-  code SignType.neg = ind_tag 1 ind_nil
-  code SignType.pos = ind_tag 2 ind_nil
-
-  abbrev pub code_inj : (x y : SignType) → Prf (code x ≡ code y) → Id {0} SignType x y
-  code_inj SignType.zero SignType.zero _ = Id.refl
-  code_inj SignType.neg SignType.neg _ = Id.refl
-  code_inj SignType.pos SignType.pos _ = Id.refl
-  code_inj _ _ p = tags_apart p tt
-
-  instance abbrev pub coded : Coded SignType
-  coded = record { code = code; inj = code_inj }
-
-  abbrev pub enum_list : List SignType
-  enum_list = [ SignType.zero, SignType.neg, SignType.pos ]
-
-  abbrev pub ctor_idx : (x : SignType) → ℕ
-  ctor_idx x = elim x [ SignType.zero ↦ 0 | SignType.neg ↦ 1 | SignType.pos ↦ 2 ]
-
-  pub enum_list_nodup : List.Nodup enum_list
-  enum_list_nodup =
-      unfold List.range List.range-loop in List.Nodup.of_map ctor_idx (List.Nodup.range {n = 3})
-
-  instance abbrev pub fintype : Fintype SignType
-  fintype = record {
-    elems = record {
-      val = Multiset.of_list enum_list;
-      nodup' = unfold Multiset.Nodupᵖ Multiset.of_list in enum_list_nodup;
-    };
-    complete' =
-        unfold Multiset.Nodupᵖ Multiset.of_list in
-        λ x. Finset.mem-mk.1 (Multiset.mem-coe.1 (List.mem_iff_get_elem?.1 (
-            ∣ (ctor_idx x,
-              out_eq ⦃c = Option.coded⦄ (
-                in_eq (elim x as (λ x. enum_list ⟬ ctor_idx x ⟭? ≡ some x) [
-                  | SignType.zero ↦ refl
-                  | SignType.neg ↦ refl
-                  | SignType.pos ↦ refl
-                ]))) ∣₁)));
-  }
-
-  instance abbrev pub decidable_eq : DecidableEq SignType
-  decidable_eq = DecidableEq.of_discrete hlevel
-
-  instance abbrev pub inhabited : Inhabited SignType
-  inhabited = record { default = SignType.zero }
-
-  instance abbrev pub has_zero : Zero SignType
-  has_zero = record { zero = SignType.zero }
-
-  instance abbrev pub has_one : One SignType
-  has_one = record { one = SignType.pos }
-
-  instance abbrev pub has_neg : Neg SignType
-  has_neg = record {
-    neg = λ s. elim s [
-      | SignType.zero ↦ SignType.zero
-      | SignType.neg ↦ SignType.pos
-      | SignType.pos ↦ SignType.neg
-    ];
-  }
-
-  pub zero-eq-zero : SignType.zero ≡ 𝟘
-  zero-eq-zero = refl
-
-  pub neg-eq-neg-one : SignType.neg ≡ - 𝟙
-  neg-eq-neg-one = refl
-
-  pub pos-eq-one : SignType.pos ≡ 𝟙
-  pos-eq-one = refl
-
-  pub trichotomy : (a : SignType) → a ≡ - 𝟙 ∨₁ a ≡ 𝟘 ∨₁ a ≡ 𝟙
-  trichotomy SignType.zero = or_inr (or_inl refl)
-  trichotomy SignType.neg = or_inl refl
-  trichotomy SignType.pos = or_inr (or_inr refl)
-
-  instance abbrev pub has_mul : Mul SignType
-  has_mul = record {
-    mul = λ x y. elim x [ SignType.zero ↦ SignType.zero | SignType.neg ↦ - y | SignType.pos ↦ y ];
-  }
-
-pub from SignType use
-    coded as SignType-coded, fintype as SignType-fintype, decidable_eq as SignType-decidable_eq,
-    inhabited as SignType-inhabited, has_zero as SignType-has_zero, has_one as SignType-has_one,
-    has_neg as SignType-has_neg, has_mul as SignType-has_mul
-
-pub mod SignType where
-  pub mod Le where
-    pub data Leᴰ : SignType → SignType → Type 0 where
-      of_negᴰ : (a : SignType) → Leᴰ SignType.neg a
-      zeroᴰ : Leᴰ SignType.zero SignType.zero
-      of_posᴰ : (a : SignType) → Leᴰ a SignType.pos
-
-  pub from Le use Leᴰ
-
-  unfoldable pub Leᵖ : SignType → SignType → Ω
-  Leᵖ a b = ⟪ Leᴰ a b ⟫
-
-  pub mod Le where
-    pub «open» {κ} : {a b : SignType} {Goal : Type κ} ⦃mGoal : Mere Goal⦄
-        → El (Leᵖ a b)
-        → (Leᴰ a b → Goal)
-        → Goal
-    unfolding Leᵖ
-    «open» = Prf.open
-
-  -- The less-than-or-equal relation on signs.
-  abbrev pub Le : SignType → SignType → Type 0
-  Le a b = El (Leᵖ a b)
-
-  pub mod Le where
-    pub close : {a b : SignType} → Leᴰ a b → Le a b
-    unfolding Leᵖ
-    close = prf
-
-    pub of_neg : (a : SignType) → Le SignType.neg a
-    unfolding Leᵖ
-    of_neg a = prf (of_negᴰ a)
-
-    pub zero : Le SignType.zero SignType.zero
-    unfolding Leᵖ
-    zero = prf zeroᴰ
-
-    pub of_pos : (a : SignType) → Le a SignType.pos
-    unfolding Leᵖ
-    of_pos a = prf (of_posᴰ a)
-
-  instance abbrev pub has_le : Root.Le SignType
-  has_le = record { le = Leᵖ }
-
-  pub decidable_le-zero-le-zero : SignType.zero ≤ SignType.zero
-  unfolding ◌≤ᵖ◌
-  decidable_le-zero-le-zero = Le.zero
-
-  pub decidable_le-not-zero-le-neg : ¬ SignType.zero ≤ SignType.neg
-  unfolding ◌≤ᵖ◌
-  decidable_le-not-zero-le-neg a = Le.open a go
-    where
-      go : Leᴰ SignType.zero SignType.neg → ⊥
-      go x = elim x [ ]
-
-  pub decidable_le-zero-le-pos : SignType.zero ≤ SignType.pos
-  unfolding ◌≤ᵖ◌
-  decidable_le-zero-le-pos = Le.of_pos SignType.zero
-
-  pub decidable_le-neg-le-zero : SignType.neg ≤ SignType.zero
-  unfolding ◌≤ᵖ◌
-  decidable_le-neg-le-zero = Le.of_neg SignType.zero
-
-  pub decidable_le-neg-le-neg : SignType.neg ≤ SignType.neg
-  unfolding ◌≤ᵖ◌
-  decidable_le-neg-le-neg = Le.of_neg SignType.neg
-
-  pub decidable_le-neg-le-pos : SignType.neg ≤ SignType.pos
-  unfolding ◌≤ᵖ◌
-  decidable_le-neg-le-pos = Le.of_neg SignType.pos
-
-  pub decidable_le-not-pos-le-zero : ¬ SignType.pos ≤ SignType.zero
-  unfolding ◌≤ᵖ◌
-  decidable_le-not-pos-le-zero a = Le.open a go
-    where
-      go : Leᴰ SignType.pos SignType.zero → ⊥
-      go x = elim x [ ]
-
-  pub decidable_le-not-pos-le-neg : ¬ SignType.pos ≤ SignType.neg
-  unfolding ◌≤ᵖ◌
-  decidable_le-not-pos-le-neg a = Le.open a go
-    where
-      go : Leᴰ SignType.pos SignType.neg → ⊥
-      go x = elim x [ ]
-
-  pub decidable_le-pos-le-pos : SignType.pos ≤ SignType.pos
-  unfolding ◌≤ᵖ◌
-  decidable_le-pos-le-pos = Le.of_pos SignType.pos
-
-  instance abbrev pub decidable_le : DecidableLe SignType
-  decidable_le a b = elim a as (λ a. Decidable (a ≤ᵖ b)) [
-    | SignType.zero ↦ elim b as (λ a. Decidable (SignType.zero ≤ᵖ a)) [
-      | SignType.zero ↦ Decidable.is_true decidable_le-zero-le-zero
-      | SignType.neg ↦ Decidable.is_false decidable_le-not-zero-le-neg
-      | SignType.pos ↦ Decidable.is_true decidable_le-zero-le-pos
-    ]
-    | SignType.neg ↦ elim b as (λ a. Decidable (SignType.neg ≤ᵖ a)) [
-      | SignType.zero ↦ Decidable.is_true decidable_le-neg-le-zero
-      | SignType.neg ↦ Decidable.is_true decidable_le-neg-le-neg
-      | SignType.pos ↦ Decidable.is_true decidable_le-neg-le-pos
-    ]
-    | SignType.pos ↦ elim b as (λ a. Decidable (SignType.pos ≤ᵖ a)) [
-      | SignType.zero ↦ Decidable.is_false decidable_le-not-pos-le-zero
-      | SignType.neg ↦ Decidable.is_false decidable_le-not-pos-le-neg
-      | SignType.pos ↦ Decidable.is_true decidable_le-pos-le-pos
-    ]
-  ]
-
-  pub comm_group_with_zero-one-mul : (a : SignType) → 𝟙 * a ≐ a
-  comm_group_with_zero-one-mul _ = in_refl
-
-  pub comm_group_with_zero-mul-one : (a : SignType) → a * 𝟙 ≐ a
-  comm_group_with_zero-mul-one a = in_eq (elim a as (λ a. a * 𝟙 ≡ a) [
-    | SignType.zero ↦ refl
-    | SignType.neg ↦ refl
-    | SignType.pos ↦ refl
-  ])
-
-  pub comm_group_with_zero-mul_assoc : (a b c : SignType) → a * b * c ≐ a * (b * c)
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  comm_group_with_zero-mul_assoc = dec (of_decide-eq-true refl)
-
-  pub comm_group_with_zero-mul_comm : (a b : SignType) → a * b ≐ b * a
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  comm_group_with_zero-mul_comm = dec (of_decide-eq-true refl)
-
-  pub comm_group_with_zero-zero-mul : (a : SignType) → 𝟘 * a ≐ 𝟘
-  comm_group_with_zero-zero-mul _ = in_refl
-
-  pub comm_group_with_zero-mul-zero : (a : SignType) → a * 𝟘 ≐ 𝟘
-  comm_group_with_zero-mul-zero a = in_eq (elim a as (λ a. a * 𝟘 ≡ 𝟘) [
-    | SignType.zero ↦ refl
-    | SignType.neg ↦ refl
-    | SignType.pos ↦ refl
-  ])
-
-  pub comm_group_with_zero-to_nontrivial : Nontrivial SignType
-  comm_group_with_zero-to_nontrivial =
-      Nontrivial.mk (in_ex 𝟘 (in_ex 𝟙 (in_all λ a. cc only (sym (out_eq a)))))
-
-  pub comm_group_with_zero-inv-zero : 𝟘 {α = SignType} ≐ 𝟘
-  comm_group_with_zero-inv-zero = in_refl
-
-  pub comm_group_with_zero-mul-inv_cancel : (a : SignType) → a ≢ 𝟘 → a * a ≐ 𝟙
-  comm_group_with_zero-mul-inv_cancel a ha = in_eq (
-      (elim a as (λ t. a ≡ t → a * a ≡ 𝟙) [
-        | SignType.zero ↦ λ h.
-            _
-            ≡⟨ (λ i. h i * h i) ⟩ SignType.zero * SignType.zero
-            ≡⟨ absurd (subst (◌≢ 𝟘) h ha refl) ⟩ 𝟙 ∎
-        | SignType.neg ↦ λ h i. h i * h i
-        | SignType.pos ↦ λ h i. h i * h i
-      ])
-        refl)
-
-  -- We can define a `Field` instance on `SignType`, but it's not mathematically sensible,
-  -- so we only define the `CommGroupWithZero`.
-  instance abbrev pub comm_group_with_zero : CommGroupWithZero SignType
-  comm_group_with_zero =
-      CommGroupWithZero.of_defaults comm_group_with_zero-mul_assoc comm_group_with_zero-one-mul
-        comm_group_with_zero-mul-one comm_group_with_zero-mul_comm comm_group_with_zero-zero-mul
-        comm_group_with_zero-mul-zero ⦃invG₀ = record { inv = id }⦄
-        ⦃ntG₀ = comm_group_with_zero-to_nontrivial⦄ comm_group_with_zero-inv-zero
-        comm_group_with_zero-mul-inv_cancel
-
-  pub linear_order-le_refl : (a : SignType) → a ≤ a
-  unfolding ◌≤ᵖ◌
-  linear_order-le_refl = elim [
-    | SignType.zero ↦ Le.zero
-    | SignType.neg ↦ Le.of_neg SignType.neg
-    | SignType.pos ↦ Le.of_pos SignType.pos
-  ]
-
-  pub linear_order-le_trans : (a b c : SignType) → a ≤ b → b ≤ c → a ≤ c
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  linear_order-le_trans =
-      let instance i =
-        Fintype.decidable_forall_fintype {α = SignType}
-          {p = λ a. ∀₂ᵖ λ b c. a ≤ᵖ b →ᵖ b ≤ᵖ c →ᵖ a ≤ᵖ c}
-          ⦃dp = λ a.
-            Fintype.decidable_forall_fintype
-              ⦃dp = λ b.
-                Fintype.decidable_forall_fintype
-                  ⦃dp = λ c.
-                    forall_prop_decidable (λ _. b ≤ᵖ c →ᵖ a ≤ᵖ c)
-                      ⦃hP = λ _. forall_prop_decidable λ _. a ≤ᵖ c⦄⦄⦄⦄ in
-      dec (of_decide-eq-true refl)
-
-  pub linear_order-le_antisymm : (a b : SignType) → a ≤ b → b ≤ a → a ≐ b
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  linear_order-le_antisymm = dec (
-      of_decide-eq-true
-        ⦃dp = Fintype.decidable_forall_fintype
-          ⦃dp = λ _.
-            Fintype.decidable_forall_fintype
-              ⦃dp = λ _. forall_prop_decidable _ ⦃hP = λ _. forall_prop_decidable _⦄⦄⦄⦄
-        refl)
-
-  pub linear_order-le_total : (a b : SignType) → El (a ≤ᵖ b ∨ᵖ b ≤ᵖ a)
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  linear_order-le_total = dec (of_decide-eq-true refl)
-
-  instance abbrev pub linear_order : LinearOrder SignType
-  linear_order =
-      LinearOrder.of_defaults linear_order-le_refl linear_order-le_trans linear_order-le_antisymm
-        linear_order-le_total decidable_le
-
-  instance abbrev pub bounded_order : BoundedOrder SignType
-  bounded_order = record {
-    to_order_top = record { to_top = record { top = 𝟙 }; le_top' = unfold ◌≤ᵖ◌ in Le.of_pos };
-    to_order_bot = record { to_bot = record { bot = - 𝟙 }; bot_le' = unfold ◌≤ᵖ◌ in Le.of_neg };
-  }
-
-  pub has_distrib_neg-neg-mul : (x y : SignType) → - x * y ≐ - (x * y)
-  has_distrib_neg-neg-mul SignType.zero _ = in_refl
-  has_distrib_neg-neg-mul SignType.neg SignType.zero = in_refl
-  has_distrib_neg-neg-mul SignType.neg SignType.neg = in_refl
-  has_distrib_neg-neg-mul SignType.neg SignType.pos = in_refl
-  has_distrib_neg-neg-mul SignType.pos _ = in_refl
-
-  pub has_distrib_neg-mul-neg : (x y : SignType) → x * - y ≐ - (x * y)
-  has_distrib_neg-mul-neg = elim [
-    | SignType.zero ↦ λ _. in_refl
-    | SignType.neg ↦ λ _. in_refl
-    | SignType.pos ↦ λ _. in_refl
-  ]
-
-  instance abbrev pub has_distrib_neg : HasDistribNeg SignType
-  has_distrib_neg = record {
-    to_involutive_neg = record {
-      to_neg = has_neg;
-      neg_neg' =
-          unfold law in
-          λ x. in_eq (elim x as (λ x. - - x ≡ x) [
-            | SignType.zero ↦ refl
-            | SignType.neg ↦ refl
-            | SignType.pos ↦ refl
-          ]);
-    };
-    neg_mul' = has_distrib_neg-neg-mul;
-    mul_neg' = has_distrib_neg-mul-neg;
-  }
-
-  -- `SignType` is equivalent to `Fin 3`.
-  unfoldable pub fin3_equiv : SignType ≃* Fin 3
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  fin3_equiv = record {
-    to_equiv = Equiv.mk f g (in_all li) (in_all λ a. ri a.val (Fin.law a));
-    map_mul'' = mm;
-  }
-    where
-      no : (x : ℕ) → ¬ (suc (suc (suc x)) < 3)
-      no x = omega nat_arith
-
-      f : SignType → Fin 3
-      f a = elim a as (λ _. Fin 3) [
-        | SignType.zero ↦ Fin.mk 0 (Nat.zero-lt-succ 2)
-        | SignType.neg ↦ Fin.mk 2 (Nat.lt-add-one 2)
-        | SignType.pos ↦ Fin.mk 1 (omega nat_arith)
-      ]
-
-      g : Fin 3 → SignType
-      g a =
-          (elim a.val as (λ x. x < 3 → SignType) [
-            | zero ↦ λ _. 𝟘
-            | suc x ↦ λ is_lt.
-                (elim x as (λ x. suc x < 3 → SignType) [
-                  | zero ↦ λ _. 𝟙
-                  | suc x ↦ λ is_lt.
-                      (elim x as (λ x. suc (suc x) < 3 → SignType) [
-                        | zero ↦ λ _. - 𝟙
-                        | suc x ↦ λ is_lt. False.elim (absurd (no x is_lt))
-                      ])
-                        is_lt
-                ])
-                  is_lt
-          ])
-            (Fin.law a)
-
-      li : (a : SignType) → g (f a) ≐ a
-      li SignType.zero = in_refl
-      li SignType.neg = in_refl
-      li SignType.pos = in_refl
-
-      ri : (n : ℕ) (h : n < 3) → f (g (Fin.mk n h)) ≐ Fin.mk n h
-      ri zero h = in_refl
-      ri (suc zero) h = in_refl
-      ri (suc (suc zero)) h = in_refl
-      ri (suc (suc (suc n))) h = absurd (no n h)
-
-      mm : (a b : SignType) → f (a * b) ≐ f a * f b
-      mm SignType.zero SignType.zero = in_refl
-      mm SignType.zero SignType.neg = in_refl
-      mm SignType.zero SignType.pos = in_refl
-      mm SignType.neg SignType.zero = in_refl
-      mm SignType.neg SignType.neg = in_refl
-      mm SignType.neg SignType.pos = in_refl
-      mm SignType.pos SignType.zero = in_refl
-      mm SignType.pos SignType.neg = in_refl
-      mm SignType.pos SignType.pos = in_refl
-
-  pub nonneg_iff : {a : SignType} → 𝟘 ≤ a ↔ a ≡ 𝟘 ∨₁ a ≡ 𝟙
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  nonneg_iff {a} =
-      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). 𝟘 ≤ᵖ a ↔ᵖ a ≡ᵖ 𝟘 ∨ᵖ a ≡ᵖ 𝟙} refl ⬝ a)
-
-  pub nonneg_iff_ne-neg-one : {a : SignType} → 𝟘 ≤ a ↔ a ≢ - 𝟙
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  nonneg_iff_ne-neg-one {a} =
-      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). 𝟘 ≤ᵖ a ↔ᵖ a ≢ᵖ - 𝟙} refl ⬝ a)
-
-  pub neg-one-lt_iff : {a : SignType} → - 𝟙 < a ↔ 𝟘 ≤ a
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  neg-one-lt_iff {a} =
-      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). - 𝟙 <ᵖ a ↔ᵖ 𝟘 ≤ᵖ a} refl ⬝ a)
-
-  pub nonpos_iff : {a : SignType} → a ≤ 𝟘 ↔ a ≡ - 𝟙 ∨₁ a ≡ 𝟘
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  nonpos_iff {a} =
-      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). a ≤ᵖ 𝟘 ↔ᵖ a ≡ᵖ - 𝟙 ∨ᵖ a ≡ᵖ 𝟘} refl ⬝ a)
-
-  pub nonpos_iff_ne-one : {a : SignType} → a ≤ 𝟘 ↔ a ≢ 𝟙
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  nonpos_iff_ne-one {a} =
-      dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). a ≤ᵖ 𝟘 ↔ᵖ a ≢ᵖ 𝟙} refl ⬝ a)
-
-  pub lt-one_iff : {a : SignType} → a < 𝟙 ↔ a ≤ 𝟘
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  lt-one_iff {a} = dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). a <ᵖ 𝟙 ↔ᵖ a ≤ᵖ 𝟘} refl ⬝ a)
-
-  pub neg_iff : {a : SignType} → a < 𝟘 ↔ a ≡ - 𝟙
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  neg_iff {a} = dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). a <ᵖ 𝟘 ↔ᵖ a ≡ᵖ - 𝟙} refl ⬝ a)
-
-  pub le-neg-one_iff : {a : SignType} → a ≤ - 𝟙 ↔ a ≡ - 𝟙
-  le-neg-one_iff = le-bot_iff
-
-  pub pos_iff : {a : SignType} → 𝟘 < a ↔ a ≡ 𝟙
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  pos_iff {a} = dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). 𝟘 <ᵖ a ↔ᵖ a ≡ᵖ 𝟙} refl ⬝ a)
-
-  pub one-le_iff : {a : SignType} → 𝟙 ≤ a ↔ a ≡ 𝟙
-  one-le_iff = top-le_iff
-
-  pub neg-one-le : (a : SignType) → - 𝟙 ≤ a
-  neg-one-le a = bot-le
-
-  pub le-one : (a : SignType) → a ≤ 𝟙
-  le-one a = le-top
-
-  pub not-lt-neg-one : (a : SignType) → ¬ a < - 𝟙
-  not-lt-neg-one a = not-lt-bot
-
-  pub not-one-lt : (a : SignType) → ¬ 𝟙 < a
-  not-one-lt a = not-top-lt
-
-  pub self_eq-neg_iff : {a : SignType} → a ≡ - a ↔ a ≡ 𝟘
-  self_eq-neg_iff = grind of_decide-eq-true
-
-  pub neg-eq_self_iff : {a : SignType} → - a ≡ a ↔ a ≡ 𝟘
-  neg-eq_self_iff = grind of_decide-eq-true
-
-  pub neg-eq-zero_iff : {a : SignType} → - a ≡ 𝟘 ↔ a ≡ 𝟘
-  neg-eq-zero_iff = grind of_decide-eq-true
-
-  pub neg-eq-zero_iffᵖ : {a : SignType} → - a ≡ᵖ 𝟘 ≡ a ≡ᵖ 𝟘
-  neg-eq-zero_iffᵖ {a} = eqv (neg-eq-zero_iff {a = a})
-
-  pub neg-one-lt-one : - 𝟙 {α = SignType} < 𝟙
-  neg-one-lt-one = bot-lt-top
-
-  pub neg-le-neg_iff : {a b : SignType} → - a ≤ - b ↔ b ≤ a
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  neg-le-neg_iff {a} {b} =
-      dec_iff (of_decide-eq-true {p = ∀₂ᵖ λ (a b : SignType). - a ≤ᵖ - b ↔ᵖ b ≤ᵖ a} refl ⬝ a ⬝ b)
-
-  pub neg-lt-neg_iff : {a b : SignType} → - a < - b ↔ b < a
-  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
-  neg-lt-neg_iff {a} {b} =
-      dec_iff (of_decide-eq-true {p = ∀₂ᵖ λ (a b : SignType). - a <ᵖ - b ↔ᵖ b <ᵖ a} refl ⬝ a ⬝ b)
-
-  -- Turn a `SignType` into zero, one, or minus one.
-  unfoldable pub cast {ℓ} :
-      {α : Type ℓ} ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃negα : Neg α⦄ → SignType → α
-  cast a = elim a [ SignType.zero ↦ 𝟘 | SignType.neg ↦ - 𝟙 | SignType.pos ↦ 𝟙 ]
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- Casting out of `SignType` respects composition with functions preserving `𝟘, 𝟙, - 𝟙`.
-    pub map-cast' {κ} :
-        ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃negα : Neg α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oneβ : One β⦄
-        ⦃negβ : Neg β⦄ ⦃zeroβ : Zero β⦄ (f : α → β) (h₁ : f 𝟙 ≡ 𝟙) (h₂ : f 𝟘 ≡ 𝟘)
-        (h₃ : f (- 𝟙) ≡ - 𝟙) (s : SignType)
-        → f (cast s) ≡ cast s
-    unfolding cast
-    map-cast' f h₁ h₂ h₃ s = go s
-      where
-        go : (t : SignType) → f (cast t) ≡ cast t
-        go SignType.zero = h₂
-        go SignType.neg = h₃
-        go SignType.pos = h₁
-
-    -- Casting out of `SignType` respects composition with suitable bundled homomorphism types.
     pub map-cast {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃gα : AddGroupWithOne α⦄
-        ⦃oneβ : One β⦄ ⦃mβ : SubtractionMonoid β⦄ ⦃flF : FunLike F α β⦄
-        ⦃amhF : AddMonoidHomClass F α β⦄ ⦃ohF : OneHomClass F α β⦄ (f : F) (s : SignType)
-        → ⟦ f ⟧⟨ flF ⟩ (cast s) ≡ cast s
-    map-cast f s =
-        map-cast' (DFunLike.coe f) (map-one f) (map-zero f) (rw (map-neg f 𝟙, map-one f) refl) s
-
-    mod _ ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃negα : Neg α⦄ where
-      pub coe-zero : cast {α = α} 𝟘 ≡ 𝟘
-      unfolding cast
-      coe-zero = refl
-
-      pub coe-one : cast {α = α} 𝟙 ≡ 𝟙
-      unfolding cast
-      coe-one = refl
-
-      pub coe-neg-one : cast {α = α} (- 𝟙) ≡ - 𝟙
-      unfolding cast
-      coe-neg-one = refl
-
-    pub coe-neg :
-        ⦃oneα : One α⦄ ⦃mα : SubtractionMonoid α⦄ (s : SignType) → cast {α = α} (- s) ≡ - cast s
-    unfolding cast
-    coe-neg s = go s
-      where
-        go : (t : SignType) → cast (- t) ≡ - cast {α = α} t
-        go SignType.zero = sym neg-zero
-        go SignType.neg = sym (neg-neg 𝟙)
-        go SignType.pos = refl
-
-    -- The sign of an element is 1 if it's positive, -1 if negative, 0 otherwise.
-    unfoldable pub sign : ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLt α⦄ → α →o SignType
-    sign = record {
-      to_fun = λ a. if 𝟘 <ᵖ a then 𝟙 else if a <ᵖ 𝟘 then - 𝟙 else 𝟘;
-      monotone'' =
-          unfold ◌≤ᵖ◌ in
-          Monotone.fold λ a b h.
-            by_em (𝟘 < b) (λ h₂. rw (ite-eq_left h₂) (Le.of_pos _))
-              λ h₂.
-                rw (ite-eq_right h₂, ite-eq_right λ h₁. h₂ (lt_of_lt_of_le h₁ h))
-                  (by_em (a < 𝟘) (λ h₃. rw (ite-eq_left h₃) (Le.of_neg _))
-                    λ h₃.
-                      rw (ite-eq_right h₃, ite-eq_right λ h₄. h₃ (lt_of_le_of_lt h h₄))
-                        (le_refl {α = SignType} _));
-    }
-
-    abbrev pub sign· : ⦃oα : Preorder α⦄ ⦃zeroα : Zero α⦄ ⦃dα : DecidableLt α⦄ → α → SignType
-    sign· a = ⟦ sign ⟧ a
-
-pub from SignType use
-    has_le as SignType-has_le, decidable_le as SignType-decidable_le,
-    comm_group_with_zero as SignType-comm_group_with_zero, linear_order as SignType-linear_order,
-    bounded_order as SignType-bounded_order, has_distrib_neg as SignType-has_distrib_neg
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLt α⦄ where
-  pub sign_apply : {a : α} → SignType.sign· a ≡ (if 𝟘 <ᵖ a then 𝟙 else if a <ᵖ 𝟘 then - 𝟙 else 𝟘)
-  unfolding DFunLike.coe SignType.sign
-  sign_apply = refl
-
-  pub sign-zero : SignType.sign· (𝟘 {α = α}) ≡ 𝟘
-  unfolding DFunLike.coe SignType.sign
-  sign-zero = of_true (simp (lt_self_iff_falseᵖ, ite-eq_right_of_eq-false, logicᵖ))
-
-  pub sign-pos : {a : α} (ha : 𝟘 < a) → SignType.sign· a ≡ 𝟙
-  sign-pos ha = search (sign_apply, ite-eq_left)
-
-  pub sign-neg : {a : α} (ha : a < 𝟘) → SignType.sign· a ≡ - 𝟙
-  sign-neg ha = rw (sign_apply, ite-eq_right (lt_asymm ha), ite-eq_left ha) refl
-
-  pub sign-eq-one_iff : {a : α} → SignType.sign· a ≡ 𝟙 ↔ 𝟘 < a
-  sign-eq-one_iff {a} =
-      (λ h. Decidable.by_contradiction λ hn.
-          let h1 = rw (sign_apply, ite-eq_right hn) at h in
-          by_em (El (a <ᵖ 𝟘))
-            (λ p. absurd (out_false (no_confusion_of_nat code (rw (ite-eq_left p) at h1))))
-            λ p. absurd (out_false (no_confusion_of_nat code (rw (ite-eq_right p) at h1))),
-        sign-pos)
-    where
-      code : SignType → ℕ
-      code SignType.zero = 0
-      code SignType.neg = 1
-      code SignType.pos = 2
-
-  pub sign-eq-one_iffᵖ : {a : α} → SignType.sign· a ≡ᵖ 𝟙 ≡ 𝟘 <ᵖ a
-  sign-eq-one_iffᵖ {a} = eqv (sign-eq-one_iff {a = a})
-
-  pub sign-eq-neg-one_iff : {a : α} → SignType.sign· a ≡ - 𝟙 ↔ a < 𝟘
-  sign-eq-neg-one_iff {a} =
-      (λ h. Decidable.by_contradiction λ hn.
-          let h1 = rw sign_apply at h in
-          by_em (El (𝟘 <ᵖ a))
-            (λ p. absurd (out_false (no_confusion_of_nat code (rw (ite-eq_left p) at h1))))
-            λ p. absurd (out_false
-                (no_confusion_of_nat code (rw (ite-eq_right p, ite-eq_right hn) at h1))),
-        sign-neg)
-    where
-      code : SignType → ℕ
-      code SignType.zero = 0
-      code SignType.neg = 1
-      code SignType.pos = 2
-
-  pub sign-eq-neg-one_iffᵖ : {a : α} → SignType.sign· a ≡ᵖ - 𝟙 ≡ a <ᵖ 𝟘
-  sign-eq-neg-one_iffᵖ {a} = eqv (sign-eq-neg-one_iff {a = a})
-
-pub mod StrictMono where
-  -- `SignType.sign` respects strictly monotone zero-preserving maps.
-  pub sign-comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oα : LinearOrder α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃zeroβ : Zero β⦄ ⦃oβ : Preorder β⦄ ⦃dβ : DecidableLt β⦄
-      ⦃flF : FunLike F α β⦄ ⦃zhF : ZeroHomClass F α β⦄ {f : F} (hf : StrictMono ⟦ f ⟧⟨ flF ⟩)
-      (a : α)
-      → SignType.sign· (⟦ f ⟧⟨ flF ⟩ a) ≡ SignType.sign· a
-  unfolding DFunLike.coe SignType.sign
-  sign-comp ⦃flF⦄ {f} hf a =
-      ite_congr {y = if ⟦ f ⟧⟨ flF ⟩ a <ᵖ 𝟘 then - 𝟙 else 𝟘} (propext l1) (λ _. refl)
-        λ _. ite_congr {y = 𝟘} (propext l2) (λ _. refl) λ _. refl
-    where
-      l1 : 𝟘 < ⟦ f ⟧⟨ flF ⟩ a ↔ 𝟘 < a
-      l1 = rw (map-zero f) at (lt_iff_lt hf {a = 𝟘} {b = a})
-
-      l2 : ⟦ f ⟧⟨ flF ⟩ a < 𝟘 ↔ a < 𝟘
-      l2 = rw (map-zero f) at (lt_iff_lt hf {a = a} {b = 𝟘})
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  mod _ ⦃zeroα : Zero α⦄ ⦃oα : LinearOrder α⦄ where
-    pub sign-eq-zero_iff : {a : α} → SignType.sign· a ≡ 𝟘 ↔ a ≡ 𝟘
-    sign-eq-zero_iff {a} =
-        (λ h.
-            let h1 = rw sign_apply at h in
-            by_em (El (𝟘 <ᵖ a))
-              (λ p. absurd (out_false (no_confusion_of_nat code (rw (ite-eq_left p) at h1))))
-              λ p.
-                by_em (El (a <ᵖ 𝟘))
-                  (λ q. absurd (out_false
-                      (no_confusion_of_nat code (rw (ite-eq_right p, ite-eq_left q) at h1))))
-                  λ q. eq_of_le_of_not-lt (le_of_not-gt p) q,
-          λ e. rw e sign-zero)
-      where
-        code : SignType → ℕ
-        code SignType.zero = 0
-        code SignType.neg = 1
-        code SignType.pos = 2
-
-    pub sign-ne-zero : {a : α} → SignType.sign· a ≢ 𝟘 ↔ a ≢ 𝟘
-    sign-ne-zero = simp sign-eq-zero_iff Iff.rfl
-
-    pub sign_nonneg_iff : {a : α} → 𝟘 ≤ SignType.sign· a ↔ 𝟘 ≤ a
-    sign_nonneg_iff {a} =
-        or_elim (lt_trichotomy 𝟘 a) (λ h. rw (sign-pos h) (λ _. le_of_lt h, λ _. SignType.le-one 𝟘))
-          λ r.
-            or_elim r (λ h. rw (← h, sign-zero) (λ _. Std.le_refl _, λ _. Std.le_refl _))
-              λ h.
-                rw (sign-neg h)
-                  (λ x. absurd (out_false (
-                        no_confusion_of_nat
-                          (λ s. elim s [ SignType.zero ↦ 0 | SignType.neg ↦ 1 | SignType.pos ↦ 2 ])
-                          (SignType.le-neg-one_iff.0 x))),
-                    λ x. absurd (not-le_of_gt h x))
-
-    pub sign_nonpos_iff : {a : α} → SignType.sign· a ≤ 𝟘 ↔ a ≤ 𝟘
-    sign_nonpos_iff {a} =
-        or_elim (lt_trichotomy 𝟘 a)
-          (λ h.
-            rw (sign-pos h) (λ x. absurd (zero-ne-one ⦃h = NeZero.one⦄ (SignType.one-le_iff.0 x)),
-              λ x. absurd (not-le_of_gt h x)))
-          λ r.
-            or_elim r (λ h. rw (← h, sign-zero) (λ _. Std.le_refl _, λ _. Std.le_refl _))
-              λ h. rw (sign-neg h) (λ _. le_of_lt h, λ _. SignType.neg-one-le 𝟘)
-
-    pub sign-eq-zero_iffᵖ : {a : α} → SignType.sign· a ≡ᵖ 𝟘 ≡ a ≡ᵖ 𝟘
-    sign-eq-zero_iffᵖ {a} = eqv (sign-eq-zero_iff {a = a})
-
+    pub map-cast' {κ} :
+    pub of_neg : (a : SignType) → Le SignType.neg a
+    pub of_pos : (a : SignType) → Le a SignType.pos
     pub sign-eq-sign-or-eq-neg : {a b : α} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘)
-        → SignType.sign· a ≡ SignType.sign· b ∨₁ SignType.sign· a ≡ - SignType.sign· b
+    pub sign-eq-zero_iff : {a : α} → SignType.sign· a ≡ 𝟘 ↔ a ≡ 𝟘
+    pub sign-eq-zero_iffᵖ : {a : α} → SignType.sign· a ≡ᵖ 𝟘 ≡ a ≡ᵖ 𝟘
+    pub sign-ne-zero : {a : α} → SignType.sign· a ≢ 𝟘 ↔ a ≢ 𝟘
+    pub sign_nonneg_iff : {a : α} → 𝟘 ≤ SignType.sign· a ↔ 𝟘 ≤ a
+    pub sign_nonpos_iff : {a : α} → SignType.sign· a ≤ 𝟘 ↔ a ≤ 𝟘
+    pub zero : Le SignType.zero SignType.zero
+    pub «open» {κ} : {a b : SignType} {Goal : Type κ} ⦃mGoal : Mere Goal⦄
+    SemilatticeInf-to_partial_order, StrictMono, bot-le, bot-lt-top, eq_of_le_of_not-lt,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubtractionMonoid,
+    sign = record {
     sign-eq-sign-or-eq-neg {a} {b} ha hb =
-        or_elim (pm (⟦ SignType.sign {α = α} ⟧ a) λ e. ha (sign-eq-zero_iff.0 e))
-          (λ x.
-            or_elim (pm (⟦ SignType.sign {α = α} ⟧ b) λ e. hb (sign-eq-zero_iff.0 e))
-              (λ y. or_inl (x ∙ sym y)) λ y. or_inr (x ∙ ap (λ z. - z) (sym y)))
-          λ x.
-            or_elim (pm (⟦ SignType.sign {α = α} ⟧ b) λ e. hb (sign-eq-zero_iff.0 e))
-              (λ y. or_inr (
-                x
-                ∙ sym (neg-neg ⦃inG = AlgebraRing.HasDistribNeg-to_involutive_neg⦄ 𝟙)
-                ∙ ap (λ z. - z) (sym y)))
-              λ y. or_inl (x ∙ sym y)
-      where
-        pm : (s : SignType) → s ≢ 𝟘 → s ≡ - 𝟙 ∨₁ s ≡ 𝟙
-        pm s n = or_elim (SignType.trichotomy s) or_inl λ r. or_elim r (λ z. absurd (n z)) or_inr
-
-  pub sign-one :
-      ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄ ⦃dα : DecidableLt α⦄
-      ⦃ntα : Nontrivial α⦄
-      → SignType.sign· (𝟙 {α = α}) ≡ 𝟙
-  sign-one = search (sign-pos, zero-lt-one, NeZero.one)
-
-pub mod Left where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ ⦃gα : AddGroup α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLt α⦄ where
-      pub sign-neg :
-          ⦃alsmα : AddLeftStrictMono α⦄ (a : α) → SignType.sign· (- a) ≡ - SignType.sign· a
-      sign-neg a =
-          by_em (a < 𝟘)
-            (λ h.
-              rw (sign-pos (Left.neg-pos_iff.1 h), Up.Defs.sign-neg h)
-                (sym (neg-neg ⦃inG = AlgebraRing.HasDistribNeg-to_involutive_neg⦄ 𝟙)))
-            λ n1.
-              by_em (𝟘 < a) (λ h'. rw (Up.Defs.sign-neg (Left.neg-neg_iff.1 h'), sign-pos h') refl)
-                λ n2.
-                  rw (sign_apply, sign_apply, ite-eq_right λ x. n1 (Left.neg-pos_iff.0 x),
-                      ite-eq_right λ x. n2 (Left.neg-neg_iff.0 x), ite-eq_right n2, ite-eq_right n1)
-                    (sym (
-                      neg-zero
-                        ⦃nzG = MulZeroClass.neg_zero_class
-                          ⦃mzα = MulZeroOneClass.to_mul_zero_class⦄⦄))
-
-pub mod Right where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ ⦃gα : AddGroup α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLt α⦄ where
-      pub sign-neg :
-          ⦃arsmα : AddRightStrictMono α⦄ (a : α) → SignType.sign· (- a) ≡ - SignType.sign· a
-      sign-neg a =
-          by_em (𝟘 < a) (λ h. rw (sign-pos h, Up.Defs.sign-neg (Right.neg-neg_iff.1 h)) refl)
-            λ p.
-              by_em (a < 𝟘)
-                (λ q.
-                  rw (Up.Defs.sign-neg q, sign-pos (Right.neg-pos_iff.1 q))
-                    (sym (neg-neg ⦃inG = AlgebraRing.HasDistribNeg-to_involutive_neg⦄ 𝟙)))
-                λ q.
-                  rw (sign_apply, sign_apply, ite-eq_right λ r. q (Right.neg-pos_iff.0 r),
-                      ite-eq_right λ r. p (Right.neg-neg_iff.0 r), ite-eq_right p, ite-eq_right q)
-                    (sym (
-                      neg-zero
-                        ⦃nzG = MulZeroClass.neg_zero_class
-                          ⦃mzα = MulZeroOneClass.to_mul_zero_class⦄⦄))
-
-pub mod Int where
-  pub sign-eq-sign : (n : ℤ) → sign n ≡ SignType.cast (SignType.sign· n)
-  unfolding computes SignType.cast
-  sign-eq-sign n =
-      cases_on {motive = λ x. sign x ≡ SignType.cast (SignType.sign· x)} n
-        (elim [
-          | zero ↦ simp sign-zero
-          | suc n ↦ simp (sign-pos (rw (add-eq-rec (ℕ↑ n) (# 1)) at (succ-of_nat-pos n)))
-        ])
-        λ a. simp (sign-neg (neg_succ-lt-zero a))
-
--- ── rulesets
-pub ruleset simps = (sign-pos, SignType.one-le_iff, sign-zero, sign-neg, SignType.coe-neg,
+    sign-eq-zero_iff {a} =
+    sign-eq-zero_iffᵖ {a} = eqv (sign-eq-zero_iff {a = a})
+    sign-ne-zero = simp sign-eq-zero_iff Iff.rfl
+    sign_nonneg_iff {a} =
+    sign_nonpos_iff {a} =
+    SignType.coe-neg-one)
+    SignType.coe-one, SignType.coe-zero, SignType.neg-le-neg_iff, SignType.self_eq-neg_iff,
+    SignType.le-neg-one_iff, sign_nonneg_iff, SignType.neg-eq-zero_iff, SignType.neg-eq-zero_iffᵖ,
+    SignType.neg-lt-neg_iff, sign-eq-zero_iff, sign-eq-zero_iffᵖ, SignType.neg-eq_self_iff,
     SignType.neg-one-le, sign_nonpos_iff, SignType.not-lt-neg-one, SignType.not-one-lt,
     SignType.pos_iff, SignType.neg-one-lt-one, SignType.neg_iff, SignType.le-one,
-    SignType.neg-lt-neg_iff, sign-eq-zero_iff, sign-eq-zero_iffᵖ, SignType.neg-eq_self_iff,
-    SignType.le-neg-one_iff, sign_nonneg_iff, SignType.neg-eq-zero_iff, SignType.neg-eq-zero_iffᵖ,
-    SignType.coe-one, SignType.coe-zero, SignType.neg-le-neg_iff, SignType.self_eq-neg_iff,
-    SignType.coe-neg-one)
+    sign· a = ⟦ sign ⟧ a
+    SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid, ZeroHomClass, map-neg,
+    to_equiv = Equiv.mk f g (in_all li) (in_all λ a. ri a.val (Fin.law a));
+    to_involutive_neg = record {
+    to_order_bot = record { to_bot = record { bot = - 𝟙 }; bot_le' = unfold ◌≤ᵖ◌ in Le.of_neg };
+    to_order_top = record { to_top = record { top = 𝟙 }; le_top' = unfold ◌≤ᵖ◌ in Le.of_pos };
+    top-le_iff, if◌then◌else◌, ◌→o◌, ⟦◌⟧⟨◌⟩
+    unfoldable pub sign : ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLt α⦄ → α →o SignType
+    unfolding cast
+    unfolding cast
+    unfolding Leᵖ
+    unfolding Leᵖ
+    unfolding Leᵖ
+    unfolding Leᵖ
+    unfolding Leᵖ
+    where
+    where
+    where
+    where
+    where
+    where
+    where
+    zero = prf zeroᴰ
+    | SignType.neg ↦ elim b as (λ a. Decidable (SignType.neg ≤ᵖ a)) [
+    | SignType.neg ↦ Le.of_neg SignType.neg
+    | SignType.neg ↦ refl
+    | SignType.neg ↦ refl
+    | SignType.neg ↦ λ _. in_refl
+    | SignType.pos ↦ elim b as (λ a. Decidable (SignType.pos ≤ᵖ a)) [
+    | SignType.pos ↦ Le.of_pos SignType.pos
+    | SignType.pos ↦ refl
+    | SignType.pos ↦ refl
+    | SignType.pos ↦ λ _. in_refl
+    | SignType.zero ↦ elim b as (λ a. Decidable (SignType.zero ≤ᵖ a)) [
+    | SignType.zero ↦ Le.zero
+    | SignType.zero ↦ refl
+    | SignType.zero ↦ refl
+    | SignType.zero ↦ λ _. in_refl
+    }
+    };
+    };
+    «open» = Prf.open
+    ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    𝟙, -◌, ◌*◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∎, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≢ᵖ◌,
+  -- `SignType.sign` respects strictly monotone zero-preserving maps.
+  -- `SignType` is equivalent to `Fin 3`.
+  -- so we only define the `CommGroupWithZero`.
+  -- The less-than-or-equal relation on signs.
+  -- Turn a `SignType` into zero, one, or minus one.
+  -- We can define a `Field` instance on `SignType`, but it's not mathematically sensible,
+  ]
+  ]
+  ]
+  ])
+  ])
+  abbrev pub code : SignType → V⁰ {0}
+  abbrev pub code_inj : (x y : SignType) → Prf (code x ≡ code y) → Id {0} SignType x y
+  abbrev pub ctor_idx : (x : SignType) → ℕ
+  abbrev pub enum_list : List SignType
+  abbrev pub Le : SignType → SignType → Type 0
+  bounded_order = record {
+  cast a = elim a [ SignType.zero ↦ 𝟘 | SignType.neg ↦ - 𝟙 | SignType.pos ↦ 𝟙 ]
+  code SignType.neg = ind_tag 1 ind_nil
+  code SignType.pos = ind_tag 2 ind_nil
+  code SignType.zero = ind_tag 0 ind_nil
+  code_inj _ _ p = tags_apart p tt
+  code_inj SignType.neg SignType.neg _ = Id.refl
+  code_inj SignType.pos SignType.pos _ = Id.refl
+  code_inj SignType.zero SignType.zero _ = Id.refl
+  coded = record { code = code; inj = code_inj }
+  comm_group_with_zero =
+  comm_group_with_zero-inv-zero = in_refl
+  comm_group_with_zero-mul-inv_cancel a ha = in_eq (
+  comm_group_with_zero-mul-one a = in_eq (elim a as (λ a. a * 𝟙 ≡ a) [
+  comm_group_with_zero-mul-zero a = in_eq (elim a as (λ a. a * 𝟘 ≡ 𝟘) [
+  comm_group_with_zero-mul_assoc = dec (of_decide-eq-true refl)
+  comm_group_with_zero-mul_comm = dec (of_decide-eq-true refl)
+  comm_group_with_zero-one-mul _ = in_refl
+  comm_group_with_zero-to_nontrivial =
+  comm_group_with_zero-zero-mul _ = in_refl
+  ctor_idx x = elim x [ SignType.zero ↦ 0 | SignType.neg ↦ 1 | SignType.pos ↦ 2 ]
+  decidable_eq = DecidableEq.of_discrete hlevel
+  decidable_le a b = elim a as (λ a. Decidable (a ≤ᵖ b)) [
+  decidable_le-neg-le-neg = Le.of_neg SignType.neg
+  decidable_le-neg-le-pos = Le.of_neg SignType.pos
+  decidable_le-neg-le-zero = Le.of_neg SignType.zero
+  decidable_le-not-pos-le-neg a = Le.open a go
+  decidable_le-not-pos-le-zero a = Le.open a go
+  decidable_le-not-zero-le-neg a = Le.open a go
+  decidable_le-pos-le-pos = Le.of_pos SignType.pos
+  decidable_le-zero-le-pos = Le.of_pos SignType.zero
+  decidable_le-zero-le-zero = Le.zero
+  enum_list = [ SignType.zero, SignType.neg, SignType.pos ]
+  enum_list_nodup =
+  fin3_equiv = record {
+  fintype = record {
+  has_distrib_neg = record {
+  has_distrib_neg-mul-neg = elim [
+  has_distrib_neg-neg-mul SignType.neg SignType.neg = in_refl
+  has_distrib_neg-neg-mul SignType.neg SignType.pos = in_refl
+  has_distrib_neg-neg-mul SignType.neg SignType.zero = in_refl
+  has_distrib_neg-neg-mul SignType.pos _ = in_refl
+  has_distrib_neg-neg-mul SignType.zero _ = in_refl
+  has_le = record { le = Leᵖ }
+  has_mul = record {
+  has_neg = record {
+  has_one = record { one = SignType.pos }
+  has_zero = record { zero = SignType.zero }
+  inhabited = record { default = SignType.zero }
+  instance abbrev pub bounded_order : BoundedOrder SignType
+  instance abbrev pub coded : Coded SignType
+  instance abbrev pub comm_group_with_zero : CommGroupWithZero SignType
+  instance abbrev pub decidable_eq : DecidableEq SignType
+  instance abbrev pub decidable_le : DecidableLe SignType
+  instance abbrev pub fintype : Fintype SignType
+  instance abbrev pub has_distrib_neg : HasDistribNeg SignType
+  instance abbrev pub has_le : Root.Le SignType
+  instance abbrev pub has_mul : Mul SignType
+  instance abbrev pub has_neg : Neg SignType
+  instance abbrev pub has_one : One SignType
+  instance abbrev pub has_zero : Zero SignType
+  instance abbrev pub inhabited : Inhabited SignType
+  instance abbrev pub linear_order : LinearOrder SignType
+  Le a b = El (Leᵖ a b)
+  le-neg-one_iff = le-bot_iff
+  le-one a = le-top
+  Leᵖ a b = ⟪ Leᴰ a b ⟫
+  linear_order =
+  linear_order-le_antisymm = dec (
+  linear_order-le_refl = elim [
+  linear_order-le_total = dec (of_decide-eq-true refl)
+  linear_order-le_trans =
+  lt-one_iff {a} = dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). a <ᵖ 𝟙 ↔ᵖ a ≤ᵖ 𝟘} refl ⬝ a)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ ⦃zeroα : Zero α⦄ ⦃oα : LinearOrder α⦄ where
+  neg : SignType
+  neg-eq-neg-one = refl
+  neg-eq-zero_iff = grind of_decide-eq-true
+  neg-eq-zero_iffᵖ {a} = eqv (neg-eq-zero_iff {a = a})
+  neg-eq_self_iff = grind of_decide-eq-true
+  neg-le-neg_iff {a} {b} =
+  neg-lt-neg_iff {a} {b} =
+  neg-one-le a = bot-le
+  neg-one-lt-one = bot-lt-top
+  neg-one-lt_iff {a} =
+  neg_iff {a} = dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). a <ᵖ 𝟘 ↔ᵖ a ≡ᵖ - 𝟙} refl ⬝ a)
+  nonneg_iff {a} =
+  nonneg_iff_ne-neg-one {a} =
+  nonpos_iff {a} =
+  nonpos_iff_ne-one {a} =
+  not-lt-neg-one a = not-lt-bot
+  not-one-lt a = not-top-lt
+  one-le_iff = top-le_iff
+  pos : SignType
+  pos-eq-one = refl
+  pos_iff {a} = dec_iff (of_decide-eq-true {p = ∀ᵖ λ (a : SignType). 𝟘 <ᵖ a ↔ᵖ a ≡ᵖ 𝟙} refl ⬝ a)
+  pub comm_group_with_zero-inv-zero : 𝟘 {α = SignType} ≐ 𝟘
+  pub comm_group_with_zero-mul-inv_cancel : (a : SignType) → a ≢ 𝟘 → a * a ≐ 𝟙
+  pub comm_group_with_zero-mul-one : (a : SignType) → a * 𝟙 ≐ a
+  pub comm_group_with_zero-mul-zero : (a : SignType) → a * 𝟘 ≐ 𝟘
+  pub comm_group_with_zero-mul_assoc : (a b c : SignType) → a * b * c ≐ a * (b * c)
+  pub comm_group_with_zero-mul_comm : (a b : SignType) → a * b ≐ b * a
+  pub comm_group_with_zero-one-mul : (a : SignType) → 𝟙 * a ≐ a
+  pub comm_group_with_zero-to_nontrivial : Nontrivial SignType
+  pub comm_group_with_zero-zero-mul : (a : SignType) → 𝟘 * a ≐ 𝟘
+  pub decidable_le-neg-le-neg : SignType.neg ≤ SignType.neg
+  pub decidable_le-neg-le-pos : SignType.neg ≤ SignType.pos
+  pub decidable_le-neg-le-zero : SignType.neg ≤ SignType.zero
+  pub decidable_le-not-pos-le-neg : ¬ SignType.pos ≤ SignType.neg
+  pub decidable_le-not-pos-le-zero : ¬ SignType.pos ≤ SignType.zero
+  pub decidable_le-not-zero-le-neg : ¬ SignType.zero ≤ SignType.neg
+  pub decidable_le-pos-le-pos : SignType.pos ≤ SignType.pos
+  pub decidable_le-zero-le-pos : SignType.zero ≤ SignType.pos
+  pub decidable_le-zero-le-zero : SignType.zero ≤ SignType.zero
+  pub enum_list_nodup : List.Nodup enum_list
+  pub from Le use Leᴰ
+  pub from mathlib.Algebra.Arithmetic.Int use cases_on
+  pub from mathlib.Algebra.Arithmetic.IntOrder use neg_succ-lt-zero, succ-of_nat-pos
+  pub from mathlib.Algebra.Order.Group.Unbundled.Basic.Left use neg-neg_iff, neg-pos_iff
+  pub from mathlib.Algebra.Order.Group.Unbundled.Basic.Right use neg-neg_iff, neg-pos_iff
+  pub from mathlib.Base.Int.Int use add-eq-rec, sign
+  pub from mathlib.Base.Lemmas.False use «elim»
+  pub from mathlib.Base.Mere.Prf use «open»
+  pub from mathlib.Core.Core.Decidable use by_contradiction
+  pub from mathlib.Core.Data.List.Basic.List use Nodup
+  pub from mathlib.Core.Data.List.Lemmas.List use mem_iff_get_elem?
+  pub from mathlib.Core.Prelude.Decidable use is_false, is_true
+  pub from mathlib.Core.Prelude.DecidableEq use of_discrete
+  pub from mathlib.Data.Finset.Defs.Finset use mem-mk
+  pub from mathlib.Order.Monotone.Basic.StrictMono use lt_iff_lt
+  pub from mathlib.Prelude.Base use Le
+  pub has_distrib_neg-mul-neg : (x y : SignType) → x * - y ≐ - (x * y)
+  pub has_distrib_neg-neg-mul : (x y : SignType) → - x * y ≐ - (x * y)
+  pub le-neg-one_iff : {a : SignType} → a ≤ - 𝟙 ↔ a ≡ - 𝟙
+  pub le-one : (a : SignType) → a ≤ 𝟙
+  pub linear_order-le_antisymm : (a b : SignType) → a ≤ b → b ≤ a → a ≐ b
+  pub linear_order-le_refl : (a : SignType) → a ≤ a
+  pub linear_order-le_total : (a b : SignType) → El (a ≤ᵖ b ∨ᵖ b ≤ᵖ a)
+  pub linear_order-le_trans : (a b c : SignType) → a ≤ b → b ≤ c → a ≤ c
+  pub lt-one_iff : {a : SignType} → a < 𝟙 ↔ a ≤ 𝟘
+  pub mod Le where
+  pub mod Le where
+  pub mod Le where
+  pub mod Nodup where
+  pub neg-eq-neg-one : SignType.neg ≡ - 𝟙
+  pub neg-eq-zero_iff : {a : SignType} → - a ≡ 𝟘 ↔ a ≡ 𝟘
+  pub neg-eq-zero_iffᵖ : {a : SignType} → - a ≡ᵖ 𝟘 ≡ a ≡ᵖ 𝟘
+  pub neg-eq_self_iff : {a : SignType} → - a ≡ a ↔ a ≡ 𝟘
+  pub neg-le-neg_iff : {a b : SignType} → - a ≤ - b ↔ b ≤ a
+  pub neg-lt-neg_iff : {a b : SignType} → - a < - b ↔ b < a
+  pub neg-one-le : (a : SignType) → - 𝟙 ≤ a
+  pub neg-one-lt-one : - 𝟙 {α = SignType} < 𝟙
+  pub neg-one-lt_iff : {a : SignType} → - 𝟙 < a ↔ 𝟘 ≤ a
+  pub neg_iff : {a : SignType} → a < 𝟘 ↔ a ≡ - 𝟙
+  pub nonneg_iff : {a : SignType} → 𝟘 ≤ a ↔ a ≡ 𝟘 ∨₁ a ≡ 𝟙
+  pub nonneg_iff_ne-neg-one : {a : SignType} → 𝟘 ≤ a ↔ a ≢ - 𝟙
+  pub nonpos_iff : {a : SignType} → a ≤ 𝟘 ↔ a ≡ - 𝟙 ∨₁ a ≡ 𝟘
+  pub nonpos_iff_ne-one : {a : SignType} → a ≤ 𝟘 ↔ a ≢ 𝟙
+  pub not-lt-neg-one : (a : SignType) → ¬ a < - 𝟙
+  pub not-one-lt : (a : SignType) → ¬ 𝟙 < a
+  pub one-le_iff : {a : SignType} → 𝟙 ≤ a ↔ a ≡ 𝟙
+  pub pos-eq-one : SignType.pos ≡ 𝟙
+  pub pos_iff : {a : SignType} → 𝟘 < a ↔ a ≡ 𝟙
+  pub self_eq-neg_iff : {a : SignType} → a ≡ - a ↔ a ≡ 𝟘
+  pub sign-comp {ℓ κ μ} :
+  pub sign-eq-neg-one_iff : {a : α} → SignType.sign· a ≡ - 𝟙 ↔ a < 𝟘
+  pub sign-eq-neg-one_iffᵖ : {a : α} → SignType.sign· a ≡ᵖ - 𝟙 ≡ a <ᵖ 𝟘
+  pub sign-eq-one_iff : {a : α} → SignType.sign· a ≡ 𝟙 ↔ 𝟘 < a
+  pub sign-eq-one_iffᵖ : {a : α} → SignType.sign· a ≡ᵖ 𝟙 ≡ 𝟘 <ᵖ a
+  pub sign-eq-sign : (n : ℤ) → sign n ≡ SignType.cast (SignType.sign· n)
+  pub sign-neg : {a : α} (ha : a < 𝟘) → SignType.sign· a ≡ - 𝟙
+  pub sign-one :
+  pub sign-pos : {a : α} (ha : 𝟘 < a) → SignType.sign· a ≡ 𝟙
+  pub sign-zero : SignType.sign· (𝟘 {α = α}) ≡ 𝟘
+  pub sign_apply : {a : α} → SignType.sign· a ≡ (if 𝟘 <ᵖ a then 𝟙 else if a <ᵖ 𝟘 then - 𝟙 else 𝟘)
+  pub trichotomy : (a : SignType) → a ≡ - 𝟙 ∨₁ a ≡ 𝟘 ∨₁ a ≡ 𝟙
+  pub zero-eq-zero : SignType.zero ≡ 𝟘
+  self_eq-neg_iff = grind of_decide-eq-true
+  sign-comp ⦃flF⦄ {f} hf a =
+  sign-eq-neg-one_iff {a} =
+  sign-eq-neg-one_iffᵖ {a} = eqv (sign-eq-neg-one_iff {a = a})
+  sign-eq-one_iff {a} =
+  sign-eq-one_iffᵖ {a} = eqv (sign-eq-one_iff {a = a})
+  sign-eq-sign n =
+  sign-neg ha = rw (sign_apply, ite-eq_right (lt_asymm ha), ite-eq_left ha) refl
+  sign-one = search (sign-pos, zero-lt-one, NeZero.one)
+  sign-pos ha = search (sign_apply, ite-eq_left)
+  sign-zero = of_true (simp (lt_self_iff_falseᵖ, ite-eq_right_of_eq-false, logicᵖ))
+  sign_apply = refl
+  trichotomy SignType.neg = or_inl refl
+  trichotomy SignType.pos = or_inr (or_inr refl)
+  trichotomy SignType.zero = or_inr (or_inl refl)
+  unfoldable pub cast {ℓ} :
+  unfoldable pub fin3_equiv : SignType ≃* Fin 3
+  unfoldable pub from mathlib.Base.Int.Int use computes
+  unfoldable pub from mathlib.Core.Data.List.Attach.List use pmap
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use range, range-loop
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+  unfoldable pub Leᵖ : SignType → SignType → Ω
+  unfolding computes SignType.cast
+  unfolding DFunLike.coe SignType.sign
+  unfolding DFunLike.coe SignType.sign
+  unfolding DFunLike.coe SignType.sign
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding Finset.univ List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  zero : SignType
+  zero-eq-zero = refl
+  }
+  }
+  }
+  }
+  }
+  }
+--
+--
+-- # Sign type
+-- Authors: Eric Rodriguez
+-- Copyright (c) 2022 Eric Rodriguez. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The type of signs.
+-- This file defines the type of signs {-1, 0, 1} and its basic arithmetic instances.
+-- ── rulesets
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Base.Codes.Inductive use ind_nil, ind_tag, tags_apart
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.GetElem use ◌⟬◌⟭?
+from mathlib.Data.Int.Order.Basic use Int-preorder
+from mathlib.Instances.Parts.Data use add_groups, basics, finsets, lattices
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Solve.Omega use nat_arith
+from std.List use [], ◌∷◌
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLt α⦄ where
+mod Decidable where
+mod DecidableEq where
+mod False where
+mod Finset where
+mod List where
+mod Prf where
+mod Root where
+pub data SignType : Type 0 where
+pub from SignType use
+pub from SignType use
+pub mod Int where
+pub mod Int where
+pub mod Left where
+pub mod Left where
+pub mod Right where
+pub mod Right where
+pub mod SignType where
+pub mod SignType where
+pub mod StrictMono where
+pub mod StrictMono where
+pub ruleset simps = (sign-pos, SignType.one-le_iff, sign-zero, sign-neg, SignType.coe-neg,
+use mathlib.Algebra.Arithmetic.NatPrelude as Nat
+use mathlib.Algebra.GroupWithZero.Defs.CommGroupWithZero
+use mathlib.Algebra.GroupWithZero.Defs.MulZeroOneClass
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.Ring.Defs as AlgebraRing
+use mathlib.Algebra.Ring.Defs.MulZeroClass
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+use mathlib.Basic.Sign as Up
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.Fin
+use mathlib.Core.Prelude.Option
+use mathlib.Data.Fintype.Defs.Fintype
+use mathlib.Data.Multiset.Defs.Multiset
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Defs.LinearOrder.LinearOrder
+use mathlib.Order.Monotone.Defs.Monotone
+use std.Logic.Iff

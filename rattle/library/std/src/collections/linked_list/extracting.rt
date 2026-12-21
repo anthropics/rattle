@@ -1,49 +1,49 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Taking some elements out of a `LinkedList`.
 
-use super::LinkedList;
-use core::mem;
 
-impl<T: Drop> LinkedList<T> {
-    /// What it hasn't tested goes back when it is dropped.
-    pub fn extract_if<F: FnMut(&mut T) -> bool + Unconditional>(&mut self, test: F) -> ExtractIf<'_, T, F> {
-        let rest = mem::replace(self, LinkedList::new());
+
+
+
+
+
+                && (self.test)(element)
+                return first.pop_front();
+            if let Some(element) = first.front_mut()
+            let mut first = mem::replace(&mut self.rest, others);
+            let others = self.rest.split_off(1);
+            self.kept.append(&mut first);
+            {
+            }
+        (0, Some(self.rest.len()))
         ExtractIf { kept: self, rest, test }
-    }
-}
-
-pub struct ExtractIf<'a, T, F> {
+        let rest = mem::replace(self, LinkedList::new());
+        None
+        self.kept.append(&mut self.rest);
+        while !self.rest.is_empty() {
+        }
+    /// What it hasn't tested goes back when it is dropped.
+    fn drop(&mut self) {
+    fn next(&mut self) -> Option<T> {
+    fn size_hint(&self) -> (usize, Option<usize>) {
     kept: &'a mut LinkedList<T>,
+    pub fn extract_if<F: FnMut(&mut T) -> bool + Unconditional>(&mut self, test: F) -> ExtractIf<'_, T, F> {
     rest: LinkedList<T>,
     test: F,
-}
-
-impl<T: Drop, F: FnMut(&mut T) -> bool + Unconditional> Iterator for ExtractIf<'_, T, F> {
     type Item = T;
-
-    fn next(&mut self) -> Option<T> {
-        while !self.rest.is_empty() {
-            let others = self.rest.split_off(1);
-            let mut first = mem::replace(&mut self.rest, others);
-            if let Some(element) = first.front_mut()
-                && (self.test)(element)
-            {
-                return first.pop_front();
-            }
-            self.kept.append(&mut first);
-        }
-        None
     }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (0, Some(self.rest.len()))
     }
-}
-
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Taking some elements out of a `LinkedList`.
 impl<T: Drop, F: Drop> Drop for ExtractIf<'_, T, F> {
-    fn drop(&mut self) {
-        self.kept.append(&mut self.rest);
-    }
+impl<T: Drop, F: FnMut(&mut T) -> bool + Unconditional> Iterator for ExtractIf<'_, T, F> {
+impl<T: Drop> LinkedList<T> {
+pub struct ExtractIf<'a, T, F> {
+use core::mem;
+use super::LinkedList;
+}
+}
+}
 }

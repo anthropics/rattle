@@ -1,29 +1,29 @@
--- Copyright (c) 2024 David Loeffler. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: David Loeffler
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
+    DiscreteTopology, TopologicalSpace, TopologicalSpace-complete_lattice
+    Lattice-to_semilattice_sup, OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le,
+    SemilatticeSup-to_partial_order, ⊥ₒ
+    topological_space as ZMod-topological_space, discrete_topology as ZMod-discrete_topology
+  -- The discrete topology (every set is open).
+  discrete_topology = DiscreteTopology.intro refl
+  instance abbrev pub topological_space : {N : ℕ} → TopologicalSpace (ZMod N)
+  instance pub discrete_topology : {N : ℕ} → DiscreteTopology (ZMod N)
+  topological_space = ⊥ₒ
+--
 --
 -- # Topology on `ZMod N`
---
+-- Authors: David Loeffler
+-- Copyright (c) 2024 David Loeffler. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- We equip `ZMod N` with the discrete topology.
-
 from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded
 from mathlib.Prelude.Base use refl, ℕ
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
-    Lattice-to_semilattice_sup, OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeSup-to_partial_order, ⊥ₒ
 from mathlib.Prelude.Topology use
-    DiscreteTopology, TopologicalSpace, TopologicalSpace-complete_lattice
-use mathlib.Topology.Order.Defs.DiscreteTopology
-
-pub mod ZMod where
-  -- The discrete topology (every set is open).
-  instance abbrev pub topological_space : {N : ℕ} → TopologicalSpace (ZMod N)
-  topological_space = ⊥ₒ
-
-  instance pub discrete_topology : {N : ℕ} → DiscreteTopology (ZMod N)
-  discrete_topology = DiscreteTopology.intro refl
-
 pub from ZMod use
-    topological_space as ZMod-topological_space, discrete_topology as ZMod-discrete_topology
+pub mod ZMod where
+use mathlib.Topology.Order.Defs.DiscreteTopology

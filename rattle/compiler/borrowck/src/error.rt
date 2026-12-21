@@ -1,130 +1,130 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What a body can do wrong.
 
-use base::Span;
-use types::Lifetime;
 
-/// What a statement does to a place that is borrowed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Use {
-    Read,
-    Borrow,
-    BorrowMut,
-    Move,
-    Write,
-    Drop,
-    EndStorage,
-}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LoanKind {
-    Shared,
-    Unique,
-    /// A `match` has tested the place, so its guard can't change it.
-    Matched,
-    /// It is about to be borrowed as `&mut`, once a call's other arguments are ready.
-    Reserved,
-}
 
-/// Something from the signature that may not live long enough.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Subject {
-    Lifetime(Lifetime),
-    /// The generic parameter with this index.
-    Type(u32),
-    /// An associated type of the witness parameter with this index.
-    AssociatedType(u32),
-}
 
-/// `variable` is where the variable at the root of the place is declared.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Error {
-    UseOfUnassigned {
-        variable: Span,
-    },
-    UseOfMoved {
-        /// Where it is moved, or else the use itself.
-        site: Span,
-    },
-    AssignedTwice {
-        variable: Span,
-    },
-    NotConsumed {
-        variable: Span,
-    },
-    MovesPinned {
-        variable: Span,
-    },
-    WritesImmutable {
-        variable: Span,
-    },
-    BorrowsImmutable {
-        variable: Span,
-    },
 
-    Conflict {
-        attempt: Use,
-        kind: LoanKind,
-        borrow: Span,
-    },
 
-    MustOutlive {
-        longer: Subject,
-    },
-    NotGeneralEnough,
 
-    // These are about generic associated types.
-    MissingClause,
-    StricterClause,
-    EndlessType,
-    NestedBinder,
 
-    /// An earlier pass gave a body or an item that it shouldn't have.
-    IllFormed,
-}
 
-impl Error {
-    pub fn message(self) -> &'static str {
-        match self {
-            Error::UseOfUnassigned { .. } => "this variable may not have been assigned",
-            Error::UseOfMoved { .. } => "this value may have been moved",
-            Error::AssignedTwice { .. } => "a variable that isn't `mut` is assigned twice",
-            Error::NotConsumed { .. } =>
+
                 "a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound",
-            Error::MovesPinned { .. } => "a pinned value can't be moved or borrowed as `&mut`",
-            Error::WritesImmutable { .. } => "this place isn't mutable",
+                "not supported yet: a `for`'s lifetime in the arguments of an associated type whose value has a `fn` or a `dyn`",
+                "this type has a bound on a lifetime that its trait's declaration lacks",
+                "this type needs a clause such as `where Self: 'a`, since that holds wherever its trait uses it",
+                longer: Subject::Lifetime(_),
+            Error::AssignedTwice { .. } => "a variable that isn't `mut` is assigned twice",
             Error::BorrowsImmutable { .. } => "this place can't be borrowed as mutable",
             Error::Conflict { attempt, kind, .. } => conflict_message(attempt, kind),
-            Error::MustOutlive {
-                longer: Subject::Lifetime(_),
-            } => "a lifetime may not live long enough",
-            Error::MustOutlive { .. } => "a generic type may not live long enough",
-            Error::NotGeneralEnough => "this has to work for every lifetime, and doesn't",
-            Error::MissingClause =>
-                "this type needs a clause such as `where Self: 'a`, since that holds wherever its trait uses it",
-            Error::IllFormed => "internal error: the typed form of this item is ill formed",
             Error::EndlessType => "an associated type here is defined by itself",
+            Error::IllFormed => "internal error: the typed form of this item is ill formed",
+            Error::MissingClause =>
+            Error::MovesPinned { .. } => "a pinned value can't be moved or borrowed as `&mut`",
+            Error::MustOutlive {
+            Error::MustOutlive { .. } => "a generic type may not live long enough",
             Error::NestedBinder =>
-                "not supported yet: a `for`'s lifetime in the arguments of an associated type whose value has a `fn` or a `dyn`",
+            Error::NotConsumed { .. } =>
+            Error::NotGeneralEnough => "this has to work for every lifetime, and doesn't",
             Error::StricterClause =>
-                "this type has a bound on a lifetime that its trait's declaration lacks",
-        }
-    }
-}
-
-fn conflict_message(attempt: Use, kind: LoanKind) -> &'static str {
-    if kind == LoanKind::Matched {
+            Error::UseOfMoved { .. } => "this value may have been moved",
+            Error::UseOfUnassigned { .. } => "this variable may not have been assigned",
+            Error::WritesImmutable { .. } => "this place isn't mutable",
+            } => "a lifetime may not live long enough",
+        /// Where it is moved, or else the use itself.
+        attempt: Use,
+        borrow: Span,
+        kind: LoanKind,
+        longer: Subject,
+        match self {
         return "a guard or an index can't change what it applies to";
-    }
-    match attempt {
-        Use::Read => "this is read while it is mutably borrowed",
+        site: Span,
         Use::Borrow => "this is borrowed while it is mutably borrowed",
         Use::BorrowMut => "this is mutably borrowed while it is already borrowed",
-        Use::Move => "this is moved while it is borrowed",
-        Use::Write => "this is assigned while it is borrowed",
         Use::Drop => "a value is dropped while it is borrowed",
         Use::EndStorage => "a borrowed value doesn't live long enough",
+        Use::Move => "this is moved while it is borrowed",
+        Use::Read => "this is read while it is mutably borrowed",
+        Use::Write => "this is assigned while it is borrowed",
+        variable: Span,
+        variable: Span,
+        variable: Span,
+        variable: Span,
+        variable: Span,
+        variable: Span,
+        }
+    // These are about generic associated types.
+    /// A `match` has tested the place, so its guard can't change it.
+    /// An associated type of the witness parameter with this index.
+    /// An earlier pass gave a body or an item that it shouldn't have.
+    /// It is about to be borrowed as `&mut`, once a call's other arguments are ready.
+    /// The generic parameter with this index.
+    AssignedTwice {
+    AssociatedType(u32),
+    Borrow,
+    BorrowMut,
+    BorrowsImmutable {
+    Conflict {
+    Drop,
+    EndlessType,
+    EndStorage,
+    if kind == LoanKind::Matched {
+    IllFormed,
+    Lifetime(Lifetime),
+    match attempt {
+    Matched,
+    MissingClause,
+    Move,
+    MovesPinned {
+    MustOutlive {
+    NestedBinder,
+    NotConsumed {
+    NotGeneralEnough,
+    pub fn message(self) -> &'static str {
+    Read,
+    Reserved,
+    Shared,
+    StricterClause,
+    Type(u32),
+    Unique,
+    UseOfMoved {
+    UseOfUnassigned {
+    Write,
+    WritesImmutable {
     }
+    }
+    }
+    },
+    },
+    },
+    },
+    },
+    },
+    },
+    },
+    },
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What a body can do wrong.
+/// `variable` is where the variable at the root of the place is declared.
+/// Something from the signature that may not live long enough.
+/// What a statement does to a place that is borrowed.
+fn conflict_message(attempt: Use, kind: LoanKind) -> &'static str {
+impl Error {
+pub enum Error {
+pub enum LoanKind {
+pub enum Subject {
+pub enum Use {
+use base::Span;
+use types::Lifetime;
+}
+}
+}
+}
+}
 }

@@ -1,46 +1,1458 @@
--- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Yury Kudryashov, Neil Strickland
--- Modified by Anthropic, 2026-12-13
---
--- # Pulling back rings along injective maps, and pushing them forward along surjective maps
---
--- ## Implementation note
---
--- The `nsmul` and `zsmul` assumptions on any transfer definition for an algebraic structure
--- involving both addition and multiplication (e.g. `AddMonoidWithOne`) is
--- `(n x : _) → f (n • x) ≡ n • f x`, which is what we would expect. However, the transfer
--- definitions for purely additive structures (e.g. `AddMonoid`) follow the multiplicative versions,
--- where it is `(x n : _) → f (x ^ n) ≡ f x ^ n`. As a result, we must use `Function.swap` when
--- using these additive transfer definitions in the others.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ℤ↑, -⟨◌+1⟩, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
-from mathlib.Algebra.Group.Defs use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    (n + 1))
+                    (λ y x. nsmul x y)
+                    λ y x. zsmul x y).to_neg⦄
+                  (n + 1))
+                  (ℕ↑ ⦃ncR = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast⦄
+                  add_group_with_one-int_cast-of_nat zero' one add nsmul nat_cast int_cast;
+                  sub_eq_add_neg' = group_one.sub_eq_add_neg';
+                  to_add_monoid = add_group₁.to_add_monoid;
+                  to_add_monoid = group_one.to_add_monoid;
+                  to_neg = group_one.to_neg;
+                  to_sub = group_one.to_sub;
+                  to_zsmul = group_one.to_zsmul;
+                  zsmul_neg'' = group_one.zsmul_neg'';
+                  zsmul_succ'' = group_one.zsmul_succ'';
+                  zsmul_zero'' = group_one.zsmul_zero'';
+                  ⦃i = (add_group f hf zero' add neg sub
+                (add_group_with_one-zsmul f zsmul) in
+                (ℕ↑ ⦃ncR = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast⦄
+                add_group_with_one-int_cast-of_nat f hf zero' one add nsmul nat_cast int_cast;
+                Int.cast-neg_succ)
+                neg_add_cancel' = group_one.neg_add_cancel';
+                out_eq (mul x y))
+                out_eq (mul x y))
+                out_eq (nat_cast (n + 1)))
+                out_eq one, out_eq (nat_cast n))
+                out_eq one, out_eq (nat_cast n))
+                record (add_monoid_with_one f hf zero' one add nsmul nat_cast) {
+                sub_eq_add_neg' = group_one.sub_eq_add_neg';
+                to_add_monoid = group_one.to_add_monoid;
+                to_neg = group_one.to_neg;
+                to_sub = group_one.to_sub;
+                to_sub_neg_monoid = record {
+                to_zsmul = group_one.to_zsmul;
+                zsmul_neg'' = group_one.zsmul_neg'';
+                zsmul_succ'' = group_one.zsmul_succ'';
+                zsmul_zero'' = group_one.zsmul_zero'';
+                };
+                };
+              (add_group_with_one-zsmul f zsmul) in
+              (LeftDistribClass.left_distrib ⦃i = left_distrib_class (recode add) (recode mul)⦄);
+              (RightDistribClass.right_distrib ⦃i = right_distrib_class (recode add) (recode mul)⦄);
+              add_comm' = (add_comm_monoid f hf zero' add λ y x. nsmul x y).add_comm';
+              add_group f hf zero' add neg sub (add_group_with_one-nsmul f nsmul)
+              in_refl
+              in_refl
+              in_refl)
+              in_refl)
+              in_refl)
+              in_refl)
+              int_cast).int_cast_neg_succ';
+              int_cast).int_cast_neg_succ';
+              int_cast).int_cast_neg_succ';
+              int_cast).int_cast_neg_succ';
+              int_cast).int_cast_of_nat';
+              int_cast).int_cast_of_nat';
+              int_cast).int_cast_of_nat';
+              int_cast).int_cast_of_nat';
+              int_cast).neg_add_cancel';
+              int_cast).neg_add_cancel';
+              int_cast).sub_eq_add_neg';
+              int_cast).sub_eq_add_neg';
+              int_cast).to_int_cast;
+              int_cast).to_int_cast;
+              int_cast).to_int_cast;
+              int_cast).zsmul_neg'';
+              int_cast).zsmul_succ'';
+              int_cast).zsmul_zero'';
+              int_cast_neg_succ' = add_group_with_one-int_cast-neg_succ;
+              int_cast_of_nat' =
+              neg_add_cancel' = add_group₁.neg_add_cancel';
+              neg_add_cancel' = group_one.neg_add_cancel';
+              sub_eq_add_neg' = add_group₁.sub_eq_add_neg';
+              to_add_group = record {
+              to_add_monoid_with_one = add_monoid_with_one f hf zero' one add nsmul nat_cast;
+              to_int_cast = record { int_cast = ℤ↑ };
+              to_neg = add_group₁.to_neg;
+              to_sub = add_group₁.to_sub;
+              to_sub_neg_monoid = record {
+              to_zsmul = add_group₁.to_zsmul;
+              zsmul_neg'' = add_group₁.zsmul_neg'';
+              zsmul_succ'' = add_group₁.zsmul_succ'';
+              zsmul_zero'' = add_group₁.zsmul_zero'';
+              };
+              };
+              ← out_eq (mul (- x) y), neg-mul, out_eq (neg (x * y)), out_eq (mul x y)));
+              ← out_eq (mul x (- y)), mul-neg, out_eq (neg (x * y)), out_eq (mul x y)));
+              ≐ -◌
+            (add_comm_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_comm_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_comm_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_comm_group_with_one zero' one add neg sub nsmul zsmul nat_cast
+            (add_comm_group_with_one zero' one add neg sub nsmul zsmul nat_cast
+            (add_comm_group_with_one zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast int_cast).to_neg;
+            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast int_cast).to_sub;
+            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast
+            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).to_int_cast;
+            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).to_zsmul;
+            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).zsmul_neg'';
+            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).zsmul_succ'';
+            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).zsmul_zero'';
+            (forall₂ hf {p = λ x y. - x * y ≡ - (x * y)}).1 λ x y. rw (← out_eq (neg x),
+            (forall₂ hf {p = λ x y. x * - y ≡ - (x * y)}).1 λ x y. rw (← out_eq (neg y),
+            (n : ℕ) → ℕ↑ (n + 1) ≐ ℕ↑ n +⟨ (add_monoid f hf zero' add λ y x. nsmul x y).to_add ⟩ 𝟙
+            (RightDistribClass.right_distrib ⦃i = right_distrib_class (recode add) (recode mul)⦄);
+            add_comm' = (add_comm_monoid f hf zero' add λ y x. nsmul x y).add_comm';
+            add_comm_group f hf zero' add neg sub (λ y x. nsmul x y) λ y x. zsmul x y;
+            add_group f hf zero' add neg sub (add_group_with_one-nsmul f nsmul)
+            ap (f x *◌) (sym (add y z))
+            ap (◌* f z) (sym (add x y))
+            int_cast_neg_succ' = add_group_with_one-int_cast-neg_succ;
+            int_cast_neg_succ' = group_one.int_cast_neg_succ';
+            int_cast_of_nat' =
+            int_cast_of_nat' = group_one.int_cast_of_nat';
+            let add_group₁ =
+            mul (x + y) z
+            mul x (y + z)
+            nat_cast_succ' = group_one.nat_cast_succ';
+            nat_cast_zero' = group_one.nat_cast_zero';
+            neg_add_cancel' = add_group₁.neg_add_cancel';
+            non_unital_non_assoc_ring f hf zero' add mul neg sub nsmul zsmul;
+            non_unital_non_assoc_ring f hf zero' add mul neg sub nsmul zsmul;
+            recode
+            recode
+            record {
+            rw (← out_eq (int_cast -⟨ n +1⟩), Int.cast-neg_succ, out_eq (neg (ℕ↑ (n + 1))),
+            rw (← out_eq (nat_cast (n + 1)), Nat.cast-succ {R = R} n, out_eq (add (ℕ↑ n) 𝟙),
+            sub_eq_add_neg' = add_group₁.sub_eq_add_neg';
+            to_add_comm_group = record {
+            to_add_group = record {
+            to_add_monoid_with_one =
+            to_int_cast = group_one.to_int_cast;
+            to_int_cast = record { int_cast = ℤ↑ };
+            to_nat_cast = group_one.to_nat_cast;
+            to_neg = add_group₁.to_neg;
+            to_one = group_one.to_one;
+            to_sub = add_group₁.to_sub;
+            to_zsmul = add_group₁.to_zsmul;
+            unfold law in
+            unfold law in
+            zsmul_neg'' = add_group₁.zsmul_neg'';
+            zsmul_succ'' = add_group₁.zsmul_succ'';
+            zsmul_zero'' = add_group₁.zsmul_zero'';
+            }
+            };
+            };
+            → ℤ↑ -⟨ n +1⟩
+            ∙ add (x * y) (x * z)
+            ∙ add (x * z) (y * z)
+            ∙ ap (f x *◌) (add y z)
+            ∙ ap (◌* f z) (add x y)
+            ∙ ap f (left_distrib x y z)
+            ∙ ap f (right_distrib x y z)
+            ∙ ap₂ ◌+◌ (mul x y) (mul x z))
+            ∙ ap₂ ◌+◌ (mul x z) (mul y z))
+            ∙ left_distrib (f x) (f y) (f z)
+            ∙ right_distrib (f x) (f y) (f z)
+            ∙ sym (add (x * y) (x * z))))
+            ∙ sym (add (x * z) (y * z))))
+            ∙ sym (ap₂ ◌+◌ (mul x y) (mul x z))
+            ∙ sym (ap₂ ◌+◌ (mul x z) (mul y z))
+            ∙ sym (mul (x + y) z)
+            ∙ sym (mul x (y + z))
+            ≐ -◌ ⦃i = (add_group f hf zero' add neg sub (λ y x. nsmul x y) λ y x. zsmul x y).to_neg⦄
+            ≐ ℕ↑ ⦃ncR = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast⦄ n
+          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
+          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
+          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
+          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
+          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
+          (add : (x y : R) → f (x + y) ≐ f x + f y) (neg : (x : R) → f (- x) ≐ - f x)
+          (add : (x y : R) → f (x + y) ≐ f x + f y) (neg : (x : R) → f (- x) ≐ - f x)
+          (add : (x y : R) → f (x + y) ≐ f x + f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (add : (x y : R) → f (x + y) ≐ f x + f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
+          (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
+          (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
+          (add : (x y : S) → f (x + y) ≡ f x + f y) (mul : (x y : S) → f (x * y) ≡ f x * f y)
+          (add : (x y : S) → f (x + y) ≡ f x + f y) (mul : (x y : S) → f (x * y) ≡ f x * f y)
+          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) (n : ℕ)
+          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) where
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (mul : (x y : R) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (mul : (x y : S) → f (x * y) ≐ f x * f y)
+          (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
+          (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
+          (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
+          (mul : (x y : S) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+          (mul : (x y : S) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+          (n : ℕ) → ℕ↑ (n + 1) ≐ ℕ↑ n +⟨ (add_monoid f hf zero' add λ y x. nsmul x y).to_add ⟩ 𝟙
+          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n) where
+          (neg : (x : R) → f (- x) ≐ - f x) (sub : (x y : R) → f (x - y) ≐ f x - f y)
+          (npow : (x : R) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (npow : (x : R) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (npow : (x : R) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (npow : (x : R) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (npow : (x : S) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (npow : (x : S) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+          (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+          (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+          (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
+          (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
+          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+          (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+          (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+          (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
+          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
+          (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
+          (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+          add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast int_cast in
+          hf
+          hf
+          hf
+          hf
+          Injective.unfold hf ((x + y) * z) (x * z + y * z) (
+          Injective.unfold hf (x * (y + z)) (x * y + x * z) (
+          int_cast_neg_succ' = group_one.int_cast_neg_succ';
+          int_cast_of_nat' = group_one.int_cast_of_nat';
+          let add_group₁ =
+          let group_one = add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast in
+          mul_assoc' = (monoid_with_zero f hf zero' one mul npow).mul_assoc';
+          mul_assoc' = (non_unital_semiring zero' add mul nsmul).mul_assoc';
+          mul_one' = (non_assoc_semiring zero' one add mul nsmul nat_cast).mul_one';
+          mul_one' = (non_assoc_semiring zero' one add mul nsmul nat_cast).mul_one';
+          nat_cast_succ' = add_monoid_with_one-nat_cast-succ;
+          nat_cast_succ' = group_one.nat_cast_succ';
+          nat_cast_zero' = add_monoid_with_one-nat_cast-zero zero' add nsmul nat_cast;
+          nat_cast_zero' = group_one.nat_cast_zero';
+          non_assoc_ring f hf zero' one add mul neg sub nsmul zsmul nat_cast int_cast;
+          non_unital_non_assoc_ring f hf zero' add mul neg sub nsmul zsmul;
+          npow_succ' = (monoid_with_zero f hf zero' one mul npow).npow_succ';
+          npow_succ' = (monoid_with_zero f hf zero' one mul npow).npow_succ';
+          npow_zero' = (monoid_with_zero f hf zero' one mul npow).npow_zero';
+          npow_zero' = (monoid_with_zero f hf zero' one mul npow).npow_zero';
+          one_mul' = (non_assoc_semiring zero' one add mul nsmul nat_cast).one_mul';
+          one_mul' = (non_assoc_semiring zero' one add mul nsmul nat_cast).one_mul';
+          recode
+          recode (
+          recode (
+          recode (LeftDistribClass.left_distrib ⦃i = left_distrib_class (recode add) (recode mul)⦄);
+          record {
+          record {
+          rw (← out_eq (int_cast (↑ℤ n)), Int.cast-nat_cast, out_eq (nat_cast n)) in_refl
+          to_add_comm_group = record {
+          to_add_monoid = add_monoid f hf zero' add λ y x. nsmul x y;
+          to_int_cast = group_one.to_int_cast;
+          to_mul = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_mul;
+          to_mul = (non_unital_semiring zero' add mul nsmul).to_mul;
+          to_nat_cast = group_one.to_nat_cast;
+          to_nat_cast = record { nat_cast = ℕ↑ };
+          to_npow = (monoid_with_zero f hf zero' one mul npow).to_npow;
+          to_npow = (monoid_with_zero f hf zero' one mul npow).to_npow;
+          to_one = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_one;
+          to_one = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_one;
+          to_one = group_one.to_one;
+          to_one = oneS;
+          unfold law in
+          unfold law in
+          unfold law in
+          unfold law in
+          }
+          }
+          };
+          → AddCommGroupWithOne S
+          → AddCommMonoidWithOne S
+          → CommRing S
+          → CommSemiring S
+          → Distrib S
+          → LeftDistribClass S
+          → NonAssocCommRing S
+          → NonAssocCommSemiring S
+          → NonAssocRing S
+          → NonAssocRing S
+          → NonAssocSemiring S
+          → NonAssocSemiring S
+          → NonUnitalCommRing S
+          → NonUnitalCommSemiring S
+          → NonUnitalNonAssocCommRing S
+          → NonUnitalNonAssocCommSemiring S
+          → NonUnitalNonAssocCommSemiring S
+          → NonUnitalNonAssocRing S
+          → NonUnitalNonAssocSemiring S
+          → NonUnitalNonAssocSemiring S
+          → NonUnitalRing S
+          → NonUnitalRing S
+          → NonUnitalSemiring S
+          → NonUnitalSemiring S
+          → RightDistribClass S
+          → Ring S
+          → Ring S
+          → Semiring S
+          → Semiring S
+          → ℤ↑ (↑ℤ n)
+          → ℤ↑ -⟨ n +1⟩
+          ≐ ℕ↑ ⦃ncR = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast⦄ n
+          ⦃disR : Distrib R⦄ (add : (x y : S) → f (x + y) ≐ f x + f y)
+          ⦃icS : IntCast S⦄ ⦃gR : AddCommGroupWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
+          ⦃icS : IntCast S⦄ ⦃gR : AddGroupWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
+          ⦃mR : AddCommMonoidWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
+          ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ ⦃ldR : LeftDistribClass R⦄
+          ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ ⦃rdR : RightDistribClass R⦄
+          ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : NonAssocCommRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : NonAssocRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : NonAssocRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄
+          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
+          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ ⦃sR : NonAssocCommSemiring R⦄
+          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ ⦃sR : NonAssocSemiring R⦄
+          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ ⦃sR : NonAssocSemiring R⦄
+          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃sR : CommSemiring R⦄
+          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃sR : Semiring R⦄
+          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃sR : Semiring R⦄
+          ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : CommRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : Ring R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : Ring R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃rR : NonUnitalCommRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          ⦃rR : NonUnitalNonAssocCommRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃rR : NonUnitalNonAssocRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          ⦃rR : NonUnitalRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : R) → f (x + y) ≐ f x + f y)
+          ⦃rR : NonUnitalRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : S) → f (x + y) ≐ f x + f y)
+          ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃gR : AddGroupWithOne R⦄
+          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalCommSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalNonAssocCommSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalNonAssocCommSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
+          ⬝ (- (x * y))
+          ⬝ (- (x * y))
+          ⬝ (- x * y)
+          ⬝ (rw (out_eq (int_cast -⟨ n +1⟩), out_eq (neg (ℕ↑ (n + 1))), out_eq (nat_cast (n + 1)),
+          ⬝ (rw (out_eq (nat_cast (n + 1)), Nat.cast-succ {R = R} n, out_eq (add (ℕ↑ n) 𝟙),
+          ⬝ (rw (out_eq (neg (x * y)), out_eq (mul (- x) y), out_eq (neg x), neg-mul,
+          ⬝ (rw (out_eq (neg (x * y)), out_eq (mul x (- y)), out_eq (neg y), mul-neg,
+          ⬝ (x * - y)
+          ⬝ (ℕ↑ n + 𝟙)
+          ⬝ _
+          ⬝ _
+          ⬝ ℕ↑ (n + 1)
+        (add : (x y : R) → f (x + y) ≡ f x + f y) (mul : (x y : R) → f (x * y) ≡ f x * f y)
+        (add : (x y : R) → f (x + y) ≡ f x + f y) (mul : (x y : R) → f (x * y) ≡ f x * f y)
+        (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
+        (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
+        (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
+        (add : (x y : S) → f (x + y) ≐ f x + f y) (neg : (x : S) → f (- x) ≐ - f x)
+        (add : (x y : S) → f (x + y) ≐ f x + f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (add : (x y : S) → f (x + y) ≐ f x + f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (along-nsmul wrap unwrap unwrap_wrap) (along-nat_cast wrap unwrap unwrap_wrap)
+        (along-one wrap unwrap unwrap_wrap) (along-add wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-int_cast wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-nat_cast wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-neg wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-neg wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-npow wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-one wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-one wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-one wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-one wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-pow wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-pow wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-pow wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-sub wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-sub wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-zero wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-zero wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-zero wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-zero wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-zsmul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-zsmul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap_int_cast wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap_nat_cast wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap_nat_cast wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap_nat_cast wrap unwrap unwrap_wrap)
+        (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄
+        (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄
+        (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : S) → f (x + y) ≐ f x + f y)
+        (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : S) → f (x + y) ≐ f x + f y)
+        (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : S) → f (x + y) ≐ f x + f y)
+        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
+        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) (n : ℕ)
+        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) where
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) (unwrap_wrap _)
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) (unwrap_wrap _)
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) (unwrap_wrap _)
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) (unwrap_wrap _)
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘) (unwrap_wrap _)
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (λ _. unwrap_wrap _)
+        (mul : (a b : S) → f (a * b) ≐ f a * f b) where
+        (mul : (x y : R) → f (x * y) ≐ f x * f y)
+        (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
+        (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
+        (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
+        (mul : (x y : S) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (mul : (x y : S) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n) where
+        (neg : (a : R) → f (- a) ≐ - f a) (mul : (a b : R) → f (a * b) ≐ f a * f b)
+        (neg : (x : S) → f (- x) ≐ - f x) (sub : (x y : S) → f (x - y) ≐ f x - f y)
+        (neg : (x : S) → f (- x) ≐ - f x) (sub : (x y : S) → f (x - y) ≐ f x - f y)
+        (npow : (x : S) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (npow : (x : S) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
+        (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y) (neg : (x : S) → f (- x) ≐ - f x)
+        (recode (unop-mul {α = R}))) { to_involutive_neg = involutive_neg }
+        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
+        (unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+        (unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+        (unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+        (x y : S) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
+        (x y : S) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
+        (x y : S) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
+        (x y : S) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
+        (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
+        (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
+        (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
+        (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
+        (x y : S) → unwrap (wrap (unwrap x - unwrap y)) ≐ unwrap x - unwrap y
+        (x y : S) → unwrap (wrap (unwrap x - unwrap y)) ≐ unwrap x - unwrap y
+        (y : R) (x : ℕ)
+        (y : R) (x : ℤ)
+        (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
+        (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
+        (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
+        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
+        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
+        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
+        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
+        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) λ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) λ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) λ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) λ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+        -- A type endowed with `𝟘`, `𝟙` and `+` is an additive monoid with one, if it admits a
+        -- A type endowed with `𝟘`, `𝟙`, `+` is an additive group with one, if it admits a
+        -- surjective map that preserves `𝟘`, `𝟙` and `+` from an additive monoid with one.
+        -- surjective map that preserves `𝟘`, `𝟙`, and `+` to an additive group with one.
+        abbrev pub add_group_with_one : AddGroupWithOne S
+        abbrev pub add_monoid_with_one : AddMonoidWithOne S
+        add_comm' = (add_comm_monoid f hf zero' add λ y x. nsmul x y).add_comm';
+        add_group_with_one =
+        add_group_with_one-int_cast-neg_succ n =
+        add_monoid_with_one = record {
+        add_monoid_with_one-nat_cast-succ n =
+        g : (y₁ y₂ y₃ : S) → El ((y₁ + y₂) * y₃ ≡ᵖ y₁ * y₃ + y₂ * y₃)
+        g : (y₁ y₂ y₃ : S) → El (y₁ * (y₂ + y₃) ≡ᵖ y₁ * y₂ + y₁ * y₃)
+        g = (forall₃ hf).1 λ x y z. in_eq (
+        g = (forall₃ hf).1 λ x y z. in_eq (
+        hf
+        hf ⬝ ℕ↑ 0 ⬝ 𝟘 ⬝ (rw (out_eq (nat_cast 0), Nat.cast-zero, out_eq zero') in_refl)
+        int_cast_neg_succ' =
+        int_cast_neg_succ' =
+        int_cast_neg_succ' =
+        int_cast_neg_succ' =
+        int_cast_of_nat' =
+        int_cast_of_nat' =
+        int_cast_of_nat' =
+        int_cast_of_nat' =
+        left_distrib' =
+        left_distrib' = (distrib f hf add mul).left_distrib';
+        left_distrib' = (distrib f hf add mul).left_distrib';
+        left_distrib' = (non_assoc_semiring zero' one add mul nsmul nat_cast).left_distrib';
+        left_distrib' = (non_unital_non_assoc_semiring zero' add mul nsmul).left_distrib';
+        left_distrib' = (non_unital_semiring zero' add mul nsmul).left_distrib';
+        let group_one =
+        mul_assoc' = (non_unital_semiring f hf zero' add mul nsmul).mul_assoc';
+        mul_assoc' = (non_unital_semiring zero' add mul nsmul).mul_assoc';
+        mul_assoc' = (semigroup_with_zero f hf zero' mul).mul_assoc';
+        mul_assoc' = (semigroup_with_zero f hf zero' mul).mul_assoc';
+        mul_comm' = (comm_magma f hf mul).mul_comm';
+        mul_comm' = (comm_magma f hf mul).mul_comm';
+        mul_comm' = (comm_magma f hf mul).mul_comm';
+        mul_comm' = (comm_monoid f hf one mul npow).mul_comm';
+        mul_comm' = (comm_semigroup f hf mul).mul_comm';
+        mul_comm' = (comm_semigroup f hf mul).mul_comm';
+        mul_comm' = (non_assoc_comm_semiring zero' one add mul nsmul nat_cast).mul_comm';
+        mul_comm' = (non_unital_non_assoc_comm_ring zero' add mul neg sub nsmul zsmul).mul_comm';
+        mul_comm' = (non_unital_non_assoc_comm_semiring zero' add mul nsmul).mul_comm';
+        mul_neg' = has_distrib_neg-mul-neg;
+        mul_one' = (mul_zero_one_class f hf zero' one mul).mul_one';
+        mul_one' = (mul_zero_one_class f hf zero' one mul).mul_one';
+        mul_one' = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).mul_one';
+        mul_one' = (non_assoc_semiring zero' one add mul nsmul nat_cast).mul_one';
+        mul_zero' = (mul_zero_class f hf zero' mul).mul_zero';
+        mul_zero' = (mul_zero_class f hf zero' mul).mul_zero';
+        mul_zero' = (non_assoc_semiring zero' one add mul nsmul nat_cast).mul_zero';
+        mul_zero' = (non_unital_non_assoc_semiring zero' add mul nsmul).mul_zero';
+        mul_zero' = (non_unital_semiring zero' add mul nsmul).mul_zero';
+        nat_cast_succ' = (add_monoid_with_one f hf zero' one add nsmul nat_cast).nat_cast_succ';
+        nat_cast_succ' = (add_monoid_with_one f hf zero' one add nsmul nat_cast).nat_cast_succ';
+        nat_cast_succ' = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).nat_cast_succ';
+        nat_cast_succ' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_succ';
+        nat_cast_succ' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_succ';
+        nat_cast_succ' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_succ';
+        nat_cast_succ' = add_monoid_with_one-nat_cast-succ;
+        nat_cast_zero' = (add_monoid_with_one f hf zero' one add nsmul nat_cast).nat_cast_zero';
+        nat_cast_zero' = (add_monoid_with_one f hf zero' one add nsmul nat_cast).nat_cast_zero';
+        nat_cast_zero' = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).nat_cast_zero';
+        nat_cast_zero' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_zero';
+        nat_cast_zero' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_zero';
+        nat_cast_zero' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_zero';
+        nat_cast_zero' = add_monoid_with_one-nat_cast-zero f hf zero' add nsmul nat_cast;
+        neg_add_cancel' =
+        neg_add_cancel' =
+        neg_mul' = has_distrib_neg-neg-mul;
+        one_mul' = (mul_zero_one_class f hf zero' one mul).one_mul';
+        one_mul' = (mul_zero_one_class f hf zero' one mul).one_mul';
+        one_mul' = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).one_mul';
+        one_mul' = (non_assoc_semiring zero' one add mul nsmul nat_cast).one_mul';
+        pub add_group_with_one-int_cast-neg_succ : (n : ℕ)
+        pub add_monoid_with_one-nat_cast-succ :
+        record {
+        right_distrib' =
+        right_distrib' = (distrib f hf add mul).right_distrib';
+        right_distrib' = (distrib f hf add mul).right_distrib';
+        right_distrib' = (non_assoc_semiring zero' one add mul nsmul nat_cast).right_distrib';
+        right_distrib' = (non_unital_non_assoc_semiring zero' add mul nsmul).right_distrib';
+        right_distrib' = (non_unital_semiring zero' add mul nsmul).right_distrib';
+        rw (← out_eq (nat_cast 0), Nat.cast-zero, out_eq zero') in_refl
+        sub_eq_add_neg' =
+        sub_eq_add_neg' =
+        to_add = addS;
+        to_add_comm_group =
+        to_add_comm_monoid = (non_unital_semiring zero' add mul nsmul).to_add_comm_monoid;
+        to_add_comm_monoid = add_comm_monoid f hf zero' add λ y x. nsmul x y;
+        to_add_comm_monoid = add_comm_monoid f hf zero' add λ y x. nsmul x y;
+        to_add_comm_monoid = add_comm_monoid f hf zero' add λ y x. nsmul x y;
+        to_add_monoid = add_monoid f hf zero' add (add_monoid_with_one-nsmul f nsmul);
+        to_add_monoid_with_one = add_monoid_with_one zero' one add nsmul nat_cast;
+        to_int_cast =
+        to_int_cast =
+        to_int_cast =
+        to_int_cast =
+        to_involutive_neg = involutive_neg f hf neg;
+        to_monoid = record {
+        to_monoid = record {
+        to_mul = (non_unital_non_assoc_semiring zero' add mul nsmul).to_mul;
+        to_mul = mulS;
+        to_mul = mulS;
+        to_mul = mulS;
+        to_nat_cast = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast;
+        to_nat_cast = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast;
+        to_nat_cast = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).to_nat_cast;
+        to_nat_cast = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_nat_cast;
+        to_nat_cast = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_nat_cast;
+        to_nat_cast = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_nat_cast;
+        to_nat_cast = record { nat_cast = ℕ↑ };
+        to_neg =
+        to_neg = (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).to_neg;
+        to_non_assoc_ring = non_assoc_ring zero' one add mul neg sub nsmul zsmul nat_cast int_cast;
+        to_non_assoc_semiring = non_assoc_semiring zero' one add mul nsmul nat_cast;
+        to_non_unital_non_assoc_ring =
+        to_non_unital_non_assoc_ring =
+        to_non_unital_non_assoc_ring = non_unital_non_assoc_ring zero' add mul neg sub nsmul zsmul;
+        to_non_unital_non_assoc_ring = non_unital_non_assoc_ring zero' add mul neg sub nsmul zsmul;
+        to_non_unital_non_assoc_ring = non_unital_non_assoc_ring zero' add mul neg sub nsmul zsmul;
+        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring f hf zero' add mul nsmul;
+        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
+        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
+        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
+        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
+        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
+        to_non_unital_ring = non_unital_ring zero' add mul neg sub nsmul zsmul;
+        to_non_unital_semiring = non_unital_semiring zero' add mul nsmul;
+        to_one = (mul_zero_one_class f hf zero' one mul).to_one;
+        to_one = (mul_zero_one_class f hf zero' one mul).to_one;
+        to_one = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).to_one;
+        to_one = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_one;
+        to_one = oneS;
+        to_ring = ring zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast;
+        to_semiring = semiring f hf zero' one add mul nsmul npow nat_cast;
+        to_semiring = semiring zero' one add mul nsmul npow nat_cast;
+        to_semiring = semiring zero' one add mul nsmul npow nat_cast;
+        to_sub =
+        to_sub = (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).to_sub;
+        to_zsmul =
+        to_zsmul = record { zsmul = ◌•◌ };
+        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        zero_mul' = (mul_zero_class f hf zero' mul).zero_mul';
+        zero_mul' = (mul_zero_class f hf zero' mul).zero_mul';
+        zero_mul' = (non_assoc_semiring zero' one add mul nsmul nat_cast).zero_mul';
+        zero_mul' = (non_unital_non_assoc_semiring zero' add mul nsmul).zero_mul';
+        zero_mul' = (non_unital_semiring zero' add mul nsmul).zero_mul';
+        zsmul_neg'' =
+        zsmul_neg'' =
+        zsmul_succ'' =
+        zsmul_succ'' =
+        zsmul_zero'' =
+        zsmul_zero'' =
+        }
+        }
+        };
+        };
+        λ _ _. unwrap_wrap _
+        λ _ _. unwrap_wrap _
+        → AddCommGroupWithOne S
+        → AddCommMonoidWithOne S
+        → CommRing S
+        → CommSemiring S
+        → Distrib S
+        → f (x • y) ≐ x • f y
+        → f (x • y) ≐ x • f y
+        → HasDistribNeg S
+        → LeftDistribClass S
+        → NonAssocCommRing S
+        → NonAssocCommSemiring S
+        → NonUnitalCommRing S
+        → NonUnitalCommSemiring S
+        → NonUnitalNonAssocCommRing S
+        → NonUnitalNonAssocRing S
+        → RightDistribClass S
+        → ℕ↑ 0 ≐ 𝟘 ⦃i = (add_monoid f hf zero' add λ y x. nsmul x y).to_zero⦄
+        → ℕ↑ 0 ≐ 𝟘 ⦃i = (add_monoid f hf zero' add λ y x. nsmul x y).to_zero⦄
+        → ℤ↑ (↑ℤ n)
+        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃disR : Distrib R⦄ (add : (x y : R) → f (x + y) ≐ f x + f y)
+        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ ⦃ldR : LeftDistribClass R⦄
+        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ ⦃rdR : RightDistribClass R⦄
+        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄
+        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄
+        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄
+        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄
+        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄
+        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃smulS : SMul ℕ S⦄
+        ⦃addS : Add S⦄ ⦃zeroS : Zero S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄
+        ⦃addS : Add S⦄ ⦃zeroS : Zero S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃dnR : HasDistribNeg R⦄ (neg : (a : S) → f (- a) ≐ - f a)
+        ⦃gR : AddCommGroupWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        ⦃gR : AddGroupWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
+        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄
+        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄
+        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄ (unwrap_wrap _) (unwrap_wrap _)
+        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄ unwrap
+        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄ unwrap
+        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄ unwrap
+        ⦃mR : AddCommMonoidWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        ⦃mR : AddMonoidWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        ⦃mR : AddMonoidWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
+        ⦃mR : AddMonoidWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : R) → f (x + y) ≐ f x + f y)
+        ⦃mulS : Mul S⦄ ⦃negS : Neg S⦄ ⦃mulR : Mul R⦄ ⦃dnR : HasDistribNeg R⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄ (λ _ _. unwrap_wrap _)
+        ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃gR : AddGroupWithOne R⦄ (f : S → R) (hf : Injective f)
+        ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : CommRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
+        ⦃ncS : NatCast S⦄ ⦃sR : NonAssocCommSemiring R⦄ (f : S → R) (hf : Injective f)
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄ (unwrap_wrap _) (unwrap_wrap _)
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄ unwrap
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄ unwrap
+        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄ unwrap
+        ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃powS : Pow S ℕ⦄
+        ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄
+        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄ unwrap
+        ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃powS = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃powS = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃powS = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃powS = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃rR : NonAssocCommRing R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
+        ⦃smulS : SMul ℕ S⦄ ⦃gR : AddGroupWithOne R⦄ (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
+        ⦃smulS : SMul ℕ S⦄ ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃sR : CommSemiring R⦄
+        ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄
+        ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃rR : NonUnitalCommRing R⦄ (f : S → R)
+        ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃rR : NonUnitalNonAssocCommRing R⦄ (f : S → R)
+        ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃rR : NonUnitalNonAssocRing R⦄ (f : S → R)
+        ⦃smulS : SMul ℤ S⦄ ⦃gR : AddGroupWithOne R⦄ (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ (unwrap_wrap _)
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        ⦃sR : NonUnitalCommSemiring R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃addS : Add S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⬝ (rw (out_eq (nat_cast n), out_eq (int_cast (↑ℤ n)), Int.cast-nat_cast) in_refl)
+        ⬝ ℕ↑ n
+        ⬝ ℤ↑ (↑ℤ n)
+      (hf : Surjective f) where
+      (hf : Surjective f) ⦃addS : Add S⦄ where
+      (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x) (y : S) (x : ℕ)
+      (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x) (y : S) (x : ℕ)
+      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃mR : AddMonoidWithOne R⦄ where
+      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃rR : CommRing R⦄ where
+      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃rR : Ring R⦄ where
+      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃sR : CommSemiring R⦄ where
+      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃sR : Semiring R⦄ where
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
+      (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (y : S) (x : ℤ)
+      -- A type endowed with `-` and `*` has distributive negation, if it admits an injective map
+      -- A type endowed with `𝟘`, `𝟙` and `+` is an additive group with one, if it admits an
+      -- A type endowed with `𝟘`, `𝟙` and `+` is an additive monoid with one, if it admits a
+      -- A type endowed with `𝟘`, `𝟙` and `+` is an additive monoid with one, if it admits an
+      -- A type endowed with `𝟘`, `𝟙`, `+` is an additive commutative group with one, if it admits a
+      -- injective map that preserves `𝟘`, `𝟙` and `+` to an additive group with one.
+      -- injective map that preserves `𝟘`, `𝟙` and `+` to an additive monoid with one.
+      -- Pullback a `Distrib` instance along an injective function.
+      -- Pullback a `LeftDistribClass` instance along an injective function.
+      -- Pullback a `NonAssocRing` instance along an injective function.
+      -- Pullback a `NonAssocSemiring` instance along an injective function.
+      -- Pullback a `NonUnitalNonAssocCommSemiring` instance along an injective function.
+      -- Pullback a `NonUnitalNonAssocSemiring` instance along an injective function.
+      -- Pullback a `NonUnitalRing` instance along an injective function.
+      -- Pullback a `NonUnitalSemiring` instance along an injective function.
+      -- Pullback a `RightDistribClass` instance along an injective function.
+      -- Pullback a `Ring` instance along an injective function.
+      -- Pullback a `Semiring` instance along an injective function.
+      -- Pushforward a `CommRing` instance along a surjective function.
+      -- Pushforward a `CommSemiring` instance along a surjective function.
+      -- Pushforward a `NonAssocCommRing` instance along a surjective function.
+      -- Pushforward a `NonAssocCommSemiring` instance along a surjective function.
+      -- Pushforward a `NonAssocRing` instance along a surjective function.
+      -- Pushforward a `NonAssocSemiring` instance along a surjective function.
+      -- Pushforward a `NonUnitalCommRing` instance along a surjective function.
+      -- Pushforward a `NonUnitalCommSemiring` instance along a surjective function.
+      -- Pushforward a `NonUnitalNonAssocCommRing` instance along a surjective function.
+      -- Pushforward a `NonUnitalNonAssocCommSemiring` instance along a surjective function.
+      -- Pushforward a `NonUnitalNonAssocRing` instance along a surjective function.
+      -- Pushforward a `NonUnitalNonAssocSemiring` structure along a surjective function.
+      -- Pushforward a `NonUnitalRing` structure along a surjective function.
+      -- Pushforward a `NonUnitalSemiring` structure along a surjective function.
+      -- Pushforward a `Ring` structure along a surjective function.
+      -- Pushforward a `Semiring` structure along a surjective function.
+      -- surjective map that preserves `𝟘`, `𝟙` and `+` from an additive monoid with one.
+      -- surjective map that preserves `𝟘`, `𝟙`, and `+` to an additive commutative group with one.
+      -- that preserves `-` and `*` to a type which has distributive negation.
+      abbrev pub add_comm_group_with_one :
+      abbrev pub add_comm_monoid_with_one :
+      abbrev pub add_group_with_one : AddGroupWithOne S
+      abbrev pub add_monoid_with_one : AddMonoidWithOne S
+      abbrev pub comm_ring :
+      abbrev pub comm_semiring :
+      abbrev pub distrib :
+      abbrev pub has_distrib_neg : HasDistribNeg S
+      abbrev pub non_assoc_comm_ring :
+      abbrev pub non_assoc_comm_semiring :
+      abbrev pub non_assoc_ring :
+      abbrev pub non_assoc_ring :
+      abbrev pub non_assoc_semiring :
+      abbrev pub non_assoc_semiring :
+      abbrev pub non_unital_comm_ring :
+      abbrev pub non_unital_comm_semiring :
+      abbrev pub non_unital_non_assoc_comm_ring :
+      abbrev pub non_unital_non_assoc_comm_semiring :
+      abbrev pub non_unital_non_assoc_comm_semiring :
+      abbrev pub non_unital_non_assoc_ring :
+      abbrev pub non_unital_non_assoc_semiring :
+      abbrev pub non_unital_non_assoc_semiring :
+      abbrev pub non_unital_ring :
+      abbrev pub non_unital_ring :
+      abbrev pub non_unital_semiring :
+      abbrev pub non_unital_semiring :
+      abbrev pub ring :
+      abbrev pub ring :
+      abbrev pub semiring :
+      abbrev pub semiring :
+      add_comm' = (add_comm_monoid f hf zero' add λ y x. nsmul x y).add_comm';
+      add_comm_group, add_comm_monoid, add_group, add_monoid, comm_magma, comm_monoid,
+      add_comm_group, add_comm_monoid, add_group, add_monoid, comm_magma, comm_monoid,
+      add_comm_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast =
+      add_comm_monoid_with_one zero' one add nsmul nat_cast = record {
+      add_group_with_one =
+      add_group_with_one-int_cast-neg_succ n =
+      add_group_with_one-int_cast-of_nat zero' one add nsmul nat_cast int_cast n =
+      add_monoid_with_one = record {
+      add_monoid_with_one-nat_cast-succ = λ n.
+      comm_ring zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast = record {
+      comm_semigroup, involutive_neg
+      comm_semigroup, involutive_neg
+      comm_semiring zero' one add mul nsmul npow nat_cast = record {
+      distrib add mul = record {
+      has_distrib_neg = record {
+      has_distrib_neg-mul-neg x y =
+      has_distrib_neg-neg-mul x y =
+      Injective.add_comm_group_with_one ⦃zeroS = record { zero = wrap 𝟘 }⦄
+      Injective.add_comm_monoid_with_one ⦃zeroS = record { zero = wrap 𝟘 }⦄
+      Injective.add_group_with_one ⦃zeroS = record { zero = wrap 𝟘 }⦄
+      Injective.add_monoid_with_one ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+      Injective.comm_ring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+      Injective.comm_semiring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+      Injective.distrib unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+      Injective.has_distrib_neg ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+      Injective.non_assoc_comm_ring ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+      Injective.non_assoc_comm_semiring
+      Injective.non_assoc_ring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+      Injective.non_assoc_semiring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+      Injective.non_unital_comm_ring ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+      Injective.non_unital_comm_semiring
+      Injective.non_unital_non_assoc_comm_ring
+      Injective.non_unital_non_assoc_comm_semiring unwrap
+      Injective.non_unital_non_assoc_ring
+      Injective.non_unital_non_assoc_semiring unwrap
+      Injective.non_unital_ring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+      Injective.non_unital_semiring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+      Injective.ring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+      Injective.semiring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+      involutive_neg, unop, unop-Injective, unop-mul, unop-neg
+      left_distrib' =
+      left_distrib' = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).left_distrib';
+      left_distrib_class add mul = LeftDistribClass.mk λ x y z. in_eq (
+      mod _ ⦃mR : AddMonoidWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
+      mod _ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄
+      monoid_with_zero, mul_zero_class, mul_zero_one_class, semigroup_with_zero
+      monoid_with_zero, mul_zero_class, mul_zero_one_class, semigroup_with_zero
+      mul_comm' = (comm_magma f hf mul).mul_comm';
+      mul_comm' = (comm_monoid f hf one mul npow).mul_comm';
+      mul_comm' = (comm_semigroup f hf mul).mul_comm';
+      mul_comm' = (comm_semigroup f hf mul).mul_comm';
+      mul_comm' = (non_unital_non_assoc_comm_ring f hf zero' add mul neg sub nsmul zsmul).mul_comm';
+      mul_comm' = (non_unital_non_assoc_comm_ring f hf zero' add mul neg sub nsmul zsmul).mul_comm';
+      mul_comm' = (non_unital_non_assoc_comm_semiring f hf zero' add mul nsmul).mul_comm';
+      mul_neg' =
+      mul_zero' = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).mul_zero';
+      neg_mul' =
+      non_assoc_comm_ring zero' one add mul neg sub nsmul zsmul nat_cast int_cast = record {
+      non_assoc_comm_semiring zero' one add mul nsmul nat_cast = record {
+      non_assoc_ring zero' one add mul neg sub nsmul zsmul nat_cast int_cast = record {
+      non_assoc_ring zero' one add mul neg sub nsmul zsmul nat_cast int_cast = record {
+      non_assoc_semiring zero' one add mul nsmul nat_cast = record {
+      non_assoc_semiring zero' one add mul nsmul nat_cast = record {
+      non_unital_comm_ring zero' add mul neg sub nsmul zsmul = record {
+      non_unital_comm_semiring zero' add mul nsmul = record {
+      non_unital_non_assoc_comm_ring zero' add mul neg sub nsmul zsmul = record {
+      non_unital_non_assoc_comm_semiring zero' add mul nsmul = record {
+      non_unital_non_assoc_comm_semiring zero' add mul nsmul = record {
+      non_unital_non_assoc_ring zero' add mul neg sub nsmul zsmul = record {
+      non_unital_non_assoc_semiring zero' add mul nsmul = record {
+      non_unital_non_assoc_semiring zero' add mul nsmul = record {
+      non_unital_ring zero' add mul neg sub nsmul zsmul = record {
+      non_unital_ring zero' add mul neg sub nsmul zsmul = record {
+      non_unital_semiring zero' add mul nsmul = record {
+      non_unital_semiring zero' add mul nsmul = record {
+      pub add_group_with_one-int_cast-neg_succ : (n : ℕ)
+      pub add_group_with_one-int_cast-of_nat :
+      pub add_monoid_with_one-nat_cast-succ :
+      pub has_distrib_neg-mul-neg : (x y : S) → x * - y ≐ - (x * y)
+      pub has_distrib_neg-neg-mul : (x y : S) → - x * y ≐ - (x * y)
+      pub left_distrib_class :
+      pub right_distrib_class :
+      record (Injective.has_distrib_neg unop unop-Injective (recode (unop-neg {α = R}))
+      right_distrib' =
+      right_distrib' = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).right_distrib';
+      right_distrib_class add mul = RightDistribClass.mk λ x y z. in_eq (
+      ring zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast = record {
+      ring zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast = record {
+      semiring zero' one add mul nsmul npow nat_cast = record {
+      semiring zero' one add mul nsmul npow nat_cast = record {
+      to_add = addS;
+      to_add_comm_group = add_comm_group f hf zero' add neg sub (λ y x. nsmul x y) λ y x. zsmul x y;
+      to_add_monoid_with_one = add_monoid_with_one f hf zero' one add nsmul nat_cast;
+      to_involutive_neg = involutive_neg f hf neg;
+      to_mul = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).to_mul;
+      to_mul = mulS;
+      to_non_assoc_ring =
+      to_non_assoc_semiring = non_assoc_semiring f hf zero' one add mul nsmul nat_cast;
+      to_non_unital_non_assoc_ring =
+      to_non_unital_ring = non_unital_ring f hf zero' add mul neg sub nsmul zsmul;
+      to_non_unital_semiring = non_unital_semiring f hf zero' add mul nsmul;
+      to_ring = ring f hf zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast;
+      to_semiring = semiring f hf zero' one add mul nsmul npow nat_cast;
+      unfolding Injectiveᵖ
+      unfolding Injectiveᵖ
+      unfolding Injectiveᵖ
+      unfolding Injectiveᵖ
+      where
+      where
+      zero_mul' = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).zero_mul';
+      {R : Type ℓ} {S : Type κ} ⦃smulS : SMul ℕ S⦄ ⦃gR : AddGroupWithOne R⦄ (f : S → R)
+      {R : Type ℓ} {S : Type κ} ⦃smulS : SMul ℕ S⦄ ⦃mR : AddMonoidWithOne R⦄ (f : S → R)
+      {R : Type ℓ} {S : Type κ} ⦃smulS : SMul ℤ S⦄ ⦃gR : AddGroupWithOne R⦄ (f : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃dnR : HasDistribNeg R⦄ → HasDistribNeg (R ᵃᵒᵖ)
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      }
+      → AddCommGroupWithOne S
+      → AddCommMonoidWithOne S
+      → AddGroupWithOne S
+      → AddMonoidWithOne S
+      → CommRing S
+      → CommSemiring S
+      → Distrib S
+      → f (x • y) ≐ x • f y
+      → f (x • y) ≐ x • f y
+      → f (x • y) ≐ x • f y
+      → HasDistribNeg S ⦃mulα = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+      → NonAssocCommRing S
+      → NonAssocCommSemiring S
+      → NonAssocRing S
+      → NonAssocSemiring S
+      → NonUnitalCommRing S
+      → NonUnitalCommSemiring S
+      → NonUnitalNonAssocCommRing S
+      → NonUnitalNonAssocCommSemiring S
+      → NonUnitalNonAssocRing S
+      → NonUnitalNonAssocSemiring S
+      → NonUnitalRing S
+      → NonUnitalSemiring S
+      → Ring S
+      → Semiring S
+      ⦃addS : Add S⦄ ⦃smulS : SMul ℕ S⦄ where
+      ⦃disR : Distrib R⦄
+      ⦃gR : AddCommGroupWithOne R⦄
+      ⦃gR : AddGroupWithOne R⦄
+      ⦃mR : AddCommMonoidWithOne R⦄
+      ⦃mR : AddMonoidWithOne R⦄
+      ⦃mulR : Mul R⦄ ⦃dnR : HasDistribNeg R⦄
+      ⦃rR : CommRing R⦄
+      ⦃rR : NonAssocCommRing R⦄
+      ⦃rR : NonAssocRing R⦄
+      ⦃rR : NonUnitalCommRing R⦄
+      ⦃rR : NonUnitalNonAssocCommRing R⦄
+      ⦃rR : NonUnitalNonAssocRing R⦄
+      ⦃rR : NonUnitalRing R⦄
+      ⦃rR : Ring R⦄
+      ⦃sR : CommSemiring R⦄
+      ⦃sR : NonAssocCommSemiring R⦄
+      ⦃sR : NonAssocSemiring R⦄
+      ⦃sR : NonUnitalCommSemiring R⦄
+      ⦃sR : NonUnitalNonAssocCommSemiring R⦄
+      ⦃sR : NonUnitalNonAssocSemiring R⦄
+      ⦃sR : NonUnitalSemiring R⦄
+      ⦃sR : Semiring R⦄
+    -- A type endowed with `-` and `*` has distributive negation, if it admits a surjective map that
+    -- A type endowed with `𝟘`, `𝟙` and `+` is an additive commutative group with one, if it admits
+    -- A type endowed with `𝟘`, `𝟙` and `+` is an additive commutative monoid with one, if it admits
+    -- an injective map that preserves `𝟘`, `𝟙` and `+` to an additive commutative group with one.
+    -- an injective map that preserves `𝟘`, `𝟙` and `+` to an additive commutative monoid with one.
+    -- preserves `-` and `*` from a type which has distributive negation.
+    -- Pullback a `CommRing` instance along an injective function.
+    -- Pullback a `CommSemiring` instance along an injective function.
+    -- Pullback a `NonAssocCommRing` instance along an injective function.
+    -- Pullback a `NonAssocCommSemiring` instance along an injective function.
+    -- Pullback a `NonUnitalCommRing` instance along an injective function.
+    -- Pullback a `NonUnitalCommSemiring` instance along an injective function.
+    -- Pullback a `NonUnitalNonAssocCommRing` instance along an injective function.
+    -- Pullback a `NonUnitalNonAssocRing` instance along an injective function.
+    -- Pushforward a `Distrib` instance along a surjective function.
+    -- Pushforward a `LeftDistribClass` instance along a surjective function.
+    -- Pushforward a `RightDistribClass` structure along a surjective function.
+    abbrev pub add_comm_group_with_one :
+    abbrev pub add_comm_monoid_with_one :
+    abbrev pub comm_ring :
+    abbrev pub comm_semiring :
+    abbrev pub distrib :
+    abbrev pub has_distrib_neg :
+    abbrev pub non_assoc_comm_ring :
+    abbrev pub non_assoc_comm_semiring :
+    abbrev pub non_unital_comm_ring :
+    abbrev pub non_unital_comm_semiring :
+    abbrev pub non_unital_non_assoc_comm_ring :
+    abbrev pub non_unital_non_assoc_ring :
+    Add, Coded, El, El-encodes, El-mere, IntCast, Mul, NatCast, Neg, One, Pow, SMul, SameCode-refl,
+    add_comm_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast int_cast =
+    add_comm_monoid_with_one f hf zero' one add nsmul nat_cast = record {
+    add_group_with_one-int_cast-of_nat f hf zero' one add nsmul nat_cast int_cast n =
+    add_group_with_one-nsmul nsmul y x = nsmul x y
+    add_group_with_one-zsmul zsmul y x = zsmul x y
+    add_monoid_with_one-nat_cast-zero f hf zero' add nsmul nat_cast =
+    add_monoid_with_one-nat_cast-zero zero' add nsmul nat_cast =
     AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    InvolutiveNeg-to_neg, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
-    SubNegZeroMonoid-to_neg_zero_class, ZSMul-to_smul
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero,
-    AddZero-to_zero, AddZeroClass-to_add_zero, Monoid-to_mul, Monoid-to_npow, Monoid-to_one,
-    MulOneClass-to_mul, MulOneClass-to_one, NPow-to_pow, NSMul-to_smul
-from mathlib.Algebra.Group.Semigroup use
+    AddCommGroupWithOne, AddCommGroupWithOne-to_add_comm_group,
+    AddCommGroupWithOne-to_add_comm_monoid_with_one, AddCommGroupWithOne-to_add_group_with_one,
     AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.GroupWithZero.Defs use
-    MonoidWithZero-to_monoid, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    SemigroupWithZero-to_semigroup
-from mathlib.Algebra.Opposites use
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add,
+    AddCommMonoidWithOne, AddCommMonoidWithOne-to_add_comm_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne, AddMonoidWithOne-to_add_monoid,
+    AddGroupWithOne, AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_int_cast
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero,
+    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
     AddOpposite-coded, AddOpposite-has_mul, AddOpposite-has_neg, AddOpposite-involutive_neg, ◌ᵃᵒᵖ
-from mathlib.Algebra.Ring.Defs use
+    AddZero-to_zero, AddZeroClass-to_add_zero, Monoid-to_mul, Monoid-to_npow, Monoid-to_one,
+    along-add _ _ = unwrap_wrap _
+    along-nat_cast _ = unwrap_wrap _
+    along-nsmul _ _ = unwrap_wrap _
+    along-one = unwrap_wrap _
+    along-unwrap_wrap-add _ _ = unwrap_wrap _
+    along-unwrap_wrap-add _ _ = unwrap_wrap _
+    along-unwrap_wrap-add _ _ = unwrap_wrap _
+    along-unwrap_wrap-add _ _ = unwrap_wrap _
+    along-unwrap_wrap-int_cast _ = unwrap_wrap _
+    along-unwrap_wrap-mul _ _ = unwrap_wrap _
+    along-unwrap_wrap-mul _ _ = unwrap_wrap _
+    along-unwrap_wrap-mul _ _ = unwrap_wrap _
+    along-unwrap_wrap-mul _ _ = unwrap_wrap _
+    along-unwrap_wrap-nat_cast _ = unwrap_wrap _
+    along-unwrap_wrap-neg _ = unwrap_wrap _
+    along-unwrap_wrap-neg _ = unwrap_wrap _
+    along-unwrap_wrap-npow _ _ = unwrap_wrap _
+    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
+    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
+    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
+    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
+    along-unwrap_wrap-one = unwrap_wrap _
+    along-unwrap_wrap-one = unwrap_wrap _
+    along-unwrap_wrap-one = unwrap_wrap _
+    along-unwrap_wrap-one = unwrap_wrap _
+    along-unwrap_wrap-pow _ _ = unwrap_wrap _
+    along-unwrap_wrap-pow _ _ = unwrap_wrap _
+    along-unwrap_wrap-pow _ _ = unwrap_wrap _
+    along-unwrap_wrap-sub _ _ = unwrap_wrap _
+    along-unwrap_wrap-sub _ _ = unwrap_wrap _
+    along-unwrap_wrap-zero = unwrap_wrap _
+    along-unwrap_wrap-zero = unwrap_wrap _
+    along-unwrap_wrap-zero = unwrap_wrap _
+    along-unwrap_wrap-zero = unwrap_wrap _
+    along-unwrap_wrap-zsmul _ _ = unwrap_wrap _
+    along-unwrap_wrap-zsmul _ _ = unwrap_wrap _
+    along-unwrap_wrap_int_cast _ = unwrap_wrap _
+    along-unwrap_wrap_nat_cast _ = unwrap_wrap _
+    along-unwrap_wrap_nat_cast _ = unwrap_wrap _
+    along-unwrap_wrap_nat_cast _ = unwrap_wrap _
+    comm_ring f hf zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast = record {
+    comm_semiring f hf zero' one add mul nsmul npow nat_cast = record {
     CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
     CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib,
+    distrib ⦃addS⦄ ⦃mulS⦄ add mul = record {
     Distrib-left_distrib_class, Distrib-right_distrib_class, Distrib-to_add, Distrib-to_mul,
+    distrib_of_semiring, left_distrib, mul-neg, neg-mul, right_distrib
+    has_distrib_neg neg mul = record {
     HasDistribNeg, HasDistribNeg-to_involutive_neg, LeftDistribClass, NonAssocCommRing,
+    InvolutiveNeg-to_neg, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
+    left_distrib_class add mul = LeftDistribClass.mk g
+    mod _ (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ where
+    mod _ (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ where
+    mod _ ⦃addS : Add S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄
+    mod _ ⦃addS : Add S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ where
+    mod _ ⦃cS : Coded S⦄ (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ where
+    mod _ ⦃mulS : Mul S⦄ ⦃negS : Neg S⦄ (f : S → R) (hf : Injective f) ⦃mulR : Mul R⦄
+    mod _ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ where
+    mod _ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄
+    mod _ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ where
+    MonoidWithZero-to_monoid, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    MulOneClass-to_mul, MulOneClass-to_one, NPow-to_pow, NSMul-to_smul
+    non_assoc_comm_ring f hf zero' one add mul neg sub nsmul zsmul nat_cast int_cast = record {
+    non_assoc_comm_semiring f hf zero' one add mul nsmul nat_cast = record {
+    non_unital_comm_ring f hf zero' add mul neg sub nsmul zsmul = record {
+    non_unital_comm_semiring f hf zero' add mul nsmul = record {
+    non_unital_non_assoc_comm_ring f hf zero' add mul neg sub nsmul zsmul = record {
+    non_unital_non_assoc_ring f hf zero' add mul neg sub nsmul zsmul = record {
     NonAssocCommRing-to_non_assoc_comm_semiring, NonAssocCommRing-to_non_assoc_ring,
     NonAssocCommRing-to_non_unital_non_assoc_comm_ring, NonAssocCommSemiring,
     NonAssocCommSemiring-to_non_assoc_semiring,
@@ -62,1618 +1474,206 @@ from mathlib.Algebra.Ring.Defs use
     NonUnitalRing, NonUnitalRing-to_non_unital_non_assoc_ring, NonUnitalRing-to_non_unital_semiring,
     NonUnitalSemiring, NonUnitalSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalSemiring-to_semigroup_with_zero, RightDistribClass, Ring, Ring-to_add_comm_group,
+    pub add_group_with_one-int_cast-of_nat :
+    pub add_group_with_one-nsmul :
+    pub add_group_with_one-zsmul :
+    pub add_monoid_with_one-nat_cast-zero :
+    pub add_monoid_with_one-nat_cast-zero :
+    pub along-add : (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
+    pub along-nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
+    pub along-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    pub along-one : unwrap (wrap 𝟙) ≐ 𝟙
+    pub along-unwrap_wrap-add :
+    pub along-unwrap_wrap-add :
+    pub along-unwrap_wrap-add :
+    pub along-unwrap_wrap-add :
+    pub along-unwrap_wrap-int_cast : (n : ℤ) → unwrap (wrap (int_cast n)) ≐ int_cast n
+    pub along-unwrap_wrap-mul :
+    pub along-unwrap_wrap-mul :
+    pub along-unwrap_wrap-mul :
+    pub along-unwrap_wrap-mul :
+    pub along-unwrap_wrap-nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
+    pub along-unwrap_wrap-neg : (x : S) → unwrap (wrap (- unwrap x)) ≐ - unwrap x
+    pub along-unwrap_wrap-neg : (x : S) → unwrap (wrap (- unwrap x)) ≐ - unwrap x
+    pub along-unwrap_wrap-npow : (x : S) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
+    pub along-unwrap_wrap-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    pub along-unwrap_wrap-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    pub along-unwrap_wrap-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    pub along-unwrap_wrap-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    pub along-unwrap_wrap-one : unwrap (wrap 𝟙) ≐ 𝟙
+    pub along-unwrap_wrap-one : unwrap (wrap 𝟙) ≐ 𝟙
+    pub along-unwrap_wrap-one : unwrap (wrap 𝟙) ≐ 𝟙
+    pub along-unwrap_wrap-one : unwrap (wrap 𝟙) ≐ 𝟙
+    pub along-unwrap_wrap-pow : (x : S) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
+    pub along-unwrap_wrap-pow : (x : S) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
+    pub along-unwrap_wrap-pow : (x : S) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
+    pub along-unwrap_wrap-sub :
+    pub along-unwrap_wrap-sub :
+    pub along-unwrap_wrap-zero : unwrap (wrap 𝟘) ≐ 𝟘
+    pub along-unwrap_wrap-zero : unwrap (wrap 𝟘) ≐ 𝟘
+    pub along-unwrap_wrap-zero : unwrap (wrap 𝟘) ≐ 𝟘
+    pub along-unwrap_wrap-zero : unwrap (wrap 𝟘) ≐ 𝟘
+    pub along-unwrap_wrap-zsmul : (n : ℤ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    pub along-unwrap_wrap-zsmul : (n : ℤ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    pub along-unwrap_wrap_int_cast : (n : ℤ) → unwrap (wrap (int_cast n)) ≐ int_cast n
+    pub along-unwrap_wrap_nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
+    pub along-unwrap_wrap_nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
+    pub along-unwrap_wrap_nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
+    pub left_distrib_class :
+    pub right_distrib_class :
+    right_distrib_class add mul = RightDistribClass.mk g
     Ring-to_add_group_with_one, Ring-to_semiring, Semiring, Semiring-to_monoid,
+    SemigroupWithZero-to_semigroup
     Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring,
-    distrib_of_semiring, left_distrib, mul-neg, neg-mul, right_distrib
+    Sub, Zero, ap, ap₂, in_all, in_eq, in_refl, int_cast, law, nat_cast, out_eq, recode, sym,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
+    SubNegZeroMonoid-to_neg_zero_class, ZSMul-to_smul
+    unfolding Injectiveᵖ
+    unfolding Injectiveᵖ
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    Π_encodes, ℕ, ℤ, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  abbrev pub along {ℓ κ} :
+  add_group_with_one-nsmul f nsmul y x = nsmul x y
+  add_group_with_one-zsmul f zsmul y x = zsmul x y
+  add_monoid_with_one-nsmul f nsmul y x = nsmul x y
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+  has_distrib_neg {R} =
+  instance abbrev pub has_distrib_neg {ℓ} :
+  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (f : R → S) where
+  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
+  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
+  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
+  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
+  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (f : R → S)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (f : R → S)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄
+  pub add_group_with_one-nsmul {ℓ κ} :
+  pub add_group_with_one-zsmul {ℓ κ} :
+  pub add_monoid_with_one-nsmul {ℓ κ} :
+  pub from mathlib.Algebra.Group.InjSurj.Injective use
+  pub from mathlib.Algebra.Group.InjSurj.Surjective use
+  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use
+  pub from mathlib.Algebra.GroupWithZero.InjSurj.Surjective use
+  pub from mathlib.Algebra.Opposites.AddOpposite use
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+  pub from mathlib.Logic.Function.Basic.Surjective use forall₂, forall₃
+--
+--
+--
+-- # Pulling back rings along injective maps, and pushing them forward along surjective maps
+-- ## Implementation note
+-- `(n x : _) → f (n • x) ≡ n • f x`, which is what we would expect. However, the transfer
+-- Authors: Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Yury Kudryashov, Neil Strickland
+-- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
+-- definitions for purely additive structures (e.g. `AddMonoid`) follow the multiplicative versions,
+-- involving both addition and multiplication (e.g. `AddMonoidWithOne`) is
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The `nsmul` and `zsmul` assumptions on any transfer definition for an algebraic structure
+-- using these additive transfer definitions in the others.
+-- where it is `(x n : _) → f (x ^ n) ≡ f x ^ n`. As a result, we must use `Function.swap` when
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ℤ↑, -⟨◌+1⟩, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Group.Defs use
+from mathlib.Algebra.Group.DivInvMonoid use
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Algebra.GroupWithZero.Defs use
+from mathlib.Algebra.Opposites use
+from mathlib.Algebra.Ring.Defs use
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective
+from mathlib.Core.Prelude use ◌+⟨◌⟩◌
+from mathlib.Data.Int.Cast.Defs use
+from mathlib.Data.Nat.Cast.Defs use
+from mathlib.Prelude.Base use
+pub from AddOpposite use has_distrib_neg as AddOpposite-has_distrib_neg
+pub mod AddCommGroupWithOne where
+pub mod AddCommMonoidWithOne where
+pub mod AddGroupWithOne where
+pub mod AddMonoidWithOne where
+pub mod AddOpposite where
+pub mod AddOpposite where
+pub mod CommRing where
+pub mod CommSemiring where
+pub mod Distrib where
+pub mod HasDistribNeg where
+pub mod Injective where
+pub mod Injective where
+pub mod NonAssocCommRing where
+pub mod NonAssocCommSemiring where
+pub mod NonAssocRing where
+pub mod NonAssocSemiring where
+pub mod NonUnitalCommRing where
+pub mod NonUnitalCommSemiring where
+pub mod NonUnitalNonAssocCommRing where
+pub mod NonUnitalNonAssocCommSemiring where
+pub mod NonUnitalNonAssocRing where
+pub mod NonUnitalNonAssocSemiring where
+pub mod NonUnitalRing where
+pub mod NonUnitalSemiring where
+pub mod Ring where
+pub mod Semiring where
+pub mod Surjective where
+pub mod Surjective where
 use mathlib.Algebra.Ring.Defs.LeftDistribClass
 use mathlib.Algebra.Ring.Defs.RightDistribClass
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective
 use mathlib.Core.Data.Function.LeftInverse
-from mathlib.Core.Prelude use ◌+⟨◌⟩◌
 use mathlib.Data.Int.Cast.Basic.Int
-from mathlib.Data.Int.Cast.Defs use
-    AddCommGroupWithOne, AddCommGroupWithOne-to_add_comm_group,
-    AddCommGroupWithOne-to_add_comm_monoid_with_one, AddCommGroupWithOne-to_add_group_with_one,
-    AddGroupWithOne, AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_int_cast
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne, AddCommMonoidWithOne-to_add_comm_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
 use mathlib.Data.Nat.Cast.Defs.Nat
-from mathlib.Prelude.Base use
-    Add, Coded, El, El-encodes, El-mere, IntCast, Mul, NatCast, Neg, One, Pow, SMul, SameCode-refl,
-    Sub, Zero, ap, ap₂, in_all, in_eq, in_refl, int_cast, law, nat_cast, out_eq, recode, sym,
-    Π_encodes, ℕ, ℤ, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
-pub mod AddOpposite where
-  pub from mathlib.Algebra.Opposites.AddOpposite use
-      involutive_neg, unop, unop-Injective, unop-mul, unop-neg
-pub mod Injective where
-  pub from mathlib.Algebra.Group.InjSurj.Injective use
-      add_comm_group, add_comm_monoid, add_group, add_monoid, comm_magma, comm_monoid,
-      comm_semigroup, involutive_neg
-  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use
-      monoid_with_zero, mul_zero_class, mul_zero_one_class, semigroup_with_zero
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-pub mod Surjective where
-  pub from mathlib.Algebra.Group.InjSurj.Surjective use
-      add_comm_group, add_comm_monoid, add_group, add_monoid, comm_magma, comm_monoid,
-      comm_semigroup, involutive_neg
-  pub from mathlib.Algebra.GroupWithZero.InjSurj.Surjective use
-      monoid_with_zero, mul_zero_class, mul_zero_one_class, semigroup_with_zero
-  pub from mathlib.Logic.Function.Basic.Surjective use forall₂, forall₃
-
-pub mod Injective where
-  pub add_monoid_with_one-nsmul {ℓ κ} :
-      {R : Type ℓ} {S : Type κ} ⦃smulS : SMul ℕ S⦄ ⦃mR : AddMonoidWithOne R⦄ (f : S → R)
-      (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x) (y : S) (x : ℕ)
-      → f (x • y) ≐ x • f y
-  add_monoid_with_one-nsmul f nsmul y x = nsmul x y
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} where
-    mod _ ⦃cS : Coded S⦄ (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ where
-      -- Pullback a `LeftDistribClass` instance along an injective function.
-      pub left_distrib_class :
-          ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ ⦃ldR : LeftDistribClass R⦄
-          (add : (x y : S) → f (x + y) ≡ f x + f y) (mul : (x y : S) → f (x * y) ≡ f x * f y)
-          → LeftDistribClass S
-      left_distrib_class add mul = LeftDistribClass.mk λ x y z. in_eq (
-          Injective.unfold hf (x * (y + z)) (x * y + x * z) (
-            mul x (y + z)
-            ∙ ap (f x *◌) (add y z)
-            ∙ left_distrib (f x) (f y) (f z)
-            ∙ sym (ap₂ ◌+◌ (mul x y) (mul x z))
-            ∙ sym (add (x * y) (x * z))))
-
-      -- Pullback a `RightDistribClass` instance along an injective function.
-      pub right_distrib_class :
-          ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ ⦃rdR : RightDistribClass R⦄
-          (add : (x y : S) → f (x + y) ≡ f x + f y) (mul : (x y : S) → f (x * y) ≡ f x * f y)
-          → RightDistribClass S
-      right_distrib_class add mul = RightDistribClass.mk λ x y z. in_eq (
-          Injective.unfold hf ((x + y) * z) (x * z + y * z) (
-            mul (x + y) z
-            ∙ ap (◌* f z) (add x y)
-            ∙ right_distrib (f x) (f y) (f z)
-            ∙ sym (ap₂ ◌+◌ (mul x z) (mul y z))
-            ∙ sym (add (x * z) (y * z))))
-
-      -- Pullback a `Distrib` instance along an injective function.
-      abbrev pub distrib :
-          ⦃disR : Distrib R⦄ (add : (x y : S) → f (x + y) ≐ f x + f y)
-          (mul : (x y : S) → f (x * y) ≐ f x * f y)
-          → Distrib S
-      distrib add mul = record {
-        to_mul = mulS;
-        to_add = addS;
-        left_distrib' =
-            unfold law in
-            recode
-              (LeftDistribClass.left_distrib ⦃i = left_distrib_class (recode add) (recode mul)⦄);
-        right_distrib' =
-            unfold law in
-            recode
-              (RightDistribClass.right_distrib ⦃i = right_distrib_class (recode add) (recode mul)⦄);
-      }
-
-    mod _ ⦃mulS : Mul S⦄ ⦃negS : Neg S⦄ (f : S → R) (hf : Injective f) ⦃mulR : Mul R⦄
-        ⦃dnR : HasDistribNeg R⦄ (neg : (a : S) → f (- a) ≐ - f a)
-        (mul : (a b : S) → f (a * b) ≐ f a * f b) where
-      pub has_distrib_neg-neg-mul : (x y : S) → - x * y ≐ - (x * y)
-      unfolding Injectiveᵖ
-      has_distrib_neg-neg-mul x y =
-          hf
-          ⬝ (- x * y)
-          ⬝ (- (x * y))
-          ⬝ (rw (out_eq (neg (x * y)), out_eq (mul (- x) y), out_eq (neg x), neg-mul,
-                out_eq (mul x y))
-              in_refl)
-
-      pub has_distrib_neg-mul-neg : (x y : S) → x * - y ≐ - (x * y)
-      unfolding Injectiveᵖ
-      has_distrib_neg-mul-neg x y =
-          hf
-          ⬝ (x * - y)
-          ⬝ (- (x * y))
-          ⬝ (rw (out_eq (neg (x * y)), out_eq (mul x (- y)), out_eq (neg y), mul-neg,
-                out_eq (mul x y))
-              in_refl)
-
-      -- A type endowed with `-` and `*` has distributive negation, if it admits an injective map
-      -- that preserves `-` and `*` to a type which has distributive negation.
-      abbrev pub has_distrib_neg : HasDistribNeg S
-      has_distrib_neg = record {
-        to_involutive_neg = involutive_neg f hf neg;
-        neg_mul' = has_distrib_neg-neg-mul;
-        mul_neg' = has_distrib_neg-mul-neg;
-      }
-
-    pub add_monoid_with_one-nat_cast-zero :
-        ⦃addS : Add S⦄ ⦃zeroS : Zero S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄
-        ⦃mR : AddMonoidWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
-        (add : (x y : S) → f (x + y) ≐ f x + f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        → ℕ↑ 0 ≐ 𝟘 ⦃i = (add_monoid f hf zero' add λ y x. nsmul x y).to_zero⦄
-    unfolding Injectiveᵖ
-    add_monoid_with_one-nat_cast-zero f hf zero' add nsmul nat_cast =
-        hf ⬝ ℕ↑ 0 ⬝ 𝟘 ⬝ (rw (out_eq (nat_cast 0), Nat.cast-zero, out_eq zero') in_refl)
-
-    mod _ ⦃addS : Add S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄
-        ⦃mR : AddMonoidWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-        (add : (x y : S) → f (x + y) ≐ f x + f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n) where
-      pub add_monoid_with_one-nat_cast-succ :
-          (n : ℕ) → ℕ↑ (n + 1) ≐ ℕ↑ n +⟨ (add_monoid f hf zero' add λ y x. nsmul x y).to_add ⟩ 𝟙
-      unfolding Injectiveᵖ
-      add_monoid_with_one-nat_cast-succ = λ n.
-          hf
-          ⬝ ℕ↑ (n + 1)
-          ⬝ (ℕ↑ n + 𝟙)
-          ⬝ (rw (out_eq (nat_cast (n + 1)), Nat.cast-succ {R = R} n, out_eq (add (ℕ↑ n) 𝟙),
-                out_eq one, out_eq (nat_cast n))
-              in_refl)
-
-      -- A type endowed with `𝟘`, `𝟙` and `+` is an additive monoid with one, if it admits an
-      -- injective map that preserves `𝟘`, `𝟙` and `+` to an additive monoid with one.
-      abbrev pub add_monoid_with_one : AddMonoidWithOne S
-      add_monoid_with_one = record {
-        to_nat_cast = record { nat_cast = ℕ↑ };
-        to_add_monoid = add_monoid f hf zero' add (add_monoid_with_one-nsmul f nsmul);
-        to_one = oneS;
-        nat_cast_zero' = add_monoid_with_one-nat_cast-zero f hf zero' add nsmul nat_cast;
-        nat_cast_succ' = add_monoid_with_one-nat_cast-succ;
-      }
-
-    -- A type endowed with `𝟘`, `𝟙` and `+` is an additive commutative monoid with one, if it admits
-    -- an injective map that preserves `𝟘`, `𝟙` and `+` to an additive commutative monoid with one.
-    abbrev pub add_comm_monoid_with_one :
-        ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃addS : Add S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄
-        ⦃mR : AddCommMonoidWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
-        (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
-        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        → AddCommMonoidWithOne S
-    add_comm_monoid_with_one f hf zero' one add nsmul nat_cast = record {
-      to_add_monoid_with_one = add_monoid_with_one f hf zero' one add nsmul nat_cast;
-      add_comm' = (add_comm_monoid f hf zero' add λ y x. nsmul x y).add_comm';
-    }
-
-  pub add_group_with_one-nsmul {ℓ κ} :
-      {R : Type ℓ} {S : Type κ} ⦃smulS : SMul ℕ S⦄ ⦃gR : AddGroupWithOne R⦄ (f : S → R)
-      (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x) (y : S) (x : ℕ)
-      → f (x • y) ≐ x • f y
-  add_group_with_one-nsmul f nsmul y x = nsmul x y
-
-  pub add_group_with_one-zsmul {ℓ κ} :
-      {R : Type ℓ} {S : Type κ} ⦃smulS : SMul ℤ S⦄ ⦃gR : AddGroupWithOne R⦄ (f : S → R)
-      (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (y : S) (x : ℤ)
-      → f (x • y) ≐ x • f y
-  add_group_with_one-zsmul f zsmul y x = zsmul x y
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄
-      ⦃addS : Add S⦄ ⦃smulS : SMul ℕ S⦄ where
-    pub add_group_with_one-int_cast-of_nat :
-        ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃gR : AddGroupWithOne R⦄ (f : S → R) (hf : Injective f)
-        (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
-        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) (n : ℕ)
-        → ℤ↑ (↑ℤ n)
-          ≐ ℕ↑ ⦃ncR = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast⦄ n
-    unfolding Injectiveᵖ
-    add_group_with_one-int_cast-of_nat f hf zero' one add nsmul nat_cast int_cast n =
-        hf
-        ⬝ ℤ↑ (↑ℤ n)
-        ⬝ ℕ↑ n
-        ⬝ (rw (out_eq (nat_cast n), out_eq (int_cast (↑ℤ n)), Int.cast-nat_cast) in_refl)
-
-    mod _ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄
-        ⦃gR : AddGroupWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-        (add : (x y : S) → f (x + y) ≐ f x + f y) (neg : (x : S) → f (- x) ≐ - f x)
-        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) where
-      pub add_group_with_one-int_cast-neg_succ : (n : ℕ)
-          → ℤ↑ -⟨ n +1⟩
-            ≐ -◌ ⦃i = (add_group f hf zero' add neg sub (λ y x. nsmul x y) λ y x. zsmul x y).to_neg⦄
-                (ℕ↑ ⦃ncR = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast⦄
-                  (n + 1))
-      unfolding Injectiveᵖ
-      add_group_with_one-int_cast-neg_succ n =
-          hf
-          ⬝ _
-          ⬝ _
-          ⬝ (rw (out_eq (int_cast -⟨ n +1⟩), out_eq (neg (ℕ↑ (n + 1))), out_eq (nat_cast (n + 1)),
-                Int.cast-neg_succ)
-              in_refl)
-
-      -- A type endowed with `𝟘`, `𝟙` and `+` is an additive group with one, if it admits an
-      -- injective map that preserves `𝟘`, `𝟙` and `+` to an additive group with one.
-      abbrev pub add_group_with_one : AddGroupWithOne S
-      add_group_with_one =
-          let add_group₁ =
-            add_group f hf zero' add neg sub (add_group_with_one-nsmul f nsmul)
-              (add_group_with_one-zsmul f zsmul) in
-          record {
-            to_int_cast = record { int_cast = ℤ↑ };
-            to_add_monoid_with_one =
-                record (add_monoid_with_one f hf zero' one add nsmul nat_cast) {
-                  to_add_monoid = add_group₁.to_add_monoid;
-                };
-            to_neg = add_group₁.to_neg;
-            to_sub = add_group₁.to_sub;
-            to_zsmul = add_group₁.to_zsmul;
-            sub_eq_add_neg' = add_group₁.sub_eq_add_neg';
-            zsmul_zero'' = add_group₁.zsmul_zero'';
-            zsmul_succ'' = add_group₁.zsmul_succ'';
-            zsmul_neg'' = add_group₁.zsmul_neg'';
-            neg_add_cancel' = add_group₁.neg_add_cancel';
-            int_cast_of_nat' =
-                add_group_with_one-int_cast-of_nat f hf zero' one add nsmul nat_cast int_cast;
-            int_cast_neg_succ' = add_group_with_one-int_cast-neg_succ;
-          }
-
-    -- A type endowed with `𝟘`, `𝟙` and `+` is an additive commutative group with one, if it admits
-    -- an injective map that preserves `𝟘`, `𝟙` and `+` to an additive commutative group with one.
-    abbrev pub add_comm_group_with_one :
-        ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄
-        ⦃gR : AddCommGroupWithOne R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
-        (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y) (neg : (x : S) → f (- x) ≐ - f x)
-        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-        → AddCommGroupWithOne S
-    add_comm_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast int_cast =
-        let group_one =
-          add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast int_cast in
-        record {
-          to_add_comm_group = record {
-            to_add_group = record {
-              to_sub_neg_monoid = record {
-                to_add_monoid = group_one.to_add_monoid;
-                to_neg = group_one.to_neg;
-                to_sub = group_one.to_sub;
-                to_zsmul = group_one.to_zsmul;
-                sub_eq_add_neg' = group_one.sub_eq_add_neg';
-                zsmul_zero'' = group_one.zsmul_zero'';
-                zsmul_succ'' = group_one.zsmul_succ'';
-                zsmul_neg'' = group_one.zsmul_neg'';
-              };
-              neg_add_cancel' = group_one.neg_add_cancel';
-            };
-            add_comm' = (add_comm_monoid f hf zero' add λ y x. nsmul x y).add_comm';
-          };
-          to_int_cast = group_one.to_int_cast;
-          to_nat_cast = group_one.to_nat_cast;
-          to_one = group_one.to_one;
-          nat_cast_zero' = group_one.nat_cast_zero';
-          nat_cast_succ' = group_one.nat_cast_succ';
-          int_cast_of_nat' = group_one.int_cast_of_nat';
-          int_cast_neg_succ' = group_one.int_cast_neg_succ';
-        }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-    mod _ (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ where
-      -- Pullback a `NonUnitalNonAssocSemiring` instance along an injective function.
-      abbrev pub non_unital_non_assoc_semiring :
-          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
-          (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-          → NonUnitalNonAssocSemiring S
-      non_unital_non_assoc_semiring zero' add mul nsmul = record {
-        to_add_comm_monoid = add_comm_monoid f hf zero' add λ y x. nsmul x y;
-        to_mul = mulS;
-        left_distrib' = (distrib f hf add mul).left_distrib';
-        right_distrib' = (distrib f hf add mul).right_distrib';
-        zero_mul' = (mul_zero_class f hf zero' mul).zero_mul';
-        mul_zero' = (mul_zero_class f hf zero' mul).mul_zero';
-      }
-
-      -- Pullback a `NonUnitalSemiring` instance along an injective function.
-      abbrev pub non_unital_semiring :
-          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
-          (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-          → NonUnitalSemiring S
-      non_unital_semiring zero' add mul nsmul = record {
-        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
-        mul_assoc' = (semigroup_with_zero f hf zero' mul).mul_assoc';
-      }
-
-      -- Pullback a `NonAssocSemiring` instance along an injective function.
-      abbrev pub non_assoc_semiring :
-          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ ⦃sR : NonAssocSemiring R⦄
-          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
-          (mul : (x y : S) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          → NonAssocSemiring S
-      non_assoc_semiring zero' one add mul nsmul nat_cast = record {
-        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
-        to_one = (mul_zero_one_class f hf zero' one mul).to_one;
-        one_mul' = (mul_zero_one_class f hf zero' one mul).one_mul';
-        mul_one' = (mul_zero_one_class f hf zero' one mul).mul_one';
-        to_nat_cast = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast;
-        nat_cast_zero' = (add_monoid_with_one f hf zero' one add nsmul nat_cast).nat_cast_zero';
-        nat_cast_succ' = (add_monoid_with_one f hf zero' one add nsmul nat_cast).nat_cast_succ';
-      }
-
-      -- Pullback a `Semiring` instance along an injective function.
-      abbrev pub semiring :
-          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃sR : Semiring R⦄
-          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
-          (mul : (x y : S) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-          (npow : (x : S) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          → Semiring S
-      semiring zero' one add mul nsmul npow nat_cast = record {
-        to_add_comm_monoid = add_comm_monoid f hf zero' add λ y x. nsmul x y;
-        to_monoid = record {
-          to_one = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_one;
-          to_mul = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_mul;
-          mul_assoc' = (monoid_with_zero f hf zero' one mul npow).mul_assoc';
-          one_mul' = (non_assoc_semiring zero' one add mul nsmul nat_cast).one_mul';
-          mul_one' = (non_assoc_semiring zero' one add mul nsmul nat_cast).mul_one';
-          to_npow = (monoid_with_zero f hf zero' one mul npow).to_npow;
-          npow_zero' = (monoid_with_zero f hf zero' one mul npow).npow_zero';
-          npow_succ' = (monoid_with_zero f hf zero' one mul npow).npow_succ';
-        };
-        zero_mul' = (non_assoc_semiring zero' one add mul nsmul nat_cast).zero_mul';
-        mul_zero' = (non_assoc_semiring zero' one add mul nsmul nat_cast).mul_zero';
-        left_distrib' = (non_assoc_semiring zero' one add mul nsmul nat_cast).left_distrib';
-        right_distrib' = (non_assoc_semiring zero' one add mul nsmul nat_cast).right_distrib';
-        to_nat_cast = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_nat_cast;
-        nat_cast_zero' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_zero';
-        nat_cast_succ' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_succ';
-      }
-
-    -- Pullback a `NonUnitalNonAssocRing` instance along an injective function.
-    abbrev pub non_unital_non_assoc_ring :
-        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄
-        ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃rR : NonUnitalNonAssocRing R⦄ (f : S → R)
-        (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : S) → f (x + y) ≐ f x + f y)
-        (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
-        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
-        → NonUnitalNonAssocRing S
-    non_unital_non_assoc_ring f hf zero' add mul neg sub nsmul zsmul = record {
-      to_add_comm_group = add_comm_group f hf zero' add neg sub (λ y x. nsmul x y) λ y x. zsmul x y;
-      to_mul = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).to_mul;
-      left_distrib' = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).left_distrib';
-      right_distrib' = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).right_distrib';
-      zero_mul' = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).zero_mul';
-      mul_zero' = (non_unital_non_assoc_semiring f hf zero' add mul nsmul).mul_zero';
-    }
-
-    mod _ (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ where
-      -- Pullback a `NonUnitalRing` instance along an injective function.
-      abbrev pub non_unital_ring :
-          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃rR : NonUnitalRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : S) → f (x + y) ≐ f x + f y)
-          (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
-          (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
-          → NonUnitalRing S
-      non_unital_ring zero' add mul neg sub nsmul zsmul = record {
-        to_non_unital_non_assoc_ring =
-            non_unital_non_assoc_ring f hf zero' add mul neg sub nsmul zsmul;
-        mul_assoc' = (non_unital_semiring f hf zero' add mul nsmul).mul_assoc';
-      }
-
-      -- Pullback a `NonAssocRing` instance along an injective function.
-      abbrev pub non_assoc_ring :
-          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : NonAssocRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
-          (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
-          (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-          → NonAssocRing S
-      non_assoc_ring zero' one add mul neg sub nsmul zsmul nat_cast int_cast = record {
-        to_non_unital_non_assoc_ring =
-            non_unital_non_assoc_ring f hf zero' add mul neg sub nsmul zsmul;
-        to_one = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).to_one;
-        one_mul' = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).one_mul';
-        mul_one' = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).mul_one';
-        to_nat_cast = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).to_nat_cast;
-        nat_cast_zero' = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).nat_cast_zero';
-        nat_cast_succ' = (non_assoc_semiring f hf zero' one add mul nsmul nat_cast).nat_cast_succ';
-        to_int_cast =
-            (add_comm_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).to_int_cast;
-        int_cast_of_nat' =
-            (add_comm_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).int_cast_of_nat';
-        int_cast_neg_succ' =
-            (add_comm_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).int_cast_neg_succ';
-      }
-
-      -- Pullback a `Ring` instance along an injective function.
-      abbrev pub ring :
-          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : Ring R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
-          (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
-          (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
-          (npow : (x : S) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-          → Ring S
-      ring zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast = record {
-        to_semiring = semiring f hf zero' one add mul nsmul npow nat_cast;
-        to_neg =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast int_cast).to_neg;
-        to_sub =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast int_cast).to_sub;
-        to_zsmul = record { zsmul = ◌•◌ };
-        sub_eq_add_neg' =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).sub_eq_add_neg';
-        zsmul_zero'' =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).zsmul_zero'';
-        zsmul_succ'' =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).zsmul_succ'';
-        zsmul_neg'' =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).zsmul_neg'';
-        neg_add_cancel' =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).neg_add_cancel';
-        to_int_cast =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).to_int_cast;
-        int_cast_of_nat' =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).int_cast_of_nat';
-        int_cast_neg_succ' =
-            (add_group_with_one f hf zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).int_cast_neg_succ';
-      }
-
-      -- Pullback a `NonUnitalNonAssocCommSemiring` instance along an injective function.
-      abbrev pub non_unital_non_assoc_comm_semiring :
-          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalNonAssocCommSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
-          (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-          → NonUnitalNonAssocCommSemiring S
-      non_unital_non_assoc_comm_semiring zero' add mul nsmul = record {
-        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring f hf zero' add mul nsmul;
-        mul_comm' = (comm_magma f hf mul).mul_comm';
-      }
-
-    -- Pullback a `NonUnitalCommSemiring` instance along an injective function.
-    abbrev pub non_unital_comm_semiring :
-        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃smulS : SMul ℕ S⦄
-        ⦃sR : NonUnitalCommSemiring R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
-        (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
-        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        → NonUnitalCommSemiring S
-    non_unital_comm_semiring f hf zero' add mul nsmul = record {
-      to_non_unital_semiring = non_unital_semiring f hf zero' add mul nsmul;
-      mul_comm' = (comm_semigroup f hf mul).mul_comm';
-    }
-
-    -- Pullback a `NonAssocCommSemiring` instance along an injective function.
-    abbrev pub non_assoc_comm_semiring :
-        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄
-        ⦃ncS : NatCast S⦄ ⦃sR : NonAssocCommSemiring R⦄ (f : S → R) (hf : Injective f)
-        (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
-        (mul : (x y : S) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        → NonAssocCommSemiring S
-    non_assoc_comm_semiring f hf zero' one add mul nsmul nat_cast = record {
-      to_non_assoc_semiring = non_assoc_semiring f hf zero' one add mul nsmul nat_cast;
-      mul_comm' = (comm_magma f hf mul).mul_comm';
-    }
-
-    -- Pullback a `CommSemiring` instance along an injective function.
-    abbrev pub comm_semiring :
-        (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄
-        ⦃smulS : SMul ℕ S⦄ ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃sR : CommSemiring R⦄
-        (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : S) → f (x + y) ≐ f x + f y)
-        (mul : (x y : S) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (npow : (x : S) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        → CommSemiring S
-    comm_semiring f hf zero' one add mul nsmul npow nat_cast = record {
-      to_semiring = semiring f hf zero' one add mul nsmul npow nat_cast;
-      mul_comm' = (comm_semigroup f hf mul).mul_comm';
-    }
-
-    -- Pullback a `NonUnitalNonAssocCommRing` instance along an injective function.
-    abbrev pub non_unital_non_assoc_comm_ring :
-        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄
-        ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃rR : NonUnitalNonAssocCommRing R⦄ (f : S → R)
-        (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : S) → f (x + y) ≐ f x + f y)
-        (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
-        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
-        → NonUnitalNonAssocCommRing S
-    non_unital_non_assoc_comm_ring f hf zero' add mul neg sub nsmul zsmul = record {
-      to_non_unital_non_assoc_ring =
-          non_unital_non_assoc_ring f hf zero' add mul neg sub nsmul zsmul;
-      mul_comm' = (non_unital_non_assoc_comm_semiring f hf zero' add mul nsmul).mul_comm';
-    }
-
-    -- Pullback a `NonUnitalCommRing` instance along an injective function.
-    abbrev pub non_unital_comm_ring :
-        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄
-        ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃rR : NonUnitalCommRing R⦄ (f : S → R)
-        (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : S) → f (x + y) ≐ f x + f y)
-        (mul : (x y : S) → f (x * y) ≐ f x * f y) (neg : (x : S) → f (- x) ≐ - f x)
-        (sub : (x y : S) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
-        → NonUnitalCommRing S
-    non_unital_comm_ring f hf zero' add mul neg sub nsmul zsmul = record {
-      to_non_unital_ring = non_unital_ring f hf zero' add mul neg sub nsmul zsmul;
-      mul_comm' = (non_unital_non_assoc_comm_ring f hf zero' add mul neg sub nsmul zsmul).mul_comm';
-    }
-
-    -- Pullback a `NonAssocCommRing` instance along an injective function.
-    abbrev pub non_assoc_comm_ring :
-        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄
-        ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄
-        ⦃rR : NonAssocCommRing R⦄ (f : S → R) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-        (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
-        (neg : (x : S) → f (- x) ≐ - f x) (sub : (x y : S) → f (x - y) ≐ f x - f y)
-        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-        → NonAssocCommRing S
-    non_assoc_comm_ring f hf zero' one add mul neg sub nsmul zsmul nat_cast int_cast = record {
-      to_non_assoc_ring =
-          non_assoc_ring f hf zero' one add mul neg sub nsmul zsmul nat_cast int_cast;
-      mul_comm' = (non_unital_non_assoc_comm_ring f hf zero' add mul neg sub nsmul zsmul).mul_comm';
-    }
-
-    -- Pullback a `CommRing` instance along an injective function.
-    abbrev pub comm_ring :
-        (f : S → R) (hf : Injective f) ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄
-        ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃powS : Pow S ℕ⦄
-        ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : CommRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-        (add : (x y : S) → f (x + y) ≐ f x + f y) (mul : (x y : S) → f (x * y) ≐ f x * f y)
-        (neg : (x : S) → f (- x) ≐ - f x) (sub : (x y : S) → f (x - y) ≐ f x - f y)
-        (nsmul : (n : ℕ) (x : S) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : S) → f (n • x) ≐ n • f x)
-        (npow : (x : S) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-        → CommRing S
-    comm_ring f hf zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast = record {
-      to_ring = ring f hf zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast;
-      mul_comm' = (comm_monoid f hf one mul npow).mul_comm';
-    }
-
-pub mod Surjective where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (f : R → S)
-      (hf : Surjective f) where
-    -- Pushforward a `LeftDistribClass` instance along a surjective function.
-    pub left_distrib_class :
-        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ ⦃ldR : LeftDistribClass R⦄
-        (add : (x y : R) → f (x + y) ≡ f x + f y) (mul : (x y : R) → f (x * y) ≡ f x * f y)
-        → LeftDistribClass S
-    left_distrib_class add mul = LeftDistribClass.mk g
-      where
-        g : (y₁ y₂ y₃ : S) → El (y₁ * (y₂ + y₃) ≡ᵖ y₁ * y₂ + y₁ * y₃)
-        g = (forall₃ hf).1 λ x y z. in_eq (
-            ap (f x *◌) (sym (add y z))
-            ∙ sym (mul x (y + z))
-            ∙ ap f (left_distrib x y z)
-            ∙ add (x * y) (x * z)
-            ∙ ap₂ ◌+◌ (mul x y) (mul x z))
-
-    -- Pushforward a `RightDistribClass` structure along a surjective function.
-    pub right_distrib_class :
-        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ ⦃rdR : RightDistribClass R⦄
-        (add : (x y : R) → f (x + y) ≡ f x + f y) (mul : (x y : R) → f (x * y) ≡ f x * f y)
-        → RightDistribClass S
-    right_distrib_class add mul = RightDistribClass.mk g
-      where
-        g : (y₁ y₂ y₃ : S) → El ((y₁ + y₂) * y₃ ≡ᵖ y₁ * y₃ + y₂ * y₃)
-        g = (forall₃ hf).1 λ x y z. in_eq (
-            ap (◌* f z) (sym (add x y))
-            ∙ sym (mul (x + y) z)
-            ∙ ap f (right_distrib x y z)
-            ∙ add (x * z) (y * z)
-            ∙ ap₂ ◌+◌ (mul x z) (mul y z))
-
-    -- Pushforward a `Distrib` instance along a surjective function.
-    abbrev pub distrib :
-        ⦃addS : Add S⦄ ⦃mulS : Mul S⦄ ⦃disR : Distrib R⦄ (add : (x y : R) → f (x + y) ≐ f x + f y)
-        (mul : (x y : R) → f (x * y) ≐ f x * f y)
-        → Distrib S
-    distrib ⦃addS⦄ ⦃mulS⦄ add mul = record {
-      to_mul = mulS;
-      to_add = addS;
-      left_distrib' =
-          unfold law in
-          recode (LeftDistribClass.left_distrib ⦃i = left_distrib_class (recode add) (recode mul)⦄);
-      right_distrib' =
-          unfold law in
-          recode
-            (RightDistribClass.right_distrib ⦃i = right_distrib_class (recode add) (recode mul)⦄);
-    }
-
-    -- A type endowed with `-` and `*` has distributive negation, if it admits a surjective map that
-    -- preserves `-` and `*` from a type which has distributive negation.
-    abbrev pub has_distrib_neg :
-        ⦃mulS : Mul S⦄ ⦃negS : Neg S⦄ ⦃mulR : Mul R⦄ ⦃dnR : HasDistribNeg R⦄
-        (neg : (a : R) → f (- a) ≐ - f a) (mul : (a b : R) → f (a * b) ≐ f a * f b)
-        → HasDistribNeg S
-    has_distrib_neg neg mul = record {
-      to_involutive_neg = involutive_neg f hf neg;
-      neg_mul' =
-          unfold law in
-          recode (
-            (forall₂ hf {p = λ x y. - x * y ≡ - (x * y)}).1 λ x y. rw (← out_eq (neg x),
-              ← out_eq (mul (- x) y), neg-mul, out_eq (neg (x * y)), out_eq (mul x y)));
-      mul_neg' =
-          unfold law in
-          recode (
-            (forall₂ hf {p = λ x y. x * - y ≡ - (x * y)}).1 λ x y. rw (← out_eq (neg y),
-              ← out_eq (mul x (- y)), mul-neg, out_eq (neg (x * y)), out_eq (mul x y)));
-    }
-
-    pub add_monoid_with_one-nat_cast-zero :
-        ⦃addS : Add S⦄ ⦃zeroS : Zero S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄
-        ⦃mR : AddMonoidWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : R) → f (x + y) ≐ f x + f y)
-        (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        → ℕ↑ 0 ≐ 𝟘 ⦃i = (add_monoid f hf zero' add λ y x. nsmul x y).to_zero⦄
-    add_monoid_with_one-nat_cast-zero zero' add nsmul nat_cast =
-        rw (← out_eq (nat_cast 0), Nat.cast-zero, out_eq zero') in_refl
-
-    mod _ ⦃addS : Add S⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ where
-      mod _ ⦃mR : AddMonoidWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-          (add : (x y : R) → f (x + y) ≐ f x + f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n) where
-        pub add_monoid_with_one-nat_cast-succ :
-            (n : ℕ) → ℕ↑ (n + 1) ≐ ℕ↑ n +⟨ (add_monoid f hf zero' add λ y x. nsmul x y).to_add ⟩ 𝟙
-        add_monoid_with_one-nat_cast-succ n =
-            rw (← out_eq (nat_cast (n + 1)), Nat.cast-succ {R = R} n, out_eq (add (ℕ↑ n) 𝟙),
-                out_eq one, out_eq (nat_cast n))
-              in_refl
-
-        -- A type endowed with `𝟘`, `𝟙` and `+` is an additive monoid with one, if it admits a
-        -- surjective map that preserves `𝟘`, `𝟙` and `+` from an additive monoid with one.
-        abbrev pub add_monoid_with_one : AddMonoidWithOne S
-        add_monoid_with_one = record {
-          to_nat_cast = record { nat_cast = ℕ↑ };
-          to_add_monoid = add_monoid f hf zero' add λ y x. nsmul x y;
-          to_one = oneS;
-          nat_cast_zero' = add_monoid_with_one-nat_cast-zero zero' add nsmul nat_cast;
-          nat_cast_succ' = add_monoid_with_one-nat_cast-succ;
-        }
-
-      -- A type endowed with `𝟘`, `𝟙` and `+` is an additive monoid with one, if it admits a
-      -- surjective map that preserves `𝟘`, `𝟙` and `+` from an additive monoid with one.
-      abbrev pub add_comm_monoid_with_one :
-          ⦃mR : AddCommMonoidWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-          (add : (x y : R) → f (x + y) ≐ f x + f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          → AddCommMonoidWithOne S
-      add_comm_monoid_with_one zero' one add nsmul nat_cast = record {
-        to_add_monoid_with_one = add_monoid_with_one zero' one add nsmul nat_cast;
-        add_comm' = (add_comm_monoid f hf zero' add λ y x. nsmul x y).add_comm';
-      }
-
-  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (f : R → S) where
-    pub add_group_with_one-nsmul :
-        ⦃smulS : SMul ℕ S⦄ ⦃gR : AddGroupWithOne R⦄ (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-        (y : R) (x : ℕ)
-        → f (x • y) ≐ x • f y
-    add_group_with_one-nsmul nsmul y x = nsmul x y
-
-    pub add_group_with_one-zsmul :
-        ⦃smulS : SMul ℤ S⦄ ⦃gR : AddGroupWithOne R⦄ (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
-        (y : R) (x : ℤ)
-        → f (x • y) ≐ x • f y
-    add_group_with_one-zsmul zsmul y x = zsmul x y
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (f : R → S)
-      (hf : Surjective f) ⦃addS : Add S⦄ where
-    mod _ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ where
-      pub add_group_with_one-int_cast-of_nat :
-          ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃gR : AddGroupWithOne R⦄
-          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) (n : ℕ)
-          → ℤ↑ (↑ℤ n)
-            ≐ ℕ↑ ⦃ncR = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast⦄ n
-      add_group_with_one-int_cast-of_nat zero' one add nsmul nat_cast int_cast n =
-          rw (← out_eq (int_cast (↑ℤ n)), Int.cast-nat_cast, out_eq (nat_cast n)) in_refl
-
-      mod _ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄
-          ⦃icS : IntCast S⦄ ⦃gR : AddGroupWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-          (add : (x y : R) → f (x + y) ≐ f x + f y) (neg : (x : R) → f (- x) ≐ - f x)
-          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) where
-        pub add_group_with_one-int_cast-neg_succ : (n : ℕ)
-            → ℤ↑ -⟨ n +1⟩
-              ≐ -◌
-                  ⦃i = (add_group f hf zero' add neg sub
-                    (λ y x. nsmul x y)
-                    λ y x. zsmul x y).to_neg⦄
-                  (ℕ↑ ⦃ncR = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast⦄
-                    (n + 1))
-        add_group_with_one-int_cast-neg_succ n =
-            rw (← out_eq (int_cast -⟨ n +1⟩), Int.cast-neg_succ, out_eq (neg (ℕ↑ (n + 1))),
-                out_eq (nat_cast (n + 1)))
-              in_refl
-
-        -- A type endowed with `𝟘`, `𝟙`, `+` is an additive group with one, if it admits a
-        -- surjective map that preserves `𝟘`, `𝟙`, and `+` to an additive group with one.
-        abbrev pub add_group_with_one : AddGroupWithOne S
-        add_group_with_one =
-            let add_group₁ =
-              add_group f hf zero' add neg sub (add_group_with_one-nsmul f nsmul)
-                (add_group_with_one-zsmul f zsmul) in
-            record {
-              to_int_cast = record { int_cast = ℤ↑ };
-              to_add_monoid_with_one = add_monoid_with_one f hf zero' one add nsmul nat_cast;
-              to_neg = add_group₁.to_neg;
-              to_sub = add_group₁.to_sub;
-              to_zsmul = add_group₁.to_zsmul;
-              sub_eq_add_neg' = add_group₁.sub_eq_add_neg';
-              zsmul_zero'' = add_group₁.zsmul_zero'';
-              zsmul_succ'' = add_group₁.zsmul_succ'';
-              zsmul_neg'' = add_group₁.zsmul_neg'';
-              neg_add_cancel' = add_group₁.neg_add_cancel';
-              int_cast_of_nat' =
-                  add_group_with_one-int_cast-of_nat zero' one add nsmul nat_cast int_cast;
-              int_cast_neg_succ' = add_group_with_one-int_cast-neg_succ;
-            }
-
-      -- A type endowed with `𝟘`, `𝟙`, `+` is an additive commutative group with one, if it admits a
-      -- surjective map that preserves `𝟘`, `𝟙`, and `+` to an additive commutative group with one.
-      abbrev pub add_comm_group_with_one :
-          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄ ⦃ncS : NatCast S⦄
-          ⦃icS : IntCast S⦄ ⦃gR : AddCommGroupWithOne R⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-          (add : (x y : R) → f (x + y) ≐ f x + f y) (neg : (x : R) → f (- x) ≐ - f x)
-          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-          → AddCommGroupWithOne S
-      add_comm_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast =
-          let group_one = add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast in
-          record {
-            to_add_comm_group = record {
-              to_add_group = record {
-                to_sub_neg_monoid = record {
-                  to_add_monoid = group_one.to_add_monoid;
-                  to_neg = group_one.to_neg;
-                  to_sub = group_one.to_sub;
-                  to_zsmul = group_one.to_zsmul;
-                  sub_eq_add_neg' = group_one.sub_eq_add_neg';
-                  zsmul_zero'' = group_one.zsmul_zero'';
-                  zsmul_succ'' = group_one.zsmul_succ'';
-                  zsmul_neg'' = group_one.zsmul_neg'';
-                };
-                neg_add_cancel' = group_one.neg_add_cancel';
-              };
-              add_comm' = (add_comm_monoid f hf zero' add λ y x. nsmul x y).add_comm';
-            };
-            to_int_cast = group_one.to_int_cast;
-            to_nat_cast = group_one.to_nat_cast;
-            to_one = group_one.to_one;
-            nat_cast_zero' = group_one.nat_cast_zero';
-            nat_cast_succ' = group_one.nat_cast_succ';
-            int_cast_of_nat' = group_one.int_cast_of_nat';
-            int_cast_neg_succ' = group_one.int_cast_neg_succ';
-          }
-
-    mod _ ⦃mulS : Mul S⦄ ⦃zeroS : Zero S⦄ where
-      -- Pushforward a `NonUnitalNonAssocSemiring` structure along a surjective function.
-      abbrev pub non_unital_non_assoc_semiring :
-          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
-          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          → NonUnitalNonAssocSemiring S
-      non_unital_non_assoc_semiring zero' add mul nsmul = record {
-        to_add_comm_monoid = add_comm_monoid f hf zero' add λ y x. nsmul x y;
-        to_mul = mulS;
-        left_distrib' = (distrib f hf add mul).left_distrib';
-        right_distrib' = (distrib f hf add mul).right_distrib';
-        zero_mul' = (mul_zero_class f hf zero' mul).zero_mul';
-        mul_zero' = (mul_zero_class f hf zero' mul).mul_zero';
-      }
-
-      -- Pushforward a `NonUnitalSemiring` structure along a surjective function.
-      abbrev pub non_unital_semiring :
-          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
-          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          → NonUnitalSemiring S
-      non_unital_semiring zero' add mul nsmul = record {
-        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
-        mul_assoc' = (semigroup_with_zero f hf zero' mul).mul_assoc';
-      }
-
-      -- Pushforward a `NonAssocSemiring` instance along a surjective function.
-      abbrev pub non_assoc_semiring :
-          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ ⦃sR : NonAssocSemiring R⦄
-          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          → NonAssocSemiring S
-      non_assoc_semiring zero' one add mul nsmul nat_cast = record {
-        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
-        to_one = (mul_zero_one_class f hf zero' one mul).to_one;
-        one_mul' = (mul_zero_one_class f hf zero' one mul).one_mul';
-        mul_one' = (mul_zero_one_class f hf zero' one mul).mul_one';
-        to_nat_cast = (add_monoid_with_one f hf zero' one add nsmul nat_cast).to_nat_cast;
-        nat_cast_zero' = (add_monoid_with_one f hf zero' one add nsmul nat_cast).nat_cast_zero';
-        nat_cast_succ' = (add_monoid_with_one f hf zero' one add nsmul nat_cast).nat_cast_succ';
-      }
-
-      -- Pushforward a `Semiring` structure along a surjective function.
-      abbrev pub semiring :
-          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃sR : Semiring R⦄
-          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (npow : (x : R) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          → Semiring S
-      semiring zero' one add mul nsmul npow nat_cast = record {
-        to_add_comm_monoid = (non_unital_semiring zero' add mul nsmul).to_add_comm_monoid;
-        to_monoid = record {
-          to_one = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_one;
-          to_mul = (non_unital_semiring zero' add mul nsmul).to_mul;
-          mul_assoc' = (non_unital_semiring zero' add mul nsmul).mul_assoc';
-          one_mul' = (non_assoc_semiring zero' one add mul nsmul nat_cast).one_mul';
-          mul_one' = (non_assoc_semiring zero' one add mul nsmul nat_cast).mul_one';
-          to_npow = (monoid_with_zero f hf zero' one mul npow).to_npow;
-          npow_zero' = (monoid_with_zero f hf zero' one mul npow).npow_zero';
-          npow_succ' = (monoid_with_zero f hf zero' one mul npow).npow_succ';
-        };
-        zero_mul' = (non_unital_semiring zero' add mul nsmul).zero_mul';
-        mul_zero' = (non_unital_semiring zero' add mul nsmul).mul_zero';
-        left_distrib' = (non_unital_semiring zero' add mul nsmul).left_distrib';
-        right_distrib' = (non_unital_semiring zero' add mul nsmul).right_distrib';
-        to_nat_cast = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_nat_cast;
-        nat_cast_zero' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_zero';
-        nat_cast_succ' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_succ';
-      }
-
-      -- Pushforward a `NonUnitalNonAssocRing` instance along a surjective function.
-      abbrev pub non_unital_non_assoc_ring :
-          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃rR : NonUnitalNonAssocRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
-          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
-          → NonUnitalNonAssocRing S
-      non_unital_non_assoc_ring zero' add mul neg sub nsmul zsmul = record {
-        to_add_comm_group =
-            add_comm_group f hf zero' add neg sub (λ y x. nsmul x y) λ y x. zsmul x y;
-        to_mul = (non_unital_non_assoc_semiring zero' add mul nsmul).to_mul;
-        left_distrib' = (non_unital_non_assoc_semiring zero' add mul nsmul).left_distrib';
-        right_distrib' = (non_unital_non_assoc_semiring zero' add mul nsmul).right_distrib';
-        zero_mul' = (non_unital_non_assoc_semiring zero' add mul nsmul).zero_mul';
-        mul_zero' = (non_unital_non_assoc_semiring zero' add mul nsmul).mul_zero';
-      }
-
-      -- Pushforward a `NonUnitalRing` structure along a surjective function.
-      abbrev pub non_unital_ring :
-          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃rR : NonUnitalRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
-          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
-          → NonUnitalRing S
-      non_unital_ring zero' add mul neg sub nsmul zsmul = record {
-        to_non_unital_non_assoc_ring = non_unital_non_assoc_ring zero' add mul neg sub nsmul zsmul;
-        mul_assoc' = (non_unital_semiring zero' add mul nsmul).mul_assoc';
-      }
-
-      -- Pushforward a `NonAssocRing` instance along a surjective function.
-      abbrev pub non_assoc_ring :
-          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : NonAssocRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
-          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-          → NonAssocRing S
-      non_assoc_ring zero' one add mul neg sub nsmul zsmul nat_cast int_cast = record {
-        to_non_unital_non_assoc_ring = non_unital_non_assoc_ring zero' add mul neg sub nsmul zsmul;
-        to_one = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_one;
-        one_mul' = (non_assoc_semiring zero' one add mul nsmul nat_cast).one_mul';
-        mul_one' = (non_assoc_semiring zero' one add mul nsmul nat_cast).mul_one';
-        to_nat_cast = (non_assoc_semiring zero' one add mul nsmul nat_cast).to_nat_cast;
-        nat_cast_zero' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_zero';
-        nat_cast_succ' = (non_assoc_semiring zero' one add mul nsmul nat_cast).nat_cast_succ';
-        to_int_cast =
-            (add_comm_group_with_one zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).to_int_cast;
-        int_cast_of_nat' =
-            (add_comm_group_with_one zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).int_cast_of_nat';
-        int_cast_neg_succ' =
-            (add_comm_group_with_one zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).int_cast_neg_succ';
-      }
-
-      -- Pushforward a `Ring` structure along a surjective function.
-      abbrev pub ring :
-          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : Ring R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
-          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
-          (npow : (x : R) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-          → Ring S
-      ring zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast = record {
-        to_semiring = semiring zero' one add mul nsmul npow nat_cast;
-        to_neg = (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).to_neg;
-        to_sub = (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).to_sub;
-        to_zsmul =
-            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).to_zsmul;
-        sub_eq_add_neg' =
-            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).sub_eq_add_neg';
-        zsmul_zero'' =
-            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).zsmul_zero'';
-        zsmul_succ'' =
-            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).zsmul_succ'';
-        zsmul_neg'' =
-            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).zsmul_neg'';
-        neg_add_cancel' =
-            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).neg_add_cancel';
-        to_int_cast =
-            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast int_cast).to_int_cast;
-        int_cast_of_nat' =
-            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).int_cast_of_nat';
-        int_cast_neg_succ' =
-            (add_group_with_one zero' one add neg sub nsmul zsmul nat_cast
-              int_cast).int_cast_neg_succ';
-      }
-
-      -- Pushforward a `NonUnitalNonAssocCommSemiring` instance along a surjective function.
-      abbrev pub non_unital_non_assoc_comm_semiring :
-          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalNonAssocCommSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
-          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          → NonUnitalNonAssocCommSemiring S
-      non_unital_non_assoc_comm_semiring zero' add mul nsmul = record {
-        to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring zero' add mul nsmul;
-        mul_comm' = (comm_magma f hf mul).mul_comm';
-      }
-
-      -- Pushforward a `NonUnitalCommSemiring` instance along a surjective function.
-      abbrev pub non_unital_comm_semiring :
-          ⦃smulS : SMul ℕ S⦄ ⦃sR : NonUnitalCommSemiring R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
-          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          → NonUnitalCommSemiring S
-      non_unital_comm_semiring zero' add mul nsmul = record {
-        to_non_unital_semiring = non_unital_semiring zero' add mul nsmul;
-        mul_comm' = (comm_semigroup f hf mul).mul_comm';
-      }
-
-      -- Pushforward a `NonAssocCommSemiring` instance along a surjective function.
-      abbrev pub non_assoc_comm_semiring :
-          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃ncS : NatCast S⦄ ⦃sR : NonAssocCommSemiring R⦄
-          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          → NonAssocCommSemiring S
-      non_assoc_comm_semiring zero' one add mul nsmul nat_cast = record {
-        to_non_assoc_semiring = non_assoc_semiring zero' one add mul nsmul nat_cast;
-        mul_comm' = (comm_magma f hf mul).mul_comm';
-      }
-
-      -- Pushforward a `CommSemiring` instance along a surjective function.
-      abbrev pub comm_semiring :
-          ⦃oneS : One S⦄ ⦃smulS : SMul ℕ S⦄ ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃sR : CommSemiring R⦄
-          (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (npow : (x : R) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          → CommSemiring S
-      comm_semiring zero' one add mul nsmul npow nat_cast = record {
-        to_semiring = semiring zero' one add mul nsmul npow nat_cast;
-        mul_comm' = (comm_semigroup f hf mul).mul_comm';
-      }
-
-      -- Pushforward a `NonUnitalNonAssocCommRing` instance along a surjective function.
-      abbrev pub non_unital_non_assoc_comm_ring :
-          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃rR : NonUnitalNonAssocCommRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (add : (x y : R) → f (x + y) ≐ f x + f y) (mul : (x y : R) → f (x * y) ≐ f x * f y)
-          (neg : (x : R) → f (- x) ≐ - f x) (sub : (x y : R) → f (x - y) ≐ f x - f y)
-          (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
-          → NonUnitalNonAssocCommRing S
-      non_unital_non_assoc_comm_ring zero' add mul neg sub nsmul zsmul = record {
-        to_non_unital_non_assoc_ring = non_unital_non_assoc_ring zero' add mul neg sub nsmul zsmul;
-        mul_comm' = (non_unital_non_assoc_comm_semiring zero' add mul nsmul).mul_comm';
-      }
-
-      -- Pushforward a `NonUnitalCommRing` instance along a surjective function.
-      abbrev pub non_unital_comm_ring :
-          ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃rR : NonUnitalCommRing R⦄ (zero' : f 𝟘 ≐ 𝟘) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
-          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
-          → NonUnitalCommRing S
-      non_unital_comm_ring zero' add mul neg sub nsmul zsmul = record {
-        to_non_unital_ring = non_unital_ring zero' add mul neg sub nsmul zsmul;
-        mul_comm' = (non_unital_non_assoc_comm_ring zero' add mul neg sub nsmul zsmul).mul_comm';
-      }
-
-      -- Pushforward a `NonAssocCommRing` instance along a surjective function.
-      abbrev pub non_assoc_comm_ring :
-          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : NonAssocCommRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
-          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-          → NonAssocCommRing S
-      non_assoc_comm_ring zero' one add mul neg sub nsmul zsmul nat_cast int_cast = record {
-        to_non_assoc_ring = non_assoc_ring zero' one add mul neg sub nsmul zsmul nat_cast int_cast;
-        mul_comm' = (non_assoc_comm_semiring zero' one add mul nsmul nat_cast).mul_comm';
-      }
-
-      -- Pushforward a `CommRing` instance along a surjective function.
-      abbrev pub comm_ring :
-          ⦃oneS : One S⦄ ⦃negS : Neg S⦄ ⦃subS : Sub S⦄ ⦃smulS : SMul ℕ S⦄ ⦃smulS' : SMul ℤ S⦄
-          ⦃powS : Pow S ℕ⦄ ⦃ncS : NatCast S⦄ ⦃icS : IntCast S⦄ ⦃rR : CommRing R⦄ (zero' : f 𝟘 ≐ 𝟘)
-          (one : f 𝟙 ≐ 𝟙) (add : (x y : R) → f (x + y) ≐ f x + f y)
-          (mul : (x y : R) → f (x * y) ≐ f x * f y) (neg : (x : R) → f (- x) ≐ - f x)
-          (sub : (x y : R) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : R) → f (n • x) ≐ n • f x)
-          (zsmul : (n : ℤ) (x : R) → f (n • x) ≐ n • f x)
-          (npow : (x : R) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-          (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n)
-          → CommRing S
-      comm_ring zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast = record {
-        to_ring = ring zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast;
-        mul_comm' = (comm_monoid f hf one mul npow).mul_comm';
-      }
-
-pub mod AddOpposite where
-  instance abbrev pub has_distrib_neg {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃dnR : HasDistribNeg R⦄ → HasDistribNeg (R ᵃᵒᵖ)
-  has_distrib_neg {R} =
-      record (Injective.has_distrib_neg unop unop-Injective (recode (unop-neg {α = R}))
-        (recode (unop-mul {α = R}))) { to_involutive_neg = involutive_neg }
-
-pub from AddOpposite use has_distrib_neg as AddOpposite-has_distrib_neg
-
-pub mod NonUnitalNonAssocRing where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃rR : NonUnitalNonAssocRing R⦄
-      → NonUnitalNonAssocRing S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_unital_non_assoc_ring
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
-
-pub mod NonUnitalCommRing where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃rR : NonUnitalCommRing R⦄
-      → NonUnitalCommRing S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_unital_comm_ring ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
-
-pub mod NonAssocRing where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃rR : NonAssocRing R⦄
-      → NonAssocRing S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_assoc_ring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
-        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄ (unwrap_wrap _) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) λ _. unwrap_wrap _
-
-pub mod NonAssocSemiring where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃sR : NonAssocSemiring R⦄
-      → NonAssocSemiring S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_assoc_semiring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄ (unwrap_wrap _) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _. unwrap_wrap _
-
-pub mod CommRing where
-  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
-      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃rR : CommRing R⦄ where
-    pub along-unwrap_wrap-add :
-        (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
-    along-unwrap_wrap-add _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-zero : unwrap (wrap 𝟘) ≐ 𝟘
-    along-unwrap_wrap-zero = unwrap_wrap _
-
-    pub along-unwrap_wrap-one : unwrap (wrap 𝟙) ≐ 𝟙
-    along-unwrap_wrap-one = unwrap_wrap _
-
-    pub along-unwrap_wrap-mul :
-        (x y : S) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
-    along-unwrap_wrap-mul _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-neg : (x : S) → unwrap (wrap (- unwrap x)) ≐ - unwrap x
-    along-unwrap_wrap-neg _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-sub :
-        (x y : S) → unwrap (wrap (unwrap x - unwrap y)) ≐ unwrap x - unwrap y
-    along-unwrap_wrap-sub _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
-    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-zsmul : (n : ℤ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
-    along-unwrap_wrap-zsmul _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-pow : (x : S) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
-    along-unwrap_wrap-pow _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap_nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
-    along-unwrap_wrap_nat_cast _ = unwrap_wrap _
-
-    pub along-unwrap_wrap_int_cast : (n : ℤ) → unwrap (wrap (int_cast n)) ≐ int_cast n
-    along-unwrap_wrap_int_cast _ = unwrap_wrap _
-
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃rR : CommRing R⦄
-      → CommRing S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.comm_ring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃powS = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
-        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄
-        (along-unwrap_wrap-zero wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-one wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-neg wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-sub wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-zsmul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-pow wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap_nat_cast wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap_int_cast wrap unwrap unwrap_wrap)
-
-pub mod Ring where
-  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
-      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃rR : Ring R⦄ where
-    pub along-unwrap_wrap-sub :
-        (x y : S) → unwrap (wrap (unwrap x - unwrap y)) ≐ unwrap x - unwrap y
-    along-unwrap_wrap-sub _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-zsmul : (n : ℤ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
-    along-unwrap_wrap-zsmul _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
-    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-mul :
-        (x y : S) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
-    along-unwrap_wrap-mul _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-zero : unwrap (wrap 𝟘) ≐ 𝟘
-    along-unwrap_wrap-zero = unwrap_wrap _
-
-    pub along-unwrap_wrap-one : unwrap (wrap 𝟙) ≐ 𝟙
-    along-unwrap_wrap-one = unwrap_wrap _
-
-    pub along-unwrap_wrap-add :
-        (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
-    along-unwrap_wrap-add _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-neg : (x : S) → unwrap (wrap (- unwrap x)) ≐ - unwrap x
-    along-unwrap_wrap-neg _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-pow : (x : S) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
-    along-unwrap_wrap-pow _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
-    along-unwrap_wrap-nat_cast _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-int_cast : (n : ℤ) → unwrap (wrap (int_cast n)) ≐ int_cast n
-    along-unwrap_wrap-int_cast _ = unwrap_wrap _
-
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃rR : Ring R⦄
-      → Ring S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.ring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃powS = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
-        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄
-        (along-unwrap_wrap-zero wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-one wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-neg wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-sub wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-zsmul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-pow wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-nat_cast wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-int_cast wrap unwrap unwrap_wrap)
-
-pub mod AddMonoidWithOne where
-  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
-      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃mR : AddMonoidWithOne R⦄ where
-    pub along-one : unwrap (wrap 𝟙) ≐ 𝟙
-    along-one = unwrap_wrap _
-
-    pub along-add : (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
-    along-add _ _ = unwrap_wrap _
-
-    pub along-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
-    along-nsmul _ _ = unwrap_wrap _
-
-    pub along-nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
-    along-nat_cast _ = unwrap_wrap _
-
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃mR : AddMonoidWithOne R⦄
-      → AddMonoidWithOne S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.add_monoid_with_one ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
-        (along-one wrap unwrap unwrap_wrap) (along-add wrap unwrap unwrap_wrap)
-        (along-nsmul wrap unwrap unwrap_wrap) (along-nat_cast wrap unwrap unwrap_wrap)
-
-pub mod NonAssocCommSemiring where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃sR : NonAssocCommSemiring R⦄
-      → NonAssocCommSemiring S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_assoc_comm_semiring
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _. unwrap_wrap _
-
-pub mod NonAssocCommRing where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃rR : NonAssocCommRing R⦄
-      → NonAssocCommRing S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_assoc_comm_ring ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
-        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) λ _. unwrap_wrap _
-
-pub mod NonUnitalSemiring where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃sR : NonUnitalSemiring R⦄
-      → NonUnitalSemiring S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_unital_semiring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        (unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
-
-pub mod Semiring where
-  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
-      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃sR : Semiring R⦄ where
-    pub along-unwrap_wrap-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
-    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-one : unwrap (wrap 𝟙) ≐ 𝟙
-    along-unwrap_wrap-one = unwrap_wrap _
-
-    pub along-unwrap_wrap-zero : unwrap (wrap 𝟘) ≐ 𝟘
-    along-unwrap_wrap-zero = unwrap_wrap _
-
-    pub along-unwrap_wrap-add :
-        (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
-    along-unwrap_wrap-add _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-mul :
-        (x y : S) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
-    along-unwrap_wrap-mul _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-npow : (x : S) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
-    along-unwrap_wrap-npow _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap_nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
-    along-unwrap_wrap_nat_cast _ = unwrap_wrap _
-
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃sR : Semiring R⦄
-      → Semiring S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.semiring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃powS = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
-        (along-unwrap_wrap-zero wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-one wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-npow wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap_nat_cast wrap unwrap unwrap_wrap)
-
-pub mod NonUnitalCommSemiring where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃sR : NonUnitalCommSemiring R⦄
-      → NonUnitalCommSemiring S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_unital_comm_semiring
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
-
-pub mod AddCommGroupWithOne where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃gR : AddCommGroupWithOne R⦄
-      → AddCommGroupWithOne S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.add_comm_group_with_one ⦃zeroS = record { zero = wrap 𝟘 }⦄
-        ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
-        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) λ _. unwrap_wrap _
-
-pub mod HasDistribNeg where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃mulR : Mul R⦄ ⦃dnR : HasDistribNeg R⦄
-      → HasDistribNeg S ⦃mulα = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.has_distrib_neg ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (λ _. unwrap_wrap _)
-        λ _ _. unwrap_wrap _
-
-pub mod NonUnitalNonAssocCommSemiring where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃sR : NonUnitalNonAssocCommSemiring R⦄
-      → NonUnitalNonAssocCommSemiring S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_unital_non_assoc_comm_semiring unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        (unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
-
-pub mod AddCommMonoidWithOne where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃mR : AddCommMonoidWithOne R⦄
-      → AddCommMonoidWithOne S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.add_comm_monoid_with_one ⦃zeroS = record { zero = wrap 𝟘 }⦄
-        ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _. unwrap_wrap _
-
-pub mod Distrib where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃disR : Distrib R⦄
-      → Distrib S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.distrib unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄ (λ _ _. unwrap_wrap _)
-        λ _ _. unwrap_wrap _
-
-pub mod NonUnitalNonAssocCommRing where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃rR : NonUnitalNonAssocCommRing R⦄
-      → NonUnitalNonAssocCommRing S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_unital_non_assoc_comm_ring
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
-
-pub mod NonUnitalRing where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃rR : NonUnitalRing R⦄
-      → NonUnitalRing S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_unital_ring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
-
-pub mod AddGroupWithOne where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃gR : AddGroupWithOne R⦄
-      → AddGroupWithOne S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.add_group_with_one ⦃zeroS = record { zero = wrap 𝟘 }⦄
-        ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃negS = record { neg = λ a. wrap (- unwrap a) }⦄
-        ⦃subS = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
-        ⦃smulS' = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
-        ⦃icS = record { int_cast = λ a. wrap (int_cast a) }⦄ unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) (unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
-        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) λ _. unwrap_wrap _
-
-pub mod NonUnitalNonAssocSemiring where
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃sR : NonUnitalNonAssocSemiring R⦄
-      → NonUnitalNonAssocSemiring S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.non_unital_non_assoc_semiring unwrap
-        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        (unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
-
-pub mod CommSemiring where
-  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} (wrap : R → S) (unwrap : S → R)
-      (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b) ⦃sR : CommSemiring R⦄ where
-    pub along-unwrap_wrap-pow : (x : S) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
-    along-unwrap_wrap-pow _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-nsmul : (n : ℕ) (x : S) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
-    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap_nat_cast : (n : ℕ) → unwrap (wrap (nat_cast n)) ≐ nat_cast n
-    along-unwrap_wrap_nat_cast _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-zero : unwrap (wrap 𝟘) ≐ 𝟘
-    along-unwrap_wrap-zero = unwrap_wrap _
-
-    pub along-unwrap_wrap-one : unwrap (wrap 𝟙) ≐ 𝟙
-    along-unwrap_wrap-one = unwrap_wrap _
-
-    pub along-unwrap_wrap-add :
-        (x y : S) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
-    along-unwrap_wrap-add _ _ = unwrap_wrap _
-
-    pub along-unwrap_wrap-mul :
-        (x y : S) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
-    along-unwrap_wrap-mul _ _ = unwrap_wrap _
-
-  abbrev pub along {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (wrap : R → S) (unwrap : S → R)
-      (wrap_unwrap : (a : S) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : R) → unwrap (wrap b) ≐ b)
-      ⦃sR : CommSemiring R⦄
-      → CommSemiring S
-  along wrap unwrap wrap_unwrap unwrap_wrap =
-      Injective.comm_semiring unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
-        ⦃addS = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
-        ⦃mulS = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
-        ⦃zeroS = record { zero = wrap 𝟘 }⦄ ⦃oneS = record { one = wrap 𝟙 }⦄
-        ⦃smulS = record { smul = λ a a'. wrap (a • unwrap a') }⦄
-        ⦃powS = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
-        ⦃ncS = record { nat_cast = λ a. wrap (nat_cast a) }⦄
-        (along-unwrap_wrap-zero wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-one wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap-pow wrap unwrap unwrap_wrap)
-        (along-unwrap_wrap_nat_cast wrap unwrap unwrap_wrap)

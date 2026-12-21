@@ -1,41 +1,41 @@
--- expect: reject [ConstructorArity] a
--- message: is written too late
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Implicit fields are matched by name in the type's order: refused at the pattern, as under one motive.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
 
-infixl 7 ◌*◌
-abbrev ◌*◌ : ℕ → ℕ → ℕ
-zero * n = zero
-suc m * n = n + m * n
 
-abbrev n1 : ℕ
-n1 = suc zero
 
-abbrev n2 : ℕ
-n2 = suc n1
 
-abbrev n3 : ℕ
-n3 = suc n2
 
-abbrev n10 : ℕ
-n10 = (n2 + n3) + (n2 + n3)
 
-mutual
-  data Even : ℕ → Type 0 where
-    ez : Even zero
+
+
     es : {n : ℕ} {m : ℕ} → Id ℕ n m → Odd n → Even (suc m)
-
-  data Odd : ℕ → Type 0 where
+    ez : Even zero
     os : {n : ℕ} → Even n → Odd (suc n)
-
+  data Even : ℕ → Type 0 where
+  data Odd : ℕ → Type 0 where
+  suc : ℕ → ℕ
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [ConstructorArity] a
+-- Implicit fields are matched by name in the type's order: refused at the pattern, as under one motive.
+-- message: is written too late
+-- SPDX-License-Identifier: Apache-2.0
 a : (k : ℕ) → Even k → ℕ
 a k e = elim e as (λ _ _. ℕ) (λ _ _. ℕ) [ ez ↦ zero | es {m = y} {n = x} p (o → h) ↦ h | os (d → h) ↦ h ]
+abbrev n1 : ℕ
+abbrev n10 : ℕ
+abbrev n2 : ℕ
+abbrev n3 : ℕ
+abbrev ◌*◌ : ℕ → ℕ → ℕ
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+data ℕ : Type 0 where
+infixl 6 ◌+◌
+infixl 7 ◌*◌
+mutual
+n1 = suc zero
+n10 = (n2 + n3) + (n2 + n3)
+n2 = suc n1
+n3 = suc n2
+suc m * n = n + m * n
+suc m + n = suc (m + n)
+zero * n = zero
+zero + n = n

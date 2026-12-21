@@ -1,33 +1,33 @@
+
+
+
+
+
+    es : O → E
+    ez : E
+    os : E → O
+    ps : Q → P
+    pz : P
+    qs : P → Q
+  data E : Type 0 where
+  data O : Type 0 where
+  data P : Type 0 where
+  data Q : Type 0 where
+  suc : ℕ → ℕ
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- docs/elaborator/s4 §4.14: a data declaration has no body to unfold.
 -- expect: reject [Scope] P
 -- message: this `mutual` block holds only data types, which have no body to unfold: remove `unfoldable`
--- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.14: a data declaration has no body to unfold.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-
-mutual
-  data E : Type 0 where
-    ez : E
-    es : O → E
-  data O : Type 0 where
-    os : E → O
-
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+data ℕ : Type 0 where
+double (suc n) = suc (suc (double n))
 double : ℕ → ℕ
 double zero = zero
-double (suc n) = suc (suc (double n))
-
+infix 4 ◌≡◌
+mutual
+refl {a = a} = λ _. a
 unfoldable mutual
-  data P : Type 0 where
-    pz : P
-    ps : Q → P
-  data Q : Type 0 where
-    qs : P → Q
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]

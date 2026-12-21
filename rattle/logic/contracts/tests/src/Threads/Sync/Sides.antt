@@ -1,8 +1,62 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+      → ((t : Thread) → a.Suits t)
+      → ((t : Thread) → b.Suits t)
+      → IsCallOf ⦃D = known_part K⦄ a
+      → IsCallOf ⦃D = known_part K⦄ b
+      → MayJoin a b
+    any_share = λ t q _. also (with_share t q);
+    anywhere = anywhere;
+    first_is = known_method K a.witness fn_trait 0 [] a.callee one;
+    second_is = known_method K b.witness fn_trait 0 [] b.callee two;
+    → (Value → Formula)
+    → Contract
+    → Formula
+    → Lifetime
+  -- The equations are `refl`.
+  abbrev pub field_at : (index : ℕ) → Pointer → Pointer
+  arguments = λ _. arguments;
+  callee = numbered_function id;
+  closure = raw_pointer_type;
+  during = λ _. κ;
+  field_at = field_pointer the_struct 0
+  fold = λ _. partial_fold;
+  Ghost = Unit {0};
+  glue = witness_of drop_for_ptr_id no_args;
+  may_join K a b one two anywhere also = record {
+  parameters = parameters;
+  pointer = p;
+  post = post;
+  post = λ _. post;
+  pre = pre;
+  pre = λ _. pre;
+  pub may_join : (K : Known) (a b : Side)
+  result = result;
+  Suits = λ _ t. t.owes ≡ [];
+  Suits = λ _. Unit {0};
+  witness = witness_of id no_args;
+  }
+-- Copyright 2026 Anthropic PBC
+-- It claims only safety, and its declaration fixes its arguments.
+-- SPDX-License-Identifier: Apache-2.0
 -- What the tests in `Code.antt` share: each joins two functions, and returns 1.
-mod Sides {𝓁} where
+abbrev pub numbered_function : ℕ → Callee
+abbrev pub returns_one : Contract
+abbrev pub safely : (parameters : List Concrete) (result : Concrete) (arguments : List Value)
+abbrev pub side : (id : ℕ) → Pointer → (pre post : Formula) → Side
+abbrev pub side_impls : Items Impl
+abbrev pub the_struct : Concrete
+abbrev pub word_type : Concrete
+any_call = (tt, tt)
 from Prim.Native.Nat use ℕ
 from RattleContracts.Thread {𝓁} use with_share
 from RattleContractsTests.Queue.Mir.Ids use drop_for_ptr_id, fn_trait
@@ -25,69 +79,15 @@ from RattleSpecs.Forms.Picking {0, 𝓁} use Contract
 from RattleTriples.Fold use MayCall, partial_fold
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
-
-abbrev pub word_type : Concrete
-word_type = int_type u32
-
-abbrev pub the_struct : Concrete
-the_struct = instance_of 600 no_args
-
-abbrev pub numbered_function : ℕ → Callee
-numbered_function id = record { id = id; generic_args = [] }
-
-abbrev pub side_impls : Items Impl
-side_impls = [ (601, calls_function 601), (602, calls_function 602) ]
-
-abbrev pub side : (id : ℕ) → Pointer → (pre post : Formula) → Side
-side id p pre post = record {
-  closure = raw_pointer_type;
-  glue = witness_of drop_for_ptr_id no_args;
-  witness = witness_of id no_args;
-  callee = numbered_function id;
-  pointer = p;
-  Suits = λ _. Unit {0};
-  pre = pre;
-  post = post;
-}
-
--- It claims only safety, and its declaration fixes its arguments.
-abbrev pub safely : (parameters : List Concrete) (result : Concrete) (arguments : List Value)
-    → Lifetime
-    → Formula
-    → (Value → Formula)
-    → Contract
-safely parameters result arguments κ pre post = record {
-  parameters = parameters;
-  result = result;
-  Ghost = Unit {0};
-  arguments = λ _. arguments;
-  fold = λ _. partial_fold;
-  during = λ _. κ;
-  Suits = λ _ t. t.owes ≡ [];
-  pre = λ _. pre;
-  post = λ _. post;
-}
-
-abbrev pub returns_one : Contract
-returns_one = safely [] (int_type u8) [] [] ftrue λ v. ftruth (IsStatus 1 v)
-
-pub any_call : MayCall partial_fold partial_fold
-any_call = (tt, tt)
-
 mod _ ⦃D : Declarations⦄ where
-  abbrev pub field_at : (index : ℕ) → Pointer → Pointer
-  field_at = field_pointer the_struct 0
-
-  -- The equations are `refl`.
-  pub may_join : (K : Known) (a b : Side)
-      → IsCallOf ⦃D = known_part K⦄ a
-      → IsCallOf ⦃D = known_part K⦄ b
-      → ((t : Thread) → a.Suits t)
-      → ((t : Thread) → b.Suits t)
-      → MayJoin a b
-  may_join K a b one two anywhere also = record {
-    first_is = known_method K a.witness fn_trait 0 [] a.callee one;
-    second_is = known_method K b.witness fn_trait 0 [] b.callee two;
-    anywhere = anywhere;
-    any_share = λ t q _. also (with_share t q);
-  }
+mod Sides {𝓁} where
+numbered_function id = record { id = id; generic_args = [] }
+pub any_call : MayCall partial_fold partial_fold
+returns_one = safely [] (int_type u8) [] [] ftrue λ v. ftruth (IsStatus 1 v)
+safely parameters result arguments κ pre post = record {
+side id p pre post = record {
+side_impls = [ (601, calls_function 601), (602, calls_function 602) ]
+the_struct = instance_of 600 no_args
+word_type = int_type u32
+}
+}

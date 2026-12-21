@@ -1,8 +1,53 @@
+
+
+
+
+
+
+
+
+
+
+        → HasForm world table generics drop (node_at table ty).head (node_at table ty).children)
+      (its member : Header)
+      (trait : ℕ) (outer : Header)
+      × (is_marker_trait world (asked_at item (parameter_count item - 1)) ≡ false)
+      → All ReadsConstant (constants_of outer.kind)
+      → impl_shows world impl.path.id ≡ Some trait
+      → IsReadBy world impl member.constant
+      → world (child_id impl.path.id (name_of its)) ≡ Some member
+      → world declared ≡ Some its
+      → world trait ≡ Some outer
+    (IsTrue (is_apply (node_at table ty).head) → HasTerm world table generics ty)
+    (it : Signature)
+    (ty : Ty)
+    closed-Sort as Sort, item-Generics as Generics, item-ItemKind as ItemKind,
+    IfSome (bound_of it) λ bound. All (HasTerm world table generics) (node_at table bound).children
+    IsSomeAnd (type_of method.kind) λ ty. 1 < length (node_at method.table ty).children
+    item-parameters-Parameter as Parameter, item-signature-Signature as Signature, table-Ty as Ty
+    sort_of item.kind ≡ Sort.Trait
+    × (HasTerm world table generics ty
+    → (is_marker_trait world (asked_at item (item.generics.inherited - 1)) ≡ false)
+    → 0 < item.generics.inherited
+    → Has table ty
+    → HasTermsInside world table generics (node_at table ty).head (node_at table ty).children
+    → IsTrue (is_function (node_at item.table it.ty).head)
+    → item.kind ≡ ItemKind.Function it
+  abbrev pub ReadsConstant : (declared : ℕ) → Type 0
+  abbrev pub ReadsConstants : Type 0
+  ReadsConstant declared =
+  ReadsConstants =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the tests of settled tables find of one entry or item.
-
+abbrev pub AllHaveTermsInside : World → Table → Generics → Type 0
+abbrev pub HasParameter : (method : Header) → Type 0
+abbrev pub HasSignature : Header → Type 0
+abbrev pub IsPlainIfFamily : World → Header → Type 0
+abbrev pub IsSettledAt : World → Table → Generics → (drop : Option ℕ) → Ty → Type 0
+abbrev pub NamesItsBound : World → Table → Generics → Parameter → Type 0
+AllHaveTermsInside world table generics =
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
 from Rattle.base.specs.Item use child_id
 from Rattle.types.specs.Checks.Declarable use HasTermsInside, IsReadBy
@@ -14,60 +59,15 @@ from Rattle.types.specs.Layout.Storage use Table
 from Rattle.types.specs.Table use Has, node_at
 from Rattle.types.specs.Types.ItemHeader use Header
 from Rattle.types.types use
-    closed-Sort as Sort, item-Generics as Generics, item-ItemKind as ItemKind,
-    item-parameters-Parameter as Parameter, item-signature-Signature as Signature, table-Ty as Ty
 from RattleLemmas.Options use IfSome, IsSomeAnd
 from RattleLemmas.Quantifiers use All
 from RattleLemmas.Tests use IsTrue
-from native.List use length
 from std.Bool use false
 from std.Option use Option, some as Some
 from std.Path use ◌≡◌
-
-abbrev pub IsSettledAt : World → Table → Generics → (drop : Option ℕ) → Ty → Type 0
-IsSettledAt world table generics drop ty =
-    (IsTrue (is_apply (node_at table ty).head) → HasTerm world table generics ty)
-    × (HasTerm world table generics ty
-        → HasForm world table generics drop (node_at table ty).head (node_at table ty).children)
-
-abbrev pub AllHaveTermsInside : World → Table → Generics → Type 0
-AllHaveTermsInside world table generics =
-    (ty : Ty)
-    → Has table ty
-    → HasTermsInside world table generics (node_at table ty).head (node_at table ty).children
-
-abbrev pub IsPlainIfFamily : World → Header → Type 0
-IsPlainIfFamily world item =
-    sort_of item.kind ≡ Sort.Trait
-    → 0 < item.generics.inherited
-    → (is_marker_trait world (asked_at item (item.generics.inherited - 1)) ≡ false)
-      × (is_marker_trait world (asked_at item (parameter_count item - 1)) ≡ false)
-
-abbrev pub NamesItsBound : World → Table → Generics → Parameter → Type 0
-NamesItsBound world table generics it =
-    IfSome (bound_of it) λ bound. All (HasTerm world table generics) (node_at table bound).children
-
-abbrev pub HasSignature : Header → Type 0
-HasSignature item =
-    (it : Signature)
-    → item.kind ≡ ItemKind.Function it
-    → IsTrue (is_function (node_at item.table it.ty).head)
-
-abbrev pub HasParameter : (method : Header) → Type 0
 HasParameter method =
-    IsSomeAnd (type_of method.kind) λ ty. 1 < length (node_at method.table ty).children
-
+HasSignature item =
+IsPlainIfFamily world item =
+IsSettledAt world table generics drop ty =
 mod _ (world : World) (impl : Header) where
-  abbrev pub ReadsConstant : (declared : ℕ) → Type 0
-  ReadsConstant declared =
-      (its member : Header)
-      → world declared ≡ Some its
-      → world (child_id impl.path.id (name_of its)) ≡ Some member
-      → IsReadBy world impl member.constant
-
-  abbrev pub ReadsConstants : Type 0
-  ReadsConstants =
-      (trait : ℕ) (outer : Header)
-      → impl_shows world impl.path.id ≡ Some trait
-      → world trait ≡ Some outer
-      → All ReadsConstant (constants_of outer.kind)
+NamesItsBound world table generics it =

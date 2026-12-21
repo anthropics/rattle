@@ -1,24 +1,7 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:logic.bzl", "logic_test")
 
-exports_files(
-    ["steps.sh"],
-    visibility = [":__subpackages__"],
-)
 
-_CORE = ["//library/core:core_files"]
 
-[
-    logic_test(
-        name = name + "_test",
-        size = size,
-        compiler = "//bazel:rattle",
-        data = data + ["steps.sh"],
-        program = name + ".sh",
-    )
-    for name, size, data in [
         ("advice", "large", _CORE),
         ("assembly", "large", []),
         ("claims", "large", _CORE),
@@ -41,5 +24,22 @@ _CORE = ["//library/core:core_files"]
         ("slices", "medium", []),
         ("swapped", "medium", []),
         ("unstated", "medium", []),
+        compiler = "//bazel:rattle",
+        data = data + ["steps.sh"],
+        name = name + "_test",
+        program = name + ".sh",
+        size = size,
+    )
+    ["steps.sh"],
     ]
+    for name, size, data in [
+    logic_test(
+    visibility = [":__subpackages__"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+)
+[
 ]
+_CORE = ["//library/core:core_files"]
+exports_files(
+load("//bazel:logic.bzl", "logic_test")

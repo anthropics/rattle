@@ -1,29 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Dilation`.
 
-pub from mathlib.Analysis.Normed.Ring.Lemmas.Dilation use mul_left-to_fun, mul_right-to_fun
-unfoldable pub from mathlib.Analysis.Normed.Ring.Lemmas.Dilation use mul_left, mul_right
-pub from mathlib.Topology.MetricSpace.Dilation use Dilation
-pub from mathlib.Topology.MetricSpace.Dilation.Dilation use
-    MapsTo-ball, MapsTo-closed_ball, MapsTo-closed_eball, MapsTo-eball, MapsTo-sphere,
-    Tendsto-cobounded, Tendsto-nhds_iff, antilipschitz_with, cancel_left, cancel_right, coded,
+
     coe-comp, coe-id, coe-mk, coe-mk_of_dist_eq, coe-mk_of_nndist_eq, coe-mul, coe-one,
     comap-cobounded, comp-ContinuousOn_iff, comp-Continuous_iff, comp-id, comp_apply, comp_assoc,
+    comp, copy, id, mk_of_dist_eq, mk_of_nndist_eq, ratio, ratio_hom
     congr_arg, congr_fun, copy-eq_self, copy-to_fun, diam-image, diam-range, dist-eq, ediam-image,
     ediam-range, edist-eq, edist-eq', ext, ext_iff, fun_like, id-comp, inhabited, injective,
     is_closed_embedding, is_embedding, is_uniform_embedding, is_uniform_inducing, lipschitz_with,
-    mk, mk-coe, mk-coe_of_dist-eq, mk-coe_of_nndist-eq, monoid, mul_def, nndist-eq, one_def,
-    ratio-comp, ratio-comp', ratio-id, ratio-mul, ratio-ne-zero, ratio-one, ratio-pos, ratio-pow,
-    ratio_hom_apply, ratio_of_Subsingleton, ratio_of_trivial, ratio_unique,
-    ratio_unique_of_dist-ne-zero, ratio_unique_of_nndist-ne-zero, to_continuous, to_dilation_class,
-    to_fun-eq-coe
-unfoldable pub from mathlib.Topology.MetricSpace.Dilation.Dilation use
-    comp, copy, id, mk_of_dist_eq, mk_of_nndist_eq, ratio, ratio_hom
-
--- ── rulesets
-pub ruleset simps = (mathlib.Analysis.Normed.Ring.Lemmas.Dilation.mul_left-to_fun,
+    MapsTo-ball, MapsTo-closed_ball, MapsTo-closed_eball, MapsTo-eball, MapsTo-sphere,
     mathlib.Analysis.Normed.Ring.Lemmas.Dilation.mul_right-to_fun,
     mathlib.Topology.MetricSpace.Dilation.Dilation.cancel_left,
     mathlib.Topology.MetricSpace.Dilation.Dilation.cancel_right,
@@ -50,3 +34,19 @@ pub ruleset simps = (mathlib.Analysis.Normed.Ring.Lemmas.Dilation.mul_left-to_fu
     mathlib.Topology.MetricSpace.Dilation.Dilation.ratio-pow,
     mathlib.Topology.MetricSpace.Dilation.Dilation.ratio_hom_apply,
     mathlib.Topology.MetricSpace.Dilation.Dilation.to_fun-eq-coe)
+    mk, mk-coe, mk-coe_of_dist-eq, mk-coe_of_nndist-eq, monoid, mul_def, nndist-eq, one_def,
+    ratio-comp, ratio-comp', ratio-id, ratio-mul, ratio-ne-zero, ratio-one, ratio-pos, ratio-pow,
+    ratio_hom_apply, ratio_of_Subsingleton, ratio_of_trivial, ratio_unique,
+    ratio_unique_of_dist-ne-zero, ratio_unique_of_nndist-ne-zero, to_continuous, to_dilation_class,
+    Tendsto-cobounded, Tendsto-nhds_iff, antilipschitz_with, cancel_left, cancel_right, coded,
+    to_fun-eq-coe
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `Dilation`.
+-- ── rulesets
+pub from mathlib.Analysis.Normed.Ring.Lemmas.Dilation use mul_left-to_fun, mul_right-to_fun
+pub from mathlib.Topology.MetricSpace.Dilation use Dilation
+pub from mathlib.Topology.MetricSpace.Dilation.Dilation use
+pub ruleset simps = (mathlib.Analysis.Normed.Ring.Lemmas.Dilation.mul_left-to_fun,
+unfoldable pub from mathlib.Analysis.Normed.Ring.Lemmas.Dilation use mul_left, mul_right
+unfoldable pub from mathlib.Topology.MetricSpace.Dilation.Dilation use

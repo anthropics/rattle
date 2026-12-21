@@ -1,8 +1,397 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                (both_back (Node α) k τ a b)
+                (mono itself (some_in α a))
+                (mono itself (some_in α b))
+                [ "a again", "b's cell" ] "_" refl ⊑_refl (calm, tt) safely itself
+                safely (alone ⨾ mono itself (none_in α))
+              (cell_of_node α σ next.0 (pointer_of next.1) ⊑_refl)
+              (declares refcells (deref_declared U8 α κ partial_fold (⊑_trans ⊑_parent live)))
+              (declares refcells (deref_mut_declared U8 α κ partial_fold (⊑_trans ⊑_parent live)))
+              (m, slot) [ "guard" ] "byte" refl ⊑_refl (calm, tt) safely itself
+              (pointer_of cell) [ "cell" ] "value" refl live suits safely itself
+              (pointer_of cell) [ "cell" ] "value" refl live suits safely itself
+              (γ, m, slot) [ "guard" ] "byte" refl ⊑_refl (calm, tt) safely itself
+              [ "guard" ] "guard" refl live suits safely (on_left _)
+              [ "guard" ] "guard" refl live suits safely (on_left _)
+              invoking _ _ (declares cells (cell_swap_declared (Link α) α partial_fold)) (a, b)
+              invoking _ _ replace (a, _) [ "a's cell", "b" ] "_" refl ⊑_refl (calm, tt) safely
+              invoking _ _ replace (b, _) [ "b again", "a" ] "old" refl ⊑_refl (calm, tt) safely
+              invoking _ _ replace (pointer_of next.1, _) [ "next" ] "_" refl ⊑_refl (calm, tt)
+              ltb k 2 ≡ true
+              mono (same (points (cell_of link_type) whole p v)) (alias_in nil v (node_alias α))
+              refl live (calm, tt) safely itself
+              refl live (calm, tt) safely itself
+              → aggregate link_type k (spread fields (values_in v)) ≡ v
+              → mean (ffields fields m (values_in v)) ⊢ linked v
+              ⨾ place_in nil p v (Node α)
+            (for_each λ _. first _ ⨾ points_room _ _ _)))
+            (look_scalar {κ = α} (Ty.int u8) (within k τ) m (pointer_of pointer) ⊑_refl)
+            (mut_back emp 0 α (Writing κ U8) γ m slot)
+            (mut_open {κ = α} emp (within k τ) U8 _ _ pointer ⊑_refl)
+            (rc_drop_declared T glue [] plainly λ _. record { fold = safely; offers = λ _ it. it }))
+            (read_open {κ = α} emp (within k τ) (int_type u8) (pointer_of pointer) z.0 ⊑_refl)
+            assigning refl
+            choosing _ (left_of m, first_value (values_in v), e) (first _ ⨾ ref_out _ _ _ _)
+            e ← obtain "old" itself
+            invoking _ _
+            invoking _ _
+            invoking _ _ (declares rcs (rc_deref_declared κ (RefCell U8))) (nil, p) [ "pre" ] "cell"
+            invoking _ _ (declares rcs (rc_deref_declared κ (RefCell U8))) (nil, p) [ "pre" ] "cell"
+            invoking _ _ (declares refcells (borrow_declared U8 κ partial_fold refl))
+            invoking _ _ (declares refcells (borrow_mut_declared U8 κ partial_fold refl))
+            invoking _ _ (declares refcells (reading_drop_declared U8 κ partial_fold)) (m, slot)
+            invoking _ _ (declares refcells (writing_drop_declared U8 κ partial_fold)) (m, slot)
+            leaving [] refl itself
+            releasing "a" "a's slot" refl itself
+            releasing "b" "b's slot" refl itself
+            returning refl
+            rewriting 2 refl (sym e)
+            switching refl
+            update [ "alive", "a lent", "b lent" ] [ "alive", "a", "b" ]
+            → let fields = name_at (variants_named (Link α)) k in
+            ⨾ on_right _
+          (calm, tt) safely itself
+          (calm, tt) safely itself
+          (calm, tt) safely itself
+          (declares rcs
+          (impl_method glue 0 0 (known_from mine) (declares mine glue_declared) refl, tt)
+          _ ←
+          _ ←
+          _ ←
+          _ ← obtain "pre" (unpinned _ _ _ _ defined λ _. refl)
+          a ← reserving "a" "a's slot" refl
+          alive (within k τ)
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          b ← reserving "b" "b's slot" refl
+          cases "old" (link_out α old) do
+          have [ "a" ] [ "a", "a's cell" ] (shared_twice _ _ _ _)
+          have [ "a", "cell" ] [ "a" ] (as_node a x)
+          have [ "a's cell" ] [ "a's cell", "a again" ] (shared_twice _ _ _ _)
+          have [ "b" ] [ "b", "b's cell" ] (shared_twice _ _ _ _)
+          have [ "b", "cell" ] [ "b" ] (as_node b y)
+          have [ "b's cell" ] [ "b's cell", "b again" ] (shared_twice _ _ _ _)
+          itself
+          k ← obtain "alive" itself
+          leaving [ "pre" ] refl (mono (points_room _ _ _) forget)
+          leaving [] refl itself
+          let as_node = λ (p : Pointer) (v : Value).
+          let defined : Defines 911 refcell_meaning = refcells.defines refl
+          let instance calm : t.owes ≡ [] = suits.0
+          let new = declares cells (cell_new_declared (Link α) partial_fold)
+          let replace = declares cells (cell_replace_declared (Link α) α partial_fold)
+          let α = k ∷ τ.lifetime
+          let σ = within k τ
+          mono (for_each λ _. first _ ⨾ points_room _ _ _)
+          next ← obtain "old" itself
+          old ←
+          refl ⊑_refl (calm, tt) safely itself
+          releasing "a" "a's slot" refl itself
+          releasing "b" "b's slot" refl itself
+          returning refl
+          returning refl
+          rewriting 2 refl (sym next.2)
+          rewriting 5 refl (typed_raw (as_raw typed)).0
+          shared (Node α) α z.0 (pointer_of z.1)
+          storing "a" refl itself
+          storing "b" refl itself
+          switching refl
+          typed ← typing 5 refl
+          update [ "a" ] [ "a", "a lent" ] (lend_shared _ _ _ α (Node α))
+          update [ "a's cell", "alive" ] [ "a's cell", "alive" ] (cell_of_node α σ nil a ⊑_refl)
+          update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+          update [ "alive", "a lent", "b lent" ] [ "alive", "a", "b" ] (both_back (Node α) k τ a b)
+          update [ "b" ] [ "b", "b lent" ] (lend_shared _ _ _ α (Node α))
+          update [ "b's cell", "alive" ] [ "b's cell", "alive" ] (cell_of_node α σ nil b ⊑_refl)
+          update [ "old", "alive" ] [ "next", "alive" ]
+          x ← invoking _ _ new _ [] "cell" refl ⊑_static (calm, tt) safely (none_in α)
+          y ← invoking _ _ new _ [] "cell" refl ⊑_static (calm, tt) safely (none_in α)
+          ∗ lender 0 (k ∷ τ.lifetime) (flent_place T whole nil p)
+          ∗ shared T (k ∷ τ.lifetime) nil p
+          ⊑_static (calm, tt) safely (choosing _ (number 1) (scalar_in _ (int u8 (pos 1))))
+        _ ←
+        _ ←
+        _ ←
+        _ ←
+        _ ← obtain "byte" itself
+        _ ← obtain "byte" itself
+        _ ← obtain "byte" itself
+        alive (within k τ) ∗ lent a ∗ lent b
+        by_variant : (m : Model) (k : ℕ)
+        by_variant m (suc (suc k)) small _ = absurd grind
+        by_variant m (suc zero) _ e =
+        by_variant m zero _ e = give e ⨾ on_left _
+        cell ←
+        cell ←
+        data_unpack _ _ _ _
+        have [ "byte" ] [ "byte" ] (scalar_place_in _ _ _)
+        have [ "byte" ] [ "last", "byte" ] itself
+        have [ "byte" ] [ "opened", "byte" ] itself
+        have [ "guard" ] [ "guard", "lent" ] itself
+        have [ "guard", "value" ] [ "guard" ] (place_in _ _ _ (Reading κ U8))
+        have [ "guard", "value" ] [ "guard" ] (place_in _ _ _ (Writing κ U8))
+        invoking _ _ (declares mine (get_declared (k ∷ τ.lifetime))) a [ "a" ] "_" refl ⊑_refl
+        invoking _ _ (declares mine (set_declared (j ∷ τ.lifetime))) b [ "b" ] "_" refl ⊑_refl
+        invoking _ _ (declares mine owners_declared) tt [] "_" refl ⊑_static (calm, tt) safely
+        invoking _ _ (declares rcs (rc_clone_declared (i ∷ τ.lifetime) T)) (nil, a) [ "a" ] "rc"
+        invoking _ _ (declares rcs (rc_new_declared T)) (nil, _) [ "cell" ] "rc" refl ⊑_static
+        invoking _ _ (declares refcells (refcell_new_declared U8 partial_fold)) _ [] "cell" refl
+        k ← obtain "alive" itself
+        k ← obtain "alive" itself
+        leaving [] refl itself
+        leaving [] refl itself
+        let instance calm : t.owes ≡ [] = suits.0
+        let instance calm : t.owes ≡ [] = suits.0
+        let α = k ∷ τ.lifetime
+        let α = k ∷ τ.lifetime
+        loading _ _ "byte" refl itself
+        look_alias τ m p node_alias live ▸ cell_at_nil ⦃C = cells⦄ (Link α) τ m p live
+        m ← obtain "value" itself
+        m ← obtain "value" itself
+        mono itself (
+        or exists λ (z : Model × (next : Value) × (link_to next ≡ v)).
+        pointer ←
+        pointer ←
+        ref_in α (Node α) nil (ptr p)
+        releasing "guard" "slot" refl (mono (first _) itself)
+        releasing "guard" "slot" refl (mono (first _) itself)
+        returning refl
+        returning refl
+        rewriting 2 refl (typed_raw (as_raw typed)).0
+        rewriting 2 refl (typed_raw (as_raw typed)).0
+        satisfying [ drops glue T [] plainly ] (row_of (drop_contract Shared [] plainly))
+        slot ← reserving "guard" "slot" refl
+        slot ← reserving "guard" "slot" refl
+        storing "byte" refl (first _ ⨾ points_room _ _ _)
+        storing "guard" refl itself
+        storing "guard" refl itself
+        truth (no_link ≡ v)
+        typed ← typing 2 refl
+        typed ← typing 2 refl
+        update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+        update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+        update [ "alive" ] [ "alive", "dead" ] (end_lifetime k τ)
+        update [ "alive", "lent" ] [ "alive", "guard" ] (one_back (Reading κ U8) m k τ slot)
+        update [ "byte", "alive" ] [ "byte" ]
+        update [ "byte", "alive" ] [ "byte", "alive" ]
+        update [ "byte", "alive" ] [ "opened", "byte" ]
+        update [ "guard" ] [ "guard" ] (lend_mut _ _ _ α (Writing κ U8))
+        update [ "guard" ] [ "guard", "lent" ] (lend_shared _ _ _ α (Reading κ U8))
+        update [ "lent", "dead", "last" ] [ "guard", "_" ]
+        update [ "opened", "byte" ] [ "_", "alive" ] (mut_close _ _ _ _ _ _ _)
+        update [ "opened", "byte" ] [ "alive" ] (read_close _ _ _ _)
+        z ← obtain "byte" itself
+        γ ← obtain "guard" itself
+        λ _ τ t _ suits. do
+        λ g τ t _ _. do
+        → shared (Node α) α m p ∗ alive τ ⇛ shared (Cell (Link α)) α nil p ∗ alive τ
+        → τ.lifetime ⊑ α
+        ⇛ alive τ ∗ place T m p
+        ⇛ alive τ ∗ room (concrete_of T) a ∗ room (concrete_of T) b
+        ⇛ exists λ k.
+        ⨾ alone
+        ⨾ data_in (Link α) (variant 1 [ nil ]) (link_to (ptr p)) refl)
+        ⨾ for_each λ it. by_variant (right_of m) (variant_number m) it.in_range it.value_is
+      (λ _. κ) (fshared Shared κ nil) λ _ _. ftrue
+      AppDeclares (plain_callee forget_id) (row_of (drop_contract (RefCell U8) [] plainly))
+      do
+      do
+      implementing knot [] safe_main (known_from mine and known_from cells) refl refl
+      implementing no_glue [] (drop_contract (RefCell U8) [] plainly) all_known refl refl
+      where
+      λ _ _. ftrue
+      → alive (within k τ) ∗ lender 0 (k ∷ τ.lifetime) (flent_place T whole m p)
+      → alive τ ∗ place T nil p
+      → let lent = λ (p : Pointer). lender 0 (k ∷ τ.lifetime) (flent_place T whole nil p) in
+    (a b c : Name) → Subtype b (fixed a) → Subtype c b → Subtype (node_fields c) (node_fields b)
+    (refcells : Sees refcell_exports) (rcs : Sees rc_exports) (mine : Sees app_exports) where
+    -- A cell's sharing doesn't depend on its model.
+    _ ←
+    _ ←
+    _ ←
+    _ ←
+    _ ←
+    _ ←
+    _ ← invoking _ _ (declares mine knot_declared) tt [] "_" refl ⊑_static (calm, tt) safely itself
+    _ ← invoking _ _ drop (nil, a) [ "a" ] "a" refl ⊑_static (calm, tt) safely (on_left _)
+    _ ← invoking _ _ drop (nil, b) [ "b" ] "b" refl ⊑_static (calm, tt) safely (on_left _)
+    a ← reserving "a" "a's slot" refl
+    abbrev link_to : Value → Value
+    abbrev linked : Value → Assertion
+    abbrev no_link : Value
+    Alias, alias, alias_in, data_in, data_unpack, place_in, scalar_in, scalar_place_in,
+    b ← reserving "b" "b's slot" refl
+    begin [ "alive", "a", "b" ]
+    begin [ "alive", "lent" ]
+    begin [ "alive", "place" ]
+    both_programs, drop_for_refcell, forget_id, get_byte, knot, link_definition, no_glue, set_byte,
+    Cell, cell_exports, cell_new_declared, cell_of, cell_replace_declared, cell_swap_declared, fany
+    cell_of_node : (τ : Token) (m : Model) (p : Pointer)
+    cell_of_node τ m p live =
+    contract [ reference ] unit_type Pointer (λ p. [ ptr p ]) (λ _. any_caller partial_fold)
+    contract [] unit_type (Unit {0}) (λ _. []) (λ _. any_caller partial_fold) (λ _. []) (λ _. ftrue)
+    Crate, Exports, Implements, Proved, Sees, crate, declares, known_from, no_exports, ◌and◌
+    deref_mut_declared, reading_drop_declared, refcell_exports, refcell_meaning,
+    finish [ "alive", "a", "b" ] (
+    finish [ "alive", "both" ] (choosing _ k itself)
+    finish [ "alive", "place" ] itself
+    have [ "a" ] [ "alive", "a", "lent" ] itself
+    have [ "a" ] [ "alive", "a", "lent" ] itself
+    have [ "a", "rc" ] [ "a" ] (place_in _ _ _ Shared)
+    have [ "b" ] [ "alive", "b", "lent" ] itself
+    have [ "b", "rc" ] [ "b" ] (place_in _ _ _ Shared)
+    i ← obtain "a" itself
+    j ← obtain "b" itself
+    k ← obtain "a" itself
+    k ← obtain "alive" itself
+    leaving [] refl itself
+    leaving [] refl itself
+    lend_shared, look_alias, look_scalar, read_close, read_open, ref_in, ref_out, shared_back
+    let drop =
+    let glue = witness_of 910 no_args
+    let instance calm : t.owes ≡ [] = suits.0
+    let instance calm : t.owes ≡ [] = suits.0
+    let T = RefCell U8
+    link_out : (v : Value) → mean (fany (Link α) v) ⊢ linked v
+    link_out v = for_each λ m.
+    link_to v = aggregate link_type 1 (next_value v no_values)
+    linked v =
+    Name, Subtype, concrete_of, fixed, item, region, region_of, sub_fixed, unmarked
+    no_link = aggregate link_type 0 no_values
+    node_alias : Alias 915 node_fields (fixed (region α))
+    node_alias = alias node_fields (mine.defines refl) _ (node_variance _)
+    none_in : emp ⊢ mean (fany (Link α) no_link)
+    none_in = choosing _ (variant 0 []) (data_in (Link α) (variant 0 []) no_link refl)
+    Rc, rc_clone_declared, rc_deref_declared, rc_drop_declared, rc_exports, rc_new_declared
+    Reading, RefCell, Writing, borrow_declared, borrow_mut_declared, deref_declared,
+    refcell_new_declared, writing_drop_declared
+    releasing "a" "a's slot" refl (mono (first _) itself)
+    releasing "b" "b's slot" refl (mono (first _) itself)
+    returning refl
+    returning refl
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    some_in : (p : Pointer) → shared (Node α) α nil p ⊢ mean (fany (Link α) (link_to (ptr p)))
+    some_in p = choosing _ (variant 1 [ nil ]) (
+    storing "a" refl itself
+    storing "b" refl itself
+    two_owners
+    update [ "a", "dead" ] [ "a", "dead" ] (shared_back emp _ T nil a)
+    update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+    update [ "alive" ] [ "alive", "dead" ] (end_lifetime k τ)
+    update [ "alive" ] [ "alive", "dead" ] (end_lifetime k τ)
+    update [ "alive", "a" ] [ "a" ] (lend_briefly Shared τ a)
+    update [ "alive", "a" ] [ "a" ] (lend_briefly Shared τ a)
+    update [ "alive", "b" ] [ "b" ] (lend_briefly Shared τ b)
+    update [ "alive", "lent" ] [ "alive", "a" ] (one_back Shared nil i τ a)
+    update [ "alive", "lent" ] [ "alive", "a" ] (one_back Shared nil k τ a)
+    update [ "alive", "lent" ] [ "alive", "b" ] (one_back Shared nil j τ b)
+    update [ "b", "dead" ] [ "b", "dead" ] (shared_back emp _ T nil b)
+    update [ "lent", "dead" ] [ "place", "_" ] (shared_back emp _ T m p)
+    update [ "place" ] [ "both" ] (lend_shared emp nil p (k ∷ τ.lifetime) T)
+    variants_named
+  (0, both_programs),
+  (924, set_byte),
+  (925, get_byte),
+  (926, knot),
+  (927, two_owners),
+  (forget_id, no_glue),
+  -- ---- Rc<RefCell<u8>>
+  -- ---- The knot
+  abbrev all_known : Known
+  all_known = known_from refcells and known_from rcs
+  app_proved _ _ (get_declared κ) = get_meets κ
+  app_proved _ _ (set_declared κ) = set_meets κ
+  app_proved _ _ glue_declared = glue_meets
+  app_proved _ _ knot_declared = knot_meets
+  app_proved _ _ main_declared = main_meets
+  app_proved _ _ owners_declared = owners_meets
+  both_back : (T : Name) (k : ℕ) (τ : Token) (a b : Pointer)
+  both_back T k τ a b = by do
+  definitions = [ (915, λ a. alias_of (node_fields a)) ];
+  get_declared : (κ : Lifetime) → AppDeclares (plain_callee 925) (row_of (byte_contract κ))
+  get_meets : (κ : Lifetime) → Implements get_byte [] (row_of (byte_contract κ))
+  get_meets κ = implementing get_byte [] (byte_contract κ) all_known refl refl λ p τ t live suits.
+  glue_declared :
+  glue_meets : Implements no_glue [] (row_of (drop_contract (RefCell U8) [] plainly))
+  glue_meets =
+  impls = [ (910, drop_for_refcell) ];
+  knot_declared : AppDeclares (plain_callee 926) (row_of safe_main)
+  knot_meets : Implements knot [] (row_of safe_main)
+  knot_meets =
+  lend_briefly : (T : Name) (τ : Token) (p : Pointer)
+  lend_briefly T τ p = by do
+  main_declared : AppDeclares (plain_callee 0) (row_of safe_main)
+  main_meets : Implements both_programs [] (row_of safe_main)
+  main_meets = implementing both_programs [] safe_main nothing_known refl refl λ _ τ t _ suits. do
+  mod _ (α : Lifetime) where
+  one_back : (T : Name) (m : Model) (k : ℕ) (τ : Token) (p : Pointer)
+  one_back T m k τ p = by do
+  owners_declared : AppDeclares (plain_callee 927) (row_of safe_main)
+  owners_meets : Implements two_owners [] (row_of safe_main)
+  owners_meets = implementing two_owners [] safe_main all_known refl refl λ _ τ t _ suits. do
+  pub app_proved : Proved app
+  set_declared : (κ : Lifetime) → AppDeclares (plain_callee 924) (row_of (byte_contract κ))
+  set_meets : (κ : Lifetime) → Implements set_byte [] (row_of (byte_contract κ))
+  set_meets κ = implementing set_byte [] (byte_contract κ) all_known refl refl λ p τ t live suits.
+  specs = one_triple_each AppDeclares;
+  types = [ (915, link_definition) ];
+-- A safe crate that uses `Cell`, `RefCell` and `Rc` through their interfaces.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A safe crate that uses `Cell`, `RefCell` and `Rc` through their interfaces.
-mod App {𝓁} where
+]
+abbrev byte_contract : Lifetime → Contract
+abbrev Link : Lifetime → Name
+abbrev link_type : Concrete
+abbrev Node : Lifetime → Name
+abbrev node_fields : Name → Name
+abbrev pub app : Crate
+abbrev pub app_exports : Exports
+abbrev pub safe_main : Contract
+abbrev Shared : Name
+abbrev U8 : Name
+app = crate app_exports [
+app_exports = record no_exports {
+byte_contract κ =
+from native.Bool use ltb
 from Prim.Native.Nat use suc, zero, ℕ
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
 from RattleAssertions.Derived {𝓁} use ◌or◌
@@ -10,21 +399,13 @@ from RattleAssertions.Quantifiers use exists, truth
 from RattleAssertions.Shares use whole
 from RattleContracts.Bounds {𝓁} use impl_method, satisfying
 from RattleContracts.Crate {𝓁} use
-    Crate, Exports, Implements, Proved, Sees, crate, declares, known_from, no_exports, ◌and◌
 from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
 from RattleContracts.Witness {𝓁} use drop_contract, drops, plainly, unpinned
 from RattleContractsTests.Memory.Cells.AppCode {𝓁} use
-    both_programs, drop_for_refcell, forget_id, get_byte, knot, link_definition, no_glue, set_byte,
-    two_owners
 from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use
-    Cell, cell_exports, cell_new_declared, cell_of, cell_replace_declared, cell_swap_declared, fany
 from RattleContractsTests.Memory.Cells.CellSharing {𝓁} use cell_at_nil
 from RattleContractsTests.Memory.Cells.RcInterface {𝓁} use
-    Rc, rc_clone_declared, rc_deref_declared, rc_drop_declared, rc_exports, rc_new_declared
 from RattleContractsTests.Memory.Cells.RefCellInterface {𝓁} use
-    Reading, RefCell, Writing, borrow_declared, borrow_mut_declared, deref_declared,
-    deref_mut_declared, reading_drop_declared, refcell_exports, refcell_meaning,
-    refcell_new_declared, writing_drop_declared
 from RattleContractsTests.Memory.Heap.Interface {𝓁} use plain_callee, plainly_covers
 from RattleIntegers.Integer use pos
 from RattleLanguage.Syntax use Ty, u8
@@ -38,13 +419,11 @@ from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
 from RattleOwnership.Meaning {𝓁} use mean, place, shared
 from RattleOwnership.Model use Model, left_of, nil, number, right_of
 from RattleOwnership.Name {𝓁} use
-    Name, Subtype, concrete_of, fixed, item, region, region_of, sub_fixed, unmarked
 from RattleOwnership.Needs use Home
 from RattleOwnership.Place {𝓁} use points, room
 from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
 from RattleOwnership.References use reference, variant, variant_number
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use Defines
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
 from RattleOwnership.Tokens use Token
@@ -68,407 +447,28 @@ from RattleTriples.Fold use MayCall, partial_fold
 from RattleTypes.Builtin {𝓁} use Data, alias_of
 from RattleTypes.Builtin.Mutable {𝓁} use lend_mut, mut_back, mut_close, mut_open
 from RattleTypes.Builtin.Owned {𝓁} use
-    Alias, alias, alias_in, data_in, data_unpack, place_in, scalar_in, scalar_place_in,
-    variants_named
 from RattleTypes.Builtin.Shared {𝓁} use
-    lend_shared, look_alias, look_scalar, read_close, read_open, ref_in, ref_out, shared_back
 from RattleTypes.Lifetime use ⊑_refl
 from RattleTypes.Name {𝓁} use sub_refl
 from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime, within
 from RattleTypes.Rules.Ownership {𝓁} use shared_twice
 from RattleTypes.Setting {𝓁} use lender
-from native.Bool use ltb
 from std.Bool use true
 from std.List use [], ◌∷◌
 from std.Path use refl, sym, ◌≡◌
-
-abbrev link_type : Concrete
-link_type = instance_of 915 no_args
-
-abbrev Node : Lifetime → Name
-Node α = item (cell_of link_type) 915 (fixed (region α))
-
-abbrev Link : Lifetime → Name
 Link α = Data link_type [ [], [ Ref α (Node α) ] ]
-
-abbrev node_fields : Name → Name
+link_type = instance_of 915 no_args
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (cells : Sees cell_exports)
+mod App {𝓁} where
+Node α = item (cell_of link_type) 915 (fixed (region α))
 node_fields a = Cell (Link (region_of (unmarked a)))
-
-abbrev U8 : Name
-U8 = Scalar (Ty.int u8)
-
-abbrev Shared : Name
-Shared = Rc (RefCell U8)
-
-abbrev pub safe_main : Contract
-safe_main =
-    contract [] unit_type (Unit {0}) (λ _. []) (λ _. any_caller partial_fold) (λ _. []) (λ _. ftrue)
-      λ _ _. ftrue
-
-abbrev byte_contract : Lifetime → Contract
-byte_contract κ =
-    contract [ reference ] unit_type Pointer (λ p. [ ptr p ]) (λ _. any_caller partial_fold)
-      (λ _. κ) (fshared Shared κ nil) λ _ _. ftrue
-
-pub data AppDeclares : Callee → Row → Type (𝓁 + 1) where
-  main_declared : AppDeclares (plain_callee 0) (row_of safe_main)
-  glue_declared :
-      AppDeclares (plain_callee forget_id) (row_of (drop_contract (RefCell U8) [] plainly))
-  set_declared : (κ : Lifetime) → AppDeclares (plain_callee 924) (row_of (byte_contract κ))
-  get_declared : (κ : Lifetime) → AppDeclares (plain_callee 925) (row_of (byte_contract κ))
-  knot_declared : AppDeclares (plain_callee 926) (row_of safe_main)
-  owners_declared : AppDeclares (plain_callee 927) (row_of safe_main)
-
-abbrev pub app_exports : Exports
-app_exports = record no_exports {
-  types = [ (915, link_definition) ];
-  impls = [ (910, drop_for_refcell) ];
-  definitions = [ (915, λ a. alias_of (node_fields a)) ];
-  specs = one_triple_each AppDeclares;
-}
-
-abbrev pub app : Crate
-app = crate app_exports [
-  (0, both_programs),
-  (forget_id, no_glue),
-  (924, set_byte),
-  (925, get_byte),
-  (926, knot),
-  (927, two_owners),
-]
-
 node_variance :
-    (a b c : Name) → Subtype b (fixed a) → Subtype c b → Subtype (node_fields c) (node_fields b)
 node_variance a _ _ sub_fixed sub_fixed = sub_refl _
-
+pub data AppDeclares : Callee → Row → Type (𝓁 + 1) where
+safe_main =
 safely : MayCall partial_fold partial_fold
 safely = plainly_covers.fold
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  lend_briefly : (T : Name) (τ : Token) (p : Pointer)
-      → alive τ ∗ place T nil p
-        ⇛ exists λ k.
-          alive (within k τ)
-          ∗ shared T (k ∷ τ.lifetime) nil p
-          ∗ lender 0 (k ∷ τ.lifetime) (flent_place T whole nil p)
-  lend_briefly T τ p = by do
-    begin [ "alive", "place" ]
-    update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
-    k ← obtain "alive" itself
-    update [ "place" ] [ "both" ] (lend_shared emp nil p (k ∷ τ.lifetime) T)
-    finish [ "alive", "both" ] (choosing _ k itself)
-
-  one_back : (T : Name) (m : Model) (k : ℕ) (τ : Token) (p : Pointer)
-      → alive (within k τ) ∗ lender 0 (k ∷ τ.lifetime) (flent_place T whole m p)
-        ⇛ alive τ ∗ place T m p
-  one_back T m k τ p = by do
-    begin [ "alive", "lent" ]
-    update [ "alive" ] [ "alive", "dead" ] (end_lifetime k τ)
-    update [ "lent", "dead" ] [ "place", "_" ] (shared_back emp _ T m p)
-    finish [ "alive", "place" ] itself
-
-  both_back : (T : Name) (k : ℕ) (τ : Token) (a b : Pointer)
-      → let lent = λ (p : Pointer). lender 0 (k ∷ τ.lifetime) (flent_place T whole nil p) in
-        alive (within k τ) ∗ lent a ∗ lent b
-        ⇛ alive τ ∗ room (concrete_of T) a ∗ room (concrete_of T) b
-  both_back T k τ a b = by do
-    begin [ "alive", "a", "b" ]
-    update [ "alive" ] [ "alive", "dead" ] (end_lifetime k τ)
-    update [ "a", "dead" ] [ "a", "dead" ] (shared_back emp _ T nil a)
-    update [ "b", "dead" ] [ "b", "dead" ] (shared_back emp _ T nil b)
-    finish [ "alive", "a", "b" ] (
-        mono itself (
-          mono (for_each λ _. first _ ⨾ points_room _ _ _)
-            (for_each λ _. first _ ⨾ points_room _ _ _)))
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (cells : Sees cell_exports)
-    (refcells : Sees refcell_exports) (rcs : Sees rc_exports) (mine : Sees app_exports) where
-  -- ---- The knot
-
-  mod _ (α : Lifetime) where
-    node_alias : Alias 915 node_fields (fixed (region α))
-    node_alias = alias node_fields (mine.defines refl) _ (node_variance _)
-
-    abbrev no_link : Value
-    no_link = aggregate link_type 0 no_values
-
-    abbrev link_to : Value → Value
-    link_to v = aggregate link_type 1 (next_value v no_values)
-
-    none_in : emp ⊢ mean (fany (Link α) no_link)
-    none_in = choosing _ (variant 0 []) (data_in (Link α) (variant 0 []) no_link refl)
-
-    some_in : (p : Pointer) → shared (Node α) α nil p ⊢ mean (fany (Link α) (link_to (ptr p)))
-    some_in p = choosing _ (variant 1 [ nil ]) (
-        ref_in α (Node α) nil (ptr p)
-        ⨾ alone
-        ⨾ data_in (Link α) (variant 1 [ nil ]) (link_to (ptr p)) refl)
-
-    abbrev linked : Value → Assertion
-    linked v =
-        truth (no_link ≡ v)
-        or exists λ (z : Model × (next : Value) × (link_to next ≡ v)).
-          shared (Node α) α z.0 (pointer_of z.1)
-
-    link_out : (v : Value) → mean (fany (Link α) v) ⊢ linked v
-    link_out v = for_each λ m.
-        data_unpack _ _ _ _
-        ⨾ for_each λ it. by_variant (right_of m) (variant_number m) it.in_range it.value_is
-      where
-        by_variant : (m : Model) (k : ℕ)
-            → let fields = name_at (variants_named (Link α)) k in
-              ltb k 2 ≡ true
-              → aggregate link_type k (spread fields (values_in v)) ≡ v
-              → mean (ffields fields m (values_in v)) ⊢ linked v
-        by_variant m zero _ e = give e ⨾ on_left _
-        by_variant m (suc zero) _ e =
-            choosing _ (left_of m, first_value (values_in v), e) (first _ ⨾ ref_out _ _ _ _)
-            ⨾ on_right _
-        by_variant m (suc (suc k)) small _ = absurd grind
-
-    -- A cell's sharing doesn't depend on its model.
-    cell_of_node : (τ : Token) (m : Model) (p : Pointer)
-        → τ.lifetime ⊑ α
-        → shared (Node α) α m p ∗ alive τ ⇛ shared (Cell (Link α)) α nil p ∗ alive τ
-    cell_of_node τ m p live =
-        look_alias τ m p node_alias live ▸ cell_at_nil ⦃C = cells⦄ (Link α) τ m p live
-
-  knot_meets : Implements knot [] (row_of safe_main)
-  knot_meets =
-      implementing knot [] safe_main (known_from mine and known_from cells) refl refl
-        λ _ τ t _ suits. do
-          let instance calm : t.owes ≡ [] = suits.0
-          a ← reserving "a" "a's slot" refl
-          b ← reserving "b" "b's slot" refl
-          update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
-          k ← obtain "alive" itself
-          let α = k ∷ τ.lifetime
-          let σ = within k τ
-          let new = declares cells (cell_new_declared (Link α) partial_fold)
-          let replace = declares cells (cell_replace_declared (Link α) α partial_fold)
-          let as_node = λ (p : Pointer) (v : Value).
-              mono (same (points (cell_of link_type) whole p v)) (alias_in nil v (node_alias α))
-              ⨾ place_in nil p v (Node α)
-          assigning refl
-          x ← invoking _ _ new _ [] "cell" refl ⊑_static (calm, tt) safely (none_in α)
-          storing "a" refl itself
-          have [ "a", "cell" ] [ "a" ] (as_node a x)
-          assigning refl
-          y ← invoking _ _ new _ [] "cell" refl ⊑_static (calm, tt) safely (none_in α)
-          storing "b" refl itself
-          have [ "b", "cell" ] [ "b" ] (as_node b y)
-          update [ "a" ] [ "a", "a lent" ] (lend_shared _ _ _ α (Node α))
-          update [ "b" ] [ "b", "b lent" ] (lend_shared _ _ _ α (Node α))
-          have [ "a" ] [ "a", "a's cell" ] (shared_twice _ _ _ _)
-          have [ "b" ] [ "b", "b's cell" ] (shared_twice _ _ _ _)
-          update [ "a's cell", "alive" ] [ "a's cell", "alive" ] (cell_of_node α σ nil a ⊑_refl)
-          update [ "b's cell", "alive" ] [ "b's cell", "alive" ] (cell_of_node α σ nil b ⊑_refl)
-          have [ "a's cell" ] [ "a's cell", "a again" ] (shared_twice _ _ _ _)
-          have [ "b's cell" ] [ "b's cell", "b again" ] (shared_twice _ _ _ _)
-          assigning refl
-          _ ←
-              invoking _ _ replace (a, _) [ "a's cell", "b" ] "_" refl ⊑_refl (calm, tt) safely
-                (mono itself (some_in α b))
-          _ ←
-              invoking _ _ (declares cells (cell_swap_declared (Link α) α partial_fold)) (a, b)
-                [ "a again", "b's cell" ] "_" refl ⊑_refl (calm, tt) safely itself
-          assigning refl
-          old ←
-              invoking _ _ replace (b, _) [ "b again", "a" ] "old" refl ⊑_refl (calm, tt) safely
-                (mono itself (some_in α a))
-          cases "old" (link_out α old) do
-            e ← obtain "old" itself
-            rewriting 2 refl (sym e)
-            assigning refl
-            switching refl
-            returning refl
-            update [ "alive", "a lent", "b lent" ] [ "alive", "a", "b" ]
-                (both_back (Node α) k τ a b)
-            releasing "b" "b's slot" refl itself
-            releasing "a" "a's slot" refl itself
-            leaving [] refl itself
-          next ← obtain "old" itself
-          rewriting 2 refl (sym next.2)
-          assigning refl
-          switching refl
-          assigning refl
-          typed ← typing 5 refl
-          rewriting 5 refl (typed_raw (as_raw typed)).0
-          assigning refl
-          update [ "old", "alive" ] [ "next", "alive" ]
-              (cell_of_node α σ next.0 (pointer_of next.1) ⊑_refl)
-          _ ←
-              invoking _ _ replace (pointer_of next.1, _) [ "next" ] "_" refl ⊑_refl (calm, tt)
-                safely (alone ⨾ mono itself (none_in α))
-          returning refl
-          update [ "alive", "a lent", "b lent" ] [ "alive", "a", "b" ] (both_back (Node α) k τ a b)
-          releasing "b" "b's slot" refl itself
-          releasing "a" "a's slot" refl itself
-          leaving [] refl itself
-
-  -- ---- Rc<RefCell<u8>>
-
-  abbrev all_known : Known
-  all_known = known_from refcells and known_from rcs
-
-  set_meets : (κ : Lifetime) → Implements set_byte [] (row_of (byte_contract κ))
-  set_meets κ = implementing set_byte [] (byte_contract κ) all_known refl refl λ p τ t live suits.
-      do
-        let instance calm : t.owes ≡ [] = suits.0
-        slot ← reserving "guard" "slot" refl
-        cell ←
-            invoking _ _ (declares rcs (rc_deref_declared κ (RefCell U8))) (nil, p) [ "pre" ] "cell"
-              refl live (calm, tt) safely itself
-        typed ← typing 2 refl
-        rewriting 2 refl (typed_raw (as_raw typed)).0
-        _ ←
-            invoking _ _ (declares refcells (borrow_mut_declared U8 κ partial_fold refl))
-              (pointer_of cell) [ "cell" ] "value" refl live suits safely itself
-        m ← obtain "value" itself
-        storing "guard" refl itself
-        have [ "guard", "value" ] [ "guard" ] (place_in _ _ _ (Writing κ U8))
-        update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
-        k ← obtain "alive" itself
-        let α = k ∷ τ.lifetime
-        update [ "guard" ] [ "guard" ] (lend_mut _ _ _ α (Writing κ U8))
-        γ ← obtain "guard" itself
-        have [ "guard" ] [ "guard", "lent" ] itself
-        pointer ←
-            invoking _ _
-              (declares refcells (deref_mut_declared U8 α κ partial_fold (⊑_trans ⊑_parent live)))
-              (γ, m, slot) [ "guard" ] "byte" refl ⊑_refl (calm, tt) safely itself
-        have [ "byte" ] [ "last", "byte" ] itself
-        _ ← obtain "byte" itself
-        update [ "byte", "alive" ] [ "opened", "byte" ]
-            (mut_open {κ = α} emp (within k τ) U8 _ _ pointer ⊑_refl)
-        _ ← obtain "byte" itself
-        storing "byte" refl (first _ ⨾ points_room _ _ _)
-        have [ "byte" ] [ "byte" ] (scalar_place_in _ _ _)
-        update [ "opened", "byte" ] [ "_", "alive" ] (mut_close _ _ _ _ _ _ _)
-        update [ "alive" ] [ "alive", "dead" ] (end_lifetime k τ)
-        update [ "lent", "dead", "last" ] [ "guard", "_" ]
-            (mut_back emp 0 α (Writing κ U8) γ m slot)
-        _ ←
-            invoking _ _ (declares refcells (writing_drop_declared U8 κ partial_fold)) (m, slot)
-              [ "guard" ] "guard" refl live suits safely (on_left _)
-        returning refl
-        releasing "guard" "slot" refl (mono (first _) itself)
-        leaving [] refl itself
-
-  get_meets : (κ : Lifetime) → Implements get_byte [] (row_of (byte_contract κ))
-  get_meets κ = implementing get_byte [] (byte_contract κ) all_known refl refl λ p τ t live suits.
-      do
-        let instance calm : t.owes ≡ [] = suits.0
-        slot ← reserving "guard" "slot" refl
-        cell ←
-            invoking _ _ (declares rcs (rc_deref_declared κ (RefCell U8))) (nil, p) [ "pre" ] "cell"
-              refl live (calm, tt) safely itself
-        typed ← typing 2 refl
-        rewriting 2 refl (typed_raw (as_raw typed)).0
-        _ ←
-            invoking _ _ (declares refcells (borrow_declared U8 κ partial_fold refl))
-              (pointer_of cell) [ "cell" ] "value" refl live suits safely itself
-        m ← obtain "value" itself
-        storing "guard" refl itself
-        have [ "guard", "value" ] [ "guard" ] (place_in _ _ _ (Reading κ U8))
-        update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
-        k ← obtain "alive" itself
-        let α = k ∷ τ.lifetime
-        update [ "guard" ] [ "guard", "lent" ] (lend_shared _ _ _ α (Reading κ U8))
-        pointer ←
-            invoking _ _
-              (declares refcells (deref_declared U8 α κ partial_fold (⊑_trans ⊑_parent live)))
-              (m, slot) [ "guard" ] "byte" refl ⊑_refl (calm, tt) safely itself
-        update [ "byte", "alive" ] [ "byte", "alive" ]
-            (look_scalar {κ = α} (Ty.int u8) (within k τ) m (pointer_of pointer) ⊑_refl)
-        z ← obtain "byte" itself
-        update [ "byte", "alive" ] [ "byte" ]
-            (read_open {κ = α} emp (within k τ) (int_type u8) (pointer_of pointer) z.0 ⊑_refl)
-        _ ← obtain "byte" itself
-        have [ "byte" ] [ "opened", "byte" ] itself
-        loading _ _ "byte" refl itself
-        update [ "opened", "byte" ] [ "alive" ] (read_close _ _ _ _)
-        update [ "alive", "lent" ] [ "alive", "guard" ] (one_back (Reading κ U8) m k τ slot)
-        _ ←
-            invoking _ _ (declares refcells (reading_drop_declared U8 κ partial_fold)) (m, slot)
-              [ "guard" ] "guard" refl live suits safely (on_left _)
-        returning refl
-        releasing "guard" "slot" refl (mono (first _) itself)
-        leaving [] refl itself
-
-  glue_meets : Implements no_glue [] (row_of (drop_contract (RefCell U8) [] plainly))
-  glue_meets =
-      implementing no_glue [] (drop_contract (RefCell U8) [] plainly) all_known refl refl
-        λ g τ t _ _. do
-          let defined : Defines 911 refcell_meaning = refcells.defines refl
-          _ ← obtain "pre" (unpinned _ _ _ _ defined λ _. refl)
-          returning refl
-          leaving [ "pre" ] refl (mono (points_room _ _ _) forget)
-
-  owners_meets : Implements two_owners [] (row_of safe_main)
-  owners_meets = implementing two_owners [] safe_main all_known refl refl λ _ τ t _ suits. do
-    let instance calm : t.owes ≡ [] = suits.0
-    a ← reserving "a" "a's slot" refl
-    b ← reserving "b" "b's slot" refl
-    let T = RefCell U8
-    let glue = witness_of 910 no_args
-    let drop =
-        satisfying [ drops glue T [] plainly ] (row_of (drop_contract Shared [] plainly))
-          (declares rcs
-            (rc_drop_declared T glue [] plainly λ _. record { fold = safely; offers = λ _ it. it }))
-          (impl_method glue 0 0 (known_from mine) (declares mine glue_declared) refl, tt)
-    _ ←
-        invoking _ _ (declares refcells (refcell_new_declared U8 partial_fold)) _ [] "cell" refl
-          ⊑_static (calm, tt) safely (choosing _ (number 1) (scalar_in _ (int u8 (pos 1))))
-    _ ←
-        invoking _ _ (declares rcs (rc_new_declared T)) (nil, _) [ "cell" ] "rc" refl ⊑_static
-          (calm, tt) safely itself
-    storing "a" refl itself
-    have [ "a", "rc" ] [ "a" ] (place_in _ _ _ Shared)
-    update [ "alive", "a" ] [ "a" ] (lend_briefly Shared τ a)
-    i ← obtain "a" itself
-    have [ "a" ] [ "alive", "a", "lent" ] itself
-    _ ←
-        invoking _ _ (declares rcs (rc_clone_declared (i ∷ τ.lifetime) T)) (nil, a) [ "a" ] "rc"
-          refl ⊑_refl (calm, tt) safely itself
-    update [ "alive", "lent" ] [ "alive", "a" ] (one_back Shared nil i τ a)
-    storing "b" refl itself
-    have [ "b", "rc" ] [ "b" ] (place_in _ _ _ Shared)
-    update [ "alive", "b" ] [ "b" ] (lend_briefly Shared τ b)
-    j ← obtain "b" itself
-    have [ "b" ] [ "alive", "b", "lent" ] itself
-    _ ←
-        invoking _ _ (declares mine (set_declared (j ∷ τ.lifetime))) b [ "b" ] "_" refl ⊑_refl
-          (calm, tt) safely itself
-    update [ "alive", "lent" ] [ "alive", "b" ] (one_back Shared nil j τ b)
-    _ ← invoking _ _ drop (nil, b) [ "b" ] "b" refl ⊑_static (calm, tt) safely (on_left _)
-    update [ "alive", "a" ] [ "a" ] (lend_briefly Shared τ a)
-    k ← obtain "a" itself
-    have [ "a" ] [ "alive", "a", "lent" ] itself
-    _ ←
-        invoking _ _ (declares mine (get_declared (k ∷ τ.lifetime))) a [ "a" ] "_" refl ⊑_refl
-          (calm, tt) safely itself
-    update [ "alive", "lent" ] [ "alive", "a" ] (one_back Shared nil k τ a)
-    _ ← invoking _ _ drop (nil, a) [ "a" ] "a" refl ⊑_static (calm, tt) safely (on_left _)
-    returning refl
-    releasing "b" "b's slot" refl (mono (first _) itself)
-    releasing "a" "a's slot" refl (mono (first _) itself)
-    leaving [] refl itself
-
-  main_meets : Implements both_programs [] (row_of safe_main)
-  main_meets = implementing both_programs [] safe_main nothing_known refl refl λ _ τ t _ suits. do
-    let instance calm : t.owes ≡ [] = suits.0
-    _ ← invoking _ _ (declares mine knot_declared) tt [] "_" refl ⊑_static (calm, tt) safely itself
-    _ ←
-        invoking _ _ (declares mine owners_declared) tt [] "_" refl ⊑_static (calm, tt) safely
-          itself
-    returning refl
-    leaving [] refl itself
-
-  pub app_proved : Proved app
-  app_proved _ _ main_declared = main_meets
-  app_proved _ _ glue_declared = glue_meets
-  app_proved _ _ (set_declared κ) = set_meets κ
-  app_proved _ _ (get_declared κ) = get_meets κ
-  app_proved _ _ knot_declared = knot_meets
-  app_proved _ _ owners_declared = owners_meets
+Shared = Rc (RefCell U8)
+U8 = Scalar (Ty.int u8)
+}

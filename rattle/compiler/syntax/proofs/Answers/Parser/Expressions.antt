@@ -1,15 +1,88 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (operator known.args.start.stack_len known.args.structs)
+            (state_of known.args.parser.old)),
+            (state_of known.args.parser.old),
+          (expression >> comma known.args.closer) (state_of known.args.parser.old)),
+          (operator known.args.start.stack_len known.args.structs)
+          (state_of known.args.parser.old)),
+          (state_of known.args.parser.old)),
+          (state_of known.args.parser.old)),
+          repeat_down MAX_FILE_BYTES (non (at_operator known.args.lowest))
+          | inl way_5 ↦ (grind_qf steps 10000000, grind)
+          | inl way_5 ↦ (grind_qf, grind)
+          | inr way_5 ↦ (grind_qf, grind)
+          | inr way_5 ↦ (grind_qf, grind)
+        (repeat_down MAX_FILE_BYTES (non at_suffix) (suffix known.args.start.stack_len)
+        ]
+        ]
+        repeat_down known.args.limit (at_list_end known.args.closer)
+        repeat_down known.args.limit (non (at_operator known.args.lowest))
+        repeat_down known.args.limit (non at_suffix) (suffix known.args.start.stack_len)
+        unlimited_unfolds (Nested.binary known.args.lowest known.args.structs)
+        | inl way_4 ↦ (grind_qf, grind)
+        | inl way_4 ↦ elim way_4.after-if-second_is-else-at.branch [
+        | inr way_4 ↦ (grind_qf, grind)
+        | inr way_4 ↦ elim way_4.if-at-else-at-2.branch [
+      ]
+      ]
+      grind)
+      grind)
+      grind)
+      grind)
+      grind)
+      | inl way_3 ↦ elim way_3.if-at-then-at.branch [
+      | inr way_3 ↦ elim way_3.after-if-second_is.branch [
+    (grind_qf
+    (grind_qf (
+    (grind_qf (
+    (grind_qf (
+    (grind_qf (
+    ]
+    borrow, condition, expression, expression_list, member, name, no_suffix, operator,
+    goal.parser-expressions-at_operator-returns-clause-text-goal
+    goal.parser-expressions-expression_list-returns-goal
+    goal.parser-expressions-operator-returns-then-level-eq2-goal
+    goal.parser-expressions-operator-returns-then-level-ge12-goal
+    goal.parser-expressions-optional_operand-returns-goal
+    goal.parser-expressions-unary-range-requires-clause-text-goal
+    grind_qf (empty_is_at_end known.args.parser.now.tokens.rest, end_is_no_operator)
+    grind_qf (empty_is_at_end known.args.parser.old.tokens.rest)
+    optional_operand, range, segment, segment_arguments, suffix, unary
+    | inl way_2 ↦ (grind_qf, grind)
+    | inr way_2 ↦ elim way_2.if-at-else-at.branch [
+  ]
+  | inl way ↦ (grind_qf, grind)
+  | inr way ↦ elim way.if-at.branch [
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Expressions {𝓁} ⦃this_target : ThisTarget⦄ where
+]
+end_is_no_operator : precedence End ≡ 0
+end_is_no_operator = refl
 from Prim.Native.Nat use ◌-◌
 from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES
-use Rattle.syntax.crate.needs {𝓁} as goal
 from Rattle.syntax.specs.Internal.Nesting use nested_rule
 from Rattle.syntax.specs.Internal.Productions use
-    borrow, condition, expression, expression_list, member, name, no_suffix, operator,
-    optional_operand, range, segment, segment_arguments, suffix, unary
 from Rattle.syntax.specs.Internal.State use state_of
 from Rattle.syntax.specs.Internal.Steps use Nested, absent, comma, keep, keep_bytes, token, ◌>>◌
 from Rattle.syntax.specs.Internal.Tests use at_suffix
@@ -19,138 +92,65 @@ from Rattle.syntax.specs.Lemmas.Progress use empty_is_at_end
 from Rattle.syntax.specs.Lookahead use at_list_end, non, same_kind, second_is
 from Rattle.syntax.specs.Operators use at_operator, precedence
 from Rattle.syntax.types use End
+from RattleGenerated.Prelude use ThisTarget
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, ◌≡◌
-
-pub parser-expressions-after_primary-returns : goal.parser-expressions-after_primary-returns-goal
+mod Expressions {𝓁} ⦃this_target : ThisTarget⦄ where
 parser-expressions-after_primary-returns known =
-    (grind_qf
-        (repeat_down MAX_FILE_BYTES (non at_suffix) (suffix known.args.start.stack_len)
-            (state_of known.args.parser.old),
-          repeat_down MAX_FILE_BYTES (non (at_operator known.args.lowest))
-            (operator known.args.start.stack_len known.args.structs)
-            (state_of known.args.parser.old)),
-      grind)
-
-end_is_no_operator : precedence End ≡ 0
-unfolding precedence same_kind
-end_is_no_operator = refl
-
-pub parser-expressions-at_operator-returns-clause-text :
-    goal.parser-expressions-at_operator-returns-clause-text-goal
 parser-expressions-at_operator-returns-clause-text known =
-    grind_qf (empty_is_at_end known.args.parser.now.tokens.rest, end_is_no_operator)
-
-pub parser-expressions-binary-returns : goal.parser-expressions-binary-returns-goal
-unfolding nested_rule unary
 parser-expressions-binary-returns known =
-    (grind_qf (
-        unlimited_unfolds (Nested.binary known.args.lowest known.args.structs)
-          (state_of known.args.parser.old)),
-      grind)
-
-pub parser-expressions-borrow-returns : goal.parser-expressions-borrow-returns-goal
-unfolding borrow
 parser-expressions-borrow-returns known = (grind_qf, grind)
-
-pub parser-expressions-condition-returns : goal.parser-expressions-condition-returns-goal
-unfolding condition
 parser-expressions-condition-returns known = (grind_qf, grind)
-
-pub parser-expressions-expression-returns : goal.parser-expressions-expression-returns-goal
-unfolding expression
 parser-expressions-expression-returns known = (grind_qf, grind)
-
-pub parser-expressions-expression_list-returns :
-    goal.parser-expressions-expression_list-returns-goal
-unfolding expression_list
 parser-expressions-expression_list-returns known = (grind_qf, grind)
-
-pub parser-expressions-expressions-returns : goal.parser-expressions-expressions-returns-goal
 parser-expressions-expressions-returns known =
-    (grind_qf (
-        repeat_down known.args.limit (at_list_end known.args.closer)
-          (expression >> comma known.args.closer) (state_of known.args.parser.old)),
-      grind)
-
-pub parser-expressions-member-returns : goal.parser-expressions-member-returns-goal
-unfolding member segment name keep keep_bytes second_is segment_arguments token
 parser-expressions-member-returns known = elim known.if-eat.branch [
-  | inl way ↦ (grind_qf, grind)
-  | inr way ↦ elim way.if-at.branch [
-    | inl way_2 ↦ (grind_qf, grind)
-    | inr way_2 ↦ elim way_2.if-at-else-at.branch [
-      | inl way_3 ↦ elim way_3.if-at-then-at.branch [
-        | inl way_4 ↦ (grind_qf, grind)
-        | inr way_4 ↦ elim way_4.if-at-else-at-2.branch [
-          | inl way_5 ↦ (grind_qf steps 10000000, grind)
-          | inr way_5 ↦ (grind_qf, grind)
-        ]
-      ]
-      | inr way_3 ↦ elim way_3.after-if-second_is.branch [
-        | inl way_4 ↦ elim way_4.after-if-second_is-else-at.branch [
-          | inl way_5 ↦ (grind_qf, grind)
-          | inr way_5 ↦ (grind_qf, grind)
-        ]
-        | inr way_4 ↦ (grind_qf, grind)
-      ]
-    ]
-  ]
-]
-
-pub parser-expressions-no_suffix-returns : goal.parser-expressions-no_suffix-returns-goal
-unfolding no_suffix
 parser-expressions-no_suffix-returns known = (grind_qf, grind)
-
-pub parser-expressions-operator-returns-then-level-ge12 :
-    goal.parser-expressions-operator-returns-then-level-ge12-goal
-unfolding operator
-parser-expressions-operator-returns-then-level-ge12 known = (grind_qf, grind)
-
-pub parser-expressions-operator-returns-then-level-eq2 :
-    goal.parser-expressions-operator-returns-then-level-eq2-goal
-unfolding operator
-parser-expressions-operator-returns-then-level-eq2 known = (grind_qf, grind)
-
-pub parser-expressions-operator-returns : goal.parser-expressions-operator-returns-goal
-unfolding operator
 parser-expressions-operator-returns known = (grind_qf, grind)
-
-pub parser-expressions-operators-returns : goal.parser-expressions-operators-returns-goal
+parser-expressions-operator-returns-then-level-eq2 known = (grind_qf, grind)
+parser-expressions-operator-returns-then-level-ge12 known = (grind_qf, grind)
 parser-expressions-operators-returns known =
-    (grind_qf (
-        repeat_down known.args.limit (non (at_operator known.args.lowest))
-          (operator known.args.start.stack_len known.args.structs)
-          (state_of known.args.parser.old)),
-      grind)
-
-pub parser-expressions-optional_operand-returns :
-    goal.parser-expressions-optional_operand-returns-goal
-unfolding optional_operand
 parser-expressions-optional_operand-returns known = (grind_qf, grind)
-
-pub parser-expressions-range-returns : goal.parser-expressions-range-returns-goal
-unfolding range
 parser-expressions-range-returns known = (grind_qf, grind)
-
-pub parser-expressions-suffix-returns : goal.parser-expressions-suffix-returns-goal
-unfolding suffix
 parser-expressions-suffix-returns known = (grind_qf, grind)
-
-pub parser-expressions-suffixes-returns : goal.parser-expressions-suffixes-returns-goal
 parser-expressions-suffixes-returns known =
-    (grind_qf (
-        repeat_down known.args.limit (non at_suffix) (suffix known.args.start.stack_len)
-          (state_of known.args.parser.old)),
-      grind)
-
-pub parser-expressions-unary-range-requires-clause-text :
-    goal.parser-expressions-unary-range-requires-clause-text-goal
-unfolding absent same_kind
 parser-expressions-unary-range-requires-clause-text known =
-    grind_qf (empty_is_at_end known.args.parser.old.tokens.rest)
-
-pub parser-expressions-unary-returns : goal.parser-expressions-unary-returns-goal
-unfolding unary
 parser-expressions-unary-returns known = (grind_qf, grind)
+pub parser-expressions-after_primary-returns : goal.parser-expressions-after_primary-returns-goal
+pub parser-expressions-at_operator-returns-clause-text :
+pub parser-expressions-binary-returns : goal.parser-expressions-binary-returns-goal
+pub parser-expressions-borrow-returns : goal.parser-expressions-borrow-returns-goal
+pub parser-expressions-condition-returns : goal.parser-expressions-condition-returns-goal
+pub parser-expressions-expression-returns : goal.parser-expressions-expression-returns-goal
+pub parser-expressions-expression_list-returns :
+pub parser-expressions-expressions-returns : goal.parser-expressions-expressions-returns-goal
+pub parser-expressions-member-returns : goal.parser-expressions-member-returns-goal
+pub parser-expressions-no_suffix-returns : goal.parser-expressions-no_suffix-returns-goal
+pub parser-expressions-operator-returns : goal.parser-expressions-operator-returns-goal
+pub parser-expressions-operator-returns-then-level-eq2 :
+pub parser-expressions-operator-returns-then-level-ge12 :
+pub parser-expressions-operators-returns : goal.parser-expressions-operators-returns-goal
+pub parser-expressions-optional_operand-returns :
+pub parser-expressions-range-returns : goal.parser-expressions-range-returns-goal
+pub parser-expressions-suffix-returns : goal.parser-expressions-suffix-returns-goal
+pub parser-expressions-suffixes-returns : goal.parser-expressions-suffixes-returns-goal
+pub parser-expressions-unary-range-requires-clause-text :
+pub parser-expressions-unary-returns : goal.parser-expressions-unary-returns-goal
+unfolding absent same_kind
+unfolding borrow
+unfolding condition
+unfolding expression
+unfolding expression_list
+unfolding member segment name keep keep_bytes second_is segment_arguments token
+unfolding nested_rule unary
+unfolding no_suffix
+unfolding operator
+unfolding operator
+unfolding operator
+unfolding optional_operand
+unfolding precedence same_kind
+unfolding range
+unfolding suffix
+unfolding unary
+use Rattle.syntax.crate.needs {𝓁} as goal

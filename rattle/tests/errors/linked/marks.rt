@@ -1,32 +1,32 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-unsafe extern "Rattle" {
-    #[derived]
-    safe fn misplaced();
 
-    #[total(never)]
-    safe fn argued();
 
-    #[total]
-    #[partial]
-    safe fn both();
 
-    #[total]
+
+
+
     #![never_panics]
-    safe fn inner();
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    safe fn fine();
-}
-
-unsafe extern "C" {
+    #[derived]
     #[never_panics = "yes"]
+    #[never_panics]
+    #[partial]
+    #[partial]
+    #[total(never)]
+    #[total]
+    #[total]
+    #[unconfined]
     fn valued();
-}
-
+    safe fn argued();
+    safe fn both();
+    safe fn fine();
+    safe fn inner();
+    safe fn misplaced();
 #[partial]
 #[total]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 fn written() {}
+unsafe extern "C" {
+unsafe extern "Rattle" {
+}
+}

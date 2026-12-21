@@ -1,27 +1,27 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! `Arguments` borrows its values.
 
-#![dialect(Rust)]
 
-use std::fmt::Arguments;
 
-fn escapes() -> Arguments<'static> {
-    let number = 1;
+
+
+    drop(text);
     format_args!("{number}")
-}
-
-fn is_changed() {
-    let mut number = 1;
     let arguments = format_args!("{number}");
+    let arguments = format_args!("{}", text);
+    let mut number = 1;
+    let number = 1;
+    let text = String::new();
     number = 2;
     println!("{arguments}");
-}
-
-fn is_moved() {
-    let text = String::new();
-    let arguments = format_args!("{}", text);
-    drop(text);
     println!("{arguments}");
+#![dialect(Rust)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! `Arguments` borrows its values.
+fn escapes() -> Arguments<'static> {
+fn is_changed() {
+fn is_moved() {
+use std::fmt::Arguments;
+}
+}
 }

@@ -1,15 +1,154 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+                                refl)) ∣₁)
+                                refl)) ∣₁)
+                              let hyt' = rw (← out_eq h) at hyt in
+                              let hyt' = rw (← out_eq h) at hyt in
+                              ∣ (x, (ht ⬝ x ⬝ (Finset.mem-preimage).1 (Or.resolve_left hy' hyt'),
+                              ∣ (x, (ht ⬝ x ⬝ (Finset.mem-preimage).1 (Or.resolve_left hy' hyt'),
+                            let hy' = rw (← out_eq h) at hy in
+                            let hy' = rw (← out_eq h) at hy in
+                          rw (← out_eq h)
+                          rw (← out_eq h)
+                        (λ a. obtain (out_ex a) λ x h.
+                        (λ a. obtain (out_ex a) λ x h.
+                        hyt)))))) ∣₁) ∣₁)
+                        hyt)))))) ∣₁) ∣₁)
+                      mt
+                      mt
+                    λ y hy hyt. hf y (
+                    λ y hy hyt. hf y (
+                  simp (Finset.mem-union, Finset.mem-image, ∨_congr)
+                  simp (Finset.mem-union, Finset.mem-image, ∨_congr)
+                Finset.prod-subset Finset.subset-union_left (
+                Finset.sum-subset Finset.subset-union_left (
+              ((Finset.image-subset_iff_subset-preimage (inj_on hg)).0 ht, refl)) ∣₁)) ∣₁)
+              ((Finset.image-subset_iff_subset-preimage (inj_on hg)).0 ht, refl)) ∣₁)) ∣₁)
+              sym (
+              sym (
+            rw (← Finset.prod-image {f = f} (inj_on hg)) (
+            rw (← Finset.sum-image {f = f} (inj_on hg)) (
+            ∣ (Finset.preimage t g (inj_on hg),
+            ∣ (Finset.preimage t g (inj_on hg),
+          (HasBasis.map (λ s. ∏∈ s g) at_top-basis)).1
+          (HasBasis.map (λ s. ∑∈ s g) at_top-basis)).1
+          (v' : Finset α) → v ⊆ v' → ∃ λ (u' : Finset β). u ⊆ u' × ∏∈ u' g ≡ ∏∈ v' f)
+          (v' : Finset α) → v ⊆ v' → ∃ λ (u' : Finset β). u ⊆ u' × ∑∈ u' g ≡ ∑∈ v' f)
+          λ t ht. rw (← Finset.prod-preimage g t (inj_on hg) f λ x _. hf x) (
+          λ t ht. rw (← Finset.sum-preimage g t (inj_on hg) f λ x _. hf x) (
+          λ t ht. ∣ (Finset.image g t ∪ s, (Finset.subset-union_right {s₁ = Finset.image g t},
+          λ t ht. ∣ (Finset.image g t ∪ s, (Finset.subset-union_right {s₁ = Finset.image g t},
+        (Filter.map-at_top-finset_prod-le_of_prod-eq λ s. ∣ (Finset.image g s,
+        (Filter.map-at_top-finset_prod-le_of_prod-eq λ s. ∣ (Finset.preimage s g (inj_on hg),
+        (Filter.map-at_top-finset_sum-le_of_sum-eq λ s. ∣ (Finset.image g s,
+        (Filter.map-at_top-finset_sum-le_of_sum-eq λ s. ∣ (Finset.preimage s g (inj_on hg),
+        λ b _. obtain (h_eq b) λ v hv. ∣ (v, (in_true, Set.image-subset_iff.1 (dec (enc hv)))) ∣₁
+        λ b _. obtain (h_eq b) λ v hv. ∣ (v, (in_true, Set.image-subset_iff.1 (dec (enc hv)))) ∣₁
+        → ∃ λ (v : Finset α).
+        → ∃ λ (v : Finset α).
+        ≡ Filter.map (λ (s : Finset β). ∏∈ s f) at_top
+        ≡ Filter.map (λ (s : Finset β). ∑∈ s f) at_top
+      (h_eq : (u : Finset β)
+      (h_eq : (u : Finset β)
+      (HasBasis.le-basis_iff (HasBasis.map (λ s. ∏∈ s f) at_top-basis)
+      (HasBasis.le-basis_iff (HasBasis.map (λ s. ∑∈ s f) at_top-basis)
+      (hf : (x : β) → x ∉ Set.range g → f x ≡ 𝟘)
+      (hf : (x : β) → x ∉ Set.range g → f x ≡ 𝟙)
+      image-subset_iff_subset-preimage, mem-preimage, preimage
+      le_antisymm
+      le_antisymm
+      let instance iβ = classical_eq {α = β} in
+      let instance iβ = classical_eq {α = β} in
+      mem-union, subset-union_left, subset-union_right
+      prod-image, prod-subset, sum-image, sum-subset
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
+      → Filter.map (λ (s : Finset α). ∏∈ s λ i. f (g i)) at_top
+      → Filter.map (λ (s : Finset α). ∑∈ s λ i. f (g i)) at_top
+      → map (λ (s : Finset α). ∏∈ s f) at_top ≤ map (λ (s : Finset β). ∏∈ s g) at_top
+      → map (λ (s : Finset α). ∑∈ s f) at_top ≤ map (λ (s : Finset β). ∑∈ s g) at_top
+      ⦃mM : AddCommMonoid M⦄ {f : α → M} {g : β → M}
+      ⦃mM : AddCommMonoid M⦄ {g : α → β} (hg : Injective g) {f : β → M}
+      ⦃mM : CommMonoid M⦄ {f : α → M} {g : β → M}
+      ⦃mM : CommMonoid M⦄ {g : α → β} (hg : Injective g) {f : β → M}
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_monoid, Monoid-to_mul_one_class,
+    Coded, El-coded, El-encodes, El-mere, dec, enc, in_true, obtain, out_eq, out_ex, refl, sym,
+    Finset, Finset-coded, Finset-inhabited_finset, Finset-partial_order, Finset-set_like,
+    Finset-set_like-coe, Injective, PartialOrder-to_preorder, Preorder-to_le, Set,
+    MulOne-to_one, MulOneClass-to_mul_one, ∏∈, ∑∈
+    nonempty_of_inhabited, ◌⊆◌
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use le-basis_iff, map
+    Set-has_membership, SetLike-has_membership, classical_eq, le_antisymm, mt,
+    ×_encodes, Π_encodes, ∃, ∃_encodes, ∥∥₁_mere, ∨_congr, ≡_encodes, 𝟘, 𝟙, ◌∈ᵖ◌, ◌∉◌, ◌∪◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+  --
+  --
+  -- `Filter.map (λ s. ∏∈ s λ b. g b) at_top`. This is useful to compare the set of limit points of
+  -- `Filter.map (λ s. ∏∈ s λ i. f (g i)) at_top` and `Filter.map (λ s. ∏∈ s λ i. f i) at_top`
+  -- `Filter.map (λ s. ∑∈ s λ b. g b) at_top`. This is useful to compare the set of limit points of
+  -- `Filter.map (λ s. ∑∈ s λ i. f i) at_top` coincide.
+  -- `∑' (λ x. f (g x)) ≡ ∑' λ y. f y` under the same assumptions.
+  -- `∑∈ s λ b. f b` as `s` tends to `at_top` with the similar set for `g`.
+  -- coincide.
+  -- condition for comparison of the filter `Filter.map (λ s. ∏∈ s λ b. f b) at_top` with
+  -- filters `Filter.map (λ s. ∑∈ s λ i. f (g i)) at_top` and
+  -- Let `f` and `g` be two maps to the same commutative additive monoid. This lemma gives a
+  -- Let `f` and `g` be two maps to the same commutative monoid. This lemma gives a sufficient
+  -- Let `g : γ → β` be an injective function and `f : β → α` be a function from the codomain of `g`
+  -- Let `g : γ → β` be an injective function and `f : β → α` be a function from the codomain of `g`
+  -- sufficient condition for comparison of the filter `Filter.map (λ s. ∑∈ s λ b. f b) at_top` with
+  -- The additive version of this lemma is used to prove the equality
+  -- the same assumptions.
+  -- This lemma is used to prove the equality `∑' (λ x. f (g x)) ≡ ∑' λ y. f y` under
+  -- to a commutative monoid. Suppose that `f x ≡ 𝟙` outside of the range of `g`. Then the filters
+  -- to an additive commutative monoid. Suppose that `f x ≡ 𝟘` outside of the range of `g`. Then the
+  -- ∏_{b ∈ s} f b as s tends along `at_top` with the similar set for `g`.
+  map-at_top-finset_prod-eq {α} {β} {g} hg {f} hf =
+  map-at_top-finset_prod-le_of_prod-eq {f} {g} h_eq =
+  map-at_top-finset_sum-eq {β} {g} hg {f} hf =
+  map-at_top-finset_sum-le_of_sum-eq {f} {g} h_eq =
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Preimage.Finset use prod-preimage, sum-preimage
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use
+  pub from mathlib.Data.Finset.Preimage.Finset use
+  pub from mathlib.Data.Set.Function.Injective use inj_on
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_top-basis
+  pub from mathlib.Order.Filter.Defs.Filter use map
+  pub map-at_top-finset_prod-eq {ℓ κ μ} :
+  pub map-at_top-finset_prod-le_of_prod-eq {ℓ κ μ} :
+  pub map-at_top-finset_sum-eq {ℓ κ μ} :
+  pub map-at_top-finset_sum-le_of_sum-eq {ℓ κ μ} :
+  pub mod HasBasis where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici
+  unfolding Set Set.Ici Set.Subsetᵖ Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set Set.Ici Set.Subsetᵖ Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+--
 --
 -- # Two lemmas about limit of `∏∈ s λ b. f b` along
---
--- In this file we prove two auxiliary lemmas
 -- about `at_top : Filter (Finset _)` and `∏∈ s λ b. f b`.
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- In this file we prove two auxiliary lemmas
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- These lemmas are useful to build the theory of absolutely convergent series.
-
-use mathlib.Core.Prelude.Or
 from mathlib.Data.Finset.Basic use Finset-is_directed_subset
 from mathlib.Data.Finset.Defs use Finset-has_subset_sign
 from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
@@ -17,151 +156,12 @@ from mathlib.Data.Set.Defs use Set-has_subset_sign
 from mathlib.Order.Filter.AtTopBot.Defs use at_top
 from mathlib.Order.Filter.Defs use Filter-coded, Filter-partial_order
 from mathlib.Prelude.Algebra use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_monoid, Monoid-to_mul_one_class,
-    MulOne-to_one, MulOneClass-to_mul_one, ∏∈, ∑∈
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, dec, enc, in_true, obtain, out_eq, out_ex, refl, sym,
-    ×_encodes, Π_encodes, ∃, ∃_encodes, ∥∥₁_mere, ∨_congr, ≡_encodes, 𝟘, 𝟙, ◌∈ᵖ◌, ◌∉◌, ◌∪◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    Finset, Finset-coded, Finset-inhabited_finset, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe, Injective, PartialOrder-to_preorder, Preorder-to_le, Set,
-    Set-has_membership, SetLike-has_membership, classical_eq, le_antisymm, mt,
-    nonempty_of_inhabited, ◌⊆◌
-
-pub mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_top-basis
-  pub from mathlib.Order.Filter.Defs.Filter use map
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use le-basis_iff, map
-
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-image, prod-subset, sum-image, sum-subset
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Preimage.Finset use prod-preimage, sum-preimage
-  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use
-      mem-union, subset-union_left, subset-union_right
-  pub from mathlib.Data.Finset.Preimage.Finset use
-      image-subset_iff_subset-preimage, mem-preimage, preimage
-
-pub mod Injective where
-  pub from mathlib.Data.Set.Function.Injective use inj_on
-
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use image-subset_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici
-
 pub mod Filter where
-  -- Let `f` and `g` be two maps to the same commutative monoid. This lemma gives a sufficient
-  -- condition for comparison of the filter `Filter.map (λ s. ∏∈ s λ b. f b) at_top` with
-  -- `Filter.map (λ s. ∏∈ s λ b. g b) at_top`. This is useful to compare the set of limit points of
-  -- ∏_{b ∈ s} f b as s tends along `at_top` with the similar set for `g`.
-  pub map-at_top-finset_prod-le_of_prod-eq {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃mM : CommMonoid M⦄ {f : α → M} {g : β → M}
-      (h_eq : (u : Finset β)
-        → ∃ λ (v : Finset α).
-          (v' : Finset α) → v ⊆ v' → ∃ λ (u' : Finset β). u ⊆ u' × ∏∈ u' g ≡ ∏∈ v' f)
-      → map (λ (s : Finset α). ∏∈ s f) at_top ≤ map (λ (s : Finset β). ∏∈ s g) at_top
-  unfolding Set Set.Ici Set.Subsetᵖ Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-  map-at_top-finset_prod-le_of_prod-eq {f} {g} h_eq =
-      (HasBasis.le-basis_iff (HasBasis.map (λ s. ∏∈ s f) at_top-basis)
-          (HasBasis.map (λ s. ∏∈ s g) at_top-basis)).1
-        λ b _. obtain (h_eq b) λ v hv. ∣ (v, (in_true, Set.image-subset_iff.1 (dec (enc hv)))) ∣₁
-
-  -- Let `f` and `g` be two maps to the same commutative additive monoid. This lemma gives a
-  -- sufficient condition for comparison of the filter `Filter.map (λ s. ∑∈ s λ b. f b) at_top` with
-  -- `Filter.map (λ s. ∑∈ s λ b. g b) at_top`. This is useful to compare the set of limit points of
-  -- `∑∈ s λ b. f b` as `s` tends to `at_top` with the similar set for `g`.
-  pub map-at_top-finset_sum-le_of_sum-eq {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ {f : α → M} {g : β → M}
-      (h_eq : (u : Finset β)
-        → ∃ λ (v : Finset α).
-          (v' : Finset α) → v ⊆ v' → ∃ λ (u' : Finset β). u ⊆ u' × ∑∈ u' g ≡ ∑∈ v' f)
-      → map (λ (s : Finset α). ∑∈ s f) at_top ≤ map (λ (s : Finset β). ∑∈ s g) at_top
-  unfolding Set Set.Ici Set.Subsetᵖ Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-  map-at_top-finset_sum-le_of_sum-eq {f} {g} h_eq =
-      (HasBasis.le-basis_iff (HasBasis.map (λ s. ∑∈ s f) at_top-basis)
-          (HasBasis.map (λ s. ∑∈ s g) at_top-basis)).1
-        λ b _. obtain (h_eq b) λ v hv. ∣ (v, (in_true, Set.image-subset_iff.1 (dec (enc hv)))) ∣₁
-
+pub mod Filter where
 pub mod Injective where
-  -- Let `g : γ → β` be an injective function and `f : β → α` be a function from the codomain of `g`
-  -- to a commutative monoid. Suppose that `f x ≡ 𝟙` outside of the range of `g`. Then the filters
-  -- `Filter.map (λ s. ∏∈ s λ i. f (g i)) at_top` and `Filter.map (λ s. ∏∈ s λ i. f i) at_top`
-  -- coincide.
-  --
-  -- The additive version of this lemma is used to prove the equality
-  -- `∑' (λ x. f (g x)) ≡ ∑' λ y. f y` under the same assumptions.
-  pub map-at_top-finset_prod-eq {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃mM : CommMonoid M⦄ {g : α → β} (hg : Injective g) {f : β → M}
-      (hf : (x : β) → x ∉ Set.range g → f x ≡ 𝟙)
-      → Filter.map (λ (s : Finset α). ∏∈ s λ i. f (g i)) at_top
-        ≡ Filter.map (λ (s : Finset β). ∏∈ s f) at_top
-  unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-  map-at_top-finset_prod-eq {α} {β} {g} hg {f} hf =
-      let instance iβ = classical_eq {α = β} in
-      le_antisymm
-        (Filter.map-at_top-finset_prod-le_of_prod-eq λ s. ∣ (Finset.preimage s g (inj_on hg),
-          λ t ht. ∣ (Finset.image g t ∪ s, (Finset.subset-union_right {s₁ = Finset.image g t},
-            rw (← Finset.prod-image {f = f} (inj_on hg)) (
-              sym (
-                Finset.prod-subset Finset.subset-union_left (
-                  simp (Finset.mem-union, Finset.mem-image, ∨_congr)
-                    λ y hy hyt. hf y (
-                      mt
-                        (λ a. obtain (out_ex a) λ x h.
-                          rw (← out_eq h)
-                            let hy' = rw (← out_eq h) at hy in
-                              let hyt' = rw (← out_eq h) at hyt in
-                              ∣ (x, (ht ⬝ x ⬝ (Finset.mem-preimage).1 (Or.resolve_left hy' hyt'),
-                                refl)) ∣₁)
-                        hyt)))))) ∣₁) ∣₁)
-        (Filter.map-at_top-finset_prod-le_of_prod-eq λ s. ∣ (Finset.image g s,
-          λ t ht. rw (← Finset.prod-preimage g t (inj_on hg) f λ x _. hf x) (
-            ∣ (Finset.preimage t g (inj_on hg),
-              ((Finset.image-subset_iff_subset-preimage (inj_on hg)).0 ht, refl)) ∣₁)) ∣₁)
-
-  -- Let `g : γ → β` be an injective function and `f : β → α` be a function from the codomain of `g`
-  -- to an additive commutative monoid. Suppose that `f x ≡ 𝟘` outside of the range of `g`. Then the
-  -- filters `Filter.map (λ s. ∑∈ s λ i. f (g i)) at_top` and
-  -- `Filter.map (λ s. ∑∈ s λ i. f i) at_top` coincide.
-  --
-  -- This lemma is used to prove the equality `∑' (λ x. f (g x)) ≡ ∑' λ y. f y` under
-  -- the same assumptions.
-  pub map-at_top-finset_sum-eq {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ {g : α → β} (hg : Injective g) {f : β → M}
-      (hf : (x : β) → x ∉ Set.range g → f x ≡ 𝟘)
-      → Filter.map (λ (s : Finset α). ∑∈ s λ i. f (g i)) at_top
-        ≡ Filter.map (λ (s : Finset β). ∑∈ s f) at_top
-  unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-  map-at_top-finset_sum-eq {β} {g} hg {f} hf =
-      let instance iβ = classical_eq {α = β} in
-      le_antisymm
-        (Filter.map-at_top-finset_sum-le_of_sum-eq λ s. ∣ (Finset.preimage s g (inj_on hg),
-          λ t ht. ∣ (Finset.image g t ∪ s, (Finset.subset-union_right {s₁ = Finset.image g t},
-            rw (← Finset.sum-image {f = f} (inj_on hg)) (
-              sym (
-                Finset.sum-subset Finset.subset-union_left (
-                  simp (Finset.mem-union, Finset.mem-image, ∨_congr)
-                    λ y hy hyt. hf y (
-                      mt
-                        (λ a. obtain (out_ex a) λ x h.
-                          rw (← out_eq h)
-                            let hy' = rw (← out_eq h) at hy in
-                              let hyt' = rw (← out_eq h) at hyt in
-                              ∣ (x, (ht ⬝ x ⬝ (Finset.mem-preimage).1 (Or.resolve_left hy' hyt'),
-                                refl)) ∣₁)
-                        hyt)))))) ∣₁) ∣₁)
-        (Filter.map-at_top-finset_sum-le_of_sum-eq λ s. ∣ (Finset.image g s,
-          λ t ht. rw (← Finset.sum-preimage g t (inj_on hg) f λ x _. hf x) (
-            ∣ (Finset.preimage t g (inj_on hg),
-              ((Finset.image-subset_iff_subset-preimage (inj_on hg)).0 ht, refl)) ∣₁)) ∣₁)
+pub mod Injective where
+use mathlib.Core.Prelude.Or

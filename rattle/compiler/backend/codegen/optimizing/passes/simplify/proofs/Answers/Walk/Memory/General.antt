@@ -1,13 +1,13 @@
+
+
+      known.moved.result known.load_at-word.ensures.value known.moved.ensures.value
+    Valued-loaded_moved _ _ _ _ known.args.width known.args.at known.load_at-word.result
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+from Prim.Native.Nat use ◌-◌
+from Rattle.simplify.specs.Lemmas.Walking.Memory.Stored use Valued-loaded_moved
 from RattleGenerated.Prelude use ThisTarget
 mod General {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.simplify.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Lemmas.Walking.Memory.Stored use Valued-loaded_moved
-
 pub walk-memory-general-load-returns : goal.walk-memory-general-load-returns-goal
+use Rattle.simplify.crate.needs {𝓁} as goal
 walk-memory-general-load-returns known =
-    Valued-loaded_moved _ _ _ _ known.args.width known.args.at known.load_at-word.result
-      known.moved.result known.load_at-word.ensures.value known.moved.ensures.value

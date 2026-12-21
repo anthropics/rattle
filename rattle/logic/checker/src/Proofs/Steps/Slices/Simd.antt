@@ -1,8 +1,98 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+              ((is_vector typed).each i below).1).in_range in
+            (decoded_lane (decode_scalar s) _ (lane_list v) i (omega only (below, it.0)))
+            (is_scalar s (lane_in v i) (is_sort S.declarations.target ty)
+          (map (decode_scalar s) (unlisted (lane_models (lane_list v)))) =
+          (of_lanes S.declarations.target ty count)
+          (vector_type (sort_ty (sort_for ty)) count)
+          record { lower = in_range })
+          simd_in defines (vector_type lane count) (Scalar lane) _ v (counted, refl, refl);
+          simd_out defines (vector_type lane count) (Scalar lane) m v ⨾ for_each λ it. give it.1;
+          subst (InRange s)
+        (count : ℕ) (G : Givens) → HasSlices → (op : LaneOp) → IsLaneOp op → CalleeMeaning G
+        (record { lower = decoded_length (decode π) (lane_list v) ∙ it.0 })
+        (record { lower = decoded_length (decode_scalar s) (lane_list v) ∙ it.0 },
+        begin [ "both" ]
+        finish [ "seen", "alive" ] itself;
+        have [] [ "seen" ] (observed_always (says T m z.0 typed z.1))
+        r ← obtain "bytes" itself
+        typed ← learn [ "bytes" ] (second _ ⨾ points_typed c r p z.0)
+        update [ "both" ] [ "bytes", "alive" ] (look_simd defines c T σ m p lasts)
+        update [ "bytes" ] [ "alive" ] (read_close emp α σ (fpoints c r p z.0))
+        update [ "bytes", "alive" ] [ "bytes" ] (read_open emp σ c p z.0 lasts)
+        vector_callee G slices count (λ lane n. Simd id (vector_type lane n) (Scalar lane)) is_simd
+        z ← obtain "bytes" itself
+        λ i below.
+        → IsSimd (Simd id (vector_type lane count) (Scalar lane)) lane count
+        ≡ get_or (map decode (unlisted (lane_models lanes))) i other
+      (F : TypeFacts) (says : LanesSay c F) where
+      (G : Givens) (id : ℕ) → Uses G (ownership id λ D. simd_type ⦃D = D⦄) → Defines id simd_type
+      (lanes : List Value) → length (map decode (unlisted (lane_models lanes))) ≡ length lanes
+      (T : Name) (m : Model) (v : Value) → HasType c v → HasLanes c T m v → (π : Ends) → F m π
+      concrete_is = refl;
+      it = λ m v typed. by_a_fact _ _ (simd_out defines c T m v) (says T m v typed);
+      it = λ α m p σ _ lasts. by do
+      let in_range : LanesInRange s count
+      let s = sort_for ty in
+      own_in = λ v counted.
+      own_out = λ m v.
+      subst (λ m. of_lanes S.declarations.target ty count m π) it.1
+      subst (λ m. of_length decode (lane_count c) m π) it.1
+      → decode (scalar_model (or_else Value.unit (get_elem? lanes i)))
+      → i < length lanes
+      → LanesSay
+      → LanesSay c (of_length decode (lane_count c))
+    (i : ℕ) → i < count → InRange s (get_or lanes i (decode_scalar s (number 0)))
+    abbrev pub simd_callee :
+    is_simd lane count = record {
+    let s = sort_of target ty in
+    of_length (λ _. decode_scalar s) count m π
+    pub is_simd : (lane : Ty) (count : ℕ)
+    pub simd_owned : OwnedIn ϝ (Simd id c T) F
+    pub simd_shared : SharedIn ϝ (Simd id c T) F
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    simd_callee count G slices =
+    simd_owned = record {
+    simd_shared = record {
+    }
+    }
+    }
+    × Lift {0, 𝓁} (LanesInRange s count (map (decode_scalar s) (unlisted m)))
+  abbrev pub LanesSay : Concrete → TypeFacts → Type (𝓁 + 1)
+  decoded_lane : (other : A) (lanes : List Value) (i : ℕ)
+  decoded_lane _ (_ ∷ _) zero _ = refl
+  decoded_lane _ [] _ below = absurd (omega only below)
+  decoded_lane other (_ ∷ rest) (suc i) below = decoded_lane other rest i (omega only below)
+  decoded_length (_ ∷ rest) = ap suc (decoded_length rest)
+  decoded_length :
+  decoded_length [] = refl
+  defines_simd G id = by_use G (ownership id λ D. simd_type ⦃D = D⦄)
+  LanesSay c F =
+  mod _ {id : ℕ} (defines : Defines id simd_type) where
+  mod _ {ϝ : Lifetime} {id : ℕ} {T : Name} (defines : Defines id simd_type) (c : Concrete)
+  pub defines_simd :
+  pub says_length : {A : Type 0} (c : Concrete) (decode : Ends → Model → A)
+  pub says_ranges : (ty : Ty) (count : ℕ)
+  says_length c decode _ _ v _ it π =
+  says_ranges ty count _ _ v typed it π =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What a generated proof cites about a vector's type: its ownership, its length and its lanes' ranges.
-mod Simd {𝓁} where
+abbrev pub LanesInRange : (s : Sort) (count : ℕ) → List (ValueOf s) → Type 0
+abbrev pub of_lanes : Target → Ty → (count : ℕ) → TypeFacts
+from native.List use get_elem?, get_or, length
 from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
 from RattleAssertions.Assertion {𝓁} use Resources, emp
 from RattleChecker.Contracts {𝓁} use CalleeMeaning
@@ -22,7 +112,6 @@ from RattleOwnership.Model use Model, number, unlisted
 from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.References use scalar_model
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use Defines
 from RattleOwnership.Values use HasType, or_else
 from RattleSep.Obtaining use learn
@@ -45,100 +134,11 @@ from RattleTyping.Rules.Operators {𝓁} use sort_for
 from RattleTyping.Rules.Vectors {𝓁} use IsSimd
 from RattleTyping.Rules.Vectors.Lanes {𝓁} use LaneOp
 from RattleTyping.Scalars {𝓁} use InRange, Sort, ValueOf, decode_scalar, sort_of, sort_ty
-from native.List use get_elem?, get_or, length
 from std.List use List, [], map, ◌∷◌
 from std.Logic use Lift
 from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
-
-abbrev pub LanesInRange : (s : Sort) (count : ℕ) → List (ValueOf s) → Type 0
 LanesInRange s count lanes =
-    (i : ℕ) → i < count → InRange s (get_or lanes i (decode_scalar s (number 0)))
-
-abbrev pub of_lanes : Target → Ty → (count : ℕ) → TypeFacts
-of_lanes target ty count m π =
-    let s = sort_of target ty in
-    of_length (λ _. decode_scalar s) count m π
-    × Lift {0, 𝓁} (LanesInRange s count (map (decode_scalar s) (unlisted m)))
-
 mod _ {A : Type 0} (decode : Model → A) where
-  decoded_length :
-      (lanes : List Value) → length (map decode (unlisted (lane_models lanes))) ≡ length lanes
-  decoded_length [] = refl
-  decoded_length (_ ∷ rest) = ap suc (decoded_length rest)
-
-  decoded_lane : (other : A) (lanes : List Value) (i : ℕ)
-      → i < length lanes
-      → decode (scalar_model (or_else Value.unit (get_elem? lanes i)))
-        ≡ get_or (map decode (unlisted (lane_models lanes))) i other
-  decoded_lane _ [] _ below = absurd (omega only below)
-  decoded_lane _ (_ ∷ _) zero _ = refl
-  decoded_lane other (_ ∷ rest) (suc i) below = decoded_lane other rest i (omega only below)
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  abbrev pub LanesSay : Concrete → TypeFacts → Type (𝓁 + 1)
-  LanesSay c F =
-      (T : Name) (m : Model) (v : Value) → HasType c v → HasLanes c T m v → (π : Ends) → F m π
-
-  pub says_length : {A : Type 0} (c : Concrete) (decode : Ends → Model → A)
-      → LanesSay c (of_length decode (lane_count c))
-  says_length c decode _ _ v _ it π =
-      subst (λ m. of_length decode (lane_count c) m π) it.1
-        (record { lower = decoded_length (decode π) (lane_list v) ∙ it.0 })
-
-  pub says_ranges : (ty : Ty) (count : ℕ)
-      → LanesSay
-          (vector_type (sort_ty (sort_for ty)) count)
-          (of_lanes S.declarations.target ty count)
-  says_ranges ty count _ _ v typed it π =
-      let s = sort_for ty in
-      let in_range : LanesInRange s count
-          (map (decode_scalar s) (unlisted (lane_models (lane_list v)))) =
-        λ i below.
-          subst (InRange s)
-            (decoded_lane (decode_scalar s) _ (lane_list v) i (omega only (below, it.0)))
-            (is_scalar s (lane_in v i) (is_sort S.declarations.target ty)
-              ((is_vector typed).each i below).1).in_range in
-      subst (λ m. of_lanes S.declarations.target ty count m π) it.1
-        (record { lower = decoded_length (decode_scalar s) (lane_list v) ∙ it.0 },
-          record { lower = in_range })
-
-  pub defines_simd :
-      (G : Givens) (id : ℕ) → Uses G (ownership id λ D. simd_type ⦃D = D⦄) → Defines id simd_type
-  defines_simd G id = by_use G (ownership id λ D. simd_type ⦃D = D⦄)
-
-  mod _ {id : ℕ} (defines : Defines id simd_type) where
-    pub is_simd : (lane : Ty) (count : ℕ)
-        → IsSimd (Simd id (vector_type lane count) (Scalar lane)) lane count
-    is_simd lane count = record {
-      concrete_is = refl;
-      own_in = λ v counted.
-          simd_in defines (vector_type lane count) (Scalar lane) _ v (counted, refl, refl);
-      own_out = λ m v.
-          simd_out defines (vector_type lane count) (Scalar lane) m v ⨾ for_each λ it. give it.1;
-    }
-
-    abbrev pub simd_callee :
-        (count : ℕ) (G : Givens) → HasSlices → (op : LaneOp) → IsLaneOp op → CalleeMeaning G
-    simd_callee count G slices =
-        vector_callee G slices count (λ lane n. Simd id (vector_type lane n) (Scalar lane)) is_simd
-
-  mod _ {ϝ : Lifetime} {id : ℕ} {T : Name} (defines : Defines id simd_type) (c : Concrete)
-      (F : TypeFacts) (says : LanesSay c F) where
-    pub simd_owned : OwnedIn ϝ (Simd id c T) F
-    simd_owned = record {
-      it = λ m v typed. by_a_fact _ _ (simd_out defines c T m v) (says T m v typed);
-    }
-
-    pub simd_shared : SharedIn ϝ (Simd id c T) F
-    simd_shared = record {
-      it = λ α m p σ _ lasts. by do
-        begin [ "both" ]
-        update [ "both" ] [ "bytes", "alive" ] (look_simd defines c T σ m p lasts)
-        z ← obtain "bytes" itself
-        update [ "bytes", "alive" ] [ "bytes" ] (read_open emp σ c p z.0 lasts)
-        r ← obtain "bytes" itself
-        typed ← learn [ "bytes" ] (second _ ⨾ points_typed c r p z.0)
-        update [ "bytes" ] [ "alive" ] (read_close emp α σ (fpoints c r p z.0))
-        have [] [ "seen" ] (observed_always (says T m z.0 typed z.1))
-        finish [ "seen", "alive" ] itself;
-    }
+mod Simd {𝓁} where
+of_lanes target ty count m π =

@@ -1,103 +1,103 @@
--- Copyright (c) 2026 Felix Pernegger. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Felix Pernegger
--- Modified by Anthropic, 2026-12-13
---
--- # Extended metric spaces on multiplicative opposites
---
--- This file proves that if `α` is some (weak) pseudo extended metric space, so is `α ᵐᵒᵖ`.
 
-from mathlib.Algebra.Opposites use AddOpposite-coded, MulOpposite, MulOpposite-coded, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, refl, ×_encodes, Π_coded, Π_encodes, Σ_coded, Ω_coded,
-    →_encodes, ∃_encodes, ∥∥₁_mere, ≡_encodes, ◌≡◌
-from mathlib.Prelude.Topology use
-    PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space, TopologicalSpace,
-    WeakPseudoEMetricSpace, WeakPseudoEMetricSpace-to_edist, edist
-from mathlib.Topology.Algebra.Constructions use
+
+
+
+
+
+
+
+
+
+
+
+
+        metα
+        metα
+      (x y : α ᵐᵒᵖ)
+      (x y : α)
+      WeakPseudoEMetricSpace.is_inducing (Homeomorph.is_inducing (Homeomorph.symm op_homeomorph))
+      WeakPseudoEMetricSpace.is_inducing (Homeomorph.is_inducing (Homeomorph.symm op_homeomorph))
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ → PseudoEMetricSpace (α ᵃᵒᵖ)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ → PseudoEMetricSpace (α ᵐᵒᵖ)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃metα : WeakPseudoEMetricSpace α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃metα : WeakPseudoEMetricSpace α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃metα : WeakPseudoEMetricSpace α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃metα : WeakPseudoEMetricSpace α⦄
+      → edist (op x) (op y) ≡ edist x y
+      → edist (unop x) (unop y) ≡ edist x y
+      → WeakPseudoEMetricSpace (α ᵃᵒᵖ)
+      → WeakPseudoEMetricSpace (α ᵐᵒᵖ)
+      ⦃metα : WeakPseudoEMetricSpace α⦄ where
     AddOpposite-topological_space, MulOpposite-topological_space
-use mathlib.Topology.EMetricSpace.Defs.PseudoEMetricSpace
-use mathlib.Topology.EMetricSpace.Defs.WeakPseudoEMetricSpace
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
-from mathlib.Topology.UniformSpace.Basic use AddOpposite-uniform_space, MulOpposite-uniform_space
-pub mod AddOpposite where
-  pub from mathlib.Topology.UniformSpace.Basic.AddOpposite use uniform_space
-  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, op_equiv, unop
-  unfoldable pub from mathlib.Topology.Algebra.Constructions.AddOpposite use op_homeomorph
-pub mod MulOpposite where
-  pub from mathlib.Algebra.Opposites.MulOpposite use op, unop
-  pub from mathlib.Topology.UniformSpace.Basic.MulOpposite use uniform_space
-  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv
-  unfoldable pub from mathlib.Topology.Algebra.Constructions.MulOpposite use op_homeomorph
-
-pub mod MulOpposite where
+    Coded, El-coded, El-encodes, El-mere, refl, ×_encodes, Π_coded, Π_encodes, Σ_coded, Ω_coded,
+    edist-op x y = refl
+    edist-unop x y = refl
+    PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space, TopologicalSpace,
+    pub edist-op : (x y : α) → edist (op x) (op y) ≡ edist x y
+    pub edist-unop : (x y : α ᵃᵒᵖ) → edist (unop x) (unop y) ≡ edist x y
+    to_uniform_space = uniform_space;
+    to_uniform_space = uniform_space;
+    unfolding op op_equiv op_homeomorph unop DFunLike.coe Homeomorph.symm edist
+    unfolding op_equiv op_homeomorph unop DFunLike.coe Homeomorph.symm edist
+    WeakPseudoEMetricSpace, WeakPseudoEMetricSpace-to_edist, edist
+    →_encodes, ∃_encodes, ∥∥₁_mere, ≡_encodes, ◌≡◌
+  -- Pseudoemetric space instance on the additive opposite of a pseudoemetric space.
+  -- Pseudoemetric space instance on the multiplicative opposite of a pseudoemetric space.
+  -- Weak pseudoemetric space instance on the additive opposite of a weak pseudoemetric space.
   -- weak pseudoemetric space instance on the multiplicative opposite of a
   -- weak pseudoemetric space.
-  instance abbrev pub weak_pseudo_emetric_space {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃metα : WeakPseudoEMetricSpace α⦄
-      → WeakPseudoEMetricSpace (α ᵐᵒᵖ)
-  weak_pseudo_emetric_space ⦃metα⦄ =
-      WeakPseudoEMetricSpace.is_inducing (Homeomorph.is_inducing (Homeomorph.symm op_homeomorph))
-        metα
-
-pub from MulOpposite use weak_pseudo_emetric_space as MulOpposite-weak_pseudo_emetric_space
-
-pub mod AddOpposite where
-  -- Weak pseudoemetric space instance on the additive opposite of a weak pseudoemetric space.
-  instance abbrev pub weak_pseudo_emetric_space {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃metα : WeakPseudoEMetricSpace α⦄
-      → WeakPseudoEMetricSpace (α ᵃᵒᵖ)
-  weak_pseudo_emetric_space ⦃metα⦄ =
-      WeakPseudoEMetricSpace.is_inducing (Homeomorph.is_inducing (Homeomorph.symm op_homeomorph))
-        metα
-
-pub from AddOpposite use weak_pseudo_emetric_space as AddOpposite-weak_pseudo_emetric_space
-
-pub mod MulOpposite where
-  -- Pseudoemetric space instance on the multiplicative opposite of a pseudoemetric space.
-  instance abbrev pub pseudo_emetric_space {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ → PseudoEMetricSpace (α ᵐᵒᵖ)
-  pseudo_emetric_space {α} ⦃metα⦄ = record (PseudoEMetricSpace.induced (unop {α = α}) metα) {
-    to_uniform_space = uniform_space;
-  }
-
-pub from MulOpposite use pseudo_emetric_space as MulOpposite-pseudo_emetric_space
-
-pub mod AddOpposite where
-  -- Pseudoemetric space instance on the additive opposite of a pseudoemetric space.
-  instance abbrev pub pseudo_emetric_space {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ → PseudoEMetricSpace (α ᵃᵒᵖ)
-  pseudo_emetric_space {α} ⦃metα⦄ = record (PseudoEMetricSpace.induced (unop {α = α}) metα) {
-    to_uniform_space = uniform_space;
-  }
-
-pub from AddOpposite use pseudo_emetric_space as AddOpposite-pseudo_emetric_space
-
-pub mod MulOpposite where
-  pub edist-unop {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃metα : WeakPseudoEMetricSpace α⦄
-      (x y : α ᵐᵒᵖ)
-      → edist (unop x) (unop y) ≡ edist x y
-  unfolding DFunLike.coe Homeomorph.symm op_equiv op_homeomorph edist
-  edist-unop x y = refl
-
-pub mod AddOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃metα : WeakPseudoEMetricSpace α⦄ where
-    pub edist-unop : (x y : α ᵃᵒᵖ) → edist (unop x) (unop y) ≡ edist x y
-    unfolding op_equiv op_homeomorph unop DFunLike.coe Homeomorph.symm edist
-    edist-unop x y = refl
-
-    pub edist-op : (x y : α) → edist (op x) (op y) ≡ edist x y
-    unfolding op op_equiv op_homeomorph unop DFunLike.coe Homeomorph.symm edist
-    edist-op x y = refl
-
-pub mod MulOpposite where
-  pub edist-op {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃metα : WeakPseudoEMetricSpace α⦄
-      (x y : α)
-      → edist (op x) (op y) ≡ edist x y
-  unfolding DFunLike.coe Homeomorph.symm MulOpposite op_equiv op_homeomorph edist
   edist-op x y = refl
+  edist-unop x y = refl
+  instance abbrev pub pseudo_emetric_space {ℓ} :
+  instance abbrev pub pseudo_emetric_space {ℓ} :
+  instance abbrev pub weak_pseudo_emetric_space {ℓ} :
+  instance abbrev pub weak_pseudo_emetric_space {ℓ} :
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
+  pseudo_emetric_space {α} ⦃metα⦄ = record (PseudoEMetricSpace.induced (unop {α = α}) metα) {
+  pseudo_emetric_space {α} ⦃metα⦄ = record (PseudoEMetricSpace.induced (unop {α = α}) metα) {
+  pub edist-op {ℓ} :
+  pub edist-unop {ℓ} :
+  pub from mathlib.Algebra.Opposites.MulOpposite use op, unop
+  pub from mathlib.Topology.UniformSpace.Basic.AddOpposite use uniform_space
+  pub from mathlib.Topology.UniformSpace.Basic.MulOpposite use uniform_space
+  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, op_equiv, unop
+  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv
+  unfoldable pub from mathlib.Topology.Algebra.Constructions.AddOpposite use op_homeomorph
+  unfoldable pub from mathlib.Topology.Algebra.Constructions.MulOpposite use op_homeomorph
+  unfolding DFunLike.coe Homeomorph.symm MulOpposite op_equiv op_homeomorph edist
+  unfolding DFunLike.coe Homeomorph.symm op_equiv op_homeomorph edist
+  weak_pseudo_emetric_space ⦃metα⦄ =
+  weak_pseudo_emetric_space ⦃metα⦄ =
+  }
+  }
+--
+--
+-- # Extended metric spaces on multiplicative opposites
+-- Authors: Felix Pernegger
+-- Copyright (c) 2026 Felix Pernegger. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file proves that if `α` is some (weak) pseudo extended metric space, so is `α ᵐᵒᵖ`.
+from mathlib.Algebra.Opposites use AddOpposite-coded, MulOpposite, MulOpposite-coded, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.Constructions use
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
+from mathlib.Topology.UniformSpace.Basic use AddOpposite-uniform_space, MulOpposite-uniform_space
+pub from AddOpposite use pseudo_emetric_space as AddOpposite-pseudo_emetric_space
+pub from AddOpposite use weak_pseudo_emetric_space as AddOpposite-weak_pseudo_emetric_space
+pub from MulOpposite use pseudo_emetric_space as MulOpposite-pseudo_emetric_space
+pub from MulOpposite use weak_pseudo_emetric_space as MulOpposite-weak_pseudo_emetric_space
+pub mod AddOpposite where
+pub mod AddOpposite where
+pub mod AddOpposite where
+pub mod AddOpposite where
+pub mod MulOpposite where
+pub mod MulOpposite where
+pub mod MulOpposite where
+pub mod MulOpposite where
+pub mod MulOpposite where
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Topology.EMetricSpace.Defs.PseudoEMetricSpace
+use mathlib.Topology.EMetricSpace.Defs.WeakPseudoEMetricSpace
+use mathlib.Topology.Homeomorph.Defs.Homeomorph

@@ -1,97 +1,97 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A struct whose value hides its fields may have a broken invariant at a join or a loop's head.
 
-use core::marker::Model;
 
-#[derive(Drop)]
-pub struct Twins {
-    left: u8,
-    right: u8,
-    spare: u8,
-    ghost same: { left ≡ right },
-}
 
-impl Model for Twins {
-    ghost Value = { ℕ };
-    ghost Twins = { λ left _ _. left };
-}
 
-impl Twins {
-    pub fn reset(&mut self)
-        ensures { self.new ≡ 0 }
-    {
-        self.left = 0;
-        self.right = 0;
-    }
 
-    /// One way in changes all of it.
-    pub fn reset_or_raise(&mut self, resets: bool) {
-        if resets {
-            self.reset();
-        } else {
-            self.left = 1;
-        }
-        self.right = self.left;
-    }
 
-    /// The loop breaks it.
-    pub fn drain(&mut self)
-        ensures { self.new ≡ 0 }
-    {
-        while self.left > 0 {
+
+
+
+
+
+                continue;
+            if tries == 7 {
             self.left -= 1;
-        }
-        self.right = 0;
-    }
-
-    /// The loop mends it, which takes an invariant about a field that the model forgets.
-    pub fn fill(&mut self)
+            self.left = 1;
+            self.left = tries;
+            self.reset();
+            self.reset();
+            self.right += 1;
+            self.right = self.left;
+            tries -= 1;
+            }
+        chain.high += 1;
+        chain.low = 3;
+        ensures { self.new ≡ 0 }
+        ensures { self.new ≡ 0 }
         ensures { self.new ≡ 200 }
-    {
+        if resets {
+        self.left = 0;
         self.left = 200;
         self.right = 0;
-        while self.right < self.left {
-            self.right += 1;
-        }
-    }
-
-    /// A turn changes all of it, and then breaks it.
-    pub fn retry(&mut self, mut tries: u8) {
-        while tries > 0 {
-            tries -= 1;
-            self.right = self.left;
-            self.reset();
-            if tries == 7 {
-                continue;
-            }
-            self.left = tries;
-        }
+        self.right = 0;
+        self.right = 0;
         self.right = self.left;
-    }
-}
-
-#[derive(Drop)]
-pub struct Chain {
-    low: u8,
-    high: u8,
-    next: Option<Box<Chain>>,
-    ghost ordered: { low ≤ high },
-}
-
-impl Model for Chain {
-    ghost Value = { ℕ };
-    ghost Chain = { λ low _ _. low };
-    ghost any = { 0 };
-}
-
-pub fn widen(chain: &mut Chain, is_wide: bool) {
+        self.right = self.left;
+        while self.left > 0 {
+        while self.right < self.left {
+        while tries > 0 {
+        }
+        }
+        }
+        }
+        } else {
+    /// A turn changes all of it, and then breaks it.
+    /// One way in changes all of it.
+    /// The loop breaks it.
+    /// The loop mends it, which takes an invariant about a field that the model forgets.
     chain.low = 9;
+    ghost any = { 0 };
+    ghost Chain = { λ low _ _. low };
+    ghost ordered: { low ≤ high },
+    ghost same: { left ≡ right },
+    ghost Twins = { λ left _ _. left };
+    ghost Value = { ℕ };
+    ghost Value = { ℕ };
+    high: u8,
     if is_wide {
-        chain.low = 3;
-    }
+    left: u8,
+    low: u8,
+    next: Option<Box<Chain>>,
+    pub fn drain(&mut self)
+    pub fn fill(&mut self)
+    pub fn reset(&mut self)
+    pub fn reset_or_raise(&mut self, resets: bool) {
+    pub fn retry(&mut self, mut tries: u8) {
+    right: u8,
+    spare: u8,
     while chain.high < chain.low {
-        chain.high += 1;
+    {
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A struct whose value hides its fields may have a broken invariant at a join or a loop's head.
+impl Model for Chain {
+impl Model for Twins {
+impl Twins {
+pub fn widen(chain: &mut Chain, is_wide: bool) {
+pub struct Chain {
+pub struct Twins {
+use core::marker::Model;
+}
+}
+}
+}
+}
 }

@@ -1,8 +1,11 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-pub from Rattle.simplify.types use
+
+
+
+
+
+
+
     branches-copies-MAX_HEAD_COST, branches-copies-MAX_HEAD_ROWS, branches-copies-MAX_RETURN_BLOCKS,
     branches-copies-MAX_RETURN_ROWS, branches-copies-MAX_WAYS_IN, branches-costly-LONG_DIVISION,
     branches-costly-MAX_SCANS, branches-costly-MAX_STEP, branches-costly-MAX_TRIES,
@@ -52,11 +55,11 @@ pub from Rattle.simplify.types use
     motion-versions-early-MAX_CLIMB, motion-versions-early-MAX_ROUNDS,
     motion-versions-early-MAX_ROWS, motion-versions-early-MAX_WAYS, motion-versions-early-MOST,
     motion-versions-plan-AT_ONCE, motion-versions-plan-FACTS, motion-versions-search-MANY_WORDS,
-    motion-versions-search-MAX_MOVING, motion-versions-search-SOONER,
     motion-versions-search-bases-MAX_MOVES, motion-versions-search-blocks-MAX_BLOCKS,
     motion-versions-search-blocks-MAX_COST, motion-versions-search-blocks-MAX_GROWTH,
     motion-versions-search-count-LEAST_TURNS, motion-versions-search-count-MAX_LINES,
     motion-versions-search-count-MAX_STEP, motion-versions-search-count-UNROLLED_TURNS,
+    motion-versions-search-MAX_MOVING, motion-versions-search-SOONER,
     motion-versions-search-steady-LINES_OF_TEST, motion-versions-search-steady-MAX_LINES,
     motion-versions-search-steady-MAX_REGS, motion-versions-search-steady-MIN_GAIN,
     motion-versions-search-tests-MAX_TESTS, motion-versions-search-tests-MAX_TOP,
@@ -102,8 +105,8 @@ pub from Rattle.simplify.types use
     unroll-running-SWITCH_COST, unroll-searches-MIN_STRIDE, unroll-sides-MAX_COST_FOR_FOUR,
     unroll-sides-MAX_COST_FOR_TWO, unroll-sides-MAX_SIDES, unroll-sides-MAX_WHOLE_COST,
     unroll-sides-MIN_WHOLE_TURNS, unroll-sides-SIDE_COST, unroll-states-MAX_COST,
-    unroll-states-MAX_ENTRY, unroll-states-MAX_JOINS, unroll-states-SETTERS,
     unroll-states-machines-MAX_COST, unroll-states-machines-STATES, unroll-states-spent-MAX_COST,
+    unroll-states-MAX_ENTRY, unroll-states-MAX_JOINS, unroll-states-SETTERS,
     unroll-triangles-MAX_DEPTH, unroll-triangles-MAX_TURNS, unroll-unswitch-MAX_AGAIN_COST,
     unroll-unswitch-MAX_TESTS, unroll-waiting-MANY_FLOATS, unroll-waiting-MAX_GUARDS,
     unroll-waiting-MAX_WAITING_BLOCKS, unroll-waiting-MIN_FAR_WORKS, unroll-waiting-MIN_READ_TURNS,
@@ -139,8 +142,8 @@ pub from Rattle.simplify.types use
     walk-deciding-ways-MAX_DEPTH, walk-deciding-ways-ROOM, walk-divide-MAX_ROWS,
     walk-divide-retries-MAX_ABOVE, walk-lanes-MAX_DISTANCES, walk-lanes-beside-AHEAD,
     walk-lanes-beside-MAX_ROWS, walk-lanes-beside-NEAR, walk-lanes-chained-BEHIND,
-    walk-lanes-choosing-tops-MAX_DEPTH, walk-lanes-choosing-tops-ROOM,
     walk-lanes-choosing-tops-any-FRAMES, walk-lanes-choosing-tops-any-MAX_JOINS,
+    walk-lanes-choosing-tops-MAX_DEPTH, walk-lanes-choosing-tops-ROOM,
     walk-lanes-floats-relaned-packed-FRAMES, walk-lanes-floats-relaned-packed-MAX_DEPTH,
     walk-lanes-floats-singles-LOW, walk-lanes-folded-HALF, walk-lanes-picks-FOUR_DOWN,
     walk-lanes-shifting-rotates-IN_HIGH, walk-lanes-shifting-rotates-PLACES,
@@ -148,7 +151,6 @@ pub from Rattle.simplify.types use
     walk-lanes-widths-signed-MAX_DEPTH, walk-lanes-widths-signed-ROOM,
     walk-lanes-widths-tallies-summed-MAX_BYTE, walk-lanes-widths-tallies-summed-MAX_DEPTH,
     walk-lanes-widths-tallies-summed-ROOM, walk-lanes-widths-totals-WORDS, walk-memory-MAX_CLIMB,
-    walk-memory-MAX_PARTS, walk-memory-WIDTHS, walk-memory-address-MAX_STEPS,
     walk-memory-address-SCALE_BITS, walk-memory-blocked-MAX_AHEAD, walk-memory-blocked-MAX_BEHIND,
     walk-memory-blocked-MAX_DEPTH, walk-memory-blocked-MAX_EAGER, walk-memory-blocked-MAX_FAR_AHEAD,
     walk-memory-blocked-MAX_JOINS, walk-memory-blocked-MAX_READ_COPY, walk-memory-blocked-MAX_ROWS,
@@ -156,6 +158,7 @@ pub from Rattle.simplify.types use
     walk-memory-carrying-CARRYING_LIMIT, walk-memory-carrying-MAX_RECENT,
     walk-memory-carrying-MAX_RECENT_VECTORS, walk-memory-carrying-MIN_ROWS_FOR_RATE,
     walk-memory-copied-MAX_AHEAD, walk-memory-general-PARTS, walk-memory-patched-MAX_SEEN,
+    walk-memory-MAX_PARTS, walk-memory-WIDTHS, walk-memory-address-MAX_STEPS,
     walk-memory-reach-INDEX_LIMIT, walk-memory-stores-MAX_ROWS, walk-memory-stores-MAX_WORDS,
     walk-memory-twins-MAX_DEPTH, walk-memory-twins-MAX_PAIRS, walk-memory-twins-MIN_LINES,
     walk-memory-twins-ROOM, walk-state-LONG_BLOCK, walk-tables-edges-MAX_CASES,
@@ -168,24 +171,21 @@ pub from Rattle.simplify.types use
     walk-words-counts-MAX_RAISED, walk-words-drained-MAX_ROWS, walk-words-joined-POWERS,
     walk-words-joined-TOPS, walk-words-pairs-LEVELS, walk-words-pairs-MAX_DEPTH,
     walk-words-pairs-WORD, walk-words-signed-MAX_ROWS, walk-words-signed-TOP
-
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 abbrev pub motion-versions-search-words-MAX_SPAN : ℕ
-motion-versions-search-words-MAX_SPAN = 4096
-
-abbrev pub sink-merged-price-LEAST_GAIN : ℕ
-sink-merged-price-LEAST_GAIN = 24
-
-abbrev pub sink-merged-price-TAKES : ℕ
-sink-merged-price-TAKES = 3
-
 abbrev pub sink-merged-price-GATHERS : ℕ
-sink-merged-price-GATHERS = 7
-
+abbrev pub sink-merged-price-LEAST_GAIN : ℕ
+abbrev pub sink-merged-price-TAKES : ℕ
 abbrev pub walk-deciding-gaps-MAX_TO_LIMIT : ℕ
-walk-deciding-gaps-MAX_TO_LIMIT = 268435456
-
 abbrev pub walk-lanes-floats-relaned-packed-PICK_COST : ℕ
-walk-lanes-floats-relaned-packed-PICK_COST = 2
-
 abbrev pub walk-memory-address-MAX_DISP : ℕ
+from Prim.Native.Nat use ℕ
+motion-versions-search-words-MAX_SPAN = 4096
+pub from Rattle.simplify.types use
+sink-merged-price-GATHERS = 7
+sink-merged-price-LEAST_GAIN = 24
+sink-merged-price-TAKES = 3
+walk-deciding-gaps-MAX_TO_LIMIT = 268435456
+walk-lanes-floats-relaned-packed-PICK_COST = 2
 walk-memory-address-MAX_DISP = 2146958959

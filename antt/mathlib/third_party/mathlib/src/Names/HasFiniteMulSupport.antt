@@ -1,18 +1,8 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HasFiniteMulSupport`.
 
-pub from mathlib.Algebra.BigOperators.Finprod.HasFiniteMulSupport use of_finprod-ne-one
-pub from mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport use
+
     comp, comp_of_Injective, div, fst, fun-comp, fun-comp_of_Injective, fun-div, fun-inv, fun-mul,
     fun-one, fun-pow, fun-zpow, i_inf, i_sup, inf, inf', inv, max, min, mul, of_comp, of_eq-one_iff,
-    pi, pow, prod, prod_mk, snd, sup, sup', zpow
-pub from mathlib.Algebra.FiniteSupport.Defs use HasFiniteMulSupport
-pub from mathlib.Algebra.FiniteSupport.Defs.HasFiniteMulSupport use eq_1, fold, one, oneᵖ, «unfold»
-
--- ── rulesets
-pub ruleset fun_prop = (mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.comp,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.comp_of_Injective,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.div,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.fst,
@@ -26,8 +16,8 @@ pub ruleset fun_prop = (mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.fun-zpow,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.i_inf,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.i_sup,
-    mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.inf,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.inf',
+    mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.inf,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.inv,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.max,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.min,
@@ -37,8 +27,18 @@ pub ruleset fun_prop = (mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.prod,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.prod_mk,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.snd,
-    mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.sup,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.sup',
+    mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.sup,
     mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.zpow,
     mathlib.Algebra.FiniteSupport.Defs.HasFiniteMulSupport,
     mathlib.Algebra.FiniteSupport.Defs.HasFiniteMulSupport.one)
+    pi, pow, prod, prod_mk, snd, sup, sup', zpow
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `HasFiniteMulSupport`.
+-- ── rulesets
+pub from mathlib.Algebra.BigOperators.Finprod.HasFiniteMulSupport use of_finprod-ne-one
+pub from mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport use
+pub from mathlib.Algebra.FiniteSupport.Defs use HasFiniteMulSupport
+pub from mathlib.Algebra.FiniteSupport.Defs.HasFiniteMulSupport use eq_1, fold, one, oneᵖ, «unfold»
+pub ruleset fun_prop = (mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport.comp,

@@ -1,11 +1,64 @@
+
+
+
+
+
+
+
+
+
+
+            (x : Value) × Holds scene.world l number x
+            × Has scene.world l tag (tag_of x)))
+            × Has scene.world l value x
+            λ _ l. (x : Value) × Has scene.world l value x × Has scene.world l tag (tag_of x))
+          (Since scene.world ready NoVariable Here
+          (λ l. (x : Value) × Has scene.world l value x × CanTag by_variant x)
+          Since scene.world ready NoVariable Here λ _ l.
+          tag
+        (row state.out block).ty < several
+        (x : Value) × Holds scene.world l number x
+        × (only < several → Has scene.world l only x)
+        × CanTag by_variant x)
+        × IsAtHand scene.world.frame step.more tag
+        × IsAtHand scene.world.frame step.more value
+        → IsAtHand world.frame (written_in state) (row state.out block).ty
+      (block : ℕ) → IsThreadedTo ending block → IsNamed old block → IsNamed new block
+      (ready : Ready) (Here : Condition scene.Index)
+      (ready : Ready) (Here : Condition scene.Index)
+      → (only < several → IsAtHand scene.world.frame ready only)
+      → (step : GoesOn scene old new ready (
+      → Always scene old new ready Here
+      → Always scene old new ready Here (λ l.
+      → Begins scene old new ready Here
+      → Begins scene old new ready Here
+      → IsAtHand scene.world.frame ready value
+      → Names scene old new ready
+    (own : Concrete) × (key : ℕ) × (fields : Values) × (x ≡ aggregate own key fields)
+    Condition, GoesOn, Has, Holds, IsAtHand, Scene, Since, State, World, no_index
+    pub at_hand :
+    pub is_set : IsTargeted state.out block → ¬ ((row state.out block).ty ≡ no_index)
+    × (key < 2 ^ 32)
+  -- `tag` is computed from `value`, or it is the value itself.
+  -- The result is read from its variable, unless it is in `only`.
+  abbrev pub Fetches : (number only : ℕ) (by_variant : Bool) (value tag : ℕ) → Type 1
+  abbrev pub Sends : Ending → (old new : State) → Type 0
+  abbrev pub Tags : (by_variant : Bool) (value tag : ℕ) → Type 1
+  Fetches number only by_variant value tag =
+  pub record IsNamed (state : State) (block : ℕ) : Type 0 where
+  Sends ending old new =
+  Tags by_variant value tag =
+-- A threaded arm's block names the one value that is returned to it.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A threaded arm's block names the one value that is returned to it.
-
+-- What a threaded switch tests.
+abbrev pub CanTag : (by_variant : Bool) → Value → Type 0
+abbrev pub HasVariant : Value → Type 0
+abbrev pub IsThreadedTo : Ending → (block : ℕ) → Type 0
+abbrev pub tag_of : Value → Value
+CanTag by_variant x = cond by_variant (HasVariant x) (tag_of x ≡ x)
 from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
 from Rattle.specializer_rules.specs.Building use
-    Condition, GoesOn, Has, Holds, IsAtHand, Scene, Since, State, World, no_index
 from Rattle.specializer_rules.specs.Moves use Always, Begins, Names, NoVariable
 from Rattle.specializer_rules.specs.Open use IsTargeted, row
 from Rattle.specializer_rules.specs.Visiting use Ending, IsReturnedTo, several, threaded, written_in
@@ -16,63 +69,10 @@ from RattleLanguage.Value use Value, Values, aggregate, int
 from RattleSpecializer.Meaning use Ready
 from std.Bool use Bool, cond
 from std.Path use ◌≡◌
-
-abbrev pub IsThreadedTo : Ending → (block : ℕ) → Type 0
+HasVariant x =
 IsThreadedTo (threaded number done test) block = IsReturnedTo (threaded number done test) block
 IsThreadedTo _ _ = ⊥
-
--- What a threaded switch tests.
-abbrev pub tag_of : Value → Value
+mod _ (scene : Scene) (old new : State) where
+mod _ (world : World) where
 tag_of (aggregate _ variant _) = int u32 (pos variant)
 tag_of x = x
-
-abbrev pub HasVariant : Value → Type 0
-HasVariant x =
-    (own : Concrete) × (key : ℕ) × (fields : Values) × (x ≡ aggregate own key fields)
-    × (key < 2 ^ 32)
-
-abbrev pub CanTag : (by_variant : Bool) → Value → Type 0
-CanTag by_variant x = cond by_variant (HasVariant x) (tag_of x ≡ x)
-
-mod _ (scene : Scene) (old new : State) where
-  -- `tag` is computed from `value`, or it is the value itself.
-  abbrev pub Tags : (by_variant : Bool) (value tag : ℕ) → Type 1
-  Tags by_variant value tag =
-      (ready : Ready) (Here : Condition scene.Index)
-      → Begins scene old new ready Here
-      → IsAtHand scene.world.frame ready value
-      → Always scene old new ready Here
-          (λ l. (x : Value) × Has scene.world l value x × CanTag by_variant x)
-      → Names scene old new ready
-          (Since scene.world ready NoVariable Here
-            λ _ l. (x : Value) × Has scene.world l value x × Has scene.world l tag (tag_of x))
-          tag
-
-  -- The result is read from its variable, unless it is in `only`.
-  abbrev pub Fetches : (number only : ℕ) (by_variant : Bool) (value tag : ℕ) → Type 1
-  Fetches number only by_variant value tag =
-      (ready : Ready) (Here : Condition scene.Index)
-      → Begins scene old new ready Here
-      → (only < several → IsAtHand scene.world.frame ready only)
-      → Always scene old new ready Here (λ l.
-        (x : Value) × Holds scene.world l number x
-        × (only < several → Has scene.world l only x)
-        × CanTag by_variant x)
-      → (step : GoesOn scene old new ready (
-          Since scene.world ready NoVariable Here λ _ l.
-            (x : Value) × Holds scene.world l number x
-            × Has scene.world l value x
-            × Has scene.world l tag (tag_of x)))
-        × IsAtHand scene.world.frame step.more value
-        × IsAtHand scene.world.frame step.more tag
-
-mod _ (world : World) where
-  pub record IsNamed (state : State) (block : ℕ) : Type 0 where
-    pub at_hand :
-        (row state.out block).ty < several
-        → IsAtHand world.frame (written_in state) (row state.out block).ty
-    pub is_set : IsTargeted state.out block → ¬ ((row state.out block).ty ≡ no_index)
-
-  abbrev pub Sends : Ending → (old new : State) → Type 0
-  Sends ending old new =
-      (block : ℕ) → IsThreadedTo ending block → IsNamed old block → IsNamed new block

@@ -1,12 +1,26 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What `T: Any` asks in a proof.
+
+
+
+
+
+
+      [] [ region [] ]
+    type_name (record { id = id; declared = id; variances = [ covariant ]; is_elastic = true }) []
+    type_name (record { id = id; declared = id; variances = []; is_elastic = false }) [] [] []
 --
--- Two equal `TypeId`s show only that two types are the same in MIR. So a downcast needs each to be the
+-- Copyright 2026 Anthropic PBC
 -- one name that its MIR type stands for. A name with a thread, a level or an invariant in it isn't.
-
-mod Any {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+-- The id of `core::str::RefStr`. With any other, no proof has `&'static str: Any`.
+-- Two equal `TypeId`s show only that two types are the same in MIR. So a downcast needs each to be the
+-- What `T: Any` asks in a proof.
+abbrev pub is_plain : Name → Constraint
+abbrev pub IsPlain : Name → Type 𝓁
+abbrev pub plain_name : Concrete → Name
+abbrev pub text_id : ℕ
+abbrev pub without_arguments : (is_text : Bool) (id : ℕ) → Name
+from native.Bool use eqb
 from Prim.Native.Nat use ℕ
 from RattleDescriptions.DataType {𝓁} use type_name
 from RattleDescriptions.Function {𝓁} use Constraint, other_bound
@@ -16,28 +30,14 @@ from RattleOwnership.Builtin {𝓁} use Scalar
 from RattleOwnership.Name {𝓁} use Name, concrete_of, nothing, region
 from RattleOwnership.Stored.SameName {𝓁} use SameName
 from RattleSpecs.Forms.Facts use fact_bound
-from native.Bool use eqb
 from std.Bool use Bool, false, true
 from std.List use [], ◌∷◌
-
--- The id of `core::str::RefStr`. With any other, no proof has `&'static str: Any`.
-abbrev pub text_id : ℕ
-text_id = 0xf9ae9a188a3a9f50
-
-abbrev pub without_arguments : (is_text : Bool) (id : ℕ) → Name
-without_arguments true id =
-    type_name (record { id = id; declared = id; variances = [ covariant ]; is_elastic = true }) []
-      [] [ region [] ]
-without_arguments false id =
-    type_name (record { id = id; declared = id; variances = []; is_elastic = false }) [] [] []
-
-abbrev pub plain_name : Concrete → Name
-plain_name (scalar ty) = Scalar ty
-plain_name (instance_of id no_args) = without_arguments (eqb id text_id) id
-plain_name _ = nothing
-
-abbrev pub IsPlain : Name → Type 𝓁
-IsPlain T = SameName (plain_name (concrete_of T)) T
-
-abbrev pub is_plain : Name → Constraint
 is_plain T = other_bound (fact_bound (IsPlain T))
+IsPlain T = SameName (plain_name (concrete_of T)) T
+mod Any {𝓁} where
+plain_name (instance_of id no_args) = without_arguments (eqb id text_id) id
+plain_name (scalar ty) = Scalar ty
+plain_name _ = nothing
+text_id = 0xf9ae9a188a3a9f50
+without_arguments false id =
+without_arguments true id =

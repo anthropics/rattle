@@ -1,27 +1,27 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Two numerals of 2¹⁸, computed by two definitions with one body, are equal: a long comparison, of
+
+
+
+
+
+  suc : ℕ → ℕ
+  zero : ℕ
 -- 2¹⁸ constructors on each side.
--- Twin of reject/evaluation/ALongComparisonDiffersAtItsEnd.core.antt.
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
 -- nf-recheck: skip a — written out it is 262,144 deep, deeper than the reader goes (ResourceLimit)
 -- nf-recheck: skip b — as a
 -- nf-recheck: skip same — as a
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-double : ℕ → ℕ
-double = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n
-
-twice : ℕ → ℕ
-twice = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n
-
+-- SPDX-License-Identifier: Apache-2.0
+-- Twin of reject/evaluation/ALongComparisonDiffersAtItsEnd.core.antt.
+-- Two numerals of 2¹⁸, computed by two definitions with one body, are equal: a long comparison, of
 a : ℕ
 a = double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (suc zero))))))))))))))))))
-
 b : ℕ
 b = twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (suc zero))))))))))))))))))
-
+data ℕ : Type 0 where
+double : ℕ → ℕ
+double = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n
 same : Path ℕ a b
 same = ⟨_⟩ a
+twice : ℕ → ℕ
+twice = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n

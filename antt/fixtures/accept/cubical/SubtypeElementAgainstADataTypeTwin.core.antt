@@ -1,11 +1,11 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Against a subtype of Two.
 
-data Two : Type 0 where
+
   a : Two
   b : Two
-
+-- Against a subtype of Two.
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+data Two : Type 0 where
 ok : (i : 𝕀) → Sub Two [i = 0 ↦ a]
 ok = λ (i : 𝕀). in_s a

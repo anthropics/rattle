@@ -1,6 +1,52 @@
+
+
+
+
+
+
+
+        (Went-then how.middle now new how.returned.lower went))
+      (rw wrote.stepped.fixed.source (resumed now frame value how).0.1) fits
+      (Went-then how.old how.middle new how.awaits.lower.0
+      look = ok;
+      look_name = refl;
+      w_name = refl;
+      wrote = wrote;
+    ((went.wrote.ok, rw same good, went.look), rw same fits)
+    (lift ((went.wrote.ok, good, went.look), fits.0), lift (went, good, fits.1))
+    (now : Proposing) (frame : Waiting) (value : Option Operand) (w : Walk) (look : Look)
+    (step : Step Task Waiting (Option Operand))
+    goes how.old new how.task step
+    let (_, good, fits) = how.awaits.lower in
+    let new = record now { w.old = w; look.old = look } in
+    let same = went.wrote.stepped.fixed.source in
+    let went : Went now new = record {
+    let went = how.returned.lower in
+    walk-deciding-lookup-orders-Task as Task, walk-deciding-lookup-orders-Waiting as Waiting,
+    walk-deciding-lookup-Tables as Look, walk-deciding-lookup-orders-Proposing as Proposing,
+    walk-state-Walk as Walk
+    } in
+    λ last value done. lift (Went-then old new last went done.lower))
+    → CanResume (lifted proposing) frame now value
+    → Goes (lifted proposing) old task new step
+    → GoesOn (lifted proposing) frame now value (record now { w.old = w; look.old = look }) step
+    → Good new.w.old.f.now
+    → LookOk look
+    → Ready now.w.old now.look.old × WaitingIn now.w.old.f.now frame
+    → StepIn new.w.old.f.now step
+    → StepIn w.f.now step
+    → Went old new
+    → Wrote now.w.old w
+  look = q.look;
+  look = ready.2;
+  look_name = q.look_name ∙ p.look_name;
+  look_name = refl;
+  w_name = q.w_name ∙ p.w_name;
+  w_name = refl;
+  wrote = Wrote-self it.w.old ready.0;
+  wrote = Wrote-then a.w.old b.w.old c.w.old p.wrote q.wrote;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the steps of the searches in walk/deciding/lookup keep.
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌
 from Rattle.mid.types use Operand
@@ -9,72 +55,26 @@ from Rattle.simplify.specs.Lemmas.Walking.Tests.Picking use Wrote-self, Wrote-th
 from Rattle.simplify.specs.Walk.Lookup use LookOk, Wrote
 from Rattle.simplify.specs.Walk.Pending use Ready, StepIn, WaitingIn, Went, most, proposing
 from Rattle.simplify.types use
-    walk-deciding-lookup-Tables as Look, walk-deciding-lookup-orders-Proposing as Proposing,
-    walk-deciding-lookup-orders-Task as Task, walk-deciding-lookup-orders-Waiting as Waiting,
-    walk-state-Walk as Walk
 from Rattle.stack.specs.Lemmas.Contracts use lift
 from Rattle.stack.specs.Machine use CanResume, Goes, GoesOn, lifted
 from Rattle.stack.types use step-Step as Step
 from std.Option use Option
 from std.Path use refl, ◌∙◌, ◌≡◌
-
-pub most_below : (depth : ℕ) → 0 < depth → most depth ≡ 4 * most (depth - 1) + 1
-unfolding most
-most_below zero never = absurd omega
-most_below (suc depth) _ = let back : suc depth - 1 ≡ depth = omega in rw back refl
-
-pub Went-self : (it : Proposing) → Ready it.w.old it.look.old → Went it it
-Went-self it ready = record {
-  w_name = refl;
-  look_name = refl;
-  wrote = Wrote-self it.w.old ready.0;
-  look = ready.2;
-}
-
-Went-then : (a b c : Proposing) → Went a b → Went b c → Went a c
-Went-then a b c p q = record {
-  w_name = q.w_name ∙ p.w_name;
-  look_name = q.look_name ∙ p.look_name;
-  wrote = Wrote-then a.w.old b.w.old c.w.old p.wrote q.wrote;
-  look = q.look;
-}
-
-pub goes : (old new : Proposing) (task : Task) (step : Step Task Waiting (Option Operand))
-    → Went old new
-    → Good new.w.old.f.now
-    → StepIn new.w.old.f.now step
-    → Goes (lifted proposing) old task new step
+goes old new task (Step.Call inner frame) went good fits =
 goes old new task (Step.Done value) went good fits = lift went
 goes old new task (Step.Tail next) went good fits = (lift ((went.wrote.ok, good, went.look), fits),
-    λ last value done. lift (Went-then old new last went done.lower))
-goes old new task (Step.Call inner frame) went good fits =
-    (lift ((went.wrote.ok, good, went.look), fits.0), lift (went, good, fits.1))
-
-pub resumed : (now : Proposing) (frame : Waiting) (value : Option Operand)
-    → CanResume (lifted proposing) frame now value
-    → Ready now.w.old now.look.old × WaitingIn now.w.old.f.now frame
-resumed now frame value how =
-    let (_, good, fits) = how.awaits.lower in
-    let went = how.returned.lower in
-    let same = went.wrote.stepped.fixed.source in
-    ((went.wrote.ok, rw same good, went.look), rw same fits)
-
-pub goes_on :
-    (now : Proposing) (frame : Waiting) (value : Option Operand) (w : Walk) (look : Look)
-    (step : Step Task Waiting (Option Operand))
-    → Wrote now.w.old w
-    → LookOk look
-    → StepIn w.f.now step
-    → GoesOn (lifted proposing) frame now value (record now { w.old = w; look.old = look }) step
 goes_on now frame value w look step wrote ok fits how =
-    let new = record now { w.old = w; look.old = look } in
-    let went : Went now new = record {
-      w_name = refl;
-      look_name = refl;
-      wrote = wrote;
-      look = ok;
-    } in
-    goes how.old new how.task step
-      (Went-then how.old how.middle new how.awaits.lower.0
-        (Went-then how.middle now new how.returned.lower went))
-      (rw wrote.stepped.fixed.source (resumed now frame value how).0.1) fits
+most_below (suc depth) _ = let back : suc depth - 1 ≡ depth = omega in rw back refl
+most_below zero never = absurd omega
+pub goes : (old new : Proposing) (task : Task) (step : Step Task Waiting (Option Operand))
+pub goes_on :
+pub most_below : (depth : ℕ) → 0 < depth → most depth ≡ 4 * most (depth - 1) + 1
+pub resumed : (now : Proposing) (frame : Waiting) (value : Option Operand)
+pub Went-self : (it : Proposing) → Ready it.w.old it.look.old → Went it it
+resumed now frame value how =
+unfolding most
+Went-self it ready = record {
+Went-then : (a b c : Proposing) → Went a b → Went b c → Went a c
+Went-then a b c p q = record {
+}
+}

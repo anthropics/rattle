@@ -1,80 +1,80 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Each kind of method that a bound may have.
 
-use crate::Layer;
 
-pub trait Left {
-    fn left(x: u8) -> u8;
-    fn far_left(x: &u8, y: bool);
-}
 
-pub trait Right {
-    fn right();
-    fn with<U: Left>();
-}
 
-pub trait Both: Left + Right {
-    fn both();
-}
 
-impl Left for u8 {
-    fn left(x: u8) -> u8 {
-        x
-    }
 
-    fn far_left(_: &u8, _: bool) {}
-}
 
-impl Right for u8 {
-    fn right() {}
 
-    fn with<U: Left>() {}
-}
 
-impl Both for u8 {
-    fn both() {}
-}
 
-impl<T: Both> Left for Layer<T> {
-    fn left(x: u8) -> u8
-        total_if { T-Left.left-total_if this-call x }
+
+
+
+
+
+
+
+            record { ends = λ bounds. (bounds.0).0 x; panics = λ cause. inl (inl (x, cause)) }
         panics_only_if { T-Left.left-allows this-call x panic }
         spec defaults {
-            record { ends = λ bounds. (bounds.0).0 x; panics = λ cause. inl (inl (x, cause)) }
-        }
-    {
-        T::left(x)
-    }
-
-    fn far_left(x: &u8, y: bool) {
         T::far_left(x, y)
-    }
-}
-
-impl<T: Both> Right for Layer<T> {
-    fn right() {}
-
-    fn with<U: Left>() {
+        T::left(x)
         T::with::<U>()
-    }
-}
-
-impl<T: Both> Both for Layer<T> {
-    fn both() {}
-}
-
-fn here<T: Both>() {
-    T::both()
-}
-
-pub fn layers() {
-    here::<Layer<Layer<Layer<u8>>>>()
-}
-
-pub fn over_two_bounds<T: Both, U: Left>() {
-    here::<Layer<Layer<Layer<T>>>>();
+        total_if { T-Left.left-total_if this-call x }
+        x
+        }
     <Layer<Layer<T>> as Right>::with::<U>();
+    fn both() {}
+    fn both() {}
+    fn both();
+    fn far_left(_: &u8, _: bool) {}
+    fn far_left(x: &u8, y: bool) {
+    fn far_left(x: &u8, y: bool);
+    fn left(x: u8) -> u8
+    fn left(x: u8) -> u8 {
+    fn left(x: u8) -> u8;
+    fn right() {}
+    fn right() {}
+    fn right();
+    fn with<U: Left>() {
+    fn with<U: Left>() {}
+    fn with<U: Left>();
+    here::<Layer<Layer<Layer<T>>>>();
+    here::<Layer<Layer<Layer<u8>>>>()
+    T::both()
     T::with::<Layer<Layer<T>>>()
+    {
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Each kind of method that a bound may have.
+fn here<T: Both>() {
+impl Both for u8 {
+impl Left for u8 {
+impl Right for u8 {
+impl<T: Both> Both for Layer<T> {
+impl<T: Both> Left for Layer<T> {
+impl<T: Both> Right for Layer<T> {
+pub fn layers() {
+pub fn over_two_bounds<T: Both, U: Left>() {
+pub trait Both: Left + Right {
+pub trait Left {
+pub trait Right {
+use crate::Layer;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

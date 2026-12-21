@@ -1,8 +1,17 @@
+
+
+
+          × (origin (instances id) id ≡ old));
+          × (plain_callee id ≡ new)
+      ((new ≡ old) × ((functions new.id ≡ source.functions new.id) ⊎ IsIn new.id shared))
+      ⊎ ((id : FunctionId) × IsIn id changed
+    Program → Functions → Instances → (changed shared : List FunctionId) → Leeway
+  Replaces = CallsInstance instances;
+  Stands = λ new old.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the changed functions may call and ask for.
-
+abbrev pub leeway_for :
 from RattleDenotation.Program use Program
 from RattleLanguage.Syntax use FunctionId
 from RattleMirOptimizer.Copying use Instances
@@ -13,14 +22,5 @@ from RattleTables.Table use IsIn
 from std.List use List
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-
-abbrev pub leeway_for :
-    Program → Functions → Instances → (changed shared : List FunctionId) → Leeway
 leeway_for source functions instances changed shared = record {
-  Replaces = CallsInstance instances;
-  Stands = λ new old.
-      ((new ≡ old) × ((functions new.id ≡ source.functions new.id) ⊎ IsIn new.id shared))
-      ⊎ ((id : FunctionId) × IsIn id changed
-          × (plain_callee id ≡ new)
-          × (origin (instances id) id ≡ old));
 }

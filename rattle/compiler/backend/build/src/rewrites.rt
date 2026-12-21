@@ -1,14 +1,191 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                declaration: named.item().clone(),
+                id: named.id(),
+                name: named.name().clone(),
+                None
+                original, source, &hints, limits, budget, profile, outgrown, pool,
+                Some(original)
+            &apart(source, &hints, pool),
+            )
+            budget,
+            declarations.push(Declared {
+            defined(named, hints)
+            ensures { IsRewrite result }
+            let lent = library.lend();
+            let original = if optimizer.removes_atomics {
+            limits,
+            mir_optimizer::rewrite_by(it.0, it.1, lent, lent, budget, profile, outgrown, pool)
+            others.push(it);
+            outgrown,
+            own.push(it);
+            pool,
+            profile,
+            whole_program(
+            } else {
+            });
+            };
+        && matches!(hint_of(it), specializer::Hint::Unmarked | specializer::Hint::Never)
+        && source.function.get().generics.parameter_count == 0
+        &crates,
+        'declarations: for named in unit.declarations() {
+        ),
+        ..budget
+        all.push(as_one(std::slice::from_ref(unit), hints, pool));
+        Bodies::new(others, declarations, Vec::new()),
+        Bodies::new(own, Vec::new(), Vec::new()),
+        crates.push((ItemId::root(&format!("crate {}", crates.len())), own));
+        first.push(as_one(original, hints, pool));
+        functions.append(&mut pool.map(unit.functions(), |named: &Named<PackedFunction>| {
+        header: known.and_then(|it| it.header.clone()),
+        id: named.id(),
+        if is_plain_in_library(&it) {
+        mir_optimizer::rewrite_by(id, &crates[0], lent, lent, budget, profile, outgrown, pool);
+        mir_optimizer::rewrite_by(id, &own[0], lent, before, budget, profile, outgrown, pool);
+        name: named.name().clone(),
+        None => Hint::UNMARKED,
+        return false;
+        return library_alone(source, &hints, limits, budget, profile, outgrown, pool);
+        return Vec::new();
+        Scope::EachCrate => each_crate(
+        Scope::WholeProgram => {
+        sees_all_calls: true,
+        Some(source) => source.summary.hint,
+        source: Some(Source::new(named.item().clone(), hint)),
+        {
+        |it: &(ItemId, &Bodies)| -> Rewrite
+        }
+        }
+        }
+        } else {
+        }));
+        },
+    'units: for unit in units {
+    )
+    // Each crate's instances take their ids from its position.
+    ];
+    all
+    bodies: &[Bodies],
+    Bodies::new(functions, declarations, Vec::new())
+    budget: Budget,
+    budget: Budget,
+    budget: Budget,
+    Defined {
+    ensures { Every IsRewrite result }
+    ensures { Every IsRewrite result }
+    ensures { Every IsRewrite result }
+    ensures { Every IsRewrite result }
+    for it in functions {
+    for own in bodies {
+    for unit in units {
+    hints: &Library<'_>,
+    hints: &Library<'_>,
+    if !optimizer.rewrites {
+    if let Some(original) = original {
+    if optimizer.is_for_library {
+    let (functions, declarations) = as_one(source, hints, pool).into_items();
+    let (id, lent) = (ItemId::root("the library"), library.lend());
+    let (lent, before) = (library.lend(), originals.lend());
+    let (limits, budget) = (program.limits, optimizer.budget);
+    let (mut functions, mut declarations) = (Vec::new(), Vec::new());
+    let (mut own, mut others) = (Vec::new(), Vec::new());
+    let budget = Budget {
+    let crates = [
+    let hint = match hints.find(named.id()) {
+    let hints = Library::of_functions(program.hints, limits);
+    let id = ItemId::root("the whole program");
+    let known = hints.function(named.id());
+    let library = &Library::new(bodies, limits);
+    let library = Library::new(&crates, limits);
+    let library = Library::new(&own, limits);
+    let mut all = Vec::with_capacity(units.len());
+    let mut crates = Vec::new();
+    let mut first = Vec::new();
+    let mut rewrites = Vec::new();
+    let mut rewrites = Vec::new();
+    let originals = Library::of_functions(if first.is_empty() { &own } else { &first }, limits);
+    let own = [as_one(source, hints, pool)];
+    let run =
+    let run =
+    let Some(source) = &it.source else {
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    match optimizer.scope {
+    optimizer: Optimizer,
+    original: &[Unit],
+    original: Option<&[Unit]>,
+    outgrown: &Outgrown,
+    outgrown: &Outgrown,
+    outgrown: &Outgrown,
+    outgrown: &Outgrown,
+    pool.map(
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    profile: &Profile,
+    profile: &Profile,
+    profile: &Profile,
+    profile: &Profile,
+    program: Program<'_>,
+    rewrites
+    rewrites
+    rewrites.push(run);
+    rewrites.push(run);
+    source: &[Unit],
+    source: &[Unit],
+    source: &[Unit],
+    specializing::is_of_library(&it.name)
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+) -> Vec<Rewrite>
+) -> Vec<Rewrite>
+) -> Vec<Rewrite>
+) -> Vec<Rewrite>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Runs the MIR optimizer, once for the whole program, for each crate or for the library.
-
+/// `original` is `None` if it is `source`.
+/// `source` is `original`, perhaps with plain atomics.
+/// The bodies come from `units`. Those of `hints` may differ, and a run that read one would be stale.
+/// The specializer inlines or copies the library's other functions.
+fn apart(units: &[Unit], hints: &Library<'_>, pool: &Pool) -> Vec<Bodies> {
+fn as_one(units: &[Unit], hints: &Library<'_>, pool: &Pool) -> Bodies {
+fn defined(named: &Named<PackedFunction>, hints: &Library<'_>) -> Defined {
+fn each_crate(
+fn is_plain_in_library(it: &Defined) -> bool {
+fn library_alone(
+fn whole_program(
 ghost { from Rattle.codegen.specs.Internal.Index use Every };
 ghost { from Rattle.rewrite.specs.Internal.Rewrite use IsRewrite };
-
-use crate::{Optimizer, Program, Scope, hint_of};
+pub(crate) fn run(
 use base::ItemId;
 use codegen::{Named, Unit};
+use crate::{Optimizer, Program, Scope, hint_of};
 use limits::CompilationConfig;
 use mir::PackedFunction;
 use mir_library::{Bodies, Declared, Defined, Hint, Library, Source};
@@ -16,192 +193,15 @@ use mir_optimizer::{Budget, Outgrown};
 use pool::Pool;
 use profile::Profile;
 use rewrite::Rewrite;
-
-/// `source` is `original`, perhaps with plain atomics.
-pub(crate) fn run(
-    original: &[Unit],
-    source: &[Unit],
-    optimizer: Optimizer,
-    program: Program<'_>,
-    profile: &Profile,
-    outgrown: &Outgrown,
-    pool: &Pool,
-) -> Vec<Rewrite>
-    ensures { Every IsRewrite result }
 {
-    if !optimizer.rewrites {
-        return Vec::new();
-    }
-
-    let (limits, budget) = (program.limits, optimizer.budget);
-    let hints = Library::of_functions(program.hints, limits);
-    if optimizer.is_for_library {
-        return library_alone(source, &hints, limits, budget, profile, outgrown, pool);
-    }
-    match optimizer.scope {
-        Scope::WholeProgram => {
-            let original = if optimizer.removes_atomics {
-                Some(original)
-            } else {
-                None
-            };
-            whole_program(
-                original, source, &hints, limits, budget, profile, outgrown, pool,
-            )
-        }
-        Scope::EachCrate => each_crate(
-            &apart(source, &hints, pool),
-            limits,
-            budget,
-            profile,
-            outgrown,
-            pool,
-        ),
-    }
-}
-
-/// `original` is `None` if it is `source`.
-fn whole_program(
-    original: Option<&[Unit]>,
-    source: &[Unit],
-    hints: &Library<'_>,
-    limits: CompilationConfig,
-    budget: Budget,
-    profile: &Profile,
-    outgrown: &Outgrown,
-    pool: &Pool,
-) -> Vec<Rewrite>
-    ensures { Every IsRewrite result }
 {
-    let own = [as_one(source, hints, pool)];
-    let mut first = Vec::new();
-    if let Some(original) = original {
-        first.push(as_one(original, hints, pool));
-    }
-    let library = Library::new(&own, limits);
-    let originals = Library::of_functions(if first.is_empty() { &own } else { &first }, limits);
-    let id = ItemId::root("the whole program");
-    let budget = Budget {
-        sees_all_calls: true,
-        ..budget
-    };
-
-    let mut rewrites = Vec::new();
-    let (lent, before) = (library.lend(), originals.lend());
-    let run =
-        mir_optimizer::rewrite_by(id, &own[0], lent, before, budget, profile, outgrown, pool);
-    rewrites.push(run);
-    rewrites
-}
-
-/// The specializer inlines or copies the library's other functions.
-fn library_alone(
-    source: &[Unit],
-    hints: &Library<'_>,
-    limits: CompilationConfig,
-    budget: Budget,
-    profile: &Profile,
-    outgrown: &Outgrown,
-    pool: &Pool,
-) -> Vec<Rewrite>
-    ensures { Every IsRewrite result }
 {
-    let (functions, declarations) = as_one(source, hints, pool).into_items();
-    let (mut own, mut others) = (Vec::new(), Vec::new());
-    for it in functions {
-        if is_plain_in_library(&it) {
-            own.push(it);
-        } else {
-            others.push(it);
-        }
-    }
-    let crates = [
-        Bodies::new(own, Vec::new(), Vec::new()),
-        Bodies::new(others, declarations, Vec::new()),
-    ];
-    let library = Library::new(&crates, limits);
-    let (id, lent) = (ItemId::root("the library"), library.lend());
-
-    let mut rewrites = Vec::new();
-    let run =
-        mir_optimizer::rewrite_by(id, &crates[0], lent, lent, budget, profile, outgrown, pool);
-    rewrites.push(run);
-    rewrites
-}
-
-fn is_plain_in_library(it: &Defined) -> bool {
-    let Some(source) = &it.source else {
-        return false;
-    };
-    specializing::is_of_library(&it.name)
-        && source.function.get().generics.parameter_count == 0
-        && matches!(hint_of(it), specializer::Hint::Unmarked | specializer::Hint::Never)
-}
-
-fn each_crate(
-    bodies: &[Bodies],
-    limits: CompilationConfig,
-    budget: Budget,
-    profile: &Profile,
-    outgrown: &Outgrown,
-    pool: &Pool,
-) -> Vec<Rewrite>
-    ensures { Every IsRewrite result }
 {
-    // Each crate's instances take their ids from its position.
-    let mut crates = Vec::new();
-    for own in bodies {
-        crates.push((ItemId::root(&format!("crate {}", crates.len())), own));
-    }
-
-    let library = &Library::new(bodies, limits);
-    pool.map(
-        &crates,
-        |it: &(ItemId, &Bodies)| -> Rewrite
-            ensures { IsRewrite result }
-        {
-            let lent = library.lend();
-            mir_optimizer::rewrite_by(it.0, it.1, lent, lent, budget, profile, outgrown, pool)
-        },
-    )
 }
-
-fn apart(units: &[Unit], hints: &Library<'_>, pool: &Pool) -> Vec<Bodies> {
-    let mut all = Vec::with_capacity(units.len());
-    for unit in units {
-        all.push(as_one(std::slice::from_ref(unit), hints, pool));
-    }
-    all
 }
-
-/// The bodies come from `units`. Those of `hints` may differ, and a run that read one would be stale.
-fn as_one(units: &[Unit], hints: &Library<'_>, pool: &Pool) -> Bodies {
-    let (mut functions, mut declarations) = (Vec::new(), Vec::new());
-    'units: for unit in units {
-        functions.append(&mut pool.map(unit.functions(), |named: &Named<PackedFunction>| {
-            defined(named, hints)
-        }));
-        'declarations: for named in unit.declarations() {
-            declarations.push(Declared {
-                id: named.id(),
-                name: named.name().clone(),
-                declaration: named.item().clone(),
-            });
-        }
-    }
-    Bodies::new(functions, declarations, Vec::new())
 }
-
-fn defined(named: &Named<PackedFunction>, hints: &Library<'_>) -> Defined {
-    let known = hints.function(named.id());
-    let hint = match hints.find(named.id()) {
-        Some(source) => source.summary.hint,
-        None => Hint::UNMARKED,
-    };
-    Defined {
-        id: named.id(),
-        name: named.name().clone(),
-        header: known.and_then(|it| it.header.clone()),
-        source: Some(Source::new(named.item().clone(), hint)),
-    }
+}
+}
+}
+}
 }

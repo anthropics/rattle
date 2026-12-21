@@ -1,90 +1,90 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Items that can't be stated.
 
-// Limit: A trait whose methods name its own `dyn`, if it has clauses, an associated type or other arguments there.
-// Error: a `dyn` in its own trait's signatures
-pub mod own_with_clauses {
-    pub trait Tree {
-        fn child(&self, index: u8) -> &dyn Tree
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
             requires { index < 2 };
-    }
-}
-
-// Limit: A trait whose methods name its own `dyn`, if it has clauses, an associated type or other arguments there.
-// Error: a `dyn` in its own trait's signatures
-pub mod own_with_type {
-    pub trait Tree {
-        type Item;
-
         fn child(&self) -> &dyn Tree<Item = u8>;
-    }
-}
-
-// Limit: A trait whose methods name its own `dyn`, if it has clauses, an associated type or other arguments there.
-// Error: a `dyn` in its own trait's signatures
-pub mod own_with_arguments {
-    pub trait Tree<T> {
         fn child(&self) -> &dyn Tree<u8>;
-    }
-}
-
-// Limit: A `dyn` that leaves a supertrait's associated type open.
-// Error: a `dyn` that leaves an associated type
-pub mod supertrait_type {
-    pub trait Source {
-        type Item;
-    }
-
-    pub trait Named: Source {}
-
-    pub fn case(_: &dyn Named) {}
-}
-
-// Limit: A `dyn Sink<S>` whose methods name an associated type of `S`.
-// Error: a `dyn` that leaves an associated type
-pub mod parameter_type {
-    pub trait Source {
-        type Item;
-    }
-
-    pub trait Sink<S: Source> {
+        fn child(&self, index: u8) -> &dyn Tree
         fn put(&self, it: &S::Item);
-    }
-
-    pub fn case<S: Source>(_: &dyn Sink<S>) {}
-}
-
-// Limit: A `dyn` whose trait has a supertrait or a bound with a ghost member that has no default.
-// Error: a `dyn` that leaves an associated type
-pub mod supertrait_member {
-    pub trait Limited {
         ghost limit: { ℕ };
-    }
-
-    pub trait Named: Limited {}
-
-    pub fn case(_: &dyn Named) {}
-}
-
-// Limit: A `dyn` of a trait with an associated type that takes types.
-// Error: an associated type that takes types
-pub mod takes_types {
-    pub trait Wrap {
+        type Item;
+        type Item;
+        type Item;
         type Of<T>;
-    }
-
-    pub fn case(_: &dyn Wrap) {}
-}
-
-// Limit: Deriving a trait other than `Drop` for a `struct S<F: Family>`, if `Family` has a bound on a `type Of<X>`.
-// Error: deriving this trait yet under a bound
-pub mod derived_beside_family {
-    pub trait Family {
         type Of<X>: Drop;
-    }
-
     #[derive(PartialEq)]
+    pub fn case(_: &dyn Named) {}
+    pub fn case(_: &dyn Named) {}
+    pub fn case(_: &dyn Wrap) {}
+    pub fn case<S: Source>(_: &dyn Sink<S>) {}
     pub struct Holder<F: Family>(F);
+    pub trait Family {
+    pub trait Limited {
+    pub trait Named: Limited {}
+    pub trait Named: Source {}
+    pub trait Sink<S: Source> {
+    pub trait Source {
+    pub trait Source {
+    pub trait Tree {
+    pub trait Tree {
+    pub trait Tree<T> {
+    pub trait Wrap {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// Error: a `dyn` in its own trait's signatures
+// Error: a `dyn` in its own trait's signatures
+// Error: a `dyn` in its own trait's signatures
+// Error: a `dyn` that leaves an associated type
+// Error: a `dyn` that leaves an associated type
+// Error: a `dyn` that leaves an associated type
+// Error: an associated type that takes types
+// Error: deriving this trait yet under a bound
+// Limit: A `dyn Sink<S>` whose methods name an associated type of `S`.
+// Limit: A `dyn` of a trait with an associated type that takes types.
+// Limit: A `dyn` that leaves a supertrait's associated type open.
+// Limit: A `dyn` whose trait has a supertrait or a bound with a ghost member that has no default.
+// Limit: A trait whose methods name its own `dyn`, if it has clauses, an associated type or other arguments there.
+// Limit: A trait whose methods name its own `dyn`, if it has clauses, an associated type or other arguments there.
+// Limit: A trait whose methods name its own `dyn`, if it has clauses, an associated type or other arguments there.
+// Limit: Deriving a trait other than `Drop` for a `struct S<F: Family>`, if `Family` has a bound on a `type Of<X>`.
+// SPDX-License-Identifier: Apache-2.0
+//! Items that can't be stated.
+pub mod derived_beside_family {
+pub mod own_with_arguments {
+pub mod own_with_clauses {
+pub mod own_with_type {
+pub mod parameter_type {
+pub mod supertrait_member {
+pub mod supertrait_type {
+pub mod takes_types {
+}
+}
+}
+}
+}
+}
+}
 }

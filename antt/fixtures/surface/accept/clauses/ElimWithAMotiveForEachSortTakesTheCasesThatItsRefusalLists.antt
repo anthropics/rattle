@@ -1,54 +1,54 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- The twin of reject/clauses/ElimWithAMotiveForEachSortListsItsMissingCasesToBePasted: the three cases that its refusal lists, `ab _ n _ _`, `b0` and
--- `np c _`, pasted as they are listed, each with a body for its `?`.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
 
-infixl 7 ◌*◌
-abbrev ◌*◌ : ℕ → ℕ → ℕ
-zero * n = zero
-suc m * n = n + m * n
 
-abbrev n1 : ℕ
-n1 = suc zero
 
-abbrev n2 : ℕ
-n2 = suc n1
 
-abbrev n3 : ℕ
-n3 = suc n2
 
-abbrev n10 : ℕ
-n10 = (n2 + n3) + (n2 + n3)
 
-mutual
-  data A : Type 0 where
-    a0 : A
-    ab : (zero : ℕ) → (n : ℕ) → (n : ℕ) → B → A
 
-  data B : Type 0 where
-    b0 : B
-    ba : A → B
-    np : (c : A) (i : 𝕀) → B [ i = 0 ↦ ba c | i = 1 ↦ ba c ]
 
-abbrev a : A → ℕ
-a x =
-    elim x as (λ _. ℕ) (λ _. ℕ) [
+
       | a0 ↦ zero
-      | ba y ↦ n1
       | ab _ n _ _ ↦ n
       | b0 ↦ zero
+      | ba y ↦ n1
       | np c _ ↦ n1
     ]
-
+    a0 : A
+    ab : (zero : ℕ) → (n : ℕ) → (n : ℕ) → B → A
+    b0 : B
+    ba : A → B
+    elim x as (λ _. ℕ) (λ _. ℕ) [
+    np : (c : A) (i : 𝕀) → B [ i = 0 ↦ ba c | i = 1 ↦ ba c ]
+  data A : Type 0 where
+  data B : Type 0 where
+  suc : ℕ → ℕ
+  zero : ℕ
 -- `n` is the FIRST field of that name
+-- `np c _`, pasted as they are listed, each with a body for its `?`.
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- The twin of reject/clauses/ElimWithAMotiveForEachSortListsItsMissingCasesToBePasted: the three cases that its refusal lists, `ab _ n _ _`, `b0` and
+a x =
 a-ab : Id ℕ (a (ab n1 n2 n3 b0)) n2
 a-ab = refl
+abbrev a : A → ℕ
+abbrev n1 : ℕ
+abbrev n10 : ℕ
+abbrev n2 : ℕ
+abbrev n3 : ℕ
+abbrev ◌*◌ : ℕ → ℕ → ℕ
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+data ℕ : Type 0 where
+infixl 6 ◌+◌
+infixl 7 ◌*◌
+mutual
+n1 = suc zero
+n10 = (n2 + n3) + (n2 + n3)
+n2 = suc n1
+n3 = suc n2
+suc m * n = n + m * n
+suc m + n = suc (m + n)
+zero * n = zero
+zero + n = n

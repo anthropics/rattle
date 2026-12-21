@@ -1,10 +1,23 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+      λ κ m p. fsome Value λ v. freadable Self κ p v ⋆ ftruth (IsInteger allows m (integer_in v));
+  lent =
+  owned = λ m v. ftruth (IsInteger allows m (integer_in v));
+  pinned = none;
 -- A struct of one integer that holds only some integers, and owns nothing. Its crate's specs export
+-- Copyright 2026 Anthropic PBC
+-- It is shared whole, so no reference to the integer can change it to one that isn't allowed.
+-- SPDX-License-Identifier: Apache-2.0
 -- the test as `X-integers`, and its `impl Owns` is `one_integer X-integers`.
-
-mod Integers {𝓁} where
+-- Unlike a scalar's, it can be decoded without knowing the integer's width.
+abbrev pub integer_in : Value → ℤ
+abbrev pub integer_model : ℤ → Model
+abbrev pub IsInteger : (allows : ℤ → Bool) → Model → ℤ → Type 0
+abbrev pub one_integer : (allows : ℤ → Bool) (Self : Concrete) → Definition
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from RattleLanguage.Types use Concrete
 from RattleLanguage.Value use Value
@@ -16,23 +29,10 @@ from RattleOwnership.Values use first_value, integer_of, values_in
 from std.Bool use Bool, true
 from std.Option use none
 from std.Path use ◌≡◌
-
--- Unlike a scalar's, it can be decoded without knowing the integer's width.
-abbrev pub integer_model : ℤ → Model
-integer_model (pos n) = number n
-integer_model (negsuc n) = pair nil (number n)
-
-abbrev pub integer_in : Value → ℤ
 integer_in v = integer_of (first_value (values_in v))
-
-abbrev pub IsInteger : (allows : ℤ → Bool) → Model → ℤ → Type 0
+integer_model (negsuc n) = pair nil (number n)
+integer_model (pos n) = number n
 IsInteger allows m n = (allows n ≡ true) × (integer_model n ≡ m)
-
--- It is shared whole, so no reference to the integer can change it to one that isn't allowed.
-abbrev pub one_integer : (allows : ℤ → Bool) (Self : Concrete) → Definition
+mod Integers {𝓁} where
 one_integer allows Self = record {
-  owned = λ m v. ftruth (IsInteger allows m (integer_in v));
-  lent =
-      λ κ m p. fsome Value λ v. freadable Self κ p v ⋆ ftruth (IsInteger allows m (integer_in v));
-  pinned = none;
 }

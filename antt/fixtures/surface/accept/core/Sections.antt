@@ -1,209 +1,209 @@
--- expect: accept
--- nf: checks
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Operator sections (docs/elaborator/s2-lexing-layout-mixfix.md §2.4 "Sections";
--- docs/surface-syntax.md §1.2 writes `ap (f x ∷◌) (h ys)`): a name obtained from an operator in
--- scope by keeping some of its `_`s is the λ over the kept argument places, left to right —
--- `(x +◌)` is `λ y. x + y`, `(◌+ y)` is `λ x. x + y`. A section of a definition takes its
--- binders' types from the definition's own type, so it has a type wherever it stands — under an
--- unannotated `let`, applied in place, as an argument — and checked against a type it is its λ
--- checked (docs/elaborator/s4-bidirectional-rules.md §4.5 "an operator section", as built). A
--- section of a constructor is, like an under-applied constructor (§2.2 "Constructors may be used
--- unapplied"), checked against a function type into its data type, whose binders supply the open
--- places. An open place at an interval binder gives a line.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
 
-abbrev two : ℕ
-two = suc (suc zero)
 
-abbrev addTwo : ℕ → ℕ
-addTwo = (two +◌)
 
-abbrev addTwo' : ℕ → ℕ
-addTwo' = (◌+ two)
 
--- a section synthesizes: bound by an unannotated let, and applied where it stands (its λ met by
--- the argument; ascribed with its type, so the kernel infers the redex)
-abbrev six : ℕ
-six = let f = (◌+ two) in f ((two +◌) two)
 
-infixr 5 ◌∷◌ ◌∷'◌ ◌++◌
-data List {ℓ} (A : Type ℓ) : Type ℓ where
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+       → map f (xs ++ ys) ≡ map f xs ++ map f ys
+  ++ ordered ++ atFace 0 two ++ underFace 0 [] ++ (side 1 ∷ onFace 0 ∷ fromSub 0 two ∷ tagOf (tagZero isTwo) ∷ tagOf (tagSec isTwo) ∷ toSub 1 zero ∷ row0 0 ∷ corner ∷ [])
+  [ []           ↦ λ ys. refl
   [] : List A
-  ◌∷◌ : A → List A → List A
-
--- an operator with implicits: the one before an open place is a metavariable, solved here by the
--- other operand (`A := ℕ` from `zero`, from the list)
-abbrev ◌∷'◌ {ℓ} : {A : Type ℓ} → A → List A → List A
-x ∷' xs = x ∷ xs
-
-abbrev consZero : List ℕ → List ℕ
-consZero = (zero ∷'◌)
-
-abbrev ontoTwo : ℕ → List ℕ
-ontoTwo = (◌∷' (two ∷ []))
-
--- constructor sections, both sides, checked against a function type into the data type
-abbrev consOne : List ℕ → List ℕ
-consOne = (suc zero ∷◌)
-
-abbrev ontoNil : ℕ → List ℕ
-ontoNil = (◌∷ [])
-
--- the binder that a constructor's open place takes may be of a cubical subtype of the field's
--- type: it is used through `out_s`, as the written λ's variable is (the mode switch)
-abbrev atFace : (i : 𝕀) → (ℕ [ i = 0 ↦ two ]) → List ℕ
-atFace i = (◌∷ [])
-
-abbrev underFace : (i : 𝕀) → ((List ℕ) [ i = 0 ↦ [] ]) → List ℕ
-underFace i = λ l. ◌∷◌ zero l
-
--- an implicit field determined by a MISSING field's type is solved from the binder that takes its
--- place (`{k}` from `IsTwo k`), as it is from a written argument's
-data IsTwo : ℕ → Type 0 where
   isTwo : IsTwo (suc (suc zero))
-
-infix 6 ◌⊲◌
-data Tagged : Type 0 where
+  suc : ℕ → ℕ
+  zero : ℕ
+  | x ∷ (xs → h) ↦ λ ys. ap {B = List B} (f x ∷◌) (h ys) ]
+  ∷ (let pick = (suc zero ⁇◌∶ two) in pick six ∸ pick two) ∷ []
+  ∷ (suc zero ⁇◌∶ two) zero ∷ (zero ⁇◌∶◌) six two ∷ (◌⁇◌∶ six) zero two
+  ◌∷◌ : A → List A → List A
   ◌⊲◌ : {k : ℕ} → ℕ → IsTwo k → Tagged
-
-abbrev tagOf : Tagged → ℕ
-tagOf = elim [ ◌⊲◌ {k} n p ↦ k ]
-
-abbrev tagZero : IsTwo (suc (suc zero)) → Tagged
-tagZero = ◌⊲◌ zero
-
-abbrev tagSec : IsTwo (suc (suc zero)) → Tagged
-tagSec = (zero ⊲◌)
-
+-- `(x +◌)` is `λ y. x + y`, `(◌+ y)` is `λ x. x + y`. A section of a definition takes its
+-- `map`'s argument type `A → B` is two metavariables when the section is reached: the section's
+-- a binder of a subtype is used through `out_s`
+-- a section synthesizes: bound by an unannotated let, and applied where it stands (its λ met by
+-- all the operator's name parts in one token, with the places left open; the places it fills
+-- an argument applied to the section lands in shows in the normal form
+-- an implicit field determined by a MISSING field's type is solved from the binder that takes its
+-- an open place at an interval binder: the section is a line
+-- an operator whose type is an n-cube takes its n dimensions together, so n open places there are
+-- an operator with implicits: the one before an open place is a metavariable, solved here by the
+-- binders' types from the definition's own type, so it has a type wherever it stands — under an
+-- checked (docs/elaborator/s4-bidirectional-rules.md §4.5 "an operator section", as built). A
+-- checked against a type, a definition's section is its λ CHECKED (s4 §4.4): a path type takes the
+-- constructor sections, both sides, checked against a function type into the data type
+-- Copyright 2026 Anthropic PBC
+-- docs/surface-syntax.md §1.2 writes `ap (f x ∷◌) (h ys)`): a name obtained from an operator in
+-- docs/surface-syntax.md §1.2's `map-++`, whose `∷` case is the page's use of a section. One departure
+-- expect: accept
+-- fixture's point is the section, not the inference).
+-- from the context are the outermost ones, s2 §2.4 (4)): which place an operand, a binder or
+-- from the page: `ap`'s implicit `B` is given (`{B = List B}`, with `{B}` bound in the clause head),
+-- is supplied by that binder, the constructor is then exactly applied, and `?B` is refined
+-- left-to-right, pinned with a non-commutative operator and a three-place one (a section keeps
+-- nf: checks
+-- one application at them: the section is a line (or square) through the cube
+-- open place as its dimension and compares the boundary, a `[φ]` hypothesis is entered silently,
+-- Operator sections (docs/elaborator/s2-lexing-layout-mixfix.md §2.4 "Sections";
+-- other operand (`A := ℕ` from `zero`, from the list)
+-- own type, `ℕ → ℕ`, solves them (as checking the written λ against `?A → ?B` would)
+-- place (`{k}` from `IsTwo k`), as it is from a written argument's
+-- places. An open place at an interval binder gives a line.
+-- scope by keeping some of its `_`s is the λ over the kept argument places, left to right —
+-- section of a constructor is, like an under-applied constructor (§2.2 "Constructors may be used
+-- SPDX-License-Identifier: Apache-2.0
+-- the argument; ascribed with its type, so the kernel infers the redex)
+-- the binder that a constructor's open place takes may be of a cubical subtype of the field's
+-- the section's open place (docs/elaborator/s4 §4.5, decision E1)
+-- though when `ap`'s function argument is elaborated its type is still `?A → ?B`:
+-- through `in_s`, its boundary compared, as the written variable would
+-- to `List ?A'` — so the annotation is no longer needed; it is kept as written (harmless, and the
+-- type: it is used through `out_s`, as the written λ's variable is (the mode switch)
+-- unannotated `let`, applied in place, as an argument — and checked against a type it is its λ
+-- unapplied"), checked against a function type into its data type, whose binders supply the open
 -- under a typed let it has the function type to be checked against
-abbrev single : ℕ → List ℕ
-single = λ n. let f : ℕ → List ℕ = (◌∷ []) in f n
-
+-- … and the other way: a binder of the base type reaches an operator place of a subtype of it
+[] ++ ys = ys
+abbrev addTwo : ℕ → ℕ
+abbrev addTwo' : ℕ → ℕ
+abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+abbrev atFace : (i : 𝕀) → (ℕ [ i = 0 ↦ two ]) → List ℕ
+abbrev bumped : List ℕ
+abbrev checks : List ℕ
+abbrev consOne : List ℕ → List ℕ
+abbrev consZero : List ℕ → List ℕ
+abbrev corner : ℕ
+abbrev diag : (k : 𝕀) → ℕ
+abbrev edge : (j : 𝕀) → ℕ
+abbrev fromSix : ℕ → ℕ
+abbrev fromSub : (i : 𝕀) → (ℕ [ i = 0 ↦ two ]) → ℕ
+abbrev lessTwo : ℕ → ℕ
 abbrev map {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → List A → List B
+abbrev map-++ {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) (xs ys : List A)
+abbrev onFace : (i : 𝕀) → [ i = 0 ] → ℕ
+abbrev ontoNil : ℕ → List ℕ
+abbrev ontoTwo : ℕ → List ℕ
+abbrev ordered : List ℕ
+abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
+abbrev Path0 : (A : Type 0) → A → A → Type 0
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+abbrev row0 : (j : 𝕀) → ℕ [ j = 1 ↦ two ]
+abbrev side : Path0 ℕ two two
+abbrev single : ℕ → List ℕ
+abbrev six : ℕ
+abbrev tagOf : Tagged → ℕ
+abbrev tagSec : IsTwo (suc (suc zero)) → Tagged
+abbrev tagZero : IsTwo (suc (suc zero)) → Tagged
+abbrev toSub : (i : 𝕀) → [ i = 1 ] → ℕ → ℕ
+abbrev two : ℕ
+abbrev underFace : (i : 𝕀) → ((List ℕ) [ i = 0 ↦ [] ]) → List ℕ
+abbrev ◌!◌ : (i : 𝕀) → [ i = 0 ] → ℕ → ℕ
+abbrev ◌++◌ {ℓ} : {A : Type ℓ} → List A → List A → List A
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+abbrev ◌⁇◌∶◌ : ℕ → ℕ → ℕ → ℕ
+abbrev ◌∷'◌ {ℓ} : {A : Type ℓ} → A → List A → List A
+abbrev ◌∸◌ : ℕ → ℕ → ℕ
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+abbrev ◌⊞◌ : (i j : 𝕀) → ℕ
+abbrev ◌⊟◌ : (i j : 𝕀) → ℕ [ i = 0 ↦ two | j = 1 ↦ two ]
+abbrev ◌⊠◌ : (i : 𝕀) → (ℕ [ i = 0 ↦ zero ]) → ℕ
+addTwo = (two +◌)
+addTwo' = (◌+ two)
+ap f p = λ i. f (p i)
+atFace i = (◌∷ [])
+bumped = map (◌+ two) (zero ∷ two ∷ [])
+checks = consOne (ontoNil (edge 1)) ++ map addTwo' (ontoTwo six) ++ consZero bumped ++ single zero
+consOne = (suc zero ∷◌)
+consZero = (zero ∷'◌)
+corner = let l = (1 ⊟◌) in l 0
+data IsTwo : ℕ → Type 0 where
+data List {ℓ} (A : Type ℓ) : Type ℓ where
+data Tagged : Type 0 where
+data ℕ : Type 0 where
+diag k = (◌⊟◌) k k
+edge = (0 ⊞◌)
+fromSix = (six ∸◌)
+fromSub i = (two +◌)
+infix 1 ◌⁇◌∶◌
+infix 4 ◌≡◌
+infix 5 ◌!◌
+infix 5 ◌⊞◌
+infix 5 ◌⊟◌
+infix 5 ◌⊠◌
+infix 6 ◌⊲◌
+infixl 6 ◌+◌
+infixl 6 ◌∸◌
+infixr 5 ◌∷◌ ◌∷'◌ ◌++◌
+lessTwo = (◌∸ two)
+m ∸ zero = m
 map f [] = []
 map {A} {B} f (x ∷ xs) = f x ∷ map {ℓ, ℓ'} {A = A} {B = B} f xs
-
-abbrev ◌++◌ {ℓ} : {A : Type ℓ} → List A → List A → List A
-[] ++ ys = ys
-◌++◌ {A} (x ∷ xs) ys = x ∷ (◌++◌ {ℓ} {A = A} xs ys)
-
--- `map`'s argument type `A → B` is two metavariables when the section is reached: the section's
--- own type, `ℕ → ℕ`, solves them (as checking the written λ against `?A → ?B` would)
-abbrev bumped : List ℕ
-bumped = map (◌+ two) (zero ∷ two ∷ [])
-
--- left-to-right, pinned with a non-commutative operator and a three-place one (a section keeps
--- all the operator's name parts in one token, with the places left open; the places it fills
--- from the context are the outermost ones, s2 §2.4 (4)): which place an operand, a binder or
--- an argument applied to the section lands in shows in the normal form
-infixl 6 ◌∸◌
-abbrev ◌∸◌ : ℕ → ℕ → ℕ
-m ∸ zero = m
-zero ∸ suc n = zero
-suc m ∸ suc n = m ∸ n
-
-infix 1 ◌⁇◌∶◌
-abbrev ◌⁇◌∶◌ : ℕ → ℕ → ℕ → ℕ
-zero ⁇ a ∶ b = b
-suc n ⁇ a ∶ b = a
-
-abbrev fromSix : ℕ → ℕ
-fromSix = (six ∸◌)
-
-abbrev lessTwo : ℕ → ℕ
-lessTwo = (◌∸ two)
-
-abbrev ordered : List ℕ
-ordered = (◌∸ two) six ∷ (two ∸◌) six ∷ fromSix two ∷ lessTwo (suc two)
-  ∷ (suc zero ⁇◌∶ two) zero ∷ (zero ⁇◌∶◌) six two ∷ (◌⁇◌∶ six) zero two
-  ∷ (let pick = (suc zero ⁇◌∶ two) in pick six ∸ pick two) ∷ []
-
--- an open place at an interval binder: the section is a line
-infix 5 ◌⊞◌
-abbrev ◌⊞◌ : (i j : 𝕀) → ℕ
-◌⊞◌ = λ i j. two
-
-abbrev edge : (j : 𝕀) → ℕ
-edge = (0 ⊞◌)
-
--- an operator whose type is an n-cube takes its n dimensions together, so n open places there are
--- one application at them: the section is a line (or square) through the cube
-infix 5 ◌⊟◌
-abbrev ◌⊟◌ : (i j : 𝕀) → ℕ [ i = 0 ↦ two | j = 1 ↦ two ]
-◌⊟◌ = λ i j. two
-
-abbrev diag : (k : 𝕀) → ℕ
-diag k = (◌⊟◌) k k
-
-abbrev row0 : (j : 𝕀) → ℕ [ j = 1 ↦ two ]
-row0 = (0 ⊟◌)
-
-abbrev corner : ℕ
-corner = let l = (1 ⊟◌) in l 0
-
--- checked against a type, a definition's section is its λ CHECKED (s4 §4.4): a path type takes the
--- open place as its dimension and compares the boundary, a `[φ]` hypothesis is entered silently,
--- a binder of a subtype is used through `out_s`
-abbrev Path0 : (A : Type 0) → A → A → Type 0
-Path0 A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev side : Path0 ℕ two two
-side = (0 ⊞◌)
-
-infix 5 ◌!◌
-abbrev ◌!◌ : (i : 𝕀) → [ i = 0 ] → ℕ → ℕ
-◌!◌ = λ i n. n
-
-abbrev onFace : (i : 𝕀) → [ i = 0 ] → ℕ
-onFace = (◌! two)
-
-abbrev fromSub : (i : 𝕀) → (ℕ [ i = 0 ↦ two ]) → ℕ
-fromSub i = (two +◌)
-
--- … and the other way: a binder of the base type reaches an operator place of a subtype of it
--- through `in_s`, its boundary compared, as the written variable would
-infix 5 ◌⊠◌
-abbrev ◌⊠◌ : (i : 𝕀) → (ℕ [ i = 0 ↦ zero ]) → ℕ
-◌⊠◌ = λ i n. n
-
-abbrev toSub : (i : 𝕀) → [ i = 1 ] → ℕ → ℕ
-toSub i = (i ⊠◌)
-
--- docs/surface-syntax.md §1.2's `map-++`, whose `∷` case is the page's use of a section. One departure
--- from the page: `ap`'s implicit `B` is given (`{B = List B}`, with `{B}` bound in the clause head),
--- though when `ap`'s function argument is elaborated its type is still `?A → ?B`:
--- the section's open place (docs/elaborator/s4 §4.5, decision E1)
--- is supplied by that binder, the constructor is then exactly applied, and `?B` is refined
--- to `List ?A'` — so the annotation is no longer needed; it is kept as written (harmless, and the
--- fixture's point is the section, not the inference).
-infix 4 ◌≡◌
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = Path A a b
-
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-
-abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
-ap f p = λ i. f (p i)
-
-abbrev map-++ {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) (xs ys : List A)
-       → map f (xs ++ ys) ≡ map f xs ++ map f ys
 map-++ {B} f = elim
-  [ []           ↦ λ ys. refl
-  | x ∷ (xs → h) ↦ λ ys. ap {B = List B} (f x ∷◌) (h ys) ]
-
-abbrev checks : List ℕ
-checks = consOne (ontoNil (edge 1)) ++ map addTwo' (ontoTwo six) ++ consZero bumped ++ single zero
-  ++ ordered ++ atFace 0 two ++ underFace 0 [] ++ (side 1 ∷ onFace 0 ∷ fromSub 0 two ∷ tagOf (tagZero isTwo) ∷ tagOf (tagSec isTwo) ∷ toSub 1 zero ∷ row0 0 ∷ corner ∷ [])
+onFace = (◌! two)
+ontoNil = (◌∷ [])
+ontoTwo = (◌∷' (two ∷ []))
+ordered = (◌∸ two) six ∷ (two ∸◌) six ∷ fromSix two ∷ lessTwo (suc two)
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+Path0 A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+refl {a = a} = λ _. a
+row0 = (0 ⊟◌)
+side = (0 ⊞◌)
+single = λ n. let f : ℕ → List ℕ = (◌∷ []) in f n
+six = let f = (◌+ two) in f ((two +◌) two)
+suc m + n = suc (m + n)
+suc m ∸ suc n = m ∸ n
+suc n ⁇ a ∶ b = a
+tagOf = elim [ ◌⊲◌ {k} n p ↦ k ]
+tagSec = (zero ⊲◌)
+tagZero = ◌⊲◌ zero
+toSub i = (i ⊠◌)
+two = suc (suc zero)
+underFace i = λ l. ◌∷◌ zero l
+x ∷' xs = x ∷ xs
+zero + n = n
+zero ⁇ a ∶ b = b
+zero ∸ suc n = zero
+◌!◌ = λ i n. n
+◌++◌ {A} (x ∷ xs) ys = x ∷ (◌++◌ {ℓ} {A = A} xs ys)
+◌≡◌ {A = A} a b = Path A a b
+◌⊞◌ = λ i j. two
+◌⊟◌ = λ i j. two
+◌⊠◌ = λ i n. n

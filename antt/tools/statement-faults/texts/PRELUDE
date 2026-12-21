@@ -1,38 +1,38 @@
--- What every text of this folder begins with: run.py puts it in front of each.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Bool : Type 0 where
-  true false : Bool
 
-data Empty : Type 0 where
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
 
-data F : ℕ → Type 0 where
-  mkF : (n : ℕ) → F n
 
-data Pair : Type 0 where
+
+
+
+
+
+
   mk : ℕ → ℕ → Pair
-
-abbrev bt : Bool
-bt = true
-
-abbrev ign : {X : Type 0} → ℕ → X → X
-ign n x = x
-
+  mkF : (n : ℕ) → F n
+  rfl : Eq A a a
+  suc : ℕ → ℕ
+  true false : Bool
+  zero : ℕ
+-- What every text of this folder begins with: run.py puts it in front of each.
 abbrev apF : (F zero → ℕ) → ℕ
-apF g = g (mkF zero)
-
-abbrev later : {A R : Type 0} → (A → R) → A → R
-later k a = k a
-
+abbrev bt : Bool
 abbrev Code : ℕ → Type 0
-Code zero = Unit
-Code (suc n) = Empty
-
+abbrev ign : {X : Type 0} → ℕ → X → X
+abbrev later : {A R : Type 0} → (A → R) → A → R
 abbrev noconf : (n : ℕ) → Eq ℕ zero n → Code n
+apF g = g (mkF zero)
+bt = true
+Code (suc n) = Empty
+Code zero = Unit
+data Bool : Type 0 where
+data Empty : Type 0 where
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+data F : ℕ → Type 0 where
+data Pair : Type 0 where
+data ℕ : Type 0 where
+ign n x = x
+later k a = k a
 noconf _ rfl = tt

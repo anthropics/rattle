@@ -1,8 +1,45 @@
+
+
+
+
+
+
+
+            ..
+            op: Op::Pshufd { src, .. },
+            src: Loc::Xmm { xmm },
+        _ => None,
+        f.blocks[b].insts
+        Inst::Move {
+        Inst::Op {
+        out.len = 0;
+        out.len = 0;
+        regs::reads::<X64>(sigs, inst, out);
+        regs::writes::<X64>(sigs, inst, out);
+        run::EMPTY
+        } => Some(src),
+        } => Some(xmm),
+    if b < BLOCKS {
+    if b < BLOCKS { f.blocks[b].depth } else { 0 }
+    if shape::inst_fits(sigs, inst) {
+    if shape::inst_fits(sigs, inst) {
+    match inst {
+    }
+    }
+    }
+    }
+    } else {
+    } else {
+    } else {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What a row of a function reads, writes and copies, and what a block holds.
-
+/// The register that the row copies, whole or by a shuffle.
+pub fn depth_of(f: &Func, b: usize) -> u8 {
+pub fn insts_of(f: &Func, b: usize) -> Run {
+pub fn reads_of(sigs: &Signatures, inst: &Inst, out: &mut Locs) {
+pub fn source_of(inst: Inst) -> Option<Vreg> {
+pub fn writes_of(sigs: &Signatures, inst: &Inst, out: &mut Locs) {
 use ids::{Run, Signatures};
 use low_func::regs::Locs;
 use low_func::{regs, shape};
@@ -12,45 +49,8 @@ use wide_low::{BLOCKS, Loc};
 use wide_x64_low::{Func, Inst};
 use x64::Op;
 use x64_machine::X64;
-
-pub fn insts_of(f: &Func, b: usize) -> Run {
-    if b < BLOCKS {
-        f.blocks[b].insts
-    } else {
-        run::EMPTY
-    }
 }
-
-pub fn depth_of(f: &Func, b: usize) -> u8 {
-    if b < BLOCKS { f.blocks[b].depth } else { 0 }
 }
-
-pub fn reads_of(sigs: &Signatures, inst: &Inst, out: &mut Locs) {
-    if shape::inst_fits(sigs, inst) {
-        regs::reads::<X64>(sigs, inst, out);
-    } else {
-        out.len = 0;
-    }
 }
-
-pub fn writes_of(sigs: &Signatures, inst: &Inst, out: &mut Locs) {
-    if shape::inst_fits(sigs, inst) {
-        regs::writes::<X64>(sigs, inst, out);
-    } else {
-        out.len = 0;
-    }
 }
-
-/// The register that the row copies, whole or by a shuffle.
-pub fn source_of(inst: Inst) -> Option<Vreg> {
-    match inst {
-        Inst::Op {
-            op: Op::Pshufd { src, .. },
-        } => Some(src),
-        Inst::Move {
-            src: Loc::Xmm { xmm },
-            ..
-        } => Some(xmm),
-        _ => None,
-    }
 }

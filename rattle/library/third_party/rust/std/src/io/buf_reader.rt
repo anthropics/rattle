@@ -1,5 +1,398 @@
-// Modified by Anthropic, 2026-12-14
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (specs.buffers.Consumes) 10)
+            .0
+            .1
+            .as_slice()
+            .field("buffer", &usage)
+            .field("reader", &self.inner)
+            .finish()
+            .split_at(self.end)
+            .split_at(self.start)
+            core::assert!(count <= self.storage.len());
+            end: 0,
+            end: _,
+            inner,
+            inner,
+            let count = self.inner.read(self.storage.as_mut_slice())?;
+            return answer;
+            return fill_by_reading(self, buffer);
+            return Ok(());
+            return Ok(());
+            return self.get_mut().read_vectored(buffers);
+            return self.inner.read(buffer);
+            return self.read_more(buffer);
+            return self.seek_inside(position)
+            return self.seek_inside(SeekFrom::Current(offset - ahead));
+            self.discard();
+            self.discard();
+            self.end = 0;
+            self.end = count;
+            self.skip(distance as usize);
+            self.start -= distance as usize;
+            self.start = 0;
+            specs.ending.AppendsPanic R-Read.read_to_end_gives (R-Read.read_to_end-allows this-call)
+            specs.ending.AppendsPanic R-Read.read_to_end_gives (R-Read.read_to_end-allows this-call)
+            specs.ending.Ends (R-Read.read-total_if this-call)
+            specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call)
+            specs.seeking.GoesTo (specs.buffers.SeeksBuffered R-Seek.seek_gives) position self.old result self.new
+            start: 0,
+            start: _,
+            storage: _storage,
+            storage: Vec::zeroed(capacity),
+            × specs.ending.Ends (R-Read.read_vectored-total_if this-call)
+            ⊎ specs.ending.Panics (R-Read.read_vectored-allows this-call)
+          (specs.buffers.Consumes)
+          (specs.buffers.Consumes)
+          behind = take start storage;
+          capacity = length storage;
+          inner = inner;
+          specs.streams.ReadsUntil (specs.buffers.Refills R-Read.read_gives)
+          unread = drop start (take end storage);
+        &mut self.inner
+        &self.inner
+        *place = start + count;
+        append_line(self, text)
+        append_owned_text(text, bytes, answer)
+        append_until(self, delimiter, bytes)
+        buffer.copy_from_slice(buffered.split_at(count).0);
+        BufReader {
+        BufReader::seek_relative(self, offset)
+        BufReader::with_capacity(DEFAULT_CAPACITY, inner)
+        core::assert!(more <= bytes.len());
+        core::assert!(unread <= inside);
+        Debug::fmt(&self.0, f)?;
+        Debug::fmt(&self.1, f)
+        ensures after { self.new ≡ record self.old { inner = result.new } }
+        ensures before { result.old ≡ self.old.inner }
+        ensures {
+        ensures { result ≡ length self.now.behind }
+        ensures { result ≡ length self.now.unread }
+        ensures { result ≡ record { inner = inner; behind = []; unread = []; capacity = 8192 } }
+        ensures { result ≡ record { inner = inner; behind = []; unread = []; capacity = capacity } }
+        ensures { result ≡ self.inner }
+        ensures { result ≡ self.now.capacity }
+        ensures { result.now ≡ self.now.inner }
+        ensures { result.now ≡ self.now.unread }
+        ensures { self.new ≡ specs.buffers.consumed self.old count }
+        ensures { self.new ≡ specs.buffers.consumed self.old count }
+        ensures { self.new ≡ specs.buffers.holding self.old self.old.inner [] }
+        ensures { specs.buffers.MovesBy R-Seek.seek_gives self.old offset result self.new }
+        ensures { specs.buffers.ReadsBuffered R-Read.read_gives self.old buffer.old buffer.new result self.new }
+        ensures { specs.buffers.SeeksInside R-Seek.seek_gives position self.old result self.new }
+        f.debug_struct("BufReader")
+        f.write_str("/")?;
+        if answer.is_err() && !text.is_empty() {
+        if buffer.len() >= self.capacity() {
+        if buffered.len() < count {
+        if offset < 0 && distance <= widen(self.start) {
+        if offset >= 0 && distance <= widen(self.unread()) {
+        if offset >= i64::MIN + ahead {
+        if self.unread() == 0 && lists::total_room(buffers) >= self.capacity() {
+        if self.unread() == 0 {
+        if self.unread() == 0 {
+        inner
+        let (inside, unread) = (self.inner.stream_position()?, widen(self.unread()));
+        let (start, buffered, count) = (self.start(), self.buffer(), buffer.len());
+        let ahead = self.buffer().len() as i64;
+        let answer = self.read_to_end(&mut bytes);
+        let buffered = self.unread();
+        let BufReader {
+        let count = copy_start(self.buffer(), buffer);
+        let count = copy_start(self.fill_buf()?, buffer);
+        let count = self.fill_buf()?.read_vectored(buffers)?;
+        let distance = offset.unsigned_abs();
+        let left = excess(self.unread(), count);
+        let more = self.get_mut().read_to_end(bytes)?;
+        let mut bytes = Vec::new();
+        let place = &mut self.start;
+        let reached = self.inner.seek(position)?;
+        let SeekFrom::Current(offset) = position else {
+        let start = self.start();
+        let usage = Usage(self.unread(), self.capacity());
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(buffered + more)
+        Ok(count)
+        Ok(count)
+        Ok(count)
+        Ok(inside - unread)
+        Ok(reached)
+        Ok(self.buffer())
+        panics_only_if {
+        panics_only_if {
+        panics_only_if {
+        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
+        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
+        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
+        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
+        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
+        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
+        panics_only_if { ⊤ }
+        panics_only_if { ⊥ }
+        panics_only_if { ⊥ }
+        panics_only_if { ⊥ }
+        requires { (start ≡ length self.old.behind) × count ≤ length self.old.unread }
+        requires { self.old.unread ≡ [] }
+        self.consume(count);
+        self.discard();
+        self.discard();
+        self.end - self.start
+        self.end = 0;
+        self.go_to(SeekFrom::Current(offset))
+        self.seek(position)?;
+        self.seek(SeekFrom::Start(0))?;
+        self.seek_inside(position)
+        self.seek_inside(SeekFrom::Current(0 - ahead))?;
+        self.skip(count);
+        self.skip(count);
+        self.skip_from(start, count);
+        self.skip_from(start, count);
+        self.start
+        self.start = 0;
+        self.start = self.end - left;
+        self.storage
+        self.storage.len()
+        skip_past(self, delimiter)
+        specs.streams.AsText (
+        specs.streams.ReadsUntil (specs.buffers.Refills R-Read.read_gives)
+        specs.streams.SkipsUntil (specs.buffers.Refills R-Read.read_gives)
+        total_if {
+        total_if { (inner : _) → R-Seek.stream_position-total_if this-call inner }
+        total_if { specs.ending.Ends (R-Read.read-total_if this-call) }
+        total_if { specs.ending.Ends (R-Read.read-total_if this-call) }
+        total_if { specs.ending.Ends (R-Read.read-total_if this-call) }
+        total_if { specs.ending.Ends (R-Read.read_to_end-total_if this-call) }
+        total_if { specs.ending.Ends (R-Read.read_to_end-total_if this-call) }
+        total_if { ⊤ }
+        total_if { ⊤ }
+        total_if { ⊤ }
+        Vec::extend_from_bytes(bytes, self.buffer());
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } = self;
+        };
+        λ inner storage start end. record {
+    #[inline(never)]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    /// `skip`, for a caller that read the start before it copied. So a loop needn't wait to read it again.
+    /// A large read skips the buffer, which is empty.
+    /// It panics if the inner reader's position is less than the buffered count.
+    /// On an error, only an empty text keeps what was read so far.
+    /// The unread bytes are those from `start` to `end`.
+    /// This loses the buffered bytes.
+    /// Unlike `seek`, this keeps the buffer if the new position is in it.
+    /// What has been taken and not yet read.
+    end: usize,
+    fn consume(&mut self, count: usize)
+    fn discard(&mut self)
+    fn drop(&mut self);
+    fn fill_buf(&mut self) -> Result<&[u8]>
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    fn go_to(&mut self, position: SeekFrom) -> Result<()>
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize>
+    fn read_exact(&mut self, buffer: &mut [u8]) -> Result<()>
+    fn read_line(&mut self, text: &mut String) -> Result<usize>
+    fn read_more(&mut self, buffer: &mut [u8]) -> Result<usize>
+    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> Result<usize>
+    fn read_to_string(&mut self, text: &mut String) -> Result<usize>
+    fn read_until(&mut self, delimiter: u8, bytes: &mut Vec<u8>) -> Result<usize>
+    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> Result<usize>
+    fn rewind(&mut self) -> Result<()> {
+    fn seek(&mut self, position: SeekFrom) -> Result<u64> {
+    fn seek_inside(&mut self, position: SeekFrom) -> Result<u64>
+    fn seek_relative(&mut self, offset: i64) -> Result<()> {
+    fn skip(&mut self, count: usize)
+    fn skip_from(&mut self, start: usize, count: usize)
+    fn skip_until(&mut self, delimiter: u8) -> Result<usize> {
+    fn start(&self) -> usize
+    fn stream_position(&mut self) -> Result<u64>
+    fn unread(&self) -> usize
+    ghost BufReader = {
+    ghost consume_gives = { specs.buffers.Consumes };
+    ghost dropped = { λ it. R-Drop.dropped it.inner };
+    ghost fill_buf_gives = { specs.buffers.Refills R-Read.read_gives };
+    ghost in_order: { start ≤ end × end ≤ length storage },
+    ghost read_exact_gives = { specs.streams.ReadsExact (specs.buffers.ReadsBuffered R-Read.read_gives) };
+    ghost read_gives = { specs.buffers.ReadsBuffered R-Read.read_gives };
+    ghost read_line_gives = {
+    ghost read_to_end_gives = { specs.buffers.EmptiesBuffered R-Read.read_to_end_gives };
+    ghost read_to_string_gives = { specs.buffers.EmptiesBufferedText R-Read.read_to_end_gives };
+    ghost read_until_gives = {
+    ghost rewind_gives = { specs.seeking.Rewinds (specs.buffers.SeeksBuffered R-Seek.seek_gives) };
+    ghost seek_gives = { specs.buffers.SeeksBuffered R-Seek.seek_gives };
+    ghost seek_relative_gives = { specs.buffers.MovesBy R-Seek.seek_gives };
+    ghost skip_until_gives = {
+    ghost stream_position_gives = { specs.buffers.TellsBuffered R-Seek.stream_position_gives };
+    ghost Value = { specs.buffers.Reader R };
+    inner: R,
+    pub fn buffer(&self) -> &[u8]
+    pub fn capacity(&self) -> usize
+    pub fn get_mut(&mut self) -> &mut R
+    pub fn get_ref(&self) -> &R
+    pub fn into_inner(self) -> R
+    pub fn new(inner: R) -> BufReader<R>
+    pub fn seek_relative(&mut self, offset: i64) -> Result<()>
+    pub fn with_capacity(capacity: usize, inner: R) -> BufReader<R>
+    start: usize,
+    storage: Vec<u8>,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+    };
+#[derive(Clone, Copy)]
+// Modified by Anthropic, 2026-12-14
+/// A position is that of the next unread byte, and not the inner reader's.
+/// A reader that takes many bytes at a time from another.
+/// How many bytes a buffer has, and its capacity.
+impl Debug for Usage {
+impl<R: Debug> Debug for BufReader<R> {
+impl<R: Read> BufRead for BufReader<R> {
+impl<R: Read> BufReader<R> {
+impl<R: Read> BufReader<R> {
+impl<R: Read> Read for BufReader<R> {
+impl<R: Seek> BufReader<R> {
+impl<R: Seek> Seek for BufReader<R> {
+impl<R> BufReader<R> {
+impl<R> Model for BufReader<R> {
+pub struct BufReader<R> {
+pub(super) struct Usage(pub(super) usize, pub(super) usize);
+unsafe impl<level m, #[may_dangle] R: Drop<m>> Drop<m> for BufReader<R> {
 use core::marker::Model;
 use crate::fmt::{self, Debug, Formatter};
 use crate::io::adapters::{excess, widen};
@@ -9,408 +402,15 @@ use crate::io::text::append_owned_text;
 use crate::io::{BufRead, DEFAULT_CAPACITY, IoSliceMut, Read, Result, Seek, SeekFrom, lists};
 use crate::string::String;
 use crate::vec::Vec;
-
-/// A reader that takes many bytes at a time from another.
-pub struct BufReader<R> {
-    inner: R,
-    /// The unread bytes are those from `start` to `end`.
-    storage: Vec<u8>,
-    start: usize,
-    end: usize,
-    ghost in_order: { start ≤ end × end ≤ length storage },
 }
-
-impl<R> Model for BufReader<R> {
-    ghost Value = { specs.buffers.Reader R };
-
-    ghost BufReader = {
-        λ inner storage start end. record {
-          inner = inner;
-          behind = take start storage;
-          unread = drop start (take end storage);
-          capacity = length storage;
-        }
-    };
 }
-
-unsafe impl<level m, #[may_dangle] R: Drop<m>> Drop<m> for BufReader<R> {
-    ghost dropped = { λ it. R-Drop.dropped it.inner };
-
-    #[inline]
-    fn drop(&mut self);
 }
-
-impl<R: Read> BufReader<R> {
-    pub fn new(inner: R) -> BufReader<R>
-        ensures { result ≡ record { inner = inner; behind = []; unread = []; capacity = 8192 } }
-        total_if { ⊤ }
-        panics_only_if { ⊥ }
-    {
-        BufReader::with_capacity(DEFAULT_CAPACITY, inner)
-    }
-
-    pub fn with_capacity(capacity: usize, inner: R) -> BufReader<R>
-        ensures { result ≡ record { inner = inner; behind = []; unread = []; capacity = capacity } }
-        total_if { ⊤ }
-        panics_only_if { ⊥ }
-    {
-        BufReader {
-            inner,
-            storage: Vec::zeroed(capacity),
-            start: 0,
-            end: 0,
-        }
-    }
 }
-
-impl<R> BufReader<R> {
-    /// What has been taken and not yet read.
-    #[inline]
-    pub fn buffer(&self) -> &[u8]
-        ensures { result.now ≡ self.now.unread }
-    {
-        self.storage
-            .as_slice()
-            .split_at(self.end)
-            .0
-            .split_at(self.start)
-            .1
-    }
-
-    pub fn capacity(&self) -> usize
-        ensures { result ≡ self.now.capacity }
-    {
-        self.storage.len()
-    }
-
-    pub fn get_ref(&self) -> &R
-        ensures { result.now ≡ self.now.inner }
-    {
-        &self.inner
-    }
-
-    pub fn get_mut(&mut self) -> &mut R
-        ensures before { result.old ≡ self.old.inner }
-        ensures after { self.new ≡ record self.old { inner = result.new } }
-    {
-        &mut self.inner
-    }
-
-    /// This loses the buffered bytes.
-    pub fn into_inner(self) -> R
-        ensures { result ≡ self.inner }
-    {
-        let BufReader {
-            inner,
-            storage: _storage,
-            start: _,
-            end: _,
-        } = self;
-        inner
-    }
-
-    #[inline]
-    fn unread(&self) -> usize
-        ensures { result ≡ length self.now.unread }
-    {
-        self.end - self.start
-    }
-
-    #[inline]
-    fn skip(&mut self, count: usize)
-        ensures { self.new ≡ specs.buffers.consumed self.old count }
-    {
-        let left = excess(self.unread(), count);
-        self.start = self.end - left;
-    }
-
-    #[inline]
-    fn start(&self) -> usize
-        ensures { result ≡ length self.now.behind }
-    {
-        self.start
-    }
-
-    /// `skip`, for a caller that read the start before it copied. So a loop needn't wait to read it again.
-    #[inline]
-    fn skip_from(&mut self, start: usize, count: usize)
-        requires { (start ≡ length self.old.behind) × count ≤ length self.old.unread }
-        ensures { self.new ≡ specs.buffers.consumed self.old count }
-    {
-        let place = &mut self.start;
-        *place = start + count;
-    }
-
-    fn discard(&mut self)
-        ensures { self.new ≡ specs.buffers.holding self.old self.old.inner [] }
-    {
-        self.start = 0;
-        self.end = 0;
-    }
 }
-
-impl<R: Seek> BufReader<R> {
-    /// Unlike `seek`, this keeps the buffer if the new position is in it.
-    pub fn seek_relative(&mut self, offset: i64) -> Result<()>
-        ensures { specs.buffers.MovesBy R-Seek.seek_gives self.old offset result self.new }
-    {
-        let distance = offset.unsigned_abs();
-        if offset < 0 && distance <= widen(self.start) {
-            self.start -= distance as usize;
-            return Ok(());
-        }
-        if offset >= 0 && distance <= widen(self.unread()) {
-            self.skip(distance as usize);
-            return Ok(());
-        }
-        self.go_to(SeekFrom::Current(offset))
-    }
-
-    fn go_to(&mut self, position: SeekFrom) -> Result<()>
-        ensures {
-            specs.seeking.GoesTo (specs.buffers.SeeksBuffered R-Seek.seek_gives) position self.old result self.new
-        }
-    {
-        self.seek(position)?;
-        Ok(())
-    }
-
-    fn seek_inside(&mut self, position: SeekFrom) -> Result<u64>
-        ensures { specs.buffers.SeeksInside R-Seek.seek_gives position self.old result self.new }
-    {
-        let reached = self.inner.seek(position)?;
-        self.discard();
-        Ok(reached)
-    }
 }
-
-impl<R: Read> BufReader<R> {
-    /// A large read skips the buffer, which is empty.
-    #[inline(never)]
-    fn read_more(&mut self, buffer: &mut [u8]) -> Result<usize>
-        requires { self.old.unread ≡ [] }
-        ensures { specs.buffers.ReadsBuffered R-Read.read_gives self.old buffer.old buffer.new result self.new }
-        total_if { specs.ending.Ends (R-Read.read-total_if this-call) }
-        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
-    {
-        if buffer.len() >= self.capacity() {
-            self.discard();
-            return self.inner.read(buffer);
-        }
-        let count = copy_start(self.fill_buf()?, buffer);
-        self.consume(count);
-        Ok(count)
-    }
 }
-
-impl<R: Read> Read for BufReader<R> {
-    ghost read_gives = { specs.buffers.ReadsBuffered R-Read.read_gives };
-
-    ghost read_to_end_gives = { specs.buffers.EmptiesBuffered R-Read.read_to_end_gives };
-
-    ghost read_to_string_gives = { specs.buffers.EmptiesBufferedText R-Read.read_to_end_gives };
-
-    ghost read_exact_gives = { specs.streams.ReadsExact (specs.buffers.ReadsBuffered R-Read.read_gives) };
-
-    #[inline]
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize>
-        total_if { specs.ending.Ends (R-Read.read-total_if this-call) }
-        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
-    {
-        if self.unread() == 0 {
-            return self.read_more(buffer);
-        }
-        let start = self.start();
-        let count = copy_start(self.buffer(), buffer);
-        self.skip_from(start, count);
-        Ok(count)
-    }
-
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> Result<usize>
-        total_if { specs.ending.Ends (R-Read.read_to_end-total_if this-call) }
-        panics_only_if {
-            specs.ending.AppendsPanic R-Read.read_to_end_gives (R-Read.read_to_end-allows this-call)
-        }
-    {
-        let buffered = self.unread();
-        Vec::extend_from_bytes(bytes, self.buffer());
-        self.discard();
-        let more = self.get_mut().read_to_end(bytes)?;
-        core::assert!(more <= bytes.len());
-        Ok(buffered + more)
-    }
-
-    /// On an error, only an empty text keeps what was read so far.
-    fn read_to_string(&mut self, text: &mut String) -> Result<usize>
-        total_if { specs.ending.Ends (R-Read.read_to_end-total_if this-call) }
-        panics_only_if {
-            specs.ending.AppendsPanic R-Read.read_to_end_gives (R-Read.read_to_end-allows this-call)
-        }
-    {
-        let mut bytes = Vec::new();
-        let answer = self.read_to_end(&mut bytes);
-        if answer.is_err() && !text.is_empty() {
-            return answer;
-        }
-        append_owned_text(text, bytes, answer)
-    }
-
-    #[inline]
-    #[partial]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> Result<()>
-        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
-    {
-        let (start, buffered, count) = (self.start(), self.buffer(), buffer.len());
-        if buffered.len() < count {
-            return fill_by_reading(self, buffer);
-        }
-        buffer.copy_from_slice(buffered.split_at(count).0);
-        self.skip_from(start, count);
-        Ok(())
-    }
-
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> Result<usize>
-        total_if {
-            specs.ending.Ends (R-Read.read-total_if this-call)
-            × specs.ending.Ends (R-Read.read_vectored-total_if this-call)
-        }
-        panics_only_if {
-            specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call)
-            ⊎ specs.ending.Panics (R-Read.read_vectored-allows this-call)
-        }
-    {
-        if self.unread() == 0 && lists::total_room(buffers) >= self.capacity() {
-            self.discard();
-            return self.get_mut().read_vectored(buffers);
-        }
-        let count = self.fill_buf()?.read_vectored(buffers)?;
-        self.skip(count);
-        Ok(count)
-    }
 }
-
-impl<R: Read> BufRead for BufReader<R> {
-    ghost fill_buf_gives = { specs.buffers.Refills R-Read.read_gives };
-
-    ghost consume_gives = { specs.buffers.Consumes };
-
-    ghost read_until_gives = {
-        specs.streams.ReadsUntil (specs.buffers.Refills R-Read.read_gives)
-          (specs.buffers.Consumes)
-    };
-
-    ghost skip_until_gives = {
-        specs.streams.SkipsUntil (specs.buffers.Refills R-Read.read_gives)
-          (specs.buffers.Consumes)
-    };
-
-    ghost read_line_gives = {
-        specs.streams.AsText (
-          specs.streams.ReadsUntil (specs.buffers.Refills R-Read.read_gives)
-            (specs.buffers.Consumes) 10)
-    };
-
-    #[partial]
-    fn read_until(&mut self, delimiter: u8, bytes: &mut Vec<u8>) -> Result<usize>
-        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
-    {
-        append_until(self, delimiter, bytes)
-    }
-
-    #[partial]
-    fn skip_until(&mut self, delimiter: u8) -> Result<usize> {
-        skip_past(self, delimiter)
-    }
-
-    #[partial]
-    fn read_line(&mut self, text: &mut String) -> Result<usize>
-        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
-    {
-        append_line(self, text)
-    }
-
-    fn fill_buf(&mut self) -> Result<&[u8]>
-        total_if { specs.ending.Ends (R-Read.read-total_if this-call) }
-        panics_only_if { specs.ending.ReadsPanic R-Read.read_gives (R-Read.read-allows this-call) }
-    {
-        if self.unread() == 0 {
-            self.start = 0;
-            self.end = 0;
-            let count = self.inner.read(self.storage.as_mut_slice())?;
-            core::assert!(count <= self.storage.len());
-            self.end = count;
-        }
-        Ok(self.buffer())
-    }
-
-    fn consume(&mut self, count: usize)
-        total_if { ⊤ }
-        panics_only_if { ⊥ }
-    {
-        self.skip(count);
-    }
 }
-
-/// A position is that of the next unread byte, and not the inner reader's.
-impl<R: Seek> Seek for BufReader<R> {
-    ghost seek_gives = { specs.buffers.SeeksBuffered R-Seek.seek_gives };
-
-    ghost rewind_gives = { specs.seeking.Rewinds (specs.buffers.SeeksBuffered R-Seek.seek_gives) };
-
-    ghost stream_position_gives = { specs.buffers.TellsBuffered R-Seek.stream_position_gives };
-
-    ghost seek_relative_gives = { specs.buffers.MovesBy R-Seek.seek_gives };
-
-    fn seek(&mut self, position: SeekFrom) -> Result<u64> {
-        let SeekFrom::Current(offset) = position else {
-            return self.seek_inside(position)
-        };
-        let ahead = self.buffer().len() as i64;
-        if offset >= i64::MIN + ahead {
-            return self.seek_inside(SeekFrom::Current(offset - ahead));
-        }
-        self.seek_inside(SeekFrom::Current(0 - ahead))?;
-        self.seek_inside(position)
-    }
-
-    fn rewind(&mut self) -> Result<()> {
-        self.seek(SeekFrom::Start(0))?;
-        Ok(())
-    }
-
-    /// It panics if the inner reader's position is less than the buffered count.
-    fn stream_position(&mut self) -> Result<u64>
-        total_if { (inner : _) → R-Seek.stream_position-total_if this-call inner }
-        panics_only_if { ⊤ }
-    {
-        let (inside, unread) = (self.inner.stream_position()?, widen(self.unread()));
-        core::assert!(unread <= inside);
-        Ok(inside - unread)
-    }
-
-    fn seek_relative(&mut self, offset: i64) -> Result<()> {
-        BufReader::seek_relative(self, offset)
-    }
 }
-
-impl<R: Debug> Debug for BufReader<R> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let usage = Usage(self.unread(), self.capacity());
-        f.debug_struct("BufReader")
-            .field("reader", &self.inner)
-            .field("buffer", &usage)
-            .finish()
-    }
 }
-
-/// How many bytes a buffer has, and its capacity.
-#[derive(Clone, Copy)]
-pub(super) struct Usage(pub(super) usize, pub(super) usize);
-
-impl Debug for Usage {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Debug::fmt(&self.0, f)?;
-        f.write_str("/")?;
-        Debug::fmt(&self.1, f)
-    }
 }

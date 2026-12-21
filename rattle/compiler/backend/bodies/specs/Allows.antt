@@ -1,22 +1,11 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use
+
     Allowance, allocations, fallible_allocations, no_more, unrestricted
-from std.List use List, [], ◌∷◌
-
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("bodies::Bodies::impl-Drop::drop", fallible_allocations),
   ("bodies::Declared::impl-Drop::drop", fallible_allocations),
   ("bodies::Defined::impl-Drop::drop", fallible_allocations),
-  ("bodies::Source::impl-Drop::drop", fallible_allocations),
-  ("bodies::Visible::impl-Clone::clone", no_more),
   ("bodies::impl-Bodies", no_more),
   ("bodies::impl-Bodies::export", allocations),
   ("bodies::impl-Bodies::into_items", allocations),
@@ -25,32 +14,34 @@ allowances = [
   ("bodies::impl-Bodies::summarized", allocations),
   ("bodies::impl-Bodies::undefined", allocations),
   ("bodies::impl-Bodies::with_linked", fallible_allocations),
+  ("bodies::Source::impl-Drop::drop", fallible_allocations),
+  ("bodies::Visible::impl-Clone::clone", no_more),
   ("changes::Change::impl-Clone::clone", no_more),
   ("chosen::load_chosen", unrestricted),
   ("declarations::impl-Declarations::items", no_more),
   ("declarations::impl-Declarations::limits", no_more),
   ("declarations::impl-Declarations::list", no_more),
+  ("directory::choice::Choice::impl-Drop::drop", fallible_allocations),
   ("directory::Excerpt::impl-Drop::drop", fallible_allocations),
   ("directory::Piece::impl-Clone::clone", no_more),
   ("directory::Rows::impl-Drop::drop", fallible_allocations),
-  ("directory::choice::Choice::impl-Drop::drop", fallible_allocations),
   ("foreign::Foreign::impl-Drop::drop", fallible_allocations),
   ("foreign::impl-Foreign", no_more),
   ("layouts::impl-StoredUnit::declarations", no_more),
   ("layouts::impl-StoredUnit::functions", no_more),
   ("layouts::shelf::Chunk::impl-Drop::drop", fallible_allocations),
+  ("layouts::shelf::impl-Drop-for-Shelved-a-T::drop", no_more),
   ("layouts::shelf::Label::impl-Drop::drop", fallible_allocations),
   ("layouts::shelf::Loaded::impl-Drop::drop", no_more),
   ("layouts::shelf::Place::impl-Drop::drop", no_more),
-  ("layouts::shelf::impl-Drop-for-Shelved-a-T::drop", no_more),
   ("left_alone::LeftAlone::impl-Clone::clone", no_more),
-  ("library::Lent::impl-Clone::clone", no_more),
   ("library::impl-Lent-l::declarations", no_more),
   ("library::impl-Library-l::declarations", no_more),
+  ("library::Lent::impl-Clone::clone", no_more),
   ("naming::Naming::impl-Drop::drop", fallible_allocations),
-  ("reached::LoadError::impl-Drop::drop", fallible_allocations),
   ("reached::impl-Walk-a::into_loaded", fallible_allocations),
   ("reached::load_reached_in", unrestricted),
+  ("reached::LoadError::impl-Drop::drop", fallible_allocations),
   ("reader::Reader::impl-Clone::clone", no_more),
   ("stored::impl-StoredBodies", no_more),
   ("summary::Around::impl-Clone::clone", no_more),
@@ -58,4 +49,13 @@ allowances = [
   ("summary::Hint::impl-Clone::clone", no_more),
   ("summary::Hint::impl-PartialEq::eq", no_more),
   ("summary::Summary::impl-Drop::drop", fallible_allocations),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

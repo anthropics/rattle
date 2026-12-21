@@ -1,8 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+        lets = λ o other fits. covered o (is_kept_to other (inl (record { fits = fits })));
+      (record {
+      refl
+      })
+    (wanted : Wanted) → AreCovered (only_allocations {𝓁}) wanted.may → MayAllocate wanted.may
+    may_allocate {own = allocations} wanted
+-- Copyright 2026 Anthropic PBC
 -- For a proof by hand of a `spec` whose limit is `only_allocations`.
-mod Allocating {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+allocating_by wanted covered =
 from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use may_allocate
 from Rattle.core.specs.Unsafe.Allocating {𝓁} use MayAllocate
 from Rattle.std.specs.Concurrency.Mutex use only_allocations
@@ -12,12 +19,5 @@ from RattleSpecs.Tables use AreCovered
 from RattleStatements.Proofs.Allowances {𝓁} use is_kept_to
 from std.Logic use inl
 from std.Path use refl
-
+mod Allocating {𝓁} where
 pub allocating_by :
-    (wanted : Wanted) → AreCovered (only_allocations {𝓁}) wanted.may → MayAllocate wanted.may
-allocating_by wanted covered =
-    may_allocate {own = allocations} wanted
-      (record {
-        lets = λ o other fits. covered o (is_kept_to other (inl (record { fits = fits })));
-      })
-      refl

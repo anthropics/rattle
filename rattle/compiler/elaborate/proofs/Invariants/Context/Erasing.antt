@@ -1,25 +1,25 @@
+
+
+
+      Extends now.self-initial.old.types now.self.old.types
+      × All (λ it. HasTy now.self.old.types it.0) now.later;
+      × HasTy now.self.old.types now.next.0
+      λ now. HasTys now.types.now now.left.now × All (λ it. HasTy now.types.now it.0) now.later.old;
+    context-erasing-impl-Context-newly_erased-given {0}
+    context-erasing-impl-Context-newly_erased-given, context-erasing-write_or_wait-given
+  loop-left =
+  loop-self = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Erasing {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub context-erasing-impl-Context-newly_erased :
+abbrev pub context-erasing-write_or_wait : context-erasing-write_or_wait-given {0}
+context-erasing-impl-Context-newly_erased = record {
+context-erasing-write_or_wait = record {
 from Prim.Native.Nat use ◌-◌
 from Rattle.elaborate.crate.given {𝓁} use
-    context-erasing-impl-Context-newly_erased-given, context-erasing-write_or_wait-given
 from Rattle.elaborate.specs.Internal.Typing use Extends, HasTy, HasTys
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Quantifiers use All
-
-abbrev pub context-erasing-impl-Context-newly_erased :
-    context-erasing-impl-Context-newly_erased-given {0}
-context-erasing-impl-Context-newly_erased = record {
-  loop-self = λ now.
-      Extends now.self-initial.old.types now.self.old.types
-      × HasTy now.self.old.types now.next.0
-      × All (λ it. HasTy now.self.old.types it.0) now.later;
+mod Erasing {𝓁} ⦃this_target : ThisTarget⦄ where
 }
-
-abbrev pub context-erasing-write_or_wait : context-erasing-write_or_wait-given {0}
-context-erasing-write_or_wait = record {
-  loop-left =
-      λ now. HasTys now.types.now now.left.now × All (λ it. HasTy now.types.now it.0) now.later.old;
 }

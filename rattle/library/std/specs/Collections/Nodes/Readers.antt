@@ -1,7 +1,41 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+        a_field (λ m. map child (unlisted m)) λ children. making (node entries children))
+      a_field read_row λ entries.
+      let middle = within (read_map (field 1 m)) (number_in 0 (field 2 m)) (number_in 0 (field 3 m)) in
+      let root = tree (field 0 m) in
+      read_run key value (field 0 m) ++ (middle ++ read_run key value (field 4 m))
+      record { entries = root.all; len = number_in 1 m; rank = root.rank; shape = shape_of root }
+    run (map key (unlisted (field 0 m))) (map value (unlisted (field 1 m))) (number_in 2 m)
+  abbrev pub one_level : (child : Model → Node K V) → Cases (Node K V)
+  abbrev pub read_entries : (key : Model → K) (value : Model → V) → Model → List (K × V)
+  abbrev pub read_map : Model → RawMap K V
+  abbrev pub read_node : Model → Node K V
+  abbrev pub read_row : Model → List (K × V)
+  one_level child = last_case (
+  read_entries key value m =
+  read_map m =
+  read_node = recursively (node [] []) one_level
+  read_row m = entries_in (decode (λ _. key) (λ _. value) π (field 0 m)) (number_in 1 m)
+-- Copyright 2026 Anthropic PBC
 -- Reading the models of a tree and of a walk, as a clause does.
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub field : (index : ℕ) → Model → Model
+abbrev pub number_in : (index : ℕ) → Model → ℕ
+abbrev pub read_run : {K V : Type 0} (key : Model → K) (value : Model → V) → Model → List (K × V)
+abbrev pub read_walk : (tree : Model → Node Model Model) → Model → List (Model × Model)
+abbrev pub unread : Model → Model
+field (suc index) m = field index (right_of m)
+field zero m = left_of (right_of m)
 from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.std.specs.Collections.Nodes use Node, node, shape_of
 from Rattle.std.specs.Collections.Nodes.Gaps use run
@@ -12,43 +46,9 @@ from RattleDescriptions.Reader use Cases, a_field, last_case, making, recursivel
 from RattleOwnership.Ends use Ends
 from RattleOwnership.Model use Model, left_of, number_of, right_of, unlisted
 from std.List use List, [], map, ◌++◌
-
-abbrev pub unread : Model → Model
-unread m = m
-
-abbrev pub field : (index : ℕ) → Model → Model
-field zero m = left_of (right_of m)
-field (suc index) m = field index (right_of m)
-
-abbrev pub number_in : (index : ℕ) → Model → ℕ
-number_in index m = number_of (field index m)
-
-abbrev pub read_run : {K V : Type 0} (key : Model → K) (value : Model → V) → Model → List (K × V)
-read_run key value m =
-    run (map key (unlisted (field 0 m))) (map value (unlisted (field 1 m))) (number_in 2 m)
-
-mod _ {K V : Type 0} (π : Ends) (key : Model → K) (value : Model → V) where
-  abbrev pub read_row : Model → List (K × V)
-  read_row m = entries_in (decode (λ _. key) (λ _. value) π (field 0 m)) (number_in 1 m)
-
-  abbrev pub one_level : (child : Model → Node K V) → Cases (Node K V)
-  one_level child = last_case (
-      a_field read_row λ entries.
-        a_field (λ m. map child (unlisted m)) λ children. making (node entries children))
-
-  abbrev pub read_node : Model → Node K V
-  read_node = recursively (node [] []) one_level
-
 mod _ {K V : Type 0} (tree : Model → Node K V) where
-  abbrev pub read_map : Model → RawMap K V
-  read_map m =
-      let root = tree (field 0 m) in
-      record { entries = root.all; len = number_in 1 m; rank = root.rank; shape = shape_of root }
-
-  abbrev pub read_entries : (key : Model → K) (value : Model → V) → Model → List (K × V)
-  read_entries key value m =
-      let middle = within (read_map (field 1 m)) (number_in 0 (field 2 m)) (number_in 0 (field 3 m)) in
-      read_run key value (field 0 m) ++ (middle ++ read_run key value (field 4 m))
-
-abbrev pub read_walk : (tree : Model → Node Model Model) → Model → List (Model × Model)
+mod _ {K V : Type 0} (π : Ends) (key : Model → K) (value : Model → V) where
+number_in index m = number_of (field index m)
+read_run key value m =
 read_walk tree = read_entries tree unread unread
+unread m = m

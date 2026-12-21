@@ -1,54 +1,54 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "refused",
- "row": "21.2.8",
- "derivation": "Split of argument 3, ind: the call descends there. Its text writes suc a at column 1, so e₀ = a and Σ = a b, a final segment, whole. ps = b, and b is inside the reach: it does not live before a.",
- "term_by": "none",
- "refusal": {
-  "variant": "ParametersInTheReach",
-  "rule": "11.5, premise 1",
-  "premise": "ps lives before the reach's first entry e₀",
-  "fields": {
-   "y": {
-    "name": null,
-    "position": 3
-   },
-   "e0": {
-    "name": "a",
-    "position": 1,
-    "why": {
+      1
      "by": "the call's text",
      "call": "f (suc a) b t",
      "clause": 2,
-     "place": [
-      1
-     ]
-    }
-   },
-   "parameter_position": 1,
-   "not_before": {
-    "asked": "Value",
-    "value": "b",
-    "type": "ℕ",
-    "w": "a",
-    "first": {
      "name": "b",
+     "place": [
      "position": 2
-    },
+     ]
+    "asked": "Value",
+    "first": {
+    "name": "a",
+    "name": null,
+    "position": 1,
+    "position": 3
     "rule": "11.5, 1"
-   }
-  },
-  "kind": "NotStructural",
-  "code": "match-parameter-depends-on-what-the-recursion-generalizes"
- },
- "remedy": {
-  "what": "declare b before a",
-  "argument_to_move": {
+    "type": "ℕ",
+    "value": "b",
+    "w": "a",
+    "why": {
+    }
+    },
+   "e0": {
    "name": "b",
+   "not_before": {
+   "parameter_position": 1,
    "position": 2
-  },
+   "y": {
+   }
+   },
+   },
+  "argument_to_move": {
+  "code": "match-parameter-depends-on-what-the-recursion-generalizes"
+  "f"
+  "fields": {
   "fixture": "R.21.2.8-parameter-in-the-reach.remedy"
+  "kind": "NotStructural",
+  "premise": "ps lives before the reach's first entry e₀",
+  "rule": "11.5, premise 1",
+  "variant": "ParametersInTheReach",
+  "what": "declare b before a",
+  },
+  },
+ "derivation": "Split of argument 3, ind: the call descends there. Its text writes suc a at column 1, so e₀ = a and Σ = a b, a final segment, whole. ps = b, and b is inside the reach: it does not live before a.",
+ "functions": [
+ "refusal": {
+ "remedy": {
+ "row": "21.2.8",
+ "term_by": "none",
+ "verdict": "refused",
+ ],
  }
+ },
+{
 }

@@ -1,22 +1,22 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- The exit of a `?`.
 
-from RattleGenerated.Prelude use Err, Ok, Result
-from RattleLemmas.Results use IsErrAnd, OnOk
-from std.Path use ap, ◌≡◌
 
-pub fails_with : {T E : Type 0} (result : Result T E) (error : E)
-    → IsErrAnd result (λ it. it ≡ error)
-    → result ≡ Err error
-fails_with (Ok _) _ impossible = absurd impossible
-fails_with (Err _) _ same = ap Err same
 
-pub on_ok_both : {T E P Q R : Type 0} (result : Result T E)
     → (P → Q → R)
+    → IsErrAnd result (λ it. it ≡ error)
     → OnOk result P
     → OnOk result Q
     → OnOk result R
-on_ok_both (Ok _) both = both
+    → result ≡ Err error
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- The exit of a `?`.
+fails_with (Err _) _ same = ap Err same
+fails_with (Ok _) _ impossible = absurd impossible
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleLemmas.Results use IsErrAnd, OnOk
+from std.Path use ap, ◌≡◌
 on_ok_both (Err _) _ = λ _ _. tt
+on_ok_both (Ok _) both = both
+pub fails_with : {T E : Type 0} (result : Result T E) (error : E)
+pub on_ok_both : {T E P Q R : Type 0} (result : Result T E)

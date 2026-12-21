@@ -1,1178 +1,1178 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            | none ↦ sym (bot-inf-eq (Option.elim ⊥ₒ ⊥ₒ ⟦ f ⟧))
+                            | none ↦ sym (inf-bot-eq (Option.elim (↑⊥ a) ⊥ₒ ⟦ f ⟧))
+                            | none ↦ sym (sup-top-eq (Option.elim (↑⊤ a) ⊤ ⟦ f ⟧))
+                            | none ↦ sym (top-sup-eq (Option.elim ⊤ ⊤ ⟦ f ⟧))
+                            | some b ↦ map-inf' f a b
+                            | some b ↦ map-sup' f a b
+                            | some b ↦ sym (bot-inf-eq (Option.elim (↑⊥ b) ⊥ₒ ⟦ f ⟧))
+                            | some b ↦ sym (top-sup-eq (Option.elim (↑⊤ b) ⊤ ⟦ f ⟧))
+                          ]
+                          ]
+                          ]
+                          ]
+                          Option.elim (none ⊓ b) ⊥ₒ ⟦ f ⟧
+                          Option.elim (none ⊔ b) ⊤ ⟦ f ⟧
+                          Option.elim (some a ⊓ b) ⊥ₒ ⟦ f ⟧
+                          Option.elim (some a ⊔ b) ⊤ ⟦ f ⟧
+                          ≡ Option.elim (some a) ⊤ ⟦ f ⟧ ⊔ Option.elim b ⊤ ⟦ f ⟧) [
+                          ≡ Option.elim (some a) ⊥ₒ ⟦ f ⟧ ⊓ Option.elim b ⊥ₒ ⟦ f ⟧) [
+                          ≡ Option.elim none ⊤ ⟦ f ⟧ ⊔ Option.elim b ⊤ ⟦ f ⟧) [
+                          ≡ Option.elim none ⊥ₒ ⟦ f ⟧ ⊓ Option.elim b ⊥ₒ ⟦ f ⟧) [
+                        as (λ b.
+                        as (λ b.
+                        as (λ b.
+                        as (λ b.
+                      (Iff.trans Subtype.coe-le-coe (Iff.symm coe-le-coe)))
+                      elim b
+                      elim b
+                      elim b
+                      elim b
+                      λ h. absurd (not-top-le-coe y h)))
+                    (λ h. absurd (dec {P = y.0 ≢ ⊤} y.1 (Root.top-le_iff.0 h)),
+                    simp (map-coe, untop_d-coe)
+                    untop_d ⊤ (map (λ a. a.0) a) ≤ untop_d ⊤ (map (λ a. a.0) (↑⊤ y)) ↔ a ≤ ↑⊤ y}
+                  (simp (map-top, untop_d-top, map-coe, untop_d-coe)
+                  (λ h. absurd (nb x (Root.le-bot_iff.0 h)), λ h. absurd (not-coe-le-bot x h)))
+                  (λ x.
+                  a)
+                  {C = λ a.
+                  | none ↦
+                  | none ↦
+                  | some a ↦
+                  | some a ↦
+                (OrderDual.of_dual· a))
+                (OrderDual.of_dual· a)))
+                (OrderDual.of_dual· a)))
+                (rec_bot_coe ⊤ (λ a. ↑⊤ (OrderDual.of_dual· a)) a)))
+                (rec_top_coe {C = λ _. WithBot α} ⊥ₒ (λ a. ↑⊥ OrderDual.of_dual· a) a))
+                (rec_top_coe ⊥ₒ (λ a. ↑⊥ (OrderDual.of_dual· a)) a)))
+                (rw (fc x, fb)
+                (λ a. ↑⊤ (OrderDual.to_dual· a))
+                (λ a. ↑⊥ (OrderDual.to_dual· a))
+                (λ h. in_eq (rw (dite-eq_left h, map-top, untop_d-top) (sym (out_eq h))))
+                ]);
+                ]);
+                coe-le-coe)
+                le-bot_iff, ↔-false coe-ne-bot)
+                Option.elim (a ⊓ b) ⊥ₒ ⟦ f ⟧ ≡ Option.elim a ⊥ₒ ⟦ f ⟧ ⊓ Option.elim b ⊥ₒ ⟦ f ⟧) [
+                Option.elim (a ⊔ b) ⊤ ⟦ f ⟧ ≡ Option.elim a ⊤ ⟦ f ⟧ ⊔ Option.elim b ⊤ ⟦ f ⟧) [
+                Option.elim (a ⊔ b) ⊥ₒ ⟦ f ⟧ ≡ᵖ Option.elim a ⊥ₒ ⟦ f ⟧ ⊔ Option.elim b ⊥ₒ ⟦ f ⟧)
+                rec_top_coe
+                λ n. in_eq (rw (dite-eq_right n, map-coe, untop_d-coe) refl));
+                λ x. in_eq (rw (map-coe, untop_d-coe, dite-eq_right (out_not x.1)) refl)))
+                λ y. rw (fc x, fc y) (Iff.trans Subtype.coe-le-coe (Iff.symm coe-le-coe))
+                ≤ rec_top_coe {C = λ _. WithBot α} ⊥ₒ (λ a. ↑⊥ (⟦ OrderDual.of_dual {α = α} ⟧ a)) a
+              (Iff.symm coe-le-coe)
+              (OrderDual.of_dual· a)
+              (simp (map-top, untop_d-top) (λ _. le-top, λ _. le-top))
+              (unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) x) ≡ᵖ ⊥ₒ)
+              (WithBot.rec_bot_coe {C = λ _. WithTop (α ᵒᵈ)} ⊤
+              (WithTop.rec_top_coe {C = λ _. WithBot (α ᵒᵈ)} ⊥ₒ
+              (λ _. in_eq (sym (sup-bot-eq _))) f.map_sup'';
+              (λ _. ⊥ₒ)
+              (λ a b.
+              (λ a. ↑⊤ (OrderDual.of_dual· a))
+              (λ a. ↑⊥ (OrderDual.of_dual· a))
+              (λ h. ↑⊥ (unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) x), h))
+              (λ y.
+              a b (λ _. in_eq (sym (bot-sup-eq _))) (λ _. in_eq (sym (bot-sup-eq _)))
+              as (λ a.
+              as (λ a.
+              b;
+              by_em (El (a ≡ᵖ ⊤))
+              OrderDual.to_dual·
+              rec_bot_coe
+              rec_top_coe (in_eq (rw (map-top, untop_d-top, dite-eq_left in_refl) refl))
+              WithBot.rec_bot_coe {C = λ _. WithTop (α ᵒᵈ)} ⊤ (λ a. ↑⊤ OrderDual.to_dual· a)
+              WithBot.some WithTop.map in
+              {C = λ b. untop_d ⊤ (map (λ a. a.0) a) ≤ untop_d ⊤ (map (λ a. a.0) b) ↔ a ≤ b}
+              λ h. absurd (coe-ne-top (top-le_iff.0 h)))
+              λ n. in_eq (rw (dite-eq_right n, fc) refl));
+              ↔ a ≤ b
+              ↔_refl
+              ↔_refl
+              ≤ unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) b)
+            (elim a
+            (elim a
+            (in_all (
+            (in_all to_dual_bot_equiv-left_inv) (in_all to_dual_bot_equiv-right_inv);
+            (in_all λ a.
+            (OrderDual.of_dual· (OrderDual.to_dual·
+            (OrderDual.of_dual· (OrderDual.to_dual·
+            (sym (WithTop.map-comp-map {α = α} {γ = γ} _ _))
+            (λ _. in_eq (sym (inf-top-eq _))) f.map_inf'';
+            (λ a b. Option.elim (a ⊓ b) ⊤ ⟦ f ⟧ ≡ᵖ Option.elim a ⊤ ⟦ f ⟧ ⊓ Option.elim b ⊤ ⟦ f ⟧) a
+            (λ a.
+            (λ a.
+            (λ a. ↑⊤ (OrderDual.to_dual· a))
+            (λ a. ↑⊥ (OrderDual.to_dual· a))
+            (λ h. absurd (WithBot.coe-ne-bot (WithBot.le-bot_iff.0 h)),
+            b (λ _. in_eq (sym (top-inf-eq _))) (λ _. in_eq (sym (top-inf-eq _)))
+            by_em (El (a ≡ᵖ ⊥ₒ)) (λ h. in_eq (rw (dite-eq_left h, fb) (sym (out_eq h))))
+            Iff.trans (Iff.trans WithBot.coe-le-coe OrderDual.of_dual-le-of_dual)
+            in_refl;
+            rec_bot_coe {C = λ _. WithTop α} ⊤
+            rec_top_coe
+            rec_top_coe {C = λ _. WithBot α} ⊥ₒ
+            recode (InfHom.map-inf' (InfHom.with_bot' (to_inf_hom f)));
+            recode (InfHom.map-inf' (InfHom.with_top' (to_inf_hom f)).to_inf_hom);
+            simp (OrderDual.to_dual-le-to_dual, le-top, bot-le, logic) tt
+            simp (OrderDual.to_dual-le-to_dual, WithTop.coe-le-coe, OrderDual.of_dual-le-of_dual,
+            simp (OrderDual.to_dual-le-to_dual, WithTop.top-le_iff, ↔-false WithTop.coe-ne-top,
+            unfold DFunLike.coe with_bot SupHom.with_bot WithBot.map WithTop.some in in_refl;
+            unfold DFunLike.coe with_bot with_top SupHom.with_bot SupHom.with_top WithBot.map
+            unfold InfHom.with_bot' SupHom.with_bot' in
+            unfold InfHom.with_top' SupHom.with_top' in
+            with_bot-cases_pair
+            with_top_congr-left_inv with_top_congr-right_inv;
+            WithTop.rec_top_coe {C = λ _. WithBot (α ᵒᵈ)} ⊥ₒ (λ a. ↑⊥ OrderDual.to_dual· a)
+            λ _. simp (WithTop.map-map, WithBot.map-comp-map)
+            λ a. sym (WithBot.map-map _ _ a ∙ ap (λ h. WithBot.map h a) (WithTop.map-comp-map _ _))
+            λ x.
+            λ y. in_eq (rw (fc, dite-eq_right λ h. nb y (out_eq h)) refl)
+            → ((x : α ᵒᵈ) → f (mathlib.Prelude.Base.some x) ≡ g (mathlib.Prelude.Base.some x))
+            → (a : WithTop (α ᵒᵈ)) → f a ≡ g a
+            → f none ≡ g none
+            → rec_top_coe {C = λ _. WithBot α} ⊥ₒ (λ a. ↑⊥ (⟦ OrderDual.of_dual {α = α} ⟧ a)) b
+            → WithBot.map ⟦ f ⟧ (a ⊓ b) ≡ WithBot.map ⟦ f ⟧ a ⊓ WithBot.map ⟦ f ⟧ b
+            → WithBot.map ⟦ f ⟧ (a ⊔ b) ≡ WithBot.map ⟦ f ⟧ a ⊔ WithBot.map ⟦ f ⟧ b
+            → WithTop.map ⟦ f ⟧ (a ⊓ b) ≡ WithTop.map ⟦ f ⟧ a ⊓ WithTop.map ⟦ f ⟧ b
+            → WithTop.map ⟦ f ⟧ (a ⊔ b) ≡ WithTop.map ⟦ f ⟧ a ⊔ WithTop.map ⟦ f ⟧ b
+            ↔ a ≤ b
+            ≐ x
+          (a : WithBot (WithTop α)) → ⟦ with_bot_with_top ⟧ a ≡ WithBot.map (WithTop.map ⟦ f ⟧) a
+          (a : WithTop (WithBot α)) → ⟦ with_top_with_bot ⟧ a ≡ WithTop.map (WithBot.map ⟦ f ⟧) a
+          (BoundedLatticeHom.id (WithBot (WithTop α))) (simp (WithTop.map-id, WithBot.map-id))
+          (in_all li)
+          (in_all λ a.
+          (OrderEmbedding.with_top_map (to_order_embedding e)).map_rel_iff'';
+          BoundedLatticeHom (WithBot (WithTop α)) (WithBot (WithTop β))
+          BoundedLatticeHom (WithTop (WithBot α)) (WithTop (WithBot β))
+          BoundedLatticeHom.ext
+          BoundedLatticeHom.ext ⦃lα = _⦄ ⦃lβ = _⦄ ⦃oα = _⦄ ⦃oβ = _⦄
+          Equiv.mk
+          Equiv.mk (WithTop.map ⟦ e ⟧) (Equiv.inv_fun (Equiv.with_top_congr e.to_equiv))
+          Equiv.mk (λ a. untop_d ⊤ (map (λ a. a.0) a)) (λ a. dite (a ≡ᵖ ⊤) (λ _. ⊤) λ h. ↑⊤ (a, h))
+          Equiv.mk f g (in_all to_dual_top_equiv-left_inv) (in_all to_dual_top_equiv-right_inv);
+          in_eq
+          in_eq
+          Injective.unfold DFunLike.coe-Injective _ _
+          Injective.unfold DFunLike.coe-Injective _ _ (sym (WithBot.map-comp-map ⟦ g ⟧ ⟦ f ⟧))
+          rec_bot_coe (in_eq (rw (fb, dite-eq_left in_refl) refl))
+          rec_bot_coe (λ b. rw fb (λ _. bot-le, λ _. bot-le))
+          recode (InfHom.map-inf' (InfHom.with_bot (to_inf_hom f)));
+          recode (InfHom.map-inf' (InfHom.with_top (to_inf_hom f)).to_inf_hom);
+          SupHom.with_bot SupHom.with_top SupHom.comp
+          SupHom.with_top SupHom.comp
+          unfold DFunLike.coe in
+          unfold DFunLike.coe in λ _ _. WithBot.map-le_iff ⟦ f ⟧ λ a b. RelEmbedding.map-rel_iff f;
+          unfold DFunLike.coe InfHom.with_bot SupHom.with_bot in
+          unfold DFunLike.coe InfHom.with_top SupHom.with_top in
+          unfold DFunLike.coe OrderEmbedding.with_top_map to_order_embedding in
+          with_bot_with_top (comp f g)
+          with_top-cases_pair
+          with_top_with_bot (comp f g)
+          WithTop.map
+          WithTop.map
+          λ a b.
+          → ((x : α ᵒᵈ) → f (Root.some x) ≡ g (Root.some x))
+          → (a : WithBot (α ᵒᵈ)) → f a ≡ g a
+          → dite
+          → f none ≡ g none
+          → unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) (↑⊥ x)) ≡ x.0
+          → unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) a)
+          → ⟦ with_bot' f ⟧ a ≡ Option.elim (⇓ a) ⊥ₒ ⟦ f ⟧
+          → ⟦ with_top' f ⟧ a ≡ Option.elim (⇓ a) ⊤ ⟦ f ⟧
+          ≐ a
+          ≐ a
+          ≐ a
+          ≐ a
+          ≡ BoundedLatticeHom.comp (with_bot_with_top f) (with_bot_with_top g)
+          ≡ BoundedLatticeHom.comp (with_top_with_bot f) (with_top_with_bot g)
+          ≡ ↑⊤ (OrderDual.to_dual· a)
+          ≡ ↑⊥ (OrderDual.to_dual· a)
+        (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ) → ⟦ subtype_order_iso {α = α} ⟧ (↑⊥ a) ≡ a.0
+        (a : WithBot (WithTop α)) → ⟦ with_bot_with_top' ⟧ a ≡ Option.elim (⇓ a) ⊥ₒ ⟦ with_top' f ⟧
+        (a : WithTop (WithBot α)) → ⟦ with_top_with_bot' ⟧ a ≡ Option.elim (⇓ a) ⊤ ⟦ with_bot' f ⟧
+        (a : WithTop α)
+        (a : WithTop α)
+        (a b : WithBot α) → WithBot.map ⟦ f ⟧ (a ⊓ b) ≐ WithBot.map ⟦ f ⟧ a ⊓ WithBot.map ⟦ f ⟧ b
+        (a b : WithBot α) → WithBot.map ⟦ f ⟧ (a ⊔ b) ≐ WithBot.map ⟦ f ⟧ a ⊔ WithBot.map ⟦ f ⟧ b
+        (a b : WithTop α) → WithTop.map ⟦ f ⟧ (a ⊓ b) ≐ WithTop.map ⟦ f ⟧ a ⊓ WithTop.map ⟦ f ⟧ b
+        (a b : WithTop α) → WithTop.map ⟦ f ⟧ (a ⊔ b) ≐ WithTop.map ⟦ f ⟧ a ⊔ WithTop.map ⟦ f ⟧ b
+        (f : LatticeHom α β) where
+        (f : LatticeHom β γ) (g : LatticeHom α β) where
+        DFunLike.coe-Injective
+        DFunLike.coe-Injective
+        DFunLike.coe-Injective {α = WithTop (WithBot α)} {β = λ _. WithTop (WithBot α)}
+        Equiv.mk (λ a. unbot_d ⊥ₒ (map (λ a. a.0) a)) (λ a. dite (a ≡ᵖ ⊥ₒ) (λ _. ⊥ₒ) λ h. ↑⊥ (a, h))
+        f : WithBot (α ᵒᵈ) → WithTop α ᵒᵈ
+        f a = OrderDual.to_dual· (rec_bot_coe ⊤ (λ a. ↑⊤ OrderDual.of_dual· a) a)
+        g : WithTop α ᵒᵈ → WithBot (α ᵒᵈ)
+        g a =
+        go (Root.some a) (Root.some b) =
+        go (some a) (some b) = ap some (map-inf' f a b)
+        go (some a) (some b) = ap some (map-sup' f a b)
+        go (some a) (some b) = ap some (map-sup' f a b)
+        go (some a) none = refl
+        go (some a) none = refl
+        go (some a) none = refl
+        go (some x) (some y) = ap some (map-inf' f x y)
+        go (some x) none = refl
+        go : (a b : WithBot α)
+        go : (a b : WithBot α)
+        go : (a b : WithTop (α ᵒᵈ))
+        go : (a b : WithTop α)
+        go : (a b : WithTop α)
+        go a none = (λ _. le-top, λ _. bot-le)
+        go none (mathlib.Prelude.Base.some b) =
+        go none (some b) = refl
+        go none (some b) = refl
+        go none (some b) = refl
+        go none (some y) = refl
+        go none none = refl
+        go none none = refl
+        go none none = refl
+        go none none = refl
+        inj'' = WithBot.map-Injective (RelEmbedding.injective f);
+        inj'' = WithTop.map-Injective (RelEmbedding.injective f);
+        Injective.unfold BoundedLatticeHom.fun_like.coe_injective' (with_bot_with_top (id α))
+        k : (f g : WithTop (α ᵒᵈ) → WithBot α ᵒᵈ)
+        k f g p q (mathlib.Prelude.Base.some x) = q x
+        k f g p q none = p
+        LeftInverse (Equiv.inv_fun (Equiv.with_top_congr e.to_equiv)) (WithTop.map ⟦ e ⟧)
+        map_bot'' =
+        map_bot'' = unfold DFunLike.coe with_bot SupHom.with_bot WithBot.map in in_refl;
+        map_inf'' =
+        map_inf'' =
+        map_sup'' = recode (map-sup {α = WithBot α} {β = WithBot β} (SupHom.with_bot f.to_sup_hom));
+        map_sup'' = λ a b.
+        map_top'' =
+        map_top'' = in_refl;
+        out_eq (RelIso.to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq (Equiv.with_bot_congr_symm e.to_equiv))
+        out_eq (RelIso.to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq (Equiv.with_top_congr_symm e.to_equiv))
+        out_eq (RelIso.to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq Equiv.with_bot_congr_refl)
+        out_eq (RelIso.to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq Equiv.with_top_congr_refl)
+        rec_bot_coe some WithTop.some
+        rec_top_coe
+        rel (mathlib.Prelude.Base.some a) none =
+        rel (Root.some a) (Root.some b) =
+        rel : (a b : WithBot (α ᵒᵈ)) → f a ≤ f b ↔ a ≤ b
+        rel none (mathlib.Prelude.Base.some b) =
+        rel none none = simp (OrderDual.to_dual-le-to_dual, le-top, bot-le, logic) tt
+        RelIso.to_equiv-Injective
+        RelIso.to_equiv-Injective
+        RightInverse (Equiv.inv_fun (Equiv.with_top_congr e.to_equiv)) (WithTop.map ⟦ e ⟧)
+        SupHom.with_bot SupHom.with_top
+        to_dual_bot_equiv of_dual rec_top_coe
+        to_dual_top_equiv WithTop.rec_top_coe
+        to_fun = WithBot.map ⟦ f ⟧;
+        to_fun = WithTop.map ⟦ f ⟧;
+        to_fun = λ a. Option.elim a ⊥ₒ ⟦ f ⟧;
+        to_fun = ⟦ SupHom.with_bot f.to_sup_hom ⟧;
+        to_lattice_hom = with_bot (with_top f);
+        to_lattice_hom = with_top (with_bot f);
+        to_sup_hom = (SupHom.with_bot' f.to_sup_hom).to_sup_hom;
+        to_sup_hom = SupHom.with_top' f.to_sup_hom;
+        with_bot_congr RelIso.refl
+        with_top_congr RelIso.refl
+        with_top_with_bot id OrderHom.id SupHom.with_bot
+        WithBot.rec_bot_coe rec_top_coe
+        WithBot.rec_bot_coe to_dual_bot_equiv
+        WithBot.rec_bot_coe to_dual_bot_equiv
+        WithTop WithTop.rec_top_coe
+        WithTop.rec_top_coe
+        WithTop.rec_top_coe
+        {a : α} (h : a ≭ ⊥ₒ) → ⟦ OrderIso.symm (subtype_order_iso {α = α}) ⟧ a ≡ ↑⊥ (a, h)
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : PartialOrder α⦄
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : PartialOrder α⦄
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ (f : InfHom α β)
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ (f : SupHom α β)
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄ ⦃oβ : PartialOrder β⦄ (e : α ≃o β)
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄ ⦃oβ : PartialOrder β⦄ (e : α ≃o β)
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄
+        → OrderDual.to_dual· (
+        → OrderDual.to_dual· (
+        → SupHom (WithTop α) β
+        → with_bot (comp f g) ≡ SupBotHom.comp (with_bot f) (with_bot g)
+        → with_bot_congr (Root.OrderIso.refl α) ≡ Root.OrderIso.refl (WithBot α)
+        → with_bot_congr (symm e) ≡ symm (with_bot_congr e)
+        → with_bot_congr (trans e₁ e₂) ≡ trans (with_bot_congr e₁) (with_bot_congr e₂)
+        → with_top_congr (Root.OrderIso.refl α) ≡ Root.OrderIso.refl (WithTop α)
+        → with_top_congr (symm e) ≡ symm (with_top_congr e)
+        → with_top_congr (trans e₁ e₂) ≡ trans (with_top_congr e₁) (with_top_congr e₂)
+        → WithBot.rec_bot_coe {C = λ _. WithTop (α ᵒᵈ)} ⊤
+        → WithTop (Subtype λ (a : α). a ≢ᵖ ⊤) ≃o α
+        → WithTop.rec_top_coe {C = λ _. WithBot (α ᵒᵈ)} ⊥ₒ
+        → ⟦ OrderIso.symm (to_dual_bot_equiv {α = α}) ⟧ (OrderDual.to_dual· (↑⊥ a))
+        → ⟦ OrderIso.symm (to_dual_top_equiv {α = α}) ⟧ (OrderDual.to_dual· (↑⊤ a))
+        → ⟦ to_dual_top_equiv ⟧ (↑⊥ (OrderDual.to_dual· a)) ≡ OrderDual.to_dual· (↑⊤ a)
+        → ⟦ with_top f ⟧ a ≡ WithTop.map ⟦ f ⟧ a
+        → ⟦ with_top f ⟧ a ≡ WithTop.map ⟦ f ⟧ a
+        → ⟦ with_top' f ⟧ a ≡ Option.elim (⇓ a) ⊤ ⟦ f ⟧
+        ⟦ to_dual_bot_equiv {α = α} ⟧ ≡ OrderDual.to_dual· ∘ ⟦ of_dual {α = α} ⟧
+        ⦃lα : Lattice α⦄ → with_bot_with_top (id α) ≡ BoundedLatticeHom.id (WithBot (WithTop α))
+        ⦃lα : Lattice α⦄ → with_top_with_bot (id α) ≡ BoundedLatticeHom.id (WithTop (WithBot α))
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderTop β⦄ (f : SupHom α β)
+        ⦃lβ : Lattice β⦄ ⦃lγ : Lattice γ⦄ (f : LatticeHom β γ) (g : LatticeHom α β) where
+        ⦃lγ : SemilatticeSup γ⦄ (f : SupHom β γ) (g : SupHom α β)
+        ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊤⦄
+        ⦃oβ : PartialOrder β⦄ ⦃oγ : PartialOrder γ⦄ (e₁ : α ≃o β) (e₂ : β ≃o γ)
+        ⦃oβ : PartialOrder β⦄ ⦃oγ : PartialOrder γ⦄ (e₁ : α ≃o β) (e₂ : β ≃o γ)
+        ⬝ _
+        ⬝ _
+        ⬝ _
+        ⬝ _
+        ⬝ _
+        ⬝ _
+        ⬝ in_eq (Equiv.with_bot_congr_trans e₁.to_equiv e₂.to_equiv))
+        ⬝ in_eq (Equiv.with_top_congr_trans e₁.to_equiv e₂.to_equiv))
+        ⬝ in_eq (fun_ext λ x. rw (WithBot.map-id, WithTop.map-id) refl))
+        ⬝ in_eq (sym (WithBot.map-comp-map ⟦ g ⟧ ⟦ f ⟧)))
+        ⬝ in_eq (WithTop.map-id {α = α}))
+        ⬝ InfTopHom.id (WithTop α)
+        ⬝ SupBotHom.comp (with_bot f) (with_bot g)
+        ⬝ with_bot (comp f g)
+        ⬝ with_top (id α)
+      (g : InfHom α β)
+      (g : InfHom α β)
+      (g : SupHom α β)
+      (h₁ : Unit {0} → El (motive (⇑ none) (⇑ none)))
+      (h₁ : Unit {0} → El (motive (⇑ none) (⇑ none)))
+      (h₂ : (b : α) → El (motive (⇑ none) (⇑ (some b))))
+      (h₂ : (b : α) → El (motive (⇑ none) (⇑ (some b))))
+      (h₃ : (a : α) → El (motive (⇑ (some a)) (⇑ none)))
+      (h₃ : (a : α) → El (motive (⇑ (some a)) (⇑ none)))
+      (h₄ : (a b : α) → El (motive (⇑ (some a)) (⇑ (some b))))
+      (h₄ : (a b : α) → El (motive (⇑ (some a)) (⇑ (some b))))
+      -- Adjoins a `⊤` and `⊥ₒ` to the domain and codomain of a `LatticeHom`.
+      -- Adjoins a `⊤` to the domain of a `LatticeHom`.
+      -- Adjoins a `⊥ₒ` and `⊤` to the domain and codomain of a `LatticeHom`.
+      -- Adjoins a `⊥ₒ` to the domain of a `LatticeHom`.
+      coe-Injective, coe-le-coe, coe-ne-bot, le-bot_iff, map-Injective, map-bot, map-coe,
+      coe-Injective, coe-le-coe, coe-ne-top, map-Injective, map-coe, map-comp-map, map-id,
+      coe-with_bot_with_top = refl
+      coe-with_top_with_bot = refl
+      DFunLike.coe-Injective
+      DFunLike.coe-Injective
+      fb : unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) ⊥ₒ) ≡ ⊥ₒ
+      fb = rw (map-bot, unbot_d-bot)
+      fc : (x : Subtype λ a. a ≢ᵖ ⊥ₒ)
+      fc x = rw (map-coe, unbot_d-coe)
+      go : (a b : WithBot (Subtype λ (a : α). a ≢ᵖ ⊥ₒ))
+      go =
+      k : (f g : WithBot (α ᵒᵈ) → WithTop α ᵒᵈ)
+      k f g p q (Root.some x) = q x
+      k f g p q none = p
+      li : (x : WithBot (Subtype λ (a : α). a ≢ᵖ ⊥ₒ))
+      li =
+      map-comp-map, map-id, map-le_iff, map-map, not-coe-le-bot, unbot_d-bot, unbot_d-coe
+      map-le_iff, map-map, map-top, not-top-le-coe, top-le_iff, untop_d-coe, untop_d-top
+      map_bot'' = in_refl;
+      map_bot'' = in_refl;
+      map_bot'' = in_refl;
+      map_bot'' = unfold with_bot' SupHom.with_bot' in in_refl;
+      map_inf'' =
+      map_inf'' =
+      map_inf'' = λ a b.
+      map_inf'' = λ a b.
+      map_rel_iff'' =
+      map_rel_iff'' =
+      map_rel_iff'' =
+      map_rel_iff'' = rel;
+      map_rel_iff'' = unfold DFunLike.coe in forall_comm.1 λ _ _. coe-le-coe;
+      map_rel_iff'' = λ _ _. WithBot.map-le_iff ⟦ e ⟧ λ a b. le_iff_le e;
+      map_rel_iff'' = λ _ _. WithTop.map-le_iff ⟦ f ⟧ λ _ _. le_iff_le f;
+      map_rel_iff'' = λ a b. simp (OrderDual.to_dual-le-to_dual {α = WithBot α} {a = _}) (go a b);
+      map_sup'' = λ a b.
+      map_top'' = in_refl;
+      map_top'' = in_refl;
+      map_top'' = unfold with_top' SupHom.with_top' in in_refl;
+      nb : (x : Subtype λ (a : α). a ≢ᵖ ⊥ₒ) → x.0 ≢ ⊥ₒ
+      nb x = dec x.1
+      out_eq (DFunLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (sym (WithBot.map-comp-map ⟦ g ⟧ ⟦ f ⟧)))
+      out_eq (DFunLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (sym (WithTop.map-comp-map ⟦ g ⟧ ⟦ f ⟧)))
+      pub coe-with_bot_with_top : ⟦ with_bot_with_top ⟧ ≡ WithBot.map (WithTop.map ⟦ f ⟧)
+      pub coe-with_top_with_bot : ⟦ with_top_with_bot ⟧ ≡ WithTop.map (WithBot.map ⟦ f ⟧)
+      pub with_bot'-to_fun : ⦃oβ : OrderBot β⦄ (f : LatticeHom α β) (a : WithBot α)
+      pub with_bot-comp : with_bot (comp f g) ≡ comp (with_bot f) (with_bot g)
+      pub with_bot_with_top-comp :
+      pub with_bot_with_top_apply :
+      pub with_top'-to_fun : ⦃oβ : OrderTop β⦄ (f : LatticeHom α β) (a : WithTop α)
+      pub with_top-comp : with_top (comp f g) ≡ comp (with_top f) (with_top g)
+      pub with_top_with_bot-comp :
+      pub with_top_with_bot_apply :
+      to_dual_bot_equiv rec_top_coe some
+      to_embedding = record {
+      to_embedding = record {
+      to_embedding = record { to_fun = ↑⊥◌; inj'' = coe-Injective };
+      to_equiv =
+      to_equiv =
+      to_equiv =
+      to_equiv =
+      to_equiv = Equiv.with_bot_congr e.to_equiv;
+      to_fun = λ a. Option.elim a ⊤ ⟦ f ⟧;
+      to_fun = λ a. Option.elim a ⊤ ⟦ f ⟧;
+      to_fun = λ a. Option.elim a ⊥ₒ ⟦ f ⟧;
+      to_inf_hom = record { to_fun = WithTop.map ⟦ f ⟧; map_inf'' = with_top-map-inf' };
+      to_lattice_hom = with_bot' (with_top' f);
+      to_lattice_hom = with_top' (with_bot' f);
+      to_sup_hom = record {
+      to_sup_hom = record {
+      to_sup_hom = record { to_fun = WithBot.map ⟦ f ⟧; map_sup'' = with_bot-map-sup' };
+      to_sup_hom = SupHom.with_top f.to_sup_hom;
+      unfoldable pub with_bot' : ⦃oβ : OrderBot β⦄ (f : LatticeHom α β) → LatticeHom (WithBot α) β
+      unfoldable pub with_bot_with_top :
+      unfoldable pub with_top' : ⦃oβ : OrderTop β⦄ (f : LatticeHom α β) → LatticeHom (WithTop α) β
+      unfoldable pub with_top_with_bot :
+      unfolding BoundedLatticeHom.comp DFunLike.coe with_bot with_bot_with_top with_top comp
+      unfolding BoundedLatticeHom.comp DFunLike.coe with_bot with_top_with_bot comp SupHom.with_bot
+      unfolding DFunLike.coe with_bot comp SupHom.with_bot SupHom.comp WithBot.map
+      unfolding DFunLike.coe with_bot with_bot_with_top with_top SupHom.with_bot SupHom.with_top
+      unfolding DFunLike.coe with_bot with_bot_with_top with_top SupHom.with_bot SupHom.with_top
+      unfolding DFunLike.coe with_bot with_top_with_bot SupHom.with_bot
+      unfolding DFunLike.coe with_bot with_top_with_bot SupHom.with_bot WithBot.map
+      unfolding DFunLike.coe with_bot' Option.elim SupHom.with_bot'
+      unfolding DFunLike.coe with_top comp SupHom.with_top SupHom.comp
+      unfolding DFunLike.coe with_top' Option.elim SupHom.with_top'
+      unfolding with_top SupHom.with_top WithTop.map
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      with_bot' f = record {
+      with_bot'-to_fun f a = refl
+      with_bot-comp =
+      with_bot_congr_refl, with_bot_congr_symm, with_bot_congr_trans, with_top_congr_refl,
+      with_bot_with_top = record {
+      with_bot_with_top-comp =
+      with_bot_with_top_apply a = refl
+      with_top' f = record {
+      with_top'-to_fun f a = refl
+      with_top-comp =
+      with_top_congr_symm, with_top_congr_trans
+      with_top_with_bot = record {
+      with_top_with_bot-comp =
+      with_top_with_bot_apply a = refl
+      WithTop WithTop.some
+      {α : Type ℓ} ⦃cα : Coded α⦄ (motive : WithBot α → WithBot α → Ω) (a b : WithBot α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ (motive : WithTop α → WithTop α → Ω) (a b : WithTop α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ → with_bot (id α) ≡ id (WithBot α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄
+      }
+      }
+      }
+      }
+      };
+      };
+      };
+      };
+      → El (motive a b)
+      → El (motive a b)
+      → InfTopHom (WithTop α) β
+      → with_bot (comp f g) ≡ comp (with_bot f) (with_bot g)
+      → with_bot (id α) ≡ SupBotHom.id (WithBot α)
+      → with_top (comp f g) ≡ comp (with_top f) (with_top g)
+      → with_top (comp f g) ≡ InfTopHom.comp (with_top f) (with_top g)
+      → WithBot (Subtype λ (a : α). a ≢ᵖ ⊥ₒ) ≃o α
+      → ⟦ OrderIso.symm (subtype_order_iso {α = α}) ⟧ a ≡ ↑⊤ (a, h)
+      → ⟦ subtype_order_iso {α = α} ⟧ (↑⊤ a) ≡ a.0
+      → ⟦ to_dual_bot_equiv {α = α} ⟧ (↑⊤ (OrderDual.to_dual· a)) ≡ OrderDual.to_dual· (↑⊥ a)
+      → ⟦ to_dual_top_equiv {α = α} ⟧ ≡ OrderDual.to_dual· ∘ ⟦ of_dual {α = α} ⟧
+      → ⟦ with_bot f ⟧ a ≡ WithBot.map ⟦ f ⟧ a
+      → ⟦ with_bot' f ⟧ a ≡ Option.elim (⇓ a) ⊥ₒ ⟦ f ⟧
+      → ⟦ with_top' f ⟧ a ≡ Option.elim (⇓ a) ⊤ ⟦ f ⟧
+      ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊤⦄ (a : Subtype λ (a : α). a ≢ᵖ ⊤)
+      ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊤⦄ {a : α} (h : a ≭ ⊤)
+      ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊥ₒ⦄
+      ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊥ₒ⦄ where
+      ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ ⦃lγ : SemilatticeInf γ⦄ (f : InfHom β γ)
+      ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ ⦃lγ : SemilatticeInf γ⦄ (f : InfHom β γ)
+      ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ ⦃lγ : SemilatticeSup γ⦄ (f : SupHom β γ)
+      ⦃lβ : Lattice β⦄ (f : LatticeHom α β) where
+      ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ (f : LatticeHom α β) where
+      ⦃lβ : SemilatticeInf β⦄ (f : InfHom α β) where
+      ⦃lβ : SemilatticeInf β⦄ (f : InfHom α β) where
+      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderBot β⦄ (f : InfHom α β) where
+      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ (f : InfHom α β)
+      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ (f : InfHom α β) (a : WithTop α)
+      ⦃lβ : SemilatticeSup β⦄ (f : SupHom α β) (a : WithBot α)
+      ⦃lβ : SemilatticeSup β⦄ (f : SupHom α β) where
+      ⦃lβ : SemilatticeSup β⦄ (f : SupHom α β) where
+      ⦃lβ : SemilatticeSup β⦄ where
+      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ (f : SupHom α β) (a : WithBot α)
+      ⦃oβ : PartialOrder β⦄ (e : α ≃o β) where
+      ⦃oβ : Preorder β⦄ (f : α →o β) where
+      ⦃oβ : Preorder β⦄ (f : α ↪o β) where
+      ⬝ in_eq (sym (WithTop.map-comp-map ⟦ g ⟧ ⟦ f ⟧)))
+      ⬝ in_eq (WithBot.map-id {α = α}))
+      ⬝ InfTopHom.comp (with_top f) (with_top g)
+      ⬝ SupBotHom.id (WithBot α)
+      ⬝ with_bot (id α)
+      ⬝ with_top (comp f g)
+    --
+    -- `WithBot.coe-to_dual_top_equiv`.
+    -- `WithTop.coe-to_dual_bot_equiv`.
+    -- A version of `Equiv.option_congr` for `WithBot`.
+    -- A version of `Equiv.option_congr` for `WithTop`.
+    -- A version of `WithBot.map` for order embeddings.
+    -- A version of `WithTop.map` for order embeddings.
+    -- Adjoins a `⊤` and `⊥ₒ` to the domain of a `LatticeHom`.
+    -- Adjoins a `⊤` to the domain and codomain of a `LatticeHom`.
+    -- Adjoins a `⊤` to the domain and codomain of a `SupHom`.
+    -- Adjoins a `⊤` to the domain and codomain of an `InfHom`.
+    -- Adjoins a `⊤` to the domain of a `SupHom`.
+    -- Adjoins a `⊥ₒ` and `⊤` to the domain of a `LatticeHom`.
+    -- Adjoins a `⊥ₒ` to the domain and codomain of a `LatticeHom`.
+    -- Adjoins a `⊥ₒ` to the domain and codomain of a `SupHom`.
+    -- Adjoins a `⊥ₒ` to the domain and codomain of an `InfHom`.
+    -- Adjoins a `⊥ₒ` to the domain of a `SupHom`.
+    -- Adjoins a `⊥ₒ` to the domain of an `InfHom`.
+    -- Any `OrderTop` is equivalent to `WithTop` of the subtype excluding `⊤`.
+    -- Lift an order homomorphism `f : α →o β` to an order homomorphism `WithBot α →o WithBot β`.
+    -- Lift an order homomorphism `f : α →o β` to an order homomorphism `WithTop α →o WithTop β`.
+    -- See also `Equiv.option_subtype_ne`.
+    -- Taking the dual then adding `⊤` is the same as adding `⊥ₒ` then taking the dual.
+    -- Taking the dual then adding `⊥ₒ` is the same as adding `⊤` then taking the dual.
+    -- The canonical map `α → WithBot α` bundled as monotone map.
+    -- This is the order iso form of `WithBot.of_dual`, as proven by
+    -- This is the order iso form of `WithTop.of_dual`, as proven by
+    bot-inf-eq, bot-sup-eq, inf-bot-eq, inf-top-eq, sup-bot-eq, sup-top-eq, top-inf-eq, top-sup-eq
+    BoundedLatticeHom, BoundedLatticeHom-coded, BoundedLatticeHom-fun_like,
+    BoundedLatticeHom-fun_like-coe, InfTopHom, InfTopHom-coded, InfTopHom-fun_like,
+    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot, OrderBot-to_bot,
+    Coded, El, Le, Subtype, ap, by_em, dec, fun_ext, in_all, in_eq, in_refl, logic, none, out_eq,
+    coe-to_dual_bot_equiv = fun_ext (k _ _ refl λ x. refl)
+    coe-with_bot = refl
+    coe-with_top = refl
+    coe_order_hom = record {
+    coe_order_hom_apply = refl
+    coe_order_hom_apply = refl
+    Embedding.coe_with_bot_apply, OrderEmbedding.with_top_map_apply, WithTop.coe_order_hom_apply,
+    InfHom, InfHom-coded, InfHom-fun_like, InfHom-fun_like-coe, LatticeHom, LatticeHom-coded,
+    InfHom.with_bot-comp, OrderIso.with_bot_congr_trans, Embedding.coe_with_top_apply,
+    InfHom.with_bot-to_fun, LatticeHom.coe-with_bot, SupHom.with_bot-id, LatticeHom.with_bot_apply,
+    InfTopHom-fun_like-coe, SupBotHom, SupBotHom-coded, SupBotHom-fun_like, SupBotHom-fun_like-coe,
+    Lattice, SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup
+    LatticeHom-fun_like, LatticeHom-fun_like-coe, SupHom, SupHom-coded, SupHom-fun_like,
+    LatticeHom.coe-with_top_with_bot, OrderIso.with_bot_congr_refl, LatticeHom.with_bot_with_top-id,
+    LatticeHom.with_top_apply, LatticeHom.with_bot_with_top-comp, LatticeHom.coe-with_top,
+    LatticeHom.with_top_with_bot'-to_fun, WithBot.coe_order_hom_apply, InfHom.with_top-comp,
+    LatticeHom.with_top_with_bot-id, SupHom.with_top'-to_fun, WithTop.subtype_order_iso_apply_coe,
+    LatticeHom.with_top_with_bot_apply, LatticeHom.coe-with_bot_with_top,
+    map_rel_iff'' = go;
+    map_rel_iff'' = unfold DFunLike.coe in λ _ _. coe-le-coe;
+    map_top'' = in_refl;
+    mod _ {κ μ} {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃lγ : Lattice γ⦄
+    mod _ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ where
+    OrderDual-has_bot, OrderDual-has_top, OrderTop, OrderTop-to_top, bot-le, le-bot_iff, le-top,
+    OrderEmbedding-fun_like-coe, OrderHom-fun_like-coe, OrderIso-fun_like-coe, ◌→o◌, ◌↪o◌, ◌≃o◌
+    OrderHom.with_bot_map-coe, SupHom.with_bot-to_fun, LatticeHom.with_bot-comp, InfHom.with_top-id,
+    OrderHom.with_top_map-coe, OrderIso.with_bot_congr_symm, InfHom.with_bot-id,
+    OrderIso.with_top_congr_apply, OrderEmbedding.with_bot_map_apply, SupHom.with_top-id,
+    OrderIso.with_top_congr_refl, LatticeHom.with_top-comp, InfHom.with_top-to_fun,
+    out_not, recode, refl, some, sym, Ω, ↔-false, ↔_refl, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌,
+    pub coe-to_dual_bot_equiv :
+    pub coe-with_bot : ⟦ with_bot ⟧ ≡ WithBot.map ⟦ f ⟧
+    pub coe-with_top : ⟦ with_top ⟧ ≡ WithTop.map ⟦ f ⟧
+    pub coe_order_hom_apply : ⟦ coe_order_hom ⟧ ≡ ↑⊥◌
+    pub coe_order_hom_apply : ⦃oα : Preorder α⦄ → ⟦ coe_order_hom {α = α} ⟧ ≡ ↑⊤◌
+    pub from mathlib.Order.Hom.Basic.OrderIso use refl
+    pub subtype_order_iso_apply_coe :
+    pub subtype_order_iso_symm_apply :
+    pub to_dual_bot_equiv-left_inv : (a : WithTop (α ᵒᵈ))
+    pub to_dual_bot_equiv-right_inv : (a : (WithBot α) ᵒᵈ)
+    pub to_dual_bot_equiv-top : ⟦ to_dual_bot_equiv {α = α} ⟧ ⊤ ≡ ⊤
+    pub to_dual_bot_equiv_symm_coe : (a : α)
+    pub to_dual_bot_equiv_symm_top : ⟦ OrderIso.symm (to_dual_bot_equiv {α = α}) ⟧ ⊤ ≡ ⊤
+    pub to_dual_top_equiv-bot : ⟦ to_dual_top_equiv {α = α} ⟧ ⊥ₒ ≡ ⊥ₒ
+    pub to_dual_top_equiv-coe : ⦃leα : Le α⦄ (a : α)
+    pub to_dual_top_equiv-left_inv : (a : WithBot (α ᵒᵈ))
+    pub to_dual_top_equiv-right_inv : (a : (WithTop α) ᵒᵈ)
+    pub to_dual_top_equiv_symm_bot : ⟦ OrderIso.symm (to_dual_top_equiv {α = α}) ⟧ ⊥ₒ ≡ ⊥ₒ
+    pub to_dual_top_equiv_symm_coe : (a : α)
+    pub with_bot'-to_fun : (a : WithBot α) → ⟦ with_bot' ⟧ a ≡ Option.elim (⇓ a) ⊥ₒ ⟦ f ⟧
+    pub with_bot-comp {μ} :
+    pub with_bot-id : ⦃lα : Lattice α⦄ → with_bot (id α) ≡ id (WithBot α)
+    pub with_bot-map-inf' :
+    pub with_bot-map-sup' :
+    pub with_bot-to_fun : (a : WithBot α) → ⟦ with_bot ⟧ a ≡ WithBot.map ⟦ f ⟧ a
+    pub with_bot_apply : (a : WithBot α) → ⟦ with_bot ⟧ a ≡ WithBot.map ⟦ f ⟧ a
+    pub with_bot_congr_apply : ⟦ with_bot_congr ⟧ ≡ WithBot.map ⟦ e ⟧
+    pub with_bot_congr_refl : ⦃oα : PartialOrder α⦄
+    pub with_bot_congr_symm {κ} :
+    pub with_bot_congr_trans {κ μ} :
+    pub with_bot_map-coe : ⟦ with_bot_map ⟧ ≡ WithBot.map ⟦ f ⟧
+    pub with_bot_map_apply : ⟦ with_bot_map ⟧ ≡ WithBot.map ⟦ f ⟧
+    pub with_bot_with_top'-to_fun :
+    pub with_bot_with_top-id :
+    pub with_top'-to_fun : ⦃oβ : OrderTop β⦄ (f : SupHom α β) (a : WithTop α)
+    pub with_top-id : ⦃lα : Lattice α⦄ → with_top (id α) ≡ id (WithTop α)
+    pub with_top-id : ⦃lα : SemilatticeInf α⦄ → with_top (id α) ≡ InfTopHom.id (WithTop α)
+    pub with_top-id : ⦃lα : SemilatticeSup α⦄ → with_top (id α) ≡ id (WithTop α)
+    pub with_top-map-inf' :
+    pub with_top-map-sup' :
+    pub with_top-to_fun {κ} :
+    pub with_top-to_fun {κ} :
+    pub with_top_apply : (a : WithTop α) → ⟦ with_top ⟧ a ≡ WithTop.map ⟦ f ⟧ a
+    pub with_top_congr-left_inv :
+    pub with_top_congr-right_inv :
+    pub with_top_congr_apply : ⟦ with_top_congr ⟧ ≡ WithTop.map ⟦ e ⟧
+    pub with_top_congr_refl : ⦃oα : PartialOrder α⦄
+    pub with_top_congr_symm {κ} :
+    pub with_top_congr_trans {κ μ} :
+    pub with_top_map-coe : ⟦ with_top_map ⟧ ≡ WithTop.map ⟦ f ⟧
+    pub with_top_map_apply : ⟦ with_top_map ⟧ ≡ WithTop.map ⟦ f ⟧
+    pub with_top_with_bot'-to_fun :
+    pub with_top_with_bot-id :
+    subtype_order_iso = record {
+    subtype_order_iso_apply_coe a = refl
+    subtype_order_iso_symm_apply h = (OrderIso.symm_apply_eq _).1 refl
+    SupBotHom-sup_bot_hom_class, SupBotHomClass-to_sup_hom_class
+    SupHom-fun_like-coe, map-sup
+    SupHom.with_bot'-to_fun, LatticeHom.with_top-id, SupHom.with_bot-comp, InfHom.with_top'-to_fun,
+    SupHom.with_top-to_fun, InfHom.with_bot'-to_fun, WithTop.to_dual_bot_equiv_symm_coe,
+    to_dual_bot_equiv = record {
+    to_dual_bot_equiv-left_inv (mathlib.Prelude.Base.some a) = in_refl
+    to_dual_bot_equiv-left_inv none = in_eq refl
+    to_dual_bot_equiv-right_inv (mathlib.Prelude.Base.some a) = in_refl
+    to_dual_bot_equiv-right_inv none = in_eq refl
+    to_dual_bot_equiv-top = refl
+    to_dual_bot_equiv_symm_coe a = refl
+    to_dual_bot_equiv_symm_top = refl
+    to_dual_top_equiv = record {
+    to_dual_top_equiv-bot = refl
+    to_dual_top_equiv-coe a = refl
+    to_dual_top_equiv-left_inv (mathlib.Prelude.Base.some a) = in_refl
+    to_dual_top_equiv-left_inv none = in_eq refl
+    to_dual_top_equiv-right_inv (mathlib.Prelude.Base.some a) = in_refl
+    to_dual_top_equiv-right_inv none = in_eq refl
+    to_dual_top_equiv_symm_bot = refl
+    to_dual_top_equiv_symm_coe a = refl
+    to_embedding = record { to_fun = ↑⊤◌; inj'' = coe-Injective };
+    to_equiv =
+    to_inf_hom = record {
+    top-le_iff
+    unfoldable pub coe_order_hom : α ↪o WithBot α
+    unfoldable pub subtype_order_iso :
+    unfoldable pub to_dual_bot_equiv : ⦃leα : Le α⦄ → WithTop (α ᵒᵈ) ≃o (WithBot α) ᵒᵈ
+    unfoldable pub to_dual_top_equiv : ⦃leα : Le α⦄ → WithBot (α ᵒᵈ) ≃o (WithTop α) ᵒᵈ
+    unfoldable pub with_bot : InfHom (WithBot α) (WithBot β)
+    unfoldable pub with_bot : LatticeHom (WithBot α) (WithBot β)
+    unfoldable pub with_bot : SupBotHom (WithBot α) (WithBot β)
+    unfoldable pub with_bot' : InfHom (WithBot α) β
+    unfoldable pub with_bot' : ⦃oβ : OrderBot β⦄ (f : SupHom α β) → SupBotHom (WithBot α) β
+    unfoldable pub with_bot_congr : WithBot α ≃o WithBot β
+    unfoldable pub with_bot_map : WithBot α →o WithBot β
+    unfoldable pub with_bot_map : WithBot α ↪o WithBot β
+    unfoldable pub with_bot_with_top' : BoundedLatticeHom (WithBot (WithTop α)) β
+    unfoldable pub with_top : InfTopHom (WithTop α) (WithTop β)
+    unfoldable pub with_top : LatticeHom (WithTop α) (WithTop β)
+    unfoldable pub with_top : SupHom (WithTop α) (WithTop β)
+    unfoldable pub with_top' :
+    unfoldable pub with_top_congr : WithTop α ≃o WithTop β
+    unfoldable pub with_top_map : WithTop α →o WithTop β
+    unfoldable pub with_top_map : WithTop α ↪o WithTop β
+    unfoldable pub with_top_with_bot' : BoundedLatticeHom (WithTop (WithBot α)) β
+    unfolding BoundedLatticeHom.id BoundedOrderHom.id DFunLike.coe Injectiveᵖ with_bot
+    unfolding BoundedLatticeHom.id DFunLike.coe with_bot with_bot_with_top with_top id
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe coe_order_hom some
+    unfolding DFunLike.coe coe_order_hom some
+    unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual OrderDual.to_dual rec_bot_coe
+    unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual OrderDual.to_dual WithBot
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual OrderIso.symm RelIso.symm
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual OrderIso.symm RelIso.symm
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual rec_bot_coe
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual to_dual_top_equiv
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual WithBot.rec_bot_coe
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderIso.symm RelIso.symm
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderIso.symm RelIso.symm to_dual_top_equiv
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual WithBot WithBot.some WithTop
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual to_dual_bot_equiv rec_top_coe
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual to_dual_top_equiv rec_bot_coe
+    unfolding DFunLike.coe Equiv.with_bot_congr
+    unfolding DFunLike.coe Equiv.with_bot_congr Injectiveᵖ with_bot_congr symm RelIso.symm
+    unfolding DFunLike.coe Equiv.with_bot_congr Injectiveᵖ with_bot_congr trans RelIso.trans
+    unfolding DFunLike.coe Equiv.with_top_congr
+    unfolding DFunLike.coe Equiv.with_top_congr
+    unfolding DFunLike.coe Equiv.with_top_congr Injectiveᵖ with_top_congr symm RelIso.symm
+    unfolding DFunLike.coe Equiv.with_top_congr Injectiveᵖ with_top_congr trans RelIso.trans
+    unfolding DFunLike.coe Injectiveᵖ SupBotHom.comp with_bot comp
+    unfolding DFunLike.coe Injectiveᵖ with_top id
+    unfolding DFunLike.coe Option.elim Option.map₂ WithBot.map₂ WithBot.some
+    unfolding DFunLike.coe Option.elim Option.map₂ WithTop.map₂ WithTop.some
+    unfolding DFunLike.coe Option.elim with_top'
+    unfolding DFunLike.coe Option.elim WithBot.some
+    unfolding DFunLike.coe Option.map₂ WithBot WithBot.map WithBot.map₂
+    unfolding DFunLike.coe Option.map₂ WithTop WithTop.map WithTop.map₂
+    unfolding DFunLike.coe subtype_order_iso map rec_bot_coe unbot_d
+    unfolding DFunLike.coe subtype_order_iso map rec_bot_coe unbot_d
+    unfolding DFunLike.coe with_bot id SupHom.with_bot
+    unfolding DFunLike.coe with_bot SupHom.with_bot WithBot.map
+    unfolding DFunLike.coe with_bot SupHom.with_bot WithBot.map
+    unfolding DFunLike.coe with_bot WithBot.map
+    unfolding DFunLike.coe with_bot' Option.elim
+    unfolding DFunLike.coe with_bot_congr WithBot.map
+    unfolding DFunLike.coe with_bot_map WithBot.map
+    unfolding DFunLike.coe with_bot_map WithBot.map
+    unfolding DFunLike.coe with_top id InfTopHom.id Injectiveᵖ
+    unfolding DFunLike.coe with_top id SupHom.with_top
+    unfolding DFunLike.coe with_top SupHom.with_top WithTop.map
+    unfolding DFunLike.coe with_top SupHom.with_top WithTop.map
+    unfolding DFunLike.coe with_top WithTop.map
+    unfolding DFunLike.coe with_top WithTop.map
+    unfolding DFunLike.coe with_top_congr WithTop.map
+    unfolding DFunLike.coe with_top_map WithTop.map
+    unfolding DFunLike.coe with_top_map WithTop.map
+    unfolding DFunLike.coe WithBot rec_bot_coe some
+    unfolding DFunLike.coe WithBot.map WithBot.some
+    unfolding DFunLike.coe WithTop rec_top_coe some
+    unfolding DFunLike.coe WithTop.map WithTop.some
+    unfolding mathlib.Order.Hom.Basic.OrderIso.refl DFunLike.coe Equiv.with_bot_congr Injectiveᵖ
+    unfolding mathlib.Order.Hom.Basic.OrderIso.refl DFunLike.coe Equiv.with_top_congr Injectiveᵖ
+    unfolding with_bot' SupHom.with_bot'
+    unfolding with_bot_with_top'
+    unfolding with_top' SupHom.with_top'
+    unfolding with_top_with_bot'
+    unfolding WithBot.map
+    unfolding WithTop.map
+    where
+    where
+    with_bot = record {
+    with_bot = record {
+    with_bot = record { to_fun = WithBot.map ⟦ f ⟧; map_inf'' = with_bot-map-inf' }
+    with_bot' = record {
+    with_bot' f = record {
+    with_bot'-to_fun a = refl
+    with_bot-comp f g = out_eq (
+    with_bot-id = Injective.unfold DFunLike.coe-Injective _ _ (WithBot.map-id {α = α})
+    with_bot-map-inf' a b = in_eq (go a b)
+    with_bot-map-sup' a b = in_eq (go a b)
+    with_bot-to_fun a = refl
+    with_bot_apply a = refl
+    with_bot_congr = record {
+    with_bot_congr_apply = refl
+    with_bot_congr_refl =
+    with_bot_congr_symm e =
+    with_bot_congr_trans e₁ e₂ = out_eq (
+    with_bot_map = record {
+    with_bot_map = record { to_fun = WithBot.map ⟦ f ⟧; monotone'' = Monotone.WithBot-map (mono f) }
+    with_bot_map-coe = refl
+    with_bot_map_apply = refl
+    with_bot_with_top' = record {
+    with_bot_with_top'-to_fun a = refl
+    with_bot_with_top-id =
+    with_top = record {
+    with_top = record {
+    with_top = record { to_fun = WithTop.map ⟦ f ⟧; map_sup'' = with_top-map-sup' }
+    with_top' f = record {
+    with_top'-to_fun f a = refl
+    with_top-id = Injective.unfold DFunLike.coe-Injective _ _ (WithTop.map-id {α = α})
+    with_top-id = out_eq (
+    with_top-id = out_eq (DFunLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (WithTop.map-id {α = α}))
+    with_top-map-inf' a b = in_eq (go a b)
+    with_top-map-sup' a b = in_eq (go a b)
+    with_top-to_fun f a = refl
+    with_top-to_fun f a = refl
+    with_top_apply a = refl
+    with_top_congr = record {
+    with_top_congr-left_inv = equiv_left (Equiv.with_top_congr e.to_equiv)
+    with_top_congr-right_inv = equiv_right (Equiv.with_top_congr e.to_equiv)
+    with_top_congr_apply = refl
+    with_top_congr_refl =
+    with_top_congr_symm e =
+    with_top_congr_trans e₁ e₂ = out_eq (
+    with_top_map = record {
+    with_top_map = record { to_fun = WithTop.map ⟦ f ⟧; monotone'' = Monotone.WithTop-map (mono f) }
+    with_top_map-coe = refl
+    with_top_map_apply = refl
+    with_top_with_bot' = record {
+    with_top_with_bot'-to_fun a = refl
+    with_top_with_bot-id = out_eq (
+    WithBot, WithBot-bot, WithBot-coded, WithBot-unwrap-cast, WithBot-wrap-cast, WithTop,
+    WithBot-bounded_order, WithBot-has_le, WithBot-lattice, WithBot-order_bot,
+    WithBot-partial_order, WithBot-preorder, WithBot-semilattice_inf, WithBot-semilattice_sup,
+    WithBot.subtype_order_iso_apply_coe, OrderIso.with_top_congr_trans)
+    WithBot.to_dual_top_equiv-bot, OrderIso.with_top_congr_symm, SupHom.with_top-comp,
+    WithBot.to_dual_top_equiv_symm_bot, WithBot.to_dual_top_equiv-coe,
+    WithTop-bounded_order, WithTop-has_le, WithTop-lattice, WithTop-order_top,
+    WithTop-coded, WithTop-top, WithTop-unwrap-cast, WithTop-wrap-cast, ↑⊤◌, ↑⊥◌
+    WithTop-partial_order, WithTop-preorder, WithTop-semilattice_inf, WithTop-semilattice_sup
+    WithTop.to_dual_bot_equiv-coe, OrderIso.with_bot_congr_apply, LatticeHom.with_bot'-to_fun,
+    WithTop.to_dual_bot_equiv-top, LatticeHom.with_top'-to_fun, LatticeHom.with_top_with_bot-comp,
+    WithTop.to_dual_bot_equiv_symm_top, LatticeHom.with_bot-id, WithBot.to_dual_top_equiv_symm_coe,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    ◌≭◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+  --
+  -- Adjoins a `⊤` to the domain of an `InfHom`.
+  -- Any `OrderBot` is equivalent to `WithBot` of the subtype excluding `⊥ₒ`.
+  -- Embedding into `WithBot α`.
+  -- Embedding into `WithTop α`.
+  -- See also `Equiv.option_subtype_ne`.
+  -- The canonical map `α → WithTop α` bundled as monotone map.
+  coe-to_dual_top_equiv {α} = fun_ext (k _ _ refl λ x. refl)
+  coe_order_hom = record {
+  coe_with_bot = record { to_fun = ↑⊥◌; inj'' = WithBot.coe-Injective }
+  coe_with_bot_apply a = refl
+  coe_with_top = record { to_fun = ↑⊤◌; inj'' = WithTop.coe-Injective }
+  coe_with_top_apply a = refl
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+  pub coe-to_dual_top_equiv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄
+  pub coe_with_bot_apply : (a : α) → ⟦ coe_with_bot ⟧ a ≡ ↑⊥ a
+  pub coe_with_top_apply : (a : α) → ⟦ coe_with_top ⟧ a ≡ ↑⊤ a
+  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun, mk
+  pub from mathlib.Order.BoundedOrder.Basic use top-le_iff, le-bot_iff
+  pub from mathlib.Order.Hom.Basic.OrderEmbedding use le_iff_le
+  pub from mathlib.Order.Hom.Basic.OrderHom use mono
+  pub from mathlib.Order.Hom.Basic.OrderIso use le_iff_le, symm_apply_eq
+  pub from mathlib.Order.Hom.Lattice.InfHom use map-inf'
+  pub from mathlib.Order.Hom.Lattice.LatticeHom use to_inf_hom
+  pub from mathlib.Order.Hom.Lattice.SupHom use map-sup'
+  pub from mathlib.Order.WithBot.Equiv use
+  pub from mathlib.Order.WithBot.Monotone use WithBot-map, WithTop-map
+  pub from mathlib.Order.WithBot.WithBot use
+  pub from mathlib.Order.WithBot.WithTop use
+  pub from mathlib.Prelude.Base use some
+  pub mod OrderIso where
+  pub subtype_order_iso_apply_coe {ℓ} :
+  pub subtype_order_iso_symm_apply {ℓ} :
+  pub to_dual_bot_equiv-coe {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (a : α)
+  pub with_bot'-to_fun {ℓ κ} :
+  pub with_bot-cases_pair {ℓ} :
+  pub with_bot-comp {ℓ κ μ} :
+  pub with_bot-id {ℓ} :
+  pub with_bot-id {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄
+  pub with_bot-to_fun {ℓ κ} :
+  pub with_top'-to_fun {ℓ κ} :
+  pub with_top-cases_pair {ℓ} :
+  pub with_top-comp {ℓ κ μ} :
+  pub with_top-comp {ℓ κ μ} :
+  subtype_order_iso {α} = record {
+  subtype_order_iso_apply_coe a = refl
+  subtype_order_iso_symm_apply h = (OrderIso.symm_apply_eq _).1 refl
+  to_dual_bot_equiv-coe a = refl
+  unfoldable pub coe_order_hom {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → α ↪o WithTop α
+  unfoldable pub coe_with_bot : α ↪ WithBot α
+  unfoldable pub coe_with_top : α ↪ WithTop α
+  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
+  unfoldable pub from mathlib.Data.Option.NAry.Option use map₂
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderHom use id
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm, to_order_embedding, trans
+  unfoldable pub from mathlib.Order.Hom.Lattice.InfHom use comp, id
+  unfoldable pub from mathlib.Order.Hom.Lattice.LatticeHom use comp, id
+  unfoldable pub from mathlib.Order.Hom.Lattice.SupHom use comp, id
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe, some
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
+  unfoldable pub from mathlib.Order.WithBot.Equiv use with_bot_congr, with_top_congr
+  unfoldable pub from mathlib.Order.WithBot.WithBot use map, map₂, of_dual, unbot_d
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map, map₂, of_dual, untop_d
+  unfoldable pub subtype_order_iso {ℓ} :
+  unfoldable pub with_top' {ℓ κ} :
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe coe_with_bot WithBot.some
+  unfolding DFunLike.coe coe_with_top WithTop.some
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual WithBot.some
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual WithBot to_dual_top_equiv of_dual rec_bot_coe
+  unfolding DFunLike.coe Injectiveᵖ SupBotHom.id with_bot id
+  unfolding DFunLike.coe Injectiveᵖ with_top comp
+  unfolding DFunLike.coe Option.elim with_bot'
+  unfolding DFunLike.coe Option.elim WithTop.some
+  unfolding DFunLike.coe subtype_order_iso map rec_top_coe untop_d
+  unfolding DFunLike.coe subtype_order_iso map rec_top_coe untop_d
+  unfolding DFunLike.coe with_bot comp Injectiveᵖ
+  unfolding DFunLike.coe with_bot id Injectiveᵖ
+  unfolding DFunLike.coe with_bot WithBot.map
+  unfolding DFunLike.coe with_top comp InfTopHom.comp Injectiveᵖ
+  unfolding DFunLike.coe with_top' Option.elim
+  unfolding WithBot
+  unfolding WithTop
+  with_bot'-to_fun f a = refl
+  with_bot-cases_pair motive (some val) (some val') h₁ h₂ h₃ h₄ = h₄ val val'
+  with_bot-cases_pair motive (some val) none h₁ h₂ h₃ h₄ = h₃ val
+  with_bot-cases_pair motive none (some val) h₁ h₂ h₃ h₄ = h₂ val
+  with_bot-cases_pair motive none none h₁ h₂ h₃ h₄ = h₁ tt
+  with_bot-comp f g =
+  with_bot-id {α} = out_eq (
+  with_bot-id {α} = out_eq (DFunLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (WithBot.map-id {α = α}))
+  with_bot-to_fun f a = refl
+  with_top' f = record {
+  with_top'-to_fun f a = refl
+  with_top-cases_pair motive (some val) (some val') h₁ h₂ h₃ h₄ = h₄ val val'
+  with_top-cases_pair motive (some val) none h₁ h₂ h₃ h₄ = h₃ val
+  with_top-cases_pair motive none (some val) h₁ h₂ h₃ h₄ = h₂ val
+  with_top-cases_pair motive none none h₁ h₂ h₃ h₄ = h₁ tt
+  with_top-comp f g =
+  with_top-comp f g = out_eq (
+  }
+  }
+  }
+--
+--
 --
 -- # Adjoining `⊤` and `⊥ₒ` to order maps and lattice homomorphisms
---
--- This file defines ways to adjoin `⊤` or `⊥ₒ` or both to order maps (homomorphisms, embeddings and
+-- Authors: Yaël Dillies
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- isomorphisms) and lattice homomorphisms, and properties about the results.
---
--- Some definitions cause a possibly unbounded lattice homomorphism to become bounded,
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- so they change the type of the homomorphism.
-
+-- Some definitions cause a possibly unbounded lattice homomorphism to become bounded,
+-- This file defines ways to adjoin `⊤` or `⊥ₒ` or both to order maps (homomorphisms, embeddings and
+-- ── rulesets
 from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Core.Core use dite-eq_left, dite-eq_right
 from mathlib.Core.Data.Function use Injectiveᵖ, LeftInverse, RightInverse
-use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Prelude use DecidablePred, dite, ◌∘◌
 from mathlib.Core.PropLemmas use forall_comm
 from mathlib.Instances.Parts.Order use basics, class_codes, lattices
 from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe, ◌↪◌
 from mathlib.Logic.Equiv.Defs use Equiv-coded, Equiv-equiv_like-coe
 from mathlib.Order.Basic use Subtype-partial_order, Subtype-preorder
-use mathlib.Order.Basic.Subtype
 from mathlib.Order.BoundedOrder.Basic use
-    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot, OrderBot-to_bot,
-    OrderDual-has_bot, OrderDual-has_top, OrderTop, OrderTop-to_top, bot-le, le-bot_iff, le-top,
-    top-le_iff
 from mathlib.Order.BoundedOrder.Lattice use
-    bot-inf-eq, bot-sup-eq, inf-bot-eq, inf-top-eq, sup-bot-eq, sup-top-eq, top-inf-eq, top-sup-eq
 from mathlib.Order.Defs.Lattice use
-    Lattice, SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup
 from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder
 from mathlib.Order.Hom.Basic use
-    OrderEmbedding-fun_like-coe, OrderHom-fun_like-coe, OrderIso-fun_like-coe, ◌→o◌, ◌↪o◌, ◌≃o◌
-use mathlib.Order.Hom.Bounded.BoundedOrderHom
 from mathlib.Order.Hom.BoundedLattice use
-    BoundedLatticeHom, BoundedLatticeHom-coded, BoundedLatticeHom-fun_like,
-    BoundedLatticeHom-fun_like-coe, InfTopHom, InfTopHom-coded, InfTopHom-fun_like,
-    InfTopHom-fun_like-coe, SupBotHom, SupBotHom-coded, SupBotHom-fun_like, SupBotHom-fun_like-coe,
-    SupBotHom-sup_bot_hom_class, SupBotHomClass-to_sup_hom_class
+from mathlib.Order.Hom.Lattice use
+from mathlib.Order.Notation use ⊤, ⊥ₒ
+from mathlib.Order.OrderDual use OrderDual, OrderDual-coded, OrderDual-has_le, ◌ᵒᵈ
+from mathlib.Order.RelIso.Basic use RelIso-coded
+from mathlib.Order.TypeTags use
+from mathlib.Order.WithBot use
+from mathlib.Prelude.Base use
+mod Equiv where
+mod Monotone where
+mod Option where
+mod Root where
+pub mod Embedding {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+pub mod InfHom where
+pub mod InfHom where
+pub mod InfHom where
+pub mod InfHom where
+pub mod InfHom where
+pub mod InfHom where
+pub mod InfHom where
+pub mod InfHom where
+pub mod InfHom where
+pub mod InfHom where
+pub mod LatticeHom where
+pub mod LatticeHom where
+pub mod OrderEmbedding where
+pub mod OrderEmbedding where
+pub mod OrderHom where
+pub mod OrderHom where
+pub mod OrderIso where
+pub mod OrderIso where
+pub mod SupHom where
+pub mod SupHom where
+pub mod SupHom where
+pub mod SupHom where
+pub mod SupHom where
+pub mod SupHom where
+pub mod SupHom where
+pub mod SupHom where
+pub mod SupHom where
+pub mod SupHom where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub ruleset simps = (LatticeHom.with_bot_with_top_apply, LatticeHom.with_bot_with_top'-to_fun,
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Order.Basic.Subtype
+use mathlib.Order.Hom.Bounded.BoundedOrderHom
 use mathlib.Order.Hom.BoundedLattice.BoundedLatticeHom
 use mathlib.Order.Hom.BoundedLattice.InfTopHom
 use mathlib.Order.Hom.BoundedLattice.SupBotHom
-from mathlib.Order.Hom.Lattice use
-    InfHom, InfHom-coded, InfHom-fun_like, InfHom-fun_like-coe, LatticeHom, LatticeHom-coded,
-    LatticeHom-fun_like, LatticeHom-fun_like-coe, SupHom, SupHom-coded, SupHom-fun_like,
-    SupHom-fun_like-coe, map-sup
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.OrderDual use OrderDual, OrderDual-coded, OrderDual-has_le, ◌ᵒᵈ
 use mathlib.Order.OrderDual.OrderDual
-from mathlib.Order.RelIso.Basic use RelIso-coded
 use mathlib.Order.RelIso.Basic.RelEmbedding
 use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Order.TypeTags use
-    WithBot, WithBot-bot, WithBot-coded, WithBot-unwrap-cast, WithBot-wrap-cast, WithTop,
-    WithTop-coded, WithTop-top, WithTop-unwrap-cast, WithTop-wrap-cast, ↑⊤◌, ↑⊥◌
-from mathlib.Order.WithBot use
-    WithBot-bounded_order, WithBot-has_le, WithBot-lattice, WithBot-order_bot,
-    WithBot-partial_order, WithBot-preorder, WithBot-semilattice_inf, WithBot-semilattice_sup,
-    WithTop-bounded_order, WithTop-has_le, WithTop-lattice, WithTop-order_top,
-    WithTop-partial_order, WithTop-preorder, WithTop-semilattice_inf, WithTop-semilattice_sup
-from mathlib.Prelude.Base use
-    Coded, El, Le, Subtype, ap, by_em, dec, fun_ext, in_all, in_eq, in_refl, logic, none, out_eq,
-    out_not, recode, refl, some, sym, Ω, ↔-false, ↔_refl, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌,
-    ◌≭◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 use std.Logic.Iff
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun, mk
-  pub from mathlib.Order.WithBot.Equiv use
-      with_bot_congr_refl, with_bot_congr_symm, with_bot_congr_trans, with_top_congr_refl,
-      with_top_congr_symm, with_top_congr_trans
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-  unfoldable pub from mathlib.Order.WithBot.Equiv use with_bot_congr, with_top_congr
-pub mod InfHom where
-  pub from mathlib.Order.Hom.Lattice.InfHom use map-inf'
-  unfoldable pub from mathlib.Order.Hom.Lattice.InfHom use comp, id
-pub mod LatticeHom where
-  pub from mathlib.Order.Hom.Lattice.LatticeHom use to_inf_hom
-  unfoldable pub from mathlib.Order.Hom.Lattice.LatticeHom use comp, id
-mod Monotone where
-  pub from mathlib.Order.WithBot.Monotone use WithBot-map, WithTop-map
-mod Option where
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
-  unfoldable pub from mathlib.Data.Option.NAry.Option use map₂
-pub mod OrderEmbedding where
-  pub from mathlib.Order.Hom.Basic.OrderEmbedding use le_iff_le
-pub mod OrderHom where
-  pub from mathlib.Order.Hom.Basic.OrderHom use mono
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderHom use id
-pub mod OrderIso where
-  pub from mathlib.Order.Hom.Basic.OrderIso use le_iff_le, symm_apply_eq
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm, to_order_embedding, trans
-pub mod SupHom where
-  pub from mathlib.Order.Hom.Lattice.SupHom use map-sup'
-  unfoldable pub from mathlib.Order.Hom.Lattice.SupHom use comp, id
-pub mod WithBot where
-  pub from mathlib.Order.WithBot.WithBot use
-      coe-Injective, coe-le-coe, coe-ne-bot, le-bot_iff, map-Injective, map-bot, map-coe,
-      map-comp-map, map-id, map-le_iff, map-map, not-coe-le-bot, unbot_d-bot, unbot_d-coe
-  unfoldable pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe, some
-  unfoldable pub from mathlib.Order.WithBot.WithBot use map, map₂, of_dual, unbot_d
-pub mod WithTop where
-  pub from mathlib.Order.WithBot.WithTop use
-      coe-Injective, coe-le-coe, coe-ne-top, map-Injective, map-coe, map-comp-map, map-id,
-      map-le_iff, map-map, map-top, not-top-le-coe, top-le_iff, untop_d-coe, untop_d-top
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use map, map₂, of_dual, untop_d
-
-mod Root where
-  pub from mathlib.Prelude.Base use some
-  pub from mathlib.Order.BoundedOrder.Basic use top-le_iff, le-bot_iff
-
-  pub mod OrderIso where
-    pub from mathlib.Order.Hom.Basic.OrderIso use refl
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub to_dual_bot_equiv-left_inv : (a : WithTop (α ᵒᵈ))
-        → WithBot.rec_bot_coe {C = λ _. WithTop (α ᵒᵈ)} ⊤
-            (λ a. ↑⊤ (OrderDual.to_dual· a))
-            (OrderDual.of_dual· (OrderDual.to_dual·
-                (rec_top_coe ⊥ₒ (λ a. ↑⊥ (OrderDual.of_dual· a)) a)))
-          ≐ a
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual WithBot.rec_bot_coe
-        rec_top_coe
-    to_dual_bot_equiv-left_inv none = in_eq refl
-    to_dual_bot_equiv-left_inv (mathlib.Prelude.Base.some a) = in_refl
-
-    pub to_dual_bot_equiv-right_inv : (a : (WithBot α) ᵒᵈ)
-        → OrderDual.to_dual· (
-            rec_top_coe {C = λ _. WithBot α} ⊥ₒ
-              (λ a. ↑⊥ (OrderDual.of_dual· a))
-              (WithBot.rec_bot_coe {C = λ _. WithTop (α ᵒᵈ)} ⊤
-                (λ a. ↑⊤ (OrderDual.to_dual· a))
-                (OrderDual.of_dual· a)))
-          ≐ a
-    unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual OrderDual.to_dual WithBot
-        WithBot.rec_bot_coe rec_top_coe
-    to_dual_bot_equiv-right_inv none = in_eq refl
-    to_dual_bot_equiv-right_inv (mathlib.Prelude.Base.some a) = in_refl
-
-    -- Taking the dual then adding `⊤` is the same as adding `⊥ₒ` then taking the dual.
-    -- This is the order iso form of `WithTop.of_dual`, as proven by
-    -- `WithTop.coe-to_dual_bot_equiv`.
-    unfoldable pub to_dual_bot_equiv : ⦃leα : Le α⦄ → WithTop (α ᵒᵈ) ≃o (WithBot α) ᵒᵈ
-    unfolding DFunLike.coe WithTop rec_top_coe some
-    to_dual_bot_equiv = record {
-      to_equiv =
-          Equiv.mk
-            (λ a.
-              OrderDual.to_dual·
-                (rec_top_coe {C = λ _. WithBot α} ⊥ₒ (λ a. ↑⊥ OrderDual.of_dual· a) a))
-            (λ a.
-              WithBot.rec_bot_coe {C = λ _. WithTop (α ᵒᵈ)} ⊤ (λ a. ↑⊤ OrderDual.to_dual· a)
-                (OrderDual.of_dual· a))
-            (in_all to_dual_bot_equiv-left_inv) (in_all to_dual_bot_equiv-right_inv);
-      map_rel_iff'' = λ a b. simp (OrderDual.to_dual-le-to_dual {α = WithBot α} {a = _}) (go a b);
-    }
-      where
-        go : (a b : WithTop (α ᵒᵈ))
-            → rec_top_coe {C = λ _. WithBot α} ⊥ₒ (λ a. ↑⊥ (⟦ OrderDual.of_dual {α = α} ⟧ a)) b
-                ≤ rec_top_coe {C = λ _. WithBot α} ⊥ₒ (λ a. ↑⊥ (⟦ OrderDual.of_dual {α = α} ⟧ a)) a
-              ↔ a ≤ b
-        go a none = (λ _. le-top, λ _. bot-le)
-        go none (mathlib.Prelude.Base.some b) =
-            (λ h. absurd (WithBot.coe-ne-bot (WithBot.le-bot_iff.0 h)),
-              λ h. absurd (coe-ne-top (top-le_iff.0 h)))
-        go (Root.some a) (Root.some b) =
-            Iff.trans (Iff.trans WithBot.coe-le-coe OrderDual.of_dual-le-of_dual)
-              (Iff.symm coe-le-coe)
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub to_dual_top_equiv-left_inv : (a : WithBot (α ᵒᵈ))
-        → WithTop.rec_top_coe {C = λ _. WithBot (α ᵒᵈ)} ⊥ₒ
-            (λ a. ↑⊥ (OrderDual.to_dual· a))
-            (OrderDual.of_dual· (OrderDual.to_dual·
-                (rec_bot_coe ⊤ (λ a. ↑⊤ (OrderDual.of_dual· a)) a)))
-          ≐ a
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual rec_bot_coe
-        WithTop.rec_top_coe
-    to_dual_top_equiv-left_inv none = in_eq refl
-    to_dual_top_equiv-left_inv (mathlib.Prelude.Base.some a) = in_refl
-
-    pub to_dual_top_equiv-right_inv : (a : (WithTop α) ᵒᵈ)
-        → OrderDual.to_dual· (
-            rec_bot_coe {C = λ _. WithTop α} ⊤
-              (λ a. ↑⊤ (OrderDual.of_dual· a))
-              (WithTop.rec_top_coe {C = λ _. WithBot (α ᵒᵈ)} ⊥ₒ
-                (λ a. ↑⊥ (OrderDual.to_dual· a))
-                (OrderDual.of_dual· a)))
-          ≐ a
-    unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual OrderDual.to_dual rec_bot_coe
-        WithTop WithTop.rec_top_coe
-    to_dual_top_equiv-right_inv none = in_eq refl
-    to_dual_top_equiv-right_inv (mathlib.Prelude.Base.some a) = in_refl
-
-    -- Taking the dual then adding `⊥ₒ` is the same as adding `⊤` then taking the dual.
-    -- This is the order iso form of `WithBot.of_dual`, as proven by
-    -- `WithBot.coe-to_dual_top_equiv`.
-    unfoldable pub to_dual_top_equiv : ⦃leα : Le α⦄ → WithBot (α ᵒᵈ) ≃o (WithTop α) ᵒᵈ
-    unfolding DFunLike.coe WithBot rec_bot_coe some
-    to_dual_top_equiv = record {
-      to_equiv =
-          Equiv.mk f g (in_all to_dual_top_equiv-left_inv) (in_all to_dual_top_equiv-right_inv);
-      map_rel_iff'' = rel;
-    }
-      where
-        f : WithBot (α ᵒᵈ) → WithTop α ᵒᵈ
-        f a = OrderDual.to_dual· (rec_bot_coe ⊤ (λ a. ↑⊤ OrderDual.of_dual· a) a)
-
-        g : WithTop α ᵒᵈ → WithBot (α ᵒᵈ)
-        g a =
-            WithTop.rec_top_coe {C = λ _. WithBot (α ᵒᵈ)} ⊥ₒ (λ a. ↑⊥ OrderDual.to_dual· a)
-              (OrderDual.of_dual· a)
-
-        rel : (a b : WithBot (α ᵒᵈ)) → f a ≤ f b ↔ a ≤ b
-        rel none none = simp (OrderDual.to_dual-le-to_dual, le-top, bot-le, logic) tt
-        rel none (mathlib.Prelude.Base.some b) =
-            simp (OrderDual.to_dual-le-to_dual, le-top, bot-le, logic) tt
-        rel (mathlib.Prelude.Base.some a) none =
-            simp (OrderDual.to_dual-le-to_dual, WithTop.top-le_iff, ↔-false WithTop.coe-ne-top,
-                le-bot_iff, ↔-false coe-ne-bot)
-              ↔_refl
-        rel (Root.some a) (Root.some b) =
-            simp (OrderDual.to_dual-le-to_dual, WithTop.coe-le-coe, OrderDual.of_dual-le-of_dual,
-                coe-le-coe)
-              ↔_refl
-
-    pub to_dual_top_equiv-coe : ⦃leα : Le α⦄ (a : α)
-        → ⟦ to_dual_top_equiv ⟧ (↑⊥ (OrderDual.to_dual· a)) ≡ OrderDual.to_dual· (↑⊤ a)
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual to_dual_top_equiv
-        rec_bot_coe some WithTop.some
-    to_dual_top_equiv-coe a = refl
-
-pub mod WithTop where
-  pub to_dual_bot_equiv-coe {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (a : α)
-      → ⟦ to_dual_bot_equiv {α = α} ⟧ (↑⊤ (OrderDual.to_dual· a)) ≡ OrderDual.to_dual· (↑⊥ a)
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual WithBot.some
-      to_dual_bot_equiv rec_top_coe some
-  to_dual_bot_equiv-coe a = refl
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
-    pub to_dual_top_equiv_symm_coe : (a : α)
-        → ⟦ OrderIso.symm (to_dual_top_equiv {α = α}) ⟧ (OrderDual.to_dual· (↑⊤ a))
-          ≡ ↑⊥ (OrderDual.to_dual· a)
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual OrderIso.symm RelIso.symm
-        to_dual_top_equiv WithTop.rec_top_coe
-    to_dual_top_equiv_symm_coe a = refl
-
-    pub to_dual_top_equiv-bot : ⟦ to_dual_top_equiv {α = α} ⟧ ⊥ₒ ≡ ⊥ₒ
-    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual to_dual_top_equiv rec_bot_coe
-    to_dual_top_equiv-bot = refl
-
-    pub to_dual_top_equiv_symm_bot : ⟦ OrderIso.symm (to_dual_top_equiv {α = α}) ⟧ ⊥ₒ ≡ ⊥ₒ
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderIso.symm RelIso.symm to_dual_top_equiv
-        WithTop.rec_top_coe
-    to_dual_top_equiv_symm_bot = refl
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
-    pub to_dual_bot_equiv_symm_coe : (a : α)
-        → ⟦ OrderIso.symm (to_dual_bot_equiv {α = α}) ⟧ (OrderDual.to_dual· (↑⊥ a))
-          ≡ ↑⊤ (OrderDual.to_dual· a)
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual OrderIso.symm RelIso.symm
-        WithBot.rec_bot_coe to_dual_bot_equiv
-    to_dual_bot_equiv_symm_coe a = refl
-
-    pub to_dual_bot_equiv-top : ⟦ to_dual_bot_equiv {α = α} ⟧ ⊤ ≡ ⊤
-    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual to_dual_bot_equiv rec_top_coe
-    to_dual_bot_equiv-top = refl
-
-    pub to_dual_bot_equiv_symm_top : ⟦ OrderIso.symm (to_dual_bot_equiv {α = α}) ⟧ ⊤ ≡ ⊤
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderIso.symm RelIso.symm
-        WithBot.rec_bot_coe to_dual_bot_equiv
-    to_dual_bot_equiv_symm_top = refl
-
-    pub coe-to_dual_bot_equiv :
-        ⟦ to_dual_bot_equiv {α = α} ⟧ ≡ OrderDual.to_dual· ∘ ⟦ of_dual {α = α} ⟧
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual WithBot WithBot.some WithTop
-        to_dual_bot_equiv of_dual rec_top_coe
-    coe-to_dual_bot_equiv = fun_ext (k _ _ refl λ x. refl)
-      where
-        k : (f g : WithTop (α ᵒᵈ) → WithBot α ᵒᵈ)
-            → f none ≡ g none
-            → ((x : α ᵒᵈ) → f (mathlib.Prelude.Base.some x) ≡ g (mathlib.Prelude.Base.some x))
-            → (a : WithTop (α ᵒᵈ)) → f a ≡ g a
-        k f g p q none = p
-        k f g p q (mathlib.Prelude.Base.some x) = q x
-
-pub mod WithBot where
-  pub coe-to_dual_top_equiv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄
-      → ⟦ to_dual_top_equiv {α = α} ⟧ ≡ OrderDual.to_dual· ∘ ⟦ of_dual {α = α} ⟧
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual WithBot to_dual_top_equiv of_dual rec_bot_coe
-      WithTop WithTop.some
-  coe-to_dual_top_equiv {α} = fun_ext (k _ _ refl λ x. refl)
-    where
-      k : (f g : WithBot (α ᵒᵈ) → WithTop α ᵒᵈ)
-          → f none ≡ g none
-          → ((x : α ᵒᵈ) → f (Root.some x) ≡ g (Root.some x))
-          → (a : WithBot (α ᵒᵈ)) → f a ≡ g a
-      k f g p q none = p
-      k f g p q (Root.some x) = q x
-
-pub mod Embedding {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  -- Embedding into `WithTop α`.
-  unfoldable pub coe_with_top : α ↪ WithTop α
-  coe_with_top = record { to_fun = ↑⊤◌; inj'' = WithTop.coe-Injective }
-
-  pub coe_with_top_apply : (a : α) → ⟦ coe_with_top ⟧ a ≡ ↑⊤ a
-  unfolding DFunLike.coe coe_with_top WithTop.some
-  coe_with_top_apply a = refl
-
-  -- Embedding into `WithBot α`.
-  unfoldable pub coe_with_bot : α ↪ WithBot α
-  coe_with_bot = record { to_fun = ↑⊥◌; inj'' = WithBot.coe-Injective }
-
-  pub coe_with_bot_apply : (a : α) → ⟦ coe_with_bot ⟧ a ≡ ↑⊥ a
-  unfolding DFunLike.coe coe_with_bot WithBot.some
-  coe_with_bot_apply a = refl
-
-pub mod WithTop where
-  -- The canonical map `α → WithTop α` bundled as monotone map.
-  unfoldable pub coe_order_hom {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → α ↪o WithTop α
-  coe_order_hom = record {
-    to_embedding = record { to_fun = ↑⊤◌; inj'' = coe-Injective };
-    map_rel_iff'' = unfold DFunLike.coe in λ _ _. coe-le-coe;
-  }
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    -- The canonical map `α → WithBot α` bundled as monotone map.
-    unfoldable pub coe_order_hom : α ↪o WithBot α
-    coe_order_hom = record {
-      to_embedding = record { to_fun = ↑⊥◌; inj'' = coe-Injective };
-      map_rel_iff'' = unfold DFunLike.coe in forall_comm.1 λ _ _. coe-le-coe;
-    }
-
-    pub coe_order_hom_apply : ⟦ coe_order_hom ⟧ ≡ ↑⊥◌
-    unfolding DFunLike.coe coe_order_hom some
-    coe_order_hom_apply = refl
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub coe_order_hom_apply : ⦃oα : Preorder α⦄ → ⟦ coe_order_hom {α = α} ⟧ ≡ ↑⊤◌
-    unfolding DFunLike.coe coe_order_hom some
-    coe_order_hom_apply = refl
-
-    -- Any `OrderTop` is equivalent to `WithTop` of the subtype excluding `⊤`.
-    --
-    -- See also `Equiv.option_subtype_ne`.
-    unfoldable pub subtype_order_iso :
-        ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊤⦄
-        → WithTop (Subtype λ (a : α). a ≢ᵖ ⊤) ≃o α
-    subtype_order_iso = record {
-      to_equiv =
-          Equiv.mk (λ a. untop_d ⊤ (map (λ a. a.0) a)) (λ a. dite (a ≡ᵖ ⊤) (λ _. ⊤) λ h. ↑⊤ (a, h))
-            (in_all (
-              rec_top_coe (in_eq (rw (map-top, untop_d-top, dite-eq_left in_refl) refl))
-                λ x. in_eq (rw (map-coe, untop_d-coe, dite-eq_right (out_not x.1)) refl)))
-            (in_all λ a.
-              by_em (El (a ≡ᵖ ⊤))
-                (λ h. in_eq (rw (dite-eq_left h, map-top, untop_d-top) (sym (out_eq h))))
-                λ n. in_eq (rw (dite-eq_right n, map-coe, untop_d-coe) refl));
-      map_rel_iff'' =
-          unfold DFunLike.coe in
-          λ a b.
-            rec_top_coe
-              {C = λ b. untop_d ⊤ (map (λ a. a.0) a) ≤ untop_d ⊤ (map (λ a. a.0) b) ↔ a ≤ b}
-              (simp (map-top, untop_d-top) (λ _. le-top, λ _. le-top))
-              (λ y.
-                rec_top_coe
-                  {C = λ a.
-                    untop_d ⊤ (map (λ a. a.0) a) ≤ untop_d ⊤ (map (λ a. a.0) (↑⊤ y)) ↔ a ≤ ↑⊤ y}
-                  (simp (map-top, untop_d-top, map-coe, untop_d-coe)
-                    (λ h. absurd (dec {P = y.0 ≢ ⊤} y.1 (Root.top-le_iff.0 h)),
-                      λ h. absurd (not-top-le-coe y h)))
-                  (λ x.
-                    simp (map-coe, untop_d-coe)
-                      (Iff.trans Subtype.coe-le-coe (Iff.symm coe-le-coe)))
-                  a)
-              b;
-    }
-
-pub mod WithBot where
-  -- Any `OrderBot` is equivalent to `WithBot` of the subtype excluding `⊥ₒ`.
-  --
-  -- See also `Equiv.option_subtype_ne`.
-  unfoldable pub subtype_order_iso {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄
-      ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊥ₒ⦄
-      → WithBot (Subtype λ (a : α). a ≢ᵖ ⊥ₒ) ≃o α
-  unfolding DFunLike.coe
-  subtype_order_iso {α} = record {
-    to_equiv =
-        Equiv.mk (λ a. unbot_d ⊥ₒ (map (λ a. a.0) a)) (λ a. dite (a ≡ᵖ ⊥ₒ) (λ _. ⊥ₒ) λ h. ↑⊥ (a, h))
-          (in_all li)
-          (in_all λ a.
-            by_em (El (a ≡ᵖ ⊥ₒ)) (λ h. in_eq (rw (dite-eq_left h, fb) (sym (out_eq h))))
-              λ n. in_eq (rw (dite-eq_right n, fc) refl));
-    map_rel_iff'' = go;
-  }
-    where
-      fb : unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) ⊥ₒ) ≡ ⊥ₒ
-      fb = rw (map-bot, unbot_d-bot)
-
-      fc : (x : Subtype λ a. a ≢ᵖ ⊥ₒ)
-          → unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) (↑⊥ x)) ≡ x.0
-      fc x = rw (map-coe, unbot_d-coe)
-
-      nb : (x : Subtype λ (a : α). a ≢ᵖ ⊥ₒ) → x.0 ≢ ⊥ₒ
-      nb x = dec x.1
-
-      li : (x : WithBot (Subtype λ (a : α). a ≢ᵖ ⊥ₒ))
-          → dite
-              (unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) x) ≡ᵖ ⊥ₒ)
-              (λ _. ⊥ₒ)
-              (λ h. ↑⊥ (unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) x), h))
-            ≐ x
-      li =
-          rec_bot_coe (in_eq (rw (fb, dite-eq_left in_refl) refl))
-            λ y. in_eq (rw (fc, dite-eq_right λ h. nb y (out_eq h)) refl)
-
-      go : (a b : WithBot (Subtype λ (a : α). a ≢ᵖ ⊥ₒ))
-          → unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) a)
-              ≤ unbot_d ⊥ₒ (map (λ (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ). a.0) b)
-            ↔ a ≤ b
-      go =
-          rec_bot_coe (λ b. rw fb (λ _. bot-le, λ _. bot-le))
-            λ x.
-              rec_bot_coe
-                (rw (fc x, fb)
-                  (λ h. absurd (nb x (Root.le-bot_iff.0 h)), λ h. absurd (not-coe-le-bot x h)))
-                λ y. rw (fc x, fc y) (Iff.trans Subtype.coe-le-coe (Iff.symm coe-le-coe))
-
-pub mod WithTop where
-  pub subtype_order_iso_apply_coe {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄
-      ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊤⦄ (a : Subtype λ (a : α). a ≢ᵖ ⊤)
-      → ⟦ subtype_order_iso {α = α} ⟧ (↑⊤ a) ≡ a.0
-  unfolding DFunLike.coe subtype_order_iso map rec_top_coe untop_d
-  subtype_order_iso_apply_coe a = refl
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄
-      ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊥ₒ⦄ where
-    pub subtype_order_iso_apply_coe :
-        (a : Subtype λ (a : α). a ≢ᵖ ⊥ₒ) → ⟦ subtype_order_iso {α = α} ⟧ (↑⊥ a) ≡ a.0
-    unfolding DFunLike.coe subtype_order_iso map rec_bot_coe unbot_d
-    subtype_order_iso_apply_coe a = refl
-
-    pub subtype_order_iso_symm_apply :
-        {a : α} (h : a ≭ ⊥ₒ) → ⟦ OrderIso.symm (subtype_order_iso {α = α}) ⟧ a ≡ ↑⊥ (a, h)
-    unfolding DFunLike.coe subtype_order_iso map rec_bot_coe unbot_d
-    subtype_order_iso_symm_apply h = (OrderIso.symm_apply_eq _).1 refl
-
-pub mod WithTop where
-  pub subtype_order_iso_symm_apply {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄
-      ⦃dα : DecidablePred λ (x : α). x ≡ᵖ ⊤⦄ {a : α} (h : a ≭ ⊤)
-      → ⟦ OrderIso.symm (subtype_order_iso {α = α}) ⟧ a ≡ ↑⊤ (a, h)
-  unfolding DFunLike.coe subtype_order_iso map rec_top_coe untop_d
-  subtype_order_iso_symm_apply h = (OrderIso.symm_apply_eq _).1 refl
-
-pub mod OrderHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ (f : α →o β) where
-    -- Lift an order homomorphism `f : α →o β` to an order homomorphism `WithBot α →o WithBot β`.
-    unfoldable pub with_bot_map : WithBot α →o WithBot β
-    with_bot_map = record { to_fun = WithBot.map ⟦ f ⟧; monotone'' = Monotone.WithBot-map (mono f) }
-
-    -- Lift an order homomorphism `f : α →o β` to an order homomorphism `WithTop α →o WithTop β`.
-    unfoldable pub with_top_map : WithTop α →o WithTop β
-    with_top_map = record { to_fun = WithTop.map ⟦ f ⟧; monotone'' = Monotone.WithTop-map (mono f) }
-
-    pub with_bot_map-coe : ⟦ with_bot_map ⟧ ≡ WithBot.map ⟦ f ⟧
-    unfolding DFunLike.coe with_bot_map WithBot.map
-    with_bot_map-coe = refl
-
-    pub with_top_map-coe : ⟦ with_top_map ⟧ ≡ WithTop.map ⟦ f ⟧
-    unfolding DFunLike.coe with_top_map WithTop.map
-    with_top_map-coe = refl
-
-pub mod OrderEmbedding where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ (f : α ↪o β) where
-    -- A version of `WithBot.map` for order embeddings.
-    unfoldable pub with_bot_map : WithBot α ↪o WithBot β
-    with_bot_map = record {
-      to_embedding = record {
-        to_fun = WithBot.map ⟦ f ⟧;
-        inj'' = WithBot.map-Injective (RelEmbedding.injective f);
-      };
-      map_rel_iff'' =
-          unfold DFunLike.coe in λ _ _. WithBot.map-le_iff ⟦ f ⟧ λ a b. RelEmbedding.map-rel_iff f;
-    }
-
-    -- A version of `WithTop.map` for order embeddings.
-    unfoldable pub with_top_map : WithTop α ↪o WithTop β
-    unfolding DFunLike.coe
-    with_top_map = record {
-      to_embedding = record {
-        to_fun = WithTop.map ⟦ f ⟧;
-        inj'' = WithTop.map-Injective (RelEmbedding.injective f);
-      };
-      map_rel_iff'' = λ _ _. WithTop.map-le_iff ⟦ f ⟧ λ _ _. le_iff_le f;
-    }
-
-    pub with_bot_map_apply : ⟦ with_bot_map ⟧ ≡ WithBot.map ⟦ f ⟧
-    unfolding DFunLike.coe with_bot_map WithBot.map
-    with_bot_map_apply = refl
-
-    pub with_top_map_apply : ⟦ with_top_map ⟧ ≡ WithTop.map ⟦ f ⟧
-    unfolding DFunLike.coe with_top_map WithTop.map
-    with_top_map_apply = refl
-
-pub mod OrderIso where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
-      ⦃oβ : PartialOrder β⦄ (e : α ≃o β) where
-    pub with_top_congr-left_inv :
-        LeftInverse (Equiv.inv_fun (Equiv.with_top_congr e.to_equiv)) (WithTop.map ⟦ e ⟧)
-    unfolding DFunLike.coe Equiv.with_top_congr
-    with_top_congr-left_inv = equiv_left (Equiv.with_top_congr e.to_equiv)
-
-    pub with_top_congr-right_inv :
-        RightInverse (Equiv.inv_fun (Equiv.with_top_congr e.to_equiv)) (WithTop.map ⟦ e ⟧)
-    unfolding DFunLike.coe Equiv.with_top_congr
-    with_top_congr-right_inv = equiv_right (Equiv.with_top_congr e.to_equiv)
-
-    -- A version of `Equiv.option_congr` for `WithTop`.
-    unfoldable pub with_top_congr : WithTop α ≃o WithTop β
-    with_top_congr = record {
-      to_equiv =
-          Equiv.mk (WithTop.map ⟦ e ⟧) (Equiv.inv_fun (Equiv.with_top_congr e.to_equiv))
-            with_top_congr-left_inv with_top_congr-right_inv;
-      map_rel_iff'' =
-          unfold DFunLike.coe OrderEmbedding.with_top_map to_order_embedding in
-          (OrderEmbedding.with_top_map (to_order_embedding e)).map_rel_iff'';
-    }
-
-    -- A version of `Equiv.option_congr` for `WithBot`.
-    unfoldable pub with_bot_congr : WithBot α ≃o WithBot β
-    unfolding DFunLike.coe Equiv.with_bot_congr
-    with_bot_congr = record {
-      to_equiv = Equiv.with_bot_congr e.to_equiv;
-      map_rel_iff'' = λ _ _. WithBot.map-le_iff ⟦ e ⟧ λ a b. le_iff_le e;
-    }
-
-    pub with_top_congr_apply : ⟦ with_top_congr ⟧ ≡ WithTop.map ⟦ e ⟧
-    unfolding DFunLike.coe with_top_congr WithTop.map
-    with_top_congr_apply = refl
-
-    pub with_bot_congr_apply : ⟦ with_bot_congr ⟧ ≡ WithBot.map ⟦ e ⟧
-    unfolding DFunLike.coe with_bot_congr WithBot.map
-    with_bot_congr_apply = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub with_top_congr_refl : ⦃oα : PartialOrder α⦄
-        → with_top_congr (Root.OrderIso.refl α) ≡ Root.OrderIso.refl (WithTop α)
-    unfolding mathlib.Order.Hom.Basic.OrderIso.refl DFunLike.coe Equiv.with_top_congr Injectiveᵖ
-        with_top_congr RelIso.refl
-    with_top_congr_refl =
-        out_eq (RelIso.to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq Equiv.with_top_congr_refl)
-
-    pub with_top_congr_symm {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄ ⦃oβ : PartialOrder β⦄ (e : α ≃o β)
-        → with_top_congr (symm e) ≡ symm (with_top_congr e)
-    unfolding DFunLike.coe Equiv.with_top_congr Injectiveᵖ with_top_congr symm RelIso.symm
-    with_top_congr_symm e =
-        out_eq (RelIso.to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq (Equiv.with_top_congr_symm e.to_equiv))
-
-    pub with_top_congr_trans {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : PartialOrder α⦄
-        ⦃oβ : PartialOrder β⦄ ⦃oγ : PartialOrder γ⦄ (e₁ : α ≃o β) (e₂ : β ≃o γ)
-        → with_top_congr (trans e₁ e₂) ≡ trans (with_top_congr e₁) (with_top_congr e₂)
-    unfolding DFunLike.coe Equiv.with_top_congr Injectiveᵖ with_top_congr trans RelIso.trans
-    with_top_congr_trans e₁ e₂ = out_eq (
-        RelIso.to_equiv-Injective
-        ⬝ _
-        ⬝ _
-        ⬝ in_eq (Equiv.with_top_congr_trans e₁.to_equiv e₂.to_equiv))
-
-    pub with_bot_congr_refl : ⦃oα : PartialOrder α⦄
-        → with_bot_congr (Root.OrderIso.refl α) ≡ Root.OrderIso.refl (WithBot α)
-    unfolding mathlib.Order.Hom.Basic.OrderIso.refl DFunLike.coe Equiv.with_bot_congr Injectiveᵖ
-        with_bot_congr RelIso.refl
-    with_bot_congr_refl =
-        out_eq (RelIso.to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq Equiv.with_bot_congr_refl)
-
-    pub with_bot_congr_symm {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄ ⦃oβ : PartialOrder β⦄ (e : α ≃o β)
-        → with_bot_congr (symm e) ≡ symm (with_bot_congr e)
-    unfolding DFunLike.coe Equiv.with_bot_congr Injectiveᵖ with_bot_congr symm RelIso.symm
-    with_bot_congr_symm e =
-        out_eq (RelIso.to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq (Equiv.with_bot_congr_symm e.to_equiv))
-
-    pub with_bot_congr_trans {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : PartialOrder α⦄
-        ⦃oβ : PartialOrder β⦄ ⦃oγ : PartialOrder γ⦄ (e₁ : α ≃o β) (e₂ : β ≃o γ)
-        → with_bot_congr (trans e₁ e₂) ≡ trans (with_bot_congr e₁) (with_bot_congr e₂)
-    unfolding DFunLike.coe Equiv.with_bot_congr Injectiveᵖ with_bot_congr trans RelIso.trans
-    with_bot_congr_trans e₁ e₂ = out_eq (
-        RelIso.to_equiv-Injective
-        ⬝ _
-        ⬝ _
-        ⬝ in_eq (Equiv.with_bot_congr_trans e₁.to_equiv e₂.to_equiv))
-
-pub mod SupHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ (f : SupHom α β) where
-    pub with_top-map-sup' :
-        (a b : WithTop α) → WithTop.map ⟦ f ⟧ (a ⊔ b) ≐ WithTop.map ⟦ f ⟧ a ⊔ WithTop.map ⟦ f ⟧ b
-    unfolding DFunLike.coe Option.map₂ WithTop WithTop.map WithTop.map₂
-    with_top-map-sup' a b = in_eq (go a b)
-      where
-        go : (a b : WithTop α)
-            → WithTop.map ⟦ f ⟧ (a ⊔ b) ≡ WithTop.map ⟦ f ⟧ a ⊔ WithTop.map ⟦ f ⟧ b
-        go none none = refl
-        go none (some b) = refl
-        go (some a) none = refl
-        go (some a) (some b) = ap some (map-sup' f a b)
-
-    -- Adjoins a `⊤` to the domain and codomain of a `SupHom`.
-    unfoldable pub with_top : SupHom (WithTop α) (WithTop β)
-    with_top = record { to_fun = WithTop.map ⟦ f ⟧; map_sup'' = with_top-map-sup' }
-
-pub mod InfHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ (f : InfHom α β) where
-    pub with_bot-map-inf' :
-        (a b : WithBot α) → WithBot.map ⟦ f ⟧ (a ⊓ b) ≐ WithBot.map ⟦ f ⟧ a ⊓ WithBot.map ⟦ f ⟧ b
-    unfolding DFunLike.coe Option.map₂ WithBot WithBot.map WithBot.map₂
-    with_bot-map-inf' a b = in_eq (go a b)
-      where
-        go : (a b : WithBot α)
-            → WithBot.map ⟦ f ⟧ (a ⊓ b) ≡ WithBot.map ⟦ f ⟧ a ⊓ WithBot.map ⟦ f ⟧ b
-        go none none = refl
-        go none (some b) = refl
-        go (some a) none = refl
-        go (some a) (some b) = ap some (map-inf' f a b)
-
-    -- Adjoins a `⊥ₒ` to the domain and codomain of an `InfHom`.
-    unfoldable pub with_bot : InfHom (WithBot α) (WithBot β)
-    with_bot = record { to_fun = WithBot.map ⟦ f ⟧; map_inf'' = with_bot-map-inf' }
-
-    pub with_bot-to_fun : (a : WithBot α) → ⟦ with_bot ⟧ a ≡ WithBot.map ⟦ f ⟧ a
-    unfolding DFunLike.coe with_bot WithBot.map
-    with_bot-to_fun a = refl
-
-pub mod SupHom where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub with_top-to_fun {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ (f : SupHom α β)
-        (a : WithTop α)
-        → ⟦ with_top f ⟧ a ≡ WithTop.map ⟦ f ⟧ a
-    unfolding DFunLike.coe with_top WithTop.map
-    with_top-to_fun f a = refl
-
-    pub with_top-id : ⦃lα : SemilatticeSup α⦄ → with_top (id α) ≡ id (WithTop α)
-    unfolding DFunLike.coe Injectiveᵖ with_top id
-    with_top-id = out_eq (DFunLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (WithTop.map-id {α = α}))
-
-pub mod InfHom where
-  pub with_bot-id {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ → with_bot (id α) ≡ id (WithBot α)
-  unfolding DFunLike.coe with_bot id Injectiveᵖ
-  with_bot-id {α} = out_eq (DFunLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (WithBot.map-id {α = α}))
-
-pub mod SupHom where
-  pub with_top-comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ ⦃lγ : SemilatticeSup γ⦄ (f : SupHom β γ)
-      (g : SupHom α β)
-      → with_top (comp f g) ≡ comp (with_top f) (with_top g)
-  unfolding DFunLike.coe Injectiveᵖ with_top comp
-  with_top-comp f g =
-      out_eq (DFunLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (sym (WithTop.map-comp-map ⟦ g ⟧ ⟦ f ⟧)))
-
-pub mod InfHom where
-  pub with_bot-comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ ⦃lγ : SemilatticeInf γ⦄ (f : InfHom β γ)
-      (g : InfHom α β)
-      → with_bot (comp f g) ≡ comp (with_bot f) (with_bot g)
-  unfolding DFunLike.coe with_bot comp Injectiveᵖ
-  with_bot-comp f g =
-      out_eq (DFunLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (sym (WithBot.map-comp-map ⟦ g ⟧ ⟦ f ⟧)))
-
-pub mod SupHom where
-  pub with_bot-cases_pair {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (motive : WithBot α → WithBot α → Ω) (a b : WithBot α)
-      (h₁ : Unit {0} → El (motive (⇑ none) (⇑ none)))
-      (h₂ : (b : α) → El (motive (⇑ none) (⇑ (some b))))
-      (h₃ : (a : α) → El (motive (⇑ (some a)) (⇑ none)))
-      (h₄ : (a b : α) → El (motive (⇑ (some a)) (⇑ (some b))))
-      → El (motive a b)
-  unfolding WithBot
-  with_bot-cases_pair motive none none h₁ h₂ h₃ h₄ = h₁ tt
-  with_bot-cases_pair motive none (some val) h₁ h₂ h₃ h₄ = h₂ val
-  with_bot-cases_pair motive (some val) none h₁ h₂ h₃ h₄ = h₃ val
-  with_bot-cases_pair motive (some val) (some val') h₁ h₂ h₃ h₄ = h₄ val val'
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ (f : SupHom α β) where
-    pub with_bot-map-sup' :
-        (a b : WithBot α) → WithBot.map ⟦ f ⟧ (a ⊔ b) ≐ WithBot.map ⟦ f ⟧ a ⊔ WithBot.map ⟦ f ⟧ b
-    unfolding DFunLike.coe WithBot.map WithBot.some
-    with_bot-map-sup' a b = in_eq (go a b)
-      where
-        go : (a b : WithBot α)
-            → WithBot.map ⟦ f ⟧ (a ⊔ b) ≡ WithBot.map ⟦ f ⟧ a ⊔ WithBot.map ⟦ f ⟧ b
-        go none none = refl
-        go none (some b) = refl
-        go (some a) none = refl
-        go (some a) (some b) = ap some (map-sup' f a b)
-
-    -- Adjoins a `⊥ₒ` to the domain and codomain of a `SupHom`.
-    unfoldable pub with_bot : SupBotHom (WithBot α) (WithBot β)
-    unfolding WithBot.map
-    with_bot = record {
-      to_sup_hom = record { to_fun = WithBot.map ⟦ f ⟧; map_sup'' = with_bot-map-sup' };
-      map_bot'' = in_refl;
-    }
-
-pub mod InfHom where
-  pub with_top-cases_pair {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (motive : WithTop α → WithTop α → Ω) (a b : WithTop α)
-      (h₁ : Unit {0} → El (motive (⇑ none) (⇑ none)))
-      (h₂ : (b : α) → El (motive (⇑ none) (⇑ (some b))))
-      (h₃ : (a : α) → El (motive (⇑ (some a)) (⇑ none)))
-      (h₄ : (a b : α) → El (motive (⇑ (some a)) (⇑ (some b))))
-      → El (motive a b)
-  unfolding WithTop
-  with_top-cases_pair motive none none h₁ h₂ h₃ h₄ = h₁ tt
-  with_top-cases_pair motive none (some val) h₁ h₂ h₃ h₄ = h₂ val
-  with_top-cases_pair motive (some val) none h₁ h₂ h₃ h₄ = h₃ val
-  with_top-cases_pair motive (some val) (some val') h₁ h₂ h₃ h₄ = h₄ val val'
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ (f : InfHom α β) where
-    pub with_top-map-inf' :
-        (a b : WithTop α) → WithTop.map ⟦ f ⟧ (a ⊓ b) ≐ WithTop.map ⟦ f ⟧ a ⊓ WithTop.map ⟦ f ⟧ b
-    unfolding DFunLike.coe WithTop.map WithTop.some
-    with_top-map-inf' a b = in_eq (go a b)
-      where
-        go : (a b : WithTop α)
-            → WithTop.map ⟦ f ⟧ (a ⊓ b) ≡ WithTop.map ⟦ f ⟧ a ⊓ WithTop.map ⟦ f ⟧ b
-        go none none = refl
-        go none (some y) = refl
-        go (some x) none = refl
-        go (some x) (some y) = ap some (map-inf' f x y)
-
-    -- Adjoins a `⊤` to the domain and codomain of an `InfHom`.
-    unfoldable pub with_top : InfTopHom (WithTop α) (WithTop β)
-    unfolding WithTop.map
-    with_top = record {
-      to_inf_hom = record { to_fun = WithTop.map ⟦ f ⟧; map_inf'' = with_top-map-inf' };
-      map_top'' = in_refl;
-    }
-
-pub mod SupHom where
-  pub with_bot-to_fun {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ (f : SupHom α β) (a : WithBot α)
-      → ⟦ with_bot f ⟧ a ≡ WithBot.map ⟦ f ⟧ a
-  unfolding DFunLike.coe with_bot WithBot.map
-  with_bot-to_fun f a = refl
-
-pub mod InfHom where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub with_top-to_fun {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ (f : InfHom α β)
-        (a : WithTop α)
-        → ⟦ with_top f ⟧ a ≡ WithTop.map ⟦ f ⟧ a
-    unfolding DFunLike.coe with_top WithTop.map
-    with_top-to_fun f a = refl
-
-    pub with_top-id : ⦃lα : SemilatticeInf α⦄ → with_top (id α) ≡ InfTopHom.id (WithTop α)
-    unfolding DFunLike.coe with_top id InfTopHom.id Injectiveᵖ
-    with_top-id = out_eq (
-        DFunLike.coe-Injective
-        ⬝ with_top (id α)
-        ⬝ InfTopHom.id (WithTop α)
-        ⬝ in_eq (WithTop.map-id {α = α}))
-
-pub mod SupHom where
-  pub with_bot-id {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄
-      → with_bot (id α) ≡ SupBotHom.id (WithBot α)
-  unfolding DFunLike.coe Injectiveᵖ SupBotHom.id with_bot id
-  with_bot-id {α} = out_eq (
-      DFunLike.coe-Injective
-      ⬝ with_bot (id α)
-      ⬝ SupBotHom.id (WithBot α)
-      ⬝ in_eq (WithBot.map-id {α = α}))
-
-pub mod InfHom where
-  pub with_top-comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ ⦃lγ : SemilatticeInf γ⦄ (f : InfHom β γ)
-      (g : InfHom α β)
-      → with_top (comp f g) ≡ InfTopHom.comp (with_top f) (with_top g)
-  unfolding DFunLike.coe with_top comp InfTopHom.comp Injectiveᵖ
-  with_top-comp f g = out_eq (
-      DFunLike.coe-Injective
-      ⬝ with_top (comp f g)
-      ⬝ InfTopHom.comp (with_top f) (with_top g)
-      ⬝ in_eq (sym (WithTop.map-comp-map ⟦ g ⟧ ⟦ f ⟧)))
-
-pub mod SupHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub with_bot-comp {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄
-        ⦃lγ : SemilatticeSup γ⦄ (f : SupHom β γ) (g : SupHom α β)
-        → with_bot (comp f g) ≡ SupBotHom.comp (with_bot f) (with_bot g)
-    unfolding DFunLike.coe Injectiveᵖ SupBotHom.comp with_bot comp
-    with_bot-comp f g = out_eq (
-        DFunLike.coe-Injective
-        ⬝ with_bot (comp f g)
-        ⬝ SupBotHom.comp (with_bot f) (with_bot g)
-        ⬝ in_eq (sym (WithBot.map-comp-map ⟦ g ⟧ ⟦ f ⟧)))
-
-    -- Adjoins a `⊤` to the domain of a `SupHom`.
-    unfoldable pub with_top' :
-        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderTop β⦄ (f : SupHom α β)
-        → SupHom (WithTop α) β
-    unfolding DFunLike.coe Option.elim Option.map₂ WithTop.map₂ WithTop.some
-    with_top' f = record {
-      to_fun = λ a. Option.elim a ⊤ ⟦ f ⟧;
-      map_sup'' = λ a b.
-          in_eq
-            (elim a
-              as (λ a.
-                Option.elim (a ⊔ b) ⊤ ⟦ f ⟧ ≡ Option.elim a ⊤ ⟦ f ⟧ ⊔ Option.elim b ⊤ ⟦ f ⟧) [
-                  | none ↦
-                      elim b
-                        as (λ b.
-                          Option.elim (none ⊔ b) ⊤ ⟦ f ⟧
-                          ≡ Option.elim none ⊤ ⟦ f ⟧ ⊔ Option.elim b ⊤ ⟦ f ⟧) [
-                            | none ↦ sym (top-sup-eq (Option.elim ⊤ ⊤ ⟦ f ⟧))
-                            | some b ↦ sym (top-sup-eq (Option.elim (↑⊤ b) ⊤ ⟦ f ⟧))
-                          ]
-                  | some a ↦
-                      elim b
-                        as (λ b.
-                          Option.elim (some a ⊔ b) ⊤ ⟦ f ⟧
-                          ≡ Option.elim (some a) ⊤ ⟦ f ⟧ ⊔ Option.elim b ⊤ ⟦ f ⟧) [
-                            | none ↦ sym (sup-top-eq (Option.elim (↑⊤ a) ⊤ ⟦ f ⟧))
-                            | some b ↦ map-sup' f a b
-                          ]
-                ]);
-    }
-
-pub mod InfHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderBot β⦄ (f : InfHom α β) where
-    -- Adjoins a `⊥ₒ` to the domain of an `InfHom`.
-    unfoldable pub with_bot' : InfHom (WithBot α) β
-    unfolding DFunLike.coe Option.elim Option.map₂ WithBot.map₂ WithBot.some
-    with_bot' = record {
-      to_fun = λ a. Option.elim a ⊥ₒ ⟦ f ⟧;
-      map_inf'' = λ a b.
-          in_eq
-            (elim a
-              as (λ a.
-                Option.elim (a ⊓ b) ⊥ₒ ⟦ f ⟧ ≡ Option.elim a ⊥ₒ ⟦ f ⟧ ⊓ Option.elim b ⊥ₒ ⟦ f ⟧) [
-                  | none ↦
-                      elim b
-                        as (λ b.
-                          Option.elim (none ⊓ b) ⊥ₒ ⟦ f ⟧
-                          ≡ Option.elim none ⊥ₒ ⟦ f ⟧ ⊓ Option.elim b ⊥ₒ ⟦ f ⟧) [
-                            | none ↦ sym (bot-inf-eq (Option.elim ⊥ₒ ⊥ₒ ⟦ f ⟧))
-                            | some b ↦ sym (bot-inf-eq (Option.elim (↑⊥ b) ⊥ₒ ⟦ f ⟧))
-                          ]
-                  | some a ↦
-                      elim b
-                        as (λ b.
-                          Option.elim (some a ⊓ b) ⊥ₒ ⟦ f ⟧
-                          ≡ Option.elim (some a) ⊥ₒ ⟦ f ⟧ ⊓ Option.elim b ⊥ₒ ⟦ f ⟧) [
-                            | none ↦ sym (inf-bot-eq (Option.elim (↑⊥ a) ⊥ₒ ⟦ f ⟧))
-                            | some b ↦ map-inf' f a b
-                          ]
-                ]);
-    }
-
-    pub with_bot'-to_fun : (a : WithBot α) → ⟦ with_bot' ⟧ a ≡ Option.elim (⇓ a) ⊥ₒ ⟦ f ⟧
-    unfolding DFunLike.coe with_bot' Option.elim
-    with_bot'-to_fun a = refl
-
-pub mod SupHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ where
-    pub with_top'-to_fun : ⦃oβ : OrderTop β⦄ (f : SupHom α β) (a : WithTop α)
-        → ⟦ with_top' f ⟧ a ≡ Option.elim (⇓ a) ⊤ ⟦ f ⟧
-    unfolding DFunLike.coe Option.elim with_top'
-    with_top'-to_fun f a = refl
-
-    -- Adjoins a `⊥ₒ` to the domain of a `SupHom`.
-    unfoldable pub with_bot' : ⦃oβ : OrderBot β⦄ (f : SupHom α β) → SupBotHom (WithBot α) β
-    unfolding DFunLike.coe Option.elim WithBot.some
-    with_bot' f = record {
-      to_sup_hom = record {
-        to_fun = λ a. Option.elim a ⊥ₒ ⟦ f ⟧;
-        map_sup'' = λ a b.
-            with_bot-cases_pair
-              (λ a b.
-                Option.elim (a ⊔ b) ⊥ₒ ⟦ f ⟧ ≡ᵖ Option.elim a ⊥ₒ ⟦ f ⟧ ⊔ Option.elim b ⊥ₒ ⟦ f ⟧)
-              a b (λ _. in_eq (sym (bot-sup-eq _))) (λ _. in_eq (sym (bot-sup-eq _)))
-              (λ _. in_eq (sym (sup-bot-eq _))) f.map_sup'';
-      };
-      map_bot'' = in_refl;
-    }
-
-pub mod InfHom where
-  -- Adjoins a `⊤` to the domain of an `InfHom`.
-  unfoldable pub with_top' {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ (f : InfHom α β)
-      → InfTopHom (WithTop α) β
-  unfolding DFunLike.coe Option.elim WithTop.some
-  with_top' f = record {
-    to_inf_hom = record {
-      to_fun = λ a. Option.elim a ⊤ ⟦ f ⟧;
-      map_inf'' = λ a b.
-          with_top-cases_pair
-            (λ a b. Option.elim (a ⊓ b) ⊤ ⟦ f ⟧ ≡ᵖ Option.elim a ⊤ ⟦ f ⟧ ⊓ Option.elim b ⊤ ⟦ f ⟧) a
-            b (λ _. in_eq (sym (top-inf-eq _))) (λ _. in_eq (sym (top-inf-eq _)))
-            (λ _. in_eq (sym (inf-top-eq _))) f.map_inf'';
-    };
-    map_top'' = in_refl;
-  }
-
-pub mod SupHom where
-  pub with_bot'-to_fun {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ ⦃oβ : OrderBot β⦄ (f : SupHom α β) (a : WithBot α)
-      → ⟦ with_bot' f ⟧ a ≡ Option.elim (⇓ a) ⊥ₒ ⟦ f ⟧
-  unfolding DFunLike.coe Option.elim with_bot'
-  with_bot'-to_fun f a = refl
-
-pub mod InfHom where
-  pub with_top'-to_fun {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ ⦃oβ : OrderTop β⦄ (f : InfHom α β) (a : WithTop α)
-      → ⟦ with_top' f ⟧ a ≡ Option.elim (⇓ a) ⊤ ⟦ f ⟧
-  unfolding DFunLike.coe with_top' Option.elim
-  with_top'-to_fun f a = refl
-
-pub mod LatticeHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ (f : LatticeHom α β) where
-    -- Adjoins a `⊤` to the domain and codomain of a `LatticeHom`.
-    unfoldable pub with_top : LatticeHom (WithTop α) (WithTop β)
-    with_top = record {
-      to_sup_hom = SupHom.with_top f.to_sup_hom;
-      map_inf'' =
-          unfold DFunLike.coe InfHom.with_top SupHom.with_top in
-          recode (InfHom.map-inf' (InfHom.with_top (to_inf_hom f)).to_inf_hom);
-    }
-
-    -- Adjoins a `⊥ₒ` to the domain and codomain of a `LatticeHom`.
-    unfoldable pub with_bot : LatticeHom (WithBot α) (WithBot β)
-    with_bot = record {
-      to_sup_hom = record {
-        to_fun = ⟦ SupHom.with_bot f.to_sup_hom ⟧;
-        map_sup'' = recode (map-sup {α = WithBot α} {β = WithBot β} (SupHom.with_bot f.to_sup_hom));
-      };
-      map_inf'' =
-          unfold DFunLike.coe InfHom.with_bot SupHom.with_bot in
-          recode (InfHom.map-inf' (InfHom.with_bot (to_inf_hom f)));
-    }
-
-    pub coe-with_top : ⟦ with_top ⟧ ≡ WithTop.map ⟦ f ⟧
-    unfolding DFunLike.coe with_top SupHom.with_top WithTop.map
-    coe-with_top = refl
-
-    pub coe-with_bot : ⟦ with_bot ⟧ ≡ WithBot.map ⟦ f ⟧
-    unfolding DFunLike.coe with_bot SupHom.with_bot WithBot.map
-    coe-with_bot = refl
-
-    pub with_top_apply : (a : WithTop α) → ⟦ with_top ⟧ a ≡ WithTop.map ⟦ f ⟧ a
-    unfolding DFunLike.coe with_top SupHom.with_top WithTop.map
-    with_top_apply a = refl
-
-    pub with_bot_apply : (a : WithBot α) → ⟦ with_bot ⟧ a ≡ WithBot.map ⟦ f ⟧ a
-    unfolding DFunLike.coe with_bot SupHom.with_bot WithBot.map
-    with_bot_apply a = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub with_bot-id : ⦃lα : Lattice α⦄ → with_bot (id α) ≡ id (WithBot α)
-    unfolding DFunLike.coe with_bot id SupHom.with_bot
-    with_bot-id = Injective.unfold DFunLike.coe-Injective _ _ (WithBot.map-id {α = α})
-
-    pub with_top-id : ⦃lα : Lattice α⦄ → with_top (id α) ≡ id (WithTop α)
-    unfolding DFunLike.coe with_top id SupHom.with_top
-    with_top-id = Injective.unfold DFunLike.coe-Injective _ _ (WithTop.map-id {α = α})
-
-    mod _ {κ μ} {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄
-        ⦃lβ : Lattice β⦄ ⦃lγ : Lattice γ⦄ (f : LatticeHom β γ) (g : LatticeHom α β) where
-      pub with_bot-comp : with_bot (comp f g) ≡ comp (with_bot f) (with_bot g)
-      unfolding DFunLike.coe with_bot comp SupHom.with_bot SupHom.comp WithBot.map
-      with_bot-comp =
-          Injective.unfold DFunLike.coe-Injective _ _ (sym (WithBot.map-comp-map ⟦ g ⟧ ⟦ f ⟧))
-
-      pub with_top-comp : with_top (comp f g) ≡ comp (with_top f) (with_top g)
-      unfolding DFunLike.coe with_top comp SupHom.with_top SupHom.comp
-      with_top-comp =
-          Injective.unfold DFunLike.coe-Injective _ _
-            (sym (WithTop.map-comp-map {α = α} {γ = γ} _ _))
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
-        (f : LatticeHom α β) where
-      -- Adjoins a `⊤` and `⊥ₒ` to the domain and codomain of a `LatticeHom`.
-      unfoldable pub with_top_with_bot :
-          BoundedLatticeHom (WithTop (WithBot α)) (WithTop (WithBot β))
-      unfolding with_top SupHom.with_top WithTop.map
-      with_top_with_bot = record {
-        to_lattice_hom = with_top (with_bot f);
-        map_top'' = in_refl;
-        map_bot'' =
-            unfold DFunLike.coe with_bot SupHom.with_bot WithBot.map WithTop.some in in_refl;
-      }
-
-      -- Adjoins a `⊥ₒ` and `⊤` to the domain and codomain of a `LatticeHom`.
-      unfoldable pub with_bot_with_top :
-          BoundedLatticeHom (WithBot (WithTop α)) (WithBot (WithTop β))
-      with_bot_with_top = record {
-        to_lattice_hom = with_bot (with_top f);
-        map_top'' =
-            unfold DFunLike.coe with_bot with_top SupHom.with_bot SupHom.with_top WithBot.map
-              WithBot.some WithTop.map in
-            in_refl;
-        map_bot'' = unfold DFunLike.coe with_bot SupHom.with_bot WithBot.map in in_refl;
-      }
-
-      pub coe-with_top_with_bot : ⟦ with_top_with_bot ⟧ ≡ WithTop.map (WithBot.map ⟦ f ⟧)
-      unfolding DFunLike.coe with_bot with_top_with_bot SupHom.with_bot WithBot.map
-      coe-with_top_with_bot = refl
-
-      pub coe-with_bot_with_top : ⟦ with_bot_with_top ⟧ ≡ WithBot.map (WithTop.map ⟦ f ⟧)
-      unfolding DFunLike.coe with_bot with_bot_with_top with_top SupHom.with_bot SupHom.with_top
-          WithTop.map
-      coe-with_bot_with_top = refl
-
-      pub with_bot_with_top_apply :
-          (a : WithBot (WithTop α)) → ⟦ with_bot_with_top ⟧ a ≡ WithBot.map (WithTop.map ⟦ f ⟧) a
-      unfolding DFunLike.coe with_bot with_bot_with_top with_top SupHom.with_bot SupHom.with_top
-          WithTop.map
-      with_bot_with_top_apply a = refl
-
-      pub with_top_with_bot_apply :
-          (a : WithTop (WithBot α)) → ⟦ with_top_with_bot ⟧ a ≡ WithTop.map (WithBot.map ⟦ f ⟧) a
-      unfolding DFunLike.coe with_bot with_top_with_bot SupHom.with_bot
-      with_top_with_bot_apply a = refl
-
-    pub with_bot_with_top-id :
-        ⦃lα : Lattice α⦄ → with_bot_with_top (id α) ≡ BoundedLatticeHom.id (WithBot (WithTop α))
-    unfolding BoundedLatticeHom.id DFunLike.coe with_bot with_bot_with_top with_top id
-        SupHom.with_bot SupHom.with_top
-    with_bot_with_top-id =
-        Injective.unfold BoundedLatticeHom.fun_like.coe_injective' (with_bot_with_top (id α))
-          (BoundedLatticeHom.id (WithBot (WithTop α))) (simp (WithTop.map-id, WithBot.map-id))
-
-    pub with_top_with_bot-id :
-        ⦃lα : Lattice α⦄ → with_top_with_bot (id α) ≡ BoundedLatticeHom.id (WithTop (WithBot α))
-    unfolding BoundedLatticeHom.id BoundedOrderHom.id DFunLike.coe Injectiveᵖ with_bot
-        with_top_with_bot id OrderHom.id SupHom.with_bot
-    with_top_with_bot-id = out_eq (
-        DFunLike.coe-Injective {α = WithTop (WithBot α)} {β = λ _. WithTop (WithBot α)}
-        ⬝ _
-        ⬝ _
-        ⬝ in_eq (fun_ext λ x. rw (WithBot.map-id, WithTop.map-id) refl))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃lγ : Lattice γ⦄
-        (f : LatticeHom β γ) (g : LatticeHom α β) where
-      pub with_top_with_bot-comp :
-          with_top_with_bot (comp f g)
-          ≡ BoundedLatticeHom.comp (with_top_with_bot f) (with_top_with_bot g)
-      unfolding BoundedLatticeHom.comp DFunLike.coe with_bot with_top_with_bot comp SupHom.with_bot
-          SupHom.with_top SupHom.comp
-      with_top_with_bot-comp =
-          BoundedLatticeHom.ext ⦃lα = _⦄ ⦃lβ = _⦄ ⦃oα = _⦄ ⦃oβ = _⦄
-            λ _. simp (WithTop.map-map, WithBot.map-comp-map)
-
-      pub with_bot_with_top-comp :
-          with_bot_with_top (comp f g)
-          ≡ BoundedLatticeHom.comp (with_bot_with_top f) (with_bot_with_top g)
-      unfolding BoundedLatticeHom.comp DFunLike.coe with_bot with_bot_with_top with_top comp
-          SupHom.with_bot SupHom.with_top SupHom.comp
-      with_bot_with_top-comp =
-          BoundedLatticeHom.ext
-            λ a. sym (WithBot.map-map _ _ a ∙ ap (λ h. WithBot.map h a) (WithTop.map-comp-map _ _))
-
-    mod _ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ where
-      -- Adjoins a `⊤` to the domain of a `LatticeHom`.
-      unfoldable pub with_top' : ⦃oβ : OrderTop β⦄ (f : LatticeHom α β) → LatticeHom (WithTop α) β
-      with_top' f = record {
-        to_sup_hom = SupHom.with_top' f.to_sup_hom;
-        map_inf'' =
-            unfold InfHom.with_top' SupHom.with_top' in
-            recode (InfHom.map-inf' (InfHom.with_top' (to_inf_hom f)).to_inf_hom);
-      }
-
-      -- Adjoins a `⊥ₒ` to the domain of a `LatticeHom`.
-      unfoldable pub with_bot' : ⦃oβ : OrderBot β⦄ (f : LatticeHom α β) → LatticeHom (WithBot α) β
-      with_bot' f = record {
-        to_sup_hom = (SupHom.with_bot' f.to_sup_hom).to_sup_hom;
-        map_inf'' =
-            unfold InfHom.with_bot' SupHom.with_bot' in
-            recode (InfHom.map-inf' (InfHom.with_bot' (to_inf_hom f)));
-      }
-
-      pub with_top'-to_fun : ⦃oβ : OrderTop β⦄ (f : LatticeHom α β) (a : WithTop α)
-          → ⟦ with_top' f ⟧ a ≡ Option.elim (⇓ a) ⊤ ⟦ f ⟧
-      unfolding DFunLike.coe with_top' Option.elim SupHom.with_top'
-      with_top'-to_fun f a = refl
-
-      pub with_bot'-to_fun : ⦃oβ : OrderBot β⦄ (f : LatticeHom α β) (a : WithBot α)
-          → ⟦ with_bot' f ⟧ a ≡ Option.elim (⇓ a) ⊥ₒ ⟦ f ⟧
-      unfolding DFunLike.coe with_bot' Option.elim SupHom.with_bot'
-      with_bot'-to_fun f a = refl
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ ⦃oβ : BoundedOrder β⦄ (f : LatticeHom α β) where
-    -- Adjoins a `⊤` and `⊥ₒ` to the domain of a `LatticeHom`.
-    unfoldable pub with_top_with_bot' : BoundedLatticeHom (WithTop (WithBot α)) β
-    unfolding with_top' SupHom.with_top'
-    with_top_with_bot' = record {
-      to_lattice_hom = with_top' (with_bot' f);
-      map_top'' = in_refl;
-      map_bot'' = unfold with_bot' SupHom.with_bot' in in_refl;
-    }
-
-    -- Adjoins a `⊥ₒ` and `⊤` to the domain of a `LatticeHom`.
-    unfoldable pub with_bot_with_top' : BoundedLatticeHom (WithBot (WithTop α)) β
-    unfolding with_bot' SupHom.with_bot'
-    with_bot_with_top' = record {
-      to_lattice_hom = with_bot' (with_top' f);
-      map_top'' = unfold with_top' SupHom.with_top' in in_refl;
-      map_bot'' = in_refl;
-    }
-
-    pub with_bot_with_top'-to_fun :
-        (a : WithBot (WithTop α)) → ⟦ with_bot_with_top' ⟧ a ≡ Option.elim (⇓ a) ⊥ₒ ⟦ with_top' f ⟧
-    unfolding with_bot_with_top'
-    with_bot_with_top'-to_fun a = refl
-
-    pub with_top_with_bot'-to_fun :
-        (a : WithTop (WithBot α)) → ⟦ with_top_with_bot' ⟧ a ≡ Option.elim (⇓ a) ⊤ ⟦ with_bot' f ⟧
-    unfolding with_top_with_bot'
-    with_top_with_bot'-to_fun a = refl
-
--- ── rulesets
-pub ruleset simps = (LatticeHom.with_bot_with_top_apply, LatticeHom.with_bot_with_top'-to_fun,
-    WithTop.to_dual_bot_equiv-top, LatticeHom.with_top'-to_fun, LatticeHom.with_top_with_bot-comp,
-    WithBot.to_dual_top_equiv_symm_bot, WithBot.to_dual_top_equiv-coe,
-    LatticeHom.with_top_with_bot'-to_fun, WithBot.coe_order_hom_apply, InfHom.with_top-comp,
-    WithBot.to_dual_top_equiv-bot, OrderIso.with_top_congr_symm, SupHom.with_top-comp,
-    LatticeHom.coe-with_top_with_bot, OrderIso.with_bot_congr_refl, LatticeHom.with_bot_with_top-id,
-    WithTop.to_dual_bot_equiv_symm_top, LatticeHom.with_bot-id, WithBot.to_dual_top_equiv_symm_coe,
-    LatticeHom.with_top_apply, LatticeHom.with_bot_with_top-comp, LatticeHom.coe-with_top,
-    LatticeHom.with_top_with_bot_apply, LatticeHom.coe-with_bot_with_top,
-    OrderIso.with_top_congr_apply, OrderEmbedding.with_bot_map_apply, SupHom.with_top-id,
-    OrderHom.with_bot_map-coe, SupHom.with_bot-to_fun, LatticeHom.with_bot-comp, InfHom.with_top-id,
-    InfHom.with_bot-to_fun, LatticeHom.coe-with_bot, SupHom.with_bot-id, LatticeHom.with_bot_apply,
-    OrderHom.with_top_map-coe, OrderIso.with_bot_congr_symm, InfHom.with_bot-id,
-    SupHom.with_top-to_fun, InfHom.with_bot'-to_fun, WithTop.to_dual_bot_equiv_symm_coe,
-    InfHom.with_bot-comp, OrderIso.with_bot_congr_trans, Embedding.coe_with_top_apply,
-    Embedding.coe_with_bot_apply, OrderEmbedding.with_top_map_apply, WithTop.coe_order_hom_apply,
-    OrderIso.with_top_congr_refl, LatticeHom.with_top-comp, InfHom.with_top-to_fun,
-    SupHom.with_bot'-to_fun, LatticeHom.with_top-id, SupHom.with_bot-comp, InfHom.with_top'-to_fun,
-    LatticeHom.with_top_with_bot-id, SupHom.with_top'-to_fun, WithTop.subtype_order_iso_apply_coe,
-    WithTop.to_dual_bot_equiv-coe, OrderIso.with_bot_congr_apply, LatticeHom.with_bot'-to_fun,
-    WithBot.subtype_order_iso_apply_coe, OrderIso.with_top_congr_trans)

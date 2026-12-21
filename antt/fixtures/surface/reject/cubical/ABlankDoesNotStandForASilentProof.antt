@@ -1,13 +1,13 @@
--- expect: reject [ExpectedFunctionType] extra
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- `h 0` takes two arguments, and the `_` is the first (accept/cubical/ABlankAfterASilentProofIsTheNextArgument), so the third is one too many.
-data ℕ : Type 0 where
-  zero : ℕ
+
+
   suc : ℕ → ℕ
-
+  zero : ℕ
+-- `h 0` takes two arguments, and the `_` is the first (accept/cubical/ABlankAfterASilentProofIsTheNextArgument), so the third is one too many.
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [ExpectedFunctionType] extra
+-- SPDX-License-Identifier: Apache-2.0
 abbrev h : (i : 𝕀) → [ i = 0 ] → ℕ → ℕ → ℕ
-h i a b = b
-
+data ℕ : Type 0 where
 extra : ℕ
 extra = h 0 _ zero zero
+h i a b = b

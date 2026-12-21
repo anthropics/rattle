@@ -1,40 +1,40 @@
-; Copyright 2026 Anthropic PBC
-; SPDX-License-Identifier: Apache-2.0
 
-; Of two patterns for one node the later wins.
 
-; What a name is depends on its scope, so these go by its spelling.
-([(name) (projection)] @type
- (#match? @type "^\\.?[A-Zℕℤℚℝ]"))
-((name) @operator
- (#not-match? @operator "\\w|[[:lower:][:upper:]«'ℕℤℚℝℓ]"))
-((projection) @property
- (#not-match? @property "^\\.[A-Zℕℤℚℝ]"))
 
-(keyword) @keyword
-(sort) @operator
-(sign) @operator
-((sort) @type.builtin
- (#any-of? @type.builtin "𝕀" "𝔽"))
 
-; After `let`, `instance` is a mark.
-((keyword) @keyword.let . (name) @keyword . (name)
- (#eq? @keyword.let "let")
- (#eq? @keyword "instance"))
 
-(signature
-  name: (name) @function
+
+
   (#not-match? @function "^[A-Zℕℤℚℝ]"))
-(ruleset_declaration name: (name) @function)
+  name: (name) @function
+ (#any-of? @type.builtin "𝕀" "𝔽"))
+ (#eq? @keyword "instance"))
+ (#eq? @keyword.let "let")
+ (#match? @type "^\\.?[A-Zℕℤℚℝ]"))
+ (#not-match? @operator "\\w|[[:lower:][:upper:]«'ℕℤℚℝℓ]"))
+ (#not-match? @property "^\\.[A-Zℕℤℚℝ]"))
+((keyword) @keyword.let . (name) @keyword . (name)
+((name) @operator
+((projection) @property
+((sort) @type.builtin
+([(name) (projection)] @type
 (data_declaration name: (name) @type)
-(record_declaration name: (name) @type)
-(module_declaration name: (name) @module)
+(keyword) @keyword
 (mod_declaration name: (name) @module)
-
-[(numeral) (byte)] @number
+(module_declaration name: (name) @module)
+(record_declaration name: (name) @type)
+(ruleset_declaration name: (name) @function)
+(sign) @operator
+(signature
+(sort) @operator
 (text) @string
-[(comment) (block_comment)] @comment
-[(hole) "{!" "!}"] @punctuation.special
-
+; After `let`, `instance` is a mark.
+; Copyright 2026 Anthropic PBC
+; Of two patterns for one node the later wins.
+; SPDX-License-Identifier: Apache-2.0
+; What a name is depends on its scope, so these go by its spelling.
 ["(" ")" "{" "}" "[" "]" "⦃" "⦄"] @punctuation.bracket
 ["." "," ";"] @punctuation.delimiter
+[(comment) (block_comment)] @comment
+[(hole) "{!" "!}"] @punctuation.special
+[(numeral) (byte)] @number

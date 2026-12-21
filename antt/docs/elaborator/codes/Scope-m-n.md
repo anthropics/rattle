@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `Scope`, codes from `m` to `n`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `mark-on-a-member-of-a-mutual-block` | `MarkOnAMemberOfAMutualBlock` | A member of a `mutual` block is marked `unfoldable` or `abbrev`: the mark stands on the block. | `mark: MarkOfABody` |
 | `mark-on-a-mutual-block-of-data-types` | `MarkOnAMutualBlockOfDataTypes` | A `mutual` block of data types alone has a mark or a line that speaks of bodies. | `word: WordOfABody` |
 | `mark-on-a-use-among-declarations` | `MarkOnAUseAmongDeclarations` | A `use` line among declarations is marked `pub` or `unfoldable`. The error's place is the word `use`. | none |
@@ -16,8 +14,8 @@ Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `READM
 | `module-bars-a-path` | `ModuleBarsAPath` | A dotted name of the text leads to or through a module that the file cannot have. `name`: the dotted name, as the sentence states it. `bars`: the module, by its whole name, and why: the kinds of reason are that datum's own (`why` in the report), so they have no codes here. | `name: NamedItem`; `bars: Box<crate::message::NotHad>` |
 | `module-block-declares-nothing` | `ModuleBlockDeclaresNothing` | A `mod _` block has parameters, and no definition, axiom, `data` or `record` to take them. The error's place is its first word. | none |
 | `module-could-not-be-loaded` | `ModuleCouldNotBeLoaded` | A module that a check was asked for by name could not be loaded. The error has no place in a text. | `module: Box<NamedModule>`; `why: Box<NotYet>` |
-| `module-has-no-such-name` | `NoSuchName` | The module has no such name that the importer can name. `refused`: the sentence's first part, which says so. `glob`: the name is `*`, on a `use` line and not on a line that came with a host's term, and this is the module as a glob's line would write it. | `leaf: Box<Leaf>`; `refused: Box<crate::message::ImportRefused>`; `hint: Option<Box<Hint>>`; `glob: Option<Box<NamedModule>>` |
 | `module-has-no-such-name-for-a-term` | `NoSuchNameBehindAModule` | A dotted name in a term leads into the module `stood_in`, which has no `name` that can be named from where the term stands. `written`: the whole dotted name. `stood_in` is spelled by the path that led to it. | `written: NamedItem`; `name: NamedItem`; `stood_in: Box<NamedModule>`; `hint: Option<Box<Hint>>` |
+| `module-has-no-such-name` | `NoSuchName` | The module has no such name that the importer can name. `refused`: the sentence's first part, which says so. `glob`: the name is `*`, on a `use` line and not on a line that came with a host's term, and this is the module as a glob's line would write it. | `leaf: Box<Leaf>`; `refused: Box<crate::message::ImportRefused>`; `hint: Option<Box<Hint>>`; `glob: Option<Box<NamedModule>>` |
 | `module-has-no-such-syntax` | `NoSuchSyntax` | The line asks for syntax that the module does not export. `has`: what it does export, at least one. | `leaf: Box<Leaf>`; `has: Vec<NamedItem>` |
 | `module-has-no-syntax` | `NoSyntax` | The line asks for syntax of a module that exports none. | `leaf: Box<Leaf>` |
 | `module-is-applied-already` | `ModuleIsAppliedAlready` | A `use` line applies a module that has arguments already, from a row on the path or from another line of the file. The error's place is the module's path. | `module: NamedModule` |
@@ -46,8 +44,8 @@ Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `READM
 | `name-refused` | `NameRefused` | A front end, a plug-in or a host, handed antt a string that is no name, or asked for a name at a place where it cannot be minted (`crate::names::NotAName`, `crate::names::NameRefused`), and passed the refusal on as an error. The error's place is the one that the front end gave, or the text's start where that is no place of the text. | `why: Box<WhyNoName>` |
 | `named-block-in-a-plugins-library` | `NamedBlockInAPluginsLibrary` | A named block stands in a module under a plug-in's root. The error's place is the block's name. | none |
 | `named-like-a-parameter-of-an-enclosing-block` | `NamedLikeAParameterOfAnEnclosingBlock` | A binder is named like a parameter of an enclosing `mod _` block, with which it would share a telescope. | `name: NamedItem`; `it_is: SharesTheTelescope` |
-| `named-to-unfold-is-no-definition` | `NamedToUnfoldIsNoDefinition` | A name after `unfolding` or `unfold` is that of something which is no definition. `a_variable`: it is a local variable; else something else that is no definition: an item, a function of a `where` block, a name that an `open` brought. | `name: NamedItem`; `after: UnfoldWord`; `a_variable: bool` |
 | `named-to-unfold-is-no-definition-of-its-module` | `NamedToUnfoldIsNoDefinitionOfItsModule` | A dotted name after `unfolding` or `unfold` leads into a module that has no definition under that name: it has something else, or nothing. The error's place is the name. | `name: NamedItem`; `after: UnfoldWord` |
+| `named-to-unfold-is-no-definition` | `NamedToUnfoldIsNoDefinition` | A name after `unfolding` or `unfold` is that of something which is no definition. `a_variable`: it is a local variable; else something else that is no definition: an item, a function of a `where` block, a name that an `open` brought. | `name: NamedItem`; `after: UnfoldWord`; `a_variable: bool` |
 | `named-to-unfold-is-private` | `NamedToUnfoldIsPrivate` | A dotted name after `unfolding` or `unfold` leads into a module that has a row of that spelling, which this file does not see. The error's place is the name. `private_to`: the module that has the row. `a_block`: that is a named block. | `name: NamedItem`; `after: UnfoldWord`; `private_to: Box<NamedModule>`; `a_block: bool` |
 | `named-to-unfold-is-written-like-a-member` | `NamedToUnfoldIsWrittenLikeAMember` | A name after `unfolding` or `unfold` is written like a member: behind the name of a record or a data type, and a dot. No member has a body that the word could open. The error's place is the name. `of`: what stands before the last dot. | `name: NamedItem`; `after: UnfoldWord`; `of: Box<Owner>`; `it_is: WrittenLikeAMember` |
 | `named-twice-to-unfold` | `NamedTwiceToUnfold` | A definition is named twice after one `unfolding` or `unfold`. | `name: NamedItem`; `after: UnfoldWord` |
@@ -75,3 +73,5 @@ Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `READM
 | `nothing-before-the-dot-is-in-scope` | `NothingBeforeTheDotIsInScope` | A dotted name of a term or of a pattern, `before.last`, and nothing that has members is named `before`: no module, record or data type. The error's place is the name. | `what: Box<NothingBeforeTheDot>` |
 | `number-of-an-option-too-large` | `NumberOfAnOptionTooLarge` | The numeral after an option of a tactic is above `most`. | `option: NamedItem`; `most: u64` |
 | `numeral-in-a-pattern` | `NumeralInAPattern` | A numeral stands in a pattern. | none |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

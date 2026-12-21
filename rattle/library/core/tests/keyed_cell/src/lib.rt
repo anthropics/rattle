@@ -1,88 +1,88 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A desk hands out tickets through a `&`, and each is known to be that desk's.
 
-#![total]
 
-use core::cell::{HasKey, KeyedCell};
 
-#[derive(Clone, Copy)]
-pub struct Ticket {
-    pub desk: u32,
-    pub serial: u32,
-}
 
-impl HasKey for Ticket {
-    ghost Key = { ℕ };
 
-    ghost key = { λ it. it.desk };
-}
 
-#[derive(Drop)]
-pub struct Desk {
-    pub id: u32,
-    next: KeyedCell<Ticket>,
-    ghost is_its_own: { next.first.desk ≡ id },
-}
 
-impl Desk {
-    pub fn new(id: u32) -> Desk
-        ensures { result.id ≡ id }
-    {
+
+
+
+
+
+
+        (old, right.into_inner())
         Desk { id, next: KeyedCell::new(Ticket { desk: id, serial: 0 }) }
-    }
-
-    #[never_panics]
-    pub fn issue(&self) -> Ticket
         ensures { result.desk ≡ self.now.id }
-    {
+        ensures { result.id ≡ id }
+        ensures { T-HasKey.key result.0 ≡ T-HasKey.key result.1 }
+        let old = right.replace(left.into_inner());
+        let Pair { left, right } = self;
         let ticket = self.next.replace(Ticket { desk: self.id, serial: 0 });
         self.next.replace(Ticket { desk: ticket.desk, serial: ticket.serial.wrapping_add(1) });
         ticket
+    #[never_panics]
+    cell.into_inner()
+    cell.replace(Ticket { desk: ticket.desk, serial: 1 })
+    cell.replace(Ticket { desk: ticket.desk, serial: 1 });
+    desk.issue().desk
+    desk.issue();
+    ensures { result ≡ id }
+    ghost agree: { T-HasKey.key left.first ≡ T-HasKey.key right.first },
+    ghost is_its_own: { next.first.desk ≡ id },
+    ghost key = { λ it. it.desk };
+    ghost Key = { ℕ };
+    left: KeyedCell<T>,
+    let cell = KeyedCell::new(ticket);
+    let cell = KeyedCell::new(ticket);
+    let desk = Desk::new(id);
+    next: KeyedCell<Ticket>,
+    pub desk: u32,
+    pub fn into_values(self) -> (T, T)
+    pub fn issue(&self) -> Ticket
+    pub fn new(id: u32) -> Desk
+    pub id: u32,
+    pub serial: u32,
+    right: KeyedCell<T>,
+    spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
+    spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
+    {
+    {
+    {
     }
-}
-
-/// A generic type can hold one too.
+    }
+    }
+#![total]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
 #[derive(Drop)]
 #[keyed_by(HasKey)]
-pub struct Pair<T: HasKey> {
-    left: KeyedCell<T>,
-    right: KeyedCell<T>,
-    ghost agree: { T-HasKey.key left.first ≡ T-HasKey.key right.first },
-}
-
-impl<T: HasKey> Pair<T> {
-    pub fn into_values(self) -> (T, T)
-        ensures { T-HasKey.key result.0 ≡ T-HasKey.key result.1 }
-    {
-        let Pair { left, right } = self;
-        let old = right.replace(left.into_inner());
-        (old, right.into_inner())
-    }
-}
-
-pub fn second_of(id: u32) -> u32
-    ensures { result ≡ id }
-{
-    let desk = Desk::new(id);
-    desk.issue();
-    desk.issue().desk
-}
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A desk hands out tickets through a `&`, and each is known to be that desk's.
+/// A generic type can hold one too.
 /// An allocator can use one, since it has no effects.
-pub fn swapped(ticket: Ticket) -> Ticket
-    spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
-{
-    let cell = KeyedCell::new(ticket);
-    cell.replace(Ticket { desk: ticket.desk, serial: 1 });
-    cell.into_inner()
-}
-
 /// Nor has its drop.
+impl Desk {
+impl HasKey for Ticket {
+impl<T: HasKey> Pair<T> {
 pub fn dropped(ticket: Ticket) -> Ticket
-    spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
+pub fn second_of(id: u32) -> u32
+pub fn swapped(ticket: Ticket) -> Ticket
+pub struct Desk {
+pub struct Pair<T: HasKey> {
+pub struct Ticket {
+use core::cell::{HasKey, KeyedCell};
 {
-    let cell = KeyedCell::new(ticket);
-    cell.replace(Ticket { desk: ticket.desk, serial: 1 })
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
 }

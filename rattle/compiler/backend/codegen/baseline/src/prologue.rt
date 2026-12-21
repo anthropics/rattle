@@ -1,406 +1,406 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    self.allocate(term)?;
+                    → (it ≡ true → SuitsNeeds plan)
+                    → Appends self.old.asm self.new.asm (spec.PrologueCode plan id))
+                    → locals_depth plan ≤ plan.greatest_depth
+                    → ltb 0 plan.needs.slot_count ≡ ltb 0 (slot_count self.old.table.slots)
+                    → spec.MayStart plan
+                &mut self.asm,
+                &self.table.slots,
+                (λ plan. spec.ReceiveAs plan (passing_from passing) (taken_from slots.old) local))
+                id,
+                if self.frame.has_spare(local) {
+                self.allocate(term)?;
+                self.fetch(slots.next_word());
+                self.generics.parameter_count(),
+                self.receive_first(slots.next_word(), local)?;
+                self.store(plus(self.local_home(local)?.address, 8), Rax);
+                self.store(self.local_home(local)?.address, Rsp);
+                }
+                × (parameters ≡ length plan.f.parameters
+              ((plan : Plan) → Agrees plan self.now → local_repr plan local ≡ type_repr plan local)
+              (Emits self.old self.new (λ plan. ForEach locals (SetUpWith plan parameters)))
+              (Emits self.old self.new (λ plan. spec.AllocateIfOpen plan (repr_from repr) local))
+              (Emits self.old self.new (λ plan. spec.ReceiveFirst plan (slot_from slot) local))
+              (Emits self.old self.new (λ plan. spec.ReserveRoom plan (repr_from repr) local))
+              (plan : Plan)
+              (plan : Plan) → Agrees plan self.now → passing_from it ≡ spec.local_passing plan local
+              (taken_from slots.new ≡ after_argument (passing_from passing) (taken_from slots.old))
+              Emits self.old self.new
+              When (spec.is_by_address (passing_from passing)) (StoreWord result_home Register.R11))
+              λ it. (plan : Plan) → Agrees plan self.now → repr_from it ≡ type_repr plan local
+              → (it.address ≡ home plan local) × (repr_from it.repr ≡ local_repr plan local)
+              → Agrees plan self.now
+              → Agrees plan self.old
+              → Agrees plan self.old
+              → AreFixed plan
+              → HasSlots plan self.old.id self.new.table.slots self.new.table.scoped
+              → HasSlots plan self.old.id self.old.table.slots self.old.table.scoped
+              → plan.greatest_depth ≡ self.old.greatest_depth
+              → plan.instantiates ≡ it
+              → self.new.table ≡ self.old.table)
+            && matches!(self.frame.entry(local), Ok(home) if home.is_away)
+            )?;
+            _ => {}
+            Adds self.old self.new (
+            find_own_table(
+            IfOk result
+            IfOk result λ it.
+            IfOk result λ it. (plan : Plan)
+            IfOk result λ it. (plan : Plan)
+            OnOk result
+            OnOk result
+            OnOk result
+            OnOk result
+            OnOk result
+            OnOk result
+            OnOk result (
+            OnOk result (
+            OnOk result (Adds self.old self.new (OpenFrameOf (deeper self.old.greatest_depth 0 16)))
+            OnOk result (Emits self.old self.new (λ plan. ForEach parameters (spec.Receive plan)))
+            OnOk result (spec.is_open (repr_from repr) ≡ false → self.new.table ≡ self.old.table)
+            OnOk result (spec.is_open (repr_from repr) ≡ false → self.new.table ≡ self.old.table)
+            Passing::Address => self.store(RESULT, R11),
+            Passing::Float => self.receive_first(slots.next(Passing::Float), local)?,
+            Passing::ManyWords(_) => return Err(Refusal::IllTyped),
+            Passing::Nothing => {}
+            Passing::TwoWords => {
+            Passing::Word | Passing::Address => self.receive_first(slots.next_word(), local)?,
+            Repr::Open(term) => {
+            Repr::Open(term) => {
+            Repr::Scalar(scalar) => self.extend(scalar),
+            Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => {}
+            Repr::Unit | Repr::Scalar(_) | Repr::Fixed(..) => {}
+            Repr::Unit | Repr::Scalar(_) | Repr::Fixed(..) => {}
+            result ≡ true → (plan : Plan) → Agrees plan self.now → is_placed plan local ≡ true
+            return Ok(());
+            return Ok(());
+            return Ok(Passing::Address);
+            self.expect_term(0)?;
+            self.fetch(slot);
+            self.receive(&mut slots, self.local_passing(local)?, local)?;
+            self.store(loan.address, Rax);
+            self.store(TABLES, Rax);
+            set_up(self, local, parameters)?;
+            Slot::Float(index) => self.emit(FromXmm(Precision::Double, Rax, float_register(index))),
+            Slot::Stack(index) => self.emit(Mov(Rax, Mem(stack_slot(Rbp, 16, index)))),
+            Slot::Word(index) => self.emit(Mov(Rax, Reg(word_register(index)))),
+            }
+            }
+            }
+          (plan : Plan)
+          (plan : Plan)
+          → Agrees plan pass.old
+          → Agrees plan pass.old
+          → pass.new.table ≡ pass.old.table)
+          → pass.new.table ≡ pass.old.table)
+          → spec.is_open (local_repr plan local) ≡ false
+          → spec.is_open (local_repr plan local) ≡ false
+        // Even an empty buffer has room for a word, which a call through a descriptor may store.
+        // What follows may call the runtime, so every register is saved first.
+        _ => false,
+        ensures appends {
+        ensures current { IfOk result (IsCurrentRepr self.now.frame.layouts) }
+        ensures emits {
+        ensures emits {
+        ensures emits {
+        ensures emits {
+        ensures emits {
+        ensures emits {
+        ensures finds { OnOk result (FindsTable self.old self.new id instantiates) }
+        ensures fits { OnOk result (deeper self.old.greatest_depth 0 16 ≤ MAX_OFFSET) }
+        ensures opens {
+        ensures settles { OnOk result (Settles self.old self.new) }
+        ensures settles { OnOk result (Settles self.old self.new) }
+        ensures small { IfOk result IsSmall }
+        ensures stack { OnOk result (slots.new.stack ≤ slots.old.stack + 2) }
+        ensures tables {
+        ensures tables {
+        ensures tables {
+        ensures tables { IfOk result λ it. self.old.table.is_read ≡ true → it ≡ true }
+        ensures tables { OnOk result (self.new.table ≡ self.old.table) }
+        ensures tables { OnOk result (self.new.table ≡ self.old.table) }
+        ensures tables { OnOk result (self.new.table ≡ self.old.table) }
+        ensures taken {
+        ensures value {
+        ensures {
+        ensures {
+        ensures {
+        ensures {
+        ensures {
+        ensures { Adds self.old self.new (spec.ExtendIfScalar (repr_from repr)) }
+        ensures { Adds self.old self.new (spec.Fetch (slot_from slot)) }
+        ensures { OnOk result (Emits self.old self.new (λ plan. spec.Allocate plan term)) }
+        for local in 0..locals {
+        for local in 0..parameters {
+        if instantiates {
+        if let Some(_) = self.loan(local) {
+        if let Some(loan) = self.loan(local) {
+        let _home = self.frame.home(local)?;
+        let home = self.local_home(local)?;
+        let instantiates = needs_tables(self);
+        let mut slots = Slots::new();
+        let size = deeper(self.greatest_depth, 0, 16)?;
+        local as usize >= self.parameters
+        match passing {
+        match passing {
+        match repr {
+        match repr {
+        match repr {
+        match slot {
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(instantiates)
+        Ok(Passing::of(self.local_home(local)?.repr))
+        Ok(self.frame.entry(local)?.repr)
+        Ok(self.frame.home(local)?)
+        OnOk result (
+        OnOk result (
+        OnOk result (Emits pass.old pass.new (λ plan. PlaceWith plan parameters local))
+        OnOk result (Emits pass.old pass.new (λ plan. SetUpWith plan parameters local))
+        pass.allocate_if_open(home.repr, local)?;
+        pass.allocate_if_open(home.repr, local)?;
+        pass.emit(Mov(Rsi, Mem(home.address)));
+        pass.read(local, at(Rsi, 0))?;
+        Passing::Address => local < parameters,
+        requires { 16 * parameters ≤ MAX_OFFSET }
+        requires { 16 * parameters ≤ MAX_OFFSET }
+        requires { 16 + 8 * stack_place slot ≤ MAX_OFFSET }
+        requires { 16 + 8 * stack_place slot ≤ MAX_OFFSET }
+        requires { 8 * slots.old.stack + 24 ≤ MAX_OFFSET }
+        return Ok(());
+        return Ok(());
+        return Ok(pass.set_up_member(local, member)?);
+        self.emit(Alu(AluOp::And, Rax, Imm(-16)));
+        self.emit(Alu(AluOp::Sub, Rax, Mem(at(Rcx, SIZE))));
+        self.emit(Lea(Rax, at(Rsp, -1)));
+        self.emit(Lea(Rax, at_depth(size)));
+        self.emit(Lea(Rbp, at(Rsp, -8)));
+        self.extend_if_scalar(home.repr);
+        self.fetch(slot);
+        self.find_tables(id, instantiates)?;
+        self.load_table(Rcx, term)?;
+        self.lower_stack(Rax);
+        self.lower_stack(Rax);
+        self.open_frame()?;
+        self.receive_all(parameters)?;
+        self.save_result_address(self.result);
+        self.set_up_all(self.frame.own_count(), parameters)?;
+        self.store(at(Rsp, -8), Rbp);
+        self.store(home.address, Rax);
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    /// An open vector gets as much room again, where statements gather its lanes.
+    /// Puts a parameter's words in its home. If it came by address, that is the address for now.
+    /// Returns whether the function builds its tables.
+    /// What the local's type is like, even if the frame doesn't hold the local.
+    ensures body { pass.now.table.is_read ≡ true → result ≡ true }
+    ensures emits {
+    ensures emits {
+    ensures locals { result ≡ false → (plan : Plan) → Agrees plan pass.now → AreFixed plan }
+    ensures tables {
+    ensures tables {
+    ensures { result ≡ (ltb local parameters && spec.is_by_address (passing_from passing)) }
+    fn allocate(&mut self, term: TermIndex) -> Result<(), Refusal>
+    fn fetch(&mut self, slot: Slot)
+    fn find_tables(&mut self, id: ItemId, instantiates: bool) -> Result<(), Refusal>
+    fn local_passing(&self, local: Local) -> Result<Passing, Refusal>
+    fn open_frame(&mut self) -> Result<(), Refusal>
+    fn receive(&mut self, slots: &mut Slots, passing: Passing, local: Local) -> Result<(), Refusal>
+    fn receive_all(&mut self, parameters: u32) -> Result<(), Refusal>
+    fn receive_first(&mut self, slot: Slot, local: Local) -> Result<(), Refusal>
+    fn save_result_address(&mut self, passing: Passing)
+    fn set_up_all(&mut self, locals: u32, parameters: u32) -> Result<(), Refusal>
+    if is_copied(local, parameters, Passing::of(home.repr)) {
+    if let Some(_) = pass.loan(local) {
+    if let Some(member) = pass.pools.member(local) {
+    if local >= parameters && pass.is_placed(local) {
+    let home = pass.local_home(local)?;
+    let home = pass.local_home(local)?;
+    match passing {
+    Ok(())
+    Ok(())
+    OpenFrameOf, PlaceWith, SetUpWith, slot_from, stack_place, taken_from
+    pass.reserve_room(home.repr, local)?;
+    pass.table.is_read || pass.frame.has_open_locals()
+    place_local(pass, local, parameters)?;
+    Plan, deeper, home, is_placed, local_repr, locals_depth, result_home, type_repr
+    pub fn allocate_if_open(&mut self, repr: Repr, local: Local) -> Result<(), Refusal>
+    pub fn expect_own_type(&self, local: Local) -> Result<(), Refusal>
+    pub fn extend_if_scalar(&mut self, repr: Repr)
+    pub fn is_placed(&self, local: Local) -> bool
+    pub fn local_home(&self, local: Local) -> Result<Home, Refusal>
+    pub fn prologue(&mut self, id: ItemId, parameters: u32) -> Result<bool, Refusal>
+    pub fn reserve_room(&mut self, repr: Repr, local: Local) -> Result<(), Refusal>
+    pub fn type_repr(&self, local: Local) -> Result<Repr, Refusal>
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+  from Rattle.x64_backend.specs.Emits use Adds, Agrees, AreFixed, Emits, FindsTable, Settles
+  from Rattle.x64_backend.specs.Frames.Slots use
+  from Rattle.x64_refinement.specs.Internal.Frame use
+#[inline(always)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Sets up a function's frame. This is written after the body, which decides what it has to do.
-
+/// Gives an open local its buffer, and copies in a parameter that came by address.
+fn is_copied(local: Local, parameters: u32, passing: Passing) -> bool
+fn needs_tables(pass: &Codegen<'_>) -> bool
+fn place_local(pass: &mut Codegen<'_>, local: Local, parameters: u32) -> Result<(), Refusal>
+fn set_up(pass: &mut Codegen<'_>, local: Local, parameters: u32) -> Result<(), Refusal>
+ghost {
+ghost {
+ghost {
 ghost { from Rattle.assembler.specs.Assembler use Appends, ForEach, When };
 ghost { from Rattle.assembler.types use instruction-Register as Register };
 ghost { from Rattle.limits.specs.TheConstants use MAX_OFFSET };
 ghost { from Rattle.recipes.specs.Slots use slot_count };
 ghost { from Rattle.x64_backend.specs.Bounds use IsSmall };
 ghost { from Rattle.x64_backend.specs.Frames.Currents use IsCurrentRepr };
-ghost {
-  from Rattle.x64_backend.specs.Emits use Adds, Agrees, AreFixed, Emits, FindsTable, Settles
-};
-ghost { from Rattle.x64_backend.specs.Meaning use passing_from, repr_from };
-ghost {
-  from Rattle.x64_backend.specs.Frames.Slots use
-    OpenFrameOf, PlaceWith, SetUpWith, slot_from, stack_place, taken_from
-};
 ghost { from Rattle.x64_backend.specs.Frames.Tables use HasSlots };
+ghost { from Rattle.x64_backend.specs.Meaning use passing_from, repr_from };
 ghost { from Rattle.x64_refinement.specs.Convention use after_argument };
 ghost { from Rattle.x64_refinement.specs.Internal.Codegen use StoreWord };
-ghost {
-  from Rattle.x64_refinement.specs.Internal.Frame use
-    Plan, deeper, home, is_placed, local_repr, locals_depth, result_home, type_repr
-};
 ghost { from Rattle.x64_refinement.specs.Internal.Generic use SuitsNeeds };
-ghost { use Rattle.x64_refinement.specs.Internal.Prologue as spec };
 ghost { from RattleLemmas.Results use IfOk, OnOk };
-
+ghost { use Rattle.x64_refinement.specs.Internal.Prologue as spec };
+impl<'a> Codegen<'a> {
+use assembler::Instruction::*;
+use assembler::Register::*;
+use assembler::Source::{Imm, Mem, Reg};
+use assembler::{AluOp, Precision, Register};
+use base::ItemId;
 use crate::call::slots::{Slot, Slots, float_register, stack_slot, word_register};
 use crate::codegen::Codegen;
 use crate::frame::{Home, RESULT, Repr, TABLES, at, at_depth, deeper, plus};
 use crate::generic::{SIZE, find_own_table};
 use crate::refusal::Refusal;
 use crate::signature::Passing;
-use assembler::Instruction::*;
-use assembler::Register::*;
-use assembler::Source::{Imm, Mem, Reg};
-use assembler::{AluOp, Precision, Register};
-use base::ItemId;
 use limits::MAX_OFFSET;
 use mir::{Local, TermIndex};
-
-impl<'a> Codegen<'a> {
-    /// Returns whether the function builds its tables.
-    pub fn prologue(&mut self, id: ItemId, parameters: u32) -> Result<bool, Refusal>
-        requires { 16 * parameters ≤ MAX_OFFSET }
-        ensures tables { IfOk result λ it. self.old.table.is_read ≡ true → it ≡ true }
-        ensures appends {
-            IfOk result λ it. (plan : Plan)
-              → Agrees plan self.old
-              → plan.greatest_depth ≡ self.old.greatest_depth
-              → plan.instantiates ≡ it
-              → HasSlots plan self.old.id self.new.table.slots self.new.table.scoped
-              → HasSlots plan self.old.id self.old.table.slots self.old.table.scoped
-                × (parameters ≡ length plan.f.parameters
-                    → locals_depth plan ≤ plan.greatest_depth
-                    → ltb 0 plan.needs.slot_count ≡ ltb 0 (slot_count self.old.table.slots)
-                    → (it ≡ true → SuitsNeeds plan)
-                    → spec.MayStart plan
-                    → Appends self.old.asm self.new.asm (spec.PrologueCode plan id))
-        }
-        ensures settles { OnOk result (Settles self.old self.new) }
-    {
-        let instantiates = needs_tables(self);
-
-        self.open_frame()?;
-
-        // What follows may call the runtime, so every register is saved first.
-        self.save_result_address(self.result);
-        self.receive_all(parameters)?;
-
-        self.find_tables(id, instantiates)?;
-        self.set_up_all(self.frame.own_count(), parameters)?;
-        Ok(instantiates)
-    }
-
-    fn open_frame(&mut self) -> Result<(), Refusal>
-        ensures fits { OnOk result (deeper self.old.greatest_depth 0 16 ≤ MAX_OFFSET) }
-        ensures opens {
-            OnOk result (Adds self.old self.new (OpenFrameOf (deeper self.old.greatest_depth 0 16)))
-        }
-    {
-        let size = deeper(self.greatest_depth, 0, 16)?;
-
-        self.store(at(Rsp, -8), Rbp);
-        self.emit(Lea(Rbp, at(Rsp, -8)));
-        self.emit(Lea(Rax, at_depth(size)));
-        self.lower_stack(Rax);
-        Ok(())
-    }
-
-    fn save_result_address(&mut self, passing: Passing)
-        ensures {
-            Adds self.old self.new (
-              When (spec.is_by_address (passing_from passing)) (StoreWord result_home Register.R11))
-        }
-    {
-        match passing {
-            Passing::Address => self.store(RESULT, R11),
-            _ => {}
-        }
-    }
-
-    fn receive_all(&mut self, parameters: u32) -> Result<(), Refusal>
-        requires { 16 * parameters ≤ MAX_OFFSET }
-        ensures emits {
-            OnOk result (Emits self.old self.new (λ plan. ForEach parameters (spec.Receive plan)))
-        }
-        ensures tables { OnOk result (self.new.table ≡ self.old.table) }
-    {
-        let mut slots = Slots::new();
-        for local in 0..parameters {
-            self.receive(&mut slots, self.local_passing(local)?, local)?;
-        }
-        Ok(())
-    }
-
-    fn local_passing(&self, local: Local) -> Result<Passing, Refusal>
-        ensures {
-            IfOk result λ it.
-              (plan : Plan) → Agrees plan self.now → passing_from it ≡ spec.local_passing plan local
-        }
-    {
-        if let Some(_) = self.loan(local) {
-            return Ok(Passing::Address);
-        }
-        Ok(Passing::of(self.local_home(local)?.repr))
-    }
-
-    /// Puts a parameter's words in its home. If it came by address, that is the address for now.
-    fn receive(&mut self, slots: &mut Slots, passing: Passing, local: Local) -> Result<(), Refusal>
-        requires { 8 * slots.old.stack + 24 ≤ MAX_OFFSET }
-        ensures stack { OnOk result (slots.new.stack ≤ slots.old.stack + 2) }
-        ensures emits {
-            OnOk result (
-              Emits self.old self.new
-                (λ plan. spec.ReceiveAs plan (passing_from passing) (taken_from slots.old) local))
-        }
-        ensures taken {
-            OnOk result
-              (taken_from slots.new ≡ after_argument (passing_from passing) (taken_from slots.old))
-        }
-        ensures tables { OnOk result (self.new.table ≡ self.old.table) }
-    {
-        match passing {
-            Passing::Nothing => {}
-            Passing::ManyWords(_) => return Err(Refusal::IllTyped),
-            Passing::Word | Passing::Address => self.receive_first(slots.next_word(), local)?,
-            Passing::Float => self.receive_first(slots.next(Passing::Float), local)?,
-            Passing::TwoWords => {
-                self.receive_first(slots.next_word(), local)?;
-                self.fetch(slots.next_word());
-                self.store(plus(self.local_home(local)?.address, 8), Rax);
-            }
-        }
-        Ok(())
-    }
-
-    fn receive_first(&mut self, slot: Slot, local: Local) -> Result<(), Refusal>
-        requires { 16 + 8 * stack_place slot ≤ MAX_OFFSET }
-        ensures emits {
-            OnOk result
-              (Emits self.old self.new (λ plan. spec.ReceiveFirst plan (slot_from slot) local))
-        }
-        ensures tables { OnOk result (self.new.table ≡ self.old.table) }
-    {
-        if let Some(loan) = self.loan(local) {
-            self.fetch(slot);
-            self.store(loan.address, Rax);
-            return Ok(());
-        }
-        let home = self.local_home(local)?;
-
-        self.fetch(slot);
-        self.extend_if_scalar(home.repr);
-        self.store(home.address, Rax);
-        Ok(())
-    }
-
-    #[inline(always)]
-    pub fn extend_if_scalar(&mut self, repr: Repr)
-        ensures { Adds self.old self.new (spec.ExtendIfScalar (repr_from repr)) }
-    {
-        match repr {
-            Repr::Scalar(scalar) => self.extend(scalar),
-            Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => {}
-        }
-    }
-
-    fn fetch(&mut self, slot: Slot)
-        requires { 16 + 8 * stack_place slot ≤ MAX_OFFSET }
-        ensures { Adds self.old self.new (spec.Fetch (slot_from slot)) }
-    {
-        match slot {
-            Slot::Word(index) => self.emit(Mov(Rax, Reg(word_register(index)))),
-            Slot::Float(index) => self.emit(FromXmm(Precision::Double, Rax, float_register(index))),
-            Slot::Stack(index) => self.emit(Mov(Rax, Mem(stack_slot(Rbp, 16, index)))),
-        }
-    }
-
-    fn find_tables(&mut self, id: ItemId, instantiates: bool) -> Result<(), Refusal>
-        ensures finds { OnOk result (FindsTable self.old self.new id instantiates) }
-        ensures settles { OnOk result (Settles self.old self.new) }
-    {
-        if instantiates {
-            self.expect_term(0)?;
-            find_own_table(
-                &mut self.asm,
-                id,
-                self.generics.parameter_count(),
-                &self.table.slots,
-            )?;
-            self.store(TABLES, Rax);
-            return Ok(());
-        }
-        Ok(())
-    }
-
-    fn set_up_all(&mut self, locals: u32, parameters: u32) -> Result<(), Refusal>
-        ensures emits {
-            OnOk result
-              (Emits self.old self.new (λ plan. ForEach locals (SetUpWith plan parameters)))
-        }
-        ensures tables {
-            OnOk result (
-              (plan : Plan)
-              → Agrees plan self.old
-              → AreFixed plan
-              → self.new.table ≡ self.old.table)
-        }
-    {
-        for local in 0..locals {
-            set_up(self, local, parameters)?;
-        }
-        Ok(())
-    }
-
-    #[inline(always)]
-    pub fn allocate_if_open(&mut self, repr: Repr, local: Local) -> Result<(), Refusal>
-        ensures emits {
-            OnOk result
-              (Emits self.old self.new (λ plan. spec.AllocateIfOpen plan (repr_from repr) local))
-        }
-        ensures tables {
-            OnOk result (spec.is_open (repr_from repr) ≡ false → self.new.table ≡ self.old.table)
-        }
-    {
-        match repr {
-            Repr::Open(term) => {
-                self.allocate(term)?;
-                self.store(self.local_home(local)?.address, Rsp);
-            }
-            Repr::Unit | Repr::Scalar(_) | Repr::Fixed(..) => {}
-        }
-        Ok(())
-    }
-
-    /// An open vector gets as much room again, where statements gather its lanes.
-    #[inline(always)]
-    pub fn reserve_room(&mut self, repr: Repr, local: Local) -> Result<(), Refusal>
-        ensures emits {
-            OnOk result
-              (Emits self.old self.new (λ plan. spec.ReserveRoom plan (repr_from repr) local))
-        }
-        ensures tables {
-            OnOk result (spec.is_open (repr_from repr) ≡ false → self.new.table ≡ self.old.table)
-        }
-    {
-        match repr {
-            Repr::Open(term) => {
-                if self.frame.has_spare(local) {
-                    self.allocate(term)?;
-                }
-            }
-            Repr::Unit | Repr::Scalar(_) | Repr::Fixed(..) => {}
-        }
-        Ok(())
-    }
-
-    fn allocate(&mut self, term: TermIndex) -> Result<(), Refusal>
-        ensures { OnOk result (Emits self.old self.new (λ plan. spec.Allocate plan term)) }
-    {
-        self.load_table(Rcx, term)?;
-
-        // Even an empty buffer has room for a word, which a call through a descriptor may store.
-        self.emit(Lea(Rax, at(Rsp, -1)));
-        self.emit(Alu(AluOp::Sub, Rax, Mem(at(Rcx, SIZE))));
-        self.emit(Alu(AluOp::And, Rax, Imm(-16)));
-        self.lower_stack(Rax);
-        Ok(())
-    }
-
-    pub fn is_placed(&self, local: Local) -> bool
-        ensures {
-            result ≡ true → (plan : Plan) → Agrees plan self.now → is_placed plan local ≡ true
-        }
-    {
-        local as usize >= self.parameters
-            && matches!(self.frame.entry(local), Ok(home) if home.is_away)
-    }
-
-    /// What the local's type is like, even if the frame doesn't hold the local.
-    pub fn type_repr(&self, local: Local) -> Result<Repr, Refusal>
-        ensures value {
-            IfOk result
-              λ it. (plan : Plan) → Agrees plan self.now → repr_from it ≡ type_repr plan local
-        }
-        ensures small { IfOk result IsSmall }
-        ensures current { IfOk result (IsCurrentRepr self.now.frame.layouts) }
-    {
-        Ok(self.frame.entry(local)?.repr)
-    }
-
-    pub fn expect_own_type(&self, local: Local) -> Result<(), Refusal>
-        ensures {
-            OnOk result
-              ((plan : Plan) → Agrees plan self.now → local_repr plan local ≡ type_repr plan local)
-        }
-    {
-        let _home = self.frame.home(local)?;
-        Ok(())
-    }
-
-    #[inline(always)]
-    pub fn local_home(&self, local: Local) -> Result<Home, Refusal>
-        ensures {
-            IfOk result λ it. (plan : Plan)
-              → Agrees plan self.now
-              → (it.address ≡ home plan local) × (repr_from it.repr ≡ local_repr plan local)
-        }
-    {
-        Ok(self.frame.home(local)?)
-    }
-}
-
-fn set_up(pass: &mut Codegen<'_>, local: Local, parameters: u32) -> Result<(), Refusal>
-    ensures emits {
-        OnOk result (Emits pass.old pass.new (λ plan. SetUpWith plan parameters local))
-    }
-    ensures tables {
-        OnOk result (
-          (plan : Plan)
-          → Agrees plan pass.old
-          → spec.is_open (local_repr plan local) ≡ false
-          → pass.new.table ≡ pass.old.table)
-    }
 {
-    if let Some(member) = pass.pools.member(local) {
-        return Ok(pass.set_up_member(local, member)?);
-    }
-    if let Some(_) = pass.loan(local) {
-        return Ok(());
-    }
-    if local >= parameters && pass.is_placed(local) {
-        return Ok(());
-    }
-    let home = pass.local_home(local)?;
-
-    place_local(pass, local, parameters)?;
-    pass.reserve_room(home.repr, local)?;
-    Ok(())
-}
-
-/// Gives an open local its buffer, and copies in a parameter that came by address.
-fn place_local(pass: &mut Codegen<'_>, local: Local, parameters: u32) -> Result<(), Refusal>
-    ensures emits {
-        OnOk result (Emits pass.old pass.new (λ plan. PlaceWith plan parameters local))
-    }
-    ensures tables {
-        OnOk result (
-          (plan : Plan)
-          → Agrees plan pass.old
-          → spec.is_open (local_repr plan local) ≡ false
-          → pass.new.table ≡ pass.old.table)
-    }
 {
-    let home = pass.local_home(local)?;
-
-    if is_copied(local, parameters, Passing::of(home.repr)) {
-        pass.emit(Mov(Rsi, Mem(home.address)));
-        pass.allocate_if_open(home.repr, local)?;
-        pass.read(local, at(Rsi, 0))?;
-    } else {
-        pass.allocate_if_open(home.repr, local)?;
-    }
-    Ok(())
-}
-
-fn needs_tables(pass: &Codegen<'_>) -> bool
-    ensures body { pass.now.table.is_read ≡ true → result ≡ true }
-    ensures locals { result ≡ false → (plan : Plan) → Agrees plan pass.now → AreFixed plan }
 {
-    pass.table.is_read || pass.frame.has_open_locals()
-}
-
-#[inline(always)]
-fn is_copied(local: Local, parameters: u32, passing: Passing) -> bool
-    ensures { result ≡ (ltb local parameters && spec.is_by_address (passing_from passing)) }
 {
-    match passing {
-        Passing::Address => local < parameters,
-        _ => false,
-    }
 }
+}
+}
+}
+}
+};
+};
+};

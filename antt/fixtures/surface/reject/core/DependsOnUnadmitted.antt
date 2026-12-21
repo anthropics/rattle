@@ -1,15 +1,15 @@
--- expect: reject [DependsOnUnadmitted] y
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A declaration with a hole is not given to the kernel; its name stays in scope, and a
--- declaration that uses it cannot be checked and says so (s1 §1.2 "dependents"). Here `x` has
--- the hole, `y` depends on it.
-data ℕ : Type 0 where
-  zero : ℕ
+
+
   suc : ℕ → ℕ
-
+  zero : ℕ
+-- A declaration with a hole is not given to the kernel; its name stays in scope, and a
+-- Copyright 2026 Anthropic PBC
+-- declaration that uses it cannot be checked and says so (s1 §1.2 "dependents"). Here `x` has
+-- expect: reject [DependsOnUnadmitted] y
+-- SPDX-License-Identifier: Apache-2.0
+-- the hole, `y` depends on it.
 abbrev x : ℕ
-x = suc ?
-
 abbrev y : ℕ
+data ℕ : Type 0 where
+x = suc ?
 y = suc x

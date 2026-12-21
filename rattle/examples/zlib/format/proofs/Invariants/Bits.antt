@@ -1,33 +1,33 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Bits {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.format.crate.given {𝓁} as given
-from Rattle.format.specs.Bits use msb, number
-from Rattle.format.specs.Parser use expect, pure, ◌>>=◌
-from std.List use ◌++◌
-from std.Path use ◌≡◌
 
-abbrev pub bits-impl-Bits-a-number : given.bits-impl-Bits-a-number-given
-bits-impl-Bits-a-number = record {
-  loop-place = λ now.
-      (now.place ≤ now.args.k)
-      × (now.number < 2 ^ now.place)
-      × ((number (now.args.k - now.place) >>= λ high. pure (high * 2 ^ now.place + now.number))
+
+
             now.self.old
           ≡ number now.args.k now.args.self.old);
-}
-
-abbrev pub bits-impl-Bits-a-expect : given.bits-impl-Bits-a-expect-given
-bits-impl-Bits-a-expect = record {
-  loop-bit =
+      (now.place ≤ now.args.k)
+      × ((number (now.args.k - now.place) >>= λ high. pure (high * 2 ^ now.place + now.number))
+      × (now.number < 2 ^ now.place)
       λ now. expect now.bit-iterator now.self.old ≡ expect now.args.word.now now.args.self.old;
-}
-
-abbrev pub bits-msb : given.bits-msb-given
-bits-msb = record {
+  loop-bit =
   loop-k = λ now. (now.k ≤ 16) × (now.bits ++ msb now.k now.v ≡ msb now.args.k now.v);
   loop-k-measure = λ now. now.k;
+  loop-place = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub bits-impl-Bits-a-expect : given.bits-impl-Bits-a-expect-given
+abbrev pub bits-impl-Bits-a-number : given.bits-impl-Bits-a-number-given
+abbrev pub bits-msb : given.bits-msb-given
+bits-impl-Bits-a-expect = record {
+bits-impl-Bits-a-number = record {
+bits-msb = record {
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.format.specs.Bits use msb, number
+from Rattle.format.specs.Parser use expect, pure, ◌>>=◌
+from RattleGenerated.Prelude use ThisTarget
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+mod Bits {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.format.crate.given {𝓁} as given
+}
+}
 }

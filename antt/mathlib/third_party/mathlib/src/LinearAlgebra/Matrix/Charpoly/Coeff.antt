@@ -1,154 +1,1281 @@
--- Copyright (c) 2020 Aaron Anderson, Jalex Stark. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Aaron Anderson, Jalex Stark, Slava Naprienko
--- Modified by Anthropic, 2026-12-13
---
--- # Characteristic polynomials
---
--- We give methods for computing coefficients of the characteristic polynomial.
---
--- ## Main definitions
---
--- - `Matrix.charpoly-degree-eq-dim` proves that the degree of the characteristic polynomial
---   over a nonzero ring is the dimension of the matrix
--- - `Matrix.det-eq-sign-charpoly-coeff` proves that the determinant is the constant term of the
---   characteristic polynomial, up to sign.
--- - `Matrix.trace-eq-neg-charpoly-coeff` proves that the trace is the negative of the (d-1)th
---   coefficient of the characteristic polynomial, where d is the dimension of the matrix.
---   For a nonzero ring, this is the second-highest coefficient.
--- - `Matrix.coeff-det-one-add-X-smul-eq-sum_minors` proves that the k-th coefficient of
---   `Matrix.det (𝟙 + X • M)` equals the sum of all k×k principal minors of M.
--- - `Matrix.charpoly-coeff-eq-sum_minors` expresses the coefficients of the characteristic
---   polynomial as signed sums of principal minors.
--- - `Matrix.charpoly_rev` the reverse of the characteristic polynomial.
--- - `Matrix.reverse-charpoly` characterizes the reverse of the characteristic polynomial.
 
-from mathlib.Algebra.Algebra.Basic use Algebra-to_smul_comm_class, Ring-to_int_algebra
-from mathlib.Algebra.Algebra.Defs use
-    Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
-use mathlib.Algebra.Algebra.Defs.Algebra
-from mathlib.Algebra.Algebra.Equiv use
-    AlgEquiv-coded, AlgEquiv-fun_like, AlgEquiv-fun_like-coe, AlgEquiv-ring_hom_class, ◌≃ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.Hom use
-    AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class,
-    AlgHomClass-to_ring_hom_class
-from mathlib.Algebra.Algebra.NonUnitalHom use
-    AlgEquiv-add_hom_class, AlgEquiv-add_monoid_hom_class, AlgEquiv-mul_hom_class,
-    AlgHom-add_monoid_hom_class
-from mathlib.Algebra.Algebra.Operations use Submodule-has_pow, Submodule-idem_semiring
-from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
-from mathlib.Algebra.Arithmetic.FinLemmas use subsingleton_one as Fin-subsingleton_one
-from mathlib.Algebra.Arithmetic.FinPackage use linear_order_package
-from mathlib.Algebra.Arithmetic.FinPrelude use has_le
-from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast,
-    has_neg as Int-has_neg, ℤ↑
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use
-    Std-LinearOrderPackage-to_linear_preorder_package, Std-LinearPreorderPackage-to_preorder_package
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatCast use has_nat_cast as Nat-has_nat_cast, ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∏∈, ∑∈, ∏◌, ∑◌
-from mathlib.Algebra.Divisibility.Basic use semigroup_dvd
-from mathlib.Algebra.Divisibility.Hom use map-dvd
-from mathlib.Algebra.Group.Action.Defs use
-    Monoid-to_mul_action, MulAction-to_semigroup_action, SemigroupAction-to_smul, one-smul,
-    smul-eq-mul, smul-pow
-from mathlib.Algebra.Group.Action.Pi use Function-has_smul
-from mathlib.Algebra.Group.Action.Units use Units-has_smul, Units-is_scalar_tower, Units-mul_action
-from mathlib.Algebra.Group.Basic use
-    SubtractionMonoid-to_sub_neg_zero_monoid, add-sub_cancel_left, eq_of_sub-eq-zero, neg-sub,
-    sub-zero
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid, add-sub_cancel_right,
-    neg-add_cancel, sub-add_cancel, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
-    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid, ZSMul-to_smul,
-    neg-neg, neg-zero, sub-eq-add-neg, zero-sub
-from mathlib.Algebra.Group.Hom.Defs use
-    MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class,
-    MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class, map-add, map-mul, map-neg,
-    map-one, map-pow, map-sub, map-zero, ◌→*◌
-from mathlib.Algebra.Group.Int.Defs use
-    Int-add_comm_monoid, Int-add_comm_semigroup, Int-add_group, Int-add_monoid, Int-monoid
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CommMonoid-to_monoid, Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup,
-    MulOne-to_one, MulOneClass-to_mul_one, NPow-to_pow, add-zero, mul-one, one-mul, pow-one,
-    pow-two, pow-zero, zero-add
-from mathlib.Algebra.Group.Nat.Defs use
-    Nat-add_comm_monoid, Nat-add_comm_semigroup, Nat-has_one, Nat-mul_one_class
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add, Semigroup-to_mul,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                    (mathlib.Algebra.Group.Hom.Defs.map-neg (Polynomial.C {R = R}))
+                                    M)))))
+                                  map-neg _
+                                sym (
+                              (sym (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)) (Std.le_refl _))
+                              {e = 𝟘},
+                              {e = 𝟘},
+                              {e = 𝟘},
+                              {e = 𝟘},
+                            (⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A) 𝐗)
+                            ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {α = T})
+                            ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {α = T}))
+                            ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {α = T})
+                            ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {α = T})))))
+                            subst (λ d. Fintype.card n ≤ d)
+                            sym (smul-neg (𝐗 {R = R}) _)
+                            ∙ ap (𝐗 {R = R} •◌) (
+                          (ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A j j}
+                          (ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A j j}
+                          (ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A j j}
+                          (ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A j j}
+                          (mul-inv_of_Invertible A ⦃invA = Root.IsUnit.invertible h⦄)
+                          (RingHom.map_matrix (Polynomial.C {R = R})) A (A ⁻¹))
+                          (simp (sub-zero {G = K} _, Matrix.one_apply_eq))))
+                          (simp (the (neg-zero {G = K}), sub_self {G = K} _)))) in
+                          (simp Matrix.one_apply_eq))
+                          Matrix.one_apply_ne h, the (neg-zero {G = K}), sub_self {G = K} _)))
+                          Polynomial.rev_at-le (
+                          simp (the (neg-zero {G = K}), Matrix.one_apply_ne h, sub_self {G = K} _)))
+                          smul-eq-diagonal-mul
+                          smul-eq-mul (τ (- 𝟙)) (τ 𝟙)
+                          ∙ ap (◌- Fintype.card n) (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)
+                          ∙ ap τ (neg-add_cancel _)
+                          ∙ LaurentPolynomial.T-zero)
+                          ∙ sym (LaurentPolynomial.T-add _ _)
+                          ∙ t)
+                        (ap (Polynomial.eval 𝟘) Polynomial.derivative-X ∙ Polynomial.eval-one)
+                        (RingHom.map_matrix Polynomial.C) M k)
+                        (sym (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M) ∙ out_eq h))
+                        *ₘ ⟦ scalar {α = R [X]} n ⟧ 𝐗
+                        Equiv.Perm.fixed_point-card-lt_of_ne-one (Finset.ne_of_mem-erase hc)))))))))
+                        mathlib.Algebra.Group.Hom.Defs.map-mul
+                        Pi.smul_def (τ (- 𝟙)) (λ (_ : n). τ 𝟙)
+                        Polynomial.eval-C
+                        Polynomial.eval-X
+                        rw
+                        rw
+                        rw
+                        rw
+                        rw (ite-eq_left p {α = T}) (
+                        rw (ite-eq_right p {α = T})
+                        simp (rw (out_eq p) at (out_eq z), pow-zero {M = T} _,
+                        sub-eq-add-neg _ _
+                        {e = row (𝟙 {α = Matrix n n (R [X])}) i})))
+                        {e = row (𝟙 {α = Matrix n n R}) i})))
+                        ∙ ap (𝐗 {R = R} •◌) (RingHom.map_matrix_apply (Polynomial.C {R = R}) A))))
+                        ∙ ap (𝟙 +◌) (
+                        ∙ fun_ext λ _.
+                      (ite-eq_left {h = Finset.decidable_mem i s} h
+                      (ite-eq_left {h = Finset.decidable_mem i s} h
+                      (ite-eq_left {h = Finset.decidable_mem i s} h {e = 𝟙})
+                      (ite-eq_right {h = Finset.decidable_mem i s} h {t = row (map M 𝐂◌) i}))
+                      (ite-eq_right {h = Finset.decidable_mem i s} h {t = row M i}))
+                      (ite-eq_right {h = Finset.decidable_mem i s} h {t = 𝐗 {R = R}})
+                      (map-map ∙ ap (map M) (Polynomial.to_laurent-comp-C {R = R}))))
+                      (map-map ∙ ap (map M) LaurentPolynomial.invert-comp-C)))
+                      (RingHom.map_matrix Polynomial.C))
+                      (rw (charpoly-nat_degree-eq-dim ⦃ntR = hn⦄ M) (Fintype.card-pos_iff.1 h)),
+                      (smul_apply (𝐗 {R = R}) 𝟙 (⟦ c ⟧ i) i ∙ smul-eq-mul 𝐗 _)
+                      (submatrix (𝟙 {α = Matrix (Fin (suc n)) (Fin (suc n)) (R [X])}) Fin.succ c)))
+                      (sym (
+                      (λ p.
+                      (λ p. rw (ite-eq_left p {α = T}) (
+                      (λ z.
+                      (λ z.
+                      * ∏ λ (i : n). ⇓ (charmatrix M) (⟦ σ ⟧ i) i))
+                      *ₘ ⟦ scalar {α = R [X]} n ⟧ 𝐗)))
+                      - M)
+                      eS
+                      ev_e, one_apply_ne (Ne.symm hb), Polynomial.eval-zero)
+                      Fintype.card-ne-zero ⦃neα = ne⦄
+                      ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A})
+                      ite-eq_left {c = m ≡ᵖ k} {h = Nat.decidable_eq m k} p {α = T} {t = 𝟙})
+                      ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A})
+                      ite-eq_right {c = m ≡ᵖ k} {h = Nat.decidable_eq m k} p {α = T} {t = 𝟙})
+                      lt_of_le_of_lt (hle c) (
+                      map-pow {F = Matrix n n R →+* Matrix n n (R [X])}
+                      Polynomial.C (i ≡ᵖ j))
+                      Polynomial.reflect-monomial _ _
+                      λ i _. Polynomial.Monic.X-sub-C _))
+                      λ p.
+                      λ p. rw (ite-eq_right p {α = T}) (simp (zero-sub {G = K} _))))
+                      λ z.
+                      λ z.
+                      ℤ↑ (⟦ Equiv.Perm.sign {α = n} ⟧ σ).val
+                      ∙ ap (trace M *◌) Polynomial.coeff-X-zero
+                      ∙ ap (λ M. ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ M)
+                      ∙ ap (𝐗 ^◌) (
+                      ∙ mul-zero (trace M))
+                      ∙ one-mul m)
+                      ∙ pow-zero 𝐗)
+                      ∙ RingHom.map-one (RingHom.map_matrix (Polynomial.C {R = R})))
+                      ∙ zero-mul _)
+                      ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A
+                      ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A
+                      ⦃invA = mathlib.Algebra.Group.Invertible.Basic.IsUnit.invertible h⦄)
+                    (ap (λ (x : R). x * Polynomial.eval 𝟘 (Polynomial.derivative· (𝐂◌ m)))
+                    (ap₂ (λ (x y : R). x * y)
+                    (by_em (El (m ≡ᵖ 0))
+                    (by_em (El (m ≡ᵖ 0))
+                    (by_em (El (m ≡ᵖ k))
+                    (by_em (El (m ≡ᵖ k))
+                    (cB (suc (suc j)) ∙ cC (trace M) (suc j))
+                    (cB 1 ∙ cC (trace M) 0)
+                    (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)
+                    (cX2 (suc (suc (suc j))) λ e. omega nat_arith)
+                    (cX2 0 λ e. omega nat_arith)
+                    (cX2 1 λ e. omega nat_arith) (cB 0 ∙ Polynomial.coeff-C-zero ∙ tl)
+                    (ite-eq_right {c = m ≡ᵖ k} {h = Nat.decidable_eq m k} p {α = K} {t = 𝟙} {e = 𝟘},
+                    (Polynomial.coeff-C-mul 𝐗
+                    (smul-eq-mul 𝐗 (𝐂 (unwrap M i j)) ∙ Polynomial.X-mul-C (unwrap M i j))
+                    (submatrix M (λ a. a.0) λ a. a.0)
+                    (submatrix M (λ a. a.0) λ a. a.0)
+                    (sym (
+                    (zz _ _ _))
+                    (λ h.
+                    (λ M.
+                    (⟦ scalar {α = R [X]} n ⟧ 𝐗)
+                    * ∏ λ (i : n). ⇓ (charmatrix M) (⟦ σ ⟧ i) i)
+                    ap (λ (x : n → R). 𝐂◌ (x j))
+                    ap (λ (x : n → R). 𝐂◌ (x j))
+                    ap₂ (λ (a : R [X]) (b : n → R [X]). a • b)
+                    ap₂ (λ (a : R [X]) (b : n → R [X]). a • b)
+                    charpoly-nat_degree-eq-dim ⦃ntR = hn⦄ M)
+                    det
+                    det (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙))))
+                    inv-mul_of_Invertible A
+                    k))))
+                    max_self)
+                    MonoidWithZeroHom.map-ite-one-zero {α = R} {β = R [X]} {F = R →+* R [X]}
+                    Nat.cast-lt.1 (
+                    neg-sub 𝟙 (
+                    Polynomial.eval-one)
+                    Polynomial.Monic.prod_of_Monic Finset.univ (λ i. 𝐗 - 𝐂 (⇓ M i i))
+                    {e = row (𝟙 {α = Matrix n n (R [X])}) i})
+                    {t = 𝟘}
+                    {σ = RingHom.id (R [X])} {σ' = RingHom.id (R [X])}
+                    ℤ↑ (⟦ Equiv.Perm.sign {α = n} ⟧ σ).val
+                    ∑∈ (Finset.erase Finset.univ (Equiv.refl n)) λ (σ : Equiv.Perm n).
+                    ∙ ap (map M) Polynomial.to_laurent-comp-C))
+                    ∙ ap (λ m. map m ⟦ toL ⟧) (RingHom.map_matrix_apply _ M)
+                    ∙ ap (λ m. map m ⟦ toL ⟧) (scalar_apply 𝐗)
+                    ∙ ap det (
+                    ∙ ap diagonal (
+                    ∙ ap diagonal (fun_ext λ _. Polynomial.to_laurent-X))
+                    ∙ diagonal-map (map-zero toL)
+                    ∙ diagonal-one))
+                    ∙ map-map
+                    ∙ Polynomial.coeff-X-mul-zero _))
+                    ⦃s = LinearEquiv.semilinear_equiv_class⦄⦄⦄
+                    𝟘 𝟙)
+                  (ap (λ (p : R [X]). ⟦ Polynomial.coeff p ⟧ 0)
+                  (ap₂ (λ (x y : R). x * y) h2 h4 ∙ one-mul _)
+                  (Finset.piecewise s (row (𝐗 {R = R} • map M 𝐂◌)) (row 𝟙)))
+                  (from_blocks
+                  (IsUnit.charpoly_rev_of_IsNilpotent hM)).1
+                  (ite-eq_left {h = Finset.decidable_mem i s} h
+                  (of· (Finset.piecewise s (row M) (row 𝟙)))
+                  (Polynomial.IsUnit-iff'.0 (IsUnit.charpoly_rev_of_IsNilpotent hM)).1))
+                  (Polynomial.next_coeff_of_nat_degree-pos
+                  (Polynomial.rev_at-le hk' ∙ ap (◌- k) (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)))
+                  (reverse-charpoly M
+                  (RingHom.map_matrix_apply _ _
+                  (RingHom.map_matrix_apply _ _
+                  (row (𝐗 {R = R} • map M 𝐂◌)) (row 𝟙)
+                  (rw (hD Fin.succ, submatrix-one Fin.succ (Fin.succ-Injective n), det-one)
+                  (smul-one-eq-diagonal 𝐗)
+                  (Std.le_refl _)) in
+                  (sym (diagonal-smul (τ (- 𝟙)) λ (_ : n). τ 𝟙)
+                  (sym (Finset.insert-erase (Finset.mem-univ (Equiv.refl n))))
+                  (sym (Polynomial.C-eq-int_cast (⟦ Equiv.Perm.sign {α = n} ⟧ c).val))
+                  (trace-eq-neg-charpoly-coeff ⦃nen = h⦄ M)))
+                  (λ s. Finset.sum s λ (σ : Equiv.Perm n).
+                  (∏ λ (i : n). ⇓ (charmatrix M) (⟦ c ⟧ i) i) k))
+                  (◌+ (
+                  (⟦ Equiv.Perm.sign {α = n} ⟧ c)).1
+                  (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙)))
+                  (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙))))
+                  (⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ (A ⁻¹))
+                  (⟦ scalar {α = R [X]} n ⟧ 𝐗)
+                  + 𝐗 {R = R} * 𝐂◌ (⇓ M i j))
+                  AlgEquiv.map_matrix_apply _ _
+                  Finset.prod-const-one)
+                  hI)
+                  hrefl
+                  i j
+                  j
+                  lt_of_le_of_lt Polynomial.degree-le-nat_degree (
+                  Polynomial.coeff-prod-mem-Ideal-pow-tsub Finset.univ _ I (λ _. 1) (λ i _. g c i)
+                  Polynomial.reflect-sub _ _ _
+                  RingHom.map_matrix_apply _ _
+                  rw
+                  rw (d2 _ _, hD (Fin.succ_above b), dz n b hb, Polynomial.eval-mul, hE (#' 0) b,
+                  rw (ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A i j} {e = 𝟘},
+                  rw (ite-eq_left {c = m ≡ᵖ k} {h = Nat.decidable_eq m k} p {α = K} {t = 𝟙} {e = 𝟘},
+                  rw (ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A i j} {e = 𝟘},
+                  smul-eq-mul, mul-one, Finset.card-univ, El-prop)) in
+                  {e = row (𝟙 {α = Matrix n n (R [X])}) i}
+                  {σ = RingHom.id (R [X])}
+                  λ (s : Finset n).
+                  λ s _. det-piecewise-one-eq-submatrix-det M s))
+                  ∙ add-sub_cancel_left 𝟙 _))
+                  ∙ ap (λ (y : R). Polynomial.div_x (Polynomial.div_x p) * 𝐗 + 𝐂 y) h1)
+                  ∙ ap (λ M. det (𝟙 - M *ₘ ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A))
+                  ∙ ap (λ M. det (𝟙 - M))
+                  ∙ ap (λ x. - x) (Polynomial.expand-C k (A i j)))
+                  ∙ ap (λ z. ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ z) hk
+                  ∙ ap₂ ◌*◌ Polynomial.eval-C Polynomial.eval-X
+                  ∙ ap₂ ◌-◌ (Polynomial.expand-X k) (Polynomial.expand-C k (A j j)))
+                  ∙ ap₂ ◌-◌ (reverse-charpoly M) (
+                  ∙ ap₂ ◌•◌ (LaurentPolynomial.invert-T {R = R} 𝟙)
+                  ∙ ap₂ ◌•◌ (Polynomial.to_laurent-X {R = R})
+                  ∙ map-zero {M = Matrix n n R} {F = Matrix n n R →+* Matrix n n (R [X])}
+                  ∙ mul-zero (unwrap M i j))
+                  ∙ Polynomial.eval-mul
+                  ∙ reverse-charpoly-map-smul toL _ _
+                  ∙ reverse-charpoly-map-smul σ _ _
+                  ∙ sym (
+                  ∙ sym (Algebra.smul_def _ _))
+                  ∙ sym (ap (◌- 𝟙) hq)
+                  ⟦ Equiv.sum_compl {α = n} (◌∈ᵖ s) ⟧
+                  ⟦ Equiv.sum_compl {α = n} (◌∈ᵖ s) ⟧)
+                  ⦃i = SemilinearEquivClass.semilinear_map_class {R = R [X]} {S = R [X]} _
+                (ap (Polynomial.eval 𝟘)
+                (ap (λ (z : R [X]). z * 𝐗) (Polynomial.C-eq-algebra_map _)
+                (ap (λ z. z ^ k) (sym (RingHom.map_matrix_apply Polynomial.C M))
+                (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)
+                (det-one-sub-mul_comm (⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A)
+                (Fin.succ_above b))
+                (Finset.piecewise s (row (map M 𝐂◌)) (row 𝟙))
+                (Finset.powerset_card k Finset.univ)
+                (fun_ext λ i. unfold DFunLike.coe Equiv.refl in charmatrix_apply_eq M i))
+                (lt_trans (charpoly-sub-diagonal-degree-lt M) (Nat.cast-lt.1 (omega nat_arith))) in
+                (map-neg ⦃flF = F⦄ (Polynomial.expand K k) (𝐂 (A i j))
+                (map-sub ⦃flF = F⦄ (Polynomial.expand K k) 𝐗 (𝐂 (A j j))
+                (mat_poly_equiv-charmatrix M)
+                (one-ne-zero ⦃h = NeZero.one⦄) in
+                (one-sub-dvd-one-sub-pow (𝐗 {R = R} • map M 𝐂◌) k))))
+                (Polynomial.coeff-sub (𝐗 ^ₙ 2) (𝐂 (trace M) * 𝐗) i)
+                (Polynomial.IsNilpotent-X-mul_iff.1
+                (Polynomial.mod_by_monic-add-div (charpoly_rev M) 𝐗) in
+                (reindex_linear_equiv (R [X]) (R [X]) e e) 𝟙 (𝐗 {R = R} • map M 𝐂◌))
+                (RingHom.map-one _)
+                (rw (← this) (
+                (rw Fin.cast_succ-zero (lt_of_le_of_ne (Fin.zero-le b) (Ne.symm hb))),
+                (submatrix
+                (subst (λ (A : Matrix n n (R [X])). ⟦ Polynomial.coeff (⇓ A (⟦ c ⟧ i) i) ⟧ 0 ≡ 𝟘)
+                (sym (
+                (sym (Polynomial.div_x-mul-X-add _)
+                (sym (pow-zero I ∙ Ideal.one-eq-top)) Submodule.mem-top)
+                (λ (i : n). if i ∈ᵖ s then 𝐗 {R = R} else 𝟙)
+                (λ (J : Ideal R). ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ (suc j) ∈ J)
+                (λ b _ hb.
+                (λ H. absurd' (Finset.mem-univ _) (enc H))
+                (λ p.
+                (λ z.
+                (⇓ (Matrix.charmatrix A) i j))
+                (𝟙 {α = Matrix (Fin (suc k)) (Fin (suc k)) (R [X])})
+                * det (submatrix A Fin.succ (Fin.succ_above (#' 0)))))
+                * ⇓ A (#' 0) (#' 0)
+                * 𝐗 {R = R} ^ ♯ s
+                + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ i
+                - ⟦ Polynomial.coeff (𝐂 (trace M) * 𝐗) ⟧ i
+                - ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ (A ⁻¹)))
+                1 one-ne-zero))
+                < Polynomial.degree (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) =
+                ap (λ i. ⟦ Polynomial.coeff (charpoly M) ⟧ i)
+                ap (λ p. ⟦ Polynomial.coeff {R = R} p ⟧ 1) (fun_ext⁻ (coe-det-IsEmpty ⦃empn = e⦄) _)
+                ap (◌* (∏ λ (i : n). ⇓ (charmatrix M) (⟦ c ⟧ i) i))
+                charmatrix_apply_eq M i, Polynomial.nat_degree-sub-C {R = R} {p = 𝐗} {a = ⇓ M i i})
+                det-neg _
+                Fin.succ
+                Finset.sum-filter {s = Finset.univ} (λ (s : Finset n). ♯ s ≡ᵖ k)
+                fun_ext⁻
+                fun_ext⁻ (ite-eq_right {h = Finset.decidable_mem i s} h {t = row (map M 𝐂◌) i}) j
+                grind only (Polynomial.nat_degree-prod' Finset.univ _ hne, e, Finset.sum-const,
+                h0
+                i j
+                ite-eq_left {h = Finset.decidable_mem i s} h
+                ite-eq_left_of_eq-true {α = ℕ} 1 0 (propext (λ _. in_true, λ _. in_refl)))))
+                ite-eq_right {h = Finset.decidable_mem i s} h {t = row (𝐗 {R = R} • map M 𝐂◌) i}
+                mul-sub (⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A)
+                Polynomial.coeff-C-zero
+                Polynomial.coeff-smul (⟦ Equiv.Perm.sign {α = n} ⟧ c)
+                Polynomial.degree-add-eq_right_of_degree-lt lt)
+                Polynomial.eval-smul (trace M) 𝐗 r
+                Polynomial.eval-sub 𝐗 (𝐂 M) (⟦ scalar {α = R} n ⟧ 𝟘)
+                Polynomial.mem-degree_lt.1 (
+                Polynomial.nat_degree-neg (𝐂 (⇓ M i j)), Polynomial.nat_degree-C (⇓ M i j))
+                Polynomial.nat_degree-sub-C {R = R} {p = 𝐗} {a = ⇓ M i i}, Polynomial.nat_degree-X,
+                RingHom.map-det Polynomial.C
+                rw
+                rw (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M, Polynomial.nat_degree-X-pow ⦃ntR = nt⦄,
+                sp (suc (suc (suc j)))
+                sp 0
+                sp 1
+                sp 2
+                sym (ap (λ p. ⟦ Polynomial.coeff p ⟧ 1) (reverse-charpoly M))
+                sym (Polynomial.leading_coeff-add_of_degree-lt (lt nt h))
+                λ (s : Finset n). det {n = ↥ s} (submatrix M (λ a. a.0) λ a. a.0)
+                λ e. rw (one_apply_ne λ q. e (Subtype.ext_iff.1 q), one_apply_ne e)
+                λ h. rw (one_apply_ne h, one_apply_ne h) Polynomial.eval-zero)
+                λ p.
+                λ z.
+                ∙ add-zero m)
+                ∙ ap
+                ∙ ap (λ d. ⟦ Polynomial.coeff (charpoly M) ⟧ (d - 1))
+                ∙ ap (λ j. (- 𝟙) ^ j * _) (Fintype.card-coe s ∙ (Finset.mem-powerset_card.0 hs).1))
+                ∙ ap (λ w. 𝟘 - 𝟘 + w) (cC (det M) (suc (suc j))))
+                ∙ ap (λ x. trace M • x) Polynomial.eval-X
+                ∙ ap (λ x. x - M) (map-zero (scalar {α = R} n))
+                ∙ ap (λ z. 𝟘 - - ⟦ Polynomial.coeff (charpoly M) ⟧ 1 + z) (cC (det M) 0))
+                ∙ ap (λ z. 𝟘 - 𝟘 + z) (Polynomial.coeff-C-zero ∙ dl))
+                ∙ ap (λ z. 𝟙 - 𝟘 + z) (cC (det M) 1))
+                ∙ ap det (
+                ∙ ap Polynomial.leading_coeff (sub-add_cancel P (charpoly M))
+                ∙ ap₂ (λ (x y : R). x + y)
+                ∙ ap₂ (λ a b. a - b) Polynomial.eval-X Polynomial.eval-C
+                ∙ ap₂ (λ x y. x - y + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ (suc (suc (suc j))))
+                ∙ ap₂ (λ x y. x - y + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ 0)
+                ∙ ap₂ (λ x y. x - y + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ 1)
+                ∙ ap₂ (λ x y. x - y + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ 2) cX22
+                ∙ det-one)
+                ∙ Finset.sum_congr refl λ s _. h2 s)
+                ∙ fun_ext (λ j. sym (one-mul {M = R [X]} _))
+                ∙ ite-eq_right
+                ∙ ite-eq_right {h = Nat.dec_eq 1 0} (λ h. omega nat_arith) {t = 𝟙}
+                ∙ Polynomial.C-mul' _ _))
+                ∙ Polynomial.coeff-one
+                ∙ Polynomial.coeff-one-reverse _
+                ∙ Polynomial.Monic.unfold (
+                ∙ smul-eq-mul (trace M) r))
+                ∙ sym (
+                ∙ sym (
+                ∙ sym (
+                ∙ sym (
+                ∙ sym (
+                ∙ sym (
+                ∙ sym (ap (λ x. - x) (trace-eq-neg-charpoly-coeff ⦃nen = ne⦄ M) ∙ neg-neg _)))
+                ∙ sym (ap (λ x. - x) (trace-eq-zero_of_IsEmpty ⦃empn = e⦄ M) ∙ neg-zero)))
+                ∙ zero-sub M))
+                ≡ Polynomial.eval 𝟘 (
+                ≡ ⇓ (𝟙 {α = Matrix (Fin (suc n)) (Fin (suc n)) (R [X])}) i j
+                ≤ Polynomial.nat_degree (charpoly M) =
+                ◌^◌ {β = ℕ} (- 𝟙) 0
+                ⟦ of {m = n} {n = n} {α = R [X]} ⟧
+                ⟦ scalar {α = R [X]} n ⟧ 𝐗
+                ⦃ahF = SemilinearMapClass-to_add_hom_class {R = R [X]} {S = R [X]} ⦃a = _⦄
+              ((Submodule.smul-mem_iff' (I ^ (Fintype.card n - k))
+              (ap (Polynomial.eval 𝟘) Polynomial.derivative-one ∙ Polynomial.eval-zero)
+              (ap₂ ◌+◌ hone refl)
+              (d2 𝐗 (𝐂◌ m)
+              (det-eq-sign-charpoly-coeff M)
+              (Finset.powerset_card k Finset.univ)
+              (Finset.sum-le-sum λ i _. charmatrix_apply_nat_degree-le _ i))
+              (lt_trans (charpoly-sub-diagonal-degree-lt M) (Nat.cast-lt.1 (k h)))
+              (map-add ⦃flF = _⦄
+              (Matrix.charmatrix_apply_eq A j)
+              (Matrix.charmatrix_apply_ne A i j h)
+              (Polynomial.degree-eq_iff_nat_degree-eq_of_pos (Nat.pos_of_ne-zero n0)).1 (
+              (Polynomial.eval-mul-X ∙ ap (◌* ⟦ scalar {α = R} n ⟧ r) Polynomial.eval-C)
+              (Polynomial.IsUnit-iff_coeff-IsUnit-IsNilpotent.0
+              (Polynomial.Monic.leading_coeff (charpoly-Monic M))
+              (propext (λ e. absurd (h (out_eq e)), λ e. absurd (out_false e))))
+              (RingHom.map-det (Polynomial.C {R = R}) A)
+              (rw (charmatrix_apply_eq M i,
+              (Std.le_refl 0)
+              (Submodule.smul-mem _ _ (
+              (subst
+              (subst (λ (x : R). x ∈ I) (sym (e c i)) (neg-mem_iff.1 (h (⟦ c ⟧ i) i)))
+              (sym (
+              (sym (
+              (sym (det-mul (A ⁻¹) A)
+              (sym (pow-one I))
+              (sym q)
+              (trace-eq-neg-charpoly-coeff ⦃nen = ne⦄ M)
+              (λ e. in_eq (
+              (λ h.
+              (λ h.
+              (λ hs. in_eq ((eq_iff_true_of_Subsingleton ⦃ssα = hs⦄ _ _).1 tt))
+              (← neg-sub (charpoly M) P, Polynomial.degree-neg, charpoly-degree-eq-dim ⦃ntR = nt⦄ M)
+              (◌* det (
+              * ∏ (λ (i : n). ⇓ (charmatrix M) (⟦ Equiv.refl n ⟧ i) i)
+              * 𝐗 {R = R} ^ ♯ s
+              + Polynomial.eval 𝟘 e * Polynomial.eval 𝟘 (Polynomial.derivative· D)
+              ap (Finset.prod _)
+              det_apply' _
+              Fin.cast_succ-zero)
+              Fin.succ_above_of_cast_succ-lt b (#' 0)
+              fun_ext λ i. Polynomial.nat_degree-X-sub-C _ in
+              h1
+              le_trans (Polynomial.nat_degree-sub-le _ _) (
+              map-sub _ _ _
+              map-sub _ _ _
+              map-sub _ _ _
+              mat_poly_equiv-map-smul 𝐗 (map M 𝐂◌)
+              Polynomial.derivative· (
+              Polynomial.eval-finset_sum)
+              Polynomial.nat_degree-X-le)
+              rw (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M) hk in
+              rw (fun_ext λ i. Polynomial.Monic.leading_coeff (Polynomial.Monic.X-sub-C (⇓ M i i)),
+              rw (Polynomial.mod_by_monic-X, eval-charpoly_rev, map-one Polynomial.C) at
+              rw h1
+              smul-sub (τ (- 𝟙)) _ _
+              submatrix
+              subst (λ z. 𝟙 - 𝐗 {R = R} • map M 𝐂◌ ∣ z) (ap (λ z. 𝟙 - z) (e k hk) ∙ sub-zero 𝟙)
+              subst IsNilpotent
+              sym (
+              sym (smul-eq-mul-diagonal M r)
+              unfold Polynomial.next_coeff in rw Polynomial.nat_degree-one (sym neg-zero))
+              λ (s : Finset n). det {n = ↥ s} (submatrix M (λ a. a.0) λ a. a.0)
+              λ h.
+              λ h.
+              λ h. Polynomial.Monic.fold (
+              λ hn. in_eq (
+              λ ne. in_eq (
+              ℤ↑ (⟦ Equiv.Perm.sign {α = n} ⟧ σ).val * ∏ λ (i : n). ⇓ (charmatrix M) (⟦ σ ⟧ i) i
+              → Polynomial.eval 𝟘 (det (submatrix A Fin.succ c))
+              → ⇓ A i j
+              ∙ add_comm _ _)
+              ∙ ap
+              ∙ ap
+              ∙ ap (λ p. ⟦ Polynomial.coeff p ⟧ k)
+              ∙ ap (λ x. x - τ (- 𝟙) • Mc)
+              ∙ ap₂ (λ (x y : R). x + y) (ap₂ (λ (x y : R). x * y) h1 h3 ∙ mul-one _)
+              ∙ ap₂ ◌*◌ (Polynomial.map-X (algebra_map R (Matrix n n R))) (mat_poly_equiv-map-C M)
+              ∙ ap₂ ◌-◌
+              ∙ ap₂ ◌-◌ (map-one _) (
+              ∙ ap₂ ◌-◌ (map-one _) (
+              ∙ ap₂ ◌-◌ (Polynomial.coeff-X-pow k m) Polynomial.coeff-C))
+              ∙ coeff-det-one-add-X-smul-eq-sum_minors (- M) k
+              ∙ Finset.sum-insert (Finset.not_mem-erase _ _)
+              ∙ Finset.sum_congr (Finset.univ-filter-card-eq n k)
+              ∙ Finset.sum_congr refl (λ s hs.
+              ∙ Polynomial.X-mul-C M)
+              ∙ sym (Finset.mul-sum _ _ _)))
+              ∙ sym (Polynomial.coeff-reverse _ k)
+              ∙ t0 A (rw e00 (dE1 _)) (rw e00 (ev_e 𝟙 _ ∙ Polynomial.eval-one))
+              ∙ trace-submatrix-succ M)
+              ≡ (if i ∈ᵖ s then 𝐗 {R = R} else 𝟙) • Finset.piecewise s (row (map M 𝐂◌)) (row 𝟙) i
+              ≡ unwrap
+              ≡ ⇓ (𝟙 {α = Matrix n n R}) i j
+              ≡ ⟦ Polynomial.coeff (𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗 + 𝐂 (det M)) ⟧ i
+              ≡ ⟦ Polynomial.coeff (𝐗 {R = R} ^ₙ 2) ⟧ i
+              ≡ ⟦ RingHom.map_matrix {m = n} {α = R} {β = R [X]} Polynomial.C ⟧
+              ≡ 𝐂 (det (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙))))
+              ≡ 𝐂 det (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙)))
+              ≤ ♯ Finset.filter (λ (x : n). ⟦ c ⟧ x ≡ᵖ x) Finset.univ
+              ⦃i = AlgHomClass-to_ring_hom_class {R = R} ⦃i = AlgHom.alg_hom_class⦄⦄⦄⦄
+              ⦃ssR = Subsingleton.intro λ a b. in_eq (Polynomial.ext λ m. out_eq (s.all_eq' _ _))⦄)
+              𝐂 (det (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙))))
+            ((eq_iff_true_of_Subsingleton (Polynomial.reverse (charpoly M)) (charpoly_rev M)).1 tt))
+            (d2 _ _
+            (Finset.sum-eq-single (#' 0)
+            (lt_of_lt_of_le (charpoly-sub-diagonal-degree-lt M) (Nat.cast-le.1 h)))
+            (map-dvd {F = Matrix n n (R [X]) →* R [X]} det_monoid_hom (
+            (one_apply_ne (Fin.succ-ne-zero i))
+            (Polynomial.coeff-sub (𝐗 ^ k) (𝐂 A) m
+            (Polynomial.IsNilpotent-reflect_iff aux).0 (
+            (Polynomial.prod-X-sub-C-coeff-card-pred Finset.univ (λ i. M i i) Fintype.card-pos)
+            (RingHomClass.to_ring_hom {α = K [X]} {β = K [X]} (Polynomial.expand K k)) ⟧
+            (sym (
+            (⟦ mat_poly_equiv {R = R} {n = n} ⟧ (𝟙 + 𝐗 {R = R} • map M 𝐂◌))
+            (⟦ scalar {α = R} n ⟧ r)
+            * r ^ₙ 2
+            * ∑∈
+            ap
+            ap (λ (m : n → n → R [X]). det (⟦ of {m = n} {n = n} {α = R [X]} ⟧ m)) (fun_ext (h3 s))
+            ap (λ (p : R [X]). ⟦ Polynomial.coeff p ⟧ 0) (charmatrix_apply M (⟦ c ⟧ i) i)
+            ap (λ p. ⟦ Polynomial.coeff (⟦ Polynomial.expand K k ⟧ p) ⟧ m)
+            ap (λ p. ⟦ Polynomial.coeff (⟦ Polynomial.expand K k ⟧ p) ⟧ m)
+            ap (◌+ 𝟙) (add-mul (p * 𝐗) c 𝐗)
+            ap (◌- ∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) (
+            ap det (add_comm 𝟙 (𝐗 {R = R} • map M 𝐂◌))
+            ap det (hm s)
+            ap₂ ◌*◌ (ap (λ u. ℤ↑ u.val) Equiv.Perm.sign_refl ∙ Int.cast-one) (
+            by_em (El (i ∈ᵖ s))
+            by_em (El (i ∈ᵖ s))
+            by_em (Fintype.card n ≡ 0) (λ h. rw (e h) Polynomial.Monic.one)
+            charpoly M - ∏ (λ (i : n). 𝐗 - 𝐂 (⇓ M i i))
+            derivative-det-one-add-X-smul_aux (⟦ reindex_linear_equiv R R e e ⟧ M))
+            det (𝟙 + 𝐗 {R = R} • map M 𝐂◌)
+            Finset.prod-ite-mem Finset.univ s (λ _. 𝐗 {R = R})
+            fun_ext⁻ (ite-eq_right {h = Finset.decidable_mem _ _} (out_not i.1)) j.0
+            fun_ext⁻ (ite-eq_right {h = Finset.decidable_mem _ _} (out_not i.1)) j.0
+            in_eq (
+            IsNilpotent.of_Subsingleton
+            ite-eq_right_of_eq-false {α = ℕ} 1 0
+            LaurentPolynomial.to_laurent-reverse _
+            lc
+            let aux : Polynomial.nat_degree (charpoly M - 𝐗 ^ Fintype.card n)
+            let e : (λ (i : n). Polynomial.nat_degree (𝐗 - 𝐂 (⇓ M i i))) ≡ (λ _. 1) =
+            let h1 : Polynomial.degree (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) ≡ ℕ↑ (Fintype.card n) =
+            let hk' : k ≤ Polynomial.nat_degree (charpoly M) =
+            let hne : ∏∈ Finset.univ (λ i. Polynomial.leading_coeff (𝐗 - 𝐂 (⇓ M i i))) ≢ 𝟘 =
+            let hq : 𝟙 + 𝐗 * (charpoly_rev M /ₘ 𝐗) ≡ charpoly_rev M =
+            let lt : Polynomial.degree (charpoly M - ∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i))
+            let q : 1 - suc j ≡ 0 = omega nat_arith in
+            let t : Path ℕ (Fintype.card n - Fintype.card n) 0 = omega nat_arith in
+            lt : 2 < suc (suc (suc j))
+            lt = omega nat_arith
+            Nontrivial R
+            Nontriviality.Subsingleton-or-Nontrivial_elim
+            or_elim (IsEmpty.or-Nonempty n)
+            Polynomial.coeff-add (𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗) (𝐂 (det M)) i
+            Polynomial.eval-sub _ _ 𝟘
+            Polynomial.nat_degree-C (⇓ M i j),
+            r0
+            r1
+            rw
+            rw
+            rw (Finset.card-eq-sum-ones _, Finset.sum-filter λ (x : n). ⟦ c ⟧ x ≡ᵖ x)
+            rw (ite-eq_left {c = i ≡ᵖ j} {h = dn i j} (in_eq h) {α = ℕ} {t = 1} {e = 0}, ← h,
+            rw (ite-eq_right λ e. nh (out_eq e), charmatrix_apply_ne M i j nh,
+            rw (one_apply_eq (#' 0)) at (hE (#' 0) (#' 0)) in
+            rw (trace-eq-zero_of_IsEmpty ⦃empn = h⦄ M, charpoly-IsEmpty ⦃empn = h⦄)
+            rw (← coeff-charpoly_rev-eq-neg-trace M) (
+            rw (← sub-add_cancel (charpoly M) (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)),
+            smul-pow (𝐗 {R = R}) (map M 𝐂◌) k
+            subst (λ (J : Ideal R). ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ 0 ∈ J)
+            subst (λ (m : ℕ). ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ (suc j) ∈ I ^ m)
+            subst (λ (x : R). x ∈ I ^ (Fintype.card n - k))
+            subst (λ k. det M ≡ (- 𝟙) ^ₙ k * ⟦ Polynomial.coeff (charpoly M) ⟧ 0) hn
+            subst (λ k. Polynomial.nat_degree (⇓ (charmatrix M) i k) ≡ (if i ≡ᵖ k then 1 else 0)) h
+            subst (λ k. trace M ≡ - ⟦ Polynomial.coeff (charpoly M) ⟧ (k - 1)) hn
+            subst (λ k. ⟦ Polynomial.coeff (charpoly M) ⟧ k ≡ 𝟙) (charpoly-nat_degree-eq-dim M ∙ hn)
+            subst (λ x. x ∈ Polynomial.degree_lt R (Fintype.card n - 1))
+            sym (Polynomial.div_x-mul-X-add p)
+            unfold DFunLike.coe Function.const diagonal_ring_hom scalar Pi.const_ring_hom in
+            z
+            z : ⟦ Polynomial.coeff (charpoly M) ⟧ (suc (suc (suc j))) ≡ 𝟘
+            z = Polynomial.coeff-eq-zero_of_nat_degree-lt (rw (charpoly-nat_degree-eq-dim M, hn) lt)
+            ℤ↑ (⟦ Equiv.Perm.sign {α = n} ⟧ (Equiv.refl n)).val
+            → det (
+            → det (⟦ of {m = n} {n = n} {α = R [X]} ⟧ (Finset.piecewise s (row (map M 𝐂◌)) (row 𝟙)))
+            → Finset.piecewise s (row (𝐗 {R = R} • map M 𝐂◌)) (row 𝟙) i
+            → Fintype.card n ≢ 0
+            → p ≡ 𝟙 + trace M • 𝐗 + Polynomial.div_x (Polynomial.div_x p) * 𝐗 ^ₙ 2
+            → Polynomial.degree (P - charpoly M) < Polynomial.degree (charpoly M)
+            → Polynomial.eval 𝟘 (⇓ (𝟙 {α = Matrix n n (R [X])}) i j - 𝐗 {R = R} • 𝐂 (unwrap M i j))
+            → Polynomial.nat_degree (∏ λ (i : n). ⇓ (charmatrix M) (⟦ c ⟧ i) i)
+            → unwrap
+            → ⟦ of {m = n} {n = n} {α = R [X]} ⟧ (Finset.piecewise s (row (map M 𝐂◌)) (row 𝟙))
+            → ⟦ Polynomial.coeff (charpoly M) ⟧ i
+            → ⟦ Polynomial.coeff (Polynomial.div_x p) ⟧ 0 ≡ trace M
+            → ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ 0 ≡ - ⇓ M (⟦ c ⟧ i) i
+            → ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ j ∈ I ^ (1 - j)
+            → ⟦ Polynomial.coeff (𝐂 (trace M) * 𝐗) ⟧ (suc i) ≡ ⟦ Polynomial.coeff (𝐂 (trace M)) ⟧ i
+            → ⟦ Polynomial.coeff (𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗 + 𝐂 (det M)) ⟧ i
+            → ⟦ Polynomial.coeff p ⟧ 0 ≡ 𝟙
+            ∙ (AlternatingMap.map-add-univ (det_row_alternating {n = n} {R = R [X]})
+            ∙ (by_em (El (m ≡ᵖ 0))
+            ∙ (by_em (El (m ≡ᵖ k))
+            ∙ (or_elim (eq-or-ne i j) (λ h. rw (h, one_apply_eq, one_apply_eq) Polynomial.eval-one)
+            ∙ add-sub_cancel_right _ _
+            ∙ add_comm _ 𝟙
+            ∙ AlternatingMap.map-smul-univ (det_row_alternating {n = n} {R = R [X]})
+            ∙ ap (Polynomial.eval 𝟘) det-one
+            ∙ ap (λ (y : R [X]). 𝟙 + y + Polynomial.div_x (Polynomial.div_x p) * 𝐗 ^ₙ 2)
+            ∙ ap (λ (z : R [X]). (Polynomial.div_x (Polynomial.div_x p) * 𝐗 + 𝐂 (trace M)) * 𝐗 + z)
+            ∙ ap (λ d. ⟦ σ ⟧ (⟦ toL ⟧ (charpoly M)) * τ (ℕ↑ d))
+            ∙ ap (λ p. det (Polynomial.eval (⟦ scalar {α = R} n ⟧ 𝟘) p))
+            ∙ ap (λ p. ⟦ Polynomial.coeff p ⟧ m)
+            ∙ ap (λ p. ⟦ Polynomial.coeff p ⟧ m)
+            ∙ ap (λ x. (- 𝟙) ^ Fintype.card n * x)
+            ∙ ap (λ x. - x) Polynomial.coeff-C
+            ∙ ap (λ x. Polynomial.eval 𝟘 (⇓ (𝟙 {α = Matrix n n (R [X])}) i j) - x)
+            ∙ ap (λ x. x + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ i)
+            ∙ ap (λ x. ⟦ σ ⟧ x * τ (ℕ↑ (Fintype.card n))) hp
+            ∙ ap (λ z. 𝐗 {R = R} ^ k • z)
+            ∙ ap (𝟙 + c * 𝐗 +◌) (mul_assoc p 𝐗 𝐗 ∙ ap (p *◌) (sym (pow-two 𝐗)))
+            ∙ ap (𝟙 +◌) (add_comm _ _)
+            ∙ ap det (
+            ∙ ap det (
+            ∙ ap₂ (λ (q : R [X]) (y : R). q * 𝐗 + 𝐂 y)
+            ∙ ap₂ ◌*◌ (h5 s) (h4 s)
+            ∙ ap₂ ◌*◌ refl (Polynomial.eval-pow 2 ∙ ap (λ x. x ^ₙ 2) Polynomial.eval-X))
+            ∙ ap₂ ◌+◌ Polynomial.eval-one (
+            ∙ ap₂ ◌-◌
+            ∙ ap₂ ◌-◌ (Polynomial.coeff-X-pow k m) Polynomial.coeff-C
+            ∙ det-neg _
+            ∙ eval-det (charmatrix M) 𝟘
+            ∙ eval-det-add-X-smul 𝟙 M
+            ∙ fun_ext⁻ (AlgHom.coe-to_ring_hom (Polynomial.expand K k))
+            ∙ G
+            ∙ Matrix.map_apply {f = ⟦ s ⟧} {i = i} {j = j}
+            ∙ mul_comm _ _
+            ∙ one-mul _
+            ∙ one_apply_ne λ q. out_not i.1 (rw q j.1)
+            ∙ or_elim (eq-or-ne i j) (λ e. rw (e, one_apply_eq j.0, one_apply_eq j))
+            ∙ Polynomial.coeff-neg (𝐂 (A i j)) m
+            ∙ Polynomial.coeff-sub (𝐗 ^ k) (𝐂 (A j j)) m
+            ∙ Polynomial.coeff-sub _ _ 0
+            ∙ Polynomial.eval-one)
+            ∙ r0 _ _
+            ∙ r2 𝟘
+            ∙ r2 𝟙
+            ∙ rw (Finset.univ-inter s) (Finset.prod-const (𝐗 {R = R}))
+            ∙ smul-zero (𝐗 {R = R} ^ k)
+            ∙ sub-zero _
+            ∙ sym (
+            ∙ sym (
+            ∙ sym (
+            ∙ sym (
+            ∙ sym (
+            ∙ sym (add_assoc _ _ _)
+            ∙ sym (det-mul _ _)
+            ∙ sym hq)))
+            ∙ zero-sub _
+            ≡ Polynomial.eval 𝟘 (Polynomial.derivative· e) * Polynomial.eval 𝟘 D
+            ≡ submatrix B r c + 𝐗 {R = R} • map (submatrix N r c) 𝐂◌
+            ≡ trace (submatrix M Fin.succ Fin.succ)
+            ≡ trace (submatrix M Fin.succ Fin.succ)
+            ≡ trace M
+            ≡ ∏ λ (i : n). 𝐗 - 𝐂 ⇓ M i i
+            ≡ ∑ λ (s : Finset n).
+            ≡ ∑∈ (Finset.erase Finset.univ (Equiv.refl n)) λ (σ : Equiv.Perm n).
+            ≡ 𝟘
+            ≡ 𝟘 - 𝟘 + (- 𝟙) ^ₙ 2 * ⟦ Polynomial.coeff (charpoly M) ⟧ 0
+            ≡ 𝟙 + 𝐗 {R = R} • map (⟦ reindex_linear_equiv R R e e ⟧ M) 𝐂◌
+            ⟦ Polynomial.coeff (charpoly M) ⟧ 0
+            ⟦ reindex_linear_equiv (R [X]) (R [X]) e e ⟧ (𝟙 + 𝐗 {R = R} • map M 𝐂◌)
+            ⦃i = RingHomClass.to_monoid_with_zero_hom_class
+          (ap (λ N. ⇓ N i j) (RingHom.map_matrix_apply s (Matrix.charmatrix A))
+          (derivative-det-one-add-X-smul_aux (submatrix M Fin.succ Fin.succ)))
+          (Matrix.charmatrix (M ^ k)))
+          (Polynomial.aeval M) 𝐗 k,
+          (Polynomial.coeff-div_x ∙ coeff-det-one-add-X-smul-one)
+          (Polynomial.coeff-zero-eq-eval-zero (charpoly M)
+          (Polynomial.coeff-zero-eq-eval-zero _
+          (Polynomial.eval-add
+          (Polynomial.eval-mul
+          (r c : Fin k → Fin m)
+          (simp (Polynomial.C-mul-X-pow-eq-monomial, Polynomial.coeff-monomial)
+          (sum-mem λ c _.
+          (λ e. rw (trace-eq-zero_of_IsEmpty ⦃empn = e⦄ M) IsNilpotent.zero)
+          (λ h.
+          (λ h.
+          (λ h.
+          (λ h. rw (det-eq-one_of_card-eq-zero h, Polynomial.degree-one, h) refl)
+          (λ h. rw h (
+          (λ s.
+          (λ s. in_eq ((eq_iff_true_of_Subsingleton ⦃ssα = s⦄ _ _).1 tt))
+          (λ s. in_eq ((eq_iff_true_of_Subsingleton ⦃ssα = s⦄ _ _).1 tt))
+          (λ s. Polynomial.Monic.of_Subsingleton ⦃ssR = s⦄ _)
+          + Polynomial.div_x (Polynomial.div_x (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌))) * 𝐗 ^ₙ 2
+          + Polynomial.eval r (Polynomial.div_x (Polynomial.div_x (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌))))
+          + trace M * r
+          + trace M • 𝐗
+          add_apply B _ i j
+          AlgEquiv.map-det _ _
+          ap (Polynomial.eval 𝟘) (map-add {M = R [X]} Polynomial.derivative 𝟙 (𝐗 * 𝐂◌ m))
+          ap (Polynomial.eval 𝟘) Polynomial.derivative-mul
+          ap (λ m. ⟦ σ ⟧ (τ m)) (sym (mul-one _))
+          ap (λ N. ⇓ N i j)
+          ap (λ x. - x)
+          ap (𝟙 +◌)
+          enc
+          entry_g (submatrix B r c) (submatrix N r c) i j, submatrix_apply B r c i j,
+          h2
+          Injective.unfold Polynomial.to_laurent-Injective _ _ (
+          let e00 : ⇓ A (#' 0) (#' 0) ≡ 𝟙 + 𝐗 {R = R} * 𝐂◌ (⇓ M (#' 0) (#' 0)) =
+          let instance i = s in
+          map-add mat_poly_equiv 𝟙 (𝐗 {R = R} • map M 𝐂◌)
+          Polynomial.eval
+          Polynomial.eval-add
+          RingHom.map-det _ _
+          RingHom.map-det _ _
+          Root.map-mul σ _ _
+          rw (det-succ-row-zero A, map-sum {M = R [X]} Polynomial.derivative,
+          rw (Fin.succ_above-zero, pow-zero {M = R [X]}, one-mul {M = R [X]})
+          rw (Polynomial.eval-add, Polynomial.eval-mul, Polynomial.eval-X, zero-mul, add-zero)
+          rw (submatrix_apply,
+          submatrix_apply N r c i j)
+          Submodule.sum-mem _ λ c hc.
+          subst (λ z. charpoly_rev M ∣ z) det-one
+          sym (det-smul _ _)
+          sym (mathlib.Algebra.Group.Hom.Defs.map-mul (Polynomial.C {R = R}) (det (A ⁻¹)) (det A))
+          where
+          {m : ℕ} (B : Matrix (Fin m) (Fin m) (R [X])) (N : Matrix (Fin m) (Fin m) R) (i j : Fin m)
+          {m k : ℕ} (B : Matrix (Fin m) (Fin m) (R [X])) (N : Matrix (Fin m) (Fin m) R)
+          λ _. IsNilpotent.neg_iff.0 (
+          λ h.
+          λ h. dec (
+          λ h. rw (charmatrix_apply_ne M i j h, Polynomial.nat_degree-neg (𝐂 (⇓ M i j)),
+          λ n0.
+          λ nh.
+          λ nt.
+          λ nt.
+          λ nt.
+          λ nt.
+          → ((c : Fin n → Fin (suc n))
+          → ((i j : Fin (suc n))
+          → b ≢ #' 0
+          → det (
+          → Polynomial.eval 𝟘 (
+          → Polynomial.eval 𝟘 (det (submatrix A Fin.succ Fin.succ)) ≡ 𝟙
+          → Polynomial.eval 𝟘 (Polynomial.derivative· (det (submatrix A Fin.succ Fin.succ)))
+          → Polynomial.eval 𝟘 (Polynomial.derivative· (det (submatrix A Fin.succ Fin.succ)))
+          → Polynomial.eval 𝟘 (Polynomial.derivative· (det A)) ≡ trace M
+          → Polynomial.eval 𝟘 (Polynomial.derivative· (e * D))
+          → Polynomial.eval 𝟘 (Polynomial.derivative· (⇓ A (#' 0) (#' 0))) ≡ ⇓ M (#' 0) (#' 0)
+          → Polynomial.eval 𝟘 (⇓ A (#' 0) (#' 0)) ≡ 𝟙
+          → submatrix (B + 𝐗 {R = R} • map N 𝐂◌) r c
+          → ⇓ (B + 𝐗 {R = R} • map N 𝐂◌) i j ≡ ⇓ B i j + 𝐗 {R = R} * 𝐂◌ (⇓ N i j)
+          ∙ ap (λ x. x ^ Fintype.card n) (LaurentPolynomial.invert-T 𝟙)
+          ∙ ap (λ x. ⟦ σ ⟧ x) (sym (LaurentPolynomial.T-pow 𝟙 _))
+          ∙ ap (λ x. 𝐂 x)
+          ∙ ap (⇓ B i j +◌) (smul_apply (𝐗 {R = R}) (map N 𝐂◌) i j ∙ ap (𝐗 {R = R} •◌) map_apply)
+          ∙ ap det (
+          ∙ ap det (
+          ∙ ap det (
+          ∙ ap det (
+          ∙ ap₂ (λ (x y : R). x + y)
+          ∙ ap₂ (λ (x y : R). x + y) Polynomial.eval-mul Polynomial.eval-mul
+          ∙ ap₂ (λ x y. x * y) (Involutive.unfold LaurentPolynomial.Involutive-invert _) hT
+          ∙ ap₂ ◌+◌ (map-one (mat_poly_equiv {R = R} {n = n})) (
+          ∙ ap₂ ◌+◌ Polynomial.eval-one
+          ∙ lhs
+          ∙ map-pow σ _ _
+          ∙ mul_comm _ _
+          ∙ neg-neg _))
+          ∙ Polynomial.eval-add
+          ∙ Polynomial.eval-add
+          ∙ RingHom.map-one (Polynomial.C {R = R}))
+          ∙ sym rhs)
+          ∙ zero-add m
+          ≡ (- 𝟙) ^ k
+          ≡ det (𝟙 - τ 𝟙 • Mc)
+          ≡ det {n = ↥ s} (submatrix M (λ a. a.0) λ a. a.0)
+          ≡ ⇓ (ite (m ≡ᵖ k) (𝟙 {α = T}) 𝟘 - ite (m ≡ᵖ 0) A 𝟘) i j =
+          ≡ ∑∈
+          ≡ ⟦ Polynomial.coeff (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) ⟧ k
+          ≡ 𝟙 + r • M
+          ≡ 𝟙 + 𝐂 M * 𝐗 {R = Matrix n n R}
+          ⟦ mat_poly_equiv {R = R} {n = n} ⟧ (𝟙 + 𝐗 {R = R} • map M 𝐂◌)
+          ⟦ σ ⟧ (det (diagonal (λ (_ : n). τ 𝟙) - Mc)) * τ (ℕ↑ (Fintype.card n))
+          ⦃mhF = MonoidWithZeroHomClass-to_monoid_hom_class
+        (M : Matrix n n R) (k : ℕ) → M ^ k ≡ Polynomial.aeval· M (𝐗 ^ k %ₘ charpoly M)
+        (M : Matrix n n R) → det M ≡ (- 𝟙) ^ Fintype.card n * ⟦ Polynomial.coeff (charpoly M) ⟧ 0
+        (M : Matrix n n R) → trace M ≡ - Polynomial.next_coeff (charpoly M)
+        (M : Matrix n n R) → ⟦ Polynomial.coeff (charpoly_rev M) ⟧ 1 ≡ - trace M
+        (rw (sub_g 𝟙 M Fin.succ Fin.succ, submatrix-one Fin.succ (Fin.succ-Injective n))
+        (λ s.
+        alg (
+        alg : {a b D : R [X]} → a * b ≡ 𝟙 → D ≡ a * (b * D)
+        alg {a} {b} {D} p = sym (one-mul D) ∙ ap (◌* D) (sym p) ∙ mul_assoc a b D
+        ap (λ x. (- 𝟙) ^ Fintype.card n * x)
+        by_em (Fintype.card n ≡ 0)
+        by_em (i ≡ j)
+        by_em (i ≡ j)
+        by_em (i ≡ j)
+        cB : (i : ℕ)
+        cB i = Polynomial.coeff-mul-X (𝐂 (trace M)) i
+        cC : (a : R) (i : ℕ) → ⟦ Polynomial.coeff (𝐂 a) ⟧ (suc i) ≡ 𝟘
+        cC a i = Polynomial.coeff-C-succ
+        cX2 : (i : ℕ) → i ≢ 2 → ⟦ Polynomial.coeff (𝐗 {R = R} ^ₙ 2) ⟧ i ≡ 𝟘
+        cX2 i h = Polynomial.coeff-X-pow 2 i ∙ ite-eq_right_of_eq-false 𝟙 𝟘 (f i 2 h)
+        cX22 : ⟦ Polynomial.coeff (𝐗 {R = R} ^ₙ 2) ⟧ 2 ≡ 𝟙
+        cX22 = rw (Polynomial.coeff-X-pow 2 2, ite-eq_left_of_eq-true 𝟙 𝟘 (t 2 2 refl)) refl
+        det (𝟙 + 𝐗 {R = R} • map M 𝐂◌)
+        dl : det M ≡ (- 𝟙) ^ₙ 2 * ⟦ Polynomial.coeff (charpoly M) ⟧ 0
+        dl =
+        e : (c : Equiv.Perm n) (i : n)
+        e : (i j : n)
+        e : (k : ℕ) → M ^ k ≡ 𝟘 → (𝐗 {R = R} • map M 𝐂◌) ^ k ≡ 𝟘
+        e : Fintype.card n ≡ 0 → charpoly M ≡ 𝟙
+        e : n ≃ Fin (Fintype.card n)
+        e = Fintype.equiv_fin n
+        e c i =
+        e h = unfold charpoly in det-eq-one_of_card-eq-zero h
+        e i j =
+        e k hk =
+        eS : ⟦ scalar {α = R [X]} n ⟧ 𝐗 ≡ diagonal λ (_ : n). 𝐗
+        eS = unfold DFunLike.coe Function.const diagonal_ring_hom scalar Pi.const_ring_hom in refl
+        f : (a b : ℕ) → a ≢ b → (a ≡ᵖ b) ≡ ⊥ᵖ
+        f a b h = propext (λ e. absurd (h (dec e)), λ e. absurd (out_false e))
+        fc : Fintype (Subtype {α = n} λ a. ¬ᵖ (a ∈ᵖ s))
+        fc = Subtype.fintype _
+        fin : {a b c d : R [X]} → a ≡ b → a * (c * d) ≡ c * b * d
+        fin {b} {c} {d} p = ap (◌* (c * d)) p ∙ sym (mul_assoc b c d) ∙ ap (◌* d) (mul_comm b c)
+        fold, leading_coeff, one, «unfold»
+        g (suc (suc (suc j))) =
+        g (suc (suc zero)) =
+        g (suc zero) =
+        g : (c : Equiv.Perm n) (i : n) (j : ℕ)
+        g : (i : ℕ)
+        g : (p : R [X])
+        g _
+        g c i (suc j) =
+        g c i zero =
+        g p h0 h1 =
+        g zero =
+        h (Sum.inl i) (Sum.inl j) = fun_ext⁻ (ite-eq_left {h = Finset.decidable_mem _ _} i.1) j.0
+        h (Sum.inl i) (Sum.inr j) = fun_ext⁻ (ite-eq_left {h = Finset.decidable_mem _ _} i.1) j.0
+        h (Sum.inr i) (Sum.inl j) =
+        h (Sum.inr i) (Sum.inr j) =
+        h : (i j : Subtype {α = n} (◌∈ᵖ s) ⊎ Subtype {α = n} λ a. ¬ᵖ (a ∈ᵖ s))
+        h1 :
+        h1 :
+        h1 =
+        h1 =
+        h2 : (s : Finset n)
+        h2 : trace (⟦ reindex_linear_equiv R R e e ⟧ M) ≡ trace M
+        h2 = Equiv.sum-comp (Equiv.symm e) (diag M)
+        h2 s =
+        h3 : (s : Finset n) (i : n)
+        h3 s i =
+        h4 : (s : Finset n)
+        h4 s =
+        h5 : (s : Finset n) → ∏ (λ (i : n). if i ∈ᵖ s then 𝐗 {R = R} else 𝟙) ≡ 𝐗 {R = R} ^ ♯ s
+        h5 s =
+        hle : (c : Equiv.Perm n)
+        hle c = le_trans (Polynomial.nat_degree-prod-le _ _) (
+        hm : (s : Finset n)
+        hm s = fun_ext λ i. fun_ext λ j.
+        hone : ⟦ reindex_linear_equiv (R [X]) (R [X]) e e ⟧ 𝟙 ≡ 𝟙
+        hone = submatrix-one-equiv (Equiv.symm e)
+        hrefl :
+        hrefl =
+        k : Fintype.card n ≢ 0 → Fintype.card n - 1 < Fintype.card n
+        k h = omega nat_arith
+        lc : ⟦ Polynomial.coeff (charpoly M) ⟧ 2 ≡ 𝟙
+        lc =
+        let p = det (𝟙 + 𝐗 {R = R} • map M 𝐂◌) in
+        lt :
+        lt nt h =
+        main :
+        main =
+        map-pow
+        ne : Nonempty n
+        ne = Fintype.card-pos_iff.0 (rw hn (omega nat_arith))
+        Nontriviality.Subsingleton-or-Nontrivial_elim
+        Nontriviality.Subsingleton-or-Nontrivial_elim
+        Nontriviality.Subsingleton-or-Nontrivial_elim
+        Nontriviality.Subsingleton-or-Nontrivial_elim
+        or_elim (IsEmpty.or-Nonempty n)
+        or_elim (IsEmpty.or-Nonempty n)
+        P : R [X]
+        P = ∏ λ (i : n). 𝐗 - 𝐂 ⇓ M i i
+        Polynomial.aeval-X M)
+        Polynomial.eval 𝟘 (Polynomial.derivative· (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌))) ≡ trace M
+        Polynomial.mem-degree_lt.0 (
+        r0 :
+        r0 : (p c : R [X]) → (p * 𝐗 + c) * 𝐗 + 𝟙 ≡ 𝟙 + c * 𝐗 + p * 𝐗 ^ₙ 2
+        r0 = by_ring (reify terms) tt
+        r0 p c =
+        r1 : ⟦ Polynomial.coeff (charpoly M) ⟧ 1 ≡ 𝟘 - - ⟦ Polynomial.coeff (charpoly M) ⟧ 1 + 𝟘
+        r1 = by_ring (reify terms) tt
+        r2 : (x : R) → x ≡ x - 𝟘 + 𝟘
+        r2 x = by_ring (reify terms) tt
+        r3 : R
+        r3 = 𝟘
+        RingHom.map_matrix
+        Root.IsUnit.of_dvd-one (
+        rw (det_apply, Polynomial.finset_sum-coeff)
+        rw (h1, Polynomial.finset_sum-coeff)
+        rw (← det-reindex_linear_equiv_self (R [X]) e (𝟙 + 𝐗 {R = R} • map M 𝐂◌), h1,
+        search (charpoly-degree-eq-dim, Polynomial.nat_degree-eq_of_degree-eq-some)
+        simp (aeval_self_charpoly, Polynomial.aeval-mod_by_monic-eq_self_of_root)
+        sp : (i : ℕ)
+        sp i =
+        submatrix trace
+        Sum.elim
+        sym (
+        sym (ap (⟦ Polynomial.coeff p ⟧ 1 *◌) (ap (◌+ 𝟙) Nat.cast-zero ∙ zero-add 𝟙) ∙ mul-one _)
+        sym (det-submatrix-equiv_self ⦃ftn = _⦄ (Equiv.sum_compl (◌∈ᵖ s)) _)
+        sym (fun_ext⁻ (Polynomial.coe-eval_ring_hom 𝟘) _)
+        sym (Polynomial.coeff-sub (charpoly M) (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) k)
+        t : (a b : ℕ) → a ≡ b → (a ≡ᵖ b) ≡ ⊤ᵖ
+        t a b e = propext (λ _. in_true, λ _. enc e)
+        this : ∑∈ Finset.univ (λ (_ : n). 1) ≡ Fintype.card n
+        this = grind only (Finset.sum-const, Finset.card-univ, smul-eq-mul, mul-one)
+        tl : trace M ≡ - ⟦ Polynomial.coeff (charpoly M) ⟧ 1
+        tl =
+        {M : Matrix n n R} (hM : IsNilpotent M) → IsNilpotent (charpoly M - 𝐗 ^ Fintype.card n)
+        {M : Matrix n n R} (hM : IsNilpotent M) → IsNilpotent (trace M)
+        {M : Matrix n n R} {I : Ideal R} (h : (i j : n) → ⇓ M i j ∈ I) (k : ℕ)
+        {n : Type κ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ (M : Matrix n n R)
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
+        λ nt. enc (
+        → charpoly (A ⁻¹) ≡ (- 𝟙) ^ Fintype.card n * 𝐂 (Ring.inverse (det A)) * charpoly_rev A
+        → charpoly M ≡ 𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗 + 𝐂 (det M)
+        → charpoly M ≡ 𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗 + 𝐂 (det M)
+        → det (of· (Finset.piecewise s (row M) (row 𝟙)))
+        → Polynomial.aeval· M p ≡ Polynomial.aeval· M (p %ₘ charpoly M)
+        → Polynomial.degree (charpoly M - ∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) < ℕ↑ (Fintype.card n - 1)
+        → Polynomial.degree (charpoly M) ≡ ℕ↑ (Fintype.card n)
+        → Polynomial.nat_degree (charpoly M) ≡ Fintype.card n
+        → Polynomial.nat_degree (⇓ (charmatrix M) i j) ≡ (if i ≡ᵖ j then 1 else 0)
+        → Polynomial.nat_degree (⇓ (charmatrix M) i j) ≤ (if i ≡ᵖ j then 1 else 0)
+        → Root.IsUnit (charpoly_rev M)
+        → trace M ≡ - ⟦ Polynomial.coeff (charpoly M) ⟧ (Fintype.card n - 1)
+        → ⟦ Polynomial.coeff (charpoly M) ⟧ (Fintype.card n - k)
+        → ⟦ Polynomial.coeff (charpoly M) ⟧ k
+        → ⟦ Polynomial.coeff (charpoly M) ⟧ k ∈ I ^ (Fintype.card n - k)
+        → ⟦ Polynomial.coeff (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌)) ⟧ k
+        ∙ ap (det ⦃ftn = _⦄) (ext h)
+        ∙ ap (𝐂 det (A ⁻¹) *◌) (
+        ∙ ap det (ext λ i j. fun_ext⁻ (Polynomial.coe-eval_ring_hom 𝟘) _ ∙ e i j)
+        ∙ ap det (neg-smul {R = R} 𝟙 (- M) ∙ ap (λ x. - x) (one-smul R (- M)) ∙ neg-neg M))
+        ∙ derivative-det-one-add-X-smul
+        ∙ det-from_blocks-zero₂₁ ⦃ftn = fc⦄ _ _ _
+        ∙ det-one
+        ∙ fin (ap (λ x. 𝐂 x) (det-nonsing_inv A))
+        ∙ Polynomial.coeff-eq-zero_of_degree-lt
+        ∙ Polynomial.coeff-zero-eq-eval-zero _
+        ∙ RingHom.map-det (Polynomial.eval_ring_hom 𝟘) _
+        ∙ rw det-one (mul-one _)
+        ∙ sym (det-smul (- M) (- 𝟙))
+        ∙ sym (Polynomial.coeff-derivative p 0)
+        ≡ 𝟙
+        ≡ 𝟙
+        ⟦ Polynomial.coeff {R = R} (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌)) ⟧ 1 ≡ trace M
+        ⟦ RingHom.map_matrix {m = n}
+        ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ {M : Matrix n n R} (hM : IsNilpotent M)
+        ⦃ntR : Nontrivial R⦄ (hn : Fintype.card n ≡ 2)
+      add_apply, ext, map-map, map-neg, map_apply, of·, smul_apply, submatrix_apply, unwrap
+      aeval_self_charpoly, charmatrix_apply, charmatrix_apply_eq, charmatrix_apply_ne,
+      ap det (sym E)
+      C, C-eq-int_cast, C-mul-X-pow-eq-monomial, X-mul-C, coeff, coeff-C, coeff-C-succ,
+      C-eq-algebra_map, aeval, aeval-X, aeval·
+      C-mul', coeff-C-mul, coeff-X-mul-zero, coeff-X-pow, coeff-add, coeff-mul-X, coeff-smul,
+      card-eq-sum-ones, prod-const, sum-const, sum-eq-single, sum-filter, sum-insert, sum_congr
+      card-Fin, card-coe, card-ne-zero, card-pos, card-pos_iff
+      charpoly-IsEmpty, mat_poly_equiv-charmatrix
+      coe-det-IsEmpty, det-Fin-zero, det-eq-one_of_card-eq-zero, det-eq-zero_of_column_eq-zero,
+      coe-eval_ring_hom, eval, eval-C, eval-X, eval-add, eval-finset_sum, eval-mul, eval-mul-X,
+      coeff-C-zero, coeff-X-zero, coeff-monomial, coeff-neg, coeff-one, coeff-sub, ext
+      coeff-derivative, derivative, derivative-X, derivative-mul, derivative-one, derivative·
+      coeff-eq-zero_of_degree-lt, coeff-eq-zero_of_nat_degree-lt, degree-add-eq_right_of_degree-lt,
+      coeff-one-reverse, coeff-reverse, reflect-monomial, reflect-sub, rev_at-le
+      coeff-prod-mem-Ideal-pow-tsub, degree_lt, mem-degree_lt
+      core : (A : Matrix (Fin (suc n)) (Fin (suc n)) (R [X]))
+      core _ (entry_g 𝟙 M) (λ c. rw (sub_g 𝟙 M Fin.succ c) (eval-det-add-X-smul _ _))
+      core A hE hD hI =
+      d2 : (e D : R [X])
+      d2 e D =
+      dE1 : (m : R) → Polynomial.eval 𝟘 (Polynomial.derivative· (𝟙 + 𝐗 {R = R} * 𝐂◌ m)) ≡ m
+      dE1 m =
+      degree-one, nat_degree, nat_degree-C, nat_degree-X, nat_degree-X-le, nat_degree-X-pow,
+      det-from_blocks-zero₂₁, det-mul, det-neg, det-one, det-smul, det-submatrix-equiv_self,
+      det-nonsing_inv, inv-mul_of_Invertible, mul-inv_of_Invertible
+      det-succ-row-zero, det_apply, det_apply', det_row_alternating
+      diagonal-map, diagonal-one, diagonal-smul, one_apply_eq, one_apply_ne, submatrix-one,
+      dz (suc k) b hb = det-eq-zero_of_column_eq-zero (#' 0) λ i.
+      dz : (k : ℕ) (b : Fin (suc k))
+      dz zero b hb = absurd' (enc (Fin.one-eq-zero b)) (enc hb)
+      E :
+      E = ap (Polynomial.eval (⟦ scalar {α = R} n ⟧ r)) E1 ∙ E2 ∙ E3
+      E1 :
+      E1 =
+      E2 : Polynomial.eval (⟦ scalar {α = R} n ⟧ r) (𝟙 + 𝐂 M * 𝐗) ≡ 𝟙 + M * ⟦ scalar {α = R} n ⟧ r
+      E2 =
+      E3 : 𝟙 + M * ⟦ scalar {α = R} n ⟧ r ≡ 𝟙 + r • M
+      E3 =
+      entry_g :
+      entry_g B N i j =
+      ev_e : (a : R [X]) (m : R) → Polynomial.eval 𝟘 (a + 𝐗 {R = R} * 𝐂◌ m) ≡ Polynomial.eval 𝟘 a
+      ev_e a m =
+      eval-one, eval-pow, eval-sub, eval-zero, eval_ring_hom, map-X
+      finset_sum-coeff
+      G :
+      G = Injective.unfold (Involutive.injective LaurentPolynomial.Involutive-invert) _ _ (
+      hp : ⟦ toL ⟧ (charpoly M) ≡ det (diagonal (λ (_ : n). τ 𝟙) - Mc)
+      hp =
+      hq : ⟦ toL ⟧ (charpoly_rev M) ≡ det (𝟙 - τ 𝟙 • Mc)
+      hq =
+      hT : ⟦ σ ⟧ (τ (ℕ↑ (Fintype.card n))) ≡ τ (- 𝟙) ^ Fintype.card n
+      hT =
+      IsNilpotent-X-mul_iff, IsNilpotent-reflect_iff, IsUnit-iff',
+      IsUnit-iff_coeff-IsUnit-IsNilpotent
+      leading_coeff, next_coeff
+      leading_coeff-add_of_degree-lt, nat_degree-X-sub-C, nat_degree-sub-C
+      let G : ⟦ Polynomial.coeff (⟦ Polynomial.expand K k ⟧ (⇓ (Matrix.charmatrix A) i j)) ⟧ m
+      lhs : τ (- 𝟙) ^ Fintype.card n * det (diagonal (λ (_ : n). τ 𝟙) - Mc) ≡ det (𝟙 - τ (- 𝟙) • Mc)
+      lhs =
+      map-mul, smul-eq-diagonal-mul, smul-eq-mul-diagonal, smul-one-eq-diagonal
+      mat_poly_equiv-coeff_apply (⟦ RingHom.map_matrix {m = n} s ⟧ (Matrix.charmatrix A)) m i j
+      Mc : Matrix n n (R [T⁻¹])
+      Mc = map M ⟦ LaurentPolynomial.C {R = R} ⟧
+      Monic, degree, degree-eq_iff_nat_degree-eq_of_pos, degree-le-nat_degree, degree-neg,
+      nat_degree-eq_of_degree-eq-some, nat_degree-neg, nat_degree-one, nat_degree-sub-le,
+      nat_degree-prod', nat_degree-prod-le, prod-X-sub-C-coeff-card-pred
+      next_coeff_of_nat_degree-pos
+      Nontriviality.Subsingleton-or-Nontrivial_elim {α = R}
+      reindex_add_equiv, reindex_linear_equiv
+      rhs : ⟦ σ ⟧ (det (𝟙 - τ 𝟙 • Mc)) ≡ det (𝟙 - τ (- 𝟙) • Mc)
+      rhs =
+      rw (det-Fin-zero, Polynomial.derivative-one, Polynomial.eval-zero, trace-eq-zero_of_IsEmpty M)
+      rw (smul-eq-diagonal-mul N a, smul-eq-diagonal-mul, map-mul, diagonal-map (map-zero f))
+      sub_g :
+      sub_g B N r c = ext λ i j. rw (submatrix_apply _ r c i j, entry_g B N (r i) (c j),
+      submatrix-one-equiv
+      succ-Injective, succ_above, succ_above-zero, succ_above_of_cast_succ-lt
+      t0 : (A : Matrix (Fin (suc n)) (Fin (suc n)) (R [X]))
+      t0 A h1 h2 h3 h4 =
+      to_laurent, to_laurent-Injective, to_laurent-X, to_laurent-comp-C
+      toL : R [X] →+* R [T⁻¹]
+      toL = Polynomial.to_laurent
+      trace-eq-zero_of_IsEmpty, trace-submatrix-succ
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      where
+      zz : (x y z : R) → x * 𝟘 + y * 𝟘 * z ≡ 𝟘
+      zz x y z = rw (mul-zero x, mul-zero y, zero-mul z, add-zero 𝟘)
+      {n : Type ℓ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ {α : Type κ} ⦃cα : Coded α⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : ℕ} (M : Matrix (Fin n) (Fin n) R)
+      σ : R [T⁻¹] ≃ₐ⟨ R ⟩ R [T⁻¹]
+      σ = LaurentPolynomial.invert
+      τ : ℤ → R [T⁻¹]
+      τ = LaurentPolynomial.T
+      → det (𝟙 + r • M)
+      → map {β = β} (a • N) ⟦ f ⟧⟨ flF ⟩ ≡ ⟦ f ⟧⟨ flF ⟩ a • map {β = β} N ⟦ f ⟧⟨ flF ⟩
+      → Polynomial.eval 𝟘 (Polynomial.derivative· (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌))) ≡ trace M
+      → Polynomial.reverse (charpoly M) ≡ charpoly_rev M
+      ∙ ap (Polynomial.eval r) (det-one-add-X-smul M)
+      ∙ ap (λ p. ⟦ Polynomial.coeff p ⟧ m)
+      ∙ ap₂ ◌+◌
+      ∙ G
+      ∙ Polynomial.eval-add
+      ∙ sym (
+      ∙ sym (eval-det (𝟙 + 𝐗 {R = R} • map M 𝐂◌) r)
+      ≡ 𝐗 ^ k - 𝐂 (M ^ k)
+      ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ (M : Matrix n n R) where
+      ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ where
+      ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ where
+      ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ where
+      ⦃flF : FunLike F α β⦄ ⦃rhF : RingHomClass F α β⦄ (f : F) (a : α) (N : Matrix n n α)
+      ⦃ftn : Fintype n⦄ (M : Matrix n n R)
+      ⦃ftn : Fintype n⦄ (r : R) (M : Matrix n n R)
+      ⦃rα : CommRing α⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃rβ : CommRing β⦄ {F : Type ν} ⦃cF : Coded F⦄
+    #', Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, El-prop, Fin, IntCast-coded,
+    (k : ℕ) ⦃rK : CommRing K⦄ (M : Matrix n n K)
+    --
+    -- `(- 𝟙) ^ k` times the sum of all k×k principal minors of M.
+    -- `p` is equivalent to a polynomial with degree less than the dimension of the matrix.
+    -- and `det-eq-sign-charpoly-coeff` (the k = n case, which gives the determinant).
+    -- Any matrix polynomial `p` is equivalent under evaluation to `p %ₘ charpoly M`; that is,
+    -- Any matrix power can be computed as the sum of matrix powers less than `Fintype.card n`.
+    -- equals the determinant of the principal submatrix indexed by `s`.
+    -- extended to infinite dimensions (for appropriate operators). In such settings it is known as
+    -- It has some advantages over the characteristic polynomial, including the fact that it can be
+    -- See also `Matrix.coeff-charpoly_rev-eq-neg-trace`.
+    -- Specifically, the (n-k)-th coefficient of the characteristic polynomial of M equals
+    -- the "characteristic power series".
+    -- The coefficients of the characteristic polynomial are signed sums of principal minors.
+    -- The derivative of `det (𝟙 + M X)` at `𝟘` is the trace of `M`.
+    -- The determinant of the matrix obtained by replacing rows outside `s` with identity rows
+    -- The k-th coefficient of `det (𝟙 + X • M)` equals the sum of all k×k principal minors of M.
+    -- The reverse of the characteristic polynomial of a matrix.
+    -- This generalizes `coeff-det-one-add-X-smul-one` (the k = 1 case, which gives the trace)
     add_assoc, add_comm, mul_assoc, mul_comm
-from mathlib.Algebra.Group.Subgroup.Defs use neg-mem_iff
-from mathlib.Algebra.Group.Submonoid.BigOperators use sum-mem
-from mathlib.Algebra.Group.Units.Defs use IsUnit, Units-coded, Units-group
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul,
-    smul-neg, smul-sub, smul-zero
-from mathlib.Algebra.GroupWithZero.Action.Units use Units-smul_zero_class
-from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent
-from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, SemigroupWithZero-to_semigroup,
-    mul-zero, zero-mul
-from mathlib.Algebra.GroupWithZero.Hom use
-    MonoidWithZeroHomClass-to_monoid_hom_class, MonoidWithZeroHomClass-to_zero_hom_class
-use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.Algebra.GroupWithZero.Units.Basic.Ring
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module, neg-smul
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-coded, LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_hom_class, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
-    SemilinearMapClass-to_add_hom_class
-from mathlib.Algebra.Module.NatInt use
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid, add-sub_cancel_right,
     AddCommGroup-to_int_module, mul_action_int_of_subtraction_monoid
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule-add_submonoid_class, Submodule-coded, Submodule-set_like
-from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
-from mathlib.Algebra.MonoidAlgebra.Defs use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add, Semigroup-to_mul,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_int_cast
+    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
     AddMonoidAlgebra-add_comm_group, AddMonoidAlgebra-add_comm_monoid, AddMonoidAlgebra-add_monoid,
     AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_ring, AddMonoidAlgebra-has_mul,
     AddMonoidAlgebra-non_assoc_semiring, AddMonoidAlgebra-non_unital_comm_ring,
     AddMonoidAlgebra-non_unital_non_assoc_semiring, AddMonoidAlgebra-ring,
     AddMonoidAlgebra-semiring, AddMonoidAlgebra-zero
-from mathlib.Algebra.NeZero use one-ne-zero
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_add
-from mathlib.Algebra.Order.Group.Nat use
-    Nat-canonically_ordered_add, Nat-is_ordered_add_monoid, Nat-ordered_sub
-from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
-from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_left_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
-    WithBot-add_left_mono, WithBot-add_monoid_with_one, WithBot-char_zero, WithBot-has_nat_cast,
-    WithBot-zero_le_one_class
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.Basic use
-    Polynomial-coded, Polynomial-comm_ring, Polynomial-comm_semiring, Polynomial-has_add,
-    Polynomial-has_module, Polynomial-has_mul, Polynomial-has_neg, Polynomial-has_one,
-    Polynomial-has_sub, Polynomial-has_zero, Polynomial-ring, Polynomial-semiring,
-    Polynomial-unique, 𝐗, ◌[X], 𝐂◌
-from mathlib.Algebra.Polynomial.Div use ◌%ₘ◌, ◌/ₘ◌
-from mathlib.Algebra.Polynomial.Laurent use ◌[T⁻¹]
-use mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
-from mathlib.Algebra.Ring.Defs use
+    AddMonoidWithOne-to_one
+    aeval-eq-aeval-mod-charpoly M p =
+    Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
+    AlgEquiv-add_hom_class, AlgEquiv-add_monoid_hom_class, AlgEquiv-mul_hom_class,
+    AlgEquiv-coded, AlgEquiv-fun_like, AlgEquiv-fun_like-coe, AlgEquiv-ring_hom_class, ◌≃ₐ⟨◌⟩◌
+    AlgHom-add_monoid_hom_class
+    AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class,
+    AlgHomClass-to_ring_hom_class
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    charmatrix_apply_nat_degree {M} i j =
+    charmatrix_apply_nat_degree-le {M} i j =
+    charpoly-coeff-eq-prod-coeff_of_le M {k} h = eq_of_sub-eq-zero (
+    charpoly-coeff-eq-sum_minors M k hk = out_eq (
+    charpoly-degree-eq-dim M =
+    charpoly-Fin-two M = simp (charpoly_of_card-eq-two, Fintype.card-Fin)
+    charpoly-inv A h =
+    charpoly-Monic M =
+    charpoly-nat_degree-eq-dim M =
+    charpoly-sub-diagonal-degree-lt M = rw main (
+    charpoly_of_card-eq-two {n} M hn = Polynomial.ext g
+    charpoly_rev M = det (𝟙 - 𝐗 {R = R} • map M 𝐂◌)
+    charpoly_rev_of_IsNilpotent {R} {n} {M} hM = obtain (IsNilpotent.unfold hM) λ k hk.
+    coeff-charpoly-mem-Ideal-pow {M} {I} h k =
+    coeff-charpoly_rev-eq-neg-trace M = out_eq (
+    coeff-det-one-add-X-smul-eq-sum_minors M k =
+    coeff-det-one-add-X-smul-one =
+    CommMonoid-to_monoid, Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup,
     CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
     CommRing-to_ring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
+    DecidableEq, Equiv-coded, Equiv-equiv_like-coe, EquivLike-to_fun_like, Fin-coded,
+    derivative-det-one-add-X-smul =
+    det-eq-sign-charpoly-coeff M = sym (
+    det-one-add-X-smul =
+    det-piecewise-one-eq-submatrix-det M s =
     Distrib-right_distrib_class, Distrib-to_add, Distrib-to_mul, HasDistribNeg-to_involutive_neg,
+    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul,
+    eval-charpoly_rev {M} =
+    eval-det, eval-det-add-X-smul, mat_poly_equiv, mat_poly_equiv-coeff_apply, mat_poly_equiv-map-C,
+    Fin-decidable_eq, Fin-fintype, Fin-is_empty', Finset, Finset-Subtype-fintype, Finset-coded,
+    Finset-decidable_mem, Finset-set_like, Finset-set_like-sort, Finsupp-fun_like-coe, Fintype,
+    Fintype-decidable_eq_equiv_fintype, FunLike, Le-le-refl, Nat-decidable_eq, Nat-linear_order,
+    fun_ext, fun_ext⁻, in_eq, in_refl, in_true, obtain, or_elim, out_eq, out_false, out_not,
+    has_add as Int-has_add, has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast,
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+    has_neg as Int-has_neg, ℤ↑
+    Int-add_comm_monoid, Int-add_comm_semigroup, Int-add_group, Int-add_monoid, Int-monoid
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded, ◌≢◌
+    Inv-coded, Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded,
+    IsNilpotent-charpoly-sub-pow_of_IsNilpotent {M} hM =
+    IsNilpotent-trace_of_IsNilpotent {M} hM =
+    ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false, le_rfl, le_trans,
+    let A = M ^ k in
+    let F = AlgHom.fun_like {R = K} {A = K [X]} {B = K [X]} in
+    let s = RingHomClass.to_ring_hom {α = K [X]} {β = K [X]} (Polynomial.expand K k) in
+    let T = Matrix n n K in
+    LinearMap-add_hom_class, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
+    lt_of_le_of_lt, lt_of_le_of_ne, lt_of_lt_of_le, lt_trans, max_self, smul_of_mul, if◌then◌else◌,
+    map-one, map-pow, map-sub, map-zero, ◌→*◌
+    mat_poly_equiv-map-smul
+    Matrix, Matrix-add, Matrix-add_comm_group, Matrix-add_comm_magma, Matrix-add_comm_monoid,
+    Matrix-add_group, Matrix-add_monoid, Matrix-add_zero_class, Matrix-coded,
+    Matrix-distrib_mul_action, Matrix-has_module, Matrix-involutive_neg, Matrix-mul_action,
+    Matrix-has_mul, Matrix-has_mul_one, Matrix-non_assoc_semiring, Matrix-non_unital_non_assoc_ring,
+    Matrix-neg, Matrix-smul, Matrix-sub, Matrix-unwrap-cast, Matrix-zero
+    Matrix-non_unital_semiring, Matrix-ring, Matrix-semiring, ◌*ₘ◌
+    Matrix.coeff-charpoly_rev-eq-neg-trace, Matrix.eval-charpoly_rev)
+    Matrix.ext λ i j.
+    Monoid-to_mul_action, MulAction-to_semigroup_action, SemigroupAction-to_smul, one-smul,
+    MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class,
+    MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class, map-add, map-mul, map-neg,
+    MonoidWithZeroHomClass-to_monoid_hom_class, MonoidWithZeroHomClass-to_zero_hom_class
+    mul-zero, zero-mul
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring
+    MulOne-to_one, MulOneClass-to_mul_one, NPow-to_pow, add-zero, mul-one, one-mul, pow-one,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, SemigroupWithZero-to_semigroup,
+    Nat-add_comm_monoid, Nat-add_comm_semigroup, Nat-has_one, Nat-mul_one_class
+    Nat-canonically_ordered_add, Nat-is_ordered_add_monoid, Nat-ordered_sub
+    Nat-partial_order, Nat-preorder, Nontrivial, Not-decidable, PartialOrder-to_preorder,
+    neg-add_cancel, sub-add_cancel, sub_self
+    neg-neg, neg-zero, sub-eq-add-neg, zero-sub
+    NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
     NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
     NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    Nonempty, OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, Subtype,
     NonUnitalCommRing-to_non_unital_comm_semiring,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalCommSemiring-to_non_unital_semiring,
@@ -157,129 +1284,148 @@ from mathlib.Algebra.Ring.Defs use
     NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
     NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalSemiring-to_semigroup_with_zero,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, add-mul, distrib_of_semiring, mul-sub,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring
-from mathlib.Algebra.Ring.GeomSum use one-sub-dvd-one-sub-pow
-from mathlib.Algebra.Ring.Hom.Defs use
     NonUnitalRingHomClass-to_mul_hom_class, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe,
+    Polynomial-coded, Polynomial-comm_ring, Polynomial-comm_semiring, Polynomial-has_add,
+    Polynomial-has_module, Polynomial-has_mul, Polynomial-has_neg, Polynomial-has_one,
+    Polynomial-has_sub, Polynomial-has_zero, Polynomial-ring, Polynomial-semiring,
+    Polynomial-unique, 𝐗, ◌[X], 𝐂◌
+    pow-eq-aeval-mod-charpoly M k = rw (← aeval-eq-aeval-mod-charpoly M (𝐗 ^ k),
+    pow-two, pow-zero, zero-add
+    Preorder-to_le, Preorder-to_lt, SetLike-has_membership, Subtype-coded, Subtype-decidable_eq,
+    propext, refl, subst, suc, sym, zero, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded,
+    pub aeval-eq-aeval-mod-charpoly : (M : Matrix n n R) (p : R [X])
+    pub charmatrix_apply_nat_degree : ⦃ntR : Nontrivial R⦄ {M : Matrix n n R} (i j : n)
+    pub charmatrix_apply_nat_degree-le : {M : Matrix n n R} (i j : n)
+    pub charpoly-coeff-eq-prod-coeff_of_le : (M : Matrix n n R) {k : ℕ} (h : Fintype.card n - 1 ≤ k)
+    pub charpoly-coeff-eq-sum_minors : (M : Matrix n n R) (k : ℕ) (hk : k ≤ Fintype.card n)
+    pub charpoly-degree-eq-dim : ⦃ntR : Nontrivial R⦄ (M : Matrix n n R)
+    pub charpoly-Fin-two : ⦃ntR : Nontrivial R⦄ (M : Matrix (Fin 2) (Fin 2) R)
+    pub charpoly-inv : (A : Matrix n n R) (h : Root.IsUnit A)
+    pub charpoly-Monic : (M : Matrix n n R) → Polynomial.Monic (charpoly M)
+    pub charpoly-nat_degree-eq-dim : ⦃ntR : Nontrivial R⦄ (M : Matrix n n R)
+    pub charpoly-sub-diagonal-degree-lt : (M : Matrix n n R)
+    pub charpoly_of_card-eq-two {κ} :
+    pub charpoly_rev_of_IsNilpotent {ℓ κ} :
+    pub coeff-charpoly-mem-Ideal-pow :
+    pub coeff-charpoly_rev-eq-neg-trace :
+    pub coeff-det-one-add-X-smul-eq-sum_minors : (M : Matrix n n R) (k : ℕ)
+    pub coeff-det-one-add-X-smul-one :
+    pub derivative-det-one-add-X-smul :
+    pub det-eq-sign-charpoly-coeff :
+    pub det-one-add-X-smul :
+    pub det-piecewise-one-eq-submatrix-det : (M : Matrix n n R) (s : Finset n)
+    pub eval-charpoly_rev : {M : Matrix n n R} → Polynomial.eval 𝟘 (charpoly_rev M) ≡ 𝟙
+    pub from mathlib.Algebra.Divisibility.Units.IsUnit use of_dvd-one
+    pub from mathlib.Algebra.Group.Invertible.Basic.IsUnit use invertible
+    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use
+    pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial.Monic use of_Subsingleton
+    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use X-sub-C, prod_of_Monic
+    pub from mathlib.GroupTheory.Perm.Sign.Equiv.Perm use sign, sign_refl
+    pub from mathlib.GroupTheory.Perm.Support.Equiv.Perm use fixed_point-card-lt_of_ne-one
+    pub IsNilpotent-charpoly-sub-pow_of_IsNilpotent :
+    pub IsNilpotent-trace_of_IsNilpotent :
+    pub pow-eq-aeval-mod-charpoly :
+    pub trace-eq-neg-charpoly-coeff : ⦃nen : Nonempty n⦄ (M : Matrix n n R)
+    pub trace-eq-neg-charpoly-next_coeff :
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
     RingHom-ring_hom_class, RingHomClass, RingHomClass-to_add_monoid_hom_class,
     RingHomClass-to_monoid_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
     RingHomClass-to_non_unital_ring_hom_class, ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_semiring, Int-semiring
-from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one, Nat-char_zero
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Encode use the
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded, ◌≢◌
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Order.Lemmas use Std-lawful_beq
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Data.Order.PackageFactories use
+    SemilinearMapClass-to_add_hom_class
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    Semiring-to_non_assoc_semiring, add-mul, distrib_of_semiring, mul-sub,
+    smul-eq-mul, smul-pow
+    smul-neg, smul-sub, smul-zero
+    Std-LinearOrderPackage-to_linear_preorder_package, Std-LinearPreorderPackage-to_preorder_package
     Std-PreorderPackage-to_beq, Std-PreorderPackage-to_lawful_order_beq
-use mathlib.Core.Prelude.Function
-from mathlib.Data.Fintype.Perm use Equiv-fintype
-from mathlib.Data.Fintype.Powerset use Finset-fintype
-from mathlib.Data.Fintype.Sum use Sum-fintype
-use mathlib.Data.Int.Cast.Basic.Int
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_int_cast
-from mathlib.Data.Matrix.Basic use Matrix-algebra
-from mathlib.Data.Matrix.Diagonal use Matrix-one
-from mathlib.Data.Matrix.Mul use
-    Matrix-has_mul, Matrix-has_mul_one, Matrix-non_assoc_semiring, Matrix-non_unital_non_assoc_ring,
-    Matrix-non_unital_semiring, Matrix-ring, Matrix-semiring, ◌*ₘ◌
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_one
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.LinearAlgebra.Alternating.Basic use AlternatingMap-fun_like-coe
-use mathlib.LinearAlgebra.Alternating.Basic.AlternatingMap
-from mathlib.LinearAlgebra.DFinsupp use DFinsupp-equiv_like_linear_equiv
-from mathlib.LinearAlgebra.Matrix.Defs use
-    Matrix, Matrix-add, Matrix-add_comm_group, Matrix-add_comm_magma, Matrix-add_comm_monoid,
-    Matrix-add_group, Matrix-add_monoid, Matrix-add_zero_class, Matrix-coded,
-    Matrix-distrib_mul_action, Matrix-has_module, Matrix-involutive_neg, Matrix-mul_action,
-    Matrix-neg, Matrix-smul, Matrix-sub, Matrix-unwrap-cast, Matrix-zero
-from mathlib.LinearAlgebra.Matrix.NonsingularInverse use Matrix-inv
-use mathlib.Logic.Function.Basic.Involutive
-from mathlib.Order.Fin.Basic use Fin-partial_order
-from mathlib.Prelude.Base use
-    #', Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, El-prop, Fin, IntCast-coded,
-    Inv-coded, Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded,
-    Nonempty, OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, Subtype,
+    sub-zero
+    Submodule-add_submonoid_class, Submodule-coded, Submodule-set_like
+    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid, ZSMul-to_smul,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-sub_cancel_left, eq_of_sub-eq-zero, neg-sub,
+    Sum-coded, Sum-decidable_eq, Unique-subsingleton, WithBot-coded, WithBot-partial_order,
+    trace-eq-neg-charpoly-coeff M = rw (charpoly-coeff-eq-prod-coeff_of_le M le_rfl) (
+    trace-eq-neg-charpoly-next_coeff M =
     U-coded, Unit-encodes, Unit-mere, VAdd-coded, Zero-coded, absurd', ap, ap₂, by_em, dec, enc,
-    fun_ext, fun_ext⁻, in_eq, in_refl, in_true, obtain, or_elim, out_eq, out_false, out_not,
-    propext, refl, subst, suc, sym, zero, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded,
+    unfoldable pub charpoly_rev : (M : Matrix n n R) → R [X]
+    unfolding charpoly
+    unfolding charpoly
+    unfolding charpoly
+    unfolding charpoly Nat.sub
+    unfolding charpoly_rev charmatrix charpoly
+    unfolding DFunLike.coe charpoly_rev det_monoid_hom
+    unfolding DFunLike.coe Equiv.refl charpoly_rev map of RingHom.map_matrix
+    unfolding DFunLike.coe Equiv.refl charpoly_rev of submatrix
+    unfolding DFunLike.coe Equiv.refl diag map of reindex reindex_add_equiv reindex_linear_equiv
+    unfolding DFunLike.coe Equiv.refl Equiv.sum_compl Finset.piecewise from_blocks of row submatrix
+    unfolding DFunLike.coe Equiv.refl Finset.piecewise Matrix det diagonal map of row
+    unfolding Fintype.card Matrix diag trace
+    unfolding Function.const charpoly_rev Polynomial.next_coeff
+    unfolding Nat.sub Polynomial.leading_coeff
+    unfolding Polynomial.reverse
+    where
+    where
+    where
+    WithBot-add_left_mono, WithBot-add_monoid_with_one, WithBot-char_zero, WithBot-has_nat_cast,
+    WithBot-preorder, eq-or-ne, eq_iff_true_of_Subsingleton, is_partial_order, ite, ite-eq_left,
+    WithBot-zero_le_one_class
+    {n : Type ℓ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ {K : Type κ} ⦃cK : Coded K⦄
     Ω_coded, ℕ, ℚ_coded, ℤ, ℤ_coded, →_encodes, ⇓, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes,
+    → ⟦ mat_poly_equiv {R = K} {n = n} ⟧ (
     ≡_mere, ⊤ᵖ, ⊥_encodes, ⊥_mere, ⊥ᵖ, 𝟘, 𝟙, -◌, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹,
     ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊎◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Equiv-coded, Equiv-equiv_like-coe, EquivLike-to_fun_like, Fin-coded,
-    Fin-decidable_eq, Fin-fintype, Fin-is_empty', Finset, Finset-Subtype-fintype, Finset-coded,
-    Finset-decidable_mem, Finset-set_like, Finset-set_like-sort, Finsupp-fun_like-coe, Fintype,
-    Fintype-decidable_eq_equiv_fintype, FunLike, Le-le-refl, Nat-decidable_eq, Nat-linear_order,
-    Nat-partial_order, Nat-preorder, Nontrivial, Not-decidable, PartialOrder-to_preorder,
-    Preorder-to_le, Preorder-to_lt, SetLike-has_membership, Subtype-coded, Subtype-decidable_eq,
-    Sum-coded, Sum-decidable_eq, Unique-subsingleton, WithBot-coded, WithBot-partial_order,
-    WithBot-preorder, eq-or-ne, eq_iff_true_of_Subsingleton, is_partial_order, ite, ite-eq_left,
-    ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false, le_rfl, le_trans,
-    lt_of_le_of_lt, lt_of_le_of_ne, lt_of_lt_of_le, lt_trans, max_self, smul_of_mul, if◌then◌else◌,
     ♯◌, ⟦◌⟧⟨◌⟩
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Ideal.Operations use Ideal-non_unital_subring_class
-use mathlib.RingTheory.Ideal.Operations.Ideal
-from mathlib.RingTheory.MatrixPolynomialAlgebra use
-    eval-det, eval-det-add-X-smul, mat_poly_equiv, mat_poly_equiv-coeff_apply, mat_poly_equiv-map-C,
-    mat_poly_equiv-map-smul
-from mathlib.RingTheory.NonUnitalSubring.Defs use NonUnitalSubringClass-to_neg_mem_class
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Nontriviality.Core.Nontriviality
-from std.Equiv use ◌≃◌
-mod AlgEquiv where
-  pub from mathlib.Data.Matrix.Basic.AlgEquiv use map_matrix_apply
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.AlgEquiv use map-det
-mod AlgHom where
+  -- The first two terms of the Taylor expansion of `det (𝟙 + r • M)` at `r ≡ 𝟘`.
+  derivative-det-one-add-X-smul_aux {n = zero} M =
+  derivative-det-one-add-X-smul_aux {R} {n = suc n} M =
+  det-one-add-smul {R} {n} r M =
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  pub derivative-det-one-add-X-smul_aux {ℓ} :
+  pub det-one-add-smul {ℓ κ} :
   pub from mathlib.Algebra.Algebra.Hom.AlgHom use alg_hom_class, coe-to_ring_hom, fun_like
-
-mod Equiv where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv use sum-comp
-  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm, symm
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sum_compl
-
-  pub mod Perm where
-    pub from mathlib.GroupTheory.Perm.Sign.Equiv.Perm use sign, sign_refl
-    pub from mathlib.GroupTheory.Perm.Support.Equiv.Perm use fixed_point-card-lt_of_ne-one
-
-mod Fin where
   pub from mathlib.Algebra.Arithmetic.Fin use succ
   pub from mathlib.Algebra.Arithmetic.FinLemmas use cast_succ-zero, succ-ne-zero, zero-le
-  pub from mathlib.Data.Fin.SuccPred.Fin use
-      succ-Injective, succ_above, succ_above-zero, succ_above_of_cast_succ-lt
   pub from mathlib.Algebra.Arithmetic.FinLemmas.Fin use one-eq-zero
-
-mod Finset where
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      card-eq-sum-ones, prod-const, sum-const, sum-eq-single, sum-filter, sum-insert, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv use sum-comp
   pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, prod-const-one, sum
   pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use prod-ite-mem
   pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Algebra.Group.Hom.Defs use map-mul
+  pub from mathlib.Algebra.Group.Units.Defs use IsUnit
+  pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use of_Subsingleton, «unfold», zero
+  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use sum-mem
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem, smul-mem_iff'
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
+  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use smul_def
   pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
+  pub from mathlib.Algebra.Polynomial.BigOperators.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Div.Polynomial use mod_by_monic-X, mod_by_monic-add-div
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-zero-eq-eval-zero
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Eval.SMul.Polynomial use eval-smul
+  pub from mathlib.Algebra.Polynomial.Expand.Polynomial use expand, expand-C, expand-X
+  pub from mathlib.Algebra.Polynomial.Inductions.Polynomial use coeff-div_x, div_x, div_x-mul-X-add
+  pub from mathlib.Algebra.Polynomial.Laurent.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Reverse.Polynomial use
+  pub from mathlib.Algebra.Polynomial.RingDivision.Polynomial use aeval-mod_by_monic-eq_self_of_root
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id, map-one
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Core.Prelude.Nat use dec_eq, decidable_eq
+  pub from mathlib.Data.Fin.SuccPred.Fin use
   pub from mathlib.Data.Finset.Basic.Finset use insert-erase
   pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-inter
   pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
@@ -287,1367 +1433,221 @@ mod Finset where
   pub from mathlib.Data.Finset.Filter.Finset use filter
   pub from mathlib.Data.Finset.Powerset.Finset use mem-powerset_card, powerset_card
   pub from mathlib.Data.Fintype.Card.Finset use card-univ
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  pub from mathlib.Data.Fintype.Powerset.Finset use univ-filter-card-eq
-  unfoldable pub from mathlib.Data.Finset.Piecewise.Finset use piecewise
-
-mod Fintype where
   pub from mathlib.Data.Fintype.Card.Fintype use
-      card-Fin, card-coe, card-ne-zero, card-pos, card-pos_iff
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
   pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_fin
-  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
-
-mod IsNilpotent where
-  pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use of_Subsingleton, «unfold», zero
-  pub from mathlib.RingTheory.Nilpotent.Basic.IsNilpotent use neg_iff
-
-pub mod Matrix where
+  pub from mathlib.Data.Fintype.Powerset.Finset use univ-filter-card-eq
+  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
+  pub from mathlib.Data.Matrix.Basic.AlgEquiv use map_matrix_apply
   pub from mathlib.Data.Matrix.Basic.Matrix use scalar_apply
+  pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix_apply
   pub from mathlib.Data.Matrix.Diagonal.Matrix use
-      diagonal-map, diagonal-one, diagonal-smul, one_apply_eq, one_apply_ne, submatrix-one,
-      submatrix-one-equiv
   pub from mathlib.Data.Matrix.Mul.Matrix use
-      map-mul, smul-eq-diagonal-mul, smul-eq-mul-diagonal, smul-one-eq-diagonal
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
   pub from mathlib.LinearAlgebra.Matrix.Charpoly.Basic.Matrix use
-      aeval_self_charpoly, charmatrix_apply, charmatrix_apply_eq, charmatrix_apply_ne,
-      charpoly-IsEmpty, mat_poly_equiv-charmatrix
   pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use
-      add_apply, ext, map-map, map-neg, map_apply, of·, smul_apply, submatrix_apply, unwrap
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.AlgEquiv use map-det
   pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use
-      coe-det-IsEmpty, det-Fin-zero, det-eq-one_of_card-eq-zero, det-eq-zero_of_column_eq-zero,
-      det-from_blocks-zero₂₁, det-mul, det-neg, det-one, det-smul, det-submatrix-equiv_self,
-      det-succ-row-zero, det_apply, det_apply', det_row_alternating
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.RingHom use map-det
   pub from mathlib.LinearAlgebra.Matrix.NonsingularInverse.Matrix use
-      det-nonsing_inv, inv-mul_of_Invertible, mul-inv_of_Invertible
   pub from mathlib.LinearAlgebra.Matrix.Reindex.Matrix use det-reindex_linear_equiv_self
   pub from mathlib.LinearAlgebra.Matrix.SchurComplement.Matrix use det-one-sub-mul_comm
   pub from mathlib.LinearAlgebra.Matrix.Trace.Matrix use
-      trace-eq-zero_of_IsEmpty, trace-submatrix-succ
+  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm, symm
+  pub from mathlib.RingTheory.Nilpotent.Basic.IsNilpotent use neg_iff
+  pub from mathlib.RingTheory.Polynomial.Basic.Polynomial use
+  pub from mathlib.RingTheory.Polynomial.Nilpotent.Polynomial use
+  pub mod IsUnit where
+  pub mod IsUnit where
+  pub mod Monic where
+  pub mod Perm where
+  pub reverse-charpoly {ℓ κ} :
+  reverse-charpoly {R} {n} M = dec (
+  reverse-charpoly-map-smul f a N =
+  reverse-charpoly-map-smul {ℓ κ μ ν} :
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+  unfoldable pub from mathlib.Algebra.Polynomial.Reverse.Polynomial use reverse
+  unfoldable pub from mathlib.Algebra.Ring.Pi.Pi use const_ring_hom
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+  unfoldable pub from mathlib.Data.Finset.Piecewise.Finset use piecewise
+  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
   unfoldable pub from mathlib.Data.Matrix.Basic.Matrix use diagonal_ring_hom, scalar
+  unfoldable pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix
   unfoldable pub from mathlib.Data.Matrix.Block.Matrix use from_blocks
   unfoldable pub from mathlib.Data.Matrix.Diagonal.Matrix use diag, diagonal
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Charpoly.Basic.Matrix use charmatrix, charpoly
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of, reindex, row, submatrix
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det, det_monoid_hom
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Reindex.Matrix use
-      reindex_add_equiv, reindex_linear_equiv
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Trace.Matrix use trace
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
-  pub from mathlib.Core.Prelude.Nat use dec_eq, decidable_eq
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Pi where
-  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use smul_def
-  unfoldable pub from mathlib.Algebra.Ring.Pi.Pi use const_ring_hom
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      C-eq-algebra_map, aeval, aeval-X, aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      C, C-eq-int_cast, C-mul-X-pow-eq-monomial, X-mul-C, coeff, coeff-C, coeff-C-succ,
-      coeff-C-zero, coeff-X-zero, coeff-monomial, coeff-neg, coeff-one, coeff-sub, ext
-  pub from mathlib.Algebra.Polynomial.BigOperators.Polynomial use
-      nat_degree-prod', nat_degree-prod-le, prod-X-sub-C-coeff-card-pred
-  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use
-      C-mul', coeff-C-mul, coeff-X-mul-zero, coeff-X-pow, coeff-add, coeff-mul-X, coeff-smul,
-      finset_sum-coeff
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      Monic, degree, degree-eq_iff_nat_degree-eq_of_pos, degree-le-nat_degree, degree-neg,
-      degree-one, nat_degree, nat_degree-C, nat_degree-X, nat_degree-X-le, nat_degree-X-pow,
-      nat_degree-eq_of_degree-eq-some, nat_degree-neg, nat_degree-one, nat_degree-sub-le,
-      next_coeff_of_nat_degree-pos
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      coeff-eq-zero_of_degree-lt, coeff-eq-zero_of_nat_degree-lt, degree-add-eq_right_of_degree-lt,
-      leading_coeff-add_of_degree-lt, nat_degree-X-sub-C, nat_degree-sub-C
-  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use
-      coeff-derivative, derivative, derivative-X, derivative-mul, derivative-one, derivative·
-  pub from mathlib.Algebra.Polynomial.Div.Polynomial use mod_by_monic-X, mod_by_monic-add-div
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-zero-eq-eval-zero
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      coe-eval_ring_hom, eval, eval-C, eval-X, eval-add, eval-finset_sum, eval-mul, eval-mul-X,
-      eval-one, eval-pow, eval-sub, eval-zero, eval_ring_hom, map-X
-  pub from mathlib.Algebra.Polynomial.Eval.SMul.Polynomial use eval-smul
-  pub from mathlib.Algebra.Polynomial.Expand.Polynomial use expand, expand-C, expand-X
-  pub from mathlib.Algebra.Polynomial.Inductions.Polynomial use coeff-div_x, div_x, div_x-mul-X-add
-  pub from mathlib.Algebra.Polynomial.Laurent.Polynomial use
-      to_laurent, to_laurent-Injective, to_laurent-X, to_laurent-comp-C
-  pub from mathlib.Algebra.Polynomial.Reverse.Polynomial use
-      coeff-one-reverse, coeff-reverse, reflect-monomial, reflect-sub, rev_at-le
-  pub from mathlib.Algebra.Polynomial.RingDivision.Polynomial use aeval-mod_by_monic-eq_self_of_root
-  pub from mathlib.RingTheory.Polynomial.Basic.Polynomial use
-      coeff-prod-mem-Ideal-pow-tsub, degree_lt, mem-degree_lt
-  pub from mathlib.RingTheory.Polynomial.Nilpotent.Polynomial use
-      IsNilpotent-X-mul_iff, IsNilpotent-reflect_iff, IsUnit-iff',
-      IsUnit-iff_coeff-IsUnit-IsNilpotent
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      leading_coeff, next_coeff
-  unfoldable pub from mathlib.Algebra.Polynomial.Reverse.Polynomial use reverse
-
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use
-        fold, leading_coeff, one, «unfold»
-    pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial.Monic use of_Subsingleton
-    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use X-sub-C, prod_of_Monic
-
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id, map-one
-  pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix_apply
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.RingHom use map-det
-  unfoldable pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use sum-mem
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem, smul-mem_iff'
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
-
-mod Subtype where
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
-
-mod Root where
-  pub from mathlib.Algebra.Group.Hom.Defs use map-mul
-  pub from mathlib.Algebra.Group.Units.Defs use IsUnit
-
-  pub mod IsUnit where
-    pub from mathlib.Algebra.Divisibility.Units.IsUnit use of_dvd-one
-    pub from mathlib.Algebra.Group.Invertible.Basic.IsUnit use invertible
-
-pub mod Matrix where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
-      ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ where
-    pub charmatrix_apply_nat_degree : ⦃ntR : Nontrivial R⦄ {M : Matrix n n R} (i j : n)
-        → Polynomial.nat_degree (⇓ (charmatrix M) i j) ≡ (if i ≡ᵖ j then 1 else 0)
-    charmatrix_apply_nat_degree {M} i j =
-        by_em (i ≡ j)
-          (λ h.
-            subst (λ k. Polynomial.nat_degree (⇓ (charmatrix M) i k) ≡ (if i ≡ᵖ k then 1 else 0)) h
-              (rw (charmatrix_apply_eq M i,
-                Polynomial.nat_degree-sub-C {R = R} {p = 𝐗} {a = ⇓ M i i}, Polynomial.nat_degree-X,
-                ite-eq_left_of_eq-true {α = ℕ} 1 0 (propext (λ _. in_true, λ _. in_refl)))))
-          λ h. rw (charmatrix_apply_ne M i j h, Polynomial.nat_degree-neg (𝐂 (⇓ M i j)),
-            Polynomial.nat_degree-C (⇓ M i j),
-            ite-eq_right_of_eq-false {α = ℕ} 1 0
-              (propext (λ e. absurd (h (out_eq e)), λ e. absurd (out_false e))))
-
-    pub charmatrix_apply_nat_degree-le : {M : Matrix n n R} (i j : n)
-        → Polynomial.nat_degree (⇓ (charmatrix M) i j) ≤ (if i ≡ᵖ j then 1 else 0)
-    charmatrix_apply_nat_degree-le {M} i j =
-        by_em (i ≡ j)
-          (λ h.
-            rw (ite-eq_left {c = i ≡ᵖ j} {h = dn i j} (in_eq h) {α = ℕ} {t = 1} {e = 0}, ← h,
-                charmatrix_apply_eq M i, Polynomial.nat_degree-sub-C {R = R} {p = 𝐗} {a = ⇓ M i i})
-              Polynomial.nat_degree-X-le)
-          λ nh.
-            rw (ite-eq_right λ e. nh (out_eq e), charmatrix_apply_ne M i j nh,
-                Polynomial.nat_degree-neg (𝐂 (⇓ M i j)), Polynomial.nat_degree-C (⇓ M i j))
-              (Std.le_refl 0)
-
-    pub charpoly-sub-diagonal-degree-lt : (M : Matrix n n R)
-        → Polynomial.degree (charpoly M - ∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) < ℕ↑ (Fintype.card n - 1)
-    unfolding charpoly
-    charpoly-sub-diagonal-degree-lt M = rw main (
-        Polynomial.mem-degree_lt.0 (
-          Submodule.sum-mem _ λ c hc.
-            subst (λ x. x ∈ Polynomial.degree_lt R (Fintype.card n - 1))
-              (sym (
-                ap (◌* (∏ λ (i : n). ⇓ (charmatrix M) (⟦ c ⟧ i) i))
-                  (sym (Polynomial.C-eq-int_cast (⟦ Equiv.Perm.sign {α = n} ⟧ c).val))
-                ∙ Polynomial.C-mul' _ _))
-              (Submodule.smul-mem _ _ (
-                Polynomial.mem-degree_lt.1 (
-                  lt_of_le_of_lt Polynomial.degree-le-nat_degree (
-                    Nat.cast-lt.1 (
-                      lt_of_le_of_lt (hle c) (
-                        Equiv.Perm.fixed_point-card-lt_of_ne-one (Finset.ne_of_mem-erase hc)))))))))
-      where
-        hrefl :
-            ℤ↑ (⟦ Equiv.Perm.sign {α = n} ⟧ (Equiv.refl n)).val
-              * ∏ (λ (i : n). ⇓ (charmatrix M) (⟦ Equiv.refl n ⟧ i) i)
-            ≡ ∏ λ (i : n). 𝐗 - 𝐂 ⇓ M i i
-        hrefl =
-            ap₂ ◌*◌ (ap (λ u. ℤ↑ u.val) Equiv.Perm.sign_refl ∙ Int.cast-one) (
-              ap (Finset.prod _)
-                (fun_ext λ i. unfold DFunLike.coe Equiv.refl in charmatrix_apply_eq M i))
-            ∙ one-mul _
-
-        main :
-            charpoly M - ∏ (λ (i : n). 𝐗 - 𝐂 (⇓ M i i))
-            ≡ ∑∈ (Finset.erase Finset.univ (Equiv.refl n)) λ (σ : Equiv.Perm n).
-              ℤ↑ (⟦ Equiv.Perm.sign {α = n} ⟧ σ).val * ∏ λ (i : n). ⇓ (charmatrix M) (⟦ σ ⟧ i) i
-        main =
-            ap (◌- ∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) (
-              det_apply' _
-              ∙ ap
-                  (λ s. Finset.sum s λ (σ : Equiv.Perm n).
-                    ℤ↑ (⟦ Equiv.Perm.sign {α = n} ⟧ σ).val
-                    * ∏ λ (i : n). ⇓ (charmatrix M) (⟦ σ ⟧ i) i)
-                  (sym (Finset.insert-erase (Finset.mem-univ (Equiv.refl n))))
-              ∙ Finset.sum-insert (Finset.not_mem-erase _ _)
-              ∙ ap
-                  (◌+ (
-                    ∑∈ (Finset.erase Finset.univ (Equiv.refl n)) λ (σ : Equiv.Perm n).
-                      ℤ↑ (⟦ Equiv.Perm.sign {α = n} ⟧ σ).val
-                      * ∏ λ (i : n). ⇓ (charmatrix M) (⟦ σ ⟧ i) i))
-                  hrefl
-              ∙ add_comm _ _)
-            ∙ add-sub_cancel_right _ _
-
-        hle : (c : Equiv.Perm n)
-            → Polynomial.nat_degree (∏ λ (i : n). ⇓ (charmatrix M) (⟦ c ⟧ i) i)
-              ≤ ♯ Finset.filter (λ (x : n). ⟦ c ⟧ x ≡ᵖ x) Finset.univ
-        hle c = le_trans (Polynomial.nat_degree-prod-le _ _) (
-            rw (Finset.card-eq-sum-ones _, Finset.sum-filter λ (x : n). ⟦ c ⟧ x ≡ᵖ x)
-              (Finset.sum-le-sum λ i _. charmatrix_apply_nat_degree-le _ i))
-
-    pub charpoly-coeff-eq-prod-coeff_of_le : (M : Matrix n n R) {k : ℕ} (h : Fintype.card n - 1 ≤ k)
-        → ⟦ Polynomial.coeff (charpoly M) ⟧ k
-          ≡ ⟦ Polynomial.coeff (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) ⟧ k
-    charpoly-coeff-eq-prod-coeff_of_le M {k} h = eq_of_sub-eq-zero (
-        sym (Polynomial.coeff-sub (charpoly M) (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) k)
-        ∙ Polynomial.coeff-eq-zero_of_degree-lt
-            (lt_of_lt_of_le (charpoly-sub-diagonal-degree-lt M) (Nat.cast-le.1 h)))
-
-    pub charpoly-degree-eq-dim : ⦃ntR : Nontrivial R⦄ (M : Matrix n n R)
-        → Polynomial.degree (charpoly M) ≡ ℕ↑ (Fintype.card n)
-    unfolding charpoly
-    charpoly-degree-eq-dim M =
-        by_em (Fintype.card n ≡ 0)
-          (λ h. rw (det-eq-one_of_card-eq-zero h, Polynomial.degree-one, h) refl)
-          λ n0.
-            let hne : ∏∈ Finset.univ (λ i. Polynomial.leading_coeff (𝐗 - 𝐂 (⇓ M i i))) ≢ 𝟘 =
-              rw (fun_ext λ i. Polynomial.Monic.leading_coeff (Polynomial.Monic.X-sub-C (⇓ M i i)),
-                  Finset.prod-const-one)
-                (one-ne-zero ⦃h = NeZero.one⦄) in
-            let e : (λ (i : n). Polynomial.nat_degree (𝐗 - 𝐂 (⇓ M i i))) ≡ (λ _. 1) =
-              fun_ext λ i. Polynomial.nat_degree-X-sub-C _ in
-            let h1 : Polynomial.degree (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) ≡ ℕ↑ (Fintype.card n) =
-              (Polynomial.degree-eq_iff_nat_degree-eq_of_pos (Nat.pos_of_ne-zero n0)).1 (
-                grind only (Polynomial.nat_degree-prod' Finset.univ _ hne, e, Finset.sum-const,
-                  smul-eq-mul, mul-one, Finset.card-univ, El-prop)) in
-            let lt : Polynomial.degree (charpoly M - ∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i))
-                < Polynomial.degree (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)) =
-              rw h1
-                (lt_trans (charpoly-sub-diagonal-degree-lt M) (Nat.cast-lt.1 (omega nat_arith))) in
-            rw (← sub-add_cancel (charpoly M) (∏ λ (i : n). 𝐗 - 𝐂 (⇓ M i i)),
-                Polynomial.degree-add-eq_right_of_degree-lt lt)
-              h1
-
-    pub charpoly-nat_degree-eq-dim : ⦃ntR : Nontrivial R⦄ (M : Matrix n n R)
-        → Polynomial.nat_degree (charpoly M) ≡ Fintype.card n
-    charpoly-nat_degree-eq-dim M =
-        search (charpoly-degree-eq-dim, Polynomial.nat_degree-eq_of_degree-eq-some)
-
-    pub charpoly-Monic : (M : Matrix n n R) → Polynomial.Monic (charpoly M)
-    charpoly-Monic M =
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ s. Polynomial.Monic.of_Subsingleton ⦃ssR = s⦄ _)
-          λ nt.
-            by_em (Fintype.card n ≡ 0) (λ h. rw (e h) Polynomial.Monic.one)
-              λ h. Polynomial.Monic.fold (
-                sym (Polynomial.leading_coeff-add_of_degree-lt (lt nt h))
-                ∙ ap Polynomial.leading_coeff (sub-add_cancel P (charpoly M))
-                ∙ Polynomial.Monic.unfold (
-                    Polynomial.Monic.prod_of_Monic Finset.univ (λ i. 𝐗 - 𝐂 (⇓ M i i))
-                      λ i _. Polynomial.Monic.X-sub-C _))
-      where
-        P : R [X]
-        P = ∏ λ (i : n). 𝐗 - 𝐂 ⇓ M i i
-
-        e : Fintype.card n ≡ 0 → charpoly M ≡ 𝟙
-        e h = unfold charpoly in det-eq-one_of_card-eq-zero h
-
-        k : Fintype.card n ≢ 0 → Fintype.card n - 1 < Fintype.card n
-        k h = omega nat_arith
-
-        lt :
-            Nontrivial R
-            → Fintype.card n ≢ 0
-            → Polynomial.degree (P - charpoly M) < Polynomial.degree (charpoly M)
-        lt nt h =
-            rw
-              (← neg-sub (charpoly M) P, Polynomial.degree-neg, charpoly-degree-eq-dim ⦃ntR = nt⦄ M)
-              (lt_trans (charpoly-sub-diagonal-degree-lt M) (Nat.cast-lt.1 (k h)))
-
-    -- See also `Matrix.coeff-charpoly_rev-eq-neg-trace`.
-    pub trace-eq-neg-charpoly-coeff : ⦃nen : Nonempty n⦄ (M : Matrix n n R)
-        → trace M ≡ - ⟦ Polynomial.coeff (charpoly M) ⟧ (Fintype.card n - 1)
-    unfolding Fintype.card Matrix diag trace
-    trace-eq-neg-charpoly-coeff M = rw (charpoly-coeff-eq-prod-coeff_of_le M le_rfl) (
-        sym (
-          ap (λ x. - x)
-            (Polynomial.prod-X-sub-C-coeff-card-pred Finset.univ (λ i. M i i) Fintype.card-pos)
-          ∙ neg-neg _))
-
-    pub trace-eq-neg-charpoly-next_coeff :
-        (M : Matrix n n R) → trace M ≡ - Polynomial.next_coeff (charpoly M)
-    trace-eq-neg-charpoly-next_coeff M =
-        or_elim (IsEmpty.or-Nonempty n)
-          (λ h.
-            rw (trace-eq-zero_of_IsEmpty ⦃empn = h⦄ M, charpoly-IsEmpty ⦃empn = h⦄)
-              unfold Polynomial.next_coeff in rw Polynomial.nat_degree-one (sym neg-zero))
-          λ h. dec (
-            Nontriviality.Subsingleton-or-Nontrivial_elim
-              (λ hs. in_eq ((eq_iff_true_of_Subsingleton ⦃ssα = hs⦄ _ _).1 tt))
-              λ hn. in_eq (
-                rw
-                  (Polynomial.next_coeff_of_nat_degree-pos
-                      (rw (charpoly-nat_degree-eq-dim ⦃ntR = hn⦄ M) (Fintype.card-pos_iff.1 h)),
-                    charpoly-nat_degree-eq-dim ⦃ntR = hn⦄ M)
-                  (trace-eq-neg-charpoly-coeff ⦃nen = h⦄ M)))
-
-    pub det-eq-sign-charpoly-coeff :
-        (M : Matrix n n R) → det M ≡ (- 𝟙) ^ Fintype.card n * ⟦ Polynomial.coeff (charpoly M) ⟧ 0
-    unfolding charpoly
-    det-eq-sign-charpoly-coeff M = sym (
-        ap (λ x. (- 𝟙) ^ Fintype.card n * x)
-          (Polynomial.coeff-zero-eq-eval-zero (charpoly M)
-            ∙ eval-det (charmatrix M) 𝟘
-            ∙ ap (λ p. det (Polynomial.eval (⟦ scalar {α = R} n ⟧ 𝟘) p))
-                (mat_poly_equiv-charmatrix M)
-            ∙ ap det (
-                Polynomial.eval-sub 𝐗 (𝐂 M) (⟦ scalar {α = R} n ⟧ 𝟘)
-                ∙ ap₂ (λ a b. a - b) Polynomial.eval-X Polynomial.eval-C
-                ∙ ap (λ x. x - M) (map-zero (scalar {α = R} n))
-                ∙ zero-sub M))
-        ∙ sym (det-smul (- M) (- 𝟙))
-        ∙ ap det (neg-smul {R = R} 𝟙 (- M) ∙ ap (λ x. - x) (one-smul R (- M)) ∙ neg-neg M))
-
-  pub derivative-det-one-add-X-smul_aux {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : ℕ} (M : Matrix (Fin n) (Fin n) R)
-      → Polynomial.eval 𝟘 (Polynomial.derivative· (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌))) ≡ trace M
-  derivative-det-one-add-X-smul_aux {n = zero} M =
-      rw (det-Fin-zero, Polynomial.derivative-one, Polynomial.eval-zero, trace-eq-zero_of_IsEmpty M)
-  derivative-det-one-add-X-smul_aux {R} {n = suc n} M =
-      core _ (entry_g 𝟙 M) (λ c. rw (sub_g 𝟙 M Fin.succ c) (eval-det-add-X-smul _ _))
-        (rw (sub_g 𝟙 M Fin.succ Fin.succ, submatrix-one Fin.succ (Fin.succ-Injective n))
-          (derivative-det-one-add-X-smul_aux (submatrix M Fin.succ Fin.succ)))
-    where
-      entry_g :
-          {m : ℕ} (B : Matrix (Fin m) (Fin m) (R [X])) (N : Matrix (Fin m) (Fin m) R) (i j : Fin m)
-          → ⇓ (B + 𝐗 {R = R} • map N 𝐂◌) i j ≡ ⇓ B i j + 𝐗 {R = R} * 𝐂◌ (⇓ N i j)
-      entry_g B N i j =
-          add_apply B _ i j
-          ∙ ap (⇓ B i j +◌) (smul_apply (𝐗 {R = R}) (map N 𝐂◌) i j ∙ ap (𝐗 {R = R} •◌) map_apply)
-
-      sub_g :
-          {m k : ℕ} (B : Matrix (Fin m) (Fin m) (R [X])) (N : Matrix (Fin m) (Fin m) R)
-          (r c : Fin k → Fin m)
-          → submatrix (B + 𝐗 {R = R} • map N 𝐂◌) r c
-            ≡ submatrix B r c + 𝐗 {R = R} • map (submatrix N r c) 𝐂◌
-      sub_g B N r c = ext λ i j. rw (submatrix_apply _ r c i j, entry_g B N (r i) (c j),
-          entry_g (submatrix B r c) (submatrix N r c) i j, submatrix_apply B r c i j,
-          submatrix_apply N r c i j)
-
-      ev_e : (a : R [X]) (m : R) → Polynomial.eval 𝟘 (a + 𝐗 {R = R} * 𝐂◌ m) ≡ Polynomial.eval 𝟘 a
-      ev_e a m =
-          rw (Polynomial.eval-add, Polynomial.eval-mul, Polynomial.eval-X, zero-mul, add-zero)
-
-      d2 : (e D : R [X])
-          → Polynomial.eval 𝟘 (Polynomial.derivative· (e * D))
-            ≡ Polynomial.eval 𝟘 (Polynomial.derivative· e) * Polynomial.eval 𝟘 D
-              + Polynomial.eval 𝟘 e * Polynomial.eval 𝟘 (Polynomial.derivative· D)
-      d2 e D =
-          ap (Polynomial.eval 𝟘) Polynomial.derivative-mul
-          ∙ Polynomial.eval-add
-          ∙ ap₂ (λ (x y : R). x + y) Polynomial.eval-mul Polynomial.eval-mul
-
-      dE1 : (m : R) → Polynomial.eval 𝟘 (Polynomial.derivative· (𝟙 + 𝐗 {R = R} * 𝐂◌ m)) ≡ m
-      dE1 m =
-          ap (Polynomial.eval 𝟘) (map-add {M = R [X]} Polynomial.derivative 𝟙 (𝐗 * 𝐂◌ m))
-          ∙ Polynomial.eval-add
-          ∙ ap₂ (λ (x y : R). x + y)
-              (ap (Polynomial.eval 𝟘) Polynomial.derivative-one ∙ Polynomial.eval-zero)
-              (d2 𝐗 (𝐂◌ m)
-                ∙ ap₂ (λ (x y : R). x + y)
-                    (ap₂ (λ (x y : R). x * y)
-                        (ap (Polynomial.eval 𝟘) Polynomial.derivative-X ∙ Polynomial.eval-one)
-                        Polynomial.eval-C
-                      ∙ one-mul m)
-                    (ap (λ (x : R). x * Polynomial.eval 𝟘 (Polynomial.derivative· (𝐂◌ m)))
-                        Polynomial.eval-X
-                      ∙ zero-mul _)
-                ∙ add-zero m)
-          ∙ zero-add m
-
-      dz : (k : ℕ) (b : Fin (suc k))
-          → b ≢ #' 0
-          → det (
-              submatrix
-                (𝟙 {α = Matrix (Fin (suc k)) (Fin (suc k)) (R [X])})
-                Fin.succ
-                (Fin.succ_above b))
-            ≡ 𝟘
-      dz zero b hb = absurd' (enc (Fin.one-eq-zero b)) (enc hb)
-      dz (suc k) b hb = det-eq-zero_of_column_eq-zero (#' 0) λ i.
-          rw (submatrix_apply,
-              Fin.succ_above_of_cast_succ-lt b (#' 0)
-                (rw Fin.cast_succ-zero (lt_of_le_of_ne (Fin.zero-le b) (Ne.symm hb))),
-              Fin.cast_succ-zero)
-            (one_apply_ne (Fin.succ-ne-zero i))
-
-      zz : (x y z : R) → x * 𝟘 + y * 𝟘 * z ≡ 𝟘
-      zz x y z = rw (mul-zero x, mul-zero y, zero-mul z, add-zero 𝟘)
-
-      t0 : (A : Matrix (Fin (suc n)) (Fin (suc n)) (R [X]))
-          → Polynomial.eval 𝟘 (Polynomial.derivative· (⇓ A (#' 0) (#' 0))) ≡ ⇓ M (#' 0) (#' 0)
-          → Polynomial.eval 𝟘 (⇓ A (#' 0) (#' 0)) ≡ 𝟙
-          → Polynomial.eval 𝟘 (det (submatrix A Fin.succ Fin.succ)) ≡ 𝟙
-          → Polynomial.eval 𝟘 (Polynomial.derivative· (det (submatrix A Fin.succ Fin.succ)))
-            ≡ trace (submatrix M Fin.succ Fin.succ)
-          → Polynomial.eval 𝟘 (
-              Polynomial.derivative· (
-                ◌^◌ {β = ℕ} (- 𝟙) 0
-                * ⇓ A (#' 0) (#' 0)
-                * det (submatrix A Fin.succ (Fin.succ_above (#' 0)))))
-            ≡ trace M
-      t0 A h1 h2 h3 h4 =
-          rw (Fin.succ_above-zero, pow-zero {M = R [X]}, one-mul {M = R [X]})
-            (d2 _ _
-              ∙ ap₂ (λ (x y : R). x + y) (ap₂ (λ (x y : R). x * y) h1 h3 ∙ mul-one _)
-                  (ap₂ (λ (x y : R). x * y) h2 h4 ∙ one-mul _)
-              ∙ trace-submatrix-succ M)
-
-      core : (A : Matrix (Fin (suc n)) (Fin (suc n)) (R [X]))
-          → ((i j : Fin (suc n))
-              → ⇓ A i j
-                ≡ ⇓ (𝟙 {α = Matrix (Fin (suc n)) (Fin (suc n)) (R [X])}) i j
-                  + 𝐗 {R = R} * 𝐂◌ (⇓ M i j))
-          → ((c : Fin n → Fin (suc n))
-              → Polynomial.eval 𝟘 (det (submatrix A Fin.succ c))
-                ≡ Polynomial.eval 𝟘 (
-                    det
-                      (submatrix (𝟙 {α = Matrix (Fin (suc n)) (Fin (suc n)) (R [X])}) Fin.succ c)))
-          → Polynomial.eval 𝟘 (Polynomial.derivative· (det (submatrix A Fin.succ Fin.succ)))
-            ≡ trace (submatrix M Fin.succ Fin.succ)
-          → Polynomial.eval 𝟘 (Polynomial.derivative· (det A)) ≡ trace M
-      core A hE hD hI =
-          let e00 : ⇓ A (#' 0) (#' 0) ≡ 𝟙 + 𝐗 {R = R} * 𝐂◌ (⇓ M (#' 0) (#' 0)) =
-            rw (one_apply_eq (#' 0)) at (hE (#' 0) (#' 0)) in
-          rw (det-succ-row-zero A, map-sum {M = R [X]} Polynomial.derivative,
-              Polynomial.eval-finset_sum)
-            (Finset.sum-eq-single (#' 0)
-                (λ b _ hb.
-                  rw (d2 _ _, hD (Fin.succ_above b), dz n b hb, Polynomial.eval-mul, hE (#' 0) b,
-                      ev_e, one_apply_ne (Ne.symm hb), Polynomial.eval-zero)
-                    (zz _ _ _))
-                (λ H. absurd' (Finset.mem-univ _) (enc H))
-              ∙ t0 A (rw e00 (dE1 _)) (rw e00 (ev_e 𝟙 _ ∙ Polynomial.eval-one))
-                  (rw (hD Fin.succ, submatrix-one Fin.succ (Fin.succ-Injective n), det-one)
-                    Polynomial.eval-one)
-                  hI)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
-      ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ (M : Matrix n n R) where
-    -- The derivative of `det (𝟙 + M X)` at `𝟘` is the trace of `M`.
-    pub derivative-det-one-add-X-smul :
-        Polynomial.eval 𝟘 (Polynomial.derivative· (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌))) ≡ trace M
-    unfolding DFunLike.coe Equiv.refl diag map of reindex reindex_add_equiv reindex_linear_equiv
-        submatrix trace
-    derivative-det-one-add-X-smul =
-        rw (← det-reindex_linear_equiv_self (R [X]) e (𝟙 + 𝐗 {R = R} • map M 𝐂◌), h1,
-            derivative-det-one-add-X-smul_aux (⟦ reindex_linear_equiv R R e e ⟧ M))
-          h2
-      where
-        e : n ≃ Fin (Fintype.card n)
-        e = Fintype.equiv_fin n
-
-        hone : ⟦ reindex_linear_equiv (R [X]) (R [X]) e e ⟧ 𝟙 ≡ 𝟙
-        hone = submatrix-one-equiv (Equiv.symm e)
-
-        h1 :
-            ⟦ reindex_linear_equiv (R [X]) (R [X]) e e ⟧ (𝟙 + 𝐗 {R = R} • map M 𝐂◌)
-            ≡ 𝟙 + 𝐗 {R = R} • map (⟦ reindex_linear_equiv R R e e ⟧ M) 𝐂◌
-        h1 =
-            rw
-              (map-add ⦃flF = _⦄
-                ⦃ahF = SemilinearMapClass-to_add_hom_class {R = R [X]} {S = R [X]} ⦃a = _⦄
-                  {σ = RingHom.id (R [X])}
-                  ⦃i = SemilinearEquivClass.semilinear_map_class {R = R [X]} {S = R [X]} _
-                    {σ = RingHom.id (R [X])} {σ' = RingHom.id (R [X])}
-                    ⦃s = LinearEquiv.semilinear_equiv_class⦄⦄⦄
-                (reindex_linear_equiv (R [X]) (R [X]) e e) 𝟙 (𝐗 {R = R} • map M 𝐂◌))
-              (ap₂ ◌+◌ hone refl)
-
-        h2 : trace (⟦ reindex_linear_equiv R R e e ⟧ M) ≡ trace M
-        h2 = Equiv.sum-comp (Equiv.symm e) (diag M)
-
-    pub coeff-det-one-add-X-smul-one :
-        ⟦ Polynomial.coeff {R = R} (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌)) ⟧ 1 ≡ trace M
-    coeff-det-one-add-X-smul-one =
-        let p = det (𝟙 + 𝐗 {R = R} • map M 𝐂◌) in
-        sym (ap (⟦ Polynomial.coeff p ⟧ 1 *◌) (ap (◌+ 𝟙) Nat.cast-zero ∙ zero-add 𝟙) ∙ mul-one _)
-        ∙ sym (Polynomial.coeff-derivative p 0)
-        ∙ Polynomial.coeff-zero-eq-eval-zero _
-        ∙ derivative-det-one-add-X-smul
-
-    pub det-one-add-X-smul :
-        det (𝟙 + 𝐗 {R = R} • map M 𝐂◌)
-        ≡ 𝟙
-          + trace M • 𝐗
-          + Polynomial.div_x (Polynomial.div_x (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌))) * 𝐗 ^ₙ 2
-    det-one-add-X-smul =
-        g _
-          (Polynomial.coeff-zero-eq-eval-zero _
-            ∙ eval-det-add-X-smul 𝟙 M
-            ∙ ap (Polynomial.eval 𝟘) det-one
-            ∙ Polynomial.eval-one)
-          (Polynomial.coeff-div_x ∙ coeff-det-one-add-X-smul-one)
-      where
-        r0 : (p c : R [X]) → (p * 𝐗 + c) * 𝐗 + 𝟙 ≡ 𝟙 + c * 𝐗 + p * 𝐗 ^ₙ 2
-        r0 p c =
-            ap (◌+ 𝟙) (add-mul (p * 𝐗) c 𝐗)
-            ∙ add_comm _ 𝟙
-            ∙ ap (𝟙 +◌) (add_comm _ _)
-            ∙ sym (add_assoc _ _ _)
-            ∙ ap (𝟙 + c * 𝐗 +◌) (mul_assoc p 𝐗 𝐗 ∙ ap (p *◌) (sym (pow-two 𝐗)))
-
-        g : (p : R [X])
-            → ⟦ Polynomial.coeff p ⟧ 0 ≡ 𝟙
-            → ⟦ Polynomial.coeff (Polynomial.div_x p) ⟧ 0 ≡ trace M
-            → p ≡ 𝟙 + trace M • 𝐗 + Polynomial.div_x (Polynomial.div_x p) * 𝐗 ^ₙ 2
-        g p h0 h1 =
-            sym (Polynomial.div_x-mul-X-add p)
-            ∙ ap₂ (λ (q : R [X]) (y : R). q * 𝐗 + 𝐂 y)
-                (sym (Polynomial.div_x-mul-X-add _)
-                  ∙ ap (λ (y : R). Polynomial.div_x (Polynomial.div_x p) * 𝐗 + 𝐂 y) h1)
-                h0
-            ∙ ap (λ (z : R [X]). (Polynomial.div_x (Polynomial.div_x p) * 𝐗 + 𝐂 (trace M)) * 𝐗 + z)
-                (RingHom.map-one _)
-            ∙ r0 _ _
-            ∙ ap (λ (y : R [X]). 𝟙 + y + Polynomial.div_x (Polynomial.div_x p) * 𝐗 ^ₙ 2)
-                (ap (λ (z : R [X]). z * 𝐗) (Polynomial.C-eq-algebra_map _)
-                  ∙ sym (Algebra.smul_def _ _))
-
-  -- The first two terms of the Taylor expansion of `det (𝟙 + r • M)` at `r ≡ 𝟘`.
-  pub det-one-add-smul {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄
-      ⦃ftn : Fintype n⦄ (r : R) (M : Matrix n n R)
-      → det (𝟙 + r • M)
-        ≡ 𝟙
-          + trace M * r
-          + Polynomial.eval r (Polynomial.div_x (Polynomial.div_x (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌))))
-            * r ^ₙ 2
-  det-one-add-smul {R} {n} r M =
-      ap det (sym E)
-      ∙ sym (eval-det (𝟙 + 𝐗 {R = R} • map M 𝐂◌) r)
-      ∙ ap (Polynomial.eval r) (det-one-add-X-smul M)
-      ∙ Polynomial.eval-add
-      ∙ ap₂ ◌+◌
-          (Polynomial.eval-add
-            ∙ ap₂ ◌+◌ Polynomial.eval-one (
-                Polynomial.eval-smul (trace M) 𝐗 r
-                ∙ ap (λ x. trace M • x) Polynomial.eval-X
-                ∙ smul-eq-mul (trace M) r))
-          (Polynomial.eval-mul
-            ∙ ap₂ ◌*◌ refl (Polynomial.eval-pow 2 ∙ ap (λ x. x ^ₙ 2) Polynomial.eval-X))
-    where
-      E1 :
-          ⟦ mat_poly_equiv {R = R} {n = n} ⟧ (𝟙 + 𝐗 {R = R} • map M 𝐂◌)
-          ≡ 𝟙 + 𝐂 M * 𝐗 {R = Matrix n n R}
-      E1 =
-          map-add mat_poly_equiv 𝟙 (𝐗 {R = R} • map M 𝐂◌)
-          ∙ ap₂ ◌+◌ (map-one (mat_poly_equiv {R = R} {n = n})) (
-              mat_poly_equiv-map-smul 𝐗 (map M 𝐂◌)
-              ∙ ap₂ ◌*◌ (Polynomial.map-X (algebra_map R (Matrix n n R))) (mat_poly_equiv-map-C M)
-              ∙ Polynomial.X-mul-C M)
-
-      E2 : Polynomial.eval (⟦ scalar {α = R} n ⟧ r) (𝟙 + 𝐂 M * 𝐗) ≡ 𝟙 + M * ⟦ scalar {α = R} n ⟧ r
-      E2 =
-          Polynomial.eval-add
-          ∙ ap₂ ◌+◌ Polynomial.eval-one
-              (Polynomial.eval-mul-X ∙ ap (◌* ⟦ scalar {α = R} n ⟧ r) Polynomial.eval-C)
-
-      E3 : 𝟙 + M * ⟦ scalar {α = R} n ⟧ r ≡ 𝟙 + r • M
-      E3 =
-          ap (𝟙 +◌)
-            unfold DFunLike.coe Function.const diagonal_ring_hom scalar Pi.const_ring_hom in
-              sym (smul-eq-mul-diagonal M r)
-
-      E :
-          Polynomial.eval
-            (⟦ scalar {α = R} n ⟧ r)
-            (⟦ mat_poly_equiv {R = R} {n = n} ⟧ (𝟙 + 𝐗 {R = R} • map M 𝐂◌))
-          ≡ 𝟙 + r • M
-      E = ap (Polynomial.eval (⟦ scalar {α = R} n ⟧ r)) E1 ∙ E2 ∙ E3
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub charpoly_of_card-eq-two {κ} :
-        {n : Type κ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ (M : Matrix n n R)
-        ⦃ntR : Nontrivial R⦄ (hn : Fintype.card n ≡ 2)
-        → charpoly M ≡ 𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗 + 𝐂 (det M)
-    unfolding Nat.sub Polynomial.leading_coeff
-    charpoly_of_card-eq-two {n} M hn = Polynomial.ext g
-      where
-        ne : Nonempty n
-        ne = Fintype.card-pos_iff.0 (rw hn (omega nat_arith))
-
-        f : (a b : ℕ) → a ≢ b → (a ≡ᵖ b) ≡ ⊥ᵖ
-        f a b h = propext (λ e. absurd (h (dec e)), λ e. absurd (out_false e))
-
-        t : (a b : ℕ) → a ≡ b → (a ≡ᵖ b) ≡ ⊤ᵖ
-        t a b e = propext (λ _. in_true, λ _. enc e)
-
-        cX2 : (i : ℕ) → i ≢ 2 → ⟦ Polynomial.coeff (𝐗 {R = R} ^ₙ 2) ⟧ i ≡ 𝟘
-        cX2 i h = Polynomial.coeff-X-pow 2 i ∙ ite-eq_right_of_eq-false 𝟙 𝟘 (f i 2 h)
-
-        cX22 : ⟦ Polynomial.coeff (𝐗 {R = R} ^ₙ 2) ⟧ 2 ≡ 𝟙
-        cX22 = rw (Polynomial.coeff-X-pow 2 2, ite-eq_left_of_eq-true 𝟙 𝟘 (t 2 2 refl)) refl
-
-        cB : (i : ℕ)
-            → ⟦ Polynomial.coeff (𝐂 (trace M) * 𝐗) ⟧ (suc i) ≡ ⟦ Polynomial.coeff (𝐂 (trace M)) ⟧ i
-        cB i = Polynomial.coeff-mul-X (𝐂 (trace M)) i
-
-        cC : (a : R) (i : ℕ) → ⟦ Polynomial.coeff (𝐂 a) ⟧ (suc i) ≡ 𝟘
-        cC a i = Polynomial.coeff-C-succ
-
-        sp : (i : ℕ)
-            → ⟦ Polynomial.coeff (𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗 + 𝐂 (det M)) ⟧ i
-              ≡ ⟦ Polynomial.coeff (𝐗 {R = R} ^ₙ 2) ⟧ i
-                - ⟦ Polynomial.coeff (𝐂 (trace M) * 𝐗) ⟧ i
-                + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ i
-        sp i =
-            Polynomial.coeff-add (𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗) (𝐂 (det M)) i
-            ∙ ap (λ x. x + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ i)
-                (Polynomial.coeff-sub (𝐗 ^ₙ 2) (𝐂 (trace M) * 𝐗) i)
-
-        tl : trace M ≡ - ⟦ Polynomial.coeff (charpoly M) ⟧ 1
-        tl =
-            subst (λ k. trace M ≡ - ⟦ Polynomial.coeff (charpoly M) ⟧ (k - 1)) hn
-              (trace-eq-neg-charpoly-coeff ⦃nen = ne⦄ M)
-
-        dl : det M ≡ (- 𝟙) ^ₙ 2 * ⟦ Polynomial.coeff (charpoly M) ⟧ 0
-        dl =
-            subst (λ k. det M ≡ (- 𝟙) ^ₙ k * ⟦ Polynomial.coeff (charpoly M) ⟧ 0) hn
-              (det-eq-sign-charpoly-coeff M)
-
-        lc : ⟦ Polynomial.coeff (charpoly M) ⟧ 2 ≡ 𝟙
-        lc =
-            subst (λ k. ⟦ Polynomial.coeff (charpoly M) ⟧ k ≡ 𝟙) (charpoly-nat_degree-eq-dim M ∙ hn)
-              (Polynomial.Monic.leading_coeff (charpoly-Monic M))
-
-        r0 :
-            ⟦ Polynomial.coeff (charpoly M) ⟧ 0
-            ≡ 𝟘 - 𝟘 + (- 𝟙) ^ₙ 2 * ⟦ Polynomial.coeff (charpoly M) ⟧ 0
-        r0 = by_ring (reify terms) tt
-
-        r1 : ⟦ Polynomial.coeff (charpoly M) ⟧ 1 ≡ 𝟘 - - ⟦ Polynomial.coeff (charpoly M) ⟧ 1 + 𝟘
-        r1 = by_ring (reify terms) tt
-
-        r2 : (x : R) → x ≡ x - 𝟘 + 𝟘
-        r2 x = by_ring (reify terms) tt
-
-        r3 : R
-        r3 = 𝟘
-
-        g : (i : ℕ)
-            → ⟦ Polynomial.coeff (charpoly M) ⟧ i
-              ≡ ⟦ Polynomial.coeff (𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗 + 𝐂 (det M)) ⟧ i
-        g zero =
-            r0
-            ∙ sym (
-                sp 0
-                ∙ ap₂ (λ x y. x - y + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ 0)
-                    (cX2 0 λ e. omega nat_arith)
-                    (Polynomial.coeff-C-mul 𝐗
-                      ∙ ap (trace M *◌) Polynomial.coeff-X-zero
-                      ∙ mul-zero (trace M))
-                ∙ ap (λ z. 𝟘 - 𝟘 + z) (Polynomial.coeff-C-zero ∙ dl))
-        g (suc zero) =
-            r1
-            ∙ sym (
-                sp 1
-                ∙ ap₂ (λ x y. x - y + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ 1)
-                    (cX2 1 λ e. omega nat_arith) (cB 0 ∙ Polynomial.coeff-C-zero ∙ tl)
-                ∙ ap (λ z. 𝟘 - - ⟦ Polynomial.coeff (charpoly M) ⟧ 1 + z) (cC (det M) 0))
-        g (suc (suc zero)) =
-            lc
-            ∙ r2 𝟙
-            ∙ sym (
-                sp 2
-                ∙ ap₂ (λ x y. x - y + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ 2) cX22
-                    (cB 1 ∙ cC (trace M) 0)
-                ∙ ap (λ z. 𝟙 - 𝟘 + z) (cC (det M) 1))
-        g (suc (suc (suc j))) =
-            z
-            ∙ r2 𝟘
-            ∙ sym (
-                sp (suc (suc (suc j)))
-                ∙ ap₂ (λ x y. x - y + ⟦ Polynomial.coeff (𝐂 (det M)) ⟧ (suc (suc (suc j))))
-                    (cX2 (suc (suc (suc j))) λ e. omega nat_arith)
-                    (cB (suc (suc j)) ∙ cC (trace M) (suc j))
-                ∙ ap (λ w. 𝟘 - 𝟘 + w) (cC (det M) (suc (suc j))))
-          where
-            lt : 2 < suc (suc (suc j))
-            lt = omega nat_arith
-
-            z : ⟦ Polynomial.coeff (charpoly M) ⟧ (suc (suc (suc j))) ≡ 𝟘
-            z = Polynomial.coeff-eq-zero_of_nat_degree-lt (rw (charpoly-nat_degree-eq-dim M, hn) lt)
-
-    pub charpoly-Fin-two : ⦃ntR : Nontrivial R⦄ (M : Matrix (Fin 2) (Fin 2) R)
-        → charpoly M ≡ 𝐗 ^ₙ 2 - 𝐂 (trace M) * 𝐗 + 𝐂 (det M)
-    charpoly-Fin-two M = simp (charpoly_of_card-eq-two, Fintype.card-Fin)
-
-pub mat_poly_equiv-eq-X-pow-sub-C {ℓ κ} :
-    {n : Type ℓ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ {K : Type κ} ⦃cK : Coded K⦄
-    (k : ℕ) ⦃rK : CommRing K⦄ (M : Matrix n n K)
-    → ⟦ mat_poly_equiv {R = K} {n = n} ⟧ (
-        ⟦ RingHom.map_matrix {m = n}
-            (RingHomClass.to_ring_hom {α = K [X]} {β = K [X]} (Polynomial.expand K k)) ⟧
-          (Matrix.charmatrix (M ^ k)))
-      ≡ 𝐗 ^ k - 𝐂 (M ^ k)
-unfolding Matrix
-mat_poly_equiv-eq-X-pow-sub-C {n} {K} k M = Polynomial.ext λ m.
-    let s = RingHomClass.to_ring_hom {α = K [X]} {β = K [X]} (Polynomial.expand K k) in
-    let F = AlgHom.fun_like {R = K} {A = K [X]} {B = K [X]} in
-    let T = Matrix n n K in
-    let A = M ^ k in
-    Matrix.ext λ i j.
-      let G : ⟦ Polynomial.coeff (⟦ Polynomial.expand K k ⟧ (⇓ (Matrix.charmatrix A) i j)) ⟧ m
-          ≡ ⇓ (ite (m ≡ᵖ k) (𝟙 {α = T}) 𝟘 - ite (m ≡ᵖ 0) A 𝟘) i j =
-        by_em (i ≡ j)
-          (λ h. rw h (
-            ap (λ p. ⟦ Polynomial.coeff (⟦ Polynomial.expand K k ⟧ p) ⟧ m)
-              (Matrix.charmatrix_apply_eq A j)
-            ∙ ap (λ p. ⟦ Polynomial.coeff p ⟧ m)
-                (map-sub ⦃flF = F⦄ (Polynomial.expand K k) 𝐗 (𝐂 (A j j))
-                  ∙ ap₂ ◌-◌ (Polynomial.expand-X k) (Polynomial.expand-C k (A j j)))
-            ∙ Polynomial.coeff-sub (𝐗 ^ k) (𝐂 (A j j)) m
-            ∙ ap₂ ◌-◌ (Polynomial.coeff-X-pow k m) Polynomial.coeff-C
-            ∙ (by_em (El (m ≡ᵖ k))
-                (λ p.
-                  rw (ite-eq_left {c = m ≡ᵖ k} {h = Nat.decidable_eq m k} p {α = K} {t = 𝟙} {e = 𝟘},
-                      ite-eq_left {c = m ≡ᵖ k} {h = Nat.decidable_eq m k} p {α = T} {t = 𝟙})
-                    (by_em (El (m ≡ᵖ 0))
-                      (λ z.
-                        rw
-                          (ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A j j}
-                              {e = 𝟘},
-                            ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {α = T})
-                          (simp Matrix.one_apply_eq))
-                      λ z.
-                        rw
-                          (ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A j j}
-                              {e = 𝟘},
-                            ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {α = T})
-                          (simp (sub-zero {G = K} _, Matrix.one_apply_eq))))
-                λ p.
-                  rw
-                    (ite-eq_right {c = m ≡ᵖ k} {h = Nat.decidable_eq m k} p {α = K} {t = 𝟙} {e = 𝟘},
-                      ite-eq_right {c = m ≡ᵖ k} {h = Nat.decidable_eq m k} p {α = T} {t = 𝟙})
-                    (by_em (El (m ≡ᵖ 0))
-                      (λ z.
-                        rw
-                          (ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A j j}
-                              {e = 𝟘},
-                            ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {α = T}))
-                      λ z.
-                        rw
-                          (ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A j j}
-                              {e = 𝟘},
-                            ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {α = T})))))
-          λ h.
-            ap (λ p. ⟦ Polynomial.coeff (⟦ Polynomial.expand K k ⟧ p) ⟧ m)
-              (Matrix.charmatrix_apply_ne A i j h)
-            ∙ ap (λ p. ⟦ Polynomial.coeff p ⟧ m)
-                (map-neg ⦃flF = F⦄ (Polynomial.expand K k) (𝐂 (A i j))
-                  ∙ ap (λ x. - x) (Polynomial.expand-C k (A i j)))
-            ∙ Polynomial.coeff-neg (𝐂 (A i j)) m
-            ∙ ap (λ x. - x) Polynomial.coeff-C
-            ∙ (by_em (El (m ≡ᵖ 0))
-                (λ z.
-                  rw (ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A i j} {e = 𝟘},
-                      ite-eq_left {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A})
-                    (by_em (El (m ≡ᵖ k))
-                      (λ p. rw (ite-eq_left p {α = T}) (
-                        simp (rw (out_eq p) at (out_eq z), pow-zero {M = T} _,
-                          Matrix.one_apply_ne h, the (neg-zero {G = K}), sub_self {G = K} _)))
-                      λ p. rw (ite-eq_right p {α = T}) (simp (zero-sub {G = K} _))))
-                λ z.
-                  rw (ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A i j} {e = 𝟘},
-                      ite-eq_right {c = m ≡ᵖ 0} {h = Nat.decidable_eq m 0} z {t = A})
-                    (by_em (El (m ≡ᵖ k))
-                      (λ p.
-                        rw (ite-eq_left p {α = T}) (
-                          simp (the (neg-zero {G = K}), Matrix.one_apply_ne h, sub_self {G = K} _)))
-                      λ p.
-                        rw (ite-eq_right p {α = T})
-                          (simp (the (neg-zero {G = K}), sub_self {G = K} _)))) in
-      mat_poly_equiv-coeff_apply (⟦ RingHom.map_matrix {m = n} s ⟧ (Matrix.charmatrix A)) m i j
-      ∙ ap (λ p. ⟦ Polynomial.coeff p ⟧ m)
-          (ap (λ N. ⇓ N i j) (RingHom.map_matrix_apply s (Matrix.charmatrix A))
-            ∙ Matrix.map_apply {f = ⟦ s ⟧} {i = i} {j = j}
-            ∙ fun_ext⁻ (AlgHom.coe-to_ring_hom (Polynomial.expand K k))
-                (⇓ (Matrix.charmatrix A) i j))
-      ∙ G
-      ∙ sym (
-          ap (λ N. ⇓ N i j)
-            (Polynomial.coeff-sub (𝐗 ^ k) (𝐂 A) m
-              ∙ ap₂ ◌-◌ (Polynomial.coeff-X-pow k m) Polynomial.coeff-C))
-
-pub mod Matrix where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
-      ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ where
-    -- Any matrix polynomial `p` is equivalent under evaluation to `p %ₘ charpoly M`; that is,
-    -- `p` is equivalent to a polynomial with degree less than the dimension of the matrix.
-    pub aeval-eq-aeval-mod-charpoly : (M : Matrix n n R) (p : R [X])
-        → Polynomial.aeval· M p ≡ Polynomial.aeval· M (p %ₘ charpoly M)
-    aeval-eq-aeval-mod-charpoly M p =
-        simp (aeval_self_charpoly, Polynomial.aeval-mod_by_monic-eq_self_of_root)
-
-    -- Any matrix power can be computed as the sum of matrix powers less than `Fintype.card n`.
-    pub pow-eq-aeval-mod-charpoly :
-        (M : Matrix n n R) (k : ℕ) → M ^ k ≡ Polynomial.aeval· M (𝐗 ^ k %ₘ charpoly M)
-    pow-eq-aeval-mod-charpoly M k = rw (← aeval-eq-aeval-mod-charpoly M (𝐗 ^ k),
-        map-pow
-          ⦃mhF = MonoidWithZeroHomClass-to_monoid_hom_class
-            ⦃i = RingHomClass.to_monoid_with_zero_hom_class
-              ⦃i = AlgHomClass-to_ring_hom_class {R = R} ⦃i = AlgHom.alg_hom_class⦄⦄⦄⦄
-          (Polynomial.aeval M) 𝐗 k,
-        Polynomial.aeval-X M)
-
-    pub coeff-charpoly-mem-Ideal-pow :
-        {M : Matrix n n R} {I : Ideal R} (h : (i j : n) → ⇓ M i j ∈ I) (k : ℕ)
-        → ⟦ Polynomial.coeff (charpoly M) ⟧ k ∈ I ^ (Fintype.card n - k)
-    unfolding charpoly Nat.sub
-    coeff-charpoly-mem-Ideal-pow {M} {I} h k =
-        rw (det_apply, Polynomial.finset_sum-coeff)
-          (sum-mem λ c _.
-            subst (λ (x : R). x ∈ I ^ (Fintype.card n - k))
-              (sym (
-                Polynomial.coeff-smul (⟦ Equiv.Perm.sign {α = n} ⟧ c)
-                  (∏ λ (i : n). ⇓ (charmatrix M) (⟦ c ⟧ i) i) k))
-              ((Submodule.smul-mem_iff' (I ^ (Fintype.card n - k))
-                  (⟦ Equiv.Perm.sign {α = n} ⟧ c)).1
-                (rw (← this) (
-                  Polynomial.coeff-prod-mem-Ideal-pow-tsub Finset.univ _ I (λ _. 1) (λ i _. g c i)
-                    k))))
-      where
-        this : ∑∈ Finset.univ (λ (_ : n). 1) ≡ Fintype.card n
-        this = grind only (Finset.sum-const, Finset.card-univ, smul-eq-mul, mul-one)
-
-        e : (c : Equiv.Perm n) (i : n)
-            → ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ 0 ≡ - ⇓ M (⟦ c ⟧ i) i
-        e c i =
-            ap (λ (p : R [X]). ⟦ Polynomial.coeff p ⟧ 0) (charmatrix_apply M (⟦ c ⟧ i) i)
-            ∙ Polynomial.coeff-sub _ _ 0
-            ∙ ap₂ ◌-◌
-                (subst (λ (A : Matrix n n (R [X])). ⟦ Polynomial.coeff (⇓ A (⟦ c ⟧ i) i) ⟧ 0 ≡ 𝟘)
-                  (smul-one-eq-diagonal 𝐗)
-                  (ap (λ (p : R [X]). ⟦ Polynomial.coeff p ⟧ 0)
-                      (smul_apply (𝐗 {R = R}) 𝟙 (⟦ c ⟧ i) i ∙ smul-eq-mul 𝐗 _)
-                    ∙ Polynomial.coeff-X-mul-zero _))
-                Polynomial.coeff-C-zero
-            ∙ zero-sub _
-
-        g : (c : Equiv.Perm n) (i : n) (j : ℕ)
-            → ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ j ∈ I ^ (1 - j)
-        g c i zero =
-            subst (λ (J : Ideal R). ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ 0 ∈ J)
-              (sym (pow-one I))
-              (subst (λ (x : R). x ∈ I) (sym (e c i)) (neg-mem_iff.1 (h (⟦ c ⟧ i) i)))
-        g c i (suc j) =
-            let q : 1 - suc j ≡ 0 = omega nat_arith in
-            subst (λ (m : ℕ). ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ (suc j) ∈ I ^ m)
-              (sym q)
-              (subst
-                (λ (J : Ideal R). ⟦ Polynomial.coeff (⇓ (charmatrix M) (⟦ c ⟧ i) i) ⟧ (suc j) ∈ J)
-                (sym (pow-zero I ∙ Ideal.one-eq-top)) Submodule.mem-top)
-
-    -- The reverse of the characteristic polynomial of a matrix.
-    --
-    -- It has some advantages over the characteristic polynomial, including the fact that it can be
-    -- extended to infinite dimensions (for appropriate operators). In such settings it is known as
-    -- the "characteristic power series".
-    unfoldable pub charpoly_rev : (M : Matrix n n R) → R [X]
-    charpoly_rev M = det (𝟙 - 𝐗 {R = R} • map M 𝐂◌)
-
-  reverse-charpoly-map-smul {ℓ κ μ ν} :
-      {n : Type ℓ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ {α : Type κ} ⦃cα : Coded α⦄
-      ⦃rα : CommRing α⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃rβ : CommRing β⦄ {F : Type ν} ⦃cF : Coded F⦄
-      ⦃flF : FunLike F α β⦄ ⦃rhF : RingHomClass F α β⦄ (f : F) (a : α) (N : Matrix n n α)
-      → map {β = β} (a • N) ⟦ f ⟧⟨ flF ⟩ ≡ ⟦ f ⟧⟨ flF ⟩ a • map {β = β} N ⟦ f ⟧⟨ flF ⟩
-  reverse-charpoly-map-smul f a N =
-      rw (smul-eq-diagonal-mul N a, smul-eq-diagonal-mul, map-mul, diagonal-map (map-zero f))
-
-  pub reverse-charpoly {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄
-      ⦃ftn : Fintype n⦄ (M : Matrix n n R)
-      → Polynomial.reverse (charpoly M) ≡ charpoly_rev M
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sum_compl
   unfolding charpoly_rev charmatrix charpoly
-  reverse-charpoly {R} {n} M = dec (
-      Nontriviality.Subsingleton-or-Nontrivial_elim {α = R}
-        (λ s.
-          let instance i = s in
-          enc
-            ((eq_iff_true_of_Subsingleton (Polynomial.reverse (charpoly M)) (charpoly_rev M)).1 tt))
-        λ nt. enc (
-          Injective.unfold Polynomial.to_laurent-Injective _ _ (
-            LaurentPolynomial.to_laurent-reverse _
-            ∙ ap (λ d. ⟦ σ ⟧ (⟦ toL ⟧ (charpoly M)) * τ (ℕ↑ d))
-                (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)
-            ∙ ap (λ x. ⟦ σ ⟧ x * τ (ℕ↑ (Fintype.card n))) hp
-            ∙ G
-            ∙ sym hq)))
-    where
-      τ : ℤ → R [T⁻¹]
-      τ = LaurentPolynomial.T
-
-      σ : R [T⁻¹] ≃ₐ⟨ R ⟩ R [T⁻¹]
-      σ = LaurentPolynomial.invert
-
-      toL : R [X] →+* R [T⁻¹]
-      toL = Polynomial.to_laurent
-
-      Mc : Matrix n n (R [T⁻¹])
-      Mc = map M ⟦ LaurentPolynomial.C {R = R} ⟧
-
-      hp : ⟦ toL ⟧ (charpoly M) ≡ det (diagonal (λ (_ : n). τ 𝟙) - Mc)
-      hp =
-          RingHom.map-det _ _
-          ∙ ap det (
-              map-sub _ _ _
-              ∙ ap₂ ◌-◌
-                  (RingHom.map_matrix_apply _ _
-                    ∙ ap (λ m. map m ⟦ toL ⟧) (scalar_apply 𝐗)
-                    ∙ diagonal-map (map-zero toL)
-                    ∙ ap diagonal (fun_ext λ _. Polynomial.to_laurent-X))
-                  (RingHom.map_matrix_apply _ _
-                    ∙ ap (λ m. map m ⟦ toL ⟧) (RingHom.map_matrix_apply _ M)
-                    ∙ map-map
-                    ∙ ap (map M) Polynomial.to_laurent-comp-C))
-
-      hq : ⟦ toL ⟧ (charpoly_rev M) ≡ det (𝟙 - τ 𝟙 • Mc)
-      hq =
-          RingHom.map-det _ _
-          ∙ ap det (
-              map-sub _ _ _
-              ∙ ap₂ ◌-◌ (map-one _) (
-                  RingHom.map_matrix_apply _ _
-                  ∙ reverse-charpoly-map-smul toL _ _
-                  ∙ ap₂ ◌•◌ (Polynomial.to_laurent-X {R = R})
-                      (map-map ∙ ap (map M) (Polynomial.to_laurent-comp-C {R = R}))))
-
-      rhs : ⟦ σ ⟧ (det (𝟙 - τ 𝟙 • Mc)) ≡ det (𝟙 - τ (- 𝟙) • Mc)
-      rhs =
-          AlgEquiv.map-det _ _
-          ∙ ap det (
-              map-sub _ _ _
-              ∙ ap₂ ◌-◌ (map-one _) (
-                  AlgEquiv.map_matrix_apply _ _
-                  ∙ reverse-charpoly-map-smul σ _ _
-                  ∙ ap₂ ◌•◌ (LaurentPolynomial.invert-T {R = R} 𝟙)
-                      (map-map ∙ ap (map M) LaurentPolynomial.invert-comp-C)))
-
-      lhs : τ (- 𝟙) ^ Fintype.card n * det (diagonal (λ (_ : n). τ 𝟙) - Mc) ≡ det (𝟙 - τ (- 𝟙) • Mc)
-      lhs =
-          sym (det-smul _ _)
-          ∙ ap det (
-              smul-sub (τ (- 𝟙)) _ _
-              ∙ ap (λ x. x - τ (- 𝟙) • Mc)
-                  (sym (diagonal-smul (τ (- 𝟙)) λ (_ : n). τ 𝟙)
-                    ∙ ap diagonal (
-                        Pi.smul_def (τ (- 𝟙)) (λ (_ : n). τ 𝟙)
-                        ∙ fun_ext λ _.
-                          smul-eq-mul (τ (- 𝟙)) (τ 𝟙)
-                          ∙ sym (LaurentPolynomial.T-add _ _)
-                          ∙ ap τ (neg-add_cancel _)
-                          ∙ LaurentPolynomial.T-zero)
-                    ∙ diagonal-one))
-
-      hT : ⟦ σ ⟧ (τ (ℕ↑ (Fintype.card n))) ≡ τ (- 𝟙) ^ Fintype.card n
-      hT =
-          ap (λ m. ⟦ σ ⟧ (τ m)) (sym (mul-one _))
-          ∙ ap (λ x. ⟦ σ ⟧ x) (sym (LaurentPolynomial.T-pow 𝟙 _))
-          ∙ map-pow σ _ _
-          ∙ ap (λ x. x ^ Fintype.card n) (LaurentPolynomial.invert-T 𝟙)
-
-      G :
-          ⟦ σ ⟧ (det (diagonal (λ (_ : n). τ 𝟙) - Mc)) * τ (ℕ↑ (Fintype.card n))
-          ≡ det (𝟙 - τ 𝟙 • Mc)
-      G = Injective.unfold (Involutive.injective LaurentPolynomial.Involutive-invert) _ _ (
-          Root.map-mul σ _ _
-          ∙ ap₂ (λ x y. x * y) (Involutive.unfold LaurentPolynomial.Involutive-invert _) hT
-          ∙ mul_comm _ _
-          ∙ lhs
-          ∙ sym rhs)
-
-  pub mod IsUnit where
-    pub charpoly_rev_of_IsNilpotent {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
-        ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ {M : Matrix n n R} (hM : IsNilpotent M)
-        → Root.IsUnit (charpoly_rev M)
-    unfolding DFunLike.coe charpoly_rev det_monoid_hom
-    charpoly_rev_of_IsNilpotent {R} {n} {M} hM = obtain (IsNilpotent.unfold hM) λ k hk.
-        Root.IsUnit.of_dvd-one (
-          subst (λ z. charpoly_rev M ∣ z) det-one
-            (map-dvd {F = Matrix n n (R [X]) →* R [X]} det_monoid_hom (
-              subst (λ z. 𝟙 - 𝐗 {R = R} • map M 𝐂◌ ∣ z) (ap (λ z. 𝟙 - z) (e k hk) ∙ sub-zero 𝟙)
-                (one-sub-dvd-one-sub-pow (𝐗 {R = R} • map M 𝐂◌) k))))
-      where
-        e : (k : ℕ) → M ^ k ≡ 𝟘 → (𝐗 {R = R} • map M 𝐂◌) ^ k ≡ 𝟘
-        e k hk =
-            smul-pow (𝐗 {R = R}) (map M 𝐂◌) k
-            ∙ ap (λ z. 𝐗 {R = R} ^ k • z)
-                (ap (λ z. z ^ k) (sym (RingHom.map_matrix_apply Polynomial.C M))
-                  ∙ sym (
-                      map-pow {F = Matrix n n R →+* Matrix n n (R [X])}
-                        (RingHom.map_matrix Polynomial.C) M k)
-                  ∙ ap (λ z. ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ z) hk
-                  ∙ map-zero {M = Matrix n n R} {F = Matrix n n R →+* Matrix n n (R [X])}
-                      (RingHom.map_matrix Polynomial.C))
-            ∙ smul-zero (𝐗 {R = R} ^ k)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : Type κ} ⦃cn : Coded n⦄
-      ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ where
-    pub charpoly-inv : (A : Matrix n n R) (h : Root.IsUnit A)
-        → charpoly (A ⁻¹) ≡ (- 𝟙) ^ Fintype.card n * 𝐂 (Ring.inverse (det A)) * charpoly_rev A
-    unfolding charpoly_rev charmatrix charpoly
-    charpoly-inv A h =
-        alg (
-          sym (mathlib.Algebra.Group.Hom.Defs.map-mul (Polynomial.C {R = R}) (det (A ⁻¹)) (det A))
-          ∙ ap (λ x. 𝐂 x)
-              (sym (det-mul (A ⁻¹) A)
-                ∙ ap det (
-                    inv-mul_of_Invertible A
-                      ⦃invA = mathlib.Algebra.Group.Invertible.Basic.IsUnit.invertible h⦄)
-                ∙ det-one)
-          ∙ RingHom.map-one (Polynomial.C {R = R}))
-        ∙ ap (𝐂 det (A ⁻¹) *◌) (
-            ap
-              (◌* det (
-                ⟦ scalar {α = R [X]} n ⟧ 𝐗
-                - ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ (A ⁻¹)))
-              (RingHom.map-det (Polynomial.C {R = R}) A)
-            ∙ sym (det-mul _ _)
-            ∙ ap det (
-                mul-sub (⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A)
-                  (⟦ scalar {α = R [X]} n ⟧ 𝐗)
-                  (⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ (A ⁻¹))
-                ∙ ap
-                    (λ M.
-                      ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A
-                        *ₘ ⟦ scalar {α = R [X]} n ⟧ 𝐗
-                      - M)
-                    (sym (
-                        mathlib.Algebra.Group.Hom.Defs.map-mul
-                          (RingHom.map_matrix (Polynomial.C {R = R})) A (A ⁻¹))
-                      ∙ ap (λ M. ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ M)
-                          (mul-inv_of_Invertible A ⦃invA = Root.IsUnit.invertible h⦄)
-                      ∙ RingHom.map-one (RingHom.map_matrix (Polynomial.C {R = R})))
-                ∙ sym (
-                    neg-sub 𝟙 (
-                      ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A
-                      *ₘ ⟦ scalar {α = R [X]} n ⟧ 𝐗)))
-            ∙ det-neg _
-            ∙ ap (λ x. (- 𝟙) ^ Fintype.card n * x)
-                (det-one-sub-mul_comm (⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A)
-                    (⟦ scalar {α = R [X]} n ⟧ 𝐗)
-                  ∙ ap (λ M. det (𝟙 - M *ₘ ⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A))
-                      eS
-                  ∙ ap (λ M. det (𝟙 - M))
-                      (sym (
-                          smul-eq-diagonal-mul
-                            (⟦ RingHom.map_matrix {m = n} (Polynomial.C {R = R}) ⟧ A) 𝐗)
-                        ∙ ap (𝐗 {R = R} •◌) (RingHom.map_matrix_apply (Polynomial.C {R = R}) A))))
-        ∙ fin (ap (λ x. 𝐂 x) (det-nonsing_inv A))
-      where
-        alg : {a b D : R [X]} → a * b ≡ 𝟙 → D ≡ a * (b * D)
-        alg {a} {b} {D} p = sym (one-mul D) ∙ ap (◌* D) (sym p) ∙ mul_assoc a b D
-
-        fin : {a b c d : R [X]} → a ≡ b → a * (c * d) ≡ c * b * d
-        fin {b} {c} {d} p = ap (◌* (c * d)) p ∙ sym (mul_assoc b c d) ∙ ap (◌* d) (mul_comm b c)
-
-        eS : ⟦ scalar {α = R [X]} n ⟧ 𝐗 ≡ diagonal λ (_ : n). 𝐗
-        eS = unfold DFunLike.coe Function.const diagonal_ring_hom scalar Pi.const_ring_hom in refl
-
-    pub eval-charpoly_rev : {M : Matrix n n R} → Polynomial.eval 𝟘 (charpoly_rev M) ≡ 𝟙
-    unfolding DFunLike.coe Equiv.refl charpoly_rev map of RingHom.map_matrix
-    eval-charpoly_rev {M} =
-        sym (fun_ext⁻ (Polynomial.coe-eval_ring_hom 𝟘) _)
-        ∙ RingHom.map-det (Polynomial.eval_ring_hom 𝟘) _
-        ∙ ap det (ext λ i j. fun_ext⁻ (Polynomial.coe-eval_ring_hom 𝟘) _ ∙ e i j)
-        ∙ det-one
-      where
-        e : (i j : n)
-            → Polynomial.eval 𝟘 (⇓ (𝟙 {α = Matrix n n (R [X])}) i j - 𝐗 {R = R} • 𝐂 (unwrap M i j))
-              ≡ ⇓ (𝟙 {α = Matrix n n R}) i j
-        e i j =
-            Polynomial.eval-sub _ _ 𝟘
-            ∙ ap (λ x. Polynomial.eval 𝟘 (⇓ (𝟙 {α = Matrix n n (R [X])}) i j) - x)
-                (ap (Polynomial.eval 𝟘)
-                    (smul-eq-mul 𝐗 (𝐂 (unwrap M i j)) ∙ Polynomial.X-mul-C (unwrap M i j))
-                  ∙ Polynomial.eval-mul
-                  ∙ ap₂ ◌*◌ Polynomial.eval-C Polynomial.eval-X
-                  ∙ mul-zero (unwrap M i j))
-            ∙ sub-zero _
-            ∙ (or_elim (eq-or-ne i j) (λ h. rw (h, one_apply_eq, one_apply_eq) Polynomial.eval-one)
-                λ h. rw (one_apply_ne h, one_apply_ne h) Polynomial.eval-zero)
-
-    pub coeff-charpoly_rev-eq-neg-trace :
-        (M : Matrix n n R) → ⟦ Polynomial.coeff (charpoly_rev M) ⟧ 1 ≡ - trace M
-    unfolding Function.const charpoly_rev Polynomial.next_coeff
-    coeff-charpoly_rev-eq-neg-trace M = out_eq (
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ s. in_eq ((eq_iff_true_of_Subsingleton ⦃ssα = s⦄ _ _).1 tt))
-          λ nt.
-            or_elim (IsEmpty.or-Nonempty n)
-              (λ e. in_eq (
-                ap (λ p. ⟦ Polynomial.coeff {R = R} p ⟧ 1) (fun_ext⁻ (coe-det-IsEmpty ⦃empn = e⦄) _)
-                ∙ Polynomial.coeff-one
-                ∙ ite-eq_right {h = Nat.dec_eq 1 0} (λ h. omega nat_arith) {t = 𝟙}
-                ∙ sym (ap (λ x. - x) (trace-eq-zero_of_IsEmpty ⦃empn = e⦄ M) ∙ neg-zero)))
-              λ ne. in_eq (
-                sym (ap (λ p. ⟦ Polynomial.coeff p ⟧ 1) (reverse-charpoly M))
-                ∙ Polynomial.coeff-one-reverse _
-                ∙ ite-eq_right
-                    (λ h.
-                      Fintype.card-ne-zero ⦃neα = ne⦄
-                        (sym (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M) ∙ out_eq h))
-                    {t = 𝟘}
-                ∙ ap (λ d. ⟦ Polynomial.coeff (charpoly M) ⟧ (d - 1))
-                    (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)
-                ∙ sym (ap (λ x. - x) (trace-eq-neg-charpoly-coeff ⦃nen = ne⦄ M) ∙ neg-neg _)))
-
-    pub IsNilpotent-trace_of_IsNilpotent :
-        {M : Matrix n n R} (hM : IsNilpotent M) → IsNilpotent (trace M)
-    IsNilpotent-trace_of_IsNilpotent {M} hM =
-        or_elim (IsEmpty.or-Nonempty n)
-          (λ e. rw (trace-eq-zero_of_IsEmpty ⦃empn = e⦄ M) IsNilpotent.zero)
-          λ _. IsNilpotent.neg_iff.0 (
-            rw (← coeff-charpoly_rev-eq-neg-trace M) (
-              (Polynomial.IsUnit-iff_coeff-IsUnit-IsNilpotent.0
-                  (IsUnit.charpoly_rev_of_IsNilpotent hM)).1
-                1 one-ne-zero))
-
-    pub IsNilpotent-charpoly-sub-pow_of_IsNilpotent :
-        {M : Matrix n n R} (hM : IsNilpotent M) → IsNilpotent (charpoly M - 𝐗 ^ Fintype.card n)
-    unfolding Polynomial.reverse
-    IsNilpotent-charpoly-sub-pow_of_IsNilpotent {M} hM =
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ s.
-            IsNilpotent.of_Subsingleton
-              ⦃ssR = Subsingleton.intro λ a b. in_eq (Polynomial.ext λ m. out_eq (s.all_eq' _ _))⦄)
-          λ nt.
-            let hq : 𝟙 + 𝐗 * (charpoly_rev M /ₘ 𝐗) ≡ charpoly_rev M =
-              rw (Polynomial.mod_by_monic-X, eval-charpoly_rev, map-one Polynomial.C) at
-                (Polynomial.mod_by_monic-add-div (charpoly_rev M) 𝐗) in
-            let t : Path ℕ (Fintype.card n - Fintype.card n) 0 = omega nat_arith in
-            let aux : Polynomial.nat_degree (charpoly M - 𝐗 ^ Fintype.card n)
-                ≤ Polynomial.nat_degree (charpoly M) =
-              le_trans (Polynomial.nat_degree-sub-le _ _) (
-                rw (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M, Polynomial.nat_degree-X-pow ⦃ntR = nt⦄,
-                    max_self)
-                  (Std.le_refl _)) in
-            (Polynomial.IsNilpotent-reflect_iff aux).0 (
-              subst IsNilpotent
-                (sym (
-                  Polynomial.reflect-sub _ _ _
-                  ∙ ap₂ ◌-◌ (reverse-charpoly M) (
-                      Polynomial.reflect-monomial _ _
-                      ∙ ap (𝐗 ^◌) (
-                          Polynomial.rev_at-le (
-                            subst (λ d. Fintype.card n ≤ d)
-                              (sym (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)) (Std.le_refl _))
-                          ∙ ap (◌- Fintype.card n) (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)
-                          ∙ t)
-                      ∙ pow-zero 𝐗)
-                  ∙ sym (ap (◌- 𝟙) hq)
-                  ∙ add-sub_cancel_left 𝟙 _))
-                (Polynomial.IsNilpotent-X-mul_iff.1
-                  (Polynomial.IsUnit-iff'.0 (IsUnit.charpoly_rev_of_IsNilpotent hM)).1))
-
-    -- The determinant of the matrix obtained by replacing rows outside `s` with identity rows
-    -- equals the determinant of the principal submatrix indexed by `s`.
-    pub det-piecewise-one-eq-submatrix-det : (M : Matrix n n R) (s : Finset n)
-        → det (of· (Finset.piecewise s (row M) (row 𝟙)))
-          ≡ det {n = ↥ s} (submatrix M (λ a. a.0) λ a. a.0)
-    unfolding DFunLike.coe Equiv.refl Equiv.sum_compl Finset.piecewise from_blocks of row submatrix
-        Sum.elim
-    det-piecewise-one-eq-submatrix-det M s =
-        sym (det-submatrix-equiv_self ⦃ftn = _⦄ (Equiv.sum_compl (◌∈ᵖ s)) _)
-        ∙ ap (det ⦃ftn = _⦄) (ext h)
-        ∙ det-from_blocks-zero₂₁ ⦃ftn = fc⦄ _ _ _
-        ∙ rw det-one (mul-one _)
-      where
-        fc : Fintype (Subtype {α = n} λ a. ¬ᵖ (a ∈ᵖ s))
-        fc = Subtype.fintype _
-
-        h : (i j : Subtype {α = n} (◌∈ᵖ s) ⊎ Subtype {α = n} λ a. ¬ᵖ (a ∈ᵖ s))
-            → unwrap
-                (submatrix
-                  (of· (Finset.piecewise s (row M) (row 𝟙)))
-                  ⟦ Equiv.sum_compl {α = n} (◌∈ᵖ s) ⟧
-                  ⟦ Equiv.sum_compl {α = n} (◌∈ᵖ s) ⟧)
-                i j
-              ≡ unwrap
-                  (from_blocks
-                    (submatrix M (λ a. a.0) λ a. a.0)
-                    (submatrix M (λ a. a.0) λ a. a.0)
-                    𝟘 𝟙)
-                  i j
-        h (Sum.inl i) (Sum.inl j) = fun_ext⁻ (ite-eq_left {h = Finset.decidable_mem _ _} i.1) j.0
-        h (Sum.inl i) (Sum.inr j) = fun_ext⁻ (ite-eq_left {h = Finset.decidable_mem _ _} i.1) j.0
-        h (Sum.inr i) (Sum.inl j) =
-            fun_ext⁻ (ite-eq_right {h = Finset.decidable_mem _ _} (out_not i.1)) j.0
-            ∙ one_apply_ne λ q. out_not i.1 (rw q j.1)
-        h (Sum.inr i) (Sum.inr j) =
-            fun_ext⁻ (ite-eq_right {h = Finset.decidable_mem _ _} (out_not i.1)) j.0
-            ∙ or_elim (eq-or-ne i j) (λ e. rw (e, one_apply_eq j.0, one_apply_eq j))
-                λ e. rw (one_apply_ne λ q. e (Subtype.ext_iff.1 q), one_apply_ne e)
-
-    -- The k-th coefficient of `det (𝟙 + X • M)` equals the sum of all k×k principal minors of M.
-    -- This generalizes `coeff-det-one-add-X-smul-one` (the k = 1 case, which gives the trace)
-    -- and `det-eq-sign-charpoly-coeff` (the k = n case, which gives the determinant).
-    pub coeff-det-one-add-X-smul-eq-sum_minors : (M : Matrix n n R) (k : ℕ)
-        → ⟦ Polynomial.coeff (det (𝟙 + 𝐗 {R = R} • map M 𝐂◌)) ⟧ k
-          ≡ ∑∈
-              (Finset.powerset_card k Finset.univ)
-              λ (s : Finset n). det {n = ↥ s} (submatrix M (λ a. a.0) λ a. a.0)
-    unfolding DFunLike.coe Equiv.refl Finset.piecewise Matrix det diagonal map of row
-        RingHom.map_matrix
-    coeff-det-one-add-X-smul-eq-sum_minors M k =
-        rw (h1, Polynomial.finset_sum-coeff)
-          (simp (Polynomial.C-mul-X-pow-eq-monomial, Polynomial.coeff-monomial)
-            (sym (
-                Finset.sum-filter {s = Finset.univ} (λ (s : Finset n). ♯ s ≡ᵖ k)
-                  λ (s : Finset n).
-                    det (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙))))
-              ∙ Finset.sum_congr (Finset.univ-filter-card-eq n k)
-                  λ s _. det-piecewise-one-eq-submatrix-det M s))
-      where
-        h5 : (s : Finset n) → ∏ (λ (i : n). if i ∈ᵖ s then 𝐗 {R = R} else 𝟙) ≡ 𝐗 {R = R} ^ ♯ s
-        h5 s =
-            Finset.prod-ite-mem Finset.univ s (λ _. 𝐗 {R = R})
-            ∙ rw (Finset.univ-inter s) (Finset.prod-const (𝐗 {R = R}))
-
-        h3 : (s : Finset n) (i : n)
-            → Finset.piecewise s (row (𝐗 {R = R} • map M 𝐂◌)) (row 𝟙) i
-              ≡ (if i ∈ᵖ s then 𝐗 {R = R} else 𝟙) • Finset.piecewise s (row (map M 𝐂◌)) (row 𝟙) i
-        h3 s i =
-            by_em (El (i ∈ᵖ s))
-              (λ h.
-                ite-eq_left {h = Finset.decidable_mem i s} h
-                  {e = row (𝟙 {α = Matrix n n (R [X])}) i}
-                ∙ sym (
-                    ap₂ (λ (a : R [X]) (b : n → R [X]). a • b)
-                      (ite-eq_left {h = Finset.decidable_mem i s} h {e = 𝟙})
-                      (ite-eq_left {h = Finset.decidable_mem i s} h
-                        {e = row (𝟙 {α = Matrix n n (R [X])}) i})))
-              λ h.
-                ite-eq_right {h = Finset.decidable_mem i s} h {t = row (𝐗 {R = R} • map M 𝐂◌) i}
-                ∙ fun_ext (λ j. sym (one-mul {M = R [X]} _))
-                ∙ sym (
-                    ap₂ (λ (a : R [X]) (b : n → R [X]). a • b)
-                      (ite-eq_right {h = Finset.decidable_mem i s} h {t = 𝐗 {R = R}})
-                      (ite-eq_right {h = Finset.decidable_mem i s} h {t = row (map M 𝐂◌) i}))
-
-        hm : (s : Finset n)
-            → ⟦ of {m = n} {n = n} {α = R [X]} ⟧ (Finset.piecewise s (row (map M 𝐂◌)) (row 𝟙))
-              ≡ ⟦ RingHom.map_matrix {m = n} {α = R} {β = R [X]} Polynomial.C ⟧
-                  (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙)))
-        hm s = fun_ext λ i. fun_ext λ j.
-            by_em (El (i ∈ᵖ s))
-              (λ h.
-                fun_ext⁻
-                  (ite-eq_left {h = Finset.decidable_mem i s} h
-                    {e = row (𝟙 {α = Matrix n n (R [X])}) i})
-                  j
-                ∙ sym (
-                    ap (λ (x : n → R). 𝐂◌ (x j))
-                      (ite-eq_left {h = Finset.decidable_mem i s} h
-                        {e = row (𝟙 {α = Matrix n n R}) i})))
-              λ h.
-                fun_ext⁻ (ite-eq_right {h = Finset.decidable_mem i s} h {t = row (map M 𝐂◌) i}) j
-                ∙ sym (
-                    MonoidWithZeroHom.map-ite-one-zero {α = R} {β = R [X]} {F = R →+* R [X]}
-                      Polynomial.C (i ≡ᵖ j))
-                ∙ sym (
-                    ap (λ (x : n → R). 𝐂◌ (x j))
-                      (ite-eq_right {h = Finset.decidable_mem i s} h {t = row M i}))
-
-        h4 : (s : Finset n)
-            → det (⟦ of {m = n} {n = n} {α = R [X]} ⟧ (Finset.piecewise s (row (map M 𝐂◌)) (row 𝟙)))
-              ≡ 𝐂 det (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙)))
-        h4 s =
-            ap det (hm s)
-            ∙ sym (
-                RingHom.map-det Polynomial.C
-                  (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙))))
-
-        h2 : (s : Finset n)
-            → det (
-                ⟦ of {m = n} {n = n} {α = R [X]} ⟧
-                  (Finset.piecewise s (row (𝐗 {R = R} • map M 𝐂◌)) (row 𝟙)))
-              ≡ 𝐂 (det (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙))))
-                * 𝐗 {R = R} ^ ♯ s
-        h2 s =
-            ap (λ (m : n → n → R [X]). det (⟦ of {m = n} {n = n} {α = R [X]} ⟧ m)) (fun_ext (h3 s))
-            ∙ AlternatingMap.map-smul-univ (det_row_alternating {n = n} {R = R [X]})
-                (λ (i : n). if i ∈ᵖ s then 𝐗 {R = R} else 𝟙)
-                (Finset.piecewise s (row (map M 𝐂◌)) (row 𝟙))
-            ∙ ap₂ ◌*◌ (h5 s) (h4 s)
-            ∙ mul_comm _ _
-
-        h1 :
-            det (𝟙 + 𝐗 {R = R} • map M 𝐂◌)
-            ≡ ∑ λ (s : Finset n).
-              𝐂 (det (⟦ of {m = n} {n = n} {α = R} ⟧ (Finset.piecewise s (row M) (row 𝟙))))
-              * 𝐗 {R = R} ^ ♯ s
-        h1 =
-            ap det (add_comm 𝟙 (𝐗 {R = R} • map M 𝐂◌))
-            ∙ (AlternatingMap.map-add-univ (det_row_alternating {n = n} {R = R [X]})
-                  (row (𝐗 {R = R} • map M 𝐂◌)) (row 𝟙)
-                ∙ Finset.sum_congr refl λ s _. h2 s)
-
-    -- The coefficients of the characteristic polynomial are signed sums of principal minors.
-    -- Specifically, the (n-k)-th coefficient of the characteristic polynomial of M equals
-    -- `(- 𝟙) ^ k` times the sum of all k×k principal minors of M.
-    pub charpoly-coeff-eq-sum_minors : (M : Matrix n n R) (k : ℕ) (hk : k ≤ Fintype.card n)
-        → ⟦ Polynomial.coeff (charpoly M) ⟧ (Fintype.card n - k)
-          ≡ (- 𝟙) ^ k
-            * ∑∈
-                (Finset.powerset_card k Finset.univ)
-                λ (s : Finset n). det {n = ↥ s} (submatrix M (λ a. a.0) λ a. a.0)
-    unfolding DFunLike.coe Equiv.refl charpoly_rev of submatrix
-    charpoly-coeff-eq-sum_minors M k hk = out_eq (
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ s. in_eq ((eq_iff_true_of_Subsingleton ⦃ssα = s⦄ _ _).1 tt))
-          λ nt.
-            let hk' : k ≤ Polynomial.nat_degree (charpoly M) =
-              rw (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M) hk in
-            in_eq (
-              sym (
-                ap (λ i. ⟦ Polynomial.coeff (charpoly M) ⟧ i)
-                  (Polynomial.rev_at-le hk' ∙ ap (◌- k) (charpoly-nat_degree-eq-dim ⦃ntR = nt⦄ M)))
-              ∙ sym (Polynomial.coeff-reverse _ k)
-              ∙ ap (λ p. ⟦ Polynomial.coeff p ⟧ k)
-                  (reverse-charpoly M
-                    ∙ ap det (
-                        sub-eq-add-neg _ _
-                        ∙ ap (𝟙 +◌) (
-                            sym (smul-neg (𝐗 {R = R}) _)
-                            ∙ ap (𝐗 {R = R} •◌) (
-                                sym (
-                                  map-neg _
-                                    (mathlib.Algebra.Group.Hom.Defs.map-neg (Polynomial.C {R = R}))
-                                    M)))))
-              ∙ coeff-det-one-add-X-smul-eq-sum_minors (- M) k
-              ∙ Finset.sum_congr refl (λ s hs.
-                det-neg _
-                ∙ ap (λ j. (- 𝟙) ^ j * _) (Fintype.card-coe s ∙ (Finset.mem-powerset_card.0 hs).1))
-              ∙ sym (Finset.mul-sum _ _ _)))
-
+--
+--
+--
+--
+--   `Matrix.det (𝟙 + X • M)` equals the sum of all k×k principal minors of M.
+--   characteristic polynomial, up to sign.
+--   coefficient of the characteristic polynomial, where d is the dimension of the matrix.
+--   For a nonzero ring, this is the second-highest coefficient.
+--   over a nonzero ring is the dimension of the matrix
+--   polynomial as signed sums of principal minors.
+-- # Characteristic polynomials
+-- ## Main definitions
+-- - `Matrix.charpoly-coeff-eq-sum_minors` expresses the coefficients of the characteristic
+-- - `Matrix.charpoly-degree-eq-dim` proves that the degree of the characteristic polynomial
+-- - `Matrix.charpoly_rev` the reverse of the characteristic polynomial.
+-- - `Matrix.coeff-det-one-add-X-smul-eq-sum_minors` proves that the k-th coefficient of
+-- - `Matrix.det-eq-sign-charpoly-coeff` proves that the determinant is the constant term of the
+-- - `Matrix.reverse-charpoly` characterizes the reverse of the characteristic polynomial.
+-- - `Matrix.trace-eq-neg-charpoly-coeff` proves that the trace is the negative of the (d-1)th
+-- Authors: Aaron Anderson, Jalex Stark, Slava Naprienko
+-- Copyright (c) 2020 Aaron Anderson, Jalex Stark. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We give methods for computing coefficients of the characteristic polynomial.
 -- ── rulesets
+from mathlib.Algebra.Algebra.Basic use Algebra-to_smul_comm_class, Ring-to_int_algebra
+from mathlib.Algebra.Algebra.Defs use
+from mathlib.Algebra.Algebra.Equiv use
+from mathlib.Algebra.Algebra.Hom use
+from mathlib.Algebra.Algebra.NonUnitalHom use
+from mathlib.Algebra.Algebra.Operations use Submodule-has_pow, Submodule-idem_semiring
+from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
+from mathlib.Algebra.Arithmetic.FinLemmas use subsingleton_one as Fin-subsingleton_one
+from mathlib.Algebra.Arithmetic.FinPackage use linear_order_package
+from mathlib.Algebra.Arithmetic.FinPrelude use has_le
+from mathlib.Algebra.Arithmetic.Int use
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatCast use has_nat_cast as Nat-has_nat_cast, ℕ↑
+from mathlib.Algebra.Arithmetic.NatPrelude use
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∏∈, ∑∈, ∏◌, ∑◌
+from mathlib.Algebra.Divisibility.Basic use semigroup_dvd
+from mathlib.Algebra.Divisibility.Hom use map-dvd
+from mathlib.Algebra.Group.Action.Defs use
+from mathlib.Algebra.Group.Action.Pi use Function-has_smul
+from mathlib.Algebra.Group.Action.Units use Units-has_smul, Units-is_scalar_tower, Units-mul_action
+from mathlib.Algebra.Group.Basic use
+from mathlib.Algebra.Group.Defs use
+from mathlib.Algebra.Group.DivInvMonoid use
+from mathlib.Algebra.Group.Hom.Defs use
+from mathlib.Algebra.Group.Int.Defs use
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Nat.Defs use
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Algebra.Group.Subgroup.Defs use neg-mem_iff
+from mathlib.Algebra.Group.Submonoid.BigOperators use sum-mem
+from mathlib.Algebra.Group.Units.Defs use IsUnit, Units-coded, Units-group
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+from mathlib.Algebra.GroupWithZero.Action.Units use Units-smul_zero_class
+from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent
+from mathlib.Algebra.GroupWithZero.Defs use
+from mathlib.Algebra.GroupWithZero.Hom use
+from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
+from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module, neg-smul
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-coded, LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Module.LinearMap.Defs use
+from mathlib.Algebra.Module.NatInt use
+from mathlib.Algebra.Module.Pi use Pi-Function-has_module
+from mathlib.Algebra.Module.Submodule.Defs use
+from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
+from mathlib.Algebra.MonoidAlgebra.Defs use
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_add
+from mathlib.Algebra.Order.Group.Nat use
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
+from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_left_mono
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
+from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Polynomial.Basic use
+from mathlib.Algebra.Polynomial.Div use ◌%ₘ◌, ◌/ₘ◌
+from mathlib.Algebra.Polynomial.Laurent use ◌[T⁻¹]
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
+from mathlib.Algebra.Ring.Defs use
+from mathlib.Algebra.Ring.GeomSum use one-sub-dvd-one-sub-pow
+from mathlib.Algebra.Ring.Hom.Defs use
+from mathlib.Algebra.Ring.Int.Defs use Int-comm_semiring, Int-semiring
+from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one, Nat-char_zero
+from mathlib.Base.Codes use Bool-coded, V⁰-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Encode use the
+from mathlib.Base.Notation use
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Core.Data.Order.Lemmas use Std-lawful_beq
+from mathlib.Core.Data.Order.PackageFactories use
+from mathlib.Data.Fintype.Perm use Equiv-fintype
+from mathlib.Data.Fintype.Powerset use Finset-fintype
+from mathlib.Data.Fintype.Sum use Sum-fintype
+from mathlib.Data.Int.Cast.Defs use
+from mathlib.Data.Matrix.Basic use Matrix-algebra
+from mathlib.Data.Matrix.Diagonal use Matrix-one
+from mathlib.Data.Matrix.Mul use
+from mathlib.Data.Nat.Cast.Defs use
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.LinearAlgebra.Alternating.Basic use AlternatingMap-fun_like-coe
+from mathlib.LinearAlgebra.DFinsupp use DFinsupp-equiv_like_linear_equiv
+from mathlib.LinearAlgebra.Matrix.Defs use
+from mathlib.LinearAlgebra.Matrix.NonsingularInverse use Matrix-inv
+from mathlib.Order.Fin.Basic use Fin-partial_order
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.RingTheory.Ideal.Defs use Ideal
+from mathlib.RingTheory.Ideal.Operations use Ideal-non_unital_subring_class
+from mathlib.RingTheory.MatrixPolynomialAlgebra use
+from mathlib.RingTheory.NonUnitalSubring.Defs use NonUnitalSubringClass-to_neg_mem_class
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from std.Equiv use ◌≃◌
+mat_poly_equiv-eq-X-pow-sub-C {n} {K} k M = Polynomial.ext λ m.
+mod AlgEquiv where
+mod AlgHom where
+mod Equiv where
+mod Fin where
+mod Finset where
+mod Fintype where
+mod IsNilpotent where
+mod Nat where
+mod Ne where
+mod Pi where
+mod Polynomial where
+mod RingHom where
+mod Root where
+mod Submodule where
+mod Subtype where
+mod Sum where
+pub mat_poly_equiv-eq-X-pow-sub-C {ℓ κ} :
+pub mod Matrix where
+pub mod Matrix where
+pub mod Matrix where
 pub ruleset simps = (Matrix.charpoly-degree-eq-dim, Matrix.charpoly-nat_degree-eq-dim,
-    Matrix.coeff-charpoly_rev-eq-neg-trace, Matrix.eval-charpoly_rev)
+unfolding Matrix
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.GroupWithZero.Units.Basic.Ring
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
+use mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.Function
+use mathlib.Data.Int.Cast.Basic.Int
+use mathlib.LinearAlgebra.Alternating.Basic.AlternatingMap
+use mathlib.Logic.Function.Basic.Involutive
+use mathlib.RingTheory.Ideal.Operations.Ideal
+use mathlib.Tactic.Nontriviality.Core.Nontriviality

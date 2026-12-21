@@ -1,13 +1,13 @@
-error: this depends on itself, or on an item that has an error
- --> cycle.rt:6:21
-  |
-6 | #[thread_local(uses(SECOND))]
-  |                     ^^^^^^
 
-error: this depends on itself, or on an item that has an error
- --> cycle.rt:9:21
+
   |
-9 | #[thread_local(uses(FIRST))]
+  |
   |                     ^^^^^
-
+  |                     ^^^^^^
+ --> cycle.rt:6:21
+ --> cycle.rt:9:21
+6 | #[thread_local(uses(SECOND))]
+9 | #[thread_local(uses(FIRST))]
+error: this depends on itself, or on an item that has an error
+error: this depends on itself, or on an item that has an error
 found 2 errors

@@ -1,19 +1,9 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `SubgroupClass`.
 
-pub from mathlib.Algebra.Group.Subgroup.Defs use SubgroupClass
-pub from mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass use
+
     coe-div, coe-inclusion, coe-pow, coe-subtype, coe-zpow, div, encodes, has_zpow,
-    inclusion-inclusion, inclusion-mk, inclusion_right, inclusion_self, mere, mk, subset-union,
-    subtype-Injective, subtype-comp-inclusion, subtype_apply, to_comm_group, to_group
-unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass use inclusion, subtype
-pub from mathlib.Analysis.Normed.Group.Subgroup.SubgroupClass use
     coe-norm, normed_comm_group, normed_group, seminormed_comm_group, seminormed_group
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass.coe-inclusion,
+    inclusion-inclusion, inclusion-mk, inclusion_right, inclusion_self, mere, mk, subset-union,
     mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass.coe-subtype,
     mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass.inclusion-inclusion,
     mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass.inclusion-mk,
@@ -21,3 +11,13 @@ pub ruleset simps = (mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass.coe-inclu
     mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass.subtype-comp-inclusion,
     mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass.subtype_apply,
     mathlib.Analysis.Normed.Group.Subgroup.SubgroupClass.coe-norm)
+    subtype-Injective, subtype-comp-inclusion, subtype_apply, to_comm_group, to_group
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `SubgroupClass`.
+-- ── rulesets
+pub from mathlib.Algebra.Group.Subgroup.Defs use SubgroupClass
+pub from mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass use
+pub from mathlib.Analysis.Normed.Group.Subgroup.SubgroupClass use
+pub ruleset simps = (mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass.coe-inclusion,
+unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass use inclusion, subtype

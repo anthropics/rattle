@@ -1,20 +1,10 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
-from std.List use List, [], ◌∷◌
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
+  ("base::Bases::impl-Drop::drop", fallible_allocations),
   ("Declined::impl-Clone::clone", no_more),
   ("Declined::impl-PartialEq::eq", no_more),
-  ("Tables::impl-Drop::drop", no_more),
-  ("base::Bases::impl-Drop::drop", fallible_allocations),
   ("delay::Arrivals::impl-Clone::clone", no_more),
   ("delay::Link::impl-Clone::clone", no_more),
   ("encode::Encoded::impl-Drop::drop", fallible_allocations),
@@ -35,4 +25,14 @@ allowances = [
   ("plan::Plan::impl-Drop::drop", fallible_allocations),
   ("plan::Stance::impl-Clone::clone", no_more),
   ("rewrite::Place::impl-Clone::clone", no_more),
+  ("Tables::impl-Drop::drop", no_more),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

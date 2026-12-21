@@ -1,7 +1,51 @@
+
+
+
+
+        λ i. filled (Size-bits lane) (Bits.bit k i))
+      (Direction-shift (← readLowMask (Size-bits size) src) (Bits.toNat count) direction)
+      (MaskOp-apply (← readLowMask (Size-bits size) left) (← readLowMask (Size-bits size) right) op)
+      (← readLowMask (Size-bits (Size32Down-size half)) high)
+      +++ (← readLowMask (Size-bits (Size32Down-size half)) low))
+      Bits.ofLanes (Length-bits length) (Size-bits lane)
+  binary, kmov, knot, kortest, kshift, ktest, kunpck, maskToLanes, signsToMask, vpbroadcastmb2q,
+  k ← readMask src
+  let x = (← readLowMask (Size-bits size) left) ||| (← readLowMask (Size-bits size) right)
+  setTestFlags (← readLowMask (Size-bits size) left) (← readLowMask (Size-bits size) right)
+  setZeroCarry (x == 0 # Size-bits size) (x == Bits.allOnes (Size-bits size))
+  vpbroadcastmw2d,
+  writeLowMask dst
+  writeLowMask dst
+  writeLowMask dst (
+  writeMask dst (signBits (Size-bits lane) (← readVec (Length-bits length) src))
+  writeVec evex dst (
+  writeVec evex dst (replicate (Length-bits length) (Bits.zext 32 (← readLowMask 16 src)))
+  writeVec evex dst (replicate (Length-bits length) (Bits.zext 64 (← readLowMask 8 src)))
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
 -- Mask registers.
+-- Mirrors the Lean file of the same name.
+-- SPDX-License-Identifier: Apache-2.0
+MaskMove-run size (copy dst src) = do writeLowMask dst (← readLowMask (Size-bits size) src)
+MaskMove-run size (fromGpr dst src) = do writeLowMask dst (← readGpr size src)
+MaskMove-run size (fromMem dst src) = do writeLowMask dst (← readMem size src)
+MaskMove-run size (toGpr dst src) = do writeGprZx dst (← readLowMask (Size-bits size) src)
+MaskMove-run size (toMem dst src) = do writeMem size dst (← readLowMask (Size-bits size) src)
+readLowMask m k = do pure (Bits.zext m (← readMask k))
+run (binary op size dst left right) = do
+run (kmov size operands) = MaskMove-run size operands
+run (knot size dst src) = do writeLowMask dst (~~~ (← readLowMask (Size-bits size) src))
+run (kortest size left right) = do
+run (kshift direction size dst src count) = do
+run (ktest size left right) = do
+run (kunpck half dst high low) = do
+run (maskToLanes lane length dst src) = do
+run (signsToMask lane length dst src) = do
+run (vpbroadcastmb2q length dst src) = do
+run (vpbroadcastmw2d length dst src) = do
+unfoldable pub MaskMove-run : (size : Size) → MaskMove → Sem Unit
+unfoldable pub readLowMask : (m : Nat) (k : KReg) → Sem (Bits m)
+unfoldable pub run : Opmask → Sem Unit
+unfoldable pub writeLowMask : {n : Nat} (k : KReg) (x : Bits n) → Sem Unit
 use X86.Arith.Packed.{MaskOp-apply, filled, signBits}
 use X86.Arith.Shuffle.{Direction-shift, replicate}
 use X86.Base.Bits
@@ -15,53 +59,9 @@ use X86.Insn.Simd.VecOperand.{readVec, writeVec}
 use X86.Sem.Sem.{Sem, pure, ◌>>=◌}
 use X86.State.Regs.{KReg}
 use X86.Syntax.Operand.Encoding.{evex}
-use X86.Syntax.Simd.{MaskMove, Opmask}
 use X86.Syntax.Simd.MaskMove.{copy, fromGpr, fromMem, toGpr, toMem}
 use X86.Syntax.Simd.Opmask.{
-  binary, kmov, knot, kortest, kshift, ktest, kunpck, maskToLanes, signsToMask, vpbroadcastmb2q,
-  vpbroadcastmw2d,
-}
+use X86.Syntax.Simd.{MaskMove, Opmask}
 use X86.Syntax.VecShape.{Length-bits}
-
-unfoldable pub readLowMask : (m : Nat) (k : KReg) → Sem (Bits m)
-readLowMask m k = do pure (Bits.zext m (← readMask k))
-
-unfoldable pub writeLowMask : {n : Nat} (k : KReg) (x : Bits n) → Sem Unit
 writeLowMask k x = writeMask k (Bits.zext 64 x)
-
-unfoldable pub MaskMove-run : (size : Size) → MaskMove → Sem Unit
-MaskMove-run size (copy dst src) = do writeLowMask dst (← readLowMask (Size-bits size) src)
-MaskMove-run size (fromGpr dst src) = do writeLowMask dst (← readGpr size src)
-MaskMove-run size (toGpr dst src) = do writeGprZx dst (← readLowMask (Size-bits size) src)
-MaskMove-run size (fromMem dst src) = do writeLowMask dst (← readMem size src)
-MaskMove-run size (toMem dst src) = do writeMem size dst (← readLowMask (Size-bits size) src)
-
-unfoldable pub run : Opmask → Sem Unit
-run (kmov size operands) = MaskMove-run size operands
-run (binary op size dst left right) = do
-  writeLowMask dst
-      (MaskOp-apply (← readLowMask (Size-bits size) left) (← readLowMask (Size-bits size) right) op)
-run (knot size dst src) = do writeLowMask dst (~~~ (← readLowMask (Size-bits size) src))
-run (kshift direction size dst src count) = do
-  writeLowMask dst
-      (Direction-shift (← readLowMask (Size-bits size) src) (Bits.toNat count) direction)
-run (kunpck half dst high low) = do
-  writeLowMask dst (
-      (← readLowMask (Size-bits (Size32Down-size half)) high)
-      +++ (← readLowMask (Size-bits (Size32Down-size half)) low))
-run (ktest size left right) = do
-  setTestFlags (← readLowMask (Size-bits size) left) (← readLowMask (Size-bits size) right)
-run (kortest size left right) = do
-  let x = (← readLowMask (Size-bits size) left) ||| (← readLowMask (Size-bits size) right)
-  setZeroCarry (x == 0 # Size-bits size) (x == Bits.allOnes (Size-bits size))
-run (signsToMask lane length dst src) = do
-  writeMask dst (signBits (Size-bits lane) (← readVec (Length-bits length) src))
-run (maskToLanes lane length dst src) = do
-  k ← readMask src
-  writeVec evex dst (
-      Bits.ofLanes (Length-bits length) (Size-bits lane)
-        λ i. filled (Size-bits lane) (Bits.bit k i))
-run (vpbroadcastmb2q length dst src) = do
-  writeVec evex dst (replicate (Length-bits length) (Bits.zext 64 (← readLowMask 8 src)))
-run (vpbroadcastmw2d length dst src) = do
-  writeVec evex dst (replicate (Length-bits length) (Bits.zext 32 (← readLowMask 16 src)))
+}

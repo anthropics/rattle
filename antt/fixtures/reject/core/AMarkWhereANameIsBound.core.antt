@@ -1,9 +1,9 @@
--- expect: reject [Parse]
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- source: docs/listing.md ("What a name means in core text"): no marked name may stand where a name is bound
-data B : Type 0 where
-  tt : B
 
+  tt : B
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [Parse]
+-- source: docs/listing.md ("What a name means in core text"): no marked name may stand where a name is bound
+-- SPDX-License-Identifier: Apache-2.0
+data B : Type 0 where
 t : B → B
 t = λ x@1. tt

@@ -1,11 +1,79 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- The kernel as a specification. It must restart a fault on a promised page, `pin` a buffer before
+
+
+
+
+
+
+
+
+    AddressSpace.MayMap (K.space x) kind (Bits.toNat la) a × (K.unpromised x kind la ≡ unspecified)
+    {I : Interface} {κ : Type 0} (K : Kernel I κ) (x : κ) (kind : AccessKind) (la : U64) (a : PAddr)
+    → Type 0
+  -- A load may find anything in the frame while no promised access reaches it.
+  -- From the registers with which user code would go on to those with which it does.
+  -- It is new, and was made by the request `fork`.
+  -- It is sure to fault.
+  -- It may fault or succeed.
+  -- Pages outside the space that only requests of the kernel may use.
+  -- The bytes that it must find in memory, and those it leaves.
+  -- The model makes it fault, and the kernel does its work, though processors may allow it.
+  -- The state as the thread sees it.
+  -- The states that it may leave. There are none if the state is not as the act says.
+  -- The thread has a signal to take, or acts so.
+  -- The thread uses tile data without a fault. With `none`, each instruction may find either.
+  -- The ways to load the next program of a thread.
+  emulated : Unpromised
+  fault : (e : Exception) → KernelEntry
+  faults : Unpromised
+  forked : KernelEntry
+  interrupt : KernelEntry
+  pub ahead : κ → AddressSpace
+  pub contents : Contents
+  pub effectOf : κ → I.Act → ActionEffect κ
+  pub enter : (thread : Nat) → UserRegs → KernelEntry → KernelProg I κ UserRegs
+  pub firstFrame : Nat
+  pub forgets : κ → (frame : Nat) → Bool
+  pub frames : Nat
+  pub hasTiles : κ → (thread : Nat) → Option Bool
+  pub Loads : κ → (thread : Nat) → I.Program → NewImage κ → Type 0
+  pub next : List κ
+  pub reads : Bytes
+  pub regs : UserRegs
+  pub signalPending : κ → (thread : Nat) → Bool
+  pub space : κ → AddressSpace
+  pub state : κ
+  pub unpromised : κ → AccessKind → U64 → Unpromised
+  pub viewOf : (thread : Nat) → κ → κ
+  pub writes : Bytes
+  signal : KernelEntry
+  syscall : KernelEntry
+  unspecified : Unpromised
+-- A kernel with state `κ`. All but `viewOf` and `effectOf` take the state as a thread sees it.
+-- A loaded program. The first `frames` frames of `contents` go to those from `firstFrame` on.
 -- a wide `store`, lose the registers that a stay in a real kernel loses, and `drain` before others
--- rely on its stores. Each thread must belong to one process, `viewOf` may only rearrange the
--- state, and `fork` and `exec` may fill only unused frames. A page `ahead` has a frame of its own,
+-- An `unspecified` access may reach byte `a`.
 -- and keeps it if use brings it in. A new thread gets an index never used before, so any limit
+-- Copyright 2026 Anthropic PBC
 -- on threads is in the kernel's own state.
+-- rely on its stores. Each thread must belong to one process, `viewOf` may only rearrange the
+-- SPDX-License-Identifier: Apache-2.0
+-- state, and `fork` and `exec` may fill only unused frames. A page `ahead` has a frame of its own,
+-- The kernel as a specification. It must restart a fault on a promised page, `pin` a buffer before
+-- What an act of the world does.
+-- What becomes of an access that the space does not promise.
+-- What the requests of the kernel may use.
+-- Why a thread enters the kernel.
+abbrev pub MayReach :
+eqUnpromised = ofDiscrete hlevel
+instance abbrev pub eqUnpromised : DecidableEq Unpromised
+MayReach K x kind la a =
+pub data KernelEntry : Type 0 where
+pub data Unpromised : Type 0 where
+pub record ActionEffect (κ : Type 0) : Type 0 where
+pub record Kernel (I : Interface) (κ : Type 0) : Type 1 where
+pub record NewImage (κ : Type 0) : Type 0 where
+reach K x = Table.ofFn λ page. Option.or (Table.get (K.space x) page) (Table.get (K.ahead x) page)
+unfoldable pub reach : {I : Interface} {κ : Type 0} (K : Kernel I κ) (x : κ) → AddressSpace
 use X86.Base.Address.{Bytes, Contents, PAddr}
 use X86.Base.Bits
 use X86.Base.Table
@@ -18,71 +86,3 @@ use X86User.Machine.AddressSpace
 use X86User.Machine.AddressSpace.{AddressSpace}
 use X86User.Machine.Interface.{Interface, U64}
 use X86User.Machine.KernelProg.{KernelProg}
-
--- What becomes of an access that the space does not promise.
-pub data Unpromised : Type 0 where
-  -- It is sure to fault.
-  faults : Unpromised
-  -- The model makes it fault, and the kernel does its work, though processors may allow it.
-  emulated : Unpromised
-  -- It may fault or succeed.
-  unspecified : Unpromised
-
-instance abbrev pub eqUnpromised : DecidableEq Unpromised
-eqUnpromised = ofDiscrete hlevel
-
--- Why a thread enters the kernel.
-pub data KernelEntry : Type 0 where
-  syscall : KernelEntry
-  fault : (e : Exception) → KernelEntry
-  interrupt : KernelEntry
-  signal : KernelEntry
-  -- It is new, and was made by the request `fork`.
-  forked : KernelEntry
-
--- What an act of the world does.
-pub record ActionEffect (κ : Type 0) : Type 0 where
-  -- The bytes that it must find in memory, and those it leaves.
-  pub reads : Bytes
-  pub writes : Bytes
-  -- The states that it may leave. There are none if the state is not as the act says.
-  pub next : List κ
-
--- A loaded program. The first `frames` frames of `contents` go to those from `firstFrame` on.
-pub record NewImage (κ : Type 0) : Type 0 where
-  pub state : κ
-  pub regs : UserRegs
-  pub firstFrame : Nat
-  pub frames : Nat
-  pub contents : Contents
-
--- A kernel with state `κ`. All but `viewOf` and `effectOf` take the state as a thread sees it.
-pub record Kernel (I : Interface) (κ : Type 0) : Type 1 where
-  -- The state as the thread sees it.
-  pub viewOf : (thread : Nat) → κ → κ
-  pub space : κ → AddressSpace
-  -- Pages outside the space that only requests of the kernel may use.
-  pub ahead : κ → AddressSpace
-  pub unpromised : κ → AccessKind → U64 → Unpromised
-  -- A load may find anything in the frame while no promised access reaches it.
-  pub forgets : κ → (frame : Nat) → Bool
-  -- From the registers with which user code would go on to those with which it does.
-  pub enter : (thread : Nat) → UserRegs → KernelEntry → KernelProg I κ UserRegs
-  -- The thread has a signal to take, or acts so.
-  pub signalPending : κ → (thread : Nat) → Bool
-  -- The thread uses tile data without a fault. With `none`, each instruction may find either.
-  pub hasTiles : κ → (thread : Nat) → Option Bool
-  pub effectOf : κ → I.Act → ActionEffect κ
-  -- The ways to load the next program of a thread.
-  pub Loads : κ → (thread : Nat) → I.Program → NewImage κ → Type 0
-
--- What the requests of the kernel may use.
-unfoldable pub reach : {I : Interface} {κ : Type 0} (K : Kernel I κ) (x : κ) → AddressSpace
-reach K x = Table.ofFn λ page. Option.or (Table.get (K.space x) page) (Table.get (K.ahead x) page)
-
--- An `unspecified` access may reach byte `a`.
-abbrev pub MayReach :
-    {I : Interface} {κ : Type 0} (K : Kernel I κ) (x : κ) (kind : AccessKind) (la : U64) (a : PAddr)
-    → Type 0
-MayReach K x kind la a =
-    AddressSpace.MayMap (K.space x) kind (Bits.toNat la) a × (K.unpromised x kind la ≡ unspecified)

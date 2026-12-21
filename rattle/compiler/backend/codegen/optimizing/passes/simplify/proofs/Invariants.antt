@@ -1,31 +1,7 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Values
-pub mod Motion
-pub mod Cleanup
-pub mod Branches
-pub mod Walk
-pub mod Unroll
-pub mod Steps
-pub mod Stages
-pub mod Ssa
-pub mod Sink
-pub mod Pool
-pub mod Mates
-pub mod Edit
-pub mod Diamonds
-pub mod Descent
-pub mod Blocks
-pub mod Analyses
-pub from Rattle.simplify.crate.invariants.Analyses {𝓁} use
     analyses-impl-Analyses-has_loop, analyses-impl-Analyses-next_in, analyses-marks-clear,
     analyses-spans-impl-Spans-fill, analyses-spans-last_before
-pub from Rattle.simplify.crate.invariants.Blocks {𝓁} use
     blocks-all_nops, blocks-input_in, blocks-only_moves, blocks-past_write, blocks-write_memory
-pub from Rattle.simplify.crate.invariants.Branches {𝓁} use
     branches-chains-spare, branches-copies-blocks_to_return, branches-copies-copy_all,
     branches-copies-copy_head, branches-copies-copy_onto_edge, branches-copies-end_unreached,
     branches-copies-finds_load, branches-copies-has_return_after_call, branches-copies-insert_exits,
@@ -73,7 +49,6 @@ pub from Rattle.simplify.crate.invariants.Branches {𝓁} use
     branches-spans-is_veiled, branches-spans-join_all, branches-spans-key_of,
     branches-spans-moves_briefly, branches-spans-next_code, branches-spans-same_code,
     branches-ties-comes_to, branches-ties-meet, branches-ties-stops_unordered, branches-ties-work_in
-pub from Rattle.simplify.crate.invariants.Cleanup {𝓁} use
     cleanup-blank-are_alone, cleanup-blank-claim_rows, cleanup-blank-fill, cleanup-blank-fill_block,
     cleanup-blank-has_any, cleanup-blank-holds, cleanup-blank-owns_rows, cleanup-blank-store_of,
     cleanup-blank-stores_blank, cleanup-blank-wait_for_none, cleanup-classes-follows_lanes,
@@ -99,8 +74,6 @@ pub from Rattle.simplify.crate.invariants.Cleanup {𝓁} use
     cleanup-stores-origin, cleanup-stores-parts_words_in_loop, cleanup-tidy-apart_from,
     cleanup-tidy-chain, cleanup-tidy-forget, cleanup-tidy-name_chains, cleanup-tidy-past_empty,
     cleanup-tidy-relabeled, cleanup-tidy-shorten, cleanup-tidy-switch, cleanup-tidy-tidy
-pub from Rattle.simplify.crate.invariants.Descent {𝓁} use shallow-descent-Descent-is_parametric
-pub from Rattle.simplify.crate.invariants.Diamonds {𝓁} use
     diamonds-bounds-bounds_value, diamonds-bounds-brings, diamonds-bounds-gives_bit,
     diamonds-bounds-gives_bound, diamonds-bounds-gives_floor, diamonds-bounds-gives_one_number,
     diamonds-bounds-is_held, diamonds-bounds-joins_value, diamonds-bounds-meets_difference,
@@ -149,11 +122,9 @@ pub from Rattle.simplify.crate.invariants.Diamonds {𝓁} use
     diamonds-states-sets_where_kept, diamonds-worth-moves_place, diamonds-worth-picks_extreme,
     diamonds-worth-picks_float, diamonds-worth-picks_pair, diamonds-worth-picks_register,
     diamonds-worth-swaps
-pub from Rattle.simplify.crate.invariants.Edit {𝓁} use
     edit-begin, edit-copy, edit-copy_insts, edit-copy_operands, edit-copy_results, edit-name_blocks,
     edit-renamed_operands, edit-replace_blocks, edit-replace_cases, edit-replace_classes,
     edit-replace_insts, edit-replace_operands, edit-replace_results
-pub from Rattle.simplify.crate.invariants.Mates {𝓁} use
     mates-copied-impl-Tables-has_copy, mates-copied-impl-Tables-has_neighbor,
     mates-copied-impl-Tables-is_stored_from_lanes, mates-copied-impl-Tables-is_stored_in_part,
     mates-copied-impl-Tables-note_lent, mates-copied-impl-Tables-note_pairs,
@@ -172,7 +143,6 @@ pub from Rattle.simplify.crate.invariants.Mates {𝓁} use
     mates-write-enter, mates-write-enter_row, mates-write-function, mates-write-has_low_move,
     mates-write-mate_move, mates-write-propose_built, mates-write-propose_kept,
     mates-write-write_block, mates-write-write_plain
-pub from Rattle.simplify.crate.invariants.Motion {𝓁} use
     motion-carried-ends_with, motion-carried-impl-Plans-clear, motion-carried-impl-Plans-clear_from,
     motion-carried-is_short_copy, motion-carried-is_stored, motion-carried-kept_before,
     motion-carried-load_in, motion-carried-move_loads, motion-carried-shared-follows_part,
@@ -296,10 +266,8 @@ pub from Rattle.simplify.crate.invariants.Motion {𝓁} use
     motion-versions-write-impl-Copy-test_early, motion-versions-write-name_arms,
     motion-versions-write-name_set, motion-versions-write-name_slow,
     motion-versions-write-put_facts, motion-versions-write-write_one
-pub from Rattle.simplify.crate.invariants.Pool {𝓁} use
     pool-add_registers, pool-block, pool-carry-agrees, pool-carry-hands_on,
     pool-carry-impl-Tables-root, pool-find_one, pool-find_two, pool-write_by
-pub from Rattle.simplify.crate.invariants.Sink {𝓁} use
     sink-above_both, sink-check-are_fresh, sink-check-block_holds, sink-check-hands_on,
     sink-check-holds, sink-check-is_empty, sink-check-is_listed, sink-check-pass,
     sink-check-share_none, sink-child_towards, sink-count_edges, sink-count_entries,
@@ -372,10 +340,10 @@ pub from Rattle.simplify.crate.invariants.Sink {𝓁} use
     sink-packs-late-impl-Tables-delay_rows, sink-packs-late-impl-Tables-flush,
     sink-packs-late-impl-Tables-raise_above, sink-packs-late-impl-Tables-raise_loads,
     sink-packs-late-impl-Waiting-may_pass, sink-packs-late-may_rise, sink-packs-movable_rows,
-    sink-packs-order-impl-Tables-awaited, sink-packs-order-impl-Tables-is_ready,
     sink-packs-order-impl-crate-sink-packs-Tables-arrange,
     sink-packs-order-impl-crate-sink-packs-Tables-awaited,
     sink-packs-order-impl-crate-sink-packs-Tables-place_if_ready, sink-packs-pack,
+    sink-packs-order-impl-Tables-awaited, sink-packs-order-impl-Tables-is_ready,
     sink-packs-search-impl-Tables-add_pack, sink-packs-search-impl-Tables-are_alike,
     sink-packs-search-impl-Tables-beside, sink-packs-search-impl-Tables-count_uses,
     sink-packs-search-impl-Tables-depths, sink-packs-search-impl-Tables-drop_costly,
@@ -398,7 +366,6 @@ pub from Rattle.simplify.crate.invariants.Sink {𝓁} use
     sink-steps-impl-Tables-note_read, sink-steps-impl-Tables-note_reads,
     sink-steps-impl-Tables-rebuild, sink-steps-impl-Tables-reset, sink-steps-impl-Tables-search,
     sink-steps-impl-Tables-write_due, sink-steps-sink
-pub from Rattle.simplify.crate.invariants.Ssa {𝓁} use
     ssa-build, ssa-check-are_written, ssa-check-begin, ssa-check-block_is_ssa, ssa-check-climb,
     ssa-check-edges_fit, ssa-check-holds, ssa-check-is_tree, ssa-check-write_all,
     ssa-check-writes_phis, ssa-dominated-dominated, ssa-dominated-fill_entries,
@@ -411,16 +378,13 @@ pub from Rattle.simplify.crate.invariants.Ssa {𝓁} use
     ssa-steady-impl-Marks-clear, ssa-steady-impl-Marks-pass_params, ssa-steady-propose,
     ssa-trivial-drop_phis, ssa-trivial-note_inputs, ssa-trivial-propose_kept, ssa-trivial-search,
     ssa-trivial-write_block
-pub from Rattle.simplify.crate.invariants.Stages {𝓁} use
     stages-carrying-raise_common, stages-lookups-drop_levels, stages-maps-flatten_map_loops,
     stages-part_asked_twice, stages-shaping-split_by_states, stages-sharing-add_all_lows,
     stages-sharing-share_words, stages-threading-thread_rounds, stages-widening-optimize_loops,
     stages-widening-unroll_fully
-pub from Rattle.simplify.crate.invariants.Steps {𝓁} use
     steps-moving-delay_lines, steps-moving-sink_lines, steps-numbering-number_with_less,
     steps-reshaping-add_rooms, steps-reshaping-part_copies, steps-reshaping-unswitch_loops,
     steps-round-flatten_unrolled, steps-runs-add_rooms, steps-start_copy, steps-tidying-part_entries
-pub from Rattle.simplify.crate.invariants.Unroll {𝓁} use
     unroll-add_fronts, unroll-add_limits, unroll-add_steps, unroll-chains-has_chained_loop,
     unroll-chains-is_chain, unroll-chains-is_long_way, unroll-chains-stores_narrow_lanes,
     unroll-copying-copy_bodies, unroll-copying-copy_body, unroll-copying-copy_loops,
@@ -482,13 +446,11 @@ pub from Rattle.simplify.crate.invariants.Unroll {𝓁} use
     unroll-waiting-stores_byte, unroll-waiting-stores_bytes_around, unroll-waiting-stores_item,
     unroll-waiting-stores_items, unroll-waiting-test_above, unroll-waiting-touches_of,
     unroll-ways-usual
-pub from Rattle.simplify.crate.invariants.Values {𝓁} use
     values-eval-deposited, values-eval-extracted, values-eval-reversed, values-ranges-begin,
     values-ranges-claim, values-ranges-claim_less, values-ranges-claim_nothing,
     values-ranges-feed_phis, values-ranges-finds_constant_phi,
     values-ranges-impl-Ranges-has_constant_phi, values-ranges-impl-Ranges-may_find_constant,
     values-ranges-open_ways, values-ranges-search, values-ranges-step_values, values-ranges-sweep
-pub from Rattle.simplify.crate.invariants.Walk {𝓁} use
     walk-bytes-fields-is_field, walk-bytes-fields-passes_join, walk-bytes-has_reversed_neighbor,
     walk-bytes-impl-Join-in_memory, walk-bytes-impl-Join-in_word,
     walk-bytes-masks-gather-before_last, walk-bytes-masks-gather-impl-Side-lies_from,
@@ -566,3 +528,41 @@ pub from Rattle.simplify.crate.invariants.Walk {𝓁} use
     walk-threading-aims_fill, walk-threading-evaluating-evaluate, walk-threading-restore,
     walk-threading-try_edges, walk-threading-worth_copying, walk-walk, walk-walk_block,
     walk-words-drained-is_total, walk-words-signed-by_number, walk-words-signed-stays_whole
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+pub from Rattle.simplify.crate.invariants.Analyses {𝓁} use
+pub from Rattle.simplify.crate.invariants.Blocks {𝓁} use
+pub from Rattle.simplify.crate.invariants.Branches {𝓁} use
+pub from Rattle.simplify.crate.invariants.Cleanup {𝓁} use
+pub from Rattle.simplify.crate.invariants.Descent {𝓁} use shallow-descent-Descent-is_parametric
+pub from Rattle.simplify.crate.invariants.Diamonds {𝓁} use
+pub from Rattle.simplify.crate.invariants.Edit {𝓁} use
+pub from Rattle.simplify.crate.invariants.Mates {𝓁} use
+pub from Rattle.simplify.crate.invariants.Motion {𝓁} use
+pub from Rattle.simplify.crate.invariants.Pool {𝓁} use
+pub from Rattle.simplify.crate.invariants.Sink {𝓁} use
+pub from Rattle.simplify.crate.invariants.Ssa {𝓁} use
+pub from Rattle.simplify.crate.invariants.Stages {𝓁} use
+pub from Rattle.simplify.crate.invariants.Steps {𝓁} use
+pub from Rattle.simplify.crate.invariants.Unroll {𝓁} use
+pub from Rattle.simplify.crate.invariants.Values {𝓁} use
+pub from Rattle.simplify.crate.invariants.Walk {𝓁} use
+pub mod Analyses
+pub mod Blocks
+pub mod Branches
+pub mod Cleanup
+pub mod Descent
+pub mod Diamonds
+pub mod Edit
+pub mod Mates
+pub mod Motion
+pub mod Pool
+pub mod Sink
+pub mod Ssa
+pub mod Stages
+pub mod Steps
+pub mod Unroll
+pub mod Values
+pub mod Walk

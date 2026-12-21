@@ -1,1146 +1,1146 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Continuous partition of unity
---
--- In this file we define `PartitionOfUnity ι X s` to be a continuous partition of unity on `s`
--- indexed by `ι`. More precisely, `f : PartitionOfUnity ι X s` is a collection of continuous
--- functions `f i : X →ᶜ ℝ`, `i : ι`, such that
---
--- * the supports of `f i` form a locally finite family of sets;
--- * each `f i` is nonnegative;
--- * `∑ᶠ (λ i. f i x) ≡ 𝟙` for all `x ∈ s`;
--- * `∑ᶠ (λ i. f i x) ≤ 𝟙` for all `x : X`.
---
--- In the case `s ≡ Set.univ` the last assumption follows from the previous one but it is convenient
--- to have this assumption in the case `s ≢ Set.univ`.
---
--- We also define a bump function covering, `BumpCovering ι X s`, to be a collection of functions
--- `f i : X →ᶜ ℝ`, `i : ι`, such that
---
--- * the supports of `f i` form a locally finite family of sets;
--- * each `f i` is nonnegative;
--- * for each `x ∈ s` there exists `i : ι` such that `f i y ≡ 𝟙` in a neighborhood of `x`.
---
--- The term is motivated by the smooth case.
---
--- If `f` is a bump function covering indexed by a linearly ordered type, then g i x = f i x · ∏_{j
--- < i} (1 - f j x) is a partition of unity, see `BumpCovering.to_partition_of_unity`. Note that
--- only finitely many terms `𝟙 - f j x` are not equal to one, so this product is well-defined.
---
--- Note that g i x = ∏_{j < i} (1 - f j x) - ∏_{j ≤ i} (1 - f j x), so most terms in the sum
--- `∑ᶠ λ i. g i x` cancel, and we get `∑ᶠ (λ i. g i x) ≡ 𝟙 - ∏ᶠ λ i. (𝟙 - f i x)`, and the latter
--- product equals zero because one of `f i x` is equal to one.
---
--- We say that a partition of unity or a bump function covering `f` is *subordinate* to a family of
--- sets `U i`, `i : ι`, if the closure of the support of each `f i` is included in `U i`. We use
--- Urysohn's Lemma to prove that a locally finite open covering of a normal topological space admits
--- a subordinate bump function covering (hence, a subordinate partition of unity), see
--- `BumpCovering.exists_IsSubordinate_of_LocallyFinite`. If `X` is a paracompact space, then any
--- open covering admits a locally finite refinement, hence it admits a subordinate bump function
--- covering and a subordinate partition of unity, see `BumpCovering.exists_IsSubordinate`.
---
--- We also provide two slightly more general versions of these lemmas,
--- `BumpCovering.exists_IsSubordinate_of_LocallyFinite_of_prop` and
--- `BumpCovering.exists_IsSubordinate_of_prop`, to be used later in the construction of a smooth
--- partition of unity.
---
--- ## Implementation notes
---
--- Most (if not all) books only define a partition of unity of the whole space. However, quite a few
--- proofs only deal with `f i` such that `tsupport (f i)` meets a specific closed subset, and
--- it is easier to formalize these proofs if we don't have other functions right away.
---
--- We use `WellOrderingRel j i` instead of `j < i` in the definition of
--- `BumpCovering.to_partition_of_unity` to avoid a `LinearOrder ι` assumption. While
--- `WellOrderingRel j i` is a well order, not only a strict linear order, we never use this
--- property.
---
--- ## Tags
---
--- partition of unity, bump function, Urysohn's lemma, normal space, paracompact space
 
-from mathlib.Algebra.BigOperators.Finprod use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                              ∧ᵖ (EqOnᵖ ⟦ f ⟧ 𝟙 (W i) ∧ᵖ ∀ᵖ λ x. ⟦ f ⟧ x ∈ᵖ Set.Icc 𝟘ℝ 𝟙))) =
+                            (in_and (EqOn.mono subset-closure t) (in_all u)))) in
+                          (IsOpen.mem-nhds (hWo i) hi));
+                          in_and (Function.support-subset_iff'.1 (dec r))
+                          λ x y h. not-not.1 (Set.Subset.unfold (m i) x y) (dec h)))
+                          ∧ᵖ (Function.support ⟦ f ⟧ ≤ᵖ V i
+                          ∧ᵖ ∀ᵖ λ (x : X). ⟦ f ⟧ x ∈ᵖ Set.Icc 𝟘ℝ 𝟙)) in
+                          ⟪ p ⟦ f ⟧ ⟫
+                        EqOn.EventuallyEq-of_mem (EqOn.mono subset-closure (c i ⬝₁ ⬝₁ ⬝₀))
+                        in_and (prf q) (
+                        in_ex i (EqOn.EventuallyEq-of_mem (c i ⬝₁ ⬝₁ ⬝₀) (IsOpen.mem-nhds (k i) z));
+                        Set.Disjoint.right.1
+                        λ x hx h. not-not.1 (Set.Subset.unfold (hWV i) x hx) (dec h)))
+                        ∃ᵖ λ (f : X →ᶜ ℝ).
+                      (closure_mono (c i ⬝₁ ⬝₀))))) ∣₁
+                      (dec (Set.Nonempty.fold (∣ (y, dec (in_and (enc hj) hyU)) ∣₁))))))) ∣₁
+                      (h01 _ _ (IsClosed.compl_iff.1 (b i)) (n i) (
+                      in_ex f (in_and (prf h1) (in_and h2 (in_and h3 (in_all h4)))) in
+                      LocallyFinite.subset hf λ i. Set.Subset.trans (hsupp i) (hVU' i);
+                      obtain (Set.mem-i_union.0 (Set.Subset.unfold g x y)) λ i z.
+                      obtain (Set.mem-i_union.0 (Set.Subset.unfold hsW x hx)) λ i hi. in_ex i (
+                      Set.Disjoint.right.1
+                      λ f (q, (r, (t, u))). in_ex f (
+                      λ x. (rw Set.mem-singleton_iffᵖ at hx) (in_eq x),
+                      ∧ᵖ (EqOnᵖ ⟦ f ⟧ 𝟙 (closure (W i))
+                    (h01 (V i ᶜ) (closure (W i)) (IsClosed.compl_iff.1 (hVo i)) IsClosed.closure (
+                    (Set.Finite.mem-to_finset hf).1
+                    Function.support-zero, Set.not_mem-emptyᵖ)))
+                    IsCompact.of_IsClosed-subset (e i) IsClosed.closure
+                    obtain
+                    λ f (h1, (h2, (h3, h4))).
+                    λ i. Set.Subset.trans (closure_mono (hsupp i)) (hVU i))) ∣₁
+                    → El (
+                  (IsSubordinate.fold λ i. le_trans {α = Set X} (closure_mono (c i ⬝₁ ⬝₀)) (d i),
+                  (Pi.single-eq_of_ne ⦃dι = classical_eq {α = ι}⦄
+                  (point_Finite f x)));
+                  (λ i. unbox (c i ⬝₀),
+                  eventually_eq_one'' = λ x hx.
+                  eventually_eq_one'' = λ x y.
+                  Function.mem-support, not-not)
+                  IsSubordinate.fold {f = B}
+                  le_one'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₁);
+                  le_one'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₁);
+                  locally_finite'' =
+                  locally_finite'' = LocallyFinite.subset L λ i. c i ⬝₁ ⬝₀;
+                  nonneg'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₀);
+                  nonneg'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₀);
+                  obtain
+                  to_fun = F;
+                  to_fun = λ i. Classical.choose (H i);
+                  to_pou_fun-eq-mul-prod i y _ λ _ _ hj.
+                  λ i.
+                  λ i.
+                  λ i. Function.support-subset_iff'.1 (dec (c i ⬝₁ ⬝₀)) in
+                  ∧ᵖ (EqOnᵖ ⟦ f ⟧ 𝟘 (V i ᶜ)
+                  ⟪ p ⟦ f ⟧ ⟫
+                  ⦃leα = Real.partial_order.to_le⦄ ⦃armα = IsOrderedAddMonoid.to_add_right_mono⦄)
+                  ⦃regX = regular_space_of_weakly_locally_compact⦄ b a (Disjoint.symm d))
+                (closure_mono (BumpCovering.support-to_partition_of_unity-subset f i)))) ∣₁
+                (exists_continuous_zero-one_of_IsCompact'
+                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
+                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
+                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
+                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
+                (Finset.filter_congr ⦃dp = _⦄ ⦃dq = _⦄ λ j _. unfold ◌<ᵖ◌ in Iff.rfl))
+                (in_eq (
+                (le-one f j x))
+                (rw (HasFiniteMulSupport.eq_1, Function.mul_support-one-sub {ι = ι} {R = ℝ} _)
+                (simp (Up.PartitionOfUnity.BumpCovering.ind_apply, sub_self {G = ℝ} _))
+                (sub_nonneg {0} ⦃cα = Real.coded⦄ ⦃gα = Real.add_group⦄
+                (λ j. 𝟙 - ⟦ f ⟧ j) ⟧
+                (λ j. 𝟙 - ⟦ f ⟧ j) ⟧
+                (λ x _. LocallyFinite.point_Finite (LocallyFinite.subset hf hVU') x) hsV)
+                (λ x _. LocallyFinite.point_Finite L x) a)
+                at hx).1,
+                decode)
+                let B : BumpCovering ι X s = record {
+                let c = λ (i : ι). Classical.choose_spec (H i) in
+                let c = λ (i : ι). Classical.choose_spec (H i) in
+                let F = λ (i : ι). Classical.choose (H i) in
+                let H : (i : ι)
+                let H : (i : ι) → El (∃ᵖ (P i)) = λ i.
+                let hsupp : (i : ι) → Function.support ⟦ F i ⟧ ⊆ V i =
+                let P : ι → (X →ᶜ ℝ) → Ω = λ i f.
+                simp
+                } in
+                },
+                λ (_ : Fin n). simp (Set.Finite.mem-to_finset F, Function.mem-support, logic) tt)
+                λ (g, hg). (g, (in_true, hg)))
+                λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
+                λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
+                ∣ (B, (λ i. unbox (c i ⬝₀),
+                ∣ (record {
+              ((Up.PartitionOfUnity.PartitionOfUnity.mem-finsupport _ _).0 hi))
+              (dec (Set.Subset.fold λ i hi. hi))
+              (dec (Set.Subset.fold λ i. Set.Subset.unfold (support-to_pou_fun-subset i) x))
+              (exists_subset-i_union-closure-subset hs hVo
+              (exists_subset-i_union-closure-subset-T2Space hs b
+              (finprod-eq-zero (λ i. 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x) (ind x hx)
+              (Set.subset-univ (Function.support λ i. ⟦ f.to_fun i ⟧ x)) in
+              (simp (Finset.mem-sdiff, Up.PartitionOfUnity.PartitionOfUnity.mem-finsupport,
+              (λ _. IsClosed.closure) x₀)
+              (λ hx. of_false (
+              (λ j _ hj. (Set.Finite.mem-to_finset hf).1 (enc hj))
+              Fintype.sum-subset {M = ℝ} {s = Set.Finite.to_finset F} {f = λ i. ⟦ f.to_fun i ⟧ x}
+              hx))) ∣₁
+              in_all λ xin. in_eq (sym (finsum-eq-sum_of_support-subset _ hx) ∙ sum-eq-one ρ xin)),
+              IsCompact.of_IsClosed-subset (h.1 i) IsClosed.closure
+              Set.inter-subset_left))
+              simp (ContinuousMap.coe-prod _, Finset.prod_apply _)
+              × ((i : Fin n) → HasCompactSupport ⟦ f i ⟧)))
+              λ W (g, (k, (m, n))).
+              λ W (hsW, (hWo, hWV)).
+              ↔_mpr
+              ∥∥₁_map
+              ∥∥₁_map (exists_continuous_zero-one_of_IsClosed a b d) λ (g, hg). (g, (in_true, hg)))
+            (BumpCovering.IsSubordinate.to_partition_of_unity h.0,
+            (finprod_nonneg λ i. ↔_mpr sub_nonneg (le-one f i x));
+            (hg x ((tsupport-smul-subset_left ⟦ ⟦ f ⟧ i ⟧ g) ⬝ x ⬝ hx))
+            (in_all λ _. zero-le-one {α = ℝ}, λ x _. le_rfl {a = 𝟘 {α = ι → X →ᶜ ℝ} x});
+            (IsOpen.mem-nhds (ho i) (Set.Subset.unfold («unfold» hf i) x hx))
+            (le_rfl {α = X →ᶜ ℝ} {a = 𝟙}, λ _ _. in_all λ _. zero-le-one {α = ℝ});
+            (LocallyFinite.Eventually-subset (LocallyFinite.closure (locally_finite ρ))
+            (LocallyFinite.subset (locally_finite f) λ i. Function.support-smul-subset_left _ _)
+            (rw (Up.PartitionOfUnity.PartitionOfUnity.coe-finsupport, Function.support-smul _)
+            (single-le-finsum i (LocallyFinite.point_Finite locally_finite x) λ j. nonneg j x)
+            (sum-le-one x)
+            (λ _ _ a b d.
+            (λ _ _ a b d.
+            (λ x _. LocallyFinite.point_Finite hf x) hU)
+            (𝓝 x₀)
+            * ∏∈
+            * ∏∈
+            * ⟦ ∏∈
+            * ⟦ ∏∈
+            BumpCovering.IsSubordinate.to_partition_of_unity h) ∣₁
+            Contrapose.contrapose₁
+            Eventually.mono hI λ x hx.
+            Filter.univ-mem' {f = nhds x} λ y. in_all λ hyU.
+            finprod {α = mathlib.Base.Prop.El (WellOrderingRelᵖ j i)} λ _. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x}
+            Finset.prod-one-sub_ordered ⦃oι = lo⦄ (Set.Finite.to_finset hf) λ i. ⟦ ⟦ f ⟧ i ⟧ x,
+            Finset.sum-const-zero, zero-add)
+            Finset.sum_congr refl λ _ hx.
+            hs U ho hf hU)
+            hs U ho hf hU)
+            hU)
+            let (hx, _) = out_and h in
+            let hVU' : (i : ι) → V i ⊆ U i = λ i. Set.Subset.trans subset-closure (hVU i) in
+            let L = LocallyFinite.subset hf λ i. Set.Subset.trans subset-closure (d i) in
+            obtain
+            obtain
+            p ⟦ f ⟧ × (EqOn ⟦ f ⟧ 𝟘 s × (EqOn ⟦ f ⟧ 𝟙 t × ((x : X) → ⟦ f ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙))))
+            p ⟦ f ⟧ × (EqOn ⟦ f ⟧ 𝟘 s × (EqOn ⟦ f ⟧ 𝟙 t × ((x : X) → ⟦ f ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙))))
+            p ⟦ f ⟧ × (EqOn ⟦ f ⟧ 𝟘 s × (EqOn ⟦ f ⟧ 𝟙 t × ((x : X) → ⟦ f ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙))))
+            rw (Set.Finite.coe-to_finset hf)
+            rw (Set.Finite.coe-to_finset hf, Function.mul_support-one-sub λ i. ⟦ ⟦ f ⟧ i ⟧ x)
+            Set.Finite.subset (Set.Finite.univ {α = Fin n})
+            Set.Subset.unfold subset-closure x₀
+            simp (Up.PartitionOfUnity.BumpCovering.sum-to_pou_fun-eq, sub-eq_self {G = ℝ} {a = _},
+            sub-sub_cancel {G = ℝ})
+            sym (
+            to_pou_fun-eq-mul-prod i x (Set.Finite.to_finset hf)
+            λ (f, (hfp, hf)). (f, (hfp, IsSubordinate.mono hf hh.1.1.1))
+            λ (j : ι) _.
+            λ (j : ι). Function.support ⟦ Pi.single₁ ⦃dι = classical_eq⦄ i (𝟙 {α = X →ᶜ ℝ}) j ⟧
+            λ _ hy. Set.Finite.to_finset-subset-to_finset.1 (dec hy)
+            λ i.
+            λ m. ((Finset.mem-filter ⦃dp = _⦄).0 m).1))
+            λ x. ∑∈ I (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ≡ᵖ 𝟙 ∧ᵖ Function.support (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ⊆ᵖ ⟦ I ⟧
+            λ y. le_trans (finsupport-subset-fintsupport y)
+            ∙ ap (λ (t : Finset ι). ⟦ ⟦ f ⟧ i ⟧ x * ∏∈ t λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x)
+            ∙ PartitionOfUnity.sum-eq-one' f x hx),
+            ∙ sym (finsum-eq-sum _ F)
+            ≡ ∑ᶠ λ (i : ι). ⟦ ⟦ ρ ⟧ i ⟧ x₀ • φ i x₀
+            ⟦ ⟦ f ⟧ i ⟧
+            ⟦ ⟦ f ⟧ i ⟧
+          ((i : ι) → p ⟦ ⟦ f ⟧ i ⟧)
+          (BumpCovering.exists_IsSubordinate-HasCompactSupport_of_LocallyFinite-T2Space hs U ho hf
+          (Eventually.nhds_within_iff.1 (
+          (exists_IsSubordinate_of_LocallyFinite_of_prop (λ _. El ⊤ᵖ)
+          (exists_IsSubordinate_of_LocallyFinite_of_prop_T2Space (λ _. El ⊤ᵖ)
+          (exists_subset-i_union-closure-subset hs ho (λ x _. LocallyFinite.point_Finite hf x) hU)
+          (exists_subset-i_union-closure-subset-T2Space hs ho
+          (finprod-cond_nonneg {R = ℝ} {p = λ j. WellOrderingRelᵖ j i} {f = λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x}
+          (Finset.sum_congr refl λ i _.
+          (h : (i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
+          (h : (i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
+          (hf : IsSubordinate f U) {g : ι → X → E} (hg : (i : ι) → ContinuousOn (g i) (U i))
+          (hg : (i : ι) (x : X) → x ∈ tsupport ⟦ ⟦ f ⟧ i ⟧ → ContinuousAt (g i) x)
+          (hV : (i : ι) → U i ⊆ V i)
+          (in_exists (∥∥₁_map (EventuallyEq-one' f x hx) λ (i, e). (i, e)))
+          (le-update_iff {π = λ _. X →ᶜ ℝ} ⦃dι = classical_eq⦄ {x = 𝟘}).1
+          (nonneg f i x)
+          (simp (Function.mul_support-one-sub _) (locally_finite f)))
+          (Up.PartitionOfUnity.PartitionOfUnity.mem-fintsupport_iff _ _ _).1 (
+          (update-le_iff {π = λ _. X →ᶜ ℝ} ⦃dι = classical_eq⦄ {x = 𝟙}).1
+          (x₀ : X) {i : ι} → i ∈ finsupport x₀ ↔ i ∈ Function.support λ (i : ι). ⟦ ⟦ ρ ⟧ i ⟧ x₀
+          (λ j _. Continuous.fun-sub Continuous.const (map-Continuous (⟦ f ⟧ j)))
+          (φ : ι → X → M)
+          =ᶠ⟨ 𝓝 x ⟩
+          =ᶠ⟨ 𝓝 x ⟩
+          BumpCovering.IsSubordinate.to_partition_of_unity h) ∣₁
+          Continuous.finsum (λ i. Continuous-smul (hg i))
+          ContinuousAt.smul (ContinuousMap.continuous_at (⟦ f ⟧ i) x)
+          ContinuousOn.continuous_at (hg i)
+          Eventually.mono
+          Eventually.mono (Eventually-fintsupport-subset x₀)
+          Filter.mp_mem {f = nhds x} hU (
+          finsum-eq-sum_of_support-subset (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀ • φ i x₀)
+          hI)) ∣₁
+          in_ex i (rw (Pi.single-eq_same, ContinuousMap.coe-one) (EventuallyEq.refl (𝓝 x) 𝟙));
+          IsSubordinate f U × ((i : ι) → HasCompactSupport ⟦ ⟦ f ⟧ i ⟧)
+          IsSubordinate f U × ((i : ι) → HasCompactSupport ⟦ ⟦ f ⟧ i ⟧)
+          le_trans
+          let F =
+          let instance iι = classical_eq {α = ι} in
+          n ∈ 𝓝 x
+          rw (← Finset.sum-sdiff hI, Up.PartitionOfUnity.PartitionOfUnity.sum-finsupport _ hx₀,
+          rw (← sum-eq-one ρ hx₀, finsum-eq-sum_of_support-subset _ (ge_of_eq (coe-finsupport x₀)))
+          Set.Finite.mem-to_finset (LocallyFinite.point_Finite (locally_finite ρ) x₀)
+          Set.Subset.fold λ _ a. obtain (out_ex a) λ _ h.
+          simp (Finset.sum_apply {ι = Fin n} {α = X} {M = λ _. ℝ} _) (
+          simp (Up.PartitionOfUnity.BumpCovering.sum-to_pou_fun-eq, sub-le_self_iff {α = ℝ} _)
+          sym finsum-zero
+          to_pou_fun i
+          unfold ContinuousMap.const Pi.single ◌≤ᵖ◌ in
+          unfold ContinuousMap.const Pi.single ◌≤ᵖ◌ in
+          unfold Function.support in
+          {b = ∏ᶠ λ (j : ι).
+          {E : Type μ} ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ ⦃smE : SMulWithZero ℝ E⦄
+          {f : PartitionOfUnity ι X s} {U : ι → Set X} (ho : (i : ι) → IsOpen (U i))
+          {g : X → E} {i : ι} (hg : (x : X) → x ∈ tsupport ⟦ ⟦ f ⟧ i ⟧ → ContinuousAt g x)
+          {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modM : Module ℝ M⦄ {x₀ : X}
+          {s : Set X} {f : BumpCovering ι X s} {U : ι → Set X}
+          {s : Set X} {f : BumpCovering ι X s} {U : ι → Set X} (h : IsSubordinate f U) (i : ι)
+          {s : Set X} {f : BumpCovering ι X s} {U V : ι → Set X} (hU : IsSubordinate f U)
+          {s : Set X} {f : PartitionOfUnity ι X s} {U : ι → Set X}
+          {s : Set X} {f : PartitionOfUnity ι X s} {U : ι → Set X} (h : IsSubordinate f U) (i : ι)
+          × (((i : Fin n) (x : X) → ⟦ f i ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙)
+          × (IsSubordinate f U × ((i : ι) → HasCompactSupport ⟦ ⟦ f ⟧ i ⟧))
+          × (n ⊆ ⋂∈ is U × ((z : X) → z ∈ n → Function.support (λ x. ⟦ ⟦ f ⟧ x ⟧ z) ⊆ ⟦ is ⟧))
+          × ∀ᶠ (𝓝 x₀) λ x. Function.support (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ⊆ᵖ ⟦ I ⟧
+          λ f h. ∣ (BumpCovering.to_partition_of_unity f,
+          λ f h. ∣ (f, h.1) ∣₁
+          λ f h. ∣ (f, h.1) ∣₁
+          λ f hf. ∣ (f, IsSubordinate.mono hf h.1.1.1) ∣₁
+          λ I H. ∣ (I, Filter.eventually_and.1 (rw (nhds_within-univ x₀) at H.0, H.1)) ∣₁
+          λ j hj. (λ w. (Finset.mem-filter ⦃dp = _⦄).1 (ht j w λ e. hj (sub-eq_self.1 e), w),
+          λ V (a, (b, (d, e))).
+          λ V (hsV, (hVo, hVU)).
+          λ x hx.
+          → Continuous λ (x : X). ∑ᶠ λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x • g i x
+          → Continuous λ (x : X). ∑ᶠ λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x • g i x
+          → Continuous λ (x : X). ⟦ ⟦ f ⟧ i ⟧ x • g x
+          → Disjoint s t
+          → Disjoint s t
+          → Disjoint s t
+          → IsClosed s
+          → IsClosed s
+          → IsClosed s
+          → IsClosed t
+          → IsClosed t
+          → IsCompact t
+          → IsSubordinate f U
+          → IsSubordinate f U
+          → IsSubordinate f V
+          → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i
+          → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i
+          → ∃ λ (f : X →ᶜ ℝ).
+          → ∃ λ (f : X →ᶜ ℝ).
+          → ∃ λ (f : X →ᶜ ℝ).
+          → ∑∈ (finsupport x₀) (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀ • φ i x₀)
+          → ∑∈ I (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀) ≡ 𝟙
+          ∀ᶠ
+          ∀ᶠ (𝓝⟨ s ⟩ x₀) (λ x. ∑∈ I (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ≡ᵖ 𝟙)
+          ∙ ap finsum (fun_ext λ i. sym (le_antisymm (not-lt.0 λ h. n (∣ (i, h) ∣₁)) (nonneg i x)))
+          ∙ sum-eq-one hx)
+          ∣ (BumpCovering.to_partition_of_unity f,
+          ∥∥₁_map (exists_IsSubordinate_of_LocallyFinite_of_prop p h01 hs V hh.0 hh.1.1.0 hh.1.0)
+          ≡ ⟦ ⟦ f ⟧ i ⟧ x
+          ≡ ⟦ ⟦ f ⟧ i ⟧ x
+          ≡ ⟦ ⟦ f ⟧ i ⟧ x * ∏ᶠ λ (j : ι). ∏ᶠ λ (_ : WellOrderingRel j i). 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
+          ⟦ ⟦ to_partition_of_unity ⟧ i ⟧
+          ⦃caE : ContinuousAdd E⦄ {g : ι → X → E}
+          ⦃tE : TopologicalSpace E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ ⦃caE : ContinuousAdd E⦄ {s : Set X}
+        (EqOn.fold λ x hx.
+        (f : PartitionOfUnity ι X s) where
+        (h01 : (s t : Set X)
+        (h01 : (s t : Set X)
+        (h01 : (s t : Set X)
+        (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
+        (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
+        (ho : (i : ι) → IsOpen (U i)) (x : X)
+        (hs : IsClosed s) (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U)
+        (hs : IsClosed s) (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hU : s ⊆ ⋃ U)
+        (hs : IsCompact s) (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U)
+        (ht : (j : ι) → WellOrderingRel j i → ⟦ ⟦ f ⟧ j ⟧ x ≢ 𝟘 → j ∈ t)
+        (ht : (j : ι) → WellOrderingRel j i → ⟦ ⟦ f ⟧ j ⟧ x ≢ 𝟘 → j ∈ t)
+        (hU : s ⊆ ⋃ U)
+        (hU : s ⊆ ⋃ U)
+        (i : ι) (x : X) (t : Finset ι)
+        (i : ι) (x : X) (t : Finset ι)
+        (i : ι) → Function.support (to_pou_fun i) ⊆ Function.support ⟦ ⟦ f ⟧ i ⟧
+        (i : ι) → Function.support ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ ⊆ Function.support ⟦ ⟦ f ⟧ i ⟧
+        (LocallyFinite.of_Finite s) hst)
+        (t : BumpCovering ι X s) (x : X) → x ∈ s → ∃ λ (i : ι). ⟦ t.to_fun i ⟧ =ᶠ⟨ 𝓝 x ⟩ 𝟙
+        (u : PartitionOfUnity ι X s) (x : X) → x ∈ s → ∑ᶠ (λ (i : ι). ⟦ u.to_fun i ⟧ x) ≡ 𝟙
+        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
+        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
+        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hU : s ⊆ ⋃ U)
+        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hU : s ⊆ ⋃ U)
+        (x : X) → ∑ᶠ (λ (i : ι). to_pou_fun i x) ≡ 𝟙 - ∏ᶠ λ (i : ι). 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x
+        (λ i x. dec (in_and (PartitionOfUnity.nonneg f i x) (PartitionOfUnity.le-one f i x)),
+        A : Function.support (λ i. to_pou_fun i x) ⊆ ⟦ Set.Finite.to_finset hf ⟧
+        A =
+        B : Function.mul_support (λ i. 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x) ⊆ ⟦ Set.Finite.to_finset hf ⟧
+        B =
+        coe-to_finset, mem-to_finset, mem-to_finsetᵖ, singleton, subset, to_finset-subset-to_finset,
+        Continuous.finprod-cond
+        Exists.choose_spec {p = λ i. ⟦ f.to_fun i ⟧ =ᶠᵖ⟨ 𝓝 x ⟩ 𝟙}
+        finprod-cond-eq-prod_of_cond_iff (λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x)
+        grind (Up.PartitionOfUnity.BumpCovering.EventuallyEq-one, EventuallyEq.eq_of_nhds)
+        hf : Set.Finite (set_of λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x ≢ᵖ 𝟘)
+        hf = point_Finite f x
+        hfcp)))) ∣₁
+        in_all₂ λ x hx. in_not λ e. out_not hx (in_eq (to_pou_fun-zero_of_zero (out_eq e)))
+        lo : LinearOrder ι
+        lo = linear_order_of_sto WellOrderingRelᵖ ⦃dr = λ a b. Classical.prop_decidable _⦄
+        locally_finite'' = rw (back h i) f.locally_finite'';
+        LocallyFinite.exists_Finset-nhds-support-subset (locally_finite f) (λ i. hso ⬝ i) ho x
+        mul_nonneg {a = ⟦ ⟦ f ⟧ i ⟧ x}
+        nonneg'' = rw (back h i) f.nonneg'';
+        obtain
+        obtain
+        obtain
+        obtain
+        obtain
+        obtain (BumpCovering.exists_IsSubordinate_of_LocallyFinite hs U ho hf hU) λ f h.
+        obtain (exists_Finset-nhds' ρ x₀)
+        obtain (exists_IsSubordinate_of_LocallyFinite hs V h.0 h.1.1.0 h.1.0)
+        obtain (LocallyFinite.exists_Finset-support (locally_finite ρ) x₀) λ I hI. ∣ (I,
+        obtain (LocallyFinite.unfold (locally_finite f) x) λ _ (hU, hf). ∣ (Set.Finite.to_finset hf,
+        obtain (precise_refinement_Set hs U ho hU) λ V hh.
+        rw (finsum-eq-sum_of_support-subset _ A, finprod-eq-prod_of_mul_support-subset _ B,
+        Set.Finite.subset (Set.Finite.singleton i) (
+        Set.inter ◌∈ᵖ◌
+        Set.Subset.trans (closure_mono (support-to_partition_of_unity-subset f i)) («unfold» h i)
+        simp Up.PartitionOfUnity.BumpCovering.to_pou_fun-zero_of_zero
+        sum_eq_one'' = rw (back h i) f.sum_eq_one'';
+        sum_le_one'' = rw (back h i) f.sum_le_one'';
+        to_fun = h i;
+        tsupport ◌∈ᵖ◌ ◌≤ᵖ◌
+        tsupport ◌∈ᵖ◌ ◌≤ᵖ◌
+        univ
+        {i : ι} {x : X} (h : ⟦ ⟦ f ⟧ i ⟧ x ≡ 𝟘) → ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x ≡ 𝟘
+        {s : Set X} (f : BumpCovering ι X s) → LocallyFinite λ (i : ι). Function.support ⟦ ⟦ f ⟧ i ⟧
+        {s : Set X} (f : BumpCovering ι X s) → LocallyFinite λ (i : ι). tsupport ⟦ ⟦ f ⟧ i ⟧
+        {s : Set X} {f : BumpCovering ι X s} {U : ι → Set X} (h : IsSubordinate f U)
+        {s : Set X} {f : PartitionOfUnity ι X s} {U : ι → Set X} (hso : IsSubordinate f U)
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+        → LocallyFinite
+        → PartitionOfUnity.IsSubordinate (BumpCovering.to_partition_of_unity f) U
+        → Set.Finite (set_of λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x ≢ᵖ 𝟘)
+        → to_pou_fun i x
+        → ∃ λ (f : BumpCovering ι X s).
+        → ∃ λ (f : BumpCovering ι X s).
+        → ∃ λ (f : BumpCovering ι X s). ((i : ι) → p ⟦ ⟦ f ⟧ i ⟧) × IsSubordinate f U
+        → ∃ λ (f : BumpCovering ι X s). ((i : ι) → p ⟦ ⟦ f ⟧ i ⟧) × IsSubordinate f U
+        → ∃ λ (f : BumpCovering ι X s). IsSubordinate f U
+        → ∃ λ (f : BumpCovering ι X s). IsSubordinate f U
+        → ∃ λ (f : PartitionOfUnity ι X s).
+        → ∃ λ (f : PartitionOfUnity ι X s). IsSubordinate f U
+        → ∃ λ (f : PartitionOfUnity ι X s). IsSubordinate f U
+        → ∃ λ (I : Finset ι).
+        → ∃ λ (I : Finset ι).
+        → ∃ λ (t : Finset ι).
+        → ∃ λ (t : Finset ι).
+        → ∃₂ λ (is : Finset ι) (n : Set X).
+        → ∑ᶠ (λ (i : ι). ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x) ≡ 𝟙 - ∏ᶠ λ (i : ι). 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x
+        → ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x
+        → ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x
+        ∣ (BumpCovering.to_partition_of_unity f,
+        ⦃inhι : Inhabited ι⦄ {s : Set X} → Inhabited (BumpCovering ι X s)
+        ⦃inhι : Inhabited ι⦄ {s : Set X} → Inhabited (PartitionOfUnity ι X s)
+        ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {s : Set X} (hs : IsCompact s)
+        ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {s : Set X} (hs : IsCompact s)
+        ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {s : Set X} (p : (X → ℝ) → Type μ)
+        ⦃mp : (a : X → ℝ) → Mere (p a)⦄
+        ⦃mp : (a : X → ℝ) → Mere (p a)⦄
+        ⦃norX : NormalSpace X⦄ {s : Set X} (hs : IsClosed s) (U : ι → Set X)
+        ⦃norX : NormalSpace X⦄ {s : Set X} (hs : IsClosed s) (U : ι → Set X)
+        ⦃norX : NormalSpace X⦄ {s : Set X} (p : (X → ℝ) → Type μ) ⦃mp : (a : X → ℝ) → Mere (p a)⦄
+        ⦃norX : NormalSpace X⦄ ⦃parX : ParacompactSpace X⦄ {s : Set X} (hs : IsClosed s)
+        ⦃norX : NormalSpace X⦄ ⦃parX : ParacompactSpace X⦄ {s : Set X} (hs : IsClosed s)
+        ⦃norX : NormalSpace X⦄ ⦃parX : ParacompactSpace X⦄ {s : Set X} (p : (X → ℝ) → Type μ)
+        ⦃tE : TopologicalSpace E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ {s : Set X}
+        ⦃tX : TopologicalSpace X⦄ where
+        ⦃tX : TopologicalSpace X⦄ where
+      ((i : Fin n) → tsupport ⟦ f i ⟧ ⊆ s i)
+      (e : BumpCovering ι X s) where
+      (PartitionOfUnity.exists_IsSubordinate_of_LocallyFinite-T2Space htcp s hs
+      -- `f i`, then the sum `λ x. ∑ᶠ λ i. f i x • g i x` is continuous on the whole space.
+      -- `g : ι → X → E` is a family of functions such that each `g i` is continuous on `U i`, then
+      -- functions such that each `g i` is continuous at every point of the topological support of
+      -- If `f` is a partition of unity on `s : Set X` and `g : X → E` is continuous at every point
+      -- If `f` is a partition of unity on `s`, then for every `x ∈ s` there exists an index `i`
+      -- If `f` is a partition of unity on a set `s : Set X` and `g : ι → X → E` is a family of
+      -- If `f` is a partition of unity that is subordinate to a family of open sets `U i` and
+      -- of the topological support of some `f i`, then `λ x. f i x • g x` is continuous on the
+      -- such that `𝟘 < f i x`.
+      -- The `tsupport`s of a partition of unity are locally finite.
+      -- the sum `λ x. ∑ᶠ λ i. f i x • g i x` is a continuous function.
+      -- The support of a partition of unity at a point `x₀` as a `Finset`.
+      -- The tsupport of a partition of unity at a point `x₀` as a `Finset`.
+      -- This is the set of `i : ι` such that `x₀ ∈ support f i`, i.e. `f i x₀ ≢ 𝟘`.
+      -- This is the set of `i : ι` such that `x₀ ∈ tsupport f i`.
+      -- whole space.
+      coe-finsupport x₀ = Set.ext λ j. Iff.trans Finset.mem-coe (mem-finsupport x₀)
+      Continuous-finsum-smul hg =
+      Continuous-finsum-smul {f} ho hf hg = PartitionOfUnity.Continuous-finsum-smul f λ i x hx.
+      Continuous-smul {g} {i} hg = Continuous.of_tsupport λ x hx.
+      continuous_to_fun' = Continuous-to_pou_fun i;
+      Eventually-finsupport-subset x₀ =
+      Eventually-fintsupport-subset x₀ =
+      Eventually-subset, closure, fold, of_Finite, point_Finite, subset, «unfold»
+      eventually_eq_one'' = rw (back h i) f.eventually_eq_one'';
+      eventually_eq_one'' = λ x _.
+      exists_pos {x} hx = suppose_not λ n. zero-ne-one ⦃h = NeZero.char_zero_one⦄ (
+      Finite-tsupport x₀ = LocallyFinite.point_Finite (LocallyFinite.closure (locally_finite ρ)) x₀
+      finsupport x₀ = Set.Finite.to_finset (LocallyFinite.point_Finite (locally_finite ρ) x₀)
+      finsupport-subset-fintsupport x₀ = in_all₂ λ i hi.
+      fintsupport x₀ = Set.Finite.to_finset (Finite-tsupport x₀)
+      fold h = in_all h
+      fold h = in_all h
+      fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
+      fun_like-coe = record { Arrow = ι → X →ᶜ ℝ; fn = DFunLike.coe {β = λ _. X →ᶜ ℝ} }
+      fun_like-coe-Injective = Injective.fold λ f _ h i. record {
+      instance abbrev pub fun_like : FunLike (PartitionOfUnity ι X s) ι (X →ᶜ ℝ)
+      instance abbrev pub fun_like-coe : CoeFun (PartitionOfUnity ι X s)
+      le-one i x =
+      le_one'' =
+      le_one'' = rw (back h i) f.le_one'';
+      locally_finite = f.locally_finite''
+      locally_finite'' = LocallyFinite.subset (locally_finite f) support-to_pou_fun-subset;
+      locally_finite'' = rw (back h i) f.locally_finite'';
+      locally_finite'' = single-locally_finite i;
+      LocallyFinite-tsupport = LocallyFinite.closure locally_finite
+      mem-finsupport x₀ =
+      mem-fintsupport_iff x₀ i = iff_by (simp Set.Finite.mem-to_finsetᵖ)
+      mem-support, mul_support, support-subset_iff', support-zero
+      mono hU hV = fold λ i. Set.Subset.trans («unfold» hU i) (hV i)
+      nonneg i x = f.nonneg'' ⬝ i ⬝ x
+      nonneg'' =
+      nonneg'' = rw (back h i) f.nonneg'';
+      nonneg'' = to_partition_of_unity-nonneg;
+      pub coe-finsupport : (x₀ : X) → ⟦ finsupport x₀ ⟧ ≡ Function.support λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀
+      pub Continuous-finsum-smul :
+      pub Continuous-finsum-smul {μ} :
+      pub Continuous-smul :
+      pub Eventually-finsupport-subset : (x₀ : X) → ∀ᶠ (𝓝 x₀) λ y. finsupport y ⊆ᵖ fintsupport x₀
+      pub Eventually-fintsupport-subset : (x₀ : X) → ∀ᶠ (𝓝 x₀) λ y. fintsupport y ⊆ᵖ fintsupport x₀
+      pub exists_pos : {x : X} (hx : x ∈ s) → ∃ λ (i : ι). 𝟘 < ⟦ ⟦ f ⟧ i ⟧ x
+      pub Finite-tsupport : (x₀ : X) → Set.Finite (set_of λ (i : ι). x₀ ∈ᵖ tsupport ⟦ ⟦ ρ ⟧ i ⟧)
+      pub finsupport-subset-fintsupport : (x₀ : X) → finsupport x₀ ⊆ fintsupport x₀
+      pub fold :
+      pub fold :
+      pub fun_like-coe-Injective : Injective λ (a : PartitionOfUnity ι X s). a.to_fun
+      pub le-one : (i : ι) (x : X) → ⟦ ⟦ f ⟧ i ⟧ x ≤ 𝟙
+      pub locally_finite : LocallyFinite λ (i : ι). Function.support ⟦ ⟦ f ⟧ i ⟧
+      pub LocallyFinite-tsupport : LocallyFinite λ (i : ι). tsupport ⟦ ⟦ f ⟧ i ⟧
+      pub mem-finsupport :
+      pub mem-fintsupport_iff : (x₀ : X) (i : ι) → i ∈ fintsupport x₀ ↔ x₀ ∈ tsupport ⟦ ⟦ ρ ⟧ i ⟧
+      pub mono :
+      pub nonneg : (i : ι) (x : X) → 𝟘 ≤ ⟦ ⟦ f ⟧ i ⟧ x
+      pub sum-eq-one : {x : X} (hx : x ∈ s) → ∑ᶠ (λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x) ≡ 𝟙
+      pub sum-finsupport : {x₀ : X} (hx₀ : x₀ ∈ s) → ∑∈ (finsupport x₀) (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀) ≡ 𝟙
+      pub sum-finsupport' : {x₀ : X} (hx₀ : x₀ ∈ s) {I : Finset ι} (hI : finsupport x₀ ⊆ I)
+      pub sum-finsupport-smul-eq-finsum {μ} :
+      pub sum-le-one : (x : X) → ∑ᶠ (λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x) ≤ 𝟙
+      pub sum_nonneg : (x : X) → 𝟘 ≤ ∑ᶠ λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x
+      pub «unfold» :
+      pub «unfold» :
+      sum-eq-one {x} hx = sum-eq-one' f x hx
+      sum-finsupport {x₀} hx₀ =
+      sum-finsupport' {x₀} hx₀ {I} hI =
+      sum-finsupport-smul-eq-finsum {x₀} φ = sym (
+      sum-le-one x = sum-le-one' f x
+      sum_eq_one'' =
+      sum_le_one'' = λ x.
+      sum_nonneg x = finsum_nonneg λ i. nonneg i x
+      to_fun = h i;
+      to_fun = Pi.single₁ ⦃dι = classical_eq⦄ i 𝟙;
+      to_fun = to_pou_fun i;
+      to_fun = λ i. record { to_fun = to_pou_fun i; continuous_to_fun' = Continuous-to_pou_fun i };
+      unfoldable pub finsupport : (x₀ : X) → Finset ι
+      unfoldable pub fintsupport : (x₀ : X) → Finset ι
+      unfolding ContinuousMap.const DFunLike.coe ◌≤ᵖ◌
+      unfolding DFunLike.coe
+      unfolding DFunLike.coe
+      unfolding DFunLike.coe
+      unfolding fintsupport Set ◌∈ᵖ◌
+      unfolding fintsupport tsupport
+      unfolding Function.support finsupport Set Set.Finite.to_finset ◌∈ᵖ◌
+      unfolding Function.support HasFiniteSupportᵖ Set ◌∈ᵖ◌
+      unfolding Function.support Set tsupport ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding IsSubordinateᵖ
+      unfolding IsSubordinateᵖ
+      unfolding IsSubordinateᵖ
+      unfolding IsSubordinateᵖ
+      unfolding Set.Subsetᵖ ◌≤ᵖ◌
+      unfolding Set.Subsetᵖ ◌≤ᵖ◌
+      unfolding tsupport
+      unfolding tsupport
+      where
+      {s : Set X} (e : PartitionOfUnity ι X s) where
+      {s : Set X} (f : BumpCovering ι X s) where
+      {s : Set X} where
+      {s : Set X} where
+      }
+      «unfold» h = out_all h
+      «unfold» h = out_all h
+      × (EqOn (∑ λ (i : Fin n). ⟦ f i ⟧) 𝟙 t
+      λ f (hfsub, hfcp). ∣ (⟦ f ⟧, (PartitionOfUnity.IsSubordinate.unfold hfsub,
+      ⦃tX : TopologicalSpace X⦄ where
+      ⦃tX : TopologicalSpace X⦄ where
+      ⦃tX : TopologicalSpace X⦄ where
+      ⦃tX : TopologicalSpace X⦄ where
+    (hs : (i : Fin n) → IsOpen (s i)) (htcp : IsCompact t) (hst : t ⊆ ⋃ s)
+    (s : Set X) : Type (ℓ ⊔ κ) where
+    --
+    --
+    --
+    --
+    -- `BumpCovering.exists_IsSubordinate`.
+    -- `BumpCovering.exists_IsSubordinate`.
+    -- `BumpCovering.exists_IsSubordinate`. This version assumes that `p : (X → ℝ) → Type μ` is a
+    -- `BumpCovering` such that each function of the covering satisfies `p`.
+    -- `BumpCovering` such that each function of the covering satisfies `p`.
+    -- `exists_IsSubordinate`.
+    -- `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`.
+    -- `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. This version
+    -- `s`, then there exists a `PartitionOfUnity ι X s` that is subordinate to `U`.
+    -- `∑ᶠ (λ i. g i x) ≡ 𝟙 - ∏ᶠ λ j. (𝟙 - f j x)`. If `x ∈ s`, then one of `f j x` equals one,
+    -- `∑ᶠ (λ i. g i x) ≡ 𝟙 - ∏ᶠ λ j. (𝟙 - f j x)`. If `x ∈ s`, then one of `f j x` equals one,
+    -- A `BumpCovering` that consists of a single function, uniformly equal to one.
+    -- a closed set `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. If `X`
+    -- a closed set `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. If `X`
+    -- a closed set `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. If `X`
+    -- A collection of bump functions `f i` is subordinate to a family of sets `U i` indexed by the
+    -- a compact set `s`, then there exists a `PartitionOfUnity ι X s` that is subordinate to `U`.
+    -- A partition of unity `f i` is subordinate to a family of sets `U i` indexed by the same type
+    -- assumes that `p` is a predicate on functions `X → ℝ` that satisfies Urysohn's lemma, and
+    -- covering of a compact set `s`, then there exists a `BumpCovering ι X s` that is subordinate
+    -- Do not use this definition, use `BumpCovering.to_partition_of_unity` instead.
+    -- hence the product of `𝟙 - f j x` vanishes, and `∑ᶠ (λ i. g i x) ≡ 𝟙`.
+    -- hence the product of `𝟙 - f j x` vanishes, and `∑ᶠ (λ i. g i x) ≡ 𝟙`.
+    -- If `X` is a locally compact T2 topological space and `U i`, `i : ι`, is a locally finite open
+    -- If `X` is a locally compact T2 topological space and `U` is a locally finite open covering of
+    -- If `X` is a normal topological space and `U i`, `i : ι`, is a locally finite open covering of
+    -- If `X` is a normal topological space and `U i`, `i : ι`, is a locally finite open covering of
+    -- If `X` is a normal topological space and `U i`, `i : ι`, is a locally finite open covering of
+    -- If `X` is a normal topological space and `U` is a locally finite open covering of a closed
+    -- If `X` is a paracompact normal topological space and `U` is an open covering of a closed set
+    -- If `X` is a paracompact normal topological space and `U` is an open covering of a closed set
+    -- If `X` is a paracompact normal topological space and `U` is an open covering of a closed set
+    -- if for each `i` the closure of the support of `f i` is a subset of `U i`.
+    -- In order to avoid an assumption `LinearOrder ι`, we use `WellOrderingRel` instead of `◌<ᵖ◌`.
+    -- In order to avoid an assumption `LinearOrder ι`, we use `WellOrderingRel` instead of `◌<ᵖ◌`.
+    -- Index of a bump function such that `f i =ᶠ⟨ 𝓝 x ⟩ 𝟙`.
+    -- is a paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
+    -- is a paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
+    -- is a paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
+    -- omitted, see `exists_IsSubordinate`. This version assumes that `p : (X → ℝ) → Type μ` is a
+    -- other words, g i x = ∏ᶠ j < i, (1 - f j x) - ∏ᶠ j ≤ i, (1 - f j x), so
+    -- other words, g i x = ∏ᶠ j < i, (1 - f j x) - ∏ᶠ j ≤ i, (1 - f j x), so
+    -- paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
+    -- Partition of unity defined by a `BumpCovering`. We use this auxiliary definition to prove
+    -- predicate (with `Mere (p a)` for each `a`) that satisfies Urysohn's lemma, and provides a
+    -- predicate (with `Mere (p a)` for each `a`) that satisfies Urysohn's lemma, and provides a
+    -- provides a `BumpCovering` such that each function of the covering satisfies `p`.
+    -- same type if for each `i` the closure of the support of `f i` is a subset of `U i`.
+    -- set `s`, then there exists a `PartitionOfUnity ι X s` that is subordinate to `U`. If `X` is a
+    -- some properties of the new family of functions before bundling it into a `PartitionOfUnity`.
+    -- The partition of unity defined by a `BumpCovering`.
+    -- The partition of unity is given by the formula g i x = f i x * ∏ᶠ j < i, (1 - f j x). In
+    -- The partition of unity is given by the formula g i x = f i x * ∏ᶠ j < i, (1 - f j x). In
+    -- to `U`. If `X` is a paracompact space, then the assumption `hf : LocallyFinite U` can be
+    abbrev pub IsSubordinate : {s : Set X} (f : BumpCovering ι X s) (U : ι → Set X) → Type 0
+    abbrev pub IsSubordinate : {s : Set X} (f : PartitionOfUnity ι X s) (U : ι → Set X) → Type 0
+    AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddZero-to_add, AddZero-to_zero,
+    basics, complete_lattices, continuous_maps, fields, finsets, modules, normed_rings,
+    ChainCompletePartialOrder-to_partial_order, Disjoint, EqOn, EqOnᵖ, Fin-fintype,
+    coded = hlevel (codes, Real.coded, ContinuousMap.coded)
+    coded = hlevel (codes, Real.coded, ContinuousMap.coded)
+    Coded, CoeFun, El, El-reads, Fin, Mere, ap, back, code_of, codes, dec, decode, enc, fun_ext,
+    coe-single i s = refl
+    CommMonoid-to_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_ring, FloorRing-to_floor_semiring,
+    Continuous, ContinuousAdd, ContinuousAt, ContinuousOn, EventuallyEqᵖ, Eventuallyᵖ,
+    Continuous-to_pou_fun i = Continuous.mul (map-Continuous (⟦ f ⟧ i)) (
+    ContinuousMap-comm_monoid, ContinuousMap-has_sub, ContinuousMap-has_zero
+    default, ge_of_eq, is_strict_total_order_of_is_well_order, le-update_iff, le_antisymm, le_rfl,
+    EventuallyEq-one x hx =
+    EventuallyEq-one' t = recode t.eventually_eq_one''
+    exists_continuous_zero-one_of_IsClosed, exists_continuous_zero-one_of_IsCompact'
+    exists_Finset-nhds ρ x₀ =
+    exists_Finset-nhds' ρ x₀ =
+    exists_Finset-nhds-support-subset {f} hso ho x =
+    exists_Finset-to_partition_of_unity-EventuallyEq i x = exists_Finset-to_pou_fun-EventuallyEq i x
+    exists_Finset-to_pou_fun-EventuallyEq i x =
+    exists_IsSubordinate hs U ho hU = obtain (BumpCovering.exists_IsSubordinate hs U ho hU) λ f h.
+    exists_IsSubordinate hs U ho hU = obtain (precise_refinement_Set hs U ho hU) λ V h.
+    exists_IsSubordinate-HasCompactSupport_of_LocallyFinite-T2Space hs U ho hf hU =
+    exists_IsSubordinate_of_LocallyFinite hs U ho hf hU =
+    exists_IsSubordinate_of_LocallyFinite hs U ho hf hU =
+    exists_IsSubordinate_of_LocallyFinite-T2Space hs U ho hf hU =
+    exists_IsSubordinate_of_LocallyFinite_of_prop {s} p h01 hs U ho hf hU =
+    exists_IsSubordinate_of_LocallyFinite_of_prop_T2Space p h01 hs U ho hf hU =
+    exists_IsSubordinate_of_prop p h01 hs U ho hU =
+    exists_subset-i_union-closure-subset, exists_subset-i_union-closure-subset-T2Space
+    Filter-has_membership, IsClosed, IsCompact, IsOpen, LocallyCompactSpace, T2Space,
+    Finite-of_fintype, Finset, FunLike, Inhabited, Injective, LinearOrder,
     finprod, finprod-cond-eq-prod_of_cond_iff, finprod-cond_nonneg,
     finprod-eq-prod_of_mul_support-subset, finprod-eq-zero, finprod_nonneg, finsum, finsum-eq-sum,
     finsum-eq-sum_of_support-subset, finsum-zero, finsum_nonneg, single-le-finsum, ∏ᶠ◌, ∑ᶠ◌
-use mathlib.Algebra.BigOperators.Group.Finset.Basic.Fintype
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupportᵖ
-use mathlib.Algebra.FiniteSupport.Defs.HasFiniteMulSupport
-from mathlib.Algebra.Module.Torsion.Field use DivisionSemiring-to_module_is_torsion_free
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-field, ℝ, 𝟘ℝ
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Analysis use
-    basics, complete_lattices, continuous_maps, fields, finsets, modules, normed_rings,
-    ordered_monoids, real_line, sets
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Disjoint.Disjoint
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddZero-to_add, AddZero-to_zero,
-    CommMonoid-to_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, FloorRing-to_floor_semiring,
     FloorSemiring-char_zero, IsOrderedRing-to_pos_mul_mono, Module, Monoid-to_mul_one_class,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_one, MulZeroClass-to_mul, NegZeroClass-to_zero,
-    Pi-add_comm_monoid, Pi-has_mul, Pi-has_one, Pi-has_zero, SMulWithZero,
-    SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, mul_nonneg, sub-eq_self, sub-le_self_iff,
-    sub-sub_cancel, sub_nonneg, sub_self, zero-add, zero-le-one, zero-mul, zero-ne-one, ∏∈, ∑∈, ∑◌
-from mathlib.Prelude.Base use
-    Coded, CoeFun, El, El-reads, Fin, Mere, ap, back, code_of, codes, dec, decode, enc, fun_ext,
-    iff_by, in_all, in_and, in_eq, in_ex, in_exists, in_not, in_true, logic, obtain, of_false,
-    out_all, out_and, out_eq, out_ex, out_not, prf, recode, refl, suppose_not, sym, unbox, Π_reads,
-    Ω, ℕ, ↔_mpr, ∀ᵖ, ∃, ∃ᵖ, ∃₂, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, Disjoint, EqOn, EqOnᵖ, Fin-fintype,
-    Finite-of_fintype, Finset, FunLike, Inhabited, Injective, LinearOrder,
-    LinearOrder-to_decidable_lt, SemilatticeInf-to_partial_order, Set, classical_eq, classical_pred,
-    default, ge_of_eq, is_strict_total_order_of_is_well_order, le-update_iff, le_antisymm, le_rfl,
-    le_trans, linear_order_of_sto, not-lt, not-not, set_of, update-le_iff, ⋂∈, ⋃◌, ◌ᶜ, ◌⊆ᵖ◌, ◌⊆◌
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousAdd, ContinuousAt, ContinuousOn, EventuallyEqᵖ, Eventuallyᵖ,
-    Filter-has_membership, IsClosed, IsCompact, IsOpen, LocallyCompactSpace, T2Space,
-    TopologicalSpace, closure, closure_mono, map-Continuous, nhds, subset-closure, ∀ᶠ, ◌=ᶠᵖ⟨◌⟩◌,
-    ◌=ᶠ⟨◌⟩◌, ◌→ᶜ◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.SetTheory.Cardinal.Order use
-    WellOrderingRel, WellOrderingRel-is_well_order, WellOrderingRelᵖ
-from mathlib.SolverAdapter.Plain use by_default
-use mathlib.Tactic.Contrapose.Contrapose
-use mathlib.Topology as Up
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-use mathlib.Topology.Algebra.MulAction.ContinuousAt
-from mathlib.Topology.Algebra.Support use
+    fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
+    fun_like as BumpCovering-fun_like, fun_like-coe as BumpCovering-fun_like-coe,
+    fun_like as PartitionOfUnity-fun_like, fun_like-coe as PartitionOfUnity-fun_like-coe
+    fun_like-coe = record { Arrow = ι → X →ᶜ ℝ; fn = DFunLike.coe {β = λ _. X →ᶜ ℝ} }
+    fun_like-coe-Injective = Injective.fold λ f _ h i. record {
     HasCompactSupport, HasCompactSupportᵖ, tsupport, tsupport-smul-subset_left
-use mathlib.Topology.Compactness.Compact.IsCompact
-from mathlib.Topology.Compactness.Paracompact use ParacompactSpace, precise_refinement_Set
-from mathlib.Topology.ContinuousMap.Algebra use
-    ContinuousMap-comm_monoid, ContinuousMap-has_sub, ContinuousMap-has_zero
-from mathlib.Topology.ContinuousMap.Ordered use ContinuousMap-partial_order
-use mathlib.Topology.ContinuousOn.ContinuousOn
-from mathlib.Topology.LocallyFinite use LocallyFinite
-use mathlib.Topology.Neighborhoods.IsOpen
-from mathlib.Topology.NhdsWithin use nhds_within-univ
-from mathlib.Topology.Separation.Regular use NormalSpace, regular_space_of_weakly_locally_compact
-from mathlib.Topology.ShrinkingLemma use
-    exists_subset-i_union-closure-subset, exists_subset-i_union-closure-subset-T2Space
-from mathlib.Topology.UrysohnsLemma use
-    exists_continuous_zero-one_of_IsClosed, exists_continuous_zero-one_of_IsCompact'
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
-  pub from mathlib.Topology.Algebra.Monoid.Continuous use finprod-cond, finsum
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
-  pub from mathlib.Topology.Algebra.Support.Continuous use of_tsupport
-  pub from mathlib.Topology.Continuous.Continuous use const
-mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use coe-one, coe-prod
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use continuous_at
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coded
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const
-mod EqOn where
-  pub from mathlib.Data.Set.Function.EqOn use mono
-  pub from mathlib.Data.Set.Operations.EqOn use fold
-  pub from mathlib.Order.Filter.Basic.EqOn use EventuallyEq-of_mem
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
-  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
-mod EventuallyEq where
-  pub from mathlib.Order.Filter.Basic.EventuallyEq use refl
-  pub from mathlib.Topology.Neighborhoods.EventuallyEq use eq_of_nhds
-mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use eventually_and
-  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem, univ-mem'
-mod Finset where
+    iff_by, in_all, in_and, in_eq, in_ex, in_exists, in_not, in_true, logic, obtain, of_false,
+    ind x hx = Exists.choose (in_exists (EventuallyEq-one' f x hx))
+    ind_apply x hx =
+    inhabited = record { default = BumpCovering.to_partition_of_unity default }
+    inhabited as BumpCovering-inhabited
+    inhabited {s} = record { default = single default s }
+    instance abbrev pub fun_like : {s : Set X} → FunLike (BumpCovering ι X s) ι (X →ᶜ ℝ)
+    instance abbrev pub fun_like-coe : {s : Set X} → CoeFun (BumpCovering ι X s)
+    instance abbrev pub inhabited :
+    instance abbrev pub inhabited :
+    instance pub coded : Coded (BumpCovering ι X s)
+    instance pub coded : Coded (PartitionOfUnity ι X s)
+    IsSubordinate f U = El (IsSubordinateᵖ f U)
+    IsSubordinate f U = El (IsSubordinateᵖ f U)
+    IsSubordinateᵖ f U = code_of ((i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
+    IsSubordinateᵖ f U = code_of ((i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
+    le-one f i x = f.le_one'' ⬝ i ⬝ x
+    le-one' = e.le_one''
+    le_trans, linear_order_of_sto, not-lt, not-not, set_of, update-le_iff, ⋂∈, ⋃◌, ◌ᶜ, ◌⊆ᵖ◌, ◌⊆◌
+    LinearOrder-to_decidable_lt, SemilatticeInf-to_partial_order, Set, classical_eq, classical_pred,
+    locally_finite f = f.locally_finite''
+    locally_finite' = e.locally_finite''
+    locally_finite' = e.locally_finite''
+    LocallyFinite-tsupport f = LocallyFinite.closure (locally_finite f)
+    mod _ {s : Set X} (f : PartitionOfUnity ι X s) where
+    mod _ {s : Set X} (ρ : PartitionOfUnity ι X s) where
+    mod _ {s : Set X} where
+    mod _ {μ} {E : Type μ} ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ ⦃smE : SMulWithZero ℝ E⦄
+    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
+    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_one, MulZeroClass-to_mul, NegZeroClass-to_zero,
+    nonneg f i x = f.nonneg'' ⬝ i ⬝ x
+    nonneg' = e.nonneg''
+    nonneg' = e.nonneg''
+    obtain
+    ordered_monoids, real_line, sets
+    out_all, out_and, out_eq, out_ex, out_not, prf, recode, refl, suppose_not, sym, unbox, Π_reads,
+    PartitionOfUnity.coe-finsupport, BumpCovering.to_fun-eq-coe)
+    Pi-add_comm_monoid, Pi-has_mul, Pi-has_one, Pi-has_zero, SMulWithZero,
+    point_Finite f x = LocallyFinite.point_Finite (locally_finite f) x
+    pub coe-single : (i : ι) (s : Set X) → ⟦ single i s ⟧ ≡ Pi.single₁ ⦃dι = classical_eq⦄ i 𝟙
+    pub Continuous-to_pou_fun : (i : ι) → Continuous (to_pou_fun i)
+    pub EventuallyEq-one : (x : X) (hx : x ∈ s) → ⟦ ⟦ f ⟧ (ind x hx) ⟧ =ᶠ⟨ 𝓝 x ⟩ 𝟙
+    pub EventuallyEq-one' :
+    pub exists_Finset-nhds : (ρ : PartitionOfUnity ι X Set.univ) (x₀ : X)
+    pub exists_Finset-nhds' : {s : Set X} (ρ : PartitionOfUnity ι X s) (x₀ : X)
+    pub exists_Finset-nhds-support-subset :
+    pub exists_Finset-to_partition_of_unity-EventuallyEq : (i : ι) (x : X)
+    pub exists_Finset-to_pou_fun-EventuallyEq : (i : ι) (x : X)
+    pub exists_IsSubordinate :
+    pub exists_IsSubordinate :
+    pub exists_IsSubordinate-HasCompactSupport_of_LocallyFinite-T2Space :
+    pub exists_IsSubordinate_of_LocallyFinite :
+    pub exists_IsSubordinate_of_LocallyFinite :
+    pub exists_IsSubordinate_of_LocallyFinite-T2Space :
+    pub exists_IsSubordinate_of_LocallyFinite_of_prop {μ} :
+    pub exists_IsSubordinate_of_LocallyFinite_of_prop_T2Space {μ} :
+    pub exists_IsSubordinate_of_prop {μ} :
+    pub from mathlib.Data.Set.Basic.Set.Subset use trans
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use right
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
+    pub fun_like-coe-Injective : {s : Set X} → Injective λ (a : BumpCovering ι X s). a.to_fun
+    pub ind_apply : (x : X) (hx : x ∈ s) → ⟦ ⟦ f ⟧ (ind x hx) ⟧ x ≡ 𝟙
+    pub le-one : {s : Set X} (f : BumpCovering ι X s) (i : ι) (x : X) → ⟦ ⟦ f ⟧ i ⟧ x ≤ 𝟙
+    pub le-one' : e.to_fun ≤ 𝟙
+    pub locally_finite :
+    pub locally_finite' : LocallyFinite λ (i : ι). Function.support ⟦ e.to_fun i ⟧
+    pub locally_finite' : LocallyFinite λ (i : ι). Function.support ⟦ e.to_fun i ⟧
+    pub LocallyFinite-tsupport :
+    pub nonneg : {s : Set X} (f : BumpCovering ι X s) (i : ι) (x : X) → 𝟘 ≤ ⟦ ⟦ f ⟧ i ⟧ x
+    pub nonneg' : 𝟘 ≤ e.to_fun
+    pub nonneg' : 𝟘 ≤ e.to_fun
+    pub point_Finite : {s : Set X} (f : BumpCovering ι X s) (x : X)
+    pub single-locally_finite : (i : ι)
+    pub sum-eq-one' :
+    pub sum-le-one' : (u : PartitionOfUnity ι X s) (x : X) → ∑ᶠ (λ (i : ι). ⟦ u.to_fun i ⟧ x) ≤ 𝟙
+    pub sum-to_partition_of_unity-eq : (x : X)
+    pub sum-to_pou_fun-eq :
+    pub support-to_partition_of_unity-subset :
+    pub support-to_pou_fun-subset :
+    pub to_fun-eq-coe : {s : Set X} (f : BumpCovering ι X s) → f.to_fun ≡ ⟦ f ⟧
+    pub to_partition_of_unity {ℓ κ} :
+    pub to_partition_of_unity-eq-mul-prod :
+    pub to_partition_of_unity-nonneg : 𝟘 {α = ι → X →ᶜ ℝ} ≤ λ i. record {
+    pub to_partition_of_unity-zero_of_zero :
+    pub to_partition_of_unity_apply : (i : ι) (x : X)
+    pub to_pou_fun-eq-mul-prod :
+    pub to_pou_fun-zero_of_zero : {i : ι} {x : X} (h : ⟦ ⟦ f ⟧ i ⟧ x ≡ 𝟘) → to_pou_fun i x ≡ 𝟘
+    single i s = record {
+    single-locally_finite i = LocallyFinite.fold λ x. ∣ (Set.univ, (Filter.univ-mem {f = 𝓝 x},
+    SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul, Semiring-to_add_comm_monoid,
+    sub-sub_cancel, sub_nonneg, sub_self, zero-add, zero-le-one, zero-mul, zero-ne-one, ∏∈, ∑∈, ∑◌
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, mul_nonneg, sub-eq_self, sub-le_self_iff,
+    sum-eq-one' u = recode u.sum_eq_one''
+    sum-le-one' u = u.sum_le_one''
+    sum-to_partition_of_unity-eq x = sum-to_pou_fun-eq x
+    sum-to_pou_fun-eq x =
+    support-to_partition_of_unity-subset i = support-to_pou_fun-subset i
+    support-to_pou_fun-subset i =
+    to_fun-eq-coe f = refl
+    to_partition_of_unity = record {
+    to_partition_of_unity {f} h = PartitionOfUnity.IsSubordinate.fold λ i.
+    to_partition_of_unity-eq-mul-prod i x t ht = to_pou_fun-eq-mul-prod i x t ht
+    to_partition_of_unity-nonneg = in_all₂ λ i x.
+    to_partition_of_unity-zero_of_zero h =
+    to_partition_of_unity_apply i x = refl
+    to_pou_fun i x = ⟦ ⟦ f ⟧ i ⟧ x * ∏ᶠ λ (j : ι). ∏ᶠ λ (_ : WellOrderingRel j i). 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
+    to_pou_fun-eq-mul-prod i x t ht = ap (⟦ ⟦ f ⟧ i ⟧ x *◌) (
+    to_pou_fun-zero_of_zero h = rw h (zero-mul _)
+    TopologicalSpace, closure, closure_mono, map-Continuous, nhds, subset-closure, ∀ᶠ, ◌=ᶠᵖ⟨◌⟩◌,
+    unfoldable pub from mathlib.Data.Set.Finite.Basic.Set.Finite use to_finset
+    unfoldable pub ind : (x : X) (hx : x ∈ s) → ι
+    unfoldable pub IsSubordinateᵖ : {s : Set X} (f : BumpCovering ι X s) (U : ι → Set X) → Ω
+    unfoldable pub IsSubordinateᵖ : {s : Set X} (f : PartitionOfUnity ι X s) (U : ι → Set X) → Ω
+    unfoldable pub single : (i : ι) (s : Set X) → BumpCovering ι X s
+    unfoldable pub to_partition_of_unity : PartitionOfUnity ι X s
+    unfoldable pub to_pou_fun : (i : ι) (x : X) → ℝ
+    unfolding ContinuousMap.const DFunLike.coe EqOnᵖ HasCompactSupportᵖ Set Set.Icc Set.Unwrapᵖ
+    unfolding ContinuousMap.const DFunLike.coe EventuallyEqᵖ Eventuallyᵖ Function.support Set
+    unfolding ContinuousMap.const DFunLike.coe Set Set.Nonemptyᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding ContinuousMap.const DFunLike.coe ◌≤ᵖ◌
+    unfolding ContinuousMap.const DFunLike.coe ◌≤ᵖ◌
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding Function.support Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding Function.support Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
+    unfolding HasCompactSupportᵖ tsupport
+    unfolding ind DFunLike.coe
+    unfolding IsSubordinateᵖ
+    unfolding IsSubordinateᵖ ContinuousMap.const DFunLike.coe EqOnᵖ Set.Icc Set.Subsetᵖ Set.Unwrapᵖ
+    unfolding single DFunLike.coe
+    unfolding to_partition_of_unity DFunLike.coe
+    unfolding to_partition_of_unity DFunLike.coe
+    unfolding to_partition_of_unity DFunLike.coe
+    unfolding to_partition_of_unity DFunLike.coe
+    unfolding to_partition_of_unity DFunLike.coe
+    unfolding to_partition_of_unity to_pou_fun DFunLike.coe
+    unfolding to_pou_fun
+    unfolding to_pou_fun
+    unfolding to_pou_fun
+    unfolding to_pou_fun ContinuousMap.const ◌≤ᵖ◌
+    unfolding to_pou_fun Function.support Set Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding tsupport
+    unfolding tsupport
+    WellOrderingRel, WellOrderingRel-is_well_order, WellOrderingRelᵖ
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t2X : T2Space X⦄
+    }
+    }
+    }
+    }
+    Ω, ℕ, ↔_mpr, ∀ᵖ, ∃, ∃ᵖ, ∃₂, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    → ∃ λ (f : Fin n → X →ᶜ ℝ).
+    ◌=ᶠ⟨◌⟩◌, ◌→ᶜ◌, 𝓝◌, 𝓝⟨◌⟩
+    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    ⦃lcX : LocallyCompactSpace X⦄ {n : ℕ} {t : Set X} {s : Fin n → Set X}
+    ⦃tX : TopologicalSpace X⦄ (s : Set X) : Type (ℓ ⊔ κ) where
+  -- Each point `x ∈ s` belongs to the interior of `set_of λ x. f i x ≡ᵖ 𝟙` for some `i`.
+  -- The collection of continuous functions underlying this partition of unity
+  -- The collections of continuous functions underlying this bump covering
+  -- the functions are each at most one
+  -- the functions are non-negative
+  -- the functions are non-negative
+  -- the functions sum up to at most one, globally
+  -- the functions sum up to one on `s`
+  -- the supports of the underlying functions are a locally finite family of sets
+  -- the supports of the underlying functions are a locally finite family of sets
+  mod _ {ℓ κ} {ι : Type ℓ} {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X}
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+  pub eventually_eq_one'' : (x : X) → x ∈ s → El (∃ᵖ λ (i : ι). ⟦ to_fun i ⟧ =ᶠᵖ⟨ 𝓝 x ⟩ 𝟙)
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-sdiff, sum_congr
   pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
   pub from mathlib.Algebra.BigOperators.Pi.Finset use prod_apply, sum_apply
   pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use prod-one-sub_ordered
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Filter.Finset use filter, filter_congr, mem-filter
-  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
-mod Function where
   pub from mathlib.Algebra.GroupWithZero.Indicator.Function use mul_support-one-sub
   pub from mathlib.Algebra.Module.Basic.Function use support-smul, support-smul-subset_left
   pub from mathlib.Algebra.Notation.Support.Function use
-      mem-support, mul_support, support-subset_iff', support-zero
-  unfoldable pub from mathlib.Algebra.Notation.Support.Function use support
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use compl_iff
-  pub from mathlib.Topology.Closure.IsClosed use closure
-mod LocallyFinite where
-  pub from mathlib.Topology.Algebra.Monoid.LocallyFinite use exists_Finset-support
-  pub from mathlib.Topology.Algebra.Support.LocallyFinite use exists_Finset-nhds-support-subset
-  pub from mathlib.Topology.LocallyFinite.LocallyFinite use
-      Eventually-subset, closure, fold, of_Finite, point_Finite, subset, «unfold»
-mod Real where
-  pub from mathlib.Basic.Real.Basic.Real use add_group, partial_order
   pub from mathlib.Base.Real.Cut.Real use coded
-
-mod Set where
   pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Basic.Real.Basic.Real use add_group, partial_order
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Filter.Finset use filter, filter_congr, mem-filter
+  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
   pub from mathlib.Data.Set.Basic.Set use inter-subset_left, not_mem-emptyᵖ, subset-univ
   pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Function.EqOn use mono
   pub from mathlib.Data.Set.Insert.Set use mem-singleton_iffᵖ
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+  pub from mathlib.Order.Filter.Basic.EqOn use EventuallyEq-of_mem
+  pub from mathlib.Order.Filter.Basic.Eventually use mono
+  pub from mathlib.Order.Filter.Basic.EventuallyEq use refl
+  pub from mathlib.Order.Filter.Basic.Filter use eventually_and
+  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem, univ-mem'
   pub from mathlib.Order.SetNotation.Set use mem-i_union
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use finprod-cond, finsum
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Algebra.Monoid.LocallyFinite use exists_Finset-support
+  pub from mathlib.Topology.Algebra.Support.Continuous use of_tsupport
+  pub from mathlib.Topology.Algebra.Support.LocallyFinite use exists_Finset-nhds-support-subset
+  pub from mathlib.Topology.Basic.IsClosed use compl_iff
+  pub from mathlib.Topology.Closure.IsClosed use closure
+  pub from mathlib.Topology.Continuous.Continuous use const
+  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use coe-one, coe-prod
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use continuous_at
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coded
+  pub from mathlib.Topology.LocallyFinite.LocallyFinite use
+  pub from mathlib.Topology.Neighborhoods.EventuallyEq use eq_of_nhds
+  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
+  pub le_one'' : to_fun ≤ 𝟙
+  pub locally_finite'' : LocallyFinite λ (i : ι). Function.support ⟦ to_fun i ⟧
+  pub locally_finite'' : LocallyFinite λ (i : ι). Function.support ⟦ to_fun i ⟧
+  pub mod Disjoint where
+  pub mod Finite where
+  pub mod IsSubordinate where
+  pub mod IsSubordinate where
+  pub mod IsSubordinate where
+  pub mod Nonempty where
+  pub mod Subset where
+  pub nonneg'' : 𝟘 ≤ to_fun
+  pub nonneg'' : 𝟘 ≤ to_fun
+  pub sum_eq_one'' : (x : X) → x ∈ s → ∑ᶠ (λ (i : ι). ⟦ to_fun i ⟧ x) ≐ 𝟙
+  pub sum_le_one'' : (x : X) → ∑ᶠ (λ (i : ι). ⟦ to_fun i ⟧ x) ≤ 𝟙
+  pub to_fun : ι → X →ᶜ ℝ
+  pub to_fun : ι → X →ᶜ ℝ
+  unfoldable pub from mathlib.Algebra.Notation.Support.Function use support
   unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, inter
   unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use right
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
-        coe-to_finset, mem-to_finset, mem-to_finsetᵖ, singleton, subset, to_finset-subset-to_finset,
-        univ
-    unfoldable pub from mathlib.Data.Set.Finite.Basic.Set.Finite use to_finset
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
--- A continuous partition of unity on a set `s : Set X` is a collection of continuous functions
--- `f i` such that
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const
 --
--- * the supports of `f i` form a locally finite family of sets, i.e., for every point `x : X` there
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
 --   exists a neighborhood U ∋ x such that all but finitely many functions `f i` are zero on `U`;
+--   exists a neighborhood U ∋ x such that all but finitely many functions `f i` are zero on `U`;
+--   otherwise.
+-- # Continuous partition of unity
+-- ## Implementation notes
+-- ## Tags
+-- * `∑ᶠ (λ i. f i x) ≡ 𝟙` for all `x ∈ s`;
+-- * `∑ᶠ (λ i. f i x) ≤ 𝟙` for all `x : X`.
+-- * each `f i` is nonnegative;
+-- * each `f i` is nonnegative;
+-- * each point `x ∈ s` belongs to the interior of `set_of λ x. f i x ≡ᵖ 𝟙` for some `i`.
+-- * for all `i`, `x` we have 0 ≤ f i x ≤ 1;
+-- * for each `x ∈ s` there exists `i : ι` such that `f i y ≡ 𝟙` in a neighborhood of `x`.
 -- * the functions `f i` are nonnegative;
 -- * the sum `∑ᶠ λ i. f i x` is equal to one for every `x ∈ s` and is less than or equal to one
---   otherwise.
---
--- If `X` is a normal paracompact space, then `PartitionOfUnity.exists_IsSubordinate` guarantees
--- that for every open covering `U : Set (Set X)` of `s` there exists a partition of unity that is
--- subordinate to `U`.
-pub record PartitionOfUnity {ℓ κ} (ι : Type ℓ) ⦃cι : Coded ι⦄ (X : Type κ) ⦃cX : Coded X⦄
-    ⦃tX : TopologicalSpace X⦄ (s : Set X) : Type (ℓ ⊔ κ) where
-  -- The collection of continuous functions underlying this partition of unity
-  pub to_fun : ι → X →ᶜ ℝ
-  -- the supports of the underlying functions are a locally finite family of sets
-  pub locally_finite'' : LocallyFinite λ (i : ι). Function.support ⟦ to_fun i ⟧
-  -- the functions are non-negative
-  pub nonneg'' : 𝟘 ≤ to_fun
-  -- the functions sum up to one on `s`
-  pub sum_eq_one'' : (x : X) → x ∈ s → ∑ᶠ (λ (i : ι). ⟦ to_fun i ⟧ x) ≐ 𝟙
-  -- the functions sum up to at most one, globally
-  pub sum_le_one'' : (x : X) → ∑ᶠ (λ (i : ι). ⟦ to_fun i ⟧ x) ≤ 𝟙
-
-pub mod PartitionOfUnity where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      {s : Set X} where
-    instance pub coded : Coded (PartitionOfUnity ι X s)
-    coded = hlevel (codes, Real.coded, ContinuousMap.coded)
-
-    pub sum-eq-one' :
-        (u : PartitionOfUnity ι X s) (x : X) → x ∈ s → ∑ᶠ (λ (i : ι). ⟦ u.to_fun i ⟧ x) ≡ 𝟙
-    sum-eq-one' u = recode u.sum_eq_one''
-
-    pub sum-le-one' : (u : PartitionOfUnity ι X s) (x : X) → ∑ᶠ (λ (i : ι). ⟦ u.to_fun i ⟧ x) ≤ 𝟙
-    sum-le-one' u = u.sum_le_one''
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      {s : Set X} (e : PartitionOfUnity ι X s) where
-    pub locally_finite' : LocallyFinite λ (i : ι). Function.support ⟦ e.to_fun i ⟧
-    locally_finite' = e.locally_finite''
-
-    pub nonneg' : 𝟘 ≤ e.to_fun
-    nonneg' = e.nonneg''
-
-pub from PartitionOfUnity use coded as PartitionOfUnity-coded
-
--- A `BumpCovering ι X s` is an indexed family of functions `f i`, `i : ι`, such that
---
 -- * the supports of `f i` form a locally finite family of sets, i.e., for every point `x : X` there
---   exists a neighborhood U ∋ x such that all but finitely many functions `f i` are zero on `U`;
--- * for all `i`, `x` we have 0 ≤ f i x ≤ 1;
--- * each point `x ∈ s` belongs to the interior of `set_of λ x. f i x ≡ᵖ 𝟙` for some `i`.
---
--- One of the main use cases for a `BumpCovering` is to define a `PartitionOfUnity`, see
+-- * the supports of `f i` form a locally finite family of sets, i.e., for every point `x : X` there
+-- * the supports of `f i` form a locally finite family of sets;
+-- * the supports of `f i` form a locally finite family of sets;
+-- < i} (1 - f j x) is a partition of unity, see `BumpCovering.to_partition_of_unity`. Note that
+-- `BumpCovering.exists_IsSubordinate_of_LocallyFinite_of_prop` and
+-- `BumpCovering.exists_IsSubordinate_of_LocallyFinite`. If `X` is a paracompact space, then any
+-- `BumpCovering.exists_IsSubordinate_of_prop`, to be used later in the construction of a smooth
+-- `BumpCovering.to_partition_of_unity` to avoid a `LinearOrder ι` assumption. While
 -- `BumpCovering.to_partition_of_unity`, but some proofs can directly use a `BumpCovering` instead
--- of a `PartitionOfUnity`.
---
--- If `X` is a normal paracompact space, then `BumpCovering.exists_IsSubordinate` guarantees that
--- for every open covering `U : Set (Set X)` of `s` there exists a `BumpCovering` of `s` that is
--- subordinate to `U`.
-pub record BumpCovering {ℓ κ} (ι : Type ℓ) (X : Type κ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-    (s : Set X) : Type (ℓ ⊔ κ) where
-  -- The collections of continuous functions underlying this bump covering
-  pub to_fun : ι → X →ᶜ ℝ
-  -- the supports of the underlying functions are a locally finite family of sets
-  pub locally_finite'' : LocallyFinite λ (i : ι). Function.support ⟦ to_fun i ⟧
-  -- the functions are non-negative
-  pub nonneg'' : 𝟘 ≤ to_fun
-  -- the functions are each at most one
-  pub le_one'' : to_fun ≤ 𝟙
-  -- Each point `x ∈ s` belongs to the interior of `set_of λ x. f i x ≡ᵖ 𝟙` for some `i`.
-  pub eventually_eq_one'' : (x : X) → x ∈ s → El (∃ᵖ λ (i : ι). ⟦ to_fun i ⟧ =ᶠᵖ⟨ 𝓝 x ⟩ 𝟙)
-
-pub mod BumpCovering where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      {s : Set X} where
-    instance pub coded : Coded (BumpCovering ι X s)
-    coded = hlevel (codes, Real.coded, ContinuousMap.coded)
-
-    pub EventuallyEq-one' :
-        (t : BumpCovering ι X s) (x : X) → x ∈ s → ∃ λ (i : ι). ⟦ t.to_fun i ⟧ =ᶠ⟨ 𝓝 x ⟩ 𝟙
-    EventuallyEq-one' t = recode t.eventually_eq_one''
-
-  mod _ {ℓ κ} {ι : Type ℓ} {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X}
-      (e : BumpCovering ι X s) where
-    pub locally_finite' : LocallyFinite λ (i : ι). Function.support ⟦ e.to_fun i ⟧
-    locally_finite' = e.locally_finite''
-
-    pub nonneg' : 𝟘 ≤ e.to_fun
-    nonneg' = e.nonneg''
-
-    pub le-one' : e.to_fun ≤ 𝟙
-    le-one' = e.le_one''
-
-pub from BumpCovering use coded as BumpCovering-coded
-
-pub mod PartitionOfUnity where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ where
-    mod _ {s : Set X} where
-      pub fun_like-coe-Injective : Injective λ (a : PartitionOfUnity ι X s). a.to_fun
-      fun_like-coe-Injective = Injective.fold λ f _ h i. record {
-        to_fun = h i;
-        locally_finite'' = rw (back h i) f.locally_finite'';
-        nonneg'' = rw (back h i) f.nonneg'';
-        sum_eq_one'' = rw (back h i) f.sum_eq_one'';
-        sum_le_one'' = rw (back h i) f.sum_le_one'';
-      }
-
-      instance abbrev pub fun_like : FunLike (PartitionOfUnity ι X s) ι (X →ᶜ ℝ)
-      fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
-
-      instance abbrev pub fun_like-coe : CoeFun (PartitionOfUnity ι X s)
-      fun_like-coe = record { Arrow = ι → X →ᶜ ℝ; fn = DFunLike.coe {β = λ _. X →ᶜ ℝ} }
-
-    mod _ {s : Set X} (f : PartitionOfUnity ι X s) where
-      pub locally_finite : LocallyFinite λ (i : ι). Function.support ⟦ ⟦ f ⟧ i ⟧
-      unfolding DFunLike.coe
-      locally_finite = f.locally_finite''
-
-      pub LocallyFinite-tsupport : LocallyFinite λ (i : ι). tsupport ⟦ ⟦ f ⟧ i ⟧
-      unfolding tsupport
-      LocallyFinite-tsupport = LocallyFinite.closure locally_finite
-
-      pub nonneg : (i : ι) (x : X) → 𝟘 ≤ ⟦ ⟦ f ⟧ i ⟧ x
-      unfolding ContinuousMap.const DFunLike.coe ◌≤ᵖ◌
-      nonneg i x = f.nonneg'' ⬝ i ⬝ x
-
-      pub sum-eq-one : {x : X} (hx : x ∈ s) → ∑ᶠ (λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x) ≡ 𝟙
-      unfolding DFunLike.coe
-      sum-eq-one {x} hx = sum-eq-one' f x hx
-
-      -- If `f` is a partition of unity on `s`, then for every `x ∈ s` there exists an index `i`
-      -- such that `𝟘 < f i x`.
-      pub exists_pos : {x : X} (hx : x ∈ s) → ∃ λ (i : ι). 𝟘 < ⟦ ⟦ f ⟧ i ⟧ x
-      exists_pos {x} hx = suppose_not λ n. zero-ne-one ⦃h = NeZero.char_zero_one⦄ (
-          sym finsum-zero
-          ∙ ap finsum (fun_ext λ i. sym (le_antisymm (not-lt.0 λ h. n (∣ (i, h) ∣₁)) (nonneg i x)))
-          ∙ sum-eq-one hx)
-
-      pub sum-le-one : (x : X) → ∑ᶠ (λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x) ≤ 𝟙
-      unfolding DFunLike.coe
-      sum-le-one x = sum-le-one' f x
-
-      pub sum_nonneg : (x : X) → 𝟘 ≤ ∑ᶠ λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x
-      sum_nonneg x = finsum_nonneg λ i. nonneg i x
-
-      pub le-one : (i : ι) (x : X) → ⟦ ⟦ f ⟧ i ⟧ x ≤ 𝟙
-      unfolding Function.support HasFiniteSupportᵖ Set ◌∈ᵖ◌
-      le-one i x =
-          le_trans
-            (single-le-finsum i (LocallyFinite.point_Finite locally_finite x) λ j. nonneg j x)
-            (sum-le-one x)
-
-    mod _ {s : Set X} (ρ : PartitionOfUnity ι X s) where
-      -- The support of a partition of unity at a point `x₀` as a `Finset`.
-      -- This is the set of `i : ι` such that `x₀ ∈ support f i`, i.e. `f i x₀ ≢ 𝟘`.
-      unfoldable pub finsupport : (x₀ : X) → Finset ι
-      finsupport x₀ = Set.Finite.to_finset (LocallyFinite.point_Finite (locally_finite ρ) x₀)
-
-      pub mem-finsupport :
-          (x₀ : X) {i : ι} → i ∈ finsupport x₀ ↔ i ∈ Function.support λ (i : ι). ⟦ ⟦ ρ ⟧ i ⟧ x₀
-      unfolding Function.support finsupport Set Set.Finite.to_finset ◌∈ᵖ◌
-      mem-finsupport x₀ =
-          Set.Finite.mem-to_finset (LocallyFinite.point_Finite (locally_finite ρ) x₀)
-
-      pub coe-finsupport : (x₀ : X) → ⟦ finsupport x₀ ⟧ ≡ Function.support λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀
-      coe-finsupport x₀ = Set.ext λ j. Iff.trans Finset.mem-coe (mem-finsupport x₀)
-
-      pub sum-finsupport : {x₀ : X} (hx₀ : x₀ ∈ s) → ∑∈ (finsupport x₀) (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀) ≡ 𝟙
-      sum-finsupport {x₀} hx₀ =
-          rw (← sum-eq-one ρ hx₀, finsum-eq-sum_of_support-subset _ (ge_of_eq (coe-finsupport x₀)))
-
-      pub sum-finsupport' : {x₀ : X} (hx₀ : x₀ ∈ s) {I : Finset ι} (hI : finsupport x₀ ⊆ I)
-          → ∑∈ I (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀) ≡ 𝟙
-      sum-finsupport' {x₀} hx₀ {I} hI =
-          let instance iι = classical_eq {α = ι} in
-          rw (← Finset.sum-sdiff hI, Up.PartitionOfUnity.PartitionOfUnity.sum-finsupport _ hx₀,
-            Finset.sum_congr refl λ _ hx.
-              (simp (Finset.mem-sdiff, Up.PartitionOfUnity.PartitionOfUnity.mem-finsupport,
-                  Function.mem-support, not-not)
-                at hx).1,
-            Finset.sum-const-zero, zero-add)
-
-      pub sum-finsupport-smul-eq-finsum {μ} :
-          {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modM : Module ℝ M⦄ {x₀ : X}
-          (φ : ι → X → M)
-          → ∑∈ (finsupport x₀) (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀ • φ i x₀)
-            ≡ ∑ᶠ λ (i : ι). ⟦ ⟦ ρ ⟧ i ⟧ x₀ • φ i x₀
-      sum-finsupport-smul-eq-finsum {x₀} φ = sym (
-          finsum-eq-sum_of_support-subset (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀ • φ i x₀)
-            (rw (Up.PartitionOfUnity.PartitionOfUnity.coe-finsupport, Function.support-smul _)
-              Set.inter-subset_left))
-
-      -- The `tsupport`s of a partition of unity are locally finite.
-      pub Finite-tsupport : (x₀ : X) → Set.Finite (set_of λ (i : ι). x₀ ∈ᵖ tsupport ⟦ ⟦ ρ ⟧ i ⟧)
-      unfolding tsupport
-      Finite-tsupport x₀ = LocallyFinite.point_Finite (LocallyFinite.closure (locally_finite ρ)) x₀
-
-      -- The tsupport of a partition of unity at a point `x₀` as a `Finset`.
-      -- This is the set of `i : ι` such that `x₀ ∈ tsupport f i`.
-      unfoldable pub fintsupport : (x₀ : X) → Finset ι
-      fintsupport x₀ = Set.Finite.to_finset (Finite-tsupport x₀)
-
-      pub mem-fintsupport_iff : (x₀ : X) (i : ι) → i ∈ fintsupport x₀ ↔ x₀ ∈ tsupport ⟦ ⟦ ρ ⟧ i ⟧
-      unfolding fintsupport Set ◌∈ᵖ◌
-      mem-fintsupport_iff x₀ i = iff_by (simp Set.Finite.mem-to_finsetᵖ)
-
-      pub Eventually-fintsupport-subset : (x₀ : X) → ∀ᶠ (𝓝 x₀) λ y. fintsupport y ⊆ᵖ fintsupport x₀
-      unfolding fintsupport tsupport
-      Eventually-fintsupport-subset x₀ =
-          Eventually.mono
-            (LocallyFinite.Eventually-subset (LocallyFinite.closure (locally_finite ρ))
-              (λ _. IsClosed.closure) x₀)
-            λ _ hy. Set.Finite.to_finset-subset-to_finset.1 (dec hy)
-
-      pub finsupport-subset-fintsupport : (x₀ : X) → finsupport x₀ ⊆ fintsupport x₀
-      unfolding Function.support Set tsupport ◌∈ᵖ◌ ◌≤ᵖ◌
-      finsupport-subset-fintsupport x₀ = in_all₂ λ i hi.
-          (Up.PartitionOfUnity.PartitionOfUnity.mem-fintsupport_iff _ _ _).1 (
-            Set.Subset.unfold subset-closure x₀
-              ((Up.PartitionOfUnity.PartitionOfUnity.mem-finsupport _ _).0 hi))
-
-      pub Eventually-finsupport-subset : (x₀ : X) → ∀ᶠ (𝓝 x₀) λ y. finsupport y ⊆ᵖ fintsupport x₀
-      Eventually-finsupport-subset x₀ =
-          Eventually.mono (Eventually-fintsupport-subset x₀)
-            λ y. le_trans (finsupport-subset-fintsupport y)
-
-    mod _ {μ} {E : Type μ} ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ ⦃smE : SMulWithZero ℝ E⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ {s : Set X}
-        (f : PartitionOfUnity ι X s) where
-      -- If `f` is a partition of unity on `s : Set X` and `g : X → E` is continuous at every point
-      -- of the topological support of some `f i`, then `λ x. f i x • g x` is continuous on the
-      -- whole space.
-      pub Continuous-smul :
-          {g : X → E} {i : ι} (hg : (x : X) → x ∈ tsupport ⟦ ⟦ f ⟧ i ⟧ → ContinuousAt g x)
-          → Continuous λ (x : X). ⟦ ⟦ f ⟧ i ⟧ x • g x
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      Continuous-smul {g} {i} hg = Continuous.of_tsupport λ x hx.
-          ContinuousAt.smul (ContinuousMap.continuous_at (⟦ f ⟧ i) x)
-            (hg x ((tsupport-smul-subset_left ⟦ ⟦ f ⟧ i ⟧ g) ⬝ x ⬝ hx))
-
-      -- If `f` is a partition of unity on a set `s : Set X` and `g : ι → X → E` is a family of
-      -- functions such that each `g i` is continuous at every point of the topological support of
-      -- `f i`, then the sum `λ x. ∑ᶠ λ i. f i x • g i x` is continuous on the whole space.
-      pub Continuous-finsum-smul :
-          ⦃caE : ContinuousAdd E⦄ {g : ι → X → E}
-          (hg : (i : ι) (x : X) → x ∈ tsupport ⟦ ⟦ f ⟧ i ⟧ → ContinuousAt (g i) x)
-          → Continuous λ (x : X). ∑ᶠ λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x • g i x
-      Continuous-finsum-smul hg =
-          Continuous.finsum (λ i. Continuous-smul (hg i))
-            (LocallyFinite.subset (locally_finite f) λ i. Function.support-smul-subset_left _ _)
-
-    unfoldable pub IsSubordinateᵖ : {s : Set X} (f : PartitionOfUnity ι X s) (U : ι → Set X) → Ω
-    IsSubordinateᵖ f U = code_of ((i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
-
-    -- A partition of unity `f i` is subordinate to a family of sets `U i` indexed by the same type
-    -- if for each `i` the closure of the support of `f i` is a subset of `U i`.
-    abbrev pub IsSubordinate : {s : Set X} (f : PartitionOfUnity ι X s) (U : ι → Set X) → Type 0
-    IsSubordinate f U = El (IsSubordinateᵖ f U)
-
-    pub exists_Finset-nhds' : {s : Set X} (ρ : PartitionOfUnity ι X s) (x₀ : X)
-        → ∃ λ (I : Finset ι).
-          ∀ᶠ (𝓝⟨ s ⟩ x₀) (λ x. ∑∈ I (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ≡ᵖ 𝟙)
-          × ∀ᶠ (𝓝 x₀) λ x. Function.support (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ⊆ᵖ ⟦ I ⟧
-    exists_Finset-nhds' ρ x₀ =
-        obtain (LocallyFinite.exists_Finset-support (locally_finite ρ) x₀) λ I hI. ∣ (I,
-          (Eventually.nhds_within_iff.1 (
-            Eventually.mono hI λ x hx.
-              in_all λ xin. in_eq (sym (finsum-eq-sum_of_support-subset _ hx) ∙ sum-eq-one ρ xin)),
-          hI)) ∣₁
-
-    pub exists_Finset-nhds : (ρ : PartitionOfUnity ι X Set.univ) (x₀ : X)
-        → ∃ λ (I : Finset ι).
-          ∀ᶠ
-            (𝓝 x₀)
-            λ x. ∑∈ I (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ≡ᵖ 𝟙 ∧ᵖ Function.support (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ⊆ᵖ ⟦ I ⟧
-    exists_Finset-nhds ρ x₀ =
-        obtain (exists_Finset-nhds' ρ x₀)
-          λ I H. ∣ (I, Filter.eventually_and.1 (rw (nhds_within-univ x₀) at H.0, H.1)) ∣₁
-
-    pub exists_Finset-nhds-support-subset :
-        {s : Set X} {f : PartitionOfUnity ι X s} {U : ι → Set X} (hso : IsSubordinate f U)
-        (ho : (i : ι) → IsOpen (U i)) (x : X)
-        → ∃₂ λ (is : Finset ι) (n : Set X).
-          n ∈ 𝓝 x
-          × (n ⊆ ⋂∈ is U × ((z : X) → z ∈ n → Function.support (λ x. ⟦ ⟦ f ⟧ x ⟧ z) ⊆ ⟦ is ⟧))
-    unfolding IsSubordinateᵖ
-    exists_Finset-nhds-support-subset {f} hso ho x =
-        LocallyFinite.exists_Finset-nhds-support-subset (locally_finite f) (λ i. hso ⬝ i) ho x
-
-  pub mod IsSubordinate where
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-        ⦃tX : TopologicalSpace X⦄ where
-      pub fold :
-          {s : Set X} {f : PartitionOfUnity ι X s} {U : ι → Set X}
-          (h : (i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
-          → IsSubordinate f U
-      unfolding IsSubordinateᵖ
-      fold h = in_all h
-
-      pub «unfold» :
-          {s : Set X} {f : PartitionOfUnity ι X s} {U : ι → Set X} (h : IsSubordinate f U) (i : ι)
-          → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i
-      unfolding IsSubordinateᵖ
-      «unfold» h = out_all h
-
-      -- If `f` is a partition of unity that is subordinate to a family of open sets `U i` and
-      -- `g : ι → X → E` is a family of functions such that each `g i` is continuous on `U i`, then
-      -- the sum `λ x. ∑ᶠ λ i. f i x • g i x` is a continuous function.
-      pub Continuous-finsum-smul {μ} :
-          {E : Type μ} ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ ⦃smE : SMulWithZero ℝ E⦄
-          ⦃tE : TopologicalSpace E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ ⦃caE : ContinuousAdd E⦄ {s : Set X}
-          {f : PartitionOfUnity ι X s} {U : ι → Set X} (ho : (i : ι) → IsOpen (U i))
-          (hf : IsSubordinate f U) {g : ι → X → E} (hg : (i : ι) → ContinuousOn (g i) (U i))
-          → Continuous λ (x : X). ∑ᶠ λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x • g i x
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      Continuous-finsum-smul {f} ho hf hg = PartitionOfUnity.Continuous-finsum-smul f λ i x hx.
-          ContinuousOn.continuous_at (hg i)
-            (IsOpen.mem-nhds (ho i) (Set.Subset.unfold («unfold» hf i) x hx))
-
-pub from PartitionOfUnity use
-    fun_like as PartitionOfUnity-fun_like, fun_like-coe as PartitionOfUnity-fun_like-coe
-
-pub mod BumpCovering where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ where
-    pub fun_like-coe-Injective : {s : Set X} → Injective λ (a : BumpCovering ι X s). a.to_fun
-    fun_like-coe-Injective = Injective.fold λ f _ h i. record {
-      to_fun = h i;
-      locally_finite'' = rw (back h i) f.locally_finite'';
-      nonneg'' = rw (back h i) f.nonneg'';
-      le_one'' = rw (back h i) f.le_one'';
-      eventually_eq_one'' = rw (back h i) f.eventually_eq_one'';
-    }
-
-    instance abbrev pub fun_like : {s : Set X} → FunLike (BumpCovering ι X s) ι (X →ᶜ ℝ)
-    fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
-
-    instance abbrev pub fun_like-coe : {s : Set X} → CoeFun (BumpCovering ι X s)
-    fun_like-coe = record { Arrow = ι → X →ᶜ ℝ; fn = DFunLike.coe {β = λ _. X →ᶜ ℝ} }
-
-    pub to_fun-eq-coe : {s : Set X} (f : BumpCovering ι X s) → f.to_fun ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe f = refl
-
-    pub locally_finite :
-        {s : Set X} (f : BumpCovering ι X s) → LocallyFinite λ (i : ι). Function.support ⟦ ⟦ f ⟧ i ⟧
-    unfolding DFunLike.coe
-    locally_finite f = f.locally_finite''
-
-    pub LocallyFinite-tsupport :
-        {s : Set X} (f : BumpCovering ι X s) → LocallyFinite λ (i : ι). tsupport ⟦ ⟦ f ⟧ i ⟧
-    unfolding tsupport
-    LocallyFinite-tsupport f = LocallyFinite.closure (locally_finite f)
-
-    pub point_Finite : {s : Set X} (f : BumpCovering ι X s) (x : X)
-        → Set.Finite (set_of λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x ≢ᵖ 𝟘)
-    unfolding Function.support Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
-    point_Finite f x = LocallyFinite.point_Finite (locally_finite f) x
-
-    pub nonneg : {s : Set X} (f : BumpCovering ι X s) (i : ι) (x : X) → 𝟘 ≤ ⟦ ⟦ f ⟧ i ⟧ x
-    unfolding ContinuousMap.const DFunLike.coe ◌≤ᵖ◌
-    nonneg f i x = f.nonneg'' ⬝ i ⬝ x
-
-    pub le-one : {s : Set X} (f : BumpCovering ι X s) (i : ι) (x : X) → ⟦ ⟦ f ⟧ i ⟧ x ≤ 𝟙
-    unfolding ContinuousMap.const DFunLike.coe ◌≤ᵖ◌
-    le-one f i x = f.le_one'' ⬝ i ⬝ x
-
-    pub single-locally_finite : (i : ι)
-        → LocallyFinite
-            λ (j : ι). Function.support ⟦ Pi.single₁ ⦃dι = classical_eq⦄ i (𝟙 {α = X →ᶜ ℝ}) j ⟧
-    unfolding ContinuousMap.const DFunLike.coe Set Set.Nonemptyᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    single-locally_finite i = LocallyFinite.fold λ x. ∣ (Set.univ, (Filter.univ-mem {f = 𝓝 x},
-        Set.Finite.subset (Set.Finite.singleton i) (
-          Set.Subset.fold λ _ a. obtain (out_ex a) λ _ h.
-            let (hx, _) = out_and h in
-            Contrapose.contrapose₁
-              (λ hx. of_false (
-                simp
-                  (Pi.single-eq_of_ne ⦃dι = classical_eq {α = ι}⦄
-                      λ x. (rw Set.mem-singleton_iffᵖ at hx) (in_eq x),
-                    Function.support-zero, Set.not_mem-emptyᵖ)))
-              hx))) ∣₁
-
-    -- A `BumpCovering` that consists of a single function, uniformly equal to one.
-    unfoldable pub single : (i : ι) (s : Set X) → BumpCovering ι X s
-    single i s = record {
-      to_fun = Pi.single₁ ⦃dι = classical_eq⦄ i 𝟙;
-      locally_finite'' = single-locally_finite i;
-      nonneg'' =
-          unfold ContinuousMap.const Pi.single ◌≤ᵖ◌ in
-          (le-update_iff {π = λ _. X →ᶜ ℝ} ⦃dι = classical_eq⦄ {x = 𝟘}).1
-            (in_all λ _. zero-le-one {α = ℝ}, λ x _. le_rfl {a = 𝟘 {α = ι → X →ᶜ ℝ} x});
-      le_one'' =
-          unfold ContinuousMap.const Pi.single ◌≤ᵖ◌ in
-          (update-le_iff {π = λ _. X →ᶜ ℝ} ⦃dι = classical_eq⦄ {x = 𝟙}).1
-            (le_rfl {α = X →ᶜ ℝ} {a = 𝟙}, λ _ _. in_all λ _. zero-le-one {α = ℝ});
-      eventually_eq_one'' = λ x _.
-          in_ex i (rw (Pi.single-eq_same, ContinuousMap.coe-one) (EventuallyEq.refl (𝓝 x) 𝟙));
-    }
-
-    pub coe-single : (i : ι) (s : Set X) → ⟦ single i s ⟧ ≡ Pi.single₁ ⦃dι = classical_eq⦄ i 𝟙
-    unfolding single DFunLike.coe
-    coe-single i s = refl
-
-    instance abbrev pub inhabited :
-        ⦃inhι : Inhabited ι⦄ {s : Set X} → Inhabited (BumpCovering ι X s)
-    inhabited {s} = record { default = single default s }
-
-    unfoldable pub IsSubordinateᵖ : {s : Set X} (f : BumpCovering ι X s) (U : ι → Set X) → Ω
-    IsSubordinateᵖ f U = code_of ((i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
-
-    -- A collection of bump functions `f i` is subordinate to a family of sets `U i` indexed by the
-    -- same type if for each `i` the closure of the support of `f i` is a subset of `U i`.
-    abbrev pub IsSubordinate : {s : Set X} (f : BumpCovering ι X s) (U : ι → Set X) → Type 0
-    IsSubordinate f U = El (IsSubordinateᵖ f U)
-
-  pub mod IsSubordinate where
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-        ⦃tX : TopologicalSpace X⦄ where
-      pub fold :
-          {s : Set X} {f : BumpCovering ι X s} {U : ι → Set X}
-          (h : (i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
-          → IsSubordinate f U
-      unfolding IsSubordinateᵖ
-      fold h = in_all h
-
-      pub «unfold» :
-          {s : Set X} {f : BumpCovering ι X s} {U : ι → Set X} (h : IsSubordinate f U) (i : ι)
-          → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i
-      unfolding IsSubordinateᵖ
-      «unfold» h = out_all h
-
-      pub mono :
-          {s : Set X} {f : BumpCovering ι X s} {U V : ι → Set X} (hU : IsSubordinate f U)
-          (hV : (i : ι) → U i ⊆ V i)
-          → IsSubordinate f V
-      mono hU hV = fold λ i. Set.Subset.trans («unfold» hU i) (hV i)
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ where
-    -- If `X` is a normal topological space and `U i`, `i : ι`, is a locally finite open covering of
-    -- a closed set `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. If `X`
-    -- is a paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
-    -- `BumpCovering.exists_IsSubordinate`. This version assumes that `p : (X → ℝ) → Type μ` is a
-    -- predicate (with `Mere (p a)` for each `a`) that satisfies Urysohn's lemma, and provides a
-    -- `BumpCovering` such that each function of the covering satisfies `p`.
-    pub exists_IsSubordinate_of_LocallyFinite_of_prop {μ} :
-        ⦃norX : NormalSpace X⦄ {s : Set X} (p : (X → ℝ) → Type μ) ⦃mp : (a : X → ℝ) → Mere (p a)⦄
-        (h01 : (s t : Set X)
-          → IsClosed s
-          → IsClosed t
-          → Disjoint s t
-          → ∃ λ (f : X →ᶜ ℝ).
-            p ⟦ f ⟧ × (EqOn ⟦ f ⟧ 𝟘 s × (EqOn ⟦ f ⟧ 𝟙 t × ((x : X) → ⟦ f ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙))))
-        (hs : IsClosed s) (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U)
-        (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s). ((i : ι) → p ⟦ ⟦ f ⟧ i ⟧) × IsSubordinate f U
-    unfolding IsSubordinateᵖ ContinuousMap.const DFunLike.coe EqOnᵖ Set.Icc Set.Subsetᵖ Set.Unwrapᵖ
-        tsupport ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_IsSubordinate_of_LocallyFinite_of_prop {s} p h01 hs U ho hf hU =
-        obtain
-          (exists_subset-i_union-closure-subset hs ho (λ x _. LocallyFinite.point_Finite hf x) hU)
-          λ V (hsV, (hVo, hVU)).
-            let hVU' : (i : ι) → V i ⊆ U i = λ i. Set.Subset.trans subset-closure (hVU i) in
-            obtain
-              (exists_subset-i_union-closure-subset hs hVo
-                (λ x _. LocallyFinite.point_Finite (LocallyFinite.subset hf hVU') x) hsV)
-              λ W (hsW, (hWo, hWV)).
-                let P : ι → (X →ᶜ ℝ) → Ω = λ i f.
-                  ⟪ p ⟦ f ⟧ ⟫
-                  ∧ᵖ (EqOnᵖ ⟦ f ⟧ 𝟘 (V i ᶜ)
-                      ∧ᵖ (EqOnᵖ ⟦ f ⟧ 𝟙 (closure (W i))
-                          ∧ᵖ ∀ᵖ λ (x : X). ⟦ f ⟧ x ∈ᵖ Set.Icc 𝟘ℝ 𝟙)) in
-                let H : (i : ι) → El (∃ᵖ (P i)) = λ i.
-                  obtain
-                    (h01 (V i ᶜ) (closure (W i)) (IsClosed.compl_iff.1 (hVo i)) IsClosed.closure (
-                      Set.Disjoint.right.1
-                        λ x hx h. not-not.1 (Set.Subset.unfold (hWV i) x hx) (dec h)))
-                    λ f (h1, (h2, (h3, h4))).
-                      in_ex f (in_and (prf h1) (in_and h2 (in_and h3 (in_all h4)))) in
-                let F = λ (i : ι). Classical.choose (H i) in
-                let c = λ (i : ι). Classical.choose_spec (H i) in
-                let hsupp : (i : ι) → Function.support ⟦ F i ⟧ ⊆ V i =
-                  λ i. Function.support-subset_iff'.1 (dec (c i ⬝₁ ⬝₀)) in
-                let B : BumpCovering ι X s = record {
-                  to_fun = F;
-                  locally_finite'' =
-                      LocallyFinite.subset hf λ i. Set.Subset.trans (hsupp i) (hVU' i);
-                  nonneg'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₀);
-                  le_one'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₁);
-                  eventually_eq_one'' = λ x hx.
-                      obtain (Set.mem-i_union.0 (Set.Subset.unfold hsW x hx)) λ i hi. in_ex i (
-                        EqOn.EventuallyEq-of_mem (EqOn.mono subset-closure (c i ⬝₁ ⬝₁ ⬝₀))
-                          (IsOpen.mem-nhds (hWo i) hi));
-                } in
-                ∣ (B, (λ i. unbox (c i ⬝₀),
-                  IsSubordinate.fold {f = B}
-                    λ i. Set.Subset.trans (closure_mono (hsupp i)) (hVU i))) ∣₁
-
-    -- If `X` is a normal topological space and `U i`, `i : ι`, is a locally finite open covering of
-    -- a closed set `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. If `X`
-    -- is a paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
-    -- `BumpCovering.exists_IsSubordinate`.
-    pub exists_IsSubordinate_of_LocallyFinite :
-        ⦃norX : NormalSpace X⦄ {s : Set X} (hs : IsClosed s) (U : ι → Set X)
-        (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s). IsSubordinate f U
-    exists_IsSubordinate_of_LocallyFinite hs U ho hf hU =
-        obtain
-          (exists_IsSubordinate_of_LocallyFinite_of_prop (λ _. El ⊤ᵖ)
-            (λ _ _ a b d.
-              ∥∥₁_map (exists_continuous_zero-one_of_IsClosed a b d) λ (g, hg). (g, (in_true, hg)))
-            hs U ho hf hU)
-          λ f h. ∣ (f, h.1) ∣₁
-
-    -- If `X` is a paracompact normal topological space and `U` is an open covering of a closed set
-    -- `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. This version
-    -- assumes that `p` is a predicate on functions `X → ℝ` that satisfies Urysohn's lemma, and
-    -- provides a `BumpCovering` such that each function of the covering satisfies `p`.
-    pub exists_IsSubordinate_of_prop {μ} :
-        ⦃norX : NormalSpace X⦄ ⦃parX : ParacompactSpace X⦄ {s : Set X} (p : (X → ℝ) → Type μ)
-        ⦃mp : (a : X → ℝ) → Mere (p a)⦄
-        (h01 : (s t : Set X)
-          → IsClosed s
-          → IsClosed t
-          → Disjoint s t
-          → ∃ λ (f : X →ᶜ ℝ).
-            p ⟦ f ⟧ × (EqOn ⟦ f ⟧ 𝟘 s × (EqOn ⟦ f ⟧ 𝟙 t × ((x : X) → ⟦ f ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙))))
-        (hs : IsClosed s) (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s). ((i : ι) → p ⟦ ⟦ f ⟧ i ⟧) × IsSubordinate f U
-    exists_IsSubordinate_of_prop p h01 hs U ho hU =
-        obtain (precise_refinement_Set hs U ho hU) λ V hh.
-          ∥∥₁_map (exists_IsSubordinate_of_LocallyFinite_of_prop p h01 hs V hh.0 hh.1.1.0 hh.1.0)
-            λ (f, (hfp, hf)). (f, (hfp, IsSubordinate.mono hf hh.1.1.1))
-
-    -- If `X` is a paracompact normal topological space and `U` is an open covering of a closed set
-    -- `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`.
-    pub exists_IsSubordinate :
-        ⦃norX : NormalSpace X⦄ ⦃parX : ParacompactSpace X⦄ {s : Set X} (hs : IsClosed s)
-        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s). IsSubordinate f U
-    exists_IsSubordinate hs U ho hU = obtain (precise_refinement_Set hs U ho hU) λ V h.
-        obtain (exists_IsSubordinate_of_LocallyFinite hs V h.0 h.1.1.0 h.1.0)
-          λ f hf. ∣ (f, IsSubordinate.mono hf h.1.1.1) ∣₁
-
-    -- If `X` is a locally compact T2 topological space and `U i`, `i : ι`, is a locally finite open
-    -- covering of a compact set `s`, then there exists a `BumpCovering ι X s` that is subordinate
-    -- to `U`. If `X` is a paracompact space, then the assumption `hf : LocallyFinite U` can be
-    -- omitted, see `exists_IsSubordinate`. This version assumes that `p : (X → ℝ) → Type μ` is a
-    -- predicate (with `Mere (p a)` for each `a`) that satisfies Urysohn's lemma, and provides a
-    -- `BumpCovering` such that each function of the covering satisfies `p`.
-    pub exists_IsSubordinate_of_LocallyFinite_of_prop_T2Space {μ} :
-        ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {s : Set X} (p : (X → ℝ) → Type μ)
-        ⦃mp : (a : X → ℝ) → Mere (p a)⦄
-        (h01 : (s t : Set X)
-          → IsClosed s
-          → IsCompact t
-          → Disjoint s t
-          → ∃ λ (f : X →ᶜ ℝ).
-            p ⟦ f ⟧ × (EqOn ⟦ f ⟧ 𝟘 s × (EqOn ⟦ f ⟧ 𝟙 t × ((x : X) → ⟦ f ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙))))
-        (hs : IsCompact s) (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U)
-        (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s).
-          ((i : ι) → p ⟦ ⟦ f ⟧ i ⟧)
-          × (IsSubordinate f U × ((i : ι) → HasCompactSupport ⟦ ⟦ f ⟧ i ⟧))
-    unfolding ContinuousMap.const DFunLike.coe EqOnᵖ HasCompactSupportᵖ Set Set.Icc Set.Unwrapᵖ
-        tsupport ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_IsSubordinate_of_LocallyFinite_of_prop_T2Space p h01 hs U ho hf hU =
-        obtain
-          (exists_subset-i_union-closure-subset-T2Space hs ho
-            (λ x _. LocallyFinite.point_Finite hf x) hU)
-          λ V (a, (b, (d, e))).
-            let L = LocallyFinite.subset hf λ i. Set.Subset.trans subset-closure (d i) in
-            obtain
-              (exists_subset-i_union-closure-subset-T2Space hs b
-                (λ x _. LocallyFinite.point_Finite L x) a)
-              λ W (g, (k, (m, n))).
-                let H : (i : ι)
-                    → El (
-                        ∃ᵖ λ (f : X →ᶜ ℝ).
-                          ⟪ p ⟦ f ⟧ ⟫
-                          ∧ᵖ (Function.support ⟦ f ⟧ ≤ᵖ V i
-                              ∧ᵖ (EqOnᵖ ⟦ f ⟧ 𝟙 (W i) ∧ᵖ ∀ᵖ λ x. ⟦ f ⟧ x ∈ᵖ Set.Icc 𝟘ℝ 𝟙))) =
-                  λ i.
-                    obtain
-                      (h01 _ _ (IsClosed.compl_iff.1 (b i)) (n i) (
-                        Set.Disjoint.right.1
-                          λ x y h. not-not.1 (Set.Subset.unfold (m i) x y) (dec h)))
-                      λ f (q, (r, (t, u))). in_ex f (
-                        in_and (prf q) (
-                          in_and (Function.support-subset_iff'.1 (dec r))
-                            (in_and (EqOn.mono subset-closure t) (in_all u)))) in
-                let c = λ (i : ι). Classical.choose_spec (H i) in
-                ∣ (record {
-                  to_fun = λ i. Classical.choose (H i);
-                  locally_finite'' = LocallyFinite.subset L λ i. c i ⬝₁ ⬝₀;
-                  nonneg'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₀);
-                  le_one'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₁);
-                  eventually_eq_one'' = λ x y.
-                      obtain (Set.mem-i_union.0 (Set.Subset.unfold g x y)) λ i z.
-                        in_ex i (EqOn.EventuallyEq-of_mem (c i ⬝₁ ⬝₁ ⬝₀) (IsOpen.mem-nhds (k i) z));
-                },
-                  (λ i. unbox (c i ⬝₀),
-                  (IsSubordinate.fold λ i. le_trans {α = Set X} (closure_mono (c i ⬝₁ ⬝₀)) (d i),
-                  λ i.
-                    IsCompact.of_IsClosed-subset (e i) IsClosed.closure
-                      (closure_mono (c i ⬝₁ ⬝₀))))) ∣₁
-
-    -- If `X` is a normal topological space and `U i`, `i : ι`, is a locally finite open covering of
-    -- a closed set `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. If `X`
-    -- is a paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
-    -- `exists_IsSubordinate`.
-    pub exists_IsSubordinate-HasCompactSupport_of_LocallyFinite-T2Space :
-        ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {s : Set X} (hs : IsCompact s)
-        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s).
-          IsSubordinate f U × ((i : ι) → HasCompactSupport ⟦ ⟦ f ⟧ i ⟧)
-    exists_IsSubordinate-HasCompactSupport_of_LocallyFinite-T2Space hs U ho hf hU =
-        obtain
-          (exists_IsSubordinate_of_LocallyFinite_of_prop_T2Space (λ _. El ⊤ᵖ)
-            (λ _ _ a b d.
-              ∥∥₁_map
-                (exists_continuous_zero-one_of_IsCompact'
-                  ⦃regX = regular_space_of_weakly_locally_compact⦄ b a (Disjoint.symm d))
-                λ (g, hg). (g, (in_true, hg)))
-            hs U ho hf hU)
-          λ f h. ∣ (f, h.1) ∣₁
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      {s : Set X} (f : BumpCovering ι X s) where
-    -- Index of a bump function such that `f i =ᶠ⟨ 𝓝 x ⟩ 𝟙`.
-    unfoldable pub ind : (x : X) (hx : x ∈ s) → ι
-    ind x hx = Exists.choose (in_exists (EventuallyEq-one' f x hx))
-
-    pub EventuallyEq-one : (x : X) (hx : x ∈ s) → ⟦ ⟦ f ⟧ (ind x hx) ⟧ =ᶠ⟨ 𝓝 x ⟩ 𝟙
-    unfolding ind DFunLike.coe
-    EventuallyEq-one x hx =
-        Exists.choose_spec {p = λ i. ⟦ f.to_fun i ⟧ =ᶠᵖ⟨ 𝓝 x ⟩ 𝟙}
-          (in_exists (∥∥₁_map (EventuallyEq-one' f x hx) λ (i, e). (i, e)))
-
-    pub ind_apply : (x : X) (hx : x ∈ s) → ⟦ ⟦ f ⟧ (ind x hx) ⟧ x ≡ 𝟙
-    ind_apply x hx =
-        grind (Up.PartitionOfUnity.BumpCovering.EventuallyEq-one, EventuallyEq.eq_of_nhds)
-
-    -- Partition of unity defined by a `BumpCovering`. We use this auxiliary definition to prove
-    -- some properties of the new family of functions before bundling it into a `PartitionOfUnity`.
-    -- Do not use this definition, use `BumpCovering.to_partition_of_unity` instead.
-    --
-    -- The partition of unity is given by the formula g i x = f i x * ∏ᶠ j < i, (1 - f j x). In
-    -- other words, g i x = ∏ᶠ j < i, (1 - f j x) - ∏ᶠ j ≤ i, (1 - f j x), so
-    -- `∑ᶠ (λ i. g i x) ≡ 𝟙 - ∏ᶠ λ j. (𝟙 - f j x)`. If `x ∈ s`, then one of `f j x` equals one,
-    -- hence the product of `𝟙 - f j x` vanishes, and `∑ᶠ (λ i. g i x) ≡ 𝟙`.
-    --
-    -- In order to avoid an assumption `LinearOrder ι`, we use `WellOrderingRel` instead of `◌<ᵖ◌`.
-    unfoldable pub to_pou_fun : (i : ι) (x : X) → ℝ
-    to_pou_fun i x = ⟦ ⟦ f ⟧ i ⟧ x * ∏ᶠ λ (j : ι). ∏ᶠ λ (_ : WellOrderingRel j i). 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
-
-    pub to_pou_fun-zero_of_zero : {i : ι} {x : X} (h : ⟦ ⟦ f ⟧ i ⟧ x ≡ 𝟘) → to_pou_fun i x ≡ 𝟘
-    unfolding to_pou_fun
-    to_pou_fun-zero_of_zero h = rw h (zero-mul _)
-
-    pub support-to_pou_fun-subset :
-        (i : ι) → Function.support (to_pou_fun i) ⊆ Function.support ⟦ ⟦ f ⟧ i ⟧
-    unfolding to_pou_fun Function.support Set Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    support-to_pou_fun-subset i =
-        in_all₂ λ x hx. in_not λ e. out_not hx (in_eq (to_pou_fun-zero_of_zero (out_eq e)))
-
-    pub to_pou_fun-eq-mul-prod :
-        (i : ι) (x : X) (t : Finset ι)
-        (ht : (j : ι) → WellOrderingRel j i → ⟦ ⟦ f ⟧ j ⟧ x ≢ 𝟘 → j ∈ t)
-        → to_pou_fun i x
-          ≡ ⟦ ⟦ f ⟧ i ⟧ x
-            * ∏∈
-                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
-                λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
-    unfolding to_pou_fun
-    to_pou_fun-eq-mul-prod i x t ht = ap (⟦ ⟦ f ⟧ i ⟧ x *◌) (
-        finprod-cond-eq-prod_of_cond_iff (λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x)
-          λ j hj. (λ w. (Finset.mem-filter ⦃dp = _⦄).1 (ht j w λ e. hj (sub-eq_self.1 e), w),
-            λ m. ((Finset.mem-filter ⦃dp = _⦄).0 m).1))
-
-    pub sum-to_pou_fun-eq :
-        (x : X) → ∑ᶠ (λ (i : ι). to_pou_fun i x) ≡ 𝟙 - ∏ᶠ λ (i : ι). 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x
-    unfolding Function.support Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    sum-to_pou_fun-eq x =
-        rw (finsum-eq-sum_of_support-subset _ A, finprod-eq-prod_of_mul_support-subset _ B,
-            Finset.prod-one-sub_ordered ⦃oι = lo⦄ (Set.Finite.to_finset hf) λ i. ⟦ ⟦ f ⟧ i ⟧ x,
-            sub-sub_cancel {G = ℝ})
-          (Finset.sum_congr refl λ i _.
-            to_pou_fun-eq-mul-prod i x (Set.Finite.to_finset hf)
-              (λ j _ hj. (Set.Finite.mem-to_finset hf).1 (enc hj))
-            ∙ ap (λ (t : Finset ι). ⟦ ⟦ f ⟧ i ⟧ x * ∏∈ t λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x)
-                (Finset.filter_congr ⦃dp = _⦄ ⦃dq = _⦄ λ j _. unfold ◌<ᵖ◌ in Iff.rfl))
-      where
-        hf : Set.Finite (set_of λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x ≢ᵖ 𝟘)
-        hf = point_Finite f x
-
-        lo : LinearOrder ι
-        lo = linear_order_of_sto WellOrderingRelᵖ ⦃dr = λ a b. Classical.prop_decidable _⦄
-
-        A : Function.support (λ i. to_pou_fun i x) ⊆ ⟦ Set.Finite.to_finset hf ⟧
-        A =
-            rw (Set.Finite.coe-to_finset hf)
-              (dec (Set.Subset.fold λ i. Set.Subset.unfold (support-to_pou_fun-subset i) x))
-
-        B : Function.mul_support (λ i. 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x) ⊆ ⟦ Set.Finite.to_finset hf ⟧
-        B =
-            rw (Set.Finite.coe-to_finset hf, Function.mul_support-one-sub λ i. ⟦ ⟦ f ⟧ i ⟧ x)
-              (dec (Set.Subset.fold λ i hi. hi))
-
-    pub exists_Finset-to_pou_fun-EventuallyEq : (i : ι) (x : X)
-        → ∃ λ (t : Finset ι).
-          to_pou_fun i
-          =ᶠ⟨ 𝓝 x ⟩
-            ⟦ ⟦ f ⟧ i ⟧
-            * ⟦ ∏∈
-                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
-                (λ j. 𝟙 - ⟦ f ⟧ j) ⟧
-    unfolding ContinuousMap.const DFunLike.coe EventuallyEqᵖ Eventuallyᵖ Function.support Set
-        Set.inter ◌∈ᵖ◌
-    exists_Finset-to_pou_fun-EventuallyEq i x =
-        obtain (LocallyFinite.unfold (locally_finite f) x) λ _ (hU, hf). ∣ (Set.Finite.to_finset hf,
-          Filter.mp_mem {f = nhds x} hU (
-            Filter.univ-mem' {f = nhds x} λ y. in_all λ hyU.
-              simp (ContinuousMap.coe-prod _, Finset.prod_apply _)
-                (in_eq (
-                  to_pou_fun-eq-mul-prod i y _ λ _ _ hj.
-                    (Set.Finite.mem-to_finset hf).1
-                      (dec (Set.Nonempty.fold (∣ (y, dec (in_and (enc hj) hyU)) ∣₁))))))) ∣₁
-
-    pub Continuous-to_pou_fun : (i : ι) → Continuous (to_pou_fun i)
-    unfolding to_pou_fun
-    Continuous-to_pou_fun i = Continuous.mul (map-Continuous (⟦ f ⟧ i)) (
-        Continuous.finprod-cond
-          (λ j _. Continuous.fun-sub Continuous.const (map-Continuous (⟦ f ⟧ j)))
-          (simp (Function.mul_support-one-sub _) (locally_finite f)))
-
-    pub to_partition_of_unity-nonneg : 𝟘 {α = ι → X →ᶜ ℝ} ≤ λ i. record {
-      to_fun = to_pou_fun i;
-      continuous_to_fun' = Continuous-to_pou_fun i;
-    }
-    unfolding to_pou_fun ContinuousMap.const ◌≤ᵖ◌
-    to_partition_of_unity-nonneg = in_all₂ λ i x.
-        mul_nonneg {a = ⟦ ⟦ f ⟧ i ⟧ x}
-          {b = ∏ᶠ λ (j : ι).
-            finprod {α = mathlib.Base.Prop.El (WellOrderingRelᵖ j i)} λ _. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x}
-          (nonneg f i x)
-          (finprod-cond_nonneg {R = ℝ} {p = λ j. WellOrderingRelᵖ j i} {f = λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x}
-            λ (j : ι) _.
-              ↔_mpr
-                (sub_nonneg {0} ⦃cα = Real.coded⦄ ⦃gα = Real.add_group⦄
-                  ⦃leα = Real.partial_order.to_le⦄ ⦃armα = IsOrderedAddMonoid.to_add_right_mono⦄)
-                (le-one f j x))
-
-    -- The partition of unity defined by a `BumpCovering`.
-    --
-    -- The partition of unity is given by the formula g i x = f i x * ∏ᶠ j < i, (1 - f j x). In
-    -- other words, g i x = ∏ᶠ j < i, (1 - f j x) - ∏ᶠ j ≤ i, (1 - f j x), so
-    -- `∑ᶠ (λ i. g i x) ≡ 𝟙 - ∏ᶠ λ j. (𝟙 - f j x)`. If `x ∈ s`, then one of `f j x` equals one,
-    -- hence the product of `𝟙 - f j x` vanishes, and `∑ᶠ (λ i. g i x) ≡ 𝟙`.
-    --
-    -- In order to avoid an assumption `LinearOrder ι`, we use `WellOrderingRel` instead of `◌<ᵖ◌`.
-    unfoldable pub to_partition_of_unity : PartitionOfUnity ι X s
-    unfolding DFunLike.coe
-    to_partition_of_unity = record {
-      to_fun = λ i. record { to_fun = to_pou_fun i; continuous_to_fun' = Continuous-to_pou_fun i };
-      locally_finite'' = LocallyFinite.subset (locally_finite f) support-to_pou_fun-subset;
-      nonneg'' = to_partition_of_unity-nonneg;
-      sum_eq_one'' =
-          unfold Function.support in
-          λ x hx.
-            simp (Up.PartitionOfUnity.BumpCovering.sum-to_pou_fun-eq, sub-eq_self {G = ℝ} {a = _},
-                decode)
-              (finprod-eq-zero (λ i. 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x) (ind x hx)
-                (simp (Up.PartitionOfUnity.BumpCovering.ind_apply, sub_self {G = ℝ} _))
-                (rw (HasFiniteMulSupport.eq_1, Function.mul_support-one-sub {ι = ι} {R = ℝ} _)
-                  (point_Finite f x)));
-      sum_le_one'' = λ x.
-          simp (Up.PartitionOfUnity.BumpCovering.sum-to_pou_fun-eq, sub-le_self_iff {α = ℝ} _)
-            (finprod_nonneg λ i. ↔_mpr sub_nonneg (le-one f i x));
-    }
-
-    pub to_partition_of_unity_apply : (i : ι) (x : X)
-        → ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x
-          ≡ ⟦ ⟦ f ⟧ i ⟧ x * ∏ᶠ λ (j : ι). ∏ᶠ λ (_ : WellOrderingRel j i). 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
-    unfolding to_partition_of_unity to_pou_fun DFunLike.coe
-    to_partition_of_unity_apply i x = refl
-
-    pub to_partition_of_unity-eq-mul-prod :
-        (i : ι) (x : X) (t : Finset ι)
-        (ht : (j : ι) → WellOrderingRel j i → ⟦ ⟦ f ⟧ j ⟧ x ≢ 𝟘 → j ∈ t)
-        → ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x
-          ≡ ⟦ ⟦ f ⟧ i ⟧ x
-            * ∏∈
-                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
-                λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
-    unfolding to_partition_of_unity DFunLike.coe
-    to_partition_of_unity-eq-mul-prod i x t ht = to_pou_fun-eq-mul-prod i x t ht
-
-    pub exists_Finset-to_partition_of_unity-EventuallyEq : (i : ι) (x : X)
-        → ∃ λ (t : Finset ι).
-          ⟦ ⟦ to_partition_of_unity ⟧ i ⟧
-          =ᶠ⟨ 𝓝 x ⟩
-            ⟦ ⟦ f ⟧ i ⟧
-            * ⟦ ∏∈
-                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
-                (λ j. 𝟙 - ⟦ f ⟧ j) ⟧
-    unfolding to_partition_of_unity DFunLike.coe
-    exists_Finset-to_partition_of_unity-EventuallyEq i x = exists_Finset-to_pou_fun-EventuallyEq i x
-
-    pub to_partition_of_unity-zero_of_zero :
-        {i : ι} {x : X} (h : ⟦ ⟦ f ⟧ i ⟧ x ≡ 𝟘) → ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x ≡ 𝟘
-    unfolding to_partition_of_unity DFunLike.coe
-    to_partition_of_unity-zero_of_zero h =
-        simp Up.PartitionOfUnity.BumpCovering.to_pou_fun-zero_of_zero
-
-    pub support-to_partition_of_unity-subset :
-        (i : ι) → Function.support ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ ⊆ Function.support ⟦ ⟦ f ⟧ i ⟧
-    unfolding to_partition_of_unity DFunLike.coe
-    support-to_partition_of_unity-subset i = support-to_pou_fun-subset i
-
-    pub sum-to_partition_of_unity-eq : (x : X)
-        → ∑ᶠ (λ (i : ι). ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x) ≡ 𝟙 - ∏ᶠ λ (i : ι). 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x
-    unfolding to_partition_of_unity DFunLike.coe
-    sum-to_partition_of_unity-eq x = sum-to_pou_fun-eq x
-
-  pub mod IsSubordinate where
-    pub to_partition_of_unity {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-        {s : Set X} {f : BumpCovering ι X s} {U : ι → Set X} (h : IsSubordinate f U)
-        → PartitionOfUnity.IsSubordinate (BumpCovering.to_partition_of_unity f) U
-    unfolding tsupport
-    to_partition_of_unity {f} h = PartitionOfUnity.IsSubordinate.fold λ i.
-        Set.Subset.trans (closure_mono (support-to_partition_of_unity-subset f i)) («unfold» h i)
-
-pub from BumpCovering use
-    fun_like as BumpCovering-fun_like, fun_like-coe as BumpCovering-fun_like-coe,
-    inhabited as BumpCovering-inhabited
-
-pub mod PartitionOfUnity where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ where
-    instance abbrev pub inhabited :
-        ⦃inhι : Inhabited ι⦄ {s : Set X} → Inhabited (PartitionOfUnity ι X s)
-    inhabited = record { default = BumpCovering.to_partition_of_unity default }
-
-    -- If `X` is a normal topological space and `U` is a locally finite open covering of a closed
-    -- set `s`, then there exists a `PartitionOfUnity ι X s` that is subordinate to `U`. If `X` is a
-    -- paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
-    -- `BumpCovering.exists_IsSubordinate`.
-    pub exists_IsSubordinate_of_LocallyFinite :
-        ⦃norX : NormalSpace X⦄ {s : Set X} (hs : IsClosed s) (U : ι → Set X)
-        (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : PartitionOfUnity ι X s). IsSubordinate f U
-    exists_IsSubordinate_of_LocallyFinite hs U ho hf hU =
-        obtain (BumpCovering.exists_IsSubordinate_of_LocallyFinite hs U ho hf hU) λ f h.
-          ∣ (BumpCovering.to_partition_of_unity f,
-            BumpCovering.IsSubordinate.to_partition_of_unity h) ∣₁
-
-    -- If `X` is a paracompact normal topological space and `U` is an open covering of a closed set
-    -- `s`, then there exists a `PartitionOfUnity ι X s` that is subordinate to `U`.
-    pub exists_IsSubordinate :
-        ⦃norX : NormalSpace X⦄ ⦃parX : ParacompactSpace X⦄ {s : Set X} (hs : IsClosed s)
-        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : PartitionOfUnity ι X s). IsSubordinate f U
-    exists_IsSubordinate hs U ho hU = obtain (BumpCovering.exists_IsSubordinate hs U ho hU) λ f h.
-        ∣ (BumpCovering.to_partition_of_unity f,
-          BumpCovering.IsSubordinate.to_partition_of_unity h) ∣₁
-
-    -- If `X` is a locally compact T2 topological space and `U` is a locally finite open covering of
-    -- a compact set `s`, then there exists a `PartitionOfUnity ι X s` that is subordinate to `U`.
-    pub exists_IsSubordinate_of_LocallyFinite-T2Space :
-        ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {s : Set X} (hs : IsCompact s)
-        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : PartitionOfUnity ι X s).
-          IsSubordinate f U × ((i : ι) → HasCompactSupport ⟦ ⟦ f ⟧ i ⟧)
-    unfolding HasCompactSupportᵖ tsupport
-    exists_IsSubordinate_of_LocallyFinite-T2Space hs U ho hf hU =
-        obtain
-          (BumpCovering.exists_IsSubordinate-HasCompactSupport_of_LocallyFinite-T2Space hs U ho hf
-            hU)
-          λ f h. ∣ (BumpCovering.to_partition_of_unity f,
-            (BumpCovering.IsSubordinate.to_partition_of_unity h.0,
-            λ i.
-              IsCompact.of_IsClosed-subset (h.1 i) IsClosed.closure
-                (closure_mono (BumpCovering.support-to_partition_of_unity-subset f i)))) ∣₁
-
-pub from PartitionOfUnity use inhabited as PartitionOfUnity-inhabited
-
+-- `f i : X →ᶜ ℝ`, `i : ι`, such that
+-- `f i` such that
+-- `WellOrderingRel j i` is a well order, not only a strict linear order, we never use this
+-- `∑ᶠ λ i. g i x` cancel, and we get `∑ᶠ (λ i. g i x) ≡ 𝟙 - ∏ᶠ λ i. (𝟙 - f i x)`, and the latter
+-- A `BumpCovering ι X s` is an indexed family of functions `f i`, `i : ι`, such that
+-- A continuous partition of unity on a set `s : Set X` is a collection of continuous functions
+-- a subordinate bump function covering (hence, a subordinate partition of unity), see
 -- A variation of **Urysohn's lemma**.
---
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- covering and a subordinate partition of unity, see `BumpCovering.exists_IsSubordinate`.
+-- for every open covering `U : Set (Set X)` of `s` there exists a `BumpCovering` of `s` that is
+-- functions `f i : X →ᶜ ℝ`, `i : ι`, such that
+-- If `f` is a bump function covering indexed by a linearly ordered type, then g i x = f i x · ∏_{j
+-- If `X` is a normal paracompact space, then `BumpCovering.exists_IsSubordinate` guarantees that
+-- If `X` is a normal paracompact space, then `PartitionOfUnity.exists_IsSubordinate` guarantees
 -- In a locally compact T2 space `X`, for a compact set `t` and a finite family of open sets {s i}_i
+-- In the case `s ≡ Set.univ` the last assumption follows from the previous one but it is convenient
+-- In this file we define `PartitionOfUnity ι X s` to be a continuous partition of unity on `s`
+-- indexed by `ι`. More precisely, `f : PartitionOfUnity ι X s` is a collection of continuous
+-- it is easier to formalize these proofs if we don't have other functions right away.
+-- Modified by Anthropic, 2026-12-13
+-- Most (if not all) books only define a partition of unity of the whole space. However, quite a few
+-- Note that g i x = ∏_{j < i} (1 - f j x) - ∏_{j ≤ i} (1 - f j x), so most terms in the sum
+-- of a `PartitionOfUnity`.
+-- One of the main use cases for a `BumpCovering` is to define a `PartitionOfUnity`, see
+-- only finitely many terms `𝟙 - f j x` are not equal to one, so this product is well-defined.
+-- open covering admits a locally finite refinement, hence it admits a subordinate bump function
+-- partition of unity, bump function, Urysohn's lemma, normal space, paracompact space
+-- partition of unity.
+-- product equals zero because one of `f i x` is equal to one.
+-- proofs only deal with `f i` such that `tsupport (f i)` meets a specific closed subset, and
+-- property.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- sets `U i`, `i : ι`, if the closure of the support of each `f i` is included in `U i`. We use
+-- subordinate to `U`.
+-- subordinate to `U`.
 -- such that `t ⊆ ⋃ λ i. s i`, there is a family of compactly supported continuous functions {f i}_i
 -- supported in `s i`, `∑ (λ i. f i x) ≡ 𝟙` on `t` and 0 ≤ f i x ≤ 1.
-pub exists_continuous_sum-one_of_IsOpen-IsCompact {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t2X : T2Space X⦄
-    ⦃lcX : LocallyCompactSpace X⦄ {n : ℕ} {t : Set X} {s : Fin n → Set X}
-    (hs : (i : Fin n) → IsOpen (s i)) (htcp : IsCompact t) (hst : t ⊆ ⋃ s)
-    → ∃ λ (f : Fin n → X →ᶜ ℝ).
-      ((i : Fin n) → tsupport ⟦ f i ⟧ ⊆ s i)
-      × (EqOn (∑ λ (i : Fin n). ⟦ f i ⟧) 𝟙 t
-          × (((i : Fin n) (x : X) → ⟦ f i ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙)
-              × ((i : Fin n) → HasCompactSupport ⟦ f i ⟧)))
-unfolding DFunLike.coe HasFiniteSupportᵖ Set Set.Icc ◌∈ᵖ◌
-exists_continuous_sum-one_of_IsOpen-IsCompact {X} {n} {s} hs htcp hst =
-    obtain
-      (PartitionOfUnity.exists_IsSubordinate_of_LocallyFinite-T2Space htcp s hs
-        (LocallyFinite.of_Finite s) hst)
-      λ f (hfsub, hfcp). ∣ (⟦ f ⟧, (PartitionOfUnity.IsSubordinate.unfold hfsub,
-        (EqOn.fold λ x hx.
-          let F =
-            Set.Finite.subset (Set.Finite.univ {α = Fin n})
-              (Set.subset-univ (Function.support λ i. ⟦ f.to_fun i ⟧ x)) in
-          simp (Finset.sum_apply {ι = Fin n} {α = X} {M = λ _. ℝ} _) (
-            sym (
-              Fintype.sum-subset {M = ℝ} {s = Set.Finite.to_finset F} {f = λ i. ⟦ f.to_fun i ⟧ x}
-                λ (_ : Fin n). simp (Set.Finite.mem-to_finset F, Function.mem-support, logic) tt)
-            ∙ sym (finsum-eq-sum _ F)
-            ∙ PartitionOfUnity.sum-eq-one' f x hx),
-        (λ i x. dec (in_and (PartitionOfUnity.nonneg f i x) (PartitionOfUnity.le-one f i x)),
-        hfcp)))) ∣₁
-
+-- that for every open covering `U : Set (Set X)` of `s` there exists a partition of unity that is
+-- The term is motivated by the smooth case.
+-- to have this assumption in the case `s ≢ Set.univ`.
+-- Urysohn's Lemma to prove that a locally finite open covering of a normal topological space admits
+-- We also define a bump function covering, `BumpCovering ι X s`, to be a collection of functions
+-- We also provide two slightly more general versions of these lemmas,
+-- We say that a partition of unity or a bump function covering `f` is *subordinate* to a family of
+-- We use `WellOrderingRel j i` instead of `j < i` in the definition of
 -- ── rulesets
-pub ruleset simps = (BumpCovering.coe-single, PartitionOfUnity.mem-finsupport,
-    PartitionOfUnity.coe-finsupport, BumpCovering.to_fun-eq-coe)
-
+exists_continuous_sum-one_of_IsOpen-IsCompact {X} {n} {s} hs htcp hst =
+from mathlib.Algebra.BigOperators.Finprod use
+from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupportᵖ
+from mathlib.Algebra.Module.Torsion.Field use DivisionSemiring-to_module_is_torsion_free
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-field, ℝ, 𝟘ℝ
+from mathlib.Instances.Parts.Analysis use
+from mathlib.Order.Defs.Prop use Pi-has_le
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.SetTheory.Cardinal.Order use
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Algebra.Support use
+from mathlib.Topology.Compactness.Paracompact use ParacompactSpace, precise_refinement_Set
+from mathlib.Topology.ContinuousMap.Algebra use
+from mathlib.Topology.ContinuousMap.Ordered use ContinuousMap-partial_order
+from mathlib.Topology.LocallyFinite use LocallyFinite
+from mathlib.Topology.NhdsWithin use nhds_within-univ
+from mathlib.Topology.Separation.Regular use NormalSpace, regular_space_of_weakly_locally_compact
+from mathlib.Topology.ShrinkingLemma use
+from mathlib.Topology.UrysohnsLemma use
+from std.Logic use ◌≢◌
+mod Continuous where
+mod ContinuousMap where
+mod EqOn where
+mod Eventually where
+mod EventuallyEq where
+mod Filter where
+mod Finset where
+mod Function where
+mod IsClosed where
+mod LocallyFinite where
+mod Real where
+mod Set where
+pub exists_continuous_sum-one_of_IsOpen-IsCompact {ℓ} :
+pub from BumpCovering use
+pub from BumpCovering use coded as BumpCovering-coded
+pub from PartitionOfUnity use
+pub from PartitionOfUnity use coded as PartitionOfUnity-coded
+pub from PartitionOfUnity use inhabited as PartitionOfUnity-inhabited
+pub mod BumpCovering where
+pub mod BumpCovering where
+pub mod PartitionOfUnity where
+pub mod PartitionOfUnity where
+pub mod PartitionOfUnity where
+pub record BumpCovering {ℓ κ} (ι : Type ℓ) (X : Type κ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+pub record PartitionOfUnity {ℓ κ} (ι : Type ℓ) ⦃cι : Coded ι⦄ (X : Type κ) ⦃cX : Coded X⦄
 pub ruleset fun_prop = (PartitionOfUnity.Continuous-finsum-smul)
+pub ruleset simps = (BumpCovering.coe-single, PartitionOfUnity.mem-finsupport,
+unfolding DFunLike.coe HasFiniteSupportᵖ Set Set.Icc ◌∈ᵖ◌
+use mathlib.Algebra.BigOperators.Group.Finset.Basic.Fintype
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.FiniteSupport.Defs.HasFiniteMulSupport
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Data.Function.Injective
+use mathlib.Order.Disjoint.Disjoint
+use mathlib.Tactic.Contrapose.Contrapose
+use mathlib.Topology as Up
+use mathlib.Topology.Algebra.MulAction.ContinuousAt
+use mathlib.Topology.Compactness.Compact.IsCompact
+use mathlib.Topology.ContinuousOn.ContinuousOn
+use mathlib.Topology.Neighborhoods.IsOpen
+use std.Logic.Iff

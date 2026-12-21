@@ -1,8 +1,164 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            bytes: path.to_path().into_boxed_slice(),
+            bytes: self.bytes(),
+            bytes: self.bytes.into_boxed_slice(),
+            bytes: self.bytes.into_vec(),
+        are_equal(self.bytes(), other.bytes())
+        boxed.into_path_buf()
+        BoxPath {
+        BoxPath {
+        BoxPath::from(RefPath::of(self.bytes()))
+        Debug::fmt(&RefPath::of(self.bytes()), f)
+        ensures { result ≡ self.bytes }
+        ensures { result.bytes ≡ self }
+        ensures { result.now ≡ self.now }
+        hash(self.bytes(), state);
+        order(self.bytes(), other.bytes())
+        path.into_boxed_path()
+        PathBuf {
+        PathBuf::from(path).into_boxed_path()
+        RefPath {
+        RefPath::of(it.bytes())
+        RefPath::of(self.bytes())
+        RefPath::of(self.bytes())
+        RefPath::of(self.bytes()).to_path()
+        RefPath<'q>: 'a,
+        self.bytes.as_ref()
+        Some(order(self.bytes(), other.bytes()))
+        }
+        }
+        }
+        }
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    bytes: BoxSlice<u8>,
+    fn as_ref(&self) -> RefPath<'_> {
+    fn borrow<'a>(&'a self) -> RefPath<'a>
+    fn clone(&self) -> BoxPath {
+    fn cmp(&self, other: &Self) -> Ordering {
+    fn deref(&'a self) -> RefPath<'a> {
+    fn eq(&self, other: &Self) -> bool {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+    fn from(boxed: BoxPath) -> PathBuf {
+    fn from(path: CowPath<'a>) -> BoxPath {
+    fn from(path: PathBuf) -> BoxPath {
+    fn from(path: RefPath<'_>) -> BoxPath {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+    fn to_path(&self) -> Vec<u8> {
+    fn to_target(it: &'a BoxPath) -> RefPath<'a> {
+    ghost borrowed = { λ it. record { bytes = record { now = it } } };
+    ghost BoxPath = { λ bytes. bytes };
+    ghost cmp = { λ x y. specs.path.order x y };
+    ghost eq = { λ x y. specs.cmp.is_eq (specs.path.order x y) };
+    ghost exact = { specs.clone.always };
+    ghost from_gives = { λ boxed path. path.bytes ≡ boxed };
+    ghost from_gives = { λ cow boxed. boxed ≡ specs.path_contents cow };
+    ghost from_gives = { λ path boxed. boxed ≡ path.bytes };
+    ghost from_gives = { λ path boxed. boxed ≡ path.bytes.now };
+    ghost hash = { λ x. specs.path.hash x };
+    ghost is_clone = { specs.clone.Equal };
+    ghost partial_cmp = { λ x y. Some (specs.path.order x y) };
+    ghost text = { λ path. path };
+    ghost to_target_gives = { λ it target. target.bytes.now ≡ it.now };
+    ghost Value = { List ℕ };
+    pub fn into_boxed_path(self) -> BoxPath
+    pub fn into_path_buf(self) -> PathBuf
+    pub(super) fn bytes(&self) -> &[u8]
+    type Ref = RefPath<'a>;
+    type Target = RefPath<'a>;
+    where
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+// ---- Conversions
+// ---- It is compared and found as a `PathBuf` is.
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! `Box<Path>`
-
+/// A `PathBuf` that can't change. A contract sees the list of its bytes.
+impl AsPath for BoxPath {
+impl BoxPath {
+impl Clone for BoxPath {
+impl Debug for BoxPath {
+impl Eq for BoxPath {}
+impl From<BoxPath> for PathBuf {
+impl From<PathBuf> for BoxPath {
+impl From<RefPath<'_>> for BoxPath {
+impl Hash for BoxPath {
+impl Model for BoxPath {
+impl Ord for BoxPath {
+impl PartialEq for BoxPath {
+impl PartialOrd for BoxPath {
+impl PathBuf {
+impl<'a> DerefUnsized<'a> for BoxPath {
+impl<'a> From<CowPath<'a>> for BoxPath {
+impl<'a> ToTarget for &'a BoxPath {
+impl<'q> Borrow<RefPath<'q>> for BoxPath {
+pub struct BoxPath {
 use core::cmp::Ordering;
 use core::hash::{Hash, Hasher};
 use core::marker::Model;
@@ -14,177 +170,21 @@ use crate::fmt::{self, Debug, Formatter};
 use crate::path::key::{are_equal, hash, order};
 use crate::path::{AsPath, CowPath, PathBuf, RefPath};
 use crate::vec::Vec;
-
-/// A `PathBuf` that can't change. A contract sees the list of its bytes.
-#[derive(Drop)]
-pub struct BoxPath {
-    bytes: BoxSlice<u8>,
 }
-
-impl Model for BoxPath {
-    ghost Value = { List ℕ };
-
-    ghost BoxPath = { λ bytes. bytes };
 }
-
-impl PathBuf {
-    pub fn into_boxed_path(self) -> BoxPath
-        ensures { result ≡ self.bytes }
-    {
-        BoxPath {
-            bytes: self.bytes.into_boxed_slice(),
-        }
-    }
 }
-
-impl BoxPath {
-    pub fn into_path_buf(self) -> PathBuf
-        ensures { result.bytes ≡ self }
-    {
-        PathBuf {
-            bytes: self.bytes.into_vec(),
-        }
-    }
-
-    #[inline]
-    pub(super) fn bytes(&self) -> &[u8]
-        ensures { result.now ≡ self.now }
-    {
-        self.bytes.as_ref()
-    }
 }
-
-impl Clone for BoxPath {
-    ghost is_clone = { specs.clone.Equal };
-    ghost exact = { specs.clone.always };
-
-    fn clone(&self) -> BoxPath {
-        BoxPath::from(RefPath::of(self.bytes()))
-    }
 }
-
-impl Debug for BoxPath {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Debug::fmt(&RefPath::of(self.bytes()), f)
-    }
 }
-
-impl AsPath for BoxPath {
-    ghost text = { λ path. path };
-
-    #[inline]
-    fn to_path(&self) -> Vec<u8> {
-        RefPath::of(self.bytes()).to_path()
-    }
-
-    #[inline]
-    fn as_ref(&self) -> RefPath<'_> {
-        RefPath::of(self.bytes())
-    }
 }
-
-impl<'a> DerefUnsized<'a> for BoxPath {
-    type Ref = RefPath<'a>;
-
-    #[inline]
-    fn deref(&'a self) -> RefPath<'a> {
-        RefPath::of(self.bytes())
-    }
 }
-
-impl<'a> ToTarget for &'a BoxPath {
-    type Target = RefPath<'a>;
-
-    ghost to_target_gives = { λ it target. target.bytes.now ≡ it.now };
-
-    #[inline]
-    fn to_target(it: &'a BoxPath) -> RefPath<'a> {
-        RefPath::of(it.bytes())
-    }
 }
-
-impl<'q> Borrow<RefPath<'q>> for BoxPath {
-    ghost borrowed = { λ it. record { bytes = record { now = it } } };
-
-    #[inline]
-    fn borrow<'a>(&'a self) -> RefPath<'a>
-    where
-        RefPath<'q>: 'a,
-    {
-        RefPath {
-            bytes: self.bytes(),
-        }
-    }
 }
-
-// ---- Conversions
-
-impl From<RefPath<'_>> for BoxPath {
-    ghost from_gives = { λ path boxed. boxed ≡ path.bytes.now };
-
-    fn from(path: RefPath<'_>) -> BoxPath {
-        BoxPath {
-            bytes: path.to_path().into_boxed_slice(),
-        }
-    }
 }
-
-impl From<PathBuf> for BoxPath {
-    ghost from_gives = { λ path boxed. boxed ≡ path.bytes };
-
-    fn from(path: PathBuf) -> BoxPath {
-        path.into_boxed_path()
-    }
 }
-
-impl<'a> From<CowPath<'a>> for BoxPath {
-    ghost from_gives = { λ cow boxed. boxed ≡ specs.path_contents cow };
-
-    fn from(path: CowPath<'a>) -> BoxPath {
-        PathBuf::from(path).into_boxed_path()
-    }
 }
-
-impl From<BoxPath> for PathBuf {
-    ghost from_gives = { λ boxed path. path.bytes ≡ boxed };
-
-    fn from(boxed: BoxPath) -> PathBuf {
-        boxed.into_path_buf()
-    }
 }
-
-// ---- It is compared and found as a `PathBuf` is.
-
-impl PartialEq for BoxPath {
-    ghost eq = { λ x y. specs.cmp.is_eq (specs.path.order x y) };
-
-    fn eq(&self, other: &Self) -> bool {
-        are_equal(self.bytes(), other.bytes())
-    }
 }
-
-impl Eq for BoxPath {}
-
-impl PartialOrd for BoxPath {
-    ghost partial_cmp = { λ x y. Some (specs.path.order x y) };
-
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(order(self.bytes(), other.bytes()))
-    }
 }
-
-impl Ord for BoxPath {
-    ghost cmp = { λ x y. specs.path.order x y };
-
-    fn cmp(&self, other: &Self) -> Ordering {
-        order(self.bytes(), other.bytes())
-    }
 }
-
-impl Hash for BoxPath {
-    ghost hash = { λ x. specs.path.hash x };
-
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        hash(self.bytes(), state);
-    }
 }

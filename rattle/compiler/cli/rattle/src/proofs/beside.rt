@@ -1,49 +1,49 @@
+
+
+
+
+
+
+
+        return Err(format!("error: {path} wasn't made with {contracts}"));
+    arguments: &Arguments<'_>,
+    contracts: &str,
+    decode(known, &path, &file)
+    disk::write_chunks(&format!("{}.{extension}", arguments.output), &chunks)
+    extension: &str,
+    extension: &str,
+    if !made_from.had_beside(extension, &file) {
+    inputs.add_beside(arguments, extension, &chunks.concat());
+    inputs: &mut Inputs,
+    known: &KnownLogic,
+    known: &KnownLogic,
+    let chunks = stamped(known, value);
+    let file = disk::read(&path)?;
+    let path = format!("{contracts}.{extension}");
+    made_from: &Inputs,
+    value: &T,
+    }
+#[never_panics]
+#[never_panics]
+#[unconfined]
+#[unconfined]
+) -> Result<(), String> {
+) -> Result<T, String> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The files beside a crate's contracts. Unless the step was `--untracked`, the contracts have their checksums.
-
-use super::{decode, stamped};
-use crate::inputs::Inputs;
+/// `made_from` is what the contracts at that path record.
+/// The parts of other crates' contracts that these pass on.
+pub const LAYOUTS: &str = "layouts";
+pub const PASSED: &str = "below";
+pub const RECORDS: &str = "records";
+pub fn read<T: Encode>(
+pub fn write<T: Encode>(
 use cli::arguments::Arguments;
 use cli::disk;
+use crate::inputs::Inputs;
 use encoding::Encode;
 use known_logic::KnownLogic;
-
-/// The parts of other crates' contracts that these pass on.
-pub const PASSED: &str = "below";
-
-pub const RECORDS: &str = "records";
-
-pub const LAYOUTS: &str = "layouts";
-
-#[never_panics]
-#[unconfined]
-pub fn write<T: Encode>(
-    arguments: &Arguments<'_>,
-    known: &KnownLogic,
-    extension: &str,
-    value: &T,
-    inputs: &mut Inputs,
-) -> Result<(), String> {
-    let chunks = stamped(known, value);
-    inputs.add_beside(arguments, extension, &chunks.concat());
-    disk::write_chunks(&format!("{}.{extension}", arguments.output), &chunks)
+use super::{decode, stamped};
 }
-
-/// `made_from` is what the contracts at that path record.
-#[never_panics]
-#[unconfined]
-pub fn read<T: Encode>(
-    known: &KnownLogic,
-    contracts: &str,
-    extension: &str,
-    made_from: &Inputs,
-) -> Result<T, String> {
-    let path = format!("{contracts}.{extension}");
-    let file = disk::read(&path)?;
-    if !made_from.had_beside(extension, &file) {
-        return Err(format!("error: {path} wasn't made with {contracts}"));
-    }
-    decode(known, &path, &file)
 }

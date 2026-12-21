@@ -1,21 +1,21 @@
--- expect: reject [AmbiguousName] t
+
+
+
+
+
+  c : D1
+  c : D2
+  isn : IsN zero
+  tt : B
+  zero : N
 -- Copyright 2026 Anthropic PBC
+-- expect: reject [AmbiguousName] t
 -- SPDX-License-Identifier: Apache-2.0
 -- The constructors of a name are one binding, and a name that reaches a binding of two is ambiguous, marked or not.
-data N : Type 0 where
-  zero : N
-
 data B : Type 0 where
-  tt : B
-
-data IsN : N → Type 0 where
-  isn : IsN zero
-
 data D1 : Type 0 where
-  c : D1
-
 data D2 : Type 0 where
-  c : D2
-
+data IsN : N → Type 0 where
+data N : Type 0 where
 t : (c : N) → D1
 t = λ c. c@1

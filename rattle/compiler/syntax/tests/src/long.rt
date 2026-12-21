@@ -1,74 +1,74 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Long lists, and that no list goes round without reading.
 
-use syntax::Error;
 
-const LENGTH: usize = 17_000_000;
 
-fn long(before: &str, element: &str, after: &str) -> String {
-    format!("{before}{}{after}", element.repeat(LENGTH))
-}
 
-#[test]
-fn lists_in_bodies_are_long() {
-    assert!(syntax::parse_body(&long("{f(", "1,", ")}")).is_ok());
-    assert!(syntax::parse_body(&long("{type", " a", ";}")).is_ok());
-}
 
-#[test]
-fn lists_in_files_are_long() {
-    for text in [
-        long("type A = for<", "'a,", "> fn();"),
-        long("", "a!{}", ""),
-    ] {
+
+
+
+
+                    Err((_, Error::TooLong))
+                    syntax::parse_body(&text),
+                ));
+                assert!(!matches!(
+                assert!(syntax::parse_file(&text).errors().len() <= text.len());
+                let text = format!("{start} {first} {second} }}");
+                let text = format!("{start} {first} {second} }}");
+            for start in IN_BODY.split_whitespace() {
+            for start in IN_FILE {
+            }
+            }
         assert!(syntax::parse_file(&text).errors().is_empty());
-    }
-}
-
-const TOKENS: &str = "a 'a 1 \"a\" yield $ _ Self as async await break const continue crate do dyn else \
-    ensures enum extern false final fn for ghost if impl in let loop match mod move mut pub ref \
-    requires return self static struct super trait type unsafe use where while always level logic \
-    macro_rules pin prove raw safe <<= >>= ..= << >> <= >= == && || :: -> => .. /* += + - * & | < > \
-    = ! ( ) [ ] { } , : ; . ? # @";
-
-/// The start of each kind of list.
-const IN_BODY: &str = "{ {f( {[ {S{ {| {||->a {a {a:: {a::< {match(a){ {let( {let[ {let&S{ {let&a {let&a:( \
-    {let&a:for< {let&a:dyn {fn";
-
-const IN_FILE: [&str; 13] = [
+        for second in TOKENS.split_whitespace() {
+        long("", "a!{}", ""),
+        long("type A = for<", "'a,", "> fn();"),
+        }
     "",
-    "mod a {",
     "#[a]",
-    "use {",
-    "fn a<",
+    "=> ;",
+    "=>",
+    "enum A {",
     "fn a(",
     "fn a() where",
     "fn a()",
+    "fn a<",
+    "mod a {",
     "struct A {",
     "struct A(",
-    "enum A {",
-    "=>",
-    "=> ;",
-];
-
-/// Otherwise this test wouldn't end in time.
-#[test]
-fn each_round_reads_or_fails() {
+    "use {",
+    = ! ( ) [ ] { } , : ; . ? # @";
+    ] {
+    assert!(syntax::parse_body(&long("{f(", "1,", ")}")).is_ok());
+    assert!(syntax::parse_body(&long("{type", " a", ";}")).is_ok());
+    ensures enum extern false final fn for ghost if impl in let loop match mod move mut pub ref \
     for first in TOKENS.split_whitespace() {
-        for second in TOKENS.split_whitespace() {
-            for start in IN_BODY.split_whitespace() {
-                let text = format!("{start} {first} {second} }}");
-                assert!(!matches!(
-                    syntax::parse_body(&text),
-                    Err((_, Error::TooLong))
-                ));
-            }
-            for start in IN_FILE {
-                let text = format!("{start} {first} {second} }}");
-                assert!(syntax::parse_file(&text).errors().len() <= text.len());
-            }
-        }
+    for text in [
+    format!("{before}{}{after}", element.repeat(LENGTH))
+    macro_rules pin prove raw safe <<= >>= ..= << >> <= >= == && || :: -> => .. /* += + - * & | < > \
+    requires return self static struct super trait type unsafe use where while always level logic \
+    {let&a:for< {let&a:dyn {fn";
     }
+    }
+#[test]
+#[test]
+#[test]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Long lists, and that no list goes round without reading.
+/// Otherwise this test wouldn't end in time.
+/// The start of each kind of list.
+];
+const IN_BODY: &str = "{ {f( {[ {S{ {| {||->a {a {a:: {a::< {match(a){ {let( {let[ {let&S{ {let&a {let&a:( \
+const IN_FILE: [&str; 13] = [
+const LENGTH: usize = 17_000_000;
+const TOKENS: &str = "a 'a 1 \"a\" yield $ _ Self as async await break const continue crate do dyn else \
+fn each_round_reads_or_fails() {
+fn lists_in_bodies_are_long() {
+fn lists_in_files_are_long() {
+fn long(before: &str, element: &str, after: &str) -> String {
+use syntax::Error;
+}
+}
+}
 }

@@ -1,142 +1,142 @@
--- Copyright (c) 2022 Markus Himmel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
--- Modified by Anthropic, 2026-12-13
---
--- # Small sets in the category of structured arrows
---
--- Here we prove a technical result about small sets in the category of structured arrows that will
--- be used in the proof of the Special Adjoint Functor Theorem.
 
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow,
-    StructuredArrow-category, StructuredArrowᶜ
-use mathlib.CategoryTheory.Equivalence.Equivalence
-use mathlib.CategoryTheory.Equivalence.Functor
-from mathlib.CategoryTheory.EssentiallySmall use
-    EssentiallySmall, LocallySmall, Quiver-Hom-small, SmallModel-coded, equiv_small_model,
-    essentially_small_of_small_of_locally_small, locally_small_of_univ_le,
-    small_category_small_model
-use mathlib.CategoryTheory.EssentiallySmall.EssentiallySmall
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.CategoryTheory.ObjectProperty.Small use ObjectProperty-small
-use mathlib.Core.Core.Sigma
-use mathlib.Logic.Small.Basic.Small
-from mathlib.Logic.Small.Defs use Small, small_sigma
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Subtype, enc, fun_ext, in_all, in_eq, in_ex, obtain,
-    obtain₂, propext, refl, subst, sym, Π_encodes, Σ_coded, ∃_encodes, ∥∥₁_mere, ≡_encodes, ◌≡◌
-from mathlib.Prelude.Basic use PUnit-coded, Sigma, Sigma-coded, Surjectiveᵖ
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Comma-coded, Discrete-coded, Quiver-Hom-coded,
-    discrete_category, ◌ˢᵗ, ◌⟶⟨◌⟩◌, ◌⥤◌
-pub mod CostructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
-      is_equivalence_pre, mk, mk_surjective, pre, proj
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
-      inverse_image, of_obj, of_obj_iff, prop_inverse_image_iff
-  pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty use Small, small
-pub mod StructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use
-      is_equivalence_pre, mk, mk_surjective, pre, proj
 
-pub mod StructuredArrow where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
-    instance pub small {ℓ₅} :
-        ⦃smallC : Small {ℓ₁, ℓ₅} C⦄ ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : D} {T : 𝒞 ⥤ 𝒟}
-        → Small {ℓ₁ ⊔ ℓ₄, ℓ₅} (StructuredArrow S T)
-    unfolding Surjectiveᵖ
-    small {S} {T} = Small.of_Surjective (enc h)
-      where
-        h : (b : StructuredArrow S T) → ∥ ((a : Sigma λ X. S ⟶⟨ 𝒟 ⟩ T.obj X) × mk a.snd ≡ b) ∥₁
-        h b = obtain (mk_surjective b) λ X hX. obtain hX λ g e. ∣ (Sigma.mk X g, sym e) ∣₁
 
-    instance pub small_inverse_image_proj_of_locally_small {ℓ₅} :
-        ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : D} {T : 𝒞 ⥤ 𝒟} {P : ObjectProperty (𝒞 ˢᵗ)}
-        ⦃smallP : ObjectProperty.Small {ℓ₁, ℓ₂, ℓ₅} 𝒞 P⦄
-        → ObjectProperty.Small {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅}
-            (StructuredArrowᶜ S T)
-            (ObjectProperty.inverse_image P (proj S T))
-    small_inverse_image_proj_of_locally_small {S} {T} {P} =
-        let F : Sigma (λ (G : Subtype P). S ⟶⟨ 𝒟 ⟩ T.obj G.0) → StructuredArrow S T =
-          λ f. mk f.snd in
-        let e : ObjectProperty.inverse_image P (proj S T)
-            ≡ ObjectProperty.of_obj (StructuredArrowᶜ S T ˢᵗ) F =
-          fun_ext λ X.
-            propext
-              (λ h. (ObjectProperty.of_obj_iff F X).1 (
-                  ∣ (Sigma.mk (X.right, (ObjectProperty.prop_inverse_image_iff P _ X).0 h) X.hom,
-                    refl) ∣₁),
-                λ a. obtain ((ObjectProperty.of_obj_iff F X).0 a) λ f p.
-                  (ObjectProperty.prop_inverse_image_iff P _ X).1
+
+
+
+
+
+
+                    (subst (λ Y. El (P Y.left)) p f.fst.1)) in
                     (subst (λ Y. El (P Y.right)) p f.fst.1)) in
-        rw e (ObjectProperty.small F)
-
-  instance pub essentially_small {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
-      ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : D} {T : 𝒞 ⥤ 𝒟}
-      → EssentiallySmall {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (StructuredArrowᶜ S T)
-  essentially_small ⦃𝒞⦄ {S} {T} =
-      (EssentiallySmall.congr {ℓ₄ ⊔ ℓ₅, ℓ₅, ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (
-          Functor.as_equivalence (pre S (equiv_small_model 𝒞).inverse T)
-            ⦃equF = is_equivalence_pre S _ T
+                    refl) ∣₁),
+                    refl) ∣₁),
+                  (ObjectProperty.prop_inverse_image_iff P _ X).1
+                  (ObjectProperty.prop_inverse_image_iff P _ X).1
+                  ∣ (Sigma.mk (X.left, (ObjectProperty.prop_inverse_image_iff P _ X).0 h) X.hom,
+                  ∣ (Sigma.mk (X.right, (ObjectProperty.prop_inverse_image_iff P _ X).0 h) X.hom,
+                λ a. obtain ((ObjectProperty.of_obj_iff F X).0 a) λ f p.
+                λ a. obtain ((ObjectProperty.of_obj_iff F X).0 a) λ f p.
+              (λ h. (ObjectProperty.of_obj_iff F X).1 (
+              (λ h. (ObjectProperty.of_obj_iff F X).1 (
               ⦃equF = Equivalence.is_equivalence_inverse (equiv_small_model 𝒞)⦄⦄)).0
-        (essentially_small_of_small_of_locally_small _)
-
-pub from StructuredArrow use
-    small as StructuredArrow-small,
-    small_inverse_image_proj_of_locally_small as StructuredArrow-small_inverse_image_proj_of_locally_small,
-    essentially_small as StructuredArrow-essentially_small
-
-pub mod CostructuredArrow where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
-    instance pub small {ℓ₅} :
-        ⦃smallC : Small {ℓ₁, ℓ₅} C⦄ ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : 𝒞 ⥤ 𝒟} {T : D}
-        → Small {ℓ₁ ⊔ ℓ₄, ℓ₅} (CostructuredArrow S T)
-    unfolding Surjectiveᵖ
-    small =
-        Small.of_Surjective {f = λ p. mk (Sigma.snd p)}
-          (in_all λ f. obtain₂ (mk_surjective f) λ X g e. in_ex (Sigma.mk X g) (in_eq (sym e)))
-
-    instance pub small_inverse_image_proj_of_locally_small {ℓ₅} :
-        ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : 𝒞 ⥤ 𝒟} {T : D} {P : ObjectProperty (𝒞 ˢᵗ)}
-        ⦃smallP : ObjectProperty.Small {ℓ₁, ℓ₂, ℓ₅} 𝒞 P⦄
-        → ObjectProperty.Small {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅}
+              ⦃equF = Equivalence.is_equivalence_inverse (equiv_small_model 𝒞)⦄⦄)).0
             (CostructuredArrowᶜ S T)
             (ObjectProperty.inverse_image P (proj S T))
-    small_inverse_image_proj_of_locally_small {S} {T} {P} =
-        let F : Sigma (λ (G : Subtype P). S.obj G.0 ⟶⟨ 𝒟 ⟩ T) → CostructuredArrow S T =
-          λ f. mk f.snd in
-        let e : ObjectProperty.inverse_image P (proj S T)
-            ≡ ObjectProperty.of_obj (CostructuredArrowᶜ S T ˢᵗ) F =
-          fun_ext λ X.
+            (ObjectProperty.inverse_image P (proj S T))
+            (StructuredArrowᶜ S T)
             propext
-              (λ h. (ObjectProperty.of_obj_iff F X).1 (
-                  ∣ (Sigma.mk (X.left, (ObjectProperty.prop_inverse_image_iff P _ X).0 h) X.hom,
-                    refl) ∣₁),
-                λ a. obtain ((ObjectProperty.of_obj_iff F X).0 a) λ f p.
-                  (ObjectProperty.prop_inverse_image_iff P _ X).1
-                    (subst (λ Y. El (P Y.left)) p f.fst.1)) in
-        rw e (ObjectProperty.small F)
-
-  instance pub essentially_small {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
-      ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : 𝒞 ⥤ 𝒟} {T : D}
-      → EssentiallySmall {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (CostructuredArrowᶜ S T)
-  essentially_small ⦃𝒞⦄ {S} {T} =
-      (EssentiallySmall.congr {ℓ₄ ⊔ ℓ₅, ℓ₅, ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (
-          Functor.as_equivalence (pre (equiv_small_model 𝒞).inverse S T)
+            propext
+            ≡ ObjectProperty.of_obj (CostructuredArrowᶜ S T ˢᵗ) F =
+            ≡ ObjectProperty.of_obj (StructuredArrowᶜ S T ˢᵗ) F =
             ⦃equF = is_equivalence_pre _ S T
-              ⦃equF = Equivalence.is_equivalence_inverse (equiv_small_model 𝒞)⦄⦄)).0
+            ⦃equF = is_equivalence_pre S _ T
+          (in_all λ f. obtain₂ (mk_surjective f) λ X g e. in_ex (Sigma.mk X g) (in_eq (sym e)))
+          fun_ext λ X.
+          fun_ext λ X.
+          Functor.as_equivalence (pre (equiv_small_model 𝒞).inverse S T)
+          Functor.as_equivalence (pre S (equiv_small_model 𝒞).inverse T)
+          λ f. mk f.snd in
+          λ f. mk f.snd in
         (essentially_small_of_small_of_locally_small _)
-
-pub from CostructuredArrow use
-    small as CostructuredArrow-small,
-    small_inverse_image_proj_of_locally_small as CostructuredArrow-small_inverse_image_proj_of_locally_small,
+        (essentially_small_of_small_of_locally_small _)
+        h : (b : StructuredArrow S T) → ∥ ((a : Sigma λ X. S ⟶⟨ 𝒟 ⟩ T.obj X) × mk a.snd ≡ b) ∥₁
+        h b = obtain (mk_surjective b) λ X hX. obtain hX λ g e. ∣ (Sigma.mk X g, sym e) ∣₁
+        let e : ObjectProperty.inverse_image P (proj S T)
+        let e : ObjectProperty.inverse_image P (proj S T)
+        let F : Sigma (λ (G : Subtype P). S ⟶⟨ 𝒟 ⟩ T.obj G.0) → StructuredArrow S T =
+        let F : Sigma (λ (G : Subtype P). S.obj G.0 ⟶⟨ 𝒟 ⟩ T) → CostructuredArrow S T =
+        rw e (ObjectProperty.small F)
+        rw e (ObjectProperty.small F)
+        Small.of_Surjective {f = λ p. mk (Sigma.snd p)}
+        → ObjectProperty.Small {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅}
+        → ObjectProperty.Small {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅}
+        → Small {ℓ₁ ⊔ ℓ₄, ℓ₅} (CostructuredArrow S T)
+        → Small {ℓ₁ ⊔ ℓ₄, ℓ₅} (StructuredArrow S T)
+        ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : D} {T : 𝒞 ⥤ 𝒟} {P : ObjectProperty (𝒞 ˢᵗ)}
+        ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : 𝒞 ⥤ 𝒟} {T : D} {P : ObjectProperty (𝒞 ˢᵗ)}
+        ⦃smallC : Small {ℓ₁, ℓ₅} C⦄ ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : D} {T : 𝒞 ⥤ 𝒟}
+        ⦃smallC : Small {ℓ₁, ℓ₅} C⦄ ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : 𝒞 ⥤ 𝒟} {T : D}
+        ⦃smallP : ObjectProperty.Small {ℓ₁, ℓ₂, ℓ₅} 𝒞 P⦄
+        ⦃smallP : ObjectProperty.Small {ℓ₁, ℓ₂, ℓ₅} 𝒞 P⦄
+      (EssentiallySmall.congr {ℓ₄ ⊔ ℓ₅, ℓ₅, ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (
+      (EssentiallySmall.congr {ℓ₄ ⊔ ℓ₅, ℓ₅, ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (
+      inverse_image, of_obj, of_obj_iff, prop_inverse_image_iff
+      is_equivalence_pre, mk, mk_surjective, pre, proj
+      is_equivalence_pre, mk, mk_surjective, pre, proj
+      where
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      → EssentiallySmall {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (CostructuredArrowᶜ S T)
+      → EssentiallySmall {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (StructuredArrowᶜ S T)
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
+      ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : D} {T : 𝒞 ⥤ 𝒟}
+      ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {S : 𝒞 ⥤ 𝒟} {T : D}
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+    Category, Category-to_category_struct, Comma-coded, Discrete-coded, Quiver-Hom-coded,
+    Coded, El, El-coded, El-encodes, El-mere, Subtype, enc, fun_ext, in_all, in_eq, in_ex, obtain,
+    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow,
+    discrete_category, ◌ˢᵗ, ◌⟶⟨◌⟩◌, ◌⥤◌
     essentially_small as CostructuredArrow-essentially_small
+    essentially_small as StructuredArrow-essentially_small
+    essentially_small_of_small_of_locally_small, locally_small_of_univ_le,
+    EssentiallySmall, LocallySmall, Quiver-Hom-small, SmallModel-coded, equiv_small_model,
+    instance pub small {ℓ₅} :
+    instance pub small {ℓ₅} :
+    instance pub small_inverse_image_proj_of_locally_small {ℓ₅} :
+    instance pub small_inverse_image_proj_of_locally_small {ℓ₅} :
+    obtain₂, propext, refl, subst, sym, Π_encodes, Σ_coded, ∃_encodes, ∥∥₁_mere, ≡_encodes, ◌≡◌
+    small =
+    small as CostructuredArrow-small,
+    small as StructuredArrow-small,
+    small {S} {T} = Small.of_Surjective (enc h)
+    small_category_small_model
+    small_inverse_image_proj_of_locally_small as CostructuredArrow-small_inverse_image_proj_of_locally_small,
+    small_inverse_image_proj_of_locally_small as StructuredArrow-small_inverse_image_proj_of_locally_small,
+    small_inverse_image_proj_of_locally_small {S} {T} {P} =
+    small_inverse_image_proj_of_locally_small {S} {T} {P} =
+    StructuredArrow-category, StructuredArrowᶜ
+    unfolding Surjectiveᵖ
+    unfolding Surjectiveᵖ
+  essentially_small ⦃𝒞⦄ {S} {T} =
+  essentially_small ⦃𝒞⦄ {S} {T} =
+  instance pub essentially_small {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  instance pub essentially_small {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use
+  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
+  pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty use Small, small
+--
+--
+-- # Small sets in the category of structured arrows
+-- Authors: Markus Himmel
+-- be used in the proof of the Special Adjoint Functor Theorem.
+-- Copyright (c) 2022 Markus Himmel. All rights reserved.
+-- Here we prove a technical result about small sets in the category of structured arrows that will
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+from mathlib.CategoryTheory.EssentiallySmall use
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.ObjectProperty.Small use ObjectProperty-small
+from mathlib.Logic.Small.Defs use Small, small_sigma
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use PUnit-coded, Sigma, Sigma-coded, Surjectiveᵖ
+from mathlib.Prelude.Category use
+mod ObjectProperty where
+pub from CostructuredArrow use
+pub from StructuredArrow use
+pub mod CostructuredArrow where
+pub mod CostructuredArrow where
+pub mod StructuredArrow where
+pub mod StructuredArrow where
+use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.Equivalence.Functor
+use mathlib.CategoryTheory.EssentiallySmall.EssentiallySmall
+use mathlib.Core.Core.Sigma
+use mathlib.Logic.Small.Basic.Small

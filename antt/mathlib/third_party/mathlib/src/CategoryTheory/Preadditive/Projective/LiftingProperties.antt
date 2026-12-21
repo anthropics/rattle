@@ -1,72 +1,72 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+                λ _ _ p x. enc (HasLiftingProperty-of_IsZero 𝟘 p ⦃epip = dec x⦄ ⦃proP = a⦄ hZ),
+              in_all₄
+              in_ex (CommSq.lift sq) (in_eq (CommSq.fac_right sq)))
+              let instance ithis = sq_has_lift_of_has_lifting_property 𝟘 p sq ⦃hip = dec this⦄ in
+              let sq : CommSq {W = Z} 𝟘 𝟘 p f = CommSq.mk (in_eq (rw (zero-comp, zero-comp))) in
+              let this = h ⬝ X ⬝ Y ⬝ p ⬝ enc hp in
+            λ h. mk λ X Y f p hp.
+          (λ a.
+          fac_left' = in_eq (IsZero.eq_of_src hZ _ _);
+          fac_right' = in_eq (factor_thru-comp g p);
+          l = factor_thru g p;
+        (hZ : IsZero 𝒞 Z)
+        (i : 𝟘ᶜ 𝒞 ⟶⟨ 𝒞 ⟩ P)
+        Nonempty.intro (record {
+        rw (IsZero.eq_of_src hZ i 𝟘)
+        {X Y P : C} (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃zoC : HasZeroObject 𝒞⦄ ⦃epip : Epi p⦄ ⦃proP : Projective 𝒞 P⦄
+        {Z P X Y : C} (i : Z ⟶⟨ 𝒞 ⟩ P) (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃epip : Epi p⦄ ⦃proP : Projective 𝒞 P⦄
+        }))
+        → HasLiftingProperty i p
+        → HasLiftingProperty i p
+        → Projective 𝒞 P ↔ El (MorphismProperty.llp (MorphismProperty.epimorphisms 𝒞) (𝟘ᶜ 𝒞) P 𝟘)
+        → Projective 𝒞 P ↔ El (MorphismProperty.llp (MorphismProperty.epimorphisms 𝒞) Z P i)
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ {P Z : C} (i : Z ⟶⟨ 𝒞 ⟩ P) (hZ : IsZero 𝒞 Z)
+      factor_thru, factor_thru-comp, mk
+      llp
+    Category, Category-to_category_struct, Epi, Epi-encodes, HasZeroMorphisms,
+    has_lifting_property p i = HasLiftingProperty-of_IsZero i p (IsZero.zero C)
+    HasLiftingProperty, HasLiftingProperty-encodes, sq_has_lift_of_has_lifting_property
+    HasLiftingProperty-of_IsZero i p hZ = HasLiftingProperty.mk λ f g sq. CommSq.HasLift.mk (
+    HasZeroMorphisms-zero, zero-comp, ◌⟶⟨◌⟩◌
+    iff_llp-epimorphisms-zero P = iff_llp-epimorphisms_of_IsZero 𝟘 (IsZero.zero C)
+    iff_llp-epimorphisms_of_IsZero {Z} i hZ =
+    instance pub has_lifting_property :
+    pub HasLiftingProperty-of_IsZero :
+    pub iff_llp-epimorphisms-zero : ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (P : C)
+    pub iff_llp-epimorphisms_of_IsZero :
+    unfolding MorphismProperty.llp
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use eq_of_src, zero
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use epimorphisms
+  pub from mathlib.CategoryTheory.Preadditive.Projective.Basic.Projective use
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
+--
 --
 -- # Characterization of projective objects in terms of lifting properties
---
 -- An object `P` is projective iff the morphism from the zero object to `P` has the left lifting
+-- Authors: Joël Riou
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
 -- property with respect to epimorphisms, `Projective.iff_llp-epimorphisms-zero`.
-
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.CategoryTheory.CommSq use CommSq
-use mathlib.CategoryTheory.CommSq.CommSq
 from mathlib.CategoryTheory.LiftingProperties.Basic use
-    HasLiftingProperty, HasLiftingProperty-encodes, sq_has_lift_of_has_lifting_property
-use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
 from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, IsZero, 𝟘ᶜ
 from mathlib.CategoryTheory.Preadditive.Projective.Basic use Projective
 from mathlib.Prelude.Base use Coded, El, dec, enc, in_all₄, in_eq, in_ex, ∃_encodes, 𝟘, ◌↔◌, ◌⬝◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Epi, Epi-encodes, HasZeroMorphisms,
-    HasZeroMorphisms-zero, zero-comp, ◌⟶⟨◌⟩◌
 mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use eq_of_src, zero
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use epimorphisms
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
-      llp
 mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-pub mod Projective where
-  pub from mathlib.CategoryTheory.Preadditive.Projective.Basic.Projective use
-      factor_thru, factor_thru-comp, mk
-
-pub mod Projective where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub HasLiftingProperty-of_IsZero :
-        {Z P X Y : C} (i : Z ⟶⟨ 𝒞 ⟩ P) (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃epip : Epi p⦄ ⦃proP : Projective 𝒞 P⦄
-        (hZ : IsZero 𝒞 Z)
-        → HasLiftingProperty i p
-    HasLiftingProperty-of_IsZero i p hZ = HasLiftingProperty.mk λ f g sq. CommSq.HasLift.mk (
-        Nonempty.intro (record {
-          l = factor_thru g p;
-          fac_left' = in_eq (IsZero.eq_of_src hZ _ _);
-          fac_right' = in_eq (factor_thru-comp g p);
-        }))
-
-    instance pub has_lifting_property :
-        {X Y P : C} (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃zoC : HasZeroObject 𝒞⦄ ⦃epip : Epi p⦄ ⦃proP : Projective 𝒞 P⦄
-        (i : 𝟘ᶜ 𝒞 ⟶⟨ 𝒞 ⟩ P)
-        → HasLiftingProperty i p
-    has_lifting_property p i = HasLiftingProperty-of_IsZero i p (IsZero.zero C)
-
-    pub iff_llp-epimorphisms_of_IsZero :
-        ⦃zmC : HasZeroMorphisms 𝒞⦄ {P Z : C} (i : Z ⟶⟨ 𝒞 ⟩ P) (hZ : IsZero 𝒞 Z)
-        → Projective 𝒞 P ↔ El (MorphismProperty.llp (MorphismProperty.epimorphisms 𝒞) Z P i)
-    unfolding MorphismProperty.llp
-    iff_llp-epimorphisms_of_IsZero {Z} i hZ =
-        rw (IsZero.eq_of_src hZ i 𝟘)
-          (λ a.
-              in_all₄
-                λ _ _ p x. enc (HasLiftingProperty-of_IsZero 𝟘 p ⦃epip = dec x⦄ ⦃proP = a⦄ hZ),
-            λ h. mk λ X Y f p hp.
-              let this = h ⬝ X ⬝ Y ⬝ p ⬝ enc hp in
-              let sq : CommSq {W = Z} 𝟘 𝟘 p f = CommSq.mk (in_eq (rw (zero-comp, zero-comp))) in
-              let instance ithis = sq_has_lift_of_has_lifting_property 𝟘 p sq ⦃hip = dec this⦄ in
-              in_ex (CommSq.lift sq) (in_eq (CommSq.fac_right sq)))
-
-    pub iff_llp-epimorphisms-zero : ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (P : C)
-        → Projective 𝒞 P ↔ El (MorphismProperty.llp (MorphismProperty.epimorphisms 𝒞) (𝟘ᶜ 𝒞) P 𝟘)
-    iff_llp-epimorphisms-zero P = iff_llp-epimorphisms_of_IsZero 𝟘 (IsZero.zero C)
-
 pub from Projective use has_lifting_property as Projective-has_lifting_property
+pub mod Projective where
+pub mod Projective where
+use mathlib.CategoryTheory.CommSq.CommSq
+use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty

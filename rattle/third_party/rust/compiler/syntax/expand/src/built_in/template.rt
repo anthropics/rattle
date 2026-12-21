@@ -1,293 +1,293 @@
-// Modified by Anthropic, 2026-12-14
 
-//! Reads a format string, such as `"{name}: {:>8.2}"`.
 
-use crate::Error;
-use std::collections::HashSet;
 
-/// Text, and then each hole with the text that follows it.
-#[derive(Drop)]
-pub(super) struct Template {
-    pub(super) start: String,
-    pub(super) holes: Vec<(Hole, String)>,
-}
 
-impl Template {
-    /// Whether it names an argument more than once.
-    pub(super) fn repeats_name(&self) -> bool {
-        let mut names = HashSet::new();
-        for (hole, _) in &self.holes {
-            for name in hole.names().into_iter().flatten() {
-                if !names.insert(name) {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    None => return Ok(text),
                     return true;
-                }
-            }
-        }
-        false
-    }
-}
-
-#[derive(Drop)]
-pub(super) enum Argument {
-    Position(usize),
-    Name(String),
-}
-
-#[derive(Drop)]
-pub(super) enum Count {
-    Written(u16),
-    From(Argument),
-}
-
-#[derive(Drop)]
-pub(super) struct Hole {
-    pub(super) argument: Argument,
-    /// The fill, and a variant of `fmt::Alignment`.
-    pub(super) alignment: Option<(char, &'static str)>,
-    pub(super) has_plus: bool,
-    pub(super) is_alternate: bool,
-    pub(super) has_zero: bool,
-    pub(super) width: Option<Count>,
-    pub(super) precision: Option<Count>,
-    /// The methods of `fmt::Arguments` that show the argument.
-    pub(super) method: &'static str,
-}
-
-impl Hole {
-    /// Whether an argument gives its width or precision.
-    pub(super) fn reads_count(&self) -> bool {
-        matches!(self.width, Some(Count::From(_))) || matches!(self.precision, Some(Count::From(_)))
-    }
-
-    fn names(&self) -> [Option<&str>; 3] {
-        [
-            name_of(&self.argument),
-            name_in(&self.width),
-            name_in(&self.precision),
-        ]
-    }
-}
-
-fn name_of(argument: &Argument) -> Option<&str> {
-    match argument {
-        Argument::Name(name) => Some(name.as_str()),
-        Argument::Position(_) => None,
-    }
-}
-
-fn name_in(count: &Option<Count>) -> Option<&str> {
-    match count {
-        Some(Count::From(argument)) => name_of(argument),
-        _ => None,
-    }
-}
-
-pub(super) fn read(text: &str, is_in_rs: bool) -> Result<Template, Error> {
-    let mut reader = Reader {
-        rest: text,
-        is_in_rs,
-        next_position: 0,
-    };
-    let (start, mut holes) = (reader.text()?, Vec::new());
-    while reader.eat("{") {
-        holes.push((reader.hole()?, reader.text()?));
-    }
-    Ok(Template { start, holes })
-}
-
-#[derive(Clone, Copy)]
-struct Reader<'a> {
-    rest: &'a str,
-    is_in_rs: bool,
-    /// The argument of the next `{}`.
-    next_position: usize,
-}
-
-impl<'a> Reader<'a> {
-    /// Reads up to the next hole.
-    fn text(&mut self) -> Result<String, Error> {
-        let mut text = String::new();
-        loop {
-            if self.eat("{{") {
-                text.push('{');
-            } else if self.eat("}}") {
-                text.push('}');
-            } else if self.rest.starts_with("{") {
-                return Ok(text);
-            } else {
-                match self.next() {
                     Some('}') => return Err(Error::MalformedFormat),
                     Some(character) => text.push(character),
-                    None => return Ok(text),
+                if !names.insert(name) {
+                match self.next() {
+                return Ok(text);
+                text.push('{');
+                text.push('}');
                 }
-            }
-        }
-    }
-
-    /// Reads what follows a `{`.
-    fn hole(&mut self) -> Result<Hole, Error> {
-        let written = self.argument()?;
-        self.rest = self.rest.trim_start();
-        let has_options = self.eat(":");
-        if !has_options && !self.rest.starts_with("}") {
-            return Err(Error::MalformedFormat);
-        }
-
-        let alignment = if has_options { self.alignment() } else { None };
-        let has_plus = !self.eat("-") && self.eat("+");
-        let is_alternate = self.eat("#");
-        let has_zero = !self.rest.starts_with("0$") && self.eat("0");
-        let width = self.count()?;
-        let precision = if self.eat(".*") {
-            Some(Count::From(self.next_argument()))
-        } else if self.eat(".") {
-            self.count()?
-        } else {
-            None
-        };
-        let method = self.method()?;
-
-        self.rest = self.rest.trim_start();
-        if !self.eat("}") {
-            return Err(Error::MalformedFormat);
-        }
-        let argument = match written {
-            Some(argument) => argument,
-            None => self.next_argument(),
-        };
-        Ok(Hole {
-            argument,
-            alignment,
-            has_plus,
-            is_alternate,
-            has_zero,
-            width,
-            precision,
-            method,
-        })
-    }
-
-    fn argument(&mut self) -> Result<Option<Argument>, Error> {
-        if let Some(position) = self.number()? {
-            return Ok(Some(Argument::Position(position as usize)));
-        }
-        match self.word() {
+                }
+            "" => Ok(None),
             "" => Ok(None),
             "_" => Err(Error::MalformedFormat),
-            name => Ok(Some(Argument::Name(spelled(name, self.is_in_rs)))),
-        }
-    }
-
-    fn next_argument(&mut self) -> Argument {
-        let position = self.next_position;
-        self.next_position = position.saturating_add(1);
-        Argument::Position(position)
-    }
-
-    fn alignment(&mut self) -> Option<(char, &'static str)> {
-        let mut ahead = *self;
-        let fill = ahead.next()?;
-        if let Some(side) = ahead.side() {
-            *self = ahead;
-            return Some((fill, side));
-        }
-        Some((' ', self.side()?))
-    }
-
-    fn side(&mut self) -> Option<&'static str> {
-        if self.eat("<") {
-            Some("Left")
-        } else if self.eat("^") {
-            Some("Center")
-        } else if self.eat(">") {
-            Some("Right")
-        } else {
-            None
-        }
-    }
-
-    /// `8`, `1$` or `name$`.
-    fn count(&mut self) -> Result<Option<Count>, Error> {
-        let mut ahead = *self;
-        if let Some(argument) = ahead.argument()?
             && ahead.eat("$")
-        {
-            *self = ahead;
-            return Ok(Some(Count::From(argument)));
-        }
-        Ok(match self.number()? {
-            Some(count) => Some(Count::Written(count)),
-            None => None,
-        })
-    }
-
-    fn method(&mut self) -> Result<&'static str, Error> {
-        let word = self.word();
-        Ok(match (word, self.eat("?")) {
             ("", false) => "display",
             ("", true) => "debug",
             ("b", false) => "binary",
+            ("e", false) => "lower_exp",
+            ("E", false) => "upper_exp",
             ("o", false) => "octal",
+            ("p", false) => "pointer",
             ("x", false) => "lower_hex",
             ("X", false) => "upper_hex",
             ("x", true) => "in_lower_hex().debug",
             ("X", true) => "in_upper_hex().debug",
-            ("e", false) => "lower_exp",
-            ("E", false) => "upper_exp",
-            ("p", false) => "pointer",
-            _ => return Err(Error::MalformedFormat),
-        })
-    }
-
-    fn number(&mut self) -> Result<Option<u16>, Error> {
-        let length = self
-            .rest
+            *self = ahead;
+            *self = ahead;
             .bytes()
-            .take_while(|it| it.is_ascii_digit())
+            .bytes()
             .count();
-        match self.take(length) {
-            "" => Ok(None),
-            digits => Ok(Some(digits.parse().map_err(|_| Error::MalformedFormat)?)),
-        }
-    }
-
-    fn word(&mut self) -> &'a str {
-        let length = self
+            .count();
             .rest
-            .bytes()
+            .rest
             .take_while(|it| it.is_ascii_alphanumeric() || *it == b'_')
-            .count();
-        self.take(length)
-    }
-
-    fn next(&mut self) -> Option<char> {
-        let first = self.rest.chars().next()?;
-        self.take(first.len_utf8());
-        Some(first)
-    }
-
-    fn eat(&mut self, prefix: &str) -> bool {
-        let is_next = self.rest.starts_with(prefix);
-        if is_next {
+            .take_while(|it| it.is_ascii_digit())
+            _ => return Err(Error::MalformedFormat),
+            alignment,
+            argument,
+            digits => Ok(Some(digits.parse().map_err(|_| Error::MalformedFormat)?)),
+            for name in hole.names().into_iter().flatten() {
+            has_plus,
+            has_zero,
+            if self.eat("{{") {
+            is_alternate,
+            method,
+            name => Ok(Some(Argument::Name(spelled(name, self.is_in_rs)))),
+            name_in(&self.precision),
+            name_in(&self.width),
+            name_of(&self.argument),
+            None
+            None
+            None => None,
+            None => self.next_argument(),
+            precision,
+            return Err(Error::MalformedFormat);
+            return Err(Error::MalformedFormat);
+            return Ok(Some(Argument::Position(position as usize)));
+            return Ok(Some(Count::From(argument)));
+            return Some((fill, side));
+            self.count()?
             self.take(prefix.len());
-        }
+            Some("Center")
+            Some("Left")
+            Some("Right")
+            Some(argument) => argument,
+            Some(count) => Some(Count::Written(count)),
+            Some(Count::From(self.next_argument()))
+            width,
+            }
+            }
+            } else if self.eat("}}") {
+            } else if self.rest.starts_with("{") {
+            } else {
+        [
+        ]
+        _ => None,
+        Argument::Name(name) => Some(name.as_str()),
+        Argument::Position(_) => None,
+        Argument::Position(position)
+        false
+        for (hole, _) in &self.holes {
+        holes.push((reader.hole()?, reader.text()?));
+        if !has_options && !self.rest.starts_with("}") {
+        if !self.eat("}") {
+        if is_next {
+        if let Some(argument) = ahead.argument()?
+        if let Some(position) = self.number()? {
+        if let Some(side) = ahead.side() {
+        if self.eat("<") {
+        is_in_rs,
         is_next
-    }
-
-    fn take(&mut self, length: usize) -> &'a str {
+        let alignment = if has_options { self.alignment() } else { None };
+        let argument = match written {
+        let fill = ahead.next()?;
+        let first = self.rest.chars().next()?;
+        let has_options = self.eat(":");
+        let has_plus = !self.eat("-") && self.eat("+");
+        let has_zero = !self.rest.starts_with("0$") && self.eat("0");
+        let is_alternate = self.eat("#");
+        let is_next = self.rest.starts_with(prefix);
+        let length = self
+        let length = self
+        let method = self.method()?;
+        let mut ahead = *self;
+        let mut ahead = *self;
+        let mut names = HashSet::new();
+        let mut text = String::new();
+        let position = self.next_position;
+        let precision = if self.eat(".*") {
         let taken = self.rest.get(..length).unwrap_or("");
-        self.rest = self.rest.get(length..).unwrap_or("");
-        taken
-    }
-}
-
-/// `{type}` stands for `r#type`.
-fn spelled(name: &str, is_in_rs: bool) -> String {
-    let raw = format!("r#{name}");
-    let is_name = is_in_rs && syntax::first_token(name.as_bytes()).0.is_name_in_rs(name);
-    if !is_name && syntax::first_token(raw.as_bytes()).1 == raw.len() {
+        let width = self.count()?;
+        let word = self.word();
+        let written = self.argument()?;
+        loop {
+        match self.take(length) {
+        match self.word() {
+        matches!(self.width, Some(Count::From(_))) || matches!(self.precision, Some(Count::From(_)))
+        next_position: 0,
+        Ok(Hole {
+        Ok(match (word, self.eat("?")) {
+        Ok(match self.number()? {
         raw
-    } else {
+        rest: text,
+        self.next_position = position.saturating_add(1);
+        self.rest = self.rest.get(length..).unwrap_or("");
+        self.rest = self.rest.trim_start();
+        self.rest = self.rest.trim_start();
+        self.take(first.len_utf8());
+        self.take(length)
+        Some((' ', self.side()?))
+        Some(Count::From(argument)) => name_of(argument),
+        Some(first)
         String::from(name)
+        taken
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if self.eat(".") {
+        } else if self.eat(">") {
+        } else if self.eat("^") {
+        } else {
+        } else {
+        })
+        })
+        })
+        };
+        };
+    /// `8`, `1$` or `name$`.
+    /// Reads up to the next hole.
+    /// Reads what follows a `{`.
+    /// The argument of the next `{}`.
+    /// The fill, and a variant of `fmt::Alignment`.
+    /// The methods of `fmt::Arguments` that show the argument.
+    /// Whether an argument gives its width or precision.
+    /// Whether it names an argument more than once.
+    fn alignment(&mut self) -> Option<(char, &'static str)> {
+    fn argument(&mut self) -> Result<Option<Argument>, Error> {
+    fn count(&mut self) -> Result<Option<Count>, Error> {
+    fn eat(&mut self, prefix: &str) -> bool {
+    fn hole(&mut self) -> Result<Hole, Error> {
+    fn method(&mut self) -> Result<&'static str, Error> {
+    fn names(&self) -> [Option<&str>; 3] {
+    fn next(&mut self) -> Option<char> {
+    fn next_argument(&mut self) -> Argument {
+    fn number(&mut self) -> Result<Option<u16>, Error> {
+    fn side(&mut self) -> Option<&'static str> {
+    fn take(&mut self, length: usize) -> &'a str {
+    fn text(&mut self) -> Result<String, Error> {
+    fn word(&mut self) -> &'a str {
+    From(Argument),
+    if !is_name && syntax::first_token(raw.as_bytes()).1 == raw.len() {
+    is_in_rs: bool,
+    let (start, mut holes) = (reader.text()?, Vec::new());
+    let is_name = is_in_rs && syntax::first_token(name.as_bytes()).0.is_name_in_rs(name);
+    let mut reader = Reader {
+    let raw = format!("r#{name}");
+    match argument {
+    match count {
+    Name(String),
+    next_position: usize,
+    Ok(Template { start, holes })
+    Position(usize),
+    pub(super) alignment: Option<(char, &'static str)>,
+    pub(super) argument: Argument,
+    pub(super) fn reads_count(&self) -> bool {
+    pub(super) fn repeats_name(&self) -> bool {
+    pub(super) has_plus: bool,
+    pub(super) has_zero: bool,
+    pub(super) holes: Vec<(Hole, String)>,
+    pub(super) is_alternate: bool,
+    pub(super) method: &'static str,
+    pub(super) precision: Option<Count>,
+    pub(super) start: String,
+    pub(super) width: Option<Count>,
+    rest: &'a str,
+    while reader.eat("{") {
+    Written(u16),
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    };
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+// Modified by Anthropic, 2026-12-14
+//! Reads a format string, such as `"{name}: {:>8.2}"`.
+/// `{type}` stands for `r#type`.
+/// Text, and then each hole with the text that follows it.
+fn name_in(count: &Option<Count>) -> Option<&str> {
+fn name_of(argument: &Argument) -> Option<&str> {
+fn spelled(name: &str, is_in_rs: bool) -> String {
+impl Hole {
+impl Template {
+impl<'a> Reader<'a> {
+pub(super) enum Argument {
+pub(super) enum Count {
+pub(super) fn read(text: &str, is_in_rs: bool) -> Result<Template, Error> {
+pub(super) struct Hole {
+pub(super) struct Template {
+struct Reader<'a> {
+use crate::Error;
+use std::collections::HashSet;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

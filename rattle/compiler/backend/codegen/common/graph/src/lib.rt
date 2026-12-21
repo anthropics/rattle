@@ -1,100 +1,100 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What lowering gives the optimizer.
 
+
+
+
+
+
+
+
+
+
+            (result.blocks ≡ []) × (result.callees ≡ []) × (result.classes ≡ [])
+            area: 0,
+            blocks: Vec::new(),
+            callees: Vec::new(),
+            cases: Vec::new(),
+            classes: Vec::new(),
+            instructions: Vec::new(),
+            locations: Vec::new(),
+            operands: Vec::new(),
+            parameters: EMPTY,
+            results: Vec::new(),
+            symbols: Vec::new(),
+        ensures {
+        first: small(start),
+        Graph {
+        len: small(end - start),
+        }
+        }
+    /// `Inst::Address` counts these from 1, since 0 is the function's constant pool.
+    /// By `FnId`. The first says where the function's own words travel.
+    /// Does nothing, though the optimizer can't tell.
+    /// Gives the distance from a thread local's symbol to this thread's copy.
+    /// The code whose address is the last argument.
+    /// The function whose descriptor is the last argument.
+    /// The same, and tells the processor that the thread is spinning.
+    /// Whether nothing in the caller's area is needed once the call starts.
+    Atomic(Atomic),
+    base::checked::to_u32(number)
+    Code,
+    Descriptor,
+    ensures { (result.first ≡ start) × (result.len ≡ end - start) }
+    ensures { result ≡ number }
+    Opaque,
+    Pause,
+    pub area: u32,
+    pub blocks: Vec<Block>,
+    pub callees: Vec<Callee>,
+    pub cases: Vec<Case>,
+    pub classes: Vec<Class>,
+    pub fn new() -> Graph
+    pub instructions: Vec<Inst>,
+    pub leaves: bool,
+    pub locations: Vec<At>,
+    pub operands: Vec<Operand>,
+    pub parameters: Run,
+    pub parameters: Run,
+    pub results: Run,
+    pub results: Vec<Reg>,
+    pub symbols: Vec<Symbol>,
+    pub target: Target,
+    ReleaseStore(Width),
+    requires { start ≤ end }
+    Run {
+    Symbol(Symbol),
+    ThreadOffset,
+    {
+    }
+    }
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What lowering gives the optimizer.
+/// A function in Mid, with the tables of `mid::Func`, and what its numbers stand for.
+/// Both runs are of `Graph::locations`.
+/// What a call in Mid stands for. No pass moves a memory access across one.
+impl Graph {
+pub const EMPTY: Run = Run { first: 0, len: 0 };
+pub enum Target {
+pub fn between(start: usize, end: usize) -> Run
+pub fn small(number: usize) -> u32
+pub struct Callee {
+pub struct Graph {
 use ids::{At, Atomic, Case, Class, Run};
 use machine::Width;
 use mid::{Block, Inst, Operand, Reg};
 use object::Symbol;
-
-/// What a call in Mid stands for. No pass moves a memory access across one.
-#[derive(Clone, Copy)]
-pub enum Target {
-    Symbol(Symbol),
-    /// The function whose descriptor is the last argument.
-    Descriptor,
-    /// The code whose address is the last argument.
-    Code,
-    Atomic(Atomic),
-    ReleaseStore(Width),
-    /// Gives the distance from a thread local's symbol to this thread's copy.
-    ThreadOffset,
-    /// Does nothing, though the optimizer can't tell.
-    Opaque,
-    /// The same, and tells the processor that the thread is spinning.
-    Pause,
-}
-
-/// Both runs are of `Graph::locations`.
-#[derive(Clone, Copy)]
-pub struct Callee {
-    pub target: Target,
-    pub parameters: Run,
-    pub results: Run,
-    /// Whether nothing in the caller's area is needed once the call starts.
-    pub leaves: bool,
-}
-
-/// A function in Mid, with the tables of `mid::Func`, and what its numbers stand for.
-#[derive(Drop)]
-pub struct Graph {
-    pub blocks: Vec<Block>,
-    pub instructions: Vec<Inst>,
-    pub operands: Vec<Operand>,
-    pub results: Vec<Reg>,
-    pub cases: Vec<Case>,
-    pub classes: Vec<Class>,
-    pub parameters: Run,
-    pub area: u32,
-
-    /// By `FnId`. The first says where the function's own words travel.
-    pub callees: Vec<Callee>,
-    pub locations: Vec<At>,
-    /// `Inst::Address` counts these from 1, since 0 is the function's constant pool.
-    pub symbols: Vec<Symbol>,
-}
-
-pub const EMPTY: Run = Run { first: 0, len: 0 };
-
-impl Graph {
-    pub fn new() -> Graph
-        ensures {
-            (result.blocks ≡ []) × (result.callees ≡ []) × (result.classes ≡ [])
-        }
-    {
-        Graph {
-            blocks: Vec::new(),
-            instructions: Vec::new(),
-            operands: Vec::new(),
-            results: Vec::new(),
-            cases: Vec::new(),
-            classes: Vec::new(),
-            parameters: EMPTY,
-            area: 0,
-            callees: Vec::new(),
-            locations: Vec::new(),
-            symbols: Vec::new(),
-        }
-    }
-}
-
-pub fn small(number: usize) -> u32
-    ensures { result ≡ number }
 {
-    base::checked::to_u32(number)
-}
-
-pub fn between(start: usize, end: usize) -> Run
-    requires { start ≤ end }
-    ensures { (result.first ≡ start) × (result.len ≡ end - start) }
 {
-    Run {
-        first: small(start),
-        len: small(end - start),
-    }
+}
+}
+}
+}
+}
 }

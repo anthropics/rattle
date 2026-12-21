@@ -1,241 +1,241 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # Properties of objects that are closed under finite limits
---
--- In this file, we introduce a class `ObjectProperty.IsClosedUnderFiniteLimits` saying that a
--- property of objects `P : ObjectProperty C` of a category `C` is closed under finite limits. The
--- dual definition `ObjectProperty.IsClosedUnderFiniteColimits` is also introduced.
 
-from mathlib.CategoryTheory.FinCategory.Basic use FinCategory, fin_category_discrete_of_fintype
-from mathlib.CategoryTheory.Limits.Creates use
-    preserves_colimit_of_shape_of_creates_colimits_of_shape_and_has_colimits_of_shape,
-    preserves_limit_of_shape_of_creates_limits_of_shape_and_has_limits_of_shape
-from mathlib.CategoryTheory.Limits.FullSubcategory use
-    creates_colimits_of_shape_full_subcategory_inclusion,
-    creates_limits_of_shape_full_subcategory_inclusion,
-    has_colimits_of_shape_of_closed_under_colimits, has_limits_of_shape_of_closed_under_limits
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteColimits, PreservesFiniteLimits
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteColimits
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteColimits, HasFiniteLimits, has_colimits_of_shape_of_has_finite_colimits,
-    has_limits_of_shape_of_has_finite_limits
-use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteColimits
-use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteLimits
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-use mathlib.Data.Fintype.EquivFin.Fintype
-from mathlib.Prelude.Base use Coded, Enc, Mere, U, by_prf, Ω, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Category use
-    Category, Discrete, Discrete-coded, FullSubcategoryᶜ, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, SmallCategory, discrete_category, ◌ˢᵗ
 
-pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
-      IsClosedUnderColimitsOfShape
-  pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty use
-      IsClosedUnderFiniteCoproducts, IsClosedUnderFiniteProducts
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
-  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
-      IsClosedUnderLimitsOfShape
 
-  pub mod IsClosedUnderFiniteCoproducts where
-    pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty.IsClosedUnderFiniteCoproducts use
-        mk
 
-  pub mod IsClosedUnderFiniteProducts where
-    pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty.IsClosedUnderFiniteProducts use
-        mk
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
 
-pub mod ObjectProperty where
-  -- A class expressing that a property of objects is closed under finite limits.
-  pub record IsClosedUnderFiniteLimits {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-      (P : ObjectProperty (𝒞 ˢᵗ)) : Type 1 where
-    pub is_closed_under_limits_of_shape : (J : U {0}) (i : SmallCategory J.carrier)
-        → FinCategory J.carrier ⦃𝒥 = i⦄
-        → IsClosedUnderLimitsOfShape 𝒞 P ⦃cJ = J.coded⦄ i
 
-  abbrev pub IsClosedUnderFiniteLimitsᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
-  IsClosedUnderFiniteLimitsᵖ 𝒞 P = ⟪ IsClosedUnderFiniteLimits 𝒞 P ⟫
 
-  pub mod IsClosedUnderFiniteLimits where
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      instance abbrev pub encodes {κ} :
-          {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} → Enc (IsClosedUnderFiniteLimits 𝒞 P)
-      encodes = by_prf λ x _ _. x
 
-      instance pub mere {κ} :
-          {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} → Mere (IsClosedUnderFiniteLimits 𝒞 P)
-      mere = Root.mere λ x _ _. x
 
-      pub mk {κ} :
-          ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-          (is_closed_under_limits_of_shape : (J : U {0}) (i : SmallCategory J.carrier)
-            → FinCategory J.carrier ⦃𝒥 = i⦄
-            → IsClosedUnderLimitsOfShape 𝒞 P ⦃cJ = J.coded⦄ i)
-          → IsClosedUnderFiniteLimits 𝒞 P
-      mk is_closed_under_limits_of_shape = record {
-        is_closed_under_limits_of_shape = is_closed_under_limits_of_shape;
-      }
 
-  from IsClosedUnderFiniteLimits use
-      encodes as IsClosedUnderFiniteLimits-encodes, mere as IsClosedUnderFiniteLimits-mere
 
-  instance pub IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-      ⦃i : IsClosedUnderFiniteLimits 𝒞 P⦄ (J : Type 0) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      ⦃finJ : FinCategory J⦄
-      → IsClosedUnderLimitsOfShape 𝒞 P 𝒥
-  IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape ⦃i⦄ J ⦃𝒥⦄ ⦃finJ⦄ =
-      i.is_closed_under_limits_of_shape ⟨ J ⟩ 𝒥 finJ
 
-  pub mod IsClosedUnderFiniteLimits where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      instance pub is_closed_under_finite_products :
-          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuflP : IsClosedUnderFiniteLimits 𝒞 P⦄
-          → IsClosedUnderFiniteProducts 𝒞 P
-      is_closed_under_finite_products P ⦃cuflP⦄ = IsClosedUnderFiniteProducts.mk λ X.
-          let instance c = X.coded in
-          λ x.
-            let instance f = Fintype.of_finite X.carrier ⦃finα = x⦄ in
-            cuflP.is_closed_under_limits_of_shape ⟨ Discrete X.carrier ⟩
-              (discrete_category X.carrier) (fin_category_discrete_of_fintype X.carrier)
 
-      instance pub has_finite_limits_full_subcategory :
-          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃flC : HasFiniteLimits 𝒞⦄
-          ⦃cuflP : IsClosedUnderFiniteLimits 𝒞 P⦄
-          → HasFiniteLimits (FullSubcategoryᶜ 𝒞 P)
-      has_finite_limits_full_subcategory P = HasFiniteLimits.mk λ X 𝒥 f.
-          let instance c = X.coded in
-          has_limits_of_shape_of_closed_under_limits X.carrier ⦃𝒥 = 𝒥⦄ P
-            ⦃losJC = has_limits_of_shape_of_has_finite_limits C X.carrier ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄⦄
-            ⦃culosPJ = IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape X.carrier ⦃𝒥 = 𝒥⦄
-              ⦃finJ = f⦄⦄
 
-      instance pub preserves_finite_limits_full_subcategory_ι :
-          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃flC : HasFiniteLimits 𝒞⦄
-          ⦃cuflP : IsClosedUnderFiniteLimits 𝒞 P⦄
-          → PreservesFiniteLimits (ι 𝒞 P)
-      preserves_finite_limits_full_subcategory_ι P ⦃cuflP⦄ = PreservesFiniteLimits.mk λ X.
-          let instance c = X.coded in
-          λ 𝒥 f.
-            let instance a =
-              has_limits_of_shape_of_has_finite_limits C ⦃𝒞 = 𝒞⦄ X.carrier ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄ in
-            let instance b =
-              IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape ⦃i = cuflP⦄ X.carrier
+
+
+
+
+
+
+
+
+
+
+
+
+
                 ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄ in
-            preserves_limit_of_shape_of_creates_limits_of_shape_and_has_limits_of_shape ⦃𝒥 = 𝒥⦄
+                ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄ in
+              (discrete_category X.carrier) (fin_category_discrete_of_fintype X.carrier)
+              (discrete_category X.carrier) (fin_category_discrete_of_fintype X.carrier)
               (ι 𝒞 P)
-
-  from IsClosedUnderFiniteLimits use
-      is_closed_under_finite_products as IsClosedUnderFiniteLimits-is_closed_under_finite_products,
-      has_finite_limits_full_subcategory as IsClosedUnderFiniteLimits-has_finite_limits_full_subcategory,
-      preserves_finite_limits_full_subcategory_ι as IsClosedUnderFiniteLimits-preserves_finite_limits_full_subcategory_ι
-
-  -- A class expressing that a property of objects is closed under finite colimits.
-  pub record IsClosedUnderFiniteColimits {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-      (P : ObjectProperty (𝒞 ˢᵗ)) : Type 1 where
-    pub is_closed_under_colimits_of_shape : (J : U {0}) (i : SmallCategory J.carrier)
-        → FinCategory J.carrier ⦃𝒥 = i⦄
-        → IsClosedUnderColimitsOfShape 𝒞 P ⦃cJ = J.coded⦄ i
-
-  abbrev pub IsClosedUnderFiniteColimitsᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
-  IsClosedUnderFiniteColimitsᵖ 𝒞 P = ⟪ IsClosedUnderFiniteColimits 𝒞 P ⟫
-
-  pub mod IsClosedUnderFiniteColimits where
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      instance abbrev pub encodes {κ} : {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
-          → Enc (IsClosedUnderFiniteColimits 𝒞 P)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere {κ} : {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
-          → Mere (IsClosedUnderFiniteColimits 𝒞 P)
-      mere = Root.mere λ x _ _. x
-
-      pub mk {κ} :
-          ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-          (is_closed_under_colimits_of_shape : (J : U {0}) (i : SmallCategory J.carrier)
+              has_colimits_of_shape_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ X.carrier ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄ in
+              has_limits_of_shape_of_has_finite_limits C ⦃𝒞 = 𝒞⦄ X.carrier ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄ in
+              IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape ⦃i = cufcP⦄ X.carrier
+              IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape ⦃i = cuflP⦄ X.carrier
+              ⦃finJ = f⦄⦄
+              ⦃𝒥 = 𝒥⦄ (ι 𝒞 P)
+              ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄⦄
+            cufcP.is_closed_under_colimits_of_shape ⟨ Discrete X.carrier ⟩
+            cuflP.is_closed_under_limits_of_shape ⟨ Discrete X.carrier ⟩
+            let instance a =
+            let instance a =
+            let instance b =
+            let instance b =
+            let instance f = Fintype.of_finite X.carrier ⦃finα = x⦄ in
+            let instance f = Fintype.of_finite X.carrier ⦃finα = x⦄ in
+            preserves_colimit_of_shape_of_creates_colimits_of_shape_and_has_colimits_of_shape
+            preserves_limit_of_shape_of_creates_limits_of_shape_and_has_limits_of_shape ⦃𝒥 = 𝒥⦄
+            → FinCategory J.carrier ⦃𝒥 = i⦄
             → FinCategory J.carrier ⦃𝒥 = i⦄
             → IsClosedUnderColimitsOfShape 𝒞 P ⦃cJ = J.coded⦄ i)
-          → IsClosedUnderFiniteColimits 𝒞 P
-      mk is_closed_under_colimits_of_shape = record {
-        is_closed_under_colimits_of_shape = is_closed_under_colimits_of_shape;
-      }
-
-  from IsClosedUnderFiniteColimits use
-      encodes as IsClosedUnderFiniteColimits-encodes, mere as IsClosedUnderFiniteColimits-mere
-
-  instance pub IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-      ⦃i : IsClosedUnderFiniteColimits 𝒞 P⦄ (J : Type 0) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      ⦃finJ : FinCategory J⦄
-      → IsClosedUnderColimitsOfShape 𝒞 P 𝒥
-  IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape ⦃i⦄ J ⦃𝒥⦄ ⦃finJ⦄ =
-      i.is_closed_under_colimits_of_shape ⟨ J ⟩ 𝒥 finJ
-
-  pub mod IsClosedUnderFiniteColimits where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      instance pub is_closed_under_finite_coproducts :
-          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cufcP : IsClosedUnderFiniteColimits 𝒞 P⦄
-          → IsClosedUnderFiniteCoproducts 𝒞 P
-      is_closed_under_finite_coproducts P ⦃cufcP⦄ = IsClosedUnderFiniteCoproducts.mk λ X.
-          let instance c = X.coded in
-          λ x.
-            let instance f = Fintype.of_finite X.carrier ⦃finα = x⦄ in
-            cufcP.is_closed_under_colimits_of_shape ⟨ Discrete X.carrier ⟩
-              (discrete_category X.carrier) (fin_category_discrete_of_fintype X.carrier)
-
-      instance pub has_finite_colimits_full_subcategory :
-          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃fcC : HasFiniteColimits 𝒞⦄
-          ⦃cufcP : IsClosedUnderFiniteColimits 𝒞 P⦄
-          → HasFiniteColimits (FullSubcategoryᶜ 𝒞 P)
-      has_finite_colimits_full_subcategory P = HasFiniteColimits.mk λ X 𝒥 f.
-          let instance c = X.coded in
-          has_colimits_of_shape_of_closed_under_colimits X.carrier ⦃𝒥 = 𝒥⦄ P
+            → IsClosedUnderLimitsOfShape 𝒞 P ⦃cJ = J.coded⦄ i)
             ⦃cosJC = has_colimits_of_shape_of_has_finite_colimits C X.carrier ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄⦄
             ⦃cucosPJ = IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape X.carrier
-              ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄⦄
-
-      instance pub preserves_finite_colimits_full_subcategory_ι :
+            ⦃culosPJ = IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape X.carrier ⦃𝒥 = 𝒥⦄
+            ⦃losJC = has_limits_of_shape_of_has_finite_limits C X.carrier ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄⦄
+          (is_closed_under_colimits_of_shape : (J : U {0}) (i : SmallCategory J.carrier)
+          (is_closed_under_limits_of_shape : (J : U {0}) (i : SmallCategory J.carrier)
+          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cufcP : IsClosedUnderFiniteColimits 𝒞 P⦄
+          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuflP : IsClosedUnderFiniteLimits 𝒞 P⦄
           (P : ObjectProperty (𝒞 ˢᵗ)) ⦃fcC : HasFiniteColimits 𝒞⦄
-          ⦃cufcP : IsClosedUnderFiniteColimits 𝒞 P⦄
-          → PreservesFiniteColimits (ι 𝒞 P)
-      preserves_finite_colimits_full_subcategory_ι P ⦃cufcP⦄ = PreservesFiniteColimits.mk λ X.
+          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃fcC : HasFiniteColimits 𝒞⦄
+          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃flC : HasFiniteLimits 𝒞⦄
+          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃flC : HasFiniteLimits 𝒞⦄
+          has_colimits_of_shape_of_closed_under_colimits X.carrier ⦃𝒥 = 𝒥⦄ P
+          has_limits_of_shape_of_closed_under_limits X.carrier ⦃𝒥 = 𝒥⦄ P
           let instance c = X.coded in
+          let instance c = X.coded in
+          let instance c = X.coded in
+          let instance c = X.coded in
+          let instance c = X.coded in
+          let instance c = X.coded in
+          {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} → Enc (IsClosedUnderFiniteLimits 𝒞 P)
+          {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} → Mere (IsClosedUnderFiniteLimits 𝒞 P)
+          λ x.
+          λ x.
           λ 𝒥 f.
-            let instance a =
-              has_colimits_of_shape_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ X.carrier ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄ in
-            let instance b =
-              IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape ⦃i = cufcP⦄ X.carrier
-                ⦃𝒥 = 𝒥⦄ ⦃finJ = f⦄ in
-            preserves_colimit_of_shape_of_creates_colimits_of_shape_and_has_colimits_of_shape
-              ⦃𝒥 = 𝒥⦄ (ι 𝒞 P)
-
-  from IsClosedUnderFiniteColimits use
-      is_closed_under_finite_coproducts as IsClosedUnderFiniteColimits-is_closed_under_finite_coproducts,
+          λ 𝒥 f.
+          → Enc (IsClosedUnderFiniteColimits 𝒞 P)
+          → HasFiniteColimits (FullSubcategoryᶜ 𝒞 P)
+          → HasFiniteLimits (FullSubcategoryᶜ 𝒞 P)
+          → IsClosedUnderFiniteColimits 𝒞 P
+          → IsClosedUnderFiniteCoproducts 𝒞 P
+          → IsClosedUnderFiniteLimits 𝒞 P
+          → IsClosedUnderFiniteProducts 𝒞 P
+          → Mere (IsClosedUnderFiniteColimits 𝒞 P)
+          → PreservesFiniteColimits (ι 𝒞 P)
+          → PreservesFiniteLimits (ι 𝒞 P)
+          ⦃cufcP : IsClosedUnderFiniteColimits 𝒞 P⦄
+          ⦃cufcP : IsClosedUnderFiniteColimits 𝒞 P⦄
+          ⦃cuflP : IsClosedUnderFiniteLimits 𝒞 P⦄
+          ⦃cuflP : IsClosedUnderFiniteLimits 𝒞 P⦄
+          ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+          ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+        is_closed_under_colimits_of_shape = is_closed_under_colimits_of_shape;
+        is_closed_under_limits_of_shape = is_closed_under_limits_of_shape;
+        mk
+        mk
+        → FinCategory J.carrier ⦃𝒥 = i⦄
+        → FinCategory J.carrier ⦃𝒥 = i⦄
+        → IsClosedUnderColimitsOfShape 𝒞 P ⦃cJ = J.coded⦄ i
+        → IsClosedUnderLimitsOfShape 𝒞 P ⦃cJ = J.coded⦄ i
+      (P : ObjectProperty (𝒞 ˢᵗ)) : Type 1 where
+      (P : ObjectProperty (𝒞 ˢᵗ)) : Type 1 where
+      encodes = by_prf λ x _ _. x
+      encodes = by_prf λ x _ _. x
+      encodes as IsClosedUnderFiniteColimits-encodes, mere as IsClosedUnderFiniteColimits-mere
+      encodes as IsClosedUnderFiniteLimits-encodes, mere as IsClosedUnderFiniteLimits-mere
       has_finite_colimits_full_subcategory as IsClosedUnderFiniteColimits-has_finite_colimits_full_subcategory,
+      has_finite_colimits_full_subcategory P = HasFiniteColimits.mk λ X 𝒥 f.
+      has_finite_limits_full_subcategory as IsClosedUnderFiniteLimits-has_finite_limits_full_subcategory,
+      has_finite_limits_full_subcategory P = HasFiniteLimits.mk λ X 𝒥 f.
+      i.is_closed_under_colimits_of_shape ⟨ J ⟩ 𝒥 finJ
+      i.is_closed_under_limits_of_shape ⟨ J ⟩ 𝒥 finJ
+      instance abbrev pub encodes {κ} :
+      instance abbrev pub encodes {κ} : {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+      instance pub has_finite_colimits_full_subcategory :
+      instance pub has_finite_limits_full_subcategory :
+      instance pub is_closed_under_finite_coproducts :
+      instance pub is_closed_under_finite_products :
+      instance pub mere {κ} :
+      instance pub mere {κ} : {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+      instance pub preserves_finite_colimits_full_subcategory_ι :
+      instance pub preserves_finite_limits_full_subcategory_ι :
+      is_closed_under_finite_coproducts as IsClosedUnderFiniteColimits-is_closed_under_finite_coproducts,
+      is_closed_under_finite_coproducts P ⦃cufcP⦄ = IsClosedUnderFiniteCoproducts.mk λ X.
+      is_closed_under_finite_products as IsClosedUnderFiniteLimits-is_closed_under_finite_products,
+      is_closed_under_finite_products P ⦃cuflP⦄ = IsClosedUnderFiniteProducts.mk λ X.
+      IsClosedUnderColimitsOfShape
+      IsClosedUnderFiniteCoproducts, IsClosedUnderFiniteProducts
+      IsClosedUnderLimitsOfShape
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mk is_closed_under_colimits_of_shape = record {
+      mk is_closed_under_limits_of_shape = record {
       preserves_finite_colimits_full_subcategory_ι as IsClosedUnderFiniteColimits-preserves_finite_colimits_full_subcategory_ι
-
-pub from ObjectProperty.IsClosedUnderFiniteLimits use
-    encodes as ObjectProperty-IsClosedUnderFiniteLimits-encodes,
-    is_closed_under_finite_products as ObjectProperty-IsClosedUnderFiniteLimits-is_closed_under_finite_products,
-    has_finite_limits_full_subcategory as ObjectProperty-IsClosedUnderFiniteLimits-has_finite_limits_full_subcategory,
-    preserves_finite_limits_full_subcategory_ι as ObjectProperty-IsClosedUnderFiniteLimits-preserves_finite_limits_full_subcategory_ι,
-    mere as ObjectProperty-IsClosedUnderFiniteLimits-mere
-pub from ObjectProperty use
-    IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape as ObjectProperty-IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape,
-    IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape as ObjectProperty-IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape
-pub from ObjectProperty.IsClosedUnderFiniteColimits use
+      preserves_finite_colimits_full_subcategory_ι P ⦃cufcP⦄ = PreservesFiniteColimits.mk λ X.
+      preserves_finite_limits_full_subcategory_ι as IsClosedUnderFiniteLimits-preserves_finite_limits_full_subcategory_ι
+      preserves_finite_limits_full_subcategory_ι P ⦃cuflP⦄ = PreservesFiniteLimits.mk λ X.
+      pub mk {κ} :
+      pub mk {κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+      }
+      }
+      → IsClosedUnderColimitsOfShape 𝒞 P 𝒥
+      → IsClosedUnderLimitsOfShape 𝒞 P 𝒥
+      ⦃finJ : FinCategory J⦄
+      ⦃finJ : FinCategory J⦄
+      ⦃i : IsClosedUnderFiniteColimits 𝒞 P⦄ (J : Type 0) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
+      ⦃i : IsClosedUnderFiniteLimits 𝒞 P⦄ (J : Type 0) ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
+    Category, Discrete, Discrete-coded, FullSubcategoryᶜ, ObjectProperty-FullSubcategory-category,
+    creates_colimits_of_shape_full_subcategory_inclusion,
+    creates_limits_of_shape_full_subcategory_inclusion,
     encodes as ObjectProperty-IsClosedUnderFiniteColimits-encodes,
-    is_closed_under_finite_coproducts as ObjectProperty-IsClosedUnderFiniteColimits-is_closed_under_finite_coproducts,
+    encodes as ObjectProperty-IsClosedUnderFiniteLimits-encodes,
+    has_colimits_of_shape_of_closed_under_colimits, has_limits_of_shape_of_closed_under_limits
     has_finite_colimits_full_subcategory as ObjectProperty-IsClosedUnderFiniteColimits-has_finite_colimits_full_subcategory,
-    preserves_finite_colimits_full_subcategory_ι as ObjectProperty-IsClosedUnderFiniteColimits-preserves_finite_colimits_full_subcategory_ι,
+    has_finite_limits_full_subcategory as ObjectProperty-IsClosedUnderFiniteLimits-has_finite_limits_full_subcategory,
+    has_limits_of_shape_of_has_finite_limits
+    HasFiniteColimits, HasFiniteLimits, has_colimits_of_shape_of_has_finite_colimits,
+    is_closed_under_finite_coproducts as ObjectProperty-IsClosedUnderFiniteColimits-is_closed_under_finite_coproducts,
+    is_closed_under_finite_products as ObjectProperty-IsClosedUnderFiniteLimits-is_closed_under_finite_products,
+    IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape as ObjectProperty-IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape
+    IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape as ObjectProperty-IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape,
     mere as ObjectProperty-IsClosedUnderFiniteColimits-mere
+    mere as ObjectProperty-IsClosedUnderFiniteLimits-mere
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    ObjectProperty-FullSubcategory-coded, SmallCategory, discrete_category, ◌ˢᵗ
+    preserves_colimit_of_shape_of_creates_colimits_of_shape_and_has_colimits_of_shape,
+    preserves_finite_colimits_full_subcategory_ι as ObjectProperty-IsClosedUnderFiniteColimits-preserves_finite_colimits_full_subcategory_ι,
+    preserves_finite_limits_full_subcategory_ι as ObjectProperty-IsClosedUnderFiniteLimits-preserves_finite_limits_full_subcategory_ι,
+    preserves_limit_of_shape_of_creates_limits_of_shape_and_has_limits_of_shape
+    PreservesFiniteColimits, PreservesFiniteLimits
+    pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty.IsClosedUnderFiniteCoproducts use
+    pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty.IsClosedUnderFiniteProducts use
+    pub is_closed_under_colimits_of_shape : (J : U {0}) (i : SmallCategory J.carrier)
+    pub is_closed_under_limits_of_shape : (J : U {0}) (i : SmallCategory J.carrier)
+  -- A class expressing that a property of objects is closed under finite colimits.
+  -- A class expressing that a property of objects is closed under finite limits.
+  abbrev pub IsClosedUnderFiniteColimitsᵖ {ℓ κ} :
+  abbrev pub IsClosedUnderFiniteLimitsᵖ {ℓ κ} :
+  from IsClosedUnderFiniteColimits use
+  from IsClosedUnderFiniteColimits use
+  from IsClosedUnderFiniteLimits use
+  from IsClosedUnderFiniteLimits use
+  instance pub IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape {ℓ κ} :
+  instance pub IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape {ℓ κ} :
+  IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape ⦃i⦄ J ⦃𝒥⦄ ⦃finJ⦄ =
+  IsClosedUnderFiniteColimitsᵖ 𝒞 P = ⟪ IsClosedUnderFiniteColimits 𝒞 P ⟫
+  IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape ⦃i⦄ J ⦃𝒥⦄ ⦃finJ⦄ =
+  IsClosedUnderFiniteLimitsᵖ 𝒞 P = ⟪ IsClosedUnderFiniteLimits 𝒞 P ⟫
+  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
+  pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty use
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
+  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+  pub from mathlib.Prelude.Base use mere
+  pub mod IsClosedUnderFiniteColimits where
+  pub mod IsClosedUnderFiniteColimits where
+  pub mod IsClosedUnderFiniteCoproducts where
+  pub mod IsClosedUnderFiniteLimits where
+  pub mod IsClosedUnderFiniteLimits where
+  pub mod IsClosedUnderFiniteProducts where
+  pub record IsClosedUnderFiniteColimits {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+  pub record IsClosedUnderFiniteLimits {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+--
+--
+-- # Properties of objects that are closed under finite limits
+-- Authors: Joël Riou
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- dual definition `ObjectProperty.IsClosedUnderFiniteColimits` is also introduced.
+-- In this file, we introduce a class `ObjectProperty.IsClosedUnderFiniteLimits` saying that a
+-- Modified by Anthropic, 2026-12-13
+-- property of objects `P : ObjectProperty C` of a category `C` is closed under finite limits. The
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.CategoryTheory.FinCategory.Basic use FinCategory, fin_category_discrete_of_fintype
+from mathlib.CategoryTheory.Limits.Creates use
+from mathlib.CategoryTheory.Limits.FullSubcategory use
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.Prelude.Base use Coded, Enc, Mere, U, by_prf, Ω, ⟨◌⟩, ⟪◌⟫
+from mathlib.Prelude.Category use
+mod Root where
+pub from ObjectProperty use
+pub from ObjectProperty.IsClosedUnderFiniteColimits use
+pub from ObjectProperty.IsClosedUnderFiniteLimits use
+pub mod ObjectProperty where
+pub mod ObjectProperty where
+use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteColimits
+use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
+use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteColimits
+use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteLimits
+use mathlib.Data.Fintype.EquivFin.Fintype

@@ -1,6 +1,23 @@
+
+
+    bracket = bracket;
+    is_joint = is_joint;
+    kind = kind;
+    krate = krate;
+    mark = mark;
+    spelling = spelling;
+  bracket ← format_of_u8
+  is_joint ← format_of_bool
+  kind ← format_of_u8
+  krate ← format_of_Option format_of_ItemId
+  mark ← format_of_Option format_of_u32
+  return (record {
+  spelling ← text
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-SavedToken
+format = do
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.Bool use format as format_of_bool
 from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
@@ -10,20 +27,3 @@ from Rattle.encoding.specs.Formats.U8 use format as format_of_u8
 from Rattle.encoding.specs.Primitives use text
 from Rattle.expansion.types use saved-SavedToken as Of-SavedToken
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-SavedToken
-format = do
-  kind ← format_of_u8
-  bracket ← format_of_u8
-  spelling ← text
-  mark ← format_of_Option format_of_u32
-  krate ← format_of_Option format_of_ItemId
-  is_joint ← format_of_bool
-  return (record {
-    kind = kind;
-    bracket = bracket;
-    spelling = spelling;
-    mark = mark;
-    krate = krate;
-    is_joint = is_joint;
-  })

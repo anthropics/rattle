@@ -1,87 +1,87 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            fn inner() -> Place { here!() }
+            label!())
+            line
+        "{} {}",
+        () => { line!() };
+        ),
+        [inner(), here!()]
+        call!(
+        column!()
+        concat!(line!(), " ",
+        fn $name() -> [Place; 3] { [$called!(), $value, here!()] }
+        fn from_trees() -> Place { $name ! $arguments }
+        here!());
+        here!());
+        label!(), " ",
+        line!()
+        same! {
+        }
+    ($($token:tt)*) => { $($token)* };
+    ($first:expr, $second:expr) => { [$second, $first] };
+    ($name:ident $($rest:tt)*) => { $name $($rest)* };
+    ($name:ident) => { $name!() };
+    ($name:ident, $called:ident, $value:expr) => {
+    ($name:tt ! $arguments:tt) => {
+    () => { (line!(), column!()) };
+    () => { concat!(line!(), ":", column!()) };
+    )
+    ));
+    );
+    const PAIR: [Place; 2] = swapped!(here!(),
+    fn with_items() -> [Place; 2] {
+    function!(written, here,
+    macro_rules! column {
+    println!(
+    println!("{:?} {:?}", by_name!(here!()), from_trees());
+    println!("{:?} {PAIR:?} {:?} {}", written(), with_items(), own_column());
+    println!("{:?}", swapped!(here!(), here!()));
+    println!(concat!(
+    same!(
+    }
+    }
+    };
+    };
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! `line!` and `column!` give the innermost call in the source that led to them.
-
-type Place = (u32, u32);
-
-macro_rules! here {
-    () => { (line!(), column!()) };
-}
-
-macro_rules! label {
-    () => { concat!(line!(), ":", column!()) };
-}
-
-macro_rules! call {
-    ($name:ident) => { $name!() };
-}
-
-macro_rules! by_name {
-    ($name:ident $($rest:tt)*) => { $name $($rest)* };
-}
-
-macro_rules! by_tree {
-    ($name:tt ! $arguments:tt) => {
-        fn from_trees() -> Place { $name ! $arguments }
-    };
-}
-
 by_tree!(here!());
-
-macro_rules! swapped {
-    ($first:expr, $second:expr) => { [$second, $first] };
-}
-
-macro_rules! same {
-    ($($token:tt)*) => { $($token)* };
-}
-
-macro_rules! function {
-    ($name:ident, $called:ident, $value:expr) => {
-        fn $name() -> [Place; 3] { [$called!(), $value, here!()] }
-    };
-}
-
-same! {
-    function!(written, here,
-        here!());
-
-    const PAIR: [Place; 2] = swapped!(here!(),
-        here!());
-
-    fn with_items() -> [Place; 2] {
-        same! {
-            fn inner() -> Place { here!() }
-        }
-        [inner(), here!()]
-    }
-}
-
-fn own_column() -> u32 {
-    macro_rules! column {
-        () => { line!() };
-    }
-
-    same!(
-        column!()
-    )
-}
-
 fn main() {
-    println!("{:?}", swapped!(here!(), here!()));
-    println!(
-        "{} {}",
-        call!(
-            line
-        ),
-        line!()
-    );
-    println!("{:?} {:?}", by_name!(here!()), from_trees());
-    println!(concat!(
-        label!(), " ",
-        concat!(line!(), " ",
-            label!())
-    ));
-    println!("{:?} {PAIR:?} {:?} {}", written(), with_items(), own_column());
+fn own_column() -> u32 {
+macro_rules! by_name {
+macro_rules! by_tree {
+macro_rules! call {
+macro_rules! function {
+macro_rules! here {
+macro_rules! label {
+macro_rules! same {
+macro_rules! swapped {
+same! {
+type Place = (u32, u32);
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

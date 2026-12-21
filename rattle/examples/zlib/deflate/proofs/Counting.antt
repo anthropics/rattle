@@ -1,48 +1,48 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+          lane-joined size16 k 32 _ omega)
+        (first_bytes k h);
+      (widened size32 size64 8 (widened size16 size32 16 (widened size8 size16 32 bytes)))
+      rw (lane-joined size64 k 8 _ h, lane-joined size32 k 16 _ omega,
+      λ k. k
+    Words
+    → (joined size64 8 λ k. g k % 2 ^ 64) ≡ joined size64 8 f
+    → Words (joined size64 8 f) g
+    → Words (joined size64 8 λ k. lane size64 k a * lane size64 k b) λ k. f k * g k
+    → Words a f
+    → Words b g
+  at = λ k h.
 -- Constant vectors, lane by lane, so that no check computes one through another.
-from RattleGenerated.Prelude use ThisTarget
-mod Counting {𝓁} ⦃this_target : ThisTarget⦄ where
+-- Copyright 2026 Anthropic PBC
+-- Lane k has k.
+-- SPDX-License-Identifier: Apache-2.0
+abbrev bytes : ℕ
+abbrev pub Words : (vector : ℕ) (lanes : ℕ → ℕ) → Type 0
+abbrev widened : (size wide : Size) (count v : ℕ) → ℕ
+as_words {f = f} p = joined-wrapped size64 8 _ f λ k h. sym (p.at k h) ∙ lane-joined size64 k 8 f h
+bytes = joined size64 8 λ _. 0x0706_0504_0302_0100
+first_bytes : (k : ℕ) → k < 8 → lane size8 k bytes % 2 ^ 16 % 2 ^ 32 % 2 ^ 64 ≡ k % 2 ^ 64
+first_bytes = eq_of_all_below 8 _ _ refl
+from native.Nat use mul-mod
 from Rattle.lemmas.specs.Base use eq_of_all_below, refl, sym, ℕ, ◌%◌, ◌*◌, ◌<◌, ◌^◌, ◌∙◌, ◌≡◌
 from Rattle.lemmas.specs.Vectors.Bytes use joined-wrapped
 from Rattle.lemmas.specs.Vectors.Lanes use Holds
 from RattleAssembly.Proofs.Lanes use lane-joined
 from RattleAssembly.State use Size, joined, lane, size16, size32, size64, size8
-from native.Nat use mul-mod
-
-abbrev pub Words : (vector : ℕ) (lanes : ℕ → ℕ) → Type 0
-Words = Holds size64 8
-
-pub product : {a b : ℕ} {f g : ℕ → ℕ}
-    → Words a f
-    → Words b g
-    → Words (joined size64 8 λ k. lane size64 k a * lane size64 k b) λ k. f k * g k
-product p q = record { at = λ k h. lane-joined _ k 8 _ h ∙ rw (p.at k h, q.at k h, ← mul-mod) }
-
-pub as_words : {f g : ℕ → ℕ}
-    → Words (joined size64 8 f) g
-    → (joined size64 8 λ k. g k % 2 ^ 64) ≡ joined size64 8 f
-as_words {f = f} p = joined-wrapped size64 8 _ f λ k h. sym (p.at k h) ∙ lane-joined size64 k 8 f h
-
-abbrev bytes : ℕ
-bytes = joined size64 8 λ _. 0x0706_0504_0302_0100
-
-abbrev widened : (size wide : Size) (count v : ℕ) → ℕ
-widened size wide count v = joined wide count λ k. lane size k v
-
-first_bytes : (k : ℕ) → k < 8 → lane size8 k bytes % 2 ^ 16 % 2 ^ 32 % 2 ^ 64 ≡ k % 2 ^ 64
-unfolding lane joined
-first_bytes = eq_of_all_below 8 _ _ refl
-
--- Lane k has k.
-pub numbered :
-    Words
-      (widened size32 size64 8 (widened size16 size32 16 (widened size8 size16 32 bytes)))
-      λ k. k
+from RattleGenerated.Prelude use ThisTarget
+mod Counting {𝓁} ⦃this_target : ThisTarget⦄ where
 numbered = record {
-  at = λ k h.
-      rw (lane-joined size64 k 8 _ h, lane-joined size32 k 16 _ omega,
-          lane-joined size16 k 32 _ omega)
-        (first_bytes k h);
+product p q = record { at = λ k h. lane-joined _ k 8 _ h ∙ rw (p.at k h, q.at k h, ← mul-mod) }
+pub as_words : {f g : ℕ → ℕ}
+pub numbered :
+pub product : {a b : ℕ} {f g : ℕ → ℕ}
+unfolding lane joined
+widened size wide count v = joined wide count λ k. lane size k v
+Words = Holds size64 8
 }

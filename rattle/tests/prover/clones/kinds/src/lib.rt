@@ -1,125 +1,125 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A written `Clone` promises nothing unless it says so, and a derive needs no proof, whatever its fields are.
 
-use std::collections::HashMap;
-use std::marker::PhantomData;
-use std::sync::Arc;
 
-// ---- Written
 
-/// Its clone isn't equal.
-pub struct Memo {
-    pub key: u8,
-    pub hits: u32,
-}
 
-impl Clone for Memo {
-    fn clone(&self) -> Memo {
-        Memo { key: self.key, hits: 0 }
-    }
-}
 
-pub struct Id<T>(u32, PhantomData<T>);
 
-impl<T> Copy for Id<T> {}
 
-impl<T> Clone for Id<T> {
-    fn clone(&self) -> Self {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         *self
-    }
-}
-
-pub struct Cursor<'a>(&'a Link);
-
-impl Clone for Cursor<'_> {
-    fn clone(&self) -> Self {
         Cursor(self.0)
-    }
-}
-
-// ---- Derived
-
-#[derive(Clone, Copy)]
-pub struct Handle(Id<u8>, u8);
-
-#[derive(Clone, Copy)]
-pub struct Tagged<T>(Id<T>);
-
-#[derive(Clone)]
-pub struct Empty;
-
-#[derive(Clone)]
-pub enum Void {}
-
-#[derive(Clone)]
-pub enum Single {
-    Only(Memo, u8),
-}
-
-#[derive(Clone)]
-pub struct Mixed<'a, T: Clone, const N: usize> {
+        Memo { key: self.key, hits: 0 }
+    Both(Box<(Json, Json)>),
+    Cached { memo: Memo, value: T },
+    children: HashMap<u8, Trie>,
+    count: u32,
+    End,
+    Fields(Vec<(String, Json)>),
+    fn clone(&self) -> Memo {
+    fn clone(&self) -> Self {
+    fn clone(&self) -> Self {
+    Items(Vec<Json>),
     memo: Memo,
-    pub name: String,
-    text: &'a str,
+    memo: Memo,
+    next: Option<Box<Link>>,
+    Only(Memo, u8),
+    pub hits: u32,
     pub items: Vec<(T, Memo)>,
-    unit: (),
+    pub key: u8,
+    pub name: String,
+    Shared(Arc<Json>),
     shared: Arc<Memo>,
     sized: [T; N],
     step: fn(u8) -> u8,
-}
-
-#[derive(Clone)]
-pub struct Arrays([u8; 4], [[Handle; 2]; 2], Vec<[Option<u8>; 2]>, [Tagged<u8>; 2], [Id<u8>; 2], [Empty; 2]);
-
-#[derive(Clone)]
-pub enum Token<T> {
-    End,
-    Word(String),
-    Cached { memo: Memo, value: T },
-}
-
-// ---- Arrays
-
-pub trait Light {}
-
-impl Light for u8 {}
-
-#[derive(Clone)]
-pub struct Weighed<T>(T);
-
-impl<T: Light + Copy> Copy for Weighed<T> {}
-
-/// Only the first array is `Copy`.
-#[derive(Clone)]
-pub struct Scales([Weighed<u8>; 2], [Weighed<u16>; 2]);
-
-// ---- Recursive
-
-#[derive(Clone)]
-pub struct Link {
-    memo: Memo,
-    next: Option<Box<Link>>,
-}
-
-#[derive(Clone)]
-pub enum Json {
     Text(String),
-    Items(Vec<Json>),
-    Fields(Vec<(String, Json)>),
-    Both(Box<(Json, Json)>),
-    Shared(Arc<Json>),
-}
-
+    text: &'a str,
+    unit: (),
+    Word(String),
+    }
+    }
+    }
 #[derive(Clone)]
-pub struct Trie {
-    count: u32,
-    children: HashMap<u8, Trie>,
-}
-
 #[derive(Clone)]
-pub struct Tree<T>(T, Forest<T>);
-
 #[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+// ---- Arrays
+// ---- Derived
+// ---- Recursive
+// ---- Written
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A written `Clone` promises nothing unless it says so, and a derive needs no proof, whatever its fields are.
+/// Its clone isn't equal.
+/// Only the first array is `Copy`.
+impl Clone for Cursor<'_> {
+impl Clone for Memo {
+impl Light for u8 {}
+impl<T: Light + Copy> Copy for Weighed<T> {}
+impl<T> Clone for Id<T> {
+impl<T> Copy for Id<T> {}
+pub enum Json {
+pub enum Single {
+pub enum Token<T> {
+pub enum Void {}
+pub struct Arrays([u8; 4], [[Handle; 2]; 2], Vec<[Option<u8>; 2]>, [Tagged<u8>; 2], [Id<u8>; 2], [Empty; 2]);
+pub struct Cursor<'a>(&'a Link);
+pub struct Empty;
 pub struct Forest<T>(Vec<Tree<T>>);
+pub struct Handle(Id<u8>, u8);
+pub struct Id<T>(u32, PhantomData<T>);
+pub struct Link {
+pub struct Memo {
+pub struct Mixed<'a, T: Clone, const N: usize> {
+pub struct Scales([Weighed<u8>; 2], [Weighed<u16>; 2]);
+pub struct Tagged<T>(Id<T>);
+pub struct Tree<T>(T, Forest<T>);
+pub struct Trie {
+pub struct Weighed<T>(T);
+pub trait Light {}
+use std::collections::HashMap;
+use std::marker::PhantomData;
+use std::sync::Arc;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}

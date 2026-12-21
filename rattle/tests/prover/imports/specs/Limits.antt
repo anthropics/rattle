@@ -1,15 +1,15 @@
+
+
+
+
+  pub most : ℕ
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget, usize_bits
-mod Limits ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌≤◌
-
-pub record Limit : Type 0 where
-  pub most : ℕ
-
-instance abbrev pub by_word : Limit
-by_word = record { most = usize_bits }
-
 abbrev pub Fits : ⦃limit : Limit⦄ → ℕ → Type 0
+by_word = record { most = usize_bits }
 Fits ⦃limit⦄ n = n ≤ limit.most
+from Prim.Native.Nat use ℕ, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget, usize_bits
+instance abbrev pub by_word : Limit
+mod Limits ⦃this_target : ThisTarget⦄ where
+pub record Limit : Type 0 where

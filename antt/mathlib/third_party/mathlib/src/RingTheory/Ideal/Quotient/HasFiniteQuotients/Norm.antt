@@ -1,50 +1,50 @@
--- Copyright (c) 2026 Thomas Browning. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Thomas Browning
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+        Finite-abs_norm-HeightOneSpectrum-le, Finite-card_quot-le
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃fqR : HasFiniteQuotients R⦄
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃fqR : HasFiniteQuotients R⦄
+        → Northcott λ (p : HeightOneSpectrum R). Ideal.abs_norm· p.as_ideal
+        → Northcott λ (p : Ideal R). Submodule.card_quot p
+        ⦃ddR : IsDedekindDomain R⦄ ⦃infR : Infinite R⦄
+      northcott_height_one as HasFiniteQuotients-northcott_height_one
+      northcott_ideal_nat_card_quot as HasFiniteQuotients-northcott_ideal_nat_card_quot,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Ideal,
+    instance pub northcott_height_one {ℓ} :
+    instance pub northcott_ideal_nat_card_quot {ℓ} :
+    Nat-has_le, Ring-to_add_comm_group, Semiring-to_module
+    northcott_height_one = Northcott.mk Finite-abs_norm-HeightOneSpectrum-le
+    northcott_height_one as Ring-HasFiniteQuotients-northcott_height_one
+    northcott_ideal_nat_card_quot = Northcott.mk Finite-card_quot-le
+    northcott_ideal_nat_card_quot as Ring-HasFiniteQuotients-northcott_ideal_nat_card_quot,
+    pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Ring.HasFiniteQuotients use
+  from HasFiniteQuotients use
+  pub from mathlib.RingTheory.Ideal.Quotient.HasFiniteQuotients.Basic.Ring use HasFiniteQuotients
+  pub mod HasFiniteQuotients where
+  pub mod HasFiniteQuotients where
+--
 --
 -- # Northcott property for the norm of ideals in rings with finite quotients
---
--- For a ring with finite quotients, there are only finitely many ideals of bounded norm, see
 -- `Ring.HasFiniteQuotients.Finite-card_quot-le`. This file records the resulting `Northcott`
+-- Authors: Thomas Browning
+-- Copyright (c) 2026 Thomas Browning. All rights reserved.
+-- For a ring with finite quotients, there are only finitely many ideals of bounded norm, see
 -- instances.
-
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Base.Sets.Iter use Coded
 from mathlib.Basic.Finite.Defs use Infinite
 from mathlib.Order.Northcott use Northcott
-use mathlib.Order.Northcott.Northcott
 from mathlib.Prelude.Algebra use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Ideal,
-    Nat-has_le, Ring-to_add_comm_group, Semiring-to_module
 from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
 from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use HeightOneSpectrum
+pub from Ring.HasFiniteQuotients use
+pub mod Ring where
+pub mod Ring where
+use mathlib.Order.Northcott.Northcott
 use mathlib.RingTheory.Ideal.Norm.AbsNorm.Ideal
 use mathlib.RingTheory.Ideal.Norm.AbsNorm.Submodule
-
-pub mod Ring where
-  pub from mathlib.RingTheory.Ideal.Quotient.HasFiniteQuotients.Basic.Ring use HasFiniteQuotients
-
-  pub mod HasFiniteQuotients where
-    pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Ring.HasFiniteQuotients use
-        Finite-abs_norm-HeightOneSpectrum-le, Finite-card_quot-le
-
-pub mod Ring where
-  pub mod HasFiniteQuotients where
-    instance pub northcott_ideal_nat_card_quot {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃fqR : HasFiniteQuotients R⦄
-        → Northcott λ (p : Ideal R). Submodule.card_quot p
-    northcott_ideal_nat_card_quot = Northcott.mk Finite-card_quot-le
-
-    instance pub northcott_height_one {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃fqR : HasFiniteQuotients R⦄
-        ⦃ddR : IsDedekindDomain R⦄ ⦃infR : Infinite R⦄
-        → Northcott λ (p : HeightOneSpectrum R). Ideal.abs_norm· p.as_ideal
-    northcott_height_one = Northcott.mk Finite-abs_norm-HeightOneSpectrum-le
-
-  from HasFiniteQuotients use
-      northcott_ideal_nat_card_quot as HasFiniteQuotients-northcott_ideal_nat_card_quot,
-      northcott_height_one as HasFiniteQuotients-northcott_height_one
-
-pub from Ring.HasFiniteQuotients use
-    northcott_ideal_nat_card_quot as Ring-HasFiniteQuotients-northcott_ideal_nat_card_quot,
-    northcott_height_one as Ring-HasFiniteQuotients-northcott_height_one

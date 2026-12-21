@@ -1,8 +1,19 @@
+
+
+
+
+    antitone, antitone', monotone, monotone', strict_anti, strict_mono
+    antivary, antivary_on, monovary, monovary_on
+    closure, iff_IndiscreteTopology, iff_discrete_and_indiscrete
+    iff_bot-eq-top, iff_top-eq-bot, of_bot-eq-top, of_top-eq-bot, of_top-le-bot
+    mathlib.Logic.Pairwise.Subsingleton.pairwise,
+    mathlib.Topology.Separation.Basic.Subsingleton.closure)
+    of_Disjoint-IsClopen, of_Disjoint-IsClosed-i_union-eq-univ, of_Disjoint-IsOpen-i_union-eq-univ
+    of_preconnected_totally_disconnected
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the library has under `Subsingleton`.
-
+-- ── rulesets
 pub from mathlib.Algebra.Group.Hom.Defs.Subsingleton use of_OneHomClass, of_ZeroHomClass
 pub from mathlib.Algebra.Group.Pi.Basic.Subsingleton use pi-mul_single-eq, pi-single-eq
 pub from mathlib.Algebra.Group.Units.Defs.Subsingleton use AddUnits-of_IsAddUnit, Units-of_IsUnit
@@ -36,28 +47,17 @@ pub from mathlib.MeasureTheory.Measure.Stieltjes.Subsingleton use bot_set
 pub from mathlib.Order.Antichain.Subsingleton use of_IsChain_of_IsAntichain
 pub from mathlib.Order.Basic.Subsingleton use densely_ordered
 pub from mathlib.Order.BoundedOrder.Basic.Subsingleton use
-    iff_bot-eq-top, iff_top-eq-bot, of_bot-eq-top, of_top-eq-bot, of_top-le-bot
 pub from mathlib.Order.Disjoint.Subsingleton use complemented_lattice
 pub from mathlib.Order.Max.Subsingleton use is_bot, is_max, is_min, is_top
 pub from mathlib.Order.Monotone.Defs.Subsingleton use
-    antitone, antitone', monotone, monotone', strict_anti, strict_mono
 pub from mathlib.Order.Monotone.Monovary.Subsingleton use
-    antivary, antivary_on, monovary, monovary_on
 pub from mathlib.Order.RelClasses.Subsingleton use is_well_order
 pub from mathlib.Topology.Compactness.Compact.Subsingleton use compact_space
 pub from mathlib.Topology.Compactness.Lindelof.Subsingleton use lindelof_space
 pub from mathlib.Topology.Connected.Clopen.Subsingleton use
-    of_Disjoint-IsClopen, of_Disjoint-IsClosed-i_union-eq-univ, of_Disjoint-IsOpen-i_union-eq-univ
 pub from mathlib.Topology.Connected.TotallyDisconnected.Subsingleton use
-    of_preconnected_totally_disconnected
 pub from mathlib.Topology.JacobsonSpace.Subsingleton use image-closure_of_Finite_of_IsPreirreducible
 pub from mathlib.Topology.Order.Defs.Subsingleton use discrete_topology, unique_topological_space
 pub from mathlib.Topology.Separation.Basic.Subsingleton use
-    closure, iff_IndiscreteTopology, iff_discrete_and_indiscrete
-
--- ── rulesets
-pub ruleset simps = (mathlib.Basic.Logic.Basic.Subsingleton.forall₂_iff,
-    mathlib.Logic.Pairwise.Subsingleton.pairwise,
-    mathlib.Topology.Separation.Basic.Subsingleton.closure)
-
 pub ruleset measurability = (mathlib.MeasureTheory.MeasurableSpace.Defs.Subsingleton.measurable_set)
+pub ruleset simps = (mathlib.Basic.Logic.Basic.Subsingleton.forall₂_iff,

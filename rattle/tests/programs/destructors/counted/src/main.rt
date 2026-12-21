@@ -1,31 +1,31 @@
+
+
+
+
+
+
+        return 0;
+    #[uses(Global)]
+    if there == 40 && here == 2 { 42 } else { 1 }
+    kept.get()
+    LATEST.replace(Some(mine.clone()));
+    let (there, here) = thread::join(|| round_trip(40), || round_trip(2));
+    let mine = Rc::new(Cell::new(0));
+    let Some(kept) = LATEST.replace(Some(mine)) else {
+    mine.set(number);
+    static LATEST: Option<Rc<Cell<u8>>> = None;
+    };
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Each thread keeps an `Rc` in a thread local, and changes its cell through a clone.
-
+fn main() -> u8 {
+fn round_trip(number: u8) -> u8 {
+thread_local! {
 use access::thread_local;
 use std::alloc::Global;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::thread;
-
-thread_local! {
-    #[uses(Global)]
-    static LATEST: Option<Rc<Cell<u8>>> = None;
 }
-
-fn round_trip(number: u8) -> u8 {
-    let mine = Rc::new(Cell::new(0));
-    LATEST.replace(Some(mine.clone()));
-    mine.set(number);
-
-    let Some(kept) = LATEST.replace(Some(mine)) else {
-        return 0;
-    };
-    kept.get()
 }
-
-fn main() -> u8 {
-    let (there, here) = thread::join(|| round_trip(40), || round_trip(2));
-    if there == 40 && here == 2 { 42 } else { 1 }
 }

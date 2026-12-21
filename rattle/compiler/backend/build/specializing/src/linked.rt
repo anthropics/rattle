@@ -1,235 +1,235 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                count = count.saturating_add(it.is_direct() as usize);
+              code = code;
+              one_pass = one_pass;
+              reached = reached;
+              shares = shares;
+            'versions: for it in share.versions() {
+            code,
+            one_pass,
+            reached,
+            result ≡ record {
+            shares,
+            }
+            }
+          code = code;
+          Every IsPart parts
+          one_pass = one_pass;
+          reached = reached;
+          shares = shares;
+          → (foreign : Foreign) → HoldsForeign config.uses_avx512 foreign more
+          → IsLinkedBeside foreign config it
+          → IsTame foreign
+        &self.code
+        &self.one_pass
+        &self.reached
+        &self.shares
+        'shares: for share in self.shares() {
+        add(part, &mut shares, &mut pieces, &mut direct);
+        add_declared(share.versions(), &mut all);
+        add_if_declared(version, out);
+        code: codegen::Linked,
+        count
+        ensures {
+        ensures { result.now ≡ self.now.code }
+        ensures { result.now ≡ self.now.one_pass }
+        ensures { result.now ≡ self.now.reached }
+        ensures { result.now ≡ self.now.shares }
+        IfOk result λ it.
+        let mut count = 0usize;
+        let shown = version.shown();
+        Linked {
+        one_pass.extend_from_slice(part.one_pass());
+        one_pass: Vec<ItemId>,
+        out.push(Named::new(shown.id(), shown.name().clone(), description.clone()));
+        reached.extend_from_slice(part.reached());
+        reached: Vec<ItemId>,
+        return;
+        shares: Vec<Share>,
+        }
+        }
+        }
+        }
+        λ shares code reached one_pass. record {
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    (shares, pieces, direct)
+    ) -> Self
+    /// How many functions were compiled without being packed.
+    /// The functions that `flat` left to the one-pass backend, such as shared generic code.
+    all
+    all_code.append(&mut code);
+    all_code: &mut Vec<Definition>,
+    all_pieces.append(&mut pieces);
+    all_pieces: &mut Vec<Piece>,
+    beside::check_ids(more, changed.as_slice())?;
+    check_ids(more.as_slice(), shares.as_slice())?;
+    code: codegen::Linked,
+    config: RuntimeConfig,
+    config: RuntimeConfig,
+    direct.append(&mut more);
+    ensures code { all_code.new ≡ all_code.old ++ part.code }
+    ensures pieces { all_pieces.new ≡ all_pieces.old ++ part.pieces }
+    ensures share { shares.new ≡ shares.old ++ [ part.share ] }
+    ensures {
+    ensures { AreJoined parts result.0 result.1 result.2 }
+    ensures { IfOk result λ _. LacksAll more.now (shown_in (versions_of shares.now)) }
+    ensures { IfOk result λ it. Every IsPart parts → IsLinked config it }
+    ensures { out.new ≡ out.old ++ copies_in versions.now }
+    ensures { out.new ≡ out.old ++ copy_in version.now }
+    ensures { result ≡ copies_in (versions_of shares.now) }
+    for part in &parts {
+    for part in parts {
+    for share in shares {
+    for version in versions {
+    ghost Linked = {
+    ghost Value = { spec.Linked };
+    if version.has_thunk() {
+    l >= 1,
+    l >= 1,
+    l >= 1,
+    let (mut reached, mut one_pass) = (Vec::new(), Vec::new());
+    let (mut shares, mut pieces, mut direct) = (Vec::new(), Vec::new(), Vec::new());
+    let (share, mut pieces, mut code) = part.into_parts();
+    let (shares, pieces, mut direct) = join(parts);
+    let changed = shown_in(shares);
+    let code = link_with(pieces, direct, &copies, main, limits, config, pool)?;
+    let copies = declared_in(&shares);
+    let linked = link_beside(parts, Vec::new(), main, limits, config, pool)?;
+    let mut all = Vec::new();
+    let Some(description) = version.description() else {
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    logic l
+    logic l
+    logic l
+    main: ItemId,
+    main: ItemId,
+    mut more: Vec<Definition>,
+    Ok(())
+    Ok(linked)
+    Ok(Linked::new(shares, code, reached, one_pass))
+    one_pass: Vec<ItemId>,
+    part: Part,
+    parts: Vec<Part>,
+    parts: Vec<Part>,
+    pool: &Pool,
+    pool: &Pool,
+    pub fn direct_functions(&self) -> usize {
+    pub fn one_pass_functions(&self) -> &[ItemId]
+    pub(crate) fn code(&self) -> &codegen::Linked
+    pub(crate) fn new(
+    pub(crate) fn reached(&self) -> &[ItemId]
+    pub(crate) fn shares(&self) -> &[Share]
+    reached: Vec<ItemId>,
+    shares.push(share);
+    shares: &mut Vec<Share>,
+    shares: Vec<Share>,
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+  from Rattle.specialized.specs.Internal.Verdict use copies_in, copy_in, shown_in, versions_of
+  from Rattle.specializing.specs.Internal.Parts use AreJoined, IsLinked, IsLinkedBeside, IsPart
+#[derive(Drop)]
+)
+) -> Result<Linked, BuildError>
+) -> Result<Linked, BuildError>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Linking parts.
-
+/// An executable, with the origin of all its code. Nothing is proved of it until [`crate::executable_for`].
+/// The copies that the link puts behind descriptors, with their descriptions.
+/// The same, with the code of functions that have no MIR.
+/// This doesn't check that the parts fit together.
+fn add(
+fn add_declared(versions: &[Version], out: &mut Vec<Named<PackedFunction>>)
+fn add_if_declared(version: &Version, out: &mut Vec<Named<PackedFunction>>)
+fn check_ids(more: &[Definition], shares: &[Share]) -> Result<(), BuildError>
+fn join<level l>(parts: Vec<Part>) -> (Vec<Share>, Vec<Piece>, Vec<Definition>)
+ghost {
+ghost {
 ghost { from Rattle.beside.specs.Beside use LacksAll };
 ghost { from Rattle.codegen.specs.Internal.Index use Every };
-ghost {
-  from Rattle.specialized.specs.Internal.Verdict use copies_in, copy_in, shown_in, versions_of
-};
-ghost { use Rattle.specializing.specs.Internal.Files as spec };
-ghost {
-  from Rattle.specializing.specs.Internal.Parts use AreJoined, IsLinked, IsLinkedBeside, IsPart
-};
 ghost { from Rattle.x64_linking.specs.Foreign use HoldsForeign };
 ghost { from RattleLemmas.Results use IfOk };
 ghost { from RattleMirOptimizer.Foreign use Foreign, IsTame };
-
+ghost { use Rattle.specializing.specs.Internal.Files as spec };
+impl Linked {
+impl Model for Linked {
+pub fn link_parts<level l>(
+pub struct Linked {
+pub(crate) fn declared_in(shares: &[Share]) -> Vec<Named<PackedFunction>>
+pub(crate) fn link_beside<level l>(
+use base::ItemId;
+use codegen::{BuildError, Named, Piece, link_with};
 use crate::part::Part;
 use crate::share::{Share, Version};
 use crate::verdict::shown_in;
-use base::ItemId;
-use codegen::{BuildError, Named, Piece, link_with};
 use limits::CompilationConfig;
 use mir::PackedFunction;
 use object::Definition;
 use pool::Pool;
 use runtime::RuntimeConfig;
 use std::marker::Model;
-
-/// An executable, with the origin of all its code. Nothing is proved of it until [`crate::executable_for`].
-#[derive(Drop)]
-pub struct Linked {
-    shares: Vec<Share>,
-    code: codegen::Linked,
-    reached: Vec<ItemId>,
-    one_pass: Vec<ItemId>,
-}
-
-impl Model for Linked {
-    ghost Value = { spec.Linked };
-
-    ghost Linked = {
-        λ shares code reached one_pass. record {
-          shares = shares;
-          code = code;
-          reached = reached;
-          one_pass = one_pass;
-        }
-    };
-}
-
-impl Linked {
-    #[total]
-    pub(crate) fn new(
-        shares: Vec<Share>,
-        code: codegen::Linked,
-        reached: Vec<ItemId>,
-        one_pass: Vec<ItemId>,
-    ) -> Self
-        ensures {
-            result ≡ record {
-              shares = shares;
-              code = code;
-              reached = reached;
-              one_pass = one_pass;
-            }
-        }
-    {
-        Linked {
-            shares,
-            code,
-            reached,
-            one_pass,
-        }
-    }
-
-    #[total]
-    pub(crate) fn shares(&self) -> &[Share]
-        ensures { result.now ≡ self.now.shares }
-    {
-        &self.shares
-    }
-
-    #[total]
-    pub(crate) fn code(&self) -> &codegen::Linked
-        ensures { result.now ≡ self.now.code }
-    {
-        &self.code
-    }
-
-    #[total]
-    pub(crate) fn reached(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.reached }
-    {
-        &self.reached
-    }
-
-    /// The functions that `flat` left to the one-pass backend, such as shared generic code.
-    #[total]
-    pub fn one_pass_functions(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.one_pass }
-    {
-        &self.one_pass
-    }
-
-    /// How many functions were compiled without being packed.
-    pub fn direct_functions(&self) -> usize {
-        let mut count = 0usize;
-        'shares: for share in self.shares() {
-            'versions: for it in share.versions() {
-                count = count.saturating_add(it.is_direct() as usize);
-            }
-        }
-        count
-    }
-}
-
-/// This doesn't check that the parts fit together.
-pub fn link_parts<level l>(
-    parts: Vec<Part>,
-    main: ItemId,
-    limits: CompilationConfig,
-    config: RuntimeConfig,
-    pool: &Pool,
-) -> Result<Linked, BuildError>
 where
-    l >= 1,
-    logic l
-    ensures { IfOk result λ it. Every IsPart parts → IsLinked config it }
-{
-    let linked = link_beside(parts, Vec::new(), main, limits, config, pool)?;
-    Ok(linked)
-}
-
-/// The same, with the code of functions that have no MIR.
-pub(crate) fn link_beside<level l>(
-    parts: Vec<Part>,
-    mut more: Vec<Definition>,
-    main: ItemId,
-    limits: CompilationConfig,
-    config: RuntimeConfig,
-    pool: &Pool,
-) -> Result<Linked, BuildError>
 where
-    l >= 1,
-    logic l
-    ensures {
-        IfOk result λ it.
-          Every IsPart parts
-          → (foreign : Foreign) → HoldsForeign config.uses_avx512 foreign more
-          → IsTame foreign
-          → IsLinkedBeside foreign config it
-    }
-{
-    let (mut reached, mut one_pass) = (Vec::new(), Vec::new());
-    for part in &parts {
-        reached.extend_from_slice(part.reached());
-        one_pass.extend_from_slice(part.one_pass());
-    }
-    let (shares, pieces, mut direct) = join(parts);
-    check_ids(more.as_slice(), shares.as_slice())?;
-    direct.append(&mut more);
-    let copies = declared_in(&shares);
-    let code = link_with(pieces, direct, &copies, main, limits, config, pool)?;
-    Ok(Linked::new(shares, code, reached, one_pass))
-}
-
-fn check_ids(more: &[Definition], shares: &[Share]) -> Result<(), BuildError>
-    ensures { IfOk result λ _. LacksAll more.now (shown_in (versions_of shares.now)) }
-{
-    let changed = shown_in(shares);
-    beside::check_ids(more, changed.as_slice())?;
-    Ok(())
-}
-
-/// The copies that the link puts behind descriptors, with their descriptions.
-pub(crate) fn declared_in(shares: &[Share]) -> Vec<Named<PackedFunction>>
-    ensures { result ≡ copies_in (versions_of shares.now) }
-{
-    let mut all = Vec::new();
-    for share in shares {
-        add_declared(share.versions(), &mut all);
-    }
-    all
-}
-
-fn add_declared(versions: &[Version], out: &mut Vec<Named<PackedFunction>>)
-    ensures { out.new ≡ out.old ++ copies_in versions.now }
-{
-    for version in versions {
-        add_if_declared(version, out);
-    }
-}
-
-fn add_if_declared(version: &Version, out: &mut Vec<Named<PackedFunction>>)
-    ensures { out.new ≡ out.old ++ copy_in version.now }
-{
-    let Some(description) = version.description() else {
-        return;
-    };
-    if version.has_thunk() {
-        let shown = version.shown();
-        out.push(Named::new(shown.id(), shown.name().clone(), description.clone()));
-    }
-}
-
-fn join<level l>(parts: Vec<Part>) -> (Vec<Share>, Vec<Piece>, Vec<Definition>)
 where
-    l >= 1,
-    logic l
-    ensures { AreJoined parts result.0 result.1 result.2 }
 {
-    let (mut shares, mut pieces, mut direct) = (Vec::new(), Vec::new(), Vec::new());
-    for part in parts {
-        add(part, &mut shares, &mut pieces, &mut direct);
-    }
-    (shares, pieces, direct)
-}
-
-fn add(
-    part: Part,
-    shares: &mut Vec<Share>,
-    all_pieces: &mut Vec<Piece>,
-    all_code: &mut Vec<Definition>,
-)
-    ensures share { shares.new ≡ shares.old ++ [ part.share ] }
-    ensures pieces { all_pieces.new ≡ all_pieces.old ++ part.pieces }
-    ensures code { all_code.new ≡ all_code.old ++ part.code }
 {
-    let (share, mut pieces, mut code) = part.into_parts();
-    shares.push(share);
-    all_pieces.append(&mut pieces);
-    all_code.append(&mut code);
+{
+{
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

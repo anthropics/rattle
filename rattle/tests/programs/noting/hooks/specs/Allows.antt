@@ -1,11 +1,11 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+-- Copyright 2026 Anthropic PBC
 -- So a global allocator may call it.
-mod Allows {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub allowances : List (String × Allowance)
+allowances = [ ("", fallible_allocations) ]
 from Prim.Native.String use String
 from RattleDescriptions.Mode {𝓁} use Allowance, fallible_allocations
 from std.List use List, [], ◌∷◌
-
-abbrev pub allowances : List (String × Allowance)
-allowances = [ ("", fallible_allocations) ]
+mod Allows {𝓁} where

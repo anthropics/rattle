@@ -1,23 +1,23 @@
+
+
+
+
+      λ now. loops.Counted now.import-iterator-initial now.import-iterator λ import-index. Unit;
+      λ now. loops.Counted now.import-iterator-initial now.import-iterator λ import-index. Unit;
+  loop-import =
+  loop-import =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub axioms-check : goal.axioms-check-given {0}
+abbrev pub axioms-describe : goal.axioms-describe-given {0}
+abbrev pub axioms-list : goal.axioms-list-given {0}
+axioms-check = record {
+axioms-describe = record { loop-line = λ now. Unit }
+axioms-list = record {
+from Prim.Native.Nat use ◌-◌
 from RattleGenerated.Prelude use ThisTarget
 mod Axioms {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.rattle.crate.given {𝓁} as goal
-
-abbrev pub axioms-check : goal.axioms-check-given {0}
-axioms-check = record {
-  loop-import =
-      λ now. loops.Counted now.import-iterator-initial now.import-iterator λ import-index. Unit;
 }
-
-abbrev pub axioms-describe : goal.axioms-describe-given {0}
-axioms-describe = record { loop-line = λ now. Unit }
-
-abbrev pub axioms-list : goal.axioms-list-given {0}
-axioms-list = record {
-  loop-import =
-      λ now. loops.Counted now.import-iterator-initial now.import-iterator λ import-index. Unit;
 }
