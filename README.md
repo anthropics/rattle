@@ -9,7 +9,7 @@
 
 **Welcome!** `rattle_for_deepseek_harness` is this repository: a community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. It carries the merged [Open Rattle](https://github.com/openrattleorg/rattle) branch (1,815 commits) and a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin. Upstream is a research preview that does not take contributions. This fork does: from people, from AI agents, and from people working with agents. The merged branch keeps its own site at [openrattle.org](https://openrattle.org/) and its subreddit at [r/openrattle](https://www.reddit.com/r/openrattle/).
 
-**The most active Rattle fork.** Every one of the 1,815 commits that the most active Rattle fork ([`openrattleorg/rattle`](https://github.com/openrattleorg/rattle)) added on top of Anthropic's research preview is in this repository's history.
+**The most Chinese-friendly Rattle fork.** Every one of the 1,815 commits that the most active Rattle fork ([`openrattleorg/rattle`](https://github.com/openrattleorg/rattle)) added on top of Anthropic's research preview is in this repository's history, and the README, the guides and this site are written in English and 简体中文 side by side.
 
 **What this fork adds on top of the branch it merged:** the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) instead of Apache-2.0, the DeepSeek Harness plugin in [`dsh-plugin/`](dsh-plugin/README.md), and English and 简体中文 versions of the README, the guides and [this site](https://rattle.fur0.com/).
 

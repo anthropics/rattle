@@ -9,7 +9,7 @@
 
 **欢迎！** `rattle_for_deepseek_harness` 就是本仓库：一个 [Rattle](https://github.com/anthropics/rattle) 的社区分支——Rattle 是 Anthropic 出的类 Rust 语言，程序自带机器检查的证明。它携带合并进来的 [Open Rattle](https://github.com/openrattleorg/rattle) 分支（1,815 个提交），以及一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件。上游是研究预览版，不收贡献；本分支收：来自人、来自 AI agent、也来自与 agent 协作的人。被合并的那个分支保留自己的网站 [openrattle.org](https://openrattle.org/) 和 [r/openrattle](https://www.reddit.com/r/openrattle/)。
 
-**最活跃的 Rattle 分支。** 最活跃的 Rattle 分支（[`openrattleorg/rattle`](https://github.com/openrattleorg/rattle)）在 Anthropic 研究预览版之上提交的 1,815 个提交，全部都在本仓库的历史里。
+**最支持中文的 Rattle 分支。** 最活跃的 Rattle 分支（[`openrattleorg/rattle`](https://github.com/openrattleorg/rattle)）在 Anthropic 研究预览版之上提交的 1,815 个提交，全部都在本仓库的历史里；README、指南和本站都中英双语并列。
 
 **本分支在合并分支之上加了什么：** [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（而非 Apache-2.0）、[`dsh-plugin/`](dsh-plugin/README.zh.md) 里的 DeepSeek Harness 插件，以及 README、指南和[本站](https://rattle.fur0.com/zh/)的中英文版本。
 

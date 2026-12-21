@@ -9,10 +9,10 @@
 <link rel="alternate" hreflang="en" href="https://rattle.fur0.com/">
 <link rel="alternate" hreflang="zh-CN" href="https://rattle.fur0.com/zh/">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-<meta name="theme-color" content="#1b1b1b">
+<meta name="theme-color" content="#0a0e13">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&amp;family=Fira+Mono&amp;family=Fira+Sans:ital,wght@0,400;0,500;0,700;1,400&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Inter:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+SC:wght@400;700&amp;display=swap">
 <link rel="stylesheet" href="assets/style.css">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="rattle_for_deepseek_harness">
@@ -67,9 +67,10 @@
 <main id="main">
 
   <header class="hero">
-    <div class="wrap">
-      <h1>Rattle</h1>
-      <p class="claim">The most active Rattle fork</p>
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+      <p class="claim">The most Chinese-friendly Rattle fork</p>
+      <h1>Rattle<span class="accent">.</span></h1>
       <p class="tagline">A Rust-like, dependently-typed language whose programs carry machine-checked proofs — one modular language for front end and back end.</p>
       <p class="platforms">Linux · macOS · Windows · iOS · Android · web · x86-64 · ARM64 · RISC-V</p>
       <div class="hero-cta">
@@ -77,6 +78,16 @@
         <a class="button ghost small" href="#start">Build it</a>
         <a class="button ghost small" href="./zh/">简体中文版</a>
       </div>
+      </div>
+      <pre class="hero-code"><code><span class="a">#[total]</span>
+<span class="k">pub fn</span> at(&amp;self, index: <span class="k">usize</span>) -&gt; &amp;T
+    requires { index &lt; length self.now }
+    ensures { specs.IsAt self.now index result.now }
+{
+    <span class="k">unsafe</span> { &amp;*self.buffer.as_ptr().add(index) }
+}</code></pre>
+    </div>
+    <div class="wrap">
       <p class="note">This is <strong>rattle_for_deepseek_harness</strong>, a community fork. It merges the <a href="https://github.com/openrattleorg/rattle">Open Rattle</a> branch (1,815 commits) on top of Anthropic's research preview, and adds a <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> plugin. Not affiliated with Anthropic, and not the Open Rattle repository.</p>
     </div>
   </header>
@@ -188,7 +199,7 @@ cd ../rattle
       <p class="intro">This repository merged <a href="https://github.com/openrattleorg/rattle">openrattleorg/rattle</a> — the most actively maintained community fork of Rattle — into its own history. Both sides of the merge are preserved.</p>
       <table>
         <tbody>
-          <tr><td>Merged</td><td><strong>The most active Rattle fork</strong> — <code>openrattle/main</code> at <code>1915422c3</code>, 1,815 commits ahead of the common ancestor, all merged here</td></tr>
+          <tr><td>Merged</td><td><strong>The most Chinese-friendly Rattle fork</strong> — <code>openrattle/main</code> at <code>1915422c3</code>, 1,815 commits ahead of the common ancestor, all merged here, with 简体中文 documentation throughout</td></tr>
           <tr><td>Kept from this fork</td><td><code>dsh-plugin/</code>, the Chinese READMEs and guides, the benchmark reports, the DSH Bazel fixes</td></tr>
           <tr><td>Conflict resolution</td><td><code>README.md</code>, <code>antt/README.md</code> and <code>CLAUDE.md</code> keep both sides; the root <code>LICENSE</code> is untouched</td></tr>
           <tr><td>Community documents</td><td><code>CONTRIBUTING.yaml</code>, <code>GOVERNANCE.yaml</code>, <code>ROADMAP.yaml</code>, <code>AGENTS.md</code>, and the maintainers' public notes</td></tr>

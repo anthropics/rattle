@@ -9,10 +9,10 @@
 <link rel="alternate" hreflang="en" href="https://rattle.fur0.com/">
 <link rel="alternate" hreflang="zh-CN" href="https://rattle.fur0.com/zh/">
 <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
-<meta name="theme-color" content="#1b1b1b">
+<meta name="theme-color" content="#0a0e13">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&amp;family=Fira+Mono&amp;family=Fira+Sans:ital,wght@0,400;0,500;0,700;1,400&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Inter:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+SC:wght@400;700&amp;display=swap">
 <link rel="stylesheet" href="../assets/style.css">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="rattle_for_deepseek_harness">
@@ -67,9 +67,10 @@
 <main id="main">
 
   <header class="hero">
-    <div class="wrap">
-      <h1>Rattle</h1>
-      <p class="claim">最活跃的 Rattle 分支</p>
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+      <p class="claim">最支持中文的 Rattle 分支</p>
+      <h1>Rattle<span class="accent">.</span></h1>
       <p class="tagline">一门类 Rust 的依赖类型语言，程序自带机器检查的证明——前后端共用一门模块化语言。</p>
       <p class="platforms">Linux · macOS · Windows · iOS · Android · web · x86-64 · ARM64 · RISC-V</p>
       <div class="hero-cta">
@@ -77,6 +78,16 @@
         <a class="button ghost small" href="#start">开始构建</a>
         <a class="button ghost small" href="../">English</a>
       </div>
+      </div>
+      <pre class="hero-code"><code><span class="a">#[total]</span>
+<span class="k">pub fn</span> at(&amp;self, index: <span class="k">usize</span>) -&gt; &amp;T
+    requires { index &lt; length self.now }
+    ensures { specs.IsAt self.now index result.now }
+{
+    <span class="k">unsafe</span> { &amp;*self.buffer.as_ptr().add(index) }
+}</code></pre>
+    </div>
+    <div class="wrap">
       <p class="note">这是 <strong>rattle_for_deepseek_harness</strong>，一个社区分支：它在 Anthropic 研究预览版之上合并了 <a href="https://github.com/openrattleorg/rattle">Open Rattle</a> 分支（1,815 个提交），并新增了一个 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 插件。与 Anthropic 无关联，也不是 Open Rattle 仓库。</p>
     </div>
   </header>
@@ -188,7 +199,7 @@ cd ../rattle
       <p class="intro">本仓库把 <a href="https://github.com/openrattleorg/rattle">openrattleorg/rattle</a>——Rattle 目前最活跃的社区分支——并入了自己的历史。合并双方都被保留。</p>
       <table>
         <tbody>
-          <tr><td>合并来源</td><td><strong>最活跃的 Rattle 分支</strong>——<code>openrattle/main</code>，提交 <code>1915422c3</code>，领先共同祖先 1,815 个提交，全部合并至此</td></tr>
+          <tr><td>合并来源</td><td><strong>最支持中文的 Rattle 分支</strong>——<code>openrattle/main</code>，提交 <code>1915422c3</code>，领先共同祖先 1,815 个提交，全部合并至此，文档全程中英双语</td></tr>
           <tr><td>本分支保留</td><td><code>dsh-plugin/</code>、中文 README 与指南、性能报告、DSH 的 Bazel 修复</td></tr>
           <tr><td>冲突处理</td><td><code>README.md</code>、<code>antt/README.md</code>、<code>CLAUDE.md</code> 双方内容都保留；根 <code>LICENSE</code> 未改动</td></tr>
           <tr><td>社区文档</td><td><code>CONTRIBUTING.yaml</code>、<code>GOVERNANCE.yaml</code>、<code>ROADMAP.yaml</code>、<code>AGENTS.md</code>，以及维护者公开笔记</td></tr>
