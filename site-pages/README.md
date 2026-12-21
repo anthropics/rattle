@@ -12,9 +12,10 @@ deploys it, so a change to any file here is live after the workflow finishes.
 
 ## Rules that keep it working
 
-- **Relative paths only.** A project site is served at
-  `https://<user>.github.io/<repo>/`, so `assets/style.css` and `../assets/style.css`
-  are correct and `/assets/style.css` is not.
+- **Custom domain.** `CNAME` holds `rattle.fur0.com`, so the published site is
+  served there and every absolute URL in the pages, the sitemap and the JSON-LD
+  uses `https://rattle.fur0.com/`. Relative asset paths still work: a custom
+  domain serves the site from the root, and `./` and `../` resolve the same way.
 - **Both pages carry `hreflang` alternates** pointing at each other's absolute URL,
   so a search engine can index either one.
 - **No `functions/`, no `_worker.js`, no build script.** The site is what the

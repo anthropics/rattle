@@ -5,11 +5,13 @@
 
 > English: [README.md](README.md) · 子项目：[rattle](rattle/README.zh.md) · [antt](antt/README.zh.md) · [x86-model](x86-model/README.zh.md)
 
-[![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Pages](https://img.shields.io/badge/web-github.io%20pages-c2410c)](https://xiaohuangbo.github.io/rattle_for_deepseek_harness/zh/)
+[![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Website](https://img.shields.io/badge/web-rattle.fur0.com-c2410c)](https://rattle.fur0.com/zh/)
 
-**欢迎！** `rattle_for_deepseek_harness` 就是本仓库：一个 [Rattle](https://github.com/anthropics/rattle) 的社区分支——Rattle 是 Anthropic 出的类 Rust 语言，程序自带机器检查的证明。它携带合并进来的 [Open Rattle](https://github.com/openrattleorg/rattle) 分支（1,815 个提交），以及一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件。上游是研究预览版，不收贡献；本分支收：来自人、来自 AI agent、也来自与 agent 协作的人。被合并的那个分支保留自己的网站 [openrattle.org](https://openrattle.org/)、[Discord](https://discord.gg/gbQxNXMdR2) 和 [r/openrattle](https://www.reddit.com/r/openrattle/)。
+**欢迎！** `rattle_for_deepseek_harness` 就是本仓库：一个 [Rattle](https://github.com/anthropics/rattle) 的社区分支——Rattle 是 Anthropic 出的类 Rust 语言，程序自带机器检查的证明。它携带合并进来的 [Open Rattle](https://github.com/openrattleorg/rattle) 分支（1,815 个提交），以及一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件。上游是研究预览版，不收贡献；本分支收：来自人、来自 AI agent、也来自与 agent 协作的人。被合并的那个分支保留自己的网站 [openrattle.org](https://openrattle.org/) 和 [r/openrattle](https://www.reddit.com/r/openrattle/)。
 
-**本分支在合并分支之上加了什么：** [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（而非 Apache-2.0）、[`dsh-plugin/`](dsh-plugin/README.zh.md) 里的 DeepSeek Harness 插件，以及 README、指南和[本站](https://xiaohuangbo.github.io/rattle_for_deepseek_harness/zh/)的中英文版本。
+**最活跃的 Rattle 分支。** 最活跃的 Rattle 分支（[`openrattleorg/rattle`](https://github.com/openrattleorg/rattle)）在 Anthropic 研究预览版之上提交的 1,815 个提交，全部都在本仓库的历史里。
+
+**本分支在合并分支之上加了什么：** [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（而非 Apache-2.0）、[`dsh-plugin/`](dsh-plugin/README.zh.md) 里的 DeepSeek Harness 插件，以及 README、指南和[本站](https://rattle.fur0.com/zh/)的中英文版本。
 
 欢迎提交任何 issue 或 pull request。小错误没关系：其他贡献者和 AI 检查会帮你发现并一起修好，所以别担心，直接提交就好。诚实的小错误不会封禁任何人，只封故意塞恶意代码的人。要为你改动的部分跑测试，并在 PR 里说明哪些没检查；对核心路径（`.github/CODEOWNERS` 里的那些）这是必须的。维护者自己的笔记（`MISTAKES.yaml`、`TODO.yaml`、`OPTIMIZE.yaml` 和 `reviews/`）是公开的，你的 AI 可以从中学到东西。
 
