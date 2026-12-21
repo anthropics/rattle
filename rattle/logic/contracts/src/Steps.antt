@@ -401,10 +401,11 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
           λ Δ P Q prepared. calling {Γ = ("call", P) ∷ Δ} Q [ "call" ] "call" prepared resolves
 
     -- A call of a function by its name.
-    -- The taken proof must span exactly `ins` plus the unused tail: hypotheses in `ins` are
-    -- consumed by the call, and any other live hypothesis rides in the unused tail, where the
-    -- taken proof must forget it. Keep hypotheses needed after the call out of `ins` (whole,
-    -- to be split afterwards), or `itself` fails against the callee's `pre`.
+    -- The call takes exactly the hypotheses `ins` names, into the callee's `pre`; every other
+    -- live hypothesis rides in the unused tail and flows untouched into the continuation's
+    -- `others`. So keep hypotheses needed after the call out of `ins` (they would be consumed),
+    -- and split a compound ticket after the call, not before. A taken proof that must also
+    -- cover extra conjuncts forgets them explicitly.
     pub invoking :
         {x : ℕ} {name : FunctionRef} {sources : List Operand} {found : List Symbolic.Typed}
         {c : Contract} {f : Callee} (τ : Token) (t : Thread)

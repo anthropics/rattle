@@ -165,9 +165,9 @@ The guide's `pub from .. use auto as default_tactic` is the same as a rule set o
 - If `self`'s type has a `Model`, its fields are `now.fields_of-self.n`. The model's `λ` names every field, in order. A method's names start with `impl-TYPE-`.
 - A total recursive `f` needs `abbrev pub f-size` here. To drop a recursive type in total code, mark it `#[derive(Drop)] #[total]` and give `T-impl-Drop-drop-size`. Copy `rattle/tests/programs/separate/c`.
 - A generic function takes its generics first: `abbrev pub f {𝓁} : (g : _) → f-given {𝓁, _} g`.
-- An atomic word's invariant: put a duplicable pure bound in `each` (every content ever written) and the live copy in `latest` at share `whole`, changed with `basic (change _ _ _ _)`. Halves do not add up — the word, a ticket copy per thread and the owned-under copy already exceed one cell, and a partial share cannot change value.
+- An atomic word's invariant: put a duplicable pure bound in `each` (every content ever written) and the live copy in `latest` at share `whole`, changed with `Ghost.set_whole`. Halves do not add up — the word, a ticket copy per thread and the owned-under copy already exceed one cell, and a partial share cannot change value.
 - Facts the word's row law consumes internally must reappear in the exchange result: carry the won/lost components in the result formula, source failure facts from the `each` bound by `acquire`, and publish a success through separate claim/entry tokens. Per-thread ensures do not combine into joint agreement at `main`; expect to return a literal there.
-- At a call, `ins` hypotheses are consumed. Keep hypotheses needed afterwards whole in the context — they ride the unused tail and are forgotten in the taken proof, `(mono itself (mono itself forget))` — and split a compound ticket after the call, not before.
+- At a call, `ins` hypotheses are consumed into the callee's `pre`; every other live hypothesis flows untouched into the continuation. Keep hypotheses needed afterwards out of `ins`, and split a compound ticket after the call, not before.
 
 ## Answering goals
 
