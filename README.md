@@ -7,10 +7,6 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Pages](https://img.shields.io/badge/web-github.io%20pages-c2410c)](https://xiaohuangbo.github.io/rattle_for_deepseek_harness/)
 
-<p align="center">
-  <a href="https://discord.gg/gbQxNXMdR2"><img alt="Join the Rattle community Discord" height="60" src="https://img.shields.io/badge/Join%20the%20community%20Discord-chat%20with%20contributors-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
-</p>
-
 **Welcome!** `rattle_for_deepseek_harness` is this repository: a community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. It carries the merged [Open Rattle](https://github.com/openrattleorg/rattle) branch (1,815 commits) and a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin. Upstream is a research preview that does not take contributions. This fork does: from people, from AI agents, and from people working with agents. The merged branch keeps its own site at [openrattle.org](https://openrattle.org/), its chat on [Discord](https://discord.gg/gbQxNXMdR2), and its subreddit at [r/openrattle](https://www.reddit.com/r/openrattle/).
 
 **What this fork adds on top of the branch it merged:** the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) instead of Apache-2.0, the DeepSeek Harness plugin in [`dsh-plugin/`](dsh-plugin/README.md), and English and 简体中文 versions of the README, the guides and [this site](https://xiaohuangbo.github.io/rattle_for_deepseek_harness/).
